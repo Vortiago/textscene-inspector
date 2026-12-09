@@ -16,6 +16,7 @@ import {
   type SurfaceDrawHooks,
 } from './surfaceDrawHooks';
 import type { EnumValue } from '../godot/classdb/enumNames.js';
+import { castCullOf } from '../shaders/pipeline/shadowCasters.js';
 
 /** What every GeometryInstance3D consumer mounts: `castShadow` and the four draw hooks. */
 export interface ShadowCastingEffects extends SurfaceDrawHooks {
@@ -30,7 +31,7 @@ export interface ShadowCastingEffects extends SurfaceDrawHooks {
  * and every value undoes that. `shadowSide` is three's own per-material override.
  */
 function materialCull(depthMaterial: THREE.Material, material: THREE.Material): void {
-  depthMaterial.side = material.shadowSide ?? material.side;
+  depthMaterial.side = castCullOf(material);
 }
 
 /**

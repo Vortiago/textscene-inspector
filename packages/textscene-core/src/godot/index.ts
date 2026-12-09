@@ -12,6 +12,7 @@ export { radToDeg } from './math/math.js';
 export { VECTOR3_AXIS_NAMES } from './math/vector3Axis.js';
 export { NOTHING_YIELDED, previewYieldOf, type ScenePreviewYield } from './project/editorPreviewYield.js';
 export { DIRECTIONAL_SHADOW_MODE_NAMES } from './rendering/lights/directionalShadow.js';
+export type { PositionalShadowAtlasSettings } from './rendering/lights/positionalShadowAtlas.js';
 export { AlphaCutMode } from './rendering/materials/alphaCut.js';
 export { BillboardMode } from './rendering/materials/billboardMode.js';
 export { DEFAULT_CANVAS_SHADER } from './rendering/defaultCanvasShader.js';
@@ -43,6 +44,7 @@ export {
   CPU_PARTICLES_2D_EMISSION_SHAPE_HINT_NAMES,
   CPUParticles2DEmissionShape,
 } from './scene/particles2d.js';
+export { ROOT_POSITIONAL_SHADOW_ATLAS, VIEWPORT_POSITIONAL_SHADOW_ATLAS } from './scene/viewport.js';
 export { ROOT_WINDOW_PATH } from './scene/window.js';
 export { relPathTo } from './string/nodePath.js';
 export { stringToInt } from './string/string.js';

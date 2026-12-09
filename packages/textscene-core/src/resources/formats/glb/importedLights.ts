@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { isLight } from '../../../r3f/isLight';
+import { isLight } from '../../../shaders/shadows/isLight';
 import { lightIntensity } from '../../../nodes/3d/lights/shared/lightStrength';
 
 /** Godot imports a glTF light's intensity as its `light_energy` (`gltf_light.cpp:162-171`). */

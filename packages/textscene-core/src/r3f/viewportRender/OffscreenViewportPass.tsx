@@ -24,7 +24,7 @@ import { CanvasWorkspaceProvider } from '../contexts/CanvasWorkspaceContext';
 import { useSceneShadowFit } from '../SceneShadowFitter';
 import { useSceneDepthPrepass } from '../depthPrepass/SceneDepthPrepass';
 import { useSceneBackBuffers } from '../backBuffers/SceneBackBuffers';
-import type { ViewportShadowAtlas } from '../positionalShadow/viewportShadowAtlas';
+import type { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas';
 import { useViewportShadowAtlas } from '../positionalShadow/useViewportShadowAtlas';
 import { World2DLightingBoundary } from '../lighting2d/World2DLightingBoundary';
 import { CanvasLightPass } from '../lighting2d/CanvasLightPass';

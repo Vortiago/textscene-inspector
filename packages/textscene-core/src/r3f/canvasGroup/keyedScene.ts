@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { canvasKeyOf, type KeyedObjects } from '../canvasKeyWindow';
 import { isNodeIcon } from '../editorHelpers';
-import { isDrawable } from '../drawable';
+import { isDrawable } from '../../shaders/pipeline/drawable';
 import { collects, type CanvasGroupWindow } from './groupWindow';
 import { worldBox } from './groupRegion';
 import type { CanvasGroupEntry } from './groupEntries';

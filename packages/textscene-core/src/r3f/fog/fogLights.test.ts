@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { castingSun } from '../testing/castingSun';
-import { AtlasAreaShadow, type AreaShadowLight } from '../positionalShadow/atlasAreaShadow';
-import { AtlasOmniShadow } from '../positionalShadow/atlasOmniShadow';
-import { AtlasSpotShadow } from '../positionalShadow/atlasSpotShadow';
-import { holdPositionalShadowAtlas } from '../positionalShadow/shadowAtlasTarget';
+import { AtlasAreaShadow, type AreaShadowLight } from '../../shaders/shadows/positional/atlasAreaShadow';
+import { AtlasOmniShadow } from '../../shaders/shadows/positional/atlasOmniShadow';
+import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow';
+import { holdPositionalShadowAtlas } from '../../shaders/shadows/positional/shadowAtlasTarget';
 import { FOG_LIGHT_TEXELS, FogLightKind, FogLightRows, FogLightTexel } from './fogLights';
 import { fogLightUserData } from './fogLightDeclaration';
 import { areaLightUserData } from '../areaLight/areaLightFalloff';

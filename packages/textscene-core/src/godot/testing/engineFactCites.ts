@@ -86,7 +86,8 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
     'the defines of each shader variant, not an engine value',
   'r3f/sky/skyProjection.ts:GODOT_SKY_VIEW_RAY': 'shader code the renderer runs, not a value',
   'r3f/surfaceBillboard.ts:KEPT_SCALE': 'shader code the renderer runs, not a value',
-  'r3f/surfaceLight/surfaceLight.ts:FADES_NOTHING': 'a previewer ceiling that cites Godot only for contrast',
+  'shaders/shadows/directional/directionalShadowRow.ts:FADES_NOTHING':
+    'a previewer ceiling that cites Godot only for contrast',
   'r3f/webglLimits.ts:MAX_TEXTURE_EXTENT': 'a previewer WebGL limit; Godot asks the device',
   'shaders/effects/bokehDof.ts:MODES': 'the defines of each shader variant, not an engine value',
   'shaders/effects/luminance.ts:REDUCE_DEFINES': 'the defines of each shader variant, not an engine value',

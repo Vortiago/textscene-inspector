@@ -5,13 +5,13 @@
  */
 
 import { installChunkEdits, type ChunkEdit } from '../shaderPatch/chunkPatch.js';
-import { installLitUniform } from '../shaderPatch/litUniform.js';
+import { installLitUniform } from '../../shaders/uniforms/litUniform.js';
 import {
   DIRECTIONAL_SHADOW_ATLAS_COLOUR_UNIFORM,
   DIRECTIONAL_SHADOW_ATLAS_UNIFORM,
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
-} from './shadowAtlas.js';
+} from '../../shaders/shadows/directional/shadowAtlas.js';
 
 /** The chunks that declare and sample a sun shadow: the lit materials' and `ShadowMaterial`'s. */
 type AtlasChunkName = 'shadowmap_pars_fragment' | 'lights_fragment_begin' | 'shadowmask_pars_fragment';

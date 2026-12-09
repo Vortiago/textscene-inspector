@@ -10,7 +10,7 @@ import {
   updateAreaLightAtlas,
 } from './areaLightAtlas';
 import { AREA_LIGHT_ATLAS_UNIFORM } from './areaTextureFetch';
-import { installedUniformValue } from '../shaderPatch/litUniform';
+import { installedUniformValue } from '../../shaders/uniforms/litUniform';
 import { readableLiveTarget } from '../liveTargets.testkit';
 
 /** Where the atlas places a light that shows no texture. */

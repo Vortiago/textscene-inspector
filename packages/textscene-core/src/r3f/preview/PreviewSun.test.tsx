@@ -7,15 +7,15 @@ import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { TscnSceneContents } from '../SceneContents';
-import { readDirectionalShadowDeclaration } from '../directionalShadow/declaration';
-import { directionalShadowBias } from '../../nodes/3d/lights/shared/shadowBias';
+import { readDirectionalShadowDeclaration } from '../../shaders/shadows/directional/declaration';
+import { directionalShadowBias } from '../../shaders/shadows/shadowBias';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene } from '../../scene/openScene';
 import { settleLoads } from '../testing/settleLoads';
 import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadowScale';
 import { skyLightEnergy } from '../sky/skyLight';
-import { PREVIEW_SUN_ENERGY } from './godotPreviewLighting';
+import { PREVIEW_SUN_ENERGY, previewSunRotation } from './godotPreviewLighting';
 import { fireSceneRender, fireSceneRenderEnd } from '../testing/fireSceneRender';
 
 import '../nodes/index';
@@ -172,5 +172,16 @@ camera_attributes = SubResource("CameraAttributesPractical_1")
     const renderer = await render(scene(`${MESH}${EXPOSED_WORLD}`));
     const sun = renderer.scene.findByType('DirectionalLight').instance as THREE.DirectionalLight;
     expect(skyLightEnergy(sun)).toBe(PREVIEW_SUN_ENERGY);
+  });
+});
+
+describe('preview sun pose', () => {
+  it('turns as Godot’s preview sun does, so its shadow filters on the same grid', async () => {
+    const renderer = await render(scene(MESH));
+    const sun = renderer.scene.findByType('DirectionalLight').instance as THREE.DirectionalLight;
+    sun.updateMatrixWorld();
+    const sunY = new THREE.Vector3().setFromMatrixColumn(sun.matrixWorld, 1);
+    const godotY = new THREE.Vector3(0, 1, 0).applyEuler(previewSunRotation());
+    expect(sunY.distanceTo(godotY)).toBeLessThan(1e-9);
   });
 });

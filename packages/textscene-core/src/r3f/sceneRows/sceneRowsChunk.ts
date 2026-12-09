@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { REFLECTION_ATLAS_COUNT } from '../../godot/rendering/environment/reflectionProbe.js';
-import { FOG_UNIFORMS_MERGE, installMergedUniform } from '../shaderPatch/litUniform.js';
+import { FOG_UNIFORMS_MERGE, installMergedUniform } from '../../shaders/uniforms/litUniform.js';
 import { SCENE_ROWS_UNIFORM, sceneRowsSlot } from './sceneRowsSlot.js';
 
 /** The row of the first decal: the rows before it are the probes', and a scene holds at most this many. */

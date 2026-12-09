@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { isAreaShadowLight } from '../positionalShadow/atlasAreaShadow.js';
+import { isAreaShadowLight } from '../../shaders/shadows/positional/atlasAreaShadow.js';
 import { LightUniformArrays, type LightArrays } from '../shaderPatch/lightUniformArrays.js';
 import { writeVec4 } from '../writeVec4.js';
 

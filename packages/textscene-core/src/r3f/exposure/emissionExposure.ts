@@ -6,7 +6,7 @@
  */
 
 import { installChunkEdits } from '../shaderPatch/chunkPatch.js';
-import { installedOr, installLitUniform } from '../shaderPatch/litUniform.js';
+import { installedOr, installLitUniform } from '../../shaders/uniforms/litUniform.js';
 
 const EXPOSURE_UNIFORM = 'godotEmissionExposure';
 

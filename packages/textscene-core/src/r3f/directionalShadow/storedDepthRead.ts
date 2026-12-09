@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
 import type { StoredDepthRead } from '../../shaders/spatial/shadowAtlasDepth.js';
+import { setStoredDepthRead } from '../../shaders/shadows/directional/pageStoredDepthRead.js';
 import { filtersTwoBytesExactly } from './twoByteFilterProbe.js';
 
 /** `?storedDepthRead=sampled`, `float` or `fetched` forces the page's read of the stored depth on any GPU. */
@@ -33,7 +34,7 @@ function probedRead(renderer: THREE.WebGLRenderer): StoredDepthRead {
   return filtersFloatColour(renderer) ? 'float' : 'fetched';
 }
 
-/** Written once per page by `decideStoredDepthRead`: every canvas shares one sun atlas and its read. */
+/** Written only by `decideStoredDepthRead`: the first canvas's renderer decides for the page. */
 let pageRead: StoredDepthRead | null = null;
 
 /** The forced read, or the probe's where the GPU cannot draw a forced float colour. */
@@ -52,14 +53,9 @@ function readOf(renderer: THREE.WebGLRenderer): StoredDepthRead {
  * @perFrame
  */
 export function decideStoredDepthRead(renderer: THREE.WebGLRenderer): StoredDepthRead {
-  pageRead ??= readOf(renderer);
+  if (pageRead === null) {
+    pageRead = readOf(renderer);
+    setStoredDepthRead(pageRead);
+  }
   return pageRead;
-}
-
-/**
- * The page's read, or the hand filter, which reads the two bytes on any GPU, before a canvas decides.
- * @perFrame
- */
-export function storedDepthRead(): StoredDepthRead {
-  return pageRead ?? 'fetched';
 }

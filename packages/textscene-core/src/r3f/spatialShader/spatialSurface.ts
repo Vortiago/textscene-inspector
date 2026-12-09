@@ -36,13 +36,13 @@ import { scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.j
 import {
   positionalShadowAtlasColour,
   positionalShadowAtlasDepth,
-} from '../positionalShadow/shadowAtlasTarget.js';
+} from '../../shaders/shadows/positional/shadowAtlasTarget.js';
 import { pairedLightsOf, type PositionalLight } from '../../shaders/spatial/positionalLights.js';
 import type { PairedLights } from '../../shaders/spatial/packedSpecialisation.js';
 import {
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
-} from '../directionalShadow/shadowAtlas.js';
+} from '../../shaders/shadows/directional/shadowAtlas.js';
 import { hasDirectionalSoftShadowAngle } from '../../shaders/spatial/directionalLights.js';
 import { sceneAmbientLight } from '../surfaceLight/sceneAmbientLight.js';
 import { hasEnvironmentOn } from '../environment/sceneEnvironment.js';
@@ -54,10 +54,10 @@ import { releasedOnUnmount } from '../sharedTexture.js';
 import { dfgTexture } from '../../shaders/spatial/dfgTexture.js';
 import { unboundShadowAtlasColour } from '../../shaders/spatial/shadowAtlasDepth.js';
 import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms.js';
-import { recordCastsShadow } from '../materials/recordedOnMaterial.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import type { ShaderQuality } from '../../shaders/spatial/packedSpecialisation.js';
 import { NO_GI } from '../../shaders/spatial/lightmaps.js';
+import { casterViewportNow, shadowCastOf } from '../../shaders/pipeline/shadowCasters.js';
 import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
 import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
 import { sceneShownDecals } from '../decal/useSceneDecals.js';
@@ -118,7 +118,6 @@ export function spatialSurfaceOf(
   });
   if (!('spatial' in compile)) return { refusal: refusalOf(shader, compile) };
   const { spatial } = compile;
-  recordCastsShadow(spatial.material, spatial.castsShadow);
   releasedOnUnmount(dfgTexture());
   releasedOnUnmount(unboundShadowAtlasColour());
   releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
@@ -226,7 +225,7 @@ function hasProjector(lights: readonly PositionalLight[]): boolean {
  */
 function sceneOf(
   { gl, roughnessLimiter, projectorFilter }: SurfaceDrawState,
-  { camera, scene, renderId, material }: SpatialDraw,
+  { camera, mainCamera, scene, renderId, material }: SpatialDraw,
   drawsColour: boolean
 ): SpatialScene {
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
@@ -239,6 +238,7 @@ function sceneOf(
   const positionalLights = scenePositionalLights(scene);
   const drawn: Writable<SpatialScene> = {
     camera: camera as SpatialScene['camera'],
+    mainCamera,
     width,
     height,
     time: canvasShaderTime(gl).time,
@@ -258,6 +258,10 @@ function sceneOf(
     drawsColour,
   };
   if (sky) drawn.sky = sky;
+  const shadowCast = shadowCastOf(material);
+  if (shadowCast) drawn.shadowCast = shadowCast;
+  const shadowViewport = casterViewportNow();
+  if (shadowViewport) drawn.shadowViewport = shadowViewport;
   // The atlas holds GPU memory only while a shadow draws into it.
   if (hasShadow(directionalLights)) {
     drawn.directionalShadowAtlas = {

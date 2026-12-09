@@ -7,9 +7,9 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { lightIntensity } from '../../nodes/3d/lights/shared/lightStrength';
 import { DirectionalShadowMode } from '../../godot/rendering/lights/directionalShadow';
-import { directionalShadowUserData } from '../directionalShadow/declaration';
+import { directionalShadowUserData } from '../../shaders/shadows/directional/declaration';
 import { skyLightUserData } from '../sky/skyLight';
-import { directionalShadowDeclaration } from '../../nodes/3d/lights/directionallight3d/shadowDeclaration';
+import { directionalShadowDeclaration } from '../../shaders/shadows/directional/godotShadowDeclaration';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import { projectRenderingMethod } from '../../parser/projectSettingsParser';
 import type { RenderingMethod } from '../../shaders/preprocessor/renderingMethod';
@@ -18,6 +18,7 @@ import {
   PREVIEW_SUN_ENERGY,
   PREVIEW_SUN_SHADOW_MAX_DISTANCE,
   previewSunDirection,
+  previewSunRotation,
 } from './godotPreviewLighting';
 
 /**
@@ -68,6 +69,11 @@ export function PreviewSun() {
     const { x, y, z } = previewSunDirection().multiplyScalar(-PREVIEW_SUN_DISTANCE);
     return [x, y, z];
   }, []);
+  // The sun's roll turns its shadow's filter, as Godot fits the splits on the light's basis.
+  const rotation = useMemo((): [number, number, number, THREE.EulerOrder] => {
+    const { x, y, z, order } = previewSunRotation();
+    return [x, y, z, order];
+  }, []);
 
   return (
     <>
@@ -75,6 +81,7 @@ export function PreviewSun() {
       <directionalLight
         name="PreviewSun"
         position={position}
+        rotation={rotation}
         target={target}
         color={PREVIEW_SUN_COLOR}
         intensity={PREVIEW_SUN_INTENSITY}

@@ -32,26 +32,37 @@ const PUBLIC_VALUE_EXPORTS = [
   'NINE_PATCH_AXIS_MODES',
   'ParticleProcess',
   'PlaybackShaderTime',
+  'ROOT_POSITIONAL_SHADOW_ATLAS',
   'SCENE_BINDINGS',
   'SKY_BINDINGS',
   'ShaderClock',
   'ShadingLanguageError',
   'SkyResolutionPasses',
   'TranslatorFault',
+  'VIEWPORT_POSITIONAL_SHADOW_ATLAS',
+  'ViewportShadowAtlas',
   'attributesGeometry',
   'attributesObject',
   'attributesVariant',
   'bakeSkyRadiance',
+  'beforeEachDraw',
   'bindCanvasLightsEachDraw',
   'bindRadiance',
+  'castGodotShadows',
   'createBackBuffers',
   'createDepthPrepass',
+  'declarePositionalShadow',
+  'declareSunShadow',
   'defaultGlobalShaderUniforms',
   'directionalLightRow',
+  'directionalShadowAtlasColour',
+  'directionalShadowAtlasDepth',
+  'directionalShadowOf',
   'disposeParticles',
   'disposeSky',
   'disposeSpatial',
   'emulatedPointGeometry',
+  'fitGodotShadows',
   'followWithAddedPasses',
   'glVaryingSlots',
   'hasDirectionalSoftShadowAngle',
@@ -65,6 +76,9 @@ const PUBLIC_VALUE_EXPORTS = [
   'pointLightRow',
   'polygonCommand',
   'polygonConstants',
+  'positionalShadowAtlasColour',
+  'positionalShadowAtlasDepth',
+  'positionalShadowOf',
   'primitiveBatchGeometry',
   'primitiveBatchObject',
   'primitiveCommand',
@@ -73,7 +87,9 @@ const PUBLIC_VALUE_EXPORTS = [
   'primitiveObject',
   'quadBatchGeometry',
   'rectInstanceData',
+  'sceneOfDraw',
   'setInstanceUniforms',
+  'setStoredDepthRead',
   'skyMaterialShader',
   'specialiseCanvasDraw',
   'specialiseSpatial',
@@ -95,8 +111,8 @@ const PUBLIC_VALUE_EXPORTS = [
 const PUBLIC_TYPE_EXPORTS = [
   'AttributesConstants',
   'BackBufferOptions',
-  'BackBuffers',
   'BackBufferTextures',
+  'BackBuffers',
   'BakedSkyRadiance',
   'CanvasDraw',
   'CanvasFrame',
@@ -120,9 +136,11 @@ const PUBLIC_TYPE_EXPORTS = [
   'DirectionalLight',
   'DirectionalLightPlacement',
   'DirectionalShadowLight',
+  'DirectionalShadowProperties',
+  'DrawnScene',
   'EnvironmentFog',
-  'GlobalParameters',
   'GlobalParameterValue',
+  'GlobalParameters',
   'GlobalShaderParameterType',
   'GlobalShaderUniforms',
   'GodotPrimitive',
@@ -145,7 +163,9 @@ const PUBLIC_TYPE_EXPORTS = [
   'PointDraw',
   'PointLightPlacement',
   'PositionalLight',
+  'PositionalShadowAtlasSettings',
   'PositionalShadowLight',
+  'PositionalShadowProperties',
   'RadianceLayers',
   'RendererShaderOptions',
   'RenderingMethod',
@@ -166,6 +186,7 @@ const PUBLIC_TYPE_EXPORTS = [
   'SkyRadianceOptions',
   'SkyScene',
   'SkyVolumetricFog',
+  'SpatialDraw',
   'SpatialOptions',
   'SpatialScene',
   'SpecialisedRender',
@@ -189,8 +210,10 @@ const PUBLIC_TYPE_EXPORTS = [
 const CONSUMER_SCRIPT = `
 import * as entry from '@textscene/three-godot-shaders';
 let handler = null;
-entry.installGodotShading({ setNodesHandler: (given) => { handler = given; }, setOpaqueSort: () => {}, renderBufferDirect: () => {}, debug: {}, getContext: () => ({ MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => 16_384 }) });
-console.log(JSON.stringify({ exports: Object.keys(entry).sort(), handler: handler?.constructor.name }));
+const ownPass = () => {};
+const shadowMap = { render: ownPass };
+entry.installGodotShading({ setNodesHandler: (given) => { handler = given; }, setOpaqueSort: () => {}, renderBufferDirect: () => {}, debug: {}, shadowMap, getContext: () => ({ MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => 16_384 }) });
+console.log(JSON.stringify({ exports: Object.keys(entry).sort(), handler: handler?.constructor.name, wrapsShadowPass: shadowMap.render !== ownPass }));
 `;
 
 const CONSUMER_TYPES = `
@@ -231,7 +254,7 @@ type Metafile = {
 
 let metafile: Metafile;
 let consumerDir: string;
-let consumerRun: { exports: string[]; handler: string };
+let consumerRun: { exports: string[]; handler: string; wrapsShadowPass: boolean };
 
 beforeAll(() => {
   run('pnpm', ['--filter', '@textscene/three-godot-shaders', 'build'], repoRoot);
@@ -278,6 +301,10 @@ describe('@textscene/three-godot-shaders tarball beside three.js alone', () => {
 
   it('installs a nodes handler', () => {
     expect(consumerRun.handler).toBe('WebGLNodesHandler');
+  });
+
+  it('wraps the renderer’s shadow pass, which draws Godot’s shadow atlases', () => {
+    expect(consumerRun.wrapsShadowPass).toBe(true);
   });
 
   it('ships the licence and the notices, and no metafile', () => {

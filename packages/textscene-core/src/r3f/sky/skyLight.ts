@@ -6,7 +6,7 @@
 
 import type * as THREE from 'three';
 import { LIGHT_INTENSITY_SCALE } from '../lightConstants.js';
-import { userDataDeclaration } from '../userDataDeclaration.js';
+import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
 import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength.js';
 import { perObject } from '@textscene/utils/perObject';
 

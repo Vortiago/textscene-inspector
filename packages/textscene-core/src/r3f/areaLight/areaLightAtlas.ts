@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { userDataDeclaration } from '../userDataDeclaration.js';
+import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
 import { createTextureAtlas } from '../textureAtlas/textureAtlas.js';
 import {
   areaAtlasLevels,
@@ -7,7 +7,7 @@ import {
   buildAreaLightAtlas,
   type AreaTexturePlacement,
 } from './atlasLayout.js';
-import { installLitUniform, installedUniformValue } from '../shaderPatch/litUniform.js';
+import { installLitUniform, installedUniformValue } from '../../shaders/uniforms/litUniform.js';
 import { AREA_LIGHT_ATLAS_UNIFORM } from './areaTextureFetch.js';
 
 const atlas = createTextureAtlas(

@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { drawableLocalBox, type Drawable } from '../drawable';
+import { drawableLocalBox, type Drawable } from '../../shaders/pipeline/drawable';
 import { perObject } from '@textscene/utils/perObject';
 import { CANVAS_ITEM_GROUP_MODE_DEFAULT_CLEAR_MARGIN } from '../../godot/rendering/rendering.js';
 import type { CanvasFrameTarget } from './groupEntries';

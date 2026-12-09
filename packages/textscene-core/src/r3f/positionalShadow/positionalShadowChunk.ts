@@ -7,7 +7,7 @@
  */
 
 import { installChunkEdits, type ChunkEdit } from '../shaderPatch/chunkPatch.js';
-import { installLitUniform } from '../shaderPatch/litUniform.js';
+import { installLitUniform } from '../../shaders/uniforms/litUniform.js';
 import { installSoftShadowFilter } from '../shadowFilter/softShadowFilter.js';
 import { installAreaLightShadowUniforms } from '../areaLight/areaLightShadowUniforms.js';
 import { AREA_LOOKUP, ATLAS_SAMPLING, OMNI_LOOKUP, SPOT_LOOKUP } from './positionalShadowLookup.js';
@@ -16,7 +16,7 @@ import {
   POSITIONAL_SHADOW_ATLAS_UNIFORM,
   positionalShadowAtlasColour,
   positionalShadowAtlasDepth,
-} from './shadowAtlasTarget.js';
+} from '../../shaders/shadows/positional/shadowAtlasTarget.js';
 
 type PositionalChunkName =
   'shadowmap_vertex' | 'shadowmap_pars_fragment' | 'lights_fragment_begin' | 'shadowmask_pars_fragment';

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PositionalShadowAtlas,
+  dualParaboloidRect,
   omniShadowCubeSize,
   type PositionalShadowRequest,
 } from './positionalShadowAtlas';
@@ -255,5 +256,22 @@ describe('PositionalShadowAtlas.ownersHoldingSlots', () => {
     for (const owner of atlas.ownersHoldingSlots()) atlas.release(owner);
     expect([...atlas.ownersHoldingSlots()]).toEqual([]);
     expect(atlas.slot('spot2')).toBeNull();
+  });
+});
+
+describe('dualParaboloidRect', () => {
+  const slot = { x: 512, y: 1024, size: 256, paraboloidStep: [1, 0] as const };
+
+  it('insets the first paraboloid one texel a side', () => {
+    expect(dualParaboloidRect(slot, 0)).toEqual({ x: 513, y: 1025, size: 254 });
+  });
+
+  it('steps the second by the inset side, so it starts two texels short of the next slot’s inset', () => {
+    expect(dualParaboloidRect(slot, 1)).toEqual({ x: 767, y: 1025, size: 254 });
+  });
+
+  it('steps a pair that wraps back along the row and down one (edge case)', () => {
+    const wrapped = { ...slot, paraboloidStep: [-3, 1] as const };
+    expect(dualParaboloidRect(wrapped, 1)).toEqual({ x: 513 - 3 * 254, y: 1025 + 254, size: 254 });
   });
 });

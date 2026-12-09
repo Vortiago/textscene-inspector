@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { BillboardMode } from '../godot/rendering/materials/billboardMode';
 import { billboardOf } from '../resources/materials/standardmaterial3d/materialBag';
-import { castsShadowOf } from './materials/recordedOnMaterial';
+import { castsShadowOf } from '../shaders/pipeline/castsShadow';
 import { aimBillboards } from './surfaceBillboard';
 import { restoreInstanceLayers, showInstanceLayers } from './instanceLayers/instanceLayers';
 import { alignNodePose } from './materials/nodePose';
@@ -17,6 +17,8 @@ import { depthCutOf, opaquePrepassOf } from './materials/opaquePrepass';
 import { surfaceDepthMaterial, syncSurfaceDepth } from './materials/surfaceDepthMaterial';
 import { addsDepthInjections } from './materials/depthInjections';
 import { SHADOW_PASS_OPAQUE_THRESHOLD } from '../godot/rendering/opaquePrepass';
+import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
+import { isDistance, lightState } from '../shaders/shadows/transpiledCaster';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
@@ -143,18 +145,11 @@ function castOwnShadow(
   syncSurfaceDepth(own, material, shadowAlphaCut(material));
   own.side = depthMaterial.side;
   // three hands a distance material its light inside `getDepthMaterial` (r187 `WebGLShadowMap.js:509-514`).
-  if ((depthMaterial as THREE.MeshDistanceMaterial).isMeshDistanceMaterial) {
-    lightState(renderer, own).light = lightState(renderer, depthMaterial).light;
-  }
+  if (isDistance(depthMaterial)) lightState(renderer, own).light = lightState(renderer, depthMaterial).light;
   alignPose(object, own, instance);
   // The scene three's own shadow draw passes: none (r187 `WebGLShadowMap.js:550`), typed as one.
   renderer.renderBufferDirect(shadowCamera, null as unknown as THREE.Scene, geometry, own, object, group);
   skip(geometry);
-}
-
-/** The renderer's state for a distance material, which three types as unknown. */
-function lightState(renderer: THREE.WebGLRenderer, material: THREE.Material): { light?: THREE.Light } {
-  return renderer.properties.get(material) as { light?: THREE.Light };
 }
 
 /**
@@ -229,10 +224,16 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       // three passes the object itself here, typed as the scene.
       const drawn = object as unknown as THREE.Object3D;
       aimBillboard(material, camera, shadowCamera);
-      if (!needsOwnDepth(material)) return;
-      const shadowDepth = depthMaterial as THREE.MeshDepthMaterial | THREE.MeshDistanceMaterial;
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup;
+      if (
+        drawTranspiledCaster(renderer, shadowCamera, geometry, depthMaterial, material, drawn, drawnGroup)
+      ) {
+        skip(geometry);
+        return;
+      }
+      if (!needsOwnDepth(material)) return;
+      const shadowDepth = depthMaterial as THREE.MeshDepthMaterial | THREE.MeshDistanceMaterial;
       castOwnShadow(renderer, drawn, shadowCamera, geometry, shadowDepth, material, drawnGroup, instance);
     },
     onAfterShadow: closeDraw,

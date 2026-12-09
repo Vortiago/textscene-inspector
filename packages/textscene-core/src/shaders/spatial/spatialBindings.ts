@@ -8,6 +8,11 @@ import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import { FOG_BINDINGS } from './fogBindings.js';
 import { PACKED_SPECIALISATIONS, type SpecialisedRender } from './packedSpecialisation.js';
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
+import {
+  DEPTH_PREPASS_OPAQUE_THRESHOLD,
+  SHADOW_PASS_OPAQUE_THRESHOLD,
+} from '../../godot/rendering/opaquePrepass.js';
+import { casterCameraNow, type ShadowCast } from '../pipeline/shadowCasters.js';
 import { EFFECT_SPECIALISATIONS } from './effectSpecialisations.js';
 import {
   bindScreenSpaceBuffers,
@@ -86,6 +91,14 @@ export interface SpatialScene {
   readonly drawnLightmap?: LightmapTextures;
   /** False for a shadow or depth draw, which reads no scene element. */
   readonly drawsColour?: boolean;
+  /** The cast of a shadow draw, left out for any other draw. */
+  readonly shadowCast?: ShadowCast;
+  /** A shadow draw's rectangle in texels, its viewport (`render_forward_clustered.cpp:2784`). */
+  readonly shadowViewport?: THREE.Vector2;
+  /** A shadow draw's render target in texels, its screen (`:2782`); `width` and `height` when left out. */
+  readonly shadowScreen?: THREE.Vector2;
+  /** The camera of the view a shadow draw serves (`:2773`); `camera` when left out. */
+  readonly mainCamera?: THREE.Camera;
 }
 
 /** The back buffers of a frame: each null while the frame holds none, as Godot binds its default then. */
@@ -190,7 +203,7 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.main_cam_inv_view_matrix`,
     godot: 'render_scene_data_rd.cpp:110',
     /** @perFrame */
-    value: (scene) => scene.camera.matrixWorld.clone(),
+    value: ({ mainCamera, camera }) => (mainCamera ?? camera).matrixWorld.clone(),
   },
   {
     uniform: `${SCENE_DATA}.z_far`,
@@ -217,25 +230,42 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: VIEWPORT_SIZE,
     godot: 'render_scene_data_rd.cpp:130-131',
     /** @perFrame */
-    value: (scene) => new THREE.Vector2(scene.width, scene.height),
+    value: ({ shadowViewport, width, height }) =>
+      new THREE.Vector2(shadowViewport?.x ?? width, shadowViewport?.y ?? height),
   },
   {
     uniform: `${SCENE_DATA}.screen_pixel_size`,
     godot: 'render_scene_data_rd.cpp:133-135',
     /** @perFrame */
-    value: (scene) => new THREE.Vector2(1 / scene.width, 1 / scene.height),
+    value: ({ shadowScreen, width, height }) =>
+      new THREE.Vector2(1 / (shadowScreen?.x ?? width), 1 / (shadowScreen?.y ?? height)),
   },
   /** @perFrame */
   { uniform: `${SCENE_DATA}.time`, godot: 'render_scene_data_rd.cpp:149', value: (scene) => scene.time },
   {
     uniform: `${SCENE_DATA}.flags`,
-    godot: 'render_scene_data_rd.cpp:188-199, 208, 228, 258-259; render_forward_clustered.cpp:2162, 2381',
+    godot:
+      'render_scene_data_rd.cpp:121, 155, 188-199, 208, 228, 258-259; render_forward_clustered.cpp:2162, 2381',
     /** @perFrame */
     value: (frame) =>
       SceneDataFlag.USE_AMBIENT_LIGHT |
+      shadowFlagsOf(frame.shadowCast) |
       skyFlagsOf(frame.sky) |
       (usesRoughnessLimiter(frame) ? SceneDataFlag.USE_ROUGHNESS_LIMITER : 0) |
       (frame.fog ? SceneDataFlag.USE_FOG : 0),
+  },
+  {
+    uniform: `${SCENE_DATA}.opaque_prepass_threshold`,
+    godot: 'render_forward_clustered.cpp:1791, 2770',
+    // Only the depth variants read it, so the colour pass's 0 is left out.
+    /** @perFrame */
+    value: (frame) => (frame.shadowCast ? SHADOW_PASS_OPAQUE_THRESHOLD : DEPTH_PREPASS_OPAQUE_THRESHOLD),
+  },
+  {
+    uniform: `${SCENE_DATA}.dual_paraboloid_side`,
+    godot: 'render_forward_clustered.cpp:2769',
+    /** @perFrame */
+    value: (frame) => frame.shadowCast?.paraboloidSide ?? 0,
   },
   {
     uniform: `${SCENE_DATA}.ambient_light_color_energy`,
@@ -332,6 +362,8 @@ export interface SpatialDraw {
   /** Counts the renders of the renderer's node handler, so a draw tells a new render from its own. */
   readonly renderId: number;
   readonly camera: THREE.Camera;
+  /** The outer render's camera, which a shadow draw keeps as Godot's main camera. */
+  readonly mainCamera: THREE.Camera;
   readonly scene: THREE.Scene;
   readonly object: THREE.Object3D;
   readonly material: THREE.Material;
@@ -352,15 +384,31 @@ export function beforeEachDraw<State>(
 
 /** @perFrame */
 export function spatialDrawOf({ renderId, camera, scene, object, material }: NodeFrame): SpatialDraw {
-  return { renderId, camera: camera!, scene: scene!, object: object!, material: material! };
+  return {
+    renderId,
+    camera: casterCameraNow() ?? camera!,
+    mainCamera: camera!,
+    scene: scene!,
+    object: object!,
+    material: material!,
+  };
 }
 
 /**
- * The projection with y flipped and depth reversed into 0 to 1 (`render_scene_data_rd.cpp:82-85`).
+ * Y flipped, depth reversed into 0 to 1 (`render_scene_data_rd.cpp:82-85`); identity for a paraboloid.
  * @perFrame
  */
 function projectionOf(scene: SpatialScene): number[] {
-  return multiply(depthCorrection(true), scene.camera.projectionMatrix.elements);
+  const isParaboloid = (scene.shadowCast?.paraboloidSide ?? 0) !== 0;
+  return multiply(depthCorrection(true), isParaboloid ? IDENTITY : scene.camera.projectionMatrix.elements);
+}
+
+const IDENTITY = new THREE.Matrix4().elements;
+
+/** The flags of a shadow draw (`render_scene_data_rd.cpp:121, 155`), none for any other draw. */
+function shadowFlagsOf(cast: ShadowCast | undefined): number {
+  if (!cast) return 0;
+  return SceneDataFlag.IN_SHADOW_PASS | (cast.usesPancake ? SceneDataFlag.USE_PANCAKE_SHADOWS : 0);
 }
 
 /**

@@ -15,7 +15,7 @@ import {
 import {
   POSITIONAL_SHADOW_ATLAS_COLOUR_UNIFORM,
   POSITIONAL_SHADOW_ATLAS_UNIFORM,
-} from './shadowAtlasTarget.js';
+} from '../../shaders/shadows/positional/shadowAtlasTarget.js';
 import { LIGHT_SOFT_SHADOWS } from '../shadowFilter/softShadowSearch.js';
 import { OMNI_SLOT_GLSL, PARABOLOID_UV_GLSL } from './paraboloidUv.js';
 
