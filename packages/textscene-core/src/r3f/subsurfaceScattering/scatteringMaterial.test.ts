@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { GODOT_SUBSURFACE_SCATTERING, scatteringStrengthOf, scatteringUserData } from './scatteringMaterial';
+import { GODOT_SUBSURFACE_SCATTERING, scatteringUserData } from './scatteringMaterial';
+import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState';
 import { drawsSeparateSpecular, separateSpecularDrawOf } from '../../shaders/pipeline/separateSpecularDraws';
 import type { ProgramShader } from '../materialProgramInputs';
 
@@ -10,28 +11,6 @@ const compile = (material: THREE.Material) =>
     vertexShader: THREE.ShaderLib.standard.vertexShader,
     fragmentShader: THREE.ShaderLib.standard.fragmentShader,
   } as unknown as ProgramShader);
-
-describe('scatteringStrengthOf', () => {
-  it('reads the strength a material records', () => {
-    const material = new THREE.MeshStandardMaterial({
-      userData: scatteringUserData({ strength: 0.4, isSkin: false }),
-    });
-
-    expect(scatteringStrengthOf(material)).toBe(0.4);
-  });
-
-  it('negates the strength of skin, which picks the skin kernel', () => {
-    const material = new THREE.MeshStandardMaterial({
-      userData: scatteringUserData({ strength: 0.4, isSkin: true }),
-    });
-
-    expect(scatteringStrengthOf(material)).toBe(-0.4);
-  });
-
-  it('reads null for a material that scatters nothing', () => {
-    expect(scatteringStrengthOf(new THREE.MeshStandardMaterial())).toBeNull();
-  });
-});
 
 describe('the separate-specular draw of a scattering material', () => {
   it('holds from its first compile until the material is disposed', () => {
@@ -56,6 +35,24 @@ describe('the separate-specular draw of a scattering material', () => {
 
     expect(states).toEqual([{ depthFunc: THREE.LessEqualDepth, depthWrite: false }]);
     expect(material.depthWrite).toBe(true);
+    material.dispose();
+  });
+
+  it.each([
+    [false, 0.4],
+    [true, -0.4],
+  ])('draws with the signed strength the material records, skin %s', (isSkin, signed) => {
+    const material = new THREE.MeshStandardMaterial({
+      userData: scatteringUserData({ strength: 0.4, isSkin }),
+    });
+    compile(material);
+    const strengths: number[] = [];
+
+    separateSpecularDrawOf(material)!.around!(() =>
+      strengths.push(screenSpaceState[SCREEN_SPACE_STATE.scatteringStrength]!)
+    );
+
+    expect(strengths).toEqual([expect.closeTo(signed)]);
     material.dispose();
   });
 

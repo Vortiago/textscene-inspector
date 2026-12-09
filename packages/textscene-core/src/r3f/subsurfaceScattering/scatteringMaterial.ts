@@ -25,7 +25,7 @@ export function scatteringUserData({ strength, isSkin }: SubsurfaceScattering): 
  * The signed strength `material` records, null for a material that scatters nothing.
  * @perFrame
  */
-export const scatteringStrengthOf = (material: THREE.Material): number | null =>
+const scatteringStrengthOf = (material: THREE.Material): number | null =>
   recordedOn<number | null>(material, STRENGTH_KEY, null);
 
 /** Its own program, turned to the specular output by the state flag. A non-scattering material draws none. */

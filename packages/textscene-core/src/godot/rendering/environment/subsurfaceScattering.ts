@@ -8,7 +8,7 @@ import {
 } from '../cameraProjection.js';
 
 /** `RS::SubSurfaceScatteringQuality` (`servers/rendering_server.h`). */
-export const SSS_QUALITY = { DISABLED: 0, LOW: 1, MEDIUM: 2, HIGH: 3 } as const;
+const SSS_QUALITY = { DISABLED: 0, LOW: 1, MEDIUM: 2, HIGH: 3 } as const;
 export type SssQuality = (typeof SSS_QUALITY)[keyof typeof SSS_QUALITY];
 export const SSS_QUALITIES: readonly SssQuality[] = Object.values(SSS_QUALITY);
 
