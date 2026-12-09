@@ -9,7 +9,7 @@ import { atlasColourOf } from './shadowAtlasDepth.js';
 import { drawsOwnDepthMaterial, type PrepassProgram } from './spatialPrepass.js';
 import type { SpatialPipeline } from './spatialPipeline.js';
 
-/** A transpiled surface's casters, or null for the shared material (`render_forward_clustered.cpp:4109-4119`). */
+/** A transpiled surface's casters, or null for shared (`render_forward_clustered.cpp:4109-4119`). */
 export function spatialShadowCaster(
   material: BoundNodeMaterial,
   pipeline: SpatialPipeline,
