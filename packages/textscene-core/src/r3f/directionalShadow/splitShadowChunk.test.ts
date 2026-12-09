@@ -215,6 +215,13 @@ describe('the patched split PCF', () => {
     expect(splitLookup(patched)).toContain('sunLightShadow.shadowRadius * radiusScale,');
   });
 
+  it('offsets each receiver by Godot’s normal bias, less its part along the light', () => {
+    const chunk = installedChunk();
+    expect(splitLookup(chunk)).toContain('vSunShadowWorldPosition.xyz + godotSunNormalBias( slot, split.z )');
+    expect(chunk).toContain('( 1.0 - max( 0.0, dot( toLight, - normal ) ) ) * normalBias');
+    expect(chunk).toContain('return bias - toLight * dot( toLight, bias );');
+  });
+
   it('maps each split’s receiver into the atlas through the slot’s rows', () => {
     expect(splitLookup(installedChunk())).toContain('godotSunShadowCoord( slot, shadowWorldPosition )');
   });

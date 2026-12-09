@@ -42,11 +42,11 @@ describe('the directional shadow atlas', () => {
     ]);
   });
 
-  it('holds 16-bit depth as Godot’s default atlas, compared as three compares a PCF shadow map', () => {
+  it('holds 16-bit depth as Godot’s default atlas, lit only where the receiver is strictly nearer', () => {
     const depth = atlasModule.directionalShadowAtlasDepth();
     expect(depth.format).toBe(THREE.DepthFormat);
     expect(depth.type).toBe(THREE.UnsignedShortType);
-    expect(depth.compareFunction).toBe(THREE.LessEqualCompare);
+    expect(depth.compareFunction).toBe(THREE.LessCompare);
     expect([depth.minFilter, depth.magFilter]).toEqual([THREE.LinearFilter, THREE.LinearFilter]);
   });
 

@@ -69,6 +69,13 @@ const GODOT_SLOT_MATRIX = `
 \t\tfloat godotSunShadowScale( int slot, int row ) {
 \t\t\treturn length( ${SUN_SHADOW_ROWS}[ slot * ${SLOT_MATRIX_ROWS} + row ].xyz );
 \t\t}
+\t\t// scene_forward_clustered.glsl:2301-2306. A slot's third row points away from the light.
+\t\tvec3 godotSunNormalBias( int slot, float normalBias ) {
+\t\t\tvec3 toLight = - normalize( ${SUN_SHADOW_ROWS}[ slot * ${SLOT_MATRIX_ROWS} + 2 ].xyz );
+\t\t\tvec3 normal = normalize( vSunShadowWorldNormal );
+\t\t\tvec3 bias = normal * ( 1.0 - max( 0.0, dot( toLight, - normal ) ) ) * normalBias;
+\t\t\treturn bias - toLight * dot( toLight, bias );
+\t\t}
 `;
 
 /**
@@ -146,7 +153,7 @@ ${sunRawDepth(read)}\t\tuniform vec4 ${SUN_SOFT_SHADOWS}[ NUM_SUN_LIGHT_SHADOWS 
 \t\tfloat godotSunSoftSplit( sampler2DShadow shadowMap, SunLightShadow sunLightShadow, int slot, vec4 light, float rangeBegin ) {
 \t\t\tvec4 split = sunShadowCascade[ slot ];
 \t\t\tvec2 uvScale = vec2( godotSunShadowScale( slot, 0 ), godotSunShadowScale( slot, 1 ) );
-\t\t\tvec3 position = vSunShadowWorldPosition.xyz + vSunShadowWorldNormal * split.z;
+\t\t\tvec3 position = vSunShadowWorldPosition.xyz + godotSunNormalBias( slot, split.z );
 \t\t\tvec3 coord = godotSunShadowCoord( slot, position ).xyz;
 \t\t\tcoord.z += split.y;
 \t\t\tbool inFrustum = coord.x >= 0.0 && coord.x <= 1.0 && coord.y >= 0.0 && coord.y <= 1.0;
@@ -212,7 +219,7 @@ const godotLookup = (read: StoredDepthRead) => `${GODOT_SLOT_MATRIX}${GODOT_SUN_
 \t\t) {
 
 \t\t\tvec4 split = sunShadowCascade[ slot ];
-\t\t\tvec3 shadowWorldPosition = vSunShadowWorldPosition.xyz + vSunShadowWorldNormal * split.z;
+\t\t\tvec3 shadowWorldPosition = vSunShadowWorldPosition.xyz + godotSunNormalBias( slot, split.z );
 
 \t\t\t#if defined( SHADOWMAP_TYPE_PCF )
 \t\t\t\treturn godotSunShadow(

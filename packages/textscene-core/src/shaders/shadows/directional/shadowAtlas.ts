@@ -25,7 +25,8 @@ function createAtlas(): THREE.WebGLRenderTarget {
     name: 'DirectionalShadowAtlas',
     size: DIRECTIONAL_SHADOW_SIZE_DEFAULT,
     type: DIRECTIONAL_SHADOW_ATLAS_DEPTH_BITS === 16 ? THREE.UnsignedShortType : THREE.UnsignedIntType,
-    compare: THREE.LessEqualCompare,
+    // Godot compares `GREATER` on its reversed depth (`scene_shader_forward_clustered.cpp:1000`).
+    compare: THREE.LessCompare,
   });
   // A translated lit surface samples the colour filtered, as Godot samples its depth.
   atlas.texture.minFilter = THREE.LinearFilter;
