@@ -5,7 +5,8 @@ import { hasNodesHandler } from '../../shaders/pipeline/nodeObject.js';
 import { memoisedImport } from '../../resources/memoisedImport.js';
 import { backBufferMountOf } from '../backBuffers/SceneBackBuffers.js';
 import { installNodesHandlerOnLoad } from '../canvasRenderer/canvasNodesHandler.js';
-import { installedSlot, showInSlot } from '../sharedTexture.js';
+import { showInSlot } from '../sharedTexture.js';
+import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
 import { coverOneSampleTarget } from '../materials/godotAlphaAntialiasing.js';
 
 /** The uniform the refraction reads Godot's `screen_texture` through (`material.cpp:1830`). */

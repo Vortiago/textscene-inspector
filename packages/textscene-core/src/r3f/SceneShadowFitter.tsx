@@ -10,13 +10,10 @@
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
-import {
-  fitSceneDirectionalShadows,
-  releaseSceneLights,
-} from './directionalShadow/fitSceneDirectionalShadows.js';
-import { sceneLights } from './directionalShadow/lightLists.js';
-import { fitScenePositionalShadows } from './positionalShadow/fitScenePositionalShadows.js';
-import { ViewportShadowAtlas } from './positionalShadow/viewportShadowAtlas.js';
+import { releaseSceneLights } from '../shaders/shadows/directional/fitSceneDirectionalShadows.js';
+import { fitGodotShadows } from '../shaders/shadows/fitGodotShadows.js';
+import { sceneLights } from '../shaders/shadows/directional/lightLists.js';
+import { ViewportShadowAtlas } from '../shaders/shadows/positional/viewportShadowAtlas.js';
 import type { PositionalShadowAtlasSettings } from '../godot/rendering/lights/positionalShadowAtlas.js';
 import { renderUnderWay } from './viewportRender/worldRender.js';
 import { observeSceneCamera, observeSceneRenderEnd } from './sceneRenderCamera.js';
@@ -30,7 +27,7 @@ import { writeLightBakeModeUniforms } from './lightBakeMode/lightBakeMode.js';
 import { writeLightSizeUniforms } from './lightSize/lightSize.js';
 import { slottedLights } from './lightSlots.js';
 import { defineSoftShadowSearch, releaseSoftShadowSearch } from './shadowFilter/softShadowSearch.js';
-import { searchesPositionalBlockers } from './positionalShadow/softShadowRadius.js';
+import { searchesPositionalBlockers } from '../shaders/shadows/positional/softShadowRadius.js';
 import {
   drawsDirectionalSoftShadows,
   searchesDirectionalBlockers,
@@ -59,8 +56,7 @@ function prepareSceneLights(
   maxTextureSize: number
 ): void {
   const lights = sceneLights(scene);
-  fitSceneDirectionalShadows(scene, camera, lights);
-  fitScenePositionalShadows(lights, camera, positionalAtlas, tickMsec);
+  fitGodotShadows(scene, camera, positionalAtlas, tickMsec, lights);
   // The atlases hold the area and projector rects that the writers below read.
   if (!areAtlasesUpdatedPerFrame()) updateTextureAtlases(maxTextureSize);
   writeAreaLightUniforms(lights, camera);

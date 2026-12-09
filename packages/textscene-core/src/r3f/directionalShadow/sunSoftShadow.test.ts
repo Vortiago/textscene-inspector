@@ -5,9 +5,12 @@ import {
   searchesDirectionalBlockers,
   setSunSoftShadowAngles,
 } from './sunSoftShadow';
-import { directionalShadowUserData, type DirectionalShadowDeclaration } from './declaration';
-import { attachSplitSun, splitSunOf } from './splitSun';
-import { sceneLights } from './lightLists';
+import {
+  directionalShadowUserData,
+  type DirectionalShadowDeclaration,
+} from '../../shaders/shadows/directional/declaration';
+import { attachSplitSun, splitSunOf } from '../../shaders/shadows/directional/splitSun';
+import { sceneLights } from '../../shaders/shadows/directional/lightLists';
 
 const DECLARATION: DirectionalShadowDeclaration = {
   maxDistance: 100,

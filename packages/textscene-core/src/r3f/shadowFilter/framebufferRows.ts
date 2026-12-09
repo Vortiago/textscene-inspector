@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { installLitUniform, installedUniformValue } from '../shaderPatch/litUniform.js';
+import { installLitUniform, installedUniformValue } from '../../shaders/uniforms/litUniform.js';
 
 /** The uniform the lookups read the height from. */
 export const FRAMEBUFFER_HEIGHT_UNIFORM = 'godotFramebufferHeight';

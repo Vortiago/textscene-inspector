@@ -11,7 +11,7 @@ import {
   POSITIONAL_SHADOW_ATLAS_UNIFORM,
   positionalShadowAtlasColour,
   positionalShadowAtlasDepth,
-} from './shadowAtlasTarget';
+} from '../../shaders/shadows/positional/shadowAtlasTarget';
 import { AREA_LIGHT_SHADOWS } from '../areaLight/areaLightShadowUniforms';
 import { occurrences, preprocessorBranch } from '../testing/glslSource';
 import { warningsOf } from '../testing/logWarnings';

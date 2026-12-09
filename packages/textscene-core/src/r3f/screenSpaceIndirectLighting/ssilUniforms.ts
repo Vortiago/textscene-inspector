@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { installedSlot, showInSlot } from '../sharedTexture.js';
+import { showInSlot } from '../sharedTexture.js';
+import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState.js';
 
 export const SSIL_UNIFORM = { light: 'godotSsilLight' } as const;

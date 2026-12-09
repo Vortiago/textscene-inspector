@@ -12,13 +12,14 @@ import {
 } from '../../godot/rendering/lights/directionalShadow.js';
 import { composeInjections, injectProgram, type ProgramInjection } from '../materialProgramInputs.js';
 import { editedProgram } from '../shaderPatch/chunkPatch.js';
+import { sunCasterBias, type AtlasDepthKind } from '../../shaders/shadows/positional/atlasDepthKinds.js';
 
 /**
  * The window depth as the atlas's 16-bit depth stores it, clamped as the depth buffer clamps it,
  * high byte in red and low byte in green. A lit draw compares the depth texture, so it reads the
  * raw depth for its blocker search from this colour (`positionalShadowLookup.ts`).
  */
-export const PACK_ATLAS_DEPTH = /* glsl */ `
+const PACK_ATLAS_DEPTH = /* glsl */ `
 vec2 packAtlasDepth( float depth ) {
 	float bits = floor( clamp( depth, 0.0, 1.0 ) * 65535.0 + 0.5 );
 	float high = floor( bits / 256.0 );
@@ -59,9 +60,6 @@ const FLOAT_ATLAS_DEPTH = atlasDepthInjection(
   '',
   `vec4( floor( clamp( gl_FragCoord.z, 0.0, 1.0 ) * ${DIRECTIONAL_DEPTH_STEPS} + 0.5 ) / ${DIRECTIONAL_DEPTH_STEPS}, 0.0, 0.0, 1.0 )`
 );
-
-/** The drawn sun's caster bias. Written only by `drawProjectedShadows`, and zero outside it. */
-export const sunCasterBias: THREE.IUniform<number> = { value: 0 };
 
 /** `scene.glsl:794-797`, from the shadow camera at the box's light side (`renderer_scene_cull.cpp:2337`). */
 const CASTER_BIAS_OFFSET = /* glsl */ `uniform float godotCasterBias;
@@ -124,27 +122,26 @@ const FLATTEN_NEAR_CASTERS: ProgramInjection = {
   },
 };
 
-/**
- * Godot's bend, in the light's view space. `paraboloidSide` keeps the unbent z, so a triangle
- * behind the light draws nothing. The camera's projection then maps the distance to the light onto
- * the depth range (`ParaboloidCamera`).
- */
-const PARABOLOID_VERTEX = /* glsl */ `#include <project_vertex>
-vec3 paraboloidVertex = mvPosition.xyz;
-paraboloidSide = mvPosition.z;
+/** Godot's bend, z turned over for the +Z half (`scene_forward_clustered.glsl:503-521`). */
+const paraboloidVertex = (side: ParaboloidSide) => /* glsl */ `#include <project_vertex>
+vec3 paraboloidVertex = mvPosition.xyz;${side < 0 ? '\nparaboloidVertex.z = - paraboloidVertex.z;' : ''}
+paraboloidSide = paraboloidVertex.z;
 float paraboloidDistance = length( paraboloidVertex );
 paraboloidVertex = normalize( paraboloidVertex );
 paraboloidVertex.xy /= 1.0 - paraboloidVertex.z;
 gl_Position = projectionMatrix * vec4( paraboloidVertex.xy, paraboloidDistance, 1.0 );`;
 
-const PARABOLOID_BEND: ProgramInjection = {
-  cacheKey: 'godot-paraboloid-depth',
+/** Godot's `dual_paraboloid_side`: 1 bends the light's -Z half, and -1 its +Z half. */
+type ParaboloidSide = 1 | -1;
+
+const paraboloidBend = (side: ParaboloidSide): ProgramInjection => ({
+  cacheKey: side < 0 ? 'godot-paraboloid-depth-mirrored' : 'godot-paraboloid-depth',
   onBeforeCompile(shader) {
     const declareSide = { three: 'void main() {', godot: 'varying float paraboloidSide;\nvoid main() {' };
     editedProgram(
       shader,
       {
-        vertex: [declareSide, { three: '#include <project_vertex>', godot: PARABOLOID_VERTEX }],
+        vertex: [declareSide, { three: '#include <project_vertex>', godot: paraboloidVertex(side) }],
         fragment: [
           declareSide,
           {
@@ -156,9 +153,9 @@ const PARABOLOID_BEND: ProgramInjection = {
       'paraboloid depth'
     );
   },
-};
+});
 
-/** A depth material whose program a copy that cuts a surface's alpha keeps (`surfaceDepthMaterial.ts`). */
+/** A depth material whose program an alpha-cut copy keeps (`surfaceDepthMaterial.ts`). */
 abstract class InjectedDepthMaterial extends THREE.MeshDepthMaterial {
   constructor(readonly depthInjection: ProgramInjection) {
     super();
@@ -166,38 +163,57 @@ abstract class InjectedDepthMaterial extends THREE.MeshDepthMaterial {
   }
 }
 
-export class AtlasDepthMaterial extends InjectedDepthMaterial {
+// One class per depth, each built with no argument: three's `clone` builds the copy so.
+class AtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(ATLAS_DEPTH);
   }
 }
 
-export class SunAtlasDepthMaterial extends InjectedDepthMaterial {
+class SunAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(composeInjections([BIAS_CASTERS, ATLAS_DEPTH])!);
   }
 }
 
-export class FlattenedAtlasDepthMaterial extends InjectedDepthMaterial {
+class FlattenedAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(composeInjections([FLATTEN_NEAR_CASTERS, BIAS_CASTERS, ATLAS_DEPTH])!);
   }
 }
 
-export class FloatAtlasDepthMaterial extends InjectedDepthMaterial {
+class FloatAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(composeInjections([BIAS_CASTERS, FLOAT_ATLAS_DEPTH])!);
   }
 }
 
-export class FlattenedFloatAtlasDepthMaterial extends InjectedDepthMaterial {
+class FlattenedFloatAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(composeInjections([FLATTEN_NEAR_CASTERS, BIAS_CASTERS, FLOAT_ATLAS_DEPTH])!);
   }
 }
 
-export class ParaboloidDepthMaterial extends InjectedDepthMaterial {
+class ParaboloidDepthMaterial extends InjectedDepthMaterial {
   constructor() {
-    super(composeInjections([PARABOLOID_BEND, ATLAS_DEPTH])!);
+    super(composeInjections([paraboloidBend(1), ATLAS_DEPTH])!);
   }
 }
+
+/** The second pass of a Dual Paraboloid omni light, which bends the light's +Z half. */
+class MirroredParaboloidDepthMaterial extends InjectedDepthMaterial {
+  constructor() {
+    super(composeInjections([paraboloidBend(-1), ATLAS_DEPTH])!);
+  }
+}
+
+/** The depth three's own lit materials cast with, in each pass of the atlases. */
+export const CLASSIC_ATLAS_DEPTHS: Readonly<Record<AtlasDepthKind, THREE.MeshDepthMaterial>> = {
+  spot: new AtlasDepthMaterial(),
+  sun: new SunAtlasDepthMaterial(),
+  flattenedSun: new FlattenedAtlasDepthMaterial(),
+  floatSun: new FloatAtlasDepthMaterial(),
+  flattenedFloatSun: new FlattenedFloatAtlasDepthMaterial(),
+  paraboloid: new ParaboloidDepthMaterial(),
+  mirroredParaboloid: new MirroredParaboloidDepthMaterial(),
+};

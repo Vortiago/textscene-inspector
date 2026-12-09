@@ -1,6 +1,6 @@
 import type { Vector2 } from '../../godot/math/vector.js';
 import { clearsBlack, type ViewportDescription } from './viewportDescription.js';
-import type { ViewportShadowAtlas } from '../positionalShadow/viewportShadowAtlas.js';
+import type { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas.js';
 import type { ProbeCapture } from '../reflectionProbe/captureCameras.js';
 import { drawAtMipmapBias } from '../materials/godotMipmapBias.js';
 import { drawAtAnisotropicLevel } from '../viewportAnisotropy.js';

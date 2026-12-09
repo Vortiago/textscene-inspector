@@ -6,7 +6,7 @@ import { withGodotAttributes } from '../shaders/spatial/meshAttributes';
 import { GODOT_SAMPLING } from '../shaders/uniforms/samplerState';
 import { computeWorldBoundingBox } from './bounds';
 import { worldBox } from './canvasGroup/groupRegion';
-import type { Drawable } from './drawable';
+import type { Drawable } from '../shaders/pipeline/drawable';
 import type { CanvasShaderCommand } from './canvasShader/canvasCommands';
 import { canvasShaderDraw, canvasShaderOf } from './canvasShader/canvasShaderDraw';
 import { drawPoints } from './spatialShader/pointSurface';

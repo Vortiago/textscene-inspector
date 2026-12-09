@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { decalAtlasRect } from '../../nodes/3d/decal/decalAtlas.js';
-import { userDataDeclaration } from '../userDataDeclaration.js';
+import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
 
 const declaration = userDataDeclaration<THREE.Texture>(
   'godotLightProjector',

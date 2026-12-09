@@ -10,9 +10,9 @@ import {
   writeAreaLightUniforms,
 } from './areaLightFalloff';
 import { litUniformArray } from '../testing/litUniformArray';
-import { sceneLights } from '../directionalShadow/lightLists';
+import { sceneLights } from '../../shaders/shadows/directional/lightLists';
 import { AREA_LIGHT_SHADOWS, installAreaLightShadowUniforms } from './areaLightShadowUniforms';
-import { AtlasAreaShadow, type AreaShadowLight } from '../positionalShadow/atlasAreaShadow';
+import { AtlasAreaShadow, type AreaShadowLight } from '../../shaders/shadows/positional/atlasAreaShadow';
 import {
   areaTextureUserData,
   holdAreaTexture,

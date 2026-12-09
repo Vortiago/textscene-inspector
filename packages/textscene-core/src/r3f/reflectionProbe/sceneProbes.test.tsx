@@ -9,7 +9,7 @@ import { fireSceneRender, fireSceneRenderEnd } from '../testing/fireSceneRender'
 import { drawAsProbeCapture } from '../testing/worldRenders';
 import { renderUnderWay } from '../viewportRender/worldRender';
 import { mipmapBiasUniform } from '../testing/mipmapBiasUniform';
-import type { ViewportShadowAtlas } from '../positionalShadow/viewportShadowAtlas';
+import type { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas';
 import { ReflectionProbeObject } from './reflectionProbeObject';
 import { noteRealTimeSkyState, takeRealTimeCaptureRenders } from './realTimeCaptures';
 import { SceneProbes } from './sceneProbes';

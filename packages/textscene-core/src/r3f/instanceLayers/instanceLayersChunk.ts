@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../godot/scene/visualLayers.js';
-import { FOG_UNIFORMS_MERGE, installedOr, installMergedUniform } from '../shaderPatch/litUniform.js';
+import { FOG_UNIFORMS_MERGE, installedOr, installMergedUniform } from '../../shaders/uniforms/litUniform.js';
 
 export const INSTANCE_LAYERS_UNIFORM = 'godotInstanceLayers';
 

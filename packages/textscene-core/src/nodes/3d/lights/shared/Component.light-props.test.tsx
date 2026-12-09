@@ -22,7 +22,7 @@ import {
   LIGHT_STATICS,
   writeLightBakeModeUniforms,
 } from '../../../../r3f/lightBakeMode/lightBakeMode';
-import { sceneLights } from '../../../../r3f/directionalShadow/lightLists';
+import { sceneLights } from '../../../../shaders/shadows/directional/lightLists';
 import { slottedLights } from '../../../../r3f/lightSlots';
 import { litUniformArray } from '../../../../r3f/testing/litUniformArray';
 import { BakeMode, LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';

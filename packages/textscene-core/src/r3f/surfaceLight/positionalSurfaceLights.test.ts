@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { LIGHT_3D_DEFAULTS, SPOT_LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
 import { lightSpecularUserData } from '../lightSpecular/lightSpecular.js';
-import { positionalShadowUserData } from '../positionalShadow/declaration.js';
-import { AtlasSpotShadow } from '../positionalShadow/atlasSpotShadow.js';
-import { AtlasOmniShadow } from '../positionalShadow/atlasOmniShadow.js';
-import { holdPositionalShadowAtlas } from '../positionalShadow/shadowAtlasTarget.js';
+import { positionalShadowUserData } from '../../shaders/shadows/positional/declaration.js';
+import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow.js';
+import { AtlasOmniShadow } from '../../shaders/shadows/positional/atlasOmniShadow.js';
+import { holdPositionalShadowAtlas } from '../../shaders/shadows/positional/shadowAtlasTarget.js';
 import {
   publishScenePositionalLights,
   releaseScenePositionalLights,

@@ -6,8 +6,8 @@
  */
 
 import * as THREE from 'three';
-import { installedSlot } from '../sharedTexture.js';
-import { installedOr } from '../shaderPatch/litUniform.js';
+import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
+import { installedOr } from '../../shaders/uniforms/litUniform.js';
 
 export const REFLECTION_PROBE_UNIFORMS = {
   atlas: 'godotReflectionAtlas',

@@ -380,6 +380,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-shared-material-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shared-material-three.png" width="256" alt="Transpilation"> |
@@ -1772,6 +1783,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.2, 0.4, 0.8);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-vertex-z-clip-scale-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-vertex-z-clip-scale-three.png" width="256" alt="Transpilation"> |
@@ -2634,6 +2656,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-depth-test-default-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-test-default-three.png" width="256" alt="Transpilation"> |
@@ -2648,6 +2681,17 @@ render_mode unshaded, depth_test_disabled;
 
 void fragment() {
 	ALBEDO = vec3(0.2, 0.5, UV.y);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
 }
 ```
 
@@ -2668,6 +2712,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-depth-test-inverted-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-test-inverted-three.png" width="256" alt="Transpilation"> |
@@ -2682,6 +2737,17 @@ render_mode unshaded, depth_draw_opaque;
 
 void fragment() {
 	ALBEDO = vec3(0.1, UV.x * 0.5, 0.6);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, depth_draw_opaque;
+
+void fragment() {
+	ALBEDO = vec3(0.6, 0.2, UV.y * 0.5);
 }
 ```
 
@@ -2702,6 +2768,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_always;
+
+void fragment() {
+	ALBEDO = vec3(0.6, 0.2, UV.y * 0.5);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-depth-draw-always-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-draw-always-three.png" width="256" alt="Transpilation"> |
@@ -2716,6 +2793,17 @@ render_mode unshaded, blend_add, depth_draw_opaque;
 
 void fragment() {
 	ALBEDO = vec3(0.1, UV.x * 0.5, 0.6);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_opaque;
+
+void fragment() {
+	ALBEDO = vec3(0.6, 0.2, UV.y * 0.5);
 }
 ```
 
@@ -2736,6 +2824,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, depth_draw_never;
+
+void fragment() {
+	ALBEDO = vec3(0.6, 0.2, UV.y * 0.5);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-depth-draw-never-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-draw-never-three.png" width="256" alt="Transpilation"> |
@@ -2750,6 +2849,17 @@ render_mode unshaded, blend_mix;
 
 void fragment() {
 	ALBEDO = vec3(UV * 0.4, 0.3);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
 }
 ```
 
@@ -2770,6 +2880,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-blend-add-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-blend-add-three.png" width="256" alt="Transpilation"> |
@@ -2784,6 +2905,17 @@ render_mode unshaded, blend_sub;
 
 void fragment() {
 	ALBEDO = vec3(UV * 0.4, 0.3);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
 }
 ```
 
@@ -2804,6 +2936,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-blend-mul-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-blend-mul-three.png" width="256" alt="Transpilation"> |
@@ -2818,6 +2961,17 @@ render_mode unshaded, blend_premul_alpha;
 
 void fragment() {
 	ALBEDO = vec3(UV * 0.4, 0.3);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
 }
 ```
 
@@ -2904,6 +3058,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-alpha-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-alpha-three.png" width="256" alt="Transpilation"> |
@@ -2922,6 +3087,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-alpha-blend-mix-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-alpha-blend-mix-three.png" width="256" alt="Transpilation"> |
@@ -2937,6 +3113,17 @@ render_mode unshaded, blend_premul_alpha;
 void fragment() {
 	ALBEDO = vec3(UV * 0.4, 0.3);
 	ALPHA = UV.x;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
 }
 ```
 
@@ -2959,6 +3146,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-alpha-premul-alpha-factor-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-alpha-premul-alpha-factor-three.png" width="256" alt="Transpilation"> |
@@ -2973,6 +3171,19 @@ render_mode unshaded;
 
 void fragment() {
 	ALBEDO = vec3(0.1, UV.x * 0.5, 0.6);
+	ALPHA = UV.y;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.6, 0.2, UV.y * 0.5);
 	ALPHA = UV.y;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 }
@@ -2997,6 +3208,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-alpha-hash-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-alpha-hash-three.png" width="256" alt="Transpilation"> |
@@ -3018,6 +3240,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-alpha-antialiasing-edge-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-alpha-antialiasing-edge-three.png" width="256" alt="Transpilation"> |
@@ -3032,6 +3265,18 @@ render_mode unshaded, depth_prepass_alpha;
 
 void fragment() {
 	ALBEDO = vec3(0.1, UV.x * 0.5, 0.6);
+	ALPHA = min(UV.y * 1.5, 1.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, depth_prepass_alpha;
+
+void fragment() {
+	ALBEDO = vec3(0.6, 0.2, UV.y * 0.5);
 	ALPHA = min(UV.y * 1.5, 1.0);
 }
 ```
@@ -3054,6 +3299,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-alpha-to-coverage-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-alpha-to-coverage-three.png" width="256" alt="Transpilation"> |
@@ -3072,6 +3328,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-alpha-to-coverage-and-one-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-alpha-to-coverage-and-one-three.png" width="256" alt="Transpilation"> |
@@ -3087,6 +3354,17 @@ render_mode unshaded, blend_add, alpha_to_coverage;
 void fragment() {
 	ALBEDO = vec3(UV * 0.4, 0.3);
 	ALPHA = step(0.5, UV.x);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
 }
 ```
 
@@ -3144,6 +3422,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-depth-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-three.png" width="256" alt="Transpilation"> |
@@ -3166,6 +3455,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-depth-own-prepass-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-own-prepass-three.png" width="256" alt="Transpilation"> |
@@ -3181,6 +3481,17 @@ render_mode unshaded;
 void fragment() {
 	ALBEDO = vec3(0.0, 1.0, 1.0);
 	DEPTH = UV.x;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(1.0, 0.0, 0.0);
 }
 ```
 
@@ -3201,6 +3512,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(1.0, 0.0, 0.0);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-cull-front-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-cull-front-compatibility-three.png" width="256" alt="Transpilation"> |
@@ -3215,6 +3537,28 @@ render_mode unshaded, depth_test_disabled;
 stencil_mode read, compare_always, 1;
 void fragment() {
 	ALBEDO = vec3(0.0, 0.0, 1.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(1.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 2;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
 }
 ```
 
@@ -3235,6 +3579,28 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(1.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 2;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-stencil-compare-less-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-stencil-compare-less-three.png" width="256" alt="Transpilation"> |
@@ -3249,6 +3615,28 @@ render_mode unshaded, depth_test_disabled;
 stencil_mode read, compare_equal, 1;
 void fragment() {
 	ALBEDO = vec3(0.0, 0.0, 1.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(1.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 2;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
 }
 ```
 
@@ -3269,6 +3657,28 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(1.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 2;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-stencil-compare-less-or-equal-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-stencil-compare-less-or-equal-three.png" width="256" alt="Transpilation"> |
@@ -3283,6 +3693,28 @@ render_mode unshaded, depth_test_disabled;
 stencil_mode read, compare_greater, 1;
 void fragment() {
 	ALBEDO = vec3(0.0, 0.0, 1.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(1.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 2;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
 }
 ```
 
@@ -3303,6 +3735,28 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(1.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 2;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-stencil-compare-not-equal-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-stencil-compare-not-equal-three.png" width="256" alt="Transpilation"> |
@@ -3317,6 +3771,28 @@ render_mode unshaded, depth_test_disabled;
 stencil_mode read, compare_greater_or_equal, 1;
 void fragment() {
 	ALBEDO = vec3(0.0, 0.0, 1.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(1.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 2;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
 }
 ```
 
@@ -3337,6 +3813,28 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(1.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 2;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-stencil-compare-without-read-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-stencil-compare-without-read-three.png" width="256" alt="Transpilation"> |
@@ -3351,6 +3849,28 @@ render_mode unshaded, depth_test_disabled;
 stencil_mode read, compare_less, 254;
 void fragment() {
 	ALBEDO = vec3(0.0, 0.0, 1.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 255;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 254;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
 }
 ```
 
@@ -3371,6 +3891,28 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(1.0, 0.0, 0.0);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-stencil-write-covered-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-stencil-write-covered-three.png" width="256" alt="Transpilation"> |
@@ -3385,6 +3927,28 @@ render_mode unshaded, depth_test_disabled;
 stencil_mode read, compare_equal, 1;
 void fragment() {
 	ALBEDO = vec3(0.0, 0.0, 1.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write_depth_fail, 1;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(1.0, 0.0, 0.0);
 }
 ```
 
@@ -3405,6 +3969,28 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(1.0, 0.0, 0.0);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-stencil-write-prepass-off-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-stencil-write-prepass-off-three.png" width="256" alt="Transpilation"> |
@@ -3422,6 +4008,28 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(1.0, 0.0, 0.0);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-stencil-write-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-stencil-write-compatibility-three.png" width="256" alt="Transpilation"> |
@@ -3436,6 +4044,28 @@ render_mode unshaded, depth_test_disabled;
 stencil_mode read, compare_equal, 1;
 void fragment() {
 	ALBEDO = vec3(0.0, 0.0, 1.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 1;
+void fragment() {
+	ALBEDO = vec3(0.0, 1.0, 0.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(1.0, 0.0, 0.0);
 }
 ```
 
@@ -3457,6 +4087,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-fog-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-fog-three.png" width="256" alt="Transpilation"> |
@@ -3475,6 +4116,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-fog-colour-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-fog-colour-three.png" width="256" alt="Transpilation"> |
@@ -3490,6 +4142,17 @@ render_mode unshaded, fog_disabled;
 void fragment() {
 	ALBEDO = vec3(0.2, 0.5, UV.y);
 	FOG = vec4(0.9, 0.2, 0.1, 1.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
 }
 ```
 
@@ -3512,6 +4175,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-fog-premul-alpha-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-fog-premul-alpha-three.png" width="256" alt="Transpilation"> |
@@ -3528,6 +4202,17 @@ void fragment() {
 	ALBEDO = vec3(0.2, 0.5, UV.y);
 	RADIANCE = vec4(1.0, 0.0, 0.0, 1.0);
 	IRRADIANCE = vec4(0.0, 1.0, 0.0, 1.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.3, 0.1);
 }
 ```
 
@@ -4724,44 +5409,6 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-lit-specular-disabled-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-specular-disabled-three.png" width="256" alt="Transpilation"> |
 
-## Showcase `spatial-lit-shadows-disabled`
-
-Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
-
-```glsl
-shader_type spatial;
-render_mode shadows_disabled;
-
-void fragment() {
-	ALBEDO = vec3(0.8, 0.7, 0.6);
-	ROUGHNESS = 0.4;
-	METALLIC = 0.1;
-}
-```
-
-| Godot | Transpilation on three.js |
-| --- | --- |
-| <img src="showcase/spatial-lit-shadows-disabled-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-shadows-disabled-three.png" width="256" alt="Transpilation"> |
-
-## Showcase `spatial-lit-debug-shadow-splits`
-
-Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
-
-```glsl
-shader_type spatial;
-render_mode debug_shadow_splits;
-
-void fragment() {
-	ALBEDO = vec3(0.8, 0.7, 0.6);
-	ROUGHNESS = 0.4;
-	METALLIC = 0.1;
-}
-```
-
-| Godot | Transpilation on three.js |
-| --- | --- |
-| <img src="showcase/spatial-lit-debug-shadow-splits-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-debug-shadow-splits-three.png" width="256" alt="Transpilation"> |
-
 ## Showcase `spatial-lit-normal`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
@@ -5758,6 +6405,319 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-lit-vertex-lighting-suns-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-vertex-lighting-suns-compatibility-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-shadow-sun`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.3, 0.2);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-sun-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-sun-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-sun-opacity`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.3, 0.2);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-sun-opacity-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-sun-opacity-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-omni-cube`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.3, 0.2);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-omni-cube-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-omni-cube-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-omni-dual-paraboloid`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.3, 0.2);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-omni-dual-paraboloid-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-omni-dual-paraboloid-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-spot`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.3, 0.2);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-spot-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-spot-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-vertex`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+void vertex() {
+	VERTEX.x *= 1.8;
+	VERTEX.y += 0.3 * VERTEX.x;
+}
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.3, 0.2);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-vertex-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-vertex-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-alpha-scissor`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode cull_disabled;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.3, 0.2);
+	ALPHA = step(0.5, fract(UV.x * 3.0));
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-alpha-scissor-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-alpha-scissor-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-alpha-hash`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode cull_disabled;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.3, 0.2);
+	ALPHA = step(0.5, fract(UV.y * 3.0));
+	ALPHA_HASH_SCALE = 1.0;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-alpha-hash-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-alpha-hash-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-point-size`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode cull_disabled;
+void vertex() {
+	POINT_SIZE = 6.0;
+}
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.3, 0.2);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-point-size-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-point-size-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-shadows-disabled`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode shadows_disabled;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.3, 0.2);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-shadows-disabled-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-shadows-disabled-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-debug-shadow-splits`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode debug_shadow_splits;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.3, 0.2);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-debug-shadow-splits-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-debug-shadow-splits-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-screen-texture`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
@@ -5771,6 +6731,18 @@ uniform sampler2D buffer : hint_screen_texture;
 
 void fragment() {
 	ALBEDO = texture(buffer, SCREEN_UV).rgb;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -5794,6 +6766,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-shifted-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-shifted-three.png" width="256" alt="Transpilation"> |
@@ -5811,6 +6795,18 @@ uniform sampler2D buffer : hint_screen_texture, repeat_enable;
 
 void fragment() {
 	ALBEDO = texture(buffer, SCREEN_UV * 1.5 + vec2(0.3)).rgb;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -5834,6 +6830,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-clamped-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-clamped-three.png" width="256" alt="Transpilation"> |
@@ -5851,6 +6859,18 @@ uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
 
 void fragment() {
 	ALBEDO = texture(buffer, SCREEN_UV, 2.5).rgb;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -5874,6 +6894,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-lod-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-lod-three.png" width="256" alt="Transpilation"> |
@@ -5891,6 +6923,18 @@ uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
 
 void fragment() {
 	ALBEDO = textureLod(buffer, SCREEN_UV, 1.0 + SCREEN_UV.x * 2.0).rgb;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -5914,6 +6958,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-lod-nearest-mipmap-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-lod-nearest-mipmap-three.png" width="256" alt="Transpilation"> |
@@ -5931,6 +6987,18 @@ uniform sampler2D buffer : hint_screen_texture, filter_nearest;
 
 void fragment() {
 	ALBEDO = textureLod(buffer, SCREEN_UV + vec2(0.003), 3.0).rgb;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -5954,6 +7022,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-lod-linear-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-lod-linear-three.png" width="256" alt="Transpilation"> |
@@ -5971,6 +7051,18 @@ uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
 
 void fragment() {
 	ALBEDO = textureLod(buffer, SCREEN_UV, 20.0).rgb + textureLod(buffer, SCREEN_UV, -2.0).rgb * 0.3;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -5994,6 +7086,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-anisotropic-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-anisotropic-three.png" width="256" alt="Transpilation"> |
@@ -6014,6 +7118,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-anisotropic-repeat-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-anisotropic-repeat-three.png" width="256" alt="Transpilation"> |
@@ -6031,6 +7147,18 @@ uniform sampler2D buffer : hint_screen_texture, filter_nearest_mipmap_anisotropi
 
 void fragment() {
 	ALBEDO = textureGrad(buffer, SCREEN_UV, dFdx(SCREEN_UV) * 8.0, dFdy(SCREEN_UV)).rgb;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -6055,6 +7183,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-anisotropic-two-wraps-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-anisotropic-two-wraps-three.png" width="256" alt="Transpilation"> |
@@ -6073,6 +7213,18 @@ uniform sampler2D clamped : hint_depth_texture, filter_linear_mipmap_anisotropic
 void fragment() {
 	vec2 uv = SCREEN_UV * vec2(3.0, 0.4) + vec2(0.3, 0.0);
 	ALBEDO = SCREEN_UV.y < 0.5 ? texture(buffer, uv).rgb : vec3(texture(clamped, uv).r * 20.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -6096,6 +7248,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-grad-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-grad-three.png" width="256" alt="Transpilation"> |
@@ -6113,6 +7277,18 @@ uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
 
 void fragment() {
 	ALBEDO = vec3(textureQueryLod(buffer, SCREEN_UV * 6.0) / 4.0, 0.2);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -6136,6 +7312,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-size-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-size-three.png" width="256" alt="Transpilation"> |
@@ -6153,6 +7341,18 @@ uniform sampler2D buffer : hint_screen_texture;
 
 void fragment() {
 	ALBEDO = texelFetch(buffer, ivec2(FRAGCOORD.xy * 0.25), 2).rgb;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -6176,6 +7376,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-gather-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-gather-three.png" width="256" alt="Transpilation"> |
@@ -6196,6 +7408,18 @@ vec3 blurred(sampler2D source, vec2 uv) {
 
 void fragment() {
 	ALBEDO = blurred(buffer, SCREEN_UV);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -6223,6 +7447,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-vertex-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-vertex-three.png" width="256" alt="Transpilation"> |
@@ -6240,6 +7476,18 @@ uniform sampler2D buffer : hint_depth_texture;
 
 void fragment() {
 	ALBEDO = vec3(texture(buffer, SCREEN_UV).r * 20.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -6264,6 +7512,18 @@ float linearDepth(float raw, vec2 uv, mat4 inverseProjection) {
 
 void fragment() {
 	ALBEDO = vec3(linearDepth(texture(buffer, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX) / 4.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -6292,6 +7552,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-depth-texture-behind-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-behind-three.png" width="256" alt="Transpilation"> |
@@ -6309,6 +7581,18 @@ uniform sampler2D buffer : hint_depth_texture;
 
 void fragment() {
 	ALBEDO = vec3(texelFetch(buffer, ivec2(FRAGCOORD.xy), 0).r * 20.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -6332,6 +7616,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-depth-texture-gather-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-gather-three.png" width="256" alt="Transpilation"> |
@@ -6349,6 +7645,18 @@ uniform sampler2D buffer : hint_depth_texture, filter_linear_mipmap_anisotropic;
 
 void fragment() {
 	ALBEDO = vec3(texture(buffer, SCREEN_UV * vec2(0.4, 3.0)).r * 20.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -6373,6 +7681,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-depth-texture-anisotropic-two-wraps-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-anisotropic-two-wraps-three.png" width="256" alt="Transpilation"> |
@@ -6390,6 +7710,18 @@ uniform sampler2D buffer : hint_depth_texture;
 
 void fragment() {
 	ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -6415,6 +7747,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-depth-texture-prepass-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-prepass-three.png" width="256" alt="Transpilation"> |
@@ -6434,6 +7778,18 @@ void fragment() {
 	vec3 behind = texture(buffer, SCREEN_UV).rgb;
 	ALBEDO = behind.gbr;
 	ALPHA = 1.0 - behind.r;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 
@@ -6457,6 +7813,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.5);
+	ROUGHNESS = UV.x;
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-normal-roughness-texture-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-three.png" width="256" alt="Transpilation"> |
@@ -6474,6 +7841,17 @@ uniform sampler2D buffer : hint_normal_roughness_texture;
 
 void fragment() {
 	ALBEDO = vec3(texture(buffer, SCREEN_UV).w);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.5);
+	ROUGHNESS = UV.x;
 }
 ```
 
@@ -6498,6 +7876,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.5);
+	ROUGHNESS = UV.x;
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-normal-roughness-texel-fetch-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texel-fetch-three.png" width="256" alt="Transpilation"> |
@@ -6518,6 +7907,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.5);
+	ROUGHNESS = UV.x;
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-normal-roughness-texture-minified-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-minified-three.png" width="256" alt="Transpilation"> |
@@ -6535,6 +7935,17 @@ uniform sampler2D buffer : hint_normal_roughness_texture, filter_linear_mipmap_a
 
 void fragment() {
 	ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4)).xyz * 0.5 + 0.5;
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.5);
+	ROUGHNESS = UV.x;
 }
 ```
 
@@ -6559,6 +7970,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.5);
+	ROUGHNESS = UV.x;
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-normal-roughness-texture-anisotropic-two-wraps-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-anisotropic-two-wraps-three.png" width="256" alt="Transpilation"> |
@@ -6580,6 +8002,17 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.5);
+	ROUGHNESS = UV.x;
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-normal-roughness-texture-normals-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-normals-three.png" width="256" alt="Transpilation"> |
@@ -6597,6 +8030,17 @@ uniform sampler2D buffer : hint_normal_roughness_texture;
 
 void fragment() {
 	ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.5);
+	ROUGHNESS = UV.x;
 }
 ```
 
@@ -6622,6 +8066,18 @@ void light() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-light-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-light-three.png" width="256" alt="Transpilation"> |
@@ -6642,6 +8098,18 @@ void fragment() {
 }
 ```
 
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+```
+
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-msaa-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-msaa-three.png" width="256" alt="Transpilation"> |
@@ -6659,6 +8127,18 @@ uniform sampler2D buffer : hint_depth_texture;
 
 void fragment() {
 	ALBEDO = vec3(texture(buffer, SCREEN_UV).r * 20.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
 }
 ```
 

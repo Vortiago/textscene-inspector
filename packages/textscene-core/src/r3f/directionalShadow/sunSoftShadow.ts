@@ -6,9 +6,12 @@
  */
 
 import type * as THREE from 'three';
-import type { SceneLight } from './lightLists.js';
-import { readDirectionalShadowDeclaration, type DirectionalShadowDeclaration } from './declaration.js';
-import { declaredLightOf, isSplitSun } from './splitSun.js';
+import type { SceneLight } from '../../shaders/shadows/directional/lightLists.js';
+import {
+  readDirectionalShadowDeclaration,
+  type DirectionalShadowDeclaration,
+} from '../../shaders/shadows/directional/declaration.js';
+import { declaredLightOf, isSplitSun } from '../../shaders/shadows/directional/splitSun.js';
 import { slottedLights } from '../lightSlots.js';
 
 /**

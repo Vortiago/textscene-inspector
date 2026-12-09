@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { countDrawnSurfaces, ENGINE_DRAW_FLAG, type DrawnSurfaces } from './drawnSurfaces';
+import { countDrawnSurfaces, type DrawnSurfaces } from './drawnSurfaces';
+import { ENGINE_DRAW_FLAG } from '../../shaders/pipeline/engineDraw';
 
 /** A render list whose opaque part holds `objects` of one scene, each drawn whole, as three pushes them. */
 function listOf(...objects: THREE.Object3D[]): THREE.WebGLRenderList {

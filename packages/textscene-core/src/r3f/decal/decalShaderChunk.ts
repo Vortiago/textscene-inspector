@@ -13,7 +13,7 @@ import {
   UNLIT_NORMAL_VARYING,
   UNLIT_VIEW_VARYING,
 } from '../shaderPatch/unlitVaryings.js';
-import { FOG_UNIFORMS_MERGE, installMergedUniform } from '../shaderPatch/litUniform.js';
+import { FOG_UNIFORMS_MERGE, installMergedUniform } from '../../shaders/uniforms/litUniform.js';
 import { EMISSION_EXPOSURE_FACTOR, installEmissionExposure } from '../exposure/emissionExposure.js';
 import { installGodotOcclusion, OCCLUSION_MIX } from '../materials/godotAmbientOcclusion.js';
 import {

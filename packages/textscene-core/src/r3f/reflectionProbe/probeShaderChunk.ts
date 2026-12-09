@@ -13,7 +13,7 @@ import { MAX_ROUGHNESS_LOD } from '../../godot/rendering/environment/skyReflecti
 import { glslFloat } from '../../utils/glslLiterals.js';
 import { OCTMAP_GLSL } from '../../resources/sky/skyLayerShaders.js';
 import { installChunkEdits, type ChunkEdit } from '../shaderPatch/chunkPatch.js';
-import { installLitUniform } from '../shaderPatch/litUniform.js';
+import { installLitUniform } from '../../shaders/uniforms/litUniform.js';
 import {
   INSTANCE_LAYERS_CHUNK,
   INSTANCE_LAYERS_UNIFORM,

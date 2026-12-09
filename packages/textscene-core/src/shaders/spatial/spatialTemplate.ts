@@ -48,6 +48,8 @@ export interface SpatialTemplate {
   readonly colour: ProgramTemplate;
   /** The defines of the depth variant, which the prepass and a shadow draw. */
   readonly depthDefines: string;
+  /** The defines of the depth variant a paraboloid shadow draws, null for none. */
+  readonly paraboloidDefines: string | null;
   /** The defines of the depth variant that also writes the normal-roughness buffer, null for none. */
   readonly normalRoughnessDefines: string | null;
   /** The defines of the colour variant that writes diffuse and specular light apart, null for none. */

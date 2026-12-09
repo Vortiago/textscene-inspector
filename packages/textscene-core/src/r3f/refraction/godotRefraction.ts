@@ -1,5 +1,5 @@
 import { installChunkEdits, type ChunkEdit } from '../shaderPatch/chunkPatch.js';
-import { installLitUniform } from '../shaderPatch/litUniform.js';
+import { installLitUniform } from '../../shaders/uniforms/litUniform.js';
 import { SCREEN_UNIFORM, screenSlot } from './refractionScreen.js';
 
 type RefractionChunk = 'transmission_pars_fragment' | 'transmission_fragment';

@@ -14,7 +14,8 @@ const renderer = {
 async function moduleOnPageAt(url: string) {
   window.history.replaceState(null, '', url);
   vi.resetModules();
-  return import('./storedDepthRead.js');
+  const { storedDepthRead } = await import('../../shaders/shadows/directional/pageStoredDepthRead.js');
+  return { ...(await import('./storedDepthRead.js')), storedDepthRead };
 }
 
 async function decidedOnPageAt(url: string) {

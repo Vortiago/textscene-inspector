@@ -12,7 +12,7 @@ import {
 } from '../../godot/rendering/visibilityCull';
 import { NO_VISIBILITY_RANGE, type VisibilityRange } from '../../godot/rendering/visibilityRange';
 import { observeSceneCull } from '../sceneRenderCamera';
-import { sceneSplitsHold } from '../directionalShadow/fitSceneDirectionalShadows';
+import { sceneSplitsHold } from '../../shaders/shadows/directional/fitSceneDirectionalShadows';
 import { compareTreeOrder, type TreeOrder } from '../contexts/TreeOrderContext';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
 import { truncate } from '@textscene/utils/truncate';

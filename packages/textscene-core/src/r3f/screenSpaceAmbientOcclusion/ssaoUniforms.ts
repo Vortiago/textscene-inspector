@@ -5,8 +5,9 @@
 
 import * as THREE from 'three';
 import type { ScreenSpaceAmbientOcclusion } from '../../resources/environment/types.js';
-import { installedSlot, showInSlot } from '../sharedTexture.js';
-import { installedOr } from '../shaderPatch/litUniform.js';
+import { showInSlot } from '../sharedTexture.js';
+import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
+import { installedOr } from '../../shaders/uniforms/litUniform.js';
 import {
   componentReads,
   SCREEN_SPACE_STATE,

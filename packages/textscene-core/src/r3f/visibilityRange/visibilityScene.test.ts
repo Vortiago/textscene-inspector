@@ -4,9 +4,9 @@ import { registerVisibilityInstance, type VisibilityInstance } from './visibilit
 import { fireSceneRender } from '../testing/fireSceneRender';
 import { manualCameraAt } from '../testing/renderScene';
 import { observeSceneCamera } from '../sceneRenderCamera';
-import { directionalShadowUserData } from '../directionalShadow/declaration';
-import { fitSceneDirectionalShadows } from '../directionalShadow/fitSceneDirectionalShadows';
-import { sceneLights } from '../directionalShadow/lightLists';
+import { directionalShadowUserData } from '../../shaders/shadows/directional/declaration';
+import { fitSceneDirectionalShadows } from '../../shaders/shadows/directional/fitSceneDirectionalShadows';
+import { sceneLights } from '../../shaders/shadows/directional/lightLists';
 import type { TreeOrder } from '../contexts/TreeOrderContext';
 import {
   NO_VISIBILITY_RANGE,

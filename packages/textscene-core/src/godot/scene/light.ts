@@ -76,7 +76,7 @@ export const AREA_LIGHT_3D_DEFAULTS = {
 export const LIGHT_3D_BAKE_MODE_NAMES = enumNamesByValue(BakeMode);
 
 /** `OmniLight3D::ShadowMode` (`light_3d.h:208-211`). */
-const OmniShadowMode = {
+export const OmniShadowMode = {
   DUAL_PARABOLOID: 0,
   CUBE: 1,
 } as const;

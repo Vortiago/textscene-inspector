@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
-import { installShadowPass } from '../shadowPass.js';
+import { installPreviewerShadowPass } from '../previewerShadowPass.js';
 import { SharedTextureRelease } from '../sharedTexture.js';
 import { FrameProfiler } from '../frameProfile/FrameProfiler.js';
 import { SoftwareRenderingProbe } from '../softwareRendering/SoftwareRenderingProbe.js';
@@ -12,7 +12,7 @@ import { ShaderGlobalsScope } from '../shaderGlobals/ShaderGlobalsScope.js';
 // In the contents, as the test renderer mounts no `<Canvas>`.
 export function CanvasRendererScope({ children }: { children: ReactNode }) {
   const renderer = useThree((state) => state.gl);
-  useEffect(() => installShadowPass(renderer), [renderer]);
+  useEffect(() => installPreviewerShadowPass(renderer), [renderer]);
   return (
     <>
       <SharedTextureRelease />

@@ -5,7 +5,7 @@
  */
 
 import { installChunkEdits, type ChunkEdit } from './shaderPatch/chunkPatch.js';
-import { installLitUniform } from './shaderPatch/litUniform.js';
+import { installLitUniform } from '../shaders/uniforms/litUniform.js';
 import { MAX_ROUGHNESS_LOD } from '../godot/rendering/environment/skyReflection.js';
 import { glslFloat } from '../utils/glslLiterals.js';
 import { SKY_RADIANCE_GLSL, SKY_RADIANCE_UNIFORMS, skyRadianceUniforms } from './sky/skyRadiance.js';

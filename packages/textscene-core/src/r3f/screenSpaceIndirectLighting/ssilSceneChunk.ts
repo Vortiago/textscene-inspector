@@ -1,5 +1,5 @@
 import { installChunkEdits } from '../shaderPatch/chunkPatch.js';
-import { installLitUniform } from '../shaderPatch/litUniform.js';
+import { installLitUniform } from '../../shaders/uniforms/litUniform.js';
 import { installNormalRoughnessPrepass } from '../screenSpaceEffects/prepassChunk.js';
 import { SCREEN_SPACE_READ } from '../screenSpaceEffects/screenSpaceState.js';
 import { indirectLightSlot, SSIL_UNIFORM } from './ssilUniforms.js';

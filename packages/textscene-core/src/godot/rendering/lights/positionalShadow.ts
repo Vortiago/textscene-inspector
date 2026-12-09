@@ -76,3 +76,21 @@ export function positionalLightBounds(range: number, spotAngle: number | null): 
 
 /** The first paraboloid looks down the light's -Z, and the second down its +Z (`cube_to_dp.glsl`). */
 export const OMNI_SHADOW_PARABOLOID_SIGNS = [-1, 1] as const;
+
+/** `dual_paraboloid_side` of each Dual Paraboloid pass (`render_forward_clustered.cpp:2707`, `:2769`). */
+export const DUAL_PARABOLOID_SIDES = [1, -1] as const;
+
+/** Each Dual Paraboloid pass's caster planes, `[x, y, z, reach]` (`renderer_scene_cull.cpp:2376-2384`). */
+export const DUAL_PARABOLOID_CULL_PLANES = [cullPlanesFacing(-1), cullPlanesFacing(1)] as const;
+
+function cullPlanesFacing(z: number): readonly (readonly [number, number, number, number])[] {
+  const diagonal = Math.SQRT1_2;
+  return [
+    [0, 0, z, 1],
+    [diagonal, 0, z * diagonal, 1],
+    [-diagonal, 0, z * diagonal, 1],
+    [0, diagonal, z * diagonal, 1],
+    [0, -diagonal, z * diagonal, 1],
+    [0, 0, -z, 0],
+  ];
+}

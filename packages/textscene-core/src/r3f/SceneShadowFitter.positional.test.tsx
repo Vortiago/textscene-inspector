@@ -6,11 +6,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { AtlasSpotShadow } from './positionalShadow/atlasSpotShadow';
+import { AtlasSpotShadow } from '../shaders/shadows/positional/atlasSpotShadow';
 import { SceneShadowFitter } from './SceneShadowFitter';
-import { positionalShadowAtlas } from './positionalShadow/shadowAtlasTarget';
-import { positionalShadowUserData } from './positionalShadow/declaration';
-import { ViewportShadowAtlas } from './positionalShadow/viewportShadowAtlas';
+import { positionalShadowAtlas } from '../shaders/shadows/positional/shadowAtlasTarget';
+import { positionalShadowUserData } from '../shaders/shadows/positional/declaration';
+import { ViewportShadowAtlas } from '../shaders/shadows/positional/viewportShadowAtlas';
 import { drawWorld } from './viewportRender/worldRender';
 import { rootViewportDescription } from './viewportRender/viewportDescription';
 import { ROOT_POSITIONAL_SHADOW_ATLAS } from '../godot/scene/viewport';

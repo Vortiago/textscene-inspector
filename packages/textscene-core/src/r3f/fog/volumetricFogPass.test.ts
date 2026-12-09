@@ -8,7 +8,7 @@ import { VOLUMETRIC_FOG_TEMPORAL_JITTERS } from '../../godot/rendering/environme
 import { DEFAULT_CLEAR_COLOR } from '../../godot/rendering/rendering';
 import { createEnvironmentSettings } from '../../resources/environment/build';
 import { decodeEnvironment } from '../../resources/environment/decode';
-import { directionalShadowAtlasDepth } from '../directionalShadow/shadowAtlas';
+import { directionalShadowAtlasDepth } from '../../shaders/shadows/directional/shadowAtlas';
 import { castingSun } from '../testing/castingSun';
 import { FogVolumeObject } from './fogVolumeObject';
 import { FogDensityMaps } from '../../shaders/fog/fogDensityMaps';

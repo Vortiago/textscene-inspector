@@ -5,7 +5,7 @@ import { basisGetScale } from '../../../../godot/math/basis';
 import { gpuParticlesCollisionHeightFieldSize } from '../../../../godot/scene/particlesCollision3d';
 import { basisOfTransform3D, type Transform3D } from '../../../../godot/math/transform3d';
 import { hideObjects, isEditorHelper, showObjects } from '../../../../r3f/editorHelpers';
-import { isMesh } from '../../../../r3f/drawable';
+import { isMesh } from '../../../../shaders/pipeline/drawable';
 import { BLACK, renderToOffscreenTarget } from '../../../../r3f/offscreen/draw';
 import { isParticleDraw } from '../../../../r3f/particleCollisions/particleDraw';
 import { TrackedObjects } from '../../../../r3f/trackedObjects';

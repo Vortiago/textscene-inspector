@@ -10,9 +10,10 @@ import * as THREE from 'three';
 import { dfgHalfFloats } from '../godot/rendering/materials/dfg.js';
 import { DFG_SIZE } from '../godot/rendering/materials/dfgTable.generated.js';
 import { installChunkEdits, type ChunkEdit } from './shaderPatch/chunkPatch.js';
-import { installLitUniform } from './shaderPatch/litUniform.js';
+import { installLitUniform } from '../shaders/uniforms/litUniform.js';
 import { installGodotOcclusion } from './materials/godotAmbientOcclusion.js';
-import { releasedOnUnmount, sharedTexture } from './sharedTexture.js';
+import { releasedOnUnmount } from './sharedTexture.js';
+import { sharedTexture } from '../shaders/uniforms/sharedTexture.js';
 import { defining, type ProgramInjection } from './materialProgramInputs.js';
 
 type SpecularChunk = 'lights_physical_pars_fragment' | 'lights_fragment_begin' | 'aomap_fragment';
