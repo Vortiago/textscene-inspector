@@ -13,7 +13,8 @@ import { useControlClipPlanes } from '../../../../r3f/controls/native/controlCli
 import { TextRun } from '../../../../r3f/controls/native/text/TextRun';
 import { pickButtonStyleBox, tintColor } from '../../../../r3f/controls/native/buttonBase';
 import { resolveTextTheme } from '../../../../r3f/controls/native/textTheme';
-import { MENU_BAR_TEXT_THEME_KEYS, layoutMenuBarItems, menuBarTitleShapes } from './nativeSolver';
+import { layoutMenuBarItems, menuBarTitleShapes } from './nativeSolver';
+import { MENU_BAR_TEXT_THEME_KEYS } from '../../../../godot/scene/menuBar.js';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import type { MenuBarProperties } from './types';
 

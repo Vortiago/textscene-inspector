@@ -9,23 +9,17 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
+import { POPUP_MENU_SEPARATOR_OUTLINE_NAMES } from '../../../godot/scene/popupMenuTheme.js';
 import type { Rgba } from '../../../godot/math/math';
 import type { NativeTheme } from '../../../r3f/controls/native/nativeTheme';
 import type { ResolvedStyleBox } from '../../../r3f/controls/native/parseStyleBox';
 import type { SolveNode } from '../../../r3f/controls/native/solveTree';
 import { requiredThemeItem } from '../../../r3f/controls/native/themeItems';
 import { scaledIconSizeOf } from '../../../r3f/controls/native/scaledSvgIcon';
-import {
-  CHECKBOX_ICON_NATURAL_SIZE,
-  CHECK_BOX_ICON_THEME_NAME,
-  type CheckBoxIconKey,
-} from '../../2d/ui/checkbox/nativeSolver';
+import { CHECKBOX_ICON_NATURAL_SIZE, type CheckBoxIconKey } from '../../2d/ui/checkbox/nativeSolver';
+import { CHECK_BOX_ICON_THEME_NAME } from '../../../godot/scene/checkBox.js';
 import type { Vector2 } from '../../../godot/math/vector';
-import {
-  resolveTextOutline,
-  SEPARATOR_OUTLINE_NAMES,
-  type TextOutlineTheme,
-} from '../../../r3f/controls/native/textTheme';
+import { resolveTextOutline, type TextOutlineTheme } from '../../../r3f/controls/native/textTheme';
 import type { FontMetrics } from '../../../r3f/controls/native/text/fontMetrics';
 import {
   resolveNodeFontMetrics,
@@ -103,6 +97,6 @@ export function popupMenuTheme(n: SolveNode, theme: NativeTheme): PopupMenuTheme
     fontDisabledColor: requiredThemeItem(colors, 'font_disabled_color'),
     fontSeparatorColor: requiredThemeItem(colors, 'font_separator_color'),
     outline: resolveTextOutline(n),
-    separatorOutline: resolveTextOutline(n, SEPARATOR_OUTLINE_NAMES),
+    separatorOutline: resolveTextOutline(n, POPUP_MENU_SEPARATOR_OUTLINE_NAMES),
   };
 }

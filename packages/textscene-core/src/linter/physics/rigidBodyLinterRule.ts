@@ -12,14 +12,7 @@ import { basisColumnScalesGodotFloat } from './basisColumnScales.js';
 import { matchVector2 } from '../validators/vectorValidators.js';
 import { ruleInt } from '../../godot/variant/intSlots.js';
 import { boolSlotValue } from '../../godot/variant/variantBool.js';
-
-/**
- * Per-axis scale tolerance: rigid_body_3d.cpp:667 and rigid_body_2d.cpp:648,
- * `Math::abs(scale.n - 1.0) > 0.05`. Not the pairwise uniformity test of
- * collision_object_3d.cpp:744 and collision_shape_3d.cpp:155: a uniform (2,2,2) trips
- * this one. A rigid-body tolerance with one reader, so it stays out of `godot/`.
- */
-const RIGID_BODY_SCALE_TOLERANCE = 0.05;
+import { RIGID_BODY_SCALE_TOLERANCE } from '../../godot/scene/physicsBody.js';
 
 /**
  * Node2D's own `scale` (node_2d.cpp:499), `(1, 1)` when absent, since the field

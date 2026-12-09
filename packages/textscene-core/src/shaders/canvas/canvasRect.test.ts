@@ -1,8 +1,8 @@
+import { CANVAS_RECT } from '../../godot/rendering/canvasRenderer.js';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { TRANSFORM2D_IDENTITY } from '../../godot/math/transform2d.js';
 import {
-  CANVAS_RECT,
   type CanvasNinePatchCommand,
   type NinePatchAxisMode,
   ninePatchInstanceData,

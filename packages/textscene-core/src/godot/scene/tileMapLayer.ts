@@ -1,0 +1,5 @@
+/** `TileMapLayer::FP_ADJUST` (`tile_map_layer.h:385`). */
+export const TILE_MAP_LAYER_FP_ADJUST = 0.00001;
+
+/** `int rendering_quadrant_size = 16` (`tile_map_layer.h:397`). */
+export const TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE = 16;

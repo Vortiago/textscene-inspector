@@ -22,9 +22,6 @@ export interface FlipbookCell {
   vOffset: number;
 }
 
-/** The z of `INSTANCE_CUSTOM`, which picks the flipbook cell (`canvas_item_material.cpp:127`). */
-export const FLIPBOOK_CUSTOM_Z = 2;
-
 /** A vertex position in Godot's y-down space, shrunk to `cell`. */
 export function cellPosition(cell: FlipbookCell, x: number, y: number): [number, number] {
   return [x / cell.hFrames, y / cell.vFrames];

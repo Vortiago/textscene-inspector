@@ -9,12 +9,12 @@ import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { useShowGizmos } from '../../../../r3f/viewShow/ViewShowContext';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
 import { multiplyModulate, useItemLinearColor } from '../../../../r3f/canvasItemModulate';
-import { colorOr } from '../../../../utils/colorParser';
+import { colorOr, parseColor } from '../../../../utils/colorParser';
+import { REFERENCE_RECT_DEFAULT_BORDER_COLOR } from '../../../../godot/scene/referenceRect.js';
 import { referenceRectBorderQuads } from './borderGeometry';
 import type { ReferenceRectProperties } from './types';
 
-/** `reference_rect.h:33`: `Color border_color = Color(1, 0, 0)`. */
-const DEFAULT_BORDER_COLOR = { r: 1, g: 0, b: 0, a: 1 };
+const DEFAULT_BORDER_COLOR = parseColor(REFERENCE_RECT_DEFAULT_BORDER_COLOR);
 
 export function ReferenceRect({ solveNode, tint, rect, renderOrder }: NativeControlComponentProps) {
   const props = painterView<ReferenceRectProperties>(solveNode);

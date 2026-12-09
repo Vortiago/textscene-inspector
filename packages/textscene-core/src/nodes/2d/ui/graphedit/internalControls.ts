@@ -9,6 +9,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
+import { GRAPH_EDIT_SNAPPING_RANGE } from '../../../../godot/scene/graphEdit.js';
 import { builtWidgetProperties, shownIf } from '../../../../r3f/controls/native/sceneLines';
 import { HorizontalAlignment } from '../../../../godot/math/alignment';
 import type { Vector2 } from '../../../../godot/math/vector';
@@ -44,9 +45,6 @@ const MENU_POSITION: Vector2 = { x: 10, y: 10 };
 
 /** `zoom_label->set_custom_minimum_size(Size2(48, 0) * theme_cache.base_scale)` (`:835`). */
 const ZOOM_LABEL_MIN_WIDTH = 48;
-
-/** `GRID_MIN_SNAPPING_DISTANCE` and `GRID_MAX_SNAPPING_DISTANCE` (`graph_edit.cpp:57-58`). */
-const SNAPPING_RANGE = { minValue: 2, maxValue: 100, step: 1 };
 
 /** The GraphEdit theme icon each toolbar Button shows (`:826-832`), with the vendored icon it stands in for. */
 const BUTTON_ICON_URLS = {
@@ -136,7 +134,7 @@ function menuRow(props: GraphEditProperties, scale: number): Widget[] {
       type: 'SpinBox',
       name: 'snapping_distance_spinbox',
       raw: shownIf(showsGrid),
-      properties: { ...SNAPPING_RANGE, value: props.snappingDistance ?? 20 },
+      properties: { ...GRAPH_EDIT_SNAPPING_RANGE, value: props.snappingDistance ?? 20 },
     },
     flatButton('minimap_button', 'minimap_toggle', props.showMinimapButton !== false, {
       toggles: true,

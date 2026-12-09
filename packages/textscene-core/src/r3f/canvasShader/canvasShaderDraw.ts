@@ -13,10 +13,9 @@ import {
   attributesObject,
   attributesVariant,
 } from '../../shaders/canvas/canvasAttributes';
-import { bindCanvasViewport, CANVAS_DATA } from '../../shaders/canvas/canvasBindings';
+import { bindCanvasViewport } from '../../shaders/canvas/canvasBindings';
 import { compileCanvas, type CanvasCompile } from '../../shaders/canvas/compileCanvas';
 import {
-  INSTANCE_BYTES,
   instanceUniformsWord,
   modulated,
   NO_INSTANCE_UNIFORMS,
@@ -77,6 +76,7 @@ import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
 import type { BatchMemberDraw } from './batching/batchMember';
 import { joinBatches } from './batching/canvasBatching';
 import { truncate } from '@textscene/utils/truncate';
+import { CANVAS_INSTANCE_DATA_BYTES, CANVAS_DATA_INSTANCE_NAME } from '../../godot/rendering/canvasRenderer';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
@@ -383,7 +383,9 @@ type JoinBatches = (member: BatchMemberDraw) => () => void;
 
 function rectBatch(variant: BoundVariant, layout: readonly RectCommand[], join: JoinBatches): Batch {
   const count = layout.length;
-  const geometry = quadBatchGeometry(Array.from({ length: count }, () => new ArrayBuffer(INSTANCE_BYTES)));
+  const geometry = quadBatchGeometry(
+    Array.from({ length: count }, () => new ArrayBuffer(CANVAS_INSTANCE_DATA_BYTES))
+  );
   const object = new THREE.Mesh(geometry, variant.draw.material);
   const leave = join({ object, draw: variant.draw });
   // Bounded by the layout until the first source, so a clip group reads the rects at once.
@@ -500,7 +502,7 @@ function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: Ca
   held.current = { gl, canvas };
   // A draw outlives a build: each relayout of the item builds again on the same draw.
   if (isHooked) return;
-  const layout = draw.blocks.get(CANVAS_DATA);
+  const layout = draw.blocks.get(CANVAS_DATA_INSTANCE_NAME);
   let data: CanvasData | null = null;
   draw.drawHooks.add((frame) => {
     const { gl: renderer, canvas: colors } = held.current!;

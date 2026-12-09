@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { batchRecordsOf, INSTANCE_BYTES } from '../../../shaders/canvas/canvasInstance';
+import { batchRecordsOf } from '../../../shaders/canvas/canvasInstance';
 import { quadBatchGeometry } from '../../../shaders/canvas/canvasRect';
 import { JoinedBatch } from './joinedBatch';
+import { CANVAS_INSTANCE_DATA_BYTES } from '../../../godot/rendering/canvasRenderer';
 
 /** A rect batch of `count` records, the first float of record `n` set to `first + n`. */
 function memberOf(first: number, count: number): THREE.Mesh {
   const records = Array.from({ length: count }, (_, index) => {
-    const bytes = new ArrayBuffer(INSTANCE_BYTES);
+    const bytes = new ArrayBuffer(CANVAS_INSTANCE_DATA_BYTES);
     new Float32Array(bytes)[0] = first + index;
     return bytes;
   });

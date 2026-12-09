@@ -27,7 +27,6 @@ import {
   labelMinimumSize,
   labelShapingWidthPx,
   labelUnwrappedShape,
-  LABEL_PARAGRAPH_SEPARATOR,
   labelTextTheme,
   layoutLabelLines,
   windowWrappedLabel,
@@ -62,6 +61,7 @@ import {
   VisibleCharactersBehavior,
   JustificationFlag,
 } from '../../../../godot/text/textServerEnums';
+import { LABEL_PARAGRAPH_SEPARATOR } from '../../../../godot/scene/label';
 
 const minSize = labelMinimumSize;
 

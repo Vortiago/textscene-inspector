@@ -1,3 +1,4 @@
+import { TileMapDataFormat } from '../godot/scene/tileMap.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import type { VariantValue } from '../godot/variant/variantValue.js';
 import {
@@ -8,9 +9,6 @@ import {
 import { intOr } from '../parser/valueParsers.js';
 import type { NodeTexts } from './listed/listedProperties.js';
 
-/** The format a TileMap starts at when the file writes none: TILE_MAP_DATA_FORMAT_3 (tile_map.h:64). */
-const CURRENT_TILE_MAP_FORMAT = 2;
-
 /** A cell set twice keeps its first place and its last value. */
 function cellsByCoords(cells: readonly PlacedCell[]): PlacedCell[] {
   const byCoords = new Map<string, PlacedCell>();
@@ -20,9 +18,12 @@ function cellsByCoords(cells: readonly PlacedCell[]): PlacedCell[] {
 
 /** A TileMap layer's `tile_data`, null where it does not decode. A Godot 3 format loads no cells here. */
 export function legacyLayerCells(text: string | undefined, texts: NodeTexts): PlacedCell[] | null {
-  if (text === undefined || intOr(texts.format, CURRENT_TILE_MAP_FORMAT) !== CURRENT_TILE_MAP_FORMAT)
+  if (
+    text === undefined ||
+    intOr(texts.format, TileMapDataFormat.TILE_MAP_DATA_FORMAT_3) !== TileMapDataFormat.TILE_MAP_DATA_FORMAT_3
+  )
     return [];
-  const cells = decodeLegacyTileData(text, CURRENT_TILE_MAP_FORMAT);
+  const cells = decodeLegacyTileData(text, TileMapDataFormat.TILE_MAP_DATA_FORMAT_3);
   return cells && cellsByCoords(cells);
 }
 

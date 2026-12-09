@@ -9,6 +9,7 @@ import type { RowBlock } from '../template/rowBlock.js';
 import type { StageName } from '../template/stages.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
 import { vertexAttributes } from '../template/vulkanStage.js';
+import { CANVAS_OCCLUDER_POLY_HEIGHT } from '../../godot/rendering/canvasRenderer.js';
 
 /** Each one version of `canvas_occlusion.glsl` (`renderer_canvas_render_rd.cpp:1849`). */
 export type OcclusionKind = 'positional' | 'directional';
@@ -71,9 +72,6 @@ export function occlusionDraw(kind: OcclusionKind): OcclusionDraw {
   };
 }
 
-/** `POLY_HEIGHT`: each edge stands as a quad this tall in z (`renderer_canvas_render_rd.cpp:1342`). */
-const POLY_HEIGHT = 16384;
-
 /** `segments` holds each edge's two points (`renderer_canvas_render_rd.cpp:1291-1366`). */
 export function occluderGeometry(segments: ArrayLike<number>): THREE.BufferGeometry {
   const edges = Math.floor(segments.length / 4);
@@ -87,7 +85,20 @@ export function occluderGeometry(segments: ArrayLike<number>): THREE.BufferGeome
       number,
     ];
     vertices.set(
-      [ax, ay, POLY_HEIGHT, bx, by, POLY_HEIGHT, bx, by, -POLY_HEIGHT, ax, ay, -POLY_HEIGHT],
+      [
+        ax,
+        ay,
+        CANVAS_OCCLUDER_POLY_HEIGHT,
+        bx,
+        by,
+        CANVAS_OCCLUDER_POLY_HEIGHT,
+        bx,
+        by,
+        -CANVAS_OCCLUDER_POLY_HEIGHT,
+        ax,
+        ay,
+        -CANVAS_OCCLUDER_POLY_HEIGHT,
+      ],
       edge * 12
     );
     const first = edge * 4;

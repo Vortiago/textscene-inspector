@@ -11,7 +11,6 @@ import { createFakeResourceLoader } from '../../../../resources/testing/createFa
 import { parseTscnContent } from '../../../../scene/parseScene';
 import { DispatchedScene } from '../../../../r3f/testing/DispatchedScene';
 import { settleLoads } from '../../../../r3f/testing/settleLoads';
-import { V_SCROLL } from '../scrollcontainer/internalBackPieces';
 import { LitCanvasItemPixels } from '../../../../r3f/components/LitCanvasItemPixels';
 import { CanvasLighting2DContext } from '../../../../r3f/lighting2d/lightPassContext';
 import { recordedItems } from '../../../../r3f/lighting2d/testing/recordedItems';
@@ -25,6 +24,7 @@ import { ScrollBarChrome } from './ScrollChrome';
 import { defaultScrollBarBoxes } from './testing/scrollBarBoxes';
 import '../../../../r3f/nodes/index';
 import '../../../../r3f/controls/index';
+import { SCROLL_CONTAINER_V_SCROLL_NAME } from '../../../../godot/scene/scrollContainer';
 
 const ADD_MATERIAL = '[sub_resource type="CanvasItemMaterial" id="add"]\nblend_mode = 1\n\n';
 
@@ -77,7 +77,7 @@ offset_bottom = 100.0
 custom_minimum_size = Vector2(50, 400)
 layout_mode = 2
 `);
-    const blendings = blendingsBelow(root, V_SCROLL);
+    const blendings = blendingsBelow(root, SCROLL_CONTAINER_V_SCROLL_NAME);
     expect(blendings.length).toBeGreaterThan(0);
     expect(new Set(blendings)).toEqual(new Set([THREE.NormalBlending]));
   });

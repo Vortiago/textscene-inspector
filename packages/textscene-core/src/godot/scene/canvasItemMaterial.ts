@@ -20,3 +20,6 @@ export const CanvasItemMaterialLightMode = {
   UNSHADED: 1,
   LIGHT_ONLY: 2,
 } as const;
+
+/** The z of `INSTANCE_CUSTOM`, which picks the flipbook cell (`canvas_item_material.cpp:127`). */
+export const CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z = 2;

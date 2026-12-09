@@ -9,11 +9,11 @@ import {
   ARRAY_FLAG_USE_2D_VERTICES,
   ARRAY_FORMAT_NORMAL,
   ARRAY_FORMAT_TANGENT,
+  ARRAY_FORMAT_VERSION_UNIT,
   ARRAY_FORMAT_VERTEX,
 } from '../../../godot/rendering/meshArrayFormat.js';
 
-/** `rendering_server.h:348-354`: an 8-bit version field at bit 35, which holds 1 for version 2. */
-const FORMAT_VERSION_UNIT = 2 ** 35;
+/** The version field is 8 bits wide, and holds 1 for version 2. */
 const FORMAT_VERSION_MASK = 0xff;
 const FORMAT_VERSION_1 = 0;
 const FORMAT_CURRENT_VERSION = 1;
@@ -26,7 +26,7 @@ const FRAME_PAIR_BYTES = 4;
  * the whole mesh fails to load (`mesh.cpp:1665-1668`), so this throws.
  */
 export function currentVertexData(format: number, vertexData: Uint8Array, vertexCount: number): Uint8Array {
-  const version = Math.floor(format / FORMAT_VERSION_UNIT) & FORMAT_VERSION_MASK;
+  const version = Math.floor(format / ARRAY_FORMAT_VERSION_UNIT) & FORMAT_VERSION_MASK;
   if (version > FORMAT_CURRENT_VERSION) {
     throw new Error(
       `expected a surface format version field up to ${FORMAT_CURRENT_VERSION}, got ${version}`

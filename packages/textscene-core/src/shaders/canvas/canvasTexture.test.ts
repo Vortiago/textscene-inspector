@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { CanvasTextureBinding, DEFAULT_CANVAS_MAPS, GODOT_CANVAS_TEXTURE_STATE } from './canvasTexture.js';
 import { WHITE } from './canvasInstance.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
-import { DEFAULT_CANVAS_SHADER } from './defaultCanvasShader.js';
 import { specialiseCanvasDraw, transpileCanvasItem } from './transpileCanvas.js';
+import { DEFAULT_CANVAS_SHADER } from '../../godot/rendering/defaultCanvasShader.js';
 
 function bound() {
   const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');

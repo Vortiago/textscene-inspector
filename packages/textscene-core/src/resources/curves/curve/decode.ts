@@ -5,7 +5,7 @@
 
 import type { TscnInternalResource } from '../../../parser/types';
 import type { ResourceKind } from '../../reading';
-import { DEFAULT_BAKE_RESOLUTION, EMPTY_CURVE, type Curve, type CurvePoint } from './types';
+import { EMPTY_CURVE, type Curve, type CurvePoint } from './types';
 import { settableIntOr } from '../../../parser/valueParsers';
 import { storedReal } from '../../../godot/math/real.js';
 import { slotTupleRegex, parseGodotFloat, allFinite } from '../../../godot/variant/number.js';
@@ -14,6 +14,7 @@ import { dropTrailingComma, splitTopLevel } from '../../../godot/string/string.j
 import { resizePoints } from './pointCount';
 import { CurveTangentMode } from '../../../godot/scene/curve';
 import type { EnumValue } from '../../../godot/classdb/enumNames.js';
+import { CURVE_DEFAULT_BAKE_RESOLUTION } from '../../../godot/scene/curve.js';
 
 /**
  * Entries per point in `_data`: `Vector2(x, y)`, left tangent, right tangent, left
@@ -37,7 +38,7 @@ function decodeCurve(data: Readonly<Record<string, string>>): Curve {
     // `set_bake_resolution` ERR_FAILs outside 1 to 1000 (`curve.cpp:526-527`).
     bakeResolution: settableIntOr(
       data.bake_resolution,
-      DEFAULT_BAKE_RESOLUTION,
+      CURVE_DEFAULT_BAKE_RESOLUTION,
       { min: 1, max: 1000 },
       'Curve bake_resolution'
     ),

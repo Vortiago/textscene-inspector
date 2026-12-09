@@ -30,6 +30,7 @@ import { decodeSeparationRayShape3D } from '../../../resources/shapes/separation
 import { decodeSphereShape3D } from '../../../resources/shapes/sphereshape3d';
 import { decodeWorldBoundaryShape3D } from '../../../resources/shapes/worldboundaryshape3d';
 import type { Shape3DResource } from '../../../resources/shapes/shape3d';
+import { WORLD_BOUNDARY_SHAPE_3D_SQUARE_HALF_SIDE } from '../../../godot/scene/worldBoundaryShape.js';
 
 /**
  * Godot's `AABB::get_edge` (`aabb.cpp:357-416`): the 12 edges of `-size/2, size`, in index order.
@@ -132,9 +133,6 @@ function concaveDebugLines(faces: Float32Array): Float32Array {
   return new Float32Array(points);
 }
 
-/** Half the side of the drawn square (`world_boundary_shape_3d.cpp:45-48`). */
-const SQUARE_HALF_SIDE = 10;
-
 /** The length of the ray from the plane's closest point to the origin, along the normal (`:60`). */
 const NORMAL_RAY_LENGTH = 3;
 
@@ -167,8 +165,8 @@ function worldBoundaryDebugLines({ normal, d }: Plane): Float32Array {
     vector3Add(
       centre,
       vector3Add(
-        vector3Scaled(first, alongFirst * SQUARE_HALF_SIDE),
-        vector3Scaled(second, alongSecond * SQUARE_HALF_SIDE)
+        vector3Scaled(first, alongFirst * WORLD_BOUNDARY_SHAPE_3D_SQUARE_HALF_SIDE),
+        vector3Scaled(second, alongSecond * WORLD_BOUNDARY_SHAPE_3D_SQUARE_HALF_SIDE)
       )
     );
   const corners = [corner(1, 1), corner(1, -1), corner(-1, -1), corner(-1, 1)];

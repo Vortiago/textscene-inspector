@@ -1,5 +1,6 @@
 import { fullImageLevels, IMAGE_MAX_PIXELS } from '../../../godot/project/image';
 import type { Vector2 } from '../../../godot/math/vector';
+import { DDS_RGB_MASKS } from '../../../godot/project/ddsLoader.js';
 
 export const DDS_HEADER_BYTES = 148;
 
@@ -10,15 +11,6 @@ const DXGI_UNCOMPRESSED = new Set([
 const DXGI_BLOCK_8 = new Set([71, 72, 80]);
 const DXGI_BLOCK_16 = new Set([74, 75, 77, 78, 83, 95, 96, 98, 99]);
 
-// texture_loader_dds.cpp:617-668. Rows are bit depth and the masks the loader compares, in RGBA order.
-const RGB_MASKS = [
-  [24, 0xff0000, 0xff00, 0xff],
-  [24, 0xff, 0xff00, 0xff0000],
-  [16, 0xf800, 0x7e0, 0x1f],
-  [8, 0xe0, 0x1c, 0x3],
-  [32, 0xff0000, 0xff00, 0xff],
-  [32, 0xff, 0xff00, 0xff0000],
-];
 const RGBA_MASKS = [
   [32, 0xff0000, 0xff00, 0xff, 0xff000000],
   [32, 0xff, 0xff00, 0xff0000, 0xff000000],
@@ -37,7 +29,7 @@ function hasChannelLayout(word: HeaderWord): boolean {
   const red = word(92);
   const alpha = word(104);
   if (flags & 0x40) {
-    const layouts = flags & 1 ? RGBA_MASKS : RGB_MASKS;
+    const layouts = flags & 1 ? RGBA_MASKS : DDS_RGB_MASKS;
     if (layouts.some((layout) => layout.every((mask, i) => word(88 + 4 * i) === mask))) return true;
     if (bits === 32 && red === 0xffff && word(96) === 0xffff0000) return true;
   } else if (flags & 2 && bits === 8 && alpha === 0xff) return true;

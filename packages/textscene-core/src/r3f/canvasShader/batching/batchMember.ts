@@ -1,11 +1,11 @@
 import type * as THREE from 'three';
-import { CANVAS_DATA } from '../../../shaders/canvas/canvasBindings';
 import type { CanvasDraw } from '../../../shaders/canvas/transpileCanvas';
 import type { CanvasLightRows } from '../../lighting2d/lightRows';
 import { perObject } from '@textscene/utils/perObject';
 import { sameElements } from '../../../utils/sameElements';
 import { canvasFrameOf } from '../../canvasFrame';
 import { sameColors, type CanvasColors } from '../canvasFrameBlocks';
+import { CANVAS_DATA_INSTANCE_NAME } from '../../../godot/rendering/canvasRenderer';
 
 /** The lights a lit member reads: one `light_array` for each layer of one pass's rows. */
 export interface MemberLighting {
@@ -79,7 +79,7 @@ function sameTextures(a: CanvasDraw, b: CanvasDraw): boolean {
 
 /** The canvas's own block is one for every item of the canvas, written at the draw. */
 const batchBlocksOf = perObject(
-  (draw: CanvasDraw) => [...draw.blocks].filter(([name]) => name !== CANVAS_DATA),
+  (draw: CanvasDraw) => [...draw.blocks].filter(([name]) => name !== CANVAS_DATA_INSTANCE_NAME),
   { stamp: (draw) => draw.blocks.size }
 );
 

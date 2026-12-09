@@ -65,3 +65,12 @@ const SLOT_DETAILS: Readonly<Record<CpuParticlesParam, SlotDetails>> = {
 /** One table, so the parser applies the `def` the formatter hides a slot at. */
 export const PARAM_SLOTS: ReadonlyArray<{ prefix: CpuParticlesParam } & SlotDetails> =
   CPU_PARTICLES_PARAMS.map((prefix) => ({ prefix, ...SLOT_DETAILS[prefix] }));
+
+/** The `amount` both constructors set (`cpu_particles_2d.cpp:1692`, `cpu_particles_3d.cpp:1781`). */
+export const CPU_PARTICLES_DEFAULT_AMOUNT = 8;
+
+/** The top of the `amount` hint, `1,1000000,1,exp` (`cpu_particles_2d.cpp:1491`). */
+export const CPU_PARTICLES_AMOUNT_HINT_MAX = 1_000_000;
+
+/** A particle instance: a 3×4 transform, a colour and custom data (`cpu_particles_3d.cpp:1279-1312`). */
+export const PARTICLE_INSTANCE_FLOATS = 20;

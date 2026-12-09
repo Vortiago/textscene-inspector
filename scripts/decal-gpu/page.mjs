@@ -19,7 +19,7 @@ import {
   surfaceDrawHooks,
   UNRANGED_INSTANCE,
 } from '../../packages/textscene-core/src/r3f/surfaceDrawHooks.ts';
-import { MAX_DECALS } from '../../packages/textscene-core/src/shaders/spatial/decalOrder.ts';
+import { MAX_DECALS } from '../../packages/textscene-core/src/godot/rendering/decalAtlas.ts';
 
 /* global window, document */
 // `window` and `document` exist only in the browser that loads this page.

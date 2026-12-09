@@ -4,7 +4,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  IMAGE_OBJECT_CHAR,
   hasOpenTag,
   lastTagValue,
   parseBBCodeRuns,
@@ -12,6 +11,7 @@ import {
   type ParsedImgTag,
   type ParsedRuleTag,
 } from './bbcode';
+import { RICH_TEXT_LABEL_OBJECT_CHAR } from '../../../../godot/scene/richTextLabel';
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
 const CENTER_CENTER = { imagePoint: 'center', textPoint: 'center' } as const;
@@ -161,16 +161,12 @@ describe('parseBBCodeRuns', () => {
     });
   });
 
-  /**
-   * `[img]`'s payload is a resource path (`:6026-6031,6145`), never text. It
-   * becomes one `IMAGE_OBJECT_CHAR` run carrying the parsed tag, as Godot's
-   * `String::chr(0xfffc)` placeholder stands in for `ItemImage`.
-   */
+  // The payload is a resource path (`:6026-6031,6145`), never text.
   describe('[img]', () => {
     it('reads its payload as the image path, captured on the run rather than printed as text', () => {
       expect(parseBBCodeRuns('a[img=80]res://logo.png[/img]b')).toEqual([
         { text: 'a', tags: [] },
-        { text: IMAGE_OBJECT_CHAR, tags: [], image: img('res://logo.png', { width: 80 }) },
+        { text: RICH_TEXT_LABEL_OBJECT_CHAR, tags: [], image: img('res://logo.png', { width: 80 }) },
         { text: 'b', tags: [] },
       ]);
     });
@@ -178,13 +174,13 @@ describe('parseBBCodeRuns', () => {
     it('runs the path to the end when no bracket closes it (`:6027-6029`)', () => {
       expect(parseBBCodeRuns('a[img]res://logo.png')).toEqual([
         { text: 'a', tags: [] },
-        { text: IMAGE_OBJECT_CHAR, tags: [], image: img('res://logo.png') },
+        { text: RICH_TEXT_LABEL_OBJECT_CHAR, tags: [], image: img('res://logo.png') },
       ]);
     });
 
     it('keeps text after the close tag outside the image, and outside its OWN (unconditionally pushed) tag context', () => {
       expect(parseBBCodeRuns('[b][img]a.png[/img]x[/b]')).toEqual([
-        { text: IMAGE_OBJECT_CHAR, tags: [{ name: 'b', value: undefined }], image: img('a.png') },
+        { text: RICH_TEXT_LABEL_OBJECT_CHAR, tags: [{ name: 'b', value: undefined }], image: img('a.png') },
         { text: 'x', tags: [{ name: 'b', value: undefined }] },
       ]);
     });
@@ -549,7 +545,7 @@ describe('parseBBCodeRuns [hr]', () => {
     colorOption: undefined,
   };
   const ruleRun = (align: string | undefined = undefined, rule = RULE) => ({
-    text: IMAGE_OBJECT_CHAR,
+    text: RICH_TEXT_LABEL_OBJECT_CHAR,
     tags: [{ name: 'hr', value: align }],
     rule,
   });
@@ -568,7 +564,11 @@ describe('parseBBCodeRuns [hr]', () => {
   });
 
   it('gives a paragraph tag after a rule its own line, for the rule holds layout', () => {
-    expect(parseBBCodeRuns('[hr][p]x[/p]').map((run) => run.text)).toEqual([IMAGE_OBJECT_CHAR, '\n', 'x']);
+    expect(parseBBCodeRuns('[hr][p]x[/p]').map((run) => run.text)).toEqual([
+      RICH_TEXT_LABEL_OBJECT_CHAR,
+      '\n',
+      'x',
+    ]);
   });
 
   it('keeps the tags open around it on the text either side, and opens none itself (`:5955`)', () => {
@@ -603,7 +603,7 @@ describe('parseBBCodeRuns [hr]', () => {
   it('matches the tag by prefix, as `tag.begins_with("hr")` does (`:5955`)', () => {
     expect(parseBBCodeRuns('a[hrx width=5]b').map((run) => run.text)).toEqual([
       'a\n',
-      IMAGE_OBJECT_CHAR,
+      RICH_TEXT_LABEL_OBJECT_CHAR,
       'b',
     ]);
   });

@@ -43,6 +43,7 @@ import type { Vector2 } from '../../../../godot/math/vector';
 import { HorizontalAlignment } from '../../../../godot/math/alignment';
 import { shapeTextLine } from '../../../../r3f/controls/native/text/textLine';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
+import { LineEditExpandMode } from '../../../../godot/scene/gui';
 
 /**
  * LineEdit's own theme font key, `SceneStringName(font)`, which the default theme registers under LineEdit. This
@@ -139,8 +140,6 @@ export function lineEditSelection(
   return { rect: right > left ? { x: left, w: right - left } : null, selected, unselected };
 }
 
-/** `LineEdit::ExpandMode` (line_edit.cpp:3527 hint; `BIND_ENUM_CONSTANT` line_edit.cpp:3479-3481). */
-export const EXPAND_MODE_ORIGINAL_SIZE = 0;
 const EXPAND_MODE_FIT_TO_TEXT = 1;
 const EXPAND_MODE_FIT_TO_LINE_EDIT = 2;
 
@@ -175,7 +174,7 @@ export function lineEditRightIconSize(
       }
       return { x: iconWidth * rightIconScale, y: iconHeight * rightIconScale };
     }
-    case EXPAND_MODE_ORIGINAL_SIZE:
+    case LineEditExpandMode.EXPAND_MODE_ORIGINAL_SIZE:
     default:
       return naturalSize;
   }
@@ -261,7 +260,7 @@ export const lineEditMinimumSize: MinimumSizeFn = (n, ctx) => {
 
   // Both icons size against no control size: `get_minimum_size()` runs once, under a
   // `size_cache` of `(0, 0)` (`lineEditRightIconSize`).
-  const iconExpandMode = props.iconExpandMode ?? EXPAND_MODE_ORIGINAL_SIZE;
+  const iconExpandMode = props.iconExpandMode ?? LineEditExpandMode.EXPAND_MODE_ORIGINAL_SIZE;
   const rightIconScale = props.rightIconScale ?? 1;
   const minimumIconSize = (naturalSize: Vector2) =>
     lineEditRightIconSize(naturalSize, iconExpandMode, fontHeightPx, null, rightIconScale);

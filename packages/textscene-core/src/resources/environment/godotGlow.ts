@@ -6,7 +6,12 @@
  */
 
 import { clamp } from '../../godot/math/math.js';
-import { GlowBlendMode } from '../../godot/rendering/environment/glow.js';
+import {
+  GlowBlendMode,
+  GLOW_PYRAMID_LEVEL_CUTOFF,
+  GLOW_GATHER_LEVEL_CUTOFF,
+  GLOW_MAP_EPSILON,
+} from '../../godot/rendering/environment/glow.js';
 import type { EnvironmentSettings } from './types';
 import { glslFloat } from '../../utils/glslLiterals';
 
@@ -61,15 +66,6 @@ export interface GlowParams {
 }
 
 /**
- * Godot renders the pyramid down to the coarsest level above this weight
- * (`renderer_scene_render_rd.cpp:587`), so a lighter level is never drawn.
- */
-const PYRAMID_LEVEL_CUTOFF = 0.01;
-
-/** The composite skips a level at or below this weight (`tonemap.glsl:380`). */
-const GATHER_LEVEL_CUTOFF = 0.0001;
-
-/**
  * The pixel size of one glow level, given the frame it is built from. The glow texture is half
  * the frame (`render_scene_buffers_rd.cpp:531`) and each level is one mip of it, so level 0 is
  * half the frame and each level halves again. A level never falls below 1px, since a zero-sized
@@ -111,14 +107,14 @@ export function glowParamsFor(settings: EnvironmentSettings): GlowParams | null 
   const levels = glow.levels;
   let maxLevel = -1;
   for (let i = 0; i < levels.length; i++) {
-    if ((levels[i] ?? 0) > PYRAMID_LEVEL_CUTOFF) maxLevel = i;
+    if ((levels[i] ?? 0) > GLOW_PYRAMID_LEVEL_CUTOFF) maxLevel = i;
   }
 
   if (maxLevel < 0) return null;
 
   const gatheredLevels: number[] = [];
   for (let i = 0; i <= maxLevel; i++) {
-    if ((levels[i] ?? 0) > GATHER_LEVEL_CUTOFF) gatheredLevels.push(i);
+    if ((levels[i] ?? 0) > GLOW_GATHER_LEVEL_CUTOFF) gatheredLevels.push(i);
   }
 
   const blendMode = glow.blendMode;
@@ -138,9 +134,6 @@ export function glowParamsFor(settings: EnvironmentSettings): GlowParams | null 
     mapStrength: glow.map ? glow.mapStrength : 0,
   };
 }
-
-/** Godot skips the map at or below this strength (`tonemap.glsl:885`). */
-const GLOW_MAP_EPSILON = 0.001;
 
 /** Whether the composite scales the glow by `glow_map`. */
 export function samplesGlowMap(params: GlowParams): boolean {
@@ -201,12 +194,7 @@ ${body(params, white)}
 `;
 }
 
-/**
- * Smallest value safe to bake where GLSL divides by it: `smoothstep(e, e, x)` is
- * undefined at zero width, and SCREEN divides by the white point, which a scene can
- * author as zero. Not `GATHER_LEVEL_CUTOFF`, though equal: that is Godot's weight cutoff,
- * and merging them couples a parity value to a codegen guard.
- */
+/** A GLSL divisor guard, not `GLOW_GATHER_LEVEL_CUTOFF`: equal by chance, not by meaning. */
 const GLSL_EPSILON = 1e-4;
 
 /**

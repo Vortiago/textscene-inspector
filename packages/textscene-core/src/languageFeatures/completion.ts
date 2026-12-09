@@ -19,15 +19,13 @@ import { SCENE_ROOT_PATH } from '../utils/nodePath.js';
 import { headingAttribute, propertyKeySpan, spanContains } from './ranges.js';
 import { stringLiteral } from '../godot/string/string.js';
 import type { CompletionItem, Position } from './types.js';
+import { TEXT_RESOURCE_ROOT_PARENT } from '../godot/scene/textResourceTags.js';
 
 /**
  * A line outside every property that holds one word and no `=` yet: a key being typed. A
  * blank line does not match, so it offers nothing.
  */
 const PARTIAL_KEY_RE = /^\s*[A-Za-z_][\w/]*$/;
-
-/** The `parent=` that names the scene root, as Godot's saver writes it (resource_format_text.cpp:2018). */
-const ROOT_PARENT = '.';
 
 /**
  * The characters a host asks for completion on: a quote opens a class or a path, `=` a
@@ -141,12 +139,12 @@ function parentItems(document: LanguageDocument, heading: DocumentSection): read
   const before = new Set(document.sections.slice(0, document.sections.indexOf(heading)));
   const paths = [...seatedNodePaths(document)]
     .filter(([section]) => before.has(section))
-    .map(([, path]) => (path === SCENE_ROOT_PATH ? ROOT_PARENT : path));
+    .map(([, path]) => (path === SCENE_ROOT_PATH ? TEXT_RESOURCE_ROOT_PARENT : path));
   return [...new Set(paths)].map((path) => ({
     label: path,
     kind: 'nodeName' as const,
     insertText: quotedBody(path),
-    detail: path === ROOT_PARENT ? 'scene root' : 'node',
+    detail: path === TEXT_RESOURCE_ROOT_PARENT ? 'scene root' : 'node',
   }));
 }
 

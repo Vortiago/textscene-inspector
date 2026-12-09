@@ -60,7 +60,6 @@ export {
   type TranspiledSpatial,
 } from './spatial/transpileSpatial.js';
 export { followWithAddedPasses } from './spatial/compatibility/addedPassDraw.js';
-export { DEFAULT_CANVAS_SHADER } from './canvas/defaultCanvasShader.js';
 export {
   CANVAS_VARIANTS,
   specialiseCanvasDraw,
@@ -170,9 +169,4 @@ export {
   type SpatialScene,
 } from './spatial/spatialBindings.js';
 export type { EnvironmentFog } from './pipeline/environmentFog.js';
-export {
-  DEFAULT_TIME_ROLLOVER_SECONDS,
-  PlaybackShaderTime,
-  ShaderClock,
-  type Playback,
-} from './time/shaderClock.js';
+export { PlaybackShaderTime, ShaderClock, type Playback } from './time/shaderClock.js';

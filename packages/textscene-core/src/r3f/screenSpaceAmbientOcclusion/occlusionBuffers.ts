@@ -15,6 +15,9 @@ import {
   type BufferSize,
   type SsaoDepthDownsample,
   type SsaoBufferSettings,
+  SSAO_LOAD_COUNTER_STRIDE,
+  SSAO_SLICE_COUNT,
+  SSAO_GATHER_DEPTH_LEVELS,
 } from '../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
 import { NEAREST_TARGET } from '../environment/passTarget.js';
 import { LOAD_COUNTER_BLOCK } from './ssaoShaders.js';
@@ -22,21 +25,12 @@ import { LOAD_COUNTER_BLOCK } from './ssaoShaders.js';
 /** Godot's compute passes run in work groups of eight by eight (`local_size_x = 8`). */
 const WORK_GROUP_SIZE = 8;
 
-/** The load counter counts every third invocation of each axis (`ssao_importance_map.glsl`). */
-const LOAD_COUNTER_STRIDE = 3;
-
-/** The four deinterleaved slices of each buffer (`ss_effects.cpp:1145-1149`). */
-const SLICE_COUNT = 4;
-
-/** The four mips of the linear depth the gather reads (`ss_effects.cpp:1212`). */
-const GATHER_DEPTH_LEVELS = 4;
-
 /** Godot's R16_SFLOAT linear depth, one texture per slice. */
 const DEPTH_LEVEL: THREE.RenderTargetOptions = {
   ...NEAREST_TARGET,
   type: THREE.HalfFloatType,
   format: THREE.RedFormat,
-  count: SLICE_COUNT,
+  count: SSAO_SLICE_COUNT,
 };
 
 /**
@@ -85,7 +79,7 @@ export class AdaptiveBuffers {
     );
     this.groups = [groupsX!, groupsY!];
     const blocks = this.groups.map((side) =>
-      Math.ceil(Math.ceil(side / LOAD_COUNTER_STRIDE) / LOAD_COUNTER_BLOCK)
+      Math.ceil(Math.ceil(side / SSAO_LOAD_COUNTER_STRIDE) / LOAD_COUNTER_BLOCK)
     );
     this.loadCounterBlocks = new THREE.WebGLRenderTarget(blocks[0], blocks[1], LOAD_COUNTER);
   }
@@ -120,7 +114,7 @@ export class OcclusionBuffers {
     this.shape = { ...shape, project: { ...project } };
     this.downsample = ssaoDepthDownsample(project);
     this.depthLevels = depthLevelTargets(shape, this.downsample);
-    this.gatherDepths = Array.from({ length: SLICE_COUNT }, (_, slice) => this.gatherDepthOf(slice));
+    this.gatherDepths = Array.from({ length: SSAO_SLICE_COUNT }, (_, slice) => this.gatherDepthOf(slice));
     const { buffer, half } = ssaoBufferSizes({ width, height }, project.isHalfSize);
     this.sliceSize = buffer;
     this.slices = ssaoGatheredSlices(project.quality);
@@ -150,7 +144,7 @@ export class OcclusionBuffers {
   private gatherDepthOf(slice: number): Record<string, THREE.Texture> {
     const { gatherLevel, baseLevel, mipLevels } = this.downsample;
     const top = baseLevel + mipLevels;
-    const levels = Array.from({ length: GATHER_DEPTH_LEVELS }, (_, level) => [
+    const levels = Array.from({ length: SSAO_GATHER_DEPTH_LEVELS }, (_, level) => [
       `source_depth${level}`,
       this.depthLevel(Math.min(gatherLevel + level, top)).textures[slice]!,
     ]);
@@ -171,5 +165,5 @@ function depthLevelTargets(
 }
 
 function sliceTargets({ width, height }: BufferSize): THREE.WebGLRenderTarget[] {
-  return Array.from({ length: SLICE_COUNT }, () => new THREE.WebGLRenderTarget(width, height, SLICE));
+  return Array.from({ length: SSAO_SLICE_COUNT }, () => new THREE.WebGLRenderTarget(width, height, SLICE));
 }

@@ -52,18 +52,10 @@ import { readAsStored } from '../language/readAsStored.js';
 import { readFlipsFromParams } from './canvasTextureFlips.js';
 import { canvasBlendState } from './canvasBlend.js';
 import type { GlobalParameters } from '../uniforms/globalParameters.js';
+import { CANVAS_SHADER_VARIANTS, CANVAS_USE_LIGHTING_BIT } from '../../godot/rendering/canvasRenderer.js';
 
-/** In Godot's order (`renderer_canvas_render_rd.cpp:1750-1755`). */
-export const CANVAS_VARIANTS = [
-  'quad',
-  'ninepatch',
-  'primitive',
-  'primitive_points',
-  'attributes',
-  'attributes_points',
-  // Not Godot's: WebGL draws a 1 px line as Bresenham's, so a lines surface draws its rectangles.
-  'attributes_lines',
-] as const;
+// `attributes_lines` is ours: WebGL draws a 1 px line as Bresenham's, so lines draw as rectangles.
+export const CANVAS_VARIANTS = [...CANVAS_SHADER_VARIANTS, 'attributes_lines'] as const;
 
 export type CanvasVariant = (typeof CANVAS_VARIANTS)[number];
 
@@ -195,9 +187,6 @@ export interface CanvasSpecialisation {
 
 const PACKED_SPECIALISATION = 'pso_sc_packed_0';
 
-/** Bit 0 of `sc_packed_0`, beside `use_msdf` and `use_lcd` (`canvas_uniforms_inc.glsl:94`). */
-const USE_LIGHTING_BIT = 1;
-
 /**
  * Folds `specialisation` into `draw`'s programs, which emit their stages again for a new value.
  * @perFrame
@@ -208,8 +197,8 @@ export function specialiseCanvasDraw(draw: CanvasDraw, { useLighting }: CanvasSp
     throw new Error(
       `expected the specialisation constant ${PACKED_SPECIALISATION} in the canvas template, found none`
     );
-  const otherBits = (packed.value as number) & ~USE_LIGHTING_BIT;
-  packed.value = useLighting ? otherBits | USE_LIGHTING_BIT : otherBits;
+  const otherBits = (packed.value as number) & ~CANVAS_USE_LIGHTING_BIT;
+  packed.value = useLighting ? otherBits | CANVAS_USE_LIGHTING_BIT : otherBits;
 }
 
 /** What every variant of one item's material shares. */

@@ -19,6 +19,9 @@ const GODOT_VERSION = '4.6.3';
 const SRC = join(REPO_ROOT, 'packages/textscene-core/src');
 const OUT = join(SRC, 'r3f/controls/native/themeIconRasters.generated.ts');
 
+/** Godot's default-theme icons, which `themeIcons.ts` registers. */
+const ICON_DATA = 'godot/scene/defaultTheme/icons.ts';
+
 /** The modules whose `vendoredIcon(...)` calls the bake reads. */
 const ICON_MODULES = [
   'r3f/controls/native/themeIcons.ts',
@@ -34,10 +37,13 @@ export function assertGodotVersion(versionOutput) {
   }
 }
 
-/** Each icon key of a module's `vendoredIcon('key', NAME_B64)` calls with the base64 of its SVG. */
-export function vendoredIconsOfSource(source) {
+/** Each icon key of a module's `vendoredIcon('key', NAME_B64)` calls, with its base64 from either source. */
+export function vendoredIconsOfSource(source, iconData = '') {
   const base64ByName = new Map(
-    [...source.matchAll(/const (\w+_B64) =\s*'([^']+)'/g)].map((match) => [match[1], match[2]])
+    [...`${source}\n${iconData}`.matchAll(/const (\w+_B64) =\s*'([^']+)'/g)].map((match) => [
+      match[1],
+      match[2],
+    ])
   );
   return [...source.matchAll(/vendoredIcon\(\s*'(\w+)',\s*(\w+_B64)\s*\)/g)].map((match) => {
     const base64 = base64ByName.get(match[2]);
@@ -64,8 +70,9 @@ ${entries.join('')}};
 
 function iconsOfModules() {
   const icons = new Map();
+  const iconData = readFileSync(join(SRC, ICON_DATA), 'utf8');
   for (const module of ICON_MODULES) {
-    for (const [key, base64] of vendoredIconsOfSource(readFileSync(join(SRC, module), 'utf8'))) {
+    for (const [key, base64] of vendoredIconsOfSource(readFileSync(join(SRC, module), 'utf8'), iconData)) {
       icons.set(key, base64);
     }
   }

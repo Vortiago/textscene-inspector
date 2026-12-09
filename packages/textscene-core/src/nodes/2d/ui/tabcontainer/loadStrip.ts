@@ -9,9 +9,6 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import {
-  TAB_ALIGNMENT_CENTER,
-  TAB_ALIGNMENT_LEFT,
-  TAB_ALIGNMENT_RIGHT,
   ensureNoOverOffset,
   ensureTabVisible,
   measureTabSizes,
@@ -20,6 +17,7 @@ import {
   type TabBarLayoutInput,
   type TabLayoutInput,
 } from '../tabbar/nativeSolver';
+import { TabBarAlignmentMode } from '../../../../godot/scene/tabBar';
 
 export interface TabContainerStripInput {
   containerWidthPx: number;
@@ -52,7 +50,7 @@ export function resolveTabContainerStrip(
   const widthKeepingSideMargin = fullWidthPx - sideMarginPx;
   const sizes = measureTabSizes(tabs, input.maxTabWidthPx);
 
-  let barWidthPx = input.alignment === TAB_ALIGNMENT_LEFT ? widthKeepingSideMargin : fullWidthPx;
+  let barWidthPx = input.alignment === TabBarAlignmentMode.LEFT ? widthKeepingSideMargin : fullWidthPx;
   let offset = 0;
   let tabCount = 0;
   let hasBarEnteredTree = false;
@@ -86,8 +84,8 @@ export function resolveTabContainerStrip(
 
   /** The bar's width under the alignment's margin rule, RIGHT reclaiming `side_margin` on overflow (`:450`). */
   const marginedBarWidth = (): number => {
-    if (input.alignment === TAB_ALIGNMENT_CENTER) return fullWidthPx;
-    if (input.alignment !== TAB_ALIGNMENT_RIGHT) return widthKeepingSideMargin;
+    if (input.alignment === TabBarAlignmentMode.CENTER) return fullWidthPx;
+    if (input.alignment !== TabBarAlignmentMode.RIGHT) return widthKeepingSideMargin;
     const placement = place();
     const tabX = (index: number) => tabDrawX(placement.ofs[index]!, sizes[index]!.width, barWidthPx, rtl);
     const totalTabsWidth =
@@ -112,7 +110,7 @@ export function resolveTabContainerStrip(
   });
   // RIGHT alignment: the bar is the full container wide until the first frame, so every earlier
   // decision reclaimed `side_margin`.
-  if (input.alignment === TAB_ALIGNMENT_RIGHT) {
+  if (input.alignment === TabBarAlignmentMode.RIGHT) {
     barWidthPx = fullWidthPx;
     pullBack();
   }
@@ -120,6 +118,7 @@ export function resolveTabContainerStrip(
 
   return {
     offset,
-    sideMarginPx: input.alignment === TAB_ALIGNMENT_RIGHT && barWidthPx === fullWidthPx ? 0 : sideMarginPx,
+    sideMarginPx:
+      input.alignment === TabBarAlignmentMode.RIGHT && barWidthPx === fullWidthPx ? 0 : sideMarginPx,
   };
 }

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { drawableLocalBox, type Drawable } from '../drawable';
 import { perObject } from '@textscene/utils/perObject';
+import { CANVAS_ITEM_GROUP_MODE_DEFAULT_CLEAR_MARGIN } from '../../godot/rendering/rendering.js';
 import type { CanvasFrameTarget } from './groupEntries';
 import type { KeyedScene } from './keyedScene';
 import { windowIndexAt, type CanvasGroupWindow } from './groupWindow';
@@ -19,11 +20,8 @@ export interface TexelRegion {
   height: number;
 }
 
-/**
- * The texels a filter or a derivative at the edge of the region reads beyond it, and the clear
- * margin Godot grows a group's rect by (`renderer_canvas_cull.cpp`, 5 texels), plus one.
- */
-const REGION_PAD = 6;
+/** Godot's clear margin plus the texel a filter or a derivative at the region's edge reads beyond it. */
+const REGION_PAD = CANVAS_ITEM_GROUP_MODE_DEFAULT_CLEAR_MARGIN + 1;
 
 /** Each drawable's world box, reused every frame. Written only by `worldBox`. */
 const worldBoxOf = perObject((_object: Drawable) => new THREE.Box3());

@@ -11,6 +11,10 @@
 
 import { edgeCastsShadow, lightRectTest, type LightRect, type ShadowCasterEdges } from '../shadowCasterEdges';
 import { coveredPixelRange } from '../../../utils/coveredPixelRange';
+import {
+  CANVAS_SHADOW_NEAR_SCALE,
+  CANVAS_SHADOW_QUADRANT_ROTATION,
+} from '../../../godot/rendering/canvasShadowAtlas';
 
 /**
  * What a bin holds where nothing occludes: Godot clears the row to `p_far`,
@@ -19,9 +23,6 @@ import { coveredPixelRange } from '../../../utils/coveredPixelRange';
  * far plane of 1.1 diagonals.
  */
 export const SHADOW_MAP_FAR = 1;
-
-/** `radius_cache / 1000`, the near plane of `renderer_viewport.cpp:556`. */
-const NEAR_SCALE = 1 / 1000;
 
 /** `radius_cache * 1.1`, the same line's far plane and the `z_far` divisor. */
 const FAR_SCALE = 1.1;
@@ -34,9 +35,6 @@ const FAR_SCALE = 1.1;
 export function shadowMapZFarInv(radius: number): number {
   return 1 / (radius * FAR_SCALE);
 }
-
-/** cos/sin of 45°, `canvas.glsl:824`'s quadrant-select rotation. */
-const SQRT1_2 = 0.7071067811865476;
 
 export interface ShadowPolarLight {
   /**
@@ -71,8 +69,8 @@ function shadowMapCoord(x: number, yUp: number): number {
   const boxX = normX / box;
   const boxY = normY / box;
 
-  const rotX = (normX - normY) * SQRT1_2;
-  const rotY = (normX + normY) * SQRT1_2;
+  const rotX = (normX - normY) * CANVAS_SHADOW_QUADRANT_ROTATION;
+  const rotY = (normX + normY) * CANVAS_SHADOW_QUADRANT_ROTATION;
 
   if (rotY > 0) {
     if (rotX > 0) return boxY * 0.125 + 0.125;
@@ -148,7 +146,7 @@ export function buildShadowPolarMap(
   const drawn = 4 * columns;
   const map = new Float32Array(bins).fill(SHADOW_MAP_FAR);
 
-  const near = light.radius * NEAR_SCALE;
+  const near = light.radius * CANVAS_SHADOW_NEAR_SCALE;
   const far = light.radius * FAR_SCALE;
   if (!(far > near)) return map;
   const zFarInv = shadowMapZFarInv(light.radius);

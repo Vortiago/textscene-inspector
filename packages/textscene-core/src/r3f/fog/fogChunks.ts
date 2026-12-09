@@ -17,12 +17,10 @@ import { glslFloat } from '../../utils/glslLiterals.js';
 import { FOG_UNIFORM as U } from './fogUniforms.js';
 import { MAX_ROUGHNESS_LOD } from '../../godot/rendering/environment/skyReflection.js';
 import { SKY_RADIANCE_GLSL, SKY_RADIANCE_UNIFORMS } from '../sky/skyRadiance.js';
+import { SKY_DIRECTIONAL_LIGHTS } from '../../godot/rendering/forwardLimits.js';
 
 /** The chunk a shader includes for the fog's uniforms and functions. */
 export const GODOT_FOG_PARS_CHUNK = 'godot_fog_pars_fragment';
-
-/** The sky's directional lights, which the sky's fog reads (`sky.cpp:707`). */
-const FOG_SKY_SUN_MAX = 4;
 
 export const GODOT_FOG_PARS = /* glsl */ `
 uniform highp sampler3D ${U.volume};
@@ -76,7 +74,7 @@ vec3 fogSkySunScatter( vec3 skyDirection ) {
 	int lights = 0;
 	for ( int i = 0; i < ${MAX_DIRECTIONAL_LIGHTS}; i ++ ) {
 		if ( ${U.sunSkyColors}[ i ].a == 0.0 ) continue;
-		if ( lights == ${FOG_SKY_SUN_MAX} ) break;
+		if ( lights == ${SKY_DIRECTIONAL_LIGHTS} ) break;
 		lights ++;
 		scatter += ${U.sunSkyColors}[ i ].rgb * fogSunAmount( skyDirection, i );
 	}

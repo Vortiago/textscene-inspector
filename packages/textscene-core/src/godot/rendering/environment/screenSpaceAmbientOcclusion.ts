@@ -300,3 +300,12 @@ export function ssaoGatherParameters(
     adaptive_sample_limit: project.adaptiveTarget,
   };
 }
+
+/** The load counter counts every third invocation of each axis (`ssao_importance_map.glsl`). */
+export const SSAO_LOAD_COUNTER_STRIDE = 3;
+
+/** The deinterleaved slices of each buffer (`ss_effects.cpp:1145-1149`). */
+export const SSAO_SLICE_COUNT = 4;
+
+/** The mips of the linear depth the gather reads (`ss_effects.cpp:1212`). */
+export const SSAO_GATHER_DEPTH_LEVELS = 4;

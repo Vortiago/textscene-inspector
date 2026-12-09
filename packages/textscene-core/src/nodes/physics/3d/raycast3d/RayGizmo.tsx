@@ -15,12 +15,7 @@ import { castTargetLine, isZeroTarget } from '../../shared/castTarget';
 import { useCastGizmoLook } from '../../shared/castGizmoLook';
 import { GizmoLine } from '../../../../r3f/components/GizmoLine';
 import { GizmoMesh } from '../../../../r3f/components/GizmoMesh';
-
-/** Godot's strip order: slot 0 to 3 walks the base ring, 4 to 7 the one at the tip (ray_cast_3d.cpp:414). */
-const PYRAMID_STRIP = [4, 5, 0, 1, 2, 5, 6, 4, 7, 0, 3, 2, 7, 6] as const;
-
-/** Godot pushes 14 strip vertices (ray_cast_3d.cpp:414), a triangle per consecutive triple: 12 of them. */
-const STRIP_VERTICES = 14;
+import { RAY_CAST_3D_PYRAMID_STRIP, RAY_CAST_3D_STRIP_VERTICES } from '../../../../godot/scene/rayCast3d.js';
 
 /** The strip drawn as triangles: consecutive triples of the 14 pushed vertices. */
 const PYRAMID_TRIANGLES = new Uint16Array([
@@ -62,11 +57,11 @@ function rayPyramid(target: Vector3, thickness: number): THREE.BufferGeometry | 
   const tipZ = storedReal(storedReal(rz / 3) + target.z);
   const axis: Vector3 = { x: dx, y: dy, z: dz };
 
-  const positions = new Float32Array(STRIP_VERTICES * 3);
-  for (let v = 0; v < STRIP_VERTICES; v += 1) {
+  const positions = new Float32Array(RAY_CAST_3D_STRIP_VERTICES * 3);
+  for (let v = 0; v < RAY_CAST_3D_STRIP_VERTICES; v += 1) {
     // `vertices_strip_order[v] < 4` picks the ring slot, the tip a third of the base radius, at
     // `PI * (0.5 * (slot % 4) + 0.25)` about the ray (ray_cast_3d.cpp:416-418), each op real_t float.
-    const slot = PYRAMID_STRIP[v]!;
+    const slot = RAY_CAST_3D_PYRAMID_STRIP[v]!;
     // The engine multiplies the double `Math::PI` and narrows at the rotated() call
     // (ray_cast_3d.cpp:416-418); each op here keeps that order.
     const angle = storedReal(REAL_PI * storedReal(storedReal(0.5 * (slot % 4)) + 0.25));

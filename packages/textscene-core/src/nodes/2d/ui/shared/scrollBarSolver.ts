@@ -177,12 +177,6 @@ export function scrollBarGrabberRect(
   return { x: grabber.offset + left, y: 0, w: grabber.size, h: size.y };
 }
 
-/**
- * `scroll_hint_vertical.svg`/`scroll_hint_horizontal.svg` (`scene/theme/icons/`) are 32x24 and
- * 24x32 at scale 1. Only the extent across each fade is read (`get_height()` at
- * `scroll_container.cpp:627,636`, `get_width()` at `:643,652`): the other axis is anchored.
- */
-export const SCROLL_HINT_VERTICAL_HEIGHT = 24;
 export const SCROLL_HINT_HORIZONTAL_WIDTH = 24;
 
 /** One `scroll_hint_*` TextureRect that `_update_scroll_hints` left visible. */

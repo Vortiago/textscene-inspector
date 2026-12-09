@@ -6,13 +6,13 @@ import {
   samplersOf,
   uniformBlocksOf,
 } from '../template/programLimits.testkit.js';
-import { DEFAULT_CANVAS_SHADER } from './defaultCanvasShader.js';
 import {
   CANVAS_VARIANTS,
   specialiseCanvasDraw,
   transpileCanvasItem,
   type CanvasVariant,
 } from './transpileCanvas.js';
+import { DEFAULT_CANVAS_SHADER } from '../../godot/rendering/defaultCanvasShader.js';
 
 /** Both stages of each variant, from one item for each lighting: a draw keeps its specialisation. */
 function programsOf(useLighting: boolean): ReadonlyMap<CanvasVariant, { vertex: string; fragment: string }> {

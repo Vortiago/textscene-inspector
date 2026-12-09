@@ -139,3 +139,9 @@ function negativeHalfDiagonal({ size }: { size: Vector3 }): number {
 function halfEdge(edge: number): number {
   return Math.fround(Math.fround(edge) / 2);
 }
+
+/** The exposure a render with no CameraAttributes writes (`light_storage.cpp:1810`). */
+export const REFLECTION_PROBE_NO_RENDER_EXPOSURE = -1;
+
+/** The faces Godot draws for each ALWAYS probe before a frame's views (`renderer_scene_cull.cpp:3755`). */
+export const REFLECTION_PROBE_CAPTURE_FACES = 6;

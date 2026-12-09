@@ -14,6 +14,7 @@ import {
   type Texture,
   type Wrapping,
 } from 'three';
+import { DEFAULT_ANISOTROPIC_FILTERING_LEVEL } from '../../godot/scene/viewport.js';
 import type { SamplerSettings } from './samplerTextures.js';
 import { levelsOf } from './textureLevels.js';
 
@@ -31,7 +32,7 @@ export const samplingKey = ({ anisotropicFilteringLevel, useNearestMipmapFilter 
 
 /** Godot's defaults for the project settings (`rendering_server.cpp:3749`). */
 export const GODOT_SAMPLING: ProjectSampling = {
-  anisotropicFilteringLevel: 2,
+  anisotropicFilteringLevel: DEFAULT_ANISOTROPIC_FILTERING_LEVEL,
   useNearestMipmapFilter: false,
 };
 

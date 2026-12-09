@@ -54,6 +54,11 @@ describe('vendoredIconsOfSource', () => {
     expect(vendoredIconsOfSource(source)).toEqual([['alpha', 'QQ==']]);
   });
 
+  it('reads a constant another module exports', () => {
+    const iconData = "export const A_B64 = 'QQ==';";
+    expect(vendoredIconsOfSource("vendoredIcon('alpha', A_B64)", iconData)).toEqual([['alpha', 'QQ==']]);
+  });
+
   it('refuses a call whose constant is missing and names both (error case)', () => {
     expect(() => vendoredIconsOfSource("vendoredIcon('alpha', A_B64)")).toThrow(
       'expected a const A_B64 for the icon alpha'

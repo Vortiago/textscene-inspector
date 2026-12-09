@@ -4,13 +4,14 @@
  * fade where it is not selected. Outside one it keeps its own colour.
  */
 
+import { EDITOR_GIZMO_INSTANTIATED_COLOR } from '../../godot/editors/editorSettings.js';
 import type * as THREE from 'three';
 import { godotColorToLinear } from '../godotColor';
-import { INSTANTIATED_GIZMO_COLOUR, gizmoAlpha } from './gizmoVariant';
+import { gizmoAlpha } from './gizmoVariant';
 import { useGizmoLookValue } from './PluginGizmo';
 
 /** One colour for every part: the materials only read it. */
-export const INSTANTIATED_LINEAR = godotColorToLinear(INSTANTIATED_GIZMO_COLOUR);
+export const INSTANTIATED_LINEAR = godotColorToLinear(EDITOR_GIZMO_INSTANTIATED_COLOR);
 
 interface GizmoLook {
   color: THREE.ColorRepresentation;
@@ -21,7 +22,10 @@ export function useGizmoLook(color: THREE.ColorRepresentation, opacity: number):
   const look = useGizmoLookValue();
   if (look === null) return { color, opacity };
   if (look.isInstantiated) {
-    return { color: INSTANTIATED_LINEAR, opacity: gizmoAlpha(look.variant, INSTANTIATED_GIZMO_COLOUR.a) };
+    return {
+      color: INSTANTIATED_LINEAR,
+      opacity: gizmoAlpha(look.variant, EDITOR_GIZMO_INSTANTIATED_COLOR.a),
+    };
   }
   return { color, opacity: gizmoAlpha(look.variant, opacity) };
 }

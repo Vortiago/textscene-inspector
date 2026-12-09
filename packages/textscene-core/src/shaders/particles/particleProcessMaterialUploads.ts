@@ -1,53 +1,18 @@
 import { storedReal } from '../../godot/math/real.js';
+import {
+  PARTICLE_PROCESS_MATERIAL_CONSTRUCTED_PARAMETERS,
+  PARTICLE_PROCESS_MATERIAL_PARAMETER_STEMS,
+  PARTICLE_PROCESS_MATERIAL_ZERO_GRAVITY_UNIFORM,
+} from '../../godot/scene/particleProcessMaterial.js';
 import { wrapInt32 } from '../../godot/variant/cInteger.js';
 import { VARIANT_TYPE } from '../../godot/variant/variantType.js';
 import { varToStr } from '../../godot/variant/varToStr.js';
 import type { VariantValue } from '../../godot/variant/variantValue.js';
 import { flagOf, numberOf, readSlot } from './particleProcessMaterialProperties.js';
 
-type Vector3Components = readonly [number, number, number];
-
-/** The property stem and the uniform stem of each ranged parameter (`particle_process_material.h:49-68`). */
-const PARAMETER_STEMS = [
-  ['initial_velocity', 'initial_linear_velocity'],
-  ['angular_velocity', 'angular_velocity'],
-  ['orbit_velocity', 'orbit_velocity'],
-  ['linear_accel', 'linear_accel'],
-  ['radial_accel', 'radial_accel'],
-  ['tangential_accel', 'tangent_accel'],
-  ['damping', 'damping'],
-  ['angle', 'initial_angle'],
-  ['scale', 'scale'],
-  ['hue_variation', 'hue_variation'],
-  ['anim_speed', 'anim_speed'],
-  ['anim_offset', 'anim_offset'],
-  ['turbulence_influence', 'turbulence_influence'],
-  ['turbulence_initial_displacement', 'turbulence_initial_displacement'],
-  ['radial_velocity', 'radial_velocity'],
-  ['directional_velocity', 'directional_velocity'],
-  ['scale_over_velocity', 'scale_over_velocity'],
-] as const;
-
-const PARAMETER_UNIFORM_STEMS: ReadonlyMap<string, string> = new Map(PARAMETER_STEMS);
-
-/** The constructor's value for the first twelve parameters (`particle_process_material.cpp:2379-2402`). */
-const CONSTRUCTED_PARAMETERS = [
-  ['initial_linear_velocity', 0],
-  ['angular_velocity', 0],
-  ['orbit_velocity', 0],
-  ['linear_accel', 0],
-  ['radial_accel', 0],
-  ['tangent_accel', 0],
-  ['damping', 0],
-  ['initial_angle', 0],
-  ['scale', 1],
-  ['hue_variation', 0],
-  ['anim_speed', 0],
-  ['anim_offset', 0],
-] as const;
-
-/** A zero gravity uploads this, an up vector (`particle_process_material.cpp:1856`). */
-const ZERO_GRAVITY_UNIFORM: Vector3Components = [0, -0.000001, 0];
+const PARAMETER_UNIFORM_STEMS: ReadonlyMap<string, string> = new Map(
+  PARTICLE_PROCESS_MATERIAL_PARAMETER_STEMS
+);
 
 /** Each step in single precision (`particle_process_material.cpp:1822-1826`). */
 function shaderTurbulenceNoiseScale(noiseScale: number): number {
@@ -64,7 +29,7 @@ class MaterialUploads {
   /** Variant text by uniform name. */
   readonly parameters: Record<string, string> = {};
   private readonly ranges = new Map<string, { min: number; max: number }>(
-    PARAMETER_STEMS.map(([, uniformStem]) => [uniformStem, { min: 0, max: 0 }])
+    PARTICLE_PROCESS_MATERIAL_PARAMETER_STEMS.map(([, uniformStem]) => [uniformStem, { min: 0, max: 0 }])
   );
 
   real(uniform: string, value: number): void {
@@ -107,7 +72,7 @@ class MaterialUploads {
 
   setGravity(gravity: readonly number[]): void {
     const isZero = gravity.every((component) => component === 0);
-    this.vector3('gravity', isZero ? ZERO_GRAVITY_UNIFORM : gravity);
+    this.vector3('gravity', isZero ? PARTICLE_PROCESS_MATERIAL_ZERO_GRAVITY_UNIFORM : gravity);
   }
 
   setTurbulenceNoiseScale(noiseScale: number): void {
@@ -136,8 +101,10 @@ function constructedUploads(): MaterialUploads {
   uploads.vector3('direction', [1, 0, 0]);
   uploads.real('spread', 45);
   uploads.real('flatness', 0);
-  for (const [stem, value] of CONSTRUCTED_PARAMETERS) uploads.setParameterMinimum(stem, value);
-  for (const [stem, value] of CONSTRUCTED_PARAMETERS) uploads.setParameterMaximum(stem, value);
+  for (const [stem, value] of PARTICLE_PROCESS_MATERIAL_CONSTRUCTED_PARAMETERS)
+    uploads.setParameterMinimum(stem, value);
+  for (const [stem, value] of PARTICLE_PROCESS_MATERIAL_CONSTRUCTED_PARAMETERS)
+    uploads.setParameterMaximum(stem, value);
   uploads.setParameterMinimum('directional_velocity', 1);
   uploads.setParameterMaximum('directional_velocity', 1);
   uploads.real('emission_sphere_radius', 1);

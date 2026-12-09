@@ -320,3 +320,6 @@ export function directionalShadowFade(lastSplitFar: number, fadeStart: number): 
   const start = fadeStart < FADE_START_CEILING ? fadeStart : FADE_START_CEILING;
   return { from: lastSplitFar * start, to: lastSplitFar };
 }
+
+/** Soft Low, the default of `directional_shadow/soft_shadow_filter_quality` (`rendering_server.cpp:3707`). */
+export const DIRECTIONAL_SOFT_SHADOW_DEFAULT_FILTER_DEFINE = '#define SHADOW_MODE_PCF_5\n';

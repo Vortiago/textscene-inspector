@@ -12,7 +12,11 @@ import { ControlClipProvider, useWorldClipPlanes } from '../../../../r3f/control
 import { ScrollBarChrome, ScrollHintChrome, SCROLL_HINT_MODULATE } from '../shared/ScrollChrome';
 import { scrollContainerScrollBars, scrollContainerLayoutChannel } from './nativeSolver';
 import { internalScrollBarBoxes } from '../shared/scrollBarBoxes';
-import { H_SCROLL, SCROLL_HINT_BOTTOM_RIGHT, SCROLL_HINT_TOP_LEFT, V_SCROLL } from './internalBackPieces';
+import { SCROLL_HINT_BOTTOM_RIGHT, SCROLL_HINT_TOP_LEFT } from './internalBackPieces';
+import {
+  SCROLL_CONTAINER_H_SCROLL_NAME,
+  SCROLL_CONTAINER_V_SCROLL_NAME,
+} from '../../../../godot/scene/scrollContainer';
 
 export function ScrollContainer({
   solveNode,
@@ -67,19 +71,19 @@ export function ScrollContainer({
         {/* `INTERNAL_MODE_BACK` children (`scroll_container.cpp:919,924`): the bars paint after every
             descendant, or each at its own place in a y-sort that collects them. */}
         <ScrollBarChrome
-          name={H_SCROLL}
+          name={SCROLL_CONTAINER_H_SCROLL_NAME}
           bar={layout.horizontal}
           boxes={scrollBarBoxes.horizontal}
           color={childTint.own}
-          chromeSlot={pieceSlots.get(H_SCROLL) ?? chromeSlot}
+          chromeSlot={pieceSlots.get(SCROLL_CONTAINER_H_SCROLL_NAME) ?? chromeSlot}
           snapToPixels={snapToPixels}
         />
         <ScrollBarChrome
-          name={V_SCROLL}
+          name={SCROLL_CONTAINER_V_SCROLL_NAME}
           bar={layout.vertical}
           boxes={scrollBarBoxes.vertical}
           color={childTint.own}
-          chromeSlot={pieceSlots.get(V_SCROLL) ?? chromeSlot}
+          chromeSlot={pieceSlots.get(SCROLL_CONTAINER_V_SCROLL_NAME) ?? chromeSlot}
           snapToPixels={snapToPixels}
         />
         {children}

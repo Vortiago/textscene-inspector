@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { PARTICLE_COLOR_OFFSET, PARTICLE_FLOATS } from '../../../shared/particles3d/particleBuffer';
+import { PARTICLE_COLOR_OFFSET } from '../../../shared/particles3d/particleBuffer';
 import { settleParticles } from './simulate';
 import { drawnBuffer, ROW_OF_FOUR, simInput as input } from './cpuparticles3d.testkit';
 import {
@@ -21,6 +21,7 @@ import type { Gradient } from '../../../../resources/textures/gradienttexture2d/
 import { GradientColorSpace, GradientInterpolationMode } from '../../../../godot/scene/gradientTexture';
 import { PARAM_SLOTS } from '../../../../godot/scene/cpuParticles';
 import { storedColor, storedReal } from '../../../../godot/math/real';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
 /** A `Curve` as `Curve.add_point(position, left, right)` builds it, in the `real_t` the decoder stores. */
 function curveFrom(points: number[][]): Curve {
@@ -77,8 +78,8 @@ function oracleBuffer({ properties, parent, camera, curves, ramps }: OracleCase)
 /** The buffer as one array of 20 floats per particle, in draw order. */
 function rows(buffer: Float32Array): number[][] {
   const out: number[][] = [];
-  for (let at = 0; at < buffer.length; at += PARTICLE_FLOATS)
-    out.push(Array.from(buffer.subarray(at, at + PARTICLE_FLOATS)));
+  for (let at = 0; at < buffer.length; at += PARTICLE_INSTANCE_FLOATS)
+    out.push(Array.from(buffer.subarray(at, at + PARTICLE_INSTANCE_FLOATS)));
   return out;
 }
 

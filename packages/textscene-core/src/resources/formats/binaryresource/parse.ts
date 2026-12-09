@@ -23,6 +23,7 @@ import {
   RESERVED_FIELDS,
   SUB_RESOURCE_SEPARATOR,
 } from '../../../godot/project/binaryResourceFormat';
+import { OBJECT_SCRIPT_PROPERTY } from '../../../godot/classdb/objectScript.js';
 
 /** One internal resource: its id and where its class and properties start. */
 interface InternalEntry {
@@ -147,9 +148,6 @@ function keepsNull(type: string, name: string): boolean {
   if (!isClassDbResource(type)) return name !== OBJECT_SCRIPT_PROPERTY;
   return isVariantProperty(type, name) || isStoredWhenNull(type, name);
 }
-
-/** The one property every class declares as an Object (`object.cpp:642`). */
-const OBJECT_SCRIPT_PROPERTY = 'script';
 
 /** Whether ClassDB knows the class, so the capture holds its declared types, unlike an extension's. */
 function isClassDbResource(type: string): boolean {

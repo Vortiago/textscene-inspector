@@ -6,8 +6,7 @@
  */
 
 import { registerResourceSlice } from '../../sliceRegistration';
-
-import { FONT_CONTAINER_EXTENSIONS } from './fontBytes';
+import { DYNAMIC_FONT_IMPORTER_EXTENSIONS } from '../../../godot/import/fontImport.js';
 
 registerResourceSlice({
   slice: 'dynamicfont',
@@ -15,7 +14,7 @@ registerResourceSlice({
   // No type name: a `FontFile` ExtResource as often names a text `.tres` wrapper, so only
   // the extension is a binary signal. `registration.test.ts` pins the split.
   typeNames: [],
-  extensions: FONT_CONTAINER_EXTENSIONS,
+  extensions: DYNAMIC_FONT_IMPORTER_EXTENSIONS,
   binaryBytes: true,
   busType: 'font',
 });

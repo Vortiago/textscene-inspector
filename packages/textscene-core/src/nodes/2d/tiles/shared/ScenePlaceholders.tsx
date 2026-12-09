@@ -13,11 +13,8 @@ import { useGodotLinearColor } from '../../../../r3f/godotColor';
 import { useShowGizmos } from '../../../../r3f/viewShow/ViewShowContext';
 import type { Rgba } from '../../../../godot/math/math';
 import type { SceneTileCell } from '../../../../resources/tileset/sceneTileCells';
-import {
-  PLACEHOLDER_SEGMENTS,
-  placeholderCircles,
-  type PlaceholderCircle,
-} from '../../../../resources/tileset/scenePlaceholder';
+import { placeholderCircles, type PlaceholderCircle } from '../../../../resources/tileset/scenePlaceholder';
+import { CANVAS_ITEM_ADD_ELLIPSE_SEGMENTS } from '../../../../godot/rendering/canvasPolyline';
 import type { TileGrid } from '../../../../resources/tileset/types';
 
 interface ScenePlaceholdersProps {
@@ -58,19 +55,16 @@ function PlaceholderDiscs({ circles, modulate }: { circles: readonly Placeholder
   return <GizmoMesh geometry={geometry} color={useGodotLinearColor(tinted)} alpha={tinted.a} />;
 }
 
-/**
- * Each disc as `canvas_item_add_ellipse`'s fan (`renderer_canvas_cull.cpp:1436-1469`): a centre and
- * `PLACEHOLDER_SEGMENTS + 1` rim points, with the Y negated into three's frame.
- */
+/** Each disc as a fan (`renderer_canvas_cull.cpp:1436-1469`), with the Y negated into three's frame. */
 function discsGeometry(circles: readonly PlaceholderCircle[]): THREE.BufferGeometry {
-  const rimPoints = PLACEHOLDER_SEGMENTS + 1;
+  const rimPoints = CANVAS_ITEM_ADD_ELLIPSE_SEGMENTS + 1;
   const verticesPerDisc = rimPoints + 1;
   const positions = new Float32Array(circles.length * verticesPerDisc * 3);
-  const indices = new Uint32Array(circles.length * PLACEHOLDER_SEGMENTS * 3);
+  const indices = new Uint32Array(circles.length * CANVAS_ITEM_ADD_ELLIPSE_SEGMENTS * 3);
   circles.forEach(({ center, radius }, discIndex) => {
     const first = discIndex * verticesPerDisc;
     for (let i = 0; i < rimPoints; i++) {
-      const angle = (i * Math.PI * 2) / PLACEHOLDER_SEGMENTS;
+      const angle = (i * Math.PI * 2) / CANVAS_ITEM_ADD_ELLIPSE_SEGMENTS;
       const at = (first + i) * 3;
       positions[at] = center.x + Math.cos(angle) * radius;
       positions[at + 1] = -(center.y + Math.sin(angle) * radius);
@@ -78,8 +72,8 @@ function discsGeometry(circles: readonly PlaceholderCircle[]): THREE.BufferGeome
     const centerAt = (first + rimPoints) * 3;
     positions[centerAt] = center.x;
     positions[centerAt + 1] = -center.y;
-    for (let i = 0; i < PLACEHOLDER_SEGMENTS; i++) {
-      const at = (discIndex * PLACEHOLDER_SEGMENTS + i) * 3;
+    for (let i = 0; i < CANVAS_ITEM_ADD_ELLIPSE_SEGMENTS; i++) {
+      const at = (discIndex * CANVAS_ITEM_ADD_ELLIPSE_SEGMENTS + i) * 3;
       indices[at] = first + rimPoints;
       indices[at + 1] = first + i;
       indices[at + 2] = first + i + 1;

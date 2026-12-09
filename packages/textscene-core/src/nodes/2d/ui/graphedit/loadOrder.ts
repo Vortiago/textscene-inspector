@@ -14,6 +14,7 @@ import { parseOptionalFloat, parseOptionalVector2 } from '../../../../parser/val
 // The min branch is tested first, so the inverted range this replay builds returns the MAX.
 import { clamp } from '../../../../godot/math/math';
 import type { Vector2 } from '../../../../godot/math/vector';
+import { GRAPH_EDIT_DEFAULT_ZOOM } from '../../../../godot/scene/graphEdit';
 
 /**
  * `zoom_step`'s own member default (`graph_edit.h:227`), the only input to the
@@ -26,9 +27,6 @@ const DEFAULT_ZOOM_STEP = Math.fround(1.2);
 const GRAPH_EDIT_DEFAULT_ZOOM_MIN = Math.fround(1 / Math.fround(Math.pow(DEFAULT_ZOOM_STEP, 8)));
 /** `zoom_max = 1 * Math::pow(zoom_step, 4)` (`graph_edit.cpp:3177`), stored in a `float`. */
 const GRAPH_EDIT_DEFAULT_ZOOM_MAX = Math.fround(Math.pow(DEFAULT_ZOOM_STEP, 4));
-
-/** `zoom`'s own member default (`graph_edit.h:226`). */
-const DEFAULT_ZOOM = 1;
 
 /** `min_scroll_offset` and `max_scroll_offset` as GraphEdit's constructor leaves them. */
 const ZERO_SCROLL_BOUNDS = { x: 0, y: 0 };
@@ -120,7 +118,7 @@ export function resolveGraphEditLoadState(properties: Record<string, string>): G
     offsets: [0, 0, 0, 0],
     customMinimum: { x: 0, y: 0 },
     size: { x: 0, y: 0 },
-    zoom: DEFAULT_ZOOM,
+    zoom: GRAPH_EDIT_DEFAULT_ZOOM,
     zoomMin: GRAPH_EDIT_DEFAULT_ZOOM_MIN,
     zoomMax: GRAPH_EDIT_DEFAULT_ZOOM_MAX,
     zoomTouched: false,

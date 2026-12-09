@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import { parseLight2D } from './parser';
-import { LIGHT_2D_RANGE_DEFAULTS } from './types';
+import { LIGHT_2D_RANGE_DEFAULTS } from '../../../../godot/scene/light2dRange.js';
 import { heading } from '../../../../parser/testing/parserKit';
 
 afterEach(() => vi.restoreAllMocks());

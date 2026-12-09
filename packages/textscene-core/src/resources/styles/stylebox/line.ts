@@ -8,6 +8,7 @@
 import { colorOr } from '../../../utils/colorParser';
 import { floatOr, intOr, boolOr } from '../../../parser/valueParsers';
 import type { Rgba } from '../../../godot/math/math';
+import { DEFAULT_COLOR } from '../../../godot/math/color.js';
 import { contentMarginOr } from './decode';
 
 export interface StyleBoxLineData {
@@ -28,9 +29,6 @@ export interface StyleBoxLineData {
 }
 
 const CONTEXT = 'StyleBoxLine';
-
-/** `style_box_line.h:34`: a bare `Color color;`, default-constructed opaque black. */
-const DEFAULT_LINE_COLOR: Rgba = { r: 0, g: 0, b: 0, a: 1 };
 
 type Side = 'left' | 'top' | 'right' | 'bottom';
 
@@ -56,7 +54,7 @@ export function decodeStyleBoxLine(data: Readonly<Record<string, string>>): Styl
   const vertical = boolOr(data.vertical, false, CONTEXT);
 
   return {
-    color: colorOr(data.color, DEFAULT_LINE_COLOR),
+    color: colorOr(data.color, DEFAULT_COLOR),
     thickness,
     vertical,
     growBegin: floatOr(data.grow_begin, 1, CONTEXT),

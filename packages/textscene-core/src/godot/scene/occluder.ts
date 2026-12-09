@@ -16,6 +16,15 @@ export type OccluderShape =
   | { kind: 'polygon'; polygon: readonly Vector2[] }
   | { kind: 'array'; vertices: ArrayLike<number> };
 
+/** `size` of a `QuadOccluder3D` (`occluder_instance_3d.h:89`). */
+export const QUAD_OCCLUDER_3D_DEFAULT_SIZE: Vector2 = { x: 1, y: 1 };
+
+/** `size` of a `BoxOccluder3D` (`occluder_instance_3d.h:107`). */
+export const BOX_OCCLUDER_3D_DEFAULT_SIZE: Vector3 = { x: 1, y: 1, z: 1 };
+
+/** `radius` of a `SphereOccluder3D` (`occluder_instance_3d.h:127`). */
+export const SPHERE_OCCLUDER_3D_DEFAULT_RADIUS = 1;
+
 /** `SphereOccluder3D::RINGS` and `RADIAL_SEGMENTS` (`occluder_instance_3d.h:125-126`). */
 const SPHERE_RINGS = 7;
 const SPHERE_RADIAL_SEGMENTS = 7;

@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   DecalOrder,
-  MAX_DECALS,
   decalExtents,
   hasDrawnMap,
   viewToDecalBox,
@@ -10,6 +9,7 @@ import {
   type DecalMap,
   type DecalSource,
 } from './decalOrder.js';
+import { MAX_DECALS } from '../../godot/rendering/decalAtlas.js';
 
 const RECT = { x: 0, y: 0, width: 1, height: 1 };
 
