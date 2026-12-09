@@ -117,6 +117,7 @@ Godot's refraction distorts the background, so the sphere reads bright. `refract
 `subsurf_scatter_enabled` blurs the lit sphere's diffuse light over the frame's depth, so its terminator and its shadow edge soften. The specular light stays sharp, as in Godot. `subsurf_scatter_strength`, `subsurf_scatter_skin_mode`, `subsurf_scatter_texture` and every `rendering/environment/subsurface_scattering/*` project setting take effect. A translated shader that writes `SSS_STRENGTH` scatters the same way.
 
 - **Renderer gap** A world with no Environment draws no subsurface scattering.
+- **Renderer gap** A viewport with `transparent_bg` draws no subsurface scattering, as the merge writes the strength into the alpha.
 - **Approximated** Under msaa_3d, the specular pass reads a resolved depth sample, so an edge pixel of a scattering surface can differ.
 
 ## Height mapping

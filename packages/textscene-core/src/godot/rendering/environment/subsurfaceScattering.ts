@@ -21,7 +21,6 @@ export interface SssProjectSettings {
   depthScale: number;
 }
 
-/** Each setting's `GLOBAL_DEF` (`servers/rendering/rendering_server.cpp:3814-3816`). */
 /** Whether the project runs the scattering pass (`render_forward_clustered.cpp:1928`). */
 export const scattersInProject = ({ quality }: SssProjectSettings): boolean =>
   quality !== SSS_QUALITY.DISABLED;
@@ -30,6 +29,7 @@ export const scattersInProject = ({ quality }: SssProjectSettings): boolean =>
 export const signedScatteringStrength = (strength: number, isSkin: boolean): number =>
   isSkin ? -strength : strength;
 
+/** Each setting's `GLOBAL_DEF` (`servers/rendering/rendering_server.cpp:3814-3816`). */
 export const SSS_PROJECT_DEFAULTS: SssProjectSettings = {
   quality: SSS_QUALITY.LOW,
   scale: 0.05,

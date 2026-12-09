@@ -64,7 +64,7 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil }: ScreenSpaceEffectsL
   const reflectionDraw = isNodesHandlerReady ? loadedReflection : null;
   useEffect(
     () => invalidate(),
-    [occlusionDraw, lightDraw, depthDraw, lastFrameDraw, reflectionDraw, invalidate]
+    [isNodesHandlerReady, occlusionDraw, lightDraw, depthDraw, lastFrameDraw, reflectionDraw, invalidate]
   );
   // Read at each render, so a new setting reaches the next render with each buffer's history kept.
   const current: ScreenSpaceSettings = {

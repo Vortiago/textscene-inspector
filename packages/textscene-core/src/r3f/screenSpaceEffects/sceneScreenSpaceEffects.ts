@@ -137,7 +137,6 @@ export class SceneScreenSpaceEffects {
     const tracedReflection =
       world && drawsDepthPrepass && lastFrame && !isBackgroundTransparent ? reflection : null;
     const scattered = world && !isBackgroundTransparent ? scattering : null;
-    if (scattered && drawsSeparateSpecular()) this.requestScatteringDraw();
     this.renders.push({
       target,
       world,
@@ -241,18 +240,24 @@ export class SceneScreenSpaceEffects {
     const render = this.renders.at(-1);
     if (!render) return;
     render.isPastOpaque = true;
+    // Shown still, so the specular pass takes the colour pass's reflection, which the blur then leaves.
+    this.scatter(render, scene, camera);
     hideEffects();
+  }
+
+  /** A material compiles in its first opaque list, so the draw loads from there, not from `begin`. */
+  private scatter(render: SceneRender, scene: THREE.Scene, camera: THREE.Camera): void {
     const { world, scattering, target } = render;
+    if (!world || !scattering || !drawsSeparateSpecular()) return;
     const draw = loadScatteringDraw.state();
-    if (!world || !scattering || typeof draw === 'string' || !drawsSeparateSpecular()) return;
-    if (this.renderer.getRenderTarget() !== target) return;
+    if (draw === 'loading') return this.requestScatteringDraw();
+    if (draw === 'failed' || this.renderer.getRenderTarget() !== target) return;
     world.scattering.scatter(this.renderer, scene, camera, target!, scattering, draw.module);
   }
 
   /** @notPerFrame it runs only until the draw has loaded */
   private requestScatteringDraw(): void {
-    if (loadScatteringDraw.state() !== 'loading') return;
-    // `endOpaque` reads a failure from the import's state, so the promise drops it.
+    // `scatter` reads a failure from the import's state, so the promise drops it.
     loadScatteringDraw().then(this.askFrame, () => undefined);
   }
 
