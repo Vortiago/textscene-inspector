@@ -1,4 +1,4 @@
-import { abs, equal, floor, fract, min, mod, notEqual, round, select, trunc } from 'three/tsl';
+import { abs, equal, floor, fract, mod, notEqual, round, select, smoothstep, trunc } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { byLane, chained, type Composite, laneOf, lanesOf, splat, tsl } from './compositeParts.js';
 import { CONSTRUCTORS, floatNode } from './emitConstant.js';
@@ -23,14 +23,15 @@ const isnan: Composite = ([x]) => tsl(notEqual)(x!, x!);
 
 const isinf: Composite = ([x], [type]) => tsl(equal)(tsl(abs)(x!), splat(type!, Infinity));
 
-/** `smoothstep` of one lane, saturated as Vulkan saturates: a NaN step, as equal edges give, is 0. */
+/** `smoothstep` of one lane, saturated as Vulkan saturates: a NaN step is 0, an infinite one 1. */
 function smoothstepLane(low: Node, high: Node, x: Node): Node {
   const step = chained(chained(x).sub(low)).div(chained(high).sub(low));
-  const isAbove = chained(step).greaterThan(floatNode(0));
-  const saturated = tsl(select)(isAbove, tsl(min)(step, floatNode(1)), floatNode(0));
-  return chained(chained(saturated).mul(saturated)).mul(
-    chained(floatNode(3)).sub(chained(floatNode(2)).mul(saturated))
+  const belowOne = tsl(select)(
+    chained(step).lessThan(floatNode(1)),
+    tsl(smoothstep)(low, high, x),
+    floatNode(1)
   );
+  return tsl(select)(chained(step).greaterThan(floatNode(0)), belowOne, floatNode(0));
 }
 
 /** GLSL leaves equal edges undefined, and a native call gives NaN there, where Godot's frame shows 0. */

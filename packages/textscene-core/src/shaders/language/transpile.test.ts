@@ -194,13 +194,14 @@ describe('transpileShadingLanguage', () => {
   });
 
   describe('a call', () => {
-    it('gives smoothstep a NaN step as 0, as Vulkan saturates it, so equal edges draw nothing', () => {
+    it('gives smoothstep a NaN step as 0 and an infinite one as 1, as Vulkan saturates it', () => {
       const glsl = glslOf('vec2 probe(float e, vec2 x) { return smoothstep(e, e, x); }', [
         uniform(1),
         uniform(new Vector2(1, 2)),
       ]);
-      expect(glsl).not.toContain('smoothstep(');
+      expect(glsl.match(/smoothstep\(/g)).toHaveLength(2);
       expect(glsl.match(/if \( \( \w+ > 0\.0 \) \)/g)).toHaveLength(2);
+      expect(glsl.match(/if \( \( \w+ < 1\.0 \) \)/g)).toHaveLength(2);
     });
 
     it('calls one GLSL function from each place, as Godot GLSL does', () => {
