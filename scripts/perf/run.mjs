@@ -9,6 +9,7 @@
  *   pnpm test:perf                  # compare every budget scene against budgets.json
  *   pnpm test:perf:update           # rewrite budgets.json from this run, then review and commit it
  *   node scripts/perf/run.mjs --scene glow
+ *   node scripts/perf/run.mjs --shard 1/2   # every second scene from the first, as CI runs it
  */
 
 /* global document, window, requestAnimationFrame */
@@ -28,7 +29,7 @@ import {
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
 import { startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
-import { BUDGET_SCENES } from './scenes.mjs';
+import { BUDGET_SCENES, scenesOfShard } from './scenes.mjs';
 import { SteadyWork } from './steadyWork.mjs';
 import { compareToBudget, parseWorkCounts } from './workCounts.mjs';
 
@@ -40,8 +41,9 @@ const READ_INTERVAL_MS = 250;
 const MAX_STEADY_WAIT_MS = 180000;
 
 async function main() {
-  const { update, scene: only } = parseArgs(process.argv.slice(2));
-  const scenes = only ? BUDGET_SCENES.filter((s) => s.name === only) : BUDGET_SCENES;
+  const { update, scene: only, shard } = parseArgs(process.argv.slice(2));
+  const listed = shard ? scenesOfShard(BUDGET_SCENES, shard) : BUDGET_SCENES;
+  const scenes = only ? listed.filter((s) => s.name === only) : listed;
   if (scenes.length === 0) {
     fail(`no budget scene named "${only}". Known: ${BUDGET_SCENES.map((s) => s.name).join(', ')}`, 2);
   }
@@ -64,12 +66,13 @@ async function main() {
   process.exit(0);
 }
 
-/** Parses `--update` and `--scene <name>`. Anything else is a usage error (exit 2). */
+/** Parses `--update`, `--scene <name>` and `--shard <k/n>`. Anything else is a usage error (exit 2). */
 function parseArgs(argv) {
-  const opts = { update: false, scene: null };
+  const opts = { update: false, scene: null, shard: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--update') opts.update = true;
     else if (argv[i] === '--scene') opts.scene = argv[++i] || fail('--scene needs a scene name', 2);
+    else if (argv[i] === '--shard') opts.shard = argv[++i] || fail('--shard needs k/n', 2);
     else fail(`unknown argument: ${argv[i]}`, 2);
   }
   return opts;
