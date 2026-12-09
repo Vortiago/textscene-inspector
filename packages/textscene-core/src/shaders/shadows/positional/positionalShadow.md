@@ -13,9 +13,9 @@ through one sampler. It ports Godot 4.6.3's positional shadow atlas: the slot al
 
 - A light declares its shadow on `userData` through `positionalShadowUserData` (`declaration.ts`).
   OmniLight3D, SpotLight3D and AreaLight3D do this.
-- `<SceneShadowFitter>` and `useSceneShadowFit` (`../SceneShadowFitter.tsx`) hook each render of a
+- `<SceneShadowFitter>` and `useSceneShadowFit` (`../../../r3f/SceneShadowFitter.tsx`) hook each render of a
   scene. One walk of the scene's lights serves the directional fit
-  (`../directionalShadow/directionalShadow.md`) and then this one. Each render asks the atlas of the
+  (`../directional/directionalShadow.md`) and then this one. Each render asks the atlas of the
   viewport that renders for slots, in Godot's order (`fitScenePositionalShadows.ts`).
 - The first fit gives the light the shadow that draws into the atlas (`adoptAtlasShadow.ts`): an
   `AtlasSpotShadow` or an `AtlasOmniShadow`. The new shadow copies what the light's component set
@@ -23,14 +23,14 @@ through one sampler. It ports Godot 4.6.3's positional shadow atlas: the slot al
   has no shadow.
 - A light without a slot reads its shadow opacity as zero, and gets its own opacity back with its
   next slot (`slotOpacity.ts`).
-- `<CanvasRendererScope>` (`../canvasRenderer/CanvasRendererScope.tsx`) wraps each canvas
+- `<CanvasRendererScope>` (`../../../r3f/canvasRenderer/CanvasRendererScope.tsx`) wraps each canvas
   renderer's shadow pass (`../shadowPass.ts`), on the 3D and the 2D canvas alike. The pass copies each omni cube into the atlas and draws each spot light and
   each area light's paraboloid (`atlasDepthPass.ts`).
 - `<SceneShadowFitter>` writes each area light's shadow terms into uniform arrays, in three's order
-  of its rect area lights (`../areaLight/areaLightShadowUniforms.ts`).
-- `positionalShadowChunk.ts` replaces three's omni and spot lookups with Godot's, and adds the area
-  lookup that the area light chunk calls (`positionalShadowLookup.ts`). It installs once at import
-  of `TscnCanvas.tsx`, before any program compiles.
+  of its rect area lights (`../../../r3f/areaLight/areaLightShadowUniforms.ts`).
+- `../../../r3f/positionalShadow/positionalShadowChunk.ts` replaces three's omni and spot lookups with Godot's, and adds the area
+  lookup that the area light chunk calls (`../../../r3f/positionalShadow/positionalShadowLookup.ts`). It installs once at import
+  of `../../../r3f/TscnCanvas.tsx`, before any program compiles.
 
 ## The atlas texture
 
@@ -49,7 +49,7 @@ SubViewport pass draws its slots, samples them, and the main view then draws its
   so here a receiver reads as lit only where it is strictly nearer than the caster: `Less`.
 - The colour attachment holds the depth again, as two 8-bit channels, high byte in red. A lit draw
   compares the depth texture, and the blocker search reads the depth uncompared, which one texture
-  cannot do in one draw. Every depth draw into the atlas writes it (`atlasDepthMaterials.ts`), and
+  cannot do in one draw. Every depth draw into the atlas writes it (`../../../r3f/positionalShadow/atlasDepthMaterials.ts`), and
   so does the omni copy.
 - The depth texture and the colour texture answer a uniform clone with themselves, so every
   material samples the one atlas (r187 `UniformsUtils.js:28-41`).
@@ -78,7 +78,7 @@ three calls `updateMatrices` before it binds and clears the atlas for the light
    (r187 `WebGLRenderer.js:3067-3097`), so the light's draws stay inside the slot.
 
 The shadow pass lets only the first clear of the atlas through in a pass, and clears the whole
-atlas with it (`oneAtlasClear.ts`). Every slotted spot and area light draws in each pass, and the
+atlas with it (`../oneAtlasClear.ts`). Every slotted spot and area light draws in each pass, and the
 omni copies run after them. So the clear erases no slot that the lit draw reads. Godot clears each
 slot on its own (`render_forward_clustered.cpp:1570`), because it keeps the slot of a light whose
 shadow did not change. When an omni light keeps an earlier pass's slot, the pass does the same.
@@ -105,6 +105,12 @@ the first of the next row after a row's last slot (`light_storage.h:683-691`).
   Godot's (`renderer_scene_cull.cpp:2468`), so the copy reads the cube in the light's own directions.
 - A copy is a render of its own. It neither clears nor resets the frame's render info, and the
   pass restores the render target after the last copy.
+
+In Dual Paraboloid mode, Godot draws each caster straight into the two paraboloids and bends its
+vertices (`render_forward_clustered.cpp:2695-2710`). `AtlasOmniShadow` then renders no cube. It hands
+three one `ParaboloidHalfLight` per paraboloid (`dualParaboloidShadow.ts`). Each half draws its slot
+through a `ParaboloidCamera`, with the casters culled by Godot's planes for that half
+(`DUAL_PARABOLOID_CULL_PLANES`).
 
 The lookup reads the slot from the omni light's `pointShadowMatrix`. Its upper rows hold Godot's
 world-to-light transform (`light_storage.cpp:989-991`). Its bottom row, which a light-space position
@@ -137,7 +143,7 @@ the range plus half the rectangle's diagonal (4.7.2 `scene_forward_clustered.gls
 
 ## The lookups
 
-`positionalShadowLookup.ts` ports Godot's lookups:
+`../../../r3f/positionalShadow/positionalShadowLookup.ts` ports Godot's lookups:
 
 - The receiver offsets: the normal bias in ten texels of the slot, scaled by how far the surface
   turns from the light, and the depth bias in Godot's units (`:483-489`, `:586-595`, `:780-787`).
@@ -145,7 +151,7 @@ the range plus half the rectangle's diagonal (4.7.2 `scene_forward_clustered.gls
 - `sample_omni_pcf_shadow` for an omni light, inside a paraboloid inset one texel per side. A tap
   that leaves the unit disc reads the other paraboloid (`:337-379`, `:476-478`).
   The volumetric fog reads the same slot without the inset, as Godot's fog does (4.7.2
-  `volumetric_fog_process.glsl:502-511`). `godotOmniSlot` in `paraboloidUv.ts` decodes the slot for
+  `volumetric_fog_process.glsl:502-511`). `godotOmniSlot` in `../../../r3f/positionalShadow/paraboloidUv.ts` decodes the slot for
   both, with the inset as its argument.
 - The blocker search of a light with a `light_size` and a `shadow_blur`: eight taps of the Soft Low
   penumbra kernel find the blockers, and eight more spread the penumbra by their average depth
@@ -160,24 +166,21 @@ the range plus half the rectangle's diagonal (4.7.2 `scene_forward_clustered.gls
   `:1157-1160`), as `godot/rendering/lights/softShadowKernel.ts` computes them.
 - The kernel's turn: `quick_hash` of the fragment's position (`:278-281`, `:343-350`). Vulkan counts
   `gl_FragCoord` rows from the top and WebGL from the bottom, so the lookups count from the top of
-  the framebuffer the render draws into (`../shadowFilter/framebufferRows.ts`). The same pixel then
+  the framebuffer the render draws into (`../../../r3f/shadowFilter/framebufferRows.ts`). The same pixel then
   takes the same turn as in Godot.
 
-The kernel, its turn and the spot PCF are one GLSL block in `../shadowFilter/softShadowFilter.ts`,
-which the directional lookup shares (`../directionalShadow/directionalShadow.md`). The positional
+The kernel, its turn and the spot PCF are one GLSL block in `../../../r3f/shadowFilter/softShadowFilter.ts`,
+which the directional lookup shares (`../directional/directionalShadow.md`). The positional
 install puts it in `shadowmap_pars_fragment` first, once, ahead of every shadow block.
 
 ## Texture units
 
 Any omni, spot or area shadow adds one unit: the atlas depth that the lookups compare. A light that searches for blockers adds the atlas colour too. The light pass defines `GODOT_USE_LIGHT_SOFT_SHADOWS` on every lit material only while a casting light of any scene searches, as Godot's `sc_use_light_soft_shadows` does (`scene_forward_clustered_inc.glsl:85-91`). So a program without it binds no colour sampler. A hidden light counts, so hiding one compiles no material again.
 
-`../directionalShadow/directionalShadow.md` holds the unit limit and how to count a program's units.
+`../directional/directionalShadow.md` holds the unit limit and how to count a program's units.
 
 ## Where it differs from Godot
 
-- **Dual Paraboloid mode.** Godot draws each caster straight into the two paraboloids, and bends
-  its vertices (`render_forward_clustered.cpp:2695-2710`). Here every omni light takes the Cube
-  path.
 - **Shared texture.** A PCF tap at a slot's edge can read the neighbouring slot. In Godot that slot
   holds a light of the same viewport. Here it can hold another viewport's light.
 - **Memory.** At 4096 the atlas takes 64 MiB, where Godot's takes 32 MiB, because the colour

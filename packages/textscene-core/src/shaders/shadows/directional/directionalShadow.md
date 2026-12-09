@@ -15,19 +15,19 @@ two or four splits by `directional_shadow_mode`. It ports Godot 4.6.3's
   `directional_shadow_blend_splits`, `directional_shadow_fade_start` and whether the light
   shares the atlas. A DirectionalLight3D defaults to four splits
   (`light_3d.cpp:606`), and so does the editor's preview sun (`node_3d_editor_plugin.cpp:10383`).
-- `<SceneShadowFitter>` (`../SceneShadowFitter.tsx`) is mounted inside `<TscnSceneContents>`, so
+- `<SceneShadowFitter>` (`../../../r3f/SceneShadowFitter.tsx`) is mounted inside `<TscnSceneContents>`, so
   the web previewer, the VS Code extension and the visual harness all mount it. It fits every
   declared light in Godot's list of shadowed lights to the camera of each render of the scene,
   through `scene.onBeforeRender` (`r3f/sceneRenderCamera.ts`). three calls that hook after it
   updates the world matrices and before the shadow pass. So each render gets a fit to its own
   camera: the main view, a SubViewport pass that renders the shared world, and a screenshot. No
   render order matters. The positional fit runs after this one, from the same walk of the scene's
-  lights (`../positionalShadow/positionalShadow.md`).
+  lights (`../positional/positionalShadow.md`).
 - A 3D SubViewport that renders its own portal scene hooks that scene with
   `useSceneShadowFit`. Its unmount hands every declared light its own shading and layers
   back.
 - Every light in the shadow list draws into its share of one atlas texture (`shadowAtlas.ts`), and
-  every lit program samples that texture through one sampler (`shadowAtlasChunk.ts`).
+  every lit program samples that texture through one sampler (`../../../r3f/directionalShadow/shadowAtlasChunk.ts`).
 - A light without a declaration keeps its shadow camera and its map as three built them.
 
 ## Godot's light lists
@@ -96,7 +96,7 @@ material's program and uploads its uniforms again, since the lights' state versi
 ## The fade
 
 three shadows every receiver inside a shadow camera's box. Each box is a square round a sphere,
-so the last one reaches past the slice's far end. The split lookup (`splitShadowChunk.ts`) mixes
+so the last one reaches past the slice's far end. The split lookup (`../../../r3f/directionalShadow/splitShadowChunk.ts`) mixes
 each sun shadow towards unshadowed by the receiver's view depth, as Godot does
 (`scene_forward_clustered.glsl:2491`).
 
@@ -105,7 +105,7 @@ each sun shadow towards unshadowed by the receiver's view depth, as Godot does
   (`renderer_scene_cull.cpp:2175`). The fade mixes whichever split the fragment sampled, after
   the split lookup and the soft shadow. So an orthogonal light and a light with splits fade over
   the same depths, and a small `fade_start` reaches into the nearer splits too.
-- The fit gives each split sun its fade with its slots. `sunShadowUniforms.ts` writes it with the
+- The fit gives each split sun its fade with its slots. `../../../r3f/directionalShadow/sunShadowUniforms.ts` writes it with the
   sun's other terms after each shadow pass, as one `vec2` per sun shadow, in the order of three's
   sun shadows.
 - A sun no fit has placed holds a fade whose ends do not ascend, and the shader reads that as no
@@ -135,7 +135,7 @@ without an angular size, `soft_shadow_scale` is `shadow_blur` times the quality 
 writes that radius to the light's `shadow.radius` before each render (`godot/rendering/lights/softShadowScale.ts`),
 and a split sun copies it.
 
-`splitShadowChunk.ts` replaces three's five-tap PCF with Godot's `sample_directional_pcf_shadow`
+`../../../r3f/directionalShadow/splitShadowChunk.ts` replaces three's five-tap PCF with Godot's `sample_directional_pcf_shadow`
 for each split it samples:
 
 - The kernel is the four taps of `get_vogel_disk` at Soft Low, the default directional quality
@@ -148,7 +148,7 @@ for each split it samples:
 - The pixel size is one texel of the whole atlas times `soft_shadow_scale` and the split's blur
   factor. three uploads a sun shadow's map size as the atlas's size (r187 `WebGLLights.js:305`).
 
-The kernel, the turn and the PCF are one GLSL block in `../shadowFilter/softShadowFilter.ts`,
+The kernel, the turn and the PCF are one GLSL block in `../../../r3f/shadowFilter/softShadowFilter.ts`,
 which the omni and spot lookups share. `installSoftShadowFilter` puts it in
 `shadowmap_pars_fragment` once, ahead of every shadow block, and both lookups' installs call it
 first. So the soft edge's dither matches Godot's pixel for pixel where the shadow map matches. The
@@ -166,7 +166,7 @@ surface with its size term, `1 - cos` of the angle (`light_storage.cpp:670`,
 `godot/rendering/lights/directionalSoftShadow.ts` holds these facts.
 
 - The light pass defines `GODOT_USE_DIRECTIONAL_SOFT_SHADOWS` on every lit material while a light
-  of any scene turns the flag on, drawn or not (`../shadowFilter/softShadowSearch.ts`). Only a
+  of any scene turns the flag on, drawn or not (`../../../r3f/shadowFilter/softShadowSearch.ts`). Only a
   program with that define compiles the search. A light that no camera draws keeps its angle off.
 - Each split searches its own box (`sample_directional_soft_shadow`,
   `scene_forward_lights_inc.glsl:381-424`). The search radius grows with the receiver's distance
@@ -187,7 +187,7 @@ surface with its size term, `1 - cos` of the angle (`light_storage.cpp:670`,
   (`renderer_scene_cull.cpp:2286-2299`), so a caster the search reaches is in the box.
 - The search reads the atlas's depth raw, from its colour attachment. The atlas pass of the
   positional shadows draws the suns' shares too, with `FlattenedAtlasDepthMaterial`, or
-  `AtlasDepthMaterial` for a pancake size of 0, which write the depth again into that colour (`../positionalShadow/atlasDepthPass.ts`). So a `DirectionalSplitShadow`
+  `AtlasDepthMaterial` for a pancake size of 0, which write the depth again into that colour (`../positional/atlasDepthPass.ts`). So a `DirectionalSplitShadow`
   turns three's own update off.
 
 ## The three.js design
@@ -206,9 +206,9 @@ shades through three parts, whatever its split count:
   slot, and a world-to-atlas matrix per slot. It draws into the light's share of the atlas, with
   the splits where Godot puts them in that share. A slot past the light's last split draws nothing
   and repeats the last split's matrix.
-- `splitShadowChunk.ts`, which replaces three's cascade walk in `shadowmap_pars_fragment` with
+- `../../../r3f/directionalShadow/splitShadowChunk.ts`, which replaces three's cascade walk in `shadowmap_pars_fragment` with
   Godot's split lookup and PCF, and gives every sun four slots. It reads each slot's matrix as the
-  three rows `sunShadowUniforms.ts` writes, in place of three's `mat4` (Fragment uniforms).
+  three rows `../../../r3f/directionalShadow/sunShadowUniforms.ts` writes, in place of three's `mat4` (Fragment uniforms).
   `installShaderPatches` installs it when a canvas is created, before any program compiles.
 
 `fitDirectionalShadowSplits.ts` holds the maths. It fits one box per split through
@@ -238,12 +238,12 @@ binding (`light_storage.cpp:2572-2621`, `scene_forward_clustered_inc.glsl:374`).
   (r187 `WebGLShadowMap.js:281-285`). Each slot's viewport and matrix place the split at its texels in
   the atlas.
 - three binds and clears a shadow's whole map before it draws the shadow (`:340-341`). The shadow
-  pass lets only the first of these clears through in a pass (`oneAtlasClear.ts`), so the atlas is
+  pass lets only the first of these clears through in a pass (`../oneAtlasClear.ts`), so the atlas is
   cleared whole once and each later sun keeps the shares drawn before it. Godot also clears the
   whole atlas once per frame (`render_forward_clustered.cpp:1542`). That one clear turns the
   scissor off. Each sun's draws keep the scissor on its share, because a viewport does not clip a
   wide point or line.
-- `shadowAtlasChunk.ts` replaces three's array of sun shadow samplers with one sampler,
+- `../../../r3f/directionalShadow/shadowAtlasChunk.ts` replaces three's array of sun shadow samplers with one sampler,
   `directionalShadowAtlas`, in `shadowmap_pars_fragment`, `lights_fragment_begin` and
   `shadowmask_pars_fragment`. It gives every lit `ShaderLib` entry and `UniformsLib.lights` that
   uniform. three no longer finds a `sunShadowMap` uniform in the program, so it binds no unit for
@@ -263,9 +263,9 @@ binding (`light_storage.cpp:2572-2621`, `scene_forward_clustered_inc.glsl:374`).
 
 ### Texture units
 
-WebGL 2 guarantees only 16 texture units per program (`MAX_TEXTURE_IMAGE_UNITS`), and a physical material with many maps nears that limit. So the suns share the one unit of the sun shadow atlas, and the omni and spot shadows share the one unit of the positional shadow atlas (`../positionalShadow/positionalShadow.md`). A sampler for each sun would exceed 16 units, so the program would fail to link and the scene would draw nothing lit.
+WebGL 2 guarantees only 16 texture units per program (`MAX_TEXTURE_IMAGE_UNITS`), and a physical material with many maps nears that limit. So the suns share the one unit of the sun shadow atlas, and the omni and spot shadows share the one unit of the positional shadow atlas (`../positional/positionalShadow.md`). A sampler for each sun would exceed 16 units, so the program would fail to link and the scene would draw nothing lit.
 
-A program adds a unit for the atlas colour when it compiles with the soft shadow's define, and one for a lightmap atlas, whose alpha holds the shadowmask (`../../resources/lightmapgidata/build.ts`). Each shared per-scene table takes a unit too: the sky layers, the DFG table, the atlases of the reflection probes and the decals, and the scene rows that those two share. A patch that needs a table reads one that exists, or adds rows to a texture that exists.
+A program adds a unit for the atlas colour when it compiles with the soft shadow's define, and one for a lightmap atlas, whose alpha holds the shadowmask (`../../../resources/lightmapgidata/build.ts`). Each shared per-scene table takes a unit too: the sky layers, the DFG table, the atlases of the reflection probes and the decals, and the scene rows that those two share. A patch that needs a table reads one that exists, or adds rows to a texture that exists.
 
 To count a program's units, call `getActiveUniform` on each uniform of a linked program and count the sampler types, in a page that installs `installShaderPatches`. Count before and after a patch that adds a sampler.
 
@@ -318,7 +318,7 @@ fade, a shadowed sun takes about 20 vectors, whatever its split count.
 
 three declares each slot's matrix as a `mat4`, which takes four vectors. The fourth row of every
 slot matrix is (0, 0, 0, 1): it is a bias times an orthographic projection times a view. So the
-patch declares three vec4 rows per slot in its place, and `sunShadowUniforms.ts` writes them from the
+patch declares three vec4 rows per slot in its place, and `../../../r3f/directionalShadow/sunShadowUniforms.ts` writes them from the
 slot matrices after each shadow pass. That saves four vectors per sun.
 
 The shadow list holds at most eight lights, so a program samples at most eight sun shadows.
@@ -352,5 +352,5 @@ define. A slot count that varied by scene would need a define three's program ke
 - **Clip planes.** Godot's editor camera clips at 0.05 and 4000 (`editor_settings.cpp:931-932`),
   and framing a node keeps both. The previewer's editor camera starts at react-three-fiber's 0.1
   and 1000. Framing sets its clip planes to a two-hundredth and two hundred times the framing
-  distance (`frameSceneBounds.ts`, ADR-0029). The slice, the split ends and the fade follow those
+  distance (`../../../r3f/editorView/frameSceneBounds.ts`, ADR-0029). The slice, the split ends and the fade follow those
   planes. An authored Camera3D keeps its own planes, as in Godot.
