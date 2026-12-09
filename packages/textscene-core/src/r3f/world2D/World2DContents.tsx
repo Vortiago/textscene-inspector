@@ -7,7 +7,6 @@ import { SceneResourcesProvider } from '../SceneResourcesContext.js';
 import { useDispatchRoots } from '../contexts/HierarchyContext.js';
 import { NodeDispatcher } from '../NodeDispatcher.js';
 import { CanvasWorldScope } from '../environment/WorldEnvironmentScope.js';
-import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { world2DCameraPose, type World2DCamera } from './world2DCamera.js';
 import type { StageView } from './stageView.js';
 import type { ExternalStore } from '@textscene/utils/externalStore';
@@ -41,18 +40,10 @@ export interface World2DCanvasProps {
   children?: ReactNode;
 }
 
-/** Keeps the ortho camera glued to the stage's pan and zoom, with the project's viewport at its origin. */
+/** Keeps the ortho camera glued to the stage's pan and zoom, with the canvas origin at the stage's pan. */
 function CameraRig({ view }: { view: ExternalStore<StageView> }) {
   const camera = useThree((s) => s.camera) as World2DCamera;
   const size = useThree((s) => s.size);
-  const invalidate = useThree((s) => s.invalidate);
-  const { width: viewportWidth, height: viewportHeight } = useProjectSettings().viewportSize;
-  useLayoutEffect(() => {
-    // The design size under any window stretch: the stage is Godot's 2D reference, not the window.
-    camera.viewportSize = { x: viewportWidth, y: viewportHeight };
-    // A demand frameloop draws only when asked, and the screen built-ins read this size.
-    invalidate();
-  }, [camera, viewportWidth, viewportHeight, invalidate]);
   const {
     pan: { x: panX, y: panY },
     zoom,

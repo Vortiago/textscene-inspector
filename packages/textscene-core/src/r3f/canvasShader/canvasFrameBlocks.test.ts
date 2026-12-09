@@ -122,22 +122,21 @@ describe('canvasDataOf', () => {
     expect(block.viewportInTarget.toArray()).toEqual([0, 0, 1, 1]);
   });
 
-  it("measures the screen over Godot's viewport where the camera shows it", () => {
+  it("measures the screen over the whole target, as the editor's viewport is its panel", () => {
     const block = blockOf({ canvasModulate: RED }, 1, stageCamera({ x: 10, y: 20 }, 2));
 
-    expect(block.screenPixelSize.toArray()).toEqual([1 / 1152, 1 / 648]);
-    expect(block.viewportInTarget.toArray()).toEqual([10, 20, 0.5, 0.5]);
+    expect(block.screenPixelSize.toArray()).toEqual([1 / 64, 1 / 32]);
+    expect(block.viewportInTarget.toArray()).toEqual([0, 0, 1, 1]);
   });
 });
 
-/** The 2D stage's camera over a 64x32 target, with a 1152x648 viewport at `pan`. */
+/** The 2D stage's camera over a 64x32 target, with the canvas origin at `pan`. */
 function stageCamera(pan: { x: number; y: number }, zoom: number): World2DCamera {
   const camera = new World2DCamera();
   Object.assign(camera, { left: -32, right: 32, top: 16, bottom: -16 });
   const pose = world2DCameraPose(pan, zoom, 64, 32);
   camera.position.set(pose.x, pose.y, 1000);
   camera.zoom = pose.zoom;
-  camera.viewportSize = { x: 1152, y: 648 };
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   return camera;

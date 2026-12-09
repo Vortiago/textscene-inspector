@@ -49,7 +49,6 @@ const directionalTerm = (energy = 2): DirectionalLightTerm => ({
 const VIEW: CanvasLightView = {
   camera: new THREE.OrthographicCamera(-32, 32, 16, -16),
   size: { width: 64, height: 32 },
-  viewport: undefined,
   canvasTransform: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
 };
 
@@ -101,10 +100,8 @@ describe('the row of a light term', () => {
     expect(mountedRow(pointTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).toBeNull();
   });
 
-  it("lists a point light past the project's viewport that still meets the target", () => {
-    // World (0, 0) at the target's centre: the viewport spans x 0..16, the target x -32..32.
-    const view = { ...VIEW, viewport: { x: 32, y: 16, width: 16, height: 16, scale: 1 } };
-    expect(mountedRow(pointTerm(), new THREE.Vector3(20, 0, 0)).listedRow(view, null)).not.toBeNull();
+  it('lists no row for a point light whose texture lies wholly past the target', () => {
+    expect(mountedRow(pointTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).toBeNull();
   });
 
   it('lists no row for a light under a hidden node, as Godot disables it (light_2d.cpp:59)', () => {
