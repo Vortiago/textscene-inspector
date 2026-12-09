@@ -22,7 +22,7 @@ interface Draw {
   blending: THREE.Blending;
 }
 
-/** A renderer with a nodes handler, which records the atlas's viewport and the uniforms of `copy` at each draw. */
+/** A renderer with a nodes handler that records the atlas's viewport and the uniforms of `copy` per draw. */
 function recordingRenderer(copy: OmniShadowCopy): { renderer: THREE.WebGLRenderer; draws: Draw[] } {
   const recorded = handlerlessRenderer(copy);
   registerNodesHandler(recorded.renderer, { setObject: () => {} });
