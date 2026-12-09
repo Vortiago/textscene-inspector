@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { PrepassDraw } from './depthPrepass.js';
 
 /** Written only by `setSeparateSpecularDraw`, and cleared of each material as it is disposed. */
@@ -22,3 +22,21 @@ export const separateSpecularDrawOf = (material: THREE.Material): PrepassDraw | 
 
 /** Whether a live material draws a separate specular, so a frame with none walks no scene. @perFrame */
 export const drawsSeparateSpecular = (): boolean => separateSpecularDraws.size > 0;
+
+/**
+ * Runs `draw` over the frame's depth, which `material`'s colour pass wrote, so an equal depth passes.
+ * @perFrame
+ */
+export function drawOverFrameDepth(material: THREE.Material, draw: () => void): void {
+  const { depthFunc, depthWrite, depthTest } = material;
+  material.depthFunc = THREE.LessEqualDepth;
+  material.depthWrite = false;
+  material.depthTest = true;
+  try {
+    draw();
+  } finally {
+    material.depthFunc = depthFunc;
+    material.depthWrite = depthWrite;
+    material.depthTest = depthTest;
+  }
+}

@@ -12,19 +12,10 @@ import { FittedBuffers } from '../screenSpaceEffects/fittedBuffers.js';
 import type { ScatteringDraw } from './scatteringDraw.js';
 import { drawSpecularPass, scatteringSurfaces } from './specularPass.js';
 
-/** What a scattering reads at each render. */
-export interface ScatteringSettings {
-  project: SssProjectSettings;
-  draw: ScatteringDraw;
-}
-
 /** Run after the world buffer's opaque list (`render_forward_clustered.cpp:2299-2311`). */
 export class WorldScattering {
-  /** Written by `scatter` before it fits the buffers, which only a draw's module can build. */
-  private draw: ScatteringDraw | null = null;
-  private readonly buffers = new FittedBuffers(
-    (_renderer, shape: ScatteringShape): ScatteringBuffers => new this.draw!.ScatteringBuffers(shape)
-  );
+  /** Made at the first scattering, as only a draw's module can build the buffers. */
+  private buffers: FittedBuffers<ScatteringShape, ScatteringBuffers> | null = null;
 
   /** `world` is still bound, its opaque list just drawn. Draws nothing where no surface scatters. */
   scatter(
@@ -32,11 +23,14 @@ export class WorldScattering {
     scene: THREE.Scene,
     camera: THREE.Camera,
     world: THREE.WebGLRenderTarget,
-    { project, draw }: ScatteringSettings
+    project: SssProjectSettings,
+    draw: ScatteringDraw
   ): void {
     const surfaces = scatteringSurfaces(scene, camera);
     if (surfaces.length === 0) return;
-    this.draw = draw;
+    this.buffers ??= new FittedBuffers(
+      (_renderer, shape: ScatteringShape) => new draw.ScatteringBuffers(shape)
+    );
     const gl = renderer.getContext() as WebGL2RenderingContext;
     const source = frameSourceOf(gl);
     const { width, height } = world;
@@ -52,6 +46,6 @@ export class WorldScattering {
   }
 
   release(renderer: THREE.WebGLRenderer): void {
-    this.buffers.release(renderer);
+    this.buffers?.release(renderer);
   }
 }

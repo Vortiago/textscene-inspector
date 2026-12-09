@@ -22,6 +22,14 @@ export interface SssProjectSettings {
 }
 
 /** Each setting's `GLOBAL_DEF` (`servers/rendering/rendering_server.cpp:3814-3816`). */
+/** Whether the project runs the scattering pass (`render_forward_clustered.cpp:1928`). */
+export const scattersInProject = ({ quality }: SssProjectSettings): boolean =>
+  quality !== SSS_QUALITY.DISABLED;
+
+/** Skin negates the strength, which picks the skin kernel (`scene_forward_clustered.glsl:2964-2966`). */
+export const signedScatteringStrength = (strength: number, isSkin: boolean): number =>
+  isSkin ? -strength : strength;
+
 export const SSS_PROJECT_DEFAULTS: SssProjectSettings = {
   quality: SSS_QUALITY.LOW,
   scale: 0.05,

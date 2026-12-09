@@ -48,7 +48,8 @@ const diffusePassFor = perObject(() => {
 function drawDiffuse(gl: THREE.WebGLRenderer, buffers: ScatteringBuffers): void {
   const pass = diffusePassFor(gl);
   pass.rows.value = buffers.diffuse.height;
-  const [frame, specular] = [pass.frame.value, pass.specular.value];
+  const frame = pass.frame.value;
+  const specular = pass.specular.value;
   pass.frame.value = buffers.frame.texture;
   pass.specular.value = buffers.specular.texture;
   try {

@@ -75,7 +75,7 @@ export function spatialNormalRoughnessDraw(
 }
 
 /** @notPerFrame a surface builds its prepass draw once */
-function builtAtFirstDraw(build: () => THREE.Material): PrepassDraw {
+export function builtAtFirstDraw(build: () => THREE.Material): PrepassDraw {
   let depth: THREE.Material | undefined;
   return {
     get material() {
@@ -138,7 +138,7 @@ function depthMaterial(material: BoundNodeMaterial, shader: MaterialShader, pass
 }
 
 /** An opaque material of `pass` that writes depth, with `material`'s depth test, gone with it. */
-function prepassMaterial(
+export function prepassMaterial(
   material: BoundNodeMaterial,
   shader: MaterialShader,
   pass: string

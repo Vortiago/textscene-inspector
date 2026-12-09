@@ -4,6 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { computePasses } from '../template/compute/computePasses.js';
 import { ownTemplateStage } from '../template/link.js';
+import {
+  SSS_QUALITIES,
+  SSS_QUALITY,
+  sssDefines,
+} from '../../godot/rendering/environment/subsurfaceScattering.js';
 
 const effectsDir = dirname(fileURLToPath(import.meta.url));
 
@@ -101,6 +106,10 @@ const CATALOGUE: readonly Variant[] = [
     path: 'effects/ssil_interleave.glsl',
     defines: `\n#define ${mode}\n`,
   })),
+  ...SSS_QUALITIES.filter((quality) => quality !== SSS_QUALITY.DISABLED).map((quality) => ({
+    path: 'effects/subsurface_scattering.glsl',
+    defines: sssDefines(quality),
+  })),
 ];
 
 const scatteredImages = ({ path, defines }: Variant) =>
@@ -133,8 +142,9 @@ describe('the effect templates the port dispatches', () => {
     }
   );
 
-  it('are all in the catalogue, but the tone map, which is a draw', () => {
-    const listed = new Set([...CATALOGUE.map(({ path }) => path), 'effects/tonemap.glsl']);
+  it('are all in the catalogue, but the tone map and the specular merge, which are draws', () => {
+    const draws = ['effects/tonemap.glsl', 'effects/specular_merge.glsl'];
+    const listed = new Set([...CATALOGUE.map(({ path }) => path), ...draws]);
     expect([...dispatchedTemplates()].filter((path) => !listed.has(path))).toEqual([]);
   });
 });

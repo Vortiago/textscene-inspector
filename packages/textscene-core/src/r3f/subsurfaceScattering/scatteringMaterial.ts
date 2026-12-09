@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { signedScatteringStrength } from '../../godot/rendering/environment/subsurfaceScattering';
 import type { IUniform } from 'three';
 import type { ProgramInjection } from '../materialProgramInputs';
 import type { SubsurfaceScattering } from '../../resources/materials/standardmaterial3d/types';
@@ -6,13 +7,18 @@ import { editedProgram } from '../shaderPatch/chunkPatch';
 import { recordedOn } from '../materials/recordedOnMaterial';
 import { pendingMapStandIn } from '../materials/pendingMapStandIn';
 import { SCATTERING_TEXEL } from './separateSpecular.js';
-import { drawsSeparateSpecular } from '../../shaders/pipeline/separateSpecularDraws.js';
+import type { PrepassDraw } from '../../shaders/pipeline/depthPrepass.js';
+import {
+  drawOverFrameDepth,
+  separateSpecularDrawOf,
+  setSeparateSpecularDraw,
+} from '../../shaders/pipeline/separateSpecularDraws.js';
+import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState.js';
 
 const STRENGTH_KEY = 'godotScatteringStrength';
 
-/** Skin negates the strength, which picks the skin kernel (`scene_forward_clustered.glsl:2964-2966`). */
 export function scatteringUserData({ strength, isSkin }: SubsurfaceScattering): Record<string, unknown> {
-  return { [STRENGTH_KEY]: isSkin ? -strength : strength };
+  return { [STRENGTH_KEY]: signedScatteringStrength(strength, isSkin) };
 }
 
 /**
@@ -22,16 +28,18 @@ export function scatteringUserData({ strength, isSkin }: SubsurfaceScattering): 
 export const scatteringStrengthOf = (material: THREE.Material): number | null =>
   recordedOn<number | null>(material, STRENGTH_KEY, null);
 
-/** Written only by the injection's compile, and cleared of each material as it is disposed. */
-const liveMaterials = new Set<THREE.Material>();
-
-function forget(this: THREE.Material): void {
-  liveMaterials.delete(this);
-  this.removeEventListener('dispose', forget);
+/** Its own program, turned to the specular output by the state flag. A non-scattering material draws none. */
+function ownProgramSpecularDraw(material: THREE.Material): PrepassDraw {
+  return {
+    material,
+    around: (draw) => {
+      const strength = scatteringStrengthOf(material);
+      if (strength === null) return;
+      screenSpaceState[SCREEN_SPACE_STATE.scatteringStrength] = strength;
+      drawOverFrameDepth(material, draw);
+    },
+  };
 }
-
-/** Whether a compiled material scatters, so a frame with none walks no scene for one. @perFrame */
-export const drawsScatteringMaterials = (): boolean => liveMaterials.size > 0 || drawsSeparateSpecular();
 
 /** Written only by `bindScatteringTexture`. Not `userData`, which a material's clone copies through JSON. */
 // eslint-disable-next-line no-restricted-syntax -- bindScatteringTexture writes or deletes an entry from outside
@@ -101,8 +109,6 @@ export const GODOT_SUBSURFACE_SCATTERING: ProgramInjection = {
       },
       'subsurface scattering'
     );
-    if (liveMaterials.has(this)) return;
-    liveMaterials.add(this);
-    this.addEventListener('dispose', forget);
+    if (!separateSpecularDrawOf(this)) setSeparateSpecularDraw(this, ownProgramSpecularDraw(this));
   },
 };

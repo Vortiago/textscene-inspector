@@ -8,15 +8,14 @@ import {
 import type { SsilProjectSettings } from '../../../godot/rendering/environment/screenSpaceIndirectLighting.js';
 import {
   AdaptiveBuffers,
-  blurSamplerOf,
   DEFAULT_SAMPLER,
+  R16G16B16A16_SFLOAT,
   R8_UNORM,
+  STORED,
+  blurSamplerOf,
   sliceArray,
   sliceTargets,
-  STORED,
 } from '../deinterleavedBuffers.js';
-
-const R16G16B16A16_SFLOAT = { type: THREE.HalfFloatType, format: THREE.RGBAFormat } as const;
 
 /** Edges are read with `imageLoad`, at the texel. */
 const EDGES = { ...R8_UNORM, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter } as const;

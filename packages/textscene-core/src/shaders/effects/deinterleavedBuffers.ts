@@ -12,6 +12,8 @@ export const R8_UNORM = { type: THREE.UnsignedByteType, format: THREE.RedFormat 
 /** Godot fills each buffer before a read, so none keeps a depth or builds its own mips. */
 export const STORED = { depthBuffer: false, generateMipmaps: false } as const;
 
+export const R16G16B16A16_SFLOAT = { type: THREE.HalfFloatType, format: THREE.RGBAFormat } as const;
+
 /** `CANVAS_ITEM_TEXTURE_FILTER_LINEAR` with `REPEAT_DISABLED`, Godot's default sampler. */
 export const DEFAULT_SAMPLER = {
   minFilter: THREE.LinearFilter,

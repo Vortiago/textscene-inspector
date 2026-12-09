@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { DepthFormat } from '../../pipeline/frameDepthFormat.js';
+import { DEFAULT_SAMPLER, R16G16B16A16_SFLOAT, STORED } from '../deinterleavedBuffers.js';
 
 /** The world buffer the scattering serves: its size, its colour type and its depth format. */
 export interface ScatteringShape {
@@ -9,16 +10,11 @@ export interface ScatteringShape {
   readonly depth: DepthFormat;
 }
 
-/** Godot's `default_sampler`, linear and clamped (`ss_effects.cpp:1755`). */
-const LINEAR = {
-  minFilter: THREE.LinearFilter,
-  magFilter: THREE.LinearFilter,
-  generateMipmaps: false,
-  depthBuffer: false,
-} as const;
+/** Godot's `default_sampler` (`ss_effects.cpp:1755`). */
+const LINEAR = { ...STORED, ...DEFAULT_SAMPLER } as const;
 
 /** `RGBA16F`, as the base data format of an HDR world (`ss_effects.cpp:1758`). */
-const HALF_FLOAT = { ...LINEAR, type: THREE.HalfFloatType } as const;
+const HALF_FLOAT = { ...LINEAR, ...R16G16B16A16_SFLOAT } as const;
 
 /** The buffers of one world buffer's subsurface scattering (`ss_effects.cpp:1749-1815`). */
 export class ScatteringBuffers {
@@ -36,26 +32,20 @@ export class ScatteringBuffers {
 
   constructor(shape: ScatteringShape) {
     const { width, height, colorType, depth } = shape;
-    this.shape = { ...shape };
+    this.shape = shape;
     const depthTexture = new THREE.DepthTexture(width, height, depth.type);
     depthTexture.format = depth.format;
-    this.frame = new THREE.WebGLRenderTarget(width, height, {
-      ...LINEAR,
-      type: colorType,
+    const frameDepth = {
       depthBuffer: true,
       stencilBuffer: depth.format === THREE.DepthStencilFormat,
       depthTexture,
-    });
-    this.specular = new THREE.WebGLRenderTarget(width, height, {
-      ...HALF_FLOAT,
-      depthBuffer: true,
-      stencilBuffer: depth.format === THREE.DepthStencilFormat,
-      depthTexture,
-    });
+    };
+    this.frame = new THREE.WebGLRenderTarget(width, height, { ...LINEAR, type: colorType, ...frameDepth });
+    this.specular = new THREE.WebGLRenderTarget(width, height, { ...HALF_FLOAT, ...frameDepth });
     this.diffuse = new THREE.WebGLRenderTarget(width, height, HALF_FLOAT);
     this.intermediate = new THREE.WebGLRenderTarget(width, height, HALF_FLOAT);
     this.godotDepth = new THREE.WebGLRenderTarget(width, height, {
-      ...LINEAR,
+      ...STORED,
       type: THREE.FloatType,
       format: THREE.RedFormat,
       minFilter: THREE.NearestFilter,

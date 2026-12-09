@@ -28,7 +28,7 @@ import { loadDepthDraw } from './depthDraw.js';
 import { loadLastFrameDraw } from './lastFrameDraw.js';
 import { loadReflectionDraw } from '../screenSpaceReflection/reflectionDraw.js';
 import { SceneScreenSpaceEffects, type ScreenSpaceSettings } from './sceneScreenSpaceEffects.js';
-import { SSS_QUALITY } from '../../godot/rendering/environment/subsurfaceScattering.js';
+import { scattersInProject } from '../../godot/rendering/environment/subsurfaceScattering.js';
 
 interface ScreenSpaceEffectsLayerProps {
   ssr: ScreenSpaceReflection | null;
@@ -74,7 +74,7 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil }: ScreenSpaceEffectsL
     depth: depthDraw && { project: ssaoProject, draw: depthDraw },
     lastFrame: lastFrameDraw && { isSsrHalfSize: isHalfSizeReflection, draw: lastFrameDraw },
     drawsDepthPrepass,
-    scattering: isNodesHandlerReady && sssProject.quality !== SSS_QUALITY.DISABLED ? sssProject : null,
+    scattering: isNodesHandlerReady && scattersInProject(sssProject) ? sssProject : null,
   };
   const settings = useRef<ScreenSpaceSettings>(current);
   settings.current = current;

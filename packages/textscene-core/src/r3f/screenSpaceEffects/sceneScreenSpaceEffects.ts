@@ -22,8 +22,8 @@ import { PrepassBuffers, type PrepassShape } from './prepassBuffers.js';
 import { drawNormalRoughnessPrepass } from './normalRoughnessPrepass.js';
 import type { SssProjectSettings } from '../../godot/rendering/environment/subsurfaceScattering.js';
 import { WorldScattering } from '../subsurfaceScattering/worldScattering.js';
-import { drawsScatteringMaterials } from '../subsurfaceScattering/scatteringMaterial.js';
-import { loadScatteringDraw, type ScatteringDraw } from '../subsurfaceScattering/scatteringDraw.js';
+import { drawsSeparateSpecular } from '../../shaders/pipeline/separateSpecularDraws.js';
+import { loadScatteringDraw } from '../subsurfaceScattering/scatteringDraw.js';
 
 /** What the effects read at each render. Each effect is null while its Environment turns it off. */
 export interface ScreenSpaceSettings {
@@ -111,8 +111,6 @@ export class SceneScreenSpaceEffects {
   private readonly worlds = new Map<THREE.WebGLRenderTarget, WorldEffects>();
   /** Written by `begin` and `end`, as renders of the scene nest. */
   private readonly renders: SceneRender[] = [];
-  /** Set once its module loads, which the first render with a scattering material starts. */
-  private scatteringDraw: ScatteringDraw | null = null;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -139,7 +137,7 @@ export class SceneScreenSpaceEffects {
     const tracedReflection =
       world && drawsDepthPrepass && lastFrame && !isBackgroundTransparent ? reflection : null;
     const scattered = world && !isBackgroundTransparent ? scattering : null;
-    if (scattered && drawsScatteringMaterials()) this.loadScatteringDraw();
+    if (scattered && drawsSeparateSpecular()) this.requestScatteringDraw();
     this.renders.push({
       target,
       world,
@@ -245,17 +243,17 @@ export class SceneScreenSpaceEffects {
     render.isPastOpaque = true;
     hideEffects();
     const { world, scattering, target } = render;
-    const draw = this.scatteringDraw;
-    if (!world || !scattering || !draw || this.renderer.getRenderTarget() !== target) return;
-    world.scattering.scatter(this.renderer, scene, camera, target!, { project: scattering, draw });
+    const draw = loadScatteringDraw.state();
+    if (!world || !scattering || typeof draw === 'string' || !drawsSeparateSpecular()) return;
+    if (this.renderer.getRenderTarget() !== target) return;
+    world.scattering.scatter(this.renderer, scene, camera, target!, scattering, draw.module);
   }
 
-  private loadScatteringDraw(): void {
-    if (this.scatteringDraw) return;
-    void loadScatteringDraw().then((draw) => {
-      this.scatteringDraw = draw;
-      this.askFrame();
-    });
+  /** @notPerFrame it runs only until the draw has loaded */
+  private requestScatteringDraw(): void {
+    if (loadScatteringDraw.state() !== 'loading') return;
+    // `endOpaque` reads a failure from the import's state, so the promise drops it.
+    loadScatteringDraw().then(this.askFrame, () => undefined);
   }
 
   private show(render: SceneRender): void {

@@ -23,7 +23,7 @@ import { FogLayer } from '../fog/FogLayer';
 import { ScreenSpaceEffectsLayer } from '../screenSpaceEffects/ScreenSpaceEffectsLayer';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import { projectSubsurfaceScatteringSettings } from '../../parser/projectSettingsParser';
-import { SSS_QUALITY } from '../../godot/rendering/environment/subsurfaceScattering';
+import { scattersInProject } from '../../godot/rendering/environment/subsurfaceScattering';
 import { clearColorTexture, foggedClearColorTexture } from './colorBackground';
 import { followSceneExposure } from '../exposure/sceneExposure';
 import { useExposureFactor } from './worldExposure';
@@ -112,10 +112,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
 /** Whether the project scatters a surface that asks for it, which the effects layer runs. */
 function useScatters(): boolean {
   const { settings } = useProjectSettings();
-  return useMemo(
-    () => projectSubsurfaceScatteringSettings(settings).quality !== SSS_QUALITY.DISABLED,
-    [settings]
-  );
+  return useMemo(() => scattersInProject(projectSubsurfaceScatteringSettings(settings)), [settings]);
 }
 
 /** The layer mounts above every node, so it takes the holder's path back for what it reports. */

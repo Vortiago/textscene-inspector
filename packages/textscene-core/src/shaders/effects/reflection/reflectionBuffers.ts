@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { R16G16B16A16_SFLOAT } from '../deinterleavedBuffers.js';
 import { ssrMipCount, ssrTraceSize } from '../../../godot/rendering/environment/screenSpaceReflection.js';
 import { withMipLevels } from '../../pipeline/mipLevels.js';
 import { FILTER_RADIUS } from './separableFilter.js';
@@ -17,7 +18,6 @@ const LINEAR = { ...NEAREST, minFilter: THREE.LinearFilter, magFilter: THREE.Lin
 
 const R32G32B32A32_SFLOAT = { type: THREE.FloatType, format: THREE.RGBAFormat } as const;
 const R32_SFLOAT = { type: THREE.FloatType, format: THREE.RedFormat } as const;
-const R16G16B16A16_SFLOAT = { type: THREE.HalfFloatType, format: THREE.RGBAFormat } as const;
 const R8G8B8A8_UNORM = { type: THREE.UnsignedByteType, format: THREE.RGBAFormat } as const;
 const R8_UNORM = { type: THREE.UnsignedByteType, format: THREE.RedFormat } as const;
 

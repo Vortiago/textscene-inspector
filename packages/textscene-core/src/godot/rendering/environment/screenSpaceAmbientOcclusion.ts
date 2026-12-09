@@ -3,6 +3,7 @@
  * settings it reads, the buffers it draws into and the constants its passes read. Paths under
  * `renderer_rd/` are in `servers/rendering/renderer_rd/`.
  */
+import { isOrthogonalProjection, projectionColumn, type Projection } from '../cameraProjection.js';
 
 /** `RS::EnvironmentSSAOQuality`, which `RS::EnvironmentSSILQuality` repeats. */
 export const SSAO_QUALITY = {
@@ -195,15 +196,6 @@ function rotationMatrices(): number[] {
   return matrices;
 }
 
-/** A projection, column-major as Godot's `Projection::columns` and three's `Matrix4.elements`. */
-type Projection = ArrayLike<number>;
-
-const column = (projection: Projection, i: number, j: number): number => projection[i * 4 + j]!;
-
-function isOrthogonal(projection: Projection): boolean {
-  return column(projection, 2, 3) === 0;
-}
-
 /** The downsample's linearisation of a reversed depth: `z_near / (z_far - depth)`, or the planes of an orthogonal one. */
 export interface SsaoDepthLinearize {
   z_near: number;
@@ -216,15 +208,15 @@ export interface SsaoDepthLinearize {
  * depth correction, unflipped (`projection.cpp:787-806`), gives the linearisation.
  */
 export function ssaoDepthLinearize(projection: Projection): SsaoDepthLinearize {
-  if (isOrthogonal(projection)) {
-    const m22 = column(projection, 2, 2);
-    const m32 = column(projection, 3, 2);
-    const m33 = column(projection, 3, 3);
+  if (isOrthogonalProjection(projection)) {
+    const m22 = projectionColumn(projection, 2, 2);
+    const m32 = projectionColumn(projection, 3, 2);
+    const m33 = projectionColumn(projection, 3, 3);
     return { z_near: (m33 + m32) / m22, z_far: (m33 - m32) / -m22, isOrthogonal: true };
   }
   // The corrected row is `-0.5 * z + 0.5 * w`.
-  const corrected22 = -0.5 * column(projection, 2, 2) + 0.5 * column(projection, 2, 3);
-  const corrected32 = -0.5 * column(projection, 3, 2) + 0.5 * column(projection, 3, 3);
+  const corrected22 = -0.5 * projectionColumn(projection, 2, 2) + 0.5 * projectionColumn(projection, 2, 3);
+  const corrected32 = -0.5 * projectionColumn(projection, 3, 2) + 0.5 * projectionColumn(projection, 3, 3);
   const mul = -corrected32;
   const add = mul * corrected22 < 0 ? -corrected22 : corrected22;
   return { z_near: mul, z_far: add, isOrthogonal: false };
@@ -274,8 +266,8 @@ export function ssaoGatherParameters(
   const { quality, isHalfSize } = project;
   const texelScale = isHalfSize ? 4 : 2;
   const halfScreenPixelSize: [number, number] = [texelScale / frame.width, texelScale / frame.height];
-  const tanHalfFovX = 1 / column(projection, 0, 0);
-  const tanHalfFovY = 1 / column(projection, 1, 1);
+  const tanHalfFovX = 1 / projectionColumn(projection, 0, 0);
+  const tanHalfFovY = 1 / projectionColumn(projection, 1, 1);
   let radius = ssao.radius;
   let radiusNearLimit = ssao.radius * 1.2;
   if (quality <= SSAO_QUALITY.LOW) {
@@ -294,7 +286,7 @@ export function ssaoGatherParameters(
     detail_intensity: ssao.detail,
     NDC_to_view_mul: [tanHalfFovX * 2, tanHalfFovY * -2],
     NDC_to_view_add: [-tanHalfFovX, tanHalfFovY],
-    is_orthogonal: isOrthogonal(projection),
+    is_orthogonal: isOrthogonalProjection(projection),
     radius,
     intensity: ssao.intensity,
     shadow_power: ssao.power,
