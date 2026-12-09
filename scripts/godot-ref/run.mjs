@@ -200,7 +200,7 @@ export function renderingDeviceMessage(rendered) {
  * the root (`ROOT_ONLY_VIEWPORT_PROPERTIES`). The SubViewport arm stays the default: no window
  * manager or screen size reaches its rectangle, and it refuses when a project sets one of those.
  */
-const ROOT_WINDOW_MODE = '2d-root';
+export const ROOT_WINDOW_MODE = '2d-root';
 
 /**
  * The 2D viewport settings Godot applies to `SceneTree`'s root `Window` and to nothing else, so a

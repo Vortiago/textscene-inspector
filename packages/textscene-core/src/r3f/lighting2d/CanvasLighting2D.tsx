@@ -6,7 +6,7 @@
 
 import type { CanvasColorSpace } from '../canvasColorSpace.js';
 import { useCallback, useMemo, type ReactNode } from 'react';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { useCanvasLightPass } from '../world2D/canvasFrameSequence.js';
 import { CanvasLightPass } from './CanvasLightPass.js';
@@ -34,9 +34,15 @@ function useStageLightPassHost(): LightPassHost {
       run: { current: null },
       /** @perFrame */
       readBufferSize: (out) => gl.getDrawingBufferSize(out),
-      readClip: () => (clip = stageClip(camera as THREE.OrthographicCamera, clip)),
+      readClip: () => (clip = stageClip(orthographic(camera), clip)),
     };
   }, [scene, camera, gl]);
+}
+
+/** R3F mounts its default perspective camera first, so the stage's camera is checked at a frame. */
+function orthographic(camera: THREE.Camera): THREE.OrthographicCamera {
+  if (camera instanceof THREE.OrthographicCamera) return camera;
+  throw new Error(`the 2D stage's light pass needs an orthographic camera, got ${camera.type}`);
 }
 
 interface CanvasLighting2DProviderProps {

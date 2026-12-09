@@ -18,6 +18,20 @@ describe('stageClip', () => {
     expect(stageClip(orthoCamera(1000, -600, 2), null).rect).toEqual({ x: 680, y: -800, w: 640, h: 400 });
   });
 
+  it("scales screen pixels per world unit by the zoom, as the editor's canvas transform does", () => {
+    expect(stageClip(orthoCamera(640, -400, 2), null).scale).toEqual({ x: 2, y: 2 });
+  });
+
+  it('gives a new clip when only the zoom changes', () => {
+    const held = stageClip(orthoCamera(0, 0, 1), null);
+    const camera = orthoCamera(0, 0, 2);
+    camera.left = -1280;
+    camera.right = 1280;
+    camera.top = 800;
+    camera.bottom = -800;
+    expect(stageClip(camera, held)).not.toBe(held);
+  });
+
   it('hands back the held clip while the view is unchanged', () => {
     const camera = orthoCamera(640, -400, 1);
     const held = stageClip(camera, null);

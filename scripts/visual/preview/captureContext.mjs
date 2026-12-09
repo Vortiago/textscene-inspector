@@ -29,6 +29,7 @@ import { recordLoadTimingWhenOn } from '../../perf/loadTiming/loadTiming.mjs';
  * @param {boolean} [options.canvas2D] open the 2D workspace
  * @param {{ width: number, height: number } | null} [options.canvas2DFrame] the project-viewport rect,
  *   which widens the window only when it does not fit the default one
+ * @param {boolean} [options.stageFitsFrame] size the window so the stage shows the frame and no margin
  * @param {{ width: number, height: number }} [options.viewport] the 3D window, which a 2D context ignores
  * @param {boolean} [options.showPerformance] turn the frame profile on, its overlay painted out too
  * @param {boolean} [options.showGizmos] turn the editor gizmos on: off by default, as in Godot's running game
@@ -41,6 +42,7 @@ export async function createCaptureContext(
     frameOnOpen,
     canvas2D = false,
     canvas2DFrame = null,
+    stageFitsFrame = false,
     viewport = VIEWPORT,
     showPerformance = false,
     showGizmos = false,
@@ -48,7 +50,7 @@ export async function createCaptureContext(
   }
 ) {
   const context = await browser.newContext({
-    viewport: contextViewport({ canvas2D, canvas2DFrame, inGameFrame, viewport }),
+    viewport: contextViewport({ canvas2D, canvas2DFrame, stageFitsFrame, inGameFrame, viewport }),
     deviceScaleFactor: 1,
   });
   // Each open is the scene's first, so a pose an earlier scene of the run left changes no capture.
@@ -101,8 +103,9 @@ export async function createCaptureContext(
   return context;
 }
 
-/** The window of a context: the 2D frame's, the game window's, or the 3D window. */
-function contextViewport({ canvas2D, canvas2DFrame, inGameFrame, viewport }) {
+/** The window of a context: the 2D stage's, the 2D frame's alone, the game window's, or the 3D window. */
+function contextViewport({ canvas2D, canvas2DFrame, stageFitsFrame, inGameFrame, viewport }) {
+  if (canvas2D && stageFitsFrame) return windowForCanvas(canvas2DFrame);
   if (canvas2D) return canvas2DViewportFor(canvas2DFrame);
   if (inGameFrame) return windowForCanvas(inGameFrame);
   return viewport;

@@ -16,6 +16,7 @@ import {
   parseCall,
   parseSet,
   renderReference,
+  ROOT_WINDOW_MODE,
 } from './run.mjs';
 import { captureOurs, parseCanvasItem } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
@@ -200,8 +201,9 @@ export async function diffOne(
   },
   { render = renderReference, capture = captureOurs, outDir = OUT_DIR } = {}
 ) {
-  const renderAs = async (renderMode) =>
-    render({
+  const renderAs = async (renderMode) => ({
+    rootWindow: renderMode === ROOT_WINDOW_MODE,
+    ...(await render({
       scene: scenePath,
       out: join(outDir, `${label}.godot.png`),
       ...canvas,
@@ -211,12 +213,17 @@ export async function diffOne(
       debugCollisions: collisions,
       particles,
       hostCalls,
-    });
+    })),
+  });
   // `run.mjs` refuses a root-window-only viewport setting in the nested arm and
   // names the arm that can answer it, so the scene is retried there.
-  const { out: godotOut, mode } = await renderAs(pickedMode ?? 'auto').catch((error) => {
+  const {
+    out: godotOut,
+    mode,
+    rootWindow,
+  } = await renderAs(pickedMode ?? 'auto').catch((error) => {
     if (!error?.rootOnlyDrift) throw error;
-    return renderAs('2d-root');
+    return renderAs(ROOT_WINDOW_MODE);
   });
   const godotBuffer = await readFile(godotOut);
 
@@ -231,6 +238,8 @@ export async function diffOne(
     camera,
     canvas2D,
     canvas2DFrame: canvas2D ? referenceFrame : null,
+    // The root window's `clip_rect` is the project rect, so the stage shows that rect alone.
+    stageFitsFrame: rootWindow,
     inGameFrame: pickedMode === IN_GAME_MODE ? referenceFrame : null,
     showCollisions: collisions,
     litSurface,

@@ -43,14 +43,18 @@ export interface LightPassHost {
 
 /** Read by {@link stageClip} alone, which compares it before the next call writes it. */
 const stageView: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
-const STAGE_SCALE: Vector2 = { x: 1, y: 1 };
 
 /**
- * The stage's `clip_rect`: the world rect its camera shows, or `held` while that is unchanged.
+ * The stage's `clip_rect` at its zoom, or `held` while unchanged (`renderer_viewport.cpp:390,567`).
  * @perFrame
  */
 export function stageClip(camera: THREE.OrthographicCamera, held: CanvasClip | null): CanvasClip {
   const { x, y, w, h } = orthoViewRect(camera, stageView);
-  if (held && held.rect.x === x && held.rect.y === y && held.rect.w === w && held.rect.h === h) return held;
-  return { rect: { x, y, w, h }, scale: STAGE_SCALE };
+  const { zoom } = camera;
+  if (held && held.scale.x === zoom && sameRect(held.rect, stageView)) return held;
+  return { rect: { x, y, w, h }, scale: { x: zoom, y: zoom } };
+}
+
+function sameRect(a: Rect2, b: Rect2): boolean {
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }

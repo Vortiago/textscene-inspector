@@ -20,6 +20,7 @@ import { CanvasLighting2DProvider } from '../../../r3f/lighting2d/CanvasLighting
 import { LIGHT_PASS_LAYER } from '../../../r3f/lighting2d/lightPassLayers';
 import { drawnMeshes, isSeed, ownerName } from '../../../r3f/lighting2d/testing/lightPassProbe';
 import { SceneStack } from '../../../r3f/testing/SceneStack';
+import { StageCamera } from '../../../r3f/lighting2d/testing/stageCamera';
 import { CaptureRenderer } from '../../../r3f/testing/CaptureRenderer';
 import { CanvasFrameDriver } from '../../../r3f/testing/CanvasFrameDriver';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
@@ -107,6 +108,7 @@ async function frameOf(): Promise<Frame> {
     <SceneStack workspace="2d" loader={cookieLoader()} scene={parsed} source={SCENE}>
       <ViewportTextureProvider>
         <ViewportPassProvider>
+          <StageCamera />
           <TintedStage nodes={parsed.nodes} />
           <CaptureRenderer captured={captured} />
           <ViewportPassOrchestrator />
