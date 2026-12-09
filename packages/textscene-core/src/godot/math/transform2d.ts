@@ -125,7 +125,10 @@ export function multiplyTransform2DInto(
   return assignTransform2D(out, a, b, c, d, tx, ty);
 }
 
-/** Writes `t` into `out`, so a kept transform takes a new value with no allocation. */
+/**
+ * Writes `t` into `out`, so a kept transform takes a new value with no allocation.
+ * @perFrame
+ */
 export function copyTransform2DInto(out: MutableTransform2D, t: Transform2DColumns): MutableTransform2D {
   return assignTransform2D(out, t.a, t.b, t.c, t.d, t.tx, t.ty);
 }
