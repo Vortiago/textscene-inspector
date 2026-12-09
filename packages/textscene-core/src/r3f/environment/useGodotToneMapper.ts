@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { memoisedImport } from '../../resources/memoisedImport';
@@ -41,7 +41,7 @@ export interface ToneMapperInputs {
 /** Imported by the first viewport that draws, which keeps three's TSL off the first paint. */
 const loadPostProcess = memoisedImport(() => import('../../shaders/effects/postProcess.js'));
 
-/** The tone mapper for `inputs`, rebuilt on change, null while its passes load. The hook disposes it. */
+/** The view's tone mapper, drawing with `inputs`, null while its passes load. The hook disposes it. */
 export function useGodotToneMapper(inputs: ToneMapperInputs): GodotToneMapper | null {
   const {
     glow,
@@ -69,28 +69,24 @@ export function useGodotToneMapper(inputs: ToneMapperInputs): GodotToneMapper | 
   const isReady = useNodesHandler(gl) === 'ready' && chainModule !== null;
   const work = useViewWork();
   const toneMapper = useMemo(
-    () =>
-      isReady &&
-      new GodotToneMapper(
-        new chainModule.PostProcess(),
-        {
-          glow,
-          adjustments,
-          colorCorrection,
-          autoExposure,
-          toneMapping: { mode, white, agxContrast },
-          exposure,
-          dof,
-          transparentBackground,
-          usesBicubicGlowUpscale,
-          usesDebanding,
-          usesFxaa,
-        },
-        work
-      ),
+    () => isReady && new GodotToneMapper(new chainModule.PostProcess(), work),
+    [isReady, chainModule, work]
+  );
+  const options = useMemo(
+    () => ({
+      glow,
+      adjustments,
+      colorCorrection,
+      autoExposure,
+      toneMapping: { mode, white, agxContrast },
+      exposure,
+      dof,
+      transparentBackground,
+      usesBicubicGlowUpscale,
+      usesDebanding,
+      usesFxaa,
+    }),
     [
-      isReady,
-      chainModule,
       glow,
       adjustments,
       colorCorrection,
@@ -104,10 +100,16 @@ export function useGodotToneMapper(inputs: ToneMapperInputs): GodotToneMapper | 
       usesBicubicGlowUpscale,
       usesDebanding,
       usesFxaa,
-      work,
     ]
   );
   useDisposeOnRelease(toneMapper || null);
+  const invalidate = useThree((state) => state.invalidate);
+  // Before the frame loop's next draw, which a passive effect would follow. A view drawn on demand redraws.
+  useLayoutEffect(() => {
+    if (!toneMapper) return;
+    toneMapper.setOptions(options);
+    invalidate();
+  }, [toneMapper, options, invalidate]);
   // A uniform, not a rebuild: the map's arrival changes no shader.
   useEffect(() => {
     if (!toneMapper) return;

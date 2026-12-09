@@ -1,7 +1,8 @@
 ; One variable: CameraAttributesPractical.dof_blur_far_enabled, at distance 8 and transition 6, with the
 ; project's default hexagon bokeh at Low quality. Boxes stand at four depths and emissive sparks at three,
 ; so the far blur grows from none in front to full at the back and each spark spreads to a hexagon. The
-; DOF unit tests check the blur size per depth. No other golden enables depth of field.
+; bokehDof.test.ts checks the far range and the hexagon's half-size passes. No other golden blurs the
+; far field alone.
 [gd_scene format=3]
 
 [sub_resource type="CameraAttributesPractical" id="Attr_1"]

@@ -1,5 +1,7 @@
 /** A dynamic import loaded once and shared by every caller, which also reports how far it has got. */
 
+import * as logger from '@textscene/utils/logger';
+
 /** The module once its import lands, or why a reader has none: still loading, or failed for good. */
 export type LazyState<T> = { module: T } | 'loading' | 'failed';
 
@@ -26,6 +28,8 @@ export function memoisedImport<T>(load: () => Promise<T>): LazyImport<T> {
       },
       (error: unknown) => {
         state = 'failed';
+        // A caller only sees the module stay null, so the view that needs it would draw nothing silently.
+        logger.error('[Modules] expected a lazy import to load, it failed', error);
         throw error;
       }
     );

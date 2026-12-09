@@ -32,9 +32,9 @@ async function resolution(
   environmentRef: string | undefined,
   internals: TscnInternalResource[],
   externals: TscnExternalResource[],
-  files: Record<string, ParsedResource | null> = {}
+  files: Record<string, ParsedResource | null> = {},
+  fake = createFakeResourceLoader()
 ): Promise<EnvironmentResolution | null> {
-  const fake = createFakeResourceLoader();
   for (const [path, parsed] of Object.entries(files)) fake.resources.seed(path, parsed);
 
   let seen: EnvironmentResolution | null = null;
@@ -182,6 +182,21 @@ describe('useResolvedEnvironment — references held in an external .tres', () =
     );
     expect(resolved?.colorCorrection?.isOneDimensional).toBe(true);
     expect(resolved?.colorCorrection?.texture).toBeInstanceOf(THREE.Texture);
+  });
+
+  it('loads a colour correction declared Texture2D as a 2D texture alone (environment.cpp:1074)', async () => {
+    const fake = createFakeResourceLoader();
+    fake.textures.seed('res://lut.png', new THREE.Texture());
+    const volumeRequests: string[] = [];
+    fake.textures3D.setRequestImpl((path) => volumeRequests.push(path));
+    const environment = {
+      id: 'Environment_1',
+      type: 'Environment',
+      data: { adjustment_enabled: 'true', adjustment_color_correction: 'ExtResource("1_lut")' },
+    };
+    const lut = { id: '1_lut', path: 'res://lut.png', type: 'Texture2D' };
+    const resolved = await resolve('SubResource("Environment_1")', [environment], [lut], {}, fake);
+    expect([resolved?.colorCorrection?.isOneDimensional, volumeRequests]).toEqual([true, []]);
   });
 
   it('loads no colour correction while the adjustments are off, as Godot reads none (edge case)', async () => {

@@ -166,3 +166,6 @@ export const TONEMAP_FLAG = {
   USE_8_BIT_DEBANDING: 1 << 5,
   CONVERT_TO_SRGB: 1 << 6,
 } as const;
+
+/** A side under this skips glow, auto exposure, DOF and adjustments (`renderer_scene_render_rd.cpp:466`). */
+export const POST_PROCESS_EFFECTS_MIN_SIZE = 8;

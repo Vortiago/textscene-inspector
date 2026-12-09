@@ -1,7 +1,7 @@
 ; One variable: an orthogonal Camera3D under near and far blur with automatic transitions. Godot reads
 ; the depth as linear for an orthogonal projection, so the blur follows the distance along the view and
-; not the perspective curve. The materials are unshaded so the light's view direction plays no part. No
-; other golden blurs through an orthogonal camera.
+; not the perspective curve. The materials are unshaded so the light's view direction plays no part.
+; bokehDof.test.ts checks the orthogonal flag. No other golden blurs through an orthogonal camera.
 [gd_scene format=3]
 
 [sub_resource type="CameraAttributesPractical" id="Attr_1"]

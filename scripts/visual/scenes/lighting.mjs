@@ -273,9 +273,9 @@ export const LIGHTING_SCENES = [
     file: 'unit-camera-attributes-dof-orthogonal.tscn',
     camera: 'Root/Camera3D',
   },
-  // The one variable: the project's box bokeh at Medium, from a Fixture project's project.godot.
+  // The variables: the project's box bokeh and Medium quality, from a Fixture project's project.godot.
   { name: 'dof-box', file: 'dof-box/unit-dof-box.tscn', camera: 'Root/Camera3D' },
-  // The one variable: the project's circle bokeh at High, from a Fixture project's project.godot.
+  // The variables: the project's circle bokeh and High quality, from a Fixture project's project.godot.
   { name: 'dof-circle', file: 'dof-circle/unit-dof-circle.tscn', camera: 'Root/Camera3D' },
   // A LightmapGI bake lights a box and the ground: a Static sun's light, its shadow and a red
   // bounce, all read from the atlas through UV2. The headers state why no other golden shows it.

@@ -1,17 +1,25 @@
 import * as THREE from 'three';
 import { GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
-import { int, sRGBTransferEOTF, varyingProperty, vec4, vertexIndex } from 'three/tsl';
+import {
+  int,
+  screenCoordinate,
+  screenSize,
+  sRGBTransferEOTF,
+  varyingProperty,
+  vec2,
+  vec4,
+  vertexIndex,
+} from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { NodeMaterial } from 'three/webgpu';
-import { fragCoord } from '../sky/transpileSky.js';
 import { readAsStored, readRowsReversed } from '../language/readAsStored.js';
 import { emitTemplateStage, programResources } from '../template/emitTemplate.js';
 import { ownTemplateStage } from '../template/link.js';
 import type { StageName } from '../template/stages.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
-import type { Vec3, Vec4 } from '../tslTypes.js';
+import type { Vec2, Vec3, Vec4 } from '../tslTypes.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
-import { levelTexturesOf } from '../uniforms/samplerNodes.js';
+import { levelTexturesOf, samplerNodeOf } from '../uniforms/samplerNodes.js';
 
 /** The name a draw binds glow level `level` by: `source_glow` itself for the first. */
 export const glowLevelName = (level: number) => (level === 0 ? 'source_glow' : `source_glow#${level}`);
@@ -34,8 +42,8 @@ export interface ToneMapVariant {
   readonly toneMapper: number;
   /** `params.glow_mode`, folded as a literal. */
   readonly glowMode: number;
-  /** `params.glow_levels`, each weight folded as a literal. */
-  readonly glowLevels: readonly number[];
+  /** A bit for each glow level weighed above `tonemap.glsl:380`'s epsilon: the rest fold as zero. */
+  readonly weighedGlowLevels: number;
 }
 
 // Literals, not Godot's push constants: SwiftShader runs each path a uniform flag skips.
@@ -46,7 +54,7 @@ const GLOW_WEIGHTS = 'params.glow_levels';
 const SPECIALISED_MEMBERS: ReadonlySet<string> = new Set([FLAGS, TONE_MAPPER, GLOW_MODE, GLOW_WEIGHTS]);
 
 /**
- * A number per variant but its glow weights, which `isSameGlow` compares, for the draw cache.
+ * A number per variant, for the draw cache.
  * @perFrame
  */
 export function toneMapVariantKey(variant: ToneMapVariant): number {
@@ -56,7 +64,8 @@ export function toneMapVariantKey(variant: ToneMapVariant): number {
     (Number(variant.isOpaque) << 2) |
     (Number(variant.isFrameTopFirst) << 3) |
     (Number(variant.isEncodedOnWrite) << 4);
-  return switches + 32 * (variant.flags + 256 * (variant.toneMapper + 8 * variant.glowMode));
+  const literals = variant.flags + 256 * (variant.toneMapper + 8 * variant.glowMode);
+  return switches + 32 * (literals + 256 * 8 * 8 * variant.weighedGlowLevels);
 }
 
 /** One draw of `tonemap.glsl`: its triangle, its push constants by `params.member`, and its samplers. */
@@ -64,18 +73,6 @@ export interface ToneMapDraw {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, NodeMaterial>;
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
   readonly textures: ReadonlyMap<string, TextureNode>;
-  /** The glow weights the draw folds. */
-  readonly glowLevels: readonly number[];
-}
-
-/**
- * Whether `draw` folds the glow weights of `variant`.
- * @perFrame
- */
-export function isSameGlow(draw: ToneMapDraw, variant: ToneMapVariant): boolean {
-  for (let level = 0; level < GLOW_LEVELS; level++)
-    if (draw.glowLevels[level] !== variant.glowLevels[level]) return false;
-  return true;
 }
 
 function definesOf({ usesBicubicGlow, usesOneDimensionalLut }: ToneMapVariant): string {
@@ -99,12 +96,14 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   resources.uniforms.presetSpecialisation(FLAGS, variant.flags);
   resources.uniforms.presetSpecialisation(TONE_MAPPER, variant.toneMapper);
   resources.uniforms.presetSpecialisation(GLOW_MODE, variant.glowMode);
-  variant.glowLevels.forEach((weight, level) =>
-    resources.uniforms.presetSpecialisation(`${GLOW_WEIGHTS}[${level}]`, weight)
-  );
+  for (let level = 0; level < GLOW_LEVELS; level++)
+    if (!(variant.weighedGlowLevels & (1 << level)))
+      resources.uniforms.presetSpecialisation(`${GLOW_WEIGHTS}[${level}]`, 0);
   levelTexturesOf(placeholderOf('texture2D'), GLOW_LEVELS).forEach((node, level) =>
     resources.textures.set(glowLevelName(level), node)
   );
+  const source = samplerNodeOf('flat', placeholderOf('texture2D'));
+  resources.textures.set('source_color', source);
   const uvInterp = varyingProperty('vec2', 'uv_interp') as unknown as Node;
   const vertex = emitTemplateStage(
     stage('vertex'),
@@ -118,8 +117,8 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   const fragment = emitTemplateStage(
     stage('fragment'),
     new Map([
-      ['uv_interp', uvInterp],
-      ['gl_FragCoord', fragCoord(false)],
+      ['uv_interp', pixelCentreUv(uvInterp, source)],
+      ['gl_FragCoord', topFirstFragCoord(source)],
     ]),
     { name: 'frag_color', type: 'vec4' },
     resources
@@ -150,8 +149,20 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
     mesh,
     uniforms: resources.uniforms.byName,
     textures: resources.textures,
-    glowLevels: [...variant.glowLevels],
   };
+}
+
+/** `uv_interp` at its texel's centre: the varying drifts 3e-5 texel and flips ties at `tonemap.glsl:585`. */
+function pixelCentreUv(uvInterp: Node, source: TextureNode): Node {
+  const size = vec2(source.size(int(0)) as unknown as Vec2);
+  return (uvInterp as unknown as Vec2).mul(size).floor().add(0.5).div(size) as unknown as Node;
+}
+
+/** Godot's `gl_FragCoord`, row 0 at the top of `source`: a replayed draw leaves three's screen size stale. */
+function topFirstFragCoord(source: TextureNode): Node {
+  const rowUp = screenSize.y.sub(screenCoordinate.y);
+  const height = vec2(source.size(int(0)) as unknown as Vec2).y;
+  return vec4(screenCoordinate.x, height.sub(rowUp), 0, 1) as unknown as Node;
 }
 
 /** The textures the chain draws: the glow, and the frame after a depth of field. */

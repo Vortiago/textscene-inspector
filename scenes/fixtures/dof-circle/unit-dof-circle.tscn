@@ -1,6 +1,7 @@
-; One variable: the project's circle bokeh at High quality, under near and far blur with automatic
+; The variables: the project's circle bokeh, and High quality, under near and far blur with automatic
 ; transitions. Godot gathers a circle in one pass at half size, with High's finest step, so the sparks
-; spread to discs. No other golden draws the circle shape.
+; spread to discs. bokehDof.test.ts checks the circle pass and High's step. No other golden draws the
+; circle shape or High quality.
 [gd_scene format=3]
 
 [sub_resource type="CameraAttributesPractical" id="Attr_1"]

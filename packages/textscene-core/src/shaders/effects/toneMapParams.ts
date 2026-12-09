@@ -6,7 +6,11 @@
  */
 
 import * as THREE from 'three';
-import { GlowBlendMode, TONEMAP_DEFAULT_GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
+import {
+  GLOW_LEVEL_WEIGHT_EPSILON,
+  GlowBlendMode,
+  TONEMAP_DEFAULT_GLOW_LEVELS,
+} from '../../godot/rendering/environment/glow.js';
 import { FORWARD_LUMINANCE_MULTIPLIER, TONEMAP_FLAG } from '../../godot/rendering/environment/toneMapping.js';
 
 /** `ToneMapper::TonemapSettings` (`tone_mapper.h:166-208`), its textures and view count left out. */
@@ -48,12 +52,20 @@ export function toneMapFlags(settings: ToneMapSettings): number {
   );
 }
 
+/** `params.glow_levels`. */
+const glowLevelsOf = (settings: ToneMapSettings) => settings.glow?.levels ?? TONEMAP_DEFAULT_GLOW_LEVELS;
+
 /**
- * `params.glow_levels`, which the tone map folds as literals.
+ * A bit for each glow level the tone map samples, as its weight passes `tonemap.glsl:380`.
  * @perFrame
  */
-export const toneMapGlowLevels = (settings: ToneMapSettings) =>
-  settings.glow?.levels ?? TONEMAP_DEFAULT_GLOW_LEVELS;
+export function toneMapWeighedGlowLevels(settings: ToneMapSettings): number {
+  const levels = glowLevelsOf(settings);
+  let weighed = 0;
+  for (let level = 0; level < levels.length; level++)
+    if (levels[level]! > GLOW_LEVEL_WEIGHT_EPSILON) weighed |= 1 << level;
+  return weighed;
+}
 
 /**
  * `params.glow_mode`, which the tone map folds as a literal.
@@ -71,6 +83,7 @@ export function toneMapParams(settings: ToneMapSettings): Record<string, unknown
     'params.glow_texture_size': new THREE.Vector2(...(glow?.textureSize ?? [0, 0])),
     'params.glow_intensity': glow?.intensity ?? 0.3,
     'params.glow_map_strength': glow?.mapStrength ?? 0,
+    'params.glow_levels': glowLevelsOf(settings),
     'params.exposure': settings.exposure,
     'params.white': settings.white,
     'params.auto_exposure_scale': autoExposureScale ?? 0.5,

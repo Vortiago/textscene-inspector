@@ -1,6 +1,7 @@
-; One variable: the project's box bokeh at Medium quality, under near and far blur with automatic
+; The variables: the project's box bokeh, and Medium quality, under near and far blur with automatic
 ; transitions. Godot blurs a box along two axes where a hexagon takes three, and Medium blurs at full
-; size where Low halves it, so the sparks spread to sharp squares. No other golden draws this shape.
+; size where Low halves it, so the sparks spread to sharp squares. bokehDof.test.ts checks the box
+; passes and Medium's full size. No other golden draws this shape or this quality.
 [gd_scene format=3]
 
 [sub_resource type="CameraAttributesPractical" id="Attr_1"]
