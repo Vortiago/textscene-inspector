@@ -150,7 +150,7 @@ function depthLevels({ linearDepth, downsample }: OcclusionBuffers): Map<string,
   return new Map(levels);
 }
 
-/** The gather of each slice, adaptive at Ultra after a base gather and its importance (`ss_effects.cpp:1150-1314`). */
+/** Each slice's gather, adaptive at Ultra after a base gather and its importance (`ss_effects.cpp:1150`). */
 function gatherSamples(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, inputs: OcclusionInputs): void {
   const shared = gatherValues(buffers, inputs);
   const isUnblurred = ssaoBlurModes(inputs.project.quality, inputs.project.blurPasses).length === 0;
@@ -209,10 +209,7 @@ function gatherSlices(
   }
 }
 
-/**
- * Ultra's importance map from the base gather, and the texture whose texel (0, 0) totals its adds into
- * `counter.sum`, which Godot resets after each frame (`ss_effects.cpp:1255-1311`, `:1423`).
- */
+/** Ultra's importance map, and the texel that totals its `counter.sum` (`ss_effects.cpp:1255-1311`). */
 function buildImportance(
   gl: THREE.WebGLRenderer,
   buffers: OcclusionBuffers,

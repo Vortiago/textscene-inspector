@@ -127,7 +127,7 @@ export class AdaptiveBuffers {
       new THREE.WebGLRenderTarget(half.width, half.height, { ...STORED, ...DEFAULT_SAMPLER, ...R8_UNORM });
     this.importance = importance();
     this.importancePong = importance();
-    // `compute_list_dispatch_threads` runs whole groups of 8, and each invocation adds, inside the map or not.
+    // Godot dispatches whole groups of 8, and every invocation adds, inside the map or not.
     const [width, height] = [Math.ceil(half.width / 8) * 8, Math.ceil(half.height / 8) * 8];
     this.counterAdds = new THREE.WebGLRenderTarget(width, height, {
       ...STORED,
