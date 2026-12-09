@@ -24,16 +24,8 @@ import {
   INSTANCE_FLAGS_NINEPATCH_H_MODE_SHIFT,
   INSTANCE_FLAGS_NINEPATCH_V_MODE_SHIFT,
   CANVAS_RECT_NINEPATCH_PIXEL_SIZE,
+  CANVAS_RECT,
 } from '../../godot/rendering/canvasRenderer.js';
-
-/** `RendererCanvasRender::CANVAS_RECT_*` (`renderer_canvas_render.h:41-49`). */
-export const CANVAS_RECT = {
-  REGION: 1,
-  FLIP_H: 4,
-  FLIP_V: 8,
-  TRANSPOSE: 16,
-  CLIP_UV: 32,
-} as const;
 
 /** `Item::CommandRect`: a rect of an item, in the item's pixels, with a texture region in texels. */
 export interface CanvasRectCommand {

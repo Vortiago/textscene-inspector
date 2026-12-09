@@ -9,6 +9,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
+import { FOLDABLE_CONTAINER_ARROW_THEME_NAME } from '../../../../godot/scene/foldableContainer.js';
 import { isTextWidthClipped } from '../../../../r3f/controls/native/text/textOverrun';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { defineShare, type ShareNode } from '../../../../r3f/controls/native/solveHandoff';
@@ -68,14 +69,6 @@ function titleArrow(folded: boolean, titlePosition: number, rtl: boolean): Folda
   if (folded) return rtl ? 'foldedMirrored' : 'folded';
   return titlePosition === FoldableContainerTitlePosition.BOTTOM ? 'expandedMirrored' : 'expanded';
 }
-
-/** The Theme item name of each arrow (`BIND_THEME_ITEM(Theme::DATA_TYPE_ICON, FoldableContainer, <name>)`, `foldable_container.cpp:588-591`). */
-export const FOLDABLE_CONTAINER_ARROW_THEME_NAME: Record<FoldableContainerArrow, string> = {
-  expanded: 'expanded_arrow',
-  expandedMirrored: 'expanded_arrow_mirrored',
-  folded: 'folded_arrow',
-  foldedMirrored: 'folded_arrow_mirrored',
-};
 
 /** The arrow slots that have a themed answer, for `controlSolverRegistry.registerTextureSlots`. */
 export const foldableContainerTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) => {

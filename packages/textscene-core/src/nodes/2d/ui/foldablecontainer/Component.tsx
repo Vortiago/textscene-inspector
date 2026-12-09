@@ -20,9 +20,9 @@ import type { Rect2 } from '../../../../godot/math/rect2';
 import {
   foldableContainerHSeparation,
   foldableContainerTitleShape,
-  FOLDABLE_CONTAINER_ARROW_THEME_NAME,
   type FoldableContainerArrow,
 } from './nativeSolver';
+import { FOLDABLE_CONTAINER_ARROW_THEME_NAME } from '../../../../godot/scene/foldableContainer.js';
 import { FOLDABLE_CONTAINER_ICONS } from '../../../../r3f/controls/native/themeIcons';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
 import { type FoldableContainerProperties } from './types';

@@ -9,7 +9,7 @@ import { packedArrayBody, packedArrayForms } from '../../godot/variant/variantPa
 import { parsePackedColorArray, parsePackedVector3Array } from '../shapes/packedArray';
 import { missingProbeDataField } from './probeData';
 import type { ProbeTetrahedra } from '../../godot/rendering/lightmapCapture';
-import { LIGHTMAP_GI_GIZMO_SH_COLOURS_PER_POINT } from '../../godot/editors/gizmoPlugins.js';
+import { LIGHTMAP_GI_DATA_SH_COLOURS_PER_PROBE } from '../../godot/scene/lightmapGiData.js';
 import { LIGHTMAP_GI_INDICES_PER_TETRAHEDRON } from '../../godot/scene/lightmapGi.js';
 
 /** The components of a Vector3 point, and of a colour. */
@@ -57,7 +57,7 @@ export function acceptedPointCount(probeData: string): number | null {
   const bspInts = elementCount(readBsp(probeData), INT32_FORMS, 1);
   if (pointCount === null || shColours === null || tetrahedraInts === null || bspInts === null) return null;
   const isWhole =
-    shColours === pointCount * LIGHTMAP_GI_GIZMO_SH_COLOURS_PER_POINT &&
+    shColours === pointCount * LIGHTMAP_GI_DATA_SH_COLOURS_PER_PROBE &&
     tetrahedraInts % LIGHTMAP_GI_INDICES_PER_TETRAHEDRON === 0 &&
     bspInts % BSP_NODE_INTS === 0;
   return isWhole ? pointCount : null;

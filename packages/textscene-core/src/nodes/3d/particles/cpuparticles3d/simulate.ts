@@ -109,7 +109,7 @@ import {
   PARTICLE_CUSTOM_OFFSET,
   writeTransformRows,
 } from '../../../shared/particles3d/particleBuffer';
-import { CPU_PARTICLES_3D_FLOATS_PER_PARTICLE } from '../../../../godot/scene/cpuParticles.js';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
 export interface ParticleSim3DInput {
   sim: CPUParticles3DSimulation;
@@ -793,11 +793,11 @@ function flattenZ(p: Particle): void {
 export function particleRows({ input, state }: SettledParticles): Float32Array {
   const { sim } = input;
   // The multimesh keeps the zeroed buffer `multimesh_allocate_data` gave it, every instance drawn.
-  if (!state) return new Float32Array(sim.amount * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE);
+  if (!state) return new Float32Array(sim.amount * PARTICLE_INSTANCE_FLOATS);
   const inverseEmission = inverseEmissionTransform(input.emissionTransform);
-  const rows = new Float32Array(state.particles.length * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE);
+  const rows = new Float32Array(state.particles.length * PARTICLE_INSTANCE_FLOATS);
   state.particles.forEach((p, index) => {
-    const at = index * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE;
+    const at = index * PARTICLE_INSTANCE_FLOATS;
     if (p.active) {
       const local = transform3DOf(p.basis, p.origin);
       writeTransformRows(rows, at, sim.localCoords ? local : multiplyTransform3D(inverseEmission, local));
@@ -823,11 +823,8 @@ export function particlesInDrawOrder(
   const sorted = new Float32Array(rows.length);
   order.forEach((index, slot) => {
     sorted.set(
-      rows.subarray(
-        index * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE,
-        (index + 1) * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE
-      ),
-      slot * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE
+      rows.subarray(index * PARTICLE_INSTANCE_FLOATS, (index + 1) * PARTICLE_INSTANCE_FLOATS),
+      slot * PARTICLE_INSTANCE_FLOATS
     );
   });
   return sorted;

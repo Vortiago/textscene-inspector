@@ -17,7 +17,7 @@ import { dot, normalize, type Float3 } from './float3';
 import { alignColumns, type AlignView, type Columns } from './instanceAlign';
 import { rowsInDrawOrder } from './instanceOrder';
 import type { SettledGpuParticles, TrailLayout } from './settle';
-import { CPU_PARTICLES_3D_FLOATS_PER_PARTICLE } from '../../../godot/scene/cpuParticles.js';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 
 export interface InstanceCopy {
   /** `amount` of the emitter. */
@@ -68,12 +68,9 @@ export function copyInstances(settled: SettledGpuParticles, request: InstanceCop
     const particle = order ? order[slot]! : slot;
     for (let section = 0; section < sections; section++) {
       const row = particle * sections + section;
-      const at = (slot * sections + section) * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE;
+      const at = (slot * sections + section) * PARTICLE_INSTANCE_FLOATS;
       copied.set(
-        settled.buffer.subarray(
-          row * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE,
-          (row + 1) * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE
-        ),
+        settled.buffer.subarray(row * PARTICLE_INSTANCE_FLOATS, (row + 1) * PARTICLE_INSTANCE_FLOATS),
         at
       );
       // Godot hides a row after every turn and move (`particles_copy.glsl:213`): 0 * -inf would be NaN.
@@ -163,7 +160,7 @@ function depthOf(
   keyRow: number
 ): (particle: number) => number {
   return (particle) => {
-    const at = (particle * sections + keyRow) * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE;
+    const at = (particle * sections + keyRow) * PARTICLE_INSTANCE_FLOATS;
     return direction[0] * buffer[at + 3]! + direction[1] * buffer[at + 7]! + direction[2] * buffer[at + 11]!;
   };
 }

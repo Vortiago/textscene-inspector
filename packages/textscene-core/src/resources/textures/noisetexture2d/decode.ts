@@ -5,32 +5,27 @@
  */
 
 import { noiseRefsOf } from '../noiseSources';
-import {
-  boolOr,
-  floatOr,
-  settableFloatOr,
-  settableIntOr,
-  type SetterRange,
-} from '../../../parser/valueParsers';
+import { boolOr, floatOr, settableFloatOr, settableIntOr } from '../../../parser/valueParsers';
 import type { NoiseTexture2DData } from './types';
 import {
+  NOISE_TEXTURE_2D_BLEND_SKIRT_RANGE,
   NOISE_TEXTURE_2D_DEFAULT_SIZE,
   NOISE_TEXTURE_2D_DEFAULT_BLEND_SKIRT,
+  NOISE_TEXTURE_2D_SIZE_RANGE,
 } from '../../../godot/scene/noiseTexture.js';
-
-/** `set_width` and `set_height` refuse an axis below 1 (`noise_texture_2d.cpp:243`, `:252`). */
-const SIZE_RANGE: SetterRange = { min: 1 };
-
-/** `set_seamless_blend_skirt` refuses a skirt outside 0 to 1 (`noise_texture_2d.cpp:309`). */
-const BLEND_SKIRT_RANGE: SetterRange = { min: 0, max: 1 };
 
 export function decodeNoiseTexture2D(properties: Record<string, string>): NoiseTexture2DData {
   return {
-    width: settableIntOr(properties.width, NOISE_TEXTURE_2D_DEFAULT_SIZE, SIZE_RANGE, 'NoiseTexture2D width'),
+    width: settableIntOr(
+      properties.width,
+      NOISE_TEXTURE_2D_DEFAULT_SIZE,
+      NOISE_TEXTURE_2D_SIZE_RANGE,
+      'NoiseTexture2D width'
+    ),
     height: settableIntOr(
       properties.height,
       NOISE_TEXTURE_2D_DEFAULT_SIZE,
-      SIZE_RANGE,
+      NOISE_TEXTURE_2D_SIZE_RANGE,
       'NoiseTexture2D height'
     ),
     invert: boolOr(properties.invert, false, 'NoiseTexture2D invert'),
@@ -39,7 +34,7 @@ export function decodeNoiseTexture2D(properties: Record<string, string>): NoiseT
     seamlessBlendSkirt: settableFloatOr(
       properties.seamless_blend_skirt,
       NOISE_TEXTURE_2D_DEFAULT_BLEND_SKIRT,
-      BLEND_SKIRT_RANGE,
+      NOISE_TEXTURE_2D_BLEND_SKIRT_RANGE,
       'NoiseTexture2D seamless_blend_skirt'
     ),
     asNormalMap: boolOr(properties.as_normal_map, false, 'NoiseTexture2D as_normal_map'),

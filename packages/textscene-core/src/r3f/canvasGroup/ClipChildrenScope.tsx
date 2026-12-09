@@ -16,7 +16,7 @@ import { registerCanvasGroup } from './canvasGroupPass';
 import type { CanvasGroupClip, CanvasGroupEntry } from './groupEntries';
 import { CanvasItemClipChildrenMode } from '../../godot/scene/canvasItem';
 import { useGroupFit } from './useGroupFit';
-import { CANVAS_GROUP_DEFAULT_CLEAR_MARGIN } from '../../godot/rendering/rendering';
+import { CANVAS_ITEM_GROUP_MODE_DEFAULT_CLEAR_MARGIN } from '../../godot/rendering/rendering';
 
 interface ClipChildrenScopeProps {
   /** The item's `clip_children`. */
@@ -101,7 +101,7 @@ function ClippingGroup({
     () => (isYSorted ? [] : behindRanges.filter((run) => run.size > 0).map((run) => keySpanOf(keyAt, run))),
     [isYSorted, behindRanges, keyAt]
   );
-  const fitRect = useGroupFit({ fitMargin: 0, clearMargin: CANVAS_GROUP_DEFAULT_CLEAR_MARGIN });
+  const fitRect = useGroupFit({ fitMargin: 0, clearMargin: CANVAS_ITEM_GROUP_MODE_DEFAULT_CLEAR_MARGIN });
   const fitCleared = useCallback<CanvasGroupEntry['fit']>(
     (drawn, frameClip) => fitRect(drawn, frameClip)?.cleared ?? null,
     [fitRect]

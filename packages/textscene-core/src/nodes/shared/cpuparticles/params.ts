@@ -67,6 +67,7 @@ function realLiteral(real: number): string {
 
 /** `amount` as the setter leaves it: it refuses a count below 1 (`cpu_particles_2d.cpp:68`, `cpu_particles_3d.cpp:72`). */
 export function parseParticleAmount(value: string | undefined, context: string): number {
+  // Godot's setter takes more. The previewer stops here: each particle costs a step and an instance.
   return Math.min(
     CPU_PARTICLES_AMOUNT_HINT_MAX,
     settableIntOr(value, CPU_PARTICLES_DEFAULT_AMOUNT, { min: 1 }, context)

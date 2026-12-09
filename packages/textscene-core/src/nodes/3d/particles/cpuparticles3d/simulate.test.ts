@@ -21,7 +21,7 @@ import type { Gradient } from '../../../../resources/textures/gradienttexture2d/
 import { GradientColorSpace, GradientInterpolationMode } from '../../../../godot/scene/gradientTexture';
 import { PARAM_SLOTS } from '../../../../godot/scene/cpuParticles';
 import { storedColor, storedReal } from '../../../../godot/math/real';
-import { CPU_PARTICLES_3D_FLOATS_PER_PARTICLE } from '../../../../godot/scene/cpuParticles.js';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
 /** A `Curve` as `Curve.add_point(position, left, right)` builds it, in the `real_t` the decoder stores. */
 function curveFrom(points: number[][]): Curve {
@@ -78,8 +78,8 @@ function oracleBuffer({ properties, parent, camera, curves, ramps }: OracleCase)
 /** The buffer as one array of 20 floats per particle, in draw order. */
 function rows(buffer: Float32Array): number[][] {
   const out: number[][] = [];
-  for (let at = 0; at < buffer.length; at += CPU_PARTICLES_3D_FLOATS_PER_PARTICLE)
-    out.push(Array.from(buffer.subarray(at, at + CPU_PARTICLES_3D_FLOATS_PER_PARTICLE)));
+  for (let at = 0; at < buffer.length; at += PARTICLE_INSTANCE_FLOATS)
+    out.push(Array.from(buffer.subarray(at, at + PARTICLE_INSTANCE_FLOATS)));
   return out;
 }
 

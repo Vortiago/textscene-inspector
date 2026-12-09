@@ -3,3 +3,6 @@ export const EDITOR_2D_BONE_WIDTH = 5;
 
 /** `editors/3d_gizmos/gizmo_settings/lightmap_gi_probe_size` (`editor_settings.cpp:909`). */
 export const EDITOR_LIGHTMAP_GI_PROBE_SIZE = 0.4;
+
+/** `gizmo_colors/instantiated`: a node the edited scene does not own (`editor_settings.cpp:879`). */
+export const EDITOR_GIZMO_INSTANTIATED_COLOR = { r: 0.7, g: 0.7, b: 0.7, a: 0.6 };

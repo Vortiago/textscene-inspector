@@ -22,8 +22,6 @@ import { Corner } from '../../../godot/math/corner';
 // vertices take `border_color_inner` and its outer ones `border_color`, and three
 // interpolates across each triangle as Godot's flat triangle array does.
 
-// `Corner` (math_defs.h:122), in the order a radius array keeps them.
-
 function sides(v: StyleBoxFlatData['borderWidth']): [number, number, number, number] {
   return [v.left, v.top, v.right, v.bottom];
 }

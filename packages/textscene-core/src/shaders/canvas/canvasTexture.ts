@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, type Rgba } from '../../godot/math/math.js';
+import { TEXTURE_STORAGE_DEFAULT_CANVAS_TEXTURE_SIZE } from '../../godot/rendering/textureStorage.js';
 import type { TextureFilterWord } from '../../godot/rendering/materials/textureFilter.js';
 import { sharedDefaultTexture } from '../uniforms/defaultTextures.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
@@ -103,12 +104,9 @@ function sizeOf(texture: THREE.Texture): { width: number; height: number } {
   return { width: image.width, height: image.height };
 }
 
-/** The default canvas texture has no diffuse map, so its size is 1 by 1 (`texture_storage.cpp:751-752`). */
-const DEFAULT_TEXTURE_SIZE = { width: 1, height: 1 };
-
 export const DEFAULT_TEXEL_SIZE: TexelSize = {
-  x: 1 / DEFAULT_TEXTURE_SIZE.width,
-  y: 1 / DEFAULT_TEXTURE_SIZE.height,
+  x: 1 / TEXTURE_STORAGE_DEFAULT_CANVAS_TEXTURE_SIZE.width,
+  y: 1 / TEXTURE_STORAGE_DEFAULT_CANVAS_TEXTURE_SIZE.height,
 };
 
 /** The members of `Params` a rect batch writes from its texture and its CanvasTexture's maps. */
@@ -184,7 +182,7 @@ export class CanvasTextureBinding {
       specular_texture: specular,
       atlas_texture: atlas,
     });
-    const size = texture ? sizeOf(color) : DEFAULT_TEXTURE_SIZE;
+    const size = texture ? sizeOf(color) : TEXTURE_STORAGE_DEFAULT_CANVAS_TEXTURE_SIZE;
     writeBindings(TEXTURE_BINDINGS, this.draw.uniforms, { ...size, maps, flips });
     for (const copies of this.copies.values()) copies.release(kept.get(copies) ?? []);
     // Nothing, not the default's size: a record with no texture reads the whole default texture.

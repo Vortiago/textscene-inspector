@@ -13,7 +13,7 @@ import { PARTICLE_CUSTOM_OFFSET } from '../../../shared/particles3d/particleBuff
 import { skinTrailGeometry } from '../../../shared/particles3d/skinTrails';
 import { sectionBones } from '../../../../resources/meshes/primitivemesh/rows';
 import { storedBoneWeight } from '../../../../godot/rendering/unorm16';
-import { CPU_PARTICLES_3D_FLOATS_PER_PARTICLE } from '../../../../godot/scene/cpuParticles.js';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 import { CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z } from '../../../../godot/scene/canvasItemMaterial.js';
 
 /** `gpu_particles_2d.cpp:616-674` with three's V up; every vertex is at y 0: the sections place rows. */
@@ -57,7 +57,7 @@ export function canvasTrailsGeometry(
   const uvs = trails.getAttribute('uv');
   const vertexCount = ribbon.getAttribute('position').count;
   for (let particle = 0; particle * vertexCount < positions.count; particle++) {
-    const head = particle * sections * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE;
+    const head = particle * sections * PARTICLE_INSTANCE_FLOATS;
     const cell = flipbookCell(
       flipbook,
       copies[head + PARTICLE_CUSTOM_OFFSET + CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z]!

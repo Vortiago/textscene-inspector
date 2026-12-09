@@ -26,10 +26,9 @@ import {
   GRAPH_EDIT_MINIMAP_PADDING,
   GRAPH_EDIT_MINIMAP_MIN_SIZE,
   GRAPH_EDIT_MINIMAP_DEFAULT_OPACITY,
-} from '../../../../godot/scene/graphEdit';
-
-/** `const Vector2 minimap_size = Vector2(240, 160)` (`graph_edit.cpp:3326`). */
-const GRAPH_EDIT_MINIMAP_DEFAULT_SIZE: Vector2 = { x: 240, y: 160 };
+  GRAPH_EDIT_MINIMAP_DEFAULT_SIZE,
+} from '../../../../godot/scene/graphEdit.js';
+import { GRAPH_FRAME_DEFAULT_TINT } from '../../../../godot/scene/graphFrame.js';
 
 /**
  * `GraphEdit::is_minimap_enabled` (`:2808-2810`): `minimap_button->is_pressed()`.
@@ -213,9 +212,6 @@ export interface MinimapElement extends GraphElementBox {
   /** `null` keeps the `node` box's own fill. */
   bgColor: Rgba | null;
 }
-
-/** `GraphFrame::tint_color`'s own default (`graph_frame.h:61`). */
-const GRAPH_FRAME_DEFAULT_TINT: Rgba = { r: 0.3, g: 0.3, b: 0.3, a: 0.75 };
 
 interface GraphEditElementView {
   bounds: GraphScrollBounds;

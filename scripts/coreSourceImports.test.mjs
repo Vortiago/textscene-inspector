@@ -35,6 +35,11 @@ describe('coreImportsOf', () => {
     expect(coreImportsOf(text)[0]?.names).toEqual(['A']);
   });
 
+  it('skips a rest element and unquotes a quoted key (edge case)', () => {
+    const text = "const { 'A': a, B, ...rest } = await import('../packages/textscene-core/src/godot/x.ts');";
+    expect(coreImportsOf(text)[0]?.names).toEqual(['A', 'B']);
+  });
+
   it('reads the members of a module a dynamic import binds', () => {
     const text = "const m = await import('../packages/textscene-core/src/godot/x.ts');\nm.A(m.B);";
     expect(coreImportsOf(text)[0]?.names).toEqual(['A', 'B']);

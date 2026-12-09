@@ -12,30 +12,7 @@ import {
   CONTROL_DEFAULT_ANCHORS,
   CONTROL_DEFAULT_OFFSETS,
 } from '../../godot/scene/control.js';
-
-/**
- * `Control::LayoutPreset` (0..15) → `[left, top, right, bottom]` anchors, from the
- * four per-edge `switch`es in `scene/gui/control.cpp::Control::set_anchors_preset`
- * (:1114-1229). `ANCHOR_BEGIN` = 0, `ANCHOR_END` = 1, and CENTER_* anchors at 0.5.
- */
-const PRESET_ANCHORS: Record<number, [number, number, number, number]> = {
-  0: [0, 0, 0, 0], // TOP_LEFT
-  1: [1, 0, 1, 0], // TOP_RIGHT
-  2: [0, 1, 0, 1], // BOTTOM_LEFT
-  3: [1, 1, 1, 1], // BOTTOM_RIGHT
-  4: [0, 0.5, 0, 0.5], // CENTER_LEFT
-  5: [0.5, 0, 0.5, 0], // CENTER_TOP
-  6: [1, 0.5, 1, 0.5], // CENTER_RIGHT
-  7: [0.5, 1, 0.5, 1], // CENTER_BOTTOM
-  8: [0.5, 0.5, 0.5, 0.5], // CENTER
-  9: [0, 0, 0, 1], // LEFT_WIDE
-  10: [0, 0, 1, 0], // TOP_WIDE
-  11: [1, 0, 1, 1], // RIGHT_WIDE
-  12: [0, 1, 1, 1], // BOTTOM_WIDE
-  13: [0.5, 0, 0.5, 1], // VCENTER_WIDE
-  14: [0, 0.5, 1, 0.5], // HCENTER_WIDE
-  15: [0, 0, 1, 1], // FULL_RECT
-};
+import { CONTROL_PRESET_ANCHORS } from '../../godot/scene/controlPreset.js';
 
 /**
  * Whether `Control::_set_anchors_layout_preset`, the setter bound to `anchors_preset`,
@@ -67,8 +44,8 @@ function resolveAnchors(p: ControlProperties): [number, number, number, number] 
   }
   // Out of 0..15 the default stays: `-1` returns early (`control.cpp:983-989`), and
   // `set_anchors_preset` refuses the rest (`ERR_FAIL_INDEX((int)p_preset, 16)`).
-  if (presetApplies(p) && p.anchorsPreset !== undefined && PRESET_ANCHORS[p.anchorsPreset]) {
-    return PRESET_ANCHORS[p.anchorsPreset]!;
+  if (presetApplies(p) && p.anchorsPreset !== undefined && CONTROL_PRESET_ANCHORS[p.anchorsPreset]) {
+    return CONTROL_PRESET_ANCHORS[p.anchorsPreset]!;
   }
   return [0, 0, 0, 0];
 }
@@ -104,7 +81,7 @@ function resolveOffsets(
   // These place a rect of the virtual minimum where the size floor places the
   // combined one, so they move a pixel only when an authored `grow_*`
   // contradicts the preset.
-  if (!presetApplies(p) || preset === undefined || !PRESET_ANCHORS[preset]) return authored;
+  if (!presetApplies(p) || preset === undefined || !CONTROL_PRESET_ANCHORS[preset]) return authored;
 
   // The `ADD_PROPERTY` order in control.cpp is the editor's save order, which
   // Godot's parser never enforces on a hand-edited file.
@@ -131,7 +108,7 @@ function presetDerivedOffsets(
   presetTimeMinimumSize: () => { x: number; y: number },
   sizeAtPresetTime: { x: number; y: number } = { x: 0, y: 0 }
 ): [number, number, number, number] {
-  const [al, at, ar, ab] = PRESET_ANCHORS[preset]!;
+  const [al, at, ar, ab] = CONTROL_PRESET_ANCHORS[preset]!;
   const size = MINSIZE_PRESETS.has(preset) ? presetTimeMinimumSize() : sizeAtPresetTime;
   // `0 - x`, not a unary minus: a zero-size begin edge stays +0, and -0 fails a
   // deep-equality assertion.
@@ -283,7 +260,7 @@ function applyAnchorsPreset(
   preset: number,
   presetTimeMinimumSize: () => { x: number; y: number }
 ): void {
-  const anchors = PRESET_ANCHORS[preset];
+  const anchors = CONTROL_PRESET_ANCHORS[preset];
   if (!anchors) return;
   // One resolve per event, as in `applyLayoutModePositionReset`.
   const minimumSize = presetTimeMinimumSize();
@@ -307,7 +284,7 @@ const OFFSET_KEY_SIDE: Record<string, number> = {
   offset_bottom: 3,
 };
 
-/** This property bag's per-side anchor/offset floats, indexed the same way `PRESET_ANCHORS` is. */
+/** This property bag's per-side anchor/offset floats, indexed the same way `CONTROL_PRESET_ANCHORS` is. */
 function anchorValue(p: ControlProperties, side: number): number | undefined {
   return [p.anchorLeft, p.anchorTop, p.anchorRight, p.anchorBottom][side];
 }

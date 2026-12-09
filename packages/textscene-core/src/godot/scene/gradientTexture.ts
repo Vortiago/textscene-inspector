@@ -1,5 +1,7 @@
 /** Godot 4.6.3's Gradient and gradient texture facts a scene's properties carry. */
 
+import type { Rgba } from '../math/math.js';
+
 /**
  * The largest axis a gradient texture's size setters accept. `GradientTexture2D::set_width` and
  * `set_height` refuse outside 1 to 16384 with `ERR_FAIL_COND_MSG` (`gradient_texture.cpp:324`,
@@ -40,3 +42,17 @@ export const GRADIENT_TEXTURE_1D_DEFAULT_WIDTH = 256;
 
 /** `width = 64` and `height = 64` (`gradient_texture.h:92-93`). */
 export const GRADIENT_TEXTURE_2D_DEFAULT_SIZE = 64;
+
+interface GradientPoint {
+  offset: number;
+  color: Rgba;
+}
+
+/** A `Point` that `resize` adds: offset 0 and `Color()` (`gradient.h:54-56`). */
+export const GRADIENT_ADDED_POINT: GradientPoint = { offset: 0, color: { r: 0, g: 0, b: 0, a: 1 } };
+
+/** `Gradient::Gradient()` (`gradient.cpp:35-42`). */
+export const GRADIENT_DEFAULT_POINTS: readonly GradientPoint[] = [
+  { offset: 0, color: { r: 0, g: 0, b: 0, a: 1 } },
+  { offset: 1, color: { r: 1, g: 1, b: 1, a: 1 } },
+];

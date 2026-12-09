@@ -104,7 +104,7 @@ export const ShadowCastingSetting = {
 export const SHADOW_CASTING_SETTING_NAMES = enumNamesByValue(ShadowCastingSetting);
 
 /** The default margin of `canvas_item_set_canvas_group_mode` (`rendering_server.h:1636`). */
-export const CANVAS_GROUP_DEFAULT_CLEAR_MARGIN = 5;
+export const CANVAS_ITEM_GROUP_MODE_DEFAULT_CLEAR_MARGIN = 5;
 
 /** `rendering/limits/time/time_rollover_secs` (`rendering_server.cpp:3700`). */
 export const DEFAULT_TIME_ROLLOVER_SECONDS = 3600;

@@ -72,5 +72,5 @@ export const CPU_PARTICLES_DEFAULT_AMOUNT = 8;
 /** The top of the `amount` hint, `1,1000000,1,exp` (`cpu_particles_2d.cpp:1491`). */
 export const CPU_PARTICLES_AMOUNT_HINT_MAX = 1_000_000;
 
-/** A 3×4 transform, a colour and the custom data (`cpu_particles_3d.cpp:1279-1312`). */
-export const CPU_PARTICLES_3D_FLOATS_PER_PARTICLE = 20;
+/** A particle instance: a 3×4 transform, a colour and custom data (`cpu_particles_3d.cpp:1279-1312`). */
+export const PARTICLE_INSTANCE_FLOATS = 20;

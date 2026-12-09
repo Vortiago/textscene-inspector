@@ -4,18 +4,19 @@
  */
 
 import { clamp } from '../../../godot/math/math';
-import type { Vector2 } from '../../../godot/math/vector';
+import { VECTOR2_ZERO } from '../../../godot/math/vector';
 import { boolOr, floatOr, intOr, vec2Or } from '../../../parser/valueParsers';
 import { type StyleBoxFlatData } from '../../../r3f/controls/native/styleBoxFlat';
 import { CORNER_DETAIL_MAX, CORNER_DETAIL_MIN } from '../../../godot/scene/defaultTheme/styleBoxes';
 import { colorOr } from '../../../utils/colorParser';
-import { STYLE_BOX_CONTENT_MARGIN_UNSET, STYLE_BOX_FLAT_AA_SIZE_MIN } from '../../../godot/scene/styleBox.js';
+import {
+  STYLE_BOX_CONTENT_MARGIN_UNSET,
+  STYLE_BOX_FLAT_AA_SIZE_MIN,
+  STYLE_BOX_FLAT_DEFAULT_BG_COLOR,
+  STYLE_BOX_FLAT_DEFAULT_BORDER_COLOR,
+  STYLE_BOX_FLAT_DEFAULT_SHADOW_COLOR,
+} from '../../../godot/scene/styleBox.js';
 
-// An absent StyleBoxFlat key takes Godot's default (`r3f/controls/native/styleBoxFlat.ts` cites each field).
-const DEFAULT_BG_COLOR = { r: 0.6, g: 0.6, b: 0.6, a: 1 }; // style_box_flat.h:38
-const DEFAULT_BORDER_COLOR = { r: 0.8, g: 0.8, b: 0.8, a: 1 }; // style_box_flat.h:40
-const DEFAULT_SHADOW_COLOR = { r: 0, g: 0, b: 0, a: 0.6 }; // style_box_flat.h:39
-const ZERO_VECTOR2: Vector2 = { x: 0, y: 0 }; // `skew`/`shadow_offset` (style_box_flat.h:48,53)
 const TRANSPARENT = { r: 0, g: 0, b: 0, a: 0 };
 
 const CONTEXT = 'StyleBoxFlat';
@@ -63,10 +64,10 @@ export function neutralStyleBox(contentMargin: StyleBoxFlatData['contentMargin']
     antiAliased: false,
     aaSize: 1,
     cornerDetail: 1,
-    skew: ZERO_VECTOR2,
+    skew: VECTOR2_ZERO,
     shadowColor: TRANSPARENT,
     shadowSize: 0,
-    shadowOffset: ZERO_VECTOR2,
+    shadowOffset: VECTOR2_ZERO,
   };
 }
 
@@ -107,8 +108,8 @@ function decodeFlat(data: Record<string, string>): StyleBoxFlatData {
   };
 
   return {
-    bgColor: colorOr(data.bg_color, DEFAULT_BG_COLOR),
-    borderColor: colorOr(data.border_color, DEFAULT_BORDER_COLOR),
+    bgColor: colorOr(data.bg_color, STYLE_BOX_FLAT_DEFAULT_BG_COLOR),
+    borderColor: colorOr(data.border_color, STYLE_BOX_FLAT_DEFAULT_BORDER_COLOR),
     borderWidth,
     cornerRadius: {
       topLeft: intOr(data.corner_radius_top_left, 0, CONTEXT),
@@ -131,9 +132,9 @@ function decodeFlat(data: Record<string, string>): StyleBoxFlatData {
     antiAliased: boolOr(data.anti_aliasing, true, CONTEXT),
     aaSize: clamp(floatOr(data.anti_aliasing_size, 1, CONTEXT), STYLE_BOX_FLAT_AA_SIZE_MIN, AA_SIZE_MAX),
     cornerDetail: clamp(intOr(data.corner_detail, 8, CONTEXT), CORNER_DETAIL_MIN, CORNER_DETAIL_MAX),
-    skew: vec2Or(data.skew, ZERO_VECTOR2, `${CONTEXT} skew`),
-    shadowColor: colorOr(data.shadow_color, DEFAULT_SHADOW_COLOR),
+    skew: vec2Or(data.skew, VECTOR2_ZERO, `${CONTEXT} skew`),
+    shadowColor: colorOr(data.shadow_color, STYLE_BOX_FLAT_DEFAULT_SHADOW_COLOR),
     shadowSize: intOr(data.shadow_size, 0, CONTEXT),
-    shadowOffset: vec2Or(data.shadow_offset, ZERO_VECTOR2, `${CONTEXT} shadow_offset`),
+    shadowOffset: vec2Or(data.shadow_offset, VECTOR2_ZERO, `${CONTEXT} shadow_offset`),
   };
 }

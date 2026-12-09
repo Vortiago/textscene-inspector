@@ -13,7 +13,10 @@
 import { isEqualApprox, isZeroApprox, clamp, type Rgba } from '../math/math.js';
 import { normalizedVector2, type Vector2 } from '../math/vector.js';
 
-/** The thickness of a `draw_line` without a width (`renderer_canvas_cull.cpp:754-763`). */
+/**
+ * The thickness of a `draw_line` without a width (`renderer_canvas_cull.cpp:754-763`).
+ * @canonical The thickness of a `draw_line` without a width: one hairline pixel
+ */
 export const CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX = 1;
 
 /** `canvas_item_add_ellipse`'s fixed fan (`renderer_canvas_cull.cpp:1436`). */

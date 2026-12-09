@@ -1,3 +1,4 @@
+import { SHADER_PREPROCESSOR_RENDERERS } from '../../godot/rendering/shaderLanguage.js';
 import { decodersOf, type ShaderDecoders } from './decoders.js';
 import { stripComments, type StrippedCode } from './commentRemover.js';
 import { conditionRefusal, isConditionTrue } from './conditions.js';
@@ -8,7 +9,7 @@ import { PreprocessedOutput } from './preprocessedOutput.js';
 import { END, isCharEnd, isCharSpace } from './preprocessorChars.js';
 import { type Define, Defines, expandMacros } from './macros.js';
 import { PreprocessorError } from './preprocessorError.js';
-import type { Renderer, RenderingMethod } from './renderingMethod.js';
+import type { RenderingMethod } from './renderingMethod.js';
 import { SHADER_PREPROCESSOR_INCLUDE_DEPTH_AT_MOST } from '../../godot/rendering/shaderLanguage.js';
 
 /** `path` is the loaded resource's path, which marks the include and keeps it from loading twice. */
@@ -25,17 +26,12 @@ export interface PreprocessOptions {
   readonly decoders?: ShaderDecoders;
 }
 
-/** shader_preprocessor.cpp:1353 */
-const RENDERERS: Readonly<Record<Renderer, string>> = {
-  gl_compatibility: '0',
-  mobile: '1',
-  forward_plus: '2',
-};
-
 /** Any method but Forward+ and Mobile is compatibility here (`shader_preprocessor.cpp:1352-1358`). */
 function currentRenderer(method: RenderingMethod): string {
-  if (method === 'forward_plus') return RENDERERS.forward_plus;
-  return method === 'mobile' ? RENDERERS.mobile : RENDERERS.gl_compatibility;
+  if (method === 'forward_plus') return SHADER_PREPROCESSOR_RENDERERS.forward_plus;
+  return method === 'mobile'
+    ? SHADER_PREPROCESSOR_RENDERERS.mobile
+    : SHADER_PREPROCESSOR_RENDERERS.gl_compatibility;
 }
 
 interface Branch {
@@ -66,9 +62,9 @@ export function preprocess(code: string, options: PreprocessOptions = {}): strin
   const state: State = {
     defines: new Defines([
       ['CURRENT_RENDERER', builtIn(renderer)],
-      ['RENDERER_COMPATIBILITY', builtIn(RENDERERS.gl_compatibility)],
-      ['RENDERER_MOBILE', builtIn(RENDERERS.mobile)],
-      ['RENDERER_FORWARD_PLUS', builtIn(RENDERERS.forward_plus)],
+      ['RENDERER_COMPATIBILITY', builtIn(SHADER_PREPROCESSOR_RENDERERS.gl_compatibility)],
+      ['RENDERER_MOBILE', builtIn(SHADER_PREPROCESSOR_RENDERERS.mobile)],
+      ['RENDERER_FORWARD_PLUS', builtIn(SHADER_PREPROCESSOR_RENDERERS.forward_plus)],
     ]),
     host: utilityHost((path) => readInclude(path) !== undefined, decodersOf(options.decoders)),
     currentBranch: undefined,

@@ -34,7 +34,11 @@ import { CULL_SIDES } from '../pipeline/cullSide.js';
 import { sizesPoints } from '../template/devicePoints.js';
 import type { Renderer } from '../preprocessor/renderingMethod.js';
 import { applyGodotStencil, type StencilTest } from '../pipeline/stencilState.js';
-import { DEPTH_MATERIAL_EXCLUDED_FLAGS } from '../../godot/rendering/forwardClustered.js';
+import {
+  DEPTH_MATERIAL_EXCLUDED_FLAGS,
+  SCENE_SHADER_FORWARD_CLUSTERED_MODE_FLAGS,
+  SCENE_SHADER_FORWARD_CLUSTERED_WRITE_FLAGS,
+} from '../../godot/rendering/forwardClustered.js';
 
 /** `depth_test_disabled` is a material flag beside the DEFAULT and INVERTED depth test. */
 type DepthTest = 'enabled' | 'disabled' | 'inverted';
@@ -93,23 +97,6 @@ const ALPHA_ANTIALIASING_OF = byWord(ALPHA_TO_COVERAGE_MODES);
 
 /** A flag of {@link DEPTH_FLAGS}, by Godot's name. */
 export type DepthFlag = (typeof DEPTH_MATERIAL_EXCLUDED_FLAGS)[number];
-
-/** The render mode behind each flag that one sets (`scene_shader_forward_clustered.cpp:119-128`). */
-const MODE_FLAGS: Readonly<Record<string, DepthFlag>> = {
-  particle_trails: 'uses_particle_trails',
-  depth_prepass_alpha: 'uses_depth_prepass_alpha',
-  world_vertex_coords: 'uses_world_coordinates',
-  wireframe: 'wireframe',
-};
-
-/** The built-in whose write sets each flag (`scene_shader_forward_clustered.cpp:148-152`). */
-const WRITE_FLAGS: Readonly<Record<string, DepthFlag>> = {
-  MODELVIEW_MATRIX: 'writes_modelview_or_projection',
-  PROJECTION_MATRIX: 'writes_modelview_or_projection',
-  VERTEX: 'uses_vertex',
-  POSITION: 'uses_position',
-  Z_CLIP_SCALE: 'uses_z_clip_scale',
-};
 
 const STENCIL_FLAGS = byWord(STENCIL_FLAG_WORDS);
 const STENCIL_COMPARES = byWord(STENCIL_COMPARE_WORDS);
@@ -191,8 +178,8 @@ function depthFlags(
     stencil_enabled: sources.usesStencil,
   };
   return new Set<DepthFlag>([
-    ...modes.flatMap((mode) => MODE_FLAGS[mode] ?? []),
-    ...[...written].flatMap((name) => WRITE_FLAGS[name] ?? []),
+    ...modes.flatMap((mode) => SCENE_SHADER_FORWARD_CLUSTERED_MODE_FLAGS[mode] ?? []),
+    ...[...written].flatMap((name) => SCENE_SHADER_FORWARD_CLUSTERED_WRITE_FLAGS[name] ?? []),
     ...DEPTH_MATERIAL_EXCLUDED_FLAGS.filter((flag) => isSet[flag]),
   ]);
 }

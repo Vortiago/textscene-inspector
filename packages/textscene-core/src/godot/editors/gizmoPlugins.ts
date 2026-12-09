@@ -7,9 +7,6 @@ export const LIGHTMAP_GI_GIZMO_LINE_ALPHA = 0.1;
 /** The sphere's grid (`lightmap_gi_gizmo_plugin.cpp:128-129`). */
 export const LIGHTMAP_GI_GIZMO_SPHERE_STACKS = 8;
 
-/** The spherical harmonics colours a probe stores (`lightmap_gi_gizmo_plugin.cpp:97-100`). */
-export const LIGHTMAP_GI_GIZMO_SH_COLOURS_PER_POINT = 9;
-
 /** The alpha of `reflection_internal_material` (`reflection_probe_gizmo_plugin.cpp:46`). */
 export const REFLECTION_PROBE_GIZMO_INTERNAL_LINES_ALPHA = 0.5;
 

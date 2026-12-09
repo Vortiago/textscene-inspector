@@ -8,7 +8,12 @@ const CORE_SOURCE = /textscene-core\/src\//;
 
 /** The binding names a destructuring pattern takes from a module. */
 function patternNames(pattern) {
-  return pattern.elements.map((element) => (element.propertyName ?? element.name).getText());
+  return pattern.elements
+    .filter((element) => !element.dotDotDotToken)
+    .map((element) => {
+      const key = element.propertyName ?? element.name;
+      return ts.isStringLiteral(key) || ts.isIdentifier(key) ? key.text : key.getText();
+    });
 }
 
 /** The `.Name` reads of `identifier` in `source`. */

@@ -1,3 +1,4 @@
+import { BASE_MATERIAL_3D_TEXTURE_PARAMETERS } from '../../godot/scene/baseMaterial3D.js';
 import { clamp, cMax } from '../../godot/math/math.js';
 import { TextureChannel, textureChannelMask } from '../../godot/rendering/materials/textureChannel.js';
 import {
@@ -118,32 +119,11 @@ const RENAMED: readonly (readonly [string, string])[] = Object.entries({
 
 const COPIED = [...SAME_NAME.map((name) => [name, name] as const), ...RENAMED];
 
-/** The texture parameters (`material.cpp:645`), by the property that holds each texture. */
-const TEXTURE_PARAMETERS: Readonly<Record<string, string>> = {
-  albedo_texture: 'texture_albedo',
-  metallic_texture: 'texture_metallic',
-  roughness_texture: 'texture_roughness',
-  emission_texture: 'texture_emission',
-  normal_texture: 'texture_normal',
-  bent_normal_texture: 'texture_bent_normal',
-  rim_texture: 'texture_rim',
-  clearcoat_texture: 'texture_clearcoat',
-  anisotropy_flowmap: 'texture_flowmap',
-  ao_texture: 'texture_ambient_occlusion',
-  heightmap_texture: 'texture_heightmap',
-  subsurf_scatter_texture: 'texture_subsurface_scattering',
-  subsurf_scatter_transmittance_texture: 'texture_subsurface_transmittance',
-  backlight_texture: 'texture_backlight',
-  refraction_texture: 'texture_refraction',
-  detail_mask: 'texture_detail_mask',
-  detail_albedo: 'texture_detail_albedo',
-  detail_normal: 'texture_detail_normal',
-  orm_texture: 'texture_orm',
-};
-
 /** The sampler parameter of the texture property `property`, or nothing for any other property. */
 export const textureParameterOf = (property: string): string | undefined =>
-  Object.hasOwn(TEXTURE_PARAMETERS, property) ? TEXTURE_PARAMETERS[property] : undefined;
+  Object.hasOwn(BASE_MATERIAL_3D_TEXTURE_PARAMETERS, property)
+    ? BASE_MATERIAL_3D_TEXTURE_PARAMETERS[property]
+    : undefined;
 
 /** The parameters Godot's setters write as a `Color` (`material.cpp:2151-2328`). */
 const COLOR_PARAMETERS: ReadonlySet<string> = new Set([

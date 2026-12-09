@@ -1,3 +1,4 @@
+import { RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS } from '../../../godot/rendering/rasterizerSceneGles3.js';
 import { dot, max, normalize, uint, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import {
@@ -13,14 +14,6 @@ import type { DirectionalLight, DirectionalShadow } from '../directionalLights.j
 import type { ColourPasses } from '../spatialTemplate.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import { addedPassFogDefines } from './compatibilityFog.js';
-
-/** The flags of a directional light pass (`rasterizer_scene_gles3.cpp:3482-3519`), as one value's bits. */
-const PASS_FLAGS: Readonly<Record<string, number>> = {
-  USE_ADDITIVE_LIGHTING: 1,
-  LIGHT_USE_PSSM2: 2,
-  LIGHT_USE_PSSM4: 4,
-  LIGHT_USE_PSSM_BLEND: 8,
-};
 
 /** A pass after the first lights one sun and nothing else (`rasterizer_scene_gles3.cpp:3453-3460`). */
 const ADDED_PASS_DEFINES = [
@@ -73,21 +66,27 @@ export function specialiseDirectionalPasses(
 function flagsOf(shadow: DirectionalShadow): number {
   const splits = splitFlagOf(shadow);
   return (
-    PASS_FLAGS.USE_ADDITIVE_LIGHTING! | splits | (shadow.blendSplits ? PASS_FLAGS.LIGHT_USE_PSSM_BLEND! : 0)
+    RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS.USE_ADDITIVE_LIGHTING! |
+    splits |
+    (shadow.blendSplits ? RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS.LIGHT_USE_PSSM_BLEND! : 0)
   );
 }
 
 /** The split mode Godot reads back from the split ends (`rasterizer_scene_gles3.cpp:3506-3512`). */
 function splitFlagOf({ splitEnds }: DirectionalShadow): number {
   if (splitEnds[0] === splitEnds[1]) return 0;
-  return splitEnds[1] === splitEnds[2] ? PASS_FLAGS.LIGHT_USE_PSSM2! : PASS_FLAGS.LIGHT_USE_PSSM4!;
+  return splitEnds[1] === splitEnds[2]
+    ? RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS.LIGHT_USE_PSSM2!
+    : RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS.LIGHT_USE_PSSM4!;
 }
 
 const flagsOfPass = (specialisations: ReadonlyMap<string, Specialisation>, pass: number) =>
   Number(specialisations.get(passName(pass))?.value ?? 0);
 
 function flagDefines(flags: number): string {
-  const set = Object.keys(PASS_FLAGS).filter((name) => (flags & PASS_FLAGS[name]!) !== 0);
+  const set = Object.keys(RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS).filter(
+    (name) => (flags & RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS[name]!) !== 0
+  );
   return DIRECTIONAL_SOFT_SHADOW_DEFAULT_FILTER_DEFINE + set.map((name) => `#define ${name}\n`).join('');
 }
 

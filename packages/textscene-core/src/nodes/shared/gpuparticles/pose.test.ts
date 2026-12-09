@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readTransformColumn } from '../particles3d/particleBuffer';
 import type { GpuParticle } from './particle';
 import { poseOfElements } from './pose';
-import { CPU_PARTICLES_3D_FLOATS_PER_PARTICLE } from '../../../godot/scene/cpuParticles.js';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 
 const IDLE_PARTICLE: GpuParticle = {
   active: false,
@@ -36,7 +36,7 @@ const poseOf = (elements: GpuParticle[], layout: typeof LAYOUT | null = LAYOUT) 
 const ORIGIN_COLUMN = 3;
 
 const originAt = (buffer: Float32Array, row: number) =>
-  readTransformColumn(buffer, row * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE, ORIGIN_COLUMN);
+  readTransformColumn(buffer, row * PARTICLE_INSTANCE_FLOATS, ORIGIN_COLUMN);
 
 describe('poseOfElements', () => {
   it('gives a live particle a row for each section, in section order', () => {
@@ -61,7 +61,7 @@ describe('poseOfElements', () => {
       element('active', 6),
     ]);
 
-    expect([buffer.length, Array.from(indices)]).toEqual([3 * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE, [1]]);
+    expect([buffer.length, Array.from(indices)]).toEqual([3 * PARTICLE_INSTANCE_FLOATS, [1]]);
   });
 
   it('gives each element a row of its own without a trail', () => {
@@ -70,6 +70,6 @@ describe('poseOfElements', () => {
       null
     );
 
-    expect([buffer.length, Array.from(indices)]).toEqual([2 * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE, [0, 2]]);
+    expect([buffer.length, Array.from(indices)]).toEqual([2 * PARTICLE_INSTANCE_FLOATS, [0, 2]]);
   });
 });

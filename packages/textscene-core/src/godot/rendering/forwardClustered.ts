@@ -40,3 +40,27 @@ export const DEPTH_MATERIAL_EXCLUDED_FLAGS = [
   'uses_z_clip_scale',
   'stencil_enabled',
 ] as const;
+
+/** The roughness range over which the scene fades a reflection out (`scene_forward_clustered.glsl:2204`). */
+export const SSR_ROUGHNESS_FADE = { start: 0.6, end: 0.7 } as const;
+
+type DepthMaterialExcludedFlag = (typeof DEPTH_MATERIAL_EXCLUDED_FLAGS)[number];
+
+/** The render mode behind each flag that one sets (`scene_shader_forward_clustered.cpp:119-128`). */
+export const SCENE_SHADER_FORWARD_CLUSTERED_MODE_FLAGS: Readonly<Record<string, DepthMaterialExcludedFlag>> =
+  {
+    particle_trails: 'uses_particle_trails',
+    depth_prepass_alpha: 'uses_depth_prepass_alpha',
+    world_vertex_coords: 'uses_world_coordinates',
+    wireframe: 'wireframe',
+  };
+
+/** The built-in whose write sets each flag (`scene_shader_forward_clustered.cpp:148-152`). */
+export const SCENE_SHADER_FORWARD_CLUSTERED_WRITE_FLAGS: Readonly<Record<string, DepthMaterialExcludedFlag>> =
+  {
+    MODELVIEW_MATRIX: 'writes_modelview_or_projection',
+    PROJECTION_MATRIX: 'writes_modelview_or_projection',
+    VERTEX: 'uses_vertex',
+    POSITION: 'uses_position',
+    Z_CLIP_SCALE: 'uses_z_clip_scale',
+  };

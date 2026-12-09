@@ -65,3 +65,38 @@ export const PROXIMITY_FADE_DISTANCE_MIN = 0.01;
 
 /** The parameter `set_texture` gives the albedo texture's size (`material.cpp:2545`). */
 export const ALBEDO_TEXTURE_SIZE_PARAMETER = 'albedo_texture_size';
+
+/** Whether each texture slot's sampler carries `source_color` (`material.cpp:969`, `:1066`, `:1137`). */
+export const BASE_MATERIAL_3D_SLOT_READS_SOURCE_COLOR = {
+  albedo_texture: true,
+  emission_texture: true,
+  normal_texture: false,
+  roughness_texture: false,
+  metallic_texture: false,
+  ao_texture: false,
+  heightmap_texture: false,
+  anisotropy_flowmap: false,
+} as const;
+
+/** The texture parameters (`material.cpp:645`), by the property that holds each texture. */
+export const BASE_MATERIAL_3D_TEXTURE_PARAMETERS: Readonly<Record<string, string>> = {
+  albedo_texture: 'texture_albedo',
+  metallic_texture: 'texture_metallic',
+  roughness_texture: 'texture_roughness',
+  emission_texture: 'texture_emission',
+  normal_texture: 'texture_normal',
+  bent_normal_texture: 'texture_bent_normal',
+  rim_texture: 'texture_rim',
+  clearcoat_texture: 'texture_clearcoat',
+  anisotropy_flowmap: 'texture_flowmap',
+  ao_texture: 'texture_ambient_occlusion',
+  heightmap_texture: 'texture_heightmap',
+  subsurf_scatter_texture: 'texture_subsurface_scattering',
+  subsurf_scatter_transmittance_texture: 'texture_subsurface_transmittance',
+  backlight_texture: 'texture_backlight',
+  refraction_texture: 'texture_refraction',
+  detail_mask: 'texture_detail_mask',
+  detail_albedo: 'texture_detail_albedo',
+  detail_normal: 'texture_detail_normal',
+  orm_texture: 'texture_orm',
+};

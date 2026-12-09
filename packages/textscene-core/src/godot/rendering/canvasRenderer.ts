@@ -79,3 +79,12 @@ export const CANVAS_SHADER_VARIANTS = [
   'attributes',
   'attributes_points',
 ] as const;
+
+/** `RendererCanvasRender::CANVAS_RECT_*` (`renderer_canvas_render.h:41-49`). */
+export const CANVAS_RECT = {
+  REGION: 1,
+  FLIP_H: 4,
+  FLIP_V: 8,
+  TRANSPOSE: 16,
+  CLIP_UV: 32,
+} as const;

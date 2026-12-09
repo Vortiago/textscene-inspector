@@ -9,3 +9,10 @@ export const RICH_TEXT_LABEL_DEFAULT_BULLET = '•';
 
 /** `tab_size`'s default (`rich_text_label.h:575`). */
 export const RICH_TEXT_LABEL_DEFAULT_TAB_SIZE = 4;
+
+/** The font size item of each styled run, read with no fallback to `normal_font_size` (`:3257,3270,3283`). */
+export const RICH_TEXT_LABEL_STYLE_FONT_SIZE_KEYS = {
+  boldItalic: 'bold_italics_font_size',
+  bold: 'bold_font_size',
+  italic: 'italics_font_size',
+} as const;

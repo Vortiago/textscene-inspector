@@ -1,3 +1,5 @@
+import type { Vector2 } from '../math/vector.js';
+
 /** `Rect2(x - 1, y - 1, 3, 3)` (`graph_edit.cpp:1945,1957`). */
 export const GRAPH_EDIT_GRID_DOT_SIZE_PX = 3;
 
@@ -36,3 +38,9 @@ export const GRAPH_EDIT_SCROLL_BAR_MIN = -10000;
 
 /** The constructor's `set_max(10000)` on both bars (`graph_edit.cpp:3219,3222`). */
 export const GRAPH_EDIT_SCROLL_BAR_MAX = 10000;
+
+/** `GRID_MIN_SNAPPING_DISTANCE` and `GRID_MAX_SNAPPING_DISTANCE` (`graph_edit.cpp:57-58`). */
+export const GRAPH_EDIT_SNAPPING_RANGE = { minValue: 2, maxValue: 100, step: 1 };
+
+/** `const Vector2 minimap_size = Vector2(240, 160)` (`graph_edit.cpp:3326`). */
+export const GRAPH_EDIT_MINIMAP_DEFAULT_SIZE: Vector2 = { x: 240, y: 160 };

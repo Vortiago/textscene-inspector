@@ -12,5 +12,8 @@ export const AxisFlag = {
   Z: 4,
 } as const;
 
-/** `TransformFlag::ALL` and `AxisFlag::ALL`, all three bits (`copy_transform_modifier_3d.h:40-49`). */
-export const COPY_TRANSFORM_ALL_FLAGS = 7;
+/** `TRANSFORM_FLAG_ALL` (`copy_transform_modifier_3d.h:43`). */
+export const TRANSFORM_FLAG_ALL = TransformFlag.POSITION | TransformFlag.ROTATION | TransformFlag.SCALE;
+
+/** `AXIS_FLAG_ALL` (`copy_transform_modifier_3d.h:50`). */
+export const AXIS_FLAG_ALL = AxisFlag.X | AxisFlag.Y | AxisFlag.Z;

@@ -6,7 +6,7 @@ import {
 } from '../particles3d/particleBuffer';
 import type { GpuParticle } from './particle';
 import type { SettledGpuParticles, TrailLayout } from './settle';
-import { CPU_PARTICLES_3D_FLOATS_PER_PARTICLE } from '../../../godot/scene/cpuParticles.js';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 
 export interface ElementPose {
   /** The system phase after the last step. */
@@ -29,23 +29,23 @@ export function poseOfElements(elements: readonly GpuParticle[], pose: ElementPo
   const heads = Array.from({ length: Math.floor(elements.length / sections) }, (_, index) => index).filter(
     (index) => elements[index * sections]!.active
   );
-  const buffer = new Float32Array(heads.length * sections * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE);
+  const buffer = new Float32Array(heads.length * sections * PARTICLE_INSTANCE_FLOATS);
   const velocity = new Float32Array(heads.length * sections * 3);
   heads.forEach((index, order) => {
     for (let section = 0; section < sections; section++) {
       const row = order * sections + section;
       const element = elements[index * sections + section]!;
       if (element.active || element.isTrailed) writeRow(buffer, velocity, row, element);
-      else writeTransformRows(buffer, row * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE, HIDDEN);
+      else writeTransformRows(buffer, row * PARTICLE_INSTANCE_FLOATS, HIDDEN);
     }
   });
   return { buffer, velocity, trail: pose.layout, indices: Int32Array.from(heads), phase: pose.phase };
 }
 
 function writeRow(buffer: Float32Array, velocity: Float32Array, row: number, particle: GpuParticle): void {
-  writeTransformRows(buffer, row * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE, transformOf(particle));
-  buffer.set(particle.color, row * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE + PARTICLE_COLOR_OFFSET);
-  buffer.set(particle.custom, row * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE + PARTICLE_CUSTOM_OFFSET);
+  writeTransformRows(buffer, row * PARTICLE_INSTANCE_FLOATS, transformOf(particle));
+  buffer.set(particle.color, row * PARTICLE_INSTANCE_FLOATS + PARTICLE_COLOR_OFFSET);
+  buffer.set(particle.custom, row * PARTICLE_INSTANCE_FLOATS + PARTICLE_CUSTOM_OFFSET);
   velocity.set(particle.velocity, row * 3);
 }
 

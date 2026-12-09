@@ -9,6 +9,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
+import { RICH_TEXT_LABEL_STYLE_FONT_SIZE_KEYS } from '../../../../godot/scene/richTextLabel.js';
 import type { TscnNode } from '../../../../parser/types';
 import { perObject } from '@textscene/utils/perObject';
 import type {
@@ -410,24 +411,7 @@ export interface StyledTextRun {
   image?: ResolvedImageRun;
 }
 
-/**
- * The table gives each style its own `RichTextLabel/*_font_size`,
- * -1, and `_find_font` (`rich_text_label.cpp:3226-3296`, `:3257`/`:3270`/`:3283`)
- * reads it with no fallback to `normal_font_size`. `Theme::get_font_size` in
- * `scene/resources/theme.cpp` (`:658-661`) sends `<= 0` to 16 (`scene/theme/theme_db.h:85`).
- */
-const RICH_TEXT_LABEL_STYLE_FONT_SIZE_KEYS = {
-  boldItalic: 'bold_italics_font_size',
-  bold: 'bold_font_size',
-  italic: 'italics_font_size',
-} as const;
-
-/**
- * A styled run's font size before any `[font_size]`: `normalFontSizePx` for a plain run, else its
- * style key through the ancestor-Theme walk (`resolveNodeFontSizePx`,
- * `scene/resources/theme.cpp:658-666`) down to the default theme's size. `cache` holds one answer per
- * key for one `styledTextRuns` call.
- */
+/** A styled run's font size before any `[font_size]`: its style key through the Theme walk (`:658-666`). */
 function resolveRunFontSizePx(
   bold: boolean,
   italic: boolean,

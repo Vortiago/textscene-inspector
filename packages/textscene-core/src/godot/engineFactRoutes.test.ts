@@ -166,6 +166,8 @@ function isLiteral(node: ts.Expression): boolean {
   if (ts.isPrefixUnaryExpression(node)) return isLiteral(node.operand);
   if (ts.isBinaryExpression(node)) return isLiteral(node.left) && isLiteral(node.right);
   if (ts.isArrayLiteralExpression(node)) return node.elements.every(isLiteral);
+  if (ts.isObjectLiteralExpression(node))
+    return node.properties.every((p) => ts.isPropertyAssignment(p) && isLiteral(p.initializer));
   return (
     ts.isNumericLiteral(node) ||
     ts.isStringLiteralLike(node) ||
@@ -346,9 +348,14 @@ describe('detecting a cited engine constant', () => {
     expect(citedLiteralConstants('/** `a.h:3`. */\nconst BIT = 1 << 3;')).toEqual(['BIT']);
   });
 
+  it('names an object of literals', () => {
+    expect(citedLiteralConstants('/** `a.h:48`. */\nconst ZERO = { x: 0, y: 0 };')).toEqual(['ZERO']);
+  });
+
   it('skips a computed value, a constant with no cite and a cite on another statement (edge case)', () => {
     expect(citedLiteralConstants('/** `a.cpp:1`. */\nconst A = 2 * B;')).toEqual([]);
     expect(citedLiteralConstants('/** `a.cpp:1`. */\nconst A = [B, 1];')).toEqual([]);
+    expect(citedLiteralConstants('/** `a.cpp:1`. */\nconst A = { x: B, ...C };')).toEqual([]);
     expect(citedLiteralConstants('/** Our own choice. */\nconst B = 3;')).toEqual([]);
     expect(citedLiteralConstants('const C = 1; // ours\n/** `a.h:2`. */\nconst D = f();')).toEqual([]);
   });

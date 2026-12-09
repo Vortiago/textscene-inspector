@@ -6,6 +6,7 @@
  * a read of the frame three drew, and the scene's read of the result, turn the rows over.
  */
 
+import { SSR_ROUGHNESS_FADE } from '../../godot/rendering/forwardClustered.js';
 import { SSR_FILTER_WEIGHTS_GLSL } from '../../godot/rendering/environment/screenSpaceReflection.js';
 import { FETCH_OR_ZERO, GODOT_DEPTH, THREE_ROW } from '../screenSpaceEffects/frameGlsl.js';
 
@@ -134,12 +135,6 @@ void main() {
 `;
 
 /**
- * The roughness range over which the scene fades a reflection out (`scene_forward_clustered.glsl:2204`).
- * The trace draws none from its end.
- */
-export const ROUGHNESS_FADE = { start: 0.6, end: 0.7 } as const;
-
-/**
  * The trace (`screen_space_reflection.glsl`, cited as `:N`): from each smooth pixel, a ray along the
  * reflection through the depth pyramid, which reads the last frame where it hits, faded by its
  * screen length, its confidence and the screen's margin, and tone mapped. It writes the colour, and
@@ -241,7 +236,7 @@ void main() {
 		float roughness = storedRoughness( normal_roughness.w );
 
 		// :120-126
-		if ( roughness >= ${ROUGHNESS_FADE.end} ) {
+		if ( roughness >= ${SSR_ROUGHNESS_FADE.end} ) {
 			output_color = vec4( 0.0 );
 			output_mip_level = vec4( 0.0 );
 			return;
@@ -503,7 +498,7 @@ void main() {
  * A stored roughness from which the scene's own roughness is past the fade's end. A stored roughness
  * is the scene's within half a step of its 127, so one whole step past the end clears it.
  */
-const SHOWN_ROUGHNESS_LIMIT = `( ${ROUGHNESS_FADE.end} + 1.0 / 127.0 )`;
+const SHOWN_ROUGHNESS_LIMIT = `( ${SSR_ROUGHNESS_FADE.end} + 1.0 / 127.0 )`;
 
 /**
  * The half-size reflection at full size (`screen_space_reflection_resolve.glsl`): the four nearest

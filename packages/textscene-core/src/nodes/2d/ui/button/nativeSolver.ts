@@ -48,16 +48,16 @@ import { sidesSize, type StyleBoxFlatData } from '../../../../r3f/controls/nativ
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { type Rgba } from '../../../../godot/math/math';
 import { HorizontalAlignment, VerticalAlignment } from '../../../../godot/math/alignment';
-import {
-  resolveTextTheme,
-  type ResolvedTextTheme,
-  type TextThemeKeys,
-} from '../../../../r3f/controls/native/textTheme';
+import { resolveTextTheme, type ResolvedTextTheme } from '../../../../r3f/controls/native/textTheme';
 import { infersRtl, type TextLayoutResult } from '../../../../r3f/controls/native/text/textLayout';
 import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
 import type { ButtonProperties } from './types';
 import { controlBidiOptions } from '../../../../r3f/controls/native/text/textBidiOptions';
-import { BUTTON_ICON_FOCUS_COLOR_KEY } from '../../../../godot/scene/button';
+import {
+  BUTTON_FOCUS_KEYS,
+  BUTTON_ICON_COLOR_KEYS,
+  BUTTON_ICON_FOCUS_COLOR_KEY,
+} from '../../../../godot/scene/button.js';
 
 /**
  * The theme font key of Button and of every class that extends it, `SceneStringName(font)`: each registers
@@ -65,16 +65,6 @@ import { BUTTON_ICON_FOCUS_COLOR_KEY } from '../../../../godot/scene/button';
  * the node's class.
  */
 export const BUTTON_THEME_FONT_KEY = 'font';
-
-/** The icon colour item of each draw state (`button.cpp:290-330`). */
-const BUTTON_ICON_COLOR_KEYS: Record<ToggleDrawState, string> = {
-  normal: 'icon_normal_color',
-  disabled: 'icon_disabled_color',
-  pressed: 'icon_pressed_color',
-};
-
-/** `font_focus_color`: the text of a focused, enabled Button (`button.cpp:284-285`). */
-const BUTTON_FOCUS_KEYS: TextThemeKeys = { sizeKey: 'font_size', colorKey: 'font_focus_color' };
 
 /** The text and icon a Button holds and draws. */
 interface ButtonShown {

@@ -12,36 +12,13 @@
 import { stringToInt } from '../../../godot/string/string';
 import type { BitmapGlyph } from '../../fonts/font/types';
 import { hasAsciiPrefix } from '../binaryresource/byteReader';
-import { BMFONT_DEFAULT_FIXED_SIZE, BMFONT_NO_OEM_ENCODING } from '../../../godot/import/fontImport.js';
+import {
+  BMFONT_DEFAULT_FIXED_SIZE,
+  BMFONT_NO_OEM_ENCODING,
+  BMFONT_OEM_ENCODING_BY_CHARSET_BYTE,
+  BMFONT_OEM_ENCODING_BY_CHARSET_NAME,
+} from '../../../godot/import/fontImport.js';
 import { BMFONT_OEM_TO_UNICODE } from '../../../godot/import/bmfontOemTables.js';
-
-/** The `info` charset names a text descriptor accepts, by encoding number (`font.cpp:1831-1851`). */
-const OEM_ENCODING_BY_CHARSET_NAME: Readonly<Record<string, number>> = {
-  '': 2,
-  ASCII: 2,
-  ANSI: 2,
-  ARABIC: 6,
-  BALTIC: 7,
-  EASTEUROPE: 0,
-  GREEK: 3,
-  HEBREW: 5,
-  RUSSIAN: 1,
-  TURKISH: 4,
-  VIETNAMESE: 8,
-};
-
-/** The charset byte of a binary `info` block, by encoding number (`font.cpp:1526-1566`). */
-const OEM_ENCODING_BY_CHARSET_BYTE: Readonly<Record<number, number>> = {
-  0x00: 2,
-  0xb2: 6,
-  0xba: 7,
-  0xee: 0,
-  0xa1: 3,
-  0xb1: 5,
-  0xcc: 1,
-  0xa2: 4,
-  0xa3: 8,
-};
 
 export type DescriptorFormat = 'text' | 'binary';
 
@@ -284,7 +261,7 @@ function readInfoBlock(view: DataView, body: number, size: number, builder: Desc
     outline: view.getUint8(body + 13),
     encoding: isUnicode
       ? BMFONT_NO_OEM_ENCODING
-      : (OEM_ENCODING_BY_CHARSET_BYTE[charset] ?? BMFONT_NO_OEM_ENCODING),
+      : (BMFONT_OEM_ENCODING_BY_CHARSET_BYTE[charset] ?? BMFONT_NO_OEM_ENCODING),
   });
 }
 
@@ -392,8 +369,8 @@ function packedFlag(keys: Map<string, string>): boolean | undefined {
 function textEncoding(keys: Map<string, string>): number {
   if (intOf(keys, 'unicode')) return BMFONT_NO_OEM_ENCODING;
   const charset = keys.get('charset');
-  if (charset === undefined) return OEM_ENCODING_BY_CHARSET_NAME['']!;
-  return OEM_ENCODING_BY_CHARSET_NAME[charset.toUpperCase()] ?? BMFONT_NO_OEM_ENCODING;
+  if (charset === undefined) return BMFONT_OEM_ENCODING_BY_CHARSET_NAME['']!;
+  return BMFONT_OEM_ENCODING_BY_CHARSET_NAME[charset.toUpperCase()] ?? BMFONT_NO_OEM_ENCODING;
 }
 
 /** The line types the text loader reads (`font.cpp:1796-2030`). */

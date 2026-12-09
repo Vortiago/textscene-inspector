@@ -6,7 +6,7 @@ import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
 } from '../../../shaders/spatial/meshAttributes';
-import { CPU_PARTICLES_3D_FLOATS_PER_PARTICLE } from '../../../godot/scene/cpuParticles.js';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 
 /** Two vertices: the first bound to section 0 alone, the second half to section 0 and half to section 1. */
 function sourceGeometry(): THREE.BufferGeometry {
@@ -28,9 +28,9 @@ function sourceGeometry(): THREE.BufferGeometry {
 
 /** Section rows that only translate along X, each with its own colour. */
 function sections(...x: number[]): Float32Array {
-  const rows = new Float32Array(x.length * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE);
+  const rows = new Float32Array(x.length * PARTICLE_INSTANCE_FLOATS);
   x.forEach((offset, row) => {
-    const at = row * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE;
+    const at = row * PARTICLE_INSTANCE_FLOATS;
     rows.set([1, 0, 0, offset, 0, 1, 0, 0, 0, 0, 1, 0], at);
     rows.set([row, row, row, 1], at + PARTICLE_COLOR_OFFSET);
   });

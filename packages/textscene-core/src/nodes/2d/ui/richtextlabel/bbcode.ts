@@ -4,6 +4,12 @@
  * `[b]`/`[i]`/`[u]`/`[color]`/`[img]`. An unrecognised tag is literal text.
  */
 
+import {
+  INLINE_ALIGNMENT_IMAGE_MASK,
+  INLINE_ALIGNMENT_IMAGE_TO,
+  INLINE_ALIGNMENT_TEXT_MASK,
+  INLINE_ALIGNMENT_TO_TEXT,
+} from '../../../../godot/math/inlineAlignment.js';
 import { htmlColor, namedColor } from '../../../../godot/math/color.js';
 import { stringToInt } from '../../../../godot/string/string';
 import { stringToFloat } from '../../../../godot/string/strtod';
@@ -327,65 +333,63 @@ export function splitUnquoted(src: string, splitter: string): string[] {
   return out;
 }
 
-// `InlineAlignment` (`core/math/math_defs.h:94-113`) as bits, not named fields:
-// Godot assigns the image point with `=` but ORs the text point onto the
-// default's `0b01`, so `[img=xyz,baseline]` gives `0b01 | 0b10 == 0b11`,
-// INLINE_ALIGNMENT_TO_BOTTOM rather than baseline.
-const IMAGE_TO = { top: 0b0000, center: 0b0001, bottom: 0b0010 } as const;
-const TO_TEXT = { top: 0b0000, center: 0b0100, baseline: 0b1000, bottom: 0b1100 } as const;
-const IMAGE_MASK = 0b0011;
-const TEXT_MASK = 0b1100;
-const ALIGNMENT_CENTER = IMAGE_TO.center | TO_TEXT.center;
+// The text point ORs onto the default `0b01`, so `[img=xyz,baseline]` gives `0b11`, bottom, not baseline.
+const ALIGNMENT_CENTER = INLINE_ALIGNMENT_IMAGE_TO.center | INLINE_ALIGNMENT_TO_TEXT.center;
 
-/** One `top`/`t`/`center`/`c`/`bottom`/`b` keyword to its `IMAGE_TO` value, or `undefined` for anything else (`:6001-6010`/`:6095-6104` have no `else`). */
+/** A `top`/`t`/`center`/`c`/`bottom`/`b` keyword to its image point, else `undefined` (`:6001-6010`). */
 function matchImagePoint(subtag: string): number | undefined {
   switch (subtag) {
     case 'top':
     case 't':
-      return IMAGE_TO.top;
+      return INLINE_ALIGNMENT_IMAGE_TO.top;
     case 'center':
     case 'c':
-      return IMAGE_TO.center;
+      return INLINE_ALIGNMENT_IMAGE_TO.center;
     case 'bottom':
     case 'b':
-      return IMAGE_TO.bottom;
+      return INLINE_ALIGNMENT_IMAGE_TO.bottom;
     default:
       return undefined;
   }
 }
 
-/** One `top`/`t`/`center`/`c`/`baseline`/`l`/`bottom`/`b` keyword to its `TO_TEXT` value, or `undefined` for anything else (`:6006-6011`/`:6111-6117`). */
+/** A `top`/`t`/`center`/`c`/`baseline`/`l`/`bottom`/`b` keyword to its text point, else `undefined`. */
 function matchTextPoint(subtag: string): number | undefined {
   switch (subtag) {
     case 'top':
     case 't':
-      return TO_TEXT.top;
+      return INLINE_ALIGNMENT_TO_TEXT.top;
     case 'center':
     case 'c':
-      return TO_TEXT.center;
+      return INLINE_ALIGNMENT_TO_TEXT.center;
     case 'baseline':
     case 'l':
-      return TO_TEXT.baseline;
+      return INLINE_ALIGNMENT_TO_TEXT.baseline;
     case 'bottom':
     case 'b':
-      return TO_TEXT.bottom;
+      return INLINE_ALIGNMENT_TO_TEXT.bottom;
     default:
       return undefined;
   }
 }
 
-/** Decodes the `IMAGE_TO` and `TO_TEXT` bits into the named shape. */
+/** Decodes the `INLINE_ALIGNMENT_IMAGE_TO` and `INLINE_ALIGNMENT_TO_TEXT` bits into the named shape. */
 function decodeInlineAlignment(bits: number): ParsedImageAlignment {
-  const imagePoint = bits & IMAGE_MASK;
-  const textPoint = bits & TEXT_MASK;
+  const imagePoint = bits & INLINE_ALIGNMENT_IMAGE_MASK;
+  const textPoint = bits & INLINE_ALIGNMENT_TEXT_MASK;
   return {
-    imagePoint: imagePoint === IMAGE_TO.top ? 'top' : imagePoint === IMAGE_TO.bottom ? 'bottom' : 'center',
-    textPoint:
-      textPoint === TO_TEXT.top
+    imagePoint:
+      imagePoint === INLINE_ALIGNMENT_IMAGE_TO.top
         ? 'top'
-        : textPoint === TO_TEXT.baseline
+        : imagePoint === INLINE_ALIGNMENT_IMAGE_TO.bottom
+          ? 'bottom'
+          : 'center',
+    textPoint:
+      textPoint === INLINE_ALIGNMENT_TO_TEXT.top
+        ? 'top'
+        : textPoint === INLINE_ALIGNMENT_TO_TEXT.baseline
           ? 'baseline'
-          : textPoint === TO_TEXT.bottom
+          : textPoint === INLINE_ALIGNMENT_TO_TEXT.bottom
             ? 'bottom'
             : 'center',
   };
@@ -409,7 +413,11 @@ function parseAlignmentSubtags(value: string): ParsedImageAlignment {
     if (image !== undefined)
       alignment =
         image |
-        (image === IMAGE_TO.top ? TO_TEXT.top : image === IMAGE_TO.bottom ? TO_TEXT.bottom : TO_TEXT.center);
+        (image === INLINE_ALIGNMENT_IMAGE_TO.top
+          ? INLINE_ALIGNMENT_TO_TEXT.top
+          : image === INLINE_ALIGNMENT_IMAGE_TO.bottom
+            ? INLINE_ALIGNMENT_TO_TEXT.bottom
+            : INLINE_ALIGNMENT_TO_TEXT.center);
   }
   return decodeInlineAlignment(alignment);
 }

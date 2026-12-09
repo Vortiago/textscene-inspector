@@ -5,7 +5,7 @@ import {
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
 } from '../../../../shaders/spatial/meshAttributes';
 import { canvasTrailsGeometry, trailRibbon } from './trailRibbon';
-import { CPU_PARTICLES_3D_FLOATS_PER_PARTICLE } from '../../../../godot/scene/cpuParticles.js';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
 const components = (geometry: ReturnType<typeof trailRibbon>, name: string) =>
   Array.from(geometry.getAttribute(name).array);
@@ -48,7 +48,7 @@ describe('trailRibbon', () => {
 
 /** A particle row at `x` with colour `red` and custom z `frame`. */
 function sectionRow(x: number, red: number, frame = 0): Float32Array {
-  const row = new Float32Array(CPU_PARTICLES_3D_FLOATS_PER_PARTICLE);
+  const row = new Float32Array(PARTICLE_INSTANCE_FLOATS);
   row.set([1, 0, 0, x, 0, 1, 0, 0, 0, 0, 1, 0]);
   row.set([red, 1, 1, 1], PARTICLE_COLOR_OFFSET);
   row[PARTICLE_CUSTOM_OFFSET + 2] = frame;
@@ -56,8 +56,8 @@ function sectionRow(x: number, red: number, frame = 0): Float32Array {
 }
 
 function copiesOf(rows: Float32Array[]): Float32Array {
-  const copies = new Float32Array(rows.length * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE);
-  rows.forEach((row, index) => copies.set(row, index * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE));
+  const copies = new Float32Array(rows.length * PARTICLE_INSTANCE_FLOATS);
+  rows.forEach((row, index) => copies.set(row, index * PARTICLE_INSTANCE_FLOATS));
   return copies;
 }
 

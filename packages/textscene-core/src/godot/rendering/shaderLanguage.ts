@@ -189,3 +189,13 @@ export const SHADER_PREPROCESSOR_PASSES_AT_MOST = 50;
 
 /** The deepest include (`shader_preprocessor.cpp:752`). */
 export const SHADER_PREPROCESSOR_INCLUDE_DEPTH_AT_MOST = 25;
+
+/** The value of each `RENDERER_*` define the preprocessor sets (`shader_preprocessor.cpp:1353`). */
+export const SHADER_PREPROCESSOR_RENDERERS = {
+  gl_compatibility: '0',
+  mobile: '1',
+  forward_plus: '2',
+} as const;
+
+/** A `bvec`'s flags, from the hint string of `uniform_to_property_info` (`shader_language.cpp:4880`). */
+export const SHADER_LANGUAGE_BVEC_FLAGS: Readonly<Record<string, number>> = { bvec2: 1, bvec3: 2, bvec4: 3 };

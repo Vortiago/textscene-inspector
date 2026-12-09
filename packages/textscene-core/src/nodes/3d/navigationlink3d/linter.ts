@@ -9,7 +9,7 @@ import type { LintRule, Diagnostic, RuleContext } from '../../../linter/types.js
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { matchVector3 } from '../../../linter/validators/vectorValidators.js';
 import { armDiagnostic, armEmits, groundedArm, type RuleArms } from '../../../linter/ruleArms.js';
-import { vector3IsEqualApprox, type Vector3 } from '../../../godot/math/vector.js';
+import { VECTOR3_ZERO, vector3IsEqualApprox, type Vector3 } from '../../../godot/math/vector.js';
 
 const arms = {
   startEqualsEnd: groundedArm('navigationlink3d-start-position-equals-end-position', {
@@ -17,18 +17,10 @@ const arms = {
   }),
 } as const satisfies RuleArms<string>;
 
-/**
- * navigation_link_3d.h:43-44 declares both fields with no initializer, and the constructor
- * (:274-285) never sets them, so an absent key equals `Vector3(0, 0, 0)`
- * (doc/classes/NavigationLink3D.xml:81,92). The comparison runs even on a bare node, as the
- * engine's does: filling absence with the class default authors nothing.
- */
-const DEFAULT_POSITION: Vector3 = { x: 0, y: 0, z: 0 };
-
-/** The `Vector3(x, y, z)` a property carries, its XML default when absent, or null when malformed. */
+/** The `Vector3(x, y, z)` of a property, zero when absent (`navigation_link_3d.h:43-44`), else null. */
 function readPosition(properties: Record<string, string>, key: string): Vector3 | null {
   const raw = properties[key];
-  if (raw === undefined) return DEFAULT_POSITION;
+  if (raw === undefined) return VECTOR3_ZERO;
   return matchVector3(raw);
 }
 
