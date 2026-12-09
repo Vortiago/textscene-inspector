@@ -17,7 +17,7 @@ import { OmniShadowCopy } from './positionalShadow/omniShadowCopy.js';
 import { positionalShadowAtlas, positionalShadowAtlasBuild } from './positionalShadow/shadowAtlasTarget.js';
 import { perObject } from '@textscene/utils/perObject';
 import { countShadowDraws, withFrameStep } from './frameProfile/frameProfile.js';
-import { ENGINE_DRAW_FLAG } from './frameProfile/drawnSurfaces.js';
+import { isEngineDraw } from './frameProfile/drawnSurfaces.js';
 import { readsLight } from '../shaders/pipeline/unlitMaterials.js';
 import type { RenderStep } from './frameProfile/frameStats.js';
 
@@ -96,7 +96,7 @@ function wrapShadowPass(renderer: THREE.WebGLRenderer, shadowMap: WrappedShadowM
   return readers;
 }
 
-/** The list each scene's latest render took, which three fills before its shadow pass (r187 `WebGLRenderer.js:1736-1781`). */
+/** The list each scene's latest render took: three fills it before its shadow pass (r187 `WebGLRenderer.js:1736-1781`). */
 type RenderLists = WeakMap<THREE.Object3D, THREE.WebGLRenderList>;
 
 /** @notPerFrame it wraps the renderer's lists once, with its pass */
@@ -125,9 +125,7 @@ function drawsLitSurface(list: THREE.WebGLRenderList | undefined): boolean {
 function hasLitItem(items: readonly THREE.RenderItem[]): boolean {
   for (let index = 0; index < items.length; index++) {
     const { object, material } = items[index]!;
-    // three's background joins the list with no parent (r187 `WebGLBackground.js` `addToRenderList`).
-    if (!object.parent || object.userData[ENGINE_DRAW_FLAG]) continue;
-    if (readsLight(material)) return true;
+    if (!isEngineDraw(object) && readsLight(material)) return true;
   }
   return false;
 }

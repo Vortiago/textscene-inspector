@@ -9,6 +9,15 @@ interface DrawGroup {
   count: number;
 }
 
+/**
+ * Whether `object` draws for the engine, not for a node of Godot's: the sky, or three's background,
+ * which joins the list with no parent (r187 `WebGLBackground.js` `addToRenderList`).
+ * @perFrame
+ */
+export function isEngineDraw(object: THREE.Object3D): boolean {
+  return !object.parent || object.userData[ENGINE_DRAW_FLAG] === true;
+}
+
 export interface DrawnSurfaces {
   objects: number;
   primitives: number;
@@ -29,8 +38,7 @@ export function countDrawnSurfaces(list: THREE.WebGLRenderList, counts: DrawnSur
 function countItems(items: readonly THREE.RenderItem[], counts: DrawnSurfaces): void {
   for (let index = 0; index < items.length; index++) {
     const { object, geometry, group } = items[index]!;
-    // three's background mesh joins the list with no parent (r187 `WebGLBackground.js` `addToRenderList`).
-    if (!geometry || !object.parent || object.userData[ENGINE_DRAW_FLAG]) continue;
+    if (!geometry || isEngineDraw(object)) continue;
     const vertices = drawnVertices(geometry, group as DrawGroup | null);
     if (vertices <= 0) continue;
     counts.objects += 1;
