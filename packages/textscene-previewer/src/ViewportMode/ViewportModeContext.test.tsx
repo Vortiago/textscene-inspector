@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import {
   FIT_ON_OPEN_2D_STORAGE_KEY,
+  isPersistedShowKey,
   readPersistedViewport,
   SHOW_STORAGE_KEYS,
   ViewportModeProvider,
@@ -67,6 +68,10 @@ describe('ViewportModeContext', () => {
 
   it('opens the 2D mode fitted to the frame unless a session pinned it', () => {
     expect(readPersistedViewport().fitOnOpen2D).toBe(true);
+  });
+
+  it.each(['toString', 'constructor'])('does not count %s as a persisted show key', (key) => {
+    expect(isPersistedShowKey(key)).toBe(false);
   });
 
   it('reads the 2D pin a parity capture seeds', () => {

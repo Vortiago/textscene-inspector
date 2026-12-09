@@ -405,6 +405,17 @@ describe('resolveControlLayout — no reliable order', () => {
   });
 });
 
+describe('resolveControlLayout — a property named like an object key', () => {
+  it.each(['constructor', 'toString'])('ignores the key %s', (key) => {
+    const p = props({ anchorsPreset: 15, layoutMode: 1 });
+    const keys = ['layout_mode', 'anchors_preset'];
+    const noMinimum = () => ({ x: 0, y: 0 });
+    expect(resolveControlLayout(p, [...keys, key], noMinimum)).toEqual(
+      resolveControlLayout(p, keys, noMinimum)
+    );
+  });
+});
+
 describe('resolveControlLayout — file-order simulation (ADR-0035, Option B)', () => {
   // The ADR's measured case: only the order against `anchors_preset = 15` changes.
   // `_set_anchors_layout_preset` (control.cpp:982-1032) writes the offsets, so a

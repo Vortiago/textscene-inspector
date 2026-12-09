@@ -4,6 +4,7 @@
  * with the same `storedNotWritten` warning, after its own bounds.
  */
 
+import { maxOf, minOf } from '../../../godot/math/extremes.js';
 import type { PropertyValidator } from '../../ValidatorRegistry.js';
 import { markIntSlot } from '../intSlot.js';
 import { slotWidth } from '../../../godot/variant/intSlots.js';
@@ -17,7 +18,7 @@ type EnumLabels = Record<number, string>;
 /** The lowest and highest label keys, which are the whole enum's range. */
 function labelExtent(labels: EnumLabels): { min: number; max: number } {
   const values = Object.keys(labels).map(Number);
-  return { min: Math.min(...values), max: Math.max(...values) };
+  return { min: minOf(values), max: maxOf(values) };
 }
 
 function windowedEnum(

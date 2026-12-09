@@ -4,6 +4,7 @@
  * edge between coplanar triangles is not an edge of the hull and is not drawn.
  */
 
+import { maxOf, minOf } from '../../../godot/math/extremes.js';
 import * as THREE from 'three';
 import {
   FLOATS_PER_VERTEX,
@@ -127,7 +128,7 @@ function lineEnds(points: Float32Array): [Vector3, Vector3] | null {
     y: origin.y + direction.y * along,
     z: origin.z + direction.z * along,
   });
-  return [at(Math.min(0, ...offsets)), at(Math.max(0, ...offsets))];
+  return [at(Math.min(0, minOf(offsets))), at(Math.max(0, maxOf(offsets)))];
 }
 
 function triangleSides(points: Float32Array): Float32Array {

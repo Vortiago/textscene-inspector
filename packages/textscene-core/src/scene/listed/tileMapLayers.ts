@@ -1,3 +1,4 @@
+import { maxOf } from '../../godot/math/extremes.js';
 import { visitIndexedKeys } from '../../godot/classdb/indexedKey.js';
 import { strToVar } from '../../godot/variant/strToVar.js';
 import { castVariant } from '../../godot/variant/variantCast.js';
@@ -70,7 +71,7 @@ function cellsValue(cells: readonly PlacedCell[]): GetOutcome {
 
 /** `get_layers_count`: the layers `_set` builds, up to the last a file writes (tile_map.cpp:265). */
 export function tileMapLayerCount(texts: NodeTexts): number {
-  return Math.max(...layersOf(texts).names.keys()) + 1;
+  return maxOf(layersOf(texts).names.keys()) + 1;
 }
 
 /** `get_used_cells(layer)`, a negative layer counted from the last (tile_map.cpp:771-772). */

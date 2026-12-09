@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import { rstrip } from './rstrip.js';
+
+describe('rstrip', () => {
+  it('drops the trailing run of the listed characters', () => {
+    expect(rstrip('a/b//', '/')).toBe('a/b');
+  });
+
+  it('keeps the same characters earlier in the text', () => {
+    expect(rstrip('0100', '0')).toBe('01');
+  });
+
+  it('returns an empty string when the whole text is listed characters', () => {
+    expect(rstrip('   ', ' ')).toBe('');
+  });
+
+  it('takes linear time on a long run that does not end the text', () => {
+    const text = `${'/'.repeat(200_000)}x`;
+    expect(rstrip(text, '/')).toBe(text);
+  });
+});

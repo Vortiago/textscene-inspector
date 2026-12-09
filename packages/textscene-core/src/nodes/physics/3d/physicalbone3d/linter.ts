@@ -40,7 +40,7 @@ function jointConstraintDiagnostics(node: RawNode): Diagnostic[] {
     if (key === 'joint_type') {
       seenJointType = true;
       const type = ruleInt(raw);
-      live = type === null ? undefined : type in JOINT_DATA ? (type as JointType) : null;
+      live = type === null ? undefined : Object.hasOwn(JOINT_DATA, type) ? (type as JointType) : null;
       continue;
     }
     if (live === undefined || !key.startsWith('joint_constraints/')) continue;

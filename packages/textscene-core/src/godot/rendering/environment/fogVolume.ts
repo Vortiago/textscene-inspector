@@ -6,6 +6,7 @@
 import { enumNamesByValue } from '../../classdb/enumNames.js';
 import { centredAabb, EMPTY_AABB, type Aabb } from '../../math/aabb.js';
 import { clamp } from '../../math/math.js';
+import { maxOf, minOf } from '../../math/extremes.js';
 import type { HalfExtents, VolumetricFogGrid } from './volumetricFog.js';
 import { VECTOR3_AXES, vector3Maxf, type Vector3 } from '../../math/vector.js';
 
@@ -97,7 +98,7 @@ export function fogVolumeFroxelRange(
   corners: readonly Vector3[],
   { isCameraInside, grid }: { isCameraInside: boolean; grid: VolumetricFogGrid }
 ): FroxelRange {
-  const farthest = Math.max(1, ...corners.map((corner) => corner.z));
+  const farthest = Math.max(1, maxOf(corners.map((corner) => corner.z)));
   if (isCameraInside)
     return { min: { x: 0, y: 0, z: 0 }, max: { x: grid.width, y: grid.height, z: farthest } };
   const min = { x: grid.width - 1, y: grid.height - 1, z: grid.depth - 1 };
@@ -126,8 +127,7 @@ export function isCameraNearFogVolume(
   return VECTOR3_AXES.every((axis) => {
     const values = corners.map((corner) => corner[axis]);
     return (
-      camera[axis] > Math.min(...values) - nearCornerDistance &&
-      camera[axis] < Math.max(...values) + nearCornerDistance
+      camera[axis] > minOf(values) - nearCornerDistance && camera[axis] < maxOf(values) + nearCornerDistance
     );
   });
 }
