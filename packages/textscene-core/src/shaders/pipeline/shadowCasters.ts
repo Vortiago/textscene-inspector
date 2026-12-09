@@ -49,8 +49,13 @@ export function drawShadowCaster(
   }
 }
 
-/** The camera of the caster draw in progress, null outside one. */
-export const casterCameraNow = (): THREE.Camera | null => casterCamera;
+/**
+ * The camera of the caster draw in progress, null outside one.
+ * @perFrame
+ */
+export function casterCameraNow(): THREE.Camera | null {
+  return casterCamera;
+}
 
 /** Sets the caster of each cast of `material`'s surfaces, or none for the pass's shared default. */
 export function setShadowCaster(material: THREE.Material, casterOf: ShadowCasterOf | null): void {
@@ -66,7 +71,10 @@ export function shadowCasterOf(material: THREE.Material, cast: ShadowCast): THRE
   return shadowCasters.get(material)?.(cast) ?? null;
 }
 
-/** The cast `caster` draws, undefined for a material that is no caster. */
+/**
+ * The cast `caster` draws, undefined for a material that is no caster.
+ * @perFrame
+ */
 export function shadowCastOf(caster: THREE.Material): ShadowCast | undefined {
   return casts.get(caster);
 }

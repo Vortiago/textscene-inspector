@@ -220,7 +220,10 @@ export class MirroredParaboloidDepthMaterial extends InjectedDepthMaterial {
   }
 }
 
-/** The cast a transpiled caster draws in a pass of `depth`, undefined for a pass of three's own. */
+/**
+ * The cast a transpiled caster draws in a pass of `depth`, undefined for a pass of three's own.
+ * @perFrame
+ */
 export function shadowCastOfDepth(depth: THREE.Material): ShadowCast | undefined {
   return depth instanceof InjectedDepthMaterial ? depth.shadowCast : undefined;
 }
