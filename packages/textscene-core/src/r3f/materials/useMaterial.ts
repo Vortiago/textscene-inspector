@@ -21,9 +21,9 @@ export type LoadedMaterial =
   /** A StandardMaterial3D to draw. */
   | { status: 'ready'; material: StandardMaterial }
   /** A spatial ShaderMaterial, which a mesh surface draws through the Shader module. */
-  | { status: 'spatial-shader'; shader: ShaderText }
+  | { status: 'spatial-shader'; shader: ShaderText; nextPass: ScopedReference | null }
   /** An ORMMaterial3D, which only the node lit surface draws, through Godot's generated shader. */
-  | { status: 'base-material'; baseMaterial: BaseMaterialProperties }
+  | { status: 'base-material'; baseMaterial: BaseMaterialProperties; nextPass: ScopedReference | null }
   /** A material type this previewer does not build: Godot's default 3D surface (ADR-0041). */
   | { status: 'declined'; type: string }
   /** A file that cannot load: a mesh surface draws Godot's default material, any other slot as `absent`. */
@@ -96,7 +96,9 @@ function loadedOf(read: Read<Material>): LoadedMaterial {
   if (read.status !== 'loaded') return ABSENT;
   const material = read.value;
   if (material.form === 'standard') return { status: 'ready', material };
-  if (material.form === 'spatial-shader') return { status: 'spatial-shader', shader: material.shader };
-  if (material.form === 'orm') return { status: 'base-material', baseMaterial: material.baseMaterial };
+  if (material.form === 'spatial-shader')
+    return { status: 'spatial-shader', shader: material.shader, nextPass: material.nextPass };
+  if (material.form === 'orm')
+    return { status: 'base-material', baseMaterial: material.baseMaterial, nextPass: material.nextPass };
   return { status: 'declined', type: material.type };
 }

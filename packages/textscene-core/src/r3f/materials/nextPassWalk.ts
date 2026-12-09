@@ -5,6 +5,7 @@
  */
 
 import type { StandardMaterial } from '../../resources/materials/material/types';
+import type { LoadedMaterial } from './useMaterial';
 import { referenceKey, type ScopedReference } from '../../resources/reading';
 
 /**
@@ -69,6 +70,13 @@ interface PassStep {
 export function loadedPassOf(material: StandardMaterial | null): LoadedPass | null {
   if (!material) return null;
   return { readsStencil: material.data.readsStencil, nextSource: material.nextPass ?? undefined };
+}
+
+/** What the walk reads of a pass a mesh surface draws, a ShaderMaterial or an ORMMaterial3D included. */
+export function shadedPassOf(loaded: LoadedMaterial): LoadedPass | null {
+  if (loaded.status === 'ready') return loadedPassOf(loaded.material);
+  if (loaded.status !== 'spatial-shader' && loaded.status !== 'base-material') return null;
+  return { readsStencil: false, nextSource: loaded.nextPass ?? undefined };
 }
 
 const ENDS: PassStep = { fate: 'ends', next: null };

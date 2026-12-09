@@ -19,8 +19,10 @@ export const MATERIAL: ResourceKind<Material> = {
   accepts: (type) => descendsFromClass(type, 'Material'),
   decode: (held, follow) => {
     if (held.type === 'StandardMaterial3D') return standardMaterial(held, follow);
-    if (held.type === 'ORMMaterial3D')
-      return { form: 'orm', baseMaterial: baseMaterialProperties('ORMMaterial3D', held, follow) };
+    if (held.type === 'ORMMaterial3D') {
+      const baseMaterial = baseMaterialProperties('ORMMaterial3D', held, follow);
+      return { form: 'orm', baseMaterial, nextPass: baseMaterial.resources['next_pass'] ?? null };
+    }
     if (held.type === 'ShaderMaterial') return shaderMaterial(held.properties, follow);
     return skyMaterial(held, follow) ?? { form: 'declined', type: held.type };
   },
@@ -67,7 +69,8 @@ function shaderMaterial(properties: Readonly<Record<string, string>>, follow: Fo
   if (!shader) return { form: 'declined', type: 'ShaderMaterial' };
   const mode = shaderModeOf(shader.code);
   if (mode === ShaderMode.SKY) return { form: 'sky', type: 'ShaderMaterial', properties: shader };
-  if (mode === ShaderMode.SPATIAL) return { form: 'spatial-shader', shader };
+  if (mode === ShaderMode.SPATIAL)
+    return { form: 'spatial-shader', shader, nextPass: optionalReference(follow, properties['next_pass']) };
   return { form: 'declined', type: 'ShaderMaterial' };
 }
 
