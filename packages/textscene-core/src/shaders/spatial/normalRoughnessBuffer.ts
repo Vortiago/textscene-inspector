@@ -6,6 +6,7 @@ import { drawPrepass, type PrepassDraw, type PrepassDrawOf } from '../pipeline/d
 import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
 import { withMipLevels } from '../pipeline/mipLevels.js';
+import { ClampedTwin } from './clampedTwin.js';
 import {
   ANISOTROPIC_SAMPLER,
   isSameSampler,
@@ -25,6 +26,7 @@ const NORMAL_ROUGHNESS = {
 /** The normal-roughness prepass over a depth of its own, as a node material draws to one target. */
 export class NormalRoughnessBuffer {
   readonly target = withMipLevels(new THREE.WebGLRenderTarget(1, 1, NORMAL_ROUGHNESS), 1);
+  readonly clamped = new ClampedTwin(this.target);
   private sampler = PLAIN_SAMPLER;
 
   constructor(private readonly unset: PrepassDrawOf = () => null) {}
@@ -41,6 +43,7 @@ export class NormalRoughnessBuffer {
       Object.assign(this.target.texture, storedSamplerState(sampler));
     }
     this.target.setSize(width, height);
+    this.clamped.fit(sampler);
   }
 
   /** Draws the surfaces `camera` sees, over a clear to zero (render_forward_clustered.cpp:1916). */
@@ -52,10 +55,12 @@ export class NormalRoughnessBuffer {
       clearToZero(renderer);
       for (const surface of surfaces)
         drawPrepass(renderer, scene, camera, surface, this.drawOf(surface.material)!);
+      this.clamped.copy(renderer);
     });
   }
 
   dispose(): void {
     this.target.dispose();
+    this.clamped.dispose();
   }
 }

@@ -25,7 +25,7 @@ import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../../godot/rend
 import { bindSkyLayers, SCENE_SKY_BINDINGS, skyFlagsOf, type SceneSky } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
 import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
-import { BackBufferBinding } from '../uniforms/backBuffer.js';
+import { BackBufferBinding, type LiveTexture } from '../uniforms/backBuffer.js';
 import type { BackBufferHint } from '../language/shaderTree.js';
 import type { ShownDecals } from './decals.js';
 import type { LightmapSource, LightmapTextures } from './lightmaps.js';
@@ -89,16 +89,21 @@ export interface SpatialScene {
 }
 
 /** The back buffers of a frame: each null while the frame holds none, as Godot binds its default then. */
-export interface BackBufferTextures {
+export interface BufferTextures {
   readonly color: THREE.Texture | null;
   readonly depth: THREE.Texture | null;
   readonly normalRoughness: THREE.Texture | null;
 }
 
+/** A frame's back buffers, and what their clamped anisotropic reads bind: the buffers when left out. */
+export interface BackBufferTextures extends BufferTextures {
+  readonly clamped?: Readonly<Record<keyof BufferTextures, LiveTexture>>;
+}
+
 const NO_BACK_BUFFERS: BackBufferTextures = { color: null, depth: null, normalRoughness: null };
 
 /** The texture each hint reads (`render_forward_clustered.cpp:3493-3523`). */
-const BACK_BUFFER_OF: Readonly<Record<BackBufferHint, keyof BackBufferTextures>> = {
+const BACK_BUFFER_OF: Readonly<Record<BackBufferHint, keyof BufferTextures>> = {
   hint_screen_texture: 'color',
   hint_depth_texture: 'depth',
   hint_normal_roughness_texture: 'normalRoughness',
@@ -117,7 +122,10 @@ export function bindBackBuffers(
 
 /** @perFrame */
 function bindBackBuffer(this: BackBufferTextures, parameter: unknown): void {
-  if (parameter instanceof BackBufferBinding) parameter.bindTexture(this[BACK_BUFFER_OF[parameter.hint]]);
+  if (!(parameter instanceof BackBufferBinding)) return;
+  const buffer = BACK_BUFFER_OF[parameter.hint];
+  if (parameter.clampsStoredSampler && this.clamped) parameter.bindEachRender(this.clamped[buffer]);
+  else parameter.bindTexture(this[buffer]);
 }
 
 /** A scene with its Godot projection and the inverse, which four bindings read, and the pass of the draw. */

@@ -60,7 +60,7 @@ import { SamplerBinding } from '../uniforms/samplerUniform.js';
 import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js';
 import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
 import { setBuffersRead } from './buffersRead.js';
-import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
+import { bothSamplers, PLAIN_SAMPLERS, type BufferSamplers } from './storedSampler.js';
 import type { InstanceGi } from './lightmaps.js';
 import type { SpatialDraw } from './spatialBindings.js';
 import type { Specialisation } from '../template/specialisation.js';
@@ -132,13 +132,20 @@ function valuesWithoutRenderBuffers({
   return parameterValues.map(([id, value]) => [id, unbound.get(id) ?? value] as const);
 }
 
-/** The sampler the stored buffers take for the anisotropic back buffer reads of `parameters`. */
-function storedSamplerOf(parameters: ReadonlyMap<string, TranspiledUniform>): StoredSampler {
-  let sampler = PLAIN_SAMPLER;
-  for (const parameter of parameters.values())
-    if (parameter instanceof BackBufferBinding && readsThroughStoredSampler(parameter.sampling))
-      sampler = bothSamplers(sampler, parameter.sampling);
-  return sampler;
+/** The sampler each stored buffer takes for the anisotropic back buffer reads of `uniformsRead`. */
+function storedSamplersOf(
+  parameters: ReadonlyMap<string, TranspiledUniform>,
+  uniformsRead: ReadonlySet<string>
+): BufferSamplers {
+  const samplers = { ...PLAIN_SAMPLERS };
+  for (const [name, parameter] of parameters) {
+    if (!uniformsRead.has(name) || !(parameter instanceof BackBufferBinding)) continue;
+    if (!readsThroughStoredSampler(parameter.sampling)) continue;
+    const { anisotropy, repeats } = parameter.sampling;
+    const read = { anisotropy, repeats, clamps: !repeats };
+    samplers[parameter.hint] = bothSamplers(samplers[parameter.hint], read);
+  }
+  return samplers;
 }
 
 /** The material of `source`, a shader of `shader_type spatial`, preprocessed with `options`. */
@@ -211,7 +218,10 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
     material,
     spatialSeparateSpecularDraw(material, pipeline, shader, separateSpecularStages)
   );
-  setBuffersRead(material, { hints: pipeline.buffersRead, sampler: storedSamplerOf(parameters) });
+  setBuffersRead(material, {
+    hints: pipeline.buffersRead,
+    samplers: storedSamplersOf(parameters, pipeline.bufferUniformsRead),
+  });
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);
   return {

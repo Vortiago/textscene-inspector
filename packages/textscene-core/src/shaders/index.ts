@@ -168,5 +168,6 @@ export {
   type BackBufferTextures,
   type SpatialScene,
 } from './spatial/spatialBindings.js';
+export type { LiveTexture } from './uniforms/backBuffer.js';
 export type { EnvironmentFog } from './pipeline/environmentFog.js';
 export { PlaybackShaderTime, ShaderClock, type Playback } from './time/shaderClock.js';
