@@ -284,7 +284,7 @@
     }
   },
   "ssr": {
-    "drawCalls": 46,
+    "drawCalls": 54,
     "sceneRenders": 0,
     "steps": {
       "Scene draw": {
@@ -297,6 +297,10 @@
       },
       "Normal-roughness prepass": {
         "drawCalls": 2,
+        "runs": 1
+      },
+      "Back buffer copy": {
+        "drawCalls": 8,
         "runs": 1
       },
       "Screen-space reflection": {
