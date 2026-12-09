@@ -32,6 +32,8 @@ import {
 import { drawnUserData } from '../instanceUniforms/drawnUserData';
 import type { InstancesBounds, MeshInstances } from './meshInstances';
 import type { MeshPart } from './SurfacedMeshDrawer';
+import { setMultiMeshRows } from '../materials/multiMeshRows';
+import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 
 interface InstancedPartsProps {
   parts: readonly MeshPart[];
@@ -56,22 +58,26 @@ interface PartAtInstances {
   bounds: InstancesBounds | null;
   userData: object;
   particles: MeshInstances['particles'];
+  multiMesh: MultiMeshFormat;
 }
 
 function InstancedPart({ part, instances, owner }: { part: MeshPart } & Omit<InstancedPartsProps, 'parts'>) {
   const { override, overlay, shadow, layers } = useInstanceDrawOr(owner);
-  const { count, geometryOver, particles } = instances;
+  const { count, geometryOver, particles, multiMesh } = instances;
   const source = part.geometry;
   const geometry = useMemo(() => geometryOver(source, count), [geometryOver, source, count]);
   useSharedInstances(geometry, source);
-  useLayoutEffect(() => instances.write(geometry), [instances, geometry]);
+  useLayoutEffect(() => {
+    instances.write(geometry);
+    setMultiMeshRows(geometry, instances.multiMesh.rows());
+  }, [instances, geometry]);
   const instanceUniforms = useInstanceUniformsOrNull();
   const { boundsOver } = instances;
   const bounds = useMemo(() => boundsOver(source), [boundsOver, source]);
   const placed = useMemo<PartAtInstances>(() => {
     const userData = { ...drawnUserData(layers, instanceUniforms), ...(bounds ? null : boxlessUserData()) };
-    return { geometry, bounds, userData, particles };
-  }, [geometry, bounds, layers, instanceUniforms, particles]);
+    return { geometry, bounds, userData, particles, multiMesh: multiMesh.format };
+  }, [geometry, bounds, layers, instanceUniforms, particles, multiMesh]);
 
   const sources = overriddenSources(part.materials, override);
   const primitive = geometryPrimitive(source);
@@ -110,7 +116,7 @@ function OwnInstancedDraw({
   surfaceIndices?: readonly number[];
   shadow: ShadowCastingEffects;
 }) {
-  const { geometry, particles } = placed;
+  const { geometry, particles, multiMesh } = placed;
   // Points and line segments test the source positions alone, so each instance is picked by itself.
   const raycast = geometryPrimitive(geometry) === 'triangles' ? undefined : raycastInstanced;
   return (
@@ -124,7 +130,8 @@ function OwnInstancedDraw({
         surfaceIndices={surfaceIndices}
         {...listedSlotOf(geometry)}
         particles={particles}
-        drawnOn="MultiMesh or GridMap"
+        drawnOn="mesh"
+        multiMesh={multiMesh}
       />
     </InstancedDraw>
   );
@@ -148,7 +155,8 @@ function ExtraInstancedDraw({ spec, placed }: { spec: ChainDrawSpec; placed: Par
         attach={spec.attach}
         {...listedSlotOf(placed.geometry)}
         particles={placed.particles}
-        drawnOn="next pass"
+        drawnOn="mesh"
+        multiMesh={placed.multiMesh}
       />
     </InstancedDraw>
   );

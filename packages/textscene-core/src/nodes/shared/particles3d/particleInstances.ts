@@ -19,12 +19,19 @@ function particleCount(buffer: Float32Array): number {
 
 /** `buffer` as the instances the surfaced mesh drawer draws a mesh at. */
 export function particleInstances(buffer: Float32Array): MeshInstances {
-  return colouredInstances(particleCount(buffer), () => ({
-    matrices: particleMatrices(buffer),
-    colours: particleSlices(buffer, PARTICLE_COLOR_OFFSET, VEC4_FLOATS),
-    customs: particleSlices(buffer, PARTICLE_CUSTOM_OFFSET, VEC4_FLOATS),
-  }));
+  return colouredInstances(
+    particleCount(buffer),
+    () => ({
+      matrices: particleMatrices(buffer),
+      colours: particleSlices(buffer, PARTICLE_COLOR_OFFSET, VEC4_FLOATS),
+      customs: particleSlices(buffer, PARTICLE_CUSTOM_OFFSET, VEC4_FLOATS),
+    }),
+    { format: PARTICLE_ROWS, rows: () => buffer }
+  );
 }
+
+/** Every particle draw holds a colour and custom data (`render_forward_clustered.cpp:4353-4357`). */
+const PARTICLE_ROWS = { is2D: false, usesColors: true, usesCustomData: true } as const;
 
 /** Scratch for one particle's matrix, overwritten by every write. */
 const written = new THREE.Matrix4();

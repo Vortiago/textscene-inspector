@@ -15,6 +15,11 @@ registerResourceSlice({
 
 export { MULTI_MESH, type HeldMultiMesh } from './kind.js';
 export { multiMeshAabb } from './aabb.js';
-export { multiMeshInstanceArrays, type InstanceArrays } from './instanceBuffer.js';
+export {
+  multiMeshBuffer,
+  multiMeshInstanceArrays,
+  type InstanceArrays,
+  type MultiMeshBuffer,
+} from './instanceBuffer.js';
 export { multiMeshInstances } from './instanceRecords.js';
 export type { DrawnInstances, MultiMeshData, MultiMeshInstance } from './types.js';

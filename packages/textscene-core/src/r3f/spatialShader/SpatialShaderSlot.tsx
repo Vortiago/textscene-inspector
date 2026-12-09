@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 import { useThree } from '@react-three/fiber';
 import {
   projectDecalFilter,
@@ -39,6 +40,8 @@ interface SpatialShaderSlotProps {
   swap?: MaterialAttach;
   /** The variant a faded instance draws in the alpha pass. */
   isFaded?: boolean;
+  /** The rows of the MultiMesh the surface draws the instances of, none for a plain instance. */
+  multiMesh?: MultiMeshFormat;
   /** What the surface draws while the translator loads, and for a shader it refuses. */
   fallback: ReactNode;
   /** What the surface draws for a sampled texture that never draws: the missing-texture placeholder. */
@@ -50,6 +53,7 @@ export function SpatialShaderSlot({
   attach,
   swap,
   isFaded = false,
+  multiMesh,
   fallback,
   placeholder,
 }: SpatialShaderSlotProps) {
@@ -90,8 +94,9 @@ export function SpatialShaderSlot({
         quality,
         projectorFilter,
         isFaded,
+        multiMesh,
       }),
-    [translator, gl, shader, roughnessLimiter, sceneShading, quality, projectorFilter, isFaded]
+    [translator, gl, shader, roughnessLimiter, sceneShading, quality, projectorFilter, isFaded, multiMesh]
   );
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;

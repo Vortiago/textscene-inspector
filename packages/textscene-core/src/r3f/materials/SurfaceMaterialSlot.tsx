@@ -16,6 +16,7 @@ import { SpatialShaderSlot } from '../spatialShader/SpatialShaderSlot';
 import { FadedMaterials } from './FadedMaterials';
 import { warnUndrawnShader, type UndrawnShaderSurface } from './useMaterial';
 import type { MaterialAttach } from './swappedMaterials';
+import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 
 interface SurfaceMaterialSlotProps {
   /** The material this surface renders with; undefined = the renderer's default. */
@@ -31,6 +32,8 @@ interface SurfaceMaterialSlotProps {
   particles?: ParticleProgram;
   /** The draw the surface is: `mesh`, which a spatial shader draws on, or the draw it falls back on. */
   drawnOn: ShaderSurface;
+  /** The rows of the MultiMesh the surface draws the instances of, none for a plain instance. */
+  multiMesh?: MultiMeshFormat;
 }
 
 /** What draws a surface, as a spatial shader's fallback warning names it. */
@@ -43,6 +46,7 @@ export function SurfaceMaterialSlot({
   listed,
   particles,
   drawnOn,
+  multiMesh,
 }: SurfaceMaterialSlotProps) {
   const { scalars, bags, shader, shaded } = useShadedSurfaceMaterial(source);
   // Primitive and placement are strings: `listed` is a new object each render.
@@ -64,7 +68,7 @@ export function SurfaceMaterialSlot({
     }),
     [pointDraw, primitive, placement, particleDraw]
   );
-  const undrawnOn = undrawnSurfaceOf(drawnOn, particles !== undefined);
+  const undrawnOn = drawnOn === 'mesh' ? null : drawnOn;
   useEffect(() => {
     if (shader && undrawnOn) warnUndrawnShader(shader, undrawnOn);
   }, [shader, undrawnOn]);
@@ -83,16 +87,11 @@ export function SurfaceMaterialSlot({
           attach={attach}
           swap={typeof mount === 'function' ? mount : undefined}
           isFaded={pass === 'alphaPass'}
+          multiMesh={multiMesh}
           fallback={materialBagElement(drawnBag(bags[pass], draws), mount, null)}
           placeholder={placeholderAt(mount)}
         />
       )}
     </FadedMaterials>
   );
-}
-
-/** The surface a spatial shader falls back on, or null for a mesh's own surface, which draws it. */
-function undrawnSurfaceOf(drawnOn: ShaderSurface, isParticles: boolean): UndrawnShaderSurface | null {
-  if (isParticles) return 'particle draw pass';
-  return drawnOn === 'mesh' ? null : drawnOn;
 }

@@ -75,6 +75,7 @@ import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import type { GlobalParameters } from '../uniforms/globalParameters.js';
 import { storedDepthReadFor } from '../shadows/directional/pageStoredDepthRead.js';
+import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 
 /** The scene template of each renderer. Mobile draws with Forward+'s. */
 const TEMPLATES: Readonly<Record<Renderer, SpatialTemplate>> = {
@@ -119,6 +120,10 @@ export interface SpatialOptions extends ShaderOptions {
   readonly instanceFade?: (object: THREE.Object3D) => number;
   /** The variant a faded instance draws in the alpha pass, whatever the shader's own pass. */
   readonly isFaded?: boolean;
+  /** The rows of the MultiMesh each draw is an instance buffer of, none for a plain instance. */
+  readonly multiMesh?: MultiMeshFormat;
+  /** The `transforms` buffer of `object`'s MultiMesh in Godot's row layout, null when it has not changed. */
+  readonly multiMeshRows?: (object: THREE.Object3D) => Uint32Array | null;
   /** What a draw's instance words hold of its lightmap or its capture, none when left out. */
   readonly instanceGi?: (draw: SpatialDraw) => InstanceGi;
   /** How a raw read of the directional atlas takes the stored depth, four texels when left out. */
@@ -299,13 +304,14 @@ function codeKeyOf(
     storedDepthRead,
     sceneShading = GODOT_SCENE_SHADING,
     isFaded,
+    multiMesh,
   }: SpatialOptions,
   templateTextures: ReadonlyMap<string, TextureNode>,
   parameters: ReadonlyMap<string, TranspiledUniform>
 ): CodeKey {
   return {
     // No `file`: it names a fault's position only, so two files of one text share a program.
-    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading, isFaded]))}`,
+    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading, isFaded, multiMesh]))}`,
     textures: function* () {
       yield* templateTextures.values();
       for (const parameter of parameters.values())

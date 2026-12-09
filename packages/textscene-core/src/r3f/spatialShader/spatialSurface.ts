@@ -1,4 +1,5 @@
 import { instanceFadeOf } from '../materials/instanceFade';
+import { multiMeshRowsOf } from '../materials/multiMeshRows.js';
 import * as THREE from 'three';
 import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
 import { sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
@@ -115,6 +116,7 @@ export function spatialSurfaceOf(
     file: shader.file,
     instanceLayers: visualLayersOf,
     instanceFade: instanceFadeOf,
+    multiMeshRows: drawnRowsOf,
     instanceGi: ({ scene, material }) => drawnGiOf(scene, material)?.gi ?? NO_GI,
     storedDepthRead: decideStoredDepthRead(gl),
   });
@@ -150,6 +152,14 @@ export function spatialSurfaceOf(
       `[material] The previewer failed to draw ${spatialShaderName(shader.generatedFor)}: ${fault.message}`
     );
   return compile;
+}
+
+/**
+ * The MultiMesh rows `object` draws: an emulated point draws its host's instances.
+ * @perFrame
+ */
+function drawnRowsOf(object: THREE.Object3D): Uint32Array | null {
+  return multiMeshRowsOf(isEmulatedPoints(object) ? object.parent! : object);
 }
 
 /** @perFrame */

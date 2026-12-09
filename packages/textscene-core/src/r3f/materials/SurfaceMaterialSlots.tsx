@@ -7,6 +7,7 @@ import { SurfaceMaterialSlot, type ShaderSurface } from './SurfaceMaterialSlot';
 import type { ListedSurface } from './godotPoint';
 import type { ParticleProgram } from './godotParticles';
 import { MaterialSurface } from '../instanceUniforms/materialOrder';
+import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 
 const DEFAULT_SURFACE: readonly (ScopedReference | undefined)[] = [undefined];
 
@@ -48,6 +49,8 @@ interface SurfaceMaterialSlotsProps {
   drawnOn: ShaderSurface;
   /** Godot's index of each draw group's surface. Omitted, each group's own index. */
   surfaceIndices?: readonly number[];
+  /** The rows of the MultiMesh the mesh draws the instances of, none for a plain instance. */
+  multiMesh?: MultiMeshFormat;
 }
 
 export function SurfaceMaterialSlots({
@@ -56,6 +59,7 @@ export function SurfaceMaterialSlots({
   particles,
   drawnOn,
   surfaceIndices,
+  multiMesh,
 }: SurfaceMaterialSlotsProps) {
   const slotSources = surfaceSources(sources);
   return (
@@ -68,6 +72,7 @@ export function SurfaceMaterialSlots({
             listed={listed}
             particles={particles}
             drawnOn={drawnOn}
+            multiMesh={multiMesh}
           />
         </MaterialSurface>
       ))}

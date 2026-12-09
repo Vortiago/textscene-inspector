@@ -8,6 +8,14 @@ export const MultiMeshTransformFormat = {
   TRANSFORM_3D: 1,
 } as const;
 
+/** The rows a MultiMesh buffer holds for each instance, which pick the program it draws with. */
+export interface MultiMeshFormat {
+  /** `TRANSFORM_2D`: two transform rows, not three. */
+  readonly is2D: boolean;
+  readonly usesColors: boolean;
+  readonly usesCustomData: boolean;
+}
+
 /** `MultiMesh::PhysicsInterpolationQuality` without `INTERP_QUALITY_` (`multimesh.h:46-49`). */
 const PhysicsInterpolationQuality = {
   FAST: 0,
