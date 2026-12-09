@@ -20,6 +20,7 @@ import type {
 import { moduleOf, useLazyModuleState } from '../../resources/useLazyModule.js';
 import { useNodesHandler } from '../canvasRenderer/canvasNodesHandler.js';
 import { loadOcclusionDraw } from '../screenSpaceAmbientOcclusion/occlusionDraw.js';
+import { loadDepthDraw } from './depthDraw.js';
 import { loadReflectionDraw } from '../screenSpaceReflection/reflectionDraw.js';
 import { SceneScreenSpaceEffects, type ScreenSpaceSettings } from './sceneScreenSpaceEffects.js';
 
@@ -43,14 +44,17 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao }: ScreenSpaceEffectsLayerPr
   // Godot's passes are node passes, so none draws before the handler and their module load.
   const isNodesHandlerReady = useNodesHandler(gl) === 'ready';
   const loadedOcclusion = moduleOf(useLazyModuleState(loadOcclusionDraw, !!ssao));
+  const loadedDepth = moduleOf(useLazyModuleState(loadDepthDraw, !!ssao));
   const loadedReflection = moduleOf(useLazyModuleState(loadReflectionDraw, !!ssr));
   const occlusionDraw = isNodesHandlerReady ? loadedOcclusion : null;
+  const depthDraw = isNodesHandlerReady ? loadedDepth : null;
   const reflectionDraw = isNodesHandlerReady ? loadedReflection : null;
-  useEffect(() => invalidate(), [occlusionDraw, reflectionDraw, invalidate]);
+  useEffect(() => invalidate(), [occlusionDraw, depthDraw, reflectionDraw, invalidate]);
   // Read at each render, so a new setting reaches the next render with each buffer's history kept.
   const current: ScreenSpaceSettings = {
     reflection: ssr && reflectionDraw && { ssr, isHalfSize: isHalfSizeReflection, draw: reflectionDraw },
     occlusion: ssao && occlusionDraw && { ssao, project: ssaoProject, draw: occlusionDraw },
+    depth: depthDraw && { project: ssaoProject, draw: depthDraw },
     drawsDepthPrepass,
   };
   const settings = useRef<ScreenSpaceSettings>(current);

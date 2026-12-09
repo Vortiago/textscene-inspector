@@ -80,7 +80,8 @@ describe('ssaoDepthDownsample', () => {
       isHalfSize: true,
       baseLevel: 1,
       mipLevels: 0,
-      gatherLevel: 1,
+      ssaoLevel: 1,
+      ssilLevel: 1,
     });
   });
 
@@ -90,7 +91,8 @@ describe('ssaoDepthDownsample', () => {
       isHalfSize: false,
       baseLevel: 0,
       mipLevels: 3,
-      gatherLevel: 1,
+      ssaoLevel: 1,
+      ssilLevel: 0,
     });
   });
 
@@ -100,7 +102,8 @@ describe('ssaoDepthDownsample', () => {
       isHalfSize: false,
       baseLevel: 0,
       mipLevels: 4,
-      gatherLevel: 1,
+      ssaoLevel: 1,
+      ssilLevel: 0,
     });
   });
 
@@ -110,7 +113,8 @@ describe('ssaoDepthDownsample', () => {
       isHalfSize: true,
       baseLevel: 1,
       mipLevels: 3,
-      gatherLevel: 1,
+      ssaoLevel: 1,
+      ssilLevel: 1,
     });
   });
 
@@ -120,7 +124,7 @@ describe('ssaoDepthDownsample', () => {
   });
 
   it('gathers from mip 0 at full size (ss_effects.cpp:1212)', () => {
-    expect(ssaoDepthDownsample(project({ isHalfSize: false, isSsilHalfSize: false })).gatherLevel).toBe(0);
+    expect(ssaoDepthDownsample(project({ isHalfSize: false, isSsilHalfSize: false })).ssaoLevel).toBe(0);
   });
 });
 

@@ -1,10 +1,3 @@
-/**
- * Godot 4.6.3's screen-space indirect lighting, its ASSAO-shaped gather of the last frame's colour:
- * the project settings it reads and the constants its passes read. It shares the occlusion's
- * qualities, slices, blur and interleave modes and linear depth. Paths under `renderer_rd/` are in
- * `servers/rendering/renderer_rd/`.
- */
-
 import {
   SSAO_QUALITY,
   ssaoBufferSizes,

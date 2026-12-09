@@ -111,8 +111,10 @@ export interface SsaoDepthDownsample {
   baseLevel: number;
   /** The levels it writes above the base. */
   mipLevels: number;
-  /** The level the gather reads as its own level 0 (`ss_effects.cpp:1212`). */
-  gatherLevel: number;
+  /** The level SSAO's gather reads as its own level 0 (`ss_effects.cpp:1212`). */
+  ssaoLevel: number;
+  /** The level SSIL's gather reads as its own level 0 (`ss_effects.cpp:823`). */
+  ssilLevel: number;
 }
 
 /** `SSEffects::downsample_depth`'s choice of shader and levels (`ss_effects.cpp:520-547`). */
@@ -128,7 +130,15 @@ export function ssaoDepthDownsample(project: SsaoBufferSettings): SsaoDepthDowns
     usesMips = true;
   }
   const mipLevels = !usesMips ? 0 : mode === 'fullMips' ? 4 : 3;
-  return { mode, isHalfSize, baseLevel: isHalfSize ? 1 : 0, mipLevels, gatherLevel: isSsaoHalfSize ? 1 : 0 };
+  const baseLevel = isHalfSize ? 1 : 0;
+  return {
+    mode,
+    isHalfSize,
+    baseLevel,
+    mipLevels,
+    ssaoLevel: isSsaoHalfSize ? 1 : 0,
+    ssilLevel: isSsilHalfSize ? 1 : 0,
+  };
 }
 
 /** The four deinterleaved slices of each buffer (`ss_effects.cpp:1145-1149`). */

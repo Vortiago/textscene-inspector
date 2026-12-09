@@ -11,6 +11,7 @@ import { leaveSlot } from '../sharedTexture.js';
 import type { PrepassBuffers } from '../screenSpaceEffects/prepassBuffers.js';
 import { FittedBuffers } from '../screenSpaceEffects/fittedBuffers.js';
 import type { OcclusionBuffers, OcclusionShape } from '../../shaders/effects/occlusion/occlusionBuffers.js';
+import type { ScreenSpaceDepthBuffers } from '../../shaders/effects/screenSpaceDepth/screenSpaceDepthBuffers.js';
 import type { OcclusionDraw } from './occlusionDraw.js';
 import { occlusionSlot } from './ssaoUniforms.js';
 
@@ -34,21 +35,21 @@ export class WorldOcclusion {
     return this.buffers.current?.occlusion.texture ?? null;
   }
 
-  /** Draws the occlusion of the frame `prepass` holds, seen through `camera`, at `settings`. */
+  /** Draws the occlusion of the frame `prepass` and `depth` hold, seen through `camera`, at `settings`. */
   generate(
     renderer: THREE.WebGLRenderer,
     prepass: PrepassBuffers,
+    depth: ScreenSpaceDepthBuffers,
     camera: THREE.Camera,
     { ssao, project, draw }: OcclusionSettings
   ): void {
     this.draw = draw;
     const { width, height } = prepass.shape;
-    const { quality, isHalfSize, ssilQuality, isSsilHalfSize } = project;
-    const shaping = { quality, isHalfSize, ssilQuality, isSsilHalfSize };
-    const buffers = this.buffers.fit(renderer, { width, height, project: shaping });
+    const { quality, isHalfSize } = project;
+    const buffers = this.buffers.fit(renderer, { width, height, project: { quality, isHalfSize } });
     withFrameStep(renderer, 'Screen-space ambient occlusion', () => {
       draw.generateOcclusion(renderer, buffers, {
-        depth: prepass.frameDepth,
+        depth,
         normalRoughness: prepass.frameNormalRoughness,
         projection: camera.projectionMatrix,
         ssao,

@@ -1,16 +1,12 @@
 import * as THREE from 'three';
 import {
   ssaoBufferSizes,
-  ssaoDepthDownsample,
-  ssaoDepthLevelSize,
   ssaoGatheredSlices,
   SSAO_QUALITY,
   SSAO_SLICE_COUNT,
   type BufferSize,
   type SsaoBufferSettings,
-  type SsaoDepthDownsample,
 } from '../../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
-import { withMipLevels } from '../../pipeline/mipLevels.js';
 import { TexelSum } from '../../template/compute/texelSum.js';
 
 /** Godot fills each buffer before a read, so none keeps a depth or builds its own mips. */
@@ -32,8 +28,6 @@ const MIRROR_SAMPLER = {
   wrapT: THREE.MirroredRepeatWrapping,
 } as const;
 
-const R16_SFLOAT = { type: THREE.HalfFloatType, format: THREE.RedFormat } as const;
-const R32_SFLOAT = { type: THREE.FloatType, format: THREE.RedFormat } as const;
 const R8G8_UNORM = { type: THREE.UnsignedByteType, format: THREE.RGFormat } as const;
 const R8_UNORM = { type: THREE.UnsignedByteType, format: THREE.RedFormat } as const;
 
@@ -41,20 +35,15 @@ const R8_UNORM = { type: THREE.UnsignedByteType, format: THREE.RedFormat } as co
 export interface OcclusionShape {
   readonly width: number;
   readonly height: number;
-  readonly project: SsaoBufferSettings;
+  readonly project: Pick<SsaoBufferSettings, 'quality' | 'isHalfSize'>;
 }
 
 /** One world buffer's SSAO buffers, top row first (`ss_effects.cpp:510-515`, `:1098-1128`). */
 export class OcclusionBuffers {
   readonly shape: OcclusionShape;
-  readonly downsample: SsaoDepthDownsample;
   readonly sliceSize: BufferSize;
   /** The slices the quality gathers, blurs and interleaves (`ss_effects.cpp:1069`). */
   readonly slices: readonly number[];
-  /** The frame's depth as Godot's, one minus three's, which the downsample linearises as Godot does. */
-  readonly frameDepth: THREE.WebGLRenderTarget;
-  /** `RB_LINEAR_DEPTH` from the level the downsample writes first: a half-size frame reads no level 0. */
-  readonly linearDepth: THREE.WebGLArrayRenderTarget;
   /** `RB_DEINTERLEAVED` and `RB_DEINTERLEAVED_PONG` by slice, as WebGL samples no layer as a 2D texture. */
   readonly deinterleaved: readonly THREE.WebGLRenderTarget[];
   readonly pong: readonly THREE.WebGLRenderTarget[];
@@ -68,23 +57,6 @@ export class OcclusionBuffers {
   constructor(shape: OcclusionShape) {
     const { width, height, project } = shape;
     this.shape = { ...shape, project: { ...project } };
-    this.downsample = ssaoDepthDownsample(project);
-    this.frameDepth = new THREE.WebGLRenderTarget(width, height, {
-      ...STORED,
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
-      ...R32_SFLOAT,
-    });
-    const { baseLevel, mipLevels } = this.downsample;
-    const base = ssaoDepthLevelSize({ width, height }, baseLevel);
-    this.linearDepth = withMipLevels(
-      new THREE.WebGLArrayRenderTarget(base.width, base.height, SSAO_SLICE_COUNT, {
-        ...STORED,
-        ...MIRROR_SAMPLER,
-        ...R16_SFLOAT,
-      }),
-      1 + mipLevels
-    );
     const { buffer, half } = ssaoBufferSizes({ width, height }, project.isHalfSize);
     this.sliceSize = buffer;
     this.slices = ssaoGatheredSlices(project.quality);
@@ -109,7 +81,7 @@ export class OcclusionBuffers {
   }
 
   dispose(): void {
-    const targets = [this.linearDepth, ...this.deinterleaved, ...this.pong, this.sliceArray, this.occlusion];
+    const targets = [...this.deinterleaved, ...this.pong, this.sliceArray, this.occlusion];
     for (const target of targets) target.dispose();
     this.adaptive?.dispose();
   }

@@ -20,6 +20,7 @@ import { hideReflection, showReflection } from '../screenSpaceReflection/ssrUnif
 import { WorldOcclusion, type OcclusionSettings } from '../screenSpaceAmbientOcclusion/worldOcclusion.js';
 import { hideOcclusion, showOcclusion } from '../screenSpaceAmbientOcclusion/ssaoUniforms.js';
 import { FittedBuffers } from './fittedBuffers.js';
+import { WorldDepth, type DepthSettings } from './worldDepth.js';
 import { PrepassBuffers, type PrepassShape } from './prepassBuffers.js';
 import { drawNormalRoughnessPrepass } from './normalRoughnessPrepass.js';
 
@@ -27,6 +28,8 @@ import { drawNormalRoughnessPrepass } from './normalRoughnessPrepass.js';
 export interface ScreenSpaceSettings {
   reflection: ReflectionSettings | null;
   occlusion: OcclusionSettings | null;
+  /** The linear depth SSAO reads, null until its module loads. */
+  depth: DepthSettings | null;
   /** The project's `rendering/driver/depth_prepass/enable`, without which neither effect is drawn. */
   drawsDepthPrepass: boolean;
 }
@@ -34,12 +37,14 @@ export interface ScreenSpaceSettings {
 /** One world buffer's effects, which live as long as the buffer. */
 class WorldEffects {
   readonly prepass = new FittedBuffers((_renderer, shape: PrepassShape) => new PrepassBuffers(shape));
+  readonly depth = new WorldDepth();
   readonly reflection = new WorldReflection();
   readonly occlusion = new WorldOcclusion();
 
   release(renderer: THREE.WebGLRenderer): void {
     this.reflection.release(renderer);
     this.occlusion.release(renderer);
+    this.depth.release(renderer);
     this.prepass.release(renderer);
   }
 
@@ -49,7 +54,10 @@ class WorldEffects {
    */
   releaseUnused(renderer: THREE.WebGLRenderer, { reflection, drawsOcclusion }: SceneRender): void {
     if (!reflection) this.reflection.release(renderer);
-    if (!drawsOcclusion) this.occlusion.release(renderer);
+    if (!drawsOcclusion) {
+      this.occlusion.release(renderer);
+      this.depth.release(renderer);
+    }
     if (!reflection && !drawsOcclusion) this.prepass.release(renderer);
   }
 }
@@ -66,6 +74,8 @@ interface SceneRender {
   readonly reflection: ReflectionSettings | null;
   /** The occlusion the render folds in, or null for none. */
   readonly occlusion: OcclusionSettings | null;
+  /** The linear depth the render's occlusion reads, null when it draws none. */
+  readonly depth: DepthSettings | null;
   /** Whether the render draws its occlusion, or folds Godot's black default in (`render_forward_clustered.cpp:2086`). */
   readonly drawsOcclusion: boolean;
   hasRun: boolean;
@@ -94,15 +104,17 @@ export class SceneScreenSpaceEffects {
   /** Starts a render of the scene into `target`, null for the canvas. */
   readonly begin = (target: THREE.WebGLRenderTarget | null): void => {
     const world = this.worldOf(target);
-    const { reflection, occlusion, drawsDepthPrepass } = this.settings();
+    const { reflection, occlusion, depth, drawsDepthPrepass } = this.settings();
     const foldedOcclusion = world ? occlusion : null;
+    const drawsOcclusion = !!foldedOcclusion && drawsDepthPrepass && !!depth;
     this.renders.push({
       target,
       world,
       reflection:
         world && drawsDepthPrepass && !renderUnderWay()?.viewport.transparentBackground ? reflection : null,
       occlusion: foldedOcclusion,
-      drawsOcclusion: !!foldedOcclusion && drawsDepthPrepass,
+      depth: drawsOcclusion ? depth : null,
+      drawsOcclusion,
       hasRun: false,
       isPastOpaque: false,
     });
@@ -175,13 +187,16 @@ export class SceneScreenSpaceEffects {
   private run(render: SceneRender, world: WorldEffects, scene: THREE.Scene, camera: THREE.Camera): void {
     render.hasRun = true;
     world.releaseUnused(this.renderer, render);
-    const { reflection, occlusion, drawsOcclusion } = render;
+    const { reflection, occlusion, depth, drawsOcclusion } = render;
     if (!drawsOcclusion && !reflection) return;
     const { width, height, samples } = render.target!;
     const prepass = world.prepass.fit(this.renderer, { width, height, samples });
     drawOffscreen(this.renderer, () => {
       drawNormalRoughnessPrepass(this.renderer, scene, camera, prepass);
-      if (drawsOcclusion) world.occlusion.generate(this.renderer, prepass, camera, occlusion!);
+      if (drawsOcclusion) {
+        const linearDepth = world.depth.downsample(this.renderer, prepass, camera, depth!);
+        world.occlusion.generate(this.renderer, prepass, linearDepth, camera, occlusion!);
+      }
       if (reflection) world.reflection.trace(this.renderer, prepass, camera, reflection);
     });
   }

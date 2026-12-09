@@ -9,12 +9,9 @@ import * as THREE from 'three';
 import {
   SSAO_ROTATION_MATRICES,
   ssaoBlurModes,
-  ssaoDepthLinearize,
   ssaoGatherParameters,
   ssaoInterleaveMode,
-  type BufferSize,
   type SsaoBlurMode,
-  type SsaoDownsampleMode,
   type SsaoEnvironment,
   type SsaoInterleaveMode,
   type SsaoProjectSettings,
@@ -22,12 +19,15 @@ import {
 import { sumImageName } from '../../template/compute/sumPasses.js';
 import type { StoredImage, TiledDispatch } from '../../template/compute/tiledDispatch.js';
 import { effectDispatch } from '../effectDispatch.js';
-import { drawGodotDepth } from '../godotDepth.js';
+import { groupsOf, imageOf } from '../dispatchShapes.js';
+import { readDepthFromLevel } from '../screenSpaceDepth/downsampleDepth.js';
+import type { ScreenSpaceDepthBuffers } from '../screenSpaceDepth/screenSpaceDepthBuffers.js';
 import type { AdaptiveBuffers, OcclusionBuffers } from './occlusionBuffers.js';
 
 /** The frame one occlusion reads, as WebGL drew it, and the camera and settings it reads it with. */
 export interface OcclusionInputs {
-  readonly depth: THREE.Texture;
+  /** The frame's linear depth, which the caller has downsampled. */
+  readonly depth: ScreenSpaceDepthBuffers;
   /** Godot's normal and roughness, each normal component as `n * 0.5 + 0.5`. */
   readonly normalRoughness: THREE.Texture;
   /** The camera's projection, as Godot's `p_projection`. */
@@ -35,26 +35,6 @@ export interface OcclusionInputs {
   readonly ssao: SsaoEnvironment;
   readonly project: SsaoProjectSettings;
 }
-
-/** `ss_effects.cpp:57-63`, by the downsample's mode and whether it reads every fourth texel. */
-const DOWNSAMPLE_DEFINES: Record<SsaoDownsampleMode, string> = {
-  plain: '\n',
-  halfBuffers: '\n#define USE_HALF_BUFFERS\n',
-  mips: '\n#define GENERATE_MIPS\n',
-  fullMips: '\n#define GENERATE_MIPS\n#define GENERATE_FULL_MIPS\n',
-};
-
-const downsampleFor = (defines: string) => effectDispatch('effects/ss_effects_downsample.glsl', defines);
-
-const DOWNSAMPLES = Object.fromEntries(
-  Object.entries(DOWNSAMPLE_DEFINES).map(([mode, defines]) => [
-    mode,
-    { fullSize: downsampleFor(defines), halfSize: downsampleFor(`${defines}#define USE_HALF_SIZE\n`) },
-  ])
-) as Record<
-  SsaoDownsampleMode,
-  { fullSize: ReturnType<typeof downsampleFor>; halfSize: ReturnType<typeof downsampleFor> }
->;
 
 const GATHER = effectDispatch('effects/ssao.glsl', '\n', ['source_normal']);
 const GATHER_BASE = effectDispatch('effects/ssao.glsl', '\n#define SSAO_BASE\n', ['source_normal']);
@@ -91,61 +71,21 @@ const ROTATION_MATRICES = Array.from({ length: SSAO_ROTATION_MATRICES.length / 4
   new THREE.Vector4().fromArray(SSAO_ROTATION_MATRICES, index * 4)
 );
 
-/** `compute_list_dispatch_threads` rounds each axis up to whole groups of 8. */
-const groupsOf = ({ width, height }: BufferSize): [number, number, number] => [
-  Math.ceil(width / 8),
-  Math.ceil(height / 8),
-  1,
-];
-
 /** A push constant as its uniform reads it: a pair as a vector. */
 const uniformOf = (value: unknown) =>
   Array.isArray(value) ? new THREE.Vector2(...(value as [number, number])) : value;
 
-const imageOf = (target: THREE.WebGLRenderTarget): StoredImage => ({
-  target,
-  size: [target.width, target.height],
-});
-
-/** `downsample_depth`, then `generate_ssao`, into `buffers.occlusion` (`ss_effects.cpp:502`, `:1130`). */
+/** `generate_ssao` into `buffers.occlusion` (`ss_effects.cpp:1130`). */
 export function generateOcclusion(
   gl: THREE.WebGLRenderer,
   buffers: OcclusionBuffers,
   inputs: OcclusionInputs
 ): void {
-  downsampleDepth(gl, buffers, inputs);
-  gatherSamples(gl, buffers, inputs);
+  readDepthFromLevel(gl, inputs.depth, inputs.depth.downsample.ssaoLevel, () =>
+    gatherSamples(gl, buffers, inputs)
+  );
   blur(gl, buffers, inputs);
   interleave(gl, buffers, inputs);
-}
-
-function downsampleDepth(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, inputs: OcclusionInputs): void {
-  const { mode, isHalfSize, baseLevel, gatherLevel } = buffers.downsample;
-  if (gatherLevel !== baseLevel)
-    throw new Error(`expected a gather from level ${baseLevel}, got ${gatherLevel}`);
-  const dispatch = DOWNSAMPLES[mode][isHalfSize ? 'halfSize' : 'fullSize'](gl);
-  const { width, height } = buffers.shape;
-  drawGodotDepth(gl, inputs.depth, buffers.frameDepth);
-  const { z_near, z_far, isOrthogonal } = ssaoDepthLinearize(inputs.projection.elements);
-  const values = {
-    source_depth: buffers.frameDepth.texture,
-    'params.z_near': z_near,
-    'params.z_far': z_far,
-    'params.orthogonal': isOrthogonal,
-    'params.pixel_size': new THREE.Vector2(1 / width, 1 / height),
-    'params.radius_sq': 1,
-  };
-  const { width: levelWidth, height: levelHeight } = buffers.linearDepth;
-  dispatch.run(gl, groupsOf({ width: levelWidth, height: levelHeight }), values, depthLevels(buffers));
-}
-
-/** `dest_image0` and each mip's `dest_image<n>`, a level of the linear depth (`ss_effects.cpp:558-566`). */
-function depthLevels({ linearDepth, downsample }: OcclusionBuffers): Map<string, StoredImage> {
-  const levels = Array.from({ length: 1 + downsample.mipLevels }, (_, mip): [string, StoredImage] => {
-    const size = [Math.max(1, linearDepth.width >> mip), Math.max(1, linearDepth.height >> mip)] as const;
-    return [`dest_image${mip}`, { target: linearDepth, size, mip }];
-  });
-  return new Map(levels);
 }
 
 /** Each slice's gather, adaptive at Ultra after a base gather and its importance (`ss_effects.cpp:1150`). */
@@ -177,7 +117,7 @@ function gatherValues(buffers: OcclusionBuffers, inputs: OcclusionInputs): Recor
     inputs.projection.elements
   );
   return {
-    source_depth_mipmaps: buffers.linearDepth.texture,
+    source_depth_mipmaps: inputs.depth.linearDepth.texture,
     source_normal: inputs.normalRoughness,
     'constants.rotation_matrices': ROTATION_MATRICES,
     ...Object.fromEntries(

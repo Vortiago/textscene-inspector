@@ -239,8 +239,12 @@
         "drawCalls": 4,
         "runs": 1
       },
+      "Depth for SSAO and SSIL": {
+        "drawCalls": 2,
+        "runs": 1
+      },
       "Screen-space ambient occlusion": {
-        "drawCalls": 15,
+        "drawCalls": 13,
         "runs": 1
       },
       "Compositor": {
@@ -269,8 +273,12 @@
         "drawCalls": 4,
         "runs": 1
       },
+      "Depth for SSAO and SSIL": {
+        "drawCalls": 17,
+        "runs": 1
+      },
       "Screen-space ambient occlusion": {
-        "drawCalls": 30,
+        "drawCalls": 13,
         "runs": 1
       },
       "Compositor": {
@@ -299,8 +307,12 @@
         "drawCalls": 4,
         "runs": 1
       },
+      "Depth for SSAO and SSIL": {
+        "drawCalls": 17,
+        "runs": 1
+      },
       "Screen-space ambient occlusion": {
-        "drawCalls": 42,
+        "drawCalls": 25,
         "runs": 1
       },
       "Compositor": {
