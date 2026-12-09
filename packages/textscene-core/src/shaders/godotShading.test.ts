@@ -26,6 +26,7 @@ function rendererWithSlots(varyingSlots: number) {
     setOpaqueSort,
     renderBufferDirect,
     shadowMap,
+    renderLists: { get: vi.fn() },
     debug: {},
     getContext: () => context,
   };
