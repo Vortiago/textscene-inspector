@@ -158,6 +158,14 @@ export class PostProcess {
   private readonly toneMaps = new Map<number, ToneMapDraw>();
   private readonly dof = new BokehDof();
 
+  /**
+   * Sets the next frame's luminance outright, as a new auto exposure does.
+   * @perFrame
+   */
+  restartAdaptation(): void {
+    this.adaptedUnder = null;
+  }
+
   /** Draws `frame` into `target`, the canvas for null. `timeStep` is the seconds since the last frame. */
   render(
     gl: THREE.WebGLRenderer,

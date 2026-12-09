@@ -11,6 +11,8 @@ import {
 import type { ColorCorrection, PostProcess, PostProcessSettings } from '../../shaders/effects/postProcess.js';
 import type { DofView } from '../../shaders/effects/bokehDof.js';
 import type { DofBlur, DofBokeh } from '../../godot/rendering/environment/depthOfField.js';
+import type { ViewWork } from '../../resources/viewWork.js';
+import { isViewWorking } from '../sceneWork.js';
 
 export type ToneMapperToneMapping = Pick<EnvironmentSettings['toneMapping'], 'mode' | 'white'> &
   Partial<Pick<EnvironmentSettings['toneMapping'], 'agxContrast'>>;
@@ -81,11 +83,13 @@ export class GodotToneMapper {
   private settings: PostProcessSettings;
   /** When the last frame drew, which paces the auto exposure. */
   private lastFrameAt: number | null = null;
+  private wasViewWorking = false;
 
-  /** Owns `chain`, which it disposes. */
+  /** Owns `chain`, which it disposes. `work` is the view's loads, null outside a view. */
   constructor(
     private readonly chain: PostProcess,
-    private readonly options: ToneMapperOptions
+    private readonly options: ToneMapperOptions,
+    private readonly work: ViewWork | null
   ) {
     this.settings = postProcessSettingsOf(options, null);
   }
@@ -110,10 +114,21 @@ export class GodotToneMapper {
     const now = performance.now();
     const timeStep = this.lastFrameAt === null ? 0 : (now - this.lastFrameAt) / 1000;
     this.lastFrameAt = now;
+    this.restartAdaptationWhileLoading();
     const { dof } = this.options;
     const view = dof && frame.depthTexture && camera && dofViewOf(frame.depthTexture, camera);
     const settings = view ? { ...this.settings, depthOfField: { ...dof, view } } : this.settings;
     this.chain.render(renderer, frame, target, settings, timeStep);
+  }
+
+  /**
+   * Godot draws no frame before its scene loads, so the luminance sets outright until a frame after it.
+   * @perFrame
+   */
+  private restartAdaptationWhileLoading(): void {
+    const isWorking = isViewWorking(this.work);
+    if (isWorking || this.wasViewWorking) this.chain.restartAdaptation();
+    this.wasViewWorking = isWorking;
   }
 
   dispose(): void {

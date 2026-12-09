@@ -14,6 +14,7 @@ import { ToneMapper } from '../../godot/rendering/environment/toneMapping.js';
 import { DEFAULT_CLEAR_COLOR } from '../../godot/rendering/rendering';
 import { DOF_PROJECT_DEFAULTS, PRACTICAL_DOF_DEFAULTS } from '../../godot/rendering/environment/depthOfField';
 import type { PostProcess, PostProcessSettings } from '../../shaders/effects/postProcess.js';
+import { createViewWork } from '../../resources/viewWork';
 
 function optionsWith(properties: Record<string, string>, overrides: Partial<ToneMapperOptions> = {}) {
   const settings = createEnvironmentSettings(
@@ -49,6 +50,7 @@ function recordingChain() {
     render: vi.fn((_gl, _frame, _target, settings: PostProcessSettings, timeStep: number) => {
       frames.push({ settings, timeStep });
     }),
+    restartAdaptation: vi.fn(),
     dispose: vi.fn(),
   } as unknown as PostProcess;
   return { chain, frames };
@@ -80,7 +82,7 @@ describe('COLOR_CORRECTION_SAMPLERS', () => {
 /** The settings the chain draws one frame with, under `options` and the glow map `map`. */
 function settingsOf(options: ToneMapperOptions, map: THREE.Texture | null = null): PostProcessSettings {
   const { chain, frames } = recordingChain();
-  const toneMapper = new GodotToneMapper(chain, options);
+  const toneMapper = new GodotToneMapper(chain, options, null);
   if (map) toneMapper.setGlowMap(map);
   toneMapper.render(RENDERER, new THREE.WebGLRenderTarget(4, 4), null, null);
   return frames[0]!.settings;
@@ -119,9 +121,22 @@ describe('GodotToneMapper.render', () => {
     return frame;
   }
 
+  it('sets the luminance outright on each frame of a loading view and the first after it', () => {
+    const { chain } = recordingChain();
+    const work = createViewWork();
+    const toneMapper = new GodotToneMapper(chain, optionsWith({}), work);
+    const frame = new THREE.WebGLRenderTarget(4, 4);
+    const end = work.modules.begin();
+    toneMapper.render(RENDERER, frame, null, null);
+    end();
+    toneMapper.render(RENDERER, frame, null, null);
+    toneMapper.render(RENDERER, frame, null, null);
+    expect(vi.mocked(chain.restartAdaptation)).toHaveBeenCalledTimes(2);
+  });
+
   it('paces the first frame at no time step', () => {
     const { chain, frames } = recordingChain();
-    new GodotToneMapper(chain, optionsWith({})).render(
+    new GodotToneMapper(chain, optionsWith({}), null).render(
       RENDERER,
       new THREE.WebGLRenderTarget(4, 4),
       null,
@@ -134,7 +149,7 @@ describe('GodotToneMapper.render', () => {
     const { chain, frames } = recordingChain();
     const frame = frameWithDepth();
     const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 50);
-    new GodotToneMapper(chain, optionsWith({}, { dof: blurred })).render(RENDERER, frame, null, camera);
+    new GodotToneMapper(chain, optionsWith({}, { dof: blurred }), null).render(RENDERER, frame, null, camera);
     expect(frames[0]!.settings.depthOfField?.view).toEqual({
       depth: frame.depthTexture,
       zNear: 0.1,
@@ -146,7 +161,7 @@ describe('GodotToneMapper.render', () => {
   it('marks an orthographic camera orthogonal', () => {
     const { chain, frames } = recordingChain();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.5, 20);
-    new GodotToneMapper(chain, optionsWith({}, { dof: blurred })).render(
+    new GodotToneMapper(chain, optionsWith({}, { dof: blurred }), null).render(
       RENDERER,
       frameWithDepth(),
       null,
@@ -157,7 +172,7 @@ describe('GodotToneMapper.render', () => {
 
   it('blurs nothing without a camera to place the planes (edge case)', () => {
     const { chain, frames } = recordingChain();
-    new GodotToneMapper(chain, optionsWith({}, { dof: blurred })).render(
+    new GodotToneMapper(chain, optionsWith({}, { dof: blurred }), null).render(
       RENDERER,
       frameWithDepth(),
       null,

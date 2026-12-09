@@ -3,6 +3,7 @@ import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { memoisedImport } from '../../resources/memoisedImport';
 import { moduleOf, useLazyModuleState } from '../../resources/useLazyModule';
+import { useViewWork } from '../../resources/ResourceLoaderContext';
 import { useNodesHandler } from '../canvasRenderer/canvasNodesHandler';
 import type { GlowParams } from '../../resources/environment/godotGlow';
 import type { EnvironmentAdjustments, EnvironmentSettings } from '../../resources/environment/types';
@@ -66,22 +67,27 @@ export function useGodotToneMapper(inputs: ToneMapperInputs): GodotToneMapper | 
   const gl = useThree((state) => state.gl);
   const chainModule = moduleOf(useLazyModuleState(loadPostProcess, true));
   const isReady = useNodesHandler(gl) === 'ready' && chainModule !== null;
+  const work = useViewWork();
   const toneMapper = useMemo(
     () =>
       isReady &&
-      new GodotToneMapper(new chainModule.PostProcess(), {
-        glow,
-        adjustments,
-        colorCorrection,
-        autoExposure,
-        toneMapping: { mode, white, agxContrast },
-        exposure,
-        dof,
-        transparentBackground,
-        usesBicubicGlowUpscale,
-        usesDebanding,
-        usesFxaa,
-      }),
+      new GodotToneMapper(
+        new chainModule.PostProcess(),
+        {
+          glow,
+          adjustments,
+          colorCorrection,
+          autoExposure,
+          toneMapping: { mode, white, agxContrast },
+          exposure,
+          dof,
+          transparentBackground,
+          usesBicubicGlowUpscale,
+          usesDebanding,
+          usesFxaa,
+        },
+        work
+      ),
     [
       isReady,
       chainModule,
@@ -98,6 +104,7 @@ export function useGodotToneMapper(inputs: ToneMapperInputs): GodotToneMapper | 
       usesBicubicGlowUpscale,
       usesDebanding,
       usesFxaa,
+      work,
     ]
   );
   useDisposeOnRelease(toneMapper || null);
