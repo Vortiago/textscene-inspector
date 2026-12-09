@@ -12,6 +12,7 @@ import {
 } from '../../godot/rendering/lights/directionalShadow.js';
 import { composeInjections, injectProgram, type ProgramInjection } from '../materialProgramInputs.js';
 import { editedProgram } from '../shaderPatch/chunkPatch.js';
+import type { ShadowCast } from '../../shaders/pipeline/shadowCasters.js';
 
 /**
  * The window depth as the atlas's 16-bit depth stores it, clamped as the depth buffer clamps it,
@@ -158,46 +159,66 @@ const PARABOLOID_BEND: ProgramInjection = {
   },
 };
 
-/** A depth material whose program a copy that cuts a surface's alpha keeps (`surfaceDepthMaterial.ts`). */
+/**
+ * A depth material whose program a copy that cuts a surface's alpha keeps (`surfaceDepthMaterial.ts`),
+ * and the cast a transpiled surface draws in its place.
+ */
 abstract class InjectedDepthMaterial extends THREE.MeshDepthMaterial {
-  constructor(readonly depthInjection: ProgramInjection) {
+  constructor(
+    readonly depthInjection: ProgramInjection,
+    readonly shadowCast: ShadowCast
+  ) {
     super();
     injectProgram(this, depthInjection);
   }
 }
 
+const PROJECTED: ShadowCast = { atlasColour: 'bytes', paraboloidSide: 0, usesPancake: false };
+const FLATTENED: ShadowCast = { ...PROJECTED, usesPancake: true };
+const FLOAT: ShadowCast = { ...PROJECTED, atlasColour: 'float' };
+const FLATTENED_FLOAT: ShadowCast = { ...FLOAT, usesPancake: true };
+const PARABOLOID: ShadowCast = { ...PROJECTED, paraboloidSide: 1 };
+
+/** The cast of an omni light's cube face, whose copy reads the cube's depth and none of its colour. */
+export const CUBE_FACE_CAST = PROJECTED;
+
 export class AtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
-    super(ATLAS_DEPTH);
+    super(ATLAS_DEPTH, PROJECTED);
   }
 }
 
 export class SunAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
-    super(composeInjections([BIAS_CASTERS, ATLAS_DEPTH])!);
+    super(composeInjections([BIAS_CASTERS, ATLAS_DEPTH])!, PROJECTED);
   }
 }
 
 export class FlattenedAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
-    super(composeInjections([FLATTEN_NEAR_CASTERS, BIAS_CASTERS, ATLAS_DEPTH])!);
+    super(composeInjections([FLATTEN_NEAR_CASTERS, BIAS_CASTERS, ATLAS_DEPTH])!, FLATTENED);
   }
 }
 
 export class FloatAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
-    super(composeInjections([BIAS_CASTERS, FLOAT_ATLAS_DEPTH])!);
+    super(composeInjections([BIAS_CASTERS, FLOAT_ATLAS_DEPTH])!, FLOAT);
   }
 }
 
 export class FlattenedFloatAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
-    super(composeInjections([FLATTEN_NEAR_CASTERS, BIAS_CASTERS, FLOAT_ATLAS_DEPTH])!);
+    super(composeInjections([FLATTEN_NEAR_CASTERS, BIAS_CASTERS, FLOAT_ATLAS_DEPTH])!, FLATTENED_FLOAT);
   }
 }
 
 export class ParaboloidDepthMaterial extends InjectedDepthMaterial {
   constructor() {
-    super(composeInjections([PARABOLOID_BEND, ATLAS_DEPTH])!);
+    super(composeInjections([PARABOLOID_BEND, ATLAS_DEPTH])!, PARABOLOID);
   }
+}
+
+/** The cast a transpiled caster draws in a pass of `depth`, undefined for a pass of three's own. */
+export function shadowCastOfDepth(depth: THREE.Material): ShadowCast | undefined {
+  return depth instanceof InjectedDepthMaterial ? depth.shadowCast : undefined;
 }

@@ -18,11 +18,18 @@ interface PrepassRule {
   readonly drawsAlphaSurface: (pipeline: SpatialPipeline) => boolean;
 }
 
+/**
+ * Whether a surface keeps off Godot's shared default material in a depth draw.
+ * @canonical a spatial surface off the shared depth material
+ */
+export const drawsOwnDepthMaterial = (pipeline: SpatialPipeline): boolean =>
+  DEPTH_MATERIAL_EXCLUDED_FLAGS.some((flag) => pipeline.depthFlags.has(flag));
+
 /** Each renderer's rule. Mobile draws no depth prepass. */
 const PREPASS_RULES: Readonly<Record<Renderer, PrepassRule | null>> = {
   // `scene_shader_forward_clustered.h:288-298`.
   forward_plus: {
-    drawsOwnDepth: (pipeline) => DEPTH_MATERIAL_EXCLUDED_FLAGS.some((flag) => pipeline.depthFlags.has(flag)),
+    drawsOwnDepth: drawsOwnDepthMaterial,
     drawsAlphaSurface: (pipeline) => spatialPassMembership(pipeline).depthInAlphaPass,
   },
   // Its own shader, and no alpha antialiasing surface (`rasterizer_scene_gles3.cpp:242-269, 3124-3143`).
@@ -36,8 +43,10 @@ const PREPASS_RULES: Readonly<Record<Renderer, PrepassRule | null>> = {
 
 /** The parts of a transpiled program the prepass draws with. */
 export interface PrepassProgram {
-  /** A new emit of both stages of the depth variant. */
-  readonly depthStages: () => EmittedStages;
+  /** A new emit of both stages of the depth variant, or of the depth variant `defines` names. */
+  readonly depthStages: (defines?: string) => EmittedStages;
+  /** The defines of the depth variant a paraboloid shadow draws, null for none. */
+  readonly paraboloidDefines: string | null;
   /** A new emit of both stages of the variant that writes normal and roughness, null for none. */
   readonly normalRoughnessStages: (() => EmittedStages) | null;
   readonly shader: MaterialShader;

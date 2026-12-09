@@ -6,6 +6,7 @@ import { readStoredDepth } from '../language/storedDepthReads.js';
 import type { Float, Vec2 } from '../tslTypes.js';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 import { vogelDisk } from '../../godot/rendering/lights/softShadowKernel.js';
+import { DIRECTIONAL_SHADOW_ATLAS_DEPTH_BITS } from '../../godot/rendering/lights/directionalShadow.js';
 
 /**
  * The first `count` lanes of a kernel: the Vogel disk taps that `store_soft_shadow_kernel` writes.
@@ -17,9 +18,24 @@ export const softShadowKernelOf = (count: number): THREE.Vector4[] =>
 /** A raw read of the stored depth: one sample of two bytes or of a float, or four texels by hand. */
 export type StoredDepthRead = 'sampled' | 'float' | 'fetched';
 
-/** A byte colour holds each texel's stored depth as two bytes (`atlasDepthMaterials.ts`). */
+/** A byte colour holds each texel's stored depth as two bytes, high byte in red. */
 const DEPTH_BYTES = TSL.vec2(256, 1);
 const DEPTH_STEPS = 65535;
+
+/** A float colour holds the stored depth rounded to the bits of the directional atlas's depth. */
+const FLOAT_DEPTH_STEPS = 2 ** DIRECTIONAL_SHADOW_ATLAS_DEPTH_BITS - 1;
+
+/** The atlas colour of a caster fragment at Godot's depth `godotDepth`, stored as GL's window depth. */
+export function atlasColourOf(colour: 'bytes' | 'float', godotDepth: Node): Node {
+  const depth = TSL.clamp(TSL.float(1).sub(godotDepth as never), 0, 1);
+  if (colour === 'float') {
+    const rounded = TSL.floor(depth.mul(FLOAT_DEPTH_STEPS).add(0.5)).div(FLOAT_DEPTH_STEPS);
+    return TSL.vec4(rounded, 0, 0, 1) as unknown as Node;
+  }
+  const bits = TSL.floor(depth.mul(DEPTH_STEPS).add(0.5));
+  const high = TSL.floor(bits.div(256));
+  return TSL.vec4(high.div(255), bits.sub(high.mul(256)).div(255), 0, 1) as unknown as Node;
+}
 
 /** What a read binds while no atlas is drawn. A light with no shadow reads nothing. */
 const NO_COLOUR = new THREE.DataTexture(new Uint8Array(4), 1, 1);

@@ -13,6 +13,8 @@ import {
 } from './directionalLights.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import { comparedTextureOf, UNBOUND_DEPTH } from '../language/comparedTextures.js';
+import type { ShadowCast } from '../pipeline/shadowCasters.js';
+import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
 
 const UNSHADED = 'shader_type spatial;\nrender_mode unshaded;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n';
 
@@ -23,6 +25,7 @@ interface WrittenScene {
   source?: string;
   roughnessLimiter?: RoughnessLimiter;
   quality?: ShaderQuality;
+  shadowCast?: ShadowCast;
 }
 
 function written({
@@ -32,6 +35,7 @@ function written({
   roughnessLimiter,
   directionalShadowAtlas,
   quality,
+  shadowCast,
 }: WrittenScene = {}) {
   const spatial = transpileSpatial(source);
   const camera = new THREE.PerspectiveCamera(75, 2, 0.05, 4000);
@@ -49,6 +53,7 @@ function written({
     directionalLights,
     roughnessLimiter,
     directionalShadowAtlas,
+    ...(shadowCast && { shadowCast, drawsColour: false }),
   });
   specialiseSpatial(spatial, {
     fog,
@@ -522,5 +527,38 @@ describe('the directional shadow atlas', () => {
   it('gives the compared reads a depth of one texel while no light has a shadow (edge case)', () => {
     const { spatial } = written({ source: LIT });
     expect(comparedTextureOf(spatial.textures.get('directional_shadow_atlas')!).value).toBe(UNBOUND_DEPTH);
+  });
+});
+
+describe('the scene of a shadow draw', () => {
+  const SUN: ShadowCast = { atlasColour: 'bytes', paraboloidSide: 0, usesPancake: true };
+  const flagsOf = (shadowCast?: ShadowCast) => written({ shadowCast }).value('flags') as number;
+
+  it('marks the shadow pass, and the pancake for a light that flattens its near casters', () => {
+    expect(flagsOf(SUN) & SceneDataFlag.IN_SHADOW_PASS).toBe(SceneDataFlag.IN_SHADOW_PASS);
+    expect(flagsOf(SUN) & SceneDataFlag.USE_PANCAKE_SHADOWS).toBe(SceneDataFlag.USE_PANCAKE_SHADOWS);
+    expect(flagsOf({ ...SUN, usesPancake: false }) & SceneDataFlag.USE_PANCAKE_SHADOWS).toBe(0);
+  });
+
+  it('marks neither outside a shadow pass', () => {
+    expect(flagsOf() & (SceneDataFlag.IN_SHADOW_PASS | SceneDataFlag.USE_PANCAKE_SHADOWS)).toBe(0);
+  });
+
+  it("cuts alpha at the shadow pass's threshold, and at the prepass's outside it", () => {
+    expect(written({ shadowCast: SUN }).value('opaque_prepass_threshold')).toBeCloseTo(0.1, 6);
+    expect(written().value('opaque_prepass_threshold')).toBeCloseTo(0.99, 6);
+  });
+
+  it('writes the paraboloid side, 0 outside a paraboloid', () => {
+    expect(written({ shadowCast: { ...SUN, paraboloidSide: -1 } }).value('dual_paraboloid_side')).toBe(-1);
+    expect(written({ shadowCast: SUN }).value('dual_paraboloid_side')).toBe(0);
+  });
+
+  it("projects a paraboloid with Godot's identity camera, y flipped and depth reversed", () => {
+    const { value } = written({ shadowCast: { ...SUN, paraboloidSide: 1 } });
+    const point = new THREE.Vector4(0.25, 0.5, 0.5, 1).applyMatrix4(
+      value('projection_matrix') as THREE.Matrix4
+    );
+    expect(point.toArray()).toEqual([0.25, -0.5, 0.25, 1]);
   });
 });

@@ -4,6 +4,7 @@ import {
   bool,
   depth,
   float,
+  Fn,
   frontFacing,
   instanceIndex,
   int,
@@ -41,11 +42,14 @@ import {
 import { NATIVE_POINT_SIZE, vertexAttributes, type ClipStep } from '../template/vulkanStage.js';
 import { declaresInvariantPosition, setPosition, type EmittedStages } from './emittedStages.js';
 import type { Stacked, Vec4 } from '../tslTypes.js';
+import { heldInVariable } from '../language/heldInVariable.js';
 import { VIEWPORT_SIZE } from './spatialBindings.js';
 import { setPrepassDraw } from '../pipeline/depthPrepass.js';
 import { setNormalRoughnessDraw } from '../pipeline/normalRoughnessDraws.js';
 import { drawAsLines } from '../pipeline/polygonMode.js';
 import { spatialNormalRoughnessDraw, spatialPrepassDraw } from './spatialPrepass.js';
+import { spatialShadowCaster } from './spatialShadow.js';
+import { setShadowCaster } from '../pipeline/shadowCasters.js';
 import type { StoredDepthRead } from './shadowAtlasDepth.js';
 import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
 import { FORWARD_TEMPLATE } from './forwardTemplate.js';
@@ -190,7 +194,8 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   if (addedPassMaterial && drawsLines(pipeline, renderer)) drawAsLines(addedPassMaterial);
   const { normalRoughnessDefines } = template;
   const program = {
-    depthStages: () => emitStages(template.depthDefines, prepassValues),
+    depthStages: (defines = template.depthDefines) => emitStages(defines, prepassValues),
+    paraboloidDefines: template.paraboloidDefines,
     normalRoughnessStages:
       normalRoughnessDefines === null ? null : () => emitStages(normalRoughnessDefines, prepassValues),
     shader,
@@ -199,6 +204,7 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   };
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
   setNormalRoughnessDraw(material, spatialNormalRoughnessDraw(material, pipeline, renderer, program));
+  setShadowCaster(material, spatialShadowCaster(material, pipeline, renderer, program));
   setBuffersRead(material, { hints: pipeline.buffersRead, sampler: storedSamplerOf(parameters) });
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);
@@ -333,6 +339,11 @@ function stageEmitter(
       isPositionInvariant: declaresInvariantPosition(vertexStage),
       fragment: (passDefines = defines, inputs = new Map()) => fragmentOf(passDefines, inputs, 'frag_color'),
       normalRoughness: () => fragmentOf(defines, new Map(), 'normal_roughness_output_buffer'),
+      depth: () => {
+        const result = { name: 'gl_FragDepth', type: 'float', initial: (fragCoord as unknown as Vec4).z };
+        const stage = emitTemplateStage(linked('fragment', defines), fragmentInputs, result, resources);
+        return pipeline.writesDepth ? storedAsGlDepth(stage.result, fragCoord) : stage.result;
+      },
     };
   };
 }
@@ -367,6 +378,15 @@ function fragDepth(fragCoord: Node): WrittenBuiltIn {
       (depth.assign(glDepth) as unknown as Stacked).toStack();
     },
   };
+}
+
+/** `godotDepth`, also written as the fragment's GL depth. */
+function storedAsGlDepth(godotDepth: Node, fragCoord: Node): Node {
+  return Fn(() => {
+    const held = heldInVariable(godotDepth);
+    fragDepth(fragCoord).store(held);
+    return held;
+  })() as unknown as Node;
 }
 
 /** The colour alpha to coverage draws, which a target of one sample cuts at alpha 0.5. */

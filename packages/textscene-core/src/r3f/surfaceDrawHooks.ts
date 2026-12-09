@@ -17,6 +17,9 @@ import { opaquePrepassOf } from './materials/opaquePrepass';
 import { surfaceDepthMaterial, syncSurfaceDepth } from './materials/surfaceDepthMaterial';
 import { addsDepthInjections } from './materials/depthInjections';
 import { SHADOW_PASS_OPAQUE_THRESHOLD } from '../godot/rendering/opaquePrepass';
+import { drawShadowCaster, shadowCasterOf, type ShadowCast } from '../shaders/pipeline/shadowCasters';
+import { CUBE_FACE_CAST, shadowCastOfDepth } from './positionalShadow/atlasDepthMaterials';
+import { AtlasOmniShadow } from './positionalShadow/atlasOmniShadow';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
@@ -144,13 +147,39 @@ function castOwnShadow(
   syncSurfaceDepth(own, material, shadowAlphaCut(material));
   own.side = depthMaterial.side;
   // three hands a distance material its light inside `getDepthMaterial` (r187 `WebGLShadowMap.js:509-514`).
-  if ((depthMaterial as THREE.MeshDistanceMaterial).isMeshDistanceMaterial) {
-    lightState(renderer, own).light = lightState(renderer, depthMaterial).light;
-  }
+  if (isDistance(depthMaterial)) lightState(renderer, own).light = lightState(renderer, depthMaterial).light;
   alignPose(object, own, instance);
   // The scene three's own shadow draw passes: none (r187 `WebGLShadowMap.js:550`), typed as one.
   renderer.renderBufferDirect(shadowCamera, null as unknown as THREE.Scene, geometry, own, object, group);
   skip(geometry);
+}
+
+const isDistance = (depth: THREE.Material): depth is THREE.MeshDistanceMaterial =>
+  (depth as THREE.MeshDistanceMaterial).isMeshDistanceMaterial === true;
+
+/**
+ * The depth variant a transpiled `material` casts with in the pass of `depthMaterial`, or null where
+ * the pass's own depth material draws it.
+ * @perFrame
+ */
+function transpiledCasterOf(
+  renderer: THREE.WebGLRenderer,
+  material: THREE.Material,
+  depthMaterial: THREE.Material
+): THREE.Material | null {
+  const cast = shadowCastOfDepth(depthMaterial) ?? cubeFaceCast(renderer, depthMaterial);
+  const caster = cast && shadowCasterOf(material, cast);
+  if (caster) caster.side = depthMaterial.side;
+  return caster ?? null;
+}
+
+/** An omni light's cube face, which the atlas copies: three draws it with its distance material. */
+function cubeFaceCast(renderer: THREE.WebGLRenderer, depth: THREE.Material): ShadowCast | undefined {
+  if (!isDistance(depth)) return undefined;
+  return (lightState(renderer, depth).light as THREE.PointLight | undefined)?.shadow instanceof
+    AtlasOmniShadow
+    ? CUBE_FACE_CAST
+    : undefined;
 }
 
 /** The renderer's state for a distance material, which three types as unknown. */
@@ -230,10 +259,16 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       // three passes the object itself here, typed as the scene.
       const drawn = object as unknown as THREE.Object3D;
       aimBillboard(material, camera, shadowCamera);
-      if (!needsOwnDepth(material)) return;
-      const shadowDepth = depthMaterial as THREE.MeshDepthMaterial | THREE.MeshDistanceMaterial;
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup;
+      const caster = transpiledCasterOf(renderer, material, depthMaterial);
+      if (caster) {
+        drawShadowCaster(renderer, shadowCamera, geometry, caster, drawn, drawnGroup);
+        skip(geometry);
+        return;
+      }
+      if (!needsOwnDepth(material)) return;
+      const shadowDepth = depthMaterial as THREE.MeshDepthMaterial | THREE.MeshDistanceMaterial;
       castOwnShadow(renderer, drawn, shadowCamera, geometry, shadowDepth, material, drawnGroup, instance);
     },
     onAfterShadow: closeDraw,

@@ -39,6 +39,8 @@ export type StageInputs = ReadonlyMap<string, Value>;
 export interface StageResult {
   readonly name: string;
   readonly type: string;
+  /** Its value where `main` writes none, zero when left out. */
+  readonly initial?: Node;
   /** The built-ins `main` writes beside it, `gl_FragDepth`. */
   readonly beside?: readonly WrittenBuiltIn[];
 }
@@ -140,7 +142,9 @@ export function emitTemplateStage(
   if (!main) throw new Error('expected a main function in the template stage');
   const run = Fn((builder: object) => {
     context.functions.buildingFor(builder);
-    const variable = declareVariables(result.type, 0, structOf) as Node;
+    const variable = result.initial
+      ? heldInVariable(result.initial)
+      : (declareVariables(result.type, 0, structOf) as Node);
     const arrays = written.map(
       ({ name, type, count }) => [name, declareVariables(type, count, structOf)] as const
     );
@@ -253,7 +257,8 @@ function passedOnce(stage: TemplateStageNode, result: StageResult): TemplateStag
   const beside = (result.beside ?? []).map(({ name, type }) => ({ name, type }));
   const key = [result.name, ...beside.map(({ name }) => name)].join(' ');
   let passed = byResult.get(key);
-  if (!passed) byResult.set(key, (passed = withGlobalParameters(withSquareMatrices(stage), result, beside)));
+  const written = { name: result.name, type: result.type };
+  if (!passed) byResult.set(key, (passed = withGlobalParameters(withSquareMatrices(stage), written, beside)));
   return passed;
 }
 
