@@ -6,7 +6,7 @@
 
 import { SSR_ROUGHNESS_FADE } from '../../godot/rendering/forwardClustered.js';
 import { installChunkEdits } from '../shaderPatch/chunkPatch.js';
-import { installLitUniform } from '../shaderPatch/litUniform.js';
+import { installLitUniform } from '../../shaders/uniforms/litUniform.js';
 import { installGodotIndirectSpecular } from '../godotIndirectSpecular.js';
 import { installNormalRoughnessPrepass } from '../screenSpaceEffects/prepassChunk.js';
 import { SCREEN_SPACE_READ } from '../screenSpaceEffects/screenSpaceState.js';

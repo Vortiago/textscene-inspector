@@ -10,7 +10,7 @@ import {
   DIRECTIONAL_SHADOW_ATLAS_COLOUR_UNIFORM,
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
-} from './shadowAtlas';
+} from '../../shaders/shadows/directional/shadowAtlas';
 import { installGodotSplitShadow } from './splitShadowChunk';
 import { occurrences } from '../testing/glslSource';
 import { warningsOf } from '../testing/logWarnings';

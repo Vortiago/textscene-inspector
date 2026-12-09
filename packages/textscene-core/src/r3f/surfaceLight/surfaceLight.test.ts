@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { LIGHT_INTENSITY_SCALE } from '../lightConstants';
-import { attachSplitSun } from '../directionalShadow/splitSun';
+import { attachSplitSun } from '../../shaders/shadows/directional/splitSun';
 import {
   directionalShadowUserData,
   type DirectionalShadowDeclaration,
-} from '../directionalShadow/declaration';
-import { NO_SHADOW_FADE } from '../directionalShadow/splitShadow';
-import { dropLight } from '../directionalShadow/droppedLight';
+} from '../../shaders/shadows/directional/declaration';
+import { NO_SHADOW_FADE } from '../../shaders/shadows/directional/splitShadow';
+import { dropLight } from '../../shaders/shadows/directional/droppedLight';
 import type { DirectionalLight } from '../../shaders/spatial/directionalLights';
 import { lightSpecularUserData } from '../lightSpecular/lightSpecular';
 import { lightSizeUserData } from '../lightSize/lightSize';
 import { lightBakeModeUserData } from '../lightBakeMode/lightBakeMode';
 import { fogLightUserData } from '../fog/fogLightDeclaration';
-import { sceneLights } from '../directionalShadow/lightLists';
+import { sceneLights } from '../../shaders/shadows/directional/lightLists';
 import {
   beginSunRender,
   endSunRender,

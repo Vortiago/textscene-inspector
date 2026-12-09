@@ -6,9 +6,9 @@ import {
   lightSpecularUserData,
   writeLightSpecularUniforms,
 } from './lightSpecular';
-import { sceneLights } from '../directionalShadow/lightLists';
+import { sceneLights } from '../../shaders/shadows/directional/lightLists';
 import { slottedLights } from '../lightSlots';
-import { SplitSunLight } from '../directionalShadow/splitSun';
+import { SplitSunLight } from '../../shaders/shadows/directional/splitSun';
 import { litUniformArray } from '../testing/litUniformArray';
 
 function declared<Light extends THREE.Light>(light: Light, amount: number): Light {

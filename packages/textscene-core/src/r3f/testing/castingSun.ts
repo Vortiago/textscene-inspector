@@ -1,7 +1,7 @@
 /** A directional light that casts through its split sun, as the fitter leaves one. */
 
 import * as THREE from 'three';
-import { attachSplitSun } from '../directionalShadow/splitSun';
+import { attachSplitSun } from '../../shaders/shadows/directional/splitSun';
 
 /**
  * A sun that casts in one split of the whole atlas: a box 10 units square from 10 units in front of

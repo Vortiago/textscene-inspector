@@ -4,7 +4,7 @@
  * compiled with, so each write reaches every set handed out.
  */
 
-import { installedUniformValue, installLitUniform } from './litUniform.js';
+import { installedUniformValue, installLitUniform } from '../../shaders/uniforms/litUniform.js';
 
 /** One array per uniform name. */
 export type LightArrays<Name extends string> = Record<Name, Float32Array>;

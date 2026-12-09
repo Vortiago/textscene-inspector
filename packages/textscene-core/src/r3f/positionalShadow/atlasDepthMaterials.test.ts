@@ -10,8 +10,8 @@ import {
   MirroredParaboloidDepthMaterial,
   ParaboloidDepthMaterial,
   SunAtlasDepthMaterial,
-  sunCasterBias,
 } from './atlasDepthMaterials';
+import { sunCasterBias } from '../../shaders/shadows/positional/atlasDepthKinds';
 
 /** The depth program as `depth`'s `onBeforeCompile` leaves it. */
 function compiled(depth: THREE.Material): ProgramShader {
@@ -147,10 +147,6 @@ describe('MirroredParaboloidDepthMaterial', () => {
       /paraboloidVertex = mvPosition\.xyz;\s*paraboloidVertex\.z = - paraboloidVertex\.z;\s*paraboloidSide = paraboloidVertex\.z;/
     );
     expect(fragmentShader).toContain('if ( paraboloidSide > 0.0 ) discard;');
-  });
-
-  it('names the second pass as the cast a transpiled caster draws', () => {
-    expect(new MirroredParaboloidDepthMaterial().shadowCast.paraboloidSide).toBe(-1);
   });
 
   it('keeps the turn in a copy, under a program key of its own (edge case)', () => {

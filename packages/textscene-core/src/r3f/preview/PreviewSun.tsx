@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { lightIntensity } from '../../nodes/3d/lights/shared/lightStrength';
 import { DirectionalShadowMode } from '../../godot/rendering/lights/directionalShadow';
-import { directionalShadowUserData } from '../directionalShadow/declaration';
+import { directionalShadowUserData } from '../../shaders/shadows/directional/declaration';
 import { skyLightUserData } from '../sky/skyLight';
 import { directionalShadowDeclaration } from '../../nodes/3d/lights/directionallight3d/shadowDeclaration';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';

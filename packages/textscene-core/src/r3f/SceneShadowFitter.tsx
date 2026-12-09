@@ -13,10 +13,10 @@ import type * as THREE from 'three';
 import {
   fitSceneDirectionalShadows,
   releaseSceneLights,
-} from './directionalShadow/fitSceneDirectionalShadows.js';
-import { sceneLights } from './directionalShadow/lightLists.js';
-import { fitScenePositionalShadows } from './positionalShadow/fitScenePositionalShadows.js';
-import { ViewportShadowAtlas } from './positionalShadow/viewportShadowAtlas.js';
+} from '../shaders/shadows/directional/fitSceneDirectionalShadows.js';
+import { sceneLights } from '../shaders/shadows/directional/lightLists.js';
+import { fitScenePositionalShadows } from '../shaders/shadows/positional/fitScenePositionalShadows.js';
+import { ViewportShadowAtlas } from '../shaders/shadows/positional/viewportShadowAtlas.js';
 import type { PositionalShadowAtlasSettings } from '../godot/rendering/lights/positionalShadowAtlas.js';
 import { renderUnderWay } from './viewportRender/worldRender.js';
 import { observeSceneCamera, observeSceneRenderEnd } from './sceneRenderCamera.js';
@@ -30,7 +30,7 @@ import { writeLightBakeModeUniforms } from './lightBakeMode/lightBakeMode.js';
 import { writeLightSizeUniforms } from './lightSize/lightSize.js';
 import { slottedLights } from './lightSlots.js';
 import { defineSoftShadowSearch, releaseSoftShadowSearch } from './shadowFilter/softShadowSearch.js';
-import { searchesPositionalBlockers } from './positionalShadow/softShadowRadius.js';
+import { searchesPositionalBlockers } from '../shaders/shadows/positional/softShadowRadius.js';
 import {
   drawsDirectionalSoftShadows,
   searchesDirectionalBlockers,

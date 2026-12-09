@@ -4,6 +4,7 @@
  */
 
 import { useMemo, useRef } from 'react';
+import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { OmniLight3DProperties } from './types';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
@@ -16,6 +17,8 @@ import { PointLightGizmo } from '../shared/lightHelpers';
 import { positionalLightRange, usePositionalLight } from '../shared/positionalLight';
 import { useOmniProjector } from '../shared/lightProjector';
 import { useDrawsEditorOnly } from '../../../../r3f/contexts/EditorHintContext';
+import { useNodesHandler } from '../../../../r3f/canvasRenderer/canvasNodesHandler';
+import { OmniShadowMode } from '../../../../godot/scene/light';
 
 export function OmniLight3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as OmniLight3DProperties;
@@ -27,6 +30,7 @@ export function OmniLight3D({ node, children }: NodeComponentProps) {
   const { intensity, shadowOpacity, userData } = usePositionalLight(lightRef, properties, projector);
   const aabb = useMemo(() => omniLight3DAabb(properties.omni_range), [properties.omni_range]);
   const drawsLight = useDrawsEditorOnly(properties.editor_only);
+  useCubeShadowCopy(properties);
 
   return (
     <group name={node.name} {...node3dGroupSpread(transform)}>
@@ -49,4 +53,11 @@ export function OmniLight3D({ node, children }: NodeComponentProps) {
       {children}
     </group>
   );
+}
+
+/** A cube shadow reaches the atlas through a node material's copy, so its renderer loads the handler. */
+function useCubeShadowCopy(properties: OmniLight3DProperties): void {
+  const gl = useThree((state) => state.gl);
+  const isCube = (properties.omni_shadow_mode ?? OmniShadowMode.CUBE) === OmniShadowMode.CUBE;
+  useNodesHandler(gl, Boolean(properties.shadow_enabled) && isCube);
 }

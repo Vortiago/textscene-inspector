@@ -15,8 +15,8 @@ const ALLOWED_DIRECTORIES = ['shaders', 'godot'].map((name) => join(srcRoot, nam
 
 const utilsSrc = resolve(srcRoot, '../../textscene-utils/src');
 
-/** The one file of `@textscene/utils` the module may import. The walk follows it, so its imports count. */
-const ALLOWED_UTILS_FILE = join(utilsSrc, 'perObject.ts');
+/** The files of `@textscene/utils` the module may import. The walk follows them, so their imports count. */
+const ALLOWED_UTILS_FILES = ['perObject.ts', 'truncate.ts', 'logger.ts'].map((name) => join(utilsSrc, name));
 
 /** Each file of the module, test kits included: a test file imports what it tests, so it is left out. */
 const moduleFiles = readdirSync(shadersDir, { recursive: true, encoding: 'utf8' })
@@ -33,10 +33,10 @@ describe('shader module import rule (ADR-0072)', () => {
     expect(closures.flatMap((closure) => closure.unresolved)).toEqual([]);
   });
 
-  it('reaches no file outside shaders/, godot/ and perObject', () => {
+  it('reaches no file outside shaders/, godot/ and the allowed files of utils', () => {
     const outside = closures
       .flatMap((closure) => [...closure.files])
-      .filter((file) => file !== ALLOWED_UTILS_FILE)
+      .filter((file) => !ALLOWED_UTILS_FILES.includes(file))
       .filter((file) => !ALLOWED_DIRECTORIES.some((directory) => file.startsWith(directory)))
       .map((file) => relative(srcRoot, file));
 

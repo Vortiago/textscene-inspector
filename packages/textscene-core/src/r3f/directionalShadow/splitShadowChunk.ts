@@ -11,10 +11,10 @@
 
 import { installChunkEdits, type ChunkEdit } from '../shaderPatch/chunkPatch.js';
 import { installSoftShadowFilter } from '../shadowFilter/softShadowFilter.js';
-import { SPLIT_SLOTS } from './splitShadow.js';
-import { NO_BLEND } from './fitDirectionalShadowSplits.js';
-import { DIRECTIONAL_SHADOW_ATLAS_COLOUR_UNIFORM } from './shadowAtlas.js';
-import { storedDepthRead } from './storedDepthRead.js';
+import { SPLIT_SLOTS } from '../../shaders/shadows/directional/splitShadow.js';
+import { NO_BLEND } from '../../shaders/shadows/directional/fitDirectionalShadowSplits.js';
+import { DIRECTIONAL_SHADOW_ATLAS_COLOUR_UNIFORM } from '../../shaders/shadows/directional/shadowAtlas.js';
+import { storedDepthRead } from '../../shaders/shadows/directional/pageStoredDepthRead.js';
 import type { StoredDepthRead } from '../../shaders/spatial/shadowAtlasDepth.js';
 import { DIRECTIONAL_SOFT_SHADOWS } from '../shadowFilter/softShadowSearch.js';
 import { DIRECTIONAL_SHADOW_PANCAKE_DEPTH } from '../../godot/rendering/lights/directionalShadow.js';

@@ -16,7 +16,7 @@ import {
   drawsDirectionalSoftShadow,
   softShadowAngle,
 } from '../../../../godot/rendering/lights/directionalSoftShadow';
-import type { DirectionalShadowDeclaration } from '../../../../r3f/directionalShadow/declaration';
+import type { DirectionalShadowDeclaration } from '../../../../shaders/shadows/directional/declaration';
 import type { RenderingMethod } from '../../../../shaders/preprocessor/renderingMethod';
 import {
   compatibilityCasterBias,

@@ -5,7 +5,7 @@
  */
 
 import type * as THREE from 'three';
-import type { SceneLight } from './directionalShadow/lightLists.js';
+import type { SceneLight } from '../shaders/shadows/directional/lightLists.js';
 import type { LightArrays, LightUniformArrays } from './shaderPatch/lightUniformArrays.js';
 import { truncate } from '@textscene/utils/truncate';
 

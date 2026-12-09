@@ -5,7 +5,7 @@
  */
 
 import { installChunkEdits, type TextEdit } from '../shaderPatch/chunkPatch.js';
-import { FOG_UNIFORMS_MERGE, installMergedUniform } from '../shaderPatch/litUniform.js';
+import { FOG_UNIFORMS_MERGE, installMergedUniform } from '../../shaders/uniforms/litUniform.js';
 import { installGodotLightFunction } from '../godotLightFunction.js';
 import { installUnlitVaryings, UNLIT_NORMAL_VARYING } from '../shaderPatch/unlitVaryings.js';
 import {

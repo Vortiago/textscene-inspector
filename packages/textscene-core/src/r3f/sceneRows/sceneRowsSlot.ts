@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { installedSlot } from '../sharedTexture.js';
+import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
 
 export const SCENE_ROWS_UNIFORM = 'godotSceneRows';
 

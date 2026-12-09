@@ -10,8 +10,8 @@ import * as THREE from 'three';
 import { FRAMEBUFFER_HEIGHT_UNIFORM } from '../shadowFilter/framebufferRows';
 import { installedFramebufferHeight } from '../shadowFilter/framebufferRows.testkit';
 import { installGodotSplitShadow } from './splitShadowChunk';
-import { NO_BLEND, type SplitSlot } from './fitDirectionalShadowSplits';
-import { DIRECTIONAL_SHADOW_ATLAS_COLOUR_UNIFORM } from './shadowAtlas';
+import { NO_BLEND, type SplitSlot } from '../../shaders/shadows/directional/fitDirectionalShadowSplits';
+import { DIRECTIONAL_SHADOW_ATLAS_COLOUR_UNIFORM } from '../../shaders/shadows/directional/shadowAtlas';
 import { SUN_RANGE_BEGINS, SUN_SHADOW_FADES, SUN_SHADOW_ROWS, SUN_SOFT_SHADOWS } from './sunShadowUniforms';
 import { GLSL_BUILT_INS } from '../testing/glslScalar';
 import { functionBody, withoutBlock } from '../testing/glslSource';
@@ -31,7 +31,9 @@ const SPLIT_LOOKUP = 'float getSunShadowSplit(';
 
 restoreShaderGlobalsAfterEach();
 
-vi.mock('./storedDepthRead.js', () => ({ storedDepthRead: () => page.read }));
+vi.mock('../../shaders/shadows/directional/pageStoredDepthRead.js', () => ({
+  storedDepthRead: () => page.read,
+}));
 
 /** The page's read of the stored depth, as the mocked module gives it. */
 const page: { read: StoredDepthRead } = { read: 'fetched' };

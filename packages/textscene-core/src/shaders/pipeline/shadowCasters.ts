@@ -23,10 +23,26 @@ const shadowCasters = new WeakMap<THREE.Material, ShadowCasterOf>();
 // eslint-disable-next-line no-restricted-syntax -- `castOf` writes it when it builds a caster.
 const casts = new WeakMap<THREE.Material, ShadowCast>();
 
+/** Written only by `setPassCast`: the cast of the atlas pass under way, null outside one. */
+let passCast: ShadowCast | null = null;
+
+/** Sets the cast every transpiled caster draws in the atlas pass under way, null as it ends. */
+export function setPassCast(cast: ShadowCast | null): void {
+  passCast = cast;
+}
+
+/**
+ * The cast of the atlas pass under way, null in three's own pass.
+ * @perFrame
+ */
+export function passCastNow(): ShadowCast | null {
+  return passCast;
+}
+
 /** Written only by `drawShadowCaster`, for the one draw it makes, and null outside it. */
 let casterCamera: THREE.Camera | null = null;
 
-/** Written only by `drawShadowCaster`: the size of the caster draw's viewport, read while `casterCamera` is set. */
+/** Written only by `drawShadowCaster`, and read while `casterCamera` is set. */
 const casterViewport = new THREE.Vector2();
 
 /**

@@ -7,7 +7,7 @@ import { batchRecordsOf, WHITE } from '../../../shaders/canvas/canvasInstance';
 import { createCanvasFrameSteps, runCanvasFrame } from '../../world2D/canvasFrameSequence';
 import { joinBatches } from './canvasBatching';
 import type { BatchMember } from './batchMember';
-import { drawableLocalBox, type Drawable } from '../../drawable';
+import { drawableLocalBox, type Drawable } from '../../../shaders/pipeline/drawable';
 import { DEFAULT_CANVAS_SHADER } from '../../../godot/rendering/defaultCanvasShader';
 
 const sprite = new THREE.DataTexture(new Uint8Array(4), 1, 1);

@@ -7,7 +7,7 @@ import type { TscnNode } from '../../../../parser/types';
 import type { DirectionalLight3DProperties } from './types';
 import { LIGHT_INTENSITY_SCALE } from '../../../../r3f/lightConstants';
 import { instanceAs } from '../../testing/reactThreeTestInstance';
-import { readDirectionalShadowDeclaration } from '../../../../r3f/directionalShadow/declaration';
+import { readDirectionalShadowDeclaration } from '../../../../shaders/shadows/directional/declaration';
 import { skyLightEnergy, skyLightSize } from '../../../../r3f/sky/skyLight';
 
 function makeNode(overrides: Partial<DirectionalLight3DProperties> = {}): TscnNode {

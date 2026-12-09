@@ -16,8 +16,11 @@ import { useLightDistanceFade } from '../shared/lightDistanceFade';
 import { lightBakeModeUserData } from '../../../../r3f/lightBakeMode/lightBakeMode';
 import { areaLightUserData } from '../../../../r3f/areaLight/areaLightFalloff';
 import { fogLightUserData } from '../../../../r3f/fog/fogLightDeclaration';
-import { positionalShadowUserData } from '../../../../r3f/positionalShadow/declaration';
-import { AtlasAreaShadow, type AreaShadowLight } from '../../../../r3f/positionalShadow/atlasAreaShadow';
+import { positionalShadowUserData } from '../../../../shaders/shadows/positional/declaration';
+import {
+  AtlasAreaShadow,
+  type AreaShadowLight,
+} from '../../../../shaders/shadows/positional/atlasAreaShadow';
 import { AREA_LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
 import { positionalShadowDeclaration } from '../shared/positionalShadowDeclaration';
 import { useHeldTexture } from '../../../../r3f/textureAtlas/useHeldTexture';

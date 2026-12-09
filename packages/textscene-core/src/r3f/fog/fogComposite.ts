@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { installChunkEdits } from '../shaderPatch/chunkPatch.js';
-import { installMergedUniform, FOG_UNIFORMS_MERGE } from '../shaderPatch/litUniform.js';
+import { installMergedUniform, FOG_UNIFORMS_MERGE } from '../../shaders/uniforms/litUniform.js';
 import { GODOT_FOG_PARS, GODOT_FOG_PARS_CHUNK } from './fogChunks.js';
 import { fogUniformRecord } from './fogUniforms.js';
 import { skyRadianceUniforms } from '../sky/skyRadiance.js';

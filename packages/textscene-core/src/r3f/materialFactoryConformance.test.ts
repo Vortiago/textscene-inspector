@@ -224,8 +224,12 @@ const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
     'per-surface sentinels handed to the CSG library so it can group faces — never rendered, so never compiled',
   'packages/textscene-core/src/r3f/lighting2d/lightSeedQuad.tsx':
     'the accumulator seed quad: fixed shaders, one uniform, one instance per accumulator',
-  'packages/textscene-core/src/r3f/positionalShadow/atlasDepthPass.ts':
+  'packages/textscene-core/src/r3f/positionalShadow/atlasDepthMaterials.ts':
     'one depth material per light kind for the whole app, its program fixed at construction and never mutated',
+  'packages/textscene-core/src/shaders/shadows/positional/omniShadowCopy.ts':
+    'one copy material per omni copy, its nodes fixed at construction, so only uniform values move',
+  'packages/textscene-core/src/shaders/shadows/shadowPassHooks.ts':
+    'three’s own depth for a plain app’s non-Godot casters, one for the whole app and never mutated',
   'packages/textscene-core/src/r3f/lighting2d/directionalLightQuad.ts':
     'one material per light per parameter set, memoised on every input including the shadow `defines` and disposed on replacement',
   'packages/textscene-core/src/r3f/lighting2d/lightQuad.ts':
@@ -299,7 +303,9 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
     'lends the shared quad, which is not React state, the material of the pass it draws, each built with its shaders fixed at construction, so only uniforms and `needsUpdate`-flagged `defines` move',
   'packages/textscene-core/src/resources/sky/cubeRadiance.ts':
     'puts the copy or the filter pass on its own offscreen quad, which is not React state, so there is no mount to key',
-  'packages/textscene-core/src/r3f/positionalShadow/atlasDepthPass.ts':
+  'packages/textscene-core/src/shaders/shadows/positional/omniShadowCopy.ts':
+    'puts the copy material on its own offscreen quad, which is not React state, so there is no mount to key',
+  'packages/textscene-core/src/shaders/shadows/positional/atlasDepthPass.ts':
     'lends each caster, which is not React state, the atlas depth material for one shadow draw and gives its own back after it, so no mount ever sees the swap',
   'packages/textscene-core/src/r3f/materials/fadedMeshMaterials.ts':
     'puts a GLB surface’s own material or its alpha-pass copy on the mesh, which is not React state, and the copy is built once from its source, so only its opacity moves',

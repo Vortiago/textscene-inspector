@@ -8,11 +8,11 @@
 
 import * as THREE from 'three';
 import { lightBufferRange } from '../../godot/rendering/lights/lightBufferRange.js';
-import type { SceneLight } from '../directionalShadow/lightLists.js';
+import type { SceneLight } from '../../shaders/shadows/directional/lightLists.js';
 import { slottedLights } from '../lightSlots.js';
 import { LightUniformArrays, type LightArrays } from '../shaderPatch/lightUniformArrays.js';
 import { writeVec4 } from '../writeVec4.js';
-import { userDataDeclaration } from '../userDataDeclaration.js';
+import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
 import { writeAreaLightShadowUniforms } from './areaLightShadowUniforms.js';
 import { areaTexturePlacement } from './areaLightAtlas.js';
 

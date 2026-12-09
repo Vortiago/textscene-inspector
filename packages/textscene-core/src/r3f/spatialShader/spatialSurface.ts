@@ -36,13 +36,13 @@ import { scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.j
 import {
   positionalShadowAtlasColour,
   positionalShadowAtlasDepth,
-} from '../positionalShadow/shadowAtlasTarget.js';
+} from '../../shaders/shadows/positional/shadowAtlasTarget.js';
 import { pairedLightsOf, type PositionalLight } from '../../shaders/spatial/positionalLights.js';
 import type { PairedLights } from '../../shaders/spatial/packedSpecialisation.js';
 import {
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
-} from '../directionalShadow/shadowAtlas.js';
+} from '../../shaders/shadows/directional/shadowAtlas.js';
 import { hasDirectionalSoftShadowAngle } from '../../shaders/spatial/directionalLights.js';
 import { sceneAmbientLight } from '../surfaceLight/sceneAmbientLight.js';
 import { hasEnvironmentOn } from '../environment/sceneEnvironment.js';

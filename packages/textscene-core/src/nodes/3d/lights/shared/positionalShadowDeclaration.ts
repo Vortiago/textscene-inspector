@@ -9,8 +9,8 @@ import { positionalSoftShadow } from '../../../../godot/rendering/lights/positio
 import {
   positionalShadowUserData,
   type PositionalShadowDeclaration,
-} from '../../../../r3f/positionalShadow/declaration';
-import { softShadowRadius } from '../../../../r3f/positionalShadow/softShadowRadius';
+} from '../../../../shaders/shadows/positional/declaration';
+import { softShadowRadius } from '../../../../shaders/shadows/positional/softShadowRadius';
 import type { PositionalLightProperties } from './types';
 
 /** The properties an omni or spot light's shadow declaration reads. */

@@ -10,8 +10,8 @@ import {
   SUN_SOFT_SHADOWS,
   writeSunShadowUniforms,
 } from './sunShadowUniforms';
-import { SplitSunLight } from './splitSun';
-import { NO_SHADOW_FADE, SPLIT_SLOTS } from './splitShadow';
+import { SplitSunLight } from '../../shaders/shadows/directional/splitSun';
+import { NO_SHADOW_FADE, SPLIT_SLOTS } from '../../shaders/shadows/directional/splitShadow';
 import { litUniformArray } from '../testing/litUniformArray';
 
 /** Floats one slot takes: three vec4 rows. */

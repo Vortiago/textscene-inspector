@@ -5,9 +5,9 @@
  */
 
 import * as THREE from 'three';
-import { sharedTexture } from '../sharedTexture.js';
+import { sharedTexture } from '../../shaders/uniforms/sharedTexture.js';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../godot/rendering/lights/directionalShadow.js';
-import { installedUniformValue } from '../shaderPatch/litUniform.js';
+import { installedUniformValue } from '../../shaders/uniforms/litUniform.js';
 
 /**
  * The volume the fog pass integrates into. It is no render target's texture in three's eyes, so it

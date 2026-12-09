@@ -9,8 +9,8 @@ import {
   writeAreaLightShadowUniforms,
 } from './areaLightShadowUniforms';
 import { litUniformArray } from '../testing/litUniformArray';
-import { AtlasAreaShadow, type AreaShadowLight } from '../positionalShadow/atlasAreaShadow';
-import { holdPositionalShadowAtlas } from '../positionalShadow/shadowAtlasTarget';
+import { AtlasAreaShadow, type AreaShadowLight } from '../../shaders/shadows/positional/atlasAreaShadow';
+import { holdPositionalShadowAtlas } from '../../shaders/shadows/positional/shadowAtlasTarget';
 
 holdPositionalShadowAtlas({}, 4096);
 

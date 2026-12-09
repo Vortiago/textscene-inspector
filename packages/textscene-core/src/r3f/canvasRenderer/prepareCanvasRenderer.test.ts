@@ -6,13 +6,12 @@ import * as shaderPatches from '../shaderPatch/installShaderPatches';
 import * as textureCopies from '../../shaders/uniforms/textureCopies';
 import { heldLiveTargetCopy } from '../liveTargets';
 import { installGodotOpaqueOrder } from '../../shaders/pipeline/opaqueOrder';
-import * as shadowAtlas from '../directionalShadow/shadowAtlas';
+import * as shadowAtlas from '../../shaders/shadows/directional/shadowAtlas';
 import { prepareCanvasRenderer } from './prepareCanvasRenderer';
 
 // The probe draws a pixel, which the fake renderer cannot.
 vi.mock('../directionalShadow/storedDepthRead', () => ({
   decideStoredDepthRead: () => 'float',
-  storedDepthRead: () => 'float',
 }));
 
 const renderer = () =>
