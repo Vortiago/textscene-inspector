@@ -89,6 +89,7 @@ const PUBLIC_VALUE_EXPORTS = [
   'rectInstanceData',
   'sceneOfDraw',
   'setInstanceUniforms',
+  'setStoredDepthRead',
   'skyMaterialShader',
   'specialiseCanvasDraw',
   'specialiseSpatial',

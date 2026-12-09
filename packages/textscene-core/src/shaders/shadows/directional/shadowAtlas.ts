@@ -62,10 +62,15 @@ export function directionalShadowAtlasColour(): THREE.Texture {
   return atlas.texture;
 }
 
-/** Gives the colour the format of `read`. A change frees the atlas, which three builds at its next draw. */
+/**
+ * Gives the colour the format of `read`. A change frees the atlas, which three builds at its next draw.
+ * @perFrame
+ */
 export function formatDirectionalShadowColour(read: StoredDepthRead): void {
   const colour = atlas.texture;
-  const [format, type] = read === 'float' ? FLOAT_COLOUR : BYTE_COLOUR;
+  const formatAndType = read === 'float' ? FLOAT_COLOUR : BYTE_COLOUR;
+  const format = formatAndType[0];
+  const type = formatAndType[1];
   if (colour.format === format && colour.type === type) return;
   colour.format = format;
   colour.type = type;
