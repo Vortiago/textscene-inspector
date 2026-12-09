@@ -28,7 +28,7 @@ const MIRROR_SAMPLER = {
   wrapT: THREE.MirroredRepeatWrapping,
 } as const;
 
-/** Very Low blurs through the default sampler, the rest through the mirror sampler (`ss_effects.cpp:1347-1363`). */
+/** Very Low blurs through the default sampler, the rest the mirror one (`ss_effects.cpp:1347-1363`). */
 export const blurSamplerOf = (quality: SsaoQuality): THREE.RenderTargetOptions =>
   quality === SSAO_QUALITY.VERY_LOW ? DEFAULT_SAMPLER : MIRROR_SAMPLER;
 
@@ -51,7 +51,7 @@ export const sliceArray = ({ width, height }: BufferSize, options: THREE.RenderT
     ...options,
   });
 
-/** Ultra's base gather, its importance map and the importance's total (`ss_effects.cpp:1255-1311`, `:868-926`). */
+/** Ultra's base gather, importance map and importance total (`ss_effects.cpp:1255-1311`, `:868-926`). */
 export class AdaptiveBuffers {
   /** `RB_DEINTERLEAVED_PONG` as the base gather writes it: the importance map gathers its layers. */
   readonly base: THREE.WebGLArrayRenderTarget;

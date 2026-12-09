@@ -29,12 +29,7 @@ export const screenSpaceState = installedOr(
   () => new Float32Array(SCREEN_SPACE_STATE_VECTORS * 4)
 );
 
-/**
- * The indices of the components of {@link screenSpaceState}: 1 while the normal-roughness prepass
- * draws, 1 while a render shows its reflection, the alpha below which the
- * prepass cuts a surface, 1 while a render shows its ambient occlusion, and 1 while it shows its
- * indirect light.
- */
+/** Each flag is 1 while on. `prepassCut` is the alpha below which the prepass cuts a surface. */
 export const SCREEN_SPACE_STATE = {
   drawsNormalRoughness: 0,
   showsReflection: 1,

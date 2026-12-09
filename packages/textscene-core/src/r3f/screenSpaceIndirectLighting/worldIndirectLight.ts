@@ -32,7 +32,7 @@ const inverseProjection = new THREE.Matrix4();
 const view = new THREE.Matrix4();
 const reprojection = new THREE.Matrix4();
 
-/** One world buffer's screen-space indirect light, which lives as long as the buffer, and the camera of its last frame. */
+/** One world buffer's SSIL, which lives as long as the buffer, and the camera of its last frame. */
 export class WorldIndirectLight {
   /** Written by `generate` before it fits the buffers, which only a draw's module can build. */
   private draw: IndirectLightDraw | null = null;
@@ -50,7 +50,7 @@ export class WorldIndirectLight {
     return this.buffers.current?.light.texture ?? null;
   }
 
-  /** Draws the indirect light of the frame `prepass` and `depth` hold over `lastFrame`, seen through `camera`. */
+  /** Draws the indirect light of `frame`, seen through `camera`. */
   generate(
     renderer: THREE.WebGLRenderer,
     frame: { prepass: PrepassBuffers; depth: ScreenSpaceDepthBuffers; lastFrame: LastFrameBuffers },
@@ -79,10 +79,7 @@ export class WorldIndirectLight {
     this.buffers.release(renderer);
   }
 
-  /**
-   * `last_projection * last_view^-1 * view * projection^-1`, with the camera's origin dropped from
-   * each view as Godot drops it (`render_forward_clustered.cpp:1441-1454`).
-   */
+  /** Godot drops the camera's origin from each view (`render_forward_clustered.cpp:1441-1454`). */
   private reprojectionOf(camera: THREE.Camera): THREE.Matrix4 {
     projection.multiplyMatrices(DEPTH_CORRECTION, camera.projectionMatrix);
     inverseProjection.copy(projection).invert();

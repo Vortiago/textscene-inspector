@@ -1,7 +1,3 @@
-/**
- * The light rides three's AO chunk. A three release that rewrites an anchor fails here, not
- * silently in a capture.
- */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SSIL_UNIFORM } from './ssilUniforms';

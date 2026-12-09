@@ -15,7 +15,7 @@ export interface LastFrameSettings {
   draw: LastFrameDraw;
 }
 
-/** The colour SSR and SSIL read from the frame before, which the end of each render keeps (`ss_effects.cpp:366-420`). */
+/** The colour SSR and SSIL read from the frame before (`ss_effects.cpp:366-420`). */
 export class WorldLastFrame {
   /** Written by `fit` before it fits the buffers, which only a draw's module can build. */
   private draw: LastFrameDraw | null = null;
@@ -24,7 +24,7 @@ export class WorldLastFrame {
   );
   private readonly frames = new FollowUpFrames();
 
-  /** The last frame at the shape a render of `size` at `settings` reads (`render_forward_clustered.cpp:1589-1591`). */
+  /** The last frame at the shape a render of `size` reads (`render_forward_clustered.cpp:1589-1591`). */
   fit(
     renderer: THREE.WebGLRenderer,
     size: { width: number; height: number },
@@ -35,10 +35,7 @@ export class WorldLastFrame {
     return this.buffers.fit(renderer, lastFrameShape(size, readsSsil, isSsrHalfSize));
   }
 
-  /**
-   * Keeps the finished `frame` for the next render, and is true when the preview should draw one
-   * more frame to show it. The caller restores the renderer's target.
-   */
+  /** True when the preview should draw one more frame. The caller restores the renderer's target. */
   finish(renderer: THREE.WebGLRenderer, frame: THREE.Texture): boolean {
     this.draw!.copyLastFrame(renderer, this.buffers.current!, frame);
     return this.frames.copied();

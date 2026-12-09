@@ -255,10 +255,7 @@ export interface ScreenSpaceReflection {
   depthTolerance: number;
 }
 
-/**
- * Screen-space indirect lighting: each opaque surface takes the last frame's colour of the
- * surfaces around it in the frame as ambient light (`ss_effects.cpp:724`).
- */
+/** Each opaque surface takes the last frame's colour around it as ambient light (`ss_effects.cpp:724`). */
 export interface ScreenSpaceIndirectLighting {
   radius: number;
   intensity: number;

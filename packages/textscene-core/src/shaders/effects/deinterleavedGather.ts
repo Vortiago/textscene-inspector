@@ -28,7 +28,7 @@ export function paramsValues(parameters: object): Record<string, unknown> {
   );
 }
 
-/** The push constants that place slice `slice`'s gather in a frame of `frame` (`ss_effects.cpp:1073-1077`). */
+/** The push constants that place slice `slice`'s gather in `frame` (`ss_effects.cpp:1073-1077`). */
 export function sliceValues(slice: number, frame: BufferSize): Record<string, unknown> {
   const offset = [slice % 2, Math.trunc(slice / 2)] as const;
   return {

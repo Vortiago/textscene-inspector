@@ -1,12 +1,3 @@
-/**
- * The screen-space effects of each render of one scene: its ambient occlusion, its indirect light
- * and its reflection, from one normal-roughness prepass. A sentinel that three draws first in the opaque list runs
- * them, as Godot runs them between its depth prepass and its opaque pass
- * (`render_forward_clustered.cpp:2150`, `:1593-1607`). One drawn last hides them from the alpha
- * pass, which Godot sets up with no screen-space effects (`:2381`, `:754-769`). Each world buffer
- * keeps its own buffers.
- */
-
 import * as THREE from 'three';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import {
@@ -90,10 +81,7 @@ interface SceneRender {
   readonly reflection: ReflectionSettings | null;
   /** The occlusion the render folds in, or null for none. */
   readonly occlusion: OcclusionSettings | null;
-  /**
-   * The indirect light the render draws, or null for none. With no depth prepass Godot gathers from
-   * cleared buffers, which fade to its black default.
-   */
+  /** Null for none, and with no depth prepass, whose cleared buffers fade Godot's gather to black. */
   readonly indirectLight: IndirectLightSettings | null;
   /** The linear depth the render's occlusion and indirect light read, null when it draws neither. */
   readonly depth: DepthSettings | null;
@@ -209,11 +197,7 @@ export class SceneScreenSpaceEffects {
     this.show(render);
   }
 
-  /**
-   * Frees the buffers of each effect `render` draws none of, then draws its prepass where an effect
-   * reads it, and its occlusion, its indirect light and its reflection, in Godot's order
-   * (`render_forward_clustered.cpp:1589-1611`).
-   */
+  /** Frees what `render` draws none of, then draws in Godot's order (`render_forward_clustered.cpp:1589`). */
   private run(render: SceneRender, world: WorldEffects, scene: THREE.Scene, camera: THREE.Camera): void {
     render.hasRun = true;
     world.releaseUnused(this.renderer, render);

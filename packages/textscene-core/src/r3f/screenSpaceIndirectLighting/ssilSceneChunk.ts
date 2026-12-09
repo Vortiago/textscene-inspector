@@ -1,8 +1,3 @@
-/**
- * Godot's screen-space indirect lighting in three's physical lighting: the colour pass folds the
- * light at its own pixel into the ambient light, after the occlusion (`scene_forward_clustered.glsl:2167-2175`).
- */
-
 import { installChunkEdits } from '../shaderPatch/chunkPatch.js';
 import { installLitUniform } from '../shaderPatch/litUniform.js';
 import { installNormalRoughnessPrepass } from '../screenSpaceEffects/prepassChunk.js';
@@ -15,10 +10,7 @@ const SSIL_PARS = /* glsl */ `
 uniform highp sampler2D ${light};
 `;
 
-/**
- * Godot's `ambient_light` holds the albedo here, and loses the metallic share later (`:2949`), as
- * three's `diffuseColor` does. The light is full size, so Godot's linear read at the pixel is the texel.
- */
+/** `diffuseColor` is Godot's albedo less its later metallic share (`scene_forward_clustered.glsl:2949`). */
 const SSIL_FOLD = /* glsl */ `
 #if defined( STANDARD )
 
@@ -30,10 +22,7 @@ const SSIL_FOLD = /* glsl */ `
 #endif
 `;
 
-/**
- * Folds the light into every physical program compiled after the call, and gives every lit
- * material the light it reads. A second call changes nothing.
- */
+/** Folds the light into each physical program compiled after the call (`:2167-2175`). Idempotent. */
 export function installGodotScreenSpaceIndirectLighting(): boolean {
   const isPatched = installChunkEdits({
     mark: SSIL_FOLD,

@@ -29,7 +29,7 @@ const projection = new THREE.Matrix4();
 const inverseProjection = new THREE.Matrix4();
 const reprojection = new THREE.Matrix4();
 
-/** One world buffer's screen-space reflection, which lives as long as the buffer, and the camera of its last frame. */
+/** One world buffer's SSR, which lives as long as the buffer, and the camera of its last frame. */
 export class WorldReflection {
   /** Written by `trace` before it fits the buffers, which only a draw's module can build. */
   private draw: ReflectionDraw | null = null;
@@ -47,7 +47,7 @@ export class WorldReflection {
     return buffers && shownOf(buffers);
   }
 
-  /** Traces the reflection of the frame `prepass` holds over `lastFrame`, seen through `camera`, at `settings`. */
+  /** Traces the reflection of the frame `prepass` holds over `lastFrame`, seen through `camera`. */
   trace(
     renderer: THREE.WebGLRenderer,
     prepass: PrepassBuffers,

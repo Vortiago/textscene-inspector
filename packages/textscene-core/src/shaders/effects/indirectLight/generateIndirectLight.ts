@@ -89,7 +89,7 @@ export function generateIndirectLight(
   interleave(gl, buffers, inputs);
 }
 
-/** Each slice's gather, adaptive at Ultra after a base gather and its importance (`ss_effects.cpp:765-931`). */
+/** Each slice's gather, adaptive at Ultra after a base gather (`ss_effects.cpp:765-931`). */
 function gatherSamples(
   gl: THREE.WebGLRenderer,
   buffers: IndirectLightBuffers,
@@ -137,10 +137,7 @@ function gatherValues(buffers: IndirectLightBuffers, inputs: IndirectLightInputs
   };
 }
 
-/**
- * `gather_ssil`, each slice the quality gathers into `lightOf(slice)` and `edges`
- * (`ss_effects.cpp:639-682`). The adaptive gather loads `baseWeights` as it writes `edges`.
- */
+/** The adaptive gather loads `baseWeights` as it writes `edges` (`ss_effects.cpp:639-682`). */
 function gatherSlices(
   gl: THREE.WebGLRenderer,
   dispatch: TiledDispatch,
@@ -243,7 +240,7 @@ function interleave(
   INTERLEAVES[mode](gl).run(gl, groupsOf(buffers.shape), values, imageOf(buffers.light));
 }
 
-/** The edges as the one array the smart interleave reads, which no gather can store into as the blur reads them. */
+/** The blur reads each slice's edges as a 2D texture, so the smart interleave's array is a copy. */
 function copyEdges(gl: THREE.WebGLRenderer, buffers: IndirectLightBuffers): void {
   for (const slice of buffers.slices)
     copyTexels(gl, buffers.edges[slice]!.texture, buffers.edgesArray, { layer: slice });

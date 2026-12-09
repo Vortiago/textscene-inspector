@@ -1,6 +1,6 @@
 import { memoisedImport } from '../../resources/memoisedImport.js';
 
-/** Imported with the first Environment that draws an indirect light, keeping three's TSL off the first paint. */
+/** Imported with the first Environment that draws SSIL, keeping three's TSL off the first paint. */
 export const loadIndirectLightDraw = memoisedImport(async () => {
   const [{ generateIndirectLight }, { IndirectLightBuffers }] = await Promise.all([
     import('../../shaders/effects/indirectLight/generateIndirectLight.js'),

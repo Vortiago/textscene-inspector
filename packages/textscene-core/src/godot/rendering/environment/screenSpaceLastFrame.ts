@@ -12,10 +12,10 @@ export interface LastFrameShape {
   readonly levels: number;
 }
 
-/** The level SSIL's gather samples (`ssil.glsl:211`), the last of the six it keeps (`ss_effects.cpp:375-377`). */
+/** The level SSIL's gather samples, the last of six (`ssil.glsl:211`, `ss_effects.cpp:375-377`). */
 export const SSIL_LAST_FRAME_LEVEL = 5;
 
-/** `allocate_last_frame_buffer`: the internal size, halved for a half-size SSR alone (`ss_effects.cpp:366-377`). */
+/** The internal size, halved for a half-size SSR alone (`ss_effects.cpp:366-377`). */
 export function lastFrameShape(
   internal: BufferSize,
   readsSsil: boolean,
@@ -31,7 +31,7 @@ export function lastFrameLevelSize(shape: LastFrameShape, level: number): Buffer
   return { width: Math.max(1, shape.width >> level), height: Math.max(1, shape.height >> level) };
 }
 
-/** The level SSR reads: level 1 where SSIL keeps the frame at full size for a half-size trace (`ss_effects.cpp:1635-1639`). */
+/** Level 1 where SSIL keeps the whole frame for a half-size trace (`ss_effects.cpp:1635-1639`). */
 export function ssrLastFrameLevel(shape: LastFrameShape, traceSize: BufferSize): number {
   const isTraceSize = shape.width === traceSize.width && shape.height === traceSize.height;
   return isTraceSize ? 0 : 1;
