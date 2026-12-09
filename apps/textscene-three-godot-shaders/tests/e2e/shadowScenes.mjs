@@ -97,7 +97,8 @@ export const SHADOW_SCENES = [
   shadowScene('spatial-shadow-point-size', {
     // One orthogonal split over the whole shadow distance, so each point's shadow spans pixels.
     lights: [sun({ directional_shadow_mode: 0 })],
-    caster: { vertex: 'POINT_SIZE = 6.0;' },
+    // Cull off: until a pipeline lands Godot draws the ubershader, which culls a point in the shadow pass.
+    caster: { modes: ['cull_disabled'], vertex: 'POINT_SIZE = 6.0;' },
     casterObject: HIGH_CASTER,
     rows: ['spatial.vertex.POINT_SIZE'],
   }),

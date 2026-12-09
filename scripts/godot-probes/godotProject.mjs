@@ -1,5 +1,5 @@
 import {
-  DRAW_FRAMES_BEFORE_READ,
+  FRAMES_BEFORE_READ,
   inChunksOfAtMost,
   oneGodot,
   printedField,
@@ -88,7 +88,8 @@ func _ready() -> void:
 		viewports.append(viewport)
 		if probe.recordsPreprocessed:
 			preprocessed[probe.name] = RenderingServer.shader_get_code(material.shader.get_rid())
-${DRAW_FRAMES_BEFORE_READ}
+	for frame in ${FRAMES_BEFORE_READ}:
+		await RenderingServer.frame_post_draw
 	print("GODOT ", Engine.get_version_info().string)
 	print("ADAPTER ", RenderingServer.get_video_adapter_name())
 	for name in preprocessed:

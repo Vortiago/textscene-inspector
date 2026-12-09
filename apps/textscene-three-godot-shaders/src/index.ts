@@ -62,7 +62,6 @@ export {
   primitiveObject,
   quadBatchGeometry,
   rectInstanceData,
-  ROOT_POSITIONAL_SHADOW_ATLAS,
   SCENE_BINDINGS,
   sceneOfDraw,
   setInstanceUniforms,
@@ -81,7 +80,6 @@ export {
   transpileSky,
   transpileSpatial,
   triangleArrayCommand,
-  VIEWPORT_POSITIONAL_SHADOW_ATLAS,
   ViewportShadowAtlas,
   withGodotAttributes,
   withSurfaceStarts,
@@ -143,7 +141,6 @@ export type {
   PointDraw,
   PointLightPlacement,
   PositionalLight,
-  PositionalShadowAtlasSettings,
   PositionalShadowLight,
   PositionalShadowProperties,
   RadianceLayers,
@@ -190,6 +187,8 @@ export type { RoughnessLimiter } from '@textscene/core/godot';
 export type { GlobalShaderParameterType } from '@textscene/core/godot';
 // A spatial shader's scene shading is the project's two settings it builds with.
 export type { SceneShading } from '@textscene/core/godot';
+export type { PositionalShadowAtlasSettings } from '@textscene/core/godot';
+export { ROOT_POSITIONAL_SHADOW_ATLAS, VIEWPORT_POSITIONAL_SHADOW_ATLAS } from '@textscene/core/godot';
 export { textToVariant } from '@textscene/core/godot/variantReader';
 // A canvas item with no material draws with Godot's default shader, and `TIME` rolls over at Godot's default.
 export { DEFAULT_CANVAS_SHADER, DEFAULT_TIME_ROLLOVER_SECONDS } from '@textscene/core/godot';

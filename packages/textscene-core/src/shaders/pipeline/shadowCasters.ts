@@ -32,7 +32,10 @@ const casts = new WeakMap<THREE.Material, ShadowCast>();
 /** Written only by `setPassCast`: the cast of the atlas pass under way, null outside one. */
 let passCast: ShadowCast | null = null;
 
-/** Sets the cast every transpiled caster draws in the atlas pass under way, null as it ends. */
+/**
+ * Sets the cast every transpiled caster draws in the atlas pass under way, null as it ends.
+ * @perFrame
+ */
 export function setPassCast(cast: ShadowCast | null): void {
   passCast = cast;
 }

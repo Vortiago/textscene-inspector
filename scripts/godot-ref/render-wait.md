@@ -69,14 +69,6 @@ cull-front point. A window of 30 frames passed on a quiet machine and failed on 
 at once. A window of 150 frames passed on all four. The milliseconds cover a scene whose frames are
 quick, so that 150 of them end before the compile does.
 
-## The shader runs
-
-The probe, showcase and shader e2e runs read every viewport at one fixed frame, as a clock scene
-needs. `DRAW_FRAMES_BEFORE_READ` in `scripts/godot-probes/godotRun.mjs` holds the main thread for
-`RENDER_QUIET_MSEC` before the last frame. The pipelines the first frames queue land on their worker
-threads meanwhile, and the hold draws no frame. A point-size shadow caster in a run of nine shadow
-scenes read four frames early drew its ubershader, which culls the points from the shadow.
-
 ## The import pass
 
 Before the render pass, `renderInto` runs `godot --headless --import` so every texture, font and

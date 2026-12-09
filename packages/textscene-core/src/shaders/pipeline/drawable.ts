@@ -23,8 +23,7 @@ export function isDrawable(object: THREE.Object3D): object is Drawable {
 }
 
 /**
- * The object's own box: an instanced, batched or skinned mesh keeps one over its instances or
- * pose, any other drawable its geometry's. Built on the first ask.
+ * An instanced, batched or skinned mesh's box covers its instances or pose; built on the first ask.
  *
  * @canonical The local bounding box of a drawable, its instances included
  * @perFrame

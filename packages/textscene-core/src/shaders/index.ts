@@ -176,7 +176,6 @@ export { PlaybackShaderTime, ShaderClock, type Playback } from './time/shaderClo
 export { castGodotShadows } from './shadows/godotCasters.js';
 export { fitGodotShadows } from './shadows/fitGodotShadows.js';
 export { ViewportShadowAtlas } from './shadows/positional/viewportShadowAtlas.js';
-export { ROOT_POSITIONAL_SHADOW_ATLAS, VIEWPORT_POSITIONAL_SHADOW_ATLAS } from '../godot/scene/viewport.js';
 export { directionalShadowOf } from './shadows/directional/directionalShadowRow.js';
 export { positionalShadowOf } from './shadows/positional/positionalShadowRow.js';
 export {
@@ -190,4 +189,3 @@ export {
 export { declarePositionalShadow, declareSunShadow } from './shadows/declareGodotShadows.js';
 export type { DirectionalShadowProperties } from './shadows/directional/godotShadowDeclaration.js';
 export type { PositionalShadowProperties } from './shadows/positional/godotShadowDeclaration.js';
-export type { PositionalShadowAtlasSettings } from '../godot/rendering/lights/positionalShadowAtlas.js';
