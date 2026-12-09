@@ -47,9 +47,10 @@ import { VIEWPORT_SIZE } from './spatialBindings.js';
 import { setPrepassDraw } from '../pipeline/depthPrepass.js';
 import { setNormalRoughnessDraw } from '../pipeline/normalRoughnessDraws.js';
 import { drawAsLines } from '../pipeline/polygonMode.js';
-import { spatialNormalRoughnessDraw, spatialPrepassDraw } from './spatialPrepass.js';
+import { drawsOwnDepthMaterial, spatialNormalRoughnessDraw, spatialPrepassDraw } from './spatialPrepass.js';
 import { spatialShadowCaster } from './spatialShadow.js';
 import { setShadowCaster } from '../pipeline/shadowCasters.js';
+import { castsShadowUserData } from '../pipeline/castsShadow.js';
 import type { StoredDepthRead } from './shadowAtlasDepth.js';
 import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
 import { FORWARD_TEMPLATE } from './forwardTemplate.js';
@@ -204,7 +205,10 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   };
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
   setNormalRoughnessDraw(material, spatialNormalRoughnessDraw(material, pipeline, renderer, program));
-  setShadowCaster(material, spatialShadowCaster(material, pipeline, renderer, program));
+  const casterOf = spatialShadowCaster(material, renderer, program);
+  // Godot shares one depth material among the rest (`render_forward_clustered.cpp:4109-4119`).
+  setShadowCaster(material, casterOf && { casterOf, drawsOwnDepth: drawsOwnDepthMaterial(pipeline) });
+  Object.assign(material.userData, castsShadowUserData(castsShadow(pipeline)));
   setBuffersRead(material, { hints: pipeline.buffersRead, sampler: storedSamplerOf(parameters) });
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);

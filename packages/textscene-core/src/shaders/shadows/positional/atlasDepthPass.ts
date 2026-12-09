@@ -217,13 +217,13 @@ function wearCaster(object: THREE.Object3D): void {
 }
 
 /**
- * Turns over the face three culls for `material` (r187 `WebGLShadowMap.js:466-470`).
+ * Turns over the face a caster's draw hook keeps: its shadow side, or its own side without one.
  * @perFrame
  */
 function mirrorCull(material: THREE.Material): void {
   if (ownShadowSides.has(material)) return;
   ownShadowSides.set(material, material.shadowSide);
-  material.shadowSide = material.shadowSide === null ? material.side : oppositeSide(material.shadowSide);
+  material.shadowSide = oppositeSide(material.shadowSide ?? material.side);
 }
 
 function oppositeSide(side: THREE.Side): THREE.Side {

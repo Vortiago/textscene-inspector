@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { shadowCastOf, shadowCasterOf, type ShadowCast } from '../pipeline/shadowCasters.js';
+import { shadowCastOf, shadowCasterOf, surfaceCasterOf, type ShadowCast } from '../pipeline/shadowCasters.js';
 import { transpileSpatial } from './transpileSpatial.js';
 
 /** The transpiled shader of `body`, with `modes` after `unshaded`. */
@@ -66,5 +66,25 @@ describe('shadowCasterOf', () => {
     shadowCasterOf(material, SUN)!.addEventListener('dispose', () => (isDisposed = true));
     material.dispose();
     expect(isDisposed).toBe(true);
+  });
+});
+
+describe('surfaceCasterOf', () => {
+  it("draws a surface on Godot's shared shadow material with its own depth variant, which has no shared one", () => {
+    const { material } = spatialOf('');
+
+    expect(surfaceCasterOf(material, FRONT_PARABOLOID)).not.toBeNull();
+  });
+
+  it('gives the same caster as shadowCasterOf to a surface with its own depth variant', () => {
+    const { material } = spatialOf(MOVED);
+
+    expect(surfaceCasterOf(material, SUN)).toBe(shadowCasterOf(material, SUN));
+  });
+
+  it('has no caster for a gl_compatibility surface, which draws no atlas (error case)', () => {
+    const { material } = transpileSpatial('shader_type spatial;', { renderingMethod: 'gl_compatibility' });
+
+    expect(surfaceCasterOf(material, SUN)).toBeNull();
   });
 });

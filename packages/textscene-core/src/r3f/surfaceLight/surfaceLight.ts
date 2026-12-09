@@ -1,9 +1,7 @@
 import * as THREE from 'three';
 import type { DirectionalLight, DirectionalShadow } from '../../shaders/spatial/directionalLights.js';
-import { blendsSplits, MAX_DIRECTIONAL_LIGHTS } from '../../godot/rendering/lights/directionalShadow.js';
-import { readDirectionalShadowDeclaration } from '../../shaders/shadows/directional/declaration.js';
-import { splitSunOf, type SplitSunLight } from '../../shaders/shadows/directional/splitSun.js';
-import { NO_SHADOW_FADE } from '../../shaders/shadows/directional/splitShadow.js';
+import { MAX_DIRECTIONAL_LIGHTS } from '../../godot/rendering/lights/directionalShadow.js';
+import { directionalShadowOf } from '../../shaders/shadows/directional/directionalShadowRow.js';
 import { LIGHT_3D_DEFAULTS, DIRECTIONAL_LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
 import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength.js';
 import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
@@ -76,56 +74,9 @@ class SurfaceSun implements DirectionalLight {
  */
 function directionalLightOf(light: THREE.DirectionalLight, cullMask: number): DirectionalLight {
   const sun = new SurfaceSun(light, cullMask);
-  const shadow = shadowOf(light);
+  const shadow = directionalShadowOf(light);
   if (shadow) sun.shadow = shadow;
   return sun;
-}
-
-/** Ends past any view depth, as Godot's smoothstep needs ends that differ (`light_storage.cpp:753`). */
-const FADES_NOTHING = { from: 0.999e30, to: 1e30 };
-
-/** The shadow's matrix reader, kept so a draw reuses it. */
-const splitMatrixOf = perObject((shadow: SplitSunLight['shadow']) => shadow.getMatrix.bind(shadow));
-
-/**
- * The split sun's own slots and matrices, so a draw reads what its render's shadow pass wrote.
- * @perFrame
- */
-function shadowOf(light: THREE.DirectionalLight): DirectionalShadow | null {
-  const sun = splitSunOf(light);
-  const declaration = readDirectionalShadowDeclaration(light);
-  if (!sun || !declaration) return null;
-  const { shadow } = sun;
-  const slots = shadow._cascadeData;
-  const zRanges = shadow.zRanges.toArray();
-  return {
-    opacity: shadow.intensity,
-    softShadowScale: declaration.filterRadius,
-    softShadowAngle: shadow.softShadowAngle,
-    blendSplits: blendsSplits(declaration.splitCount, declaration.blendSplits),
-    fade: shadow.fade === NO_SHADOW_FADE ? FADES_NOTHING : shadow.fade,
-    splitEnds: lanesOf(slots, 'x'),
-    depthBiases: shadow.depthBiases.toArray(),
-    normalBiases: lanesOf(slots, 'z'),
-    transmittanceBiases: scaledBy(zRanges, declaration.transmittanceBias),
-    rangeBegins: shadow.godotRangeBegins.toArray(),
-    zRanges,
-    splitMatrix: splitMatrixOf(shadow),
-  };
-}
-
-/** @perFrame */
-function lanesOf(slots: readonly THREE.Vector4[], lane: 'x' | 'z'): number[] {
-  const lanes: number[] = [];
-  for (let index = 0; index < slots.length; index++) lanes.push(slots[index]![lane]);
-  return lanes;
-}
-
-/** @perFrame */
-function scaledBy(values: readonly number[], factor: number): number[] {
-  const scaled: number[] = [];
-  for (let index = 0; index < values.length; index++) scaled.push(values[index]! * factor);
-  return scaled;
 }
 
 /** A light whose row the draw builds, with the cull mask its own declaration gives. */

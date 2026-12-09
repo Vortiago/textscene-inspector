@@ -162,11 +162,31 @@ export {
   type BackBuffers,
 } from './spatial/backBuffers.js';
 export {
+  beforeEachDraw,
   SCENE_BINDINGS,
   specialiseSpatial,
   writeSpatialBindings,
   type BackBufferTextures,
+  type SpatialDraw,
   type SpatialScene,
 } from './spatial/spatialBindings.js';
+export { sceneOfDraw, type DrawnScene } from './spatial/drawnScene.js';
 export type { EnvironmentFog } from './pipeline/environmentFog.js';
 export { PlaybackShaderTime, ShaderClock, type Playback } from './time/shaderClock.js';
+export { castGodotShadows } from './shadows/godotCasters.js';
+export { fitGodotShadows } from './shadows/fitGodotShadows.js';
+export { ViewportShadowAtlas } from './shadows/positional/viewportShadowAtlas.js';
+export { directionalShadowOf } from './shadows/directional/directionalShadowRow.js';
+export { positionalShadowOf } from './shadows/positional/positionalShadowRow.js';
+export {
+  directionalShadowAtlasColour,
+  directionalShadowAtlasDepth,
+} from './shadows/directional/shadowAtlas.js';
+export {
+  positionalShadowAtlasColour,
+  positionalShadowAtlasDepth,
+} from './shadows/positional/shadowAtlasTarget.js';
+export { declarePositionalShadow, declareSunShadow } from './shadows/declareGodotShadows.js';
+export type { DirectionalShadowProperties } from './shadows/directional/godotShadowDeclaration.js';
+export type { PositionalShadowProperties } from './shadows/positional/godotShadowDeclaration.js';
+export type { PositionalShadowAtlasSettings } from '../godot/rendering/lights/positionalShadowAtlas.js';

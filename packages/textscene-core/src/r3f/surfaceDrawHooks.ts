@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { BillboardMode } from '../godot/rendering/materials/billboardMode';
 import { billboardOf } from '../resources/materials/standardmaterial3d/materialBag';
-import { castsShadowOf } from './materials/recordedOnMaterial';
+import { castsShadowOf } from '../shaders/pipeline/castsShadow';
 import { aimBillboards } from './surfaceBillboard';
 import { restoreInstanceLayers, showInstanceLayers } from './instanceLayers/instanceLayers';
 import { alignNodePose } from './materials/nodePose';
@@ -17,8 +17,8 @@ import { opaquePrepassOf } from './materials/opaquePrepass';
 import { surfaceDepthMaterial, syncSurfaceDepth } from './materials/surfaceDepthMaterial';
 import { addsDepthInjections } from './materials/depthInjections';
 import { SHADOW_PASS_OPAQUE_THRESHOLD } from '../godot/rendering/opaquePrepass';
-import { drawShadowCaster } from '../shaders/pipeline/shadowCasters';
-import { isDistance, lightState, transpiledCasterOf } from '../shaders/shadows/transpiledCaster';
+import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
+import { isDistance, lightState } from '../shaders/shadows/transpiledCaster';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
@@ -227,9 +227,9 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       aimBillboard(material, camera, shadowCamera);
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup;
-      const caster = transpiledCasterOf(renderer, material, depthMaterial);
-      if (caster) {
-        drawShadowCaster(renderer, shadowCamera, geometry, caster, drawn, drawnGroup);
+      if (
+        drawTranspiledCaster(renderer, shadowCamera, geometry, depthMaterial, material, drawn, drawnGroup)
+      ) {
         skip(geometry);
         return;
       }

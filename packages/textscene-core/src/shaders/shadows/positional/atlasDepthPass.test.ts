@@ -118,9 +118,9 @@ describe('drawDualParaboloidShadows', () => {
     ]);
   });
 
-  it('culls the other face in the second pass, which turns z over', () => {
+  it('culls the other face in the second pass, which turns z over, as the draw hooks read the side', () => {
     const { draws } = drawsOn(THREE.FrontSide);
-    expect(draws.map(({ shadowSide }) => shadowSide)).toEqual([null, THREE.FrontSide]);
+    expect(draws.map(({ shadowSide }) => shadowSide)).toEqual([null, THREE.BackSide]);
   });
 
   it('turns over a shadow side the material sets itself (edge case)', () => {

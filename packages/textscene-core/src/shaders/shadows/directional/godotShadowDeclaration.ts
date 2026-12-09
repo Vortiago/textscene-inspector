@@ -1,49 +1,41 @@
-/**
- * The shadow a DirectionalLight3D declares to the scene's shadow fitter, with Godot's class default
- * for each property it leaves out. The editor's preview sun declares through this too, so the two
- * suns cannot drift apart.
- */
-
-import { DIRECTIONAL_LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
+import { DIRECTIONAL_LIGHT_3D_DEFAULTS } from '../../../godot/scene/light';
 import {
   directionalShadowSplitCount,
   pancakesCasters,
   sharesDirectionalShadowAtlas,
-} from '../../../../godot/rendering/lights/directionalShadow';
-import { directionalLightLightsSurfaces } from '../../../../godot/rendering/lights/directionalLightSkyMode';
-import { softShadowScale } from '../../../../godot/rendering/lights/softShadowScale';
+} from '../../../godot/rendering/lights/directionalShadow';
+import { directionalLightLightsSurfaces } from '../../../godot/rendering/lights/directionalLightSkyMode';
+import { softShadowScale } from '../../../godot/rendering/lights/softShadowScale';
 import {
   drawsDirectionalSoftShadow,
   softShadowAngle,
-} from '../../../../godot/rendering/lights/directionalSoftShadow';
-import type { DirectionalShadowDeclaration } from '../../../../shaders/shadows/directional/declaration';
-import type { RenderingMethod } from '../../../../shaders/preprocessor/renderingMethod';
+} from '../../../godot/rendering/lights/directionalSoftShadow';
+import type { DirectionalShadowDeclaration } from './declaration.js';
+import type { RenderingMethod } from '../../preprocessor/renderingMethod.js';
 import {
   compatibilityCasterBias,
   directionalShadowBias,
   directionalTransmittanceBias,
-} from '../shared/shadowBias';
-import type { DirectionalLight3DProperties } from './types';
+} from '../shadowBias.js';
 
-/** The properties a DirectionalLight3D's shadow reads. */
-type DirectionalShadowProperties = Pick<
-  DirectionalLight3DProperties,
-  | 'shadow_enabled'
-  | 'shadow_bias'
-  | 'shadow_blur'
-  | 'shadow_normal_bias'
-  | 'shadow_transmittance_bias'
-  | 'light_angular_distance'
-  | 'sky_mode'
-  | 'directional_shadow_mode'
-  | 'directional_shadow_split_1'
-  | 'directional_shadow_split_2'
-  | 'directional_shadow_split_3'
-  | 'directional_shadow_blend_splits'
-  | 'directional_shadow_max_distance'
-  | 'directional_shadow_pancake_size'
-  | 'directional_shadow_fade_start'
->;
+/** The properties a DirectionalLight3D's shadow reads, by their Godot names. */
+export interface DirectionalShadowProperties {
+  readonly shadow_enabled: boolean;
+  readonly shadow_bias?: number;
+  readonly shadow_blur?: number;
+  readonly shadow_normal_bias?: number;
+  readonly shadow_transmittance_bias?: number;
+  readonly light_angular_distance?: number;
+  readonly sky_mode?: number;
+  readonly directional_shadow_mode?: number;
+  readonly directional_shadow_split_1?: number;
+  readonly directional_shadow_split_2?: number;
+  readonly directional_shadow_split_3?: number;
+  readonly directional_shadow_blend_splits?: boolean;
+  readonly directional_shadow_max_distance?: number;
+  readonly directional_shadow_pancake_size?: number;
+  readonly directional_shadow_fade_start?: number;
+}
 
 /** gl_compatibility: GLES3 biases the casters (`scene.glsl:794-797`) and never reads `pancake_shadows`. */
 export function directionalShadowDeclaration(

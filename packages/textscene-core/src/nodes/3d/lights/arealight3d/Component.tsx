@@ -22,7 +22,7 @@ import {
   type AreaShadowLight,
 } from '../../../../shaders/shadows/positional/atlasAreaShadow';
 import { AREA_LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
-import { positionalShadowDeclaration } from '../shared/positionalShadowDeclaration';
+import { positionalShadowDeclaration } from '../../../../shaders/shadows/positional/godotShadowDeclaration';
 import { useHeldTexture } from '../../../../r3f/textureAtlas/useHeldTexture';
 import {
   areaTextureUserData,

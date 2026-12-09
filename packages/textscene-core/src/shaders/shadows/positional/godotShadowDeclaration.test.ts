@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { positionalShadowDeclaration } from './positionalShadowDeclaration';
+import { positionalShadowDeclaration } from './godotShadowDeclaration';
 
 describe('positionalShadowDeclaration', () => {
   it('declares the authored normal bias, and the blur as the kernel of a light without a size', () => {

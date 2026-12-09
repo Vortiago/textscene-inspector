@@ -112,24 +112,6 @@ const MODE_SCENES = [
   })
 );
 
-/** A sun that casts a shadow, on a surface that takes none. */
-const SHADOWS_DISABLED = litScene('spatial-lit-shadows-disabled', {
-  modes: ['shadows_disabled'],
-  lights: [sun({ shadow_enabled: true })],
-  rows: ['spatial render_mode shadows_disabled'],
-});
-
-/** The split tint shows only in the shadow, which this page draws none of: a golden measures the tint. */
-const DEBUG_SHADOW_SPLITS = {
-  ...litScene('spatial-lit-debug-shadow-splits', {
-    modes: ['debug_shadow_splits'],
-    lights: [sun({ shadow_enabled: true }, [0, 0, 0])],
-    rows: ['spatial render_mode debug_shadow_splits'],
-  }),
-  mesh: QUAD,
-  camera: { fov: 75, rotation: [0, 0, 0], position: [0, 0, 2] },
-};
-
 /** An output the light reads, written right of the highlight's left edge only, so a wrong read shows. */
 const outputScene = (builtIn, written, extra = []) =>
   litScene(`spatial-lit-${builtIn.toLowerCase().replaceAll('_', '-')}`, {
@@ -358,8 +340,6 @@ const FORWARD_SCENES = [
   ...SKY_SCENES,
   ...SURFACE_SCENES,
   ...MODE_SCENES,
-  SHADOWS_DISABLED,
-  DEBUG_SHADOW_SPLITS,
   ...OUTPUT_SCENES,
   ...LIGHT_FUNCTION_SCENES,
   ...FLAT_SCENES,

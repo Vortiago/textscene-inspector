@@ -11,7 +11,7 @@ import { transformFromNode3DProperties } from '../../../../r3f/nodeTransform';
 import { parseColorToHex } from '../../../../utils/colorParser';
 import { godotConePenumbra } from '../../../../r3f/godotLightAttenuation';
 import { degToRad } from '../../../../godot/math/math.js';
-import { spotShadowBias } from '../shared/shadowBias';
+import { spotShadowBias } from '../../../../shaders/shadows/shadowBias';
 import { spotLight3DAabb } from '../../../../godot/scene/light';
 import { LightWithTarget } from '../shared/lightShared';
 import { SpotLightGizmo } from '../shared/lightHelpers';

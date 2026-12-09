@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import { glslFn } from 'three/tsl';
 import {
   bakeSkyRadiance,
+  beforeEachDraw,
+  castGodotShadows,
+  directionalShadowAtlasColour,
+  directionalShadowAtlasDepth,
+  fitGodotShadows,
+  positionalShadowAtlasColour,
+  positionalShadowAtlasDepth,
+  sceneOfDraw,
+  ViewportShadowAtlas,
   createBackBuffers,
   createDepthPrepass,
   disposeSky,
@@ -23,6 +32,7 @@ import { framePixels } from './framePixels.js';
 import { skyLight, skyOfMaterial } from './skyDraw.js';
 import { displayRenderer, euler, godotCamera, lightAxis, linear, shaderTime } from './godotView.js';
 import { withSceneGlobals } from './sceneGlobals.js';
+import { shadowLights, shadowOf } from './shadowLights.js';
 
 /** A fragment whose GLSL reads a name it never declares, which every driver refuses. */
 const BROKEN_FRAGMENT = glslFn('vec4 brokenFragment() { return undeclared_in_glsl; }');
@@ -93,11 +103,17 @@ const LIGHT_ONLY = 1;
 /** `DirectionalLight3D.SKY_MODE_SKY_ONLY`, a light Godot's light buffer skips (`light_storage.cpp:631`). */
 const SKY_ONLY = 2;
 
-/** Each sun of a scene with Godot's defaults where it sets none. */
+/** Each sun of a scene with Godot's defaults where it sets none, and its index among the lights. */
 const sunsOf = (lights = []) =>
   lights
-    .filter(({ type }) => type === 'DirectionalLight3D')
-    .map(({ rotation, properties }) => ({ rotation, ...SUN_DEFAULTS, ...properties }));
+    .map(({ type, rotation, properties }, index) => ({
+      type,
+      rotation,
+      index,
+      ...SUN_DEFAULTS,
+      ...properties,
+    }))
+    .filter(({ type }) => type === 'DirectionalLight3D');
 
 /** `Light3D()`'s defaults of an omni or spot light (`scene/3d/light_3d.cpp:468-491`). */
 const POSITIONAL_DEFAULTS = {
@@ -120,11 +136,13 @@ const POSITIONAL_DEFAULTS = {
 /** The omni and spot lights of a scene, as the light buffer reads them. */
 function positionalLights(lights = []) {
   return lights
+    .map((light, index) => ({ ...light, index }))
     .filter(({ type }) => type === 'OmniLight3D' || type === 'SpotLight3D')
-    .map(({ type, position, rotation, properties }) => {
+    .map(({ type, position, rotation, properties, index }) => {
       const light = { ...POSITIONAL_DEFAULTS, ...properties };
       const isSpot = type === 'SpotLight3D';
       return {
+        index,
         isSpot,
         transform: new THREE.Matrix4().compose(
           new THREE.Vector3().fromArray(position),
@@ -165,6 +183,7 @@ function directionalLights(lights) {
   return sunsOf(lights)
     .filter((light) => light.sky_mode !== SKY_ONLY)
     .map((light) => ({
+      index: light.index,
       direction: lightAxis(light.rotation),
       energy: light.light_negative ? -light.light_energy : light.light_energy,
       color: linear(light.light_color),
@@ -174,6 +193,36 @@ function directionalLights(lights) {
       bakeMode: light.light_bake_mode,
       volumetricFogEnergy: light.light_volumetric_fog_energy,
     }));
+}
+
+/** `rows` with the shadow each light's last shadow pass drew, found by the light's index. */
+const withShadows = (rows, casting) =>
+  rows.map((row) => {
+    const shadow = shadowOf(casting, row.index);
+    return shadow ? { ...row, shadow } : row;
+  });
+
+const hasShadow = (rows) => rows.some((row) => row.shadow);
+
+/** The scene `values` draw, with each light's shadow and its atlas, read at each draw after the pass. */
+function shadowedScene(values, casting) {
+  const directionalLights = withShadows(values.directionalLights, casting);
+  const positionalLights = withShadows(values.positionalLights, casting);
+  // An atlas is bound only while a shadow draws into it, as an unheld atlas has no slot.
+  return {
+    ...values,
+    directionalLights,
+    positionalLights,
+    ...(hasShadow(directionalLights) && {
+      directionalShadowAtlas: {
+        depth: directionalShadowAtlasDepth(),
+        colour: directionalShadowAtlasColour(),
+      },
+    }),
+    ...(hasShadow(positionalLights) && {
+      positionalShadowAtlas: { depth: positionalShadowAtlasDepth(), colour: positionalShadowAtlasColour() },
+    }),
+  };
 }
 
 /** A WorldEnvironment's sky behind the scene and on its surfaces, both sources left at Background. */
@@ -297,23 +346,27 @@ function drawMesh(spec) {
   const sky = spec.sky ? environmentSky(spec, skyLights(spec.lights), camera) : undefined;
   const drawsDirectionalSoftShadows = hasDirectionalSoftShadowAngle(lights);
   const backBuffers = createBackBuffers();
-  for (const spatial of transpiled.values()) {
-    writeSpatialBindings(spatial, {
-      camera,
-      width,
-      height,
-      time: shaderTime(spec.clock),
-      // An Environment's `ambient_light_color` is black by default.
-      ambientLight: sky ? new THREE.Color(0, 0, 0) : GODOT_CLEAR_COLOR,
-      hasEnvironment: fog !== undefined || sky !== undefined,
-      sky: sky?.sceneSky,
-      emissiveExposure: 1,
-      fog,
-      directionalLights: lights,
-      positionalLights: omniAndSpot,
-      backBuffers: backBuffers.textures,
-    });
-  }
+  const renderingMethod = spec.renderingMethod ?? 'forward_plus';
+  const casting = shadowLights(spec.lights, renderingMethod);
+  const values = {
+    camera,
+    width,
+    height,
+    time: shaderTime(spec.clock),
+    // An Environment's `ambient_light_color` is black by default.
+    ambientLight: sky ? new THREE.Color(0, 0, 0) : GODOT_CLEAR_COLOR,
+    hasEnvironment: fog !== undefined || sky !== undefined,
+    sky: sky?.sceneSky,
+    emissiveExposure: 1,
+    fog,
+    directionalLights: lights,
+    positionalLights: omniAndSpot,
+    backBuffers: backBuffers.textures,
+  };
+  for (const spatial of transpiled.values())
+    beforeEachDraw(spatial, (drawn) =>
+      writeSpatialBindings(spatial, sceneOfDraw(spatial, shadowedScene(values, casting), drawn))
+    );
   const primitive = spec.primitive ?? 'triangles';
   const geometry = geometryOf(spec.mesh, primitive);
   const objects = [{ object: spec.object, source: spec.source }, ...(spec.others ?? [])];
@@ -325,12 +378,15 @@ function drawMesh(spec) {
     instances.push(instanceUniformsOf(mesh, spatial, object.instance));
     followWithAddedPasses(mesh, spatial);
     mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    castGodotShadows(mesh);
     // The alpha pass sorts by depth, as Godot's does (`render_forward_clustered.cpp:955`).
     mesh.renderOrder = material.transparent ? 0 : order;
     return mesh;
   });
   const prepass = createDepthPrepass({
-    renderingMethod: spec.renderingMethod ?? 'forward_plus',
+    renderingMethod,
     isEnabled: spec.depthPrepass,
   });
   const scene = new THREE.Scene();
@@ -340,12 +396,21 @@ function drawMesh(spec) {
     prepass.last,
     backBuffers.first,
     backBuffers.last,
-    ...(sky ? [sky.background] : [])
+    ...(sky ? [sky.background] : []),
+    ...[...casting.values()].flatMap((light) => [light, light.target ?? []].flat())
   );
   scene.updateMatrixWorld();
+  const atlas = new ViewportShadowAtlas();
+  displayRenderer.shadowMap.enabled = casting.size > 0;
+  fitGodotShadows(scene, camera, atlas, 0);
   for (const spatial of transpiled.values()) {
     const pairedLights = pairedLightsOf(omniAndSpot, worldBoxOf(meshes, spatial), DEFAULT_LAYERS);
-    specialiseSpatial(spatial, { fog, drawsDirectionalSoftShadows, directionalLights: lights, pairedLights });
+    specialiseSpatial(spatial, {
+      fog,
+      drawsDirectionalSoftShadows,
+      directionalLights: withShadows(lights, casting),
+      pairedLights,
+    });
   }
   displayRenderer.setClearColor(GODOT_CLEAR_COLOR, 1);
   const faults = [];
@@ -360,6 +425,8 @@ function drawMesh(spec) {
     samples: spec.msaa ?? 0,
   });
   for (const spatial of transpiled.values()) spatial.material.dispose();
+  for (const light of casting.values()) light.dispose();
+  atlas.dispose();
   for (const instance of instances) instance.free();
   sky?.dispose();
   prepass.dispose();

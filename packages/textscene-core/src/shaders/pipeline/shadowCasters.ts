@@ -15,9 +15,15 @@ export interface ShadowCast {
 /** The caster material of one cast. */
 export type ShadowCasterOf = (cast: ShadowCast) => THREE.Material;
 
+/** A surface's casters, and whether Godot draws the surface with them or with its shared depth material. */
+interface SurfaceCasters {
+  readonly casterOf: ShadowCasterOf;
+  readonly drawsOwnDepth: boolean;
+}
+
 /** Written only by `setShadowCaster`. An entry goes with its material. */
 // eslint-disable-next-line no-restricted-syntax -- `setShadowCaster` writes it, so no read builds a value and perObject does not fit.
-const shadowCasters = new WeakMap<THREE.Material, ShadowCasterOf>();
+const shadowCasters = new WeakMap<THREE.Material, SurfaceCasters>();
 
 /** Written only by `castOf`: the cast each caster material draws. */
 // eslint-disable-next-line no-restricted-syntax -- `castOf` writes it when it builds a caster.
@@ -102,9 +108,9 @@ export function casterViewportNow(): THREE.Vector2 | null {
   return casterCamera && casterViewport;
 }
 
-/** Sets the caster of each cast of `material`'s surfaces, or none for the pass's shared default. */
-export function setShadowCaster(material: THREE.Material, casterOf: ShadowCasterOf | null): void {
-  if (casterOf) shadowCasters.set(material, casterOf);
+/** Sets the caster of each cast of `material`'s surfaces, or none for a surface that casts none. */
+export function setShadowCaster(material: THREE.Material, casters: SurfaceCasters | null): void {
+  if (casters) shadowCasters.set(material, casters);
   else shadowCasters.delete(material);
 }
 
@@ -113,7 +119,16 @@ export function setShadowCaster(material: THREE.Material, casterOf: ShadowCaster
  * @perFrame
  */
 export function shadowCasterOf(material: THREE.Material, cast: ShadowCast): THREE.Material | null {
-  return shadowCasters.get(material)?.(cast) ?? null;
+  const casters = shadowCasters.get(material);
+  return casters?.drawsOwnDepth ? casters.casterOf(cast) : null;
+}
+
+/**
+ * The caster for `cast`, own even where Godot shares one: same depth, for a pass with no shared one.
+ * @perFrame
+ */
+export function surfaceCasterOf(material: THREE.Material, cast: ShadowCast): THREE.Material | null {
+  return shadowCasters.get(material)?.casterOf(cast) ?? null;
 }
 
 /**

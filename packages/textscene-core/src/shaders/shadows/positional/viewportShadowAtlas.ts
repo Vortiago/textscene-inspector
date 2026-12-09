@@ -12,6 +12,7 @@ import {
   type PositionalShadowRequest,
   type PositionalShadowSlot,
 } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
+import { ROOT_POSITIONAL_SHADOW_ATLAS } from '../../../godot/scene/viewport.js';
 import { holdPositionalShadowAtlas, releasePositionalShadowAtlas } from './shadowAtlasTarget.js';
 import type { AreaShadowLight } from './atlasAreaShadow.js';
 
@@ -33,7 +34,8 @@ export class ViewportShadowAtlas {
   private readonly boundShadows = new Set<THREE.LightShadow>();
   private isHoldingTexture = false;
 
-  constructor(settings: PositionalShadowAtlasSettings) {
+  /** The root viewport's atlas at the project defaults when `settings` is left out. */
+  constructor(settings: PositionalShadowAtlasSettings = ROOT_POSITIONAL_SHADOW_ATLAS) {
     this.slots = new PositionalShadowAtlas(settings);
   }
 

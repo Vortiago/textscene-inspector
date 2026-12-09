@@ -8,7 +8,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { TscnSceneContents } from '../SceneContents';
 import { readDirectionalShadowDeclaration } from '../../shaders/shadows/directional/declaration';
-import { directionalShadowBias } from '../../nodes/3d/lights/shared/shadowBias';
+import { directionalShadowBias } from '../../shaders/shadows/shadowBias';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene } from '../../scene/openScene';

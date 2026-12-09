@@ -10,12 +10,9 @@
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
-import {
-  fitSceneDirectionalShadows,
-  releaseSceneLights,
-} from '../shaders/shadows/directional/fitSceneDirectionalShadows.js';
+import { releaseSceneLights } from '../shaders/shadows/directional/fitSceneDirectionalShadows.js';
+import { fitGodotShadows } from '../shaders/shadows/fitGodotShadows.js';
 import { sceneLights } from '../shaders/shadows/directional/lightLists.js';
-import { fitScenePositionalShadows } from '../shaders/shadows/positional/fitScenePositionalShadows.js';
 import { ViewportShadowAtlas } from '../shaders/shadows/positional/viewportShadowAtlas.js';
 import type { PositionalShadowAtlasSettings } from '../godot/rendering/lights/positionalShadowAtlas.js';
 import { renderUnderWay } from './viewportRender/worldRender.js';
@@ -59,8 +56,7 @@ function prepareSceneLights(
   maxTextureSize: number
 ): void {
   const lights = sceneLights(scene);
-  fitSceneDirectionalShadows(scene, camera, lights);
-  fitScenePositionalShadows(lights, camera, positionalAtlas, tickMsec);
+  fitGodotShadows(scene, camera, positionalAtlas, tickMsec, lights);
   // The atlases hold the area and projector rects that the writers below read.
   if (!areAtlasesUpdatedPerFrame()) updateTextureAtlases(maxTextureSize);
   writeAreaLightUniforms(lights, camera);

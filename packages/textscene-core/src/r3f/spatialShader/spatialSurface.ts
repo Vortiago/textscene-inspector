@@ -54,7 +54,6 @@ import { releasedOnUnmount } from '../sharedTexture.js';
 import { dfgTexture } from '../../shaders/spatial/dfgTexture.js';
 import { unboundShadowAtlasColour } from '../../shaders/spatial/shadowAtlasDepth.js';
 import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms.js';
-import { recordCastsShadow } from '../materials/recordedOnMaterial.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import type { ShaderQuality } from '../../shaders/spatial/packedSpecialisation.js';
 import { NO_GI } from '../../shaders/spatial/lightmaps.js';
@@ -119,7 +118,6 @@ export function spatialSurfaceOf(
   });
   if (!('spatial' in compile)) return { refusal: refusalOf(shader, compile) };
   const { spatial } = compile;
-  recordCastsShadow(spatial.material, spatial.castsShadow);
   releasedOnUnmount(dfgTexture());
   releasedOnUnmount(unboundShadowAtlasColour());
   releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);

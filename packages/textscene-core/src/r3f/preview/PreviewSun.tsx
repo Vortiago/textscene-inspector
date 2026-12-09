@@ -9,7 +9,7 @@ import { lightIntensity } from '../../nodes/3d/lights/shared/lightStrength';
 import { DirectionalShadowMode } from '../../godot/rendering/lights/directionalShadow';
 import { directionalShadowUserData } from '../../shaders/shadows/directional/declaration';
 import { skyLightUserData } from '../sky/skyLight';
-import { directionalShadowDeclaration } from '../../nodes/3d/lights/directionallight3d/shadowDeclaration';
+import { directionalShadowDeclaration } from '../../shaders/shadows/directional/godotShadowDeclaration';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import { projectRenderingMethod } from '../../parser/projectSettingsParser';
 import type { RenderingMethod } from '../../shaders/preprocessor/renderingMethod';

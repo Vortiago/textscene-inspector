@@ -6,17 +6,15 @@ import { inPass } from '../uniforms/programKey.js';
 import { BoundNodeMaterial } from '../uniforms/boundMaterial.js';
 import { setPosition } from './emittedStages.js';
 import { atlasColourOf } from './shadowAtlasDepth.js';
-import { drawsOwnDepthMaterial, type PrepassProgram } from './spatialPrepass.js';
-import type { SpatialPipeline } from './spatialPipeline.js';
+import type { PrepassProgram } from './spatialPrepass.js';
 
-/** A transpiled surface's casters, or null for shared (`render_forward_clustered.cpp:4109-4119`). */
+/** A transpiled surface's casters, or null for gl_compatibility, which draws no atlas. */
 export function spatialShadowCaster(
   material: BoundNodeMaterial,
-  pipeline: SpatialPipeline,
   renderer: Renderer,
   program: PrepassProgram
 ): ShadowCasterOf | null {
-  if (renderer === 'gl_compatibility' || !drawsOwnDepthMaterial(pipeline)) return null;
+  if (renderer === 'gl_compatibility') return null;
   const casters = new Map<string, BoundNodeMaterial>();
   material.addEventListener('dispose', () => casters.forEach((caster) => caster.dispose()));
   return (cast) => {

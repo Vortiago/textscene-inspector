@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { directionalShadowDeclaration } from './shadowDeclaration';
-import { directionalShadowBias, directionalTransmittanceBias } from '../shared/shadowBias';
-import { DirectionalShadowMode } from '../../../../godot/rendering/lights/directionalShadow';
-import { DirectionalLightSkyMode } from '../../../../godot/rendering/lights/directionalLightSkyMode';
+import { directionalShadowDeclaration } from './godotShadowDeclaration';
+import { directionalShadowBias, directionalTransmittanceBias } from '../shadowBias';
+import { DirectionalShadowMode } from '../../../godot/rendering/lights/directionalShadow';
+import { DirectionalLightSkyMode } from '../../../godot/rendering/lights/directionalLightSkyMode';
 
 type ShadowProperties = Parameters<typeof directionalShadowDeclaration>[0];
 

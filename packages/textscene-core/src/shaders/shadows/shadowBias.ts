@@ -1,14 +1,5 @@
-/**
- * Godot `shadow_bias` → three `LightShadow.bias`. A directional light's is negated into three's
- * normalised depth. An omni or spot light's keeps Godot's unit, which the patched lookup reads.
- */
-
-import { LIGHT_3D_DEFAULTS, SPOT_LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
-import {
-  positionalSoftShadow,
-  spotShadowDepthBias,
-} from '../../../../godot/rendering/lights/positionalShadow';
-import type { PositionalLightProperties } from './types';
+import { LIGHT_3D_DEFAULTS, SPOT_LIGHT_3D_DEFAULTS } from '../../godot/scene/light';
+import { positionalSoftShadow, spotShadowDepthBias } from '../../godot/rendering/lights/positionalShadow';
 
 /**
  * Exact: `light_storage.cpp:723` sends `shadow_bias / 100 * bias_scale` times `soft_shadow_scale`,
@@ -40,7 +31,11 @@ export function omniShadowBias(shadowBias: number | undefined): number {
 }
 
 /** The properties a spot light's depth bias reads. */
-type SpotBiasProperties = Pick<PositionalLightProperties, 'shadow_bias' | 'shadow_blur' | 'light_size'>;
+interface SpotBiasProperties {
+  readonly shadow_bias?: number;
+  readonly shadow_blur?: number;
+  readonly light_size?: number;
+}
 
 /** In Godot's reversed clip depth, for the spot lookup Godot's shader runs (`positionalShadowLookup.ts`). */
 export function spotShadowBias({ shadow_bias, shadow_blur, light_size }: SpotBiasProperties): number {

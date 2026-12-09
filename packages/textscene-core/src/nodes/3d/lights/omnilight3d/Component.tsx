@@ -10,7 +10,7 @@ import type { OmniLight3DProperties } from './types';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../../r3f/nodeTransform';
 import { parseColorToHex } from '../../../../utils/colorParser';
-import { omniShadowBias } from '../shared/shadowBias';
+import { omniShadowBias } from '../../../../shaders/shadows/shadowBias';
 import { omniLight3DAabb } from '../../../../godot/scene/light';
 import { NodeAabb } from '../../../../r3f/components/NodeAabb';
 import { PointLightGizmo } from '../shared/lightHelpers';

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { radToDeg } from '../../godot/math/math.js';
-import type { PositionalLight, PositionalShadow } from '../../shaders/spatial/positionalLights.js';
-import { LIGHT_3D_DEFAULTS, SPOT_LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
+import type { PositionalLight } from '../../shaders/spatial/positionalLights.js';
+import { LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
 import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength.js';
 import { perObject } from '@textscene/utils/perObject';
 import type { SceneLight } from '../../shaders/shadows/directional/lightLists.js';
@@ -9,11 +9,7 @@ import { readFogLightDeclaration } from '../fog/fogLightDeclaration.js';
 import { readLightSpecularDeclaration } from '../lightSpecular/lightSpecular.js';
 import { readLightSizeDeclaration } from '../lightSize/lightSize.js';
 import { readLightBakeModeDeclaration } from '../lightBakeMode/lightBakeMode.js';
-import { readPositionalShadowDeclaration } from '../../shaders/shadows/positional/declaration.js';
-import { AtlasOmniShadow } from '../../shaders/shadows/positional/atlasOmniShadow.js';
-import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow.js';
-import { lightPoseMatrix } from '../../shaders/shadows/positional/lightPose.js';
-import { positionalShadowAtlas } from '../../shaders/shadows/positional/shadowAtlasTarget.js';
+import { positionalShadowOf } from '../../shaders/shadows/positional/positionalShadowRow.js';
 import { surfaceLightCullMask } from './surfaceLight.js';
 import type { Writable } from '../../utils/writable.js';
 import { lightProjectorRect } from '../lightProjector/lightProjector.js';
@@ -28,48 +24,12 @@ function isOmniOrSpot(light: THREE.Light): light is OmniOrSpot {
   return (light as THREE.PointLight).isPointLight === true || isSpotLight(light);
 }
 
-/** The atlas rect of a slot `x, y, size` texels, in units of the atlas texture. */
-function slotRect(x: number, y: number, size: number): THREE.Vector4 {
-  const side = positionalShadowAtlas().width;
-  return new THREE.Vector4(x / side, y / side, size / side, size / side);
-}
-
-/**
- * The light's shadow in its slot of this render, or nothing for a light without one.
- * @perFrame
- */
-function shadowOf(light: OmniOrSpot): PositionalShadow | undefined {
-  const { shadow } = light;
-  const declaration = readPositionalShadowDeclaration(light);
-  const isSlotted = shadow instanceof AtlasOmniShadow || shadow instanceof AtlasSpotShadow;
-  if (!light.castShadow || !declaration || !isSlotted || !shadow.slot) return undefined;
-  const { slot } = shadow;
-  const common = {
-    opacity: shadow.intensity,
-    normalBias: declaration.normalBias,
-    bias: declaration.bias ?? (isSpotLight(light) ? SPOT_LIGHT_3D_DEFAULTS : LIGHT_3D_DEFAULTS).shadowBias,
-    transmittanceBias: declaration.transmittanceBias ?? LIGHT_3D_DEFAULTS.shadowTransmittanceBias,
-    blur: declaration.blur ?? LIGHT_3D_DEFAULTS.shadowBlur,
-    atlasRect: slotRect(slot.x, slot.y, slot.size),
-    slotTexels: slot.size,
-  };
-  if (shadow instanceof AtlasSpotShadow)
-    return Object.assign(common, {
-      lightToWorld: shadow.camera.matrixWorld.clone(),
-      projection: shadow.camera.projectionMatrix.clone(),
-    });
-  const omni: PositionalShadow = Object.assign(common, {
-    lightToWorld: lightPoseMatrix(light, new THREE.Matrix4()),
-  });
-  return slot.paraboloidStep ? Object.assign(omni, { paraboloidStep: slot.paraboloidStep }) : omni;
-}
-
 /**
  * The three intensity holds the render's exposure and the distance fade, as Godot's energy does.
  * @perFrame
  */
 function positionalLightOf(light: OmniOrSpot): PositionalLight {
-  const shadow = shadowOf(light);
+  const shadow = positionalShadowOf(light);
   const projectorRect = lightProjectorRect(light);
   const fog = readFogLightDeclaration(light);
   const row: Writable<PositionalLight> = {

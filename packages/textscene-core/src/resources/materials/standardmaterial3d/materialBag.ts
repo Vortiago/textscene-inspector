@@ -22,7 +22,8 @@ import {
   alphaAntialiasingProps,
   alphaAntialiasingUserData,
 } from '../../../r3f/materials/godotAlphaAntialiasing';
-import { castsShadowUserData, recordedOn } from '../../../r3f/materials/recordedOnMaterial';
+import { recordedOn } from '../../../r3f/materials/recordedOnMaterial';
+import { castsShadowUserData } from '../../../shaders/pipeline/castsShadow';
 import {
   emissionTextureAddInjection,
   emissionTextureAddUserData,
