@@ -12,6 +12,8 @@ export interface ChainSource {
   readonly isTopFirst: boolean;
 }
 
+const NONE_SUMMED: ReadonlySet<string> = new Set();
+
 /**
  * @canonical A renderer's dispatch of an effect's compute template
  * The dispatch of the compute template at `path` under `defines`, built once per renderer. Its passes store
@@ -20,11 +22,12 @@ export interface ChainSource {
 export function effectDispatch(
   path: string,
   defines: string,
-  reversed: readonly string[] = []
+  reversed: readonly string[] = [],
+  summed: ReadonlySet<string> = NONE_SUMMED
 ): (gl: THREE.WebGLRenderer) => TiledDispatch {
   const modes = [...defines.matchAll(/#define (\w+)/g)].map(([, name]) => name).join(' ');
   const drawOf = (pass: Parameters<typeof emitComputePass>[0], index: number): ComputeDraw => {
-    const draw = emitComputePass(pass);
+    const draw = emitComputePass(pass, undefined, { summed });
     draw.mesh.name = path;
     draw.mesh.material.name = `${modes} pass ${index + 1}`.trimStart();
     for (const name of reversed) {

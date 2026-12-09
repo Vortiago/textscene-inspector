@@ -16,6 +16,7 @@ import {
 import { rewriteFunction } from '../../language/lowering/rewrite.js';
 import type { BlockNode, CallNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
 import { everyStatement, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
+import { sumMain, summedMembersOf, withoutAdds } from './sumPasses.js';
 import { constantScalar } from '../constantValue.js';
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import {
@@ -110,9 +111,14 @@ export function computePasses(template: TemplateStageNode): ComputePass[] {
     return [{ target, stage: withMain(stage, main), groupSize }];
   }
   if (hasTexelImages(source)) return [{ ...texelPass(stage, source), groupSize }];
-  const main = lowerFunction(withBarrierLoopsUnrolled(source));
+  const lowered = lowerFunction(withBarrierLoopsUnrolled(source));
+  const sums = summedMembersOf(lowered).flatMap((member) =>
+    storingPasses(stage, sumMain(lowered, member), groupSize, 1)
+  );
+  if (sums.length > 0 && mostStores(source.body) === 0) return sums;
+  const main = withoutAdds(lowered);
   const arrays = sharedArraysOf(stage);
-  if (needsGroupTiles(main, arrays)) return groupTilePasses(stage, main, arrays, groupSize);
+  if (needsGroupTiles(main, arrays)) return [...groupTilePasses(stage, main, arrays, groupSize), ...sums];
   const fills = arrays.map((array): ComputePass => ({
     target: { kind: 'shared', array },
     stage: withMain(stage, fillMain(main, array, arrays, groupSize)),
@@ -123,7 +129,7 @@ export function computePasses(template: TemplateStageNode): ComputePass[] {
     body: withSharedReads(withoutSharedWrites(withoutBarriers(main.body), arrays), arrays),
   };
   const usedStage = withDeclarations(stage, sharedTextureGlobals(arrays, main.position));
-  return [...fills, ...storingPasses(usedStage, used, groupSize, mostStores(source.body))];
+  return [...fills, ...storingPasses(usedStage, used, groupSize, mostStores(source.body)), ...sums];
 }
 
 /** The passes of the stage's images: a fragment per texel when each store is the invocation's own. */
