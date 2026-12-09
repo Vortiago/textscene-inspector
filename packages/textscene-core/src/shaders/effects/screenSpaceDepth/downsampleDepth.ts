@@ -36,10 +36,7 @@ const DOWNSAMPLES = Object.fromEntries(
   { fullSize: ReturnType<typeof downsampleFor>; halfSize: ReturnType<typeof downsampleFor> }
 >;
 
-/**
- * `downsample_depth` of the frame's `depth`, seen through `projection`, into `buffers.linearDepth`
- * (`ss_effects.cpp:502-626`).
- */
+/** `downsample_depth` of the frame's depth into `buffers.linearDepth` (`ss_effects.cpp:502-626`). */
 export function downsampleDepth(
   gl: THREE.WebGLRenderer,
   buffers: ScreenSpaceDepthBuffers,
@@ -73,8 +70,7 @@ function depthLevels({ linearDepth, downsample }: ScreenSpaceDepthBuffers): Map<
 }
 
 /**
- * Runs `read` with the linear depth's level `level` as its first, as Godot's texture slice from that
- * mip (`ss_effects.cpp:1212`). WebGL has no texture view, so the texture's base level moves instead.
+ * Runs `read` from mip `level`; WebGL has no texture view, so the base level moves (`ss_effects.cpp:1212`).
  *
  * @perFrame
  */

@@ -1,8 +1,3 @@
-/**
- * One world buffer's linear depth, which SSAO and SSIL gather from and which lives as long as the
- * buffer. Godot downsamples it once for both (`render_forward_clustered.cpp:1593-1597`).
- */
-
 import type * as THREE from 'three';
 import type { SsaoBufferSettings } from '../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
 import type {
@@ -21,6 +16,7 @@ export interface DepthSettings {
   draw: DepthDraw;
 }
 
+/** The linear depth SSAO and SSIL share, made once a frame (`render_forward_clustered.cpp:1593-1597`). */
 export class WorldDepth {
   /** Written by `downsample` before it fits the buffers, which only a draw's module can build. */
   private draw: DepthDraw | null = null;
