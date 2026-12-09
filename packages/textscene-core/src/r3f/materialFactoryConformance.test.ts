@@ -196,6 +196,8 @@ export function materialConstructorLines(source: string): number[] {
  * absent because its `new THREE.ShaderMaterial({…})` is inside a doc comment.
  */
 const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/effects/subsurfaceScattering/specularMergeDraw.ts':
+    'the specular merge pass material, built once from the template and drawn offscreen, never added to a scene',
   'packages/textscene-core/src/shaders/effects/toneMapDraw.ts':
     'the tone map pass material of one variant, built once from the template and drawn offscreen, never added to a scene',
   'packages/textscene-core/src/nodes/3d/particles/volume/useHeightFieldTexture.ts':
@@ -320,6 +322,8 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
  * and separate from both lists above for the same reason.
  */
 const CONSTRUCTED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/effects/subsurfaceScattering/specularMergeDraw.ts':
+    'the triangle of the specular merge pass, drawn offscreen into the world buffer and never added to a scene',
   'packages/textscene-core/src/shaders/effects/toneMapDraw.ts':
     'the triangle of the tone map pass, drawn offscreen by the post-process chain and never added to a scene, so the material never passes through React',
   'packages/textscene-core/src/r3f/canvasShader/canvasShaderDraw.ts':

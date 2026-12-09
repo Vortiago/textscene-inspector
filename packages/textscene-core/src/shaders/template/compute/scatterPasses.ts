@@ -16,7 +16,7 @@ import type {
   FunctionNode,
   Statement,
 } from '../../language/shaderTree.js';
-import { constructed, glslCall, imageOf, isStore, scalar } from './computeCalls.js';
+import { constructed, glslCall, imageOf, isStore, lane, scalar } from './computeCalls.js';
 
 /** The variable a scatter pass's `main` leaves the clip position of its point in. */
 export const COMPUTE_PLACE = 'compute_place';
@@ -26,6 +26,9 @@ export const COMPUTE_VALUE = 'compute_value';
 
 /** The size of the atlas a scatter pass draws its images into, in texels. */
 export const COMPUTE_ATLAS_SIZE = 'compute_atlas_size';
+
+/** The array layer a layered scatter pass draws, which keeps only the points stored in it. */
+export const COMPUTE_LAYER = 'compute_layer';
 
 /** Where image `index` of a scatter pass starts in its atlas, and its size, in texels. */
 export const computeOriginName = (index: number) => `compute_origin_${index}`;
@@ -89,13 +92,14 @@ export function scatterMain(main: FunctionNode, images: readonly string[], ordin
   const place = variable(COMPUTE_PLACE, 'vec4', position);
   const rewritten = rewriteFunction(main, (statement) => {
     if (!isStore(statement)) return statement;
+    const image = images.indexOf(imageOf(statement));
+    if (image < 0) throw new Error(`expected a store into ${images.join(', ')}, got ${imageOf(statement)}`);
     const [, address, stored] = statement.operands as [Expression, Expression, Expression];
     const at = statement.position;
     const isOrdinal = operator('OP_EQUAL', [stores, uint(ordinal)], at);
-    const image = images.indexOf(imageOf(statement));
     const kept = ifStatement(
-      operator('OP_AND', [isOrdinal, isInImage(address, image)], at),
-      [assign(value, stored), assign(place, atlasPlace(address, image))],
+      operator('OP_AND', [isOrdinal, isInImageLayer(address, image)], at),
+      [assign(value, stored), assign(place, atlasPlace(texelOf(address), image))],
       at
     );
     return [kept, assign(stores, operator('OP_ADD', [stores, uint(1)], at))];
@@ -116,10 +120,23 @@ export const OFF_TARGET = (position: SourcePosition) =>
     position
   );
 
-/** Whether `address` is a texel of image `index`, as an image drops a store outside it. */
-function isInImage(address: Expression, index: number): Expression {
+/** Whether `address` is a texel of image `index`, in the layer drawn where it names one. */
+function isInImageLayer(address: Expression, index: number): Expression {
+  const inImage = isInImage(texelOf(address), index);
+  if (address.type !== 'ivec3') return inImage;
   const position = address.position;
-  const texel = constructed('vec2', [address], position);
+  const layer = variable(COMPUTE_LAYER, 'int', position);
+  const isLayer = operator('OP_EQUAL', [lane(address, 'z'), layer], position);
+  return operator('OP_AND', [isLayer, inImage], position);
+}
+
+/** The texel of `address` in its layer, as a `vec2`. */
+const texelOf = (address: Expression) =>
+  constructed('vec2', [address.type === 'ivec3' ? lane(address, 'xy') : address], address.position);
+
+/** Whether `texel` is a texel of image `index`, as an image drops a store outside it. */
+function isInImage(texel: Expression, index: number): Expression {
+  const position = texel.position;
   const zero = constructed('vec2', [scalar('float', 0, position)], position);
   const size = variable(computeSizeName(index), 'vec2', position);
   const above = glslCall('all', [glslCall('greaterThanEqual', [texel, zero], position)], position);
@@ -127,11 +144,10 @@ function isInImage(address: Expression, index: number): Expression {
   return operator('OP_AND', [above, below], position);
 }
 
-/** The clip position of the centre of `address` in image `index`, where the atlas holds it. */
-function atlasPlace(address: Expression, index: number): Expression {
-  const position = address.position;
+/** The clip position of the centre of `texel` in image `index`, where the atlas holds it. */
+function atlasPlace(texel: Expression, index: number): Expression {
+  const position = texel.position;
   const float = (lane: number) => scalar('float', lane, position);
-  const texel = constructed('vec2', [address], position);
   const origin = variable(computeOriginName(index), 'vec2', position);
   const atlas = variable(COMPUTE_ATLAS_SIZE, 'vec2', position);
   const centre = operator('OP_ADD', [operator('OP_ADD', [texel, origin], position), float(0.5)], position);

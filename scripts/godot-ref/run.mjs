@@ -23,6 +23,7 @@ import {
   CANVAS_CAPTURE,
   SETTLE_SIM_SECONDS,
 } from '../visual/previewServer.mjs';
+import { canvas2DCanvasFor } from '../visual/preview/appContract.mjs';
 import { LAVAPIPE_LOADER_ENV } from './lavapipe.mjs';
 import {
   formatGpuTime,
@@ -199,7 +200,7 @@ export function renderingDeviceMessage(rendered) {
  * the root (`ROOT_ONLY_VIEWPORT_PROPERTIES`). The SubViewport arm stays the default: no window
  * manager or screen size reaches its rectangle, and it refuses when a project sets one of those.
  */
-const ROOT_WINDOW_MODE = '2d-root';
+export const ROOT_WINDOW_MODE = '2d-root';
 
 /**
  * The 2D viewport settings Godot applies to `SceneTree`'s root `Window` and to nothing else, so a
@@ -469,10 +470,7 @@ export function parseArgs(argv) {
         }
         break;
       case '--mode':
-        // A CanvasItem or CanvasLayer root renders through a SubViewport the size of the project
-        // viewport, the rectangle the previewer's 2D stage draws, so `--width` and `--height` do
-        // not apply. A forced 3D camera would draw a sky with the Controls laid out wrongly. The flag
-        // forces the path when the root's type does not settle it.
+        // Forces the path when the root's type does not settle it: a 3D camera lays Controls out wrongly.
         args.mode = oneOf('--mode', RENDER_MODES, argv[++i]);
         break;
       case '--fov':
@@ -1003,6 +1001,11 @@ ${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(get_viewport())\n' : ''}	_write_
 func _save_capture(source: Viewport) -> void:
 	_viewport_image(source).save_png(OUT)
 
+# The previewer's 2D frame sits at the stage's origin. A timed stage smaller than the project
+# rect keeps its own size: a region past the image fills with blank pixels (image.cpp get_region).
+func _save_project_rect(source: Viewport) -> void:
+	_viewport_image(source).get_region(Rect2i(Vector2i.ZERO, LAYOUT_2D_SIZE.min(CANVAS_2D_SIZE))).save_png(OUT)
+
 # An HDR viewport stores linear half floats, which no screen shows as they are: the blit to the
 # screen converts them to sRGB (renderer_compositor_rd.cpp:98). Converted as floats, since
 # Image.linear_to_srgb only reads 8-bit images and would round before it converts.
@@ -1030,16 +1033,16 @@ func _linear_to_srgb_value(value: float) -> float:
 	return (roundf(srgb * 255.0) + 0.5) / 255.0
 
 # A 2D scene has nothing to point a camera at: Godot draws it through the
-# canvas transform into the PROJECT VIEWPORT rectangle, and a Control resolves
-# its anchors against that rectangle — so the frame size is part of the picture,
-# not a capture setting. Rendering into a SubViewport of exactly that size gives
-# the game frame 1:1 whatever the window is, which is the rectangle the
-# previewer's 2D stage draws. No preview sun or environment: those are
-# Node3DEditor's, and 2D lighting is a scene's own business.
+# canvas transform, and a Control resolves its anchors against the PROJECT
+# VIEWPORT rectangle (control.cpp:700). The SubViewport is the previewer's 2D
+# stage, as the editor's viewport is its panel: lights cull against that whole
+# view (renderer_viewport.cpp:390), and the picture keeps the project rect at
+# the origin. No preview sun or environment: those are Node3DEditor's, and 2D
+# lighting is a scene's own business.
 func _render_2d(target: Node) -> void:
 	var vp := SubViewport.new()
 	vp.size = CANVAS_2D_SIZE
-	# A timed render's bigger target keeps the project rect for layout (viewport.cpp:1212).
+	# The bigger stage keeps the project rect for layout (viewport.cpp:1212).
 	if LAYOUT_2D_SIZE != CANVAS_2D_SIZE:
 		vp.size_2d_override = LAYOUT_2D_SIZE
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -1056,7 +1059,7 @@ func _render_2d(target: Node) -> void:
 	if PREVIEWS:
 		_freeze_game_logic(target)
 	await _converge(vp)
-	_save_capture(vp)
+	_save_project_rect(vp)
 ${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(vp)\n' : ''}
 # THE SECOND 2D ARM. Godot hands several viewport settings to SceneTree's root
 # Window and to nothing else, so nothing composed inside a SubViewport can
@@ -1901,8 +1904,8 @@ async function renderInto(
     : null;
   const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(sourceIni, renderingDriver));
   if (untimed) throw new Error(untimed);
-  const canvas2DSize = onHostGpu ? timedCanvas2DSize(askedSize) : projectViewportSizeFromIni(sourceIni);
   const layout2DSize = projectViewportSizeFromIni(sourceIni);
+  const canvas2DSize = canvas2DSizeFor({ onHostGpu, rootWindow, inGame, askedSize, layout: layout2DSize });
   const unrootable = onHostGpu && rootWindow && rootWindowTimedSizeMessage(canvas2DSize, layout2DSize);
   if (unrootable) throw new Error(unrootable);
   const windowSize = projectWindowSizeFromIni(sourceIni);
@@ -2043,9 +2046,11 @@ export function frameSizeOf({ width, height }) {
   return { width: width ?? DEFAULT_WIDTH, height: height ?? DEFAULT_HEIGHT };
 }
 
-/** A timed 2D render draws the previewer's 2D canvas on each axis not asked, so both sides time one rect. */
-export function timedCanvas2DSize({ width, height }) {
-  return { width: width ?? CANVAS_2D_CANVAS.width, height: height ?? CANVAS_2D_CANVAS.height };
+/** The rect a 2D arm draws: the previewer's 2D stage, which `clip_rect` culls against, or a game's window. */
+export function canvas2DSizeFor({ onHostGpu, rootWindow, inGame, askedSize, layout }) {
+  const stage = canvas2DCanvasFor(layout);
+  if (onHostGpu) return { width: askedSize.width ?? stage.width, height: askedSize.height ?? stage.height };
+  return rootWindow || inGame ? layout : stage;
 }
 
 /** Null when the root-window arm can draw the timed rect: only a SubViewport takes `size_2d_override`. */
@@ -2118,7 +2123,8 @@ async function main() {
     console.error(
       `       [--gpu-time [frames]]  (after the capture, Godot's GPU time for the frame and each ` +
         `pass over ${GPU_TIME_DEFAULT_FRAMES} frames, on the host GPU and screen; a 2D render draws ` +
-        `${CANVAS_2D_CANVAS.width}x${CANVAS_2D_CANVAS.height} unless --width or --height says, the 2D canvas ` +
+        `the 2D canvas around the project viewport, ${CANVAS_2D_CANVAS.width}x${CANVAS_2D_CANVAS.height} at the ` +
+        'default, unless --width or --height says, the 2D canvas ' +
         'of pnpm ref:ours --2d --gpu-time, and lays the scene out against the project viewport)'
     );
     console.error(

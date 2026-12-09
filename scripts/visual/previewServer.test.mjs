@@ -15,6 +15,7 @@ import {
   EDITOR_POSE_STORAGE_PREFIX,
   CANVAS_CAPTURE,
   SHELL_CHROME,
+  canvas2DCanvasFor,
   canvas2DViewportFor,
   FIXTURE_LOADING_TESTID,
   PERFORMANCE_TESTIDS,
@@ -536,6 +537,20 @@ describe('canvas2DViewportFor', () => {
   it('keeps the default window for a frame that already fits', () => {
     expect(canvas2DViewportFor(CANVAS_2D_CAPTURE)).toEqual(CANVAS_2D_CAPTURE.viewport);
     expect(canvas2DViewportFor(null)).toEqual(CANVAS_2D_CAPTURE.viewport);
+  });
+});
+
+describe('canvas2DCanvasFor', () => {
+  it("is the default stage's 1275 by 856 with no frame", () => {
+    expect(canvas2DCanvasFor(null)).toEqual({ width: 1275, height: 856 });
+  });
+
+  it('keeps the default stage for a frame smaller than it', () => {
+    expect(canvas2DCanvasFor({ width: 640, height: 480 })).toEqual({ width: 1275, height: 856 });
+  });
+
+  it('rounds a fractional frame up to whole pixels', () => {
+    expect(canvas2DCanvasFor({ width: 1400.5, height: 900.25 })).toEqual({ width: 1401, height: 901 });
   });
 });
 

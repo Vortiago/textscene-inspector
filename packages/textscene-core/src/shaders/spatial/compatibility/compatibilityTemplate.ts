@@ -48,6 +48,7 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
   depthDefines: '#define MODE_RENDER_DEPTH\n',
   paraboloidDefines: null,
   normalRoughnessDefines: null,
+  separateSpecularDefines: null,
   clip: {
     position: (vertex, clip, step) => glClipFromCompatibility(vertex, clip, step),
     fragCoord: compatibilityFragCoord,

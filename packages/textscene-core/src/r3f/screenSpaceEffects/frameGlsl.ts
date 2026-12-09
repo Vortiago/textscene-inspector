@@ -20,15 +20,3 @@ ivec2 threeTexel( ivec2 pixel, int height ) {
 	return ivec2( pixel.x, height - 1 - pixel.y );
 }
 `;
-
-/**
- * A texel fetch that reads zero outside the texture, as Vulkan's robust image access does where a
- * pass of Godot's reads past an edge. WebGL leaves such a fetch undefined.
- */
-export const FETCH_OR_ZERO = /* glsl */ `
-vec4 fetchOrZero( highp sampler2D source, ivec2 texel, int level ) {
-	ivec2 size = textureSize( source, level );
-	if ( any( lessThan( texel, ivec2( 0 ) ) ) || any( greaterThanEqual( texel, size ) ) ) return vec4( 0.0 );
-	return texelFetch( source, texel, level );
-}
-`;

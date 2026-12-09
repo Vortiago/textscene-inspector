@@ -423,6 +423,14 @@ describe('diffOne', () => {
     expect(modes).toEqual(['auto', '2d-root']);
   });
 
+  it('fits the stage to the frame for the root window, whose clip is the project rect', async () => {
+    expect(await stageFitsFrameFor('2d-root')).toBe(true);
+  });
+
+  it("keeps the stage's margin for the nested arm, whose clip is the whole stage", async () => {
+    expect(await stageFitsFrameFor('2d')).toBe(false);
+  });
+
   it('does not retry a failure the root window cannot fix', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'refdiff-'));
     const modes = [];
@@ -536,3 +544,27 @@ describe('isStale', () => {
     expect(isStale({ label: 's', changedPixels: 900 })).toBe(false);
   });
 });
+
+async function stageFitsFrameFor(pickedMode) {
+  const dir = await mkdtemp(join(tmpdir(), 'refdiff-'));
+  const godotOut = join(dir, 'g.png');
+  await writeFile(godotOut, solidPng(4, 4));
+  let asked = null;
+  try {
+    await diffOne(
+      { scenePath: '/x/s.tscn', fixtureName: 's.tscn', label: 's' },
+      { frame: false, keep: false, mode: pickedMode },
+      {
+        render: async () => ({ out: godotOut, mode: '2d' }),
+        capture: async (options) => {
+          asked = options;
+          return solidPng(4, 4);
+        },
+        outDir: dir,
+      }
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+  return asked.stageFitsFrame;
+}

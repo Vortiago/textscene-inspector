@@ -16,6 +16,9 @@ export const SCREEN_SPACE_UNIFORM = {
 /** Godot's best-fit normal length table (`best_fit_normal.glsl`), read at the nearest texel. */
 export const bestFitNormalsSlot = installedSlot(SCREEN_SPACE_UNIFORM.bestFitNormals, THREE.Texture);
 
+/** The `vec4`s of {@link screenSpaceState}, which the GLSL declares as an array. */
+export const SCREEN_SPACE_STATE_VECTORS = 2;
+
 /**
  * Written only by `SceneScreenSpaceEffects` and the prepass. A typed array, which `cloneUniforms`
  * keeps by reference, so every material reads this buffer.
@@ -23,19 +26,18 @@ export const bestFitNormalsSlot = installedSlot(SCREEN_SPACE_UNIFORM.bestFitNorm
 export const screenSpaceState = installedOr(
   SCREEN_SPACE_UNIFORM.state,
   Float32Array,
-  () => new Float32Array(4)
+  () => new Float32Array(SCREEN_SPACE_STATE_VECTORS * 4)
 );
 
-/**
- * The indices of the components of {@link screenSpaceState}: 1 while the normal-roughness prepass
- * draws, 1 while a render shows its reflection, the alpha below which the
- * prepass cuts a surface, and 1 while a render shows its ambient occlusion.
- */
+/** Each flag is 1 while on. `prepassCut` and `scatteringStrength` hold the drawn surface's values. */
 export const SCREEN_SPACE_STATE = {
   drawsNormalRoughness: 0,
   showsReflection: 1,
   prepassCut: 2,
   showsOcclusion: 3,
+  showsIndirectLight: 4,
+  drawsSpecular: 5,
+  scatteringStrength: 6,
 } as const;
 
 /** The GLSL read of each component of the vector uniform `uniform`, by the component's index. */
@@ -50,5 +52,10 @@ export function componentReads<Name extends string>(
   return Object.fromEntries(entries) as Record<Name, string>;
 }
 
-/** The GLSL read of each component of {@link screenSpaceState}. */
-export const SCREEN_SPACE_READ = componentReads(SCREEN_SPACE_UNIFORM.state, SCREEN_SPACE_STATE);
+/** The GLSL read of each component of {@link screenSpaceState}, four to each `vec4` of the array. */
+export const SCREEN_SPACE_READ = Object.fromEntries(
+  Object.entries<number>(SCREEN_SPACE_STATE).map(([name, index]) => [
+    name,
+    `${SCREEN_SPACE_UNIFORM.state}[ ${index >> 2} ].${'xyzw'[index & 3]}`,
+  ])
+) as Record<keyof typeof SCREEN_SPACE_STATE, string>;

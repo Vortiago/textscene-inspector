@@ -12,6 +12,19 @@ import { decodeSky } from '../../resources/sky/decode';
 import type { AuthoredSky } from '../../resources/sky/types';
 import * as logger from '@textscene/utils/logger';
 
+/** The project the layer reads, written by each test that needs another. */
+const project = vi.hoisted(() => ({ settings: null as Record<string, string> | null }));
+
+vi.mock('../contexts/ProjectSettingsContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../contexts/ProjectSettingsContext')>();
+  return {
+    ...actual,
+    useProjectSettings: () => ({ ...actual.useProjectSettings(), settings: project.settings }),
+  };
+});
+
+const SCATTERS_NOTHING = { 'rendering/environment/subsurface_scattering/subsurface_scattering_quality': '0' };
+
 /** `showFog` is the viewport's Fog toggle. */
 interface MountOptions {
   showFog?: boolean;
@@ -75,11 +88,21 @@ describe('<EnvironmentLayer> screen-space effects', () => {
     expect(scene.getObjectByName(EFFECTS)).toBeDefined();
   });
 
+  afterEach(() => {
+    project.settings = null;
+  });
+
   it('mounts no pass for an Environment without either, so no surface reads one', async () => {
+    project.settings = SCATTERS_NOTHING;
     const { scene } = await mountLayer({ ssao_enabled: 'false' });
     expect(scene.getObjectByName(EFFECTS)).toBeUndefined();
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsReflection]).toBe(0);
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion]).toBe(0);
+  });
+
+  it("mounts the effects in a project that scatters, as any surface's material can ask for it", async () => {
+    const { scene } = await mountLayer({});
+    expect(scene.getObjectByName(EFFECTS)).toBeDefined();
   });
 
   it('takes the effects off the scene on unmount', async () => {

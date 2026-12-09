@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { occlusionFold, occlusionSlot, SSAO_FOLD } from '../screenSpaceAmbientOcclusion/ssaoUniforms';
-import { reflectionSlot } from '../screenSpaceReflection/ssrUniforms';
+import {
+  mipLevelSlot,
+  reflectionSlot,
+  SHOWS_RESOLVED_REFLECTION,
+} from '../screenSpaceReflection/ssrUniforms';
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState';
 import { shownScreenSpaceEffects } from './shownEffects';
 
@@ -40,6 +44,22 @@ describe('shownScreenSpaceEffects', () => {
     screenSpaceState[SCREEN_SPACE_STATE.showsReflection] = 1;
 
     expect(shownScreenSpaceEffects().reflection).toBe(reflectionSlot);
+  });
+
+  it('shows the mip level slot with a full-size reflection the colour pass resolves', () => {
+    screenSpaceState[SCREEN_SPACE_STATE.showsReflection] = SHOWS_RESOLVED_REFLECTION;
+
+    expect(shownScreenSpaceEffects()).toMatchObject({
+      reflection: reflectionSlot,
+      reflectionMipLevel: mipLevelSlot,
+      resolvesReflection: true,
+    });
+  });
+
+  it('resolves no half-size reflection, which the resolve pass drew at full size', () => {
+    screenSpaceState[SCREEN_SPACE_STATE.showsReflection] = 1;
+
+    expect(shownScreenSpaceEffects().resolvesReflection).toBe(false);
   });
 
   it('shows neither slot while both effects are off', () => {

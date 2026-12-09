@@ -23,6 +23,7 @@ import {
   attributeRecords,
   decodeColors,
   decodeIndices,
+  decodeDrawnNormalFrame,
   decodeNormalFrame,
   decodePositions,
   decodeUVs,
@@ -148,6 +149,7 @@ function decodeSurfaces(
       continue;
     }
     const { normals, tangents } = decodeNormalFrame(vertexData, vertexCount, layout);
+    const drawnFrame = decodeDrawnNormalFrame(vertexData, vertexCount, layout);
     const attributeData = readPackedBytes(block, 'attribute_data');
     const records = attributeRecords(attributeData, vertexCount, layout, (actualStride) =>
       warn(
@@ -187,6 +189,7 @@ function decodeSurfaces(
       uv2s,
       normals,
       tangents,
+      ...(drawnFrame.normals && { drawnFrame }),
       ...(customs.some(Boolean) && { customs }),
       ...(skin && { bones: skin.bones }),
       ...(skin?.vertexStageBones && { vertexStageBones: skin.vertexStageBones }),

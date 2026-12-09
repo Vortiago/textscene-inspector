@@ -73,6 +73,10 @@ import {
   type StandardMaterial3DScalars,
   type TextureSlot,
 } from './types';
+import {
+  GODOT_SUBSURFACE_SCATTERING,
+  scatteringUserData,
+} from '../../../r3f/subsurfaceScattering/scatteringMaterial';
 
 // Godot's default COLOR buffer is white (`mesh_storage.cpp:86-97`). three declares it on
 // ShaderMaterial alone, so another class reads (0,0,0) and blacks out albedo. On the
@@ -99,6 +103,8 @@ export type StandardMaterialBag = (
   injection?: ProgramInjection;
   /** The texture the parallax samples, bound to the material with `bindHeightmap`. */
   heightmapTexture?: THREE.Texture | null;
+  /** The texture that scales the scattering's strength, bound with `bindScatteringTexture`. */
+  scatteringTexture?: THREE.Texture | null;
 };
 
 /**
@@ -254,6 +260,7 @@ const SLOT_MAPS: Readonly<Record<TextureSlot, TriplanarMap | null>> = {
   ao_texture: 'aoMap',
   heightmap_texture: null,
   anisotropy_flowmap: 'anisotropyMap',
+  subsurf_scatter_texture: null,
 };
 
 /**
@@ -452,7 +459,11 @@ function classBag(scalars: StandardMaterial3DScalars, textures: ResolvedTextures
     // pass-through in `resolveEmission` would splat every scalar onto the material.
     emissive: new THREE.Color().fromArray(emission.emissive),
     emissiveIntensity: emission.emissiveIntensity,
-    userData: { ...userData, ...emissionTextureAddUserData(emission.addedTextureEnergy) },
+    userData: {
+      ...userData,
+      ...emissionTextureAddUserData(emission.addedTextureEnergy),
+      ...(scalars.subsurfaceScattering && scatteringUserData(scalars.subsurfaceScattering)),
+    },
     ...blend,
   };
 
@@ -468,16 +479,19 @@ function classBag(scalars: StandardMaterial3DScalars, textures: ResolvedTextures
     scalars.disablesSpecularOcclusion ? SPECULAR_OCCLUSION_DISABLED : undefined,
     heightmap ? parallaxInjection(heightmap) : undefined,
     emissionTextureAddInjection(emission.addedTextureEnergy),
+    scalars.subsurfaceScattering ? GODOT_SUBSURFACE_SCATTERING : undefined,
     billboardInjection(scalars),
     growInjectionOf(scalars),
   ]);
+  const scatteringTexture = scalars.subsurfaceScattering ? slot('subsurf_scatter_texture') : null;
   if (!needsPhysicalMaterial(scalars)) {
-    return { materialClass: 'standard', props: pbr, injection, heightmapTexture };
+    return { materialClass: 'standard', props: pbr, injection, heightmapTexture, scatteringTexture };
   }
   return {
     materialClass: 'physical',
     injection,
     heightmapTexture,
+    scatteringTexture,
     props: {
       ...pbr,
       specularIntensity: specularIntensity(scalars.specular),

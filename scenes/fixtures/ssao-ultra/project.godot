@@ -1,0 +1,14 @@
+; A res:// root of its own, because the SSAO quality is a PROJECT setting and no .tscn can carry one.
+; Ultra gathers adaptively from an importance map (ss_effects.cpp:1255-1311).
+
+config_version=5
+
+[application]
+
+config/name="SSAO ultra quality"
+run/main_scene="res://unit-environment-ssao-ultra.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+environment/ssao/quality=4

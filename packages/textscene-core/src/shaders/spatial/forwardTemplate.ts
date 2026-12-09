@@ -34,6 +34,8 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   paraboloidDefines: '\n#define MODE_RENDER_DEPTH\n#define MODE_DUAL_PARABOLOID\n',
   // `SHADER_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS` (`scene_shader_forward_clustered.cpp:646`).
   normalRoughnessDefines: '\n#define MODE_RENDER_DEPTH\n#define MODE_RENDER_NORMAL_ROUGHNESS\n',
+  // `SHADER_COLOR_PASS_FLAG_SEPARATE_SPECULAR` (`scene_shader_forward_clustered.cpp:657`).
+  separateSpecularDefines: '\n#define MODE_SEPARATE_SPECULAR\n',
   clip: {
     position: (vertex, clip, step) => glClipPosition(vertex, clip, { step }),
     fragCoord: (clip) => vulkanFragCoord(clip),

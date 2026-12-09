@@ -434,12 +434,12 @@ describe('decodeStandardMaterial3D — alpha pass forced by the instance', () =>
 });
 
 describe('decodeStandardMaterial3D — refraction forces opacity', () => {
-  it('ignores the albedo alpha entirely', () => {
+  it('keeps the albedo alpha, which sets the refraction amount (material.cpp:1821)', () => {
     const data = decodeStandardMaterial3D({
       refraction_enabled: 'true',
       albedo_color: 'Color(1, 1, 1, 0.1)',
     });
-    expect(data.alpha).toBe(1);
+    expect(data.alpha).toBeCloseTo(0.1, 6);
   });
 
   it('cuts nothing under a scissor, since ALPHA 1.0 passes every threshold', () => {
@@ -662,13 +662,10 @@ describe('decodeStandardMaterial3D — corpus materials', () => {
       texture_filter: '5',
     });
     expect(data.transparent).toBe(true);
-    // Refraction rewrites both: `ddm = DEPTH_DRAW_ALWAYS` and a flat
-    // `ALPHA = 1.0` replace the authored depth mode and the albedo alpha, so
-    // this surface is depth-writing and does not fade despite `transparency = 1`
-    // and an alpha of 0.63.
+    // `DEPTH_DRAW_ALWAYS` and `ALPHA = 1.0`, and the alpha of 0.63 sets the refraction amount.
     expect(data.depthDrawMode).toBe(DepthDrawMode.ALWAYS);
     expect(data.depthWrite).toBe(true);
-    expect(data.alpha).toBe(1);
+    expect(data.alpha).toBeCloseTo(0.627451, 6);
     expect(data.normalScale).toEqual({ x: 2, y: 2 });
     expect(data.textureSlots.normal_texture).toBe('ExtResource("1_ulrqn")');
     expect(data.transmission).toBe(1);
@@ -742,5 +739,30 @@ describe('decodeStandardMaterial3D — point size', () => {
   it('keeps a point_size outside the inspector range (edge case)', () => {
     expect(decodeStandardMaterial3D({ point_size: '0' }).pointSize).toBe(0);
     expect(decodeStandardMaterial3D({ point_size: '500' }).pointSize).toBe(500);
+  });
+});
+
+describe('decodeStandardMaterial3D — subsurface scattering', () => {
+  it('reads none while subsurf_scatter_enabled is off', () => {
+    expect(decodeStandardMaterial3D({ subsurf_scatter_strength: '0.5' }).subsurfaceScattering).toBeNull();
+  });
+
+  it('reads the strength and skin mode once enabled', () => {
+    const data = decodeStandardMaterial3D({
+      subsurf_scatter_enabled: 'true',
+      subsurf_scatter_strength: '0.5',
+      subsurf_scatter_skin_mode: 'true',
+    });
+    expect(data.subsurfaceScattering).toEqual({ strength: 0.5, isSkin: true });
+  });
+
+  it("takes the constructor's strength of 0 when none is written", () => {
+    const data = decodeStandardMaterial3D({ subsurf_scatter_enabled: 'true' });
+    expect(data.subsurfaceScattering).toEqual({ strength: 0, isSkin: false });
+  });
+
+  it('reads none on an unshaded surface, whose diffuse buffer carries no strength', () => {
+    const data = decodeStandardMaterial3D({ subsurf_scatter_enabled: 'true', shading_mode: '0' });
+    expect(data.subsurfaceScattering).toBeNull();
   });
 });

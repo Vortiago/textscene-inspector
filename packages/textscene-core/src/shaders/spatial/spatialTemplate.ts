@@ -52,6 +52,8 @@ export interface SpatialTemplate {
   readonly paraboloidDefines: string | null;
   /** The defines of the depth variant that also writes the normal-roughness buffer, null for none. */
   readonly normalRoughnessDefines: string | null;
+  /** The defines of the colour variant that writes diffuse and specular light apart, null for none. */
+  readonly separateSpecularDefines: string | null;
   readonly clip: ClipConvention;
   /** The uniform the depth variant cuts alpha at. */
   readonly prepassThreshold: string;

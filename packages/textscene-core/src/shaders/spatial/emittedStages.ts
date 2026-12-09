@@ -12,6 +12,8 @@ export interface EmittedStages {
   readonly depth: () => Node;
   /** The fragment stage's `normal_roughness_output_buffer`, in a variant that writes one. */
   readonly normalRoughness: () => Node;
+  /** `specular_buffer`'s light with `diffuse_buffer`'s strength, in a variant that writes them apart. */
+  readonly separateSpecular: () => Node;
 }
 
 /** Whether `stage` declares `invariant gl_Position;` (`scene_forward_clustered.glsl:185`). */

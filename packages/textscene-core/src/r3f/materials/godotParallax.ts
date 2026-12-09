@@ -44,6 +44,7 @@ const MAP_UVS = [
   'vThicknessMapUv',
   'vIridescenceMapUv',
   'vIridescenceThicknessMapUv',
+  'vGodotScatteringUv',
 ];
 
 /**

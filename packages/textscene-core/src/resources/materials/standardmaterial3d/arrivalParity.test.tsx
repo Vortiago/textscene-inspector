@@ -214,6 +214,15 @@ const CASES: ParityCase[] = [
     extResources: [{ id: '1_tex', path: ALBEDO, type: 'Texture2D' }],
   },
   {
+    name: 'subsurface scattering',
+    properties: {
+      subsurf_scatter_enabled: 'true',
+      subsurf_scatter_strength: '0.5',
+      subsurf_scatter_texture: 'ExtResource("1_tex")',
+    },
+    extResources: [{ id: '1_tex', path: ALBEDO, type: 'Texture2D' }],
+  },
+  {
     name: 'ambient occlusion',
     properties: { ao_enabled: 'true', ao_texture: 'ExtResource("1_tex")' },
     extResources: [{ id: '1_tex', path: ALBEDO, type: 'Texture2D' }],

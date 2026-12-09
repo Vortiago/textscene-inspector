@@ -183,9 +183,18 @@ replaces the blue `shadow_color` of the light on the left where both reach.
 <!-- compare: image=unit-pointlight2d-item-light-cap status=done fixture=unit-pointlight2d-item-light-cap.tscn -->
 
 An item takes at most 15 positional lights, in tree order. A light counts only where its rect
-meets the item's rect, and only while its rect meets the viewport. The green light reaches only
+meets the item's rect, and only while its rect meets the view. The green light reaches only
 the left panel, so the left panel fills its 15 lights before the red light. The right panel
 takes the red light.
+
+## A light past the project rect
+
+<!-- compare: image=unit-pointlight2d-stage-margin-cap status=done fixture=unit-pointlight2d-stage-margin-cap.tscn -->
+
+The viewport a light must meet is the editor's whole view, not the project rect: Godot's editor
+viewport is its panel (`renderer_viewport.cpp:390`). Eight small lights sit right of the project
+rect and come first in tree order. They take eight of the surface's 15 slots, so only seven of the
+lights inside the rect reach it.
 
 ## At most 256 lights in one render
 

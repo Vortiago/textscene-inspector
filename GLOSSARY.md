@@ -773,7 +773,7 @@ _Avoid_: "owner", which is Godot's scene owner.
 A render target texture that a **sub-viewport** pass redraws, which every reader shares (`liveTargets.ts`). A reader that copies it once, as a sky bake does, waits for the pass's first draw and follows each later draw.
 
 **Light pass host** (`r3f/lighting2d/lightPassHost.ts`):
-The scene, camera, buffer size and clip rect that one `CanvasLightPass` accumulates and shades through, and the call that runs it. The 2D stage and each **sub-viewport** with 2D content are hosts, and each one's lights, occluders and CanvasModulate act on its own items alone (ADR-0033).
+The scene, camera, buffer size and clip rect that one `CanvasLightPass` accumulates and shades through, and the call that runs it. The 2D stage and each **sub-viewport** with 2D content are hosts, and each one's lights, occluders and CanvasModulate act on its own items alone (ADR-0033). The stage's clip rect is the whole view its camera shows, not the project rect, as Godot's editor viewport is its panel.
 
 **Light pass inputs** (`r3f/lighting2d/lightPassInputs.ts`):
 Everything the 2D light pass draws from, read as numbers each frame: the camera, the buffer size, the canvas modulate, the lists and their windows, and each light mesh's matrix, material and uniform values. A frame whose inputs match the last drawn frame's keeps the light buffers and draws nothing (ADR-0095).
@@ -1002,6 +1002,14 @@ _Avoid_: "post effect", which runs on the finished frame.
 **Screen-space ambient occlusion**:
 The Environment's `ssao_*` occlusion: Godot's port of Intel's ASSAO, which darkens each opaque surface by how much of the frame's depth around it blocks its ambient light.
 _Avoid_: "SSAO pass", "AO" alone, which is also the material's own `ao_texture`.
+
+**Subsurface scattering**:
+A StandardMaterial3D's `subsurf_scatter_*` or a shader's SSS_STRENGTH: the screen-space pass blurs the diffuse light of each opaque scattering surface over the frame's depth, and adds its **separate specular** back.
+_Avoid_: "SSS" alone, "skin shader". Transmittance is a separate property.
+
+**Separate specular** (`r3f/subsurfaceScattering/specularPass.ts`, `shaders/spatial/spatialSeparateSpecular.ts`):
+The specular light and signed strength of each scattering surface, drawn in a second pass over the frame's depth, as Godot's `MODE_SEPARATE_SPECULAR` colour pass writes them. The frame's colour less it is the diffuse light the **subsurface scattering** blurs.
+_Avoid_: "specular buffer" for the whole pass, "pass B".
 
 **Depth fog**:
 The Environment's `fog_*` fog, which fades a surface towards the fog colour with its distance from the camera.

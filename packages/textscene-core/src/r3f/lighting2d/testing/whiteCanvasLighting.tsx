@@ -7,10 +7,12 @@ import type { ReactNode } from 'react';
 import { CanvasLighting2DProvider } from '../CanvasLighting2D';
 import { canvasColorSpaceOf } from '../../canvasColorSpace';
 import { CanvasFrameDriver } from '../../testing/CanvasFrameDriver';
+import { StageCamera } from './stageCamera';
 
 export function underWhiteCanvasLighting(nodes: ReactNode) {
   return (
     <CanvasFrameDriver>
+      <StageCamera />
       <CanvasLighting2DProvider space={canvasColorSpaceOf(false)} canvasModulate={{ r: 1, g: 1, b: 1, a: 1 }}>
         {nodes}
       </CanvasLighting2DProvider>

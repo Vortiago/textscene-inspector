@@ -8,8 +8,9 @@ import { untyped } from './compositeParts.js';
 /** Channel `channel` of the four texel centres around `st`, in Vulkan's order, each read by `read`. */
 function centresGathered(st: Node, size: Node, channel: Node, read: (centre: Node) => Node): Node {
   const { centre } = footprintOf(st, size);
+  // A vec4 first: three types a depth texture's read as one float, which no index reads.
   const texel = (s: number, t: number): never =>
-    untyped(TSL.element(untyped(read(centre(s, t))), untyped(channel)));
+    untyped(TSL.element(untyped(TSL.vec4(untyped(read(centre(s, t))))), untyped(channel)));
   return TSL.vec4(texel(0, 1), texel(1, 1), texel(1, 0), texel(0, 0)) as unknown as Node;
 }
 

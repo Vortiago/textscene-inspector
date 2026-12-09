@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { heldInVariable } from '../language/heldInVariable.js';
+import { tsl } from '../language/compositeParts.js';
 import { comparedTextureOf } from '../language/comparedTextures.js';
 import { placeholderOf } from './placeholderTextures.js';
 import { SamplerChoice } from '../language/textureCalls.js';
-import { cubeTexture, Fn, int, texture3D } from 'three/tsl';
+import { cubeTexture, Fn, int, ivec2, texture3D, uint } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { type BodyEmitter, CalledFunctions } from '../language/emitCall.js';
 import { constantNode } from '../language/emitConstant.js';
@@ -26,6 +27,7 @@ import { withGlobalParameters } from './globalParameters.js';
 import { withSquareMatrices } from './squareMatrices.js';
 import { StageVaryings } from './stageVaryings.js';
 import { TemplateBuffers, type BuffersApart } from './templateBuffers.js';
+import { sumImageName } from './compute/sumPasses.js';
 import { TemplateUniforms } from './templateUniforms.js';
 import { samplerNodeOf } from '../uniforms/samplerNodes.js';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
@@ -114,7 +116,13 @@ export function emitTemplateStage(
       setBlockGlobals(declaration, resources.uniforms.block(declaration, structOf), globals);
     else if (declaration.kind === 'interface block' && declaration.qualifiers.words.includes('buffer')) {
       const name = declaration.instanceName!;
-      globals.set(name, resources.buffers.block(declared.buffers.get(name)!, structLookup(declared.structs)));
+      const buffer = declared.buffers.get(name)!;
+      globals.set(
+        name,
+        resources.buffers.isSummed(name)
+          ? summedBlock(buffer, textures)
+          : resources.buffers.block(buffer, structLookup(declared.structs))
+      );
     } else if (declaration.kind === 'global' && isSpecialisationConstant(declaration)) {
       for (const declarator of declaration.declarators)
         globals.set(
@@ -361,6 +369,25 @@ function textureNode(declared: string, name: string): TextureNode {
   // A following node: a bound copy takes its source's new pixels before the first draw of each render.
   if (type === 'texture2D' || type === 'utexture2D') return samplerNodeOf('flat', placeholderOf(type));
   throw new Error(`expected a texture type the emitter has a node for, got ${declared} ${name}`);
+}
+
+/** A buffer another dispatch adds into: each member reads its total, the one texel of a reduction. */
+function summedBlock(block: InterfaceBlockNode, textures: Map<string, TextureNode>): StructValue {
+  const members = block.members.flatMap((member) => (member.kind === 'block member' ? [member] : []));
+  const values = members.map((member): [string, Value] => {
+    const name = sumImageName({ buffer: block.instanceName!, member: member.name });
+    const node = textureNode('texture2D', name);
+    textures.set(name, node);
+    return [member.name, totalAs(member.type, node.load(ivec2(0, 0)).x as unknown as Node)];
+  });
+  return { kind: 'struct', members: new Map(values) };
+}
+
+function totalAs(type: string, total: Node): Node {
+  if (type === 'float') return total;
+  if (type === 'uint') return tsl(uint)(total);
+  if (type === 'int') return tsl(int)(total);
+  throw new Error(`expected a summed buffer member of float, int or uint, got ${type}`);
 }
 
 /** Unmergeable: three gives one sampler to nodes of one texture, and unbound nodes share a placeholder. */

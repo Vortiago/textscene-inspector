@@ -1,12 +1,3 @@
-/**
- * A DirectionalLight2D's shadow map, and how the light quad reaches it. The map depends on the
- * light's direction, Godot's `clip_rect` from the canvas it lights
- * (`renderer_canvas_render_rd.cpp:1140-1146`), the canvas scale and `max_distance`. The stage's
- * clip never moves, so a pan only moves the quad's NDC lookup. A SubViewport's Camera2D moves its
- * clip, and the map follows it, as Godot rebuilds the map each frame. One step of the pass that
- * hosts the light builds both, once its camera is framed.
- */
-
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import {

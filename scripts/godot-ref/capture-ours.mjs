@@ -154,6 +154,7 @@ async function withSettledScene(
     canvas = CANVAS_CAPTURE,
     canvas2D = false,
     canvas2DFrame = null,
+    stageFitsFrame = false,
     camera = null,
     lookAt = null,
     sceneCamera = null,
@@ -173,6 +174,7 @@ async function withSettledScene(
     viewport: windowForCanvas(canvas),
     canvas2D,
     canvas2DFrame,
+    stageFitsFrame,
     inGameFrame,
     showPerformance,
   });

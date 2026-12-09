@@ -10,7 +10,9 @@ import type { StandardMaterialBag } from '../../resources/materials/standardmate
 import { composeInjections, materialProgramInputs } from '../materialProgramInputs';
 import type { MaterialAttach } from './swappedMaterials';
 import { FadedMaterials } from './FadedMaterials';
+import { bindScreenCopy } from '../refraction/refractionScreen';
 import { bindHeightmap } from './godotParallax';
+import { bindScatteringTexture } from '../subsurfaceScattering/scatteringMaterial';
 import { withLineDraw, withPointDraw, type ListedPlacement, type PointDraw } from './godotPoint';
 import type { ParticleDraw, ParticleProgram } from './godotParticles';
 import type { FadeVariants } from './fadeVariants';
@@ -73,16 +75,18 @@ export function materialBagElement(
   lightmap: LightmapAssignment | null
 ) {
   const heightmapTexture = bag.heightmapTexture ?? null;
+  const scatteringTexture = bag.scatteringTexture ?? null;
   const readLightmap =
     lightmap && readsLightmap(bag.materialClass !== 'basic', bag.props.transparent === true)
       ? lightmap
       : null;
-  // A ref, not a prop: three's classes have no heightmap or lightmap field, and a rebind needs no
-  // remount.
+  // A ref, not a prop: three's classes lack these fields, and a rebind needs no remount.
   const binds = (material: THREE.Material | null) => {
     if (!material) return;
     bindHeightmap(material, heightmapTexture);
+    bindScatteringTexture(material, scatteringTexture);
     bindLightmap(material, readLightmap);
+    bindScreenCopy(material);
   };
   const injection = composeInjections([bag.injection, readLightmap ? LIGHTMAP_PROGRAM : undefined]);
   // `attach` and the ref first: they are the mount's own props and must never shadow a derived

@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { parseTemplateStage } from '../parseTemplate.js';
+import { preprocess } from '../preprocess.js';
+import { printTemplateStage } from '../printTemplate.js';
+import { variantLines } from '../variant.js';
+import { withGroupCallsInlined } from './groupCalls.js';
+
+const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
+
+function stageOf(text: string) {
+  const lines = text.split('\n').map((line, index) => ({ text: line, file: 't.glsl', line: index + 1 }));
+  return parseTemplateStage('compute', preprocess(variantLines(lines, NO_DEFINES)));
+}
+
+const IMAGE = 'layout(r16f) uniform restrict writeonly image2D dest;\nshared float cache[4];\n';
+
+const mainText = (text: string) =>
+  printTemplateStage(withGroupCallsInlined(stageOf(IMAGE + text))).split('void main()')[1]!;
+
+describe('withGroupCallsInlined', () => {
+  it("splices a void call that stores into main, each parameter a local set to the call's operand", () => {
+    const text = mainText(
+      'void put(vec4 v, ivec2 p) {\nv = v * 2.0;\nimageStore(dest, p, v);\n}\nvoid main() {\nput(vec4(1.0), ivec2(gl_GlobalInvocationID.xy));\n}'
+    );
+    expect(text).toContain('vec4 lowered_v_1 = vec4(1.0);');
+    expect(text).toContain('(lowered_v_1 = (lowered_v_1 * 2.0));');
+    expect(text).toContain('imageStore(dest, lowered_p_1, lowered_v_1);');
+    expect(text).not.toMatch(/put\(/);
+  });
+
+  it('keeps the barrier of a spliced call at the top of main', () => {
+    const text = mainText(
+      'void fill() {\ncache[0] = 1.0;\nbarrier();\n}\nvoid main() {\nfill();\nimageStore(dest, ivec2(0), vec4(cache[0]));\n}'
+    );
+    expect(text).toMatch(/^ \{\n\t\(cache\[0\] = 1\.0\);\n\tbarrier\(\);/);
+  });
+
+  it("gives a value call's result through a local that its last return sets", () => {
+    const text = mainText(
+      'float twice(int i) {\nfloat c = cache[i];\nreturn c * 2.0;\n}\nvoid main() {\nimageStore(dest, ivec2(0), vec4(twice(1) + 1.0));\n}'
+    );
+    expect(text).toContain('float lowered_c_1 = cache[lowered_i_1];');
+    expect(text).toContain('(lowered_twice_1 = (lowered_c_1 * 2.0));');
+    expect(text).toContain('imageStore(dest, ivec2(0), vec4((lowered_twice_1 + 1.0)));');
+  });
+
+  it('leaves a call of a function that touches no group state', () => {
+    const text = mainText(
+      'float half_of(float v) {\nreturn v * 0.5;\n}\nvoid main() {\nimageStore(dest, ivec2(0), vec4(half_of(1.0)));\n}'
+    );
+    expect(text).toContain('half_of(1.0)');
+  });
+
+  it('refuses a call with an early return, which a splice cannot end', () => {
+    expect(() =>
+      mainText('void put(int i) {\nif (i > 0) {\nreturn;\n}\ncache[i] = 1.0;\n}\nvoid main() {\nput(1);\n}')
+    ).toThrow('expected put to return only at its end, to splice it into main, found a return at line 5');
+  });
+});
