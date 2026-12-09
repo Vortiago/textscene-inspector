@@ -86,7 +86,7 @@ export function useShadedSurfaceMaterial(reference: ScopedReference | undefined)
   return { ...surface, shaded };
 }
 
-/** What a mesh surface draws through a shader: its ShaderMaterial, its BaseMaterial3D's generated text, or Godot's default. */
+/** A mesh surface's shader: its ShaderMaterial, its BaseMaterial3D's generated text, or Godot's default. */
 function shadedSourceOf(loaded: LoadedMaterial): SurfaceShaderSource | null {
   if (loaded.status === 'spatial-shader') return { shader: loaded.shader };
   if (loaded.status === 'base-material') return { baseMaterial: loaded.baseMaterial };
