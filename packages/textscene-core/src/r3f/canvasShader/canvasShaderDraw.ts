@@ -28,10 +28,14 @@ import {
 } from '../../shaders/canvas/canvasInstance';
 import {
   bindCanvasLightsEachDraw,
-  itemLightBitsIn,
+  clearLightBits,
+  itemLightBitsInto,
+  mutableItemLightBits,
   NO_ITEM_LIGHTS,
+  sameLightBits,
   writeDrawLights,
   type CanvasLightsFrame,
+  type ItemLightBits,
 } from '../../shaders/canvas/canvasLights';
 import {
   quadBatchGeometry,
@@ -260,6 +264,9 @@ export function canvasShaderDraw(
   let lightsFrame: CanvasLightsFrame | null = null;
   // The whole lighting: the cap can hand one list with a new `shadowMasked`. Undefined forces a first write.
   let lightsLighting: ItemLighting | null | undefined = undefined;
+  // The cap hands a new lighting each frame, so the bits are filled in place and kept until the list changes.
+  const lightBits = mutableItemLightBits();
+  let writtenLights: ItemLightBits | undefined;
   // Written by `setInstanceUniforms`, and read by each record write.
   let instanceUniforms: InstanceSlots | null = null;
   // Read at the draw, as Godot allocates every queued item's slots then (`renderer_canvas_cull.cpp:2517`).
@@ -281,9 +288,12 @@ export function canvasShaderDraw(
     if (frame === lightsFrame && lighting === lightsLighting) return;
     lightsFrame = frame;
     lightsLighting = lighting;
-    const bits =
-      frame && lighting ? itemLightBitsIn(frame, lighting.lights, lighting.shadowMasked) : NO_ITEM_LIGHTS;
-    for (let index = 0; index < draws.length; index++) writeDrawLights(draws[index]!, bits);
+    if (frame && lighting) itemLightBitsInto(lightBits, frame, lighting.lights, lighting.shadowMasked);
+    else clearLightBits(lightBits);
+    if (writtenLights && sameLightBits(lightBits, writtenLights)) return;
+    writtenLights =
+      lightBits.flags === 0 ? NO_ITEM_LIGHTS : { flags: lightBits.flags, lights: [...lightBits.lights] };
+    for (let index = 0; index < draws.length; index++) writeDrawLights(draws[index]!, writtenLights);
   };
   /** @perFrame */
   const setCommands = (commands: readonly CanvasShaderCommand[]) => {

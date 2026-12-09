@@ -46,11 +46,12 @@ describe('transpileCanvasItem', () => {
     ]);
   });
 
-  it("reads a lit rect draw's light list from no instance varying", () => {
+  it("passes a lit rect draw's light list through no instance varying", () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
     specialiseCanvasDraw(draw, { useLighting: true });
+    const { vertex, fragment } = generatedMaterialProgram(draw.material);
 
-    expect(generatedMaterialProgram(draw.material).fragment).not.toMatch(/varying_C\b(?!;)/);
+    expect([vertex, fragment].map((stage) => /varying_C\b/.test(stage))).toEqual([false, false]);
   });
 
   it("holds the light list and its flags in a rect draw's Params, as the attributes variant does", () => {

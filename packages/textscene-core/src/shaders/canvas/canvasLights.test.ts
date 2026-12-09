@@ -7,6 +7,8 @@ import {
   CanvasLightsBlock,
   directionalLightRow,
   itemLightBitsIn,
+  itemLightBitsInto,
+  mutableItemLightBits,
   lightShadowRow,
   NO_ITEM_LIGHTS,
   pointLightRow,
@@ -179,6 +181,14 @@ describe('itemLightBitsIn', () => {
 
   it("sets a shadow-masked light's bit from bit 13, at its place on the item's list", () => {
     expect(itemLightBitsIn(frame, [5, 4, 7], new Set([7])).flags).toBe(2 | (0b10 << 13));
+  });
+
+  it('fills a reused record again, with zeros past the new list', () => {
+    const bits = mutableItemLightBits();
+    itemLightBitsInto(bits, identity, [3, 7, 1, 2, 9], new Set([9]));
+    itemLightBitsInto(bits, frame, [4], new Set());
+
+    expect(bits).toEqual({ flags: 1, lights: [1, 0, 0, 0] });
   });
 
   it('takes no light bits for an item the render lists no light of', () => {

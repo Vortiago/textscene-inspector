@@ -356,16 +356,37 @@ export function writeDrawLights(draw: Pick<CanvasDraw, 'uniforms'>, bits: ItemLi
   writeBindings(DRAW_LIGHT_BINDINGS, draw.uniforms, bits);
 }
 
-/**
- * The bits of an item that takes the positional lights `ordinals`, in Godot's loop order, in `frame`.
- * @perFrame
- */
+/** The bits of an item that takes the positional lights `ordinals`, in Godot's loop order, in `frame`. */
 export function itemLightBitsIn(
   frame: CanvasLightsFrame,
   ordinals: readonly number[],
   shadowMasked: ReadonlySet<number>
 ): ItemLightBits {
-  const lights: [number, number, number, number] = [0, 0, 0, 0];
+  const bits = mutableItemLightBits();
+  itemLightBitsInto(bits, frame, ordinals, shadowMasked);
+  return bits.flags === 0 ? NO_ITEM_LIGHTS : bits;
+}
+
+/** Light bits that an item fills again each frame: no record a frame. */
+export interface MutableItemLightBits extends ItemLightBits {
+  flags: number;
+  readonly lights: [number, number, number, number];
+}
+
+export const mutableItemLightBits = (): MutableItemLightBits => ({ flags: 0, lights: [0, 0, 0, 0] });
+
+/**
+ * Fills `bits` as `itemLightBitsIn` builds them, with zeros for an item that takes no light.
+ * @perFrame
+ */
+export function itemLightBitsInto(
+  bits: MutableItemLightBits,
+  frame: CanvasLightsFrame,
+  ordinals: readonly number[],
+  shadowMasked: ReadonlySet<number>
+): void {
+  const { lights } = bits;
+  lights.fill(0);
   let shadowMask = 0;
   let count = 0;
   for (let at = 0; at < ordinals.length; at++) {
@@ -377,7 +398,18 @@ export function itemLightBitsIn(
     count += 1;
     if (count === MAX_POSITIONAL_LIGHTS_PER_ITEM) break;
   }
-  return count === 0
-    ? NO_ITEM_LIGHTS
-    : { flags: count | (shadowMask << INSTANCE_FLAGS_SHADOW_MASKED_SHIFT), lights };
+  bits.flags = count === 0 ? 0 : count | (shadowMask << INSTANCE_FLAGS_SHADOW_MASKED_SHIFT);
+}
+
+/** @perFrame */
+export function clearLightBits(bits: MutableItemLightBits): void {
+  bits.flags = 0;
+  bits.lights.fill(0);
+}
+
+/** @perFrame */
+export function sameLightBits(a: ItemLightBits, b: ItemLightBits): boolean {
+  if (a.flags !== b.flags) return false;
+  for (let index = 0; index < a.lights.length; index++) if (a.lights[index] !== b.lights[index]) return false;
+  return true;
 }

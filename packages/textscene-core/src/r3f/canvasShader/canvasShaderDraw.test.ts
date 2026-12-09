@@ -634,6 +634,23 @@ describe('canvasShaderDraw lighting', () => {
     expect(paramsLights(item)).toEqual(BITS);
   });
 
+  it('keeps the written light list while a new lighting of the same lights comes each frame', () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    const lightsNode = item.draw('quad').uniforms.get('params.lights') as { value: unknown };
+    draw.setLighting(lightingOf());
+    render(item, draw);
+    draw.writeRecords();
+    const written = lightsNode.value;
+
+    draw.setLighting(lightingOf());
+    render(item, draw);
+    draw.writeRecords();
+
+    expect(lightsNode.value).toBe(written);
+  });
+
   it('writes no light into Params before the first render lists the lights', () => {
     const item = itemOf();
     const draw = drawOf([RECT_COMMAND], item);
