@@ -8,7 +8,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  */
 
-import { LIGHT_2D_RANGE_DEFAULTS } from '../../nodes/2d/lights/shared/types.js';
+import { LIGHT_2D_RANGE_DEFAULTS } from '../../godot/scene/light2dRange.js';
 import { CANVAS_ITEM_Z_MAX, CANVAS_ITEM_Z_MIN } from '../../godot/rendering/rendering.js';
 
 /** Everything a light contributes to the cull test, the rects aside. */

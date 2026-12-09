@@ -6,6 +6,28 @@
  */
 
 import * as THREE from 'three';
+import {
+  dot,
+  float,
+  int,
+  ivec2,
+  max,
+  min,
+  screenCoordinate,
+  screenSize,
+  select,
+  uniform,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl';
+import type { Node } from 'three/webgpu';
+import { perObject } from '@textscene/utils/perObject';
+import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
+import { readAsStored, readRowsReversed } from '../language/readAsStored.js';
+import { drawPassMesh } from '../template/compute/drawCompute.js';
+import { passMesh } from '../template/compute/emitComputePass.js';
+import { GLOW_FIREFLY_LUMA_WEIGHTS, GLOW_GAUSSIAN_KERNEL } from '../../godot/rendering/environment/glow.js';
 import type { ChainSource } from './effectDispatch.js';
 
 /** The bright pass of the first level, from the environment (`renderer_scene_render_rd.cpp:606`). */
@@ -30,185 +52,203 @@ export interface GlowLevel {
   readonly firstPass?: GlowFirstPass;
 }
 
-const VERTEX_SHADER = /* glsl */ `
-in vec3 position;
-void main() {
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}
-`;
+type Int = ReturnType<typeof int>;
+type Float = ReturnType<typeof float>;
+type Vec4 = ReturnType<typeof vec4>;
 
-/** `copy.glsl:98-105`: a cache pair shares one clamped centre, so past an edge reads alternate two texels. */
-const SHARED_GLSL = /* glsl */ `
-precision highp float;
-precision highp int;
-const float kernel[5] = float[5](0.2024, 0.1790, 0.1240, 0.0672, 0.0285);
-uniform ivec2 section;
-uniform float luminance_cap;
-int glow_edge(int texel, int size) {
-  return clamp(texel - (texel & 1), 0, max(size - 2, 0)) + (texel & 1);
-}
-vec3 firefly_weights() {
-  return vec3(0.299, 0.587, 0.114) / max(luminance_cap, 6.0);
-}
-layout(location = 0) out vec4 frag_color;
-`;
-
-/** `copy.glsl:99-152`: the cache load and the horizontal pass, one row a fragment. */
-const ROWS_SHADER = /* glsl */ `${SHARED_GLSL}
-uniform sampler2D source_color;
-uniform bool is_drawn;
-vec4 cache_entry(int x, int y) {
-  vec2 uv = (vec2(glow_edge(x, section.x), y) + 0.5) / vec2(section);
-  vec4 color = textureLod(source_color, vec2(uv.x, is_drawn ? 1.0 - uv.y : uv.y), 0.0);
-#ifdef FIRST_PASS
-  color /= 1.0 + dot(color.rgb, firefly_weights());
-#endif
-  return color;
-}
-void main() {
-  ivec2 pos = ivec2(gl_FragCoord.xy);
-  vec4 color = cache_entry(pos.x, pos.y) * kernel[0];
-  for (int tap = 1; tap <= 4; tap++) {
-    color += cache_entry(pos.x + tap, pos.y) * kernel[tap];
-    color += cache_entry(pos.x - tap, pos.y) * kernel[tap];
-  }
-  frag_color = color;
-}
-`;
-
-/** `copy.glsl:163-198`: the vertical pass over the rows, then the glow's strength and bright pass. */
-const LEVEL_SHADER = /* glsl */ `${SHARED_GLSL}
-uniform sampler2D rows;
-uniform float glow_strength;
-uniform float glow_exposure;
-uniform float glow_bloom;
-uniform float glow_hdr_threshold;
-uniform float glow_hdr_scale;
-uniform sampler2D source_auto_exposure;
-uniform float glow_auto_exposure_scale;
-vec4 row_at(int x, int y) {
-  return texelFetch(rows, ivec2(x, min(glow_edge(y, section.y), section.y - 1)), 0);
-}
-// Vulkan saturates the step, so a NaN from equal edges is 0 where GLSL leaves it undefined.
-float saturated_smoothstep(float low, float high, float x) {
-  float ramp = (x - low) / (high - low);
-  float saturated = ramp > 0.0 ? min(ramp, 1.0) : 0.0;
-  return saturated * saturated * (3.0 - 2.0 * saturated);
-}
-void main() {
-  ivec2 pos = ivec2(gl_FragCoord.xy);
-  vec4 color = row_at(pos.x, pos.y) * kernel[0];
-  for (int tap = 1; tap <= 4; tap++) {
-    color += row_at(pos.x, pos.y + tap) * kernel[tap];
-    color += row_at(pos.x, pos.y - tap) * kernel[tap];
-  }
-#ifdef FIRST_PASS
-  color /= 1.0 - dot(color.rgb, firefly_weights());
-#endif
-  color *= glow_strength;
-#ifdef FIRST_PASS
-#ifdef GLOW_USE_AUTO_EXPOSURE
-  color /= texelFetch(source_auto_exposure, ivec2(0, 0), 0).r / glow_auto_exposure_scale;
-#endif
-  color *= glow_exposure;
-  float luminance = max(color.r, max(color.g, color.b));
-  float feedback = max(saturated_smoothstep(glow_hdr_threshold, glow_hdr_threshold + glow_hdr_scale, luminance), glow_bloom);
-  color = min(color * feedback, vec4(luminance_cap));
-#endif
-  frag_color = color;
-}
-`;
-
-function passMaterial(fragmentShader: string, defines: Record<string, string>): THREE.RawShaderMaterial {
-  return new THREE.RawShaderMaterial({
-    glslVersion: THREE.GLSL3,
-    defines,
-    uniforms: {
-      section: { value: new THREE.Vector2() },
-      luminance_cap: { value: 0 },
-      source_color: { value: null },
-      is_drawn: { value: false },
-      rows: { value: null },
-      glow_strength: { value: 1 },
-      glow_exposure: { value: 1 },
-      glow_bloom: { value: 0 },
-      glow_hdr_threshold: { value: 1 },
-      glow_hdr_scale: { value: 1 },
-      source_auto_exposure: { value: null },
-      glow_auto_exposure_scale: { value: 1 },
-    },
-    vertexShader: VERTEX_SHADER,
-    fragmentShader,
-    depthTest: false,
-    depthWrite: false,
-  });
-}
-
-/** Two passes give `copy.glsl`'s sums: emulating its shared memory cost 433 ms a frame on SwiftShader. */
-const MATERIALS = {
-  rows: passMaterial(ROWS_SHADER, {}),
-  firstRows: passMaterial(ROWS_SHADER, { FIRST_PASS: '' }),
-  level: passMaterial(LEVEL_SHADER, {}),
-  firstLevel: passMaterial(LEVEL_SHADER, { FIRST_PASS: '' }),
-  autoExposedFirstLevel: passMaterial(LEVEL_SHADER, { FIRST_PASS: '', GLOW_USE_AUTO_EXPOSURE: '' }),
-};
-
-/** Its material is written only by `drawQuad`, before each draw. */
-const QUAD = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
-QUAD.frustumCulled = false;
-const CAMERA = new THREE.Camera();
+/** WebGL's `gl_FragCoord`, which three flips into its screen coordinate (r187 `ScreenNode.js:160`). */
+const fragCoord = vec2(screenCoordinate.x, screenSize.y.sub(screenCoordinate.y));
 
 /**
- * Blurs `level.source` into `level.dest` as `copy.glsl`'s glow mode does.
+ * `copy.glsl:98-105`: a cache pair shares one clamped centre, so past an edge reads alternate two texels.
+ * @notPerFrame a pass is built once per renderer
+ */
+function glowEdge(texel: Int, size: Int): Int {
+  const odd = texel.bitAnd(1);
+  return max(min(texel.sub(odd) as never, max(size.sub(2) as never, 0 as never) as never), 0 as never).add(
+    odd as never
+  ) as unknown as Int;
+}
+
+/**
+ * The uniforms both passes read: the level's size and the first level's luminance cap.
+ * @notPerFrame a pass is built once per renderer
+ */
+function sectionUniforms() {
+  return { width: uniform(1, 'int'), height: uniform(1, 'int'), luminanceCap: uniform(0) };
+}
+
+type Section = ReturnType<typeof sectionUniforms>;
+
+/** `copy.glsl:110`: the firefly weights, which `max(cap, 6)` keeps from weighing a small cap too hard. */
+const fireflyWeights = ({ luminanceCap }: Section) =>
+  vec3(GLOW_FIREFLY_LUMA_WEIGHTS[0]!, GLOW_FIREFLY_LUMA_WEIGHTS[1]!, GLOW_FIREFLY_LUMA_WEIGHTS[2]!).div(
+    max(luminanceCap, 6)
+  );
+
+/**
+ * The nine taps of `copy.glsl`'s glow kernel, each at its offset, summed as Godot sums them.
+ * @notPerFrame a pass is built once per renderer
+ */
+function blurred(tap: (offset: number) => Vec4): Vec4 {
+  let sum = tap(0).mul(GLOW_GAUSSIAN_KERNEL[0]!);
+  for (let step = 1; step < GLOW_GAUSSIAN_KERNEL.length; step++) {
+    sum = sum
+      .add(tap(step).mul(GLOW_GAUSSIAN_KERNEL[step]!))
+      .add(tap(-step).mul(GLOW_GAUSSIAN_KERNEL[step]!));
+  }
+  return sum as unknown as Vec4;
+}
+
+/**
+ * `copy.glsl:99-152`: each fragment's cache load and horizontal pass, one row of the level.
+ * @notPerFrame a pass is built once per renderer
+ */
+function rowsPass(isFirst: boolean, isDrawn: boolean) {
+  const section = sectionUniforms();
+  const source = shaderUvTexture(new THREE.Texture());
+  if (isDrawn) readRowsReversed(source);
+  else readAsStored(source);
+  const [x, y] = [int(fragCoord.x), int(fragCoord.y)];
+  const size = vec2(float(section.width), float(section.height));
+  const entry = (offset: number) => {
+    const texel = vec2(
+      float(glowEdge(x.add(offset) as unknown as Int, section.width as unknown as Int)),
+      float(y)
+    );
+    const color = source
+      .sample(texel.add(0.5).div(size) as never)
+      .level(float(0) as never) as unknown as Vec4;
+    return isFirst ? (color.div(dot(color.rgb, fireflyWeights(section)).add(1)) as unknown as Vec4) : color;
+  };
+  return { mesh: passMesh(blurred(entry) as unknown as Node), section, source };
+}
+
+/**
+ * Vulkan saturates the step, so a NaN from equal edges is 0 where GLSL leaves it undefined.
+ * @notPerFrame a pass is built once per renderer
+ */
+function saturatedSmoothstep(low: Float, high: Float, x: Float): Float {
+  const ramp = x.sub(low).div(high.sub(low));
+  const saturated = select(ramp.greaterThan(0), min(ramp, 1), float(0));
+  return saturated.mul(saturated).mul(float(3).sub(saturated.mul(2))) as unknown as Float;
+}
+
+/**
+ * `copy.glsl:163-198`: the vertical pass over the rows, then the glow's strength and bright pass.
+ * @notPerFrame a pass is built once per renderer
+ */
+function levelPass(isFirst: boolean, usesAutoExposure: boolean) {
+  const section = sectionUniforms();
+  const rows = shaderUvTexture(new THREE.Texture());
+  readAsStored(rows);
+  const luminance = shaderUvTexture(new THREE.Texture());
+  readAsStored(luminance);
+  const values = {
+    strength: uniform(1),
+    exposure: uniform(1),
+    bloom: uniform(0),
+    hdrThreshold: uniform(1),
+    hdrScale: uniform(1),
+    autoExposureScale: uniform(1),
+  };
+  const [x, y] = [int(fragCoord.x), int(fragCoord.y)];
+  const lastRow = section.height.sub(1) as unknown as Int;
+  const rowAt = (offset: number) =>
+    min(
+      glowEdge(y.add(offset) as unknown as Int, section.height as unknown as Int) as never,
+      lastRow as never
+    );
+  const row = (offset: number) =>
+    rows.load(ivec2(x as never, rowAt(offset) as never) as never) as unknown as Vec4;
+  let color = blurred(row);
+  if (isFirst) color = color.div(float(1).sub(dot(color.rgb, fireflyWeights(section)))) as unknown as Vec4;
+  color = color.mul(values.strength) as unknown as Vec4;
+  if (isFirst) {
+    if (usesAutoExposure)
+      color = color.div(
+        luminance.load(ivec2(0, 0) as never).r.div(values.autoExposureScale)
+      ) as unknown as Vec4;
+    color = color.mul(values.exposure) as unknown as Vec4;
+    const peak = max(color.r, max(color.g, color.b)) as unknown as Float;
+    const threshold = float(values.hdrThreshold);
+    const knee = saturatedSmoothstep(threshold, threshold.add(values.hdrScale) as unknown as Float, peak);
+    color = min(color.mul(max(knee, values.bloom)), vec4(section.luminanceCap)) as unknown as Vec4;
+  }
+  return { mesh: passMesh(color as unknown as Node), section, rows, luminance, values };
+}
+
+type RowsPass = ReturnType<typeof rowsPass>;
+type LevelPass = ReturnType<typeof levelPass>;
+
+/** Each renderer's passes, built at first use: a variant folds what Godot's flags choose, so none branches. */
+const glowPassesFor = perObject(() => ({
+  rows: new Map<string, RowsPass>(),
+  levels: new Map<string, LevelPass>(),
+}));
+
+/**
+ * Two separable passes give `copy.glsl`'s sums: emulating its shared memory cost 433 ms a frame on SwiftShader.
  * @perFrame
  */
 export function drawGlowLevel(gl: THREE.WebGLRenderer, level: GlowLevel): void {
+  const passes = glowPassesFor(gl);
+  const isFirst = level.firstPass !== undefined;
+  const isDrawn = !level.source.isTopFirst;
+  const rowsKey = isFirst ? (isDrawn ? 'firstDrawn' : 'first') : isDrawn ? 'drawn' : 'later';
+  let rows = passes.rows.get(rowsKey);
+  if (!rows) passes.rows.set(rowsKey, (rows = rowsPass(isFirst, isDrawn)));
+  const usesAutoExposure = level.firstPass?.autoExposure !== undefined;
+  const levelKey = isFirst ? (usesAutoExposure ? 'autoExposed' : 'first') : 'later';
+  let blur = passes.levels.get(levelKey);
+  if (!blur) passes.levels.set(levelKey, (blur = levelPass(isFirst, usesAutoExposure)));
+  drawRows(gl, rows, level);
+  drawLevel(gl, blur, level);
+}
+
+/** @perFrame */
+function setSection(section: Section, { dest, firstPass }: GlowLevel): void {
+  section.width.value = dest.width;
+  section.height.value = dest.height;
+  section.luminanceCap.value = firstPass?.luminanceCap ?? 0;
+}
+
+/**
+ * Points the pass at the level's source for one draw, so the pass holds no frame's texture after.
+ * @perFrame
+ */
+function drawRows(gl: THREE.WebGLRenderer, pass: RowsPass, level: GlowLevel): void {
+  setSection(pass.section, level);
+  const placeholder = pass.source.value;
+  pass.source.value = level.source.texture;
+  try {
+    drawPassMesh(gl, pass.mesh, level.rows);
+  } finally {
+    pass.source.value = placeholder;
+  }
+}
+
+/** @perFrame */
+function drawLevel(gl: THREE.WebGLRenderer, pass: LevelPass, level: GlowLevel): void {
+  setSection(pass.section, level);
+  const { values } = pass;
+  values.strength.value = level.strength;
   const firstPass = level.firstPass;
-  const rows = firstPass ? MATERIALS.firstRows : MATERIALS.rows;
-  setShared(rows, level);
-  rows.uniforms.source_color!.value = level.source.texture;
-  rows.uniforms.is_drawn!.value = !level.source.isTopFirst;
-  drawQuad(gl, rows, level.rows);
-
-  const blurred = firstPass
-    ? firstPass.autoExposure
-      ? MATERIALS.autoExposedFirstLevel
-      : MATERIALS.firstLevel
-    : MATERIALS.level;
-  setShared(blurred, level);
-  setLevelUniforms(blurred, level);
-  drawQuad(gl, blurred, level.dest);
-}
-
-/** @perFrame */
-function setShared(material: THREE.RawShaderMaterial, { dest, firstPass }: GlowLevel): void {
-  (material.uniforms.section!.value as THREE.Vector2).set(dest.width, dest.height);
-  material.uniforms.luminance_cap!.value = firstPass?.luminanceCap ?? 0;
-}
-
-/** @perFrame */
-function setLevelUniforms(material: THREE.RawShaderMaterial, { rows, strength, firstPass }: GlowLevel): void {
-  const uniforms = material.uniforms;
-  uniforms.rows!.value = rows.texture;
-  uniforms.glow_strength!.value = strength;
-  if (!firstPass) return;
-  uniforms.glow_exposure!.value = firstPass.exposure;
-  uniforms.glow_bloom!.value = firstPass.bloom;
-  uniforms.glow_hdr_threshold!.value = firstPass.hdrBleedThreshold;
-  uniforms.glow_hdr_scale!.value = firstPass.hdrBleedScale;
-  const autoExposure = firstPass.autoExposure;
-  if (!autoExposure) return;
-  uniforms.source_auto_exposure!.value = autoExposure.luminance;
-  uniforms.glow_auto_exposure_scale!.value = autoExposure.scale;
-}
-
-/** @perFrame */
-function drawQuad(
-  gl: THREE.WebGLRenderer,
-  material: THREE.RawShaderMaterial,
-  target: THREE.WebGLRenderTarget
-): void {
-  QUAD.material = material;
-  gl.setRenderTarget(target);
-  gl.render(QUAD, CAMERA);
+  if (firstPass) {
+    values.exposure.value = firstPass.exposure;
+    values.bloom.value = firstPass.bloom;
+    values.hdrThreshold.value = firstPass.hdrBleedThreshold;
+    values.hdrScale.value = firstPass.hdrBleedScale;
+    if (firstPass.autoExposure) values.autoExposureScale.value = firstPass.autoExposure.scale;
+  }
+  const rowsPlaceholder = pass.rows.value;
+  const luminancePlaceholder = pass.luminance.value;
+  pass.rows.value = level.rows.texture;
+  if (firstPass?.autoExposure) pass.luminance.value = firstPass.autoExposure.luminance;
+  try {
+    drawPassMesh(gl, pass.mesh, level.dest);
+  } finally {
+    pass.rows.value = rowsPlaceholder;
+    pass.luminance.value = luminancePlaceholder;
+  }
 }

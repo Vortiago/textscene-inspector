@@ -31,6 +31,14 @@ describe('templateText', () => {
     expect(templateText(path)).toContain('uniform texture2D light_projector_atlas;');
   });
 
+  it("keeps canvas_uniforms_inc.glsl's line count, so a fault cites Godot's line", () => {
+    const lines = (text: string) => text.split('\n').length;
+
+    expect(lines(templateText('canvas_uniforms_inc.glsl')!)).toBe(
+      lines(TEMPLATE_FILES['canvas_uniforms_inc.glsl']!)
+    );
+  });
+
   it('reads a template no edit touches as Godot wrote it', () => {
     expect(templateText('canvas_occlusion.glsl')).toBe(TEMPLATE_FILES['canvas_occlusion.glsl']);
   });

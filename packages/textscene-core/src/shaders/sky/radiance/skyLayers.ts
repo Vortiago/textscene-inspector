@@ -7,13 +7,7 @@ import {
   type SkyOctmapLayout,
 } from '../../../godot/rendering/environment/skyReflection.js';
 import { FAST_FILTERS, importanceSampleFilter, type FastFilter, type LayerFilter } from './layerFilter.js';
-import {
-  drawDownsample,
-  drawFastFilter,
-  drawRoughness,
-  FAST_FILTER_IMAGES,
-  type FilteredImages,
-} from './octmapPasses.js';
+import { drawDownsample, drawFastFilter, drawRoughness, type FilteredImages } from './octmapPasses.js';
 import { drawCubeToOctmap, drawRadianceMip } from './radianceCopies.js';
 import type { SkyBake } from '../../../godot/rendering/environment/skyBake.js';
 import {
@@ -22,6 +16,7 @@ import {
   type ReflectionAtlas,
   type SkyLayers,
 } from './octmapArrays.js';
+import { OCTMAP_FILTER_IMAGES } from '../../../godot/rendering/environment/skyOctmapFilter.js';
 
 /** `fast` for a real-time bake, or Godot's importance-sampling filter for `layout`. */
 function layerFilter(
@@ -58,7 +53,7 @@ export class SkyLayerBaker {
       return;
     }
     const filtered = this.chain.fastFiltered(filter);
-    for (let layer = 1; layer <= FAST_FILTER_IMAGES; layer += 1) {
+    for (let layer = 1; layer <= OCTMAP_FILTER_IMAGES; layer += 1) {
       drawOffscreen(this.gl, () => filtered.copyInto(layer - 1, octmap, 0, 0));
       this.store(layer);
     }
@@ -153,7 +148,7 @@ class RadianceChain {
   /** Draws `filter` of layers 1 to 6 in one go (`sky.cpp:409-419`), for the caller to copy out. */
   fastFiltered(filter: FastFilter): FilteredImages {
     const { gl, layout } = this;
-    const sizes = layout.layerSizes.slice(1, FAST_FILTER_IMAGES + 1);
+    const sizes = layout.layerSizes.slice(1, OCTMAP_FILTER_IMAGES + 1);
     return drawOffscreen(gl, () => drawFastFilter(gl, this.chain.texture, layout.borderSize, filter, sizes));
   }
 
@@ -204,7 +199,7 @@ export function bakeAtlasLayers(
     if (filter.kind === 'fast') {
       const filtered = chain.fastFiltered(filter);
       drawOffscreen(gl, () => {
-        for (let layer = 1; layer <= FAST_FILTER_IMAGES; layer += 1)
+        for (let layer = 1; layer <= OCTMAP_FILTER_IMAGES; layer += 1)
           filtered.copyInto(layer - 1, target, index, layer);
       });
     } else

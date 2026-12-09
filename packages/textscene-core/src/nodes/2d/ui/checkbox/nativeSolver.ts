@@ -8,6 +8,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
+import { CHECK_BOX_ICON_THEME_NAME } from '../../../../godot/scene/checkBox.js';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import type { MinimumSizeFn, TextureSlotsFn } from '../../../../r3f/controls/native/solverRegistry';
 import { themedSlotRequests } from '../../../../r3f/controls/native/solverRegistry';
@@ -49,21 +50,6 @@ export function resolveCheckBoxIconKey(props: CheckBoxProperties): CheckBoxIconK
 
 /** Every vendored icon shares this authored size (`native/themeIcons.ts`: `checked.svg` et al, 16x16). The default theme rasterises it at the theme scale. */
 export const CHECKBOX_ICON_NATURAL_SIZE: Vector2 = { x: 16, y: 16 };
-
-/**
- * Each `CheckBoxIconKey` to the Theme item name Godot registers it under (`check_box.cpp:157-164`),
- * the key `SolveNode.icons` and `SolveNode.textureSlots` carry a themed answer under.
- */
-export const CHECK_BOX_ICON_THEME_NAME: Record<CheckBoxIconKey, string> = {
-  checked: 'checked',
-  unchecked: 'unchecked',
-  radioChecked: 'radio_checked',
-  radioUnchecked: 'radio_unchecked',
-  checkedDisabled: 'checked_disabled',
-  uncheckedDisabled: 'unchecked_disabled',
-  radioCheckedDisabled: 'radio_checked_disabled',
-  radioUncheckedDisabled: 'radio_unchecked_disabled',
-};
 
 const CHECK_BOX_ICON_THEME_NAMES = Object.values(CHECK_BOX_ICON_THEME_NAME);
 

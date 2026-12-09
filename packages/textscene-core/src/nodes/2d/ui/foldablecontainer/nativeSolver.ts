@@ -9,6 +9,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
+import { FOLDABLE_CONTAINER_ARROW_THEME_NAME } from '../../../../godot/scene/foldableContainer.js';
 import { isTextWidthClipped } from '../../../../r3f/controls/native/text/textOverrun';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { defineShare, type ShareNode } from '../../../../r3f/controls/native/solveHandoff';
@@ -34,13 +35,11 @@ import { shapeTextLine } from '../../../../r3f/controls/native/text/textLine';
 import { fitChildInRect, isSortableControl } from '../shared/fitChildInRect';
 import { controlBidiOptions } from '../../../../r3f/controls/native/text/textBidiOptions';
 import type { FoldableContainerProperties } from './types';
-import { TITLE_POSITION_BOTTOM, TITLE_POSITION_TOP } from './types';
 import type { Vector2 } from '../../../../godot/math/vector';
 import type { Rgba } from '../../../../godot/math/math';
 import { SizeFlags } from '../../../../godot/scene/control';
-
-/** `SceneStringName(font)` and `"font_size"`: the theme font keys of FoldableContainer (`foldable_container.cpp:568-569`). */
-const FOLDABLE_CONTAINER_THEME_FONT_KEY = 'font';
+import { FOLDABLE_CONTAINER_THEME_FONT_KEY } from '../../../../godot/scene/foldableContainer';
+import { FoldableContainerTitlePosition } from '../../../../godot/scene/gui';
 
 /** `_get_h_separation` (`foldable_container.h:93`): the theme's `h_separation`, floored at 0. */
 export function foldableContainerHSeparation(n: Pick<SolveNode, 'constants'>): number {
@@ -68,16 +67,8 @@ export type FoldableContainerArrow = 'expanded' | 'expandedMirrored' | 'folded' 
  */
 function titleArrow(folded: boolean, titlePosition: number, rtl: boolean): FoldableContainerArrow {
   if (folded) return rtl ? 'foldedMirrored' : 'folded';
-  return titlePosition === TITLE_POSITION_BOTTOM ? 'expandedMirrored' : 'expanded';
+  return titlePosition === FoldableContainerTitlePosition.BOTTOM ? 'expandedMirrored' : 'expanded';
 }
-
-/** The Theme item name of each arrow (`BIND_THEME_ITEM(Theme::DATA_TYPE_ICON, FoldableContainer, <name>)`, `foldable_container.cpp:588-591`). */
-export const FOLDABLE_CONTAINER_ARROW_THEME_NAME: Record<FoldableContainerArrow, string> = {
-  expanded: 'expanded_arrow',
-  expandedMirrored: 'expanded_arrow_mirrored',
-  folded: 'folded_arrow',
-  foldedMirrored: 'folded_arrow_mirrored',
-};
 
 /** The arrow slots that have a themed answer, for `controlSolverRegistry.registerTextureSlots`. */
 export const foldableContainerTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) => {
@@ -131,7 +122,7 @@ function foldableContainerTitleMetrics(
   shapeTitle: boolean
 ): FoldableContainerTitleMetrics {
   const folded = props.folded === true;
-  const titlePosition = props.titlePosition ?? TITLE_POSITION_TOP;
+  const titlePosition = props.titlePosition ?? FoldableContainerTitlePosition.TOP;
 
   const titleStyle = requiredThemeItem(n.styleBoxes, folded ? 'title_collapsed_panel' : 'title_panel');
   const panelStyle = requiredThemeItem(n.styleBoxes, 'panel');
@@ -237,7 +228,7 @@ export const foldableContainerLayout: ContainerLayoutFn = (n, children, rect, ct
     // `inner_rect.position.x = rtl ? margin(SIDE_RIGHT) : margin(SIDE_LEFT)`
     // (`foldable_container.cpp:365-367`). The width subtracts both.
     x: n.rtl ? right : left,
-    y: top + (title.titlePosition === TITLE_POSITION_TOP ? title.size.y : 0),
+    y: top + (title.titlePosition === FoldableContainerTitlePosition.TOP ? title.size.y : 0),
     w: rect.w - left - right,
     h: rect.h - top - bottom - title.size.y,
   };

@@ -19,11 +19,8 @@ import { getFontChainHeightPx } from '../../../r3f/controls/native/text/fontMetr
 import { controlBidiOptions } from '../../../r3f/controls/native/text/textBidiOptions';
 import { shapeTextLine } from '../../../r3f/controls/native/text/textLine';
 import { shapedTextSizeWidthPx, type TextLayoutResult } from '../../../r3f/controls/native/text/textLayout';
-import {
-  CHECK_BOX_ICON_THEME_NAME,
-  type CheckBoxIconKey,
-  checkIconSlotRequests,
-} from '../../2d/ui/checkbox/nativeSolver';
+import { type CheckBoxIconKey, checkIconSlotRequests } from '../../2d/ui/checkbox/nativeSolver';
+import { CHECK_BOX_ICON_THEME_NAME } from '../../../godot/scene/checkBox.js';
 import type { PopupMenuTheme } from './menuTheme';
 import type { PopupMenuItem, PopupMenuProperties } from './types';
 

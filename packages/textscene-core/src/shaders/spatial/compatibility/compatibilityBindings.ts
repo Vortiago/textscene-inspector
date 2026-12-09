@@ -14,11 +14,12 @@ import {
   RADIANCE_SPECIALISATION,
 } from './compatibilityRadiance.js';
 import { compatibilityFrame, shadowedSunsOf, type CompatibilityFrame } from './compatibilityFrame.js';
-import { isNonUniformScale, NON_UNIFORM_SCALE } from '../instanceData.js';
+import { isNonUniformScale } from '../instanceData.js';
 import { bindBackBuffers, type SpatialScene } from '../spatialBindings.js';
 import type { SpecialisedRender } from '../packedSpecialisation.js';
 import { SCENE_DATA } from '../sceneDataBlock.js';
 import type { SpatialOptions, TranspiledSpatial } from '../transpileSpatial.js';
+import { INSTANCE_FLAGS_NON_UNIFORM_SCALE } from '../../../godot/rendering/forwardClustered.js';
 
 const LIGHTS = 'DirectionalLights.directional_lights';
 
@@ -221,7 +222,9 @@ export function bindCompatibilityDraws(
       valueOf(object!)
     );
   perDraw('world_transform', (object) => object.matrixWorld);
-  perDraw('model_flags', (object) => (isNonUniformScale(object.matrixWorld) ? NON_UNIFORM_SCALE : 0));
+  perDraw('model_flags', (object) =>
+    isNonUniformScale(object.matrixWorld) ? INSTANCE_FLAGS_NON_UNIFORM_SCALE : 0
+  );
   perDraw('instance_offset', () => NO_INSTANCE_UNIFORMS);
   perDraw('layer_mask', instanceLayers);
   writeBindings(UNCOMPRESSED_SURFACE, uniforms, undefined);

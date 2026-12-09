@@ -1,19 +1,16 @@
 import * as THREE from 'three';
-import { ClusterElement } from '../../../godot/rendering/clusterElement.js';
+import {
+  ClusterElement,
+  CLUSTER_SIZE_SHIFT,
+  CLUSTER_Z_SLICES,
+} from '../../../godot/rendering/clusterElement.js';
 import { sphereColumns } from './sphereCoverage.js';
 import { tileCoverage, type ClusterShape } from './tileColumns.js';
+import { MAX_CLUSTERED_ELEMENTS_DEFAULT } from '../../../godot/rendering/forwardLimits.js';
 
 const ELEMENT_TYPES = Object.keys(ClusterElement).length;
 
-/** `rendering/limits/cluster_builder/max_clustered_elements` (`rendering_server.cpp:3836`). */
-const MAX_CLUSTERED_ELEMENTS_DEFAULT = 512;
-
-/** `cluster_size` (`cluster_builder_rd.h:196`), as a shift. */
-const CLUSTER_SHIFT = 5;
-const CLUSTER_SIZE = 1 << CLUSTER_SHIFT;
-
-/** The depth slices of each tile (`cluster_store.glsl:86-104`). */
-const Z_SLICES = 32;
+const CLUSTER_SIZE = 1 << CLUSTER_SIZE_SHIFT;
 
 /** `add_box`'s transform and half size (`cluster_builder_rd.h:346`), or the box around a light's volume. */
 export interface ClusterBox {
@@ -65,10 +62,10 @@ export function buildCluster(
   const width = tilesAcross(view.width);
   const height = tilesAcross(view.height);
   const maxElementsDiv32 = maxElements / 32;
-  const tileWords = maxElementsDiv32 + Z_SLICES;
+  const tileWords = maxElementsDiv32 + CLUSTER_Z_SLICES;
   const cluster: Cluster = {
     words: new Uint32Array(width * height * ELEMENT_TYPES * tileWords),
-    shift: CLUSTER_SHIFT,
+    shift: CLUSTER_SIZE_SHIFT,
     width,
     height,
     typeSize: width * height * tileWords,
@@ -161,7 +158,7 @@ function boxExtent(view: ClusterView, toView: THREE.Matrix4, half: THREE.Vector3
   if (extent.maxX < 0 || extent.minX >= view.width || extent.maxY < 0 || extent.minY >= view.height)
     return null;
   extent.fromSlice = touchesNear(camera, toView, half, nearest) ? 0 : sliceOf(nearest, camera.far);
-  extent.toSlice = farthest > camera.far ? Z_SLICES : sliceOf(farthest, camera.far) + 1;
+  extent.toSlice = farthest > camera.far ? CLUSTER_Z_SLICES : sliceOf(farthest, camera.far) + 1;
   return extent;
 }
 
@@ -187,10 +184,10 @@ function touchesNear(
 
 /** `z_bit` of a view depth (`cluster_render.glsl:144-146`). */
 function sliceOf(depth: number, far: number): number {
-  return Math.min(Math.max(Math.floor((depth / far) * Z_SLICES), 0), Z_SLICES - 1);
+  return Math.min(Math.max(Math.floor((depth / far) * CLUSTER_Z_SLICES), 0), CLUSTER_Z_SLICES - 1);
 }
 
-/** Division, not `>> CLUSTER_SHIFT`: an edge near the camera plane projects past 32 bits. */
+/** Division, not `>> CLUSTER_SIZE_SHIFT`: an edge near the camera plane projects past 32 bits. */
 function tileOf(pixel: number, tiles: number): number {
   return Math.min(Math.max(Math.floor(pixel / CLUSTER_SIZE), 0), tiles - 1);
 }
@@ -204,7 +201,7 @@ function mark(
   covers: (x: number, y: number) => boolean
 ): void {
   const { words, width, height, maxElementsDiv32 } = cluster;
-  const tileWords = maxElementsDiv32 + Z_SLICES;
+  const tileWords = maxElementsDiv32 + CLUSTER_Z_SLICES;
   const fromX = tileOf(extent.minX, width);
   const toX = tileOf(extent.maxX, width);
   const fromY = tileOf(extent.minY, height);

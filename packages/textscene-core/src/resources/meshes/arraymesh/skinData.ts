@@ -1,13 +1,11 @@
 import type { SurfaceBones } from '../godotSurface.js';
 import { bytesView } from '../../../utils/bytesView.js';
 import type { SkinLayout } from './surfaceFormat.js';
+import { MESH_VERTEX_STAGE_SKIN_STRIDE } from '../../../godot/rendering/meshArrayFormat.js';
 import { fromUnorm16 } from '../../../godot/rendering/unorm16.js';
 
 /** three skins with four bones a vertex. */
 const SKINNED_BONES = 4;
-
-/** Godot binds four 16-bit bones, then four weights, 16 bytes a vertex (`mesh_storage.cpp:1386-1397`). */
-const VERTEX_STAGE_STRIDE = 16;
 
 /** A surface's bones: those that skin it, and those its vertex stage reads when the two differ. */
 export interface DecodedSkin {
@@ -28,7 +26,10 @@ export function decodeSkin(
   if (skin.count === SKINNED_BONES) return { bones: stored };
   return {
     bones: largestFour(stored, vertexCount, skin.count),
-    vertexStageBones: readBones(view, vertexCount, { count: SKINNED_BONES, stride: VERTEX_STAGE_STRIDE }),
+    vertexStageBones: readBones(view, vertexCount, {
+      count: SKINNED_BONES,
+      stride: MESH_VERTEX_STAGE_SKIN_STRIDE,
+    }),
   };
 }
 

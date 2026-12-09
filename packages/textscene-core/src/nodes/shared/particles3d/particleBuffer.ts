@@ -2,9 +2,7 @@
 
 import type { Transform3D } from '../../../godot/math/transform3d';
 
-/** Floats per particle in the buffer: a 3×4 transform, a colour and the custom data (`cpu_particles_3d.cpp:1279-1312`). */
-export const PARTICLE_FLOATS = 20;
-/** Where a particle's colour starts in its {@link PARTICLE_FLOATS}. */
+/** Where a particle's colour starts in its floats. */
 export const PARTICLE_COLOR_OFFSET = 12;
 /** Where a particle's custom data starts: angle, phase, animation offset and lifetime ratio. */
 export const PARTICLE_CUSTOM_OFFSET = 16;

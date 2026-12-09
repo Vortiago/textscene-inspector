@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
 import { generatedMaterialProgram } from '../generatedShader.testkit.js';
 import { GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
+import { TONEMAP_FLAG } from '../../godot/rendering/environment/toneMapping.js';
 import { glowLevelName, toneMapDraw, toneMapVariantKey } from './toneMapDraw.js';
 
 const PLAIN = {
@@ -57,8 +58,11 @@ describe('toneMapDraw', () => {
   });
 
   it('folds each glow level weight as a literal, so a pass samples only the levels it weighs', () => {
-    const usesGlow = 1 << 1; // tonemap.glsl:59
-    const draw = toneMapDraw({ ...PLAIN, flags: usesGlow, glowLevels: [0, 0, 0.375, 0, 0, 0, 0] });
+    const draw = toneMapDraw({
+      ...PLAIN,
+      flags: TONEMAP_FLAG.USE_GLOW,
+      glowLevels: [0, 0, 0.375, 0, 0, 0, 0],
+    });
     const { fragment } = generatedMaterialProgram(draw.mesh.material);
 
     expect(draw.uniforms.has('params.glow_levels')).toBe(false);

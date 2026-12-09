@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CANVAS_SHADER } from '../../../shaders/canvas/defaultCanvasShader';
 import { CanvasTextureBinding, GODOT_CANVAS_TEXTURE_STATE } from '../../../shaders/canvas/canvasTexture';
 import { transpileCanvasItem } from '../../../shaders/canvas/transpileCanvas';
 import { quadBatchGeometry } from '../../../shaders/canvas/canvasRect';
 import { WHITE } from '../../../shaders/canvas/canvasInstance';
+import { writeDrawLights, type ItemLightBits } from '../../../shaders/canvas/canvasLights';
 import type { CanvasLightRows } from '../../lighting2d/lightRows';
 import { joinsBatch, type BatchMember } from './batchMember';
+import { DEFAULT_CANVAS_SHADER } from '../../../godot/rendering/defaultCanvasShader';
 
 /** The material of every item that names none. */
 const NO_MATERIAL = {};
@@ -82,6 +83,21 @@ describe('joinsBatch', () => {
         programOf
       ),
     ]).toEqual([true, false]);
+  });
+
+  it('breaks between two light lists of one layer, as each draw reads its list from its Params', () => {
+    const lit = (bits: ItemLightBits) => {
+      const member = memberOf();
+      writeDrawLights(member.draw, bits);
+      return member;
+    };
+    const one = { flags: 1, lights: [2, 0, 0, 0] } as const;
+
+    expect([
+      joinsBatch(lit(one), lit(one), programOf),
+      joinsBatch(lit(one), lit({ flags: 1, lights: [3, 0, 0, 0] }), programOf),
+      joinsBatch(lit(one), lit({ flags: 2, lights: [2, 0, 0, 0] }), programOf),
+    ]).toEqual([true, false, false]);
   });
 
   it('breaks between two canvases, whose canvas data differ', () => {

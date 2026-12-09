@@ -12,12 +12,11 @@
 import { bezierInterpolatef, degToRad } from '../../../../godot/math/math.js';
 import { storedReal, storedVector2 } from '../../../../godot/math/real.js';
 import { normalizedVector2, type Vector2 } from '../../../../godot/math/vector.js';
+import {
+  GRAPH_EDIT_CONNECTION_CURVE_MAX_STAGES,
+  GRAPH_EDIT_CONNECTION_CURVE_TOLERANCE_DEG,
+} from '../../../../godot/scene/graphEdit.js';
 
-/** `MAX_CONNECTION_LINE_CURVE_TESSELATION_STAGES` (`graph_edit.cpp:54`). */
-const MAX_STAGES = 5;
-// The `curvature > 0` branch passes tolerance 2 explicitly. The `curvature <= 0` branch keeps
-// `tessellate`'s default of 4 degrees (`curve.h:253`).
-const CURVED_TOLERANCE_DEG = 2;
 const STRAIGHT_TOLERANCE_DEG = 4;
 
 interface ConnectionCurveControlPoints {
@@ -87,8 +86,8 @@ function bakeSegment(
  * anchors included.
  */
 export function tessellateConnectionLine(cp: ConnectionCurveControlPoints, curvature: number): Vector2[] {
-  const maxDepth = curvature > 0 ? MAX_STAGES : 1;
-  const toleranceDeg = curvature > 0 ? CURVED_TOLERANCE_DEG : STRAIGHT_TOLERANCE_DEG;
+  const maxDepth = curvature > 0 ? GRAPH_EDIT_CONNECTION_CURVE_MAX_STAGES : 1;
+  const toleranceDeg = curvature > 0 ? GRAPH_EDIT_CONNECTION_CURVE_TOLERANCE_DEG : STRAIGHT_TOLERANCE_DEG;
   const bake = new Map<number, Vector2>();
   bakeSegment(bake, cp, 0, 1, 0, maxDepth, toleranceDeg);
   const sortedKeys = [...bake.keys()].sort((a, b) => a - b);

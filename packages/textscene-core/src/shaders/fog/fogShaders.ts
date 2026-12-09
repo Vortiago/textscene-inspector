@@ -1,17 +1,5 @@
 import { GODOT_VERSION } from '../language/instructionTable.generated.js';
 
-/** The fog shader of a FogVolume with no FogMaterial and no valid fog shader (`fog.cpp:265`). */
-export const DEFAULT_FOG_SHADER = `
-// Default fog shader.
-
-shader_type fog;
-
-void fog() {
-DENSITY = 1.0;
-ALBEDO = vec3(1.0);
-}
-`;
-
 /** `FogMaterial::_update_shader` (`fog_material.cpp:146`), whose uniforms take the material's properties. */
 export const FOG_MATERIAL_SHADER = `
 // NOTE: Shader automatically converted from Godot Engine ${GODOT_VERSION}.stable's FogMaterial.

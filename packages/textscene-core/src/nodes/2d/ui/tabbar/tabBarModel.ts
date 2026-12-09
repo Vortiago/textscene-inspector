@@ -20,7 +20,6 @@ import { shapedTextSizeWidthPx } from '../../../../r3f/controls/native/text/text
 import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
 import { isTabUnselectable, resolveTabBarCurrentTab } from './currentTab';
 import {
-  TAB_ALIGNMENT_LEFT,
   TAB_BAR_THEME_FONT_KEY,
   fitTabIconSize,
   isCloseButtonVisible,
@@ -39,6 +38,7 @@ import {
   type TabLayoutInput,
 } from './nativeSolver';
 import type { TabBarProperties, TabBarTabProperties } from './types';
+import { TabBarAlignmentMode } from '../../../../godot/scene/tabBar';
 
 const NO_TABS: readonly TabBarTabProperties[] = [];
 
@@ -135,7 +135,7 @@ export const tabBarFacts = defineShare((solveNode, theme): TabBarFacts => {
     fontSizePx: tabBarFontSizePx(solveNode, props),
     fontMetrics: resolveNodeFontMetrics(solveNode, TAB_BAR_THEME_FONT_KEY),
     layoutInput: {
-      alignment: props.tabAlignment ?? TAB_ALIGNMENT_LEFT,
+      alignment: props.tabAlignment ?? TabBarAlignmentMode.LEFT,
       clipTabs: props.clipTabs ?? true,
       maxTabWidthPx: props.maxTabWidth ?? 0,
       tabSeparation: solveNode.constants.tab_separation ?? 0,

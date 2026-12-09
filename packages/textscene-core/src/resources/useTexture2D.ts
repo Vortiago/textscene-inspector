@@ -7,6 +7,7 @@
  * tables only.
  */
 
+import { VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE } from '../godot/scene/viewportTexture.js';
 import { useMemo } from 'react';
 import type * as THREE from 'three';
 import { useReferencedResource, type ScopedReference } from './reading';
@@ -189,8 +190,10 @@ export function useTexture2DRid(
 
 const NOTHING: Texture2DResult = { texture: null, missing: false, isArriving: false };
 
-/** `ViewportTexture::get_size` while no viewport is set (`viewport.cpp:150-166`). */
-const NO_AREA: ImageSize = { width: 0, height: 0 };
+const NO_AREA: ImageSize = {
+  width: VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE.x,
+  height: VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE.y,
+};
 
 const CANVAS_TEXTURE_RID: Texture2DRidResult = { ...NOTHING, namesTexture: false, reportedSize: undefined };
 

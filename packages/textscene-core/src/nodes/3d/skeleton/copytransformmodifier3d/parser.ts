@@ -9,15 +9,13 @@ import {
   type SettingLeafSetter,
 } from '../boneconstraint3d/settings';
 import type { CopyTransformModifier3DProperties, CopyTransformSetting } from './types';
-
-/** `TransformFlag::ALL` and `AxisFlag::ALL` (`copy_transform_modifier_3d.h:40-49`). */
-const ALL_FLAGS = 7;
+import { AXIS_FLAG_ALL, TRANSFORM_FLAG_ALL } from '../../../../godot/scene/copyTransformModifier3d.js';
 
 function newCopyTransformSetting(): CopyTransformSetting {
   return {
     ...newConstraintSetting(),
-    copyFlags: ALL_FLAGS,
-    axisFlags: ALL_FLAGS,
+    copyFlags: TRANSFORM_FLAG_ALL,
+    axisFlags: AXIS_FLAG_ALL,
     invertFlags: 0,
     relative: true,
     additive: false,

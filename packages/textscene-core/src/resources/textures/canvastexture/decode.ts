@@ -9,16 +9,11 @@ import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../godot
 import type { Rgba } from '../../../godot/math/math.js';
 import { unitByte } from '../../../godot/rendering/unitByte.js';
 import type { CanvasTextureData } from './types.js';
+import { CANVAS_SPECULAR_OFF_SHININESS } from '../../../godot/rendering/canvasRenderer.js';
 
 const WHITE: Rgba = { r: 1, g: 1, b: 1, a: 1 };
 const TEXTURE_FILTERS = Object.values(CanvasItemTextureFilter);
 const TEXTURE_REPEATS = Object.values(CanvasItemTextureRepeat);
-
-/**
- * The shininess at and above which the renderer leaves specular off
- * (`renderer_canvas_render_rd.cpp:3337`).
- */
-const SPECULAR_OFF_SHININESS = 0.999;
 
 export function decodeCanvasTexture(properties: Readonly<Record<string, string>>): CanvasTextureData {
   return {
@@ -46,6 +41,6 @@ export function decodeCanvasTexture(properties: Readonly<Record<string, string>>
  */
 export function canvasTextureSpecular(texture: CanvasTextureData): Rgba | null {
   const { specularColor: color, specularShininess: shininess } = texture;
-  if (shininess >= SPECULAR_OFF_SHININESS) return null;
+  if (shininess >= CANVAS_SPECULAR_OFF_SHININESS) return null;
   return { r: unitByte(color.r), g: unitByte(color.g), b: unitByte(color.b), a: unitByte(shininess) };
 }

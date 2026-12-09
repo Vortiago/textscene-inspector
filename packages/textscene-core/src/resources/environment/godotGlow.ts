@@ -1,4 +1,8 @@
-import { GLOW_LEVEL_CUTOFF, GlowBlendMode } from '../../godot/rendering/environment/glow.js';
+import {
+  GLOW_LEVEL_CUTOFF,
+  GLOW_MAP_EPSILON,
+  GlowBlendMode,
+} from '../../godot/rendering/environment/glow.js';
 import type { EnvironmentSettings } from './types';
 
 /** An Environment's glow as `render_buffers_post_process` reads it: Godot's setters clamp none of it. */
@@ -36,9 +40,6 @@ export function glowParamsFor(settings: EnvironmentSettings): GlowParams | null 
     mapStrength: glow.map ? glow.mapStrength : 0,
   };
 }
-
-/** Godot skips the map at or below this strength (`tonemap.glsl:885`). */
-const GLOW_MAP_EPSILON = 0.001;
 
 /** Whether the tone map scales the glow by `glow_map`. */
 export function samplesGlowMap(params: GlowParams): boolean {

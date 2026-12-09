@@ -29,7 +29,6 @@ import {
   textEditTabStopsPx,
   textEditRowBandTopPx,
   layoutTextEditDrawBand,
-  TEXT_EDIT_DEFAULT_TAB_SIZE,
   TEXT_EDIT_THEME_FONT_KEY,
   textEditLineSpacingPx,
   textEditWrapOffsetPx,
@@ -48,6 +47,7 @@ import {
 } from './nativeSolver';
 import type { CodeEditProperties } from './types';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
+import { TEXT_EDIT_DEFAULT_TAB_SIZE } from '../../../../godot/scene/textEdit';
 
 export function CodeEdit(props: NativeControlComponentProps) {
   const { solveNode, childTint, rect, renderOrder, measureText } = props;

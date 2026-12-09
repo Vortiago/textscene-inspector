@@ -10,6 +10,7 @@
  */
 
 import { storedReal } from '../../../../godot/math/real';
+import { LABEL_DEFAULT_VISIBLE_CHARS, LABEL_DEFAULT_VISIBLE_RATIO } from '../../../../godot/scene/label.js';
 import { codePointCount, utf16OffsetOf } from '../../../../godot/string/codePoints';
 import { VisibleCharactersBehavior } from '../../../../godot/text/textServerEnums';
 import type { GlyphPlacement, TextLineLayout } from '../../../../r3f/controls/native/text/textLayout';
@@ -23,8 +24,10 @@ interface VisibleCharsState {
   lastSetter?: 'characters' | 'ratio';
 }
 
-/** Godot's construction defaults for both classes (label.h:75-76, rich_text_label.h:553). */
-const DEFAULT_VISIBLE_CHARS_STATE: VisibleCharsState = { visibleChars: -1, visibleRatio: 1 };
+const DEFAULT_VISIBLE_CHARS_STATE: VisibleCharsState = {
+  visibleChars: LABEL_DEFAULT_VISIBLE_CHARS,
+  visibleRatio: LABEL_DEFAULT_VISIBLE_RATIO,
+};
 
 /** The ratio `set_visible_characters` leaves on empty text, where `amount / total` has no value. */
 type RatioOnEmptyText = (state: VisibleCharsState) => number;

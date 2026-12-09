@@ -3,6 +3,7 @@
  * line and pyramid ported from ray_cast_3d.cpp:397-419. The node's own debug material never
  * varies; a disabled node draws in the grey the disabled fetch returns.
  */
+import { EDITOR_GIZMO_INSTANTIATED_COLOR } from '../../../../godot/editors/editorSettings.js';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -10,7 +11,7 @@ import type { TscnNode } from '../../../../parser/types';
 import { heading } from '../../../../parser/testing/parserKit';
 import { GizmoScene, lineOpacities } from '../../../../r3f/testing/GizmoScene';
 import { godotColorToLinear } from '../../../../r3f/godotColor';
-import { INSTANTIATED_GIZMO_COLOUR, gizmoAlpha } from '../../../../r3f/gizmo/gizmoVariant';
+import { gizmoAlpha } from '../../../../r3f/gizmo/gizmoVariant';
 import { DEFAULT_COLLISION_DEBUG_COLOR, debugShapeColour } from '../../shared/debugColor';
 import {
   describeGizmoToggle,
@@ -234,10 +235,10 @@ describe('<RayCast3D> disabled gizmo', () => {
   it('draws both parts in the grey Godot fetches alone while the ray is disabled, selected and unselected', async () => {
     for (const selectedPath of [null, 'Ray']) {
       const renderer = await renderRay(selectedPath, { enabled: 'false' });
-      expect(lineOpacities(renderer)).toEqual([gizmoAlpha('unselected', INSTANTIATED_GIZMO_COLOUR.a)]);
+      expect(lineOpacities(renderer)).toEqual([gizmoAlpha('unselected', EDITOR_GIZMO_INSTANTIATED_COLOR.a)]);
       expect(fillLook(renderer)).toEqual([
-        gizmoAlpha('unselected', INSTANTIATED_GIZMO_COLOUR.a),
-        godotColorToLinear(INSTANTIATED_GIZMO_COLOUR).toArray(),
+        gizmoAlpha('unselected', EDITOR_GIZMO_INSTANTIATED_COLOR.a),
+        godotColorToLinear(EDITOR_GIZMO_INSTANTIATED_COLOR).toArray(),
       ]);
     }
   });
@@ -281,7 +282,7 @@ describe('<RayCast3D> debug colour', () => {
   it('disregards a custom colour while the ray is disabled, as the disabled material replaces the node colour', async () => {
     const line = await gizmoLine({ debug_shape_custom_color: 'Color(1, 0, 0, 1)', enabled: 'false' });
     const material = line.material as THREE.LineBasicMaterial;
-    expect(material.color.toArray()).toEqual(godotColorToLinear(INSTANTIATED_GIZMO_COLOUR).toArray());
-    expect(material.opacity).toBe(gizmoAlpha('unselected', INSTANTIATED_GIZMO_COLOUR.a));
+    expect(material.color.toArray()).toEqual(godotColorToLinear(EDITOR_GIZMO_INSTANTIATED_COLOR).toArray());
+    expect(material.opacity).toBe(gizmoAlpha('unselected', EDITOR_GIZMO_INSTANTIATED_COLOR.a));
   });
 });

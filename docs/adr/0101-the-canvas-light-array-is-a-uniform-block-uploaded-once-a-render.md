@@ -1,6 +1,6 @@
 # The canvas light array is a uniform block uploaded once a render
 
-- Status: Accepted. Amended by ADR-0105: rect and primitive draws read their lights from `varying_C` again.
+- Status: Accepted. Amended by ADR-0105, and by ADR-0111: every translated canvas draw reads its light list from `Params`.
 - Related: ADR-0076 (Godot's shaders run through one transpiler), ADR-0093 (a program's storage buffers share one row texture).
 
 ## Context

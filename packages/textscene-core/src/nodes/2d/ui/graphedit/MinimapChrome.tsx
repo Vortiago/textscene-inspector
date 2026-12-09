@@ -35,9 +35,7 @@ import { minimapCameraRect, minimapNodeRect } from './minimap';
 import type { Rgba } from '../../../../godot/math/math';
 import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
 import { canvasSubOrders, type CanvasSlot } from '../../../../r3f/canvasItemState';
-
-/** `draw_polyline_colors(points, colors, 0.5, lines_antialiased)` (`graph_edit.cpp:1611`). */
-const MINIMAP_LINE_WIDTH = 0.5;
+import { GRAPH_EDIT_MINIMAP_LINE_WIDTH } from '../../../../godot/scene/graphEdit.js';
 
 interface MinimapConnectionsProps {
   connections: readonly ResolvedConnection[];
@@ -76,7 +74,7 @@ function MinimapConnections({
       const stroke = polylineStrokeGeometry(
         line.points,
         line.colors.map((c) => multiplyModulate(vertexTint, c)),
-        MINIMAP_LINE_WIDTH,
+        GRAPH_EDIT_MINIMAP_LINE_WIDTH,
         antialiased
       );
       const base = positions.length / 3;

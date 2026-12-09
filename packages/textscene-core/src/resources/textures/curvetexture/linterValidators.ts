@@ -2,7 +2,7 @@ import '../../resource/linterValidators.js';
 import { validatorRegistry } from '../../../linter/ValidatorRegistry.js';
 import { v } from '../../../linter/validators/index.js';
 import { CURVE_TEXTURE_TEXTURE_MODE_NAMES } from '../../../godot/scene/curveTexture.js';
-import { CURVE_TEXTURE_WIDTH_RANGE } from './decode.js';
+import { CURVE_TEXTURE_WIDTH_RANGE } from '../../../godot/scene/curveTextureWidth.js';
 
 // The setter refuses a width under 32, above the hint's floor of 1.
 const width = (enforced: string) => v.int('width', { ...CURVE_TEXTURE_WIDTH_RANGE, enforced });

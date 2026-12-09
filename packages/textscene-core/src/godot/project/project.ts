@@ -37,3 +37,9 @@ export function extensionListEntries(text: string): string[] {
     .map(stripEdges)
     .filter((entry) => entry !== '');
 }
+
+/** `display/window/size/viewport_width` (`main/main.cpp`). */
+export const PROJECT_DEFAULT_VIEWPORT_WIDTH = 1152;
+
+/** `display/window/size/viewport_height` (`main/main.cpp`). */
+export const PROJECT_DEFAULT_VIEWPORT_HEIGHT = 648;

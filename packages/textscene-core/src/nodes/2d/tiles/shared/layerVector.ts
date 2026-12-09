@@ -4,31 +4,16 @@
  * engine fills.
  */
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
-
-/**
- * The leaves `register_property` declares (tile_map.cpp:1030-1039). Only these
- * build a layer: `is_property_valid` ends at `property_list.has(components[1])`
- * (property_list_helper.cpp:135).
- */
-const LAYER_LEAF_NAMES = [
-  'name',
-  'enabled',
-  'modulate',
-  'y_sort_enabled',
-  'y_sort_origin',
-  'z_index',
-  'navigation_enabled',
-  'tile_data',
-] as const;
+import { TILE_MAP_LAYER_LEAF_NAMES } from '../../../../godot/scene/tileMap.js';
 
 /**
  * The leaf half of one `layer_<i>/<leaf>` key. `tilemap/linterParser.ts` keys its
  * validators by it, so the two lists cannot drift. It lives here, not with the
  * validators, because `tilemap/parser.ts` reads this module outside the linter bundle.
  */
-export type LayerLeaf = (typeof LAYER_LEAF_NAMES)[number];
+export type LayerLeaf = (typeof TILE_MAP_LAYER_LEAF_NAMES)[number];
 
-export const LAYER_LEAVES: ReadonlySet<string> = new Set(LAYER_LEAF_NAMES);
+export const LAYER_LEAVES: ReadonlySet<string> = new Set(TILE_MAP_LAYER_LEAF_NAMES);
 
 /**
  * How far the gap fill goes. Godot's limit is memory: one `layer_2000000000/…`

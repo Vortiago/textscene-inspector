@@ -211,3 +211,6 @@ export function reparentedName(parentPath: string, name: string): string {
 export function reRootedName(parentPath: string, name: string, rootChildNames: ReadonlySet<string>): string {
   return serialChildName(reparentedName(parentPath, name), rootChildNames);
 }
+
+/** An empty NodePath resolves to null (`node.cpp:1894`, `packed_scene.cpp:159-168`). */
+export const PACKED_SCENE_NO_OWNER = '';

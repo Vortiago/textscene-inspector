@@ -39,7 +39,6 @@ import {
   type ItemTextShape,
 } from './itemText';
 import {
-  ITEM_LIST_DEFAULT_MAX_COLUMNS,
   itemHasIcon,
   itemIconPackedSize,
   itemListMaxColumnWidth,
@@ -50,6 +49,7 @@ import {
   type ItemListSpacing,
 } from './itemListPack';
 import type { ItemListRuntimeItem, ItemListRuntimeProperties } from './types';
+import { ITEM_LIST_DEFAULT_MAX_COLUMNS } from '../../../../godot/scene/itemList';
 
 /** `ItemList::IconMode` (`item_list.h:43-44`). */
 const { ICON_MODE_LEFT } = ItemListIconMode;

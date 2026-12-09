@@ -8,11 +8,14 @@
 import { enumOr, settableIntOr, vec2Or, type SetterRange } from '../../../parser/valueParsers';
 import type { ResourceKind } from '../../reading';
 import {
+  GRADIENT_ADDED_POINT,
+  GRADIENT_DEFAULT_POINTS,
   GRADIENT_TEXTURE_MAX_SIZE,
   GradientColorSpace,
   GradientTexture2DFill,
   GradientInterpolationMode,
   GradientTexture2DRepeat,
+  GRADIENT_TEXTURE_2D_DEFAULT_SIZE,
 } from '../../../godot/scene/gradientTexture.js';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { parsePackedColorArray, parsePackedFloat32Array } from '../../shapes/packedArray';
@@ -33,25 +36,19 @@ function parseColorStops(value: string): Rgba[] {
   return colors;
 }
 
-/** A `Point` that `resize` adds: offset 0 and `Color()` (`gradient.h:54-56`). */
-const ADDED_POINT: GradientColorStop = { offset: 0, color: { r: 0, g: 0, b: 0, a: 1 } };
-
-/** `Gradient::Gradient()` (`gradient.cpp:35-42`). */
-const DEFAULT_STOPS: readonly GradientColorStop[] = [
-  { offset: 0, color: { r: 0, g: 0, b: 0, a: 1 } },
-  { offset: 1, color: { r: 1, g: 1, b: 1, a: 1 } },
-];
-
 /** Offsets, then colours, as the saver orders them (`gradient.cpp:80-81`); each resizes the points. */
 function decodeGradient(data: Readonly<Record<string, string>>): Gradient {
-  let stops: GradientColorStop[] = [...DEFAULT_STOPS];
+  let stops: GradientColorStop[] = [...GRADIENT_DEFAULT_POINTS];
   const offsets = data.offsets ? safeOffsets(data.offsets) : null;
   if (offsets) {
     // A `Point` stores its offset as a float (`gradient.h:55`).
-    stops = offsets.map((offset, i) => ({ ...(stops[i] ?? ADDED_POINT), offset: Math.fround(offset) }));
+    stops = offsets.map((offset, i) => ({
+      ...(stops[i] ?? GRADIENT_ADDED_POINT),
+      offset: Math.fround(offset),
+    }));
   }
   const colors = data.colors ? safeColors(data.colors) : null;
-  if (colors) stops = colors.map((color, i) => ({ ...(stops[i] ?? ADDED_POINT), color }));
+  if (colors) stops = colors.map((color, i) => ({ ...(stops[i] ?? GRADIENT_ADDED_POINT), color }));
   // Godot sorts points by offset before sampling. A stable sort keeps equal
   // offsets in authored order, as the binary search expects.
   stops.sort((a, b) => a.offset - b.offset);
@@ -80,9 +77,6 @@ export const GRADIENT: ResourceKind<Gradient> = {
   decode: (held) => decodeGradient(held.properties),
 };
 
-/** `width = 64` and `height = 64` (`gradient_texture.h:92-93`). */
-const DEFAULT_TEXTURE_SIZE = 64;
-
 /**
  * `set_width` and `set_height` refuse an axis outside 1 to `GRADIENT_TEXTURE_MAX_SIZE`
  * (`gradient_texture.cpp:324`, `:335`).
@@ -95,8 +89,18 @@ const TEXTURE_SIZE_RANGE: SetterRange = { min: 1, max: GRADIENT_TEXTURE_MAX_SIZE
  */
 export function decodeGradientTexture2D(data: Record<string, string>): GradientTexture2D {
   return {
-    width: settableIntOr(data.width, DEFAULT_TEXTURE_SIZE, TEXTURE_SIZE_RANGE, 'GradientTexture2D.width'),
-    height: settableIntOr(data.height, DEFAULT_TEXTURE_SIZE, TEXTURE_SIZE_RANGE, 'GradientTexture2D.height'),
+    width: settableIntOr(
+      data.width,
+      GRADIENT_TEXTURE_2D_DEFAULT_SIZE,
+      TEXTURE_SIZE_RANGE,
+      'GradientTexture2D.width'
+    ),
+    height: settableIntOr(
+      data.height,
+      GRADIENT_TEXTURE_2D_DEFAULT_SIZE,
+      TEXTURE_SIZE_RANGE,
+      'GradientTexture2D.height'
+    ),
     fill: enumOr(
       data.fill,
       GradientTexture2DFill.LINEAR,

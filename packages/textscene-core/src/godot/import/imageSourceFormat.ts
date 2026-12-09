@@ -138,3 +138,6 @@ function webpSourceFormat(bytes: Uint8Array): ImageSourceFormat | null {
 function fourCharacterCode(bytes: Uint8Array, offset: number): string {
   return String.fromCharCode(...bytes.subarray(offset, offset + 4));
 }
+
+/** `max_dimension` (`image_loader_svg.cpp:94`). */
+export const SVG_MAX_DIMENSION = 16384;

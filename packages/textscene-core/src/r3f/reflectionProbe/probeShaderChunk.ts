@@ -5,7 +5,10 @@
  * by how far inside the box the fragment lies. The smallest box claims a fragment first.
  */
 
-import { ReflectionProbeAmbientMode } from '../../godot/rendering/environment/reflectionProbe.js';
+import {
+  ReflectionProbeAmbientMode,
+  REFLECTION_PROBE_NO_RENDER_EXPOSURE,
+} from '../../godot/rendering/environment/reflectionProbe.js';
 import { MAX_ROUGHNESS_LOD } from '../../godot/rendering/environment/skyReflection.js';
 import { glslFloat } from '../../utils/glslLiterals.js';
 import { OCTMAP_GLSL } from '../../resources/sky/skyLayerShaders.js';
@@ -17,7 +20,7 @@ import {
   installInstanceLayers,
 } from '../instanceLayers/instanceLayersChunk.js';
 import { installSceneRows, SCENE_ROWS_CHUNK } from '../sceneRows/sceneRowsChunk.js';
-import { atlasSlot, NO_RENDER_EXPOSURE, REFLECTION_PROBE_UNIFORMS, shownProbes } from './probeSlots.js';
+import { atlasSlot, REFLECTION_PROBE_UNIFORMS, shownProbes } from './probeSlots.js';
 
 type ProbeChunk = 'lights_physical_pars_fragment' | 'lights_fragment_end';
 
@@ -50,7 +53,7 @@ float godotBoxExit( float position, float direction, float extent ) {
 
 float godotProbeExposureNormalization( int index ) {
 	float exposure = ${probes}[ 0 ].w;
-	return exposure == ${glslFloat(NO_RENDER_EXPOSURE)} ? 1.0 : exposure / godotProbeTexel( index, 7 ).x;
+	return exposure == ${glslFloat(REFLECTION_PROBE_NO_RENDER_EXPOSURE)} ? 1.0 : exposure / godotProbeTexel( index, 7 ).x;
 }
 
 vec3 godotProbeAtlasRead( vec3 direction, float layer, float lod ) {

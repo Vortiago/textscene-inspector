@@ -5,18 +5,13 @@
  */
 
 import { darkened } from '../../godot/math/color';
+import { EDITOR_THEME_AXIS_COLORS } from '../../godot/editors/themeClassic.js';
 import { FLOATS_PER_VERTEX } from '../../godot/math/vector';
 import { Vector3Axis } from '../../godot/math/vector3Axis';
 import { godotColorToLinear } from '../godotColor';
 
 type Axis = (typeof Vector3Axis)[keyof typeof Vector3Axis];
 
-/** `axis_x_color`, `axis_y_color` and `axis_z_color` (`theme_classic.cpp:197-199`). */
-const AXIS_COLORS = [
-  { r: 0.96, g: 0.2, b: 0.32 },
-  { r: 0.53, g: 0.84, b: 0.01 },
-  { r: 0.16, g: 0.55, b: 0.96 },
-];
 const NEGATIVE_ARM_DARKENING = 0.5;
 const VERTICES_PER_AXIS = 4;
 
@@ -24,7 +19,7 @@ const VERTICES_PER_AXIS = 4;
  * The linear colour of the four vertices of each axis: the positive arm, then the negative arm.
  * The negative arm darkens in sRGB, before the linear convert.
  */
-const AXIS_VERTEX_COLORS = AXIS_COLORS.map((axisColor) => {
+const AXIS_VERTEX_COLORS = EDITOR_THEME_AXIS_COLORS.map((axisColor) => {
   const positive = godotColorToLinear(axisColor);
   const negative = godotColorToLinear(darkened(axisColor, NEGATIVE_ARM_DARKENING));
   return [positive, positive, negative, negative].flatMap(({ r, g, b }) => [r, g, b]);

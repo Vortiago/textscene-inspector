@@ -1,5 +1,4 @@
-/** Godot's default of `rendering/limits/time/time_rollover_secs` (`rendering_server.cpp:3700`). */
-export const DEFAULT_TIME_ROLLOVER_SECONDS = 3600;
+import { DEFAULT_TIME_ROLLOVER_SECONDS } from '../../godot/rendering/rendering.js';
 
 /** `TIME` as `RendererCompositorRD::begin_frame` moves it (`renderer_compositor_rd.cpp:107`). */
 export class ShaderClock {

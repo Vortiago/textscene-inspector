@@ -10,6 +10,7 @@ import { heldResource } from '../../../../godot/scene/resourceLiteral.js';
 import { extractNodePath } from '../../../../linter/linterUtils.js';
 import { resolveNodePath } from '../../../../linter/nodePathResolve.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
+import { GPU_PARTICLES_3D_DRAW_PASS_KEYS } from '../../../../godot/scene/particles3d.js';
 
 const arms = {
   missingProcessMaterial: groundedArm('gpuparticles3d-missing-process-material', {
@@ -33,9 +34,6 @@ const arms = {
   }),
 } as const satisfies RuleArms<string>;
 
-/** One key per draw pass; `MAX_DRAW_PASSES = 4` (gpu_particles_3d.h:56). */
-const DRAW_PASS_KEYS = ['draw_pass_1', 'draw_pass_2', 'draw_pass_3', 'draw_pass_4'] as const;
-
 function checkGPUParticles3D(context: RuleContext): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const { node, scene } = context;
@@ -57,7 +55,7 @@ function checkGPUParticles3D(context: RuleContext): Diagnostic[] {
   // gpu_particles_3d.cpp:898) has a mesh. A `draw_pass_N` key is only written for an
   // index `draw_passes` exposes (gpu_particles_3d.cpp:462-466), so every present key is
   // in scope. `meshes_found` tests `is_valid()`, so a `null` pass is no mesh.
-  if (DRAW_PASS_KEYS.every((key) => heldResource(rawProps[key]) === undefined)) {
+  if (GPU_PARTICLES_3D_DRAW_PASS_KEYS.every((key) => heldResource(rawProps[key]) === undefined)) {
     reportArm(
       diagnostics,
       arms.noDrawPassMesh,

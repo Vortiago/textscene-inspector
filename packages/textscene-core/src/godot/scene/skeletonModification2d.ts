@@ -16,3 +16,12 @@ export const SkeletonModification2DExecutionMode = {
 export const SKELETON_MODIFICATION_2D_EXECUTION_MODE_NAMES = enumNamesByValue(
   SkeletonModification2DExecutionMode
 );
+
+/** `chain_tolarance` (`skeleton_modification_2d_fabrik.h:67`). */
+export const SKELETON_MODIFICATION_2D_FABRIK_CHAIN_TOLERANCE = 0.01;
+
+/** `chain_max_iterations` (`skeleton_modification_2d_fabrik.h:68`). */
+export const SKELETON_MODIFICATION_2D_FABRIK_CHAIN_MAX_ITERATIONS = 10;
+
+/** `float strength = 1.0` (`skeleton_modification_stack_2d.h:58`). */
+export const SKELETON_MODIFICATION_STACK_2D_DEFAULT_STRENGTH = 1;

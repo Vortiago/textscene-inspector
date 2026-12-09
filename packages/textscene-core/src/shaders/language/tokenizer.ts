@@ -1,5 +1,6 @@
 import { KEYWORD_TOKENS } from './instructions.js';
 import { ShadingLanguageError, type SourcePosition } from './shadingLanguageError.js';
+import { SHADER_SYMBOLS } from '../../godot/rendering/shaderLanguage.js';
 
 export interface Token {
   /** Godot's token name, `TK_FLOAT_CONSTANT` and the rest. */
@@ -8,53 +9,6 @@ export interface Token {
   readonly text?: string;
   readonly position: SourcePosition;
 }
-
-/** Longest first, from the character switch of `_get_token` (`shader_language.cpp:412-708`). */
-const SYMBOLS: readonly (readonly [string, string])[] = [
-  ['<<=', 'TK_OP_ASSIGN_SHIFT_LEFT'],
-  ['>>=', 'TK_OP_ASSIGN_SHIFT_RIGHT'],
-  ['/=', 'TK_OP_ASSIGN_DIV'],
-  ['==', 'TK_OP_EQUAL'],
-  ['<=', 'TK_OP_LESS_EQUAL'],
-  ['<<', 'TK_OP_SHIFT_LEFT'],
-  ['>=', 'TK_OP_GREATER_EQUAL'],
-  ['>>', 'TK_OP_SHIFT_RIGHT'],
-  ['!=', 'TK_OP_NOT_EQUAL'],
-  ['^=', 'TK_OP_ASSIGN_BIT_XOR'],
-  ['&=', 'TK_OP_ASSIGN_BIT_AND'],
-  ['&&', 'TK_OP_AND'],
-  ['|=', 'TK_OP_ASSIGN_BIT_OR'],
-  ['||', 'TK_OP_OR'],
-  ['*=', 'TK_OP_ASSIGN_MUL'],
-  ['+=', 'TK_OP_ASSIGN_ADD'],
-  ['++', 'TK_OP_INCREMENT'],
-  ['-=', 'TK_OP_ASSIGN_SUB'],
-  ['--', 'TK_OP_DECREMENT'],
-  ['%=', 'TK_OP_ASSIGN_MOD'],
-  ['/', 'TK_OP_DIV'],
-  ['=', 'TK_OP_ASSIGN'],
-  ['<', 'TK_OP_LESS'],
-  ['>', 'TK_OP_GREATER'],
-  ['!', 'TK_OP_NOT'],
-  ['{', 'TK_CURLY_BRACKET_OPEN'],
-  ['}', 'TK_CURLY_BRACKET_CLOSE'],
-  ['[', 'TK_BRACKET_OPEN'],
-  [']', 'TK_BRACKET_CLOSE'],
-  ['(', 'TK_PARENTHESIS_OPEN'],
-  [')', 'TK_PARENTHESIS_CLOSE'],
-  [',', 'TK_COMMA'],
-  [';', 'TK_SEMICOLON'],
-  ['?', 'TK_QUESTION'],
-  [':', 'TK_COLON'],
-  ['^', 'TK_OP_BIT_XOR'],
-  ['~', 'TK_OP_BIT_INVERT'],
-  ['&', 'TK_OP_BIT_AND'],
-  ['|', 'TK_OP_BIT_OR'],
-  ['*', 'TK_OP_MUL'],
-  ['+', 'TK_OP_ADD'],
-  ['-', 'TK_OP_SUB'],
-  ['%', 'TK_OP_MOD'],
-];
 
 const isDigit = (char: string) => char >= '0' && char <= '9';
 const isHexDigit = (char: string) => isDigit(char) || (char >= 'a' && char <= 'f');
@@ -152,7 +106,7 @@ function readToken(source: string, cursor: Cursor, char: string): Token {
     return { type: 'TK_PERIOD', position };
   }
   if (isIdentifierChar(char)) return readIdentifier(source, cursor);
-  const symbol = SYMBOLS.find(([text]) => source.startsWith(text, cursor.index));
+  const symbol = SHADER_SYMBOLS.find(([text]) => source.startsWith(text, cursor.index));
   if (symbol) {
     cursor.index += symbol[0].length;
     return { type: symbol[1], position };

@@ -13,6 +13,7 @@ import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { parseResourceReference } from '../../../resources/SubResourceResolver.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../linter/ruleArms.js';
 import type { RawNode, RawScene } from '../../../parser/types.js';
+import { WORLD_ENVIRONMENT_FIRST_WINS_SLOTS } from '../../../godot/scene/worldEnvironment.js';
 
 const arms = {
   requiresEnvironment: groundedArm('worldenvironment-requires-environment', {
@@ -22,20 +23,12 @@ const arms = {
 } as const satisfies RuleArms<string>;
 
 /**
- * The three first-wins groups, one per resource slot. `_notification` gates each `add_to_group` on
- * that slot's `is_valid()` (world_environment.cpp:39-52), and each `_update_current_*` reads only its
- * own group (:75-105), with a matching warning per slot (:195-205). So a node can win the
- * Environment group and still be ignored for its Compositor.
- */
-const FIRST_WINS_SLOTS = ['environment', 'camera_attributes', 'compositor'] as const;
-
-/**
  * The engine's own sentence per slot, trimmed of the "(or set of instantiated
  * scenes)" clause this file cannot see across. A `Record` over the slot union,
  * so a slot added above without a sentence is a type error rather than an
  * undefined tail.
  */
-const GROUP_WARNING: Record<(typeof FIRST_WINS_SLOTS)[number], string> = {
+const GROUP_WARNING: Record<(typeof WORLD_ENVIRONMENT_FIRST_WINS_SLOTS)[number], string> = {
   environment: 'Only the first Environment has an effect.',
   camera_attributes: 'Only one WorldEnvironment is allowed per scene.',
   compositor: 'Only the first Compositor has an effect.',
@@ -109,7 +102,7 @@ function checkWorldEnvironment(context: RuleContext): Diagnostic[] {
   // A WorldEnvironment behind `instance=` can be the real first and is invisible here.
   const world = worldOf(scene, node);
   if (world === UNKNOWABLE_WORLD) return diagnostics;
-  for (const key of FIRST_WINS_SLOTS) {
+  for (const key of WORLD_ENVIRONMENT_FIRST_WINS_SLOTS) {
     const held = heldResource(rawProps[key]);
     if (held === undefined) continue;
     const first = firstNodeOfType(

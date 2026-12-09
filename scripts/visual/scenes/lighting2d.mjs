@@ -166,6 +166,13 @@ export const LIGHTING_2D_SCENES = [
     file: 'unit-pointlight2d-item-light-cap.tscn',
     canvasItem: 'translated',
   },
+  // The one variable: neighbouring sprites of other light lists draw apart, each list from its Params.
+  // Godot 4.6.3: every sprite pixel matches, the clear colour differs by 1/255.
+  {
+    name: 'pointlight2d-light-list-neighbours-translated',
+    file: 'unit-pointlight2d-light-list-neighbours.tscn',
+    canvasItem: 'translated',
+  },
   // The lit template: directional rows first, with the normal map's angle.
   {
     name: 'directionallight2d-normal-map-translated',

@@ -8,7 +8,10 @@ import { declaredLeafResolver, indexedElements } from '../../../godot/classdb/in
 import { degToRadf, TAU } from '../../../godot/math/math.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
 import { stringToInt } from '../../../godot/string/string.js';
-import { SkeletonModification2DExecutionMode } from '../../../godot/scene/skeletonModification2d.js';
+import {
+  SkeletonModification2DExecutionMode,
+  SKELETON_MODIFICATION_STACK_2D_DEFAULT_STRENGTH,
+} from '../../../godot/scene/skeletonModification2d.js';
 import { slotCount } from '../../../godot/variant/intSlots.js';
 import { nodePathLiteral } from '../../../godot/variant/variantParser.js';
 import { boolOr, floatOr, intOr, realOr, realVec2Or } from '../../../parser/valueParsers';
@@ -100,16 +103,13 @@ function filledSlots(count: number, stored: Iterable<number>): (number | null)[]
   return slots;
 }
 
-/** `float strength = 1.0` (`skeleton_modification_stack_2d.h:58`). */
-const DEFAULT_STRENGTH = 1;
-
 /**
  * `set_strength` refuses a strength below 0 or above 1 (`skeleton_modification_stack_2d.cpp:232-233`),
  * so the stack keeps its default. A NaN passes both tests, and holds no bone.
  */
 function strengthOf(raw: string | undefined): number {
-  const strength = realOr(raw, DEFAULT_STRENGTH);
-  return strength < 0 || strength > 1 ? DEFAULT_STRENGTH : strength;
+  const strength = realOr(raw, SKELETON_MODIFICATION_STACK_2D_DEFAULT_STRENGTH);
+  return strength < 0 || strength > 1 ? SKELETON_MODIFICATION_STACK_2D_DEFAULT_STRENGTH : strength;
 }
 
 function modificationOf(

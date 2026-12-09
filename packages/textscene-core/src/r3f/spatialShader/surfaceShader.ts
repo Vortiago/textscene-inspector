@@ -1,13 +1,14 @@
 import type { BaseMaterialProperties } from '../../resources/materials/material/types';
 import type { ShaderText, ShaderTextureReference } from '../../resources/materials/shadermaterial/types';
 import { baseMaterialSurface } from '../../shaders/material/baseMaterialShader';
-import { ALBEDO_TEXTURE_SIZE, textureParameterOf } from '../../shaders/material/materialParameters';
+import { textureParameterOf } from '../../shaders/material/materialParameters';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
 import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
 import { parameterVariants } from '../../shaders/uniforms/materialParameters';
 import { variant } from '../../godot/variant/value/variant';
 import { perObject } from '@textscene/utils/perObject';
 import type { SlotState } from '../shaderTextures/shaderTextures';
+import { ALBEDO_TEXTURE_SIZE_PARAMETER } from '../../godot/scene/baseMaterial3D';
 
 /** What a spatial surface draws through a shader: a ShaderMaterial, a BaseMaterial3D or Godot's default. */
 export type SurfaceShaderSource =
@@ -80,5 +81,5 @@ const ALBEDO_SAMPLER = textureParameterOf('albedo_texture')!;
 function albedoTextureSize(slots: ReadonlyMap<string, SlotState>): Record<string, ParameterValue> {
   const size = slots.get(ALBEDO_SAMPLER)?.reportedSize;
   if (!size) return {};
-  return { [ALBEDO_TEXTURE_SIZE]: variant('VECTOR2I', { x: size.width, y: size.height }) };
+  return { [ALBEDO_TEXTURE_SIZE_PARAMETER]: variant('VECTOR2I', { x: size.width, y: size.height }) };
 }

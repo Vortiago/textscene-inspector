@@ -24,6 +24,8 @@ import {
 } from './textLayout';
 import { fitTrimmedGlyphsToWidth } from './textJustify';
 import { OverrunBehavior } from '../../../../godot/text/textServerEnums';
+import { LABEL_DEFAULT_ELLIPSIS_CHAR } from '../../../../godot/scene/label';
+import { TEXT_SERVER_ADV_ELLIPSIS_MIN_CHARACTERS } from '../../../../godot/text/textServerAdv';
 
 /**
  * The `TextServer::TextOverrunFlag` bits an `OverrunBehavior` reaches (`text_server.cpp:2399-2432`).
@@ -126,17 +128,11 @@ export function overrunFlagsForBehavior(behavior: number | undefined): OverrunTr
 /** `TextLine::overrun_behavior`'s default (`text_line.h:50`), which a control's own `text_buf` keeps. */
 export const TEXT_LINE_DEFAULT_OVERRUN = overrunFlagsForBehavior(OverrunBehavior.OVERRUN_TRIM_ELLIPSIS);
 
-/** The default ellipsis every caller falls back to, `String::chr(0x2026)` (`label.cpp:294` et al.'s `(el_char.length() > 0) ? el_char[0] : 0x2026`). */
-const DEFAULT_ELLIPSIS_CHAR = '…';
-
-/** `ell_min_characters` (`text_server_adv.cpp:6049`): below this many kept characters, a plain cut replaces the ellipsis. */
-const ELL_MIN_CHARACTERS = 6;
-
 export interface OverrunTrimOptions {
   fontMetrics: FontMetrics;
   /** The font size of the last glyph, which Godot reads (`text_server_adv.cpp:5981`): the line size, or its trailing run size. */
   fontSizePx: number;
-  /** `Label.ellipsis_char` / `TextParagraph.ellipsis_char`; defaults to `DEFAULT_ELLIPSIS_CHAR`. */
+  /** `Label.ellipsis_char` / `TextParagraph.ellipsis_char`; defaults to `LABEL_DEFAULT_ELLIPSIS_CHAR`. */
   ellipsisChar?: string;
 }
 
@@ -249,7 +245,7 @@ function findOverrunTrim(
   flags: OverrunTrimFlags,
   options: OverrunTrimOptions
 ): OverrunTrim | null {
-  const { fontMetrics, fontSizePx, ellipsisChar = DEFAULT_ELLIPSIS_CHAR } = options;
+  const { fontMetrics, fontSizePx, ellipsisChar = LABEL_DEFAULT_ELLIPSIS_CHAR } = options;
   const glyphs = line.glyphs;
 
   // :5958: only `enforceEllipsis` passes a line that fits, never the short-string flag.
@@ -475,7 +471,8 @@ function findCut(
     // Godot tests a cut only at a glyph with `count > 0`, the first of its cluster, so a mark stays
     // with its base. Every glyph still leaves the right-to-left width (`:6106-6108`).
     if (startsCluster(glyphs, i)) {
-      const isAboveMinCharThreshold = (isParagraphRtl ? length - 1 - i : i) >= ELL_MIN_CHARACTERS;
+      const isAboveMinCharThreshold =
+        (isParagraphRtl ? length - 1 - i : i) >= TEXT_SERVER_ADV_ELLIPSIS_MIN_CHARACTERS;
       if (!isAboveMinCharThreshold && lastValidCutWithoutEl !== -1) {
         trimPos = lastValidCutWithoutEl;
         ellipsisPos = -1;

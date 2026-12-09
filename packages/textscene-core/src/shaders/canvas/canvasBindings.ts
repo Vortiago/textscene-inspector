@@ -10,6 +10,10 @@ import { normalizedVector2 } from '../../godot/math/vector.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { CanvasDraw } from './transpileCanvas.js';
 import { perObject } from '@textscene/utils/perObject';
+import {
+  CANVAS_FLAGS_CONVERT_ATTRIBUTES_TO_LINEAR,
+  CANVAS_DATA_INSTANCE_NAME,
+} from '../../godot/rendering/canvasRenderer.js';
 
 /** Where Godot's viewport lies in a target: its top-left in target pixels, and its size in its own pixels. */
 export interface TargetViewport {
@@ -39,12 +43,6 @@ export interface CanvasFrame {
   /** Whether the render target keeps colours linear, `Viewport.use_hdr_2d`. */
   readonly usesLinearColors?: boolean;
 }
-
-/** `CANVAS_FLAGS_CONVERT_ATTRIBUTES_TO_LINEAR` (`canvas_uniforms_inc.glsl:114`). */
-const CONVERT_ATTRIBUTES_TO_LINEAR = 1 << 0;
-
-/** The instance name of Godot's `CanvasData` block (canvas_uniforms_inc.glsl:118). */
-export const CANVAS_DATA = 'canvas_data';
 
 /** The `CanvasData` values of one frame, changed in place: one write reaches every draw bound to it. */
 export interface CanvasDataBlock {
@@ -93,7 +91,7 @@ export function writeCanvasData(block: CanvasDataBlock, frame: CanvasFrame): voi
   writeViewport(block, frame);
   block.time = frame.time;
   block.usesPixelSnap = frame.snapVerticesToPixel;
-  block.flags = usesLinearColors ? CONVERT_ATTRIBUTES_TO_LINEAR : 0;
+  block.flags = usesLinearColors ? CANVAS_FLAGS_CONVERT_ATTRIBUTES_TO_LINEAR : 0;
 }
 
 /** Scratch of `canvasTransformInViewport`, overwritten by the next write. */
@@ -176,42 +174,42 @@ function writeViewport(block: CanvasDataBlock, { width, height, viewport }: Canv
 /** Each member of `CanvasData` past the lights, by where Godot writes it. */
 export const CANVAS_BINDINGS: readonly Binding<CanvasDataBlock>[] = [
   {
-    uniform: `${CANVAS_DATA}.canvas_transform`,
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.canvas_transform`,
     godot: 'renderer_canvas_render_rd.cpp:683',
     value: (block) => block.canvasTransform,
   },
   {
-    uniform: `${CANVAS_DATA}.screen_transform`,
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.screen_transform`,
     godot: 'renderer_canvas_render_rd.cpp:679-682',
     value: (block) => block.screenTransform,
   },
   {
-    uniform: `${CANVAS_DATA}.canvas_normal_transform`,
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.canvas_normal_transform`,
     godot: 'renderer_canvas_render_rd.cpp:685-689',
     value: (block) => block.canvasNormalTransform,
   },
   {
-    uniform: `${CANVAS_DATA}.canvas_modulation`,
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.canvas_modulation`,
     godot: 'renderer_canvas_render_rd.cpp:691-698',
     value: (block) => block.canvasModulation,
   },
   {
-    uniform: `${CANVAS_DATA}.screen_pixel_size`,
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.screen_pixel_size`,
     godot: 'renderer_canvas_render_rd.cpp:700-702',
     value: (block) => block.screenPixelSize,
   },
   {
-    uniform: `${CANVAS_DATA}.time`,
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.time`,
     godot: 'renderer_canvas_render_rd.cpp:704',
     value: (block) => block.time,
   },
   {
-    uniform: `${CANVAS_DATA}.use_pixel_snap`,
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.use_pixel_snap`,
     godot: 'renderer_canvas_render_rd.cpp:705',
     value: (block) => block.usesPixelSnap,
   },
   {
-    uniform: `${CANVAS_DATA}.flags`,
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.flags`,
     godot: 'renderer_canvas_render_rd.cpp:729',
     value: (block) => block.flags,
   },

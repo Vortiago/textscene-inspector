@@ -10,18 +10,14 @@ import {
   type Transform3D,
 } from '../../../godot/math/transform3d';
 import { GpuDrawOrder, GpuTransformAlign } from '../../../godot/scene/particles3d';
-import {
-  PARTICLE_FLOATS,
-  readTransformColumn,
-  writeTransformColumn,
-  writeTransformRows,
-} from '../particles3d/particleBuffer';
+import { readTransformColumn, writeTransformColumn, writeTransformRows } from '../particles3d/particleBuffer';
 import type { CameraAxes } from '../particles3d/useCameraAxes';
 import { storedReal as f } from '../../../godot/math/real.js';
 import { dot, normalize, type Float3 } from './float3';
 import { alignColumns, type AlignView, type Columns } from './instanceAlign';
 import { rowsInDrawOrder } from './instanceOrder';
 import type { SettledGpuParticles, TrailLayout } from './settle';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 
 export interface InstanceCopy {
   /** `amount` of the emitter. */
@@ -72,8 +68,11 @@ export function copyInstances(settled: SettledGpuParticles, request: InstanceCop
     const particle = order ? order[slot]! : slot;
     for (let section = 0; section < sections; section++) {
       const row = particle * sections + section;
-      const at = (slot * sections + section) * PARTICLE_FLOATS;
-      copied.set(settled.buffer.subarray(row * PARTICLE_FLOATS, (row + 1) * PARTICLE_FLOATS), at);
+      const at = (slot * sections + section) * PARTICLE_INSTANCE_FLOATS;
+      copied.set(
+        settled.buffer.subarray(row * PARTICLE_INSTANCE_FLOATS, (row + 1) * PARTICLE_INSTANCE_FLOATS),
+        at
+      );
       // Godot hides a row after every turn and move (`particles_copy.glsl:213`): 0 * -inf would be NaN.
       if (isHiddenRow(copied, at)) continue;
       const velocity = velocityAt(settled.velocity, row);
@@ -161,7 +160,7 @@ function depthOf(
   keyRow: number
 ): (particle: number) => number {
   return (particle) => {
-    const at = (particle * sections + keyRow) * PARTICLE_FLOATS;
+    const at = (particle * sections + keyRow) * PARTICLE_INSTANCE_FLOATS;
     return direction[0] * buffer[at + 3]! + direction[1] * buffer[at + 7]! + direction[2] * buffer[at + 11]!;
   };
 }

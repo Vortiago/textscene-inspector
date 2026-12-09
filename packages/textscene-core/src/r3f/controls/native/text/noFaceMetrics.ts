@@ -6,7 +6,8 @@
 import { FixedSizeScaleMode } from '../../../../godot/text/textServerEnums';
 import type { BitmapFont, FillSheet } from '../../../../resources/fonts/font/types';
 import { createBitmapFontMetrics, type BitmapFontMetrics } from './bitmapFontMetrics';
-import { HEX_CODE_BOX_ASCENT, HEX_CODE_BOX_CELLS_HIGH, hexCodeBoxCellPx } from './hexCodeBox';
+import { hexCodeBoxCellPx } from './hexCodeBox';
+import { HEX_CODE_BOX_CELLS_HIGH, HEX_CODE_BOX_ASCENT } from '../../../../godot/text/hexCodeBox';
 
 /** One clear texel: a run samples no glyph from it, and a texture of zero size is not a valid upload. */
 const CLEAR_SHEET: FillSheet = { width: 1, height: 1, data: new Uint8Array(4), rowOffsets: [] };

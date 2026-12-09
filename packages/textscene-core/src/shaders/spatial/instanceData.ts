@@ -1,11 +1,9 @@
 import type * as THREE from 'three';
 import { NO_GI, type InstanceGi } from './lightmaps.js';
-
-/** `InstanceData` (`render_forward_clustered.h:328-338`), in the std430 layout the template reads. */
-const INSTANCE_WORDS = 44;
-
-/** `INSTANCE_FLAGS_NON_UNIFORM_SCALE` (`scene_forward_clustered_inc.glsl:175`). */
-export const NON_UNIFORM_SCALE = 1 << 4;
+import {
+  INSTANCE_DATA_WORDS,
+  INSTANCE_FLAGS_NON_UNIFORM_SCALE,
+} from '../../godot/rendering/forwardClustered.js';
 
 /** `INSTANCE_FLAGS_FADE_SHIFT`: the fade alpha's byte, 255 for an object that does not fade. */
 const FADE_SHIFT = 24;
@@ -29,7 +27,7 @@ export function instanceWords({
   instanceUniforms = -1,
   gi = NO_GI,
 }: DrawnInstance): Uint32Array {
-  const words = new Uint32Array(INSTANCE_WORDS);
+  const words = new Uint32Array(INSTANCE_DATA_WORDS);
   const floats = new Float32Array(words.buffer);
   const transform = transposed3x4(world);
   floats.set(transform, 0);
@@ -60,7 +58,7 @@ export function transposed3x4(matrix: THREE.Matrix4): number[] {
  * @perFrame
  */
 function instanceFlags(world: THREE.Matrix4): number {
-  return ((255 << FADE_SHIFT) | (isNonUniformScale(world) ? NON_UNIFORM_SCALE : 0)) >>> 0;
+  return ((255 << FADE_SHIFT) | (isNonUniformScale(world) ? INSTANCE_FLAGS_NON_UNIFORM_SCALE : 0)) >>> 0;
 }
 
 /** @perFrame */

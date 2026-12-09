@@ -34,19 +34,8 @@ import type { ModifierWorld, PoseModifierReader } from '../../skeleton3d/poseMod
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import { rollAngle } from '../shared/rollAngle.js';
 import type { CopyTransformModifier3DProperties, CopyTransformSetting } from './types.js';
-
-/** `CopyTransformModifier3D::TransformFlag` (`copy_transform_modifier_3d.h:40-42`). */
-const COPY_POSITION = 1;
-const COPY_ROTATION = 2;
-const COPY_SCALE = 4;
-
-/** `CopyTransformModifier3D::AxisFlag` (`copy_transform_modifier_3d.h:47-49`). */
-const AXIS_X = 1;
-const AXIS_Y = 2;
-const AXIS_Z = 4;
-
-/** `BoneConstraint3D::ReferenceType` (`bone_constraint_3d.h:39-42`). */
-const REFERENCE_NODE = 1;
+import { ReferenceType } from '../../../../godot/scene/boneConstraint3d.js';
+import { AxisFlag, TransformFlag } from '../../../../godot/scene/copyTransformModifier3d.js';
 
 /** The three world axes, indexed as `1 << i` selects an `AxisFlag` bit. */
 const AXIS_VECTORS: readonly Vector3[] = [
@@ -71,7 +60,7 @@ readCopyTransformModifier.nodeTargets = (node) => {
   const { active, settings } = node.properties as CopyTransformModifier3DProperties;
   return active
     ? settings
-        .filter((setting) => setting.referenceType === REFERENCE_NODE && setting.referenceNode)
+        .filter((setting) => setting.referenceType === ReferenceType.NODE && setting.referenceNode)
         .map((setting) => setting.referenceNode)
     : [];
 };
@@ -81,7 +70,7 @@ function editWithSetting(poses: BonePoses, world: ModifierWorld, setting: CopyTr
   if (!(setting.amount > 0)) return;
   const applyBone = boneOf(poses, setting.applyBoneName, setting.applyBone);
   if (applyBone < 0) return;
-  if (setting.referenceType === REFERENCE_NODE) {
+  if (setting.referenceType === ReferenceType.NODE) {
     const destination = referenceNodeTransform(poses, world, setting, applyBone);
     if (destination) copyOnto(poses, setting, applyBone, destination);
     return;
@@ -161,9 +150,9 @@ function copyOnto(
   const placed = placedOnApplyBone(poses, setting, applyBone, { position, rotation, scale });
   const blended = interpolateTransform3D(poses.pose(applyBone), placed, setting.amount);
   const { rotation: blendedRotation, scale: blendedScale } = decomposeTransform3D(blended);
-  if (setting.copyFlags & COPY_POSITION) poses.setPosePosition(applyBone, blended.origin);
-  if (setting.copyFlags & COPY_ROTATION) poses.setPoseRotation(applyBone, blendedRotation);
-  if (setting.copyFlags & COPY_SCALE) poses.setPoseScale(applyBone, blendedScale);
+  if (setting.copyFlags & TransformFlag.POSITION) poses.setPosePosition(applyBone, blended.origin);
+  if (setting.copyFlags & TransformFlag.ROTATION) poses.setPoseRotation(applyBone, blendedRotation);
+  if (setting.copyFlags & TransformFlag.SCALE) poses.setPoseScale(applyBone, blendedScale);
 }
 
 /** The rotation kept by the enabled axes (`copy_transform_modifier_3d.cpp:411-451`). */
@@ -171,17 +160,17 @@ function maskedRotation(rotation: Quaternion, axisFlags: number): Quaternion {
   switch (axisFlags) {
     case 0:
       return QUATERNION_IDENTITY;
-    case AXIS_X:
-    case AXIS_Y:
-    case AXIS_Z: {
+    case AxisFlag.X:
+    case AxisFlag.Y:
+    case AxisFlag.Z: {
       const axis = AXIS_VECTORS[Math.log2(axisFlags)]!;
       return quaternionFromAxisAngle(axis, rollAngle(rotation, axis));
     }
-    case AXIS_X | AXIS_Y:
+    case AxisFlag.X | AxisFlag.Y:
       return withoutRoll(rotation, AXIS_VECTORS[2]!);
-    case AXIS_Y | AXIS_Z:
+    case AxisFlag.Y | AxisFlag.Z:
       return withoutRoll(rotation, AXIS_VECTORS[0]!);
-    case AXIS_Z | AXIS_X:
+    case AxisFlag.Z | AxisFlag.X:
       return withoutRoll(rotation, AXIS_VECTORS[1]!);
     default:
       return rotation;
@@ -210,7 +199,7 @@ function placedOnApplyBone(
   { position, rotation, scale }: MaskedParts
 ): Transform3D {
   // A reference node is never relative (`is_relative`, `copy_transform_modifier_3d.h:61-66`).
-  const isRelative = setting.relative && setting.referenceType !== REFERENCE_NODE;
+  const isRelative = setting.relative && setting.referenceType !== ReferenceType.NODE;
   const base = setting.additive
     ? {
         position: poses.posePosition(applyBone),

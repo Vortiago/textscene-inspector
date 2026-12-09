@@ -4,6 +4,7 @@
  * skeleton makes of them. THREE-free, so the parser, the scene pass and the tests all read it.
  */
 
+import { MESH_MISSING_BONE_BIND_MATRIX } from '../../../godot/rendering/meshStorage.js';
 import {
   affineInverseTransform3D,
   decomposeTransform3D,
@@ -69,17 +70,6 @@ export interface SkinBinding {
   bone: number;
   pose: Transform3D;
 }
-
-/**
- * The matrix of a bind whose bone the skeleton lacks: Godot skips it (`skeleton_3d.cpp:401`) and the
- * zeroed bone buffer keeps zeros (`mesh_storage.cpp:2358`), which collapse the vertices bound to it.
- */
-const COLLAPSED_BIND_MATRIX: Transform3D = {
-  basis_x: { x: 0, y: 0, z: 0 },
-  basis_y: { x: 0, y: 0, z: 0 },
-  basis_z: { x: 0, y: 0, z: 0 },
-  origin: { x: 0, y: 0, z: 0 },
-};
 
 /** The poses a clip writes to a skeleton, by bone name. */
 export type AnimatedPose = ReadonlyMap<string, BonePose>;
@@ -436,7 +426,7 @@ export class BonePoses {
     const globals = this.globals();
     return bindings.map(({ bone, pose }) => {
       const global = globals[bone];
-      return global ? multiplyTransform3D(global, pose) : COLLAPSED_BIND_MATRIX;
+      return global ? multiplyTransform3D(global, pose) : MESH_MISSING_BONE_BIND_MATRIX;
     });
   }
 

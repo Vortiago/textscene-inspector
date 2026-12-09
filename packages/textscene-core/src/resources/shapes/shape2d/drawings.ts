@@ -20,6 +20,7 @@ import type { SeparationRayShape2DProperties } from '../separationrayshape2d/typ
 import type { WorldBoundaryShape2DProperties } from '../worldboundaryshape2d/types';
 import type { ShapeCommand, ShapeDrawing } from './drawing';
 import { capsulePoints, circlePoints, rectanglePoints } from './outlines';
+import { WORLD_BOUNDARY_SHAPE_2D_SOLID_HALF_LENGTH } from '../../../godot/scene/worldBoundaryShape.js';
 
 /** A polygon, and with `debug/shapes/collision/draw_2d_outlines` (default on, `scene_tree.cpp:2035`) its outline. */
 function filledWithOutline(points: readonly Vector2[]): ShapeDrawing {
@@ -73,8 +74,6 @@ export function concavePolygonDrawing({ segments }: ConcavePolygonShape2DPropert
   );
 }
 
-/** The half length of the boundary line that fades out past it (`world_boundary_shape_2d.cpp:95-98`). */
-const BOUNDARY_SOLID_HALF = 60;
 const BOUNDARY_FADE_HALF = 100;
 const BOUNDARY_LINE_WIDTH = 3;
 
@@ -87,8 +86,8 @@ export function worldBoundaryDrawing({ normal, distance }: WorldBoundaryShape2DP
     kind: 'stroke',
     points: [
       at(BOUNDARY_FADE_HALF),
-      at(BOUNDARY_SOLID_HALF),
-      at(-BOUNDARY_SOLID_HALF),
+      at(WORLD_BOUNDARY_SHAPE_2D_SOLID_HALF_LENGTH),
+      at(-WORLD_BOUNDARY_SHAPE_2D_SOLID_HALF_LENGTH),
       at(-BOUNDARY_FADE_HALF),
     ],
     width: BOUNDARY_LINE_WIDTH,

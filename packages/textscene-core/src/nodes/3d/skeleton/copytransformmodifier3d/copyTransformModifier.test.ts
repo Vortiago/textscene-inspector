@@ -21,17 +21,12 @@ import { newConstraintSetting } from '../boneconstraint3d/settings';
 import { readCopyTransformModifier } from './copyTransformModifier';
 import './index';
 import type { CopyTransformModifier3DProperties, CopyTransformSetting } from './types';
+import { AxisFlag, TransformFlag } from '../../../../godot/scene/copyTransformModifier3d.js';
 
 const UP = { x: 0, y: 1, z: 0 };
 const ONE = { x: 1, y: 1, z: 1 };
 const DOWN = { x: 0, y: -0.2, z: 0 };
 const FORWARD = { x: 0, y: 0, z: 1 };
-const COPY_POSITION = 1;
-const COPY_ROTATION = 2;
-const COPY_SCALE = 4;
-const AXIS_X = 1;
-const AXIS_Y = 2;
-const AXIS_Z = 4;
 
 function translation(x: number, y: number, z: number): Transform3D {
   return { ...identityTransform3D(), origin: { x, y, z } };
@@ -116,7 +111,7 @@ const OFF_AXIS_B2: Partial<Bone> = { rotation: quaternionFromAxisAngle({ x: 0.3,
 
 describe('readCopyTransformModifier', () => {
   it('copies the rotation of the reference bone onto the apply bone, and nothing else', () => {
-    const poses = edited(chain(), [setting({ copyFlags: COPY_ROTATION })]);
+    const poses = edited(chain(), [setting({ copyFlags: TransformFlag.ROTATION })]);
 
     expectRotation(poses.poseRotation(4), [0, 0, 0.50000024, 0.86602527]);
     expectVector(poses.posePosition(4), [0, -0.2, 0]);
@@ -126,7 +121,7 @@ describe('readCopyTransformModifier', () => {
 
   it('copies the position alone when the position flag is the only one', () => {
     const poses = edited(chain({ 2: { position: { x: 0.1, y: -0.25, z: 0.05 } } }), [
-      setting({ copyFlags: COPY_POSITION }),
+      setting({ copyFlags: TransformFlag.POSITION }),
     ]);
 
     expectVector(poses.posePosition(4), [0.1, -0.25, 0.05]);
@@ -135,7 +130,7 @@ describe('readCopyTransformModifier', () => {
 
   it('copies the scale alone when the scale flag is the only one', () => {
     const poses = edited(chain({ 2: { scale: { x: 1.5, y: 0.8, z: 1.2 } } }), [
-      setting({ copyFlags: COPY_SCALE }),
+      setting({ copyFlags: TransformFlag.SCALE }),
     ]);
 
     expectVector(poses.poseScale(4), [1.5000001, 0.8, 1.2]);
@@ -145,7 +140,7 @@ describe('readCopyTransformModifier', () => {
 
   it('adds the copy to the pose of the apply bone when additive (`:476-480`)', () => {
     const poses = edited(chain({ 4: { rotation: quaternionFromAxisAngle(UP, 0.5) } }), [
-      setting({ copyFlags: COPY_ROTATION, additive: true }),
+      setting({ copyFlags: TransformFlag.ROTATION, additive: true }),
     ]);
 
     expectRotation(poses.poseRotation(4), [0.12370204, 0.21425809, 0.48445645, 0.8391026]);
@@ -183,14 +178,16 @@ describe('readCopyTransformModifier', () => {
 
   describe('axis masks (`:411-451`)', () => {
     const copiedRotation = (axisFlags: number): Quaternion =>
-      edited(chain({ 2: OFF_AXIS_B2 }), [setting({ copyFlags: COPY_ROTATION, axisFlags })]).poseRotation(4);
+      edited(chain({ 2: OFF_AXIS_B2 }), [
+        setting({ copyFlags: TransformFlag.ROTATION, axisFlags }),
+      ]).poseRotation(4);
 
     it.each([
-      ['X alone keeps the roll about X', AXIS_X, [0.18267268, 0, 0, 0.9831738]],
-      ['Z alone keeps the roll about Z', AXIS_Z, [0, 0, 0.4439591, 0.89604706]],
-      ['X and Y drop the roll about Z', AXIS_X | AXIS_Y, [0.024728386, 0.30687606, 0, 0.9514282]],
-      ['Y and Z drop the roll about X', AXIS_Y | AXIS_Z, [0, 0.18239482, 0.4635128, 0.8671148]],
-      ['Z and X drop the roll about Y', AXIS_Z | AXIS_X, [0.2762568, 0, 0.35663673, 0.8924643]],
+      ['X alone keeps the roll about X', AxisFlag.X, [0.18267268, 0, 0, 0.9831738]],
+      ['Z alone keeps the roll about Z', AxisFlag.Z, [0, 0, 0.4439591, 0.89604706]],
+      ['X and Y drop the roll about Z', AxisFlag.X | AxisFlag.Y, [0.024728386, 0.30687606, 0, 0.9514282]],
+      ['Y and Z drop the roll about X', AxisFlag.Y | AxisFlag.Z, [0, 0.18239482, 0.4635128, 0.8671148]],
+      ['Z and X drop the roll about Y', AxisFlag.Z | AxisFlag.X, [0.2762568, 0, 0.35663673, 0.8924643]],
       ['no axis leaves the identity', 0, [0, 0, 0, 1]],
     ] as const)('%s', (_name, axisFlags, expected) => {
       expectRotation(copiedRotation(axisFlags), [...expected]);
@@ -199,7 +196,7 @@ describe('readCopyTransformModifier', () => {
 
   it('inverts the enabled axes of position, rotation and scale (`:454-461`)', () => {
     const poses = edited(chain({ 2: { ...POSED_B2, ...OFF_AXIS_B2 } }), [
-      setting({ invertFlags: AXIS_X | AXIS_Z }),
+      setting({ invertFlags: AxisFlag.X | AxisFlag.Z }),
     ]);
 
     expectVector(poses.posePosition(4), [-0.1, -0.25, -0.05]);
@@ -209,7 +206,7 @@ describe('readCopyTransformModifier', () => {
 
   it('inverts an axis only while that axis is enabled', () => {
     const poses = edited(chain({ 2: POSED_B2 }), [
-      setting({ axisFlags: AXIS_X | AXIS_Z, invertFlags: AXIS_Y }),
+      setting({ axisFlags: AxisFlag.X | AxisFlag.Z, invertFlags: AxisFlag.Y }),
     ]);
 
     expectVector(poses.posePosition(4), [0.1, -0.2, 0.05]);
@@ -244,7 +241,7 @@ describe('readCopyTransformModifier', () => {
         applyBone: 4,
         referenceBoneName: '',
         referenceBone: 2,
-        copyFlags: COPY_ROTATION,
+        copyFlags: TransformFlag.ROTATION,
       }),
     ]);
 
@@ -252,7 +249,7 @@ describe('readCopyTransformModifier', () => {
   });
 
   it('lets a bone name win over a bone index (`:284-298`)', () => {
-    const poses = edited(chain(), [setting({ applyBone: 5, copyFlags: COPY_ROTATION })]);
+    const poses = edited(chain(), [setting({ applyBone: 5, copyFlags: TransformFlag.ROTATION })]);
 
     expectRotation(poses.poseRotation(4), [0, 0, 0.50000024, 0.86602527]);
     expectRotation(poses.poseRotation(5), [0, 0, 0, 1]);
@@ -260,8 +257,8 @@ describe('readCopyTransformModifier', () => {
 
   it('runs the settings in order, so a later one reads what an earlier one wrote', () => {
     const poses = edited(chain(), [
-      setting({ copyFlags: COPY_ROTATION }),
-      setting({ applyBoneName: 'b5', referenceBoneName: 'b4', copyFlags: COPY_ROTATION }),
+      setting({ copyFlags: TransformFlag.ROTATION }),
+      setting({ applyBoneName: 'b5', referenceBoneName: 'b4', copyFlags: TransformFlag.ROTATION }),
     ]);
 
     expectRotation(poses.poseRotation(5), [0, 0, 0.50000024, 0.86602527]);

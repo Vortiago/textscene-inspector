@@ -13,9 +13,11 @@
 import { lerpColor, type Rgba } from '../../../../godot/math/math';
 import type { Vector2 } from '../../../../godot/math/vector';
 import type { GeometryBuffers } from '../../../../godot/rendering/canvasPolyline.js';
+import {
+  GRAPH_EDIT_CONNECTION_FADE_BAND_PX,
+  GRAPH_EDIT_SHADER_LINE_PADDING_PX,
+} from '../../../../godot/scene/graphEdit.js';
 
-/** The numerator `1.5` of `fake_aa_width` and `rim_width` (`graph_edit.cpp:232-233`). */
-const FADE_BAND_PX = 1.5;
 const RIM_BAND_PX = 1.5;
 /**
  * Six cross-section vertices per sample point: two each for the outer fade, the rim and the core.
@@ -24,15 +26,12 @@ const RIM_BAND_PX = 1.5;
  */
 const RINGS_PER_POINT = 6;
 
-/** The 4 px that `_get_shader_line_width` adds to every stroke (`graph_edit.cpp:2633`). */
-const SHADER_LINE_PADDING_PX = 4;
-
 /**
  * `_get_shader_line_width` (`graph_edit.cpp:2632-2634`): `lines_thickness * base_scale + 4.0`.
  * `baseScale` is the theme's default base scale, unrounded.
  */
 export function shaderLineWidth(thickness: number, baseScale: number): number {
-  return thickness * baseScale + SHADER_LINE_PADDING_PX;
+  return thickness * baseScale + GRAPH_EDIT_SHADER_LINE_PADDING_PX;
 }
 
 /**
@@ -52,8 +51,8 @@ export function connectionStrokeGeometry(
   if (n < 2) return { positions: [], indices: [], colors: [] };
 
   const halfWidth = lineWidth / 2;
-  const coreEdge = Math.max(0, halfWidth - RIM_BAND_PX - FADE_BAND_PX);
-  const rimEdge = Math.max(coreEdge, halfWidth - FADE_BAND_PX);
+  const coreEdge = Math.max(0, halfWidth - RIM_BAND_PX - GRAPH_EDIT_CONNECTION_FADE_BAND_PX);
+  const rimEdge = Math.max(coreEdge, halfWidth - GRAPH_EDIT_CONNECTION_FADE_BAND_PX);
   const outerEdge = halfWidth;
   const ringOffsets = [-outerEdge, -rimEdge, -coreEdge, coreEdge, rimEdge, outerEdge];
 

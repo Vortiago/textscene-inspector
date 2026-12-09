@@ -9,7 +9,6 @@ import { shapeText } from '../../../../r3f/controls/native/text/textLayout';
 import { visualChars } from '../../../../r3f/controls/native/text/textLayout.testkit';
 import { AutowrapMode, VisibleCharactersBehavior } from '../../../../godot/text/textServerEnums';
 import type { StyledTextRun } from './nativeSolver';
-import { IMAGE_OBJECT_CHAR } from './bbcode';
 import {
   countedCharacters,
   countedLayoutForReveal,
@@ -18,6 +17,7 @@ import {
   truncateRunsToCharacters,
   type RichTextReveal,
 } from './visibleCharacters';
+import { RICH_TEXT_LABEL_OBJECT_CHAR } from '../../../../godot/scene/richTextLabel';
 
 const { VC_CHARS_BEFORE_SHAPING, VC_CHARS_AFTER_SHAPING, VC_GLYPHS_AUTO, VC_GLYPHS_LTR, VC_GLYPHS_RTL } =
   VisibleCharactersBehavior;
@@ -221,8 +221,8 @@ describe('truncateRunsToCharacters (:668-671)', () => {
 
   it('keeps an image placeholder, which is one character', () => {
     expect(
-      truncateRunsToCharacters([run('a'), run(IMAGE_OBJECT_CHAR), run('b')], 2).map((r) => r.text)
-    ).toEqual(['a', IMAGE_OBJECT_CHAR]);
+      truncateRunsToCharacters([run('a'), run(RICH_TEXT_LABEL_OBJECT_CHAR), run('b')], 2).map((r) => r.text)
+    ).toEqual(['a', RICH_TEXT_LABEL_OBJECT_CHAR]);
   });
 
   it('counts no character for an implicit break, and leaves one after the budget out', () => {

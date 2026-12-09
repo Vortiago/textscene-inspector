@@ -10,7 +10,8 @@ import { useGizmoDrawn } from '../../../../r3f/hooks/useGizmoState';
 import { useNodeResource } from '../../../../resources/reading';
 import { SHAPE_3D } from '../../../../resources/shapes/shape3d';
 import { ShapeCastGizmo } from './ShapeCastGizmo';
-import { DEFAULT_ENABLED, DEFAULT_TARGET_POSITION } from './types';
+import { DEFAULT_TARGET_POSITION } from '../../shared/castTarget';
+import { CAST_3D_DEFAULT_ENABLED } from '../../../../godot/scene/rayCast3d.js';
 import type { ShapeCast3DProperties } from './types';
 
 export function ShapeCast3D({ node, children }: NodeComponentProps) {
@@ -24,7 +25,7 @@ export function ShapeCast3D({ node, children }: NodeComponentProps) {
           target={props.target_position ?? DEFAULT_TARGET_POSITION}
           shape={shape}
           customColor={props.debug_shape_custom_color}
-          enabled={props.enabled ?? DEFAULT_ENABLED}
+          enabled={props.enabled ?? CAST_3D_DEFAULT_ENABLED}
         />
       )}
       {children}

@@ -7,14 +7,9 @@
 import * as THREE from 'three';
 import { copyDrawnPrimitive } from '../../resources/meshes/godotSurface';
 import type { MultiMeshInstance } from '../../resources/meshes/multimesh';
-import {
-  FLIPBOOK_CUSTOM_Z,
-  cellPosition,
-  cellUv,
-  flipbookCell,
-  type ParticlesFlipbook,
-} from '../particlesFlipbook';
+import { cellPosition, cellUv, flipbookCell, type ParticlesFlipbook } from '../particlesFlipbook';
 import { canvasPositions } from './canvasMeshGeometry';
+import { CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z } from '../../godot/scene/canvasItemMaterial';
 
 /** The one instance of a mesh a MeshInstance2D draws: untransformed, uncoloured, with no custom data. */
 export const MESH_INSTANCE: MultiMeshInstance = {
@@ -51,7 +46,7 @@ export function canvasInstancesGeometry(
 
   instances.forEach((instance, i) => {
     const { transform, color, customData } = instance;
-    const cell = flipbookCell(flipbook, customData?.[FLIPBOOK_CUSTOM_Z] ?? 0);
+    const cell = flipbookCell(flipbook, customData?.[CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z] ?? 0);
     for (let v = 0; v < vertexCount; v++) {
       const at = i * vertexCount + v;
       // Godot's y runs down, and the canvas geometry has already turned it up for the world.

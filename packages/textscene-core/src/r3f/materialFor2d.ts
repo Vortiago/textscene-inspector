@@ -4,6 +4,7 @@
  * here: the blend and opaque prepass of each pass, the shadow membership, the side and the sampler.
  */
 
+import { SPRITE_3D_MATERIAL_METALLIC, SPRITE_3D_MATERIAL_ROUGHNESS } from '../godot/scene/sprite3d.js';
 import * as THREE from 'three';
 import type { AlphaCutMode } from '../godot/rendering/materials/alphaCut';
 import type { TextureFilter } from '../godot/rendering/materials/textureFilter';
@@ -14,11 +15,11 @@ import { godotTextureFilterState, type TextureFilterState } from '../resources/t
 import type { PassBlend } from './materials/surfaceBlend';
 import type { EnumValue } from '../godot/classdb/enumNames.js';
 
-/**
- * The PBR uniforms Sprite3D and Label3D set on their material (`sprite_3d.cpp:721-722`,
- * `label_3d.cpp:372-373`), which only a shaded surface reads.
- */
-const SHADED_SCALARS = { metalness: 0, roughness: 1 } as const;
+/** The PBR uniforms Sprite3D and Label3D set on their material, which only a shaded surface reads. */
+const SHADED_SCALARS = {
+  metalness: SPRITE_3D_MATERIAL_METALLIC,
+  roughness: SPRITE_3D_MATERIAL_ROUGHNESS,
+} as const;
 
 /** What a lit surface's `MeshStandardMaterial` takes. Absent, the surface draws unlit. */
 export type SurfaceShading = typeof SHADED_SCALARS;

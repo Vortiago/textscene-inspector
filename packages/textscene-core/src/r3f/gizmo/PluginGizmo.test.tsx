@@ -1,11 +1,11 @@
 /** The gate of a Godot gizmo-plugin gizmo: when it draws, and the look it hands to its parts. */
+import { EDITOR_GIZMO_INSTANTIATED_COLOR } from '../../godot/editors/editorSettings.js';
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { GizmoLine } from '../components/GizmoLine';
 import { GizmoScene, lineMaterials } from '../testing/GizmoScene';
 import { godotColorToLinear } from '../godotColor';
 import type { GizmoDrawnFor } from '../hooks/useGizmoState';
-import { INSTANTIATED_GIZMO_COLOUR } from './gizmoVariant';
 import { PluginGizmo, SelectedOnly } from './PluginGizmo';
 
 const SEGMENT = new Float32Array([0, 0, 0, 0, 0, 1]);
@@ -64,8 +64,8 @@ describe('PluginGizmo', () => {
       await render({ drawnFor: 'every-node', selectedPath: 'Node', instantiated: true })
     );
     expect([material!.color.toArray(), material!.opacity]).toEqual([
-      godotColorToLinear(INSTANTIATED_GIZMO_COLOUR).toArray(),
-      INSTANTIATED_GIZMO_COLOUR.a,
+      godotColorToLinear(EDITOR_GIZMO_INSTANTIATED_COLOR).toArray(),
+      EDITOR_GIZMO_INSTANTIATED_COLOR.a,
     ]);
   });
 

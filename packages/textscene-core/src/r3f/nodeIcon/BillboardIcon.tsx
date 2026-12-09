@@ -17,11 +17,9 @@ import type { EditorIconRegistration } from './editorIconRegistration';
 import { editorIconTexture } from './editorIconTexture';
 import { iconAppearance } from './iconAppearance';
 import { iconWorldMatrix } from './iconWorldMatrix';
+import { NODE_3D_EDITOR_ICON_ALPHA_SCISSOR } from '../../godot/editors/gizmoPlugins.js';
 
 const ICON_HALF_SIZE = 0.05;
-
-/** The scissor of the icon material (`node_3d_editor_gizmos.cpp:974-975`). */
-const ALPHA_SCISSOR = 0.1;
 
 /** `Vector3(-s, s, 0)` and its three corners, with the UV from the top left (`:338-351`). */
 const ICON_QUAD = releasedOnUnmount(new THREE.PlaneGeometry(2 * ICON_HALF_SIZE, 2 * ICON_HALF_SIZE));
@@ -53,7 +51,7 @@ export function BillboardIcon({ node, registration }: BillboardIconProps) {
           map: editorIconTexture(icon),
           color,
           opacity,
-          alphaTest: ALPHA_SCISSOR,
+          alphaTest: NODE_3D_EDITOR_ICON_ALPHA_SCISSOR,
           fog: false,
           side: THREE.DoubleSide,
         },

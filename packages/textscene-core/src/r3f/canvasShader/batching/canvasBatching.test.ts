@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CANVAS_SHADER } from '../../../shaders/canvas/defaultCanvasShader';
 import { CanvasTextureBinding, GODOT_CANVAS_TEXTURE_STATE } from '../../../shaders/canvas/canvasTexture';
 import { transpileCanvasItem } from '../../../shaders/canvas/transpileCanvas';
 import { quadBatchGeometry } from '../../../shaders/canvas/canvasRect';
@@ -9,6 +8,7 @@ import { createCanvasFrameSteps, runCanvasFrame } from '../../world2D/canvasFram
 import { joinBatches } from './canvasBatching';
 import type { BatchMember } from './batchMember';
 import { drawableLocalBox, type Drawable } from '../../drawable';
+import { DEFAULT_CANVAS_SHADER } from '../../../godot/rendering/defaultCanvasShader';
 
 const sprite = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 const NO_MATERIAL = {};

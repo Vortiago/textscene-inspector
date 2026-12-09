@@ -9,6 +9,7 @@ import type { ProgramInjection } from '../materialProgramInputs';
 import { recordedUniform } from '../materials/recordedOnMaterial';
 import { roughnessChannelUniform } from '../materials/godotMetallicRoughnessChannels';
 import { editedProgram } from '../shaderPatch/chunkPatch';
+import { BASE_MATERIAL_3D_DEFAULTS } from '../../godot/scene/baseMaterial3D';
 
 /** The uniforms the injection reads. The channel is the lit programs' own. */
 const UNSHADED_ROUGHNESS_UNIFORM = {
@@ -18,9 +19,6 @@ const UNSHADED_ROUGHNESS_UNIFORM = {
 
 /** The `userData` key the roughness is recorded under. */
 const ROUGHNESS_KEY = UNSHADED_ROUGHNESS_UNIFORM.roughness;
-
-/** Godot's default `roughness` (`material.cpp:3942`), which the prepass writes without the injection. */
-export const DEFAULT_ROUGHNESS = 1;
 
 /** The line of the prepass's unlit output (`prepassChunk.ts`) that the injection replaces. */
 export const UNLIT_DEFAULT_ROUGHNESS = 'float godotUnlitRoughness = 1.0;';
@@ -46,7 +44,11 @@ export const UNSHADED_ROUGHNESS: ProgramInjection = {
   cacheKey: 'godot-unshaded-roughness',
   onBeforeCompile(shader) {
     Object.assign(shader.uniforms, {
-      [UNSHADED_ROUGHNESS_UNIFORM.roughness]: recordedUniform(this, ROUGHNESS_KEY, DEFAULT_ROUGHNESS),
+      [UNSHADED_ROUGHNESS_UNIFORM.roughness]: recordedUniform(
+        this,
+        ROUGHNESS_KEY,
+        BASE_MATERIAL_3D_DEFAULTS.roughness
+      ),
       [UNSHADED_ROUGHNESS_UNIFORM.channel]: roughnessChannelUniform(this),
     });
     editedProgram(

@@ -123,3 +123,6 @@ export const FILE_DIALOG_ICON_SIZE: Readonly<{ x: number; y: number }> = { x: 16
 
 /** `favorite_list` and `recent_list` floor their width at `128 * get_theme_default_base_scale()` (`file_dialog.cpp:261-262`). */
 export const FILE_DIALOG_SIDE_LIST_MINIMUM_WIDTH = 128;
+
+/** The OK text once a folder is selected (`file_dialog.cpp:648-653`). */
+export const FILE_DIALOG_SELECT_FOLDER_TEXT = 'Select This Folder';

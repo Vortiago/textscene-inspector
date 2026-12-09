@@ -4,6 +4,7 @@
  * selection and instance state, unlike the SpringArm3D line in NodeDispatcher.instantiatedGizmos.
  */
 
+import { EDITOR_GIZMO_INSTANTIATED_COLOR } from '../godot/editors/editorSettings.js';
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { NodeDispatcher } from './NodeDispatcher';
@@ -12,7 +13,7 @@ import { lineMaterials, lineOpacities } from './testing/GizmoScene';
 import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
 import { TscnParser } from '../parser/TscnParser';
 import { godotColorToLinear } from './godotColor';
-import { INSTANTIATED_GIZMO_COLOUR, gizmoAlpha } from './gizmo/gizmoVariant';
+import { gizmoAlpha } from './gizmo/gizmoVariant';
 import { DEFAULT_COLLISION_DEBUG_COLOR } from '../nodes/physics/shared/debugColor';
 
 import './nodes/index';
@@ -101,7 +102,7 @@ describe('NodeDispatcher: cast gizmos of instanced nodes', () => {
     const renderer = await renderRoot(extra);
     const materials = lineMaterials(renderer);
     const sleepy = materials[materials.length - 1]!;
-    expect(sleepy.opacity).toBe(gizmoAlpha('unselected', INSTANTIATED_GIZMO_COLOUR.a));
-    expect(sleepy.color.toArray()).toEqual(godotColorToLinear(INSTANTIATED_GIZMO_COLOUR).toArray());
+    expect(sleepy.opacity).toBe(gizmoAlpha('unselected', EDITOR_GIZMO_INSTANTIATED_COLOR.a));
+    expect(sleepy.color.toArray()).toEqual(godotColorToLinear(EDITOR_GIZMO_INSTANTIATED_COLOR).toArray());
   });
 });
