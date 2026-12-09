@@ -85,10 +85,11 @@ export class RowStore {
     return region;
   }
 
-  /** Writes a region's words from its first row, and moves the regions after it when it grows. */
-  write(region: RowRegion, words: Uint32Array): void {
+  /** Writes a region's words from its first row, moving later regions as it grows. False for no change. */
+  write(region: RowRegion, words: Uint32Array): boolean {
     // Never shrinks: draws of other lengths in one render would each lay out and drop the uploaded texture.
     const rows = Math.max(region.rows, Math.ceil(words.length / ROW_WORDS));
+    if (this.hasWriter && rows === region.rows && this.holds(region, words)) return false;
     region.words = words;
     this.hasWriter = true;
     this.settle();
@@ -98,6 +99,17 @@ export class RowStore {
       this.layOut();
     }
     this.texture.needsUpdate = true;
+    return true;
+  }
+
+  /** Whether the texture holds `words` at the region's first row, and zeros where its last words ended. */
+  private holds(region: RowRegion, words: Uint32Array): boolean {
+    const data = (this.texture.image as { data: Uint32Array }).data;
+    const start = region.firstRow * ROW_WORDS;
+    for (let index = 0; index < words.length; index++) if (data[start + index] !== words[index]) return false;
+    for (let index = words.length; index < region.words.length; index++)
+      if (data[start + index] !== 0) return false;
+    return true;
   }
 
   /** Writes each drawn object's words: the node handler owns onBeforeRender (`WebGLNodesHandler.js:455`). */
@@ -111,8 +123,8 @@ export class RowStore {
       seenFor = frame.renderId;
       const words = wordsOf(frame.object!, frame);
       if (!words) return;
-      this.write(region, words);
-      if (followsOwnDraw) uploadBetweenDraws(frame.renderer as unknown as THREE.WebGLRenderer, this.texture);
+      if (this.write(region, words) && followsOwnDraw)
+        uploadBetweenDraws(frame.renderer as unknown as THREE.WebGLRenderer, this.texture);
     });
   }
 

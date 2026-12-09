@@ -111,6 +111,24 @@ describe('RowStore', () => {
     sets.mockRestore();
   });
 
+  it('uploads nothing for a write of the words the texture already holds, as each shadow pass draws', () => {
+    const store = new RowStore();
+    const region = store.region();
+    store.write(region, Uint32Array.of(1, 2));
+    const { version } = store.texture;
+    store.write(region, Uint32Array.of(1, 2));
+    expect(store.texture.version).toBe(version);
+  });
+
+  it('uploads a write that only drops words from the end', () => {
+    const store = new RowStore();
+    const region = store.region();
+    store.write(region, Uint32Array.of(1, 2));
+    const { version } = store.texture;
+    store.write(region, Uint32Array.of(1));
+    expect(store.texture.version).toBeGreaterThan(version);
+  });
+
   it('clears the words a shorter write leaves', () => {
     const store = new RowStore();
     const region = store.region();
