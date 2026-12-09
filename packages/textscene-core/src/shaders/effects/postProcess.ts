@@ -14,8 +14,14 @@ import { BokehDof, type DofView } from './bokehDof.js';
 import type { ChainSource } from './effectDispatch.js';
 import { drawGlowLevel, type GlowFirstPass } from './gaussianGlow.js';
 import { LuminanceBuffers, reduceLuminance } from './luminance.js';
-import { glowLevelName, toneMapDraw, type ToneMapDraw, type ToneMapVariant } from './toneMapDraw.js';
-import { toneMapParams, type ToneMapSettings } from './toneMapParams.js';
+import {
+  glowLevelName,
+  toneMapDraw,
+  toneMapVariantKey,
+  type ToneMapDraw,
+  type ToneMapVariant,
+} from './toneMapDraw.js';
+import { toneMapFlags, toneMapParams, type ToneMapSettings } from './toneMapParams.js';
 
 /** The environment's glow (`renderer_scene_render_rd.cpp:575-613`). */
 export interface PostProcessGlow {
@@ -116,7 +122,7 @@ export class PostProcess {
   private glowLevels: THREE.WebGLRenderTarget[] = [];
   /** The auto exposure the luminance last adapted under: a new one sets the luminance outright. */
   private adaptedUnder: PostProcessAutoExposure | null = null;
-  private readonly toneMaps = new Map<string, ToneMapDraw>();
+  private readonly toneMaps = new Map<number, ToneMapDraw>();
   private readonly dof = new BokehDof();
 
   /** Draws `frame` into `target`, the canvas for null. `timeStep` is the seconds since the last frame. */
@@ -217,13 +223,6 @@ export class PostProcess {
     glowSize: [number, number] | undefined
   ): void {
     const { glow, colorCorrection, adjustments } = settings;
-    const draw = this.toneMapFor({
-      usesBicubicGlow: glow?.usesBicubicUpscale ?? false,
-      usesOneDimensionalLut: colorCorrection?.isOneDimensional ?? false,
-      isOpaque: !settings.keepsAlpha,
-      isFrameTopFirst: frame.isTopFirst,
-      isEncodedOnWrite: isEncodedOnWrite(target),
-    });
     const toneMap: ToneMapSettings = {
       ...(glow &&
         glowSize && {
@@ -249,6 +248,15 @@ export class PostProcess {
       textureSize: [frame.width, frame.height],
       convertsToSrgb: storesSrgb(gl, target),
     };
+    const draw = this.toneMapFor({
+      usesBicubicGlow: glow?.usesBicubicUpscale ?? false,
+      usesOneDimensionalLut: colorCorrection?.isOneDimensional ?? false,
+      isOpaque: !settings.keepsAlpha,
+      isFrameTopFirst: frame.isTopFirst,
+      isEncodedOnWrite: isEncodedOnWrite(target),
+      flags: toneMapFlags(toneMap),
+      toneMapper: toneMap.toneMapper,
+    });
     const values = {
       ...toneMapParams(toneMap),
       source_color: frame.texture,
@@ -296,7 +304,7 @@ export class PostProcess {
   }
 
   private toneMapFor(variant: ToneMapVariant): ToneMapDraw {
-    const key = JSON.stringify(variant);
+    const key = toneMapVariantKey(variant);
     const held = this.toneMaps.get(key);
     if (held) return held;
     const draw = toneMapDraw(variant);

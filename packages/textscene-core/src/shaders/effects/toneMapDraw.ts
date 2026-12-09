@@ -28,6 +28,29 @@ export interface ToneMapVariant {
   readonly isFrameTopFirst: boolean;
   /** Whether the target's SRGB8_ALPHA8 storage encodes on write, so the pass hands it the decode. */
   readonly isEncodedOnWrite: boolean;
+  /** `params.flags`, folded as a literal. */
+  readonly flags: number;
+  /** `params.tonemapper`, folded as a literal. */
+  readonly toneMapper: number;
+}
+
+// Literals, not Godot's push constants: SwiftShader runs each path a uniform flag skips.
+const FLAGS = 'params.flags';
+const TONE_MAPPER = 'params.tonemapper';
+const SPECIALISED_MEMBERS: ReadonlySet<string> = new Set([FLAGS, TONE_MAPPER]);
+
+/**
+ * A number per variant, for the draw cache.
+ * @perFrame
+ */
+export function toneMapVariantKey(variant: ToneMapVariant): number {
+  const switches =
+    Number(variant.usesBicubicGlow) |
+    (Number(variant.usesOneDimensionalLut) << 1) |
+    (Number(variant.isOpaque) << 2) |
+    (Number(variant.isFrameTopFirst) << 3) |
+    (Number(variant.isEncodedOnWrite) << 4);
+  return switches + 32 * (variant.flags + 256 * variant.toneMapper);
 }
 
 /** One draw of `tonemap.glsl`: its triangle, its push constants by `params.member`, and its samplers. */
@@ -54,7 +77,9 @@ const TEMPLATE = 'effects/tonemap.glsl';
 export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   const defines = definesOf(variant);
   const stage = (name: StageName) => ownTemplateStage(TEMPLATE, name, defines);
-  const resources = programResources();
+  const resources = programResources({ specialisedMembers: SPECIALISED_MEMBERS });
+  resources.uniforms.presetSpecialisation(FLAGS, variant.flags);
+  resources.uniforms.presetSpecialisation(TONE_MAPPER, variant.toneMapper);
   levelTexturesOf(placeholderOf('texture2D'), GLOW_LEVELS).forEach((node, level) =>
     resources.textures.set(glowLevelName(level), node)
   );

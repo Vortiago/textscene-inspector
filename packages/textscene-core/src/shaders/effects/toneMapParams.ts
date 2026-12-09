@@ -46,26 +46,29 @@ const FLAG = {
   CONVERT_TO_SRGB: 1 << 6,
 } as const;
 
-/** `TonemapSettings`' glow levels when no glow sets them (`tone_mapper.h:171`). */
-const NO_GLOW_LEVELS = [1, 0.8, 0.4, 0.1, 0, 0, 0];
-
-/** The push constant `tonemapper` fills from `settings` (`tone_mapper.cpp:126-171`), by `params.member`. */
-export function toneMapParams(settings: ToneMapSettings): Record<string, unknown> {
-  const { glow, adjustments, autoExposureScale } = settings;
-  const flags =
-    (adjustments ? FLAG.USE_BCS : 0) |
-    (glow ? FLAG.USE_GLOW : 0) |
-    (autoExposureScale === undefined ? 0 : FLAG.USE_AUTO_EXPOSURE) |
+/** `params.flags` for `settings`, which the pass folds as a literal (`tone_mapper.cpp:126-171`). */
+export function toneMapFlags(settings: ToneMapSettings): number {
+  return (
+    (settings.adjustments ? FLAG.USE_BCS : 0) |
+    (settings.glow ? FLAG.USE_GLOW : 0) |
+    (settings.autoExposureScale === undefined ? 0 : FLAG.USE_AUTO_EXPOSURE) |
     (settings.usesColorCorrection ? FLAG.USE_COLOR_CORRECTION : 0) |
     (settings.usesFxaa ? FLAG.USE_FXAA : 0) |
     (settings.usesDebanding ? FLAG.USE_8_BIT_DEBANDING : 0) |
-    (settings.convertsToSrgb ? FLAG.CONVERT_TO_SRGB : 0);
+    (settings.convertsToSrgb ? FLAG.CONVERT_TO_SRGB : 0)
+  );
+}
+
+/** `TonemapSettings`' glow levels when no glow sets them (`tone_mapper.h:171`). */
+const NO_GLOW_LEVELS = [1, 0.8, 0.4, 0.1, 0, 0, 0];
+
+/** The push constant `tonemapper` fills from `settings` (`tone_mapper.cpp:126-171`), but the literals. */
+export function toneMapParams(settings: ToneMapSettings): Record<string, unknown> {
+  const { glow, adjustments, autoExposureScale } = settings;
   const [width, height] = settings.textureSize;
   return {
     'params.bcs': new THREE.Vector3(...(adjustments ?? [1, 1, 1])),
-    'params.flags': flags,
     'params.pixel_size': new THREE.Vector2(1 / width, 1 / height),
-    'params.tonemapper': settings.toneMapper,
     'params.glow_texture_size': new THREE.Vector2(...(glow?.textureSize ?? [0, 0])),
     'params.glow_intensity': glow?.intensity ?? 0.3,
     'params.glow_map_strength': glow?.mapStrength ?? 0,

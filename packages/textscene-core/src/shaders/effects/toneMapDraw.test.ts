@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
 import { generatedMaterialProgram } from '../generatedShader.testkit.js';
 import { GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
-import { glowLevelName, toneMapDraw } from './toneMapDraw.js';
+import { glowLevelName, toneMapDraw, toneMapVariantKey } from './toneMapDraw.js';
 
 const PLAIN = {
   usesBicubicGlow: false,
@@ -11,6 +11,8 @@ const PLAIN = {
   isOpaque: false,
   isFrameTopFirst: false,
   isEncodedOnWrite: false,
+  flags: 0,
+  toneMapper: 0,
 };
 
 describe('toneMapDraw', () => {
@@ -18,7 +20,7 @@ describe('toneMapDraw', () => {
     const draw = toneMapDraw(PLAIN);
     generatedMaterialProgram(draw.mesh.material);
     expect([...draw.uniforms.keys()]).toEqual(
-      expect.arrayContaining(['params.flags', 'params.tonemapper', 'params.glow_levels', 'params.exposure'])
+      expect.arrayContaining(['params.glow_levels', 'params.exposure'])
     );
     expect([...draw.textures.keys()]).toEqual(
       expect.arrayContaining([
@@ -40,6 +42,25 @@ describe('toneMapDraw', () => {
 
     expect(new Set(glowLevels.map((node) => node?.uuid)).size).toBe(GLOW_LEVELS);
     expect(fragment.match(/textureLod\([^,]+,[^,]+, (?!0\.0 \))[^)]*\)/g)).toBeNull();
+  });
+
+  it('folds the flags and the tone mapper as literals, so a pass compiles only the paths it takes', () => {
+    const draw = toneMapDraw({ ...PLAIN, flags: 0b1010, toneMapper: 3 });
+    const { fragment } = generatedMaterialProgram(draw.mesh.material);
+
+    expect(draw.uniforms.has('params.flags')).toBe(false);
+    expect(draw.uniforms.has('params.tonemapper')).toBe(false);
+    expect(fragment).toMatch(/\b10u\b/);
+  });
+
+  it('keys each variant apart, flags and tone mapper included', () => {
+    const keys = new Set([
+      toneMapVariantKey(PLAIN),
+      toneMapVariantKey({ ...PLAIN, isOpaque: true }),
+      toneMapVariantKey({ ...PLAIN, flags: 1 }),
+      toneMapVariantKey({ ...PLAIN, toneMapper: 1 }),
+    ]);
+    expect(keys.size).toBe(4);
   });
 
   it("names its pass by its template, for the profiler's draw table", () => {
