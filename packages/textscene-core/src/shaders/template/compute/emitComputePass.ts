@@ -3,12 +3,13 @@ import {
   int,
   ivec3,
   outputStruct,
+  float,
+  expression,
   positionGeometry,
-  screenCoordinate,
-  screenSize,
   uint,
   uniform,
   uvec3,
+  vec2,
   vec4,
   vertexIndex,
 } from 'three/tsl';
@@ -140,11 +141,13 @@ function emitTexelPass(pass: ComputePass, target: TexelTarget, given: StageInput
   };
 }
 
+/** Not three's `screenCoordinate`, which flips rows by a size uniform the pass would have to upload. */
+const glFragCoord = expression('gl_FragCoord', 'vec4') as unknown as Vec4;
+
 /** The image texel of the fragment: its place in the layer its atlas tile holds. */
 function ownTexel(node: (name: string) => Node): Node {
-  const column = int(screenCoordinate.x);
-  // Three flips the coordinate by this size (r187 `ScreenNode.js:160`), so this is the fragment's row.
-  const row = int(screenSize.y.sub(screenCoordinate.y));
+  const column = int(glFragCoord.x);
+  const row = int(glFragCoord.y);
   const size = ivec3(node(COMPUTE_IMAGE_SIZE) as unknown as ReturnType<typeof ivec3>);
   const across = int(node(COMPUTE_LAYERS_ACROSS) as unknown as ReturnType<typeof int>);
   const layer = row.div(size.y).mul(across).add(column.div(size.x));
@@ -285,9 +288,8 @@ function pointsOf(place: Node, value: Node): THREE.Mesh<THREE.BufferGeometry, TH
 
 /** The ids of the texel's invocation, rows counted from a target's first, as Godot's image counts them. */
 function invocationIds(groupSize: readonly [number, number, number]): Map<string, Node> {
-  const column = uint(screenCoordinate.x);
-  // Three flips the coordinate by this size (r187 `ScreenNode.js:160`), so this is the fragment's row.
-  const row = uint(screenSize.y.sub(screenCoordinate.y));
+  const column = uint(glFragCoord.x);
+  const row = uint(glFragCoord.y);
   const ids = invocationIdsOf(uvec3(column, row, uint(0)) as unknown as Node, groupSize);
   ids.set(COMPUTE_ENTRY, int(column) as unknown as Node);
   return ids;
@@ -313,7 +315,7 @@ export function passMesh(colour: Node): THREE.Mesh<THREE.BufferGeometry, THREE.M
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(FULL_SCREEN_TRIANGLE, 3));
   const material = new BoundNodeMaterial();
-  material.vertexNode = vec4(positionGeometry.xy, 0, 1) as unknown as Node;
+  material.vertexNode = vec4(triangleCorner(), 0, 1) as unknown as Node;
   material.fragmentNode = colour;
   material.depthTest = false;
   material.depthWrite = false;
@@ -323,3 +325,17 @@ export function passMesh(colour: Node): THREE.Mesh<THREE.BufferGeometry, THREE.M
 }
 
 const FULL_SCREEN_TRIANGLE = new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]);
+
+/** Places the corners of `mesh` from its geometry, for a caller that swaps in a geometry of tiles. */
+export function placeByGeometry(mesh: THREE.Mesh): void {
+  const material = mesh.material as unknown as BoundNodeMaterial;
+  material.vertexNode = vec4(positionGeometry.xy, 0, 1) as unknown as Node;
+}
+
+/** `FULL_SCREEN_TRIANGLE`'s corner from `gl_VertexID`: a program that reads no attribute replays. */
+function triangleCorner() {
+  const index = int(vertexIndex);
+  const x = float(index.bitAnd(1).shiftLeft(2)).sub(1);
+  const y = float(index.bitAnd(2).shiftLeft(1)).sub(1);
+  return vec2(x, y);
+}

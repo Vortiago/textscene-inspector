@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hasNodesHandler } from '../../pipeline/nodeObject.js';
+import { forgetReplayedProgram, isPassMesh, replayPass } from '../../pipeline/passReplay.js';
 import type { ComputeDraw } from './emitComputePass.js';
 
 /** A value a lowered pass reads by its template name: a uniform's, or a texture. */
@@ -21,29 +22,69 @@ export function drawCompute(
   layer = 0,
   mip = 0
 ): void {
+  assertReads(draw, values);
+  drawComputeReading(gl, draw, [values], target, layer, mip);
+}
+
+/** Draws `draw` as `drawCompute` does, from each of `sources` in turn, skipping names it does not read. */
+export function drawComputeReading(
+  gl: THREE.WebGLRenderer,
+  draw: TemplatePass,
+  sources: readonly PassValues[],
+  target: THREE.WebGLRenderTarget | null,
+  layer = 0,
+  mip = 0
+): void {
   const unbound = new Map<{ value: unknown }, unknown>();
   try {
-    bindValues(draw, values, unbound);
+    for (const values of sources) bindPresent(draw, values, unbound);
     drawPassMesh(gl, draw.mesh, target, layer, mip);
   } finally {
-    // The pass outlives the bake, so it goes back to its own placeholders and holds no bake's textures.
-    for (const [binding, placeholder] of unbound) binding.value = placeholder;
+    unbind(unbound);
   }
 }
 
-/** Sets each of `values` on its binding in `draw`, and records the placeholder it held in `unbound`. */
-function bindValues(draw: TemplatePass, values: PassValues, unbound: Map<{ value: unknown }, unknown>): void {
-  for (const [name, value] of Object.entries(values)) {
-    const binding = draw.textures.get(name) ?? draw.uniforms.get(name);
-    if (binding && 'array' in binding && Array.isArray(value)) {
-      binding.array.splice(0, value.length, ...(value as unknown[]));
-      continue;
-    }
-    if (!binding || !('value' in binding))
+/** The pass outlives the bake, so it goes back to its own placeholders and holds no bake's textures. */
+function unbind(unbound: ReadonlyMap<{ value: unknown }, unknown>): void {
+  for (const [binding, placeholder] of unbound) binding.value = placeholder;
+}
+
+type Binding = { value: unknown } | { array: unknown[] };
+
+function assertReads(draw: TemplatePass, values: PassValues): void {
+  for (const name in values) {
+    if (!draw.textures.has(name) && !draw.uniforms.has(name))
       throw new Error(`expected a uniform or texture of the lowered pass, got ${name}`);
-    if (draw.textures.has(name)) unbound.set(binding, binding.value);
-    binding.value = value;
   }
+}
+
+/** Sets each of `values` the pass reads on its binding, and records the placeholder it held in `unbound`. */
+function bindPresent(
+  draw: TemplatePass,
+  values: PassValues,
+  unbound: Map<{ value: unknown }, unknown>
+): void {
+  for (const name in values) {
+    const binding = draw.textures.get(name) ?? draw.uniforms.get(name);
+    if (binding) bind(draw, name, binding as Binding, values[name], unbound);
+  }
+}
+
+function bind(
+  draw: TemplatePass,
+  name: string,
+  binding: Binding,
+  value: unknown,
+  unbound: Map<{ value: unknown }, unknown>
+): void {
+  if ('array' in binding && Array.isArray(value)) {
+    binding.array.splice(0, value.length, ...(value as unknown[]));
+    return;
+  }
+  if (!('value' in binding))
+    throw new Error(`expected a uniform or texture of the lowered pass, got ${name}`);
+  if (draw.textures.has(name) && !unbound.has(binding)) unbound.set(binding, binding.value);
+  binding.value = value;
 }
 
 /**
@@ -60,12 +101,13 @@ export function drawPassMesh(
 ): void {
   if (!hasNodesHandler(gl))
     throw new Error('expected a nodes handler on the renderer before a node pass draws');
-  withStoredOutput(gl, () =>
-    withMipViewport(target, mip, () => {
-      gl.setRenderTarget(target, layer, mip);
-      gl.render(mesh, CAMERA);
-    })
-  );
+  withMipViewport(target, mip, () => {
+    gl.setRenderTarget(target, layer, mip);
+    // A replay draws the program three built under the stored output, so it reads neither setting.
+    if (isPassMesh(mesh) && replayPass(gl, mesh)) return;
+    forgetReplayedProgram(gl);
+    withStoredOutput(gl, () => gl.render(mesh, CAMERA));
+  });
 }
 
 /** Runs `draw` with `target`'s viewport at `mip`'s size: three keeps the target's full one for any level. */

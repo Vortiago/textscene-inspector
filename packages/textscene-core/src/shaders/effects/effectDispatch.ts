@@ -22,8 +22,11 @@ export function effectDispatch(
   defines: string,
   reversed: readonly string[] = []
 ): (gl: THREE.WebGLRenderer) => TiledDispatch {
-  const drawOf = (pass: Parameters<typeof emitComputePass>[0]): ComputeDraw => {
+  const modes = [...defines.matchAll(/#define (\w+)/g)].map(([, name]) => name).join(' ');
+  const drawOf = (pass: Parameters<typeof emitComputePass>[0], index: number): ComputeDraw => {
     const draw = emitComputePass(pass);
+    draw.mesh.name = path;
+    draw.mesh.material.name = `${modes} pass ${index + 1}`.trimStart();
     for (const name of reversed) {
       const texture = draw.textures.get(name);
       if (texture) readRowsReversed(texture);

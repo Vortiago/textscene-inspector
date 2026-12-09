@@ -272,7 +272,7 @@ export interface ContextBlocks {
 }
 
 /** How often the context of `gl` was restored: a restore keeps `gl` and drops every buffer it held. */
-const restoresOf = perObject((gl: WebGL2RenderingContext) => {
+export const restoresOf = perObject((gl: WebGL2RenderingContext) => {
   const restores = { count: 0 };
   gl.canvas.addEventListener('webglcontextrestored', () => (restores.count += 1));
   return restores;
@@ -351,7 +351,7 @@ function releaseOnDispose(
 }
 
 /** A uniform buffer of `bytes`, allocated once so an upload never reallocates the store a draw may read. */
-function allocated(gl: WebGL2RenderingContext, bytes: number): WebGLBuffer {
+export function allocated(gl: WebGL2RenderingContext, bytes: number): WebGLBuffer {
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
   gl.bufferData(gl.UNIFORM_BUFFER, bytes, gl.DYNAMIC_DRAW);

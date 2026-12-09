@@ -50,10 +50,12 @@ function triangle(): THREE.BufferGeometry {
   return geometry;
 }
 
+const TEMPLATE = 'effects/tonemap.glsl';
+
 /** The `tonemap.glsl` variant `variant`, with blending, depth and culling off as in Godot's pipeline. */
 export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   const defines = definesOf(variant);
-  const stage = (name: StageName) => ownTemplateStage('effects/tonemap.glsl', name, defines);
+  const stage = (name: StageName) => ownTemplateStage(TEMPLATE, name, defines);
   const resources = programResources();
   levelTexturesOf(placeholderOf('texture2D'), GLOW_LEVELS).forEach((node, level) =>
     resources.textures.set(glowLevelName(level), node)
@@ -98,6 +100,7 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   });
   const mesh = new THREE.Mesh(triangle(), material);
   mesh.frustumCulled = false;
+  mesh.name = TEMPLATE;
   return { mesh, uniforms: resources.uniforms.byName, textures: resources.textures };
 }
 

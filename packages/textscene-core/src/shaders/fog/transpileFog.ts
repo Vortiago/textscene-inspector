@@ -1,6 +1,6 @@
 import { parsedShader, type ShaderOptions } from '../language/parseShader.js';
 import { computePasses } from '../template/compute/computePasses.js';
-import { emitComputePass, type ComputeDraw } from '../template/compute/emitComputePass.js';
+import { emitComputePass, placeByGeometry, type ComputeDraw } from '../template/compute/emitComputePass.js';
 import { linkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
 import { TreeMemo } from '../template/treeMemo.js';
 import { builtInsNamed } from '../language/treeWalk.js';
@@ -50,8 +50,11 @@ export function transpileFog(source: string, options: FogOptions = {}): Transpil
     );
   if (pass.target.images.join() !== FOG_MAPS.join())
     throw new Error(`expected the lanes ${FOG_MAPS.join(', ')}, got ${pass.target.images.join(', ')}`);
+  const draw = emitComputePass(pass, new Map(parameterValues));
+  // `FogDensityMaps` draws the pass over the quads of a volume's tiles alone.
+  placeByGeometry(draw.mesh);
   return {
-    draw: emitComputePass(pass, new Map(parameterValues)),
+    draw,
     groupSize: pass.groupSize,
     parameters,
     usesTime: builtInsNamed(parsed.tree).has('TIME'),
