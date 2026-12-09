@@ -17,6 +17,8 @@ import { OmniShadowCopy } from './positionalShadow/omniShadowCopy.js';
 import { positionalShadowAtlas, positionalShadowAtlasBuild } from './positionalShadow/shadowAtlasTarget.js';
 import { perObject } from '@textscene/utils/perObject';
 import { countShadowDraws, withFrameStep } from './frameProfile/frameProfile.js';
+import { ENGINE_DRAW_FLAG } from './frameProfile/drawnSurfaces.js';
+import { readsLight } from '../shaders/pipeline/unlitMaterials.js';
 import type { RenderStep } from './frameProfile/frameStats.js';
 
 /**
@@ -90,8 +92,44 @@ function readersOf(renderer: THREE.WebGLRenderer): Readers {
 function wrapShadowPass(renderer: THREE.WebGLRenderer, shadowMap: WrappedShadowMap): Readers {
   const readers: Readers = new WeakMap();
   shadowMap[READERS] = readers;
-  shadowMap.render = new WrappedShadowPass(renderer, shadowMap, readers).render;
+  shadowMap.render = new WrappedShadowPass(renderer, shadowMap, readers, recordedLists(renderer)).render;
   return readers;
+}
+
+/** The list each scene's latest render took, which three fills before its shadow pass (r187 `WebGLRenderer.js:1736-1781`). */
+type RenderLists = WeakMap<THREE.Object3D, THREE.WebGLRenderList>;
+
+/** @notPerFrame it wraps the renderer's lists once, with its pass */
+function recordedLists(renderer: THREE.WebGLRenderer): RenderLists {
+  const lists: RenderLists = new WeakMap();
+  const { renderLists } = renderer;
+  const take = renderLists.get.bind(renderLists);
+  renderLists.get = (scene, renderCallDepth) => {
+    const list = take(scene, renderCallDepth);
+    lists.set(scene, list);
+    return list;
+  };
+  return lists;
+}
+
+/**
+ * Whether a surface `list` draws may read a shadow map. A list never seen taken may.
+ * @perFrame
+ */
+function drawsLitSurface(list: THREE.WebGLRenderList | undefined): boolean {
+  if (!list) return true;
+  return hasLitItem(list.opaque) || hasLitItem(list.transmissive) || hasLitItem(list.transparent);
+}
+
+/** @perFrame */
+function hasLitItem(items: readonly THREE.RenderItem[]): boolean {
+  for (let index = 0; index < items.length; index++) {
+    const { object, material } = items[index]!;
+    // three's background joins the list with no parent (r187 `WebGLBackground.js` `addToRenderList`).
+    if (!object.parent || object.userData[ENGINE_DRAW_FLAG]) continue;
+    if (readsLight(material)) return true;
+  }
+  return false;
 }
 
 /** @perFrame */
@@ -134,7 +172,8 @@ class WrappedShadowPass {
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     private readonly shadowMap: THREE.WebGLShadowMap,
-    private readonly readers: Readers
+    private readonly readers: Readers,
+    private readonly lists: RenderLists
   ) {
     this.drawCasters = shadowMap.render.bind(shadowMap);
     this.threePass = { shadowMap, draw: this.drawThreePass };
@@ -170,8 +209,12 @@ class WrappedShadowPass {
     countShadowDraws(this.renderer, this.drawKeptCasters);
   };
 
-  /** @perFrame */
+  /**
+   * A departure: Godot draws every map, read or not. A render with no reader draws none, within 0/255.
+   * @perFrame
+   */
   readonly render: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
+    if (!this.isReading && !this.isRead(scene)) return;
     const draws = passDraws(this.shadowMap);
     const copied = draws ? collected(lights, needsCopy) : NO_LIGHTS;
     const projected = draws ? collected(lights, isProjectedShadowLight) : NO_LIGHTS;
@@ -200,6 +243,11 @@ class WrappedShadowPass {
     writeSunShadowUniforms(lights);
     writeFramebufferHeight(this.renderer);
   };
+
+  /** @perFrame */
+  private isRead(scene: THREE.Object3D): boolean {
+    return this.readers.has(scene) || drawsLitSurface(this.lists.get(scene));
+  }
 
   /**
    * Reads its argument first: a copy or a reader renders, which runs `render` again and writes `mapsDraw`.

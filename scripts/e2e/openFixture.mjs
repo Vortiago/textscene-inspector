@@ -12,7 +12,7 @@ import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 export async function openFixture(
   browser,
   baseUrl,
-  { fixture, label, initScripts = [], viewport = VIEWPORT, documentHeaders }
+  { fixture, label, initScripts = [], viewport = VIEWPORT, documentHeaders, params = {} }
 ) {
   const context = await browser.newContext({ viewport });
   await recordLoadTimingWhenOn(context, process.env);
@@ -20,7 +20,7 @@ export async function openFixture(
   for (const [script, argument] of initScripts) await context.addInitScript(script, argument);
   const page = await context.newPage();
   const diagnostics = attachDiagnostics(page);
-  await gotoFixture(page, baseUrl, fixture);
+  await gotoFixture(page, baseUrl, fixture, undefined, params);
   const { canvas, reason } = await findCanvas(page);
   if (reason) throw new Error(`[${label}] ${fixture}: ${reason}`);
   return { context, page, canvas, diagnostics };

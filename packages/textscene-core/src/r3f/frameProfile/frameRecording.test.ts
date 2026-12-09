@@ -103,6 +103,16 @@ describe('recordFrames', () => {
     expect(recording!.device.storedDepthRead).toBe('fetched');
   });
 
+  it("reads the GPU's name as the profile starts, as the read waits for every queued frame", async () => {
+    const renderer = cpuOnlyRenderer();
+    const profile = timed(renderer);
+    const getParameter = vi.spyOn(renderer.getContext(), 'getParameter');
+    const recorded = recordFrames({ frames: 2 });
+    runFrames(profile, 0, 3);
+    await recorded;
+    expect(getParameter).not.toHaveBeenCalled();
+  });
+
   it('records each timed renderer on the page', async () => {
     const first = timed(cpuOnlyRenderer());
     const second = timed(cpuOnlyRenderer());

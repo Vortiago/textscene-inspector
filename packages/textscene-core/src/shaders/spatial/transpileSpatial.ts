@@ -60,6 +60,7 @@ import { SamplerBinding } from '../uniforms/samplerUniform.js';
 import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js';
 import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
 import { setBuffersRead } from './buffersRead.js';
+import { setUnlit } from '../pipeline/unlitMaterials.js';
 import { bothSamplers, PLAIN_SAMPLERS, type BufferSamplers } from './storedSampler.js';
 import type { InstanceGi } from './lightmaps.js';
 import type { SpatialDraw } from './spatialBindings.js';
@@ -218,6 +219,7 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
     material,
     spatialSeparateSpecularDraw(material, pipeline, shader, separateSpecularStages)
   );
+  if (pipeline.isUnshaded) markUnlit(material, addedPassMaterial);
   setBuffersRead(material, {
     hints: pipeline.buffersRead,
     samplers: storedSamplersOf(parameters, pipeline.bufferUniformsRead),
@@ -442,4 +444,9 @@ export function disposeSpatial({
   for (const parameter of parameters.values()) parameter.dispose?.();
   addedPassMaterial?.dispose();
   for (const rows of buffers.values()) rows.texture.dispose();
+}
+
+function markUnlit(material: THREE.Material, addedPassMaterial: THREE.Material | undefined): void {
+  setUnlit(material);
+  if (addedPassMaterial) setUnlit(addedPassMaterial);
 }

@@ -17,6 +17,7 @@ import {
 } from './frameStats.js';
 import { add, statsOf, WindowSums } from './windowSums.js';
 import { recordedDevice } from './recordedDevice.js';
+import { glRendererName } from '../../shaders/pipeline/glRendererName.js';
 import { countTextureUploads } from './textureUploads.js';
 import {
   addDrawGpuTime,
@@ -213,6 +214,8 @@ class Profile implements FrameProfile {
   /** Written only by `startTimings` and `stopTimings`: `recordFrames` reads it. */
   isTimed = false;
   private readonly wasAutoReset: boolean;
+  /** Read once, as the profile starts: the read waits for every queued frame, so inside a recording it bills them. */
+  private readonly gpuName: string | null;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -223,6 +226,7 @@ class Profile implements FrameProfile {
     // renders keeps only its last one's. The profile zeroes it per frame instead.
     this.wasAutoReset = renderer.info.autoReset;
     renderer.info.autoReset = false;
+    this.gpuName = glRendererName(renderer.getContext() as WebGL2RenderingContext);
   }
 
   beginFrame(timestamp: number): void {
@@ -393,7 +397,7 @@ class Profile implements FrameProfile {
     const complete = this.recordings.filter((recording) => recording.isComplete());
     if (complete.length === 0) return;
     this.recordings = this.recordings.filter((recording) => !recording.isComplete());
-    const device = recordedDevice(this.renderer);
+    const device = recordedDevice(this.renderer, this.gpuName);
     for (const recording of complete) recording.finish(this.gpu !== null, device);
     this.isTimingDraws = this.recordings.some((recording) => recording.timesDraws);
   }

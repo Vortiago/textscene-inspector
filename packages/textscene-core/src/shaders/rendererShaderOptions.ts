@@ -32,7 +32,7 @@ export function rendererShaderOptions(
 
 /**
  * The lights a canvas render of `gl` takes, by the size of its uniform blocks: `canvasLightsPerRender`.
- * @perFrame
+ * @notPerFrame a canvas layer reads it once, as its light block is made
  */
 export function contextCanvasLights(gl: WebGL2RenderingContext): number {
   return canvasLightsPerRender(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) as number);
