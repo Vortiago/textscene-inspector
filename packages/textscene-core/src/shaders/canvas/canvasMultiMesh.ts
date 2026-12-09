@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import { INSTANCE_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
+import {
+  CANVAS_INSTANCING_SINGLE,
+  BATCH_FLAGS_INSTANCING_MASK,
+  BATCH_FLAGS_INSTANCING_HAS_COLORS,
+  BATCH_FLAGS_INSTANCING_HAS_CUSTOM_DATA,
+} from '../../godot/rendering/canvasRenderer.js';
+import { MULTIMESH_TRANSFORM_2D_FLOATS } from '../../godot/rendering/meshStorage.js';
 
 /** One instance of a 2D MultiMesh: its transform rows, and its colour and custom data or null for none. */
 export interface CanvasInstance {
@@ -19,18 +26,10 @@ export interface CanvasInstances {
   readonly trailSize?: number;
 }
 
-/** `canvas_uniforms_inc.glsl:42-46`. */
-const INSTANCING_SINGLE = 1;
-/** A trail of 128 rows or more overflows the instancing bits (`renderer_canvas_render_rd.cpp:2817`). */
-const INSTANCING_MASK = 0x7f;
-const INSTANCING_HAS_COLORS = 1 << 7;
-const INSTANCING_HAS_CUSTOM_DATA = 1 << 8;
-
 /** Every bit of `batch_flags` the instancing of a batch sets. */
-export const INSTANCING_BITS = INSTANCING_MASK | INSTANCING_HAS_COLORS | INSTANCING_HAS_CUSTOM_DATA;
+export const INSTANCING_BITS =
+  BATCH_FLAGS_INSTANCING_MASK | BATCH_FLAGS_INSTANCING_HAS_COLORS | BATCH_FLAGS_INSTANCING_HAS_CUSTOM_DATA;
 
-/** The two rows of a `TRANSFORM_2D` instance (`mesh_storage.cpp:1927-1934`). */
-export const TRANSFORM_2D_FLOATS = 8;
 export const VECTOR_FLOATS = 4;
 
 /** The buffer `multimesh_set_buffer` holds for `instances`, every instance in one format. */
@@ -38,16 +37,16 @@ export function canvasInstances(instances: readonly CanvasInstance[]): CanvasIns
   const usesColors = instances[0]?.color != null;
   const usesCustomData = instances[0]?.customData != null;
   const stride =
-    TRANSFORM_2D_FLOATS + (usesColors ? VECTOR_FLOATS : 0) + (usesCustomData ? VECTOR_FLOATS : 0);
+    MULTIMESH_TRANSFORM_2D_FLOATS + (usesColors ? VECTOR_FLOATS : 0) + (usesCustomData ? VECTOR_FLOATS : 0);
   const floats = new Float32Array(instances.length * stride);
   instances.forEach(({ transform, color, customData }, index) => {
     let offset = index * stride;
-    if (transform.length !== TRANSFORM_2D_FLOATS)
+    if (transform.length !== MULTIMESH_TRANSFORM_2D_FLOATS)
       throw new Error(
-        `expected ${TRANSFORM_2D_FLOATS} transform floats a 2D instance, got ${transform.length}`
+        `expected ${MULTIMESH_TRANSFORM_2D_FLOATS} transform floats a 2D instance, got ${transform.length}`
       );
     floats.set(transform, offset);
-    offset += TRANSFORM_2D_FLOATS;
+    offset += MULTIMESH_TRANSFORM_2D_FLOATS;
     if (usesColors) {
       floats.set(color!, offset);
       offset += VECTOR_FLOATS;
@@ -69,12 +68,12 @@ export function particleInstances(rows: readonly CanvasInstance[], trailSize: nu
 export function instancingFlags({
   usesColors,
   usesCustomData,
-  trailSize = INSTANCING_SINGLE,
+  trailSize = CANVAS_INSTANCING_SINGLE,
 }: CanvasInstances): number {
   return (
-    (trailSize & INSTANCING_MASK) |
-    (usesColors ? INSTANCING_HAS_COLORS : 0) |
-    (usesCustomData ? INSTANCING_HAS_CUSTOM_DATA : 0)
+    (trailSize & BATCH_FLAGS_INSTANCING_MASK) |
+    (usesColors ? BATCH_FLAGS_INSTANCING_HAS_COLORS : 0) |
+    (usesCustomData ? BATCH_FLAGS_INSTANCING_HAS_CUSTOM_DATA : 0)
   );
 }
 

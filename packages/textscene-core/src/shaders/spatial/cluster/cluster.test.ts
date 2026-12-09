@@ -94,7 +94,7 @@ describe('the cluster buffer of a view', () => {
   });
 
   it('marks a wide box that crosses the camera plane, past the 32-bit pixel range', () => {
-    // Its edges cross depth 0.0001 about 6e9 px off-centre, past what a shift by CLUSTER_SHIFT holds.
+    // Its edges cross depth 0.0001 about 6e9 px off-centre, past what a shift by CLUSTER_SIZE_SHIFT holds.
     const half = 5000;
     const cluster = buildCluster(VIEW, [box(ClusterElement.REFLECTION_PROBE, half + 1, 0, 0, half)]);
 

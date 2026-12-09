@@ -6,7 +6,11 @@
 
 import * as THREE from 'three';
 import { bottomUpV } from '../../godot/math/uv.js';
-import { ARRAY_CUSTOM_COUNT, CUSTOM_ARRAY_LANES } from '../../godot/rendering/meshArrayFormat.js';
+import {
+  ARRAY_CUSTOM_COUNT,
+  CUSTOM_ARRAY_LANES,
+  MESH_DEFAULT_NORMAL_Z,
+} from '../../godot/rendering/meshArrayFormat.js';
 import { UV2_ATTRIBUTE } from './uv2.js';
 import type { NormalFrame } from './arraymesh/vertexBuffers.js';
 import { customArrayAttribute } from '../../shaders/template/surfaceAttributes.js';
@@ -284,14 +288,7 @@ function indexArray(length: number, vertexCount: number): Uint16Array | Uint32Ar
   return vertexCount > 65535 ? new Uint32Array(length) : new Uint16Array(length);
 }
 
-/**
- * What Godot lights a surface with no ARRAY_NORMAL with, in node space. Measured with `pnpm ref:godot`
- * under ten light directions. Godot binds a default buffer for the missing normal
- * (`mesh_storage.cpp:61-70`) and decodes it in the shader (`scene_forward_clustered.glsl:742`).
- */
-const DEFAULT_NORMAL_Z = 1;
-
 /** Gives `count` vertices from `firstVertex` the normal Godot lights a surface with no ARRAY_NORMAL with. */
 function setDefaultPointNormals(normals: Float32Array, firstVertex: number, count: number): void {
-  for (let i = 0; i < count; i++) normals[(firstVertex + i) * 3 + 2] = DEFAULT_NORMAL_Z;
+  for (let i = 0; i < count; i++) normals[(firstVertex + i) * 3 + 2] = MESH_DEFAULT_NORMAL_Z;
 }

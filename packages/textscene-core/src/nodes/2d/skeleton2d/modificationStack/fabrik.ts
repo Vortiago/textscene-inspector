@@ -27,11 +27,10 @@ import {
 import type { FABRIKModification2D } from '../../../../resources/skeleton/skeletonmodificationstack2d/types';
 import { node2DGlobal, nodeAt, type StackFrame } from './stackFrame';
 import type { StackNode } from './stackScene';
-
-/** `chain_tolarance` (`skeleton_modification_2d_fabrik.h:67`): the chain stops this close to the target. */
-const CHAIN_TOLERANCE = 0.01;
-/** `chain_max_iterations` (`skeleton_modification_2d_fabrik.h:68`). */
-const CHAIN_MAX_ITERATIONS = 10;
+import {
+  SKELETON_MODIFICATION_2D_FABRIK_CHAIN_TOLERANCE,
+  SKELETON_MODIFICATION_2D_FABRIK_CHAIN_MAX_ITERATIONS,
+} from '../../../../godot/scene/skeletonModification2d.js';
 
 /** One run of the solve: the bones of the joints, their reaches and the transforms the passes move. */
 interface Chain {
@@ -106,8 +105,8 @@ export function executeFABRIK(modification: FABRIKModification2D, frame: StackFr
     pose.globalPosition(lastBone),
     vector2Scaled(direction(endAngle), chain.reaches[last]!)
   );
-  if (vector2DistanceTo(end, transform2DOrigin(target)) > CHAIN_TOLERANCE) {
-    for (let iteration = 0; iteration < CHAIN_MAX_ITERATIONS; iteration++) {
+  if (vector2DistanceTo(end, transform2DOrigin(target)) > SKELETON_MODIFICATION_2D_FABRIK_CHAIN_TOLERANCE) {
+    for (let iteration = 0; iteration < SKELETON_MODIFICATION_2D_FABRIK_CHAIN_MAX_ITERATIONS; iteration++) {
       chainBackwards(chain);
       chainForwards(chain);
     }

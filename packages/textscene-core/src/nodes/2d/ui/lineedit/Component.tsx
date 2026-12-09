@@ -36,7 +36,6 @@ import {
   resolveLineEditTextState,
   LINE_EDIT_THEME_FONT_KEY,
   lineEditSelection,
-  EXPAND_MODE_ORIGINAL_SIZE,
   shapeLineEditText,
   lineEditClearIconSize,
 } from './nativeSolver';
@@ -44,6 +43,7 @@ import type { LineEditProperties } from './types';
 import { type Rgba } from '../../../../godot/math/math';
 import { HorizontalAlignment } from '../../../../godot/math/alignment';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
+import { LineEditExpandMode } from '../../../../godot/scene/gui';
 
 /** `Color(1, 1, 1, !is_editable() ? .5*.9 : .9)`: `right_icon`'s draw-time tint (`line_edit.cpp:1443`), never the clear button's. */
 function rightIconLocalColor(editable: boolean): Rgba {
@@ -97,7 +97,7 @@ export function LineEdit({ solveNode, tint, rect, renderOrder, theme }: NativeCo
       ? 'right'
       : 'none';
   const activeIconNaturalSize = activeIcon === 'clear' ? clearIconNaturalSize : rightIconNaturalSize;
-  const iconExpandMode = props.iconExpandMode ?? EXPAND_MODE_ORIGINAL_SIZE;
+  const iconExpandMode = props.iconExpandMode ?? LineEditExpandMode.EXPAND_MODE_ORIGINAL_SIZE;
   const rightIconScale = props.rightIconScale ?? 1;
   const iconSize = useMemo(
     () =>

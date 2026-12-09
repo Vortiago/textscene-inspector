@@ -20,6 +20,11 @@ import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { LightShadow } from './canvasShadowAtlas.js';
 import { unorm8 } from './canvasTexture.js';
 import type { CanvasDraw } from './transpileCanvas.js';
+import {
+  CANVAS_LIGHT_FLAGS_BLEND_SHIFT,
+  CANVAS_LIGHT_FLAGS_HAS_SHADOW,
+  CANVAS_LIGHT_FLAGS_FILTER_SHIFT,
+} from '../../godot/rendering/canvasRenderer.js';
 
 /** One `Light` of `light_array` (`canvas_uniforms_inc.glsl:146-160`), as Godot fills it. */
 export interface CanvasLightRow {
@@ -87,16 +92,12 @@ export interface DirectionalLightPlacement extends Light2DValues {
   readonly onScreen: Transform2DColumns;
 }
 
-/** `canvas_uniforms_inc.glsl:135-143`. */
-const LIGHT_FLAGS_BLEND_SHIFT = 16;
-const LIGHT_FLAGS_HAS_SHADOW = 1 << 20;
-const LIGHT_FLAGS_FILTER_SHIFT = 22;
-
 const ZERO_TRANSFORM: Transform2DColumns = Object.freeze({ a: 0, b: 0, c: 0, d: 0, tx: 0, ty: 0 });
 
 function lightFlags({ blendMode, shadowFilter, shadow }: Light2DValues): number {
-  const flags = (blendMode << LIGHT_FLAGS_BLEND_SHIFT) | (shadowFilter << LIGHT_FLAGS_FILTER_SHIFT);
-  return shadow ? flags | LIGHT_FLAGS_HAS_SHADOW : flags;
+  const flags =
+    (blendMode << CANVAS_LIGHT_FLAGS_BLEND_SHIFT) | (shadowFilter << CANVAS_LIGHT_FLAGS_FILTER_SHIFT);
+  return shadow ? flags | CANVAS_LIGHT_FLAGS_HAS_SHADOW : flags;
 }
 
 function energyColor({ color, energy }: Light2DValues): Rgba {
@@ -236,13 +237,6 @@ export const NO_ITEM_LIGHTS: ItemLightBits = Object.freeze({
   lights: Object.freeze([0, 0, 0, 0]) as unknown as readonly [number, number, number, number],
 });
 
-/** @perFrame */
-export function sameLightBits(a: ItemLightBits, b: ItemLightBits): boolean {
-  if (a.flags !== b.flags) return false;
-  for (let index = 0; index < a.lights.length; index++) if (a.lights[index] !== b.lights[index]) return false;
-  return true;
-}
-
 /** The shadow atlas a render's lit draws read: its texture, or null with no shadowed light, and its width. */
 export interface ShadowAtlasRead {
   readonly texture: THREE.Texture | null;
@@ -349,16 +343,51 @@ export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrame
   });
 }
 
+/** Godot writes these per instance (`:2385`). A draw holds one list, so two lists never batch (ADR-0111). */
+const DRAW_LIGHT_BINDINGS: readonly Binding<ItemLightBits>[] = [
+  { uniform: 'params.flags', godot: 'renderer_canvas_render_rd.cpp:573', value: ({ flags }) => flags },
+  { uniform: 'params.lights', godot: 'renderer_canvas_render_rd.cpp:572', value: ({ lights }) => lights },
+];
+
 /**
- * The bits of an item that takes the positional lights `ordinals`, in Godot's loop order, in `frame`.
+ * Writes `bits` as the light list every record of `draw`'s next draws reads.
  * @perFrame
  */
+export function writeDrawLights(draw: Pick<CanvasDraw, 'uniforms'>, bits: ItemLightBits): void {
+  writeBindings(DRAW_LIGHT_BINDINGS, draw.uniforms, bits);
+}
+
+/** The bits of an item that takes the positional lights `ordinals`, in Godot's loop order, in `frame`. */
 export function itemLightBitsIn(
   frame: CanvasLightsFrame,
   ordinals: readonly number[],
   shadowMasked: ReadonlySet<number>
 ): ItemLightBits {
-  const lights: [number, number, number, number] = [0, 0, 0, 0];
+  const bits = mutableItemLightBits();
+  itemLightBitsInto(bits, frame, ordinals, shadowMasked);
+  return bits.flags === 0 ? NO_ITEM_LIGHTS : bits;
+}
+
+/** Light bits that an item fills again each frame: no record a frame. */
+export interface MutableItemLightBits extends ItemLightBits {
+  flags: number;
+  readonly lights: [number, number, number, number];
+}
+
+export const mutableItemLightBits = (): MutableItemLightBits => ({ flags: 0, lights: [0, 0, 0, 0] });
+
+/**
+ * Fills `bits` as `itemLightBitsIn` builds them, with zeros for an item that takes no light.
+ * @perFrame
+ */
+export function itemLightBitsInto(
+  bits: MutableItemLightBits,
+  frame: CanvasLightsFrame,
+  ordinals: readonly number[],
+  shadowMasked: ReadonlySet<number>
+): void {
+  const { lights } = bits;
+  lights.fill(0);
   let shadowMask = 0;
   let count = 0;
   for (let at = 0; at < ordinals.length; at++) {
@@ -370,7 +399,18 @@ export function itemLightBitsIn(
     count += 1;
     if (count === MAX_POSITIONAL_LIGHTS_PER_ITEM) break;
   }
-  return count === 0
-    ? NO_ITEM_LIGHTS
-    : { flags: count | (shadowMask << INSTANCE_FLAGS_SHADOW_MASKED_SHIFT), lights };
+  bits.flags = count === 0 ? 0 : count | (shadowMask << INSTANCE_FLAGS_SHADOW_MASKED_SHIFT);
+}
+
+/** @perFrame */
+export function clearLightBits(bits: MutableItemLightBits): void {
+  bits.flags = 0;
+  bits.lights.fill(0);
+}
+
+/** @perFrame */
+export function sameLightBits(a: ItemLightBits, b: ItemLightBits): boolean {
+  if (a.flags !== b.flags) return false;
+  for (let index = 0; index < a.lights.length; index++) if (a.lights[index] !== b.lights[index]) return false;
+  return true;
 }

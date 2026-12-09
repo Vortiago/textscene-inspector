@@ -155,3 +155,14 @@ export function toneMapperParams(
   const w = ((resolvedWhite(mode, white) - crossover) ** 2 / shoulderMax) * slope;
   return [agxContrast, toeA, slope, w];
 }
+
+/** `TONEMAP_FLAG_*` (`tone_mapper.h:72-80`). */
+export const TONEMAP_FLAG = {
+  USE_BCS: 1 << 0,
+  USE_GLOW: 1 << 1,
+  USE_AUTO_EXPOSURE: 1 << 2,
+  USE_COLOR_CORRECTION: 1 << 3,
+  USE_FXAA: 1 << 4,
+  USE_8_BIT_DEBANDING: 1 << 5,
+  CONVERT_TO_SRGB: 1 << 6,
+} as const;

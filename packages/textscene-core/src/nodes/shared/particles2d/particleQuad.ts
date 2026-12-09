@@ -1,12 +1,10 @@
 import * as THREE from 'three';
+import { PARTICLES_2D_UNTEXTURED_QUAD_SIZE } from '../../../godot/scene/gpuParticles2d.js';
 import type { ImageSize } from '../../../resources/formats/image/imagePixels';
-
-/** The quad with no texture (`cpu_particles_2d.cpp:186-192`, `gpu_particles_2d.cpp:612-614`). */
-const UNTEXTURED_QUAD: ImageSize = { width: 1, height: 1 };
 
 /** The quad's width and height: the texture's size, or 1 by 1 with none. */
 export function particleQuadSize(size: ImageSize | undefined): [number, number] {
-  const { width, height } = size ?? UNTEXTURED_QUAD;
+  const { width, height } = size ?? PARTICLES_2D_UNTEXTURED_QUAD_SIZE;
   return [width, height];
 }
 

@@ -147,3 +147,9 @@ export function restartSkyClock(update: SkyRadianceUpdate): void {
 
 /** `sky.cpp:1031`: the smallest step of `TIME` that dirties the sky. */
 const TIME_STEP_THAT_DIRTIES = 0.00001;
+
+/** The radiance layer the template reads: mip 0 of layer 0 (`sky.cpp:1330`). */
+export const SKY_RADIANCE_READ_LAYER = 0;
+
+/** The passes size from a screen of at least this many texels per side (`sky.cpp:996-997`). */
+export const SKY_PASS_MIN_SCREEN_SIZE = 4;

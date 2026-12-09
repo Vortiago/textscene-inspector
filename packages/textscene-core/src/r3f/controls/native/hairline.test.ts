@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HAIRLINE_THICKNESS_PX, hairlineQuadStartPx } from './hairline';
+import { CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX } from '../../../godot/rendering/canvasPolyline.js';
+import { hairlineQuadStartPx } from './hairline';
 
 describe('hairlineQuadStartPx', () => {
   // A two-point line at y 39 lights row 38, the pixel before the tie (renderer_canvas_cull.cpp:754-763).
@@ -8,6 +9,6 @@ describe('hairlineQuadStartPx', () => {
   });
 
   it('is one pixel thick, the default width of draw_line', () => {
-    expect(HAIRLINE_THICKNESS_PX).toBe(1);
+    expect(CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX).toBe(1);
   });
 });

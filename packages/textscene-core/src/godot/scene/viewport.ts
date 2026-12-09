@@ -296,3 +296,14 @@ export const SubViewportClearMode = {
 } as const;
 
 export const SUB_VIEWPORT_CLEAR_MODE_NAMES = enumNamesByValue(SubViewportClearMode);
+
+/** The `Window` classes an embedder draws with their decoration (`viewport.cpp:342-401`). */
+export const VIEWPORT_EMBEDDED_WINDOW_TYPE_NAMES = [
+  'Window',
+  'Popup',
+  'PopupPanel',
+  'PopupMenu',
+  'AcceptDialog',
+  'ConfirmationDialog',
+  'FileDialog',
+] as const;

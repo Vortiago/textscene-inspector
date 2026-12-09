@@ -5,7 +5,7 @@
 
 ## Context
 
-Godot runs its glow blur (`copy.glsl`), its luminance reduction (`luminance_reduce.glsl`) and its best-fit normal table (`best_fit_normal.glsl`) as compute shaders. WebGL2 has no compute stage, no shared memory and no barrier. The translator keeps Godot's shader text and lowers each compute stage to fragment passes. A pass cost on SwiftShader, which CI renders on, decides whether the E2E gates hold.
+Godot runs its glow blur (`copy.glsl`), its luminance reduction (`luminance_reduce.glsl`), its depth of field (`bokeh_dof.glsl`) and its best-fit normal table (`best_fit_normal.glsl`) as compute shaders. WebGL2 has no compute stage, no shared memory and no barrier. The translator keeps Godot's shader text and lowers each compute stage to fragment passes. A pass cost on SwiftShader, which CI renders on, decides whether the E2E gates hold.
 
 ## Decision
 
@@ -17,11 +17,12 @@ Godot runs its glow blur (`copy.glsl`), its luminance reduction (`luminance_redu
 - An entry fill draws a fragment per entry, from its writer in a table, where some invocations skip their write.
 - A store at the invocation's own texel draws a fragment per texel, with no tile.
 
+**The glow blur draws as two separable fragment passes, not through the lowering.** `copy.glsl`'s glow loads a 16 by 16 cache per group and blurs it in shared memory (`copy.glsl:96-198`). Lowered, a level took three passes through four-layer 32-bit tiles and 31 reads a texel. The two passes build the same sums from the same clamped cache texels: 9 filtered reads into a 32-bit row target, then 9 fetches. The post-process GPU gate checks them against a reference of `copy.glsl`'s groups.
+
 **The tone map reads each glow level from a texture of its own.** Godot's `gather_glow` reads the levels of one mipmapped `source_glow` (`tonemap.glsl:376-408`). The WebGL binding of `source_glow` gives each level a texture of one level, and a read whose level only the draw knows picks its texture in a branch. Godot's shader text is unchanged.
 
 ## Consequences
 
 - On SwiftShader, a sample of any level of a mipmapped texture costs about 1.8 times a sample of a texture of one level. A fetch of a place from the writer table costs about 2.4 times the shifts and masks that compute it.
-- On unit-box-mesh (955 by 756, SwiftShader), a fragment per write, each layer running its own copy of the phase, takes 33 ms for the two glow fills. The target of several colours takes 27 ms, and drawing it straight into the tile's layers 23 ms, with the same pixels.
-- On the glow-strength scene (955 by 756, SwiftShader), the glow blur takes 50 ms and the tone map 86 ms a frame, with the same pixels as the mipmapped glow and the table.
+- On unit-csg-mesh-open-brush (955 by 756, SwiftShader, two cores), the lowered glow blur took 433 ms of a 633 ms frame, and a web E2E click timed out behind it. The two separable passes keep the frame within the E2E budget.
 - The glow blur needs no copy of a level before the next level's blur, as each level is a render target of its own.

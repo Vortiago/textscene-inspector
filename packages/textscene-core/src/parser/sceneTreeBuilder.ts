@@ -17,7 +17,6 @@ import {
   hasForeignOwner,
   isInstanceBelowRoot,
   isOwnedByRoot,
-  NO_OWNER,
   uniqueNameSetting,
   type HeadingsInsideInstance,
   type UniqueNameClaim,
@@ -34,7 +33,12 @@ import {
   walkedPath,
   type RootWalkTables,
 } from '../godot/string/nodePath.js';
-import { reparentedName, reRootedName, type TrailHeading } from '../godot/scene/packedScene.js';
+import {
+  reparentedName,
+  reRootedName,
+  type TrailHeading,
+  PACKED_SCENE_NO_OWNER,
+} from '../godot/scene/packedScene.js';
 import { contentTrailSegment, idTrailEnd, ownerTrailEnd, trailHeadingsOf } from './idTrail.js';
 import { refusesToInstantiate } from './instantiateRefusal.js';
 import { isTypeUnknowable } from './typeUnknowable.js';
@@ -639,7 +643,7 @@ type SeatedOwner = Pick<RawNode, 'owner' | 'ownerContentTrail' | 'ownerTrailFall
 /** Resolves a heading's owner once the heading gets a seat, since only a seated heading has one. */
 type OwnerResolver = () => SeatedOwner | undefined;
 
-const NO_SEATED_OWNER: SeatedOwner = { owner: NO_OWNER };
+const NO_SEATED_OWNER: SeatedOwner = { owner: PACKED_SCENE_NO_OWNER };
 
 /**
  * The `owner=` of `origins[index]` as the path of the node it names, walked from the root over the
@@ -694,7 +698,7 @@ function handToOwner<N extends RawNode>(
   isUnique: boolean
 ): void {
   const { owner: ownerPath, ownerContentTrail, ownerTrailFallback } = claim.node;
-  if (ownerPath === undefined || ownerPath === NO_OWNER) return;
+  if (ownerPath === undefined || ownerPath === PACKED_SCENE_NO_OWNER) return;
   const owner = instanceHolding(tables, rootRelative(ownerPath));
   if (!owner) return;
   const pathIn = (instance: N): string => pathBetween(tables.places.get(instance)!.livePath, claim.livePath);

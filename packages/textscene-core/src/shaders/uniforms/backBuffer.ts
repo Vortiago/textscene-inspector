@@ -41,6 +41,7 @@ import {
 } from './screenSampling.js';
 import type { TranspiledUniform } from './transpiledUniform.js';
 import { ShaderUvTextureNode } from './shaderUvTexture.js';
+import { TEXTURE_STORAGE_UNBOUND_DEPTH } from '../../godot/rendering/textureStorage.js';
 
 /** Where Godot's viewport lies in the target's texture, and how the target holds its rows. */
 interface ScreenPlace {
@@ -255,12 +256,9 @@ class ScreenTextureNode extends ShaderUvTextureNode {
   }
 }
 
-// Godot fills its D16 depth default with the half float 1.0 (texture_storage.cpp:174-181).
-const UNBOUND_DEPTH = 0x3c00 / 0xffff;
-
 /** Godot's 4 by 4 depth default in three's depth, which the read turns back: the depth in red. */
 function unboundDepth(): Texture {
-  const texels = new Float32Array(16).fill(1 - UNBOUND_DEPTH);
+  const texels = new Float32Array(16).fill(1 - TEXTURE_STORAGE_UNBOUND_DEPTH);
   const depth = new DataTexture(texels, 4, 4, RedFormat, FloatType);
   depth.needsUpdate = true;
   return depth;

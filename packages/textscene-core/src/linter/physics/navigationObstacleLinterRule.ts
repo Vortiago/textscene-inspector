@@ -17,14 +17,7 @@ import {
   transform2DHasZeroSkew,
   transform2DIsConformal,
 } from '../../godot/math/transform2d.js';
-
-/**
- * `navigation_obstacle_2d.cpp:332`, the floor `get_global_scale()` must clear on both
- * axes. The same literal floors the safe scale `get_global_scale().abs().maxf(0.001)`
- * at `:254`, `:367`, `:431`, `:445`. It stays local: `src/godot/` admits a fact only
- * when a second domain needs it.
- */
-const MIN_GLOBAL_SCALE = 0.001;
+import { NAVIGATION_OBSTACLE_2D_MIN_GLOBAL_SCALE } from '../../godot/scene/navigation.js';
 
 export function makeNavigationObstacleLinterRule(dim: PhysicsDim): LintRule {
   // `navmesh_parse_source_geometry` returns while `affect_navigation_mesh` is off,
@@ -80,7 +73,10 @@ export function makeNavigationObstacleLinterRule(dim: PhysicsDim): LintRule {
         const scale = transform2DGetScale(verdict.transform);
 
         // navigation_obstacle_2d.cpp:331-333
-        if (scale.x < MIN_GLOBAL_SCALE || scale.y < MIN_GLOBAL_SCALE) {
+        if (
+          scale.x < NAVIGATION_OBSTACLE_2D_MIN_GLOBAL_SCALE ||
+          scale.y < NAVIGATION_OBSTACLE_2D_MIN_GLOBAL_SCALE
+        ) {
           report(
             arms.nonPositiveScale,
             `${type} '${node.name}' has global scale (${scale.x.toFixed(3)}, ${scale.y.toFixed(3)}). NavigationObstacle2D does not support negative or zero scaling.`

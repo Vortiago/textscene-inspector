@@ -87,3 +87,6 @@ export const NAVIGATION_3D_PATH_METADATA_FLAG_NAMES = relabelEnumNames(
   enumNamesByValue(PathMetadataFlag3D),
   (name) => `PATH_METADATA_${name}`
 );
+
+/** The floor `get_global_scale()` must clear on both axes (`navigation_obstacle_2d.cpp:332`). */
+export const NAVIGATION_OBSTACLE_2D_MIN_GLOBAL_SCALE = 0.001;

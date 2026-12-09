@@ -10,9 +10,10 @@ import { boolOr, intOr } from '../../../../parser/valueParsers';
 import { tileMapLayerVector } from '../shared/layerVector';
 import { parseColor } from '../../../../utils/colorParser';
 import { decodeLegacyTileData } from '../shared/tileData';
-import { DEFAULT_RENDERING_QUADRANT_SIZE, renderingQuadrantSizeOr } from '../shared/renderingQuadrantSize';
+import { renderingQuadrantSizeOr } from '../shared/renderingQuadrantSize';
 import type { TileMapLayerData, TileMapProperties } from './types';
 import { tileMapLayerNames } from './layerNames';
+import { TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE } from '../../../../godot/scene/tileMapLayer.js';
 
 export function parseTileMap(heading: ParsedHeading, properties: Record<string, string>): TileMapProperties {
   const baseProperties = parseNode2D(heading, properties);
@@ -46,7 +47,7 @@ function tileMapRenderingQuadrantSize(properties: Record<string, string>): numbe
     : [properties.rendering_quadrant_size, properties.cell_quadrant_size];
   return writes.reduce(
     (size: number, value) => renderingQuadrantSizeOr(value, size),
-    DEFAULT_RENDERING_QUADRANT_SIZE
+    TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE
   );
 }
 

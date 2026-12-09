@@ -13,7 +13,6 @@ import type { Vector2 } from '../../../../godot/math/vector';
 import { ItemListScrollHintMode } from '../../../../godot/scene/gui';
 import type { StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxFlat';
 import {
-  SCROLL_HINT_VERTICAL_HEIGHT,
   scrollBarGrabberGeometry,
   scrollBarGrabberRect,
   type ScrollBarBoxes,
@@ -23,6 +22,7 @@ import {
 } from '../shared/scrollBarSolver';
 import { itemListMirrorX } from './mirrorX';
 import type { ItemListScrollRange } from './itemListPack';
+import { SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT } from '../../../../godot/scene/scrollContainer';
 
 interface ItemListScrollBarsInput {
   /** The control's `get_size()`. */
@@ -90,7 +90,12 @@ function bottomHintPlacement(
   if (!isBottomMode || vertical.max - vertical.page - 1 <= 0) return null;
   // A negative rect height flips the texture (`:1718`).
   return {
-    rect: { x: 0, y: size.y - SCROLL_HINT_VERTICAL_HEIGHT, w: size.x, h: SCROLL_HINT_VERTICAL_HEIGHT },
+    rect: {
+      x: 0,
+      y: size.y - SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT,
+      w: size.x,
+      h: SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT,
+    },
     vertical: true,
     flipH: false,
     flipV: true,

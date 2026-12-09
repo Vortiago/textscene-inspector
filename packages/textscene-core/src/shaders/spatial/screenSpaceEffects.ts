@@ -2,6 +2,12 @@ import type * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
+import {
+  SCREEN_SPACE_EFFECTS_FLAGS_RESOLVE_SSR,
+  SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO,
+  SCREEN_SPACE_EFFECTS_FLAGS_USE_SSIL,
+  SCREEN_SPACE_EFFECTS_FLAGS_USE_SSR,
+} from '../../godot/rendering/forwardClustered.js';
 
 /** What a render shows of its screen-space passes, which run before its opaque pass. */
 export interface ScreenSpaceEffects {
@@ -19,16 +25,14 @@ export interface ScreenSpaceEffects {
   readonly resolvesReflection: boolean;
 }
 
-/** `SCREEN_SPACE_EFFECTS_FLAGS_*` (scene_forward_clustered_inc.glsl:188-191). */
-const USE_SSAO = 1 << 0;
-const USE_SSIL = 1 << 1;
-const USE_SSR = 1 << 2;
-const RESOLVE_SSR = 1 << 3;
-
 export function screenSpaceFlags(effects: ScreenSpaceEffects | undefined): number {
   if (!effects) return 0;
-  const reflection = effects.reflection ? USE_SSR | (effects.resolvesReflection ? RESOLVE_SSR : 0) : 0;
-  return (effects.showsOcclusion ? USE_SSAO : 0) | (effects.indirectLight ? USE_SSIL : 0) | reflection;
+  const resolve = effects.resolvesReflection ? SCREEN_SPACE_EFFECTS_FLAGS_RESOLVE_SSR : 0;
+  return (
+    (effects.showsOcclusion ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO : 0) |
+    (effects.indirectLight ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSIL : 0) |
+    (effects.reflection ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSR | resolve : 0)
+  );
 }
 
 const DATA = 'implementation_data_block.data';

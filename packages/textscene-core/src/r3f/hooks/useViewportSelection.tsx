@@ -4,6 +4,7 @@ import { useSelection } from '../contexts/SelectionContext.js';
 import { useCanvasWorkspace } from '../contexts/CanvasWorkspaceContext.js';
 import { useHostPick } from '../hostSelection/HostSelection.js';
 import { resolvePathFromObject } from './resolvePathFromObject.js';
+import { NODE_3D_EDITOR_CLICK_TRAVEL_PX } from '../../godot/editors/node3dEditorPlugin.js';
 
 /** The pointer handlers of the viewport's click picking. Its tests hold Godot's outcome per gesture. */
 export interface ViewportPointerHandlers {
@@ -20,9 +21,6 @@ export interface ViewportPointerHandlers {
 export interface UseViewportSelectionResult {
   handlers: ViewportPointerHandlers;
 }
-
-/** Pixels of pointer travel up to which a press and release is a click (`node_3d_editor_plugin.cpp:2342`). */
-const CLICK_TRAVEL_PX = 8;
 
 interface Point {
   readonly clientX: number;
@@ -44,7 +42,7 @@ interface PressHit {
 }
 
 const isWithinTravel = (press: Point, at: Point) =>
-  Math.hypot(at.clientX - press.clientX, at.clientY - press.clientY) <= CLICK_TRAVEL_PX;
+  Math.hypot(at.clientX - press.clientX, at.clientY - press.clientY) <= NODE_3D_EDITOR_CLICK_TRAVEL_PX;
 
 /** The press `e` belongs to, or null for none or another pointer's. */
 const pressOf = (press: Press | null, e: PointerEvent) =>

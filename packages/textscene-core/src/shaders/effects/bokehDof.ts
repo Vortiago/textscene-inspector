@@ -8,6 +8,8 @@
 import * as THREE from 'three';
 import { BOKEH_DOF_BLOCK_SIZE } from '../../godot/rendering/environment/depthOfField.js';
 import {
+  DOF_BOKEH_QUALITY_SCALE,
+  DOF_BOKEH_QUALITY_STEPS,
   DofBlurQuality,
   DofBokehShape,
   type DofBlur,
@@ -37,12 +39,6 @@ const DISPATCHES = Object.fromEntries(
     effectDispatch('effects/bokeh_dof.glsl', defines, mode === 'genBlurSize' ? DRAWN_INPUTS : []),
   ])
 ) as Record<BokehMode, (gl: THREE.WebGLRenderer) => TiledDispatch>;
-
-/** The box and hexagon samples a side at each quality (`bokeh_dof.cpp:131`). */
-const QUALITY_STEPS = [6, 12, 12, 24];
-
-/** The circle's radius step at each quality (`bokeh_dof.cpp:186`). */
-const QUALITY_SCALE = [8, 4, 1, 0.5];
 
 /** The view a depth of field reads: the scene's depth, and the camera's planes and projection. */
 export interface DofView {
@@ -85,7 +81,9 @@ export class BokehDof {
   private boxOrHexagon(run: Run, params: Params, sized: THREE.WebGLRenderTarget, bokeh: DofBokeh) {
     const mode = bokeh.shape === DofBokehShape.BOX ? 'box' : 'hexagonal';
     const isHalf = bokeh.quality === DofBlurQuality.VERY_LOW || bokeh.quality === DofBlurQuality.LOW;
-    const steps = { 'params.blur_steps': QUALITY_STEPS[bokeh.quality] ?? QUALITY_STEPS[0]! };
+    const steps = {
+      'params.blur_steps': DOF_BOKEH_QUALITY_STEPS[bokeh.quality] ?? DOF_BOKEH_QUALITY_STEPS[0]!,
+    };
     const [width, height] = [sized.width, sized.height];
     if (!isHalf) {
       const secondary = this.targetFor('secondary', width, height);
@@ -111,7 +109,7 @@ export class BokehDof {
     const bokeh = this.targetFor('half0', ...half);
     const values = {
       'params.blur_steps': 0,
-      'params.blur_scale': QUALITY_SCALE[quality] ?? QUALITY_SCALE[0]!,
+      'params.blur_scale': DOF_BOKEH_QUALITY_SCALE[quality] ?? DOF_BOKEH_QUALITY_SCALE[0]!,
       'params.half_size': true,
       color_texture: sized.texture,
     };

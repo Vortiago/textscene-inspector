@@ -12,6 +12,7 @@ import { SAMPLER_DEFAULTS } from './samplerTextures.js';
 import { BackBufferBinding, backBufferOf } from './backBuffer.js';
 import { materialLanes } from './uniformLanes.js';
 import { materialBits, type UniformValue } from './uniformNodes.js';
+import { SHADER_UNIFORM_BLOCK_BYTES_AT_MOST } from '../../godot/rendering/shaderLanguage.js';
 
 /** A value as `set_shader_parameter` takes it: a Variant, or a texture or list of them for a sampler. */
 export type ParameterValue = Variant | SamplerValue | null;
@@ -65,17 +66,16 @@ class UniformBinding implements TranspiledUniform {
 /** A text with no head is a probe's, which Godot's harness draws as a `canvas_item`. */
 const samplerDefaultsOf = (shaderType: string | undefined) => SAMPLER_DEFAULTS[shaderType ?? 'canvas_item']!;
 
-/** Godot warns past it (`shader_language.cpp:9220`): Chromium on lavapipe has the same block size. */
-const BLOCK_BYTES_AT_MOST = 65536;
-
 /** Godot draws a larger block if its driver takes it. WebGL does not link it, so this names the uniform. */
 function refuseOverfullBlock(block: readonly UniformNode[]): void {
   const { members, size } = blockLayout(block, 'std140', () => undefined);
-  if (size <= BLOCK_BYTES_AT_MOST) return;
-  const index = members.findIndex((_, at) => (members[at + 1]?.offset ?? size) > BLOCK_BYTES_AT_MOST);
+  if (size <= SHADER_UNIFORM_BLOCK_BYTES_AT_MOST) return;
+  const index = members.findIndex(
+    (_, at) => (members[at + 1]?.offset ?? size) > SHADER_UNIFORM_BLOCK_BYTES_AT_MOST
+  );
   const uniform = block[index]!;
   throw new ShadingLanguageError(
-    `Uniform '${uniform.name}' ends past the ${BLOCK_BYTES_AT_MOST} bytes of a WebGL uniform block: the material's uniforms take ${size} bytes.`,
+    `Uniform '${uniform.name}' ends past the ${SHADER_UNIFORM_BLOCK_BYTES_AT_MOST} bytes of a WebGL uniform block: the material's uniforms take ${size} bytes.`,
     uniform.position,
     '#2008'
   );

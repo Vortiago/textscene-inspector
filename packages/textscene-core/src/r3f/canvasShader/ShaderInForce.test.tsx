@@ -4,11 +4,11 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
-import { CLIP_CHILDREN_SHADER } from '../../shaders/canvas/defaultCanvasShader';
 import { ClipMaskProvider } from '../canvasGroup/ClipMaskContext';
 import { createClipMasking, type ClipMask } from '../canvasGroup/clipMask';
 import { TemplateDrawClaimProvider, useTemplateDrawClaim } from '../components/LitCanvasItemPixels';
 import { ShaderInForce } from './ShaderInForce';
+import { CLIP_CHILDREN_SHADER } from '../../godot/rendering/defaultCanvasShader';
 
 const shaderNamed = (file: string): ShaderText => ({ code: file, file, parameters: {}, textures: {} });
 const OWN = shaderNamed('own');

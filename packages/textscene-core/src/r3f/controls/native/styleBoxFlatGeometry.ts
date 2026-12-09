@@ -16,17 +16,11 @@ import { Side } from '../../../godot/math/side';
 import type { Rgba } from '../../../godot/math/math';
 import type { Vector2 } from '../../../godot/math/vector';
 import type { GeometryBuffers } from '../../../godot/rendering/canvasPolyline';
+import { Corner } from '../../../godot/math/corner';
 
 // `border_blend` and the AA rings use vertex colours, not a shader: a ring's inner
 // vertices take `border_color_inner` and its outer ones `border_color`, and three
 // interpolates across each triangle as Godot's flat triangle array does.
-
-// `Corner` (math_defs.h:122), in the order a radius array keeps them.
-
-const CORNER_TOP_LEFT = 0;
-const CORNER_TOP_RIGHT = 1;
-const CORNER_BOTTOM_RIGHT = 2;
-const CORNER_BOTTOM_LEFT = 3;
 
 function sides(v: StyleBoxFlatData['borderWidth']): [number, number, number, number] {
   return [v.left, v.top, v.right, v.bottom];
@@ -89,8 +83,8 @@ function adaptBorderAndCorner(
 
   const corner = [1e6, 1e6, 1e6, 1e6];
   adaptValues(
-    CORNER_TOP_RIGHT,
-    CORNER_BOTTOM_RIGHT,
+    Corner.TOP_RIGHT,
+    Corner.BOTTOM_RIGHT,
     corner,
     cornerRadius,
     height,
@@ -98,8 +92,8 @@ function adaptBorderAndCorner(
     height - border[Side.TOP]!
   );
   adaptValues(
-    CORNER_TOP_LEFT,
-    CORNER_BOTTOM_LEFT,
+    Corner.TOP_LEFT,
+    Corner.BOTTOM_LEFT,
     corner,
     cornerRadius,
     height,
@@ -107,8 +101,8 @@ function adaptBorderAndCorner(
     height - border[Side.TOP]!
   );
   adaptValues(
-    CORNER_TOP_LEFT,
-    CORNER_TOP_RIGHT,
+    Corner.TOP_LEFT,
+    Corner.TOP_RIGHT,
     corner,
     cornerRadius,
     width,
@@ -116,8 +110,8 @@ function adaptBorderAndCorner(
     width - border[Side.LEFT]!
   );
   adaptValues(
-    CORNER_BOTTOM_LEFT,
-    CORNER_BOTTOM_RIGHT,
+    Corner.BOTTOM_LEFT,
+    Corner.BOTTOM_RIGHT,
     corner,
     cornerRadius,
     width,
@@ -143,10 +137,10 @@ function innerCornerRadius(styleRect: Rect2, targetRect: Rect2, cornerRadius: re
   const borderBottom = styleRect.h - targetRect.h - borderTop;
 
   return [
-    Math.max(cornerRadius[CORNER_TOP_LEFT]! - Math.min(borderTop, borderLeft), 0),
-    Math.max(cornerRadius[CORNER_TOP_RIGHT]! - Math.min(borderTop, borderRight), 0),
-    Math.max(cornerRadius[CORNER_BOTTOM_RIGHT]! - Math.min(borderBottom, borderRight), 0),
-    Math.max(cornerRadius[CORNER_BOTTOM_LEFT]! - Math.min(borderBottom, borderLeft), 0),
+    Math.max(cornerRadius[Corner.TOP_LEFT]! - Math.min(borderTop, borderLeft), 0),
+    Math.max(cornerRadius[Corner.TOP_RIGHT]! - Math.min(borderTop, borderRight), 0),
+    Math.max(cornerRadius[Corner.BOTTOM_RIGHT]! - Math.min(borderBottom, borderRight), 0),
+    Math.max(cornerRadius[Corner.BOTTOM_LEFT]! - Math.min(borderBottom, borderLeft), 0),
   ];
 }
 
@@ -157,10 +151,10 @@ function cornerScale(styleRect: Rect2, targetRect: Rect2, cornerRadius: readonly
   const borderRight = styleRect.w - targetRect.w - borderLeft;
   const borderBottom = styleRect.h - targetRect.h - borderTop;
 
-  const tl = cornerRadius[CORNER_TOP_LEFT]!;
-  const tr = cornerRadius[CORNER_TOP_RIGHT]!;
-  const br = cornerRadius[CORNER_BOTTOM_RIGHT]!;
-  const bl = cornerRadius[CORNER_BOTTOM_LEFT]!;
+  const tl = cornerRadius[Corner.TOP_LEFT]!;
+  const tr = cornerRadius[Corner.TOP_RIGHT]!;
+  const br = cornerRadius[Corner.BOTTOM_RIGHT]!;
+  const bl = cornerRadius[Corner.BOTTOM_LEFT]!;
 
   const edgeOverflow = [
     -Math.min(0, targetRect.h - tl - bl), // Side.LEFT
@@ -231,20 +225,20 @@ function cornerScale(styleRect: Rect2, targetRect: Rect2, cornerRadius: readonly
 function cornerCentres(rect: Rect2, radius: readonly number[], scale: readonly Point[]): Point[] {
   return [
     {
-      x: rect.x + radius[CORNER_TOP_LEFT]! * scale[CORNER_TOP_LEFT]!.x,
-      y: rect.y + radius[CORNER_TOP_LEFT]! * scale[CORNER_TOP_LEFT]!.y,
+      x: rect.x + radius[Corner.TOP_LEFT]! * scale[Corner.TOP_LEFT]!.x,
+      y: rect.y + radius[Corner.TOP_LEFT]! * scale[Corner.TOP_LEFT]!.y,
     },
     {
-      x: rect.x + rect.w - radius[CORNER_TOP_RIGHT]! * scale[CORNER_TOP_RIGHT]!.x,
-      y: rect.y + radius[CORNER_TOP_RIGHT]! * scale[CORNER_TOP_RIGHT]!.y,
+      x: rect.x + rect.w - radius[Corner.TOP_RIGHT]! * scale[Corner.TOP_RIGHT]!.x,
+      y: rect.y + radius[Corner.TOP_RIGHT]! * scale[Corner.TOP_RIGHT]!.y,
     },
     {
-      x: rect.x + rect.w - radius[CORNER_BOTTOM_RIGHT]! * scale[CORNER_BOTTOM_RIGHT]!.x,
-      y: rect.y + rect.h - radius[CORNER_BOTTOM_RIGHT]! * scale[CORNER_BOTTOM_RIGHT]!.y,
+      x: rect.x + rect.w - radius[Corner.BOTTOM_RIGHT]! * scale[Corner.BOTTOM_RIGHT]!.x,
+      y: rect.y + rect.h - radius[Corner.BOTTOM_RIGHT]! * scale[Corner.BOTTOM_RIGHT]!.y,
     },
     {
-      x: rect.x + radius[CORNER_BOTTOM_LEFT]! * scale[CORNER_BOTTOM_LEFT]!.x,
-      y: rect.y + rect.h - radius[CORNER_BOTTOM_LEFT]! * scale[CORNER_BOTTOM_LEFT]!.y,
+      x: rect.x + radius[Corner.BOTTOM_LEFT]! * scale[Corner.BOTTOM_LEFT]!.x,
+      y: rect.y + rect.h - radius[Corner.BOTTOM_LEFT]! * scale[Corner.BOTTOM_LEFT]!.y,
     },
   ];
 }

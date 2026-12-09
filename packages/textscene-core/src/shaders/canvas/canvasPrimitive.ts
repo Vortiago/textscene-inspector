@@ -8,12 +8,18 @@ import {
   instanceRecord,
   modulated,
   WHITE,
-  writeLightsOf,
 } from './canvasInstance.js';
 import { QUAD_VERTICES } from '../../godot/rendering/emulatedPoints.js';
 import { primitiveObject } from './canvasAttributes.js';
 import type { Drawable } from '../pipeline/drawable.js';
 import type { CanvasDraw, CanvasVariant } from './transpileCanvas.js';
+import {
+  CANVAS_PRIMITIVE_POINTS,
+  CANVAS_PRIMITIVE_UVS,
+  CANVAS_PRIMITIVE_COLORS,
+  CANVAS_SECOND_TRIANGLE,
+  CANVAS_PRIMITIVE_FLOAT_ATTRIBUTES,
+} from '../../godot/rendering/canvasRenderer.js';
 
 /** `Item::CommandPrimitive`: each point with its UV and colour. */
 export interface CanvasPrimitiveCommand {
@@ -51,18 +57,10 @@ export function primitiveDraw(pointCount: number): {
 /** `RS::PrimitiveType`, which `_primitive_type_to_render_primitive` maps to the GL primitive. */
 export type CanvasPrimitive = 'points' | 'lines' | 'line_strip' | 'triangles' | 'triangle_strip';
 
-/** Float offsets of `InstanceData`'s primitive members (`renderer_canvas_render_rd.h:366-371`). */
-const POINTS = 8;
-const UVS = 14;
-const COLORS = 20;
-
-/** The points of the second triangle of a quad (`renderer_canvas_render_rd.cpp:2721`). */
-const SECOND_TRIANGLE = [0, 2, 3];
-
 /** Each `InstanceData` of `command`: a quad is two triangles (`renderer_canvas_render_rd.cpp:2701-2738`). */
 export function primitiveInstanceData(command: CanvasPrimitiveCommand, item: CanvasItemDraw): ArrayBuffer[] {
   const first = [0, 1, 2].slice(0, command.points.length);
-  const triangles = command.points.length === 4 ? [first, SECOND_TRIANGLE] : [first];
+  const triangles = command.points.length === 4 ? [first, CANVAS_SECOND_TRIANGLE] : [first];
   return triangles.map((points) => primitiveRecord(command, item, points));
 }
 
@@ -73,11 +71,10 @@ function primitiveRecord(
 ): ArrayBuffer {
   const record = instanceRecord(item);
   indices.forEach((point, slot) => {
-    record.floats.set([points[point]!.x, points[point]!.y], POINTS + slot * 2);
-    record.floats.set([uvs[point]!.x, uvs[point]!.y], UVS + slot * 2);
-    record.words.set(packedColor(modulated(colors[point]!, item)), COLORS + slot * 2);
+    record.floats.set([points[point]!.x, points[point]!.y], CANVAS_PRIMITIVE_POINTS + slot * 2);
+    record.floats.set([uvs[point]!.x, uvs[point]!.y], CANVAS_PRIMITIVE_UVS + slot * 2);
+    record.words.set(packedColor(modulated(colors[point]!, item)), CANVAS_PRIMITIVE_COLORS + slot * 2);
   });
-  writeLightsOf(record, item);
   return record.bytes;
 }
 
@@ -88,9 +85,6 @@ function packedColor({ r, g, b, a }: Rgba): [number, number] {
     ((makeHalfFloat(a) << 16) | makeHalfFloat(b)) >>> 0,
   ];
 }
-
-/** `attrib_A` to `attrib_E` read floats (`renderer_canvas_render_rd.cpp:2014`). */
-const PRIMITIVE_FLOAT_ATTRIBUTES = 5;
 
 /** `primitive_arrays.index_array`: the first one, two or three indices of the quad's (`:2019-2021`). */
 const PRIMITIVE_INDICES = [[0], [0, 1], [0, 1, 2]];
@@ -106,7 +100,7 @@ export function primitiveBatchGeometry(
   if (pointCount < 1 || pointCount > 4)
     throw new Error(`expected a batch of primitives of 1 to 4 points, got ${pointCount}`);
   const indices = PRIMITIVE_INDICES[Math.min(3, pointCount) - 1]!;
-  return instanceBatchGeometry(records, PRIMITIVE_FLOAT_ATTRIBUTES, indices);
+  return instanceBatchGeometry(records, CANVAS_PRIMITIVE_FLOAT_ATTRIBUTES, indices);
 }
 
 /** The index of each of the six corners of a point's two triangles, which `devicePoints` places. */

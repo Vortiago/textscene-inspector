@@ -9,8 +9,8 @@ import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { Node3D } from '../../../base/node3d/Component';
 import { PluginGizmo } from '../../../../r3f/gizmo/PluginGizmo';
 import { CollisionDebugLines } from '../../shared/CollisionDebugLines';
-import { DEFAULT_SPRING_LENGTH } from './types';
 import type { SpringArm3DProperties } from './types';
+import { SPRING_ARM_3D_DEFAULT_SPRING_LENGTH } from '../../../../godot/scene/springArm3d.js';
 
 function LengthGizmo({ length }: { length: number }) {
   const positions = useMemo(() => new Float32Array([0, 0, 0, 0, 0, length]), [length]);
@@ -22,7 +22,7 @@ export function SpringArm3D({ node, children }: NodeComponentProps) {
   return (
     <Node3D node={node}>
       <PluginGizmo drawnFor="every-node">
-        <LengthGizmo length={props.spring_length ?? DEFAULT_SPRING_LENGTH} />
+        <LengthGizmo length={props.spring_length ?? SPRING_ARM_3D_DEFAULT_SPRING_LENGTH} />
       </PluginGizmo>
       {children}
     </Node3D>

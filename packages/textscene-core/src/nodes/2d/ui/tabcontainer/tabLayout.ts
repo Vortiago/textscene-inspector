@@ -11,13 +11,10 @@ import { isTopLevelItem } from '../../../../r3f/canvasPaintOrder';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { isPromotedControl, type SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { Rect2 } from '../../../../godot/math/rect2';
-import { TAB_ALIGNMENT_LEFT, TAB_ALIGNMENT_RIGHT } from '../tabbar/nativeSolver';
 import type { TabBarTabProperties } from '../tabbar/types';
 import type { TabContainerTabOverride } from './types';
-
-/** `TabContainer::TabPosition` (`tab_container.h`): 0 TOP, 1 BOTTOM. */
-export const TABS_POSITION_TOP = 0;
-export const TABS_POSITION_BOTTOM = 1;
+import { TabBarAlignmentMode } from '../../../../godot/scene/tabBar';
+import { TabContainerTabPosition } from '../../../../godot/scene/tabContainer';
 
 /**
  * Every direct child is a tab page: `TabContainer::_get_tab_controls` (`:469-481`) uses
@@ -83,16 +80,17 @@ export function tabBarRect(
 
   let offsetLeft = leftMargin;
   let offsetRight = -rightMargin;
-  if (alignment === TAB_ALIGNMENT_LEFT) {
+  if (alignment === TabBarAlignmentMode.LEFT) {
     offsetLeft = leftMargin + sideMargin;
-  } else if (alignment === TAB_ALIGNMENT_RIGHT) {
+  } else if (alignment === TabBarAlignmentMode.RIGHT) {
     offsetRight = -rightMargin - sideMargin;
   }
 
   const w = containerRect.w + offsetRight - offsetLeft;
   const x = rtl ? containerRect.w - offsetLeft - w : offsetLeft;
   const headerHeight = tabHeaderHeight(barMinHeightPx, tabbarMargin);
-  const y = (tabsPosition === TABS_POSITION_BOTTOM ? containerRect.h - headerHeight : 0) + tabbarMargin.top;
+  const y =
+    (tabsPosition === TabContainerTabPosition.BOTTOM ? containerRect.h - headerHeight : 0) + tabbarMargin.top;
   return { x, y, w, h: barMinHeightPx };
 }
 
@@ -101,7 +99,7 @@ export function tabBarRect(
  * container, not over the inset rect of the bar.
  */
 export function tabHeaderBand(containerRect: Rect2, headerHeight: number, tabsPosition: number): Rect2 {
-  const y = tabsPosition === TABS_POSITION_BOTTOM ? containerRect.h - headerHeight : 0;
+  const y = tabsPosition === TabContainerTabPosition.BOTTOM ? containerRect.h - headerHeight : 0;
   return { x: 0, y, w: containerRect.w, h: headerHeight };
 }
 
@@ -111,6 +109,6 @@ export function tabHeaderBand(containerRect: Rect2, headerHeight: number, tabsPo
  * the floor of `Control::set_rect` (`dispatchChildren` in `controlRectSolver.ts`) applies.
  */
 export function tabContentBand(containerRect: Rect2, headerHeight: number, tabsPosition: number): Rect2 {
-  const y = tabsPosition === TABS_POSITION_TOP ? headerHeight : 0;
+  const y = tabsPosition === TabContainerTabPosition.TOP ? headerHeight : 0;
   return { x: 0, y, w: containerRect.w, h: containerRect.h - headerHeight };
 }

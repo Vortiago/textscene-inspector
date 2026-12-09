@@ -28,6 +28,35 @@ export interface ToneMapVariant {
   readonly isFrameTopFirst: boolean;
   /** Whether the target's SRGB8_ALPHA8 storage encodes on write, so the pass hands it the decode. */
   readonly isEncodedOnWrite: boolean;
+  /** `params.flags`, folded as a literal. */
+  readonly flags: number;
+  /** `params.tonemapper`, folded as a literal. */
+  readonly toneMapper: number;
+  /** `params.glow_mode`, folded as a literal. */
+  readonly glowMode: number;
+  /** `params.glow_levels`, each weight folded as a literal. */
+  readonly glowLevels: readonly number[];
+}
+
+// Literals, not Godot's push constants: SwiftShader runs each path a uniform flag skips.
+const FLAGS = 'params.flags';
+const TONE_MAPPER = 'params.tonemapper';
+const GLOW_MODE = 'params.glow_mode';
+const GLOW_WEIGHTS = 'params.glow_levels';
+const SPECIALISED_MEMBERS: ReadonlySet<string> = new Set([FLAGS, TONE_MAPPER, GLOW_MODE, GLOW_WEIGHTS]);
+
+/**
+ * A number per variant but its glow weights, which `isSameGlow` compares, for the draw cache.
+ * @perFrame
+ */
+export function toneMapVariantKey(variant: ToneMapVariant): number {
+  const switches =
+    Number(variant.usesBicubicGlow) |
+    (Number(variant.usesOneDimensionalLut) << 1) |
+    (Number(variant.isOpaque) << 2) |
+    (Number(variant.isFrameTopFirst) << 3) |
+    (Number(variant.isEncodedOnWrite) << 4);
+  return switches + 32 * (variant.flags + 256 * (variant.toneMapper + 8 * variant.glowMode));
 }
 
 /** One draw of `tonemap.glsl`: its triangle, its push constants by `params.member`, and its samplers. */
@@ -35,6 +64,18 @@ export interface ToneMapDraw {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, NodeMaterial>;
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
   readonly textures: ReadonlyMap<string, TextureNode>;
+  /** The glow weights the draw folds. */
+  readonly glowLevels: readonly number[];
+}
+
+/**
+ * Whether `draw` folds the glow weights of `variant`.
+ * @perFrame
+ */
+export function isSameGlow(draw: ToneMapDraw, variant: ToneMapVariant): boolean {
+  for (let level = 0; level < GLOW_LEVELS; level++)
+    if (draw.glowLevels[level] !== variant.glowLevels[level]) return false;
+  return true;
 }
 
 function definesOf({ usesBicubicGlow, usesOneDimensionalLut }: ToneMapVariant): string {
@@ -54,7 +95,13 @@ const TEMPLATE = 'effects/tonemap.glsl';
 export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   const defines = definesOf(variant);
   const stage = (name: StageName) => ownTemplateStage(TEMPLATE, name, defines);
-  const resources = programResources();
+  const resources = programResources({ specialisedMembers: SPECIALISED_MEMBERS });
+  resources.uniforms.presetSpecialisation(FLAGS, variant.flags);
+  resources.uniforms.presetSpecialisation(TONE_MAPPER, variant.toneMapper);
+  resources.uniforms.presetSpecialisation(GLOW_MODE, variant.glowMode);
+  variant.glowLevels.forEach((weight, level) =>
+    resources.uniforms.presetSpecialisation(`${GLOW_WEIGHTS}[${level}]`, weight)
+  );
   levelTexturesOf(placeholderOf('texture2D'), GLOW_LEVELS).forEach((node, level) =>
     resources.textures.set(glowLevelName(level), node)
   );
@@ -99,7 +146,12 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   const mesh = new THREE.Mesh(triangle(), material);
   mesh.frustumCulled = false;
   mesh.name = TEMPLATE;
-  return { mesh, uniforms: resources.uniforms.byName, textures: resources.textures };
+  return {
+    mesh,
+    uniforms: resources.uniforms.byName,
+    textures: resources.textures,
+    glowLevels: [...variant.glowLevels],
+  };
 }
 
 /** The textures the chain draws: the glow, and the frame after a depth of field. */

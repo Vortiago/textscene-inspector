@@ -1,14 +1,12 @@
 import type { VariantValue } from '../../godot/variant/variantValue.js';
 import { storedReal as f } from '../../godot/math/real.js';
 import { degToRadf, radToDegf } from '../../godot/math/math.js';
+import { SIDE_NAMES } from '../../godot/math/side.js';
 import type { DerivedProperties, NodeReads, StoredWrite } from './derivedProperty.js';
 import { numberOf, realValue } from './valueOf.js';
 
-/** `Side` (`math_defs.h:84-89`), in the order `data.anchor` and `data.offset` index them. */
-const SIDES = ['left', 'top', 'right', 'bottom'] as const;
-
 const ANCHOR_SIDES: ReadonlyMap<string, number> = new Map(
-  SIDES.map((side, index) => [`anchor_${side}`, index])
+  SIDE_NAMES.map((side, index) => [`anchor_${side}`, index])
 );
 
 /** Control's `rotation_degrees` and the anchor setter, which can move the opposite anchor too. */
@@ -29,10 +27,10 @@ export class ControlProperties implements DerivedProperties {
 function setAnchor(side: number, anchor: number, { stored }: NodeReads): readonly StoredWrite[] {
   const opposite = (side + 2) % 4;
   const moved = f(anchor);
-  const oppositeAnchor = numberOf(stored(`anchor_${SIDES[opposite]}`));
+  const oppositeAnchor = numberOf(stored(`anchor_${SIDE_NAMES[opposite]}`));
   const isPastOpposite = side < 2 ? moved > oppositeAnchor : moved < oppositeAnchor;
   return [
-    [`anchor_${SIDES[side]}`, realValue(moved)],
-    ...(isPastOpposite ? [[`anchor_${SIDES[opposite]}`, realValue(moved)] as const] : []),
+    [`anchor_${SIDE_NAMES[side]}`, realValue(moved)],
+    ...(isPastOpposite ? [[`anchor_${SIDE_NAMES[opposite]}`, realValue(moved)] as const] : []),
   ];
 }

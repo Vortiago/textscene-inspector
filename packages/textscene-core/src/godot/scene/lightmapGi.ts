@@ -90,3 +90,6 @@ export const LIGHTMAP_PROBE_DATA_FIELDS = [
  * node's baked meshes, which LightmapGI asks the node for (`lightmap_gi.cpp:1544-1555`).
  */
 export const LIGHTMAP_NODE_ITSELF = -1;
+
+/** `_set_probe_data` takes `tetrahedra` four indices at a time (`lightmap_gi.cpp:283-286`). */
+export const LIGHTMAP_GI_INDICES_PER_TETRAHEDRON = 4;

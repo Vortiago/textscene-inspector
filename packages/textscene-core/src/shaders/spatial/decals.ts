@@ -7,15 +7,13 @@ import {
   decalExtents,
   DecalOrder,
   hasDrawnMap,
-  MAX_DECALS,
   viewToDecalBox,
   type DecalMap,
   type DecalRect,
   type DecalSource,
 } from './decalOrder.js';
-
-/** `DecalData` (`light_data_inc.glsl`), in std430 words. */
-export const DECAL_WORDS = 60;
+import { DECAL_DATA_WORDS } from '../../godot/rendering/lightData.js';
+import { MAX_DECALS } from '../../godot/rendering/decalAtlas.js';
 
 const RECT_WORD: Readonly<Record<DecalMap, number>> = { albedo: 20, normal: 24, orm: 28, emission: 32 };
 const DECAL_MAPS = Object.keys(RECT_WORD) as readonly DecalMap[];
@@ -24,7 +22,7 @@ const DECAL_MAPS = Object.keys(RECT_WORD) as readonly DecalMap[];
 export class DecalBuffer {
   private readonly order = new DecalOrder<DecalSource>();
   /** Every place's words, which a skipped place keeps from an earlier pack. */
-  private readonly places = new Uint32Array(MAX_DECALS * DECAL_WORDS);
+  private readonly places = new Uint32Array(MAX_DECALS * DECAL_DATA_WORDS);
   /** 1 for each place whose decal added a box in the last pack. Written only by `pack`. */
   private readonly isDrawnAt = new Uint8Array(MAX_DECALS);
   /** The words of the sorted decals, a view of `places` that each `pack` replaces. */
@@ -36,7 +34,7 @@ export class DecalBuffer {
   pack(decals: readonly DecalSource[], cameraWorld: THREE.Matrix4): boolean {
     this.order.sort(decals, cameraWorld);
     const count = this.order.order.length;
-    let isChanged = count * DECAL_WORDS !== this.words.length;
+    let isChanged = count * DECAL_DATA_WORDS !== this.words.length;
     camera.copy(cameraWorld);
     viewInverse.copy(cameraWorld).invert();
     viewBasis.setFromMatrix4(viewInverse);
@@ -49,7 +47,7 @@ export class DecalBuffer {
       this.isDrawnAt[place] = isDrawn;
       if (!isDrawn) return;
       writeDecal(decal, this.order.fade(index));
-      const at = place * DECAL_WORDS;
+      const at = place * DECAL_DATA_WORDS;
       if (!isChanged) isChanged = slotWords.some((word, offset) => word !== this.places[at + offset]);
       this.places.set(slotWords, at);
       this.boxes.push({
@@ -58,13 +56,13 @@ export class DecalBuffer {
         halfSize: decalExtents(decal.look, new THREE.Vector3()),
       });
     });
-    this.words = this.places.subarray(0, count * DECAL_WORDS);
+    this.words = this.places.subarray(0, count * DECAL_DATA_WORDS);
     return isChanged;
   }
 }
 
 /** Scratch for one `writeDecal`, overwritten by the next. */
-const slotWords = new Uint32Array(DECAL_WORDS);
+const slotWords = new Uint32Array(DECAL_DATA_WORDS);
 const slotFloats = new Float32Array(slotWords.buffer);
 const camera = new THREE.Matrix4();
 const viewInverse = new THREE.Matrix4();

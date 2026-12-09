@@ -18,6 +18,7 @@ interface Chained {
   mul(node: Node): Node;
   div(node: Node): Node;
   lessThan(node: Node): Node;
+  greaterThan(node: Node): Node;
   or(node: Node): Node;
   and(node: Node): Node;
   assign(node: Node): Node;

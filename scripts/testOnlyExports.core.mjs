@@ -51,8 +51,6 @@ export const KEPT_TEST_ONLY_EXPORTS = [
   // The builds and the cache are module state, so each test starts from the one reset that aborts
   // the builds in flight and clears the cache.
   'resources/textures/proceduralBuilds.ts#resetProceduralTextures',
-  // The canvas tests name each instance flag and check the item matrix without a draw.
-  'shaders/canvas/canvasRect.ts#CANVAS_RECT',
   // The preprocessed-text check reads the text before any parse, also for a text the parser refuses.
   'shaders/language/parseShader.ts#shaderCode',
   // The round trip test prints each parsed tree back to text, which no transpilation needs.
@@ -69,8 +67,6 @@ export const KEPT_TEST_ONLY_EXPORTS = [
   'shaders/sky/radiance/octmapPasses.ts#filterInvocations',
   'shaders/sky/radiance/octmapPasses.ts#laidOut',
   'shaders/sky/radiance/octmapPasses.ts#roughnessValues',
-  // The decal tests read each decal's words at its stride.
-  'shaders/spatial/decals.ts#DECAL_WORDS',
   // The template check prints each parsed template stage back to text, which no draw needs.
   'shaders/template/printTemplate.ts#printTemplateStage',
   // Vitest resolves `virtual:texture-worker-source` here (`vitest.shared.ts`), which no import names.

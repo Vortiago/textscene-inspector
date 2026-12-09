@@ -41,13 +41,6 @@ export function isInstanceBelowRoot(node: RawNode, isRoot: boolean): boolean {
 }
 
 /**
- * The seated `owner=` of a heading whose owner path names no node when instantiate sets it. An
- * empty NodePath, which `get_node_or_null` answers with null (node.cpp:1894), so the node gets no
- * owner and its name registers on no table (packed_scene.cpp:159-168, :565-570).
- */
-export const NO_OWNER = '';
-
-/**
  * Whether a heading's `owner=` names a node other than the root: the saver writes it only then
  * (resource_format_text.cpp:2024-2025), for a node that instanced content owns.
  */

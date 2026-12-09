@@ -1,5 +1,6 @@
 import { EMISSION_CAPTURED } from '../template/loweredTemplates.js';
 import type { ParticleLayout } from './transpileParticles.js';
+import { PARTICLE_EMISSION_MEMBERS } from '../../godot/rendering/particleFlags.js';
 
 /** The emissions a parent's step appends to its sub-emitter's buffer, in `ParticleEmission` elements. */
 export interface ParticleEmissions {
@@ -8,15 +9,6 @@ export interface ParticleEmissions {
 }
 
 export const NO_EMISSIONS: ParticleEmissions = { words: new Uint32Array(0), count: 0 };
-
-/** The words of each member an emission carries, `ParticleEmission`'s (`particles.glsl:135`). */
-const EMISSION_MEMBERS = [
-  ['xform', 16],
-  ['velocity', 3],
-  ['flags', 1],
-  ['color', 4],
-  ['custom', 4],
-] as const;
 
 /** One call of `emit_subparticle` a capture round read: the particle's index and its emission element. */
 export interface CapturedEmission {
@@ -38,7 +30,7 @@ export function capturedEmissions(
   for (let start = 0; start < elements.length; start += particleWords) {
     if ((elements[start + flags]! & EMISSION_CAPTURED) === 0) continue;
     const element = new Uint32Array(emission.stride);
-    for (const [member, words] of EMISSION_MEMBERS) {
+    for (const [member, words] of PARTICLE_EMISSION_MEMBERS) {
       const from = start + particle.offsets.get(member)!;
       element.set(elements.subarray(from, from + words), emission.offsets.get(member)!);
     }

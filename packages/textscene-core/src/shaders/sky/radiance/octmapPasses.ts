@@ -17,6 +17,12 @@ import { emitComputePass, type ComputeDraw } from '../../template/compute/emitCo
 import { drawCompute, type PassValues } from '../../template/compute/drawCompute.js';
 import { perObject } from '@textscene/utils/perObject';
 import type { FastFilter } from './layerFilter.js';
+import { MAX_GGX_SAMPLES } from '../../../godot/rendering/environment/cubemapFilter.js';
+import {
+  OCTMAP_FILTER_COEFFICIENT_LEVELS,
+  OCTMAP_FILTER_IMAGES,
+  OCTMAP_FILTER_BASE_RESOLUTION,
+} from '../../../godot/rendering/environment/skyOctmapFilter.js';
 
 /** `params.border_size`: the padding in UV, then 1 minus twice it (`oct_inc.glsl:35`). */
 const borderSizes = (borderSize: number) => new THREE.Vector2((1 - borderSize) / 2, borderSize);
@@ -79,7 +85,7 @@ export function roughnessValues({
 }: RoughnessLayer): PassValues {
   return {
     source_oct: chain,
-    'params.sample_count': Math.min(SKY_GGX_SAMPLES_DEFAULT, MOST_GGX_SAMPLES),
+    'params.sample_count': Math.min(SKY_GGX_SAMPLES_DEFAULT, MAX_GGX_SAMPLES),
     'params.roughness': roughness * roughness,
     'params.source_size': chainSize,
     'params.dest_size': size,
@@ -87,9 +93,6 @@ export function roughnessValues({
     'params.use_direct_write': roughness === 0,
   };
 }
-
-/** `copy_effects.cpp:1356`: Godot caps the sample count at 64. */
-const MOST_GGX_SAMPLES = 64;
 
 /**
  * Draws a roughness layer into `layer` and `mip` of `target`: its samples, then the layer from them.
@@ -129,15 +132,13 @@ const FAST_FILTER_PASSES = {
   high: { layers: fastFilterPassesFor('high', true), mips: fastFilterPassesFor('high', false) },
 } as const;
 
-/** `coeffs` is `vec4[7][5][6]`, or `vec4[7][5][3][24]` with high quality (`octmap_filter.glsl:57-62`). */
-const COEFFICIENT_LEVELS = 7;
 const LEVEL_TEXELS = 5 * 6;
 const HIGH_QUALITY_LEVEL_TEXELS = 5 * 3 * 24;
 
 /** Godot's table as the std430 words of `coeffs`: 7 levels, 6 of them read (`octmap_filter.glsl:56-64`). */
 export function coefficientWords(quality: FastFilterQuality): Uint32Array {
   const levelFloats = (quality === 'high' ? HIGH_QUALITY_LEVEL_TEXELS : LEVEL_TEXELS) * 4;
-  const floats = new Float32Array(COEFFICIENT_LEVELS * levelFloats);
+  const floats = new Float32Array(OCTMAP_FILTER_COEFFICIENT_LEVELS * levelFloats);
   if (quality === 'high') floats.set(FAST_FILTER_HIGH_QUALITY_COEFFICIENTS);
   else
     FAST_FILTER_COEFFICIENTS.forEach((level, index) =>
@@ -205,16 +206,10 @@ export function drawFastFilter(
   };
 }
 
-/** `dest_octmap0` to `dest_octmap5` (`octmap_filter.glsl:34-39`): layers 1 to 6 of a sky. */
-export const FAST_FILTER_IMAGES = 6;
-
-/** Each image's width in invocations, halved for each mip without arrays (`octmap_filter.glsl:53`). */
-const BASE_RESOLUTION = 320;
-
 /** The invocations that store: Godot dispatches this many groups (`copy_effects.cpp:1222`). */
 export function filterInvocations(isTextureArray: boolean): number {
-  const sizes = Array.from({ length: FAST_FILTER_IMAGES }, (_, mip) =>
-    isTextureArray ? BASE_RESOLUTION : BASE_RESOLUTION >> mip
+  const sizes = Array.from({ length: OCTMAP_FILTER_IMAGES }, (_, mip) =>
+    isTextureArray ? OCTMAP_FILTER_BASE_RESOLUTION : OCTMAP_FILTER_BASE_RESOLUTION >> mip
   );
   return sizes.reduce((sum, size) => sum + size * size, 0);
 }

@@ -15,6 +15,7 @@ import {
 import { nodePathNames, simplifiedNames, simplifiedNodePath } from '../godot/string/nodePath.js';
 import { firstIndexWith } from '../utils/keyedLookup.js';
 import { joinPath } from '../utils/nodePath.js';
+import { TEXT_RESOURCE_ROOT_PARENT } from '../godot/scene/textResourceTags.js';
 
 /**
  * The path segment that stands for the node an id trail finds inside an instance, which only that
@@ -120,12 +121,9 @@ export function trailHeadingsOf<N extends RawNode>(origins: readonly NodeOrigin<
   }));
 }
 
-/** The `parent=` a heading writes for a child of the root. */
-const ROOT_PARENT = '.';
-
 /** The simplified path of a heading below `parent`. A child of the root, most headings, needs no simplifying. */
 function authoredPath(parent: string, name: string): string {
-  return parent === ROOT_PARENT ? name : simplifiedNodePath(joinPath(parent, name));
+  return parent === TEXT_RESOURCE_ROOT_PARENT ? name : simplifiedNodePath(joinPath(parent, name));
 }
 
 function instanceKind(node: RawNode): IdHeading['instance'] {

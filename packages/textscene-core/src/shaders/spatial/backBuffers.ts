@@ -23,6 +23,7 @@ import {
 import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { drawsTransmissionPass } from '../pipeline/transmissionPass.js';
 import { bufferDepthFormat, frameDepthFormatOf, type DepthFormat } from '../pipeline/frameDepthFormat.js';
+import { COPY_EFFECTS_GROUP_SIZE } from '../../godot/rendering/copyEffects.js';
 
 /** The buffers a frame fills for its alpha pass, through a sentinel at each end of the opaque list. */
 export interface BackBuffers {
@@ -263,10 +264,7 @@ function drawDepthCopy(
   dispatchCopy(renderer, depthCopyPassOf(renderer), depth, target);
 }
 
-/** Godot's `compute_list_dispatch_threads` rounds each side up to whole groups of `copy.glsl`. */
-const COPY_GROUP_SIZE = 8;
-
-const groupsOver = (size: number) => Math.ceil(size / COPY_GROUP_SIZE);
+const groupsOver = (size: number) => Math.ceil(size / COPY_EFFECTS_GROUP_SIZE);
 
 /** Draws the level after `source` into `target` (`copy_effects.cpp:950-982`). */
 function drawMipmap(
@@ -295,7 +293,7 @@ function dispatchCopy(
   copyGroups.set(groupsOver(target.width), groupsOver(target.height), 1);
   const values = { source_color: source, 'params.section': copySection };
   if (!draw.dispatch) return drawCompute(renderer, draw, { ...values, gl_NumWorkGroups: copyGroups }, target);
-  draw.dispatch([copyGroups.x * COPY_GROUP_SIZE, copyGroups.y * COPY_GROUP_SIZE, 1]);
+  draw.dispatch([copyGroups.x * COPY_EFFECTS_GROUP_SIZE, copyGroups.y * COPY_EFFECTS_GROUP_SIZE, 1]);
   const atlas = {
     [computeOriginName(0)]: COPY_ORIGIN,
     [computeSizeName(0)]: copySize,

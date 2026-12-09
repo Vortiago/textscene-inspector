@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NO_MATERIAL, type CanvasItemMaterialSlot } from '../../resources/materials/canvasitemmaterial/kind';
 import type { CanvasItemMaterialProperties } from '../../resources/materials/canvasitemmaterial/types';
-import { DEFAULT_CANVAS_SHADER } from '../../shaders/canvas/defaultCanvasShader';
 import { canvasItemForm, type CanvasItemForm } from './canvasItemForm';
 import { materialShaderOf } from './materialShader';
+import { DEFAULT_CANVAS_SHADER } from '../../godot/rendering/defaultCanvasShader';
 
 vi.mock('./canvasItemForm', () => ({ canvasItemForm: vi.fn() }));
 

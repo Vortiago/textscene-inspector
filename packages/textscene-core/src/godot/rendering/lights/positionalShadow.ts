@@ -73,3 +73,6 @@ export function positionalLightBounds(range: number, spotAngle: number | null): 
   const size = Math.sin(spotAngle) * range;
   return { min: [-size, -size, -range], max: [size, size, 0] };
 }
+
+/** The first paraboloid looks down the light's -Z, and the second down its +Z (`cube_to_dp.glsl`). */
+export const OMNI_SHADOW_PARABOLOID_SIGNS = [-1, 1] as const;

@@ -3,14 +3,10 @@ import type { ShaderSkyText, Sky, SkyProcessing } from './types';
 import {
   automaticSkyMode,
   compatibilityAutomaticSkyMode,
-  type SkyProcessMode,
   type SkyUpdateMode,
 } from '../../godot/rendering/environment/skyRadianceUpdate';
-import { SKY_RADIANCE_SIZES, SKY_RADIANCE_SIZE_DEFAULT } from '../../godot/scene/sky';
+import { SKY_RADIANCE_SIZES, SKY_RADIANCE_SIZE_DEFAULT, SKY_PROCESS_MODES } from '../../godot/scene/sky';
 import { parseOptionalInt } from '../../parser/valueParsers';
-
-/** `Sky::ProcessMode` by its value (`scene/resources/sky.h:51-56`). */
-const PROCESS_MODES: readonly SkyProcessMode[] = ['automatic', 'quality', 'incremental', 'real-time'];
 
 /**
  * A `Sky`'s process mode and radiance size. An invalid value reads as Godot's default and logs
@@ -19,7 +15,7 @@ const PROCESS_MODES: readonly SkyProcessMode[] = ['automatic', 'quality', 'incre
  */
 export function decodeSkyProcessing(data: Record<string, string>): SkyProcessing {
   return {
-    processMode: entryOr(PROCESS_MODES, data.process_mode, 'automatic'),
+    processMode: entryOr(SKY_PROCESS_MODES, data.process_mode, 'automatic'),
     radianceSize: entryOr(SKY_RADIANCE_SIZES, data.radiance_size, SKY_RADIANCE_SIZE_DEFAULT),
   };
 }

@@ -6,6 +6,7 @@
 
 import { parseOptionalBool, parseOptionalFloat } from '../../../../parser/valueParsers';
 import { isEqualApprox, snapped } from '../../../../godot/math/math.js';
+import { RANGE_DEFAULT_PAGE } from '../../../../godot/scene/range.js';
 
 export interface RangeProperties {
   /** Current value. Godot default 0. */
@@ -42,8 +43,6 @@ export interface RangeProperties {
 const RANGE_DEFAULT_VALUE = 0;
 export const RANGE_DEFAULT_MIN = 0;
 export const RANGE_DEFAULT_MAX = 100;
-/** `range.h:43`. */
-export const RANGE_DEFAULT_PAGE = 0;
 
 /**
  * Per-subclass Range defaults the caller supplies, since `Range` records none. `_calc_value` snaps

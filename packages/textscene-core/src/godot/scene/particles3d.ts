@@ -132,3 +132,14 @@ export const PARTICLE_PROCESS_MATERIAL_PARAMS = [
   'directional_velocity',
   'scale_over_velocity',
 ] as const;
+
+/** One key per draw pass (`gpu_particles_3d.h:56`). */
+export const GPU_PARTICLES_3D_DRAW_PASS_KEYS = [
+  'draw_pass_1',
+  'draw_pass_2',
+  'draw_pass_3',
+  'draw_pass_4',
+] as const;
+
+/** `MAX_DRAW_PASSES` (`gpu_particles_3d.h:56`). */
+export const GPU_PARTICLES_3D_MAX_DRAW_PASSES = 4;

@@ -1,3 +1,5 @@
+import { MATERIAL_STORAGE_DATATYPE_OF_VALUE } from '../../godot/rendering/materialStorage.js';
+import { SHADER_LANGUAGE_BVEC_FLAGS } from '../../godot/rendering/shaderLanguage.js';
 import { defaultValue } from '../../godot/variant/value/defaultValue.js';
 import { structOf } from '../../godot/variant/value/mathLayout.js';
 import { variant, type Variant, type VariantTypeName } from '../../godot/variant/value/variant.js';
@@ -107,13 +109,10 @@ function declaredItem(uniform: UniformNode, value: Variant | undefined): Item {
   const fallback = uniform.defaultValue ? constantVariant(uniform, uniform.defaultValue) : defaultValue(type);
   return {
     index: uniform.instanceIndex!,
-    flags: BOOL_FLAGS[uniform.type] ?? 0,
+    flags: SHADER_LANGUAGE_BVEC_FLAGS[uniform.type] ?? 0,
     value: value && value.type !== 'NIL' ? value : fallback,
   };
 }
-
-/** A `bvec`'s flags, from the hint string of `uniform_to_property_info` (`shader_language.cpp:4880`). */
-const BOOL_FLAGS: Readonly<Record<string, number>> = { bvec2: 1, bvec3: 2, bvec4: 3 };
 
 const isHintColor = ({ hint }: UniformNode) =>
   hint === 'source_color' || hint === 'color_conversion_disabled';
@@ -141,23 +140,7 @@ function constantVariant(uniform: UniformNode, lanes: readonly Scalar[]): Varian
   return structOf(type as Parameters<typeof structOf>[0], numbers);
 }
 
-/** The datatype of a value (`material_storage.cpp:1873-1909`): its own type, not the uniform's. */
-const DATATYPE_OF_VALUE: Partial<Record<VariantTypeName, ValueType>> = {
-  BOOL: 'bool',
-  INT: 'int',
-  FLOAT: 'float',
-  VECTOR2: 'vec2',
-  VECTOR2I: 'ivec2',
-  RECT2: 'vec4',
-  RECT2I: 'ivec4',
-  VECTOR3: 'vec3',
-  VECTOR3I: 'ivec3',
-  VECTOR4: 'vec4',
-  VECTOR4I: 'ivec4',
-  PLANE: 'vec4',
-  QUATERNION: 'vec4',
-  COLOR: 'vec4',
-};
+const DATATYPE_OF_VALUE: Partial<Record<VariantTypeName, ValueType>> = MATERIAL_STORAGE_DATATYPE_OF_VALUE;
 
 /** An `int` with flags is a `bvec`. Godot writes no value of a type outside the table. */
 function datatypeOf(value: Variant, flags: number): ValueType | undefined {

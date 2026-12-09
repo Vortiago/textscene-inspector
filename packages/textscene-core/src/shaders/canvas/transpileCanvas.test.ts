@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { generatedMaterialProgram } from '../generatedShader.testkit.js';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import { samplersOf } from '../template/programLimits.testkit.js';
-import { DEFAULT_CANVAS_SHADER } from './defaultCanvasShader.js';
 import { CANVAS_VARIANTS, specialiseCanvasDraw, transpileCanvasItem } from './transpileCanvas.js';
+import { DEFAULT_CANVAS_SHADER } from '../../godot/rendering/defaultCanvasShader.js';
 
 describe('transpileCanvasItem', () => {
   it.each(CANVAS_VARIANTS)("links Godot's default canvas shader into the %s variant", (variant) => {
@@ -46,11 +46,18 @@ describe('transpileCanvasItem', () => {
     ]);
   });
 
-  it("reads a lit rect draw's light indices from each instance, as canvas.glsl:339", () => {
+  it("passes a lit rect draw's light list through no instance varying", () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
     specialiseCanvasDraw(draw, { useLighting: true });
+    const { vertex, fragment } = generatedMaterialProgram(draw.material);
 
-    expect(generatedMaterialProgram(draw.material).fragment).toMatch(/varying_C\b(?!;)/);
+    expect([vertex, fragment].map((stage) => /varying_C\b/.test(stage))).toEqual([false, false]);
+  });
+
+  it("holds the light list and its flags in a rect draw's Params, as the attributes variant does", () => {
+    const { uniforms } = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
+
+    expect([uniforms.has('params.flags'), uniforms.has('params.lights')]).toEqual([true, true]);
   });
 
   it.each(

@@ -13,8 +13,8 @@ import {
   triangleArrayCommand,
 } from './canvasAttributes.js';
 import { canvasInstances, instancingFlags } from './canvasMultiMesh.js';
-import { DEFAULT_CANVAS_SHADER } from './defaultCanvasShader.js';
 import { transpileCanvasItem, type CanvasDraw } from './transpileCanvas.js';
+import { DEFAULT_CANVAS_SHADER } from '../../godot/rendering/defaultCanvasShader.js';
 
 const ITEM = {
   transform: { a: 2, b: 0, c: 0, d: 2, tx: 5, ty: 7 },
@@ -164,13 +164,6 @@ describe('polygonConstants', () => {
 });
 
 describe('meshConstants', () => {
-  it("carries the item's lights", () => {
-    const lights = { flags: 1, lights: [3, 0, 0, 0] as const };
-    const placement = { transform: ITEM.transform, modulate: ITEM.finalModulate };
-
-    expect(meshConstants({ ...ITEM, lights }, placement).lights).toBe(lights);
-  });
-
   it("places the mesh by its transform inside the item's, and multiplies the modulates", () => {
     const mesh = {
       transform: { a: 1, b: 0, c: 0, d: 1, tx: 1, ty: 2 },

@@ -71,3 +71,36 @@ function radicalInverse(index: number): number {
   bits = (((bits & 0x00ff00ff) << 8) | ((bits & 0xff00ff00) >>> 8)) >>> 0;
   return bits * 2.3283064365386963e-10;
 }
+
+/** Godot caps the sample count at 64 (`copy_effects.cpp:1356`). */
+export const MAX_GGX_SAMPLES = 64;
+
+type Vector3Tuple = readonly [number, number, number];
+
+/** `view_normals` and `view_up` of each face (`rasterizer_scene_gles3.cpp:965-980`). */
+export const SKY_CUBEMAP_FACE_VIEWS: readonly (readonly [Vector3Tuple, Vector3Tuple])[] = [
+  [
+    [1, 0, 0],
+    [0, -1, 0],
+  ],
+  [
+    [-1, 0, 0],
+    [0, -1, 0],
+  ],
+  [
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  [
+    [0, -1, 0],
+    [0, 0, -1],
+  ],
+  [
+    [0, 0, 1],
+    [0, -1, 0],
+  ],
+  [
+    [0, 0, -1],
+    [0, -1, 0],
+  ],
+];

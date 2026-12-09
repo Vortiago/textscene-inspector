@@ -5,22 +5,12 @@
  * preset (`editor/import/resource_importer_texture.cpp:253,862`, `process/fix_alpha_border=true`).
  */
 
-/**
- * `core/io/image.cpp Image::fix_alpha_edges`: a texel with alpha at or above
- * this is left alone and is a source of replacement colour. Everything below it
- * is rewritten.
- */
-const ALPHA_THRESHOLD = 20;
+import {
+  IMAGE_FIX_ALPHA_EDGES_ALPHA_THRESHOLD,
+  IMAGE_FIX_ALPHA_EDGES_MAX_RADIUS,
+} from '../../godot/project/image.js';
 
-/** `core/io/image.cpp Image::fix_alpha_edges`: `const int max_radius = 4`. */
-const MAX_RADIUS = 4;
-
-/**
- * Rewrite each below-threshold texel's RGB in place with the nearest opaque
- * texel's within `MAX_RADIUS`, leaving alpha untouched. `data` is RGBA8,
- * row-major, top row first. Returns whether any byte changed, so a caller can
- * keep the original image.
- */
+/** Edits `data` in place, RGBA8 row-major. Returns whether any byte changed. */
 export function fixAlphaEdges(data: Uint8Array, width: number, height: number): boolean {
   const opaque = opaqueCounts(data, width, height);
   if (!opaque) return false;
@@ -28,15 +18,15 @@ export function fixAlphaEdges(data: Uint8Array, width: number, height: number): 
   let changed = false;
 
   for (let y = 0; y < height; y++) {
-    const fromY = Math.max(0, y - MAX_RADIUS);
-    const toY = Math.min(height - 1, y + MAX_RADIUS);
+    const fromY = Math.max(0, y - IMAGE_FIX_ALPHA_EDGES_MAX_RADIUS);
+    const toY = Math.min(height - 1, y + IMAGE_FIX_ALPHA_EDGES_MAX_RADIUS);
 
     for (let x = 0; x < width; x++) {
       const target = (y * width + x) * 4;
-      if (data[target + 3]! >= ALPHA_THRESHOLD) continue;
+      if (data[target + 3]! >= IMAGE_FIX_ALPHA_EDGES_ALPHA_THRESHOLD) continue;
 
-      const fromX = Math.max(0, x - MAX_RADIUS);
-      const toX = Math.min(width - 1, x + MAX_RADIUS);
+      const fromX = Math.max(0, x - IMAGE_FIX_ALPHA_EDGES_MAX_RADIUS);
+      const toX = Math.min(width - 1, x + IMAGE_FIX_ALPHA_EDGES_MAX_RADIUS);
 
       // A texel with an all-transparent neighbourhood stays untouched, and in a
       // large transparent region that is every texel. The summed-area table
@@ -54,7 +44,7 @@ export function fixAlphaEdges(data: Uint8Array, width: number, height: number): 
           const dist = dy * dy + dx * dx;
           if (dist >= closestDist) continue;
           const candidate = (k * width + l) * 4;
-          if (data[candidate + 3]! < ALPHA_THRESHOLD) continue;
+          if (data[candidate + 3]! < IMAGE_FIX_ALPHA_EDGES_ALPHA_THRESHOLD) continue;
           closestDist = dist;
           source = candidate;
         }
@@ -87,7 +77,7 @@ function opaqueCounts(
 ): Int32Array | null {
   let targets = 0;
   for (let i = 3; i < data.length; i += 4) {
-    if (data[i]! < ALPHA_THRESHOLD) targets++;
+    if (data[i]! < IMAGE_FIX_ALPHA_EDGES_ALPHA_THRESHOLD) targets++;
   }
   if (targets === 0) return null;
 
@@ -96,7 +86,7 @@ function opaqueCounts(
   for (let y = 0; y < height; y++) {
     let row = 0;
     for (let x = 0; x < width; x++) {
-      if (data[(y * width + x) * 4 + 3]! >= ALPHA_THRESHOLD) row++;
+      if (data[(y * width + x) * 4 + 3]! >= IMAGE_FIX_ALPHA_EDGES_ALPHA_THRESHOLD) row++;
       sums[(y + 1) * stride + x + 1] = sums[y * stride + x + 1]! + row;
     }
   }

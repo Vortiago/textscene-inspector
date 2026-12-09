@@ -4,6 +4,9 @@ import { toneMapperParams } from '../../godot/rendering/environment/toneMapping.
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { CubemapSky } from './cubemapSky.js';
 import type { SkyLight } from './skyBindings.js';
+import { SKY_CUBEMAP_FACE_VIEWS } from '../../godot/rendering/environment/cubemapFilter.js';
+import { SKY_DIRECTIONAL_LIGHT_ENABLED } from '../../godot/rendering/environment/skyShader.js';
+import { SKY_DIRECTIONAL_LIGHTS } from '../../godot/rendering/forwardLimits.js';
 
 /** The tone mapping the cubemap pass applies to each face (rasterizer_scene_gles3.cpp:2392-2404). */
 export interface CubemapToneMapping {
@@ -27,38 +30,8 @@ export interface CubemapSkyScene {
   readonly lights: readonly SkyLight[];
 }
 
-/** `view_normals` and `view_up` of each face (`rasterizer_scene_gles3.cpp:965-980`). */
-const FACE_VIEWS: readonly (readonly [Vector3Tuple, Vector3Tuple])[] = [
-  [
-    [1, 0, 0],
-    [0, -1, 0],
-  ],
-  [
-    [-1, 0, 0],
-    [0, -1, 0],
-  ],
-  [
-    [0, 1, 0],
-    [0, 0, 1],
-  ],
-  [
-    [0, -1, 0],
-    [0, 0, -1],
-  ],
-  [
-    [0, 0, 1],
-    [0, -1, 0],
-  ],
-  [
-    [0, 0, -1],
-    [0, -1, 0],
-  ],
-];
-
-type Vector3Tuple = readonly [number, number, number];
-
 /** `Basis::looking_at(normal, up)` of each face (basis.cpp:1033-1053), as the `orientation` mat4. */
-const CUBE_FACE_ORIENTATIONS: readonly THREE.Matrix4[] = FACE_VIEWS.map(([normal, up]) => {
+const CUBE_FACE_ORIENTATIONS: readonly THREE.Matrix4[] = SKY_CUBEMAP_FACE_VIEWS.map(([normal, up]) => {
   const z = new THREE.Vector3(...normal).normalize().negate();
   const x = new THREE.Vector3(...up).cross(z).normalize();
   const y = new THREE.Vector3().crossVectors(z, x);
@@ -73,15 +46,9 @@ const FACE_PROJECTION: Readonly<THREE.Vector4> = new THREE.Vector4(
   -1 / Math.tan(Math.PI / 4)
 );
 
-/** `DIRECTIONAL_LIGHT_ENABLED` (`sky.glsl:72`). */
-const LIGHT_ENABLED = 1;
-
-/** The four lights of the sky's light buffer (`rasterizer_scene_gles3.cpp:4426`). */
-const SKY_LIGHTS = 4;
-
 /** One value per light slot: the light's, then `empty` past the last light. */
 function lightSlots<T>(lights: readonly SkyLight[], valueOf: (light: SkyLight) => T, empty: () => T): T[] {
-  return Array.from({ length: SKY_LIGHTS }, (_, slot) => {
+  return Array.from({ length: SKY_DIRECTIONAL_LIGHTS }, (_, slot) => {
     const light = lights[slot];
     return light ? valueOf(light) : empty();
   });
@@ -126,7 +93,7 @@ const CUBEMAP_SKY_BINDINGS: readonly Binding<CubemapSkyScene>[] = [
   {
     uniform: 'directional_light_count',
     godot: 'rasterizer_scene_gles3.cpp:756',
-    value: (scene) => Math.min(scene.lights.length, SKY_LIGHTS),
+    value: (scene) => Math.min(scene.lights.length, SKY_DIRECTIONAL_LIGHTS),
   },
   {
     uniform: 'directional_lights.data.direction_energy',
@@ -157,7 +124,7 @@ const CUBEMAP_SKY_BINDINGS: readonly Binding<CubemapSkyScene>[] = [
     value: ({ lights }) =>
       lightSlots(
         lights,
-        () => LIGHT_ENABLED,
+        () => SKY_DIRECTIONAL_LIGHT_ENABLED,
         () => 0
       ),
   },

@@ -1,8 +1,6 @@
 import type { CallNode, Expression } from '../language/shaderTree.js';
 import { isCall, withSubExpressions } from '../language/treeWalk.js';
-
-/** The built-in whose texture calls Godot's compiler writes as octmap reads (`shader_compiler.cpp:1320`). */
-const RADIANCE = 'RADIANCE';
+import { SHADER_BUILTIN_RADIANCE } from '../../godot/rendering/shaderLanguage.js';
 
 /** The texture functions that take no coordinate, so their arguments stay as written (`:1189`). */
 const NO_COORDINATE = new Set(['textureSize', 'textureQueryLevels']);
@@ -26,7 +24,7 @@ export function isRadianceCall(expression: Expression): expression is CallNode {
   return (
     sampler?.kind === 'variable' &&
     sampler.builtIn !== undefined &&
-    sampler.name === RADIANCE &&
+    sampler.name === SHADER_BUILTIN_RADIANCE &&
     sampler.type === 'samplerCube'
   );
 }

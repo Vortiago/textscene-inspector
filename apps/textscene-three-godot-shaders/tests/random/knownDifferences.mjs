@@ -158,11 +158,6 @@ export const KNOWN_PROGRAM_DIFFERENCES = {
     lane: 'lane 12: Godot 4bbf992e, transpilation 4bbf992f',
   },
   'random-1847-103': { ...DRIVER_EDGE_CALL, lane: 'lane 0: Godot 7fc00000, transpilation 00000000' },
-  'random-1847-125': {
-    ...DRIVER_ROUNDED_CALL,
-    folds: BOTH_SIDES,
-    lane: 'lane 0: Godot 3f7f7d1f, transpilation 00000017',
-  },
   'random-1847-129': { ...ANGLE_DERIVATIVE, lane: 'lane 2: Godot c30c442c, transpilation ffc00000' },
   'random-1847-131': { ...ANGLE_DERIVATIVE, lane: 'lane 33: Godot c7570f00, transpilation 7fc00000' },
   'random-1847-135': { ...DRIVER_EDGE_CALL, lane: 'lane 0: Godot 7fc00000, transpilation 451fa666' },
@@ -292,11 +287,6 @@ export const KNOWN_PROGRAM_DIFFERENCES = {
     lane: 'lane 0: Godot 7fc00000, transpilation 00000000',
   },
   'random-1847-1320': { ...DRIVER_EDGE_CALL, lane: 'lane 0: Godot 7fc00000, transpilation 43bd9e12' },
-  'random-1847-1346': {
-    ...DRIVER_ROUNDED_CALL,
-    folds: BOTH_SIDES,
-    lane: 'lane 0: Godot 3f800000, transpilation 00000000',
-  },
   'random-1847-1365': { ...DRIVER_EDGE_CALL, lane: 'lane 0: Godot 3fd80347, transpilation 33d6bf95' },
   'random-1847-1385': {
     ...DRIVER_ROUNDED_CALL,

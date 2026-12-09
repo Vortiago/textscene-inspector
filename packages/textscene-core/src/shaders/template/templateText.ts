@@ -61,8 +61,46 @@ const projectorTexture = (binding: number): TemplateEdit => ({
   edited: `layout(set = 1, binding = ${binding}) uniform sampler light_projector_sampler; uniform texture2D light_projector_atlas;\n`,
 });
 
+/** Every variant's Params holds the light list (ADR-0111). `} params;` keeps the file's line count. */
+const DRAW_LIGHTS_IN_PARAMS: TemplateEdit = {
+  godot: `	vec4 modulation;
+	uvec4 lights;
+#endif
+}
+params;
+
+`,
+  edited: `	vec4 modulation;
+	uvec4 lights;
+#else
+	uint flags; uvec4 lights;
+#endif
+} params;
+`,
+};
+
+/** The light list and count from Params, not the per-pixel varying: a per-pixel index gathers (ADR-0111). */
+const LIGHTS_FROM_PARAMS: readonly TemplateEdit[] = [
+  { godot: 'layout(location = 4) out flat uvec4 varying_C;\n', edited: '\n' },
+  { godot: '\tvarying_C = read_draw_data_lights;\n', edited: '\n' },
+  { godot: 'layout(location = 4) in flat uvec4 varying_C;\n', edited: '\n' },
+  {
+    godot: '#define read_draw_data_lights varying_C\n',
+    edited: '#define read_draw_data_lights params.lights\n',
+  },
+  {
+    godot: 'uint light_count = read_draw_data_flags & 15u;',
+    edited: 'uint light_count = params.flags & 15u;',
+  },
+  {
+    godot: 'bool(read_draw_data_flags & (INSTANCE_FLAGS_SHADOW_MASKED << i))',
+    edited: 'bool(params.flags & (INSTANCE_FLAGS_SHADOW_MASKED << i))',
+  },
+];
+
 const EDITS: Readonly<Record<string, readonly TemplateEdit[]>> = {
-  'canvas.glsl': [PCF_TAPS_AS_LOOP],
+  'canvas.glsl': [PCF_TAPS_AS_LOOP, ...LIGHTS_FROM_PARAMS],
+  'canvas_uniforms_inc.glsl': [DRAW_LIGHTS_IN_PARAMS],
   'scene_forward_lights_inc.glsl': [PROJECTOR_SAMPLE],
   'forward_clustered/scene_forward_clustered_inc.glsl': [projectorTexture(11)],
   'forward_mobile/scene_forward_mobile_inc.glsl': [projectorTexture(12)],

@@ -18,7 +18,7 @@ import {
   type TextLayoutResult,
 } from '../../../../r3f/controls/native/text/textLayout';
 import { shapeTextLine } from '../../../../r3f/controls/native/text/textLine';
-import { IMAGE_OBJECT_CHAR, INDENT_TAGS, hasOpenTag, lastTagValue, type OpenBBCodeTag } from './bbcode';
+import { INDENT_TAGS, hasOpenTag, lastTagValue, type OpenBBCodeTag } from './bbcode';
 import { faceOfStyle, type RichTextFaces } from './styleFaces';
 import {
   markerFontSizeOf,
@@ -30,9 +30,10 @@ import {
 } from './runStyle';
 import type { StyledTextRun } from './nativeSolver';
 import { countAtOrBelow } from '../../../../utils/countAtOrBelow';
-
-/** `ItemList`'s default bullet (`rich_text_label.cpp:7593`). */
-const DEFAULT_BULLET = '•';
+import {
+  RICH_TEXT_LABEL_OBJECT_CHAR,
+  RICH_TEXT_LABEL_DEFAULT_BULLET,
+} from '../../../../godot/scene/richTextLabel';
 
 /** An `[indent]`, `[ul]` or `[ol]` open at a run, and the font that encloses it (`_find_margin` reads its space advance). */
 export interface IndentFrame {
@@ -216,7 +217,7 @@ type ListKind =
 
 /** `[ul bullet=...]`, else `[ol type=...]` (`rich_text_label.cpp:5702-5742`). The tokenizer admits only the forms Godot opens. */
 function listKindOf(tag: OpenBBCodeTag): ListKind {
-  if (tag.name === 'ul') return { type: 'dots', bullet: tag.value ?? DEFAULT_BULLET };
+  if (tag.name === 'ul') return { type: 'dots', bullet: tag.value ?? RICH_TEXT_LABEL_DEFAULT_BULLET };
   switch (tag.options?.get('type')) {
     case 'a':
       return { type: 'letters', capitalise: false };
@@ -329,7 +330,8 @@ interface RowTable {
 /** The marker's style: a line that opens on text takes the text's, an empty one (`\n` or an image) the formatting opened at its start. */
 function rowMarkerStyle(row: Row): MarkerStyle {
   const listing = row.run.listing!;
-  if (row.firstCharacter !== '\n' && row.firstCharacter !== IMAGE_OBJECT_CHAR) return listing.textRowMarker;
+  if (row.firstCharacter !== '\n' && row.firstCharacter !== RICH_TEXT_LABEL_OBJECT_CHAR)
+    return listing.textRowMarker;
   return row.startsRun ? listing.emptyRowMarkerAtStart : listing.emptyRowMarkerLater;
 }
 

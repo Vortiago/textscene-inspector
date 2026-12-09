@@ -127,3 +127,75 @@ export function shaderHasRid(code: string): boolean {
   const replacement = stripEdges(body);
   return replacement.startsWith('##') || replacement.endsWith('##');
 }
+
+/** Godot matches no built-in overload of more arguments (`shader_language.cpp:3627`). */
+export const SHADER_MAX_BUILTIN_ARGUMENTS = 4;
+
+/** Longest first, from the character switch of `_get_token` (`shader_language.cpp:412-708`). */
+export const SHADER_SYMBOLS: readonly (readonly [string, string])[] = [
+  ['<<=', 'TK_OP_ASSIGN_SHIFT_LEFT'],
+  ['>>=', 'TK_OP_ASSIGN_SHIFT_RIGHT'],
+  ['/=', 'TK_OP_ASSIGN_DIV'],
+  ['==', 'TK_OP_EQUAL'],
+  ['<=', 'TK_OP_LESS_EQUAL'],
+  ['<<', 'TK_OP_SHIFT_LEFT'],
+  ['>=', 'TK_OP_GREATER_EQUAL'],
+  ['>>', 'TK_OP_SHIFT_RIGHT'],
+  ['!=', 'TK_OP_NOT_EQUAL'],
+  ['^=', 'TK_OP_ASSIGN_BIT_XOR'],
+  ['&=', 'TK_OP_ASSIGN_BIT_AND'],
+  ['&&', 'TK_OP_AND'],
+  ['|=', 'TK_OP_ASSIGN_BIT_OR'],
+  ['||', 'TK_OP_OR'],
+  ['*=', 'TK_OP_ASSIGN_MUL'],
+  ['+=', 'TK_OP_ASSIGN_ADD'],
+  ['++', 'TK_OP_INCREMENT'],
+  ['-=', 'TK_OP_ASSIGN_SUB'],
+  ['--', 'TK_OP_DECREMENT'],
+  ['%=', 'TK_OP_ASSIGN_MOD'],
+  ['/', 'TK_OP_DIV'],
+  ['=', 'TK_OP_ASSIGN'],
+  ['<', 'TK_OP_LESS'],
+  ['>', 'TK_OP_GREATER'],
+  ['!', 'TK_OP_NOT'],
+  ['{', 'TK_CURLY_BRACKET_OPEN'],
+  ['}', 'TK_CURLY_BRACKET_CLOSE'],
+  ['[', 'TK_BRACKET_OPEN'],
+  [']', 'TK_BRACKET_CLOSE'],
+  ['(', 'TK_PARENTHESIS_OPEN'],
+  [')', 'TK_PARENTHESIS_CLOSE'],
+  [',', 'TK_COMMA'],
+  [';', 'TK_SEMICOLON'],
+  ['?', 'TK_QUESTION'],
+  [':', 'TK_COLON'],
+  ['^', 'TK_OP_BIT_XOR'],
+  ['~', 'TK_OP_BIT_INVERT'],
+  ['&', 'TK_OP_BIT_AND'],
+  ['|', 'TK_OP_BIT_OR'],
+  ['*', 'TK_OP_MUL'],
+  ['+', 'TK_OP_ADD'],
+  ['-', 'TK_OP_SUB'],
+  ['%', 'TK_OP_MOD'],
+];
+
+/** Godot warns past this block size (`shader_language.cpp:9220`). */
+export const SHADER_UNIFORM_BLOCK_BYTES_AT_MOST = 65536;
+
+/** The built-in whose texture calls Godot's compiler writes as octmap reads (`shader_compiler.cpp:1320`). */
+export const SHADER_BUILTIN_RADIANCE = 'RADIANCE';
+
+/** The 51st pass fails even when it expands nothing (`shader_preprocessor.cpp:1019`). */
+export const SHADER_PREPROCESSOR_PASSES_AT_MOST = 50;
+
+/** The deepest include (`shader_preprocessor.cpp:752`). */
+export const SHADER_PREPROCESSOR_INCLUDE_DEPTH_AT_MOST = 25;
+
+/** The value of each `RENDERER_*` define the preprocessor sets (`shader_preprocessor.cpp:1353`). */
+export const SHADER_PREPROCESSOR_RENDERERS = {
+  gl_compatibility: '0',
+  mobile: '1',
+  forward_plus: '2',
+} as const;
+
+/** A `bvec`'s flags, from the hint string of `uniform_to_property_info` (`shader_language.cpp:4880`). */
+export const SHADER_LANGUAGE_BVEC_FLAGS: Readonly<Record<string, number>> = { bvec2: 1, bvec3: 2, bvec4: 3 };

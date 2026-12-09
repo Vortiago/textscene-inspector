@@ -16,7 +16,8 @@ import { parseGpuEmitter } from '../../../shared/gpuparticles/parseEmitter';
 import { GpuDrawOrder, GpuTransformAlign } from '../../../../godot/scene/particles3d';
 import { GPU_PARTICLES_DEFAULT_VISIBILITY_AABB } from '../../../../godot/scene/gpuParticles';
 import { parseGeometryInstance3D } from '../../geometryinstance3d/parser';
-import { MAX_DRAW_PASSES, type GPUParticles3DProperties } from './types';
+import { type GPUParticles3DProperties } from './types';
+import { GPU_PARTICLES_3D_MAX_DRAW_PASSES } from '../../../../godot/scene/particles3d.js';
 
 export function parseGPUParticles3D(
   heading: ParsedHeading,
@@ -56,7 +57,7 @@ function parseTransformAlign(value: string | undefined, context: string): number
 /** The mesh of each draw pass up to `draw_passes` (`set_draw_passes` refuses less than 1, `gpu_particles_3d.cpp:266`). */
 function parseDrawPasses(properties: Record<string, string>, context: string): Array<string | undefined> {
   const count = settableIntOr(properties.draw_passes, 1, { min: 1 }, `${context}.draw_passes`);
-  return Array.from({ length: Math.min(count, MAX_DRAW_PASSES) }, (_, pass) =>
+  return Array.from({ length: Math.min(count, GPU_PARTICLES_3D_MAX_DRAW_PASSES) }, (_, pass) =>
     heldResource(properties[`draw_pass_${pass + 1}`])
   );
 }

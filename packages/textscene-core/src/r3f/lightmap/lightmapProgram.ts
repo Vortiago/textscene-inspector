@@ -8,17 +8,12 @@
 
 import * as THREE from 'three';
 import type { IUniform, Material } from 'three';
+import { FORWARD_CLUSTERED_SHADOW_OPACITY_FLOOR_GLSL } from '../../godot/rendering/lights/shadowOpacity';
 import { LIGHTMAP_SH_LAYERS_PER_SLICE, ShadowmaskMode } from '../../godot/scene/lightmapGi';
 import { composeInjections, defining, type ProgramInjection } from '../materialProgramInputs';
 import { editedProgram } from '../shaderPatch/chunkPatch';
 import type { LightmapAssignment } from './sceneLightmaps';
 import { bicubicFilterGlsl } from '../../utils/bicubicFilterGlsl';
-
-/**
- * A light whose shadow opacity is at most this floor skips its shadow block, shadowmask included
- * (`scene_forward_clustered.glsl:2298`). Mode Only has no such skip (`:2510-2517`).
- */
-const SHADOW_OPACITY_FLOOR = '0.001';
 
 /** The last declaration before `main`. */
 const PARS_ANCHOR = '#include <clipping_planes_pars_fragment>';
@@ -101,7 +96,7 @@ float godotShadowmaskOnly( float shadowmask, float isDrawnFirst, float opacity )
 float godotLightmapSunShadow( float shadow, float fadeOut, float opacity, float isDrawnFirst ) {
 	if ( ! godotLightmapActive || godotShadowmaskMode == ${ShadowmaskMode.NONE} ) return godotSunShadowFaded( shadow, fadeOut );
 	if ( godotShadowmaskMode == ${ShadowmaskMode.ONLY} ) return godotShadowmaskOnly( godotLightmapShadowmask(), isDrawnFirst, opacity );
-	if ( opacity <= ${SHADOW_OPACITY_FLOOR} ) return 1.0;
+	if ( opacity <= ${FORWARD_CLUSTERED_SHADOW_OPACITY_FLOOR_GLSL} ) return 1.0;
 	float shadowmask = godotLightmapShadowmask();
 	return godotShadowmaskMode == ${ShadowmaskMode.REPLACE}
 		? godotShadowmaskReplace( shadow, shadowmask, fadeOut, opacity )

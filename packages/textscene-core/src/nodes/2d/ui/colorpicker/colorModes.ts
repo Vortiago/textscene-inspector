@@ -69,12 +69,6 @@ function colorIntensity(color: Rgba): number {
   return Math.log2(intensityMultiplier(sRGBColorToLinearF32(color)));
 }
 
-/** `ColorMode::get_name()` per mode (`color_mode.h:72,94,118,148`). The first `MODE_BUTTON_COUNT` label `mode_btns`. */
-export const COLOR_MODE_NAMES = ['RGB', 'HSV', 'Linear', 'OKHSL'] as const;
-
-/** `MODE_BUTTON_COUNT` (`color_picker.h:184`). OKHSL has no mode button: only the dropdown reaches it. */
-export const MODE_BUTTON_COUNT = 3;
-
 /** `ColorMode::get_slider_step` (`color_mode.h:74,96,120,150`): 0.001 for Linear, 1 for every other mode. */
 export function colorModeStep(mode: number): number {
   return mode === ColorPickerColorMode.MODE_LINEAR ? 0.001 : 1;

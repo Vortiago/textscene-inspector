@@ -13,14 +13,8 @@ import {
   readPackedBytes,
   readUvScale,
 } from './surfaceFields.js';
-import {
-  PRIMITIVE_LINES,
-  PRIMITIVE_LINE_STRIP,
-  PRIMITIVE_POINTS,
-  PRIMITIVE_TRIANGLES,
-  PRIMITIVE_TRIANGLE_STRIP,
-  surfaceLayout,
-} from './surfaceFormat.js';
+import { surfaceLayout } from './surfaceFormat.js';
+import { MeshPrimitiveType } from '../../../godot/rendering/meshArrayFormat.js';
 import { currentVertexData } from './surfaceVersion.js';
 import type { ArrayMeshData, ArrayMeshSurface } from './types.js';
 import { decodeCustomArrays } from './customArrays.js';
@@ -100,11 +94,11 @@ const DRAWN_PRIMITIVES = new Map<
   number,
   { primitive?: 'points' | 'lines'; listIndices: (stored: Uint32Array) => Uint32Array }
 >([
-  [PRIMITIVE_POINTS, { primitive: 'points', listIndices: (stored) => stored }],
-  [PRIMITIVE_LINES, { primitive: 'lines', listIndices: wholeSegments }],
-  [PRIMITIVE_LINE_STRIP, { primitive: 'lines', listIndices: stripToSegments }],
-  [PRIMITIVE_TRIANGLES, { listIndices: (stored) => stored }],
-  [PRIMITIVE_TRIANGLE_STRIP, { listIndices: stripToTriangles }],
+  [MeshPrimitiveType.POINTS, { primitive: 'points', listIndices: (stored) => stored }],
+  [MeshPrimitiveType.LINES, { primitive: 'lines', listIndices: wholeSegments }],
+  [MeshPrimitiveType.LINE_STRIP, { primitive: 'lines', listIndices: stripToSegments }],
+  [MeshPrimitiveType.TRIANGLES, { listIndices: (stored) => stored }],
+  [MeshPrimitiveType.TRIANGLE_STRIP, { listIndices: stripToTriangles }],
 ]);
 
 /**
@@ -127,7 +121,9 @@ function decodeSurfaces(
     const indexCount = readInt(block, 'index_count');
 
     // Godot always writes `primitive` for a saved surface, so an absent key is a triangle surface.
-    const primitive = block.includes('"primitive"') ? readInt(block, 'primitive') : PRIMITIVE_TRIANGLES;
+    const primitive = block.includes('"primitive"')
+      ? readInt(block, 'primitive')
+      : MeshPrimitiveType.TRIANGLES;
     const drawn = DRAWN_PRIMITIVES.get(primitive);
     if (!drawn) {
       undefinedPrimitive++;
@@ -199,7 +195,7 @@ function decodeSurfaces(
       ...(skin?.vertexStageBones && { vertexStageBones: skin.vertexStageBones }),
       indices,
       ...(drawn.primitive && { primitive: drawn.primitive }),
-      ...(primitive === PRIMITIVE_TRIANGLE_STRIP && { isTriangleStrip: true }),
+      ...(primitive === MeshPrimitiveType.TRIANGLE_STRIP && { isTriangleStrip: true }),
       ...readMaterial(block),
     });
   }

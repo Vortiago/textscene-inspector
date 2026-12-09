@@ -8,8 +8,8 @@ import {
   primitiveDraw,
   primitiveInstanceData,
 } from './canvasPrimitive.js';
-import { DEFAULT_CANVAS_SHADER } from './defaultCanvasShader.js';
 import { transpileCanvasItem } from './transpileCanvas.js';
+import { DEFAULT_CANVAS_SHADER } from '../../godot/rendering/defaultCanvasShader.js';
 
 const ITEM = {
   transform: { a: 1, b: 0, c: 0, d: 1, tx: 5, ty: 7 },
@@ -69,16 +69,6 @@ describe('primitiveDraw', () => {
 });
 
 describe('primitiveInstanceData', () => {
-  it("writes the item's light count in the flags and its light indices in attrib_H of each record", () => {
-    const lit = { ...ITEM, lights: { flags: 1, lights: [3, 0, 0, 0] as const } };
-    const records = primitiveInstanceData(primitiveCommand(QUAD, [], []), lit);
-
-    expect(records.map((record) => [...new Uint32Array(record, 26 * 4, 6)])).toEqual([
-      [1, 0xffffffff, 3, 0, 0, 0],
-      [1, 0xffffffff, 3, 0, 0, 0],
-    ]);
-  });
-
   it('writes the points in attrib_C and attrib_D.xy and the UVs from attrib_D.zw', () => {
     const uvs = [
       { x: 0.1, y: 0.2 },

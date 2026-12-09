@@ -63,14 +63,17 @@ function glowSample(source, size, firstPass) {
   const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, depthBuffer: false });
   // The first level blurs the drawn frame, and a later one the level before it, a target of the chain.
   const isTopFirst = firstPass === undefined;
+  const rows = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, depthBuffer: false });
   drawGlowLevel(renderer, {
     source: { texture, isTopFirst },
-    dest: { target, size },
+    dest: target,
+    rows,
     strength: 0.8,
     firstPass,
   });
   const pixels = Array.from(pixelsOf(target, width, height));
   target.dispose();
+  rows.dispose();
   texture.dispose();
   const read = isTopFirst ? { ...source, pixels: Array.from(source.pixels) } : topFirst(source);
   return { source: read, size, strength: 0.8, firstPass, pixels };

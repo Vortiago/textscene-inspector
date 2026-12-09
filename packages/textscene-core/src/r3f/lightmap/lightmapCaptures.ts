@@ -4,6 +4,7 @@ import { captureTarget, SH_FLOATS, type CaptureTap } from '../../godot/rendering
 import { PROBE_CAPTURE_UPDATE_SPEED_DEFAULT } from '../../godot/scene/lightmapGi';
 import { isIndexedLightmap, worldBoundsOf } from './lightmapCull';
 import type { LightmapInstance } from './sceneLightmaps';
+import { MAX_LIGHTMAP_CAPTURES } from '../../godot/rendering/forwardClustered';
 
 /** A GeometryInstance3D with `gi_mode` dynamic, as the cull reads it. */
 export interface CaptureSubject {
@@ -12,9 +13,6 @@ export interface CaptureSubject {
   readonly isIndexed: boolean;
   worldBox(target: THREE.Box3): void;
 }
-
-/** `max_lightmap_captures` (render_forward_clustered.cpp:5025). */
-const MAX_LIGHTMAP_CAPTURES = 2048;
 
 /** One instance's SH: `current` follows `target` at the update speed. */
 class InstanceCapture {

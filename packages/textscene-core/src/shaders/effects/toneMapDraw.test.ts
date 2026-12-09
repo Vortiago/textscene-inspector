@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
 import { generatedMaterialProgram } from '../generatedShader.testkit.js';
 import { GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
-import { glowLevelName, toneMapDraw } from './toneMapDraw.js';
+import { TONEMAP_FLAG } from '../../godot/rendering/environment/toneMapping.js';
+import { glowLevelName, toneMapDraw, toneMapVariantKey } from './toneMapDraw.js';
 
 const PLAIN = {
   usesBicubicGlow: false,
@@ -11,6 +12,10 @@ const PLAIN = {
   isOpaque: false,
   isFrameTopFirst: false,
   isEncodedOnWrite: false,
+  flags: 0,
+  toneMapper: 0,
+  glowMode: 0,
+  glowLevels: [0, 0, 1, 0, 1, 0, 0],
 };
 
 describe('toneMapDraw', () => {
@@ -18,7 +23,7 @@ describe('toneMapDraw', () => {
     const draw = toneMapDraw(PLAIN);
     generatedMaterialProgram(draw.mesh.material);
     expect([...draw.uniforms.keys()]).toEqual(
-      expect.arrayContaining(['params.flags', 'params.tonemapper', 'params.glow_levels', 'params.exposure'])
+      expect.arrayContaining(['params.glow_intensity', 'params.exposure'])
     );
     expect([...draw.textures.keys()]).toEqual(
       expect.arrayContaining([
@@ -40,6 +45,44 @@ describe('toneMapDraw', () => {
 
     expect(new Set(glowLevels.map((node) => node?.uuid)).size).toBe(GLOW_LEVELS);
     expect(fragment.match(/textureLod\([^,]+,[^,]+, (?!0\.0 \))[^)]*\)/g)).toBeNull();
+  });
+
+  it('folds the flags and the tone mapper as literals, so a pass compiles only the paths it takes', () => {
+    const draw = toneMapDraw({ ...PLAIN, flags: 0b1010, toneMapper: 3 });
+    const { fragment } = generatedMaterialProgram(draw.mesh.material);
+
+    expect(draw.uniforms.has('params.flags')).toBe(false);
+    expect(draw.uniforms.has('params.tonemapper')).toBe(false);
+    expect(fragment).not.toContain(' & ');
+    expect(fragment).toContain('1.6047500371932983'); // tonemap.glsl:136, the ACES output matrix
+  });
+
+  it('folds each glow level weight as a literal, so a pass samples only the levels it weighs', () => {
+    const draw = toneMapDraw({
+      ...PLAIN,
+      flags: TONEMAP_FLAG.USE_GLOW,
+      glowLevels: [0, 0, 0.375, 0, 0, 0, 0],
+    });
+    const { fragment } = generatedMaterialProgram(draw.mesh.material);
+
+    expect(draw.uniforms.has('params.glow_levels')).toBe(false);
+    expect(fragment).toContain('0.375');
+    expect(draw.glowLevels).toEqual([0, 0, 0.375, 0, 0, 0, 0]);
+  });
+
+  it('folds the glow mode as a literal', () => {
+    expect(toneMapDraw({ ...PLAIN, glowMode: 3 }).uniforms.has('params.glow_mode')).toBe(false);
+  });
+
+  it('keys each variant apart, flags, tone mapper and glow mode included', () => {
+    const keys = new Set([
+      toneMapVariantKey(PLAIN),
+      toneMapVariantKey({ ...PLAIN, isOpaque: true }),
+      toneMapVariantKey({ ...PLAIN, flags: 1 }),
+      toneMapVariantKey({ ...PLAIN, toneMapper: 1 }),
+      toneMapVariantKey({ ...PLAIN, glowMode: 1 }),
+    ]);
+    expect(keys.size).toBe(5);
   });
 
   it("names its pass by its template, for the profiler's draw table", () => {

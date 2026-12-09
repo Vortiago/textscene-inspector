@@ -6,6 +6,7 @@
  */
 
 import * as THREE from 'three';
+import { SSR_FILTER_WEIGHTS } from '../../../godot/rendering/environment/screenSpaceReflection.js';
 import {
   clamp,
   float,
@@ -28,14 +29,8 @@ import { shaderUvTexture } from '../../uniforms/shaderUvTexture.js';
 import { passMesh } from '../../template/compute/emitComputePass.js';
 import { drawPassMesh } from '../../template/compute/drawCompute.js';
 
-/** `WEIGHTS` (`screen_space_reflection_filter.glsl:20-27`). */
-const WEIGHTS = [
-  0.07130343198685299, 0.1315141208431224, 0.18987923288883812, 0.21460642856237303, 0.18987923288883812,
-  0.1315141208431224, 0.07130343198685299,
-];
-
 /** The taps each side of a texel, and the rows the blur down reads past each edge of the level. */
-export const FILTER_RADIUS = (WEIGHTS.length - 1) / 2;
+export const FILTER_RADIUS = (SSR_FILTER_WEIGHTS.length - 1) / 2;
 
 /** The operations the blur takes from a TSL node: three's types tell scalars and vectors apart by builder. */
 interface Operand extends Node {
@@ -49,7 +44,7 @@ interface Operand extends Node {
 /** `apply_gaus_horz` and `apply_gaus_vert` (`:33-101`): the taps, each weighted by its validity. */
 function blurred(tap: (offset: number) => Operand, mipLevel: UniformNode<'int', number>): Node {
   const floor = clamp(float(mipLevel).mul(0.2), 0, 1);
-  const taps = WEIGHTS.map((each, index) => {
+  const taps = SSR_FILTER_WEIGHTS.map((each, index) => {
     const texel = tap(index - FILTER_RADIUS);
     const weight = float(each)
       .mul(mix(floor, float(1), texel.w as unknown as Float))

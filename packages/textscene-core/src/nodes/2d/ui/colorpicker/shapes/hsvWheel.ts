@@ -9,9 +9,7 @@
  */
 import { circleCursorCentre, rectCursorCentre, shapeDrawing, type ShapeVariant } from './shapeDrawing';
 import type { ShapeFragment } from './shapeFragment';
-
-/** `WHEEL_RADIUS` (`color_picker_shape.h:173`): the ring's inner radius, as a fraction of the control. */
-const WHEEL_RADIUS = 0.42;
+import { COLOR_PICKER_WHEEL_RADIUS } from '../../../../../godot/scene/colorPicker';
 
 /** The wheel shader (`color_picker_shape.cpp:38-62`). */
 const WHEEL_FRAGMENT: ShapeFragment = {
@@ -35,7 +33,7 @@ const WHEEL_FRAGMENT: ShapeFragment = {
 };
 
 /** The hue cursor's radius: halfway between the ring's inner and outer edge (`_wheel_uv_draw`, `:801-802`). */
-const HUE_CURSOR_RADIUS = WHEEL_RADIUS * 2 + (1 - WHEEL_RADIUS * 2) * 0.5;
+const HUE_CURSOR_RADIUS = COLOR_PICKER_WHEEL_RADIUS * 2 + (1 - COLOR_PICKER_WHEEL_RADIUS * 2) * 0.5;
 
 export const HSV_WHEEL: ShapeVariant = {
   icon: 'shape_rect_wheel',
@@ -46,7 +44,9 @@ export const HSV_WHEEL: ShapeVariant = {
       type: 'Control',
       minimum: 'area',
       draw: (rect) =>
-        shapeDrawing({ fill: { rect, fragment: WHEEL_FRAGMENT, uniforms: { wheel_radius: WHEEL_RADIUS } } }),
+        shapeDrawing({
+          fill: { rect, fragment: WHEEL_FRAGMENT, uniforms: { wheel_radius: COLOR_PICKER_WHEEL_RADIUS } },
+        }),
       children: [
         {
           // `_wheel_uv_draw` (`:790-807`): the SV square inside the ring, its cursor, then the hue cursor.
@@ -56,8 +56,8 @@ export const HSV_WHEEL: ShapeVariant = {
           fillsParent: true,
           draw: (rect, { hsv }) => {
             const ringRadius = {
-              x: rect.w * Math.SQRT1_2 * WHEEL_RADIUS,
-              y: rect.h * Math.SQRT1_2 * WHEEL_RADIUS,
+              x: rect.w * Math.SQRT1_2 * COLOR_PICKER_WHEEL_RADIUS,
+              y: rect.h * Math.SQRT1_2 * COLOR_PICKER_WHEEL_RADIUS,
             };
             const square = {
               x: rect.x + rect.w * 0.5 - ringRadius.x,

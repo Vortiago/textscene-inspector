@@ -14,12 +14,12 @@ A generator writes random functions that are correct by type, from the signature
 
 The fixed set has seed 1847: 1529 programs, one rooted at each of the 1229 transpiled rows a program can produce, the rest with random roots, and 100 that declare functions of their own. Such a program declares one to three functions, and each may call an earlier one. They hold `in`, `const in`, `out` and `inout` parameters, struct and array arguments and results, `void` functions, and an early `return` in a branch or a loop. A written argument is a variable, a member, an element or a swizzle, and an element's index may be a variable that another argument of the call writes. Godot accepts every one. `pnpm godot:probes` asks Godot for its result bits, and `pnpm test:shaders:gpu` runs the transpiled text of each program on a real GL context and compares the bits, as for a probe. There is no tolerance: a lane passes when its bits equal Godot's, or when both are NaN in a float lane.
 
-**1465 of 1529 random programs bit-equal with Godot, NaN lanes compared as NaN. The other 64 are listed, each with its cause.**
+**1467 of 1529 random programs bit-equal with Godot, NaN lanes compared as NaN. The other 62 are listed, each with its cause.**
 
 | Cause | Programs | Owner |
 | --- | --- | --- |
 | browser compiler (ANGLE) writes a derivative as dFdx * r.x + dFdy * r.y, so -0 gives +0 and an infinite neighbour NaN | 13 | #1827 |
-| a call glslang leaves to the GPU, which one side's compiler folds to other last bits | 25 | #1826 |
+| a call glslang leaves to the GPU, which one side's compiler folds to other last bits | 23 | #1826 |
 | a call glslang leaves to the GPU, outside its domain or near the float range, which the browser's compiler folds to a number | 22 | #1826 |
 | driver rewrite (Mesa lavapipe) on one side only: a listed case, not reshaped | 3 | #1823 |
 | driver (Mesa lavapipe) drops the out store of a modf whose value nothing reads, on Godot's side | 1 | #1826 |

@@ -6,6 +6,7 @@
  */
 
 import * as THREE from 'three';
+import { COPY_FLAG_SANITIZE_INF_NAN } from '../../../godot/rendering/copyEffects.js';
 import { effectDispatch } from '../effectDispatch.js';
 import { groupsOf, imageOf } from '../dispatchShapes.js';
 import type { LastFrameBuffers } from './lastFrameBuffers.js';
@@ -16,9 +17,6 @@ const COPIES = {
   halved: effectDispatch('effects/copy.glsl', '\n#define MODE_MIPMAP\n', ['source_color']),
   level: effectDispatch('effects/copy.glsl', '\n#define MODE_MIPMAP\n'),
 };
-
-/** `COPY_FLAG_SANITIZE_INF_NAN` (`copy.glsl:20`). */
-const FLAG_SANITIZE_INF_NAN = 1 << 9;
 
 /** `copy_internal_texture_to_last_frame` of the finished `frame` (`ss_effects.cpp:398-420`). */
 export function copyLastFrame(
@@ -32,7 +30,7 @@ export function copyLastFrame(
   COPIES[isWhole ? 'whole' : 'halved'](gl).run(
     gl,
     groupsOf(base!),
-    copyValues(frame, base!, isWhole ? FLAG_SANITIZE_INF_NAN : 0),
+    copyValues(frame, base!, isWhole ? COPY_FLAG_SANITIZE_INF_NAN : 0),
     imageOf(base!)
   );
   let source = base!;

@@ -14,9 +14,6 @@ import { mapToLocalPx } from './tilePlacement.js';
 import type { SceneTileCell } from './sceneTileCells.js';
 import type { TileGrid } from './types.js';
 
-/** `canvas_item_add_ellipse`'s fixed fan (`renderer_canvas_cull.cpp:1436`). */
-export const PLACEHOLDER_SEGMENTS = 64;
-
 const PLACEHOLDER_ALPHA = 0.8;
 
 const idArray = (...ids: number[]) =>

@@ -21,6 +21,7 @@ import {
   type GlyphContours,
 } from '../../../r3f/controls/native/text/glyphContours';
 import { triangulateContours } from './triangulate';
+import { TEXT_MESH_MIN_ARC_STEP } from '../../../godot/scene/primitiveMesh.js';
 
 export interface ContourVertex {
   /** In single precision as Godot stores it: polypartition fails on a glyph by comparisons that a double point can pass. */
@@ -48,8 +49,6 @@ export interface GlyphMeshData {
   max: Vector2;
 }
 
-/** The step of `t` along an arc spans between a hundredth of the arc and half of it (`primitive_meshes.cpp:3096`). */
-const MIN_ARC_STEP = 0.01;
 const MAX_ARC_STEP = 0.5;
 
 const toFloat = Math.fround;
@@ -81,7 +80,7 @@ function steppedArc(
   pointAt: (t: number) => Vector2
 ): ContourVertex[] {
   const chord = Math.hypot(start.x - end.x, start.y - end.y);
-  const step = toFloat(Math.min(MAX_ARC_STEP, Math.max(MIN_ARC_STEP, toFloat(curveStep / chord))));
+  const step = toFloat(Math.min(MAX_ARC_STEP, Math.max(TEXT_MESH_MIN_ARC_STEP, toFloat(curveStep / chord))));
   const vertices: ContourVertex[] = [];
   for (let t = step; t < 1; t = toFloat(t + step)) {
     const { x, y } = pointAt(t);

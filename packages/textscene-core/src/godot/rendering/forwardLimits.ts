@@ -12,3 +12,9 @@ export const MAX_RENDERABLE_LIGHTS = 32;
 
 /** `rendering/limits/opengl/max_lights_per_object` default (`rendering_server.cpp:3841`). */
 export const MAX_LIGHTS_PER_OBJECT = 8;
+
+/** `rendering/limits/cluster_builder/max_clustered_elements` (`rendering_server.cpp:3836`). */
+export const MAX_CLUSTERED_ELEMENTS_DEFAULT = 512;
+
+/** `SDFGI::CASCADE_SIZE / PROBE_DIVISOR` (`gi.h:554-560`). */
+export const SDFGI_OCCLUSION_SIZE = 128 / 16;

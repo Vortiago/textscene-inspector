@@ -4,6 +4,7 @@
  * (`scene_forward_clustered.glsl:2177-2208`).
  */
 
+import { SSR_ROUGHNESS_FADE } from '../../godot/rendering/forwardClustered.js';
 import { installChunkEdits } from '../shaderPatch/chunkPatch.js';
 import { installLitUniform } from '../shaderPatch/litUniform.js';
 import { installGodotIndirectSpecular } from '../godotIndirectSpecular.js';
@@ -18,7 +19,7 @@ const SSR_FUNCTIONS = /* glsl */ `
 uniform highp sampler2D ${reflection};
 uniform highp sampler2D ${mipLevel};
 float godotSsrRoughnessFade( float roughness ) {
-	return smoothstep( 0.0, 1.0, 1.0 - clamp( ( roughness - 0.6 ) / ( 0.7 - 0.6 ), 0.0, 1.0 ) );
+	return smoothstep( 0.0, 1.0, 1.0 - clamp( ( roughness - ${SSR_ROUGHNESS_FADE.start} ) / ( ${SSR_ROUGHNESS_FADE.end} - ${SSR_ROUGHNESS_FADE.start} ), 0.0, 1.0 ) );
 }
 
 vec4 godotScreenSpaceReflection( float roughness ) {

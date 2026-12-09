@@ -127,12 +127,12 @@ describe('editor-camera constants mirror the previewer', () => {
    * frame, so a one-sided edit moves the content and the two images cannot be compared.
    */
   it('matches the default project viewport and the previewer’s fit preference', async () => {
-    const { DEFAULT_VIEWPORT_WIDTH, DEFAULT_VIEWPORT_HEIGHT } =
-      await import('../../packages/textscene-core/src/parser/projectSettingsParser.ts');
+    const { PROJECT_DEFAULT_VIEWPORT_WIDTH, PROJECT_DEFAULT_VIEWPORT_HEIGHT } =
+      await import('../../packages/textscene-core/src/godot/project/project.ts');
     const { FIT_ON_OPEN_2D_STORAGE_KEY: previewerKey } =
       await import('../../packages/textscene-previewer/src/ViewportMode/ViewportModeContext.tsx');
-    expect(CANVAS_2D_CAPTURE.width).toBe(DEFAULT_VIEWPORT_WIDTH);
-    expect(CANVAS_2D_CAPTURE.height).toBe(DEFAULT_VIEWPORT_HEIGHT);
+    expect(CANVAS_2D_CAPTURE.width).toBe(PROJECT_DEFAULT_VIEWPORT_WIDTH);
+    expect(CANVAS_2D_CAPTURE.height).toBe(PROJECT_DEFAULT_VIEWPORT_HEIGHT);
     expect(FIT_ON_OPEN_2D_STORAGE_KEY).toBe(previewerKey);
   });
 

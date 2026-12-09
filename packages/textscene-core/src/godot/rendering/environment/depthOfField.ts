@@ -91,3 +91,9 @@ export function physicalDofBlur({ focalLength, focusDistance, aperture, near, fa
 
 /** Whether the frame draws a depth of field (`camera_attributes_storage.h:93-96`). */
 export const usesDof = (blur: DofBlur) => (blur.nearEnabled || blur.farEnabled) && blur.amount > 0;
+
+/** The box and hexagon samples a side at each quality (`bokeh_dof.cpp:131`). */
+export const DOF_BOKEH_QUALITY_STEPS = [6, 12, 12, 24];
+
+/** The circle's radius step at each quality (`bokeh_dof.cpp:186`). */
+export const DOF_BOKEH_QUALITY_SCALE = [8, 4, 1, 0.5];

@@ -11,27 +11,15 @@ import {
   resolveNodeFontMetrics,
   resolveNodeFontMetricsOr,
 } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
+import {
+  RICH_TEXT_LABEL_NORMAL_FONT_KEY,
+  RICH_TEXT_LABEL_BOLD_FONT_KEY,
+  RICH_TEXT_LABEL_ITALIC_SKEW,
+  RICH_TEXT_LABEL_BOLD_EMBOLDEN,
+} from '../../../../godot/scene/defaultTheme/richTextLabel';
 
-/**
- * The plain-paragraph font key, `scene/theme/default_theme.cpp:1194`:
- * `theme->set_font("normal_font", "RichTextLabel", Ref<Font>());`. It has no `FontVariation` of
- * its own, so it ends at the default font.
- */
-const NORMAL_FONT_KEY = 'normal_font';
-
-/** `default_theme.cpp:1195-1197`: the key of each styled face. */
-const BOLD_FONT_KEY = 'bold_font';
 const ITALICS_FONT_KEY = 'italics_font';
 const BOLD_ITALICS_FONT_KEY = 'bold_italics_font';
-
-/**
- * `default_theme.cpp:1399`/`:1403`: `Transform2D(1.0, 0.2, 0.0, 1.0, 0.0, 0.0)`. Its second number
- * shears a glyph right by 0.2 px for each px above the baseline.
- */
-const ITALIC_SKEW = 0.2;
-
-/** `default_theme.cpp:1394`/`:1398`: `variation_embolden` 1.2. */
-const BOLD_EMBOLDEN = 1.2;
 
 type TextStyle = Pick<StyledTextRun, 'bold' | 'italic'>;
 
@@ -51,7 +39,7 @@ export interface RichTextFaces {
 
 /** A style no run uses keeps the normal face, so its font never loads. A painter reads these each render. */
 export function resolveRichTextFaces(n: SolveNode, inUse: RichTextStylesInUse): RichTextFaces {
-  const normal = resolveNodeFontMetrics(n, NORMAL_FONT_KEY);
+  const normal = resolveNodeFontMetrics(n, RICH_TEXT_LABEL_NORMAL_FONT_KEY);
   const styled = (
     isUsed: boolean,
     key: string,
@@ -59,10 +47,14 @@ export function resolveRichTextFaces(n: SolveNode, inUse: RichTextStylesInUse): 
   ): FontMetrics => (isUsed ? resolveNodeFontMetricsOr(n, key, synthesise) : normal);
   return {
     normal,
-    bold: styled(inUse.bold, BOLD_FONT_KEY, (base) => withVariation(base, { embolden: BOLD_EMBOLDEN })),
-    italic: styled(inUse.italic, ITALICS_FONT_KEY, (base) => withVariation(base, { skew: ITALIC_SKEW })),
+    bold: styled(inUse.bold, RICH_TEXT_LABEL_BOLD_FONT_KEY, (base) =>
+      withVariation(base, { embolden: RICH_TEXT_LABEL_BOLD_EMBOLDEN })
+    ),
+    italic: styled(inUse.italic, ITALICS_FONT_KEY, (base) =>
+      withVariation(base, { skew: RICH_TEXT_LABEL_ITALIC_SKEW })
+    ),
     boldItalic: styled(inUse.boldItalic, BOLD_ITALICS_FONT_KEY, (base) =>
-      withVariation(base, { embolden: BOLD_EMBOLDEN, skew: ITALIC_SKEW })
+      withVariation(base, { embolden: RICH_TEXT_LABEL_BOLD_EMBOLDEN, skew: RICH_TEXT_LABEL_ITALIC_SKEW })
     ),
   };
 }

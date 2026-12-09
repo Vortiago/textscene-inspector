@@ -7,7 +7,7 @@
 
 // Float arithmetic: each `f(...)` rounds as a C++ `float` operation does.
 import { storedReal as f } from '../../../../godot/math/real';
-import { aabbEdges, type Aabb } from '../../../../godot/math/aabb';
+import { aabbEdges, centredAabb, type Aabb } from '../../../../godot/math/aabb';
 import { basisInvert, type BasisComponents } from '../../../../godot/math/basis';
 import { degToRad } from '../../../../godot/math/math';
 import {
@@ -17,6 +17,7 @@ import {
   vector3Dot,
   type Vector3,
 } from '../../../../godot/math/vector';
+import { BOX_MESH_DEFAULT_SIZE } from '../../../../godot/scene/boxMesh.js';
 import { EmissionShape } from '../../../../godot/scene/particles3d';
 import type { ParticleEmission } from '../../../../resources/materials/particleprocessmaterial/types';
 
@@ -26,14 +27,8 @@ const DEGREES_PER_SEGMENT = 3;
 /** The ring's vertical lines stand at every 30th segment: 0, 90, 180, 270 and 360 degrees. */
 const RING_LINE_SEGMENT_STEP = 30;
 
-/**
- * The AABB of a `BoxMesh()`, size `Vector3(1, 1, 1)` (`primitive_meshes.h:164`) centred on the
- * origin. Its edges times twice the extents give the box, as the extents are half the size.
- */
-const UNIT_BOX_AABB: Aabb = {
-  position: { x: -0.5, y: -0.5, z: -0.5 },
-  size: { x: 1, y: 1, z: 1 },
-};
+/** The AABB of a `BoxMesh()`: edges times twice the extents give the box, as extents are half the size. */
+const UNIT_BOX_AABB: Aabb = centredAabb(BOX_MESH_DEFAULT_SIZE);
 
 /**
  * The line segments of `emission`, as flat `xyz` start and end points in the emitter's space, each

@@ -1140,13 +1140,13 @@ canvases draw on WebGPURenderer (#1788).
 | `step(float,vec2)` | transpiled (`call-step-float-vec2`, `fold-call-step`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:2917` |
 | `step(float,vec3)` | transpiled (`call-step-float-vec3`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:2918` |
 | `step(float,vec4)` | transpiled (`call-step-float-vec4`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:2919` |
-| `smoothstep(float,float,float)` | transpiled (`call-smoothstep-float-float-float`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:2923` |
-| `smoothstep(vec2,vec2,vec2)` | transpiled (`call-smoothstep-vec2-vec2-vec2`, `fold-call-vector-steps`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:2924` |
-| `smoothstep(vec3,vec3,vec3)` | transpiled (`call-smoothstep-vec3-vec3-vec3`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:2925` |
-| `smoothstep(vec4,vec4,vec4)` | transpiled (`call-smoothstep-vec4-vec4-vec4`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:2926` |
-| `smoothstep(float,float,vec2)` | transpiled (`call-smoothstep-float-float-vec2`, `fold-call-smoothstep`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:2927` |
-| `smoothstep(float,float,vec3)` | transpiled (`call-smoothstep-float-float-vec3`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:2928` |
-| `smoothstep(float,float,vec4)` | transpiled (`call-smoothstep-float-float-vec4`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:2929` |
+| `smoothstep(float,float,float)` | transpiled (`call-smoothstep-float-float-float`) | lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1 | untested (#1788) | `servers/rendering/shader_language.cpp:2923` |
+| `smoothstep(vec2,vec2,vec2)` | transpiled (`call-smoothstep-vec2-vec2-vec2`, `fold-call-vector-steps`) | lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1 | untested (#1788) | `servers/rendering/shader_language.cpp:2924` |
+| `smoothstep(vec3,vec3,vec3)` | transpiled (`call-smoothstep-vec3-vec3-vec3`) | lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1 | untested (#1788) | `servers/rendering/shader_language.cpp:2925` |
+| `smoothstep(vec4,vec4,vec4)` | transpiled (`call-smoothstep-vec4-vec4-vec4`) | lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1 | untested (#1788) | `servers/rendering/shader_language.cpp:2926` |
+| `smoothstep(float,float,vec2)` | transpiled (`call-smoothstep-float-float-vec2`, `fold-call-smoothstep`) | lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1 | untested (#1788) | `servers/rendering/shader_language.cpp:2927` |
+| `smoothstep(float,float,vec3)` | transpiled (`call-smoothstep-float-float-vec3`) | lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1 | untested (#1788) | `servers/rendering/shader_language.cpp:2928` |
+| `smoothstep(float,float,vec4)` | transpiled (`call-smoothstep-float-float-vec4`) | lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1 | untested (#1788) | `servers/rendering/shader_language.cpp:2929` |
 | `isnan(float)` | transpiled (`call-isnan-float`, `fold-call-isnan-isinf`) | lowered: x != x | untested (#1788) | `servers/rendering/shader_language.cpp:2933` |
 | `isnan(vec2)` | transpiled (`call-isnan-vec2`) | lowered: x != x | untested (#1788) | `servers/rendering/shader_language.cpp:2934` |
 | `isnan(vec3)` | transpiled (`call-isnan-vec3`) | lowered: x != x | untested (#1788) | `servers/rendering/shader_language.cpp:2935` |
