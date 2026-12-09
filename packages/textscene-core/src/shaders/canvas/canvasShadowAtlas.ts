@@ -42,7 +42,7 @@ export interface DirectionalShadowLight {
   readonly onScreen: Transform2DColumns;
   /** `max_distance`. */
   readonly cullDistance: number;
-  /** The viewport's rect in its own pixels. */
+  /** `clip_rect`: the whole target, in the viewport's pixels. */
   readonly clip: Rect2;
 }
 

@@ -114,7 +114,7 @@ function stage(children: ReactNode) {
   );
 }
 
-/** The stage camera at zoom 1, showing world x `left` to `left + 1152` and Godot y 0 to 648. */
+/** Mounts the harness on the stage, seen through `camera`, by default from the canvas origin. */
 async function mountOnStage(props: HarnessProps = {}, camera = stageCamera()) {
   let sampler!: DirectionalShadowSampler;
   await ReactThreeTestRenderer.create(stage(<SamplerHarness onSampler={(s) => (sampler = s)} {...props} />), {

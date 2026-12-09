@@ -1317,7 +1317,9 @@ describe('--gpu-time measures Godot on the host GPU', () => {
       layout2DSize: { width: 1152, height: 648 },
     });
     expect(script).toMatch(/_save_project_rect\(vp\)/);
-    expect(script).toContain('get_region(Rect2i(Vector2i.ZERO, LAYOUT_2D_SIZE)).save_png(OUT)');
+    expect(script).toContain(
+      'get_region(Rect2i(Vector2i.ZERO, LAYOUT_2D_SIZE.min(CANVAS_2D_SIZE))).save_png(OUT)'
+    );
   });
 
   describe('the rect a timed 2D arm draws', () => {

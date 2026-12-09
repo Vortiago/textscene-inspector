@@ -1001,9 +1001,10 @@ ${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(get_viewport())\n' : ''}	_write_
 func _save_capture(source: Viewport) -> void:
 	_viewport_image(source).save_png(OUT)
 
-# The previewer's 2D frame sits at the stage's origin.
+# The previewer's 2D frame sits at the stage's origin. A timed stage smaller than the project
+# rect keeps its own size: a region past the image fills with blank pixels (image.cpp get_region).
 func _save_project_rect(source: Viewport) -> void:
-	_viewport_image(source).get_region(Rect2i(Vector2i.ZERO, LAYOUT_2D_SIZE)).save_png(OUT)
+	_viewport_image(source).get_region(Rect2i(Vector2i.ZERO, LAYOUT_2D_SIZE.min(CANVAS_2D_SIZE))).save_png(OUT)
 
 # An HDR viewport stores linear half floats, which no screen shows as they are: the blit to the
 # screen converts them to sRGB (renderer_compositor_rd.cpp:98). Converted as floats, since
@@ -2122,7 +2123,8 @@ async function main() {
     console.error(
       `       [--gpu-time [frames]]  (after the capture, Godot's GPU time for the frame and each ` +
         `pass over ${GPU_TIME_DEFAULT_FRAMES} frames, on the host GPU and screen; a 2D render draws ` +
-        `${CANVAS_2D_CANVAS.width}x${CANVAS_2D_CANVAS.height} unless --width or --height says, the 2D canvas ` +
+        `the 2D canvas around the project viewport, ${CANVAS_2D_CANVAS.width}x${CANVAS_2D_CANVAS.height} at the ` +
+        'default, unless --width or --height says, the 2D canvas ' +
         'of pnpm ref:ours --2d --gpu-time, and lays the scene out against the project viewport)'
     );
     console.error(

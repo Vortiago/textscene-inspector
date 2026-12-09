@@ -72,7 +72,7 @@ export class TemplateShadows {
   private renders = 0;
   /** Refilled by `listOccluders` each render. The render reads it before the next refill. */
   private readonly occluders: FrameOccluder[] = [];
-  /** Rewritten by each `update`, which draws the atlas before it returns. */
+  /** Rewritten by each `draw`, which draws the atlas before it returns. */
   private readonly clip: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
 
   /** Adds a lit template draw that reads the pass, with the atlas parts it loaded. */

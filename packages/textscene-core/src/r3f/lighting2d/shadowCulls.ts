@@ -22,7 +22,7 @@ export function pointOccluders(
   );
 }
 
-/** Occluders that meet the viewport swept toward the light (`renderer_viewport.cpp:567-631`). */
+/** Occluders that meet `clip_rect` swept toward the light (`renderer_viewport.cpp:567-631`). */
 export function directionalOccluders(
   light: Extract<ShadowedLight, { kind: 'directional' }>,
   { x, y, w, h }: Rect2,
