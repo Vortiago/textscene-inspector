@@ -50,6 +50,7 @@ import {
   projectContentScale,
   projectVolumetricFogSettings,
   projectAmbientOcclusionSettings,
+  projectIndirectLightingSettings,
   projectTreeSettings,
   projectFastFilterQuality,
 } from './projectSettingsParser';
@@ -264,6 +265,38 @@ describe('projectVolumetricFogSettings', () => {
       'rendering/environment/volumetric_fog/volume_depth': 'deep',
     };
     expect(projectVolumetricFogSettings(settings)).toEqual(VOLUMETRIC_FOG_DEFAULTS);
+  });
+});
+
+describe('projectIndirectLightingSettings', () => {
+  it("gives Godot's defaults with no project (rendering_server.cpp:3763-3768)", () => {
+    expect(projectIndirectLightingSettings(null)).toEqual({
+      quality: SSAO_QUALITY.MEDIUM,
+      isHalfSize: true,
+      adaptiveTarget: 0.5,
+      blurPasses: 4,
+      fadeoutFrom: 50,
+      fadeoutTo: 300,
+    });
+  });
+
+  it('reads every SSIL setting', () => {
+    const settings = {
+      'rendering/environment/ssil/quality': '4',
+      'rendering/environment/ssil/half_size': 'false',
+      'rendering/environment/ssil/adaptive_target': '0.25',
+      'rendering/environment/ssil/blur_passes': '1',
+      'rendering/environment/ssil/fadeout_from': '5.0',
+      'rendering/environment/ssil/fadeout_to': '70.0',
+    };
+    expect(projectIndirectLightingSettings(settings)).toEqual({
+      quality: SSAO_QUALITY.ULTRA,
+      isHalfSize: false,
+      adaptiveTarget: 0.25,
+      blurPasses: 1,
+      fadeoutFrom: 5,
+      fadeoutTo: 70,
+    });
   });
 });
 

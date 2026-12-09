@@ -59,6 +59,10 @@ import {
   type SsaoProjectSettings,
   type SsaoQuality,
 } from '../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
+import {
+  SSIL_PROJECT_DEFAULTS,
+  type SsilProjectSettings,
+} from '../godot/rendering/environment/screenSpaceIndirectLighting.js';
 import type { Rgba } from '../godot/math/math.js';
 import { GlowUpscaleMode } from '../godot/rendering/environment/glow.js';
 import {
@@ -411,6 +415,22 @@ export function projectAmbientOcclusionSettings(settings: ProjectSettings | null
     fadeoutTo: real('rendering/environment/ssao/fadeout_to', defaults.fadeoutTo),
     ssilQuality: quality('rendering/environment/ssil/quality', defaults.ssilQuality),
     isSsilHalfSize: flag('rendering/environment/ssil/half_size', defaults.isSsilHalfSize),
+  };
+}
+
+const SSIL_QUALITY_KEY = 'rendering/environment/ssil/quality';
+
+/** The `rendering/environment/ssil/*` settings (`ss_effects.cpp:103`, `:630-637`). */
+export function projectIndirectLightingSettings(settings: ProjectSettings | null): SsilProjectSettings {
+  const defaults = SSIL_PROJECT_DEFAULTS;
+  const real = (key: string, fallback: number): number => parseOptionalFloat(settings?.[key]) ?? fallback;
+  return {
+    quality: enumOr(settings?.[SSIL_QUALITY_KEY], defaults.quality, SSAO_QUALITIES, SSIL_QUALITY_KEY),
+    isHalfSize: boolSlotValue(settings?.['rendering/environment/ssil/half_size']) ?? defaults.isHalfSize,
+    adaptiveTarget: real('rendering/environment/ssil/adaptive_target', defaults.adaptiveTarget),
+    blurPasses: parseOptionalInt(settings?.['rendering/environment/ssil/blur_passes']) ?? defaults.blurPasses,
+    fadeoutFrom: real('rendering/environment/ssil/fadeout_from', defaults.fadeoutFrom),
+    fadeoutTo: real('rendering/environment/ssil/fadeout_to', defaults.fadeoutTo),
   };
 }
 

@@ -133,6 +133,16 @@ export interface EnvironmentProperties {
   /** How far the occlusion takes over a material's `ao_light_affect`, 0-1. */
   ssao_ao_channel_affect: number;
 
+  // Screen-space indirect lighting
+  ssil_enabled: boolean;
+  /** How far, in metres, a surface lights the surfaces around it. */
+  ssil_radius: number;
+  ssil_intensity: number;
+  /** How far the blur keeps from an edge, 0-1. */
+  ssil_sharpness: number;
+  /** How far a sample that faces away from the surface is rejected, 0-1. */
+  ssil_normal_rejection: number;
+
   // Glow, a compositor post-process: a peak-channel bright pass over a weighted mip
   // pyramid, blended back around the tone curve. The editor preview environment
   // enables it, which is why emissive materials bloom in Godot's editor.
@@ -249,6 +259,13 @@ export interface ScreenSpaceReflection {
  * Screen-space ambient occlusion: each opaque surface darkens its ambient light by the depth and
  * the normals around it in the frame (`ss_effects.cpp:1130`).
  */
+export interface ScreenSpaceIndirectLighting {
+  radius: number;
+  intensity: number;
+  sharpness: number;
+  normalRejection: number;
+}
+
 export interface ScreenSpaceAmbientOcclusion {
   radius: number;
   intensity: number;
@@ -328,6 +345,8 @@ export interface EnvironmentSettings {
   ssr: ScreenSpaceReflection | null;
   /** Null when disabled. */
   ssao: ScreenSpaceAmbientOcclusion | null;
+  /** The screen-space indirect lighting, null when disabled. */
+  ssil: ScreenSpaceIndirectLighting | null;
   /** The colour adjustments the tone-map pass applies after the curve, null when disabled. */
   adjustments: EnvironmentAdjustments | null;
   /**
