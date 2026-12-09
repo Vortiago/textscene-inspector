@@ -196,7 +196,7 @@ export const LIGHTING_SCENES = [
   { name: 'environment-ssao-full-size', file: 'ssao-full-size/unit-environment-ssao-full-size.tscn' },
   // The one variable: ssil_enabled, which bounces the red wall and the green cube onto the white floor.
   { name: 'environment-ssil', file: 'unit-environment-ssil.tscn' },
-  // The SSR, SSAO and SSIL scenes through Godot's generated shader, which reads each effect's buffer.
+  // The one variable: the lit surface, Godot's generated shader, which reads each effect's buffer.
   { name: 'environment-ssr-lit', file: 'unit-environment-ssr.tscn', litSurface: 'nodes' },
   { name: 'environment-ssao-lit', file: 'unit-environment-ssao.tscn', litSurface: 'nodes' },
   { name: 'environment-ssil-lit', file: 'unit-environment-ssil.tscn', litSurface: 'nodes' },

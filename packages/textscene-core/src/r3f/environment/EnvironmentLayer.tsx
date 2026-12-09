@@ -6,7 +6,7 @@
  * viewport's tonemap pass (`toneMapPass.ts`).
  */
 
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { flatAmbientIntensity } from '../ambientLight';
@@ -21,9 +21,7 @@ import { SkyLayer } from '../sky/SkyLayer';
 import { NodePathProvider } from '../contexts/NodePathContext';
 import { FogLayer } from '../fog/FogLayer';
 import { ScreenSpaceEffectsLayer } from '../screenSpaceEffects/ScreenSpaceEffectsLayer';
-import { useProjectSettings } from '../contexts/ProjectSettingsContext';
-import { projectSubsurfaceScatteringSettings } from '../../parser/projectSettingsParser';
-import { scattersInProject } from '../../godot/rendering/environment/subsurfaceScattering';
+import { useScatters } from '../screenSpaceEffects/WorldScatteringLayer';
 import { clearColorTexture, foggedClearColorTexture } from './colorBackground';
 import { followSceneExposure } from '../exposure/sceneExposure';
 import { useExposureFactor } from './worldExposure';
@@ -81,6 +79,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   // One value decides the fog programs, the fogged colour background and the fog passes.
   const hasFog = draws3D && showFog && (!!settings.fog || !!settings.volumetricFog);
   const scatters = useScatters();
+  const environment = useEnvironmentKey();
   useColorBackground(settings, !!sky, hasFog);
   useFlatAmbient(settings.ambient);
 
@@ -88,7 +87,12 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
     <>
       {hasFog && <FogLayer depth={settings.fog} volumetric={settings.volumetricFog} />}
       {draws3D && (settings.ssr || settings.ssao || settings.ssil || scatters) && (
-        <ScreenSpaceEffectsLayer ssr={settings.ssr} ssao={settings.ssao} ssil={settings.ssil} />
+        <ScreenSpaceEffectsLayer
+          ssr={settings.ssr}
+          ssao={settings.ssao}
+          ssil={settings.ssil}
+          environment={environment}
+        />
       )}
       {sky && (showsSky || skyAmbient || reflectsSky) && (
         <AtHolder path={holderPath}>
@@ -107,12 +111,6 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
       )}
     </>
   );
-}
-
-/** Whether the project scatters a surface that asks for it, which the effects layer runs. */
-function useScatters(): boolean {
-  const { settings } = useProjectSettings();
-  return useMemo(() => scattersInProject(projectSubsurfaceScatteringSettings(settings)), [settings]);
 }
 
 /** The layer mounts above every node, so it takes the holder's path back for what it reports. */

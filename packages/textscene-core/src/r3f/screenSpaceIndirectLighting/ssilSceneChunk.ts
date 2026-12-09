@@ -22,7 +22,7 @@ const SSIL_FOLD = /* glsl */ `
 #endif
 `;
 
-/** Folds the light into each physical program compiled after the call (`:2167-2175`). Idempotent. */
+/** Folds the light into each later lit program (`scene_forward_clustered.glsl:2167-2175`). Idempotent. */
 export function installGodotScreenSpaceIndirectLighting(): boolean {
   const isPatched = installChunkEdits({
     mark: SSIL_FOLD,

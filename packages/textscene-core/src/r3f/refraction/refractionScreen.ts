@@ -6,6 +6,7 @@ import { memoisedImport } from '../../resources/memoisedImport.js';
 import { backBufferMountOf } from '../backBuffers/SceneBackBuffers.js';
 import { installNodesHandlerOnLoad } from '../canvasRenderer/canvasNodesHandler.js';
 import { installedSlot, showInSlot } from '../sharedTexture.js';
+import { coverOneSampleTarget } from '../materials/godotAlphaAntialiasing.js';
 
 /** The uniform the refraction reads Godot's `screen_texture` through (`material.cpp:1830`). */
 export const SCREEN_UNIFORM = 'godotScreenTexture';
@@ -20,7 +21,19 @@ const SCREEN_READ = { hints: new Set(['hint_screen_texture'] as const), sampler:
 export function bindScreenCopy(material: THREE.Material): void {
   if (!((material as THREE.MeshPhysicalMaterial).transmission > 0)) return;
   setBuffersRead(material, SCREEN_READ);
-  material.onBeforeRender = showScreenCopy;
+  const hook = material.onBeforeRender;
+  if (hook === showScreenCopy || hook === coverAndShowScreenCopy) return;
+  material.onBeforeRender = hook === coverOneSampleTarget ? coverAndShowScreenCopy : showScreenCopy;
+}
+
+/** An alpha-antialiased refracting surface's hook: its sample cover, then the frame's copy. */
+function coverAndShowScreenCopy(
+  this: THREE.Material,
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene
+): void {
+  coverOneSampleTarget.call(this, renderer);
+  showScreenCopy(renderer, scene);
 }
 
 /** Imported by the first refracting draw, which keeps the copy's compute templates off the first paint. */

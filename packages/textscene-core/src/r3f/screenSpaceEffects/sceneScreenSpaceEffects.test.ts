@@ -100,4 +100,18 @@ describe('SceneScreenSpaceEffects', () => {
 
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsReflection]).toBe(0);
   });
+
+  it('folds no occlusion in while its depth module still loads, so no frame goes black', () => {
+    const settings = {
+      ...SETTINGS,
+      reflection: null,
+      occlusion: { ssao: SSAO, project: SSAO_PROJECT_DEFAULTS, draw: {} as OcclusionDraw },
+      depth: null,
+    };
+    const { renderer, effects, camera } = begunRender(settings);
+
+    reach(effects.firstSentinel, renderer, camera);
+
+    expect(screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion]).toBe(0);
+  });
 });

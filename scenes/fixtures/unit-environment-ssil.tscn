@@ -1,6 +1,7 @@
 ; The variable: ssil_enabled. A white floor beside a red wall and a green cube, lit by a sun, so the
 ; screen-space indirect lighting bounces the wall's red and the cube's green onto the floor. No
 ; other golden enables SSIL: with it off the floor takes no colour from its neighbours.
+; Tests: ssilSceneChunk.test.ts and sceneScreenSpaceEffects.test.ts.
 [gd_scene format=3]
 
 [sub_resource type="Environment" id="Env_1"]

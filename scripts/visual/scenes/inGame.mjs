@@ -3,7 +3,7 @@ const GAME_WINDOW = { width: 320, height: 180 };
 export const IN_GAME_SCENES = [
   // The last current Camera3D, not the editor orbit, and no preview sun or sky.
   { name: 'in-game-camera3d', file: 'in-game/unit-in-game-camera3d.tscn', mode: 'in-game', canvas: GAME_WINDOW },
-  // An orthographic Camera3D: the specular light varies across the flat floor, as Godot's view runs to the eye.
+  // The one variable: an orthographic Camera3D, whose view runs to each fragment, so the floor's specular varies.
   {
     name: 'in-game-orthographic-lighting',
     file: 'in-game/unit-in-game-orthographic-lighting.tscn',

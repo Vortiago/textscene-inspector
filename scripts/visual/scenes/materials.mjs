@@ -104,7 +104,7 @@ export const MATERIAL_SCENES = [
   },
   // The one variable: subsurf_scatter_enabled at strength 1. Godot 4.6.3: 0 px over 2/255, max 1.
   { name: 'material-subsurface-scattering', file: 'unit-material-subsurface-scattering.tscn' },
-  // The same scene through Godot's generated shader and its separate specular. Godot 4.6.3: 0 px, max 1.
+  // The one variable: the lit surface, Godot's generated shader, with its separate specular. Godot 4.6.3: 0 px, max 1.
   {
     name: 'material-subsurface-scattering-lit',
     file: 'unit-material-subsurface-scattering.tscn',

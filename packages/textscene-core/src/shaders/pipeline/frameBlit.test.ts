@@ -42,4 +42,15 @@ describe('the frame source', () => {
     } as unknown as THREE.WebGLRenderer;
     expect(frameSourceOf(renderer).framebuffer).toBe(levelOne);
   });
+
+  it('reads the drawn face of a cube target, as three binds it (edge case)', () => {
+    const faces = [0, 1, 2, 3, 4, 5].map(() => ({}) as WebGLFramebuffer);
+    const renderer = {
+      getRenderTarget: () => new THREE.WebGLCubeRenderTarget(1),
+      getActiveCubeFace: () => 3,
+      getActiveMipmapLevel: () => 0,
+      properties: { get: () => ({ __webglFramebuffer: faces }) },
+    } as unknown as THREE.WebGLRenderer;
+    expect(frameSourceOf(renderer).framebuffer).toBe(faces[3]);
+  });
 });

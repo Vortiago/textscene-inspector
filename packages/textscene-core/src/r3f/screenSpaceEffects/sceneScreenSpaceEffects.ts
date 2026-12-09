@@ -25,6 +25,8 @@ import type { SssProjectSettings } from '../../godot/rendering/environment/subsu
 import { WorldScattering } from '../subsurfaceScattering/worldScattering.js';
 import { drawsSeparateSpecular } from '../../shaders/pipeline/separateSpecularDraws.js';
 import { loadScatteringDraw } from '../subsurfaceScattering/scatteringDraw.js';
+import { hasNodesHandler } from '../../shaders/pipeline/nodeObject.js';
+import { installNodesHandlerOnLoad } from '../canvasRenderer/canvasNodesHandler.js';
 
 /** What the effects read at each render. Each effect is null while its Environment turns it off. */
 export interface ScreenSpaceSettings {
@@ -134,7 +136,8 @@ export class SceneScreenSpaceEffects {
     const { reflection, occlusion, indirectLight, depth, lastFrame, drawsDepthPrepass, scattering } =
       this.settings();
     const isBackgroundTransparent = !!renderUnderWay()?.viewport.transparentBackground;
-    const foldedOcclusion = world ? occlusion : null;
+    // Godot's black default folds in only with no prepass: a depth module still loading shows none.
+    const foldedOcclusion = world && (depth || !drawsDepthPrepass) ? occlusion : null;
     const drawsOcclusion = !!foldedOcclusion && drawsDepthPrepass && !!depth;
     const drawnLight = world && drawsDepthPrepass && depth && lastFrame ? indirectLight : null;
     const tracedReflection =
@@ -252,6 +255,7 @@ export class SceneScreenSpaceEffects {
   private scatter(render: SceneRender, scene: THREE.Scene, camera: THREE.Camera): void {
     const { world, scattering, target } = render;
     if (!world || !scattering || !drawsSeparateSpecular()) return;
+    if (!hasNodesHandler(this.renderer)) return installNodesHandlerOnLoad(this.renderer, this.askFrame);
     const draw = loadScatteringDraw.state();
     if (draw === 'loading') return this.requestScatteringDraw();
     if (draw === 'failed' || this.renderer.getRenderTarget() !== target) return;

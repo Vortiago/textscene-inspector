@@ -1,5 +1,6 @@
-; An orthographic Camera3D in game: a glossy floor and sphere under a sun, so the specular light
-; varies across the flat floor as the view runs from each fragment to the eye.
+; The variable: projection = 1. A glossy floor and sphere under a sun, through an orthographic Camera3D
+; in game, so the specular light varies across the flat floor as Godot's view runs to each fragment.
+; Test: godotLightFunction.test.ts. No other golden lights a glossy surface through an orthographic camera.
 [gd_scene format=3]
 
 [sub_resource type="Environment" id="Env_1"]

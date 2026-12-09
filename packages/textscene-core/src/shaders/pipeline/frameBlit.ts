@@ -7,9 +7,12 @@ export interface FrameSource {
   readonly isMultisampled: boolean;
 }
 
-/** three's framebuffers of a target: one per mip level when mipmapped (`WebGLTextures.js`). */
+/** three's framebuffers of a target: one per cube face, then one per mip level when mipmapped. */
+type Framebuffers = WebGLFramebuffer | readonly Framebuffers[];
+
+/** three's record of a target's framebuffers (`WebGLTextures.js` `setupRenderTarget`). */
 interface TargetFramebuffers {
-  readonly __webglFramebuffer: WebGLFramebuffer | readonly WebGLFramebuffer[];
+  readonly __webglFramebuffer: Framebuffers;
   readonly __webglMultisampledFramebuffer?: WebGLFramebuffer;
 }
 
@@ -47,10 +50,15 @@ export function frameSourceOf(renderer: THREE.WebGLRenderer): FrameSource {
  */
 function framebufferOf(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): WebGLFramebuffer {
   const framebuffers = renderer.properties.get(target) as TargetFramebuffers;
-  if (framebuffers.__webglMultisampledFramebuffer) return framebuffers.__webglMultisampledFramebuffer;
   const drawn = framebuffers.__webglFramebuffer;
-  return Array.isArray(drawn) ? drawn[renderer.getActiveMipmapLevel()]! : (drawn as WebGLFramebuffer);
+  const face = (target as THREE.WebGLCubeRenderTarget).isWebGLCubeRenderTarget
+    ? (drawn as readonly Framebuffers[])[renderer.getActiveCubeFace()]!
+    : (framebuffers.__webglMultisampledFramebuffer ?? drawn);
+  return isLevelled(face) ? face[renderer.getActiveMipmapLevel()]! : face;
 }
+
+const isLevelled = (framebuffers: Framebuffers): framebuffers is readonly WebGLFramebuffer[] =>
+  Array.isArray(framebuffers);
 
 /** Copies `mask` of `source` into `target`, resolving its samples. Returns `target`'s framebuffer. */
 export function blit(

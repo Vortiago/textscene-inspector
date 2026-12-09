@@ -1,4 +1,4 @@
-/** A frame drawn on a change shows the last frame's scene, so one more frame shows its own (`:2414-2417`). */
+/** A frame drawn on a change shows the last frame's scene (`render_forward_clustered.cpp:2414-2417`). */
 export class FollowUpFrames {
   /** Whether the next frame is the one the last asked for. Written only by `copied`. */
   private isNextAsked = false;

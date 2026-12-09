@@ -17,9 +17,9 @@ export function installNodesHandlerOnLoad(gl: THREE.WebGLRenderer, loaded: () =>
 /** Whether `gl` can draw a node material yet, or `failed` when the handler did not load. */
 export type NodesHandlerState = 'ready' | 'loading' | 'failed';
 
-/** The handler writes linear for the compositor (ADR-0061). */
-export function useNodesHandler(gl: THREE.WebGLRenderer): NodesHandlerState {
-  const loaded = useLazyModuleState(loadNodesHandler, true);
+/** The handler writes linear for the compositor (ADR-0061). Loaded only while `isNeeded`. */
+export function useNodesHandler(gl: THREE.WebGLRenderer, isNeeded = true): NodesHandlerState {
+  const loaded = useLazyModuleState(loadNodesHandler, isNeeded);
   const [handled, setHandled] = useState<THREE.WebGLRenderer | null>(null);
   const module = typeof loaded === 'object' && loaded !== null ? loaded.module : null;
   useEffect(() => {

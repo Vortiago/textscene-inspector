@@ -171,12 +171,13 @@ export function decodeNormalFrame(
   return normalFrameAt(bytes, vertexCount, layout, (lane) => lane);
 }
 
-/** The normals to draw: lane centres, which the vertex stage's re-encode truncates back to the lanes. */
+/** Lane centres to draw, which the vertex stage truncates back to the lanes: none for an axis-angle frame. */
 export function decodeDrawnNormalFrame(
   bytes: Uint8Array,
   vertexCount: number,
   layout: SurfaceLayout
 ): NormalFrame {
+  if (layout.tangent === 'frame') return {};
   return normalFrameAt(bytes, vertexCount, layout, (lane) => Math.min(lane + 0.5, UNORM16_MAX));
 }
 

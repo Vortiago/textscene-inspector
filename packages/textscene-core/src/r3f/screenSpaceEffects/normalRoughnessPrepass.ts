@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DEPTH_PREPASS_OPAQUE_THRESHOLD } from '../../godot/rendering/opaquePrepass.js';
-import { opaquePrepassOf } from '../materials/opaquePrepass.js';
+import { depthCutOf, opaquePrepassOf } from '../materials/opaquePrepass.js';
 import {
   sampleJitter,
   standardSampleLocations,
@@ -159,10 +159,7 @@ function withPrepassState(material: THREE.Material, draw: () => void): void {
   if (material.transparent) {
     material.blending = THREE.NoBlending;
     material.depthWrite = true;
-    screenSpaceState[SCREEN_SPACE_STATE.prepassCut] = Math.max(
-      material.alphaTest,
-      DEPTH_PREPASS_OPAQUE_THRESHOLD
-    );
+    screenSpaceState[SCREEN_SPACE_STATE.prepassCut] = depthCutOf(material, DEPTH_PREPASS_OPAQUE_THRESHOLD);
   }
   try {
     drawWithOwnDepth(material, draw);

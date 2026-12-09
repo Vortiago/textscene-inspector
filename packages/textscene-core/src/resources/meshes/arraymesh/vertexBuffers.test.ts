@@ -62,4 +62,13 @@ describe('decodeDrawnNormalFrame', () => {
 
     expect(encodedNormalTangent([...normals!], [...tangents!])).toEqual(lanes);
   });
+
+  it('reads no frame of its own for an axis-angle layout, whose axis already keeps its lanes', () => {
+    const frame = decodeDrawnNormalFrame(storedVertex([32767, 65535, 0, 0]), 1, {
+      ...layout,
+      tangent: 'frame',
+    });
+
+    expect(frame).toEqual({});
+  });
 });

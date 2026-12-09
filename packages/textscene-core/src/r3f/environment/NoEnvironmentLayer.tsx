@@ -6,7 +6,13 @@
  */
 
 import { ProjectClearColor } from '../ProjectClearColor';
+import { WorldScatteringLayer } from '../screenSpaceEffects/WorldScatteringLayer';
 
 export function NoEnvironmentLayer() {
-  return <ProjectClearColor />;
+  return (
+    <>
+      <ProjectClearColor />
+      <WorldScatteringLayer />
+    </>
+  );
 }

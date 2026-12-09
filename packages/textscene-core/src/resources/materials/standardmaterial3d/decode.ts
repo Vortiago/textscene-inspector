@@ -172,9 +172,7 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
 
   const normalScale = floatOr(properties['normal_scale'], BASE_MATERIAL_3D_DEFAULTS.normalScale, CONTEXT);
 
-  // FEATURE_REFRACTION replaces the `ALPHA *= albedo.a * albedo_tex.a` line with
-  // `ALPHA = 1.0` (`material.cpp:1832-1837`), so a refractive surface is fully opaque however
-  // low its authored alpha. A shader that writes no ALPHA never reads the albedo alpha either.
+  // Refraction sets `ALPHA = 1.0` (`material.cpp:1832-1837`), so no cut reads its albedo alpha.
   const readsAlbedoAlpha = alphaFlags.usesAlpha && !refractionEnabled;
 
   return {

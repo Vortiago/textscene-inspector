@@ -1,6 +1,7 @@
 ; The variable: subsurf_scatter_enabled. An orange sphere with subsurface scattering strength 1 beside
 ; a sphere without it, lit from the side by a sun, so the screen-space pass softens the lit sphere's
 ; terminator and its shadow edge. No other golden enables subsurface scattering.
+; Tests: scatteringMaterial.test.ts and separateSpecular.test.ts.
 [gd_scene format=3]
 
 [sub_resource type="Environment" id="Env_1"]
