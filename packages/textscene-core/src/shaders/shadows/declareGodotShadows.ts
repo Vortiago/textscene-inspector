@@ -15,6 +15,7 @@ import {
   type PositionalShadowProperties,
 } from './positional/godotShadowDeclaration.js';
 import { omniShadowBias, spotShadowBias } from './shadowBias.js';
+import { isSpotLight } from './isLight.js';
 
 /** `shadow_opacity`, which every Light3D carries. */
 interface ShadowOpacity {
@@ -46,12 +47,11 @@ export function declarePositionalShadow(
   light: THREE.PointLight | THREE.SpotLight,
   properties: PositionalShadowProperties & ShadowOpacity & LightReach & { readonly shadow_enabled: boolean }
 ): void {
-  const isSpot = (light as THREE.SpotLight).isSpotLight === true;
+  const isSpot = isSpotLight(light);
   light.distance = lightBufferRange(
     (isSpot ? properties.spot_range : properties.omni_range) ?? LIGHT_3D_DEFAULTS.range
   );
-  if (isSpot)
-    (light as THREE.SpotLight).angle = degToRad(properties.spot_angle ?? LIGHT_3D_DEFAULTS.spotAngle);
+  if (isSpot) light.angle = degToRad(properties.spot_angle ?? LIGHT_3D_DEFAULTS.spotAngle);
   Object.assign(light.userData, positionalShadowUserData(positionalShadowDeclaration(properties)));
   light.castShadow = properties.shadow_enabled;
   light.shadow.intensity = properties.shadow_opacity ?? LIGHT_3D_DEFAULTS.shadowOpacity;

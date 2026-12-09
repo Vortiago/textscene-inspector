@@ -15,6 +15,7 @@ import { fitPositionalShadow } from './fitPositionalShadow.js';
 import { omniShadowCoverage, spotShadowCoverage } from './shadowCoverage.js';
 import type { PositionalLight, ViewportShadowAtlas } from './viewportShadowAtlas.js';
 import { isAreaShadowLight } from './atlasAreaShadow.js';
+import { isPointLight, isSpotLight } from '../isLight.js';
 
 /** An omni, spot or area light that declared its shadow. */
 type DeclaredPositionalLight = DeclaredLight<PositionalLight, PositionalShadowDeclaration>;
@@ -116,12 +117,4 @@ function lightCoverage(light: PositionalLight, camera: ViewingCamera): number {
 /** @perFrame */
 function isPositionalLight(light: THREE.Light): light is PositionalLight {
   return isPointLight(light) || isSpotLight(light) || isAreaShadowLight(light);
-}
-
-function isPointLight(light: THREE.Light): light is THREE.PointLight {
-  return (light as THREE.PointLight).isPointLight === true;
-}
-
-function isSpotLight(light: THREE.Light): light is THREE.SpotLight {
-  return (light as THREE.SpotLight).isSpotLight === true;
 }

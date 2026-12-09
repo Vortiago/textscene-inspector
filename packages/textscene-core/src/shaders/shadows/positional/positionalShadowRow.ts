@@ -6,9 +6,7 @@ import { AtlasOmniShadow } from './atlasOmniShadow.js';
 import { AtlasSpotShadow } from './atlasSpotShadow.js';
 import { lightPoseMatrix } from './lightPose.js';
 import { positionalShadowAtlas } from './shadowAtlasTarget.js';
-
-const isSpotLight = (light: THREE.Light): light is THREE.SpotLight =>
-  (light as THREE.SpotLight).isSpotLight === true;
+import { isSpotLight } from '../isLight.js';
 
 /** The atlas rect of a slot `x, y, size` texels, in units of the atlas texture. */
 function slotRect(x: number, y: number, size: number): THREE.Vector4 {

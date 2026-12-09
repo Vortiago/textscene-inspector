@@ -6,6 +6,7 @@
  */
 
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import type { DirectionalShadowAtlasRect } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { DirectionalShadowDeclaration } from './declaration.js';
 import { dropLight, isDropped, restoreDroppedLight } from './droppedLight.js';
@@ -83,12 +84,17 @@ export function fitSceneDirectionalShadows(
   if (declared.length === 0) return;
   const lists = directionalLightLists(declared);
   for (let index = 0; index < declared.length; index++) fitDeclaredLight(declared[index]!, lists, camera);
-  fittedSuns.set(scene, sunsOf(declared));
+  fittedSuns.set(scene, sunsOf(declared, fittedSuns.get(scene)));
 }
 
 /** @perFrame */
-function sunsOf(declared: readonly DeclaredDirectionalLight[]): SplitSunLight[] {
-  const suns: SplitSunLight[] = [];
+function sunsOf(
+  declared: readonly DeclaredDirectionalLight[],
+  last: readonly SplitSunLight[] | undefined
+): SplitSunLight[] {
+  // The scene's own array from the last fit, emptied: no array a render.
+  const suns = last && last !== NO_SUNS ? (last as SplitSunLight[]) : [];
+  truncate(suns, 0);
   for (let index = 0; index < declared.length; index++) {
     const { light } = declared[index]!;
     const sun = isDropped(light) ? null : splitSunOf(light);

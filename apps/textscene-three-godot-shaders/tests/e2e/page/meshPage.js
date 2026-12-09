@@ -398,7 +398,7 @@ function drawMesh(spec) {
     backBuffers.first,
     backBuffers.last,
     ...(sky ? [sky.background] : []),
-    ...[...casting.values()].flatMap((light) => [light, light.target ?? []].flat())
+    ...[...casting.values()].flatMap((light) => (light.target ? [light, light.target] : [light]))
   );
   scene.updateMatrixWorld();
   // Each Godot scene renders in a SubViewport, whose atlas is its own (`viewport.h:305`).

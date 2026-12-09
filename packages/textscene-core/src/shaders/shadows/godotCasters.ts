@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { drawShadowCaster, shadowCasterOf, surfaceCasterOf } from '../pipeline/shadowCasters.js';
-import { transpiledCasterOf } from './transpiledCaster.js';
+import { transpiledCasterOf, type CasterLookup } from './transpiledCaster.js';
 import { castsShadowOf } from '../pipeline/castsShadow.js';
 
 /** three passes the object and group to a shadow hook, typed as a scene and a group (r187 `:548`). */
@@ -17,9 +17,10 @@ export function drawTranspiledCaster(
   depthMaterial: THREE.Material,
   material: THREE.Material,
   object: THREE.Object3D,
-  group: THREE.GeometryGroup
+  group: THREE.GeometryGroup,
+  casterOf: CasterLookup = shadowCasterOf
 ): boolean {
-  const caster = transpiledCasterOf(renderer, material, depthMaterial, shadowCasterOf);
+  const caster = transpiledCasterOf(renderer, material, depthMaterial, casterOf);
   if (!caster) return false;
   drawShadowCaster(renderer, shadowCamera, geometry, caster, object, group);
   return true;
@@ -53,10 +54,19 @@ const castGodotShadow: ShadowHook = (
     return;
   }
   // three's depth material draws no atlas, so every transpiled surface draws its own depth variant.
-  const caster = transpiledCasterOf(renderer, material, depthMaterial, surfaceCasterOf);
-  if (!caster) return;
-  drawShadowCaster(renderer, shadowCamera, geometry, caster, drawn, drawnGroup);
-  skipDraw(geometry);
+  if (
+    drawTranspiledCaster(
+      renderer,
+      shadowCamera,
+      geometry,
+      depthMaterial,
+      material,
+      drawn,
+      drawnGroup,
+      surfaceCasterOf
+    )
+  )
+    skipDraw(geometry);
 };
 
 /** Makes three's own draw of `geometry` draw nothing, until `restoreSkippedDraw`. */
