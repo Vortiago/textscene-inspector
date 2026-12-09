@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import { GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
-import { int, sRGBTransferEOTF, varyingProperty, vec4, vertexIndex } from 'three/tsl';
+import {
+  int,
+  screenCoordinate,
+  screenSize,
+  sRGBTransferEOTF,
+  varyingProperty,
+  vec2,
+  vec4,
+  vertexIndex,
+  viewport,
+} from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { NodeMaterial } from 'three/webgpu';
 import { fragCoord } from '../sky/transpileSky.js';
@@ -107,7 +117,7 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   const fragment = emitTemplateStage(
     stage('fragment'),
     new Map([
-      ['uv_interp', uvInterp],
+      ['uv_interp', pixelCentreUv()],
       ['gl_FragCoord', fragCoord(false)],
     ]),
     { name: 'frag_color', type: 'vec4' },
@@ -140,6 +150,12 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
     uniforms: resources.uniforms.byName,
     textures: resources.textures,
   };
+}
+
+/** `uv_interp` at the pixel centre: the varying drifts 3e-5 texel and flips ties at `tonemap.glsl:585`. */
+function pixelCentreUv(): Node {
+  const rowUp = screenSize.y.sub(screenCoordinate.y);
+  return vec2(screenCoordinate.x, rowUp).sub(viewport.xy).div(viewport.zw) as unknown as Node;
 }
 
 /** The textures the chain draws: the glow, and the frame after a depth of field. */

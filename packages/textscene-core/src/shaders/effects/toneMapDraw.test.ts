@@ -85,6 +85,13 @@ describe('toneMapDraw', () => {
     expect(keys.size).toBe(6);
   });
 
+  it("reads each pixel at its centre from gl_FragCoord, so FXAA's ties break as Godot's (tonemap.glsl:585)", () => {
+    const { fragment } = generatedMaterialProgram(
+      toneMapDraw({ ...PLAIN, flags: TONEMAP_FLAG.USE_FXAA }).mesh.material
+    );
+    expect(fragment).toContain('gl_FragCoord');
+  });
+
   it("names its pass by its template, for the profiler's draw table", () => {
     expect(toneMapDraw(PLAIN).mesh.name).toBe('effects/tonemap.glsl');
   });
