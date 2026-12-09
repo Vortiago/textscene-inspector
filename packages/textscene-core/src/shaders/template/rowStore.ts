@@ -244,11 +244,10 @@ function uploadBetweenDraws(renderer: THREE.WebGLRenderer, texture: THREE.DataTe
   if (!properties.__webglTexture || properties.__version === undefined) return;
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const { data, width, height } = texture.image as { data: Uint32Array; width: number; height: number };
-  const bound = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
-  gl.bindTexture(gl.TEXTURE_2D, properties.__webglTexture);
+  // Through three's state, which then knows the unit's binding: a raw bind would leave its record stale.
+  renderer.state.bindTexture(gl.TEXTURE_2D, properties.__webglTexture);
   for (const [name, value] of UNPACK_PLAIN) renderer.state.pixelStorei(gl[name], value);
   // Every row, not the drawn region's: the version this marks covers the writes of every region.
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA_INTEGER, gl.UNSIGNED_INT, data);
-  gl.bindTexture(gl.TEXTURE_2D, bound);
   properties.__version = texture.version;
 }

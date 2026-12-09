@@ -5,12 +5,13 @@ import type {
   ScatteringShape,
 } from '../../shaders/effects/subsurfaceScattering/scatteringBuffers.js';
 import { blit, frameSourceOf } from '../../shaders/pipeline/frameBlit.js';
-import { frameDepthFormatOf } from '../../shaders/pipeline/frameDepthFormat.js';
+import { bufferDepthPixelFormat, bufferDepthType } from '../../shaders/pipeline/frameDepthFormat.js';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { FittedBuffers } from '../screenSpaceEffects/fittedBuffers.js';
 import type { ScatteringDraw } from './scatteringDraw.js';
 import { drawSpecularPass, scatteringSurfaces } from './specularPass.js';
+import { backendOf, drawsFeature } from '../../shaders/pipeline/rendererFeatures.js';
 
 /** Run after the world buffer's opaque list (`render_forward_clustered.cpp:2299-2311`). */
 export class WorldScattering {
@@ -31,11 +32,10 @@ export class WorldScattering {
     this.buffers ??= new FittedBuffers(
       (_renderer, shape: ScatteringShape) => new draw.ScatteringBuffers(shape)
     );
+    const source = frameSourceOf(renderer);
+    if (source.isMultisampled && !drawsFeature(backendOf(renderer), 'depthEffectsUnderMsaa')) return;
     const gl = renderer.getContext() as WebGL2RenderingContext;
-    const source = frameSourceOf(gl);
-    const { width, height } = world;
-    const shape = { width, height, colorType: world.texture.type, depth: frameDepthFormatOf(world) };
-    const buffers = this.buffers.fit(renderer, shape);
+    const buffers = this.buffers.fit(renderer, this.shapeOf(world));
     withFrameStep(renderer, 'Subsurface scattering', () =>
       drawOffscreen(renderer, () => {
         blit(renderer, source.framebuffer, buffers.frame, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -43,6 +43,29 @@ export class WorldScattering {
         draw.scatterSubsurface(renderer, buffers, world, camera.projectionMatrix, project);
       })
     );
+  }
+
+  /** Written only by `shapeOf`, in place, so a frame makes no shape: the buffers keep a copy. */
+  private readonly shape: ScatteringShape = {
+    width: 0,
+    height: 0,
+    colorType: THREE.HalfFloatType,
+    depthType: THREE.UnsignedIntType,
+    depthFormat: THREE.DepthFormat,
+  };
+
+  /** @perFrame */
+  private shapeOf(world: THREE.WebGLRenderTarget): ScatteringShape {
+    const { shape } = this;
+    const depthTexture = world.depthTexture;
+    shape.width = world.width;
+    shape.height = world.height;
+    shape.colorType = world.texture.type;
+    shape.depthType = depthTexture?.type ?? bufferDepthType(world.stencilBuffer);
+    shape.depthFormat =
+      (depthTexture?.format as THREE.DepthTexturePixelFormat | undefined) ??
+      bufferDepthPixelFormat(world.stencilBuffer);
+    return shape;
   }
 
   release(renderer: THREE.WebGLRenderer): void {

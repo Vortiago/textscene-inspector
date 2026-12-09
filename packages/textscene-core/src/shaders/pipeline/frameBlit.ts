@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 
 /** The framebuffer three drew the opaque list into, and whether its pixels hold several samples. */
 export interface FrameSource {
@@ -6,15 +7,47 @@ export interface FrameSource {
   readonly isMultisampled: boolean;
 }
 
+/** three's framebuffers of a target (`WebGLTextures.js` `setupRenderTarget`). */
+interface TargetFramebuffers {
+  readonly __webglFramebuffer?: WebGLFramebuffer;
+  readonly __webglMultisampledFramebuffer?: WebGLFramebuffer;
+}
+
+/** Written only by `frameSourceOf`, in place: one for each renderer, so a read makes no garbage. */
+const sourceOf = perObject((_renderer: THREE.WebGLRenderer) => ({
+  framebuffer: null as WebGLFramebuffer | null,
+  isMultisampled: false,
+}));
+
+/** Read once: a canvas keeps the samples it was made with. */
+const isCanvasMultisampled = perObject(
+  (renderer: THREE.WebGLRenderer) => renderer.getContext().getContextAttributes()?.antialias === true
+);
+
 /**
- * The framebuffer bound for drawing, read while three's opaque list still draws into it.
+ * The framebuffer three's opaque list draws into, read from three's record: it holds until the next call.
  * @perFrame
  */
-export function frameSourceOf(gl: WebGL2RenderingContext): FrameSource {
-  return {
-    framebuffer: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null,
-    isMultisampled: (gl.getParameter(gl.SAMPLES) as number) > 0,
-  };
+export function frameSourceOf(renderer: THREE.WebGLRenderer): FrameSource {
+  const source = sourceOf(renderer);
+  const target = renderer.getRenderTarget();
+  if (!target) {
+    source.framebuffer = null;
+    source.isMultisampled = isCanvasMultisampled(renderer);
+    return source;
+  }
+  source.isMultisampled = target.samples > 0;
+  source.framebuffer = framebufferOf(renderer, target);
+  return source;
+}
+
+/**
+ * The framebuffer three draws `target` through: its sampled one where it has samples.
+ * @perFrame
+ */
+function framebufferOf(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): WebGLFramebuffer {
+  const framebuffers = renderer.properties.get(target) as TargetFramebuffers;
+  return (framebuffers.__webglMultisampledFramebuffer ?? framebuffers.__webglFramebuffer)!;
 }
 
 /** Copies `mask` of `source` into `target`, resolving its samples. Returns `target`'s framebuffer. */
@@ -47,7 +80,7 @@ function blitRows(
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const { width, height } = target;
   renderer.setRenderTarget(target);
-  const drawn = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer;
+  const drawn = framebufferOf(renderer, target);
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
   gl.blitFramebuffer(0, 0, width, height, 0, targetY0, width, targetY1, mask, gl.NEAREST);
   // three tracks only the draw binding, so the read binding goes back to the target it bound.

@@ -9,6 +9,7 @@ import { withMipLevels } from '../pipeline/mipLevels.js';
 import {
   createFirstOpaqueSentinel,
   createLastOpaqueSentinel,
+  LAST_OPAQUE_STEP,
   type OpaqueSentinel,
 } from '../pipeline/opaqueSentinel.js';
 import { buffersRead, type BuffersRead, type ReadScratch } from './buffersRead.js';
@@ -319,8 +320,10 @@ export function createBackBuffers({
   const first = createFirstOpaqueSentinel('BackBuffersNormalRoughness', (renderer, scene, camera) =>
     drawNormalRoughnessOf(state, renderer, scene, camera)
   );
-  const last = createLastOpaqueSentinel('BackBuffers', (renderer, scene, camera) =>
-    copyFrameOf(state, renderer, scene, camera)
+  const last = createLastOpaqueSentinel(
+    'BackBuffers',
+    LAST_OPAQUE_STEP.backBufferCopy,
+    (renderer, scene, camera) => copyFrameOf(state, renderer, scene, camera)
   );
   return {
     first,
@@ -377,7 +380,7 @@ function copyFrameOf(
   state.readsScreen = hints.has('hint_screen_texture');
   state.readsDepth = hints.has('hint_depth_texture');
   if (!state.readsScreen && !state.readsDepth) return;
-  state.source = frameSourceOf(renderer.getContext() as WebGL2RenderingContext);
+  state.source = frameSourceOf(renderer);
   state.copies.fit(copyShapeOf(renderer, sampler));
   state.renderer = renderer;
   state.timed(renderer, 'copy', state.drawCopy);

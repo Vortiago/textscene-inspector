@@ -23,6 +23,31 @@ export const isOpaqueSentinelOrder = (renderOrder: number): boolean =>
 
 type Reach = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void;
 
+/** The steps that end the opaque pass, in Godot's order (`render_forward_clustered.cpp:2298-2345`). */
+export const LAST_OPAQUE_STEP = {
+  subsurfaceScattering: 0,
+  backBufferCopy: 1,
+  colourDepthRestore: 2,
+} as const;
+export type LastOpaqueStep = (typeof LAST_OPAQUE_STEP)[keyof typeof LAST_OPAQUE_STEP];
+
+/** The mesh three reaches, with the step a last sentinel runs at: zero for a first sentinel. */
+class SentinelMesh extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+  constructor(readonly step: number) {
+    super(
+      new THREE.BufferGeometry(),
+      new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false })
+    );
+  }
+}
+
+/**
+ * The order of two sentinels at one end of the list, by their steps.
+ * @perFrame
+ */
+export const sentinelStepOrder = (a: THREE.Object3D, b: THREE.Object3D): number =>
+  ((a as Partial<SentinelMesh>).step ?? 0) - ((b as Partial<SentinelMesh>).step ?? 0);
+
 /**
  * A Group whose one mesh runs `reach` each time three reaches it in a render. three sorts the opaque
  * list by the nearest Group's `renderOrder` first (`WebGLRenderLists.js` `painterSortStable`), and
@@ -30,13 +55,11 @@ type Reach = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.C
  * The mesh draws nothing of its own, casts nothing and takes no pick.
  */
 class OpaqueSentinel extends THREE.Group {
-  readonly mesh = new THREE.Mesh(
-    new THREE.BufferGeometry(),
-    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false })
-  );
+  readonly mesh: SentinelMesh;
 
-  constructor(name: string, renderOrder: number, reach: Reach) {
+  constructor(name: string, renderOrder: number, reach: Reach, step = 0) {
     super();
+    this.mesh = new SentinelMesh(step);
     this.name = name;
     this.renderOrder = renderOrder;
     this.layers.enableAll();
@@ -79,6 +102,6 @@ export function createFirstOpaqueSentinel(name: string, reach: Reach): OpaqueSen
  * @canonical A sentinel three draws last in the opaque list
  * @perFrame
  */
-export function createLastOpaqueSentinel(name: string, reach: Reach): OpaqueSentinel {
-  return new OpaqueSentinel(name, LAST_OPAQUE_RENDER_ORDER, reach);
+export function createLastOpaqueSentinel(name: string, step: LastOpaqueStep, reach: Reach): OpaqueSentinel {
+  return new OpaqueSentinel(name, LAST_OPAQUE_RENDER_ORDER, reach, step);
 }

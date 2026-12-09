@@ -159,6 +159,14 @@ const THREE_TEXTURE_HELPER = {
     'Read a texture with shaderUvTexture (shaders/uniforms/shaderUvTexture.ts), which has no UV-matrix uniform to update each draw.',
 };
 
+/** A GL query of state three tracks waits on the GPU process: three's own record answers at no cost. */
+const GL_BINDING_QUERY = {
+  selector:
+    "CallExpression[callee.property.name='getParameter'] > MemberExpression.arguments:first-child[property.name=/_BINDING(_2D)?$|^SAMPLES$/]",
+  message:
+    "Read three's record instead (renderer.getRenderTarget, renderer.properties, renderer.state): a getParameter of a binding waits on the GPU process.",
+};
+
 /** A node updated each draw repeats its work for every object a frame draws: once a frame is the default. */
 const NODE_UPDATE_PER_DRAW = {
   selector: [
@@ -409,6 +417,7 @@ export default [
         MODULE_WEAKMAP,
         NODE_UPDATE_PER_DRAW,
         THREE_TEXTURE_HELPER,
+        GL_BINDING_QUERY,
       ],
     },
   },
@@ -478,6 +487,7 @@ export default [
         MODULE_WEAKMAP,
         NODE_UPDATE_PER_DRAW,
         THREE_TEXTURE_HELPER,
+        GL_BINDING_QUERY,
         {
           selector:
             "ObjectExpression:has(> Property[key.name='ruleName']):not(:has(> Property[key.name='grounding']))",

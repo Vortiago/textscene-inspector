@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it } from 'vitest';
-import { createFirstOpaqueSentinel, createLastOpaqueSentinel } from './opaqueSentinel';
+import { createFirstOpaqueSentinel, createLastOpaqueSentinel, LAST_OPAQUE_STEP } from './opaqueSentinel';
 import { nearestGroupOrder } from '../../r3f/testing/paintOrder';
 
 const CAMERA = new THREE.PerspectiveCamera();
@@ -41,7 +41,7 @@ const surface = () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStan
 /** The sentinels and the order three sorts them in among a surface below them and one above. */
 function sortedAround(belowGroupOrder: number, aboveGroupOrder: number) {
   const first = createFirstOpaqueSentinel('First', () => {});
-  const last = createLastOpaqueSentinel('Last', () => {});
+  const last = createLastOpaqueSentinel('Last', LAST_OPAQUE_STEP.backBufferCopy, () => {});
   const below = surface();
   const above = surface();
   const scene = new THREE.Scene();

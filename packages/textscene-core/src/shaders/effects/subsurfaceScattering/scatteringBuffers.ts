@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import type { DepthFormat } from '../../pipeline/frameDepthFormat.js';
 import { DEFAULT_SAMPLER, R16G16B16A16_SFLOAT, STORED } from '../deinterleavedBuffers.js';
 
 /** The world buffer the scattering serves: its size, its colour type and its depth format. */
 export interface ScatteringShape {
-  readonly width: number;
-  readonly height: number;
-  readonly colorType: THREE.TextureDataType;
-  readonly depth: DepthFormat;
+  width: number;
+  height: number;
+  colorType: THREE.TextureDataType;
+  depthType: THREE.TextureDataType;
+  depthFormat: THREE.DepthTexturePixelFormat;
 }
 
 /** Godot's `default_sampler` (`ss_effects.cpp:1755`). */
@@ -31,15 +31,9 @@ export class ScatteringBuffers {
   readonly godotDepth: THREE.WebGLRenderTarget;
 
   constructor(shape: ScatteringShape) {
-    const { width, height, colorType, depth } = shape;
-    this.shape = shape;
-    const depthTexture = new THREE.DepthTexture(width, height, depth.type);
-    depthTexture.format = depth.format;
-    const frameDepth = {
-      depthBuffer: true,
-      stencilBuffer: depth.format === THREE.DepthStencilFormat,
-      depthTexture,
-    };
+    const { width, height, colorType } = shape;
+    this.shape = { ...shape };
+    const frameDepth = frameDepthOf(shape);
     this.frame = new THREE.WebGLRenderTarget(width, height, { ...LINEAR, type: colorType, ...frameDepth });
     this.specular = new THREE.WebGLRenderTarget(width, height, { ...HALF_FLOAT, ...frameDepth });
     this.diffuse = new THREE.WebGLRenderTarget(width, height, HALF_FLOAT);
@@ -58,4 +52,11 @@ export class ScatteringBuffers {
     for (const target of [this.frame, this.specular, this.diffuse, this.intermediate, this.godotDepth])
       target.dispose();
   }
+}
+
+/** A depth of the world buffer's format, which a blit copies into and the specular pass tests. */
+function frameDepthOf({ width, height, depthType, depthFormat }: ScatteringShape) {
+  const depthTexture = new THREE.DepthTexture(width, height, depthType);
+  depthTexture.format = depthFormat;
+  return { depthBuffer: true, stencilBuffer: depthFormat === THREE.DepthStencilFormat, depthTexture };
 }

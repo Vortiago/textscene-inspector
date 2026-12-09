@@ -3,6 +3,7 @@ import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import {
   createFirstOpaqueSentinel,
   createLastOpaqueSentinel,
+  LAST_OPAQUE_STEP,
   type OpaqueSentinel,
 } from '../../shaders/pipeline/opaqueSentinel';
 import { renderUnderWay } from '../viewportRender/worldRender.js';
@@ -120,8 +121,10 @@ export class SceneScreenSpaceEffects {
     this.firstSentinel = createFirstOpaqueSentinel('ScreenSpaceEffects', (_renderer, scene, camera) =>
       this.beginOpaque(scene, camera)
     );
-    this.lastSentinel = createLastOpaqueSentinel('ScreenSpaceEffectsEnd', (_renderer, scene, camera) =>
-      this.endOpaque(scene, camera)
+    this.lastSentinel = createLastOpaqueSentinel(
+      'ScreenSpaceEffectsEnd',
+      LAST_OPAQUE_STEP.subsurfaceScattering,
+      (_renderer, scene, camera) => this.endOpaque(scene, camera)
     );
   }
 

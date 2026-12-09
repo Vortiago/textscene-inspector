@@ -108,15 +108,12 @@ describe('RowBlock.writeEachDraw', () => {
     const properties = { __webglTexture: {}, __version: rows.texture.version };
     const gl = {
       TEXTURE_2D: 1,
-      TEXTURE_BINDING_2D: 2,
-      getParameter: () => null,
-      bindTexture: () => undefined,
       texSubImage2D: (...args: unknown[]) => uploads.push((args.at(-1) as Uint32Array)[0]!),
     };
     const renderer = {
       properties: { get: () => properties },
       getContext: () => gl,
-      state: { pixelStorei: () => undefined },
+      state: { pixelStorei: () => undefined, bindTexture: () => undefined },
     };
     return { renderer, uploads, properties };
   }

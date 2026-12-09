@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   createFirstOpaqueSentinel,
   createLastOpaqueSentinel,
+  LAST_OPAQUE_STEP,
   type OpaqueSentinel,
 } from './opaqueSentinel.js';
 import { drawSurface, visibleSurfaces, type Surface } from './opaqueSurfaces.js';
@@ -238,7 +239,9 @@ export function createDepthPrepass({
   const first = createFirstOpaqueSentinel('DepthPrepass', (webgl, scene, camera) =>
     drawPrepassOf(state, webgl, scene, camera)
   );
-  const last = createLastOpaqueSentinel('DepthPrepassEnd', () => restoreColourDepth(state.changed));
+  const last = createLastOpaqueSentinel('DepthPrepassEnd', LAST_OPAQUE_STEP.colourDepthRestore, () =>
+    restoreColourDepth(state.changed)
+  );
   const dispose = (): void => {
     restoreColourDepth(state.changed);
     first.dispose();

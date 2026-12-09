@@ -3,7 +3,7 @@ import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import type { RenderItem } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it } from 'vitest';
 import { installGodotOpaqueOrder } from './opaqueOrder';
-import { createFirstOpaqueSentinel, createLastOpaqueSentinel } from './opaqueSentinel';
+import { createFirstOpaqueSentinel, createLastOpaqueSentinel, LAST_OPAQUE_STEP } from './opaqueSentinel';
 import { nearestGroupOrder } from '../../r3f/testing/paintOrder';
 
 const CAMERA = new THREE.PerspectiveCamera();
@@ -76,14 +76,14 @@ describe('Godot’s opaque order', () => {
 
   it('keeps the sentinels at the ends of the list around a stencil surface', () => {
     const first = createFirstOpaqueSentinel('First', () => {});
-    const last = createLastOpaqueSentinel('Last', () => {});
+    const last = createLastOpaqueSentinel('Last', LAST_OPAQUE_STEP.backBufferCopy, () => {});
     const stencil = surface({ usesStencil: true });
     const scene = new THREE.Scene().add(last, stencil, first);
     expect(sortedOpaqueList(scene, godotOpaqueOrder())).toEqual([first.mesh, stencil, last.mesh]);
   });
 
   it('keeps the last sentinel last against a stencil surface in a Group of the top order', () => {
-    const last = createLastOpaqueSentinel('Last', () => {});
+    const last = createLastOpaqueSentinel('Last', LAST_OPAQUE_STEP.backBufferCopy, () => {});
     const stencil = surface({ usesStencil: true });
     const gizmo = new THREE.Group().add(stencil);
     gizmo.renderOrder = Number.MAX_SAFE_INTEGER;
@@ -91,6 +91,14 @@ describe('Godot’s opaque order', () => {
       stencil,
       last.mesh,
     ]);
+  });
+
+  it("runs the last sentinels in Godot's order, whatever order they were made in", () => {
+    const restore = createLastOpaqueSentinel('Restore', LAST_OPAQUE_STEP.colourDepthRestore, () => {});
+    const copy = createLastOpaqueSentinel('Copy', LAST_OPAQUE_STEP.backBufferCopy, () => {});
+    const scatter = createLastOpaqueSentinel('Scatter', LAST_OPAQUE_STEP.subsurfaceScattering, () => {});
+    const scene = new THREE.Scene().add(restore, copy, scatter);
+    expect(sortedOpaqueList(scene, godotOpaqueOrder())).toEqual([scatter.mesh, copy.mesh, restore.mesh]);
   });
 
   it('sorts as three does when no surface tests the stencil', () => {
