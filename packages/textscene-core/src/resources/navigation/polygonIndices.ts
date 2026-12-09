@@ -6,7 +6,7 @@
  */
 
 import { warn } from '@textscene/utils/logger';
-import { NAVIGATION_REGION_MIN_POLYGON_INDICES } from '../../godot/scene/navigation.js';
+import { NAVIGATION_REGION_MIN_POLYGON_INDICES } from '../../godot/scene/navRegionBuilder3d.js';
 
 export function drawableNavigationPolygons(polygons: readonly number[][], vertexCount: number): number[][] {
   const drawable: number[][] = [];

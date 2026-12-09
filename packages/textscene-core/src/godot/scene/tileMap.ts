@@ -28,15 +28,9 @@ export const TILE_MAP_LAYER_LEAF_NAMES = [
   'tile_data',
 ] as const;
 
-/** `int rendering_quadrant_size = 16` (`tile_map_layer.h:397`). */
-export const TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE = 16;
-
 /** `TileMapDataFormat` (`tile_map.h:62-66`), `TILE_MAP_DATA_FORMAT_MAX` left out as a size marker. */
 export const TileMapDataFormat = {
   TILE_MAP_DATA_FORMAT_1: 0,
   TILE_MAP_DATA_FORMAT_2: 1,
   TILE_MAP_DATA_FORMAT_3: 2,
 } as const;
-
-/** `TileMapLayer::FP_ADJUST` (`tile_map_layer.h:385`). */
-export const TILE_MAP_LAYER_FP_ADJUST = 0.00001;

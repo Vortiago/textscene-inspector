@@ -4,7 +4,7 @@ import { toneMapperParams } from '../../godot/rendering/environment/toneMapping.
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { CubemapSky } from './cubemapSky.js';
 import type { SkyLight } from './skyBindings.js';
-import { SKY_CUBEMAP_FACE_VIEWS } from '../../godot/rendering/environment/skyCoords.js';
+import { SKY_CUBEMAP_FACE_VIEWS } from '../../godot/rendering/environment/cubemapFilter.js';
 import { SKY_DIRECTIONAL_LIGHT_ENABLED } from '../../godot/rendering/environment/skyShader.js';
 import { SKY_DIRECTIONAL_LIGHTS } from '../../godot/rendering/forwardLimits.js';
 

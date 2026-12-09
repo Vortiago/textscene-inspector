@@ -22,7 +22,8 @@ import {
   createSolveContext,
   normalizeContainerLayoutResult,
 } from '../../../../r3f/controls/native/controlRectSolver';
-import { TabBarAlignmentMode, TabContainerTabPosition } from '../../../../godot/scene/tabs';
+import { TabBarAlignmentMode } from '../../../../godot/scene/tabBar';
+import { TabContainerTabPosition } from '../../../../godot/scene/tabContainer';
 
 /** Panel's `panel` box in the default theme table at scale 1 (`default_theme.cpp:134`). */
 const TABLE_PANEL = defaultStyleBoxesOf(defaultThemeAt(1)).Panel!.panel!;

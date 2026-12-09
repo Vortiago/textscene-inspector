@@ -36,7 +36,7 @@ import {
   TAB_BAR_THEME_FONT_SIZE_KEY,
   TAB_BAR_THEME_ICON_NAMES,
   TabBarAlignmentMode,
-} from '../../../../godot/scene/tabs';
+} from '../../../../godot/scene/tabBar';
 
 export type TabDrawState = 'selected' | 'unselected' | 'disabled';
 

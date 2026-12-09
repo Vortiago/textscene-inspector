@@ -9,7 +9,7 @@ import {
   type SettingLeafSetter,
 } from '../boneconstraint3d/settings';
 import type { CopyTransformModifier3DProperties, CopyTransformSetting } from './types';
-import { COPY_TRANSFORM_ALL_FLAGS } from '../../../../godot/scene/skeletonModifier.js';
+import { COPY_TRANSFORM_ALL_FLAGS } from '../../../../godot/scene/copyTransformModifier3d.js';
 
 function newCopyTransformSetting(): CopyTransformSetting {
   return {

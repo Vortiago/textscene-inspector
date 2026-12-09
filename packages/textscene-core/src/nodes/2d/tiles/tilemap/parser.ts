@@ -13,7 +13,7 @@ import { decodeLegacyTileData } from '../shared/tileData';
 import { renderingQuadrantSizeOr } from '../shared/renderingQuadrantSize';
 import type { TileMapLayerData, TileMapProperties } from './types';
 import { tileMapLayerNames } from './layerNames';
-import { TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE } from '../../../../godot/scene/tileMap.js';
+import { TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE } from '../../../../godot/scene/tileMapLayer.js';
 
 export function parseTileMap(heading: ParsedHeading, properties: Record<string, string>): TileMapProperties {
   const baseProperties = parseNode2D(heading, properties);

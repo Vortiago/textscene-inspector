@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveTabContainerStrip } from './loadStrip';
-import { TabBarAlignmentMode } from '../../../../godot/scene/tabs';
+import { TabBarAlignmentMode } from '../../../../godot/scene/tabBar';
 
 // Godot 4.6.3 TabContainer, six pages (Inventory, Equipment, Journal, Settings, Map, Quests), 16 px
 // arrows, `side_margin` 8, no tabbar margins. The expected values are what the headless scene reports.

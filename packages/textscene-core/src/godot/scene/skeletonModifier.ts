@@ -1,6 +1,8 @@
 /** Godot 4.6.3's SkeletonModifier3D facts a scene's properties carry, and the XR modifiers' own. */
 
 import { enumNamesByValue, pascalCaseLabel, relabelEnumNames } from '../classdb/enumNames.js';
+import { ReferenceType } from './boneConstraint3d.js';
+import { AxisFlag, TransformFlag } from './copyTransformModifier3d.js';
 
 /** The hint's `+X` and `-X` spelling of a `PLUS_X` or `MINUS_X` member. */
 function signedAxisLabel(name: string): string {
@@ -98,12 +100,6 @@ const CenterFrom = {
 /** Each spring bone centre by its integer, as `spring_bone_simulator_3d.cpp:300` hints it. */
 export const CENTER_FROM_NAMES = relabelEnumNames(enumNamesByValue(CenterFrom), pascalCaseLabel);
 
-/** `BoneConstraint3D::ReferenceType` (`bone_constraint_3d.h:39-42`). */
-export const ReferenceType = {
-  BONE: 0,
-  NODE: 1,
-} as const;
-
 /** Each reference type by its integer, spelled as its constant (`bone_constraint_3d.cpp:105`). */
 export const REFERENCE_TYPE_NAMES = relabelEnumNames(
   enumNamesByValue(ReferenceType),
@@ -120,17 +116,6 @@ export const TransformMode = {
 /** Each transform mode by its integer, as the `transform_mode` hints print it. */
 export const TRANSFORM_MODE_NAMES = relabelEnumNames(enumNamesByValue(TransformMode), pascalCaseLabel);
 
-/**
- * `CopyTransformModifier3D::TransformFlag` and `RetargetModifier3D::TransformFlag`
- * (`copy_transform_modifier_3d.h:40-42`, `retarget_modifier_3d.h:41-43`). `TRANSFORM_FLAG_ALL` is
- * the OR of the three, not a fourth bit, so it is absent.
- */
-export const TransformFlag = {
-  POSITION: 1,
-  ROTATION: 2,
-  SCALE: 4,
-} as const;
-
 /** Each copy-transform flag by its bit, as `copy_transform_modifier_3d.cpp:90` hints it. */
 export const COPY_TRANSFORM_FLAG_NAMES = relabelEnumNames(enumNamesByValue(TransformFlag), pascalCaseLabel);
 
@@ -139,16 +124,6 @@ export const RETARGET_TRANSFORM_FLAG_NAMES = relabelEnumNames(
   enumNamesByValue(TransformFlag),
   (name) => `TRANSFORM_FLAG_${name}`
 );
-
-/** `CopyTransformModifier3D::AxisFlag` (`copy_transform_modifier_3d.h:47-49`), `AXIS_FLAG_ALL` left out. */
-export const AxisFlag = {
-  X: 1,
-  Y: 2,
-  Z: 4,
-} as const;
-
-/** `TransformFlag::ALL` and `AxisFlag::ALL`, all three bits (`copy_transform_modifier_3d.h:40-49`). */
-export const COPY_TRANSFORM_ALL_FLAGS = 7;
 
 /** Each axis flag by its bit, as `copy_transform_modifier_3d.cpp:91-92` hints it. */
 export const AXIS_FLAG_NAMES = enumNamesByValue(AxisFlag);

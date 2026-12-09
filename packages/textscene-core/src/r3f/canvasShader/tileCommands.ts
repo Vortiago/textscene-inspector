@@ -9,7 +9,7 @@ import {
   type TileGrid,
   type TileSetModel,
 } from '../../resources/tileset/types';
-import { TILE_MAP_LAYER_FP_ADJUST } from '../../godot/scene/tileMap';
+import { TILE_MAP_LAYER_FP_ADJUST } from '../../godot/scene/tileMapLayer';
 import type { CanvasShaderCommand } from './canvasCommands';
 
 /** What the tile draw reads from the layer's TileSet. */

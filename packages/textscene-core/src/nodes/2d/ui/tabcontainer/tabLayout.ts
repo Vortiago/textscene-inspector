@@ -13,7 +13,8 @@ import { isPromotedControl, type SolveNode } from '../../../../r3f/controls/nati
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { TabBarTabProperties } from '../tabbar/types';
 import type { TabContainerTabOverride } from './types';
-import { TabBarAlignmentMode, TabContainerTabPosition } from '../../../../godot/scene/tabs';
+import { TabBarAlignmentMode } from '../../../../godot/scene/tabBar';
+import { TabContainerTabPosition } from '../../../../godot/scene/tabContainer';
 
 /**
  * Every direct child is a tab page: `TabContainer::_get_tab_controls` (`:469-481`) uses

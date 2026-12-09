@@ -21,7 +21,7 @@ import { newConstraintSetting } from '../boneconstraint3d/settings';
 import { readCopyTransformModifier } from './copyTransformModifier';
 import './index';
 import type { CopyTransformModifier3DProperties, CopyTransformSetting } from './types';
-import { AxisFlag, TransformFlag } from '../../../../godot/scene/skeletonModifier.js';
+import { AxisFlag, TransformFlag } from '../../../../godot/scene/copyTransformModifier3d.js';
 
 const UP = { x: 0, y: 1, z: 0 };
 const ONE = { x: 1, y: 1, z: 1 };

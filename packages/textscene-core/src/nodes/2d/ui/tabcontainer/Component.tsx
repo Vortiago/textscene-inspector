@@ -14,7 +14,7 @@ import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import type { TabContainerProperties } from './types';
 import { tabContentBand, tabHeaderBand } from './tabLayout';
 import { tabHeaderHeightChannel } from './nativeSolver';
-import { TabContainerTabPosition } from '../../../../godot/scene/tabs';
+import { TabContainerTabPosition } from '../../../../godot/scene/tabContainer';
 
 export function TabContainer({ solveNode, tint, rect, renderOrder, meta }: NativeControlComponentProps) {
   const props = painterView<TabContainerProperties>(solveNode);

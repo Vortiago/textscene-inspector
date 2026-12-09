@@ -33,12 +33,8 @@ import { tabContainerCurrentTab } from './childVisibility';
 import { resolveTabContainerStrip, type LoadedStrip } from './loadStrip';
 import { deriveTabContainerTabs, tabBarRect, tabbarStyleMargins, type StyleMargins } from './tabLayout';
 import type { TabContainerProperties } from './types';
-import {
-  TAB_BAR_THEME_FONT_SIZE_KEY,
-  TabBarAlignmentMode,
-  TAB_CONTAINER_THEME_FONT_KEY,
-  TabContainerTabPosition,
-} from '../../../../godot/scene/tabs';
+import { TAB_BAR_THEME_FONT_SIZE_KEY, TabBarAlignmentMode } from '../../../../godot/scene/tabBar';
+import { TAB_CONTAINER_THEME_FONT_KEY, TabContainerTabPosition } from '../../../../godot/scene/tabContainer';
 
 /** The bar's name, so its path is `<container>/@TabBar`. */
 const TAB_BAR_NAME = 'TabBar';

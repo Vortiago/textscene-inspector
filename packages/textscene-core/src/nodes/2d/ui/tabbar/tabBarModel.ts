@@ -38,7 +38,7 @@ import {
   type TabLayoutInput,
 } from './nativeSolver';
 import type { TabBarProperties, TabBarTabProperties } from './types';
-import { TabBarAlignmentMode } from '../../../../godot/scene/tabs';
+import { TabBarAlignmentMode } from '../../../../godot/scene/tabBar';
 
 const NO_TABS: readonly TabBarTabProperties[] = [];
 

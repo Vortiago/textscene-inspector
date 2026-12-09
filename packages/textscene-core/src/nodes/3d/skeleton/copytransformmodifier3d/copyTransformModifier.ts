@@ -34,7 +34,8 @@ import type { ModifierWorld, PoseModifierReader } from '../../skeleton3d/poseMod
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import { rollAngle } from '../shared/rollAngle.js';
 import type { CopyTransformModifier3DProperties, CopyTransformSetting } from './types.js';
-import { AxisFlag, ReferenceType, TransformFlag } from '../../../../godot/scene/skeletonModifier.js';
+import { ReferenceType } from '../../../../godot/scene/boneConstraint3d.js';
+import { AxisFlag, TransformFlag } from '../../../../godot/scene/copyTransformModifier3d.js';
 
 /** The three world axes, indexed as `1 << i` selects an `AxisFlag` bit. */
 const AXIS_VECTORS: readonly Vector3[] = [

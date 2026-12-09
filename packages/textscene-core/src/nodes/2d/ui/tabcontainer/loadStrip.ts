@@ -17,7 +17,7 @@ import {
   type TabBarLayoutInput,
   type TabLayoutInput,
 } from '../tabbar/nativeSolver';
-import { TabBarAlignmentMode } from '../../../../godot/scene/tabs';
+import { TabBarAlignmentMode } from '../../../../godot/scene/tabBar';
 
 export interface TabContainerStripInput {
   containerWidthPx: number;

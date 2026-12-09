@@ -27,7 +27,8 @@ import type { TabContainerProperties } from './types';
 import { tabContentBand, tabHeaderHeight, tabbarStyleMargins } from './tabLayout';
 // Registers the TabBar this container builds, which its minimum size and its layout read.
 import './internalControls';
-import { TabBarAlignmentMode, TabContainerTabPosition } from '../../../../godot/scene/tabs';
+import { TabBarAlignmentMode } from '../../../../godot/scene/tabBar';
+import { TabContainerTabPosition } from '../../../../godot/scene/tabContainer';
 
 /**
  * The textures the internal TabBar reads, keyed as `tabBarTextureSlots` keys them: each page's
