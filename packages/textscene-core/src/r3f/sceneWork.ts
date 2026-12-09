@@ -27,6 +27,7 @@ export function pendingSceneWork(
  * Reads the counts in place, so a snapshot that runs on every render allocates nothing.
  *
  * @canonical Whether a view has work in flight
+ * @perFrame
  */
 export function isViewWorking(work: ViewWork | null): boolean {
   return (

@@ -6,7 +6,10 @@ export interface FrameSource {
   readonly isMultisampled: boolean;
 }
 
-/** The framebuffer bound for drawing, read while three's opaque list still draws into it. */
+/**
+ * The framebuffer bound for drawing, read while three's opaque list still draws into it.
+ * @perFrame
+ */
 export function frameSourceOf(gl: WebGL2RenderingContext): FrameSource {
   return {
     framebuffer: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null,

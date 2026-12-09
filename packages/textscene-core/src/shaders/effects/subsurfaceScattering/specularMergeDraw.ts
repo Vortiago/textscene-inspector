@@ -14,15 +14,13 @@ import { emitTemplateStage, programResources } from '../../template/emitTemplate
 import { ownTemplateStage } from '../../template/link.js';
 import type { StageName } from '../../template/stages.js';
 import type { TemplatePass } from '../../template/compute/drawCompute.js';
+import { SPECULAR_MERGE_DEFINES } from '../../../godot/rendering/environment/subsurfaceScattering.js';
 
 const TEMPLATE = 'effects/specular_merge.glsl';
 
-/** `SPECULAR_MERGE_ADD`, which adds the specular light to the diffuse (`copy_effects.cpp:1460-1462`). */
-const MERGE_DEFINES = '\n#define MODE_MERGE\n';
-
 /** It writes WebGL's rows, and the diffuse buffer holds Godot's, so that one reads reversed. */
 export function specularMergeDraw(): TemplatePass {
-  const stage = (name: StageName) => ownTemplateStage(TEMPLATE, name, MERGE_DEFINES);
+  const stage = (name: StageName) => ownTemplateStage(TEMPLATE, name, SPECULAR_MERGE_DEFINES);
   const resources = programResources({});
   const uvInterp = varyingProperty('vec2', 'uv_interp') as unknown as Node;
   const vertex = emitTemplateStage(

@@ -82,3 +82,6 @@ const KERNEL_DEFINES: Readonly<Record<SssQuality, string>> = {
 };
 
 export const sssDefines = (quality: SssQuality): string => KERNEL_DEFINES[quality];
+
+/** `SPECULAR_MERGE_ADD`, which adds the specular light to the diffuse (`copy_effects.cpp:1460-1462`). */
+export const SPECULAR_MERGE_DEFINES = '\n#define MODE_MERGE\n';

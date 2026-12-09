@@ -49,6 +49,8 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/shaders/effects/occlusion/generateOcclusion.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`generate_ssao`: the SSAO passes, their sizes and push constants) |
 | `packages/textscene-core/src/shaders/effects/screenSpaceDepth/downsampleDepth.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`downsample_depth`: the linear depth SSAO and SSIL read) |
 | `packages/textscene-core/src/shaders/effects/indirectLight/generateIndirectLight.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`screen_space_indirect_lighting`: the SSIL passes, their sizes and push constants) |
+| `packages/textscene-core/src/shaders/effects/subsurfaceScattering/scatterSubsurface.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`sub_surface_scattering`: the two blur passes and their push constants) |
+| `packages/textscene-core/src/shaders/effects/subsurfaceScattering/specularMergeDraw.ts` | `servers/rendering/renderer_rd/effects/copy_effects.cpp` (`merge_specular`: the merge of the specular light) |
 | `packages/textscene-core/src/shaders/effects/lastFrame/copyLastFrame.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`copy_internal_texture_to_last_frame`: the last frame and its levels) |
 | `packages/textscene-core/src/shaders/effects/deinterleavedGather.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (the gather constants and each slice's push constants SSAO and SSIL share) |
 | `packages/textscene-core/src/shaders/effects/reflection/generateReflection.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`screen_space_reflection`: the SSR passes, their sizes and push constants) |

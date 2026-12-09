@@ -25,6 +25,8 @@ const FREED_OTHERWISE: Record<string, string> = {
     'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
   'shaders/template/compute/texelSum.ts':
     'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/effects/subsurfaceScattering/scatterSubsurface.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
   'shaders/effects/godotDepth.ts':
     'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
   'shaders/effects/reflection/separableFilter.ts':
