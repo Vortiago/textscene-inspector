@@ -1,8 +1,3 @@
-/**
- * <BackBufferCopy>: a Node2D that copies the canvas drawn so far into the back buffer at its place
- * in the draw order, so the screen readers after it read that copy (`back_buffer_copy.cpp:32-45`).
- */
-
 import { useMemo, useState } from 'react';
 import type * as THREE from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
@@ -13,6 +8,7 @@ import { BackBufferCopyMode } from '../../../godot/scene/canvasNodes';
 import type { Rect2 } from '../../../godot/math/rect2';
 import type { BackBufferCopyProperties } from './types';
 
+/** Copies the canvas drawn so far at its place in the draw order (`back_buffer_copy.cpp:32-45`). */
 export function BackBufferCopy({ node, children }: NodeComponentProps) {
   const props = node.properties as BackBufferCopyProperties;
   const copied = useMemo(() => copiedRectOf(props.copy_mode, props.rect), [props.copy_mode, props.rect]);
@@ -23,10 +19,7 @@ export function BackBufferCopy({ node, children }: NodeComponentProps) {
   );
 }
 
-/**
- * The target rect `mode` copies, or null for none. Godot copies `rect` as target pixels, not the
- * `screen_rect` its cull transforms (`renderer_canvas_render_rd.cpp:768`).
- */
+/** The rect `mode` copies: `rect` in pixels, not `screen_rect` (`renderer_canvas_render_rd.cpp:768`). */
 function copiedRectOf(mode: number, { x, y, w, h }: Rect2): TargetRect | null {
   if (mode === BackBufferCopyMode.RECT) return { x, y, width: w, height: h };
   // The zero rect is the whole viewport (`renderer_canvas_cull.cpp:1898`).

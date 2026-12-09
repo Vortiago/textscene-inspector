@@ -1,8 +1,3 @@
-/**
- * Godot's blurred levels of a back buffer: each level the plain gaussian of the one before, over the
- * region halved (`texture_storage.cpp:4370-4400`).
- */
-
 import * as THREE from 'three';
 import { hasNodesHandler } from '../../shaders/pipeline/nodeObject';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
@@ -22,7 +17,7 @@ export const STORED_NEAREST = {
 /** A level's rows, 32-bit, as Godot's shared cache is. */
 const ROWS = { ...STORED_NEAREST, type: THREE.FloatType } as const;
 
-/** The region of the next level: each side halves, rounded down, at least 1 (`texture_storage.cpp:4384-4386`). */
+/** The next level's region: each side halves, at least 1 (`texture_storage.cpp:4384-4386`). */
 const halved = ({ x, y, width, height }: LevelRegion): LevelRegion => ({
   x: x >> 1,
   y: y >> 1,
@@ -30,10 +25,7 @@ const halved = ({ x, y, width, height }: LevelRegion): LevelRegion => ({
   height: mipSize(height, 1),
 });
 
-/**
- * What a level's blur writes of `region` in a `width` by `height` level. Every thread of the last
- * group writes too, up to the level's edge (`copy.glsl:162`, `copy_effects.cpp:772`).
- */
+/** What a level's blur writes: `region`, then to the edge (`copy.glsl:162`, `copy_effects.cpp:772`). */
 const dispatchedRegion = (
   { x, y, width, height }: LevelRegion,
   levelWidth: number,
@@ -52,8 +44,7 @@ export function storeLike(texture: THREE.Texture, like: THREE.Texture): void {
 }
 
 /**
- * Sizes `target` to `width` by `height`, with a back buffer's levels and `like`'s storage. Allocating
- * again drops what the target held.
+ * Sizes `target` to `width` by `height` with a back buffer's levels and `like`'s storage, dropping pixels.
  * @perFrame
  */
 export function fitWithLevels(
@@ -89,8 +80,7 @@ export class BlurredLevels {
   private readonly built = { x: 0, y: 0, width: 0, height: 0, texture: null as THREE.Texture | null };
 
   /**
-   * `target`'s levels over `region` of level 0, the first blurred from `source`. Nothing while the
-   * node passes load: no reader draws before them either.
+   * `target`'s levels over `region` of level 0, the first blurred from `source`; none while node passes load.
    * @perFrame
    */
   build(
@@ -141,8 +131,7 @@ export class BlurredLevels {
   };
 
   /**
-   * Godot's levels outside the region stay as created, zero (`texture_storage.cpp:3671`). A region
-   * that moves would leave its old blur there, so a panned frame differs from a fresh one.
+   * Godot's levels outside the region stay zero (`texture_storage.cpp:3671`), so a moved region clears them.
    * @perFrame
    */
   private clearMovedLevels(): void {

@@ -12,8 +12,7 @@ type Int = ReturnType<typeof int>;
 type Vec4 = ReturnType<typeof vec4>;
 
 /**
- * `copy.glsl:98-105`: a cache pair shares one clamped centre, so past an edge reads alternate two
- * texels. Pairs start at even steps from `origin`, the section's corner.
+ * `copy.glsl:98-105`: a cache pair shares one clamped centre, so past an edge reads alternate two texels.
  * @notPerFrame a pass is built once per renderer
  */
 export function pairedEdge(texel: Int, size: Int, origin: Int | number = 0): Int {
@@ -24,8 +23,7 @@ export function pairedEdge(texel: Int, size: Int, origin: Int | number = 0): Int
 }
 
 /**
- * `copy.glsl`'s taps of `kernel`, summed in Godot's order: the centre, the copy taps after it, the
- * copy taps before it, then each glow pair. A float sum rounds by its order (`copy.glsl:127-149`).
+ * `copy.glsl`'s taps of `kernel` in Godot's order, as a float sum rounds by order (`copy.glsl:127-149`).
  * @notPerFrame a pass is built once per renderer
  */
 export function blurredWith(kernel: readonly number[], tap: (offset: number) => Vec4): Vec4 {

@@ -1,15 +1,11 @@
-/**
- * A CanvasGroup's `use_mipmaps`: Godot blurs the levels of the group's buffer over its rect once the
- * group is drawn (`renderer_canvas_render_rd.cpp:853-855`).
- */
-
 import type * as THREE from 'three';
 import { BlurredLevels, fitWithLevels } from './blurredLevels';
 import { copiedRegion } from './canvasBackBuffer';
 import type { TargetRect } from './copyPlan';
 
+/** A group's `use_mipmaps` levels, blurred over its rect once drawn (`renderer_canvas_render_rd.cpp:853`). */
 export class GroupLevels {
-  /** `global_rect_cache` in target pixels, the fitted rect grown by the clear margin, written by the group's fit each frame. Zero is the whole target. */
+  /** `global_rect_cache` in target pixels, written by the group's fit each frame; zero is all the target. */
   readonly rect = { x: 0, y: 0, width: 0, height: 0 };
   private readonly blurred = new BlurredLevels();
 

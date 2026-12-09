@@ -1,8 +1,3 @@
-/**
- * Where a canvas copies its target into the back buffer, and where it blurs the back buffer's
- * levels: Godot's item loop (`renderer_canvas_render_rd.cpp:742-891`) over the items that read or copy.
- */
-
 import { truncate } from '@textscene/utils/truncate';
 import type { CanvasGroupEntry } from '../canvasGroup/groupEntries';
 
@@ -25,7 +20,7 @@ export interface CopyPlanItem {
   readonly reads?: { readonly asksLevels: boolean };
   /** A BackBufferCopy's rect (`:762-769`). */
   readonly copies?: TargetRect;
-  /** A group whose buffer is drawn here: Godot draws it in the back buffer, which a later reader then reads (`:812-866`). */
+  /** A group whose buffer is drawn here, in the back buffer a later reader reads (`:812-866`). */
   readonly endsGroup?: CanvasGroupEntry;
 }
 

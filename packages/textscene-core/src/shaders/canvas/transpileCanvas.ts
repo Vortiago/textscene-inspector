@@ -115,7 +115,7 @@ export interface TranspiledCanvasItem {
   readonly parameters: ReadonlyMap<string, TranspiledUniform>;
   /** Binds the texture every `hint_screen_texture` uniform reads, or Godot's white default for null. */
   bindScreenTexture(texture: THREE.Texture | null): void;
-  /** Godot's `uses_screen_texture` and `uses_screen_texture_mipmaps`, or null for a shader that reads no screen. */
+  /** Godot's `uses_screen_texture` and `..._mipmaps`, or null if the shader reads no screen. */
   readonly screenRead: ScreenRead | null;
   /** The material of `variant`, built on the first ask and the same one after. */
   draw(variant: CanvasVariant): CanvasDraw;
@@ -229,7 +229,7 @@ function builtInUses(shader: ShaderNode): Pick<ItemProgram, 'usesPointSize' | 'c
   };
 }
 
-/** A filter at or past `filter_nearest_mipmap`, the default included (`shader_compiler.cpp:929`, `shader_language.h:331`). */
+/** Filter from `filter_nearest_mipmap`, or none (`shader_compiler.cpp:929`, `shader_language.h:331`). */
 const asksLevels = (filter: string | undefined) => filter === undefined || filter.includes('mipmap');
 
 function screenReadOf(shader: ShaderNode): ScreenRead | null {

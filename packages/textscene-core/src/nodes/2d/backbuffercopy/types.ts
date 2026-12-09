@@ -1,5 +1,3 @@
-/** BackBufferCopy: a Node2D that copies a rect of the canvas, or all of it, into the back buffer. */
-
 import type { Rect2 } from '../../../godot/math/rect2';
 import type { Node2DProperties } from '../../base/node2d/types';
 

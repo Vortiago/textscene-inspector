@@ -13,10 +13,7 @@ const TEMPLATE_ENTRIES = {
   particles: (parsed) => transpileParsedParticles(parsed, ''),
 };
 
-/**
- * The entry of a shader with an `instance` or `global` uniform, or a read of a frame's buffer: only a
- * template's draw binds those.
- */
+/** The entry of a shader with an `instance` or `global` uniform or a buffer read: only a template binds. */
 const TEMPLATE_DRAW_ENTRIES = {
   spatial: (_parsed, text) => transpileSpatial(text),
   canvas_item: (_parsed, text) => transpileCanvasItem(text),

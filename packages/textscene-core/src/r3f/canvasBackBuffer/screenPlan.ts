@@ -1,8 +1,3 @@
-/**
- * A frame's screen plan for one canvas: where its draws copy the back buffer, and which groups a
- * reader draws in, from the readers and BackBufferCopies listed in its `CanvasScreen`.
- */
-
 import type * as THREE from 'three';
 import { OVER_EVERY_LAYER } from '../canvasKeyWindow';
 import { canvasKeyBound } from '../canvasPaintOrder';
@@ -44,8 +39,7 @@ const listing: Listing = {
 };
 
 /**
- * Plans `screen`'s copies of a frame `camera` draws, with `windows` its outermost groups by start
- * and `drawing` the groups that draw.
+ * Plans `screen`'s copies of a frame `camera` draws, from `windows`, its outermost groups, and `drawing`.
  * @perFrame
  */
 export function planScreen(
@@ -84,7 +78,7 @@ function listReader(reader: ScreenReader, object: THREE.Object3D): void {
   if (key === null) return;
   const group = groupAt(key);
   if (group) listing.readGroups.add(group);
-  // A draw into a group buffer reads the canvas as drawn before the group (`renderer_canvas_render_rd.cpp:426-441`).
+  // A group buffer's draw reads the canvas drawn before the group (`renderer_canvas_render_rd.cpp:426-441`).
   reader.read(group ? listing.screen.behindGroup.texture : listing.screen.backBuffer.target.texture);
   listing.items.push({ key, layer: layerOf(key), isGrouped: group !== null, reads: reader });
 }
@@ -123,8 +117,7 @@ function groupAt(key: number): CanvasGroupEntry | null {
 }
 
 /**
- * The draw-order key of `object` as `canvasKeyOf` gives it, or null while `camera` draws it not:
- * Godot culls a hidden item (`renderer_canvas_cull.cpp:259`).
+ * The draw-order key of `object`, or null if `camera` hides it (`renderer_canvas_cull.cpp:259`).
  * @perFrame
  */
 function drawnKeyOf(object: THREE.Object3D, camera: THREE.Camera): number | null {

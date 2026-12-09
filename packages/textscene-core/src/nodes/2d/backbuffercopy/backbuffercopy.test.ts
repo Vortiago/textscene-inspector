@@ -1,5 +1,3 @@
-/** BackBufferCopy registration and parse: its copy mode and rect, at Godot's defaults when unset. */
-
 import { describe, expect, it } from 'vitest';
 import { nodeRegistry } from '../../../core/NodeRegistry';
 import { nodeComponentRegistry } from '../../../r3f/NodeComponentRegistry';

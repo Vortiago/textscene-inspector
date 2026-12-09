@@ -1,5 +1,3 @@
-/** BackBufferCopy registration: the parser. linterParser.ts holds the property validators. */
-
 import { nodeRegistry, type NodeTypeRegistration } from '../../../core/NodeRegistry';
 import { parseBackBufferCopy } from './parser';
 

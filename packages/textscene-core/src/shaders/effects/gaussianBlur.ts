@@ -117,8 +117,7 @@ function setSection(section: Section, { rows, region }: BlurLevel): void {
 }
 
 /**
- * Two passes give `copy.glsl`'s sums (ADR-0112). The level pass writes only `region`, as Godot
- * dispatches over it.
+ * Two passes give `copy.glsl`'s sums (ADR-0112); the level pass writes only `region`, as Godot dispatches.
  * @perFrame
  */
 export function drawBlurLevel(gl: THREE.WebGLRenderer, level: BlurLevel): void {
@@ -129,11 +128,7 @@ export function drawBlurLevel(gl: THREE.WebGLRenderer, level: BlurLevel): void {
   drawLevel(gl, blur, level);
 }
 
-/**
- * Points the pass at the level's source for one draw, so the pass holds no frame's texture after.
- * The target's colour is stored nearest, so the draw turns on Godot's linear sampler
- * (`copy_effects.cpp:756`): each driver then filters as it filters for Godot.
- */
+/** Points the pass at the level's source, with Godot's linear sampler (`copy_effects.cpp:756`). */
 function drawRows(gl: THREE.WebGLRenderer, pass: RowsPass, level: BlurLevel): void {
   setSection(pass.section, level);
   pass.sourceLevel.value = level.sourceLevel;

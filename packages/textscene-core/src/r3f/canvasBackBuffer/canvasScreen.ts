@@ -1,9 +1,3 @@
-/**
- * The screen textures of one canvas and the draws that read or copy them. A draw into the canvas
- * reads the back buffer, and a draw into a group buffer reads the canvas as drawn before the group
- * (`renderer_canvas_render_rd.cpp:426-441`).
- */
-
 import { useEffect, useLayoutEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';

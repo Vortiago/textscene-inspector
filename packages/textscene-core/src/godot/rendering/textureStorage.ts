@@ -17,8 +17,7 @@ export const TEXTURE_STORAGE_DEFAULT_TEXELS = {
 export const TEXTURE_STORAGE_DEFAULT_CANVAS_TEXTURE_SIZE = { width: 1, height: 1 } as const;
 
 /**
- * The levels of a back buffer: Godot's halvings down to 1 by 1, not the levels with the base
- * (`texture_storage.cpp:3669`, `image.cpp:2863`).
+ * The levels of a back buffer: Godot's halvings to 1 by 1 (`texture_storage.cpp:3669`, `image.cpp:2863`).
  * @perFrame
  */
 export const backBufferLevelCount = (width: number, height: number) =>

@@ -1,8 +1,3 @@
-/**
- * A canvas's back buffer: the copy of its target that `hint_screen_texture` reads, with Godot's
- * blurred levels (`texture_storage.cpp:4347-4470`). It holds Godot's rows, top first, as the frame does.
- */
-
 import * as THREE from 'three';
 import { copyTexels, WHOLE_TEXELS } from '../texelCopy';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
@@ -20,8 +15,7 @@ const truncated = ({ x, y, width, height }: TargetRect): LevelRegion => ({
 });
 
 /**
- * The region `rect` copies of a `width` by `height` target: the whole target for an empty rect, else
- * the intersection, null when that is empty (`texture_storage.cpp:4355-4365`).
+ * The region `rect` copies: all if empty, else the intersection or null (`texture_storage.cpp:4355-4365`).
  * @perFrame
  */
 export function copiedRegion(rect: TargetRect, width: number, height: number): LevelRegion | null {
@@ -71,8 +65,7 @@ export class CanvasBackBuffer {
   }
 
   /**
-   * The group `buffer` drawn into Godot's back buffer, which is the group's buffer there: all of it
-   * for a CanvasGroup, `region` for a clip owner, whose buffer starts as a copy of `region`.
+   * The group `buffer` drawn into Godot's back buffer: all of it, or a clip owner's `region`.
    * @perFrame
    */
   takeGroup(

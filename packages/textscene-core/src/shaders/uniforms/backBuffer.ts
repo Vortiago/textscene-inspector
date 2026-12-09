@@ -69,7 +69,7 @@ class ScreenTextureNode extends ShaderUvTextureNode {
     anisotropy: 1,
   };
   store: BufferStore = AS_STORED;
-  /** The levels the bound texture holds, which a read past them clamps to. Read each draw, as a resize changes them. */
+  /** The levels the bound texture holds, clamped past; read each draw, as a resize changes them. */
   readonly storedLevels = uniform(1, 'int').onObjectUpdate(() =>
     Math.max(this.value.mipmaps?.length ?? 0, 1)
   );
@@ -313,7 +313,7 @@ function spatialBackBuffer(hint: BackBufferHint): BackBuffer {
   }
 }
 
-/** A spatial frame's buffer (render_forward_clustered.cpp:3493-3523), else a canvas's (`renderer_canvas_render_rd.cpp:426-441`). */
+/** Spatial (`render_forward_clustered.cpp:3493`), else canvas (`renderer_canvas_render_rd.cpp:426`). */
 export function backBufferOf(shaderType: string | undefined, hint: BackBufferHint): BackBuffer {
   if (shaderType === 'spatial') return spatialBackBuffer(hint);
   return {

@@ -286,8 +286,7 @@ function byEventKey(a: FrameEvent, b: FrameEvent): number {
 }
 
 /**
- * The frame's events: each clipping group fills where its window starts, so the copy holds what
- * Godot has drawn, and each copy of the screen plan runs before its item.
+ * The frame's events: a clipping group fills where its window starts, a plan copy runs before its item.
  * @perFrame
  */
 function queueEvents(pass: GroupPass): void {
