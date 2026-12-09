@@ -103,10 +103,13 @@ export function useGodotToneMapper(inputs: ToneMapperInputs): GodotToneMapper | 
     ]
   );
   useDisposeOnRelease(toneMapper || null);
-  // Before the frame loop's next draw, which a passive effect would follow.
+  const invalidate = useThree((state) => state.invalidate);
+  // Before the frame loop's next draw, which a passive effect would follow. A view drawn on demand redraws.
   useLayoutEffect(() => {
-    if (toneMapper) toneMapper.setOptions(options);
-  }, [toneMapper, options]);
+    if (!toneMapper) return;
+    toneMapper.setOptions(options);
+    invalidate();
+  }, [toneMapper, options, invalidate]);
   // A uniform, not a rebuild: the map's arrival changes no shader.
   useEffect(() => {
     if (!toneMapper) return;

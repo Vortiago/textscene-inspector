@@ -12,13 +12,17 @@ import { useTexture3DState } from '../../../resources/useTexture3D';
 import type { ColorCorrectionLut } from '../../../r3f/environment/passToneMap';
 import { glowParamsFor, samplesGlowMap } from '../../../resources/environment/godotGlow';
 import type { EnvironmentSettings } from '../../../resources/environment/types';
-import type { ScopedReference } from '../../../resources/reading';
-import {
-  findExtResource,
-  findSubResource,
-  parseResourceReference,
-} from '../../../resources/SubResourceResolver';
+import { mayName, type ResourceKind, type ScopedReference } from '../../../resources/reading';
+import { TEXTURE_3D } from '../../../resources/textures/texture3d/kind';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes';
+
+/** A Texture3D by stated class: a kind reading files whole holds a file under its `[ext_resource]` type. */
+const DECLARED_TEXTURE_3D: ResourceKind<never> = {
+  name: 'Texture3D by its stated class',
+  accepts: (type) => TEXTURE_3D.accepts(type) || descendsFromClass(type, 'Texture3D'),
+  readsFilesWhole: true,
+  decode: () => null,
+};
 
 /**
  * The texture `glow_map` names, in its raw view (`renderer_scene_render_rd.cpp:707`). Null while it
@@ -41,23 +45,12 @@ export function useColorCorrection(
   reference: ScopedReference | null
 ): ColorCorrectionLut | null {
   const sampled = settings?.adjustments ? reference : null;
-  const declared = sampled && declaredClassOf(sampled);
-  const isFlat = declared !== null && descendsFromClass(declared, 'Texture2D');
+  // Known before any load: a declared class other than Texture3D is the 1D case (`environment.cpp:1074`).
+  const isFlat = sampled !== null && !mayName(sampled, DECLARED_TEXTURE_3D);
   const volume = useTexture3DState(isFlat ? null : sampled);
-  const flat = useTexture2D(isFlat || (!declared && volume.isMissing) ? sampled : null, 'plain').texture;
+  const flat = useTexture2D(isFlat || volume.isMissing ? sampled : null, 'plain').texture;
   return useMemo(() => {
     if (volume.texture) return { texture: volume.texture, isOneDimensional: false };
     return flat && { texture: flat, isOneDimensional: true };
   }, [volume.texture, flat]);
-}
-
-/** The class the reference's own table declares: null for a path, and for an id the table lacks. */
-function declaredClassOf({ ref, resources }: ScopedReference): string | null {
-  const parsed = ref ? parseResourceReference(ref) : null;
-  if (!parsed) return null;
-  const entry =
-    parsed.type === 'ExtResource'
-      ? findExtResource(resources.externalResources, parsed.id)
-      : findSubResource(resources.internalResources, parsed.id);
-  return entry?.type ?? null;
 }
