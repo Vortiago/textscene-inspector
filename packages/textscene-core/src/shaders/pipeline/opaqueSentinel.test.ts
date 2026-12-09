@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it } from 'vitest';
-import { createFirstOpaqueSentinel, createLastOpaqueSentinel, LAST_OPAQUE_STEP } from './opaqueSentinel';
+import { createFirstOpaqueSentinel, createLastOpaqueSentinel } from './opaqueSentinel';
 import { nearestGroupOrder } from '../../r3f/testing/paintOrder';
 
 const CAMERA = new THREE.PerspectiveCamera();

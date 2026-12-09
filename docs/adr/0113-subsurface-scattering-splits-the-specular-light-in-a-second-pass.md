@@ -18,11 +18,12 @@ Godot's subsurface scattering blurs only the diffuse light of a scattering surfa
 - A fragment pass writes the frame's colour less the specular light, with the strength, as the diffuse target.
 - Godot's own `subsurface_scattering.glsl` and `specular_merge.glsl` run through the translator. The merge writes the world target.
 - A registry of live scattering materials lets a frame with none skip the scene walk and the module load.
-- The screen-space effects layer mounts when the project's scattering quality is not Disabled. Godot's default is Low, so a 3D scene with an Environment mounts it.
+- The screen-space effects layer mounts when the project's scattering quality is not Disabled. Godot's default is Low, so every 3D scene mounts it, with or without an Environment.
+- The scattering runs before the back-buffer copies and the depth restore, in Godot's order (`render_forward_clustered.cpp:2298-2345`).
 
 ## Consequences
 
 - The frame's colour less the specular light equals Godot's diffuse target where both passes round alike. RGBA16F rounding leaves 1/255 at a few thousand pixels of the golden, and none over 2/255.
 - A scene with scattering surfaces draws them twice. A scene with none draws nothing more.
-- Under MSAA, the specular pass reads a resolved depth sample, so an edge texel can differ.
-- A world with no Environment draws no scattering.
+- Under `msaa_3d`, WebGL 2 draws no scattering: it cannot read the samples of a multisampled depth, which Godot averages (`resolve.glsl:44-49`). The renderer feature table gates it, so a WebGPU backend can draw it.
+- A `transparent_bg` viewport draws no scattering, as in Godot (`render_forward_clustered.cpp:1930`).

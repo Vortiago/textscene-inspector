@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
@@ -9,7 +10,6 @@ import { withMipLevels } from '../pipeline/mipLevels.js';
 import {
   createFirstOpaqueSentinel,
   createLastOpaqueSentinel,
-  LAST_OPAQUE_STEP,
   type OpaqueSentinel,
 } from '../pipeline/opaqueSentinel.js';
 import { buffersRead, type BuffersRead, type ReadScratch } from './buffersRead.js';

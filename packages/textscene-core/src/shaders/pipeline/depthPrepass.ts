@@ -1,8 +1,8 @@
 import * as THREE from 'three';
+import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import {
   createFirstOpaqueSentinel,
   createLastOpaqueSentinel,
-  LAST_OPAQUE_STEP,
   type OpaqueSentinel,
 } from './opaqueSentinel.js';
 import { drawSurface, visibleSurfaces, type Surface } from './opaqueSurfaces.js';

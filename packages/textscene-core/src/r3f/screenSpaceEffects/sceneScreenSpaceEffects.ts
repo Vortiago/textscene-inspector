@@ -1,9 +1,9 @@
 import * as THREE from 'three';
+import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import {
   createFirstOpaqueSentinel,
   createLastOpaqueSentinel,
-  LAST_OPAQUE_STEP,
   type OpaqueSentinel,
 } from '../../shaders/pipeline/opaqueSentinel';
 import { renderUnderWay } from '../viewportRender/worldRender.js';

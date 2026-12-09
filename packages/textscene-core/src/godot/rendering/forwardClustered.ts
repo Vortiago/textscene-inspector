@@ -66,3 +66,11 @@ export const SCENE_SHADER_FORWARD_CLUSTERED_WRITE_FLAGS: Readonly<Record<string,
     POSITION: 'uses_position',
     Z_CLIP_SCALE: 'uses_z_clip_scale',
   };
+
+/** The steps that end the opaque pass, in Godot's order (`render_forward_clustered.cpp:2298-2345`). */
+export const LAST_OPAQUE_STEP = {
+  subsurfaceScattering: 0,
+  backBufferCopy: 1,
+  colourDepthRestore: 2,
+} as const;
+export type LastOpaqueStep = (typeof LAST_OPAQUE_STEP)[keyof typeof LAST_OPAQUE_STEP];

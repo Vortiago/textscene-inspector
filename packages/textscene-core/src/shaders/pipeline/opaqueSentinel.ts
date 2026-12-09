@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import type { LastOpaqueStep } from '../../godot/rendering/forwardClustered.js';
 import { NO_RAYCAST } from './noRaycast.js';
 
 /**
@@ -23,30 +24,19 @@ export const isOpaqueSentinelOrder = (renderOrder: number): boolean =>
 
 type Reach = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void;
 
-/** The steps that end the opaque pass, in Godot's order (`render_forward_clustered.cpp:2298-2345`). */
-export const LAST_OPAQUE_STEP = {
-  subsurfaceScattering: 0,
-  backBufferCopy: 1,
-  colourDepthRestore: 2,
-} as const;
-export type LastOpaqueStep = (typeof LAST_OPAQUE_STEP)[keyof typeof LAST_OPAQUE_STEP];
-
-/** The mesh three reaches, with the step a last sentinel runs at: zero for a first sentinel. */
-class SentinelMesh extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
-  constructor(readonly step: number) {
-    super(
-      new THREE.BufferGeometry(),
-      new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false })
-    );
-  }
+/** A sentinel mesh's user data: the step a last sentinel runs at, zero for a first sentinel. */
+interface SentinelData {
+  readonly tscnFrameExcluded: true;
+  readonly step: number;
 }
 
 /**
  * The order of two sentinels at one end of the list, by their steps.
  * @perFrame
  */
-export const sentinelStepOrder = (a: THREE.Object3D, b: THREE.Object3D): number =>
-  ((a as Partial<SentinelMesh>).step ?? 0) - ((b as Partial<SentinelMesh>).step ?? 0);
+export const sentinelStepOrder = (a: THREE.Object3D, b: THREE.Object3D): number => stepOf(a) - stepOf(b);
+
+const stepOf = (object: THREE.Object3D): number => (object.userData as Partial<SentinelData>).step ?? 0;
 
 /**
  * A Group whose one mesh runs `reach` each time three reaches it in a render. three sorts the opaque
@@ -55,11 +45,13 @@ export const sentinelStepOrder = (a: THREE.Object3D, b: THREE.Object3D): number 
  * The mesh draws nothing of its own, casts nothing and takes no pick.
  */
 class OpaqueSentinel extends THREE.Group {
-  readonly mesh: SentinelMesh;
+  readonly mesh = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false })
+  );
 
   constructor(name: string, renderOrder: number, reach: Reach, step = 0) {
     super();
-    this.mesh = new SentinelMesh(step);
     this.name = name;
     this.renderOrder = renderOrder;
     this.layers.enableAll();
@@ -69,7 +61,7 @@ class OpaqueSentinel extends THREE.Group {
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
     mesh.layers.enableAll();
-    mesh.userData = { tscnFrameExcluded: true };
+    mesh.userData = { tscnFrameExcluded: true, step } satisfies SentinelData;
     mesh.raycast = NO_RAYCAST;
     mesh.onBeforeRender = reach;
     this.add(mesh);
