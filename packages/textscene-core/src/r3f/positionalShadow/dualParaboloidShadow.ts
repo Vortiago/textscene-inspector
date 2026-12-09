@@ -19,11 +19,7 @@ type Pass = (typeof DUAL_PARABOLOID_PASSES)[number];
 type HalfInternals = THREE.LightShadow<ParaboloidCamera> & LightShadowInternals;
 const HalfBase = THREE.LightShadow as unknown as new (camera: ParaboloidCamera) => HalfInternals;
 
-/**
- * One pass of an omni light's Dual Paraboloid shadow, drawn straight into its square of the atlas
- * (`render_forward_clustered.cpp:2696-2707`). three draws a point light's shadow as a cube, so the
- * pass draws for a {@link ParaboloidHalfLight} that stands in for the light.
- */
+/** One Dual Paraboloid pass into its atlas square (`render_forward_clustered.cpp:2696-2707`). */
 export class ParaboloidHalf extends HalfBase {
   readonly side: (typeof DUAL_PARABOLOID_SIDES)[number];
 
@@ -34,10 +30,7 @@ export class ParaboloidHalf extends HalfBase {
     this._frustum = new CasterVolume();
   }
 
-  /**
-   * Draws into the pass's square of `slot` from the next shadow pass on. A map size of one texel
-   * gives the viewport in texels, and keeps the atlas's size (r187 `WebGLShadowMap.js:172-176`).
-   */
+  /** A one-texel map size gives the viewport in texels (r187 `WebGLShadowMap.js:172-176`). */
   place(slot: PositionalShadowSlot): void {
     this.map = positionalShadowAtlas();
     const atlasSize = this.map.width;

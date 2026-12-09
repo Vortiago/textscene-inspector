@@ -31,10 +31,7 @@ export class AtlasOmniShadow extends ThreePointLightShadow implements Paraboloid
   /** The stand-ins the shadow pass draws the two paraboloids for in Dual Paraboloid mode, else null. */
   halfLights: readonly ParaboloidHalfLight[] | null = null;
 
-  /**
-   * Draws `light`'s casters straight into both paraboloids for `isDualParaboloid`, as Godot's Dual
-   * Paraboloid mode does, or through the cube of its Cube mode (`render_forward_clustered.cpp:2679`).
-   */
+  /** Dual Paraboloid draws into both halves, Cube mode through a cube (`render_forward_clustered.cpp:2679`). */
   setShadowMode(light: THREE.PointLight, isDualParaboloid: boolean): void {
     if (!isDualParaboloid) {
       this.halfLights = null;
@@ -47,10 +44,7 @@ export class AtlasOmniShadow extends ThreePointLightShadow implements Paraboloid
     this.map = null;
   }
 
-  /**
-   * Takes `slot`. In Cube mode, the shadow pass copies the cube into it, and three renders the cube
-   * at the side the slot asks for. A null slot keeps the cube, and three renders none.
-   */
+  /** Takes `slot`; null keeps the cube, and three renders none. */
   place(slot: PositionalShadowSlot | null): void {
     this.slot = slot;
     if (this.halfLights) {

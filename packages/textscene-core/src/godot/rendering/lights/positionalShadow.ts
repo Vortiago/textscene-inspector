@@ -80,11 +80,7 @@ export const OMNI_SHADOW_PARABOLOID_SIGNS = [-1, 1] as const;
 /** `dual_paraboloid_side` of each Dual Paraboloid pass (`render_forward_clustered.cpp:2707`, `:2769`). */
 export const DUAL_PARABOLOID_SIDES = [1, -1] as const;
 
-/**
- * For each Dual Paraboloid pass, the planes in the light's space that hold its casters, each as
- * `[x, y, z, reach]`: a caster is inside where the normal's dot product is at most `reach` times the
- * light's range (`renderer_scene_cull.cpp:2376-2384`).
- */
+/** Each Dual Paraboloid pass's caster planes, `[x, y, z, reach]` (`renderer_scene_cull.cpp:2376-2384`). */
 export const DUAL_PARABOLOID_CULL_PLANES = [cullPlanesFacing(-1), cullPlanesFacing(1)] as const;
 
 function cullPlanesFacing(z: number): readonly (readonly [number, number, number, number])[] {

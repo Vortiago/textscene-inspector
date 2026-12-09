@@ -376,8 +376,7 @@ export function spatialDrawOf({ renderId, camera, scene, object, material }: Nod
 }
 
 /**
- * The projection with y flipped and depth reversed into 0 to 1 (`render_scene_data_rd.cpp:82-85`).
- * A paraboloid projects through none, as its draw bends each vertex (`renderer_scene_cull.cpp:2432`).
+ * Y flipped, depth reversed into 0 to 1 (`render_scene_data_rd.cpp:82-85`); identity for a paraboloid.
  * @perFrame
  */
 function projectionOf(scene: SpatialScene): number[] {

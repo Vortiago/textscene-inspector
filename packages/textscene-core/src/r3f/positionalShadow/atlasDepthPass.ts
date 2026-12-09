@@ -124,8 +124,7 @@ export type DualParaboloidLight = THREE.PointLight & {
 const halfLights: ParaboloidHalfLight[] = [];
 
 /**
- * Draws each light's two paraboloids, one pass each, as `drawProjectedShadows` does. The second pass
- * turns z over, so it culls the other face (`render_forward_clustered.cpp:2806-2808`).
+ * Draws both paraboloids; pass 2 culls the other face (`render_forward_clustered.cpp:2806-2808`).
  * @perFrame
  */
 export function drawDualParaboloidShadows(
@@ -248,8 +247,7 @@ function wearCaster(object: THREE.Object3D): void {
 }
 
 /**
- * Turns over the face three's pass culls for `material`: three culls `shadowSide`, or the face
- * opposite `side` (r187 `WebGLShadowMap.js:466-470`).
+ * Turns over the face three culls for `material` (r187 `WebGLShadowMap.js:466-470`).
  * @perFrame
  */
 function mirrorCull(material: THREE.Material): void {

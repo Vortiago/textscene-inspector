@@ -158,8 +158,7 @@ const isDistance = (depth: THREE.Material): depth is THREE.MeshDistanceMaterial 
   (depth as THREE.MeshDistanceMaterial).isMeshDistanceMaterial === true;
 
 /**
- * The depth variant a transpiled `material` casts with in the pass of `depthMaterial`, or null where
- * the pass's own depth material draws it.
+ * The depth variant `material` casts with, or null where the pass's own depth material draws it.
  * @perFrame
  */
 function transpiledCasterOf(

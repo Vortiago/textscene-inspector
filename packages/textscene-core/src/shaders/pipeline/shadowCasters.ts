@@ -26,8 +26,7 @@ const casts = new WeakMap<THREE.Material, ShadowCast>();
 let casterCamera: THREE.Camera | null = null;
 
 /**
- * Draws `caster` through the shadow camera `camera`. three's node frame keeps the camera of the render
- * the pass runs in, so a caster's bindings read this one.
+ * Draws `caster` through `camera`; three's node frame keeps the outer render's camera.
  * @perFrame
  */
 export function drawShadowCaster(
@@ -60,8 +59,7 @@ export function setShadowCaster(material: THREE.Material, casterOf: ShadowCaster
 }
 
 /**
- * The material a shadow pass draws `material`'s surfaces with for `cast`, or null where the pass
- * draws them with its own depth material, as Godot draws a surface on its shared shadow material.
+ * The caster for `cast`, or null where the pass's shared depth material draws it.
  * @perFrame
  */
 export function shadowCasterOf(material: THREE.Material, cast: ShadowCast): THREE.Material | null {

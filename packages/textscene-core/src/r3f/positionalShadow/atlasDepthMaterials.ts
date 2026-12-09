@@ -125,11 +125,7 @@ const FLATTEN_NEAR_CASTERS: ProgramInjection = {
   },
 };
 
-/**
- * Godot's bend, in the light's view space, turned over in z for the +Z half. `paraboloidSide` keeps
- * the unbent z, so a triangle behind the paraboloid draws nothing (`scene_forward_clustered.glsl:503-521`).
- * The camera's projection then maps the distance to the light onto the depth range (`ParaboloidCamera`).
- */
+/** Godot's bend, z turned over for the +Z half (`scene_forward_clustered.glsl:503-521`). */
 const paraboloidVertex = (side: ParaboloidSide) => /* glsl */ `#include <project_vertex>
 vec3 paraboloidVertex = mvPosition.xyz;${side < 0 ? '\nparaboloidVertex.z = - paraboloidVertex.z;' : ''}
 paraboloidSide = paraboloidVertex.z;
@@ -162,10 +158,7 @@ const paraboloidBend = (side: ParaboloidSide): ProgramInjection => ({
   },
 });
 
-/**
- * A depth material whose program a copy that cuts a surface's alpha keeps (`surfaceDepthMaterial.ts`),
- * and the cast a transpiled surface draws in its place.
- */
+/** A depth material whose program an alpha-cut copy keeps, and the cast a transpiled surface draws. */
 abstract class InjectedDepthMaterial extends THREE.MeshDepthMaterial {
   constructor(
     readonly depthInjection: ProgramInjection,

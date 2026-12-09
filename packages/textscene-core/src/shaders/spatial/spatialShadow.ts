@@ -9,10 +9,7 @@ import { atlasColourOf } from './shadowAtlasDepth.js';
 import { drawsOwnDepthMaterial, type PrepassProgram } from './spatialPrepass.js';
 import type { SpatialPipeline } from './spatialPipeline.js';
 
-/**
- * The casters of a transpiled surface, or null where Godot draws it with its shared shadow material
- * (`render_forward_clustered.cpp:4109-4119`).
- */
+/** A transpiled surface's casters, or null for the shared material (`render_forward_clustered.cpp:4109-4119`). */
 export function spatialShadowCaster(
   material: BoundNodeMaterial,
   pipeline: SpatialPipeline,
