@@ -15,6 +15,7 @@ const UPLOADED_VERSIONS = new WeakMap<object, number>();
 const glTextureOf = (renderer: WebGLRenderer, texture: Texture): object | undefined =>
   (renderer.properties.get(texture) as { __webglTexture?: object }).__webglTexture;
 
+/** @perFrame */
 const hasLevelsThreeSkips = (texture: Texture): texture is DataArrayTexture | Data3DTexture =>
   (texture instanceof DataArrayTexture || texture instanceof Data3DTexture) && texture.mipmaps.length > 1;
 
@@ -30,15 +31,28 @@ function levelSource(texture: DataArrayTexture | Data3DTexture, level: Level, in
   return source;
 }
 
-/** three uploads only level 0 of these (`WebGLTextures.js:1229`, `:1272`): this copies the rest. */
+/**
+ * three uploads only level 0 of these (`WebGLTextures.js:1229`, `:1272`): this copies the rest.
+ * @perFrame
+ */
 export function uploadLevels(renderer: WebGLRenderer, texture: Texture): void {
   if (!(renderer as { isWebGLRenderer?: boolean }).isWebGLRenderer || !hasLevelsThreeSkips(texture)) return;
   const before = glTextureOf(renderer, texture);
   if (before && UPLOADED_VERSIONS.get(before) === texture.version) return;
-  (texture.mipmaps as Level[]).forEach((level, index) => {
-    if (index > 0)
-      renderer.copyTextureToTexture(levelSource(texture, level, index), texture, null, null, 0, index);
-  });
+  copyLevelsPastFirst(renderer, texture);
+  noteUploaded(renderer, texture);
+}
+
+/** @notPerFrame a texture copies its levels only when its version changes */
+function copyLevelsPastFirst(renderer: WebGLRenderer, texture: DataArrayTexture | Data3DTexture): void {
+  const levels = texture.mipmaps as Level[];
+  for (let index = 1; index < levels.length; index++) {
+    renderer.copyTextureToTexture(levelSource(texture, levels[index]!, index), texture, null, null, 0, index);
+  }
+}
+
+/** @perFrame */
+function noteUploaded(renderer: WebGLRenderer, texture: Texture): void {
   const uploaded = glTextureOf(renderer, texture);
   if (uploaded) UPLOADED_VERSIONS.set(uploaded, texture.version);
 }

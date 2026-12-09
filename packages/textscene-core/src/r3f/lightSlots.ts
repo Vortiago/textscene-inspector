@@ -6,6 +6,8 @@
 
 import type * as THREE from 'three';
 import type { SceneLight } from './directionalShadow/lightLists.js';
+import type { LightArrays, LightUniformArrays } from './shaderPatch/lightUniformArrays.js';
+import { truncate } from '@textscene/utils/truncate';
 
 /**
  * Each kind `RE_Direct` shades, in the order the slot array holds them: three's define that counts
@@ -25,7 +27,10 @@ export type SlottedLights = Record<ShadedLightKind, THREE.Light[]> & { area: THR
 /** The lights `RE_Direct` shades, as GLSL: the length of an array read by slot. */
 const SHADED_LIGHTS = SHADED_KINDS.map(({ count }) => count).join(' + ');
 
-/** Whether the kind's light has a position, which an effect that grows near the light reads. */
+/**
+ * Whether the kind's light has a position, which an effect that grows near the light reads.
+ * @perFrame
+ */
 export function isPositionalKind(kind: ShadedLightKind): boolean {
   return kind === 'point' || kind === 'spot';
 }
@@ -71,26 +76,40 @@ function shadedKindOf(light: THREE.Light): ShadedLightKind | null {
 
 /** three's own sort: shadowed lights first, then lights with a map (r187 `WebGLLights.js:153-157`). */
 function shadowedAndTexturedFirst(a: THREE.Light, b: THREE.Light): number {
-  const rank = (light: THREE.Light) => (light.castShadow ? 2 : 0) + ((light as THREE.SpotLight).map ? 1 : 0);
-  return rank(b) - rank(a);
+  return shadowRank(b) - shadowRank(a);
+}
+
+/** @perFrame */
+function shadowRank(light: THREE.Light): number {
+  return (light.castShadow ? 2 : 0) + ((light as THREE.SpotLight).map ? 1 : 0);
+}
+
+/** The lights `renderedLights` returns, rewritten by each call. */
+const renderedScratch: THREE.Light[] = [];
+
+/**
+ * Tree order (r187 `WebGLRenderer.js:1873-1891`), then a stable sort (`WebGLLights.js:245`). Scratch list.
+ * @perFrame
+ */
+function renderedLights(lights: readonly SceneLight[], camera: THREE.Camera): readonly THREE.Light[] {
+  let count = 0;
+  for (let index = 0; index < lights.length; index++) {
+    const { light, isVisible } = lights[index]!;
+    if (isVisible && light.layers.test(camera.layers)) renderedScratch[count++] = light;
+  }
+  truncate(renderedScratch, count);
+  return renderedScratch.sort(shadowedAndTexturedFirst);
 }
 
 /**
- * The lights three gives a slot when it renders through `camera`, in slot order: visible, on a
- * layer the camera sees, in tree order (r187 `WebGLRenderer.js:1873-1891`), then through three's
- * stable sort (`WebGLLights.js:245`).
+ * The lights three gives a slot when it renders through `camera`, by kind, each in slot order.
+ * @perFrame
  */
-function renderedLights(lights: readonly SceneLight[], camera: THREE.Camera): THREE.Light[] {
-  return lights
-    .filter(({ light, isVisible }) => isVisible && light.layers.test(camera.layers))
-    .map(({ light }) => light)
-    .sort(shadowedAndTexturedFirst);
-}
-
-/** The lights three gives a slot when it renders through `camera`, by kind, each in slot order. */
 export function slottedLights(lights: readonly SceneLight[], camera: THREE.Camera): SlottedLights {
   const slotted: SlottedLights = { directional: [], sun: [], point: [], spot: [], area: [] };
-  for (const light of renderedLights(lights, camera)) {
+  const rendered = renderedLights(lights, camera);
+  for (let index = 0; index < rendered.length; index++) {
+    const light = rendered[index]!;
     if (isRectAreaLight(light)) {
       slotted.area.push(light);
       continue;
@@ -101,10 +120,48 @@ export function slottedLights(lights: readonly SceneLight[], camera: THREE.Camer
   return slotted;
 }
 
-/** `valueOf` each light `RE_Direct` shades among `slotted`, in slot order. */
-export function slotValues(
+/** The values `slotValues` returns, rewritten by each call. */
+const valueScratch: number[] = [];
+
+/**
+ * The list is shared scratch, valid until the next call.
+ * @perFrame
+ */
+export function slotValues<A>(
   slotted: SlottedLights,
-  valueOf: (light: THREE.Light, kind: ShadedLightKind) => number
-): number[] {
-  return SHADED_KINDS.flatMap(({ kind }) => slotted[kind].map((light) => valueOf(light, kind)));
+  valueOf: (light: THREE.Light, kind: ShadedLightKind, arg: A) => number,
+  arg?: A
+): readonly number[] {
+  let count = 0;
+  for (let kindIndex = 0; kindIndex < SHADED_KINDS.length; kindIndex++) {
+    const { kind } = SHADED_KINDS[kindIndex]!;
+    const lights = slotted[kind];
+    for (let index = 0; index < lights.length; index++) {
+      valueScratch[count++] = valueOf(lights[index]!, kind, arg as A);
+    }
+  }
+  truncate(valueScratch, count);
+  return valueScratch;
+}
+
+/**
+ * Writes `values` into the array `name` of `arrays`, one float per light.
+ * @perFrame
+ */
+export function writeLightValues<Name extends string>(
+  arrays: LightUniformArrays<Name>,
+  name: Name,
+  values: ArrayLike<number>
+): void {
+  written.name = name;
+  written.values = values;
+  arrays.write(values.length, copyLightValues);
+}
+
+/** The array and values `writeLightValues` writes. Written only by it, and read inside that call. */
+const written: { name: string; values: ArrayLike<number> } = { name: '', values: [] };
+
+/** @perFrame */
+function copyLightValues<Name extends string>(set: LightArrays<Name>): void {
+  set[written.name as Name].set(written.values);
 }

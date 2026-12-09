@@ -189,19 +189,24 @@ function boundsOf(tiles: readonly AtlasTile[], bounds: THREE.Box2): THREE.Box2 {
   return bounds;
 }
 
-/** `compute_list_dispatch_threads` runs whole groups, so a kernel's edge invocations past it run too. */
-function roundedUpToGroups(kernel: THREE.Vector3, [x, y, z]: readonly number[]): THREE.Vector3 {
-  return kernel.set(
-    Math.ceil(kernel.x / x!) * x!,
-    Math.ceil(kernel.y / y!) * y!,
-    Math.ceil(kernel.z / z!) * z!
-  );
+/**
+ * `compute_list_dispatch_threads` runs whole groups, so a kernel's edge invocations past it run too.
+ * @perFrame
+ */
+function roundedUpToGroups(kernel: THREE.Vector3, groups: readonly number[]): THREE.Vector3 {
+  const x = groups[0]!;
+  const y = groups[1]!;
+  const z = groups[2]!;
+  return kernel.set(Math.ceil(kernel.x / x) * x, Math.ceil(kernel.y / y) * y, Math.ceil(kernel.z / z) * z);
 }
 
 function clearTarget(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): void {
   const previous = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
-  // Not the project's clear colour: the light pass reads any value left in a map as fog.
-  clearToZero(renderer);
-  renderer.setRenderTarget(previous);
+  try {
+    renderer.setRenderTarget(target);
+    // Not the project's clear colour: the light pass reads any value left in a map as fog.
+    clearToZero(renderer);
+  } finally {
+    renderer.setRenderTarget(previous);
+  }
 }

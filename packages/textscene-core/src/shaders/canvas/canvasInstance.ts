@@ -40,7 +40,10 @@ export interface InstanceRecord {
   readonly words: Uint32Array;
 }
 
-/** `template_instance` of an item with no light (`renderer_canvas_render_rd.cpp:2351-2356`). */
+/**
+ * `template_instance` of an item with no light (`renderer_canvas_render_rd.cpp:2351-2356`).
+ * @perFrame
+ */
 export function instanceRecord(item: CanvasItemDraw): InstanceRecord {
   const bytes = new ArrayBuffer(INSTANCE_BYTES);
   const floats = new Float32Array(bytes);
@@ -50,7 +53,10 @@ export function instanceRecord(item: CanvasItemDraw): InstanceRecord {
   return { bytes, floats, words };
 }
 
-/** `instance_uniforms_ofs`: -1 as a uint for an item with no instance uniforms. */
+/**
+ * `instance_uniforms_ofs`: -1 as a uint for an item with no instance uniforms.
+ * @perFrame
+ */
 export function instanceUniformsWord({ instanceUniformsLocation = -1 }: CanvasItemDraw): number {
   return instanceUniformsLocation >>> 0;
 }
@@ -60,7 +66,10 @@ function worldOf({ a, b, c, d, tx, ty }: Transform2DColumns): number[] {
   return [a, b, c, d, tx, ty];
 }
 
-/** Writes `transform` as record `index`'s world, and uploads the floats only when they change. */
+/**
+ * Writes `transform` as record `index`'s world, and uploads the floats only when they change.
+ * @perFrame
+ */
 export function writeBatchWorld(
   geometry: THREE.BufferGeometry,
   index: number,
@@ -88,12 +97,16 @@ export function writeBatchWorld(
   floats.needsUpdate = true;
 }
 
-/** Writes a batch's first `count` records through one record of `item` that `write` fills, then uploads. */
-export function writeBatchRecords(
+/**
+ * Writes a batch's first `count` records through one record of `item` that `write` fills, then uploads.
+ * @perFrame
+ */
+export function writeBatchRecords<A>(
   geometry: THREE.BufferGeometry,
   item: CanvasItemDraw,
   count: number,
-  write: (record: InstanceRecord, index: number) => void
+  write: (record: InstanceRecord, index: number, arg: A) => void,
+  arg?: A
 ): void {
   const { floats, words } = batchRecordsOf(geometry);
   const floatLanes = floats.stride;
@@ -103,7 +116,7 @@ export function writeBatchRecords(
   const wordArray = words.array as Uint32Array;
   // Lane by lane, not through `subarray` views: this runs for each changed item each frame.
   for (let index = 0; index < count; index++) {
-    write(record, index);
+    write(record, index, arg as A);
     for (let lane = 0; lane < floatLanes; lane++)
       floatArray[index * floatLanes + lane] = record.floats[lane]!;
     for (let lane = 0; lane < wordLanes; lane++)
@@ -124,7 +137,10 @@ function writeRecordInto(
   words.set(new Uint32Array(record, floatLanes * 4), index * (RECORD_LANES - floatLanes));
 }
 
-/** `color * base_color`, turned linear for a linear render target (`renderer_canvas_render_rd.cpp:2425`). */
+/**
+ * `color * base_color`, turned linear for a linear render target (`renderer_canvas_render_rd.cpp:2425`).
+ * @perFrame
+ */
 export function modulated(color: Rgba, item: CanvasItemDraw): Rgba {
   const product = multiplyColor(color, item.finalModulate);
   return item.usesLinearColors ? srgbToLinearColor(product) : product;
@@ -149,6 +165,7 @@ export const batchRecordsOf = perObject((geometry: THREE.BufferGeometry): BatchR
 /**
  * The first `floatAttributes` read floats and the rest `R32G32B32A32_UINT`, as the vertex format says.
  * @canonical The instanced geometry of a canvas batch of instance records
+ * @notPerFrame a batch builds its geometry once, when its layout changes
  */
 export function instanceBatchGeometry(
   records: readonly ArrayBuffer[],

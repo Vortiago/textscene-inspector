@@ -319,7 +319,10 @@ function billboardInjection(scalars: StandardMaterial3DScalars): ProgramInjectio
   return billboardInjections(surfaceBillboard(scalars))?.colour;
 }
 
-/** The billboard a material was derived with. */
+/**
+ * The billboard a material was derived with.
+ * @perFrame
+ */
 export function billboardOf(material: THREE.Material): SurfaceBillboard {
   return recordedOn(material, BILLBOARD_KEY, NO_BILLBOARD);
 }

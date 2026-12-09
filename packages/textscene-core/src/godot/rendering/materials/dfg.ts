@@ -11,6 +11,7 @@ import { fromResiduals } from '../tableResiduals.js';
  * The table as the half floats Godot stores it in: `[fresnel, total]` per texel, a row per
  * roughness and a column per N.V, each at its texel's centre. A read at `(NdotV, roughness)` is
  * Godot's read.
+ * @perFrame
  */
 export function dfgHalfFloats(): Uint16Array {
   return fromResiduals(DFG_TABLE_RESIDUALS, DFG_SHAPE, new Uint16Array(DFG_TABLE_RESIDUALS.length));

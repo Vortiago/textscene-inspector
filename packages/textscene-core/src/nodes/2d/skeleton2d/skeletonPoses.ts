@@ -25,7 +25,10 @@ export function mountSkeleton2DPose(
   };
 }
 
-/** The pose of the Skeleton2D at `skeletonPath`, or undefined while the skeleton is not mounted. */
+/**
+ * The pose of the Skeleton2D at `skeletonPath`, or undefined while the skeleton is not mounted.
+ * @perFrame
+ */
 export function skeleton2DPoseAt(
   registry: ReadonlyMap<string, THREE.Object3D>,
   skeletonPath: string

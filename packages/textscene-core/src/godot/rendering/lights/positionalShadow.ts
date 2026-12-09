@@ -21,6 +21,7 @@ export function positionalShadowNear(range: number): number {
  * The normal bias the shader reads: `shadow_normal_bias` times ten texels of the light's slot
  * (`light_storage.cpp:967-968`, the texel from `light_storage.h:699-717`). It has no unit: the omni
  * lookup adds it to a unit direction, the spot lookup scales it by the distance to the light.
+ * @perFrame
  */
 export function positionalShadowNormalBias(normalBias: number, slotSize: number): number {
   return (normalBias * 10) / slotSize;
@@ -63,6 +64,7 @@ interface LightBounds {
  * around an omni light, and a spot light's cone along its -Z, or the cube once the cone opens wider
  * than a hemisphere. `spotAngle` is in radians, the form the light holds after Godot's
  * `deg_to_rad` (`light_storage.cpp:435`), and is null for an omni light.
+ * @perFrame
  */
 export function positionalLightBounds(range: number, spotAngle: number | null): LightBounds {
   if (spotAngle === null || spotAngle > Math.PI * 0.5) {

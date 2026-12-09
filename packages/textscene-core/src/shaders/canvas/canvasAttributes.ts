@@ -83,7 +83,10 @@ function checkedArrays(arrays: CanvasVertexArrays): CanvasVertexArrays {
   return arrays;
 }
 
-/** The variant of a draw of `primitive` (`renderer_canvas_render_rd.cpp:2638, 3195`). */
+/**
+ * The variant of a draw of `primitive` (`renderer_canvas_render_rd.cpp:2638, 3195`).
+ * @perFrame
+ */
 export function attributesVariant(primitive: CanvasPrimitive): CanvasVariant {
   if (primitive === 'points') return 'attributes_points';
   return primitive === 'lines' || primitive === 'line_strip' ? 'attributes_lines' : 'attributes';
@@ -96,6 +99,7 @@ const DEFAULT_UV = [0, 0];
 /**
  * `request_polygon` (`renderer_canvas_render_rd.cpp:104-300`): default buffers, and the custom arrays read.
  * @canonical The vertex attributes of a canvas polygon or mesh surface
+ * @notPerFrame a mesh batch builds its geometry once, when its layout changes
  */
 export function attributesGeometry(
   arrays: CanvasVertexArrays,
@@ -231,6 +235,7 @@ const newParams = (): AttributesParams => ({
   instanceUniforms: NO_INSTANCE_UNIFORMS,
 });
 
+/** @perFrame */
 function setParams(
   params: AttributesParams,
   { world, modulation: { r, g, b, a }, instances, instanceUniforms }: AttributesConstants,
@@ -277,6 +282,7 @@ const ATTRIBUTES_BINDINGS: readonly Binding<AttributesParams>[] = [
 /** The `userData` key of an object's constants: `Object3D.copy` copies it, so a clone draws as its source. */
 const CONSTANTS_KEY = 'attributesConstants';
 
+/** @perFrame */
 function constantsOf(object: THREE.Object3D): AttributesConstants {
   const constants = object.userData[CONSTANTS_KEY] as AttributesConstants | undefined;
   if (!constants)
@@ -287,7 +293,10 @@ function constantsOf(object: THREE.Object3D): AttributesConstants {
 /** Written only by `writeEachDraw`: the draws whose hook writes each object's constants. */
 const hookedDraws = new WeakSet<CanvasDraw>();
 
-/** An object that draws `geometry` with `draw`, once an instance. The caller disposes `object.geometry`. */
+/**
+ * An object that draws `geometry` with `draw`, once an instance. The caller disposes `object.geometry`.
+ * @perFrame
+ */
 export function attributesObject(
   draw: CanvasDraw,
   geometry: THREE.BufferGeometry,
@@ -314,7 +323,10 @@ export function attributesObject(
   return object;
 }
 
-/** Writes each object's push constants and instances before it draws: a mesh is a batch of its own. */
+/**
+ * Writes each object's push constants and instances before it draws: a mesh is a batch of its own.
+ * @notPerFrame it hooks a draw once, and returns early for a draw it hooked
+ */
 function writeEachDraw(draw: CanvasDraw): void {
   if (hookedDraws.has(draw)) return;
   hookedDraws.add(draw);

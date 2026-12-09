@@ -247,6 +247,7 @@ function writeTransform(key: Float64Array, at: number, { a, b, c, d, tx, ty }: T
   key[at + 5] = ty;
 }
 
+/** @perFrame */
 function sameKey(a: Float64Array, b: Float64Array): boolean {
   for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
   return true;
@@ -267,7 +268,10 @@ export function useLightRowSource(term: LightTerm): OwnedLightRow {
   return source.current;
 }
 
-/** Whether a light at `origin` lights: mounted, and visible in the tree (light_2d.cpp:59). */
+/**
+ * Whether a light at `origin` lights: mounted, and visible in the tree (light_2d.cpp:59).
+ * @perFrame
+ */
 function isLit(origin: THREE.Object3D | null): origin is THREE.Object3D {
   return origin !== null && visibleInTree(origin);
 }

@@ -15,7 +15,10 @@ import { instanceLayers } from './instanceLayersChunk.js';
 /** Written only by `showInstanceLayers`, and cleared by `restoreInstanceLayers` after the draw. */
 let shownOn: THREE.WebGLRenderer | null = null;
 
-/** Whether the render in progress shows a probe or a decal, the two readers of the layers. */
+/**
+ * Whether the render in progress shows a probe or a decal, the two readers of the layers.
+ * @perFrame
+ */
 function readsLayers(): boolean {
   return shownProbes[0] !== 0 || shownDecals[SHOWN_COUNT] !== 0;
 }
@@ -23,6 +26,7 @@ function readsLayers(): boolean {
 /**
  * Shows `object`'s layers to the draw about to run. Most instances keep the default, and a render
  * that shows no probe and no decal reads no layers, so either changes nothing.
+ * @perFrame
  */
 export function showInstanceLayers(renderer: THREE.WebGLRenderer, object: THREE.Object3D): void {
   if (!readsLayers()) return;
@@ -33,7 +37,10 @@ export function showInstanceLayers(renderer: THREE.WebGLRenderer, object: THREE.
   shownOn = renderer;
 }
 
-/** Puts the default back after the draw `showInstanceLayers` changed. */
+/**
+ * Puts the default back after the draw `showInstanceLayers` changed.
+ * @perFrame
+ */
 export function restoreInstanceLayers(): void {
   if (!shownOn) return;
   instanceLayers[0] = GODOT_DEFAULT_VISUAL_LAYERS;
@@ -44,6 +51,7 @@ export function restoreInstanceLayers(): void {
 /**
  * Setting the target it already draws to clears the renderer's current material (r187
  * `WebGLRenderer.js:3125`), so the next draw uploads its material's uniforms.
+ * @perFrame
  */
 function uploadAgain(renderer: THREE.WebGLRenderer): void {
   renderer.setRenderTarget(

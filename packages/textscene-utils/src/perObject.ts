@@ -13,6 +13,11 @@ export interface PerObjectOptions<K extends object, T> {
   stamp?: (key: K) => number;
 }
 
+/** The stamp of a reader that gives none: a key never goes stale. */
+function noStamp(): number {
+  return 0;
+}
+
 interface Built<T> {
   stamp: number;
   value: T;
@@ -27,10 +32,11 @@ interface Built<T> {
  * @canonical A cache keyed by an object
  *   It holds a WeakMap, and a build that throws stores nothing. Pass `keeps` for a value that is
  *   not final yet, and `stamp` for a key whose contents change, as a texture's `version`.
+ * @notPerFrame a cache is made once for its owner, and only its reader runs each frame
  */
 export function perObject<K extends object, T>(
   build: (key: K) => T,
-  { keeps, stamp = () => 0 }: PerObjectOptions<K, T> = {}
+  { keeps, stamp = noStamp }: PerObjectOptions<K, T> = {}
 ): (key: K) => T {
   const built = new WeakMap<K, Built<T>>();
   return (key) => {

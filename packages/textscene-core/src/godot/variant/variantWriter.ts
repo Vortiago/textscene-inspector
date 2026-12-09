@@ -26,7 +26,10 @@ import {
   type StructVariant,
 } from './value/mathLayout.js';
 
-/** `rtos_fix` (variant_parser.cpp:1985): zero without its sign, and a float's spelling where it fits. */
+/**
+ * `rtos_fix` (variant_parser.cpp:1985): zero without its sign, and a float's spelling where it fits.
+ * @perFrame
+ */
 export function componentLiteral(value: number): string {
   if (value === 0) return '0';
   if (!Number.isFinite(value)) return formatReal(value);
@@ -36,7 +39,10 @@ export function componentLiteral(value: number): string {
 // A FLOAT keeps a `.0` unless its text holds a point or an `e`, as `inf_neg` does (variant_parser.cpp:2027).
 const withFloatPoint = (text: string) => (/^-?inf$|^nan$|[.eE]/.test(text) ? text : `${text}.0`);
 
-/** A FLOAT Variant, with `.0` appended to an integral spelling so it stays a float literal (`:2022-2030`). */
+/**
+ * A FLOAT Variant, with `.0` appended to an integral spelling so it stays a float literal (`:2022-2030`).
+ * @perFrame
+ */
 export function floatLiteral(value: number): string {
   return withFloatPoint(componentLiteral(value));
 }

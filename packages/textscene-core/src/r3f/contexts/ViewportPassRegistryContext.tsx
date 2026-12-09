@@ -19,7 +19,13 @@ import { useFrame } from '@react-three/fiber';
 import * as logger from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { orderViewportPasses, type ViewportPassCycle } from '../../nodes/viewport/passOrder.js';
-import { GateClock, renderingPassIds, type GatedPass, type PassGate } from '../viewportRender/renderGate.js';
+import {
+  GateClock,
+  renderingPassIds,
+  type GatedPass,
+  type GateFrame,
+  type PassGate,
+} from '../viewportRender/renderGate.js';
 import { useOptionalHierarchy } from './HierarchyContext.js';
 import { useTreeOrder, type TreeOrder } from './TreeOrderContext.js';
 import { useSceneAssetsSettled } from '../useSceneAssetsSettled.js';
@@ -232,21 +238,26 @@ export function ViewportPassOrchestrator(): null {
   const gated = useMemo(() => gatedPassesOf(passes), [passes]);
   useEffect(() => clock.prune((id) => passes.has(id)), [clock, passes]);
 
-  useFrame(({ gl }) => {
-    updateTextureAtlases(gl.capabilities.maxTextureSize);
-    const frame = clock.begin(isLoaded);
-    if (order.length === 0) return;
-    withFrameStep(gl, 'SubViewports', () => {
+  const renderPasses = useCallback(
+    (frame: GateFrame) => {
       const rendering = renderingPassIds(gated, frame);
-      for (const id of order) {
+      for (let i = 0; i < order.length; i++) {
+        const id = order[i]!;
         const pass = passes.get(id);
         if (!pass || cycles.has(id)) continue;
         if (pass.gate && !rendering.has(id)) continue;
         pass.render();
         clock.spend(id);
       }
-    });
-    markSampled(clock, passes);
+    },
+    [gated, order, passes, cycles, clock]
+  );
+  useFrame(({ gl }) => {
+    updateTextureAtlases(gl.capabilities.maxTextureSize);
+    const frame = clock.begin(isLoaded);
+    if (order.length === 0) return;
+    withFrameStep(gl, 'SubViewports', renderPasses, frame);
+    passes.forEach(markIfSampled, clock);
   });
 
   return null;
@@ -270,6 +281,6 @@ function gatedPassesOf(passes: ReadonlyMap<string, ViewportPass>): GatedPass[] {
   return gated;
 }
 
-function markSampled(clock: GateClock, passes: ReadonlyMap<string, ViewportPass>): void {
-  for (const [id, { gate }] of passes) if (gate?.isSampled()) clock.mark(id);
+function markIfSampled(this: GateClock, { gate }: ViewportPass, id: string): void {
+  if (gate?.isSampled()) this.mark(id);
 }

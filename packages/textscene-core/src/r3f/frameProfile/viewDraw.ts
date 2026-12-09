@@ -5,7 +5,10 @@ import { countDrawnSurfaces, type DrawnSurfaces } from './drawnSurfaces.js';
 /** Written only by `endViewDraw`, which clears it before each count: view draws never interleave. */
 const drawn: DrawnSurfaces = { objects: 0, primitives: 0 };
 
-/** Closes the view's draw of `scene`. It is never nested in another render, so its list is at depth 0. */
+/**
+ * Closes the view's draw of `scene`. It is never nested in another render, so its list is at depth 0.
+ * @perFrame
+ */
 function endViewDraw(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
   drawn.objects = 0;
   drawn.primitives = 0;
@@ -13,11 +16,19 @@ function endViewDraw(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
   closeViewDraw(renderer, drawn.objects, drawn.primitives);
 }
 
-/** Runs `draw`, the view's draw of `scene` that Godot's monitor counts, such as the root viewport's. */
-export function countViewDraw(renderer: THREE.WebGLRenderer, scene: THREE.Scene, draw: () => void): void {
+/**
+ * Runs `draw`, the view's draw of `scene` that Godot's monitor counts, such as the root viewport's.
+ * @perFrame
+ */
+export function countViewDraw<A>(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  draw: (arg: A) => void,
+  arg?: A
+): void {
   openViewDraw(renderer);
   try {
-    draw();
+    draw(arg as A);
     endViewDraw(renderer, scene);
   } catch (error) {
     closeViewDraw(renderer, 0, 0);

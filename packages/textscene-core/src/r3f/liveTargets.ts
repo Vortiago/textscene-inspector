@@ -108,7 +108,10 @@ function freeUnheldCopies(live: LiveTarget): void {
   }
 }
 
-/** Counts a draw of `texture`. A target's pass calls it after each render. */
+/**
+ * Counts a draw of `texture`. A target's pass calls it after each render.
+ * @perFrame
+ */
 export function noteLiveTargetDrawn(texture: THREE.Texture): void {
   liveTargetOf(texture).draws++;
 }
@@ -116,13 +119,17 @@ export function noteLiveTargetDrawn(texture: THREE.Texture): void {
 /**
  * How many times the pass has drawn `texture`. A reader that copies the target once, as a sky bake
  * does, waits for the first draw and copies again on each later one.
+ * @perFrame
  */
 export function liveTargetDrawCount(texture: THREE.Texture): number {
   const live = liveTargetOf(texture);
   return (live.root ?? live).draws;
 }
 
-/** Whether a pass redraws `texture`, so a reader that samples it differently needs its own copy. */
+/**
+ * Whether a pass redraws `texture`, so a reader that samples it differently needs its own copy.
+ * @perFrame
+ */
 export function isLiveTarget(texture: THREE.Texture): boolean {
   return texture.isRenderTargetTexture === true && liveTargetOf(texture).publishers > 0;
 }
@@ -138,6 +145,7 @@ export function unrenderedTexel(texture: THREE.Texture): readonly [number, numbe
 /**
  * The bytes Godot's image of a live target holds now, bottom row first, read back from its
  * renderer. Undefined for a texture no renderer publishes. A GPU readback, so only a rebuild that copies the target reads it.
+ * @perFrame
  */
 export function liveTargetPixels(texture: THREE.Texture): ImagePixels | undefined {
   const { renderer, publishers, isTransparent } = liveTargetOf(texture);
@@ -152,7 +160,10 @@ function dropAlpha(data: Uint8Array | Uint8ClampedArray): void {
   for (let alpha = 3; alpha < data.length; alpha += 4) data[alpha] = 255;
 }
 
-/** Whether any copy of `texture` is live, so its pass has a copy to refill after a render. */
+/**
+ * Whether any copy of `texture` is live, so its pass has a copy to refill after a render.
+ * @perFrame
+ */
 export function hasLiveCopies(texture: THREE.Texture): boolean {
   return liveTargetOf(texture).copies.size > 0;
 }
@@ -174,9 +185,10 @@ export function hasHeldCopies(texture: THREE.Texture): boolean {
  * pass calls it after each render, inside its own offscreen draw. A copy no reader holds comes from
  * a render React discarded, or from a reader that has not committed yet and holds it before the next
  * render.
+ * @perFrame
  */
 export function refillLiveCopies(texture: THREE.Texture, gl: THREE.WebGLRenderer): void {
-  fillCopies(texture, gl, (copy) => isHeld(copy.texture));
+  fillHeldCopies(texture, gl);
 }
 
 /** Fills `copy` of `source` now, for a reader that samples it before the target's next render. */
@@ -185,17 +197,19 @@ function fillLiveCopy(source: THREE.Texture, copy: THREE.Texture, gl: THREE.WebG
   if (live) drawOffscreen(gl, () => live.fill(gl));
 }
 
-/** Fills the copies `isFilled` picks, at every depth. The caller draws offscreen. */
-function fillCopies(
-  texture: THREE.Texture,
-  gl: THREE.WebGLRenderer,
-  isFilled: (copy: LiveCopy) => boolean
-): void {
-  for (const copy of liveTargetOf(texture).copies) {
-    if (!isFilled(copy)) continue;
-    copy.fill(gl);
-    fillCopies(copy.texture, gl, isFilled);
-  }
+/**
+ * Fills the copies a reader holds, at every depth. The caller draws offscreen.
+ * @perFrame
+ */
+function fillHeldCopies(texture: THREE.Texture, gl: THREE.WebGLRenderer): void {
+  liveTargetOf(texture).copies.forEach(fillHeldCopy, gl);
+}
+
+/** @perFrame */
+function fillHeldCopy(this: THREE.WebGLRenderer, copy: LiveCopy): void {
+  if (!isHeld(copy.texture)) return;
+  copy.fill(this);
+  fillHeldCopies(copy.texture, this);
 }
 
 /**

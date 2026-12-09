@@ -92,7 +92,10 @@ const frame = {
 };
 const targetSize = new THREE.Vector2();
 
-/** The data of the canvas `drawn.canvas` names, with `colors` and `lights`, written once per render. */
+/**
+ * The data of the canvas `drawn.canvas` names, with `colors` and `lights`, written once per render.
+ * @perFrame
+ */
 export function canvasDataOf(
   gl: THREE.WebGLRenderer,
   drawn: CanvasItemFrame,
@@ -134,7 +137,10 @@ function newWrittenBlock(blocks: WrittenBlock[]): WrittenBlock {
   return written;
 }
 
-/** Whether a draw that reads `lights` can bind `written`: an unlit draw reads no light member. */
+/**
+ * Whether a draw that reads `lights` can bind `written`: an unlit draw reads no light member.
+ * @perFrame
+ */
 function readsSameLights(written: WrittenBlock, lights: CanvasLightsFrame | null): boolean {
   if (!lights) return true;
   const held = written.lights;
@@ -145,6 +151,7 @@ function readsSameLights(written: WrittenBlock, lights: CanvasLightsFrame | null
   );
 }
 
+/** @perFrame */
 export function sameColors(a: CanvasColors, b: CanvasColors): boolean {
   return a.usesLinearColors === b.usesLinearColors && rgbaEquals(a.canvasModulate, b.canvasModulate);
 }

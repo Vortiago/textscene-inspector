@@ -9,6 +9,7 @@ export interface Binding<Scene> {
 /**
  * Writes each value of `uniforms` that `table` names, from `scene`. A template stage may read none.
  * @canonical write a template's uniforms from a binding table
+ * @perFrame
  */
 export function writeBindings<Scene>(
   table: readonly Binding<Scene>[],

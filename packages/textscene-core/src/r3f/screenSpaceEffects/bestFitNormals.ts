@@ -50,15 +50,30 @@ void main() {
 }
 `;
 
-/** Draws `best_fit_normal.glsl` as a fragment pass: a hand-path frame may have no nodes handler. */
+/**
+ * Draws `best_fit_normal.glsl` as a fragment pass: a hand-path frame may have no nodes handler.
+ * @notPerFrame it draws the table once for each renderer
+ */
 function drawTable(renderer: THREE.WebGLRenderer, table: THREE.WebGLRenderTarget): void {
   const pass = fullScreenPass('BestFitNormals', TABLE_FRAGMENT, {});
   drawOffscreen(renderer, () => drawFullScreen(renderer, pass, table));
   pass.dispose();
 }
 
-/** Shows `renderer`'s table in the slot every encoder reads, drawing it on the first call. */
+/**
+ * Shows `renderer`'s table in the slot every encoder reads, drawing it on the first call.
+ * @perFrame
+ */
 export function showBestFitNormals(renderer: THREE.WebGLRenderer): void {
-  const table = filledBestFitNormalsTable(renderer, (target) => drawTable(renderer, target));
+  tableRenderer = renderer;
+  const table = filledBestFitNormalsTable(renderer, drawTableOfRenderer);
+  tableRenderer = null;
   showInSlot(renderer, bestFitNormalsSlot, table);
+}
+
+/** Written only by `showBestFitNormals`, which clears it. */
+let tableRenderer: THREE.WebGLRenderer | null = null;
+
+function drawTableOfRenderer(table: THREE.WebGLRenderTarget): void {
+  drawTable(tableRenderer!, table);
 }

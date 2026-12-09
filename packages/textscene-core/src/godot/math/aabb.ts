@@ -11,7 +11,10 @@ export interface Aabb {
   size: AabbCorner;
 }
 
-/** `AABB::has_surface` (`core/math/aabb.h:53-55`): whether any side of a box of this size is positive. */
+/**
+ * `AABB::has_surface` (`core/math/aabb.h:53-55`): whether any side of a box of this size is positive.
+ * @perFrame
+ */
 export function hasSurface(size: AabbCorner): boolean {
   return size.x > 0 || size.y > 0 || size.z > 0;
 }

@@ -91,6 +91,9 @@ export function areaLightViewAxis(
 
 const scratchFacing = new THREE.Vector3();
 
+/** The lights and camera of the write under way. Written only by `writeAreaLightUniforms`. */
+const pass = { slotted: [] as readonly THREE.RectAreaLight[], camera: new THREE.Camera() };
+
 /**
  * Godot's direction (4.7.2: `light_storage.cpp:1068`), the radius it inverts into `inv_radius`
  * (`:1060-1061`), its `specular_amount` (`:1056`) and its texture's place in the atlas
@@ -121,11 +124,18 @@ function writeLight(
  * Writes the slotted lights among `lights`, their shadows' terms too, for a render through
  * `camera`. A light without a falloff keeps its slot and its facing, and leaves its falloff entries
  * as they were.
+ * @perFrame
  */
 export function writeAreaLightUniforms(lights: readonly SceneLight[], camera: THREE.Camera): void {
   const slotted = slottedLights(lights, camera).area;
-  arrays.write(slotted.length, (set) =>
-    slotted.forEach((light, index) => writeLight(set, index, light, camera))
-  );
+  pass.slotted = slotted;
+  pass.camera = camera;
+  arrays.write(slotted.length, writeLights);
   writeAreaLightShadowUniforms(slotted, camera);
+}
+
+/** @perFrame */
+function writeLights(set: LightArrays<AreaLightUniform>): void {
+  const { slotted, camera } = pass;
+  for (let index = 0; index < slotted.length; index++) writeLight(set, index, slotted[index]!, camera);
 }

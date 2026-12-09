@@ -23,7 +23,10 @@ import { useViewportDescription } from '../viewportRender/viewportDescriptionCon
 
 const probesOfScenes = new SceneHolding((scene, renderer) => new SceneProbes(renderer, scene));
 
-/** The probes a translated surface of `scene` reads in this render, or none. */
+/**
+ * The probes a translated surface of `scene` reads in this render, or none.
+ * @perFrame
+ */
 export function sceneReflectionProbes(scene: THREE.Scene): ReflectionProbes | undefined {
   return probesOfScenes.of(scene)?.shownToTranslated();
 }

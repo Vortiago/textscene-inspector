@@ -26,6 +26,7 @@ interface Chained {
 export const unsignedNode = (value: number) => scalarNode('uint', value);
 export const intNode = (value: number) => scalarNode('int', value);
 
+/** @perFrame */
 export const chained = (node: Node) => node as unknown as Chained;
 
 /** The swizzles of a vector node, which three's types leave out of `Node`. */

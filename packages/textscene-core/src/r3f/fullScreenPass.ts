@@ -48,6 +48,7 @@ const triangleFor = perObject<THREE.WebGLRenderer, THREE.Mesh>(() => {
  * A pass that overwrites its target with `fragmentShader`, reading `uniforms`.
  *
  * @canonical A full-screen pass
+ * @perFrame
  */
 export function fullScreenPass(
   name: string,
@@ -134,6 +135,7 @@ export function fullScreenDepthPass(
  * the drawing buffer.
  *
  * @canonical A full-screen pass
+ * @perFrame
  */
 export function drawFullScreen(
   renderer: THREE.WebGLRenderer,
@@ -145,7 +147,10 @@ export function drawFullScreen(
   drawCovering(quadFor(renderer), renderer, pass, target, layer, mip);
 }
 
-/** `drawFullScreen` over one covering triangle, as `tonemap.glsl:15-25` draws. Null is the drawing buffer. */
+/**
+ * `drawFullScreen` over one covering triangle, as `tonemap.glsl:15-25` draws. Null is the drawing buffer.
+ * @perFrame
+ */
 export function drawFullScreenTriangle(
   renderer: THREE.WebGLRenderer,
   pass: THREE.ShaderMaterial,
@@ -154,6 +159,7 @@ export function drawFullScreenTriangle(
   drawCovering(triangleFor(renderer), renderer, pass, target);
 }
 
+/** @perFrame */
 function drawCovering(
   mesh: THREE.Mesh,
   renderer: THREE.WebGLRenderer,

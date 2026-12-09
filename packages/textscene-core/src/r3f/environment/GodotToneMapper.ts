@@ -115,6 +115,9 @@ class GlowPyramid {
   private topLevel: number;
   /** The composite's size uniform, which `setSize` writes. Null under the Linear upscale mode. */
   private readonly textureSize: THREE.Vector2 | null;
+  /** The frame `blurLevels` blurs. Written only by `build`, and read inside that call. */
+  private blurRenderer!: THREE.WebGLRenderer;
+  private blurInput!: THREE.WebGLRenderTarget;
 
   /** Binds each gathered level's sampler in `compositeUniforms`, and rebinds it on every resize. */
   constructor(
@@ -164,16 +167,24 @@ class GlowPyramid {
     this.rebindLevels();
   }
 
-  /** Blurs the frame into level 0 and each level into the next (`renderer_scene_render_rd.cpp:603-613`). */
+  /**
+   * Blurs the frame into level 0 and each level into the next (`renderer_scene_render_rd.cpp:603-613`).
+   * @perFrame
+   */
   build(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget): void {
-    drawOffscreen(renderer, () => {
-      for (let level = 0; level <= this.topLevel; level++) {
-        const source = level === 0 ? inputBuffer : this.levelTargets[level - 1]!;
-        const blur = level === 0 ? this.firstBlur : this.laterBlur;
-        blur.draw(renderer, source, this.horizontalTargets[level]!, this.levelTargets[level]!);
-      }
-    });
+    this.blurRenderer = renderer;
+    this.blurInput = inputBuffer;
+    drawOffscreen(renderer, this.blurLevels);
   }
+
+  /** @perFrame */
+  private readonly blurLevels = (): void => {
+    for (let level = 0; level <= this.topLevel; level++) {
+      const source = level === 0 ? this.blurInput : this.levelTargets[level - 1]!;
+      const blur = level === 0 ? this.firstBlur : this.laterBlur;
+      blur.draw(this.blurRenderer, source, this.horizontalTargets[level]!, this.levelTargets[level]!);
+    }
+  };
 
   dispose(): void {
     for (const target of [...this.levelTargets, ...this.horizontalTargets]) {

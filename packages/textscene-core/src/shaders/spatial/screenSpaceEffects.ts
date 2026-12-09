@@ -41,6 +41,7 @@ export const SCREEN_SPACE_BINDINGS: readonly Binding<{ readonly screenSpaceEffec
 
 const BLACK = (): THREE.Texture => placeholderOf('texture2D');
 
+/** @perFrame */
 export function bindScreenSpaceBuffers(
   textures: ReadonlyMap<string, TextureNode>,
   effects: ScreenSpaceEffects | undefined

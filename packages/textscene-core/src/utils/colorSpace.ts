@@ -61,7 +61,10 @@ export function linearColorToSRGBF32(color: Rgba): Rgba {
   };
 }
 
-/** `sRGBChannelToLinear` over an RGB triple. */
+/**
+ * `sRGBChannelToLinear` over an RGB triple.
+ * @perFrame
+ */
 export function sRGBToLinearRGB(r: number, g: number, b: number): [number, number, number] {
   return [sRGBChannelToLinear(r), sRGBChannelToLinear(g), sRGBChannelToLinear(b)];
 }

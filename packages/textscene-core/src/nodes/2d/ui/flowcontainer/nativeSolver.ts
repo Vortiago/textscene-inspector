@@ -24,16 +24,13 @@ import {
 import { fitChildInRect, hasFlag, isSortableControl } from '../shared/fitChildInRect';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { ContainerAlignment } from '../../../../godot/scene/container';
-import { DEFAULT_SIZE_FLAGS, SizeFlags } from '../../../../godot/scene/control';
+import { DEFAULT_SIZE_FLAGS, DEFAULT_STRETCH_RATIO, SizeFlags } from '../../../../godot/scene/control';
 
 // FlowContainer::LastWrapAlignmentMode (flow_container.h:44-49).
 const LAST_WRAP_ALIGNMENT_INHERIT = 0;
 const LAST_WRAP_ALIGNMENT_BEGIN = 1;
 const LAST_WRAP_ALIGNMENT_CENTER = 2;
 const LAST_WRAP_ALIGNMENT_END = 3;
-
-// Control's stretch-ratio default (control.cpp:1868-1878, "1.0").
-const DEFAULT_STRETCH_RATIO = 1;
 
 function props(n: SolveNode): FlowContainerProperties {
   return n.node.properties as FlowContainerProperties;

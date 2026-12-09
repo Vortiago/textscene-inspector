@@ -181,7 +181,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
   };
   return {
     parameters: program.parameters,
-    bindScreenTexture: (texture) => screenTextures.forEach((binding) => binding.bind(texture)),
+    bindScreenTexture: (texture) => screenTextures.forEach((binding) => binding.bindTexture(texture)),
     draw: (variant) => drawIn(draws, variant),
     untexturedDraw: (variant) => drawIn(untexturedDraws, variant),
   };
@@ -198,7 +198,10 @@ const PACKED_SPECIALISATION = 'pso_sc_packed_0';
 /** Bit 0 of `sc_packed_0`, beside `use_msdf` and `use_lcd` (`canvas_uniforms_inc.glsl:94`). */
 const USE_LIGHTING_BIT = 1;
 
-/** Folds `specialisation` into `draw`'s programs, which emit their stages again for a new value. */
+/**
+ * Folds `specialisation` into `draw`'s programs, which emit their stages again for a new value.
+ * @perFrame
+ */
 export function specialiseCanvasDraw(draw: CanvasDraw, { useLighting }: CanvasSpecialisation): void {
   const packed = draw.specialisations.get(PACKED_SPECIALISATION);
   if (!packed)

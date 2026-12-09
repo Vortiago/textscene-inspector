@@ -21,8 +21,8 @@ export type PositionalLight = THREE.PointLight | THREE.SpotLight | AreaShadowLig
 /** The cube three renders an omni light's shadow into. */
 type ShadowMap = NonNullable<THREE.LightShadow['map']>;
 
-/** Written only by `ViewportShadowAtlas.bind`. Cleared for a shadow when its atlas is disposed. */
-// eslint-disable-next-line no-restricted-syntax -- ViewportShadowAtlas.bind writes an entry from outside, and dispose deletes it
+/** Written only by `ViewportShadowAtlas.bindShadow`. Cleared for a shadow when its atlas is disposed. */
+// eslint-disable-next-line no-restricted-syntax -- ViewportShadowAtlas.bindShadow writes an entry from outside, and dispose deletes it
 const boundAtlas = new WeakMap<THREE.LightShadow, ViewportShadowAtlas>();
 
 export class ViewportShadowAtlas {
@@ -55,7 +55,7 @@ export class ViewportShadowAtlas {
    * Gives an omni light's shadow the cube it rendered last for this viewport, and parks the cube it
    * holds for the viewport that rendered it before. A cube made before any viewport bound it stays.
    */
-  bind(shadow: THREE.LightShadow): void {
+  bindShadow(shadow: THREE.LightShadow): void {
     const current = boundAtlas.get(shadow);
     if (current === this) return;
     if (current) {
@@ -108,8 +108,21 @@ export class ViewportShadowAtlas {
   }
 }
 
-/** A loop, not a set of the shadows: the fit retains on every render. */
+/**
+ * A loop, not a set of the shadows: the fit retains on every render.
+ * @perFrame
+ */
 function isShadowOfAny(lights: ReadonlySet<PositionalLight>, shadow: THREE.LightShadow): boolean {
-  for (const light of lights) if (light.shadow === shadow) return true;
-  return false;
+  shadowSearch.shadow = shadow;
+  shadowSearch.isFound = false;
+  lights.forEach(findShadow, shadowSearch);
+  return shadowSearch.isFound;
+}
+
+/** Written only by `isShadowOfAny`. A set has no early exit, so each light is checked. */
+const shadowSearch = { shadow: null as THREE.LightShadow | null, isFound: false };
+
+/** @perFrame */
+function findShadow(this: typeof shadowSearch, light: PositionalLight): void {
+  if (light.shadow === this.shadow) this.isFound = true;
 }

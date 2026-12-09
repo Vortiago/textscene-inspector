@@ -96,12 +96,20 @@ export function stringArgument(value: CallArgument, name: string, position: numb
   throw cannotConvert(name, position, variantTypeName(cast.type) ?? 'Nil', 'String');
 }
 
-/** A property's setter or getter takes values only, so a node argument is refused before the call. */
+/**
+ * A property's setter or getter takes values only, so a node argument is refused before the call.
+ * @perFrame
+ */
 export function valueArguments(args: readonly CallArgument[], name: string): SceneValue[] {
-  return args.map((arg, index) => {
-    if (!isNodeHandle(arg)) return arg;
-    throw new Error(`${name}: expected a value for argument ${index + 1}, got the node at ${arg.path}`);
-  });
+  const values: SceneValue[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!;
+    if (isNodeHandle(arg)) {
+      throw new Error(`${name}: expected a value for argument ${index + 1}, got the node at ${arg.path}`);
+    }
+    values.push(arg);
+  }
+  return values;
 }
 
 // A bound Object takes a node or null, and refuses a value of any other type (measured in Godot 4.6.3).

@@ -11,7 +11,10 @@ import type { Vector2, Vector3 } from './vector.js';
 // each global lookup costs about 160 ns, 30 times the call, and an unwrap makes millions of calls.
 const { fround } = Math;
 
-/** The value a `real_t` field holds after `value` is assigned to it. */
+/**
+ * The value a `real_t` field holds after `value` is assigned to it.
+ * @perFrame
+ */
 export function storedReal(value: number): number {
   return fround(value);
 }
@@ -21,7 +24,10 @@ export function storedVector2(value: Vector2): Vector2 {
   return { x: storedReal(value.x), y: storedReal(value.y) };
 }
 
-/** The vector a `Vector3` field holds after `value` is assigned to it. */
+/**
+ * The vector a `Vector3` field holds after `value` is assigned to it.
+ * @perFrame
+ */
 export function storedVector3(value: Vector3): Vector3 {
   return { x: storedReal(value.x), y: storedReal(value.y), z: storedReal(value.z) };
 }
@@ -58,6 +64,7 @@ const NORMAL_REAL_FIRST_DIGITS = 6;
 /**
  * The shortest decimal text that reads back as the same `real_t`, for a message that names a
  * stored value: `0.99`, not the `0.9900000095367432` a double prints.
+ * @perFrame
  */
 export function formatReal(value: number): string {
   if (Number.isNaN(value)) return 'nan';

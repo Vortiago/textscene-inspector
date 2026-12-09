@@ -17,7 +17,7 @@ import {
   type DirectionalShadowFade,
 } from '../../godot/rendering/lights/directionalShadow.js';
 import {
-  directionalShadowBoxFitter,
+  DirectionalShadowBoxFitter,
   viewSlice,
   type DirectionalShadowBox,
   type DirectionalShadowFitInput,
@@ -67,7 +67,10 @@ export interface DirectionalShadowSplits {
   zRanges: number[];
 }
 
-/** Null when a split gets no finite box. The caller then leaves the light's shadow as it is. */
+/**
+ * Null when a split gets no finite box. The caller then leaves the light's shadow as it is.
+ * @perFrame
+ */
 export function fitDirectionalShadowSplits(
   input: DirectionalShadowSplitFitInput
 ): DirectionalShadowSplits | null {
@@ -75,37 +78,53 @@ export function fitDirectionalShadowSplits(
   const { splitCount } = declaration;
   const blends = blendsSplits(splitCount, declaration.blendSplits);
   const distances = directionalShadowSplitDistances(viewSlice(input), splitCount, declaration.splitOffsets);
-  const fitSplit = directionalShadowBoxFitter({
-    ...input,
+  const fitter = new DirectionalShadowBoxFitter({
+    camera: input.camera,
+    lightPosition: input.lightPosition,
+    targetPosition: input.targetPosition,
+    up: input.up,
+    declaration,
     shadowMapSize: directionalShadowSplitTextureSize(splitCount, input.lightRect),
   });
 
   const boxes: DirectionalShadowBox[] = [];
   for (let split = 0; split < splitCount; split++) {
-    const box = fitSplit(directionalShadowSplitRange(distances, split, blends));
+    const box = fitter.fit(directionalShadowSplitRange(distances, split, blends));
     if (!box) return null;
     boxes.push(box);
   }
 
   const lastSplit = splitCount - 1;
-  const slots = directionalShadowSplitEnds(distances, splitCount).map((splitEnd, slot): SplitSlot => {
+  const splitEnds = directionalShadowSplitEnds(distances, splitCount);
+  const slots: SplitSlot[] = [];
+  const rangeBegins: number[] = [];
+  const depthBiases: number[] = [];
+  const godotRangeBegins: number[] = [];
+  const zRanges: number[] = [];
+  for (let slot = 0; slot < splitEnds.length; slot++) {
     const box = boxes[Math.min(slot, lastSplit)]!;
-    const blendStart = blends && slot < lastSplit ? directionalShadowBlendStart(splitEnd) : NO_BLEND;
-    return [splitEnd, box.bias, box.normalBias, blendStart];
-  });
-  const slotBoxes = slots.map((_, slot) => boxes[Math.min(slot, lastSplit)]!);
+    const blendStart = blends && slot < lastSplit ? directionalShadowBlendStart(splitEnds[slot]!) : NO_BLEND;
+    slots.push([splitEnds[slot]!, box.bias, box.normalBias, blendStart]);
+    rangeBegins.push(box.rangeBegin - godotDepthBias(box));
+    depthBiases.push(godotDepthBias(box));
+    godotRangeBegins.push(box.rangeBegin);
+    zRanges.push(box.zRange);
+  }
   return {
     boxes,
     fade: directionalShadowFade(distances[splitCount]!, declaration.fadeStart),
     slots,
-    rangeBegins: slotBoxes.map((box) => box.rangeBegin - godotDepthBias(box)),
-    depthBiases: slotBoxes.map(godotDepthBias),
-    godotRangeBegins: slotBoxes.map((box) => box.rangeBegin),
-    zRanges: slotBoxes.map((box) => box.zRange),
+    rangeBegins,
+    depthBiases,
+    godotRangeBegins,
+    zRanges,
   };
 }
 
-/** The box's bias is negated into its own normalised depth, so its depth range gives Godot's back. */
+/**
+ * The box's bias is negated into its own normalised depth, so its depth range gives Godot's back.
+ * @perFrame
+ */
 function godotDepthBias(box: DirectionalShadowBox): number {
   return -box.bias * (box.far - box.near);
 }

@@ -10,13 +10,12 @@ import { colorOr } from '../../../utils/colorParser';
 import { floatOr, intOr, vec2Or, vec2iOr } from '../../../parser/valueParsers';
 import type { LabelSettingsResource, StackedOutline, StackedShadow } from './types';
 import type { Rgba } from '../../../godot/math/math';
+import { DEFAULT_FONT_SIZE } from '../../../godot/scene/theme';
 
 /** `label_settings.h:59,62`: both colour fields' default. */
 const DEFAULT_WHITE: Rgba = { r: 1, g: 1, b: 1, a: 1 };
 /** `label_settings.h:65`: transparent, so a Label draws no shadow until this is set. */
 const DEFAULT_TRANSPARENT: Rgba = { r: 0, g: 0, b: 0, a: 0 };
-/** `Font::DEFAULT_FONT_SIZE` (`core/io/resource.h`'s font default, mirrored at `label_settings.h:58`). */
-const DEFAULT_FONT_SIZE = 16;
 /** `core/math/color.h:251`: `Color()` is opaque black, the default colour of a stacked element. */
 const DEFAULT_BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
 /** `label_settings.h:66` and `:48`: the shadow and each stacked shadow default to `(1, 1)`. */

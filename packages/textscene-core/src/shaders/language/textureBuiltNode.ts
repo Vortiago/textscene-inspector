@@ -5,6 +5,7 @@ import { Node as TslNode, NodeUpdateType, type Node, type NodeFrame } from 'thre
  * @canonical Rebuild the program when the bound texture needs another one.
  */
 export abstract class TextureBuiltNode<Key extends string | boolean> extends TslNode {
+  // eslint-disable-next-line no-restricted-syntax -- each draw may bind a texture that needs another program
   override updateType = NodeUpdateType.RENDER;
   /** Written only by `setup`: the key three built the program from. */
   private builtKey: Key | undefined;

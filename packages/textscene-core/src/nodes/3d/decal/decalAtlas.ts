@@ -28,6 +28,7 @@ export const {
   update: updateDecalAtlas,
 } = atlas;
 
+/** @perFrame */
 export function setDecalAtlasFilter({ magFilter, minFilter, anisotropy }: TextureFilterState): void {
   const atlasTexture = decalAtlasTexture();
   if (
@@ -72,7 +73,10 @@ let projectorViewFilter: TextureFilterState | undefined;
 const samplesBy = (texture: THREE.Texture, { magFilter, minFilter, anisotropy }: TextureFilterState) =>
   texture.magFilter === magFilter && texture.minFilter === minFilter && texture.anisotropy === anisotropy;
 
-/** The decal atlas sampled by `filter`: `light_projector_sampler` (`render_forward_clustered.cpp:3461`). */
+/**
+ * The decal atlas sampled by `filter`: `light_projector_sampler` (`render_forward_clustered.cpp:3461`).
+ * @perFrame
+ */
 export function lightProjectorAtlasView(filter: TextureFilterState): THREE.Texture {
   const atlasTexture = decalAtlasTexture();
   if (samplesBy(atlasTexture, filter)) return atlasTexture;

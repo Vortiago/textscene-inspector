@@ -23,7 +23,10 @@ const borderSizes = (borderSize: number) => new THREE.Vector2((1 - borderSize) /
 
 const downsamplerFor = onlyPassFor('effects/octmap_downsampler.glsl');
 
-/** Draws the downsample of `source` into `target`, `size` wide (`copy_effects.cpp:1145-1160`). */
+/**
+ * Draws the downsample of `source` into `target`, `size` wide (`copy_effects.cpp:1145-1160`).
+ * @perFrame
+ */
 export function drawDownsample(
   gl: THREE.WebGLRenderer,
   source: THREE.Texture,
@@ -88,7 +91,10 @@ export function roughnessValues({
 /** `copy_effects.cpp:1356`: Godot caps the sample count at 64. */
 const MOST_GGX_SAMPLES = 64;
 
-/** Draws a roughness layer into `layer` and `mip` of `target`: its samples, then the layer from them. */
+/**
+ * Draws a roughness layer into `layer` and `mip` of `target`: its samples, then the layer from them.
+ * @notPerFrame a sky bakes its radiance when it changes
+ */
 export function drawRoughness(
   gl: THREE.WebGLRenderer,
   roughnessLayer: RoughnessLayer,

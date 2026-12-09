@@ -15,12 +15,18 @@ export interface Rect2 {
 /** The empty rect at the origin. Shared, so a caller must not write to it. */
 export const ZERO_RECT: Rect2 = Object.freeze({ x: 0, y: 0, w: 0, h: 0 });
 
-/** `Rect2::intersects` without borders (`rect2.h:54-89`): rects that only touch miss. */
+/**
+ * `Rect2::intersects` without borders (`rect2.h:54-89`): rects that only touch miss.
+ * @perFrame
+ */
 export function rect2Intersects(a: Rect2, b: Rect2): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-/** `Rect2::intersects` with borders (`rect2.h:60-72`): rects that only touch meet. */
+/**
+ * `Rect2::intersects` with borders (`rect2.h:60-72`): rects that only touch meet.
+ * @perFrame
+ */
 export function rect2Touches(a: Rect2, b: Rect2): boolean {
   return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 }
@@ -33,7 +39,10 @@ export function rect2Intersection(a: Rect2, b: Rect2): Rect2 {
   return { x, y, w: Math.min(a.x + a.w, b.x + b.w) - x, h: Math.min(a.y + a.h, b.y + b.h) - y };
 }
 
-/** Writes each value that differs into `out`, and each zero so a -0 lands: storing a fraction boxes it. */
+/**
+ * Writes each value that differs into `out`, and each zero so a -0 lands: storing a fraction boxes it.
+ * @perFrame
+ */
 export function rect2SetInto(out: Rect2, x: number, y: number, w: number, h: number): Rect2 {
   if (out.x !== x || x === 0) out.x = x;
   if (out.y !== y || y === 0) out.y = y;
@@ -42,12 +51,18 @@ export function rect2SetInto(out: Rect2, x: number, y: number, w: number, h: num
   return out;
 }
 
-/** `Rect2::merge` (`rect2.h:165-180`): the smallest rect that holds both. */
+/**
+ * `Rect2::merge` (`rect2.h:165-180`): the smallest rect that holds both.
+ * @perFrame
+ */
 export function rect2Merge(a: Rect2, b: Rect2): Rect2 {
   return rect2MergeInto({ x: 0, y: 0, w: 0, h: 0 }, a, b);
 }
 
-/** {@link rect2Merge} written into `out`, which may be `a` or `b`. */
+/**
+ * {@link rect2Merge} written into `out`, which may be `a` or `b`.
+ * @perFrame
+ */
 export function rect2MergeInto(out: Rect2, a: Rect2, b: Rect2): Rect2 {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
@@ -59,7 +74,10 @@ export function rect2MergeInto(out: Rect2, a: Rect2, b: Rect2): Rect2 {
   return out;
 }
 
-/** `Rect2::grow` (`rect2.h:212-225`): each edge moved out by `amount`. */
+/**
+ * `Rect2::grow` (`rect2.h:212-225`): each edge moved out by `amount`.
+ * @perFrame
+ */
 export function rect2Grow(r: Rect2, amount: number): Rect2 {
   return { x: r.x - amount, y: r.y - amount, w: r.w + amount * 2, h: r.h + amount * 2 };
 }

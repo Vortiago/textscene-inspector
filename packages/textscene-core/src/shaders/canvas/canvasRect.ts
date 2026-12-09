@@ -28,7 +28,10 @@ export interface CanvasRectCommand {
   readonly flags: number;
 }
 
-/** `canvas_item_add_texture_rect_region` (`renderer_canvas_cull.cpp:1624`): a negative size flips. */
+/**
+ * `canvas_item_add_texture_rect_region` (`renderer_canvas_cull.cpp:1624`): a negative size flips.
+ * @perFrame
+ */
 export function textureRectRegion(
   rect: Rect2,
   source: Rect2,
@@ -36,17 +39,35 @@ export function textureRectRegion(
   { transpose = false, clipUv = false } = {}
 ): CanvasRectCommand {
   let flags: number = CANVAS_RECT.REGION;
-  const size = { w: rect.w, h: rect.h };
-  const sourceSize = { w: source.w, h: source.h };
-  if (size.w < 0) [flags, size.w] = [flags | CANVAS_RECT.FLIP_H, -size.w];
-  if (sourceSize.w < 0) [flags, sourceSize.w] = [flags ^ CANVAS_RECT.FLIP_H, -sourceSize.w];
-  if (size.h < 0) [flags, size.h] = [flags | CANVAS_RECT.FLIP_V, -size.h];
-  if (sourceSize.h < 0) [flags, sourceSize.h] = [flags ^ CANVAS_RECT.FLIP_V, -sourceSize.h];
-  if (transpose) [flags, size.w, size.h] = [flags | CANVAS_RECT.TRANSPOSE, size.h, size.w];
+  let { w, h } = rect;
+  let sourceW = source.w;
+  let sourceH = source.h;
+  if (w < 0) {
+    flags |= CANVAS_RECT.FLIP_H;
+    w = -w;
+  }
+  if (sourceW < 0) {
+    flags ^= CANVAS_RECT.FLIP_H;
+    sourceW = -sourceW;
+  }
+  if (h < 0) {
+    flags |= CANVAS_RECT.FLIP_V;
+    h = -h;
+  }
+  if (sourceH < 0) {
+    flags ^= CANVAS_RECT.FLIP_V;
+    sourceH = -sourceH;
+  }
+  if (transpose) {
+    flags |= CANVAS_RECT.TRANSPOSE;
+    const width = w;
+    w = h;
+    h = width;
+  }
   if (clipUv) flags |= CANVAS_RECT.CLIP_UV;
   return {
-    rect: { x: rect.x, y: rect.y, ...size },
-    source: { x: source.x, y: source.y, ...sourceSize },
+    rect: { x: rect.x, y: rect.y, w, h },
+    source: { x: source.x, y: source.y, w: sourceW, h: sourceH },
     modulate,
     flags,
   };
@@ -74,7 +95,10 @@ export function rectInstanceData(
   return record.bytes;
 }
 
-/** Writes the rect members of `record`: the caller owns its world and instance uniforms, and reuses it. */
+/**
+ * Writes the rect members of `record`: the caller owns its world and instance uniforms, and reuses it.
+ * @perFrame
+ */
 export function writeRectInstance(
   { floats, words }: InstanceRecord,
   command: CanvasRectCommand,
@@ -137,6 +161,7 @@ const QUAD_FLOAT_ATTRIBUTES = 6;
 /**
  * The geometry of a batch of rects or nine-patches: one instance for each record.
  * @canonical The instanced geometry of a canvas quad batch
+ * @perFrame
  */
 export function quadBatchGeometry(records: readonly ArrayBuffer[]): THREE.InstancedBufferGeometry {
   return instanceBatchGeometry(records, QUAD_FLOAT_ATTRIBUTES, QUAD_INDICES);

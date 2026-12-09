@@ -27,6 +27,7 @@ export type DrawWords = (object: THREE.Object3D, frame: NodeFrame) => Uint32Arra
 
 /** Each fetch is a clone that keeps the class and the shared writes, and reads the store node's texture. */
 class RowsNode extends ShaderUvTextureNode {
+  // eslint-disable-next-line no-restricted-syntax -- each draw writes the rows of its own object
   override updateType = NodeUpdateType.OBJECT;
   /** Written only by `RowStore.writeEachDraw` and `readEachDraw`, once for each region a draw writes. */
   drawWrites: ((frame: NodeFrame) => void)[] = [];
@@ -42,7 +43,7 @@ class RowsNode extends ShaderUvTextureNode {
   override update(frame: NodeFrame): undefined {
     if (frame.renderId === this.written.renderId) return undefined;
     this.written.renderId = frame.renderId;
-    for (const write of this.drawWrites) write(frame);
+    for (let i = 0; i < this.drawWrites.length; i++) this.drawWrites[i]!(frame);
     return undefined;
   }
 
@@ -181,6 +182,7 @@ export class FrameRowStore extends RowStore {
   }
 }
 
+/** @perFrame */
 function move(region: RowRegion, firstRow: number): void {
   if (region.firstRow === firstRow) return;
   if (!isUniform(region.firstRowNode))

@@ -28,7 +28,10 @@ const REGION_PAD = 6;
 /** Each drawable's world box, reused every frame. Written only by `worldBox`. */
 const worldBoxOf = perObject((_object: Drawable) => new THREE.Box3());
 
-/** The bounds of a drawable object's geometry, its instances included, in world space. */
+/**
+ * The bounds of a drawable object's geometry, its instances included, in world space.
+ * @perFrame
+ */
 export function worldBox(object: Drawable): THREE.Box3 | null {
   const local = drawableLocalBox(object);
   return local.isEmpty() ? null : worldBoxOf(object).copy(local).applyMatrix4(object.matrixWorld);
@@ -37,11 +40,26 @@ export function worldBox(object: Drawable): THREE.Box3 | null {
 const corner = new THREE.Vector3();
 const view = new THREE.Matrix4();
 
+/** The pixel bounds of each group, kept between frames. Written only by `clipRegions`. */
+const bounds: PixelBounds[] = [];
+
+function boundsAt(at: number): PixelBounds {
+  return (bounds[at] ??= { minX: 0, minY: 0, maxX: 0, maxY: 0 });
+}
+
+function resetBounds(into: PixelBounds): void {
+  into.minX = Infinity;
+  into.minY = Infinity;
+  into.maxX = -Infinity;
+  into.maxY = -Infinity;
+}
+
 /**
  * The texel region of each group in `groups`, which are sorted by window and do not overlap: the
  * pixels of the boxes in its window, its owner's included because the mask reads the buffer there,
  * and of the rects of the groups nested in it, which `drawn` holds. A group whose items fall outside
  * the frame answers an empty region.
+ * @perFrame
  */
 export function clipRegions<G extends { window: CanvasGroupWindow }>(
   { keys, boxes }: KeyedScene,
@@ -50,7 +68,7 @@ export function clipRegions<G extends { window: CanvasGroupWindow }>(
   frame: CanvasFrameTarget,
   groups: readonly G[]
 ): TexelRegion[] {
-  const bounds = groups.map(() => ({ minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }));
+  for (let at = 0; at < groups.length; at++) resetBounds(boundsAt(at));
   view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   for (let i = 0; i < boxes.length; i++) {
     const box = boxes[i];
@@ -58,10 +76,13 @@ export function clipRegions<G extends { window: CanvasGroupWindow }>(
     const at = windowIndexAt(groups, keys[i]!);
     if (at >= 0) grow(bounds[at]!, box, frame);
   }
-  groups.forEach((group, at) => {
-    for (const box of drawn.get(group) ?? []) grow(bounds[at]!, box, frame);
-  });
-  return bounds.map((b) => regionOf(b, frame));
+  const regions: TexelRegion[] = [];
+  for (let at = 0; at < groups.length; at++) {
+    const nested = drawn.get(groups[at]!);
+    if (nested) for (let i = 0; i < nested.length; i++) grow(bounds[at]!, nested[i]!, frame);
+    regions.push(regionOf(bounds[at]!, frame));
+  }
+  return regions;
 }
 
 interface PixelBounds {
@@ -71,6 +92,7 @@ interface PixelBounds {
   maxY: number;
 }
 
+/** @perFrame */
 function grow(into: PixelBounds, box: THREE.Box3, frame: CanvasFrameTarget) {
   // An orthographic view: z moves neither pixel axis, so the four corners of the xy face bound the box.
   for (let i = 0; i < 4; i++) {
@@ -84,6 +106,7 @@ function grow(into: PixelBounds, box: THREE.Box3, frame: CanvasFrameTarget) {
   }
 }
 
+/** @perFrame */
 function regionOf(b: PixelBounds, { width, height }: CanvasFrameTarget): TexelRegion {
   if (b.minX > b.maxX) return { x: 0, y: 0, width: 0, height: 0 };
   const left = Math.max(0, Math.floor(b.minX) - REGION_PAD);

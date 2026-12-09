@@ -25,7 +25,10 @@ const DEPTH_STEPS = 65535;
 const NO_COLOUR = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 NO_COLOUR.needsUpdate = true;
 
-/** The colour a read binds while no atlas is drawn, which the previewer releases on unmount. */
+/**
+ * The colour a read binds while no atlas is drawn, which the previewer releases on unmount.
+ * @perFrame
+ */
 export function unboundShadowAtlasColour(): THREE.Texture {
   return NO_COLOUR;
 }
@@ -90,7 +93,10 @@ export function shadowAtlasNode(read: StoredDepthRead): TextureNode {
   return atlas;
 }
 
-/** Binds the colour of `atlas`'s raw reads. */
+/**
+ * Binds the colour of `atlas`'s raw reads.
+ * @perFrame
+ */
 export function bindShadowAtlasColour(atlas: TextureNode, colour: THREE.Texture | undefined): void {
   const read = colourReads.get(atlas);
   if (read) read.value = colour ?? NO_COLOUR;

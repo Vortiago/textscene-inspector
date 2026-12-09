@@ -20,6 +20,7 @@ export function requestPointerLock(element: Element): void {
   });
 }
 
+/** @perFrame */
 export function exitPointerLock(element: Element): void {
   if (holdsPointerLock(element)) element.ownerDocument.exitPointerLock();
 }

@@ -15,6 +15,7 @@ import { AtlasSpotShadow } from '../positionalShadow/atlasSpotShadow.js';
 import { lightPoseMatrix } from '../positionalShadow/lightPose.js';
 import { positionalShadowAtlas } from '../positionalShadow/shadowAtlasTarget.js';
 import { surfaceLightCullMask } from './surfaceLight.js';
+import type { Writable } from '../../utils/writable.js';
 import { lightProjectorRect } from '../lightProjector/lightProjector.js';
 
 type OmniOrSpot = THREE.PointLight | THREE.SpotLight;
@@ -22,6 +23,7 @@ type OmniOrSpot = THREE.PointLight | THREE.SpotLight;
 const isSpotLight = (light: THREE.Light): light is THREE.SpotLight =>
   (light as THREE.SpotLight).isSpotLight === true;
 
+/** @perFrame */
 function isOmniOrSpot(light: THREE.Light): light is OmniOrSpot {
   return (light as THREE.PointLight).isPointLight === true || isSpotLight(light);
 }
@@ -32,7 +34,10 @@ function slotRect(x: number, y: number, size: number): THREE.Vector4 {
   return new THREE.Vector4(x / side, y / side, size / side, size / side);
 }
 
-/** The light's shadow in its slot of this render, or nothing for a light without one. */
+/**
+ * The light's shadow in its slot of this render, or nothing for a light without one.
+ * @perFrame
+ */
 function shadowOf(light: OmniOrSpot): PositionalShadow | undefined {
   const { shadow } = light;
   const declaration = readPositionalShadowDeclaration(light);
@@ -49,24 +54,25 @@ function shadowOf(light: OmniOrSpot): PositionalShadow | undefined {
     slotTexels: slot.size,
   };
   if (shadow instanceof AtlasSpotShadow)
-    return {
-      ...common,
+    return Object.assign(common, {
       lightToWorld: shadow.camera.matrixWorld.clone(),
       projection: shadow.camera.projectionMatrix.clone(),
-    };
-  return {
-    ...common,
+    });
+  const omni: PositionalShadow = Object.assign(common, {
     lightToWorld: lightPoseMatrix(light, new THREE.Matrix4()),
-    ...(slot.paraboloidStep && { paraboloidStep: slot.paraboloidStep }),
-  };
+  });
+  return slot.paraboloidStep ? Object.assign(omni, { paraboloidStep: slot.paraboloidStep }) : omni;
 }
 
-/** The three intensity holds the render's exposure and the distance fade, as Godot's energy does. */
+/**
+ * The three intensity holds the render's exposure and the distance fade, as Godot's energy does.
+ * @perFrame
+ */
 function positionalLightOf(light: OmniOrSpot): PositionalLight {
   const shadow = shadowOf(light);
   const projectorRect = lightProjectorRect(light);
   const fog = readFogLightDeclaration(light);
-  return {
+  const row: Writable<PositionalLight> = {
     isSpot: isSpotLight(light),
     transform: light.matrixWorld.clone(),
     energy: godotEnergyOfIntensity(light.intensity),
@@ -82,9 +88,10 @@ function positionalLightOf(light: OmniOrSpot): PositionalLight {
     cullMask: surfaceLightCullMask(light),
     bakeMode: readLightBakeModeDeclaration(light)?.bakeMode ?? LIGHT_3D_DEFAULTS.bakeMode,
     volumetricFogEnergy: fog?.energy ?? LIGHT_3D_DEFAULTS.volumetricFogEnergy,
-    ...(shadow && { shadow }),
-    ...(projectorRect && { projectorRect }),
   };
+  if (shadow) row.shadow = shadow;
+  if (projectorRect) row.projectorRect = projectorRect;
+  return row;
 }
 
 /** Written by `publishScenePositionalLights`, cleared by `releaseScenePositionalLights`. */
@@ -94,18 +101,34 @@ const publishedOf = perObject((_scene: THREE.Scene) => ({
   rows: null as readonly PositionalLight[] | null,
 }));
 
-/** The visible omni and spot lights of a light pass, which the next render's translated surfaces read. */
+/**
+ * The visible omni and spot lights of a light pass, which the next render's translated surfaces read.
+ * @perFrame
+ */
 export function publishScenePositionalLights(scene: THREE.Scene, lights: readonly SceneLight[]): void {
   const shown: OmniOrSpot[] = [];
-  for (const { light, isVisible } of lights) if (isVisible && isOmniOrSpot(light)) shown.push(light);
+  for (let index = 0; index < lights.length; index++) {
+    const { light, isVisible } = lights[index]!;
+    if (isVisible && isOmniOrSpot(light)) shown.push(light);
+  }
   Object.assign(publishedOf(scene), { lights: shown, rows: null });
 }
 
-/** The omni and spot lights of the render of `scene` under way: a new array for each render. */
+/**
+ * The omni and spot lights of the render of `scene` under way: a new array for each render.
+ * @perFrame
+ */
 export function scenePositionalLights(scene: THREE.Scene): readonly PositionalLight[] {
   const published = publishedOf(scene);
-  published.rows ??= published.lights.map(positionalLightOf);
+  published.rows ??= positionalLightsOf(published.lights);
   return published.rows;
+}
+
+/** @perFrame */
+function positionalLightsOf(lights: readonly OmniOrSpot[]): PositionalLight[] {
+  const rows: PositionalLight[] = [];
+  for (let index = 0; index < lights.length; index++) rows.push(positionalLightOf(lights[index]!));
+  return rows;
 }
 
 /** Clears the lights of `scene` when its light pass stops. */

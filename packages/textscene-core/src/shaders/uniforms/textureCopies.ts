@@ -9,7 +9,10 @@ interface Follower {
 // eslint-disable-next-line no-restricted-syntax -- a registry that `TextureCopies` writes and frees, not a cache.
 const FOLLOWERS = new WeakMap<Texture, Follower>();
 
-/** A texture that is no copy stays as it is. */
+/**
+ * A texture that is no copy stays as it is.
+ * @perFrame
+ */
 export function followSource(copy: Texture): void {
   const follower = FOLLOWERS.get(copy);
   if (follower === undefined || follower.version === follower.source.version) return;

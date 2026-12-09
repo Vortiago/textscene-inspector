@@ -22,7 +22,10 @@ const scratchCoplanar = new THREE.Vector3();
 const scratchSegment = new THREE.Vector3();
 const scratchNearPlane = new THREE.Plane();
 
-/** An omni light's coverage: its position and a point one range along the camera's right axis. */
+/**
+ * An omni light's coverage: its position and a point one range along the camera's right axis.
+ * @perFrame
+ */
 export function omniShadowCoverage(position: THREE.Vector3, range: number, camera: ViewingCamera): number {
   const right = scratchRight.setFromMatrixColumn(camera.matrixWorld, 0);
   scratchNear.copy(position);
@@ -34,6 +37,7 @@ export function omniShadowCoverage(position: THREE.Vector3, range: number, camer
  * A spot light's coverage: the centre of its cone's base, one range away at the cone's edge, and a
  * point the base's radius along the camera's right axis. `angle` is `spot_angle` in radians and
  * `direction` the unit vector the light shines along.
+ * @perFrame
  */
 export function spotShadowCoverage(
   position: THREE.Vector3,

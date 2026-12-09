@@ -15,6 +15,7 @@ export class ReflectionProbeObject extends THREE.Object3D {
   treeOrder!: TreeOrder;
 }
 
+/** @perFrame */
 export function isReflectionProbe(object: THREE.Object3D): object is ReflectionProbeObject {
   return (object as ReflectionProbeObject).isReflectionProbe === true;
 }

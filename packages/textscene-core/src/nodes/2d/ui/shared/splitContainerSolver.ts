@@ -25,10 +25,7 @@ import type { ControlProperties } from '../control/types';
 import { splitOffsetsOf, type SplitContainerProperties } from './splitContainer';
 import { fitChildInRect, hasFlag, isSortableControl } from './fitChildInRect';
 import type { Vector2 } from '../../../../godot/math/vector';
-import { DEFAULT_SIZE_FLAGS, SizeFlags } from '../../../../godot/scene/control';
-
-/** `Control::stretch_ratio` default (`control.h:231`). */
-const DEFAULT_STRETCH_RATIO = 1;
+import { DEFAULT_SIZE_FLAGS, DEFAULT_STRETCH_RATIO, SizeFlags } from '../../../../godot/scene/control';
 
 /** `SplitContainer::DraggerVisibility` (`split_container.h`). */
 const DRAGGER_VISIBLE = 0;

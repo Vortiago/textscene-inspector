@@ -11,7 +11,10 @@ import { readDirectionalShadowDeclaration, type DirectionalShadowDeclaration } f
 import { declaredLightOf, isSplitSun } from './splitSun.js';
 import { slottedLights } from '../lightSlots.js';
 
-/** The declaration of the light a slotted directional light or sun shades for. */
+/**
+ * The declaration of the light a slotted directional light or sun shades for.
+ * @perFrame
+ */
 function declarationOf(light: THREE.Light): DirectionalShadowDeclaration | null {
   const declared = declaredLightOf(light);
   return declared ? readDirectionalShadowDeclaration(declared) : null;
@@ -21,24 +24,43 @@ function declarationOf(light: THREE.Light): DirectionalShadowDeclaration | null 
  * Whether any directional light among `lights` turns Godot's directional soft shadows on, drawn or
  * not, so every lit program compiles the search (`../shadowFilter/softShadowSearch.ts`). The camera
  * plays no part, so two cameras of one scene compile one program.
+ * @perFrame
  */
 export function searchesDirectionalBlockers(lights: readonly SceneLight[]): boolean {
-  return lights.some(({ light }) => declarationOf(light)?.drawsSoftShadow === true);
+  for (let index = 0; index < lights.length; index++) {
+    if (drawsSoftShadow(lights[index]!.light)) return true;
+  }
+  return false;
 }
 
-/** Whether any directional light drawn through `camera` turns Godot's directional soft shadows on. */
+/** @perFrame */
+function drawsSoftShadow(light: THREE.Light): boolean {
+  return declarationOf(light)?.drawsSoftShadow === true;
+}
+
+/** @perFrame */
+function anyDrawsSoftShadow(lights: readonly THREE.Light[]): boolean {
+  for (let index = 0; index < lights.length; index++) if (drawsSoftShadow(lights[index]!)) return true;
+  return false;
+}
+
+/**
+ * Whether any directional light drawn through `camera` turns Godot's directional soft shadows on.
+ * @perFrame
+ */
 export function drawsDirectionalSoftShadows(lights: readonly SceneLight[], camera: THREE.Camera): boolean {
   const { directional, sun } = slottedLights(lights, camera);
-  const drawsSoftShadow = (light: THREE.Light) => declarationOf(light)?.drawsSoftShadow === true;
-  return directional.some(drawsSoftShadow) || sun.some(drawsSoftShadow);
+  return anyDrawsSoftShadow(directional) || anyDrawsSoftShadow(sun);
 }
 
 /**
  * Sets the soft shadow angle of each split sun among `lights`, and 0 on all of them while
  * `drawsSoftShadows` is off.
+ * @perFrame
  */
 export function setSunSoftShadowAngles(lights: readonly SceneLight[], drawsSoftShadows: boolean): void {
-  for (const { light } of lights) {
+  for (let index = 0; index < lights.length; index++) {
+    const { light } = lights[index]!;
     if (!isSplitSun(light)) continue;
     light.shadow.softShadowAngle = drawsSoftShadows ? (declarationOf(light)?.softShadowAngle ?? 0) : 0;
   }

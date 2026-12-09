@@ -64,14 +64,15 @@ export class ProbeRows extends RowBuffer {
   }
 }
 
+/** @perFrame */
 function setProbeTexels(row: Float32Array, probe: DrawnProbe): void {
   const { size, originOffset, ambientColor: colour, ambientColorEnergy: energy, reflectionMask } = probe;
   // Godot stores the ambient colour in linear, times its energy (`light_storage.cpp:1817-1822`).
-  const [r, g, b] = sRGBToLinearRGB(colour.r, colour.g, colour.b);
   setMatrixRows(row, 0, probe.worldToLocal.elements);
   setTexel(row, 3, size.x / 2, size.y / 2, size.z / 2, probe.blendDistance);
   setTexel(row, 4, originOffset.x, originOffset.y, originOffset.z, probe.intensity);
-  setTexel(row, 5, r * energy, g * energy, b * energy, probe.ambientMode);
+  const linear = sRGBToLinearRGB(colour.r, colour.g, colour.b);
+  setTexel(row, 5, linear[0] * energy, linear[1] * energy, linear[2] * energy, probe.ambientMode);
   setTexel(
     row,
     6,

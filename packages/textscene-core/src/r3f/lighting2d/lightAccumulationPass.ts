@@ -78,6 +78,7 @@ export interface LightAccumulationPass {
  * Sizes `list`'s buffers to the drawing buffer and clips them to its window, or lets them draw
  * whole where it has none. Clipped after the resize, which resets a target's scissor. An array
  * target keeps its layer count.
+ * @perFrame
  */
 function fitListTargets(
   list: AccumulationList,
@@ -87,101 +88,110 @@ function fitListTargets(
 ): void {
   const window = listWindow(list.placementIds, windows);
   const scissor = window ? windowScissor(window, camera, size) : null;
-  for (const target of [list.summed?.target, list.apart?.target]) {
-    if (!target) continue;
-    if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y, target.depth);
-    target.scissorTest = scissor !== null;
-    if (scissor) target.scissor.copy(scissor);
-  }
+  if (list.summed) fitTarget(list.summed.target, scissor, size);
+  if (list.apart) fitTarget(list.apart.target, scissor, size);
 }
 
-function showListMeshes(passMeshes: ReadonlySet<PassMesh>, list: AccumulationList): void {
-  for (const { mesh, ordinal, role } of passMeshes) {
-    mesh.visible = drawsInPass(list.entries.get(ordinal), role);
-  }
-}
-
-function showLightMeshes(passMeshes: ReadonlySet<PassMesh>, entry: LightListEntry): void {
-  for (const { mesh, ordinal, role } of passMeshes) {
-    mesh.visible = drawsInPass(ordinal === entry.ordinal ? entry : undefined, role);
-  }
-}
-
-const BLACK = [0, 0, 0] as const;
-const WHITE = [1, 1, 1] as const;
-
-type RenderPass = (
+/** @perFrame */
+function fitTarget(
   target: THREE.WebGLRenderTarget,
-  seedRgb: readonly [number, number, number],
-  layer: number
-) => void;
-
-/** Each light alone, from black: its layer then holds only its own `light_color`, alpha and tint. */
-function renderLightsApart(apart: ApartAccumulation, passMeshes: ReadonlySet<PassMesh>, render: RenderPass) {
-  apart.entries.forEach((entry, layer) => {
-    showLightMeshes(passMeshes, entry);
-    render(apart.target, BLACK, layer);
-  });
+  scissor: THREE.Vector4 | null,
+  size: THREE.Vector2
+): void {
+  if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y, target.depth);
+  target.scissorTest = scissor !== null;
+  if (scissor) target.scissor.copy(scissor);
 }
 
-/** Draws every list's buffers, or nothing on a frame whose inputs match the last drawn frame's. */
-export function renderLightLists({
-  gl,
-  scene,
-  camera,
-  lists,
-  passMeshes,
-  seedMaterial,
-  canvasModulate,
-  resolution,
-  readBufferSize,
-  windows,
-  inputs,
-}: LightAccumulationPass): void {
+/** @perFrame */
+function showListMesh(this: AccumulationList, { mesh, ordinal, role }: PassMesh): void {
+  mesh.visible = drawsInPass(this.entries.get(ordinal), role);
+}
+
+/** @perFrame */
+function showLightMesh(this: LightListEntry, { mesh, ordinal, role }: PassMesh): void {
+  mesh.visible = drawsInPass(ordinal === this.ordinal ? this : undefined, role);
+}
+
+/** The tint a pass seeds its target with, in linear light. */
+interface SeedColour {
+  readonly r: number;
+  readonly g: number;
+  readonly b: number;
+}
+
+const BLACK: SeedColour = { r: 0, g: 0, b: 0 };
+const WHITE: SeedColour = { r: 1, g: 1, b: 1 };
+
+/** @perFrame */
+function render(
+  pass: LightAccumulationPass,
+  target: THREE.WebGLRenderTarget,
+  seed: SeedColour,
+  layer = 0
+): void {
+  const { gl, scene, camera, seedMaterial } = pass;
+  (seedMaterial.uniforms.uSeed!.value as THREE.Vector3).set(seed.r, seed.g, seed.b);
+  gl.setRenderTarget(target, layer);
+  gl.render(scene, camera);
+  // Only visibility changes between the passes, so the first render's world matrices hold.
+  scene.matrixWorldAutoUpdate = false;
+}
+
+/**
+ * Each light alone, from black: its layer then holds only its own `light_color`, alpha and tint.
+ * @perFrame
+ */
+function renderLightsApart(pass: LightAccumulationPass, apart: ApartAccumulation): void {
+  for (let layer = 0; layer < apart.entries.length; layer++) {
+    pass.passMeshes.forEach(showLightMesh, apart.entries[layer]);
+    render(pass, apart.target, BLACK, layer);
+  }
+}
+
+/**
+ * Draws every list's buffers, or nothing on a frame whose inputs match the last drawn frame's.
+ * @perFrame
+ */
+export function renderLightLists(pass: LightAccumulationPass): void {
+  const { gl, lists, resolution, readBufferSize } = pass;
   if (lists.length === 0) return;
   // The targets and the lookup are all in device pixels, because that is what `gl_FragCoord` is
   // measured in. Sizing from the CSS size instead reads the buffer at the wrong scale on any
   // display where dpr is not 1.
   readBufferSize(resolution);
+  withFrameStep(gl, '2D lights', drawIfChanged, pass);
+}
+
+/** @perFrame */
+function drawIfChanged(pass: LightAccumulationPass): void {
+  pass.inputs.drawIfChanged(pass, drawLists, pass);
+}
+
+/** @perFrame */
+function drawLists(pass: LightAccumulationPass): void {
+  const { gl, scene, camera, lists, windows, resolution } = pass;
   const previousTarget = gl.getRenderTarget();
   const previousMask = camera.layers.mask;
   const previousAutoUpdate = scene.matrixWorldAutoUpdate;
-  const seed = seedMaterial.uniforms.uSeed!.value as THREE.Vector3;
-
-  const render = (target: THREE.WebGLRenderTarget, seedRgb: readonly [number, number, number], layer = 0) => {
-    seed.set(seedRgb[0], seedRgb[1], seedRgb[2]);
-    gl.setRenderTarget(target, layer);
-    gl.render(scene, camera);
-    // Only visibility changes between the passes, so the first render's world matrices hold.
-    scene.matrixWorldAutoUpdate = false;
-  };
-
   // `finally`, as in the SubViewport pass: a throw out of `gl.render` (a link failure, a lost
   // context) would leave the renderer on an accumulation buffer with most layers masked, and
   // r3f's main render would draw the scene into it: a black canvas, not one broken light.
-  const draw = () => {
-    try {
-      camera.layers.set(LIGHT_PASS_LAYER);
-      for (const list of lists) {
-        fitListTargets(list, windows, camera, resolution);
-        if (list.summed) {
-          showListMeshes(passMeshes, list);
-          // A list only Light Only items read keeps their buffer in attachment 0, seeded white.
-          const { plain } = list.summed.attachments;
-          render(
-            list.summed.target,
-            plain >= 0 ? [canvasModulate.r, canvasModulate.g, canvasModulate.b] : WHITE
-          );
-        }
-        if (list.apart) renderLightsApart(list.apart, passMeshes, render);
+  try {
+    camera.layers.set(LIGHT_PASS_LAYER);
+    for (let i = 0; i < lists.length; i++) {
+      const list = lists[i]!;
+      fitListTargets(list, windows, camera, resolution);
+      if (list.summed) {
+        pass.passMeshes.forEach(showListMesh, list);
+        // A list only Light Only items read keeps their buffer in attachment 0, seeded white.
+        render(pass, list.summed.target, list.summed.attachments.plain >= 0 ? pass.canvasModulate : WHITE);
       }
-    } finally {
-      gl.setRenderTarget(previousTarget);
-      camera.layers.mask = previousMask;
-      scene.matrixWorldAutoUpdate = previousAutoUpdate;
+      if (list.apart) renderLightsApart(pass, list.apart);
     }
-  };
-  withFrameStep(gl, '2D lights', () => {
-    inputs.drawIfChanged({ camera, lists, passMeshes, canvasModulate, resolution, windows }, draw);
-  });
+  } finally {
+    gl.setRenderTarget(previousTarget);
+    camera.layers.mask = previousMask;
+    scene.matrixWorldAutoUpdate = previousAutoUpdate;
+  }
 }

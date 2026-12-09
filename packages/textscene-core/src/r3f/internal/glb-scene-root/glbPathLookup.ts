@@ -105,6 +105,7 @@ export type GlbTarget = Pick<GlbFrame, 'entry' | 'host'>;
  * The object that holds the properties of the Godot node at `godotPath` inside the loaded GLB
  * `root`, or `null`. For a Skeleton3D that is its group. A BoneAttachment3D has none: it takes the
  * pose of its bone (`bone_attachment_3d.cpp:311`), so no write to its transform lasts.
+ * @perFrame
  */
 export function findGlbObject(root: THREE.Object3D, godotPath: string): THREE.Object3D | null {
   const entries = flattenGlbObjects(root);

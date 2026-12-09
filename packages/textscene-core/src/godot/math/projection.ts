@@ -22,6 +22,7 @@ export function getFovy(fovxDegrees: number, aspect: number): number {
  * `Projection::set_depth_correction` (`projection.cpp:787-807`) with z reversed and remapped, by columns.
  *
  * @canonical Godot's depth correction of a projection
+ * @perFrame
  */
 export const depthCorrection = (isFlipped: boolean): number[] => [
   1,
@@ -66,74 +67,120 @@ export const compatibilityDepthCorrection = (isFlipped: boolean): number[] => [
   1,
 ];
 
-/** The four rows of the Gauss-Jordan elimination, each the row of `m` and then the identity's. */
+/** The four rows of `inverse`, each 8 long. Written only by {@link augmentedRows}, on every call. */
+const scratchRows: Matrix[] = [
+  [0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0],
+];
+
+/**
+ * The rows are scratch: the next call overwrites them.
+ * @perFrame
+ */
 function augmentedRows(m: Matrix): Matrix[] {
-  return [0, 1, 2, 3].map((row) => [
-    ...[0, 1, 2, 3].map((column) => m[column * 4 + row]!),
-    ...[0, 1, 2, 3].map((column) => (column === row ? 1 : 0)),
-  ]);
+  for (let row = 0; row < 4; row++) {
+    const augmented = scratchRows[row]!;
+    for (let column = 0; column < 4; column++) {
+      augmented[column] = m[column * 4 + row]!;
+      augmented[4 + column] = column === row ? 1 : 0;
+    }
+  }
+  return scratchRows;
 }
 
-/** `r[i] -= factor * from[i]` over `columns` of a row. */
-function subtractScaled(row: Matrix, factor: number, from: Matrix, columns: readonly number[]): void {
-  for (const column of columns) row[column] = f(row[column]! - f(factor * from[column]!));
+/**
+ * `r[column] -= factor * from[column]` for one column of a row.
+ * @perFrame
+ */
+function subtractScaled(row: Matrix, factor: number, from: Matrix, column: number): void {
+  row[column] = f(row[column]! - f(factor * from[column]!));
 }
 
-// projection.cpp:640: each pivot pulls the larger magnitude up, starting from the bottom row.
+/**
+ * projection.cpp:640: each pivot pulls the larger magnitude up, starting from the bottom row.
+ * @perFrame
+ */
 function pivot(rows: Matrix[], column: number): void {
   for (let below = 3; below > column; below--) {
     if (Math.abs(rows[below]![column]!) > Math.abs(rows[below - 1]![column]!)) {
-      [rows[below], rows[below - 1]] = [rows[below - 1]!, rows[below]!];
+      const lower = rows[below]!;
+      rows[below] = rows[below - 1]!;
+      rows[below - 1] = lower;
     }
   }
 }
 
-const RIGHT = [4, 5, 6, 7];
-
-// projection.cpp:653: the first two eliminations skip a right-hand column whose pivot row holds zero.
+/**
+ * projection.cpp:653: the first two eliminations skip a right-hand column whose pivot row holds zero.
+ * @perFrame
+ */
 function eliminate(rows: Matrix[], column: number): void {
   const top = rows[column]!;
-  const right = column === 2 ? RIGHT : RIGHT.filter((next) => top[next] !== 0);
-  const columns = [...[1, 2, 3].filter((next) => next > column), ...right];
-  for (const row of rows.slice(column + 1)) subtractScaled(row, f(row[column]! / top[column]!), top, columns);
+  for (let below = column + 1; below < 4; below++) {
+    const row = rows[below]!;
+    const factor = f(row[column]! / top[column]!);
+    for (let next = column + 1; next < 4; next++) subtractScaled(row, factor, top, next);
+    for (let next = 4; next < 8; next++) {
+      if (column === 2 || top[next] !== 0) subtractScaled(row, factor, top, next);
+    }
+  }
 }
 
-/** `r[i] -= lower[i] * r[column]` over the right half. */
+/**
+ * `r[i] -= lower[i] * r[column]` over the right half.
+ * @perFrame
+ */
 function takeOut(row: Matrix, lower: Matrix, column: number): void {
   const factor = row[column]!;
-  for (const right of RIGHT) row[right] = f(row[right]! - f(lower[right]! * factor));
+  for (let right = 4; right < 8; right++) row[right] = f(row[right]! - f(lower[right]! * factor));
 }
 
-/** `r[i] = s * (r[i] - lower[i] * r[column])` over the right half, with `s` the pivot's reciprocal. */
+/**
+ * `r[i] = s * (r[i] - lower[i] * r[column])` over the right half, with `s` the pivot's reciprocal.
+ * @perFrame
+ */
 function solve(row: Matrix, lower: Matrix, column: number): void {
   const factor = row[column]!;
   const reciprocal = f(1 / row[column - 1]!);
-  for (const right of RIGHT) row[right] = f(reciprocal * f(row[right]! - f(lower[right]! * factor)));
+  for (let right = 4; right < 8; right++)
+    row[right] = f(reciprocal * f(row[right]! - f(lower[right]! * factor)));
 }
 
 // projection.cpp:713
-function backSubstitute([r0, r1, r2, r3]: Matrix[]): void {
-  const reciprocal = f(1 / r3![3]!);
-  for (const right of RIGHT) r3![right] = f(r3![right]! * reciprocal);
-  solve(r2!, r3!, 3);
-  takeOut(r1!, r3!, 3);
-  takeOut(r0!, r3!, 3);
-  solve(r1!, r2!, 2);
-  takeOut(r0!, r2!, 2);
-  solve(r0!, r1!, 1);
+/** @perFrame */
+function backSubstitute(rows: Matrix[]): void {
+  const r0 = rows[0]!;
+  const r1 = rows[1]!;
+  const r2 = rows[2]!;
+  const r3 = rows[3]!;
+  const reciprocal = f(1 / r3[3]!);
+  for (let right = 4; right < 8; right++) r3[right] = f(r3[right]! * reciprocal);
+  solve(r2, r3, 3);
+  takeOut(r1, r3, 3);
+  takeOut(r0, r3, 3);
+  solve(r1, r2, 2);
+  takeOut(r0, r2, 2);
+  solve(r0, r1, 1);
 }
 
 // projection.cpp:581: Mesa's `util_invert_mat4x4`. `ERR_FAIL_COND` on a zero pivot keeps `m`.
+/** @perFrame */
 export function inverse(m: Matrix): Matrix {
   const rows = augmentedRows(m);
-  for (const column of [0, 1, 2]) {
+  for (let column = 0; column < 3; column++) {
     pivot(rows, column);
     if (rows[column]![column] === 0) return m;
     eliminate(rows, column);
   }
   if (rows[3]![3] === 0) return m;
   backSubstitute(rows);
-  return [0, 1, 2, 3].flatMap((column) => rows.map((row) => row[4 + column]!));
+  const result: Matrix = [];
+  for (let column = 0; column < 4; column++) {
+    for (let row = 0; row < 4; row++) result.push(rows[row]![4 + column]!);
+  }
+  return result;
 }
 
 export function frustum(
@@ -251,11 +298,18 @@ export function frustumForAspect(
   );
 }
 
-/** `Projection::operator*` (`projection.h:172`): `a * b`, each sum in float. */
+/**
+ * `Projection::operator*` (`projection.h:172`): `a * b`, each sum in float.
+ * @perFrame
+ */
 export function multiply(a: Matrix, b: Matrix): Matrix {
-  return [0, 1, 2, 3].flatMap((column) =>
-    [0, 1, 2, 3].map((row) =>
-      [0, 1, 2, 3].reduce((sum, k) => f(sum + f(a[k * 4 + row]! * b[column * 4 + k]!)), 0)
-    )
-  );
+  const product: Matrix = [];
+  for (let column = 0; column < 4; column++) {
+    for (let row = 0; row < 4; row++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) sum = f(sum + f(a[k * 4 + row]! * b[column * 4 + k]!));
+      product.push(sum);
+    }
+  }
+  return product;
 }

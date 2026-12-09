@@ -12,12 +12,16 @@ export type CanvasGroupWindow = CanvasRunKeys;
 /**
  * Whether `key` is in the slot of the group's own pixels: its key, and the pieces the item draws
  * after it before the next whole key (`canvasSubOrders`).
+ * @perFrame
  */
 export function isOwnKey({ own }: CanvasGroupWindow, key: number): boolean {
   return key >= own && key < own + 1;
 }
 
-/** Whether `key` is one of the keys the window collects. */
+/**
+ * Whether `key` is one of the keys the window collects.
+ * @perFrame
+ */
 export function collects(window: CanvasGroupWindow, key: number): boolean {
   return key >= window.from && key < window.to && !isOwnKey(window, key);
 }
@@ -28,7 +32,10 @@ export interface KeySpan {
   readonly to: number;
 }
 
-/** Whether `key` lies in `span`. */
+/**
+ * Whether `key` lies in `span`.
+ * @perFrame
+ */
 export const isIn = (span: KeySpan, key: number) => key >= span.from && key < span.to;
 
 /** One draw of the keys `[from, to)` that `admits` lets through. */
@@ -45,61 +52,173 @@ export interface InertOwner {
   readonly holdsChildItems: boolean;
 }
 
-/** The draws of the keys of `[from, to)` that `accept` admits, in Godot's order around each inert owner. */
+const NO_OWNERS: readonly InertOwner[] = [];
+const NO_SPANS: readonly KeySpan[] = [];
+
+/** A prototype method, not a closure for each step. */
+class KeyStep implements DrawStep {
+  readonly from: number;
+  readonly to: number;
+
+  constructor(
+    span: KeySpan,
+    private readonly accepts: (key: number) => boolean,
+    private readonly early: readonly InertOwner[] = NO_OWNERS,
+    private readonly drawn: readonly KeySpan[] = NO_SPANS,
+    private readonly drawnCount = 0
+  ) {
+    this.from = span.from;
+    this.to = span.to;
+  }
+
+  /** @perFrame */
+  admits(key: number): boolean {
+    if (!this.accepts(key)) return false;
+    for (let i = 0; i < this.drawnCount; i++) if (isIn(this.drawn[i]!, key)) return false;
+    return !isEarly(this.early, key);
+  }
+}
+
+/** The own slot of `window` as a step: the keys of the owner's pixels. */
+export class OwnKeyStep implements DrawStep {
+  readonly from: number;
+  readonly to: number;
+
+  constructor(private readonly window: CanvasGroupWindow) {
+    this.from = window.own;
+    this.to = window.own + 1;
+  }
+
+  /** @perFrame */
+  admits(key: number): boolean {
+    return isOwnKey(this.window, key);
+  }
+}
+
+/** Written by `narrow`, and read by the draw it is handed to, before the next `narrow`. */
+export class StepSlice implements DrawStep {
+  from = 0;
+  to = 0;
+  private step: DrawStep | null = null;
+
+  /** @perFrame */
+  narrow(step: DrawStep, from: number, to: number): this {
+    this.step = step;
+    this.from = from;
+    this.to = to;
+    return this;
+  }
+
+  /** @perFrame */
+  admits(key: number): boolean {
+    return this.step!.admits(key);
+  }
+}
+
+/**
+ * Whether `key` lies in a span an inert owner draws early.
+ * @perFrame
+ */
+function isEarly(owners: readonly InertOwner[], key: number): boolean {
+  for (let i = 0; i < owners.length; i++) {
+    const { window, behind, holdsChildItems } = owners[i]!;
+    if (holdsChildItems && isOwnKey(window, key)) return true;
+    for (let span = 0; span < behind.length; span++) if (isIn(behind[span]!, key)) return true;
+  }
+  return false;
+}
+
+/** What `drawOrderOf` writes while it orders. */
+interface DrawOrder {
+  readonly accept: (key: number) => boolean;
+  readonly owners: readonly InertOwner[];
+  readonly steps: DrawStep[];
+  readonly drawnEarly: KeySpan[];
+  readonly isEmitted: boolean[];
+}
+
+/**
+ * The draws of the keys of `[from, to)` that `accept` admits, in Godot's order around each inert owner.
+ * @perFrame
+ */
 export function drawOrderOf(
   accept: (key: number) => boolean,
   from: number,
   to: number,
   inert: readonly InertOwner[]
 ): DrawStep[] {
-  const owners = inert
-    .filter((owner) => owner.window.from >= from && owner.window.from < to)
-    .map((owner) => ({ window: owner.window, early: earlySpansOf(owner) }))
-    .filter((owner) => owner.early.length > 0)
-    .sort((a, b) => a.window.from - b.window.from || b.window.to - a.window.to);
-  if (owners.length === 0) return [{ from, to, admits: accept }];
-  const isEarly = (key: number) => owners.some((owner) => owner.early.some((span) => isIn(span, key)));
-  const steps: DrawStep[] = [];
-  const drawnEarly: KeySpan[] = [];
-  const emitted = new Set<(typeof owners)[number]>();
+  const owners = earlyOwnersIn(inert, from, to);
+  if (owners.length === 0) return [new KeyStep({ from, to }, accept)];
+  const order: DrawOrder = { accept, owners, steps: [], drawnEarly: [], isEmitted: [] };
   let cursor = from;
-  const addRest = (start: number, end: number) => {
-    if (start < end) steps.push({ from: start, to: end, admits: (key) => accept(key) && !isEarly(key) });
-  };
-  // Behind, self, then others (`renderer_canvas_cull.cpp:477-490`), recursing through an inert behind child.
-  const addEarly = (owner: (typeof owners)[number]) => {
-    emitted.add(owner);
-    for (const span of owner.early) {
-      for (const nested of owners) {
-        if (!emitted.has(nested) && nested.window.from >= span.from && nested.window.to <= span.to)
-          addEarly(nested);
-      }
-      // The spans drawn so far, by count: `drawnEarly` only grows, so no copy per step.
-      const drawnCount = drawnEarly.length;
-      steps.push({
-        ...span,
-        admits: (key) => accept(key) && !drawnEarly.some((done, i) => i < drawnCount && isIn(done, key)),
-      });
-      drawnEarly.push(span);
-    }
-  };
-  for (const owner of owners) {
-    addRest(cursor, owner.window.from);
-    if (!emitted.has(owner)) addEarly(owner);
-    cursor = owner.window.from;
+  for (let index = 0; index < owners.length; index++) {
+    addRest(order, cursor, owners[index]!.window.from);
+    if (!order.isEmitted[index]) addEarly(order, index);
+    cursor = owners[index]!.window.from;
   }
-  addRest(cursor, to);
-  return steps;
+  addRest(order, cursor, to);
+  return order.steps;
 }
 
-/** The spans an inert owner draws before its other children: its behind spans, then its own slot. */
+/**
+ * Sorted by window start, then the wider window first.
+ * @perFrame
+ */
+function earlyOwnersIn(inert: readonly InertOwner[], from: number, to: number): InertOwner[] {
+  const owners: InertOwner[] = [];
+  for (let i = 0; i < inert.length; i++) {
+    const owner = inert[i]!;
+    const isInSpan = owner.window.from >= from && owner.window.from < to;
+    if (isInSpan && (owner.holdsChildItems || owner.behind.length > 0)) owners.push(owner);
+  }
+  return owners.sort(widerWindowFirst);
+}
+
+function widerWindowFirst(a: InertOwner, b: InertOwner): number {
+  return a.window.from - b.window.from || b.window.to - a.window.to;
+}
+
+/** @perFrame */
+function addRest({ accept, owners, steps }: DrawOrder, start: number, end: number): void {
+  if (start < end) steps.push(new KeyStep({ from: start, to: end }, accept, owners));
+}
+
+/**
+ * Behind, self, then others (`renderer_canvas_cull.cpp:477-490`), recursing through an inert behind child.
+ * @perFrame
+ */
+function addEarly(order: DrawOrder, index: number): void {
+  const { accept, owners, steps, drawnEarly, isEmitted } = order;
+  isEmitted[index] = true;
+  const spans = earlySpansOf(owners[index]!);
+  for (let at = 0; at < spans.length; at++) {
+    const span = spans[at]!;
+    for (let nested = 0; nested < owners.length; nested++) {
+      const { from, to } = owners[nested]!.window;
+      if (!isEmitted[nested] && from >= span.from && to <= span.to) addEarly(order, nested);
+    }
+    // The spans drawn so far, by count: `drawnEarly` only grows, so no copy per step.
+    steps.push(new KeyStep(span, accept, NO_OWNERS, drawnEarly, drawnEarly.length));
+    drawnEarly.push(span);
+  }
+}
+
+/**
+ * The spans an inert owner draws before its other children: its behind spans, then its own slot.
+ * @perFrame
+ */
 function earlySpansOf({ window, behind, holdsChildItems }: InertOwner): readonly KeySpan[] {
-  return holdsChildItems ? [...behind, { from: window.own, to: window.own + 1 }] : behind;
+  if (!holdsChildItems) return behind;
+  const spans: KeySpan[] = [];
+  for (let i = 0; i < behind.length; i++) spans.push(behind[i]!);
+  spans.push({ from: window.own, to: window.own + 1 });
+  return spans;
 }
 
 /**
  * The index of the window that holds `key`, its owner's slot included, or -1. `windows` do not
  * overlap and are sorted by `from`, so the search takes a few steps for any number of groups.
+ * @perFrame
  */
 export function windowIndexAt(windows: readonly { window: CanvasGroupWindow }[], key: number): number {
   let low = 0;
@@ -114,7 +233,10 @@ export function windowIndexAt(windows: readonly { window: CanvasGroupWindow }[],
   return -1;
 }
 
-/** Orders groups by the start of their window, as `windowIndexAt` needs. */
-export function sortedByWindow<T extends { window: CanvasGroupWindow }>(groups: readonly T[]): T[] {
-  return [...groups].sort((a, b) => a.window.from - b.window.from);
+/**
+ * Orders groups by the start of their window, as `windowIndexAt` needs.
+ * @perFrame
+ */
+export function byWindowStart<T extends { window: CanvasGroupWindow }>(a: T, b: T): number {
+  return a.window.from - b.window.from;
 }

@@ -95,6 +95,7 @@ const VARIANT_TYPE_NAMES: Readonly<Record<VariantType, string>> = {
 /**
  * The engine name of a `Variant::Type` number, or `undefined` for a number the union does
  * not hold. A host shows the number itself there rather than inventing a name.
+ * @perFrame
  */
 export function variantTypeName(type: number): string | undefined {
   return VARIANT_TYPE_NAMES[type as VariantType];

@@ -3,6 +3,7 @@ import tseslint from '@typescript-eslint/eslint-plugin';
 import tsparser from '@typescript-eslint/parser';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
+import { frameGarbagePlugin } from './scripts/frameGarbage/frameGarbage.mjs';
 import { layersPlugin } from './scripts/layers/layers.mjs';
 
 /** The imports that pull React or THREE into a module, for a file that must stay free of both. */
@@ -148,6 +149,24 @@ const MODULE_WEAKMAP = {
   ].join(', '),
   message:
     'Build a cache keyed by an object with perObject (@textscene/utils/perObject, its keeps and stamp options), or add `// eslint-disable-next-line no-restricted-syntax -- <the reason perObject does not fit>`.',
+};
+
+/** three's 2D texture helper adds a UV-matrix uniform that updates each draw: Godot has no UV matrix. */
+const THREE_TEXTURE_HELPER = {
+  selector:
+    "ImportDeclaration[source.value=/^three\\/(tsl|webgpu)$/] > ImportSpecifier[imported.name='texture'], NewExpression[callee.name='TextureNode']",
+  message:
+    'Read a texture with shaderUvTexture (shaders/uniforms/shaderUvTexture.ts), which has no UV-matrix uniform to update each draw.',
+};
+
+/** A node updated each draw repeats its work for every object a frame draws: once a frame is the default. */
+const NODE_UPDATE_PER_DRAW = {
+  selector: [
+    "PropertyDefinition[key.name='updateType'] > MemberExpression.value[property.name=/^(RENDER|OBJECT)$/]",
+    "AssignmentExpression[left.property.name='updateType'] > MemberExpression.right[property.name=/^(RENDER|OBJECT)$/]",
+  ].join(', '),
+  message:
+    'Update the node once a frame with NodeUpdateType.FRAME, or add `// eslint-disable-next-line no-restricted-syntax -- <what changes between draws>`.',
 };
 
 /**
@@ -384,7 +403,13 @@ export default [
     files: BROWSER_AND_NODE_SOURCES,
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
     rules: {
-      'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, MODULE_WEAKMAP],
+      'no-restricted-syntax': [
+        'error',
+        REGISTER_ALL_SPREAD,
+        MODULE_WEAKMAP,
+        NODE_UPDATE_PER_DRAW,
+        THREE_TEXTURE_HELPER,
+      ],
     },
   },
 
@@ -446,12 +471,13 @@ export default [
       'packages/textscene-core/src/linter/ruleArms.ts',
     ],
     rules: {
-      // Repeats REGISTER_ALL_SPREAD and MODULE_WEAKMAP: for these files, this block's options
-      // replace the block above's.
+      // Repeats the block above's selectors: for these files, this block's options replace its.
       'no-restricted-syntax': [
         'error',
         REGISTER_ALL_SPREAD,
         MODULE_WEAKMAP,
+        NODE_UPDATE_PER_DRAW,
+        THREE_TEXTURE_HELPER,
         {
           selector:
             "ObjectExpression:has(> Property[key.name='ruleName']):not(:has(> Property[key.name='grounding']))",
@@ -475,6 +501,16 @@ export default [
     plugins: { layers: layersPlugin },
     rules: {
       'layers/import-down': 'error',
+    },
+  },
+
+  // A function tagged `@perFrame`, a draw hook or a useFrame callback builds no garbage (ADR-0110).
+  {
+    files: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}', 'examples/*/src/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
+    plugins: { frame: frameGarbagePlugin },
+    rules: {
+      'frame/no-garbage': 'error',
     },
   },
 

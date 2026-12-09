@@ -73,6 +73,7 @@ export function spatialNormalRoughnessDraw(
   return builtAtFirstDraw(() => normalRoughnessMaterial(material, program, stages));
 }
 
+/** @notPerFrame a surface builds its prepass draw once */
 function builtAtFirstDraw(build: () => THREE.Material): PrepassDraw {
   let depth: THREE.Material | undefined;
   return {

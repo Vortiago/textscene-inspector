@@ -1,7 +1,7 @@
 import { VARIANT_TYPE, variantTypeName } from './variantType.js';
 import { componentLiteral, floatLiteral } from './variantWriter.js';
 import { stringLiteral } from '../string/string.js';
-import type { ContainerType, ResourceReference, VariantValue } from './variantValue.js';
+import type { ContainerType, PackedNumberType, ResourceReference, VariantValue } from './variantValue.js';
 
 const T = VARIANT_TYPE;
 
@@ -53,7 +53,10 @@ const PACKED_NAMES: Readonly<Partial<Record<number, string>>> = {
   [T.PACKED_VECTOR4_ARRAY]: 'PackedVector4Array',
 };
 
-/** `rtos_fix` (`variant_parser.cpp:1985-1999`): `0` for a zero of either sign. */
+/**
+ * `rtos_fix` (`variant_parser.cpp:1985-1999`): `0` for a zero of either sign.
+ * @perFrame
+ */
 function realLiteral(value: number): string {
   return value === 0 ? '0' : componentLiteral(value);
 }
@@ -68,7 +71,8 @@ function resourceLiteral({ path, uid }: ResourceReference): string {
 }
 
 function cEscapeMultiline(text: string): string {
-  return stringLiteral(text).slice(1, -1);
+  const literal = stringLiteral(text);
+  return literal.substring(1, literal.length - 1);
 }
 
 function containerTypeName(type: ContainerType | undefined): string {
@@ -79,7 +83,6 @@ function containerTypeName(type: ContainerType | undefined): string {
 
 /** `StringLikeVariantOrder`: strings and StringNames by their text, else by type, then by value. */
 function keyOrder(a: VariantValue, b: VariantValue): number {
-  const isStringLike = (v: VariantValue) => v.type === T.STRING || v.type === T.STRING_NAME;
   if (isStringLike(a) && isStringLike(b)) {
     const left = (a as { value: string }).value;
     const right = (b as { value: string }).value;
@@ -88,6 +91,10 @@ function keyOrder(a: VariantValue, b: VariantValue): number {
   if (a.type !== b.type) return a.type - b.type;
   if ('value' in a && 'value' in b) return valueOrder(a.value, b.value);
   return 0;
+}
+
+function isStringLike(value: VariantValue): boolean {
+  return value.type === T.STRING || value.type === T.STRING_NAME;
 }
 
 function valueOrder(a: unknown, b: unknown): number {
@@ -101,26 +108,67 @@ function valueOrder(a: unknown, b: unknown): number {
   return (a as number) < (b as number) ? -1 : (a as number) > (b as number) ? 1 : 0;
 }
 
+function entryOrder(
+  a: readonly [VariantValue, VariantValue],
+  b: readonly [VariantValue, VariantValue]
+): number {
+  return keyOrder(a[0], b[0]);
+}
+
 function dictionaryText(value: Extract<VariantValue, { type: typeof T.DICTIONARY }>): string {
-  const sorted = [...value.entries].sort(([a], [b]) => keyOrder(a, b));
-  const body =
-    sorted.length === 0
-      ? '{}'
-      : `{\n${sorted.map(([k, v]) => `${varToStr(k)}: ${varToStr(v)}`).join(',\n')}\n}`;
+  const sorted: (readonly [VariantValue, VariantValue])[] = [];
+  for (let i = 0; i < value.entries.length; i++) sorted.push(value.entries[i]!);
+  sorted.sort(entryOrder);
+  let body = '{}';
+  if (sorted.length > 0) {
+    body = '{\n';
+    for (let i = 0; i < sorted.length; i++) {
+      body += `${i > 0 ? ',\n' : ''}${varToStr(sorted[i]![0])}: ${varToStr(sorted[i]![1])}`;
+    }
+    body += '\n}';
+  }
   if (!value.keyType && !value.valueType) return body;
   return `Dictionary[${containerTypeName(value.keyType)}, ${containerTypeName(value.valueType)}](${body})`;
 }
 
 function arrayText(value: Extract<VariantValue, { type: typeof T.ARRAY }>): string {
-  const body = `[${value.elements.map(varToStr).join(', ')}]`;
+  let body = '[';
+  for (let i = 0; i < value.elements.length; i++)
+    body += `${i > 0 ? ', ' : ''}${varToStr(value.elements[i]!)}`;
+  body += ']';
   return value.elementType ? `Array[${containerTypeName(value.elementType)}](${body})` : body;
 }
 
 function objectText(value: Extract<VariantValue, { type: typeof T.OBJECT }>): string {
   if (value.resource) return resourceLiteral(value.resource);
   if (!value.className) return 'null';
-  const properties = (value.properties ?? []).map(([name, v]) => `"${name}":${varToStr(v)}`).join(',');
+  const entries = value.properties ?? [];
+  let properties = '';
+  for (let i = 0; i < entries.length; i++) {
+    properties += `${i > 0 ? ',' : ''}"${entries[i]![0]}":${varToStr(entries[i]![1])}`;
+  }
   return `Object(${value.className},${properties})\n`;
+}
+
+/** The literals of `items`, each written by `literal`, joined with a comma and a space. */
+function joinedLiterals(items: ArrayLike<number>, literal: (item: number) => string): string {
+  let text = '';
+  for (let i = 0; i < items.length; i++) text += `${i > 0 ? ', ' : ''}${literal(items[i]!)}`;
+  return text;
+}
+
+function int64Text(value: Extract<VariantValue, { type: PackedNumberType }>): string {
+  let text = '';
+  for (let i = 0; i < value.value.length; i++) {
+    text += `${i > 0 ? ', ' : ''}${value.exactIntegers?.[i] ?? integerLiteral(value.value[i]!)}`;
+  }
+  return text;
+}
+
+function stringsText(strings: readonly string[]): string {
+  let text = '';
+  for (let i = 0; i < strings.length; i++) text += `${i > 0 ? ', ' : ''}"${cEscape(strings[i]!)}"`;
+  return text;
 }
 
 /** `var_to_str` writes in the compatible form, a list of bytes, not base64: `variant_parser.h:163`. */
@@ -128,7 +176,10 @@ function bytesText(bytes: readonly number[]): string {
   return `PackedByteArray(${bytes.join(', ')})`;
 }
 
-/** `var_to_str` of `value`. */
+/**
+ * `var_to_str` of `value`.
+ * @perFrame
+ */
 export function varToStr(value: VariantValue): string {
   switch (value.type) {
     case T.NIL:
@@ -158,16 +209,16 @@ export function varToStr(value: VariantValue): string {
     case T.ARRAY:
       return arrayText(value);
     case T.PACKED_INT64_ARRAY:
-      return `PackedInt64Array(${value.value.map((item, i) => value.exactIntegers?.[i] ?? integerLiteral(item)).join(', ')})`;
+      return `PackedInt64Array(${int64Text(value)})`;
     case T.PACKED_BYTE_ARRAY:
       return bytesText(value.value);
     case T.PACKED_STRING_ARRAY:
-      return `PackedStringArray(${value.value.map((text) => `"${cEscape(text)}"`).join(', ')})`;
+      return `PackedStringArray(${stringsText(value.value)})`;
   }
   const components = (value as { value: readonly number[] }).value;
   const integerName = INTEGER_COMPONENT_NAMES[value.type];
-  if (integerName) return `${integerName}(${components.map(integerLiteral).join(', ')})`;
+  if (integerName) return `${integerName}(${joinedLiterals(components, integerLiteral)})`;
   const isWhole = value.type === T.PACKED_INT32_ARRAY;
   const name = COMPONENT_NAMES[value.type] ?? PACKED_NAMES[value.type]!;
-  return `${name}(${components.map(isWhole ? integerLiteral : realLiteral).join(', ')})`;
+  return `${name}(${joinedLiterals(components, isWhole ? integerLiteral : realLiteral)})`;
 }

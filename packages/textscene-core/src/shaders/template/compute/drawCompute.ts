@@ -9,6 +9,7 @@ export type PassValues = Readonly<Record<string, unknown>>;
  * Draws `draw` into `layer` and `mip` of `target`, its inputs set by name from `values`, without a clear.
  *
  * @canonical Draw a lowered compute pass of a Godot template
+ * @perFrame
  */
 export function drawCompute(
   gl: THREE.WebGLRenderer,
@@ -18,31 +19,52 @@ export function drawCompute(
   layer = 0,
   mip = 0
 ): void {
-  const unbound = new Map<{ value: unknown }, unknown>();
   try {
-    bindValues(draw, values, unbound);
+    bindValues(draw, values);
     drawPassMesh(gl, draw.mesh, target, layer, mip);
   } finally {
     // The pass outlives the bake, so it goes back to its own placeholders and holds no bake's textures.
-    for (const [binding, placeholder] of unbound) binding.value = placeholder;
+    unbound.forEach(restorePlaceholder);
+    unbound.clear();
   }
 }
 
-/** Sets each of `values` on its binding in `draw`, and records the placeholder it held in `unbound`. */
-function bindValues(draw: ComputeDraw, values: PassValues, unbound: Map<{ value: unknown }, unknown>): void {
-  for (const [name, value] of Object.entries(values)) {
+/** The placeholder each texture binding held before `bindValues`. Emptied by each `drawCompute`. */
+const unbound = new Map<{ value: unknown }, unknown>();
+
+/** @perFrame */
+function restorePlaceholder(placeholder: unknown, binding: { value: unknown }): void {
+  binding.value = placeholder;
+}
+
+/**
+ * Sets each of `values` on its binding in `draw`, and records the placeholder it held in `unbound`.
+ * @perFrame
+ */
+function bindValues(draw: ComputeDraw, values: PassValues): void {
+  for (const name in values) {
     const binding = draw.textures.get(name) ?? draw.uniforms.get(name);
     if (!binding || !('value' in binding))
       throw new Error(`expected a uniform or texture of the lowered pass, got ${name}`);
     if (draw.textures.has(name)) unbound.set(binding, binding.value);
-    binding.value = value;
+    binding.value = values[name];
   }
 }
+
+/** The pass `drawPassMesh` renders, for `renderPass`. Written only by `drawPassMesh`. */
+const pass = {
+  gl: null as THREE.WebGLRenderer | null,
+  mesh: null as THREE.Mesh | null,
+  target: null as THREE.WebGLRenderTarget | null,
+  layer: 0,
+  mip: 0,
+};
 
 /**
  * Draws `mesh`, a node pass over the whole target, into `layer` and `mip` of `target`.
  *
  * @canonical Draw a node pass over a whole render target
+ * @perFrame
  */
 export function drawPassMesh(
   gl: THREE.WebGLRenderer,
@@ -53,10 +75,19 @@ export function drawPassMesh(
 ): void {
   if (!hasNodesHandler(gl))
     throw new Error('expected a nodes handler on the renderer before a node pass draws');
-  withStoredOutput(gl, () => {
-    gl.setRenderTarget(target, layer, mip);
-    gl.render(mesh, CAMERA);
-  });
+  pass.gl = gl;
+  pass.mesh = mesh;
+  pass.target = target;
+  pass.layer = layer;
+  pass.mip = mip;
+  withStoredOutput(gl, renderPass);
+}
+
+/** @perFrame */
+function renderPass(): void {
+  const { gl, mesh, target, layer, mip } = pass;
+  gl!.setRenderTarget(target, layer, mip);
+  gl!.render(mesh!, CAMERA);
 }
 
 /** Builds the program of `mesh` for `target`, linked on the driver's threads (`shader_rd.cpp:555`). */
@@ -80,7 +111,10 @@ export function compilePassMesh(
   return linked;
 }
 
-/** Runs `draw` with no tone mapping and a linear output, as a node material's output takes both. */
+/**
+ * Runs `draw` with no tone mapping and a linear output, as a node material's output takes both.
+ * @perFrame
+ */
 function withStoredOutput(gl: THREE.WebGLRenderer, draw: () => void): void {
   const { toneMapping, outputColorSpace } = gl;
   gl.toneMapping = THREE.NoToneMapping;

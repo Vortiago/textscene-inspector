@@ -85,9 +85,9 @@ describe('TemplateShadows', () => {
 
   it('times the atlas draw as its own step', () => {
     const steps: string[] = [];
-    vi.spyOn(frameProfile, 'withFrameStep').mockImplementation((_gl, step, draw) => {
+    vi.spyOn(frameProfile, 'withFrameStep').mockImplementation((_gl, step, draw, arg) => {
       steps.push(`+${step}`);
-      draw();
+      draw(arg);
       steps.push(`-${step}`);
     });
     shadowsDrawn().draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);

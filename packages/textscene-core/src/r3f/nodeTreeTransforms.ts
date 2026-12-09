@@ -12,7 +12,10 @@ import { multiplyTransform3D, storedTransform3D, type Transform3D } from '../god
 import { isTopLevelItem } from './canvasPaintOrder.js';
 import { nodeEscapesParent } from './nodeEscapesParent.js';
 
-/** A parsed `Transform3D` as a `Matrix4`. `basis_x/y/z` are the matrix's ROWS. */
+/**
+ * A parsed `Transform3D` as a `Matrix4`. `basis_x/y/z` are the matrix's ROWS.
+ * @perFrame
+ */
 export function transform3DToMatrix(t: Transform3D): THREE.Matrix4 {
   return setMatrixFromTransform3D(new THREE.Matrix4(), t);
 }
@@ -39,7 +42,10 @@ export function setMatrixFromTransform3D(target: THREE.Matrix4, t: Transform3D):
   );
 }
 
-/** Inverse of `transform3DToMatrix`. */
+/**
+ * Inverse of `transform3DToMatrix`.
+ * @perFrame
+ */
 export function matrixToTransform3D(m: THREE.Matrix4): Transform3D {
   const e = m.elements; // column-major storage: e[col * 4 + row]
   return {
@@ -54,6 +60,7 @@ export function matrixToTransform3D(m: THREE.Matrix4): Transform3D {
  * `Node3D::get_global_transform` (`node_3d.cpp:655-660`) of `object`: each ancestor's local
  * transform as a `real_t` field holds it, composed from the root in float. Not `matrixWorld`,
  * which three composes in double. Each `matrix` must be current.
+ * @perFrame
  */
 export function realGlobalTransform3D(object: THREE.Object3D): Transform3D {
   const local = storedTransform3D(matrixToTransform3D(object.matrix));

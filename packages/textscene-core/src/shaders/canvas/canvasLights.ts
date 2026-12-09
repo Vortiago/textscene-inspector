@@ -302,7 +302,10 @@ const LIGHT_BINDINGS: readonly Binding<CanvasLightsFrame>[] = [
   },
 ];
 
-/** Writes the `CanvasData` members `lights` gives into `writers`, the members of a `canvas_data` block. */
+/**
+ * Writes the `CanvasData` members `lights` gives into `writers`, the members of a `canvas_data` block.
+ * @perFrame
+ */
 export function writeCanvasLightData(
   writers: Parameters<typeof writeBindings>[1],
   lights: CanvasLightsFrame
@@ -313,7 +316,10 @@ export function writeCanvasLightData(
 /** The light frame of a draw, or null for one that reads no light. */
 export type LightsFrameOf = (frame: NodeFrame) => CanvasLightsFrame | null;
 
-/** Binds `draw`'s `light_array` to its layer's block before each draw: one upload for every lit draw. */
+/**
+ * Binds `draw`'s `light_array` to its layer's block before each draw: one upload for every lit draw.
+ * @notPerFrame it hooks a draw once, when the draw is first bound
+ */
 export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrameOf): void {
   const block = draw.uniformBlocks.get('light_array');
   if (!block) return;
@@ -342,12 +348,18 @@ const DRAW_LIGHT_BINDINGS: readonly Binding<ItemLightBits>[] = [
   { uniform: 'params.lights', godot: 'renderer_canvas_render_rd.cpp:572', value: ({ lights }) => lights },
 ];
 
-/** Writes `bits` as the light list every record of `draw`'s next draws reads. */
+/**
+ * Writes `bits` as the light list every record of `draw`'s next draws reads.
+ * @perFrame
+ */
 export function writeDrawLights(draw: Pick<CanvasDraw, 'uniforms'>, bits: ItemLightBits): void {
   writeBindings(DRAW_LIGHT_BINDINGS, draw.uniforms, bits);
 }
 
-/** The bits of an item that takes the positional lights `ordinals`, in Godot's loop order, in `frame`. */
+/**
+ * The bits of an item that takes the positional lights `ordinals`, in Godot's loop order, in `frame`.
+ * @perFrame
+ */
 export function itemLightBitsIn(
   frame: CanvasLightsFrame,
   ordinals: readonly number[],
@@ -356,7 +368,8 @@ export function itemLightBitsIn(
   const lights: [number, number, number, number] = [0, 0, 0, 0];
   let shadowMask = 0;
   let count = 0;
-  for (const ordinal of ordinals) {
+  for (let at = 0; at < ordinals.length; at++) {
+    const ordinal = ordinals[at]!;
     const index = frame.indexOf.get(ordinal);
     if (index === undefined || index < frame.directionalCount) continue;
     lights[count >> 2] = (lights[count >> 2]! | (index << ((count & 3) * 8))) >>> 0;

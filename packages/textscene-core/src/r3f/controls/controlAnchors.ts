@@ -6,7 +6,7 @@
  */
 
 import type { ControlProperties } from '../../nodes/2d/ui/control/types.js';
-import { GrowDirection } from '../../godot/scene/control.js';
+import { GrowDirection, LAYOUT_MODE_POSITION } from '../../godot/scene/control.js';
 
 /**
  * `Control::LayoutPreset` (0..15) → `[left, top, right, bottom]` anchors, from the
@@ -229,7 +229,6 @@ interface ControlLayoutResolution {
 }
 
 /** `Control::Data`'s struct defaults for the fields this simulation tracks (`control.h:201-210`). */
-const STRUCT_DEFAULT_LAYOUT_MODE = 0; // LAYOUT_MODE_POSITION, control.h:201
 const STRUCT_DEFAULT_ANCHORS: [number, number, number, number] = [0, 0, 0, 0]; // ANCHOR_BEGIN x4, control.h:205
 const STRUCT_DEFAULT_OFFSETS: [number, number, number, number] = [0, 0, 0, 0]; // control.h:204
 
@@ -243,7 +242,7 @@ interface ControlLayoutState {
 
 function initialControlLayoutState(): ControlLayoutState {
   return {
-    storedLayoutMode: STRUCT_DEFAULT_LAYOUT_MODE,
+    storedLayoutMode: LAYOUT_MODE_POSITION,
     anchors: [...STRUCT_DEFAULT_ANCHORS],
     offsets: [...STRUCT_DEFAULT_OFFSETS],
     growHorizontal: GROW_DIRECTION_END,
@@ -342,7 +341,7 @@ export function resolveControlLayout(
     if (key === 'layout_mode') {
       if (p.layoutMode === undefined) continue; // unparseable: no event
       state.storedLayoutMode = p.layoutMode;
-      if (state.storedLayoutMode === STRUCT_DEFAULT_LAYOUT_MODE) {
+      if (state.storedLayoutMode === LAYOUT_MODE_POSITION) {
         applyLayoutModePositionReset(state, presetTimeMinimumSize);
       }
       continue;

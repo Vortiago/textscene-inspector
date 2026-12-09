@@ -19,6 +19,7 @@ import { useEditorCamera2D } from '../editorCamera/useEditorCamera2D.js';
 import type { CameraView2D } from '../editorCamera/editorCamera2D.js';
 import { createLateReader } from './lateReader.js';
 import {
+  activeTouchPoints,
   clampWheelNotches,
   isGesturePointer,
   pinchSpanRatio,
@@ -282,7 +283,7 @@ export function Canvas2DStage({
     if (!points.has(e.pointerId)) return;
     points.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    const active = [...points.values()];
+    const active = activeTouchPoints(points);
     // One and two fingers both pan, since 2D has no orbit. The shared resolver
     // decides what counts as a gesture.
     if (resolveTouchMode(active.length) === null) {
@@ -299,7 +300,7 @@ export function Canvas2DStage({
       touchOrigin.current = { centroid, span, startSpan: span, startZoom: view.zoom };
       return;
     }
-    touchOrigin.current = { ...origin, centroid, span };
+    touchOrigin.current = { centroid, span, startSpan: origin.startSpan, startZoom: origin.startZoom };
 
     const dx = centroid.x - origin.centroid.x;
     const dy = centroid.y - origin.centroid.y;
@@ -318,6 +319,7 @@ export function Canvas2DStage({
     moveView(zoomViewAround(panned, centroid.x - r.left, centroid.y - r.top, zoom / view.zoom));
   };
 
+  /** @perFrame */
   const onStagePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (isGesturePointer(e.pointerType)) {
       onStageTouchMove(e);

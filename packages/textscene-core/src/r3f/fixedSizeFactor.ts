@@ -13,6 +13,7 @@ const viewSpaceOrigin = new THREE.Vector3();
  * Whether the factor reads the view depth of the origin, so a caller updates the world matrix of the
  * origin only then. Branches on `PROJECTION_MATRIX[3][3]` as the emitted GLSL does, not on the
  * camera's class.
+ * @perFrame
  */
 export function scalesWithDepth(camera: THREE.Camera): boolean {
   return camera.projectionMatrix.elements[15] === 0;
@@ -23,6 +24,7 @@ export function scalesWithDepth(camera: THREE.Camera): boolean {
  * `camera.updateMatrixWorld()` brings up to date.
  *
  * @canonical Godot's fixed-size scale factor for a quad at a world origin
+ * @perFrame
  */
 export function fixedSizeFactor(camera: THREE.Camera, worldOrigin: THREE.Vector3): number {
   if (!scalesWithDepth(camera)) {

@@ -11,7 +11,10 @@ const stencilRank = (a: RenderItem, b: RenderItem): number =>
     ? 0
     : Number(usesStencil(a)) - Number(usesStencil(b));
 
-/** three's `painterSortStable` with Mobile's stencil rule after groups (`render_forward_mobile.h:347`). */
+/**
+ * three's `painterSortStable` with Mobile's stencil rule after groups (`render_forward_mobile.h:347`).
+ * @perFrame
+ */
 function godotOpaqueOrder(a: RenderItem, b: RenderItem): number {
   if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
   const byStencil = stencilRank(a, b);

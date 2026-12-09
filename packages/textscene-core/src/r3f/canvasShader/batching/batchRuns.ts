@@ -1,6 +1,9 @@
 import { truncate } from '@textscene/utils/truncate';
 
-/** Replaces each run of joining `items` with what `merge` makes of `start` to `end`. Null keeps the run. */
+/**
+ * Replaces each run of joining `items` with what `merge` makes of `start` to `end`. Null keeps the run.
+ * @perFrame
+ */
 export function mergeRuns<T>(
   items: T[],
   joins: (before: T, item: T) => boolean,
