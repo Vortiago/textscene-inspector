@@ -46,7 +46,7 @@ export async function openLiveView(browser, baseUrl, scene, canvas) {
 async function viewIn(
   context,
   baseUrl,
-  { fixture, hostCalls = [], mode, showCollisions = false, litSurface, canvasItem, storedDepthRead },
+  { fixture, hostCalls = [], mode, showCollisions = false, storedDepthRead },
   canvas
 ) {
   const navigation = NAVIGATIONS[mode];
@@ -54,8 +54,6 @@ async function viewIn(
   // A 2D context sizes its window for the project frame: these checks size the canvas instead.
   await page.setViewportSize(windowForCanvas(canvas));
   const { target, reason } = await openScene(page, baseUrl, fixture, {
-    litSurface: litSurface ?? undefined,
-    canvasItem: canvasItem ?? undefined,
     storedDepthRead: storedDepthRead ?? undefined,
   });
   if (!target) throw new Error(`open ${fixture}: ${reason}`);

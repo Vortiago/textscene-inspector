@@ -445,24 +445,6 @@
       }
     }
   },
-  "pointlight2d-translated": {
-    "drawCalls": 2,
-    "sceneRenders": 0,
-    "steps": {
-      "Scene draw": {
-        "drawCalls": 1,
-        "runs": 1
-      },
-      "Canvas copy": {
-        "drawCalls": 1,
-        "runs": 1
-      },
-      "Other": {
-        "drawCalls": 0,
-        "runs": 1
-      }
-    }
-  },
   "modulate-200-sprites": {
     "drawCalls": 201,
     "sceneRenders": 0,
@@ -567,24 +549,6 @@
       }
     }
   },
-  "canvas-item-instances-translated": {
-    "drawCalls": 8,
-    "sceneRenders": 0,
-    "steps": {
-      "Scene draw": {
-        "drawCalls": 7,
-        "runs": 1
-      },
-      "Canvas copy": {
-        "drawCalls": 1,
-        "runs": 1
-      },
-      "Other": {
-        "drawCalls": 0,
-        "runs": 1
-      }
-    }
-  },
   "demo-2d-lights-and-shadows": {
     "drawCalls": 36,
     "sceneRenders": 0,
@@ -607,7 +571,7 @@
       }
     }
   },
-  "canvas-group-nested-translated": {
+  "canvas-group-nested": {
     "drawCalls": 5,
     "steps": {
       "Scene draw": {
@@ -628,7 +592,7 @@
       }
     }
   },
-  "clip-children-and-draw-translated": {
+  "clip-children-and-draw": {
     "drawCalls": 5,
     "steps": {
       "Scene draw": {
@@ -659,28 +623,6 @@
       },
       "Scene draw": {
         "drawCalls": 308,
-        "runs": 1
-      },
-      "Canvas copy": {
-        "drawCalls": 1,
-        "runs": 1
-      },
-      "Other": {
-        "drawCalls": 0,
-        "runs": 1
-      }
-    }
-  },
-  "dungeon-translated": {
-    "drawCalls": 322,
-    "sceneRenders": 0,
-    "steps": {
-      "2D lights": {
-        "drawCalls": 0,
-        "runs": 1
-      },
-      "Scene draw": {
-        "drawCalls": 321,
         "runs": 1
       },
       "Canvas copy": {

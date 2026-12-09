@@ -64,8 +64,6 @@
     "playwright:install": "playwright install chromium",
     "test:visual": "node scripts/visual/run.mjs",
     "test:visual:update": "node scripts/visual/run.mjs --update",
-    "test:visual:lit-surface": "node scripts/visual/formSweep/run.mjs lit-surface",
-    "test:visual:canvas-item": "node scripts/visual/formSweep/run.mjs canvas-item",
     "test:visual:measure": "node scripts/visual/shards/measure.mjs",
     "test:perf": "node scripts/perf/run.mjs",
     "test:perf:update": "node scripts/perf/run.mjs --update",
