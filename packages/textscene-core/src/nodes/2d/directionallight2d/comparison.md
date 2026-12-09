@@ -43,7 +43,7 @@ the viewport's camera. Every occluder casts on every lit item: the directional p
 <!-- compare: image=unit-directionallight2d-stage-margin-shadow status=done fixture=unit-directionallight2d-stage-margin-shadow.tscn -->
 
 The light points up and to the side. Its one occluder sits below the project rect, inside the
-editor's view, and casts a band up into the rect, as the map spans the whole view.
+editor's view. It casts a band up into the rect, as the map spans the whole view.
 
 ## Soft shadows: shadow_filter and shadow_filter_smooth
 <!-- compare: image=unit-directionallight2d-shadow-pcf5 status=done fixture=unit-directionallight2d-shadow-pcf5.tscn -->
