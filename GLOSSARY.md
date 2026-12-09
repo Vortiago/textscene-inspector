@@ -1032,11 +1032,11 @@ A compute shader that adds into `r32ui` images, lowered to a fragment pass whose
 _Avoid_: "compute pass" alone, which also names a point pass.
 
 **Group tile** (`shaders/template/compute/groupTiles.ts`):
-One workgroup of a compute shader that shares memory between its invocations, lowered to a fragment pass over a target of one texel per invocation. Each `barrier()` ends a phase, and each phase is a draw that reads the shared arrays the last one wrote (ADR-0110).
+One workgroup of a compute shader that shares memory between its invocations, lowered to a fragment pass over a target of one texel per invocation. Each `barrier()` ends a phase, and each phase is a draw that reads the shared arrays the last one wrote (ADR-0111).
 _Avoid_: "workgroup pass", "tile pass".
 
 **Chain row order** (`ChainSource` in `shaders/effects/effectDispatch.ts`):
-The order of rows in the targets of the post-process chain: Godot's, first row at the top. A frame WebGL drew stores its first row at the bottom, so a chain pass reads it with its rows reversed (ADR-0110).
+The order of rows in the targets of the post-process chain: Godot's, first row at the top. A frame WebGL drew stores its first row at the bottom, so a chain pass reads it with its rows reversed (ADR-0111).
 _Avoid_: "flipped", which does not say which side is first.
 
 **Lowered template** (`shaders/template/loweredTemplates.ts`):
