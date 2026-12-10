@@ -200,10 +200,10 @@ lights inside the rect reach it.
 
 <!-- compare: image=unit-pointlight2d-pan-light-edge status=done fixture=unit-pointlight2d-pan-light-edge.tscn -->
 
-A pan that brings a light onto the screen can change which 15 lights an item takes. Here Edge
-comes first in tree order, so once it meets the view the floor drops Green, its last light. The
-previewer builds each item's list in the frame that draws it, as Godot does
-(`renderer_canvas_render_rd.cpp:2366`), so the frame that moves the view already draws the new list.
+A pan that brings a light onto the screen can change which 15 lights an item takes. Edge comes
+first in tree order. Once Edge meets the view, the floor drops Green, its last light. The previewer
+builds each item's list in the frame that draws it (`renderer_canvas_render_rd.cpp:2366`). So the
+frame that moves the view already draws the new list.
 
 ## At most 256 lights in one render
 
