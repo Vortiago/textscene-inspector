@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * Renders `scene` with `camera`'s clip y turned, so GL row 0 holds the top row, as Vulkan's does in
- * Godot. Its multisampled edges then cover Godot's sample locations, which sit by rows.
+ * GL row 0 holds the top row, as Vulkan's does, so multisampled edges cover Godot's sample locations.
  * @perFrame
  */
 export function renderInGodotRows(
@@ -40,8 +39,7 @@ export function drawsGodotRows(camera: THREE.Camera): boolean {
 }
 
 /**
- * `camera`'s projection as it stands outside `renderInGodotRows`, into `out`: what Godot's passes take
- * as the camera's own projection.
+ * `camera`'s projection outside `renderInGodotRows`, which Godot's passes take as the camera's own.
  * @perFrame
  */
 export function uprightProjection(camera: THREE.Camera, out: THREE.Matrix4): THREE.Matrix4 {
@@ -50,10 +48,7 @@ export function uprightProjection(camera: THREE.Camera, out: THREE.Matrix4): THR
   return out;
 }
 
-/**
- * `camera` itself, or a stand-in read through it whose projection is upright, for code that counts
- * screen rows from the top through the projection.
- */
+/** `camera`, or a stand-in with its upright projection, for code that counts rows from the top through it. */
 export function uprightCamera<C extends THREE.Camera>(camera: C): C {
   if (!drawsGodotRows(camera)) return camera;
   const upright = Object.create(camera) as C;

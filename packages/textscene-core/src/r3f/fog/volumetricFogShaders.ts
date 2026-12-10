@@ -1,10 +1,3 @@
-/**
- * The fragment shaders of the fog volume's three passes, as Godot 4.6.3's compute passes run them
- * (`renderer_rd/shaders/environment/volumetric_fog_process.glsl`, cited as `.glsl:N`). Each draw
- * fills one slice of a 3D target, one fragment per froxel, so `gl_FragCoord.xy` is the froxel's
- * column, and its rows run from the top, as Godot's do.
- */
-
 import {
   VOLUMETRIC_FOG_SHADOW_FADE,
   VOLUMETRIC_FOG_SHADOW_OPACITY_MIN,

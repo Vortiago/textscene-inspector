@@ -1,10 +1,3 @@
-/**
- * How the framebuffer a render draws into counts rows, which the soft shadow filter reads to count a
- * fragment's rows from the top, as Vulkan's `gl_FragCoord` does in Godot. Godot turns its PCF kernel
- * per fragment by a hash of that position (`scene_forward_lights_inc.glsl:292-298`, `:343-350`), so
- * the same rows give the same dither.
- */
-
 import * as THREE from 'three';
 import { installLitUniform, installedUniformValue } from '../../shaders/uniforms/litUniform.js';
 import { drawsGodotRows } from '../../shaders/pipeline/godotRows.js';
@@ -20,17 +13,13 @@ const framebufferRows = installedRows instanceof Float32Array ? installedRows : 
 /** Written only by `writeFramebufferRows`, which reads it at once. */
 const drawingBufferSize = new THREE.Vector2();
 
-/**
- * Gives every built-in lit material and `UniformsLib.lights` the rows, for every program compiled
- * after the call.
- */
+/** Gives the rows to every built-in lit material and `UniformsLib.lights` compiled after the call. */
 export function installFramebufferRowsUniform(): void {
   installLitUniform(FRAMEBUFFER_ROWS_UNIFORM, framebufferRows);
 }
 
 /**
- * Records how the framebuffer `renderer` draws into through `camera` counts rows: from the top in a
- * render of Godot's rows, else back from its height.
+ * The PCF hash reads rows from the top, as Godot's (`scene_forward_lights_inc.glsl:292-298`).
  * @perFrame
  */
 export function writeFramebufferRows(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {

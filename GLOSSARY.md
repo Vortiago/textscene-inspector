@@ -1051,8 +1051,8 @@ _Avoid_: "compute pass" alone, which also names a point pass.
 One workgroup of a compute shader that shares memory between its invocations, lowered to a fragment pass over a target of one texel per invocation. Each `barrier()` ends a phase, and each phase is a draw that reads the shared arrays the last one wrote (ADR-0111).
 _Avoid_: "workgroup pass", "tile pass".
 
-**Chain row order** (`ChainSource` in `shaders/effects/effectDispatch.ts`):
-The order of rows in the targets of the post-process chain: Godot's, first row at the top. A frame WebGL drew stores its first row at the bottom, so a chain pass reads it with its rows reversed (ADR-0111).
+**Godot's rows** (`shaders/pipeline/godotRows.ts`):
+The order in which Godot's Vulkan targets store rows: the top row of the image on row 0. Every 3D world render draws in Godot's rows, through a camera whose clip y `renderInGodotRows` turns, so the world frame, its prepass buffers and the post-process chain all store the top row first (ADR-0116). A camera whose projection element 5 is negative draws Godot's rows.
 _Avoid_: "flipped", which does not say which side is first.
 
 **Lowered template** (`shaders/template/loweredTemplates.ts`):

@@ -39,10 +39,7 @@ export function standardSampleLocations(samples: number): readonly SampleLocatio
   return STANDARD_LOCATIONS[samples] ?? PIXEL_CENTRE;
 }
 
-/**
- * The NDC offset that moves a frame `width` by `height` so each pixel's centre samples the scene at
- * `location`. The frame draws Godot's rows, so NDC's y runs down, as a location's does.
- */
+/** The NDC offset that samples each pixel at `location`: the frame draws Godot's rows, so NDC y runs down. */
 export function sampleJitter(location: SampleLocation, width: number, height: number): SampleLocation {
   return { x: ((0.5 - location.x) * 2) / width, y: ((0.5 - location.y) * 2) / height };
 }

@@ -33,10 +33,7 @@ export function vertexAttributes(
 /** Moves a clip position, a variable, before it turns to GL's. */
 export type ClipStep = (clip: Vec4) => void;
 
-/**
- * Godot's row on GL row 0: its bottom one as three shows a buffer, its top one in a 2D frame, or the
- * one the render's camera draws there (`godotRows.ts`).
- */
+/** Godot's row on GL row 0: the bottom (three's), the top (a 2D frame), or the camera's (`godotRows.ts`). */
 export type TargetRows = 'flipped' | 'godot' | 'camera';
 
 /** Whether the render's camera draws Godot's top row on GL row 0: its clip y is turned. */
@@ -77,10 +74,7 @@ export function glClipY(y: Node, rows: TargetRows): Node {
   return select(cameraDrawsGodotRows, down, down.negate()) as unknown as Node;
 }
 
-/**
- * A row counted from Godot's top, `fromTop`, as a target of `rows` stores it, `last` being its last
- * row: 1 for a UV.
- */
+/** `fromTop` as a target of `rows` stores it: `last` is its last row, 1 for a UV. */
 export function storedRow(fromTop: Node, last: Node, rows: TargetRows): Node {
   const flipped = (last as unknown as Float).sub(fromTop as unknown as Float) as unknown as Node;
   if (rows === 'godot') return fromTop;
