@@ -18,6 +18,7 @@ import { inlineTwoSurfaceMesh } from './testing/twoSurfaceMesh';
 import { castsFrom, drawsColour } from '../../../r3f/testing/threePasses';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
+import { NO_VISIBILITY_RANGE, VisibilityRangeFadeMode } from '../../../godot/rendering/visibilityRange';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
 
@@ -38,6 +39,11 @@ const EXTERNALS: readonly TscnExternalResource[] = [
 const INTERNALS: readonly TscnInternalResource[] = [
   { id: 'Box_1', type: 'BoxMesh', data: { size: 'Vector3(1, 1, 1)' } },
   { id: 'Additive', type: 'StandardMaterial3D', data: ADDITIVE },
+  {
+    id: 'Billboard',
+    type: 'StandardMaterial3D',
+    data: { ...ADDITIVE, billboard_mode: '1', proximity_fade_enabled: 'true' },
+  },
   { id: 'Opaque', type: 'StandardMaterial3D', data: {} },
   { id: 'Glass', type: 'StandardMaterial3D', data: { transparency: '1' } },
   { id: 'PrePass', type: 'StandardMaterial3D', data: { transparency: '4' } },
@@ -88,6 +94,22 @@ describe('<MeshInstance3D> shadow-pass exclusion on a primitive mesh', () => {
     const mesh = await renderMesh(
       makeNode({ surfaceMaterialOverrides: new Map([[0, 'ExtResource("1_ext")']]) })
     );
+    expect(castsFrom(mesh)).toBe(false);
+  });
+
+  it('casts nothing from an additive material on an instance with a self-fading visibility range', async () => {
+    const visibilityRange = {
+      ...NO_VISIBILITY_RANGE,
+      begin: 3,
+      beginMargin: 3,
+      fadeMode: VisibilityRangeFadeMode.SELF,
+    };
+    const mesh = await renderMesh(makeNode({ materialOverride: 'SubResource("Additive")', visibilityRange }));
+    expect(castsFrom(mesh)).toBe(false);
+  });
+
+  it('casts nothing from an additive billboard material', async () => {
+    const mesh = await renderMesh(makeNode({ materialOverride: 'SubResource("Billboard")' }));
     expect(castsFrom(mesh)).toBe(false);
   });
 
