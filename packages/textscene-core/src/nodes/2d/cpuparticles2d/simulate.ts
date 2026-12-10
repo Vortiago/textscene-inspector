@@ -174,8 +174,7 @@ export function simulateFrozenSlots(authored: ParticleSimInput): RenderedParticl
     speedScale: props.speed_scale,
   };
   settle(emitter, (frameTime) => particlesProcess(state, input, frameTime));
-  const firstStep = firstDrawStep(emitter);
-  if (firstStep !== null) particlesProcess(state, input, firstStep);
+  for (const delta of firstDrawSteps(emitter)) particlesProcess(state, input, delta);
 
   return collectPose(state, props);
 }
@@ -209,11 +208,15 @@ function storedInput(input: ParticleSimInput): ParticleSimInput {
   };
 }
 
-/** The first draw's step at a zero frame delta (`cpu_particles_2d.cpp:1279-1282`), or null. */
-function firstDrawStep(emitter: SettledEmitter): number | null {
-  if (emitter.fixedFps <= 0) return 0;
+/** The first draw's steps at a zero frame delta (`cpu_particles_2d.cpp:742-761`). */
+function firstDrawSteps(emitter: SettledEmitter): number[] {
+  if (emitter.fixedFps <= 0) return [0];
   const frameTime = settleFrameTime(emitter);
-  return CPU_PARTICLES_ZERO_DELTA_FLOOR >= frameTime ? frameTime * f(emitter.speedScale) : null;
+  const steps: number[] = [];
+  for (let todo = CPU_PARTICLES_ZERO_DELTA_FLOOR; todo >= frameTime; todo -= frameTime) {
+    steps.push(frameTime * f(emitter.speedScale));
+  }
+  return steps;
 }
 
 interface SimState {

@@ -229,6 +229,10 @@ describe('the first draw after the settle (cpu_particles_2d.cpp:1279-1282)', () 
     expect(firstDrawAge('1000', '2') - firstDrawAge('1000', '0')).toBeCloseTo(0.002, 9);
   });
 
+  it('steps a 2000 Hz emitter twice, as the floored delta holds two steps', () => {
+    expect(firstDrawAge('2000', '2') - firstDrawAge('2000', '0')).toBeCloseTo(0.002, 9);
+  });
+
   it('adds no time to a 30 Hz emitter, whose zero frame delta is its whole step', () => {
     expect(firstDrawAge('0', '2')).toBe(firstDrawAge('0', '0'));
   });
