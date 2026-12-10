@@ -4,7 +4,7 @@
  * path whose node is not mounted, or is no Node3D, reads as null.
  */
 
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Transform3D } from '../../godot/math/transform3d.js';
 import { sameTransform3D } from '../../godot/math/transform3d.js';
@@ -12,6 +12,7 @@ import { lookupDrawnObjects, type DrawnObjects, type Paths } from '../drawnObjec
 import { useOptionalSelection } from '../contexts/SelectionContext.js';
 import { realGlobalTransform3D } from '../nodeTreeTransforms.js';
 import { sameElements } from '../../utils/sameElements.js';
+import { useFrameState } from '../frameState/useFrameState';
 
 type Transforms = readonly (Transform3D | null)[];
 
@@ -37,7 +38,7 @@ interface ReadAt {
  */
 export function useDrawnWorldTransforms(paths: Paths): Transforms {
   const registry = useOptionalSelection()?.nodeObjectMap ?? null;
-  const [transforms, setTransforms] = useState<Transforms>([]);
+  const [transforms, setTransforms] = useFrameState<Transforms>([]);
   /** Written only by the frame below, with each transforms it sets: the state it last asked for. */
   const shown = useRef<Transforms>(transforms);
   const lookup = useRef<DrawnObjects | null>(null);
@@ -56,7 +57,6 @@ export function useDrawnWorldTransforms(paths: Paths): Transforms {
       const next = read.current.transforms.slice();
       if (sameTransforms(shown.current, next)) return;
       shown.current = next;
-      // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
       setTransforms(next);
     }
   });

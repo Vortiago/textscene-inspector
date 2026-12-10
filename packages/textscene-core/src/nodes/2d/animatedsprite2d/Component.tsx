@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
@@ -17,6 +17,7 @@ import type { SpriteFramesAnimation } from '../../../resources/textures/spritefr
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { animatedSprite2DEditRect } from './editRect';
 import type { AnimatedSprite2DProperties } from './types';
+import { useFrameState } from '../../../r3f/frameState/useFrameState';
 
 export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const props = node.properties as AnimatedSprite2DProperties;
@@ -60,7 +61,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
 
   // Playback advances `playbackFrame` from the transport playhead while
   // playing/paused. When stopped the authored `props.frame` is shown directly.
-  const [playbackFrame, setPlaybackFrame] = useState(0);
+  const [playbackFrame, setPlaybackFrame] = useFrameState(0);
   const { time: transportTime, reportTime } = transport;
   // AnimatedSprite2D has no THREE action to read the live playhead from, so it
   // keeps its own clock. The reducer's `resume` flag re-seeds it from the transport
@@ -108,7 +109,6 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
         lastPlayingTimeRef.current = t;
         // `t` is already wrapped or clamped to the clip, so its own loop flag has nothing left to wrap.
         const next = frameAtTime(currentAnim, t, isBackward(speed));
-        // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
         setPlaybackFrame(next);
         break;
       }
@@ -116,7 +116,6 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       case 'hold-paused': {
         // Paused, no playing speed, so a boundary starts the next frame (animated_sprite_2d.cpp:394).
         const next = frameAtTime(currentAnim, transportTime, false);
-        // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
         setPlaybackFrame(next);
         break;
       }

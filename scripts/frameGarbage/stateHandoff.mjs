@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { FRAME_HOOK_SITES, isFunction, perFrameFunctions, rootCollector } from './frameGarbage.mjs';
+import {
+  FRAME_HOOK_SITES,
+  findVariable,
+  functionOf,
+  isFunction,
+  perFrameFunctions,
+  rootCollector,
+} from './frameGarbage.mjs';
 
 /** React hooks whose second element sets state, so a call schedules a render a frame later. */
 const STATE_HOOKS = new Set(['useState', 'useReducer']);
@@ -18,8 +25,12 @@ const REACT_HOOKS = new Set([
   'startTransition',
 ]);
 
-/** Calls whose callback runs on a timer, a promise or a DOM event, never inside a frame. */
+/**
+ * Calls whose callback runs on a timer, a promise or a DOM event, never inside a frame, and
+ * `flushSync`, whose render React finishes before the call returns.
+ */
 const OUTSIDE_FRAME_CALLS = new Set([
+  'flushSync',
   'setTimeout',
   'setInterval',
   'then',
@@ -111,9 +122,9 @@ const noFrameHandoff = {
     },
     messages: {
       setInFrame:
-        '{{setter}} schedules a React render, so the frame draws with the old value and the next one with the new. Write the value to a ref or object the draw reads.',
+        '{{setter}} schedules a React render, so the frame draws with the old value and the next one with the new. Write the value to a ref or object the draw reads, or set it inside flushSync.',
       handedOn:
-        '{{setter}} is handed to code that may call it in a frame, and the render it schedules lands a frame late. Hand over a function that writes a ref or object the draw reads.',
+        '{{setter}} is handed to code that may call it in a frame, and the render it schedules lands a frame late. Hand over a function that writes a ref or object the draw reads, or sets it inside flushSync.',
     },
     schema: [],
   },
@@ -122,6 +133,15 @@ const noFrameHandoff = {
     const collector = rootCollector(sourceCode);
     const setterCalls = [];
     const wrappers = [];
+    /** The functions given to `flushSync`: a setter they call renders before the frame draws. */
+    const flushed = new Set();
+    const isSetInFrame = (call, perFrame) => {
+      for (let fn = enclosingFunction(call); fn; fn = enclosingFunction(fn)) {
+        if (flushed.has(fn)) return false;
+        if (perFrame.has(fn)) return true;
+      }
+      return false;
+    };
     const reportHandOn = (node, setter) => context.report({ node, messageId: 'handedOn', data: { setter } });
     const visitSetter = (declarator, setter) => {
       const variable = sourceCode.scopeManager
@@ -133,13 +153,19 @@ const noFrameHandoff = {
           setterCalls.push(parent);
           const wrapper = enclosingFunction(parent);
           if (wrapper && isOnlyCall(wrapper, parent) && isHandedOn(wrapper, sourceCode.scopeManager))
-            wrappers.push({ wrapper, setter });
+            wrappers.push({ wrapper, setter, call: parent });
         } else if (isHandedOn(identifier, sourceCode.scopeManager)) reportHandOn(identifier, setter.name);
       }
     };
     return {
       'FunctionDeclaration, FunctionExpression, ArrowFunctionExpression': (fn) => collector.visitFunction(fn),
       [FRAME_HOOK_SITES]: collector.visitHookSite,
+      CallExpression(call) {
+        const [callback] = call.arguments;
+        if (calleeName(call.callee) !== 'flushSync' || !callback) return;
+        if (isFunction(callback)) flushed.add(callback);
+        else if (callback.type === 'Identifier') flushed.add(functionOf(findVariable(sourceCode, callback)));
+      },
       VariableDeclarator(declarator) {
         const setter = setterOf(declarator);
         if (setter) visitSetter(declarator, setter);
@@ -147,12 +173,12 @@ const noFrameHandoff = {
       'Program:exit'() {
         const perFrame = perFrameFunctions(sourceCode, collector.roots);
         for (const call of setterCalls) {
-          if (perFrame.has(enclosingFunction(call))) {
+          if (isSetInFrame(call, perFrame)) {
             context.report({ node: call, messageId: 'setInFrame', data: { setter: call.callee.name } });
           }
         }
-        for (const { wrapper, setter } of wrappers) {
-          if (!perFrame.has(wrapper)) reportHandOn(wrapper, setter.name);
+        for (const { wrapper, setter, call } of wrappers) {
+          if (!isSetInFrame(call, perFrame)) reportHandOn(wrapper, setter.name);
         }
       },
     };

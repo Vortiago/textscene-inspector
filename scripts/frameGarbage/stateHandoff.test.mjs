@@ -94,6 +94,51 @@ describe('the React state hand-off rule', () => {
     ).toEqual([]);
   });
 
+  it('refuses a setter called in a closure a useFrame callback builds', () => {
+    expect(
+      reportedOn(
+        'function Item({ items }) {',
+        '  const [, setX] = useState(0);',
+        '  useFrame(() => items.forEach((item) => setX(item)));',
+        '}'
+      )
+    ).toEqual(['setInFrame']);
+  });
+
+  it('leaves a setter that a useFrame callback sets inside flushSync alone', () => {
+    expect(
+      reportedOn(
+        'function Item() {',
+        '  const [, setX] = useState(0);',
+        '  useFrame(() => flushSync(() => setX(1)));',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('leaves a setter in a named function the frame hands to flushSync alone', () => {
+    expect(
+      reportedOn(
+        'function Item() {',
+        '  const [, setX] = useState(0);',
+        '  const apply = useCallback(() => setX(1), []);',
+        '  useFrame(() => flushSync(apply));',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('leaves a listener that sets inside flushSync alone', () => {
+    expect(
+      reportedOn(
+        'function Item() {',
+        '  const [, setX] = useState(0);',
+        '  useEffect(() => store.subscribe((v) => flushSync(() => setX(v))), []);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
   it('leaves a setter given to a child as a prop alone', () => {
     expect(
       reportedOn(
