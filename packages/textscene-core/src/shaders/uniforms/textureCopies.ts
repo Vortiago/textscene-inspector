@@ -37,7 +37,7 @@ function followingCopy(source: Texture, configure: (copy: Texture) => void): Tex
   return copy;
 }
 
-/** Its own `TextureSource`: three keeps one upload version per source (`WebGLTextures.js:976`), not per state. */
+/** Its own `TextureSource`: three keeps one upload version per source (`WebGLTextures.js:976`). */
 function cloneOf(source: Texture): Texture {
   // Texture's own clone: a shared texture clones to itself (`sharedTexture`), and this copy needs its own.
   const copy = Texture.prototype.clone.call(source);
