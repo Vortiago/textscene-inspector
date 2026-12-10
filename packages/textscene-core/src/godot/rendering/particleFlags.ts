@@ -13,3 +13,6 @@ export const PARTICLE_EMISSION_MEMBERS = [
   ['color', 4],
   ['custom', 4],
 ] as const;
+
+/** A trail bone slot past the first counts only above this weight (`canvas.glsl:226-238`). */
+export const TRAIL_MIN_BONE_WEIGHT = 0.001;

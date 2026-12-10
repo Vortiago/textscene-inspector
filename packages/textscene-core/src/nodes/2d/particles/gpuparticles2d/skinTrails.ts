@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TRAIL_MIN_BONE_WEIGHT } from '../../../../godot/rendering/particleFlags';
 import { PARTICLE_COLOR_OFFSET } from '../../../shared/particles3d/particleBuffer';
 import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
@@ -6,9 +7,6 @@ import {
   vertexStageBones,
 } from '../../../../shaders/spatial/meshAttributes';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
-
-/** A bone slot counts only when its weight is above this; the first always counts (`canvas.glsl:226-238`). */
-const MIN_BONE_WEIGHT = 0.001;
 
 /** The attributes the skin rewrites. The rest copy to every particle as they are. */
 const SKINNED = new Set([
@@ -118,7 +116,7 @@ function skinVertex(
   let qz = 0;
   for (let slot = 0; slot < 4; slot++) {
     const weight = skin.weights.getComponent(vertex, slot);
-    if (slot > 0 && weight <= MIN_BONE_WEIGHT) continue;
+    if (slot > 0 && weight <= TRAIL_MIN_BONE_WEIGHT) continue;
     const at = (firstRow + skin.indices.getComponent(vertex, slot)) * PARTICLE_INSTANCE_FLOATS;
     px += weight * (copies[at]! * x + copies[at + 1]! * y + copies[at + 2]! * z + copies[at + 3]!);
     py += weight * (copies[at + 4]! * x + copies[at + 5]! * y + copies[at + 6]! * z + copies[at + 7]!);
