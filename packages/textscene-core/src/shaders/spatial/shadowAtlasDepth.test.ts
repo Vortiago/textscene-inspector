@@ -43,6 +43,20 @@ describe('shadowAtlasNode', () => {
     expect([glsl.includes('256.0'), count(glsl, 'texelFetch')]).toEqual([false, 0]);
   });
 
+  it('gives two atlases two samplers, though both start at the unbound colour', () => {
+    const [directional, positional] = [shadowAtlasNode('fetched'), shadowAtlasNode('fetched')];
+    const at = vec2(0.25, 0.75) as unknown as Node;
+    const glsl = generatedFragmentShader(
+      vec4(
+        storedDepthOf(directional)!.read(at) as never,
+        storedDepthOf(positional)!.read(at) as never,
+        0,
+        1
+      ) as unknown as Node
+    );
+    expect(count(glsl, 'uniform sampler2D')).toBe(2);
+  });
+
   it('filters four texels by hand for fetched (edge case)', () => {
     expect(count(rawReadGlsl('fetched'), 'texelFetch')).toBe(4);
   });

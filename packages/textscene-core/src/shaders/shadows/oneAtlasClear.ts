@@ -28,6 +28,9 @@ export class OneAtlasClear {
     if (!this.isAtlas(target)) return this.clear.call(this.renderer, color, depth, stencil);
     if (this.isCleared) return;
     this.isCleared = true;
+    // A clear obeys the write masks, which a depth-only caster draw leaves off.
+    this.renderer.state.buffers.color.setMask(true);
+    this.renderer.state.buffers.depth.setMask(true);
     this.renderer.state.setScissorTest(false);
     try {
       this.clear.call(this.renderer, color, depth, stencil);

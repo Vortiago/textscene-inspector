@@ -9,18 +9,29 @@ const isAtlas = (target: THREE.WebGLRenderTarget | null) => target === atlas;
 function clearingRenderer() {
   let bound: THREE.WebGLRenderTarget | null = null;
   let isScissored = false;
+  const masks = { colour: true, depth: true };
   const cleared: [THREE.WebGLRenderTarget | null, boolean][] = [];
+  const maskedAtClear: (typeof masks)[] = [];
   const renderer = {
     getRenderTarget: () => bound,
-    clear: vi.fn(() => cleared.push([bound, isScissored])),
-    state: { setScissorTest: (on: boolean) => (isScissored = on) },
+    clear: vi.fn(() => {
+      cleared.push([bound, isScissored]);
+      maskedAtClear.push({ ...masks });
+    }),
+    state: {
+      setScissorTest: (on: boolean) => (isScissored = on),
+      buffers: {
+        color: { setMask: (on: boolean) => (masks.colour = on) },
+        depth: { setMask: (on: boolean) => (masks.depth = on) },
+      },
+    },
   } as unknown as THREE.WebGLRenderer;
   const bindAndClear = (target: THREE.WebGLRenderTarget) => {
     bound = target;
     isScissored = target.scissorTest;
     renderer.clear();
   };
-  return { renderer, cleared, bindAndClear, isScissored: () => isScissored };
+  return { renderer, cleared, bindAndClear, isScissored: () => isScissored, masks, maskedAtClear };
 }
 
 describe('OneAtlasClear', () => {
@@ -43,6 +54,15 @@ describe('OneAtlasClear', () => {
     bindAndClear(slotted);
     expect(cleared).toEqual([[slotted, false]]);
     expect(isScissored()).toBe(true);
+  });
+
+  it('clears the colour and depth of the atlas though the last draw wrote neither', () => {
+    const { renderer, bindAndClear, masks, maskedAtClear } = clearingRenderer();
+    new OneAtlasClear(renderer, isAtlas).start();
+    masks.colour = false;
+    masks.depth = false;
+    bindAndClear(atlas);
+    expect(maskedAtClear).toEqual([{ colour: true, depth: true }]);
   });
 
   it('clears every other target as three asks, scissored as bound', () => {
