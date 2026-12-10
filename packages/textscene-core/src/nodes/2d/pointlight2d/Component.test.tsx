@@ -406,6 +406,8 @@ it('restores a reused cookie quad to its static geometry after releasing an anim
 it.each([
   ['movie', 24, 16, 48, 24],
   ['outer', 24, 10, 48, 10],
+  ['canvas', 24, 16, 48, 24],
+  ['cell', 6, 8, 6, 8],
 ] as const)(
   'publishes the reported frame size of %s to the editor independently of the light RID',
   async (slot, width, height, nextWidth, nextHeight) => {
@@ -432,6 +434,12 @@ it.each([
           'frame_0/duration': '0.1',
           'frame_1/texture': 'SubResource("b")',
         },
+      },
+      { id: 'canvas', type: 'CanvasTexture', data: { diffuse_texture: 'SubResource("movie")' } },
+      {
+        id: 'cell',
+        type: 'AtlasTexture',
+        data: { atlas: 'SubResource("canvas")', region: 'Rect2(0,0,3,4)' },
       },
       {
         id: 'outer',
@@ -469,3 +477,39 @@ it.each([
     expect(rects.get('Root/Lamp')).toBeUndefined();
   }
 );
+
+it('keeps the drawn light when a rejected assignment changes the editor bounds', async () => {
+  const rects = createEditRects();
+  let assign!: (accepted: boolean) => void;
+  function Light() {
+    const [accepted, setAccepted] = useState(true);
+    assign = setAccepted;
+    return <PointLight2D node={node({ texture: accepted ? 'ExtResource("1")' : 'SubResource("canvas")' })} />;
+  }
+  const internal: TscnInternalResource[] = [
+    { id: 'gradient', type: 'Gradient', data: {} },
+    {
+      id: 'image',
+      type: 'GradientTexture2D',
+      data: { width: '12', height: '8', gradient: 'SubResource("gradient")' },
+    },
+    { id: 'canvas', type: 'CanvasTexture', data: { diffuse_texture: 'SubResource("image")' } },
+  ];
+  const root = await render(node(), undefined, undefined, internal, () => (
+    <EditRectsProvider rects={rects}>
+      <NodePathProvider path="Lamp">
+        <Light />
+      </NodePathProvider>
+    </EditRectsProvider>
+  ));
+  const mesh = lightMesh(root);
+  expect(mesh).toBeDefined();
+  expect(rects.get('Lamp')).toEqual({ x: -32, y: -32, w: 64, h: 64 });
+  await ReactThreeTestRenderer.act(async () => assign(false));
+  expect(lightMesh(root)).toBe(mesh);
+  expect(rects.get('Lamp')).toEqual({ x: -6, y: -4, w: 12, h: 8 });
+  await ReactThreeTestRenderer.act(async () => assign(true));
+  expect(lightMesh(root)).toBe(mesh);
+  expect(rects.get('Lamp')).toEqual({ x: -32, y: -32, w: 64, h: 64 });
+  await root.unmount();
+});
