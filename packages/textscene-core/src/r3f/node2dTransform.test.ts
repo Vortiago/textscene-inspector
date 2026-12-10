@@ -17,7 +17,7 @@ import {
   TRANSFORM2D_IDENTITY,
   transform2DFromParts,
 } from '../godot/math/transform2d.js';
-import { markCanvasFrame } from './canvasFrame';
+import { CANVAS_ROOT_USER_DATA, markCanvasFrame } from './canvasFrame';
 import { storedReal } from '../godot/math/real';
 
 /** The local transform of a Node2D at rotation 0: `-sin(0)` leaves -0 in `c`, as in Godot. */
@@ -252,6 +252,21 @@ describe('canvasTransformInto', () => {
     const hand = placed(placed(frame, armLocal), handLocal);
     frame.updateMatrixWorld(true);
     expect(canvasTransformInto(mutableTransform2D(), hand)).toEqual(multiplyTransform2D(armLocal, handLocal));
+  });
+
+  it('starts a top_level item at the canvas, past the ancestors its root group cancels', () => {
+    const frame = new THREE.Object3D();
+    markCanvasFrame(frame);
+    const arm = placed(frame, transform2DFromParts(2.6, { x: 1.3, y: 0.7 }, 0.2, { x: 800.37, y: 320.11 }));
+    const hand = placed(arm, transform2DFromParts(-1.1, { x: 0.9, y: 1.7 }, 0, { x: 33.3, y: -7.9 }));
+    const root = new THREE.Object3D();
+    root.userData = CANVAS_ROOT_USER_DATA;
+    root.matrixAutoUpdate = false;
+    root.matrix.multiplyMatrices(arm.matrix, hand.matrix).invert();
+    hand.add(root);
+    const topLevelLocal = transform2DFromParts(0.3, { x: 1, y: 1 }, 0, { x: 40.5, y: 12.25 });
+    const topLevel = placed(root, topLevelLocal);
+    expect(canvasTransformInto(mutableTransform2D(), topLevel)).toEqual(topLevelLocal);
   });
 });
 

@@ -15,6 +15,8 @@ import { SceneStack } from './testing/SceneStack';
 
 import './nodes/index';
 import { settleLoads } from './testing/settleLoads';
+import { canvasTransformInto } from './node2dTransform';
+import { mutableTransform2D } from '../godot/math/transform2d';
 
 async function renderWorld(
   tscn: string,
@@ -101,6 +103,30 @@ ${RECT}
     // so the item's own (40, 10) lands at three (40, -10) and nothing of the
     // parent's (300, 200) reaches it.
     expect(worldOrigin(root, 'TopLevel').toArray()).toEqual([40, -10, 0]);
+  });
+
+  it('gives a top_level item its own transform in canvas space, to the last bit, under turned ancestors', async () => {
+    const root = await renderWorld(`[gd_scene format=3]
+
+[node name="Root" type="Node2D"]
+position = Vector2(300.37, 200.11)
+rotation = 2.6
+scale = Vector2(1.3, 0.7)
+
+[node name="Mid" type="Node2D" parent="."]
+position = Vector2(33.3, -7.9)
+rotation = -1.1
+skew = 0.2
+
+[node name="TopLevel" type="Polygon2D" parent="Mid"]
+top_level = true
+position = Vector2(40.3, 10.7)
+${RECT}
+`);
+    let item: THREE.Object3D | undefined;
+    root?.traverse((o) => (item ??= o.name === 'TopLevel' ? o : undefined));
+    const { a, b, c, d, tx, ty } = canvasTransformInto(mutableTransform2D(), item!);
+    expect([a, b, c, d, tx, ty]).toEqual([1, 0, 0, 1, Math.fround(40.3), Math.fround(10.7)]);
   });
 
   it('keeps composing a transform through an unbroken CanvasItem chain', async () => {
