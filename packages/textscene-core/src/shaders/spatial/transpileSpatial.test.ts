@@ -133,8 +133,8 @@ describe('transpileSpatial', () => {
     ).toBe(true);
   });
 
-  it('reads the instance from its row texture, with an integer sampler', () => {
-    expect(program().vertex).toMatch(/uniform usampler2D \w+;/);
+  it('reads the instance from a uniform block, with no sampler of its own', () => {
+    expect(program().vertex).not.toMatch(/uniform usampler2D \w+;/);
   });
 
   it('gives the scene data block one uniform per member, which both stages share', () => {
@@ -156,8 +156,8 @@ describe('transpileSpatial', () => {
     expect(program().fragment).not.toContain('gl_FragDepth');
   });
 
-  it('gives the instance buffer a row texture by its instance name', () => {
-    expect(transpileSpatial(DEFAULT_UNSHADED).buffers.has('instances')).toBe(true);
+  it('gives the instance buffer a uniform block by its instance name', () => {
+    expect(transpileSpatial(DEFAULT_UNSHADED).uniformBlocks.has('instances')).toBe(true);
   });
 
   it('reads an instance uniform from the buffer that every instance shares', () => {

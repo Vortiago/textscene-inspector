@@ -219,7 +219,11 @@ describe('<ParticleDraws> of a trail', () => {
 
   it("hands that draw every section's row, which its vertex stage reads", async () => {
     const [trail] = await trailed(TRAIL_MATERIAL);
-    expect(multiMeshRowsOf(trail!)?.length).toBe(4 * (SECTIONS + 1) * PARTICLE_INSTANCE_FLOATS);
+    const texture = multiMeshRowsOf(trail!)!;
+    const floats = new Float32Array((texture.image as { data: Uint32Array }).data.buffer);
+    const rowsEnd = 4 * (SECTIONS + 1) * PARTICLE_INSTANCE_FLOATS;
+    const lastRowBasisX = floats[rowsEnd - PARTICLE_INSTANCE_FLOATS];
+    expect([lastRowBasisX, floats.slice(rowsEnd).some((float) => float !== 0)]).toEqual([1, false]);
   });
 
   it('draws the whole mesh at every section of a material without the flag', async () => {

@@ -166,7 +166,7 @@ export function spatialSurfaceOf(
  * The MultiMesh rows `object` draws: an emulated point draws its host's instances.
  * @perFrame
  */
-function drawnRowsOf(object: THREE.Object3D): Uint32Array | null {
+function drawnRowsOf(object: THREE.Object3D): THREE.DataTexture | null {
   return multiMeshRowsOf(isEmulatedPoints(object) ? object.parent! : object);
 }
 

@@ -27,6 +27,7 @@ import { refuseProjectedBackBufferReads } from '../language/projectedBackBuffer.
 import { godotId } from '../template/godotIds.js';
 import { linkedProgram, type LinkedProgram } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
+import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
 import { INSTANCE_ID_ATTRIBUTE, VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
 import { devicePoints, type DevicePoints } from '../template/devicePoints.js';
 import { coveredOnOneSample } from '../pipeline/singleSampleCoverage.js';
@@ -100,6 +101,8 @@ export interface TranspiledSpatial {
   readonly textures: ReadonlyMap<string, TextureNode>;
   /** The template's storage buffers, by instance name: `instances`. */
   readonly buffers: ReadonlyMap<string, RowBlock>;
+  /** The template's storage buffers read from a uniform block, by instance name: `instances`. */
+  readonly uniformBlocks: ReadonlyMap<string, UniformBufferBlock>;
   /** Each uniform of the material by name, which takes `set_shader_parameter`'s value. */
   readonly parameters: ReadonlyMap<string, TranspiledUniform>;
   /** The errors Godot prints for a surface of this material, which still draws. */
@@ -126,7 +129,7 @@ export interface SpatialOptions extends ShaderOptions {
   /** The rows of the MultiMesh each draw is an instance buffer of, none for a plain instance. */
   readonly multiMesh?: MultiMeshFormat;
   /** The `transforms` buffer of `object`'s MultiMesh in Godot's row layout, null when it has not changed. */
-  readonly multiMeshRows?: (object: THREE.Object3D) => Uint32Array | null;
+  readonly multiMeshRows?: (object: THREE.Object3D) => THREE.DataTexture | null;
   /** Whether each draw is a `THREE.SkinnedMesh`, whose vertices its skeleton moves. */
   readonly skinned?: boolean;
   /** What a draw's instance words hold of its lightmap or its capture, none when left out. */
@@ -264,6 +267,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     specialisations: resources.uniforms.specialisations,
     textures: resources.textures,
     buffers: resources.buffers.byName,
+    uniformBlocks: resources.buffers.uniformBlocksByName,
     parameters,
     printedErrors: queueError === undefined ? [] : [queueError],
     pointDraw: pipeline.pointDraw,

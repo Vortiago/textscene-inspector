@@ -5,7 +5,14 @@ import { TextureNode } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { generatedFragmentShader } from '../generatedShader.testkit';
 import type { StructValue } from '../language/emitValue.js';
-import { FrameRowStore, ROW_TEXELS, RowStore, TEXEL_WORDS, type RowRegion } from './rowStore.js';
+import {
+  FrameRowStore,
+  ROW_TEXELS,
+  RowStore,
+  rowTextureHolding,
+  TEXEL_WORDS,
+  type RowRegion,
+} from './rowStore.js';
 import { RowBlock } from './rowBlock.js';
 
 const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
@@ -166,5 +173,25 @@ describe('RowStore', () => {
     store.writeEachDraw(region, () => null);
     drawOnce(store, region);
     expect(store.node.value).toBe(new RowStore().node.value);
+  });
+});
+
+describe('rowTextureHolding', () => {
+  it('holds the words in a new texture of as many rows as they take', () => {
+    const texture = rowTextureHolding(new Uint32Array(ROW_WORDS + 1).fill(3), undefined);
+    expect([texture.image.height, (texture.image as { data: Uint32Array }).data[ROW_WORDS]]).toEqual([2, 3]);
+  });
+
+  it('rewrites a held texture of the same rows, and marks it for upload', () => {
+    const held = rowTextureHolding(Uint32Array.of(1, 2), undefined);
+    const { version } = held;
+    const texture = rowTextureHolding(Uint32Array.of(5), held);
+    const { data } = texture.image as { data: Uint32Array };
+    expect([texture === held, data[0], data[1], texture.version > version]).toEqual([true, 5, 0, true]);
+  });
+
+  it('makes a new texture for words that take more rows than the held one (edge)', () => {
+    const held = rowTextureHolding(Uint32Array.of(1), undefined);
+    expect(rowTextureHolding(new Uint32Array(ROW_WORDS + 1), held)).not.toBe(held);
   });
 });
