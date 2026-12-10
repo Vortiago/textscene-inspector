@@ -1327,10 +1327,14 @@ func _advance_emitter(emitter: Node) -> void:
 	if PARTICLES_SETTLE:
 		_take_preview_seed(emitter)
 	emitter.request_particles_process(_settle_seconds(emitter) if PARTICLES_SETTLE else PARTICLES_PROCESS)
-	# The first draw spends the request, then steps once more by frame 0's delta (cpu_particles_2d.cpp:760),
-	# which the previewer's frozen pose never takes. The paused tree steps it no further.
-	if emitter is CPUParticles2D:
-		(emitter as CPUParticles2D).speed_scale = 0.0
+	_hold_frame_zero()
+
+# The first draw spends the request, then steps by frame 0's delta (cpu_particles_2d.cpp:742-761), which the frozen pose takes at zero.
+func _hold_frame_zero() -> void:
+	if Engine.time_scale == 0.0:
+		return
+	Engine.time_scale = 0.0
+	RenderingServer.frame_post_draw.connect(func(): Engine.time_scale = 1.0, CONNECT_ONE_SHOT)
 
 # settleSeconds() in process.ts: an authored preprocess, which Godot adds itself, else one lifetime,
 # half of one for a one_shot burst.

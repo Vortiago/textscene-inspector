@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { degToRad } from '../../packages/textscene-core/src/godot/math/math.ts';
+import { DEFAULT_PREVIEW_SEED } from '../../packages/textscene-core/src/nodes/shared/cpuparticles/process.ts';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { LAVAPIPE_LOADER_ENV } from './lavapipe.mjs';
 import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
@@ -1256,11 +1257,15 @@ describe("--particles settle draws each emitter at the previewer's instant", () 
   });
 
   it('gives an unseeded emitter the preview seed', () => {
-    expect(bootstrap({ particles: PARTICLES_SETTLE })).toContain('\t\temitter.seed = 0');
+    expect(bootstrap({ particles: PARTICLES_SETTLE })).toContain(
+      `\t\temitter.seed = ${DEFAULT_PREVIEW_SEED}`
+    );
   });
 
-  it("holds a 2D emitter's frame-0 step, which the frozen pose never takes", () => {
-    expect(bootstrap({ particles: 0.5 })).toContain('(emitter as CPUParticles2D).speed_scale = 0.0');
+  it('steps the first draw at a zero frame delta, as the frozen pose does', () => {
+    const body = bootstrap({ particles: 0.5 });
+    expect(body).toContain('\t_hold_frame_zero()');
+    expect(body).toContain('\tEngine.time_scale = 0.0\n\tRenderingServer.frame_post_draw.connect(');
   });
 });
 
