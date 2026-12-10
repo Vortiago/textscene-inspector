@@ -19,10 +19,8 @@ jars, coins, doors, enemies, candles and lights.
 - 61 Polygon2D nodes: soft shadows, floor decals and additive torch pools
 - A CanvasModulate over 45 PointLight2D nodes and 8 LightOccluder2D nodes
 
-Draw order and the light pass match.
-
-With `?canvasItem=translated`, the canvas template draws the scene in Godot's batches
-(`renderer_canvas_render_rd.cpp:2190`), and it matches as the classic draw does.
+Draw order and the light pass match. The canvas template draws the scene in Godot's batches
+(`renderer_canvas_render_rd.cpp:2190`).
 
 ## Known limitations
 
