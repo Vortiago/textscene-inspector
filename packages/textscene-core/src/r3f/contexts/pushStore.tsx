@@ -61,7 +61,7 @@ export function createPushStoreContext<T>(displayName: string): {
   };
 }
 
-/** Folds the value at `keys[index]`, or null for a release, into the state. An equal state renders nothing. */
+/** Folds the value at `keys[index]`, or null for a release. An equal state renders nothing. */
 export type PushFold<T, S> = (state: S, index: number, value: T | null) => S;
 
 /** Joins keys into one subscription key: a store key holds no null character. */
