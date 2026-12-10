@@ -195,7 +195,7 @@ describe('usePushedWrites', () => {
     const actions = actionsFor('clip');
     const drawn: string[] = [];
     function Reader() {
-      const a = usePushedFold(store, ['a'], (_, __, value: number | null) => value, null);
+      const a = usePushedFold<number, number | null>(store, ['a'], (_, __, value) => value, null);
       const mesh = useRef<THREE.Mesh>(null);
       useFrame(() => drawn.push(mesh.current!.name), 1);
       return <mesh ref={mesh} name={`a ${a}`} />;

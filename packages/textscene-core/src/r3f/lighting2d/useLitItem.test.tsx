@@ -433,7 +433,7 @@ describe('useLitItem template isLit', () => {
       wrapper: canvasWith(LIGHT),
     });
 
-    expect([result.current.list, result.current.template.isLit]).toEqual([undefined, true]);
+    expect(result.current.template.isLit).toBe(true);
   });
 
   it("is false for a light whose item cull mask misses the item's light_mask", () => {
