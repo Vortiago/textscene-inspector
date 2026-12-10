@@ -14,7 +14,7 @@ import {
   NO_INSTANCE_UNIFORMS,
   WHITE,
 } from './canvasInstance.js';
-import { emulatedPointGeometry } from '../template/emulatedPoints.js';
+import { emulatedPointGeometry, instancedPoints } from '../template/emulatedPoints.js';
 import { CUSTOM_ARRAY_LANES } from '../../godot/rendering/meshArrayFormat.js';
 import {
   customArrayTemplateAttribute,
@@ -24,7 +24,6 @@ import {
 import {
   type CanvasInstances,
   instancedGeometry,
-  instancedPoints,
   INSTANCING_BITS,
   instancingFlags,
 } from './canvasMultiMesh.js';

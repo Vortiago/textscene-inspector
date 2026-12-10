@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { emulatedPointGeometry, type DrawRange } from '../../shaders/template/emulatedPoints.js';
+import {
+  emulatedPointGeometry,
+  instancedPoints,
+  type DrawRange,
+} from '../../shaders/template/emulatedPoints.js';
 import type { PointDraw } from '../../shaders/spatial/spatialPipeline.js';
 import { NO_RAYCAST } from '../../shaders/pipeline/noRaycast.js';
 import { OTHER_DRAWS_SURFACE } from '../materials/useOneSurfaceStartingMaterial.js';
@@ -58,29 +62,50 @@ function groupMaterials(drawGroup: number, material: THREE.Material): THREE.Mate
 }
 
 function emulated(host: SurfaceHost, drawGroup: number | null, material: THREE.Material): THREE.Mesh {
-  const drawn = new THREE.Mesh(
-    emulatedPointGeometry(host.geometry, groupRange(host.geometry, drawGroup)),
-    material
-  );
+  const drawn = new THREE.Mesh(pointQuads(host, drawGroup), material);
   emulatedGroups.set(drawn, drawGroup);
-  builtFrom.set(drawn, surfaceWriteOf(host.geometry));
+  builtFrom.set(drawn, buildOf(host));
   followHostBounds(drawn, host);
   return drawn;
 }
 
-/** The surface write each emulated draw's quads come from. Written by `emulated` and the refresh. */
+/** The surface write and instance count each emulated draw's quads come from. */
+interface QuadsBuild {
+  readonly write: unknown;
+  readonly instances: number;
+}
+
+/** Written by `emulated` and the refresh. */
 // eslint-disable-next-line no-restricted-syntax -- a record of the last build, compared before each render
-const builtFrom = new WeakMap<THREE.Object3D, unknown>();
+const builtFrom = new WeakMap<THREE.Object3D, QuadsBuild>();
+
+const buildOf = (host: SurfaceHost): QuadsBuild => ({
+  write: surfaceWriteOf(host.geometry),
+  instances: hostInstanceCount(host),
+});
+
+/** A MultiMesh host repeats every point once per instance, instance by instance. */
+function pointQuads(host: SurfaceHost, drawGroup: number | null): THREE.InstancedBufferGeometry {
+  const points = emulatedPointGeometry(host.geometry, groupRange(host.geometry, drawGroup));
+  return instancedPoints(points, hostInstanceCount(host));
+}
+
+function hostInstanceCount(host: SurfaceHost): number {
+  const instanced = host as Partial<THREE.InstancedMesh>;
+  if (instanced.isInstancedMesh) return instanced.count ?? 1;
+  return (host.geometry as Partial<THREE.InstancedBufferGeometry>).instanceCount ?? 1;
+}
 
 /** Rebuilds `drawn`'s quads on a new write of its host's surface, before the render list culls them. */
 function refreshEmulatedPoints(drawn: THREE.Mesh, host: SurfaceHost): void {
   const surface = host.geometry;
   if (surface.getAttribute('position')) withGodotSurface(surface);
-  const write = surfaceWriteOf(surface);
-  if (builtFrom.get(drawn) === write) return;
-  builtFrom.set(drawn, write);
+  const build = buildOf(host);
+  const built = builtFrom.get(drawn);
+  if (built?.write === build.write && built?.instances === build.instances) return;
+  builtFrom.set(drawn, build);
   const drawing = drawn.geometry;
-  drawn.geometry = emulatedPointGeometry(surface, groupRange(surface, emulatedGroups.get(drawn) ?? null));
+  drawn.geometry = pointQuads(host, emulatedGroups.get(drawn) ?? null);
   // Disposed after the render: a render of another camera, started before this one, may hold it in its list.
   queueMicrotask(() => drawing.dispose());
   followHostBounds(drawn, host);

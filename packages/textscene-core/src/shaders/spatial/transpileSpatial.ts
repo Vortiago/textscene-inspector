@@ -27,7 +27,7 @@ import { refuseProjectedBackBufferReads } from '../language/projectedBackBuffer.
 import { godotId } from '../template/godotIds.js';
 import { linkedProgram, type LinkedProgram } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
-import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
+import { INSTANCE_ID_ATTRIBUTE, VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
 import { devicePoints, type DevicePoints } from '../template/devicePoints.js';
 import { coveredOnOneSample } from '../pipeline/singleSampleCoverage.js';
 import {
@@ -227,8 +227,9 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
   setNormalRoughnessDraw(material, spatialNormalRoughnessDraw(material, pipeline, renderer, program));
   const casterOf = spatialShadowCaster(material, renderer, program);
-  // Godot shares one depth material among the rest (`render_forward_clustered.cpp:4109-4119`).
-  setShadowCaster(material, casterOf && { casterOf, drawsOwnDepth: drawsOwnDepthMaterial(pipeline) });
+  // Three's shared depth places no MultiMesh instance (`render_forward_clustered.cpp:4109-4119`).
+  const drawsOwnDepth = drawsOwnDepthMaterial(pipeline) || options.multiMesh !== undefined;
+  setShadowCaster(material, casterOf && { casterOf, drawsOwnDepth });
   Object.assign(material.userData, castsShadowUserData(castsShadow(pipeline)));
   const { separateSpecularDefines } = template;
   const separateSpecularStages =
@@ -321,8 +322,11 @@ function codeKeyOf(
   };
 }
 
+/** An emulated point's draw counts points, so its MultiMesh instance is an attribute. */
 function instanceIndexOf(pointDraw: SpatialPipeline['pointDraw']): Node {
-  return (pointDraw === 'emulated' ? int(0) : int(instanceIndex)) as unknown as Node;
+  return (pointDraw === 'emulated'
+    ? int(attribute(INSTANCE_ID_ATTRIBUTE, 'float'))
+    : int(instanceIndex)) as unknown as Node;
 }
 
 /** Emits a variant's stages anew each call: three caches function code by node (`NodeBuilder.js:2759`). */

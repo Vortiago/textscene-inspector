@@ -109,33 +109,30 @@ export function instancesBounds(
   return { boundingBox, boundingSphere: boundingBox.getBoundingSphere(new THREE.Sphere()) };
 }
 
-/**
- * Scratch for `raycastInstanced`, the only writer, built on first use and overwritten by every call.
- * Each holds `NO_GEOMETRY` between calls, so a released draw's instance buffers are not kept alive.
- */
+/** Written only by `raycastInstanced`; empty between calls, so a released draw is not kept alive. */
 const NO_GEOMETRY = new THREE.BufferGeometry();
+const NO_MATERIAL = new THREE.Material();
+let meshScratch: THREE.Mesh | undefined;
 let pointsScratch: THREE.Points | undefined;
 let linesScratch: THREE.LineSegments | undefined;
 const instanceLocal = new THREE.Matrix4();
 const instanceWorld = new THREE.Matrix4();
 const instanceHits: THREE.Intersection[] = [];
 
-/**
- * `THREE.Points.raycast` or `THREE.LineSegments.raycast` at each instance, as `InstancedMesh.raycast`
- * tests each of its own: their own raycast reads the source positions alone.
- */
+type InstancedDrawn = THREE.Mesh | THREE.Points | THREE.LineSegments;
+
+/** The draw's own raycast at each instance, as `InstancedMesh.raycast` tests each of its own. */
 export function raycastInstanced(
-  this: THREE.Points | THREE.LineSegments,
+  this: InstancedDrawn,
   raycaster: THREE.Raycaster,
   intersects: THREE.Intersection[]
 ): void {
   const geometry = this.geometry as THREE.InstancedBufferGeometry;
   const matrices = instanceMatrices(geometry);
-  // Neither raycast reads a material, so the scratch takes only the geometry.
-  const scratch = (this as THREE.Points).isPoints
-    ? (pointsScratch ??= new THREE.Points(NO_GEOMETRY))
-    : (linesScratch ??= new THREE.LineSegments(NO_GEOMETRY));
+  const scratch = scratchOf(this);
   scratch.geometry = geometry;
+  // A mesh's raycast reads the side and the draw groups of its material.
+  scratch.material = this.material;
   for (let instanceId = 0; instanceId < geometry.instanceCount; instanceId++) {
     instanceLocal.fromArray(matrices.array, instanceId * MATRIX_FLOATS);
     scratch.matrixWorld = instanceWorld.multiplyMatrices(this.matrixWorld, instanceLocal);
@@ -144,4 +141,12 @@ export function raycastInstanced(
     instanceHits.length = 0;
   }
   scratch.geometry = NO_GEOMETRY;
+  scratch.material = NO_MATERIAL;
+}
+
+function scratchOf(drawn: InstancedDrawn): InstancedDrawn {
+  if ((drawn as THREE.Points).isPoints) return (pointsScratch ??= new THREE.Points(NO_GEOMETRY, NO_MATERIAL));
+  if ((drawn as THREE.Line).isLine)
+    return (linesScratch ??= new THREE.LineSegments(NO_GEOMETRY, NO_MATERIAL));
+  return (meshScratch ??= new THREE.Mesh(NO_GEOMETRY, NO_MATERIAL));
 }

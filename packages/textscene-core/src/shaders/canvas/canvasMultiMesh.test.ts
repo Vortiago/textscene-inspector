@@ -1,13 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { emulatedPointGeometry } from '../template/emulatedPoints.js';
-import {
-  canvasInstances,
-  instancedGeometry,
-  instancedPoints,
-  instancingFlags,
-  particleInstances,
-} from './canvasMultiMesh.js';
+import { canvasInstances, instancedGeometry, instancingFlags, particleInstances } from './canvasMultiMesh.js';
 
 const ROWS = new Float32Array([1, 0, 0, 7, 0, 1, 0, 9]);
 const COLOR = new Float32Array([1, 0.5, 0.25, 0.75]);
@@ -94,39 +87,5 @@ describe('instancedGeometry', () => {
     geometry.setAttribute('vertex_attrib', new THREE.BufferAttribute(new Float32Array(6), 2));
 
     expect(instancedGeometry(geometry, 2).getIndex()).toBeNull();
-  });
-});
-
-describe('instancedPoints', () => {
-  function pointsOf(vertices: number) {
-    const surface = new THREE.BufferGeometry();
-    surface.setAttribute('vertex_attrib', new THREE.BufferAttribute(new Float32Array(vertices * 2), 2));
-    surface.setAttribute(
-      'vertex_id_attrib',
-      new THREE.BufferAttribute(
-        Float32Array.from({ length: vertices }, (_, i) => i),
-        1
-      )
-    );
-    surface.setAttribute('instance_id_attrib', new THREE.BufferAttribute(new Float32Array(vertices), 1));
-    // A canvas draw always has an index (`attributesGeometry`), which the emulated points read.
-    surface.setIndex([...Array(vertices).keys()]);
-    return emulatedPointGeometry(surface);
-  }
-
-  it('draws every point of instance 0, then of instance 1, with the instance each belongs to', () => {
-    const instanced = instancedPoints(pointsOf(3), 2);
-
-    expect([
-      instanced.instanceCount,
-      [...instanced.getAttribute('vertex_id_attrib').array],
-      [...instanced.getAttribute('instance_id_attrib').array],
-    ]).toEqual([6, [0, 1, 2, 0, 1, 2], [0, 0, 0, 1, 1, 1]]);
-  });
-
-  it('keeps the points as they are for one instance', () => {
-    const points = pointsOf(3);
-
-    expect(instancedPoints(points, 1)).toBe(points);
   });
 });
