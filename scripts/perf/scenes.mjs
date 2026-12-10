@@ -49,6 +49,8 @@ export const BUDGET_SCENES = [
     file: 'unit-clip-children-and-draw.tscn',
     canvasItem: 'translated',
   },
+  { name: 'canvas-sdf', file: 'unit-canvas-sdf.tscn' },
+  { name: 'canvas-sdf-pan', file: 'unit-canvas-sdf.tscn', gesture: 'pan-2d' },
   { name: 'dungeon', file: 'dungeon.tscn' },
   { name: 'dungeon-translated', file: 'dungeon.tscn', canvasItem: 'translated' },
   {
