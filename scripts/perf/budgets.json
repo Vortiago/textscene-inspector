@@ -471,7 +471,7 @@
     "drawCalls": 2,
     "sceneRenders": 0,
     "steps": {
-      "2D lights": {
+      "Canvas records": {
         "drawCalls": 0,
         "runs": 1
       },
@@ -670,15 +670,15 @@
     }
   },
   "dungeon": {
-    "drawCalls": 309,
+    "drawCalls": 312,
     "sceneRenders": 0,
     "steps": {
-      "2D lights": {
+      "Canvas records": {
         "drawCalls": 0,
         "runs": 1
       },
       "Scene draw": {
-        "drawCalls": 308,
+        "drawCalls": 311,
         "runs": 1
       },
       "Canvas copy": {
