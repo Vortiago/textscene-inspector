@@ -15,11 +15,12 @@ describe('the judge of the transpiler against Godot', () => {
   });
 
   it('names the open row and its owner for a shader not transpiled yet', () => {
-    const outcome = judge(
-      ACCEPTED,
-      transpilerVerdict('shader_type canvas_item; void fragment() { COLOR.r = texture_sdf(vec2(0.0)); }')
-    );
-    expect(outcome).toMatchObject({ state: 'not transpiled yet', owner: '#1785' });
+    const openRow = {
+      accepted: false,
+      message: "'hint_screen_texture' is not transpiled yet (#1524)",
+      owner: '#1524',
+    };
+    expect(judge(ACCEPTED, openRow)).toMatchObject({ state: 'not transpiled yet', owner: '#1524' });
   });
 
   it('fails a shader the transpiler accepts and Godot refuses', () => {

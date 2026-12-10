@@ -82,13 +82,6 @@ The mismatches below are known, each with its owner. The list only shrinks, as f
 | --- | --- | --- |
 
 
-<details><summary>The 0 shaders not transpiled yet, with their owners</summary>
-
-| Shader | Owner |
-| --- | --- |
-
-
-</details>
 
 ## BaseMaterial3D against Godot
 

@@ -16,9 +16,6 @@ function glslOf(source: string, args: Node[] = []): string {
   return generatedFragmentShader(colourOf(probe.call(args)));
 }
 
-/** A read of the canvas SDF, which no template binds yet. */
-const SDF_READ = 'shader_type canvas_item;\nvoid fragment() {\n\tCOLOR.r = texture_sdf(vec2(0.0));\n}';
-
 describe('transpileShadingLanguage', () => {
   it('gives a function only the global constants the text has above it', () => {
     const source = 'float f() { float k = 1.0; return k; }\nconst float k = 2.0;\nfloat g() { return k; }';
@@ -94,12 +91,6 @@ describe('transpileShadingLanguage', () => {
     expect(glslOf('int probe() { return bitCount(-42); }')).toContain('uint( -42 )');
   });
 
-  it('refuses a row that is not transpiled before it reaches the emitter', () => {
-    expect(() => transpileShadingLanguage(SDF_READ)).toThrow(
-      "'canvas_item.fragment.texture_sdf(vec2)' is not transpiled yet (#1785)"
-    );
-  });
-
   it('refuses a global uniform, which reads the global buffer only a template binds', () => {
     expect(() => transpileShadingLanguage('global uniform float u;')).toThrow(
       "'global uniform u' reads the global buffer: draw it with transpileSpatial or transpileCanvasItem"
@@ -162,7 +153,7 @@ describe('transpileShadingLanguage', () => {
   });
 
   it('refuses a row at the line that writes it', () => {
-    expect(() => transpileShadingLanguage(SDF_READ)).toThrow(
+    expect(() => transpileShadingLanguage('\n\nglobal uniform float u;')).toThrow(
       expect.objectContaining({ position: expect.objectContaining({ line: 3 }) })
     );
   });

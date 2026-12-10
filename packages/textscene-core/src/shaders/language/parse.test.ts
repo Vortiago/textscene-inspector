@@ -305,8 +305,8 @@ describe('parse: whole arrays', () => {
 describe('parse: what the transpiler does not read yet', () => {
   it.each([
     [
-      'shader_type canvas_item; void fragment() { COLOR.r = texture_sdf(vec2(0.0)); }',
-      "'canvas_item.fragment.texture_sdf(vec2)' is not transpiled yet (#1785)",
+      'shader_type canvas_item; uniform sampler2D s : hint_screen_texture;',
+      "'hint_screen_texture' is not transpiled yet (#1524)",
     ],
   ])('names the issue that owns %s', (source, message) => {
     expect(() => checkTranspiled(parse(tokenize(source)))).toThrow(message);
