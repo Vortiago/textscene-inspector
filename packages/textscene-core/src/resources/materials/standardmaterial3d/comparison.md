@@ -114,7 +114,7 @@ Godot's refraction distorts the background, so the sphere reads bright. `refract
 
 <!-- compare: image=unit-material-subsurface-scattering status=done fixture=unit-material-subsurface-scattering.tscn -->
 
-`subsurf_scatter_enabled` blurs the lit sphere's diffuse light over the frame's depth, so its terminator and its shadow edge soften. The specular light stays sharp, as in Godot. `subsurf_scatter_strength`, `subsurf_scatter_skin_mode`, `subsurf_scatter_texture` and every `rendering/environment/subsurface_scattering/*` project setting take effect. A translated shader that writes `SSS_STRENGTH` scatters the same way. A world with no Environment scatters too. A viewport with `transparent_bg` scatters nothing, as in Godot.
+`subsurf_scatter_enabled` blurs the lit sphere's diffuse light over the frame's depth, so its terminator and its shadow edge soften. The specular light stays sharp, as in Godot. `subsurf_scatter_strength`, `subsurf_scatter_skin_mode`, `subsurf_scatter_texture` and every `rendering/environment/subsurface_scattering/*` project setting take effect. A translated shader that writes `SSS_STRENGTH` scatters the same way, and one with `render_mode sss_mode_skin` blurs with the skin kernel and weights its transmittance with Godot's skin profile. A world with no Environment scatters too. A viewport with `transparent_bg` scatters nothing, as in Godot.
 
 - **Renderer gap** Under `msaa_3d`, WebGL 2 draws no subsurface scattering: Godot averages the depth samples, and WebGL 2 cannot read the samples of a multisampled depth.
 
