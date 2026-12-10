@@ -452,7 +452,7 @@ jobs:
 
   # A job of its own beside the gate's shards, so neither waits on the other.
   perf-web:
-    name: Work budget and GPU passes (web previewer, ${{ matrix.shard }}/2)
+    name: Work budget and GPU passes (web previewer, ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     needs: [image, web-previewer]
     container: *ci-image
@@ -460,7 +460,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -476,7 +476,7 @@ jobs:
         if: matrix.shard == 1
 
       # Each budget scene's draw calls and render step runs per frame, against its work budget.
-      - run: pnpm test:perf --shard ${{ matrix.shard }}/2
+      - run: pnpm test:perf --shard ${{ matrix.shard }}/3
         env:
           VISUAL_SKIP_BUILD: '1'
 
