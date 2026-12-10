@@ -42,11 +42,14 @@ export function shadowedSunsOf(suns: readonly DirectionalLight[]): DirectionalLi
  * `scene` with its suns in the slots `_setup_lights` gives them (`rasterizer_scene_gles3.cpp:1690-1708`).
  * @perFrame
  */
+/** Written only by `compatibilityFrame`, which reads it at once. */
+const upright = new THREE.Matrix4();
+
 export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
   scene.camera.updateWorldMatrix(true, false);
   const projection = new THREE.Matrix4().multiplyMatrices(
     DEPTH_CORRECTION,
-    uprightProjection(scene.camera, new THREE.Matrix4())
+    uprightProjection(scene.camera, upright)
   );
   sunSlots.fill(undefined);
   viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);

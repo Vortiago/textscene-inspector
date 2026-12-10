@@ -56,30 +56,39 @@ export function glClipPosition(
   vulkanClip: Vec4,
   { step, rows = 'flipped' }: ClipTurn = {}
 ): Node {
-  return turnedClip(position, vulkanClip, step, (clip) => {
-    return vec4(
-      clip.x,
-      glClipY(clip.y as unknown as Node, rows) as never,
-      clip.w.sub(clip.z.mul(2)),
-      clip.w
-    ) as unknown as Node;
-  });
+  return turnedClip(position, vulkanClip, step, (clip) => glClip(clip as unknown as Node, rows));
+}
+
+/** Vulkan's clip position as GL's on a target of `rows`: y turned, depth from 0..1 to -1..1. */
+export function glClip(position: Node, rows: TargetRows): Node {
+  const clip = position as unknown as Vec4;
+  return vec4(
+    clip.x,
+    glClipY(clip.y as unknown as Node, rows) as never,
+    clip.w.sub(clip.z.mul(2)),
+    clip.w
+  ) as unknown as Node;
 }
 
 /** Vulkan's clip `y`, which points down, as GL's on a target of `rows`. */
 export function glClipY(y: Node, rows: TargetRows): Node {
-  const down = y as unknown as Float;
-  if (rows === 'godot') return y;
-  if (rows === 'flipped') return down.negate() as unknown as Node;
-  return select(cameraDrawsGodotRows, down, down.negate()) as unknown as Node;
+  return byRows(rows, y, (y as unknown as Float).negate() as unknown as Node);
 }
 
 /** `fromTop` as a target of `rows` stores it: `last` is its last row, 1 for a UV. */
 export function storedRow(fromTop: Node, last: Node, rows: TargetRows): Node {
-  const flipped = (last as unknown as Float).sub(fromTop as unknown as Float) as unknown as Node;
-  if (rows === 'godot') return fromTop;
+  return byRows(
+    rows,
+    fromTop,
+    (last as unknown as Float).sub(fromTop as unknown as Float) as unknown as Node
+  );
+}
+
+/** `godot` on a target of Godot's rows, `flipped` on a target that stores its top row last. */
+function byRows(rows: TargetRows, godot: Node, flipped: Node): Node {
+  if (rows === 'godot') return godot;
   if (rows === 'flipped') return flipped;
-  return select(cameraDrawsGodotRows, fromTop as never, flipped as never) as unknown as Node;
+  return select(cameraDrawsGodotRows, godot as never, flipped as never) as unknown as Node;
 }
 
 /** `position` after `step`, kept in `godotClip`, then turned to GL's clip position by `toGl`, built once. */
@@ -106,11 +115,11 @@ export function vulkanFragCoord(clip: Vec4, rows: TargetRows = 'flipped'): Node 
 /** The fragment's row from Godot's top row on a target of `rows`. */
 export function rowFromTop(rows: TargetRows): Node {
   // three's `screenCoordinate` counts from GL's last row, so a target of Godot's rows counts back.
-  const glRow = screenSize.y.sub(screenCoordinate.y) as unknown as Node;
-  const counted = screenCoordinate.y as unknown as Node;
-  if (rows === 'godot') return glRow;
-  if (rows === 'flipped') return counted;
-  return select(cameraDrawsGodotRows, glRow as never, counted as never) as unknown as Node;
+  return byRows(
+    rows,
+    screenSize.y.sub(screenCoordinate.y) as unknown as Node,
+    screenCoordinate.y as unknown as Node
+  );
 }
 
 /** The `gl_PointSize` write of native points: three's GLSL builder writes 1 (`GLSLNodeBuilder.js:1749`). */

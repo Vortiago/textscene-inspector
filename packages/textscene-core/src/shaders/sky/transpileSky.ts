@@ -8,7 +8,7 @@ import {
   type ParsedShader,
   type ShaderOptions,
 } from '../language/parseShader.js';
-import { glClipY, rowFromTop, type TargetRows } from '../template/vulkanStage.js';
+import { glClip, rowFromTop, type TargetRows } from '../template/vulkanStage.js';
 import { emitTemplateStage } from '../template/emitTemplate.js';
 import { RADIANCE_ENERGY } from '../template/radianceCalls.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
@@ -195,7 +195,7 @@ function skyDraw(
     resources
   );
   return {
-    mesh: skyMesh(glClipPosition(vertex.result, rows), fragment.result, shader),
+    mesh: skyMesh(glClip(vertex.result, rows), fragment.result, shader),
     uniforms: new Map([...resources.uniforms.byName, [RADIANCE_ENERGY, radianceEnergy]]),
     textures: resources.textures,
   };
@@ -204,17 +204,6 @@ function skyDraw(
 /** Godot's default samplers, which a sky reads (`sky.cpp:853`): 4x anisotropy at any project level. */
 export function defaultSamplers(sampling: ProjectSampling): ProjectSampling {
   return { ...sampling, anisotropicFilteringLevel: GODOT_SAMPLING.anisotropicFilteringLevel };
-}
-
-/** Godot's clip y points down and its far plane is depth 0. */
-function glClipPosition(position: Node, rows: TargetRows): Node {
-  const godot = position as unknown as ReturnType<typeof vec4>;
-  return vec4(
-    godot.x,
-    glClipY(godot.y as unknown as Node, rows) as never,
-    godot.w.sub(godot.z.mul(2)),
-    godot.w
-  ) as unknown as Node;
 }
 
 /** Godot's `gl_FragCoord`, row 0 at the top. */
