@@ -213,5 +213,5 @@ export type { SdfSettings } from '@textscene/core/godot';
 export { textToVariant } from '@textscene/core/godot/variantReader';
 // A canvas item with no material draws with Godot's default shader, and `TIME` rolls over at Godot's default.
 export { DEFAULT_CANVAS_SHADER, DEFAULT_TIME_ROLLOVER_SECONDS } from '@textscene/core/godot';
-// An Environment's `tonemap_mode`, which `environmentToneMap` reads.
-export { ToneMapper } from '@textscene/core/godot';
+// An Environment's `tonemap_mode`, which `environmentToneMap` reads, and its `glow_blend_mode`.
+export { GlowBlendMode, ToneMapper } from '@textscene/core/godot';

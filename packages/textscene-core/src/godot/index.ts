@@ -19,6 +19,7 @@ export { BillboardMode } from './rendering/materials/billboardMode.js';
 export { DEFAULT_CANVAS_SHADER } from './rendering/defaultCanvasShader.js';
 export { DEFAULT_TIME_ROLLOVER_SECONDS, SHADOW_CASTING_SETTING_NAMES } from './rendering/rendering.js';
 export { ToneMapper } from './rendering/environment/toneMapping.js';
+export { GlowBlendMode } from './rendering/environment/glow.js';
 export {
   ANIMATION_CALLBACK_MODE_DISCRETE_HINT_NAMES,
   ANIMATION_CALLBACK_MODE_METHOD_HINT_NAMES,

@@ -29,6 +29,7 @@ const PUBLIC_VALUE_EXPORTS = [
   'DEFAULT_TIME_ROLLOVER_SECONDS',
   'GODOT_CANVAS_TEXTURE_STATE',
   'GODOT_VERSION',
+  'GlowBlendMode',
   'InstanceUniforms',
   'NINE_PATCH_AXIS_MODES',
   'ParticleProcess',

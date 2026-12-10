@@ -337,19 +337,22 @@ function placed(node, { position, rotation, scale }) {
   return node;
 }
 
+/** The key of a surface's shader: one transpile serves every object with the same key. */
+const surfaceKey = ({ source, material }) => (material ? JSON.stringify(material) : source);
+
 /** The shader text of an object: its own source, or the one Godot writes for its BaseMaterial3D. */
 function surfaceOf({ source, material }) {
-  if (!material) return { key: source, code: source, parameters: {} };
-  const { code, parameters } = baseMaterialSurface(material.class, material.properties, {});
-  return { key: JSON.stringify(material), code, parameters };
+  if (!material) return { code: source, parameters: {} };
+  return baseMaterialSurface(material.class, material.properties, {});
 }
 
 /** The transpiled shader of each object's surface, one per surface, so objects of one surface share it. */
 function transpiledBySurface(objects, renderingMethod) {
   const transpiled = new Map();
   for (const object of objects) {
-    const { key, code, parameters } = surfaceOf(object);
+    const key = surfaceKey(object);
     if (transpiled.has(key)) continue;
+    const { code, parameters } = surfaceOf(object);
     const spatial = transpileSpatial(code, { renderingMethod });
     for (const [name, value] of Object.entries(parameters)) spatial.parameters.get(name)?.set(value);
     transpiled.set(key, spatial);
@@ -418,7 +421,7 @@ function drawMesh(spec) {
   const geometry = geometryOf(spec.mesh, primitive);
   const instances = [];
   const meshes = objects.map(({ object, ...surface }, order) => {
-    const spatial = transpiled.get(surfaceOf(surface).key);
+    const spatial = transpiled.get(surfaceKey(surface));
     const { material } = spatial;
     const mesh = placed(drawnObject(geometry, primitive, spatial), object);
     instances.push(instanceUniformsOf(mesh, spatial, object.instance));
@@ -470,6 +473,7 @@ function drawMesh(spec) {
         width,
         height,
         toneMap: environmentToneMapOf(spec.tonemap),
+        samples: spec.msaa ?? 0,
       })
     : framePixels(displayRenderer, scene, camera, {
         width,

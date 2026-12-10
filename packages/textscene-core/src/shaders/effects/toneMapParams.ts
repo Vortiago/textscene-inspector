@@ -46,10 +46,12 @@ export interface ToneMapSettings {
   readonly convertsToSrgb: boolean;
 }
 
-/** An Environment's `tonemap_mode`, `tonemap_exposure`, `tonemap_white` and `tonemap_agx_contrast`. */
+/** An Environment's `tonemap_mode`, `tonemap_exposure`, its white and `tonemap_agx_contrast`. */
 export interface EnvironmentToneMap {
+  /** A `ToneMapper` value. */
   readonly mode: number;
   readonly exposure: number;
+  /** `tonemap_agx_white` under AgX, `tonemap_white` under every other mode (`environment.cpp:253`). */
   readonly white: number;
   readonly agxContrast?: number;
 }

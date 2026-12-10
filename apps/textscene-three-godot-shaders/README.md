@@ -33,18 +33,20 @@ other opaque surfaces of its Group order, as on Mobile. This replaces any opaque
 ### A BaseMaterial3D
 
 `baseMaterialSurface` gives the shader Godot generates for a `StandardMaterial3D` or
-`ORMMaterial3D`, with its parameters. Pass the properties as the scene file writes them.
+`ORMMaterial3D`, with its parameters and its textures by sampler. Pass the properties as the scene
+file writes them, and each texture by its property name.
 
 ```ts
 import { baseMaterialSurface } from '@textscene/three-godot-shaders';
 
-const { code, parameters } = baseMaterialSurface(
+const { code, parameters, textures } = baseMaterialSurface(
   'StandardMaterial3D',
   { albedo_color: 'Color(0.8, 0.3, 0.2, 1)', roughness: '0.4' },
-  {}
+  { albedo_texture: albedoTexture }
 );
 const spatial = shading.spatial(code);
-for (const [name, value] of Object.entries(parameters)) spatial.parameters.get(name)?.set(value);
+for (const [name, value] of Object.entries({ ...parameters, ...textures }))
+  spatial.parameters.get(name)?.set(value);
 ```
 
 ### Lights, shadows, sky and fog
@@ -81,7 +83,8 @@ postProcess.render(renderer, frame, null, { ...toneMap, usesFxaa: false, usesDeb
   instruction.
 - The package draws through `WebGLRenderer`. `WebGPURenderer` is not tested
   ([#1788](https://github.com/Vortiago/textscene-inspector/issues/1788)).
-- The shading follows the Forward+ and Mobile renderers. The Compatibility renderer comes later.
+- The shading follows the Forward+ and Mobile renderers. The Compatibility renderer comes later
+  ([#2035](https://github.com/Vortiago/textscene-inspector/issues/2035)).
 - `FogVolume` nodes and the volumetric fog pass are not in the package.
 
 ## The port

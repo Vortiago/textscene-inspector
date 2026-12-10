@@ -18,10 +18,11 @@ export function framePixels(
 }
 
 /** The pixels of `scene` through Godot's tone map `toneMap` (`renderer_scene_render_rd.cpp:549-805`). */
-export function toneMappedPixels(renderer, scene, camera, { width, height, toneMap }) {
+export function toneMappedPixels(renderer, scene, camera, { width, height, toneMap, samples }) {
   const frame = new THREE.WebGLRenderTarget(width, height, {
     type: THREE.HalfFloatType,
     stencilBuffer: true,
+    samples,
   });
   renderer.setRenderTarget(frame);
   renderInGodotRows(renderer, scene, camera);
