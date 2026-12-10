@@ -75,6 +75,17 @@ describe('computePasses', () => {
     );
   });
 
+  it('rounds a store into an rgba16 image to its 16-bit steps, as SSIL keeps its light', () => {
+    const stage = stageOf(
+      'ivec2 id = ivec2(gl_GlobalInvocationID.xy);\nimageStore(light, id, vec4(1.0));',
+      'layout(rgba16) uniform restrict writeonly image2D light;'
+    );
+    const [pass] = computePasses(stage);
+    expect(mainText(pass!.stage)).toContain(
+      '(compute_color = (round((clamp(vec4(1.0), 0.0, 1.0) * 65535.0)) / 65535.0))'
+    );
+  });
+
   it('leaves a store into an rgba8 image to the target, which holds its 8-bit steps', () => {
     const stage = stageOf(
       'ivec2 id = ivec2(gl_GlobalInvocationID.xy);\nimageStore(color, id, vec4(1.0));',
