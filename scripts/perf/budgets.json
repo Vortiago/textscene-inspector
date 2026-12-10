@@ -498,7 +498,7 @@
   "pointlight2d": {
     "drawCalls": 2,
     "sceneRenders": 0,
-    "programs": 2,
+    "programs": 3,
     "steps": {
       "Canvas records": {
         "drawCalls": 0,
