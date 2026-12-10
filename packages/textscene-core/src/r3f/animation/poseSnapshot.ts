@@ -46,8 +46,9 @@ export function restoreSnapshot(snapshots: readonly PoseSnapshot[]): void {
       continue;
     }
     snap.object.position.copy(snap.position);
-    snap.object.rotation.copy(snap.rotation);
+    // Quaternion first: the Euler copy then derives it again, keeping a turn past π that it wraps.
     snap.object.quaternion.copy(snap.quaternion);
+    snap.object.rotation.copy(snap.rotation);
     snap.object.scale.copy(snap.scale);
   }
 }
