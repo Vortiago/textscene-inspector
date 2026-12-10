@@ -90,6 +90,18 @@ export function launchHostVulkanBrowser() {
   return chromium.launch({ headless: true, args: ANGLE_VULKAN_ARGS });
 }
 
+/** WARP, the D3D11 driver of a Windows host with no GPU: ANGLE writes the HLSL a user's GPU compiles. */
+const D3D11_WARP_ARGS = ['--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=d3d11-warp'];
+
+/** System Chrome on D3D11 WARP. The Windows runner has no bundled Chromium. */
+export async function launchD3d11WarpBrowser() {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: D3D11_WARP_ARGS });
+  const { renderer } = await readRasteriser(browser);
+  if (/Basic Render Driver/.test(renderer) && /Direct3D11/.test(renderer)) return browser;
+  await browser.close();
+  throw new Error(`expected ANGLE on Direct3D11 WARP (Microsoft Basic Render Driver), found "${renderer}"`);
+}
+
 /** The renderer string and sub-pixel bits that WebGL reports in `browser`. */
 export async function readRasteriser(browser) {
   const page = await browser.newPage();
