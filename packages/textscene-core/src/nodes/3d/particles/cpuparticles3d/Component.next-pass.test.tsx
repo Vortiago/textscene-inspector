@@ -6,7 +6,6 @@ import type { TscnInternalResource } from '../../../../parser/types';
 import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
 import { instanceAs } from '../../testing/reactThreeTestInstance';
 import { registeredComponent } from '../../../../r3f/testing/registeredComponent';
-import { nextPassRenderOrder } from '../../../../r3f/materials/passOrder';
 import { BOX, ROW_OF_FOUR, emitterNode } from './cpuparticles3d.testkit';
 import './index.r3f';
 
@@ -47,6 +46,6 @@ describe('<CPUParticles3D> next_pass chain', () => {
     expect((own!.geometry as THREE.InstancedBufferGeometry).instanceCount).toBe(4);
     // One draw per resolved link, of the geometry it covers, after it.
     expect(link!.geometry).toBe(own!.geometry);
-    expect(link!.renderOrder).toBe(nextPassRenderOrder(1));
+    expect(link!.renderOrder).toBe(0);
   });
 });

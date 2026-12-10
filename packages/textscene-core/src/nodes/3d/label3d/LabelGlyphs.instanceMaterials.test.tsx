@@ -126,14 +126,14 @@ describe('<LabelGlyphs> instance materials', () => {
     ]);
   });
 
-  it('sorts an opaque overlay of a cut label after the surface it covers', async () => {
+  it('leaves an opaque overlay of a cut label at the order of the surface it covers', async () => {
     const [outline, outlineOverlay, fill, fillOverlay] = await drawnMeshes({
       alpha_cut: AlphaCutMode.DISCARD,
       materialOverlay: 'SubResource("Mat_overlay")',
     });
 
-    expect(outlineOverlay!.renderOrder).toBeGreaterThan(outline!.renderOrder);
-    expect(fillOverlay!.renderOrder).toBeGreaterThan(fill!.renderOrder);
+    expect(outlineOverlay!.renderOrder).toBe(outline!.renderOrder);
+    expect(fillOverlay!.renderOrder).toBe(fill!.renderOrder);
   });
 
   it('drops the render priorities of the glyph material under an override', async () => {

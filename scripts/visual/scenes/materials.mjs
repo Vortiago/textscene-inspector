@@ -262,6 +262,13 @@ export const MATERIAL_SCENES = [
   // The entry's camera pins both harnesses to the fixture's Camera3D at (0, 0, 3), fov 70.
   // Godot 4.6.3: (477,378) rgb(255,162,0), (520,378) rgb(255,162,0), (571,378) rgb(0,0,255).
   { name: 'material-next-pass', file: 'unit-material-next-pass.tscn', camera: 'MaterialNextPass/Camera3D' },
+  // Two opaque draws of one surface at equal priority: the unshaded base and link share a shader, so
+  // the link has the lower material id and draws first (`render_forward_clustered.h:517-526`). Godot
+  // 4.6.3 shows the red base over the blue link at the box's centre.
+  { name: 'material-next-pass-opaque-order', file: 'unit-material-next-pass-opaque-order.tscn' },
+  // The base's `render_priority = 1` moves its draw after the link's, which the lit key would put
+  // first. Godot 4.6.3 shows the lit red base over the blue link at the box's centre.
+  { name: 'material-render-priority-opaque', file: 'unit-material-render-priority-opaque.tscn' },
   // A `surface_material_override/0` as a scene `[sub_resource]` on a mesh
   // inside an instanced `.glb`, the only .glb scene. `unit-cube.glb` has no glTF
   // material, so a dropped override draws Godot's default grey and an applied

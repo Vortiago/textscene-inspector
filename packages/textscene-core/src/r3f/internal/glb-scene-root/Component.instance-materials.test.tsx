@@ -287,10 +287,10 @@ describe('GLBSceneRoot: instance materials on a GLB mesh', () => {
     expect(albedoOf(overlay!)).toBe(0x00ffff);
   });
 
-  it('sorts an overlay outside the alpha pass after the surface', async () => {
+  it('leaves an overlay outside the alpha pass at the order of the surface', async () => {
     const [road, overlay] = await roadDraws({ material_overlay: 'SubResource("Mat_green")' });
 
-    expect(overlay!.renderOrder).toBeGreaterThan(road!.renderOrder);
+    expect(overlay!.renderOrder).toBe(road!.renderOrder);
   });
 
   it('draws the overlay over the override too', async () => {

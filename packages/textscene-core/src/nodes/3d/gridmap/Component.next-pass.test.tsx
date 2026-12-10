@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest';
 import { albedoHex } from '../testing/surfaceUniforms';
 import { cellMatrices, drawnMaterials, renderInstancedTiles } from './testing/gridMapCorpus';
-import { nextPassRenderOrder } from '../../../r3f/materials/passOrder';
 
 const LINKED_TILE = {
   subResources: '[sub_resource type="StandardMaterial3D" id="Link"]\nalbedo_color = Color(0, 0, 1, 1)\n\n',
@@ -23,6 +22,6 @@ describe('<GridMap> tile material with a next_pass chain', () => {
     // The same tile geometry, the same cells, drawn after the surface's own batch.
     expect(link!.geometry).toBe(own!.geometry);
     expect(cellMatrices(link!)).toEqual(cellMatrices(own!));
-    expect(link!.renderOrder).toBe(nextPassRenderOrder(1));
+    expect(link!.renderOrder).toBe(0);
   });
 });

@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { ShadowCastingSetting } from '../../godot/rendering/rendering';
-import { nextPassRenderOrder } from '../materials/passOrder';
 import { shadowCastingEffects } from '../shadowCasting';
 import { instanceMatrices } from '../meshes/sharedInstances';
 import { instancesAt, type MeshInstances } from './meshInstances';
@@ -138,7 +137,7 @@ describe('<SurfacedMeshDrawer> at instances', () => {
     expect(albedos(link!)).toEqual([BLUE]);
     expect(link!.geometry).toBe(own!.geometry);
     expect(placesOf(link!)).toBe(2);
-    expect(link!.renderOrder).toBe(nextPassRenderOrder(1));
+    expect(link!.renderOrder).toBe(0);
   });
 
   it('draws the link of each surface in the draw group of that surface alone', async () => {
@@ -155,10 +154,7 @@ describe('<SurfacedMeshDrawer> at instances', () => {
     expect(albedos(secondLink!)).toEqual([YELLOW]);
     expect((firstLink!.material as THREE.Material[])[1]!.visible).toBe(false);
     expect((secondLink!.material as THREE.Material[])[0]!.visible).toBe(false);
-    expect([firstLink!.renderOrder, secondLink!.renderOrder]).toEqual([
-      nextPassRenderOrder(1),
-      nextPassRenderOrder(1),
-    ]);
+    expect([firstLink!.renderOrder, secondLink!.renderOrder]).toEqual([0, 0]);
   });
 
   it('draws the instance materials at every instance: the override, then the overlay and its chain', async () => {

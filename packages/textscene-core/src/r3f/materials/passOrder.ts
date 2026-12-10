@@ -1,10 +1,3 @@
-/**
- * Where one draw of a geometry instance sorts among that instance's draws. Godot keeps them newest
- * first (`render_forward_clustered.cpp:4147-4148`) and its alpha sort compares priority and depth
- * alone (`render_forward_clustered.h:713-717`), so in the alpha pass a later draw of one instance
- * draws first. Outside the alpha pass the later draw wins, measured with `pnpm ref:godot`.
- */
-
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 
@@ -22,7 +15,7 @@ const DRAW_STEP = 1 / 1024;
 const SURFACE_DRAW_SPAN = 32;
 
 /**
- * The `renderOrder` of an extra draw outside the alpha pass, by its ordinal in the surface's chain.
+ * The `renderOrder` that places an extra draw by its ordinal in the alpha pass.
  *
  * @canonical The draw order of a next_pass chain draw
  */
@@ -58,7 +51,9 @@ const passSortOf = perObject((object: THREE.Object3D): PassSort => {
   Object.defineProperty(object, 'renderOrder', {
     configurable: true,
     enumerable: true,
-    get: () => (drawsInAlphaPass(object) ? alphaPassOrder(authored, sort.laterSurfaces) : authored),
+    // The opaque sort places a draw by its materials (opaqueOrder.ts), so it keeps only the whole priority.
+    get: () =>
+      drawsInAlphaPass(object) ? alphaPassOrder(authored, sort.laterSurfaces) : Math.round(authored),
     set: (order: number) => {
       authored = order;
     },

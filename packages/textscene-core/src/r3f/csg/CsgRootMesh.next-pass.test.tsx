@@ -12,7 +12,6 @@ import '../nodes/index';
 import { NodeTree } from '../testing/NodeTree';
 import { settleCsgEvaluation } from './testing/settleCsgEvaluation';
 import { instanceAs } from '../../nodes/3d/testing/reactThreeTestInstance';
-import { nextPassRenderOrder } from '../materials/passOrder';
 import { untilTranslated } from '../../nodes/3d/testing/translatedMaterial';
 import { albedoHex } from '../../nodes/3d/testing/surfaceUniforms';
 
@@ -67,7 +66,7 @@ describe('<CsgRootMesh> next_pass chain', () => {
     await untilTranslated(link!);
     expect(own!.geometry).toBe(link!.geometry);
     // Each link draws after its base, at its own ordinal.
-    expect(link!.renderOrder).toBe(nextPassRenderOrder(1));
+    expect(link!.renderOrder).toBe(0);
     expect(albedoHex(link!.material as THREE.Material)).toBe('0000ff');
   });
 });

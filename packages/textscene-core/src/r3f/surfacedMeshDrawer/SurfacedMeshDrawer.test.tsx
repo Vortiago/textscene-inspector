@@ -117,18 +117,14 @@ describe('<SurfacedMeshDrawer> at one place', () => {
     expect(albedos(link!)).toEqual([BLUE]);
     // Not a second copy: Godot adds the surface it already has again.
     expect(link!.geometry).toBe(own!.geometry);
-    expect(link!.renderOrder).toBe(nextPassRenderOrder(1));
+    expect(link!.renderOrder).toBe(0);
   });
 
-  it('draws a chain of three in link order, each after what it covers', async () => {
+  it('draws a chain of three in link order, all at the order of the surface', async () => {
     const draws = await boxWith('GreenThenBlueThenYellow');
 
     expect(draws.map(albedos)).toEqual([[GREEN], [BLUE], [YELLOW]]);
-    expect(draws.map((draw) => draw.renderOrder)).toEqual([
-      0,
-      nextPassRenderOrder(1),
-      nextPassRenderOrder(2),
-    ]);
+    expect(draws.map((draw) => draw.renderOrder)).toEqual([0, 0, 0]);
   });
 
   it('draws material_override in place of the material of the part, with the chain of the override', async () => {
@@ -141,12 +137,8 @@ describe('<SurfacedMeshDrawer> at one place', () => {
     const draws = await boxWith('GreenThenBlue', { materialOverlay: 'SubResource("ClearRedThenBlue")' });
 
     expect(draws.map(albedos)).toEqual([[GREEN], [BLUE], [RED], [BLUE]]);
-    // The overlay is in the alpha pass, where a later draw of the instance draws first (`passOrder.ts`).
-    expect(draws.slice(1).map((draw) => draw.renderOrder)).toEqual([
-      nextPassRenderOrder(1),
-      -nextPassRenderOrder(2),
-      nextPassRenderOrder(3),
-    ]);
+    // Only the overlay is in the alpha pass, where a later draw of the instance draws first (`passOrder.ts`).
+    expect(draws.slice(1).map((draw) => draw.renderOrder)).toEqual([0, -nextPassRenderOrder(2), 0]);
     expect(draws[2]!.geometry).toBe(BOX);
   });
 
@@ -162,7 +154,7 @@ describe('<SurfacedMeshDrawer> at one place', () => {
     const draws = await boxWith('GreenThenStencilReader');
 
     expect(draws.map(albedos)).toEqual([[GREEN], [BLACK], [BLUE]]);
-    expect(draws[2]!.renderOrder).toBe(nextPassRenderOrder(2));
+    expect(draws.map((draw) => draw.renderOrder)).toEqual([0, 0, 0]);
   });
 
   it('ends the chain at a link that names no material', async () => {

@@ -106,12 +106,11 @@ describe('MeshInstance3D — material_overlay', () => {
     expect(which(drawn[1]!)).toBe('overlay');
   });
 
-  // Explicit orders, not three's sort tie-breaks: those fall back to object or material id,
-  // creation order, which a re-parse can invert by remounting one material and not the other.
-  it('draws an opaque overlay after its opaque surface', async () => {
+  // The material keys of the opaque sort place it (`opaqueOrder.ts`), so the draws share one order.
+  it('leaves an opaque overlay at the order of its opaque surface', async () => {
     const drawn = meshes(await render({ materialOverlay: 'SubResource("Mat_node")' }));
 
-    expect(drawn[1]!.renderOrder).toBeGreaterThan(drawn[0]!.renderOrder);
+    expect(drawn[1]!.renderOrder).toBe(drawn[0]!.renderOrder);
   });
 
   it('draws an alpha-pass overlay before its alpha-pass surface, as Godot sorts the two', async () => {

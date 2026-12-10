@@ -28,6 +28,8 @@ import { useMaterialOrder } from '../instanceUniforms/materialOrder';
 import { holdViewportAnisotropy } from '../viewportAnisotropy';
 import { useTiledUploads } from '../tiledUpload/useTiledUploads';
 import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
+import type { OpaqueDrawKey } from '../../godot/rendering/drawSort';
+import { drawOrderUserData } from '../../shaders/pipeline/drawOrder';
 
 /** Imported by the first spatial shader only: it holds the shader parser and three's TSL. */
 const loadSpatialSurface = memoisedImport(() => import('./spatialSurface'));
@@ -37,6 +39,8 @@ const LOAD_FAILURE =
 
 interface SpatialShaderSlotProps {
   source: SurfaceShaderSource;
+  /** The priority and ranks the opaque sort reads. Omitted, the surface keeps three's order. */
+  drawOrder?: OpaqueDrawKey;
   /** R3F attach key: `material-N` for a mesh of several surfaces, which names the draw group. */
   attach?: string;
   /** A fade's swap of the surface at `attach`, which places the material in its stead. */
@@ -53,7 +57,7 @@ interface SpatialShaderSlotProps {
 
 // A refused shader draws Godot's default material (`render_forward_clustered.cpp:4212-4223`).
 export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
-  const { source, attach, swap, isFaded = false, multiMesh, skinned = false, values } = props;
+  const { source, drawOrder, attach, swap, isFaded = false, multiMesh, skinned = false, values } = props;
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
   const scene = useThree((state) => state.scene);
@@ -141,6 +145,14 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
     invalidate();
     return () => materials.forEach((material) => bindLightmap(material, null));
   }, [module, spatial, lightmap, invalidate]);
+
+  useLayoutEffect(() => {
+    if (!spatial || !drawOrder) return;
+    for (const material of module!.drawnMaterialsOf(spatial)) {
+      Object.assign(material.userData, drawOrderUserData(drawOrder));
+    }
+    invalidate();
+  }, [module, spatial, drawOrder, invalidate]);
 
   const captureSubject = useCaptureSubject();
   useLayoutEffect(() => {

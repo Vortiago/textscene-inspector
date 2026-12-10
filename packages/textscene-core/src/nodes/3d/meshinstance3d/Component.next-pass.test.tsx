@@ -9,7 +9,6 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
-import { nextPassRenderOrder } from '../../../r3f/materials/passOrder';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import { DispatchedScene } from '../../../r3f/testing/DispatchedScene';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
@@ -71,7 +70,7 @@ describe('MeshInstance3D next_pass', () => {
     const [own, link] = meshes(renderer);
     expect(meshes(renderer).map(albedo)).toEqual(['ff0000', '0000ff']);
     expect(link!.geometry).toBe(own!.geometry);
-    expect(link!.renderOrder).toBe(nextPassRenderOrder(1));
+    expect(link!.renderOrder).toBe(own!.renderOrder);
   });
 
   /** A full scene through the dispatched harness, settled, for the file and skinned cases. */
