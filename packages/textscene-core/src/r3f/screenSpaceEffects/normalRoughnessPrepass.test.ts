@@ -5,7 +5,7 @@ import { setNormalRoughnessDraw } from '../../shaders/pipeline/normalRoughnessDr
 import { drawNormalRoughnessPrepass } from './normalRoughnessPrepass.js';
 import type { PrepassBuffers } from './prepassBuffers.js';
 
-vi.mock('../../shaders/spatial/bestFitNormals.js', () => ({ filledBestFitNormals: vi.fn() }));
+vi.mock('../../shaders/pipeline/bestFitNormalsTable.js', () => ({ fillBestFitNormalsTable: vi.fn() }));
 vi.mock('./prepassBuffers.js', () => ({ resolveSamples: vi.fn() }));
 vi.mock('../../shaders/pipeline/clearToZero.js', () => ({ clearToZero: vi.fn() }));
 vi.mock('../../shaders/pipeline/depthPrepass.js', () => ({ drawPrepass: vi.fn() }));

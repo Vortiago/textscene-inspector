@@ -10,7 +10,7 @@ import { drawPrepass, type PrepassDraw } from '../../shaders/pipeline/depthPrepa
 import { normalRoughnessDrawOf } from '../../shaders/pipeline/normalRoughnessDraws.js';
 import { clearToZero } from '../../shaders/pipeline/clearToZero.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
-import { filledBestFitNormals } from '../../shaders/spatial/bestFitNormals.js';
+import { fillBestFitNormalsTable } from '../../shaders/pipeline/bestFitNormalsTable.js';
 import { resolveSamples, type PrepassBuffers } from './prepassBuffers.js';
 
 /** Scratch for one prepass: three renders one scene at a time. */
@@ -27,7 +27,7 @@ export function drawNormalRoughnessPrepass(
   buffers: PrepassBuffers
 ): void {
   withFrameStep(renderer, 'Normal-roughness prepass', () => {
-    filledBestFitNormals(renderer);
+    fillBestFitNormalsTable(renderer);
     drawSamplePrepasses(renderer, scene, camera, buffers.samplePrepasses);
     resolveSamples(renderer, buffers);
   });
