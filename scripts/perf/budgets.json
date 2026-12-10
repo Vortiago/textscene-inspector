@@ -612,7 +612,7 @@
         "runs": 1
       }
     },
-    "reactCommits": 1
+    "reactCommits": 2
   },
   "canvas-item-instances": {
     "drawCalls": 8,
@@ -854,7 +854,7 @@
         "runs": 1
       }
     },
-    "reactCommits": 1
+    "reactCommits": 2
   },
   "dungeon-pan": {
     "drawCalls": 945,
