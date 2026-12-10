@@ -523,6 +523,10 @@ jobs:
 
       - uses: ./.github/actions/cache-vscode-test
 
+      - if: runner.os == 'Windows'
+        continue-on-error: true
+        run: node scripts/diag/warpBisect.mjs
+
       # textscene-inspector is the VS Code extension package (apps/textscene-vscode).
       - if: runner.os == 'Linux'
         run: xvfb-run -a pnpm --filter textscene-inspector test:integration
