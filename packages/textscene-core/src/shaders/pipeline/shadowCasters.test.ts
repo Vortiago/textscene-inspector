@@ -5,6 +5,7 @@ import {
   casterScreenNow,
   casterViewportNow,
   drawShadowCaster,
+  drawsInGodotRows,
   setPassCast,
   type ShadowCast,
 } from './shadowCasters.js';
@@ -81,5 +82,27 @@ describe('castCullOf', () => {
     const front = new THREE.MeshBasicMaterial({ side: THREE.FrontSide });
     const both = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     expect([castCullOf(front), castCullOf(both)]).toEqual([THREE.BackSide, THREE.DoubleSide]);
+  });
+});
+
+describe('drawsInGodotRows', () => {
+  /** A camera whose clip y is turned, as a render in Godot's rows turns it. */
+  function godotRowsCamera(): THREE.Camera {
+    const camera = new THREE.PerspectiveCamera();
+    camera.projectionMatrix.elements[5] = -camera.projectionMatrix.elements[5]!;
+    return camera;
+  }
+
+  it("is true for a draw through a camera in Godot's rows", () => {
+    expect(drawsInGodotRows(godotRowsCamera())).toBe(true);
+  });
+
+  it("reads the light's camera in a caster draw, not the outer render's camera in Godot's rows", () => {
+    const { renderer } = viewportRenderer([0, 0, 64, 64]);
+    let drawsGodotRows: boolean | null = null;
+    renderer.renderBufferDirect = () => void (drawsGodotRows = drawsInGodotRows(godotRowsCamera()));
+    drawCaster(renderer);
+
+    expect(drawsGodotRows).toBe(false);
   });
 });
