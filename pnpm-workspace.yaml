@@ -50,7 +50,7 @@ catalog:
   '@react-three/fiber': ^9.8.2
   '@react-three/test-renderer': ^9.1.1
   # ^6 targets vite ^8 exclusively, the workspace's vite pin.
-  '@vitejs/plugin-react': ^6.3.0
+  '@vitejs/plugin-react': ^6.3.1
   three: ^0.187
   '@types/three': ^0.187
 
@@ -91,14 +91,14 @@ catalog:
   # React Testing Library (WI-R3F-4) — DOM-level UI tests under jsdom
   '@testing-library/react': ^16.3.3
   '@testing-library/dom': ^10.4.2
-  '@testing-library/user-event': ^14.6.12
+  '@testing-library/user-event': ^14.6.14
 
   # ESLint plugins
   eslint-plugin-react-hooks: ^7.1
 
   # Formatting (prettier.config.mjs). Exact: a patch release can change the output, and
   # `pnpm format:check` fails on every file it reflows.
-  prettier: 3.10.1
+  prettier: 3.10.2
 
   # Font baking (scripts/fonts/bake-metrics.mjs) — devDependencies
   # of the repo root only, never shipped: fontkit reads hhea/OS-2/hmtx from
