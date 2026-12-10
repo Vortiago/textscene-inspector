@@ -114,11 +114,16 @@ Strict parsing format-checks these `SubViewport` properties, plus 47 inherited f
 | `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
 <!-- lint:end -->
 
-Strict and lenient parsing diverge only on out-of-range enums. The lenient parser warns and falls back to Godot's default (`render_target_update_mode` 2, `render_target_clear_mode` 0, `msaa_2d` 0, `msaa_3d` 0, `canvas_item_default_texture_filter` 1, `canvas_item_default_texture_repeat` 0), while the strict parser reports an error. A `size` Godot cannot read at all falls back to `Vector2i(512, 512)`. A component below 2 is a strict error, because `Viewport::_set_size` raises it (`viewport.cpp:1120`).
+Strict and lenient parsing diverge only on out-of-range enums. The lenient parser warns and falls back to Godot's default (`render_target_update_mode` 2, `render_target_clear_mode` 0, `msaa_2d` 0, `msaa_3d` 0, `canvas_item_default_texture_filter` 1, `canvas_item_default_texture_repeat` 0, `sdf_oversize` 1, `sdf_scale` 1), while the strict parser reports an error. A `size` Godot cannot read at all falls back to `Vector2i(512, 512)`. A component below 2 is a strict error, because `Viewport::_set_size` raises it (`viewport.cpp:1120`).
 
 ## Current camera
 
 Each SubViewport keeps its own current Camera3D and Camera2D, apart from the root window's (`viewport.cpp:4565-4607`). A call to `make_current` on a camera inside it moves its camera and leaves the root's.
+
+## Canvas SDF
+
+A canvas shader inside the viewport reads the SDF of its occluders at the viewport's `sdf_oversize` and
+`sdf_scale`. The root window reads `rendering/2d/sdf/oversize` and `rendering/2d/sdf/scale` of the project.
 
 ## Known limitations
 

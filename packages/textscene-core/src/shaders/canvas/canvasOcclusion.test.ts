@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { generatedMaterialProgram } from '../generatedShader.testkit.js';
-import { occluderGeometry, occlusionDraw } from './canvasOcclusion.js';
+import { occluderGeometry, occlusionDraw, sdfLinesDraw } from './canvasOcclusion.js';
 
 describe('occlusionDraw', () => {
   it('builds the positional version with its push constants and the occluder transforms', () => {
@@ -24,6 +24,22 @@ describe('occlusionDraw', () => {
     generatedMaterialProgram(draw.material);
     expect(draw.uniforms.has('constants.projection')).toBe(true);
     expect(draw.transforms).toBeUndefined();
+  });
+
+  it('builds the SDF version, which writes 1 where an occluder covers and reads no depth', () => {
+    const draw = occlusionDraw('sdf');
+    generatedMaterialProgram(draw.material);
+    expect(draw.uniforms.has('constants.modelview')).toBe(true);
+    expect([draw.material.depthTest, draw.material.depthWrite]).toEqual([false, false]);
+  });
+});
+
+describe('sdfLinesDraw', () => {
+  it('moves the clip position of the SDF version, to widen each line rectangle across its line', () => {
+    const { vertex: lines } = generatedMaterialProgram(sdfLinesDraw().material);
+    const { vertex: triangles } = generatedMaterialProgram(occlusionDraw('sdf').material);
+    expect(lines).toContain('length(');
+    expect(triangles).not.toContain('length(');
   });
 });
 

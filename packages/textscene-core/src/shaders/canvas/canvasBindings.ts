@@ -7,6 +7,7 @@ import {
   type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
 import { normalizedVector2 } from '../../godot/math/vector.js';
+import { canvasSdfMargin, DEFAULT_SDF_OVERSIZE } from '../../godot/rendering/canvasSdf.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { CanvasDraw } from './transpileCanvas.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -42,6 +43,8 @@ export interface CanvasFrame {
   readonly snapVerticesToPixel: boolean;
   /** Whether the render target keeps colours linear, `Viewport.use_hdr_2d`. */
   readonly usesLinearColors?: boolean;
+  /** `Viewport.sdf_oversize`, 120% when left out. */
+  readonly sdfOversize?: number;
 }
 
 /** The `CanvasData` values of one frame, changed in place: one write reaches every draw bound to it. */
@@ -55,7 +58,12 @@ export interface CanvasDataBlock {
   readonly viewportInTarget: THREE.Vector4;
   /** Godot's viewport in the target's texture coordinates: its top-left and its size. */
   readonly screenInTarget: THREE.Vector4;
+  /** The SDF rect in the SDF texture's coordinates: scale, then offset (`:717-723`). */
+  readonly sdfToTex: THREE.Vector4;
+  readonly screenToSdf: THREE.Vector2;
+  readonly sdfToScreen: THREE.Vector2;
   time: number;
+  texToSdf: number;
   usesPixelSnap: boolean;
   flags: number;
 }
@@ -69,7 +77,11 @@ export function canvasDataBlock(): CanvasDataBlock {
     screenPixelSize: new THREE.Vector2(),
     viewportInTarget: new THREE.Vector4(0, 0, 1, 1),
     screenInTarget: new THREE.Vector4(0, 0, 1, 1),
+    sdfToTex: new THREE.Vector4(),
+    screenToSdf: new THREE.Vector2(),
+    sdfToScreen: new THREE.Vector2(),
     time: 0,
+    texToSdf: 0,
     usesPixelSnap: false,
     flags: 0,
   };
@@ -89,6 +101,7 @@ export function writeCanvasData(block: CanvasDataBlock, frame: CanvasFrame): voi
   const { r, g, b, a } = usesLinearColors ? srgbToLinearColor(canvasModulate) : canvasModulate;
   block.canvasModulation.set(r, g, b, a);
   writeViewport(block, frame);
+  writeSdf(block, canvasTransform, frame);
   block.time = frame.time;
   block.usesPixelSnap = frame.snapVerticesToPixel;
   block.flags = usesLinearColors ? CANVAS_FLAGS_CONVERT_ATTRIBUTES_TO_LINEAR : 0;
@@ -171,6 +184,27 @@ function writeViewport(block: CanvasDataBlock, { width, height, viewport }: Canv
   );
 }
 
+/**
+ * The SDF's members in viewport pixels over the canvas scale (`renderer_canvas_render_rd.cpp:707-726`).
+ * @perFrame
+ */
+function writeSdf(block: CanvasDataBlock, { a, b, c, d }: Transform2DColumns, frame: CanvasFrame): void {
+  const width = frame.viewport?.width ?? frame.width;
+  const height = frame.viewport?.height ?? frame.height;
+  // `Transform2D::get_scale` (`transform_2d.cpp:115-118`).
+  const scaleX = Math.sqrt(a * a + b * b);
+  const scaleY = Math.sign(a * d - b * c) * Math.sqrt(c * c + d * d);
+  block.sdfToScreen.set(width / scaleX, height / scaleY);
+  block.screenToSdf.set(1 / block.sdfToScreen.x, 1 / block.sdfToScreen.y);
+  const oversize = frame.sdfOversize ?? DEFAULT_SDF_OVERSIZE;
+  const marginX = canvasSdfMargin(width, oversize);
+  const marginY = canvasSdfMargin(height, oversize);
+  const texWidth = (width + marginX * 2) / scaleX;
+  const texHeight = (height + marginY * 2) / scaleY;
+  block.sdfToTex.set(1 / texWidth, 1 / texHeight, marginX / scaleX / texWidth, marginY / scaleY / texHeight);
+  block.texToSdf = 1 / ((scaleX + scaleY) * 0.5);
+}
+
 /** Each member of `CanvasData` past the lights, by where Godot writes it. */
 export const CANVAS_BINDINGS: readonly Binding<CanvasDataBlock>[] = [
   {
@@ -197,6 +231,27 @@ export const CANVAS_BINDINGS: readonly Binding<CanvasDataBlock>[] = [
     uniform: `${CANVAS_DATA_INSTANCE_NAME}.screen_pixel_size`,
     godot: 'renderer_canvas_render_rd.cpp:700-702',
     value: (block) => block.screenPixelSize,
+  },
+  // Godot's C++ struct holds `sdf_to_screen` where the GLSL block reads `screen_to_sdf` (.h:594-595).
+  {
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.screen_to_sdf`,
+    godot: 'renderer_canvas_render_rd.cpp:711-712',
+    value: (block) => block.sdfToScreen,
+  },
+  {
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.sdf_to_screen`,
+    godot: 'renderer_canvas_render_rd.cpp:714-715',
+    value: (block) => block.screenToSdf,
+  },
+  {
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.sdf_to_tex`,
+    godot: 'renderer_canvas_render_rd.cpp:717-723',
+    value: (block) => block.sdfToTex,
+  },
+  {
+    uniform: `${CANVAS_DATA_INSTANCE_NAME}.tex_to_sdf`,
+    godot: 'renderer_canvas_render_rd.cpp:726',
+    value: (block) => block.texToSdf,
   },
   {
     uniform: `${CANVAS_DATA_INSTANCE_NAME}.time`,

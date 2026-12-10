@@ -10,6 +10,7 @@ import type { ScopedReference } from '../reading';
 import type { DrawableCell } from './drawableCell';
 import type { Rgba } from '../../godot/math/math';
 import type { Vector2 } from '../../godot/math/vector';
+import type { OccluderPolygon2DData } from '../shapes/occluderpolygon2d/types';
 import {
   TILE_TRANSFORM_FLIP_H,
   TILE_TRANSFORM_FLIP_V,
@@ -36,6 +37,14 @@ export interface TileSetModel extends TileGrid {
   sources: Map<number, AtlasSourceModel>;
   /** Scene-collection sources keyed by their `sources/N` id, in the id space of `sources`. */
   sceneSources: Map<number, SceneCollectionSourceModel>;
+  /** `occlusion_layer_N`, by index. A tile's occluders past the last cast nothing (`tile_set.cpp:5955`). */
+  occlusionLayers: readonly TileOcclusionLayer[];
+}
+
+/** A TileSet occlusion layer (`tile_set.h:321-324`). */
+export interface TileOcclusionLayer {
+  lightMask: number;
+  sdfCollision: boolean;
 }
 
 export interface SceneTileModel {
@@ -91,6 +100,8 @@ export interface AlternativeTileModel extends TileOrientation {
   zIndex: number;
   /** Added to the row key of a y-sorted layer (`tile_map_layer.cpp:547`). */
   ySortOrigin: number;
+  /** Each occlusion layer's polygons, by index. A null polygon casts nothing (`tile_map_layer.cpp:669`). */
+  occluders: readonly (readonly (OccluderPolygon2DData | null)[])[];
 }
 
 const TILE_TRANSFORM_MASK = TILE_TRANSFORM_FLIP_H | TILE_TRANSFORM_FLIP_V | TILE_TRANSFORM_TRANSPOSE;
@@ -165,5 +176,6 @@ export function defaultTileData(): AlternativeTileModel {
     material: null,
     zIndex: 0,
     ySortOrigin: 0,
+    occluders: [],
   };
 }

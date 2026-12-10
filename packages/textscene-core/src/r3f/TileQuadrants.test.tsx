@@ -76,6 +76,7 @@ const FAILED_SOURCE = 2;
 /** A square 16 px tileset with atlas sources 0 and 1, and source 2, whose texture fails to load. */
 const MODEL: TileSetModel = {
   usesUvClipping: false,
+  occlusionLayers: [],
   shape: 0,
   layout: 0,
   offsetAxis: 0,

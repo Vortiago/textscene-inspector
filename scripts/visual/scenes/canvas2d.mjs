@@ -621,6 +621,9 @@ export const CANVAS_2D_SCENES = [
   { name: 'screen-texture-mip-blur', file: 'unit-screen-texture-mip-blur.tscn', mode: '2d' },
   // The variables: a viewport and a rect BackBufferCopy. 0 px over 2/255 from Godot 4.6.3.
   { name: 'back-buffer-copy-rect', file: 'unit-back-buffer-copy-rect.tscn', mode: '2d' },
+  // The variables: closed, open, turned and scaled occluders, sdf_collision off and hidden.
+  // 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-sdf', file: 'unit-canvas-sdf.tscn', mode: '2d' },
   // The one variable: a CLIP_ONLY owner with a CanvasItemMaterial. 0 px over 2/255 from Godot 4.6.3.
   { name: 'clip-only-material-reader', file: 'unit-clip-only-material-reader.tscn', mode: '2d' },
   // The one variable: a reader outside the view. 0 px over 2/255 from Godot 4.6.3.

@@ -17,6 +17,8 @@ const ROOT_PROPERTY_SETTINGS: Readonly<Record<string, string>> = {
   canvas_item_default_texture_filter: 'rendering/textures/canvas_textures/default_texture_filter',
   canvas_item_default_texture_repeat: 'rendering/textures/canvas_textures/default_texture_repeat',
   snap_2d_transforms_to_pixel: 'rendering/2d/snap/snap_2d_transforms_to_pixel',
+  sdf_oversize: 'rendering/2d/sdf/oversize',
+  sdf_scale: 'rendering/2d/sdf/scale',
 };
 
 /** The root viewport over `sceneRoots`, sized as `window` stretches it and set as `settings` give it. */

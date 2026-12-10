@@ -23,6 +23,7 @@ import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { useCanvasShaderMaps } from './useCanvasShaderMaps';
 import type { CanvasItemTexture } from '../canvasItemTexture';
 import { ScreenReader, useCanvasScreen, useScreenReader } from '../canvasBackBuffer/canvasScreen';
+import { useCanvasLighting2D } from '../lighting2d/lightPassContext';
 
 /** Imported by the first canvas_item shader only: it holds the shader parser and three's TSL. */
 const loadCanvasShaderDraw = memoisedImport(() => import('./canvasShaderDraw'));
@@ -115,12 +116,13 @@ export function CanvasShaderSlot({
   const maps = useCanvasShaderMaps(canvasTexture);
   // A new frame of an animation keeps its draw: only a new layout builds new batches.
   const layout = useCommandLayout(commands);
+  const { sdf } = useCanvasLighting2D();
   const draw = useMemo(
     () =>
       item &&
       sampling &&
-      module!.canvasShaderDraw(gl, item, { maps, textureState, sampling, material: shader }, layout),
-    [module, gl, item, maps, textureState, sampling, shader, layout]
+      module!.canvasShaderDraw(gl, item, { maps, textureState, sampling, material: shader, sdf }, layout),
+    [module, gl, item, maps, textureState, sampling, shader, sdf, layout]
   );
   useEffect(() => (draw ? draw.dispose : undefined), [draw]);
   useLayoutEffect(() => {
@@ -168,6 +170,11 @@ export function CanvasShaderSlot({
     invalidate();
   }, [draw, instanceValues, invalidate]);
   useRecordWriter(draw?.writeRecords ?? null);
+  useLayoutEffect(() => {
+    if (!draw || !item?.usesSdf) return undefined;
+    invalidate();
+    return sdf.addReader(draw.object, module!.newCanvasSdf);
+  }, [module, sdf, item, draw, invalidate]);
   useScreenReader(draw?.object ?? null, reader);
 
   const samplers = shaded?.samplers ?? null;

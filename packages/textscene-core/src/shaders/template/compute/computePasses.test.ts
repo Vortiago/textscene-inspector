@@ -55,6 +55,35 @@ describe('computePasses', () => {
     expect(mainText(pass!.stage)).toContain('texelFetch(compute_loaded_color, ivec2(id), 0)');
   });
 
+  it('holds an integer store in compute_color as a vec4, which the integer target converts back', () => {
+    const stage = stageOf(
+      'ivec2 id = ivec2(gl_GlobalInvocationID.xy);\nimageStore(process, id, ivec4(-3, 7, 0, 0));',
+      'layout(rg16i) uniform restrict writeonly iimage2D process;'
+    );
+    const [pass] = computePasses(stage);
+    expect(mainText(pass!.stage)).toContain('(compute_color = vec4(ivec4((-3), 7, 0, 0)))');
+  });
+
+  it('rounds a store into an r16_snorm image to its 16-bit steps, which no WebGL 2 target holds', () => {
+    const stage = stageOf(
+      'ivec2 id = ivec2(gl_GlobalInvocationID.xy);\nimageStore(sdf, id, vec4(2.0));',
+      'layout(r16_snorm) uniform restrict writeonly image2D sdf;'
+    );
+    const [pass] = computePasses(stage);
+    expect(mainText(pass!.stage)).toContain(
+      '(compute_color = (round((clamp(vec4(2.0), (-1.0), 1.0) * 32767.0)) / 32767.0))'
+    );
+  });
+
+  it('leaves a store into an rgba8 image to the target, which holds its 8-bit steps', () => {
+    const stage = stageOf(
+      'ivec2 id = ivec2(gl_GlobalInvocationID.xy);\nimageStore(color, id, vec4(1.0));',
+      'layout(rgba8) uniform restrict writeonly image2D color;'
+    );
+    const [pass] = computePasses(stage);
+    expect(mainText(pass!.stage)).toContain('(compute_color = vec4(1.0))');
+  });
+
   it("leaves a pass's stored value in compute_color and drops the stores into other images", () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\nimageStore(first, ivec2(id), vec4(1.0));\nimageStore(second, ivec2(id), vec4(2.0));'
