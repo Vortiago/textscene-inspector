@@ -503,6 +503,29 @@ describe('timeEachDraw', () => {
     expect(renderer.clear).toBe(ownClear);
   });
 
+  it('brackets no draw of an empty range, which draws nothing', () => {
+    const renderer = cpuOnlyRenderer();
+    renderer.renderBufferDirect = () => {};
+    const begun: string[] = [];
+    timeEachDraw(renderer, {
+      beginDraw: (object) => begun.push(object.name),
+      beginClear: () => {},
+      end: () => {},
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setDrawRange(0, 0);
+    const mesh = new THREE.Mesh(geometry);
+    renderer.renderBufferDirect(
+      new THREE.Camera(),
+      new THREE.Scene(),
+      geometry,
+      mesh.material as THREE.Material,
+      mesh,
+      null as unknown as THREE.GeometryGroup
+    );
+    expect(begun).toEqual([]);
+  });
+
   it("brackets a lowered pass that replays outside three's draw, until removed", () => {
     const renderer = cpuOnlyRenderer();
     const begun: string[] = [];
