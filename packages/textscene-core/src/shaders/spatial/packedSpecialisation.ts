@@ -19,7 +19,7 @@ const PACKED_0 = 'pso_sc_packed_0';
 /** A pass flag in Godot, not a constant (`render_forward_clustered.cpp:436`). */
 export const COLOR_PASS_LIGHTMAP = 'color_pass_lightmap';
 
-/** A render with no decals reads no decal atlas, as Godot's mobile `sc_decals` folds. */
+/** A scene with no decals reads no decal atlas, as Godot's mobile `sc_decals` folds. */
 const DRAWS_DECALS = 'sc_draws_decals';
 
 /** As `_update_shader_quality_settings` folds them in (`render_forward_clustered.cpp:4968-4987`). */
@@ -53,7 +53,7 @@ export const PACKED_SPECIALISATION_DEFAULTS: ReadonlyMap<string, number> = new M
 /** What the packed constants read from a render. */
 export interface SpecialisedRender extends Pick<
   SpatialFrame,
-  'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects' | 'volumetricFog' | 'decals'
+  'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects' | 'volumetricFog' | 'holdsDecals'
 > {
   /** Whether a directional light of the render draws a soft shadow (`light_storage.cpp:680-686`). */
   readonly drawsDirectionalSoftShadows: boolean;
@@ -99,6 +99,6 @@ export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
   {
     uniform: DRAWS_DECALS,
     godot: 'scene_forward_mobile_inc.glsl:203-209',
-    value: ({ decals }) => decals !== undefined,
+    value: ({ holdsDecals = false }) => holdsDecals,
   },
 ];

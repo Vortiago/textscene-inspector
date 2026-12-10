@@ -107,16 +107,16 @@ describe('the lit colour pass of a draw paired with a projector and a soft shado
   });
 });
 
-describe('the lit colour pass of a render that shows decals', () => {
+describe('the lit colour pass of a scene that holds decals, in a render that shows none', () => {
   const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n');
   specialiseSpatial(spatial, {
     drawsDirectionalSoftShadows: false,
     directionalLights: [],
-    decals: { sources: [], atlas: new THREE.Texture(), linearAtlas: new THREE.Texture() },
+    holdsDecals: true,
   });
   const program = generatedMaterialProgram(spatial.material);
 
-  it('reads both decal atlases, which a render with none leaves out', () => {
+  it('reads both decal atlases, which a scene with none leaves out', () => {
     expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(8);
   });
 });
