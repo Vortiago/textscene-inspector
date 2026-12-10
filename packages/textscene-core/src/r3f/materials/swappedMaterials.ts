@@ -74,10 +74,13 @@ class SwappedMaterials implements FadedSurface {
   private readonly variants: Partial<FadeVariants<THREE.Material>> = {};
   private unfadedOpacity: FadedOpacity | null = null;
   private fade = 1;
+  /** Written when the first variant attaches, cleared when the last detaches. */
+  private replaced: THREE.Material | undefined;
 
   constructor(private readonly drawGroup: number | null) {}
 
   attach(pass: FadePass, host: MaterialHost, material: THREE.Material): () => void {
+    if (!this.variants.unfaded && !this.variants.alphaPass) this.replaced = materialAt(host, this.drawGroup);
     this.host = host;
     this.variants[pass] = material;
     if (pass === 'unfaded') this.unfadedOpacity = new FadedOpacity(material);
@@ -88,7 +91,14 @@ class SwappedMaterials implements FadedSurface {
       // The next holder of the material reads its owner's opacity.
       if (pass === 'unfaded') this.releaseUnfaded();
       this.place();
+      if (!this.variants.unfaded && !this.variants.alphaPass) this.restoreReplaced(host);
     };
+  }
+
+  /** Puts back what the host drew before either variant, as a GLB surface the scene keeps needs. */
+  private restoreReplaced(host: MaterialHost): void {
+    if (this.replaced) placeMaterial(host, this.drawGroup, this.replaced);
+    this.replaced = undefined;
   }
 
   applyFade(fade: number): void {

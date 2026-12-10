@@ -18,6 +18,7 @@ import { NodeTree } from '../../testing/NodeTree';
 import { manualCameraAt, renderScene } from '../../testing/renderScene';
 import { castsSunShadowFrom, drawsColour } from '../../testing/threePasses';
 import { untilTranslated } from '../../../nodes/3d/testing/translatedMaterial';
+import { BoundNodeMaterial } from '../../../shaders/uniforms/boundMaterial';
 import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
 import { NodePathProvider } from '../../contexts/NodePathContext';
 import { GLBSceneRoot } from './Component';
@@ -160,6 +161,18 @@ describe('a GLB mesh visibility range', () => {
       await renderer.unmount();
     });
     expect(single.castShadow).toBe(true);
+  });
+
+  it('gives the GLB mesh its own material back on unmount (edge case)', async () => {
+    const { renderer, single } = await render(
+      '\n[node name="Single" parent="Lamp"]\nvisibility_range_end = 10.0\n' +
+        'visibility_range_end_margin = 2.0\nvisibility_range_fade_mode = 1\n'
+    );
+    await untilTranslated(single);
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.unmount();
+    });
+    expect(single.material).not.toBeInstanceOf(BoundNodeMaterial);
   });
 });
 
