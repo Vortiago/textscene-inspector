@@ -34,6 +34,7 @@ export {
   disposeSky,
   disposeSpatial,
   emulatedPointGeometry,
+  environmentToneMap,
   fitGodotShadows,
   followWithAddedPasses,
   glVaryingSlots,
@@ -127,6 +128,7 @@ export type {
   DirectionalShadowProperties,
   DrawnScene,
   EnvironmentFog,
+  EnvironmentToneMap,
   GlobalParameters,
   GlobalParameterValue,
   GlobalShaderUniforms,
@@ -210,5 +212,5 @@ export type { SdfSettings } from '@textscene/core/godot';
 export { textToVariant } from '@textscene/core/godot/variantReader';
 // A canvas item with no material draws with Godot's default shader, and `TIME` rolls over at Godot's default.
 export { DEFAULT_CANVAS_SHADER, DEFAULT_TIME_ROLLOVER_SECONDS } from '@textscene/core/godot';
-// Godot's tone map takes the environment's `tonemap_mode` and the parameters Godot derives from it.
-export { ToneMapper, toneMapperParams } from '@textscene/core/godot';
+// An Environment's `tonemap_mode`, which `environmentToneMap` reads.
+export { ToneMapper } from '@textscene/core/godot';

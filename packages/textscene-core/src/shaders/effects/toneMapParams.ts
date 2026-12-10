@@ -11,7 +11,14 @@ import {
   GlowBlendMode,
   TONEMAP_DEFAULT_GLOW_LEVELS,
 } from '../../godot/rendering/environment/glow.js';
-import { FORWARD_LUMINANCE_MULTIPLIER, TONEMAP_FLAG } from '../../godot/rendering/environment/toneMapping.js';
+import {
+  FORWARD_LUMINANCE_MULTIPLIER,
+  resolvedWhite,
+  TONEMAP_AGX_CONTRAST_DEFAULT,
+  TONEMAP_FLAG,
+  toneMapperParams,
+} from '../../godot/rendering/environment/toneMapping.js';
+import type { PostProcessSettings } from './postProcess.js';
 
 /** `ToneMapper::TonemapSettings` (`tone_mapper.h:166-208`), its textures and view count left out. */
 export interface ToneMapSettings {
@@ -37,6 +44,29 @@ export interface ToneMapSettings {
   /** The size of the frame the pass reads. */
   readonly textureSize: readonly [number, number];
   readonly convertsToSrgb: boolean;
+}
+
+/** An Environment's `tonemap_mode`, `tonemap_exposure`, `tonemap_white` and `tonemap_agx_contrast`. */
+export interface EnvironmentToneMap {
+  readonly mode: number;
+  readonly exposure: number;
+  readonly white: number;
+  readonly agxContrast?: number;
+}
+
+/** The tone map fields of a post process for `toneMap` (`environment_storage.cpp:274-344`). */
+export function environmentToneMap({
+  mode,
+  exposure,
+  white,
+  agxContrast = TONEMAP_AGX_CONTRAST_DEFAULT,
+}: EnvironmentToneMap): Pick<PostProcessSettings, 'toneMapper' | 'toneMapperParams' | 'exposure' | 'white'> {
+  return {
+    toneMapper: mode,
+    toneMapperParams: toneMapperParams(mode, white, agxContrast),
+    exposure,
+    white: resolvedWhite(mode, white),
+  };
 }
 
 /** `params.flags` for `settings`, which the pass folds as a literal (`tone_mapper.cpp:126-171`). */

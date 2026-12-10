@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GlowBlendMode, TONEMAP_DEFAULT_GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
-import { TONEMAP_FLAG } from '../../godot/rendering/environment/toneMapping.js';
+import { TONEMAP_FLAG, ToneMapper } from '../../godot/rendering/environment/toneMapping.js';
 import {
+  environmentToneMap,
   toneMapFlags,
   toneMapGlowMode,
   toneMapParams,
@@ -78,5 +79,23 @@ describe('toneMapParams', () => {
       expect.objectContaining({ x: 1, y: 1, z: 1 }),
       0.5,
     ]);
+  });
+});
+
+describe('environmentToneMap', () => {
+  it("gives a Filmic environment Godot's white parameter at tonemap_white 6", () => {
+    const toneMap = environmentToneMap({ mode: ToneMapper.FILMIC, exposure: 1.5, white: 6 });
+    expect(toneMap).toMatchObject({ toneMapper: ToneMapper.FILMIC, exposure: 1.5, white: 6 });
+    expect(toneMap.toneMapperParams[0]).toBeCloseTo(0.8733446519524618, 12);
+  });
+
+  it('reads a Linear environment as white 1, whatever its tonemap_white', () => {
+    expect(environmentToneMap({ mode: ToneMapper.LINEAR, exposure: 1, white: 6 }).white).toBe(1);
+  });
+
+  it("takes AgX's default contrast 1.25 when the environment sets none", () => {
+    const toneMap = environmentToneMap({ mode: ToneMapper.AGX, exposure: 1, white: 1 });
+    expect(toneMap.white).toBe(2);
+    expect(toneMap.toneMapperParams[0]).toBe(1.25);
   });
 });

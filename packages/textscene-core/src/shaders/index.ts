@@ -70,6 +70,7 @@ export {
   type PostProcessGlow,
   type PostProcessSettings,
 } from './effects/postProcess.js';
+export { environmentToneMap, type EnvironmentToneMap } from './effects/toneMapParams.js';
 export {
   CANVAS_VARIANTS,
   specialiseCanvasDraw,
