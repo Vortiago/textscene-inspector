@@ -52,6 +52,10 @@ describe('a TileSet occlusion layer', () => {
   it('makes no layer for a value of the wrong type (tile_set.cpp:3844)', () => {
     expect(tileSet({ 'occlusion_layer_0/light_mask': '"all"' }).occlusionLayers).toEqual([]);
   });
+
+  it('makes no layer for an sdf_collision that is no bool (tile_set.cpp:3851)', () => {
+    expect(tileSet({ 'occlusion_layer_0/sdf_collision': '1' }).occlusionLayers).toEqual([]);
+  });
 });
 
 describe('a tile’s occluder polygons', () => {

@@ -6,7 +6,6 @@
 [gd_scene format=3]
 
 [ext_resource type="Texture2D" path="res://textures/sprite2d-marker.png" id="1_marker"]
-[ext_resource type="Texture2D" path="res://textures/light2d.png" id="2_light"]
 
 [sub_resource type="OccluderPolygon2D" id="Occ_a"]
 cull_mode = 1

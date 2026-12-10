@@ -44,6 +44,8 @@ export function canvasSdfRect({ width, height }: PixelSize, oversize: number): R
 /** What `render_target_sdf_process` dispatches: the processed size, its shift and each flood stride. */
 export interface CanvasSdfPlan {
   readonly size: PixelSize;
+  /** The flood and read targets' size: `size`, at least 1 each way (`texture_storage.cpp:4189`). */
+  readonly textureSize: PixelSize;
   readonly shift: number;
   readonly strides: readonly number[];
 }
@@ -58,5 +60,6 @@ export function canvasSdfPlan(rect: Rect2, scale: number): CanvasSdfPlan {
     strides.push(stride);
     stride = Math.trunc(stride / 2);
   }
-  return { size, shift, strides };
+  const textureSize = { width: Math.max(1, size.width), height: Math.max(1, size.height) };
+  return { size, textureSize, shift, strides };
 }

@@ -20,7 +20,7 @@ import { ScenePlaceholders } from '../shared/ScenePlaceholders';
 import { useSceneTiles } from '../shared/useSceneTiles';
 import type { SceneTiles } from '../../../../r3f/liveSceneTiles';
 import type { TileMapLayerProperties } from './types';
-import { TileOccluders } from './TileOccluders';
+import { LayerOccluders } from './TileOccluders';
 
 export function TileMapLayer({ node, children }: NodeComponentProps) {
   const props = node.properties as TileMapLayerProperties;
@@ -112,19 +112,4 @@ function QuadrantLayer({ node, model, status, sceneTiles, children }: QuadrantLa
       <TailChildren node={node} internals={sceneTiles.children} />
     </CanvasItem2D>
   );
-}
-
-/** The layer's tile occluders, while the layer draws and casts (`tile_map_layer.cpp:224`, `:460`). */
-function LayerOccluders({
-  props,
-  model,
-  status,
-}: {
-  props: TileMapLayerProperties;
-  model: TileSetModel | null;
-  status: TileSetStatus;
-}) {
-  if (!props.enabled || !props.occlusion_enabled || status !== 'loaded' || !model?.occlusionLayers.length)
-    return null;
-  return props.cells?.length ? <TileOccluders model={model} cells={props.cells} /> : null;
 }

@@ -106,10 +106,10 @@ export class CanvasSdf {
     this.lines.material.dispose();
   }
 
-  private resize(rect: Rect2, { size }: CanvasSdfPlan): void {
-    this.written.setSize(rect.w, rect.h);
-    for (const target of this.processes) target.setSize(size.width, size.height);
-    this.read.setSize(size.width, size.height);
+  private resize(rect: Rect2, { textureSize }: CanvasSdfPlan): void {
+    this.written.setSize(Math.max(1, rect.w), Math.max(1, rect.h));
+    for (const target of this.processes) target.setSize(textureSize.width, textureSize.height);
+    this.read.setSize(textureSize.width, textureSize.height);
   }
 
   /** `render_sdf` (`renderer_canvas_render_rd.cpp:1212-1274`): each occluder at 1 over a clear of 0. */

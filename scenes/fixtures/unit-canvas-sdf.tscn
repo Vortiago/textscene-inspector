@@ -1,5 +1,6 @@
 ; The variables: a closed, an open, a turned and a scaled occluder, one with sdf_collision off and
 ; one hidden. canvasSdf.test.ts and templateSdf.test.ts check each; the shader e2e scenes check the values.
+; Only tile-map-layer-occluders also reads the SDF, and only of tile occluders.
 
 [gd_scene format=3]
 

@@ -16,9 +16,16 @@ describe('canvasSdfRect', () => {
 });
 
 describe('canvasSdfPlan', () => {
+  it('allocates at least 1 pixel where the shift leaves none (texture_storage.cpp:4189)', () => {
+    const plan = canvasSdfPlan({ x: 0, y: 0, w: 2, h: 9 }, 2);
+    expect(plan.size).toEqual({ width: 0, height: 2 });
+    expect(plan.textureSize).toEqual({ width: 1, height: 2 });
+  });
+
   it('floods the full-size rect from half its longer side down to 1', () => {
     expect(canvasSdfPlan({ x: -12, y: -9, w: 88, h: 66 }, 0)).toEqual({
       size: { width: 88, height: 66 },
+      textureSize: { width: 88, height: 66 },
       shift: 0,
       strides: [64, 32, 16, 8, 4, 2, 1],
     });
@@ -27,6 +34,7 @@ describe('canvasSdfPlan', () => {
   it('shrinks the processed size by a shift at 50% and 25%', () => {
     expect(canvasSdfPlan({ x: -12, y: -9, w: 88, h: 66 }, 1)).toEqual({
       size: { width: 44, height: 33 },
+      textureSize: { width: 44, height: 33 },
       shift: 1,
       strides: [32, 16, 8, 4, 2, 1],
     });

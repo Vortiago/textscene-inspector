@@ -21,7 +21,7 @@ import './index.r3f';
 const CELLS =
   'PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16)';
 
-function layerScene({ tileSet = '', layer = '' } = {}): string {
+function layerScene({ tileSet = '', root = '', layer = '' } = {}): string {
   return `[gd_scene format=3]
 
 [sub_resource type="OccluderPolygon2D" id="occ"]
@@ -38,6 +38,7 @@ ${tileSet}
 sources/0 = SubResource("atlas")
 
 [node name="Root" type="Node2D"]
+${root}
 
 [node name="Layer" type="TileMapLayer" parent="."]
 position = Vector2(100, 50)
@@ -92,6 +93,17 @@ describe('a TileMapLayer’s tile occluders', () => {
       await casters(layerScene({ tileSet: 'occlusion_layer_0/sdf_collision = true' }))
     ).casters();
     expect(caster!.sdf?.isLines).toBe(false);
+  });
+
+  it('cast once from a y-sorted layer that its y-sorted parent draws per row', async () => {
+    const ySorted = { root: 'y_sort_enabled = true', layer: 'y_sort_enabled = true' };
+    const [plain] = worldShadowCasters(await casters(layerScene(ySorted)), 2);
+    expect(Array.from(plain!.segments).slice(0, 2)).toEqual([108, -58]);
+  });
+
+  it('cast nothing from a hidden y-sorted layer', async () => {
+    const hidden = { root: 'y_sort_enabled = true', layer: 'y_sort_enabled = true\nvisible = false' };
+    expect((await casters(layerScene(hidden))).casters()).toEqual([]);
   });
 
   it('cast nothing with occlusion_enabled off', async () => {

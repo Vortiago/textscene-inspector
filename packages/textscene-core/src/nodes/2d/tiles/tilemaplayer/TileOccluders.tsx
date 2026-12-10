@@ -10,6 +10,8 @@ import { tileLayerOccluders } from '../../../../resources/tileset/tileOccluders'
 import type { TileSetModel } from '../../../../resources/tileset/types';
 import type { OccluderPolygon2DData } from '../../../../resources/shapes/occluderpolygon2d/types';
 import type { PlacedCell } from '../shared/tileData';
+import type { TileSetStatus } from '../../../../r3f/useTileSetModel';
+import type { TileMapLayerProperties } from './types';
 
 /** The occluders of one occlusion layer that cast alike: one light mask, cull mode and closure. */
 interface TileCasterGroup {
@@ -20,8 +22,23 @@ interface TileCasterGroup {
   readonly polygons: OccluderPolygon2DData[];
 }
 
+/** The layer's tile occluders, while the layer draws and casts (`tile_map_layer.cpp:224`, `:460`). */
+export function LayerOccluders({
+  props,
+  model,
+  status,
+}: {
+  props: TileMapLayerProperties;
+  model: TileSetModel | null;
+  status: TileSetStatus;
+}) {
+  if (!props.enabled || !props.occlusion_enabled || status !== 'loaded' || !model?.occlusionLayers.length)
+    return null;
+  return props.cells?.length ? <TileOccluders model={model} cells={props.cells} /> : null;
+}
+
 /** The tile occluders as shadow casters, from an anchor at the layer origin (`tile_map_layer.cpp:666`). */
-export function TileOccluders({ model, cells }: { model: TileSetModel; cells: readonly PlacedCell[] }) {
+function TileOccluders({ model, cells }: { model: TileSetModel; cells: readonly PlacedCell[] }) {
   // A callback ref, so the casters register once the anchor exists.
   const [anchor, setAnchor] = useState<THREE.Group | null>(null);
   const groups = useMemo(() => tileCasterGroups(model, cells), [model, cells]);

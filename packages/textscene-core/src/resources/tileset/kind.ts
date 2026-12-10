@@ -68,7 +68,7 @@ function decodeOcclusionLayers(properties: Readonly<Record<string, string>>): Ti
     if (!match) continue;
     const index = stringToInt(match[1]!);
     const lightMask = match[2] === 'light_mask' ? intVariant(value) : undefined;
-    const sdfCollision = match[2] === 'sdf_collision' ? boolSlotValue(value) : undefined;
+    const sdfCollision = match[2] === 'sdf_collision' ? boolVariant(value) : undefined;
     // `_set` refuses a value of another type before it adds a layer (`:3844`, `:3851`).
     if (index < 0 || (lightMask === undefined && sdfCollision === undefined)) continue;
     while (layers.length <= index) layers.push({ lightMask: 1, sdfCollision: false });
@@ -136,6 +136,13 @@ function finalSourceWrites(properties: Readonly<Record<string, string>>): Map<nu
     sources.set(id, { key, ref });
   }
   return sources;
+}
+
+/** The value a file's BOOL Variant holds, or nothing for a Variant of another type. */
+function boolVariant(raw: string): boolean | undefined {
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed || parsed.value.type !== VARIANT_TYPE.BOOL) return undefined;
+  return parsed.value.value;
 }
 
 /** The int32 a file's INT Variant holds, or nothing for a Variant of another type. */
