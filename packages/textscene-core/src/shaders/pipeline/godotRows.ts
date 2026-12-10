@@ -35,8 +35,7 @@ interface RowFaces {
 }
 
 /**
- * Turns each mesh's front face while its camera draws Godot's rows, as turning clip y reverses every
- * triangle's winding. Three is a peer dependency, so the renderer's own methods carry it, not a patch.
+ * Turned clip y reverses each winding, and a peer three takes no patch, so the renderer's methods turn faces.
  * @notPerFrame a renderer installs its row faces once
  */
 export function installGodotRowFaces(renderer: THREE.WebGLRenderer): void {
