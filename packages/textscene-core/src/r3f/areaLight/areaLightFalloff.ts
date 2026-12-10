@@ -27,7 +27,10 @@ export function areaLightUserData(falloff: AreaLightFalloff): Record<string, unk
   return falloffDeclaration.userData(falloff);
 }
 
-/** The falloff `areaLightUserData` declared, or null for a light that declared none. */
+/**
+ * The falloff `areaLightUserData` declared, or null for a light that declared none.
+ * @perFrame
+ */
 export function readAreaLightFalloff(light: THREE.RectAreaLight): AreaLightFalloff | null {
   return falloffDeclaration.read(light);
 }

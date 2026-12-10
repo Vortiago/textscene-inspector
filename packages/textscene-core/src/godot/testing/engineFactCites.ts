@@ -38,6 +38,10 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'r3f/controls/native/text/truetype/ttRounding.ts:RoundState':
     'the cite is FreeType, which Godot only links',
   'r3f/fog/volumetricFogShaders.ts:FOG_COPY_FRAGMENT': 'shader code the renderer runs, not a value',
+  'shaders/template/areaLightTemplate.ts:LIGHT_DATA_WITH_AREA': 'shader code the renderer runs, not a value',
+  'shaders/template/areaLightTemplate.ts:AREA_LIGHT_SPECIALISATION':
+    'shader code the renderer runs, not a value',
+  'shaders/template/areaLightTemplate.ts:AREA_LIGHT_BINDINGS': 'shader code the renderer runs, not a value',
   'r3f/henyeyGreenstein.ts:HENYEY_GREENSTEIN_GLSL': 'shader code the renderer runs, not a value',
   'r3f/lighting2d/lightQuadShaders.ts:COOKIE_TAP': 'shader code the renderer runs, not a value',
   'r3f/lighting2d/normalMappedLighting.ts:VERTEX_INJECTION': 'shader code the renderer runs, not a value',

@@ -29,7 +29,10 @@ function loadLtcTextures(): Promise<void> {
   return ltcTexturesLoad;
 }
 
-/** Godot's tables once a light has loaded them, null before or after a failed load. */
+/**
+ * Godot's tables once a light has loaded them, null before or after a failed load.
+ * @perFrame
+ */
 export function loadedLtcTextures(): LtcTextures | null {
   return loadedTextures;
 }

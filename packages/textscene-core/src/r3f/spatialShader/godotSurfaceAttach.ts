@@ -9,6 +9,8 @@ import {
 } from '../materials/swappedMaterials';
 import { perObject } from '@textscene/utils/perObject';
 import { HIDDEN_SURFACE } from '../materials/useOneSurfaceStartingMaterial';
+import { bindCaptureSubject } from '../lightmap/drawnGi';
+import type { CaptureSubject } from '../lightmap/lightmapCaptures';
 import type { drawPoints, withGodotSurface } from './spatialSurface';
 
 export interface GodotSurfaceHost extends MaterialHost, THREE.Object3D {
@@ -29,9 +31,14 @@ export interface SurfaceMount {
   readonly swap?: MaterialAttach;
 }
 
+/** A surface's mount and the instance whose lightmap capture its host's draws read. */
+export interface GodotSurfaceMount extends SurfaceMount {
+  readonly captureSubject?: CaptureSubject | null;
+}
+
 /** Godot's attributes before the material: three builds the program from the attributes of the first draw. */
 export function godotSurfaceAttach(
-  { attach, swap }: SurfaceMount,
+  { attach, swap, captureSubject = null }: GodotSurfaceMount,
   module: SurfaceModule,
   pointDraw: PointDraw | null,
   scene: THREE.Scene
@@ -45,7 +52,9 @@ export function godotSurfaceAttach(
     const isPlaced = () => materialAt(host, drawGroup) === standIn;
     const stopPoints = pointDraw && module.drawPoints(host, drawGroup, material, pointDraw, scene, isPlaced);
     const detach = placed(host, stopPoints ? standIn : material);
+    bindCaptureSubject(host, captureSubject);
     return () => {
+      bindCaptureSubject(host, null);
       stopPoints?.();
       detach();
     };

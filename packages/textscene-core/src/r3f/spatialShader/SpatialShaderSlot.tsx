@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import type * as THREE from 'three';
 import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 import { useThree } from '@react-three/fiber';
@@ -17,12 +17,12 @@ import { useShaderTextures } from '../shaderTextures/shaderTextures';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
 import { GODOT_DEFAULT_SOURCE, MISSING_TEXTURE_SOURCE, type SurfaceShaderSource } from './surfaceShader';
 import { godotSurfaceAttach, mountAttach, type SurfaceMount } from './godotSurfaceAttach';
+import { useSpatialSurface } from './sharedSurfaces';
 import {
   useCaptureSubject,
   useInstanceLightmap,
   useInstanceUniformsOrNull,
 } from '../visibilityRange/geometryInstance';
-import { bindCaptureSubject } from '../lightmap/drawnGi';
 import { bindLightmap } from '../lightmap/lightmapProgram';
 import { useMaterialOrder } from '../instanceUniforms/materialOrder';
 import { holdViewportAnisotropy } from '../viewportAnisotropy';
@@ -82,38 +82,22 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
     () => ({ decalsUseMipmaps, projectorsUseMipmaps, usesLightmapBicubicFilter }),
     [decalsUseMipmaps, projectorsUseMipmaps, usesLightmapBicubicFilter]
   );
-  const surface = useMemo(
-    () =>
-      translator &&
-      shader &&
-      translator.module.spatialSurfaceOf(gl, shader, {
-        ...translator.options,
-        sampling: translator.sampling,
-        roughnessLimiter,
-        sceneShading,
-        globals: translator.globals,
-        quality,
-        projectorFilter,
-        isFaded,
-        multiMesh,
-        skinned,
-      }),
-    [
-      translator,
-      gl,
-      shader,
-      roughnessLimiter,
-      sceneShading,
-      quality,
-      projectorFilter,
-      isFaded,
-      multiMesh,
-      skinned,
-    ]
+  const lightmap = useInstanceLightmap();
+  const instanceUniforms = useInstanceUniformsOrNull();
+  const surfaceOptions = useMemo(
+    () => ({ roughnessLimiter, sceneShading, quality, projectorFilter, isFaded, multiMesh, skinned }),
+    [roughnessLimiter, sceneShading, quality, projectorFilter, isFaded, multiMesh, skinned]
   );
+  const surface = useSpatialSurface({
+    gl,
+    translator,
+    shader,
+    resource: material,
+    options: surfaceOptions,
+    isShareable: values === undefined && lightmap === null && instanceUniforms === null,
+  });
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;
-  useEffect(() => (spatial ? () => module!.disposeSpatial(spatial) : undefined), [module, spatial]);
   const refusal = surface && 'refusal' in surface ? surface.refusal : null;
   useShaderRefusalWarning(material, refusal);
 
@@ -137,7 +121,6 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   }, [module, spatial, shader, textures, slotStates, invalidate, gl, values]);
   const isUploaded = useTiledUploads(sampled);
 
-  const lightmap = useInstanceLightmap();
   useLayoutEffect(() => {
     if (!spatial) return;
     const materials = module!.drawnMaterialsOf(spatial);
@@ -155,14 +138,6 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   }, [module, spatial, drawOrder, invalidate]);
 
   const captureSubject = useCaptureSubject();
-  useLayoutEffect(() => {
-    if (!spatial) return;
-    const materials = module!.drawnMaterialsOf(spatial);
-    for (const material of materials) bindCaptureSubject(material, captureSubject);
-    return () => materials.forEach((material) => bindCaptureSubject(material, null));
-  }, [module, spatial, captureSubject]);
-
-  const instanceUniforms = useInstanceUniformsOrNull();
   const materialOrder = useMaterialOrder();
   useLayoutEffect(() => {
     if (!spatial || !instanceUniforms) return;
@@ -175,8 +150,11 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   }, [module, spatial, instanceUniforms, materialOrder, gl, invalidate]);
 
   const surfaceAttach = useMemo(
-    () => module && spatial && godotSurfaceAttach({ attach, swap }, module, spatial.pointDraw, scene),
-    [module, attach, swap, spatial, scene]
+    () =>
+      module &&
+      spatial &&
+      godotSurfaceAttach({ attach, swap, captureSubject }, module, spatial.pointDraw, scene),
+    [module, attach, swap, captureSubject, spatial, scene]
   );
   if (refusal && source !== GODOT_DEFAULT_SOURCE)
     return <SpatialShaderSlot {...props} source={GODOT_DEFAULT_SOURCE} />;

@@ -56,6 +56,13 @@ function render(scene: THREE.Scene, lookAt: THREE.Vector3): void {
   fireSceneRender(scene, camera);
 }
 
+/** The draw of `material` on a mesh of its own in `scene`. */
+const drawOf = (scene: THREE.Scene, material: THREE.Material, object: THREE.Object3D = new THREE.Mesh()) => ({
+  scene,
+  object,
+  material,
+});
+
 const TOWARDS_LIGHTMAP = new THREE.Vector3(0, 0, 0);
 const AWAY_FROM_LIGHTMAP = new THREE.Vector3(0, 0, 20);
 
@@ -81,7 +88,7 @@ describe('drawnGiOf', () => {
     material.transparent = true;
     render(scene, TOWARDS_LIGHTMAP);
 
-    expect(drawnGiOf(scene, material)).toBeNull();
+    expect(drawnGiOf(drawOf(scene, material))).toBeNull();
   });
 
   it('reads the lightmap of a material bound to a drawn one, at its slot and slice', () => {
@@ -89,7 +96,7 @@ describe('drawnGiOf', () => {
     const scene = sceneWith(lightmap);
     render(scene, TOWARDS_LIGHTMAP);
 
-    expect(drawnGiOf(scene, floorMaterial(scene))).toEqual({
+    expect(drawnGiOf(drawOf(scene, floorMaterial(scene)))).toEqual({
       gi: lightmapGi({
         index: 0,
         slice: SLICE,
@@ -104,47 +111,60 @@ describe('drawnGiOf', () => {
     const scene = sceneWith(floorLightmap());
     render(scene, AWAY_FROM_LIGHTMAP);
 
-    expect(drawnGiOf(scene, floorMaterial(scene))).toBeNull();
+    expect(drawnGiOf(drawOf(scene, floorMaterial(scene)))).toBeNull();
   });
 
-  it('reads the capture of a material whose instance holds one', () => {
+  it('reads the capture of a host whose instance holds one', () => {
     const scene = sceneWith(floorLightmap());
     const ball = ballAtOrigin();
     lightmapsOf(scene).captures.add(ball, () => {});
-    const material = new THREE.MeshStandardMaterial();
-    bindCaptureSubject(material, ball);
+    const host = new THREE.Mesh();
+    bindCaptureSubject(host, ball);
     render(scene, TOWARDS_LIGHTMAP);
 
-    expect(drawnGiOf(scene, material)).toEqual({ gi: captureGi(0) });
+    expect(drawnGiOf(drawOf(scene, new THREE.MeshStandardMaterial(), host))).toEqual({ gi: captureGi(0) });
+  });
+
+  it("reads its host's capture for a point draw the host holds", () => {
+    const scene = sceneWith(floorLightmap());
+    const ball = ballAtOrigin();
+    lightmapsOf(scene).captures.add(ball, () => {});
+    const host = new THREE.Mesh();
+    const points = new THREE.Points();
+    host.add(points);
+    bindCaptureSubject(host, ball);
+    render(scene, TOWARDS_LIGHTMAP);
+
+    expect(drawnGiOf(drawOf(scene, new THREE.MeshStandardMaterial(), points))).toEqual({ gi: captureGi(0) });
   });
 
   it('reads no capture for an instance the cull gives none (edge case)', () => {
     const scene = sceneWith(floorLightmap());
     const ball = { ...ballAtOrigin(), isIndexed: false };
     lightmapsOf(scene).captures.add(ball, () => {});
-    const material = new THREE.MeshStandardMaterial();
-    bindCaptureSubject(material, ball);
+    const host = new THREE.Mesh();
+    bindCaptureSubject(host, ball);
     render(scene, TOWARDS_LIGHTMAP);
 
-    expect(drawnGiOf(scene, material)).toBeNull();
+    expect(drawnGiOf(drawOf(scene, new THREE.MeshStandardMaterial(), host))).toBeNull();
   });
 
-  it('reads no capture once the material unbinds its subject (edge case)', () => {
+  it('reads no capture once the host unbinds its subject (edge case)', () => {
     const scene = sceneWith(floorLightmap());
     const ball = ballAtOrigin();
     lightmapsOf(scene).captures.add(ball, () => {});
-    const material = new THREE.MeshStandardMaterial();
-    bindCaptureSubject(material, ball);
-    bindCaptureSubject(material, null);
+    const host = new THREE.Mesh();
+    bindCaptureSubject(host, ball);
+    bindCaptureSubject(host, null);
     render(scene, TOWARDS_LIGHTMAP);
 
-    expect(drawnGiOf(scene, material)).toBeNull();
+    expect(drawnGiOf(drawOf(scene, new THREE.MeshStandardMaterial(), host))).toBeNull();
   });
 
   it('reads nothing for a material with neither lightmap nor capture', () => {
     const scene = sceneWith(floorLightmap());
     render(scene, TOWARDS_LIGHTMAP);
 
-    expect(drawnGiOf(scene, new THREE.MeshStandardMaterial())).toBeNull();
+    expect(drawnGiOf(drawOf(scene, new THREE.MeshStandardMaterial()))).toBeNull();
   });
 });

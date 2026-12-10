@@ -10,6 +10,7 @@ type LinearRgb = [number, number, number];
  * once. A flat texture, not a cube: three draws it as a clip-space quad, which fills the view under
  * any camera, while its cube background is a unit box that an orthographic view covers only in part.
  * The caller disposes of it.
+ * @notPerFrame built once for each background factor, then cached
  */
 export function clearColorTexture(color: SrgbColor): THREE.DataTexture {
   return linearTexture(sRGBToLinearRGB(color.r, color.g, color.b));
