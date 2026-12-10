@@ -48,7 +48,7 @@ export interface LoadedPass {
   nextSource: ScopedReference | undefined;
 }
 
-/** What a pass does: `ends` the chain, as no material or one that already drew does, `waits` or is `drawn`. */
+/** What a pass does: `ends` the chain, as no material or one that drew does, `waits` or is `drawn`. */
 type PassFate = 'ends' | 'waits' | 'drawn';
 
 interface PassStep {
