@@ -16,6 +16,9 @@ function glslOf(source: string, args: Node[] = []): string {
   return generatedFragmentShader(colourOf(probe.call(args)));
 }
 
+/** A read of the canvas SDF, which no template binds yet. */
+const SDF_READ = 'shader_type canvas_item;\nvoid fragment() {\n\tCOLOR.r = texture_sdf(vec2(0.0));\n}';
+
 describe('transpileShadingLanguage', () => {
   it('gives a function only the global constants the text has above it', () => {
     const source = 'float f() { float k = 1.0; return k; }\nconst float k = 2.0;\nfloat g() { return k; }';
@@ -92,8 +95,8 @@ describe('transpileShadingLanguage', () => {
   });
 
   it('refuses a row that is not transpiled before it reaches the emitter', () => {
-    expect(() => transpileShadingLanguage('shader_type spatial;\nrender_mode particle_trails;')).toThrow(
-      "'spatial render_mode particle_trails' is not transpiled yet (#1831)"
+    expect(() => transpileShadingLanguage(SDF_READ)).toThrow(
+      "'canvas_item.fragment.texture_sdf(vec2)' is not transpiled yet (#1785)"
     );
   });
 
@@ -159,8 +162,7 @@ describe('transpileShadingLanguage', () => {
   });
 
   it('refuses a row at the line that writes it', () => {
-    const source = 'shader_type spatial;\n\nrender_mode particle_trails;';
-    expect(() => transpileShadingLanguage(source)).toThrow(
+    expect(() => transpileShadingLanguage(SDF_READ)).toThrow(
       expect.objectContaining({ position: expect.objectContaining({ line: 3 }) })
     );
   });

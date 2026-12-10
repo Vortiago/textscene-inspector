@@ -1,0 +1,85 @@
+; The variables: a ShaderMaterial with render_mode particle_trails on a GPUParticles3D trail, as three
+; particles fly along a curved path. Left, an unshaded RibbonTrailMesh tinted by the particle COLOR,
+; which the shader weights across the sections. Right, a lit TubeTrailMesh under a sun, so its normals
+; bend with the sections too. ParticleDraws.test.tsx checks the one draw a particle and its section
+; rows, and transpileSpatial.test.ts the section read. No other golden draws a ShaderMaterial trail.
+[gd_scene load_steps=9 format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="Arc_process"]
+direction = Vector3(0, 1, 0)
+spread = 25.0
+flatness = 1.0
+initial_velocity_min = 3.0
+initial_velocity_max = 3.0
+gravity = Vector3(1.5, -5, 0)
+color = Color(0.6, 0.9, 1, 1)
+
+[sub_resource type="Shader" id="Ribbon_shader"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled, particle_trails;
+
+void fragment() {
+	ALBEDO = vec3(0.95, 0.55, 0.15) * COLOR.rgb;
+}
+"
+
+[sub_resource type="Shader" id="Tube_shader"]
+code = "shader_type spatial;
+render_mode particle_trails;
+
+void fragment() {
+	ALBEDO = vec3(0.25, 0.8, 0.45);
+	ROUGHNESS = 0.4;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Ribbon_material"]
+shader = SubResource("Ribbon_shader")
+
+[sub_resource type="ShaderMaterial" id="Tube_material"]
+shader = SubResource("Tube_shader")
+
+[sub_resource type="RibbonTrailMesh" id="Ribbon"]
+size = 0.3
+sections = 5
+section_length = 0.3
+material = SubResource("Ribbon_material")
+
+[sub_resource type="TubeTrailMesh" id="Tube"]
+radius = 0.12
+sections = 5
+section_length = 0.3
+material = SubResource("Tube_material")
+
+[node name="Root" type="Node3D"]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 8)
+current = true
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 3, 0)
+
+[node name="Ribbon" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, -1.5, 0)
+amount = 3
+lifetime = 2.0
+preprocess = 1.2
+use_fixed_seed = true
+seed = 11
+trail_enabled = true
+trail_lifetime = 0.4
+process_material = SubResource("Arc_process")
+draw_pass_1 = SubResource("Ribbon")
+
+[node name="Tube" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, -1.5, 0)
+amount = 3
+lifetime = 2.0
+preprocess = 1.2
+use_fixed_seed = true
+seed = 11
+trail_enabled = true
+trail_lifetime = 0.4
+process_material = SubResource("Arc_process")
+draw_pass_1 = SubResource("Tube")

@@ -79,6 +79,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
           instanceUniforms: instanceUniformsLocationOf(object),
           gi: instanceGi(spatialDrawOf(frame)),
           fade: instanceFade(object),
+          particleTrailSteps: options.multiMesh?.particleTrailSteps,
         })
     );
     if (options.multiMeshRows) writeEachDrawnRows(resources, options.multiMeshRows);

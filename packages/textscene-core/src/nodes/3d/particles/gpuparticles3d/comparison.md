@@ -73,7 +73,7 @@ The frozen pose sits at Godot's own `preprocess` moment, else at one `lifetime`,
 
 `draw_order` draws the particles by index or by lifetime from the system phase. REVERSE_LIFETIME draws the newest first, and VIEW_DEPTH draws far to near along the camera. `transform_align` turns each particle's basis to face the camera, to follow its velocity, or both. The copy reads the camera that renders, so a moved camera copies the instances again. A `transform_align` of 4 (LOCAL_BILLBOARD) keeps DISABLED, because Godot 4.6.3 refuses it.
 
-With `trail_enabled` a particle draws one section for each bind pose of its `draw_skin`, else of the first draw pass that has any (a RibbonTrailMesh or a TubeTrailMesh). A surface whose material sets `use_particle_trails` bends along the path of the particle, in one skinned geometry. Any other surface draws whole at every section. `trail_lifetime` and `fixed_fps` set how far back each section reaches, and `fixed_fps` 0 steps a trail at 60 per second.
+With `trail_enabled` a particle draws one section for each bind pose of its `draw_skin`, else of the first draw pass that has any (a RibbonTrailMesh or a TubeTrailMesh). A surface whose material sets `use_particle_trails` bends along the path of the particle. It draws once for each particle, and its vertex stage blends the section rows by the bone weights. A ShaderMaterial does the same under `render_mode particle_trails`. Any other surface draws whole at every section. `trail_lifetime` and `fixed_fps` set how far back each section reaches, and `fixed_fps` 0 steps a trail at 60 per second.
 
 A ParticleProcessMaterial steps the particles through the shader text Godot writes for it (`particle_process_material.cpp`), so every curve, ramp, velocity, turbulence and flag applies. A `process_material` that is a ShaderMaterial of `shader_type particles` steps the particles on the GPU too. It runs Godot's particles template with the shader's `start()` and `process()` (ADR-0098). With no `process_material`, or a material of another kind, the emitter steps Godot's default particles shader (`particles_storage.cpp:1180-1183`). Every particle then draws white at the emitter's origin. Both settle to the same moment as a ParticleProcessMaterial. The shader runs every step, spread over frames, so the page answers input meanwhile.
 
@@ -99,7 +99,6 @@ Godot's billboard icon marks the origin of every emitter, faint while it is not 
 
 - **Needs runtime** The emitter runs in Godot and freezes here, at the moment named above.
 - **Approximated** An emitter without `use_fixed_seed` takes a fixed constant seed, so its particles sit in plausible places where Godot randomises them on every run.
-- **Approximated** A mesh whose surfaces mix materials with and without `use_particle_trails` draws every surface the way its first surface does.
 - **Needs runtime** `interpolate` moves each particle by the frame remainder of a running game, which no still frame holds.
 - **Not drawn** An emitter whose particles need a texture past the GPU's largest draws no particle and warns.
 - **Approximated** `TIME` at the settle is the previewer's shader time (ADR-0083), so moving turbulence sits at another phase than in Godot.

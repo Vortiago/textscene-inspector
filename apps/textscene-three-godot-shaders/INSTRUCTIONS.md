@@ -12,7 +12,7 @@ GLSL or WGSL operation itself, `lowered` with the name of the operations it writ
 probes run on WebGL 2. WebGPURenderer runs the same TSL nodes, and no probe runs there until the
 canvases draw on WebGPURenderer (#1788).
 
-1880 of 1889 instructions transpiled.
+1881 of 1889 instructions transpiled.
 
 ## data type
 
@@ -1950,7 +1950,7 @@ canvases draw on WebGPURenderer (#1788).
 | `spatial render_mode ambient_light_disabled` | transpiled (`spatial-lit-ambient-light-disabled`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:247` |
 | `spatial render_mode shadow_to_opacity` | transpiled (`spatial-lit-shadow-to-opacity`, `spatial-lit-shadow-to-opacity-sky`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:248` |
 | `spatial render_mode vertex_lighting` | transpiled (`spatial-lit-vertex-lighting`, `spatial-lit-vertex-lighting-smooth`, `spatial-lit-vertex-lighting-rough`, `spatial-lit-vertex-lighting-suns`, `spatial-lit-vertex-lighting-lambert-wrap`, `spatial-lit-vertex-lighting-specular-disabled`, `spatial-lit-vertex-lighting-sky`, `spatial-lit-vertex-lighting-light-function`, `spatial-lit-vertex-lighting-omni-spot`, `spatial-lit-vertex-lighting-suns-compatibility`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:249` |
-| `spatial render_mode particle_trails` | open, #1831 | | | `servers/rendering/shader_types.cpp:250` |
+| `spatial render_mode particle_trails` | transpiled (`gpuparticles3d-trails-shader`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:250` |
 | `spatial render_mode alpha_to_coverage` | transpiled (`spatial-alpha-to-coverage`, `spatial-alpha-to-coverage-blend-add`, `spatial-alpha-to-coverage-msaa-4x`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:251` |
 | `spatial render_mode alpha_to_coverage_and_one` | transpiled (`spatial-alpha-to-coverage-and-one`, `spatial-alpha-to-coverage-and-one-msaa-4x`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:252` |
 | `spatial render_mode debug_shadow_splits` | transpiled (`spatial-lit-debug-shadow-splits`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:253` |

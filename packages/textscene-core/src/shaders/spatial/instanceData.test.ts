@@ -59,4 +59,13 @@ describe('instanceWords', () => {
       instanceWords({ world: new THREE.Matrix4().makeScale(1, 0.95, 1), layers: 1 })[24]! & (1 << 4)
     ).toBe(0);
   });
+
+  it("marks a particle's instance and holds its trail steps (`render_forward_clustered.cpp:4350-4358`)", () => {
+    const flags = instanceWords({ world: moved(), layers: 1, particleTrailSteps: 6 })[24]!;
+    expect([flags & (1 << 11), (flags >>> 16) & 0xff]).toEqual([1 << 11, 6]);
+  });
+
+  it('leaves the particle bit and the trail steps clear on a plain instance', () => {
+    expect(instanceWords({ world: moved(), layers: 1 })[24]! & 0x00ff0800).toBe(0);
+  });
 });

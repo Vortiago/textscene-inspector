@@ -19,6 +19,10 @@ export const INSTANCE_DATA_WORDS = 44;
 /** `INSTANCE_FLAGS_NON_UNIFORM_SCALE` (`scene_forward_clustered_inc.glsl:175`). */
 export const INSTANCE_FLAGS_NON_UNIFORM_SCALE = 1 << 4;
 
+/** `INSTANCE_FLAGS_PARTICLES` and the trail steps' byte (`scene_forward_clustered_inc.glsl:182-186`). */
+export const INSTANCE_FLAGS_PARTICLES = 1 << 11;
+export const INSTANCE_FLAGS_PARTICLE_TRAIL_SHIFT = 16;
+
 /** `SCREEN_SPACE_EFFECTS_FLAGS_*` (`scene_forward_clustered_inc.glsl:188-191`). */
 export const SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO = 1 << 0;
 export const SCREEN_SPACE_EFFECTS_FLAGS_USE_SSIL = 1 << 1;

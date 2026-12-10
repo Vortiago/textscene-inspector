@@ -14,10 +14,27 @@ export interface MultiMeshFormat {
   readonly is2D: boolean;
   readonly usesColors: boolean;
   readonly usesCustomData: boolean;
+  /** A particle buffer's rows for each particle, its trail's sections; none for a MultiMesh. */
+  readonly particleTrailSteps?: number;
 }
 
 /** Every particle draw holds a colour and custom data (`render_forward_clustered.cpp:4353-4357`). */
-export const PARTICLE_ROWS: MultiMeshFormat = { is2D: false, usesColors: true, usesCustomData: true };
+export const PARTICLE_ROWS: MultiMeshFormat = {
+  is2D: false,
+  usesColors: true,
+  usesCustomData: true,
+  particleTrailSteps: 1,
+};
+
+/** One format for each step count, so a draw keeps its material while its buffer changes. */
+const trailRows = new Map<number, MultiMeshFormat>([[1, PARTICLE_ROWS]]);
+
+/** The rows of a particle buffer of `trailSteps` sections for each particle. */
+export function particleRows(trailSteps: number): MultiMeshFormat {
+  let rows = trailRows.get(trailSteps);
+  if (!rows) trailRows.set(trailSteps, (rows = { ...PARTICLE_ROWS, particleTrailSteps: trailSteps }));
+  return rows;
+}
 
 /** A buffer of 3D transforms alone, as a GridMap octant allocates it (`grid_map.cpp:772`). */
 export const TRANSFORMS_ALONE: MultiMeshFormat = { is2D: false, usesColors: false, usesCustomData: false };

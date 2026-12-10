@@ -1,20 +1,13 @@
-/**
- * A trail mesh skinned on the CPU for every particle: the vertex shader of a material with
- * `use_particle_trails` takes each vertex through the copy matrices of the sections it is bound to
- * (`scene_forward_clustered.glsl:268-300`). three has no bone palette for each instance of an
- * InstancedMesh, so the result is one merged geometry, built once for each settle.
- */
-
 import * as THREE from 'three';
-import { PARTICLE_COLOR_OFFSET } from './particleBuffer';
+import { PARTICLE_COLOR_OFFSET } from '../../../shared/particles3d/particleBuffer';
 import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
   vertexStageBones,
-} from '../../../shaders/spatial/meshAttributes';
-import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
+} from '../../../../shaders/spatial/meshAttributes';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
-/** A bone slot counts only when its weight is above this; the first always counts (`:276-290`). */
+/** A bone slot counts only when its weight is above this; the first always counts (`canvas.glsl:226-238`). */
 const MIN_BONE_WEIGHT = 0.001;
 
 /** The attributes the skin rewrites. The rest copy to every particle as they are. */

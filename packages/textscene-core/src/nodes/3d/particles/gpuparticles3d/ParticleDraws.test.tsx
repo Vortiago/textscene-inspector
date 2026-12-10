@@ -16,6 +16,8 @@ import { emitterNode, ROW_OF_FOUR } from './gpuparticles3d.testkit';
 import { ParticleDraws } from './ParticleDraws';
 import type { GPUParticles3DProperties } from './types';
 import { useParticleTrailPoses } from './useTrailBindPoses';
+import { multiMeshRowsOf } from '../../../../r3f/materials/multiMeshRows';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
 const BOX: TscnInternalResource = { id: 'Box', type: 'BoxMesh', data: { size: 'Vector3(0.2, 0.2, 0.2)' } };
 const SPHERE: TscnInternalResource = { id: 'Sphere', type: 'SphereMesh', data: {} };
@@ -209,19 +211,15 @@ describe('<ParticleDraws> of a trail', () => {
       )
     );
 
-  it('draws one skinned geometry for a material with use_particle_trails', async () => {
+  it('draws a material with use_particle_trails once at each particle', async () => {
     const meshes = await trailed(TRAIL_MATERIAL);
     expect(meshes).toHaveLength(1);
-    expect(meshes[0]).not.toBeInstanceOf(THREE.InstancedMesh);
-    expect(meshes[0]!.geometry.getAttribute('skinIndex')).toBeUndefined();
+    expect(instanceCountOf(meshes[0]!)).toBe(4);
   });
 
-  it('keeps the vertices of every particle in the geometry', async () => {
-    const [skinned] = await trailed(TRAIL_MATERIAL);
-    const [single] = await trailed(TRAIL_MATERIAL, {}, 1);
-    expect(skinned!.geometry.getAttribute('position').count).toBe(
-      4 * single!.geometry.getAttribute('position').count
-    );
+  it("hands that draw every section's row, which its vertex stage reads", async () => {
+    const [trail] = await trailed(TRAIL_MATERIAL);
+    expect(multiMeshRowsOf(trail!)?.length).toBe(4 * (SECTIONS + 1) * PARTICLE_INSTANCE_FLOATS);
   });
 
   it('draws the whole mesh at every section of a material without the flag', async () => {

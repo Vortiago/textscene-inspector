@@ -7,6 +7,7 @@ import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import { disposeSpatial, transpileSpatial, type SpatialOptions } from './transpileSpatial.js';
 import { GlobalShaderUniforms } from '../uniforms/globalShaderUniforms.js';
 import { readsLight } from '../pipeline/unlitMaterials.js';
+import { PARTICLE_ROWS } from '../../godot/scene/multiMesh.js';
 import { separateSpecularDrawOf } from '../pipeline/separateSpecularDraws.js';
 import { MODE_TABLES } from '../template/modeTables.generated.js';
 import {
@@ -58,9 +59,13 @@ describe('transpileSpatial', () => {
     expect(errorOf('shader_type sky;\n').position).toEqual({ file: 'user.gdshader', line: 1, column: 1 });
   });
 
-  it("refuses a render mode the port does not draw yet, at the user's line", () => {
-    const source = 'shader_type spatial;\nrender_mode particle_trails;\nvoid fragment() {}\n';
-    expect(errorOf(source)).toMatchObject({ owner: '#1831', position: { file: 'user.gdshader', line: 2 } });
+  it('reads each particle trail section from the MultiMesh rows under particle_trails', () => {
+    const trails = 'shader_type spatial;\nrender_mode particle_trails;\nvoid fragment() {}\n';
+    const options = { multiMesh: PARTICLE_ROWS };
+
+    expect(program(trails, options).vertex).not.toBe(
+      program('shader_type spatial;\nvoid fragment() {}\n', options).vertex
+    );
   });
 
   it('lights a sss_mode_skin surface through the skin transmittance profile', () => {

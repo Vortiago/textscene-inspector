@@ -4,6 +4,8 @@ import { NO_GI, type InstanceGi } from './lightmaps.js';
 import {
   INSTANCE_DATA_WORDS,
   INSTANCE_FLAGS_NON_UNIFORM_SCALE,
+  INSTANCE_FLAGS_PARTICLE_TRAIL_SHIFT,
+  INSTANCE_FLAGS_PARTICLES,
 } from '../../godot/rendering/forwardClustered.js';
 
 /** `INSTANCE_FLAGS_FADE_SHIFT`: the fade alpha's byte, 255 for an instance that does not fade. */
@@ -18,6 +20,8 @@ export interface DrawnInstance {
   readonly gi?: InstanceGi;
   /** The instance's fade, `fade_alpha` (`render_forward_clustered.cpp:979`), 1 for none. */
   readonly fade?: number;
+  /** A particle emitter's sections for each particle, 1 with no trail; none for any other instance. */
+  readonly particleTrailSteps?: number;
 }
 
 /**
@@ -30,6 +34,7 @@ export function instanceWords({
   instanceUniforms = -1,
   gi = NO_GI,
   fade = 1,
+  particleTrailSteps,
 }: DrawnInstance): Uint32Array {
   const words = new Uint32Array(INSTANCE_DATA_WORDS);
   const floats = new Float32Array(words.buffer);
@@ -37,7 +42,7 @@ export function instanceWords({
   floats.set(transform, 0);
   // The surface's AABB of an uncompressed surface: position 0, size 1, and a uv scale of 0.
   floats.set([1, 1, 1, 0], 16);
-  words[24] = (instanceFlags(world, fade) | gi.flags) >>> 0;
+  words[24] = (instanceFlags(world, fade) | particleFlags(particleTrailSteps) | gi.flags) >>> 0;
   words[25] = instanceUniforms >>> 0;
   words[26] = gi.offset;
   words[27] = layers;
@@ -64,6 +69,15 @@ export function transposed3x4(matrix: THREE.Matrix4): number[] {
 function instanceFlags(world: THREE.Matrix4, fade: number): number {
   const scale = isNonUniformScale(world) ? INSTANCE_FLAGS_NON_UNIFORM_SCALE : 0;
   return ((byteOf(Math.fround(fade)) << FADE_SHIFT) | scale) >>> 0;
+}
+
+/**
+ * A particle draw's bits (`render_forward_clustered.cpp:4350-4358`).
+ * @perFrame
+ */
+function particleFlags(trailSteps: number | undefined): number {
+  if (trailSteps === undefined) return 0;
+  return (INSTANCE_FLAGS_PARTICLES | (trailSteps << INSTANCE_FLAGS_PARTICLE_TRAIL_SHIFT)) >>> 0;
 }
 
 /** @perFrame */

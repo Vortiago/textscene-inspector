@@ -305,8 +305,8 @@ describe('parse: whole arrays', () => {
 describe('parse: what the transpiler does not read yet', () => {
   it.each([
     [
-      'shader_type spatial; render_mode particle_trails;',
-      "'spatial render_mode particle_trails' is not transpiled yet (#1831)",
+      'shader_type canvas_item; void fragment() { COLOR.r = texture_sdf(vec2(0.0)); }',
+      "'canvas_item.fragment.texture_sdf(vec2)' is not transpiled yet (#1785)",
     ],
   ])('names the issue that owns %s', (source, message) => {
     expect(() => checkTranspiled(parse(tokenize(source)))).toThrow(message);
