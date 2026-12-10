@@ -11,6 +11,7 @@ import { nextPassRenderOrder } from '../materials/passOrder';
 import { decomposeForR3F } from '../nodeTransform';
 import { SurfacedMeshDrawer } from './SurfacedMeshDrawer';
 import {
+  BLACK,
   BLUE,
   GREEN,
   MAGENTA,
@@ -156,12 +157,12 @@ describe('<SurfacedMeshDrawer> at one place', () => {
     expect(albedos(draws[1]!)).toEqual([MAGENTA]);
   });
 
-  it('draws nothing for a link that reads the stencil, and the chain continues past it', async () => {
-    // The canvas requests no stencil buffer. The link after the reader keeps its own ordinal.
+  // render_forward_clustered.cpp:4099-4106 draws a stencil reader; its own shader holds the test.
+  it('draws a link that reads the stencil, and the chain continues past it', async () => {
     const draws = await boxWith('GreenThenStencilReader');
 
-    expect(draws.map(albedos)).toEqual([[GREEN], [BLUE]]);
-    expect(draws[1]!.renderOrder).toBe(nextPassRenderOrder(2));
+    expect(draws.map(albedos)).toEqual([[GREEN], [BLACK], [BLUE]]);
+    expect(draws[2]!.renderOrder).toBe(nextPassRenderOrder(2));
   });
 
   it('ends the chain at a link that names no material', async () => {

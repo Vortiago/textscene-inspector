@@ -87,4 +87,18 @@ describe('<MeshInstance3D> scene ArrayMesh edited while mounted', () => {
     const materials = findMesh(renderer.scene).material as THREE.Material[];
     expect(materials.map(albedoHex)).toEqual(['ff0000', '0000ff']);
   });
+
+  it('draws the material a surface gains in an edit', async () => {
+    const loader = loaderServing();
+    const blue = albedoMaterial('Blue', 'Color(0, 0, 1, 1)');
+    const bare = wallQuadSurfaces({ name: 'wall' });
+    const renderer = await ReactThreeTestRenderer.create(scene(loader, [inlineMesh(bare), blue]));
+    await settleLoads();
+
+    const dressed = wallQuadSurfaces({ material: 'SubResource("Blue")', name: 'wall' });
+    await renderer.update(scene(loader, [inlineMesh(dressed), blue]));
+    await settleLoads();
+
+    expect(albedoHex(findMesh(renderer.scene).material as THREE.Material)).toBe('0000ff');
+  });
 });

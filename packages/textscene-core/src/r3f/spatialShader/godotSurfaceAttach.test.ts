@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { MaterialAttach } from '../materials/swappedMaterials';
-import { godotSurfaceAttach, type GodotSurfaceHost, type SurfaceModule } from './godotSurfaceAttach';
+import {
+  godotSurfaceAttach,
+  mountAttach,
+  type GodotSurfaceHost,
+  type SurfaceModule,
+} from './godotSurfaceAttach';
 
 const scene = new THREE.Scene();
 const material = new THREE.MeshBasicMaterial();
@@ -49,5 +54,33 @@ describe('godotSurfaceAttach', () => {
     godotSurfaceAttach({ attach: 'material-1', swap }, pointsModule(), null, scene)(host, material);
 
     expect(swap).toHaveBeenCalledWith(host, material);
+  });
+});
+
+describe('mountAttach', () => {
+  it('keeps a newer material on the host when an older one detaches after it', () => {
+    const host = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    const attach = mountAttach({ attach: 'material' });
+    const older = new THREE.MeshBasicMaterial();
+    const newer = new THREE.MeshBasicMaterial();
+    const detachOlder = attach(host, older);
+    attach(host, newer);
+
+    detachOlder();
+
+    expect(host.material).toBe(newer);
+  });
+
+  it('puts back what the host drew first once both detach out of order', () => {
+    const first = new THREE.MeshBasicMaterial();
+    const host = new THREE.Mesh(new THREE.BufferGeometry(), first);
+    const attach = mountAttach({ attach: 'material' });
+    const detachOlder = attach(host, new THREE.MeshBasicMaterial());
+    const detachNewer = attach(host, new THREE.MeshBasicMaterial());
+
+    detachOlder();
+    detachNewer();
+
+    expect(host.material).toBe(first);
   });
 });

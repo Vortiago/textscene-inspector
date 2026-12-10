@@ -22,9 +22,7 @@ const DRAW_STEP = 1 / 1024;
 const SURFACE_DRAW_SPAN = 32;
 
 /**
- * The `renderOrder` of an extra draw outside the alpha pass: the surface's own draw is ordinal 0,
- * each resolved `next_pass` link takes its index, a link that reads the stencil leaves a gap, and
- * the overlay draws one past the greatest ordinal a chain reached. Its draw also takes `orderByPass`.
+ * The `renderOrder` of an extra draw outside the alpha pass, by its ordinal in the surface's chain.
  *
  * @canonical The draw order of a next_pass chain draw
  */
