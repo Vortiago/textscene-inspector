@@ -34,8 +34,10 @@ function turnRows(projection: THREE.Matrix4): void {
   for (let column = 0; column < 4; column++) elements[column * 4 + 1] = -elements[column * 4 + 1]!;
 }
 
-/** Whether `camera` draws Godot's rows: its clip y is turned, as `renderInGodotRows` turns it. */
-export const drawsGodotRows = (camera: THREE.Camera): boolean => camera.projectionMatrix.elements[5]! < 0;
+/** Whether `camera` draws Godot's rows: its clip y is turned, as `renderInGodotRows` turns it. @perFrame */
+export function drawsGodotRows(camera: THREE.Camera): boolean {
+  return camera.projectionMatrix.elements[5]! < 0;
+}
 
 /**
  * `camera`'s projection as it stands outside `renderInGodotRows`, into `out`: what Godot's passes take
