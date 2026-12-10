@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { flushSync, useFrame } from '@react-three/fiber';
 import type { AnimationAction } from 'three';
 import type { PushStore } from '../contexts/pushStore';
 import { clipTimeOf, isMovingBack } from './actionHelpers';
@@ -68,7 +68,7 @@ export function usePushedWrites<T>(
     [store]
   );
 
-  useFrame(() => {
+  const writeFrame = useCallback(() => {
     const action = clip ? actionsRef.current.get(clip.name) : undefined;
     if (!clip || !isPlaying || !action) {
       release();
@@ -91,7 +91,9 @@ export function usePushedWrites<T>(
     written.current.forEach(clearUnsampled);
     sampled.current = written.current;
     written.current = now;
-  });
+  }, [clip, isPlaying, actionsRef, release, publishHeld, releaseHeld, setKey, clearUnsampled]);
+  // Inside flushSync, a reader of the store renders before this frame draws.
+  useFrame(() => flushSync(writeFrame));
 
   // A stop, a deselect or a switch of clip releases at once, not on the next frame.
   useEffect(() => {

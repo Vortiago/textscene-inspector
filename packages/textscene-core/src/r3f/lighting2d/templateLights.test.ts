@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LIGHT_CULL_KEY, directionalLightCullKey } from './lightCullKey';
 import type { CanvasLightDeclaration, ItemPlacement } from './itemLightList';
-import { itemShadowMasked, itemTemplateLights, layerLightCandidates } from './templateLights';
+import { ItemTemplateLights, layerLightCandidates } from './templateLights';
+import { TemplateShadows } from './templateShadows';
 
 function positional(
   sequence: number,
@@ -57,14 +58,29 @@ describe('layerLightCandidates', () => {
   });
 });
 
-describe('itemTemplateLights', () => {
+/** What a template draw of `ITEM` reads of `lights`, with the cap's `godotLights` or none. */
+function templateOf(
+  lights: ReadonlyMap<number, CanvasLightDeclaration>,
+  godotLights: readonly number[] | null = null
+): ItemTemplateLights {
+  return new ItemTemplateLights(
+    { lights, shadows: new TemplateShadows() },
+    0,
+    true,
+    lights,
+    ITEM,
+    godotLights
+  );
+}
+
+describe('ItemTemplateLights', () => {
   it('takes the positional lights that reach the item, by sequence', () => {
     const lights = new Map([
       [0, positional(1)],
       [1, directional(0)],
       [2, positional(0)],
     ]);
-    expect(itemTemplateLights(lights, ITEM, null)).toEqual([2, 0]);
+    expect(templateOf(lights).lights).toEqual([2, 0]);
   });
 
   it('takes only the positional lights whose mask and z window reach the item', () => {
@@ -76,22 +92,27 @@ describe('itemTemplateLights', () => {
       ],
       [2, positional(2)],
     ]);
-    expect(itemTemplateLights(lights, ITEM, null)).toEqual([2]);
+    expect(templateOf(lights).lights).toEqual([2]);
   });
 
   it("takes the cap's list of the lights that meet the item when one is given", () => {
     const lights = new Map(Array.from({ length: 20 }, (_, ordinal) => [ordinal, positional(ordinal)]));
-    expect(itemTemplateLights(lights, ITEM, [17, 3])).toEqual([17, 3]);
+    expect(templateOf(lights, [17, 3]).lights).toEqual([17, 3]);
   });
-});
 
-describe('itemShadowMasked', () => {
-  it("takes the lights whose shadow_item_cull_mask meets the item's light_mask", () => {
+  it('rewrites its lights in place when the cap hands it another list', () => {
+    const lights = new Map(Array.from({ length: 20 }, (_, ordinal) => [ordinal, positional(ordinal)]));
+    const template = templateOf(lights, [17, 3]);
+    template.take([4]);
+    expect(template.lights).toEqual([4]);
+  });
+
+  it("masks the lights whose shadow_item_cull_mask meets the item's light_mask", () => {
     const lights = new Map([
       [0, positional(0, { shadowItemCullMask: 0b01 })],
       [1, positional(1, { shadowItemCullMask: 0b10 })],
       [2, positional(2)],
     ]);
-    expect([...itemShadowMasked(lights, [0, 1, 2], 0b01)]).toEqual([0]);
+    expect([...templateOf(lights).shadowMasked]).toEqual([0]);
   });
 });

@@ -18,32 +18,19 @@ import { CanvasModulateContext } from '../canvasModulate.js';
 import { canvasNumbersOf, CanvasColorSpaceProvider, type CanvasColorSpace } from '../canvasColorSpace.js';
 import { ShadowCasterStage } from './ShadowCasterStage.js';
 import { CanvasLightSequenceProvider } from './useLightSequence.js';
-import {
-  planLightLists,
-  APART_ATTACHMENTS,
-  type ApartLightPlan,
-  type ListAttachments,
-  type CanvasLightDeclaration,
-  type LightListPlan,
-  type PassMeshRole,
-} from './itemLightList.js';
+import type { PassMeshRole } from './itemLightList.js';
 import {
   CanvasLighting2DContext,
   type ApartPlacer,
   type CanvasLighting2D,
-  type CanvasLightList,
   type LightPassStep,
 } from './lightPassContext.js';
 import type { LightPassHost } from './lightPassHost.js';
-import { useLightRegistry, usePlacementRegistry } from './lightRegistry.js';
-import { useAccumulationTargets, useLayeredAccumulationTargets } from './lightAccumulationTargets.js';
+import { PlacementRegistry, useLightRegistry } from './lightRegistry.js';
+import { accumulatorType } from './lightAccumulationTargets.js';
+import { LightListBook } from './lightListBook.js';
 import { createSeedMaterial, LightAccumulatorSeed } from './lightSeedQuad.js';
-import {
-  renderLightLists,
-  type AccumulationList,
-  type PassMesh,
-  type SummedAccumulation,
-} from './lightAccumulationPass.js';
+import { renderLightLists, type PassMesh } from './lightAccumulationPass.js';
 import { capItemLights, type CappedItem } from './itemLightCap.js';
 import { LightPassInputs } from './lightPassInputs.js';
 import type { Rect2 } from '../../godot/math/rect2.js';
@@ -70,52 +57,11 @@ interface CanvasLightPassProps {
   children: ReactNode;
 }
 
-/** The attachment count of each plan with a summed buffer, by plan id. */
-function summedAttachments(plans: readonly LightListPlan[]): ReadonlyMap<string, number> {
-  return new Map(plans.flatMap((plan) => (plan.attachments ? [[plan.id, plan.attachments.count]] : [])));
-}
+/** @perFrame */
+const bindItemList = (_handed: readonly number[] | null, item: CappedItem) => item.bindList();
 
-/** The shape of the layered target of each plan that keeps its lights apart, by plan id. */
-function apartShapes(
-  plans: readonly LightListPlan[]
-): ReadonlyMap<string, { layers: number; attachments: number }> {
-  return new Map(
-    plans.flatMap((plan) =>
-      plan.lightsApart
-        ? [
-            [
-              plan.id,
-              {
-                layers: plan.lightsApart.entries.length,
-                attachments: plan.lightsApart.tintsShadow ? APART_ATTACHMENTS.shadowTint + 1 : 1,
-              },
-            ],
-          ]
-        : []
-    )
-  );
-}
-
-/** The texture of `buffer` in a list's summed target, or null while the list holds none. */
-function summedTexture(
-  summed: SummedAccumulation | null,
-  buffer: keyof Omit<ListAttachments, 'count'>
-): THREE.Texture | null {
-  if (!summed) return null;
-  const attachment = summed.attachments[buffer];
-  return attachment < 0 ? null : summed.target.textures[attachment]!;
-}
-
-/** Each layer's mode, as `ApartLightBuffers.modes` describes it. */
-function apartModes(
-  lights: ReadonlyMap<number, CanvasLightDeclaration>,
-  apart: ApartLightPlan
-): THREE.Vector3[] {
-  return apart.entries.map((entry, layer) => {
-    const light = lights.get(entry.ordinal)!;
-    return new THREE.Vector3(light.sequence === null ? 1 : 0, light.mixes ? 1 : 0, apart.tintLayers[layer]!);
-  });
-}
+/** @perFrame */
+const bindMovedList = (item: CappedItem) => item.bindList();
 
 /**
  * One canvas's 2D light pass. The host runs it once a frame, as the light step of its canvas frame
@@ -129,16 +75,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
   const seedModulate = useMemo(() => canvasNumbersOf(space, canvasModulate), [space, canvasModulate]);
 
   const [lights, registerLight] = useLightRegistry();
-  const [placements, registerItem] = usePlacementRegistry();
-  const plans = useMemo(() => planLightLists(lights, placements), [lights, placements]);
-
-  // One target per list holds the buffers its items read, and one draw fills them all: a light's
-  // shadow is evaluated once per fragment, as in Godot (`canvas.glsl:839`). The buffers are floats,
-  // since blending onto the canvas would clamp before the albedo multiply and flatten `energy = 2`.
-  // The `shadow_color` buffer exists only for a list a tinting light shadows (`light_2d.h:58`).
-  const summedTargets = useAccumulationTargets(summedAttachments(plans));
-  // A normal term scales each light before it blends, so a normal-mapped item reads each light alone.
-  const apartTargets = useLayeredAccumulationTargets(apartShapes(plans));
+  const placements = useMemo(() => new PlacementRegistry(), []);
 
   // Read by the pass each frame, like the pass meshes.
   const apartPlacers = useRef(new Map<number, ApartPlacer>()).current;
@@ -178,10 +115,9 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     },
     [apartPlaces]
   );
-  const apartOrdinals = useMemo(
-    () => new Set(plans.flatMap((plan) => plan.lightsApart?.entries.map((entry) => entry.ordinal) ?? [])),
-    [plans]
-  );
+  // Float targets: a blend onto the canvas clamps before the albedo multiply and flattens `energy = 2`.
+  const book = useMemo(() => new LightListBook(accumulatorType(gl), apartPlace), [gl, apartPlace]);
+  useDisposeOnRelease(book);
 
   // Read by the pass each frame, so a mesh needs no re-render of the provider to join it.
   const passMeshes = useRef(new Set<PassMesh>()).current;
@@ -209,6 +145,8 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
   );
   // Written by the cap each frame, read by the pass that follows it.
   const windows = useRef(new Map<string, Rect2>()).current;
+  // Written by the cap each frame: the items it moved to another list, which bind it once it is planned.
+  const moved = useRef(new Set<CappedItem>()).current;
 
   // Read by the pass each frame, like the pass meshes.
   const passSteps = useRef(new Set<LightPassStep>()).current;
@@ -221,17 +159,6 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
       };
     },
     [camera, readClip, passSteps]
-  );
-
-  const accumulationLists = useMemo<AccumulationList[]>(
-    () =>
-      plans.map((plan) => ({
-        entries: new Map(plan.entries.map((entry) => [entry.ordinal, entry])),
-        placementIds: plan.placementIds,
-        summed: plan.attachments && { target: summedTargets.get(plan.id)!, attachments: plan.attachments },
-        apart: plan.lightsApart && { ...plan.lightsApart, target: apartTargets.get(plan.id)! },
-      })),
-    [plans, summedTargets, apartTargets]
   );
 
   const seedMaterial = useMemo(createSeedMaterial, []);
@@ -259,8 +186,11 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     camera.updateWorldMatrix(true, false);
     const clip = readClip();
     for (const step of passSteps) step(camera, clip);
-    capItemLights({ lights, items: cappedItems, passMeshes, viewport: clip.rect, windows, perRender });
-    for (const ordinal of apartOrdinals) apartPlacers.get(ordinal)?.(apartPlace(ordinal));
+    capItemLights({ lights, items: cappedItems, passMeshes, viewport: clip.rect, windows, perRender, moved });
+    if (book.plan(lights, placements)) cappedItems.forEach(bindItemList);
+    else moved.forEach(bindMovedList);
+    moved.clear();
+    for (const ordinal of book.apartOrdinals) apartPlacers.get(ordinal)?.(apartPlace(ordinal));
     readBufferSize(bufferSize);
     const view = { camera, size: { width: bufferSize.x, height: bufferSize.y } };
     rows.shadows.draw(gl, view, lights, casterRegistry.casters(), atlasSize);
@@ -269,7 +199,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
       gl,
       scene,
       camera,
-      lists: accumulationLists,
+      lists: book.accumulation,
       passMeshes,
       seedMaterial,
       canvasModulate: seedModulate,
@@ -295,10 +225,11 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     cappedItems,
     passMeshes,
     windows,
-    apartOrdinals,
+    moved,
+    placements,
+    book,
     apartPlacers,
     apartPlace,
-    accumulationLists,
     seedMaterial,
     seedModulate,
     resolution,
@@ -312,57 +243,39 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     };
   }, [host, run]);
 
-  const value = useMemo<CanvasLighting2D>(() => {
-    const lists = new Map<string, CanvasLightList>();
-    plans.forEach((plan, index) => {
-      const accumulation = accumulationLists[index]!;
-      const { apart, summed } = accumulation;
-      const list: CanvasLightList = {
-        buffer: summedTexture(summed, 'plain'),
-        lightOnlyBuffer: summedTexture(summed, 'lightOnly'),
-        shadowTintBuffer: summedTexture(summed, 'shadowTint'),
-        apart: apart && {
-          buffer: apart.target.textures[APART_ATTACHMENTS.light]!,
-          shadowTintBuffer: apart.target.textures[APART_ATTACHMENTS.shadowTint] ?? null,
-          places: apart.entries.map((entry) => apartPlace(entry.ordinal)),
-          modes: apartModes(lights, apart),
-        },
-      };
-      for (const id of plan.placementIds) lists.set(id, list);
-    });
-    return {
-      lists,
+  const value = useMemo<CanvasLighting2D>(
+    () => ({
+      lists: book.lists,
       lights,
       resolution,
       registerLight,
-      registerItem,
+      registerItem: placements.declare,
       registerCappedItem,
       registerApartPlacer,
       lightRows: rows,
       sdf,
       registerPassMesh,
       registerPassStep,
-    };
-  }, [
-    plans,
-    lights,
-    accumulationLists,
-    apartPlace,
-    resolution,
-    registerLight,
-    registerItem,
-    registerCappedItem,
-    registerApartPlacer,
-    rows,
-    sdf,
-    registerPassMesh,
-    registerPassStep,
-  ]);
+    }),
+    [
+      book,
+      lights,
+      resolution,
+      registerLight,
+      placements,
+      registerCappedItem,
+      registerApartPlacer,
+      rows,
+      sdf,
+      registerPassMesh,
+      registerPassStep,
+    ]
+  );
 
   return (
     <CanvasColorSpaceProvider value={space}>
       <CanvasLighting2DContext.Provider value={value}>
-        {plans.length > 0 && <LightAccumulatorSeed material={seedMaterial} />}
+        {lights.size > 0 && <LightAccumulatorSeed material={seedMaterial} />}
         {/* The light list's order is a canvas-wide fact, derived once here, not by each light. */}
         <CanvasLightSequenceProvider viewportPath={host.canvasPath}>
           <CanvasModulateContext.Provider value={canvasModulate}>

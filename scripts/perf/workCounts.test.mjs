@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareToBudget, parseWorkCounts } from './workCounts.mjs';
+import { compareToBudget, parseWorkCounts, renderCountsOf } from './workCounts.mjs';
 
 /** An overlay snapshot: the draws total, then each row's step, CPU ms, GPU ms, draws and runs. */
 const SNAPSHOT = {
@@ -71,6 +71,12 @@ describe('compareToBudget', () => {
     expect(compareToBudget({ ...WORK, programs: 6 }, WORK).overruns).toEqual(['programs: 6, budget 4']);
   });
 
+  it('names React commits over a budget that lists none', () => {
+    expect(compareToBudget({ ...WORK, reactCommits: 0.5 }, WORK).overruns).toEqual([
+      'React commits: 0.5, budget 0',
+    ]);
+  });
+
   it('counts a step the budget does not list as over a budget of zero', () => {
     const measured = { ...WORK, steps: { ...WORK.steps, Fog: { drawCalls: 2, runs: 1 } } };
     expect(compareToBudget(measured, WORK).overruns).toEqual([
@@ -85,5 +91,18 @@ describe('compareToBudget', () => {
       overruns: [],
       slack: ['draw calls: 9, budget 12', 'Shadows draw calls: 0, budget 3', 'Shadows runs: 0, budget 1'],
     });
+  });
+});
+
+describe('renderCountsOf', () => {
+  it('keeps the scene renders of a sweep and leaves its draws, which change with the frame', () => {
+    expect(renderCountsOf(WORK)).toEqual({ sceneRenders: WORK.sceneRenders });
+  });
+
+  it('compares a sweep budget by its renders and commits alone', () => {
+    const sweep = { sceneRenders: 0, reactCommits: 0 };
+    expect(compareToBudget({ ...sweep, reactCommits: 0.08 }, sweep).overruns).toEqual([
+      'React commits: 0.08, budget 0',
+    ]);
   });
 });

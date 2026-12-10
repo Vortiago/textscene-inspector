@@ -65,6 +65,7 @@ function item(x = 0, layer = 0): SpiedItem {
     placement: { ...PLACEMENT, layer },
     geometry: { current: geometry },
     take: vi.fn<CappedItem['take']>(),
+    bindList: () => {},
     takeGodotLights: vi.fn<CappedItem['takeGodotLights']>(),
     readsGodotLights: () => true,
   };
@@ -83,10 +84,13 @@ function step(
 ) {
   const registered = new Map<CappedItem, readonly number[] | null>(items.map((item) => [item, null]));
   const windows = new Map<string, Rect2>();
-  const run = (state: ReadonlyMap<number, CanvasLightDeclaration> = declared) =>
-    capItemLights({ lights: state, items: registered, passMeshes, viewport, windows, perRender });
+  const moved = new Set<CappedItem>();
+  const run = (state: ReadonlyMap<number, CanvasLightDeclaration> = declared) => {
+    moved.clear();
+    capItemLights({ lights: state, items: registered, passMeshes, viewport, windows, perRender, moved });
+  };
   run();
-  return Object.assign(run, { windows });
+  return Object.assign(run, { windows, moved });
 }
 
 describe('capItemLights', () => {
@@ -94,6 +98,13 @@ describe('capItemLights', () => {
     const lit = item();
     step(lights(CAP), [lit], litQuads(CAP));
     expect(lit.take).not.toHaveBeenCalled();
+  });
+
+  it('names each item it moves to another list, so the pass binds it once planned', () => {
+    const crowded = item(0);
+    const clear = item(100);
+    const { moved } = step(lights(CAP + 2), [crowded, clear], litQuads(CAP + 2));
+    expect([...moved]).toEqual([crowded]);
   });
 
   it('drops the lights that meet an item past the first 15 by sequence', () => {

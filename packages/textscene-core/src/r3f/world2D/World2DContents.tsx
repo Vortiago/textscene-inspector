@@ -10,7 +10,6 @@ import { CanvasWorldScope } from '../environment/WorldEnvironmentScope.js';
 import { world2DCameraPose, type World2DCamera } from './world2DCamera.js';
 import type { StageView } from './stageView.js';
 import type { ExternalStore } from '@textscene/utils/externalStore';
-import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import { CanvasLighting2DProvider } from '../lighting2d/CanvasLighting2D.js';
 import { useCanvasModulateColor } from '../canvasModulate.js';
 import { ControlRasterLayer } from '../../nodes/viewport/subviewport/ControlRasterLayer.js';
@@ -41,20 +40,23 @@ export interface World2DCanvasProps {
   children?: ReactNode;
 }
 
-/** Keeps the ortho camera glued to the stage's pan and zoom, with the canvas origin at the stage's pan. */
+/** The pan places the camera itself: a React commit for each pan step is work no draw needs. */
 function CameraRig({ view }: { view: ExternalStore<StageView> }) {
   const camera = useThree((s) => s.camera) as World2DCamera;
   const size = useThree((s) => s.size);
-  const {
-    pan: { x: panX, y: panY },
-    zoom,
-  } = useExternalStoreValue(view);
+  const invalidate = useThree((s) => s.invalidate);
   useLayoutEffect(() => {
-    const pose = world2DCameraPose({ x: panX, y: panY }, zoom, size.width, size.height);
-    camera.position.set(pose.x, pose.y, 1000);
-    camera.zoom = pose.zoom;
-    camera.updateProjectionMatrix();
-  }, [camera, panX, panY, zoom, size.width, size.height]);
+    const place = () => {
+      const { pan, zoom } = view.get();
+      const pose = world2DCameraPose(pan, zoom, size.width, size.height);
+      camera.position.set(pose.x, pose.y, 1000);
+      camera.zoom = pose.zoom;
+      camera.updateProjectionMatrix();
+      invalidate();
+    };
+    place();
+    return view.subscribe(place);
+  }, [camera, view, size.width, size.height, invalidate]);
   return null;
 }
 

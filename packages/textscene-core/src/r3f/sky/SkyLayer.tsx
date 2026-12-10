@@ -75,6 +75,7 @@ import { isLiveTarget, liveTargetDrawCount } from '../liveTargets';
 import type { Vector3 } from '../../godot/math/vector';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
 import { withFrameStep } from '../frameProfile/frameProfile';
+import { useFrameState } from '../frameState/useFrameState';
 
 interface SkyLayerProps {
   sky: AuthoredSky;
@@ -322,7 +323,7 @@ function useAreLiveTexturesDrawn(textures: Readonly<Record<string, SamplerValue>
   const liveTextures = Object.values(textures)
     .flat()
     .filter((texture): texture is THREE.Texture => !!texture && isLiveTarget(texture));
-  const [drawnTextures, setDrawnTextures] = useState<ReadonlySet<THREE.Texture>>(NO_TEXTURES_DRAWN);
+  const [drawnTextures, setDrawnTextures] = useFrameState<ReadonlySet<THREE.Texture>>(NO_TEXTURES_DRAWN);
   const isDrawn = liveTextures.every((texture) => drawnTextures.has(texture));
   useFrame(() => {
     if (!isDrawn && haveAllDrawn(liveTextures)) setDrawnTextures(withTextures(drawnTextures, liveTextures));
@@ -366,7 +367,7 @@ function useSkyLights(scene: THREE.Scene): {
   areLightsRead: boolean;
 } {
   const lightsRead = useRef<SkyLightsRead | null>(null);
-  const [areLightsRead, setAreLightsRead] = useState(false);
+  const [areLightsRead, setAreLightsRead] = useFrameState(false);
   useFrame(() => {
     const lights = directionalLights(scene);
     const key = skyLightsKey(lights);

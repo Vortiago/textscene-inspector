@@ -1,5 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { animatedValueKey, rgbaOf, useAnimatedValueRegistry } from '../contexts/AnimatedValueContext';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import {
+  animatedValueKey,
+  nodePathOfKey,
+  rgbaOf,
+  useAnimatedValueRegistry,
+} from '../contexts/AnimatedValueContext';
+import { usePushedFold } from '../contexts/pushStore';
 import type { Rgba } from '../../godot/math/math';
 import { multiplyModulate } from '../canvasItemModulate';
 import {
@@ -38,22 +44,14 @@ export function PushedModulatesProvider(props: {
 
 /** The modulates pushed on the items at `paths`, for a reader outside their React subtree. */
 export function usePushedModulatesAt(paths: readonly string[]): PushedModulates {
-  const registry = useAnimatedValueRegistry();
-  const [pushed, setPushed] = useState(NO_PUSHED_MODULATES);
-  const pathsKey = paths.join('\n');
-  useEffect(() => {
-    const listening = pathsKey === '' ? [] : pathsKey.split('\n');
-    const unsubscribes = listening.map((path) =>
-      registry.subscribe(animatedValueKey(path, 'modulate'), (tuple) =>
-        setPushed((before) => withPushed(before, path, tuple === null ? null : rgbaOf(tuple)))
-      )
-    );
-    return () => {
-      unsubscribes.forEach((unsubscribe) => unsubscribe());
-      setPushed(NO_PUSHED_MODULATES);
-    };
-  }, [registry, pathsKey]);
-  return pushed;
+  const keys = paths.map((path) => animatedValueKey(path, 'modulate'));
+  return usePushedFold(
+    useAnimatedValueRegistry(),
+    keys,
+    (before, key, tuple: readonly number[] | null) =>
+      withPushed(before, nodePathOfKey(key), tuple === null ? null : rgbaOf(tuple)),
+    NO_PUSHED_MODULATES
+  );
 }
 
 function withPushed(before: PushedModulates, path: string, modulate: Rgba | null): PushedModulates {

@@ -153,7 +153,7 @@ export interface ItemColors {
   readonly canvasModulate: Rgba;
 }
 
-/** The lights that reach a lit item: its canvas's rows, its canvas layer and the ordinals it takes. */
+/** The cap rewrites `lights` and `shadowMasked` in the frame it lists them. */
 export interface ItemLighting {
   readonly rows: CanvasLightRows;
   readonly layer: number;
@@ -269,9 +269,10 @@ export function canvasShaderDraw(
   // Written by `setColors`, and read again by `setSource`: new rects or texel sizes need new records.
   let finalModulate: Rgba | null = null;
   let lightsFrame: CanvasLightsFrame | null = null;
-  // The whole lighting: the cap can hand one list with a new `shadowMasked`. Undefined forces a first write.
-  let lightsLighting: ItemLighting | null | undefined = undefined;
-  // The cap hands a new lighting each frame, so the bits are filled in place and kept until the list changes.
+  // The lists the bits were last filled from. Undefined forces a first write.
+  let lightsOrdinals: readonly number[] | null | undefined = undefined;
+  let lightsMasked: ReadonlySet<number> | null = null;
+  // A new frame's light array moves the indices, so the bits are filled in place and kept until they change.
   const lightBits = mutableItemLightBits();
   let writtenLights: ItemLightBits | undefined;
   // Written by `setInstanceUniforms`, and read by each record write.
@@ -292,9 +293,12 @@ export function canvasShaderDraw(
   };
   const writeLights = () => {
     const frame = lighting && nextCanvasLightsOf(gl, object, lighting.rows, lighting.layer);
-    if (frame === lightsFrame && lighting === lightsLighting) return;
+    const ordinals = lighting?.lights ?? null;
+    const masked = lighting?.shadowMasked ?? null;
+    if (frame === lightsFrame && ordinals === lightsOrdinals && masked === lightsMasked) return;
     lightsFrame = frame;
-    lightsLighting = lighting;
+    lightsOrdinals = ordinals;
+    lightsMasked = masked;
     if (frame && lighting) itemLightBitsInto(lightBits, frame, lighting.lights, lighting.shadowMasked);
     else clearLightBits(lightBits);
     if (writtenLights && sameLightBits(lightBits, writtenLights)) return;

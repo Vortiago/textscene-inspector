@@ -4,13 +4,14 @@
  * `setState` from a child's render is an update during render.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type * as THREE from 'three';
 import { LIGHT_PASS_LAYER } from './lightPassLayers.js';
 import type { CanvasLightDeclaration, ItemPlacement, LitItemRead, PassMeshRole } from './itemLightList.js';
 import { useCanvasLighting2D } from './lightPassContext.js';
 import type { TemplateDrawClaims } from './templateDrawClaims.js';
 import type { CappedItem } from './itemLightCap.js';
+import { ItemListReads } from './itemListReads.js';
 
 /**
  * Declares a light while `enabled` holds, until a value changes or unmount. It depends on the
@@ -59,20 +60,23 @@ export function useRegisterCanvasLight2D(
   return ordinal;
 }
 
-// The cap hands `takenLights` as a new array only when they change, so its identity serves.
-/** Declares a lit item and its read by value, or nothing while `read` is null or a draw claims it. */
+/** Declares a read of `reads`' item, or nothing while `read` is null or a draw claims the item. */
 export function useRegisterLitItem(
-  placement: ItemPlacement,
+  reads: ItemListReads,
   read: LitItemRead | null,
   claims: TemplateDrawClaims | null = null
 ): void {
-  const { registerItem } = useCanvasLighting2D();
-  const { lightMask, z, layer, takenLights } = placement;
   useEffect(() => {
     if (read === null) return undefined;
-    const register = () => registerItem({ lightMask, z, layer, takenLights }, read);
+    const register = () => reads.declare(read);
     return claims ? claims.whileUnclaimed(register) : register();
-  }, [registerItem, lightMask, z, layer, takenLights, read, claims]);
+  }, [reads, read, claims]);
+}
+
+/** The reads of a lit item at `placement`, registered with the pass of the canvas around it. */
+export function useItemListReads(placement: ItemPlacement): ItemListReads {
+  const { registerItem } = useCanvasLighting2D();
+  return useMemo(() => new ItemListReads(registerItem, placement), [registerItem, placement]);
 }
 
 /** Hands the per-item cap an uncapped item at `placement`, and hands the item null again on release. */

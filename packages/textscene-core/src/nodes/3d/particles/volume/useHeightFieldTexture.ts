@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { basisGetScale } from '../../../../godot/math/basis';
@@ -11,6 +11,7 @@ import { isParticleDraw } from '../../../../r3f/particleCollisions/particleDraw'
 import { TrackedObjects } from '../../../../r3f/trackedObjects';
 import { isInMask } from '../../../../r3f/visualLayers';
 import type { HeightFieldProperties } from './types';
+import { useFrameState } from '../../../../r3f/frameState/useFrameState';
 
 /** The mirrored projection turns the winding, so the back face is kept (`projection.cpp:801`). */
 const HEIGHT_MATERIAL = new THREE.ShaderMaterial({
@@ -48,7 +49,7 @@ export function useHeightFieldTexture(
 ): THREE.Texture | null {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
-  const [target, setTarget] = useState<THREE.WebGLRenderTarget | null>(null);
+  const [target, setTarget] = useFrameState<THREE.WebGLRenderTarget | null>(null);
   const meshes = useRef<{ tracked: TrackedObjects<THREE.Mesh>; drawnAt: number } | null>(null);
   useEffect(() => {
     const tracked = new TrackedObjects(scene, isHeightFieldMesh);

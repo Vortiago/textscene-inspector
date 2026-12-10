@@ -14,6 +14,11 @@ export function parseWorkCounts({ drawCalls, sceneRenders, programs, rows }) {
   };
 }
 
+/** A sweep across the view edge draws more while a light is in view, so only these counts hold steady. */
+export function renderCountsOf({ sceneRenders }) {
+  return { sceneRenders };
+}
+
 function parseCount(text, cell) {
   const count = Number.parseFloat(text);
   if (!Number.isFinite(count)) {
@@ -42,13 +47,14 @@ export function compareToBudget(measured, budget) {
 }
 
 /** Every count of `work` under the label a report names it by. */
-function labelledCounts({ drawCalls, sceneRenders, programs, steps }) {
+function labelledCounts({ drawCalls, sceneRenders, programs, reactCommits, steps }) {
   const counts = new Map([
-    ['draw calls', drawCalls],
+    ['draw calls', drawCalls ?? 0],
     ['scene renders', sceneRenders],
-    ['programs', programs],
+    ['programs', programs ?? 0],
+    ['React commits', reactCommits ?? 0],
   ]);
-  for (const [step, { drawCalls: stepDrawCalls, runs }] of Object.entries(steps)) {
+  for (const [step, { drawCalls: stepDrawCalls, runs }] of Object.entries(steps ?? {})) {
     counts.set(`${step} draw calls`, stepDrawCalls);
     counts.set(`${step} runs`, runs);
   }

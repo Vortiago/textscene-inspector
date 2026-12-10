@@ -16,6 +16,12 @@ import { checkFrameFit, measureFrameFit, runFrameFitScenario } from './frameFitS
 import { checkZoomButtons, measureZoomButtons, runZoomButtonsScenario } from './zoomButtonsScenario.mjs';
 import { checkParseError, measureParseError, runParseErrorScenario } from './parseErrorScenario.mjs';
 import { checkDragPan2D, measureDragPan2D, runDragPan2DScenario } from './dragPan2DScenario.mjs';
+import {
+  checkPanLightEdge2D,
+  measurePanLightEdge2D,
+  PAN_LIGHT_EDGE_FIXTURE,
+  runPanLightEdge2DScenario,
+} from './panLightEdge2DScenario.mjs';
 import { inkStats } from '../vscode/pixels.mjs';
 import { shardOf } from '../shards/shards.mjs';
 import { longTasksAfterFirstReply, longTasksDuringTextureWork } from './textureWorkProbe.mjs';
@@ -185,6 +191,14 @@ export const SCENARIOS = [
     run: runDragPan2DScenario,
     check: checkDragPan2D,
     measure: measureDragPan2D,
+  },
+  {
+    name: 'pan light edge 2D',
+    title: `pan light edge 2D: a pan that moves a light across the view edge draws it that frame: ${PAN_LIGHT_EDGE_FIXTURE}`,
+    seconds: 20,
+    run: runPanLightEdge2DScenario,
+    check: checkPanLightEdge2D,
+    measure: measurePanLightEdge2D,
   },
   {
     name: 'workspace',
