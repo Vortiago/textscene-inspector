@@ -6,10 +6,31 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { aroundCanvasDraws, createCanvasFrameSteps, runCanvasFrame } from './canvasFrameSequence';
 import { observeScenePose } from '../sceneRenderCamera';
+import { innermostStep } from '../frameProfile/frameProfile';
+import { cpuOnlyRenderer, startFrameProfile } from '../frameProfile/frameProfile.testkit';
 
 const SCENE = new THREE.Scene();
+const RENDERER = cpuOnlyRenderer();
 
 describe('runCanvasFrame', () => {
+  it('writes the records inside the Canvas records step, so the frame profile shows their cost', () => {
+    const renderer = cpuOnlyRenderer();
+    const profile = startFrameProfile(
+      renderer,
+      () => undefined,
+      () => 0
+    );
+    profile.beginFrame(0);
+    const steps = createCanvasFrameSteps();
+    const stepsOfWrites: (string | null)[] = [];
+    steps.recordWriters.add(() => stepsOfWrites.push(innermostStep(renderer)));
+
+    runCanvasFrame(renderer, steps, SCENE, () => stepsOfWrites.push(innermostStep(renderer)));
+    profile.stop();
+
+    expect(stepsOfWrites).toEqual(['Canvas records', null]);
+  });
+
   it('ends only the steps around the draw that began, when one fails to begin (error case)', () => {
     const calls: string[] = [];
     const removes = [
@@ -22,9 +43,9 @@ describe('runCanvasFrame', () => {
       }),
     ];
 
-    expect(() => runCanvasFrame(createCanvasFrameSteps(), SCENE, () => calls.push('items'))).toThrow(
-      'second fails'
-    );
+    expect(() =>
+      runCanvasFrame(RENDERER, createCanvasFrameSteps(), SCENE, () => calls.push('items'))
+    ).toThrow('second fails');
     removes.forEach((remove) => remove());
 
     expect(calls).toEqual(['first begins', 'first ends']);
@@ -37,7 +58,7 @@ describe('runCanvasFrame', () => {
     steps.shadowSamplers.add(() => calls.push('light pose'));
     steps.lightPass = () => calls.push('light pass');
 
-    runCanvasFrame(steps, SCENE, () => calls.push('items'));
+    runCanvasFrame(RENDERER, steps, SCENE, () => calls.push('items'));
 
     expect(calls).toEqual(['casters', 'light pose', 'light pass', 'items']);
   });
@@ -48,7 +69,7 @@ describe('runCanvasFrame', () => {
     steps.lightPass = () => calls.push('light pass');
     steps.recordWriters.add(() => calls.push('records'));
 
-    runCanvasFrame(steps, SCENE, () => calls.push('items'));
+    runCanvasFrame(RENDERER, steps, SCENE, () => calls.push('items'));
 
     expect(calls).toEqual(['light pass', 'records', 'items']);
   });
@@ -58,7 +79,7 @@ describe('runCanvasFrame', () => {
     const steps = createCanvasFrameSteps();
     steps.shadowSamplers.add(() => calls.push('casters'));
 
-    runCanvasFrame(steps, SCENE, () => calls.push('items'));
+    runCanvasFrame(RENDERER, steps, SCENE, () => calls.push('items'));
 
     expect(calls).toEqual(['casters', 'items']);
   });
@@ -73,7 +94,7 @@ describe('runCanvasFrame', () => {
     });
     steps.recordWriters.add(() => calls.push('records'));
 
-    runCanvasFrame(steps, scene, () => calls.push('items'));
+    runCanvasFrame(RENDERER, steps, scene, () => calls.push('items'));
     stop();
 
     expect(calls).toEqual(['pose', 'records', 'rest', 'items']);
@@ -92,7 +113,7 @@ describe('runCanvasFrame', () => {
       read.push(new THREE.Vector3().setFromMatrixPosition(item.matrixWorld).toArray())
     );
 
-    runCanvasFrame(steps, scene, () => {});
+    runCanvasFrame(RENDERER, steps, scene, () => {});
 
     expect(read).toEqual([[3, 4, 0]]);
   });
@@ -103,7 +124,7 @@ describe('runCanvasFrame', () => {
     const walk = scene.updateMatrixWorld.bind(scene);
     scene.updateMatrixWorld = (force) => (walks++, walk(force));
 
-    runCanvasFrame(createCanvasFrameSteps(), scene, () => renderWalk(scene));
+    runCanvasFrame(RENDERER, createCanvasFrameSteps(), scene, () => renderWalk(scene));
 
     expect([walks, scene.matrixWorldAutoUpdate]).toEqual([1, true]);
   });
@@ -122,7 +143,7 @@ describe('runCanvasFrame', () => {
     steps.recordWriters.add(() => {});
     let drawnX = Number.NaN;
 
-    runCanvasFrame(steps, scene, () => {
+    runCanvasFrame(RENDERER, steps, scene, () => {
       renderWalk(scene);
       drawnX = tip.matrixWorld.elements[12]!;
     });

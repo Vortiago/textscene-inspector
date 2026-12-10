@@ -124,7 +124,7 @@ export class TemplateShadows {
     const inputs = { size, clip: clipRectInto(this.clip, view), shadowed, occluders };
     const key = fillAtlasKey(this.nextKey, inputs);
     if (this.drawnKey && sameAtlasKey(this.drawnKey, key)) return;
-    warnWithoutFloatColour(gl);
+    warnWithoutFloatColour(gl, 'shadows');
     const atlas = this.atlasOf(size, kit);
     let shadows: LightShadow[] = [];
     withFrameStep(gl, '2D shadow atlas', () => (shadows = drawAtlas(gl, atlas, inputs)));

@@ -1,15 +1,24 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import {
+  canvasTransformInto,
   node2DLocalTransform,
   node2dGroupProps,
-  node2dGroupSpread,
+  node2dGroupMatrix,
+  node2dPartsMatrixInto,
   threeMatrixFromTransform2D,
   transform2DFromThreeMatrix,
   transform2DWithin,
   writeGodotPointAsThree,
 } from './node2dTransform';
-import { TRANSFORM2D_IDENTITY, transform2DFromParts } from '../godot/math/transform2d.js';
+import {
+  multiplyTransform2D,
+  mutableTransform2D,
+  TRANSFORM2D_IDENTITY,
+  transform2DFromParts,
+} from '../godot/math/transform2d.js';
+import { CANVAS_ROOT_USER_DATA, markCanvasFrame } from './canvasFrame';
+import { storedReal } from '../godot/math/real';
 
 /** The local transform of a Node2D at rotation 0: `-sin(0)` leaves -0 in `c`, as in Godot. */
 const UNROTATED = { ...TRANSFORM2D_IDENTITY, c: -0 };
@@ -25,22 +34,16 @@ describe('node2dGroupProps', () => {
     expect(r.scale).toEqual([2, 3, 1]);
   });
 
-  it('omits a matrix when skew is zero/absent (TRS fast path)', () => {
-    expect(
-      node2dGroupProps({ position: { x: 0, y: 0 }, rotation: 0, scale: { x: 1, y: 1 } }).matrix
-    ).toBeUndefined();
-    expect(
-      node2dGroupProps({ position: { x: 0, y: 0 }, rotation: 0, scale: { x: 1, y: 1 }, skew: 0 }).matrix
-    ).toBeUndefined();
+  it('defaults skew to 0', () => {
+    expect(node2dGroupProps({ position: { x: 0, y: 0 }, rotation: 0, scale: { x: 1, y: 1 } }).skew).toBe(0);
   });
 
-  it('bakes a non-zero skew into a Matrix4 (T·R·Skew·S conjugated by F)', () => {
+  it('holds a non-zero skew in the Matrix4 (T·R·Skew·S conjugated by F)', () => {
     const skew = Math.PI / 6;
     const r = node2dGroupProps({ position: { x: 10, y: 20 }, rotation: 0, scale: { x: 1, y: 1 }, skew }, 0.3);
-    expect(r.matrix).toBeDefined();
     // Matrix4.elements is column-major. Linear part (rot=0, scale=1):
     // [[1, sin(skew)], [0, cos(skew)]] in three.js space, and the translation is (10, -20, 0.3).
-    const e = r.matrix!.elements;
+    const e = node2dGroupMatrix(r).elements;
     expect(e[0]).toBeCloseTo(1, 6); // n11 = cos(rot)*sx
     expect(e[1]).toBeCloseTo(0, 6); // n21 = -sin(rot)*sx
     expect(e[4]).toBeCloseTo(Math.sin(skew), 6); // n12 = sin(rot+skew)*sy
@@ -50,7 +53,7 @@ describe('node2dGroupProps', () => {
     expect(e[14]).toBeCloseTo(0.3, 6); // n34 = z
   });
 
-  it('bakes the matrix the explicit F·L·F formula gives, at every rotation, skew and scale', () => {
+  it('gives the matrix the explicit F·L·F formula gives, at every rotation, skew and scale', () => {
     // F·L·F spelled out from `cos`/`sin` directly. `+ 0` folds -0 into +0: the two spellings
     // differ at most in the sign of an exact zero, which no product on the GPU sees.
     const explicit = (rot: number, sx: number, sy: number, skew: number): number[] => [
@@ -66,8 +69,9 @@ describe('node2dGroupProps', () => {
           [2, -3],
           [-0.5, 0.25],
         ] as const) {
-          const e = node2dGroupProps({ position: { x: 4, y: 5 }, rotation, scale: { x: sx, y: sy }, skew })
-            .matrix!.elements;
+          const e = node2dGroupMatrix(
+            node2dGroupProps({ position: { x: 4, y: 5 }, rotation, scale: { x: sx, y: sy }, skew })
+          ).elements;
           // `elements` is column-major, so n12 is e[4] and n21 is e[1].
           const baked = [e[0]!, e[4]!, e[1]!, e[5]!].map((n) => n + 0);
           // The transform is `real_t` float, so each entry agrees to single precision.
@@ -75,20 +79,6 @@ describe('node2dGroupProps', () => {
         }
       }
     }
-  });
-
-  it('node2dGroupSpread → TRS props when no skew, matrix props when skewed', () => {
-    const trs = node2dGroupSpread(
-      node2dGroupProps({ position: { x: 1, y: 2 }, rotation: 0, scale: { x: 1, y: 1 } })
-    );
-    expect(trs).toHaveProperty('position');
-    expect(trs).not.toHaveProperty('matrix');
-
-    const skewed = node2dGroupSpread(
-      node2dGroupProps({ position: { x: 1, y: 2 }, rotation: 0, scale: { x: 1, y: 1 }, skew: 0.5 })
-    );
-    expect(skewed).toHaveProperty('matrix');
-    expect((skewed as { matrixAutoUpdate: boolean }).matrixAutoUpdate).toBe(false);
   });
 
   it('defaults z to 0', () => {
@@ -141,7 +131,7 @@ describe('threeMatrixFromTransform2D', () => {
 
   it('bakes the same matrix node2dGroupProps bakes for a sheared item', () => {
     const local = { position: { x: 4, y: 5 }, rotation: 0.5, scale: { x: 2, y: -3 }, skew: 0.25 };
-    const baked = node2dGroupProps(local, 0.3).matrix!;
+    const baked = node2dGroupMatrix(node2dGroupProps(local, 0.3));
     expect(threeMatrixFromTransform2D(node2DLocalTransform(local), 0.3).elements).toEqual(baked.elements);
   });
 });
@@ -244,6 +234,42 @@ describe('transform2DWithin', () => {
   });
 });
 
+describe('canvasTransformInto', () => {
+  /** A `<Node2DGroup>`'s matrix of a Godot local transform, under `parent`. */
+  function placed(parent: THREE.Object3D, local: ReturnType<typeof transform2DFromParts>): THREE.Object3D {
+    const object = new THREE.Object3D();
+    object.matrixAutoUpdate = false;
+    object.matrix.copy(threeMatrixFromTransform2D(local));
+    parent.add(object);
+    return object;
+  }
+
+  it('multiplies the local transforms in float from the frame down, as final_xform accumulates', () => {
+    const frame = new THREE.Object3D();
+    markCanvasFrame(frame);
+    const armLocal = transform2DFromParts(2.6, { x: 1, y: 1 }, 0, { x: 800.5, y: 320.25 });
+    const handLocal = transform2DFromParts(2.6, { x: 1, y: 1 }, 0, { x: 80.5, y: 0 });
+    const hand = placed(placed(frame, armLocal), handLocal);
+    frame.updateMatrixWorld(true);
+    expect(canvasTransformInto(mutableTransform2D(), hand)).toEqual(multiplyTransform2D(armLocal, handLocal));
+  });
+
+  it('starts a top_level item at the canvas, past the ancestors its root group cancels', () => {
+    const frame = new THREE.Object3D();
+    markCanvasFrame(frame);
+    const arm = placed(frame, transform2DFromParts(2.6, { x: 1.3, y: 0.7 }, 0.2, { x: 800.37, y: 320.11 }));
+    const hand = placed(arm, transform2DFromParts(-1.1, { x: 0.9, y: 1.7 }, 0, { x: 33.3, y: -7.9 }));
+    const root = new THREE.Object3D();
+    root.userData = CANVAS_ROOT_USER_DATA;
+    root.matrixAutoUpdate = false;
+    root.matrix.multiplyMatrices(arm.matrix, hand.matrix).invert();
+    hand.add(root);
+    const topLevelLocal = transform2DFromParts(0.3, { x: 1, y: 1 }, 0, { x: 40.5, y: 12.25 });
+    const topLevel = placed(root, topLevelLocal);
+    expect(canvasTransformInto(mutableTransform2D(), topLevel)).toEqual(topLevelLocal);
+  });
+});
+
 describe('writeGodotPointAsThree', () => {
   it('writes a Godot canvas point at the offset as three (x, -y, 0)', () => {
     const out = new Float32Array(6);
@@ -255,5 +281,30 @@ describe('writeGodotPointAsThree', () => {
     const out = new Float32Array(3);
     writeGodotPointAsThree(out, 0, 5, 0);
     expect(Object.is(out[1], 0)).toBe(true);
+  });
+});
+
+describe('node2dPartsMatrixInto', () => {
+  // Godot 4.6.3: Transform2D(0.5, Vector2(2, 3), 0.25, Vector2(1.1, 2.2)), in three space.
+  const [xx, xy, yx, yy, tx, ty] = [
+    storedReal(1.755165100098),
+    storedReal(0.958851099014),
+    storedReal(-2.044916391373),
+    storedReal(2.195066452026),
+    storedReal(1.100000023842),
+    storedReal(2.200000047684),
+  ];
+
+  it('writes the float Transform2D of three-space parts into out, conjugated to three space', () => {
+    const out = new THREE.Matrix4();
+    const built = node2dPartsMatrixInto(out, { x: 1.1, y: -2.2, z: 3 }, -0.5, { x: 2, y: 3 }, 0.25);
+    expect(built).toBe(out);
+    expect([out.elements[0], out.elements[1], out.elements[4], out.elements[5]]).toEqual([xx, -xy, -yx, yy]);
+    expect([out.elements[12], out.elements[13], out.elements[14]]).toEqual([tx, -ty, 3]);
+  });
+
+  it('carries a NaN rotation into the basis and keeps the origin', () => {
+    const out = node2dPartsMatrixInto(new THREE.Matrix4(), { x: 3, y: -4, z: 0 }, NaN, { x: 1, y: 1 }, 0);
+    expect([out.elements[0], out.elements[12], out.elements[13]]).toEqual([NaN, 3, -4]);
   });
 });

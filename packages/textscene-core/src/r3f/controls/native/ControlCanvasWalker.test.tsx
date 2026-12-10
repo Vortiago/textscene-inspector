@@ -13,7 +13,8 @@ import {
 } from '../../contexts/AnimatedValueContext';
 import type { TscnNode } from '../../../parser/types';
 import type { Rect2 } from '../../../godot/math/rect2';
-import { TRANSFORM2D_IDENTITY } from '../../../godot/math/transform2d';
+import { TRANSFORM2D_IDENTITY, transform2DGetRotation } from '../../../godot/math/transform2d';
+import { transform2DFromThreeMatrix } from '../../node2dTransform';
 import type { SolveNode } from './solveTree';
 import { nativeTheme } from './nativeTheme';
 import { controlSolverRegistry, type ContainerLayoutFn } from './solverRegistry';
@@ -23,7 +24,7 @@ import { canvasRenderOrder, layerRankOf, layerRanks } from '../../canvasPaintOrd
 import { LayerRanksProvider } from '../../contexts/PaintOrderContext';
 import { controlNode, linkedTree, withPaintRanges } from './testing/solveNode';
 import { controlComponentRegistry, type NativeControlComponent } from '../ControlComponentRegistry';
-import { CanvasLayerIndexProvider } from '../../lighting2d/canvasItemPlacement';
+import { CanvasLayerIndexProvider, useCanvasLayerIndex } from '../../lighting2d/canvasItemPlacement';
 import { CANVAS_ITEM_Z_MAX, CANVAS_ITEM_Z_MIN } from '../../../godot/rendering/rendering';
 import { useResolvedTextureSampler } from '../../canvasItemTextureSampler';
 import { useEnclosingCanvasState, type CanvasItemLink } from '../../canvasItemPass/inheritedCanvasState';
@@ -58,6 +59,15 @@ vi.mock('../../contexts/ProjectSettingsContext', () => ({
 }));
 
 const VIEWPORT: Rect2 = { x: 0, y: 0, w: 1152, h: 648 };
+
+/** Whether `group` holds a Control's own transform at Godot `rotation` and uniform `scale`. */
+function isTurnedAndScaled(group: THREE.Group, rotation: number, scale: number): boolean {
+  if (!('skew' in group)) return false;
+  group.updateMatrix();
+  const t = transform2DFromThreeMatrix(group.matrix);
+  const close = (a: number, b: number) => Math.abs(a - b) < 1e-5;
+  return close(transform2DGetRotation(t), rotation) && close(Math.hypot(t.a, t.b), scale);
+}
 const THEME = nativeTheme(1);
 
 function solveNode(
@@ -270,10 +280,41 @@ describe('<ControlCanvasWalker>', () => {
       <ControlCanvasWalker tree={[root]} generation={0} viewport={VIEWPORT} theme={THEME} measurer={null} />
     );
 
-    const groups = renderer.scene.findAllByType('Group').map((g) => g.instance);
-    // Godot's rotation is negated as Node2D's is (node2dTransform.ts):
-    // clockwise-positive in Y-down space.
-    expect(groups.some((g) => Math.abs(g.rotation.z - -(Math.PI / 2)) < 1e-9)).toBe(true);
+    const groups = renderer.scene.findAllByType('Group').map((g) => g.instance as THREE.Group);
+    expect(groups.some((g) => isTurnedAndScaled(g, Math.PI / 2, 1))).toBe(true);
+  });
+
+  it('gives a child the scale of its Control in the world matrix a clip reads before any frame', async () => {
+    const PaintProbe: NativeControlComponent = ({ solveNode: painted }) => (
+      <group name={`painted:${painted.path}`} />
+    );
+    controlComponentRegistry.register({ typeName: PROBE_TYPE, Component: PaintProbe });
+    const root = solveNode('Root', PROBE_TYPE, { anchorsPreset: 15, scale: { x: 1.25, y: 1.25 } });
+    const renderer = await ReactThreeTestRenderer.create(walked(linkedTree(root)));
+    const painted = renderer.scene
+      .findAllByType('Group')
+      .map((g) => g.instance as THREE.Group)
+      .find((g) => g.name === 'painted:Root')!;
+    painted.updateWorldMatrix(true, false);
+    expect(painted.matrixWorld.elements[0]).toBe(1.25);
+  });
+
+  it('gives a promoted Control its skipped chain in the world matrix a clip reads before any frame', async () => {
+    const PaintProbe: NativeControlComponent = ({ solveNode: painted }) => (
+      <group name={`painted:${painted.path}`} />
+    );
+    controlComponentRegistry.register({ typeName: PROBE_TYPE, Component: PaintProbe });
+    const root = {
+      ...solveNode('Root', PROBE_TYPE, {}),
+      skippedTransform: { ...TRANSFORM2D_IDENTITY, a: 2, d: 2 },
+    };
+    const renderer = await ReactThreeTestRenderer.create(walked(linkedTree(root)));
+    const painted = renderer.scene
+      .findAllByType('Group')
+      .map((g) => g.instance as THREE.Group)
+      .find((g) => g.name === 'painted:Root')!;
+    painted.updateWorldMatrix(true, false);
+    expect(painted.matrixWorld.elements[0]).toBe(2);
   });
 
   it('composes a promoted Control’s OWN rotation with its `skippedTransform` transform — never double-applying, never disagreeing on direction/origin', async () => {
@@ -316,8 +357,9 @@ describe('<ControlCanvasWalker>', () => {
     (renderer.scene as unknown as { instance: THREE.Object3D }).instance.updateMatrixWorld(true);
     const outline = renderer.scene.findAllByType('LineSegments')[0]!.instance as THREE.Object3D;
     const p = new THREE.Vector3().setFromMatrixPosition(outline.matrixWorld);
-    expect(p.x).toBeCloseTo(90, 9);
-    expect(p.y).toBeCloseTo(0, 9);
+    // The Control's own transform is Godot's float one.
+    expect(p.x).toBeCloseTo(90, 5);
+    expect(p.y).toBeCloseTo(0, 5);
   });
 
   it("a container's child ignores its own rotation/scale (Container::fit_child_in_rect resets it)", async () => {
@@ -368,13 +410,13 @@ describe('<ControlCanvasWalker>', () => {
 
     it('draws a child at the scale the layout returns and its authored rotation', async () => {
       const groups = await groupsOf(solveNode('Host/Scaled', 'TestType', authored));
-      expect(groups.some((g) => g.scale.x === 0.5 && g.rotation.z === -0.3)).toBe(true);
-      expect(groups.some((g) => g.scale.x === 3)).toBe(false);
+      expect(groups.some((g) => isTurnedAndScaled(g, 0.3, 0.5))).toBe(true);
+      expect(groups.some((g) => isTurnedAndScaled(g, 0.3, 3))).toBe(false);
     });
 
     it('keeps the authored scale of a child the layout returns none for', async () => {
       const groups = await groupsOf(solveNode('Host/Plain', 'TestType', authored));
-      expect(groups.some((g) => g.scale.x === 3 && g.rotation.z === -0.3)).toBe(true);
+      expect(groups.some((g) => isTurnedAndScaled(g, 0.3, 3))).toBe(true);
     });
   });
 
@@ -442,6 +484,35 @@ describe('<ControlCanvasWalker>', () => {
       sequence: 0,
     });
     expect(lines.every((order) => order > worldCeiling)).toBe(true);
+  });
+
+  it('paints no Control under a modulate alpha below 0.007, but still paints one on its CanvasLayer below', async () => {
+    const PaintProbe: NativeControlComponent = ({ solveNode: painted }) => (
+      <group name={`painted:${painted.path}@${useCanvasLayerIndex()}`} />
+    );
+    controlComponentRegistry.register({ typeName: PROBE_TYPE, Component: PaintProbe });
+    controlComponentRegistry.register({
+      typeName: 'CanvasLayer',
+      Component: StubCanvasLayerNative,
+      wrapsChildren: true,
+    });
+    const onLayer = solveNode('Root/Layer/OnLayer', PROBE_TYPE, { anchorsPreset: 15 });
+    const layer = solveNode('Root/Layer', 'CanvasLayer', { layer: 1 }, [onLayer]);
+    const child = solveNode('Root/Child', PROBE_TYPE, { anchorsPreset: 15 });
+    const root = solveNode(
+      'Root',
+      PROBE_TYPE,
+      { anchorsPreset: 15, modulate: { r: 1, g: 1, b: 1, a: 0.006 } },
+      [child, layer]
+    );
+    const renderer = await ReactThreeTestRenderer.create(
+      <LayerRanksProvider value={layerRanks([1])}>{walked(linkedTree(root))}</LayerRanksProvider>
+    );
+    const painted = renderer.scene
+      .findAllByType('Group')
+      .map((g) => (g.instance as THREE.Group).name)
+      .filter((name) => name.startsWith('painted:'));
+    expect(painted).toEqual(['painted:Root/Layer/OnLayer@1']);
   });
 
   it('draws a negative-layer CanvasLayer under the world canvas, still reaching its Control', async () => {

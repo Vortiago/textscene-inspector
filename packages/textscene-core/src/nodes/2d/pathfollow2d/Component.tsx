@@ -6,18 +6,18 @@
  */
 
 import { useMemo } from 'react';
-import * as THREE from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { Node2D } from '../../base/node2d/Component';
 import { GizmoLine } from '../../../r3f/components/GizmoLine';
 import { useGizmoDrawn } from '../../../r3f/hooks/useGizmoState';
 import { useParentPath2DCurve } from '../../../r3f/contexts/Path2DCurveContext';
-import { node2dGroupProps, node2dGroupSpread } from '../../../r3f/node2dTransform';
+import { node2dGroupProps, type Node2DGroupProps } from '../../../r3f/node2dTransform';
+import { Node2DGroup } from '../../../r3f/node2dGroup';
 import { node2dZStep, useCanvasKeyOfNode } from '../../../r3f/canvasItemState';
 import { CanvasParentProvider, useDrawnCanvasItem } from '../../../r3f/canvasItemPass/inheritedCanvasState';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
-import type { Curve2DSampler } from '../../../resources/curves/curve2d';
+import type { Curve2DSample, Curve2DSampler } from '../../../resources/curves/curve2d';
 import type { PathFollow2DProperties } from './types';
 
 /** Godot editor path-follow handle color (orange). */
@@ -55,29 +55,23 @@ export function PathFollow2D({ node, children }: NodeComponentProps) {
     // This group replaces `<Node2D>`'s, so it carries the canvas draw-order key
     // `<CanvasItem2D>` would have set. three reads a drawn object's place from its
     // nearest enclosing group, and a bare one sinks the dot behind the canvas.
-    <group name={node.name} {...followTransform} visible={props.visible !== false} renderOrder={renderOrder}>
+    <Node2DGroup
+      name={node.name}
+      {...followTransform}
+      visible={props.visible !== false}
+      renderOrder={renderOrder}
+    >
       {dot}
       <CanvasParentProvider value={handedDown}>{children}</CanvasParentProvider>
-    </group>
+    </Node2DGroup>
   );
 }
 
-/**
- * Samples the curve and builds the group transform, or null when no curve is
- * usable. Coordinates are Path2D-local Godot pixels. `h_offset` moves along the
- * tangent, `v_offset` along the normal, and `rotates` turns to the tangent.
- */
+/** The group transform at the sampled curve point, in Path2D-local Godot pixels, or null with no curve. */
 function computeFollowTransform(
   sampler: Curve2DSampler | null,
   props: PathFollow2DProperties
-):
-  | {
-      position: [number, number, number];
-      rotation: [number, number, number];
-      scale: [number, number, number];
-    }
-  | { matrix: THREE.Matrix4; matrixAutoUpdate: false }
-  | null {
+): Node2DGroupProps | null {
   if (!sampler || sampler.length <= 0) return null;
 
   // `progress` alone, unwrapped, whatever `loop` says. Properties apply before
@@ -85,19 +79,28 @@ function computeFollowTransform(
   // refuses every ratio (path_2d.cpp:472) and `set_progress` skips its wrap. The
   // sampler's clamp (curve.cpp:1079) is all that is left.
   const sample = sampler.sampleAt(props.progress ?? 0);
+  return node2dGroupProps({
+    ...(props.rotates ? turnedToTangent(sample, props) : offsetOnAxes(sample, props)),
+    scale: props.scale,
+    skew: props.skew,
+  });
+}
+
+/** The branch of `_update_transform` that turns to the tangent and offsets along it (path_2d.cpp:321-325). */
+function turnedToTangent(sample: Curve2DSample, props: PathFollow2DProperties) {
   const cos = Math.cos(sample.angle);
   const sin = Math.sin(sample.angle);
   const x = sample.x + cos * props.h_offset - sin * props.v_offset;
   const y = sample.y + sin * props.h_offset + cos * props.v_offset;
+  return { position: { x, y }, rotation: sample.angle };
+}
 
-  return node2dGroupSpread(
-    node2dGroupProps({
-      position: { x, y },
-      rotation: props.rotates ? sample.angle : 0,
-      scale: props.scale,
-      skew: 0,
-    })
-  );
+/** The branch that keeps the rotation and offsets on the axes (path_2d.cpp:326-330). */
+function offsetOnAxes(sample: Curve2DSample, props: PathFollow2DProperties) {
+  return {
+    position: { x: sample.x + props.h_offset, y: sample.y + props.v_offset },
+    rotation: props.rotation,
+  };
 }
 
 function FollowDot() {

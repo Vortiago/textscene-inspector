@@ -149,12 +149,8 @@ const OFF_TAG_EXEMPTIONS: Readonly<Record<string, string>> = {
     "the translated material of a user's canvas_item shader: memoised on the shader text and the project options, disposed on replacement, with its parameters written to its uniforms",
   'packages/textscene-core/src/r3f/spatialShader/SpatialShaderSlot.tsx':
     "the translated material of a user's spatial shader: memoised on the shader text and the project options, disposed on replacement, with its parameters written to its uniforms",
-  'packages/textscene-core/src/nodes/2d/camera2d/Component.tsx':
-    'spreads the shared Node2D transform bag onto a `<group>`, which has no material slot',
   'packages/textscene-core/src/r3f/canvasGroup/CompositeGroupRect.tsx':
     'the composite rect: one material per group buffer, memoised on the buffer and disposed on replacement; the group colour travels as a uniform',
-  'packages/textscene-core/src/nodes/2d/pathfollow2d/Component.tsx':
-    'spreads the sampled curve transform onto a `<group>`, which has no material slot',
   'packages/textscene-core/src/r3f/lighting2d/PointLightQuads.tsx':
     'the light quad: one material per light per parameter set, memoised on every input and disposed on replacement, so a changed input arrives as a new material',
   'packages/textscene-core/src/nodes/3d/csg/CsgPrimitive.tsx':
@@ -163,12 +159,6 @@ const OFF_TAG_EXEMPTIONS: Readonly<Record<string, string>> = {
     'mounts a THREE light helper — an Object3D, added as a child',
   'packages/textscene-core/src/nodes/3d/lights/shared/lightShared.tsx':
     "mounts the light's aim target — an empty Object3D, added as a child",
-  'packages/textscene-core/src/r3f/LiftedAncestors.tsx':
-    "spreads a lifted ancestor's restored transform onto a `<group>`, which has no material slot",
-  'packages/textscene-core/src/r3f/YSortLayerGroup.tsx':
-    "spreads the layer's transform onto a `<group>`, which has no material slot",
-  'packages/textscene-core/src/r3f/components/CanvasItem2D.tsx':
-    "spreads the canvas item's transform onto a `<group>`, which has no material slot",
   'packages/textscene-core/src/r3f/components/CanvasItemGroup.tsx':
     'passes its caller props through to a `<group>`, typed as R3F group props, which carry no material',
   'packages/textscene-core/src/r3f/controls/native/text/TextRunMesh.tsx':
@@ -299,6 +289,8 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
     'lends the scene the height pass material as its override for one offscreen draw, since three has no per-render object filter, and gives the old override back after it, so no mount ever sees the swap',
   'packages/textscene-core/src/shaders/canvas/canvasShadowAtlas.ts':
     'puts an occluder pass material on the atlas’s own mesh, which is not React state, so there is no mount to key',
+  'packages/textscene-core/src/shaders/canvas/canvasSdf.ts':
+    'puts an occluder pass material on the SDF’s own mesh, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/r3f/gameView/presentRootTarget.ts':
     'puts one of its two present materials on its own quad, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/r3f/fullScreenPass.ts':

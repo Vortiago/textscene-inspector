@@ -16,6 +16,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { renderTargetSize } from '../renderTargetSize';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import { canvasDataTransformInto } from './canvasTransforms';
+import { DEFAULT_SDF_OVERSIZE } from '../../godot/rendering/canvasSdf';
 
 /** One draw of a shaded item: the render it belongs to, and the object and camera it draws with. */
 export interface CanvasItemFrame {
@@ -86,6 +87,7 @@ const frame = {
   time: 0,
   snapVerticesToPixel: false,
   usesLinearColors: false,
+  sdfOversize: DEFAULT_SDF_OVERSIZE,
 };
 const targetSize = new THREE.Vector2();
 
@@ -97,7 +99,8 @@ export function canvasDataOf(
   gl: THREE.WebGLRenderer,
   drawn: CanvasItemFrame,
   colors: CanvasColors,
-  lights: CanvasLightsFrame | null = null
+  lights: CanvasLightsFrame | null = null,
+  sdfOversize = DEFAULT_SDF_OVERSIZE
 ): CanvasData {
   const { canvas } = drawn;
   const blocks = writtenBlocksOf(canvas ?? drawn.camera);
@@ -118,6 +121,7 @@ export function canvasDataOf(
   frame.canvasModulate = colors.canvasModulate;
   frame.time = canvasShaderTime(gl).time;
   frame.usesLinearColors = colors.usesLinearColors;
+  frame.sdfOversize = sdfOversize;
   writeCanvasData(written.block, frame);
   return written;
 }

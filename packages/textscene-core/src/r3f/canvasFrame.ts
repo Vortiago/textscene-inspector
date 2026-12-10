@@ -34,3 +34,9 @@ export function canvasFrameOf(object: THREE.Object3D): THREE.Object3D | null {
   }
   return null;
 }
+
+/** `userData` on the group of a canvas root that cancels its ancestors: its canvas transform starts there. */
+export const CANVAS_ROOT_USER_DATA = { canvasRoot: true };
+
+/** @perFrame */
+export const isCanvasRootGroup = (object: THREE.Object3D) => object.userData.canvasRoot === true;

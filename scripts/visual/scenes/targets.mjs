@@ -13,6 +13,8 @@ export const TILE_AND_TARGET_SCENES = [
   // uses alternativeId 0. The marker glyph is asymmetric on both axes, and a wrong
   // composition order moves only the four transposed cells, 0.21% of the frame.
   { name: 'tile-map-layer-flips', file: 'unit-tile-map-layer-flips.tscn', mode: '2d' },
+  // The variables: a tile's closed and open occluder in the canvas SDF, at each of the eight cell transforms.
+  { name: 'tile-map-layer-occluders', file: 'unit-tile-map-layer-occluders.tscn', mode: '2d' },
   { name: 'tile-map-layer-isometric', file: 'unit-tile-map-layer-isometric.tscn', mode: '2d' },
   // Y-sort: sibling y-sort subtrees (Floor, Walls, Decorations under a
   // non-y-sorted root) layer in disjoint tree-ordered z-bands, and each layer's

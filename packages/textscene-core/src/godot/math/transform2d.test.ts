@@ -16,6 +16,7 @@ import {
   mutableTransform2D,
   transform2DDecompose,
   transform2DFromParts,
+  transform2DFromPartsInto,
   transform2DFromRotation,
   transform2DGetRotation,
   transform2DGetScale,
@@ -562,5 +563,35 @@ describe('the rotation methods of a Transform2D against Godot 4.6.3', () => {
       transform2DInterpolateWith(a, b, 0.25),
       [1.71511650085449, -0.34767135977745, -0.00937402620912, -0.37488281726837, 6.25, 25]
     );
+  });
+});
+
+describe('transform2DFromPartsInto', () => {
+  // Godot 4.6.3: Transform2D(0.5, Vector2(2, 3), 0.25, Vector2(1.1, 2.2)).
+  const godot = [
+    storedReal(1.755165100098),
+    storedReal(0.958851099014),
+    storedReal(-2.044916391373),
+    storedReal(2.195066452026),
+    storedReal(1.100000023842),
+    storedReal(2.200000047684),
+  ];
+
+  it('writes the float Transform2D Godot builds from the parts into out', () => {
+    const out = mutableTransform2D();
+    const built = transform2DFromPartsInto(out, 0.5, { x: 2, y: 3 }, 0.25, { x: 1.1, y: 2.2 });
+    expect(built).toBe(out);
+    expect([out.a, out.b, out.c, out.d, out.tx, out.ty]).toEqual(godot);
+  });
+
+  it('overwrites every column of a transform it wrote before', () => {
+    const out = transform2DFromPartsInto(mutableTransform2D(), 1, { x: 5, y: 5 }, 1, { x: 9, y: 9 });
+    transform2DFromPartsInto(out, 0.5, { x: 2, y: 3 }, 0.25, { x: 1.1, y: 2.2 });
+    expect([out.a, out.b, out.c, out.d, out.tx, out.ty]).toEqual(godot);
+  });
+
+  it('carries a NaN rotation into the basis, as Godot does, and keeps the origin', () => {
+    const out = transform2DFromPartsInto(mutableTransform2D(), NaN, { x: 1, y: 1 }, 0, { x: 3, y: 4 });
+    expect([out.a, out.d, out.tx, out.ty]).toEqual([NaN, NaN, 3, 4]);
   });
 });

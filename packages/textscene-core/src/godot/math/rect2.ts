@@ -5,6 +5,8 @@
  * position (`[rect.x, -rect.y, 0]`).
  */
 
+import { storedReal } from './real.js';
+
 export interface Rect2 {
   x: number;
   y: number;
@@ -49,6 +51,22 @@ export function rect2SetInto(out: Rect2, x: number, y: number, w: number, h: num
   if (out.w !== w || w === 0) out.w = w;
   if (out.h !== h || h === 0) out.h = h;
   return out;
+}
+
+/**
+ * The rect from `min` to `max`, each stored in float as `Rect2::expand_to` does (`rect2.h:254`).
+ * @perFrame
+ */
+export function rect2FromCornersInto(
+  out: Rect2,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number
+): Rect2 {
+  const x = storedReal(minX);
+  const y = storedReal(minY);
+  return rect2SetInto(out, x, y, storedReal(storedReal(maxX) - x), storedReal(storedReal(maxY) - y));
 }
 
 /**

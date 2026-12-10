@@ -90,15 +90,12 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'physics_quadrant_size',
     ],
     renderGap: [
-      // Occlusion polygons feed 2D shadow casting, which this previewer has
-      // infrastructure for but never wires tiles into.
-      'occlusion_enabled',
       // Flips the same-Y tie-break while y-sorting; neither the parser nor
       // ySortItems reads it.
       'x_draw_order_reversed',
     ],
     reason:
-      'tile_map_data, y_sort_origin and rendering_quadrant_size are parsed and validated. The physics and navigation bodies never reach a frame. Occlusion and the draw-order flip do, and are unimplemented.',
+      'tile_map_data, y_sort_origin and rendering_quadrant_size are parsed and validated. The physics and navigation bodies never reach a frame. The draw-order flip does, and is unimplemented.',
   },
 
   TileMap: {

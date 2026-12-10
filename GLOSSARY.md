@@ -564,6 +564,15 @@ The **Live scene pass** that gives each canvas item its parent item and the **Ca
 A chain starts where the parent is no CanvasItem, at a `top_level` item and below a CanvasLayer. The pass holds no solved Control rect: a caller composes it.
 _Avoid_: folding a chain of ancestors by hand. Reading a CanvasItem field outside `canvasItemFieldsOf`.
 
+**Modulate cull** (`isCanvasItemCulled`, `r3f/canvasItemPass/canvasItemPass.ts`):
+A canvas item whose `modulate` product has an alpha under 0.007 draws nothing, and nor does its subtree, as `_cull_canvas_item` returns before both.
+A light below a culled item still lights: a canvas light is no item of the walk.
+_Avoid_: "invisible item", which is `visible`, a separate test.
+
+**Node2D group** (`Node2DGroup`, `r3f/node2dGroup.ts`):
+The three group of a Node2D. Its matrix is Godot's float `Transform2D` of its parts, so `matrixWorld` turns by Godot's float cosines, animated or not.
+_Avoid_: a bare `<group>` with a Euler `rotation` for a Node2D.
+
 **Sub-order**:
 A key between a canvas item's key and the next one, for a piece the item draws as an internal child item that the scene tree does not list, such as a scrollbar or a toolbar.
 Each piece owns a slot inside its parent's, so a piece can hand out sub-orders of its own.
@@ -593,6 +602,10 @@ _Avoid_: "part", "tint shape".
 **Canvas frame** (`r3f/world2D/canvasFrame.ts`):
 The render target a 2D canvas draws into, the root's or a SubViewport's. It is y-down like Godot's, and it copies to the target bound before it with its rows reversed. It has one sample, or the `msaa_2d` count (ADR-0057). It stores sRGB numbers, or linear half floats in a linear canvas colour space, which the root's copy to the drawing buffer converts to sRGB. Under `render_target_clear_mode` NEVER it takes the bytes of the target first and draws over them.
 _Avoid_: "MSAA frame".
+
+**Canvas SDF** (`CanvasSdf`, `shaders/canvas/canvasSdf.ts`; `TemplateSdf`, `r3f/lighting2d/templateSdf.ts`):
+The signed distance from each texel of a viewport's SDF rect to the nearest LightOccluder2D or tile occluder with `sdf_collision`, which `texture_sdf` reads. A render draws it while a shown item's shader calls `texture_sdf`, and only when the occluders, their places, the view size or the SDF settings change (ADR-0116). Without it, a read gets 0.
+_Avoid_: "distance field", "occluder SDF".
 
 **Group window** (`r3f/canvasGroup/canvasGroupPass.ts`):
 The draw-order keys a CanvasGroup collects into its buffer: its run at its own `z_final`, without its own key, where its composite rect draws. A child at another `z_final` falls outside the window and draws on the canvas.

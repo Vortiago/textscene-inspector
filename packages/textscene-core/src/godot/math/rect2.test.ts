@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  rect2FromCornersInto,
   rect2Grow,
   rect2Intersection,
   rect2Intersects,
@@ -114,5 +115,29 @@ describe('rect2SetInto', () => {
   it('leaves a value that already holds unwritten', () => {
     const rect = Object.defineProperty({ x: 0, y: 1.5, w: 0, h: 0 }, 'y', { value: 1.5, writable: false });
     expect(() => rect2SetInto(rect, 0, 1.5, 0, 0)).not.toThrow();
+  });
+});
+
+describe('rect2FromCornersInto', () => {
+  it('stores each corner in float, so a rect a double puts past a touching edge only touches it', () => {
+    const item = rect2FromCornersInto(
+      { x: 0, y: 0, w: 0, h: 0 },
+      249.999995,
+      -998.000005,
+      518.000005,
+      -857.999995
+    );
+    expect(item).toEqual({ x: 250, y: -998, w: 268, h: 140 });
+    expect(rect2Intersects(item, { x: 0, y: -858, w: 600, h: 100 })).toBe(false);
+  });
+
+  it('gives a NaN corner a rect that meets nothing', () => {
+    const rect = rect2FromCornersInto({ x: 0, y: 0, w: 0, h: 0 }, NaN, 0, 10, 10);
+    expect(rect2Intersects(rect, { x: -100, y: -100, w: 200, h: 200 })).toBe(false);
+  });
+
+  it('gives an empty box an inverted rect', () => {
+    const rect = rect2FromCornersInto({ x: 0, y: 0, w: 0, h: 0 }, Infinity, Infinity, -Infinity, -Infinity);
+    expect(rect).toEqual({ x: Infinity, y: Infinity, w: -Infinity, h: -Infinity });
   });
 });

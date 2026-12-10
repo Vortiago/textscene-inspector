@@ -5,6 +5,7 @@
  */
 
 import { TemplateShadows } from './templateShadows.js';
+import { TemplateSdf } from './templateSdf.js';
 import { createContext, useContext } from 'react';
 import * as THREE from 'three';
 import type { CanvasLightDeclaration, ItemPlacement, LitItemRead, PassMeshRole } from './itemLightList.js';
@@ -97,6 +98,8 @@ export interface CanvasLighting2D {
   registerApartPlacer(ordinal: number, placer: ApartPlacer): () => void;
   /** What the canvas's template draws read of its lights, the same object for the canvas's life. */
   readonly lightRows: CanvasLightRows;
+  /** The canvas's SDF, which an item whose shader calls `texture_sdf` lists itself on. */
+  readonly sdf: TemplateSdf;
   /** Hands the pass one of light `ordinal`'s meshes, which it shows only over the lists `role` draws in. */
   registerPassMesh(mesh: THREE.Object3D, ordinal: number, role: PassMeshRole): () => void;
   /**
@@ -117,6 +120,7 @@ export const INERT_CANVAS_LIGHTING: CanvasLighting2D = {
   registerCappedItem: (_item: CappedItem) => () => {},
   registerApartPlacer: (_ordinal: number, _placer: ApartPlacer) => () => {},
   lightRows: { lights: new Map(), shadows: new TemplateShadows() },
+  sdf: new TemplateSdf(),
   registerPassMesh: (_mesh: THREE.Object3D, _ordinal: number, _role: PassMeshRole) => () => {},
   registerPassStep: (_step: LightPassStep) => () => {},
 };

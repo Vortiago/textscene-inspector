@@ -60,6 +60,26 @@ describe('parseSubViewport', () => {
     });
   });
 
+  describe('SDF settings', () => {
+    it('parses sdf_oversize and sdf_scale', () => {
+      const result = parseSubViewport(heading('SubViewport', { name: 'V' }), {
+        sdf_oversize: '3',
+        sdf_scale: '2',
+      });
+      expect([result.sdf_oversize, result.sdf_scale]).toEqual([3, 2]);
+    });
+
+    it('defaults to 120% and 50% (viewport.h:331-332)', () => {
+      const result = parseSubViewport(heading('SubViewport', { name: 'V' }), {});
+      expect([result.sdf_oversize, result.sdf_scale]).toEqual([1, 1]);
+    });
+
+    it('keeps the default for a value past the enum (error path)', () => {
+      const result = parseSubViewport(heading('SubViewport', { name: 'V' }), { sdf_scale: '3' });
+      expect(result.sdf_scale).toBe(1);
+    });
+  });
+
   describe('render-target properties', () => {
     it('parses render_target_update_mode and render_target_clear_mode', () => {
       const result = parseSubViewport(heading('SubViewport', { name: 'V' }), {

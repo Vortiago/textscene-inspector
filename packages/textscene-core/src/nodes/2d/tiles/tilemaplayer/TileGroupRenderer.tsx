@@ -17,6 +17,8 @@ import { ySortItemId, type YSortItem } from '../../../../r3f/ySortItems.js';
 import type { YSortGroupDescription } from '../../../../r3f/NodeComponentRegistry.js';
 import { useNodePath } from '../../../../r3f/contexts/NodePathContext.js';
 import { useLiveDrawnNode } from '../../../../r3f/liveNodePatches.js';
+import { useAnimatedValue } from '../../../../r3f/contexts/AnimatedValueContext.js';
+import { LayerOccluders } from './TileOccluders.js';
 
 export function TileGroupRenderer({ item, node: authored }: { item: YSortItem; node: TscnNode }): ReactNode {
   const path = useNodePath();
@@ -68,6 +70,17 @@ export function TileGroupRenderer({ item, node: authored }: { item: YSortItem; n
       }
     />
   );
+}
+
+/** The occluders of a layer whose parent's sort draws its rows, where its own component never mounts. */
+export function YSortedLayerOccluders({ node: authored }: { node: TscnNode }): ReactNode {
+  const path = useNodePath();
+  const node = useLiveDrawnNode(authored, path);
+  const props = node.properties as TileMapLayerProperties;
+  const { model, status } = useTileSetModel(props.tile_set);
+  const animatedVisible = useAnimatedValue('visible', (value) => value[0] !== 0);
+  if (!(animatedVisible ?? props.visible !== false)) return null;
+  return <LayerOccluders props={props} model={model} status={status} />;
 }
 
 /** The layer as its own rows draw it: below the group the layer's component placed. */

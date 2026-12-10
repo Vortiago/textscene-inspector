@@ -39,6 +39,6 @@ export function CanvasFrameRender({ steps }: { steps: CanvasFrameSteps }) {
     () => frame.render(gl, scene, camera, viewportTransfer(colour, isTransparent)),
     [frame, gl, scene, camera, colour, isTransparent]
   );
-  useFrame(() => runCanvasFrame(steps, scene, drawItems), OWNS_THE_RENDER);
+  useFrame(() => runCanvasFrame(gl, steps, scene, drawItems), OWNS_THE_RENDER);
   return null;
 }

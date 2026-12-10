@@ -9,6 +9,8 @@ export const RENDER_STEPS = [
   'Reflection probes',
   '2D lights',
   '2D shadow atlas',
+  '2D SDF',
+  'Canvas records',
   'Scene draw',
   'Depth prepass',
   'Normal-roughness prepass',

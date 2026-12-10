@@ -17,6 +17,7 @@ function caster(object: THREE.Object3D, overrides: Partial<ShadowCaster> = {}): 
     cullMode: OccluderPolygon2DCullMode.DISABLED,
     occluderLightMask: 1,
     object,
+    sdf: null,
     ...overrides,
   };
 }

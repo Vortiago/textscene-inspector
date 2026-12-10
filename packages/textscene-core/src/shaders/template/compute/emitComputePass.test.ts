@@ -44,4 +44,13 @@ describe('emitComputePass', () => {
     const { draw } = downsampler();
     expect(generatedMaterialProgram(draw.mesh.material).vertex).not.toMatch(/\bin vec3 position;/);
   });
+
+  it("reads an integer image through an isampler2D, as the canvas SDF's jump flood does", () => {
+    const [pass] = computePasses(ownTemplateStage('canvas_sdf.glsl', 'compute', '\n#define MODE_PROCESS\n'));
+    const draw = emitComputePass(pass!);
+    const shader = generatedFragmentShader(
+      (draw.mesh.material as unknown as { fragmentNode: Node }).fragmentNode
+    );
+    expect(shader).toContain('uniform isampler2D');
+  });
 });

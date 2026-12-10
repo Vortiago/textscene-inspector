@@ -8,7 +8,8 @@ import { useMemo, type ReactNode } from 'react';
 import type { TscnNode } from '../parser/types.js';
 import { CanvasParentProvider, useHandedDownAlong } from './canvasItemPass/inheritedCanvasState.js';
 import { useSceneResources } from './SceneResourcesContext.js';
-import { node2dGroupPropsOf, node2dGroupSpread, threeMatrixFromTransform2D } from './node2dTransform.js';
+import { node2dGroupPropsOf, threeMatrixFromTransform2D } from './node2dTransform.js';
+import { Node2DGroup } from './node2dGroup.js';
 import type { Node2DLocalTransform } from '../nodes/base/node2d/types.js';
 import { canvasItemFieldsOf } from './canvasItemPass/canvasItemFields.js';
 import {
@@ -20,6 +21,7 @@ import { CanvasSpaceProvider, useCanvasSpace } from './canvasRootScope.js';
 import { joinPath } from '../utils/nodePath.js';
 import { pathsAlong, useLiveDrawnChain } from './liveNodePatches.js';
 import { useCanvasItemVisible } from './canvasItemVisible.js';
+import { FixedMatrixGroup } from './fixedMatrix';
 import {
   useControlTransform,
   useControlTransformsUnder,
@@ -133,17 +135,17 @@ function LiftedGroup({
   if (matrix) {
     return (
       // paint-order-safe: as the group below, it wraps the item's own group.
-      <group matrix={matrix} matrixAutoUpdate={false} visible={visible}>
+      <FixedMatrixGroup matrix={matrix} visible={visible}>
         {children}
-      </group>
+      </FixedMatrixGroup>
     );
   }
   return (
     // paint-order-safe: a lifted ancestor's restored transform, which wraps the
     // item's own group rather than sitting inside it.
-    <group {...node2dGroupSpread(group)} visible={visible}>
+    <Node2DGroup {...group} visible={visible}>
       {children}
-    </group>
+    </Node2DGroup>
   );
 }
 

@@ -36,6 +36,7 @@ import { COMPUTE_COLOR, COMPUTE_ENTRY, computeColorName } from './passNames.js';
 import { writerTableGlobals } from './writerTiles.js';
 import { ENTRY_WRITERS } from './entryFills.js';
 import { soleStoringLocal } from './storingLocal.js';
+import { withNormalizedStores } from './normalizedStores.js';
 import { storesRunTogether } from './storesTogether.js';
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
 import { mostStores, scatterMain } from './scatterPasses.js';
@@ -103,7 +104,10 @@ export function computePasses(template: TemplateStageNode): ComputePass[] {
   if (template.stage !== 'compute')
     throw new Error(`expected a compute stage, got a ${template.stage} stage`);
   const stage = withImageLoadsSampled(withFlatSharedArrays(withGroupCallsInlined(template)));
-  const source = withConstantTextureIndices(stage, withLevelZeroReads(mainOf(stage)));
+  const source = withNormalizedStores(
+    stage,
+    withConstantTextureIndices(stage, withLevelZeroReads(mainOf(stage)))
+  );
   const groupSize = groupSizeOf(stage);
   const buffer = writtenBuffer(stage);
   if (buffer) {
@@ -363,7 +367,7 @@ function storingWhere(main: FunctionNode, rewrite: StoreRewrite): FunctionNode {
   const position = main.position;
   const stored = variable(new FreshNames(main).next('stored'), 'bool', position);
   const keep = (value: Expression, color = COMPUTE_COLOR) => [
-    assign(variable(color, 'vec4', position), value),
+    assign(variable(color, 'vec4', position), asColor(value)),
     assign(stored, boolean(true, position)),
   ];
   const rewritten = rewriteFunction(main, (statement) => rewrite(statement, keep));
@@ -375,6 +379,10 @@ function storingWhere(main: FunctionNode, rewrite: StoreRewrite): FunctionNode {
   ];
   return { ...rewritten, body: { ...rewritten.body, statements } };
 }
+
+/** An integer store as `vec4`: exact below 2^24, and the integer target's output converts it back. */
+const asColor = (value: Expression): Expression =>
+  value.type === 'vec4' ? value : constructed('vec4', [value], value.position);
 
 /** The fill of `array`: an entry's fragment runs one group up to the barrier and keeps its write. */
 function fillMain(

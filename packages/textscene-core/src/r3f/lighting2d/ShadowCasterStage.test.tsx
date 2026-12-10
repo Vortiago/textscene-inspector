@@ -28,7 +28,7 @@ function Probe({
   cullMode?: OccluderCullMode;
   occluderLightMask?: number;
 }) {
-  useShadowCaster({ edges, cullMode, occluderLightMask, object });
+  useShadowCaster({ edges, cullMode, occluderLightMask, object, sdf: null });
   seen.push(useLightShadowCasters(true, 1));
   return null;
 }
