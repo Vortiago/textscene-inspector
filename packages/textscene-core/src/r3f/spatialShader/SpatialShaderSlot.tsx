@@ -94,7 +94,8 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
     shader,
     resource: material,
     options: surfaceOptions,
-    isShareable: values === undefined && lightmap === null && instanceUniforms === null,
+    // Each draw writes its own instance uniform row (`forwardTemplate.ts`), so instances share a material.
+    isShareable: values === undefined && lightmap === null,
   });
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;

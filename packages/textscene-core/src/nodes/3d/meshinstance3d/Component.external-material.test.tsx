@@ -231,3 +231,26 @@ albedo_texture = ExtResource("1_tex")
     expect(albedoHex(mesh.material as THREE.Material)).toBe(MAGENTA_HEX);
   });
 });
+
+describe('MeshInstance3D surfaces of one material resource', () => {
+  it('share one material, as Godot draws every instance of a resource with one shader', async () => {
+    const fake = createFakeResourceLoader();
+    fake.resources.seed(EXTERNAL_PATH, parseTresFile(materialTres('Color(0, 0, 1, 1)')));
+    const override = { surfaceMaterialOverrides: new Map([[0, 'ExtResource("1_ext")']]) };
+    const renderer = await ReactThreeTestRenderer.create(
+      <ResourceLoaderProvider loader={fake.loader}>
+        <SceneResourcesProvider internalResources={INTERNALS} externalResources={EXTERNALS}>
+          <MeshInstance3D node={{ ...makeNode(override), name: 'A' }} />
+          <MeshInstance3D node={{ ...makeNode(override), name: 'B' }} />
+        </SceneResourcesProvider>
+      </ResourceLoaderProvider>
+    );
+    await settleLoads();
+    const drawn = new Set<THREE.Material>();
+    renderer.scene.instance.traverse((object) => {
+      if (object instanceof THREE.Mesh && !Array.isArray(object.material) && object.material.visible)
+        drawn.add(object.material);
+    });
+    expect(drawn.size).toBe(1);
+  });
+});
