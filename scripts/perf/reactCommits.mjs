@@ -36,9 +36,11 @@ function installCounter() {
   requestAnimationFrame(countFrame);
 }
 
-/** The commits and frames counted since the page loaded. */
+/** The commits and frames counted so far, read at a frame's start so a window holds whole frames. */
 export async function readReactCommits(page) {
-  const counts = await page.evaluate(() => ({ ...window.textsceneReactCommits }));
+  const counts = await page.evaluate(
+    () => new Promise((read) => requestAnimationFrame(() => read({ ...window.textsceneReactCommits })))
+  );
   if (!counts.fiberRenderers)
     throw new Error('expected the commit counter to see a fiber renderer, got none');
   return counts;
