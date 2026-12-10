@@ -9,6 +9,7 @@ export {
   attributesObject,
   attributesVariant,
   bakeSkyRadiance,
+  baseMaterialSurface,
   beforeEachDraw,
   bindCanvasLightsEachDraw,
   bindRadiance,
@@ -51,6 +52,7 @@ export {
   ParticleProcess,
   PlaybackShaderTime,
   pointLightRow,
+  PostProcess,
   polygonCommand,
   polygonConstants,
   positionalShadowAtlasColour,
@@ -98,6 +100,7 @@ export type {
   BackBuffers,
   BackBufferTextures,
   BakedSkyRadiance,
+  BaseMaterialSurface,
   CanvasDraw,
   CanvasFrame,
   CanvasItemDraw,
@@ -115,6 +118,7 @@ export type {
   CanvasTextureState,
   CanvasVariant,
   CanvasVertexArrays,
+  ColorCorrection,
   DepthPrepass,
   DepthPrepassOptions,
   DirectionalLight,
@@ -135,6 +139,7 @@ export type {
   LightShadowRow,
   LightsFrameOf,
   LiveTexture,
+  MaterialClass,
   NinePatchAxisMode,
   NodeOutput,
   PairedLights,
@@ -148,6 +153,10 @@ export type {
   PositionalLight,
   PositionalShadowLight,
   PositionalShadowProperties,
+  PostProcessAutoExposure,
+  PostProcessDof,
+  PostProcessGlow,
+  PostProcessSettings,
   RadianceLayers,
   RendererShaderOptions,
   RenderingMethod,
@@ -201,3 +210,5 @@ export type { SdfSettings } from '@textscene/core/godot';
 export { textToVariant } from '@textscene/core/godot/variantReader';
 // A canvas item with no material draws with Godot's default shader, and `TIME` rolls over at Godot's default.
 export { DEFAULT_CANVAS_SHADER, DEFAULT_TIME_ROLLOVER_SECONDS } from '@textscene/core/godot';
+// Godot's tone map takes the environment's `tonemap_mode` and the parameters Godot derives from it.
+export { ToneMapper, toneMapperParams } from '@textscene/core/godot';

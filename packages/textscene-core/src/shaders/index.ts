@@ -60,6 +60,16 @@ export {
   type TranspiledSpatial,
 } from './spatial/transpileSpatial.js';
 export { followWithAddedPasses } from './spatial/compatibility/addedPassDraw.js';
+export { baseMaterialSurface, type BaseMaterialSurface } from './material/baseMaterialShader.js';
+export type { MaterialClass } from './material/materialProperties.js';
+export {
+  PostProcess,
+  type ColorCorrection,
+  type PostProcessAutoExposure,
+  type PostProcessDof,
+  type PostProcessGlow,
+  type PostProcessSettings,
+} from './effects/postProcess.js';
 export {
   CANVAS_VARIANTS,
   specialiseCanvasDraw,
