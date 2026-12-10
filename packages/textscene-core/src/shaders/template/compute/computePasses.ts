@@ -27,6 +27,7 @@ import {
   glslCall,
   imageOf,
   isStore,
+  lane,
   scalar,
 } from './computeCalls.js';
 import { directStoreOf, movedByOffset } from './directStores.js';
@@ -39,7 +40,7 @@ import { soleStoringLocal } from './storingLocal.js';
 import { withNormalizedStores } from './normalizedStores.js';
 import { storesRunTogether } from './storesTogether.js';
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
-import { mostStores, scatterMain } from './scatterPasses.js';
+import { COMPUTE_LAYER, mostStores, scatterMain } from './scatterPasses.js';
 import { withBarrierLoopsUnrolled } from './barrierLoops.js';
 import { withReadOnlyImagesSampled, withStoredImageLoadsSampled } from './loadedImages.js';
 import { groupTileMains, needsGroupTiles, tileImageName, type TileTarget } from './groupTiles.js';
@@ -77,6 +78,11 @@ export interface ImageTarget {
   readonly layers?: readonly number[];
   /** Whether a draw per layer stores the whole image, the layer drawn giving the invocation's `z`. */
   readonly isEachLayer?: boolean;
+  /**
+   * Whether each invocation stores down its column, so the layer drawn keeps the store whose address
+   * names it, and the invocation's `z` is 0.
+   */
+  readonly isLayerOfStore?: boolean;
 }
 
 /** A point per invocation, or per group where only the invocation `local` of a group can store. */
@@ -119,7 +125,7 @@ export function computePasses(template: TemplateStageNode): ComputePass[] {
   if (hasTexelImages(source)) return [{ ...texelPass(stage, source), groupSize }];
   const lowered = lowerFunction(withBarrierLoopsUnrolled(source));
   const sums = summedMembersOf(lowered).flatMap((member) =>
-    storingPasses(stage, sumMain(lowered, member), groupSize, 1)
+    storingPasses(stage, sumMain(lowered, member), groupSize, () => 1)
   );
   if (sums.length > 0 && mostStores(source.body) === 0) return sums;
   const main = withoutAdds(lowered);
@@ -135,15 +141,18 @@ export function computePasses(template: TemplateStageNode): ComputePass[] {
     body: withSharedReads(withoutSharedWrites(withoutBarriers(main.body), arrays), arrays),
   };
   const usedStage = withDeclarations(stage, sharedTextureGlobals(arrays, main.position));
-  return [...fills, ...storingPasses(usedStage, used, groupSize, mostStores(source.body)), ...sums];
+  return [...fills, ...storingPasses(usedStage, used, groupSize, () => mostStores(source.body)), ...sums];
 }
 
-/** The passes of the stage's images: a fragment per texel when each store is the invocation's own. */
+/**
+ * The passes of the stage's images: a fragment per texel when each store is the invocation's own. A
+ * scatter draws a pass per store `storeCount` counts, which a direct pass never asks.
+ */
 function storingPasses(
   stage: TemplateStageNode,
   main: FunctionNode,
   groupSize: readonly [number, number, number],
-  storeCount: number
+  storeCount: () => number
 ): ComputePass[] {
   const stores = [...everyStatement(main.body)].filter(isStore);
   if (stores.length === 0) throw new Error('expected an imageStore in the compute stage, found none');
@@ -151,7 +160,7 @@ function storingPasses(
   const direct = directImages(stores, main);
   return direct
     ? directPasses(stage, main, direct, groupSize)
-    : scatterPasses(stage, main, images, groupSize, storeCount);
+    : scatterPasses(stage, main, images, groupSize, storeCount());
 }
 
 /** A direct pass's image and layer, with the offset of every store into them from the invocation's texel. */
@@ -172,7 +181,11 @@ function directImages(stores: readonly CallNode[], main: FunctionNode): DirectIm
     if (held && !isSameOffset(held.offset, direct.offset)) return undefined;
     const layer = direct.layer === undefined ? {} : { layer: direct.layer };
     const eachLayer = direct.isEachLayer ? { isEachLayer: true } : {};
-    images.set(key, { target: { kind: 'image', name, ...layer, ...eachLayer }, offset: direct.offset });
+    const ofStore = direct.isLayerOfStore ? { isLayerOfStore: true } : {};
+    images.set(key, {
+      target: { kind: 'image', name, ...layer, ...eachLayer, ...ofStore },
+      offset: direct.offset,
+    });
   }
   return withLayersTogether([...images.values()], stores, main);
 }
@@ -227,7 +240,9 @@ function groupTilePasses(
   return Array.from({ length: phases }, (_, phase) => [
     ...storing
       .filter((stores) => stores.phase === phase)
-      .flatMap(({ main: stores }) => storingPasses(tiledStage, stores, groupSize, mostStores(stores.body))),
+      .flatMap(({ main: stores }) =>
+        storingPasses(tiledStage, stores, groupSize, () => mostStores(stores.body))
+      ),
     ...fillPasses.filter(({ target }) => target.kind === 'tile' && target.phase === phase),
   ]).flat();
 }
@@ -339,13 +354,25 @@ function groupSizeOf(stage: TemplateStageNode): [number, number, number] {
 }
 
 /** `main` keeping a store into `image`'s layer in `compute_color`, discarding where none ran. */
-function storingInto(main: FunctionNode, { name, layer, layers }: Omit<ImageTarget, 'kind'>): FunctionNode {
+function storingInto(
+  main: FunctionNode,
+  { name, layer, layers, isLayerOfStore }: Omit<ImageTarget, 'kind'>
+): FunctionNode {
   return storingWhere(main, (statement, keep) => {
     if (!isStore(statement) || imageOf(statement) !== name) return isStore(statement) ? [] : statement;
+    if (isLayerOfStore) return keptInDrawnLayer(statement, keep);
     const stored = directStoreOf(statement.operands[1]!, main)?.layer;
     if (layers) return keep(statement.operands[2]!, computeColorName(layers.indexOf(stored!)));
     return layer === undefined || stored === layer ? keep(statement.operands[2]!) : [];
   });
+}
+
+/** A store down a column, kept where its address names the layer drawn. */
+function keptInDrawnLayer(store: CallNode, keep: (value: Expression) => Statement[]): Statement {
+  const [, address, value] = store.operands as [Expression, Expression, Expression];
+  const at = store.position;
+  const layer = variable(COMPUTE_LAYER, 'int', at);
+  return ifStatement(operator('OP_EQUAL', [lane(address, 'z'), layer], at), keep(value), at);
 }
 
 /** A writer fill's `main` with its `k`th store into `image` left in colour `k`, and other stores gone. */

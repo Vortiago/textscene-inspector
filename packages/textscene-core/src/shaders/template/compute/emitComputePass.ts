@@ -79,9 +79,16 @@ export function emitComputePass(
   const groups = resources.uniforms.plain('gl_NumWorkGroups', 'uvec3') as Node;
   const colors = writerColors(target);
   const layer = target.kind === 'image' && target.isEachLayer ? uniform(0, 'int') : undefined;
+  const invocationLayer = target.kind === 'image' && target.isLayerOfStore ? undefined : layer;
+  const layerInput: [string, Node][] = layer ? [[COMPUTE_LAYER, layer as unknown as Node]] : [];
   const stage = emitTemplateStage(
     pass.stage,
-    new Map([...inputs, ...invocationIds(pass.groupSize, layer), ['gl_NumWorkGroups', groups]]),
+    new Map([
+      ...inputs,
+      ...invocationIds(pass.groupSize, invocationLayer),
+      ['gl_NumWorkGroups', groups],
+      ...layerInput,
+    ]),
     { name: COMPUTE_COLOR, type: 'vec4', beside: colors.map(({ written }) => written) },
     resources
   );

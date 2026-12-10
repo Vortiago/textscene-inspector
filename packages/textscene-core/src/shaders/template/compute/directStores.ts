@@ -18,6 +18,8 @@ export interface DirectStore {
   readonly layer?: number;
   /** Whether the store is at the invocation's voxel, so a draw per layer covers the image. */
   readonly isEachLayer?: boolean;
+  /** Whether the store is down the invocation's column, in the layer its own `z` names. */
+  readonly isLayerOfStore?: boolean;
 }
 
 /** `address` as the invocation's texel: alone, in a constant layer, or plus an invocation-free offset. */
@@ -27,6 +29,7 @@ export function directStoreOf(address: Expression, main: FunctionNode): DirectSt
   if (isInvocationVoxel(address, reading)) return { isEachLayer: true };
   const layer = layerOf(address, reading);
   if (layer !== undefined) return { layer };
+  if (isInvocationColumn(address, reading)) return { isEachLayer: true, isLayerOfStore: true };
   if (address.kind !== 'operator' || address.op !== 'OP_ADD') return undefined;
   const [left, right] = address.operands as [Expression, Expression];
   if (isInvocationTexel(left, reading) && isUniform(right, main)) return { offset: right };
@@ -61,6 +64,30 @@ function isInvocationVoxel(address: Expression, reading: StoreReading): boolean 
   const [value] = address.operands as [Expression];
   const id = value.kind === 'member' && value.name === 'xyz' ? value.owner : value;
   return id.kind === 'variable' && id.name === 'gl_GlobalInvocationID';
+}
+
+/**
+ * `ivec3(texel, z)` at the invocation's texel, through locals and sums with `ivec3(0, 0, z)`. The
+ * integration of volumetric_fog_process.glsl:707-727 stores each layer of a column so.
+ */
+function isInvocationColumn(address: Expression, reading: StoreReading): boolean {
+  if (address.type !== 'ivec3') return false;
+  if (address.kind === 'variable') return valueOf(address.name, reading, isInvocationColumn);
+  if (address.kind === 'operator' && address.op === 'OP_ADD') {
+    const [left, right] = address.operands as [Expression, Expression];
+    return (
+      (isInvocationColumn(left, reading) && isDepthOnly(right)) ||
+      (isDepthOnly(left) && isInvocationColumn(right, reading))
+    );
+  }
+  if (address.kind !== 'operator' || address.op !== 'OP_CONSTRUCT') return false;
+  return isTexelOf(address.operands.slice(0, -1), reading);
+}
+
+/** `ivec3(0, 0, z)`, which moves an address down its column alone. */
+function isDepthOnly(value: Expression): boolean {
+  if (value.kind !== 'operator' || value.op !== 'OP_CONSTRUCT' || value.operands.length !== 3) return false;
+  return value.operands.slice(0, 2).every((lane) => constantScalar(lane, () => undefined) === 0);
 }
 
 /** The constant `n` of `ivec3(texel, n)` or `ivec3(texel.x, texel.y, n)` at the invocation's texel. */

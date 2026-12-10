@@ -200,6 +200,17 @@ describe('computePasses', () => {
     ]);
   });
 
+  it("draws a loop's stores down the invocation's column as a fragment of each layer, as the fog's integration", () => {
+    const stage = stageOf(
+      'ivec3 pos = ivec3(gl_GlobalInvocationID.xy, 0);\nvec4 sum = vec4(0.0);\nfor (int i = 0; i < 4; i++) {\n\tivec3 at = pos + ivec3(0, 0, i);\n\tsum += vec4(1.0);\n\timageStore(volume, at, sum);\n}',
+      'layout(rgba16f) uniform restrict writeonly image3D volume;'
+    );
+    const [pass, ...rest] = computePasses(stage);
+    expect(rest).toEqual([]);
+    expect(pass!.target).toEqual({ kind: 'image', name: 'volume', isEachLayer: true, isLayerOfStore: true });
+    expect(mainText(pass!.stage)).toContain('compute_layer');
+  });
+
   it('scatters a store into a layer the invocation computes, keeping the points of the layer drawn', () => {
     const stage = stageOf(
       'ivec2 pos = ivec2(gl_GlobalInvocationID.xy);\nimageStore(depths, ivec3(pos / 2, int(pos.x % 2)), vec4(1.0));',
