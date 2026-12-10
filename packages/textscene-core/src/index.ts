@@ -13,4 +13,4 @@ export { parseTscnContent } from './r3f/index';
 export { ResourceLoader } from './resources/ResourceLoader';
 
 export { recordFrames } from './r3f/frameProfile/frameProfile';
-export { readEffectStages, type EffectStage } from './shaders/effects/effectStages';
+export { readEffectStages } from './shaders/effects/effectStages';
