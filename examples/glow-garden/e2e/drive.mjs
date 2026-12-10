@@ -54,8 +54,9 @@ export async function walkTo(page, target) {
   const { level } = await gameState(page);
   await letGoOnLevelSwitch(page, level);
   for (let step = 0; step < 300; step++) {
-    const { keeper, level: now } = await gameState(page);
-    if (now !== level) return;
+    // The game names the old level until a switch ends, so a press sent mid-switch would land in the new one.
+    const { keeper, level: now, isSwitching } = await gameState(page);
+    if (now !== level || isSwitching) return;
     const dx = target.x - keeper.x;
     const dy = target.y - keeper.y;
     if (Math.hypot(dx, dy) < 4) return;
