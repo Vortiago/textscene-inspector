@@ -110,9 +110,5 @@ export const FIXTURE_LOADING_TESTID = 'fixture-loading';
 // Ceiling for that wait: the largest budget demo loads in tens of seconds under software GL.
 export const SCENE_LOAD_WAIT_MS = 180000;
 
-/**
- * Both harnesses capture scene simulation at load. Godot pauses its SceneTree before
- * instantiation. AnimatedTexture follows rendering time, so fixtures pause playback or
- * let a one-shot finish. A non-zero value requires a shared simulation clock.
- */
+// Capture at SceneTree load. AnimatedTexture fixtures pause rendering-time playback or finish a one-shot.
 export const SETTLE_SIM_SECONDS = 0;
