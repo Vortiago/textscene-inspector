@@ -109,6 +109,10 @@ describe('parseArgs', () => {
     );
   });
 
+  it("takes settle as the previewer's settled instant", () => {
+    expect(parseArgs(['a.tscn', '--particles', 'settle']).particles).toBe('settle');
+  });
+
   it('rejects a lit surface form the previewer does not know (error path)', () => {
     expect(() => parseArgs(['a.tscn', '--lit-surface', 'node'])).toThrow(
       '--lit-surface takes one of nodes, got "node"'
