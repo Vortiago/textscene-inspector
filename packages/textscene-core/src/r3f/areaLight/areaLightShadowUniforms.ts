@@ -10,10 +10,10 @@ import { isAreaShadowLight } from '../../shaders/shadows/positional/atlasAreaSha
 import { LightUniformArrays, type LightArrays } from '../shaderPatch/lightUniformArrays.js';
 import { writeVec4 } from '../writeVec4.js';
 
-export const AREA_LIGHT_SHADOW_MATRICES = 'rectAreaLightShadowMatrices';
-export const AREA_LIGHT_SHADOW_RECTS = 'rectAreaLightShadowRects';
-export const AREA_LIGHT_SHADOWS = 'rectAreaLightShadows';
-export const AREA_LIGHT_SOFT_SHADOW_RADII = 'rectAreaLightSoftShadowRadii';
+const AREA_LIGHT_SHADOW_MATRICES = 'rectAreaLightShadowMatrices';
+const AREA_LIGHT_SHADOW_RECTS = 'rectAreaLightShadowRects';
+const AREA_LIGHT_SHADOWS = 'rectAreaLightShadows';
+const AREA_LIGHT_SOFT_SHADOW_RADII = 'rectAreaLightSoftShadowRadii';
 type AreaLightShadowUniform =
   | typeof AREA_LIGHT_SHADOW_MATRICES
   | typeof AREA_LIGHT_SHADOW_RECTS
@@ -27,11 +27,6 @@ const arrays = new LightUniformArrays({
   [AREA_LIGHT_SHADOWS]: 4,
   [AREA_LIGHT_SOFT_SHADOW_RADII]: 1,
 });
-
-/** Gives the arrays to every built-in lit material. */
-export function installAreaLightShadowUniforms(): void {
-  arrays.install();
-}
 
 const scratchMatrix = new THREE.Matrix4();
 const scratchRect = new THREE.Vector4();

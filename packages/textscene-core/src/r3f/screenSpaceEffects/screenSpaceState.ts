@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
 import { installedOr } from '../../shaders/uniforms/litUniform.js';
 
-export const SCREEN_SPACE_UNIFORM = {
+const SCREEN_SPACE_UNIFORM = {
   bestFitNormals: 'godotBestFitNormals',
   state: 'godotScreenSpaceState',
 } as const;
@@ -17,7 +17,7 @@ export const SCREEN_SPACE_UNIFORM = {
 export const bestFitNormalsSlot = installedSlot(SCREEN_SPACE_UNIFORM.bestFitNormals, THREE.Texture);
 
 /** The `vec4`s of {@link screenSpaceState}, which the GLSL declares as an array. */
-export const SCREEN_SPACE_STATE_VECTORS = 2;
+const SCREEN_SPACE_STATE_VECTORS = 2;
 
 /**
  * Written only by `SceneScreenSpaceEffects` and the prepass. A typed array, which `cloneUniforms`
@@ -39,23 +39,3 @@ export const SCREEN_SPACE_STATE = {
   drawsSpecular: 5,
   scatteringStrength: 6,
 } as const;
-
-/** The GLSL read of each component of the vector uniform `uniform`, by the component's index. */
-export function componentReads<Name extends string>(
-  uniform: string,
-  indices: Readonly<Record<Name, number>>
-): Record<Name, string> {
-  const entries = Object.entries<number>(indices).map(([name, index]) => [
-    name,
-    `${uniform}.${'xyzw'[index]}`,
-  ]);
-  return Object.fromEntries(entries) as Record<Name, string>;
-}
-
-/** The GLSL read of each component of {@link screenSpaceState}, four to each `vec4` of the array. */
-export const SCREEN_SPACE_READ = Object.fromEntries(
-  Object.entries<number>(SCREEN_SPACE_STATE).map(([name, index]) => [
-    name,
-    `${SCREEN_SPACE_UNIFORM.state}[ ${index >> 2} ].${'xyzw'[index & 3]}`,
-  ])
-) as Record<keyof typeof SCREEN_SPACE_STATE, string>;

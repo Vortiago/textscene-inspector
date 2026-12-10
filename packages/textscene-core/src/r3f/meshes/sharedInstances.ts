@@ -6,11 +6,9 @@
 
 import { useLayoutEffect } from 'react';
 import * as THREE from 'three';
-import type { ListedPlacement, ListedSurface } from '../materials/godotPoint';
-import { geometryPrimitive, type SurfacePrimitive } from '../../resources/meshes/godotSurface';
 
 /** The attribute that holds each place's matrix, the name three's instanced programs read. */
-export const INSTANCE_MATRIX_ATTRIBUTE = 'instanceMatrix';
+const INSTANCE_MATRIX_ATTRIBUTE = 'instanceMatrix';
 
 /** The attribute that holds each place's custom data, Godot's `INSTANCE_CUSTOM`. */
 export const INSTANCE_CUSTOM_ATTRIBUTE = 'instanceCustom';
@@ -78,20 +76,6 @@ export function useSharedInstances(geometry: THREE.BufferGeometry, source: THREE
     share(geometry, source);
     return () => releaseSharedInstances(geometry, source);
   }, [geometry, source]);
-}
-
-/** The `SurfaceMaterialSlot` props that say where a surface of `primitive` sits. None for triangles. */
-export function listedSlot(
-  primitive: SurfacePrimitive,
-  placement: ListedPlacement
-): { listed?: ListedSurface } {
-  return primitive === 'triangles' ? {} : { listed: { primitive, placement } };
-}
-
-/** The slot props for `geometry`'s points or lines, at instances when `sharedInstances` built it. */
-export function listedSlotOf(geometry: THREE.BufferGeometry): { listed?: ListedSurface } {
-  const isInstanced = (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry;
-  return listedSlot(geometryPrimitive(geometry), isInstanced ? 'instances' : 'mesh');
 }
 
 /**

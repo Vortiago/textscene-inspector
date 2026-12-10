@@ -40,7 +40,7 @@ export interface WalkedPass {
 }
 
 /** A pass that holds a material: every pass after the starting one. */
-export type LinkPass = WalkedPass & { source: ScopedReference };
+type LinkPass = WalkedPass & { source: ScopedReference };
 
 /** What the load of a pass gave its adapter. */
 export interface LoadedPass {
@@ -67,7 +67,7 @@ interface PassStep {
  *
  * @canonical What a next_pass chain walk reads of a loaded pass
  */
-export function loadedPassOf(material: StandardMaterial | null): LoadedPass | null {
+function loadedPassOf(material: StandardMaterial | null): LoadedPass | null {
   if (!material) return null;
   return { readsStencil: material.data.readsStencil, nextSource: material.nextPass ?? undefined };
 }

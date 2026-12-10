@@ -22,12 +22,6 @@ const DRAW_STEP = 1 / 1024;
 const SURFACE_DRAW_SPAN = 32;
 
 /**
- * The ordinal of an overlay whose mount cannot count the chains it follows: past every chain a
- * surface may hold, and inside the surface's span.
- */
-export const OVERLAY_ORDINAL_PAST_CHAINS = SURFACE_DRAW_SPAN / 2;
-
-/**
  * The `renderOrder` of an extra draw outside the alpha pass: the surface's own draw is ordinal 0,
  * each resolved `next_pass` link takes its index, a link that reads the stencil leaves a gap, and
  * the overlay draws one past the greatest ordinal a chain reached. Its draw also takes `orderByPass`.

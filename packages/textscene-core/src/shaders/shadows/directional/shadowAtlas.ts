@@ -14,10 +14,7 @@ import { installedUniformValue } from '../../uniforms/litUniform.js';
 import type { StoredDepthRead } from '../../spatial/shadowAtlasDepth.js';
 
 /** The uniform every lit material samples the atlas through. */
-export const DIRECTIONAL_SHADOW_ATLAS_UNIFORM = 'directionalShadowAtlas';
-
-/** The uniform every lit material reads the atlas's raw depth through, from its colour. */
-export const DIRECTIONAL_SHADOW_ATLAS_COLOUR_UNIFORM = 'directionalShadowAtlasColour';
+const DIRECTIONAL_SHADOW_ATLAS_UNIFORM = 'directionalShadowAtlas';
 
 /** The atlas in Godot's default depth bits, which the raw depth in its colour also holds. */
 function createAtlas(): THREE.WebGLRenderTarget {

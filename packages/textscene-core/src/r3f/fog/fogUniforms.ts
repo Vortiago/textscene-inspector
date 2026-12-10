@@ -27,7 +27,7 @@ class FogVolumeTexture extends sharedTexture(THREE.Data3DTexture) {
 }
 
 /** Each uniform's name in the GLSL, which `fogChunks.ts` declares. */
-export const FOG_UNIFORM = {
+const FOG_UNIFORM = {
   volume: 'volumetricFogVolume',
   volumeLookup: 'volumetricFogLookup',
   viewport: 'fogViewport',
@@ -72,10 +72,3 @@ export const fogUniforms = {
   /** Each sun's colour times its energy as the sky reads it, zero where the sky skips it. */
   sunSkyColors: installed('sunSkyColors', vec4Array),
 };
-
-/** The uniforms a shader that includes `GODOT_FOG_PARS_CHUNK` reads, one record per material. */
-export function fogUniformRecord(): Record<string, THREE.IUniform> {
-  return Object.fromEntries(
-    Object.entries(FOG_UNIFORM).map(([key, name]) => [name, { value: fogUniforms[key as FogUniformKey] }])
-  );
-}

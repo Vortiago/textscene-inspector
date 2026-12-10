@@ -10,7 +10,7 @@ import {
   SKY_ROUGHNESS_LAYERS_DEFAULT,
 } from '../../godot/rendering/environment/skyReflection.js';
 
-export const SKY_RADIANCE_UNIFORMS = {
+const SKY_RADIANCE_UNIFORMS = {
   /** The layer array every reader samples. */
   layers: 'godotSkyLayers',
   /** The two-element `vec4` array of the shown sky's share of the ambient and its layout. */

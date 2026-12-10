@@ -6,7 +6,7 @@
 
 import type * as THREE from 'three';
 import type { AlphaCutSurface } from '../godotAlphaCut';
-import { surfaceAlphaProps, type SurfaceAlphaProps, type SurfaceAlphaSource } from './surfaceAlphaPatch';
+import { surfaceAlphaProps } from './surfaceAlphaPatch';
 import {
   DRAWN_OPAQUE_PREPASS,
   FADED_OPAQUE_PREPASS,
@@ -31,33 +31,12 @@ interface SurfaceAlpha {
   depthWrite: boolean;
 }
 
-/** A surface's alpha state in one pass, and what its blend then needs. */
-export type PassAlpha = SurfaceAlpha & SurfaceAlphaProps;
-
 /** A surface's alpha state, with its depth write once its geometry instance moves it to the alpha pass. */
 export interface AlphaPassSurface extends SurfaceAlpha {
   /** Its depth write in the alpha pass, which also skips the depth prepass. */
   alphaPassDepthWrite: boolean;
   /** Its blend mode, which the fade leaves as it is. Omitted is MIX. */
   blending?: THREE.Blending;
-}
-
-/**
- * The surface's alpha state in each pass, and the props its blend then needs. The alpha-pass
- * `opacity` is the unfaded one: the cull multiplies the fade alpha in, as Godot's shader starts
- * ALPHA from it, which also lowers what a cut keeps.
- */
-export function surfaceFadeVariants(
-  source: SurfaceAlphaSource,
-  surface: AlphaPassSurface
-): FadeVariants<PassAlpha> {
-  const { opacity, blending } = surface;
-  const unfaded = { opacity, transparent: surface.transparent, depthWrite: surface.depthWrite };
-  const alphaPass = { opacity, transparent: true, depthWrite: surface.alphaPassDepthWrite };
-  return {
-    unfaded: { ...unfaded, ...surfaceAlphaProps(source, { ...unfaded, blending }) },
-    alphaPass: { ...alphaPass, ...surfaceAlphaProps(source, { ...alphaPass, blending }) },
-  };
 }
 
 /**

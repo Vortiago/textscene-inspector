@@ -254,16 +254,6 @@ function recordsAlphaAntialiasing(userData: unknown): boolean {
   return typeof userData === 'object' && userData !== null && alphaAntialiasingOf({ userData }) !== null;
 }
 
-/** The injection that defines `define` in the fragment shader, its cache key the define's name. */
-export function defining(define: string): ProgramInjection {
-  return {
-    cacheKey: define.toLowerCase(),
-    onBeforeCompile(shader) {
-      shader.fragmentShader = `#define ${define}\n${shader.fragmentShader}`;
-    },
-  };
-}
-
 /**
  * One injection that applies each present part in order, or none when no part is present. One
  * part passes straight through, so `useSurfaceLighting`'s memo still reaches the material.

@@ -6,7 +6,7 @@ import { Transparency } from './transparency.js';
 import type { EnumValue } from '../../classdb/enumNames.js';
 
 /** The arguments of `BaseMaterial3D::get_material_for_2d` (`material.cpp:3021`). */
-export interface MaterialFor2dFlags {
+interface MaterialFor2dFlags {
   readonly shaded: boolean;
   readonly transparency: EnumValue<typeof Transparency>;
   readonly doubleSided: boolean;

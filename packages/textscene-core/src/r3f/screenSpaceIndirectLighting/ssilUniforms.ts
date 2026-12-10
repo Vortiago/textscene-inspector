@@ -3,7 +3,7 @@ import { showInSlot } from '../sharedTexture.js';
 import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState.js';
 
-export const SSIL_UNIFORM = { light: 'godotSsilLight' } as const;
+const SSIL_UNIFORM = { light: 'godotSsilLight' } as const;
 
 /** `ssil_buffer`, full size, in Godot's rows. three never uploads the slot and binds whatever it holds. */
 export const indirectLightSlot = installedSlot(SSIL_UNIFORM.light, THREE.Texture);

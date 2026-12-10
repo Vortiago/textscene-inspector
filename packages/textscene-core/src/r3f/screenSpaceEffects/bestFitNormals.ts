@@ -3,21 +3,7 @@ import { filledBestFitNormalsTable } from '../../shaders/pipeline/bestFitNormals
 import { drawFullScreen, fullScreenPass } from '../fullScreenPass.js';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { showInSlot } from '../sharedTexture.js';
-import { bestFitNormalsSlot, SCREEN_SPACE_UNIFORM } from './screenSpaceState.js';
-
-/** `encode24`, which reads the table through the slot `SCREEN_SPACE_UNIFORM.bestFitNormals` declares. */
-export const GODOT_ENCODE_NORMAL = /* glsl */ `
-vec3 godotEncodeNormal( vec3 v ) {
-	vec3 vNormalUns = abs( v );
-	float maxNAbs = max( vNormalUns.z, max( vNormalUns.x, vNormalUns.y ) );
-	vec2 vTexCoord = vNormalUns.z < maxNAbs ? ( vNormalUns.y < maxNAbs ? vNormalUns.yz : vNormalUns.xz ) : vNormalUns.xy;
-	vTexCoord /= maxNAbs;
-	vTexCoord = vTexCoord.x < vTexCoord.y ? vTexCoord.yx : vTexCoord.xy;
-	vTexCoord.y /= vTexCoord.x;
-	float fFittingScale = textureLod( ${SCREEN_SPACE_UNIFORM.bestFitNormals}, vTexCoord, 0.0 ).r;
-	return v / maxNAbs * fFittingScale;
-}
-`;
+import { bestFitNormalsSlot } from './screenSpaceState.js';
 
 /** For each direction, the length whose 8-bit store errs least from it. */
 const TABLE_FRAGMENT = /* glsl */ `

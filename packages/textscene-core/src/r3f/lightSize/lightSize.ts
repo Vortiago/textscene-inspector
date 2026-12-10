@@ -18,7 +18,7 @@ import { LightUniformArrays } from '../shaderPatch/lightUniformArrays.js';
 import { declaredLightOf } from '../../shaders/shadows/directional/splitSun.js';
 import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
 
-export const LIGHT_SIZES = 'godotLightSizes';
+const LIGHT_SIZES = 'godotLightSizes';
 
 /** The size a light carries to the writer. */
 interface LightSizeDeclaration {
@@ -40,11 +40,6 @@ export function lightSizeUserData(size: number): Record<string, unknown> {
 
 /** One float per light. Written only by `writeLightSizeUniforms`. */
 const arrays = new LightUniformArrays({ [LIGHT_SIZES]: 1 });
-
-/** Gives the array to every built-in lit material. */
-export function installLightSizeUniforms(): void {
-  arrays.install();
-}
 
 /**
  * The light's declared size. A directional light takes its size only while Godot's directional soft

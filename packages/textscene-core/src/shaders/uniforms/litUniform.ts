@@ -23,17 +23,11 @@ const LIGHTS_MERGE: UniformsMerge = {
   group: THREE.UniformsLib.lights as Record<string, THREE.IUniform>,
 };
 
-/** Every material with fog merges `UniformsLib.fog`, and only they hold `fogDensity`. */
-export const FOG_UNIFORMS_MERGE: UniformsMerge = {
-  marker: 'fogDensity',
-  group: THREE.UniformsLib.fog as Record<string, THREE.IUniform>,
-};
-
 /**
  * Gives `value` to every built-in material that makes `merge`, and to its group, for every material
  * created after the call.
  */
-export function installMergedUniform(merge: UniformsMerge, name: string, value: unknown): void {
+function installMergedUniform(merge: UniformsMerge, name: string, value: unknown): void {
   for (const shader of Object.values(THREE.ShaderLib)) {
     if (merge.marker in shader.uniforms) shader.uniforms[name] = { value };
   }

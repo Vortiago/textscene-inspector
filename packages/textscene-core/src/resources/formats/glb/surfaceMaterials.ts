@@ -59,7 +59,7 @@ export function forEachSurfaceMaterial(object: THREE.Object3D, visit: SurfaceVis
 }
 
 /** One surface slot of a glTF asset, with the object that draws it. */
-export interface SurfaceSlot {
+interface SurfaceSlot {
   /**
    * The object that draws the slot's surface: a glTF's points and line primitives own a
    * slot too. A caller that mounts a sibling draw over the slot gates on the class it
@@ -86,7 +86,7 @@ export interface SurfaceSlot {
  *
  * @canonical The surface material slots under an object
  */
-export function surfaceSlotsUnder(object: THREE.Object3D): SurfaceSlot[] {
+function surfaceSlotsUnder(object: THREE.Object3D): SurfaceSlot[] {
   const slots: SurfaceSlot[] = [];
   object.traverse((node) => slots.push(...slotsOfNode(node)));
   return slots;

@@ -43,9 +43,6 @@ export const DEPTH_MATERIAL_EXCLUDED_FLAGS = [
   'stencil_enabled',
 ] as const;
 
-/** The roughness range over which the scene fades a reflection out (`scene_forward_clustered.glsl:2204`). */
-export const SSR_ROUGHNESS_FADE = { start: 0.6, end: 0.7 } as const;
-
 type DepthMaterialExcludedFlag = (typeof DEPTH_MATERIAL_EXCLUDED_FLAGS)[number];
 
 /** The render mode behind each flag that one sets (`scene_shader_forward_clustered.cpp:119-128`). */

@@ -1,4 +1,4 @@
-export interface GltfTextureInfoJson {
+interface GltfTextureInfoJson {
   readonly index?: number;
   readonly scale?: number;
   readonly extensions?: {
@@ -37,7 +37,7 @@ export interface GltfMaterialJson {
 }
 
 /** The glTF `textures` and `samplers` arrays a material's texture slots resolve through. */
-export interface GltfMaterialDocument {
+interface GltfMaterialDocument {
   readonly textures?: readonly { readonly sampler?: number }[];
   readonly samplers?: readonly {
     readonly minFilter?: number;

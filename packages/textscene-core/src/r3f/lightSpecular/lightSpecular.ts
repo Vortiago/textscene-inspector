@@ -11,7 +11,7 @@ import { slotValues, writeLightValues, type SlottedLights } from '../lightSlots.
 import { LightUniformArrays } from '../shaderPatch/lightUniformArrays.js';
 import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
 
-export const LIGHT_SPECULARS = 'godotLightSpeculars';
+const LIGHT_SPECULARS = 'godotLightSpeculars';
 
 /** The specular amount a light carries to the writer. */
 interface LightSpecularDeclaration {
@@ -33,11 +33,6 @@ export function lightSpecularUserData(amount: number): Record<string, unknown> {
 
 /** One float per light. Written only by `writeLightSpecularUniforms`. */
 const arrays = new LightUniformArrays({ [LIGHT_SPECULARS]: 1 });
-
-/** Gives the array to every built-in lit material. */
-export function installLightSpecularUniforms(): void {
-  arrays.install();
-}
 
 /**
  * The light's declared amount. A sun shades for the directional light it hangs under

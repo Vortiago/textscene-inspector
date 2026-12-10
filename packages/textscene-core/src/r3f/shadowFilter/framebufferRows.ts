@@ -6,10 +6,10 @@
  */
 
 import * as THREE from 'three';
-import { installLitUniform, installedUniformValue } from '../../shaders/uniforms/litUniform.js';
+import { installedUniformValue } from '../../shaders/uniforms/litUniform.js';
 
 /** The uniform the lookups read the height from. */
-export const FRAMEBUFFER_HEIGHT_UNIFORM = 'godotFramebufferHeight';
+const FRAMEBUFFER_HEIGHT_UNIFORM = 'godotFramebufferHeight';
 
 const installedHeight = installedUniformValue(FRAMEBUFFER_HEIGHT_UNIFORM);
 
@@ -18,14 +18,6 @@ const framebufferHeight = installedHeight instanceof Float32Array ? installedHei
 
 /** Written only by `writeFramebufferHeight`, which reads it at once. */
 const drawingBufferSize = new THREE.Vector2();
-
-/**
- * Gives every built-in lit material and `UniformsLib.lights` the height, for every program compiled
- * after the call.
- */
-export function installFramebufferHeightUniform(): void {
-  installLitUniform(FRAMEBUFFER_HEIGHT_UNIFORM, framebufferHeight);
-}
 
 /**
  * Records the height of the framebuffer `renderer` draws into now.

@@ -18,7 +18,7 @@ type ProgramName = keyof typeof THREE.ShaderLib;
  * One replacement: three's text, and the text that takes its place. With `until`, the replaced text
  * is the block from three's text through the first `until` after it.
  */
-export interface TextEdit {
+interface TextEdit {
   three: string;
   until?: string;
   godot: string;
@@ -79,7 +79,7 @@ function applyEdits(text: string, edits: readonly TextEdit[]): string | null {
  * silently unpatched program. Every splice of a program's text goes through this, `editedProgram`
  * or `rewrittenShader`.
  */
-export function editedShader(text: string, edits: readonly TextEdit[], shader: string): string {
+function editedShader(text: string, edits: readonly TextEdit[], shader: string): string {
   const { text: edited, missing } = applyEditsUntilMissing(text, edits);
   if (missing !== null)
     throw new Error(`expected ${shader} to hold "${missing.three}" once, got:\n${edited}`);
@@ -149,14 +149,6 @@ export function rewrittenThroughChunks(source: string, rewrite: (text: string) =
     return rewritten === chunk ? include : rewritten;
   });
   return rewrite(inlined);
-}
-
-/**
- * three's chunk `name` as it stands now, the patches installed so far included, with `edits` applied
- * in order, as `editedShader`.
- */
-export function editedChunk(name: ChunkName, ...edits: TextEdit[]): string {
-  return editedShader(THREE.ShaderChunk[name], edits, `three's ${name}`);
 }
 
 /** The chunks with every edit applied in order, or null when one is missing, as `applyEdit`. */

@@ -27,16 +27,6 @@ export function copyGodotFormat<T extends THREE.Texture>(target: T, source: THRE
   return format === undefined ? target : recordGodotFormat(target, format);
 }
 
-/**
- * The colour space a `source_color` sampler reads `texture` in: its sRGB view, or its raw view when
- * its format has none (`material_storage.cpp:1073`). A texture with no recorded format, an image
- * whose headers name none, reads sRGB.
- */
-export function sourceColorSpace(texture: THREE.Texture): THREE.ColorSpace {
-  const format = recordedGodotFormat(texture);
-  return format === undefined || formatHasSrgbView(format) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-}
-
 function recordedGodotFormat(texture: THREE.Texture): string | undefined {
   const format: unknown = texture.userData[GODOT_FORMAT];
   return typeof format === 'string' ? format : undefined;

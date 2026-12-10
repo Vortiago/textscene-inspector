@@ -24,7 +24,7 @@ import type { ViewSampler } from '../resources/textures/textureView';
 import type { CanvasTextureData } from '../resources/textures/canvastexture/types';
 
 /** three's wrapping for each of Godot's repeat modes. */
-export const WRAP: Record<'clamp' | 'repeat' | 'mirror', THREE.Wrapping> = {
+const WRAP: Record<'clamp' | 'repeat' | 'mirror', THREE.Wrapping> = {
   clamp: THREE.ClampToEdgeWrapping,
   repeat: THREE.RepeatWrapping,
   mirror: THREE.MirroredRepeatWrapping,

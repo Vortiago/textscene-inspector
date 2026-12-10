@@ -56,7 +56,7 @@ function isBlended(blend: SurfaceBlend): boolean {
 }
 
 /** What a blended surface adds to its material props so three blends the alpha Godot writes. */
-export interface SurfaceAlphaProps {
+interface SurfaceAlphaProps {
   blending?: THREE.Blending;
   injection?: ProgramInjection;
 }

@@ -14,11 +14,11 @@ import { DRAWN_INSTANCE, DRAWN_MODEL, NODE_POSE_PARS, nodePoseUniforms } from '.
 import type { Triplanar, TriplanarProjection } from '../../resources/materials/standardmaterial3d/types';
 
 /** three's maps that a Godot slot draws through, and so that a triplanar UV set can serve. */
-export type TriplanarMap =
+type TriplanarMap =
   'map' | 'normalMap' | 'roughnessMap' | 'metalnessMap' | 'emissiveMap' | 'aoMap' | 'anisotropyMap';
 
 /** What a material records of its triplanar mapping: the projections, and the maps each UV set serves. */
-export interface TriplanarRecord extends Triplanar {
+interface TriplanarRecord extends Triplanar {
   /**
    * The surface billboards, so its `MODELVIEW_NORMAL_MATRIX` is `mat3(MODELVIEW_MATRIX)`
    * (`material.cpp:1284,1307,1338`), which turns the frame.
@@ -32,11 +32,6 @@ export interface TriplanarRecord extends Triplanar {
 
 /** Where a material records its triplanar mapping. */
 const TRIPLANAR_KEY = 'godotTriplanar';
-
-/** The `userData` that gives a material its triplanar mapping, none for `null`. */
-export function triplanarUserData(record: TriplanarRecord | null): Record<string, unknown> {
-  return record ? { [TRIPLANAR_KEY]: record } : {};
-}
 
 /** The UV sets of Godot's shader, by the prefix of their uniforms. */
 const UV_SETS = ['uv1', 'uv2'] as const;

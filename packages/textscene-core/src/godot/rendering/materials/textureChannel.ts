@@ -27,7 +27,7 @@ export const TEXTURE_CHANNELS: readonly EnumValue<typeof TextureChannel>[] = [
 export const TEXTURE_CHANNEL_NAMES = enumNamesByValue(TextureChannel);
 
 /** The `vec4` a shader dots a map's sample with to read one channel. */
-export type TextureChannelMask = readonly [number, number, number, number];
+type TextureChannelMask = readonly [number, number, number, number];
 
 /** `_get_texture_mask` (`material.cpp:2951-2961`). */
 const MASKS: Readonly<Record<EnumValue<typeof TextureChannel>, TextureChannelMask>> = {
@@ -41,6 +41,3 @@ const MASKS: Readonly<Record<EnumValue<typeof TextureChannel>, TextureChannelMas
 export function textureChannelMask(channel: EnumValue<typeof TextureChannel>): TextureChannelMask {
   return MASKS[channel];
 }
-
-/** The mask of red, every `*_texture_channel` default (`material.cpp:3985-3988`). */
-export const DEFAULT_TEXTURE_CHANNEL_MASK = MASKS[TextureChannel.TEXTURE_CHANNEL_RED];

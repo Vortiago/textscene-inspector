@@ -56,7 +56,7 @@ export interface InstanceDraw {
 }
 
 /** The draw, with the instance as the base places it and the lightmap its surfaces read. */
-export interface GeometryInstanceScope extends InstanceDraw {
+interface GeometryInstanceScope extends InstanceDraw {
   instance: CulledInstance;
   /** One object while the instance keeps its path, so a LightmapGI that changes re-renders no drawer. */
   lightmap: InstanceLightmap;

@@ -8,6 +8,6 @@
 import * as THREE from 'three';
 import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
 
-export const SCENE_ROWS_UNIFORM = 'godotSceneRows';
+const SCENE_ROWS_UNIFORM = 'godotSceneRows';
 
 export const sceneRowsSlot = installedSlot(SCENE_ROWS_UNIFORM, THREE.DataTexture);

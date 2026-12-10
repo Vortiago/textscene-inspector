@@ -12,8 +12,8 @@ import { LightUniformArrays } from '../shaderPatch/lightUniformArrays.js';
 import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
 import { truncate } from '@textscene/utils/truncate';
 
-export const LIGHT_STATICS = 'godotLightStatics';
-export const AREA_LIGHT_STATICS = 'godotAreaLightStatics';
+const LIGHT_STATICS = 'godotLightStatics';
+const AREA_LIGHT_STATICS = 'godotAreaLightStatics';
 
 /** The bake mode a light carries to the writer. */
 interface LightBakeModeDeclaration {
@@ -39,12 +39,6 @@ const areaArrays = new LightUniformArrays({ [AREA_LIGHT_STATICS]: 1 });
 
 /** The flags of the area lights, rewritten by each `writeLightBakeModeUniforms`. */
 const areaFlags: number[] = [];
-
-/** Gives the arrays to every built-in lit material. */
-export function installLightBakeModeUniforms(): void {
-  shadedArrays.install();
-  areaArrays.install();
-}
 
 /**
  * 1 for a light declared Static. A sun shades for the directional light it hangs under

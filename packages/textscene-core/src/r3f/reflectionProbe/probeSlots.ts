@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
 import { installedOr } from '../../shaders/uniforms/litUniform.js';
 
-export const REFLECTION_PROBE_UNIFORMS = {
+const REFLECTION_PROBE_UNIFORMS = {
   atlas: 'godotReflectionAtlas',
   probes: 'godotReflectionProbes',
 } as const;

@@ -8,7 +8,7 @@ import { leaveSlot, showInSlot } from '../sharedTexture.js';
 import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState.js';
 
-export const SSR_UNIFORM = { reflection: 'godotSsrReflection', mipLevel: 'godotSsrMipLevel' } as const;
+const SSR_UNIFORM = { reflection: 'godotSsrReflection', mipLevel: 'godotSsrMipLevel' } as const;
 
 /** `ssr_buffer` and `ssr_mip_level_buffer`: three never uploads a slot and binds whatever it holds. */
 export const reflectionSlot = installedSlot(SSR_UNIFORM.reflection, THREE.Texture);

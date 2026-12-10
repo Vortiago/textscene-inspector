@@ -3,7 +3,7 @@
  * records each injection on the material's userData, and every reader of a draw's depth asks here.
  */
 
-import { composeInjections, type ProgramInjection } from '../materialProgramInputs';
+import { type ProgramInjection } from '../materialProgramInputs';
 
 const DEPTH_INJECTIONS_KEY = 'godotDepthInjections';
 
@@ -31,17 +31,4 @@ export function drawDepthInjections(userData: Record<string, unknown>): DrawDept
  */
 export function addsDepthInjections(userData: Record<string, unknown>): boolean {
   return drawDepthInjections(userData) !== NONE;
-}
-
-/** `userData` with `injection` after the injections already on `slot`, in a new object. */
-export function withDepthInjection(
-  userData: Record<string, unknown>,
-  slot: keyof DrawDepthInjections,
-  injection: ProgramInjection
-): Record<string, unknown> {
-  const recorded = drawDepthInjections(userData);
-  return {
-    ...userData,
-    [DEPTH_INJECTIONS_KEY]: { ...recorded, [slot]: composeInjections([recorded[slot], injection]) },
-  };
 }

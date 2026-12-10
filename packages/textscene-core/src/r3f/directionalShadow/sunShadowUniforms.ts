@@ -12,14 +12,14 @@ import { isSplitSun, type SplitSunLight } from '../../shaders/shadows/directiona
 import { LightUniformArrays, type LightArrays } from '../shaderPatch/lightUniformArrays.js';
 import { writeVec4 } from '../writeVec4.js';
 
-export const SUN_SHADOW_ROWS = 'godotSunShadowRows';
-export const SUN_SOFT_SHADOWS = 'godotSunSoftShadows';
-export const SUN_RANGE_BEGINS = 'godotSunRangeBegins';
-export const SUN_SHADOW_FADES = 'godotSunShadowFades';
-export const SUN_DRAWN_FIRST = 'godotSunDrawnFirst';
+const SUN_SHADOW_ROWS = 'godotSunShadowRows';
+const SUN_SOFT_SHADOWS = 'godotSunSoftShadows';
+const SUN_RANGE_BEGINS = 'godotSunRangeBegins';
+const SUN_SHADOW_FADES = 'godotSunShadowFades';
+const SUN_DRAWN_FIRST = 'godotSunDrawnFirst';
 
 /** The rows of one slot matrix that the lookup reads. */
-export const SLOT_MATRIX_ROWS = 3;
+const SLOT_MATRIX_ROWS = 3;
 
 /** `Matrix4.elements` holds four columns of four floats. */
 const MATRIX_SIZE = 4;
@@ -46,11 +46,6 @@ const arrays = new LightUniformArrays({
 
 /** Scratch for the writer, which runs on every shadow pass. */
 const scratchDirection = new THREE.Vector3();
-
-/** Gives the arrays to every built-in lit material. */
-export function installSunShadowUniforms(): void {
-  arrays.install();
-}
 
 /**
  * Writes the terms of each split sun among `lights`, in their order. Pass the lights of three's

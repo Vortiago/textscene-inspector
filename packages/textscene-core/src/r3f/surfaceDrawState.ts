@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { followInstanceUniforms } from '../shaders/uniforms/instanceSlots.js';
-import { followVisualLayers, setVisualLayers, visualLayersOf } from './visualLayers.js';
+import { followVisualLayers } from './visualLayers.js';
 
 /** What every draw of a surface takes from its holder, with its layers and instance uniforms. */
 export const SURFACE_DRAW_STATE = [
@@ -13,18 +13,6 @@ export const SURFACE_DRAW_STATE = [
 ] as const;
 
 type DrawStateKey = (typeof SURFACE_DRAW_STATE)[number] | 'receiveShadow' | 'renderOrder' | 'layers';
-
-/**
- * `draw` draws as `holder` does now: a draw that sets its own render order and shadow receipt.
- *
- * @canonical The draw state a draw copies from its holder
- */
-export function copySurfaceDrawState(draw: THREE.Object3D, holder: THREE.Object3D): void {
-  for (const key of SURFACE_DRAW_STATE) (draw as unknown as Record<string, unknown>)[key] = holder[key];
-  setVisualLayers(draw, visualLayersOf(holder));
-  // Followed, not copied: the holder takes new slots when the project's buffer size changes.
-  followInstanceUniforms(draw, holder);
-}
 
 /**
  * `draw` draws as `holder` does at each draw, so a live edit of the holder reaches it.

@@ -14,10 +14,7 @@ import { installedUniformValue } from '../../uniforms/litUniform.js';
 import type { LightShadowInternals } from '../sharedAtlasShadow.js';
 
 /** The uniform every lit material samples the atlas through. */
-export const POSITIONAL_SHADOW_ATLAS_UNIFORM = 'positionalShadowAtlas';
-
-/** The uniform every lit material reads the atlas's raw depth through, from its colour. */
-export const POSITIONAL_SHADOW_ATLAS_COLOUR_UNIFORM = 'positionalShadowAtlasColour';
+const POSITIONAL_SHADOW_ATLAS_UNIFORM = 'positionalShadowAtlas';
 
 /** The 16-bit depth Godot's atlas stores, in three's type for it. */
 const DEPTH_TYPE =

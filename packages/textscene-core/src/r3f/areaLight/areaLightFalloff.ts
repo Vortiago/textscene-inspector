@@ -16,10 +16,10 @@ import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.j
 import { writeAreaLightShadowUniforms } from './areaLightShadowUniforms.js';
 import { areaTexturePlacement } from './areaLightAtlas.js';
 
-export const AREA_LIGHT_FACINGS = 'rectAreaLightFacings';
-export const AREA_LIGHT_FALLOFFS = 'rectAreaLightFalloffs';
-export const AREA_LIGHT_TEXTURE_RECTS = 'rectAreaLightTextureRects';
-export const AREA_LIGHT_TEXTURE_MIPMAPS = 'rectAreaLightTextureMipmaps';
+const AREA_LIGHT_FACINGS = 'rectAreaLightFacings';
+const AREA_LIGHT_FALLOFFS = 'rectAreaLightFalloffs';
+const AREA_LIGHT_TEXTURE_RECTS = 'rectAreaLightTextureRects';
+const AREA_LIGHT_TEXTURE_MIPMAPS = 'rectAreaLightTextureMipmaps';
 type AreaLightUniform =
   | typeof AREA_LIGHT_FACINGS
   | typeof AREA_LIGHT_FALLOFFS
@@ -62,11 +62,6 @@ function writeTexture(set: LightArrays<AreaLightUniform>, index: number, light: 
   const { rect, maxMipmap } = areaTexturePlacement(light);
   writeVec4(set[AREA_LIGHT_TEXTURE_RECTS], index, rect.x, rect.y, rect.width, rect.height);
   set[AREA_LIGHT_TEXTURE_MIPMAPS][index] = maxMipmap;
-}
-
-/** Gives the arrays to every built-in lit material. */
-export function installAreaLightUniforms(): void {
-  arrays.install();
 }
 
 /** An area light's local axes: it faces -Z, and its width runs along +X and its height along +Y. */

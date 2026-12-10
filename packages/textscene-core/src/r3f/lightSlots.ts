@@ -24,35 +24,12 @@ export type ShadedLightKind = (typeof SHADED_KINDS)[number]['kind'];
 /** The lights three gives a slot, by kind, each in slot order. */
 export type SlottedLights = Record<ShadedLightKind, THREE.Light[]> & { area: THREE.RectAreaLight[] };
 
-/** The lights `RE_Direct` shades, as GLSL: the length of an array read by slot. */
-const SHADED_LIGHTS = SHADED_KINDS.map(({ count }) => count).join(' + ');
-
 /**
  * Whether the kind's light has a position, which an effect that grows near the light reads.
  * @perFrame
  */
 export function isPositionalKind(kind: ShadedLightKind): boolean {
   return kind === 'point' || kind === 'spot';
-}
-
-/**
- * Each kind's loop in `lights_fragment_begin`: the line that picks its light, the light, and the
- * light's slot as GLSL. three unrolls `[ i ]` alone, so a slot reads `UNROLLED_LOOP_INDEX` after
- * the counts of the kinds before it.
- */
-export const LIGHT_SLOT_LOOPS = SHADED_KINDS.map(({ kind, light, array }, index) => ({
-  kind,
-  three: `${light} = ${array}[ i ];`,
-  light,
-  slot: [...SHADED_KINDS.slice(0, index).map(({ count }) => count), 'UNROLLED_LOOP_INDEX'].join(' + '),
-}));
-
-/** The line of `lights_pars_begin` a patch declares its slot array before. */
-export const LIGHTS_PARS_ANCHOR = 'uniform vec3 ambientLightColor;';
-
-/** A uniform array `name` of one float per slot. A program with no shaded light declares none. */
-export function slotArrayDeclaration(name: string): string {
-  return `#if ${SHADED_LIGHTS} > 0\n\tuniform float ${name}[ ${SHADED_LIGHTS} ];\n#endif\n`;
 }
 
 function isRectAreaLight(light: THREE.Light): light is THREE.RectAreaLight {
