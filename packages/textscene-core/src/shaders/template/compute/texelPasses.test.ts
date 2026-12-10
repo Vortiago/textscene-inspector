@@ -71,3 +71,16 @@ describe('computePasses on a stage that adds into its own texel', () => {
     );
   });
 });
+
+describe('computePasses on a stage that reads the lanes a texel pass adds into', () => {
+  const reading = stageOf(
+    'uint added = imageLoad(light, pos).x;\nimageStore(medium, pos, vec4(float(added)));'
+  );
+
+  it('reads an r32ui image from its lane of the texel pass atlas, as the pass holds it', () => {
+    const text = mainText(computePasses(reading)[0]!.stage);
+    expect(text).toContain('texelFetch(compute_lane_images');
+    expect(text).toMatch(/\)\.y, 0u, 0u, 1u\)/);
+    expect(text).not.toContain('imageLoad');
+  });
+});

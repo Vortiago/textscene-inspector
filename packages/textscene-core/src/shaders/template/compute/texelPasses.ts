@@ -64,24 +64,28 @@ export function texelPass(
   const invocation = invocationTexel(main, calls.find((call) => IMAGE_CALLS[call.function])!.operands[1]!);
   checkAddresses(calls, invocation);
   const target: TexelTarget = { kind: 'texel', images: laneImages(stage, calls) };
-  const before = samplerGlobal('usampler2D', COMPUTE_BEFORE, main.position);
+  const before = uniformGlobal('usampler2D', COMPUTE_BEFORE, main.position);
   const held = heldMain(main, target, invocation);
   return { target, stage: withTexelGlobals(stage, [before], keepingTarget(held, target)) };
 }
 
 /** The declared `r32ui` images in name order, which must hold every image the stage reaches. */
 function laneImages(stage: TemplateStageNode, calls: readonly CallNode[]): string[] {
-  const lanes = stage.declarations
-    .filter(
-      (part) => part.kind === 'global' && part.qualifiers.layout.some((entry) => entry.name === 'r32ui')
-    )
-    .flatMap((part) => (part.kind === 'global' ? part.declarators.map(({ name }) => name) : []))
-    .sort();
+  const lanes = declaredLanes(stage);
   if (lanes.length > 4) throw new Error(`expected at most four r32ui images, found ${lanes.join(', ')}`);
   const other = calls.map(imageName).find((image) => !lanes.includes(image));
   if (other) throw new Error(`expected every image of a texel pass to be r32ui, found ${other}`);
   return lanes;
 }
+
+/** The declared `r32ui` images in name order, the lane each one holds in a texel pass's atlas. */
+export const declaredLanes = (stage: TemplateStageNode): string[] =>
+  stage.declarations
+    .filter(
+      (part) => part.kind === 'global' && part.qualifiers.layout.some((entry) => entry.name === 'r32ui')
+    )
+    .flatMap((part) => (part.kind === 'global' ? part.declarators.map(({ name }) => name) : []))
+    .sort();
 
 const isImageCall = (part: Expression): part is CallNode =>
   isCall(part) && Object.hasOwn(IMAGE_CALLS, part.function);
@@ -188,7 +192,7 @@ function checkAddresses(calls: readonly CallNode[], invocation: InvocationTexel)
   }
 }
 
-const samplerGlobal = (type: string, name: string, position: SourcePosition): GlobalNode => ({
+export const uniformGlobal = (type: string, name: string, position: SourcePosition): GlobalNode => ({
   kind: 'global',
   qualifiers: { layout: [], words: ['uniform'] },
   type,
@@ -243,13 +247,14 @@ function heldLoads(target: TexelTarget, texel: Expression, position: SourcePosit
   ];
 }
 
-function lanePick(value: Expression, lane: number | string): Expression {
+export function lanePick(value: Expression, lane: number | string): Expression {
   const picked = swizzled(value, typeof lane === 'number' ? 'xyzw'[lane]! : lane);
   if (typeof picked === 'string') throw new Error(picked);
   return picked;
 }
 
-function atlasTexel(texel: Expression, position: SourcePosition): Expression {
+/** The atlas texel that holds image texel `texel`, its layer's tile placed across the atlas rows. */
+export function atlasTexel(texel: Expression, position: SourcePosition): Expression {
   const size = variable(COMPUTE_IMAGE_SIZE, 'ivec3', position);
   const across = variable(COMPUTE_LAYERS_ACROSS, 'int', position);
   const layer = lanePick(texel, 'z');

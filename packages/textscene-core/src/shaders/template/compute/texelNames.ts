@@ -22,3 +22,6 @@ export const COMPUTE_LAYERS_ACROSS = 'compute_layers_across';
 
 /** The texture that holds the target's images as they stand before the pass, which the host binds apart. */
 export const COMPUTE_BEFORE = 'compute_before';
+
+/** The texture of a texel pass's images as lanes, which a later pass of the same images reads. */
+export const COMPUTE_LANE_IMAGES = 'compute_lane_images';

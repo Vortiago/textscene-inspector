@@ -42,6 +42,7 @@ import { storesRunTogether } from './storesTogether.js';
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
 import { COMPUTE_LAYER, mostStores, scatterMain } from './scatterPasses.js';
 import { withBarrierLoopsUnrolled } from './barrierLoops.js';
+import { withLaneImageLoads } from './laneLoads.js';
 import { withReadOnlyImagesSampled, withStoredImageLoadsSampled } from './loadedImages.js';
 import { groupTileMains, needsGroupTiles, tileImageName, type TileTarget } from './groupTiles.js';
 import { withConstantTextureIndices } from './textureArrayIndex.js';
@@ -326,7 +327,7 @@ function withDeclarations(
 /** `template` loading through textures, but for a texel pass, which holds its images' lanes itself. */
 function withImageLoadsSampled(template: TemplateStageNode): TemplateStageNode {
   const stage = withReadOnlyImagesSampled(template);
-  return hasTexelImages(mainOf(stage)) ? stage : withStoredImageLoadsSampled(stage);
+  return hasTexelImages(mainOf(stage)) ? stage : withStoredImageLoadsSampled(withLaneImageLoads(stage));
 }
 
 /** A compute stage has no derivatives, so `texture` reads level 0 (GLSL 4.60, 8.9). */
