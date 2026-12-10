@@ -189,6 +189,7 @@ async function steadyWork(page) {
     const work = steady.observe(parseWorkCounts(snapshot), frames);
     if (work) {
       console.log(`[perf]   ${work.sceneRenders} scene renders/frame, frame interval ${snapshot.frameMs}`);
+      console.log(`[perf]   CPU ms a frame: ${stepCpuTimes(snapshot.rows)}`);
       return { work, reason: null };
     }
   }
@@ -196,6 +197,11 @@ async function steadyWork(page) {
     work: null,
     reason: `work never steady within ${MAX_STEADY_WAIT_MS} ms, last window ${lastWindow}`,
   };
+}
+
+/** Each step of the overlay with its CPU time, as its first two cells give them. */
+function stepCpuTimes(rows) {
+  return rows.map(([step, cpuMs]) => `${step} ${cpuMs}`).join(', ');
 }
 
 /** Reads the overlay's text, since the capture paints the overlay out. */

@@ -256,6 +256,9 @@ function sameInherited(a: InheritedCanvasItemState, b: InheritedCanvasItemState)
     a.sampler.filter === b.sampler.filter &&
     a.sampler.repeat === b.sampler.repeat &&
     a.clipOwner === b.clipOwner &&
+    a.cullAlpha === b.cullAlpha &&
+    a.isCulled === b.isCulled &&
+    a.sortsY === b.sortsY &&
     sameMaterial(a.material, b.material)
   );
 }

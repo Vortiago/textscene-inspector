@@ -98,10 +98,16 @@ interface Reduced {
   readonly signQuadrant: number;
 }
 
+/** Written only by {@link reduceFast}, and read before the next call. */
+const scratchReduced: { -readonly [K in keyof Reduced]: number } = { x: 0, quadrant: 0, signQuadrant: 0 };
+
 /** `reduce_fast`: one multiply-subtract of π/2, accurate below 120. */
 function reduceFast(x: number): Reduced {
   const quadrant = (((x * HALF_PI_INVERSE_SCALED) | 0) + 0x800000) >> 24;
-  return { x: fusedMultiplyAdd(-quadrant, HALF_PI, x), quadrant, signQuadrant: quadrant };
+  scratchReduced.x = fusedMultiplyAdd(-quadrant, HALF_PI, x);
+  scratchReduced.quadrant = quadrant;
+  scratchReduced.signQuadrant = quadrant;
+  return scratchReduced;
 }
 
 const MASK_64 = (1n << 64n) - 1n;
@@ -136,6 +142,7 @@ function reducedPolynomial({ x, signQuadrant }: Reduced, quadrant: number): numb
  * `sinf` of glibc 2.39 with fused multiply-adds, on a float. NaN for an infinite or NaN operand.
  *
  * @canonical A float32 sine or cosine as glibc rounds it
+ * @perFrame
  */
 export function sinReal(y: number): number {
   const top = absTop12(y);
@@ -149,6 +156,7 @@ export function sinReal(y: number): number {
  * `cosf` of glibc 2.39 with fused multiply-adds, on a float. NaN for an infinite or NaN operand.
  *
  * @canonical A float32 sine or cosine as glibc rounds it
+ * @perFrame
  */
 export function cosReal(y: number): number {
   const top = absTop12(y);

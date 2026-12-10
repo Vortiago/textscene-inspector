@@ -35,6 +35,15 @@ describe('snapshotPose and restoreSnapshot', () => {
     expect(object.rotation.order).toBe('YXZ');
   });
 
+  it('put back a turn past π exactly, which the quaternion wraps', () => {
+    const object = new THREE.Object3D();
+    object.rotation.z = 4;
+    const snapshot = snapshotPose([object]);
+    object.rotation.z = 1;
+    restoreSnapshot(snapshot);
+    expect(object.rotation.z).toBe(4);
+  });
+
   it('restore nothing from an empty snapshot', () => {
     expect(() => restoreSnapshot([])).not.toThrow();
   });

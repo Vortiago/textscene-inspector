@@ -577,6 +577,15 @@ export const CANVAS_2D_SCENES = [
   // SUB and MUL blends that lower the canvas alpha. Godot 4.6.3 `--mode 2d`: (200,150) rgb(55,79,61)
   // Sub, (200,450) rgb(53,45,30) Mul, both opaque. Mean 0.027/255 against it.
   { name: 'canvas-item-sub-mul-alpha', file: 'unit-canvas-item-sub-mul-alpha.tscn', mode: '2d' },
+  // The variables: the modulate alpha cull and a light below a culled item. Godot 4.6.3 `--mode 2d`:
+  // 0 px over 2/255, mean 0.001/255 classic and 0.000/255 translated.
+  { name: 'canvas-item-modulate-alpha-cull', file: 'unit-canvas-item-modulate-alpha-cull.tscn', mode: '2d' },
+  {
+    name: 'canvas-item-modulate-alpha-cull-translated',
+    file: 'unit-canvas-item-modulate-alpha-cull.tscn',
+    mode: '2d',
+    canvasItem: 'translated',
+  },
   // A CanvasGroup composites its squares through one buffer. Godot 4.6.3 `--mode 2d`, red-only, overlap
   // and blue-only: the group at (125,125) rgb(166,38,38), (175,175) rgb(38,38,166), (225,225)
   // rgb(38,38,166); the plain Node2D at (475,175) rgb(83,19,147).

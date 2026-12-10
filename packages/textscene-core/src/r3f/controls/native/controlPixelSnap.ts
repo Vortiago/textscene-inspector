@@ -12,6 +12,12 @@
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import type { ProjectSettings } from '../../../parser/projectSettingsParser.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
+import {
+  transform2DBasisXform,
+  transform2DFromParts,
+  type Transform2DColumns,
+} from '../../../godot/math/transform2d.js';
+import { storedReal as f } from '../../../godot/math/real.js';
 
 /** `gui/common/snap_controls_to_pixels`, addressed the way Godot addresses it. */
 const SNAP_CONTROLS_TO_PIXELS_SETTING = 'gui/common/snap_controls_to_pixels';
@@ -48,19 +54,20 @@ export interface ControlDrawTransform {
   pivot: Vector2;
 }
 
-/**
- * The translation column of `Control::_get_internal_transform()` (`control.cpp:720-725`):
- * the pivot as origin, then `translate_local(-pivot)`, leaves `pivot - basis * pivot`.
- * With zero skew the basis columns are `(cos r, sin r) * scale.x` and
- * `(-sin r, cos r) * scale.y`. Zero for an unrotated, unscaled Control.
- */
+/** `Control::_get_internal_transform()` in float (`control.cpp:720-725`). */
+export function controlInternalTransform({
+  rotation,
+  scale,
+  pivot,
+}: ControlDrawTransform): Transform2DColumns {
+  const turned = transform2DFromParts(rotation, scale, 0, pivot);
+  const shift = transform2DBasisXform(turned, { x: 0 - f(pivot.x), y: 0 - f(pivot.y) });
+  return { ...turned, tx: f(turned.tx + shift.x), ty: f(turned.ty + shift.y) };
+}
+
 function internalTransformTranslation(transform: ControlDrawTransform): Vector2 {
-  const { rotation, scale, pivot } = transform;
-  const cos = Math.cos(rotation);
-  const sin = Math.sin(rotation);
-  const basisX = cos * scale.x * pivot.x - sin * scale.y * pivot.y;
-  const basisY = sin * scale.x * pivot.x + cos * scale.y * pivot.y;
-  return { x: pivot.x - basisX, y: pivot.y - basisY };
+  const { tx, ty } = controlInternalTransform(transform);
+  return { x: tx, y: ty };
 }
 
 /**
@@ -124,13 +131,13 @@ export function controlDrawTransformOf(
   };
 }
 
-/** `Control::get_combined_pivot_offset()`: the pivot offset plus the ratio of the rect size. */
+/** `Control::get_combined_pivot_offset()` in float (`control.cpp:1655`). */
 function combinedPivotOffset(
   control: { pivotOffset?: Vector2; pivotOffsetRatio?: Vector2 },
   size: { w: number; h: number }
 ): Vector2 {
   return {
-    x: (control.pivotOffset?.x ?? 0) + (control.pivotOffsetRatio?.x ?? 0) * size.w,
-    y: (control.pivotOffset?.y ?? 0) + (control.pivotOffsetRatio?.y ?? 0) * size.h,
+    x: f(f(control.pivotOffset?.x ?? 0) + f(f(control.pivotOffsetRatio?.x ?? 0) * f(size.w))),
+    y: f(f(control.pivotOffset?.y ?? 0) + f(f(control.pivotOffsetRatio?.y ?? 0) * f(size.h))),
   };
 }

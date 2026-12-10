@@ -369,8 +369,8 @@ export function OffscreenViewportPass({
     if (kind === '3d' && !toneMapStage.current) return;
     if (kind === '2d') frameCanvas(passScene);
     if (canvasScene) frameCanvas(canvasScene);
-    drawWorld(canvasRender, () => runCanvasFrame(frameSteps, canvasScene ?? passScene, drawPass));
-  }, [kind, frameCanvas, passScene, canvasScene, frameSteps, drawPass, canvasRender]);
+    drawWorld(canvasRender, () => runCanvasFrame(gl, frameSteps, canvasScene ?? passScene, drawPass));
+  }, [kind, frameCanvas, passScene, canvasScene, frameSteps, drawPass, canvasRender, gl]);
 
   // Consumers sample the texture directly. The ordered driver runs every
   // non-cyclic pass before R3F's own render, so a sampler sees this frame's
