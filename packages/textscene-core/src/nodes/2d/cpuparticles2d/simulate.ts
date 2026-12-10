@@ -1,7 +1,8 @@
 /**
  * CPUParticles2D's simulation, evaluated once to a frozen pose: a pure, React-free
- * and THREE-free port of `CPUParticles2D::_particles_process` and the settle loop
- * `_update_internal` spends `pre_process_time` through (`cpu_particles_2d.cpp:727-738`).
+ * and THREE-free port of `CPUParticles2D::_particles_process`, the settle loop
+ * `_update_internal` spends `pre_process_time` through (`cpu_particles_2d.cpp:727-738`),
+ * and the steps it takes at the first draw.
  *
  * Derived from Godot Engine (`scene/2d/cpu_particles_2d.cpp`), used under the
  * MIT licence:
@@ -49,10 +50,13 @@ import {
   lerpParam,
   restartStep,
   sampleParam,
+  settle,
+  settleFrameTime,
   tintParticle,
   type ParticleCurves,
   type RestartClock,
   type RestartStep,
+  type SettledEmitter,
 } from '../../shared/cpuparticles/process';
 import { colorAt, colorCount, vector2At, vector2Count } from '../../../resources/shapes/packedElements';
 import { degToRad, degToRadf, lerpf, multiplyColor, TAU } from '../../../godot/math/math.js';
@@ -80,12 +84,6 @@ import { CPUParticlesParameter } from '../../../godot/scene/cpuParticles';
 
 /** A particle's `Transform2D`, which the process loop writes in place, as Godot's `Particle`. */
 type ParticleTransform = { -readonly [K in keyof Transform2DColumns]: number };
-
-/**
- * Ceiling on settle steps: `preprocess = 100000` would otherwise spin three
- * million iterations before the first paint. Real emitters need tens of steps.
- */
-const MAX_SIM_STEPS = 4096;
 
 export interface ParticleSimInput {
   props: CPUParticles2DProperties;
@@ -142,18 +140,6 @@ const MIN_LIFETIME = 0.01;
 /** The smallest scale Godot draws: a zero-scale quad never collapses the basis. */
 const MIN_SCALE = 0.00001;
 
-/**
- * Seconds of settle the frozen pose sits at: the authored `preprocess`, else one
- * lifetime (steady state), halved for a `one_shot` burst to catch it mid-flight.
- * `_update_internal` spends both through one loop (`cpu_particles_2d.cpp:727-738`),
- * so `pnpm ref:godot --particles <seconds>` renders the same instant in Godot.
- */
-function settleSeconds(props: CPUParticles2DProperties): number {
-  if (props.preprocess > 0) return props.preprocess;
-  const lifetime = Math.max(MIN_LIFETIME, props.lifetime);
-  return props.one_shot ? lifetime * 0.5 : lifetime;
-}
-
 /** Every particle slot in draw order, inactive ones too, at one instant with no clock (ADR-0012). */
 export function simulateFrozenSlots(authored: ParticleSimInput): RenderedParticle[] {
   const input = storedInput(authored);
@@ -167,7 +153,6 @@ export function simulateFrozenSlots(authored: ParticleSimInput): RenderedParticl
   if (pcount < 1) return [];
 
   const lifetime = Math.max(MIN_LIFETIME, props.lifetime);
-  const frameTime = props.fixed_fps > 0 ? 1 / props.fixed_fps : 1 / 30;
 
   const state: SimState = {
     time: 0,
@@ -181,15 +166,15 @@ export function simulateFrozenSlots(authored: ParticleSimInput): RenderedParticl
     emissionXform: props.local_coords ? TRANSFORM2D_IDENTITY : input.emissionTransform,
   };
 
-  // Godot's settle steps whole frames and the last one overshoots: `while (todo >
-  // 0) { _particles_process(frame_time); todo -= frame_time; }`
-  // (`cpu_particles_2d.cpp:733-736`), so 1.0 s at 1/30 s is 31 frames, 1.0333 s.
-  // `speed_scale` is forced to 1 around the loop (`:732,738`) and never moves the pose.
-  let todo = settleSeconds(props);
-  for (let step = 0; todo > 0 && step < MAX_SIM_STEPS; step++) {
-    particlesProcess(state, input, frameTime);
-    todo -= frameTime;
-  }
+  const emitter: SettledEmitter = {
+    preprocess: props.preprocess,
+    lifetime,
+    oneShot: props.one_shot,
+    fixedFps: props.fixed_fps,
+    speedScale: props.speed_scale,
+  };
+  settle(emitter, (frameTime) => particlesProcess(state, input, frameTime));
+  for (const delta of firstDrawSteps(emitter)) particlesProcess(state, input, delta);
 
   return collectPose(state, props);
 }
@@ -221,6 +206,19 @@ function storedInput(input: ParticleSimInput): ParticleSimInput {
     colorRamp: input.colorRamp && storedGradient(input.colorRamp),
     colorInitialRamp: input.colorInitialRamp && storedGradient(input.colorInitialRamp),
   };
+}
+
+/** `_update_internal` floors a zero frame delta to this before a fixed-rate emitter steps (`cpu_particles_2d.cpp:745-749`). */
+const ZERO_DELTA_FLOOR = 0.001;
+
+/**
+ * The steps of the one `_update_internal` the first draw runs after the settle
+ * (`cpu_particles_2d.cpp:1279-1282`), at a zero frame delta: no clock reaches the frozen pose.
+ */
+function firstDrawSteps(emitter: SettledEmitter): readonly number[] {
+  if (emitter.fixedFps <= 0) return [0];
+  const frameTime = settleFrameTime(emitter);
+  return ZERO_DELTA_FLOOR >= frameTime ? [frameTime * f(emitter.speedScale)] : [];
 }
 
 interface SimState {
@@ -256,11 +254,7 @@ function newParticle(): Particle {
   };
 }
 
-/**
- * `CPUParticles2D::_particles_process`. Its first line is `p_delta *=
- * speed_scale`, which is absent here because every call site is inside Godot's
- * settle, where `speed_scale` is held at 1.
- */
+/** `CPUParticles2D::_particles_process`, given its `p_delta` with `speed_scale` already applied. */
 function particlesProcess(state: SimState, input: ParticleSimInput, delta: number): void {
   const { props } = input;
   const { lifetime } = state;

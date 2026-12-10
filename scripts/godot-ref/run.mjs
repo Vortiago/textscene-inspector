@@ -360,6 +360,14 @@ function positiveInteger(flag, raw) {
   return value;
 }
 
+/** `--particles settle`: each emitter at the instant the previewer draws it. */
+export const PARTICLES_SETTLE = 'settle';
+
+/** `--particles`: seconds to advance every emitter, or {@link PARTICLES_SETTLE}. */
+export function particlesArg(raw) {
+  return raw === PARTICLES_SETTLE ? PARTICLES_SETTLE : nonNegativeNumber('--particles', raw);
+}
+
 /** Like `positiveNumber`, but 0 is a meaningful value rather than a mistake. */
 export function nonNegativeNumber(flag, raw) {
   const value = Number(raw);
@@ -496,7 +504,7 @@ export function parseArgs(argv) {
         // shows. Godot runs the named seconds through `_advance_particles`, on top of an authored
         // `preprocess` (`cpu_particles_2d.cpp:727-731`): `2` on `preprocess = 1.5` settles at 3.5 s.
         // Record the value in the fixture header and the sheet.
-        args.particles = nonNegativeNumber('--particles', argv[++i]);
+        args.particles = particlesArg(argv[++i]);
         break;
       case '--debug-collisions':
         // The editor's "Visible Collision Shapes" run flag: a 2D joint draws its marker in a game too
@@ -887,7 +895,8 @@ const MODE := "${mode}"
 const SCENE_CAMERA := ${sceneCamera ? 'true' : 'false'}
 const SCENE_CAMERA_PATH := ${gdString(sceneCameraPath ?? '')}
 const FOV := ${fov}
-const PARTICLES_PROCESS := ${particles}
+const PARTICLES_PROCESS := ${particles === PARTICLES_SETTLE ? 0 : particles}
+const PARTICLES_SETTLE := ${particles === PARTICLES_SETTLE ? 'true' : 'false'}
 const CANVAS_2D_SIZE := Vector2i(${canvas2DSize.width}, ${canvas2DSize.height})
 const LAYOUT_2D_SIZE := Vector2i(${layout2DSize.width}, ${layout2DSize.height})
 const FOG_JITTER_CYCLE_FRAMES := ${FOG_JITTER_CYCLE_FRAMES}
@@ -1307,18 +1316,34 @@ func _hide_2d() -> void:
 # Every emitter, whose pose the previewer draws. A GPU emitter spends the request on its
 # first update, on top of an authored pre_process_time (particles_storage.cpp:1542-1544).
 func _advance_particles(node: Node) -> void:
-	if PARTICLES_PROCESS <= 0.0:
+	if PARTICLES_PROCESS <= 0.0 and not PARTICLES_SETTLE:
 		return
-	if node is CPUParticles2D:
-		(node as CPUParticles2D).request_particles_process(PARTICLES_PROCESS)
-	elif node is CPUParticles3D:
-		(node as CPUParticles3D).request_particles_process(PARTICLES_PROCESS)
-	elif node is GPUParticles2D:
-		(node as GPUParticles2D).request_particles_process(PARTICLES_PROCESS)
-	elif node is GPUParticles3D:
-		(node as GPUParticles3D).request_particles_process(PARTICLES_PROCESS)
+	if node is CPUParticles2D or node is CPUParticles3D or node is GPUParticles2D or node is GPUParticles3D:
+		_advance_emitter(node)
 	for child in node.get_children():
 		_advance_particles(child)
+
+func _advance_emitter(emitter: Node) -> void:
+	if PARTICLES_SETTLE:
+		_take_preview_seed(emitter)
+	emitter.request_particles_process(_settle_seconds(emitter) if PARTICLES_SETTLE else PARTICLES_PROCESS)
+	# The first draw spends the request, then steps once more by frame 0's delta (cpu_particles_2d.cpp:760),
+	# which the previewer's frozen pose never takes. The paused tree steps it no further.
+	if emitter is CPUParticles2D:
+		(emitter as CPUParticles2D).speed_scale = 0.0
+
+# settleSeconds() in process.ts: an authored preprocess, which Godot adds itself, else one lifetime,
+# half of one for a one_shot burst.
+func _settle_seconds(emitter: Node) -> float:
+	if emitter.preprocess > 0.0:
+		return 0.0
+	return emitter.lifetime * (0.5 if emitter.one_shot else 1.0)
+
+# DEFAULT_PREVIEW_SEED: an emitter without a fixed seed takes Math::rand() in Godot.
+func _take_preview_seed(emitter: Node) -> void:
+	if not emitter.use_fixed_seed:
+		emitter.use_fixed_seed = true
+		emitter.seed = 0
 
 # CONVERGENCE: these frames exist so the picture stops moving. An import lands,
 # the first draw completes and shaped text measures. They carry no simulated
@@ -2128,8 +2153,9 @@ async function main() {
         'of pnpm ref:ours --2d --gpu-time, and lays the scene out against the project viewport)'
     );
     console.error(
-      '       [--particles seconds]  (advances every CPUParticles emitter that much ' +
-        "FURTHER through Godot's own settle loop, on top of any authored preprocess)"
+      '       [--particles seconds|settle]  (advances every particle emitter that much ' +
+        "FURTHER through Godot's own settle loop, on top of any authored preprocess; settle: " +
+        'to the pose the previewer draws)'
     );
     process.exit(2);
   }

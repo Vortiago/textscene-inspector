@@ -41,6 +41,7 @@ import {
   importAssets,
   missingGpuTimeMessage,
   PARTICLES_PROCESS_DEFAULT,
+  PARTICLES_SETTLE,
   parseArgs,
   REFERENCE_FIXED_FPS,
   RENDER_QUIET_FRAMES,
@@ -1223,7 +1224,9 @@ describe('--particles advances the emitters by a named number of seconds', () =>
     const at2d = lines.indexOf('\tvp.add_child(target)');
     expect(at2d).toBeGreaterThan(-1);
     expect(lines[at2d + 1]).toBe('\t_advance_particles(target)');
-    expect(lines.some((l) => l.includes('request_particles_process(PARTICLES_PROCESS)'))).toBe(true);
+    expect(
+      lines.some((l) => l.includes('request_particles_process(') && l.includes('PARTICLES_PROCESS'))
+    ).toBe(true);
   });
 
   it('advances every emitter whose pose the previewer draws', () => {
@@ -1232,6 +1235,40 @@ describe('--particles advances the emitters by a named number of seconds', () =>
     expect(body).toContain('node is CPUParticles3D');
     expect(body).toContain('node is GPUParticles2D');
     expect(body).toContain('node is GPUParticles3D');
+  });
+});
+
+/**
+ * `--particles settle` meets the previewer's frozen pose: each emitter advanced by the previewer's
+ * settle seconds under the preview seed, with no frame step after it.
+ */
+describe("--particles settle draws each emitter at the previewer's instant", () => {
+  it('reads the word as the settle mode', () => {
+    expect(parseArgs(['scene.tscn', '--particles', 'settle']).particles).toBe(PARTICLES_SETTLE);
+  });
+
+  it('asks for no fixed seconds, only the settle', () => {
+    const lines = bootstrap({ particles: PARTICLES_SETTLE }).split('\n');
+    expect(lines).toContain('const PARTICLES_PROCESS := 0');
+    expect(lines).toContain('const PARTICLES_SETTLE := true');
+  });
+
+  it('leaves the settle off for a number of seconds', () => {
+    expect(bootstrap({ particles: 0.5 })).toContain('const PARTICLES_SETTLE := false');
+  });
+
+  it("spends settleSeconds()' window: the authored preprocess, else a lifetime, half for one_shot", () => {
+    const body = bootstrap({ particles: PARTICLES_SETTLE });
+    expect(body).toContain('\tif emitter.preprocess > 0.0:\n\t\treturn 0.0');
+    expect(body).toContain('return emitter.lifetime * (0.5 if emitter.one_shot else 1.0)');
+  });
+
+  it('gives an unseeded emitter the preview seed', () => {
+    expect(bootstrap({ particles: PARTICLES_SETTLE })).toContain('\t\temitter.seed = 0');
+  });
+
+  it("holds a 2D emitter's frame-0 step, which the frozen pose never takes", () => {
+    expect(bootstrap({ particles: 0.5 })).toContain('(emitter as CPUParticles2D).speed_scale = 0.0');
   });
 });
 
