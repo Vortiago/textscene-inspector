@@ -129,14 +129,10 @@ function faceRecordingRenderer(material: THREE.Material = new THREE.MeshBasicMat
     renderBufferDirect: (_camera: THREE.Camera, _scene: unknown, _geometry: unknown, drawn: THREE.Material) =>
       state.setMaterial(drawn, false),
     render: (scene: THREE.Scene, camera: THREE.Camera) =>
-      renderer.renderBufferDirect(
-        camera,
-        scene,
-        new THREE.BufferGeometry(),
-        material,
-        new THREE.Mesh(),
-        null
-      ),
+      renderer.renderBufferDirect(camera, scene, new THREE.BufferGeometry(), material, new THREE.Mesh(), {
+        start: 0,
+        count: Infinity,
+      }),
   } as unknown as THREE.WebGLRenderer;
   return { renderer, frontFaces };
 }
