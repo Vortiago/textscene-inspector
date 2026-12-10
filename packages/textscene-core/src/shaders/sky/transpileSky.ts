@@ -156,9 +156,10 @@ function bindUnsetPassTexture(sky: TranspiledSky): void {
     }
 }
 
-/** Godot's rows for the radiance the filter reads by rows, else the camera's, as three reads a target. */
+/** Godot's rows for the radiance the filter reads by rows. three reads a smaller pass bottom row first. */
 function passRows(pass: SkyPass, resolution: SkyResolution): TargetRows {
-  return pass === 'octmap' && resolution === 'full' ? 'godot' : 'camera';
+  if (resolution !== 'full') return 'flipped';
+  return pass === 'octmap' ? 'godot' : 'camera';
 }
 
 /** The two stages of `linked` emitted with the material's `parameterValues`, on one triangle. */

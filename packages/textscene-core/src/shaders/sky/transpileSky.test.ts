@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { NodeMaterial, TextureNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { generatedFragmentShader } from '../generatedShader.testkit';
+import { generatedFragmentShader, generatedMaterialProgram } from '../generatedShader.testkit';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import { bindRadiance, disposeSky, transpileSky, type SkyDraw } from './transpileSky.js';
 import { DEFAULT_SKY } from './defaultSky.testkit';
@@ -13,6 +13,13 @@ const BAKE_ENERGY_SCALE = /\* vec4\( vec3\( nodeUniform\d+ \), 1\.0 \)/;
 
 function fragmentOf(draw: SkyDraw): string {
   return generatedFragmentShader((draw.mesh.material as NodeMaterial).fragmentNode!);
+}
+
+/** The test a pass makes on the camera's projection to pick its rows. */
+const CAMERA_ROWS = /cameraProjectionMatrix\[ 1u \]\.y < 0\.0/;
+
+function vertexOf(draw: SkyDraw): string {
+  return generatedMaterialProgram(draw.mesh.material).vertex;
 }
 
 function errorOf(source: string): ShadingLanguageError {
@@ -199,6 +206,15 @@ describe('transpileSky', () => {
     const sky = transpileSky(`shader_type sky;\nrender_mode use_${resolution}_res_pass;\nvoid sky() {}`);
     expect(sky[resolution]?.mesh.material).not.toBe(sky.mesh.material);
   });
+
+  it.each(['half', 'quarter'] as const)(
+    'stores a %s pass bottom row first for any camera, as three reads a render target',
+    (resolution) => {
+      const sky = transpileSky(`shader_type sky;\nrender_mode use_${resolution}_res_pass;\nvoid sky() {}`);
+      expect(vertexOf(sky)).toMatch(CAMERA_ROWS);
+      expect(vertexOf(sky[resolution]!)).not.toMatch(CAMERA_ROWS);
+    }
+  );
 
   it.each([
     ['background', 255],
