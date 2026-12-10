@@ -309,12 +309,10 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
     'puts the copy material on its own offscreen quad, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/shaders/shadows/positional/atlasDepthPass.ts':
     'lends each caster, which is not React state, the atlas depth material for one shadow draw and gives its own back after it, so no mount ever sees the swap',
-  'packages/textscene-core/src/r3f/materials/fadedMeshMaterials.ts':
-    'puts a GLB surface’s own material or its alpha-pass copy on the mesh, which is not React state, and the copy is built once from its source, so only its opacity moves',
   'packages/textscene-core/src/r3f/materials/swappedMaterials.ts':
     'puts one of a surface’s two mounted materials on its mesh, each keyed by its own mount, so a swap changes which material draws and never a program input of one',
   'packages/textscene-core/src/resources/formats/glb/surfaceMaterials.ts':
-    'the GLB slot writer: `forEachSurfaceMaterial` hands `cloneWithMaterials` and a material override the setter for each surface of a loaded GLB, which is not React state, so there is no mount to key',
+    'the GLB slot writer: `forEachSurfaceMaterial` hands `cloneWithMaterials` the setter for each surface of a loaded GLB, which is not React state, so there is no mount to key',
 };
 
 /**
@@ -342,8 +340,6 @@ const CONSTRUCTED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
     'the triangle or points of a lowered compute pass, drawn offscreen by a bake and never added to a scene, so the material never passes through React',
   'packages/textscene-core/src/r3f/spatialShader/pointSurface.ts':
     'the points child of a spatial shader: the attach that R3F calls hands it the material React built, and the detach removes it',
-  'packages/textscene-core/src/r3f/surfacedMeshDrawer/ClonedExtraDraws.tsx':
-    'the next_pass chain sibling: the effect builds the draw beside a long-lived clone of the loader’s mesh and removes it when the link unmounts, so the material never passes through React',
 };
 
 /**
