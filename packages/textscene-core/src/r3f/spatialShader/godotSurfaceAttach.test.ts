@@ -48,6 +48,19 @@ describe('godotSurfaceAttach', () => {
     expect([shownBefore, isPlaced()]).toEqual([true, false]);
   });
 
+  it("writes Godot's attributes into a geometry that replaces the host's, before three binds it", () => {
+    const module = pointsModule();
+    const host = twoSurfaceHost();
+    godotSurfaceAttach({ attach: 'material-1' }, module, null, scene)(host, material);
+    const swapped = new THREE.PlaneGeometry();
+    host.geometry = swapped;
+
+    expect([host.geometry, vi.mocked(module.withGodotSurface).mock.lastCall?.[0]]).toEqual([
+      swapped,
+      swapped,
+    ]);
+  });
+
   it('places the material through the swap when the surface fades', () => {
     const swap = vi.fn<MaterialAttach>(() => () => {});
     const host = twoSurfaceHost();

@@ -39,7 +39,8 @@ export function godotSurfaceAttach(
   const drawGroup = drawGroupOf(attach);
   const placed = mountAttach({ attach, swap });
   return (host: GodotSurfaceHost, material: THREE.Material) => {
-    if (host.geometry.getAttribute('position')) module.withGodotSurface(host.geometry);
+    writeGodotSurface(host.geometry, module);
+    writeOnGeometrySwap(host, module);
     const standIn = hiddenStandInOf(material);
     const isPlaced = () => materialAt(host, drawGroup) === standIn;
     const stopPoints = pointDraw && module.drawPoints(host, drawGroup, material, pointDraw, scene, isPlaced);
@@ -49,6 +50,29 @@ export function godotSurfaceAttach(
       detach();
     };
   };
+}
+
+function writeGodotSurface(geometry: THREE.BufferGeometry, module: SurfaceModule): void {
+  if (geometry.getAttribute('position')) module.withGodotSurface(geometry);
+}
+
+/** Written only by `writeOnGeometrySwap`: a host whose `geometry` setter writes Godot's attributes. */
+const swapWatched = new WeakSet<THREE.Object3D>();
+
+// A write in onBeforeRender follows the upload, so the vertex array caches the geometry without them.
+function writeOnGeometrySwap(host: GodotSurfaceHost, module: SurfaceModule): void {
+  if (swapWatched.has(host)) return;
+  swapWatched.add(host);
+  let geometry = host.geometry;
+  Object.defineProperty(host, 'geometry', {
+    configurable: true,
+    enumerable: true,
+    get: () => geometry,
+    set: (next: THREE.BufferGeometry) => {
+      geometry = next;
+      writeGodotSurface(next, module);
+    },
+  });
 }
 
 /** One hidden stand-in a points material: a fade's two passes each put their own on the host. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TscnParser } from '../../../parser/TscnParser';
-import { materialUseOrder } from './materialUseOrder';
+import { materialUseOrder, sameMaterialRanks } from './materialUseOrder';
 
 const GROUND = `[node name="Ground" type="MeshInstance3D" parent="."]
 mesh = SubResource("PlaneMesh_ground")
@@ -245,5 +245,20 @@ describe('materialUseOrder', () => {
     const ranks = ranksOf([material('U_unused'), root].join('\n'));
 
     expect(ranks).toEqual({});
+  });
+});
+
+describe('sameMaterialRanks', () => {
+  const parse = (text: string) => materialUseOrder(new TscnParser().parse(`[gd_scene format=3]\n\n${text}`));
+  const scene = `${material('L_a')}${GROUND_MESH('L_a')}${GROUND}`;
+
+  it('holds two walks of one scene equal', () => {
+    expect(sameMaterialRanks(parse(scene), parse(scene))).toBe(true);
+  });
+
+  it('tells apart walks whose ranks differ', () => {
+    const reordered = `${material('L_b')}${material('L_a')}${GROUND_MESH('L_b')}${GROUND}`;
+
+    expect(sameMaterialRanks(parse(scene), parse(reordered))).toBe(false);
   });
 });

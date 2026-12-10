@@ -86,3 +86,17 @@ export function materialUseOrder(scene: {
   walkNodes(scene.nodes, walk.rankNode);
   return walk.ranks;
 }
+
+/** Whether two walks give every material the same ranks. */
+export function sameMaterialRanks(
+  a: ReadonlyMap<string, MaterialRanks> | undefined,
+  b: ReadonlyMap<string, MaterialRanks> | undefined
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.size !== b.size) return false;
+  for (const [address, ranks] of a) {
+    const other = b.get(address);
+    if (other?.shaderRank !== ranks.shaderRank || other.materialRank !== ranks.materialRank) return false;
+  }
+  return true;
+}
