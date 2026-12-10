@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import {
   FRAME_HOOK_SITES,
+  fileVersion,
   findVariable,
   functionOf,
   isFunction,
+  nameOf,
   perFrameFunctions,
   rootCollector,
 } from './frameGarbage.mjs';
@@ -36,18 +36,11 @@ const OUTSIDE_FRAME_CALLS = new Set([
   'addEventListener',
 ]);
 
-const calleeName = (callee) => {
-  if (callee.type === 'Identifier') return callee.name;
-  if (callee.type === 'MemberExpression' && callee.property.type === 'Identifier')
-    return callee.property.name;
-  return null;
-};
-
 /** The setter a `const [value, set] = useState(…)` declares, or null. */
 function setterOf(declarator) {
   const { id, init } = declarator;
   if (id.type !== 'ArrayPattern' || init?.type !== 'CallExpression') return null;
-  if (!STATE_HOOKS.has(calleeName(init.callee))) return null;
+  if (!STATE_HOOKS.has(nameOf(init.callee))) return null;
   const setter = id.elements[1];
   return setter?.type === 'Identifier' ? setter : null;
 }
@@ -68,7 +61,7 @@ function isOnlyCall(fn, call) {
 /** True when `node` passes `value` to code that may run it in a frame. */
 function isCallOutsideReact(node, value) {
   if (node.type !== 'CallExpression' || !node.arguments.includes(value)) return false;
-  const name = calleeName(node.callee);
+  const name = nameOf(node.callee);
   return !REACT_HOOKS.has(name) && !OUTSIDE_FRAME_CALLS.has(name);
 }
 
@@ -79,7 +72,7 @@ function keptIn(object) {
   else if (object.parent.type === 'ArrowFunctionExpression') value = object.parent;
   if (value !== object) {
     const memo = value.parent;
-    if (memo.type !== 'CallExpression' || calleeName(memo.callee) !== 'useMemo') return null;
+    if (memo.type !== 'CallExpression' || nameOf(memo.callee) !== 'useMemo') return null;
     value = memo;
   }
   return value.parent.type === 'VariableDeclarator' && value.parent.id.type === 'Identifier'
@@ -153,7 +146,7 @@ const noFrameHandoff = {
       [FRAME_HOOK_SITES]: collector.visitHookSite,
       CallExpression(call) {
         const [callback] = call.arguments;
-        if (calleeName(call.callee) !== 'flushSync' || !callback) return;
+        if (nameOf(call.callee) !== 'flushSync' || !callback) return;
         if (isFunction(callback)) flushed.add(callback);
         else if (callback.type === 'Identifier') flushed.add(functionOf(findVariable(sourceCode, callback)));
       },
@@ -176,14 +169,10 @@ const noFrameHandoff = {
   },
 };
 
-/** The version is a hash of this file, so ESLint's cache lints again when the rule changes. */
 export const stateHandoffPlugin = {
   meta: {
     name: 'state',
-    version: createHash('sha256')
-      .update(readFileSync(new URL(import.meta.url)))
-      .digest('hex')
-      .slice(0, 12),
+    version: fileVersion(import.meta.url),
   },
   rules: { 'no-frame-handoff': noFrameHandoff },
 };

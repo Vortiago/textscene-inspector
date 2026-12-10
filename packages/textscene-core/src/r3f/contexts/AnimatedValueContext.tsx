@@ -18,10 +18,9 @@ export type AnimatedValueRegistry = PushStore<readonly number[]>;
 
 /** The key of a node's property: property names never contain `:`, so this is unambiguous. */
 export function animatedValueKey(nodePath: string, property: string): string {
-  return `${nodePath}${KEY_PROPERTY_SEPARATOR}${property}`;
+  return `${nodePath}:${property}`;
 }
 
-const KEY_PROPERTY_SEPARATOR = ':';
 const NO_KEYS: readonly string[] = [];
 
 const { Provider: AnimatedValueProvider, useStore: useAnimatedValueRegistry } =
@@ -76,14 +75,9 @@ export function useAnimatedVisibility(paths: readonly string[]): ReadonlyMap<str
   return usePushedFold(
     useAnimatedValueRegistry(),
     keys,
-    (visible, key, value: readonly number[] | null) => withPushedVisible(visible, nodePathOfKey(key), value),
+    (visible, index, value: readonly number[] | null) => withPushedVisible(visible, paths[index]!, value),
     NO_VISIBILITY
   );
-}
-
-/** The node path an {@link animatedValueKey} names. */
-export function nodePathOfKey(key: string): string {
-  return key.slice(0, key.lastIndexOf(KEY_PROPERTY_SEPARATOR));
 }
 
 /**

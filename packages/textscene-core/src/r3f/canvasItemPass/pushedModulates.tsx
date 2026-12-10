@@ -1,10 +1,5 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import {
-  animatedValueKey,
-  nodePathOfKey,
-  rgbaOf,
-  useAnimatedValueRegistry,
-} from '../contexts/AnimatedValueContext';
+import { animatedValueKey, rgbaOf, useAnimatedValueRegistry } from '../contexts/AnimatedValueContext';
 import { usePushedFold } from '../contexts/pushStore';
 import type { Rgba } from '../../godot/math/math';
 import { multiplyModulate } from '../canvasItemModulate';
@@ -48,8 +43,8 @@ export function usePushedModulatesAt(paths: readonly string[]): PushedModulates 
   return usePushedFold(
     useAnimatedValueRegistry(),
     keys,
-    (before, key, tuple: readonly number[] | null) =>
-      withPushed(before, nodePathOfKey(key), tuple === null ? null : rgbaOf(tuple)),
+    (before, index, tuple: readonly number[] | null) =>
+      withPushed(before, paths[index]!, tuple === null ? null : rgbaOf(tuple)),
     NO_PUSHED_MODULATES
   );
 }

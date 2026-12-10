@@ -5,9 +5,9 @@ export async function countReactCommits(context) {
   await context.addInitScript(installCounter);
 }
 
-/** Runs in the page. A page that already holds a DevTools hook keeps it, and counts nothing. */
+/** Runs in the page. A page that already holds a DevTools hook keeps it, and `readReactCommits` throws. */
 function installCounter() {
-  const counts = { commits: 0, frames: 0 };
+  const counts = { commits: 0, frames: 0, fiberRenderers: 0 };
   window.textsceneReactCommits = counts;
   const fiberRenderers = new Set();
   let nextRenderer = 1;
@@ -16,7 +16,10 @@ function installCounter() {
     renderers: new Map(),
     inject(internals) {
       const renderer = nextRenderer++;
-      if (internals.rendererPackageName === '@react-three/fiber') fiberRenderers.add(renderer);
+      if (internals.rendererPackageName === '@react-three/fiber') {
+        fiberRenderers.add(renderer);
+        counts.fiberRenderers += 1;
+      }
       return renderer;
     },
     onCommitFiberRoot(renderer) {
@@ -34,8 +37,11 @@ function installCounter() {
 }
 
 /** The commits and frames counted since the page loaded. */
-export function readReactCommits(page) {
-  return page.evaluate(() => ({ ...window.textsceneReactCommits }));
+export async function readReactCommits(page) {
+  const counts = await page.evaluate(() => ({ ...window.textsceneReactCommits }));
+  if (!counts.fiberRenderers)
+    throw new Error('expected the commit counter to see a fiber renderer, got none');
+  return counts;
 }
 
 /** Commits a frame between two reads, to two decimals: a budget compares counts, not noise. */
