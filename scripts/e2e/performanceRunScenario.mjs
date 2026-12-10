@@ -8,7 +8,7 @@ const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/ne
 /** Two recordings of 120 frames each, at the few frames a second of a software GPU on CI. */
 const RECORD_TIMEOUT_MS = 90_000;
 
-/** The gate checks the panel's flow, not the frame, so a smaller canvas keeps a software GPU's frame short. */
+/** The gate checks the panel's flow, not the frame: a smaller canvas keeps a software GPU's frame short. */
 const GATE_VIEWPORT = { width: 800, height: 600 };
 
 /** As `apps/textscene-web/public/_headers` sends it, so the run samples functions. */
