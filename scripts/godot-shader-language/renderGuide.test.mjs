@@ -128,6 +128,28 @@ describe('renderGuide', () => {
     expect(chapter.split('VERTEX.y += 1.0').length - 1).toBe(1);
   });
 
+  it("writes a BaseMaterial3D showcase's material and tone map as the scene file does", () => {
+    const showcase = {
+      name: 'release-filmic',
+      chapter: 'add.md',
+      mesh: 'quad',
+      camera: {},
+      width: 64,
+      material: { class: 'StandardMaterial3D', properties: { roughness: '0.8' } },
+      tonemap: { tonemap_mode: 2, tonemap_white: 6 },
+    };
+    const [, [, chapter]] = renderGuide({
+      chapters: chaptersWith([SECTION]),
+      rows: ROWS,
+      probes: [PROBE],
+      record: RECORD,
+      showcases: [showcase],
+    });
+    expect(chapter).toContain(
+      '[sub_resource type="StandardMaterial3D"]\nroughness = 0.8\n\n[sub_resource type="Environment"]\ntonemap_mode = 2\ntonemap_white = 6'
+    );
+  });
+
   it('fails for a transpiled row that no section explains', () => {
     expect(() =>
       renderGuide({ chapters: chaptersWith([]), rows: ROWS, probes: [PROBE], record: RECORD })

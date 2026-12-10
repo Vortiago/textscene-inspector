@@ -8146,6 +8146,149 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-depth-texture-msaa-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-msaa-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `release-linear`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+
+[sub_resource type="Environment"]
+tonemap_mode = 0
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/release-linear-godot.png" width="256" alt="Godot"> | <img src="showcase/release-linear-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `release-linear-exposure`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+
+[sub_resource type="Environment"]
+tonemap_mode = 0
+tonemap_exposure = 0.4
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/release-linear-exposure-godot.png" width="256" alt="Godot"> | <img src="showcase/release-linear-exposure-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `release-reinhard`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+
+[sub_resource type="Environment"]
+tonemap_mode = 1
+tonemap_exposure = 1.5
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/release-reinhard-godot.png" width="256" alt="Godot"> | <img src="showcase/release-reinhard-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `release-filmic`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+
+[sub_resource type="Environment"]
+tonemap_mode = 2
+tonemap_white = 6
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/release-filmic-godot.png" width="256" alt="Godot"> | <img src="showcase/release-filmic-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `release-aces`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+
+[sub_resource type="Environment"]
+tonemap_mode = 3
+tonemap_exposure = 0.8
+tonemap_white = 4
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/release-aces-godot.png" width="256" alt="Godot"> | <img src="showcase/release-aces-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `release-agx`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+
+[sub_resource type="Environment"]
+tonemap_mode = 4
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/release-agx-godot.png" width="256" alt="Godot"> | <img src="showcase/release-agx-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `release-agx-contrast`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+
+[sub_resource type="Environment"]
+tonemap_mode = 4
+tonemap_agx_contrast = 2
+tonemap_agx_white = 4
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/release-agx-contrast-godot.png" width="256" alt="Godot"> | <img src="showcase/release-agx-contrast-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `release-emission`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+
+[sub_resource type="Environment"]
+tonemap_mode = 2
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/release-emission-godot.png" width="256" alt="Godot"> | <img src="showcase/release-emission-three.png" width="256" alt="Transpilation"> |
+
 ## Render mode `unshaded`
 
 `unshaded` defines `MODE_UNSHADED`, so the template writes `ALBEDO` and `ALPHA` to the frame with no light or ambient light (`scene_forward_clustered.glsl:2978-2981`). The fog still mixes in after it (`scene_forward_clustered.glsl:2987-2989`).
