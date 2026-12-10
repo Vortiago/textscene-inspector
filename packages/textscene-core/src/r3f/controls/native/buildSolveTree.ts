@@ -48,7 +48,13 @@ import { FONT } from '../../../resources/fonts/font/kind';
 import { fontFilesOn, resolveProjectFonts } from '../../../resources/fonts/font/projectFonts';
 import { withDefaultFonts } from '../../../resources/fonts/font/defaultFont';
 import type { FontResource } from '../../../resources/fonts/font/types';
-import { nodeReference, useSnapshotHost, type Read, type ResourceSnapshot } from '../../../resources/reading';
+import {
+  nodeReference,
+  referenceHeldBy,
+  useSnapshotHost,
+  type Read,
+  type ResourceSnapshot,
+} from '../../../resources/reading';
 import { resolveInlineThemeResource } from '../../../resources/styles/theme/decode';
 import type { ThemeResource } from '../../../resources/styles/theme/types';
 import {
@@ -500,29 +506,32 @@ function buildForest(
    */
   function resolveTextureRefSize(
     ref: string,
-    ext: readonly TscnExternalResource[],
-    int: readonly TscnInternalResource[],
+    scope: SceneScope,
     consumerPath: string,
     isHeldLocally: boolean,
     sizeOfFile?: TextureSlotRequest['sizeOfFile']
   ): Vector2 | null {
+    const { externalResources: ext, internalResources: int } = scope;
+    let readsViewport = false;
     const sizing: ViewportTextureSizing = {
       isHeldLocally,
-      viewportSize: (viewportTexture) => readViewportSize(consumerPath, viewportTexture),
+      viewportSize: (viewportTexture) => {
+        readsViewport = true;
+        return readViewportSize(consumerPath, viewportTexture);
+      },
     };
     // An inline procedural texture, a region cell or a ViewportTexture states its size here, with
     // no load. This walk is no component, so it cannot call `useTexture2D`.
     const inline = inlineTexture2DSize(ref, int, sizing);
-    if (inline) return inline;
+    if (inline || readsViewport) return inline;
 
     // A texture in its own resource file loads on the resource bus, not the texture
     // one: the file is a resource, not pixels.
     const unwrapped = unwrapCanvasTextureRef(ref, int);
     const sizeRead = () =>
-      snapshot.read(
-        nodeReference(ref, { externalResources: ext, internalResources: int }),
-        KNOWN_TEXTURE_2D_SIZE
-      ).value;
+      readsViewport
+        ? null
+        : snapshot.read(referenceHeldBy(ref, scope, isHeldLocally), KNOWN_TEXTURE_2D_SIZE).value;
     const resourceFile = resolveExtResourceFilePath(unwrapped, ext);
     if (resourceFile) {
       const cached = parsedFiles.getCached(resourceFile);
@@ -570,7 +579,6 @@ function buildForest(
     themeChain: readonly ThemeResource[],
     themedIcons: Readonly<Record<string, ThemedIconRef>>
   ): { size: Vector2 | null; slots: Readonly<Record<string, Vector2 | null>> } {
-    const { externalResources: ext, internalResources: int } = ownScope;
     const slotsFn = controlSolverRegistry.textureSlots(node.type);
     if (slotsFn) {
       const requests = slotsFn(node, themedIcons, builtIconsOf(ownScope, themeChain));
@@ -578,14 +586,7 @@ function buildForest(
       // A node's own slot is held locally: `make_local_resource` sets it up (`packed_scene.cpp:701-704`).
       for (const { key, ref, scope, isHeldLocally = true, sizeOfFile } of requests) {
         slots[key] = ref
-          ? resolveTextureRefSize(
-              ref,
-              scope?.externalResources ?? ext,
-              scope?.internalResources ?? int,
-              path,
-              isHeldLocally,
-              sizeOfFile
-            )
+          ? resolveTextureRefSize(ref, scope ?? ownScope, path, isHeldLocally, sizeOfFile)
           : null;
       }
       // The first request stands in for `textureSize`, Godot's first-priority
@@ -599,7 +600,7 @@ function buildForest(
     const props = node.properties as Record<string, unknown>;
     const ref = props.texture ?? props.icon;
     const size =
-      typeof ref === 'string' && ref !== '' ? resolveTextureRefSize(ref, ext, int, path, true) : null;
+      typeof ref === 'string' && ref !== '' ? resolveTextureRefSize(ref, ownScope, path, true) : null;
     return { size, slots: EMPTY_TEXTURE_SLOTS };
   }
 
