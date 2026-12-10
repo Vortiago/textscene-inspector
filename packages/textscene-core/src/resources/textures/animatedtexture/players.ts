@@ -51,11 +51,11 @@ export class AnimatedTexturePlayers {
       if (remaining) this.held.set(player, remaining);
       else {
         this.held.delete(player);
-        if (!this.held.size) this.cancelWakeup();
         // A base reader and its replacement can hold the same frame sources in one React commit.
         queueMicrotask(() => {
           const instances = this.instances(player.source);
           if (this.held.has(player) || instances.get(player.scenePath) !== player) return;
+          if (!this.held.size) this.cancelWakeup();
           instances.delete(player.scenePath);
           player.release();
           this.mounted.set(this.mounted.get().filter((mounted) => mounted !== player));
@@ -89,7 +89,16 @@ export class AnimatedTexturePlayers {
   ): void {
     let next = Infinity;
     for (const player of this.held.keys()) {
-      next = Math.min(next, player.draw(renderer, delta, loaded, this.rebuildAtlas, uploads));
+      next = Math.min(
+        next,
+        player.draw(
+          renderer,
+          delta,
+          loaded,
+          this.rebuildAtlas && this.atlasMembers.has(player.proxy),
+          uploads
+        )
+      );
     }
     this.rebuildAtlas = false;
     this.cancelWakeup();

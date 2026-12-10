@@ -20,11 +20,11 @@ describe('AnimatedTexture draw', () => {
       filter: godotTextureFilterState(3),
     });
     players.draw(gl, 1, true);
-    expect(sampler.source).toBe(red.rid.source);
+    expect(sampler.image).toEqual(red.rid.image);
     const firstHandle = handleOf(gl, sampler).__webglTexture;
     players.draw(gl, 0.3, true);
-    expect(sampler.source).toBe(green.rid.source);
-    expect(second.source).toBe(green.rid.source);
+    expect(sampler.image).toEqual(green.rid.image);
+    expect(second.source).toBe(sampler.source);
     expect(handleOf(gl, sampler).__webglTexture).not.toBe(firstHandle);
     const uploads = vi.mocked(gl.initTexture).mock.calls.length;
     players.draw(gl, 0.25, true);
@@ -40,9 +40,9 @@ describe('AnimatedTexture draw', () => {
     const { players, player, red, green, gl } = setup('frame_0/duration = -0.125');
     const release = players.retain(player, { drawBase: false });
     players.draw(gl, 0, false);
-    expect(player.proxy.currentPixels).toBe(red.rid);
+    expect(player.proxy.currentPixels?.image).toEqual(red.rid.image);
     players.draw(gl, 0, true);
-    expect(player.proxy.currentPixels).toBe(green.rid);
+    expect(player.proxy.currentPixels?.image).toEqual(green.rid.image);
     release();
   });
 
@@ -51,20 +51,22 @@ describe('AnimatedTexture draw', () => {
     const release = players.retain(player, { drawBase: false });
     const leave = players.holdAtlas(player.proxy);
     players.draw(gl, 1, true);
-    expect(player.atlas.currentPixels).toBe(red.rid);
+    expect(player.atlas.currentPixels?.image).toEqual(red.rid.image);
     expect(readableTextures([player.proxy])[0]?.image.data[0]).toBe(255);
     players.draw(gl, 0.3, true);
-    expect(player.proxy.currentPixels).toBe(green.rid);
+    expect(player.proxy.currentPixels?.image).toEqual(green.rid.image);
     expect(readableTextures([player.proxy])[0]?.image.data[0]).toBe(0);
-    expect(player.atlas.currentPixels).toBe(red.rid);
+    expect(player.atlas.currentPixels?.image).toEqual(red.rid.image);
+    const another = players.holdAtlas(player.proxy);
     leave();
     players.draw(gl, 0, true);
-    expect(player.atlas.currentPixels).toBe(red.rid);
+    expect(player.atlas.currentPixels?.image).toEqual(red.rid.image);
     const remove = players.holdAtlas(new THREE.Texture());
     players.draw(gl, 0, true);
-    expect(player.atlas.currentPixels).toBe(green.rid);
+    expect(player.atlas.currentPixels?.image).toEqual(green.rid.image);
     expect(gl.initTexture).not.toHaveBeenCalled();
     remove();
+    another();
     release();
   });
 
@@ -92,11 +94,11 @@ it('rebinds the displayed frame after a source replacement and a restored contex
   const release = players.retain(player, { drawBase: false });
   const view = textureView(player.proxy, { colorSpace: THREE.NoColorSpace });
   players.draw(gl, 1, true);
-  expect(view.source).toBe(red.rid.source);
+  expect(view.image).toEqual(red.rid.image);
   const replacement = frame(128, 3);
   player.setImage(0, replacement);
   players.draw(gl, 0, true);
-  expect(view.source).toBe(replacement.rid.source);
+  expect(view.image).toEqual(replacement.rid.image);
   players.resetRenderer();
   const newContext = renderer();
   expect(handleOf(gl, view).__webglTexture).toBeUndefined();
@@ -115,13 +117,13 @@ it('refreshes an existing decal when a light joins on the first restored draw', 
   players.draw(gl, 0, true);
   expect(decal.takeChanged()).toEqual([player.atlas]);
   players.draw(gl, 0.3, true);
-  expect(player.atlas.pixelsForAtlas).toBe(red.rid);
+  expect(player.atlas.pixelsForAtlas?.image).toEqual(red.rid.image);
   expect(decal.takeChanged()).toBeUndefined();
   players.resetRenderer();
   const leaveLight = players.holdAtlas(new THREE.Texture());
   players.draw(renderer(), 0, true);
   expect(decal.takeChanged()).toEqual([player.atlas]);
-  expect(player.atlas.pixelsForAtlas).toBe(green.rid);
+  expect(player.atlas.pixelsForAtlas?.image).toEqual(green.rid.image);
   leaveLight();
   leave();
   release();

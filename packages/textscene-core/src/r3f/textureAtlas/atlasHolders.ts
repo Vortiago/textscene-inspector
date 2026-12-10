@@ -18,6 +18,10 @@ export class AtlasHolders {
   /** Whether a texture joined or changed its pixels since the last `takeChanged`. */
   private isDirty = true;
 
+  has(texture: THREE.Texture): boolean {
+    return this.held.has(texture);
+  }
+
   /** Puts `texture` in the atlas for one more holder. */
   hold(texture: THREE.Texture): boolean {
     const held = this.held.get(texture);

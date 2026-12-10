@@ -36,6 +36,7 @@ export class AnimatedTexturePlayer {
   private readonly replaced = new Set<THREE.Texture>();
   private readonly revisions = new Map<THREE.Texture, { version: number; pixels: THREE.Texture }>();
   private readonly ownedRevisions = new Set<THREE.Texture>();
+  private readonly frozen = new WeakSet<THREE.Texture>();
   private settledFrames = 0;
   private hasFrameChanges = false;
   private readonly images: (FrameImage | undefined)[] = [];
@@ -96,11 +97,14 @@ export class AnimatedTexturePlayer {
     const count = this.source.frames.length;
     const ready = this.settledFrames === count;
     const start = this.images[this.source.playback.startFrame]?.rid;
-    if (!this.state && start && this.shown !== start) {
-      this.showRid(start);
-      this.proxy.copy(start);
-      this.copied = start;
-      this.atlas.copy(start);
+    if (!this.state && start) {
+      const pixels = this.framePixels(start);
+      if (pixels !== this.shown) {
+        this.showRid(pixels);
+        this.proxy.copy(pixels);
+        this.copied = pixels;
+        this.atlas.copy(pixels);
+      }
     }
     if (this.ready === ready) return;
     this.ready = ready;
@@ -112,22 +116,32 @@ export class AnimatedTexturePlayer {
     if (frame.isRenderTargetTexture) return frame;
     const previous = this.revisions.get(frame);
     if (previous?.version === frame.version) return previous.pixels;
-    let pixels = frame;
-    if (previous) {
-      this.replaced.add(previous.pixels);
-      pixels = frame.clone();
-      if (pixels === frame) {
-        pixels =
-          frame instanceof THREE.DataTexture
-            ? new THREE.DataTexture().copy(frame)
-            : new THREE.Texture().copy(frame);
-      }
-      pixels.source = new THREE.Source(frame.image);
-      pixels.needsUpdate = true;
-      this.ownedRevisions.add(pixels);
+    if (previous) this.replaced.add(previous.pixels);
+    const pixels = frame instanceof THREE.DataTexture ? new THREE.DataTexture() : new THREE.Texture();
+    pixels.copy(frame);
+    const image = frame.image as { data?: THREE.TypedArray } | undefined;
+    pixels.source = new THREE.Source(image?.data ? { ...image } : frame.image);
+    for (const [i, level] of pixels.mipmaps.entries()) {
+      if ('data' in level) pixels.mipmaps[i] = { ...level };
     }
+    pixels.needsUpdate = true;
+    this.ownedRevisions.add(pixels);
     this.revisions.set(frame, { version: frame.version, pixels });
     return pixels;
+  }
+
+  /** A decal-atlas rebuild keeps these bytes even if the loader edits them between upload bands. */
+  private copyToAtlas(frame: THREE.Texture): void {
+    this.copied = frame;
+    if (this.frozen.has(frame)) return;
+    this.frozen.add(frame);
+    const image = frame.image as { data?: THREE.TypedArray } | undefined;
+    const data = image?.data;
+    if (!image || !data || !ArrayBuffer.isView(data)) return;
+    image.data = data.slice();
+    for (const level of frame.mipmaps) {
+      if ('data' in level) level.data = level.data === data ? image.data : level.data.slice();
+    }
   }
 
   private showRid(rid: THREE.Texture): void {
@@ -203,13 +217,13 @@ export class AnimatedTexturePlayer {
     const rid = this.images[frame]?.rid;
     const pixels = rid && this.framePixels(rid);
     if (pixels && pixels !== this.shown) this.showRid(pixels);
+    if (rebuildAtlas) this.copyToAtlas(this.shown);
     let ready = this.views.prepare(renderer, this.shown, uploads);
     for (const crop of this.heldCrops.keys()) if (!crop.prepare(renderer, this.shown, uploads)) ready = false;
     if (ready) {
       this.views.publish(renderer, this.shown);
       for (const crop of this.heldCrops.keys()) crop.publish(renderer);
     }
-    if (rebuildAtlas) this.copied = this.shown;
     const atlasReady = this.atlasViews.prepare(renderer, this.copied, uploads, true);
     if (atlasReady) this.atlasViews.publish(renderer, this.copied, true);
     for (const old of this.replaced) {

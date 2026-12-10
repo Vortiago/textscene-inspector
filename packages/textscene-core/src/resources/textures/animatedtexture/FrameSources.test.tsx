@@ -77,7 +77,7 @@ frame_1/texture = SubResource("cell")`);
   );
   const reader = renderHook(() => useTexture2D(ref), { wrapper });
   expect(reader.result.current.size).toEqual({ width: 3, height: 4 });
-  expect(reader.result.current.texture?.source).toBe(sheet.source);
+  expect(reader.result.current.texture?.image).toEqual(sheet.image);
   expect(reader.result.current.getImage?.()?.image).toMatchObject({ width: 3, height: 4 });
   reader.unmount();
 });
