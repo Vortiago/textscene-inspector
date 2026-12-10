@@ -341,10 +341,7 @@ const backSun = (properties = {}) => sun({ shadow_enabled: true, ...properties }
 /** Godot's screen-space scattering off: the package draws the surface, and the previewer the pass. */
 const NO_SCATTERING = 'environment/subsurface_scattering/subsurface_scattering_quality=0';
 
-/**
- * Skin transmittance: a sphere with `sss_mode_skin` lit from behind. `SSS_STRENGTH` scales the
- * transmittance (`scene_forward_clustered.glsl:1363`).
- */
+/** `SSS_STRENGTH` scales the transmittance (`scene_forward_clustered.glsl:1363`), so a scene writes one. */
 const skinLit = (name, { transmittance = {}, ...scene } = {}) => {
   const { color = 'vec4(1.0, 0.6, 0.4, 1.0)', depth = '8.0', boost = '0.3' } = transmittance;
   return {
