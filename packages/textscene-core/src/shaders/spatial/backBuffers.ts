@@ -206,7 +206,7 @@ class FrameCopies {
     this.clampedDepth.release();
   }
 
-  /** WebGL 2 resolves samples only into an equal rectangle, so a multisampled frame flips in a second blit. */
+  /** WebGL 2 resolves samples only into an equal rectangle, so a multisampled frame flips in a 2nd blit. */
   private copyUpright(renderer: THREE.WebGLRenderer, source: FrameSource, colour: number): void {
     const resolved = source.isMultisampled ? blit(renderer, source.framebuffer, this.resolved, colour) : null;
     blitFlipped(renderer, resolved ?? source.framebuffer, this.screen, colour);

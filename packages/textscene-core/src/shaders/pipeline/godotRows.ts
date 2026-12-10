@@ -10,12 +10,17 @@ export function renderInGodotRows(
   camera: THREE.Camera
 ): void {
   turnClipRows(camera);
+  rendersInGodotRows = true;
   try {
     gl.render(scene, camera);
   } finally {
+    rendersInGodotRows = false;
     turnClipRows(camera);
   }
 }
+
+/** Written only by `renderInGodotRows`, during its render: a 2D frame's camera also turns clip y. */
+let rendersInGodotRows = false;
 
 /** Written only by `installGodotRowFaces`. An entry goes with its renderer. */
 const installedRenderers = new WeakSet<THREE.WebGLRenderer>();
@@ -63,7 +68,7 @@ function drawWithRowFaces(
   object: THREE.Object3D,
   group: THREE.GeometryGroup
 ): void {
-  faces.isTurned = drawsGodotRows(camera) && material.name !== CLIP_PLANE_MATERIAL;
+  faces.isTurned = rendersInGodotRows && drawsGodotRows(camera) && material.name !== CLIP_PLANE_MATERIAL;
   try {
     faces.draw(camera, scene, geometry, material, object, group);
   } finally {

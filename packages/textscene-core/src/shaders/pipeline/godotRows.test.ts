@@ -118,73 +118,76 @@ describe('uprightCamera', () => {
   });
 });
 
-/** A renderer whose draws hand the material state the front face three works out for an upright mesh. */
-function faceRecordingRenderer() {
+/** A renderer whose one draw hands the material state the front face three works out for an upright mesh. */
+function faceRecordingRenderer(material: THREE.Material = new THREE.MeshBasicMaterial()) {
   const frontFaces: boolean[] = [];
   const state = {
     setMaterial: (_material: THREE.Material, frontFaceCW: boolean) => frontFaces.push(frontFaceCW),
   };
   const renderer = {
     state,
-    renderBufferDirect: (
-      _camera: THREE.Camera,
-      _scene: unknown,
-      _geometry: unknown,
-      material: THREE.Material
-    ) => state.setMaterial(material, false),
+    renderBufferDirect: (_camera: THREE.Camera, _scene: unknown, _geometry: unknown, drawn: THREE.Material) =>
+      state.setMaterial(drawn, false),
+    render: (scene: THREE.Scene, camera: THREE.Camera) =>
+      renderer.renderBufferDirect(
+        camera,
+        scene,
+        new THREE.BufferGeometry(),
+        material,
+        new THREE.Mesh(),
+        null
+      ),
   } as unknown as THREE.WebGLRenderer;
-  const draw = (camera: THREE.Camera, material = new THREE.MeshBasicMaterial()) =>
-    renderer.renderBufferDirect(
-      camera,
-      new THREE.Scene(),
-      new THREE.BufferGeometry(),
-      material,
-      new THREE.Mesh(),
-      null
-    );
-  return { renderer, frontFaces, draw };
-}
-
-/** `camera` with its clip y turned, as inside a render in Godot's rows. */
-function turned(camera: THREE.PerspectiveCamera): THREE.PerspectiveCamera {
-  camera.projectionMatrix.elements[5] = -camera.projectionMatrix.elements[5]!;
-  return camera;
+  return { renderer, frontFaces };
 }
 
 describe('installGodotRowFaces', () => {
-  it('turns the front face of a draw through a camera in Godot rows', () => {
-    const { renderer, frontFaces, draw } = faceRecordingRenderer();
+  it('turns the front face of a draw in a render in Godot rows', () => {
+    const { renderer, frontFaces } = faceRecordingRenderer();
     installGodotRowFaces(renderer);
 
-    draw(turned(perspective()));
+    renderInGodotRows(renderer, new THREE.Scene(), perspective());
 
     expect(frontFaces).toEqual([true]);
   });
 
   it('keeps the front face of a draw through an upright camera', () => {
-    const { renderer, frontFaces, draw } = faceRecordingRenderer();
+    const { renderer, frontFaces } = faceRecordingRenderer();
     installGodotRowFaces(renderer);
 
-    draw(perspective());
+    renderer.render(new THREE.Scene(), perspective());
+
+    expect(frontFaces).toEqual([false]);
+  });
+
+  it("keeps the front face of a 2D frame's camera, whose clip y runs down outside a render in Godot rows", () => {
+    const { renderer, frontFaces } = faceRecordingRenderer();
+    installGodotRowFaces(renderer);
+    const camera = perspective();
+    camera.projectionMatrix.elements[5] = -camera.projectionMatrix.elements[5]!;
+
+    renderer.render(new THREE.Scene(), camera);
 
     expect(frontFaces).toEqual([false]);
   });
 
   it("keeps the front face of three's background plane, which writes clip positions directly", () => {
-    const { renderer, frontFaces, draw } = faceRecordingRenderer();
+    const { renderer, frontFaces } = faceRecordingRenderer(
+      new THREE.ShaderMaterial({ name: 'BackgroundMaterial' })
+    );
     installGodotRowFaces(renderer);
 
-    draw(turned(perspective()), new THREE.ShaderMaterial({ name: 'BackgroundMaterial' }));
+    renderInGodotRows(renderer, new THREE.Scene(), perspective());
 
     expect(frontFaces).toEqual([false]);
   });
 
   it('installs once, so a second install turns no face back', () => {
-    const { renderer, frontFaces, draw } = faceRecordingRenderer();
+    const { renderer, frontFaces } = faceRecordingRenderer();
     installGodotRowFaces(renderer);
     installGodotRowFaces(renderer);
 
-    draw(turned(perspective()));
+    renderInGodotRows(renderer, new THREE.Scene(), perspective());
 
     expect(frontFaces).toEqual([true]);
   });
