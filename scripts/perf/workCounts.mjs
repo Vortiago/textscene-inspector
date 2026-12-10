@@ -13,10 +13,7 @@ export function parseWorkCounts({ drawCalls, sceneRenders, rows }) {
   };
 }
 
-/**
- * The counts a sweep across the view edge holds steady: it draws more on the frames a light is in
- * view, so its draws and steps change with the frame.
- */
+/** A sweep across the view edge draws more while a light is in view, so only these counts hold steady. */
 export function renderCountsOf({ sceneRenders }) {
   return { sceneRenders };
 }

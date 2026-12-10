@@ -129,11 +129,7 @@ function useNormalMappedUniforms(
   return uniforms.current;
 }
 
-/**
- * Binds the lights `item` keeps apart for `surface` when the pass hands the item a list in a frame,
- * and answers the capacity of the program that shades `apart`. A list past it renders the larger
- * program before the frame draws.
- */
+/** Answers the capacity of the program for `apart`. A list past it renders a larger one before the draw. */
 function useApartBind(
   { reads, surfaceBinds }: LitItem,
   shaded: NormalMappedLightingUniforms | null,
@@ -244,8 +240,7 @@ export function useLitItem({ material, lightMask = 1, zFinal }: LitItemOptions):
   const bound = uniforms.current;
   const surfaceBinds = useRef(new Set<() => void>()).current;
 
-  // Mutating in render keeps the GPU in step without a recompile, and re-running
-  // plain value writes is harmless. The pass binds again in a frame that hands the item a list.
+  // Written in render too: a recompile waits on no frame, and a repeated value write is harmless.
   const bindPlain = () => bindListBuffers(bound, lists.get(reads.id), lightOnly);
   bindPlain();
   const drawnBind = useRef(bindPlain);
@@ -339,8 +334,7 @@ export function useSurfaceLighting(
   const shaded = useNormalMappedUniforms(plain, apart, surface);
   const capacity = useApartBind(item, shaded, surface, apart);
 
-  // Mode-independent by design: the props change only with the capacity of the program that shades
-  // the lights kept apart, and the key that follows it remounts the material.
+  // The props change only with the capacity, whose key remounts the material.
   return useMemo(
     () => (shaded && capacity > 0 ? normalMappedLightingProps(shaded, capacity, isLinearCanvas) : plainProps),
     [plainProps, shaded, capacity, isLinearCanvas]

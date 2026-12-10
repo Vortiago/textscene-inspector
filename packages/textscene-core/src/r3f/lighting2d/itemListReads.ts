@@ -8,10 +8,7 @@ interface HeldRead {
   release: () => void;
 }
 
-/**
- * The reads one lit item's surfaces declare, registered at the placement whose list the item reads.
- * The cap moves them in the frame it lists the item, so the pass plans and binds that list in that frame.
- */
+/** The cap moves an item's reads to its placement in the frame it lists the item. */
 export class ItemListReads {
   /** The placement the item reads its list at: `base`, or `base` with the cap's whole list. */
   placement: ItemPlacement;

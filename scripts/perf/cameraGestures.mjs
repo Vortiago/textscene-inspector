@@ -12,8 +12,7 @@ const CROSSING_STEPS_EACH_WAY = 12;
 /** The buttons and modifiers are those `resolveNavMode` reads, in godotEditorCursor.ts. */
 export const CAMERA_GESTURES = {
   'pan-2d': { target: 'stage', step: STAGE_STEP, button: 0, moves: true },
-  // Crosses the view edge, so items and lights enter and leave each sweep.
-  // A negative step: the first sweep moves right, as the guard's does.
+  // A negative step: the first sweep moves right across the view edge, as the e2e guard's does.
   'pan-2d-cross': {
     target: 'stage',
     step: -CROSSING_STEP,
@@ -28,10 +27,7 @@ export const CAMERA_GESTURES = {
   'freelook-3d': { target: 'canvas', step: 1, button: 2, moves: true, keys: ['KeyW', 'KeyS'] },
 };
 
-/**
- * One step there and one back each frame keeps each window's mean steady, and a gesture with
- * `stepsEachWay` sweeps that many steps each way. Null, or why it cannot start.
- */
+/** One step there and back each frame keeps each window's mean steady. Null, or why it cannot start. */
 export async function startCameraGesture(page, name) {
   const gesture = CAMERA_GESTURES[name];
   if (!gesture) {

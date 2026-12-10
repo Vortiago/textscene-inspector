@@ -1,8 +1,3 @@
-/**
- * The bookkeeping behind the light pass's `register*` calls: the lights on the canvas with their
- * ordinals, and the placements of the lit items. No GPU.
- */
-
 import { useCallback, useRef, useState } from 'react';
 import {
   placementId,
@@ -61,10 +56,7 @@ interface PlacementCount {
   readers: Map<LitItemRead, number>;
 }
 
-/**
- * The placements of the lit items by `placementId`, counted so each stands while an item holds it.
- * Not React state: the cap moves an item in the frame it lists it, and the pass plans in that frame.
- */
+/** Not React state: the cap moves an item in the frame it lists it, and the pass plans in that frame. */
 export class PlacementRegistry {
   private readonly counts = new Map<string, PlacementCount>();
   /** Moves when a placement or one of its reads comes or goes, so the pass plans again. */

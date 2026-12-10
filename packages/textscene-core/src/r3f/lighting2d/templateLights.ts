@@ -61,10 +61,7 @@ function collectCandidates(
   return candidates;
 }
 
-/**
- * What a template draw reads of one lit item's lights (`renderer_canvas_render_rd.cpp:2366-2391`).
- * The item builds one for each state of its lights, and the cap rewrites its list in the frame it lists it.
- */
+/** The cap rewrites its list in the frame it lists the item (`renderer_canvas_render_rd.cpp:2366-2391`). */
 export class ItemTemplateLights implements ItemTemplateLighting {
   lights: readonly number[] = [];
   shadowMasked: ReadonlySet<number> = new Set();

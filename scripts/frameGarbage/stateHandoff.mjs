@@ -25,10 +25,7 @@ const REACT_HOOKS = new Set([
   'startTransition',
 ]);
 
-/**
- * Calls whose callback runs on a timer, a promise or a DOM event, never inside a frame, and
- * `flushSync`, whose render React finishes before the call returns.
- */
+/** Callbacks off the frame, and `flushSync`, which renders before it returns. */
 const OUTSIDE_FRAME_CALLS = new Set([
   'flushSync',
   'setTimeout',
@@ -68,7 +65,7 @@ function isOnlyCall(fn, call) {
   return rest.length === 0 && only?.type === 'ExpressionStatement' && only.expression === call;
 }
 
-/** True when `node` passes `value` to code that may run it in a frame: not React, a timer, a promise or a DOM event. */
+/** True when `node` passes `value` to code that may run it in a frame. */
 function isCallOutsideReact(node, value) {
   if (node.type !== 'CallExpression' || !node.arguments.includes(value)) return false;
   const name = calleeName(node.callee);
@@ -99,10 +96,7 @@ function isObjectHandedOn(object, scopeManager) {
   return variable.references.some(({ identifier }) => isCallOutsideReact(identifier.parent, identifier));
 }
 
-/**
- * True when `node` is passed to a call outside React, or kept on an object that is. A JSX prop or a
- * context value stays: React, not a frame, reads it.
- */
+/** A JSX prop or a context value is not handed on: React, not a frame, reads it. */
 function isHandedOn(node, scopeManager) {
   const { parent } = node;
   if (parent.type === 'Property' && parent.value === node)
@@ -110,10 +104,7 @@ function isHandedOn(node, scopeManager) {
   return isCallOutsideReact(parent, node);
 }
 
-/**
- * Reports each React state setter a per-frame function calls, and each setter handed to code that
- * may call it in a frame: the render it schedules draws the frame after. A JSX prop stays.
- */
+/** A setter called in a frame schedules a render that draws the frame after. */
 const noFrameHandoff = {
   meta: {
     type: 'problem',

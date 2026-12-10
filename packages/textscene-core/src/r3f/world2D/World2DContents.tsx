@@ -39,10 +39,7 @@ export interface World2DCanvasProps {
   children?: ReactNode;
 }
 
-/**
- * Keeps the ortho camera glued to the stage's pan and zoom, with the canvas origin at the stage's
- * pan. The pan places the camera itself: a React commit for each pan step is work no draw needs.
- */
+/** The pan places the camera itself: a React commit for each pan step is work no draw needs. */
 function CameraRig({ view }: { view: ExternalStore<StageView> }) {
   const camera = useThree((s) => s.camera) as World2DCamera;
   const size = useThree((s) => s.size);

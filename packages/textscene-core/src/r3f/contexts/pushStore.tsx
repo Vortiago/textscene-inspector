@@ -61,16 +61,13 @@ export function createPushStoreContext<T>(displayName: string): {
   };
 }
 
-/** Folds the value written at `key`, or null for a release, into the state. The same state renders nothing. */
+/** Folds the value at `key`, or null for a release, into the state. An equal state renders nothing. */
 export type PushFold<T, S> = (state: S, key: string, value: T | null) => S;
 
 /** Joins keys into one subscription key: a store key holds no null character. */
 const KEY_SEPARATOR = '\0';
 
-/**
- * The state the writes at `keys` fold into, from `empty`. The driver writes inside flushSync, so
- * React renders the state before the frame that writes it draws. `fold` is read through a ref.
- */
+/** The state the writes at `keys` fold into, rendered before the frame that writes them draws. */
 export function usePushedFold<T, S>(
   store: PushStore<T>,
   keys: readonly string[],

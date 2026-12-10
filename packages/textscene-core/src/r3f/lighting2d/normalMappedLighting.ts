@@ -177,19 +177,12 @@ if (!unshaded) {
   gl_FragColor.rgb = canvasShaded(color);
 }`;
 
-/**
- * The lights the program that shades `count` lights holds: whole loops of Godot's, which breaks
- * at the count (`canvas.glsl:768-771`), and none for none.
- */
+/** Whole loops of Godot's, which breaks at the count (`canvas.glsl:768-771`), and none for none. */
 export function apartLightCapacity(count: number): number {
   return Math.ceil(count / MAX_LIGHTS_PER_ITEM) * MAX_LIGHTS_PER_ITEM;
 }
 
-/**
- * Props that make a `meshBasicMaterial` shade up to `capacity` lights kept apart by the item's
- * normal map, as a merge part for `materialProgramInputs()`. A list past the capacity remounts the
- * material through its key.
- */
+/** A merge part for `materialProgramInputs()`. A list past `capacity` remounts the material by its key. */
 export function normalMappedLightingProps(
   uniforms: NormalMappedLightingUniforms,
   capacity: number,

@@ -22,11 +22,7 @@ export function accumulatorType(gl: THREE.WebGLRenderer): THREE.TextureDataType 
 /** A target's shape as one key: no id holds a tab. */
 const shapeKey = (id: string, { attachments, layers }: TargetShape) => `${id}\t${attachments}\t${layers}`;
 
-/**
- * The targets of the lists a plan holds, each kept while a plan holds its list in the same shape.
- * A target a plan drops is disposed at the next plan, not at once: an item whose program waits on a
- * React render still binds it for that frame.
- */
+/** A dropped target lives to the next plan: an item whose program waits on a render binds it. */
 export class AccumulationTargets {
   private kept = new Map<string, THREE.WebGLRenderTarget>();
   private retired: THREE.WebGLRenderTarget[] = [];

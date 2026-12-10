@@ -115,9 +115,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     },
     [apartPlaces]
   );
-  // One target per list holds the buffers its items read, and one draw fills them all: a light's
-  // shadow is evaluated once per fragment, as in Godot (`canvas.glsl:839`). The buffers are floats,
-  // since blending onto the canvas would clamp before the albedo multiply and flatten `energy = 2`.
+  // Float targets: a blend onto the canvas clamps before the albedo multiply and flattens `energy = 2`.
   const book = useMemo(() => new LightListBook(accumulatorType(gl), apartPlace), [gl, apartPlace]);
   useDisposeOnRelease(book);
 

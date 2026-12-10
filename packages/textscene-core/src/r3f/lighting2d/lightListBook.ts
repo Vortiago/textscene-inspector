@@ -1,9 +1,3 @@
-/**
- * The light lists of one canvas's 2D light pass, planned in the frame that changes them: a light,
- * a placement or a read. Godot builds each item's list in the frame that draws it
- * (`renderer_viewport.cpp:470`), so a list the cap changes is drawn and read in that frame.
- */
-
 import * as THREE from 'three';
 import {
   planLightLists,

@@ -194,10 +194,7 @@ async function startWritesEachFrame(page, { parent, count, dimension = 3 }) {
   );
 }
 
-/**
- * The scene's work once it is steady, or a reason it never was. `budgeted` picks the counts a
- * scene's gesture holds steady.
- */
+/** The scene's work once the `budgeted` counts hold steady, or a reason they never did. */
 async function steadyWork(page, budgeted) {
   const steady = new SteadyWork();
   let lastWindow = '';
