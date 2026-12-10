@@ -18,6 +18,7 @@ import type { PlacementRegistry } from './lightRegistry.js';
 import { AccumulationTargets } from './lightAccumulationTargets.js';
 import type { AccumulationList, SummedAccumulation } from './lightAccumulationPass.js';
 import type { TargetShape } from '../offscreen/targets.js';
+import { apartLightCapacity } from './normalMappedLighting.js';
 
 /** The shape of each plan's summed target, by plan id. */
 function summedShapes(plans: readonly LightListPlan[]): ReadonlyMap<string, TargetShape> {
@@ -66,6 +67,16 @@ function apartModes(
     const light = lights.get(entry.ordinal)!;
     return new THREE.Vector3(light.sequence === null ? 1 : 0, light.mixes ? 1 : 0, apart.tintLayers[layer]!);
   });
+}
+
+/** The place and mode of a slot past the count, which the program's loop breaks before. */
+const UNUSED_SLOT = new THREE.Vector3(0, 0, -1);
+
+/** `vectors` run on to the program's capacity: three uploads a uniform array whole. */
+function toCapacity(vectors: THREE.Vector3[]): THREE.Vector3[] {
+  const capacity = apartLightCapacity(vectors.length);
+  while (vectors.length < capacity) vectors.push(UNUSED_SLOT);
+  return vectors;
 }
 
 export class LightListBook {
@@ -132,8 +143,9 @@ export class LightListBook {
         apart: apart && {
           buffer: apart.target.textures[APART_ATTACHMENTS.light]!,
           shadowTintBuffer: apart.target.textures[APART_ATTACHMENTS.shadowTint] ?? null,
-          places: apart.entries.map((entry) => this.apartPlace(entry.ordinal)),
-          modes: apartModes(lights, apart),
+          count: apart.entries.length,
+          places: toCapacity(apart.entries.map((entry) => this.apartPlace(entry.ordinal))),
+          modes: toCapacity(apartModes(lights, apart)),
         },
       };
       for (const id of placementIds) this.lists.set(id, list);

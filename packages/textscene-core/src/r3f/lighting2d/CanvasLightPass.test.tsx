@@ -124,9 +124,17 @@ describe('CanvasLightPass', () => {
     await drawsDuring(seen.gl!, () => host.run.current!());
     const { apart } = seen.lighting!.lists.get(placementId(PLACEMENT))!;
     expect(apart!.buffer).toBeInstanceOf(THREE.DataArrayTexture);
-    expect(apart!.places).toHaveLength(1);
+    expect(apart!.count).toBe(1);
     // A positional light, not MIX, that adds no `shadow_color`.
-    expect(apart!.modes.map((mode) => mode.toArray())).toEqual([[0, 0, -1]]);
+    expect(apart!.modes[0]!.toArray()).toEqual([0, 0, -1]);
+  });
+
+  it("runs the places and modes on to the program's capacity, which uploads them whole", async () => {
+    const host = fakeLightPassHost(300, 200);
+    const { seen } = await mount(host, true);
+    await drawsDuring(seen.gl!, () => host.run.current!());
+    const { apart } = seen.lighting!.lists.get(placementId(PLACEMENT))!;
+    expect([apart!.places.length, apart!.modes.length]).toEqual([16, 16]);
   });
 
   it('draws only the layers while only a normal-mapped item reads the list', async () => {

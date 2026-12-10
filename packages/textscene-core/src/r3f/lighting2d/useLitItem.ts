@@ -5,7 +5,8 @@
  * sets `needsUpdate`, so a fresh uniform object never reaches the GPU.
  */
 
-import { useLayoutEffect, useMemo, useReducer, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
+import { useFrameState } from '../frameState/useFrameState.js';
 import * as THREE from 'three';
 import { useCanvasModulate } from '../canvasModulate.js';
 import { canvasNumbersOf, useCanvasColorSpace } from '../canvasColorSpace.js';
@@ -27,6 +28,7 @@ import { releasedOnUnmount } from '../sharedTexture.js';
 import { useCanvasLayerIndex } from './canvasItemPlacement.js';
 import { CanvasItemMaterialLightMode } from '../../godot/scene/canvasItemMaterial.js';
 import {
+  apartLightCapacity,
   normalMappedLightingProps,
   type CanvasItemSurface,
   type NormalMappedLightingUniforms,
@@ -82,6 +84,7 @@ function createNormalMappedUniforms(plain: CanvasItemLightingUniforms): NormalMa
     lightMode: plain.lightMode,
     lightLayers: { value: EMPTY_LIGHT_LAYERS as THREE.Texture },
     shadowTintLayers: { value: EMPTY_LIGHT_LAYERS as THREE.Texture },
+    lightCount: { value: 0 },
     places: { value: [] },
     modes: { value: [] },
     normalMap: { value: FLAT_NORMAL_MAP as THREE.Texture },
@@ -99,6 +102,7 @@ function bindNormalMapped(
 ): void {
   uniforms.lightLayers.value = apart.buffer;
   uniforms.shadowTintLayers.value = apart.shadowTintBuffer ?? EMPTY_LIGHT_LAYERS;
+  uniforms.lightCount.value = apart.count;
   uniforms.places.value = apart.places;
   uniforms.modes.value = apart.modes;
   uniforms.normalMap.value = surface.normalMap;
@@ -126,29 +130,33 @@ function useNormalMappedUniforms(
 }
 
 /**
- * Binds the lights `item` keeps apart for `surface` when the pass hands the item a list in a frame.
- * A list of another count resizes the program, which only a render builds, so that one renders.
+ * Binds the lights `item` keeps apart for `surface` when the pass hands the item a list in a frame,
+ * and answers the capacity of the program that shades `apart`. A list past it renders the larger
+ * program before the frame draws.
  */
 function useApartBind(
   { reads, surfaceBinds }: LitItem,
   shaded: NormalMappedLightingUniforms | null,
   surface: CanvasItemSurface | null,
-  apartCount: number
-): void {
+  apart: ApartLightBuffers | null
+): number {
   const { lists } = useCanvasLighting2D();
-  const [, renderAgain] = useReducer((renders: number) => renders + 1, 0);
+  const capacity = apartLightCapacity(apart?.count ?? 0);
+  // Only its writes count: a new capacity renders, and the render reads it from the list.
+  const [, setBoundCapacity] = useFrameState(capacity);
   useLayoutEffect(() => {
     if (!shaded || !surface) return undefined;
     const bind = () => {
-      const apart = lists.get(reads.id)?.apart ?? null;
-      if ((apart?.places.length ?? 0) !== apartCount) renderAgain();
-      else if (apart) bindNormalMapped(shaded, apart, surface);
+      const bound = lists.get(reads.id)?.apart ?? null;
+      setBoundCapacity(apartLightCapacity(bound?.count ?? 0));
+      if (bound) bindNormalMapped(shaded, bound, surface);
     };
     surfaceBinds.add(bind);
     return () => {
       surfaceBinds.delete(bind);
     };
-  }, [lists, reads, surfaceBinds, shaded, surface, apartCount]);
+  }, [lists, reads, surfaceBinds, shaded, surface, setBoundCapacity]);
+  return capacity;
 }
 
 /** Where an item sits and what it draws with, for its light list. */
@@ -329,14 +337,12 @@ export function useSurfaceLighting(
   // apart.
   const apart = read === 'apart' ? (lists.get(reads.id)?.apart ?? null) : null;
   const shaded = useNormalMappedUniforms(plain, apart, surface);
-  const apartCount = apart?.places.length ?? 0;
-  useApartBind(item, shaded, surface, apartCount);
+  const capacity = useApartBind(item, shaded, surface, apart);
 
-  // Mode-independent by design: the props change only with the count of lights kept apart, which
-  // sizes the program, and the key that follows it remounts the material.
+  // Mode-independent by design: the props change only with the capacity of the program that shades
+  // the lights kept apart, and the key that follows it remounts the material.
   return useMemo(
-    () =>
-      shaded && apartCount > 0 ? normalMappedLightingProps(shaded, apartCount, isLinearCanvas) : plainProps,
-    [plainProps, shaded, apartCount, isLinearCanvas]
+    () => (shaded && capacity > 0 ? normalMappedLightingProps(shaded, capacity, isLinearCanvas) : plainProps),
+    [plainProps, shaded, capacity, isLinearCanvas]
   );
 }

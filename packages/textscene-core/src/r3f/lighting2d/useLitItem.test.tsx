@@ -66,6 +66,7 @@ function apartLights(): ApartLightBuffers {
   return {
     buffer: new THREE.DataArrayTexture(),
     shadowTintBuffer: null,
+    count: 2,
     places: [new THREE.Vector3(10, 20, 50), new THREE.Vector3(0, 1, 0.5)],
     modes: [new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 1, -1)],
   };
@@ -341,8 +342,20 @@ describe('a normal-mapped item the cap moves to another list', () => {
     expect(bound.uLightLayers!.value).toBe(capped.buffer);
   });
 
-  it('renders again for a list of another count, which resizes its program', async () => {
-    const capped = { ...apartLights(), places: [new THREE.Vector3()], modes: [new THREE.Vector3()] };
+  it('binds a list of another count in the frame, with no render, while its program holds the count', () => {
+    const capped = { ...apartLights(), count: 1 };
+    const { result, item } = mountMoved(capped);
+    const before = result.current.props;
+    item.take([1]);
+    item.bindList();
+    const bound = boundUniforms(result.current);
+    expect(result.current.props).toBe(before);
+    expect(bound.uLightLayers!.value).toBe(capped.buffer);
+    expect(bound.uLightCount!.value).toBe(1);
+  });
+
+  it('renders the larger program for a list past the lights one program holds', async () => {
+    const capped = { ...apartLights(), count: 17 };
     const { result, item } = mountMoved(capped);
     const before = result.current.props;
     await act(async () => {
@@ -350,7 +363,7 @@ describe('a normal-mapped item the cap moves to another list', () => {
       item.bindList();
     });
     expect(result.current.props).not.toBe(before);
-    expect(boundUniforms(result.current).uLightLayers!.value).toBe(capped.buffer);
+    expect(boundUniforms(result.current).uLightCount!.value).toBe(17);
   });
 });
 

@@ -52,6 +52,8 @@ export interface NormalMappedLightingUniforms extends Pick<
   readonly lightLayers: THREE.IUniform;
   /** `ApartLightBuffers.shadowTintBuffer`, or a black layer while no light tints. */
   readonly shadowTintLayers: THREE.IUniform;
+  /** `ApartLightBuffers.count`. */
+  readonly lightCount: THREE.IUniform;
   /** `ApartLightBuffers.places`. */
   readonly places: THREE.IUniform;
   /** `ApartLightBuffers.modes`. */
@@ -78,8 +80,9 @@ vItemAxes = vec4(normalize(modelMatrix[0].xy), normalize(modelMatrix[1].xy));`;
 
 const fragmentPreamble = (isLinearCanvas: boolean) => `uniform highp sampler2DArray uLightLayers;
 uniform highp sampler2DArray uShadowTintLayers;
-uniform vec3 uLightPlaces[APART_LIGHT_COUNT];
-uniform vec3 uLightModes[APART_LIGHT_COUNT];
+uniform int uLightCount;
+uniform vec3 uLightPlaces[APART_LIGHT_CAPACITY];
+uniform vec3 uLightModes[APART_LIGHT_CAPACITY];
 uniform sampler2D uNormalMap;
 uniform sampler2D uSpecularMap;
 uniform vec4 uSpecular;
@@ -154,7 +157,8 @@ if (!unshaded) {
 #endif
   vec3 color = albedo * lightSeed;
   float lightOnlyAlpha = 0.0;
-  for (int i = 0; i < APART_LIGHT_COUNT; i++) {
+  for (int i = 0; i < APART_LIGHT_CAPACITY; i++) {
+    if (i >= uLightCount) break;
     vec4 lit = texture(uLightLayers, vec3(lightUv, float(i)));
     float tintLayer = uLightModes[i].z;
     vec3 tint = tintLayer < 0.0 ? vec3(0.0) : texture(uShadowTintLayers, vec3(lightUv, tintLayer)).rgb;
@@ -172,23 +176,32 @@ if (!unshaded) {
   gl_FragColor.rgb = canvasShaded(color);
 }`;
 
+/** The lights one program loops over and breaks at the count, as Godot's does (`canvas.glsl:768-771`). */
+const APART_LIGHTS_PER_PROGRAM = 16;
+
+/** The lights the program that shades `count` lights holds: whole programs of 16, none for none. */
+export function apartLightCapacity(count: number): number {
+  return Math.ceil(count / APART_LIGHTS_PER_PROGRAM) * APART_LIGHTS_PER_PROGRAM;
+}
+
 /**
- * Props that make a `meshBasicMaterial` shade `lightCount` lights kept apart by the item's normal
- * map, as a merge part for `materialProgramInputs()`. The count sizes the program, so a list that
- * gains a light remounts the material through its key.
+ * Props that make a `meshBasicMaterial` shade up to `capacity` lights kept apart by the item's
+ * normal map, as a merge part for `materialProgramInputs()`. A list past the capacity remounts the
+ * material through its key.
  */
 export function normalMappedLightingProps(
   uniforms: NormalMappedLightingUniforms,
-  lightCount: number,
+  capacity: number,
   isLinearCanvas: boolean
 ): CanvasItemLightingProps {
   return {
     transparent: true,
     injection: {
-      cacheKey: canvasProgramKey(`godot-canvas-normal-light-${lightCount}`, isLinearCanvas),
+      cacheKey: canvasProgramKey(`godot-canvas-normal-light-${capacity}`, isLinearCanvas),
       onBeforeCompile: (shader) => {
         shader.uniforms.uLightLayers = uniforms.lightLayers;
         shader.uniforms.uShadowTintLayers = uniforms.shadowTintLayers;
+        shader.uniforms.uLightCount = uniforms.lightCount;
         shader.uniforms.uLightPlaces = uniforms.places;
         shader.uniforms.uLightModes = uniforms.modes;
         shader.uniforms.uNormalMap = uniforms.normalMap;
@@ -209,7 +222,7 @@ export function normalMappedLightingProps(
             fragment: [
               {
                 three: 'void main() {',
-                godot: `#define APART_LIGHT_COUNT ${lightCount}\n${fragmentPreamble(isLinearCanvas)}`,
+                godot: `#define APART_LIGHT_CAPACITY ${capacity}\n${fragmentPreamble(isLinearCanvas)}`,
               },
               { three: '#include <colorspace_fragment>', godot: FRAGMENT_INJECTION },
             ],
