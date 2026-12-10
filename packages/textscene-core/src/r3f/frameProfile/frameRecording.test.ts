@@ -103,6 +103,28 @@ describe('recordFrames', () => {
     expect(recording!.device.storedDepthRead).toBe('fetched');
   });
 
+  it("reads the GPU's name as the profile starts, as the read waits for every queued frame", async () => {
+    const renderer = cpuOnlyRenderer();
+    const getParameter = vi.spyOn(renderer.getContext(), 'getParameter').mockReturnValue('lavapipe');
+    const profile = timed(renderer);
+    getParameter.mockClear();
+    const recorded = recordFrames({ frames: 2 });
+    runFrames(profile, 0, 3);
+    await recorded;
+    expect(getParameter).not.toHaveBeenCalled();
+  });
+
+  it("reads the GPU's name again for a profile that started while the context was lost (edge case)", async () => {
+    const renderer = cpuOnlyRenderer();
+    const getParameter = vi.spyOn(renderer.getContext(), 'getParameter').mockReturnValue(null);
+    const profile = timed(renderer);
+    getParameter.mockReturnValue('lavapipe');
+    const recorded = recordFrames({ frames: 2 });
+    runFrames(profile, 0, 3);
+    const [recording] = await recorded;
+    expect(recording!.device.gpu).toBe('lavapipe');
+  });
+
   it('records each timed renderer on the page', async () => {
     const first = timed(cpuOnlyRenderer());
     const second = timed(cpuOnlyRenderer());

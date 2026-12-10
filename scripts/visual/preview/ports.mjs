@@ -11,6 +11,7 @@ const PREVIEW_PORTS = {
   compareDocs: { port: 4321, envName: 'COMPARE_PORT' },
   compareAnimation: { port: 4323, envName: 'COMPARE_ANIMATION_PORT' },
   perf: { port: 4325, envName: 'PERF_PORT' },
+  perfRecord: { port: 4351, envName: 'PERF_RECORD_PORT' },
   skyLayersGpu: { port: 4327, envName: 'GPU_GATE_PORT' },
   decalGpu: { port: 4337, envName: 'DECAL_GPU_PORT' },
   skyCoordsGpu: { port: 4341, envName: 'SKY_COORDS_GPU_PORT' },

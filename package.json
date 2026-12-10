@@ -67,6 +67,7 @@
     "test:visual:measure": "node scripts/visual/shards/measure.mjs",
     "test:perf": "node scripts/perf/run.mjs",
     "test:perf:update": "node scripts/perf/run.mjs --update",
+    "perf:record": "node scripts/perf/record.mjs",
     "ref:godot": "node scripts/godot-ref/run.mjs",
     "ref:ours": "node scripts/godot-ref/capture-ours.mjs",
     "ref:diff": "node scripts/godot-ref/diff.mjs",

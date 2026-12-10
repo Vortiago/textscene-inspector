@@ -1,7 +1,5 @@
 import type * as THREE from 'three';
-
-/** The userData flag of a mesh that draws for the engine, such as the sky: no object of Godot's. */
-export const ENGINE_DRAW_FLAG = 'tscnEngineDraw';
+import { isEngineDraw } from '../../shaders/pipeline/engineDraw.js';
 
 /** A geometry group: three's typings name it a `Group` (r187 `WebGLRenderLists.d.ts`). */
 interface DrawGroup {
@@ -29,8 +27,7 @@ export function countDrawnSurfaces(list: THREE.WebGLRenderList, counts: DrawnSur
 function countItems(items: readonly THREE.RenderItem[], counts: DrawnSurfaces): void {
   for (let index = 0; index < items.length; index++) {
     const { object, geometry, group } = items[index]!;
-    // three's background mesh joins the list with no parent (r187 `WebGLBackground.js` `addToRenderList`).
-    if (!geometry || !object.parent || object.userData[ENGINE_DRAW_FLAG]) continue;
+    if (!geometry || isEngineDraw(object)) continue;
     const vertices = drawnVertices(geometry, group as DrawGroup | null);
     if (vertices <= 0) continue;
     counts.objects += 1;

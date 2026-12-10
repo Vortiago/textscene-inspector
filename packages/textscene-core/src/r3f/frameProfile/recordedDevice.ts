@@ -1,6 +1,5 @@
 import type * as THREE from 'three';
 import type { StoredDepthRead } from '../../shaders/spatial/shadowAtlasDepth.js';
-import { glRendererName } from '../../shaders/pipeline/glRendererName.js';
 import { storedDepthRead } from '../../shaders/shadows/directional/pageStoredDepthRead.js';
 import { measuredProbeByte } from '../directionalShadow/twoByteFilterProbe.js';
 
@@ -28,11 +27,11 @@ export interface RecordedDevice {
   features: StoredDepthFeatures;
 }
 
-export function recordedDevice(renderer: THREE.WebGLRenderer): RecordedDevice {
+export function recordedDevice(renderer: THREE.WebGLRenderer, gpu: string | null): RecordedDevice {
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const extensions = new Set(gl.getSupportedExtensions() ?? []);
   return {
-    gpu: glRendererName(gl),
+    gpu,
     url: typeof window === 'undefined' ? '' : window.location.href,
     canvas: {
       width: renderer.domElement.width,

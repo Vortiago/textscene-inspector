@@ -6,6 +6,7 @@ import { generatedMaterialProgram, generatedProgram, oneBackendBuilds } from '..
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import { disposeSpatial, transpileSpatial, type SpatialOptions } from './transpileSpatial.js';
 import { GlobalShaderUniforms } from '../uniforms/globalShaderUniforms.js';
+import { readsLight } from '../pipeline/unlitMaterials.js';
 import { MODE_TABLES } from '../template/modeTables.generated.js';
 import {
   SOFT_LOW_PENUMBRA_SAMPLES,
@@ -94,6 +95,16 @@ describe('transpileSpatial', () => {
       'shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); EMISSION = vec3(1.0); }\n'
     );
     expect(lit.uniforms.has('directional_lights.data.direction')).toBe(true);
+  });
+
+  it('marks an unshaded shader’s material as reading no light, as Godot draws it without one', () => {
+    expect(readsLight(transpileSpatial(DEFAULT_UNSHADED).material)).toBe(false);
+  });
+
+  it('keeps a lit shader’s material a reader of the light', () => {
+    expect(
+      readsLight(transpileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n').material)
+    ).toBe(true);
   });
 
   it('reads the instance from its row texture, with an integer sampler', () => {

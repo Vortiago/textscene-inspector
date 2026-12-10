@@ -65,6 +65,7 @@ import { SamplerBinding } from '../uniforms/samplerUniform.js';
 import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js';
 import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
 import { setBuffersRead } from './buffersRead.js';
+import { setUnlit } from '../pipeline/unlitMaterials.js';
 import { bothSamplers, PLAIN_SAMPLERS, type BufferSamplers } from './storedSampler.js';
 import type { InstanceGi } from './lightmaps.js';
 import type { SpatialDraw } from './spatialBindings.js';
@@ -245,6 +246,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     material,
     spatialSeparateSpecularDraw(material, pipeline, shader, separateSpecularStages)
   );
+  if (pipeline.isUnshaded) setUnlit(material);
   setBuffersRead(material, {
     hints: pipeline.buffersRead,
     samplers: storedSamplersOf(parameters, pipeline.bufferUniformsRead),

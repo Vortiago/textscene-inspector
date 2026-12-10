@@ -11,6 +11,7 @@ import { AtlasAreaShadow, type AreaShadowLight } from './positional/atlasAreaSha
 import { CLASSIC_ATLAS_DEPTHS } from '../../r3f/positionalShadow/atlasDepthMaterials';
 import { AtlasSpotShadow } from './positional/atlasSpotShadow';
 import { SplitSunLight } from './directional/splitSun';
+import { ENGINE_DRAW_FLAG } from '../pipeline/engineDraw';
 import {
   profiledRendererMembers,
   profiledWindow,
@@ -343,6 +344,79 @@ describe('installShadowPass', () => {
     expect(threePass).toHaveBeenCalledOnce();
     expect(copy).toHaveBeenCalledOnce();
     copy.mockRestore();
+  });
+});
+
+/** A render list of `materials`, each on a mesh in a scene, as three's render fills it. */
+function listOf(...materials: THREE.Material[]): THREE.WebGLRenderList {
+  const parent = new THREE.Object3D();
+  const items = materials.map((material) => {
+    const object = new THREE.Mesh(new THREE.BufferGeometry(), material);
+    parent.add(object);
+    return { object, material } as unknown as THREE.RenderItem;
+  });
+  return { opaque: items, transmissive: [], transparent: [] } as unknown as THREE.WebGLRenderList;
+}
+
+/** Runs a pass of a render whose list three took as `list`, as three takes it before its pass. */
+function runListedPass(lights: THREE.Light[], list: THREE.WebGLRenderList, scene: THREE.Scene = SCENE) {
+  const { renderer, threePass } = fakeRenderer();
+  (renderer as { renderLists: unknown }).renderLists = { get: () => list };
+  installPreviewerShadowPass(renderer);
+  renderer.renderLists.get(scene, 0);
+  runPass(renderer, lights, scene);
+  return { renderer, threePass };
+}
+
+describe('the shadow pass of a render that reads no light', () => {
+  it('draws no map when every surface the render draws is unshaded, as none reads it', () => {
+    const { threePass } = runListedPass(
+      [new THREE.DirectionalLight()],
+      listOf(new THREE.MeshBasicMaterial())
+    );
+    expect(threePass).not.toHaveBeenCalled();
+  });
+
+  it('draws the maps when one surface reads light', () => {
+    const list = listOf(new THREE.MeshBasicMaterial(), new THREE.MeshStandardMaterial());
+    expect(runListedPass([new THREE.DirectionalLight()], list).threePass).toHaveBeenCalledOnce();
+  });
+
+  it('draws the maps when a lit surface draws in the alpha pass (edge case)', () => {
+    const list = listOf(new THREE.MeshBasicMaterial());
+    (list as { transparent: unknown }).transparent = listOf(new THREE.MeshStandardMaterial()).opaque;
+    expect(runListedPass([new THREE.DirectionalLight()], list).threePass).toHaveBeenCalledOnce();
+  });
+
+  it('counts the sky and three’s background as reading no light', () => {
+    const list = listOf(new THREE.ShaderMaterial(), new THREE.ShaderMaterial());
+    list.opaque[0]!.object.userData = { [ENGINE_DRAW_FLAG]: true };
+    list.opaque[1]!.object.removeFromParent();
+    expect(runListedPass([new THREE.DirectionalLight()], list).threePass).not.toHaveBeenCalled();
+  });
+
+  it('decides on the scene’s override material, which three draws every surface with (edge case)', () => {
+    const scene = new THREE.Scene();
+    scene.overrideMaterial = new THREE.MeshStandardMaterial();
+    const list = listOf(new THREE.MeshBasicMaterial());
+    expect(runListedPass([new THREE.DirectionalLight()], list, scene).threePass).toHaveBeenCalledOnce();
+  });
+
+  it('draws the maps for a scene a reader reads, such as the fog volumes (edge case)', () => {
+    const fogged = new THREE.Scene();
+    const { renderer, threePass } = fakeRenderer();
+    (renderer as { renderLists: unknown }).renderLists = { get: () => listOf() };
+    readShadowMaps(renderer, fogged, () => {});
+    renderer.renderLists.get(fogged, 0);
+    runPass(renderer, [new THREE.DirectionalLight()], fogged);
+    expect(threePass).toHaveBeenCalledOnce();
+  });
+
+  it('draws the maps of a pass whose render list it never saw taken (edge case)', () => {
+    const { renderer, threePass } = fakeRenderer();
+    installPreviewerShadowPass(renderer);
+    runPass(renderer, [new THREE.DirectionalLight()], new THREE.Scene());
+    expect(threePass).toHaveBeenCalledOnce();
   });
 });
 

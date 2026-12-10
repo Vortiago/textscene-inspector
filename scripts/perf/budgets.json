@@ -423,6 +423,50 @@
       }
     }
   },
+  "spatial-shader-unshaded": {
+    "drawCalls": 8,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 3,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "spatial-shader-lit": {
+    "drawCalls": 4,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 2,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
   "pointlight2d": {
     "drawCalls": 2,
     "sceneRenders": 0,

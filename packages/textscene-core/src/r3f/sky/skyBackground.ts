@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SKY_RENDER_ORDER } from '../../shaders/sky/skyRenderOrder.js';
 import { observeSceneRenderEnd } from '../sceneRenderCamera.js';
-import { ENGINE_DRAW_FLAG } from '../frameProfile/drawnSurfaces.js';
+import { ENGINE_DRAW_FLAG } from '../../shaders/pipeline/engineDraw.js';
 
 /** A sky drawn at each pixel behind a scene, and hidden outside the renders that draw it. */
 export abstract class SkyBackdrop extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
