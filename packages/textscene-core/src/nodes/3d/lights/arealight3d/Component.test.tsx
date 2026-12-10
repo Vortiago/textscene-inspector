@@ -109,12 +109,12 @@ describe('<AreaLight3D>', () => {
     return (await import('./Component')).AreaLight3D;
   }
 
-  it('hides its light while the LTC tables load, so three binds them when it first counts the light', async () => {
+  it('hides its light while the LTC tables load, so no surface draws it without them', async () => {
     let releaseTables = () => {};
     const tablesLoaded = new Promise<void>((resolve) => (releaseTables = resolve));
     vi.doMock('../../../../r3f/areaLight/ltcTextures', async () => {
       await tablesLoaded;
-      return { installLtcTextures: () => {} };
+      return { ltcTextures: () => ({}) };
     });
     onTestFinished(() => vi.doUnmock('../../../../r3f/areaLight/ltcTextures'));
     const FreshAreaLight3D = await freshAreaLight3D();

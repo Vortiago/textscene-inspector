@@ -4,7 +4,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SharedTextureRelease, releasedOnUnmount } from './sharedTexture';
 import { RendererProbe, recordTextures, withRenderTargets } from '../testing/recordingWebGL';
 import { defaultWhiteTexture } from './materials/defaultWhiteTexture';
-import { installLtcTextures } from './areaLight/ltcTextures';
+import { ltcTextures } from './areaLight/ltcTextures';
 import { dfgTexture } from '../shaders/spatial/dfgTexture';
 import { sharedDefaultTexture } from '../shaders/uniforms/defaultTextures';
 
@@ -27,12 +27,9 @@ function disposeListeners(texture: THREE.Texture): number {
   return listeners?.dispose?.length ?? 0;
 }
 
-const uniformsLib = THREE.UniformsLib as unknown as Record<string, THREE.Texture>;
-
 describe('SharedTextureRelease', () => {
   it('leaves no listener of an unmounted canvas on each shared texture', async () => {
-    installLtcTextures();
-    const textures = [defaultWhiteTexture(), uniformsLib.LTC_FLOAT_1!, dfgTexture()];
+    const textures = [defaultWhiteTexture(), ltcTextures().float.lut1, dfgTexture()];
     const { renderer, unmount } = await canvas();
     for (const texture of textures) renderer.initTexture(texture);
 

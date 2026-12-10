@@ -26,4 +26,6 @@ export const PackedSpecialisation1Bit = {
   MULTIMESH_HAS_COLOR: 1 << 2,
   /** `multimesh_has_custom_data` (`:137-139`). */
   MULTIMESH_HAS_CUSTOM_DATA: 1 << 3,
+  /** `cluster_has_area_light` (4.7.2 `:145-147`). */
+  CLUSTER_HAS_AREA_LIGHT: 1 << 5,
 } as const;

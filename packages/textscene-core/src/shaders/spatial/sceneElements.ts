@@ -19,6 +19,7 @@ const FRAME_BUFFERS = [
   'cluster_buffer',
   'omni_lights',
   'spot_lights',
+  'area_lights',
   'reflections',
   'decals',
   'lightmaps',
@@ -91,6 +92,7 @@ class ElementFrame {
   private lightmapWords: Uint32Array = NO_WORDS;
   private omniWords: Uint32Array = NO_WORDS;
   private spotWords: Uint32Array = NO_WORDS;
+  private areaWords: Uint32Array = NO_WORDS;
   private lightBoxes: readonly ClusterBox[] = [];
   /** Whether `cluster` marks any box. */
   private hasBoxes = false;
@@ -141,14 +143,19 @@ class ElementFrame {
 
   /** Only new words upload the texture, as each render shows a new list. True when a word or box changed. */
   private writeLights({ positionalLights, camera }: SpatialFrame): boolean {
-    const { omni, spot, boxes } = positionalLightWords(positionalLights ?? NO_LIGHTS, camera.matrixWorld);
+    const { omni, spot, area, boxes } = positionalLightWords(
+      positionalLights ?? NO_LIGHTS,
+      camera.matrixWorld
+    );
     const isBoxesChanged = !sameBoxes(boxes, this.lightBoxes);
     this.lightBoxes = boxes;
     const isOmniChanged = !sameWords(omni, this.omniWords);
     const isSpotChanged = !sameWords(spot, this.spotWords);
+    const isAreaChanged = !sameWords(area, this.areaWords);
     if (isOmniChanged) this.rows.write('omni_lights', (this.omniWords = omni));
     if (isSpotChanged) this.rows.write('spot_lights', (this.spotWords = spot));
-    return isOmniChanged || isSpotChanged || isBoxesChanged;
+    if (isAreaChanged) this.rows.write('area_lights', (this.areaWords = area));
+    return isOmniChanged || isSpotChanged || isAreaChanged || isBoxesChanged;
   }
 
   /** The cluster and the rows of the probes and decals it indexes beside the lights. */
