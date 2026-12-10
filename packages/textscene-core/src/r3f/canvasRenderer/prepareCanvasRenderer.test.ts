@@ -19,6 +19,7 @@ const renderer = () =>
     setOpaqueSort: vi.fn(),
     renderBufferDirect: vi.fn(),
     getContext: vi.fn(),
+    state: { setMaterial: vi.fn() },
   }) as unknown as THREE.WebGLRenderer;
 
 /** The opaque sort `installGodotOpaqueOrder` sets. */
@@ -60,5 +61,12 @@ describe('prepareCanvasRenderer', () => {
     const draw = gl.renderBufferDirect;
     prepareCanvasRenderer({ gl });
     expect(gl.renderBufferDirect).not.toBe(draw);
+  });
+
+  it("wraps the renderer's material state, which turns the front face in Godot's rows", () => {
+    const gl = renderer();
+    const setMaterial = gl.state.setMaterial;
+    prepareCanvasRenderer({ gl });
+    expect(gl.state.setMaterial).not.toBe(setMaterial);
   });
 });

@@ -17,6 +17,61 @@ export function renderInGodotRows(
   }
 }
 
+/** Written only by `installGodotRowFaces`. An entry goes with its renderer. */
+const installedRenderers = new WeakSet<THREE.WebGLRenderer>();
+
+/** Three's background plane writes clip positions directly, so its rows and faces never turn. */
+const CLIP_PLANE_MATERIAL = 'BackgroundMaterial';
+
+type BufferDraw = THREE.WebGLRenderer['renderBufferDirect'];
+type MaterialState = THREE.WebGLState['setMaterial'];
+
+/** A renderer's own draw and material state, which the installed ones call. */
+interface RowFaces {
+  readonly draw: BufferDraw;
+  readonly setMaterial: MaterialState;
+  /** Written only by `drawWithRowFaces`, for the draw in progress. */
+  isTurned: boolean;
+}
+
+/**
+ * Turns each mesh's front face while its camera draws Godot's rows, as turning clip y reverses every
+ * triangle's winding. Three is a peer dependency, so the renderer's own methods carry it, not a patch.
+ * @notPerFrame a renderer installs its row faces once
+ */
+export function installGodotRowFaces(renderer: THREE.WebGLRenderer): void {
+  if (installedRenderers.has(renderer)) return;
+  installedRenderers.add(renderer);
+  const { state } = renderer;
+  const faces: RowFaces = {
+    draw: renderer.renderBufferDirect.bind(renderer),
+    setMaterial: state.setMaterial.bind(state),
+    isTurned: false,
+  };
+  renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) =>
+    drawWithRowFaces(faces, camera, scene, geometry, material, object, group);
+  state.setMaterial = (material, frontFaceCW, clippingPlanes) =>
+    faces.setMaterial(material, frontFaceCW !== faces.isTurned, clippingPlanes);
+}
+
+/** @perFrame */
+function drawWithRowFaces(
+  faces: RowFaces,
+  camera: THREE.Camera,
+  scene: THREE.Scene,
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  object: THREE.Object3D,
+  group: THREE.GeometryGroup
+): void {
+  faces.isTurned = drawsGodotRows(camera) && material.name !== CLIP_PLANE_MATERIAL;
+  try {
+    faces.draw(camera, scene, geometry, material, object, group);
+  } finally {
+    faces.isTurned = false;
+  }
+}
+
 /**
  * Negates the clip y of `camera`'s projection and its inverse: its own inverse, so a second call undoes it.
  * @perFrame

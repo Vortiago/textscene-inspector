@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { drawsGodotRows, renderInGodotRows, uprightCamera, uprightProjection } from './godotRows.js';
+import {
+  drawsGodotRows,
+  installGodotRowFaces,
+  renderInGodotRows,
+  uprightCamera,
+  uprightProjection,
+} from './godotRows.js';
 
 function perspective(): THREE.PerspectiveCamera {
   const camera = new THREE.PerspectiveCamera(70, 1.5, 0.1, 100);
@@ -109,5 +115,77 @@ describe('uprightCamera', () => {
 
     expect(seen!.projectionMatrix.equals(upright)).toBe(true);
     expect(seen!.projectionMatrixInverse.equals(upright.clone().invert())).toBe(true);
+  });
+});
+
+/** A renderer whose draws hand the material state the front face three works out for an upright mesh. */
+function faceRecordingRenderer() {
+  const frontFaces: boolean[] = [];
+  const state = {
+    setMaterial: (_material: THREE.Material, frontFaceCW: boolean) => frontFaces.push(frontFaceCW),
+  };
+  const renderer = {
+    state,
+    renderBufferDirect: (
+      _camera: THREE.Camera,
+      _scene: unknown,
+      _geometry: unknown,
+      material: THREE.Material
+    ) => state.setMaterial(material, false),
+  } as unknown as THREE.WebGLRenderer;
+  const draw = (camera: THREE.Camera, material = new THREE.MeshBasicMaterial()) =>
+    renderer.renderBufferDirect(
+      camera,
+      new THREE.Scene(),
+      new THREE.BufferGeometry(),
+      material,
+      new THREE.Mesh(),
+      null
+    );
+  return { renderer, frontFaces, draw };
+}
+
+/** `camera` with its clip y turned, as inside a render in Godot's rows. */
+function turned(camera: THREE.PerspectiveCamera): THREE.PerspectiveCamera {
+  camera.projectionMatrix.elements[5] = -camera.projectionMatrix.elements[5]!;
+  return camera;
+}
+
+describe('installGodotRowFaces', () => {
+  it('turns the front face of a draw through a camera in Godot rows', () => {
+    const { renderer, frontFaces, draw } = faceRecordingRenderer();
+    installGodotRowFaces(renderer);
+
+    draw(turned(perspective()));
+
+    expect(frontFaces).toEqual([true]);
+  });
+
+  it('keeps the front face of a draw through an upright camera', () => {
+    const { renderer, frontFaces, draw } = faceRecordingRenderer();
+    installGodotRowFaces(renderer);
+
+    draw(perspective());
+
+    expect(frontFaces).toEqual([false]);
+  });
+
+  it("keeps the front face of three's background plane, which writes clip positions directly", () => {
+    const { renderer, frontFaces, draw } = faceRecordingRenderer();
+    installGodotRowFaces(renderer);
+
+    draw(turned(perspective()), new THREE.ShaderMaterial({ name: 'BackgroundMaterial' }));
+
+    expect(frontFaces).toEqual([false]);
+  });
+
+  it('installs once, so a second install turns no face back', () => {
+    const { renderer, frontFaces, draw } = faceRecordingRenderer();
+    installGodotRowFaces(renderer);
+    installGodotRowFaces(renderer);
+
+    draw(turned(perspective()));
+
+    expect(frontFaces).toEqual([true]);
   });
 });

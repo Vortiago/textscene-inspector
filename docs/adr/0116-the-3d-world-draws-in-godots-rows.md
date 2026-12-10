@@ -23,9 +23,10 @@ Every render of a 3D world draws in Godot's rows.
 - `renderInGodotRows` negates the clip y row of the camera's projection for the length of
   `gl.render`, and its inverse with it. The root `Compositor` and each SubViewport
   `OffscreenViewportPass` draw through it.
-- The three.js patch flips the front face for a camera whose projection element 5 is negative, so
-  culling keeps its sense. Three's background plane draws both sides, because its vertex shader
-  writes clip positions directly.
+- `installGodotRowFaces` flips the front face of each draw through a camera whose projection
+  element 5 is negative, so culling keeps its sense. It wraps the renderer's own draw and material
+  state, because three.js is a peer dependency of the renderer package and takes no patch. Three's
+  background plane keeps its face, because its vertex shader writes clip positions directly.
 - One rule answers whether a render draws Godot's rows: the camera's projection element 5 is
   negative (`drawsGodotRows`). A translated shader reads it from `cameraProjectionMatrix`, a GLSL
   pass from `godotFramebufferRows`, and CPU code from the camera.
