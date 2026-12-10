@@ -8,7 +8,7 @@ import {
 import type { Rect2 } from '../../godot/math/rect2.js';
 import { storedReal as f } from '../../godot/math/real.js';
 import { normalizedVector2 } from '../../godot/math/vector.js';
-import { occlusionDraw, type OcclusionDraw } from './canvasOcclusion.js';
+import { occlusionDraw, setMat2x4, uniformOf, type OcclusionDraw } from './canvasOcclusion.js';
 import { writeMat2x4 } from './canvasLights.js';
 
 /** Where a shadowed light's rows of the atlas are, and what its row of `light_array` reads of them. */
@@ -63,9 +63,6 @@ const QUADRANT_ROTATIONS = [
 /** Rows per light: the atlas holds `MAX_LIGHTS_PER_RENDER * 2` (`:976`). */
 const ROWS_PER_LIGHT = 2;
 const ATLAS_ROWS = MAX_LIGHTS_PER_RENDER * ROWS_PER_LIGHT;
-
-/** `mat2x4` scratch for `setMat2x4`, held as the zero-padded `mat4` of `withSquareMatrices`. */
-const mat2x4Words = new Float32Array(16);
 
 /** `_update_shadow_atlas`, with Godot's row 0 at GL row 0 so a lit draw reads it as stored. */
 export class CanvasShadowAtlas {
@@ -255,22 +252,10 @@ function directionalProjection(halfSize: number, distance: number): number[] {
 
 type Uniforms = OcclusionDraw['uniforms'];
 
-function uniformOf<T>(uniforms: Uniforms, name: string): { value: T } {
-  const uniform = uniforms.get(name);
-  if (!uniform || !('value' in uniform))
-    throw new Error(`expected the push constant ${name} in canvas_occlusion.glsl, found none`);
-  return uniform as unknown as { value: T };
-}
-
 function setNumber(uniforms: Uniforms, name: string, value: number): void {
   uniformOf<number>(uniforms, name).value = value;
 }
 
 function setVector(uniforms: Uniforms, name: string, lanes: readonly number[]): void {
   uniformOf<THREE.Vector2 | THREE.Vector4>(uniforms, name).value.fromArray(lanes);
-}
-
-function setMat2x4(uniforms: Uniforms, name: string, transform: Transform2DColumns): void {
-  writeMat2x4(mat2x4Words, 0, transform);
-  uniformOf<THREE.Matrix4>(uniforms, name).value.fromArray(mat2x4Words);
 }

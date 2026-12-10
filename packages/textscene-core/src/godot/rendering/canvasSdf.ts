@@ -10,15 +10,12 @@ export interface PixelSize {
 /** `Viewport::SDFOversize` by value, as a percent of the viewport (`texture_storage.cpp:4075-4092`). */
 const OVERSIZE_PERCENTS = [100, 120, 150, 200] as const;
 
-/** `Viewport::SDFScale` by value, as the shift of the processed size (`texture_storage.cpp:4290-4302`). */
-const SCALE_SHIFTS = [0, 1, 2] as const;
-
 /** `Viewport.sdf_oversize` and `sdf_scale`'s default, 120% and 50% (`viewport.h:331-332`). */
 export const DEFAULT_SDF_OVERSIZE = 1;
 export const DEFAULT_SDF_SCALE = 1;
 
 /** `Viewport::SDFOversize` and `Viewport::SDFScale` values. */
-export const SDF_OVERSIZES: readonly number[] = [0, 1, 2, 3];
+export const SDF_OVERSIZES: readonly number[] = [...OVERSIZE_PERCENTS.keys()];
 export const SDF_SCALES: readonly number[] = [0, 1, 2];
 
 /** `Viewport.sdf_oversize` and `sdf_scale`, by value. */
@@ -27,9 +24,9 @@ export interface SdfSettings {
   readonly scale: number;
 }
 
-/** The margin `sdf_oversize` adds each side of a viewport `length` pixels long (`texture_storage.cpp:4094`). */
+/** The margin `sdf_oversize` adds each side of a `length` pixel viewport (`texture_storage.cpp:4094`). */
 export function canvasSdfMargin(length: number, oversize: number): number {
-  const percent = OVERSIZE_PERCENTS[oversize] ?? 100;
+  const percent = OVERSIZE_PERCENTS[oversize]!;
   return Math.trunc((length * percent) / 100) - length;
 }
 
@@ -48,9 +45,9 @@ export interface CanvasSdfPlan {
   readonly strides: readonly number[];
 }
 
-/** `render_target_sdf_process` (`texture_storage.cpp:4272-4345`) for the rect `rect` at the scale `scale`. */
+/** `render_target_sdf_process` (`texture_storage.cpp:4272-4345`): an `SDFScale` is its shift (`:4290`). */
 export function canvasSdfPlan(rect: Rect2, scale: number): CanvasSdfPlan {
-  const shift = SCALE_SHIFTS[scale] ?? 0;
+  const shift = scale;
   const size = { width: rect.w >> shift, height: rect.h >> shift };
   const strides: number[] = [];
   let stride = nextPowerOfTwo(Math.trunc(Math.max(size.width, size.height) / 2));

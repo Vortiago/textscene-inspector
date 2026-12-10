@@ -23,10 +23,7 @@ const UNRENDERED_NORMALIZED: Readonly<Record<string, Steps>> = {
   rgba16: { steps: 65535, least: 0 },
 };
 
-/**
- * `main` with each store into an image of `UNRENDERED_NORMALIZED` rounded to the format's steps.
- * The host draws such an image into a float target, which keeps what the format would round away.
- */
+/** `main` with each store into an `UNRENDERED_NORMALIZED` image rounded, as its float target keeps all. */
 export function withNormalizedStores(stage: TemplateStageNode, main: FunctionNode): FunctionNode {
   const images = normalizedImages(stage);
   return rewriteFunction(main, (statement) => {
@@ -38,7 +35,7 @@ export function withNormalizedStores(stage: TemplateStageNode, main: FunctionNod
   });
 }
 
-/** `round(clamp(value, least, 1.0) * steps) / steps`, as a store converts to the format (Vulkan, fixed-point data conversion). */
+/** `round(clamp(value, least, 1.0) * steps) / steps`: Vulkan's fixed-point conversion of a store. */
 function rounded(value: Expression, { steps, least }: Steps): Expression {
   const at = value.position;
   const clamped = glslCall('clamp', [value, scalar('float', least, at), scalar('float', 1, at)], at);
@@ -52,8 +49,8 @@ function normalizedImages(stage: TemplateStageNode): Map<string, Steps> {
   for (const part of stage.declarations) {
     if (part.kind !== 'global') continue;
     const format = part.qualifiers.layout.find(({ name }) => Object.hasOwn(UNRENDERED_NORMALIZED, name));
-    for (const { name } of format ? part.declarators : [])
-      images.set(name, UNRENDERED_NORMALIZED[format!.name]!);
+    if (!format) continue;
+    for (const { name } of part.declarators) images.set(name, UNRENDERED_NORMALIZED[format.name]!);
   }
   return images;
 }

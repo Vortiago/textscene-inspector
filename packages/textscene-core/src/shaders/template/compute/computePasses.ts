@@ -104,7 +104,10 @@ export function computePasses(template: TemplateStageNode): ComputePass[] {
   if (template.stage !== 'compute')
     throw new Error(`expected a compute stage, got a ${template.stage} stage`);
   const stage = withImageLoadsSampled(withFlatSharedArrays(withGroupCallsInlined(template)));
-  const source = withConstantTextureIndices(stage, withLevelZeroReads(mainOf(stage)));
+  const source = withNormalizedStores(
+    stage,
+    withConstantTextureIndices(stage, withLevelZeroReads(mainOf(stage)))
+  );
   const groupSize = groupSizeOf(stage);
   const buffer = writtenBuffer(stage);
   if (buffer) {
@@ -235,7 +238,7 @@ function directPasses(
 ): ComputePass[] {
   return images.map(({ target, offset }) => ({
     target,
-    stage: withMain(stage, storingMovedBy(withNormalizedStores(stage, main), target, offset, groupSize)),
+    stage: withMain(stage, storingMovedBy(main, target, offset, groupSize)),
     groupSize,
   }));
 }

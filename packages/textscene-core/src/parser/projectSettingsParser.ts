@@ -297,7 +297,7 @@ export function projectCanvasTextureDefaults(settings: ProjectSettings | null): 
   return settings ? canvasTextureDefaultsOf(settings) : VIEWPORT_CANVAS_TEXTURE_DEFAULTS;
 }
 
-/** `rendering/2d/sdf/oversize` and `scale`, the editor's scene root's SDF settings (`editor_node.cpp:516-519`). */
+/** `rendering/2d/sdf/oversize` and `scale`, the scene root's SDF settings (`editor_node.cpp:516-519`). */
 export function projectSdfSettings(settings: ProjectSettings | null): SdfSettings {
   const context = 'project setting rendering/2d/sdf';
   return {

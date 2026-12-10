@@ -12,6 +12,8 @@ import { vertexAttributes, type ClipStep } from '../template/vulkanStage.js';
 import type { TemplateStageNode } from '../template/templateTree.js';
 import { rectangularLineStep } from './rectangularLineStep.js';
 import { CANVAS_OCCLUDER_POLY_HEIGHT } from '../../godot/rendering/canvasRenderer.js';
+import type { Transform2DColumns } from '../../godot/math/transform2d.js';
+import { writeMat2x4 } from './canvasLights.js';
 
 /** Each one version of `canvas_occlusion.glsl` (`renderer_canvas_render_rd.cpp:1849-1855`). */
 export type OcclusionKind = 'positional' | 'directional' | 'sdf';
@@ -105,6 +107,25 @@ function stepped(position: Node, step: ClipStep): Node {
     step(clip as unknown as Vec4);
     return clip;
   })() as unknown as Node;
+}
+
+type Uniforms = OcclusionDraw['uniforms'];
+
+/** The push constant `name` of a `canvas_occlusion.glsl` draw. */
+export function uniformOf<T>(uniforms: Uniforms, name: string): { value: T } {
+  const uniform = uniforms.get(name);
+  if (!uniform || !('value' in uniform))
+    throw new Error(`expected the push constant ${name} in canvas_occlusion.glsl, found none`);
+  return uniform as unknown as { value: T };
+}
+
+/** `mat2x4` scratch for `setMat2x4`, held as the zero-padded `mat4` of `withSquareMatrices`. */
+const mat2x4Words = new Float32Array(16);
+
+/** Writes `transform` into the `mat2x4` push constant `name`. */
+export function setMat2x4(uniforms: Uniforms, name: string, transform: Transform2DColumns): void {
+  writeMat2x4(mat2x4Words, 0, transform);
+  uniformOf<THREE.Matrix4>(uniforms, name).value.fromArray(mat2x4Words);
 }
 
 /** `segments` holds each edge's two points (`renderer_canvas_render_rd.cpp:1291-1366`). */

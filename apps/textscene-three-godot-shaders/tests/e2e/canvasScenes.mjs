@@ -910,7 +910,7 @@ const SDF_NORMAL =
 /** SCREEN_UV through SDF space and back, moved there by 8 SDF pixels and halved. */
 const SDF_SCREEN = 'vec4(sdf_to_screen_uv(screen_uv_to_sdf(SCREEN_UV) * 0.5 + vec2(8.0)), 0.5, 1.0)';
 
-/** A rect over the whole viewport drawn with `source`, over the SDF of `SDF_OCCLUDERS` unless `fields` give others. */
+/** A rect over the viewport drawn with `source`, over the SDF of `SDF_OCCLUDERS` or of `fields`. */
 const sdfScene = (name, source, rows, fields = {}) =>
   shadedRectScene(name, source, rows, {
     rects: [rect({ rect: [-32, -24, 64, 48] })],

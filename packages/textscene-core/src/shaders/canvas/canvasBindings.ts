@@ -185,8 +185,7 @@ function writeViewport(block: CanvasDataBlock, { width, height, viewport }: Canv
 }
 
 /**
- * The SDF's members (`renderer_canvas_render_rd.cpp:707-726`): SDF space is the viewport's pixels over the
- * canvas scale, so the canvas transform's offset moves nothing in it.
+ * The SDF's members in viewport pixels over the canvas scale (`renderer_canvas_render_rd.cpp:707-726`).
  * @perFrame
  */
 function writeSdf(block: CanvasDataBlock, { a, b, c, d }: Transform2DColumns, frame: CanvasFrame): void {

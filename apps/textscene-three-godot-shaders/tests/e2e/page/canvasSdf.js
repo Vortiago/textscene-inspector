@@ -5,7 +5,7 @@ const DEFAULT_SDF = { oversize: 1, scale: 1 };
 
 const vector2s = (points) => points.map(([x, y]) => ({ x, y }));
 
-/** The SDF of the scene's occluders with `sdf_collision`, as `render_sdf` draws them, on screen at `onScreenOf`. */
+/** The SDF of the occluders with `sdf_collision`, as `render_sdf` draws them, placed by `onScreenOf`. */
 export function drawSdf(gl, { occluders = [], sdf = DEFAULT_SDF, width, height }, onScreenOf) {
   const shapes = occluders
     .filter(({ sdfCollision = true }) => sdfCollision)

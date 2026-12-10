@@ -18,12 +18,11 @@ import type { ShadowCaster } from './shadowCasterRegistry.js';
 interface HeldSdfOccluder {
   readonly shape: SdfShape;
   readonly onScreen: MutableTransform2D;
+  /** The render that listed it last, so a stale one is dropped in one pass. */
+  listedIn: number;
 }
 
-/**
- * A canvas's SDF, drawn before the items while a shown item's shader calls `texture_sdf`.
- * Godot draws it from the occluders of every canvas of the viewport (`renderer_viewport.cpp:397-435`).
- */
+/** A canvas's SDF, drawn before the items while a shown item reads it (`renderer_viewport.cpp:397-435`). */
 export class TemplateSdf implements CanvasSdfRead {
   /** Written only by `addReader`: the objects of the items whose shader calls `texture_sdf`. */
   private readonly readers = new Set<THREE.Object3D>();
@@ -40,7 +39,14 @@ export class TemplateSdf implements CanvasSdfRead {
   /** What the SDF drawn last holds, so a still frame skips the redraw. */
   private drawnKey: number[] = [];
   private nextKey: number[] = [];
-  private drawnShapes: SdfShape[] = [];
+  private readonly drawnShapes: SdfShape[] = [];
+  /** Counts the renders that list occluders. */
+  private render = 0;
+  /** Written only by `draw` before `drawSdf` runs. */
+  private readonly pending = {
+    size: null as unknown as TargetView['size'],
+    settings: null as unknown as SdfSettings,
+  };
 
   /** Lists `object`, an item whose shader calls `texture_sdf`, and answers how to take it off. */
   addReader(object: THREE.Object3D): () => void {
@@ -63,13 +69,21 @@ export class TemplateSdf implements CanvasSdfRead {
     const key = this.fillKey(view, settings, occluders);
     this.oversize = settings.oversize;
     if (this.texture && sameElements(key, this.drawnKey) && sameShapes(occluders, this.drawnShapes)) return;
-    const sdf = (this.sdf ??= new CanvasSdf());
-    withFrameStep(gl, '2D SDF', () => sdf.draw(gl, view.size, settings, occluders));
-    this.texture = sdf.texture;
+    this.pending.size = view.size;
+    this.pending.settings = settings;
+    withFrameStep(gl, '2D SDF', this.drawSdf, gl);
     this.nextKey = this.drawnKey;
     this.drawnKey = key;
-    this.drawnShapes = occluders.map(({ shape }) => shape);
+    const { drawnShapes } = this;
+    for (let index = 0; index < occluders.length; index++) drawnShapes[index] = occluders[index]!.shape;
+    truncate(drawnShapes, occluders.length);
   }
+
+  private readonly drawSdf = (gl: THREE.WebGLRenderer): void => {
+    const sdf = (this.sdf ??= new CanvasSdf());
+    sdf.draw(gl, this.pending.size, this.pending.settings, this.occluders);
+    this.texture = sdf.texture;
+  };
 
   dispose(): void {
     this.sdf?.dispose();
@@ -80,6 +94,7 @@ export class TemplateSdf implements CanvasSdfRead {
 
   /** Whether a reader shows: Godot draws the SDF after a frame draws an item that reads it (`:689-690`). */
   private isRead(): boolean {
+    if (this.readers.size === 0) return false;
     for (const reader of this.readers) if (visibleInTree(reader)) return true;
     return false;
   }
@@ -87,12 +102,15 @@ export class TemplateSdf implements CanvasSdfRead {
   /** The shown casters with `sdf_collision`, on `view`. */
   private listOccluders(casters: readonly ShadowCaster[], view: TargetView): readonly SdfOccluder[] {
     const { occluders, held } = this;
+    const render = ++this.render;
     let listed = 0;
     for (let index = 0; index < casters.length; index++) {
       const caster = casters[index]!;
       if (!caster.sdf || !visibleInTree(caster.object)) continue;
       let kept = held.get(caster.sdf);
-      if (!kept) held.set(caster.sdf, (kept = { shape: caster.sdf, onScreen: mutableTransform2D() }));
+      if (!kept)
+        held.set(caster.sdf, (kept = { shape: caster.sdf, onScreen: mutableTransform2D(), listedIn: 0 }));
+      kept.listedIn = render;
       caster.object.updateWorldMatrix(true, false);
       onScreenInto(kept.onScreen, view, caster.object);
       occluders[listed++] = kept;
@@ -104,7 +122,7 @@ export class TemplateSdf implements CanvasSdfRead {
 
   /** Drops an occluder no listed caster holds, whose shape its caster has freed. */
   private readonly forgetUnlisted = (kept: HeldSdfOccluder, shape: SdfShape): void => {
-    if (!this.occluders.includes(kept)) this.held.delete(shape);
+    if (kept.listedIn !== this.render) this.held.delete(shape);
   };
 
   /** The numbers the SDF reads, written into the key the last miss freed. */

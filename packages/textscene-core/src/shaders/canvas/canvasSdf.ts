@@ -9,6 +9,8 @@ import {
 import type { Rect2 } from '../../godot/math/rect2.js';
 import {
   multiplyTransform2D,
+  multiplyTransform2DInto,
+  mutableTransform2D,
   transform2DAffineInverse,
   type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
@@ -17,16 +19,12 @@ import type { Vector2 } from '../../godot/math/vector.js';
 import { drawComputeReading } from '../template/compute/drawCompute.js';
 import { onlyPassFor } from '../template/compute/onlyPassFor.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
-import { occlusionDraw, sdfLinesDraw, type OcclusionDraw } from './canvasOcclusion.js';
+import { occlusionDraw, sdfLinesDraw, setMat2x4, uniformOf, type OcclusionDraw } from './canvasOcclusion.js';
 import { rectangularLines } from './rectangularLines.js';
-import { writeMat2x4 } from './canvasLights.js';
 import type { CanvasDraw } from './transpileCanvas.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 
-/**
- * An occluder's SDF shape: its triangles, or the edges of an open polygon (`renderer_canvas_render_rd.cpp:1396-1415`)
- * as the rectangles Vulkan rasterises a 1 px line as.
- */
+/** An occluder's triangles, or an open polygon's edges as Vulkan's line rectangles (`:1396-1415`). */
 export interface SdfShape {
   readonly geometry: THREE.BufferGeometry;
   readonly isLines: boolean;
@@ -44,7 +42,7 @@ export interface SdfOccluder {
   readonly onScreen: Transform2DColumns;
 }
 
-/** The SDF shape of `points`, or null where Godot keeps none: no point, or a polygon it cannot triangulate. */
+/** The SDF shape of `points`, or null where Godot keeps none: no point, or no triangulation. */
 export function sdfShape(points: readonly Vector2[], isClosed: boolean): SdfShape | null {
   const indices = isClosed ? triangulatePolygon(points) : openEdgeIndices(points.length);
   if (indices.length === 0) return null;
@@ -71,12 +69,14 @@ const processPassFor = onlyPassFor('canvas_sdf.glsl', MODE('MODE_PROCESS'));
 const storePassFor = onlyPassFor('canvas_sdf.glsl', MODE('MODE_STORE'));
 const storeShrinkPassFor = onlyPassFor('canvas_sdf.glsl', MODE('MODE_STORE_SHRINK'));
 
-/** A render target's canvas SDF: `render_sdf` and `render_target_sdf_process`, with Godot's row 0 at GL row 0. */
+/** `render_sdf` and `render_target_sdf_process` into a target, Godot's row 0 at GL row 0. */
 export class CanvasSdf {
   private readonly triangles: OcclusionDraw = occlusionDraw('sdf');
   private readonly lines: OcclusionDraw = sdfLinesDraw();
   private readonly mesh = new THREE.Mesh();
   private readonly camera = new THREE.Camera();
+  /** Written only by `drawOccluders`: each occluder's place in clip space. */
+  private readonly modelview = mutableTransform2D();
   /** `sdf_buffer_write`, the occluders' coverage over the SDF rect. */
   private readonly written = sdfTarget(THREE.RedFormat, THREE.UnsignedByteType);
   /** `sdf_buffer_process`: each texel's nearest texel of the other kind, which the flood swaps between. */
@@ -99,8 +99,8 @@ export class CanvasSdf {
 
   constructor() {
     this.mesh.frustumCulled = false;
-    matrixOf(this.triangles, 'constants.projection').identity();
-    matrixOf(this.lines, 'constants.projection').identity();
+    uniformOf<THREE.Matrix4>(this.triangles.uniforms, 'constants.projection').value.identity();
+    uniformOf<THREE.Matrix4>(this.lines.uniforms, 'constants.projection').value.identity();
   }
 
   /** The SDF the canvas template's `sdf_texture` reads, clamped and linearly filtered. */
@@ -118,11 +118,27 @@ export class CanvasSdf {
     const rect = canvasSdfRect(size, oversize);
     const plan = canvasSdfPlan(rect, scale);
     this.resize(rect, plan);
-    drawOffscreen(gl, () => {
-      this.drawOccluders(gl, rect, occluders);
-      this.process(gl, rect, plan);
-    });
+    const pending = this.pending;
+    pending.gl = gl;
+    pending.rect = rect;
+    pending.plan = plan;
+    pending.occluders = occluders;
+    drawOffscreen(gl, this.drawPending);
   }
+
+  /** Written only by `draw` before `drawPending` runs: what the draw is of. */
+  private readonly pending = {
+    gl: null as unknown as THREE.WebGLRenderer,
+    rect: null as unknown as Rect2,
+    plan: null as unknown as CanvasSdfPlan,
+    occluders: [] as readonly SdfOccluder[],
+  };
+
+  private readonly drawPending = (): void => {
+    const { gl, rect, plan, occluders } = this.pending;
+    this.drawOccluders(gl, rect, occluders);
+    this.process(gl, rect, plan);
+  };
 
   dispose(): void {
     for (const target of [this.written, ...this.processes, this.read]) target.dispose();
@@ -146,8 +162,11 @@ export class CanvasSdf {
     const { mesh } = this;
     for (const { shape, onScreen } of occluders) {
       const draw = shape.isLines ? this.lines : this.triangles;
-      writeMat2x4(MAT2X4_WORDS, 0, multiplyTransform2D(toClip, onScreen));
-      matrixOf(draw, 'constants.modelview').fromArray(MAT2X4_WORDS);
+      setMat2x4(
+        draw.uniforms,
+        'constants.modelview',
+        multiplyTransform2DInto(this.modelview, toClip, onScreen)
+      );
       mesh.material = draw.material;
       mesh.geometry = shape.geometry;
       gl.render(mesh, this.camera);
@@ -163,13 +182,16 @@ export class CanvasSdf {
     values['params.stride'] = 0;
     values.src_pixels = this.written.texture;
     const isShrunk = shift > 0;
-    let [from, to] = this.processes;
+    let from = this.processes[0];
+    let to = this.processes[1];
     drawComputeReading(gl, (isShrunk ? loadShrinkPassFor : loadPassFor)(gl), sources, from);
     for (const stride of strides) {
       values['params.stride'] = stride;
       values.src_process = from.texture;
       drawComputeReading(gl, processPassFor(gl), sources, to);
-      [from, to] = [to, from];
+      const drawn = to;
+      to = from;
+      from = drawn;
     }
     values.src_process = from.texture;
     drawComputeReading(gl, (isShrunk ? storeShrinkPassFor : storePassFor)(gl), sources, this.read);
@@ -177,13 +199,6 @@ export class CanvasSdf {
 }
 
 const CLEARED = [0, 0, 0, 0];
-
-/** The `mat4` push constant `name` of `draw`. */
-const matrixOf = (draw: OcclusionDraw, name: string) =>
-  (draw.uniforms.get(name) as unknown as { value: THREE.Matrix4 }).value;
-
-/** `mat2x4` scratch, as the zero-padded `mat4` the push constant holds. */
-const MAT2X4_WORDS = new Float32Array(16);
 
 /** `to_clip * to_sdf.affine_inverse()` (`renderer_canvas_render_rd.cpp:1218-1228`): the rect to -1..1. */
 function rectToClip(rect: Rect2): Transform2DColumns {
@@ -208,14 +223,14 @@ function sdfTarget(
   return target;
 }
 
-/** `RG32I`, not Godot's `rg16i`: three types only `IntType` as `isampler2D`, and GL takes `RG16I` only from shorts. */
+/** `RG32I`, not `rg16i`: three samples only `IntType` as `isampler2D`, and GL fills `RG16I` from shorts. */
 function processTarget(): THREE.WebGLRenderTarget {
   const target = sdfTarget(THREE.RGIntegerFormat, THREE.IntType);
   target.texture.internalFormat = 'RG32I';
   return target;
 }
 
-/** Points `draw`'s `sdf_texture` at `texture`, or at Godot's zero dummy for null (`texture_storage.cpp:4127-4142`). */
+/** Points `sdf_texture` at `texture`, or at Godot's zero dummy for null (`texture_storage.cpp:4127-4142`). */
 export function bindSdfTexture(draw: CanvasDraw, texture: THREE.Texture | null): void {
   const node = draw.textures.get('sdf_texture');
   if (node) node.value = texture ?? placeholderOf('texture2D');
