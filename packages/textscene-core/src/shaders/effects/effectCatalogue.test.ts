@@ -131,7 +131,7 @@ const SIXTEEN_BIT_STEPS: Readonly<Record<string, number>> = {
   rgba16_snorm: 32767,
 };
 
-/** The steps of each pass of `variant` that stores into a 16-bit normalised image, with its `main`. */
+/** The steps of each pass of `variant` that stores into a 16-bit normalised image, with its printed stage. */
 function sixteenBitStores({ path, defines }: Variant) {
   return computePasses(ownTemplateStage(path, 'compute', defines)).flatMap(({ target, stage }) => {
     if (target.kind !== 'image') return [];
@@ -140,7 +140,7 @@ function sixteenBitStores({ path, defines }: Variant) {
         ? part.qualifiers.layout.flatMap(({ name }) => SIXTEEN_BIT_STEPS[name] ?? [])
         : []
     );
-    return steps.map((step) => ({ step, main: printTemplateStage(stage).split('void main()')[1]! }));
+    return steps.map((step) => ({ step, printed: printTemplateStage(stage) }));
   });
 }
 
@@ -178,8 +178,8 @@ describe('the effect templates the port dispatches', () => {
     )
   )(
     'round each store into a 16-bit normalised image to its steps: %s %s',
-    (_path, _defines, { step, main }) => {
-      expect(main).toContain(`* ${step}.0)) / ${step}.0)`);
+    (_path, _defines, { step, printed }) => {
+      expect(printed).toContain(`* ${step}.0)) / ${step}.0)`);
     }
   );
 
