@@ -26,7 +26,7 @@ export interface GodotShading {
   sky(source: string, options?: OwnOptions<SkyOptions>): TranspiledSky;
 }
 
-/** Gives `renderer` Godot's nodes handler, opaque order, polygon mode, row faces and shadow pass, and its shading. */
+/** Gives `renderer` Godot's nodes handler, opaque order, polygon mode, row faces, shadow pass and shading. */
 export function installGodotShading(
   renderer: THREE.WebGLRenderer,
   { output, renderingMethod = 'forward_plus' }: GodotShadingOptions = {}

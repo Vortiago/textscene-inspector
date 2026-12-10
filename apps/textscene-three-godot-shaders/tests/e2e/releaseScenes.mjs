@@ -24,10 +24,7 @@ const GLOWING_CASTER_MATERIAL = {
 /** `Environment.ToneMapper`. */
 const TONE_MAPPER = { LINEAR: 0, REINHARDT: 1, FILMIC: 2, ACES: 3, AGX: 4 };
 
-/**
- * What the first release draws in a plain three.js app: BaseMaterial3D surfaces under a sun, an
- * omni and a spot light with shadows, a sky, fog and the Environment's tone map in `tonemap`.
- */
+/** BaseMaterial3D surfaces under three shadowed lights, a sky, fog and the Environment's `tonemap`. */
 const releaseScene = (name, { tonemap, caster = CASTER_MATERIAL }) => ({
   name,
   ...SIZE,

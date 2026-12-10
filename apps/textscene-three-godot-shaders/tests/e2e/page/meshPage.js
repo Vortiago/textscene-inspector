@@ -250,7 +250,7 @@ function shadowedScene(values, casting) {
   };
 }
 
-/** A WorldEnvironment's sky behind the scene, under its `fog`, and on its surfaces, both sources left at Background. */
+/** A WorldEnvironment's sky behind the scene, under `fog`, and on its surfaces, both sources Background. */
 function environmentSky(spec, lights, camera, fog) {
   const baked = bakeSkyRadiance(displayRenderer, skyOfMaterial(spec.sky.material, 'octmap'), {
     lights,

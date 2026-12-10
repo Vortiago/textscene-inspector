@@ -17,10 +17,7 @@ export function framePixels(
   return pixels;
 }
 
-/**
- * The pixels of `scene` drawn in Godot's rows into a linear half float target, as Godot's 3D buffer is,
- * then through Godot's tone map `toneMap` into sRGB bytes (`renderer_scene_render_rd.cpp:549-805`).
- */
+/** The pixels of `scene` through Godot's tone map `toneMap` (`renderer_scene_render_rd.cpp:549-805`). */
 export function toneMappedPixels(renderer, scene, camera, { width, height, toneMap }) {
   const frame = new THREE.WebGLRenderTarget(width, height, {
     type: THREE.HalfFloatType,
