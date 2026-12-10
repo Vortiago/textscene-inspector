@@ -22,7 +22,6 @@ import { materialFor2d } from '../../../../r3f/materialFor2d';
 import type { FadePass } from '../../../../r3f/materials/fadeVariants';
 import { passBlendMaterialProps } from '../../../../r3f/materials/surfaceBlend';
 import type { MaterialAttach } from '../../../../r3f/materials/swappedMaterials';
-import { FadedMaterials } from '../../../../r3f/materials/FadedMaterials';
 import { useSpriteBase3DColorAccum } from '../../../../r3f/spriteBase3DColorAccum';
 import { useTexture2D } from '../../../../resources/useTexture2D';
 import { sourceColorSpace } from '../../../../resources/textures/sourceColorSpace';
@@ -33,6 +32,13 @@ import { useOwnMaterialPose } from '../../../../r3f/hooks/useOwnMaterialPose';
 import { FrameAabb, FramePoint } from '../../../../r3f/components/NodeAabb';
 import { useGeometryInstance, useInstanceDraw } from '../../../../r3f/visibilityRange/geometryInstance';
 import { InstancePasses } from '../../../../r3f/materials/InstancePasses';
+import { Material2dSlot } from '../../../../r3f/materials/Material2dSlot';
+import type { BaseMaterialProperties } from '../../../../resources/materials/material/types';
+import {
+  materialFor2dProperties,
+  spriteTransparency,
+} from '../../../../godot/rendering/materials/materialFor2d';
+import { BillboardMode } from '../../../../godot/rendering/materials/billboardMode';
 import { authoredPlacement, boxPlacement, UNPLACED } from '../../../../r3f/visibilityRange/placements';
 import {
   spriteQuadAabb,
@@ -134,6 +140,7 @@ export function SpriteBase3DQuad({
     const size = { width: frame.w * properties.pixel_size, height: frame.h * properties.pixel_size };
     return spriteQuadPart(spriteQuadRect(size, properties), frame, drawn, properties.pixel_size);
   }, [frame, drawn, properties]);
+  const spriteMaterial = useSpriteMaterial(properties, textureReference, wrap === 'repeat');
   const { transform: authoredTransform, axis, billboard } = properties;
   const aabb = useMemo(() => {
     if (texturePending) return null;
@@ -272,11 +279,9 @@ export function SpriteBase3DQuad({
         }}
       >
         <primitive object={geometry} attach="geometry" />
-        <SpriteMaterialPose
-          objectRef={spriteRef}
-          properties={properties}
-          authoredScale={transform.scale}
-          ownMaterial={<FadedMaterials>{material}</FadedMaterials>}
+        <InstancePasses
+          meshRef={spriteRef}
+          ownMaterial={<Material2dSlot material={spriteMaterial} fallback={material} />}
         />
       </mesh>
       {subtree}
@@ -296,4 +301,40 @@ function SpriteMaterialPose({ objectRef, properties, authoredScale, ownMaterial 
   return ownMaterial ? (
     <InstancePasses meshRef={objectRef} posedRef={posedRef} ownMaterial={ownMaterial} />
   ) : null;
+}
+
+const NO_TEXTURE: Readonly<Record<string, ScopedReference>> = {};
+
+/** The material `_draw` sets on the quad: `get_material_for_2d`'s shader and the sprite's parameters. */
+function useSpriteMaterial(
+  properties: SpriteBase3DProperties,
+  texture: ScopedReference | null,
+  textureRepeat: boolean
+): BaseMaterialProperties {
+  return useMemo(
+    () => ({
+      materialClass: 'StandardMaterial3D',
+      address: null,
+      properties: {
+        ...materialFor2dProperties({
+          shaded: properties.shaded,
+          transparency: spriteTransparency(properties.alpha_cut, properties.transparent),
+          doubleSided: properties.double_sided !== false,
+          billboard: properties.billboard === BillboardMode.BILLBOARD_ENABLED,
+          billboardY: properties.billboard === BillboardMode.BILLBOARD_FIXED_Y,
+          msdf: false,
+          noDepth: properties.no_depth_test,
+          fixedSize: properties.fixed_size,
+          filter: properties.texture_filter,
+          alphaAntialiasing: properties.alpha_antialiasing_mode,
+          textureRepeat,
+        }),
+        alpha_scissor_threshold: String(properties.alpha_scissor_threshold),
+        alpha_hash_scale: String(properties.alpha_hash_scale),
+        alpha_antialiasing_edge: String(properties.alpha_antialiasing_edge),
+      },
+      resources: texture ? { albedo_texture: texture } : NO_TEXTURE,
+    }),
+    [properties, texture, textureRepeat]
+  );
 }

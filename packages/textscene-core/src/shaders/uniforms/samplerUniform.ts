@@ -66,6 +66,11 @@ export class SamplerBinding implements TranspiledUniform {
     this.set(undefined);
   }
 
+  /** The texture each element reads now. */
+  get boundTextures(): readonly Texture[] {
+    return this.nodes.map((node) => node.value as Texture);
+  }
+
   /** What a function of the shader reads: a texture node, or an array of them. */
   get value(): Value {
     if (this.declaration.arraySize === undefined) return this.nodes[0]!;
@@ -97,6 +102,14 @@ export class SamplerBinding implements TranspiledUniform {
     if (typeof index === 'number') return this.nodes[index]!;
     return new SamplerChoice(this.nodes, index) as unknown as Value;
   }
+}
+
+/** The textures every sampler of `parameters` reads now. */
+export function boundSamplerTextures(parameters: ReadonlyMap<string, TranspiledUniform>): Texture[] {
+  const textures: Texture[] = [];
+  for (const parameter of parameters.values())
+    if (parameter instanceof SamplerBinding) textures.push(...parameter.boundTextures);
+  return textures;
 }
 
 /** A render target's copy holds the target's bytes, so it decodes them as the target does. */

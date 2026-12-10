@@ -25,6 +25,7 @@ import {
 import { bindCaptureSubject } from '../lightmap/drawnGi';
 import { bindLightmap } from '../lightmap/lightmapProgram';
 import { useMaterialOrder } from '../instanceUniforms/materialOrder';
+import { holdViewportAnisotropy } from '../viewportAnisotropy';
 
 /** Imported by the first spatial shader only: it holds the shader parser and three's TSL. */
 const loadSpatialSurface = memoisedImport(() => import('./spatialSurface'));
@@ -111,7 +112,12 @@ export function SpatialShaderSlot({
     if (!spatial || !shader) return;
     module!.setParameterValues(spatial.parameters, shader.parametersWith(textures, slotStates.byKey));
     invalidate();
-  }, [module, spatial, shader, textures, slotStates, invalidate]);
+    // Three writes no taps for a nearest magnification, and a viewport sets its own level.
+    const releases = module!
+      .boundSamplerTextures(spatial.parameters)
+      .map((t) => holdViewportAnisotropy(gl, t));
+    return () => releases.forEach((release) => release());
+  }, [module, spatial, shader, textures, slotStates, invalidate, gl]);
 
   const lightmap = useInstanceLightmap();
   useLayoutEffect(() => {
