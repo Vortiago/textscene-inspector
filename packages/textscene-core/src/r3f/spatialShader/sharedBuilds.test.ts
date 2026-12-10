@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SharedBuilds } from './sharedSurfaces';
+import { SharedBuilds } from './sharedBuilds';
 
 const material = {};
 const otherMaterial = {};
