@@ -7,9 +7,12 @@
  * tables only.
  */
 
+import { resolveAtlasTexture } from './textures/atlastexture/resolveAtlasTexture';
+import type { AnimatedTexturePlayer } from './textures/animatedtexture/player';
+import { useAnimatedTexture } from './textures/animatedtexture/context';
 import { useMemo } from 'react';
 import type * as THREE from 'three';
-import { useReferencedResource, type ScopedReference } from './reading';
+import { useReferencedResource, type Read, type ScopedReference } from './reading';
 import { texture2DPlaceholder } from './textures/texture2DPlaceholder';
 import {
   atlasCellRect,
@@ -29,13 +32,16 @@ import { useAtlasTextureCrop } from './useAtlasTextureCrop';
 import { useResource } from './useResource';
 import { TEXTURE_2D } from './textures/texture2d/kind';
 import { peelTexture2D } from './textures/texture2d/peel';
-import type { CanvasTextureMaps } from './textures/texture2d/types';
+import type { CanvasTextureMaps, Texture2D } from './textures/texture2d/types';
 import { proceduralTexture2D } from './textures/resolveProceduralTexture';
 import { useByValue } from '../r3f/hooks/useByValue';
 import { sameData } from '../utils/sameData';
 import { useCanvasColorSpace } from '../r3f/canvasColorSpace';
 
 export interface Texture2DResult {
+  animated?: AnimatedTexturePlayer;
+  /** AnimatedTexture::get_image for a reader that builds a copy while drawing. */
+  getImage?: () => THREE.Texture | null;
   /**
    * The resolved texture, or null while loading / when there is nothing to show. A ViewportTexture
    * gives its target's view, which every reader shares: a caller never clones or disposes it.
@@ -104,25 +110,63 @@ export interface CanvasTextureAtlas {
  * The texture `reference` names. `view` is the ViewportTexture view the slot samples, and a canvas
  * item's colour slot omits it to sample the view of its canvas's colour space. Null names nothing.
  */
-export function useTexture2D(reference: ScopedReference | null, view?: ViewportTextureView): Texture2DResult {
+export function useTexture2D(
+  reference: ScopedReference | null,
+  view?: ViewportTextureView,
+  redraw?: unknown,
+  drawBase = true
+): Texture2DResult {
   const canvasView = useCanvasColorSpace().viewportTextureView;
-  const slot = useTexture2DSlot(reference, view ?? canvasView);
+  return useDrawnTexture2D(
+    useReferencedResource(reference, TEXTURE_2D),
+    view ?? canvasView,
+    redraw,
+    drawBase
+  );
+}
+
+export function useDrawnTexture2D(
+  read: Read<Texture2D>,
+  view: ViewportTextureView,
+  redraw: unknown,
+  drawBase: boolean
+): Texture2DResult {
+  const slot = useDecodedTexture2DSlot(read, view, drawBase ? 'cell' : false);
   const { atlas, source } = slot;
-  const cropped = useAtlasTextureCrop(atlas, source);
+  const player = slot.result.animated;
+  const getImage = useMemo(
+    () => player && (() => textureSlotImage(player.getImage(), atlas)),
+    [player, atlas]
+  );
+  const cropped = useAtlasTextureCrop(atlas, source, slot.result.animated, drawBase);
   // A sheet still loading, or a zero-area region that Godot's `get_rect_region` also declines,
   // draws nothing and is no resource error.
   const texture = atlas ? cropped : slot.result.texture;
-  const size = useReportedSize(texture, atlas, slot.result);
+  const size = useReportedSize(texture, atlas, slot.result, redraw);
   const sheet = slot.result.texture;
-  const cellRects = useByValue(texture && atlas ? atlasCellRects(atlas, sheet) : undefined, sameData);
+  // The draw command keeps its atlas cell and geometry until a draw input changes.
+  const cellRects = useMemo(
+    () => (texture && atlas ? atlasCellRects(atlas, sheet) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- redraw selects the live sheet dimensions.
+    [texture, atlas, sheet, redraw]
+  );
   const atlasCell = useMemo(() => sheet && cellRects && { ...cellRects, sheet }, [sheet, cellRects]);
   return {
     ...slot.result,
+    getImage,
     texture,
     size,
     canvasTexture: slot.canvasTexture,
     ...(atlasCell && { atlasCell }),
   };
+}
+
+/** AtlasTexture::get_image cuts the sheet, whereas get_rid returns it whole (atlas_texture.cpp:55,245). */
+export function textureSlotImage(
+  sheet: THREE.Texture | null,
+  atlas: AtlasTextureData | null
+): THREE.Texture | null {
+  return atlas ? (resolveAtlasTexture(atlas, sheet)?.texture ?? null) : sheet;
 }
 
 /** Where the cell `atlas` cuts lies in `sheet`'s image. Undefined for a cell that draws nothing. */
@@ -143,9 +187,14 @@ function atlasCellRects(
 function useReportedSize(
   texture: THREE.Texture | null,
   atlas: AtlasTextureData | null,
-  sheet: Texture2DResult
+  sheet: Texture2DResult,
+  redraw: unknown
 ): ImageSize | undefined {
-  const sheetSize = sheet.hasNoImage ? sheet.size : imageSize(sheet.texture?.image);
+  const player = sheet.animated;
+  // sprite_2d.cpp:158-170
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only a redraw reads the current frame size.
+  const held = useMemo(() => player?.size, [player, redraw, atlas]);
+  const sheetSize = held ?? sheet.size ?? imageSize(sheet.texture?.image);
   const size = texture && (atlas ? atlasTextureSize(atlas, sheetSize ?? null) : sheetSize);
   const width = size?.width;
   const height = size?.height;
@@ -171,9 +220,10 @@ export interface Texture2DRidResult extends Omit<Texture2DResult, 'size'> {
  */
 export function useTexture2DRid(
   reference: ScopedReference | null,
-  view: ViewportTextureView
+  view: ViewportTextureView,
+  drawBase = true
 ): Texture2DRidResult {
-  const { result, namesCanvasTexture } = useTexture2DSlot(reference, view);
+  const { result, namesCanvasTexture } = useTexture2DSlot(reference, view, drawBase);
   return namesCanvasTexture ? CANVAS_TEXTURE_RID : { ...result, namesTexture: true };
 }
 
@@ -193,6 +243,7 @@ interface Texture2DSlot {
   result: Texture2DResult;
   /** The slot, its resource file or its AtlasTexture's sheet is a CanvasTexture. */
   namesCanvasTexture: boolean;
+  sourceForm: NonNullable<ReturnType<typeof peelTexture2D>['source']>['form'] | undefined;
   /**
    * The CanvasTexture the slot or its AtlasTexture's atlas names, which the AtlasTexture draws
    * through (`atlas_texture.cpp:189`). Godot refuses to nest one (`canvas_item.cpp:1787`), so
@@ -211,13 +262,29 @@ function atlasCanvasTexture(
   return { ...maps, atlas: { texture: atlas, sheetSize } };
 }
 
-function useTexture2DSlot(reference: ScopedReference | null, view: ViewportTextureView): Texture2DSlot {
-  const read = useReferencedResource(reference, TEXTURE_2D);
+function useTexture2DSlot(
+  reference: ScopedReference | null,
+  view: ViewportTextureView,
+  drawBase: boolean | 'cell'
+): Texture2DSlot {
+  return useDecodedTexture2DSlot(useReferencedResource(reference, TEXTURE_2D), view, drawBase);
+}
+
+/** The sheet RID and reported data for an existing, scoped Texture2D read. */
+export function useDecodedTexture2DSlot(
+  read: Read<Texture2D>,
+  view: ViewportTextureView,
+  drawBase: boolean | 'cell'
+): Texture2DSlot {
   const peeled = useMemo(() => peelTexture2D(read), [read]);
   const { atlas, source: decoded } = peeled;
 
   // A ViewportTexture names a node, not a file, so it comes from the live registry. The hook runs
   // for every slot, as the rules of hooks ask, and idles on a null path.
+  const animated = useAnimatedTexture(
+    decoded?.form === 'animated' ? decoded : null,
+    drawBase === 'cell' ? !atlas : drawBase
+  );
   const isViewport = decoded?.form === 'viewport';
   const isSetUp = isViewport && decoded.isSetUp;
   const viewport = useViewportTextureSlot(isSetUp ? decoded.viewportPath : null, view);
@@ -233,7 +300,8 @@ function useTexture2DSlot(reference: ScopedReference | null, view: ViewportTextu
 
   const path = decoded?.form === 'file' ? decoded.path : null;
   const loaded = useResource<THREE.Texture>(path ?? '', 'texture');
-  const source = unconfigured ?? viewport.texture ?? procedural.texture ?? loaded.value ?? null;
+  const source =
+    animated?.proxy ?? unconfigured ?? viewport.texture ?? procedural.texture ?? loaded.value ?? null;
   // By value: `imageSize` builds a new object on every render.
   const sheetSize = useByValue(imageSize(source?.image), sameData);
   const canvasTexture = useMemo(
@@ -241,7 +309,19 @@ function useTexture2DSlot(reference: ScopedReference | null, view: ViewportTextu
     [peeled, atlas, sheetSize]
   );
   const namesCanvasTexture = peeled.canvasTexture !== null || peeled.sheetCanvasTexture !== null;
-  const slot = { atlas, source, namesCanvasTexture, canvasTexture };
+  const slot = { atlas, source, namesCanvasTexture, canvasTexture, sourceForm: decoded?.form };
+
+  if (decoded?.form === 'animated')
+    return {
+      ...slot,
+      result: {
+        texture: source,
+        missing: false,
+        isArriving: !animated,
+        size: animated?.size,
+        animated: animated ?? undefined,
+      },
+    };
 
   if (peeled.status !== 'loaded') {
     const referenceMissing =

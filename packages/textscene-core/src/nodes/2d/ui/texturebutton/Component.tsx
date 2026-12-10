@@ -6,6 +6,8 @@
  */
 
 import { useMemo } from 'react';
+import { useByValue } from '../../../../r3f/hooks/useByValue';
+import { sameData } from '../../../../utils/sameData';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
@@ -23,7 +25,7 @@ import {
   type TextureButtonSlot,
 } from './nativeSolver';
 import type { TextureButtonProperties } from './types';
-import { useOwnedTextureView } from '../../../../r3f/useTextureView';
+import { useDrawnPixelWindow, useOwnedTextureView } from '../../../../r3f/useTextureView';
 
 export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeControlComponentProps) {
   const props = painterView<TextureButtonProperties>(solveNode);
@@ -35,13 +37,14 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
   // The node's own scope, not the ambient provider's: a TextureButton that
   // arrived through an instanced sub-scene names ids from that scene.
   const scope = solveNode.resources;
+  const redraw = useByValue([rect.w, rect.h, props.stretchMode, props.flipH, props.flipV, slot], sameData);
   // Every hook call is unconditional, since hooks cannot branch on `slot`. A plain
   // lookup then picks the result that draws. `texture_focused` needs focus, which a
   // static preview never holds, and `texture_click_mask` only hit-tests, so neither loads.
-  const normal = useTexture2D(useNodeReference(props.textureNormal, scope));
-  const pressedTex = useTexture2D(useNodeReference(props.texturePressed, scope));
-  const hoverTex = useTexture2D(useNodeReference(props.textureHover, scope));
-  const disabledTex = useTexture2D(useNodeReference(props.textureDisabled, scope));
+  const normal = useTexture2D(useNodeReference(props.textureNormal, scope), undefined, redraw, false);
+  const pressedTex = useTexture2D(useNodeReference(props.texturePressed, scope), undefined, redraw, false);
+  const hoverTex = useTexture2D(useNodeReference(props.textureHover, scope), undefined, redraw, false);
+  const disabledTex = useTexture2D(useNodeReference(props.textureDisabled, scope), undefined, redraw, false);
 
   const bySlot: Record<TextureButtonSlot, Texture2DResult> = {
     textureNormal: normal,
@@ -70,6 +73,8 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
         flipV: props.flipV === true,
       })
   );
+
+  useDrawnPixelWindow(drawnTexture, draw?.textureSize);
 
   if (!draw || !drawnTexture) return null;
 

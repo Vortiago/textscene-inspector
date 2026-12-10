@@ -7,7 +7,13 @@
 import * as THREE from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { CanvasItem2D } from '../../../r3f/components/CanvasItem2D';
-import { useTexture2D } from '../../../resources/useTexture2D';
+import { useDecalAtlasMember } from '../../../resources/textures/animatedtexture/context';
+import { useLayoutEffect, useRef } from 'react';
+import { useDrawnTexture2D } from '../../../resources/useTexture2D';
+import { TEXTURE_2D } from '../../../resources/textures/texture2d/kind';
+import type { Texture2D } from '../../../resources/textures/texture2d/types';
+import { NONE, type Read } from '../../../resources/reading/read';
+import { useReferencedResource } from '../../../resources/reading';
 import { useNodeReference } from '../../../resources/reading';
 import type { ViewSampler } from '../../../resources/textures/textureView';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
@@ -33,9 +39,21 @@ export function PointLight2D({ node, children }: NodeComponentProps) {
   // `useTexture2D` resolves a GradientTexture2D, a gradient-less one to Godot's placeholder at its
   // own size (`renderer_viewport.cpp:455-460`). The plain view, as `COOKIE_SAMPLER` reads texels raw.
   const scope = useSceneResources();
-  const slot = useTexture2D(useNodeReference(props.texture, scope), 'plain');
+  const read = useReferencedResource(useNodeReference(props.texture, scope), TEXTURE_2D);
+  const previous = useRef<Read<Texture2D>>(NONE);
+  const rid = read.value?.form === 'atlas' ? read.value.sheet : read;
+  // The renderer rejects a CanvasTexture RID before changing the light (renderer_canvas_render_rd.cpp:946).
+  const accepted = rid.value?.form === 'canvas' || rid.status === 'pending' ? previous.current : read;
+  useLayoutEffect(() => {
+    previous.current = accepted;
+  }, [accepted]);
+  const slot = useDrawnTexture2D(accepted, 'plain', undefined, false);
   // A light that draws no quad makes no view: it would clone and upload a light texture nothing draws.
-  const cookie = useTextureView(isEnabled && !slot.missing ? slot.texture : null, COOKIE_SAMPLER);
+  useDecalAtlasMember(slot.animated?.proxy ?? slot.atlasCell?.sheet ?? slot.texture);
+  const cookie = useTextureView(
+    isEnabled && !slot.missing ? (slot.animated?.atlas ?? slot.texture) : null,
+    COOKIE_SAMPLER
+  );
   usePublishEditRect(pointLight2DEditRect(slot.size, props.texture_scale, props.offset));
 
   // A disabled light still draws its children: `enabled` switches the light alone. With no light
@@ -52,6 +70,7 @@ export function PointLight2D({ node, children }: NodeComponentProps) {
             term={{
               kind: 'point',
               cookie,
+              animated: slot.animated,
               color: props.color,
               energy: props.energy,
               blendMode: props.blend_mode,

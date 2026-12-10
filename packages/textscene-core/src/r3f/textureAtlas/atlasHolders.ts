@@ -19,14 +19,15 @@ export class AtlasHolders {
   private isDirty = true;
 
   /** Puts `texture` in the atlas for one more holder. */
-  hold(texture: THREE.Texture): void {
+  hold(texture: THREE.Texture): boolean {
     const held = this.held.get(texture);
     if (held) {
       held.users++;
-      return;
+      return false;
     }
     this.held.set(texture, { users: 1, version: texture.version });
     this.isDirty = true;
+    return true;
   }
 
   /** Lets go of `texture` for one holder, and is true when that was its last. A stranger changes nothing. */

@@ -38,6 +38,18 @@ export interface ViewSampler {
   channel?: number;
 }
 
+/** A texture whose backing changes can apply the authored sampler separately to each backing. */
+export const SAMPLE_BACKING = Symbol('sample texture backing');
+
+export interface ChangingTexture extends THREE.Texture {
+  readonly maySampleMipChain: boolean;
+  [SAMPLE_BACKING](sampler: ViewSampler, onCommit: boolean): THREE.Texture;
+}
+
+export function hasChangingBacking(texture: THREE.Texture): texture is ChangingTexture {
+  return SAMPLE_BACKING in texture;
+}
+
 /**
  * Whether two samplers state the same values, so a consumer that builds one each render keeps its
  * view. No sampler is null or undefined alike.
@@ -114,7 +126,12 @@ export function pinNoColorSpace(texture: THREE.Texture): THREE.Texture {
  * A live target diverges by its sampler alone, and a reader that diverges reads its own copy.
  * `releaseView` frees a clone or a copy, and leaves a source to its loader or its pass.
  */
-export function textureView(source: THREE.Texture, sampler: ViewSampler): THREE.Texture {
+export function textureView(source: THREE.Texture, sampler: ViewSampler, onCommit = false): THREE.Texture {
+  if (hasChangingBacking(source)) {
+    const view = applyViewSampler(source[SAMPLE_BACKING](sampler, onCommit), sampler);
+    ownedViews.add(view);
+    return view;
+  }
   if (source.isRenderTargetTexture) {
     return isLiveTarget(source) && samplesDifferently(source, sampler)
       ? liveCopyView(source, sampler)
@@ -129,8 +146,14 @@ export function textureView(source: THREE.Texture, sampler: ViewSampler): THREE.
  * render target comes back as `textureView` gives it, since its pass refills a copy each frame: a
  * consumer states its window in `sampler`, and writes only a view that `viewToRelease` names.
  */
-export function ownedTextureView(source: THREE.Texture, sampler: ViewSampler): THREE.Texture {
-  return source.isRenderTargetTexture ? textureView(source, sampler) : clonedView(source, sampler);
+export function ownedTextureView(
+  source: THREE.Texture,
+  sampler: ViewSampler,
+  onCommit = false
+): THREE.Texture {
+  return hasChangingBacking(source) || source.isRenderTargetTexture
+    ? textureView(source, sampler, onCommit)
+    : clonedView(source, sampler);
 }
 
 /**

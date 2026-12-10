@@ -1,6 +1,7 @@
 /** A held texture's pixels as Godot's image holds them: RGBA8 sRGB bytes, the top row first. */
 
 import * as THREE from 'three';
+import { AnimatedTextureProxy } from '../../resources/textures/animatedtexture/proxy.js';
 import { readImagePixels, type ImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { isLiveTarget, liveTargetPixels } from '../liveTargets.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -56,7 +57,8 @@ export function readableTextures(
   textures: readonly THREE.Texture[]
 ): { texture: THREE.Texture; image: GodotImage }[] {
   return textures.flatMap((texture) => {
-    const image = isLiveTarget(texture) ? readLiveTargetImage(texture) : godotImage(texture);
+    const source = texture instanceof AnimatedTextureProxy ? (texture.currentPixels ?? texture) : texture;
+    const image = isLiveTarget(source) ? readLiveTargetImage(source) : godotImage(source);
     return image ? [{ texture, image }] : [];
   });
 }

@@ -21,7 +21,7 @@ import {
 } from '../../../../r3f/controls/native/ninePatchGeometry';
 import { axisStretchModeOf } from '../../../../godot/scene/gui';
 import type { NinePatchRectProperties } from './types';
-import { useOwnedTextureView } from '../../../../r3f/useTextureView';
+import { useDrawnPixelWindow, useOwnedTextureView } from '../../../../r3f/useTextureView';
 import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
 import { useCanvasColorSpace } from '../../../../r3f/canvasColorSpace';
 
@@ -47,9 +47,14 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
   // The node's own scope, not the ambient provider's: a NinePatchRect from an instanced sub-scene
   // names ids from that scene.
   const scope = solveNode.resources;
-  const { texture: rawTexture } = useTexture2D(useNodeReference(props.texture, scope));
+  const { texture: rawTexture } = useTexture2D(
+    useNodeReference(props.texture, scope),
+    undefined,
+    undefined,
+    false
+  );
 
-  const geometry = useMemo(() => {
+  const draw = useMemo(() => {
     const image = rawTexture?.image as ImageLike | undefined;
     const textureSize = { x: image?.width ?? 0, y: image?.height ?? 0 };
     if (!rawTexture || textureSize.x <= 0 || textureSize.y <= 0) return null;
@@ -78,7 +83,7 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
       // `bool draw_center = true` (`nine_patch_rect.h:45`).
       drawCenter: props.drawCenter ?? true,
     });
-    return buildGeometry(buffers);
+    return { geometry: buildGeometry(buffers), textureSize };
   }, [
     rawTexture,
     rect.w,
@@ -92,6 +97,7 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
     props.axisStretchVertical,
     props.drawCenter,
   ]);
+  const geometry = draw?.geometry ?? null;
   useDisposeOnRelease(geometry);
 
   // Every UV stays inside the texture or region: TILE and TILE_FIT emit repeated quads, not a wrapping
@@ -103,6 +109,7 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
     wrap: THREE.ClampToEdgeWrapping,
   });
 
+  useDrawnPixelWindow(drawnTexture, draw?.textureSize);
   const clippingPlanes = useControlClipPlanes();
 
   if (!geometry || !drawnTexture) return null;

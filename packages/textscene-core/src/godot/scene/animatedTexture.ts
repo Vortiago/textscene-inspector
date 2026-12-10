@@ -1,3 +1,5 @@
+import { storedReal } from '../math/real.js';
+
 export const ANIMATED_TEXTURE_COUNT_KEY = 'frames';
 export const ANIMATED_TEXTURE_MAX_FRAMES = 256;
 export const ANIMATED_TEXTURE_FRAME_KEY = /^frame_(0|[1-9]\d{0,2})\/(texture|duration)$/;
@@ -9,4 +11,43 @@ export interface AnimatedTexturePlayback {
   readonly oneShot: boolean;
   readonly speedScale: number;
   readonly durations: readonly number[];
+}
+
+export interface AnimatedTextureState {
+  readonly frame: number;
+  readonly time: number;
+}
+
+function frameLimit(playback: AnimatedTexturePlayback, frame: number): number {
+  const speed = playback.speedScale === 0 ? 0 : storedReal(Math.abs(1 / playback.speedScale));
+  return storedReal((playback.durations[frame] ?? 1) * speed);
+}
+
+/** One native _update_proxy call (animated_texture.cpp:36–86), including the first zero-delta draw. */
+export function stepAnimatedTexture(
+  playback: AnimatedTexturePlayback,
+  previous: AnimatedTextureState | null | undefined,
+  delta: number
+): AnimatedTextureState {
+  let frame = previous?.frame ?? playback.startFrame;
+  let time = previous ? storedReal(previous.time + storedReal(delta)) : 0;
+  for (let steps = 0; !playback.pause && steps < playback.frameCount; steps++) {
+    const limit = frameLimit(playback, frame);
+    if (!(time > limit)) break;
+    frame += playback.speedScale > 0 ? 1 : -1;
+    if (frame >= playback.frameCount) frame = playback.oneShot ? playback.frameCount - 1 : 0;
+    else if (frame < 0) frame = playback.oneShot ? 0 : playback.frameCount - 1;
+    time = storedReal(time - limit);
+  }
+  return { frame, time };
+}
+
+/** Seconds until a demand view can display a different frame. */
+export function nextAnimatedFrame(playback: AnimatedTexturePlayback, state: AnimatedTextureState): number {
+  if (playback.pause || (playback.frameCount === 1 && state.frame === 0)) return Infinity;
+  const end = playback.speedScale > 0 ? playback.frameCount - 1 : 0;
+  if (playback.oneShot && state.frame === end) return Infinity;
+  if (!playback.oneShot && playback.speedScale === 0 && state.frame < playback.frameCount) return Infinity;
+  const left = frameLimit(playback, state.frame) - state.time;
+  return Number.isNaN(left) ? Infinity : Math.max(0, left);
 }

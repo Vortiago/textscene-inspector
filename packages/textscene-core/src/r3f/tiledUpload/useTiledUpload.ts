@@ -7,6 +7,7 @@
 
 import { useContext, useEffect, useRef, useState } from 'react';
 import type * as THREE from 'three';
+import { hasChangingBacking } from '../../resources/textures/textureView';
 import { useViewWork } from '../../resources/ResourceLoaderContext';
 import { useViewportAnisotropy } from '../viewportAnisotropy';
 import { TiledUploadContext } from './TiledUploadContext';
@@ -17,7 +18,8 @@ import { TiledUploadContext } from './TiledUploadContext';
  */
 export function useTiledUpload<T extends THREE.Texture>(texture: T | null): T | null {
   const queue = useContext(TiledUploadContext);
-  const isTiled = texture !== null && queue !== null && queue.needsTiling(texture);
+  const isTiled =
+    texture !== null && queue !== null && !hasChangingBacking(texture) && queue.needsTiling(texture);
   /** The newest tiled texture whose upload finished. Set only there, so a pass-through never renders twice. */
   const [uploaded, setUploaded] = useState<T | null>(null);
   /** Written after each commit: what the hook showed, kept while a tiled texture uploads. */

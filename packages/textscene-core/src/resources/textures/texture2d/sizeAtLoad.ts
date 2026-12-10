@@ -124,3 +124,12 @@ const SIZE_AT_LOAD: ResourceKind<Texture2DSize | TextureSizeChoices | typeof NOT
     }
   },
 };
+
+export const KNOWN_TEXTURE_2D_SIZE: ResourceKind<Texture2DSize> = {
+  name: 'Known Texture2D size at load',
+  accepts: SIZE_AT_LOAD.accepts,
+  decode(held, follow) {
+    const size = SIZE_AT_LOAD.decode(held, follow);
+    return size && size !== NOT_A_TEXTURE && !(size instanceof TextureSizeChoices) ? size : null;
+  },
+};

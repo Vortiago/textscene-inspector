@@ -256,3 +256,26 @@ describe('TEXTURE_2D of a ViewportTexture', () => {
     expect(viewportAt(false)).toMatchObject({ isSetUp: false });
   });
 });
+
+describe('AnimatedTexture frame origins', () => {
+  for (const read of [inline, eachInItsOwnFile]) {
+    it('reads the current frame through ' + read.name, () => {
+      const movie = read([
+        { className: 'GradientTexture2D', id: 'frame', body: 'width = 48' },
+        {
+          className: 'AnimatedTexture',
+          id: 'movie',
+          body: 'frames = 2\ncurrent_frame = 1\nframes = 1\nframe_1/texture = {{frame}}',
+        },
+      ]);
+      expect(movie).toMatchObject({
+        form: 'animated',
+        playback: { frameCount: 1, startFrame: 1 },
+        frames: [
+          { status: 'none' },
+          { status: 'loaded', value: { form: 'gradient', texture: { width: 48 } } },
+        ],
+      });
+    });
+  }
+});

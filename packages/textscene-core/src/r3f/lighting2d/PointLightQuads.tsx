@@ -3,7 +3,7 @@
  * shadowed or unshadowed, and mounts one quad of its light texture for each role.
  */
 
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type * as THREE from 'three';
 import type { PointLightTerm } from './CanvasLight2D';
 import { shadowColorContributes } from './lightQuad';
@@ -77,8 +77,9 @@ export function PointLightQuads({ term }: { term: PointLightTerm }) {
   const shape = {
     ordinal,
     offset: term.offset,
-    width: (image?.width ?? 1) * term.textureScale,
-    height: (image?.height ?? 1) * term.textureScale,
+    animated: term.animated,
+    width: (term.animated ? 1 : (image?.width ?? 1)) * term.textureScale,
+    height: (term.animated ? 1 : (image?.height ?? 1)) * term.textureScale,
     sequence,
   };
 
@@ -102,6 +103,7 @@ function LightQuad({
   onMesh,
   material,
   offset,
+  animated,
   width,
   height,
   sequence,
@@ -114,12 +116,25 @@ function LightQuad({
   onMesh?: (mesh: THREE.Mesh | null) => void;
   material: THREE.Material;
   offset: { x: number; y: number };
+  animated?: PointLightTerm['animated'];
   width: number;
   height: number;
   /** The render-order slot: the light's place in the canvas light list. */
   sequence: number;
 }) {
-  const meshRef = usePassMeshRef(ordinal, role, onMesh);
+  const release = useRef<(() => void) | undefined>(undefined);
+  const bind = useCallback(
+    (mesh: THREE.Mesh | null) => {
+      release.current?.();
+      release.current =
+        mesh && animated
+          ? animated.onRidSize(({ width, height }) => mesh.scale.set(width, height, 1))
+          : undefined;
+      onMesh?.(mesh);
+    },
+    [animated, onMesh]
+  );
+  const meshRef = usePassMeshRef(ordinal, role, animated ? bind : onMesh);
 
   return (
     <mesh

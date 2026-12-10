@@ -41,6 +41,7 @@ export function installedSlot<T extends new () => THREE.Texture>(name: string, B
 
 /** The part of three's per-renderer state of a texture that holds its GL handle. */
 export interface TextureHandle {
+  __version?: number;
   __webglTexture?: WebGLTexture;
 }
 

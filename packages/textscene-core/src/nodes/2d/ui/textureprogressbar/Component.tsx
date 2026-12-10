@@ -19,7 +19,7 @@ import {
 } from '../../../../r3f/canvasItemTextureSampler';
 import { useNodeReference, type ScopedReference } from '../../../../resources/reading';
 import { useTexture2D } from '../../../../resources/useTexture2D';
-import { useOwnedTextureView } from '../../../../r3f/useTextureView';
+import { useDrawnPixelWindow, useOwnedTextureView } from '../../../../r3f/useTextureView';
 import { regionUvWindow } from '../../../../r3f/uvWindow';
 import { rangeRatio } from '../shared/range';
 import { ninePatchGeometry } from '../../../../r3f/controls/native/ninePatchGeometry';
@@ -41,6 +41,8 @@ import { imageSize, type ImageSize } from '../../../../resources/formats/image/i
 import { sizeWithArea } from '../../../../resources/textures/textureSize';
 import { AxisStretchMode, TextureProgressBarFillMode } from '../../../../godot/scene/gui';
 import { useCanvasColorSpace } from '../../../../r3f/canvasColorSpace';
+import { useByValue } from '../../../../r3f/hooks/useByValue';
+import { sameData } from '../../../../utils/sameData';
 import { useStableVector2 } from '../../../../r3f/hooks/useStableVector2';
 
 const ZERO: Vector2 = { x: 0, y: 0 };
@@ -64,9 +66,10 @@ function useLayerSize(
 /** One decoded, sampler-configured texture: `TextureRect`'s load path, once per slot. */
 function useLayerTexture(
   reference: ScopedReference,
-  sampler: CanvasItemTextureSampler
+  sampler: CanvasItemTextureSampler,
+  redraw: unknown
 ): { texture: THREE.Texture | null; size: ImageSize | undefined } {
-  const { texture: raw, size } = useTexture2D(reference);
+  const { texture: raw, size } = useTexture2D(reference, undefined, redraw, false);
   return { texture: useCanvas2DTexture(raw, sampler), size };
 }
 
@@ -77,7 +80,7 @@ function useCroppedTexture(
   textureSize: Vector2 | null
 ): THREE.Texture | null {
   const { textureColorSpace } = useCanvasColorSpace();
-  return useOwnedTextureView(
+  const view = useOwnedTextureView(
     texture,
     region &&
       textureSize && {
@@ -86,6 +89,8 @@ function useCroppedTexture(
         window: regionUvWindow(region, textureSize),
       }
   );
+  useDrawnPixelWindow(view, textureSize);
+  return view;
 }
 
 export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: NativeControlComponentProps) {
@@ -93,9 +98,28 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
   const sampler = useInheritedTextureSampler(props.textureFilter, props.textureRepeat);
 
   const scope = solveNode.resources;
-  const under = useLayerTexture(useNodeReference(props.textureUnder, scope), sampler);
-  const progress = useLayerTexture(useNodeReference(props.textureProgress, scope), sampler);
-  const over = useLayerTexture(useNodeReference(props.textureOver, scope), sampler);
+  const ratio = rangeRatio(props, controlLayoutOrder(solveNode));
+  const redraw = useByValue(
+    [
+      ratio,
+      rect.w,
+      rect.h,
+      props.fillMode,
+      props.ninePatchStretch,
+      props.textureProgressOffset,
+      props.stretchMarginLeft,
+      props.stretchMarginTop,
+      props.stretchMarginRight,
+      props.stretchMarginBottom,
+      props.radialCenterOffset,
+      props.radialFillDegrees,
+      props.radialInitialAngle,
+    ],
+    sameData
+  );
+  const under = useLayerTexture(useNodeReference(props.textureUnder, scope), sampler, redraw);
+  const progress = useLayerTexture(useNodeReference(props.textureProgress, scope), sampler, redraw);
+  const over = useLayerTexture(useNodeReference(props.textureOver, scope), sampler, redraw);
   const underTexture = under.texture;
   const progressTexture = progress.texture;
   const overTexture = over.texture;
@@ -145,7 +169,9 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
     fillMode === TextureProgressBarFillMode.CLOCKWISE ||
     fillMode === TextureProgressBarFillMode.COUNTER_CLOCKWISE ||
     fillMode === TextureProgressBarFillMode.CLOCKWISE_AND_COUNTER_CLOCKWISE;
-  const ratio = rangeRatio(props, controlLayoutOrder(solveNode));
+  useDrawnPixelWindow(underTexture, ninePatchStretch ? underSize : null);
+  useDrawnPixelWindow(progressTexture, ninePatchStretch && !isRadialMode ? progressSize : null);
+  useDrawnPixelWindow(overTexture, ninePatchStretch ? overSize : null);
   const progressOffsetX = props.textureProgressOffset?.x ?? 0;
   const progressOffsetY = props.textureProgressOffset?.y ?? 0;
   // Memoised on the numbers: a reparse makes a new offset object, which would crop and upload again.

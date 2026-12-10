@@ -11,11 +11,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as logger from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { orderViewportPasses, type ViewportPassCycle } from '../../nodes/viewport/passOrder.js';
@@ -24,6 +25,10 @@ import { useOptionalHierarchy } from './HierarchyContext.js';
 import { useTreeOrder, type TreeOrder } from './TreeOrderContext.js';
 import { useSceneAssetsSettled } from '../useSceneAssetsSettled.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
+import { usePreviewVisible } from './PreviewVisibilityContext.js';
+import { TiledUploadContext } from '../tiledUpload/TiledUploadContext.js';
+import { useViewWork } from '../../resources/ResourceLoaderContext.js';
+import { AnimatedTextureContext } from '../../resources/textures/animatedtexture/context.js';
 import { updateTextureAtlases, useTextureAtlasFrame } from '../textureAtlas/updateTextureAtlases.js';
 import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreSelection, useExternalStoreValue } from '@textscene/utils/useExternalStore';
@@ -225,14 +230,43 @@ function useCycleWarnings(state: ExternalStore<PassRegistryState>): void {
  */
 export function ViewportPassOrchestrator(): null {
   const { passes, order, cycles } = useExternalStoreValue(useContext(StateContext));
+  const players = useContext(AnimatedTextureContext);
+  const queue = useContext(TiledUploadContext);
+  const work = useViewWork();
+  const uploads = useMemo(() => (queue ? { queue, work } : undefined), [queue, work]);
+  const visible = usePreviewVisible();
+  const resumed = useRef(false);
+  useLayoutEffect(() => {
+    if (!visible) resumed.current = true;
+  }, [visible]);
+  const frameloop = useThree((state) => state.frameloop);
+  const invalidate = useThree((state) => state.invalidate);
+  const canvas = useThree((state) => state.gl.domElement);
   useTextureAtlasFrame();
   const sceneGraph = useOptionalHierarchy()?.sceneGraph ?? null;
   const isLoaded = useSceneAssetsSettled();
+  useEffect(() => {
+    if (!players || !visible || frameloop !== 'demand') return undefined;
+    const wake = () => {
+      if (players.mounted.get().length) invalidate();
+    };
+    wake();
+    const release = players.mounted.subscribe(wake);
+    canvas.addEventListener('webglcontextrestored', wake);
+    return () => {
+      release();
+      canvas.removeEventListener('webglcontextrestored', wake);
+      players.cancelWakeup();
+    };
+  }, [players, visible, frameloop, invalidate, isLoaded, canvas]);
   const clock = useSceneGateClock(sceneGraph);
   const gated = useMemo(() => gatedPassesOf(passes), [passes]);
   useEffect(() => clock.prune((id) => passes.has(id)), [clock, passes]);
 
-  useFrame(({ gl }) => {
+  useFrame(({ gl }, delta) => {
+    const elapsed = visible && !resumed.current ? delta : 0;
+    if (visible) resumed.current = false;
+    players?.draw(gl, elapsed, isLoaded, visible && frameloop === 'demand' ? invalidate : undefined, uploads);
     updateTextureAtlases(gl);
     const frame = clock.begin(isLoaded);
     if (order.length === 0) return;
