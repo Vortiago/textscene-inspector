@@ -69,11 +69,12 @@ export async function walkTo(page, target) {
   );
 }
 
-/** Lets go of the keys in the page the frame the game leaves `level`: a release from the test lands late. */
+/** Lets go of the keys in the page the frame the game starts to leave `level`: a test's release is late. */
 async function letGoOnLevelSwitch(page, level) {
   await page.evaluate((from) => {
     const watch = () => {
-      if (window.glowGarden.state().level === from) window.requestAnimationFrame(watch);
+      const { level: now, isSwitching } = window.glowGarden.state();
+      if (now === from && !isSwitching) window.requestAnimationFrame(watch);
       else window.dispatchEvent(new Event('blur'));
     };
     window.requestAnimationFrame(watch);
