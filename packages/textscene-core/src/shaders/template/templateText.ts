@@ -57,6 +57,27 @@ const projectorTexture = (binding: number): TemplateEdit => ({
   edited: `layout(set = 1, binding = ${binding}) uniform sampler light_projector_sampler; uniform texture2D light_projector_atlas;\n`,
 });
 
+/** Only VoxelGI or SDFGI, never drawn here, sets the flag (`render_forward_clustered.cpp:1022`). */
+const NO_GI_BUFFERS: TemplateEdit = {
+  godot:
+    'if (!sc_use_forward_gi() && bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_GI_BUFFERS)) {',
+  edited: 'if (false) {',
+};
+
+/** Folds the decal loop as Godot's mobile `sc_decals` does (`scene_forward_mobile.glsl:1479`). */
+const DECALS_WHEN_DRAWN: TemplateEdit = {
+  godot: '\t{ // process decals\n',
+  edited: '\tif (sc_draws_decals) { // process decals\n',
+};
+
+/** The constant `DECALS_WHEN_DRAWN` reads, on a line Godot has so every later line keeps its number. */
+const DRAWS_DECALS_CONSTANT: TemplateEdit = {
+  godot: 'layout(constant_id = 2) const bool sc_emulate_point_size = false;\n',
+  edited:
+    'layout(constant_id = 2) const bool sc_emulate_point_size = false; ' +
+    'layout(constant_id = 3) const bool sc_draws_decals = false;\n',
+};
+
 /** Every variant's Params holds the light list (ADR-0111). `} params;` keeps the file's line count. */
 const DRAW_LIGHTS_IN_PARAMS: TemplateEdit = {
   godot: `	vec4 modulation;
@@ -99,7 +120,8 @@ const PORT_EDITS: Readonly<Record<string, readonly TemplateEdit[]>> = {
   'canvas.glsl': [PCF_TAPS_AS_LOOP, ...LIGHTS_FROM_PARAMS],
   'canvas_uniforms_inc.glsl': [DRAW_LIGHTS_IN_PARAMS],
   'scene_forward_lights_inc.glsl': [PROJECTOR_SAMPLE],
-  'forward_clustered/scene_forward_clustered_inc.glsl': [projectorTexture(11)],
+  'forward_clustered/scene_forward_clustered.glsl': [NO_GI_BUFFERS, DECALS_WHEN_DRAWN],
+  'forward_clustered/scene_forward_clustered_inc.glsl': [projectorTexture(11), DRAWS_DECALS_CONSTANT],
   'forward_mobile/scene_forward_mobile_inc.glsl': [projectorTexture(12)],
 };
 

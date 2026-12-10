@@ -24,6 +24,8 @@ async function main() {
         const faults = await drawScene(browser, baseUrl, scene);
         console.log(`[d3d] ${scene.name} ${faults.length ? 'FAILED' : 'drew'}`);
         if (faults.length) failures.push(`${scene.name}: ${faults.join(' | ')}`);
+        // Chrome refuses WebGL to the origin after a few lost contexts, so no later scene can draw.
+        if (faults.some((fault) => /context could not be created/.test(fault))) break;
       }
     }
   );
