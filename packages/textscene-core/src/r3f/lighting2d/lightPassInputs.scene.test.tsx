@@ -192,7 +192,7 @@ it.each([false, true])(
   async (resize) => {
     const players = new AnimatedTexturePlayers();
     const fake = loaderWith(cookie());
-    const next = new THREE.DataTexture(new Uint8Array(4), resize ? 512 : 1024, 1024);
+    const next = new THREE.DataTexture(new Uint8Array([35, 65, 95, 255]), resize ? 512 : 1024, 1024);
     fake.textures.seed(LATE_COOKIE, next);
     const source = scene(lamps(1).replace('ExtResource("1")', 'SubResource("movie")') + SURFACE).replace(
       '[node name="Root"',
@@ -231,7 +231,7 @@ frame_1/texture = ExtResource("2")
     await settleLightPass(renderer);
     const before = commits;
     players.draw(gl, 0.3, true);
-    expect(players.mounted.get()[0]?.proxy.currentPixels).toBe(next);
+    expect(players.mounted.get()[0]?.proxy.currentPixels?.image).toEqual(next.image);
     expect((await recordFrameDraws(renderer)).length > 0).toBe(resize);
     expect(await recordFrameDraws(renderer)).toEqual([]);
     expect(commits).toBe(before);

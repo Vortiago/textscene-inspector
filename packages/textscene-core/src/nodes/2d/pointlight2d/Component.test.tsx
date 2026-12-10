@@ -447,7 +447,7 @@ it.each([
       {
         id: 'cell',
         type: 'AtlasTexture',
-        data: { atlas: 'SubResource("canvas")', region: 'Rect2(0,0,3,4)' },
+        data: { atlas: 'SubResource("canvas")', region: 'Rect2(0,0,3,4)', margin: 'Rect2(0,0,0.75,0.25)' },
       },
       {
         id: 'outer',
