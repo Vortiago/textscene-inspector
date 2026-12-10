@@ -156,12 +156,18 @@ function bakeRadiance(gl: THREE.WebGLRenderer, sky: Sky, uniforms: SkyUniforms, 
   skyScene.add(new THREE.Mesh(geometry, material));
   const bake = cappedBake(sky);
   const radianceTarget = new THREE.WebGLCubeRenderTarget(bake.radianceSize, { type: THREE.HalfFloatType });
+  const target = gl.getRenderTarget();
+  const face = gl.getActiveCubeFace();
+  const mip = gl.getActiveMipmapLevel();
+  const xrEnabled = gl.xr.enabled;
   try {
     // The cube camera sits at the origin inside the unit box, so each face
     // samples the same directions Godot's `EYEDIR` covers.
     new THREE.CubeCamera(0.1, 10, radianceTarget).update(gl, skyScene);
     return bakeSkyLayers(gl, radianceTarget.texture, bake, radianceDebanding(sky, energy));
   } finally {
+    gl.xr.enabled = xrEnabled;
+    gl.setRenderTarget(target, face, mip);
     // The cube serves the layers once, so it and its sky mesh are freed here.
     radianceTarget.dispose();
     geometry.dispose();

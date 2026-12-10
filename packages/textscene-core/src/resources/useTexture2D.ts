@@ -12,7 +12,7 @@ import type { AnimatedTexturePlayer } from './textures/animatedtexture/player';
 import { useAnimatedTexture } from './textures/animatedtexture/context';
 import { useMemo } from 'react';
 import type * as THREE from 'three';
-import { useReferencedResource, type Read, type ScopedReference } from './reading';
+import { useReferencedResource, sameReference, type Read, type ScopedReference } from './reading';
 import { texture2DPlaceholder } from './textures/texture2DPlaceholder';
 import {
   atlasCellRect,
@@ -117,10 +117,12 @@ export function useTexture2D(
   drawBase = true
 ): Texture2DResult {
   const canvasView = useCanvasColorSpace().viewportTextureView;
+  const held = useByValue(reference, sameReference);
+  const drawInputs = useMemo(() => [held, redraw], [held, redraw]);
   return useDrawnTexture2D(
     useReferencedResource(reference, TEXTURE_2D),
     view ?? canvasView,
-    redraw,
+    drawInputs,
     drawBase
   );
 }

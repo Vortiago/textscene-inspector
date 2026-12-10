@@ -1,5 +1,7 @@
 [gd_scene format=3]
 
+; The one variable: paused AnimatedTexture start pixels (FrameSources.test.tsx).
+; Only this golden holds both a moving-capable sprite and light on their shared start frame.
 ; The paused sprite and light both show the red start frame.
 
 [ext_resource type="GradientTexture2D" path="res://textures/animated-frame-red.tres" id="red"]

@@ -55,11 +55,14 @@ export class AnimatedTextureCrop {
     this.result = whole ? { texture: sheet, key: null } : resolveAtlasTexture(this.atlas, sheet);
   }
 
-  draw(renderer: THREE.WebGLRenderer, sheet: THREE.Texture, uploads?: FrameUploads): boolean {
+  prepare(renderer: THREE.WebGLRenderer, sheet: THREE.Texture, uploads?: FrameUploads): boolean {
     // A RID or sprite-sheet reader keeps the cell layout but never samples a crop.
-    if (!this.views.hasReaders) return false;
-    if (this.sheet !== sheet) this.read(sheet);
-    if (!this.result) return false;
+    if (!this.views.hasReaders) return true;
+    if (this.sheet !== sheet) {
+      this.read(sheet);
+      this.releaseOtherPins();
+    }
+    if (!this.result) return true;
     const { key, texture } = this.result;
     if (key && !this.pins.has(texture)) {
       pinProceduralTexture(key);
@@ -74,13 +77,24 @@ export class AnimatedTextureCrop {
       texture.addEventListener('dispose', release);
       this.watched.set(sheet, { texture, release });
     }
-    const pending = this.views.draw(renderer, texture, uploads, false, this.sheetSize);
+    return this.views.prepare(renderer, texture, uploads);
+  }
+
+  publish(renderer: THREE.WebGLRenderer): void {
+    if (!this.result || !this.views.hasReaders) return;
+    const { texture } = this.result;
+    this.views.publish(renderer, texture, false, this.sheetSize);
+    this.releaseOtherPins();
+  }
+
+  private releaseOtherPins(): void {
+    const requested = this.result?.texture;
+    if (this.pins.size === 1 && requested && this.pins.has(requested)) return;
     for (const [previous, pin] of this.pins) {
-      if (previous === texture || this.views.shows(previous)) continue;
+      if (previous === requested || this.views.shows(previous)) continue;
       this.pins.delete(previous);
       unpinProceduralTexture(pin);
     }
-    return pending;
   }
 
   resetRenderer(): void {

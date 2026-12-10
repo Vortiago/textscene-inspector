@@ -22,7 +22,6 @@ import {
   parseResourceReference,
   resolveExtResourceFilePath,
   resolveTexture2DPath,
-  parsedResourcePath,
   unwrapCanvasTextureRef,
 } from '../../../resources/SubResourceResolver';
 import { useResourceLoader } from '../../../resources/ResourceLoaderContext';
@@ -445,12 +444,8 @@ function buildForest(
   ): OwnLabelSettings {
     const ref = (node.properties as Partial<LabelProperties>).labelSettings;
     if (!ref) return NO_LABEL_SETTINGS;
-    if (parseResourceReference(ref)?.type !== 'ExtResource') {
-      return withSettingsFont(resolveLabelSettings(ref, int), ext, int);
-    }
-
-    const path = parsedResourcePath(ref, ext);
-    if (!path) return NO_LABEL_SETTINGS;
+    const path = resolveExtResourceFilePath(ref, ext);
+    if (!path) return withSettingsFont(resolveLabelSettings(ref, int), ext, int);
     const cached = parsedFiles.getCached(path);
     if (cached === undefined) {
       pendingResourceFiles.add(path);

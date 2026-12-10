@@ -172,11 +172,15 @@ export class AnimatedTexturePlayer {
     const frame = this.state?.frame ?? playback.startFrame;
     const rid = this.images[frame]?.rid;
     if (rid && rid !== this.shown) this.showRid(rid);
-    let uploading = false;
-    for (const crop of this.heldCrops.keys()) if (crop.draw(renderer, this.shown, uploads)) uploading = true;
+    let ready = this.views.prepare(renderer, this.shown, uploads);
+    for (const crop of this.heldCrops.keys()) if (!crop.prepare(renderer, this.shown, uploads)) ready = false;
+    if (ready) {
+      this.views.publish(renderer, this.shown);
+      for (const crop of this.heldCrops.keys()) crop.publish(renderer);
+    }
     if (rebuildAtlas) this.copied = this.shown;
-    if (this.atlasViews.draw(renderer, this.copied, uploads, true)) uploading = true;
-    if (this.views.draw(renderer, this.shown, uploads)) uploading = true;
+    const atlasReady = this.atlasViews.prepare(renderer, this.copied, uploads, true);
+    if (atlasReady) this.atlasViews.publish(renderer, this.copied, true);
     for (const old of this.replaced) {
       if (old === this.shown || old === this.copied || this.views.shows(old) || this.atlasViews.shows(old))
         continue;
@@ -187,7 +191,7 @@ export class AnimatedTexturePlayer {
       }
       this.replaced.delete(old);
     }
-    return uploading ? 0 : this.started && this.hasFrameChanges ? this.nextFrame : Infinity;
+    return !ready || !atlasReady ? 0 : this.started && this.hasFrameChanges ? this.nextFrame : Infinity;
   }
 
   resetRenderer(): void {

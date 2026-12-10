@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 import type * as THREE from 'three';
-import { useTexture2D } from '../../../resources/useTexture2D';
+import { useTexture2DRid } from '../../../resources/useTexture2D';
 import { glowParamsFor, samplesGlowMap } from '../../../resources/environment/godotGlow';
 import type { EnvironmentSettings } from '../../../resources/environment/types';
 import type { ScopedReference } from '../../../resources/reading';
@@ -18,7 +18,7 @@ import type { ScopedReference } from '../../../resources/reading';
  * the texture loads.
  */
 export function usePanorama(panorama: ScopedReference | null): THREE.Texture | null {
-  return useTexture2D(panorama, 'decoding', undefined, false).texture;
+  return useTexture2DRid(panorama, 'decoding', false).texture;
 }
 
 /**
@@ -33,5 +33,5 @@ export function useGlowMap(
     const glow = settings && glowParamsFor(settings);
     return !!glow && samplesGlowMap(glow);
   }, [settings]);
-  return useTexture2D(isSampled ? glowMap : null, 'plain').texture;
+  return useTexture2DRid(isSampled ? glowMap : null, 'plain', false).texture;
 }

@@ -296,7 +296,8 @@ it('keeps the previous sky layers and its background when a later panorama bake 
   const release = frames.proxy.hold();
   const source = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
   source.needsUpdate = true;
-  frames.draw(renderer, source);
+  expect(frames.prepare(renderer, source)).toBe(true);
+  frames.publish(renderer, source);
   const sky = defaultSky('PanoramaSkyMaterial');
   const environment = buildSkyEnvironment(renderer, {
     sky,
@@ -308,16 +309,30 @@ it('keeps the previous sky layers and its background when a later panorama bake 
   expect(environment).not.toBeNull();
   const first = environment!.layers;
   const background = environment!.background;
-  const failed = vi.spyOn(THREE.CubeCamera.prototype, 'update').mockImplementationOnce(() => {
+  const previous = new THREE.WebGLCubeRenderTarget(16);
+  renderer.setRenderTarget(previous, 2, 0);
+  renderer.xr.enabled = true;
+  const failed = vi.spyOn(THREE.CubeCamera.prototype, 'update').mockImplementationOnce(function (
+    this: THREE.CubeCamera,
+    gl
+  ) {
+    gl.xr.enabled = false;
+    gl.setRenderTarget(this.renderTarget, 1, 0);
     throw new Error('lost target');
   });
   try {
     expect(environment!.refreshRadiance?.()).toBeNull();
+    expect(renderer.getRenderTarget()).toBe(previous);
+    expect(renderer.getActiveCubeFace()).toBe(2);
+    expect(renderer.xr.enabled).toBe(true);
+    renderer.xr.enabled = false;
     expect(environment!.background).toBe(background);
     expect(environment!.layers).toBe(first);
     expect(environment!.refreshRadiance?.()).toBeTruthy();
   } finally {
     failed.mockRestore();
+    renderer.setRenderTarget(null);
+    previous.dispose();
     environment!.dispose();
     release();
   }

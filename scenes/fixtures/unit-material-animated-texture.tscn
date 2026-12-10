@@ -1,5 +1,8 @@
 [gd_scene format=3]
 
+; The variables: live sampler pixels and frozen decal texels (animatedtexture/player.test.ts),
+; Sprite3D draw rectangle (sprite3d/Component.test.tsx).
+; Only this golden shares a movie across a material, Sprite3D and a Decal atlas.
 ; The material and square Sprite3D turn green. The Decal keeps its red atlas copy.
 
 [ext_resource type="GradientTexture2D" path="res://textures/animated-frame-red.tres" id="red"]

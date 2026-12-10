@@ -48,7 +48,7 @@ export function decodeAnimatedTexture(properties: Readonly<Record<string, string
         const field = ANIMATED_TEXTURE_FRAME_KEY.exec(key);
         if (!field) break;
         const index = Number(field[1]);
-        if (index >= ANIMATED_TEXTURE_MAX_FRAMES) break;
+        if (index < 0 || index >= ANIMATED_TEXTURE_MAX_FRAMES || String(index) !== field[1]) break;
         if (field[2] === 'texture') textures[index] = heldResource(raw);
         else {
           const duration = fileFloatArgument(raw);

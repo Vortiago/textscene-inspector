@@ -126,10 +126,14 @@ function LightQuad({
   const bind = useCallback(
     (mesh: THREE.Mesh | null) => {
       release.current?.();
-      release.current =
-        mesh && animated
-          ? animated.onRidSize(({ width, height }) => mesh.scale.set(width, height, 1))
-          : undefined;
+      release.current = undefined;
+      if (mesh && animated) {
+        const stop = animated.onRidSize(({ width, height }) => mesh.scale.set(width, height, 1));
+        release.current = () => {
+          stop();
+          mesh.scale.set(1, 1, 1);
+        };
+      }
       onMesh?.(mesh);
     },
     [animated, onMesh]

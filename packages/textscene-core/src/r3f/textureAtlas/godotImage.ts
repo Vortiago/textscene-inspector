@@ -57,7 +57,7 @@ export function readableTextures(
   textures: readonly THREE.Texture[]
 ): { texture: THREE.Texture; image: GodotImage }[] {
   return textures.flatMap((texture) => {
-    const source = texture instanceof AnimatedTextureProxy ? (texture.currentPixels ?? texture) : texture;
+    const source = texture instanceof AnimatedTextureProxy ? (texture.pixelsForAtlas ?? texture) : texture;
     const image = isLiveTarget(source) ? readLiveTargetImage(source) : godotImage(source);
     return image ? [{ texture, image }] : [];
   });

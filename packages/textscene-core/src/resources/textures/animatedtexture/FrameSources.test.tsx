@@ -6,6 +6,8 @@ import { nodeReference } from '../../reading/scopedReference';
 import { sceneTables } from '../../reading/reading.testkit';
 import { createFakeResourceLoader } from '../../testing/createFakeResourceLoader';
 import { ResourceLoaderProvider } from '../../ResourceLoaderContext';
+import { environmentSettingsOf } from '../../environment/testing/environmentSettings';
+import { useGlowMap, usePanorama } from '../../../nodes/3d/worldenvironment/environmentTextures';
 import { useTexture2D } from '../../useTexture2D';
 import { AnimatedTextureContext } from './context';
 import { AnimatedTextureFrameSources } from './FrameSources';
@@ -77,4 +79,81 @@ frame_1/texture = SubResource("cell")`);
   expect(reader.result.current.texture?.source).toBe(sheet.source);
   expect(reader.result.current.getImage?.()?.image).toMatchObject({ width: 3, height: 4 });
   reader.unmount();
+});
+
+function wrappedMovie(paused: boolean) {
+  const players = new AnimatedTexturePlayers();
+  const fake = createFakeResourceLoader();
+  const tables = sceneTables(`[ext_resource type="Texture2D" path="res://a.png" id="a"]
+[ext_resource type="Texture2D" path="res://b.png" id="b"]
+[sub_resource type="AnimatedTexture" id="movie"]
+frames = 2
+pause = ${paused}
+one_shot = true
+frame_0/duration = 0.25
+frame_0/texture = ExtResource("a")
+frame_1/texture = ExtResource("b")
+[sub_resource type="CanvasTexture" id="canvas"]
+diffuse_texture = SubResource("movie")
+[sub_resource type="AtlasTexture" id="atlas"]
+atlas = SubResource("movie")
+region = Rect2(0, 0, 2, 8)`);
+  for (const [name, width] of [
+    ['a', 16],
+    ['b', 32],
+  ] as const) {
+    fake.textures.seed(
+      'res://' + name + '.png',
+      new THREE.DataTexture(new Uint8Array(width * 8 * 4), width, 8)
+    );
+  }
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <ResourceLoaderProvider loader={fake.loader}>
+      <AnimatedTextureContext.Provider value={players}>
+        <AnimatedTextureFrameSources players={players} />
+        {children}
+      </AnimatedTextureContext.Provider>
+    </ResourceLoaderProvider>
+  );
+  return { reference: (id: string) => nodeReference(`SubResource("${id}")`, tables), wrapper, players };
+}
+
+it('samples panorama and glow maps by their whole RID and rejects CanvasTexture RIDs', () => {
+  const settings = environmentSettingsOf({ glow_enabled: 'true', glow_map: 'SubResource("atlas")' });
+  const { reference, wrapper } = wrappedMovie(true);
+  const hook = renderHook(
+    () => [
+      usePanorama(reference('movie')),
+      usePanorama(reference('atlas')),
+      usePanorama(reference('canvas')),
+      useGlowMap(settings, reference('atlas')),
+      useGlowMap(settings, reference('canvas')),
+    ],
+    { wrapper }
+  );
+  const [movie, atlas, canvas, glow, invalidGlow] = hook.result.current;
+  expect(movie?.image).toMatchObject({ width: 16 });
+  expect(glow).toBe(movie);
+  expect(invalidGlow).toBeNull();
+  expect(atlas).toBe(movie);
+  expect(canvas).toBeNull();
+  hook.unmount();
+});
+
+it('recaptures the draw size when assigned another wrapper of the same movie', () => {
+  const { reference, wrapper, players } = wrappedMovie(false);
+  const hook = renderHook(({ id }) => useTexture2D(reference(id), 'plain', undefined, false), {
+    initialProps: { id: 'movie' },
+    wrapper,
+  });
+  const gl = { properties: { get: () => ({}) }, initTexture() {} } as unknown as THREE.WebGLRenderer;
+  expect(hook.result.current.size?.width).toBe(16);
+  players.draw(gl, 0, true);
+  players.draw(gl, 1, true);
+  expect(hook.result.current.animated?.size.width).toBe(32);
+  hook.rerender({ id: 'movie' });
+  expect(hook.result.current.size?.width).toBe(16);
+  hook.rerender({ id: 'canvas' });
+  expect(hook.result.current.size?.width).toBe(32);
+  hook.unmount();
 });

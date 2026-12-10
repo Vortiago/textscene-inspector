@@ -27,7 +27,8 @@ import {
 } from '../../../r3f/lighting2d/testing/apartLightProbe';
 import { LIGHT_PASS_LAYER } from '../../../r3f/lighting2d/lightPassLayers';
 import { canvasColorSpaceOf } from '../../../r3f/canvasColorSpace';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { AnimatedTextureFrameSources } from '../../../resources/textures/animatedtexture/FrameSources';
 import { AnimatedTextureContext } from '../../../resources/textures/animatedtexture/context';
 import { AnimatedTexturePlayers } from '../../../resources/textures/animatedtexture/players';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
@@ -365,3 +366,37 @@ it.each(['canvas', 'cell'])(
     await r.unmount();
   }
 );
+
+it('restores a reused cookie quad to its static geometry after releasing an animated cookie', async () => {
+  const players = new AnimatedTexturePlayers();
+  let swap!: (moving: boolean) => void;
+  function Light() {
+    const [moving, setMoving] = useState(true);
+    swap = setMoving;
+    return (
+      <PointLight2D node={node({ texture: moving ? 'SubResource("movie")' : 'SubResource("still")' })} />
+    );
+  }
+  const internals: TscnInternalResource[] = [
+    { id: 'gradient', type: 'Gradient', data: {} },
+    {
+      id: 'still',
+      type: 'GradientTexture2D',
+      data: { width: '8', height: '8', gradient: 'SubResource("gradient")' },
+    },
+    { id: 'movie', type: 'AnimatedTexture', data: { 'frame_0/texture': 'ExtResource("1")' } },
+  ];
+  const root = await render(node(), new THREE.Texture(), undefined, internals, () => (
+    <AnimatedTextureContext.Provider value={players}>
+      <Light />
+      <AnimatedTextureFrameSources players={players} />
+    </AnimatedTextureContext.Provider>
+  ));
+  const mesh = lightMesh(root)!;
+  expect(mesh.scale.toArray()).toEqual([64, 64, 1]);
+  await ReactThreeTestRenderer.act(async () => swap(false));
+  expect(lightMesh(root)).toBe(mesh);
+  expect(mesh.scale.toArray()).toEqual([1, 1, 1]);
+  expect((mesh.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 8, height: 8 });
+  await root.unmount();
+});

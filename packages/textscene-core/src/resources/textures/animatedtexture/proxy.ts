@@ -126,6 +126,8 @@ export class TextureProxyViews {
   private renderer?: THREE.WebGLRenderer;
   private frame?: THREE.Texture;
   private version = -1;
+  private acceptedVersion = -1;
+  accepted?: THREE.Texture;
   readonly proxy: AnimatedTextureProxy;
 
   constructor(
@@ -165,37 +167,48 @@ export class TextureProxyViews {
     if (!this.views.size) this.onEmpty?.();
   }
 
-  draw(
+  prepare(
     renderer: THREE.WebGLRenderer,
     frame: THREE.Texture,
     uploads?: FrameUploads,
-    stamp = false,
-    sheetSize?: ImageSize
+    stamp = false
   ): boolean {
     const changed = this.renderer !== renderer || this.frame !== frame || this.version !== frame.version;
-    if (changed && !this.views.has(this.proxy)) this.proxy.showPixels(frame, stamp);
+    // An atlas reads the accepted RID on a rebuild, even while a sampled view is uploading.
+    if (this.accepted !== frame || this.acceptedVersion !== frame.version) {
+      if (stamp && this.accepted) this.proxy.version++;
+      this.accepted = frame;
+      this.acceptedVersion = frame.version;
+      if (!this.views.has(this.proxy)) this.proxy.showPixels(frame, false);
+    }
+    const views = changed ? this.views.keys() : this.pending;
+    let ready = true;
+    for (const view of views) {
+      if (this.views.get(view)!.binding(frame).prepare(renderer, uploads)) continue;
+      handleOf(renderer, view).__version = view.version;
+      ready = false;
+    }
+    return ready;
+  }
+
+  publish(renderer: THREE.WebGLRenderer, frame: THREE.Texture, stamp = false, sheetSize?: ImageSize): void {
+    const changed = this.renderer !== renderer || this.frame !== frame || this.version !== frame.version;
     const views = changed ? this.views.keys() : this.pending;
     for (const view of views) {
       const binding = this.views.get(view)!.binding(frame);
-      if (binding.prepare(renderer, uploads)) {
-        view.show(renderer, frame, binding.texture, stamp, sheetSize);
-        this.pending.delete(view);
-      } else {
-        // On restore, keep three from uploading the proxy while the backing is in flight.
-        handleOf(renderer, view).__version = view.version;
-        this.pending.add(view);
-      }
+      view.show(renderer, frame, binding.texture, stamp && view !== this.proxy, sheetSize);
     }
+    this.pending.clear();
     this.renderer = renderer;
     this.frame = frame;
     this.version = frame.version;
-    return this.pending.size > 0;
   }
 
   reset(): void {
     if (this.renderer) for (const view of this.views.keys()) view.detach(this.renderer);
     this.renderer = undefined;
     this.frame = undefined;
+    this.accepted = undefined;
   }
 }
 
@@ -267,6 +280,11 @@ export class AnimatedTextureProxy extends THREE.Texture {
 
   get currentPixels(): THREE.Texture | undefined {
     return this.pixels;
+  }
+
+  /** The CPU atlas copies the accepted RID while a sampled backing can still be uploading. */
+  get pixelsForAtlas(): THREE.Texture | undefined {
+    return this === this.views.proxy ? (this.views.accepted ?? this.pixels) : this.pixels;
   }
 
   get maySampleMipChain(): boolean {
