@@ -30,7 +30,7 @@ import {
 import { TextureNode, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu';
 import type { BackBufferHint, UniformNode as ShaderUniform } from '../language/shaderTree.js';
 import { SizeNode } from '../language/textureSize.js';
-import type { TargetRows } from '../template/vulkanStage.js';
+import { storedRow, type TargetRows } from '../template/vulkanStage.js';
 import type { Vec2, Vec4 } from '../tslTypes.js';
 import { samplerSettings, type SamplerSettings } from './samplerTextures.js';
 import type { ProjectSampling } from './samplerState.js';
@@ -113,7 +113,10 @@ class ScreenTextureNode extends ShaderUvTextureNode {
     const inTarget = place.inTarget as unknown as Vec4;
     if (!this.sampler) return this.texelInTarget(uvNode, inTarget, place.rows);
     const uv = inTarget.xy.add((uvNode as unknown as Vec4).xy.mul(inTarget.zw));
-    return (place.rows === 'godot' ? uv : vec2(uv.x, uv.y.oneMinus())) as unknown as Node;
+    return vec2(
+      uv.x,
+      storedRow(uv.y as unknown as Node, float(1) as unknown as Node, place.rows) as never
+    ) as unknown as Node;
   }
 
   /** The size of Godot's viewport, which `SCREEN_PIXEL_SIZE` inverts, not of the target. */
@@ -222,8 +225,12 @@ class ScreenTextureNode extends ShaderUvTextureNode {
       textureSize(this.getBase() as unknown as Node, level as never) as unknown as Vec2
     );
     const inTargetTexel = round(inTarget.xy.mul(targetSize)).add(vec2(texel as unknown as Vec2));
-    const row = rows === 'godot' ? inTargetTexel.y : targetSize.y.sub(1).sub(inTargetTexel.y);
-    return ivec2(vec2(inTargetTexel.x, row)) as unknown as Node;
+    const row: Node = storedRow(
+      inTargetTexel.y as unknown as Node,
+      targetSize.y.sub(1) as unknown as Node,
+      rows
+    );
+    return ivec2(vec2(inTargetTexel.x, row as never)) as unknown as Node;
   }
 
   /** A `texelFetch`, its texel decoded. */
@@ -431,10 +438,10 @@ export class BackBufferBinding implements TranspiledUniform {
   }
 }
 
-/** Places each back buffer of `parameters` in the whole target three draws into, in Godot's rows. */
+/** Places each back buffer in the whole target: the screen copy in Godot's rows, depth in the frame's. */
 export function placeInWholeTarget(parameters: ReadonlyMap<string, TranspiledUniform>): void {
   const wholeTarget = uniform(new Vector4(0, 0, 1, 1));
   for (const parameter of parameters.values())
     if (parameter instanceof BackBufferBinding)
-      parameter.place(wholeTarget, parameter.hint === 'hint_screen_texture' ? 'godot' : 'flipped');
+      parameter.place(wholeTarget, parameter.hint === 'hint_screen_texture' ? 'godot' : 'camera');
 }

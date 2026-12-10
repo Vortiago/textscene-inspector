@@ -28,9 +28,9 @@ describe('standardSampleLocations', () => {
 });
 
 describe('sampleJitter', () => {
-  it('moves the frame so its pixel centre lands on the location, with rows running down', () => {
-    // A location right of and below the centre moves the scene left and up in NDC.
-    expect(sampleJitter({ x: 0.75, y: 0.75 }, 100, 50)).toEqual({ x: -0.005, y: 0.01 });
+  it("moves the frame so its pixel centre lands on the location, NDC's y running down as Godot's rows do", () => {
+    // A location right of and below the centre moves the scene left and up, which is NDC's -y.
+    expect(sampleJitter({ x: 0.75, y: 0.75 }, 100, 50)).toEqual({ x: -0.005, y: -0.01 });
   });
 
   it('leaves the centre in place', () => {

@@ -13,7 +13,7 @@ import { GODOT_QUICK_HASH_GLSL } from '../../godot/rendering/quickHash.js';
 import { glslFloat } from '../../utils/glslLiterals.js';
 import { installChunkEdits, type ChunkEdit } from '../shaderPatch/chunkPatch.js';
 import { clampedBilinearDepthGlsl } from './clampedBilinearDepth.js';
-import { FRAMEBUFFER_HEIGHT_UNIFORM, installFramebufferHeightUniform } from './framebufferRows.js';
+import { FRAMEBUFFER_ROWS_UNIFORM, installFramebufferRowsUniform } from './framebufferRows.js';
 
 const CHUNK = 'shadowmap_pars_fragment';
 
@@ -36,14 +36,14 @@ function glslKernel(count: number): string {
  * (`atlasDepthMaterials.ts`). `godotRawDepth` filters four texels of it, as Godot's linear sampler
  * filters the depth (`:398`, `:498-551`).
  */
-const SOFT_SHADOW_FILTER = `	uniform float ${FRAMEBUFFER_HEIGHT_UNIFORM}[ 1 ];
+const SOFT_SHADOW_FILTER = `	uniform float ${FRAMEBUFFER_ROWS_UNIFORM}[ 2 ];
 ${GODOT_QUICK_HASH_GLSL}
 	const int GODOT_SOFT_SHADOW_SAMPLES = ${SOFT_LOW_SHADOW_SAMPLES};
 	const vec2 GODOT_SOFT_SHADOW_KERNEL[ ${SOFT_LOW_SHADOW_SAMPLES} ] = vec2[]( ${glslKernel(SOFT_LOW_SHADOW_SAMPLES)} );
 	const int GODOT_PENUMBRA_SHADOW_SAMPLES = ${SOFT_LOW_PENUMBRA_SAMPLES};
 	const vec2 GODOT_PENUMBRA_SHADOW_KERNEL[ ${SOFT_LOW_PENUMBRA_SAMPLES} ] = vec2[]( ${glslKernel(SOFT_LOW_PENUMBRA_SAMPLES)} );
 	mat2 godotDiskRotation() {
-		vec2 fragCoord = vec2( gl_FragCoord.x, ${FRAMEBUFFER_HEIGHT_UNIFORM}[ 0 ] - gl_FragCoord.y );
+		vec2 fragCoord = vec2( gl_FragCoord.x, ${FRAMEBUFFER_ROWS_UNIFORM}[ 0 ] + ${FRAMEBUFFER_ROWS_UNIFORM}[ 1 ] * gl_FragCoord.y );
 		float r = godotQuickHash( fragCoord ) * PI2;
 		float sr = sin( r );
 		float cr = cos( r );
@@ -89,6 +89,6 @@ export function installSoftShadowFilter(): boolean {
     patch: 'soft shadow filter',
   });
   if (!isPatched) return false;
-  installFramebufferHeightUniform();
+  installFramebufferRowsUniform();
   return true;
 }

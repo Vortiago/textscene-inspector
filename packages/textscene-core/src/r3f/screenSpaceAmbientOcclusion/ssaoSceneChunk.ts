@@ -26,7 +26,7 @@ uniform highp sampler2D ${occlusion};
 uniform vec3 ${fold};
 float godotScreenSpaceOcclusion() {
 	if ( ${SSAO_FOLD_READ.hasOcclusion} < 0.5 ) return 0.0;
-	return texelFetch( ${occlusion}, godotResultTexel( ${occlusion} ), 0 ).r;
+	return texelFetch( ${occlusion}, godotResultTexel(), 0 ).r;
 }
 `;
 

@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SOFT_LOW_SHADOW_SAMPLES, vogelDisk } from '../../godot/rendering/lights/softShadowKernel';
 import { GODOT_QUICK_HASH_GLSL } from '../../godot/rendering/quickHash';
-import { FRAMEBUFFER_HEIGHT_UNIFORM } from './framebufferRows';
-import { installedFramebufferHeight } from './framebufferRows.testkit';
+import { FRAMEBUFFER_ROWS_UNIFORM } from './framebufferRows';
+import { installedFramebufferRows } from './framebufferRows.testkit';
 import { clampedBilinearDepthGlsl } from './clampedBilinearDepth';
 import { installSoftShadowFilter } from './softShadowFilter';
 import { occurrences } from '../testing/glslSource';
@@ -52,7 +52,7 @@ describe('the soft shadow filter', () => {
 
   it('turns the kernel by quick_hash of the fragment, rows counted from the top', () => {
     expect(installedChunk()).toContain(
-      'vec2 fragCoord = vec2( gl_FragCoord.x, godotFramebufferHeight[ 0 ] - gl_FragCoord.y );'
+      'vec2 fragCoord = vec2( gl_FragCoord.x, godotFramebufferRows[ 0 ] + godotFramebufferRows[ 1 ] * gl_FragCoord.y );'
     );
     expect(installedChunk()).toContain(GODOT_QUICK_HASH_GLSL);
     expect(installedChunk()).toContain('float r = godotQuickHash( fragCoord ) * PI2;');
@@ -97,10 +97,10 @@ describe('installSoftShadowFilter', () => {
 
   it('gives every lit built-in material the framebuffer height the filter reads', () => {
     installSoftShadowFilter();
-    expect(THREE.ShaderLib.standard.uniforms[FRAMEBUFFER_HEIGHT_UNIFORM]!.value).toBe(
-      installedFramebufferHeight()
+    expect(THREE.ShaderLib.standard.uniforms[FRAMEBUFFER_ROWS_UNIFORM]!.value).toBe(
+      installedFramebufferRows()
     );
-    expect(THREE.ShaderLib.basic.uniforms[FRAMEBUFFER_HEIGHT_UNIFORM]).toBeUndefined();
+    expect(THREE.ShaderLib.basic.uniforms[FRAMEBUFFER_ROWS_UNIFORM]).toBeUndefined();
   });
 
   it('declares the filter once, and warns nothing, when called twice (edge case)', () => {
@@ -118,7 +118,7 @@ describe('installSoftShadowFilter', () => {
     expect(installed).toBe(false);
     expect(warnings).toHaveLength(1);
     expect(THREE.ShaderChunk[CHUNK]).toBe('void main() {}');
-    expect(THREE.ShaderLib.standard.uniforms[FRAMEBUFFER_HEIGHT_UNIFORM]).toBeUndefined();
+    expect(THREE.ShaderLib.standard.uniforms[FRAMEBUFFER_ROWS_UNIFORM]).toBeUndefined();
   });
 });
 

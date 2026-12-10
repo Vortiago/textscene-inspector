@@ -319,14 +319,14 @@ describe('transpileShadingLanguage', () => {
 });
 
 describe("a spatial shader's back buffer read through the generic transpile", () => {
-  it('reads the buffer in the whole target, so the depth decode and the hand filter run', () => {
+  it("reads the buffer in the whole target, in the frame's own rows, so the depth decode and the hand filter run", () => {
     const placed = vi.spyOn(BackBufferBinding.prototype, 'place');
 
     transpileShadingLanguage(
       'shader_type spatial;\nuniform sampler2D d : hint_depth_texture;\nvoid fragment() {\n\tALBEDO = texture(d, SCREEN_UV).rgb;\n}\n'
     );
 
-    expect(placed).toHaveBeenCalledWith(expect.anything(), 'flipped');
+    expect(placed).toHaveBeenCalledWith(expect.anything(), 'camera');
     placed.mockRestore();
   });
 });

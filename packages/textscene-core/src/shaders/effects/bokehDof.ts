@@ -30,14 +30,8 @@ const MODES = {
 
 type BokehMode = keyof typeof MODES;
 
-/** The first pass reads the frame and the depth WebGL drew, and every later pass a target of its own. */
-const DRAWN_INPUTS = [computeLoadedName('color_image'), 'source_depth'];
-
 const DISPATCHES = Object.fromEntries(
-  Object.entries(MODES).map(([mode, defines]) => [
-    mode,
-    effectDispatch('effects/bokeh_dof.glsl', defines, mode === 'genBlurSize' ? DRAWN_INPUTS : []),
-  ])
+  Object.entries(MODES).map(([mode, defines]) => [mode, effectDispatch('effects/bokeh_dof.glsl', defines)])
 ) as Record<BokehMode, (gl: THREE.WebGLRenderer) => TiledDispatch>;
 
 /** The view a depth of field reads: the scene's depth, and the camera's planes and projection. */

@@ -37,15 +37,10 @@ export interface OcclusionInputs {
   readonly project: SsaoProjectSettings;
 }
 
-const GATHER = effectDispatch('effects/ssao.glsl', '\n', ['source_normal']);
-const GATHER_BASE = effectDispatch('effects/ssao.glsl', '\n#define SSAO_BASE\n', ['source_normal']);
+const GATHER = effectDispatch('effects/ssao.glsl', '\n');
+const GATHER_BASE = effectDispatch('effects/ssao.glsl', '\n#define SSAO_BASE\n');
 /** The adaptive gather reads `counter.sum` from the total of the importance's adds. */
-const GATHER_ADAPTIVE = effectDispatch(
-  'effects/ssao.glsl',
-  '\n#define ADAPTIVE\n',
-  ['source_normal'],
-  new Set(['counter'])
-);
+const GATHER_ADAPTIVE = effectDispatch('effects/ssao.glsl', '\n#define ADAPTIVE\n', new Set(['counter']));
 
 const COUNTER_SUM = sumImageName({ buffer: 'counter', member: 'sum' });
 

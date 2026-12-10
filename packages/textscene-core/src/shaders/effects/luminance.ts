@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { LUMINANCE_REDUCE_BLOCK_SIZE } from '../../godot/rendering/environment/toneMapping.js';
-import { effectDispatch, type ChainSource } from './effectDispatch.js';
+import { effectDispatch } from './effectDispatch.js';
 
 /** `LUMINANCE_REDUCE_READ`, `LUMINANCE_REDUCE` and `LUMINANCE_REDUCE_WRITE` (`luminance.cpp:47-49`). */
 const REDUCE_DEFINES = {
@@ -16,13 +16,10 @@ const REDUCE_DEFINES = {
   write: '\n#define WRITE_LUMINANCE\n',
 };
 
-const reduceFor = (defines: string, reversed: readonly string[] = []) =>
-  effectDispatch('effects/luminance_reduce.glsl', defines, reversed);
+const reduceFor = (defines: string) => effectDispatch('effects/luminance_reduce.glsl', defines);
 
-/** The last level averages the first rows alone (`luminance.cpp:91`), so the frame reads top row first. */
 const REDUCES = {
-  read: reduceFor(REDUCE_DEFINES.read, ['source_texture']),
-  readTopFirst: reduceFor(REDUCE_DEFINES.read),
+  read: reduceFor(REDUCE_DEFINES.read),
   reduce: reduceFor(REDUCE_DEFINES.reduce),
   write: reduceFor(REDUCE_DEFINES.write),
 };
@@ -74,21 +71,21 @@ export interface LuminanceAdaption {
 /** Reduces `source` to `buffers.current`, the average of its brightest channels (`luminance.cpp:202-255`). */
 export function reduceLuminance(
   gl: THREE.WebGLRenderer,
-  source: ChainSource,
+  source: THREE.Texture,
   buffers: LuminanceBuffers,
   { minLuminance, maxLuminance, adjust, isSet }: LuminanceAdaption
 ): void {
   let [width, height] = buffers.size;
   const last = buffers.reduce.length - 1;
   buffers.reduce.forEach((dest, index) => {
-    const mode = index === 0 ? readMode(source) : index === last && !isSet ? 'write' : 'reduce';
+    const mode = index === 0 ? 'read' : index === last && !isSet ? 'write' : 'reduce';
     const values = {
       'params.source_size': new THREE.Vector2(width, height),
       'params.max_luminance': maxLuminance,
       'params.min_luminance': minLuminance,
       'params.exposure_adjust': adjust,
       ...(index === 0
-        ? { source_texture: source.texture }
+        ? { source_texture: source }
         : { source_luminance: buffers.reduce[index - 1]!.texture }),
       ...(mode === 'write' && { prev_luminance: buffers.current.texture }),
     };
@@ -103,5 +100,3 @@ export function reduceLuminance(
   });
   [buffers.current, buffers.reduce[last]] = [buffers.reduce[last]!, buffers.current];
 }
-
-const readMode = (source: ChainSource) => (source.isTopFirst ? 'readTopFirst' : 'read');

@@ -24,7 +24,7 @@ float godotSsrRoughnessFade( float roughness ) {
 
 vec4 godotScreenSpaceReflection( float roughness ) {
 	bool resolve_ssr = ${SCREEN_SPACE_READ.showsReflection} > ${SHOWS_RESOLVED_REFLECTION - 0.5};
-	vec2 screen_uv = ( vec2( godotResultTexel( ${reflection} ) ) + 0.5 ) / vec2( textureSize( ${reflection}, 0 ) );
+	vec2 screen_uv = ( vec2( godotResultTexel() ) + 0.5 ) / vec2( textureSize( ${reflection}, 0 ) );
 	float ssr_mip_level = 0.0;
 	if ( resolve_ssr ) {
 		ssr_mip_level = textureLod( ${mipLevel}, screen_uv, 0.0 ).x;

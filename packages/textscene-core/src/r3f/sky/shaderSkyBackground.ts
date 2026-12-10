@@ -6,7 +6,7 @@ import { bindRadiance, disposeSky, type TranspiledSky } from '../../shaders/sky/
 import type { SkyLayers } from '../../shaders/sky/radiance/octmapArrays.js';
 import { SkyResolutionPasses } from '../../shaders/sky/skyResolutionPasses.js';
 import { SkyBackdrop } from './skyBackground.js';
-import { writeFramebufferHeight } from '../shadowFilter/framebufferRows.js';
+import { writeFramebufferRows } from '../shadowFilter/framebufferRows.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
 import { skyEnergies } from './skyRadiance.js';
@@ -71,8 +71,8 @@ export class ShaderSkyBackground extends SkyBackdrop {
     // Godot draws the quarter and half passes before the scene, at the size of its buffers (`sky.cpp:1427`).
     if (this.passes.isEmpty) return;
     this.passes.draw(renderer, camera, renderTargetSize(renderer, targetSize));
-    // A pass's render writes its target's height, which the lit surfaces after the sky must not read.
-    writeFramebufferHeight(renderer);
+    // A pass's render writes its target's rows, which the lit surfaces after the sky must not read.
+    writeFramebufferRows(renderer, camera);
   }
 
   override dispose(): void {

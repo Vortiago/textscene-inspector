@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { int, ivec2, screenCoordinate, screenSize, textureLoad, uniform, vec4 } from 'three/tsl';
+import { int, ivec2, screenCoordinate, screenSize, textureLoad, vec4 } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import {
@@ -35,20 +35,18 @@ const SCATTERINGS = Object.fromEntries(
 
 /** Godot's diffuse buffer (`scene_forward_clustered.glsl:2967`) as the frame less the specular light. */
 const diffusePassFor = perObject(() => {
-  const rows = uniform(1, 'int');
-  const drawnRow = int(screenSize.y.sub(screenCoordinate.y));
-  const pixel = ivec2(int(screenCoordinate.x), rows.sub(1).sub(drawnRow));
+  // Three flips the coordinate by the screen's size (r187 `ScreenNode.js:160`), so this is WebGL's row.
+  const pixel = ivec2(int(screenCoordinate.x), int(screenSize.y.sub(screenCoordinate.y)));
   const frame = textureLoad(new THREE.Texture(), pixel);
   const specular = textureLoad(new THREE.Texture(), pixel);
   readAsStored(frame);
   readAsStored(specular);
   const mesh = passMesh(vec4(frame.xyz.sub(specular.xyz), specular.w) as unknown as Node);
-  return { mesh, rows, frame: frame as TextureNode, specular: specular as TextureNode };
+  return { mesh, frame: frame as TextureNode, specular: specular as TextureNode };
 });
 
 function drawDiffuse(gl: THREE.WebGLRenderer, buffers: ScatteringBuffers): void {
   const pass = diffusePassFor(gl);
-  pass.rows.value = buffers.diffuse.height;
   const frame = pass.frame.value;
   const specular = pass.specular.value;
   pass.frame.value = buffers.frame.texture;

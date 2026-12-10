@@ -34,7 +34,7 @@ export function useBackdropTarget(
   space: CanvasColorSpace
 ): (wanted: boolean) => THREE.WebGLRenderTarget | null {
   const holder = useMemo(
-    () => new TargetHolder(() => createSceneTarget(width, height, `${name}::canvas`, space)),
+    () => new TargetHolder(() => readFromTop(createSceneTarget(width, height, `${name}::canvas`, space))),
     [width, height, name, space]
   );
   useDisposeOnRelease(holder);
@@ -46,4 +46,11 @@ export function useBackdropTarget(
     },
     [holder]
   );
+}
+
+/** The world draws its background in Godot's rows (ADR-0117), and the canvas stores its top row last. */
+function readFromTop(target: THREE.WebGLRenderTarget): THREE.WebGLRenderTarget {
+  target.texture.repeat.y = -1;
+  target.texture.offset.y = 1;
+  return target;
 }

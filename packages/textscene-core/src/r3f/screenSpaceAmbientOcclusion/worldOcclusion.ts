@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { uprightProjection } from '../../shaders/pipeline/godotRows.js';
 import type { ScreenSpaceAmbientOcclusion } from '../../resources/environment/types.js';
 import type { SsaoProjectSettings } from '../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
@@ -14,6 +15,9 @@ import type { OcclusionBuffers, OcclusionShape } from '../../shaders/effects/occ
 import type { ScreenSpaceDepthBuffers } from '../../shaders/effects/screenSpaceDepth/screenSpaceDepthBuffers.js';
 import type { OcclusionDraw } from './occlusionDraw.js';
 import { occlusionSlot } from './ssaoUniforms.js';
+
+/** Written only by the draw, which hands it on at once. */
+const projection = new THREE.Matrix4();
 
 /** What a generation reads at each render. */
 export interface OcclusionSettings {
@@ -51,7 +55,7 @@ export class WorldOcclusion {
       draw.generateOcclusion(renderer, buffers, {
         depth,
         normalRoughness: prepass.frameNormalRoughness,
-        projection: camera.projectionMatrix,
+        projection: uprightProjection(camera, projection),
         ssao,
         project,
       });

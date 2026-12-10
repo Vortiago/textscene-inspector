@@ -13,8 +13,8 @@ const CAPTURED_ALBEDO_ALPHA = /* glsl */ `
 #endif
 `;
 
-// The copy holds Godot's rows, top first.
-const GODOT_REFRACTION_SAMPLE = `return textureLod( ${SCREEN_UNIFORM}, vec2( fragCoord.x, 1.0 - fragCoord.y ), roughness * 8.0 );`;
+// The copy holds the frame's rows, as three's projection places `fragCoord`.
+const GODOT_REFRACTION_SAMPLE = `return textureLod( ${SCREEN_UNIFORM}, fragCoord.xy, roughness * 8.0 );`;
 
 /**
  * `ROUGHNESS` as Godot's refraction reads it: the material's roughness as the fragment writes it,
