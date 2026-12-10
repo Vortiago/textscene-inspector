@@ -179,6 +179,27 @@ describe('computePasses', () => {
     ]);
   });
 
+  it("draws a store at the invocation's 3D texel as a fragment of each layer, as volumetric_fog_process.glsl's copy", () => {
+    const stage = stageOf(
+      'ivec3 pos = ivec3(gl_GlobalInvocationID.xyz);\nimageStore(volume, pos, vec4(1.0));',
+      'layout(rgba16f) uniform restrict writeonly image3D volume;'
+    );
+    const [pass, ...rest] = computePasses(stage);
+    expect(rest).toEqual([]);
+    expect(pass!.target).toEqual({ kind: 'image', name: 'volume', isEachLayer: true });
+    expect(mainText(pass!.stage)).toContain('(compute_color = vec4(1.0));');
+  });
+
+  it("draws a store at a local's texel past an inner scope's own local of that name, as the fog's density pass", () => {
+    const stage = stageOf(
+      'ivec3 pos = ivec3(gl_GlobalInvocationID.xyz);\nif (pos.x > 1) {\n\tvec3 pos = vec3(2.0);\n\tpos.y = 1.0;\n}\nimageStore(volume, pos, vec4(1.0));',
+      'layout(rgba16f) uniform restrict writeonly image3D volume;'
+    );
+    expect(computePasses(stage).map((pass) => pass.target)).toEqual([
+      { kind: 'image', name: 'volume', isEachLayer: true },
+    ]);
+  });
+
   it('scatters a store into a layer the invocation computes, keeping the points of the layer drawn', () => {
     const stage = stageOf(
       'ivec2 pos = ivec2(gl_GlobalInvocationID.xy);\nimageStore(depths, ivec3(pos / 2, int(pos.x % 2)), vec4(1.0));',

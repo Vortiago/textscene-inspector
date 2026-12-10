@@ -45,6 +45,18 @@ describe('emitComputePass', () => {
     expect(generatedMaterialProgram(draw.mesh.material).vertex).not.toMatch(/\bin vec3 position;/);
   });
 
+  it("takes the invocation's z from the layer an each-layer pass draws, as the fog's copy stores a volume", () => {
+    const [pass] = computePasses(
+      ownTemplateStage('environment/volumetric_fog_process.glsl', 'compute', '\n#define MODE_COPY\n')
+    );
+    const draw = emitComputePass(pass!);
+    const shader = generatedFragmentShader(
+      (draw.mesh.material as unknown as { fragmentNode: Node }).fragmentNode
+    );
+    expect(draw.uniforms.has('compute_layer')).toBe(true);
+    expect(shader).toMatch(/uvec3\( uint\( gl_FragCoord\.x \), uint\( gl_FragCoord\.y \), uint\( \w+ \) \)/);
+  });
+
   it("reads an integer image through an isampler2D, as the canvas SDF's jump flood does", () => {
     const [pass] = computePasses(ownTemplateStage('canvas_sdf.glsl', 'compute', '\n#define MODE_PROCESS\n'));
     const draw = emitComputePass(pass!);

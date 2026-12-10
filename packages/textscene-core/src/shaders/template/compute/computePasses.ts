@@ -75,6 +75,8 @@ export interface ImageTarget {
   readonly layer?: number;
   /** The layers one pass stores together, each in a colour of its own, in place of `layer`. */
   readonly layers?: readonly number[];
+  /** Whether a draw per layer stores the whole image, the layer drawn giving the invocation's `z`. */
+  readonly isEachLayer?: boolean;
 }
 
 /** A point per invocation, or per group where only the invocation `local` of a group can store. */
@@ -169,7 +171,8 @@ function directImages(stores: readonly CallNode[], main: FunctionNode): DirectIm
     const held = images.get(key);
     if (held && !isSameOffset(held.offset, direct.offset)) return undefined;
     const layer = direct.layer === undefined ? {} : { layer: direct.layer };
-    images.set(key, { target: { kind: 'image', name, ...layer }, offset: direct.offset });
+    const eachLayer = direct.isEachLayer ? { isEachLayer: true } : {};
+    images.set(key, { target: { kind: 'image', name, ...layer, ...eachLayer }, offset: direct.offset });
   }
   return withLayersTogether([...images.values()], stores, main);
 }

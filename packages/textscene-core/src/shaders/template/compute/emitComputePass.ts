@@ -78,9 +78,10 @@ export function emitComputePass(
   const resources = programResources({ buffersApart });
   const groups = resources.uniforms.plain('gl_NumWorkGroups', 'uvec3') as Node;
   const colors = writerColors(target);
+  const layer = target.kind === 'image' && target.isEachLayer ? uniform(0, 'int') : undefined;
   const stage = emitTemplateStage(
     pass.stage,
-    new Map([...inputs, ...invocationIds(pass.groupSize), ['gl_NumWorkGroups', groups]]),
+    new Map([...inputs, ...invocationIds(pass.groupSize, layer), ['gl_NumWorkGroups', groups]]),
     { name: COMPUTE_COLOR, type: 'vec4', beside: colors.map(({ written }) => written) },
     resources
   );
@@ -91,7 +92,9 @@ export function emitComputePass(
     mesh: passMesh(drawn as unknown as Node),
     target: pass.target,
     groupSize: pass.groupSize,
-    uniforms: resources.uniforms.byName,
+    uniforms: layer
+      ? new Map([...resources.uniforms.byName, [COMPUTE_LAYER, layer as unknown as UniformNode<unknown>]])
+      : resources.uniforms.byName,
     textures: resources.textures,
     buffers: resources.buffers.byName,
   };
@@ -297,11 +300,15 @@ function pointsOf(place: Node, value: Node): THREE.Mesh<THREE.BufferGeometry, TH
   return points as unknown as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 }
 
-/** The ids of the texel's invocation, rows counted from a target's first, as Godot's image counts them. */
-function invocationIds(groupSize: readonly [number, number, number]): Map<string, Node> {
+/**
+ * The ids of the texel's invocation, rows counted from a target's first, as Godot's image counts them.
+ * Its `z` is the `layer` drawn, or 0.
+ */
+function invocationIds(groupSize: readonly [number, number, number], layer?: Node): Map<string, Node> {
   const column = uint(glFragCoord.x);
   const row = uint(glFragCoord.y);
-  const ids = invocationIdsOf(uvec3(column, row, uint(0)) as unknown as Node, groupSize);
+  const z = layer ? uint(layer as unknown as ReturnType<typeof uint>) : uint(0);
+  const ids = invocationIdsOf(uvec3(column, row, z) as unknown as Node, groupSize);
   ids.set(COMPUTE_ENTRY, int(column) as unknown as Node);
   return ids;
 }
