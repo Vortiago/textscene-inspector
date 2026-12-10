@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-const source = readFileSync(new URL('./forwardPlus.frag', import.meta.url), 'utf8');
+const source = readFileSync(new URL('./forwardPlus.frag', import.meta.url), 'utf8').replaceAll('\r', '');
 const lines = source.split('\n');
 
 function functionSpans() {

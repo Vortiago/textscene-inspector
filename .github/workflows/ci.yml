@@ -480,36 +480,6 @@ jobs:
         env:
           VISUAL_SKIP_BUILD: '1'
 
-  perf-base-diag:
-    name: Base platformer load (diagnostic)
-    runs-on: ubuntu-latest
-    needs: [image, godot-templates]
-    container: *ci-image
-    timeout-minutes: 30
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: head
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: feature/shader-translator
-          path: base
-      - run: git -c safe.directory='*' -C base apply ../head/scripts/diag/baseMetric.patch
-      - run: mv base/* base/.[!.]* . 2>/dev/null; ls
-        shell: bash
-      - uses: ./.github/actions/setup
-        with:
-          template-files: artifact
-      - run: pnpm --filter @textscene/web-previewer build
-      - run: pnpm test:perf --scene demo-3d-platformer
-        env:
-          VISUAL_SKIP_BUILD: '1'
-      - run: pnpm test:perf --scene demo-3d-platformer
-        if: always()
-        env:
-          VISUAL_SKIP_BUILD: '1'
-
   # Installs the packed renderer into a plain Vite React app with its own React and three.js, as a
   # user does, and renders a scene in Chromium. A job of its own: it installs from the npm registry.
   renderer-consumer:
@@ -555,7 +525,7 @@ jobs:
 
       - if: runner.os == 'Windows'
         continue-on-error: true
-        run: node scripts/diag/warpBisect.mjs
+        run: node scripts/diag/hlslProbe.mjs
 
       # textscene-inspector is the VS Code extension package (apps/textscene-vscode).
       - if: runner.os == 'Linux'
