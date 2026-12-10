@@ -82,6 +82,21 @@ describe('World2DContents pan', () => {
     await ReactThreeTestRenderer.act(async () => view.set({ pan: { x: 40, y: 0 }, zoom: 1 }));
     expect(dispatched.renders).toBe(renders);
   });
+
+  it('places the camera in the pan itself, with no React commit before the frame draws', async () => {
+    const view = createExternalStore({ pan: { x: 0, y: 0 }, zoom: 1 });
+    const { Probe, state } = r3fStateProbe();
+    await ReactThreeTestRenderer.create(
+      <SelectionProvider>
+        <World2DContents {...baseProps} view={view} />
+        <Probe />
+      </SelectionProvider>
+    );
+    const { position } = state().camera;
+    const before = position.x;
+    view.set({ pan: { x: 40, y: 0 }, zoom: 1 });
+    expect(position.x).not.toBe(before);
+  });
 });
 
 describe('World2DContents canvas frame', () => {

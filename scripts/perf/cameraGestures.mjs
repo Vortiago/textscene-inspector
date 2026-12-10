@@ -5,9 +5,22 @@ import { CANVAS_2D_TESTIDS } from '../visual/previewServer.mjs';
 // A 2D step under a pixel moves no item across the view edge, so a window of an odd frame count stays steady.
 const STAGE_STEP = 1 / 1024;
 
+/** The pan of the light-edge guard (panLightEdge2DScenario.mjs): 12 steps of 6 px out, then 12 back. */
+const CROSSING_STEP = 6;
+const CROSSING_STEPS_EACH_WAY = 12;
+
 /** The buttons and modifiers are those `resolveNavMode` reads, in godotEditorCursor.ts. */
 export const CAMERA_GESTURES = {
   'pan-2d': { target: 'stage', step: STAGE_STEP, button: 0, moves: true },
+  // Crosses the view edge, so items and lights enter and leave each sweep.
+  // A negative step: the first sweep moves right, as the guard's does.
+  'pan-2d-cross': {
+    target: 'stage',
+    step: -CROSSING_STEP,
+    stepsEachWay: CROSSING_STEPS_EACH_WAY,
+    button: 0,
+    moves: true,
+  },
   'zoom-2d': { target: 'stage', step: STAGE_STEP, wheels: true },
   'orbit-3d': { target: 'canvas', step: 1, button: 1, moves: true },
   'pan-3d': { target: 'canvas', step: 1, button: 1, shiftKey: true, moves: true },
@@ -15,7 +28,10 @@ export const CAMERA_GESTURES = {
   'freelook-3d': { target: 'canvas', step: 1, button: 2, moves: true, keys: ['KeyW', 'KeyS'] },
 };
 
-/** One step there and one back each frame keeps each window's mean steady. Null, or why it cannot start. */
+/**
+ * One step there and one back each frame keeps each window's mean steady, and a gesture with
+ * `stepsEachWay` sweeps that many steps each way. Null, or why it cannot start.
+ */
 export async function startCameraGesture(page, name) {
   const gesture = CAMERA_GESTURES[name];
   if (!gesture) {
@@ -34,11 +50,14 @@ function driveEachFrame({ gesture, selector }) {
   const x = left + width / 2;
   const y = top + height / 2;
   const mouse = { bubbles: true, clientY: y, shiftKey: Boolean(gesture.shiftKey) };
-  const pointer = (type, dx) =>
+  // The pointer's travel from where it went down: a pan reads the change of clientX.
+  let travel = 0;
+  const pointer = (type, dx) => {
+    travel += dx;
     target.dispatchEvent(
       new PointerEvent(type, {
         ...mouse,
-        clientX: x + Math.max(dx, 0),
+        clientX: x + travel,
         movementX: dx,
         button: gesture.button,
         buttons: 1 << [0, 2, 1][gesture.button],
@@ -47,12 +66,14 @@ function driveEachFrame({ gesture, selector }) {
         isPrimary: true,
       })
     );
+  };
   const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
   if (gesture.button !== undefined) pointer('pointerdown', 0);
   let frame = 0;
   const step = () => {
     frame += 1;
-    const offset = frame % 2 === 0 ? gesture.step : -gesture.step;
+    const sweep = gesture.stepsEachWay ?? 1;
+    const offset = Math.floor((frame - 1) / sweep) % 2 === 0 ? -gesture.step : gesture.step;
     if (gesture.moves) pointer('pointermove', offset);
     if (gesture.wheels) {
       target.dispatchEvent(
