@@ -18,7 +18,11 @@ export interface GodotImage {
  * a read of a decoded image is a GPU readback. Undefined when the pixels cannot be read, as before
  * the image decodes.
  */
-const godotImage = perObject(readGodotImage, { stamp: ({ version }) => version });
+const godotImage = perObject(readGodotImage, {
+  stamp: ({ version }) => version,
+  // A direct read borrows bytes a decal-atlas copy can detach. Only conversions and readbacks need caching.
+  keeps: (pixels, texture) => !pixels || pixels.data !== (texture.image as { data?: unknown } | null)?.data,
+});
 
 function readGodotImage(texture: THREE.Texture): GodotImage | undefined {
   if (!readsAsBytes(texture)) return undefined;

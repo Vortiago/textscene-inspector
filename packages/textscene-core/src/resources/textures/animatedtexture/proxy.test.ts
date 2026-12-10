@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { expect, it, vi } from 'vitest';
 import { handleOf } from '../../../r3f/sharedTexture';
+import { readableTextures } from '../../../r3f/textureAtlas/godotImage';
 import { textureView, releaseView } from '../textureView';
 import { setup } from './animatedTexture.testkit';
 
@@ -64,4 +65,21 @@ it('keeps a live-only frame on its loader bytes when an unrelated light joins th
   join();
   leave();
   release();
+});
+
+it('reads latched top-down decal bytes after an area light already read the borrowed image', () => {
+  const { player, gl, red } = setup('pause = true');
+  red.rid.flipY = true;
+  red.rid.needsUpdate = true;
+  const first = (view: THREE.Texture) => readableTextures([view])[0]?.image.data[0];
+  player.draw(gl, 0, true, false);
+  expect(first(player.proxy)).toBe(255);
+  player.draw(gl, 0, true, true);
+  expect(first(player.atlas)).toBe(255);
+  red.rid.image.data![0] = 90;
+  red.rid.needsUpdate = true;
+  player.draw(gl, 0, true, false);
+  expect(first(player.atlas)).toBe(255);
+  expect(first(player.proxy)).toBe(90);
+  player.release();
 });
