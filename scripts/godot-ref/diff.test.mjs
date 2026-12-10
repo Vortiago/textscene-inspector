@@ -93,6 +93,10 @@ describe('parseArgs', () => {
     );
   });
 
+  it("takes settle as the previewer's settled instant", () => {
+    expect(parseArgs(['a.tscn', '--particles', 'settle']).particles).toBe('settle');
+  });
+
   it('refuses --collisions with --mode in-game, whose capture draws no collision shape', () => {
     expect(() => parseArgs(['a.tscn', '--collisions', '--mode', 'in-game'])).toThrow(
       /--collisions cannot take --mode in-game/

@@ -10,8 +10,8 @@ import { compareImages } from '../visual/imageDelta.mjs';
 import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 import {
   IN_GAME_MODE,
-  nonNegativeNumber,
   oneOf,
+  particlesArg,
   PARTICLES_PROCESS_DEFAULT,
   parseCall,
   parseSet,
@@ -36,7 +36,7 @@ const FLATTENED_ROOTS = ['fixtures', ...FLATTENED_CORPUS_ROOTS].map((root) => `$
 
 function usage() {
   console.error(
-    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--particles <seconds>] [--mode in-game] [--set path:property=text] [--stored-depth-read sampled|float|fetched] [--table <file.md>] [--views]\n' +
+    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--particles <seconds>|settle] [--mode in-game] [--set path:property=text] [--stored-depth-read sampled|float|fetched] [--table <file.md>] [--views]\n' +
       '\n' +
       '  <fixture.tscn>   fixture filename as listed in apps/textscene-web/src/fixtures.ts,\n' +
       '                   or a path to a .tscn under scenes/\n' +
@@ -45,7 +45,8 @@ function usage() {
       '  --frame          fit-the-bounds camera on BOTH sides instead of the editor orbit\n' +
       '  --keep           keep the per-side PNGs, not just the diff\n' +
       '  --collisions     show collision shapes on both sides (Visible Collision Shapes), not in-game\n' +
-      '  --particles <s>  Godot advances each emitter this many seconds before the capture (default 0)\n' +
+      '  --particles <s>  Godot advances each emitter this many seconds before the capture (default 0).\n' +
+      "                   settle: each emitter at the previewer's settled pose\n" +
       '  --mode in-game   measure the scene as the game starts it, against our In-game mode\n' +
       '  --set p:prop=v   on both sides, get_node(p).set(prop, str_to_var(v)) before the capture\n' +
       "  --stored-depth-read sampled|float|fetched  force our side's read of the sun's stored depth\n" +
@@ -89,7 +90,7 @@ export function parseArgs(argv) {
     } else if (arg === '--call') {
       args.hostCalls.push(parseCall(argv[++i]));
     } else if (arg === '--particles') {
-      args.particles = nonNegativeNumber('--particles', argv[++i]);
+      args.particles = particlesArg(argv[++i]);
     } else if (arg === '--mode') {
       args.mode = oneOf('--mode', [IN_GAME_MODE], argv[++i]);
     } else if (arg === '--frame') args.frame = true;
