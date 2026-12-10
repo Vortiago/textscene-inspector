@@ -80,7 +80,7 @@ import {
   type Vector2,
 } from '../../../godot/math/vector.js';
 import { CPUParticles2DDrawOrder, CPUParticles2DEmissionShape } from '../../../godot/scene/particles2d';
-import { CPUParticlesParameter } from '../../../godot/scene/cpuParticles';
+import { CPU_PARTICLES_ZERO_DELTA_FLOOR, CPUParticlesParameter } from '../../../godot/scene/cpuParticles';
 
 /** A particle's `Transform2D`, which the process loop writes in place, as Godot's `Particle`. */
 type ParticleTransform = { -readonly [K in keyof Transform2DColumns]: number };
@@ -208,14 +208,11 @@ function storedInput(input: ParticleSimInput): ParticleSimInput {
   };
 }
 
-/** `_update_internal`'s floor on a zero frame delta (`cpu_particles_2d.cpp:745-749`). */
-const ZERO_DELTA_FLOOR = 0.001;
-
 /** The first draw's `_update_internal` steps (`cpu_particles_2d.cpp:1279-1282`), at a zero frame delta. */
 function firstDrawSteps(emitter: SettledEmitter): readonly number[] {
   if (emitter.fixedFps <= 0) return [0];
   const frameTime = settleFrameTime(emitter);
-  return ZERO_DELTA_FLOOR >= frameTime ? [frameTime * f(emitter.speedScale)] : [];
+  return CPU_PARTICLES_ZERO_DELTA_FLOOR >= frameTime ? [frameTime * f(emitter.speedScale)] : [];
 }
 
 interface SimState {
