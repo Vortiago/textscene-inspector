@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { normalMappedLightingProps } from './normalMappedLighting';
+import { apartLightCapacity, normalMappedLightingProps } from './normalMappedLighting';
 import { normalMappedUniforms } from './testing/lightUniforms';
 
 /** Stand-ins for the three chunks the injection rewrites around. */
@@ -22,9 +22,9 @@ void main() {
 }
 `;
 
-function compile(lightCount: number, isLinearCanvas = false) {
+function compile(capacity: number, isLinearCanvas = false) {
   const shared = normalMappedUniforms();
-  const props = normalMappedLightingProps(shared, lightCount, isLinearCanvas);
+  const props = normalMappedLightingProps(shared, capacity, isLinearCanvas);
   const shader = {
     vertexShader: STOCK_VERTEX,
     fragmentShader: STOCK_FRAGMENT,
@@ -75,11 +75,18 @@ describe('normalMappedLightingProps', () => {
     expect(shader.fragmentShader).not.toContain('godotToLinear');
   });
 
-  it('sizes the light loop and its arrays to the lights kept apart', () => {
-    const { shader } = compile(3);
-    expect(shader.fragmentShader).toContain('#define APART_LIGHT_COUNT 3');
-    expect(shader.fragmentShader).toContain('uniform vec3 uLightPlaces[APART_LIGHT_COUNT];');
-    expect(shader.fragmentShader).toMatch(/for \(int i = 0; i < APART_LIGHT_COUNT; i\+\+\)/);
+  it('sizes the light loop and its arrays to the capacity, and breaks at the count', () => {
+    // canvas.glsl:768-771.
+    const { shader } = compile(16);
+    expect(shader.fragmentShader).toContain('#define APART_LIGHT_CAPACITY 16');
+    expect(shader.fragmentShader).toContain('uniform vec3 uLightPlaces[APART_LIGHT_CAPACITY];');
+    expect(shader.fragmentShader).toMatch(
+      /for \(int i = 0; i < APART_LIGHT_CAPACITY; i\+\+\) \{\s*if \(i >= uLightCount\) break;/
+    );
+  });
+
+  it('holds whole programs of 16 lights, and none for none', () => {
+    expect([0, 1, 16, 17].map(apartLightCapacity)).toEqual([0, 16, 16, 32]);
   });
 
   it('reads each light from its own layer at the fragment', () => {

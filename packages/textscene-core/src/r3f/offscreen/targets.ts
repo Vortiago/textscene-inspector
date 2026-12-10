@@ -75,7 +75,7 @@ export function storeSrgbBytes(texture: THREE.Texture): void {
 }
 
 /** The shape of one target: its attachments, and the layers of an array target, null for a plain one. */
-interface TargetShape {
+export interface TargetShape {
   readonly attachments: number;
   readonly layers: number | null;
 }

@@ -32,7 +32,7 @@ export const mayHoldRoots = (text) =>
 
 export const isFunction = (node) => FUNCTION_TYPES.has(node?.type);
 
-const nameOf = (node) => node?.name ?? node?.key?.name ?? node?.property?.name;
+export const nameOf = (node) => node?.name ?? node?.key?.name ?? node?.property?.name;
 
 /** The doc comment right before `fn` or the declaration that holds it, or null. */
 function leadingComment(fn, sourceCode) {
@@ -232,14 +232,18 @@ const noGarbage = {
   },
 };
 
-/** The version is a hash of this file, so ESLint's cache lints again when the rule changes. */
+/** A hash of the file at `url`: a rule's version, so ESLint's cache lints again when the rule changes. */
+export function fileVersion(url) {
+  return createHash('sha256')
+    .update(readFileSync(new URL(url)))
+    .digest('hex')
+    .slice(0, 12);
+}
+
 export const frameGarbagePlugin = {
   meta: {
     name: 'frame',
-    version: createHash('sha256')
-      .update(readFileSync(new URL(import.meta.url)))
-      .digest('hex')
-      .slice(0, 12),
+    version: fileVersion(import.meta.url),
   },
   rules: { 'no-garbage': noGarbage },
 };

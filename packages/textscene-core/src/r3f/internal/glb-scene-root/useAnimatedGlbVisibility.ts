@@ -6,7 +6,7 @@
  * object below it and combines with the value of each.
  */
 
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import type * as THREE from 'three';
 import { godotNodePaths } from '../../../resources/formats/glb/godotNodes';
 import { joinPath } from '../../../utils/nodePath';
@@ -15,14 +15,12 @@ import {
   useAnimatedValueRegistry,
   withPushedVisible,
 } from '../../contexts/AnimatedValueContext';
+import { usePushedFold } from '../../contexts/pushStore';
 import type { GlbObjectEntry } from './glbHierarchy';
 import { glbFrames } from './glbPathLookup';
 
 /** Keyed by the object of a node, or by the frame's path below the GLB root. */
 export type AnimatedVisible = ReadonlyMap<THREE.Object3D | string, boolean>;
-
-/** The one empty map, so a GLB with nothing pushed keeps its identity between renders. */
-const NONE: AnimatedVisible = new Map();
 
 interface VisibleTarget {
   /** The Godot path the player pushes under. */
@@ -48,16 +46,25 @@ export function useAnimatedGlbVisibility(
   entries: readonly GlbObjectEntry[],
   rootPath: string | null
 ): AnimatedVisible {
-  const registry = useAnimatedValueRegistry();
-  const [values, setValues] = useState<AnimatedVisible>(NONE);
-  useEffect(() => {
-    if (rootPath === null) return;
-    const unsubscribes = visibleTargets(entries, rootPath).map(({ path, key }) =>
-      registry.subscribe(animatedValueKey(path, 'visible'), (value) =>
-        setValues((current) => withPushedVisible(current, key, value))
-      )
-    );
-    return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
-  }, [entries, registry, rootPath]);
-  return values;
+  // One empty map per set of targets: new objects at the same paths subscribe again and replay what is held.
+  const { targets, none } = useMemo(
+    () => ({
+      targets: new Map(
+        rootPath === null
+          ? []
+          : visibleTargets(entries, rootPath).map(({ path, key }) => [animatedValueKey(path, 'visible'), key])
+      ),
+      none: new Map() as AnimatedVisible,
+    }),
+    [entries, rootPath]
+  );
+  return usePushedFold(
+    useAnimatedValueRegistry(),
+    [...targets.keys()],
+    (values: AnimatedVisible, storeKey, value: readonly number[] | null) => {
+      const key = targets.get(storeKey);
+      return key === undefined ? values : withPushedVisible(values, key, value);
+    },
+    none
+  );
 }

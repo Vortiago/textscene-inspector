@@ -5,7 +5,7 @@
  * canvas layers (`canvas.glsl:726`, `renderer_viewport.cpp:679-685`).
  */
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type * as THREE from 'three';
 import type { DirectionalLightTerm } from './CanvasLight2D';
 import { usePassMeshRef, useRegisterCanvasLight2D } from './CanvasLighting2D';
@@ -101,7 +101,14 @@ function DirectionalQuad({
   );
   useDisposeOnRelease(material);
 
-  const litRef = usePassMeshRef<THREE.Mesh>(ordinal, 'lit', setQuad);
+  const passRef = usePassMeshRef<THREE.Mesh>(ordinal, 'lit');
+  const litRef = useCallback(
+    (mesh: THREE.Mesh | null) => {
+      passRef(mesh);
+      setQuad(mesh);
+    },
+    [passRef]
+  );
 
   return (
     <>

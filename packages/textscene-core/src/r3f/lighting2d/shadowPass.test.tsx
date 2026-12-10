@@ -11,6 +11,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { TscnParser } from '../../parser/TscnParser';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import { LIGHT_PASS_LAYER } from './lightPassLayers';
+import { recordLightPass } from './testing/lightPassProbe';
 import { DispatchedScene } from '../testing/DispatchedScene';
 import { underWhiteCanvasLighting } from './testing/whiteCanvasLighting';
 import { createSceneGraphFromTscnScene } from '../../core/SceneGraph.testkit';
@@ -74,9 +75,9 @@ async function render(tscn: string) {
       around={underWhiteCanvasLighting}
     />
   );
-  // No frame is advanced: the world matrices are sampled in a layout effect
-  // as well, so a still tree settles inside React's own commit loop.
   await settleLoads();
+  // The pass plans and binds the lists in its frame.
+  await recordLightPass(renderer);
   return renderer;
 }
 

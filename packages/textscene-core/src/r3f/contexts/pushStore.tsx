@@ -5,7 +5,7 @@
  * a node that mounts mid-playback starts on it.
  */
 
-import { createContext, useContext, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useRef, useSyncExternalStore, type ReactNode } from 'react';
 
 type Listener<T> = (value: T | null) => void;
 
@@ -59,4 +59,45 @@ export function createPushStoreContext<T>(displayName: string): {
     },
     useStore: () => useContext(Context),
   };
+}
+
+/** Folds the value at `key`, or null for a release, into the state. An equal state renders nothing. */
+export type PushFold<T, S> = (state: S, key: string, value: T | null) => S;
+
+/** Joins keys into one subscription key: a store key holds no null character. */
+const KEY_SEPARATOR = '\0';
+
+/**
+ * The state the writes at `keys` fold into, rendered before the frame that writes them draws.
+ *
+ * @canonical React state folded from pushed values, rendered before the frame that pushes them draws
+ */
+export function usePushedFold<T, S>(
+  store: PushStore<T>,
+  keys: readonly string[],
+  fold: PushFold<T, S>,
+  empty: S
+): S {
+  const state = useRef(empty);
+  const foldRef = useRef(fold);
+  foldRef.current = fold;
+  const joined = keys.join(KEY_SEPARATOR);
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const stops = (joined === '' ? [] : joined.split(KEY_SEPARATOR)).map((key) =>
+        store.subscribe(key, (value) => {
+          const next = foldRef.current(state.current, key, value);
+          if (next === state.current) return;
+          state.current = next;
+          changed();
+        })
+      );
+      return () => {
+        stops.forEach((stop) => stop());
+        state.current = empty;
+      };
+    },
+    [store, joined, empty]
+  );
+  return useSyncExternalStore(subscribe, () => state.current);
 }

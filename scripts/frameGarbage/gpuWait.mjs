@@ -1,6 +1,10 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { FRAME_HOOK_SITES, isFunction, perFrameFunctions, rootCollector } from './frameGarbage.mjs';
+import {
+  FRAME_HOOK_SITES,
+  fileVersion,
+  isFunction,
+  perFrameFunctions,
+  rootCollector,
+} from './frameGarbage.mjs';
 
 /** WebGL2 calls that read back from the GPU process, so Chrome runs each as a synchronous round trip. */
 const GPU_WAITS = new Set([
@@ -61,14 +65,10 @@ const noGpuWait = {
   },
 };
 
-/** The version is a hash of this file, so ESLint's cache lints again when the rule changes. */
 export const gpuWaitPlugin = {
   meta: {
     name: 'gpu',
-    version: createHash('sha256')
-      .update(readFileSync(new URL(import.meta.url)))
-      .digest('hex')
-      .slice(0, 12),
+    version: fileVersion(import.meta.url),
   },
   rules: { 'no-wait': noGpuWait },
 };

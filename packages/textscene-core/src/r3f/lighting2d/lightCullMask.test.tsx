@@ -150,18 +150,10 @@ describe('2D light cull masks, through the dispatcher', () => {
  * positional lights in tree order whose rect meets its own.
  */
 describe('the 15-light cap, through the dispatcher', () => {
-  /**
-   * Waits for the lights on `name` to settle at `expected`. The cap hands an item its lights in a
-   * frame, and the item's re-render and the pass's re-plan land on later tasks.
-   */
+  /** The cap hands an item its lights in the frame that draws it (ADR-0118). */
   async function expectLightsOn(renderer: Rendered, name: string, expected: string[]): Promise<void> {
-    await vi.waitFor(
-      async () => {
-        await renderer.advanceFrames(1, 0);
-        expect(lightsOn(name)).toEqual(expected);
-      },
-      { interval: 10 }
-    );
+    await renderer.advanceFrames(1, 0);
+    expect(lightsOn(name)).toEqual(expected);
   }
 
   const names = (count: number) => Array.from({ length: count }, (_unused, index) => `L${index}`);
@@ -175,12 +167,12 @@ describe('the 15-light cap, through the dispatcher', () => {
   });
 
   it('gives the slot of a light whose rect misses the item to the next light', async () => {
-    // L0 misses the panel and adds nothing there, so the list keeps it beside the 16th light.
+    // L0 misses the panel, so the list skips it and keeps the 16th light.
     const lights = names(16)
       .map((name, index) => light(name, null, index === 0 ? 1000 : 50))
       .join('');
     const renderer = await render(scene(`${panel('P', null, 0)}${lights}`));
-    await expectLightsOn(renderer, 'P', names(16));
+    await expectLightsOn(renderer, 'P', names(16).slice(1));
   });
 
   it('caps each item by its own rect', async () => {

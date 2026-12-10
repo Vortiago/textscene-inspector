@@ -27,6 +27,7 @@ import {
 } from '../../../r3f/lighting2d/testing/apartLightProbe';
 import { createSceneGraphFromTscnScene } from '../../../core/SceneGraph.testkit';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
+import { recordLightPass } from '../../../r3f/lighting2d/testing/lightPassProbe';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
 import '../../../r3f/nodes'; // side-effect: registers every node's r3f component
 
@@ -90,6 +91,8 @@ async function render(tscn: string, around: (nodes: ReactNode) => ReactNode = un
     { orthographic: true, camera: { position: [0, 0, 10] } }
   );
   await settleLoads();
+  // The pass plans and binds the lists in its frame.
+  await recordLightPass(renderer);
   return renderer;
 }
 

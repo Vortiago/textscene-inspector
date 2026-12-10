@@ -61,6 +61,7 @@ async function viewIn(
   const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
   if (collisionsReason) throw new Error(collisionsReason);
   return {
+    page,
     capture: () => settled(page, target),
     navigate: () => navigation.navigate(page, target),
     resetView: () => navigation.resetView(page),
