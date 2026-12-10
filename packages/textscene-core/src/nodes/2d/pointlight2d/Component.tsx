@@ -111,7 +111,7 @@ export function PointLight2D({ node, children }: NodeComponentProps) {
   );
 }
 
-/** The editor reads the assigned texture even when the renderer keeps its former RID (light_2d.cpp:370–413). */
+/** The editor reads the assigned texture after an RID rejection (light_2d.cpp:370–413). */
 function AssignedLightBounds({
   reference,
   read,
