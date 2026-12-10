@@ -40,8 +40,8 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   // `SHADER_COLOR_PASS_FLAG_SEPARATE_SPECULAR` (`scene_shader_forward_clustered.cpp:657`).
   separateSpecularDefines: '\n#define MODE_SEPARATE_SPECULAR\n',
   clip: {
-    position: (vertex, clip, step) => glClipPosition(vertex, clip, { step }),
-    fragCoord: (clip) => vulkanFragCoord(clip),
+    position: (vertex, clip, step) => glClipPosition(vertex, clip, { step, rows: 'camera' }),
+    fragCoord: (clip) => vulkanFragCoord(clip, 'camera'),
     pointCoord: vulkanPointCoord,
   },
   // RD fills a colour uniform in linear (storage_rd/material_storage.cpp:45).

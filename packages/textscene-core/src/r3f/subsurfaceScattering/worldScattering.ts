@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uprightProjection } from '../../shaders/pipeline/godotRows.js';
 import type { SssProjectSettings } from '../../godot/rendering/environment/subsurfaceScattering.js';
 import type {
   ScatteringBuffers,
@@ -12,6 +13,9 @@ import { FittedBuffers } from '../screenSpaceEffects/fittedBuffers.js';
 import type { ScatteringDraw } from './scatteringDraw.js';
 import { drawSpecularPass, scatteringSurfaces } from './specularPass.js';
 import { backendOf, drawsFeature } from '../../shaders/pipeline/rendererFeatures.js';
+
+/** Written only by the draw, which hands it on at once. */
+const projection = new THREE.Matrix4();
 
 /** Run after the world buffer's opaque list (`render_forward_clustered.cpp:2299-2311`). */
 export class WorldScattering {
@@ -40,7 +44,7 @@ export class WorldScattering {
       drawOffscreen(renderer, () => {
         blit(renderer, source.framebuffer, buffers.frame, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         drawSpecularPass(renderer, scene, camera, surfaces, buffers.specular);
-        draw.scatterSubsurface(renderer, buffers, world, camera.projectionMatrix, project);
+        draw.scatterSubsurface(renderer, buffers, world, uprightProjection(camera, projection), project);
       })
     );
   }

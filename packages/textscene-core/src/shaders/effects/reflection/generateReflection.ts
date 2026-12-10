@@ -12,6 +12,7 @@ import { groupsOf, imageOf } from '../dispatchShapes.js';
 import { drawGodotDepth } from '../godotDepth.js';
 import type { ReflectionBuffers } from './reflectionBuffers.js';
 import { drawSeparableFilter } from './separableFilter.js';
+import { noteEffectStage } from '../effectStages.js';
 
 /** The frame one reflection reads, as WebGL drew it, and the camera and settings it traces with. */
 export interface ReflectionInputs {
@@ -41,16 +42,11 @@ const ODD_DEFINES = [
 ] as const;
 
 const DOWNSAMPLES = ODD_DEFINES.map((defines) =>
-  effectDispatch('effects/screen_space_reflection_downsample.glsl', defines, ['source_normal_roughness'])
+  effectDispatch('effects/screen_space_reflection_downsample.glsl', defines)
 );
 const HIZ = ODD_DEFINES.map((defines) => effectDispatch('effects/screen_space_reflection_hiz.glsl', defines));
-const TRACES = {
-  drawnNormals: effectDispatch('effects/screen_space_reflection.glsl', '\n', ['source_normal_roughness']),
-  storedNormals: effectDispatch('effects/screen_space_reflection.glsl', '\n'),
-};
-const RESOLVE = effectDispatch('effects/screen_space_reflection_resolve.glsl', '\n', [
-  'source_normal_roughness',
-]);
+const TRACE = effectDispatch('effects/screen_space_reflection.glsl', '\n');
+const RESOLVE = effectDispatch('effects/screen_space_reflection_resolve.glsl', '\n');
 
 const sizeOf = ({ width, height }: THREE.WebGLRenderTarget) => new THREE.Vector2(width, height);
 
@@ -68,6 +64,21 @@ export function generateReflection(
   trace(gl, buffers, inputs);
   filterByRoughness(gl, buffers);
   if (buffers.shape.isHalfSize) resolve(gl, buffers, inputs);
+  noteStages(gl, buffers);
+}
+
+/**
+ * Each target the passes wrote, for a debug read of the chain.
+ * @perFrame
+ */
+function noteStages(gl: THREE.WebGLRenderer, buffers: ReflectionBuffers): void {
+  if (buffers.frameDepth) noteEffectStage(gl, 'frame depth', buffers.frameDepth);
+  if (buffers.normalRoughness) noteEffectStage(gl, 'half normal roughness', buffers.normalRoughness);
+  for (let mip = 0; mip < buffers.hizLevels.length; mip++)
+    noteEffectStage(gl, 'hiz', buffers.hizLevels[mip]!);
+  noteEffectStage(gl, 'trace', buffers.colorLevels[0]!);
+  noteEffectStage(gl, 'mip level', buffers.mipLevel);
+  if (buffers.final) noteEffectStage(gl, 'resolve', buffers.final);
 }
 
 /** The base of the depth pyramid: the frame's depth, or its downsample with the normals (`:1515-1559`). */
@@ -125,7 +136,7 @@ function trace(gl: THREE.WebGLRenderer, buffers: ReflectionBuffers, inputs: Refl
     ['output_color', imageOf(base)],
     ['output_mip_level', imageOf(buffers.mipLevel)],
   ]);
-  const dispatch = TRACES[buffers.normalRoughness ? 'storedNormals' : 'drawnNormals'](gl);
+  const dispatch = TRACE(gl);
   dispatch.run(gl, groupsOf(base), values, images);
 }
 

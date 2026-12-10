@@ -1,10 +1,3 @@
-/**
- * The fragment shaders of the fog volume's three passes, as Godot 4.6.3's compute passes run them
- * (`renderer_rd/shaders/environment/volumetric_fog_process.glsl`, cited as `.glsl:N`). Each draw
- * fills one slice of a 3D target, one fragment per froxel, so `gl_FragCoord.xy` is the froxel's
- * column. The volume's rows run bottom-up, as WebGL's fragments do, where Godot's run top-down.
- */
-
 import {
   VOLUMETRIC_FOG_SHADOW_FADE,
   VOLUMETRIC_FOG_SHADOW_OPACITY_MIN,
@@ -19,15 +12,15 @@ import { LTC_INTEGRAL } from '../areaLight/ltcIntegral.js';
 import { OMNI_SLOT_GLSL, PARABOLOID_UV_GLSL } from '../positionalShadow/paraboloidUv.js';
 import { clampedBilinearDepthGlsl } from '../shadowFilter/clampedBilinearDepth.js';
 
-/** The FogVolumes' maps as FogDensityMaps lays them out, flipped to the fog's rows from the bottom. */
+/** The FogVolumes' maps as FogDensityMaps lays them out. */
 const FOG_DENSITY_MAPS_GLSL = /* glsl */ `
 uniform highp usampler2D fogDensityMaps;
 uniform int fogDensityLayersAcross;
 
-// The maps count rows from the top, as Godot's do. A frame with no FogVolume has no layers.
+// A frame with no FogVolume has no layers.
 uvec4 densityMapsAt( vec3 froxel ) {
 	if ( fogDensityLayersAcross == 0 ) return uvec4( 0u );
-	ivec3 cell = ivec3( froxel.x, gridSize.y - 1.0 - froxel.y, froxel.z );
+	ivec3 cell = ivec3( froxel );
 	ivec2 layer = ivec2( cell.z % fogDensityLayersAcross, cell.z / fogDensityLayersAcross );
 	return texelFetch( fogDensityMaps, cell.xy + layer * ivec2( gridSize.xy ), 0 );
 }
@@ -104,7 +97,8 @@ float fogShadowAttenuation( float shadow, float opacity ) {
 vec3 froxelView( vec3 unit ) {
 	float depth = pow( unit.z, detailSpread );
 	vec2 halfExtents = mix( frustumBegin, frustumEnd, vec2( depth ) );
-	return vec3( ( unit.xy * 2.0 - 1.0 ) * halfExtents, - fogLength * depth );
+	vec2 across = ( unit.xy * 2.0 - 1.0 ) * halfExtents;
+	return vec3( across.x, - across.y, - fogLength * depth );
 }
 
 // 4.7.2 volumetric_fog_process.glsl:620-695, without the shadow, which lightsAt applies. Godot
@@ -301,6 +295,7 @@ vec4 froxelMedium( vec3 froxel, vec3 offset ) {
 // .glsl:315-324: a view-space point as a unit position in the last frame's volume.
 vec3 previousUnit( vec3 view ) {
 	vec3 previous = ( toPreviousView * vec4( view, 1.0 ) ).xyz;
+	previous.y = - previous.y;
 	float depth = previous.z / - fogLength;
 	vec2 cell = previous.xy / mix( frustumBegin, frustumEnd, vec2( depth ) ) * 0.5 + 0.5;
 	return vec3( cell, pow( depth, 1.0 / detailSpread ) );

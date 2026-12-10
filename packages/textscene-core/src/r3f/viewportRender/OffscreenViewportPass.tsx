@@ -66,6 +66,7 @@ import type { SubViewportProperties } from '../../nodes/viewport/subviewport/typ
 import type { Vector2 } from '../../godot/math/vector';
 import { useProjectClearColor } from '../useProjectClearColor.js';
 import type { ViewportDescription } from './viewportDescription';
+import { renderInGodotRows } from '../../shaders/pipeline/godotRows';
 import { drawWorld, type WorldRender } from './worldRender';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { hideEditorHelpers, showObjects } from '../editorHelpers';
@@ -509,7 +510,7 @@ function drawCountedView(pass: WorldPass): void {
 
 /** @perFrame */
 function drawScene({ gl, scene, camera }: WorldPass): void {
-  gl.render(scene, camera);
+  renderInGodotRows(gl, scene, camera);
 }
 
 /** A canvas lit by its viewport's light pass, or unlit with no `host`: its `steps` run either way. */

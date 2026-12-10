@@ -1,4 +1,5 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { uprightProjection } from '../../shaders/pipeline/godotRows.js';
 import type { SsaoBufferSettings } from '../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
 import type {
   ScreenSpaceDepthBuffers,
@@ -8,6 +9,9 @@ import { withFrameStep } from '../frameProfile/frameProfile.js';
 import type { DepthDraw } from './depthDraw.js';
 import { FittedBuffers } from './fittedBuffers.js';
 import type { PrepassBuffers } from './prepassBuffers.js';
+
+/** Written only by the draw, which hands it on at once. */
+const projection = new THREE.Matrix4();
 
 /** What a downsample reads at each render. */
 export interface DepthSettings {
@@ -38,7 +42,7 @@ export class WorldDepth {
     const shaping = { quality, isHalfSize, ssilQuality, isSsilHalfSize };
     const buffers = this.buffers.fit(renderer, { width, height, project: shaping });
     withFrameStep(renderer, 'Depth for SSAO and SSIL', () => {
-      draw.downsampleDepth(renderer, buffers, prepass.frameDepth, camera.projectionMatrix);
+      draw.downsampleDepth(renderer, buffers, prepass.frameDepth, uprightProjection(camera, projection));
     });
     return buffers;
   }

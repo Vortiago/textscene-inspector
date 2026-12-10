@@ -12,7 +12,6 @@ import type { DofBlur, DofBokeh } from '../../godot/rendering/environment/depthO
 import { GLOW_LEVEL_CUTOFF, GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
 import { POST_PROCESS_EFFECTS_MIN_SIZE } from '../../godot/rendering/environment/toneMapping.js';
 import { BokehDof, type DofView } from './bokehDof.js';
-import type { ChainSource } from './effectDispatch.js';
 import { drawGlowLevel, type GlowFirstPass } from './gaussianGlow.js';
 import { LuminanceBuffers, reduceLuminance } from './luminance.js';
 import {
@@ -93,11 +92,8 @@ export interface PostProcessSettings {
   readonly keepsAlpha: boolean;
 }
 
-/** The frame the world drew, which stores its bottom row first. */
+/** The frame the world drew, which stores Godot's top row first, as every target of the chain does. */
 export type Frame = Pick<THREE.WebGLRenderTarget, 'texture' | 'width' | 'height'>;
-
-/** The image the passes after the depth of field read: the drawn frame, or the depth of field's target. */
-type ChainFrame = Frame & ChainSource;
 
 /** The blur texture's levels, a target each: a draw samples no level of the texture it writes (RGBA16F). */
 function glowLevelTargets(frame: Frame): THREE.WebGLRenderTarget[] {
@@ -179,13 +175,8 @@ export class PostProcess {
       const canUseEffects = width >= POST_PROCESS_EFFECTS_MIN_SIZE && height >= POST_PROCESS_EFFECTS_MIN_SIZE;
       const dof = canUseEffects ? settings.depthOfField : undefined;
       const chainFrame = dof
-        ? {
-            texture: this.dof.draw(gl, frame, dof.blur, dof.bokeh, dof.view),
-            width,
-            height,
-            isTopFirst: true,
-          }
-        : { texture: frame.texture, width, height, isTopFirst: false };
+        ? { texture: this.dof.draw(gl, frame, dof.blur, dof.bokeh, dof.view), width, height }
+        : frame;
       if (canUseEffects) this.afterDof(gl, chainFrame, target, settings, timeStep);
       else this.toneMap(gl, chainFrame, target, settings, undefined, undefined, false);
     });
@@ -193,7 +184,7 @@ export class PostProcess {
 
   private afterDof(
     gl: THREE.WebGLRenderer,
-    frame: ChainFrame,
+    frame: Frame,
     target: THREE.WebGLRenderTarget | null,
     settings: PostProcessSettings,
     timeStep: number
@@ -205,14 +196,14 @@ export class PostProcess {
 
   private reduce(
     gl: THREE.WebGLRenderer,
-    frame: ChainFrame,
+    frame: Frame,
     autoExposure: PostProcessAutoExposure,
     timeStep: number
   ): THREE.Texture {
     const buffers = this.luminanceFor(frame);
     const isSet = autoExposure !== this.adaptedUnder;
     this.adaptedUnder = autoExposure;
-    reduceLuminance(gl, frame, buffers, {
+    reduceLuminance(gl, frame.texture, buffers, {
       minLuminance: autoExposure.minLuminance,
       maxLuminance: autoExposure.maxLuminance,
       adjust: autoExposure.speed * timeStep,
@@ -224,7 +215,7 @@ export class PostProcess {
   /** Blurs `frame` into each glow level up to the last weighted one, returning the first level's size. */
   private blurGlow(
     gl: THREE.WebGLRenderer,
-    frame: ChainFrame,
+    frame: Frame,
     settings: PostProcessSettings,
     luminance: THREE.Texture | undefined
   ): [number, number] {
@@ -240,7 +231,7 @@ export class PostProcess {
       ...(luminance && { autoExposure: { luminance, scale: settings.autoExposure!.scale } }),
     };
     drawGlowLevel(gl, {
-      source: frame,
+      source: frame.texture,
       dest: levels[0]!,
       rows: rows[0]!,
       strength: glow.strength,
@@ -248,7 +239,7 @@ export class PostProcess {
     });
     const lastLevel = Math.min(lastWeightedLevel(glow.levels), levels.length - 1);
     for (let level = 1; level <= lastLevel; level += 1) {
-      const source = { texture: levels[level - 1]!.texture, isTopFirst: true };
+      const source = levels[level - 1]!.texture;
       drawGlowLevel(gl, { source, dest: levels[level]!, rows: rows[level]!, strength: glow.strength });
     }
     return sizeOf(levels[0]!);
@@ -256,7 +247,7 @@ export class PostProcess {
 
   private toneMap(
     gl: THREE.WebGLRenderer,
-    frame: ChainFrame,
+    frame: Frame,
     target: THREE.WebGLRenderTarget | null,
     settings: PostProcessSettings,
     luminance: THREE.Texture | undefined,
@@ -295,7 +286,6 @@ export class PostProcess {
       usesBicubicGlow: glow?.usesBicubicUpscale ?? false,
       usesOneDimensionalLut: colorCorrection?.isOneDimensional ?? false,
       isOpaque: !settings.keepsAlpha,
-      isFrameTopFirst: frame.isTopFirst,
       isEncodedOnWrite: isEncodedOnWrite(target),
       flags: toneMapFlags(toneMap),
       toneMapper: toneMap.toneMapper,

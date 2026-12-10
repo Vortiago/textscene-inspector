@@ -4,6 +4,7 @@ import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directio
 import type { DirectionalLight } from '../directionalLights.js';
 import type { SpatialScene } from '../spatialBindings.js';
 import { sunSlotOf } from './directionalPasses.js';
+import { uprightProjection } from '../../pipeline/godotRows.js';
 
 /** A scene as one Compatibility draw reads it: its projection and the slot of each sun. */
 export interface CompatibilityFrame extends SpatialScene {
@@ -37,13 +38,19 @@ export function shadowedSunsOf(suns: readonly DirectionalLight[]): DirectionalLi
   return shadowed;
 }
 
+/** Written only by `compatibilityFrame`, which reads it at once. */
+const upright = new THREE.Matrix4();
+
 /**
  * `scene` with its suns in the slots `_setup_lights` gives them (`rasterizer_scene_gles3.cpp:1690-1708`).
  * @perFrame
  */
 export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
   scene.camera.updateWorldMatrix(true, false);
-  const projection = new THREE.Matrix4().multiplyMatrices(DEPTH_CORRECTION, scene.camera.projectionMatrix);
+  const projection = new THREE.Matrix4().multiplyMatrices(
+    DEPTH_CORRECTION,
+    uprightProjection(scene.camera, upright)
+  );
   sunSlots.fill(undefined);
   viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);
   let baseSunCount = 0;

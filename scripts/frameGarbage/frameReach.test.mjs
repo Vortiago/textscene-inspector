@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { loadSummaries, saveSummaries, untaggedCallees } from './frameReach.mjs';
 import { findRepoRoot } from '../repoRoot.mjs';
 
@@ -64,38 +64,47 @@ describe('the per-frame reach across modules', () => {
   });
 });
 
+/** The repo's source paths, less tests and declarations. */
+function sourcePaths(root) {
+  return execFileSync(
+    'git',
+    [
+      'ls-files',
+      'packages/*/src/**/*.ts',
+      'packages/*/src/**/*.tsx',
+      'apps/*/src/**/*.ts',
+      'apps/*/src/**/*.tsx',
+    ],
+    { cwd: root, encoding: 'utf8' }
+  )
+    .split('\n')
+    .filter((path) => path && !/\.test\.|\.testkit\.|\/testing\/|\.d\.ts$/.test(path));
+}
+
+// A cold cache parses every module, 3 s over the repo, so the walk runs in parts under one test's limit.
+const PARTS = 4;
+
 describe('the per-frame reach in the repo', () => {
-  it('finds every function a per-frame function calls tagged @perFrame', () => {
-    const root = findRepoRoot();
-    const paths = execFileSync(
-      'git',
-      [
-        'ls-files',
-        'packages/*/src/**/*.ts',
-        'packages/*/src/**/*.tsx',
-        'apps/*/src/**/*.ts',
-        'apps/*/src/**/*.tsx',
-      ],
-      {
-        cwd: root,
-        encoding: 'utf8',
-      }
-    )
-      .split('\n')
-      .filter((path) => path && !/\.test\.|\.testkit\.|\/testing\/|\.d\.ts$/.test(path));
-    const read = (path) => {
-      try {
-        return readFileSync(join(root, path), 'utf8');
-      } catch {
-        // A resolve tries each suffix in turn, so most reads miss.
-        return null;
-      }
-    };
-    // A parse per module takes 4 s over the repo, so each run parses only the modules that changed.
-    const cache = join(root, 'node_modules/.cache/frame-reach/summaries.json');
-    const summaries = loadSummaries(cache);
-    const untagged = untaggedCallees(paths, read, summaries);
-    saveSummaries(cache, summaries);
-    expect(untagged).toEqual([]);
-  });
+  const root = findRepoRoot();
+  const paths = sourcePaths(root);
+  // Each run parses only the modules that changed, and the parts share what one parsed.
+  const cache = join(root, 'node_modules/.cache/frame-reach/summaries.json');
+  const summaries = loadSummaries(cache);
+  afterAll(() => saveSummaries(cache, summaries));
+  const read = (path) => {
+    try {
+      return readFileSync(join(root, path), 'utf8');
+    } catch {
+      // A resolve tries each suffix in turn, so most reads miss.
+      return null;
+    }
+  };
+
+  it.each(Array.from({ length: PARTS }, (_, part) => part + 1))(
+    'finds every function a per-frame function calls tagged @perFrame (part %i)',
+    (part) => {
+      const partPaths = paths.filter((_, index) => index % PARTS === part - 1);
+      expect(untaggedCallees(partPaths, read, summaries)).toEqual([]);
+    }
+  );
 });

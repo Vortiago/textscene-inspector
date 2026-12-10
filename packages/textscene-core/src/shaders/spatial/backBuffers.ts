@@ -30,6 +30,7 @@ import { bufferDepthFormat, frameDepthFormatOf, type DepthFormat } from '../pipe
 import { COPY_EFFECTS_GROUP_SIZE } from '../../godot/rendering/copyEffects.js';
 import { backBufferLevelCount } from '../../godot/rendering/textureStorage.js';
 import { blit, blitFlipped, frameSourceOf, type FrameSource } from '../pipeline/frameBlit.js';
+import { drawsGodotRows } from '../pipeline/godotRows.js';
 
 /** The buffers a frame fills for its alpha pass, through a sentinel at each end of the opaque list. */
 export interface BackBuffers {
@@ -127,7 +128,7 @@ const DEPTH_VALUES = { ...STORED_NEAREST, type: THREE.FloatType, format: THREE.R
 class FrameCopies {
   /** The same texture objects at every size, so a binding made before a render reads that render's copy. */
   readonly screen = new THREE.WebGLRenderTarget(1, 1, STORED_NEAREST);
-  /** A multisampled frame's resolve, which the screen copy flips from. Unused in a frame of one sample. */
+  /** A multisampled upright frame's resolve, which the screen copy flips from. */
   private readonly resolved = new THREE.WebGLRenderTarget(1, 1, STORED_NEAREST);
   readonly depth = new THREE.WebGLRenderTarget(1, 1, { ...STORED_NEAREST, depthBuffer: true });
   /** Godot's R32F depth copy, which a read filters as Godot's sampler does. */
@@ -178,11 +179,10 @@ class FrameCopies {
   }
 
   /** The screen in Godot's rows, then each level from the last (renderer_scene_render_rd.cpp:374-396). */
-  copyScreen(renderer: THREE.WebGLRenderer, source: FrameSource): void {
+  copyScreen(renderer: THREE.WebGLRenderer, source: FrameSource, camera: THREE.Camera): void {
     const colour = renderer.getContext().COLOR_BUFFER_BIT;
-    // WebGL 2 resolves samples only into an equal rectangle, so a multisampled frame flips in a second blit.
-    const resolved = source.isMultisampled ? blit(renderer, source.framebuffer, this.resolved, colour) : null;
-    blitFlipped(renderer, resolved ?? source.framebuffer, this.screen, colour);
+    if (drawsGodotRows(camera)) blit(renderer, source.framebuffer, this.screen, colour);
+    else this.copyUpright(renderer, source, colour);
     this.clampedScreen.copy(renderer);
     let previous = this.screen;
     this.levelScratch.forEach((scratch, index) => {
@@ -204,6 +204,12 @@ class FrameCopies {
   releaseTwins(): void {
     this.clampedScreen.release();
     this.clampedDepth.release();
+  }
+
+  /** WebGL 2 resolves samples only into an equal rectangle, so a multisampled frame flips in a 2nd blit. */
+  private copyUpright(renderer: THREE.WebGLRenderer, source: FrameSource, colour: number): void {
+    const resolved = source.isMultisampled ? blit(renderer, source.framebuffer, this.resolved, colour) : null;
+    blitFlipped(renderer, resolved ?? source.framebuffer, this.screen, colour);
   }
 
   dispose(): void {
@@ -407,11 +413,12 @@ function copyFrameOf(
   state.source = frameSourceOf(renderer);
   state.copies.fit(copyShapeOf(renderer, samplers));
   state.renderer = renderer;
+  state.camera = camera;
   state.timed(renderer, 'copy', state.drawCopy);
 }
 
 /** @perFrame */
-function copyBuffersOf({ copies, renderer, source, readsScreen, readsDepth }: BackBufferState): void {
-  if (readsScreen) copies.copyScreen(renderer!, source!);
+function copyBuffersOf({ copies, renderer, camera, source, readsScreen, readsDepth }: BackBufferState): void {
+  if (readsScreen) copies.copyScreen(renderer!, source!, camera!);
   if (readsDepth) copies.copyDepth(renderer!, source!);
 }
