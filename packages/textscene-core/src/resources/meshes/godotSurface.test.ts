@@ -433,6 +433,11 @@ describe('godotTriangleVertices', () => {
     expect(Array.from(godotTriangleVertices(geometry))).toEqual([0, 2, 1]);
   });
 
+  it('gives the stored order once the vertex stage has turned each triangle', () => {
+    const geometry = withGodotAttributes(godotSurfacesGeometry([quad([0, 1, 2, 0, 2, 3])]));
+    expect(Array.from(godotTriangleVertices(geometry))).toEqual([0, 1, 2, 0, 2, 3]);
+  });
+
   it('drops the vertices of an incomplete triangle', () => {
     const geometry = godotSurfacesGeometry([quad([0, 1, 2, 3])]);
     expect(Array.from(godotTriangleVertices(geometry))).toEqual([0, 1, 2]);
