@@ -1,7 +1,16 @@
 diff --git a/build/three.module.js b/build/three.module.js
-index 4dc5bcedc5dc72dabb37a3da0a98bbaa05321a8a..48aec9c032190ff0621c8dc0b454e5798e2254a9 100644
+index 4dc5bce..6928955 100644
 --- a/build/three.module.js
 +++ b/build/three.module.js
+@@ -17024,7 +17024,7 @@ class WebGLRenderer {
+ 
+ 			if ( scene === null ) scene = _emptyScene; // renderBufferDirect second parameter used to be fog (could be null)
+ 
+-			const frontFaceCW = ( object.isMesh && object.matrixWorld.determinantAffine() < 0 );
++			const frontFaceCW = ( object.isMesh && object.matrixWorld.determinantAffine() < 0 ) !== ( camera.projectionMatrix.elements[ 5 ] < 0 );
+ 
+ 			const program = setProgram( camera, scene, geometry, material, object );
+ 
 @@ -18024,7 +18024,7 @@ class WebGLRenderer {
  
  			let count = 0;
@@ -12,9 +21,18 @@ index 4dc5bcedc5dc72dabb37a3da0a98bbaa05321a8a..48aec9c032190ff0621c8dc0b454e579
  			return count;
  
 diff --git a/src/renderers/WebGLRenderer.js b/src/renderers/WebGLRenderer.js
-index 80f1bd2ec76ab788cf0bf28834ae2f5f718d9e1d..d5705df14cd05698c3bec8e9d343c85239f685cc 100644
+index 80f1bd2..83dcd2a 100644
 --- a/src/renderers/WebGLRenderer.js
 +++ b/src/renderers/WebGLRenderer.js
+@@ -1201,7 +1201,7 @@ class WebGLRenderer {
+ 
+ 			if ( scene === null ) scene = _emptyScene; // renderBufferDirect second parameter used to be fog (could be null)
+ 
+-			const frontFaceCW = ( object.isMesh && object.matrixWorld.determinantAffine() < 0 );
++			const frontFaceCW = ( object.isMesh && object.matrixWorld.determinantAffine() < 0 ) !== ( camera.projectionMatrix.elements[ 5 ] < 0 );
+ 
+ 			const program = setProgram( camera, scene, geometry, material, object );
+ 
 @@ -2201,7 +2201,7 @@ class WebGLRenderer {
  
  			let count = 0;

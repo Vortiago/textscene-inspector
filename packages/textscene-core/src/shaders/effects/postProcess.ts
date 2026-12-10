@@ -185,7 +185,7 @@ export class PostProcess {
             height,
             isTopFirst: true,
           }
-        : { texture: frame.texture, width, height, isTopFirst: false };
+        : { texture: frame.texture, width, height, isTopFirst: true };
       if (canUseEffects) this.afterDof(gl, chainFrame, target, settings, timeStep);
       else this.toneMap(gl, chainFrame, target, settings, undefined, undefined, false);
     });

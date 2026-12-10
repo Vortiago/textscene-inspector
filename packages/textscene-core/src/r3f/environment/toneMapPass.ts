@@ -9,6 +9,7 @@ import { createPassTarget } from './passTarget';
 import { isAnyStencilMaterialLive } from '../../shaders/pipeline/stencilState';
 import { useGodotToneMapper } from './useGodotToneMapper';
 import { usePassToneMap } from './passToneMap';
+import { renderInGodotRows } from '../godotRows';
 
 /**
  * The world buffer's texel type. Godot draws every 3D frame into RGBA16F
@@ -107,7 +108,7 @@ function renderWorld(
   matchStencilToMaterials(worldBuffer);
   gl.autoClear = true;
   gl.setRenderTarget(worldBuffer);
-  gl.render(scene, camera);
+  renderInGodotRows(gl, scene, camera);
 }
 
 /** The world buffer, resized in place as the viewport resizes, with a depth texture where `readsDepth`. */
