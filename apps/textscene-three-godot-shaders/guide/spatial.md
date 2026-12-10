@@ -6301,8 +6301,9 @@ void fragment() {
 	ALBEDO = vec3(0.8, 0.7, 0.6);
 	ROUGHNESS = 0.4;
 	METALLIC = 0.1;
+	SSS_STRENGTH = 0.8;
 	SSS_TRANSMITTANCE_COLOR = vec4(1.0, 0.6, 0.4, 1.0);
-	SSS_TRANSMITTANCE_DEPTH = 0.5;
+	SSS_TRANSMITTANCE_DEPTH = 8.0;
 	SSS_TRANSMITTANCE_BOOST = 0.3;
 }
 ```
@@ -6323,8 +6324,9 @@ void fragment() {
 	ALBEDO = vec3(0.8, 0.7, 0.6);
 	ROUGHNESS = 0.4;
 	METALLIC = 0.1;
+	SSS_STRENGTH = 0.8;
 	SSS_TRANSMITTANCE_COLOR = vec4(1.0, 0.6, 0.4, 1.0);
-	SSS_TRANSMITTANCE_DEPTH = 0.05;
+	SSS_TRANSMITTANCE_DEPTH = 1.0;
 	SSS_TRANSMITTANCE_BOOST = 0.3;
 }
 ```
@@ -6345,8 +6347,9 @@ void fragment() {
 	ALBEDO = vec3(0.8, 0.7, 0.6);
 	ROUGHNESS = 0.4;
 	METALLIC = 0.1;
+	SSS_STRENGTH = 0.8;
 	SSS_TRANSMITTANCE_COLOR = vec4(1.0, 0.6, 0.4, 1.0);
-	SSS_TRANSMITTANCE_DEPTH = 4.0;
+	SSS_TRANSMITTANCE_DEPTH = 40.0;
 	SSS_TRANSMITTANCE_BOOST = 0.3;
 }
 ```
@@ -6367,8 +6370,9 @@ void fragment() {
 	ALBEDO = vec3(0.8, 0.7, 0.6);
 	ROUGHNESS = 0.4;
 	METALLIC = 0.1;
+	SSS_STRENGTH = 0.8;
 	SSS_TRANSMITTANCE_COLOR = vec4(1.0, 0.6, 0.4, 1.0);
-	SSS_TRANSMITTANCE_DEPTH = 0.5;
+	SSS_TRANSMITTANCE_DEPTH = 8.0;
 	SSS_TRANSMITTANCE_BOOST = 0.0;
 }
 ```
@@ -6389,8 +6393,9 @@ void fragment() {
 	ALBEDO = vec3(0.8, 0.7, 0.6);
 	ROUGHNESS = 0.4;
 	METALLIC = 0.1;
+	SSS_STRENGTH = 0.8;
 	SSS_TRANSMITTANCE_COLOR = vec4(1.0, 0.6, 0.4, 1.0);
-	SSS_TRANSMITTANCE_DEPTH = 1.5;
+	SSS_TRANSMITTANCE_DEPTH = 3.0;
 	SSS_TRANSMITTANCE_BOOST = 1.0;
 }
 ```
@@ -6411,8 +6416,9 @@ void fragment() {
 	ALBEDO = vec3(0.8, 0.7, 0.6);
 	ROUGHNESS = 0.4;
 	METALLIC = 0.1;
+	SSS_STRENGTH = 0.8;
 	SSS_TRANSMITTANCE_COLOR = vec4(0.2, 0.9, 0.5, 0.4);
-	SSS_TRANSMITTANCE_DEPTH = 0.5;
+	SSS_TRANSMITTANCE_DEPTH = 8.0;
 	SSS_TRANSMITTANCE_BOOST = 0.3;
 }
 ```
@@ -6433,8 +6439,9 @@ void fragment() {
 	ALBEDO = vec3(0.8, 0.7, 0.6);
 	ROUGHNESS = 0.4;
 	METALLIC = 0.1;
+	SSS_STRENGTH = 0.8;
 	SSS_TRANSMITTANCE_COLOR = vec4(1.0, 0.6, 0.4, 1.0);
-	SSS_TRANSMITTANCE_DEPTH = 0.5;
+	SSS_TRANSMITTANCE_DEPTH = 8.0;
 	SSS_TRANSMITTANCE_BOOST = 0.3;
 }
 ```
@@ -6455,8 +6462,9 @@ void fragment() {
 	ALBEDO = vec3(0.8, 0.7, 0.6);
 	ROUGHNESS = 0.4;
 	METALLIC = 0.1;
+	SSS_STRENGTH = 0.8;
 	SSS_TRANSMITTANCE_COLOR = vec4(1.0, 0.6, 0.4, 1.0);
-	SSS_TRANSMITTANCE_DEPTH = 0.5;
+	SSS_TRANSMITTANCE_DEPTH = 8.0;
 	SSS_TRANSMITTANCE_BOOST = 0.3;
 }
 ```
@@ -6464,6 +6472,29 @@ void fragment() {
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-lit-sss-mode-skin-energy-large-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-sss-mode-skin-energy-large-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-sss-mode-skin-energy-negative`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode sss_mode_skin;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+	SSS_STRENGTH = 0.8;
+	SSS_TRANSMITTANCE_COLOR = vec4(1.0, 0.6, 0.4, 1.0);
+	SSS_TRANSMITTANCE_DEPTH = 8.0;
+	SSS_TRANSMITTANCE_BOOST = 0.3;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-sss-mode-skin-energy-negative-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-sss-mode-skin-energy-negative-three.png" width="256" alt="Transpilation"> |
 
 ## Showcase `spatial-lit-sss-mode-skin-omni`
 
@@ -6477,8 +6508,9 @@ void fragment() {
 	ALBEDO = vec3(0.8, 0.7, 0.6);
 	ROUGHNESS = 0.4;
 	METALLIC = 0.1;
+	SSS_STRENGTH = 0.8;
 	SSS_TRANSMITTANCE_COLOR = vec4(1.0, 0.6, 0.4, 1.0);
-	SSS_TRANSMITTANCE_DEPTH = 0.5;
+	SSS_TRANSMITTANCE_DEPTH = 8.0;
 	SSS_TRANSMITTANCE_BOOST = 0.3;
 }
 ```
@@ -6499,8 +6531,9 @@ void fragment() {
 	ALBEDO = vec3(0.8, 0.7, 0.6);
 	ROUGHNESS = 0.4;
 	METALLIC = 0.1;
+	SSS_STRENGTH = 0.8;
 	SSS_TRANSMITTANCE_COLOR = vec4(1.0, 0.6, 0.4, 1.0);
-	SSS_TRANSMITTANCE_DEPTH = 0.5;
+	SSS_TRANSMITTANCE_DEPTH = 8.0;
 	SSS_TRANSMITTANCE_BOOST = 0.3;
 }
 ```
