@@ -43,8 +43,7 @@ export function setBestFitNormalsFill(fill: TableFill): void {
 }
 
 /**
- * Fills `renderer`'s table with the registered fill. Before the translator loads it fills nothing:
- * no surface reads the table then.
+ * Fills `renderer`'s table once; before the translator loads nothing reads it, so nothing fills.
  * @perFrame
  */
 export function fillBestFitNormalsTable(renderer: THREE.WebGLRenderer): void {
