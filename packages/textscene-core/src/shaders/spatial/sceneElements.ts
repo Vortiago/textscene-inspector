@@ -26,8 +26,14 @@ const FRAME_BUFFERS = [
   'lightmap_captures',
 ] as const;
 
-/** The Forward+ buffers held apart from a program's own rows: one texture a frame, one sampler. */
-export const FORWARD_BUFFERS_APART: BuffersApart = { frame: new Set(FRAME_BUFFERS) };
+/**
+ * The Forward+ buffers apart from a program's rows: the instance is the one `base_index` picks (`:353`).
+ */
+export const FORWARD_BUFFERS_APART: BuffersApart = {
+  frame: new Set(FRAME_BUFFERS),
+  textures: new Set(['transforms']),
+  uniformBlocks: new Map([['instances', 1]]),
+};
 
 const DATA = 'implementation_data_block.data';
 

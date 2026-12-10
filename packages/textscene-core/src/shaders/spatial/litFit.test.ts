@@ -50,8 +50,8 @@ describe('the lit colour pass of a spatial shader', () => {
     expect(uniformBlocksOf(program.vertex)).toBeLessThanOrEqual(MIN_UNIFORM_BLOCKS);
   });
 
-  it('leaves a material 9 of the 16 fragment units', () => {
-    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(9);
+  it('leaves a material 10 of the 16 fragment units', () => {
+    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(10);
   });
 });
 
@@ -66,8 +66,8 @@ describe('the lit colour pass of a render with every screen-space effect and vol
   });
   const program = generatedMaterialProgram(spatial.material);
 
-  it('leaves a material 2 of the 16 fragment units', () => {
-    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(2);
+  it('leaves a material 3 of the 16 fragment units', () => {
+    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(3);
   });
 });
 
@@ -78,8 +78,8 @@ describe('the lit colour pass of a lightmapped draw', () => {
     expect(program.fragment.match(/uniform sampler2DArray /g)).toHaveLength(4);
   });
 
-  it('leaves a material 7 of the 16 fragment units', () => {
-    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(7);
+  it('leaves a material 8 of the 16 fragment units', () => {
+    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(8);
   });
 });
 
@@ -102,8 +102,8 @@ describe('the lit colour pass of a draw paired with a projector and a soft shado
   });
   const program = generatedMaterialProgram(spatial.material);
 
-  it('leaves a material 7 of the 16 fragment units', () => {
-    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(7);
+  it('leaves a material 8 of the 16 fragment units', () => {
+    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(8);
   });
 });
 
@@ -117,6 +117,6 @@ describe('the lit colour pass of a render that shows decals', () => {
   const program = generatedMaterialProgram(spatial.material);
 
   it('reads both decal atlases, which a render with none leaves out', () => {
-    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(7);
+    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(8);
   });
 });

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { ShaderQuality } from './packedSpecialisation.js';
-import type { NodeFrame, UniformNode } from 'three/webgpu';
+import type { NodeFrame, TextureNode, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
 import { transpileSpatial } from './transpileSpatial.js';
 import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
-import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
+import { rowTextureHolding } from '../template/rowStore.js';
 import {
   hasDirectionalSoftShadowAngle,
   type DirectionalLight,
@@ -332,39 +332,46 @@ describe('beforeEachDraw', () => {
 });
 
 describe('the instance buffer of a transpiled spatial shader', () => {
-  /** The object update three's node handler runs on each fetch of the buffer before a draw. */
-  const drawn = (object: THREE.Object3D) => {
-    const { spatial } = written();
+  /** The words the draw of `object` binds, as three's node handler asks before the draw. */
+  const drawnFloats = (object: THREE.Object3D, spatial = written().spatial) => {
     object.updateMatrixWorld();
-    const rows = spatial.buffers.get('instances')!;
-    const fetch = (rows as unknown as { store: { node: { update: (frame: NodeFrame) => void } } }).store.node;
-    fetch.update({ renderId: 1, object } as unknown as NodeFrame);
-    return spatial;
+    const block = spatial.uniformBlocks.get('instances')!;
+    const words = block.node.wordsOf({ renderId: 1, object } as unknown as NodeFrame)!;
+    return new Float32Array(words.words.buffer);
   };
 
-  it('writes the transform of the object it is about to draw into the instance buffer', () => {
+  it('binds the transform of the object it is about to draw', () => {
     const object = new THREE.Mesh();
     object.position.set(4, 5, 6);
-    const image = drawn(object).buffers.get('instances')!.texture.image as { data: Uint32Array };
-    expect([...new Float32Array(image.data.buffer).slice(0, 12)]).toEqual([
-      1, 0, 0, 4, 0, 1, 0, 5, 0, 0, 1, 6,
-    ]);
+    expect([...drawnFloats(object).slice(0, 12)]).toEqual([1, 0, 0, 4, 0, 1, 0, 5, 0, 0, 1, 6]);
   });
 
-  it("writes an InstancedMesh's own transform, as Godot stores a MultiMesh's", () => {
+  it("binds an InstancedMesh's own transform, as Godot stores a MultiMesh's", () => {
     const instanced = new THREE.InstancedMesh(new THREE.BufferGeometry(), undefined, 2);
     instanced.position.set(4, 5, 6);
-    const image = drawn(instanced).buffers.get('instances')!.texture.image as { data: Uint32Array };
-    expect([...new Float32Array(image.data.buffer).slice(0, 4)]).toEqual([1, 0, 0, 4]);
+    expect([...drawnFloats(instanced).slice(0, 4)]).toEqual([1, 0, 0, 4]);
   });
 
   it.each([
     ['Points', new THREE.Points()],
     ['LineSegments', new THREE.LineSegments()],
-  ])("writes the instance of a %s, as Godot's point and line surfaces draw", (_type, object) => {
+  ])("binds the instance of a %s, as Godot's point and line surfaces draw", (_type, object) => {
     object.position.set(4, 5, 6);
-    const image = drawn(object).buffers.get('instances')!.texture.image as { data: Uint32Array };
-    expect([...new Float32Array(image.data.buffer).slice(0, 4)]).toEqual([1, 0, 0, 4]);
+    expect([...drawnFloats(object).slice(0, 4)]).toEqual([1, 0, 0, 4]);
+  });
+
+  it('binds each object its own words, so a draw between two of one program uploads nothing', () => {
+    const { spatial } = written();
+    const block = spatial.uniformBlocks.get('instances')!;
+    const [first, second] = [new THREE.Mesh(), new THREE.Mesh()];
+    second.position.x = 1;
+    const wordsOf = (object: THREE.Object3D) =>
+      block.node.wordsOf({ renderId: 1, object } as unknown as NodeFrame)!;
+    const firstWords = wordsOf(first);
+    const version = firstWords.version;
+    wordsOf(second);
+    expect(wordsOf(first)).toBe(firstWords);
+    expect(firstWords.version).toBe(version);
   });
 });
 
@@ -603,7 +610,6 @@ describe('the MultiMesh rows of a transpiled spatial shader', () => {
   const ROWS = new Uint32Array(
     new Float32Array([1, 0, 0, 4, 0, 1, 0, 5, 0, 0, 1, 6, 0.5, 0.5, 0.5, 1]).buffer
   );
-  const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
   const VERTEX_COLOUR = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = COLOR.rgb;\n}\n';
 
   it('folds the format into the MultiMesh bits of sc_packed_1', () => {
@@ -611,15 +617,14 @@ describe('the MultiMesh rows of a transpiled spatial shader', () => {
     expect(spatial.specialisations.get('pso_sc_packed_1')!.value).toBe(0b101);
   });
 
-  it('writes the rows of the drawn object into the transforms buffer', () => {
-    const spatial = transpileSpatial(VERTEX_COLOUR, { multiMesh: COLOURED, multiMeshRows: () => ROWS });
+  it("points the draw's transforms buffer at its MultiMesh's own rows", () => {
+    const rows = rowTextureHolding(ROWS, undefined);
+    const spatial = transpileSpatial(VERTEX_COLOUR, { multiMesh: COLOURED, multiMeshRows: () => rows });
     const transforms = spatial.buffers.get('transforms')!;
-    const fetch = (transforms as unknown as { store: { node: { update: (frame: NodeFrame) => void } } }).store
-      .node;
+    const fetch = (transforms as unknown as { store: { node: TextureNode & { update(f: NodeFrame): void } } })
+      .store.node;
     const object = new THREE.InstancedMesh(new THREE.BufferGeometry(), undefined, 1);
     fetch.update({ renderId: 1, object } as unknown as NodeFrame);
-    const { data } = transforms.texture.image as { data: Uint32Array };
-    const rowStarts = Array.from({ length: data.length / ROW_WORDS }, (_, row) => row * ROW_WORDS);
-    expect(rowStarts.some((start) => ROWS.every((word, index) => data[start + index] === word))).toBe(true);
+    expect(fetch.value).toBe(rows);
   });
 });

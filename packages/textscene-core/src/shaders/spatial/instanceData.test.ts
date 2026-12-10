@@ -1,9 +1,18 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { instanceWords, transposed3x4 } from './instanceData.js';
+import { BlockWords } from '../uniforms/uniformBlock.js';
+import { transposed3x4, writeInstanceWords, type DrawnInstance } from './instanceData.js';
 import { lightmapGi } from './lightmaps.js';
 
 const floatsOf = (words: Uint32Array) => new Float32Array(words.buffer);
+
+/** `InstanceData` is 176 bytes (`render_forward_clustered.h:328-338`): 11 slots of a uniform block. */
+const INSTANCE_SLOTS = 11;
+
+const instanceWords = (drawn: DrawnInstance, block = new BlockWords(INSTANCE_SLOTS)) => {
+  writeInstanceWords(block, drawn);
+  return block.words;
+};
 
 const moved = () =>
   new THREE.Matrix4().compose(new THREE.Vector3(1, 2, 3), new THREE.Quaternion(), new THREE.Vector3(2, 2, 2));
@@ -14,7 +23,7 @@ describe('transposed3x4', () => {
   });
 });
 
-describe('instanceWords', () => {
+describe('writeInstanceWords', () => {
   it('writes the transform twice, as this frame and the last, and a surface box of size 1', () => {
     const floats = floatsOf(instanceWords({ world: moved(), layers: 1 }));
     expect([...floats.slice(0, 12)]).toEqual([...floats.slice(28, 40)]);
@@ -58,5 +67,13 @@ describe('instanceWords', () => {
     expect(
       instanceWords({ world: new THREE.Matrix4().makeScale(1, 0.95, 1), layers: 1 })[24]! & (1 << 4)
     ).toBe(0);
+  });
+
+  it("writes over every word a last draw's instance left", () => {
+    const block = new BlockWords(INSTANCE_SLOTS);
+    block.words.fill(0xdeadbeef);
+    expect([...instanceWords({ world: moved(), layers: 1 }, block)]).toEqual([
+      ...instanceWords({ world: moved(), layers: 1 }),
+    ]);
   });
 });

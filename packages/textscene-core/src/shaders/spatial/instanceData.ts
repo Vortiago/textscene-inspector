@@ -1,10 +1,7 @@
 import type * as THREE from 'three';
 import { byteOf } from '../../godot/project/image.js';
 import { NO_GI, type InstanceGi } from './lightmaps.js';
-import {
-  INSTANCE_DATA_WORDS,
-  INSTANCE_FLAGS_NON_UNIFORM_SCALE,
-} from '../../godot/rendering/forwardClustered.js';
+import { INSTANCE_FLAGS_NON_UNIFORM_SCALE } from '../../godot/rendering/forwardClustered.js';
 
 /** `INSTANCE_FLAGS_FADE_SHIFT`: the fade alpha's byte, 255 for an instance that does not fade. */
 const FADE_SHIFT = 24;
@@ -20,30 +17,44 @@ export interface DrawnInstance {
   readonly fade?: number;
 }
 
+const UNIT_AABB_SIZE = [1, 1, 1, 0];
+
+/** Words and the floats over the same bytes, as a uniform block's `BlockWords` holds them. */
+export interface InstanceWords {
+  readonly words: Uint32Array;
+  readonly floats: Float32Array;
+}
+
 /**
- * An uncompressed surface (`render_forward_clustered.cpp:820-850`).
+ * Writes an uncompressed surface's instance into `target` (`render_forward_clustered.cpp:820-850`).
  * @perFrame
  */
-export function instanceWords({
-  world,
-  layers,
-  instanceUniforms = -1,
-  gi = NO_GI,
-  fade = 1,
-}: DrawnInstance): Uint32Array {
-  const words = new Uint32Array(INSTANCE_DATA_WORDS);
-  const floats = new Float32Array(words.buffer);
-  const transform = transposed3x4(world);
-  floats.set(transform, 0);
+export function writeInstanceWords(
+  { words, floats }: InstanceWords,
+  { world, layers, instanceUniforms = -1, gi = NO_GI, fade = 1 }: DrawnInstance
+): void {
+  writeTransposed3x4(floats, 0, world);
   // The surface's AABB of an uncompressed surface: position 0, size 1, and a uv scale of 0.
-  floats.set([1, 1, 1, 0], 16);
+  floats.fill(0, 12, 16).set(UNIT_AABB_SIZE, 16);
+  floats.fill(0, 20, 24);
   words[24] = (instanceFlags(world, fade) | gi.flags) >>> 0;
   words[25] = instanceUniforms >>> 0;
   words[26] = gi.offset;
   words[27] = layers;
-  floats.set(transform, 28);
+  writeTransposed3x4(floats, 28, world);
   floats.set(gi.lightmapUvScale, 40);
-  return words;
+}
+
+/** @perFrame */
+function writeTransposed3x4(floats: Float32Array, offset: number, matrix: THREE.Matrix4): void {
+  const e = matrix.elements;
+  for (let row = 0; row < 3; row++) {
+    const at = offset + row * 4;
+    floats[at] = e[row]!;
+    floats[at + 1] = e[4 + row]!;
+    floats[at + 2] = e[8 + row]!;
+    floats[at + 3] = e[12 + row]!;
+  }
 }
 
 /**

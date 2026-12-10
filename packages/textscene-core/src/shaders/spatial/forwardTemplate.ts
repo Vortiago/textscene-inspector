@@ -1,5 +1,9 @@
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../godot/scene/visualLayers.js';
 import type * as THREE from 'three';
+import type { NodeFrame } from 'three/webgpu';
+import { perObject } from '@textscene/utils/perObject';
+import { BlockWords } from '../uniforms/uniformBlock.js';
+import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
 import type { ProgramResources } from '../template/emitTemplate.js';
 import { glClipPosition, vulkanFragCoord, vulkanPointCoord } from '../template/vulkanStage.js';
 import { TreeMemo } from '../template/treeMemo.js';
@@ -8,7 +12,7 @@ import { dfgTextureNode } from './dfgTexture.js';
 import { readDirectionalShadowAtlas } from './directionalLights.js';
 import { readPositionalShadowAtlas } from './positionalShadows.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
-import { instanceWords } from './instanceData.js';
+import { writeInstanceWords, type DrawnInstance } from './instanceData.js';
 import { multiMeshBits, PACKED_1 } from './multiMesh.js';
 import { NO_GI, prepareLightmapTextures } from './lightmaps.js';
 import { instanceUniformsLocationOf } from '../uniforms/instanceSlots.js';
@@ -71,17 +75,19 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     const instanceLayers = options.instanceLayers ?? (() => GODOT_DEFAULT_VISUAL_LAYERS);
     const instanceGi = options.instanceGi ?? (() => NO_GI);
     const instanceFade = options.instanceFade ?? (() => 1);
-    resources.buffers.byName.get('instances')?.writeEachDraw(
-      /** @perFrame */ (object, frame) =>
-        instanceWords({
+    const instances = resources.buffers.uniformBlocksByName.get('instances');
+    if (instances)
+      readEachDrawnInstance(
+        instances,
+        /** @perFrame */ (object, frame) => ({
           world: object.matrixWorld,
           layers: instanceLayers(object),
           instanceUniforms: instanceUniformsLocationOf(object),
           gi: instanceGi(spatialDrawOf(frame)),
           fade: instanceFade(object),
         })
-    );
-    if (options.multiMeshRows) writeEachDrawnRows(resources, options.multiMeshRows);
+      );
+    if (options.multiMeshRows) readEachDrawnRows(resources, options.multiMeshRows);
   },
   frameColour: ({ stages }) => stages.fragment(),
   bindings: {
@@ -91,19 +97,40 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
 };
 
 /**
- * Writes each draw's MultiMesh `transforms` buffer (`mesh_storage.cpp:1543-1598`) when it changes.
+ * Binds each object's instance words in a block of its own, uploaded only when they change.
  * @notPerFrame a surface binds its draws once
  */
-function writeEachDrawnRows(
-  resources: ProgramResources,
-  rowsOf: (object: THREE.Object3D) => Uint32Array | null
+function readEachDrawnInstance(
+  block: UniformBufferBlock,
+  instanceOf: (object: THREE.Object3D, frame: NodeFrame) => DrawnInstance
 ): void {
-  let written: Uint32Array | null = null;
-  resources.buffers.byName.get('transforms')?.writeEachDraw(
-    /** @perFrame */ (object) => {
-      const rows = rowsOf(object);
-      if (!rows || rows === written) return null;
-      return (written = rows);
+  const slots = block.node.slots;
+  const drawnWords = new BlockWords(slots);
+  const wordsOf = perObject((_object: THREE.Object3D) => new BlockWords(slots));
+  block.readEachDraw(
+    /** @perFrame */ (frame) => {
+      const object = frame.object!;
+      writeInstanceWords(drawnWords, instanceOf(object, frame));
+      const words = wordsOf(object);
+      if (!sameWords(words.words, drawnWords.words)) words.write(drawnWords.words);
+      return words;
     }
   );
+}
+
+/** @perFrame */
+function sameWords(held: Uint32Array, drawn: Uint32Array): boolean {
+  for (let index = 0; index < drawn.length; index++) if (held[index] !== drawn[index]) return false;
+  return true;
+}
+
+/**
+ * Points each draw at its MultiMesh's own `transforms` rows (`mesh_storage.cpp:1543-1598`).
+ * @notPerFrame a surface binds its draws once
+ */
+function readEachDrawnRows(
+  resources: ProgramResources,
+  rowsOf: (object: THREE.Object3D) => THREE.DataTexture | null
+): void {
+  resources.buffers.byName.get('transforms')?.readEachDraw(/** @perFrame */ (frame) => rowsOf(frame.object!));
 }

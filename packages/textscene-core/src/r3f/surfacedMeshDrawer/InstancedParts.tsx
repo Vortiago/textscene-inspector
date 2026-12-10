@@ -20,7 +20,7 @@ import {
 import { drawnUserData } from '../instanceUniforms/drawnUserData';
 import type { InstancesBounds, MeshInstances } from './meshInstances';
 import type { MeshPart } from './SurfacedMeshDrawer';
-import { setMultiMeshRows } from '../materials/multiMeshRows';
+import { releaseMultiMeshRows, setMultiMeshRows } from '../materials/multiMeshRows';
 import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 
 interface InstancedPartsProps {
@@ -58,6 +58,7 @@ function InstancedPart({ part, instances, owner }: { part: MeshPart } & Omit<Ins
     instances.write(geometry);
     setMultiMeshRows(geometry, instances.multiMesh.rows());
   }, [instances, geometry]);
+  useLayoutEffect(() => () => releaseMultiMeshRows(geometry), [geometry]);
   const instanceUniforms = useInstanceUniformsOrNull();
   const { boundsOver } = instances;
   const bounds = useMemo(() => boundsOver(source), [boundsOver, source]);
