@@ -7,6 +7,7 @@ import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import { disposeSpatial, transpileSpatial, type SpatialOptions } from './transpileSpatial.js';
 import { GlobalShaderUniforms } from '../uniforms/globalShaderUniforms.js';
 import { readsLight } from '../pipeline/unlitMaterials.js';
+import { separateSpecularDrawOf } from '../pipeline/separateSpecularDraws.js';
 import { MODE_TABLES } from '../template/modeTables.generated.js';
 import {
   SOFT_LOW_PENUMBRA_SAMPLES,
@@ -60,6 +61,26 @@ describe('transpileSpatial', () => {
   it("refuses a render mode the port does not draw yet, at the user's line", () => {
     const source = 'shader_type spatial;\nrender_mode particle_trails;\nvoid fragment() {}\n';
     expect(errorOf(source)).toMatchObject({ owner: '#1831', position: { file: 'user.gdshader', line: 2 } });
+  });
+
+  it('lights a sss_mode_skin surface through the skin transmittance profile', () => {
+    const transmits =
+      'void fragment() { SSS_STRENGTH = 0.0; SSS_TRANSMITTANCE_COLOR = vec4(1.0); SSS_TRANSMITTANCE_DEPTH = 0.5; }\n';
+    const skin = program(`shader_type spatial;\nrender_mode sss_mode_skin;\n${transmits}`);
+
+    expect(skin.fragment).not.toBe(program(`shader_type spatial;\n${transmits}`).fragment);
+  });
+
+  it('gives a sss_mode_skin surface its own separate specular, which signs the skin strength', () => {
+    const scatters = 'void fragment() { SSS_STRENGTH = 0.5; }\n';
+    const separateOf = (source: string) => {
+      const { material } = transpileSpatial(source);
+      return generatedMaterialProgram(separateSpecularDrawOf(material)!.material).fragment;
+    };
+
+    expect(separateOf(`shader_type spatial;\nrender_mode sss_mode_skin;\n${scatters}`)).not.toBe(
+      separateOf(`shader_type spatial;\n${scatters}`)
+    );
   });
 
   it('lights every surface at its vertices in a project that forces vertex shading', () => {

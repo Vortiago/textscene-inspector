@@ -1242,6 +1242,12 @@ const SPATIAL_CHAPTER = {
       tsl: "the template's vertex light loop and `scene_forward_vertex_lights_inc.glsl`",
     },
     {
+      heading: 'Skin subsurface scattering: `sss_mode_skin`',
+      rows: (row) => row.id === 'spatial render_mode sss_mode_skin',
+      what: "`sss_mode_skin` defines `SSS_MODE_SKIN` (`scene_shader_forward_clustered.cpp:869`). The light function then weights the transmittance with Godot's six-Gaussian skin profile in place of one falloff (`scene_forward_lights_inc.glsl:138-150`), and the profile tints the light, so `SSS_TRANSMITTANCE_COLOR` gives only its alpha. The separate specular pass stores `SSS_STRENGTH` negated (`scene_forward_clustered.glsl:2964-2966`), and the screen-space scattering then blurs that surface with the skin kernel (`subsurface_scattering.glsl:169-175`). On gl_compatibility the mode changes nothing, as Godot's GLES3 scene shader reads no `SSS_MODE_SKIN`.",
+      tsl: "the template's light function and separate specular pass with `SSS_MODE_SKIN`, and the scattering's skin kernel",
+    },
+    {
       heading: 'The ambient light modes: `specular_occlusion_disabled` and `shadow_to_opacity`',
       rows: (row) =>
         ['spatial render_mode specular_occlusion_disabled', 'spatial render_mode shadow_to_opacity'].includes(
