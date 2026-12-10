@@ -8,7 +8,7 @@ import { TscnParser } from '../../parser/TscnParser';
 import type { TscnScene } from '../../parser/types';
 import { liveTreeOf } from '../liveSceneTree';
 import { contextOver, runPass } from '../liveSceneTree.testkit';
-import { canvasItemPass, type CanvasItemPassResult } from './canvasItemPass';
+import { CHAIN_START, canvasItemPass, isCanvasItemCulled, type CanvasItemPassResult } from './canvasItemPass';
 import '../nodes/index';
 import '../controls/index';
 
@@ -80,6 +80,42 @@ modulate = Color(1, 1, 1, 0.005)
 modulate = Color(1, 1, 1, 2)
 `);
     expect(culled['Root/Lifted']).toBe(true);
+  });
+
+  it('compares the alpha product in float, as a Color holds it', () => {
+    const culled = culledByPath(`[node name="Root" type="Node2D"]
+
+[node name="JustUnder" type="Polygon2D" parent="."]
+modulate = Color(1, 1, 1, 0.00699999999)
+`);
+    expect(culled['Root/JustUnder']).toBe(false);
+  });
+
+  it('decides a y-sorted descendant on its own product, past a culled y-sorting item above it', () => {
+    const culled = culledByPath(`[node name="Root" type="Node2D"]
+y_sort_enabled = true
+
+[node name="Faint" type="Node2D" parent="."]
+y_sort_enabled = true
+modulate = Color(1, 1, 1, 0.005)
+
+[node name="Lifted" type="Polygon2D" parent="Faint"]
+modulate = Color(1, 1, 1, 2)
+`);
+    expect(culled['Root/Faint/Lifted']).toBe(false);
+  });
+
+  it('culls every descendant of a culled item that starts a y-sort', () => {
+    const culled = culledByPath(`[node name="Root" type="Node2D"]
+
+[node name="Faint" type="Node2D" parent="."]
+y_sort_enabled = true
+modulate = Color(1, 1, 1, 0.005)
+
+[node name="Lifted" type="Polygon2D" parent="Faint"]
+modulate = Color(1, 1, 1, 2)
+`);
+    expect(culled['Root/Faint/Lifted']).toBe(true);
   });
 
   it('starts a top_level item uncut, as its chain starts at the canvas', () => {
@@ -394,5 +430,22 @@ top_level = true
 `)
     );
     expect(resultAt(results, 'Owner/Detached').inherited.clipOwner).toBeNull();
+  });
+});
+
+describe('isCanvasItemCulled', () => {
+  const alpha = (a: number) => ({ r: 1, g: 1, b: 1, a });
+
+  it('culls an alpha under 0.007 at a chain start and keeps 0.007', () => {
+    expect(isCanvasItemCulled(CHAIN_START, alpha(0.006))).toBe(true);
+    expect(isCanvasItemCulled(CHAIN_START, alpha(0.007))).toBe(false);
+  });
+
+  it('culls any item below a culled one, whatever its own alpha', () => {
+    expect(isCanvasItemCulled({ ...CHAIN_START, isCulled: true }, alpha(1))).toBe(true);
+  });
+
+  it('culls a NaN alpha nowhere, as a float compare with NaN is false', () => {
+    expect(isCanvasItemCulled(CHAIN_START, alpha(NaN))).toBe(false);
   });
 });

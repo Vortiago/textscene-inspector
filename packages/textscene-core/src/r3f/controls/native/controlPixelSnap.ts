@@ -61,7 +61,7 @@ export function controlInternalTransform({
   pivot,
 }: ControlDrawTransform): Transform2DColumns {
   const turned = transform2DFromParts(rotation, scale, 0, pivot);
-  const shift = transform2DBasisXform(turned, { x: 0 - pivot.x, y: 0 - pivot.y });
+  const shift = transform2DBasisXform(turned, { x: 0 - f(pivot.x), y: 0 - f(pivot.y) });
   return { ...turned, tx: f(turned.tx + shift.x), ty: f(turned.ty + shift.y) };
 }
 

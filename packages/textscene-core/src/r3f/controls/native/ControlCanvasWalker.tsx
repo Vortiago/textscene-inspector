@@ -432,7 +432,7 @@ function ControlItemGroup({
         <CanvasParentProvider value={handedDown}>
           <OwnCanvasModulateProvider value={state.tint.canvasModulate}>
             {hasOwnTransform ? (
-              // A composing group, not a fixed `matrix`: updateWorldMatrix skips a group that never updates.
+              // Composed in float from its parts, as `_get_internal_transform` is (control.cpp:720-725).
               <Node2DGroup {...internalTransform} renderOrder={renderOrder}>
                 {content}
               </Node2DGroup>

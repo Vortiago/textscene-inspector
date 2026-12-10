@@ -131,6 +131,11 @@ describe('rect2FromCornersInto', () => {
     expect(rect2Intersects(item, { x: 0, y: -858, w: 600, h: 100 })).toBe(false);
   });
 
+  it('gives a NaN corner a rect that meets nothing', () => {
+    const rect = rect2FromCornersInto({ x: 0, y: 0, w: 0, h: 0 }, NaN, 0, 10, 10);
+    expect(rect2Intersects(rect, { x: -100, y: -100, w: 200, h: 200 })).toBe(false);
+  });
+
   it('gives an empty box an inverted rect', () => {
     const rect = rect2FromCornersInto({ x: 0, y: 0, w: 0, h: 0 }, Infinity, Infinity, -Infinity, -Infinity);
     expect(rect).toEqual({ x: Infinity, y: Infinity, w: -Infinity, h: -Infinity });

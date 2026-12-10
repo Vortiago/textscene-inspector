@@ -23,6 +23,7 @@ import { clipsChildren } from '../canvasPaintOrder';
 import { isCanvasLayerType } from '../canvasItemClass';
 import { isShownCanvasNode } from '../canvasScopes';
 import { CANVAS_ITEM_CULL_ALPHA } from '../../godot/rendering/canvasCull';
+import { storedReal } from '../../godot/math/real';
 
 /** What a canvas item hands its children. */
 export interface InheritedCanvasItemState {
@@ -39,8 +40,12 @@ export interface InheritedCanvasItemState {
    * the chain, or null. A chain start draws outside every owner's group.
    */
   readonly clipOwner: string | null;
-  /** Whether Godot's cull skips the item and its subtree. */
+  /** The alpha of `modulate` as Godot's float `Color` multiplies it, which the cull compares. */
+  readonly cullAlpha: number;
+  /** Whether Godot's cull skips the children of this item. */
   readonly isCulled: boolean;
+  /** Whether this item y-sorts, so that its children are flattened into its sort. */
+  readonly sortsY: boolean;
 }
 
 export interface CanvasItemPassResult {
@@ -76,7 +81,9 @@ export const CHAIN_START: InheritedCanvasItemState = {
   material: NO_PARENT_MATERIAL,
   sampler: ROOT_TEXTURE_SAMPLER,
   clipOwner: null,
+  cullAlpha: 1,
   isCulled: false,
+  sortsY: false,
 };
 
 /** The parent canvas item a child of a visited node links to. */
@@ -160,7 +167,7 @@ export function handedDownState(
 ): InheritedCanvasItemState {
   return {
     ...linkState(fields, scope, above),
-    isCulled: isCanvasItemCulled(above, fields.modulate),
+    ...handedDownCull(above, fields),
     // `renderer_canvas_cull.cpp:430-434`.
     zFinal: accumulateCanvasItemZ(above.zFinal, fields),
     // A clipping item culls its children inside its own group (`renderer_canvas_cull.cpp:471-484`).
@@ -168,12 +175,29 @@ export function handedDownState(
   };
 }
 
+/** The cull state of one link. */
+type CullState = Pick<InheritedCanvasItemState, 'cullAlpha' | 'isCulled' | 'sortsY'>;
+
 /** Whether the cull skips an item with `modulate` below `above` (`renderer_canvas_cull.cpp:326-330`). */
-export function isCanvasItemCulled(
-  above: Pick<InheritedCanvasItemState, 'modulate' | 'isCulled'>,
-  modulate: Rgba
-): boolean {
-  return above.isCulled || above.modulate.a * modulate.a < CANVAS_ITEM_CULL_ALPHA;
+export function isCanvasItemCulled(above: CullState, modulate: Rgba): boolean {
+  return above.isCulled || cullAlphaOf(above, modulate) < CANVAS_ITEM_CULL_ALPHA;
+}
+
+/** The cull an item hands down: a y-sort culls each flattened child alone (renderer_canvas_cull.cpp:110). */
+export function handedDownCull(
+  above: CullState,
+  fields: Pick<CanvasItemNodeFields, 'modulate' | 'ySortEnabled'>
+): CullState {
+  const isFlattenedSort = above.sortsY && fields.ySortEnabled;
+  return {
+    cullAlpha: cullAlphaOf(above, fields.modulate),
+    isCulled: isFlattenedSort ? above.isCulled : isCanvasItemCulled(above, fields.modulate),
+    sortsY: fields.ySortEnabled,
+  };
+}
+
+function cullAlphaOf(above: CullState, modulate: Rgba): number {
+  return storedReal(above.cullAlpha * storedReal(modulate.a));
 }
 
 /** The state one link hands down apart from z and transform, which each fold keeps its own way. */

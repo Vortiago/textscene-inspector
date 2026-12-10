@@ -449,6 +449,10 @@
     "drawCalls": 2,
     "sceneRenders": 0,
     "steps": {
+      "Canvas records": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 1,
         "runs": 1
@@ -553,6 +557,10 @@
     "drawCalls": 8,
     "sceneRenders": 0,
     "steps": {
+      "Canvas records": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 7,
         "runs": 1
@@ -571,6 +579,10 @@
     "drawCalls": 8,
     "sceneRenders": 0,
     "steps": {
+      "Canvas records": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 7,
         "runs": 1
@@ -610,6 +622,10 @@
   "canvas-group-nested-translated": {
     "drawCalls": 5,
     "steps": {
+      "Canvas records": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 1,
         "runs": 1
@@ -631,6 +647,10 @@
   "clip-children-and-draw-translated": {
     "drawCalls": 5,
     "steps": {
+      "Canvas records": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 1,
         "runs": 2
@@ -676,6 +696,10 @@
     "sceneRenders": 0,
     "steps": {
       "2D lights": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Canvas records": {
         "drawCalls": 0,
         "runs": 1
       },

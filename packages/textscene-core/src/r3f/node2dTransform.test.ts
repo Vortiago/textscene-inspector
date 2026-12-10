@@ -5,6 +5,7 @@ import {
   node2DLocalTransform,
   node2dGroupProps,
   node2dGroupMatrix,
+  node2dPartsMatrixInto,
   threeMatrixFromTransform2D,
   transform2DFromThreeMatrix,
   transform2DWithin,
@@ -17,6 +18,7 @@ import {
   transform2DFromParts,
 } from '../godot/math/transform2d.js';
 import { markCanvasFrame } from './canvasFrame';
+import { storedReal } from '../godot/math/real';
 
 /** The local transform of a Node2D at rotation 0: `-sin(0)` leaves -0 in `c`, as in Godot. */
 const UNROTATED = { ...TRANSFORM2D_IDENTITY, c: -0 };
@@ -264,5 +266,30 @@ describe('writeGodotPointAsThree', () => {
     const out = new Float32Array(3);
     writeGodotPointAsThree(out, 0, 5, 0);
     expect(Object.is(out[1], 0)).toBe(true);
+  });
+});
+
+describe('node2dPartsMatrixInto', () => {
+  // Godot 4.6.3: Transform2D(0.5, Vector2(2, 3), 0.25, Vector2(1.1, 2.2)), in three space.
+  const [xx, xy, yx, yy, tx, ty] = [
+    storedReal(1.755165100098),
+    storedReal(0.958851099014),
+    storedReal(-2.044916391373),
+    storedReal(2.195066452026),
+    storedReal(1.100000023842),
+    storedReal(2.200000047684),
+  ];
+
+  it('writes the float Transform2D of three-space parts into out, conjugated to three space', () => {
+    const out = new THREE.Matrix4();
+    const built = node2dPartsMatrixInto(out, { x: 1.1, y: -2.2, z: 3 }, -0.5, { x: 2, y: 3 }, 0.25);
+    expect(built).toBe(out);
+    expect([out.elements[0], out.elements[1], out.elements[4], out.elements[5]]).toEqual([xx, -xy, -yx, yy]);
+    expect([out.elements[12], out.elements[13], out.elements[14]]).toEqual([tx, -ty, 3]);
+  });
+
+  it('carries a NaN rotation into the basis and keeps the origin', () => {
+    const out = node2dPartsMatrixInto(new THREE.Matrix4(), { x: 3, y: -4, z: 0 }, NaN, { x: 1, y: 1 }, 0);
+    expect([out.elements[0], out.elements[12], out.elements[13]]).toEqual([NaN, 3, -4]);
   });
 });

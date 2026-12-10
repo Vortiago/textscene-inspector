@@ -21,6 +21,10 @@ import { type CanvasItemTextureSampler } from '../../../r3f/canvasItemTextureSam
 const STRAIGHT: Curve2DSampler = tessellateCurve2D(
   decodedCurve(CURVE_2D, { _data: '{"points": PackedVector2Array(0,0,0,0,0,0, 0,0,0,0,100,0)}' })
 );
+// Straight downward curve (0,0) → (0,100), tangent angle π/2.
+const DOWNWARD: Curve2DSampler = tessellateCurve2D(
+  decodedCurve(CURVE_2D, { _data: '{"points": PackedVector2Array(0,0,0,0,0,0, 0,0,0,0,0,100)}' })
+);
 const PATH = 'Path';
 const FOLLOW_PATH = 'Path/MyFollow';
 
@@ -98,6 +102,14 @@ describe('<PathFollow2D>', () => {
   it('keeps its authored skew on the curve, which _update_transform leaves alone', async () => {
     const group = namedGroup(await render(STRAIGHT, { progress: '50', skew: '0.3' }));
     expect((group as THREE.Object3D & { skew: number }).skew).toBeCloseTo(0.3, 6);
+  });
+
+  it('keeps its authored rotation and adds the offsets on the axes when it does not rotate', async () => {
+    const props = { progress: '50', rotates: 'false', rotation: '0.5', h_offset: '10', v_offset: '4' };
+    const group = namedGroup(await render(DOWNWARD, props))!;
+    expect(group.position.x).toBeCloseTo(10, 3);
+    expect(group.position.y).toBeCloseTo(-54, 3);
+    expect(group.rotation.z).toBeCloseTo(-0.5, 6);
   });
 
   it('falls back to the authored Node2D transform when no curve is in scope', async () => {

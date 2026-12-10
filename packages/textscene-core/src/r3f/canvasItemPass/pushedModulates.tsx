@@ -4,7 +4,7 @@ import type { Rgba } from '../../godot/math/math';
 import { multiplyModulate } from '../canvasItemModulate';
 import {
   CHAIN_START,
-  isCanvasItemCulled,
+  handedDownCull,
   type CanvasItemPassResult,
   type InheritedCanvasItemState,
 } from './canvasItemPass';
@@ -82,12 +82,11 @@ export function withPushedModulates(
     at = item.parent;
   }
   if (!paths.some((at) => pushed.has(at))) return inherited;
-  const { modulate, isCulled } = chain.reduceRight<Pick<InheritedCanvasItemState, 'modulate' | 'isCulled'>>(
-    (above, item, index) => {
-      const own = pushed.get(paths[index]!) ?? item.fields.modulate;
-      return { modulate: multiplyModulate(above.modulate, own), isCulled: isCanvasItemCulled(above, own) };
-    },
-    CHAIN_START
-  );
-  return { ...inherited, modulate, isCulled };
+  type Folded = Pick<InheritedCanvasItemState, 'modulate' | 'cullAlpha' | 'isCulled' | 'sortsY'>;
+  const folded = chain.reduceRight<Folded>((above, item, index) => {
+    const own = pushed.get(paths[index]!) ?? item.fields.modulate;
+    const cull = handedDownCull(above, { modulate: own, ySortEnabled: item.fields.ySortEnabled });
+    return { modulate: multiplyModulate(above.modulate, own), ...cull };
+  }, CHAIN_START);
+  return { ...inherited, ...folded };
 }

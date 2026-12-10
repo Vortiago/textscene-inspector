@@ -2,6 +2,7 @@ import { createContext, createElement, useContext, useLayoutEffect, type ReactNo
 import type * as THREE from 'three';
 import { withScenePose } from '../sceneRenderCamera';
 import { withWorldFrame } from '../worldMatrixFrame';
+import { withFrameStep } from '../frameProfile/frameProfile';
 
 /** The steps one canvas runs for one frame. Each canvas holds one, and its steps register in it. */
 export interface CanvasFrameSteps {
@@ -40,6 +41,9 @@ let begun = 0;
 /** Written only by `runCanvasFrame` and `after`: the steps left to end, so a step never begun never ends. */
 let toEnd = 0;
 
+/** Written only by `runCanvasFrame`: the renderer of the running frame, whose profile times the records. */
+let frameRenderer: THREE.WebGLRenderer | null = null;
+
 /** @perFrame */
 const run = (step: () => void) => step();
 
@@ -47,8 +51,20 @@ const run = (step: () => void) => step();
  * Runs the shadow samplers, the light pass, the record writes, then draws (`renderer_viewport.cpp:688`).
  * @perFrame
  */
-export function runCanvasFrame(steps: CanvasFrameSteps, scene: THREE.Scene, drawItems: () => void): void {
-  const hasHeldPose = withWorldFrame(scene, runSteps, steps);
+export function runCanvasFrame(
+  renderer: THREE.WebGLRenderer,
+  steps: CanvasFrameSteps,
+  scene: THREE.Scene,
+  drawItems: () => void
+): void {
+  const outerRenderer = frameRenderer;
+  frameRenderer = renderer;
+  let hasHeldPose: boolean;
+  try {
+    hasHeldPose = withWorldFrame(scene, runSteps, steps);
+  } finally {
+    frameRenderer = outerRenderer;
+  }
   const outerBegun = begun;
   begun = 0;
   try {
@@ -87,6 +103,11 @@ function runSteps(steps: CanvasFrameSteps, scene: THREE.Object3D): boolean {
 
 /** @perFrame */
 function writeRecords(writers: Set<() => void>): void {
+  withFrameStep(frameRenderer!, 'Canvas records', writeEach, writers);
+}
+
+/** @perFrame */
+function writeEach(writers: Set<() => void>): void {
   writers.forEach(run);
 }
 
