@@ -17,6 +17,17 @@ describe('comparedTextureOf', () => {
     expect([flip.value, flip.updateType]).toEqual([false, 'none']);
   });
 
+  it('compares at level 0, as a loop of compares in D3D unrolls for the derivatives of an implicit level', () => {
+    const template = texture(new DataTexture(new Uint8Array(4), 1, 1)) as unknown as TextureNode;
+    const twin = comparedTextureOf(template);
+
+    const glsl = generatedFragmentShader(
+      vec4(twin.sample(vec2(0.25, 0.75)).compare(float(0.5) as never) as never) as unknown as Node
+    );
+
+    expect(glsl).toMatch(/textureLod\( \w+, vec3\( .+, 0\.5 \), 0\.0 \)/);
+  });
+
   it('reads at the UV the shader gives, with no texture matrix three updates each draw', () => {
     const template = texture(new DataTexture(new Uint8Array(4), 1, 1)) as unknown as TextureNode;
 
