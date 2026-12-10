@@ -203,6 +203,8 @@ export class AnimatedTexturePlayer {
 
   release(): void {
     this.resetRenderer();
+    this.views.clearPixels();
+    this.atlasViews.clearPixels();
     this.state = null;
     this.nextFrame = 0;
     this.shown = this.copied = texture2DPlaceholder();

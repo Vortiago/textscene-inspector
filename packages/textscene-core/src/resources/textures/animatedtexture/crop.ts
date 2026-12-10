@@ -117,7 +117,7 @@ export class AnimatedTextureCrop {
     this.pins.clear();
     this.sheet = undefined;
     this.result = null;
-    this.views.proxy.keepSizeOnly();
+    this.views.clearPixels();
     for (const { release } of this.watched.values()) release();
   }
 }

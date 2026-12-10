@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { loadedValue } from '../../reading/reading.testkit';
 import { handleOf } from '../../../r3f/sharedTexture';
+import { AtlasHolders } from '../../../r3f/textureAtlas/atlasHolders';
 import { readableTextures } from '../../../r3f/textureAtlas/godotImage';
 import { TEXTURE_2D } from '../texture2d/kind';
 import { godotTextureFilterState } from '../godotTextureFilter';
@@ -216,4 +217,26 @@ it('publishes a crop and whole-sheet sampler together across a tiled upload and 
   releaseBase();
   for (const view of [diffuse, normal, cookie]) releaseView(view);
   release();
+});
+
+it('refreshes an existing decal when a light joins on the first restored draw', () => {
+  const { players, player, gl, red, green } = setup('one_shot = true');
+  const release = players.retain(player, false);
+  const decal = new AtlasHolders();
+  decal.hold(player.atlas);
+  const leave = players.holdAtlas(player.proxy);
+  players.draw(gl, 0, true);
+  expect(decal.takeChanged()).toEqual([player.atlas]);
+  players.draw(gl, 0.3, true);
+  expect(player.atlas.pixelsForAtlas).toBe(red.rid);
+  expect(decal.takeChanged()).toBeUndefined();
+  players.resetRenderer();
+  const leaveLight = players.holdAtlas(new THREE.Texture());
+  players.draw(renderer(), 0, true);
+  expect(decal.takeChanged()).toEqual([player.atlas]);
+  expect(player.atlas.pixelsForAtlas).toBe(green.rid);
+  leaveLight();
+  leave();
+  release();
+  expect(player.atlas.pixelsForAtlas).toBeUndefined();
 });

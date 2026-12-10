@@ -208,7 +208,12 @@ export class TextureProxyViews {
     if (this.renderer) for (const view of this.views.keys()) view.detach(this.renderer);
     this.renderer = undefined;
     this.frame = undefined;
+  }
+
+  /** The accepted image survives GPU context loss and leaves with its last reader. */
+  clearPixels(): void {
     this.accepted = undefined;
+    this.proxy.keepSizeOnly();
   }
 }
 
