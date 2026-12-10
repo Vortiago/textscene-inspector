@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { computePasses } from '../template/compute/computePasses.js';
 import { ownTemplateStage } from '../template/link.js';
+import { normalizedImages, type Steps } from '../template/compute/normalizedStores.js';
 import { printTemplateStage } from '../template/printTemplate.js';
 import {
   SSS_PROJECT_DEFAULTS,
@@ -121,27 +122,14 @@ const scatteredImages = ({ path, defines }: Variant) =>
     target.kind === 'scatter' ? target.images : []
   );
 
-/** Godot's 16-bit normalised image formats, by their steps from 0 to 1. Vulkan rounds a store to a step. */
-const SIXTEEN_BIT_STEPS: Readonly<Record<string, number>> = {
-  r16: 65535,
-  rg16: 65535,
-  rgba16: 65535,
-  r16_snorm: 32767,
-  rg16_snorm: 32767,
-  rgba16_snorm: 32767,
-};
+/** Each image of `variant` in a normalised format no WebGL 2 target holds, with its steps. */
+const normalizedImagesOf = ({ path, defines }: Variant) =>
+  normalizedImages(ownTemplateStage(path, 'compute', defines));
 
-/** The steps of each pass of `variant` that stores into a 16-bit normalised image, with its printed stage. */
-function sixteenBitStores({ path, defines }: Variant) {
-  return computePasses(ownTemplateStage(path, 'compute', defines)).flatMap(({ target, stage }) => {
-    if (target.kind !== 'image') return [];
-    const steps = stage.declarations.flatMap((part) =>
-      part.kind === 'global' && part.declarators.some(({ name }) => name === target.name)
-        ? part.qualifiers.layout.flatMap(({ name }) => SIXTEEN_BIT_STEPS[name] ?? [])
-        : []
-    );
-    return steps.map((step) => ({ step, printed: printTemplateStage(stage) }));
-  });
+/** `round(clamp(value, least, 1.0) * steps) / steps`, as `printTemplateStage` prints it. */
+function roundedStore({ steps, least }: Steps): RegExp {
+  const lower = least < 0 ? `\\(${least}\\.0\\)` : `${least}\\.0`;
+  return new RegExp(`round\\(\\(clamp\\(.*, ${lower}, 1\\.0\\) \\* ${steps}\\.0\\)\\) / ${steps}\\.0\\)`);
 }
 
 /** Each `effects/*.glsl` a source file of the shaders folder names. */
@@ -171,17 +159,29 @@ describe('the effect templates the port dispatches', () => {
 
   // Unrounded, the SSIL history settles on another frame after an orbit than on a fresh render.
   it.each(
-    CATALOGUE.flatMap((variant) =>
-      sixteenBitStores(variant).map(
-        (store) => [variant.path, variant.defines.trim().replaceAll('\n', ' '), store] as const
-      )
-    )
-  )(
-    'round each store into a 16-bit normalised image to its steps: %s %s',
-    (_path, _defines, { step, printed }) => {
-      expect(printed).toContain(`* ${step}.0)) / ${step}.0)`);
+    CATALOGUE.map((variant) => [variant.path, variant.defines.trim().replaceAll('\n', ' '), variant] as const)
+  )('round each store into a normalised image no target holds: %s %s', (_path, _defines, variant) => {
+    const images = normalizedImagesOf(variant);
+    if (images.size === 0) return;
+    const { path, defines } = variant;
+    for (const { target, stage } of computePasses(ownTemplateStage(path, 'compute', defines))) {
+      // Another target kind stores where this name lookup cannot see: extend it before such a pass lands.
+      expect(['image', 'scatter']).toContain(target.kind);
+      const stored = target.kind === 'image' ? [target.name] : target.kind === 'scatter' ? target.images : [];
+      for (const image of stored.filter((name) => images.has(name)))
+        expect(printTemplateStage(stage), image).toMatch(roundedStore(images.get(image)!));
     }
-  );
+  });
+
+  it('have their normalised images that no target holds in the SSIL passes alone', () => {
+    const withImages = CATALOGUE.filter((variant) => normalizedImagesOf(variant).size > 0).map(
+      ({ path }) => path
+    );
+    expect(new Set(withImages)).toEqual(
+      new Set(['effects/ssil.glsl', 'effects/ssil_blur.glsl', 'effects/ssil_interleave.glsl'])
+    );
+    expect(withImages).toHaveLength(9);
+  });
 
   it('are all in the catalogue, but the tone map and the specular merge, which are draws', () => {
     const draws = ['effects/tonemap.glsl', 'effects/specular_merge.glsl'];

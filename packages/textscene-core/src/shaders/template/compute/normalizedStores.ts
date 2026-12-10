@@ -5,7 +5,7 @@ import type { TemplateStageNode } from '../templateTree.js';
 import { glslCall, imageOf, isStore, scalar } from './computeCalls.js';
 
 /** A normalised format's steps from 0 to 1, and its least value. */
-interface Steps {
+export interface Steps {
   readonly steps: number;
   readonly least: number;
 }
@@ -44,7 +44,7 @@ function rounded(value: Expression, { steps, least }: Steps): Expression {
 }
 
 /** Each image declared in a format of `UNRENDERED_NORMALIZED`, by name. */
-function normalizedImages(stage: TemplateStageNode): Map<string, Steps> {
+export function normalizedImages(stage: TemplateStageNode): Map<string, Steps> {
   const images = new Map<string, Steps>();
   for (const part of stage.declarations) {
     if (part.kind !== 'global') continue;

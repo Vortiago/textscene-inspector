@@ -135,7 +135,7 @@ A thin box under a DirectionalLight3D tilted 60° with `shadow_enabled`, in volu
 
 <!-- compare: image=unit-environment-ssil status=done fixture=unit-environment-ssil.tscn -->
 
-`ssil_enabled` over a white floor beside a red wall and a green cube, lit by a sun. The screen-space indirect light bounces the wall's red and the cube's green onto the floor. With SSIL off the floor takes no colour from its neighbours, as in Godot. The passes are Godot's: the deinterleaved gather over the last frame, the edge-aware blur and the interleave back to the frame. Each pass rounds the light to the 16-bit steps of Godot's images. So the frame after a camera move settles on the frame a fresh render shows, as in Godot. Every `ssil_*` property and every `rendering/environment/ssil/*` project setting take effect. A surface drawn through Godot's generated shader reads the same light, through its own normal-roughness variant.
+`ssil_enabled` over a white floor beside a red wall and a green cube, lit by a sun. The screen-space indirect light bounces the wall's red and the cube's green onto the floor. With SSIL off the floor takes no colour from its neighbours, as in Godot. The passes are Godot's: the deinterleaved gather over the last frame, the edge-aware blur and the interleave back to the frame. Every `ssil_*` property and every `rendering/environment/ssil/*` project setting take effect. A surface drawn through Godot's generated shader reads the same light, through its own normal-roughness variant.
 
 ## Linting
 
