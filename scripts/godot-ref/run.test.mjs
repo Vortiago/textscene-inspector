@@ -1233,6 +1233,15 @@ describe('--particles advances the emitters by a named number of seconds', () =>
   it('advances every emitter whose pose the previewer draws, by the API all four share', () => {
     expect(bootstrap({ particles: 0.5 })).toContain('\tif node.has_method("request_particles_process"):');
   });
+
+  it('steps every 2D frame at a zero delta from before any render arm awaits one', () => {
+    const body = bootstrap({ particles: 0.5 });
+    const hold = body.indexOf(
+      '\tif kind == "2d" and (PARTICLES_PROCESS > 0.0 or PARTICLES_SETTLE):\n\t\tEngine.time_scale = 0.0'
+    );
+    expect(hold).toBeGreaterThan(-1);
+    expect(hold).toBeLessThan(body.indexOf('\tmatch kind:'));
+  });
 });
 
 describe("--particles settle draws each emitter at the previewer's instant", () => {
@@ -1260,12 +1269,6 @@ describe("--particles settle draws each emitter at the previewer's instant", () 
     expect(bootstrap({ particles: PARTICLES_SETTLE })).toContain(
       `\t\temitter.seed = ${DEFAULT_PREVIEW_SEED}`
     );
-  });
-
-  it('steps the first draw at a zero frame delta, as the frozen pose does', () => {
-    const body = bootstrap({ particles: 0.5 });
-    expect(body).toContain('\t_hold_frame_zero()');
-    expect(body).toContain('\tEngine.time_scale = 0.0\n\tRenderingServer.frame_post_draw.connect(');
   });
 });
 

@@ -104,10 +104,13 @@ describe('parseArgs', () => {
 
   it('takes the seconds Godot advances particles before the capture', () => {
     expect(parseArgs(['a.tscn', '--particles', '2']).particles).toBe(2);
-    expect(parseArgs(['a.tscn', '--particles', 'settle']).particles).toBe('settle');
     expect(() => parseArgs(['a.tscn', '--particles', '-1'])).toThrow(
       '--particles needs a non-negative number, got "-1"'
     );
+  });
+
+  it("takes settle as the previewer's settled instant", () => {
+    expect(parseArgs(['a.tscn', '--particles', 'settle']).particles).toBe('settle');
   });
 
   it('rejects a lit surface form the previewer does not know (error path)', () => {

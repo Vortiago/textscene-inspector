@@ -952,6 +952,9 @@ func _ready() -> void:
 	# 2D arms draw the SAME rectangle and so report the same "2d": which viewport
 	# composed it is the harness's business, not the pairing's.
 	_write_mode(kind)
+	# A 2D emitter's first draw steps by the frame's delta (cpu_particles_2d.cpp:742-761), its frozen pose by zero.
+	if kind == "2d" and (PARTICLES_PROCESS > 0.0 or PARTICLES_SETTLE):
+		Engine.time_scale = 0.0
 	match kind:
 		"in-game":
 			await _render_in_game(target)
@@ -1327,14 +1330,6 @@ func _advance_emitter(emitter: Node) -> void:
 	if PARTICLES_SETTLE:
 		_take_preview_seed(emitter)
 	emitter.request_particles_process(_settle_seconds(emitter) if PARTICLES_SETTLE else PARTICLES_PROCESS)
-	_hold_frame_zero()
-
-# The first draw spends the request, then steps by frame 0's delta (cpu_particles_2d.cpp:742-761), which the frozen pose takes at zero.
-func _hold_frame_zero() -> void:
-	if Engine.time_scale == 0.0:
-		return
-	Engine.time_scale = 0.0
-	RenderingServer.frame_post_draw.connect(func(): Engine.time_scale = 1.0, CONNECT_ONE_SHOT)
 
 # settleSeconds() in process.ts: an authored preprocess, which Godot adds itself, else one lifetime,
 # half of one for a one_shot burst.
