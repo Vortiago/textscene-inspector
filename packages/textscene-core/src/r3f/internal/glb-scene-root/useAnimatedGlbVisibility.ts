@@ -50,14 +50,21 @@ export function useAnimatedGlbVisibility(
   rootPath: string | null
 ): AnimatedVisible {
   const targets = useMemo(
-    () => (rootPath === null ? [] : visibleTargets(entries, rootPath)),
+    () =>
+      new Map(
+        rootPath === null
+          ? []
+          : visibleTargets(entries, rootPath).map(({ path, key }) => [animatedValueKey(path, 'visible'), key])
+      ),
     [entries, rootPath]
   );
   return usePushedFold(
     useAnimatedValueRegistry(),
-    targets.map(({ path }) => animatedValueKey(path, 'visible')),
-    (values: AnimatedVisible, index, value: readonly number[] | null) =>
-      withPushedVisible(values, targets[index]!.key, value),
+    [...targets.keys()],
+    (values: AnimatedVisible, storeKey, value: readonly number[] | null) => {
+      const key = targets.get(storeKey);
+      return key === undefined ? values : withPushedVisible(values, key, value);
+    },
     NONE
   );
 }

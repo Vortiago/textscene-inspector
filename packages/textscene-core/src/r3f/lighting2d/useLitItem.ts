@@ -332,7 +332,8 @@ export function useSurfaceLighting(
   // apart.
   const apart = read === 'apart' ? (lists.get(reads.id)?.apart ?? null) : null;
   const shaded = useNormalMappedUniforms(plain, apart, surface);
-  const capacity = useApartBind(item, shaded, surface, apart);
+  // A surface that reads no light apart binds none, so another item's list renders it nothing.
+  const capacity = useApartBind(item, readsNormals ? shaded : null, surface, apart);
 
   // The props change only with the capacity, whose key remounts the material.
   return useMemo(

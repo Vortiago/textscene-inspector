@@ -61,8 +61,8 @@ export function createPushStoreContext<T>(displayName: string): {
   };
 }
 
-/** Folds the value at `keys[index]`, or null for a release. An equal state renders nothing. */
-export type PushFold<T, S> = (state: S, index: number, value: T | null) => S;
+/** Folds the value at `key`, or null for a release, into the state. An equal state renders nothing. */
+export type PushFold<T, S> = (state: S, key: string, value: T | null) => S;
 
 /** Joins keys into one subscription key: a store key holds no null character. */
 const KEY_SEPARATOR = '\0';
@@ -80,9 +80,9 @@ export function usePushedFold<T, S>(
   const joined = keys.join(KEY_SEPARATOR);
   const subscribe = useCallback(
     (changed: () => void) => {
-      const stops = (joined === '' ? [] : joined.split(KEY_SEPARATOR)).map((key, index) =>
+      const stops = (joined === '' ? [] : joined.split(KEY_SEPARATOR)).map((key) =>
         store.subscribe(key, (value) => {
-          const next = foldRef.current(state.current, index, value);
+          const next = foldRef.current(state.current, key, value);
           if (next === state.current) return;
           state.current = next;
           changed();
