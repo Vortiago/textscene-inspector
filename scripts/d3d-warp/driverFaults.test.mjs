@@ -18,6 +18,11 @@ describe('driverFaults', () => {
     expect(driverFaults([line])).toEqual([line]);
   });
 
+  it('keeps a program that binds more samplers than D3D11 has units', () => {
+    const line = 'THREE.WebGLTextures: Trying to use 17 texture units while this GPU supports only 16';
+    expect(driverFaults([line])).toEqual([line]);
+  });
+
   it('passes a loop the compiler unrolls, which draws as written', () => {
     expect(driverFaults(['(12,3): warning X3557: loop only executes for 0 iteration(s)'])).toEqual([]);
   });

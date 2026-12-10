@@ -20,7 +20,7 @@ const PACKED_0 = 'pso_sc_packed_0';
 export const COLOR_PASS_LIGHTMAP = 'color_pass_lightmap';
 
 /** A render with no decals reads no decal atlas, as Godot's mobile `sc_decals` folds. */
-export const DRAWS_DECALS = 'sc_draws_decals';
+const DRAWS_DECALS = 'sc_draws_decals';
 
 /** As `_update_shader_quality_settings` folds them in (`render_forward_clustered.cpp:4968-4987`). */
 export interface ShaderQuality {
