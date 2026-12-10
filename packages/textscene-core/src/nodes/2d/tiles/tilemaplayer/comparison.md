@@ -82,6 +82,17 @@ that material instead. Flips, transpose, tile `modulate`, `uv_clipping` and the 
 at load. A viewport never set up gives the placeholder, and a set-up one gives its target before the first render.
 A 2D light does not shade a shaded tile yet.
 
+## Tile occluders
+
+<!-- compare: image=unit-tile-map-layer-occluders status=done fixture=unit-tile-map-layer-occluders.tscn -->
+
+A tile's occluder polygons on a TileSet occlusion layer cast 2D shadows in the layer's `light_mask`, as a
+LightOccluder2D at the cell centre does (`tile_map_layer.cpp:666-684`). With the layer's `sdf_collision`,
+they also write the canvas SDF that `texture_sdf` reads. A cell's flip and transpose bits make a new closed
+polygon with no cull mode, as Godot does (`tile_set.cpp:6325-6340`). A hidden or disabled layer, and one with
+`occlusion_enabled` off, casts nothing. The image shows the SDF of one closed and one open polygon at each of
+the eight cell transforms.
+
 ## Linting
 
 <!-- lint:begin TileMapLayer -->

@@ -17,6 +17,7 @@ export function parseTileMapLayer(
   const result: TileMapLayerProperties = {
     ...baseProperties,
     enabled: boolOr(properties.enabled, true),
+    occlusion_enabled: boolOr(properties.occlusion_enabled, true),
     rendering_quadrant_size: renderingQuadrantSizeOr(properties.rendering_quadrant_size),
   };
   if (properties.tile_set) result.tile_set = properties.tile_set;

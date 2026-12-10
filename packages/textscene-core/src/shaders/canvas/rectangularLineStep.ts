@@ -20,7 +20,7 @@ export const lineIndices = (attributeOf: (name: string) => string = (name) => na
 
 /** Moves each `rectangularLines` corner half a viewport pixel across the line both vertex stages place. */
 export function rectangularLineStep(
-  { resources, parameterValues }: LinkedProgram,
+  { resources, parameterValues }: Pick<LinkedProgram, 'resources' | 'parameterValues'>,
   vertexStage: TemplateStageNode,
   viewportPixels: Vec2,
   position: StageResult

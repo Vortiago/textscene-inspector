@@ -12,9 +12,11 @@ export {
   beforeEachDraw,
   bindCanvasLightsEachDraw,
   bindRadiance,
+  bindSdfTexture,
   CANVAS_BINDINGS,
   CANVAS_VARIANTS,
   CanvasLightsBlock,
+  CanvasSdf,
   CanvasShadowAtlas,
   CanvasTextureBinding,
   castGodotShadows,
@@ -64,6 +66,7 @@ export {
   rectInstanceData,
   SCENE_BINDINGS,
   sceneOfDraw,
+  sdfShape,
   setInstanceUniforms,
   setStoredDepthRead,
   ShaderClock,
@@ -149,6 +152,8 @@ export type {
   RendererShaderOptions,
   RenderingMethod,
   SceneSky,
+  SdfOccluder,
+  SdfShape,
   ShaderInclude,
   ShaderOptions,
   ShaderSource,
@@ -191,6 +196,8 @@ export type { GlobalShaderParameterType } from '@textscene/core/godot';
 export type { SceneShading } from '@textscene/core/godot';
 export type { PositionalShadowAtlasSettings } from '@textscene/core/godot';
 export { ROOT_POSITIONAL_SHADOW_ATLAS, VIEWPORT_POSITIONAL_SHADOW_ATLAS } from '@textscene/core/godot';
+// A canvas SDF draws at a viewport's `sdf_oversize` and `sdf_scale`.
+export type { SdfSettings } from '@textscene/core/godot';
 export { textToVariant } from '@textscene/core/godot/variantReader';
 // A canvas item with no material draws with Godot's default shader, and `TIME` rolls over at Godot's default.
 export { DEFAULT_CANVAS_SHADER, DEFAULT_TIME_ROLLOVER_SECONDS } from '@textscene/core/godot';

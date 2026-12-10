@@ -14,8 +14,12 @@ import { useNodeResource } from '../../../resources/reading';
 import { OCCLUDER_POLYGON_2D } from '../../../resources/shapes/occluderpolygon2d';
 import { useGizmoDrawn } from '../../../r3f/hooks/useGizmoState';
 import { useShadowCaster } from '../../../r3f/lighting2d/shadowCasterRegistry';
+import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
 import type { LightOccluder2DProperties } from './types';
 import { godotPolylineEdges, godotPolylineToSegments } from '../../../r3f/gizmo/godotPolylineToSegments';
+import { sdfShape, type SdfShape } from '../../../shaders/canvas/sdfShape';
+import { vector2Elements } from '../../../resources/shapes/packedArray';
+import type { OccluderPolygon2DData } from '../../../resources/shapes/occluderpolygon2d/types';
 
 export function LightOccluder2D({ node, children }: NodeComponentProps) {
   const properties = node.properties as LightOccluder2DProperties;
@@ -37,6 +41,8 @@ export function LightOccluder2D({ node, children }: NodeComponentProps) {
     [occluder]
   );
 
+  const sdf = useSdfShape(properties.sdf_collision ? occluder : null);
+
   const caster = useMemo(
     () =>
       anchor && occluder && edges
@@ -45,9 +51,10 @@ export function LightOccluder2D({ node, children }: NodeComponentProps) {
             cullMode: occluder.cullMode,
             occluderLightMask: properties.occluder_light_mask,
             object: anchor as THREE.Object3D,
+            sdf,
           }
         : null,
-    [anchor, edges, occluder, properties.occluder_light_mask]
+    [anchor, edges, occluder, properties.occluder_light_mask, sdf]
   );
   useShadowCaster(caster);
 
@@ -68,4 +75,14 @@ export function LightOccluder2D({ node, children }: NodeComponentProps) {
       {children}
     </CanvasItem2D>
   );
+}
+
+/** The SDF shape of `occluder`, freed when it changes, or null for none. */
+function useSdfShape(occluder: OccluderPolygon2DData | null): SdfShape | null {
+  const shape = useMemo(
+    () => (occluder ? sdfShape([vector2Elements(occluder.polygon)], occluder.isClosed) : null),
+    [occluder]
+  );
+  useDisposeOnRelease(shape?.geometry);
+  return shape;
 }

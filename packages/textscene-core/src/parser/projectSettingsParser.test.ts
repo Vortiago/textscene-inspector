@@ -11,6 +11,7 @@ import {
   projectSnaps2DTransformsToPixel,
   projectPrimitiveMeshTexelSize,
   projectTimeRolloverSeconds,
+  projectSdfSettings,
   projectShadowAtlasSize,
   DEFAULT_THEME_SCALE,
   declaredAutoloads,
@@ -1307,5 +1308,19 @@ describe('projectSubsurfaceScatteringSettings', () => {
       scale: 0.2,
       depthScale: 0.5,
     });
+  });
+});
+
+describe('projectSdfSettings', () => {
+  it('reads the oversize and scale the project sets', () => {
+    expect(projectSdfSettings({ 'rendering/2d/sdf/oversize': '0', 'rendering/2d/sdf/scale': '2' })).toEqual({
+      oversize: 0,
+      scale: 2,
+    });
+  });
+
+  it("is 120% and 50% with no project or setting, Godot's defaults (`scene_tree.cpp:2145-2147`)", () => {
+    expect(projectSdfSettings(null)).toEqual({ oversize: 1, scale: 1 });
+    expect(projectSdfSettings({})).toEqual({ oversize: 1, scale: 1 });
   });
 });

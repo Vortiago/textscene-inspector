@@ -17,6 +17,13 @@ import {
 } from '../godot/rendering/environment/skyReflection.js';
 import { DEPTH_PREPASS_DISABLED_VENDORS } from '../godot/rendering/depthPrepassVendors.js';
 import {
+  DEFAULT_SDF_OVERSIZE,
+  DEFAULT_SDF_SCALE,
+  SDF_OVERSIZES,
+  SDF_SCALES,
+  type SdfSettings,
+} from '../godot/rendering/canvasSdf.js';
+import {
   DOF_PROJECT_DEFAULTS,
   DofBlurQuality,
   DofBokehShape,
@@ -288,6 +295,15 @@ const canvasTextureDefaultsOf = perObject((settings: ProjectSettings): CanvasIte
  */
 export function projectCanvasTextureDefaults(settings: ProjectSettings | null): CanvasItemTextureDefaults {
   return settings ? canvasTextureDefaultsOf(settings) : VIEWPORT_CANVAS_TEXTURE_DEFAULTS;
+}
+
+/** `rendering/2d/sdf/oversize` and `scale`, the scene root's SDF settings (`editor_node.cpp:516-519`). */
+export function projectSdfSettings(settings: ProjectSettings | null): SdfSettings {
+  const context = 'project setting rendering/2d/sdf';
+  return {
+    oversize: enumOr(settings?.['rendering/2d/sdf/oversize'], DEFAULT_SDF_OVERSIZE, SDF_OVERSIZES, context),
+    scale: enumOr(settings?.['rendering/2d/sdf/scale'], DEFAULT_SDF_SCALE, SDF_SCALES, context),
+  };
 }
 
 /**

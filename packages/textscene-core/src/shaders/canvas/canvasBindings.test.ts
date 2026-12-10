@@ -145,6 +145,34 @@ describe('writeCanvasData', () => {
   });
 });
 
+describe('the SDF members', () => {
+  function sdfWritten(frame: CanvasFrame) {
+    const block = canvasDataBlock();
+    writeCanvasData(block, frame);
+    return block;
+  }
+
+  it('maps SDF space, the pixels over the canvas scale, to the screen and back', () => {
+    const block = sdfWritten(FRAME);
+    expect([block.sdfToScreen.toArray(), block.screenToSdf.toArray()]).toEqual([
+      [64, 32],
+      [1 / 64, 1 / 32],
+    ]);
+  });
+
+  it("maps SDF space into the SDF texture, the viewport grown by 120%'s margins", () => {
+    const block = sdfWritten(FRAME);
+    // Margins of 25 and 12 pixels: the texture spans 178 by 88 pixels, 89 by 44 in SDF space.
+    expect(block.sdfToTex.toArray()).toEqual([1 / 89, 1 / 44, 12.5 / 89, 6 / 44]);
+    expect(block.texToSdf).toBe(0.5);
+  });
+
+  it('spans the viewport alone at an oversize of 100%', () => {
+    const block = sdfWritten({ ...FRAME, sdfOversize: 0 });
+    expect(block.sdfToTex.toArray()).toEqual([1 / 64, 1 / 32, 0, 0]);
+  });
+});
+
 describe('the canvas transform matrix', () => {
   it('maps a point as Transform2D.xform does', () => {
     const value = written({ ...FRAME, canvasTransform: { a: 0, b: 1, c: -1, d: 0, tx: 4, ty: 2 } });

@@ -886,6 +886,88 @@ const SHADER_GLOBAL_SCENES = [
   shaderGlobalScene('canvas-shader-globals-overridden', { overrides: PROJECT_OVERRIDES }),
 ];
 
+/** Two occluders apart, so the SDF holds the distance to the nearer and a ridge between them. */
+const SDF_OCCLUDERS = [
+  { ...WALL, position: [20, 18] },
+  {
+    position: [44, 30],
+    polygon: [
+      [-6, 4],
+      [6, 4],
+      [0, -6],
+    ],
+    cullMode: 'disabled',
+  },
+];
+
+/** The SDF of a pixel in SDF space, from -24 to 24 across the grey range. */
+const SDF_DISTANCE = 'vec3(texture_sdf(screen_uv_to_sdf(SCREEN_UV)) / 48.0 + 0.5)';
+
+/** The SDF's normal, and whether the pixel is outside every occluder. */
+const SDF_NORMAL =
+  'vec4(texture_sdf_normal(screen_uv_to_sdf(SCREEN_UV)) * 0.5 + 0.5, step(0.0, texture_sdf(screen_uv_to_sdf(SCREEN_UV))), 1.0)';
+
+/** SCREEN_UV through SDF space and back, moved there by 8 SDF pixels and halved. */
+const SDF_SCREEN = 'vec4(sdf_to_screen_uv(screen_uv_to_sdf(SCREEN_UV) * 0.5 + vec2(8.0)), 0.5, 1.0)';
+
+/** A rect over the viewport drawn with `source`, over the SDF of `SDF_OCCLUDERS` or of `fields`. */
+const sdfScene = (name, source, rows, fields = {}) =>
+  shadedRectScene(name, source, rows, {
+    rects: [rect({ rect: [-32, -24, 64, 48] })],
+    occluders: SDF_OCCLUDERS,
+    ...fields,
+  });
+
+const sdfDistanceScene = (name, fields) =>
+  sdfScene(name, shaderText({ fragment: `COLOR = vec4(${SDF_DISTANCE}, 1.0);` }), undefined, fields);
+
+const SDF_SCENES = [
+  sdfScene(
+    'canvas-sdf-distance',
+    shaderText({ fragment: `COLOR = vec4(${SDF_DISTANCE}, 1.0);` }),
+    fragmentRows('texture_sdf(vec2)', 'screen_uv_to_sdf(vec2)')
+  ),
+  sdfScene(
+    'canvas-sdf-normal',
+    shaderText({ fragment: `COLOR = ${SDF_NORMAL};` }),
+    fragmentRows('texture_sdf_normal(vec2)')
+  ),
+  sdfScene(
+    'canvas-sdf-to-screen-uv',
+    shaderText({ fragment: `COLOR = ${SDF_SCREEN};` }),
+    fragmentRows('sdf_to_screen_uv(vec2)')
+  ),
+  sdfScene(
+    'canvas-sdf-light-distance',
+    shaderText({ light: `LIGHT = vec4(${SDF_DISTANCE}, 1.0);` }),
+    lightRows('texture_sdf(vec2)', 'screen_uv_to_sdf(vec2)'),
+    { lights: LIGHTS }
+  ),
+  sdfScene(
+    'canvas-sdf-light-normal',
+    shaderText({ light: `LIGHT = ${SDF_NORMAL};` }),
+    lightRows('texture_sdf_normal(vec2)'),
+    { lights: LIGHTS }
+  ),
+  sdfScene(
+    'canvas-sdf-light-screen-uv',
+    shaderText({ light: `LIGHT = ${SDF_SCREEN};` }),
+    lightRows('sdf_to_screen_uv(vec2)'),
+    { lights: LIGHTS }
+  ),
+  sdfDistanceScene('canvas-sdf-canvas-transform', { canvasTransform: [1.5, 0, 0, 0.75, -10, 6] }),
+  sdfDistanceScene('canvas-sdf-flipped-canvas', { canvasTransform: [-1, 0, 0, 1, 64, 0] }),
+  sdfDistanceScene('canvas-sdf-oversize-100-scale-100', { sdf: { oversize: 0, scale: 0 } }),
+  sdfDistanceScene('canvas-sdf-oversize-200-scale-25', { sdf: { oversize: 3, scale: 2 } }),
+  sdfDistanceScene('canvas-sdf-open-polygon', {
+    occluders: [{ ...SDF_OCCLUDERS[0], closed: false }, SDF_OCCLUDERS[1]],
+  }),
+  sdfDistanceScene('canvas-sdf-no-collision', {
+    occluders: [{ ...SDF_OCCLUDERS[0], sdfCollision: false }, SDF_OCCLUDERS[1]],
+  }),
+  sdfDistanceScene('canvas-sdf-no-occluder', { occluders: [] }),
+];
+
 export const CANVAS_SCENES = [
   ...RECT_SCENES,
   ...PRIMITIVE_SCENES,
@@ -897,4 +979,5 @@ export const CANVAS_SCENES = [
   ...LIT_SCENES,
   ...INSTANCE_SCENES,
   ...SHADER_GLOBAL_SCENES,
+  ...SDF_SCENES,
 ];
