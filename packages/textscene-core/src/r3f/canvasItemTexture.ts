@@ -44,7 +44,7 @@ export function useCanvasItemTextureSampledBy(
   redraw?: unknown
 ): CanvasItemTextureResult {
   // No view: the slot samples the view of its canvas's colour space.
-  const { canvasTexture: slot, ...drawn } = useTexture2D(reference, undefined, redraw, false);
+  const { canvasTexture: slot, ...drawn } = useTexture2D(reference, undefined, redraw, { drawBase: false });
   const sampler = useCanvasTextureSampler(itemSampler, slot?.texture);
   // Memoised, so a consumer that memoises on it holds across renders.
   const canvasTexture = useMemo(() => slot && { slot, sampler }, [slot, sampler]);

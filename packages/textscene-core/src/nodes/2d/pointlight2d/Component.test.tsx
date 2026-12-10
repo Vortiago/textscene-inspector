@@ -31,6 +31,8 @@ import { useState, type ReactNode } from 'react';
 import { AnimatedTextureFrameSources } from '../../../resources/textures/animatedtexture/FrameSources';
 import { AnimatedTextureContext } from '../../../resources/textures/animatedtexture/context';
 import { AnimatedTexturePlayers } from '../../../resources/textures/animatedtexture/players';
+import { createEditRects, EditRectsProvider } from '../../../r3f/editRect/editRects';
+import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
 
 // happy-dom never settles a real image load, so the decode hands back a bare
@@ -400,3 +402,70 @@ it('restores a reused cookie quad to its static geometry after releasing an anim
   expect((mesh.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 8, height: 8 });
   await root.unmount();
 });
+
+it.each([
+  ['movie', 24, 16, 48, 24],
+  ['outer', 24, 10, 48, 10],
+] as const)(
+  'publishes the reported frame size of %s to the editor independently of the light RID',
+  async (slot, width, height, nextWidth, nextHeight) => {
+    const players = new AnimatedTexturePlayers();
+    const rects = createEditRects();
+    const internal: TscnInternalResource[] = [
+      {
+        id: 'a',
+        type: 'AtlasTexture',
+        data: { atlas: 'ExtResource("1")', region: 'Rect2(0,0,8,6)', margin: 'Rect2(0,0,4,2)' },
+      },
+      {
+        id: 'b',
+        type: 'AtlasTexture',
+        data: { atlas: 'ExtResource("1")', region: 'Rect2(0,0,20,10)', margin: 'Rect2(0,0,4,2)' },
+      },
+      {
+        id: 'movie',
+        type: 'AnimatedTexture',
+        data: {
+          frames: '2',
+          one_shot: 'true',
+          'frame_0/texture': 'SubResource("a")',
+          'frame_0/duration': '0.1',
+          'frame_1/texture': 'SubResource("b")',
+        },
+      },
+      {
+        id: 'outer',
+        type: 'AtlasTexture',
+        data: { atlas: 'SubResource("movie")', region: 'Rect2(0,0,0,3)', margin: 'Rect2(0,0,2,2)' },
+      },
+    ];
+    const root = await render(
+      node({ texture: `SubResource("${slot}")`, texture_scale: '2', offset: 'Vector2(3,7)' }),
+      undefined,
+      undefined,
+      internal,
+      (light) => (
+        <EditRectsProvider rects={rects}>
+          <NodePathProvider path="Root/Lamp">
+            <AnimatedTextureContext.Provider value={players}>
+              <AnimatedTextureFrameSources players={players} />
+              {light}
+            </AnimatedTextureContext.Provider>
+          </NodePathProvider>
+        </EditRectsProvider>
+      )
+    );
+    expect(rects.get('Root/Lamp')).toEqual({ x: 3 - width / 2, y: 7 - height / 2, w: width, h: height });
+    const gl = { properties: { get: () => ({}) }, initTexture() {} } as unknown as THREE.WebGLRenderer;
+    players.draw(gl, 0, true);
+    players.draw(gl, 1, true);
+    expect(rects.get('Root/Lamp')).toEqual({
+      x: 3 - nextWidth / 2,
+      y: 7 - nextHeight / 2,
+      w: nextWidth,
+      h: nextHeight,
+    });
+    await root.unmount();
+    expect(rects.get('Root/Lamp')).toBeUndefined();
+  }
+);

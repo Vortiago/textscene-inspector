@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { CanvasItem2D } from '../../../r3f/components/CanvasItem2D';
 import { useDecalAtlasMember } from '../../../resources/textures/animatedtexture/context';
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import { useDrawnTexture2D } from '../../../resources/useTexture2D';
 import { TEXTURE_2D } from '../../../resources/textures/texture2d/kind';
 import type { Texture2D } from '../../../resources/textures/texture2d/types';
@@ -17,6 +17,8 @@ import { useReferencedResource } from '../../../resources/reading';
 import { useNodeReference } from '../../../resources/reading';
 import type { ViewSampler } from '../../../resources/textures/textureView';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
+import type { Rect2 } from '../../../godot/math/rect2';
+import { atlasTextureSize } from '../../../resources/textures/atlastexture/decode';
 import { pointLight2DEditRect } from './editRect';
 import { useTextureView } from '../../../r3f/useTextureView';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
@@ -47,14 +49,28 @@ export function PointLight2D({ node, children }: NodeComponentProps) {
   useLayoutEffect(() => {
     previous.current = accepted;
   }, [accepted]);
-  const slot = useDrawnTexture2D(accepted, 'plain', undefined, false);
+  const slot = useDrawnTexture2D(accepted, 'plain', undefined, { drawBase: false });
   // A light that draws no quad makes no view: it would clone and upload a light texture nothing draws.
   useDecalAtlasMember(slot.animated?.proxy ?? slot.atlasCell?.sheet ?? slot.texture);
   const cookie = useTextureView(
     isEnabled && !slot.missing ? (slot.animated?.atlas ?? slot.texture) : null,
     COOKIE_SAMPLER
   );
-  usePublishEditRect(pointLight2DEditRect(slot.size, props.texture_scale, props.offset));
+  const atlas = accepted.value?.form === 'atlas' ? accepted.value.atlas : null;
+  const player = slot.animated;
+  const followSize = useCallback(
+    (publish: (rect: Rect2) => void) =>
+      player!.onSize((size) => {
+        const reported = atlas ? atlasTextureSize(atlas, size) : size;
+        const rect = pointLight2DEditRect(reported ?? undefined, props.texture_scale, props.offset);
+        if (rect) publish(rect);
+      }),
+    [player, atlas, props.texture_scale, props.offset]
+  );
+  usePublishEditRect(
+    pointLight2DEditRect(slot.size, props.texture_scale, props.offset),
+    player ? followSize : undefined
+  );
 
   // A disabled light still draws its children: `enabled` switches the light alone. With no light
   // texture, also one whose file fails to load, the light adds nothing and draws nothing, as Godot's

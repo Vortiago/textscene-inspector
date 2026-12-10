@@ -69,7 +69,7 @@ function useLayerTexture(
   sampler: CanvasItemTextureSampler,
   redraw: unknown
 ): { texture: THREE.Texture | null; size: ImageSize | undefined } {
-  const { texture: raw, size } = useTexture2D(reference, undefined, redraw, false);
+  const { texture: raw, size } = useTexture2D(reference, undefined, redraw, { drawBase: false });
   return { texture: useCanvas2DTexture(raw, sampler), size };
 }
 

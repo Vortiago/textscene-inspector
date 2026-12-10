@@ -48,6 +48,7 @@ it('shares a late frame at its origin and releases nested reads under StrictMode
   expect(players.mounted.get()).toHaveLength(2);
   expect(nested.texture?.source).not.toBe(original.source);
   reader.unmount();
+  await Promise.resolve();
   expect(players.mounted.get()).toEqual([]);
 });
 
@@ -142,7 +143,7 @@ it('samples panorama and glow maps by their whole RID and rejects CanvasTexture 
 
 it('recaptures the draw size when assigned another wrapper of the same movie', () => {
   const { reference, wrapper, players } = wrappedMovie(false);
-  const hook = renderHook(({ id }) => useTexture2D(reference(id), 'plain', undefined, false), {
+  const hook = renderHook(({ id }) => useTexture2D(reference(id), 'plain', undefined, { drawBase: false }), {
     initialProps: { id: 'movie' },
     wrapper,
   });
@@ -155,5 +156,21 @@ it('recaptures the draw size when assigned another wrapper of the same movie', (
   expect(hook.result.current.size?.width).toBe(16);
   hook.rerender({ id: 'canvas' });
   expect(hook.result.current.size?.width).toBe(32);
+  hook.unmount();
+});
+
+it('keeps loaded frames when the last base reader starts sampling an atlas cell in the same commit', () => {
+  const { reference, wrapper } = wrappedMovie(true);
+  const hook = renderHook(({ id }) => useTexture2D(reference(id)), {
+    initialProps: { id: 'movie' },
+    wrapper,
+  });
+  const movie = hook.result.current.animated;
+  expect(movie?.ready).toBe(true);
+  hook.rerender({ id: 'atlas' });
+  expect(hook.result.current.animated).toBe(movie);
+  expect(hook.result.current.texture).not.toBeNull();
+  hook.rerender({ id: 'movie' });
+  expect(hook.result.current.animated).toBe(movie);
   hook.unmount();
 });

@@ -3,6 +3,8 @@ import { storedReal } from '../math/real.js';
 
 export const ANIMATED_TEXTURE_COUNT_KEY = 'frames';
 export const ANIMATED_TEXTURE_MAX_FRAMES = 256;
+/** set_speed_scale includes the lower bound and excludes the upper (animated_texture.cpp:165–171). */
+export const ANIMATED_TEXTURE_SPEED_LIMIT = 1000;
 export const ANIMATED_TEXTURE_FRAME_KEY = indexedKeyRegex('^frame_(#)/(texture|duration)$', 'is_valid_int');
 
 export interface AnimatedTexturePlayback {

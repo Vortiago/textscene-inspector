@@ -8,6 +8,7 @@
  */
 
 import { resolveAtlasTexture } from './textures/atlastexture/resolveAtlasTexture';
+import type { TextureDrawOptions } from './textures/textureView';
 import type { AnimatedTexturePlayer } from './textures/animatedtexture/player';
 import { useAnimatedTexture } from './textures/animatedtexture/context';
 import { useMemo } from 'react';
@@ -114,7 +115,7 @@ export function useTexture2D(
   reference: ScopedReference | null,
   view?: ViewportTextureView,
   redraw?: unknown,
-  drawBase = true
+  options?: TextureDrawOptions
 ): Texture2DResult {
   const canvasView = useCanvasColorSpace().viewportTextureView;
   const held = useByValue(reference, sameReference);
@@ -123,7 +124,7 @@ export function useTexture2D(
     useReferencedResource(reference, TEXTURE_2D),
     view ?? canvasView,
     drawInputs,
-    drawBase
+    options
   );
 }
 
@@ -131,8 +132,9 @@ export function useDrawnTexture2D(
   read: Read<Texture2D>,
   view: ViewportTextureView,
   redraw: unknown,
-  drawBase: boolean
+  options?: TextureDrawOptions
 ): Texture2DResult {
+  const drawBase = options?.drawBase ?? true;
   const slot = useDecodedTexture2DSlot(read, view, drawBase ? 'cell' : false);
   const { atlas, source } = slot;
   const player = slot.result.animated;
@@ -146,11 +148,12 @@ export function useDrawnTexture2D(
   const texture = atlas ? cropped : slot.result.texture;
   const size = useReportedSize(texture, atlas, slot.result, redraw);
   const sheet = slot.result.texture;
+  const staticSize = player ? undefined : slot.sheetSize;
   // The draw command keeps its atlas cell and geometry until a draw input changes.
   const cellRects = useMemo(
-    () => (texture && atlas ? atlasCellRects(atlas, sheet) : undefined),
+    () => (texture && atlas ? atlasCellRects(atlas, staticSize ?? imageSize(sheet?.image)) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- redraw selects the live sheet dimensions.
-    [texture, atlas, sheet, redraw]
+    [texture, atlas, sheet, redraw, staticSize]
   );
   const atlasCell = useMemo(() => sheet && cellRects && { ...cellRects, sheet }, [sheet, cellRects]);
   return {
@@ -174,9 +177,8 @@ export function textureSlotImage(
 /** Where the cell `atlas` cuts lies in `sheet`'s image. Undefined for a cell that draws nothing. */
 function atlasCellRects(
   atlas: AtlasTextureData,
-  sheet: THREE.Texture | null | undefined
+  sheetSize: ImageSize | undefined
 ): AtlasCellRects | undefined {
-  const sheetSize = imageSize(sheet?.image);
   const layout = sheetSize && atlasTextureLayout(atlas, sheetSize);
   if (!layout) return undefined;
   return { sheetSize, cell: atlasCellRect(layout), region: atlasRegionInCell(layout) };
@@ -223,9 +225,9 @@ export interface Texture2DRidResult extends Omit<Texture2DResult, 'size'> {
 export function useTexture2DRid(
   reference: ScopedReference | null,
   view: ViewportTextureView,
-  drawBase = true
+  options?: TextureDrawOptions
 ): Texture2DRidResult {
-  const { result, namesCanvasTexture } = useTexture2DSlot(reference, view, drawBase);
+  const { result, namesCanvasTexture } = useTexture2DSlot(reference, view, options?.drawBase ?? true);
   return namesCanvasTexture ? CANVAS_TEXTURE_RID : { ...result, namesTexture: true };
 }
 
@@ -237,6 +239,7 @@ const NO_AREA: ImageSize = { width: 0, height: 0 };
 const CANVAS_TEXTURE_RID: Texture2DRidResult = { ...NOTHING, namesTexture: false };
 
 interface Texture2DSlot {
+  sheetSize?: ImageSize;
   /** The AtlasTexture the slot names, or null for any other form. */
   atlas: AtlasTextureData | null;
   /** The image or procedural texture behind the slot: an AtlasTexture's sheet. */
@@ -311,7 +314,7 @@ export function useDecodedTexture2DSlot(
     [peeled, atlas, sheetSize]
   );
   const namesCanvasTexture = peeled.canvasTexture !== null || peeled.sheetCanvasTexture !== null;
-  const slot = { atlas, source, namesCanvasTexture, canvasTexture, sourceForm: decoded?.form };
+  const slot = { atlas, source, sheetSize, namesCanvasTexture, canvasTexture, sourceForm: decoded?.form };
 
   if (decoded?.form === 'animated')
     return {

@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import {
   nextAnimatedFrame,
   stepAnimatedTexture,
@@ -7,6 +7,7 @@ import {
 import { imageSize, type ImageSize } from '../../formats/image/imagePixels.js';
 import { texture2DPlaceholder } from '../texture2DPlaceholder.js';
 import type { AnimatedTextureSource } from '../texture2d/types.js';
+import type { TextureDrawOptions } from '../textureView.js';
 import type { AtlasTextureData } from '../atlastexture/types.js';
 import { AnimatedTextureCrop } from './crop.js';
 import { FrameBindings, TextureProxyViews, type FrameUploads } from './proxy.js';
@@ -33,6 +34,8 @@ export class AnimatedTexturePlayer {
   private state: AnimatedTextureState | null = null;
   private nextFrame = 0;
   private readonly replaced = new Set<THREE.Texture>();
+  private readonly revisions = new Map<THREE.Texture, { version: number; pixels: THREE.Texture }>();
+  private readonly ownedRevisions = new Set<THREE.Texture>();
   private settledFrames = 0;
   private hasFrameChanges = false;
   private readonly images: (FrameImage | undefined)[] = [];
@@ -74,9 +77,13 @@ export class AnimatedTexturePlayer {
   setImage(index: number, image: FrameImage | undefined): void {
     const previous = this.size;
     const before = this.images[index];
-    if (before?.rid && before.rid !== image?.rid) this.replaced.add(before.rid);
+
     this.settledFrames += Number(Boolean(image)) - Number(Boolean(before));
     this.images[index] = image;
+    if (before?.rid && before.rid !== image?.rid && !this.images.some((entry) => entry?.rid === before.rid)) {
+      this.replaced.add(this.revisions.get(before.rid)?.pixels ?? before.rid);
+      this.revisions.delete(before.rid);
+    }
     if (image) this.publishSize(previous);
     const startImage = this.images[this.source.playback.startFrame];
     this.hasFrameChanges = this.images.some(
@@ -98,6 +105,29 @@ export class AnimatedTexturePlayer {
     if (this.ready === ready) return;
     this.ready = ready;
     this.listeners.forEach((notify) => notify());
+  }
+
+  /** Give edited CPU pixels fresh storage while a sampled view still displays the preceding upload. */
+  private framePixels(frame: THREE.Texture): THREE.Texture {
+    if (frame.isRenderTargetTexture) return frame;
+    const previous = this.revisions.get(frame);
+    if (previous?.version === frame.version) return previous.pixels;
+    let pixels = frame;
+    if (previous) {
+      this.replaced.add(previous.pixels);
+      pixels = frame.clone();
+      if (pixels === frame) {
+        pixels =
+          frame instanceof THREE.DataTexture
+            ? new THREE.DataTexture().copy(frame)
+            : new THREE.Texture().copy(frame);
+      }
+      pixels.source = new THREE.Source(frame.image);
+      pixels.needsUpdate = true;
+      this.ownedRevisions.add(pixels);
+    }
+    this.revisions.set(frame, { version: frame.version, pixels });
+    return pixels;
   }
 
   private showRid(rid: THREE.Texture): void {
@@ -125,9 +155,9 @@ export class AnimatedTexturePlayer {
     return crop;
   }
 
-  retainCrop(crop: AnimatedTextureCrop, drawBase = false): () => void {
+  retainCrop(crop: AnimatedTextureCrop, options?: TextureDrawOptions): () => void {
     this.crops.set(crop.atlas, crop);
-    const releaseBase = drawBase ? crop.holdBase() : undefined;
+    const releaseBase = options?.drawBase ? crop.holdBase() : undefined;
     this.heldCrops.set(crop, (this.heldCrops.get(crop) ?? 0) + 1);
     return () => {
       releaseBase?.();
@@ -171,7 +201,8 @@ export class AnimatedTexturePlayer {
     }
     const frame = this.state?.frame ?? playback.startFrame;
     const rid = this.images[frame]?.rid;
-    if (rid && rid !== this.shown) this.showRid(rid);
+    const pixels = rid && this.framePixels(rid);
+    if (pixels && pixels !== this.shown) this.showRid(pixels);
     let ready = this.views.prepare(renderer, this.shown, uploads);
     for (const crop of this.heldCrops.keys()) if (!crop.prepare(renderer, this.shown, uploads)) ready = false;
     if (ready) {
@@ -185,10 +216,17 @@ export class AnimatedTexturePlayer {
       if (old === this.shown || old === this.copied || this.views.shows(old) || this.atlasViews.shows(old))
         continue;
       if (Array.from(this.heldCrops.keys()).some((crop) => crop.shows(old))) continue;
-      if (!this.images.some((image) => image?.rid === old)) {
-        this.bindings.forget(old);
-        for (const crop of this.heldCrops.keys()) crop.forget(old);
+      if (
+        this.images.some(
+          (image) => image?.rid && (this.revisions.get(image.rid)?.pixels ?? image.rid) === old
+        )
+      ) {
+        this.replaced.delete(old);
+        continue;
       }
+      this.bindings.forget(old);
+      for (const crop of this.heldCrops.keys()) crop.forget(old);
+      if (this.ownedRevisions.delete(old)) old.dispose();
       this.replaced.delete(old);
     }
     return !ready || !atlasReady ? 0 : this.started && this.hasFrameChanges ? this.nextFrame : Infinity;
@@ -209,6 +247,9 @@ export class AnimatedTexturePlayer {
     this.nextFrame = 0;
     this.shown = this.copied = texture2DPlaceholder();
     this.replaced.clear();
+    this.revisions.clear();
+    for (const revision of this.ownedRevisions) revision.dispose();
+    this.ownedRevisions.clear();
     this.images.length = 0;
     this.settledFrames = 0;
     this.started = false;

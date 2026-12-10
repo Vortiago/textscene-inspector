@@ -26,7 +26,7 @@ export function useHeldTexture(
   decal = false
 ): THREE.Texture | null {
   const scope = useSceneResources();
-  const slot = useTexture2DRid(useNodeReference(reference, scope), view, false);
+  const slot = useTexture2DRid(useNodeReference(reference, scope), view, { drawBase: false });
   useDecalAtlasMember(decal ? slot.texture : null);
   const texture = (decal ? slot.animated?.atlas : null) ?? slot.texture;
   useEffect(() => {

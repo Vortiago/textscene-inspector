@@ -26,9 +26,11 @@ export interface LoadedCanvasMeshTexture {
 export interface CanvasMeshTextureSlot {
   /** The texture the item draws. Null is an item with no texture. */
   reference: ScopedReference | null;
-  /** The window of the texture to show, for a sprite frame. Absent shows the whole texture. Keep it stable. */
+  /** Pixel rectangle selected by the sprite's frame and region. */
   spriteFrame?: SpriteFrameProps;
+  /** Changing this draw input recaptures an animated image's dimensions. */
   redraw?: unknown;
+  /** The window of the texture to show, for a sprite frame. Absent shows the whole texture. Keep it stable. */
   windowOf?: (loaded: LoadedCanvasMeshTexture) => UvWindow;
 }
 

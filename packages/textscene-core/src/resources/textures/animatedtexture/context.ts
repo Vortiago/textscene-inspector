@@ -13,7 +13,7 @@ export function useAnimatedTexture(source: AnimatedTextureSource | null, drawBas
   const localScene = useLocalScene(source?.isLocal ? node : null);
   const player = players && source ? players.player(source, localScene?.path) : null;
   useLayoutEffect(
-    () => (player ? players!.retain(player, drawBase) : undefined),
+    () => (player ? players!.retain(player, { drawBase }) : undefined),
     [players, player, drawBase]
   );
   const ready = useSyncExternalStore(player?.subscribe ?? subscribeToNothing, () => player?.ready ?? false);

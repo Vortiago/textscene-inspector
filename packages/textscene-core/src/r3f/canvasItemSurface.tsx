@@ -48,8 +48,8 @@ function useCanvasItemSurface(
   const { texture } = slot;
   // Raw in either colour space: the canvas binds a normal and a specular map's own view
   // (`texture_storage.cpp:767,780`).
-  const normal = useTexture2DRid(slot.normalTexture, 'plain', false);
-  const specular = useTexture2DRid(slot.specularTexture, 'plain', false);
+  const normal = useTexture2DRid(slot.normalTexture, 'plain', { drawBase: false });
+  const specular = useTexture2DRid(slot.specularTexture, 'plain', { drawBase: false });
   const normalMap = useRawCanvas2DTexture(normal.texture, sampler);
   const specularMap = useRawCanvas2DTexture(specular.texture, sampler);
   const window = useSurfaceWindow(slot.atlas, diffuse instanceof AnimatedTextureProxy ? diffuse : null);

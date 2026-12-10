@@ -3,6 +3,7 @@ import {
   ANIMATED_TEXTURE_COUNT_KEY,
   ANIMATED_TEXTURE_FRAME_KEY,
   ANIMATED_TEXTURE_MAX_FRAMES,
+  ANIMATED_TEXTURE_SPEED_LIMIT,
 } from '../../../godot/scene/animatedTexture.js';
 import { heldResource } from '../../../godot/scene/resourceLiteral.js';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
@@ -40,8 +41,8 @@ export function decodeAnimatedTexture(properties: Readonly<Record<string, string
         const speed = fileFloatArgument(raw);
         if (speed === undefined) break;
         const stored = storedReal(speed);
-        // animated_texture.cpp:165-171
-        if (!(stored < -1000 || stored >= 1000)) speedScale = stored;
+        if (!(stored < -ANIMATED_TEXTURE_SPEED_LIMIT || stored >= ANIMATED_TEXTURE_SPEED_LIMIT))
+          speedScale = stored;
         break;
       }
       default: {

@@ -3,8 +3,12 @@ import { createExternalStore } from '@textscene/utils/externalStore';
 import { perObject } from '@textscene/utils/perObject';
 import { AtlasHolders } from '../../../r3f/textureAtlas/atlasHolders.js';
 import type { AnimatedTextureSource } from '../texture2d/types.js';
+import type { TextureDrawOptions } from '../textureView.js';
 import type { FrameUploads } from './proxy.js';
 import { AnimatedTexturePlayer } from './player.js';
+
+/** Delays above the signed 32-bit timer limit fire immediately. */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 export class AnimatedTexturePlayers {
   readonly mounted = createExternalStore<readonly AnimatedTexturePlayer[]>([]);
@@ -33,13 +37,13 @@ export class AnimatedTexturePlayers {
     return player;
   }
 
-  retain(player: AnimatedTexturePlayer, drawBase = true): () => void {
-    const releaseBase = drawBase ? player.proxy.hold() : undefined;
+  retain(player: AnimatedTexturePlayer, options?: TextureDrawOptions): () => void {
+    const releaseBase = (options?.drawBase ?? true) ? player.proxy.hold() : undefined;
     const count = this.held.get(player) ?? 0;
     this.held.set(player, count + 1);
-    if (!count) {
+    if (!count && !this.mounted.get().includes(player)) {
       this.instances(player.source).set(player.scenePath, player);
-      this.mounted.set([...this.held.keys()]);
+      this.mounted.set([...this.mounted.get(), player]);
     }
     return () => {
       releaseBase?.();
@@ -47,10 +51,15 @@ export class AnimatedTexturePlayers {
       if (remaining) this.held.set(player, remaining);
       else {
         this.held.delete(player);
-        this.instances(player.source).delete(player.scenePath);
         if (!this.held.size) this.cancelWakeup();
-        player.release();
-        this.mounted.set([...this.held.keys()]);
+        // A base reader and its replacement can hold the same frame sources in one React commit.
+        queueMicrotask(() => {
+          const instances = this.instances(player.source);
+          if (this.held.has(player) || instances.get(player.scenePath) !== player) return;
+          instances.delete(player.scenePath);
+          player.release();
+          this.mounted.set(this.mounted.get().filter((mounted) => mounted !== player));
+        });
       }
     };
   }
@@ -86,7 +95,7 @@ export class AnimatedTexturePlayers {
     this.cancelWakeup();
     if (invalidate && Number.isFinite(next)) {
       // animated_texture.cpp:58-61 uses a strict comparison.
-      this.wakeup = setTimeout(invalidate, Math.min(2 ** 31 - 1, Math.floor(next * 1000) + 1));
+      this.wakeup = setTimeout(invalidate, Math.min(MAX_TIMEOUT_MS, Math.floor(next * 1000) + 1));
     }
   }
 }

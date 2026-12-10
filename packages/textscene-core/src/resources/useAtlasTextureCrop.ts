@@ -24,7 +24,7 @@ export function useAtlasTextureCrop(
 ): THREE.Texture | null {
   const moving = useMemo(() => (atlas && animated ? animated.crop(atlas) : null), [atlas, animated]);
   useLayoutEffect(
-    () => (moving ? animated!.retainCrop(moving, drawBase) : undefined),
+    () => (moving ? animated!.retainCrop(moving, { drawBase }) : undefined),
     [animated, moving, drawBase]
   );
   const isLiveSheet = sheet !== null && isLiveTarget(sheet);

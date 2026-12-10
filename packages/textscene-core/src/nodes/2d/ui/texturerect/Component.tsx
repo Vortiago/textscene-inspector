@@ -38,7 +38,7 @@ export function TextureRect({ solveNode, tint, rect, renderOrder }: NativeContro
     texture: rawTexture,
     size,
     atlasCell,
-  } = useTexture2D(useNodeReference(props.texture, scope), undefined, redraw, false);
+  } = useTexture2D(useNodeReference(props.texture, scope), undefined, redraw, { drawBase: false });
 
   const draw = useMemo(
     () =>

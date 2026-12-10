@@ -47,12 +47,9 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
   // The node's own scope, not the ambient provider's: a NinePatchRect from an instanced sub-scene
   // names ids from that scene.
   const scope = solveNode.resources;
-  const { texture: rawTexture } = useTexture2D(
-    useNodeReference(props.texture, scope),
-    undefined,
-    undefined,
-    false
-  );
+  const { texture: rawTexture } = useTexture2D(useNodeReference(props.texture, scope), undefined, undefined, {
+    drawBase: false,
+  });
 
   const draw = useMemo(() => {
     const image = rawTexture?.image as ImageLike | undefined;

@@ -41,10 +41,18 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
   // Every hook call is unconditional, since hooks cannot branch on `slot`. A plain
   // lookup then picks the result that draws. `texture_focused` needs focus, which a
   // static preview never holds, and `texture_click_mask` only hit-tests, so neither loads.
-  const normal = useTexture2D(useNodeReference(props.textureNormal, scope), undefined, redraw, false);
-  const pressedTex = useTexture2D(useNodeReference(props.texturePressed, scope), undefined, redraw, false);
-  const hoverTex = useTexture2D(useNodeReference(props.textureHover, scope), undefined, redraw, false);
-  const disabledTex = useTexture2D(useNodeReference(props.textureDisabled, scope), undefined, redraw, false);
+  const normal = useTexture2D(useNodeReference(props.textureNormal, scope), undefined, redraw, {
+    drawBase: false,
+  });
+  const pressedTex = useTexture2D(useNodeReference(props.texturePressed, scope), undefined, redraw, {
+    drawBase: false,
+  });
+  const hoverTex = useTexture2D(useNodeReference(props.textureHover, scope), undefined, redraw, {
+    drawBase: false,
+  });
+  const disabledTex = useTexture2D(useNodeReference(props.textureDisabled, scope), undefined, redraw, {
+    drawBase: false,
+  });
 
   const bySlot: Record<TextureButtonSlot, Texture2DResult> = {
     textureNormal: normal,

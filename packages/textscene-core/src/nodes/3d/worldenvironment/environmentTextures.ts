@@ -18,7 +18,7 @@ import type { ScopedReference } from '../../../resources/reading';
  * the texture loads.
  */
 export function usePanorama(panorama: ScopedReference | null): THREE.Texture | null {
-  return useTexture2DRid(panorama, 'decoding', false).texture;
+  return useTexture2DRid(panorama, 'decoding', { drawBase: false }).texture;
 }
 
 /**
@@ -33,5 +33,5 @@ export function useGlowMap(
     const glow = settings && glowParamsFor(settings);
     return !!glow && samplesGlowMap(glow);
   }, [settings]);
-  return useTexture2DRid(isSampled ? glowMap : null, 'plain', false).texture;
+  return useTexture2DRid(isSampled ? glowMap : null, 'plain', { drawBase: false }).texture;
 }

@@ -21,6 +21,11 @@ import {
 /** Below this, a repeat or offset is indistinguishable from the one a texture shows. */
 const WINDOW_EPSILON = 1e-6;
 
+/** A reader of its own sampled view leaves the base texture unbound. */
+export interface TextureDrawOptions {
+  readonly drawBase: boolean;
+}
+
 /** What a view samples. A field left out states no opinion, so the source's value stands. */
 export interface ViewSampler {
   /**
