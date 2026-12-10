@@ -1,17 +1,20 @@
+import type * as THREE from 'three';
 import {
   attribute,
-  cameraProjectionMatrix,
   float,
   Fn,
   pointUV,
   screenCoordinate,
   screenSize,
   select,
+  uniform,
   vec2,
   vec4,
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import type { Float, Vec2, Vec4 } from '../tslTypes.js';
+import { drawsGodotRows } from '../pipeline/godotRows.js';
+import { casterCameraNow } from '../pipeline/shadowCasters.js';
 import type { WrittenBuiltIn } from './emitTemplate.js';
 import type { TemplateStageNode } from './templateTree.js';
 
@@ -36,13 +39,11 @@ export type ClipStep = (clip: Vec4) => void;
 /** Godot's row on GL row 0: the bottom (three's), the top (a 2D frame), or the camera's (`godotRows.ts`). */
 export type TargetRows = 'flipped' | 'godot' | 'camera';
 
-/** Whether the render's camera draws Godot's top row on GL row 0: its clip y is turned. */
-const cameraDrawsGodotRows = (cameraProjectionMatrix as unknown as Mat4Node).element(1).y.lessThan(0);
-
-/** The column access TSL gives a `mat4` node, which its typings leave out. */
-interface Mat4Node {
-  element(column: number): Vec4;
-}
+/** Whether the draw's camera turns Godot's top row to GL row 0. A caster draws through its light's camera. */
+const cameraDrawsGodotRows = uniform(0)
+  .setName('cameraDrawsGodotRows')
+  .onObjectUpdate(({ camera }) => (drawsGodotRows(casterCameraNow() ?? (camera as THREE.Camera)) ? 1 : 0))
+  .equal(1);
 
 /** What turns a clip position to GL's: a move before the turn, and the target's rows. */
 export interface ClipTurn {
