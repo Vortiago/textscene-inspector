@@ -15,6 +15,7 @@ import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from
 import { drawnUserData } from '../../../instanceUniforms/drawnUserData';
 import { useInstanceUniformsOrNull } from '../../../visibilityRange/geometryInstance';
 import * as THREE from 'three';
+import { markTopDownUv } from '../../../../resources/meshes/topDownUv';
 import {
   useCanvasItemPixelMaterial,
   type CanvasItemPixelMaterial,
@@ -183,6 +184,12 @@ export interface TextRunProps {
   glyphQuads?: 'base' | 'extraDraws';
   /** Whether the mesh receives shadows. By default a shaded run does. */
   receiveShadow?: boolean;
+  /** Label3D's glyph material over a white raster the vertex colour tints (`label_3d.cpp:396-429`). */
+  glyphMaterial?: (texture: THREE.Texture) => ReactNode;
+  /** The run's place in its mesh, in pixels, written into each vertex (`label_3d.cpp:417-420`). */
+  glyphOrigin?: Readonly<THREE.Vector3Like>;
+  /** The size of a pixel the glyph vertices are written in, as Label3D's `pixel_size` (`label_3d.cpp:417-420`). */
+  glyphScale?: number;
 }
 
 /**
@@ -222,11 +229,10 @@ type TextRunMaterial = THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
  */
 interface BuiltTextRun {
   geometry: THREE.BufferGeometry;
-  /**
-   * Builds one quad for each glyph with the tint as its vertex colour, which the caller disposes.
-   * A BMFont run answers its `geometry`, which holds a quad for each glyph already.
-   */
-  buildGlyphGeometry: () => THREE.BufferGeometry;
+  /** A quad for each glyph with `tint` as its vertex colour, which the caller disposes. */
+  buildGlyphGeometry: (tint: Rgba) => THREE.BufferGeometry;
+  /** The run's own draw tinted, which the caller disposes: one raster quad, so overlaps blend once. */
+  buildTintedGeometry: (tint: Rgba) => THREE.BufferGeometry;
   paint: (blend: SurfaceBlend | undefined, shading: SurfaceShading | undefined) => TextRunMaterial;
   heldTexture: THREE.Texture;
 }
@@ -294,6 +300,8 @@ function quadGeometry({ positions, uvs, indices }: CanvasTextQuadArrays): THREE.
  * run of the sheet shares, as Godot shares a font's page texture. Each run holds it through
  * `useDisposeOnRelease`: the last run to let go disposes it, and three uploads it again for a later run.
  */
+const ORIGIN: Readonly<THREE.Vector3Like> = { x: 0, y: 0, z: 0 };
+
 const sheetTextures = perObject((_sheet: FillSheet) => new Map<string, THREE.DataTexture>());
 
 /** The shared texture of `sheet`, decoded from sRGB when its material multiplies in linear. */
@@ -341,6 +349,7 @@ function buildBitmapRun(
   const sheet = isOutlinePass ? metrics.bitmap.outlineSheet : metrics.bitmap.sheet;
   const quads = buildBitmapQuads(layout, metrics, fontSizePx, sheet, { glyphDrawer, itemOriginPx, penSum });
   const geometry = quadGeometry(quads);
+  markTopDownUv(geometry);
   const { multipliesInLinear } = GLYPH_DRAWER_RULES[glyphDrawer];
   const texture = sheetTexture(sheet, sampling, multipliesInLinear);
   const paint = (blend: SurfaceBlend | undefined, shading: SurfaceShading | undefined) =>
@@ -358,7 +367,8 @@ function buildBitmapRun(
     });
   return {
     geometry,
-    buildGlyphGeometry: () => withVertexColour(geometry, tint),
+    buildGlyphGeometry: (glyphTint) => withVertexColour(geometry.clone(), glyphTint),
+    buildTintedGeometry: (glyphTint) => withVertexColour(geometry.clone(), glyphTint),
     paint,
     heldTexture: texture,
   };
@@ -404,12 +414,22 @@ function buildCanvasRun(
       shading,
       ...blend,
     });
-  const buildGlyphGeometry = () => {
+  const buildGlyphGeometry = (glyphTint: Rgba) => {
     const glyphRects = canvasGlyphRects(layout, fontSizePx, skew, canvasLayout, canvasPaint);
     const glyphQuads = buildCanvasGlyphQuadArrays(glyphRects, canvasLayout, originPhasePx);
-    return withVertexColour(quadGeometry(glyphQuads), tint);
+    return withVertexColour(quadGeometry(glyphQuads), glyphTint);
   };
-  return { geometry, buildGlyphGeometry, paint, heldTexture: texture };
+  const buildTintedGeometry = (glyphTint: Rgba) => withVertexColour(geometry.clone(), glyphTint);
+  return { geometry, buildGlyphGeometry, buildTintedGeometry, paint, heldTexture: texture };
+}
+
+/** `geometry` moved to `origin` and written in pixels of `scale`. */
+function placed(
+  geometry: THREE.BufferGeometry,
+  { x, y, z }: Readonly<THREE.Vector3Like>,
+  scale: number
+): THREE.BufferGeometry {
+  return geometry.translate(x, y, z).scale(scale, scale, scale);
 }
 
 /** `glyphGeometry` with `tint` as the vertex colour of its glyph quads (`label_3d.cpp:425-429`). */
@@ -477,6 +497,9 @@ export function TextRunMesh({
   instancePasses,
   glyphQuads,
   receiveShadow = shading !== undefined,
+  glyphMaterial,
+  glyphOrigin = ORIGIN,
+  glyphScale = 1,
 }: TextRunProps) {
   const swapped = useSwappedMaterials(undefined);
   const pixelMaterial = useCanvasItemPixelMaterial();
@@ -496,8 +519,10 @@ export function TextRunMesh({
     isCanvasFontMetrics(fontMetrics) && isLinearCanvas && !drawsColourGlyphs(fontMetrics.outlines)
       ? linearTint
       : null;
-  const colourGlyphTint = colourGlyphTintOf(glyphDrawer, fontMetrics, tint, useOwnModulate());
-  const builtTint = rasterColor ? { ...WHITE_MODULATE, a: tint.a } : tint;
+  const ownTint = colourGlyphTintOf(glyphDrawer, fontMetrics, tint, useOwnModulate());
+  // The vertex colour tints a raster the glyph material reads, so the raster stays white.
+  const colourGlyphTint = glyphMaterial ? WHITE_MODULATE : ownTint;
+  const builtTint = glyphMaterial ? WHITE_MODULATE : rasterColor ? { ...WHITE_MODULATE, a: tint.a } : tint;
   const meshTint = isCanvasFontMetrics(fontMetrics) ? null : linearTint;
   if (blends && !swapped)
     throw new Error('expected blends only inside a GeometryInstance3D drawer, got none');
@@ -545,21 +570,35 @@ export function TextRunMesh({
   );
   useGlyphDrawWork(awaitedGlyphDraws);
   // Apart from the run, so a label that gains or loses an instance material keeps its raster.
-  const buildsGlyphQuads = glyphQuads !== undefined;
+  const { x: glyphX, y: glyphY, z: glyphZ } = glyphOrigin;
   const glyphGeometry = useMemo(
-    () => (buildsGlyphQuads ? run.buildGlyphGeometry() : undefined),
-    [run, buildsGlyphQuads]
+    () =>
+      glyphQuads === undefined ? undefined : placed(run.buildGlyphGeometry(tint), glyphOrigin, glyphScale),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- per-field comparison, as above.
+    [run, glyphQuads, tint.r, tint.g, tint.b, tint.a, glyphX, glyphY, glyphZ, glyphScale]
+  );
+  const drawsGlyphMaterial = glyphMaterial !== undefined;
+  const tintedGeometry = useMemo(
+    () => (drawsGlyphMaterial ? placed(run.buildTintedGeometry(tint), glyphOrigin, glyphScale) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- per-field comparison, as above.
+    [run, drawsGlyphMaterial, tint.r, tint.g, tint.b, tint.a, glyphX, glyphY, glyphZ, glyphScale]
   );
   const material = usePaintedMaterial(run, blends?.unfaded, shading);
   const alphaPassMaterial = useAlphaPassMaterial(run, blends?.alphaPass, shading);
   useRasterColor(rasterColor, material, alphaPassMaterial);
   const meshRef = useRef<THREE.Mesh | null>(null);
-  const ownMaterial = <RunMaterials material={material} alphaPassMaterial={alphaPassMaterial} />;
+  const ownMaterial = glyphMaterial ? (
+    glyphMaterial(run.heldTexture)
+  ) : (
+    <RunMaterials material={material} alphaPassMaterial={alphaPassMaterial} />
+  );
+  const drawnGeometry = glyphQuads === 'base' ? glyphGeometry : (tintedGeometry ?? run.geometry);
 
   // R3F does not dispose a geometry or material passed as a prop, so both leak
   // on every rebuild without this, and a Label re-shapes on every rect or font change.
   useDisposeOnRelease(run.geometry);
   useDisposeOnRelease(glyphGeometry);
+  useDisposeOnRelease(tintedGeometry);
   // A canvas raster is fresh per rebuild, and a BMFont sheet texture is shared by its runs.
   useDisposeOnRelease(run.heldTexture);
   useViewportAnisotropy(run.heldTexture);
@@ -584,7 +623,7 @@ export function TextRunMesh({
     <>
       <mesh
         ref={meshRef}
-        geometry={glyphQuads === 'base' ? glyphGeometry : run.geometry}
+        geometry={drawnGeometry}
         renderOrder={renderOrder}
         userData={userData}
         castShadow={shadow?.castShadow}
@@ -597,7 +636,11 @@ export function TextRunMesh({
         {instancePasses ? instancePasses(meshRef, ownMaterial, glyphGeometry) : ownMaterial}
       </mesh>
       {hexBoxRects.map((r, i) => (
-        <CanvasItemGroup key={i} position={[r.x, -r.y, 0]}>
+        <CanvasItemGroup
+          key={i}
+          position={[(r.x + glyphX) * glyphScale, (glyphY - r.y) * glyphScale, glyphZ * glyphScale]}
+          scale={glyphScale}
+        >
           <ControlQuad
             width={r.w}
             height={r.h}
