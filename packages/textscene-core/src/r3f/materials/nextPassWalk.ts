@@ -61,18 +61,17 @@ interface PassStep {
   next: LinkPass | null;
 }
 
-/**
- * What the walk reads of a pass whose material is in, or null while it is not. The pass after it
- * resolves in the tables of the file that wrote the material.
- *
- * @canonical What a next_pass chain walk reads of a loaded pass
- */
+/** The pass after a loaded one resolves in the tables of the file that wrote its material. */
 function loadedPassOf(material: StandardMaterial | null): LoadedPass | null {
   if (!material) return null;
   return { readsStencil: material.data.readsStencil, nextSource: material.nextPass ?? undefined };
 }
 
-/** What the walk reads of a pass a mesh surface draws, a ShaderMaterial or an ORMMaterial3D included. */
+/**
+ * What the walk reads of a pass a mesh surface draws, a ShaderMaterial or an ORMMaterial3D included.
+ *
+ * @canonical What a next_pass chain walk reads of a loaded pass
+ */
 export function shadedPassOf(loaded: LoadedMaterial): LoadedPass | null {
   if (loaded.status === 'ready') return loadedPassOf(loaded.material);
   if (loaded.status !== 'spatial-shader' && loaded.status !== 'base-material') return null;
