@@ -1224,17 +1224,13 @@ describe('--particles advances the emitters by a named number of seconds', () =>
     const at2d = lines.indexOf('\tvp.add_child(target)');
     expect(at2d).toBeGreaterThan(-1);
     expect(lines[at2d + 1]).toBe('\t_advance_particles(target)');
-    expect(
-      lines.some((l) => l.includes('request_particles_process(') && l.includes('PARTICLES_PROCESS'))
-    ).toBe(true);
+    expect(lines).toContain(
+      '\temitter.request_particles_process(_settle_seconds(emitter) if PARTICLES_SETTLE else PARTICLES_PROCESS)'
+    );
   });
 
-  it('advances every emitter whose pose the previewer draws', () => {
-    const body = bootstrap({ particles: 0.5 });
-    expect(body).toContain('node is CPUParticles2D');
-    expect(body).toContain('node is CPUParticles3D');
-    expect(body).toContain('node is GPUParticles2D');
-    expect(body).toContain('node is GPUParticles3D');
+  it('advances every emitter whose pose the previewer draws, by the API all four share', () => {
+    expect(bootstrap({ particles: 0.5 })).toContain('\tif node.has_method("request_particles_process"):');
   });
 });
 

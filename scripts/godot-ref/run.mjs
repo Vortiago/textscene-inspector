@@ -1318,7 +1318,7 @@ func _hide_2d() -> void:
 func _advance_particles(node: Node) -> void:
 	if PARTICLES_PROCESS <= 0.0 and not PARTICLES_SETTLE:
 		return
-	if node is CPUParticles2D or node is CPUParticles3D or node is GPUParticles2D or node is GPUParticles3D:
+	if node.has_method("request_particles_process"):
 		_advance_emitter(node)
 	for child in node.get_children():
 		_advance_particles(child)
