@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { computePasses } from '../template/compute/computePasses.js';
 import { ownTemplateStage } from '../template/link.js';
+import { printTemplateStage } from '../template/printTemplate.js';
 import {
   SSS_PROJECT_DEFAULTS,
   SSS_QUALITIES,
@@ -120,6 +121,29 @@ const scatteredImages = ({ path, defines }: Variant) =>
     target.kind === 'scatter' ? target.images : []
   );
 
+/** Godot's 16-bit normalised image formats, by their steps from 0 to 1. Vulkan rounds a store to a step. */
+const SIXTEEN_BIT_STEPS: Readonly<Record<string, number>> = {
+  r16: 65535,
+  rg16: 65535,
+  rgba16: 65535,
+  r16_snorm: 32767,
+  rg16_snorm: 32767,
+  rgba16_snorm: 32767,
+};
+
+/** The steps of each pass of `variant` that stores into a 16-bit normalised image, with its `main`. */
+function sixteenBitStores({ path, defines }: Variant) {
+  return computePasses(ownTemplateStage(path, 'compute', defines)).flatMap(({ target, stage }) => {
+    if (target.kind !== 'image') return [];
+    const steps = stage.declarations.flatMap((part) =>
+      part.kind === 'global' && part.declarators.some(({ name }) => name === target.name)
+        ? part.qualifiers.layout.flatMap(({ name }) => SIXTEEN_BIT_STEPS[name] ?? [])
+        : []
+    );
+    return steps.map((step) => ({ step, main: printTemplateStage(stage).split('void main()')[1]! }));
+  });
+}
+
 /** Each `effects/*.glsl` a source file of the shaders folder names. */
 function dispatchedTemplates(): Set<string> {
   const shadersDir = join(effectsDir, '..');
@@ -142,6 +166,20 @@ describe('the effect templates the port dispatches', () => {
     (_path, _defines, variant) => {
       const allowed = new Set(variant.scattered);
       expect(scatteredImages(variant).filter((image) => !allowed.has(image))).toEqual([]);
+    }
+  );
+
+  // Unrounded, the SSIL history settles on another frame after an orbit than on a fresh render.
+  it.each(
+    CATALOGUE.flatMap((variant) =>
+      sixteenBitStores(variant).map(
+        (store) => [variant.path, variant.defines.trim().replaceAll('\n', ' '), store] as const
+      )
+    )
+  )(
+    'round each store into a 16-bit normalised image to its steps: %s %s',
+    (_path, _defines, { step, main }) => {
+      expect(main).toContain(`* ${step}.0)) / ${step}.0)`);
     }
   );
 
