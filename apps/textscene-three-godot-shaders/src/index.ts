@@ -10,8 +10,8 @@ export {
   attributesVariant,
   bakeSkyRadiance,
   bindCanvasLightsEachDraw,
-  bindSdfTexture,
   bindRadiance,
+  bindSdfTexture,
   CANVAS_BINDINGS,
   CANVAS_VARIANTS,
   CanvasLightsBlock,
@@ -135,7 +135,6 @@ export type {
   RenderingMethod,
   SceneSky,
   SdfOccluder,
-  SdfSettings,
   SdfShape,
   ShaderInclude,
   ShadowAtlasRead,
@@ -176,6 +175,8 @@ export type { RoughnessLimiter } from '@textscene/core/godot';
 export type { GlobalShaderParameterType } from '@textscene/core/godot';
 // A spatial shader's scene shading is the project's two settings it builds with.
 export type { SceneShading } from '@textscene/core/godot';
+// A canvas SDF draws at a viewport's `sdf_oversize` and `sdf_scale`.
+export type { SdfSettings } from '@textscene/core/godot';
 export { textToVariant } from '@textscene/core/godot/variantReader';
 // A canvas item with no material draws with Godot's default shader, and `TIME` rolls over at Godot's default.
 export { DEFAULT_CANVAS_SHADER, DEFAULT_TIME_ROLLOVER_SECONDS } from '@textscene/core/godot';

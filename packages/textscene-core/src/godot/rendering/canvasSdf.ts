@@ -24,7 +24,10 @@ export interface SdfSettings {
   readonly scale: number;
 }
 
-/** The margin `sdf_oversize` adds each side of a `length` pixel viewport (`texture_storage.cpp:4094`). */
+/**
+ * The margin `sdf_oversize` adds each side of a `length` pixel viewport (`texture_storage.cpp:4094`).
+ * @perFrame
+ */
 export function canvasSdfMargin(length: number, oversize: number): number {
   const percent = OVERSIZE_PERCENTS[oversize]!;
   return Math.trunc((length * percent) / 100) - length;

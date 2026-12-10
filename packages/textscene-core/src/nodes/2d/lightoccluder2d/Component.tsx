@@ -5,7 +5,7 @@
  * invisible and always cast. With no light pass mounted above, that is a no-op.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type * as THREE from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { CanvasItem2D } from '../../../r3f/components/CanvasItem2D';
@@ -14,6 +14,7 @@ import { useNodeResource } from '../../../resources/reading';
 import { OCCLUDER_POLYGON_2D } from '../../../resources/shapes/occluderpolygon2d';
 import { useGizmoDrawn } from '../../../r3f/hooks/useGizmoState';
 import { useShadowCaster } from '../../../r3f/lighting2d/shadowCasterRegistry';
+import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
 import type { LightOccluder2DProperties } from './types';
 import { godotPolylineEdges, godotPolylineToSegments } from '../../../r3f/gizmo/godotPolylineToSegments';
 import { sdfShape, type SdfShape } from '../../../shaders/canvas/sdfShape';
@@ -82,6 +83,6 @@ function useSdfShape(occluder: OccluderPolygon2DData | null): SdfShape | null {
     () => (occluder ? sdfShape(vector2Elements(occluder.polygon), occluder.isClosed) : null),
     [occluder]
   );
-  useEffect(() => () => shape?.geometry.dispose(), [shape]);
+  useDisposeOnRelease(shape?.geometry);
   return shape;
 }

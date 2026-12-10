@@ -5,6 +5,7 @@ export type { Variant } from './variant/value/variant.js';
 export type { RoughnessLimiter } from './rendering/roughnessLimiter.js';
 export type { GlobalShaderParameterType } from './rendering/globalShaderBuffer.js';
 export type { SceneShading } from './rendering/sceneShading.js';
+export type { SdfSettings } from './rendering/canvasSdf.js';
 export { PlaybackType } from './audio/audioServer.js';
 export { indexedKeyRegex, visitIndexedKeys } from './classdb/indexedKey.js';
 export { HORIZONTAL_ALIGNMENT_NAMES, VERTICAL_ALIGNMENT_NAMES } from './math/alignment.js';
