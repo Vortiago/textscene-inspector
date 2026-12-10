@@ -18,7 +18,7 @@ import type { ScopedReference } from '../../../resources/reading';
  * the texture loads.
  */
 export function usePanorama(panorama: ScopedReference | null): THREE.Texture | null {
-  return useTexture2D(panorama, 'decoding').texture;
+  return useTexture2D(panorama, 'decoding', undefined, false).texture;
 }
 
 /**

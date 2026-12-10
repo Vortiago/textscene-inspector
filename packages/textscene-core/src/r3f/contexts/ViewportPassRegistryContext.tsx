@@ -266,7 +266,13 @@ export function ViewportPassOrchestrator(): null {
   useFrame(({ gl }, delta) => {
     const elapsed = visible && !resumed.current ? delta : 0;
     if (visible) resumed.current = false;
-    players?.draw(gl, elapsed, isLoaded, visible && frameloop === 'demand' ? invalidate : undefined, uploads);
+    players?.draw(
+      gl,
+      elapsed,
+      visible && isLoaded,
+      visible && frameloop === 'demand' ? invalidate : undefined,
+      uploads
+    );
     updateTextureAtlases(gl);
     const frame = clock.begin(isLoaded);
     if (order.length === 0) return;

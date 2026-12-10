@@ -10,7 +10,10 @@
  * (`render_forward_clustered.cpp:1993`, `render_scene_data_rd.cpp:169`, `:241-246`, `sky.cpp:1086`).
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
+import { animatedSkyPanorama } from '../../resources/sky/animatedPanorama';
+import { useTextureView } from '../useTextureView';
 import * as THREE from 'three';
 import { visibleInTree } from '../visibleInTree';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -77,9 +80,16 @@ export function SkyLayer({
   reflects = true,
   asBackground = true,
   rotation,
-  panorama,
+  panorama: source,
   fogScattersSun = false,
 }: SkyLayerProps) {
+  const moving = animatedSkyPanorama(source, sky.material.kind === 'panorama' && sky.material.filter);
+  const panorama = useTextureView(moving, null) ?? source;
+  const hasBacking = useSyncExternalStore(
+    moving?.onDraw ?? subscribeToNothing,
+    () => moving?.hasBacking ?? true
+  );
+  const invalidate = useThree((state) => state.invalidate);
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const exposure = useExposureFactor();
@@ -107,7 +117,7 @@ export function SkyLayer({
     // is seen, and each bake costs a six-face cube render and the layer passes.
     if (lightsKey === null) return undefined;
     // A bake samples the panorama once, so it waits for the pass to draw a live target.
-    if (!isPanoramaDrawn) return undefined;
+    if (!isPanoramaDrawn || !hasBacking) return undefined;
 
     const lights = directionalLights(scene);
     const skyRotation = skyEuler({ x: rotationX, y: rotationY, z: rotationZ });
@@ -124,6 +134,7 @@ export function SkyLayer({
       release();
       return undefined;
     }
+    const stopWatching = moving?.onDraw(invalidate);
     let radiance = first;
     bakeWantedRef.current = bakeWantedOf(bakes, () => noteEnvironmentChange(scene, environment));
 
@@ -185,6 +196,7 @@ export function SkyLayer({
     });
 
     return () => {
+      stopWatching?.();
       stopRegistering();
       bakeWantedRef.current = null;
       release();
@@ -199,6 +211,9 @@ export function SkyLayer({
     exposure,
     panorama,
     isPanoramaDrawn,
+    hasBacking,
+    moving,
+    invalidate,
     asBackground,
     lightsKey,
     contextRestores,

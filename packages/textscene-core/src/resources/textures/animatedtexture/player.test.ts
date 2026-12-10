@@ -74,6 +74,16 @@ describe('AnimatedTexture draw', () => {
     expect(handleOf(gl, sampler).__webglTexture).toBeUndefined();
   });
 
+  it('keeps the start image until the first loaded visible draw even for a negative duration', () => {
+    const { players, player, red, green, gl } = setup('frame_0/duration = -0.125');
+    const release = players.retain(player, false);
+    players.draw(gl, 0, false);
+    expect(player.proxy.currentPixels).toBe(red.rid);
+    players.draw(gl, 0, true);
+    expect(player.proxy.currentPixels).toBe(green.rid);
+    release();
+  });
+
   it('copies decal texels on a join, reads current area pixels on rebuild, and leaves both slots idle', () => {
     const { players, player, red, green, gl } = setup('one_shot = true');
     const release = players.retain(player, false);
@@ -113,4 +123,23 @@ describe('AnimatedTexture draw', () => {
       vi.useRealTimers();
     }
   });
+});
+
+it('rebinds the displayed frame after a source replacement and a restored context', () => {
+  const { players, player, gl, red } = setup('pause = true');
+  const release = players.retain(player, false);
+  const view = textureView(player.proxy, { colorSpace: THREE.NoColorSpace });
+  players.draw(gl, 1, true);
+  expect(view.source).toBe(red.rid.source);
+  const replacement = frame(128, 3);
+  player.setImage(0, replacement);
+  players.draw(gl, 0, true);
+  expect(view.source).toBe(replacement.rid.source);
+  players.resetRenderer();
+  const newContext = renderer();
+  expect(handleOf(gl, view).__webglTexture).toBeUndefined();
+  players.draw(newContext, 0, true);
+  expect(handleOf(newContext, view).__webglTexture).toBeDefined();
+  releaseView(view);
+  release();
 });

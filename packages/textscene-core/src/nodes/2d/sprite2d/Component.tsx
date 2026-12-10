@@ -45,6 +45,7 @@ export function Sprite2D({ node, children }: NodeComponentProps) {
   const texture = useCanvasMeshTexture(props, {
     reference: useNodeReference(props.texture, scope),
     windowOf,
+    holdsPixelWindow: true,
   });
   const frameSize = useMemo(() => frameSizePx(texture.size, props), [texture.size, props]);
   const surfaces = useSpriteQuad(props, frameSize);

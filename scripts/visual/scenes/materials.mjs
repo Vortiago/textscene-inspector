@@ -4,6 +4,7 @@
  */
 
 export const MATERIAL_SCENES = [
+  { name: 'material-animated-texture', file: 'unit-material-animated-texture.tscn' },
   // `uv1_scale` on a clamped texture scales V from the image's top edge, as Godot's top-down V
   // does: the bottom third holds the clamped blue row. Godot 4.6.3: (477,420) rgb(0,0,255).
   { name: 'material-uv1-top-edge', file: 'unit-material-uv1-top-edge.tscn' },

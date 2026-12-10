@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+; After one frame change the material shows green and the neighbouring Decal keeps its red atlas copy.
+
+[ext_resource type="GradientTexture2D" path="res://textures/animated-frame-red.tres" id="red"]
+[ext_resource type="GradientTexture2D" path="res://textures/animated-frame-green.tres" id="green"]
+
+[sub_resource type="AnimatedTexture" id="anim"]
+frames = 2
+one_shot = true
+frame_0/texture = ExtResource("red")
+frame_0/duration = 0.05
+frame_1/texture = ExtResource("green")
+frame_1/duration = 0.05
+
+[sub_resource type="StandardMaterial3D" id="moving"]
+shading_mode = 0
+albedo_texture = SubResource("anim")
+
+[sub_resource type="PlaneMesh" id="plate"]
+size = Vector2(2, 2)
+
+[node name="Root" type="Node3D"]
+
+[node name="Material" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0, 0)
+material_override = SubResource("moving")
+mesh = SubResource("plate")
+
+[node name="Receiver" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 0, 0)
+mesh = SubResource("plate")
+
+[node name="Decal" type="Decal" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 0, 0)
+size = Vector3(2, 1, 2)
+texture_albedo = SubResource("anim")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 5, 0)

@@ -111,11 +111,8 @@ export const FIXTURE_LOADING_TESTID = 'fixture-loading';
 export const SCENE_LOAD_WAIT_MS = 180000;
 
 /**
- * The settle contract: the instant on the scene's simulated clock, in seconds, at which both
- * harnesses open the shutter (`scripts/godot-ref/run.mjs` reads it too). The previewer runs no
- * simulated clock (ADR-0011, ADR-0012), so only its load instant exists, and Godot matches it by
- * pausing the SceneTree before it instantiates the scene. Both sides refuse a non-zero value.
+ * Both harnesses capture scene simulation at load. Godot pauses its SceneTree before
+ * instantiation. AnimatedTexture follows rendering time, so fixtures pause playback or
+ * let a one-shot finish. A non-zero value requires a shared simulation clock.
  */
 export const SETTLE_SIM_SECONDS = 0;
-// A non-zero value needs a driveable elapsed-time hook in the previewer, which has no physics, no
-// GDScript and no wall clock. Two sides at different instants disagree and neither harness fails.

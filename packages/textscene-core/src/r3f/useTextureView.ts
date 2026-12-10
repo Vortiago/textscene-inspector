@@ -69,12 +69,16 @@ export function useWindowedTextureView(
 }
 
 /** Keeps a draw command's source pixels fixed as the backing image changes dimensions. */
-export function useDrawnPixelWindow(view: THREE.Texture | null, size: Vector2 | null | undefined): void {
+export function useDrawnPixelWindow(
+  view: THREE.Texture | null,
+  size: Vector2 | null | undefined,
+  window?: UvWindow | null
+): void {
   const width = size?.x;
   const height = size?.y;
   useLayoutEffect(() => {
     if (!(view instanceof AnimatedTextureProxy) || !width || !height) return undefined;
-    const { repeat, offset } = view.request?.window ?? FULL_UV_WINDOW;
+    const { repeat, offset } = window ?? view.request?.window ?? FULL_UV_WINDOW;
     view.setPixelRect({
       x: offset.x * width,
       y: (1 - offset.y - repeat.y) * height,
@@ -82,7 +86,7 @@ export function useDrawnPixelWindow(view: THREE.Texture | null, size: Vector2 | 
       h: repeat.y * height,
     });
     return () => view.setPixelRect(undefined);
-  }, [view, width, height]);
+  }, [view, width, height, window]);
 }
 
 const sharedView: MakeView = (source, sampler) => (sampler ? textureView(source, sampler, true) : source);

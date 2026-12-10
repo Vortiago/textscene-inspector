@@ -141,7 +141,10 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // in those tables: the scene's, or the .tres's. `useCanvasMeshTexture` clones each frame texture
   // with the item's sampler and disposes the clone once it no longer draws, so playback leaks no GPU
   // texture.
-  const texture = useCanvasMeshTexture(props, { reference: useFrameReference(resolved, frameRef) });
+  const texture = useCanvasMeshTexture(props, {
+    reference: useFrameReference(resolved, frameRef),
+    holdsPixelWindow: true,
+  });
   const frameSize = useMemo(() => frameSizePx(texture.size, WHOLE_FRAME), [texture.size]);
   const surfaces = useSpriteQuad(props, frameSize);
   usePublishEditRect(

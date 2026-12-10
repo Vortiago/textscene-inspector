@@ -201,6 +201,18 @@ const FIXTURE_ADVISORIES: Readonly<Record<string, { rules: readonly string[]; re
     reason:
       'named for it: the AtlasTexture on area_texture is the class the hint excludes, which is the advisory',
   },
+  'unit-pointlight2d-animated-texture-paused.tscn': {
+    rules: ['resource-type-excluded-by-hint'],
+    reason: 'the PointLight2D accepts the AnimatedTexture RID and displays its atlas copy',
+  },
+  'unit-pointlight2d-animated-texture-oneshot.tscn': {
+    rules: ['resource-type-excluded-by-hint'],
+    reason: 'the PointLight2D accepts the AnimatedTexture RID and displays its atlas copy',
+  },
+  'unit-material-animated-texture.tscn': {
+    rules: ['resource-type-excluded-by-hint'],
+    reason: 'the Decal accepts the AnimatedTexture RID and displays its atlas copy',
+  },
   'unit-decal-atlas-texture.tscn': {
     rules: ['resource-type-excluded-by-hint'],
     reason:

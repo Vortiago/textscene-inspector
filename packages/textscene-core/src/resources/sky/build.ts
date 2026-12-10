@@ -15,8 +15,8 @@ import { releaseView, textureView } from '../textures/textureView';
 import { fillLiveCopy, isLiveTarget } from '../../r3f/liveTargets';
 import { bakeSkyLayers, disposeSkyLayers, type SkyLayers } from './skyLayers';
 import { isDebanded } from './debanding';
-import { godotTextureFilterState } from '../textures/godotTextureFilter';
-import { TextureFilter } from '../../godot/rendering/materials/textureFilter';
+import { panoramaSampler } from './animatedPanorama';
+import { AnimatedTextureProxy } from '../textures/animatedtexture/proxy';
 import { SkyBackground } from '../../r3f/sky/skyBackground';
 
 export type { SkyLight } from './skyUniforms';
@@ -44,6 +44,7 @@ export interface SkyEnvironment {
    * the sky paints the background.
    */
   redrawBackground?: () => void;
+  refreshRadiance?: () => SkyLayers;
   /** Frees the background, the panorama it samples, and the layers. */
   dispose: () => void;
 }
@@ -71,11 +72,11 @@ function skyPanoramaTexture(
   panorama?: THREE.Texture | null
 ): THREE.Texture | null {
   if (!panorama || sky.material.kind !== 'panorama') return null;
-  const view = textureView(panorama, {
-    colorSpace: panorama.colorSpace as THREE.ColorSpace,
-    wrap: THREE.RepeatWrapping,
-    filter: godotTextureFilterState(sky.material.filter ? TextureFilter.LINEAR : TextureFilter.NEAREST),
-  });
+  if (panorama instanceof AnimatedTextureProxy) return panorama;
+  const view = textureView(
+    panorama,
+    panoramaSampler(panorama.colorSpace as THREE.ColorSpace, sky.material.filter)
+  );
   fillLiveCopy(panorama, view, gl);
   return view;
 }
@@ -90,6 +91,11 @@ export function buildSkyEnvironment(
   { sky, lights, panorama, asBackground, energy }: SkyEnvironmentInput
 ): SkyEnvironment | null {
   const panoramaView = skyPanoramaTexture(gl, sky, panorama);
+  const moving = panoramaView instanceof AnimatedTextureProxy;
+  if (moving && !panoramaView.hasBacking) return null;
+  const releasePanorama = () => {
+    if (!moving) releaseView(panoramaView);
+  };
   const uniforms = skyUniforms(sky.material, lights, panoramaView);
   let background: SkyBackground | null = null;
   let layers: SkyLayers;
@@ -100,12 +106,12 @@ export function buildSkyEnvironment(
   } catch (error) {
     warn('[Sky] could not render the sky environment', error);
     background?.dispose();
-    releaseView(panoramaView);
+    releasePanorama();
     return null;
   }
 
   // After the bake only the background samples the panorama.
-  if (!background) releaseView(panoramaView);
+  if (!background) releasePanorama();
   const redrawBackground =
     background && panorama && panoramaView && isLiveTarget(panorama)
       ? () => fillLiveCopy(panorama, panoramaView, gl)
@@ -113,11 +119,19 @@ export function buildSkyEnvironment(
   return {
     background,
     layers,
+    refreshRadiance: moving
+      ? () => {
+          const next = bakeRadiance(gl, sky, uniforms, energy);
+          disposeSkyLayers(layers);
+          layers = next;
+          return next;
+        }
+      : undefined,
     redrawBackground,
     dispose: () => {
       if (background) {
         background.dispose();
-        releaseView(panoramaView);
+        releasePanorama();
       }
       disposeSkyLayers(layers);
     },

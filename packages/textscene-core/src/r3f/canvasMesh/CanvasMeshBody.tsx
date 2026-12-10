@@ -83,6 +83,7 @@ export function CanvasMeshBody<Input>({
     <CanvasItem2D
       node={node}
       props={props}
+      diffuse={view}
       canvasTexture={surfaces === null ? undefined : canvasTexture}
       isDrawn={isDrawn}
       body={(tint, material, pixelMaterial) => {

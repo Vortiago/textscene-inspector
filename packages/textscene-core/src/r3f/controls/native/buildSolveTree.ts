@@ -28,6 +28,7 @@ import {
 import { useResourceLoader } from '../../../resources/ResourceLoaderContext';
 import { useCacheVersion } from '../../../resources/useCacheVersion';
 import type { ResourceType } from '../../../resources/ResourceEventBus';
+import { KNOWN_TEXTURE_2D_SIZE } from '../../../resources/textures/texture2d/sizeAtLoad';
 import {
   extResourceTexture2DSize,
   inlineTexture2DSize,
@@ -517,6 +518,11 @@ function buildForest(
     // A texture in its own resource file loads on the resource bus, not the texture
     // one: the file is a resource, not pixels.
     const unwrapped = unwrapCanvasTextureRef(ref, int);
+    const sizeRead = () =>
+      snapshot.read(
+        nodeReference(ref, { externalResources: ext, internalResources: int }),
+        KNOWN_TEXTURE_2D_SIZE
+      ).value;
     const resourceFile = resolveExtResourceFilePath(unwrapped, ext);
     if (resourceFile) {
       const cached = parsedFiles.getCached(resourceFile);
@@ -525,14 +531,14 @@ function buildForest(
         return null;
       }
       if (cached === null) return null;
-      return sizeOfFile ? sizeOfFile(cached) : extResourceTexture2DSize(cached, sizing);
+      return sizeOfFile ? sizeOfFile(cached) : (extResourceTexture2DSize(cached, sizing) ?? sizeRead());
     }
 
     // `resolveTexture2DPath`, as the painters use: it unwraps a `SubResource(...)`
     // texture too. ExtResource alone would give a painted node a (0, 0) minimum,
     // and a container would collapse it over its siblings.
     const path = resolveTexture2DPath(ref, ext, int);
-    if (!path) return null;
+    if (!path) return sizeRead();
     const cached = textureCache.getCached(path);
     if (cached === undefined) {
       pendingTextures.add(path);
