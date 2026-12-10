@@ -7,6 +7,7 @@ import { textureKindOf, type TextureKind } from '../language/types.js';
 import type { ParameterValue, TranspiledUniform } from './transpiledUniform.js';
 import { sharedDefaultTexture } from './defaultTextures.js';
 import { samplerNodeOf } from './samplerNodes.js';
+import { readThroughSceneSampler } from './viewportMipmapBias.js';
 import { applySamplerState, samplingKey, type ProjectSampling } from './samplerState.js';
 import { TextureCopies } from './textureCopies.js';
 import { hasSrgbView } from './srgbView.js';
@@ -24,6 +25,8 @@ export interface SamplerContext {
   readonly sampling: ProjectSampling;
   /** Godot's `p_use_linear_color`: a `source_color` texture reads through its sRGB view. */
   readonly usesLinearColors: boolean;
+  /** A spatial material reads through the scene's samplers, which carry the viewport's mipmap bias. */
+  readonly readsSceneSamplers?: boolean;
 }
 
 /** A texture, or a list of them for an array with null for a missing element. */
@@ -64,6 +67,8 @@ export class SamplerBinding implements TranspiledUniform {
     this.nodes = Array.from({ length: Math.max(1, declaration.arraySize ?? 0) }, () =>
       samplerNodeOf(this.kind, placeholder)
     );
+    if (context.readsSceneSamplers && settings.filter.includes('mipmap'))
+      this.nodes.forEach(readThroughSceneSampler);
     this.set(undefined);
   }
 

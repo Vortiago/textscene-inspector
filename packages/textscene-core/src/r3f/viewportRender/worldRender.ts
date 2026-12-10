@@ -2,7 +2,7 @@ import type { Vector2 } from '../../godot/math/vector.js';
 import { clearsBlack, type ViewportDescription } from './viewportDescription.js';
 import type { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas.js';
 import type { ProbeCapture } from '../reflectionProbe/captureCameras.js';
-import { drawAtMipmapBias } from '../materials/godotMipmapBias.js';
+import { drawAtMipmapBias } from '../../shaders/uniforms/viewportMipmapBias.js';
 import { drawAtAnisotropicLevel } from '../viewportAnisotropy.js';
 
 export interface WorldRender {
@@ -44,7 +44,7 @@ export function drawWorld<A>(render: WorldRender, draw: (arg: A) => void, arg?: 
 }
 
 function drawAtRenderBias(render: WorldRender): void {
-  drawAtMipmapBias(render.viewport.mipmapBias, worldDraw, worldArg);
+  drawAtMipmapBias(render.canvasView ? 0 : render.viewport.mipmapBias, worldDraw, worldArg);
 }
 
 /**

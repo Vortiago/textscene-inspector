@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ProgramInjection } from '../materialProgramInputs';
 import { rewrittenShader, rewrittenThroughChunks } from '../programEdit/chunkPatch';
 import { samplesMipChain } from '../../resources/textures/godotTextureFilter';
+import { viewportMipmapBias } from '../../shaders/uniforms/viewportMipmapBias.js';
 
 const BIAS_UNIFORM = 'godotMipmapBias';
 const SAMPLE_HELPER = 'godotMipmapBiased';
@@ -39,23 +40,6 @@ const BIASED_SAMPLES = new RegExp(
   'g'
 );
 
-/** WebGL2 has no sampler bias (`material_storage.cpp:2454-2502`). Only `drawAtMipmapBias` writes it. */
-const biasUniform: THREE.IUniform<number> = { value: 0 };
-
-/**
- * Runs `draw` on `arg` with `bias` as the bias of every program it draws. Only `drawWorld` calls it.
- * @perFrame
- */
-export function drawAtMipmapBias<A>(bias: number, draw: (arg: A) => void, arg: A): void {
-  const previous = biasUniform.value;
-  biasUniform.value = bias;
-  try {
-    draw(arg);
-  } finally {
-    biasUniform.value = previous;
-  }
-}
-
 const SAMPLER_FUNCTION = /* glsl */ `
 uniform float ${BIAS_UNIFORM};
 vec4 ${SAMPLE_HELPER}( sampler2D sampler, vec2 uv ) {
@@ -78,7 +62,7 @@ function biasedSamples(source: string): string {
 const GODOT_MIPMAP_BIAS: ProgramInjection = {
   cacheKey: 'godot-mipmap-bias',
   onBeforeCompile(shader) {
-    shader.uniforms[BIAS_UNIFORM] = biasUniform;
+    shader.uniforms[BIAS_UNIFORM] = viewportMipmapBias;
     // `onBeforeCompile` sees a chunk's `#include`, not its samples.
     shader.fragmentShader = SAMPLER_FUNCTION + rewrittenThroughChunks(shader.fragmentShader, biasedSamples);
   },

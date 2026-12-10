@@ -39,9 +39,9 @@ export type ClipStep = (clip: Vec4) => void;
 export type TargetRows = 'flipped' | 'godot' | 'camera';
 
 /** 1 when the draw puts Godot's top row on GL row 0. */
-const cameraRowsAreGodots = uniform(0).onObjectUpdate(({ camera }) =>
-  drawsInGodotRows(camera as THREE.Camera) ? 1 : 0
-);
+const cameraRowsAreGodots = uniform(0)
+  .setName('cameraRowsAreGodots')
+  .onObjectUpdate(({ camera }) => (drawsInGodotRows(camera as THREE.Camera) ? 1 : 0));
 
 /** What turns a clip position to GL's: a move before the turn, and the target's rows. */
 export interface ClipTurn {

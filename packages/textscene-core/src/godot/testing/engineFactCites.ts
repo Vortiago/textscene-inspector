@@ -49,8 +49,6 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'r3f/lighting2d/shadowMap/shadowShader.ts:SHADOWED_LIGHT_GLSL':
     'shader code the renderer runs, not a value',
   'r3f/lighting2d/shadowMap/shadowShader.ts:SHADOW_TAPS': 'shader code the renderer runs, not a value',
-  'r3f/materials/godotMipmapBias.ts:biasUniform':
-    'a three.js uniform the previewer binds, not a value Godot holds',
   'r3f/materials/godotVertexColor.ts:SRGB_DECODE': 'shader code the renderer runs, not a value',
   'r3f/positionalShadow/atlasDepthMaterials.ts:CASTER_BIAS_OFFSET':
     'shader code the renderer runs, not a value',
@@ -99,4 +97,6 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'shaders/template/templateText.ts:PCF_TAPS_AS_LOOP': 'shader code the renderer runs, not a value',
   'shaders/uniforms/samplerTextures.ts:FLAT_DEFAULTS':
     'a table the previewer built that cites Godot only for where an idea comes from',
+  'shaders/uniforms/viewportMipmapBias.ts:viewportMipmapBias':
+    'the bias of the world draw under way, not a value Godot holds',
 };
