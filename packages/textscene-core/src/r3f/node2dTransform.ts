@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { truncate } from '@textscene/utils/truncate';
-import { canvasFrameOf } from './canvasFrame';
+import { canvasFrameOf, isCanvasRootGroup } from './canvasFrame';
 import type { Node2DLocalTransform } from '../nodes/base/node2d/types';
 import type { Vec3Tuple } from './nodeTransform';
 import {
@@ -144,11 +144,20 @@ const scratchLocal = mutableTransform2D();
  */
 export function canvasTransformInto(out: MutableTransform2D, object: THREE.Object3D): MutableTransform2D {
   const frame = canvasFrameOf(object);
-  for (let above = object.parent; above && above !== frame; above = above.parent) chain.push(above);
+  for (let above = object.parent; above && isBelowCanvas(above, frame); above = above.parent)
+    chain.push(above);
   copyTransform2DInto(out, TRANSFORM2D_IDENTITY);
   for (let index = chain.length - 1; index >= 0; index--) multiplyByLocal(out, chain[index]!);
   truncate(chain, 0);
   return multiplyByLocal(out, object);
+}
+
+/**
+ * Whether `above` is below the canvas: a canvas root's group cancels its ancestors, so the walk ends there.
+ * @perFrame
+ */
+function isBelowCanvas(above: THREE.Object3D, frame: THREE.Object3D | null): boolean {
+  return above !== frame && !isCanvasRootGroup(above);
 }
 
 /** @perFrame */
