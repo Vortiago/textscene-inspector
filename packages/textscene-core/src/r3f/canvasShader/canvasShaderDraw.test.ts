@@ -21,7 +21,7 @@ import { type CanvasLightRow } from '../../shaders/canvas/canvasLights';
 import type { CanvasDraw, CanvasVariant } from '../../shaders/canvas/transpileCanvas';
 import { fakeCanvasRenderer, MAX_ANISOTROPY_PARAMETER } from '../testing/fakeCanvasRenderer';
 import { DrawHooks } from '../../shaders/template/templateUniforms';
-import type { CanvasSdfRead } from '../../shaders/canvas/canvasSdf';
+import type { CanvasSdfRead } from '../../shaders/canvas/sdfShape';
 import { placeholderOf } from '../../shaders/template/placeholderTextures';
 import { canvasFrameOf, markCanvasFrame } from '../canvasFrame';
 

@@ -16,7 +16,7 @@ import { useGizmoDrawn } from '../../../r3f/hooks/useGizmoState';
 import { useShadowCaster } from '../../../r3f/lighting2d/shadowCasterRegistry';
 import type { LightOccluder2DProperties } from './types';
 import { godotPolylineEdges, godotPolylineToSegments } from '../../../r3f/gizmo/godotPolylineToSegments';
-import { sdfShape, type SdfShape } from '../../../shaders/canvas/canvasSdf';
+import { sdfShape, type SdfShape } from '../../../shaders/canvas/sdfShape';
 import { vector2Elements } from '../../../resources/shapes/packedArray';
 import type { OccluderPolygon2DData } from '../../../resources/shapes/occluderpolygon2d/types';
 

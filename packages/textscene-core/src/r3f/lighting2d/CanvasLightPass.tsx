@@ -243,10 +243,13 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
   const perRender = useMemo(() => contextCanvasLights(gl.getContext() as WebGL2RenderingContext), [gl]);
   // A restored context holds blank targets, which the kept inputs would not draw again.
   useEffect(() => {
-    const forget = () => inputs.forget();
+    const forget = () => {
+      inputs.forget();
+      sdf.forget();
+    };
     gl.domElement.addEventListener('webglcontextrestored', forget);
     return () => gl.domElement.removeEventListener('webglcontextrestored', forget);
-  }, [gl, inputs]);
+  }, [gl, inputs, sdf]);
 
   // Each frame, the steps and the cap measure first, so the lists follow the rects of the frame
   // before, and the accumulation draws after.

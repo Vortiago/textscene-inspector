@@ -1,14 +1,11 @@
 import type * as THREE from 'three';
 import { mutableTransform2D, type MutableTransform2D } from '../../godot/math/transform2d.js';
 import { DEFAULT_SDF_OVERSIZE, type SdfSettings } from '../../godot/rendering/canvasSdf.js';
-import {
-  CanvasSdf,
-  type CanvasSdfRead,
-  type SdfOccluder,
-  type SdfShape,
-} from '../../shaders/canvas/canvasSdf.js';
+import type { CanvasSdf } from '../../shaders/canvas/canvasSdf.js';
+import type { CanvasSdfRead, SdfOccluder, SdfShape } from '../../shaders/canvas/sdfShape.js';
 import { onScreenInto, type TargetView } from '../canvasShader/targetView.js';
 import { visibleInTree } from '../visibleInTree.js';
+import { warnWithoutFloatColour } from './floatColourWarning.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { sameElements } from '../../utils/sameElements.js';
 import { truncate } from '@textscene/utils/truncate';
@@ -26,6 +23,8 @@ interface HeldSdfOccluder {
 export class TemplateSdf implements CanvasSdfRead {
   /** Written only by `addReader`: the objects of the items whose shader calls `texture_sdf`. */
   private readonly readers = new Set<THREE.Object3D>();
+  /** Written only by `addReader`: the SDF pass arrives with the first reader, kept out of the first paint. */
+  private newSdf: (() => CanvasSdf) | null = null;
   /** Built by the first draw a reader asks for. */
   private sdf: CanvasSdf | null = null;
   /** Written only by `draw`: the SDF the items read, or null while no shown item reads one. */
@@ -49,7 +48,8 @@ export class TemplateSdf implements CanvasSdfRead {
   };
 
   /** Lists `object`, an item whose shader calls `texture_sdf`, and answers how to take it off. */
-  addReader(object: THREE.Object3D): () => void {
+  addReader(object: THREE.Object3D, newSdf: () => CanvasSdf): () => void {
+    this.newSdf = newSdf;
     this.readers.add(object);
     return () => this.readers.delete(object);
   }
@@ -80,10 +80,16 @@ export class TemplateSdf implements CanvasSdfRead {
   }
 
   private readonly drawSdf = (gl: THREE.WebGLRenderer): void => {
-    const sdf = (this.sdf ??= new CanvasSdf());
+    warnWithoutFloatColour(gl, 'sdf');
+    const sdf = (this.sdf ??= this.newSdf!());
     sdf.draw(gl, this.pending.size, this.pending.settings, this.occluders);
     this.texture = sdf.texture;
   };
+
+  /** Draws the SDF again at the next render: a restored context holds a blank target. */
+  forget(): void {
+    truncate(this.drawnKey, 0);
+  }
 
   dispose(): void {
     this.sdf?.dispose();

@@ -73,7 +73,8 @@ import { canvasFrameOf } from '../canvasFrame';
 import { canvasDataOf, type CanvasColors, type CanvasData, type CanvasItemFrame } from './canvasFrameBlocks';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
 import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
-import type { CanvasSdfRead } from '../../shaders/canvas/canvasSdf';
+import type { CanvasSdfRead } from '../../shaders/canvas/sdfShape';
+import { CanvasSdf } from '../../shaders/canvas/canvasSdf';
 import type { BatchMemberDraw } from './batching/batchMember';
 import { joinBatches } from './batching/canvasBatching';
 import { truncate } from '@textscene/utils/truncate';
@@ -82,6 +83,9 @@ import { CANVAS_INSTANCE_DATA_BYTES, CANVAS_DATA_INSTANCE_NAME } from '../../god
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
 export { globalParametersOf } from '../../shaders/uniforms/projectGlobals';
+
+/** The SDF pass a reader hands its canvas's `TemplateSdf`, built only once a shader calls `texture_sdf`. */
+export const newCanvasSdf = (): CanvasSdf => new CanvasSdf();
 
 /** A canvas_item shader transpiled for one item, or why the item draws Godot's default canvas shader. */
 export type CanvasShader = Extract<CanvasCompile, { readonly item: unknown }> | { readonly refusal: string };

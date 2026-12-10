@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'r
 import * as THREE from 'three';
 import type { OccluderCullMode, Quad2, ShadowCasterEdges } from './shadowCasterEdges';
 import { visibleInTree } from '../visibleInTree';
-import type { SdfShape } from '../../shaders/canvas/canvasSdf';
+import type { SdfShape } from '../../shaders/canvas/sdfShape';
 
 export interface ShadowCaster {
   /** Edges `[ax,ay, bx,by, …]` in Godot's local frame, y down (`renderer_canvas_render_rd.cpp:1285`). */

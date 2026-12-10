@@ -96,7 +96,8 @@ export {
   type PointLightPlacement,
 } from './canvas/canvasLights.js';
 export { occluderGeometry } from './canvas/canvasOcclusion.js';
-export { bindSdfTexture, CanvasSdf, sdfShape, type SdfOccluder, type SdfShape } from './canvas/canvasSdf.js';
+export { bindSdfTexture, CanvasSdf } from './canvas/canvasSdf.js';
+export { sdfShape, type SdfOccluder, type SdfShape } from './canvas/sdfShape.js';
 export type { SdfSettings } from '../godot/rendering/canvasSdf.js';
 export {
   CanvasShadowAtlas,

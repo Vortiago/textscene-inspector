@@ -14,53 +14,13 @@ import {
   transform2DAffineInverse,
   type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
-import { triangulatePolygon } from '../../godot/math/triangulate.js';
-import type { Vector2 } from '../../godot/math/vector.js';
 import { drawComputeReading } from '../template/compute/drawCompute.js';
 import { onlyPassFor } from '../template/compute/onlyPassFor.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { occlusionDraw, sdfLinesDraw, setMat2x4, uniformOf, type OcclusionDraw } from './canvasOcclusion.js';
-import { rectangularLines } from './rectangularLines.js';
+import type { SdfOccluder } from './sdfShape.js';
 import type { CanvasDraw } from './transpileCanvas.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
-
-/** An occluder's triangles, or an open polygon's edges as Vulkan's line rectangles (`:1396-1415`). */
-export interface SdfShape {
-  readonly geometry: THREE.BufferGeometry;
-  readonly isLines: boolean;
-}
-
-/** What a canvas draw reads of its canvas's SDF: the texture, null while none is drawn, and its oversize. */
-export interface CanvasSdfRead {
-  readonly texture: THREE.Texture | null;
-  readonly oversize: number;
-}
-
-/** A LightOccluder2D with `sdf_collision` in one render: its shape and `xform_cache` in viewport pixels. */
-export interface SdfOccluder {
-  readonly shape: SdfShape;
-  readonly onScreen: Transform2DColumns;
-}
-
-/** The SDF shape of `points`, or null where Godot keeps none: no point, or no triangulation. */
-export function sdfShape(points: readonly Vector2[], isClosed: boolean): SdfShape | null {
-  const indices = isClosed ? triangulatePolygon(points) : openEdgeIndices(points.length);
-  if (indices.length === 0) return null;
-  const vertices = new Float32Array(points.length * 3);
-  points.forEach(({ x, y }, index) => vertices.set([x, y, 0], index * 3));
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('vertex', new THREE.BufferAttribute(vertices, 3));
-  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
-  if (isClosed) return { geometry, isLines: false };
-  const rectangles = rectangularLines(geometry);
-  geometry.dispose();
-  return { geometry: rectangles, isLines: true };
-}
-
-/** Each point to the next, the last back to the first, as Godot draws an open polygon's lines. */
-function openEdgeIndices(count: number): number[] {
-  return Array.from({ length: count * 2 }, (_, at) => (at % 2 === 0 ? at / 2 : ((at - 1) / 2 + 1) % count));
-}
 
 const MODE = (name: string) => `\n#define ${name}\n`;
 const loadPassFor = onlyPassFor('canvas_sdf.glsl', MODE('MODE_LOAD'));

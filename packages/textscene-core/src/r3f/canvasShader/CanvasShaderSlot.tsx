@@ -173,8 +173,8 @@ export function CanvasShaderSlot({
   useLayoutEffect(() => {
     if (!draw || !item?.usesSdf) return undefined;
     invalidate();
-    return sdf.addReader(draw.object);
-  }, [sdf, item, draw, invalidate]);
+    return sdf.addReader(draw.object, module!.newCanvasSdf);
+  }, [module, sdf, item, draw, invalidate]);
   useScreenReader(draw?.object ?? null, reader);
 
   const samplers = shaded?.samplers ?? null;

@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CanvasSdf, sdfShape, type SdfOccluder } from '../../shaders/canvas/canvasSdf';
+import { CanvasSdf } from '../../shaders/canvas/canvasSdf';
+import { sdfShape, type SdfOccluder } from '../../shaders/canvas/sdfShape';
 import type { ShadowCaster } from './shadowCasterRegistry';
 import { TemplateSdf } from './templateSdf';
 
-const GL = {} as THREE.WebGLRenderer;
+const GL = { extensions: { has: () => true } } as unknown as THREE.WebGLRenderer;
 const VIEW = { camera: new THREE.Camera(), size: { width: 100, height: 80 } };
 const SETTINGS = { oversize: 1, scale: 1 };
 const SQUARE = [
@@ -14,6 +15,8 @@ const SQUARE = [
   { x: 4, y: 4 },
   { x: 0, y: 4 },
 ];
+
+const newSdf = () => new CanvasSdf();
 
 function casterAt(x: number, isCollider = true): ShadowCaster {
   const object = new THREE.Object3D();
@@ -29,7 +32,7 @@ function casterAt(x: number, isCollider = true): ShadowCaster {
 
 function readSdf(): TemplateSdf {
   const sdf = new TemplateSdf();
-  sdf.addReader(new THREE.Object3D());
+  sdf.addReader(new THREE.Object3D(), newSdf);
   return sdf;
 }
 
@@ -54,7 +57,7 @@ describe('TemplateSdf', () => {
     const sdf = new TemplateSdf();
     const reader = new THREE.Object3D();
     reader.visible = false;
-    sdf.addReader(reader);
+    sdf.addReader(reader, newSdf);
     sdf.draw(GL, VIEW, [casterAt(0)], SETTINGS);
     expect(drawn).toHaveLength(0);
   });
@@ -93,9 +96,18 @@ describe('TemplateSdf', () => {
     expect([drawn.length, sdf.oversize]).toEqual([2, 3]);
   });
 
+  it('draws a still frame again once a restored context forgets the SDF', () => {
+    const sdf = readSdf();
+    const casters = [casterAt(0)];
+    sdf.draw(GL, VIEW, casters, SETTINGS);
+    sdf.forget();
+    sdf.draw(GL, VIEW, casters, SETTINGS);
+    expect(drawn).toHaveLength(2);
+  });
+
   it('stops binding the SDF once its last reader goes', () => {
     const sdf = new TemplateSdf();
-    const remove = sdf.addReader(new THREE.Object3D());
+    const remove = sdf.addReader(new THREE.Object3D(), newSdf);
     sdf.draw(GL, VIEW, [casterAt(0)], SETTINGS);
     remove();
     sdf.draw(GL, VIEW, [casterAt(0)], SETTINGS);
