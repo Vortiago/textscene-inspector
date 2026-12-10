@@ -408,6 +408,8 @@ it.each([
   ['outer', 24, 10, 48, 10],
   ['canvas', 24, 16, 48, 24],
   ['cell', 6, 8, 6, 8],
+  ['empty', 2, 2, 2, 2],
+  ['partial', 2, 12, 2, 12],
 ] as const)(
   'publishes the reported frame size of %s to the editor independently of the light RID',
   async (slot, width, height, nextWidth, nextHeight) => {
@@ -434,6 +436,12 @@ it.each([
           'frame_0/duration': '0.1',
           'frame_1/texture': 'SubResource("b")',
         },
+      },
+      { id: 'empty', type: 'CanvasTexture', data: { normal_texture: 'ExtResource("1")' } },
+      {
+        id: 'partial',
+        type: 'AtlasTexture',
+        data: { atlas: 'SubResource("empty")', region: 'Rect2(0,0,0,4)', margin: 'Rect2(0,0,2,2)' },
       },
       { id: 'canvas', type: 'CanvasTexture', data: { diffuse_texture: 'SubResource("movie")' } },
       {
