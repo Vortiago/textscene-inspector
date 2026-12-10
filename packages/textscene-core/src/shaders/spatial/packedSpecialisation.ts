@@ -67,6 +67,11 @@ export interface SpecialisedRender extends Pick<
   readonly drawsAreaLights?: boolean;
 }
 
+/** Every field of a render, so a surface that leaves one out fails to type-check, not to draw. */
+export type EverySpecialisedField = {
+  [Field in keyof Required<SpecialisedRender>]: SpecialisedRender[Field];
+};
+
 /** Whether a light an instance pairs with has a size or a projector (`renderer_scene_cull.cpp:198-211`). */
 export interface PairedLights {
   readonly hasSoftShadows: boolean;

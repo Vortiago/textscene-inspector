@@ -42,7 +42,8 @@ import {
   positionalShadowAtlasDepth,
 } from '../../shaders/shadows/positional/shadowAtlasTarget.js';
 import { pairedLightsOf, type PositionalLight } from '../../shaders/spatial/positionalLights.js';
-import type { PairedLights } from '../../shaders/spatial/packedSpecialisation.js';
+import type { EverySpecialisedField, PairedLights } from '../../shaders/spatial/packedSpecialisation.js';
+import type { ShownDecals } from '../../shaders/spatial/decals.js';
 import {
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
@@ -104,6 +105,7 @@ interface SurfaceDrawState {
   screenSpaceEffects: ScreenSpaceEffects | undefined;
   pairedLights: PairedLights | undefined;
   drawsAreaLights: boolean;
+  decals: ShownDecals | undefined;
 }
 
 /**
@@ -140,6 +142,7 @@ export function spatialSurfaceOf(
     screenSpaceEffects: undefined,
     pairedLights: undefined,
     drawsAreaLights: false,
+    decals: undefined,
   };
   spatial.material.onBeforeProgram = () => specialiseSurface(state);
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = () => specialiseSurface(state);
@@ -169,7 +172,7 @@ function drawnRowsOf(object: THREE.Object3D): Uint32Array | null {
 
 /** @perFrame */
 function specialiseSurface(state: SurfaceDrawState): void {
-  specialiseSpatial(state.spatial, {
+  const render: EverySpecialisedField = {
     fog: renderedEnvironmentFog(),
     volumetricFog: renderedVolumetricFog(),
     drawsDirectionalSoftShadows: state.drawsSoftShadows,
@@ -180,7 +183,9 @@ function specialiseSurface(state: SurfaceDrawState): void {
     screenSpaceEffects: state.screenSpaceEffects,
     pairedLights: state.pairedLights,
     drawsAreaLights: state.drawsAreaLights,
-  });
+    decals: state.decals,
+  };
+  specialiseSpatial(state.spatial, render);
 }
 
 /**
@@ -201,6 +206,7 @@ function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
   state.screenSpaceEffects = scene.screenSpaceEffects;
   state.pairedLights = pairedLightsOfObject(scene.positionalLights ?? [], drawn.object);
   state.drawsAreaLights = scene.areaLightTextures !== undefined;
+  state.decals = scene.decals;
   specialiseSurface(state);
   followWithAddedPasses(drawn.object, spatial);
 }
