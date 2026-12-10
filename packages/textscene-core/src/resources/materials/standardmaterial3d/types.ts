@@ -263,13 +263,6 @@ export interface StandardMaterial3DData {
   grows: boolean;
   /** `grow_amount`, unclamped: `set_grow` (`material.cpp:2942`) bare assigns. */
   growAmount: number;
-  /**
-   * The stencil read of `material.cpp:916-968`'s emitted block against
-   * `render_forward_clustered.cpp:4099-4114`'s check: a mode other than DISABLED, the
-   * READ bit set and a compare other than ALWAYS. A link that reads the stencil draws
-   * no coverage in this previewer, which requests no stencil buffer.
-   */
-  readsStencil: boolean;
 }
 
 /**

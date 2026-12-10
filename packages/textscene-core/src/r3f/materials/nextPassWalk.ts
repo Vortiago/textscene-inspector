@@ -44,16 +44,12 @@ type LinkPass = WalkedPass & { source: ScopedReference };
 
 /** What the load of a pass gave its adapter. */
 export interface LoadedPass {
-  readsStencil: boolean;
   /** The pass after it, resolved in the tables of the file that wrote it. Undefined for none. */
   nextSource: ScopedReference | undefined;
 }
 
-/**
- * What a pass does: `ends` the chain, as no material or one that already drew does, `waits` for
- * its load, is `skipped` or is `drawn`.
- */
-type PassFate = 'ends' | 'waits' | 'skipped' | 'drawn';
+/** What a pass does: `ends` the chain, as no material or one that already drew does, `waits` or is `drawn`. */
+type PassFate = 'ends' | 'waits' | 'drawn';
 
 interface PassStep {
   fate: PassFate;
@@ -64,7 +60,7 @@ interface PassStep {
 /** The pass after a loaded one resolves in the tables of the file that wrote its material. */
 function loadedPassOf(material: StandardMaterial | null): LoadedPass | null {
   if (!material) return null;
-  return { readsStencil: material.data.readsStencil, nextSource: material.nextPass ?? undefined };
+  return { nextSource: material.nextPass ?? undefined };
 }
 
 /**
@@ -75,7 +71,7 @@ function loadedPassOf(material: StandardMaterial | null): LoadedPass | null {
 export function shadedPassOf(loaded: LoadedMaterial): LoadedPass | null {
   if (loaded.status === 'ready') return loadedPassOf(loaded.material);
   if (loaded.status !== 'spatial-shader' && loaded.status !== 'base-material') return null;
-  return { readsStencil: false, nextSource: loaded.nextPass ?? undefined };
+  return { nextSource: loaded.nextPass ?? undefined };
 }
 
 const ENDS: PassStep = { fate: 'ends', next: null };
@@ -94,5 +90,5 @@ export function nextPassStep(pass: WalkedPass, loaded: LoadedPass | null): PassS
   const next = loaded.nextSource
     ? { source: loaded.nextSource, ordinal: ordinal + 1, visited: visitedWith(visited, source) }
     : null;
-  return { fate: loaded.readsStencil ? 'skipped' : 'drawn', next };
+  return { fate: 'drawn', next };
 }

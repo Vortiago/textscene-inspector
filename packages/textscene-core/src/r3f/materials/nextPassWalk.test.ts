@@ -18,38 +18,22 @@ const B = sourceOf('SubResource("B")', { internalResources: MATERIALS, externalR
 
 describe('nextPassStep', () => {
   it('draws a loaded pass and continues at the pass after it, one position on', () => {
-    const step = nextPassStep(
-      { source: A, ordinal: 1, visited: NOTHING_DRAWN },
-      { readsStencil: false, nextSource: B }
-    );
+    const step = nextPassStep({ source: A, ordinal: 1, visited: NOTHING_DRAWN }, { nextSource: B });
 
     expect(step.fate).toBe('drawn');
     expect(step.next).toEqual({ source: B, ordinal: 2, visited: new Set([referenceKey(A)]) });
   });
 
   it('draws the last pass of a chain and stops', () => {
-    const step = nextPassStep(
-      { source: A, ordinal: 3, visited: NOTHING_DRAWN },
-      { readsStencil: false, nextSource: undefined }
-    );
+    const step = nextPassStep({ source: A, ordinal: 3, visited: NOTHING_DRAWN }, { nextSource: undefined });
 
     expect(step).toEqual({ fate: 'drawn', next: null });
-  });
-
-  it('skips a pass that reads the stencil and continues past it, its position left empty', () => {
-    const step = nextPassStep(
-      { source: A, ordinal: 1, visited: NOTHING_DRAWN },
-      { readsStencil: true, nextSource: B }
-    );
-
-    expect(step.fate).toBe('skipped');
-    expect(step.next?.ordinal).toBe(2);
   });
 
   it('ends at a pass whose material already drew, so a cycle draws each material once', () => {
     const step = nextPassStep(
       { source: A, ordinal: 2, visited: new Set([referenceKey(A)]) },
-      { readsStencil: false, nextSource: B }
+      { nextSource: B }
     );
 
     expect(step).toEqual({ fate: 'ends', next: null });
@@ -70,7 +54,7 @@ describe('nextPassStep', () => {
 describe('the visited set of a walk', () => {
   /** The set the pass after `source` walks with, from a pass that walks with `visited`. */
   const after = (source: typeof A | undefined, visited: ReadonlySet<string> = NOTHING_DRAWN) =>
-    nextPassStep({ source, ordinal: 0, visited }, { readsStencil: false, nextSource: B }).next?.visited;
+    nextPassStep({ source, ordinal: 0, visited }, { nextSource: B }).next?.visited;
 
   it('adds a pass that has not drawn, and never changes the set it walks with', () => {
     expect(after(A)?.has(referenceKey(A))).toBe(true);
@@ -104,6 +88,14 @@ describe('shadedPassOf', () => {
 
   it('continues at no pass for a material with no next_pass', () => {
     expect(shadedPassOf({ status: 'ready', material: materialA('') })?.nextSource).toBeUndefined();
+  });
+
+  // render_forward_clustered.cpp:4099-4106 draws a stencil reader; its own shader holds the test.
+  it('draws a pass that reads the stencil', () => {
+    const reader = materialA('stencil_mode = 3\nstencil_flags = 1\nstencil_compare = 2');
+    const loaded = shadedPassOf({ status: 'ready', material: reader });
+
+    expect(nextPassStep({ source: A, ordinal: 1, visited: NOTHING_DRAWN }, loaded).fate).toBe('drawn');
   });
 
   it('resolves the pass after it in the tables of the file that wrote the material', () => {

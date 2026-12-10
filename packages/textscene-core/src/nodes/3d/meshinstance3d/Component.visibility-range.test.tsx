@@ -14,6 +14,7 @@ import { castsFrom, castsSunShadowFrom, drawsColour } from '../../../r3f/testing
 import { manualCameraAt, renderScene } from '../../../r3f/testing/renderScene';
 import { CHILD_NAME, childIsRendered, meshInstanceNode } from './testing/renderMeshInstance';
 import { findMesh } from '../testing/reactThreeTestInstance';
+import { untilTranslated } from '../testing/translatedMaterial';
 import { TscnParser } from '../../../parser/TscnParser';
 import { NodeTree } from '../../../r3f/testing/NodeTree';
 import { fireSceneRender } from '../../../r3f/testing/fireSceneRender';
@@ -94,7 +95,9 @@ describe('<MeshInstance3D> visibility range', () => {
   it('blends a SELF mesh at the eased alpha across its end margin', async () => {
     // smoothstep(1 - (11 - 8) / 4) = 0.15625, and 0.15625 × 255 = 39.84 truncates to 39.
     const selfFade = { end: 10, endMargin: 2, fadeMode: VisibilityRangeFadeMode.SELF };
-    const mesh = findMesh((await renderFrames(node(selfFade))).scene);
+    const renderer = await renderFrames(node(selfFade));
+    const mesh = await untilTranslated(findMesh(renderer.scene));
+    await renderScene(renderer, manualCameraAt({ x: 0, y: 0, z: 11 }));
     expect(mesh.material).toMatchObject({ transparent: true, depthWrite: false, opacity: 39 / 255 });
   });
 
