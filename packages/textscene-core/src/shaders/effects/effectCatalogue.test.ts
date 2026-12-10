@@ -127,7 +127,7 @@ const SSIL_LIGHT = {
   image: 'dest_image',
 };
 
-/** Vulkan's conversion of a store into a 16-bit unsigned normalised image, as `printTemplateStage` prints it. */
+/** A store into a 16-bit unorm image, rounded as Vulkan rounds it. */
 const SIXTEEN_BIT_UNORM_STORE = /round\(\(clamp\(.*, 0\.0, 1\.0\) \* 65535\.0\)\) \/ 65535\.0\)/;
 
 /** Each `effects/*.glsl` a source file of the shaders folder names. */
