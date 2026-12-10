@@ -11,7 +11,10 @@ export interface OpaqueDrawKey {
 const BYTE_MASK = 0xff;
 
 // The priority fills 8 unsigned bits (render_forward_clustered.cpp:4161), so a negative one draws after 127.
-/** The material fields of the opaque sort key, most significant first (`render_forward_clustered.h:517`). */
+/**
+ * The material fields of the opaque sort key, most significant first (`render_forward_clustered.h:517`).
+ * @perFrame
+ */
 export function compareOpaqueDraws(a: OpaqueDrawKey, b: OpaqueDrawKey): number {
   const byPriority = (a.priority & BYTE_MASK) - (b.priority & BYTE_MASK);
   if (byPriority !== 0) return byPriority;

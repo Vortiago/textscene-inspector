@@ -5,7 +5,7 @@ import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadow
 import { ClusterElement, WIDE_SPOT_ANGLE_THRESHOLD_DEG } from '../../godot/rendering/clusterElement.js';
 import type { ClusterBox } from './cluster/cluster.js';
 import type { PairedLights } from './packedSpecialisation.js';
-import { LIGHT_DATA_WORDS } from '../../godot/rendering/lightData.js';
+import { LIGHT_DATA_ROW as ROW, LIGHT_DATA_WORDS } from '../../godot/rendering/lightData.js';
 import { areaLightBounds } from '../../godot/rendering/lights/areaLightShadow.js';
 
 /** An omni or spot light's shadow in its slot of the positional shadow atlas. */
@@ -172,33 +172,6 @@ function lightRows(lights: readonly PositionalLight[], cameraWorld: THREE.Matrix
   }
   return words;
 }
-
-/** Each member's first word in a row of 4.7.2's `LightData` (4.7.2 `light_data_inc.glsl:5-34`). */
-const ROW = {
-  position: 0,
-  invRadius: 3,
-  direction: 4,
-  size: 7,
-  color: 8,
-  attenuation: 11,
-  areaWidth: 12,
-  coneAttenuation: 15,
-  areaHeight: 16,
-  coneAngle: 19,
-  specularAmount: 20,
-  shadowOpacity: 21,
-  atlasRect: 24,
-  shadowMatrix: 28,
-  shadowBias: 44,
-  shadowNormalBias: 45,
-  transmittanceBias: 46,
-  softShadowSize: 47,
-  softShadowScale: 48,
-  mask: 49,
-  volumetricFogEnergy: 50,
-  bakeMode: 51,
-  projectorRect: 52,
-} as const;
 
 /** `Projection::set_light_bias` (`projection.cpp:809-828`), by columns. */
 const LIGHT_BIAS = new THREE.Matrix4().fromArray([

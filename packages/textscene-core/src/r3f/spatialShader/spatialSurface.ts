@@ -121,7 +121,7 @@ export function spatialSurfaceOf(
     instanceLayers: visualLayersOf,
     instanceFade: instanceFadeOf,
     multiMeshRows: drawnRowsOf,
-    instanceGi: ({ scene, material }) => drawnGiOf(scene, material)?.gi ?? NO_GI,
+    instanceGi: (draw) => drawnGiOf(draw)?.gi ?? NO_GI,
     storedDepthRead: decideStoredDepthRead(gl),
   });
   if (!('spatial' in compile)) return { refusal: refusalOf(shader, compile) };
@@ -245,15 +245,16 @@ function hasProjector(lights: readonly PositionalLight[]): boolean {
  */
 function sceneOf(
   { gl, roughnessLimiter, projectorFilter }: SurfaceDrawState,
-  { camera, mainCamera, scene, renderId, material }: SpatialDraw,
+  draw: SpatialDraw,
   drawsColour: boolean
 ): SpatialScene {
+  const { camera, mainCamera, scene, renderId, material } = draw;
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   const sky = sceneSkyLight();
   const sceneAmbient = sceneAmbientLight(scene, gl.getClearColor(clearColor), renderId);
   const directionalLights = sceneSuns(scene);
   const backBuffers = sceneBackBuffers(scene);
-  const drawnGi = drawnGiOf(scene, material);
+  const drawnGi = drawnGiOf(draw);
   const lightmaps = lightmapsOf(scene);
   const positionalLights = scenePositionalLights(scene);
   const drawn: Writable<SpatialScene> = {
