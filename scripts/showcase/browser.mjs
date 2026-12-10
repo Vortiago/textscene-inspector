@@ -91,11 +91,28 @@ export function launchHostVulkanBrowser() {
 }
 
 /** WARP, the D3D11 driver of a Windows host with no GPU: ANGLE writes the HLSL a user's GPU compiles. */
-const D3D11_WARP_ARGS = ['--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=d3d11-warp'];
+const D3D11_WARP_ARGS = [
+  '--ignore-gpu-blocklist',
+  '--use-gl=angle',
+  '--use-angle=d3d11-warp',
+  '--enable-logging=stderr',
+  '--log-level=1',
+];
+
+/** Chrome's own log, where the GPU process writes the check that ends it. */
+const CHROME_LOG = {
+  isEnabled: (name) => name === 'browser',
+  log: (_name, _severity, message) => console.log(`[chrome] ${message}`),
+};
 
 /** System Chrome on D3D11 WARP. The Windows runner has no bundled Chromium. */
 export async function launchD3d11WarpBrowser() {
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: D3D11_WARP_ARGS });
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    args: D3D11_WARP_ARGS,
+    logger: CHROME_LOG,
+  });
   const { renderer } = await readRasteriser(browser);
   if (/Basic Render Driver/.test(renderer) && /Direct3D11/.test(renderer)) return browser;
   await browser.close();
