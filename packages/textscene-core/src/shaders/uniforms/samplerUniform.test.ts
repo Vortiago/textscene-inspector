@@ -18,6 +18,7 @@ import type { ArrayValue } from '../language/emitValue.js';
 import { GODOT_SAMPLING } from './samplerState.js';
 import { SAMPLER_DEFAULTS } from './samplerTextures.js';
 import { SamplerBinding, boundSamplerTextures } from './samplerUniform.js';
+import { markNoSrgbView } from './srgbView.js';
 
 const bindingOf = (declaration: string, usesLinearColors = false) =>
   new SamplerBinding(treeOf(declaration).uniforms[0]!, {
@@ -104,6 +105,12 @@ describe('SamplerBinding', () => {
       SRGBColorSpace,
       NoColorSpace,
     ]);
+  });
+
+  it('reads a source colour texture raw when its format has no sRGB view', () => {
+    const binding = bindingOf('uniform sampler2D s : source_color;', true);
+    binding.set(markNoSrgbView(imageTexture()));
+    expect(textureOf(binding).colorSpace).toBe(NoColorSpace);
   });
 
   it('reads the 4 by 4 default of the hint while the material sets no texture', () => {

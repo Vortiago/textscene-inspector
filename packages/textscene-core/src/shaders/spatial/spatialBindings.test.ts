@@ -338,7 +338,7 @@ describe('the instance buffer of a transpiled spatial shader', () => {
     object.updateMatrixWorld();
     const rows = spatial.buffers.get('instances')!;
     const fetch = (rows as unknown as { store: { node: { update: (frame: NodeFrame) => void } } }).store.node;
-    fetch.update({ renderId: 1, object } as NodeFrame);
+    fetch.update({ renderId: 1, object } as unknown as NodeFrame);
     return spatial;
   };
 
@@ -615,7 +615,7 @@ describe('the MultiMesh rows of a transpiled spatial shader', () => {
     const fetch = (transforms as unknown as { store: { node: { update: (frame: NodeFrame) => void } } }).store
       .node;
     const object = new THREE.InstancedMesh(new THREE.BufferGeometry(), undefined, 1);
-    fetch.update({ renderId: 1, object } as NodeFrame);
+    fetch.update({ renderId: 1, object } as unknown as NodeFrame);
     const { data } = transforms.texture.image as { data: Uint32Array };
     const rowStarts = Array.from({ length: data.length / ROW_WORDS }, (_, row) => row * ROW_WORDS);
     expect(rowStarts.some((start) => ROWS.every((word, index) => data[start + index] === word))).toBe(true);

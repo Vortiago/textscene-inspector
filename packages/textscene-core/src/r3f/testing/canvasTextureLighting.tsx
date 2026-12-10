@@ -3,8 +3,7 @@
  * each item registers for: `apart` for a normal-mapped item, `plain` for one without a normal map.
  */
 import type { ReactElement } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import * as THREE from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneResourcesProvider } from '../SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
@@ -19,6 +18,8 @@ import type { TscnInternalResource, TscnNode } from '../../parser/types';
 import { subResource } from '../../testing/subResource';
 import { createSceneGraphFromTscnScene } from '../../core/SceneGraph.testkit';
 import { renderDispatched2D } from './DispatchedScene';
+import { CanvasItemTextureFilter } from '../../godot/scene/canvasItem';
+import { mountedSlots, settleSlots, type RecordedSlot } from '../canvasShader/slotProps.testkit';
 import '../nodes/index';
 
 /** `SubResource("CanvasTexture_1")`, the CanvasTexture `canvasTexture` builds. */
@@ -67,16 +68,7 @@ export async function renderOnLitCanvas(
   return { renderer, update, registerItem };
 }
 
-/** `renderOnLitCanvas` for an item that draws one mesh, which it returns with its map. */
-export async function renderLitItem(item: ReactElement, resources: readonly TscnInternalResource[]) {
-  const canvas = await renderOnLitCanvas(item, resources);
-  return { ...canvas, ...onlyMeshOf(canvas.renderer) };
-}
-
-/**
- * `renderLitItem` for a node that mounts through the dispatcher, as a node with internal children
- * does: the node is the root of a scene with the flat grey texture and `resources`.
- */
+/** `renderOnLitCanvas` for a node mounted through the dispatcher, as a scene root with `resources`. */
 export async function renderLitScene(node: TscnNode, resources: readonly TscnInternalResource[]) {
   const registerItem = vi.fn((_placement: ItemPlacement, _read: LitItemRead) => () => {});
   const lighting: CanvasLighting2D = { ...INERT_CANVAS_LIGHTING, registerItem };
@@ -85,46 +77,48 @@ export async function renderLitScene(node: TscnNode, resources: readonly TscnInt
     internalResources: [...FLAT_GREY, ...resources],
   });
   const renderer = await renderDispatched2D(sceneGraph, createFakeResourceLoader().loader, lighting);
-  return { renderer, registerItem, ...onlyMeshOf(renderer) };
+  return { renderer, registerItem };
 }
 
 type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
-function onlyMeshOf(renderer: Renderer) {
-  const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
-  const map = (mesh.material as THREE.MeshBasicMaterial).map!;
-  return { mesh, map };
-}
+/** Whether the CanvasTexture of each slot names a normal map. */
+const hasNormalMap = (slots: readonly RecordedSlot[]) =>
+  slots.map(({ canvasTexture: drawn }) => Boolean(drawn?.slot.normalTexture));
 
-/** What `describeCanvasTextureItem` reads of a lit render. */
-interface LitRender {
-  registerItem: ReturnType<typeof vi.fn>;
-  map: THREE.Texture;
-}
-
-/**
- * The three things every item that draws a CanvasTexture does: declares itself normal-mapped while
- * the CanvasTexture names a normal map, declares none while it names none, and samples with the
- * CanvasTexture's own filter. `render` draws the node with the CanvasTexture `wrapper` in its scene.
- */
+/** What every item that draws a CanvasTexture does: the normal map it names or not, and its own filter. */
 export function describeCanvasTextureItem(
   title: string,
-  render: (wrapper: TscnInternalResource) => Promise<LitRender>
+  render: (wrapper: TscnInternalResource) => Promise<{ renderer: Renderer }>
 ): void {
   describe(`${title} with a CanvasTexture`, () => {
-    it('declares itself normal-mapped while the CanvasTexture names a normal map', async () => {
-      const { registerItem } = await render(canvasTexture({ normal_texture: FLAT_GREY_REF }));
-      expect(registerItem).toHaveBeenLastCalledWith(expect.anything(), 'apart');
+    const mounted: Renderer[] = [];
+    // A slot that mounts late must not record into the next test.
+    afterEach(async () => {
+      await Promise.all(mounted.splice(0).map((renderer) => renderer.unmount()));
     });
 
-    it('declares no normal map while the CanvasTexture names none', async () => {
-      const { registerItem } = await render(canvasTexture({}));
-      expect(registerItem).toHaveBeenLastCalledWith(expect.anything(), 'plain');
+    /** Renders the wrapper and waits for the item to mount its slot. */
+    async function slotsAfterRender(wrapper: TscnInternalResource) {
+      mounted.push((await render(wrapper)).renderer);
+      await settleSlots();
+      await vi.waitFor(() => expect(mountedSlots()).not.toHaveLength(0));
+      return mountedSlots();
+    }
+
+    it('hands the slot a CanvasTexture that names a normal map', async () => {
+      const slots = await slotsAfterRender(canvasTexture({ normal_texture: FLAT_GREY_REF }));
+      expect(hasNormalMap(slots)).toContain(true);
     });
 
-    it("samples the diffuse with the CanvasTexture's own filter", async () => {
-      const { map } = await render(canvasTexture({ texture_filter: '1' }));
-      expect([map.magFilter, map.minFilter]).toEqual([THREE.NearestFilter, THREE.NearestFilter]);
+    it('hands the slot a CanvasTexture that names no normal map', async () => {
+      const slots = await slotsAfterRender(canvasTexture({}));
+      expect(hasNormalMap(slots)).toEqual([false]);
+    });
+
+    it("samples with the CanvasTexture's own filter", async () => {
+      const slots = await slotsAfterRender(canvasTexture({ texture_filter: '1' }));
+      expect(slots.map(({ sampler }) => sampler.filter)).toEqual([CanvasItemTextureFilter.NEAREST]);
     });
   });
 }
@@ -135,10 +129,10 @@ export function describeCanvasTextureItem(
  * a normal map in it makes the item normal-mapped.
  */
 export function itHandsTheBodyItsCanvasTexture(
-  render: (wrapper: TscnInternalResource) => Promise<Pick<LitRender, 'registerItem'>>
+  render: (wrapper: TscnInternalResource) => Promise<{ registerItem: ReturnType<typeof vi.fn> }>
 ): void {
   it('hands the canvas mesh body the CanvasTexture its texture names', async () => {
     const { registerItem } = await render(canvasTexture({ normal_texture: FLAT_GREY_REF }));
-    expect(registerItem).toHaveBeenLastCalledWith(expect.anything(), 'apart');
+    await vi.waitFor(() => expect(registerItem).toHaveBeenLastCalledWith(expect.anything(), 'apart'));
   });
 }

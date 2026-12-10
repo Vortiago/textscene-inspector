@@ -21,19 +21,21 @@ const emulatedGroups = new WeakMap<THREE.Object3D, number | null>();
 /** The points are the host's own draw, so they take its order, shadow receipt and camera layers too. */
 const POINTS_DRAW_STATE = [...SURFACE_DRAW_STATE, 'receiveShadow', 'renderOrder', 'layers'] as const;
 
-/** A child draws the points (`scene_shader_forward_clustered.cpp:417`). Null when the host already does. */
+/** A child draws the points while placed (`scene_shader_forward_clustered.cpp:417`). Null: the host does. */
 export function drawPoints(
   host: SurfaceHost,
   drawGroup: number | null,
   material: THREE.Material,
   pointDraw: PointDraw,
-  scene: THREE.Scene
+  scene: THREE.Scene,
+  isPlaced: () => boolean
 ): (() => void) | null {
   if (pointDraw === 'native' && (host as THREE.Points).isPoints) return null;
   const drawn =
     pointDraw === 'native' ? nativePoints(host, drawGroup, material) : emulated(host, drawGroup, material);
   drawn.raycast = NO_RAYCAST;
   followSurfaceDrawState(drawn, host, POINTS_DRAW_STATE);
+  Object.defineProperty(drawn, 'visible', { get: isPlaced, set: () => {} });
   host.add(drawn);
   const stopRefresh =
     drawn instanceof THREE.Mesh ? observeSceneCamera(scene, () => refreshEmulatedPoints(drawn, host)) : null;

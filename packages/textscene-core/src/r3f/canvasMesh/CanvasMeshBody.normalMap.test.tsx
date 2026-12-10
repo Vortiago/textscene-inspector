@@ -1,18 +1,19 @@
-/**
- * A `CanvasMeshBody` with a CanvasTexture is normal-mapped while it names a normal map
- * (`canvas.glsl:652-665`), and samples with its own filter (`texture_storage.cpp:737`). Every drawer
- * of the body lights this way, so a drawer tests only that it hands the body its texture.
- */
+import { vi } from 'vitest';
 import {
   CANVAS_TEXTURE_REF,
   describeCanvasTextureItem,
-  renderLitItem,
+  renderOnLitCanvas,
 } from '../testing/canvasTextureLighting';
 import type { TscnInternalResource } from '../../parser/types';
 import { TestDrawer } from './testDrawer.testkit';
 
+vi.mock('../canvasShader/CanvasShaderSlot', async () =>
+  (await import('../canvasShader/slotProps.testkit')).recordingSlotModule()
+);
+
 function render(wrapper: TscnInternalResource) {
-  return renderLitItem(<TestDrawer texture={CANVAS_TEXTURE_REF} />, [wrapper]);
+  return renderOnLitCanvas(<TestDrawer texture={CANVAS_TEXTURE_REF} />, [wrapper]);
 }
 
+// canvas.glsl:652-665, texture_storage.cpp:737
 describeCanvasTextureItem('CanvasMeshBody', render);

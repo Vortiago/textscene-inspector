@@ -1,9 +1,4 @@
-/**
- * Frame-track driving (ADR-0016): a `value` track on `Sprite2D:frame` advances a sibling sprite's
- * sheet frame through the AnimatedValue registry, since the THREE mixer drives transforms only. The
- * observable is the Sprite2D's `map.offset.x = frame / hframes` (`frameUvWindow`).
- */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { AnimationPlayer } from './Component';
@@ -19,7 +14,12 @@ import {
 import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { SceneStack } from '../../../r3f/testing/SceneStack';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
+import { onlySlot, settleSlots } from '../../../r3f/canvasShader/slotProps.testkit';
 import { animationPlayerNode, LIB_LIBRARY } from './animationPlayerNode.testkit';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const SPRITE_PATH = 'Coin/Sprite2D';
 const AP_PATH = 'Coin/AnimationPlayer';
@@ -70,7 +70,7 @@ async function mount() {
       frame: '0',
     }),
   };
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneStack
       loader={fake.loader}
       scene={{
@@ -94,12 +94,14 @@ async function mount() {
       </AnimatedValueProvider>
     </SceneStack>
   );
+  await settleSlots();
+  return renderer;
 }
 
-function spriteFrameOffsetX(r: Awaited<ReturnType<typeof mount>>): number {
-  const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
-  const map = (mesh.material as THREE.MeshBasicMaterial).map;
-  return map?.offset.x ?? -1;
+/** The left edge, in texels, of the source rect the sprite draws: 4 texels a frame of a 16-texel sheet. */
+function spriteFrameSourceX(): number {
+  const [command] = onlySlot().commands;
+  return command?.kind === 'rect' ? command.region.source.x : -1;
 }
 
 const settle = () => ReactThreeTestRenderer.act(async () => {});
@@ -107,8 +109,8 @@ const select = (path: string | null) => ReactThreeTestRenderer.act(async () => t
 
 describe('AnimationPlayer drives Sprite2D:frame (ADR-0016)', () => {
   it('shows the authored frame while the player is not driving', async () => {
-    const r = await mount();
-    expect(spriteFrameOffsetX(r)).toBeCloseTo(0, 5); // frame 0 of 4 hframes
+    await mount();
+    expect(spriteFrameSourceX()).toBe(0); // frame 0 of 4 hframes
   });
 
   it('advances the sprite sheet frame while the player plays', async () => {
@@ -118,7 +120,7 @@ describe('AnimationPlayer drives Sprite2D:frame (ADR-0016)', () => {
     await r.advanceFrames(1, 0.25); // mixer playhead → 0.25s
     await r.advanceFrames(1, 0); // let the frame sampler read the updated playhead
     await settle();
-    expect(spriteFrameOffsetX(r)).toBeCloseTo(0.5, 5); // stepped frame 2 / 4
+    expect(spriteFrameSourceX()).toBe(8); // stepped frame 2 / 4
   });
 
   it('releases the sprite to its authored frame on stop', async () => {
@@ -128,10 +130,10 @@ describe('AnimationPlayer drives Sprite2D:frame (ADR-0016)', () => {
     await r.advanceFrames(1, 0.25);
     await r.advanceFrames(1, 0);
     await settle();
-    expect(spriteFrameOffsetX(r)).toBeCloseTo(0.5, 5);
+    expect(spriteFrameSourceX()).toBe(8);
     await ReactThreeTestRenderer.act(async () => transport.stop());
     await settle();
-    expect(spriteFrameOffsetX(r)).toBeCloseTo(0, 5); // back to authored frame 0
+    expect(spriteFrameSourceX()).toBe(0); // back to authored frame 0
   });
 
   it('releases the sprite when switched to a clip with no frame tracks', async () => {
@@ -141,9 +143,9 @@ describe('AnimationPlayer drives Sprite2D:frame (ADR-0016)', () => {
     await r.advanceFrames(1, 0.25);
     await r.advanceFrames(1, 0);
     await settle();
-    expect(spriteFrameOffsetX(r)).toBeCloseTo(0.5, 5); // playing spin → frame 2
+    expect(spriteFrameSourceX()).toBe(8); // playing spin → frame 2
     await ReactThreeTestRenderer.act(async () => transport.selectClip('still'));
     await settle();
-    expect(spriteFrameOffsetX(r)).toBeCloseTo(0, 5); // no frame tracks → authored frame 0
+    expect(spriteFrameSourceX()).toBe(0); // no frame tracks → authored frame 0
   });
 });

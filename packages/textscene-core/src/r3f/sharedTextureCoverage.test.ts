@@ -43,11 +43,7 @@ const FREED_OTHERWISE: Record<string, string> = {
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/sky/skyRadiance.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
-  'r3f/refraction/refractionScreen.ts':
-    "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/screenSpaceReflection/ssrUniforms.ts':
-    "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
-  'r3f/screenSpaceEffects/screenSpaceState.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/screenSpaceAmbientOcclusion/ssaoUniforms.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
@@ -101,7 +97,7 @@ function topLevelFunction(statement: ts.Statement): { name: string; body: ts.Nod
 }
 
 /** The factories another module exports that build a texture for each call. */
-const IMPORTED_FACTORIES = new Set(['installedSlot']);
+const IMPORTED_FACTORIES = new Set(['sharedSlot']);
 
 function isReleaseCall(node: ts.Node): boolean {
   return (
@@ -278,7 +274,6 @@ describe('module-held textures', () => {
       expect.arrayContaining([
         'r3f/materials/defaultWhiteTexture.ts',
         'r3f/areaLight/ltcTextures.ts',
-        'r3f/godotIndirectSpecular.ts',
         'r3f/lighting2d/useLitItem.ts',
       ])
     );

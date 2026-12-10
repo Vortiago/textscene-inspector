@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { formatHasSrgbView } from '../../godot/rendering/srgbView.js';
 import { pinNoColorSpace } from './textureView';
+import { markNoSrgbView } from '../../shaders/uniforms/srgbView.js';
 
 /** The `Image::format_names` entry. In `userData`, so every `clone()` carries it. */
 const GODOT_FORMAT = 'textsceneGodotFormat';
@@ -17,7 +18,7 @@ const GODOT_FORMAT = 'textsceneGodotFormat';
  */
 export function recordGodotFormat<T extends THREE.Texture>(texture: T, format: string): T {
   texture.userData[GODOT_FORMAT] = format;
-  if (!formatHasSrgbView(format)) pinNoColorSpace(texture);
+  if (!formatHasSrgbView(format)) pinNoColorSpace(markNoSrgbView(texture));
   return texture;
 }
 

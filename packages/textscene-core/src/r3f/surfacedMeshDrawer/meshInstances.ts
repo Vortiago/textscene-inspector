@@ -6,6 +6,7 @@
 import type * as THREE from 'three';
 import type { MultiMeshBuffer } from '../../resources/meshes/multimesh';
 import { TRANSFORM_FLOATS } from '../../resources/meshes/multimesh/types';
+import { TRANSFORMS_ALONE } from '../../godot/scene/multiMesh.js';
 import {
   instanceMatrices,
   instancesBounds,
@@ -34,9 +35,6 @@ export interface MeshInstances {
   /** The instances as a translated draw reads them: Godot's MultiMesh buffer. */
   readonly multiMesh: MultiMeshBuffer;
 }
-
-/** A buffer of 3D transforms alone, as a GridMap octant allocates it (`grid_map.cpp:772`). */
-const TRANSFORMS_ALONE = { is2D: false, usesColors: false, usesCustomData: false } as const;
 
 /**
  * A mesh at each of `matrices`, as Godot draws a MultiMesh of transforms alone.

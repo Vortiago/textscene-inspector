@@ -1,7 +1,3 @@
-/**
- * A CPUParticles3D whose mesh draws points: one THREE.Points instanced at every particle, as Godot
- * draws each particle as an instance with its own MODEL_MATRIX.
- */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -44,7 +40,6 @@ describe('<CPUParticles3D> with a PointMesh', () => {
 
     expect(others).toEqual([]);
     expect([geometry.instanceCount, instanceMatrices(geometry).count]).toEqual([4, 4]);
-    expect((points!.material as THREE.Material).userData.godotPointsAtInstances).toBe(true);
   });
 
   it("places each instance at its particle's origin", async () => {

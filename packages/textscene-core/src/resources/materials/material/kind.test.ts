@@ -112,6 +112,7 @@ describe('MATERIAL of a ShaderMaterial', () => {
   it("hands on a spatial shader's text and the material's parameters", () => {
     expect(materialOf('spatial')).toEqual({
       form: 'spatial-shader',
+      nextPass: null,
       shader: {
         code: 'shader_type spatial;\nuniform float tint;\n',
         file: 'SubResource("code")',

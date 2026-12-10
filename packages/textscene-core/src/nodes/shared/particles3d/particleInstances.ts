@@ -11,6 +11,7 @@ import { colouredInstances } from '../../../r3f/surfacedMeshDrawer/colouredInsta
 import type { MeshInstances } from '../../../r3f/surfacedMeshDrawer/meshInstances';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from './particleBuffer';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
+import { PARTICLE_ROWS } from '../../../godot/scene/multiMesh.js';
 
 /** The particle count of `buffer`. */
 function particleCount(buffer: Float32Array): number {
@@ -29,9 +30,6 @@ export function particleInstances(buffer: Float32Array): MeshInstances {
     { format: PARTICLE_ROWS, rows: () => buffer }
   );
 }
-
-/** Every particle draw holds a colour and custom data (`render_forward_clustered.cpp:4353-4357`). */
-const PARTICLE_ROWS = { is2D: false, usesColors: true, usesCustomData: true } as const;
 
 /** Scratch for one particle's matrix, overwritten by every write. */
 const written = new THREE.Matrix4();

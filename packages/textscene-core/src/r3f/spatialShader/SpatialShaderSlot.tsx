@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import type * as THREE from 'three';
 import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 import { useThree } from '@react-three/fiber';
 import {
@@ -25,6 +26,7 @@ import { bindCaptureSubject } from '../lightmap/drawnGi';
 import { bindLightmap } from '../lightmap/lightmapProgram';
 import { useMaterialOrder } from '../instanceUniforms/materialOrder';
 import { holdViewportAnisotropy } from '../viewportAnisotropy';
+import { useTiledUploads } from '../tiledUpload/useTiledUploads';
 import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
 
 /** Imported by the first spatial shader only: it holds the shader parser and three's TSL. */
@@ -115,6 +117,7 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   const [textures, textureSlots, slotStates] = useShaderTextures(
     useMemo(() => samplers && shader && { references: shader.textures, samplers }, [samplers, shader])
   );
+  const [sampled, setSampled] = useState<readonly THREE.Texture[]>(NO_TEXTURES);
   useLayoutEffect(() => {
     if (!spatial || !shader) return;
     module!.setParameterValues(spatial.parameters, {
@@ -122,12 +125,13 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
       ...values,
     });
     invalidate();
+    const bound = module!.boundSamplerTextures(spatial.parameters);
+    setSampled((previous) => (sameTextures(previous, bound) ? previous : bound));
     // Three writes no taps for a nearest magnification, and a viewport sets its own level.
-    const releases = module!
-      .boundSamplerTextures(spatial.parameters)
-      .map((t) => holdViewportAnisotropy(gl, t));
+    const releases = bound.map((t) => holdViewportAnisotropy(gl, t));
     return () => releases.forEach((release) => release());
   }, [module, spatial, shader, textures, slotStates, invalidate, gl, values]);
+  const isUploaded = useTiledUploads(sampled);
 
   const lightmap = useInstanceLightmap();
   useLayoutEffect(() => {
@@ -172,8 +176,8 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
       </>
     );
   }
-  // A generated shader waits for its textures, as Godot loads them before the first draw.
-  const waits = isGenerated && slotStates.outcome !== 'settled';
+  // Godot loads a generated shader's textures before its first draw. A large texture uploads in bands first.
+  const waits = (isGenerated && slotStates.outcome !== 'settled') || !isUploaded;
   return (
     <>
       {spatial && surfaceAttach && !waits ? (
@@ -199,3 +203,8 @@ function sourceOf(source: SurfaceShaderSource) {
   if ('baseMaterial' in source) return { material: source.baseMaterial, fileCode: null, isGenerated: true };
   return { material: source.defaultMaterial, fileCode: null, isGenerated: true };
 }
+
+const NO_TEXTURES: readonly THREE.Texture[] = [];
+
+const sameTextures = (a: readonly THREE.Texture[], b: readonly THREE.Texture[]) =>
+  a.length === b.length && a.every((texture, index) => texture === b[index]);

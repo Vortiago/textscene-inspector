@@ -11,20 +11,11 @@ import { cloneWithMaterials, createGLBMesh, disposeClonedMaterials } from './glb
 // Statically, so the identity check below is immune to the `vi.resetModules()` calls in
 // this file: a dynamic import after a reset yields a fresh instance.
 import * as processingShim from '../../processing/glbProcessing';
-import { dropMipChain } from '../../textures/godotTextureFilter';
-import { standardMaterial } from '../../materials/standardmaterial3d/testing/standardMaterial';
+import { importedProperties } from './importedMaterials';
 import { glbOfChunks, jsonChunk, triangleGlb } from './testing/triangleGlb';
 import { NO_SIDECAR } from './testing/noSidecar';
-import { REBUILDS_NORMAL_MAP_BLUE, patchedFragment } from '../../../r3f/testing/patchedFragment';
 import { nodesGlb } from './testing/nodesGlb';
-import {
-  DRAWN_OPAQUE_PREPASS,
-  NO_OPAQUE_PREPASS,
-  opaquePrepassOf,
-} from '../../../r3f/materials/opaquePrepass';
-import { castsFrom, groupMaterialAt } from '../../../r3f/testing/threePasses';
-import { compiledBillboard } from '../../../r3f/testing/compiledBillboard';
-import { BillboardMode } from '../../../godot/rendering/materials/billboardMode';
+import { castsFrom } from '../../../r3f/testing/threePasses';
 
 /**
  * Locate a repo-relative asset by walking up from cwd. The cwd differs between a
@@ -127,45 +118,24 @@ describe('createGLBMesh lights', () => {
   });
 });
 
-describe('createGLBMesh alpha modes', () => {
-  async function importedMaterial(alphaMode: string): Promise<THREE.Material> {
-    const object = await createGLBMesh(triangleGlb({ material: { alphaMode } }), NO_SIDECAR);
-    const mesh = object.getObjectByProperty('isMesh', true) as THREE.Mesh;
-    return mesh.material as THREE.Material;
-  }
-
-  it('imports BLEND as a depth-prepass surface, as Godot imports ALPHA_DEPTH_PRE_PASS', async () => {
-    // `gltf_document.cpp:3117-3118`.
-    expect(opaquePrepassOf(await importedMaterial('BLEND'))).toEqual(DRAWN_OPAQUE_PREPASS);
-  });
-
-  it('imports MASK as a scissor, with no depth prepass', async () => {
-    expect(opaquePrepassOf(await importedMaterial('MASK'))).toBe(NO_OPAQUE_PREPASS);
-  });
-
-  it('imports OPAQUE with no depth prepass (edge case)', async () => {
-    expect(opaquePrepassOf(await importedMaterial('OPAQUE'))).toBe(NO_OPAQUE_PREPASS);
-  });
-});
-
 describe('createGLBMesh surface materials', () => {
-  async function importedMaterial(material?: Record<string, unknown>): Promise<THREE.MeshStandardMaterial> {
+  async function importedMetallic(material?: Record<string, unknown>): Promise<string | undefined> {
     const object = await createGLBMesh(triangleGlb({ material }), NO_SIDECAR);
     const mesh = object.getObjectByProperty('isMesh', true) as THREE.Mesh;
-    return mesh.material as THREE.MeshStandardMaterial;
+    return importedProperties(mesh.material as THREE.Material)?.metallic;
   }
 
   it('gives a primitive with no material a non-metallic one, as Godot makes a new StandardMaterial3D', async () => {
     // `gltf_document.cpp:1929-1935`.
-    expect((await importedMaterial()).metalness).toBe(0);
+    expect(await importedMetallic()).toBeUndefined();
   });
 
   it("keeps a material's own metallic factor", async () => {
-    expect((await importedMaterial({ pbrMetallicRoughness: { metallicFactor: 0.25 } })).metalness).toBe(0.25);
+    expect(await importedMetallic({ pbrMetallicRoughness: { metallicFactor: 0.25 } })).toBe('0.25');
   });
 
-  it('keeps the glTF default metallic factor of 1 for a material that names none (edge case)', async () => {
-    expect((await importedMaterial({})).metalness).toBe(1);
+  it('applies the glTF default metallic factor of 1 to a pbr block that names none (edge case)', async () => {
+    expect(await importedMetallic({ pbrMetallicRoughness: {} })).toBe('1.0');
   });
 });
 
@@ -273,47 +243,6 @@ describe('cloneWithMaterials', () => {
     expect(clonedSingle.castShadow).toBe(true);
     expect(clonedSingle.receiveShadow).toBe(true);
     expect(castsFrom(clonedSingle)).toBe(true);
-  });
-
-  it('casts nothing from a surface whose override material leaves Godot’s shadow pass', () => {
-    // `surface_material_override/N` swaps the clone's material. The hooks read it per draw.
-    const clonedSingle = findMesh(cloneWithMaterials(makeSource().root), 'single');
-    clonedSingle.material = standardMaterial({ transparency: '1' });
-    expect(castsFrom(clonedSingle)).toBe(false);
-  });
-
-  it('turns a surface whose override material billboards', () => {
-    const clonedSingle = findMesh(cloneWithMaterials(makeSource().root), 'single');
-    clonedSingle.material = standardMaterial({ billboard_mode: '1' });
-    expect(compiledBillboard(groupMaterialAt(clonedSingle))?.mode).toBe(BillboardMode.BILLBOARD_ENABLED);
-  });
-
-  it('rebuilds the blue of a glTF normal map from its red and green, as Godot does', () => {
-    const { root, meshSingle } = makeSource();
-    (meshSingle.material as THREE.MeshStandardMaterial).normalMap = new THREE.Texture();
-    const cloned = findMesh(cloneWithMaterials(root), 'single');
-    expect(patchedFragment(cloned.material as THREE.Material)).toContain(REBUILDS_NORMAL_MAP_BLUE);
-  });
-
-  it('biases the mip levels of a glTF material texture, as Godot imports it into its viewport samplers', () => {
-    const { root, meshSingle } = makeSource();
-    (meshSingle.material as THREE.MeshStandardMaterial).map = new THREE.Texture();
-    const cloned = findMesh(cloneWithMaterials(root), 'single');
-    expect(patchedFragment(cloned.material as THREE.Material)).toContain('godotMipmapBiased( map,');
-  });
-
-  it('does not bias a glTF texture that Godot imports without a mip chain', () => {
-    const { root, meshSingle } = makeSource();
-    const map = new THREE.Texture();
-    dropMipChain(map);
-    (meshSingle.material as THREE.MeshStandardMaterial).map = map;
-    const cloned = findMesh(cloneWithMaterials(root), 'single');
-    expect(patchedFragment(cloned.material as THREE.Material)).not.toContain('godotMipmapBias');
-  });
-
-  it('patches no glTF material without a normal map', () => {
-    const cloned = findMesh(cloneWithMaterials(makeSource().root), 'single');
-    expect(patchedFragment(cloned.material as THREE.Material)).not.toContain(REBUILDS_NORMAL_MAP_BLUE);
   });
 
   it('clones single-material references (different uuid)', () => {

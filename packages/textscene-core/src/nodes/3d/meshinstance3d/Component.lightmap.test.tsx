@@ -12,6 +12,8 @@ import { loaderServing } from '../../../resources/testing/servingResourceLoader'
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
 import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { assignedUsers, LightmapInstance, lightmapsOf } from '../../../r3f/lightmap/sceneLightmaps';
+import { boundLightmap } from '../../../r3f/lightmap/lightmapProgram';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { parseMeshInstance3D } from './parser';
 import { findMesh } from '../testing/reactThreeTestInstance';
 import './index.r3f';
@@ -41,6 +43,7 @@ async function materialOf(node: TscnNode): Promise<THREE.Material> {
       </NodePathProvider>
     </SceneStack>
   );
+  await settleLoads();
   const lightmap = new LightmapInstance(new THREE.Object3D());
   lightmap.isDrawn = true;
   lightmap.users = assignedUsers(
@@ -51,11 +54,12 @@ async function materialOf(node: TscnNode): Promise<THREE.Material> {
   await ReactThreeTestRenderer.act(async () => {
     lightmapsOf(renderer.scene.instance as THREE.Scene).add(lightmap);
   });
+  await settleLoads();
   return findMesh(renderer.scene).material as THREE.Material;
 }
 
 function readsLightmap(material: THREE.Material): boolean {
-  return material.customProgramCacheKey().includes('godot-lightmap-read');
+  return boundLightmap(material) !== undefined;
 }
 
 describe('<MeshInstance3D> lightmap', () => {

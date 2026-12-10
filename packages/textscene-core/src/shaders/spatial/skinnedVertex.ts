@@ -17,19 +17,12 @@ import {
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import type { ArrayValue } from '../language/emitValue.js';
-import type { BlockMember } from '../template/blockReader.js';
-import { BONE_ROWS } from './skeletonWords.js';
+import { BONE_ROWS, SKELETON_MEMBERS } from '../../godot/rendering/skeletonBuffer.js';
 import type { TemplateBuffers } from '../template/templateBuffers.js';
 import type { Float, Vec2, Vec3, Vec4 } from '../tslTypes.js';
 
 /** The buffer of each draw's bones and the skin's flags, as `SkeletonData` and `Params` name them. */
 export const SKELETON_DATA = 'bone_transforms';
-
-/** `has_normal` (`skeleton.glsl:40`) as 1 or 0, then three rows a bone (`skeleton.glsl:30-33`). */
-const SKELETON_MEMBERS: readonly BlockMember[] = [
-  { name: 'has_normal', type: 'float' },
-  { name: 'data', type: 'vec4', isRuntimeSized: true },
-];
 
 /** The largest value of a lane of 16 unsigned normalised bits. */
 const UNORM16_MAX = 65535;

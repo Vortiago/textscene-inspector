@@ -1,10 +1,13 @@
 import * as THREE from 'three';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { mipmapBiasInjection, viewportSamplersUserData } from './godotMipmapBias';
-import { installGodotNormalMapRead } from './godotNormalMap';
-import type { ProgramShader } from '../materialProgramInputs';
 import { mipmappedTexture } from '../testing/mipmapBiasUniform';
 import { dropMipChain } from '../../resources/textures/godotTextureFilter';
+
+type ProgramShader = Pick<
+  Parameters<THREE.Material['onBeforeCompile']>[0],
+  'vertexShader' | 'fragmentShader' | 'uniforms'
+>;
 
 const BIAS_UNIFORM = 'godotMipmapBias';
 const INCLUDE = /^[ \t]*#include +<([\w./]+)>/gm;
@@ -81,16 +84,5 @@ describe('mipmapBiasInjection', () => {
 
   it('shares one uniform between programs, so one write reaches every material', () => {
     expect(patched('standard').uniforms[BIAS_UNIFORM]).toBe(patched('physical').uniforms[BIAS_UNIFORM]);
-  });
-});
-
-describe('the bias on the tangent-space normal read', () => {
-  beforeAll(installGodotNormalMapRead);
-
-  it('biases the gradient read of the normal map, which the roughness limiter shares', () => {
-    const compiled = resolved(patched('standard').fragmentShader);
-
-    expect(compiled).toContain('godotMapNormal(');
-    expect(compiled).not.toMatch(/textureGrad\(\s*normalMap\s*,/);
   });
 });

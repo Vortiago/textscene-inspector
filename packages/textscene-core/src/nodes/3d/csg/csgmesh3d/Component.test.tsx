@@ -15,6 +15,8 @@ import { parseCSGMesh3D } from './parser';
 // from the registered builder, so the registration is part of what is under test.
 import { drawnMeshes, findMesh } from '../../testing/reactThreeTestInstance';
 import './index.r3f';
+import { albedoRgb } from '../../testing/surfaceUniforms';
+import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import { registeredComponent } from '../../../../r3f/testing/registeredComponent';
 import { NodePathProvider } from '../../../../r3f/contexts/NodePathContext';
 import { useUndrawnMeshTypes } from '../../../../r3f/testing/undrawnStatus';
@@ -49,11 +51,13 @@ function makeNode(overrides: Record<string, string> = {}, children: TscnNode[] =
 }
 
 async function render(node: TscnNode, internalResources: TscnInternalResource[] = []) {
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneResourcesProvider internalResources={internalResources}>
       <CSGMesh3D node={node} />
     </SceneResourcesProvider>
   );
+  await settleLoads();
+  return renderer;
 }
 
 function geometryOf(renderer: Awaited<ReturnType<typeof render>>): THREE.BufferGeometry {
@@ -104,11 +108,12 @@ describe('<CSGMesh3D>', () => {
       makeNode({ mesh: 'SubResource("BoxMesh_csg")', material: 'SubResource("StandardMaterial3D_csgmesh")' }),
       [BOX_MESH, material]
     );
-    const mat = (renderer.scene.findByType('Mesh').instance as THREE.Mesh)
-      .material as THREE.MeshStandardMaterial;
+    const [r, , b] = albedoRgb(
+      (renderer.scene.findByType('Mesh').instance as THREE.Mesh).material as THREE.Material
+    );
     // sRGB to linear at parse time, so blue stays dominant but darker than 0.8.
-    expect(mat.color.b).toBeGreaterThan(mat.color.r);
-    expect(mat.color.b).toBeLessThan(0.8);
+    expect(b).toBeGreaterThan(r);
+    expect(b).toBeLessThan(0.8);
   });
 
   it('positions the mesh at the node transform origin', async () => {

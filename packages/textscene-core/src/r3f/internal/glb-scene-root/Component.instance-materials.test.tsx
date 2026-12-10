@@ -3,21 +3,30 @@
  * imports as a MeshInstance3D: the override draws every surface in place of its material, and the
  * overlay draws every surface again (`render_forward_clustered.cpp:4206`, `:4228-4241`).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { subResource } from '../../../testing/subResource';
 import type { TscnInternalResource, TscnNode, TscnScene } from '../../../parser/types';
 import { NodeDispatcher } from '../../NodeDispatcher';
 import { SceneStack } from '../../testing/SceneStack';
+import { settleLoads } from '../../testing/settleLoads';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
+import type { ResourceLoader } from '../../../resources/ResourceLoader';
 import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
+import { tagImportedMaterial } from '../../../resources/formats/glb/importedMaterials';
+import { tagAsLoadedGlb } from '../../../resources/formats/glb/testing/loadedGlbTags';
 import { INSTANTIABLE_SCENE } from '../../../parser/sceneDefaults.testkit';
+import { BoundNodeMaterial } from '../../../shaders/uniforms/boundMaterial';
+import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
 import '../../nodes/index';
 
 const GLB_PATH = 'res://assets/town.glb';
+/** The first load imports the translator, which takes seconds on a cold module cache. */
+const TRANSLATOR_LOAD_TIMEOUT_MS = 20_000;
 /** The glTF's own material: what draws where no override stands. */
 const GLTF_COLOR = 0x123456;
+const GLTF_ALBEDO = 'Color(0.070588, 0.203922, 0.337255, 1)';
 
 const INTERNALS = [
   subResource('StandardMaterial3D', 'Mat_red', { albedo_color: 'Color(1, 0, 0, 1)' }),
@@ -52,16 +61,27 @@ function glbWithTwoPrimitiveRoad(): THREE.Object3D {
   root.name = 'Scene';
   const road = new THREE.Group();
   road.name = 'road';
-  for (const name of ['road_1', 'road_2']) {
+  const primitives = ['road_1', 'road_2'].map((name) => {
     const primitive = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
       new THREE.MeshStandardMaterial({ color: GLTF_COLOR })
     );
     primitive.name = name;
     road.add(primitive);
-  }
+    return primitive;
+  });
   root.add(road);
+  tagAsLoadedGlb(root, { primitives });
   return root;
+}
+
+/** Seeds `glb` as the GLB file, its meshes importing as a StandardMaterial3D of the glTF's colour. */
+function seedGlb(fake: ReturnType<typeof createFakeResourceLoader>, glb: THREE.Object3D): void {
+  fake.glbMeshes.seed(GLB_PATH, glb);
+  glb.traverse((object) => {
+    if (object instanceof THREE.Mesh)
+      tagImportedMaterial(object.material, { properties: { albedo_color: GLTF_ALBEDO }, textures: {} });
+  });
 }
 
 const GLB_SCENE: TscnScene = {
@@ -100,11 +120,12 @@ function townWithRoad(rawProperties: Record<string, string>): TscnNode {
   };
 }
 
-/** The GLB road mesh and every mesh drawn beside it. */
+/** The GLB road mesh and every extra draw it holds, each once it draws. */
 async function roadDraws(rawProperties: Record<string, string>): Promise<THREE.Mesh[]> {
+  const expectedDraws = 'material_overlay' in rawProperties ? 2 : 1;
   const fake = createFakeResourceLoader();
   fake.scenes.seed(GLB_PATH, GLB_SCENE);
-  fake.glbMeshes.seed(GLB_PATH, glbWithRoad());
+  seedGlb(fake, glbWithRoad());
   const renderer = await ReactThreeTestRenderer.create(
     <SceneStack
       loader={fake.loader}
@@ -116,65 +137,87 @@ async function roadDraws(rawProperties: Record<string, string>): Promise<THREE.M
       <NodeDispatcher nodes={[townWithRoad(rawProperties)]} />
     </SceneStack>
   );
-  const road = renderer.scene.findAllByType('Mesh').find((mesh) => mesh.instance.name === 'road')!
-    .instance as THREE.Mesh;
-  const beside = (road.parent?.children ?? []).filter(
-    (sibling): sibling is THREE.Mesh => sibling !== road && sibling instanceof THREE.Mesh
+  const draws = () => {
+    const road = renderer.scene.findAllByType('Mesh').find((mesh) => mesh.instance.name === 'road')!
+      .instance as THREE.Mesh;
+    const beside = road.children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh);
+    return [road, ...beside];
+  };
+  await vi.waitFor(
+    async () => {
+      await settleLoads();
+      expect(draws()).toHaveLength(expectedDraws);
+      expect(draws().every((mesh) => mesh.material instanceof BoundNodeMaterial)).toBe(true);
+    },
+    { timeout: TRANSLATOR_LOAD_TIMEOUT_MS }
   );
-  return [road, ...beside];
+  return draws();
 }
 
-/** The albedo of every mesh under the two-primitive road, after its override moves from red to green. */
-async function twoPrimitiveRoadAlbedosAfterOverrideChange(): Promise<number[]> {
+/** Waits until the meshes under `road`, in surface order or sorted, draw the `expected` albedos. */
+async function expectAlbedosUnder(road: THREE.Object3D, expected: readonly number[], isSorted = false) {
+  const albedos = () => {
+    const drawn = (road.getObjectsByProperty('isMesh', true) as THREE.Mesh[]).map((mesh) =>
+      mesh.material instanceof BoundNodeMaterial ? albedoOf(mesh) : undefined
+    );
+    return isSorted ? drawn.sort((a, b) => (a ?? -1) - (b ?? -1)) : drawn;
+  };
+  await vi.waitFor(
+    async () => {
+      await settleLoads();
+      expect(albedos()).toEqual(expected);
+    },
+    { timeout: TRANSLATOR_LOAD_TIMEOUT_MS }
+  );
+}
+
+/** The GLB with the two-primitive road, seeded in a loader. */
+function twoPrimitiveRoadLoader() {
   const fake = createFakeResourceLoader();
   fake.scenes.seed(GLB_PATH, GLB_SCENE);
-  fake.glbMeshes.seed(GLB_PATH, glbWithTwoPrimitiveRoad());
-  const stack = (override: string) => (
+  seedGlb(fake, glbWithTwoPrimitiveRoad());
+  return fake.loader;
+}
+
+function townStack(loader: ResourceLoader, rawProperties: Record<string, string>) {
+  return (
     <SceneStack
-      loader={fake.loader}
+      loader={loader}
       scene={{
         internalResources: INTERNALS,
         externalResources: [{ id: 'glb_1', path: GLB_PATH, type: 'PackedScene' }],
       }}
     >
-      <NodeDispatcher
-        nodes={[
-          townWithRoad({
-            material_override: `SubResource("${override}")`,
-            material_overlay: 'SubResource("Mat_blue_alpha")',
-          }),
-        ]}
-      />
+      <NodeDispatcher nodes={[townWithRoad(rawProperties)]} />
     </SceneStack>
   );
+}
+
+function roadOf(renderer: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>): THREE.Group {
+  return renderer.scene.findAll((node) => node.instance.name === 'road')[0]!.instance as THREE.Group;
+}
+
+/** After the override of the two-primitive road moves from red to green, with an overlay beside each. */
+async function expectAlbedosAfterOverrideChange(expected: readonly number[]): Promise<void> {
+  const loader = twoPrimitiveRoadLoader();
+  const stack = (override: string) =>
+    townStack(loader, {
+      material_override: `SubResource("${override}")`,
+      material_overlay: 'SubResource("Mat_blue_alpha")',
+    });
   const renderer = await ReactThreeTestRenderer.create(stack('Mat_red'));
   await renderer.update(stack('Mat_green'));
-  const road = renderer.scene.findAll((node) => node.instance.name === 'road')[0]!.instance as THREE.Group;
-  return road.children.map((child) => albedoOf(child as THREE.Mesh)).sort((a, b) => a - b);
+  await expectAlbedosUnder(roadOf(renderer), expected, true);
 }
 
 /** The albedo of each primitive of the two-primitive road, in surface order. */
-async function twoPrimitiveRoadAlbedos(rawProperties: Record<string, string>): Promise<number[]> {
-  const fake = createFakeResourceLoader();
-  fake.scenes.seed(GLB_PATH, GLB_SCENE);
-  fake.glbMeshes.seed(GLB_PATH, glbWithTwoPrimitiveRoad());
-  const renderer = await ReactThreeTestRenderer.create(
-    <SceneStack
-      loader={fake.loader}
-      scene={{
-        internalResources: INTERNALS,
-        externalResources: [{ id: 'glb_1', path: GLB_PATH, type: 'PackedScene' }],
-      }}
-    >
-      <NodeDispatcher nodes={[townWithRoad(rawProperties)]} />
-    </SceneStack>
-  );
-  const road = renderer.scene.findAll((node) => node.instance.name === 'road')[0]!.instance as THREE.Group;
-  return road.children.map((child) => albedoOf(child as THREE.Mesh));
+async function expectPrimitiveAlbedos(rawProperties: Record<string, string>, expected: readonly number[]) {
+  const renderer = await ReactThreeTestRenderer.create(townStack(twoPrimitiveRoadLoader(), rawProperties));
+  await expectAlbedosUnder(roadOf(renderer), expected);
 }
 
 function albedoOf(mesh: THREE.Mesh): number {
-  return (mesh.material as THREE.MeshStandardMaterial).color.getHex();
+  return parseInt(albedoHex(mesh.material as THREE.Material), 16);
 }
 
 describe('GLBSceneRoot: instance materials on a GLB mesh', () => {
@@ -195,18 +238,20 @@ describe('GLBSceneRoot: instance materials on a GLB mesh', () => {
   });
 
   it('puts surface_material_override/N on surface N alone', async () => {
-    expect(
-      await twoPrimitiveRoadAlbedos({ 'surface_material_override/1': 'SubResource("Mat_green")' })
-    ).toEqual([GLTF_COLOR, 0x00ff00]);
+    await expectPrimitiveAlbedos({ 'surface_material_override/1': 'SubResource("Mat_green")' }, [
+      GLTF_COLOR,
+      0x00ff00,
+    ]);
   });
 
   it('puts each surface override on its own surface', async () => {
-    expect(
-      await twoPrimitiveRoadAlbedos({
+    await expectPrimitiveAlbedos(
+      {
         'surface_material_override/0': 'SubResource("Mat_red")',
         'surface_material_override/1': 'SubResource("Mat_green")',
-      })
-    ).toEqual([0xff0000, 0x00ff00]);
+      },
+      [0xff0000, 0x00ff00]
+    );
   });
 
   it('keeps the surface override where material_override is null', async () => {
@@ -258,8 +303,6 @@ describe('GLBSceneRoot: instance materials on a GLB mesh', () => {
   });
 
   it('keeps the overlay on its own draws when the override of a road of two primitives changes', async () => {
-    expect(await twoPrimitiveRoadAlbedosAfterOverrideChange()).toEqual([
-      0x0000ff, 0x0000ff, 0x00ff00, 0x00ff00,
-    ]);
+    await expectAlbedosAfterOverrideChange([0x0000ff, 0x0000ff, 0x00ff00, 0x00ff00]);
   });
 });

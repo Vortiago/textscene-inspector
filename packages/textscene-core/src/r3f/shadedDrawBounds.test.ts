@@ -112,7 +112,7 @@ const beforeRenderList = (scene: THREE.Scene) =>
 
 /** The emulated points of `host`, in a scene of their own so that no other case's render reaches them. */
 function spatialPoints(host: THREE.Mesh, drawGroup: number | null = null, scene = new THREE.Scene()) {
-  drawPoints(host, drawGroup, material, 'emulated', scene);
+  drawPoints(host, drawGroup, material, 'emulated', scene, () => true);
   return host.children[0]!;
 }
 

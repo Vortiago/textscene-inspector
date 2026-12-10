@@ -7,6 +7,7 @@ import {
   type MaterialAttach,
   type MaterialHost,
 } from '../materials/swappedMaterials';
+import { perObject } from '@textscene/utils/perObject';
 import { HIDDEN_SURFACE } from '../materials/useOneSurfaceStartingMaterial';
 import type { drawPoints, withGodotSurface } from './spatialSurface';
 
@@ -39,14 +40,19 @@ export function godotSurfaceAttach(
   const placed = mountAttach({ attach, swap });
   return (host: GodotSurfaceHost, material: THREE.Material) => {
     if (host.geometry.getAttribute('position')) module.withGodotSurface(host.geometry);
-    const stopPoints = pointDraw && module.drawPoints(host, drawGroup, material, pointDraw, scene);
-    const detach = placed(host, stopPoints ? HIDDEN_SURFACE : material);
+    const standIn = hiddenStandInOf(material);
+    const isPlaced = () => materialAt(host, drawGroup) === standIn;
+    const stopPoints = pointDraw && module.drawPoints(host, drawGroup, material, pointDraw, scene, isPlaced);
+    const detach = placed(host, stopPoints ? standIn : material);
     return () => {
       stopPoints?.();
       detach();
     };
   };
 }
+
+/** One hidden stand-in a points material: a fade's two passes each put their own on the host. */
+const hiddenStandInOf = perObject((_material: THREE.Material) => HIDDEN_SURFACE.clone());
 
 /** Places a material where `mount` names, and puts back the one it replaced on detach. */
 export function mountAttach({ attach, swap }: SurfaceMount): MaterialAttach {

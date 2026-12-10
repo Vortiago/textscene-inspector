@@ -1,15 +1,8 @@
-/**
- * End-to-end against the vendored isometric dungeon (scenes/isometric/):
- * dungeon.tscn parses, tileset.tres resolves (5 atlas sources, ISOMETRIC
- * DIAMOND_DOWN 128×64), known cells decode to hand-computed `map_to_local`
- * centres, and a layer renders batched meshes, one lit item per rendering quadrant.
- */
 import { seedAtlasTexture } from '../../../../r3f/testing/seedAtlasTexture';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi } from 'vitest';
-import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { TscnParser } from '../../../../parser/TscnParser';
 import { parseTresFile } from '../../../../parser/parsedResource';
@@ -18,6 +11,7 @@ import { mapToLocalPx } from '../../../../resources/tileset/tilePlacement';
 import { NodeDispatcher } from '../../../../r3f/NodeDispatcher';
 import { SceneStack } from '../../../../r3f/testing/SceneStack';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
+import { mountedSlots, settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
 import { findByType } from './findByType.testkit';
 import { quadrantCanvasItems } from '../../../../resources/tileset/tileCanvasItems';
 import { layerQuadrants } from '../../../../resources/tileset/renderingQuadrants';
@@ -28,6 +22,10 @@ import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import type { CappedItem } from '../../../../r3f/lighting2d/itemLightCap';
 import type { TileMapLayerProperties } from './types';
 import { referenceKey } from '../../../../resources/reading';
+
+vi.mock('../../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const TILESET_PATH = 'res://tileset.tres';
 
@@ -94,6 +92,7 @@ describe('isometric dungeon integration', () => {
       </SceneStack>
     );
     await settleLoads();
+    await settleSlots();
     return { renderer, registerCappedItem };
   }
 
@@ -110,22 +109,18 @@ describe('isometric dungeon integration', () => {
     return { floor, props, quadrants };
   }
 
-  it('renders a dungeon layer end-to-end: one batched mesh per source run of each quadrant', async () => {
+  it('draws a dungeon layer end-to-end: one slot per source run of each quadrant', async () => {
     const { floor, props, quadrants } = floorQuadrants();
     const batches = quadrants
       .flatMap(({ cells }) => quadrantCanvasItems(cells))
       .reduce((sum, item) => sum + item.runs.length, 0);
 
-    const { renderer } = await renderLayer(floor);
+    await renderLayer(floor);
 
-    const meshes = renderer.scene.findAllByType('Mesh');
-    expect(meshes.length).toBe(batches);
-    const totalVerts = meshes.reduce(
-      (sum, m) => sum + (m.instance as THREE.Mesh).geometry.getAttribute('position').count,
-      0
-    );
-    expect(totalVerts).toBe(props.cells!.length * 4);
-  });
+    await vi.waitFor(() => expect(mountedSlots()).toHaveLength(batches), { timeout: 20_000 });
+    const rects = mountedSlots().reduce((sum, slot) => sum + slot.commands.length, 0);
+    expect(rects).toBe(props.cells!.length);
+  }, 30_000);
 
   it('declares each rendering quadrant of the floor as a lit item of its own', async () => {
     const { floor, quadrants } = floorQuadrants();

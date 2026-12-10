@@ -1,5 +1,4 @@
-import { describe, expect, it } from 'vitest';
-import type * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { CollisionShape2D } from './Component';
 import { parseCollisionShape2D } from './parser';
@@ -10,7 +9,19 @@ import { loaderServing } from '../../../../resources/testing/servingResourceLoad
 import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import { resourceFileText } from '../../../../testing/subResource';
 import type { TscnInternalResource, TscnNode } from '../../../../parser/types';
-import { rectangularLineMeshes } from '../../../../r3f/canvasMesh/rectangularLines.testkit';
+import { mountedSlots, settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
+
+vi.mock('../../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
+
+/** The meshes drawn, in draw order: each surface of the shape's parts. */
+const drawnMeshes = () =>
+  mountedSlots()
+    .flatMap((slot) => slot.commands)
+    .filter((command) => command.kind === 'mesh');
+const outlines = () => drawnMeshes().filter((command) => command.arrays.primitive === 'lines');
+const fills = () => drawnMeshes().filter((command) => command.arrays.primitive === 'triangles');
 
 const rectShape: TscnInternalResource = {
   id: 'RectangleShape2D_1',
@@ -41,13 +52,15 @@ async function render(
   shapeRef: string | undefined,
   extra: Record<string, string> = {}
 ) {
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <ViewShowProvider show={{ collisions: showCollisions }}>
       <SceneResourcesProvider internalResources={resources}>
         <CollisionShape2D node={makeNode(shapeRef, extra)} />
       </SceneResourcesProvider>
     </ViewShowProvider>
   );
+  await settleSlots();
+  return renderer;
 }
 
 async function renderFromFile(shape: TscnInternalResource) {
@@ -66,47 +79,42 @@ async function renderFromFile(shape: TscnInternalResource) {
 
 describe('<CollisionShape2D> with its shape in a file', () => {
   it('renders the outline once the file loads', async () => {
-    const renderer = await renderFromFile(rectShape);
+    await renderFromFile(rectShape);
 
-    expect(rectangularLineMeshes(renderer.scene)).toHaveLength(1);
+    expect(outlines()).toHaveLength(1);
   });
 
   it('renders nothing for a file that is not a Shape2D', async () => {
-    const renderer = await renderFromFile({ id: 'c', type: 'Curve2D', data: {} });
+    await renderFromFile({ id: 'c', type: 'Curve2D', data: {} });
 
-    expect(rectangularLineMeshes(renderer.scene)).toHaveLength(0);
+    expect(outlines()).toHaveLength(0);
   });
 });
 
 describe('<CollisionShape2D> shape', () => {
   it('renders NO geometry when showCollisions is off (default)', async () => {
-    const renderer = await render(false, [rectShape], 'SubResource("RectangleShape2D_1")');
-    const lines = rectangularLineMeshes(renderer.scene);
-    expect(lines).toHaveLength(0);
+    await render(false, [rectShape], 'SubResource("RectangleShape2D_1")');
+    expect(outlines()).toHaveLength(0);
   });
 
   it('renders a rectangle outline when showCollisions is on', async () => {
-    const renderer = await render(true, [rectShape], 'SubResource("RectangleShape2D_1")');
-    const lines = rectangularLineMeshes(renderer.scene);
-    expect(lines).toHaveLength(1);
+    await render(true, [rectShape], 'SubResource("RectangleShape2D_1")');
+    expect(outlines()).toHaveLength(1);
   });
 
   it('renders a circle outline', async () => {
-    const renderer = await render(true, [circleShape], 'SubResource("CircleShape2D_1")');
-    const lines = rectangularLineMeshes(renderer.scene);
-    expect(lines).toHaveLength(1);
+    await render(true, [circleShape], 'SubResource("CircleShape2D_1")');
+    expect(outlines()).toHaveLength(1);
   });
 
   it('renders a capsule outline', async () => {
-    const renderer = await render(true, [capsuleShape], 'SubResource("CapsuleShape2D_1")');
-    const lines = rectangularLineMeshes(renderer.scene);
-    expect(lines).toHaveLength(1);
+    await render(true, [capsuleShape], 'SubResource("CapsuleShape2D_1")');
+    expect(outlines()).toHaveLength(1);
   });
 
   it('renders nothing when the shape reference is absent', async () => {
-    const renderer = await render(true, [], undefined);
-    const lines = rectangularLineMeshes(renderer.scene);
-    expect(lines).toHaveLength(0);
+    await render(true, [], undefined);
+    expect(outlines()).toHaveLength(0);
   });
 
   it('renders children regardless of the shape', async () => {
@@ -129,72 +137,45 @@ const segmentShape: TscnInternalResource = {
   data: { a: 'Vector2(0, 0)', b: 'Vector2(30, 40)' },
 };
 
-/** The material of the first mesh, the fill of a polygon or the stroke of a line. */
-function firstMeshMaterial(renderer: Awaited<ReturnType<typeof render>>) {
-  const mesh = renderer.scene.findAll((n) => n.type === 'Mesh')[0]!;
-  return (mesh.instance as THREE.Mesh).material as THREE.MeshBasicMaterial;
-}
-
 describe('<CollisionShape2D> shape layers', () => {
-  const triangleMeshes = (renderer: Awaited<ReturnType<typeof render>>) => {
-    const lines = new Set(rectangularLineMeshes(renderer.scene));
-    return renderer.scene.findAll((n) => n.type === 'Mesh' && !lines.has(n));
-  };
-  const meshes = (renderer: Awaited<ReturnType<typeof render>>) => triangleMeshes(renderer).length;
-
   it('fills a rectangle and outlines it, as Godot draws a polygon shape', async () => {
-    const renderer = await render(true, [rectShape], 'SubResource("RectangleShape2D_1")');
+    await render(true, [rectShape], 'SubResource("RectangleShape2D_1")');
 
-    expect(meshes(renderer)).toBe(1);
-    expect(rectangularLineMeshes(renderer.scene)).toHaveLength(1);
+    expect(fills()).toHaveLength(1);
+    expect(outlines()).toHaveLength(1);
   });
 
   it('draws a segment as a stroke alone, with no outline', async () => {
-    const renderer = await render(true, [segmentShape], 'SubResource("SegmentShape2D_1")');
+    await render(true, [segmentShape], 'SubResource("SegmentShape2D_1")');
 
-    expect(meshes(renderer)).toBe(1);
-    expect(rectangularLineMeshes(renderer.scene)).toHaveLength(0);
+    expect(drawnMeshes()).toHaveLength(1);
+    expect(outlines()).toHaveLength(0);
   });
 
   it('draws the fill at the alpha of the debug colour, 0.42 by default', async () => {
-    const renderer = await render(true, [rectShape], 'SubResource("RectangleShape2D_1")');
+    await render(true, [rectShape], 'SubResource("RectangleShape2D_1")');
 
-    expect(firstMeshMaterial(renderer).opacity).toBe(1);
-    const colours = (
-      renderer.scene.findAll((n) => n.type === 'Mesh')[0]!.instance as THREE.Mesh
-    ).geometry.getAttribute('color');
-    expect(colours.getW(0)).toBeCloseTo(0.42, 6);
+    expect(fills()[0]!.arrays.colors[0]!.a).toBeCloseTo(0.42, 6);
   });
 
   it('draws a disabled shape grey at half the alpha', async () => {
-    const renderer = await render(true, [rectShape], 'SubResource("RectangleShape2D_1")', {
-      disabled: 'true',
-    });
-    const colours = (
-      renderer.scene.findAll((n) => n.type === 'Mesh')[0]!.instance as THREE.Mesh
-    ).geometry.getAttribute('color');
+    await render(true, [rectShape], 'SubResource("RectangleShape2D_1")', { disabled: 'true' });
+    const colour = fills()[0]!.arrays.colors[0]!;
 
-    expect(colours.getW(0)).toBeCloseTo(0.21, 6);
-    expect(colours.getX(0)).toBeCloseTo(colours.getY(0), 6);
+    expect(colour.a).toBeCloseTo(0.21, 6);
+    expect(colour.r).toBeCloseTo(colour.g, 6);
   });
 
-  it('adds the one-way arrow, one more mesh, after the shape', async () => {
-    const renderer = await render(true, [rectShape], 'SubResource("RectangleShape2D_1")', {
-      one_way_collision: 'true',
-    });
+  it('adds the one-way arrow after the shape', async () => {
+    await render(true, [rectShape], 'SubResource("RectangleShape2D_1")', { one_way_collision: 'true' });
 
-    expect(meshes(renderer)).toBe(2);
+    expect(fills()).toHaveLength(2);
   });
 
   it('draws the one-way arrow over the outline of the shape', async () => {
-    const renderer = await render(true, [rectShape], 'SubResource("RectangleShape2D_1")', {
-      one_way_collision: 'true',
-    });
-    const outline = rectangularLineMeshes(renderer.scene)[0]!.instance;
-    const arrow = triangleMeshes(renderer)[1]!.instance;
+    await render(true, [rectShape], 'SubResource("RectangleShape2D_1")', { one_way_collision: 'true' });
+    const drawn = drawnMeshes();
 
-    // One item's draws share a render order and depth, so three draws them in the order of their ids.
-    expect(arrow.renderOrder).toBe(outline.renderOrder);
-    expect(arrow.id).toBeGreaterThan(outline.id);
+    expect(drawn.indexOf(fills()[1]!)).toBeGreaterThan(drawn.indexOf(outlines()[0]!));
   });
 });

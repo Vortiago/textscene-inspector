@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
-
-/** The rows of one bone's 3x4 transform in `bone_transforms.data` (`skeleton.glsl:224`). */
-export const BONE_ROWS = 3;
+import { BONE_ROWS } from '../../godot/rendering/skeletonBuffer.js';
 
 /** `has_normal` and its padding to the vec4 alignment of `data` (std430). */
 const FLAG_WORDS = 4;

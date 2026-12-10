@@ -12,8 +12,6 @@ import * as spatialSurface from '../spatialShader/spatialSurface';
 import { referenceIn } from '../../resources/reading/scopedReference.testkit';
 import { inlineSource } from './surfaceMaterial.testkit';
 import { SurfaceMaterialSlot } from './SurfaceMaterialSlot';
-import { FadedSurfacesContext, type FadedSurface, type FadedSurfaces } from './swappedMaterials';
-import type { ListedSurface } from './godotPoint';
 
 const translated = vi.hoisted(() => ({ surface: null as unknown }));
 
@@ -29,6 +27,7 @@ vi.mock('../spatialShader/spatialSurface', () => ({
   drawnMaterialsOf: ({ material }: { material: unknown }) => [material],
   setParameterValues: () => {},
   withGodotSurface: () => {},
+  boundSamplerTextures: () => [],
 }));
 
 vi.mock('../../shaders/nodesHandler.js', () => ({ installNodesHandler: () => {} }));
@@ -38,21 +37,14 @@ const RESOURCES: TscnInternalResource[] = [
   { id: 'Orm', type: 'ORMMaterial3D', data: { roughness: '0.5' } },
 ];
 
-async function renderSlot(
-  source: ScopedReference | undefined,
-  listed?: ListedSurface,
-  surfaces?: FadedSurfaces,
-  fake = createFakeResourceLoader()
-) {
+async function renderSlot(source: ScopedReference | undefined, fake = createFakeResourceLoader()) {
   const renderer = await ReactThreeTestRenderer.create(
     <ResourceLoaderProvider loader={fake.loader}>
       <SceneResourcesProvider internalResources={RESOURCES} externalResources={[]}>
-        <FadedSurfacesContext.Provider value={surfaces ?? null}>
-          <mesh>
-            <boxGeometry />
-            <SurfaceMaterialSlot source={source} listed={listed} drawnOn="mesh" />
-          </mesh>
-        </FadedSurfacesContext.Provider>
+        <mesh>
+          <boxGeometry />
+          <SurfaceMaterialSlot source={source} />
+        </mesh>
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
@@ -105,35 +97,6 @@ describe('the shader a mesh surface draws', () => {
     });
   });
 
-  it('draws a StandardMaterial3D on points or lines as the classic material', async () => {
-    await renderSlot(inlineSource(RESOURCES[0]!, RESOURCES), { primitive: 'points', placement: 'mesh' });
-
-    expect(surfaceShaderOf).not.toHaveBeenCalled();
-  });
-
-  it("swaps a StandardMaterial3D's classic alpha-pass variant in under a geometry instance's fade", async () => {
-    const material = new THREE.MeshBasicMaterial();
-    translated.surface = { spatial: { material, parameters: {}, pointDraw: null }, samplers: {} };
-    const added: FadedSurface[] = [];
-    const surfaces = { add: (surface: FadedSurface) => (added.push(surface), () => {}) };
-
-    const mesh = await renderSlot(inlineSource(RESOURCES[0]!, RESOURCES), undefined, surfaces);
-    added[0]!.applyFade(0.5);
-
-    expect(mesh.material).not.toBe(material);
-    expect((mesh.material as THREE.Material).transparent).toBe(true);
-  });
-
-  it('keeps an ORMMaterial3D translated under a fade, as the classic path declines it', async () => {
-    const material = new THREE.MeshBasicMaterial();
-    translated.surface = { spatial: { material, parameters: {}, pointDraw: null }, samplers: {} };
-    const surfaces = { add: () => () => {} };
-
-    const mesh = await renderSlot(inlineSource(RESOURCES[1]!, RESOURCES), undefined, surfaces);
-
-    expect(mesh.material).toBe(material);
-  });
-
   describe("the hold on a generated shader's textures", () => {
     const ALBEDO_PATH = 'res://albedo.png';
     const EXTERNAL: TscnExternalResource[] = [{ id: '1_albedo', type: 'Texture2D', path: ALBEDO_PATH }];
@@ -151,15 +114,15 @@ describe('the shader a mesh surface draws', () => {
         textures: { texture_albedo: albedo },
         parametersWith: () => ({}),
       } as never);
-      return renderSlot(inlineSource(RESOURCES[0]!, RESOURCES), undefined, undefined, fake);
+      return renderSlot(inlineSource(RESOURCES[0]!, RESOURCES), fake);
     }
 
     afterEach(() => surfaceShaderOf.mockReset());
 
-    it('keeps the classic material while a texture is on its way', async () => {
+    it('draws nothing while a texture is on its way', async () => {
       const mesh = await renderSampling(createFakeResourceLoader());
 
-      expect(mesh.material).not.toBe(translatedMaterial);
+      expect(mesh.material).toMatchObject({ visible: false });
     });
 
     it('draws the shader once the texture loads', async () => {

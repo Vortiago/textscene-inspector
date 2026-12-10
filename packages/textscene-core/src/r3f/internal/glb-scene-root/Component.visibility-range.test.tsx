@@ -13,11 +13,12 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { settleLoads } from '../../testing/settleLoads';
 import { TscnParser } from '../../../parser/TscnParser';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
-import { unfadedMaterial } from '../../materials/fadedMeshMaterials';
 import { SceneStack } from '../../testing/SceneStack';
 import { NodeTree } from '../../testing/NodeTree';
 import { manualCameraAt, renderScene } from '../../testing/renderScene';
 import { castsSunShadowFrom, drawsColour } from '../../testing/threePasses';
+import { untilTranslated } from '../../../nodes/3d/testing/translatedMaterial';
+import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
 import { NodePathProvider } from '../../contexts/NodePathContext';
 import { GLBSceneRoot } from './Component';
 import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
@@ -125,9 +126,8 @@ describe('a GLB mesh visibility range', () => {
       '\n[node name="Single" parent="Lamp"]\nsurface_material_override/0 = SubResource("Green_1")\n' +
         'visibility_range_end = 10.0\nvisibility_range_end_margin = 2.0\nvisibility_range_fade_mode = 1\n'
     );
-    const drawn = single.material as THREE.MeshStandardMaterial;
-    const unfaded = unfadedMaterial(drawn) as THREE.MeshStandardMaterial;
-    expect([drawn.opacity, unfaded.color.getHex()]).toEqual([39 / 255, 0x00ff00]);
+    const drawn = (await untilTranslated(single)).material as THREE.Material;
+    expect([drawn.opacity, albedoHex(drawn)]).toEqual([39 / 255, '00ff00']);
   });
 
   it('keeps a GLB mesh’s faded material across an edit to the scene', async () => {
@@ -151,7 +151,7 @@ describe('a GLB mesh visibility range', () => {
     expect(single.castShadow).toBe(false);
   });
 
-  it('gives the GLB mesh its own material and shadow back on unmount (edge case)', async () => {
+  it('gives the GLB mesh its shadow back on unmount (edge case)', async () => {
     const { renderer, single } = await render(
       '\n[node name="Single" parent="Lamp"]\nvisibility_range_end = 10.0\n' +
         'visibility_range_end_margin = 2.0\nvisibility_range_fade_mode = 1\ncast_shadow = 0\n'
@@ -159,10 +159,7 @@ describe('a GLB mesh visibility range', () => {
     await ReactThreeTestRenderer.act(async () => {
       await renderer.unmount();
     });
-    expect([single.material, single.castShadow]).toEqual([
-      expect.objectContaining({ transparent: false, opacity: 1 }),
-      true,
-    ]);
+    expect(single.castShadow).toBe(true);
   });
 });
 

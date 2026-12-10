@@ -20,7 +20,7 @@ describe('godotSurfaceAttach', () => {
     const host = twoSurfaceHost();
     godotSurfaceAttach({ attach: 'material-1' }, module, 'native', scene)(host, material);
 
-    expect(module.drawPoints).toHaveBeenCalledWith(host, 1, material, 'native', scene);
+    expect(module.drawPoints).toHaveBeenCalledWith(host, 1, material, 'native', scene, expect.any(Function));
   });
 
   it("draws the points of the surface's own draw group under a fade's swap", () => {
@@ -29,7 +29,18 @@ describe('godotSurfaceAttach', () => {
     const host = twoSurfaceHost();
     godotSurfaceAttach({ attach: 'material-1', swap }, module, 'native', scene)(host, material);
 
-    expect(module.drawPoints).toHaveBeenCalledWith(host, 1, material, 'native', scene);
+    expect(module.drawPoints).toHaveBeenCalledWith(host, 1, material, 'native', scene, expect.any(Function));
+  });
+
+  it("shows a pass's points only while its own stand-in is on the host", () => {
+    const module = pointsModule();
+    const host = twoSurfaceHost();
+    godotSurfaceAttach({ attach: 'material-1' }, module, 'native', scene)(host, material);
+    const isPlaced = vi.mocked(module.drawPoints).mock.calls[0]![5] as () => boolean;
+    const shownBefore = isPlaced();
+    (host.material as THREE.Material[])[1] = new THREE.MeshBasicMaterial();
+
+    expect([shownBefore, isPlaced()]).toEqual([true, false]);
   });
 
   it('places the material through the swap when the surface fades', () => {

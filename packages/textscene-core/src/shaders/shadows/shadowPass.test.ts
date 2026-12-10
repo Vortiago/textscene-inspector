@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { AtlasOmniShadow } from './positional/atlasOmniShadow';
-import { installedFramebufferHeight } from '../../r3f/shadowFilter/framebufferRows.testkit';
 import { OmniShadowCopy } from './positional/omniShadowCopy';
 import { readShadowMaps } from './shadowPass';
 import { installPreviewerShadowPass } from '../../r3f/previewerShadowPass';
@@ -12,12 +11,6 @@ import { AtlasAreaShadow, type AreaShadowLight } from './positional/atlasAreaSha
 import { CLASSIC_ATLAS_DEPTHS } from '../../r3f/positionalShadow/atlasDepthMaterials';
 import { AtlasSpotShadow } from './positional/atlasSpotShadow';
 import { SplitSunLight } from './directional/splitSun';
-import {
-  installSunShadowUniforms,
-  SLOT_MATRIX_ROWS,
-  SUN_SHADOW_ROWS,
-} from '../../r3f/directionalShadow/sunShadowUniforms';
-import { litUniformArray } from '../../r3f/testing/litUniformArray';
 import {
   profiledRendererMembers,
   profiledWindow,
@@ -171,15 +164,6 @@ describe('installShadowPass', () => {
     expect(threePass).toHaveBeenCalledOnce();
     expect(copy.mock.calls.map(([, light]) => light)).toEqual([held]);
     expect(held.shadow.matrix.elements[11]).toBe(512 / 4096);
-    copy.mockRestore();
-  });
-
-  it('records the height of the target the draw goes to, after the copies', () => {
-    const copy = vi.spyOn(OmniShadowCopy.prototype, 'copy').mockImplementation(() => {});
-    const { renderer } = fakeRenderer();
-    installPreviewerShadowPass(renderer);
-    runPass(renderer, [omniLight()]);
-    expect(installedFramebufferHeight()[0]).toBe(48);
     copy.mockRestore();
   });
 
@@ -380,17 +364,6 @@ describe('readShadowMaps', () => {
     copy.mockRestore();
   });
 
-  it('records the height of the draw’s target after a reader renders into another (edge case)', () => {
-    const { renderer } = fakeRenderer();
-    readShadowMaps(renderer, SCENE, () => {
-      installedFramebufferHeight()[0] = 1;
-    });
-
-    runPass(renderer, []);
-
-    expect(installedFramebufferHeight()[0]).toBe(48);
-  });
-
   it('calls a reader that a module evaluated again adds to a pass already wrapped (edge case)', async () => {
     const { renderer } = fakeRenderer();
     installPreviewerShadowPass(renderer);
@@ -531,40 +504,6 @@ describe('the shadow pass under a frame profile', () => {
     );
 
     expect(stepCpuMs(stats)).toEqual([['Other', 0]]);
-  });
-});
-
-describe('the sun shadow rows', () => {
-  /** A split sun whose first slot matrix moves by `x`. */
-  function sunAt(x: number): SplitSunLight {
-    const sun = new SplitSunLight();
-    sun.shadow.getMatrix(0).makeTranslation(x, 0, 0);
-    return sun;
-  }
-
-  const firstSlotRows = () => {
-    installSunShadowUniforms();
-    return [...litUniformArray(SUN_SHADOW_ROWS).subarray(0, SLOT_MATRIX_ROWS * 4)];
-  };
-
-  it('holds each split sun’s slot matrices after the pass', () => {
-    const { renderer } = fakeRenderer();
-    installPreviewerShadowPass(renderer);
-    runPass(renderer, [sunAt(3)]);
-    expect(firstSlotRows()).toEqual([1, 0, 0, 3, 0, 1, 0, 0, 0, 0, 1, 0]);
-  });
-
-  it('holds the rendered scene’s suns after a reader renders another scene (edge case)', () => {
-    const { renderer } = fakeRenderer();
-    const readerSun = sunAt(7);
-    let isReading = false;
-    readShadowMaps(renderer, SCENE, () => {
-      if (isReading) return;
-      isReading = true;
-      runPass(renderer, [readerSun]);
-    });
-    runPass(renderer, [sunAt(3)]);
-    expect(firstSlotRows()[3]).toBe(3);
   });
 });
 

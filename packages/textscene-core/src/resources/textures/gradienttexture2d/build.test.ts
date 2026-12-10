@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { rasterizeGradientTexture2D } from './build';
 import { decodeGradientTexture2D } from './decode';
 import { gradientOf } from './gradient.testkit';
-import { sourceColorSpace } from '../sourceColorSpace';
+import { sourceColorSpace } from '../sourceColorSpace.testkit';
 
 import type { Gradient, GradientTexture2D } from './types';
 import {

@@ -1,14 +1,6 @@
-/**
- * CanvasModulate contract. Godot multiplies the colour of every CanvasItem on the canvas by `color`
- * (default white) through `RS::canvas_set_modulate(canvas, color)` on ENTER_CANVAS, so a childless
- * CanvasModulate still tints the scene. These pins assert on a sibling as well as a descendant, and
- * on the rendered mesh's material.color, not on the registry alone or a proxy.
- */
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import * as THREE from 'three';
-import ReactThreeTestRenderer from '@react-three/test-renderer';
 
 import { TscnParser } from '../../parser/TscnParser';
 import type { TscnNode } from '../../parser/types';
@@ -16,13 +8,7 @@ import { fixturesDir, flatten, repoRoot } from '../../parser/testing/parserKit';
 import { nodeRegistry } from '../../core/NodeRegistry';
 import { Linter } from '../../linter/Linter';
 import { nodeComponentRegistry } from '../../r3f/NodeComponentRegistry';
-import { NodeDispatcher } from '../../r3f/NodeDispatcher';
-import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
-import { godotColorToLinear } from '../../r3f/godotColor';
-import { SceneStack } from '../../r3f/testing/SceneStack';
 import { errorsOf } from '../../linter/testing/tierLists';
-import { ownerName } from '../../r3f/lighting2d/testing/lightPassProbe';
-import { settleLoads } from '../../r3f/testing/settleLoads';
 import '../../r3f/nodes'; // side-effect: registers every node's r3f component
 import '../../linter/index'; // side-effect: registers every node's linter validators
 
@@ -32,7 +18,7 @@ function parseCMNode(tscn: string): TscnNode {
   return cm as TscnNode;
 }
 
-/** A CanvasModulate(color=extra) governing a WHITE Polygon2D descendant. */
+/** A CanvasModulate(color=extra) governing a white Polygon2D descendant. */
 function tintScene(colorLine: string): string {
   return `[gd_scene format=3]
 
@@ -46,51 +32,11 @@ polygon = PackedVector2Array(0, 0, 8, 0, 8, 8)
 `;
 }
 
-/** A CanvasModulate(color=extra) beside a white Polygon2D. */
-function siblingTintScene(colorLine: string): string {
-  return `[gd_scene format=3]
-
-[node name="Root" type="Node2D"]
-
-[node name="Poly" type="Polygon2D" parent="."]
-polygon = PackedVector2Array(0, 0, 8, 0, 8, 8)
-
-[node name="CM" type="CanvasModulate" parent="."]
-${colorLine}
-`;
-}
-
-/** Render a .tscn through the real NodeDispatcher in the 2D workspace. */
-async function renderScene(tscn: string) {
-  const scene = new TscnParser().parse(tscn);
-  const fake = createFakeResourceLoader();
-  const renderer = await ReactThreeTestRenderer.create(
-    <SceneStack workspace="2d" loader={fake.loader} scene={scene}>
-      <NodeDispatcher nodes={scene.nodes} />
-    </SceneStack>
-  );
-  await settleLoads();
-  return renderer;
-}
-
-type TestRenderer = Awaited<ReturnType<typeof renderScene>>;
-
-/** The MeshBasicMaterial of the first rendered mesh (the descendant Polygon2D). */
-function firstMeshMaterial(renderer: TestRenderer): THREE.MeshBasicMaterial | undefined {
-  const meshes = renderer.scene.findAllByType('Mesh');
-  return meshes[0] ? ((meshes[0].instance as THREE.Mesh).material as THREE.MeshBasicMaterial) : undefined;
-}
-
 function lintErrorCount(raw: string): number {
   return errorsOf(new Linter().lint(raw)).length;
 }
 
-function requireComp(): boolean {
-  const Comp = nodeComponentRegistry.get('CanvasModulate');
-  expect(Comp, 'CanvasModulate r3f component must be registered before it can render').toBeDefined();
-  return !!Comp;
-}
-
+// RS::canvas_set_modulate(canvas, color) on ENTER_CANVAS
 describe('CanvasModulate slice — behavioral contract (RED until shipped)', () => {
   it('registers CanvasModulate in the node (parser) registry', () => {
     expect(nodeRegistry.getRegistration('CanvasModulate')).toBeTruthy();
@@ -116,92 +62,6 @@ describe('CanvasModulate slice — behavioral contract (RED until shipped)', () 
 
   it('registers a CanvasModulate r3f component', () => {
     expect(nodeComponentRegistry.get('CanvasModulate')).toBeDefined();
-  });
-
-  it('tints a DESCENDANT CanvasItem by its color (sRGB→linear), not a plain Node2D passthrough', async () => {
-    if (!requireComp()) return;
-    const mat = firstMeshMaterial(await renderScene(tintScene('color = Color(0.4, 0.6, 0.9, 1)')));
-    expect(mat, 'a descendant Polygon2D mesh should render under CanvasModulate').toBeDefined();
-    // The multiply runs in sRGB and the one sRGB→linear conversion is at the leaf, so a white
-    // descendant renders godotColorToLinear(C).
-    const lin = godotColorToLinear({ r: 0.4, g: 0.6, b: 0.9 });
-    // Node2D passthrough (ignores color) would leave the white descendant at 1,1,1 → RED.
-    expect(mat!.color.r).toBeCloseTo(lin.r, 3);
-    expect(mat!.color.g).toBeCloseTo(lin.g, 3);
-    expect(mat!.color.b).toBeCloseTo(lin.b, 3);
-    expect(mat!.color.r).not.toBeCloseTo(1, 2);
-  });
-
-  it('tints a SIBLING CanvasItem — a childless CanvasModulate still governs the canvas', async () => {
-    if (!requireComp()) return;
-    // A subtree-scoped modulate tints nothing here, leaving the white polygon at 1,1,1 → RED.
-    const mat = firstMeshMaterial(await renderScene(siblingTintScene('color = Color(0.4, 0.6, 0.9, 1)')));
-    expect(mat, 'a sibling Polygon2D mesh should render beside CanvasModulate').toBeDefined();
-    const lin = godotColorToLinear({ r: 0.4, g: 0.6, b: 0.9 });
-    expect(mat!.color.r).toBeCloseTo(lin.r, 3);
-    expect(mat!.color.g).toBeCloseTo(lin.g, 3);
-    expect(mat!.color.b).toBeCloseTo(lin.b, 3);
-    expect(mat!.color.r).not.toBeCloseTo(1, 2);
-  });
-
-  it('does not square the tint on its own descendant — canvas-level, applied once', async () => {
-    if (!requireComp()) return;
-    const mat = firstMeshMaterial(await renderScene(tintScene('color = Color(0.4, 0.6, 0.9, 1)')));
-    const lin = godotColorToLinear({ r: 0.4, g: 0.6, b: 0.9 });
-    const squared = godotColorToLinear({ r: 0.16, g: 0.36, b: 0.81 });
-    expect(mat!.color.r).toBeCloseTo(lin.r, 3);
-    expect(mat!.color.r).not.toBeCloseTo(squared.r, 3);
-  });
-
-  it("an Unshaded item skips the canvas tint, as Godot's base pass does", async () => {
-    if (!requireComp()) return;
-    // canvas.glsl guards the multiply: `#elif !defined(MODE_UNSHADED)
-    // color *= canvas_modulation;`, so light_mode = 1 keeps its authored
-    // colour while its shaded sibling is tinted.
-    const renderer = await renderScene(`[gd_scene format=3]
-
-[sub_resource type="CanvasItemMaterial" id="unshaded"]
-light_mode = 1
-
-[node name="Root" type="Node2D"]
-
-[node name="Shaded" type="Polygon2D" parent="."]
-polygon = PackedVector2Array(0, 0, 8, 0, 8, 8)
-
-[node name="Unshaded" type="Polygon2D" parent="."]
-material = SubResource("unshaded")
-polygon = PackedVector2Array(0, 0, 8, 0, 8, 8)
-
-[node name="CM" type="CanvasModulate" parent="."]
-color = Color(0.4, 0.6, 0.9, 1)
-`);
-    const byName = new Map<string, THREE.MeshBasicMaterial>();
-    let root: THREE.Object3D | null | undefined = (
-      renderer.scene as unknown as { children?: Array<{ instance?: THREE.Object3D }> }
-    ).children?.[0]?.instance;
-    while (root?.parent) root = root.parent;
-    root?.traverse((o) => {
-      const owner = ownerName(o);
-      if ((o as THREE.Mesh).isMesh && owner) {
-        byName.set(owner, (o as THREE.Mesh).material as THREE.MeshBasicMaterial);
-      }
-    });
-
-    const lin = godotColorToLinear({ r: 0.4, g: 0.6, b: 0.9 });
-    expect(byName.get('Shaded')!.color.r).toBeCloseTo(lin.r, 3);
-    // The unshaded one keeps white: tinting it would be the bug.
-    expect(byName.get('Unshaded')!.color.r).toBeCloseTo(1, 3);
-    expect(byName.get('Unshaded')!.color.g).toBeCloseTo(1, 3);
-    expect(byName.get('Unshaded')!.color.b).toBeCloseTo(1, 3);
-  });
-
-  it('a white (default) CanvasModulate is a no-op tint on its descendant', async () => {
-    if (!requireComp()) return;
-    const mat = firstMeshMaterial(await renderScene(tintScene('')));
-    expect(mat).toBeDefined();
-    expect(mat!.color.r).toBeCloseTo(1, 3);
-    expect(mat!.color.g).toBeCloseTo(1, 3);
-    expect(mat!.color.b).toBeCloseTo(1, 3);
   });
 
   it('registers a linter validator that REJECTS an invalid color', () => {

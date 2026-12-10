@@ -124,7 +124,7 @@ const scatteredImages = ({ path, defines }: Variant) =>
 function dispatchedTemplates(): Set<string> {
   const shadersDir = join(effectsDir, '..');
   const files = readdirSync(shadersDir, { recursive: true, encoding: 'utf8' }).filter(
-    (file) => file.endsWith('.ts') && !file.endsWith('.test.ts')
+    (file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && !file.endsWith('.generated.ts')
   );
   const named = files.flatMap((file) =>
     [...readFileSync(join(shadersDir, file), 'utf8').matchAll(/'(effects\/\w+\.glsl)'/g)].map(

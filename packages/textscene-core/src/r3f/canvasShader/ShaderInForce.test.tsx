@@ -14,10 +14,10 @@ const shaderNamed = (file: string): ShaderText => ({ code: file, file, parameter
 const OWN = shaderNamed('own');
 const MATERIAL = shaderNamed('material');
 
-/** What `ShaderInForce` draws with no mask: the file of the shader it hands its children, or `classic`. */
+/** What `ShaderInForce` draws with no mask: the file of the shader it hands its children, or nothing. */
 function drawn(shader: ShaderText | null, materialShader: ShaderText | null) {
   const { container } = render(
-    <ShaderInForce shader={shader} materialShader={materialShader} hasMaterial={false} fallback="classic">
+    <ShaderInForce shader={shader} materialShader={materialShader} hasMaterial={false}>
       {(inForce) => inForce.file}
     </ShaderInForce>
   );
@@ -29,7 +29,7 @@ describe('ShaderInForce', () => {
     [OWN, MATERIAL, 'own'],
     [OWN, null, 'own'],
     [null, MATERIAL, 'material'],
-    [null, null, 'classic'],
+    [null, null, ''],
   ] as const)('with own %o and material %o draws %s', (shader, materialShader, expected) => {
     expect(drawn(shader, materialShader)).toBe(expected);
   });
@@ -66,12 +66,7 @@ async function maskedDraws(
 ) {
   const renderer = await ReactThreeTestRenderer.create(
     <ClipMaskProvider value={mask}>
-      <ShaderInForce
-        shader={shader}
-        materialShader={materialShader}
-        hasMaterial={hasMaterial}
-        fallback={<mesh name="classic" />}
-      >
+      <ShaderInForce shader={shader} materialShader={materialShader} hasMaterial={hasMaterial}>
         {drawOf}
       </ShaderInForce>
     </ClipMaskProvider>
@@ -140,12 +135,12 @@ describe('ShaderInForce under a clip_children mask', () => {
     expect(shown()).toEqual({ own: false, 'clip+screen': true });
   });
 
-  it('leaves the claim of the pixels to the own side, so its classic fallback keeps its lights', async () => {
+  it('leaves the claim of the pixels to the own side', async () => {
     const claim = vi.fn(() => () => {});
     await ReactThreeTestRenderer.create(
       <TemplateDrawClaimProvider value={claim}>
         <ClipMaskProvider value={createClipMasking().maskOf('clipAndDraw', BUFFER)}>
-          <ShaderInForce shader={REFUSED} materialShader={null} hasMaterial={false} fallback={null}>
+          <ShaderInForce shader={REFUSED} materialShader={null} hasMaterial={false}>
             {drawOf}
           </ShaderInForce>
         </ClipMaskProvider>
@@ -155,12 +150,12 @@ describe('ShaderInForce under a clip_children mask', () => {
     expect(claim).not.toHaveBeenCalled();
   });
 
-  it('leaves an owner with no shader in force to its classic pixels, which take the mask themselves', async () => {
+  it('draws nothing for an owner with no shader in force', async () => {
     const shown = await maskedDraws(createClipMasking().maskOf('clipOnly', BUFFER), {
       shader: null,
       materialShader: null,
     });
 
-    expect(shown()).toEqual({ classic: true });
+    expect(shown()).toEqual({});
   });
 });

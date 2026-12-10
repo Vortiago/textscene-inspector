@@ -8,6 +8,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { ShadowCastingSetting } from '../../godot/rendering/rendering';
 import { nextPassRenderOrder } from '../materials/passOrder';
 import { shadowCastingEffects } from '../shadowCasting';
+import { instanceMatrices } from '../meshes/sharedInstances';
 import { instancesAt, type MeshInstances } from './meshInstances';
 import { SurfacedMeshDrawer } from './SurfacedMeshDrawer';
 import {
@@ -19,6 +20,7 @@ import {
   boxOf,
   drawn,
   renderUnderInstance,
+  settleDrawn,
   underMaterials,
   useParts,
   type UnresolvedPart,
@@ -35,18 +37,26 @@ function AtInstances({ parts, instances }: { parts: readonly UnresolvedPart[]; i
   return <SurfacedMeshDrawer parts={useParts(parts)} instances={instances} />;
 }
 
+/** The box a draw frames and culls by, which three's `Mesh` type does not declare. */
+const boundsOf = (draw: THREE.Mesh): THREE.Box3 =>
+  (draw as THREE.Mesh & { boundingBox: THREE.Box3 }).boundingBox;
+
 async function boxesWith(materialId: string, properties: Parameters<typeof renderUnderInstance>[1] = {}) {
   const renderer = await renderUnderInstance(
     <AtInstances parts={[boxOf(BOX, materialId)]} instances={TWO_PLACES} />,
     properties
   );
-  return drawn<THREE.InstancedMesh>(renderer);
+  return drawn(renderer);
+}
+
+/** The places `mesh` draws over: the instance count of its geometry. */
+function placesOf(mesh: THREE.Mesh): number {
+  return (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount;
 }
 
 /** The translation of instance `place` of `mesh`. */
-function placeOf(mesh: THREE.InstancedMesh, place: number): number[] {
-  const matrix = new THREE.Matrix4();
-  mesh.getMatrixAt(place, matrix);
+function placeOf(mesh: THREE.Mesh, place: number): number[] {
+  const matrix = new THREE.Matrix4().fromArray(instanceMatrices(mesh.geometry).array, place * 16);
   return new THREE.Vector3().setFromMatrixPosition(matrix).toArray();
 }
 
@@ -79,8 +89,8 @@ describe('<SurfacedMeshDrawer> at instances', () => {
   it('draws a part once at every instance, over the geometry of the part', async () => {
     const [boxes] = await boxesWith('Green');
 
-    expect(boxes!.isInstancedMesh).toBe(true);
-    expect(boxes!.count).toBe(2);
+    expect(boxes!.geometry).toBeInstanceOf(THREE.InstancedBufferGeometry);
+    expect(placesOf(boxes!)).toBe(2);
     expect([placeOf(boxes!, 0), placeOf(boxes!, 1)]).toEqual([
       [1, 0, 0],
       [5, 0, 0],
@@ -127,9 +137,7 @@ describe('<SurfacedMeshDrawer> at instances', () => {
 
     expect(albedos(link!)).toEqual([BLUE]);
     expect(link!.geometry).toBe(own!.geometry);
-    expect(link!.count).toBe(2);
-    // One write places both.
-    expect(link!.instanceMatrix).toBe(own!.instanceMatrix);
+    expect(placesOf(link!)).toBe(2);
     expect(link!.renderOrder).toBe(nextPassRenderOrder(1));
   });
 
@@ -141,7 +149,7 @@ describe('<SurfacedMeshDrawer> at instances', () => {
       />
     );
 
-    const [own, firstLink, secondLink] = drawn<THREE.InstancedMesh>(renderer);
+    const [own, firstLink, secondLink] = drawn(renderer);
     expect(albedos(own!)).toEqual([GREEN, RED]);
     expect(albedos(firstLink!)).toEqual([BLUE]);
     expect(albedos(secondLink!)).toEqual([YELLOW]);
@@ -162,7 +170,7 @@ describe('<SurfacedMeshDrawer> at instances', () => {
 
     expect(draws.map(albedos)).toEqual([[RED], [YELLOW], [RED], [BLUE]]);
     const [own, , overlay] = draws;
-    expect(overlay!.instanceMatrix).toBe(own!.instanceMatrix);
+    expect(overlay!.geometry).toBe(own!.geometry);
     // The overlay is a surface drawn again: it keeps the layers and receives shadows, and casts none.
     expect(draws.map((draw) => draw.userData.godotLayers)).toEqual([2, 2, 2, 2]);
     expect(overlay!.receiveShadow).toBe(true);
@@ -174,8 +182,8 @@ describe('<SurfacedMeshDrawer> at instances', () => {
 
     for (const draw of [own!, link!]) {
       expect(draw.frustumCulled).toBe(true);
-      expect(draw.boundingBox!.min.toArray()).toEqual([0.5, -0.5, -0.5]);
-      expect(draw.boundingBox!.max.toArray()).toEqual([5.5, 0.5, 0.5]);
+      expect(boundsOf(draw).min.toArray()).toEqual([0.5, -0.5, -0.5]);
+      expect(boundsOf(draw).max.toArray()).toEqual([5.5, 0.5, 0.5]);
     }
   });
 
@@ -193,26 +201,30 @@ describe('<SurfacedMeshDrawer> at instances', () => {
 
   it('writes a new buffer of the same count into the draws it has, and builds each draw again for another count', async () => {
     const renderer = await ReactThreeTestRenderer.create(tile(TWO_PLACES));
-    const [first] = drawn<THREE.InstancedMesh>(renderer);
+    await settleDrawn(renderer);
+    const [first] = drawn(renderer);
 
     await renderer.update(
       tile(instancesAt([new THREE.Matrix4().makeTranslation(0, 7, 0), new THREE.Matrix4()]))
     );
-    const [moved] = drawn<THREE.InstancedMesh>(renderer);
+    await settleDrawn(renderer);
+    const [moved] = drawn(renderer);
     expect(moved).toBe(first);
     expect(placeOf(moved!, 0)).toEqual([0, 7, 0]);
-    expect(moved!.boundingBox!.max.y).toBe(7.5);
+    expect(boundsOf(moved!).max.y).toBe(7.5);
 
     await renderer.update(tile(instancesAt([new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()])));
-    const [grown] = drawn<THREE.InstancedMesh>(renderer);
+    await settleDrawn(renderer);
+    const [grown] = drawn(renderer);
     expect(grown).not.toBe(first);
-    expect(grown!.count).toBe(3);
+    expect(placesOf(grown!)).toBe(3);
   });
 
   it('draws for an owner under no GeometryInstance3D, with the shadow hooks and layers of that owner', async () => {
     const renderer = await ReactThreeTestRenderer.create(tile(TWO_PLACES));
+    await settleDrawn(renderer);
 
-    const [own, link] = drawn<THREE.InstancedMesh>(renderer);
+    const [own, link] = drawn(renderer);
     expect(own!.castShadow).toBe(false);
     expect([own!.userData.godotLayers, link!.userData.godotLayers]).toEqual([4, 4]);
   });

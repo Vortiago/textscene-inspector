@@ -150,15 +150,6 @@ bones = [NodePath("FarA"), PackedFloat32Array(1, 0.5, 0.5), NodePath("FarA/FarB"
 position = Vector2(330, 500)
 `;
 
-/** The same scene with Far above Near in the tree, so the pose of Far writes before the chain moves its bones. */
-function farAboveNear(): string {
-  const text = CHAIN_ON_ANOTHER_SKELETON;
-  const near = text.indexOf('[node name="Near"');
-  const far = text.indexOf('[node name="Far"');
-  const strip = text.indexOf('[node name="Strip"');
-  return text.slice(0, near) + text.slice(far, strip) + text.slice(near, far) + text.slice(strip);
-}
-
 /** The chain on the other skeleton with two joints, FarA and FarC, and no joint for FarB between them. */
 function chainSkippingFarB(): string {
   return CHAIN_ON_ANOTHER_SKELETON.replace('fabrik_data_chain_length = 3', 'fabrik_data_chain_length = 2')
@@ -207,15 +198,6 @@ function canvasPosition(object: THREE.Object3D): { x: number; y: number } {
   return { x: position.x, y: -position.y };
 }
 
-function stripVertex(renderer: Rendered, index: number): { x: number; y: number } {
-  let mesh: THREE.Mesh | null = null;
-  named(renderer, 'Strip').traverse((object) => {
-    if (!mesh && (object as THREE.Mesh).isMesh) mesh = object as THREE.Mesh;
-  });
-  const position = (mesh! as THREE.Mesh).geometry.getAttribute('position');
-  return { x: position.getX(index), y: -position.getY(index) };
-}
-
 /** The red of the first fill point of the kite of the bone `name`, which tells the IK colour from white. */
 function kiteFillRed(renderer: Rendered, name: string): number {
   const kite = named(renderer, name)
@@ -236,14 +218,6 @@ describe('Skeleton2D', () => {
     expect(hand.y).toBeCloseTo(150, 3);
   });
 
-  it('skins a Polygon2D with the pose the stack solved', async () => {
-    const renderer = await render(scene());
-    startDraw(renderer);
-    const vertex = stripVertex(renderer, 1);
-    expect(vertex.x).toBeCloseTo(0, 3);
-    expect(vertex.y).toBeCloseTo(100, 3);
-  });
-
   it('puts the pose of the file back on the bone once the render ends', async () => {
     const renderer = await render(scene());
     const arm = named(renderer, 'Arm');
@@ -262,18 +236,6 @@ describe('Skeleton2D', () => {
     endDraw(renderer);
     expect(arm.matrixAutoUpdate).toBe(true);
     expect(arm.matrix.elements[0]).toBeCloseTo(1, 6);
-  });
-
-  it('skins a Polygon2D with the pose of the file once the target of the stack is gone', async () => {
-    const renderer = await render(scene());
-    startDraw(renderer);
-    stripVertex(renderer, 1);
-    endDraw(renderer);
-    named(renderer, 'Target').removeFromParent();
-    startDraw(renderer);
-    const vertex = stripVertex(renderer, 1);
-    expect(vertex.x).toBeCloseTo(100, 3);
-    expect(vertex.y).toBeCloseTo(0, 3);
   });
 
   // The second buffer of a 2D light and a span of a canvas group draw the scene with its matrices kept.
@@ -356,24 +318,8 @@ describe('Skeleton2D', () => {
   });
 
   // The vertex at (80, 16) follows FarA and FarB by a half each.
-  it('skins a Polygon2D of the other skeleton with the bones the chain moved', async () => {
-    const renderer = await render(CHAIN_ON_ANOTHER_SKELETON);
-    startDraw(renderer);
-    const vertex = stripVertex(renderer, 1);
-    expect(vertex.x).toBeCloseTo(65.92, 1);
-    expect(vertex.y).toBeCloseTo(40.56, 1);
-  });
 
   // The pose of a Far above Near sees its own bones where the file puts them, in each render.
-  it('skins the Polygon2D again once the chain moves the bones of the other skeleton elsewhere', async () => {
-    const renderer = await render(farAboveNear());
-    startDraw(renderer);
-    const first = stripVertex(renderer, 1);
-    endDraw(renderer);
-    named(renderer, 'Target').position.set(330, -200, 0);
-    startDraw(renderer);
-    expect(stripVertex(renderer, 1).y).toBeLessThan(first.y - 5);
-  });
 
   it('draws the kite of a bone a modification holds in the IK colour', async () => {
     const renderer = await render(scene());

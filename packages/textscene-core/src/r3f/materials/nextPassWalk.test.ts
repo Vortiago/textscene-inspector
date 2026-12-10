@@ -5,7 +5,7 @@ import { MATERIAL } from '../../resources/materials/material/kind';
 import { loadedValue } from '../../resources/reading/reading.testkit';
 import { nodeReference, referenceKey } from '../../resources/reading';
 import type { SceneResources } from '../SceneResourcesContext';
-import { NOTHING_DRAWN, loadedPassOf, nextPassStep } from './nextPassWalk';
+import { NOTHING_DRAWN, nextPassStep, shadedPassOf } from './nextPassWalk';
 
 const sourceOf = (reference: string, tables: SceneResources) => nodeReference(reference, tables);
 
@@ -86,7 +86,7 @@ describe('the visited set of a walk', () => {
   });
 });
 
-describe('loadedPassOf', () => {
+describe('shadedPassOf', () => {
   /** The StandardMaterial3D `A` of a scene, with `properties`, beside a material `B`. */
   const materialA = (properties: string) => {
     const material = loadedValue(
@@ -99,15 +99,18 @@ describe('loadedPassOf', () => {
   };
 
   it('reads none while the material is not in', () => {
-    expect(loadedPassOf(null)).toBeNull();
+    expect(shadedPassOf({ status: 'absent' })).toBeNull();
   });
 
   it('continues at no pass for a material with no next_pass', () => {
-    expect(loadedPassOf(materialA(''))?.nextSource).toBeUndefined();
+    expect(shadedPassOf({ status: 'ready', material: materialA('') })?.nextSource).toBeUndefined();
   });
 
   it('resolves the pass after it in the tables of the file that wrote the material', () => {
-    const loaded = loadedPassOf(materialA('next_pass = SubResource("B")'));
+    const loaded = shadedPassOf({
+      status: 'ready',
+      material: materialA('next_pass = SubResource("B")'),
+    });
 
     expect(loaded?.nextSource?.ref).toBe('SubResource("B")');
     expect(loaded?.nextSource?.resources.internalResources.map((r) => r.id)).toEqual(['B', 'A']);

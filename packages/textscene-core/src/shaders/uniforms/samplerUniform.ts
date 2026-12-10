@@ -9,6 +9,7 @@ import { sharedDefaultTexture } from './defaultTextures.js';
 import { samplerNodeOf } from './samplerNodes.js';
 import { applySamplerState, samplingKey, type ProjectSampling } from './samplerState.js';
 import { TextureCopies } from './textureCopies.js';
+import { hasSrgbView } from './srgbView.js';
 import {
   samplerSettings,
   samplerTextures,
@@ -115,5 +116,5 @@ export function boundSamplerTextures(parameters: ReadonlyMap<string, TranspiledU
 /** A render target's copy holds the target's bytes, so it decodes them as the target does. */
 function copyColorSpace(copy: Texture, source: Texture, isSrgb: boolean): Texture['colorSpace'] {
   if (copy.isRenderTargetTexture) return source.colorSpace;
-  return isSrgb ? SRGBColorSpace : NoColorSpace;
+  return isSrgb && hasSrgbView(source) ? SRGBColorSpace : NoColorSpace;
 }

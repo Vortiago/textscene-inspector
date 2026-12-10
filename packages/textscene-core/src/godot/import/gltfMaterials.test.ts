@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { gltfDefaultMaterial, gltfImportedMaterial, type GltfMaterialDocument } from './gltfMaterials';
+import { gltfDefaultMaterial, gltfImportedMaterial } from './gltfMaterials';
+
+type GltfMaterialDocument = Parameters<typeof gltfImportedMaterial>[1];
 
 const oneTexture: GltfMaterialDocument = { textures: [{}] };
 

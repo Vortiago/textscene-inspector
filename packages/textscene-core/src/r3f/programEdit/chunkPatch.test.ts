@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  editedChunk,
   editedProgram,
-  editedShader,
   installChunkEdits,
   rewrittenShader,
   rewrittenThroughChunks,
@@ -25,57 +23,56 @@ afterEach(() => {
   THREE.ShaderLib.basic.vertexShader = threeBasicVertexShader;
 });
 
-describe('editedShader', () => {
+/** The fragment stage of a program whose fragment text is `text`, after `edits`. */
+function editedFragment(text: string, edits: Parameters<typeof editedProgram>[1]['fragment']): string {
+  const shader = { vertexShader: '', fragmentShader: text };
+  editedProgram(shader, { fragment: edits }, 'test patch');
+  return shader.fragmentShader;
+}
+
+const FRAGMENT_OF_PATCH = 'the fragment shader of the test patch';
+
+describe('editedProgram edits', () => {
   it('replaces each edit’s text, in order', () => {
-    const edited = editedShader(
-      'a b',
-      [
-        { three: 'a', godot: 'c' },
-        { three: 'c b', godot: 'd' },
-      ],
-      'test program'
-    );
+    const edited = editedFragment('a b', [
+      { three: 'a', godot: 'c' },
+      { three: 'c b', godot: 'd' },
+    ]);
     expect(edited).toBe('d');
   });
 
   it('keeps a `$` in the replacement literal (edge case)', () => {
-    expect(editedShader('a', [{ three: 'a', godot: "$&$'" }], 'test program')).toBe("$&$'");
+    expect(editedFragment('a', [{ three: 'a', godot: "$&$'" }])).toBe("$&$'");
   });
 
-  it('throws, naming the program, the text and the shader, for a text the shader lacks (error case)', () => {
-    expect(() => editedShader('a b', [{ three: 'x', godot: 'c' }], 'the test program')).toThrow(
-      'expected the test program to hold "x" once, got:\na b'
+  it('throws, naming the shader, the text and the patch, for a text the shader lacks (error case)', () => {
+    expect(() => editedFragment('a b', [{ three: 'x', godot: 'c' }])).toThrow(
+      `expected ${FRAGMENT_OF_PATCH} to hold "x" once, got:\na b`
     );
   });
 
   it('replaces a block from its start through the first end after it', () => {
-    expect(editedShader('] a [ b ] c ]', [{ three: '[', until: ']', godot: 'd' }], 'test program')).toBe(
-      '] a d c ]'
-    );
+    expect(editedFragment('] a [ b ] c ]', [{ three: '[', until: ']', godot: 'd' }])).toBe('] a d c ]');
   });
 
   it('throws for a block whose end is missing after its start (error case)', () => {
-    expect(() =>
-      editedShader('] a [ b', [{ three: '[', until: ']', godot: 'd' }], 'the test program')
-    ).toThrow('expected the test program to hold "[" once');
+    expect(() => editedFragment('] a [ b', [{ three: '[', until: ']', godot: 'd' }])).toThrow(
+      `expected ${FRAGMENT_OF_PATCH} to hold "[" once`
+    );
   });
 
   it('throws for a text that occurs twice (edge case)', () => {
-    expect(() => editedShader('a a', [{ three: 'a', godot: 'c' }], 'the test program')).toThrow(
-      'expected the test program to hold "a" once'
+    expect(() => editedFragment('a a', [{ three: 'a', godot: 'c' }])).toThrow(
+      `expected ${FRAGMENT_OF_PATCH} to hold "a" once`
     );
   });
 
   it('throws for a text that an earlier edit removed (error case)', () => {
     expect(() =>
-      editedShader(
-        'a',
-        [
-          { three: 'a', godot: 'c' },
-          { three: 'a', godot: 'd' },
-        ],
-        'the test program'
-      )
+      editedFragment('a', [
+        { three: 'a', godot: 'c' },
+        { three: 'a', godot: 'd' },
+      ])
     ).toThrow('to hold "a" once, got:\nc');
   });
 });
@@ -139,28 +136,6 @@ describe('rewrittenThroughChunks', () => {
 
   it('keeps an include that names no chunk (edge case)', () => {
     expect(rewrittenThroughChunks('#include <no_such_chunk>', marked)).toBe('#include <no_such_chunk>');
-  });
-});
-
-describe('editedChunk', () => {
-  // No installed patch edits `roughnessmap_fragment`, so three's own text stands in every test.
-  const ROUGHNESS_READ = 'roughnessFactor *= texelRoughness.g;';
-
-  it("applies the edit to three's chunk", () => {
-    const edited = editedChunk('roughnessmap_fragment', { three: ROUGHNESS_READ, godot: 'masked();' });
-    expect(edited).toBe(THREE.ShaderChunk.roughnessmap_fragment.replace(ROUGHNESS_READ, 'masked();'));
-  });
-
-  it('throws, naming the text and the chunk, for a text the chunk lacks (error case)', () => {
-    expect(() => editedChunk('roughnessmap_fragment', { three: 'texelRoughness.q', godot: '' })).toThrow(
-      `expected three's roughnessmap_fragment to hold "texelRoughness.q" once, got:\n`
-    );
-  });
-
-  it('throws for a text that occurs twice in the chunk (edge case)', () => {
-    expect(() => editedChunk('roughnessmap_fragment', { three: 'roughnessFactor', godot: '' })).toThrow(
-      'to hold "roughnessFactor" once'
-    );
   });
 });
 

@@ -9,6 +9,8 @@ import { parseCSGTorus3D } from './parser';
 import type { CSGTorus3DProperties } from './types';
 import { drawnMeshes, findMesh } from '../../testing/reactThreeTestInstance';
 import './index.r3f';
+import { albedoRgb } from '../../testing/surfaceUniforms';
+import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import { registeredComponent } from '../../../../r3f/testing/registeredComponent';
 
 const CSGTorus3D = registeredComponent('CSGTorus3D');
@@ -22,11 +24,13 @@ function makeNode(overrides: Record<string, string> = {}, children: TscnNode[] =
 }
 
 async function render(node: TscnNode, internalResources: TscnInternalResource[] = []) {
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneResourcesProvider internalResources={internalResources}>
       <CSGTorus3D node={node} />
     </SceneResourcesProvider>
   );
+  await settleLoads();
+  return renderer;
 }
 
 describe('<CSGTorus3D>', () => {
@@ -52,13 +56,13 @@ describe('<CSGTorus3D>', () => {
       material,
     ]);
     const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
-    const mat = mesh.material as THREE.MeshStandardMaterial;
+    const [r, , b] = albedoRgb(mesh.material as THREE.Material);
     // sRGB to linear at parse time means the channel is darker than the raw 0.4 but
     // still non-zero and reddish, which proves the scalars were applied rather than
     // the default grey.
-    expect(mat.color.r).toBeGreaterThan(0);
-    expect(mat.color.r).toBeLessThan(0.4);
-    expect(mat.color.r).toBeGreaterThan(mat.color.b);
+    expect(r).toBeGreaterThan(0);
+    expect(r).toBeLessThan(0.4);
+    expect(r).toBeGreaterThan(b);
   });
 
   it('falls back to a default material when none is set', async () => {

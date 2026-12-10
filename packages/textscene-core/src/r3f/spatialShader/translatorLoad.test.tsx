@@ -21,6 +21,7 @@ vi.mock('./spatialSurface', () => {
     drawnMaterialsOf: ({ material }: { material: unknown }) => [material],
     setParameterValues: () => {},
     withGodotSurface: () => {},
+    boundSamplerTextures: () => [],
   };
 });
 
@@ -46,7 +47,7 @@ async function renderSlot(source: ScopedReference | undefined) {
       <SceneResourcesProvider internalResources={RESOURCES} externalResources={[]}>
         <mesh>
           <boxGeometry />
-          <SurfaceMaterialSlot source={source} drawnOn="mesh" />
+          <SurfaceMaterialSlot source={source} />
         </mesh>
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
@@ -57,13 +58,14 @@ async function renderSlot(source: ScopedReference | undefined) {
 }
 
 describe('the spatial shader translator', () => {
-  it('loads for the first ShaderMaterial only, never for a surface with none', async () => {
+  it('loads once, for the first surface, and is shared by every surface after it', async () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => {});
-
-    await renderSlot(undefined);
-    await renderSlot(inlineSource(RESOURCES[0]!, RESOURCES));
     expect(loads).toEqual({ translator: 0, nodesHandler: 0 });
 
+    await renderSlot(undefined);
+    expect(loads).toEqual({ translator: 1, nodesHandler: 1 });
+
+    await renderSlot(inlineSource(RESOURCES[0]!, RESOURCES));
     await renderSlot(inlineSource(RESOURCES[2]!, RESOURCES));
     expect(loads).toEqual({ translator: 1, nodesHandler: 1 });
   });

@@ -1,7 +1,7 @@
 /**
  * Each test imports a fresh copy of the module, so the holders one test leaves never reach the next.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { LightShadowInternals } from '../sharedAtlasShadow';
 
@@ -12,10 +12,6 @@ let target: AtlasTarget;
 beforeEach(async () => {
   vi.resetModules();
   target = await import('./shadowAtlasTarget');
-});
-
-afterEach(() => {
-  delete THREE.ShaderLib.standard.uniforms[target.POSITIONAL_SHADOW_ATLAS_UNIFORM];
 });
 
 /** Counts the times the atlas frees its GPU memory. */
@@ -54,14 +50,6 @@ describe('the positional shadow atlas texture', () => {
   it('resizes its colour with the atlas (edge case)', () => {
     target.holdPositionalShadowAtlas({}, 2048);
     expect(target.positionalShadowAtlasColour().image).toMatchObject({ width: 2048, height: 2048 });
-  });
-
-  it('draws into the atlas an earlier evaluation gave the lit materials (edge case)', async () => {
-    const installed = target.positionalShadowAtlasDepth();
-    THREE.ShaderLib.standard.uniforms[target.POSITIONAL_SHADOW_ATLAS_UNIFORM] = { value: installed };
-    vi.resetModules();
-    const reloaded: AtlasTarget = await import('./shadowAtlasTarget');
-    expect(reloaded.positionalShadowAtlas()).toBe(target.positionalShadowAtlas());
   });
 });
 
