@@ -1,22 +1,25 @@
 import * as THREE from 'three';
-import { frontFacing, vec4 } from 'three/tsl';
+import { Fn, frontFacing, screenSize, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { NodeMaterial } from 'three/webgpu';
-import type { Float, Vec4 } from '../tslTypes.js';
-import { emitTemplateStage, programResources } from '../template/emitTemplate.js';
+import type { Float, Vec2, Vec4 } from '../tslTypes.js';
+import { emitTemplateStage, programResources, type ProgramResources } from '../template/emitTemplate.js';
 import { ownTemplateStage } from '../template/link.js';
 import type { RowBlock } from '../template/rowBlock.js';
 import type { StageName } from '../template/stages.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
-import { vertexAttributes } from '../template/vulkanStage.js';
+import { vertexAttributes, type ClipStep } from '../template/vulkanStage.js';
+import type { TemplateStageNode } from '../template/templateTree.js';
+import { rectangularLineStep } from './rectangularLineStep.js';
 import { CANVAS_OCCLUDER_POLY_HEIGHT } from '../../godot/rendering/canvasRenderer.js';
 
-/** Each one version of `canvas_occlusion.glsl` (`renderer_canvas_render_rd.cpp:1849`). */
-export type OcclusionKind = 'positional' | 'directional';
+/** Each one version of `canvas_occlusion.glsl` (`renderer_canvas_render_rd.cpp:1849-1855`). */
+export type OcclusionKind = 'positional' | 'directional' | 'sdf';
 
 const OCCLUSION_DEFINES: Readonly<Record<OcclusionKind, string>> = {
   positional: '\n#define MODE_SHADOW\n#define POSITIONAL_SHADOW\n',
   directional: '\n#define MODE_SHADOW\n',
+  sdf: '\n#define MODE_SDF\n',
 };
 
 /** One version of Godot's occluder pass: a material, its push constants and the occluder transforms. */
@@ -39,28 +42,51 @@ function glClip(position: Node): Node {
 
 /** Unflipped y: the atlas holds Godot's rows from GL row 0, and GL's CCW front is Vulkan's CW. */
 export function occlusionDraw(kind: OcclusionKind): OcclusionDraw {
+  return occlusionDrawStepped(kind, null);
+}
+
+/** The SDF version for an open polygon's `rectangularLines`: Vulkan rasterises a 1 px line as a rectangle. */
+export function sdfLinesDraw(): OcclusionDraw {
+  return occlusionDrawStepped('sdf', (resources, vertexStage) =>
+    rectangularLineStep(
+      { resources, parameterValues: [] },
+      vertexStage,
+      screenSize as unknown as Vec2,
+      GL_POSITION
+    )
+  );
+}
+
+const GL_POSITION = { name: 'gl_Position', type: 'vec4' };
+
+/** What moves the clip position of a version, built from its resources and its vertex stage. */
+type ClipStepOf = (resources: ProgramResources, vertexStage: TemplateStageNode) => ClipStep;
+
+function occlusionDrawStepped(kind: OcclusionKind, stepOf: ClipStepOf | null): OcclusionDraw {
   const resources = programResources();
   const vertexStage = occlusionStage('vertex', kind);
   const vertex = emitTemplateStage(
     vertexStage,
     new Map(vertexAttributes(vertexStage)),
-    { name: 'gl_Position', type: 'vec4' },
+    GL_POSITION,
     resources
   );
+  const step = stepOf?.(resources, vertexStage);
   const fragment = emitTemplateStage(
     occlusionStage('fragment', kind),
     new Map([['gl_FrontFacing', frontFacing as unknown as Node]]),
-    { name: 'distance_buf', type: 'float' },
+    { name: kind === 'sdf' ? 'sdf_buf' : 'distance_buf', type: 'float' },
     resources
   );
   const material = new NodeMaterial();
-  material.vertexNode = glClip(vertex.result);
+  material.vertexNode = glClip(step ? stepped(vertex.result, step) : vertex.result);
   material.fragmentNode = vec4(fragment.result as unknown as Float, 0, 0, 1) as unknown as Node;
-  // The pass's pipeline: depth test LESS with writes, no blend (`renderer_canvas_render_rd.cpp:1906-1912`).
+  // A shadow pass tests LESS with writes, the SDF pass reads no depth, and neither blends (`:1906-1916`).
+  const usesDepth = kind !== 'sdf';
   Object.assign(material, {
     side: THREE.DoubleSide,
-    depthTest: true,
-    depthWrite: true,
+    depthTest: usesDepth,
+    depthWrite: usesDepth,
     depthFunc: THREE.LessDepth,
     blending: THREE.NoBlending,
     toneMapped: false,
@@ -70,6 +96,15 @@ export function occlusionDraw(kind: OcclusionKind): OcclusionDraw {
     uniforms: resources.uniforms.byName,
     transforms: resources.buffers.byName.get('occluder_transforms'),
   };
+}
+
+/** `position` after `step`, built once. */
+function stepped(position: Node, step: ClipStep): Node {
+  return Fn(() => {
+    const clip = (position as unknown as Vec4).toVar();
+    step(clip as unknown as Vec4);
+    return clip;
+  })() as unknown as Node;
 }
 
 /** `segments` holds each edge's two points (`renderer_canvas_render_rd.cpp:1291-1366`). */

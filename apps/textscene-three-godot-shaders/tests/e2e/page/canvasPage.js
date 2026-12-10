@@ -4,6 +4,7 @@ import {
   attributesObject,
   attributesVariant,
   bindCanvasLightsEachDraw,
+  bindSdfTexture,
   CANVAS_VARIANTS,
   CanvasLightsBlock,
   CanvasTextureBinding,
@@ -32,6 +33,7 @@ import {
   writeDrawLights,
 } from '@textscene/three-godot-shaders';
 import { drawShadows, SHADOW_FILTERS } from './canvasShadows.js';
+import { drawSdf } from './canvasSdf.js';
 import { dataTexture } from './dataTexture.js';
 import { framePixels, linearFramePixels } from './framePixels.js';
 import { displayRenderer, shaderTime } from './godotView.js';
@@ -262,6 +264,12 @@ class SceneDraws {
     this.faults = [];
     const [a, b, c, d, tx, ty] = spec.canvasTransform;
     this.lights = spec.lights ? new SceneLights(spec, { a, b, c, d, tx, ty }) : null;
+    // Godot draws the SDF only for a render that called `texture_sdf` (`renderer_viewport.cpp:397-435`).
+    this.sdf = this.item.usesSdf
+      ? drawSdf(displayRenderer, spec, ({ position }) =>
+          multiplied({ a, b, c, d, tx, ty }, placedTransform(position))
+        )
+      : null;
     this.frame = {
       width: spec.width,
       height: spec.height,
@@ -270,6 +278,7 @@ class SceneDraws {
       time: shaderTime(spec.clock),
       snapVerticesToPixel: spec.snapVertices,
       usesLinearColors: spec.linear,
+      sdfOversize: spec.sdf?.oversize,
     };
     const { modulate, selfModulate } = spec.item;
     const finalModulate = rgba(modulate.map((channel, index) => channel * selfModulate[index]));
@@ -293,6 +302,7 @@ class SceneDraws {
       ? binding.bind(this.texture, state, this.maps, atlas)
       : binding.bind(undefined, state, undefined, atlas);
     if (this.lights) this.light(draw);
+    bindSdfTexture(draw, this.sdf?.texture ?? null);
     this.bindings.push(binding);
     this.materials.add(draw.material);
     draw.material.onTranslatorFault = (fault) => this.faults.push(fault);
@@ -310,6 +320,7 @@ class SceneDraws {
   dispose() {
     this.instanceUniforms.free();
     this.lights?.dispose();
+    this.sdf?.dispose();
     for (const binding of this.bindings) binding.dispose();
     this.texture.dispose();
     this.maps?.normal.dispose();

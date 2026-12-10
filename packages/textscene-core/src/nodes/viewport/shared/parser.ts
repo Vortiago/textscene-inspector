@@ -15,6 +15,12 @@ import {
   VIEWPORT_TEXTURE_FILTERS,
   VIEWPORT_TEXTURE_REPEATS,
 } from '../../../godot/scene/viewport';
+import {
+  DEFAULT_SDF_OVERSIZE,
+  DEFAULT_SDF_SCALE,
+  SDF_OVERSIZES,
+  SDF_SCALES,
+} from '../../../godot/rendering/canvasSdf';
 import type { ViewportProperties } from './types';
 
 /** The node a parse warning names: its class and its name. */
@@ -49,6 +55,8 @@ export function parseViewport(
     use_hdr_2d: boolOr(properties.use_hdr_2d, false, context),
     use_debanding: boolOr(properties.use_debanding, false, context),
     snap_2d_transforms_to_pixel: boolOr(properties.snap_2d_transforms_to_pixel, false, context),
+    sdf_oversize: enumOr(properties.sdf_oversize, DEFAULT_SDF_OVERSIZE, SDF_OVERSIZES, context),
+    sdf_scale: enumOr(properties.sdf_scale, DEFAULT_SDF_SCALE, SDF_SCALES, context),
     audio_listener_enable_2d: boolOr(properties.audio_listener_enable_2d, false, context),
     canvas_item_default_texture_filter: enumOr(
       properties.canvas_item_default_texture_filter,

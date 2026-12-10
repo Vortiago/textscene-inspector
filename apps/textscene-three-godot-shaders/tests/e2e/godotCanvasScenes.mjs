@@ -124,10 +124,13 @@ func light_node(light: Dictionary) -> Light2D:
 
 func occluder_node(occluder: Dictionary) -> LightOccluder2D:
 	var polygon := OccluderPolygon2D.new()
-	polygon.polygon = vector2s(occluder.polygon)
+	# In a scene file's order (light_occluder_2d.cpp:138-140): reshaping kept points keeps the old index count.
+	polygon.closed = occluder.get("closed", true)
 	polygon.cull_mode = CULL_MODES[occluder.cullMode]
+	polygon.polygon = vector2s(occluder.polygon)
 	var node := LightOccluder2D.new()
 	node.occluder = polygon
+	node.sdf_collision = occluder.get("sdfCollision", true)
 	node.position = Vector2(occluder.position[0], occluder.position[1])
 	return node
 
@@ -156,6 +159,9 @@ func canvas_item_of(scene: Dictionary, texture: Texture2D) -> Node2D:
 		viewport.canvas_transform = Transform2D(Vector2(t[0], t[1]), Vector2(t[2], t[3]), Vector2(t[4], t[5]))
 		viewport.snap_2d_vertices_to_pixel = scene.snapVertices
 		viewport.use_hdr_2d = scene.linear
+		if scene.has("sdf"):
+			viewport.sdf_oversize = int(scene.sdf.oversize)
+			viewport.sdf_scale = int(scene.sdf.scale)
 		var canvas_modulate := CanvasModulate.new()
 		canvas_modulate.color = color4(scene.canvasModulate)
 		viewport.add_child(canvas_modulate)
@@ -201,6 +207,7 @@ const SCENE_FIELDS = [
   'linear',
   'lights',
   'occluders',
+  'sdf',
   'instance',
 ];
 

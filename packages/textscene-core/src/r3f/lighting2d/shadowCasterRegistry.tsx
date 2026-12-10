@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'r
 import * as THREE from 'three';
 import type { OccluderCullMode, Quad2, ShadowCasterEdges } from './shadowCasterEdges';
 import { visibleInTree } from '../visibleInTree';
+import type { SdfShape } from '../../shaders/canvas/canvasSdf';
 
 export interface ShadowCaster {
   /** Edges `[ax,ay, bx,by, …]` in Godot's local frame, y down (`renderer_canvas_render_rd.cpp:1285`). */
@@ -11,6 +12,8 @@ export interface ShadowCaster {
   occluderLightMask: number;
   /** The occluder's CanvasItem group; its `matrixWorld` is the occluder's transform. */
   object: THREE.Object3D;
+  /** What the canvas SDF draws of the occluder, or null with `sdf_collision` off. */
+  sdf: SdfShape | null;
 }
 
 export interface ShadowCasterRegistry {

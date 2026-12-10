@@ -1,0 +1,59 @@
+; The variables: a closed, an open, a turned and a scaled occluder, one with sdf_collision off and
+; one hidden. canvasSdf.test.ts and templateSdf.test.ts check each; the shader e2e scenes check the values.
+
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="S_sdf"]
+code = "shader_type canvas_item;
+render_mode unshaded;
+
+void fragment() {
+	vec2 sdf = screen_uv_to_sdf(SCREEN_UV);
+	float distance = texture_sdf(sdf);
+	vec2 normal = texture_sdf_normal(sdf);
+	COLOR = vec4(clamp(distance / 160.0 + 0.5, 0.0, 1.0), normal * 0.5 + 0.5, 1.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="M_sdf"]
+shader = SubResource("S_sdf")
+
+[sub_resource type="OccluderPolygon2D" id="O_square"]
+polygon = PackedVector2Array(-40, -40, 40, -40, 40, 40, -40, 40)
+
+[sub_resource type="OccluderPolygon2D" id="O_open"]
+closed = false
+polygon = PackedVector2Array(-60, 30, 0, -40, 60, 30)
+
+[sub_resource type="OccluderPolygon2D" id="O_bar"]
+polygon = PackedVector2Array(-80, -10, 80, -10, 80, 10, -80, 10)
+
+[node name="Root" type="Node2D"]
+
+[node name="Field" type="Polygon2D" parent="."]
+material = SubResource("M_sdf")
+polygon = PackedVector2Array(0, 0, 1152, 0, 1152, 648, 0, 648)
+
+[node name="Square" type="LightOccluder2D" parent="."]
+position = Vector2(260, 220)
+occluder = SubResource("O_square")
+
+[node name="Open" type="LightOccluder2D" parent="."]
+position = Vector2(620, 180)
+occluder = SubResource("O_open")
+
+[node name="Turned" type="LightOccluder2D" parent="."]
+position = Vector2(860, 420)
+rotation = 0.6
+scale = Vector2(1.5, 0.75)
+occluder = SubResource("O_bar")
+
+[node name="NoCollision" type="LightOccluder2D" parent="."]
+position = Vector2(300, 500)
+sdf_collision = false
+occluder = SubResource("O_square")
+
+[node name="Hidden" type="LightOccluder2D" parent="."]
+visible = false
+position = Vector2(560, 500)
+occluder = SubResource("O_square")

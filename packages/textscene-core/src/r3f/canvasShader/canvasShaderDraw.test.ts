@@ -21,6 +21,8 @@ import { type CanvasLightRow } from '../../shaders/canvas/canvasLights';
 import type { CanvasDraw, CanvasVariant } from '../../shaders/canvas/transpileCanvas';
 import { fakeCanvasRenderer, MAX_ANISOTROPY_PARAMETER } from '../testing/fakeCanvasRenderer';
 import { DrawHooks } from '../../shaders/template/templateUniforms';
+import type { CanvasSdfRead } from '../../shaders/canvas/canvasSdf';
+import { placeholderOf } from '../../shaders/template/placeholderTextures';
 import { canvasFrameOf, markCanvasFrame } from '../canvasFrame';
 
 vi.mock('../canvasFrame', async (importOriginal) => {
@@ -82,11 +84,20 @@ const WHITE = { r: 1, g: 1, b: 1, a: 1 };
 
 const TEXTURE = new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
 
-function drawOf(commands: readonly CanvasShaderCommand[] = [RECT_COMMAND], item = itemOf(), firstOrder = 0) {
+/** A canvas that draws no SDF. */
+const NO_SDF = { texture: null, oversize: 1 };
+
+function drawOf(
+  commands: readonly CanvasShaderCommand[] = [RECT_COMMAND],
+  item = itemOf(),
+  firstOrder = 0,
+  sdf: CanvasSdfRead = NO_SDF
+) {
   const sampling = {
     maps: DEFAULT_CANVAS_MAPS,
     textureState: GODOT_CANVAS_TEXTURE_STATE,
     sampling: GODOT_SAMPLING,
+    sdf,
   };
   const draw = canvasShaderDraw(gl, item, sampling, commands);
   draw.setFirstOrder(firstOrder);
@@ -410,6 +421,7 @@ describe('canvasShaderDraw anisotropy', () => {
       maps: DEFAULT_CANVAS_MAPS,
       textureState: { ...GODOT_CANVAS_TEXTURE_STATE, filter },
       sampling: GODOT_SAMPLING,
+      sdf: NO_SDF,
     };
     const draw = canvasShaderDraw(
       { ...gl, ...renderer } as unknown as THREE.WebGLRenderer,
@@ -494,6 +506,8 @@ describe('canvasShaderDraw lighting', () => {
 
   /** `directional_light_count` of std140 `CanvasData` (canvas_uniforms_inc.glsl:131), in words. */
   const DIRECTIONAL_LIGHT_COUNT_WORD = 64;
+  /** `sdf_to_tex` of std140 `CanvasData` (canvas_uniforms_inc.glsl:127), in words. */
+  const SDF_TO_TEX_WORD = 56;
 
   /** Runs the quad's hooks as a render draws `draw` with `camera`, and answers the canvas words it binds. */
   function canvasDataWords(
@@ -559,6 +573,32 @@ describe('canvasShaderDraw lighting', () => {
     quad.drawHooks.run(frame as never);
 
     expect(quad.blocks.get('canvas_data')!.node.wordsOf(frame as never)).not.toBe(before);
+  });
+
+  it("binds its canvas's SDF as the canvas data binds, and Godot's zero texture while none is drawn", () => {
+    const sdf: { texture: THREE.Texture | null; oversize: number } = { texture: null, oversize: 1 };
+    const item = itemOf('shader_type canvas_item;\nvoid fragment() { COLOR = vec4(texture_sdf(UV)); }\n');
+    const draw = drawOf([RECT_COMMAND], item, 0, sdf);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    const bound = () => {
+      canvasDataWords(item, draw);
+      return item.draw('quad').textures.get('sdf_texture')!.value;
+    };
+    const unDrawn = bound();
+    sdf.texture = TEXTURE;
+
+    expect([unDrawn, bound()]).toEqual([placeholderOf('texture2D'), TEXTURE]);
+  });
+
+  it("writes its canvas's SDF oversize into the canvas data, as the SDF rect grows by it", () => {
+    const item = itemOf();
+    const sdfToTex = (oversize: number) => {
+      const draw = drawOf([RECT_COMMAND], item, 0, { texture: null, oversize });
+      draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+      return Array.from(canvasDataWords(item, draw).words.slice(SDF_TO_TEX_WORD, SDF_TO_TEX_WORD + 4));
+    };
+
+    expect(sdfToTex(3)).not.toEqual(sdfToTex(0));
   });
 
   it("writes the light frame's directional count into the canvas data the draw binds", () => {

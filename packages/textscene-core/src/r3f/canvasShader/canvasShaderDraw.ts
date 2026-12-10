@@ -73,6 +73,7 @@ import { canvasFrameOf } from '../canvasFrame';
 import { canvasDataOf, type CanvasColors, type CanvasData, type CanvasItemFrame } from './canvasFrameBlocks';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
 import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
+import type { CanvasSdfRead } from '../../shaders/canvas/canvasSdf';
 import type { BatchMemberDraw } from './batching/batchMember';
 import { joinBatches } from './batching/canvasBatching';
 import { truncate } from '@textscene/utils/truncate';
@@ -136,6 +137,8 @@ export interface ItemSampling {
   readonly sampling: ProjectSampling;
   /** The Godot material, one object for the items that share it: their rects may draw in one batch. */
   readonly material?: unknown;
+  /** The SDF of the item's canvas. */
+  readonly sdf: CanvasSdfRead;
 }
 
 /** What the records and the frame's block read, which an animation may change each frame. */
@@ -224,7 +227,7 @@ export function canvasShaderDraw(
     const binding = new CanvasTextureBinding(listedDraw(item, draw), bound.sampling);
     const made: BoundVariant = { draw, binding, isUntextured, texelSize: undefined };
     made.texelSize = binding.bind(undefined, bound.textureState, mapsOf(made));
-    bindFrameEachDraw(gl, draw, canvas);
+    bindFrameEachDraw(gl, draw, canvas, bound.sdf);
     variants.set(draw, made);
     draws.push(draw);
     return made;
@@ -489,30 +492,43 @@ function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
 
 /** The canvas of the item's latest build of each draw, which the hook `bindFrameEachDraw` adds once reads. */
 const frameCanvasOf = perObject((_draw: CanvasDraw) => ({
-  current: null as { gl: THREE.WebGLRenderer; canvas: CanvasColors } | null,
+  current: null as { gl: THREE.WebGLRenderer; canvas: CanvasColors; sdf: CanvasSdfRead } | null,
 }));
 
 /**
  * Binds the block of the canvas each draw of `draw` lands in, written once for all its items.
  * @notPerFrame it hooks a draw once, when the draw is first bound, and returns early after that
  */
-function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: CanvasColors): void {
+function bindFrameEachDraw(
+  gl: THREE.WebGLRenderer,
+  draw: CanvasDraw,
+  canvas: CanvasColors,
+  sdf: CanvasSdfRead
+): void {
   const held = frameCanvasOf(draw);
   const isHooked = held.current !== null;
-  held.current = { gl, canvas };
+  held.current = { gl, canvas, sdf };
   // A draw outlives a build: each relayout of the item builds again on the same draw.
   if (isHooked) return;
   const layout = draw.blocks.get(CANVAS_DATA_INSTANCE_NAME);
+  const sdfTexture = draw.textures.get('sdf_texture');
+  // The program's own zero texture while the canvas draws no SDF (`texture_storage.cpp:4127-4142`).
+  const noSdf = sdfTexture?.value ?? null;
   let data: CanvasData | null = null;
   draw.drawHooks.add((frame) => {
-    const { gl: renderer, canvas: colors } = held.current!;
+    const { gl: renderer, canvas: colors, sdf } = held.current!;
     const drawn = itemFrameOf(frame);
     const lit = lightingOf(draw).current;
     const lights = lit && canvasLightsOf(renderer, drawn, lit.rows, lit.layer);
-    data = canvasDataOf(renderer, drawn, colors, lights);
+    data = canvasDataOf(renderer, drawn, colors, lights, sdf.oversize);
     bindCanvasViewport(draw, data.block);
   });
-  if (layout) layout.readEachDraw(() => data && data.wordsIn(layout));
+  if (!layout) return;
+  // At the bind, as the shadow atlas binds: a texture node that updated before the hook keeps the old SDF.
+  layout.readEachDraw(() => {
+    if (sdfTexture && noSdf) sdfTexture.value = held.current!.sdf.texture ?? noSdf;
+    return data && data.wordsIn(layout);
+  });
 }
 
 /** Written only by `itemFrameOf`, once a draw. Keyed on the object, so a closed scene can be collected. */

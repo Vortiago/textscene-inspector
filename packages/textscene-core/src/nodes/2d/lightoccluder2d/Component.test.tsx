@@ -112,6 +112,23 @@ describe('LightOccluder2D publishes to the shadow-caster registry', () => {
     expect(worldShadowCasters(registry, 1)).toEqual([]);
   });
 
+  it("gives a closed polygon's triangles as its SDF shape (`renderer_canvas_render_rd.cpp:1399-1401`)", async () => {
+    const [caster] = (await renderIntoRegistry(occScene())).casters();
+    expect(caster!.sdf?.isLines).toBe(false);
+    expect(caster!.sdf?.geometry.index?.count).toBe(6);
+  });
+
+  it("gives an open polygon's 4 edges, the last back to the first, as SDF line rectangles", async () => {
+    const [caster] = (await renderIntoRegistry(occScene('closed = false'))).casters();
+    expect(caster!.sdf?.isLines).toBe(true);
+    expect(caster!.sdf?.geometry.index?.count).toBe(4 * 6);
+  });
+
+  it('gives no SDF shape with sdf_collision off, so the SDF leaves the occluder out', async () => {
+    const [caster] = (await renderIntoRegistry(occScene('', 'sdf_collision = false'))).casters();
+    expect(caster!.sdf).toBeNull();
+  });
+
   it('registers nothing when the occluder resource is missing', async () => {
     const tscn = `[gd_scene format=3]
 

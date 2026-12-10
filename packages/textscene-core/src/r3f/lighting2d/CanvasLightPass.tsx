@@ -51,6 +51,8 @@ import type { Rgba } from '../../godot/math/math.js';
 import { useDisposeOnRelease } from '../useDisposeOnRelease.js';
 import type { CanvasLightRows } from './lightRows.js';
 import { createShadowCasterRegistry } from './shadowCasterRegistry.js';
+import { TemplateSdf } from './templateSdf.js';
+import { useSdfSettings } from '../contexts/SdfSettingsContext.js';
 import { useShadowAtlasSize } from './shadowMap/useShadowAtlasSize.js';
 import { TemplateShadows } from './templateShadows.js';
 import { contextCanvasLights } from '../../shaders/rendererShaderOptions.js';
@@ -155,8 +157,11 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
   lightRows.current.lights = lights;
   const rows = lightRows.current;
   useDisposeOnRelease(rows.shadows);
-  // Occluders matter only to lights, so their registry lives with this pass.
+  // Occluders matter to the lights and to the canvas SDF, so their registry and the SDF live with this pass.
   const casterRegistry = useMemo(createShadowCasterRegistry, []);
+  const sdf = useMemo(() => new TemplateSdf(), []);
+  useDisposeOnRelease(sdf);
+  const sdfSettings = useSdfSettings();
   const atlasSize = useShadowAtlasSize();
   const bufferSize = useRef(new THREE.Vector2()).current;
   // One per ordinal, kept for the canvas's life, so an item binds it once: ordinals are dense and
@@ -256,6 +261,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     readBufferSize(bufferSize);
     const view = { camera, size: { width: bufferSize.x, height: bufferSize.y } };
     rows.shadows.draw(gl, view, lights, casterRegistry.casters(), atlasSize);
+    sdf.draw(gl, view, casterRegistry.casters(), sdfSettings);
     renderLightLists({
       gl,
       scene,
@@ -279,6 +285,8 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     rows,
     casterRegistry,
     atlasSize,
+    sdf,
+    sdfSettings,
     bufferSize,
     lights,
     cappedItems,
@@ -328,6 +336,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
       registerCappedItem,
       registerApartPlacer,
       lightRows: rows,
+      sdf,
       registerPassMesh,
       registerPassStep,
     };
@@ -342,6 +351,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     registerCappedItem,
     registerApartPlacer,
     rows,
+    sdf,
     registerPassMesh,
     registerPassStep,
   ]);

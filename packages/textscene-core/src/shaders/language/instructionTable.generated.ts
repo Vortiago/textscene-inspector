@@ -1834,14 +1834,14 @@ fog.fog.SDF	built-in (read only)	servers/rendering/shader_types.cpp:516	#1783	en
 fog.fog.ALBEDO	built-in	servers/rendering/shader_types.cpp:517	#1783	environment/volumetric_fog.glsl		vec3		native	native
 fog.fog.DENSITY	built-in	servers/rendering/shader_types.cpp:518	#1783	environment/volumetric_fog.glsl		float		native	native
 fog.fog.EMISSION	built-in	servers/rendering/shader_types.cpp:519	#1783	environment/volumetric_fog.glsl		vec3		native	native
-canvas_item.fragment.texture_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:314	#1785	canvas.glsl		float	(vec2)		
-canvas_item.light.texture_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:315	#1785	canvas.glsl		float	(vec2)		
-canvas_item.fragment.sdf_to_screen_uv(vec2)	stage function	servers/rendering/shader_types.cpp:317	#1785	canvas.glsl		vec2	(vec2)		
-canvas_item.light.sdf_to_screen_uv(vec2)	stage function	servers/rendering/shader_types.cpp:318	#1785	canvas.glsl		vec2	(vec2)		
-canvas_item.fragment.texture_sdf_normal(vec2)	stage function	servers/rendering/shader_types.cpp:319	#1785	canvas.glsl		vec2	(vec2)		
-canvas_item.light.texture_sdf_normal(vec2)	stage function	servers/rendering/shader_types.cpp:320	#1785	canvas.glsl		vec2	(vec2)		
-canvas_item.fragment.screen_uv_to_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:328	#1785	canvas.glsl		vec2	(vec2)		
-canvas_item.light.screen_uv_to_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:329	#1785	canvas.glsl		vec2	(vec2)		
+canvas_item.fragment.texture_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:314	#1785	canvas.glsl		float	(vec2)	native	native
+canvas_item.light.texture_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:315	#1785	canvas.glsl		float	(vec2)	native	native
+canvas_item.fragment.sdf_to_screen_uv(vec2)	stage function	servers/rendering/shader_types.cpp:317	#1785	canvas.glsl		vec2	(vec2)	native	native
+canvas_item.light.sdf_to_screen_uv(vec2)	stage function	servers/rendering/shader_types.cpp:318	#1785	canvas.glsl		vec2	(vec2)	native	native
+canvas_item.fragment.texture_sdf_normal(vec2)	stage function	servers/rendering/shader_types.cpp:319	#1785	canvas.glsl		vec2	(vec2)	native	native
+canvas_item.light.texture_sdf_normal(vec2)	stage function	servers/rendering/shader_types.cpp:320	#1785	canvas.glsl		vec2	(vec2)	native	native
+canvas_item.fragment.screen_uv_to_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:328	#1785	canvas.glsl		vec2	(vec2)	native	native
+canvas_item.light.screen_uv_to_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:329	#1785	canvas.glsl		vec2	(vec2)	native	native
 particles.start.emit_subparticle(mat4,vec3,vec4,vec4,uint)	stage function	servers/rendering/shader_types.cpp:442	#1726	particles.glsl		bool	(mat4,vec3,vec4,vec4,uint)	native	native
 particles.process.emit_subparticle(mat4,vec3,vec4,vec4,uint)	stage function	servers/rendering/shader_types.cpp:443	#1726	particles.glsl		bool	(mat4,vec3,vec4,vec4,uint)	native	native
 spatial render_mode blend_mix	render mode	servers/rendering/shader_types.cpp:233	#1831	forward_clustered/scene_forward_clustered.glsl				native	native
