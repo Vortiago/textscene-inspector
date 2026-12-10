@@ -110,6 +110,12 @@ export const MATERIAL_SCENES = [
     file: 'unit-material-subsurface-scattering.tscn',
     litSurface: 'nodes',
   },
+  // The one variable: subsurf_scatter_skin_mode, with transmittance. Godot 4.6.3: 0 px over 2/255, max 1.
+  {
+    name: 'material-subsurface-scattering-skin-lit',
+    file: 'unit-material-subsurface-scattering-skin.tscn',
+    litSurface: 'nodes',
+  },
   // Toon diffuse, clearcoat, rim, emission, AO, unshaded. Godot 4.6.3: 0 px over 2/255. Classic: 33,291 px.
   {
     name: 'material-standard-material-shading-lit',
