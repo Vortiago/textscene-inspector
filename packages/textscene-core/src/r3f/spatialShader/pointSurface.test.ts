@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { withGodotAttributes } from '../../shaders/spatial/meshAttributes';
-import { OTHER_DRAWS_SURFACE } from '../materials/useOneSurfaceStartingMaterial';
+import { HIDDEN_SURFACE } from '../materials/useOneSurfaceStartingMaterial';
 import { visualLayersOf } from '../visualLayers';
 import { ShadowCastingSetting } from '../../godot/rendering/rendering';
 import { applyShadowCasting, shadowCastingEffects } from '../shadowCasting';
@@ -43,7 +43,7 @@ describe('drawPoints', () => {
     const [points] = host.children as THREE.Points[];
     expect(points!.isPoints).toBe(true);
     expect(points!.geometry).toBe(host.geometry);
-    expect(points!.material).toEqual([OTHER_DRAWS_SURFACE, material]);
+    expect(points!.material).toEqual([HIDDEN_SURFACE, material]);
   });
 
   it("draws an emulated point for each corner of the group in Godot's order, as Vulkan draws indexed points", () => {

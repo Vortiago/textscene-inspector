@@ -4,7 +4,6 @@
  */
 
 import type * as THREE from 'three';
-import type { ParticleProgram } from '../materials/godotParticles';
 import type { MultiMeshBuffer } from '../../resources/meshes/multimesh';
 import { TRANSFORM_FLOATS } from '../../resources/meshes/multimesh/types';
 import {
@@ -32,11 +31,6 @@ export interface MeshInstances {
    * then culls none of the draws, the framing reads no box, and the scene cull alone culls them.
    */
   readonly boundsOver: (source: THREE.BufferGeometry) => InstancesBounds | null;
-  /**
-   * The patch each material takes to read the instance colour and custom data, for a particle
-   * emitter's draw and a MultiMesh's. Omitted for a plain instance.
-   */
-  readonly particles?: ParticleProgram;
   /** The instances as a translated draw reads them: Godot's MultiMesh buffer. */
   readonly multiMesh: MultiMeshBuffer;
 }

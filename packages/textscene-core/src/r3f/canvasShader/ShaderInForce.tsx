@@ -13,23 +13,15 @@ interface ShaderInForceProps {
   materialShader: ShaderText | null;
   /** Whether the item has a material in force, a ShaderMaterial or a CanvasItemMaterial. */
   hasMaterial: boolean;
-  /** What the item draws through the classic materials. */
-  fallback: ReactNode;
   /** A draw of `shader`, which reads `screenTexture` as its screen texture where one is given. */
   children: (shader: ShaderText, screenTexture?: THREE.Texture) => ReactNode;
 }
 
-/** The item's draw through the shader in force, or the classic one, which takes a clip mask itself. */
-export function ShaderInForce({
-  shader,
-  materialShader,
-  hasMaterial,
-  fallback,
-  children,
-}: ShaderInForceProps) {
+/** The item's draw through the shader in force, and nothing while its ShaderMaterial's shader loads. */
+export function ShaderInForce({ shader, materialShader, hasMaterial, children }: ShaderInForceProps) {
   const mask = useClipMask();
   const inForce = shader ?? materialShader;
-  if (!inForce) return <>{fallback}</>;
+  if (!inForce) return null;
   if (!mask) return <>{children(inForce)}</>;
   return (
     <>
@@ -37,7 +29,7 @@ export function ShaderInForce({
         {children(inForce)}
       </MaskSide>
       <MaskSide mask={mask} isMask>
-        {/* Only the own side claims the pixels: while it falls back, the classic pixels keep their lights. */}
+        {/* Only the own side claims the pixels. */}
         <TemplateDrawClaimProvider value={null}>
           {children(maskShaderOf(mask, inForce, hasMaterial), mask.buffer)}
         </TemplateDrawClaimProvider>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 import { useThree } from '@react-three/fiber';
 import {
@@ -12,11 +12,10 @@ import { godotTextureFilterState } from '../../resources/textures/godotTextureFi
 import { memoisedImport } from '../../resources/memoisedImport';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import type { MaterialAttach } from '../materials/swappedMaterials';
-import { generatedFallbackOf } from '../../shaders/fault/shaderRefusal';
 import { useShaderTextures } from '../shaderTextures/shaderTextures';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
-import type { SurfaceShaderSource } from './surfaceShader';
-import { godotSurfaceAttach } from './godotSurfaceAttach';
+import { GODOT_DEFAULT_SOURCE, MISSING_TEXTURE_SOURCE, type SurfaceShaderSource } from './surfaceShader';
+import { godotSurfaceAttach, mountAttach, type SurfaceMount } from './godotSurfaceAttach';
 import {
   useCaptureSubject,
   useInstanceLightmap,
@@ -31,8 +30,8 @@ import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
 /** Imported by the first spatial shader only: it holds the shader parser and three's TSL. */
 const loadSpatialSurface = memoisedImport(() => import('./spatialSurface'));
 
-const loadFailureOf = (fallback: string) =>
-  `[material] The previewer could not load its spatial shader translator, and draws ${fallback}. Reload to try again.`;
+const LOAD_FAILURE =
+  '[material] The previewer could not load its spatial shader translator, and draws nothing. Reload to try again.';
 
 interface SpatialShaderSlotProps {
   source: SurfaceShaderSource;
@@ -46,30 +45,18 @@ interface SpatialShaderSlotProps {
   multiMesh?: MultiMeshFormat;
   /** The surface is a `THREE.SkinnedMesh`'s, whose skeleton moves its vertices. */
   skinned?: boolean;
-  /** What the surface draws while the translator loads, and for a shader it refuses. */
-  fallback: ReactNode;
-  /** What the surface draws for a sampled texture that never draws: the missing-texture placeholder. */
-  placeholder?: ReactNode;
   /** Parameters the node sets on its own material at draw time, over the material's (`label_3d.cpp:397`). */
   values?: Readonly<Record<string, ParameterValue>>;
 }
 
-export function SpatialShaderSlot({
-  source,
-  attach,
-  swap,
-  isFaded = false,
-  multiMesh,
-  skinned = false,
-  fallback,
-  placeholder,
-  values,
-}: SpatialShaderSlotProps) {
+// A refused shader draws Godot's default material (`render_forward_clustered.cpp:4212-4223`).
+export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
+  const { source, attach, swap, isFaded = false, multiMesh, skinned = false, values } = props;
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
   const scene = useThree((state) => state.scene);
-  const { material, fileCode, isGenerated, fallbackName } = sourceOf(source);
-  const translator = useShaderTranslator(loadSpatialSurface, fileCode, loadFailureOf(fallbackName));
+  const { material, fileCode, isGenerated } = sourceOf(source);
+  const translator = useShaderTranslator(loadSpatialSurface, fileCode, LOAD_FAILURE);
   const module = translator?.module ?? null;
   const shader = useMemo(() => module?.surfaceShaderOf(source) ?? null, [module, source]);
   const { settings } = useProjectSettings();
@@ -121,7 +108,8 @@ export function SpatialShaderSlot({
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;
   useEffect(() => (spatial ? () => module!.disposeSpatial(spatial) : undefined), [module, spatial]);
-  useShaderRefusalWarning(material, surface && 'refusal' in surface ? surface.refusal : null);
+  const refusal = surface && 'refusal' in surface ? surface.refusal : null;
+  useShaderRefusalWarning(material, refusal);
 
   const samplers = drawn?.samplers ?? null;
   const [textures, textureSlots, slotStates] = useShaderTextures(
@@ -174,41 +162,40 @@ export function SpatialShaderSlot({
     () => module && spatial && godotSurfaceAttach({ attach, swap }, module, spatial.pointDraw, scene),
     [module, attach, swap, spatial, scene]
   );
-  if (!spatial || !surfaceAttach) return <>{fallback}</>;
-  // A texture that never draws takes the placeholder, the mark the classic material gives it.
-  const held = slotStates.outcome === 'missing' && placeholder ? placeholder : null;
-  // A generated shader waits for its textures, so the classic material that already draws them stays.
-  const waiting = isGenerated && slotStates.outcome !== 'settled' ? fallback : null;
-  if (held ?? waiting) {
+  if (refusal && source !== GODOT_DEFAULT_SOURCE)
+    return <SpatialShaderSlot {...props} source={GODOT_DEFAULT_SOURCE} />;
+  if (slotStates.outcome === 'missing' && source !== MISSING_TEXTURE_SOURCE) {
     return (
       <>
-        {held ?? waiting}
+        <SpatialShaderSlot {...props} source={MISSING_TEXTURE_SOURCE} />
         {textureSlots}
       </>
     );
   }
+  // A generated shader waits for its textures, as Godot loads them before the first draw.
+  const waits = isGenerated && slotStates.outcome !== 'settled';
   return (
     <>
-      <primitive object={spatial.material} attach={surfaceAttach} />
+      {spatial && surfaceAttach && !waits ? (
+        <primitive object={spatial.material} attach={surfaceAttach} />
+      ) : (
+        <HiddenSurface attach={attach} swap={swap} />
+      )}
       {textureSlots}
     </>
   );
 }
 
-/** What its surfaces warn once for, the text decoders read, whether Godot writes it, and its fallback. */
+/** A surface that draws nothing: three skips a draw group whose material is invisible. */
+export function HiddenSurface({ attach, swap }: SurfaceMount) {
+  const hiddenAttach = useMemo(() => mountAttach({ attach, swap }), [attach, swap]);
+  return <meshBasicMaterial visible={false} attach={hiddenAttach} />;
+}
+
+/** What its surfaces warn once for, the text decoders read, and whether Godot writes it. */
 function sourceOf(source: SurfaceShaderSource) {
-  if ('shader' in source) {
-    const fallbackName = "Godot's default 3D surface";
-    return { material: source.shader, fileCode: source.shader.code, isGenerated: false, fallbackName };
-  }
-  if ('baseMaterial' in source) {
-    const fallbackName = generatedFallbackOf(source.baseMaterial.materialClass);
-    return { material: source.baseMaterial, fileCode: null, isGenerated: true, fallbackName };
-  }
-  return {
-    material: source.defaultMaterial,
-    fileCode: null,
-    isGenerated: true,
-    fallbackName: 'the classic material',
-  };
+  if ('shader' in source)
+    return { material: source.shader, fileCode: source.shader.code, isGenerated: false };
+  if ('baseMaterial' in source) return { material: source.baseMaterial, fileCode: null, isGenerated: true };
+  return { material: source.defaultMaterial, fileCode: null, isGenerated: true };
 }

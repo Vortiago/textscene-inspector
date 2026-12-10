@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo } from 'react';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
-import { readyMaterial, useShadedMaterial } from '../../../r3f/materials/useMaterial';
+import { readyMaterial, useMaterial } from '../../../r3f/materials/useMaterial';
 import { CpuSkinnedTrailsContext } from '../../../r3f/materials/cpuSkinnedTrails';
 import { useMeshContent } from '../../../r3f/meshes/meshContent';
 import { SurfacedMeshDrawer, type MeshPart } from '../../../r3f/surfacedMeshDrawer/SurfacedMeshDrawer';
@@ -49,7 +49,7 @@ export function ParticleMesh({ mesh, buffer, sections }: ParticleMeshProps) {
  */
 function TrailPart({ part, buffer, sections }: { part: MeshPart; buffer: Float32Array; sections: number }) {
   const { override } = useInstanceDraw();
-  const material = readyMaterial(useShadedMaterial(override ?? part.materials[0]));
+  const material = readyMaterial(useMaterial(override ?? part.materials[0]));
   const isSkinned =
     material?.data.usesParticleTrails === true && vertexStageBones(part.geometry) !== undefined;
   return isSkinned ? (

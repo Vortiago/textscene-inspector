@@ -27,8 +27,7 @@ import { extraDrawProps, useExtraDrawRef } from './extraDraw';
 import { useDrawnGeometry } from './drawnGeometry';
 import { drawnTag } from '../meshes/meshContent';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
-import { listedSlot } from '../meshes/sharedInstances';
-import { useShadedMaterial } from './useMaterial';
+import { useMaterial } from './useMaterial';
 import { SurfaceMaterialSlot } from './SurfaceMaterialSlot';
 import { surfaceAttach, surfaceSources } from './SurfaceMaterialSlots';
 import { useOneSurfaceStartingMaterial } from './useOneSurfaceStartingMaterial';
@@ -106,13 +105,7 @@ function ChainDraw({
       onAfterRender={shadow.onAfterRender}
       userData={drawnUserData(godotLayers, instanceUniforms)}
     >
-      <SurfaceMaterialSlot
-        source={source}
-        attach={attach}
-        {...listedSlot(primitive, 'mesh')}
-        drawnOn="mesh"
-        skinned={Drawn === 'skinnedMesh'}
-      />
+      <SurfaceMaterialSlot source={source} attach={attach} skinned={Drawn === 'skinnedMesh'} />
     </Drawn>
   );
 }
@@ -171,7 +164,7 @@ const drawAtOnePlace: ChainDrawFactory = (spec) => <ChainDraw {...spec} />;
  */
 function NextPassLink(props: PassProps) {
   const { source, ordinal, drawsSelf, visited, geometry, onOrdinal, draw } = props;
-  const loaded = useShadedMaterial(source);
+  const loaded = useMaterial(source);
   // Stable between loads: a re-render of an already-loaded link re-scans nothing.
   const loadedPass = useMemo(() => shadedPassOf(loaded), [loaded]);
   // One step until the pass changes, so the pass after it walks with one visited set.

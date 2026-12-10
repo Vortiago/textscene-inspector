@@ -7,7 +7,7 @@ import {
   type MaterialAttach,
   type MaterialHost,
 } from '../materials/swappedMaterials';
-import { OTHER_DRAWS_SURFACE } from '../materials/useOneSurfaceStartingMaterial';
+import { HIDDEN_SURFACE } from '../materials/useOneSurfaceStartingMaterial';
 import type { drawPoints, withGodotSurface } from './spatialSurface';
 
 export interface GodotSurfaceHost extends MaterialHost, THREE.Object3D {
@@ -36,16 +36,21 @@ export function godotSurfaceAttach(
   scene: THREE.Scene
 ) {
   const drawGroup = drawGroupOf(attach);
-  const placed = swap ?? placedAt(drawGroup);
+  const placed = mountAttach({ attach, swap });
   return (host: GodotSurfaceHost, material: THREE.Material) => {
     if (host.geometry.getAttribute('position')) module.withGodotSurface(host.geometry);
     const stopPoints = pointDraw && module.drawPoints(host, drawGroup, material, pointDraw, scene);
-    const detach = placed(host, stopPoints ? OTHER_DRAWS_SURFACE : material);
+    const detach = placed(host, stopPoints ? HIDDEN_SURFACE : material);
     return () => {
       stopPoints?.();
       detach();
     };
   };
+}
+
+/** Places a material where `mount` names, and puts back the one it replaced on detach. */
+export function mountAttach({ attach, swap }: SurfaceMount): MaterialAttach {
+  return swap ?? placedAt(drawGroupOf(attach));
 }
 
 /** Places a material at `drawGroup`, and puts back the one it replaced on detach. */

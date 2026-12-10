@@ -23,7 +23,7 @@ import { useLabel3DFont } from './useLabel3DFont';
 import { useLayoutDirectionEnv } from '../../../r3f/contexts/useLayoutDirectionEnv';
 import { textBidiOptions } from '../../../r3f/controls/native/text/textBidiOptions';
 import { AlphaCutMode } from '../../../godot/rendering/materials/alphaCut';
-import { Material2dSlot } from '../../../r3f/materials/Material2dSlot';
+import { BaseMaterialSlot } from '../../../r3f/materials/BaseMaterialSlot';
 import type { BaseMaterialProperties } from '../../../resources/materials/material/types';
 import type { ScopedReference } from '../../../resources/reading';
 import { labelTransparency, materialFor2dProperties } from '../../../godot/rendering/materials/materialFor2d';
@@ -139,7 +139,7 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
 
   // Not memoised: `TextRun` keys its material off the blend's fields, not its identity, so a fresh
   // equal-valued one rebuilds nothing.
-  const { blends, joinsShadowPass, shading, side, depthTest, textureFilter } = materialFor2d({
+  const { blends, shading, side, depthTest, textureFilter } = materialFor2d({
     alphaCut: properties.alpha_cut,
     alphaScissorThreshold: properties.alpha_scissor_threshold,
     // Label3D's DrawFlags have no FLAG_TRANSPARENT (`label_3d.h:42-47`).
@@ -168,8 +168,7 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
     fallbackMipmaps: font?.fallbackMipmaps,
     blends,
     glyphQuads,
-    // The material that draws decides the shadow pass: an override's own draw hooks answer for it.
-    shadow: { ...shadow, castShadow: shadow.castShadow && (joinsShadowPass || isOverridden) },
+    shadow,
     layers: properties.layers,
     shading,
     // An override is lit as its own material says, which its program decides.
@@ -286,8 +285,5 @@ function GlyphMaterial({ material, texture }: { material: BaseMaterialProperties
       [ALBEDO_TEXTURE_SIZE_PARAMETER]: variant('VECTOR2I', { x: width, y: height }),
     };
   }, [texture]);
-  return <Material2dSlot material={material} fallback={NO_FALLBACK} values={values} />;
+  return <BaseMaterialSlot material={material} values={values} />;
 }
-
-/** The glyphs wait for the translator: no other material draws a Label3D. */
-const NO_FALLBACK = () => null;

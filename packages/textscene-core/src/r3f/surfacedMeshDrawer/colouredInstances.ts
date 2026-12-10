@@ -9,7 +9,6 @@ import * as THREE from 'three';
 import type { InstanceArrays, MultiMeshBuffer } from '../../resources/meshes/multimesh';
 import { VEC4_FLOATS } from '../../resources/meshes/multimesh/types';
 import { PARTICLE_COLOR_ATTRIBUTE } from '../materials/godotParticles';
-import { withParticleDraw } from '../materials/godotParticlesProgram';
 import { INSTANCE_CUSTOM_ATTRIBUTE, instanceMatrices, sharedInstances } from '../meshes/sharedInstances';
 import type { MeshInstances } from './meshInstances';
 
@@ -30,7 +29,6 @@ export function colouredInstances(
     geometryOver: colouredGeometry,
     write: (geometry) => writeArrays(geometry, arraysOf()),
     boundsOver: unbounded,
-    particles: withParticleDraw,
   };
 }
 

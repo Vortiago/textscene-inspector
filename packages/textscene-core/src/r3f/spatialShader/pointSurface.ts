@@ -6,7 +6,7 @@ import {
 } from '../../shaders/template/emulatedPoints.js';
 import type { PointDraw } from '../../shaders/spatial/spatialPipeline.js';
 import { NO_RAYCAST } from '../../shaders/pipeline/noRaycast.js';
-import { OTHER_DRAWS_SURFACE } from '../materials/useOneSurfaceStartingMaterial.js';
+import { HIDDEN_SURFACE } from '../materials/useOneSurfaceStartingMaterial.js';
 import { SURFACE_DRAW_STATE, followSurfaceDrawState } from '../surfaceDrawState.js';
 import { observeSceneCamera } from '../sceneRenderCamera.js';
 import { surfaceWriteOf, withGodotSurface } from './godotSurfaceWrite.js';
@@ -57,7 +57,7 @@ function nativePoints(host: SurfaceHost, drawGroup: number | null, material: THR
 /** Each group's material: `material` at `drawGroup`, the others drawing nothing. */
 function groupMaterials(drawGroup: number, material: THREE.Material): THREE.Material[] {
   return Array.from({ length: drawGroup + 1 }, (_, group) =>
-    group === drawGroup ? material : OTHER_DRAWS_SURFACE
+    group === drawGroup ? material : HIDDEN_SURFACE
   );
 }
 

@@ -10,10 +10,9 @@ import { ALBEDO_TEXTURE_SIZE_PARAMETER } from '../../../godot/scene/baseMaterial
 import { textureParameterOf } from '../../../shaders/material/materialParameters';
 import type { ParameterValue } from '../../../shaders/uniforms/transpiledUniform';
 import { variant } from '../../../godot/variant/value/variant';
-import { FadedMaterials } from '../../materials/FadedMaterials';
 import { InstancePasses } from '../../materials/InstancePasses';
 import { fileMaterial } from '../../materials/materialReference';
-import { SpatialShaderSlot } from '../../spatialShader/SpatialShaderSlot';
+import { BaseMaterialSlot } from '../../materials/BaseMaterialSlot';
 
 interface GlbSurfaceProps {
   surface: MeshSurface;
@@ -57,22 +56,9 @@ function primitiveOf(surface: THREE.Object3D): SurfacePrimitive {
 
 /** The StandardMaterial3D Godot imports a glTF material as, with the textures GLTFLoader decoded. */
 function ImportedMaterial({ material, isSkinned }: { material: THREE.Material; isSkinned: boolean }) {
-  const source = useMemo(() => ({ baseMaterial: importedMaterialOf(material) }), [material]);
+  const imported = useMemo(() => importedMaterialOf(material), [material]);
   const values = useMemo(() => importedTextureValues(material), [material]);
-  return (
-    <FadedMaterials>
-      {(pass, mount) => (
-        <SpatialShaderSlot
-          source={source}
-          swap={typeof mount === 'function' ? mount : undefined}
-          isFaded={pass === 'alphaPass'}
-          skinned={isSkinned}
-          fallback={null}
-          values={values}
-        />
-      )}
-    </FadedMaterials>
-  );
+  return <BaseMaterialSlot material={imported} values={values} skinned={isSkinned} />;
 }
 
 function importedMaterialOf(material: THREE.Material): BaseMaterialProperties {

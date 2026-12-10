@@ -14,7 +14,6 @@ import { ExtraDrawSiteContext } from './extraDraw';
 import { orderByPass } from './passOrder';
 import { SurfaceMaterialSlots, overriddenSources } from './SurfaceMaterialSlots';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
-import { listedSlot } from '../meshes/sharedInstances';
 
 /** The draw a leaf mounts the passes in, which every extra draw copies. */
 interface BaseDraw {
@@ -91,8 +90,6 @@ export function InstancePasses(props: InstancePassesProps) {
         <SurfaceMaterialSlots
           sources={sources}
           surfaceIndices={surfaceIndices}
-          {...listedSlot(primitive, 'mesh')}
-          drawnOn="mesh"
           skinned={drawnElementOf(primitive, skeleton).Drawn === 'skinnedMesh'}
         />
       )}

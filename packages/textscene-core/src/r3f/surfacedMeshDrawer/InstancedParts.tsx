@@ -10,7 +10,7 @@ import { orderByPass } from '../materials/passOrder';
 import { SurfaceMaterialSlot } from '../materials/SurfaceMaterialSlot';
 import { SurfaceMaterialSlots, overriddenSources } from '../materials/SurfaceMaterialSlots';
 import { useOneSurfaceStartingMaterial } from '../materials/useOneSurfaceStartingMaterial';
-import { listedSlotOf, raycastInstanced, useSharedInstances } from '../meshes/sharedInstances';
+import { raycastInstanced, useSharedInstances } from '../meshes/sharedInstances';
 import { drawHookProps, type ShadowCastingEffects } from '../shadowCasting';
 import {
   useInstanceDrawOr,
@@ -45,13 +45,12 @@ interface PartAtInstances {
   /** Null for instances that three culls none of. */
   bounds: InstancesBounds | null;
   userData: object;
-  particles: MeshInstances['particles'];
   multiMesh: MultiMeshFormat;
 }
 
 function InstancedPart({ part, instances, owner }: { part: MeshPart } & Omit<InstancedPartsProps, 'parts'>) {
   const { override, overlay, shadow, layers } = useInstanceDrawOr(owner);
-  const { count, geometryOver, particles, multiMesh } = instances;
+  const { count, geometryOver, multiMesh } = instances;
   const source = part.geometry;
   const geometry = useMemo(() => geometryOver(source, count), [geometryOver, source, count]);
   useSharedInstances(geometry, source);
@@ -64,8 +63,8 @@ function InstancedPart({ part, instances, owner }: { part: MeshPart } & Omit<Ins
   const bounds = useMemo(() => boundsOver(source), [boundsOver, source]);
   const placed = useMemo<PartAtInstances>(() => {
     const userData = { ...drawnUserData(layers, instanceUniforms), ...(bounds ? null : boxlessUserData()) };
-    return { geometry, bounds, userData, particles, multiMesh: multiMesh.format };
-  }, [geometry, bounds, layers, instanceUniforms, particles, multiMesh]);
+    return { geometry, bounds, userData, multiMesh: multiMesh.format };
+  }, [geometry, bounds, layers, instanceUniforms, multiMesh]);
 
   const sources = overriddenSources(part.materials, override);
   const primitive = geometryPrimitive(source);
@@ -104,21 +103,14 @@ function OwnInstancedDraw({
   surfaceIndices?: readonly number[];
   shadow: ShadowCastingEffects;
 }) {
-  const { geometry, particles, multiMesh } = placed;
+  const { multiMesh } = placed;
   return (
     <InstancedDraw
       placed={placed}
       surfaceCount={sources.length}
       settings={{ ...drawHookProps(shadow), raycast: raycastInstanced }}
     >
-      <SurfaceMaterialSlots
-        sources={sources}
-        surfaceIndices={surfaceIndices}
-        {...listedSlotOf(geometry)}
-        particles={particles}
-        drawnOn="mesh"
-        multiMesh={multiMesh}
-      />
+      <SurfaceMaterialSlots sources={sources} surfaceIndices={surfaceIndices} multiMesh={multiMesh} />
     </InstancedDraw>
   );
 }
@@ -136,14 +128,7 @@ function ExtraInstancedDraw({ spec, placed }: { spec: ChainDrawSpec; placed: Par
       onMount={orderByPass}
       settings={{ ...extraDrawProps(spec.ordinal), onBeforeRender, onAfterRender }}
     >
-      <SurfaceMaterialSlot
-        source={spec.source}
-        attach={spec.attach}
-        {...listedSlotOf(placed.geometry)}
-        particles={placed.particles}
-        drawnOn="mesh"
-        multiMesh={placed.multiMesh}
-      />
+      <SurfaceMaterialSlot source={spec.source} attach={spec.attach} multiMesh={placed.multiMesh} />
     </InstancedDraw>
   );
 }
