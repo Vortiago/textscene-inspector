@@ -91,6 +91,8 @@ async function render(tscn: string, around: (nodes: ReactNode) => ReactNode = un
     { orthographic: true, camera: { position: [0, 0, 10] } }
   );
   await settleLoads();
+  // The pass plans and binds the lists in its frame.
+  await recordLightPass(renderer);
   return renderer;
 }
 

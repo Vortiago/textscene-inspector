@@ -59,7 +59,7 @@ function compiledUniforms(material: THREE.MeshBasicMaterial) {
   return shader.uniforms;
 }
 
-/** Two lights kept apart, so a normal-mapped item has lights to shade. */
+/** A light kept apart, so a normal-mapped item has a light to shade. */
 const LIGHT_LIST: CanvasLightList = {
   buffer: new THREE.Texture(),
   lightOnlyBuffer: new THREE.Texture(),
@@ -67,6 +67,7 @@ const LIGHT_LIST: CanvasLightList = {
   apart: {
     buffer: new THREE.DataArrayTexture(),
     shadowTintBuffer: null,
+    count: 1,
     places: [new THREE.Vector3(10, 20, 50)],
     modes: [new THREE.Vector3(0, 0, -1)],
   },

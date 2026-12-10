@@ -22,6 +22,7 @@ export function normalMappedUniforms(): NormalMappedLightingUniforms {
     ...lightUniforms(),
     lightLayers: { value: new THREE.DataArrayTexture() },
     shadowTintLayers: { value: new THREE.DataArrayTexture() },
+    lightCount: { value: 1 },
     places: { value: [new THREE.Vector3()] },
     modes: { value: [new THREE.Vector3()] },
     normalMap: { value: new THREE.Texture() },

@@ -45,7 +45,9 @@ const FREES_WHAT_IT_HOLDS: Record<string, string> = {
   'packages/textscene-core/src/r3f/lighting2d/templateSdf.ts':
     "a light pass's canvas SDF and its targets, held by useDisposeOnRelease",
   'packages/textscene-core/src/r3f/lighting2d/lightAccumulationTargets.ts':
-    'the set of accumulation targets of one signature, held by useDisposeOnRelease',
+    "the accumulation targets a light list book's plans hold, freed with the book",
+  'packages/textscene-core/src/r3f/lighting2d/lightListBook.ts':
+    "a light pass's accumulation targets, held by useDisposeOnRelease",
   'packages/textscene-core/src/r3f/viewportRender/targetViews.ts':
     "a target's views and each view's copy target, held by useDisposeOnRelease and holdUntilReleased",
   'packages/textscene-core/src/r3f/viewportRender/useBackdropTarget.ts':

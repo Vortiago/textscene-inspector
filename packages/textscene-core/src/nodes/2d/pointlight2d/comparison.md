@@ -196,6 +196,15 @@ viewport is its panel (`renderer_viewport.cpp:390`). Eight small lights sit righ
 rect and come first in tree order. They take eight of the surface's 15 slots, so only seven of the
 lights inside the rect reach it.
 
+## A pan that moves a light into the cap
+
+<!-- compare: image=unit-pointlight2d-pan-light-edge status=done fixture=unit-pointlight2d-pan-light-edge.tscn -->
+
+A pan that brings a light onto the screen can change which 15 lights an item takes. Edge comes
+first in tree order. Once Edge meets the view, the floor drops Green, its last light. The previewer
+builds each item's list in the frame that draws it (`renderer_canvas_render_rd.cpp:2366`). So the
+frame that moves the view already draws the new list.
+
 ## At most 256 lights in one render
 
 <!-- compare: image=unit-canvas-light-render-budget status=done fixture=unit-canvas-light-render-budget.tscn -->

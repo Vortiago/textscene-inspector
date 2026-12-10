@@ -43,6 +43,8 @@ export interface ApartLightBuffers {
   readonly buffer: THREE.Texture;
   /** The albedo-free `shadow_color` terms of the lights that tint, or null while none does. */
   readonly shadowTintBuffer: THREE.Texture | null;
+  /** The lights kept apart. `places` and `modes` run on to `apartLightCapacity(count)`. */
+  readonly count: number;
   /**
    * Each layer's light in the canvas's world frame, y up: a positional light's position, or a
    * directional light's direction toward the light, in xy, and its height in z.

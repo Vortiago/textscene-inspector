@@ -32,8 +32,10 @@ export interface CappedItem {
   readonly placement: ItemPlacement;
   /** The item's own geometry, its child items left out, or null before it mounts. */
   readonly geometry: { readonly current: THREE.Object3D | null };
-  /** Hands the item its whole light list (`ItemPlacement.takenLights`), or null for its placement's. */
+  /** Moves the item to its whole light list (`ItemPlacement.takenLights`), or to its placement's for null. */
   take(takenLights: readonly number[] | null): void;
+  /** Binds the list the item reads, once the pass has planned the lists of the frame. */
+  bindList(): void;
   /** Hands a template item the first 15 positional lights that meet its rect, or null while all fit. */
   takeGodotLights(godotLights: readonly number[] | null): void;
   /** Whether a template draw reads the item's lights: only then is an uncrowded item measured. */
@@ -54,6 +56,8 @@ interface ItemLightCap {
   readonly windows: Map<string, Rect2>;
   /** The lights a render takes on the context: `canvasLightsPerRender`. */
   readonly perRender: number;
+  /** Written in each frame: the items the cap moved to another list, which the pass binds once planned. */
+  readonly moved: Set<CappedItem>;
 }
 
 /** What one `lights` state crowds. The state is immutable, so a new one builds a new entry. */
@@ -412,6 +416,7 @@ const capping = {
   viewport: ZERO_RECT,
   windows: null as unknown as ItemLightCap['windows'],
   perRender: 0,
+  moved: null as unknown as ItemLightCap['moved'],
   crowding: null as unknown as Crowding,
   canExceedBudget: false,
   recorded: null as unknown as RecordedWindows,
@@ -451,6 +456,7 @@ function capItem(handed: readonly number[] | null, item: CappedItem): void {
   if (sameLights(list, handed)) return;
   items.set(item, list);
   item.take(list);
+  capping.moved.add(item);
 }
 
 /** @perFrame */

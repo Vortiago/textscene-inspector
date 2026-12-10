@@ -27,10 +27,11 @@ import {
   sceneStillLoading,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
-import { startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
+import { CAMERA_GESTURES, startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
+import { commitsPerFrame, countReactCommits, readReactCommits } from './reactCommits.mjs';
 import { BUDGET_SCENES, scenesOfShard } from './scenes.mjs';
 import { SteadyWork } from './steadyWork.mjs';
-import { compareToBudget, parseWorkCounts } from './workCounts.mjs';
+import { compareToBudget, parseWorkCounts, renderCountsOf } from './workCounts.mjs';
 
 const BUDGETS_PATH = resolve(import.meta.dirname, 'budgets.json');
 
@@ -38,6 +39,8 @@ const BUDGETS_PATH = resolve(import.meta.dirname, 'budgets.json');
 const READ_INTERVAL_MS = 250;
 /** A large demo under software GL loads in tens of seconds and draws a few frames a second. */
 const MAX_STEADY_WAIT_MS = 180000;
+/** Two of the overlay's windows: long enough for a gesture's sweep, out and back. */
+const REACT_COMMIT_WINDOW_MS = 1000;
 
 async function main() {
   const { update, scene: only, shard } = parseArgs(process.argv.slice(2));
@@ -58,7 +61,7 @@ async function main() {
       const { work, reason } = await measureScene(await pages.for(scene), baseUrl, scene);
       if (work) measured[scene.name] = work;
       else unmeasured.push(`${scene.name}: ${reason}`);
-      console.log(`[perf] ${scene.name} ${work ? `${work.drawCalls} draw calls` : 'not measured'}`);
+      console.log(`[perf] ${scene.name} ${work ? workSummary(work) : 'not measured'}`);
     }
   });
 
@@ -66,6 +69,12 @@ async function main() {
   if (update) writeBudgets(measured);
   else checkBudgets(measured);
   process.exit(0);
+}
+
+/** A sweep's budget holds no draw count. */
+function workSummary({ drawCalls, sceneRenders, reactCommits }) {
+  const draws = drawCalls === undefined ? '' : `${drawCalls} draw calls, `;
+  return `${draws}${sceneRenders} scene renders, ${reactCommits} React commits a frame`;
 }
 
 function shardScenes(shard) {
@@ -112,6 +121,7 @@ class ProfiledPages {
       showPerformance: true,
       inGameFrame,
     });
+    await countReactCommits(context);
     const page = await context.newPage();
     return { page, diagnostics: attachDiagnostics(page) };
   }
@@ -140,11 +150,22 @@ async function measureScene({ page, diagnostics }, baseUrl, scene) {
     const noTarget = await startCameraGesture(page, scene.gesture);
     if (noTarget) return { work: null, reason: noTarget };
   }
-  const { work, reason: unsteady } = await steadyWork(page);
+  const sweeps = Boolean(scene.gesture && CAMERA_GESTURES[scene.gesture].stepsEachWay);
+  const { work, reason: unsteady } = await steadyWork(page, sweeps ? renderCountsOf : (counts) => counts);
   if (loggedErrors(diagnostics).length > 0) {
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
-  return { work, reason: unsteady };
+  if (!work) return { work, reason: unsteady };
+  return { work: { ...work, reactCommits: await reactCommitsOver(page) }, reason: null };
+}
+
+/** React's commits a frame while the scene's work is steady. */
+async function reactCommitsOver(page) {
+  const before = await readReactCommits(page);
+  await page.waitForTimeout(REACT_COMMIT_WINDOW_MS);
+  const commits = commitsPerFrame(before, await readReactCommits(page));
+  console.log(`[perf]   ${commits} React commits/frame`);
+  return commits;
 }
 
 /** Writes the position of `count` children of `parent` on every frame, as a host's code would. */
@@ -173,8 +194,8 @@ async function startWritesEachFrame(page, { parent, count, dimension = 3 }) {
   );
 }
 
-/** The scene's work once it is steady, or a reason it never was. */
-async function steadyWork(page) {
+/** The scene's work once the `budgeted` counts hold steady, or a reason they never did. */
+async function steadyWork(page, budgeted) {
   const steady = new SteadyWork();
   let lastWindow = '';
   let lastWindowAt = Date.now();
@@ -186,7 +207,7 @@ async function steadyWork(page) {
     const frames = (Date.now() - lastWindowAt) / Number.parseFloat(snapshot.frameMs);
     lastWindow = window;
     lastWindowAt = Date.now();
-    const work = steady.observe(parseWorkCounts(snapshot), frames);
+    const work = steady.observe(budgeted(parseWorkCounts(snapshot)), frames);
     if (work) {
       console.log(`[perf]   ${work.sceneRenders} scene renders/frame, frame interval ${snapshot.frameMs}`);
       console.log(`[perf]   CPU ms a frame: ${stepCpuTimes(snapshot.rows)}`);

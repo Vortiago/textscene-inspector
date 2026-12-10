@@ -5,6 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import { frameGarbagePlugin } from './scripts/frameGarbage/frameGarbage.mjs';
 import { gpuWaitPlugin } from './scripts/frameGarbage/gpuWait.mjs';
+import { stateHandoffPlugin } from './scripts/frameGarbage/stateHandoff.mjs';
 import { layersPlugin } from './scripts/layers/layers.mjs';
 
 /** The imports that pull React or THREE into a module, for a file that must stay free of both. */
@@ -517,14 +518,15 @@ export default [
     },
   },
 
-  // A per-frame function builds no garbage (ADR-0110) and makes no WebGL call that waits for the GPU.
+  // A per-frame function builds no garbage, never waits on the GPU, and needs no render (ADR-0110, ADR-0118).
   {
     files: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}', 'examples/*/src/**/*.ts'],
     ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
-    plugins: { frame: frameGarbagePlugin, gpu: gpuWaitPlugin },
+    plugins: { frame: frameGarbagePlugin, gpu: gpuWaitPlugin, state: stateHandoffPlugin },
     rules: {
       'frame/no-garbage': 'error',
       'gpu/no-wait': 'error',
+      'state/no-frame-handoff': 'error',
     },
   },
 

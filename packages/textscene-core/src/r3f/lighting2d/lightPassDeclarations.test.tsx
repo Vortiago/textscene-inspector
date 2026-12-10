@@ -18,6 +18,7 @@ import { DEFAULT_LIGHT_CULL_KEY } from './lightCullKey';
 import type { CanvasLightDeclaration, ItemPlacement, LitItemRead, PassMeshRole } from './itemLightList';
 import {
   useCapItemLights,
+  useItemListReads,
   usePassMeshRef,
   useRegisterCanvasLight2D,
   useRegisterLitItem,
@@ -135,49 +136,43 @@ describe('useRegisterLitItem', () => {
   const PLACEMENT: ItemPlacement = { lightMask: 1, z: 0, layer: 0, takenLights: null };
   const PLAIN: LitItemRead = 'plain';
 
-  it('survives a re-render at the same placement', () => {
-    const { Wrap, registerItem, releaseItem } = spyLighting();
-    const { rerender } = renderHook(({ placement }) => useRegisterLitItem(placement, PLAIN), {
-      wrapper: Wrap,
-      initialProps: { placement: PLACEMENT },
-    });
-    rerender({ placement: { ...PLACEMENT } });
+  function mount(initialProps: { placement: ItemPlacement; read: LitItemRead }) {
+    const spies = spyLighting();
+    const hook = renderHook(
+      ({ placement, read }) => {
+        const reads = useItemListReads(placement);
+        useRegisterLitItem(reads, read);
+        return reads;
+      },
+      { wrapper: spies.Wrap, initialProps }
+    );
+    return { ...spies, ...hook };
+  }
+
+  it('survives a re-render of the same placement object', () => {
+    const { registerItem, releaseItem, rerender } = mount({ placement: PLACEMENT, read: PLAIN });
+    rerender({ placement: PLACEMENT, read: PLAIN });
     expect(registerItem).toHaveBeenCalledTimes(1);
     expect(releaseItem).not.toHaveBeenCalled();
   });
 
   it('moves when the placement changes', () => {
-    const { Wrap, registerItem, releaseItem } = spyLighting();
-    const { rerender } = renderHook(({ placement }) => useRegisterLitItem(placement, PLAIN), {
-      wrapper: Wrap,
-      initialProps: { placement: PLACEMENT },
-    });
-    rerender({ placement: { ...PLACEMENT, z: 2 } });
+    const { registerItem, releaseItem, rerender } = mount({ placement: PLACEMENT, read: PLAIN });
+    rerender({ placement: { ...PLACEMENT, z: 2 }, read: PLAIN });
     expect(releaseItem).toHaveBeenCalledTimes(1);
     expect(registerItem.mock.calls[1]).toEqual([{ ...PLACEMENT, z: 2 }, PLAIN]);
   });
 
-  it('moves when the cap hands it another light list', () => {
-    const { Wrap, registerItem, releaseItem } = spyLighting();
-    const { rerender } = renderHook(({ placement }) => useRegisterLitItem(placement, PLAIN), {
-      wrapper: Wrap,
-      initialProps: { placement: PLACEMENT },
-    });
-    rerender({ placement: { ...PLACEMENT, takenLights: [0] } });
+  it('moves when the cap hands it another light list, with no render', () => {
+    const { registerItem, releaseItem, result } = mount({ placement: PLACEMENT, read: PLAIN });
+    result.current.take([0]);
     expect(releaseItem).toHaveBeenCalledTimes(1);
     expect(registerItem.mock.calls[1]).toEqual([{ ...PLACEMENT, takenLights: [0] }, PLAIN]);
   });
 
   it('declares again when the item gains a normal map', () => {
-    const { Wrap, registerItem, releaseItem } = spyLighting();
-    const { rerender } = renderHook<void, { read: LitItemRead }>(
-      ({ read }) => useRegisterLitItem(PLACEMENT, read),
-      {
-        wrapper: Wrap,
-        initialProps: { read: PLAIN },
-      }
-    );
-    rerender({ read: 'apart' });
+    const { registerItem, releaseItem, rerender } = mount({ placement: PLACEMENT, read: PLAIN });
+    rerender({ placement: PLACEMENT, read: 'apart' });
     expect(releaseItem).toHaveBeenCalledTimes(1);
     expect(registerItem.mock.calls[1]).toEqual([PLACEMENT, 'apart']);
   });
@@ -188,6 +183,7 @@ describe('useCapItemLights', () => {
   const item = {
     geometry: { current: null },
     take: () => {},
+    bindList: () => {},
     takeGodotLights: () => {},
     readsGodotLights: () => false,
   };

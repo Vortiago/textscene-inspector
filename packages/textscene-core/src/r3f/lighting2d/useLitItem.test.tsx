@@ -66,6 +66,7 @@ function apartLights(): ApartLightBuffers {
   return {
     buffer: new THREE.DataArrayTexture(),
     shadowTintBuffer: null,
+    count: 2,
     places: [new THREE.Vector3(10, 20, 50), new THREE.Vector3(0, 1, 0.5)],
     modes: [new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 1, -1)],
   };
@@ -307,6 +308,77 @@ describe('useLitSurface with a normal map', () => {
   });
 });
 
+describe('a normal-mapped item the cap moves to another list', () => {
+  const CAPPED: ItemPlacement = { ...PLACEMENT, takenLights: [1] };
+
+  /** Mounts a normal-mapped item over a list at its placement and `capped` at its capped one. */
+  function mountMoved(capped: ApartLightBuffers) {
+    return mountMovedWithLists(capped);
+  }
+
+  function mountMovedWithLists(capped: ApartLightBuffers) {
+    const registerCappedItem = vi.fn((_item: CappedItem) => () => {});
+    const lists = new Map([
+      [placementId(PLACEMENT), list(apartLights())],
+      [placementId(CAPPED), list(capped)],
+    ]);
+    const value: CanvasLighting2D = { ...INERT_CANVAS_LIGHTING, lists, registerCappedItem };
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <CanvasLighting2DContext.Provider value={value}>{children}</CanvasLighting2DContext.Provider>
+    );
+    const hook = renderHook(
+      () => useLitSurface({ zFinal: 0, material: null, lightMask: 1, surface: surface() }),
+      { wrapper }
+    );
+    const item = registerCappedItem.mock.calls.at(-1)![0];
+    return { ...hook, item, lists };
+  }
+
+  it('binds the lights of a list of the same count in the frame, with no render', () => {
+    const capped = apartLights();
+    const { result, item } = mountMoved(capped);
+    const bound = boundUniforms(result.current);
+    item.take([1]);
+    item.bindList();
+    expect(bound.uLightLayers!.value).toBe(capped.buffer);
+  });
+
+  it('binds a list of another count in the frame, with no render, while its program holds the count', () => {
+    const capped = { ...apartLights(), count: 1 };
+    const { result, item } = mountMoved(capped);
+    const before = result.current.props;
+    item.take([1]);
+    item.bindList();
+    const bound = boundUniforms(result.current);
+    expect(result.current.props).toBe(before);
+    expect(bound.uLightLayers!.value).toBe(capped.buffer);
+    expect(bound.uLightCount!.value).toBe(1);
+  });
+
+  it('renders its program again when a frame binds a list its last render did not read', async () => {
+    const { result, item, rerender, lists } = mountMovedWithLists(apartLights());
+    const shadedKey = result.current.props.injection.cacheKey;
+    const held = lists.get(placementId(PLACEMENT))!;
+    lists.delete(placementId(PLACEMENT));
+    rerender();
+    lists.set(placementId(PLACEMENT), held);
+    await act(async () => item.bindList());
+    expect(result.current.props.injection.cacheKey).toBe(shadedKey);
+  });
+
+  it('renders the larger program for a list past the lights one program holds', async () => {
+    const capped = { ...apartLights(), count: 17 };
+    const { result, item } = mountMoved(capped);
+    const before = result.current.props;
+    await act(async () => {
+      item.take([1]);
+      item.bindList();
+    });
+    expect(result.current.props).not.toBe(before);
+    expect(boundUniforms(result.current).uLightCount!.value).toBe(17);
+  });
+});
+
 describe('useLitSurface under the per-item cap', () => {
   /** Mounts an item and returns the entry it handed the cap. */
   function mountCapped(published: CanvasLightList, placement: ItemPlacement) {
@@ -326,7 +398,7 @@ describe('useLitSurface under the per-item cap', () => {
 
   it('declares the light list the cap hands it', () => {
     const { capped, registerItem } = mountCapped(list(), PLACEMENT);
-    act(() => capped.take([0, 2]));
+    capped.take([0, 2]);
     expect(registerItem).toHaveBeenLastCalledWith({ ...PLACEMENT, takenLights: [0, 2] }, 'plain');
   });
 
@@ -341,11 +413,12 @@ describe('useLitSurface under the per-item cap', () => {
     expect(registerItem).toHaveBeenLastCalledWith({ ...PLACEMENT, lightMask: 2, takenLights: null }, 'plain');
   });
 
-  it('binds the buffer of the list its capped placement reads', () => {
+  it('binds the buffer of the list its capped placement reads once the pass binds it, with no render', () => {
     const published = list();
     const { result, capped } = mountCapped(published, { ...PLACEMENT, takenLights: [1] });
     expect(boundUniforms(result.current).uLit!.value).toBe(0);
-    act(() => capped.take([1]));
+    capped.take([1]);
+    capped.bindList();
     expect(boundUniforms(result.current).uLightList!.value).toBe(published.buffer);
   });
 });
@@ -372,7 +445,7 @@ describe('useLitItem template isLit', () => {
       wrapper: canvasWith(LIGHT),
     });
 
-    expect([result.current.list, result.current.template.isLit]).toEqual([undefined, true]);
+    expect(result.current.template.isLit).toBe(true);
   });
 
   it("is false for a light whose item cull mask misses the item's light_mask", () => {

@@ -5,7 +5,7 @@
  * `unit-pointlight2d-cull-mask` measures the pixels against the engine.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 
@@ -13,7 +13,7 @@ import { TscnParser } from '../../parser/TscnParser';
 import { NodeDispatcher } from '../NodeDispatcher';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import { underWhiteCanvasLighting } from './testing/whiteCanvasLighting';
-import { itemUniforms, lightsIn, recordLightPass } from './testing/lightPassProbe';
+import { itemUniforms, lightsIn, recordFrameDraws, recordLightPass } from './testing/lightPassProbe';
 import { SceneStack } from '../testing/SceneStack';
 import { settleLoads } from '../testing/settleLoads';
 import '../nodes'; // side-effect: registers every node's r3f component
@@ -48,7 +48,8 @@ position = Vector2(${x}, 50)
 ${cullMask === null ? '' : `range_item_cull_mask = ${cullMask}\n`}texture = ExtResource("1")`;
 }
 
-async function render(tscn: string) {
+/** The scene mounted, with no frame run: the pass plans and binds the lists in its first frame. */
+async function mount(tscn: string) {
   const parsed = new TscnParser().parse(tscn);
   const fake = createFakeResourceLoader();
   const cookie = new THREE.Texture();
@@ -67,7 +68,14 @@ async function render(tscn: string) {
   return renderer;
 }
 
-type Rendered = Awaited<ReturnType<typeof render>>;
+type Rendered = Awaited<ReturnType<typeof mount>>;
+
+/** The scene mounted and drawn once. */
+async function render(tscn: string): Promise<Rendered> {
+  const renderer = await mount(tscn);
+  await recordLightPass(renderer);
+  return renderer;
+}
 
 /** The buffer the item named `name` reads. */
 function bufferOf(renderer: Rendered, name: string): THREE.Texture {
@@ -78,10 +86,10 @@ function isLit(renderer: Rendered, name: string): boolean {
   return itemUniforms(renderer, name).uLit!.value === 1;
 }
 
-/** The lights the pass draws into the buffer the item named `name` reads, or none while unlit. */
+/** The lights a frame of the pass draws into the buffer the item named `name` reads, or none while unlit. */
 async function lightsOn(renderer: Rendered, name: string): Promise<string[]> {
-  if (!isLit(renderer, name)) return [];
-  return lightsIn(await recordLightPass(renderer), bufferOf(renderer, name));
+  const draws = await recordLightPass(renderer);
+  return isLit(renderer, name) ? lightsIn(draws, bufferOf(renderer, name)) : [];
 }
 
 describe('2D light cull masks, through the dispatcher', () => {
@@ -157,14 +165,6 @@ describe('2D light cull masks, through the dispatcher', () => {
  * positional lights in tree order whose rect meets its own.
  */
 describe('the 15-light cap, through the dispatcher', () => {
-  /**
-   * Waits for the lights on `name` to settle at `expected`. The cap hands an item its lights in a
-   * frame, and the item's re-render and the pass's re-plan land on later tasks.
-   */
-  async function expectLightsOn(renderer: Rendered, name: string, expected: string[]): Promise<void> {
-    await vi.waitFor(async () => expect(await lightsOn(renderer, name)).toEqual(expected), { interval: 10 });
-  }
-
   const names = (count: number) => Array.from({ length: count }, (_unused, index) => `L${index}`);
 
   it('keeps the first 15 lights in tree order once more reach an item', async () => {
@@ -172,7 +172,7 @@ describe('the 15-light cap, through the dispatcher', () => {
       .map((name) => light(name, null, 50))
       .join('');
     const renderer = await render(scene(`${panel('P', null, 0)}${lights}`));
-    await expectLightsOn(renderer, 'P', names(15));
+    expect(await lightsOn(renderer, 'P')).toEqual(names(15));
   });
 
   it('gives the slot of a light whose rect misses the item to the next light', async () => {
@@ -181,7 +181,16 @@ describe('the 15-light cap, through the dispatcher', () => {
       .map((name, index) => light(name, null, index === 0 ? 1000 : 50))
       .join('');
     const renderer = await render(scene(`${panel('P', null, 0)}${lights}`));
-    await expectLightsOn(renderer, 'P', names(16));
+    expect(await lightsOn(renderer, 'P')).toEqual(names(16));
+  });
+
+  it('draws the capped list into the buffer the item reads in the frame that caps it', async () => {
+    const lights = names(17)
+      .map((name) => light(name, null, 50))
+      .join('');
+    const renderer = await mount(scene(`${panel('P', null, 0)}${lights}`));
+    const draws = await recordFrameDraws(renderer);
+    expect(lightsIn(draws, bufferOf(renderer, 'P'))).toEqual(names(15));
   });
 
   it('caps each item by its own rect', async () => {
@@ -190,8 +199,8 @@ describe('the 15-light cap, through the dispatcher', () => {
       .map((name, index) => light(name, null, index === 0 ? 20 : 100))
       .join('');
     const renderer = await render(scene(`${panel('Left', null, 0)}${panel('Right', null, 110)}${lights}`));
-    await expectLightsOn(renderer, 'Left', names(15));
-    await expectLightsOn(renderer, 'Right', names(16));
+    expect(await lightsOn(renderer, 'Left')).toEqual(names(15));
+    expect(await lightsOn(renderer, 'Right')).toEqual(names(16));
   });
 });
 
