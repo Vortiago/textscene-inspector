@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { castCullOf, drawShadowCaster, shadowCasterOf, surfaceCasterOf } from '../pipeline/shadowCasters.js';
 import { transpiledCasterOf, type CasterLookup } from './transpiledCaster.js';
 import { castsShadowOf } from '../pipeline/castsShadow.js';
+import { restoreSkippedDraw, skipDraw } from '../pipeline/skippedDraw.js';
 
 /** three passes the object and group to a shadow hook, typed as a scene and a group (r187 `:548`). */
 type ShadowHook = NonNullable<THREE.Object3D['onBeforeShadow']>;
@@ -26,10 +27,6 @@ export function drawTranspiledCaster(
   return true;
 }
 
-/** Written only by `castGodotShadow`, and put back by `restoreSkippedDraw`, which three calls next. */
-let skipped: THREE.BufferGeometry | null = null;
-let skippedCount = Infinity;
-
 /** @perFrame */
 const castGodotShadow: ShadowHook = (
   renderer,
@@ -50,7 +47,7 @@ const castGodotShadow: ShadowHook = (
   depthMaterial.side = castCullOf(material);
   // Godot's render list leaves out a surface that casts none (`render_forward_clustered.cpp:4078-4088`).
   if (!castsShadowOf(material)) {
-    skipDraw(geometry);
+    skipDraw(renderer, geometry);
     return;
   }
   // three's depth material draws no atlas, so every transpiled surface draws its own depth variant.
@@ -66,23 +63,8 @@ const castGodotShadow: ShadowHook = (
       surfaceCasterOf
     )
   )
-    skipDraw(geometry);
+    skipDraw(renderer, geometry);
 };
-
-/** Makes three's own draw of `geometry` draw nothing, until `restoreSkippedDraw`. */
-function skipDraw(geometry: THREE.BufferGeometry): void {
-  // An empty draw range makes three's own draw draw nothing (r187 `WebGLRenderer.js:1227-1252`).
-  skipped = geometry;
-  skippedCount = geometry.drawRange.count;
-  geometry.drawRange.count = 0;
-}
-
-/** @perFrame */
-function restoreSkippedDraw(): void {
-  if (!skipped) return;
-  skipped.drawRange.count = skippedCount;
-  skipped = null;
-}
 
 /** Makes `object`'s transpiled surfaces cast their shadows with their depth variants, as Godot's do. */
 export function castGodotShadows(object: THREE.Object3D): void {

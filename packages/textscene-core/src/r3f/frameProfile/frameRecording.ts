@@ -190,6 +190,9 @@ export function timeEachDraw(renderer: THREE.WebGLRenderer, brackets: DrawBracke
   const draw = renderer.renderBufferDirect;
   const clear = renderer.clear;
   const timedDraw: typeof draw = (camera, scene, geometry, material, object, group) => {
+    // A skipped shadow caster empties its range, and a hook under this one passes over it.
+    if (geometry.drawRange.count === 0)
+      return draw.call(renderer, camera, scene, geometry, material, object, group);
     brackets.beginDraw(object, material);
     try {
       draw.call(renderer, camera, scene, geometry, material, object, group);
