@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
+import { drawsGodotRows } from './godotRows.js';
 import { setNodeObject } from './nodeObject.js';
 
 /** What one shadow pass draws a caster for: the atlas colour it keeps, its paraboloid and its pancake. */
@@ -104,6 +105,14 @@ export function drawShadowCaster(
  */
 export function casterCameraNow(): THREE.Camera | null {
   return casterCamera;
+}
+
+/**
+ * Whether the draw puts Godot's top row on GL row 0: a caster's rows are its light's, not the frame camera's.
+ * @perFrame
+ */
+export function drawsInGodotRows(frameCamera: THREE.Camera): boolean {
+  return drawsGodotRows(casterCamera ?? frameCamera);
 }
 
 /**
