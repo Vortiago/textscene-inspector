@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { ShadowCastingSetting } from '../godot/rendering/rendering';
 import {
   UNRANGED_INSTANCE,
-  poseColourDraw,
+  drawColour,
   skipColourDraw,
   surfaceDrawHooks,
   type CastRule,
@@ -52,15 +52,15 @@ interface CastSetting {
 const CAST_SETTINGS: Readonly<Record<EnumValue<typeof ShadowCastingSetting>, CastSetting>> = {
   [ShadowCastingSetting.OFF]: {
     castShadow: false,
-    rule: { colourDraw: poseColourDraw, shadowSide: materialCull },
+    rule: { colourDraw: drawColour, shadowSide: materialCull },
   },
   [ShadowCastingSetting.ON]: {
     castShadow: true,
-    rule: { colourDraw: poseColourDraw, shadowSide: materialCull },
+    rule: { colourDraw: drawColour, shadowSide: materialCull },
   },
   [ShadowCastingSetting.DOUBLE_SIDED]: {
     castShadow: true,
-    rule: { colourDraw: poseColourDraw, shadowSide: bothFaces },
+    rule: { colourDraw: drawColour, shadowSide: bothFaces },
   },
   [ShadowCastingSetting.SHADOWS_ONLY]: {
     castShadow: true,

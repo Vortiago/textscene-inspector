@@ -4,7 +4,7 @@ import { CUBE_FACE_CAST } from './positional/atlasDepthKinds.js';
 import { AtlasOmniShadow } from './positional/atlasOmniShadow.js';
 
 /** @perFrame */
-export const isDistance = (depth: THREE.Material): depth is THREE.MeshDistanceMaterial =>
+const isDistance = (depth: THREE.Material): depth is THREE.MeshDistanceMaterial =>
   (depth as THREE.MeshDistanceMaterial).isMeshDistanceMaterial === true;
 
 /** `shadowCasterOf` or `surfaceCasterOf`: which surfaces draw with their own caster. */
@@ -39,6 +39,6 @@ function cubeFaceCast(renderer: THREE.WebGLRenderer, depth: THREE.Material): Sha
  * The renderer's state for a distance material, which three types as unknown.
  * @perFrame
  */
-export function lightState(renderer: THREE.WebGLRenderer, material: THREE.Material): { light?: THREE.Light } {
+function lightState(renderer: THREE.WebGLRenderer, material: THREE.Material): { light?: THREE.Light } {
   return renderer.properties.get(material) as { light?: THREE.Light };
 }

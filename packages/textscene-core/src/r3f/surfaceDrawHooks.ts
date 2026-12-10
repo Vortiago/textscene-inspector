@@ -7,18 +7,8 @@
  */
 
 import * as THREE from 'three';
-import { BillboardMode } from '../godot/rendering/materials/billboardMode';
-import { billboardOf } from '../resources/materials/standardmaterial3d/materialBag';
 import { castsShadowOf } from '../shaders/pipeline/castsShadow';
-import { aimBillboards } from './surfaceBillboard';
-import { restoreInstanceLayers, showInstanceLayers } from './instanceLayers/instanceLayers';
-import { alignNodePose } from './materials/nodePose';
-import { depthCutOf, opaquePrepassOf } from './materials/opaquePrepass';
-import { surfaceDepthMaterial, syncSurfaceDepth } from './materials/surfaceDepthMaterial';
-import { addsDepthInjections } from './materials/depthInjections';
-import { SHADOW_PASS_OPAQUE_THRESHOLD } from '../godot/rendering/opaquePrepass';
 import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
-import { isDistance, lightState } from '../shaders/shadows/transpiledCaster';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
@@ -30,13 +20,8 @@ export interface SurfaceDrawHooks {
 
 /** What one `cast_shadow` value changes in a draw (`shadowCasting.ts` holds the four). */
 export interface CastRule {
-  /** One colour-pass draw of `material`: `poseColourDraw` or `skipColourDraw`. */
-  colourDraw: (
-    object: THREE.Object3D,
-    geometry: THREE.BufferGeometry,
-    material: THREE.Material,
-    camera: THREE.Camera
-  ) => void;
+  /** One colour-pass draw: `drawColour` or `skipColourDraw`. */
+  colourDraw: (geometry: THREE.BufferGeometry) => void;
   /** Sets three's shared depth material's side for the surface `material` draws. */
   shadowSide: (depthMaterial: THREE.Material, material: THREE.Material) => void;
 }
@@ -84,9 +69,6 @@ function drawnMaterial(object: unknown, group: unknown): THREE.Material | undefi
 let skipped: THREE.BufferGeometry | null = null;
 let skippedCount = Infinity;
 
-/** Scratch for the node's matrix, overwritten by every draw. */
-const nodeMatrix = new THREE.Matrix4();
-
 /**
  * Make this draw draw nothing: an empty `drawRange` gives the GPU zero elements
  * (r187 `WebGLRenderer.js:1227-1252`). On the geometry, which a clone or an overlay shares,
@@ -98,93 +80,19 @@ function skip(geometry: THREE.BufferGeometry): void {
   geometry.drawRange.count = 0;
 }
 
-/**
- * Aims this draw's billboard, which its program builds, at the cameras of this render: Godot's
- * shadow pass keeps the main camera as `MAIN_CAM_INV_VIEW_MATRIX` (`material.cpp:1263-1264`).
- * @perFrame
- */
-function aimBillboard(material: THREE.Material, mainCamera: THREE.Camera, passCamera: THREE.Camera): void {
-  if (billboardOf(material).mode === BillboardMode.BILLBOARD_DISABLED) return;
-  aimBillboards(mainCamera, passCamera);
-}
-
-/**
- * Gives this draw of `material` the node's pose, which Godot's MODEL_MATRIX holds (`nodePose.ts`).
- * @perFrame
- */
-function alignPose(object: THREE.Object3D, material: THREE.Material, instance: DrawnInstance): void {
-  if (!instance.nodeMatrixWorld(nodeMatrix)) nodeMatrix.copy(object.matrixWorld);
-  alignNodePose(material, nodeMatrix, object.matrixWorld);
-}
-
-/**
- * The alpha below which a shadow draw of `material` writes nothing, or 0 for none: its scissor, and
- * the shadow pass's opaque-prepass threshold.
- * @perFrame
- */
-function shadowAlphaCut(material: THREE.Material): number {
-  return depthCutOf(material, opaquePrepassOf(material).cutsDepth ? SHADOW_PASS_OPAQUE_THRESHOLD : 0);
-}
-
-/**
- * Draws a surface whose shadow needs its own depth material, and makes three's draw draw nothing.
- * three's would cut the texture alpha alone, and at the scissor only, and add none of the depth
- * injections the draw records (`depthInjections.ts`).
- */
-function castOwnShadow(
-  renderer: THREE.WebGLRenderer,
-  object: THREE.Object3D,
-  shadowCamera: THREE.Camera,
-  geometry: THREE.BufferGeometry,
-  depthMaterial: THREE.MeshDepthMaterial | THREE.MeshDistanceMaterial,
-  material: THREE.Material,
-  group: THREE.GeometryGroup,
-  instance: DrawnInstance
-): void {
-  const own = surfaceDepthMaterial(material, depthMaterial);
-  syncSurfaceDepth(own, material, shadowAlphaCut(material));
-  own.side = depthMaterial.side;
-  // three hands a distance material its light inside `getDepthMaterial` (r187 `WebGLShadowMap.js:509-514`).
-  if (isDistance(depthMaterial)) lightState(renderer, own).light = lightState(renderer, depthMaterial).light;
-  alignPose(object, own, instance);
-  // The scene three's own shadow draw passes: none (r187 `WebGLShadowMap.js:550`), typed as one.
-  renderer.renderBufferDirect(shadowCamera, null as unknown as THREE.Scene, geometry, own, object, group);
-  skip(geometry);
-}
-
-/**
- * Whether a shadow draw of `material` cuts its alpha anywhere.
- * @perFrame
- */
-function cutsShadow(material: THREE.Material): boolean {
-  return material.alphaHash || shadowAlphaCut(material) > 0;
-}
-
-/**
- * Whether three's depth material cannot draw `material`'s shadow: it cuts alpha, or its draw adds
- * to the depth program, as a points size, a billboard or a particle colour does.
- * @perFrame
- */
-function needsOwnDepth(material: THREE.Material): boolean {
-  return cutsShadow(material) || addsDepthInjections(material.userData);
-}
-
 /** @perFrame */
 function closeDraw(): void {
-  restoreInstanceLayers();
   if (skipped) {
     skipped.drawRange.count = skippedCount;
     skipped = null;
   }
 }
 
-/** A drawing colour pass: the surface billboards if its material says so. */
-export const poseColourDraw: CastRule['colourDraw'] = (_object, _geometry, material, camera) => {
-  aimBillboard(material, camera, camera);
-};
+/** A drawing colour pass: the translated surface poses itself. */
+export const drawColour: CastRule['colourDraw'] = () => {};
 
 /** SHADOWS_ONLY's colour pass: the surface draws nothing, and still casts. */
-export const skipColourDraw: CastRule['colourDraw'] = (_object, geometry) => {
+export const skipColourDraw: CastRule['colourDraw'] = (geometry) => {
   skip(geometry);
 };
 
@@ -196,18 +104,16 @@ export const skipColourDraw: CastRule['colourDraw'] = (_object, geometry) => {
  */
 export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): SurfaceDrawHooks {
   return {
-    onBeforeRender(this: THREE.Object3D, renderer, _scene, camera, geometry, material) {
+    onBeforeRender(_renderer, _scene, _camera, geometry) {
       if (!instance.isVisible) {
         skip(geometry);
         return;
       }
-      rule.colourDraw(this, geometry, material, camera);
-      alignPose(this, material, instance);
-      showInstanceLayers(renderer, this);
+      rule.colourDraw(geometry);
     },
     onAfterRender: closeDraw,
     /** @perFrame */
-    onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group) {
+    onBeforeShadow(renderer, object, _camera, shadowCamera, geometry, depthMaterial, group) {
       const material = drawnMaterial(object, group);
       if (!material) return;
       rule.shadowSide(depthMaterial, material);
@@ -223,7 +129,6 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       }
       // three passes the object itself here, typed as the scene.
       const drawn = object as unknown as THREE.Object3D;
-      aimBillboard(material, camera, shadowCamera);
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup;
       if (
@@ -232,9 +137,6 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
         skip(geometry);
         return;
       }
-      if (!needsOwnDepth(material)) return;
-      const shadowDepth = depthMaterial as THREE.MeshDepthMaterial | THREE.MeshDistanceMaterial;
-      castOwnShadow(renderer, drawn, shadowCamera, geometry, shadowDepth, material, drawnGroup, instance);
     },
     onAfterShadow: closeDraw,
   };

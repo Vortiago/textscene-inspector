@@ -24,11 +24,3 @@ const NONE: DrawDepthInjections = Object.freeze({});
 export function drawDepthInjections(userData: Record<string, unknown>): DrawDepthInjections {
   return (userData[DEPTH_INJECTIONS_KEY] as DrawDepthInjections | undefined) ?? NONE;
 }
-
-/**
- * Whether `userData`'s draw adds anything to its depth program.
- * @perFrame
- */
-export function addsDepthInjections(userData: Record<string, unknown>): boolean {
-  return drawDepthInjections(userData) !== NONE;
-}

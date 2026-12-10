@@ -61,25 +61,3 @@ export function nodePoseUniforms(material: THREE.Material): NodePoseUniforms {
   }
   return pose;
 }
-
-/**
- * Points `material`'s next draw at the node's pose: `nodeMatrixWorld` is the node's model as Godot
- * holds it, and `modelMatrix` the one three draws with. A material whose programs read no pose is
- * left alone.
- * @perFrame
- */
-export function alignNodePose(
-  material: THREE.Material,
-  nodeMatrixWorld: THREE.Matrix4,
-  modelMatrix: THREE.Matrix4
-): void {
-  const pose = poses.get(material);
-  if (!pose) return;
-  if (modelMatrix.equals(nodeMatrixWorld)) {
-    pose.godotObjectFromModel.value.identity();
-    pose.godotModelFromObject.value.identity();
-    return;
-  }
-  pose.godotObjectFromModel.value.copy(nodeMatrixWorld).invert().multiply(modelMatrix);
-  pose.godotModelFromObject.value.copy(modelMatrix).invert().multiply(nodeMatrixWorld);
-}

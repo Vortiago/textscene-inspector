@@ -20,19 +20,8 @@ import { observeSceneCamera, observeSceneRenderEnd } from './sceneRenderCamera.j
 import { useByValue } from './hooks/useByValue.js';
 import { sameData } from '../utils/sameData.js';
 import { useRootViewportDescription } from './viewportRender/useRootViewportDescription.js';
-import { writeAreaLightUniforms } from './areaLight/areaLightFalloff.js';
 import { areAtlasesUpdatedPerFrame, updateTextureAtlases } from './textureAtlas/updateTextureAtlases.js';
-import { writeLightSpecularUniforms } from './lightSpecular/lightSpecular.js';
-import { writeLightBakeModeUniforms } from './lightBakeMode/lightBakeMode.js';
-import { writeLightSizeUniforms } from './lightSize/lightSize.js';
-import { slottedLights } from './lightSlots.js';
-import { defineSoftShadowSearch, releaseSoftShadowSearch } from './shadowFilter/softShadowSearch.js';
-import { searchesPositionalBlockers } from '../shaders/shadows/positional/softShadowRadius.js';
-import {
-  drawsDirectionalSoftShadows,
-  searchesDirectionalBlockers,
-  setSunSoftShadowAngles,
-} from './directionalShadow/sunSoftShadow.js';
+import { drawsDirectionalSoftShadows, setSunSoftShadowAngles } from './directionalShadow/sunSoftShadow.js';
 import {
   beginSunRender,
   endSunRender,
@@ -57,22 +46,13 @@ function prepareSceneLights(
 ): void {
   const lights = sceneLights(scene);
   fitGodotShadows(scene, camera, positionalAtlas, tickMsec, lights);
-  // The atlases hold the area and projector rects that the writers below read.
+  // The atlases hold the projector rects the translated surfaces read.
   if (!areAtlasesUpdatedPerFrame()) updateTextureAtlases(maxTextureSize);
-  writeAreaLightUniforms(lights, camera);
   const shadedLights = sceneLights(scene);
   const drawsSoftShadows = drawsDirectionalSoftShadows(shadedLights, camera);
   setSunSoftShadowAngles(shadedLights, drawsSoftShadows);
   publishSceneSuns(scene, shadedLights);
   publishScenePositionalLights(scene, shadedLights);
-  const slotted = slottedLights(shadedLights, camera);
-  writeLightSpecularUniforms(slotted);
-  writeLightBakeModeUniforms(slotted);
-  writeLightSizeUniforms(slotted, drawsSoftShadows);
-  defineSoftShadowSearch(scene, {
-    positional: searchesPositionalBlockers(lights),
-    directional: searchesDirectionalBlockers(lights),
-  });
 }
 
 /** The light pass before each render of `scene`, in `atlas` outside a viewport pass. Null runs nothing. */
@@ -100,7 +80,6 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
       releaseSceneLights(scene);
       releaseSceneSuns(scene);
       releaseScenePositionalLights(scene);
-      releaseSoftShadowSearch(scene);
       ownAtlas.dispose();
     };
   }, [scene, settings, getState]);
