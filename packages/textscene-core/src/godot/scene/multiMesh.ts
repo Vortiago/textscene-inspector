@@ -19,7 +19,7 @@ export interface MultiMeshFormat {
 }
 
 /** Every particle draw holds a colour and custom data (`render_forward_clustered.cpp:4353-4357`). */
-export const PARTICLE_ROWS: MultiMeshFormat = {
+const PARTICLE_ROWS: MultiMeshFormat = {
   is2D: false,
   usesColors: true,
   usesCustomData: true,

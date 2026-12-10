@@ -7,7 +7,7 @@ import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import { disposeSpatial, transpileSpatial, type SpatialOptions } from './transpileSpatial.js';
 import { GlobalShaderUniforms } from '../uniforms/globalShaderUniforms.js';
 import { readsLight } from '../pipeline/unlitMaterials.js';
-import { PARTICLE_ROWS } from '../../godot/scene/multiMesh.js';
+import { particleRows } from '../../godot/scene/multiMesh.js';
 import { separateSpecularDrawOf } from '../pipeline/separateSpecularDraws.js';
 import { MODE_TABLES } from '../template/modeTables.generated.js';
 import {
@@ -61,7 +61,7 @@ describe('transpileSpatial', () => {
 
   it('reads each particle trail section from the MultiMesh rows under particle_trails', () => {
     const trails = 'shader_type spatial;\nrender_mode particle_trails;\nvoid fragment() {}\n';
-    const options = { multiMesh: PARTICLE_ROWS };
+    const options = { multiMesh: particleRows(1) };
 
     expect(program(trails, options).vertex).not.toBe(
       program('shader_type spatial;\nvoid fragment() {}\n', options).vertex
