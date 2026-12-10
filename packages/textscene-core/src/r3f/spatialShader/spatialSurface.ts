@@ -35,6 +35,8 @@ import { renderTargetSize } from '../renderTargetSize.js';
 import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
 import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
 import { scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.js';
+import { hasAreaLight } from '../../shaders/spatial/areaLights.js';
+import { shownAreaLightTextures } from '../areaLight/areaLightTextures.js';
 import {
   positionalShadowAtlasColour,
   positionalShadowAtlasDepth,
@@ -101,6 +103,7 @@ interface SurfaceDrawState {
   usesLightmap: boolean;
   screenSpaceEffects: ScreenSpaceEffects | undefined;
   pairedLights: PairedLights | undefined;
+  drawsAreaLights: boolean;
 }
 
 /**
@@ -136,6 +139,7 @@ export function spatialSurfaceOf(
     usesLightmap: false,
     screenSpaceEffects: undefined,
     pairedLights: undefined,
+    drawsAreaLights: false,
   };
   spatial.material.onBeforeProgram = () => specialiseSurface(state);
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = () => specialiseSurface(state);
@@ -175,6 +179,7 @@ function specialiseSurface(state: SurfaceDrawState): void {
     usesLightmap: state.usesLightmap,
     screenSpaceEffects: state.screenSpaceEffects,
     pairedLights: state.pairedLights,
+    drawsAreaLights: state.drawsAreaLights,
   });
 }
 
@@ -195,6 +200,7 @@ function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
   state.usesLightmap = scene.drawsLightmap === true;
   state.screenSpaceEffects = scene.screenSpaceEffects;
   state.pairedLights = pairedLightsOfObject(scene.positionalLights ?? [], drawn.object);
+  state.drawsAreaLights = scene.areaLightTextures !== undefined;
   specialiseSurface(state);
   followWithAddedPasses(drawn.object, spatial);
 }
@@ -292,6 +298,8 @@ function sceneOf(
   }
   if (backBuffers) drawn.backBuffers = backBuffers;
   if (hasProjector(positionalLights)) drawn.lightProjectorAtlas = lightProjectorAtlasView(projectorFilter);
+  const areaLightTextures = hasAreaLight(positionalLights) && shownAreaLightTextures(gl);
+  if (areaLightTextures) drawn.areaLightTextures = areaLightTextures;
   if (drawnGi?.textures) drawn.drawnLightmap = drawnGi.textures;
   return drawn;
 }

@@ -1,3 +1,4 @@
+import { bindAreaLightTextures, specialiseAreaLights, type AreaLightTextures } from './areaLights.js';
 import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import { depthCorrection, inverse, multiply } from '../../godot/math/projection.js';
@@ -72,8 +73,10 @@ export interface SpatialScene {
   readonly roughnessLimiter?: RoughnessLimiter;
   /** The buffers the frame has copied for its alpha pass, none when left out. */
   readonly backBuffers?: BackBufferTextures;
-  /** The omni and spot lights the render shows, a new array for each render, none when left out. */
+  /** The omni, spot and area lights the render shows, a new array for each render, none when left out. */
   readonly positionalLights?: readonly PositionalLight[];
+  /** The textures the area lights read, left out when the render shows no area light. */
+  readonly areaLightTextures?: AreaLightTextures;
   /** The atlas every positional shadow's slot lies in, left out when no light has a shadow. */
   readonly positionalShadowAtlas?: PositionalShadowAtlasTextures;
   /** The reflection probes the render shows, none when left out. */
@@ -345,6 +348,7 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
   writeBindings(POSITIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, frame);
   bindPositionalShadowAtlas(spatial.textures, scene.positionalShadowAtlas);
+  bindAreaLightTextures(spatial.textures, scene.areaLightTextures);
   bindBackBuffers(spatial, scene.backBuffers);
   writeBindings(REFLECTION_SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(SCREEN_SPACE_BINDINGS, spatial.uniforms, frame);
@@ -360,6 +364,7 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
 export function specialiseForward(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   writeBindings(PACKED_SPECIALISATIONS, spatial.specialisations, render);
   writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, render);
+  specialiseAreaLights(spatial.specialisations, render.drawsAreaLights === true);
 }
 
 /** One draw of a transpiled material: its render, camera, scene, object and the material drawing it. */

@@ -60,6 +60,8 @@ export interface SpecialisedRender extends Pick<
   readonly usesLightmap?: boolean;
   /** The lights the drawn instance pairs with (`render_forward_clustered.cpp:426-427`). */
   readonly pairedLights?: PairedLights;
+  /** Whether the render shows an area light (4.7.2 `render_forward_clustered.cpp:2185`). */
+  readonly drawsAreaLights?: boolean;
 }
 
 /** Whether a light an instance pairs with has a size or a projector (`renderer_scene_cull.cpp:198-211`). */

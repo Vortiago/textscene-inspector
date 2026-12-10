@@ -9,8 +9,8 @@ import {
   type PositionalShadow,
 } from './positionalLights.js';
 
-/** `LightData`'s words in std430. */
-const LIGHT_WORDS = 48;
+/** 4.7.2's `LightData`'s words in std430. */
+const LIGHT_WORDS = 56;
 
 /** A camera at the origin looking down -Z, so view space is world space. */
 const AT_ORIGIN = new THREE.Matrix4();
@@ -46,7 +46,7 @@ function rowOf(words: Uint32Array, index: number) {
 const f = Math.fround;
 
 describe('the rows of omni and spot lights', () => {
-  it('holds 48 words per light, as std430 lays out LightData', () => {
+  it("holds 56 words per light, as std430 lays out 4.7.2's LightData", () => {
     const { omni } = positionalLightWords([lightAt(0, 0, -4), lightAt(0, 0, -6)], AT_ORIGIN);
     expect(omni.length).toBe(2 * LIGHT_WORDS);
   });
@@ -64,11 +64,11 @@ describe('the rows of omni and spot lights', () => {
       f(2 * Math.PI),
       1,
     ]);
-    expect(floats[14]).toBe(1);
-    expect(floats[15]).toBe(0);
-    expect(words[41]).toBe(0xfffff);
-    expect(floats[42]).toBe(1);
-    expect(words[43]).toBe(2);
+    expect(floats[20]).toBe(1);
+    expect(floats[21]).toBe(0);
+    expect(words[49]).toBe(0xfffff);
+    expect(floats[50]).toBe(1);
+    expect(words[51]).toBe(2);
   });
 
   it('moves the light into the camera space of the render', () => {
@@ -88,8 +88,8 @@ describe('the rows of omni and spot lights', () => {
     expect(omni.length).toBe(0);
     const { floats } = rowOf(spots, 0);
     expect(floats[7]).toBe(0.5);
-    expect(floats[12]).toBe(0.25);
-    expect(floats[13]).toBe(f(0.5));
+    expect(floats[15]).toBe(0.25);
+    expect(floats[19]).toBe(f(0.5));
   });
 
   it('turns the spot light’s -Z into the camera space', () => {
@@ -126,18 +126,18 @@ describe('the shadow of an omni or spot light', () => {
     const shadow = shadowOf({ paraboloidStep: [1, 0] });
     const { omni } = positionalLightWords([lightAt(0, 0, -4, { shadow })], AT_ORIGIN);
     const { floats } = rowOf(omni, 0);
-    expect(floats[15]).toBe(0.75);
-    expect([...floats.subarray(16, 20)]).toEqual([0.25, 0.125, 0.125, 0.125]);
+    expect(floats[21]).toBe(0.75);
+    expect([...floats.subarray(24, 28)]).toEqual([0.25, 0.125, 0.125, 0.125]);
     expect([floats[4], floats[5]]).toEqual([0.125, 0]);
-    expect(floats[36]).toBe(f(0.2));
-    expect(floats[37]).toBe(f(10 / 512));
-    expect(floats[38]).toBe(f(0.05));
+    expect(floats[44]).toBe(f(0.2));
+    expect(floats[45]).toBe(f(10 / 512));
+    expect(floats[46]).toBe(f(0.05));
   });
 
   it('maps the camera space into the omni light’s own space', () => {
     const shadow = shadowOf({ paraboloidStep: [1, 0] });
     const { omni } = positionalLightWords([lightAt(0, 0, -4, { shadow })], AT_ORIGIN);
-    const matrix = new THREE.Matrix4().fromArray(rowOf(omni, 0).floats, 20);
+    const matrix = new THREE.Matrix4().fromArray(rowOf(omni, 0).floats, 28);
     const lightOrigin = new THREE.Vector3(0, 0, -4).applyMatrix4(matrix);
     expect(lightOrigin.toArray()).toEqual([0, 0, 0]);
   });
@@ -146,14 +146,14 @@ describe('the shadow of an omni or spot light', () => {
     const shadow = shadowOf({ paraboloidStep: [1, 0], blur: 1.5 });
     const { omni } = positionalLightWords([lightAt(0, 0, -4, { shadow, size: 0 })], AT_ORIGIN);
     const { floats } = rowOf(omni, 0);
-    expect([floats[39], floats[40]]).toEqual([0, 3]);
+    expect([floats[47], floats[48]]).toEqual([0, 3]);
   });
 
   it('searches for blockers over the omni light’s size when it has a size and a blur', () => {
     const shadow = shadowOf({ paraboloidStep: [1, 0], blur: 1.5 });
     const { omni } = positionalLightWords([lightAt(0, 0, -4, { shadow, size: 0.25 })], AT_ORIGIN);
     const { floats } = rowOf(omni, 0);
-    expect([floats[39], floats[40]]).toEqual([0.25, 1.5]);
+    expect([floats[47], floats[48]]).toEqual([0.25, 1.5]);
   });
 
   it('scales a spot shadow’s bias by its kernel, in hundredths', () => {
@@ -161,15 +161,15 @@ describe('the shadow of an omni or spot light', () => {
     const shadow = shadowOf({ bias: 0.5, blur: 1, projection });
     const { spot } = positionalLightWords([lightAt(0, 0, -4, { isSpot: true, shadow })], AT_ORIGIN);
     const { floats } = rowOf(spot, 0);
-    expect(floats[40]).toBe(2);
-    expect(floats[36]).toBe(f((0.5 / 100) * 2));
+    expect(floats[48]).toBe(2);
+    expect(floats[44]).toBe(f((0.5 / 100) * 2));
   });
 
   it('maps a point ahead of a spot light into its slot, Godot’s reversed depth on its far plane at 0', () => {
     const projection = new THREE.Matrix4().makePerspective(-1, 1, 1, -1, 0.025, 5);
     const shadow = shadowOf({ projection });
     const { spot } = positionalLightWords([lightAt(0, 0, -4, { isSpot: true, shadow })], AT_ORIGIN);
-    const matrix = new THREE.Matrix4().fromArray(rowOf(spot, 0).floats, 20);
+    const matrix = new THREE.Matrix4().fromArray(rowOf(spot, 0).floats, 28);
     const onAxisAtFar = new THREE.Vector4(0, 0, -9, 1).applyMatrix4(matrix);
     const [u, v, depth] = [onAxisAtFar.x, onAxisAtFar.y, onAxisAtFar.z].map((lane) => lane / onAxisAtFar.w);
     expect(u).toBeCloseTo(0.5, 6);
@@ -183,12 +183,13 @@ describe('the shadow of an omni or spot light', () => {
     const light = lightAt(0, 0, -4, { isSpot: true, shadow, size: 0.5, range: 5, spotAngle: 45 });
     const { spot } = positionalLightWords([light], AT_ORIGIN);
     // (size / 2 / range) / tan(45°) times the slot's share of the atlas.
-    expect(rowOf(spot, 0).floats[39]).toBe(f(((0.5 * 0.5) / 5) * 0.125));
+    expect(rowOf(spot, 0).floats[47]).toBe(f(((0.5 * 0.5) / 5) * 0.125));
   });
 
   it('writes no shadow for a light without one', () => {
     const { omni } = positionalLightWords([lightAt(0, 0, -4)], AT_ORIGIN);
-    expect([...rowOf(omni, 0).floats.subarray(15, 20)]).toEqual([0, 0, 0, 0, 0]);
+    const { floats } = rowOf(omni, 0);
+    expect([floats[21], ...floats.subarray(24, 28)]).toEqual([0, 0, 0, 0, 0]);
   });
 });
 
@@ -200,12 +201,63 @@ describe('the projector of an omni or spot light', () => {
       [lightAt(0, 0, -4, { isSpot: true, projectorRect: rect })],
       AT_ORIGIN
     );
-    expect([...rowOf(spot, 0).floats.subarray(44, 48)]).toEqual([0.5, 0.75, 0.25, -0.5]);
+    expect([...rowOf(spot, 0).floats.subarray(52, 56)]).toEqual([0.5, 0.75, 0.25, -0.5]);
   });
 
   it('halves an omni projector’s height for its two paraboloids', () => {
     const { omni } = positionalLightWords([lightAt(0, 0, -4, { projectorRect: rect })], AT_ORIGIN);
-    expect([...rowOf(omni, 0).floats.subarray(44, 48)]).toEqual([0.5, 0.25, 0.25, 0.25]);
+    expect([...rowOf(omni, 0).floats.subarray(52, 56)]).toEqual([0.5, 0.25, 0.25, 0.25]);
+  });
+});
+
+/** A 2 by 1 area light at `z` facing the camera's -Z, as an AreaLight3D faces its own. */
+function areaLightAt(z: number, overrides: Partial<PositionalLight> = {}): PositionalLight {
+  return lightAt(0, 0, z, { area: { size: new THREE.Vector2(2, 1) }, range: 5, ...overrides });
+}
+
+describe('the row of an area light', () => {
+  it('goes in its own buffer, apart from the omni and spot lights', () => {
+    const { omni, spot, area } = positionalLightWords([areaLightAt(-4)], AT_ORIGIN);
+    expect([omni.length, spot.length, area.length]).toEqual([0, 0, LIGHT_WORDS]);
+  });
+
+  it('writes its width along its X and its height along its Y, in view space', () => {
+    const transform = new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 0, -4);
+    const { area } = positionalLightWords([areaLightAt(-4, { transform })], AT_ORIGIN);
+    const { floats } = rowOf(area, 0);
+    const rounded = (from: number) => [...floats.subarray(from, from + 3)].map((v) => Math.round(v) + 0);
+    expect([rounded(12), rounded(16)]).toEqual([
+      [0, 2, 0],
+      [-1, 0, 0],
+    ]);
+  });
+
+  it('writes one over the range plus half the diagonal as its centre range', () => {
+    const { area } = positionalLightWords([areaLightAt(-4)], AT_ORIGIN);
+    expect(rowOf(area, 0).floats[15]).toBe(f(1 / (5 + Math.hypot(2, 1) / 2)));
+  });
+
+  it('writes its texture’s rect and highest mip where a projector’s go', () => {
+    const texture = { rect: new THREE.Vector4(0.5, 0.25, 0.125, 0.25), maxMipmap: 3 };
+    const light = areaLightAt(-4, { area: { size: new THREE.Vector2(2, 1), texture } });
+    const { floats } = rowOf(positionalLightWords([light], AT_ORIGIN).area, 0);
+    expect([...floats.subarray(52, 56), floats[19]]).toEqual([0.5, 0.25, 0.125, 0.25, 3]);
+  });
+
+  it('keeps its direction beside its shadow, as its one paraboloid takes no step', () => {
+    const shadow = shadowOf({ paraboloidStep: [1, 0] });
+    const { floats } = rowOf(positionalLightWords([areaLightAt(-4, { shadow })], AT_ORIGIN).area, 0);
+    expect([...floats.subarray(4, 7)]).toEqual([0, 0, -1]);
+  });
+
+  it('marks the box in front of it, its sides widened by its range', () => {
+    const view = { camera: new THREE.PerspectiveCamera(90, 1, 0.05, 32), width: 128, height: 128 };
+    view.camera.updateMatrixWorld();
+    const { boxes } = positionalLightWords([areaLightAt(-4, { range: 2 })], view.camera.matrixWorld);
+    expect(boxes.map(({ type, halfSize }) => [type, halfSize.toArray()])).toEqual([
+      [ClusterElement.AREA_LIGHT, [3, 2.5, 1]],
+    ]);
+    expect(new THREE.Vector3().setFromMatrixPosition(boxes[0]!.transform).toArray()).toEqual([0, 0, -5]);
   });
 });
 
@@ -254,6 +306,12 @@ describe('the lights an instance pairs with', () => {
       new THREE.Vector3(x - 0.5, y - 0.5, z - 0.5),
       new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5)
     );
+
+  it('pairs an instance in front of an area light, its sides widened by its range', () => {
+    const light = areaLightAt(0, { range: 2 });
+    expect(pairsWithLight(light, unitBoxAt(2.5, 0, -1), 1)).toBe(true);
+    expect(pairsWithLight(light, unitBoxAt(0, 0, 1), 1)).toBe(false);
+  });
 
   it('pairs an instance whose box meets an omni light’s cube of its range', () => {
     expect(pairsWithLight(lightAt(0, 0, 0, { range: 2 }), unitBoxAt(2, 0, 0), 1)).toBe(true);
