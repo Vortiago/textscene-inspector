@@ -1238,10 +1238,6 @@ describe('--particles advances the emitters by a named number of seconds', () =>
   });
 });
 
-/**
- * `--particles settle` meets the previewer's frozen pose: each emitter advanced by the previewer's
- * settle seconds under the preview seed, with no frame step after it.
- */
 describe("--particles settle draws each emitter at the previewer's instant", () => {
   it('reads the word as the settle mode', () => {
     expect(parseArgs(['scene.tscn', '--particles', 'settle']).particles).toBe(PARTICLES_SETTLE);

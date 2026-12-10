@@ -208,13 +208,10 @@ function storedInput(input: ParticleSimInput): ParticleSimInput {
   };
 }
 
-/** `_update_internal` floors a zero frame delta to this before a fixed-rate emitter steps (`cpu_particles_2d.cpp:745-749`). */
+/** `_update_internal`'s floor on a zero frame delta (`cpu_particles_2d.cpp:745-749`). */
 const ZERO_DELTA_FLOOR = 0.001;
 
-/**
- * The steps of the one `_update_internal` the first draw runs after the settle
- * (`cpu_particles_2d.cpp:1279-1282`), at a zero frame delta: no clock reaches the frozen pose.
- */
+/** The first draw's `_update_internal` steps (`cpu_particles_2d.cpp:1279-1282`), at a zero frame delta. */
 function firstDrawSteps(emitter: SettledEmitter): readonly number[] {
   if (emitter.fixedFps <= 0) return [0];
   const frameTime = settleFrameTime(emitter);
