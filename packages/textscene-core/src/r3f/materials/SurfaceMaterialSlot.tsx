@@ -5,7 +5,8 @@
  * for any surface count.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useContext, useEffect, useMemo } from 'react';
+import { cpuSkinnedTrailSource, CpuSkinnedTrailsContext } from './cpuSkinnedTrails';
 import { MISSING_TEXTURE_MATERIAL } from '../../resources/materials/standardmaterial3d/materialBag';
 import { drawnBag, materialBagElement, StandardMaterialSlot } from './StandardMaterialSlot';
 import { pointDrawOf, type ListedSurface } from './godotPoint';
@@ -34,6 +35,8 @@ interface SurfaceMaterialSlotProps {
   drawnOn: ShaderSurface;
   /** The rows of the MultiMesh the surface draws the instances of, none for a plain instance. */
   multiMesh?: MultiMeshFormat;
+  /** The surface is a `THREE.SkinnedMesh`'s, whose skeleton moves its vertices. */
+  skinned?: boolean;
 }
 
 /** What draws a surface, as a spatial shader's fallback warning names it. */
@@ -47,8 +50,11 @@ export function SurfaceMaterialSlot({
   particles,
   drawnOn,
   multiMesh,
+  skinned,
 }: SurfaceMaterialSlotProps) {
-  const { scalars, bags, shader, shaded } = useShadedSurfaceMaterial(source);
+  const { scalars, bags, shader, shaded: ownShaded } = useShadedSurfaceMaterial(source);
+  const isCpuSkinnedTrail = useContext(CpuSkinnedTrailsContext);
+  const shaded = ownShaded && isCpuSkinnedTrail ? cpuSkinnedTrailSource(ownShaded) : ownShaded;
   // Primitive and placement are strings: `listed` is a new object each render.
   const primitive = listed?.primitive;
   const placement = listed?.placement;
@@ -88,6 +94,7 @@ export function SurfaceMaterialSlot({
           swap={typeof mount === 'function' ? mount : undefined}
           isFaded={pass === 'alphaPass'}
           multiMesh={multiMesh}
+          skinned={skinned}
           fallback={materialBagElement(drawnBag(bags[pass], draws), mount, null)}
           placeholder={placeholderAt(mount)}
         />
