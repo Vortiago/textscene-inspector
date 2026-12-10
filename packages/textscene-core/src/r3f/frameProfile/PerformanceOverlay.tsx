@@ -15,9 +15,8 @@ const RUN_SENDER = <RunSender record={recordRun} />;
 
 function MeasuredPanel() {
   const store = useViewStatusStore();
-  const stats = useSyncExternalStore(
-    store?.subscribe ?? subscribeToNothing,
-    () => store?.status().frame ?? null
-  );
-  return <PerformancePanel stats={stats} controls={RUN_SENDER} />;
+  const subscribe = store?.subscribe ?? subscribeToNothing;
+  const stats = useSyncExternalStore(subscribe, () => store?.status().frame ?? null);
+  const loadMs = useSyncExternalStore(subscribe, () => store?.status().loadMs ?? null);
+  return <PerformancePanel stats={stats} loadMs={loadMs} controls={RUN_SENDER} />;
 }

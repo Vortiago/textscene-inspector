@@ -88,11 +88,12 @@ export function shaderTextBreaches(name: string, text: string): Breach[] {
     if (ts.isPropertyAccessExpression(node) && TEXT_ESCAPES.has(node.name.text))
       at(node, `calls three's text escape ${node.name.text}`);
     if (ts.isClassDeclaration(node) && node.heritageClauses && node.name) {
+      const className = node.name.text;
       const writers = node.members.filter((member) => isTextWritingMethod(member, file));
-      if (node.name.text in NODE_SUBCLASSES_ALLOWED) writers.forEach((writer) => reviewedWriters.add(writer));
+      if (className in NODE_SUBCLASSES_ALLOWED) writers.forEach((writer) => reviewedWriters.add(writer));
       else
         writers.forEach((writer) =>
-          at(node, `defines ${writer.name.getText(file)}() in the Node subclass ${node.name.text}`)
+          at(node, `defines ${writer.name.getText(file)}() in the Node subclass ${className}`)
         );
     }
     const literal = literalText(node);

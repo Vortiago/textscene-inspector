@@ -24,6 +24,8 @@ export interface ViewStatus {
   pending: PendingSceneWork;
   /** The last window of frame numbers, or null before the first: its `timings` need `show.performance`. */
   frame: FrameStats | null;
+  /** The time from the view's attach to its first settled frame, or null until it settles. */
+  loadMs: number | null;
   /** Each node the view holds and does not draw as authored, in path order. */
   undrawn: readonly UndrawnNode[];
   /** The browser draws the view's WebGL in software, so every frame is slow. */
@@ -43,6 +45,7 @@ export const EMPTY_VIEW_STATUS: ViewStatus = {
   settled: null,
   pending: { resources: 0, textures: 0, fonts: 0, modules: 0 },
   frame: null,
+  loadMs: null,
   undrawn: [],
   isSoftwareRendering: false,
   freelook: null,
@@ -114,6 +117,9 @@ export function createViewStatusStore(): ViewStatusStore {
   let isReadQueued = false;
   const pending: PendingSceneWork = { resources: 0, textures: 0, fonts: 0, modules: 0 };
   let frame: FrameStats | null = null;
+  // Written by `attach`, and by the first settle after it.
+  let attachedAt = 0;
+  let loadMs: number | null = null;
   let isSoftwareRendering = false;
   let freelook: ViewFreelook | null = null;
   // Written only by `status`, and cleared by each change it shows.
@@ -148,6 +154,7 @@ export function createViewStatusStore(): ViewStatusStore {
 
   function announce(now = settled()): void {
     announced = now;
+    if (now && loadMs === null) loadMs = performance.now() - attachedAt;
     notify();
   }
 
@@ -164,6 +171,7 @@ export function createViewStatusStore(): ViewStatusStore {
       settled: now,
       pending: { ...pending },
       frame,
+      loadMs,
       undrawn: undrawn.nodes(),
       isSoftwareRendering,
       freelook,
@@ -259,6 +267,8 @@ export function createViewStatusStore(): ViewStatusStore {
   function attach(scene: LiveScene): (() => void) | null {
     if (live) return null;
     live = scene;
+    attachedAt = performance.now();
+    loadMs = null;
     announce();
     // A change no frame has drawn makes `settled` pending at once, so a host hears it.
     const stopListening = scene.subscribe(() => announce());

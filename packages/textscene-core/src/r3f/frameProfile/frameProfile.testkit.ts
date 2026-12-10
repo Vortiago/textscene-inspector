@@ -30,6 +30,7 @@ export function profiledRendererMembers() {
   const info = {
     autoReset: true,
     render: { calls: 0 },
+    programs: [] as unknown[],
     reset: () => (info.render.calls = 0),
   };
   const list = { opaque: [], transmissive: [], transparent: [] } as unknown as THREE.WebGLRenderList;

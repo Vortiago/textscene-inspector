@@ -19,6 +19,7 @@ const STATS: FrameStats = {
   drawCallsPerFrame: 0,
   objectsPerFrame: 0,
   primitivesPerFrame: 0,
+  programs: 4,
 };
 
 /** A canvas with `<FrameProfiler>` under a toggle set to `showPerformance`, seeded with a window. */

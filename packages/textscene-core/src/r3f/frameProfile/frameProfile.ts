@@ -399,7 +399,7 @@ class Profile implements FrameProfile {
     this.recordings = this.recordings.filter((recording) => !recording.isComplete());
     this.gpuName ??= glRendererName(this.renderer.getContext() as WebGL2RenderingContext);
     const device = recordedDevice(this.renderer, this.gpuName);
-    for (const recording of complete) recording.finish(this.gpu !== null, device);
+    for (const recording of complete) recording.finish(this.gpu !== null, device, this.programs());
     this.isTimingDraws = this.recordings.some((recording) => recording.timesDraws);
   }
 
@@ -449,8 +449,14 @@ class Profile implements FrameProfile {
     this.gpuFrameDrawNs.clear();
   };
 
+  private programs(): number {
+    return this.renderer.info.programs?.length ?? 0;
+  }
+
   private publishWindow(): void {
-    this.publish(statsOf(this.sums, this.isTimed ? { hasGpuTimer: this.gpu !== null } : null));
+    this.publish(
+      statsOf(this.sums, this.programs(), this.isTimed ? { hasGpuTimer: this.gpu !== null } : null)
+    );
     this.sums = new WindowSums();
     this.windowStart = this.lastTimestamp;
   }

@@ -13,6 +13,7 @@ const RECORDING: FrameRecording = {
   drawCallsPerFrame: 212,
   objectsPerFrame: 0,
   primitivesPerFrame: 1500,
+  programs: 4,
   frames: 120,
   gpuSpread: { medianMs: 118.5, lowMs: 110.25, highMs: 131 },
   device: {
@@ -73,6 +74,10 @@ describe('runIssueUrl', () => {
     expect(body).toContain('1440×2856 at pixel ratio 3');
     expect(body).toContain('124.38 ms a frame over 120 frames, CPU 3.46 ms');
     expect(body).toContain('GPU 120.50 ms (median 118.50, 10th 110.25, 90th 131.00)');
+  });
+
+  it('names the programs the renderer held, as the Performance panel does', () => {
+    expect(issueOf(urlOf([RECORDING])).body).toContain('- 4 programs');
   });
 
   it('says the browser offers no GPU timer, as the Performance panel does (edge case)', () => {

@@ -1,8 +1,54 @@
 diff --git a/build/three.module.js b/build/three.module.js
-index 4dc5bcedc5dc72dabb37a3da0a98bbaa05321a8a..48aec9c032190ff0621c8dc0b454e5798e2254a9 100644
+index 4dc5bcedc5dc72dabb37a3da0a98bbaa05321a8a..7399e7812a86073a370067a7ce38e7f432e1c28f 100644
 --- a/build/three.module.js
 +++ b/build/three.module.js
-@@ -18024,7 +18024,7 @@ class WebGLRenderer {
+@@ -7098,6 +7098,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
+ 	const _activeChannels = new Set();
+ 	const programs = [];
+ 	const programsMap = new Map();
++	const programsBySource = new Map();
+ 
+ 	const logarithmicDepthBuffer = capabilities.logarithmicDepthBuffer;
+ 
+@@ -7717,9 +7718,20 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
+ 
+ 	}
+ 
++	// A raw program's text is its whole source, so two keys that give one text share one program.
++	function rawSourceKey( parameters ) {
++
++		if ( parameters.isRawShaderMaterial !== true ) return null;
++		const { glslVersion, shaderType, shaderName, defines, index0AttributeName, vertexShader, fragmentShader } = parameters;
++		return [ glslVersion, shaderType, shaderName, JSON.stringify( defines ), index0AttributeName, vertexShader, fragmentShader ].join( '\0' );
++
++	}
++
+ 	function acquireProgram( parameters, cacheKey ) {
+ 
+ 		let program = programsMap.get( cacheKey );
++		const sourceKey = program === undefined ? rawSourceKey( parameters ) : null;
++		if ( sourceKey !== null ) program = programsBySource.get( sourceKey );
+ 
+ 		if ( program !== undefined ) {
+ 
+@@ -7731,6 +7743,8 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
+ 			programs.push( program );
+ 
+ 			programsMap.set( cacheKey, program );
++			program.sourceKey = sourceKey;
++			if ( sourceKey !== null ) programsBySource.set( sourceKey, program );
+ 
+ 		}
+ 
+@@ -7749,6 +7763,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
+ 
+ 			// Remove from map
+ 			programsMap.delete( program.cacheKey );
++			if ( program.sourceKey !== null ) programsBySource.delete( program.sourceKey );
+ 
+ 			// Free WebGL resources
+ 			program.destroy();
+@@ -18024,7 +18039,7 @@ class WebGLRenderer {
  
  			let count = 0;
  
@@ -24,3 +70,53 @@ index 80f1bd2ec76ab788cf0bf28834ae2f5f718d9e1d..d5705df14cd05698c3bec8e9d343c852
  
  			return count;
  
+diff --git a/src/renderers/webgl/WebGLPrograms.js b/src/renderers/webgl/WebGLPrograms.js
+index 1107d6e67762a9d31d091e2c767f9835b8dbc712..30ed7e53c11ff9f382b5a6eca4976485ce25c8db 100644
+--- a/src/renderers/webgl/WebGLPrograms.js
++++ b/src/renderers/webgl/WebGLPrograms.js
+@@ -20,6 +20,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
+ 	const _activeChannels = new Set();
+ 	const programs = [];
+ 	const programsMap = new Map();
++	const programsBySource = new Map();
+ 
+ 	const logarithmicDepthBuffer = capabilities.logarithmicDepthBuffer;
+ 
+@@ -639,9 +640,20 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
+ 
+ 	}
+ 
++	// A raw program's text is its whole source, so two keys that give one text share one program.
++	function rawSourceKey( parameters ) {
++
++		if ( parameters.isRawShaderMaterial !== true ) return null;
++		const { glslVersion, shaderType, shaderName, defines, index0AttributeName, vertexShader, fragmentShader } = parameters;
++		return [ glslVersion, shaderType, shaderName, JSON.stringify( defines ), index0AttributeName, vertexShader, fragmentShader ].join( '\0' );
++
++	}
++
+ 	function acquireProgram( parameters, cacheKey ) {
+ 
+ 		let program = programsMap.get( cacheKey );
++		const sourceKey = program === undefined ? rawSourceKey( parameters ) : null;
++		if ( sourceKey !== null ) program = programsBySource.get( sourceKey );
+ 
+ 		if ( program !== undefined ) {
+ 
+@@ -653,6 +665,8 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
+ 			programs.push( program );
+ 
+ 			programsMap.set( cacheKey, program );
++			program.sourceKey = sourceKey;
++			if ( sourceKey !== null ) programsBySource.set( sourceKey, program );
+ 
+ 		}
+ 
+@@ -671,6 +685,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
+ 
+ 			// Remove from map
+ 			programsMap.delete( program.cacheKey );
++			if ( program.sourceKey !== null ) programsBySource.delete( program.sourceKey );
+ 
+ 			// Free WebGL resources
+ 			program.destroy();

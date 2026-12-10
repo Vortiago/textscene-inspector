@@ -9,17 +9,24 @@ function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings): string {
   return gpuMs === null ? `GPU ${PENDING}` : `GPU ${formatMs(gpuMs)} ms`;
 }
 
+interface PerformancePanelProps {
+  stats: FrameStats | null;
+  /** Null while the view has not settled. */
+  loadMs?: number | null;
+  controls?: ReactNode;
+}
+
 /** Null `stats` is a profile that has not published its first window, which shows no `controls`. */
-export function PerformancePanel({ stats, controls }: { stats: FrameStats | null; controls?: ReactNode }) {
+export function PerformancePanel({ stats, loadMs = null, controls }: PerformancePanelProps) {
   return (
     <div className={styles.panel} data-testid={PERFORMANCE_TESTIDS.overlay}>
-      {stats ? <WindowStats stats={stats} /> : 'Measuring…'}
+      {stats ? <WindowStats stats={stats} loadMs={loadMs} /> : 'Measuring…'}
       {stats && controls}
     </div>
   );
 }
 
-function WindowStats({ stats }: { stats: FrameStats }) {
+function WindowStats({ stats, loadMs }: { stats: FrameStats; loadMs: number | null }) {
   return (
     <>
       <div className={styles.totals}>
@@ -35,6 +42,10 @@ function WindowStats({ stats }: { stats: FrameStats }) {
         <span data-testid={PERFORMANCE_TESTIDS.drawCalls}>{formatCount(stats.drawCallsPerFrame)} draws</span>
         <span data-testid="performance-objects">{formatCount(stats.objectsPerFrame)} objects</span>
         <span data-testid="performance-primitives">{formatCount(stats.primitivesPerFrame)} primitives</span>
+        <span data-testid={PERFORMANCE_TESTIDS.programs}>{stats.programs} programs</span>
+        <span data-testid={PERFORMANCE_TESTIDS.loadMs}>
+          Load {loadMs === null ? PENDING : `${formatMs(loadMs)} ms`}
+        </span>
       </div>
       {stats.timings && <StepTable steps={stats.timings.steps} />}
     </>

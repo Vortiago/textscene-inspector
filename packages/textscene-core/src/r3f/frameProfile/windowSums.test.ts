@@ -27,21 +27,21 @@ describe('WindowSums.gpuMsPerFrame', () => {
 
 describe('statsOf', () => {
   it('gives the per-frame means of the sums', () => {
-    expect(statsOf(steadySums(10), null)).toMatchObject({ frameMs: 16, cpuMs: 4, drawCallsPerFrame: 2 });
+    expect(statsOf(steadySums(10), 0, null)).toMatchObject({ frameMs: 16, cpuMs: 4, drawCallsPerFrame: 2 });
   });
 
   it('leaves out the timings when they did not run (edge case)', () => {
-    expect(statsOf(steadySums(10), null)).not.toHaveProperty('timings');
+    expect(statsOf(steadySums(10), 0, null)).not.toHaveProperty('timings');
   });
 
   it('gives the texture uploads per frame in the timings', () => {
     const sums = steadySums(10);
     sums.uploads = 30;
-    expect(statsOf(sums, { hasGpuTimer: true }).timings?.uploadsPerFrame).toBe(3);
+    expect(statsOf(sums, 0, { hasGpuTimer: true }).timings?.uploadsPerFrame).toBe(3);
   });
 
   it('keeps the Other row with no GPU time when no result arrived (error case)', () => {
-    const { timings } = statsOf(steadySums(10), { hasGpuTimer: true });
+    const { timings } = statsOf(steadySums(10), 0, { hasGpuTimer: true });
 
     expect(timings).toEqual({
       gpuMs: null,
