@@ -4,16 +4,15 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { renderInstancedTile } from './testing/gridMapCorpus';
+import { cellMatrices, renderInstancedTile } from './testing/gridMapCorpus';
 
 /** The first instance's matrix, split into its position and scale. */
 async function firstCell(gridMapProperties: Record<string, string>, itemLines = '') {
   const tile = await renderInstancedTile({ gridMapProperties, itemLines });
-  const matrix = new THREE.Matrix4();
-  tile.getMatrixAt(0, matrix);
+  const [matrix] = cellMatrices(tile);
   const position = new THREE.Vector3();
   const scale = new THREE.Vector3();
-  matrix.decompose(position, new THREE.Quaternion(), scale);
+  matrix!.decompose(position, new THREE.Quaternion(), scale);
   return { position: position.toArray(), scale: scale.toArray() };
 }
 
@@ -52,8 +51,7 @@ item/0/mesh = SubResource("TextMesh_item")
 item/0/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
 `,
     });
-    const matrix = new THREE.Matrix4();
-    tile.getMatrixAt(0, matrix);
-    expect(new THREE.Vector3().setFromMatrixPosition(matrix).toArray()).toEqual([1, 1, 1]);
+    const [matrix] = cellMatrices(tile);
+    expect(new THREE.Vector3().setFromMatrixPosition(matrix!).toArray()).toEqual([1, 1, 1]);
   });
 });

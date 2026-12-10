@@ -35,12 +35,16 @@ export interface SkyMaterial {
 export interface SpatialShaderMaterial {
   readonly form: 'spatial-shader';
   readonly shader: ShaderText;
+  /** `next_pass`, resolved in the material's own file. Null when there is none. */
+  readonly nextPass: ScopedReference | null;
 }
 
 /** An ORMMaterial3D, which only the node lit surface draws, through Godot's generated shader. */
 export interface OrmMaterial {
   readonly form: 'orm';
   readonly baseMaterial: BaseMaterialProperties;
+  /** `next_pass`, resolved in the material's own file. Null when there is none. */
+  readonly nextPass: ScopedReference | null;
 }
 
 /** A Material class the previewer does not build, such as a canvas_item shader. */

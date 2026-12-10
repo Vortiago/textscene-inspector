@@ -16,6 +16,8 @@ import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import type { TscnExternalResource, TscnInternalResource, TscnNode } from '../../../parser/types';
 import { findMesh } from '../testing/reactThreeTestInstance';
+import { albedoHex, drawsGodotDefaultMaterial } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
 
 const CSGBox3D = registeredComponent('CSGBox3D');
@@ -68,66 +70,54 @@ function scene(fake: ReturnType<typeof createFakeResourceLoader>, material: stri
 }
 
 async function render(material: string | undefined, tresText?: string) {
-  return ReactThreeTestRenderer.create(scene(fakeLoader(tresText), material));
+  const renderer = await ReactThreeTestRenderer.create(scene(fakeLoader(tresText), material));
+  await settleLoads();
+  return renderer;
 }
 
 function materialOf(renderer: Awaited<ReturnType<typeof render>>) {
-  return findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
+  return findMesh(renderer.scene).material as THREE.Material;
 }
 
 describe('<CsgPrimitive> material resolution', () => {
   it('loads a StandardMaterial3D from an ExtResource .tres', async () => {
     const renderer = await render('ExtResource("1_blue")', BLUE_TRES);
-    expect(materialOf(renderer).color.getHex()).toBe(0x0000ff);
+    expect(albedoHex(materialOf(renderer))).toBe('0000ff');
   });
 
   it('draws the new material when the node’s material changes and its shape does not', async () => {
     const fake = fakeLoader(BLUE_TRES);
     const renderer = await ReactThreeTestRenderer.create(scene(fake, 'SubResource("Mat_inline")'));
+    await settleLoads();
     await renderer.update(scene(fake, 'ExtResource("1_blue")'));
-    expect(materialOf(renderer).color.getHex()).toBe(0x0000ff);
+    await settleLoads();
+    expect(albedoHex(materialOf(renderer))).toBe('0000ff');
   });
 
-  it("resolves an inline material's texture slots, as a mesh surface does", async () => {
-    const renderer = await render('SubResource("Mat_textured")');
-    expect(materialOf(renderer).map).toBeInstanceOf(THREE.Texture);
+  it("draws an inline material's texture slots, as a mesh surface does", async () => {
+    const material = materialOf(await render('SubResource("Mat_textured")'));
+    expect(material.visible).toBe(true);
+    expect(albedoHex(material)).toBe('ffffff');
   });
 
   it('still parses an inline SubResource material', async () => {
     const renderer = await render('SubResource("Mat_inline")');
-    expect(materialOf(renderer).color.getHex()).not.toBe(0xffffff);
+    expect(albedoHex(materialOf(renderer))).toBe('00ff00');
   });
 
-  it('shows the unresolved-resource placeholder while the .tres has not loaded', async () => {
+  it('draws nothing while the .tres has not loaded', async () => {
     const renderer = await render('ExtResource("1_blue")');
-    // The pending placeholder is the default material: an unresolved path is the same case as no
-    // material at all, so it must not be a distinct colour.
-    const linear = materialOf(renderer).color.getRGB(
-      { r: 0, g: 0, b: 0 } as THREE.Color,
-      THREE.LinearSRGBColorSpace
-    );
-    expect(linear.r).toBeCloseTo(0.6, 5);
+    expect(materialOf(renderer).visible).toBe(false);
   });
 
   it('keeps the default material when the ExtResource is not a Material', async () => {
-    // `material` is a `Ref<Material>`; a Texture2D does not load into it, so the
-    // write is dropped and the solid keeps Godot's default shader (not the
-    // unresolved-resource white).
+    // `material` is a `Ref<Material>`; a Texture2D does not load into it, so the write is dropped.
     const renderer = await render('ExtResource("2_tex")');
-    const linear = materialOf(renderer).color.getRGB(
-      { r: 0, g: 0, b: 0 } as THREE.Color,
-      THREE.LinearSRGBColorSpace
-    );
-    expect(linear.r).toBeCloseTo(0.6, 5);
+    expect(drawsGodotDefaultMaterial(materialOf(renderer))).toBe(true);
   });
 
   it('falls back to Godot’s default material shader when no material is declared', async () => {
     const renderer = await render(undefined);
-    // ALBEDO = vec3(0.6) in Godot's hardcoded default shader, linear.
-    const linear = materialOf(renderer).color.getRGB(
-      { r: 0, g: 0, b: 0 } as THREE.Color,
-      THREE.LinearSRGBColorSpace
-    );
-    expect(linear.r).toBeCloseTo(0.6, 5);
+    expect(drawsGodotDefaultMaterial(materialOf(renderer))).toBe(true);
   });
 });

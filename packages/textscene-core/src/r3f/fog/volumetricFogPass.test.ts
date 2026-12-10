@@ -19,8 +19,8 @@ import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import { areaLightAtlasTexture } from '../areaLight/areaLightAtlas';
 import { AREA_LIGHT_ATLAS_UNIFORM } from '../areaLight/areaTextureFetch';
 import { skyOctmapLayout } from '../../godot/rendering/environment/skyReflection';
-import { hideShownSky, SkyRadiance, SKY_RADIANCE_UNIFORMS } from '../sky/skyRadiance';
-import { skyLayersSlot } from '../sky/skyRadiance.testkit';
+import { hideShownSky, SkyRadiance } from '../sky/skyRadiance';
+import { SKY_LAYERS_UNIFORM, skyLayersSlot } from '../sky/skyRadiance.testkit';
 
 type VolumetricFogInputs = Parameters<VolumetricFogPass['prepare']>[3];
 
@@ -82,7 +82,7 @@ class RecordingRenderer {
       frustumEnd: (uniforms['frustumEnd']!.value as THREE.Vector2).clone(),
       directionalShadowAtlas: uniforms['directionalShadowAtlas']!.value as THREE.Texture | null,
       areaLightAtlas: uniforms[AREA_LIGHT_ATLAS_UNIFORM]!.value as THREE.Texture | null,
-      skyLayers: uniforms[SKY_RADIANCE_UNIFORMS.layers]!.value as THREE.Texture | null,
+      skyLayers: uniforms[SKY_LAYERS_UNIFORM]!.value as THREE.Texture | null,
     });
   }
 

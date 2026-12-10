@@ -1,7 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { drawnUserData } from '../../../../r3f/instanceUniforms/drawnUserData';
 import * as THREE from 'three';
-import { useGodotLinearColor } from '../../../../r3f/godotColor';
 import {
   node3dGroupSpread,
   transformFromNode3DProperties,
@@ -13,19 +12,10 @@ import {
   spriteWrapMode,
   type SpriteFrameProps,
 } from '../../../../r3f/spriteFrame';
-import { WRAP } from '../../../../r3f/canvasItemTextureSampler';
 import type { ScopedReference } from '../../../../resources/reading';
-import { useTextureView } from '../../../../r3f/useTextureView';
 import { flippedUvWindow, regionUvWindow } from '../../../../r3f/uvWindow';
-import { viewportProgramInputs } from '../../../../r3f/materialProgramInputs';
-import { materialFor2d } from '../../../../r3f/materialFor2d';
-import type { FadePass } from '../../../../r3f/materials/fadeVariants';
-import { passBlendMaterialProps } from '../../../../r3f/materials/surfaceBlend';
-import type { MaterialAttach } from '../../../../r3f/materials/swappedMaterials';
-import { FadedMaterials } from '../../../../r3f/materials/FadedMaterials';
 import { useSpriteBase3DColorAccum } from '../../../../r3f/spriteBase3DColorAccum';
 import { useTexture2D } from '../../../../resources/useTexture2D';
-import { sourceColorSpace } from '../../../../resources/textures/sourceColorSpace';
 import type { SpriteBase3DProperties } from './types';
 import type { GeometryInstance3DProperties } from '../../geometryinstance3d/types';
 import { MissingResourcePlaceholder } from '../../../../r3f/components/MissingResourcePlaceholder';
@@ -33,6 +23,13 @@ import { useOwnMaterialPose } from '../../../../r3f/hooks/useOwnMaterialPose';
 import { FrameAabb, FramePoint } from '../../../../r3f/components/NodeAabb';
 import { useGeometryInstance, useInstanceDraw } from '../../../../r3f/visibilityRange/geometryInstance';
 import { InstancePasses } from '../../../../r3f/materials/InstancePasses';
+import { BaseMaterialSlot } from '../../../../r3f/materials/BaseMaterialSlot';
+import type { BaseMaterialProperties } from '../../../../resources/materials/material/types';
+import {
+  materialFor2dProperties,
+  spriteTransparency,
+} from '../../../../godot/rendering/materials/materialFor2d';
+import { BillboardMode } from '../../../../godot/rendering/materials/billboardMode';
 import { authoredPlacement, boxPlacement, UNPLACED } from '../../../../r3f/visibilityRange/placements';
 import {
   spriteQuadAabb,
@@ -42,7 +39,6 @@ import {
   writeSpriteQuadColour,
   writeSpriteQuadUvs,
 } from './quad';
-import { clamp } from '../../../../godot/math/math';
 import type { Aabb } from '../../../../godot/math/aabb';
 import { rect2Intersection } from '../../../../godot/math/rect2';
 import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
@@ -104,27 +100,6 @@ export function SpriteBase3DQuad({
   }, [sourceTexture, frameProps, atlasCell, drawn]);
 
   const wrap = spriteWrapMode(drawnWindow);
-  const { blends, joinsShadowPass, shading, side, depthTest, textureFilter } = materialFor2d({
-    alphaCut: properties.alpha_cut,
-    alphaScissorThreshold: properties.alpha_scissor_threshold,
-    // FLAG_TRANSPARENT gates the alpha-cut modes, sprite_3d.cpp:286.
-    transparentFlag: properties.transparent,
-    alphaHashScale: properties.alpha_hash_scale,
-    alphaAntialiasingMode: properties.alpha_antialiasing_mode,
-    alphaAntialiasingEdge: properties.alpha_antialiasing_edge,
-    doubleSided: properties.double_sided,
-    noDepthTest: properties.no_depth_test,
-    shaded: properties.shaded,
-    textureFilter: properties.texture_filter,
-  });
-  const displayedTexture = useTextureView(
-    sampledTexture,
-    sampledTexture && {
-      colorSpace: sourceColorSpace(sampledTexture),
-      filter: textureFilter,
-      wrap: WRAP[wrap],
-    }
-  );
   const frameWindow = useMemo(
     () => flippedUvWindow(drawnWindow, properties.flip_h, properties.flip_v),
     [drawnWindow, properties.flip_h, properties.flip_v]
@@ -134,6 +109,7 @@ export function SpriteBase3DQuad({
     const size = { width: frame.w * properties.pixel_size, height: frame.h * properties.pixel_size };
     return spriteQuadPart(spriteQuadRect(size, properties), frame, drawn, properties.pixel_size);
   }, [frame, drawn, properties]);
+  const spriteMaterial = useSpriteMaterial(properties, textureReference, wrap === 'repeat');
   const { transform: authoredTransform, axis, billboard } = properties;
   const aabb = useMemo(() => {
     if (texturePending) return null;
@@ -157,15 +133,9 @@ export function SpriteBase3DQuad({
   // A missing frame texture clears the geometry base, sprite_3d.cpp:1040-1043.
   useGeometryInstance(placement, retainsGeometryBase && !referenceMissing);
 
-  // Convert to linear after the sRGB multiplication, sprite_3d.cpp:36-52.
   const accum = useSpriteBase3DColorAccum(properties.modulate);
-  const color = useGodotLinearColor(accum);
-  // TRANSPARENCY_DISABLED skips modulate alpha, material.cpp:1836.
-  const opacity = properties.transparent ? clamp(accum.a, 0, 1) : 1;
-  // An override's draw hooks decide whether it joins the shadow pass.
-  const castsShadow = shadow.castShadow && (joinsShadowPass || override !== undefined);
 
-  const hasDrawableQuad = displayedTexture !== null && !drawsNothing;
+  const hasDrawableQuad = sampledTexture !== null && !drawsNothing;
   const geometry = useMemo(
     () => (hasDrawableQuad ? spriteQuadGeometry(rect, properties.axis) : null),
     [hasDrawableQuad, rect, properties.axis]
@@ -211,7 +181,7 @@ export function SpriteBase3DQuad({
     );
   }
 
-  if (!displayedTexture || !geometry) {
+  if (!geometry) {
     return (
       <>
         <group ref={spriteRef} name={name} {...node3dGroupSpread(transform)}>
@@ -229,29 +199,6 @@ export function SpriteBase3DQuad({
     );
   }
 
-  const material = (pass: FadePass, attach: string | MaterialAttach | undefined) => {
-    const blend = blends[pass];
-    const program = viewportProgramInputs({
-      props: {
-        attach,
-        map: displayedTexture,
-        color,
-        opacity,
-        ...passBlendMaterialProps(blend),
-        injection: blend.injection,
-        // FLAG_DISABLE_DEPTH_TEST selects depth_test_disabled, material.cpp:863.
-        depthTest,
-        side,
-      },
-      merge: [shading],
-    });
-    return shading ? (
-      <meshStandardMaterial key={program.key} {...program.props} />
-    ) : (
-      <meshBasicMaterial key={program.key} {...program.props} />
-    );
-  };
-
   return (
     <>
       <mesh
@@ -260,7 +207,7 @@ export function SpriteBase3DQuad({
         {...node3dGroupSpread(transform)}
         // The priority belongs to the sprite's material, sprite_3d.cpp:311.
         renderOrder={override ? 0 : properties.render_priority}
-        castShadow={castsShadow}
+        castShadow={shadow.castShadow}
         receiveShadow
         onBeforeRender={shadow.onBeforeRender}
         onAfterRender={shadow.onAfterRender}
@@ -272,12 +219,7 @@ export function SpriteBase3DQuad({
         }}
       >
         <primitive object={geometry} attach="geometry" />
-        <SpriteMaterialPose
-          objectRef={spriteRef}
-          properties={properties}
-          authoredScale={transform.scale}
-          ownMaterial={<FadedMaterials>{material}</FadedMaterials>}
-        />
+        <InstancePasses meshRef={spriteRef} ownMaterial={<BaseMaterialSlot material={spriteMaterial} />} />
       </mesh>
       {subtree}
     </>
@@ -296,4 +238,40 @@ function SpriteMaterialPose({ objectRef, properties, authoredScale, ownMaterial 
   return ownMaterial ? (
     <InstancePasses meshRef={objectRef} posedRef={posedRef} ownMaterial={ownMaterial} />
   ) : null;
+}
+
+const NO_TEXTURE: Readonly<Record<string, ScopedReference>> = {};
+
+/** The material `_draw` sets on the quad: `get_material_for_2d`'s shader and the sprite's parameters. */
+function useSpriteMaterial(
+  properties: SpriteBase3DProperties,
+  texture: ScopedReference | null,
+  textureRepeat: boolean
+): BaseMaterialProperties {
+  return useMemo(
+    () => ({
+      materialClass: 'StandardMaterial3D',
+      address: null,
+      properties: {
+        ...materialFor2dProperties({
+          shaded: properties.shaded,
+          transparency: spriteTransparency(properties.alpha_cut, properties.transparent),
+          doubleSided: properties.double_sided !== false,
+          billboard: properties.billboard === BillboardMode.BILLBOARD_ENABLED,
+          billboardY: properties.billboard === BillboardMode.BILLBOARD_FIXED_Y,
+          msdf: false,
+          noDepth: properties.no_depth_test,
+          fixedSize: properties.fixed_size,
+          filter: properties.texture_filter,
+          alphaAntialiasing: properties.alpha_antialiasing_mode,
+          textureRepeat,
+        }),
+        alpha_scissor_threshold: String(properties.alpha_scissor_threshold),
+        alpha_hash_scale: String(properties.alpha_hash_scale),
+        alpha_antialiasing_edge: String(properties.alpha_antialiasing_edge),
+      },
+      resources: texture ? { albedo_texture: texture } : NO_TEXTURE,
+    }),
+    [properties, texture, textureRepeat]
+  );
 }

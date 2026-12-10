@@ -12,7 +12,9 @@ import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
 import type { TscnExternalResource, TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
-import { materialInstanceAs } from '../testing/reactThreeTestInstance';
+import { findMesh } from '../testing/reactThreeTestInstance';
+import { albedoHex } from '../testing/surfaceUniforms';
+import { MAGENTA_HEX } from './testing/magenta';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
@@ -90,13 +92,8 @@ describe('<MeshInstance3D> missing-texture chain (WI-R3F-7 / WEB-03/04/05)', () 
       </ResourceLoaderProvider>
     );
 
-    const materials = renderer.scene.findAllByType('MeshStandardMaterial');
-    const magenta = materials.find((m) => {
-      const color = materialInstanceAs<THREE.MeshStandardMaterial>(m).color;
-      // CSS "magenta" is r=1, g=0, b=1 in linear space too.
-      return color.r > 0.9 && color.g < 0.1 && color.b > 0.9;
-    });
-    expect(magenta).toBeDefined();
+    await settleLoads();
+    expect(albedoHex(findMesh(renderer.scene).material as THREE.Material)).toBe(MAGENTA_HEX);
   });
 
   it('walks ExtResource references in the material via externalResources to find the texture path', async () => {

@@ -15,6 +15,8 @@ import { TscnParser } from '../../../parser/TscnParser';
 import type { TscnNode } from '../../../parser/types';
 import type { CSGBox3DProperties } from './csgbox3d/types';
 import { findMesh } from '../testing/reactThreeTestInstance';
+import { albedoHex } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { parseTresFile } from '../../../parser/parsedResource';
@@ -48,6 +50,7 @@ async function renderLoneBox(
       <CSGBox3D node={node} />
     </SceneResourcesProvider>
   );
+  await settleLoads();
   return findMesh(renderer.scene) as unknown as THREE.Mesh;
 }
 
@@ -158,10 +161,11 @@ describe('CSG cast_shadow', () => {
       );
       await renderer.update(tree);
     });
+    await settleLoads();
 
     const mesh = findMesh(renderer.scene) as unknown as THREE.Mesh;
     const material = (Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material)!;
-    expect((material as THREE.MeshStandardMaterial).color.getHex()).toBe(0xff0000);
+    expect(albedoHex(material)).toBe('ff0000');
     expect(drawsColour(mesh)).toBe(false);
   });
 });

@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
 import { transpileSpatial } from './transpileSpatial.js';
+import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
+import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
 import {
   hasDirectionalSoftShadowAngle,
   type DirectionalLight,
@@ -336,7 +338,7 @@ describe('the instance buffer of a transpiled spatial shader', () => {
     object.updateMatrixWorld();
     const rows = spatial.buffers.get('instances')!;
     const fetch = (rows as unknown as { store: { node: { update: (frame: NodeFrame) => void } } }).store.node;
-    fetch.update({ renderId: 1, object } as NodeFrame);
+    fetch.update({ renderId: 1, object } as unknown as NodeFrame);
     return spatial;
   };
 
@@ -349,10 +351,11 @@ describe('the instance buffer of a transpiled spatial shader', () => {
     ]);
   });
 
-  it('refuses an InstancedMesh by name, as no MultiMesh row is ported', () => {
+  it("writes an InstancedMesh's own transform, as Godot stores a MultiMesh's", () => {
     const instanced = new THREE.InstancedMesh(new THREE.BufferGeometry(), undefined, 2);
-    instanced.name = 'crowd';
-    expect(() => drawn(instanced)).toThrow('InstancedMesh crowd');
+    instanced.position.set(4, 5, 6);
+    const image = drawn(instanced).buffers.get('instances')!.texture.image as { data: Uint32Array };
+    expect([...new Float32Array(image.data.buffer).slice(0, 4)]).toEqual([1, 0, 0, 4]);
   });
 
   it.each([
@@ -590,5 +593,31 @@ describe('the scene of a shadow draw', () => {
       value('projection_matrix') as THREE.Matrix4
     );
     expect(point.toArray()).toEqual([0.25, -0.5, 0.25, 1]);
+  });
+});
+
+describe('the MultiMesh rows of a transpiled spatial shader', () => {
+  const COLOURED: MultiMeshFormat = { is2D: false, usesColors: true, usesCustomData: false };
+  const ROWS = new Uint32Array(
+    new Float32Array([1, 0, 0, 4, 0, 1, 0, 5, 0, 0, 1, 6, 0.5, 0.5, 0.5, 1]).buffer
+  );
+  const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
+  const VERTEX_COLOUR = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = COLOR.rgb;\n}\n';
+
+  it('folds the format into the MultiMesh bits of sc_packed_1', () => {
+    const spatial = transpileSpatial(VERTEX_COLOUR, { multiMesh: COLOURED });
+    expect(spatial.specialisations.get('pso_sc_packed_1')!.value).toBe(0b101);
+  });
+
+  it('writes the rows of the drawn object into the transforms buffer', () => {
+    const spatial = transpileSpatial(VERTEX_COLOUR, { multiMesh: COLOURED, multiMeshRows: () => ROWS });
+    const transforms = spatial.buffers.get('transforms')!;
+    const fetch = (transforms as unknown as { store: { node: { update: (frame: NodeFrame) => void } } }).store
+      .node;
+    const object = new THREE.InstancedMesh(new THREE.BufferGeometry(), undefined, 1);
+    fetch.update({ renderId: 1, object } as unknown as NodeFrame);
+    const { data } = transforms.texture.image as { data: Uint32Array };
+    const rowStarts = Array.from({ length: data.length / ROW_WORDS }, (_, row) => row * ROW_WORDS);
+    expect(rowStarts.some((start) => ROWS.every((word, index) => data[start + index] === word))).toBe(true);
   });
 });

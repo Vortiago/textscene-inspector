@@ -13,10 +13,3 @@ float godotDepth( float threeDepth ) {
 	return 1.0 - threeDepth;
 }
 `;
-
-/** The texel of three's frame, whose rows run bottom-up, at Godot's pixel `pixel` of a frame `height` rows high. */
-export const THREE_ROW = /* glsl */ `
-ivec2 threeTexel( ivec2 pixel, int height ) {
-	return ivec2( pixel.x, height - 1 - pixel.y );
-}
-`;

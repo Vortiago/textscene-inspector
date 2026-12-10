@@ -194,6 +194,13 @@ describe('withGodotAttributes', () => {
     expect([color.isInstancedBufferAttribute, [...color.array]]).toEqual([true, [1, 1, 1, 1]]);
   });
 
+  it('reads the default value at every instance of a draw of instances, as a stride-0 buffer does', () => {
+    const color = withGodotAttributes(triangle()).getAttribute(
+      'color_attrib'
+    ) as THREE.InstancedBufferAttribute;
+    expect(color.meshPerAttribute).toBe(2 ** 31 - 1);
+  });
+
   it('refuses a corner count that is no triangle list, by the count', () => {
     const geometry = triangle();
     geometry.setIndex([0, 1]);

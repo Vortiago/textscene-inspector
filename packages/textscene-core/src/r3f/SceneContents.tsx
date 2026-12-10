@@ -13,7 +13,7 @@ import { CanvasRendererScope } from './canvasRenderer/CanvasRendererScope.js';
 
 /** What the 3D stage's canvas draws of the scene, with the editor's parts as `children`. */
 export function TscnSceneContents({ children }: { children?: ReactNode }) {
-  const { rootScene, nodes } = useRootScene();
+  const { rootScene, nodes, materialRanks } = useRootScene();
   const dispatchRoots = useDispatchRoots(nodes);
 
   return (
@@ -25,6 +25,7 @@ export function TscnSceneContents({ children }: { children?: ReactNode }) {
           <SceneResourcesProvider
             internalResources={rootScene.internalResources}
             externalResources={rootScene.externalResources}
+            materialRanks={materialRanks}
           >
             <EditedRootProvider editableInstances={rootScene.editableInstances}>
               <NodeDispatcher nodes={dispatchRoots} />

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { drawnMaterialsOf, withGodotSurface } from './spatialSurface';
+import { markTopDownUv } from '../../resources/meshes/topDownUv';
 import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
 
 /** A triangle whose first UV set holds `v` at each corner, from the bottom row as the previewer stores it. */
@@ -23,6 +24,14 @@ describe('withGodotSurface', () => {
       [0.25, 0.75],
       [0.25, 0],
     ]);
+  });
+
+  it('hands on a top-down first UV set as it is, as a glTF surface keeps it', () => {
+    const geometry = triangleWithV(0, 0.25, 1);
+    markTopDownUv(geometry);
+    withGodotSurface(geometry);
+
+    expect(geometry.getAttribute('uv_attrib')).toBe(geometry.getAttribute('uv'));
   });
 
   it('flips a first UV set once, however many passes of the surface attach it', () => {

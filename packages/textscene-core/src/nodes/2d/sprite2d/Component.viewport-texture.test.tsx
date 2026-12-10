@@ -3,7 +3,7 @@
  * item samples a texture: it filters the stored bytes and multiplies them by its modulate in sRGB
  * (`renderer_canvas_render_rd.cpp:3318-3323`, `texture_storage.cpp:754`).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 
@@ -15,10 +15,14 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { ViewportTextureProvider } from '../../../r3f/contexts/ViewportTextureContext';
 import { ViewportTexturePublisher, viewportEntry } from '../../../r3f/testing/ViewportTexturePublisher';
-import { createCanvasTarget, createSceneTarget } from '../../../r3f/offscreen/targets';
+import { createCanvasTarget } from '../../../r3f/offscreen/targets';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
-import { copiesFilledFrom } from '../../../r3f/liveTargets.testkit';
 import { canvasColorSpaceOf } from '../../../r3f/canvasColorSpace';
+import { onlySlot } from '../../../r3f/canvasShader/slotProps.testkit';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const VIEWPORT_TEXTURE_RESOURCE: TscnInternalResource = {
   id: 'ViewportTexture_1',
@@ -37,13 +41,13 @@ function spriteNode(properties: Record<string, string>): TscnNode {
   };
 }
 
-/** The sprite's quad material, which samples `published` from `Root/SubViewport` or its own copy of it. */
-async function spriteMaterial(
+/** The texture the sprite's slot draws, given `published` from `Root/SubViewport`. */
+async function drawnTexture(
   published: THREE.Texture,
   properties: Record<string, string> = {}
-): Promise<THREE.MeshBasicMaterial> {
+): Promise<THREE.Texture | null> {
   const fake = createFakeResourceLoader();
-  const renderer = await ReactThreeTestRenderer.create(
+  await ReactThreeTestRenderer.create(
     <ResourceLoaderProvider loader={fake.loader}>
       <SceneResourcesProvider internalResources={[VIEWPORT_TEXTURE_RESOURCE]} externalResources={[]}>
         <ViewportTextureProvider>
@@ -58,43 +62,22 @@ async function spriteMaterial(
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
-  const material = renderer.scene
-    .findAll(() => true)
-    .map((n) => (n.instance as THREE.Mesh).material)
-    .filter((m): m is THREE.MeshBasicMaterial => !!m && !Array.isArray(m))
-    .find((m) => m.map !== null && (m.map === published || copiesFilledFrom(published).includes(m.map)));
-  return material!;
+  return onlySlot().texture;
 }
 
 describe('<Sprite2D> with a ViewportTexture', () => {
-  it('multiplies a canvas target in sRGB', async () => {
-    const target = createCanvasTarget(16, 16, 'SubViewport', canvasColorSpaceOf(false));
-    expect((await spriteMaterial(target.texture)).defines).toEqual({ CANVAS_SRGB_MULTIPLY: '' });
-    target.dispose();
-  });
-
-  it('keeps the linear multiply for a 3D-content target (edge case)', async () => {
-    const target = createSceneTarget(16, 16, 'SubViewport', canvasColorSpaceOf(false));
-    expect((await spriteMaterial(target.texture)).defines?.CANVAS_SRGB_MULTIPLY).toBeUndefined();
-    target.dispose();
-  });
-
   /** Godot samples the target's RID with the item's sampler, so a matching reader needs no copy. */
   it("samples the target itself when it draws the whole target with the target's own sampler", async () => {
     const target = createCanvasTarget(16, 16, 'SubViewport', canvasColorSpaceOf(false));
-    expect((await spriteMaterial(target.texture)).map).toBe(target.texture);
+    expect(await drawnTexture(target.texture)).toBe(target.texture);
     target.dispose();
   });
 
-  it("reads its own copy of the region's cell, with a texel of apron, when it draws a region of the target", async () => {
+  it('draws a region of the target as the source rect of the whole target', async () => {
     const target = createCanvasTarget(16, 16, 'SubViewport', canvasColorSpaceOf(false));
-    const material = await spriteMaterial(target.texture, {
-      region_enabled: 'true',
-      region_rect: 'Rect2(0, 0, 8, 16)',
-    });
-    expect(material.map).not.toBe(target.texture);
-    expect(material.map!.image).toMatchObject({ width: 9, height: 16 });
-    expect(material.map!.repeat.x).toBeCloseTo(8 / 9);
+    await drawnTexture(target.texture, { region_enabled: 'true', region_rect: 'Rect2(0, 0, 8, 16)' });
+    const [command] = onlySlot().commands;
+    expect(command?.kind === 'rect' && command.region.source).toEqual({ x: 0, y: 0, w: 8, h: 16 });
     target.dispose();
   });
 });

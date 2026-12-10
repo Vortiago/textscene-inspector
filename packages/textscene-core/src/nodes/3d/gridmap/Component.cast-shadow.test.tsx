@@ -5,7 +5,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { standardMaterial } from '../../../resources/materials/standardmaterial3d/testing/standardMaterial';
 import { castsFrom, depthSideOf, drawsColour } from '../../../r3f/testing/threePasses';
 import { renderInstancedTile } from './testing/gridMapCorpus';
 
@@ -49,8 +48,7 @@ describe('<GridMap> per-tile mesh_cast_shadow', () => {
   it('casts nothing from a tile whose material leaves the shadow pass', async () => {
     // Godot's per-surface FLAG_PASS_SHADOW (`render_forward_clustered.cpp:4078-4088`)
     // applies to a GridMap's tiles as to any GeometryInstance3D surface.
-    const tile = await renderTile('');
-    tile.material = standardMaterial({ transparency: '1' });
+    const tile = await renderInstancedTile({ materialLines: 'transparency = 1' });
     expect(castsFrom(tile)).toBe(false);
   });
 

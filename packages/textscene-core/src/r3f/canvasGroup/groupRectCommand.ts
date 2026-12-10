@@ -10,7 +10,7 @@ const itemBox = new THREE.Box3();
  * `world` in `object`'s space (`renderer_canvas_cull.cpp:233`). The box is reused by the next call.
  * @perFrame
  */
-export function boxInSpaceOf(object: THREE.Object3D, world: THREE.Box3): THREE.Box3 {
+function boxInSpaceOf(object: THREE.Object3D, world: THREE.Box3): THREE.Box3 {
   toItem.copy(object.matrixWorld).invert();
   return itemBox.copy(world).applyMatrix4(toItem);
 }

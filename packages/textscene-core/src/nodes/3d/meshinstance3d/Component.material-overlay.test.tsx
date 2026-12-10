@@ -10,9 +10,8 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
-import { compiledBillboard } from '../../../r3f/testing/compiledBillboard';
-import { groupMaterialAt } from '../../../r3f/testing/threePasses';
-import { BillboardMode } from '../../../godot/rendering/materials/billboardMode';
+import { albedoRgb, shaderTextOf } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { YAWED } from './testing/yawedTransform';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
@@ -48,11 +47,13 @@ function makeNode(properties: Partial<MeshInstance3DProperties>): TscnNode {
 }
 
 async function render(properties: Partial<MeshInstance3DProperties>) {
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneResourcesProvider internalResources={INTERNALS}>
       <MeshInstance3D node={makeNode(properties)} />
     </SceneResourcesProvider>
   );
+  await settleLoads();
+  return renderer;
 }
 
 /** Every drawn THREE.Mesh, in scene-graph order. */
@@ -63,17 +64,15 @@ function meshes(renderer: Awaited<ReturnType<typeof render>>): THREE.Mesh[] {
     .filter((m) => m.isMesh);
 }
 
-function soleMaterial(mesh: THREE.Mesh): THREE.MeshStandardMaterial {
-  const material = Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material;
-  return material as THREE.MeshStandardMaterial;
+function soleMaterial(mesh: THREE.Mesh): THREE.Material {
+  return (Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material) as THREE.Material;
 }
 
 /** Which fixture material this is, by its unique albedo channel. */
 function which(mesh: THREE.Mesh): 'mesh' | 'node' | 'overlay' {
-  const { r, g, b } = soleMaterial(mesh).color;
+  const [r, g, b] = albedoRgb(soleMaterial(mesh));
   if (r > g && r > b) return 'node';
   if (b > r && b > g) return 'overlay';
-  void g;
   return 'mesh';
 }
 
@@ -107,12 +106,11 @@ describe('MeshInstance3D — material_overlay', () => {
     expect(which(drawn[1]!)).toBe('overlay');
   });
 
-  // Explicit orders, not three's sort tie-breaks: those fall back to object or material id,
-  // creation order, which a re-parse can invert by remounting one material and not the other.
-  it('draws an opaque overlay after its opaque surface', async () => {
+  // The material keys of the opaque sort place it (`opaqueOrder.ts`), so the draws share one order.
+  it('leaves an opaque overlay at the order of its opaque surface', async () => {
     const drawn = meshes(await render({ materialOverlay: 'SubResource("Mat_node")' }));
 
-    expect(drawn[1]!.renderOrder).toBeGreaterThan(drawn[0]!.renderOrder);
+    expect(drawn[1]!.renderOrder).toBe(drawn[0]!.renderOrder);
   });
 
   it('draws an alpha-pass overlay before its alpha-pass surface, as Godot sorts the two', async () => {
@@ -153,14 +151,16 @@ describe('MeshInstance3D — material_overlay billboard_mode', () => {
         <MeshInstance3D node={makeNode({ ...properties, transform: YAWED })} />
       </SceneResourcesProvider>
     );
-    const [base, overlay] = meshes(renderer);
-    base!.updateMatrixWorld(true);
-    return overlay!;
+    await settleLoads();
+    return meshes(renderer)[1]!;
   }
+
+  const turnsToCamera = (overlay: THREE.Mesh) =>
+    shaderTextOf(soleMaterial(overlay)).includes('MAIN_CAM_INV_VIEW_MATRIX[0]');
 
   it('turns an overlay whose material billboards', async () => {
     const overlay = await overlayOf({ materialOverlay: 'SubResource("Mat_facing")' });
-    expect(compiledBillboard(groupMaterialAt(overlay))?.mode).toBe(BillboardMode.BILLBOARD_ENABLED);
+    expect(turnsToCamera(overlay)).toBe(true);
   });
 
   it('keeps an overlay whose material does not billboard in the node pose', async () => {
@@ -168,6 +168,6 @@ describe('MeshInstance3D — material_overlay billboard_mode', () => {
       materialOverride: 'SubResource("Mat_facing")',
       materialOverlay: 'SubResource("Mat_overlay")',
     });
-    expect(compiledBillboard(groupMaterialAt(overlay))).toBeNull();
+    expect(turnsToCamera(overlay)).toBe(false);
   });
 });

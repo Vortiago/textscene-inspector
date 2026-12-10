@@ -15,9 +15,10 @@ import {
   viewToRelease,
   type ViewSampler,
 } from './textureView';
-import { UV2_CHANNEL } from '../meshes/uv2';
 import { godotTextureFilterState } from './godotTextureFilter';
 import type { UvWindow } from '../../r3f/uvWindow';
+
+const UV2_CHANNEL = 1;
 
 function uvWindow(sx: number, sy: number, ox = 0, oy = 0): UvWindow {
   return { repeat: { x: sx, y: sy }, offset: { x: ox, y: oy } };

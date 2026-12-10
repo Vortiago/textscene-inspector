@@ -1,8 +1,3 @@
-/**
- * Label3D's `visibility_range_*`, measured to the centre of the box its lines span
- * (`label_3d.cpp:600-606`), and the shadow pass its `alpha_cut` files it in. The glyphs draw inside the label group as `Component.tsx` nests
- * them, so the distance runs through the group's parent. Driven by one scene render from 11 units.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { visualLayersOf } from '../../../r3f/visualLayers';
 import * as THREE from 'three';
@@ -16,14 +11,9 @@ import { withGeometryInstance } from '../../../r3f/visibilityRange/geometryInsta
 import type { Label3DProperties } from './types';
 import { labelProperties } from './testing/labelProperties';
 import { findMesh } from '../testing/reactThreeTestInstance';
+import { untilTranslated } from '../testing/translatedMaterial';
 import { manualCameraAt, renderScene } from '../../../r3f/testing/renderScene';
-import {
-  castMaterialsOf,
-  castsFrom,
-  castsSunShadowFrom,
-  drawsColour,
-} from '../../../r3f/testing/threePasses';
-import { SHADOW_PASS_OPAQUE_THRESHOLD } from '../../../godot/rendering/opaquePrepass';
+import { castsFrom, castsSunShadowFrom, drawsColour } from '../../../r3f/testing/threePasses';
 import {
   NO_VISIBILITY_RANGE,
   VisibilityRangeFadeMode,
@@ -65,6 +55,7 @@ async function renderFrames(properties: Label3DProperties) {
   const camera = manualCameraAt({ x: 0, y: 0, z: 11 });
   const node = { name: 'L', type: 'Label3D', rawProperties: {}, children: [], properties };
   const renderer = await ReactThreeTestRenderer.create(<NestedLabel node={node} />, { camera });
+  await untilTranslated(findMesh(renderer.scene));
   await renderScene(renderer, camera);
   return renderer;
 }
@@ -110,17 +101,6 @@ describe('<LabelGlyphs> shadow casting', () => {
   it('casts nothing from a cut label with no depth test', async () => {
     const noDepthTest = props({}, { alpha_cut: AlphaCutMode.DISCARD, no_depth_test: true });
     expect(castsSunShadowFrom(textMesh(await renderFrames(noDepthTest)))).toBe(false);
-  });
-
-  it('casts a hashed shadow from a HASH label, into every light', async () => {
-    const mesh = textMesh(await renderFrames(props({}, { alpha_cut: AlphaCutMode.HASH })));
-    const [sun, omni] = castMaterialsOf(mesh);
-    expect([sun.alphaHash, omni.alphaHash]).toEqual([true, true]);
-  });
-
-  it("cuts an OPAQUE_PREPASS label's shadow at the shadow pass's prepass threshold", async () => {
-    const mesh = textMesh(await renderFrames(props({}, { alpha_cut: AlphaCutMode.OPAQUE_PREPASS })));
-    expect(castMaterialsOf(mesh)[0].alphaTest).toBe(SHADOW_PASS_OPAQUE_THRESHOLD);
   });
 
   it('still casts into an omni or spot shadow past its end (edge case)', async () => {

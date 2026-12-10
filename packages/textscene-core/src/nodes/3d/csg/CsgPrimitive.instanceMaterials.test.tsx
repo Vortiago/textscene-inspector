@@ -4,8 +4,11 @@
  * (`render_forward_clustered.cpp:4206`, `:4228-4241`).
  */
 import { describe, expect, it } from 'vitest';
+import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { albedoOf, drawnMeshes } from '../testing/reactThreeTestInstance';
+import { drawnMeshes } from '../testing/reactThreeTestInstance';
+import { albedoHex } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { subResource } from '../../../testing/subResource';
 import './csgbox3d/index.r3f';
 import { parseCSGBox3D } from './csgbox3d/parser';
@@ -36,7 +39,8 @@ async function drawnAlbedos(instanceMaterials: Record<string, string>): Promise<
       <CSGBox3D node={boxNode(instanceMaterials)} />
     </SceneResourcesProvider>
   );
-  return drawnMeshes(renderer.scene).map(albedoOf);
+  await settleLoads();
+  return drawnMeshes(renderer.scene).map((mesh) => albedoHex(mesh.material as THREE.Material));
 }
 
 describe('<CsgPrimitive> instance materials', () => {

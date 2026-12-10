@@ -10,10 +10,12 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
-import { GODOT_DEFAULT_ALBEDO } from '../../../r3f/materials/godotDefaultMaterial';
 import type { TscnExternalResource, TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
 import { findMesh } from '../testing/reactThreeTestInstance';
+import { albedoHex, drawsGodotDefaultMaterial } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
+import { MAGENTA_HEX } from './testing/magenta';
 import { inlineTwoSurfaceMesh } from './testing/twoSurfaceMesh';
 import { surfaceMaterials } from './testing/renderMeshInstance';
 import { parseTresFile } from '../../../parser/parsedResource';
@@ -56,7 +58,7 @@ function makeNode(properties: Partial<MeshInstance3DProperties>): TscnNode {
 async function materialsOf(
   node: TscnNode,
   seeded: ReadonlyMap<string, string> = new Map()
-): Promise<THREE.MeshStandardMaterial[]> {
+): Promise<THREE.Material[]> {
   const fake = createFakeResourceLoader();
   for (const [path, text] of seeded) fake.resources.seed(path, parseTresFile(text));
   const renderer = await ReactThreeTestRenderer.create(
@@ -66,6 +68,7 @@ async function materialsOf(
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
+  await settleLoads();
   return surfaceMaterials(renderer);
 }
 
@@ -74,8 +77,8 @@ function materialTres(albedo: string): string {
   return `[gd_resource type="StandardMaterial3D" format=3]\n\n[resource]\nalbedo_color = ${albedo}\n`;
 }
 
-const FIRST_HEX = 0x0000ff;
-const SECOND_HEX = 0xff00ff;
+const FIRST_HEX = '0000ff';
+const SECOND_HEX = 'ff00ff';
 
 /** The two `.tres` files, each identifiable by its own albedo. */
 function loadedMaterials(): Map<string, string> {
@@ -85,10 +88,6 @@ function loadedMaterials(): Map<string, string> {
   ]);
 }
 
-function isGodotDefaultMaterial(material: THREE.MeshStandardMaterial): boolean {
-  return material.color.equals(GODOT_DEFAULT_ALBEDO);
-}
-
 describe('<MeshInstance3D> external .tres material on a primitive mesh', () => {
   it('loads surface_material_override/0 from an ExtResource .tres', async () => {
     const seeded = loadedMaterials();
@@ -96,19 +95,19 @@ describe('<MeshInstance3D> external .tres material on a primitive mesh', () => {
       makeNode({ surfaceMaterialOverrides: new Map([[0, 'ExtResource("1_ext")']]) }),
       seeded
     );
-    expect(materials[0]!.color.getHex()).toBe(FIRST_HEX);
+    expect(albedoHex(materials[0]!)).toBe(FIRST_HEX);
   });
 
   it('loads material_override from an ExtResource .tres', async () => {
     const seeded = loadedMaterials();
     const materials = await materialsOf(makeNode({ materialOverride: 'ExtResource("1_ext")' }), seeded);
-    expect(materials[0]!.color.getHex()).toBe(FIRST_HEX);
+    expect(albedoHex(materials[0]!)).toBe(FIRST_HEX);
   });
 
   it('loads the primitive mesh’s OWN material from an ExtResource .tres', async () => {
     const seeded = loadedMaterials();
     const materials = await materialsOf(makeNode({ mesh: 'SubResource("Box_ext")' }), seeded);
-    expect(materials[0]!.color.getHex()).toBe(FIRST_HEX);
+    expect(albedoHex(materials[0]!)).toBe(FIRST_HEX);
   });
 
   it('ranks material_override above a surface override that is an ExtResource', async () => {
@@ -120,7 +119,7 @@ describe('<MeshInstance3D> external .tres material on a primitive mesh', () => {
       }),
       seeded
     );
-    expect(materials[0]!.color.getHex()).toBe(FIRST_HEX);
+    expect(albedoHex(materials[0]!)).toBe(FIRST_HEX);
   });
 
   it('mixes arrivals across surfaces — an inline slot and a .tres slot', async () => {
@@ -138,17 +137,15 @@ describe('<MeshInstance3D> external .tres material on a primitive mesh', () => {
       seeded
     );
     expect(materials).toHaveLength(2);
-    expect(materials[0]!.color.getHex()).toBe(0x00ff00);
-    expect(materials[1]!.color.getHex()).toBe(SECOND_HEX);
+    expect(albedoHex(materials[0]!)).toBe('00ff00');
+    expect(albedoHex(materials[1]!)).toBe(SECOND_HEX);
   });
 
-  it('draws Godot’s default material while the .tres is still loading', async () => {
-    // Nothing seeded: the load is in flight, and Godot draws its default surface
-    // for an invalid material RID, the same fallback an absent material takes.
+  it('draws nothing while the .tres is still loading', async () => {
     const materials = await materialsOf(
       makeNode({ surfaceMaterialOverrides: new Map([[0, 'ExtResource("1_ext")']]) })
     );
-    expect(isGodotDefaultMaterial(materials[0]!)).toBe(true);
+    expect(materials[0]!.visible).toBe(false);
   });
 
   it('draws Godot’s default material for a material ExtResource that is not a .tres', async () => {
@@ -156,7 +153,7 @@ describe('<MeshInstance3D> external .tres material on a primitive mesh', () => {
       makeNode({ surfaceMaterialOverrides: new Map([[0, 'ExtResource("3_glb")']]) }),
       loadedMaterials()
     );
-    expect(isGodotDefaultMaterial(materials[0]!)).toBe(true);
+    expect(drawsGodotDefaultMaterial(materials[0]!)).toBe(true);
   });
 });
 
@@ -181,12 +178,13 @@ describe('<MeshInstance3D> cast_shadow through an external .tres material', () =
         </SceneResourcesProvider>
       </ResourceLoaderProvider>
     );
+    await settleLoads();
     const mesh = findMesh(renderer.scene);
     const material = mesh.material as THREE.Material;
     expect(depthSideOf(mesh)).toBe(THREE.DoubleSide);
 
     // The shadow side is the node's, carried by the mesh, never written onto the material.
-    expect((material as THREE.MeshStandardMaterial).color.getHex()).toBe(FIRST_HEX);
+    expect(albedoHex(material)).toBe(FIRST_HEX);
     expect(material.shadowSide).toBeNull();
   });
 });
@@ -210,6 +208,7 @@ describe('<MeshInstance3D> node decisions from a .tres material', () => {
         </SceneResourcesProvider>
       </ResourceLoaderProvider>
     );
+    await settleLoads();
     return findMesh(renderer.scene);
   }
 
@@ -229,7 +228,6 @@ describe('<MeshInstance3D> node decisions from a .tres material', () => {
 albedo_texture = ExtResource("1_tex")
 `;
     const mesh = await meshWith(tres, (fake) => fake.textures.seed('res://absent.png', null));
-    const material = mesh.material as THREE.MeshStandardMaterial;
-    expect(material.color.getHex()).toBe(0xff00ff);
+    expect(albedoHex(mesh.material as THREE.Material)).toBe(MAGENTA_HEX);
   });
 });

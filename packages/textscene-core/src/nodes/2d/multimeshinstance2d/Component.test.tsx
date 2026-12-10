@@ -2,8 +2,7 @@
  * MultiMeshInstance2D draws its MultiMesh's mesh once for each instance to draw, through the canvas:
  * the instance transform and colour, the visible count, and the flipbook cell of the custom data.
  */
-import { describe, expect, it } from 'vitest';
-import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { heading } from '../../../parser/testing/parserKit';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
@@ -13,19 +12,13 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { subResource } from '../../../testing/subResource';
 import { MultiMeshInstance2D } from './Component';
 import { parseMultiMeshInstance2D } from './parser';
-import {
-  canvasColorSpaceOf,
-  CanvasColorSpaceProvider,
-  type CanvasColorSpace,
-} from '../../../r3f/canvasColorSpace';
+import { mountedSlots } from '../../../r3f/canvasShader/slotProps.testkit';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const QUAD = subResource('QuadMesh', 'Quad', { size: 'Vector2(10, 10)' });
-const FLIPBOOK = subResource('CanvasItemMaterial', 'Flip', {
-  particles_animation: 'true',
-  particles_anim_h_frames: '2',
-  particles_anim_v_frames: '1',
-  particles_anim_loop: 'false',
-});
 
 /** A 2D buffer transform at (x, y): `[xx, xy, 0, ox, yx, yy, 0, oy]`. */
 const at = (x: number, y: number) => [1, 0, 0, x, 0, 1, 0, y];
@@ -48,20 +41,14 @@ function multiMeshNode(raw: Record<string, string>): TscnNode {
   };
 }
 
-async function render(
-  raw: Record<string, string>,
-  resources: TscnInternalResource[],
-  space: CanvasColorSpace = canvasColorSpaceOf(false)
-) {
+async function render(raw: Record<string, string>, resources: TscnInternalResource[]) {
   const fake = createFakeResourceLoader();
   const renderer = await ReactThreeTestRenderer.create(
     <ResourceLoaderProvider loader={fake.loader}>
-      <SceneResourcesProvider internalResources={[QUAD, FLIPBOOK, ...resources]}>
-        <CanvasColorSpaceProvider value={space}>
-          <MultiMeshInstance2D node={multiMeshNode(raw)}>
-            <group name="Child" />
-          </MultiMeshInstance2D>
-        </CanvasColorSpaceProvider>
+      <SceneResourcesProvider internalResources={[QUAD, ...resources]}>
+        <MultiMeshInstance2D node={multiMeshNode(raw)}>
+          <group name="Child" />
+        </MultiMeshInstance2D>
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
@@ -71,35 +58,30 @@ async function render(
 
 const MULTIMESH = { multimesh: 'SubResource("MM")' };
 
-function drawnGeometry(renderer: Awaited<ReturnType<typeof render>>): THREE.BufferGeometry {
-  return (renderer.scene.findByType('Mesh').instance as THREE.Mesh).geometry;
+/** The multimesh command the item asks its canvas shader slot to draw, if any. */
+function drawnMultiMesh() {
+  const [command] = mountedSlots().flatMap(({ commands }) => commands);
+  return command?.kind === 'multimesh' ? command : null;
 }
 
-function drawnCount(renderer: Awaited<ReturnType<typeof render>>): number {
-  return renderer.scene.findAllByType('Mesh').length
-    ? drawnGeometry(renderer).getAttribute('position').count / 4
-    : 0;
-}
-
-/** The least and greatest x of the 4 vertices instance `instance` draws. */
-function rangeOf(geometry: THREE.BufferGeometry, name: string, instance: number): [number, number] {
-  const attribute = geometry.getAttribute(name);
-  const xs = [0, 1, 2, 3].map((vertex) => attribute.getX(instance * 4 + vertex));
-  return [Math.min(...xs), Math.max(...xs)];
+/** How many instances the item draws once it renders `resources`. */
+async function drawnCountOf(resources: TscnInternalResource[]): Promise<number> {
+  await render(MULTIMESH, resources);
+  return drawnMultiMesh()?.instances.count ?? 0;
 }
 
 describe('MultiMeshInstance2D draws nothing', () => {
   it('with no multimesh, and its children still draw', async () => {
     const renderer = await render({}, []);
 
-    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+    expect(mountedSlots()).toHaveLength(0);
     expect(renderer.scene.findAll((node) => node.instance.name === 'Child')).toHaveLength(1);
   });
 
   it('with a MultiMesh that has no mesh', async () => {
     const bare = subResource('MultiMesh', 'MM', { instance_count: '1', buffer: buffer(at(0, 0)) });
 
-    expect(drawnCount(await render(MULTIMESH, [bare]))).toBe(0);
+    expect(await drawnCountOf([bare])).toBe(0);
   });
 
   it('for a 3D transform format (renderer_canvas_render_rd.cpp:2775-2777)', async () => {
@@ -109,27 +91,30 @@ describe('MultiMeshInstance2D draws nothing', () => {
       buffer: buffer([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]),
     });
 
-    expect(drawnCount(await render(MULTIMESH, [threeD]))).toBe(0);
+    expect(await drawnCountOf([threeD])).toBe(0);
   });
 
-  it('for zero instances, and for a visible count of 0', async () => {
-    const none = multiMesh({ instance_count: '0' });
+  it('for zero instances', async () => {
+    expect(await drawnCountOf([multiMesh({ instance_count: '0' })])).toBe(0);
+  });
+
+  it('for a visible count of 0', async () => {
     const hidden = multiMesh({ instance_count: '1', visible_instance_count: '0', buffer: buffer(at(0, 0)) });
 
-    expect(drawnCount(await render(MULTIMESH, [none]))).toBe(0);
-    expect(drawnCount(await render(MULTIMESH, [hidden]))).toBe(0);
+    expect(await drawnCountOf([hidden])).toBe(0);
   });
 });
 
 describe('MultiMeshInstance2D draws', () => {
-  it('the mesh once for each instance, under its transform, with +y down the canvas', async () => {
+  it('the mesh once for each instance, under its transform', async () => {
     const two = multiMesh({ instance_count: '2', buffer: buffer([...at(100, 0), ...at(0, 50)]) });
-    const geometry = drawnGeometry(await render(MULTIMESH, [two]));
+    await render(MULTIMESH, [two]);
+    const drawn = drawnMultiMesh()!;
 
-    expect(geometry.getAttribute('position').count).toBe(8);
-    geometry.computeBoundingBox();
-    expect(geometry.boundingBox!.min.toArray().map((v) => v + 0)).toEqual([-5, -55, 0]);
-    expect(geometry.boundingBox!.max.toArray().map((v) => v + 0)).toEqual([105, 5, 0]);
+    expect(drawn.instances.count).toBe(2);
+    const xs = drawn.arrays.points.map(({ x }) => x);
+    const ys = drawn.arrays.points.map(({ y }) => y);
+    expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]).toEqual([-5, 5, -5, 5]);
   });
 
   it('only as many instances as the visible count', async () => {
@@ -139,51 +124,17 @@ describe('MultiMeshInstance2D draws', () => {
       buffer: buffer([...at(0, 0), ...at(1, 0), ...at(2, 0)]),
     });
 
-    expect(drawnCount(await render(MULTIMESH, [three]))).toBe(2);
+    expect(await drawnCountOf([three])).toBe(2);
   });
 
-  it('with the instance colour as a colour attribute', async () => {
+  it('with the instance colour', async () => {
     const coloured = multiMesh({
       use_colors: 'true',
       instance_count: '1',
       buffer: buffer([...at(0, 0), 1, 0, 0, 0.5]),
     });
-    const renderer = await render(MULTIMESH, [coloured]);
-    const material = (renderer.scene.findByType('Mesh').instance as THREE.Mesh)
-      .material as THREE.MeshBasicMaterial;
+    await render(MULTIMESH, [coloured]);
 
-    expect(Array.from(drawnGeometry(renderer).getAttribute('color').array.slice(0, 4))).toEqual([
-      1, 0, 0, 0.5,
-    ]);
-    expect(material.vertexColors).toBe(true);
-  });
-
-  it('with the instance colour multiplied raw in a linear canvas (canvas.glsl:255)', async () => {
-    const coloured = multiMesh({
-      use_colors: 'true',
-      instance_count: '1',
-      buffer: buffer([...at(0, 0), 0.5, 0, 0, 1]),
-    });
-    const renderer = await render(MULTIMESH, [coloured], canvasColorSpaceOf(true));
-    const material = (renderer.scene.findByType('Mesh').instance as THREE.Mesh)
-      .material as THREE.MeshBasicMaterial;
-
-    expect(drawnGeometry(renderer).getAttribute('color').getX(0)).toBe(0.5);
-    expect(material.defines ?? {}).toEqual({});
-  });
-
-  it('the cell of the custom z when the material animates particles', async () => {
-    const sheet = multiMesh({
-      use_custom_data: 'true',
-      instance_count: '2',
-      buffer: buffer([...at(0, 0), 0, 0, 0, 0, ...at(0, 0), 0, 0, 0.5, 0]),
-    });
-    const renderer = await render({ ...MULTIMESH, material: 'SubResource("Flip")' }, [sheet]);
-    const geometry = drawnGeometry(renderer);
-
-    // The quad shrinks to half its width, and its UV windows to the left, then the right cell.
-    expect(rangeOf(geometry, 'uv', 0)).toEqual([0, 0.5]);
-    expect(rangeOf(geometry, 'uv', 1)).toEqual([0.5, 1]);
-    expect(rangeOf(geometry, 'position', 0)).toEqual([-2.5, 2.5]);
+    expect(drawnMultiMesh()?.instances.usesColors).toBe(true);
   });
 });

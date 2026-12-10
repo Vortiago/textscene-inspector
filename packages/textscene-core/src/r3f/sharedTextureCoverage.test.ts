@@ -19,7 +19,7 @@ const FREED_OTHERWISE: Record<string, string> = {
     'One zero 1x1 tile, shared by every tile read before a phase writes it, lives as long as the page.',
   'shaders/particles/particleProcess.ts':
     "Godot's white volume and black texture, shared by every particle step that binds no collision texture, live as long as the page.",
-  'shaders/sky/fogVolumeTextureNode.ts':
+  'shaders/pipeline/fogVolumeTextureNode.ts':
     'One empty 1x1x1 volume, shared by every sky that reads no fog, lives as long as the page.',
   'shaders/sky/radiance/radianceCopies.ts':
     'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
@@ -43,11 +43,7 @@ const FREED_OTHERWISE: Record<string, string> = {
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/sky/skyRadiance.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
-  'r3f/refraction/refractionScreen.ts':
-    "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/screenSpaceReflection/ssrUniforms.ts':
-    "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
-  'r3f/screenSpaceEffects/screenSpaceState.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/screenSpaceAmbientOcclusion/ssaoUniforms.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
@@ -101,7 +97,7 @@ function topLevelFunction(statement: ts.Statement): { name: string; body: ts.Nod
 }
 
 /** The factories another module exports that build a texture for each call. */
-const IMPORTED_FACTORIES = new Set(['installedSlot']);
+const IMPORTED_FACTORIES = new Set(['sharedSlot']);
 
 function isReleaseCall(node: ts.Node): boolean {
   return (
@@ -278,7 +274,6 @@ describe('module-held textures', () => {
       expect.arrayContaining([
         'r3f/materials/defaultWhiteTexture.ts',
         'r3f/areaLight/ltcTextures.ts',
-        'r3f/godotIndirectSpecular.ts',
         'r3f/lighting2d/useLitItem.ts',
       ])
     );

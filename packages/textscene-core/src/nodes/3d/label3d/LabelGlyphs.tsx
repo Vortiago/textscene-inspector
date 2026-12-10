@@ -4,12 +4,11 @@
  * default font is not MSDF (`servers/text/text_server.cpp:2386`, read by `scene/theme/theme_db.cpp:59`),
  * and a distance field cannot reach as far as the FreeType outline.
  */
-import { useMemo, type ReactNode, type RefObject } from 'react';
+import { Fragment, useCallback, useMemo, type ReactNode, type RefObject } from 'react';
 import * as THREE from 'three';
 import { soloLineLayout } from '../../../r3f/controls/native/text/textLayout';
 import { TextRun, type TextRunProps } from '../../../r3f/controls/native/text/TextRun';
-import { NO_TRANSPARENT_FLAG } from '../../../r3f/godotAlphaCut';
-import { materialFor2d } from '../../../r3f/materialFor2d';
+import { godotTextureFilterState } from '../../../resources/textures/godotTextureFilter';
 import { usePendingWhile } from '../../../resources/usePendingWhile';
 import { useGeometryInstance, useInstanceDraw } from '../../../r3f/visibilityRange/geometryInstance';
 import { InstancePasses } from '../../../r3f/materials/InstancePasses';
@@ -23,16 +22,24 @@ import { useLabel3DFont } from './useLabel3DFont';
 import { useLayoutDirectionEnv } from '../../../r3f/contexts/useLayoutDirectionEnv';
 import { textBidiOptions } from '../../../r3f/controls/native/text/textBidiOptions';
 import { AlphaCutMode } from '../../../godot/rendering/materials/alphaCut';
+import { BaseMaterialSlot } from '../../../r3f/materials/BaseMaterialSlot';
+import type { BaseMaterialProperties } from '../../../resources/materials/material/types';
+import type { ScopedReference } from '../../../resources/reading';
+import { labelTransparency, materialFor2dProperties } from '../../../godot/rendering/materials/materialFor2d';
+import { BillboardMode } from '../../../godot/rendering/materials/billboardMode';
+import { ALBEDO_TEXTURE_SIZE_PARAMETER } from '../../../godot/scene/baseMaterial3D';
+import { textureParameterOf } from '../../../shaders/material/materialParameters';
+import { variant } from '../../../godot/variant/value/variant';
+
+const ALBEDO_SAMPLER = textureParameterOf('albedo_texture')!;
 
 export interface LabelGlyphsProps {
   /** The label's node group, whose parent places it for the scene cull. */
   nodeRef: RefObject<THREE.Object3D | null>;
-  /** `nodeRef` while the glyph material's billboard or `fixed_size` moves it (`useOwnMaterialPose`). */
-  posedRef?: RefObject<THREE.Object3D | null>;
   properties: Label3DProperties;
 }
 
-export default function LabelGlyphs({ nodeRef, posedRef, properties }: LabelGlyphsProps) {
+export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
   // `label_3d.cpp:610`. The outline is a second, stroked run drawn first. Both runs
   // are `TRANSPARENCY_ALPHA` (`label_3d.cpp:386`) on one cached shader (`:396`),
   // `blend_mix, depth_draw_opaque` (`material.cpp:775-812`), sorted ascending by
@@ -129,46 +136,26 @@ export default function LabelGlyphs({ nodeRef, posedRef, properties }: LabelGlyp
   // where the glyph material draws the raster of the line.
   const glyphQuads: TextRunProps['glyphQuads'] = isOverridden ? 'base' : overlay ? 'extraDraws' : undefined;
 
-  // Not memoised: `TextRun` keys its material off the blend's fields, not its identity, so a fresh
-  // equal-valued one rebuilds nothing.
-  const { blends, joinsShadowPass, shading, side, depthTest, textureFilter } = materialFor2d({
-    alphaCut: properties.alpha_cut,
-    alphaScissorThreshold: properties.alpha_scissor_threshold,
-    // Label3D's DrawFlags have no FLAG_TRANSPARENT (`label_3d.h:42-47`).
-    transparentFlag: NO_TRANSPARENT_FLAG,
-    alphaHashScale: properties.alpha_hash_scale,
-    alphaAntialiasingMode: properties.alpha_antialiasing_mode,
-    alphaAntialiasingEdge: properties.alpha_antialiasing_edge,
-    doubleSided: properties.double_sided,
-    noDepthTest: properties.no_depth_test,
-    shaded: properties.shaded,
-    textureFilter: properties.texture_filter,
-  });
+  const textureFilter = godotTextureFilterState(properties.texture_filter);
   // The glyph pages carry a mip chain only for a font with `generate_mipmaps`; the filter row
   // says whether a mipmapped sampler reads it.
   const mipmapped = font?.generatesMipmaps ?? false;
+  const glyphMaterial = useGlyphMaterial(properties);
   // Both surfaces take one material (`label_3d.cpp:396`), so they share these props.
   const surfaceProps = {
+    glyphMaterial,
+    glyphScale: properties.pixel_size,
     glyphDrawer: 'label3D' as const,
-    depthTest,
-    side,
     textureFilter,
     mipmapped,
     fallbackMipmaps: font?.fallbackMipmaps,
-    blends,
     glyphQuads,
-    // The material that draws decides the shadow pass: an override's own draw hooks answer for it.
-    shadow: { ...shadow, castShadow: shadow.castShadow && (joinsShadowPass || isOverridden) },
+    shadow,
     layers: properties.layers,
-    shading,
-    // An override is lit as its own material says, which its program decides.
-    receiveShadow: shading !== undefined || isOverridden,
+    receiveShadow: properties.shaded || isOverridden,
   };
 
-  // `label_3d.cpp:401-405`: only an ALPHA_CUT_DISABLED surface is sorted by its
-  // material's render priority, which an override replaces with its own. Any other mode
-  // bakes `priority * pixel_size` into the vertex Z (`:417-420`), and in Godot px inside
-  // `Component.tsx`'s `pixel_size` group the shift is the bare priority.
+  // An override's own priority sorts it; any cut but DISABLED shifts the vertex Z (`label_3d.cpp:401-420`).
   const bakesPriority = properties.alpha_cut !== AlphaCutMode.DISABLED;
   const sortsByPriority = !bakesPriority && !isOverridden;
   const surface = (priority: number, laterSurfaces: number) => ({
@@ -181,7 +168,6 @@ export default function LabelGlyphs({ nodeRef, posedRef, properties }: LabelGlyp
     ) => (
       <InstancePasses
         meshRef={meshRef}
-        posedRef={posedRef}
         laterSurfaces={laterSurfaces}
         ownMaterial={ownMaterial}
         overlayGeometry={glyphGeometry}
@@ -203,37 +189,81 @@ export default function LabelGlyphs({ nodeRef, posedRef, properties }: LabelGlyp
   // `frameExcluded`: Godot's framing camera never sees shaped text (`FramePoint` in `label3d/Component.tsx`).
   return (
     <group>
-      {placements.map((placement, index) => {
-        return (
-          <group key={index} position={[placement.x, -placement.y, 0]}>
-            {drawOutline && (
-              <group position={[0, 0, outlineSurface.zShiftPx]}>
-                <TextRun
-                  layout={lineLayouts[index]!}
-                  fontSizePx={properties.font_size}
-                  tint={properties.outline_modulate}
-                  strokeWidthPx={strokeWidthPx}
-                  renderOrder={outlineSurface.renderOrder}
-                  instancePasses={outlineSurface.instancePasses}
-                  {...surfaceProps}
-                  frameExcluded
-                />
-              </group>
-            )}
-            <group position={[0, 0, fillSurface.zShiftPx]}>
-              <TextRun
-                layout={lineLayouts[index]!}
-                fontSizePx={properties.font_size}
-                tint={properties.modulate}
-                renderOrder={fillSurface.renderOrder}
-                instancePasses={fillSurface.instancePasses}
-                {...surfaceProps}
-                frameExcluded
-              />
-            </group>
-          </group>
-        );
-      })}
+      {placements.map((placement, index) => (
+        <Fragment key={index}>
+          {drawOutline && (
+            <TextRun
+              layout={lineLayouts[index]!}
+              fontSizePx={properties.font_size}
+              tint={properties.outline_modulate}
+              strokeWidthPx={strokeWidthPx}
+              renderOrder={outlineSurface.renderOrder}
+              instancePasses={outlineSurface.instancePasses}
+              glyphOrigin={{ x: placement.x, y: -placement.y, z: outlineSurface.zShiftPx }}
+              {...surfaceProps}
+              frameExcluded
+            />
+          )}
+          <TextRun
+            layout={lineLayouts[index]!}
+            fontSizePx={properties.font_size}
+            tint={properties.modulate}
+            renderOrder={fillSurface.renderOrder}
+            instancePasses={fillSurface.instancePasses}
+            glyphOrigin={{ x: placement.x, y: -placement.y, z: fillSurface.zShiftPx }}
+            {...surfaceProps}
+            frameExcluded
+          />
+        </Fragment>
+      ))}
     </group>
   );
+}
+
+/** The material `_generate_glyph_surfaces` sets on each glyph surface (`label_3d.cpp:368-397`). */
+function useGlyphMaterial(properties: Label3DProperties): (texture: THREE.Texture) => ReactNode {
+  const material = useMemo<BaseMaterialProperties>(
+    () => ({
+      materialClass: 'StandardMaterial3D',
+      address: null,
+      properties: {
+        ...materialFor2dProperties({
+          shaded: properties.shaded,
+          transparency: labelTransparency(properties.alpha_cut),
+          doubleSided: properties.double_sided,
+          billboard: properties.billboard === BillboardMode.BILLBOARD_ENABLED,
+          billboardY: properties.billboard === BillboardMode.BILLBOARD_FIXED_Y,
+          msdf: false,
+          noDepth: properties.no_depth_test,
+          fixedSize: properties.fixed_size,
+          filter: properties.texture_filter,
+          alphaAntialiasing: properties.alpha_antialiasing_mode,
+          textureRepeat: false,
+        }),
+        alpha_scissor_threshold: String(properties.alpha_scissor_threshold),
+        alpha_hash_scale: String(properties.alpha_hash_scale),
+        alpha_antialiasing_edge: String(properties.alpha_antialiasing_edge),
+      },
+      resources: NO_TEXTURE,
+    }),
+    [properties]
+  );
+  return useCallback(
+    (texture: THREE.Texture) => <GlyphMaterial material={material} texture={texture} />,
+    [material]
+  );
+}
+
+const NO_TEXTURE: Readonly<Record<string, ScopedReference>> = {};
+
+/** The glyph surface's material over `texture`, the page its quads read (`label_3d.cpp:397-398`). */
+function GlyphMaterial({ material, texture }: { material: BaseMaterialProperties; texture: THREE.Texture }) {
+  const values = useMemo(() => {
+    const { width, height } = texture.image as { width: number; height: number };
+    return {
+      [ALBEDO_SAMPLER]: texture,
+      [ALBEDO_TEXTURE_SIZE_PARAMETER]: variant('VECTOR2I', { x: width, y: height }),
+    };
+  }, [texture]);
+  return <BaseMaterialSlot material={material} values={values} />;
 }

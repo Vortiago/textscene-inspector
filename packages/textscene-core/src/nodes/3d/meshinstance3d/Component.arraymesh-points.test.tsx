@@ -9,6 +9,8 @@ import { subResource } from '../../../testing/subResource';
 import { wallQuadSurfaces } from '../../../resources/testing/arrayMeshSurfaces';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
 import { instanceAs } from '../testing/reactThreeTestInstance';
+import { pointSizesOf } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { meshInstanceNode, renderMeshInstance } from './testing/renderMeshInstance';
 
 const SIZED_MATERIAL = subResource('StandardMaterial3D', 'Sized', {
@@ -19,11 +21,13 @@ const SIZED_MATERIAL = subResource('StandardMaterial3D', 'Sized', {
 const POINTS_SURFACES = wallQuadSurfaces({ name: 'dots', primitive: 0 });
 
 async function render() {
-  return renderMeshInstance({
+  const renderer = await renderMeshInstance({
     loader: loaderServing(),
     node: meshInstanceNode({ mesh: 'SubResource("Dots")' }),
     internalResources: [subResource('ArrayMesh', 'Dots', { _surfaces: POINTS_SURFACES })],
   });
+  await settleLoads();
+  return renderer;
 }
 
 describe('MeshInstance3D with an ArrayMesh of points', () => {
@@ -40,11 +44,13 @@ describe('MeshInstance3D with an ArrayMesh of triangle and points surfaces', () 
   const MIXED_SURFACES = wallQuadSurfaces({ name: 'wall' }, { name: 'dots', primitive: 0 });
 
   async function renderMixed(overrides = {}) {
-    return renderMeshInstance({
+    const renderer = await renderMeshInstance({
       loader: loaderServing(),
       node: meshInstanceNode({ mesh: 'SubResource("Mixed")' }, overrides),
       internalResources: [subResource('ArrayMesh', 'Mixed', { _surfaces: MIXED_SURFACES }), SIZED_MATERIAL],
     });
+    await settleLoads();
+    return renderer;
   }
 
   it('draws a triangle mesh and a THREE.Points, each over its own surface', async () => {
@@ -60,7 +66,7 @@ describe('MeshInstance3D with an ArrayMesh of triangle and points surfaces', () 
     const renderer = await renderMixed({ surfaceMaterialOverrides: new Map([[1, 'SubResource("Sized")']]) });
     const points = instanceAs<THREE.Points>(renderer.scene.findByType('Points'));
 
-    expect((points.material as THREE.Material).userData.godotPointSize).toBe(9);
+    expect(pointSizesOf(points)).toContain(9);
   });
 
   it('casts a shadow from the points as the triangles do', async () => {

@@ -11,12 +11,12 @@ import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { parseTresFile } from '../../../parser/parsedResource';
-import { standardMaterialTres } from '../../../resources/materials/standardmaterial3d/testing/standardMaterial';
 import type { TscnExternalResource, TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
 import { findMesh } from '../testing/reactThreeTestInstance';
 import { inlineTwoSurfaceMesh } from './testing/twoSurfaceMesh';
 import { castsFrom, drawsColour } from '../../../r3f/testing/threePasses';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
@@ -25,6 +25,12 @@ const MeshInstance3D = registeredComponent('MeshInstance3D');
 
 const ADDITIVE = { transparency: '1', blend_mode: '1', shading_mode: '0' };
 const ADDITIVE_TRES = 'res://glow.tres';
+const ADDITIVE_TRES_TEXT = `[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+${Object.entries(ADDITIVE)
+  .map(([key, value]) => `${key} = ${value}\n`)
+  .join('')}`;
 const EXTERNALS: readonly TscnExternalResource[] = [
   { id: '1_ext', path: ADDITIVE_TRES, type: 'StandardMaterial3D' },
 ];
@@ -53,7 +59,7 @@ function makeNode(properties: Partial<MeshInstance3DProperties>): TscnNode {
 
 async function renderMesh(node: TscnNode): Promise<THREE.Mesh> {
   const fake = createFakeResourceLoader();
-  fake.resources.seed(ADDITIVE_TRES, parseTresFile(standardMaterialTres(ADDITIVE)));
+  fake.resources.seed(ADDITIVE_TRES, parseTresFile(ADDITIVE_TRES_TEXT));
   const renderer = await ReactThreeTestRenderer.create(
     <ResourceLoaderProvider loader={fake.loader}>
       <SceneResourcesProvider internalResources={INTERNALS} externalResources={EXTERNALS}>
@@ -61,6 +67,7 @@ async function renderMesh(node: TscnNode): Promise<THREE.Mesh> {
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
+  await settleLoads();
   const mesh = findMesh(renderer.scene);
   mesh.updateMatrixWorld(true);
   return mesh;

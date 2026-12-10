@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { ProgramInjection } from '../materialProgramInputs';
-import { afterInclude, editedProgram } from '../shaderPatch/chunkPatch';
+import { afterInclude, editedProgram } from '../programEdit/chunkPatch';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { LIGHT_POINT } from '../lighting2d/canvasItemLighting';
 import {

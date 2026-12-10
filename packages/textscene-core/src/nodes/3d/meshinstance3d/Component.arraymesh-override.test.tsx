@@ -19,7 +19,8 @@ import {
 } from './testing/renderMeshInstance';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
-import { MAGENTA } from './testing/magenta';
+import { MAGENTA_HEX } from './testing/magenta';
+import { albedoHex } from '../testing/surfaceUniforms';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
 
 const MESH_PATH = 'res://stage/meshes/wheel.tres';
@@ -77,7 +78,7 @@ async function renderSettled(
   loader: ResourceLoader,
   node: TscnNode,
   internalResources: TscnInternalResource[]
-): Promise<THREE.MeshStandardMaterial[]> {
+): Promise<THREE.Material[]> {
   const tree = meshInstanceTree({ loader, node, internalResources, externalResources: MESH_EXT });
   const renderer = await ReactThreeTestRenderer.create(tree);
   for (let i = 0; i < 10; i++) {
@@ -85,10 +86,6 @@ async function renderSettled(
     await renderer.update(tree);
   }
   return surfaceMaterials(renderer);
-}
-
-function hex(material: THREE.MeshStandardMaterial): number {
-  return material.color.getHex();
 }
 
 const SCENE_MATERIALS: TscnInternalResource[] = [
@@ -114,8 +111,8 @@ describe('<MeshInstance3D> ArrayMesh material overrides', () => {
     expect(materials).toHaveLength(2);
     // Surface 0 keeps the mesh's own red: `materials[j]` is what Godot takes when
     // `inst_materials[j]` is invalid, per surface.
-    expect(hex(materials[0]!)).toBe(0xff0000);
-    expect(hex(materials[1]!)).toBe(0x00ff00);
+    expect(albedoHex(materials[0]!)).toBe('ff0000');
+    expect(albedoHex(materials[1]!)).toBe('00ff00');
   });
 
   it('lets material_override outrank a per-surface override on every surface', async () => {
@@ -131,8 +128,8 @@ describe('<MeshInstance3D> ArrayMesh material overrides', () => {
     );
 
     expect(materials).toHaveLength(2);
-    expect(hex(materials[0]!)).toBe(0xffffff);
-    expect(hex(materials[1]!)).toBe(0xffffff);
+    expect(albedoHex(materials[0]!)).toBe('ffffff');
+    expect(albedoHex(materials[1]!)).toBe('ffffff');
   });
 
   it('resolves an ExtResource override through the material pipeline', async () => {
@@ -147,8 +144,8 @@ describe('<MeshInstance3D> ArrayMesh material overrides', () => {
     );
 
     expect(materials).toHaveLength(2);
-    expect(hex(materials[0]!)).toBe(0x00ff00);
-    expect(hex(materials[1]!)).toBe(0x0000ff);
+    expect(albedoHex(materials[0]!)).toBe('00ff00');
+    expect(albedoHex(materials[1]!)).toBe('0000ff');
   });
 
   it('indexes overrides by the original surface index when a surface is dropped', async () => {
@@ -165,7 +162,7 @@ describe('<MeshInstance3D> ArrayMesh material overrides', () => {
     );
 
     expect(materials).toHaveLength(1);
-    expect(hex(materials[0]!)).toBe(0x00ff00);
+    expect(albedoHex(materials[0]!)).toBe('00ff00');
   });
 
   it('ignores an override naming a surface index the mesh does not have', async () => {
@@ -183,8 +180,8 @@ describe('<MeshInstance3D> ArrayMesh material overrides', () => {
     );
 
     expect(materials).toHaveLength(2);
-    expect(hex(materials[0]!)).toBe(0xff0000);
-    expect(hex(materials[1]!)).toBe(0x0000ff);
+    expect(albedoHex(materials[0]!)).toBe('ff0000');
+    expect(albedoHex(materials[1]!)).toBe('0000ff');
   });
 
   it('applies an override to an ArrayMesh the scene declares inline', async () => {
@@ -199,8 +196,8 @@ describe('<MeshInstance3D> ArrayMesh material overrides', () => {
     );
 
     expect(materials).toHaveLength(2);
-    expect(hex(materials[0]!)).toBe(0xff0000);
-    expect(hex(materials[1]!)).toBe(0x00ff00);
+    expect(albedoHex(materials[0]!)).toBe('ff0000');
+    expect(albedoHex(materials[1]!)).toBe('00ff00');
   });
 
   it('draws the magenta placeholder on every surface when material_override names a missing texture', async () => {
@@ -220,6 +217,7 @@ describe('<MeshInstance3D> ArrayMesh material overrides', () => {
       externalResources: MESH_EXT,
     });
 
-    expect(surfaceMaterials(renderer).map(hex)).toEqual([MAGENTA, MAGENTA]);
+    await settleLoads();
+    expect(surfaceMaterials(renderer).map(albedoHex)).toEqual([MAGENTA_HEX, MAGENTA_HEX]);
   });
 });

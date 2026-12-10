@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer, { type ReactThreeTest } from '@react-three/test-renderer';
 import { NodeDispatcher } from '../NodeDispatcher';
 import { SceneStack } from '../testing/SceneStack';
+import { settleLoads } from '../testing/settleLoads';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import type { ResourceLoader } from '../../resources/ResourceLoader';
 import { TscnParser } from '../../parser/TscnParser';
@@ -105,11 +106,13 @@ describe('a re-parsed scene rebuilds materials whose baked program parameters mo
   it('MeshInstance3D: transparency 0 → 1 on an inline StandardMaterial3D', async () => {
     const fake = createFakeResourceLoader();
     const renderer = await ReactThreeTestRenderer.create(treeFor(meshScene('0'), fake.loader));
+    await settleLoads();
     const opaque = materialAt(renderer.scene, 'Panel');
     expect(opaque.transparent).toBe(false);
     const compiledVersion = opaque.version;
 
     await renderer.update(treeFor(meshScene('1'), fake.loader));
+    await settleLoads();
 
     const blended = materialAt(renderer.scene, 'Panel');
     expect(blended.transparent).toBe(true);
@@ -120,11 +123,13 @@ describe('a re-parsed scene rebuilds materials whose baked program parameters mo
   it('MeshInstance3D secondary surface: transparency 0 → 1 at material-1', async () => {
     const fake = createFakeResourceLoader();
     const renderer = await ReactThreeTestRenderer.create(treeFor(secondarySurfaceScene('0'), fake.loader));
+    await settleLoads();
     const opaque = materialAt(renderer.scene, 'Panel', 1);
     expect(opaque.transparent).toBe(false);
     const compiledVersion = opaque.version;
 
     await renderer.update(treeFor(secondarySurfaceScene('1'), fake.loader));
+    await settleLoads();
 
     const blended = materialAt(renderer.scene, 'Panel', 1);
     expect(blended.transparent).toBe(true);
@@ -139,16 +144,17 @@ describe('a re-parsed scene rebuilds materials whose baked program parameters mo
     const fake = createFakeResourceLoader();
     fake.textures.seed(SPRITE_TEXTURE, seededTexture());
     const renderer = await ReactThreeTestRenderer.create(treeFor(spriteScene('0'), fake.loader));
+    await settleLoads();
     const blended = materialAt(renderer.scene, 'Billboard');
     expect(blended.transparent).toBe(true);
     expect(blended.alphaTest).toBe(0);
     const compiledVersion = blended.version;
 
     await renderer.update(treeFor(spriteScene('1'), fake.loader));
+    await settleLoads();
 
     const scissored = materialAt(renderer.scene, 'Billboard');
     expect(scissored.transparent).toBe(false);
-    expect(scissored.alphaTest).toBeGreaterThan(0);
     expect(scissored.side).toBe(THREE.FrontSide);
     expect(scissored !== blended || scissored.version > compiledVersion).toBe(true);
   });

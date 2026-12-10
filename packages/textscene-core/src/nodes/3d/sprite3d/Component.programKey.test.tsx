@@ -1,9 +1,3 @@
-/**
- * Sprite3D's material is mounted, so a `.tscn` re-parse feeds new props to the same
- * `THREE.MeshBasicMaterial`. three bakes program parameters at the first compile
- * (r187 `WebGLPrograms.js:54`) and re-derives only on a `material.version` bump or a fixed re-check
- * (`WebGLRenderer.js:2451`), so the key carries the `opaque` composite and the side flags.
- */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -15,6 +9,8 @@ import { type Sprite3DProperties } from './types';
 import { Vector3Axis } from '../../../godot/math/vector3Axis';
 import { AlphaAntiAliasing } from '../../../godot/rendering/materials/alphaAntialiasing';
 import { findMesh } from '../testing/reactThreeTestInstance';
+import { untilTranslated } from '../testing/translatedMaterial';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
@@ -63,8 +59,10 @@ function makeNode(overrides: Partial<Sprite3DProperties>): TscnNode {
   return { rawProperties: {}, name: 'Sprite', type: 'Sprite3D', children: [], properties: props };
 }
 
-/** Whether the sprite handed the mesh a different THREE.Material after the edit. */
-async function rebuilds(
+const programKeyOf = (mesh: THREE.Mesh) => (mesh.material as THREE.Material).customProgramCacheKey();
+
+/** Whether the edit moves the program key of the translated material, which three compiles a program for. */
+async function movesProgramKey(
   before: Partial<Sprite3DProperties>,
   after: Partial<Sprite3DProperties>
 ): Promise<boolean> {
@@ -83,50 +81,45 @@ async function rebuilds(
     </ResourceLoaderProvider>
   );
   const renderer = await ReactThreeTestRenderer.create(tree(before));
-  const first = findMesh(renderer.scene).material;
+  const mesh = findMesh(renderer.scene);
+  const keyBefore = programKeyOf(await untilTranslated(mesh));
   await renderer.update(tree(after));
-  return findMesh(renderer.scene).material !== first;
+  await settleLoads();
+  return programKeyOf(await untilTranslated(mesh)) !== keyBefore;
 }
 
 /** The default sprite is already blended; only the alpha-cut arms leave that pass. */
 const OPAQUE_CUT: Partial<Sprite3DProperties> = { alpha_cut: AlphaCutMode.DISCARD };
 
-describe('<Sprite3D> rebuilds its material when a baked program parameter moves', () => {
+describe('<Sprite3D> moves the program key when a baked program parameter moves', () => {
   it('transparent true → false forces the sprite into the opaque pass', async () => {
-    expect(await rebuilds({}, { transparent: false })).toBe(true);
+    expect(await movesProgramKey({}, { transparent: false })).toBe(true);
   });
 
-  it('double_sided false → true moves doubleSided/flipSided', async () => {
-    expect(await rebuilds({}, { double_sided: true })).toBe(true);
+  it('double_sided false → true draws the back face', async () => {
+    expect(await movesProgramKey({}, { double_sided: true })).toBe(true);
   });
 
-  it('alpha_cut DISCARD → HASH, which nothing in three re-derives for us', async () => {
-    // The isolating case: the sprite is opaque either side, so `alphaHash` is the only parameter
-    // that moves, and r187 `Material.js:135` is a plain field.
-    expect(await rebuilds(OPAQUE_CUT, { alpha_cut: AlphaCutMode.HASH })).toBe(true);
+  it('alpha_cut DISCARD → HASH, the one parameter that moves', async () => {
+    expect(await movesProgramKey(OPAQUE_CUT, { alpha_cut: AlphaCutMode.HASH })).toBe(true);
   });
 
   it('alpha_cut DISABLED → DISCARD leaves the blended pass', async () => {
-    // `scene_shader_forward_clustered.cpp:252` puts a scissored surface in the
-    // opaque list, so the `opaque` composite (r187 `WebGLPrograms.js:272`) moves.
-    expect(await rebuilds({}, OPAQUE_CUT)).toBe(true);
+    // `scene_shader_forward_clustered.cpp:252` puts a scissored surface in the opaque list.
+    expect(await movesProgramKey({}, OPAQUE_CUT)).toBe(true);
   });
 });
 
-describe('<Sprite3D> keeps the compiled material for a plain uniform', () => {
+describe('<Sprite3D> keeps the program key for a plain uniform', () => {
   it('transparency 0 → 0.5 is opacity alone', async () => {
-    // The blended pass is the shader's, not the colour's, so a fading sprite
-    // never crosses the `opaque` composite.
-    expect(await rebuilds({}, { transparency: 0.5 })).toBe(false);
+    expect(await movesProgramKey({}, { transparency: 0.5 })).toBe(false);
   });
 
   it('modulate RGB is the colour uniform', async () => {
-    expect(await rebuilds({}, { modulate: { r: 1, g: 0, b: 0, a: 1 } })).toBe(false);
+    expect(await movesProgramKey({}, { modulate: { r: 1, g: 0, b: 0, a: 1 } })).toBe(false);
   });
 
-  it('alpha_scissor_threshold 0 → 0.5: three bumps `version` itself', async () => {
-    // Only `alphaTest` moves here, and r187 `Material.js:495-503` bumps `version` on that zero crossing,
-    // which is why it is not in the key.
-    expect(await rebuilds({ ...OPAQUE_CUT, alpha_scissor_threshold: 0 }, OPAQUE_CUT)).toBe(false);
+  it('alpha_scissor_threshold 0 → 0.5 is a uniform value', async () => {
+    expect(await movesProgramKey({ ...OPAQUE_CUT, alpha_scissor_threshold: 0 }, OPAQUE_CUT)).toBe(false);
   });
 });

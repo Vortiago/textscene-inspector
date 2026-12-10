@@ -24,8 +24,6 @@ interface TemplateGroupRectProps {
   /** The texture of the group's buffer, which the composite reads as its screen texture. */
   buffer: THREE.Texture;
   place: { current: PlaceGroupRect };
-  /** Places the classic rect, which draws while a side's shader loads or is refused. */
-  fallback: { readonly current: PlaceGroupRect };
 }
 
 export function TemplateGroupRect({
@@ -35,7 +33,6 @@ export function TemplateGroupRect({
   plain,
   buffer,
   place,
-  fallback,
 }: TemplateGroupRectProps) {
   const compositeSide = useRef<THREE.Object3D>(null);
   const plainSide = useRef<THREE.Object3D>(null);
@@ -48,12 +45,11 @@ export function TemplateGroupRect({
         : [compositeSide.current!, compositeDraw.current];
       compositeSide.current!.visible = false;
       plainSide.current!.visible = false;
-      fallback.current(draw ? null : rect, isPlain);
       if (!draw || !rect) return;
       side.visible = true;
       draw.setCommands([groupRectCommand(rect, side)]);
     };
-  }, [place, fallback]);
+  }, [place]);
   const tag = useMemo(canvasGroupRectTag, []);
   const slot = (
     shader: ShaderText,
@@ -69,7 +65,6 @@ export function TemplateGroupRect({
       firstOrder={0}
       screenTexture={screenTexture}
       drawRef={drawRef}
-      fallback={null}
     />
   );
 

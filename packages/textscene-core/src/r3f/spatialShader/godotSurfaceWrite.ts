@@ -8,6 +8,7 @@ import { ARRAY_CUSTOM_COUNT } from '../../godot/rendering/meshArrayFormat.js';
 import { customArrayAttribute } from '../../shaders/template/surfaceAttributes.js';
 import { geometryPrimitive } from '../../resources/meshes/godotSurface.js';
 import { perObject } from '@textscene/utils/perObject';
+import { hasTopDownUv } from '../../resources/meshes/topDownUv.js';
 
 /**
  * Godot's attributes, written again when a held one changes, as a sprite's frame does. True when written.
@@ -17,7 +18,7 @@ export function withGodotSurface(geometry: THREE.BufferGeometry): boolean {
   if (!hasSourcesChanged(geometry)) return false;
   withGodotAttributes(geometry, geometryPrimitive(geometry));
   const uv = geometry.getAttribute('uv');
-  if (uv) geometry.setAttribute('uv_attrib', fromTopRow(uv));
+  if (uv) geometry.setAttribute('uv_attrib', hasTopDownUv(geometry) ? uv : fromTopRow(uv));
   // Stamped after the write, which turns the index: a stamp before it sees a change on the next draw.
   writtenSources.set(geometry, sourceStamp(geometry));
   return true;

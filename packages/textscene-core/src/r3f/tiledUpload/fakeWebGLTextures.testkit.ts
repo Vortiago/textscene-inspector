@@ -22,6 +22,8 @@ export function fakeWebGLTextures(): {
   storageOf(texture: THREE.Texture): FakeStorage | undefined;
   /** Every row written, across all storages. */
   rowsCopied(): number;
+  /** How many textures have storage now. */
+  allocated(): number;
 } {
   const cache = new WeakMap<THREE.Texture['source'], Map<string, FakeStorage>>();
   const bound = new Map<THREE.Texture, FakeStorage>();
@@ -72,5 +74,10 @@ export function fakeWebGLTextures(): {
     },
     generateMipmaps: () => {},
   };
-  return { renderer, storageOf: (texture) => bound.get(texture), rowsCopied: () => rowsCopied };
+  return {
+    renderer,
+    storageOf: (texture) => bound.get(texture),
+    rowsCopied: () => rowsCopied,
+    allocated: () => bound.size,
+  };
 }

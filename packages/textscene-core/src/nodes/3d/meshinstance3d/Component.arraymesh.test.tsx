@@ -15,7 +15,8 @@ import { godotSurfacesGeometry } from '../../../resources/meshes/godotSurface';
 import type { ArrayMeshResource } from '../../../resources/processors/createArrayMeshProcessor';
 import type { TscnExternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
-import { materialInstanceAs } from '../testing/reactThreeTestInstance';
+import { drawnMeshes, materialInstanceAs } from '../testing/reactThreeTestInstance';
+import { albedoHex, albedoRgb, uniformScalar } from '../testing/surfaceUniforms';
 import { headlightsSurface, wallQuadSurfaces } from '../../../resources/testing/arrayMeshSurfaces';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
 import { preloadResource } from '../../../resources/testing/preloadResource';
@@ -227,17 +228,15 @@ describe('<MeshInstance3D> external ArrayMesh (WI-1)', () => {
     );
     await settleLoads();
 
-    const materials = renderer.scene
-      .findAllByType('MeshStandardMaterial')
-      .map((m) => materialInstanceAs<THREE.MeshStandardMaterial>(m));
+    const materials = drawnMeshes(renderer.scene).map((mesh) => mesh.material as THREE.Material);
     expect(materials.length).toBeGreaterThan(0);
     // The sub_resource's own albedo, a near-black blue at roughness 0.6, not
     // the mid-grey 0.6/0.8/0.2 Godot binds for a surface with no material.
     for (const material of materials) {
-      const rgb = material.color.getRGB({ r: 0, g: 0, b: 0 } as THREE.Color, THREE.LinearSRGBColorSpace);
-      expect(rgb.b).toBeGreaterThan(rgb.r);
-      expect(rgb.b).toBeLessThan(0.1);
-      expect(material.roughness).toBeCloseTo(0.6, 5);
+      const [r, , b] = albedoRgb(material);
+      expect(b).toBeGreaterThan(r);
+      expect(b).toBeLessThan(0.1);
+      expect(uniformScalar(material, 'roughness')).toBeCloseTo(0.6, 5);
     }
   });
 
@@ -328,14 +327,14 @@ describe('<MeshInstance3D> ArrayMesh with its own surface materials', () => {
     }
 
     const mesh = renderer.scene.findAllByType('Mesh')[0]?.instance as THREE.Mesh;
-    const materials = mesh.material as THREE.MeshStandardMaterial[];
+    const materials = mesh.material as THREE.Material[];
     expect(materials).toHaveLength(2);
     // Straight off each sub-resource body: Color(1,0,0,1)/roughness 0.8 and
     // Color(0,0,1,1)/metallic 1.0. Both primaries survive sRGB→linear exactly.
-    expect(materials[0]!.color.getHex()).toBe(0xff0000);
-    expect(materials[0]!.roughness).toBe(0.8);
-    expect(materials[1]!.color.getHex()).toBe(0x0000ff);
-    expect(materials[1]!.metalness).toBe(1);
+    expect(albedoHex(materials[0]!)).toBe('ff0000');
+    expect(uniformScalar(materials[0]!, 'roughness')).toBeCloseTo(0.8, 5);
+    expect(albedoHex(materials[1]!)).toBe('0000ff');
+    expect(uniformScalar(materials[1]!, 'metallic')).toBe(1);
   });
 });
 
@@ -375,7 +374,7 @@ describe('<MeshInstance3D> external PrimitiveMesh', () => {
 
   it('resolves its material against the .tres’s own sub-resources', async () => {
     const mesh = await renderCrate({ [WALL_PATH]: CRATE_TRES });
-    expect((mesh.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0xff0000);
+    expect(albedoHex(mesh.material as THREE.Material)).toBe('ff0000');
   });
 
   it('draws the placeholder for a TextMesh with no readable font', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math';
@@ -19,6 +19,7 @@ import { NO_INSTANCE_VALUES } from '../../godot/scene/instanceShaderParameters';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
 import { sameCommandLayout, type CanvasShaderCommand } from './canvasCommands';
 import type { CanvasShaderDraw } from './canvasShaderDraw';
+import { DEFAULT_SHADER } from './defaultShaders';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { useCanvasShaderMaps } from './useCanvasShaderMaps';
 import type { CanvasItemTexture } from '../canvasItemTexture';
@@ -28,7 +29,7 @@ import { ScreenReader, useCanvasScreen, useScreenReader } from '../canvasBackBuf
 const loadCanvasShaderDraw = memoisedImport(() => import('./canvasShaderDraw'));
 
 const LOAD_FAILURE =
-  "[material] The previewer could not load its canvas shader translator, and draws Godot's default canvas shader. Reload to try again.";
+  '[material] The previewer could not load its canvas shader translator, and draws nothing. Reload to try again.';
 
 /** What an item draws through a canvas_item shader: its commands, and the texture they share. */
 export interface CanvasItemCommands {
@@ -51,23 +52,21 @@ interface CanvasShaderSlotProps extends CanvasItemCommands {
   screenTexture?: THREE.Texture;
   /** Receives the draw, for a caller that sets its commands each frame. */
   drawRef?: { current: CanvasShaderDraw | null };
-  /** What the item draws while the translator loads, and for a shader it refuses. */
-  fallback: ReactNode;
 }
 
-/** An item's own commands drawn through Godot's canvas template with a user's canvas_item shader. */
-export function CanvasShaderSlot({
-  shader,
-  commands,
-  texture,
-  canvasTexture,
-  sampler,
-  finalModulate,
-  firstOrder,
-  screenTexture,
-  drawRef,
-  fallback,
-}: CanvasShaderSlotProps) {
+// A refused shader draws Godot's default (`renderer_canvas_render_rd.cpp:2319-2323`), a loading one nothing.
+export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
+  const {
+    shader,
+    commands,
+    texture,
+    canvasTexture,
+    sampler,
+    finalModulate,
+    firstOrder,
+    screenTexture,
+    drawRef,
+  } = props;
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
   const translator = useShaderTranslator(loadCanvasShaderDraw, shader.code, LOAD_FAILURE);
@@ -93,7 +92,8 @@ export function CanvasShaderSlot({
     module!.warnOnTranslatorFault(shader, item);
     return () => module!.disposeCanvasShader(item);
   }, [module, shader, item]);
-  useShaderRefusalWarning(shader, compiled && 'refusal' in compiled ? compiled.refusal : null);
+  const refusal = compiled && 'refusal' in compiled ? compiled.refusal : null;
+  useShaderRefusalWarning(shader, refusal);
   // A buffer the caller binds is no copy of the canvas, so its draw plans none.
   const reader = useMemo(
     () =>
@@ -180,7 +180,8 @@ export function CanvasShaderSlot({
     invalidate();
   }, [module, item, shader.parameters, textures, invalidate]);
 
-  if (!draw) return <>{fallback}</>;
+  if (refusal && shader !== DEFAULT_SHADER) return <CanvasShaderSlot {...props} shader={DEFAULT_SHADER} />;
+  if (!draw) return null;
   return (
     <>
       <primitive object={draw.object} />

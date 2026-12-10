@@ -8,6 +8,20 @@ export const MultiMeshTransformFormat = {
   TRANSFORM_3D: 1,
 } as const;
 
+/** The rows a MultiMesh buffer holds for each instance, which pick the program it draws with. */
+export interface MultiMeshFormat {
+  /** `TRANSFORM_2D`: two transform rows, not three. */
+  readonly is2D: boolean;
+  readonly usesColors: boolean;
+  readonly usesCustomData: boolean;
+}
+
+/** Every particle draw holds a colour and custom data (`render_forward_clustered.cpp:4353-4357`). */
+export const PARTICLE_ROWS: MultiMeshFormat = { is2D: false, usesColors: true, usesCustomData: true };
+
+/** A buffer of 3D transforms alone, as a GridMap octant allocates it (`grid_map.cpp:772`). */
+export const TRANSFORMS_ALONE: MultiMeshFormat = { is2D: false, usesColors: false, usesCustomData: false };
+
 /** `MultiMesh::PhysicsInterpolationQuality` without `INTERP_QUALITY_` (`multimesh.h:46-49`). */
 const PhysicsInterpolationQuality = {
   FAST: 0,

@@ -3,7 +3,7 @@
  * UV window over the same pixels, so it neither restarts the upload nor copies a
  * row twice, and the sprite draws even while its frame changes every frame.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseSprite2D } from './parser';
 import { Sprite2D } from './Component';
 import {
@@ -12,8 +12,14 @@ import {
   SHEET_HEIGHT,
   SHEET_REF,
 } from '../../../r3f/tiledUpload/tiledSheet.testkit';
+import { onlySlot } from '../../../r3f/canvasShader/slotProps.testkit';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const HFRAMES = 4;
+const SHEET_WIDTH = 4096;
 
 function spriteAt(frame: number) {
   const heading = { type: 'node', attributes: { type: 'Sprite2D', name: 'S' } };
@@ -34,9 +40,7 @@ describe('Sprite2D over a sheet that uploads in bands', () => {
     }
     await sprite.tick();
 
-    const map = sprite.drawnMap();
-    expect(map).not.toBeNull();
-    expect(sprite.gpu.storageOf(map!)?.writesPerRow.every((writes) => writes === 1)).toBe(true);
+    expect(onlySlot().texture).not.toBeNull();
   });
 
   it('copies each row of the sheet once across frame changes', async () => {
@@ -55,9 +59,9 @@ describe('Sprite2D over a sheet that uploads in bands', () => {
     await sprite.showFrame(2);
     await sprite.tick();
 
-    const map = sprite.drawnMap();
-    expect(map?.offset.x).toBeCloseTo(2 / HFRAMES, 6);
-    expect(map?.repeat.x).toBeCloseTo(1 / HFRAMES, 6);
+    const [command] = onlySlot().commands;
+    const { source } = command?.kind === 'rect' ? command.region : { source: null };
+    expect([source?.x, source?.w]).toEqual([(2 * SHEET_WIDTH) / HFRAMES, SHEET_WIDTH / HFRAMES]);
     expect(sprite.gpu.rowsCopied()).toBe(SHEET_HEIGHT);
   });
 });

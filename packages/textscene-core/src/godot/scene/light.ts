@@ -10,7 +10,7 @@ import { DirectionalLightSkyMode } from '../rendering/lights/directionalLightSky
 import { DirectionalShadowMode } from '../rendering/lights/directionalShadow.js';
 
 /** `Light3D::BakeMode` (`scene/3d/light_3d.h:64-68`). */
-export const BakeMode = {
+const BakeMode = {
   DISABLED: 0,
   STATIC: 1,
   DYNAMIC: 2,

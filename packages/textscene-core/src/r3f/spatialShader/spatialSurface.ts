@@ -1,3 +1,5 @@
+import { instanceFadeOf } from '../materials/instanceFade';
+import { multiMeshRowsOf } from '../materials/multiMeshRows.js';
 import * as THREE from 'three';
 import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
 import { sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
@@ -30,7 +32,7 @@ import { warnOnce } from '../../utils/warnOnce.js';
 import type { Writable } from '../../utils/writable.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
-import { renderedEnvironmentFog } from '../fog/fogFrame.js';
+import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
 import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
 import { scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.js';
 import {
@@ -67,6 +69,7 @@ import { drawnGiOf } from '../lightmap/drawnGi.js';
 import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
+export { boundSamplerTextures } from '../../shaders/uniforms/samplerUniform.js';
 export { surfaceShaderOf } from './surfaceShader.js';
 export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms.js';
 export { globalParametersOf } from '../../shaders/uniforms/projectGlobals.js';
@@ -113,6 +116,8 @@ export function spatialSurfaceOf(
     ...options,
     file: shader.file,
     instanceLayers: visualLayersOf,
+    instanceFade: instanceFadeOf,
+    multiMeshRows: drawnRowsOf,
     instanceGi: ({ scene, material }) => drawnGiOf(scene, material)?.gi ?? NO_GI,
     storedDepthRead: decideStoredDepthRead(gl),
   });
@@ -150,10 +155,19 @@ export function spatialSurfaceOf(
   return compile;
 }
 
+/**
+ * The MultiMesh rows `object` draws: an emulated point draws its host's instances.
+ * @perFrame
+ */
+function drawnRowsOf(object: THREE.Object3D): Uint32Array | null {
+  return multiMeshRowsOf(isEmulatedPoints(object) ? object.parent! : object);
+}
+
 /** @perFrame */
 function specialiseSurface(state: SurfaceDrawState): void {
   specialiseSpatial(state.spatial, {
     fog: renderedEnvironmentFog(),
+    volumetricFog: renderedVolumetricFog(),
     drawsDirectionalSoftShadows: state.drawsSoftShadows,
     directionalLights: renderedSuns(),
     sky: sceneSkyLight(),
@@ -246,6 +260,7 @@ function sceneOf(
     hasEnvironment: hasEnvironmentOn(scene),
     emissiveExposure: EMISSION_EXPOSURE[0]!,
     fog: renderedEnvironmentFog(),
+    volumetricFog: renderedVolumetricFog(),
     directionalLights,
     positionalLights,
     roughnessLimiter,

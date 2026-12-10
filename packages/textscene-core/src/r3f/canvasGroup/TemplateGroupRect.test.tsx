@@ -16,10 +16,9 @@ const PLAIN = {
 const RECT = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(8, 4, 0));
 
 describe('TemplateGroupRect', () => {
-  it('places the classic rect while its shader has no draw', async () => {
+  it('shows no rect while its shader has no draw', async () => {
     const place = { current: (() => {}) as PlaceGroupRect };
-    const fallback = { current: vi.fn<PlaceGroupRect>() };
-    await ReactThreeTestRenderer.create(
+    const renderer = await ReactThreeTestRenderer.create(
       <TemplateGroupRect
         finalModulate={{ r: 1, g: 1, b: 1, a: 1 }}
         sampler={{ filter: 0, repeat: 0 }}
@@ -27,12 +26,11 @@ describe('TemplateGroupRect', () => {
         plain={PLAIN}
         buffer={new THREE.Texture()}
         place={place}
-        fallback={fallback}
       />
     );
 
     place.current(RECT, false);
 
-    expect(fallback.current).toHaveBeenCalledWith(RECT, false);
+    expect(renderer.scene.children.map((side) => side.instance.visible)).toEqual([false, false]);
   });
 });

@@ -6,10 +6,13 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types';
+import type { MaterialRanks } from '../resources/materials/material/materialUseOrder';
 
 export interface SceneResources {
   internalResources: readonly TscnInternalResource[];
   externalResources: readonly TscnExternalResource[];
+  /** The ranks of the materials of the scene's own nodes. Absent for a scene the walk does not cover. */
+  materialRanks?: ReadonlyMap<string, MaterialRanks>;
 }
 
 /** No resources: the pools of a scene with none, or of a level that has not resolved. */
@@ -28,6 +31,8 @@ export function useSceneResources(): SceneResources {
 export interface SceneResourcesProviderProps {
   internalResources?: readonly TscnInternalResource[];
   externalResources?: readonly TscnExternalResource[];
+  /** Not inherited: the ids of an instanced scene name other resources. */
+  materialRanks?: ReadonlyMap<string, MaterialRanks>;
   children: ReactNode;
 }
 
@@ -41,6 +46,7 @@ const NO_EXTERNAL: readonly TscnExternalResource[] = [];
 export function SceneResourcesProvider({
   internalResources = NO_INTERNAL,
   externalResources = NO_EXTERNAL,
+  materialRanks,
   children,
 }: SceneResourcesProviderProps) {
   // This scene's own id shadows the parent's. A merged sub-scene (ADR-0013) re-dispatches under
@@ -52,8 +58,9 @@ export function SceneResourcesProvider({
     () => ({
       internalResources: [...internalResources, ...parent.internalResources],
       externalResources: [...parent.externalResources, ...externalResources],
+      materialRanks,
     }),
-    [internalResources, externalResources, parent]
+    [internalResources, externalResources, materialRanks, parent]
   );
   return <SceneResourcesContext.Provider value={value}>{children}</SceneResourcesContext.Provider>;
 }

@@ -16,7 +16,7 @@ import {
   type ImageImport,
 } from './textureProcessing';
 import { readImagePixels } from './imagePixels';
-import { sourceColorSpace } from '../../textures/sourceColorSpace';
+import { sourceColorSpace } from '../../textures/sourceColorSpace.testkit';
 import type { ImageSourceFormat } from '../../../godot/import/imageSourceFormat';
 import {
   DEFAULT_TEXTURE_IMPORT,

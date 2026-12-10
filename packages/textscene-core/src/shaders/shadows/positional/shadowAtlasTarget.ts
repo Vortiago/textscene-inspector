@@ -9,15 +9,8 @@ import {
   POSITIONAL_SHADOW_ATLAS_DEPTH_BITS,
   type PositionalShadowSlot,
 } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
-import { atlasTargetOf, createShadowAtlas } from '../filter/atlasTarget.js';
-import { installedUniformValue } from '../../uniforms/litUniform.js';
+import { createShadowAtlas } from '../filter/atlasTarget.js';
 import type { LightShadowInternals } from '../sharedAtlasShadow.js';
-
-/** The uniform every lit material samples the atlas through. */
-export const POSITIONAL_SHADOW_ATLAS_UNIFORM = 'positionalShadowAtlas';
-
-/** The uniform every lit material reads the atlas's raw depth through, from its colour. */
-export const POSITIONAL_SHADOW_ATLAS_COLOUR_UNIFORM = 'positionalShadowAtlasColour';
 
 /** The 16-bit depth Godot's atlas stores, in three's type for it. */
 const DEPTH_TYPE =
@@ -40,12 +33,8 @@ function createAtlas(size: number): THREE.WebGLRenderTarget {
 /** The atlas's side while no viewport holds it: lit programs sample it with no slot drawn. */
 const UNHELD_SIZE = 1;
 
-/**
- * The atlas an earlier evaluation of this module gave the lit materials, as after a dev server reloads
- * it. Every program compiled since samples that atlas, so this evaluation draws into it too.
- */
-const atlas =
-  atlasTargetOf(installedUniformValue(POSITIONAL_SHADOW_ATLAS_UNIFORM)) ?? createAtlas(UNHELD_SIZE);
+/** The one atlas every shadow draws into. */
+const atlas = createAtlas(UNHELD_SIZE);
 
 /** Each holder's atlas side. Written only by the hold and the release below. */
 const holders = new Map<object, number>();

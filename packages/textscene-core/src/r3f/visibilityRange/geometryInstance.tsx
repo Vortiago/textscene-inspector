@@ -27,7 +27,7 @@ import { rangedShadowCastingEffects, type ShadowCastingEffects } from '../shadow
 import { FadedSurfacesContext } from '../materials/swappedMaterials';
 import { nodeMaterial } from '../materials/materialReference';
 import type { ScopedReference } from '../../resources/reading';
-import { useSceneResources } from '../SceneResourcesContext';
+import { useSceneResources, type SceneResources } from '../SceneResourcesContext';
 import type { DrawnInstance } from '../surfaceDrawHooks';
 import { instanceLightmap, NO_INSTANCE_LIGHTMAP, type InstanceLightmap } from '../lightmap/instanceLightmap';
 import { lightmapsOf, type LightmapAssignment } from '../lightmap/sceneLightmaps';
@@ -96,49 +96,78 @@ export function withGeometryInstance(Drawer: NodeComponent): NodeComponent {
       instance.hasBase = hasGeometryBase(node.type, node.rawProperties, parentType);
     });
     useLayoutEffect(() => registerVisibilityInstance(scene, instance), [scene, instance]);
-    const invalidate = useThree((state) => state.invalidate);
-    useLayoutEffect(
-      () => (properties.usesDynamicGi ? lightmapsOf(scene).captures.add(instance, invalidate) : undefined),
-      [scene, instance, properties.usesDynamicGi, invalidate]
-    );
-
-    const shadow = useMemo(
-      () => rangedShadowCastingEffects(properties.castShadow, instance),
-      [properties.castShadow, instance]
-    );
     const pools = useSceneResources();
-    const override = useMemo(
-      () => nodeMaterial(properties.materialOverride, pools),
-      [properties.materialOverride, pools]
-    );
-    const overlay = useMemo(
-      () => nodeMaterial(properties.materialOverlay, pools),
-      [properties.materialOverlay, pools]
-    );
-    const { layers } = properties;
     const bakedMeshIndex = useContext(BakedMeshIndexContext);
-    const lightmap = useMemo(
-      () => instanceLightmap(scene, path, bakedMeshIndex),
-      [scene, path, bakedMeshIndex]
-    );
-    const instanceUniforms = useNodeInstanceValues(properties.instanceShaderParameters ?? NO_INSTANCE_VALUES);
-    const scope = useMemo(
-      () => ({ shadow, override, overlay, layers, instance, lightmap, instanceUniforms }),
-      [instance, shadow, override, overlay, layers, lightmap, instanceUniforms]
-    );
+    const scope = useInstanceScope({ instance, properties, path, resources: pools, bakedMeshIndex });
     // The nodes it renders as children take their own scope, or none.
     return (
-      <GeometryInstanceContext.Provider value={scope}>
-        <FadedSurfacesContext.Provider value={instance}>
-          <Drawer node={node}>
-            {children == null ? children : <OutsideInstance>{children}</OutsideInstance>}
-          </Drawer>
-        </FadedSurfacesContext.Provider>
-      </GeometryInstanceContext.Provider>
+      <InstanceScope scope={scope}>
+        <Drawer node={node}>
+          {children == null ? children : <OutsideInstance>{children}</OutsideInstance>}
+        </Drawer>
+      </InstanceScope>
     );
   }
   GeometryInstanceComponent.displayName = `withGeometryInstance(${Drawer.displayName ?? Drawer.name})`;
   return GeometryInstanceComponent;
+}
+
+/** What `useInstanceScope` reads of one GeometryInstance3D. */
+interface InstanceScopeSource {
+  instance: CulledInstance;
+  properties: GeometryInstance3DProperties;
+  /** The node's path, which a LightmapGI names it by. Null for one no lightmap fits. */
+  path: string | null;
+  /** The tables the node's material properties resolve in. */
+  resources: SceneResources;
+  bakedMeshIndex?: number;
+}
+
+/** What a GeometryInstance3D hands each draw of its instance, with its dynamic GI capture. */
+export function useInstanceScope({
+  instance,
+  properties,
+  path,
+  resources,
+  bakedMeshIndex = LIGHTMAP_NODE_ITSELF,
+}: InstanceScopeSource): GeometryInstanceScope {
+  const scene = useThree((state) => state.scene);
+  const invalidate = useThree((state) => state.invalidate);
+  useLayoutEffect(
+    () => (properties.usesDynamicGi ? lightmapsOf(scene).captures.add(instance, invalidate) : undefined),
+    [scene, instance, properties.usesDynamicGi, invalidate]
+  );
+  const shadow = useMemo(
+    () => rangedShadowCastingEffects(properties.castShadow, instance),
+    [properties.castShadow, instance]
+  );
+  const override = useMemo(
+    () => nodeMaterial(properties.materialOverride, resources),
+    [properties.materialOverride, resources]
+  );
+  const overlay = useMemo(
+    () => nodeMaterial(properties.materialOverlay, resources),
+    [properties.materialOverlay, resources]
+  );
+  const { layers } = properties;
+  const lightmap = useMemo(
+    () => instanceLightmap(scene, path, bakedMeshIndex),
+    [scene, path, bakedMeshIndex]
+  );
+  const instanceUniforms = useNodeInstanceValues(properties.instanceShaderParameters ?? NO_INSTANCE_VALUES);
+  return useMemo(
+    () => ({ shadow, override, overlay, layers, instance, lightmap, instanceUniforms }),
+    [instance, shadow, override, overlay, layers, lightmap, instanceUniforms]
+  );
+}
+
+/** Hands `scope` to the draws below, which its instance's fade sets. */
+export function InstanceScope({ scope, children }: { scope: GeometryInstanceScope; children: ReactNode }) {
+  return (
+    <GeometryInstanceContext.Provider value={scope}>
+      <FadedSurfacesContext.Provider value={scope.instance}>{children}</FadedSurfacesContext.Provider>
+    </GeometryInstanceContext.Provider>
+  );
 }
 
 /** The nodes a drawer renders as its children, outside its instance's scope and fade. */

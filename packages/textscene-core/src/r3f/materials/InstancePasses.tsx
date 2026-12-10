@@ -9,12 +9,11 @@ import { useEffect, useLayoutEffect, useMemo, type ReactNode, type RefObject } f
 import type * as THREE from 'three';
 import { useInstanceDraw } from '../visibilityRange/geometryInstance';
 import type { ScopedReference } from '../../resources/reading';
-import { NextPassChain } from './nextPass';
+import { drawnElementOf, NextPassChain } from './nextPass';
 import { ExtraDrawSiteContext } from './extraDraw';
 import { orderByPass } from './passOrder';
 import { SurfaceMaterialSlots, overriddenSources } from './SurfaceMaterialSlots';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
-import { listedSlot } from '../meshes/sharedInstances';
 
 /** The draw a leaf mounts the passes in, which every extra draw copies. */
 interface BaseDraw {
@@ -91,8 +90,7 @@ export function InstancePasses(props: InstancePassesProps) {
         <SurfaceMaterialSlots
           sources={sources}
           surfaceIndices={surfaceIndices}
-          {...listedSlot(primitive, 'mesh')}
-          drawnOn={skeleton ? 'skinned mesh' : 'mesh'}
+          skinned={drawnElementOf(primitive, skeleton).Drawn === 'skinnedMesh'}
         />
       )}
       <NextPassChain

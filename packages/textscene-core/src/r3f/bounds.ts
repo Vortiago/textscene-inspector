@@ -89,6 +89,7 @@ const GEOMETRY_BOX_KEY = 'godotGeometryBox';
 /**
  * Whether `object` draws instances: its box unions every one, unposed, so a GridMap frames all its tiles.
  * @canonical Whether an object draws instances, for its bounds
+ * @perFrame
  */
 export function drawsInstances(object: THREE.Object3D): boolean {
   const bearing = object as BoundsBearing;

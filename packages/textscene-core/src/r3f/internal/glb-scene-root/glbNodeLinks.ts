@@ -24,6 +24,8 @@ export interface GlbNodeLink {
   entry: GlbObjectEntry;
   properties: GeometryInstance3DProperties;
   place: Omit<NodePlace, 'order'>;
+  /** The override node that gives the node its data, if any. */
+  override: LiveNode | undefined;
 }
 
 /**
@@ -70,7 +72,7 @@ export function glbNodeLinks(
         ? inherited
         : visibilityParentOf(path, properties.visibility_parent, inherited, uniquePaths);
     passedOn.set(entry.relPath, parentPath);
-    return { entry, properties, place: { path, parentPath } };
+    return { entry, properties, place: { path, parentPath }, override };
   });
 }
 

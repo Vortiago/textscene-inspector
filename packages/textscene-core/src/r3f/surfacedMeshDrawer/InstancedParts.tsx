@@ -1,14 +1,7 @@
-/**
- * A mesh at every instance of a buffer: each part one instanced draw, an InstancedMesh, a
- * THREE.Points or a THREE.LineSegments, with one more instanced draw for each `next_pass` link and for the overlay. Every
- * draw of a part reads one instanced geometry, so one write places them all.
- */
-
 import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { geometryPrimitive } from '../../resources/meshes/godotSurface';
 import { drawnTag } from '../meshes/meshContent';
-import { perObject } from '@textscene/utils/perObject';
 import { boxlessUserData } from '../bounds';
 import { extraDrawProps } from '../materials/extraDraw';
 import type { ScopedReference } from '../../resources/reading';
@@ -17,12 +10,7 @@ import { orderByPass } from '../materials/passOrder';
 import { SurfaceMaterialSlot } from '../materials/SurfaceMaterialSlot';
 import { SurfaceMaterialSlots, overriddenSources } from '../materials/SurfaceMaterialSlots';
 import { useOneSurfaceStartingMaterial } from '../materials/useOneSurfaceStartingMaterial';
-import {
-  instanceMatrices,
-  listedSlotOf,
-  raycastInstanced,
-  useSharedInstances,
-} from '../meshes/sharedInstances';
+import { raycastInstanced, useSharedInstances } from '../meshes/sharedInstances';
 import { drawHookProps, type ShadowCastingEffects } from '../shadowCasting';
 import {
   useInstanceDrawOr,
@@ -32,6 +20,8 @@ import {
 import { drawnUserData } from '../instanceUniforms/drawnUserData';
 import type { InstancesBounds, MeshInstances } from './meshInstances';
 import type { MeshPart } from './SurfacedMeshDrawer';
+import { setMultiMeshRows } from '../materials/multiMeshRows';
+import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 
 interface InstancedPartsProps {
   parts: readonly MeshPart[];
@@ -55,23 +45,26 @@ interface PartAtInstances {
   /** Null for instances that three culls none of. */
   bounds: InstancesBounds | null;
   userData: object;
-  particles: MeshInstances['particles'];
+  multiMesh: MultiMeshFormat;
 }
 
 function InstancedPart({ part, instances, owner }: { part: MeshPart } & Omit<InstancedPartsProps, 'parts'>) {
   const { override, overlay, shadow, layers } = useInstanceDrawOr(owner);
-  const { count, geometryOver, particles } = instances;
+  const { count, geometryOver, multiMesh } = instances;
   const source = part.geometry;
   const geometry = useMemo(() => geometryOver(source, count), [geometryOver, source, count]);
   useSharedInstances(geometry, source);
-  useLayoutEffect(() => instances.write(geometry), [instances, geometry]);
+  useLayoutEffect(() => {
+    instances.write(geometry);
+    setMultiMeshRows(geometry, instances.multiMesh.rows());
+  }, [instances, geometry]);
   const instanceUniforms = useInstanceUniformsOrNull();
   const { boundsOver } = instances;
   const bounds = useMemo(() => boundsOver(source), [boundsOver, source]);
   const placed = useMemo<PartAtInstances>(() => {
     const userData = { ...drawnUserData(layers, instanceUniforms), ...(bounds ? null : boxlessUserData()) };
-    return { geometry, bounds, userData, particles };
-  }, [geometry, bounds, layers, instanceUniforms, particles]);
+    return { geometry, bounds, userData, multiMesh: multiMesh.format };
+  }, [geometry, bounds, layers, instanceUniforms, multiMesh]);
 
   const sources = overriddenSources(part.materials, override);
   const primitive = geometryPrimitive(source);
@@ -110,22 +103,14 @@ function OwnInstancedDraw({
   surfaceIndices?: readonly number[];
   shadow: ShadowCastingEffects;
 }) {
-  const { geometry, particles } = placed;
-  // Points and line segments test the source positions alone, so each instance is picked by itself.
-  const raycast = geometryPrimitive(geometry) === 'triangles' ? undefined : raycastInstanced;
+  const { multiMesh } = placed;
   return (
     <InstancedDraw
       placed={placed}
       surfaceCount={sources.length}
-      settings={{ ...drawHookProps(shadow), raycast }}
+      settings={{ ...drawHookProps(shadow), raycast: raycastInstanced }}
     >
-      <SurfaceMaterialSlots
-        sources={sources}
-        surfaceIndices={surfaceIndices}
-        {...listedSlotOf(geometry)}
-        particles={particles}
-        drawnOn="MultiMesh or GridMap"
-      />
+      <SurfaceMaterialSlots sources={sources} surfaceIndices={surfaceIndices} multiMesh={multiMesh} />
     </InstancedDraw>
   );
 }
@@ -143,13 +128,7 @@ function ExtraInstancedDraw({ spec, placed }: { spec: ChainDrawSpec; placed: Par
       onMount={orderByPass}
       settings={{ ...extraDrawProps(spec.ordinal), onBeforeRender, onAfterRender }}
     >
-      <SurfaceMaterialSlot
-        source={spec.source}
-        attach={spec.attach}
-        {...listedSlotOf(placed.geometry)}
-        particles={placed.particles}
-        drawnOn="next pass"
-      />
+      <SurfaceMaterialSlot source={spec.source} attach={spec.attach} multiMesh={placed.multiMesh} />
     </InstancedDraw>
   );
 }
@@ -160,10 +139,7 @@ function ExtraInstancedDraw({ spec, placed }: { spec: ChainDrawSpec; placed: Par
  */
 type InstancedDrawSettings = Partial<ReturnType<typeof drawHookProps> & ReturnType<typeof extraDrawProps>>;
 
-/**
- * One instanced draw of a part: an InstancedMesh, or a `THREE.Points` or `THREE.LineSegments` for a part that draws them.
- * Each setting is a named prop, so the element spreads nothing that could hold a material slot.
- */
+/** Each setting is a named prop, so the element spreads nothing that could hold a material slot. */
 function InstancedDraw({
   placed,
   surfaceCount,
@@ -181,33 +157,11 @@ function InstancedDraw({
   const { geometry, bounds, userData } = placed;
   const startingMaterial = useOneSurfaceStartingMaterial(surfaceCount);
   const mounted = useMemo(() => mountsAtInstances(placed, onMount), [placed, onMount]);
-  const primitive = geometryPrimitive(geometry);
-  if (primitive !== 'triangles') {
-    const Drawn = drawnTag(primitive);
-    return (
-      <Drawn
-        ref={mounted}
-        args={[geometry, startingMaterial]}
-        frustumCulled={bounds !== null}
-        renderOrder={settings.renderOrder}
-        raycast={settings.raycast}
-        castShadow={settings.castShadow}
-        receiveShadow={settings.receiveShadow}
-        onBeforeRender={settings.onBeforeRender}
-        onAfterRender={settings.onAfterRender}
-        onBeforeShadow={settings.onBeforeShadow}
-        onAfterShadow={settings.onAfterShadow}
-        userData={userData}
-      >
-        {children}
-      </Drawn>
-    );
-  }
+  const Drawn = drawnTag(geometryPrimitive(geometry));
   return (
-    <instancedMesh
+    <Drawn
       ref={mounted}
-      args={[geometry, startingMaterial, NO_OWN_MATRICES]}
-      count={geometry.instanceCount}
+      args={[geometry, startingMaterial]}
       frustumCulled={bounds !== null}
       renderOrder={settings.renderOrder}
       raycast={settings.raycast}
@@ -220,43 +174,18 @@ function InstancedDraw({
       userData={userData}
     >
       {children}
-    </instancedMesh>
+    </Drawn>
   );
 }
 
-/**
- * The size of the matrix buffer an InstancedMesh builds for itself. The draw reads the geometry's
- * matrices, so its own buffer holds nothing, and a new geometry rebuilds the draw for a new count.
- */
-const NO_OWN_MATRICES = 0;
+// Not an InstancedMesh: three's instance node bakes the count into the code (r187 `InstanceNode.js`).
+type InstancedObject = THREE.Mesh | THREE.Points | THREE.LineSegments;
 
-type InstancedObject = THREE.InstancedMesh | THREE.Points | THREE.LineSegments;
-
-/**
- * The matrices each InstancedMesh built for itself, read on its first mount. r3f runs a ref more
- * than once on a rebuilt object, and a later run would read the shared matrices as the mesh's own.
- */
-const ownMatricesOf = perObject((mesh: THREE.InstancedMesh) => mesh.instanceMatrix);
-
-/**
- * The `ref` of one draw of a part. The draw takes the bounds of every instance, which typed props
- * do not hold, and an InstancedMesh reads the geometry's instance matrices. The mesh gets its own
- * matrices back before r3f disposes it: three frees the matrices of a disposed InstancedMesh
- * (r187 `WebGLObjects.js:78`), which the part's other draws read.
- */
-function mountsAtInstances(
-  { geometry, bounds }: PartAtInstances,
-  onMount?: (object: InstancedObject) => void
-) {
+/** The bounds of every instance go on the object: typed props do not hold them. */
+function mountsAtInstances({ bounds }: PartAtInstances, onMount?: (object: InstancedObject) => void) {
   return (object: InstancedObject | null) => {
-    if (!object) return undefined;
+    if (!object) return;
     onMount?.(object);
     if (bounds) Object.assign(object, bounds);
-    if (!('instanceMatrix' in object)) return undefined;
-    const own = ownMatricesOf(object);
-    object.instanceMatrix = instanceMatrices(geometry);
-    return () => {
-      object.instanceMatrix = own;
-    };
   };
 }

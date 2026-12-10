@@ -2,7 +2,7 @@
  * Node properties, each pinned to its expected value on the THREE primitive.
  * Co-located rather than per node, so the set reads as one block.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
@@ -16,11 +16,17 @@ import { labelProperties } from '../../nodes/3d/label3d/testing/labelProperties'
 import { inlineTwoSurfaceMesh } from '../../nodes/3d/meshinstance3d/testing/twoSurfaceMesh';
 import { depthSideOf, drawsColour } from '../testing/threePasses';
 import { subResource } from '../../testing/subResource';
+import { BoundNodeMaterial } from '../../shaders/uniforms/boundMaterial';
+import { albedoHex } from '../../nodes/3d/testing/surfaceUniforms';
+import { sampledTextures, untilTranslated } from '../../nodes/3d/testing/translatedMaterial';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../../nodes/3d/geometryinstance3d/types';
 import '../../nodes/3d/meshinstance3d/index.r3f';
 import '../../nodes/3d/label3d/index.r3f';
 import { registeredComponent } from '../testing/registeredComponent';
 import { BillboardMode } from '../../godot/rendering/materials/billboardMode';
+
+/** An edge no default sampler texture has, so a bound texture of it is the ao_texture. */
+const AO_SIZE = 3;
 
 const MeshInstance3D = registeredComponent('MeshInstance3D');
 const Label3D = registeredComponent('Label3D');
@@ -115,9 +121,9 @@ describe('WI-R3F-19 parity-audit Tier-1 fixes', () => {
     expect(drawsColour(mesh)).toBe(false);
   });
 
-  it('audit slot 38a — ao_texture loaded → material.aoMap is a THREE.Texture', async () => {
+  it('audit slot 38a — ao_texture loaded → the translated material samples the texture', async () => {
     const fake = createFakeResourceLoader();
-    const aoTex = new THREE.Texture();
+    const aoTex = new THREE.DataTexture(new Uint8Array(AO_SIZE * AO_SIZE * 4), AO_SIZE, AO_SIZE);
     const AO_PATH = 'res://textures/ao.png';
     fake.textures.seed(AO_PATH, aoTex);
 
@@ -140,9 +146,12 @@ describe('WI-R3F-19 parity-audit Tier-1 fixes', () => {
         </SceneResourcesProvider>
       </ResourceLoaderProvider>
     );
-    const mat = (renderer.scene.findByType('Mesh').instance as THREE.Mesh)
-      .material as THREE.MeshStandardMaterial;
-    expect(mat.aoMap).toBeInstanceOf(THREE.Texture);
+    const mesh = await untilTranslated(renderer.scene.findByType('Mesh').instance as THREE.Mesh);
+    await vi.waitFor(() =>
+      expect(
+        sampledTextures(mesh.material as THREE.Material).map((t) => (t.image as { width: number }).width)
+      ).toContain(AO_SIZE)
+    );
   });
 
   it('audit slot 60 — PlaneMesh flip_faces=true → normals face down, positions stay (primitive_meshes.cpp:76-98)', async () => {
@@ -232,13 +241,10 @@ describe('WI-R3F-19 parity-audit Tier-1 fixes', () => {
     // slot 1 (mesh_instance_3d.cpp:68) and slot 0 draws all six groups. three
     // skips a group whose `material[materialIndex]` is undefined.
     const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
-    const materials = mesh.material as THREE.MeshStandardMaterial[];
-    expect(Array.isArray(materials)).toBe(true);
-    expect(materials).toHaveLength(2);
-    expect(materials[0]!.color.r).toBe(1);
-    expect(materials[0]!.color.g).toBe(0);
-    expect(materials[1]!.color.r).toBe(0);
-    expect(materials[1]!.color.g).toBe(1);
+    await vi.waitFor(() =>
+      expect((mesh.material as THREE.Material[]).every((m) => m instanceof BoundNodeMaterial)).toBe(true)
+    );
+    expect((mesh.material as THREE.Material[]).map(albedoHex)).toEqual(['ff0000', '00ff00']);
   });
 
   it('audit slot 93a — Label3D billboard=ENABLED → group.userData.billboardMode set + useFrame copies camera.quaternion', async () => {

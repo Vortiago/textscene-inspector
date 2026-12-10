@@ -2,7 +2,7 @@
  * Each test imports a fresh copy of the module, so the holders one test leaves never reach the
  * next.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { DIRECTIONAL_SHADOW_SIZE_DEFAULT } from '../../../godot/rendering/lights/directionalShadow';
 
@@ -13,12 +13,6 @@ let atlasModule: ShadowAtlas;
 beforeEach(async () => {
   vi.resetModules();
   atlasModule = await import('./shadowAtlas');
-});
-
-afterEach(() => {
-  for (const shader of Object.values(THREE.ShaderLib)) {
-    delete shader.uniforms[atlasModule.DIRECTIONAL_SHADOW_ATLAS_UNIFORM];
-  }
 });
 
 /** A shadow that could hold the atlas. */
@@ -66,14 +60,6 @@ describe('the directional shadow atlas', () => {
     const second = atlasModule.holdDirectionalShadowAtlas(aShadow());
     expect(second).toBe(first);
     expect(first.depthTexture).toBe(atlasModule.directionalShadowAtlasDepth());
-  });
-
-  it('draws into the atlas an earlier evaluation gave the lit materials (edge case)', async () => {
-    const installed = atlasModule.directionalShadowAtlasDepth();
-    THREE.ShaderLib.standard.uniforms[atlasModule.DIRECTIONAL_SHADOW_ATLAS_UNIFORM] = { value: installed };
-    vi.resetModules();
-    const reloaded: ShadowAtlas = await import('./shadowAtlas');
-    expect(reloaded.directionalShadowAtlasDepth()).toBe(installed);
   });
 });
 

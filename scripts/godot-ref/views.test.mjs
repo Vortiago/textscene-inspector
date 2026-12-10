@@ -114,7 +114,7 @@ describe('diffViews', () => {
   });
 
   it('opens the fresh-frame checks with the rendering forms the still views use', async () => {
-    const forms = { litSurface: 'nodes', canvasItem: 'translated', storedDepthRead: 'fetched' };
+    const forms = { storedDepthRead: 'fetched' };
     let asked = null;
     await diffStubbed({
       forms,

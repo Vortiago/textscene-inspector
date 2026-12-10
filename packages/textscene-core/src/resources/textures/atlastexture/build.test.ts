@@ -7,7 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { rasterizeAtlasTexture } from './build';
-import { recordGodotFormat, sourceColorSpace } from '../sourceColorSpace';
+import { recordGodotFormat } from '../sourceColorSpace';
+import { sourceColorSpace } from '../sourceColorSpace.testkit';
 import type { AtlasTextureLayout } from './types';
 import { mipChain, type MipLevel } from '../../processing/mipChain';
 

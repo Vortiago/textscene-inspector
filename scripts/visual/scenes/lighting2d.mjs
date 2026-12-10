@@ -156,49 +156,23 @@ export const LIGHTING_2D_SCENES = [
   // A GradientTexture2D with no gradient holds no image, so the light draws Godot's 4 by 4 placeholder.
   // Godot 4.6.3 `--mode 2d`: the 8 magenta texels at (548..551, 298..301) read rgb(152,25,152).
   { name: 'pointlight2d-gradient-no-gradient', file: 'unit-pointlight2d-gradient-no-gradient.tscn', mode: '2d' },
-  // The lit template: ADD and SUB rows scaled by alpha, over plain, normal-mapped and specular sprites.
-  { name: 'pointlight2d-color-alpha-translated', file: 'unit-pointlight2d-color-alpha.tscn', canvasItem: 'translated' },
   // The one variable: a light that is hidden, or under a hidden node, lights nothing (light_2d.cpp:59).
-  { name: 'pointlight2d-hidden-translated', file: 'unit-pointlight2d-hidden.tscn', canvasItem: 'translated' },
-  // The lit template: each item's first 15 positional lights, as Godot's loop takes them.
-  {
-    name: 'pointlight2d-item-light-cap-translated',
-    file: 'unit-pointlight2d-item-light-cap.tscn',
-    canvasItem: 'translated',
-  },
+  { name: 'pointlight2d-hidden', file: 'unit-pointlight2d-hidden.tscn' },
   // The one variable: a light past the project rect, inside the editor's view, takes an item's cap slot.
-  // Godot 4.6.3: none over 1/255 on either path.
+  // Godot 4.6.3: none over 1/255.
   { name: 'pointlight2d-stage-margin-cap', file: 'unit-pointlight2d-stage-margin-cap.tscn' },
-  {
-    name: 'pointlight2d-stage-margin-cap-translated',
-    file: 'unit-pointlight2d-stage-margin-cap.tscn',
-    canvasItem: 'translated',
-  },
   // The one variable: an occluder past the project rect, inside the editor's view, shadows into it.
-  // Godot 4.6.3: none over 1/255 on either path.
+  // Godot 4.6.3: none over 1/255.
   { name: 'directionallight2d-stage-margin-shadow', file: 'unit-directionallight2d-stage-margin-shadow.tscn' },
-  {
-    name: 'directionallight2d-stage-margin-shadow-translated',
-    file: 'unit-directionallight2d-stage-margin-shadow.tscn',
-    canvasItem: 'translated',
-  },
   // The one variable: neighbouring sprites of other light lists draw apart, each list from its Params.
   // Godot 4.6.3: every sprite pixel matches, the clear colour differs by 1/255.
   {
-    name: 'pointlight2d-light-list-neighbours-translated',
+    name: 'pointlight2d-light-list-neighbours',
     file: 'unit-pointlight2d-light-list-neighbours.tscn',
-    canvasItem: 'translated',
-  },
-  // The lit template: directional rows first, with the normal map's angle.
-  {
-    name: 'directionallight2d-normal-map-translated',
-    file: 'unit-directionallight2d-normal-map.tscn',
-    canvasItem: 'translated',
   },
   // The lit template: a render lists at most 256 lights, counted over the lights on screen.
   {
-    name: 'pointlight2d-render-light-budget-translated',
+    name: 'pointlight2d-render-light-budget',
     file: 'unit-pointlight2d-render-light-budget.tscn',
-    canvasItem: 'translated',
   },
 ];

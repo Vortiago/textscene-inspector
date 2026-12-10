@@ -9,6 +9,8 @@ import { parseCSGPolygon3D } from './parser';
 import type { CSGPolygon3DProperties, CSGPolygon3DResolvedPath } from './types';
 import { drawnMeshes, findMesh } from '../../testing/reactThreeTestInstance';
 import './index.r3f';
+import { albedoRgb } from '../../testing/surfaceUniforms';
+import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import { registeredComponent } from '../../../../r3f/testing/registeredComponent';
 
 const CSGPolygon3D = registeredComponent('CSGPolygon3D');
@@ -23,11 +25,13 @@ function makeNode(overrides: Record<string, string> = {}, resolvedPath?: CSGPoly
 }
 
 async function render(node: TscnNode, internalResources: TscnInternalResource[] = []) {
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneResourcesProvider internalResources={internalResources}>
       <CSGPolygon3D node={node} />
     </SceneResourcesProvider>
   );
+  await settleLoads();
+  return renderer;
 }
 
 function geometryOf(renderer: Awaited<ReturnType<typeof render>>): THREE.BufferGeometry {
@@ -105,10 +109,11 @@ describe('<CSGPolygon3D>', () => {
     const renderer = await render(makeNode({ material: 'SubResource("StandardMaterial3D_poly")' }), [
       material,
     ]);
-    const mat = (renderer.scene.findByType('Mesh').instance as THREE.Mesh)
-      .material as THREE.MeshStandardMaterial;
-    expect(mat.color.r).toBeGreaterThan(0);
-    expect(mat.color.r).toBeGreaterThan(mat.color.b);
+    const [r, , b] = albedoRgb(
+      (renderer.scene.findByType('Mesh').instance as THREE.Mesh).material as THREE.Material
+    );
+    expect(r).toBeGreaterThan(0);
+    expect(r).toBeGreaterThan(b);
   });
 
   it('positions the solid at the node transform origin', async () => {

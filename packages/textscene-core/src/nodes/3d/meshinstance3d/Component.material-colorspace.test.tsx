@@ -1,10 +1,3 @@
-/**
- * The colour space each texture slot of an inline StandardMaterial3D samples in.
- * `resources/materials/standardmaterial3d/textureBinding.ts` tests the rule. This
- * tests that the component names the right Godot slot for each `useResource`
- * result, a mistake that binding's own tests cannot see.
- */
-
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -17,20 +10,21 @@ import type { MeshInstance3DProperties } from './types';
 import { subResource } from '../../../testing/subResource';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
-import { mapSampledBy } from '../../../r3f/testing/patchedFragment';
+import { samplerTextures } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
 
 const MeshInstance3D = registeredComponent('MeshInstance3D');
 
-/** Godot slot → the `.tres` property, the ext id, the path and the three map. */
+/** Godot slot → the `.tres` property, the ext id, the path and the sampler uniform. */
 const SLOTS = [
-  ['albedo_texture', '1_alb', 'res://textures/alb.png', 'map', THREE.SRGBColorSpace],
-  ['emission_texture', '2_emi', 'res://textures/emi.png', 'emissiveMap', THREE.SRGBColorSpace],
-  ['normal_texture', '3_nrm', 'res://textures/nrm.png', 'normalMap', THREE.NoColorSpace],
-  ['roughness_texture', '4_rgh', 'res://textures/rgh.png', 'roughnessMap', THREE.NoColorSpace],
-  ['metallic_texture', '5_mtl', 'res://textures/mtl.png', 'metalnessMap', THREE.NoColorSpace],
-  ['ao_texture', '6_ao', 'res://textures/ao.png', 'aoMap', THREE.NoColorSpace],
-  ['heightmap_texture', '7_hgt', 'res://textures/hgt.png', 'heightmap', THREE.NoColorSpace],
+  ['albedo_texture', '1_alb', 'res://textures/alb.png', 'texture_albedo', THREE.SRGBColorSpace],
+  ['emission_texture', '2_emi', 'res://textures/emi.png', 'texture_emission', THREE.SRGBColorSpace],
+  ['normal_texture', '3_nrm', 'res://textures/nrm.png', 'texture_normal', THREE.NoColorSpace],
+  ['roughness_texture', '4_rgh', 'res://textures/rgh.png', 'texture_roughness', THREE.NoColorSpace],
+  ['metallic_texture', '5_mtl', 'res://textures/mtl.png', 'texture_metallic', THREE.NoColorSpace],
+  ['ao_texture', '6_ao', 'res://textures/ao.png', 'texture_ambient_occlusion', THREE.NoColorSpace],
+  ['heightmap_texture', '7_hgt', 'res://textures/hgt.png', 'texture_heightmap', THREE.NoColorSpace],
 ] as const;
 
 /** As the loader hands them out: one shared entry per path, tagged sRGB. */
@@ -57,7 +51,7 @@ const EXTERNALS: TscnExternalResource[] = SLOTS.map(([, id, path]) => ({
   path,
 }));
 
-async function renderMaterial(): Promise<THREE.MeshStandardMaterial> {
+async function renderMaterial(): Promise<THREE.Material> {
   const fake = createFakeResourceLoader();
   for (const [path, texture] of SHARED) fake.textures.seed(path, texture);
 
@@ -83,32 +77,25 @@ async function renderMaterial(): Promise<THREE.MeshStandardMaterial> {
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
-  return findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
+  await settleLoads();
+  return findMesh(renderer.scene).material as THREE.Material;
 }
 
 describe('MeshInstance3D — each slot binds in Godot’s colour space', () => {
-  it.each(SLOTS.map(([slot, , , map, colorSpace]) => [slot, map, colorSpace]))(
+  it.each(SLOTS.map(([slot, , , sampler, colorSpace]) => [slot, sampler, colorSpace]))(
     '%s → %s',
-    async (_slot, map, colorSpace) => {
+    async (_slot, sampler, colorSpace) => {
       const material = await renderMaterial();
-      const texture = mapSampledBy(material, map);
-      expect(texture).not.toBeNull();
-      expect(texture!.colorSpace).toBe(colorSpace);
+      expect(samplerTextures(material, sampler).map((texture) => texture.colorSpace)).toEqual([colorSpace]);
     }
   );
 
-  it('retags clones only, leaving every shared cache entry on its own tag', async () => {
+  it('binds copies only, leaving every shared cache entry on its own tag', async () => {
     // `useResource` hands the same texture to every consumer of a path, and one
     // of them may legitimately be sampling it as an albedo.
     await renderMaterial();
     for (const texture of SHARED.values()) {
       expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
     }
-  });
-
-  it('pins the raw tag against R3F’s per-commit sRGB reassertion', async () => {
-    const material = await renderMaterial();
-    material.roughnessMap!.colorSpace = THREE.SRGBColorSpace;
-    expect(material.roughnessMap!.colorSpace).toBe(THREE.NoColorSpace);
   });
 });

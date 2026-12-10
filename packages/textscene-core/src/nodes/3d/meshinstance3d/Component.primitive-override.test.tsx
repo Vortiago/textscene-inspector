@@ -11,6 +11,8 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
+import { albedoRgb } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { surfaceMaterials } from './testing/renderMeshInstance';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
@@ -37,18 +39,19 @@ function makeNode(properties: Partial<MeshInstance3DProperties>): TscnNode {
   return { rawProperties: {}, name: 'M', type: 'MeshInstance3D', children: [], properties: full };
 }
 
-async function materialsOf(node: TscnNode): Promise<THREE.MeshStandardMaterial[]> {
+async function materialsOf(node: TscnNode): Promise<THREE.Material[]> {
   const renderer = await ReactThreeTestRenderer.create(
     <SceneResourcesProvider internalResources={INTERNALS}>
       <MeshInstance3D node={node} />
     </SceneResourcesProvider>
   );
+  await settleLoads();
   return surfaceMaterials(renderer);
 }
 
 /** Which of the three fixture materials a slot resolved to, by its unique albedo channel. */
-function whichMaterial(m: THREE.MeshStandardMaterial): 'node' | 'surface' | 'mesh' {
-  const { r, g, b } = m.color;
+function whichMaterial(m: THREE.Material): 'node' | 'surface' | 'mesh' {
+  const [r, g, b] = albedoRgb(m);
   if (r > g && r > b) return 'node';
   if (b > r && b > g) return 'surface';
   return 'mesh';

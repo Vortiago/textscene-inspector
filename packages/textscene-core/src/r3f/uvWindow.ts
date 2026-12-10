@@ -55,21 +55,3 @@ export function applyUvWindow(texture: THREE.Texture, { repeat, offset }: UvWind
   texture.repeat.set(repeat.x, repeat.y);
   texture.offset.set(offset.x, offset.y);
 }
-
-/** The UV edges of a region, for a quad that writes its own UVs. */
-export interface UvRect {
-  u0: number;
-  u1: number;
-  vTop: number;
-  vBottom: number;
-}
-
-/** The UV edges of `region` of a texture of `size` pixels. */
-export function regionUvRect(region: Rect2, size: Vector2): UvRect {
-  return {
-    u0: region.x / size.x,
-    u1: (region.x + region.w) / size.x,
-    vTop: 1 - region.y / size.y,
-    vBottom: 1 - (region.y + region.h) / size.y,
-  };
-}

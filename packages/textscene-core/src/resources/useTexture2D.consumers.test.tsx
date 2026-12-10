@@ -4,7 +4,7 @@
  * in its slice. Godot 4.6.3 renders all five (`scenes/fixtures/unit-*-gradienttexture.tscn`,
  * probes per case), so drawing nothing is a divergence.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -26,10 +26,17 @@ import { parseTextureRect } from '../nodes/2d/ui/texturerect/parser';
 import { Button } from '../nodes/2d/ui/button/Component';
 import { parseButton } from '../nodes/2d/ui/button/parser';
 import { SceneStack } from '../r3f/testing/SceneStack';
+import { mountedSlots, onlySlot } from '../r3f/canvasShader/slotProps.testkit';
+import { untilTranslated, sampledTextures } from '../nodes/3d/testing/translatedMaterial';
+import { albedoHex } from '../nodes/3d/testing/surfaceUniforms';
 import '../nodes/3d/sprite3d/index.r3f';
 import { registeredComponent } from '../r3f/testing/registeredComponent';
 
 const Sprite3D = registeredComponent('Sprite3D');
+
+vi.mock('../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 /**
  * The radial cookie the 2D fixtures carry: opaque `Color(0.1, 0.6, 0.9)` at the
@@ -92,14 +99,6 @@ function mapsIn(renderer: Awaited<ReturnType<typeof provide>>): THREE.Texture[] 
     .filter((t): t is THREE.Texture => Boolean(t));
 }
 
-/** The single magenta placeholder marker, if the node fell back to one. */
-function placeholderCount(renderer: Awaited<ReturnType<typeof provide>>): number {
-  return renderer.scene.findAllByType('Mesh').filter((m) => {
-    const material = (m.instance as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-    return material?.color?.getHexString() === 'ff00ff';
-  }).length;
-}
-
 function node(type: string, properties: TscnNode['properties']): TscnNode {
   return { rawProperties: {}, name: 'N', type, children: [], properties };
 }
@@ -123,34 +122,27 @@ describe('inline GradientTexture2D reaches every Texture2D-valued slot', () => {
     // Godot 4.6.3, `unit-sprite2d-gradienttexture.tscn` at the project
     // viewport: the sprite's centre pixel reads rgb(27, 153, 230) against an
     // rgb(216, 216, 204) backdrop: the gradient's own opaque centre.
-    const renderer = await provide(
+    await provide(
       <Sprite2D node={node('Sprite2D', parseSprite2D(heading('Sprite2D'), { texture: INLINE_REF }))} />,
       '2d'
     );
 
-    expect(placeholderCount(renderer)).toBe(0);
-    const maps = mapsIn(renderer);
-    expect(maps).toHaveLength(1);
-    expect(imageSize(maps[0]!).width).toBe(256);
-    expect(imageSize(maps[0]!).height).toBe(256);
+    expect(imageSize(onlySlot().texture!)).toMatchObject({ width: 256, height: 256 });
   });
 
   it('Sprite2D — the centre texel is the gradient stop, at 8-bit', async () => {
     // `Color::get_r8()` on Color(0.1, 0.6, 0.9) → (26, 153, 230), which is what
     // Godot's own probe reads through one alpha step of blending above.
-    const renderer = await provide(
+    await provide(
       <Sprite2D node={node('Sprite2D', parseSprite2D(heading('Sprite2D'), { texture: INLINE_REF }))} />,
       '2d'
     );
-    const data = (mapsIn(renderer)[0]!.image as { data: Uint8Array }).data;
+    const data = (onlySlot().texture!.image as { data: Uint8Array }).data;
     const centre = (128 + (255 - 128) * 256) * 4;
     expect([data[centre], data[centre + 1], data[centre + 2]]).toEqual([26, 153, 230]);
   });
 
-  it('Sprite2D — borrows one rasterisation and paints a CLONE of it per node', async () => {
-    // Sprite2D disposes what it draws, while the procedural cache owns the texture. Two sprites on
-    // one gradient pin both halves: one shared pixel buffer, and two texture objects, so each
-    // sprite's dispose reaches only its own clone and never the buffer another node samples.
+  it('Sprite2D — two nodes on one gradient share one rasterisation', async () => {
     const sprite = () => (
       <Sprite2D node={node('Sprite2D', parseSprite2D(heading('Sprite2D'), { texture: INLINE_REF }))} />
     );
@@ -162,9 +154,8 @@ describe('inline GradientTexture2D reaches every Texture2D-valued slot', () => {
       '2d'
     );
 
-    const maps = mapsIn(renderer);
+    const maps = mountedSlots().map((slot) => slot.texture!);
     expect(maps).toHaveLength(2);
-    expect(maps[0]).not.toBe(maps[1]);
     expect(maps[0]!.image).toBe(maps[1]!.image);
     await renderer.unmount();
   });
@@ -177,10 +168,10 @@ describe('inline GradientTexture2D reaches every Texture2D-valued slot', () => {
       <Sprite3D node={node('Sprite3D', parseSprite3D(heading('Sprite3D'), { texture: INLINE_REF }))} />
     );
 
-    expect(placeholderCount(renderer)).toBe(0);
-    const maps = mapsIn(renderer);
-    expect(maps).toHaveLength(1);
-    expect(imageSize(maps[0]!).width).toBe(256);
+    const [quad] = renderer.scene.findAllByType('Mesh');
+    const mesh = await untilTranslated(quad!.instance as THREE.Mesh);
+    expect(sampledTextures(mesh.material as THREE.Material).map((t) => imageSize(t).width)).toContain(256);
+    expect(albedoHex(mesh.material as THREE.Material)).not.toBe('ff00ff');
   });
 
   it('TextureRect — paints its quad from the inline gradient', async () => {

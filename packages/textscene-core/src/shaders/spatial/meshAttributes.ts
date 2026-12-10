@@ -132,9 +132,12 @@ const MISSING_ARRAY_VALUES: Readonly<Record<string, Float32Array | Uint32Array>>
   weight_attrib: Float32Array.of(0, 0, 0, 0),
 };
 
-/** One value for all vertices like Godot's stride-0 buffer: GL reads instance 0 when nothing is instanced. */
+/** A divisor past any instance count, so every instance of a draw reads the one value. */
+const EVERY_INSTANCE = 2 ** 31 - 1;
+
+/** One value for all vertices and instances, like Godot's stride-0 buffer (`mesh_storage.cpp:61-157`). */
 function constantAttribute(value: Float32Array | Uint32Array): THREE.InstancedBufferAttribute {
-  return new THREE.InstancedBufferAttribute(value, 4);
+  return new THREE.InstancedBufferAttribute(value, 4, false, EVERY_INSTANCE);
 }
 
 /** The bone indices as Godot stores them, four 16-bit unsigned integers that GL reads as integers. */

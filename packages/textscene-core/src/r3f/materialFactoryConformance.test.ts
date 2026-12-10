@@ -52,6 +52,12 @@ const MATERIAL_TAG = /<[a-z][A-Za-z0-9]*Material(?![A-Za-z0-9])/;
 const FACTORY_TAG =
   /^<[a-z][A-Za-z0-9]*Material key=\{([A-Za-z0-9_$.]+)\.key\} \{\.\.\.([A-Za-z0-9_$.]+)\.props\} \/>$/;
 
+/** Files allowed a raw material element, each with the reason it carries no program input. */
+const RAW_TAG_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/r3f/spatialShader/SpatialShaderSlot.tsx':
+    'the hidden surface: a `meshBasicMaterial` whose only prop is `visible={false}`, so nothing bakes into a program',
+};
+
 /** Every material element in the file, each read to its own `>`. */
 const materialTags = (source: string): JsxTag[] => jsxTags(source, MATERIAL_TAG);
 
@@ -151,8 +157,6 @@ const OFF_TAG_EXEMPTIONS: Readonly<Record<string, string>> = {
     "the translated material of a user's spatial shader: memoised on the shader text and the project options, disposed on replacement, with its parameters written to its uniforms",
   'packages/textscene-core/src/nodes/2d/camera2d/Component.tsx':
     'spreads the shared Node2D transform bag onto a `<group>`, which has no material slot',
-  'packages/textscene-core/src/r3f/canvasGroup/CompositeGroupRect.tsx':
-    'the composite rect: one material per group buffer, memoised on the buffer and disposed on replacement; the group colour travels as a uniform',
   'packages/textscene-core/src/nodes/2d/pathfollow2d/Component.tsx':
     'spreads the sampled curve transform onto a `<group>`, which has no material slot',
   'packages/textscene-core/src/r3f/lighting2d/PointLightQuads.tsx':
@@ -196,6 +200,8 @@ export function materialConstructorLines(source: string): number[] {
  * absent because its `new THREE.ShaderMaterial({…})` is inside a doc comment.
  */
 const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/r3f/meshes/sharedInstances.ts':
+    'the empty material of the raycast scratch meshes, never drawn and never mutated',
   'packages/textscene-core/src/shaders/effects/subsurfaceScattering/specularMergeDraw.ts':
     'the specular merge pass material, built once from the template and drawn offscreen, never added to a scene',
   'packages/textscene-core/src/shaders/effects/toneMapDraw.ts':
@@ -210,12 +216,8 @@ const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
     'the two present materials of a renderer, built once and never drawn through React; a frame moves only their `map`',
   'packages/textscene-core/src/r3f/fullScreenPass.ts':
     'one material per call, its shaders fixed at construction and owned by the caller that draws it; callers move only uniforms, and each `defines` change, the sky radiance layout and the volumetric fog integrate depth, sets `needsUpdate`',
-  'packages/textscene-core/src/r3f/depthPrepass/depthPrepass.ts':
-    'the depth prepass base, cloned per surface and never drawn itself, and never mutated',
   'packages/textscene-core/src/resources/sky/cubemapFilterShader.ts':
     'the two radiance cube filter passes of one sky, built once with fixed shaders and disposed with the cube; a bake moves only uniforms',
-  'packages/textscene-core/src/r3f/canvasGroup/compositeMaterial.ts':
-    'one material per group buffer, its shaders fixed at construction; a render moves only its colour uniform',
   'packages/textscene-core/src/shaders/pipeline/opaqueSentinel.ts':
     "an opaque-list sentinel's material, which writes nothing and is never mutated",
   'packages/textscene-core/src/r3f/controls/native/text/canvasTextPainter.ts':
@@ -236,8 +238,6 @@ const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
     'one material per light per parameter set, memoised on every input including the shadow `defines` and disposed on replacement',
   'packages/textscene-core/src/r3f/lighting2d/lightQuad.ts':
     'one material per light per parameter set, memoised on every input including the shadow `defines` and disposed on replacement',
-  'packages/textscene-core/src/resources/materials/standardmaterial3d/build.ts':
-    'the imperative half of the resource pipeline: every texture is already resolved before it is called, so the material is constructed complete',
 };
 
 /**
@@ -293,6 +293,8 @@ export function meshArgumentMounts(source: string): MeshArgumentMount[] {
  * to mount one.
  */
 const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/r3f/meshes/sharedInstances.ts':
+    'lends the raycast scratch mesh, which is not React state, the material of the draw it tests, and takes it back in the same call',
   'packages/textscene-core/src/shaders/pipeline/passReplay.ts':
     'names the material it redraws to the node frame for one replay, as three does in its own render, so no mesh slot ever changes',
   'packages/textscene-core/src/nodes/3d/particles/volume/useHeightFieldTexture.ts':
@@ -309,12 +311,10 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
     'puts the copy material on its own offscreen quad, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/shaders/shadows/positional/atlasDepthPass.ts':
     'lends each caster, which is not React state, the atlas depth material for one shadow draw and gives its own back after it, so no mount ever sees the swap',
-  'packages/textscene-core/src/r3f/materials/fadedMeshMaterials.ts':
-    'puts a GLB surface’s own material or its alpha-pass copy on the mesh, which is not React state, and the copy is built once from its source, so only its opacity moves',
   'packages/textscene-core/src/r3f/materials/swappedMaterials.ts':
     'puts one of a surface’s two mounted materials on its mesh, each keyed by its own mount, so a swap changes which material draws and never a program input of one',
   'packages/textscene-core/src/resources/formats/glb/surfaceMaterials.ts':
-    'the GLB slot writer: `forEachSurfaceMaterial` hands `cloneWithMaterials` and a material override the setter for each surface of a loaded GLB, which is not React state, so there is no mount to key',
+    'the GLB slot writer: `forEachSurfaceMaterial` hands `cloneWithMaterials` the setter for each surface of a loaded GLB, which is not React state, so there is no mount to key',
 };
 
 /**
@@ -322,6 +322,8 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
  * and separate from both lists above for the same reason.
  */
 const CONSTRUCTED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/r3f/meshes/sharedInstances.ts':
+    'the raycast scratch meshes: built once around an empty material, never added to a scene',
   'packages/textscene-core/src/shaders/effects/subsurfaceScattering/specularMergeDraw.ts':
     'the triangle of the specular merge pass, drawn offscreen into the world buffer and never added to a scene',
   'packages/textscene-core/src/shaders/effects/toneMapDraw.ts':
@@ -342,8 +344,6 @@ const CONSTRUCTED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
     'the triangle or points of a lowered compute pass, drawn offscreen by a bake and never added to a scene, so the material never passes through React',
   'packages/textscene-core/src/r3f/spatialShader/pointSurface.ts':
     'the points child of a spatial shader: the attach that R3F calls hands it the material React built, and the detach removes it',
-  'packages/textscene-core/src/r3f/surfacedMeshDrawer/ClonedExtraDraws.tsx':
-    'the next_pass chain sibling: the effect builds the draw beside a long-lived clone of the loader’s mesh and removes it when the link unmounts, so the material never passes through React',
 };
 
 /**
@@ -357,17 +357,13 @@ const VIEWPORT_SCOPES = ['nodes/3d/', 'resources/'].map((dir) => `${CORE_SOURCE_
 const PLAIN_FACTORY_EXEMPTIONS: Readonly<Record<string, string>> = {
   'packages/textscene-core/src/nodes/3d/navigationregion3d/Component.tsx':
     'the untextured navigation faces of the editor outline',
-  'packages/textscene-core/src/resources/materials/standardmaterial3d/build.ts':
-    'takes the marker from the bag it builds, which materialBag.ts derives',
 };
 
-/** The only files that name the marker: its owner, the two factories and the bag. */
+/** The only files that name the marker: its owner and the factory. */
 const MARKER_USERS = new Set(
-  [
-    'r3f/materials/godotMipmapBias.ts',
-    'r3f/materialProgramInputs.ts',
-    'resources/materials/standardmaterial3d/materialBag.ts',
-  ].map((file) => `${CORE_SOURCE_ROOT}/${file}`)
+  ['r3f/materials/godotMipmapBias.ts', 'r3f/materialProgramInputs.ts'].map(
+    (file) => `${CORE_SOURCE_ROOT}/${file}`
+  )
 );
 const MARKER_NAME = /\bviewportSamplersUserData\b/;
 
@@ -403,8 +399,8 @@ const HOST_TAG_COUNT = RENDERER_JSX.reduce((n, { source }) => n + jsxTags(source
 
 describe('Material factory conformance', () => {
   it('writes no material element outside the factory spelling', () => {
-    const offenders = TAGS.flatMap(({ file, tags }) =>
-      offendingTagLines(tags).map((line) => `${repoPath(file)}:${line}`)
+    const offenders = TAGS.filter(({ file }) => RAW_TAG_EXEMPTIONS[repoPath(file)] === undefined).flatMap(
+      ({ file, tags }) => offendingTagLines(tags).map((line) => `${repoPath(file)}:${line}`)
     );
 
     expect(
@@ -477,7 +473,7 @@ describe('Material factory conformance', () => {
     );
   });
 
-  it('writes the viewport marker only through its owner, the factories and the bag', () => {
+  it('writes the viewport marker only through its owner and the factory', () => {
     const offenders = MARKER_SITES.filter(({ file }) => !MARKER_USERS.has(repoPath(file))).flatMap(
       ({ file, lines }) => lines.map((line) => `${repoPath(file)}:${line}`)
     );
@@ -491,6 +487,17 @@ describe('Material factory conformance', () => {
       [...MARKER_USERS].filter((file) => !live.has(file)),
       'stale marker user'
     ).toEqual([]);
+  });
+
+  it('keeps no exemption that has stopped writing a raw material element', () => {
+    const live = new Set(
+      TAGS.filter(({ tags }) => offendingTagLines(tags).length > 0).map(({ file }) => repoPath(file))
+    );
+    const stale = Object.keys(RAW_TAG_EXEMPTIONS).filter((file) => !live.has(file));
+
+    expect(stale, `these exemptions no longer describe anything, so drop them: ${stale.join(', ')}`).toEqual(
+      []
+    );
   });
 
   it('keeps no exemption that has stopped constructing a material', () => {
@@ -705,7 +712,7 @@ describe('Material factory conformance', () => {
     }
     expect(RENDERER_JSX.length).toBeGreaterThanOrEqual(120);
     // A regex or reader that stopped matching would read as "no offenders".
-    expect(TAGS.flatMap(({ tags }) => tags).length).toBeGreaterThanOrEqual(28);
+    expect(TAGS.flatMap(({ tags }) => tags).length).toBeGreaterThanOrEqual(20);
     expect(CONSTRUCTOR_SITES.flatMap(({ lines }) => lines).length).toBeGreaterThanOrEqual(10);
     expect(ASSIGNMENT_SITES.flatMap(({ lines }) => lines).length).toBeGreaterThanOrEqual(4);
     expect(HOST_TAG_COUNT).toBeGreaterThanOrEqual(270);

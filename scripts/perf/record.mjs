@@ -7,13 +7,8 @@ import { previewPort, withPreviewBrowser } from '../visual/previewServer.mjs';
 function parseArgs(argv) {
   const [fixture, ...rest] = argv;
   if (!fixture || fixture.startsWith('--')) throw new Error('expected a fixture of fixtures.ts first');
-  const params = {};
-  for (let i = 0; i < rest.length; i += 2) {
-    if (rest[i] !== '--canvas-item') throw new Error(`expected --canvas-item, got ${rest[i]}`);
-    if (rest[i + 1] === undefined) throw new Error('expected a value after --canvas-item');
-    params.canvasItem = rest[i + 1];
-  }
-  return { fixture, params };
+  if (rest.length > 0) throw new Error(`expected only the fixture, got ${rest.join(' ')}`);
+  return { fixture };
 }
 
 async function main() {
@@ -21,7 +16,7 @@ async function main() {
   try {
     run = parseArgs(process.argv.slice(2));
   } catch (error) {
-    console.error(`${error.message}\nUsage: pnpm perf:record <fixture.tscn> [--canvas-item translated]`);
+    console.error(`${error.message}\nUsage: pnpm perf:record <fixture.tscn>`);
     process.exit(2);
   }
   const { issueUrl, reason } = await withPreviewBrowser(

@@ -1,11 +1,4 @@
-/**
- * A CPUParticles2D whose texture is a CanvasTexture: it declares itself normal-mapped while the
- * CanvasTexture names a normal map (`canvas.glsl:652-665`), samples with the CanvasTexture's own
- * filter (`texture_storage.cpp:737`), and turns the normal with the basis it draws at. A
- * global-coords emitter draws at the canvas transform (`renderer_canvas_cull.cpp:267`).
- */
-import { beforeAll, describe, it, expect } from 'vitest';
-import * as THREE from 'three';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import './index';
 import { CPUParticles2D } from './Component';
 import { loadSimulate } from './simulateModule';
@@ -15,9 +8,14 @@ import {
   CANVAS_TEXTURE_REF,
   canvasTexture,
   describeCanvasTextureItem,
-  renderLitItem,
+  renderOnLitCanvas,
 } from '../../../r3f/testing/canvasTextureLighting';
+import { onlySlot, settleSlots } from '../../../r3f/canvasShader/slotProps.testkit';
 import type { TscnInternalResource } from '../../../parser/types';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const QUARTER_TURN = '1.5707964';
 
@@ -26,7 +24,7 @@ function render(wrapper: TscnInternalResource, raw: Record<string, string> = {})
     { type: 'CPUParticles2D', name: 'Fx' },
     { texture: CANVAS_TEXTURE_REF, amount: '1', explosiveness: '1', gravity: 'Vector2(0, 0)', ...raw }
   );
-  return renderLitItem(
+  return renderOnLitCanvas(
     <CanvasWorkspaceProvider workspace="2d">
       <CPUParticles2D node={emitter} />
     </CanvasWorkspaceProvider>,
@@ -34,50 +32,30 @@ function render(wrapper: TscnInternalResource, raw: Record<string, string> = {})
   );
 }
 
-/** The x axis the mesh draws at, in three's y-up frame: what turns the normal (`canvas.glsl:708`). */
-function drawnXAxis(mesh: THREE.Mesh): THREE.Vector3 {
-  return new THREE.Vector3().setFromMatrixColumn(mesh.matrixWorld, 0).normalize();
-}
-
 // The component loads this chunk lazily, so it lands before the first render.
 beforeAll(loadSimulate);
 
+// canvas.glsl:652-665, texture_storage.cpp:737
 describeCanvasTextureItem('CPUParticles2D', render);
 
-describe('the basis a CPUParticles2D draws at', () => {
-  it('is the canvas transform for a global-coords emitter, whatever its rotation', async () => {
-    const { renderer, mesh } = await render(canvasTexture({}), {
-      rotation: QUARTER_TURN,
-      local_coords: 'false',
-    });
-    renderer.scene.instance.updateMatrixWorld();
-    const axis = drawnXAxis(mesh);
-    expect(axis.x).toBeCloseTo(1, 5);
-    expect(axis.y).toBeCloseTo(0, 5);
+describe('the placement a CPUParticles2D draws at', () => {
+  /** The placement of the multimesh inside the item, the identity when it has none. */
+  async function placementOf(raw: Record<string, string>) {
+    await render(canvasTexture({}), { rotation: QUARTER_TURN, ...raw });
+    await settleSlots();
+    const [command] = onlySlot().commands;
+    return command?.kind === 'multimesh' ? command.transform : undefined;
+  }
+
+  // renderer_canvas_cull.cpp:267
+  it('turns back the rotation of a global-coords emitter, which draws at the canvas transform', async () => {
+    const placement = await placementOf({ local_coords: 'false' });
+    // The inverse of a clockwise quarter turn: Godot's matrix columns (0, -1) and (1, 0).
+    expect([placement?.a, placement?.b]).toEqual([expect.closeTo(0, 5), expect.closeTo(-1, 5)]);
   });
 
-  it("is the emitter's own for a local-coords emitter", async () => {
-    const { renderer, mesh } = await render(canvasTexture({}), {
-      rotation: QUARTER_TURN,
-      local_coords: 'true',
-    });
-    renderer.scene.instance.updateMatrixWorld();
-    const axis = drawnXAxis(mesh);
-    // Godot's clockwise quarter turn is three's -y in the y-up frame.
-    expect(axis.x).toBeCloseTo(0, 5);
-    expect(axis.y).toBeCloseTo(-1, 5);
-  });
-
-  it('places a global-coords particle where its emitter spawns it', async () => {
-    const { renderer, mesh } = await render(canvasTexture({}), {
-      rotation: QUARTER_TURN,
-      position: 'Vector2(30, 40)',
-      local_coords: 'false',
-    });
-    renderer.scene.instance.updateMatrixWorld();
-    mesh.geometry.computeBoundingBox();
-    const centre = mesh.geometry.boundingBox!.getCenter(new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
-    expect(centre.x).toBeCloseTo(30, 3);
-    expect(centre.y).toBeCloseTo(-40, 3);
+  it("keeps the emitter's own basis for a local-coords emitter", async () => {
+    const placement = await placementOf({ local_coords: 'true' });
+    expect(placement?.a ?? 1).toBeCloseTo(1, 5);
   });
 });

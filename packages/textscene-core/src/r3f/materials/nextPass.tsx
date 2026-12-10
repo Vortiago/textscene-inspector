@@ -22,13 +22,12 @@ import {
 } from 'react';
 import * as THREE from 'three';
 import type { ScopedReference } from '../../resources/reading';
-import { NOTHING_DRAWN, loadedPassOf, nextPassStep } from './nextPassWalk';
+import { NOTHING_DRAWN, nextPassStep, shadedPassOf } from './nextPassWalk';
 import { extraDrawProps, useExtraDrawRef } from './extraDraw';
 import { useDrawnGeometry } from './drawnGeometry';
 import { drawnTag } from '../meshes/meshContent';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
-import { listedSlot } from '../meshes/sharedInstances';
-import { readyMaterial, useMaterial } from './useMaterial';
+import { useMaterial } from './useMaterial';
 import { SurfaceMaterialSlot } from './SurfaceMaterialSlot';
 import { surfaceAttach, surfaceSources } from './SurfaceMaterialSlots';
 import { useOneSurfaceStartingMaterial } from './useOneSurfaceStartingMaterial';
@@ -106,12 +105,7 @@ function ChainDraw({
       onAfterRender={shadow.onAfterRender}
       userData={drawnUserData(godotLayers, instanceUniforms)}
     >
-      <SurfaceMaterialSlot
-        source={source}
-        attach={attach}
-        {...listedSlot(primitive, 'mesh')}
-        drawnOn="next pass"
-      />
+      <SurfaceMaterialSlot source={source} attach={attach} skinned={Drawn === 'skinnedMesh'} />
     </Drawn>
   );
 }
@@ -170,10 +164,9 @@ const drawAtOnePlace: ChainDrawFactory = (spec) => <ChainDraw {...spec} />;
  */
 function NextPassLink(props: PassProps) {
   const { source, ordinal, drawsSelf, visited, geometry, onOrdinal, draw } = props;
-  const loaded = useMaterial(source, 'next pass');
-  const material = readyMaterial(loaded);
+  const loaded = useMaterial(source);
   // Stable between loads: a re-render of an already-loaded link re-scans nothing.
-  const loadedPass = useMemo(() => loadedPassOf(material), [material]);
+  const loadedPass = useMemo(() => shadedPassOf(loaded), [loaded]);
   // One step until the pass changes, so the pass after it walks with one visited set.
   const step = useMemo(
     () => nextPassStep({ source, ordinal, visited }, loadedPass),
@@ -186,8 +179,6 @@ function NextPassLink(props: PassProps) {
 
   if (!source || step.fate === 'ends' || step.fate === 'waits') return null;
   const continuation = step.next && <NextPassLink {...props} {...step.next} drawsSelf />;
-  // BaseMaterial3D's stencil is not ported: a link that reads it draws nothing, the start keeps its draw.
-  if (step.fate === 'skipped') return continuation;
   if (!geometry) return null;
   const site: ChainDrawSpec = {
     source,

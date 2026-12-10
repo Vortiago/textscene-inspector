@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { renderGridMapTiles, renderInstancedTile } from './testing/gridMapCorpus';
+import { albedoHex } from '../testing/surfaceUniforms';
+import { drawnMaterials, renderGridMapTiles, renderInstancedTile } from './testing/gridMapCorpus';
 import { wallQuadSurfaces } from '../../../resources/testing/arrayMeshSurfaces';
 
 /** A library whose item 0 is the inline sub-resource `meshBlock` declares as `Mesh_item`. */
@@ -21,7 +22,7 @@ item/0/mesh = SubResource("Mesh_item")
 }
 
 /** The size of a tile's geometry box, rounded to the micrometre. */
-function geometrySize(tile: THREE.InstancedMesh): number[] {
+function geometrySize(tile: THREE.Mesh): number[] {
   tile.geometry.computeBoundingBox();
   const size = tile.geometry.boundingBox!.getSize(new THREE.Vector3());
   return size.toArray().map((v) => Math.round(v * 1e6) / 1e6);
@@ -44,7 +45,7 @@ albedo_color = Color(1, 0, 0, 1)
 [sub_resource type="BoxMesh" id="Mesh_item"]
 material = SubResource("Red")`),
     });
-    expect((tile.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0xff0000);
+    expect(albedoHex(drawnMaterials(tile)[0]!)).toBe('ff0000');
   });
 });
 
@@ -237,6 +238,6 @@ albedo_color = Color(0, 1, 0, 1)
 [sub_resource type="ArrayMesh" id="Mesh_item"]
 _surfaces = ${wallQuadSurfaces({ material: 'SubResource("Green")', name: 'tile' })}`),
     });
-    expect((tile.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0x00ff00);
+    expect(albedoHex(drawnMaterials(tile)[0]!)).toBe('00ff00');
   });
 });

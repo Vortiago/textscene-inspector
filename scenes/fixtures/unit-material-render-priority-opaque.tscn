@@ -1,0 +1,38 @@
+[gd_scene load_steps=8 format=3]
+
+; The one variable: `render_priority = 1` on the base material of an opaque surface that chains an
+; opaque link. Priority is the most significant field of the opaque sort key, so the base draws
+; after its link whatever their shader and material ids (`render_forward_clustered.h:517-526`).
+; The lit base would draw first without it, because `Ground` builds the lit key first. Godot 4.6.3
+; shows the base's own shading at the centre of the box, with the unshaded blue link under it.
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
+albedo_color = Color(0.5, 0.5, 0.5, 1)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+material = SubResource("StandardMaterial3D_ground")
+size = Vector2(6, 6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_link"]
+shading_mode = 0
+albedo_color = Color(0, 0, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_base"]
+render_priority = 1
+next_pass = SubResource("StandardMaterial3D_link")
+albedo_color = Color(1, 0, 0, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_box"]
+material = SubResource("StandardMaterial3D_base")
+
+[node name="MaterialRenderPriorityOpaque" type="Node3D"]
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_ground")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 0, 3, 0)
+
+[node name="Box" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+mesh = SubResource("BoxMesh_box")

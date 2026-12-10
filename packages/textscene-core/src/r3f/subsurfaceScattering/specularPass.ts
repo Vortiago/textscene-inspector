@@ -3,7 +3,6 @@ import { drawPrepass } from '../../shaders/pipeline/depthPrepass.js';
 import { clearColourToZero } from '../../shaders/pipeline/clearToZero.js';
 import { visibleSurfaces, type Surface } from '../../shaders/pipeline/opaqueSurfaces';
 import { separateSpecularDrawOf } from '../../shaders/pipeline/separateSpecularDraws.js';
-import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState.js';
 
 /** The opaque surfaces whose material draws a separate specular. */
 function isScatteringSurface(material: THREE.Material): boolean {
@@ -25,14 +24,8 @@ export function drawSpecularPass(
 ): void {
   renderer.setRenderTarget(target);
   clearColourToZero(renderer);
-  screenSpaceState[SCREEN_SPACE_STATE.drawsSpecular] = 1;
-  try {
-    for (let index = 0; index < surfaces.length; index++) {
-      const surface = surfaces[index]!;
-      drawPrepass(renderer, scene, camera, surface, separateSpecularDrawOf(surface.material)!);
-    }
-  } finally {
-    screenSpaceState[SCREEN_SPACE_STATE.drawsSpecular] = 0;
-    screenSpaceState[SCREEN_SPACE_STATE.scatteringStrength] = 0;
+  for (let index = 0; index < surfaces.length; index++) {
+    const surface = surfaces[index]!;
+    drawPrepass(renderer, scene, camera, surface, separateSpecularDrawOf(surface.material)!);
   }
 }

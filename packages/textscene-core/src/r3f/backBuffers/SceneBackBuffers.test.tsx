@@ -14,7 +14,7 @@ describe('useSceneBackBuffers', () => {
 
     renderHook(() => useSceneBackBuffers(scene));
 
-    expect(backBufferMountOf(scene)).toEqual({ gl: three.gl, invalidate: three.invalidate });
+    expect(backBufferMountOf(scene)).toEqual({ invalidate: three.invalidate });
   });
 
   it('frees the buffers the scene made and drops its mount when the view unmounts', () => {

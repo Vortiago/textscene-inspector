@@ -15,6 +15,7 @@ import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
 import { transform3DToMatrix } from '../../../r3f/nodeTreeTransforms';
 import { findMesh, instanceAs } from '../testing/reactThreeTestInstance';
+import { albedoHex } from '../testing/surfaceUniforms';
 import {
   RIBBON_BONE_Y,
   ribbonBonesText,
@@ -187,11 +188,8 @@ describe('MeshInstance3D bound to a Skeleton3D', () => {
   it('keeps the surface material on the skinned mesh', async () => {
     const [skinned] = skinnedMeshes(await render());
 
-    const material = (
-      Array.isArray(skinned!.material) ? skinned!.material[0] : skinned!.material
-    ) as THREE.MeshStandardMaterial;
-    expect(material.color.r).toBeGreaterThan(0.9);
-    expect(material.color.g).toBeLessThan(0.1);
+    const material = Array.isArray(skinned!.material) ? skinned!.material[0]! : skinned!.material;
+    expect(albedoHex(material)).toBe('ff0000');
   });
 
   it('draws nothing when the bones of the mesh reach past the skin, as Godot gives the instance no bounds (edge case)', async () => {

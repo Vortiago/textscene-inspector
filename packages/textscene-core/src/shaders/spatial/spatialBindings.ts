@@ -5,7 +5,8 @@ import { transposed3x4 } from './instanceData.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
-import { FOG_BINDINGS } from './fogBindings.js';
+import { bindVolumetricFog, FOG_BINDINGS, VOLUMETRIC_FOG_BINDINGS } from './fogBindings.js';
+import type { SkyVolumetricFog } from '../sky/skyBindings.js';
 import { PACKED_SPECIALISATIONS, type SpecialisedRender } from './packedSpecialisation.js';
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
 import {
@@ -61,6 +62,8 @@ export interface SpatialScene {
   readonly emissiveExposure: number;
   /** The environment's fog, or nothing when it is off. */
   readonly fog?: EnvironmentFog;
+  /** The volume the frame's fog pass integrated, or nothing while it draws none. */
+  readonly volumetricFog?: SkyVolumetricFog;
   /** The directional lights that light surfaces, the ones Godot's cull draws. */
   readonly directionalLights: readonly DirectionalLight[];
   /** The atlas every `splitMatrix` maps to, left out when no light has a shadow. */
@@ -333,6 +336,8 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   });
   writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(FOG_BINDINGS, spatial.uniforms, frame);
+  writeBindings(VOLUMETRIC_FOG_BINDINGS, spatial.uniforms, frame);
+  bindVolumetricFog(spatial.textures, scene.volumetricFog);
   writeBindings(DIRECTIONAL_LIGHT_BINDINGS, spatial.uniforms, frame);
   writeBindings(DIRECTIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(SCENE_SKY_BINDINGS, spatial.uniforms, frame);

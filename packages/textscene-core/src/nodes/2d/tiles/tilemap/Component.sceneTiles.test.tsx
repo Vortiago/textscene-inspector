@@ -3,8 +3,8 @@
  * (`tile_map_layer.cpp:1645-1652`): they take its transform, and neither a layer's `modulate` nor
  * its `z_index`.
  */
-import { describe, it, expect } from 'vitest';
-import * as THREE from 'three';
+import { describe, it, expect, vi } from 'vitest';
+import { onlySlot, settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
 import { resolvePathFromObject } from '../../../../r3f/hooks/resolvePathFromObject';
 import { TILE_TRANSFORM_FLIP_H } from '../../../../godot/scene/tileSet';
 import type { PlacedCell } from '../shared/tileData';
@@ -17,6 +17,10 @@ import {
   renderSceneTiles,
   withLayerCells,
 } from '../shared/sceneTiles.testkit';
+
+vi.mock('../../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 function mapScene(mapExtra = '', authoredChildren = ''): string {
   return `[gd_scene format=3]
@@ -91,12 +95,12 @@ polygon = PackedVector2Array(64, 300, 114, 300, 114, 340, 64, 340)
     ]);
   });
 
-  it('takes no modulate of the layer: the instance keeps its own colour', async () => {
-    const { renderer } = await renderSceneTiles(mapScene('layer_0/modulate = Color(0, 0, 1, 1)\n'), {
+  it('takes no modulate of the layer: the instance draws with its own tint', async () => {
+    await renderSceneTiles(mapScene('layer_0/modulate = Color(0, 0, 1, 1)\n'), {
       prepare: withLayerCells([cell(0, 5, 4)]),
     });
-    const { color } = onlyMesh(renderer).material as THREE.MeshBasicMaterial;
-    expect([color.r, color.g, color.b]).toEqual([1, 1, 0]);
+    await settleSlots();
+    expect(onlySlot().finalModulate).toEqual({ r: 1, g: 1, b: 1, a: 1 });
   });
 
   it('selects the TileMap on a click on an instance', async () => {

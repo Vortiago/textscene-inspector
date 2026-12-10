@@ -1,12 +1,10 @@
 import * as THREE from 'three';
-import { writeSkyBindings, type SkyLight, type SkyVolumetricFog } from '../../shaders/sky/skyBindings.js';
-import { fogUniforms } from '../fog/fogUniforms.js';
-import { renderedEnvironmentFog } from '../fog/fogFrame.js';
+import { writeSkyBindings, type SkyLight } from '../../shaders/sky/skyBindings.js';
+import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
 import { bindRadiance, disposeSky, type TranspiledSky } from '../../shaders/sky/transpileSky.js';
 import type { SkyLayers } from '../../shaders/sky/radiance/octmapArrays.js';
 import { SkyResolutionPasses } from '../../shaders/sky/skyResolutionPasses.js';
 import { SkyBackdrop } from './skyBackground.js';
-import { writeFramebufferHeight } from '../shadowFilter/framebufferRows.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
 import { skyEnergies } from './skyRadiance.js';
@@ -63,7 +61,7 @@ export class ShaderSkyBackground extends SkyBackdrop {
       time: canvasShaderTime(renderer).time,
       brightness: this.brightness,
       fog: renderedEnvironmentFog(),
-      volumetricFog: volumetricFog(),
+      volumetricFog: renderedVolumetricFog(),
       lights: this.lights,
       borderSize: this.radianceBorder,
       radianceEnergy: skyEnergies[0],
@@ -71,8 +69,6 @@ export class ShaderSkyBackground extends SkyBackdrop {
     // Godot draws the quarter and half passes before the scene, at the size of its buffers (`sky.cpp:1427`).
     if (this.passes.isEmpty) return;
     this.passes.draw(renderer, camera, renderTargetSize(renderer, targetSize));
-    // A pass's render writes its target's height, which the lit surfaces after the sky must not read.
-    writeFramebufferHeight(renderer);
   }
 
   override dispose(): void {
@@ -80,17 +76,4 @@ export class ShaderSkyBackground extends SkyBackdrop {
     disposeSky(this.sky);
     this.passes.dispose();
   }
-}
-
-/** The volumetric fog of the render now drawing, which its pass wrote, or none while it draws none. */
-function volumetricFog(): SkyVolumetricFog | undefined {
-  const lookup = fogUniforms.volumeLookup;
-  if (!lookup[0]) return undefined;
-  return {
-    volume: fogUniforms.volume,
-    inverseLength: lookup[0],
-    inverseDetailSpread: lookup[1]!,
-    skyAffect: lookup[2]!,
-    isLegacyBlending: lookup[3] === 1,
-  };
 }

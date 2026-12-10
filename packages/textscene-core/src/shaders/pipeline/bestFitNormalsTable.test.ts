@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type * as THREE from 'three';
-import { bestFitNormalsTable, filledBestFitNormalsTable } from './bestFitNormalsTable';
+import {
+  bestFitNormalsTable,
+  fillBestFitNormalsTable,
+  filledBestFitNormalsTable,
+  setBestFitNormalsFill,
+} from './bestFitNormalsTable';
 
 const renderer = () => ({}) as THREE.WebGLRenderer;
 
@@ -43,5 +48,18 @@ describe('filledBestFitNormalsTable', () => {
     filledBestFitNormalsTable(failing, fill);
 
     expect(fill).toHaveBeenCalledOnce();
+  });
+});
+
+describe('fillBestFitNormalsTable', () => {
+  it("fills a renderer's table with the registered fill once", () => {
+    const fill = vi.fn();
+    setBestFitNormalsFill(fill);
+    const drawn = renderer();
+
+    fillBestFitNormalsTable(drawn);
+    fillBestFitNormalsTable(drawn);
+
+    expect(fill).toHaveBeenCalledExactlyOnceWith(drawn, bestFitNormalsTable);
   });
 });

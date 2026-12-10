@@ -1,5 +1,6 @@
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../godot/scene/visualLayers.js';
 import type * as THREE from 'three';
+import type { ProgramResources } from '../template/emitTemplate.js';
 import { glClipPosition, vulkanFragCoord, vulkanPointCoord } from '../template/vulkanStage.js';
 import { TreeMemo } from '../template/treeMemo.js';
 import { bestFitNormalsNode } from './bestFitNormals.js';
@@ -8,7 +9,8 @@ import { readDirectionalShadowAtlas } from './directionalLights.js';
 import { readPositionalShadowAtlas } from './positionalShadows.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
 import { instanceWords } from './instanceData.js';
-import { NO_GI, prepareLightmapTextures, type InstanceGi } from './lightmaps.js';
+import { multiMeshBits, PACKED_1 } from './multiMesh.js';
+import { NO_GI, prepareLightmapTextures } from './lightmaps.js';
 import { instanceUniformsLocationOf } from '../uniforms/instanceSlots.js';
 import { COLOR_PASS_LIGHTMAP, PACKED_SPECIALISATION_DEFAULTS } from './packedSpecialisation.js';
 import { radianceOctmapNode } from './sceneSky.js';
@@ -16,6 +18,7 @@ import { SCENE_DATA } from './sceneDataBlock.js';
 import { FORWARD_BUFFERS_APART, REFLECTION_ATLAS, reflectionAtlasNode } from './sceneElements.js';
 import { spatialDrawOf, specialiseForward, writeForwardBindings } from './spatialBindings.js';
 import type { SpatialTemplate } from './spatialTemplate.js';
+import { fogVolumeTextureNode } from '../pipeline/fogVolumeTextureNode.js';
 
 /** The template Forward+ draws a spatial shader with, as Godot's Vulkan driver builds it. */
 export const FORWARD_TEMPLATE: SpatialTemplate = {
@@ -49,6 +52,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     resources.textures.set('best_fit_normal_texture', bestFitNormalsNode());
     resources.textures.set('radiance_octmap', radianceOctmapNode());
     resources.textures.set(REFLECTION_ATLAS, reflectionAtlasNode());
+    resources.textures.set('volumetric_fog_texture', fogVolumeTextureNode());
     prepareLightmapTextures(resources.textures);
     resources.uniforms.specialisation(COLOR_PASS_LIGHTMAP, 'bool', false);
     readDirectionalShadowAtlas(resources.textures, options.storedDepthRead!);
@@ -57,6 +61,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     // Godot's default specialisation before the first emit (`render_forward_clustered.cpp:4968-4987`).
     for (const [name, value] of PACKED_SPECIALISATION_DEFAULTS)
       resources.uniforms.presetSpecialisation(name, value);
+    resources.uniforms.presetSpecialisation(PACKED_1, multiMeshBits(options.multiMesh));
   },
   // `SHADER_COLOR_PASS_FLAG_LIGHTMAP` (`scene_shader_forward_clustered.cpp:658`).
   colourDefines: (specialisations) =>
@@ -65,12 +70,18 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   bindDraws(resources, options) {
     const instanceLayers = options.instanceLayers ?? (() => GODOT_DEFAULT_VISUAL_LAYERS);
     const instanceGi = options.instanceGi ?? (() => NO_GI);
-    resources.buffers.byName
-      .get('instances')
-      ?.writeEachDraw(
-        /** @perFrame */ (object, frame) =>
-          instanceWordsOf(object, instanceLayers(object), instanceGi(spatialDrawOf(frame)))
-      );
+    const instanceFade = options.instanceFade ?? (() => 1);
+    resources.buffers.byName.get('instances')?.writeEachDraw(
+      /** @perFrame */ (object, frame) =>
+        instanceWords({
+          world: object.matrixWorld,
+          layers: instanceLayers(object),
+          instanceUniforms: instanceUniformsLocationOf(object),
+          gi: instanceGi(spatialDrawOf(frame)),
+          fade: instanceFade(object),
+        })
+    );
+    if (options.multiMeshRows) writeEachDrawnRows(resources, options.multiMeshRows);
   },
   frameColour: ({ stages }) => stages.fragment(),
   bindings: {
@@ -80,18 +91,19 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
 };
 
 /**
- * The instance of a draw's object on the render layers `layers`, as Godot writes one for each draw.
- * @perFrame
+ * Writes each draw's MultiMesh `transforms` buffer (`mesh_storage.cpp:1543-1598`) when it changes.
+ * @notPerFrame a surface binds its draws once
  */
-function instanceWordsOf(object: THREE.Object3D, layers: number, gi: InstanceGi): Uint32Array {
-  if ((object as THREE.InstancedMesh).isInstancedMesh)
-    throw new Error(
-      `expected a Mesh for a transpiled spatial shader, got the InstancedMesh ${object.name || object.uuid}: Godot's MultiMesh rows are not ported yet`
-    );
-  return instanceWords({
-    world: object.matrixWorld,
-    layers,
-    instanceUniforms: instanceUniformsLocationOf(object),
-    gi,
-  });
+function writeEachDrawnRows(
+  resources: ProgramResources,
+  rowsOf: (object: THREE.Object3D) => Uint32Array | null
+): void {
+  let written: Uint32Array | null = null;
+  resources.buffers.byName.get('transforms')?.writeEachDraw(
+    /** @perFrame */ (object) => {
+      const rows = rowsOf(object);
+      if (!rows || rows === written) return null;
+      return (written = rows);
+    }
+  );
 }

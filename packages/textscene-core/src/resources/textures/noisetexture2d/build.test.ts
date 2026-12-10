@@ -21,7 +21,7 @@ import type { FastNoiseLiteData } from '../../noise/fastnoiselite/types';
 import { type Gradient } from '../gradienttexture2d/types';
 import { IMAGE_MAX_PIXELS } from '../../../godot/project/image.js';
 import { MAX_TEXTURE_EXTENT } from '../../../r3f/webglLimits.js';
-import { sourceColorSpace } from '../sourceColorSpace';
+import { sourceColorSpace } from '../sourceColorSpace.testkit';
 import { GradientColorSpace, GradientInterpolationMode } from '../../../godot/scene/gradientTexture';
 
 /** A deterministic ramp: value 0 → black, value 1 → red. */

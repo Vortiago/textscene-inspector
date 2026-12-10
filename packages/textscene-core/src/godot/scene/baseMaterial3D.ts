@@ -66,19 +66,6 @@ export const PROXIMITY_FADE_DISTANCE_MIN = 0.01;
 /** The parameter `set_texture` gives the albedo texture's size (`material.cpp:2545`). */
 export const ALBEDO_TEXTURE_SIZE_PARAMETER = 'albedo_texture_size';
 
-/** Whether each texture slot's sampler carries `source_color` (`material.cpp:969`, `:1066`, `:1137`). */
-export const BASE_MATERIAL_3D_SLOT_READS_SOURCE_COLOR = {
-  albedo_texture: true,
-  emission_texture: true,
-  normal_texture: false,
-  roughness_texture: false,
-  metallic_texture: false,
-  ao_texture: false,
-  heightmap_texture: false,
-  anisotropy_flowmap: false,
-  subsurf_scatter_texture: false,
-} as const;
-
 /** The texture parameters (`material.cpp:645`), by the property that holds each texture. */
 export const BASE_MATERIAL_3D_TEXTURE_PARAMETERS: Readonly<Record<string, string>> = {
   albedo_texture: 'texture_albedo',
