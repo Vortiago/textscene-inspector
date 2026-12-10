@@ -92,6 +92,18 @@ describe('pushedRanges', () => {
     expect(ranges.pushed).toEqual([{ bases: [mainTip], head: localTip }]);
   });
 
+  it('checks a new branch from where it left the remote branch it grew from', () => {
+    const { git, commit, commentsStatus } = repository();
+    const mainTip = commit('base.ts');
+    git('update-ref', 'refs/remotes/origin/main', mainTip);
+    git('checkout', '-q', '-b', 'feature');
+    git('update-ref', 'refs/remotes/origin/feature', commit('feature.ts', TWO_LINE_COMMENT));
+    git('checkout', '-q', '-b', 'topic');
+    commit('topic.ts');
+
+    expect(commentsStatus(pushOf(git, NO_SHA))).toBe(0);
+  });
+
   it('checks from the pushed tip in a clone with no origin/main (edge case)', () => {
     const { git, pushedTip, localTip } = branchThatMergedMain();
     git('update-ref', '-d', 'refs/remotes/origin/main');
