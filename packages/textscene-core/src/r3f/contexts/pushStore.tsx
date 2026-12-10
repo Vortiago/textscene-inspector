@@ -67,7 +67,11 @@ export type PushFold<T, S> = (state: S, key: string, value: T | null) => S;
 /** Joins keys into one subscription key: a store key holds no null character. */
 const KEY_SEPARATOR = '\0';
 
-/** The state the writes at `keys` fold into, rendered before the frame that writes them draws. */
+/**
+ * The state the writes at `keys` fold into, rendered before the frame that writes them draws.
+ *
+ * @canonical React state folded from pushed values, rendered before the frame that pushes them draws
+ */
 export function usePushedFold<T, S>(
   store: PushStore<T>,
   keys: readonly string[],

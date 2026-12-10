@@ -5,8 +5,8 @@
  * sets `needsUpdate`, so a fresh uniform object never reaches the GPU.
  */
 
-import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
-import { useFrameState } from '../frameState/useFrameState.js';
+import { useLayoutEffect, useMemo, useReducer, useRef, type RefObject } from 'react';
+import { flushSync } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useCanvasModulate } from '../canvasModulate.js';
 import { canvasNumbersOf, useCanvasColorSpace } from '../canvasColorSpace.js';
@@ -129,6 +129,8 @@ function useNormalMappedUniforms(
   return uniforms.current;
 }
 
+const nextRender = (renders: number): number => renders + 1;
+
 /** Answers the capacity of the program for `apart`. A list past it renders a larger one before the draw. */
 function useApartBind(
   { reads, surfaceBinds }: LitItem,
@@ -138,20 +140,22 @@ function useApartBind(
 ): number {
   const { lists } = useCanvasLighting2D();
   const capacity = apartLightCapacity(apart?.count ?? 0);
-  // Only its writes count: a new capacity renders, and the render reads it from the list.
-  const [, setBoundCapacity] = useFrameState(capacity);
+  /** Written by each render: the capacity the props hold now. */
+  const renderedCapacity = useRef(capacity);
+  renderedCapacity.current = capacity;
+  const [, renderAgain] = useReducer(nextRender, 0);
   useLayoutEffect(() => {
     if (!shaded || !surface) return undefined;
     const bind = () => {
       const bound = lists.get(reads.id)?.apart ?? null;
-      setBoundCapacity(apartLightCapacity(bound?.count ?? 0));
+      if (apartLightCapacity(bound?.count ?? 0) !== renderedCapacity.current) flushSync(renderAgain);
       if (bound) bindNormalMapped(shaded, bound, surface);
     };
     surfaceBinds.add(bind);
     return () => {
       surfaceBinds.delete(bind);
     };
-  }, [lists, reads, surfaceBinds, shaded, surface, setBoundCapacity]);
+  }, [lists, reads, surfaceBinds, shaded, surface]);
   return capacity;
 }
 

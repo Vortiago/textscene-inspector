@@ -72,13 +72,11 @@ describe('AccumulationTargets', () => {
     expect(targets.update(new Map([['list', plain(2)]])).get('list')).not.toBe(first);
   });
 
-  it('disposes a dropped target at the plan after the one that drops it', () => {
+  it('disposes a dropped target at the plan that drops it', () => {
     const targets = new AccumulationTargets(THREE.FloatType);
     const dropped = targets.update(new Map([['list', plain(1)]])).get('list')!;
     let disposals = 0;
     dropped.addEventListener('dispose', () => (disposals += 1));
-    targets.update(new Map());
-    expect(disposals).toBe(0);
     targets.update(new Map());
     expect(disposals).toBe(1);
   });

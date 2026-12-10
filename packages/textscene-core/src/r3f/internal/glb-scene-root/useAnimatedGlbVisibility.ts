@@ -22,9 +22,6 @@ import { glbFrames } from './glbPathLookup';
 /** Keyed by the object of a node, or by the frame's path below the GLB root. */
 export type AnimatedVisible = ReadonlyMap<THREE.Object3D | string, boolean>;
 
-/** The one empty map, so a GLB with nothing pushed keeps its identity between renders. */
-const NONE: AnimatedVisible = new Map();
-
 interface VisibleTarget {
   /** The Godot path the player pushes under. */
   path: string;
@@ -49,13 +46,16 @@ export function useAnimatedGlbVisibility(
   entries: readonly GlbObjectEntry[],
   rootPath: string | null
 ): AnimatedVisible {
-  const targets = useMemo(
-    () =>
-      new Map(
+  // One empty map per set of targets: new objects at the same paths subscribe again and replay what is held.
+  const { targets, none } = useMemo(
+    () => ({
+      targets: new Map(
         rootPath === null
           ? []
           : visibleTargets(entries, rootPath).map(({ path, key }) => [animatedValueKey(path, 'visible'), key])
       ),
+      none: new Map() as AnimatedVisible,
+    }),
     [entries, rootPath]
   );
   return usePushedFold(
@@ -65,6 +65,6 @@ export function useAnimatedGlbVisibility(
       const key = targets.get(storeKey);
       return key === undefined ? values : withPushedVisible(values, key, value);
     },
-    NONE
+    none
   );
 }

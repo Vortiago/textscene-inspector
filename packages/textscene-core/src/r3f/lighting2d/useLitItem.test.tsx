@@ -313,15 +313,16 @@ describe('a normal-mapped item the cap moves to another list', () => {
 
   /** Mounts a normal-mapped item over a list at its placement and `capped` at its capped one. */
   function mountMoved(capped: ApartLightBuffers) {
+    return mountMovedWithLists(capped);
+  }
+
+  function mountMovedWithLists(capped: ApartLightBuffers) {
     const registerCappedItem = vi.fn((_item: CappedItem) => () => {});
-    const value: CanvasLighting2D = {
-      ...INERT_CANVAS_LIGHTING,
-      lists: new Map([
-        [placementId(PLACEMENT), list(apartLights())],
-        [placementId(CAPPED), list(capped)],
-      ]),
-      registerCappedItem,
-    };
+    const lists = new Map([
+      [placementId(PLACEMENT), list(apartLights())],
+      [placementId(CAPPED), list(capped)],
+    ]);
+    const value: CanvasLighting2D = { ...INERT_CANVAS_LIGHTING, lists, registerCappedItem };
     const wrapper = ({ children }: { children: ReactNode }) => (
       <CanvasLighting2DContext.Provider value={value}>{children}</CanvasLighting2DContext.Provider>
     );
@@ -330,7 +331,7 @@ describe('a normal-mapped item the cap moves to another list', () => {
       { wrapper }
     );
     const item = registerCappedItem.mock.calls.at(-1)![0];
-    return { ...hook, item };
+    return { ...hook, item, lists };
   }
 
   it('binds the lights of a list of the same count in the frame, with no render', () => {
@@ -352,6 +353,17 @@ describe('a normal-mapped item the cap moves to another list', () => {
     expect(result.current.props).toBe(before);
     expect(bound.uLightLayers!.value).toBe(capped.buffer);
     expect(bound.uLightCount!.value).toBe(1);
+  });
+
+  it('renders its program again when a frame binds a list its last render did not read', async () => {
+    const { result, item, rerender, lists } = mountMovedWithLists(apartLights());
+    const shadedKey = result.current.props.injection.cacheKey;
+    const held = lists.get(placementId(PLACEMENT))!;
+    lists.delete(placementId(PLACEMENT));
+    rerender();
+    lists.set(placementId(PLACEMENT), held);
+    await act(async () => item.bindList());
+    expect(result.current.props.injection.cacheKey).toBe(shadedKey);
   });
 
   it('renders the larger program for a list past the lights one program holds', async () => {

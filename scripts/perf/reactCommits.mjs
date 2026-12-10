@@ -46,9 +46,9 @@ export async function readReactCommits(page) {
   return counts;
 }
 
-/** Commits a frame between two reads, to two decimals: a budget compares counts, not noise. */
+/** Whole commits a frame, rounded up: a commit lands a frame after its write, so a window can miss one. */
 export function commitsPerFrame(before, after) {
   const frames = after.frames - before.frames;
   if (frames <= 0) throw new Error(`expected frames drawn between the reads, got ${frames}`);
-  return Math.round(((after.commits - before.commits) / frames) * 100) / 100;
+  return Math.ceil((after.commits - before.commits) / frames);
 }

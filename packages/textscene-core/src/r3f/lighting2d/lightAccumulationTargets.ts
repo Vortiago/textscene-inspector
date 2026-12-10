@@ -22,16 +22,14 @@ export function accumulatorType(gl: THREE.WebGLRenderer): THREE.TextureDataType 
 /** A target's shape as one key: no id holds a tab. */
 const shapeKey = (id: string, { attachments, layers }: TargetShape) => `${id}\t${attachments}\t${layers}`;
 
-/** A dropped target lives to the next plan: an item whose program waits on a render binds it. */
+/** The pass binds every item to its new list in the frame it plans, so a dropped target goes at once. */
 export class AccumulationTargets {
   private kept = new Map<string, THREE.WebGLRenderTarget>();
-  private retired: THREE.WebGLRenderTarget[] = [];
 
   constructor(private readonly type: THREE.TextureDataType) {}
 
   /** One target per id of `shapes`, a kept one where its shape stands. */
   update(shapes: ReadonlyMap<string, TargetShape>): ReadonlyMap<string, THREE.WebGLRenderTarget> {
-    for (const target of this.retired) target.dispose();
     const kept = new Map<string, THREE.WebGLRenderTarget>();
     const targets = new Map<string, THREE.WebGLRenderTarget>();
     for (const [id, shape] of shapes) {
@@ -41,15 +39,13 @@ export class AccumulationTargets {
       kept.set(key, target);
       targets.set(id, target);
     }
-    this.retired = [...this.kept.values()];
+    for (const dropped of this.kept.values()) dropped.dispose();
     this.kept = kept;
     return targets;
   }
 
   dispose(): void {
-    for (const target of this.retired) target.dispose();
     for (const target of this.kept.values()) target.dispose();
-    this.retired = [];
     this.kept.clear();
   }
 }
