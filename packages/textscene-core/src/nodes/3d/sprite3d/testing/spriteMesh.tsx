@@ -12,6 +12,7 @@ import { parseSprite3D } from '../parser';
 import { heading } from '../../../../parser/testing/parserKit';
 import type { TscnNode } from '../../../../parser/types';
 import { findMesh } from '../../testing/reactThreeTestInstance';
+import { untilTranslated } from '../../testing/translatedMaterial';
 import { manualCameraAt, renderScene } from '../../../../r3f/testing/renderScene';
 import '../index.r3f';
 import { registeredComponent } from '../../../../r3f/testing/registeredComponent';
@@ -46,6 +47,7 @@ export async function spriteMesh(raw: Record<string, string>): Promise<THREE.Mes
     </ResourceLoaderProvider>,
     { camera }
   );
+  const mesh = await untilTranslated(findMesh(renderer.scene) as unknown as THREE.Mesh);
   await renderScene(renderer, camera);
-  return findMesh(renderer.scene) as unknown as THREE.Mesh;
+  return mesh;
 }
