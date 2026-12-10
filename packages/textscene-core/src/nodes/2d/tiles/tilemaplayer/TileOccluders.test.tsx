@@ -83,7 +83,7 @@ describe('a TileMapLayer’s tile occluders', () => {
 
   it('place each occluder at its cell, from the layer', async () => {
     const [plain] = worldShadowCasters(await casters(layerScene()), 2);
-    expect(Array.from(plain!.segments.slice(0, 2))).toEqual([108, -58]);
+    expect(Array.from(plain!.segments).slice(0, 2)).toEqual([108, -58]);
   });
 
   it('write the SDF only from a layer with sdf_collision', async () => {
