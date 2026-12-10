@@ -518,7 +518,7 @@ export default [
     },
   },
 
-  // A per-frame function builds no garbage, never waits on the GPU, and needs no render (ADR-0110, ADR-0117).
+  // A per-frame function builds no garbage, never waits on the GPU, and needs no render (ADR-0110, ADR-0118).
   {
     files: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}', 'examples/*/src/**/*.ts'],
     ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
