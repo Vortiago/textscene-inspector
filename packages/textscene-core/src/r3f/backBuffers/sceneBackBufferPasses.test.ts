@@ -27,7 +27,7 @@ vi.mock('../../shaders/spatial/backBuffers.js', async () => {
   };
 });
 
-const mounted = (): BackBufferMount => ({ gl: {} as THREE.WebGLRenderer, invalidate: vi.fn() });
+const mounted = (): BackBufferMount => ({ invalidate: vi.fn() });
 
 describe("a scene's back buffers", () => {
   beforeEach(() => {

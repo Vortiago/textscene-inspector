@@ -6,23 +6,20 @@
 import * as THREE from 'three';
 import type { ScreenSpaceAmbientOcclusion } from '../../resources/environment/types.js';
 import { showInSlot } from '../sharedTexture.js';
-import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
-import { installedOr } from '../../shaders/uniforms/litUniform.js';
+import { sharedSlot } from '../../shaders/uniforms/sharedTexture.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState.js';
-
-const SSAO_UNIFORM = { occlusion: 'godotSsaoOcclusion', fold: 'godotSsaoFold' } as const;
 
 /**
  * The full-size occlusion a lit material reads at its own pixel, in Godot's rows. three never
  * uploads the slot and binds whatever handle it holds.
  */
-export const occlusionSlot = installedSlot(SSAO_UNIFORM.occlusion, THREE.Texture);
+export const occlusionSlot = sharedSlot(THREE.Texture);
 
 /**
  * Written only by {@link showOcclusion}, and kept by reference in every material. Its components
  * are {@link SSAO_FOLD}'s.
  */
-export const occlusionFold = installedOr(SSAO_UNIFORM.fold, Float32Array, () => new Float32Array(3));
+export const occlusionFold = new Float32Array(3);
 
 /**
  * The indices of the components of {@link occlusionFold}: Godot's

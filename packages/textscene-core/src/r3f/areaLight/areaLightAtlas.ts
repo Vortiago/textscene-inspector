@@ -7,8 +7,6 @@ import {
   buildAreaLightAtlas,
   type AreaTexturePlacement,
 } from './atlasLayout.js';
-import { installedUniformValue } from '../../shaders/uniforms/litUniform.js';
-import { AREA_LIGHT_ATLAS_UNIFORM } from './areaTextureFetch.js';
 
 const atlas = createTextureAtlas(
   {
@@ -18,7 +16,7 @@ const atlas = createTextureAtlas(
     place: areaPlacement,
     levels: areaAtlasLevels,
   },
-  { atlasTexture: installedUniformValue(AREA_LIGHT_ATLAS_UNIFORM) as THREE.DataTexture | undefined }
+  {}
 );
 
 export const {

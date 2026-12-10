@@ -8,8 +8,7 @@ import { Fragment, useCallback, useMemo, type ReactNode, type RefObject } from '
 import * as THREE from 'three';
 import { soloLineLayout } from '../../../r3f/controls/native/text/textLayout';
 import { TextRun, type TextRunProps } from '../../../r3f/controls/native/text/TextRun';
-import { NO_TRANSPARENT_FLAG } from '../../../r3f/godotAlphaCut';
-import { materialFor2d } from '../../../r3f/materialFor2d';
+import { godotTextureFilterState } from '../../../resources/textures/godotTextureFilter';
 import { usePendingWhile } from '../../../resources/usePendingWhile';
 import { useGeometryInstance, useInstanceDraw } from '../../../r3f/visibilityRange/geometryInstance';
 import { InstancePasses } from '../../../r3f/materials/InstancePasses';
@@ -137,21 +136,7 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
   // where the glyph material draws the raster of the line.
   const glyphQuads: TextRunProps['glyphQuads'] = isOverridden ? 'base' : overlay ? 'extraDraws' : undefined;
 
-  // Not memoised: `TextRun` keys its material off the blend's fields, not its identity, so a fresh
-  // equal-valued one rebuilds nothing.
-  const { blends, shading, side, depthTest, textureFilter } = materialFor2d({
-    alphaCut: properties.alpha_cut,
-    alphaScissorThreshold: properties.alpha_scissor_threshold,
-    // Label3D's DrawFlags have no FLAG_TRANSPARENT (`label_3d.h:42-47`).
-    transparentFlag: NO_TRANSPARENT_FLAG,
-    alphaHashScale: properties.alpha_hash_scale,
-    alphaAntialiasingMode: properties.alpha_antialiasing_mode,
-    alphaAntialiasingEdge: properties.alpha_antialiasing_edge,
-    doubleSided: properties.double_sided,
-    noDepthTest: properties.no_depth_test,
-    shaded: properties.shaded,
-    textureFilter: properties.texture_filter,
-  });
+  const textureFilter = godotTextureFilterState(properties.texture_filter);
   // The glyph pages carry a mip chain only for a font with `generate_mipmaps`; the filter row
   // says whether a mipmapped sampler reads it.
   const mipmapped = font?.generatesMipmaps ?? false;
@@ -161,18 +146,13 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
     glyphMaterial,
     glyphScale: properties.pixel_size,
     glyphDrawer: 'label3D' as const,
-    depthTest,
-    side,
     textureFilter,
     mipmapped,
     fallbackMipmaps: font?.fallbackMipmaps,
-    blends,
     glyphQuads,
     shadow,
     layers: properties.layers,
-    shading,
-    // An override is lit as its own material says, which its program decides.
-    receiveShadow: shading !== undefined || isOverridden,
+    receiveShadow: properties.shaded || isOverridden,
   };
 
   // An override's own priority sorts it; any cut but DISABLED shifts the vertex Z (`label_3d.cpp:401-420`).

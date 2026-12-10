@@ -1,10 +1,3 @@
-/**
- * <Decal> component tests: the decal object it puts into the scene, the texture it holds in the
- * decal atlas, the projector box gizmo (drawn for every node, faint while unselected,
- * `decal_gizmo_plugin.cpp:128`) and the Node3D pass-through. The mix itself runs in the shader, which
- * `scripts/decal-gpu` draws.
- */
-
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';

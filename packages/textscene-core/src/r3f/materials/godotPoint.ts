@@ -5,7 +5,7 @@
  */
 
 import { type ProgramInjection } from '../materialProgramInputs';
-import { editedProgram } from '../shaderPatch/chunkPatch';
+import { editedProgram } from '../programEdit/chunkPatch';
 import { recordedUniform } from './recordedOnMaterial';
 import { BASE_MATERIAL_3D_DEFAULTS } from '../../godot/scene/baseMaterial3D';
 

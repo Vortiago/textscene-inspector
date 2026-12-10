@@ -27,9 +27,3 @@ void fragment() {
 	METALLIC = ${DEFAULT_MATERIAL_METALLIC};
 }
 `;
-
-/**
- * `ALPHA_HASH_SCALE`'s value in a shader that never writes it (`scene_forward_clustered.glsl:1303`).
- * A BaseMaterial3D's own default is `alphaHashScale` in `scene/baseMaterial3D.ts`.
- */
-export const SHADER_ALPHA_HASH_SCALE_DEFAULT = 1;

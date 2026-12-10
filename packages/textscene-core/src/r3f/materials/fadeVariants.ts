@@ -5,14 +5,6 @@
  */
 
 import type * as THREE from 'three';
-import type { AlphaCutSurface } from '../godotAlphaCut';
-import { surfaceAlphaProps } from './surfaceAlphaPatch';
-import {
-  DRAWN_OPAQUE_PREPASS,
-  FADED_OPAQUE_PREPASS,
-  NO_OPAQUE_PREPASS,
-  type OpaquePrepass,
-} from './opaquePrepass';
 
 /** One value for each pass a geometry instance's fade can draw a surface in. */
 export interface FadeVariants<T> {
@@ -37,37 +29,4 @@ export interface AlphaPassSurface extends SurfaceAlpha {
   alphaPassDepthWrite: boolean;
   /** Its blend mode, which the fade leaves as it is. Omitted is MIX. */
   blending?: THREE.Blending;
-}
-
-/**
- * The blend of each pass of a Sprite3D or Label3D surface, whose `get_material_for_2d` material
- * keeps DEPTH_DRAW_OPAQUE_ONLY, so the alpha pass writes no depth. Both draw MIX, three's default
- * blending. A Label3D run takes its opacity from its tint. A disabled depth test files the unfaded
- * surface in the alpha pass too (`scene_shader_forward_clustered.h:279-287`).
- */
-export function cutBlends(cut: AlphaCutSurface, depthTest: boolean) {
-  const { alphaTest, alphaHash } = cut;
-  const alphaPass = { transparent: true, depthWrite: false };
-  const unfaded = depthTest ? { transparent: cut.blended, depthWrite: cut.depthWrite } : alphaPass;
-  return {
-    unfaded: { ...unfaded, ...surfaceAlphaProps(cut, unfaded), alphaTest, alphaHash },
-    alphaPass: { ...alphaPass, ...surfaceAlphaProps(cut, alphaPass), alphaTest, alphaHash },
-  };
-}
-
-const NO_OPAQUE_PREPASSES: FadeVariants<OpaquePrepass> = {
-  unfaded: NO_OPAQUE_PREPASS,
-  alphaPass: NO_OPAQUE_PREPASS,
-};
-const CUT_OPAQUE_PREPASSES: FadeVariants<OpaquePrepass> = {
-  unfaded: DRAWN_OPAQUE_PREPASS,
-  alphaPass: FADED_OPAQUE_PREPASS,
-};
-
-/**
- * The opaque prepass of each pass of a Sprite3D or Label3D surface. A disabled depth test leaves
- * the surface none (`scene_shader_forward_clustered.h:288-292`).
- */
-export function cutOpaquePrepasses(cut: AlphaCutSurface, depthTest: boolean): FadeVariants<OpaquePrepass> {
-  return cut.depthPrepass && depthTest ? CUT_OPAQUE_PREPASSES : NO_OPAQUE_PREPASSES;
 }

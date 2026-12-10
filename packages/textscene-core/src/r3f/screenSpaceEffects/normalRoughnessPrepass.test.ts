@@ -41,12 +41,10 @@ describe("the screen-space effects' normal-roughness prepass", () => {
     expect(drawnMaterials()).toEqual([variant]);
   });
 
-  it('draws a standard surface through its own program', () => {
-    const standard = new THREE.MeshStandardMaterial();
+  it('leaves out a standard surface, whose program writes no normal-roughness output', () => {
+    drawNormalRoughnessPrepass(renderer, sceneOf(new THREE.MeshStandardMaterial()), camera(), buffers);
 
-    drawNormalRoughnessPrepass(renderer, sceneOf(standard), camera(), buffers);
-
-    expect(drawnMaterials()).toEqual([standard]);
+    expect(drawPrepass).not.toHaveBeenCalled();
   });
 
   it('leaves out a surface no maker set a draw for (edge case)', () => {

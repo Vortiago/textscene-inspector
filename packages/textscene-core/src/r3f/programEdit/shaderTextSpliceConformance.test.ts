@@ -23,7 +23,7 @@ const SOURCES = walkSources(
 );
 
 /** The one module that may call `.replace` on shader text: it applies every edit through `applyEdit`. */
-const SPLICE_MODULE = 'packages/textscene-core/src/r3f/shaderPatch/chunkPatch.ts';
+const SPLICE_MODULE = 'packages/textscene-core/src/r3f/programEdit/chunkPatch.ts';
 
 /** A file names shader text when it reads or writes three's shader chunks, programs or a program's source. */
 const SHADER_TEXT = /ShaderChunk|ShaderLib|onBeforeCompile|vertexShader|fragmentShader/;
@@ -40,9 +40,9 @@ const STRING_REPLACE = /\.(replace|replaceAll)\(/;
 const CHUNK_ASSIGNMENT = /ShaderChunk(\[.*\]|\.\w+)\s*[-+*/|&?]*=[^=]/;
 
 describe('shader text splices', () => {
-  it('scans the renderer’s shader patches', () => {
+  it('scans the renderer’s program edits', () => {
     const scanned = SHADER_SOURCES.map(({ file }) => repoPath(file));
-    expect(scanned).toContain(`${RENDERER_ROOT}materials/godotAlphaHash.ts`);
+    expect(scanned).toContain(`${RENDERER_ROOT}materials/godotMipmapBias.ts`);
   });
 
   it('calls no `.replace` or `.replaceAll` outside chunkPatch.ts', () => {

@@ -32,7 +32,6 @@ import {
   type CanvasTextCanvasLayout,
   type CanvasTextPaintOptions,
 } from './canvasTextPainter';
-import type { SurfaceShading } from '../../../materialFor2d';
 import { isCanvasFontMetrics } from './runtimeFontMetrics';
 import { isBitmapFontMetrics, type BitmapFontMetrics } from './bitmapFontMetrics';
 import { buildBitmapQuads, createSheetTexture } from './bitmapTextPainter';
@@ -57,9 +56,6 @@ import { glyphDrawsOf } from './svg/svgGlyphs';
 import { useGlyphDrawWork } from './svg/useGlyphDrawWork';
 import type { FontMetrics } from './fontMetrics';
 import { useCanvasColorSpace } from '../../../canvasColorSpace';
-import type { SurfaceBlend } from '../../../materials/surfaceBlend';
-import type { FadeVariants } from '../../../materials/fadeVariants';
-import { useSwappedMaterials } from '../../../materials/swappedMaterials';
 import type { ShadowCastingEffects } from '../../../shadowCasting';
 import type { Rgba } from '../../../../godot/math/math';
 import { VECTOR2_ZERO } from '../../../../godot/math/vector';
@@ -109,8 +105,6 @@ export interface TextRunProps {
   renderOrder?: number;
   /** Per-mesh clip planes (`controlClipping.tsx`), forwarded to the material. */
   clippingPlanes?: readonly THREE.Plane[];
-  /** Forwarded to the material. Omitted, the material's `false` stays. */
-  depthTest?: boolean;
   /** Forwarded to the material. Omitted, `canvasItemFacing()`'s side stays. The run draws in one pass. */
   side?: THREE.Side;
   /**
@@ -139,19 +133,6 @@ export interface TextRunProps {
    * drawn in 3D only. Omitted, the raster has no chain, as a font without that flag has none.
    */
   mipmapped?: boolean;
-  /**
-   * The PBR uniforms that light the run with the scene's 3D lights and let it receive their shadows,
-   * as a shaded Label3D (`material.cpp:3045`). The quad faces +Z (`label_3d.cpp:422-423`).
-   * Omitted, unlit.
-   */
-  shading?: SurfaceShading;
-  /**
-   * The `BaseMaterial3D::Transparency` this surface paints in, from a 3D caller's
-   * `alpha_cut` (`label_3d.cpp:386-393`), in each pass its GeometryInstance3D's fade can draw it
-   * in. Runs inside a GeometryInstance3D drawer only. Omitted, it paints
-   * `TRANSPARENCY_ALPHA`, a Control's only mode.
-   */
-  blends?: FadeVariants<SurfaceBlend>;
   /**
    * The draw hooks of the GeometryInstance3D the run draws for, with `castShadow` for this
    * surface (Label3D only). Omitted, the run casts nothing and draws in every pass.
@@ -182,7 +163,7 @@ export interface TextRunProps {
    * `'extraDraws'` hands it to `instancePasses` alone, as a `material_overlay` fills it over the run.
    */
   glyphQuads?: 'base' | 'extraDraws';
-  /** Whether the mesh receives shadows. By default a shaded run does. */
+  /** Whether the mesh receives shadows. By default it does not. */
   receiveShadow?: boolean;
   /** Label3D's glyph material over a white raster the vertex colour tints (`label_3d.cpp:396-429`). */
   glyphMaterial?: (texture: THREE.Texture) => ReactNode;
@@ -192,27 +173,6 @@ export interface TextRunProps {
   glyphScale?: number;
 }
 
-/**
- * The run's own material on its mesh. A run a GeometryInstance3D fades mounts its unfaded and
- * alpha-pass pair through the swap, which the fade owns.
- */
-function RunMaterials({
-  material,
-  alphaPassMaterial,
-}: {
-  material: THREE.Material;
-  alphaPassMaterial: THREE.Material | null;
-}) {
-  const swapped = useSwappedMaterials(undefined);
-  if (!swapped || !alphaPassMaterial) return <primitive object={material} attach="material" />;
-  return (
-    <>
-      <primitive object={material} attach={swapped.unfaded} />
-      <primitive object={alphaPassMaterial} attach={swapped.alphaPass} />
-    </>
-  );
-}
-
 /** The normal +Z on each of `vertexCount` vertices, which only a lit material reads. */
 function quadFacingPlusZ(vertexCount: number): THREE.BufferAttribute {
   const normals = new Float32Array(vertexCount * 3);
@@ -220,28 +180,23 @@ function quadFacingPlusZ(vertexCount: number): THREE.BufferAttribute {
   return new THREE.BufferAttribute(normals, 3);
 }
 
-/** What `createCanvasTextMaterial` builds for either painter: a lit run takes the standard one. */
-type TextRunMaterial = THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+type TextRunMaterial = THREE.MeshBasicMaterial;
 
-/**
- * One built run: its geometry, and the texture this component holds and the last holder disposes.
- * `paint` builds a material for the run, one for each pass a GeometryInstance3D's fade can draw it in.
- */
+/** One built run: `paint` builds its material, and the last holder disposes its texture. */
 interface BuiltTextRun {
   geometry: THREE.BufferGeometry;
   /** A quad for each glyph with `tint` as its vertex colour, which the caller disposes. */
   buildGlyphGeometry: (tint: Rgba) => THREE.BufferGeometry;
   /** The run's own draw tinted, which the caller disposes: one raster quad, so overlaps blend once. */
   buildTintedGeometry: (tint: Rgba) => THREE.BufferGeometry;
-  paint: (blend: SurfaceBlend | undefined, shading: SurfaceShading | undefined) => TextRunMaterial;
+  paint: () => TextRunMaterial;
   heldTexture: THREE.Texture;
 }
 
-/** What both painters' materials read, apart from the blend. */
+/** What both painters' materials read. */
 interface TextRunLook {
   tint: Rgba;
   clippingPlanes: readonly THREE.Plane[] | undefined;
-  depthTest: boolean | undefined;
   side: THREE.Side | undefined;
   /** The lit Control around the run, or undefined for a run no 2D light reaches, such as Label3D's. */
   pixelMaterial: CanvasItemPixelMaterial | undefined;
@@ -344,7 +299,7 @@ function buildBitmapRun(
   sampling: RasterSampling,
   { strokeWidthPx = 0, glyphDrawer = 'canvasItem', itemOriginPx, penSum }: CanvasTextPaintOptions
 ): BuiltTextRun {
-  const { tint, clippingPlanes, depthTest, side, pixelMaterial, linearTint } = look;
+  const { tint, clippingPlanes, side, pixelMaterial, linearTint } = look;
   const isOutlinePass = strokeWidthPx > 0;
   const sheet = isOutlinePass ? metrics.bitmap.outlineSheet : metrics.bitmap.sheet;
   const quads = buildBitmapQuads(layout, metrics, fontSizePx, sheet, { glyphDrawer, itemOriginPx, penSum });
@@ -352,18 +307,14 @@ function buildBitmapRun(
   markTopDownUv(geometry);
   const { multipliesInLinear } = GLYPH_DRAWER_RULES[glyphDrawer];
   const texture = sheetTexture(sheet, sampling, multipliesInLinear);
-  const paint = (blend: SurfaceBlend | undefined, shading: SurfaceShading | undefined) =>
+  const paint = () =>
     createCanvasTextMaterial({
       map: texture,
       color: linearTint,
       opacity: tint.a,
       clippingPlanes,
-      depthTest,
       side,
       pixelMaterial,
-      mipmapped: sampling.mipmapped,
-      shading,
-      ...blend,
     });
   return {
     geometry,
@@ -385,7 +336,7 @@ function buildCanvasRun(
   canvasPaint: CanvasTextPaintOptions,
   sampling: RasterSampling
 ): BuiltTextRun {
-  const { tint, clippingPlanes, depthTest, side, pixelMaterial } = look;
+  const { tint, clippingPlanes, side, pixelMaterial } = look;
   const skew = layout.fontMetrics.skew ?? 0;
   const { strokeWidthPx, itemOriginPx = VECTOR2_ZERO } = canvasPaint;
   const originPhasePx = originPhase(itemOriginPx);
@@ -402,18 +353,8 @@ function buildCanvasRun(
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
 
-  const paint = (blend: SurfaceBlend | undefined, shading: SurfaceShading | undefined) =>
-    createCanvasTextMaterial({
-      map: texture,
-      opacity: tint.a,
-      clippingPlanes,
-      depthTest,
-      side,
-      pixelMaterial,
-      mipmapped: sampling.mipmapped,
-      shading,
-      ...blend,
-    });
+  const paint = () =>
+    createCanvasTextMaterial({ map: texture, opacity: tint.a, clippingPlanes, side, pixelMaterial });
   const buildGlyphGeometry = (glyphTint: Rgba) => {
     const glyphRects = canvasGlyphRects(layout, fontSizePx, skew, canvasLayout, canvasPaint);
     const glyphQuads = buildCanvasGlyphQuadArrays(glyphRects, canvasLayout, originPhasePx);
@@ -482,26 +423,22 @@ export function TextRunMesh({
   tint,
   clippingPlanes,
   renderOrder = 0,
-  depthTest,
   side,
   strokeWidthPx = 0,
   glyphDrawer = 'canvasItem',
   penSum = 'alongLine',
   textureFilter = godotTextureFilterState(undefined),
   mipmapped = false,
-  blends,
   shadow,
   layers,
   frameExcluded,
-  shading,
   instancePasses,
   glyphQuads,
-  receiveShadow = shading !== undefined,
+  receiveShadow = false,
   glyphMaterial,
   glyphOrigin = ORIGIN,
   glyphScale = 1,
 }: TextRunProps) {
-  const swapped = useSwappedMaterials(undefined);
   const pixelMaterial = useCanvasItemPixelMaterial();
   // A snapped pen sums from the item x, so an x move rebuilds the run. The baseline reads only y's phase.
   const itemOrigin = useCanvasItemOrigin();
@@ -524,8 +461,6 @@ export function TextRunMesh({
   const colourGlyphTint = glyphMaterial ? WHITE_MODULATE : ownTint;
   const builtTint = glyphMaterial ? WHITE_MODULATE : rasterColor ? { ...WHITE_MODULATE, a: tint.a } : tint;
   const meshTint = isCanvasFontMetrics(fontMetrics) ? null : linearTint;
-  if (blends && !swapped)
-    throw new Error('expected blends only inside a GeometryInstance3D drawer, got none');
   // A glyph the browser has not drawn yet paints nothing, so each bitmap that lands repaints the run.
   const svgGlyphLandings = useSvgGlyphLandings(fontMetrics);
 
@@ -535,7 +470,7 @@ export function TextRunMesh({
         buildTextRun(
           layout,
           fontSizePx,
-          { tint: builtTint, clippingPlanes, depthTest, side, pixelMaterial, linearTint },
+          { tint: builtTint, clippingPlanes, side, pixelMaterial, linearTint },
           { strokeWidthPx, glyphDrawer, itemOriginPx: { x: originX, y: phaseY }, penSum, colourGlyphTint },
           { textureFilter, mipmapped }
         )
@@ -555,7 +490,6 @@ export function TextRunMesh({
       colourGlyphTint.b,
       meshTint,
       clippingPlanes,
-      depthTest,
       side,
       pixelMaterial,
       strokeWidthPx,
@@ -583,14 +517,13 @@ export function TextRunMesh({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- per-field comparison, as above.
     [run, drawsGlyphMaterial, tint.r, tint.g, tint.b, tint.a, glyphX, glyphY, glyphZ, glyphScale]
   );
-  const material = usePaintedMaterial(run, blends?.unfaded, shading);
-  const alphaPassMaterial = useAlphaPassMaterial(run, blends?.alphaPass, shading);
-  useRasterColor(rasterColor, material, alphaPassMaterial);
+  const material = usePaintedMaterial(run);
+  useRasterColor(rasterColor, material);
   const meshRef = useRef<THREE.Mesh | null>(null);
   const ownMaterial = glyphMaterial ? (
     glyphMaterial(run.heldTexture)
   ) : (
-    <RunMaterials material={material} alphaPassMaterial={alphaPassMaterial} />
+    <primitive object={material} attach="material" />
   );
   const drawnGeometry = glyphQuads === 'base' ? glyphGeometry : (tintedGeometry ?? run.geometry);
 
@@ -655,68 +588,16 @@ export function TextRunMesh({
   );
 }
 
-/** Sets the colour a white canvas raster multiplies by on each of its materials, or leaves them white. */
-function useRasterColor(
-  color: THREE.Color | null,
-  material: TextRunMaterial,
-  alphaPassMaterial: TextRunMaterial | null
-): void {
+/** Sets the colour a white canvas raster multiplies by on its material, or leaves it white. */
+function useRasterColor(color: THREE.Color | null, material: TextRunMaterial): void {
   useLayoutEffect(() => {
-    if (!color) return;
-    material.color.copy(color);
-    alphaPassMaterial?.color.copy(color);
-  }, [color, material, alphaPassMaterial]);
+    if (color) material.color.copy(color);
+  }, [color, material]);
 }
 
-/** The run's material for `blend`. */
-function usePaintedMaterial(
-  run: BuiltTextRun,
-  blend: SurfaceBlend | undefined,
-  shading: SurfaceShading | undefined
-): TextRunMaterial {
-  return useOwnedMaterial(run, blend, shading, () => run.paint(blend, shading));
-}
-
-/** The run's alpha-pass material, or null for a run that never fades. */
-function useAlphaPassMaterial(
-  run: BuiltTextRun,
-  blend: SurfaceBlend | undefined,
-  shading: SurfaceShading | undefined
-): TextRunMaterial | null {
-  return useOwnedMaterial(run, blend, shading, () => (blend ? run.paint(blend, shading) : null));
-}
-
-/**
- * The material `paint` builds, rebuilt only when `run`, `shading` or a field of `blend` changes, and
- * disposed on replacement: R3F does not dispose a material passed as a prop.
- */
-function useOwnedMaterial<M extends THREE.Material | null>(
-  run: BuiltTextRun,
-  blend: SurfaceBlend | undefined,
-  shading: SurfaceShading | undefined,
-  paint: () => M
-): M {
-  const material = useMemo(
-    () => paint(),
-    // `blend` and `shading` are compared by their fields, as `run` is above.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- per-field comparison.
-    [
-      run,
-      shading?.metalness,
-      shading?.roughness,
-      blend?.transparent,
-      blend?.depthWrite,
-      blend?.alphaTest,
-      blend?.alphaHash,
-      blend?.alphaHashScale,
-      blend?.opaquePrepass,
-      blend?.blending,
-      blend?.antialiasing?.mode,
-      blend?.antialiasing?.scissorThreshold,
-      blend?.antialiasing?.edge,
-      blend?.injection,
-    ]
-  );
+/** The run's material, disposed on replacement: R3F does not dispose a material passed as a prop. */
+function usePaintedMaterial(run: BuiltTextRun): TextRunMaterial {
+  const material = useMemo(() => run.paint(), [run]);
   useDisposeOnRelease(material);
   return material;
 }

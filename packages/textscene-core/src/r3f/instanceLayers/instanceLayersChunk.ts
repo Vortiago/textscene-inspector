@@ -5,11 +5,5 @@
  */
 
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../godot/scene/visualLayers.js';
-import { installedOr } from '../../shaders/uniforms/litUniform.js';
 
-const INSTANCE_LAYERS_UNIFORM = 'godotInstanceLayers';
-
-// After a dev server reloads this module, the value is the one the earlier evaluation installed.
-export const instanceLayers = installedOr(INSTANCE_LAYERS_UNIFORM, Uint32Array, () =>
-  Uint32Array.of(GODOT_DEFAULT_VISUAL_LAYERS)
-);
+export const instanceLayers = Uint32Array.of(GODOT_DEFAULT_VISUAL_LAYERS);

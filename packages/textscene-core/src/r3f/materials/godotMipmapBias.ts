@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ProgramInjection } from '../materialProgramInputs';
-import { rewrittenShader, rewrittenThroughChunks } from '../shaderPatch/chunkPatch';
+import { rewrittenShader, rewrittenThroughChunks } from '../programEdit/chunkPatch';
 import { samplesMipChain } from '../../resources/textures/godotTextureFilter';
 
 const BIAS_UNIFORM = 'godotMipmapBias';

@@ -182,8 +182,6 @@ class WrappedShadowPass {
         this.isReading = false;
       }
     }
-    // Last: each copy and each reader's render writes its own suns' terms and target's height.
-    shadowPassHooks().afterPass(this.renderer, lights);
   };
 
   /**
