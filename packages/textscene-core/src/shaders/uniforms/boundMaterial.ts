@@ -1,4 +1,5 @@
-import { NodeMaterial } from 'three/webgpu';
+import { positionLocal } from 'three/tsl';
+import { NodeMaterial, type Node } from 'three/webgpu';
 import type { ShaderSource, TranslatorFault } from '../fault/translatorFault.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { TranspiledUniform } from './transpiledUniform.js';
@@ -110,6 +111,11 @@ export class BoundNodeMaterial extends NodeMaterial {
     // three keys a node graph on each node's id, so two graphs of equal code would compile twice.
     const code = this.sharedCode ?? super.customProgramCacheKey();
     return `${code}|${values.join(',')}`;
+  }
+
+  // The template places each vertex: three's skin and instance nodes bake counts into shared code.
+  override setupPosition(): Node {
+    return positionLocal;
   }
 
   override dispose(): void {

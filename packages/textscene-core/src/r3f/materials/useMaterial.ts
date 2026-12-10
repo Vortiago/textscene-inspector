@@ -46,19 +46,14 @@ const UNCOMPILED_SHADER =
 
 /** A surface that draws Godot's default 3D surface for a spatial shader, named in its warning. */
 export type UndrawnShaderSurface =
-  | 'skinned mesh'
-  | 'MultiMesh or GridMap'
-  | 'particle draw pass'
-  | 'particle trail'
-  | 'next pass'
-  | 'glTF surface';
+  'MultiMesh or GridMap' | 'particle draw pass' | 'particle trail' | 'next pass' | 'glTF surface';
 
 /** Warns once for `shader`, which `surface` draws as Godot's default 3D surface. */
 export function warnUndrawnShader(shader: ShaderText, surface: UndrawnShaderSurface): void {
   warnOnce(
     shader,
     'undrawn',
-    `[material] The previewer draws a spatial shader only on an unskinned mesh yet, and draws Godot's default 3D surface on this ${surface}.`
+    `[material] The previewer draws a spatial shader on no ${surface} yet, and draws Godot's default 3D surface there.`
   );
 }
 

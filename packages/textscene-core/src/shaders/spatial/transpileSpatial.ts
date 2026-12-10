@@ -76,6 +76,8 @@ import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import type { GlobalParameters } from '../uniforms/globalParameters.js';
 import { storedDepthReadFor } from '../shadows/directional/pageStoredDepthRead.js';
 import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
+import { SKELETON_DATA, skinnedInputs } from './skinnedVertex.js';
+import { skeletonWords } from './skeletonWords.js';
 
 /** The scene template of each renderer. Mobile draws with Forward+'s. */
 const TEMPLATES: Readonly<Record<Renderer, SpatialTemplate>> = {
@@ -124,6 +126,8 @@ export interface SpatialOptions extends ShaderOptions {
   readonly multiMesh?: MultiMeshFormat;
   /** The `transforms` buffer of `object`'s MultiMesh in Godot's row layout, null when it has not changed. */
   readonly multiMeshRows?: (object: THREE.Object3D) => Uint32Array | null;
+  /** Whether each draw is a `THREE.SkinnedMesh`, whose vertices its skeleton moves. */
+  readonly skinned?: boolean;
   /** What a draw's instance words hold of its lightmap or its capture, none when left out. */
   readonly instanceGi?: (draw: SpatialDraw) => InstanceGi;
   /** How a raw read of the directional atlas takes the stored depth, four texels when left out. */
@@ -185,7 +189,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   template.prepare(resources, options);
   placeInWholeTarget(parameters);
   const pipeline = spatialPipeline(parsed.tree);
-  const emitStages = stageEmitter(linked, resources, pipeline, template);
+  const emitStages = stageEmitter(linked, resources, pipeline, template, options.skinned === true);
   const emitColourStages = (defines: string) => emitStages(defines, parameterValues);
   const prepassValues = valuesWithoutRenderBuffers({ parameters, parameterValues });
   const shader = {
@@ -227,8 +231,9 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
   setNormalRoughnessDraw(material, spatialNormalRoughnessDraw(material, pipeline, renderer, program));
   const casterOf = spatialShadowCaster(material, renderer, program);
-  // Three's shared depth places no MultiMesh instance (`render_forward_clustered.cpp:4109-4119`).
-  const drawsOwnDepth = drawsOwnDepthMaterial(pipeline) || options.multiMesh !== undefined;
+  // Three's depth places no instance or skinned vertex (`render_forward_clustered.cpp:4109-4119`).
+  const drawsOwnDepth =
+    drawsOwnDepthMaterial(pipeline) || options.multiMesh !== undefined || options.skinned === true;
   setShadowCaster(material, casterOf && { casterOf, drawsOwnDepth });
   Object.assign(material.userData, castsShadowUserData(castsShadow(pipeline)));
   const { separateSpecularDefines } = template;
@@ -246,6 +251,10 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   });
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);
+  if (options.skinned)
+    resources.buffers.byName
+      .get(SKELETON_DATA)
+      ?.writeEachDraw((object) => skeletonWords(object as THREE.SkinnedMesh));
   return {
     material,
     uniforms: resources.uniforms.byName,
@@ -306,13 +315,14 @@ function codeKeyOf(
     sceneShading = GODOT_SCENE_SHADING,
     isFaded,
     multiMesh,
+    skinned,
   }: SpatialOptions,
   templateTextures: ReadonlyMap<string, TextureNode>,
   parameters: ReadonlyMap<string, TranspiledUniform>
 ): CodeKey {
   return {
     // No `file`: it names a fault's position only, so two files of one text share a program.
-    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading, isFaded, multiMesh]))}`,
+    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading, isFaded, multiMesh, skinned]))}`,
     textures: function* () {
       yield* templateTextures.values();
       for (const parameter of parameters.values())
@@ -334,7 +344,8 @@ function stageEmitter(
   linked: LinkedProgram['linked'],
   resources: ProgramResources,
   pipeline: SpatialPipeline,
-  { clip }: SpatialTemplate
+  { clip }: SpatialTemplate,
+  isSkinned: boolean
 ): (defines: string, parameterValues: LinkedProgram['parameterValues']) => EmittedStages {
   return (defines, parameterValues) => {
     const vertexStage = linked('vertex', defines);
@@ -342,7 +353,7 @@ function stageEmitter(
     // Godot's vertex index counts in the surface, where a merged mesh's index counts across surfaces.
     const vertexIndex = int(attribute(VERTEX_ID_ATTRIBUTE, 'float')) as unknown as Node;
     const instance = instanceIndexOf(pipeline.pointDraw);
-    const vertexInputs = new Map([
+    const ownInputs = new Map([
       ...parameterValues,
       // Each `in` global reads the attribute `withGodotAttributes` writes.
       ...vertexAttributes(vertexStage),
@@ -351,6 +362,7 @@ function stageEmitter(
       ['gl_VertexID', vertexIndex],
       ['gl_InstanceID', instance],
     ]);
+    const vertexInputs = isSkinned ? skinnedInputs(resources.buffers, ownInputs) : ownInputs;
     const godotClip = varyingProperty('vec4', 'godot_clip_position') as unknown as Vec4;
     const fragCoord = clip.fragCoord(godotClip);
     const vertex = emitTemplateStage(

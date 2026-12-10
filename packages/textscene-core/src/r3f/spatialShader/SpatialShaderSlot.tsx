@@ -26,6 +26,7 @@ import { bindCaptureSubject } from '../lightmap/drawnGi';
 import { bindLightmap } from '../lightmap/lightmapProgram';
 import { useMaterialOrder } from '../instanceUniforms/materialOrder';
 import { holdViewportAnisotropy } from '../viewportAnisotropy';
+import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
 
 /** Imported by the first spatial shader only: it holds the shader parser and three's TSL. */
 const loadSpatialSurface = memoisedImport(() => import('./spatialSurface'));
@@ -43,10 +44,14 @@ interface SpatialShaderSlotProps {
   isFaded?: boolean;
   /** The rows of the MultiMesh the surface draws the instances of, none for a plain instance. */
   multiMesh?: MultiMeshFormat;
+  /** The surface is a `THREE.SkinnedMesh`'s, whose skeleton moves its vertices. */
+  skinned?: boolean;
   /** What the surface draws while the translator loads, and for a shader it refuses. */
   fallback: ReactNode;
   /** What the surface draws for a sampled texture that never draws: the missing-texture placeholder. */
   placeholder?: ReactNode;
+  /** Parameters the node sets on its own material at draw time, over the material's (`label_3d.cpp:397`). */
+  values?: Readonly<Record<string, ParameterValue>>;
 }
 
 export function SpatialShaderSlot({
@@ -55,8 +60,10 @@ export function SpatialShaderSlot({
   swap,
   isFaded = false,
   multiMesh,
+  skinned = false,
   fallback,
   placeholder,
+  values,
 }: SpatialShaderSlotProps) {
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
@@ -96,8 +103,20 @@ export function SpatialShaderSlot({
         projectorFilter,
         isFaded,
         multiMesh,
+        skinned,
       }),
-    [translator, gl, shader, roughnessLimiter, sceneShading, quality, projectorFilter, isFaded, multiMesh]
+    [
+      translator,
+      gl,
+      shader,
+      roughnessLimiter,
+      sceneShading,
+      quality,
+      projectorFilter,
+      isFaded,
+      multiMesh,
+      skinned,
+    ]
   );
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;
@@ -110,14 +129,17 @@ export function SpatialShaderSlot({
   );
   useLayoutEffect(() => {
     if (!spatial || !shader) return;
-    module!.setParameterValues(spatial.parameters, shader.parametersWith(textures, slotStates.byKey));
+    module!.setParameterValues(spatial.parameters, {
+      ...shader.parametersWith(textures, slotStates.byKey),
+      ...values,
+    });
     invalidate();
     // Three writes no taps for a nearest magnification, and a viewport sets its own level.
     const releases = module!
       .boundSamplerTextures(spatial.parameters)
       .map((t) => holdViewportAnisotropy(gl, t));
     return () => releases.forEach((release) => release());
-  }, [module, spatial, shader, textures, slotStates, invalidate, gl]);
+  }, [module, spatial, shader, textures, slotStates, invalidate, gl, values]);
 
   const lightmap = useInstanceLightmap();
   useLayoutEffect(() => {

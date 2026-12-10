@@ -51,6 +51,8 @@ interface SurfaceMaterialSlotsProps {
   surfaceIndices?: readonly number[];
   /** The rows of the MultiMesh the mesh draws the instances of, none for a plain instance. */
   multiMesh?: MultiMeshFormat;
+  /** The mesh is a `THREE.SkinnedMesh`, whose skeleton moves its vertices. */
+  skinned?: boolean;
 }
 
 export function SurfaceMaterialSlots({
@@ -60,6 +62,7 @@ export function SurfaceMaterialSlots({
   drawnOn,
   surfaceIndices,
   multiMesh,
+  skinned,
 }: SurfaceMaterialSlotsProps) {
   const slotSources = surfaceSources(sources);
   return (
@@ -73,6 +76,7 @@ export function SurfaceMaterialSlots({
             particles={particles}
             drawnOn={drawnOn}
             multiMesh={multiMesh}
+            skinned={skinned}
           />
         </MaterialSurface>
       ))}

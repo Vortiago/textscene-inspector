@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, type ReactNode, type RefObject } f
 import type * as THREE from 'three';
 import { useInstanceDraw } from '../visibilityRange/geometryInstance';
 import type { ScopedReference } from '../../resources/reading';
-import { NextPassChain } from './nextPass';
+import { drawnElementOf, NextPassChain } from './nextPass';
 import { ExtraDrawSiteContext } from './extraDraw';
 import { orderByPass } from './passOrder';
 import { SurfaceMaterialSlots, overriddenSources } from './SurfaceMaterialSlots';
@@ -92,7 +92,8 @@ export function InstancePasses(props: InstancePassesProps) {
           sources={sources}
           surfaceIndices={surfaceIndices}
           {...listedSlot(primitive, 'mesh')}
-          drawnOn={skeleton ? 'skinned mesh' : 'mesh'}
+          drawnOn="mesh"
+          skinned={drawnElementOf(primitive, skeleton).Drawn === 'skinnedMesh'}
         />
       )}
       <NextPassChain

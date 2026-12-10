@@ -110,7 +110,8 @@ function ChainDraw({
         source={source}
         attach={attach}
         {...listedSlot(primitive, 'mesh')}
-        drawnOn={skeleton ? 'skinned mesh' : 'mesh'}
+        drawnOn="mesh"
+        skinned={Drawn === 'skinnedMesh'}
       />
     </Drawn>
   );
