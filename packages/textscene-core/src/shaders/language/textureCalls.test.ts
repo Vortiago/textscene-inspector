@@ -338,3 +338,60 @@ describe('builtInCall of a texture query', () => {
     expect([/dFdx\(/.test(glsl), /dFdy\(/.test(glsl), /log2\(/.test(glsl)]).toEqual([true, true, true]);
   });
 });
+
+describe('builtInCall of a read through a scene sampler', () => {
+  /** A `sampler2D` uniform of a spatial material, under `filter`. */
+  function sceneSampler(filter: string, readsSceneSamplers = true): Node {
+    const declaration = treeOf(`uniform sampler2D s : ${filter};`).uniforms[0]!;
+    const context = {
+      defaults: SAMPLER_DEFAULTS.spatial!,
+      sampling: GODOT_SAMPLING,
+      usesLinearColors: false,
+      readsSceneSamplers,
+    };
+    return new SamplerBinding(declaration, context).value as unknown as Node;
+  }
+
+  it("adds the viewport's mipmap bias to a fragment read, as Godot's scene sampler carries it", () => {
+    const glsl = glslOf('texture(sampler2D,vec2)', [sceneSampler('filter_linear_mipmap'), uv()]);
+    expect(glsl).toMatch(/texture\( nodeUniform\d+, .*, viewportMipmapBias \)/);
+  });
+
+  it('adds the bias to the level of an explicit-level read', () => {
+    const glsl = glslOf('textureLod(sampler2D,vec2,float)', [
+      sceneSampler('filter_linear_mipmap'),
+      uv(),
+      lod(),
+    ]);
+    expect(glsl).toMatch(/textureLod\(.*\( 1\.5 \+ viewportMipmapBias \)/);
+  });
+
+  it('scales the gradients of a gradient read by 2 to the bias', () => {
+    const glsl = glslOf('textureGrad(sampler2D,vec2,vec2,vec2)', [
+      sceneSampler('filter_linear_mipmap'),
+      uv(),
+      vec2(0.1, 0) as unknown as Node,
+      vec2(0, 0.1) as unknown as Node,
+    ]);
+    expect(glsl).toContain('exp2( viewportMipmapBias )');
+  });
+
+  it('reads at the bias as its level in the vertex stage, which takes no bias argument', () => {
+    const operands = [sceneSampler('filter_linear_mipmap'), uv()];
+    const read = builtInCall('texture', instruction('texture(sampler2D,vec2)')!, operands);
+    expect(generatedVertexShader((read as unknown as { xyz: Node }).xyz)).toMatch(
+      /textureLod\(.*viewportMipmapBias/
+    );
+  });
+
+  it('adds no bias to a sampler with no mipmaps, whose reads have one level', () => {
+    expect(glslOf('texture(sampler2D,vec2)', [sceneSampler('filter_linear'), uv()])).not.toContain(
+      'viewportMipmapBias'
+    );
+  });
+
+  it('adds no bias to a sampler of a shader that reads the default samplers, as a canvas item does', () => {
+    const read = sceneSampler('filter_linear_mipmap', false);
+    expect(glslOf('texture(sampler2D,vec2)', [read, uv()])).not.toContain('viewportMipmapBias');
+  });
+});
