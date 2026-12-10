@@ -41,12 +41,12 @@ void main() {
   uv_interp = corner;
 }`;
 
-async function drawIn(page, fragment, target) {
+async function drawIn(page, fragment, target, viewSize) {
   return page.evaluate(
-    ({ vertex, fragment, target }) => {
+    ({ vertex, fragment, target, viewSize }) => {
       const canvas = document.createElement('canvas');
-      canvas.width = 64;
-      canvas.height = 64;
+      canvas.width = viewSize[0];
+      canvas.height = viewSize[1];
       const gl = canvas.getContext('webgl2');
       const debug = gl.getExtension('WEBGL_debug_renderer_info');
       const renderer = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : '?';
@@ -93,49 +93,54 @@ async function drawIn(page, fragment, target) {
         gl.getExtension('EXT_color_buffer_float');
         const texture = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, 64, 64);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, viewSize[0], viewSize[1]);
         gl.bindTexture(gl.TEXTURE_2D, null);
         const framebuffer = gl.createFramebuffer();
         gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
       }
-      gl.viewport(0, 0, 64, 64);
-      const drawStart = performance.now();
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      const error = gl.getError();
+      gl.viewport(0, 0, viewSize[0], viewSize[1]);
+      const drawMs = [];
       const pixel = target === 'half' ? new Float32Array(4) : new Uint8Array(4);
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, target === 'half' ? gl.FLOAT : gl.UNSIGNED_BYTE, pixel);
-      const drawMs = Math.round(performance.now() - drawStart);
+      for (let pass = 0; pass < 3; pass++) {
+        const drawStart = performance.now();
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, target === 'half' ? gl.FLOAT : gl.UNSIGNED_BYTE, pixel);
+        drawMs.push(Math.round(performance.now() - drawStart));
+      }
+      const error = gl.getError();
       return { renderer, result: gl.isContextLost() ? 'CONTEXT LOST' : `ok error=${error}`, linkMs, drawMs };
     },
-    { vertex: VERTEX, fragment, target }
+    { vertex: VERTEX, fragment, target, viewSize }
   );
 }
 
-async function run(label, fragment, args, target) {
+async function run(label, fragment, args, target, viewSize = [640, 360]) {
   const browser = await chromium.launch({ channel: 'chrome', args });
   try {
     const page = await browser.newPage();
     const outcome = await Promise.race([
-      drawIn(page, fragment, target),
+      drawIn(page, fragment, target, viewSize),
       new Promise((resolve) => setTimeout(() => resolve({ result: 'TIMEOUT' }), 120_000)),
     ]);
-    console.log(`[warp-bisect] ${args.join(' ')} ${target} ${label}: ${JSON.stringify(outcome)}`);
+    console.log(
+      `[warp-bisect] ${args.join(' ')} ${target} ${viewSize.join('x')} ${label}: ${JSON.stringify(outcome)}`
+    );
   } catch (error) {
-    console.log(`[warp-bisect] ${args.join(' ')} ${target} ${label}: THREW ${String(error).slice(0, 200)}`);
+    console.log(
+      `[warp-bisect] ${args.join(' ')} ${target} ${viewSize.join('x')} ${label}: THREW ${String(error).slice(0, 200)}`
+    );
   } finally {
     await browser.close().catch(() => {});
   }
 }
 
 const spans = functionSpans();
-const backends = [
-  ['--use-angle=d3d11-warp', '--ignore-gpu-blocklist'],
-  ['--use-angle=d3d11', '--ignore-gpu-blocklist'],
-];
-for (const args of backends) {
-  for (const target of ['screen', 'half']) await run('original', source, args, target);
-}
-const [warp] = backends;
+const warp = ['--use-angle=d3d11-warp', '--ignore-gpu-blocklist'];
+console.log(`[warp-bisect] ${spans.length} functions`);
+await run('original', source, warp, 'screen', [64, 64]);
+await run('original', source, warp, 'screen', [1280, 720]);
+await run('original', source, warp, 'half', [1280, 720]);
+await run('original', source, warp, 'screen');
 await run('all stubbed', stubbed(spans), warp, 'screen');
 for (const span of spans) await run(`stub ${span.name}`, stubbed([span]), warp, 'screen');
