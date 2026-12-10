@@ -29,6 +29,7 @@ const DEPTH_CORRECTION = new THREE.Matrix4().fromArray(depthCorrection(true));
 
 /** Scratch for one generation. */
 const projection = new THREE.Matrix4();
+const cameraProjection = new THREE.Matrix4();
 const inverseProjection = new THREE.Matrix4();
 const view = new THREE.Matrix4();
 const reprojection = new THREE.Matrix4();
@@ -68,7 +69,7 @@ export class WorldIndirectLight {
         depth,
         normalRoughness: prepass.frameNormalRoughness,
         lastFrame: lastFrame.levels[SSIL_LAST_FRAME_LEVEL]!.texture,
-        projection: camera.projectionMatrix,
+        projection: uprightProjection(camera, cameraProjection),
         reprojection: this.reprojectionOf(camera),
         ssil,
         project,
