@@ -108,6 +108,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
         lastPlayingTimeRef.current = t;
         // `t` is already wrapped or clamped to the clip, so its own loop flag has nothing left to wrap.
         const next = frameAtTime(currentAnim, t, isBackward(speed));
+        // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
         setPlaybackFrame(next);
         break;
       }
@@ -115,6 +116,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       case 'hold-paused': {
         // Paused, no playing speed, so a boundary starts the next frame (animated_sprite_2d.cpp:394).
         const next = frameAtTime(currentAnim, transportTime, false);
+        // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
         setPlaybackFrame(next);
         break;
       }

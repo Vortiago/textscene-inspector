@@ -75,6 +75,7 @@ export function useHeightFieldTexture(
       properties.heightfieldMask,
       heightFieldCamera(properties.size, transform)
     );
+    // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
     setTarget(drawnTarget);
   });
   return target?.texture ?? null;

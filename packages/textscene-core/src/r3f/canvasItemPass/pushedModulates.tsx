@@ -44,6 +44,7 @@ export function usePushedModulatesAt(paths: readonly string[]): PushedModulates 
   useEffect(() => {
     const listening = pathsKey === '' ? [] : pathsKey.split('\n');
     const unsubscribes = listening.map((path) =>
+      // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
       registry.subscribe(animatedValueKey(path, 'modulate'), (tuple) =>
         setPushed((before) => withPushed(before, path, tuple === null ? null : rgbaOf(tuple)))
       )

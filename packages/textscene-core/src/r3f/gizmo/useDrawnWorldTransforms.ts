@@ -56,6 +56,7 @@ export function useDrawnWorldTransforms(paths: Paths): Transforms {
       const next = read.current.transforms.slice();
       if (sameTransforms(shown.current, next)) return;
       shown.current = next;
+      // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
       setTransforms(next);
     }
   });

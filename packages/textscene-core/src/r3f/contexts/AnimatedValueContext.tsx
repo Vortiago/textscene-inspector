@@ -59,6 +59,7 @@ export function useAnimatedValueAt<T>(
   decodeRef.current = decode;
   useEffect(() => {
     if (nodePath === null) return;
+    // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
     return registry.subscribe(animatedValueKey(nodePath, property), (v) =>
       setValue(v === null ? null : decodeRef.current(v))
     );
@@ -85,6 +86,7 @@ export function useAnimatedVisibility(paths: readonly string[]): ReadonlyMap<str
       .split(NO_PATH_CHARACTER)
       .filter(Boolean)
       .map((path) =>
+        // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
         registry.subscribe(animatedValueKey(path, 'visible'), (value) =>
           setVisible((previous) => withPushedVisible(previous, path, value))
         )

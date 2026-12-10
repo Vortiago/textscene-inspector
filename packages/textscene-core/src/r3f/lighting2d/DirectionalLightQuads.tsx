@@ -101,6 +101,7 @@ function DirectionalQuad({
   );
   useDisposeOnRelease(material);
 
+  // eslint-disable-next-line state/no-frame-handoff -- the ref callback runs at commit, not in a frame
   const litRef = usePassMeshRef<THREE.Mesh>(ordinal, 'lit', setQuad);
 
   return (

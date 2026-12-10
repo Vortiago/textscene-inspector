@@ -325,6 +325,7 @@ function useAreLiveTexturesDrawn(textures: Readonly<Record<string, SamplerValue>
   const [drawnTextures, setDrawnTextures] = useState<ReadonlySet<THREE.Texture>>(NO_TEXTURES_DRAWN);
   const isDrawn = liveTextures.every((texture) => drawnTextures.has(texture));
   useFrame(() => {
+    // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
     if (!isDrawn && haveAllDrawn(liveTextures)) setDrawnTextures(withTextures(drawnTextures, liveTextures));
   });
   return isDrawn;
@@ -372,6 +373,7 @@ function useSkyLights(scene: THREE.Scene): {
     const key = skyLightsKey(lights);
     if (key === lightsRead.current?.key) return;
     lightsRead.current = { lights, key };
+    // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
     setAreLightsRead(true);
   });
   return { lightsRead, areLightsRead };

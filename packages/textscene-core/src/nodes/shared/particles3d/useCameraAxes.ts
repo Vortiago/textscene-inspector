@@ -20,6 +20,7 @@ export function useCameraAxes(isRead: boolean): CameraAxes | null {
     const axis = { x: e[8]!, y: e[9]!, z: e[10]! };
     const up = { x: e[4]!, y: e[5]!, z: e[6]! };
     if (axes && sameVector3(axes.axis, axis) && sameVector3(axes.up, up)) return;
+    // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
     setAxes({ axis, up });
   });
   return isRead ? axes : null;

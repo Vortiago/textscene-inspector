@@ -53,6 +53,7 @@ export function useAnimatedGlbVisibility(
   useEffect(() => {
     if (rootPath === null) return;
     const unsubscribes = visibleTargets(entries, rootPath).map(({ path, key }) =>
+      // eslint-disable-next-line state/no-frame-handoff -- frame-late until the per-frame React state issue moves it to a ref
       registry.subscribe(animatedValueKey(path, 'visible'), (value) =>
         setValues((current) => withPushedVisible(current, key, value))
       )

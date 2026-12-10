@@ -26,6 +26,7 @@ interface PreviewCameraProviderProps {
 
 export function PreviewCameraProvider({ scene, initialCamera = null, children }: PreviewCameraProviderProps) {
   const [camera, setCamera] = useState<string | null>(initialCamera);
+  // eslint-disable-next-line state/no-frame-handoff -- the scene observer runs on an edit, not in a frame
   useEndOnLeave(scene, camera, setCamera);
   const value = useMemo<PreviewCamera>(
     () => ({ camera, previewCamera: setCamera, endPreview: () => setCamera(null) }),
