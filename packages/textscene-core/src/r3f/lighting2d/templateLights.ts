@@ -7,6 +7,14 @@ import {
   type CanvasLightDeclaration,
   type ItemPlacement,
 } from './itemLightList.js';
+import type { CanvasLightRows } from './lightRows.js';
+import type { ItemLighting } from '../canvasShader/canvasShaderDraw.js';
+
+/** A lit item as Godot's canvas template draws it (`renderer_canvas_render_rd.cpp:2366-2391`). */
+export interface ItemTemplateLighting extends ItemLighting {
+  /** Whether the item draws with `use_lighting`: a light reaches it. */
+  readonly isLit: boolean;
+}
 
 /** The lights a canvas layer can list, in Godot's order: each render lists those on screen. */
 export interface LayerLightCandidates {
@@ -51,6 +59,32 @@ function collectCandidates(
   };
   orders.byLayer.set(layer, candidates);
   return candidates;
+}
+
+/**
+ * What a template draw reads of one lit item's lights (`renderer_canvas_render_rd.cpp:2366-2391`).
+ * The item builds one for each state of its lights, and the cap rewrites its list in the frame it lists it.
+ */
+export class ItemTemplateLights implements ItemTemplateLighting {
+  lights: readonly number[] = [];
+  shadowMasked: ReadonlySet<number> = new Set();
+
+  constructor(
+    readonly rows: CanvasLightRows,
+    readonly layer: number,
+    readonly isLit: boolean,
+    private readonly declared: ReadonlyMap<number, CanvasLightDeclaration>,
+    private readonly placement: ItemPlacement,
+    godotLights: readonly number[] | null
+  ) {
+    this.take(godotLights);
+  }
+
+  /** Takes the cap's `godotLights`, or every light that reaches the item for null. */
+  take(godotLights: readonly number[] | null): void {
+    this.lights = itemTemplateLights(this.declared, this.placement, godotLights);
+    this.shadowMasked = itemShadowMasked(this.declared, this.lights, this.placement.lightMask);
+  }
 }
 
 /** An item's positional lights in loop order: the cap's `godotLights`, else all that reach it (`:2366`). */

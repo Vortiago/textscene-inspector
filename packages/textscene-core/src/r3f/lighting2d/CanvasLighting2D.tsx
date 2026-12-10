@@ -18,6 +18,7 @@ export {
   useCapItemLights,
   usePassMeshRef,
   useRegisterCanvasLight2D,
+  useItemListReads,
   useRegisterLitItem,
 } from './lightPassDeclarations.js';
 

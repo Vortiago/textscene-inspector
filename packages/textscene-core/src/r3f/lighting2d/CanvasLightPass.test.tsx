@@ -9,7 +9,12 @@ import { useThree } from '@react-three/fiber';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { CanvasLightPass } from './CanvasLightPass';
 import { useCanvasLighting2D, type CanvasLighting2D } from './lightPassContext';
-import { useRegisterCanvasLight2D, useRegisterLitItem, usePassMeshRef } from './lightPassDeclarations';
+import {
+  useItemListReads,
+  useRegisterCanvasLight2D,
+  useRegisterLitItem,
+  usePassMeshRef,
+} from './lightPassDeclarations';
 import { DEFAULT_LIGHT_CULL_KEY } from './lightCullKey';
 import { placementId } from './itemLightList';
 import { fakeLightPassHost } from './testing/fakeLightPassHost';
@@ -47,7 +52,7 @@ function Scene({ seen, normalMapped = false }: { seen: Seen; normalMapped?: bool
     mixes: false,
   });
   const meshRef = usePassMeshRef<THREE.Mesh>(ordinal, 'lit');
-  useRegisterLitItem(PLACEMENT, normalMapped ? 'apart' : 'plain');
+  useRegisterLitItem(useItemListReads(PLACEMENT), normalMapped ? 'apart' : 'plain');
   return <mesh ref={meshRef} />;
 }
 
@@ -107,12 +112,16 @@ describe('CanvasLightPass', () => {
   });
 
   it('keeps no light apart while no normal-mapped item reads the list', async () => {
-    const { seen } = await mount(fakeLightPassHost(300, 200));
+    const host = fakeLightPassHost(300, 200);
+    const { seen } = await mount(host);
+    await drawsDuring(seen.gl!, () => host.run.current!());
     expect(seen.lighting!.lists.get(placementId(PLACEMENT))!.apart).toBeNull();
   });
 
   it('publishes a layer, a place and a mode per light for a normal-mapped item', async () => {
-    const { seen } = await mount(fakeLightPassHost(300, 200), true);
+    const host = fakeLightPassHost(300, 200);
+    const { seen } = await mount(host, true);
+    await drawsDuring(seen.gl!, () => host.run.current!());
     const { apart } = seen.lighting!.lists.get(placementId(PLACEMENT))!;
     expect(apart!.buffer).toBeInstanceOf(THREE.DataArrayTexture);
     expect(apart!.places).toHaveLength(1);

@@ -1,0 +1,95 @@
+[gd_scene format=3]
+
+; A pan moves Edge across the left view edge. Edge comes first in list order, so once on screen it
+; makes Floor's 16th meeting light and Floor drops Green, the last. The frame that moves the view
+; must already draw Green on or off.
+
+[ext_resource type="Texture2D" path="res://textures/light2d.png" id="1_light"]
+
+[node name="Root" type="Node2D"]
+
+[node name="Floor" type="Polygon2D" parent="."]
+color = Color(0.5, 0.5, 0.5, 1)
+polygon = PackedVector2Array(-800, 200, 1275, 200, 1275, 650, -800, 650)
+
+[node name="Edge" type="PointLight2D" parent="."]
+position = Vector2(-173, 425)
+texture = ExtResource("1_light")
+texture_scale = 0.25
+color = Color(1, 0.2, 0.15, 1)
+
+[node name="White1" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White2" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White3" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White4" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White5" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White6" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White7" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White8" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White9" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White10" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White11" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White12" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White13" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="White14" type="PointLight2D" parent="."]
+position = Vector2(576, 425)
+texture = ExtResource("1_light")
+energy = 0.05
+
+[node name="Green" type="PointLight2D" parent="."]
+position = Vector2(900, 425)
+texture = ExtResource("1_light")
+texture_scale = 0.25
+color = Color(0.2, 1, 0.3, 1)

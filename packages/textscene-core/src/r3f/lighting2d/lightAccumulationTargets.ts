@@ -4,11 +4,8 @@
  * lights of a list kept apart. `lightPassContext.ts` says what each holds.
  */
 
-import { useThree } from '@react-three/fiber';
-import { useMemo } from 'react';
-import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import * as THREE from 'three';
-import { createAccumulationTarget } from '../offscreen/targets';
+import { createAccumulationTarget, type TargetShape } from '../offscreen/targets';
 
 /**
  * 32-bit float, as the canvas shader sums its lights (canvas.glsl:727-760): unclamped, and no
@@ -16,53 +13,47 @@ import { createAccumulationTarget } from '../offscreen/targets';
  * `EXT_float_blend` and filters one only with `OES_texture_float_linear`, both absent on some
  * mobile GPUs, so those keep a half float.
  */
-function accumulatorType(gl: THREE.WebGLRenderer): THREE.TextureDataType {
+export function accumulatorType(gl: THREE.WebGLRenderer): THREE.TextureDataType {
   const canBlendAndFilter =
     gl.extensions.has('EXT_float_blend') && gl.extensions.has('OES_texture_float_linear');
   return canBlendAndFilter ? THREE.FloatType : THREE.HalfFloatType;
 }
 
+/** A target's shape as one key: no id holds a tab. */
+const shapeKey = (id: string, { attachments, layers }: TargetShape) => `${id}\t${attachments}\t${layers}`;
+
 /**
- * The targets a signature names, one per line: an id, the attachment count and, for an array
- * target, the layer count, tab-separated. No id holds a newline or a tab. They are disposed together
- * when the signature changes: a list set changes only when a light or a placement does, so
- * rebuilding them all then costs less than tracking each.
+ * The targets of the lists a plan holds, each kept while a plan holds its list in the same shape.
+ * A target a plan drops is disposed at the next plan, not at once: an item whose program waits on a
+ * React render still binds it for that frame.
  */
-function useTargets(signature: string): ReadonlyMap<string, THREE.WebGLRenderTarget> {
-  const type = useThree((state) => accumulatorType(state.gl));
-  const accumulation = useMemo(() => {
-    const targets = new Map(
-      signature
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => {
-          const [id, attachments, layers] = line.split('\t') as [string, string, string | undefined];
-          const shape = {
-            attachments: Number(attachments),
-            layers: layers === undefined ? null : Number(layers),
-          };
-          return [id, createAccumulationTarget(type, shape)];
-        })
-    );
-    return { targets, dispose: () => targets.forEach((target) => target.dispose()) };
-  }, [signature, type]);
-  useDisposeOnRelease(accumulation);
-  return accumulation.targets;
-}
+export class AccumulationTargets {
+  private kept = new Map<string, THREE.WebGLRenderTarget>();
+  private retired: THREE.WebGLRenderTarget[] = [];
 
-/** One target per id, with its count of attachments. Keyed on the joined shapes, since a caller rebuilds the map every render. */
-export function useAccumulationTargets(
-  attachments: ReadonlyMap<string, number>
-): ReadonlyMap<string, THREE.WebGLRenderTarget> {
-  return useTargets([...attachments].map(([id, count]) => `${id}\t${count}`).join('\n'));
-}
+  constructor(private readonly type: THREE.TextureDataType) {}
 
-/** One array target per id, with its count of layers and attachments. */
-export function useLayeredAccumulationTargets(
-  shapes: ReadonlyMap<string, { layers: number; attachments: number }>
-): ReadonlyMap<string, THREE.WebGLArrayRenderTarget> {
-  const signature = [...shapes]
-    .map(([id, { attachments, layers }]) => `${id}\t${attachments}\t${layers}`)
-    .join('\n');
-  return useTargets(signature) as ReadonlyMap<string, THREE.WebGLArrayRenderTarget>;
+  /** One target per id of `shapes`, a kept one where its shape stands. */
+  update(shapes: ReadonlyMap<string, TargetShape>): ReadonlyMap<string, THREE.WebGLRenderTarget> {
+    for (const target of this.retired) target.dispose();
+    const kept = new Map<string, THREE.WebGLRenderTarget>();
+    const targets = new Map<string, THREE.WebGLRenderTarget>();
+    for (const [id, shape] of shapes) {
+      const key = shapeKey(id, shape);
+      const target = this.kept.get(key) ?? createAccumulationTarget(this.type, shape);
+      this.kept.delete(key);
+      kept.set(key, target);
+      targets.set(id, target);
+    }
+    this.retired = [...this.kept.values()];
+    this.kept = kept;
+    return targets;
+  }
+
+  dispose(): void {
+    for (const target of this.retired) target.dispose();
+    for (const target of this.kept.values()) target.dispose();
+    this.retired = [];
+    this.kept.clear();
+  }
 }

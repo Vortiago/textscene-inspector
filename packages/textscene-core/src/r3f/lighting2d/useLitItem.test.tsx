@@ -307,6 +307,53 @@ describe('useLitSurface with a normal map', () => {
   });
 });
 
+describe('a normal-mapped item the cap moves to another list', () => {
+  const CAPPED: ItemPlacement = { ...PLACEMENT, takenLights: [1] };
+
+  /** Mounts a normal-mapped item over a list at its placement and `capped` at its capped one. */
+  function mountMoved(capped: ApartLightBuffers) {
+    const registerCappedItem = vi.fn((_item: CappedItem) => () => {});
+    const value: CanvasLighting2D = {
+      ...INERT_CANVAS_LIGHTING,
+      lists: new Map([
+        [placementId(PLACEMENT), list(apartLights())],
+        [placementId(CAPPED), list(capped)],
+      ]),
+      registerCappedItem,
+    };
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <CanvasLighting2DContext.Provider value={value}>{children}</CanvasLighting2DContext.Provider>
+    );
+    const hook = renderHook(
+      () => useLitSurface({ zFinal: 0, material: null, lightMask: 1, surface: surface() }),
+      { wrapper }
+    );
+    const item = registerCappedItem.mock.calls.at(-1)![0];
+    return { ...hook, item };
+  }
+
+  it('binds the lights of a list of the same count in the frame, with no render', () => {
+    const capped = apartLights();
+    const { result, item } = mountMoved(capped);
+    const bound = boundUniforms(result.current);
+    item.take([1]);
+    item.bindList();
+    expect(bound.uLightLayers!.value).toBe(capped.buffer);
+  });
+
+  it('renders again for a list of another count, which resizes its program', async () => {
+    const capped = { ...apartLights(), places: [new THREE.Vector3()], modes: [new THREE.Vector3()] };
+    const { result, item } = mountMoved(capped);
+    const before = result.current.props;
+    await act(async () => {
+      item.take([1]);
+      item.bindList();
+    });
+    expect(result.current.props).not.toBe(before);
+    expect(boundUniforms(result.current).uLightLayers!.value).toBe(capped.buffer);
+  });
+});
+
 describe('useLitSurface under the per-item cap', () => {
   /** Mounts an item and returns the entry it handed the cap. */
   function mountCapped(published: CanvasLightList, placement: ItemPlacement) {
@@ -326,7 +373,7 @@ describe('useLitSurface under the per-item cap', () => {
 
   it('declares the light list the cap hands it', () => {
     const { capped, registerItem } = mountCapped(list(), PLACEMENT);
-    act(() => capped.take([0, 2]));
+    capped.take([0, 2]);
     expect(registerItem).toHaveBeenLastCalledWith({ ...PLACEMENT, takenLights: [0, 2] }, 'plain');
   });
 
@@ -341,11 +388,12 @@ describe('useLitSurface under the per-item cap', () => {
     expect(registerItem).toHaveBeenLastCalledWith({ ...PLACEMENT, lightMask: 2, takenLights: null }, 'plain');
   });
 
-  it('binds the buffer of the list its capped placement reads', () => {
+  it('binds the buffer of the list its capped placement reads once the pass binds it, with no render', () => {
     const published = list();
     const { result, capped } = mountCapped(published, { ...PLACEMENT, takenLights: [1] });
     expect(boundUniforms(result.current).uLit!.value).toBe(0);
-    act(() => capped.take([1]));
+    capped.take([1]);
+    capped.bindList();
     expect(boundUniforms(result.current).uLightList!.value).toBe(published.buffer);
   });
 });

@@ -90,9 +90,9 @@ async function render(tscn: string) {
       around={underWhiteCanvasLighting}
     />
   );
-  // No frame is advanced: the world matrices are sampled in a layout effect
-  // as well, so a still tree settles inside React's own commit loop.
   await settleLoads();
+  // The pass plans and binds the lists in its frame.
+  await recordLightPass(renderer);
   return renderer;
 }
 

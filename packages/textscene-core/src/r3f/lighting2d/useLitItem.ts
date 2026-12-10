@@ -5,18 +5,24 @@
  * sets `needsUpdate`, so a fresh uniform object never reaches the GPU.
  */
 
-import { useMemo, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, useReducer, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { useCanvasModulate } from '../canvasModulate.js';
 import { canvasNumbersOf, useCanvasColorSpace } from '../canvasColorSpace.js';
 import { type CanvasItemMaterialProperties } from '../../resources/materials/canvasitemmaterial/types.js';
-import { useCanvasLighting2D, useCapItemLights, useRegisterLitItem } from './CanvasLighting2D.js';
+import {
+  useCanvasLighting2D,
+  useCapItemLights,
+  useItemListReads,
+  useRegisterLitItem,
+} from './CanvasLighting2D.js';
 import {
   canvasItemLightingProps,
   type CanvasItemLightingProps,
   type CanvasItemLightingUniforms,
 } from './canvasItemLighting.js';
-import { isReachedByAnyLight, placementId, type ItemPlacement, type LitItemRead } from './itemLightList.js';
+import { isReachedByAnyLight, type ItemPlacement, type LitItemRead } from './itemLightList.js';
+import type { ItemListReads } from './itemListReads.js';
 import { releasedOnUnmount } from '../sharedTexture.js';
 import { useCanvasLayerIndex } from './canvasItemPlacement.js';
 import { CanvasItemMaterialLightMode } from '../../godot/scene/canvasItemMaterial.js';
@@ -27,11 +33,10 @@ import {
 } from './normalMappedLighting.js';
 import type { ApartLightBuffers, CanvasLightList } from './lightPassContext.js';
 import { defaultWhiteTexture } from '../materials/defaultWhiteTexture.js';
-import type { ItemLighting } from '../canvasShader/canvasShaderDraw.js';
-import { itemShadowMasked, itemTemplateLights } from './templateLights.js';
+import { ItemTemplateLights, type ItemTemplateLighting } from './templateLights.js';
 import { TemplateDrawClaims } from './templateDrawClaims.js';
 
-export type { CanvasItemLightingProps };
+export type { CanvasItemLightingProps, ItemTemplateLighting };
 
 /** `texture`, read raw and uploaded on first use. */
 function rawTexel<T extends THREE.DataTexture | THREE.DataArrayTexture>(texture: T): T {
@@ -120,6 +125,32 @@ function useNormalMappedUniforms(
   return uniforms.current;
 }
 
+/**
+ * Binds the lights `item` keeps apart for `surface` when the pass hands the item a list in a frame.
+ * A list of another count resizes the program, which only a render builds, so that one renders.
+ */
+function useApartBind(
+  { reads, surfaceBinds }: LitItem,
+  shaded: NormalMappedLightingUniforms | null,
+  surface: CanvasItemSurface | null,
+  apartCount: number
+): void {
+  const { lists } = useCanvasLighting2D();
+  const [, renderAgain] = useReducer((renders: number) => renders + 1, 0);
+  useLayoutEffect(() => {
+    if (!shaded || !surface) return undefined;
+    const bind = () => {
+      const apart = lists.get(reads.id)?.apart ?? null;
+      if ((apart?.places.length ?? 0) !== apartCount) renderAgain();
+      else if (apart) bindNormalMapped(shaded, apart, surface);
+    };
+    surfaceBinds.add(bind);
+    return () => {
+      surfaceBinds.delete(bind);
+    };
+  }, [lists, reads, surfaceBinds, shaded, surface, apartCount]);
+}
+
 /** Where an item sits and what it draws with, for its light list. */
 interface LitItemOptions {
   material: CanvasItemMaterialProperties | null;
@@ -134,10 +165,13 @@ interface LitItemOptions {
  * uniforms. A surface is a mesh that draws with its own normal and specular maps, or with none.
  */
 export interface LitItem {
+  /** The item's cull placement, uncapped. */
   readonly placement: ItemPlacement;
+  /** The reads its surfaces declare, at the placement whose list the item reads. */
+  readonly reads: ItemListReads;
   readonly lightMode: CanvasItemMaterialProperties['lightMode'];
-  /** Undefined while no light reaches the item. */
-  readonly list: CanvasLightList | undefined;
+  /** The binds the pass runs on the item's surfaces when it hands the item a list in a frame. */
+  readonly surfaceBinds: Set<() => void>;
   /** What a template draw of the item reads of its lights. */
   readonly template: ItemTemplateLighting;
   /** The template draws that hold the item's own pixels, the same object for the item's life. */
@@ -150,12 +184,6 @@ export interface LitItem {
    * measures its rect (`itemLightCap.ts`).
    */
   readonly geometryRef: RefObject<THREE.Object3D | null>;
-}
-
-/** A lit item as Godot's canvas template draws it (`renderer_canvas_render_rd.cpp:2366-2391`). */
-export interface ItemTemplateLighting extends ItemLighting {
-  /** Whether the item draws with `use_lighting`: a light reaches it. */
-  readonly isLit: boolean;
 }
 
 export function useLitItem({ material, lightMask = 1, zFinal }: LitItemOptions): LitItem {
@@ -174,48 +202,65 @@ export function useLitItem({ material, lightMask = 1, zFinal }: LitItemOptions):
   // so a list has one only while a Light Only item reads it. Past 15 positional lights on its rect, or
   // past the render's budget, the item drops the later ones from its list.
   const geometryRef = useRef<THREE.Object3D | null>(null);
-  const [takenLights, setTakenLights] = useState<readonly number[] | null>(null);
-  const [godotLights, setGodotLights] = useState<readonly number[] | null>(null);
+  // The cap's last list, kept for the template a new state of the lights builds.
+  const godotLights = useRef<readonly number[] | null>(null);
   const placement = useMemo<ItemPlacement>(
-    () => ({ lightMask, z: zFinal, layer: canvasLayer, takenLights }),
-    [lightMask, zFinal, canvasLayer, takenLights]
+    () => ({ lightMask, z: zFinal, layer: canvasLayer, takenLights: null }),
+    [lightMask, zFinal, canvasLayer]
   );
+  const reads = useItemListReads(placement);
   const claims = useRef<TemplateDrawClaims | null>(null);
   claims.current ??= new TemplateDrawClaims();
   const itemClaims = claims.current;
-  const capped = useMemo(
-    () => ({
-      geometry: geometryRef,
-      take: setTakenLights,
-      takeGodotLights: setGodotLights,
-      readsGodotLights: () => itemClaims.isClaimed,
-    }),
-    [itemClaims]
-  );
-  useCapItemLights(placement, capped);
-  const list = lists.get(placementId(placement));
   const isReachedByLight = useMemo(() => isReachedByAnyLight(lights, placement), [lights, placement]);
-  const template = useMemo<ItemTemplateLighting>(() => {
-    const itemLights = itemTemplateLights(lights, placement, godotLights);
-    return {
-      rows: lightRows,
-      layer: canvasLayer,
-      lights: itemLights,
-      shadowMasked: itemShadowMasked(lights, itemLights, placement.lightMask),
-      isLit: isReachedByLight,
-    };
-  }, [lightRows, canvasLayer, lights, placement, godotLights, isReachedByLight]);
+  const template = useMemo(
+    () =>
+      new ItemTemplateLights(
+        lightRows,
+        canvasLayer,
+        isReachedByLight,
+        lights,
+        placement,
+        godotLights.current
+      ),
+    [lightRows, canvasLayer, isReachedByLight, lights, placement]
+  );
+  // Read by the cap in the frame it lists the item's lights, so the draw of that frame takes them.
+  const drawnTemplate = useRef(template);
+  useLayoutEffect(() => {
+    drawnTemplate.current = template;
+  }, [template]);
 
   const uniforms = useRef<CanvasItemLightingUniforms | null>(null);
   uniforms.current ??= createUniforms(resolution);
   const bound = uniforms.current;
+  const surfaceBinds = useRef(new Set<() => void>()).current;
 
   // Mutating in render keeps the GPU in step without a recompile, and re-running
-  // plain value writes is harmless.
-  const accumulation = lightOnly ? list?.lightOnlyBuffer : list?.buffer;
-  bound.isLit.value = accumulation ? 1 : 0;
-  bound.lightBuffer.value = accumulation ?? EMPTY_LIGHT_BUFFER;
-  bound.shadowTintBuffer.value = (accumulation ? list?.shadowTintBuffer : null) ?? EMPTY_LIGHT_BUFFER;
+  // plain value writes is harmless. The pass binds again in a frame that hands the item a list.
+  const bindPlain = () => bindListBuffers(bound, lists.get(reads.id), lightOnly);
+  bindPlain();
+  const drawnBind = useRef(bindPlain);
+  useLayoutEffect(() => {
+    drawnBind.current = bindPlain;
+  });
+  const capped = useMemo(
+    () => ({
+      geometry: geometryRef,
+      take: (list: readonly number[] | null) => reads.take(list),
+      bindList: () => {
+        drawnBind.current();
+        surfaceBinds.forEach(runBind);
+      },
+      takeGodotLights: (list: readonly number[] | null) => {
+        godotLights.current = list;
+        drawnTemplate.current.take(list);
+      },
+      readsGodotLights: () => itemClaims.isClaimed,
+    }),
+    [itemClaims, reads, surfaceBinds]
+  );
+  useCapItemLights(placement, capped);
   // The provider owns these textures and this vector, so a resize or a
   // reallocation reaches every item without a re-render.
   bound.resolution.value = resolution;
@@ -230,16 +275,35 @@ export function useLitItem({ material, lightMask = 1, zFinal }: LitItemOptions):
   return useMemo(
     () => ({
       placement,
+      reads,
       lightMode,
-      list,
+      surfaceBinds,
       template,
       claims: itemClaims,
       plain: bound,
       plainProps,
       geometryRef,
     }),
-    [placement, lightMode, list, template, itemClaims, bound, plainProps]
+    [placement, reads, lightMode, surfaceBinds, template, itemClaims, bound, plainProps]
   );
+}
+
+/** @perFrame */
+const runBind = (bind: () => void) => bind();
+
+/**
+ * Points `bound` at the accumulation of `list` an item of `lightOnly` reads, or at none.
+ * @perFrame
+ */
+function bindListBuffers(
+  bound: CanvasItemLightingUniforms,
+  list: CanvasLightList | undefined,
+  lightOnly: boolean
+): void {
+  const accumulation = lightOnly ? list?.lightOnlyBuffer : list?.buffer;
+  bound.isLit.value = accumulation ? 1 : 0;
+  bound.lightBuffer.value = accumulation ?? EMPTY_LIGHT_BUFFER;
+  bound.shadowTintBuffer.value = (accumulation ? list?.shadowTintBuffer : null) ?? EMPTY_LIGHT_BUFFER;
 }
 
 /**
@@ -253,18 +317,20 @@ export function useSurfaceLighting(
   surface: CanvasItemSurface | null,
   isDrawn: boolean
 ): CanvasItemLightingProps {
-  const { placement, lightMode, list, plain, plainProps } = item;
+  const { reads, lightMode, plain, plainProps } = item;
+  const { lists } = useCanvasLighting2D();
   const { isLinear: isLinearCanvas } = useCanvasColorSpace();
   const readsNormals = surface !== null && lightMode !== CanvasItemMaterialLightMode.UNSHADED;
   const lightOnly = lightMode === CanvasItemMaterialLightMode.LIGHT_ONLY;
   const read: LitItemRead = readsNormals ? 'apart' : lightOnly ? 'lightOnly' : 'plain';
-  useRegisterLitItem(placement, isDrawn ? read : null, item.claims);
+  useRegisterLitItem(reads, isDrawn ? read : null, item.claims);
 
   // A normal map scales each light by its own normal term, so it shades the lights the list keeps
   // apart.
-  const apart = read === 'apart' ? (list?.apart ?? null) : null;
+  const apart = read === 'apart' ? (lists.get(reads.id)?.apart ?? null) : null;
   const shaded = useNormalMappedUniforms(plain, apart, surface);
   const apartCount = apart?.places.length ?? 0;
+  useApartBind(item, shaded, surface, apartCount);
 
   // Mode-independent by design: the props change only with the count of lights kept apart, which
   // sizes the program, and the key that follows it remounts the material.

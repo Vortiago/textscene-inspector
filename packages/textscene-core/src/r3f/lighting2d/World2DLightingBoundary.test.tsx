@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { CanvasLighting2DProvider, useCanvasLighting2D, type CanvasLighting2D } from './CanvasLighting2D';
 import { directionalLightCullKey } from './lightCullKey';
-import { useRegisterCanvasLight2D, useRegisterLitItem } from './lightPassDeclarations';
+import { useItemListReads, useRegisterCanvasLight2D, useRegisterLitItem } from './lightPassDeclarations';
 import { useLightShadowCasters } from './ShadowCasterStage';
 import { useShadowCaster, type ShadowCaster } from './shadowCasterRegistry';
 
@@ -41,6 +41,8 @@ interface Seen {
   casterCount?: number;
 }
 
+const ITEM_PLACEMENT = { lightMask: 1, z: 0, layer: 0, takenLights: null };
+
 /** An occluder of `light_mask` 1 under `object`. */
 function occluder(object: THREE.Object3D): ShadowCaster {
   return {
@@ -55,7 +57,7 @@ function occluder(object: THREE.Object3D): ShadowCaster {
 /** Reads the outer canvas's light pass, beside an occluder and a lit item of the outer canvas. */
 function Outer({ seen }: { seen: Seen }) {
   const [object] = useState(() => new THREE.Group());
-  useRegisterLitItem({ lightMask: 1, z: 0, layer: 0, takenLights: null }, 'plain');
+  useRegisterLitItem(useItemListReads(ITEM_PLACEMENT), 'plain');
   const [caster] = useState(() => occluder(object));
   useShadowCaster(caster);
   seen.outerLighting = useCanvasLighting2D();
