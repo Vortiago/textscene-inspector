@@ -35,7 +35,7 @@ class ComparedTextureNode extends ShaderUvTextureNode {
     return this.id;
   }
 
-  // Level 0, as the atlas has one: D3D unrolls a loop of implicit-level compares, and ANGLE's compile stalls.
+  // Level 0 as Godot reads it: ANGLE writes `textureLod` as SampleCmp, whose derivatives break in loops.
   generateSnippet(
     builder: NodeBuilder,
     textureProperty: string,
@@ -44,7 +44,7 @@ class ComparedTextureNode extends ShaderUvTextureNode {
   ): string {
     const [level, bias, depth, compare, grad, gather, offset] = rest;
     if (compare && ![level, bias, depth, grad, gather, offset].some(Boolean)) {
-      return `textureLod( ${textureProperty}, vec3( ${uvSnippet}, ${compare} ), 0.0 )`;
+      return `textureGrad( ${textureProperty}, vec3( ${uvSnippet}, ${compare} ), vec2( 0.0 ), vec2( 0.0 ) )`;
     }
     const generate = (TextureNode.prototype as unknown as SnippetGenerator).generateSnippet;
     return generate.call(this, builder, textureProperty, uvSnippet, ...rest);
