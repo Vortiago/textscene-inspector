@@ -24,6 +24,8 @@ const LAYER = new Set([
   'resources/authoredSpelling.ts',
   'resources/registerInstanceResource.ts',
   'resources/loadFailure/fileReads.ts',
+  // Ranks the scene's own table in file order, which no single read of the module gives.
+  'resources/materials/material/materialUseOrder.ts',
 ]);
 
 /**
