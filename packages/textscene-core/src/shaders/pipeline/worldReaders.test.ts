@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
-/** The folders whose passes read a world buffer, which holds Godot's rows (ADR-0116). */
+/** The folders whose passes read a world buffer, which holds Godot's rows (ADR-0117). */
 const WORLD_READERS = [
   'shaders/effects',
   'r3f/screenSpaceEffects',

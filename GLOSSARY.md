@@ -1065,7 +1065,7 @@ One workgroup of a compute shader that shares memory between its invocations, lo
 _Avoid_: "workgroup pass", "tile pass".
 
 **Godot's rows** (`shaders/pipeline/godotRows.ts`):
-The order in which Godot's Vulkan targets store rows: the top row of the image on row 0. Every 3D world render draws in Godot's rows, through a camera whose clip y `renderInGodotRows` turns, so the world frame, its prepass buffers and the post-process chain all store the top row first (ADR-0116). A camera whose projection element 5 is negative draws Godot's rows.
+The order in which Godot's Vulkan targets store rows: the top row of the image on row 0. Every 3D world render draws in Godot's rows, through a camera whose clip y `renderInGodotRows` turns, so the world frame, its prepass buffers and the post-process chain all store the top row first (ADR-0117). A camera whose projection element 5 is negative draws Godot's rows.
 _Avoid_: "flipped", which does not say which side is first.
 
 **Lowered template** (`shaders/template/loweredTemplates.ts`):
