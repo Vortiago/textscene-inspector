@@ -438,9 +438,10 @@ export class BackBufferBinding implements TranspiledUniform {
   }
 }
 
-/** Places each back buffer of `parameters` in the whole target three draws into, in the frame's own rows. */
+/** Places each back buffer in the whole target: the screen copy in Godot's rows, depth in the frame's. */
 export function placeInWholeTarget(parameters: ReadonlyMap<string, TranspiledUniform>): void {
   const wholeTarget = uniform(new Vector4(0, 0, 1, 1));
   for (const parameter of parameters.values())
-    if (parameter instanceof BackBufferBinding) parameter.place(wholeTarget, 'camera');
+    if (parameter instanceof BackBufferBinding)
+      parameter.place(wholeTarget, parameter.hint === 'hint_screen_texture' ? 'godot' : 'camera');
 }

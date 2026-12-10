@@ -67,12 +67,32 @@ export function blit(
   target: THREE.WebGLRenderTarget,
   mask: number
 ): WebGLFramebuffer {
+  return blitRows(renderer, source, target, mask, [0, target.height]);
+}
+
+/** Copies `mask` of the single-sampled `source` into `target`, its first row last. */
+export function blitFlipped(
+  renderer: THREE.WebGLRenderer,
+  source: WebGLFramebuffer | null,
+  target: THREE.WebGLRenderTarget,
+  mask: number
+): void {
+  blitRows(renderer, source, target, mask, [target.height, 0]);
+}
+
+function blitRows(
+  renderer: THREE.WebGLRenderer,
+  source: WebGLFramebuffer | null,
+  target: THREE.WebGLRenderTarget,
+  mask: number,
+  [targetY0, targetY1]: readonly [number, number]
+): WebGLFramebuffer {
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const { width, height } = target;
   renderer.setRenderTarget(target);
   const drawn = framebufferOf(renderer, target);
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
-  gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, mask, gl.NEAREST);
+  gl.blitFramebuffer(0, 0, width, height, 0, targetY0, width, targetY1, mask, gl.NEAREST);
   // three tracks only the draw binding, so the read binding goes back to the target it bound.
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn);
   return drawn;
