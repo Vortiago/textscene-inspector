@@ -42,6 +42,8 @@ export const BUDGET_SCENES = [
   { name: 'demo-2d-lights-and-shadows', file: 'demos/2d/lights_and_shadows/light_shadows.tscn' },
   { name: 'canvas-group-nested', file: 'unit-canvas-group-nested.tscn' },
   { name: 'clip-children-and-draw', file: 'unit-clip-children-and-draw.tscn' },
+  { name: 'canvas-sdf', file: 'unit-canvas-sdf.tscn' },
+  { name: 'canvas-sdf-pan', file: 'unit-canvas-sdf.tscn', gesture: 'pan-2d' },
   { name: 'dungeon', file: 'dungeon.tscn' },
   {
     name: 'dungeon-write-each-frame',

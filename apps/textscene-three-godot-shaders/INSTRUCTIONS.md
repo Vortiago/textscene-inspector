@@ -12,7 +12,7 @@ GLSL or WGSL operation itself, `lowered` with the name of the operations it writ
 probes run on WebGL 2. WebGPURenderer runs the same TSL nodes, and no probe runs there until the
 canvases draw on WebGPURenderer (#1788).
 
-1881 of 1889 instructions transpiled.
+1889 of 1889 instructions transpiled.
 
 ## data type
 
@@ -1903,14 +1903,14 @@ canvases draw on WebGPURenderer (#1788).
 
 | Instruction | State | WebGL 2 | WebGPU | Godot source |
 | --- | --- | --- | --- | --- |
-| `canvas_item.fragment.texture_sdf(vec2)` | open, #1785 | | | `servers/rendering/shader_types.cpp:314` |
-| `canvas_item.light.texture_sdf(vec2)` | open, #1785 | | | `servers/rendering/shader_types.cpp:315` |
-| `canvas_item.fragment.sdf_to_screen_uv(vec2)` | open, #1785 | | | `servers/rendering/shader_types.cpp:317` |
-| `canvas_item.light.sdf_to_screen_uv(vec2)` | open, #1785 | | | `servers/rendering/shader_types.cpp:318` |
-| `canvas_item.fragment.texture_sdf_normal(vec2)` | open, #1785 | | | `servers/rendering/shader_types.cpp:319` |
-| `canvas_item.light.texture_sdf_normal(vec2)` | open, #1785 | | | `servers/rendering/shader_types.cpp:320` |
-| `canvas_item.fragment.screen_uv_to_sdf(vec2)` | open, #1785 | | | `servers/rendering/shader_types.cpp:328` |
-| `canvas_item.light.screen_uv_to_sdf(vec2)` | open, #1785 | | | `servers/rendering/shader_types.cpp:329` |
+| `canvas_item.fragment.texture_sdf(vec2)` | transpiled (`canvas-sdf-distance`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:314` |
+| `canvas_item.light.texture_sdf(vec2)` | transpiled (`canvas-sdf-light-distance`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:315` |
+| `canvas_item.fragment.sdf_to_screen_uv(vec2)` | transpiled (`canvas-sdf-to-screen-uv`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:317` |
+| `canvas_item.light.sdf_to_screen_uv(vec2)` | transpiled (`canvas-sdf-light-screen-uv`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:318` |
+| `canvas_item.fragment.texture_sdf_normal(vec2)` | transpiled (`canvas-sdf-normal`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:319` |
+| `canvas_item.light.texture_sdf_normal(vec2)` | transpiled (`canvas-sdf-light-normal`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:320` |
+| `canvas_item.fragment.screen_uv_to_sdf(vec2)` | transpiled (`canvas-sdf-distance`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:328` |
+| `canvas_item.light.screen_uv_to_sdf(vec2)` | transpiled (`canvas-sdf-light-distance`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:329` |
 | `particles.start.emit_subparticle(mat4,vec3,vec4,vec4,uint)` | transpiled (`particles-start-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:442` |
 | `particles.process.emit_subparticle(mat4,vec3,vec4,vec4,uint)` | transpiled (`particles-process-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:443` |
 

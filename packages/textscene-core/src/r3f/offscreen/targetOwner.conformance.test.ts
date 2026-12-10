@@ -42,6 +42,8 @@ const ALLOCATES_OUTSIDE_OFFSCREEN: Record<string, string> = {
 const FREES_WHAT_IT_HOLDS: Record<string, string> = {
   'packages/textscene-core/src/r3f/lighting2d/templateShadows.ts':
     "a light pass's 2D shadow atlas and its occluder quads, held by useDisposeOnRelease",
+  'packages/textscene-core/src/r3f/lighting2d/templateSdf.ts':
+    "a light pass's canvas SDF and its targets, held by useDisposeOnRelease",
   'packages/textscene-core/src/r3f/lighting2d/lightAccumulationTargets.ts':
     'the set of accumulation targets of one signature, held by useDisposeOnRelease',
   'packages/textscene-core/src/r3f/viewportRender/targetViews.ts':

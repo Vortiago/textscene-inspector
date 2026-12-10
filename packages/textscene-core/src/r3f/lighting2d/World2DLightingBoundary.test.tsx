@@ -48,6 +48,7 @@ function occluder(object: THREE.Object3D): ShadowCaster {
     cullMode: OccluderPolygon2DCullMode.DISABLED,
     occluderLightMask: 1,
     object,
+    sdf: null,
   };
 }
 

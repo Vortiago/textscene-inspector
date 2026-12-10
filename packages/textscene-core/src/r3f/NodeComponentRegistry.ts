@@ -95,6 +95,8 @@ interface YSortGroupRegistration {
   asRootRows: (node: TscnNode) => TscnNode;
   /** Draws one row at the draw sequence of the `PaintFrameProvider` above it, at the row's node path. */
   Renderer: React.ComponentType<{ item: YSortItem; node: TscnNode }>;
+  /** Draws what the layer holds once, not per row, beside its rows at the layer's node path. */
+  LayerParts?: React.ComponentType<{ node: TscnNode }>;
 }
 
 /**

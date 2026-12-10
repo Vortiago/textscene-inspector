@@ -603,6 +603,10 @@ _Avoid_: "part", "tint shape".
 The render target a 2D canvas draws into, the root's or a SubViewport's. It is y-down like Godot's, and it copies to the target bound before it with its rows reversed. It has one sample, or the `msaa_2d` count (ADR-0057). It stores sRGB numbers, or linear half floats in a linear canvas colour space, which the root's copy to the drawing buffer converts to sRGB. Under `render_target_clear_mode` NEVER it takes the bytes of the target first and draws over them.
 _Avoid_: "MSAA frame".
 
+**Canvas SDF** (`CanvasSdf`, `shaders/canvas/canvasSdf.ts`; `TemplateSdf`, `r3f/lighting2d/templateSdf.ts`):
+The signed distance from each texel of a viewport's SDF rect to the nearest LightOccluder2D or tile occluder with `sdf_collision`, which `texture_sdf` reads. A render draws it while a shown item's shader calls `texture_sdf`, and only when the occluders, their places, the view size or the SDF settings change (ADR-0116). Without it, a read gets 0.
+_Avoid_: "distance field", "occluder SDF".
+
 **Group window** (`r3f/canvasGroup/canvasGroupPass.ts`):
 The draw-order keys a CanvasGroup collects into its buffer: its run at its own `z_final`, without its own key, where its composite rect draws. A child at another `z_final` falls outside the window and draws on the canvas.
 _Avoid_: "group range", "group layer".

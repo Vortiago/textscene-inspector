@@ -19,7 +19,7 @@ import {
   type ShaderOptions,
 } from '../language/parseShader.js';
 import type { BackBufferHint, ShaderNode } from '../language/shaderTree.js';
-import { builtInsNamed, variablesRead } from '../language/treeWalk.js';
+import { builtInsNamed, everyExpressionIn, isCall, variablesRead } from '../language/treeWalk.js';
 import { CANVAS_CUSTOM_ARRAYS } from '../../godot/rendering/meshArrayFormat.js';
 import { INSTANCE_ID_ATTRIBUTE, VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
 import { devicePoints, sizesPoints, type DevicePoints } from '../template/devicePoints.js';
@@ -117,6 +117,8 @@ export interface TranspiledCanvasItem {
   bindScreenTexture(texture: THREE.Texture | null): void;
   /** Godot's `uses_screen_texture` and `..._mipmaps`, or null if the shader reads no screen. */
   readonly screenRead: ScreenRead | null;
+  /** Godot's `uses_sdf`: the shader calls `texture_sdf`, so its render target draws the SDF (`:1573`). */
+  readonly usesSdf: boolean;
   /** The material of `variant`, built on the first ask and the same one after. */
   draw(variant: CanvasVariant): CanvasDraw;
   /** A second material of `variant`, for the commands that bind Godot's white texture beside the item's. */
@@ -180,6 +182,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
     parameters: program.parameters,
     bindScreenTexture: (texture) => screenTextures.forEach((binding) => binding.bindTexture(texture)),
     screenRead: screenReadOf(parsed.tree),
+    usesSdf: callsSdf(parsed.tree),
     draw: (variant) => drawIn(draws, variant),
     untexturedDraw: (variant) => drawIn(untexturedDraws, variant),
   };
@@ -241,6 +244,12 @@ function screenReadOf(shader: ShaderNode): ScreenRead | null {
   return { asksLevels: screens.some((uniform) => asksLevels(uniform.filter)) };
 }
 
+/** Only `texture_sdf` sets `uses_sdf`: `texture_sdf_normal` alone reads an SDF no draw asked for. */
+const callsSdf = (shader: ShaderNode): boolean =>
+  shader.functions.some((definition) =>
+    [...everyExpressionIn(definition.body)].some((part) => isCall(part) && part.function === 'texture_sdf')
+  );
+
 /** The variant a draw links, the rows of the target it draws to, and the lights one render holds. */
 interface DrawTarget {
   readonly variant: CanvasVariant;
@@ -299,7 +308,7 @@ function canvasDraw(
         viewportInTarget,
       })
     );
-    readShadowAtlasAsStored(resources.textures);
+    readOwnTargetsAsStored(resources.textures);
     readFlipsFromParams(resources.textures, resources.uniforms);
   });
   return {
@@ -319,10 +328,15 @@ function canvasDraw(
   };
 }
 
+/** The template's textures our own targets fill with Godot's row 0 first: the shadow atlas and the SDF. */
+const OWN_TARGET_TEXTURES = ['shadow_atlas_texture', 'sdf_texture'] as const;
+
 /** A constant flip, not a uniform one: SwiftShader takes minutes on 13 PCF13 taps that each branch on it. */
-function readShadowAtlasAsStored(textures: ReadonlyMap<string, TextureNode>): void {
-  const atlas = textures.get('shadow_atlas_texture');
-  if (atlas) readAsStored(atlas);
+function readOwnTargetsAsStored(textures: ReadonlyMap<string, TextureNode>): void {
+  for (const name of OWN_TARGET_TEXTURES) {
+    const texture = textures.get(name);
+    if (texture) readAsStored(texture);
+  }
 }
 
 /** No `file`: it names a fault's position only, so two files of one text share a program. */

@@ -746,6 +746,15 @@ const CANVAS_CHAPTER = {
       tsl: "the template's locals `light_vertex` and `shadow_vertex`",
     },
     {
+      heading: '`texture_sdf`, `texture_sdf_normal`, `sdf_to_screen_uv` and `screen_uv_to_sdf`',
+      rows: (row) =>
+        /^canvas_item\.(fragment|light)\.(texture_sdf|texture_sdf_normal|sdf_to_screen_uv|screen_uv_to_sdf)\(vec2\)$/.test(
+          row.id
+        ),
+      what: "The functions read the canvas's signed distance field: the distance in SDF pixels to the nearest LightOccluder2D with `sdf_collision`, negative inside one (`canvas.glsl:366-397`). `CanvasSdf` draws the occluders over the viewport grown by `sdf_oversize` and runs Godot's jump flood at `sdf_scale` (`texture_storage.cpp:4272-4345`). The flood's process images are `RG32I`, and the field is half float rounded to the steps of Godot's `r16_snorm`, as WebGL 2 renders into neither `rg16i` from ints nor `r16_snorm`. Before a field exists, `texture_sdf` reads Godot's zero texture (`texture_storage.cpp:4127-4142`).",
+      tsl: "the template's functions over its texture `sdf_texture` and the members `sdf_to_tex`, `screen_to_sdf`, `sdf_to_screen` and `tex_to_sdf` of `canvas_data`",
+    },
+    {
       heading: '`AT_LIGHT_PASS`',
       rows: (row) =>
         row.id === 'canvas_item.vertex.AT_LIGHT_PASS' || row.id === 'canvas_item.fragment.AT_LIGHT_PASS',

@@ -26,7 +26,7 @@ function pointAt(tx: number, rectX = 0): ShadowedLight {
 
 function casterOf(): ShadowCaster {
   const edges = new Float32Array([0, 0, 1, 0]);
-  return { edges, cullMode: 0, occluderLightMask: 1, object: new THREE.Object3D() };
+  return { edges, cullMode: 0, occluderLightMask: 1, object: new THREE.Object3D(), sdf: null };
 }
 
 function lightsOf(light: ShadowedLight): ReadonlyMap<number, CanvasLightDeclaration> {

@@ -1753,6 +1753,214 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/canvas-shader-globals-overridden-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-shader-globals-overridden-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `canvas-sdf-distance`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(vec3(texture_sdf(screen_uv_to_sdf(SCREEN_UV)) / 48.0 + 0.5), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-distance-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-distance-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-normal`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(texture_sdf_normal(screen_uv_to_sdf(SCREEN_UV)) * 0.5 + 0.5, step(0.0, texture_sdf(screen_uv_to_sdf(SCREEN_UV))), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-normal-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-normal-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-to-screen-uv`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(sdf_to_screen_uv(screen_uv_to_sdf(SCREEN_UV) * 0.5 + vec2(8.0)), 0.5, 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-to-screen-uv-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-to-screen-uv-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-light-distance`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void light() {
+	LIGHT = vec4(vec3(texture_sdf(screen_uv_to_sdf(SCREEN_UV)) / 48.0 + 0.5), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-light-distance-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-light-distance-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-light-normal`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void light() {
+	LIGHT = vec4(texture_sdf_normal(screen_uv_to_sdf(SCREEN_UV)) * 0.5 + 0.5, step(0.0, texture_sdf(screen_uv_to_sdf(SCREEN_UV))), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-light-normal-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-light-normal-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-light-screen-uv`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void light() {
+	LIGHT = vec4(sdf_to_screen_uv(screen_uv_to_sdf(SCREEN_UV) * 0.5 + vec2(8.0)), 0.5, 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-light-screen-uv-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-light-screen-uv-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-canvas-transform`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(vec3(texture_sdf(screen_uv_to_sdf(SCREEN_UV)) / 48.0 + 0.5), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-canvas-transform-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-canvas-transform-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-flipped-canvas`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(vec3(texture_sdf(screen_uv_to_sdf(SCREEN_UV)) / 48.0 + 0.5), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-flipped-canvas-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-flipped-canvas-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-oversize-100-scale-100`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(vec3(texture_sdf(screen_uv_to_sdf(SCREEN_UV)) / 48.0 + 0.5), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-oversize-100-scale-100-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-oversize-100-scale-100-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-oversize-200-scale-25`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(vec3(texture_sdf(screen_uv_to_sdf(SCREEN_UV)) / 48.0 + 0.5), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-oversize-200-scale-25-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-oversize-200-scale-25-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-open-polygon`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(vec3(texture_sdf(screen_uv_to_sdf(SCREEN_UV)) / 48.0 + 0.5), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-open-polygon-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-open-polygon-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-no-collision`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(vec3(texture_sdf(screen_uv_to_sdf(SCREEN_UV)) / 48.0 + 0.5), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-no-collision-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-no-collision-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-sdf-no-occluder`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(vec3(texture_sdf(screen_uv_to_sdf(SCREEN_UV)) / 48.0 + 0.5), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-sdf-no-occluder-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-sdf-no-occluder-three.png" width="256" alt="Transpilation"> |
+
 ## `COLOR` and `UV` in `fragment()`
 
 `COLOR` starts as the vertex colour times the texture's texel at `UV`, and `fragment()` writes the colour the item blends. `UV` is the texture coordinate, read only: the rect's source in 0 to 1, clamped half a texel inside a region with `clipUv` (`canvas.glsl:292-297`).
@@ -1830,6 +2038,15 @@ Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untest
 `LIGHT_VERTEX` starts as `vec3(VERTEX, 0.0)` and `SHADOW_VERTEX` as `VERTEX`. A 2D light reads the first for its direction and the second for its shadow (`canvas.glsl:690-691`).
 
 The transpiler emits the template's locals `light_vertex` and `shadow_vertex`. Rows: `canvas_item.fragment.SHADOW_VERTEX`, `canvas_item.fragment.LIGHT_VERTEX`. Godot source: `servers/rendering/shader_types.cpp:288`.
+
+Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
+
+
+## `texture_sdf`, `texture_sdf_normal`, `sdf_to_screen_uv` and `screen_uv_to_sdf`
+
+The functions read the canvas's signed distance field: the distance in SDF pixels to the nearest LightOccluder2D with `sdf_collision`, negative inside one (`canvas.glsl:366-397`). `CanvasSdf` draws the occluders over the viewport grown by `sdf_oversize` and runs Godot's jump flood at `sdf_scale` (`texture_storage.cpp:4272-4345`). The flood's process images are `RG32I`, and the field is half float rounded to the steps of Godot's `r16_snorm`, as WebGL 2 renders into neither `rg16i` from ints nor `r16_snorm`. Before a field exists, `texture_sdf` reads Godot's zero texture (`texture_storage.cpp:4127-4142`).
+
+The transpiler emits the template's functions over its texture `sdf_texture` and the members `sdf_to_tex`, `screen_to_sdf`, `sdf_to_screen` and `tex_to_sdf` of `canvas_data`. Rows: `canvas_item.fragment.texture_sdf(vec2)`, `canvas_item.light.texture_sdf(vec2)`, `canvas_item.fragment.sdf_to_screen_uv(vec2)`, `canvas_item.light.sdf_to_screen_uv(vec2)`, `canvas_item.fragment.texture_sdf_normal(vec2)`, `canvas_item.light.texture_sdf_normal(vec2)`, `canvas_item.fragment.screen_uv_to_sdf(vec2)`, `canvas_item.light.screen_uv_to_sdf(vec2)`. Godot source: `servers/rendering/shader_types.cpp:314`.
 
 Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
 

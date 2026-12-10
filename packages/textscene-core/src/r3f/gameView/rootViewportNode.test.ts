@@ -88,6 +88,11 @@ describe('rootViewportNode', () => {
     expect(propertiesOf(nodeFor(settings, [])).snap_2d_transforms_to_pixel).toBe(true);
   });
 
+  it("takes the project's SDF oversize and scale (`scene_tree.cpp:2145-2148`)", () => {
+    const settings = parseProjectSettings(['[rendering]', '2d/sdf/oversize=3', '2d/sdf/scale=2'].join('\n'));
+    expect(propertiesOf(nodeFor(settings, []))).toMatchObject({ sdf_oversize: 3, sdf_scale: 2 });
+  });
+
   it("takes the project's transparent background", () => {
     const settings = parseProjectSettings(['[rendering]', 'viewport/transparent_background=true'].join('\n'));
     expect(propertiesOf(nodeFor(settings, [])).transparent_bg).toBe(true);
