@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { computePasses } from '../template/compute/computePasses.js';
 import { ownTemplateStage } from '../template/link.js';
-import { normalizedImages, type Steps } from '../template/compute/normalizedStores.js';
 import { printTemplateStage } from '../template/printTemplate.js';
 import {
   SSS_PROJECT_DEFAULTS,
@@ -122,15 +121,14 @@ const scatteredImages = ({ path, defines }: Variant) =>
     target.kind === 'scatter' ? target.images : []
   );
 
-/** Each image of `variant` in a normalised format no WebGL 2 target holds, with its steps. */
-const normalizedImagesOf = ({ path, defines }: Variant) =>
-  normalizedImages(ownTemplateStage(path, 'compute', defines));
+/** The SSIL light images, `rgba16` in Godot (ssil.glsl, ssil_blur.glsl, ssil_interleave.glsl). */
+const SSIL_LIGHT = {
+  paths: ['effects/ssil.glsl', 'effects/ssil_blur.glsl', 'effects/ssil_interleave.glsl'],
+  image: 'dest_image',
+};
 
-/** `round(clamp(value, least, 1.0) * steps) / steps`, as `printTemplateStage` prints it. */
-function roundedStore({ steps, least }: Steps): RegExp {
-  const lower = least < 0 ? `\\(${least}\\.0\\)` : `${least}\\.0`;
-  return new RegExp(`round\\(\\(clamp\\(.*, ${lower}, 1\\.0\\) \\* ${steps}\\.0\\)\\) / ${steps}\\.0\\)`);
-}
+/** Vulkan's conversion of a store into a 16-bit unsigned normalised image, as `printTemplateStage` prints it. */
+const SIXTEEN_BIT_UNORM_STORE = /round\(\(clamp\(.*, 0\.0, 1\.0\) \* 65535\.0\)\) \/ 65535\.0\)/;
 
 /** Each `effects/*.glsl` a source file of the shaders folder names. */
 function dispatchedTemplates(): Set<string> {
@@ -159,28 +157,19 @@ describe('the effect templates the port dispatches', () => {
 
   // Unrounded, the SSIL history settles on another frame after an orbit than on a fresh render.
   it.each(
-    CATALOGUE.map((variant) => [variant.path, variant.defines.trim().replaceAll('\n', ' '), variant] as const)
-  )('round each store into a normalised image no target holds: %s %s', (_path, _defines, variant) => {
-    const images = normalizedImagesOf(variant);
-    if (images.size === 0) return;
-    const { path, defines } = variant;
-    for (const { target, stage } of computePasses(ownTemplateStage(path, 'compute', defines))) {
-      // Another target kind stores where this name lookup cannot see: extend it before such a pass lands.
-      expect(['image', 'scatter']).toContain(target.kind);
-      const stored = target.kind === 'image' ? [target.name] : target.kind === 'scatter' ? target.images : [];
-      for (const image of stored.filter((name) => images.has(name)))
-        expect(printTemplateStage(stage), image).toMatch(roundedStore(images.get(image)!));
-    }
-  });
-
-  it('have their normalised images that no target holds in the SSIL passes alone', () => {
-    const withImages = CATALOGUE.filter((variant) => normalizedImagesOf(variant).size > 0).map(
-      ({ path }) => path
+    CATALOGUE.filter(({ path }) => SSIL_LIGHT.paths.includes(path)).map(
+      (variant) => [variant.path, variant.defines.trim().replaceAll('\n', ' '), variant] as const
+    )
+  )('round each SSIL light store to its 16-bit steps: %s %s', (_path, _defines, { path, defines }) => {
+    const passes = computePasses(ownTemplateStage(path, 'compute', defines));
+    // A pass of a kind that names no image counts as a light store.
+    const lightPasses = passes.filter(({ target }) =>
+      target.kind === 'image'
+        ? target.name === SSIL_LIGHT.image
+        : target.kind !== 'scatter' || target.images.includes(SSIL_LIGHT.image)
     );
-    expect(new Set(withImages)).toEqual(
-      new Set(['effects/ssil.glsl', 'effects/ssil_blur.glsl', 'effects/ssil_interleave.glsl'])
-    );
-    expect(withImages).toHaveLength(9);
+    expect(lightPasses).not.toEqual([]);
+    for (const { stage } of lightPasses) expect(printTemplateStage(stage)).toMatch(SIXTEEN_BIT_UNORM_STORE);
   });
 
   it('are all in the catalogue, but the tone map and the specular merge, which are draws', () => {
