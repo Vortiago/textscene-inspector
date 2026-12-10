@@ -32,8 +32,6 @@ export interface ToneMapVariant {
   readonly usesOneDimensionalLut: boolean;
   /** Writes alpha 1, as a WebGL canvas always shows alpha (`renderer_compositor_rd.cpp:138`). */
   readonly isOpaque: boolean;
-  /** Whether `source_color` is a chain target, which stores Godot's top row first. */
-  readonly isFrameTopFirst: boolean;
   /** Whether the target's SRGB8_ALPHA8 storage encodes on write, so the pass hands it the decode. */
   readonly isEncodedOnWrite: boolean;
   /** `params.flags`, folded as a literal. */
@@ -62,10 +60,9 @@ export function toneMapVariantKey(variant: ToneMapVariant): number {
     Number(variant.usesBicubicGlow) |
     (Number(variant.usesOneDimensionalLut) << 1) |
     (Number(variant.isOpaque) << 2) |
-    (Number(variant.isFrameTopFirst) << 3) |
-    (Number(variant.isEncodedOnWrite) << 4);
+    (Number(variant.isEncodedOnWrite) << 3);
   const literals = variant.flags + 256 * (variant.toneMapper + 8 * variant.glowMode);
-  return switches + 32 * (literals + 256 * 8 * 8 * variant.weighedGlowLevels);
+  return switches + 16 * (literals + 256 * 8 * 8 * variant.weighedGlowLevels);
 }
 
 /** One draw of `tonemap.glsl`: its triangle, its push constants by `params.member`, and its samplers. */
@@ -87,6 +84,12 @@ function triangle(): THREE.BufferGeometry {
 }
 
 const TEMPLATE = 'effects/tonemap.glsl';
+
+/** The frame and the glow levels, which the world and the chain store top row first. */
+const CHAIN_TEXTURES = [
+  'source_color',
+  ...Array.from({ length: GLOW_LEVELS }, (_, level) => glowLevelName(level)),
+];
 
 /** The `tonemap.glsl` variant `variant`, with blending, depth and culling off as in Godot's pipeline. */
 export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
@@ -123,9 +126,9 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
     { name: 'frag_color', type: 'vec4' },
     resources
   );
-  // The pass writes WebGL's bottom-first rows, so a target of the chain, stored top first, reads reversed.
+  // The pass writes WebGL's bottom-first rows, so the frame and the glow, stored top first, read reversed.
   for (const texture of resources.textures.values()) readAsStored(texture);
-  for (const name of chainTexturesOf(variant)) {
+  for (const name of CHAIN_TEXTURES) {
     const texture = resources.textures.get(name);
     if (texture) readRowsReversed(texture);
   }
@@ -163,10 +166,4 @@ function topFirstFragCoord(source: TextureNode): Node {
   const rowUp = screenSize.y.sub(screenCoordinate.y);
   const height = vec2(source.size(int(0)) as unknown as Vec2).y;
   return vec4(screenCoordinate.x, height.sub(rowUp), 0, 1) as unknown as Node;
-}
-
-/** The textures the chain draws: the glow, and the frame after a depth of field. */
-function chainTexturesOf({ isFrameTopFirst }: ToneMapVariant): string[] {
-  const glowLevels = Array.from({ length: GLOW_LEVELS }, (_, level) => glowLevelName(level));
-  return isFrameTopFirst ? [...glowLevels, 'source_color'] : glowLevels;
 }

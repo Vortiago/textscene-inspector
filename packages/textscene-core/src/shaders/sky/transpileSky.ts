@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
-import { int, screenCoordinate, screenSize, uniform, varyingProperty, vec4, vertexIndex } from 'three/tsl';
+import { int, screenCoordinate, uniform, varyingProperty, vec4, vertexIndex } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import {
   parsedShader,
@@ -8,6 +8,7 @@ import {
   type ParsedShader,
   type ShaderOptions,
 } from '../language/parseShader.js';
+import { glClipY, rowFromTop, type TargetRows } from '../template/vulkanStage.js';
 import { emitTemplateStage } from '../template/emitTemplate.js';
 import { RADIANCE_ENERGY } from '../template/radianceCalls.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
@@ -108,7 +109,7 @@ export function transpileParsedSky(
   const shader = { parameters: [...parameters.values()], source: shaderSource(parsed, file) };
   const unsetRadianceTexture = defaultTexture('layers', 'black') as THREE.DataArrayTexture;
   const draw = (resolution: SkyResolution, linked: LinkedProgram) =>
-    skyDraw(linked, parameterValues, shader, unsetRadianceTexture, isFilterInput(pass, resolution));
+    skyDraw(linked, parameterValues, shader, unsetRadianceTexture, passRows(pass, resolution));
   // A smaller pass's own bindings read nothing, and a global's would follow the buffer until freed.
   const smallerDraw = (resolution: SkyResolution) => {
     const linked = program(resolution);
@@ -155,9 +156,12 @@ function bindUnsetPassTexture(sky: TranspiledSky): void {
     }
 }
 
-/** Whether the pass is the radiance the filter reads by rows: three reads any other target top row first. */
-function isFilterInput(pass: SkyPass, resolution: SkyResolution): boolean {
-  return pass === 'octmap' && resolution === 'full';
+/**
+ * The rows the pass writes: Godot's for the radiance the filter reads by rows, else those of the
+ * render's camera, as three reads any other target top row first.
+ */
+function passRows(pass: SkyPass, resolution: SkyResolution): TargetRows {
+  return pass === 'octmap' && resolution === 'full' ? 'godot' : 'camera';
 }
 
 /** The two stages of `linked` emitted with the material's `parameterValues`, on one triangle. */
@@ -166,7 +170,7 @@ function skyDraw(
   parameterValues: LinkedProgram['parameterValues'],
   shader: MaterialShader,
   radiance: THREE.DataArrayTexture,
-  isRowsUp: boolean
+  rows: TargetRows
 ): SkyDraw {
   resources.textures.set('radiance', radianceTextureNode(radiance));
   resources.textures.set('volumetric_fog_texture', fogVolumeTextureNode());
@@ -187,14 +191,14 @@ function skyDraw(
     new Map([
       ...parameterValues,
       ['uv_interp', uvInterp],
-      ['gl_FragCoord', fragCoord(isRowsUp)],
+      ['gl_FragCoord', fragCoord(rows)],
       [RADIANCE_ENERGY, radianceEnergy as unknown as Node],
     ]),
     { name: 'frag_color', type: 'vec4' },
     resources
   );
   return {
-    mesh: skyMesh(glClipPosition(vertex.result, isRowsUp), fragment.result, shader),
+    mesh: skyMesh(glClipPosition(vertex.result, rows), fragment.result, shader),
     uniforms: new Map([...resources.uniforms.byName, [RADIANCE_ENERGY, radianceEnergy]]),
     textures: resources.textures,
   };
@@ -205,17 +209,20 @@ export function defaultSamplers(sampling: ProjectSampling): ProjectSampling {
   return { ...sampling, anisotropicFilteringLevel: GODOT_SAMPLING.anisotropicFilteringLevel };
 }
 
-/** Godot's clip y points down and its far plane is depth 0. A target three reads top row first flips y. */
-function glClipPosition(position: Node, isRowsUp: boolean): Node {
+/** Godot's clip y points down and its far plane is depth 0. */
+function glClipPosition(position: Node, rows: TargetRows): Node {
   const godot = position as unknown as ReturnType<typeof vec4>;
-  const y = isRowsUp ? godot.y : godot.y.negate();
-  return vec4(godot.x, y, godot.w.sub(godot.z.mul(2)), godot.w) as unknown as Node;
+  return vec4(
+    godot.x,
+    glClipY(godot.y as unknown as Node, rows) as never,
+    godot.w.sub(godot.z.mul(2)),
+    godot.w
+  ) as unknown as Node;
 }
 
-/** Godot's `gl_FragCoord`, row 0 at the top. three's `screenCoordinate` counts rows top first. */
-export function fragCoord(isRowsUp: boolean): Node {
-  const row = isRowsUp ? screenSize.y.sub(screenCoordinate.y) : screenCoordinate.y;
-  return vec4(screenCoordinate.x, row, 0, 1) as unknown as Node;
+/** Godot's `gl_FragCoord`, row 0 at the top. */
+export function fragCoord(rows: TargetRows): Node {
+  return vec4(screenCoordinate.x, rowFromTop(rows) as never, 0, 1) as unknown as Node;
 }
 
 /** Frees the triangle and the material of each pass of `sky`, and its texture for a pass with none. */

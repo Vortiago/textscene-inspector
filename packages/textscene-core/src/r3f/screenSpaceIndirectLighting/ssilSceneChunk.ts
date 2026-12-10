@@ -15,7 +15,7 @@ const SSIL_FOLD = /* glsl */ `
 #if defined( STANDARD )
 
 	if ( ${SCREEN_SPACE_READ.showsIndirectLight} > 0.5 ) {
-		vec4 godotSsil = texelFetch( ${light}, godotResultTexel( ${light} ), 0 );
+		vec4 godotSsil = texelFetch( ${light}, godotResultTexel(), 0 );
 		reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * ( 1.0 - godotSsil.a ) + godotSsil.rgb * material.diffuseColor;
 	}
 

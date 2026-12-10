@@ -7,8 +7,8 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { FRAMEBUFFER_HEIGHT_UNIFORM } from '../shadowFilter/framebufferRows';
-import { installedFramebufferHeight } from '../shadowFilter/framebufferRows.testkit';
+import { FRAMEBUFFER_ROWS_UNIFORM } from '../shadowFilter/framebufferRows';
+import { installedFramebufferRows } from '../shadowFilter/framebufferRows.testkit';
 import { installGodotSplitShadow } from './splitShadowChunk';
 import { NO_BLEND, type SplitSlot } from '../../shaders/shadows/directional/fitDirectionalShadowSplits';
 import { DIRECTIONAL_SHADOW_ATLAS_COLOUR_UNIFORM } from '../../shaders/shadows/directional/shadowAtlas';
@@ -568,8 +568,8 @@ describe('installGodotSplitShadow', () => {
 
   it('gives every lit built-in material the framebuffer height the filter reads', () => {
     installGodotSplitShadow();
-    expect(THREE.ShaderLib.standard.uniforms[FRAMEBUFFER_HEIGHT_UNIFORM]!.value).toBe(
-      installedFramebufferHeight()
+    expect(THREE.ShaderLib.standard.uniforms[FRAMEBUFFER_ROWS_UNIFORM]!.value).toBe(
+      installedFramebufferRows()
     );
   });
 

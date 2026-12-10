@@ -17,14 +17,13 @@ import {
 } from './screenSpaceState.js';
 import { GODOT_ENCODE_NORMAL } from './bestFitNormals.js';
 import { UNLIT_DEFAULT_ROUGHNESS } from './unshadedRoughness.js';
-import { THREE_ROW } from './frameGlsl.js';
 
 const { bestFitNormals, state } = SCREEN_SPACE_UNIFORM;
 
 /**
  * What every program that writes the prepass reads: the state of the passes, the encoded normal and
- * roughness it writes, and the texel at the fragment's pixel of an effect's full-size result, which
- * holds Godot's rows. Godot marks a moving instance by writing one minus the stored roughness,
+ * roughness it writes, and the texel at the fragment's pixel of an effect's full-size result: the
+ * world and the result both hold Godot's rows. Godot marks a moving instance by writing one minus the stored roughness,
  * which every reader folds back, so the static form stands for both.
  */
 const PREPASS_PARS = /* glsl */ `
@@ -35,9 +34,8 @@ ${GODOT_ENCODE_NORMAL}
 vec4 godotNormalRoughness( vec3 normal, float roughness ) {
 	return vec4( godotEncodeNormal( normal ) * 0.5 + 0.5, roughness * ( 127.0 / 255.0 ) );
 }
-${THREE_ROW}
-ivec2 godotResultTexel( highp sampler2D result ) {
-	return threeTexel( ivec2( gl_FragCoord.xy ), textureSize( result, 0 ).y );
+ivec2 godotResultTexel() {
+	return ivec2( gl_FragCoord.xy );
 }
 `;
 

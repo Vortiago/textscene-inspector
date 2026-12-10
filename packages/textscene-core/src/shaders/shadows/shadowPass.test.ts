@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { AtlasOmniShadow } from './positional/atlasOmniShadow';
-import { installedFramebufferHeight } from '../../r3f/shadowFilter/framebufferRows.testkit';
+import { installedFramebufferRows } from '../../r3f/shadowFilter/framebufferRows.testkit';
 import { OmniShadowCopy } from './positional/omniShadowCopy';
 import { readShadowMaps } from './shadowPass';
 import { installPreviewerShadowPass } from '../../r3f/previewerShadowPass';
@@ -180,7 +180,7 @@ describe('installShadowPass', () => {
     const { renderer } = fakeRenderer();
     installPreviewerShadowPass(renderer);
     runPass(renderer, [omniLight()]);
-    expect(installedFramebufferHeight()[0]).toBe(48);
+    expect(installedFramebufferRows()[0]).toBe(48);
     copy.mockRestore();
   });
 
@@ -457,12 +457,12 @@ describe('readShadowMaps', () => {
   it('records the height of the draw’s target after a reader renders into another (edge case)', () => {
     const { renderer } = fakeRenderer();
     readShadowMaps(renderer, SCENE, () => {
-      installedFramebufferHeight()[0] = 1;
+      installedFramebufferRows()[0] = 1;
     });
 
     runPass(renderer, []);
 
-    expect(installedFramebufferHeight()[0]).toBe(48);
+    expect(installedFramebufferRows()[0]).toBe(48);
   });
 
   it('calls a reader that a module evaluated again adds to a pass already wrapped (edge case)', async () => {

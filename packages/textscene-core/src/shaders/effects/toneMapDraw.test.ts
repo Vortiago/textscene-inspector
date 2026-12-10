@@ -10,7 +10,6 @@ const PLAIN = {
   usesBicubicGlow: false,
   usesOneDimensionalLut: false,
   isOpaque: false,
-  isFrameTopFirst: false,
   isEncodedOnWrite: false,
   flags: 0,
   toneMapper: 0,

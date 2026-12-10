@@ -9,7 +9,7 @@ import { createPassTarget } from './passTarget';
 import { isAnyStencilMaterialLive } from '../../shaders/pipeline/stencilState';
 import { useGodotToneMapper } from './useGodotToneMapper';
 import { usePassToneMap } from './passToneMap';
-import { renderInGodotRows } from '../godotRows';
+import { renderInGodotRows } from '../../shaders/pipeline/godotRows';
 
 /**
  * The world buffer's texel type. Godot draws every 3D frame into RGBA16F

@@ -1,7 +1,7 @@
-import { pointUV, screenCoordinate, vec4 } from 'three/tsl';
+import { pointUV, screenCoordinate, vec2, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import type { Vec4 } from '../tslTypes.js';
-import { turnedClip, type ClipStep } from './vulkanStage.js';
+import { glClipY, rowFromTop, turnedClip, type ClipStep } from './vulkanStage.js';
 
 /** The clip position as GL's, flipped with depth reversed (projection.cpp:801); `godotClip` keeps Godot's. */
 export function glClipFromCompatibility(position: Node, godotClip: Vec4, step?: ClipStep | null): Node {
@@ -9,14 +9,21 @@ export function glClipFromCompatibility(position: Node, godotClip: Vec4, step?: 
     position,
     godotClip,
     step,
-    (clip) => vec4(clip.x, clip.y.negate(), clip.z.negate(), clip.w) as unknown as Node
+    (clip) =>
+      vec4(
+        clip.x,
+        glClipY(clip.y as unknown as Node, 'camera') as never,
+        clip.z.negate(),
+        clip.w
+      ) as unknown as Node
   );
 }
 
 /** Godot's `gl_FragCoord`: the pixel from the top row, its reversed window depth and 1 / w. */
 export function compatibilityFragCoord(clip: Vec4): Node {
   const windowDepth = clip.z.div(clip.w).mul(0.5).add(0.5);
-  return vec4(screenCoordinate, windowDepth, clip.w.reciprocal()) as unknown as Node;
+  const pixel = vec2(screenCoordinate.x, rowFromTop('camera') as never);
+  return vec4(pixel, windowDepth, clip.w.reciprocal()) as unknown as Node;
 }
 
 /** Godot's `gl_PointCoord`, from the bottom row of the image as its upside-down target puts it. */

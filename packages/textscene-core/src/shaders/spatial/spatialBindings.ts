@@ -36,6 +36,7 @@ import type { ShownDecals } from './decals.js';
 import type { LightmapSource, LightmapTextures } from './lightmaps.js';
 import { REFLECTION_SCENE_BINDINGS, type ReflectionProbes } from './reflectionProbes.js';
 import { bindSceneElements } from './sceneElements.js';
+import { uprightProjection } from '../pipeline/godotRows.js';
 import type { PositionalLight } from './positionalLights.js';
 import {
   bindPositionalShadowAtlas,
@@ -400,10 +401,14 @@ export function spatialDrawOf({ renderId, camera, scene, object, material }: Nod
  */
 function projectionOf(scene: SpatialScene): number[] {
   const isParaboloid = (scene.shadowCast?.paraboloidSide ?? 0) !== 0;
-  return multiply(depthCorrection(true), isParaboloid ? IDENTITY : scene.camera.projectionMatrix.elements);
+  const projection = isParaboloid ? IDENTITY : uprightProjection(scene.camera, upright).elements;
+  return multiply(depthCorrection(true), projection);
 }
 
 const IDENTITY = new THREE.Matrix4().elements;
+
+/** Written only by `projectionOf`, which reads it at once. */
+const upright = new THREE.Matrix4();
 
 /** The flags of a shadow draw (`render_scene_data_rd.cpp:121, 155`), none for any other draw. */
 function shadowFlagsOf(cast: ShadowCast | undefined): number {

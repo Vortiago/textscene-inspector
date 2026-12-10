@@ -16,9 +16,7 @@ describe('installGodotRefraction', () => {
     installGodotRefraction();
     const sample = functionBody(THREE.ShaderChunk.transmission_pars_fragment, 'vec4 getTransmissionSample');
 
-    expect(sample).toContain(
-      'return textureLod( godotScreenTexture, vec2( fragCoord.x, 1.0 - fragCoord.y ), roughness * 8.0 );'
-    );
+    expect(sample).toContain('return textureLod( godotScreenTexture, fragCoord.xy, roughness * 8.0 );');
     expect(sample).not.toContain('textureBicubic');
   });
 

@@ -41,16 +41,11 @@ const ODD_DEFINES = [
 ] as const;
 
 const DOWNSAMPLES = ODD_DEFINES.map((defines) =>
-  effectDispatch('effects/screen_space_reflection_downsample.glsl', defines, ['source_normal_roughness'])
+  effectDispatch('effects/screen_space_reflection_downsample.glsl', defines)
 );
 const HIZ = ODD_DEFINES.map((defines) => effectDispatch('effects/screen_space_reflection_hiz.glsl', defines));
-const TRACES = {
-  drawnNormals: effectDispatch('effects/screen_space_reflection.glsl', '\n', ['source_normal_roughness']),
-  storedNormals: effectDispatch('effects/screen_space_reflection.glsl', '\n'),
-};
-const RESOLVE = effectDispatch('effects/screen_space_reflection_resolve.glsl', '\n', [
-  'source_normal_roughness',
-]);
+const TRACE = effectDispatch('effects/screen_space_reflection.glsl', '\n');
+const RESOLVE = effectDispatch('effects/screen_space_reflection_resolve.glsl', '\n');
 
 const sizeOf = ({ width, height }: THREE.WebGLRenderTarget) => new THREE.Vector2(width, height);
 
@@ -125,7 +120,7 @@ function trace(gl: THREE.WebGLRenderer, buffers: ReflectionBuffers, inputs: Refl
     ['output_color', imageOf(base)],
     ['output_mip_level', imageOf(buffers.mipLevel)],
   ]);
-  const dispatch = TRACES[buffers.normalRoughness ? 'storedNormals' : 'drawnNormals'](gl);
+  const dispatch = TRACE(gl);
   dispatch.run(gl, groupsOf(base), values, images);
 }
 

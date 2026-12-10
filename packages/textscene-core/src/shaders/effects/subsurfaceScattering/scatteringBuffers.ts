@@ -19,15 +19,15 @@ const HALF_FLOAT = { ...LINEAR, ...R16G16B16A16_SFLOAT } as const;
 /** The buffers of one world buffer's subsurface scattering (`ss_effects.cpp:1749-1815`). */
 export class ScatteringBuffers {
   readonly shape: ScatteringShape;
-  /** The opaque frame and its depth, copied from the world buffer: three's rows. */
+  /** The opaque frame and its depth, copied from the world buffer. */
   readonly frame: THREE.WebGLRenderTarget;
-  /** The scattering surfaces' specular light and strength, over the frame's depth: three's rows. */
+  /** The scattering surfaces' specular light and strength, over the frame's depth. */
   readonly specular: THREE.WebGLRenderTarget;
-  /** Godot's diffuse buffer, which the vertical pass writes back: Godot's rows. */
+  /** Godot's diffuse buffer, which the vertical pass writes back. */
   readonly diffuse: THREE.WebGLRenderTarget;
-  /** The horizontal pass's result: Godot's rows. */
+  /** The horizontal pass's result. */
   readonly intermediate: THREE.WebGLRenderTarget;
-  /** The frame's depth as Godot stores it, which the passes read: Godot's rows. */
+  /** The frame's depth as Godot stores it, which the passes read. */
   readonly godotDepth: THREE.WebGLRenderTarget;
 
   constructor(shape: ScatteringShape) {

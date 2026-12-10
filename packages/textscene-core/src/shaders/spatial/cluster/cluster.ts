@@ -7,6 +7,7 @@ import {
 import { sphereColumns } from './sphereCoverage.js';
 import { tileCoverage, type ClusterShape } from './tileColumns.js';
 import { MAX_CLUSTERED_ELEMENTS_DEFAULT } from '../../../godot/rendering/forwardLimits.js';
+import { uprightCamera } from '../../pipeline/godotRows.js';
 
 const ELEMENT_TYPES = Object.keys(ClusterElement).length;
 
@@ -55,10 +56,12 @@ interface BoxExtent {
 
 /** WebGL 2 has no `atomicOr` (`cluster_render.glsl`), so this marks a superset of Godot's tiles. */
 export function buildCluster(
-  view: ClusterView,
+  { camera, width: pixelsAcross, height: pixelsDown }: ClusterView,
   boxes: readonly ClusterBox[],
   maxElements = MAX_CLUSTERED_ELEMENTS_DEFAULT
 ): Cluster {
+  // Tiles count rows from the top, as Godot's `gl_FragCoord` does in any render.
+  const view = { camera: uprightCamera(camera), width: pixelsAcross, height: pixelsDown };
   const width = tilesAcross(view.width);
   const height = tilesAcross(view.height);
   const maxElementsDiv32 = maxElements / 32;
@@ -73,10 +76,8 @@ export function buildCluster(
   };
   const countByType = new Array<number>(ELEMENT_TYPES).fill(0);
   const toView = new THREE.Matrix4();
-  // Named fields, not a spread: a spatial frame reads its camera through its prototype.
-  const { camera } = view;
   const tiled = {
-    camera,
+    camera: view.camera,
     width: view.width,
     height: view.height,
     size: CLUSTER_SIZE,

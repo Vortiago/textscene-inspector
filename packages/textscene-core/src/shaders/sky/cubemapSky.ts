@@ -50,7 +50,7 @@ export function transpileCubemapSky(
   );
   const fragment = emitTemplateStage(
     linked('fragment'),
-    new Map([...parameterValues, ['gl_FragCoord', fragCoord(true)]]),
+    new Map([...parameterValues, ['gl_FragCoord', fragCoord('godot')]]),
     { name: 'frag_color', type: 'vec4' },
     resources
   );

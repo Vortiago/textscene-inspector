@@ -66,7 +66,7 @@ import type { SubViewportProperties } from '../../nodes/viewport/subviewport/typ
 import type { Vector2 } from '../../godot/math/vector';
 import { useProjectClearColor } from '../useProjectClearColor.js';
 import type { ViewportDescription } from './viewportDescription';
-import { renderInGodotRows } from '../godotRows';
+import { renderInGodotRows } from '../../shaders/pipeline/godotRows';
 import { drawWorld, type WorldRender } from './worldRender';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { hideEditorHelpers, showObjects } from '../editorHelpers';

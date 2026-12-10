@@ -29,7 +29,7 @@ import { drawsTransmissionPass } from '../pipeline/transmissionPass.js';
 import { bufferDepthFormat, frameDepthFormatOf, type DepthFormat } from '../pipeline/frameDepthFormat.js';
 import { COPY_EFFECTS_GROUP_SIZE } from '../../godot/rendering/copyEffects.js';
 import { backBufferLevelCount } from '../../godot/rendering/textureStorage.js';
-import { blit, blitFlipped, frameSourceOf, type FrameSource } from '../pipeline/frameBlit.js';
+import { blit, frameSourceOf, type FrameSource } from '../pipeline/frameBlit.js';
 
 /** The buffers a frame fills for its alpha pass, through a sentinel at each end of the opaque list. */
 export interface BackBuffers {
@@ -127,8 +127,6 @@ const DEPTH_VALUES = { ...STORED_NEAREST, type: THREE.FloatType, format: THREE.R
 class FrameCopies {
   /** The same texture objects at every size, so a binding made before a render reads that render's copy. */
   readonly screen = new THREE.WebGLRenderTarget(1, 1, STORED_NEAREST);
-  /** A multisampled frame's resolve, which the screen copy flips from. Unused in a frame of one sample. */
-  private readonly resolved = new THREE.WebGLRenderTarget(1, 1, STORED_NEAREST);
   readonly depth = new THREE.WebGLRenderTarget(1, 1, { ...STORED_NEAREST, depthBuffer: true });
   /** Godot's R32F depth copy, which a read filters as Godot's sampler does. */
   readonly depthValues = withMipLevels(new THREE.WebGLRenderTarget(1, 1, DEPTH_VALUES), 1);
@@ -153,9 +151,6 @@ class FrameCopies {
     Object.assign(this.screen.texture, { type: colorType, colorSpace, ...storedSamplerState(screenSampler) });
     withMipLevels(this.screen, levels).setSize(width, height);
     this.clampedScreen.fit(screenSampler);
-    this.resolved.dispose();
-    Object.assign(this.resolved.texture, { type: colorType, colorSpace });
-    this.resolved.setSize(width, height);
     for (const scratch of this.levelScratch) scratch.dispose();
     this.levelScratch = Array.from({ length: levels - 1 }, (_, index) => {
       const level = index + 1;
@@ -177,12 +172,9 @@ class FrameCopies {
     this.clampedDepth.fit(shape.filtersFloats ? depthSampler : PLAIN_SAMPLER);
   }
 
-  /** The screen in Godot's rows, then each level from the last (renderer_scene_render_rd.cpp:374-396). */
+  /** The screen in the frame's rows, then each level from the last (renderer_scene_render_rd.cpp:374-396). */
   copyScreen(renderer: THREE.WebGLRenderer, source: FrameSource): void {
-    const colour = renderer.getContext().COLOR_BUFFER_BIT;
-    // WebGL 2 resolves samples only into an equal rectangle, so a multisampled frame flips in a second blit.
-    const resolved = source.isMultisampled ? blit(renderer, source.framebuffer, this.resolved, colour) : null;
-    blitFlipped(renderer, resolved ?? source.framebuffer, this.screen, colour);
+    blit(renderer, source.framebuffer, this.screen, renderer.getContext().COLOR_BUFFER_BIT);
     this.clampedScreen.copy(renderer);
     let previous = this.screen;
     this.levelScratch.forEach((scratch, index) => {
@@ -208,7 +200,6 @@ class FrameCopies {
 
   dispose(): void {
     this.screen.dispose();
-    this.resolved.dispose();
     for (const scratch of this.levelScratch) scratch.dispose();
     this.depth.depthTexture!.dispose();
     this.depth.dispose();

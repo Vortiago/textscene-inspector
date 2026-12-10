@@ -11,10 +11,9 @@ import { effectDispatch } from '../effectDispatch.js';
 import { groupsOf, imageOf } from '../dispatchShapes.js';
 import type { LastFrameBuffers } from './lastFrameBuffers.js';
 
-/** The frame WebGL drew stores its bottom row first; each level after it reads one this copy stored. */
 const COPIES = {
-  whole: effectDispatch('effects/copy.glsl', '\n#define MODE_SIMPLE_COPY\n', ['source_color']),
-  halved: effectDispatch('effects/copy.glsl', '\n#define MODE_MIPMAP\n', ['source_color']),
+  whole: effectDispatch('effects/copy.glsl', '\n#define MODE_SIMPLE_COPY\n'),
+  halved: effectDispatch('effects/copy.glsl', '\n#define MODE_MIPMAP\n'),
   level: effectDispatch('effects/copy.glsl', '\n#define MODE_MIPMAP\n'),
 };
 

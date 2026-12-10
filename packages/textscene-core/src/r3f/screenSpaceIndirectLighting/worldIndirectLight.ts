@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uprightProjection } from '../../shaders/pipeline/godotRows.js';
 import { depthCorrection } from '../../godot/math/projection.js';
 import { SSIL_LAST_FRAME_LEVEL } from '../../godot/rendering/environment/screenSpaceLastFrame.js';
 import type { SsilProjectSettings } from '../../godot/rendering/environment/screenSpaceIndirectLighting.js';
@@ -81,7 +82,7 @@ export class WorldIndirectLight {
 
   /** Godot drops the camera's origin from each view (`render_forward_clustered.cpp:1441-1454`). */
   private reprojectionOf(camera: THREE.Camera): THREE.Matrix4 {
-    projection.multiplyMatrices(DEPTH_CORRECTION, camera.projectionMatrix);
+    projection.multiplyMatrices(DEPTH_CORRECTION, uprightProjection(camera, projection));
     inverseProjection.copy(projection).invert();
     view.copy(camera.matrixWorld).setPosition(0, 0, 0);
     reprojection

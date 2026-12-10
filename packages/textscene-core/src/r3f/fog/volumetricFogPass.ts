@@ -57,8 +57,7 @@ interface VolumetricFogInputs {
   volumes: readonly FogVolumeObject[];
 }
 
-/** The volume's rows run bottom-up, so a jitter's top-down y flips. */
-const JITTER_OFFSETS = VOLUMETRIC_FOG_TEMPORAL_JITTERS.map(([x, y, z]) => new THREE.Vector3(x, 1 - y, z));
+const JITTER_OFFSETS = VOLUMETRIC_FOG_TEMPORAL_JITTERS.map(([x, y, z]) => new THREE.Vector3(x, y, z));
 const CENTRE_OFFSET = new THREE.Vector3(...VOLUMETRIC_FOG_CELL_CENTRE);
 
 const FILTER_X = new THREE.Vector3(1, 0, 0);
