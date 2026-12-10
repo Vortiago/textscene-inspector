@@ -10,7 +10,7 @@ import { useLayoutEffect } from 'react';
 import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { isAmbientLight } from '../ambientLight.js';
-import { isLight } from '../isLight.js';
+import { isLight } from '../../shaders/shadows/isLight.js';
 import { observeSceneExposure, observeSceneRenderEnd } from '../sceneRenderCamera.js';
 import { TrackedObjects } from '../trackedObjects.js';
 import { EMISSION_EXPOSURE } from './emissionExposure.js';

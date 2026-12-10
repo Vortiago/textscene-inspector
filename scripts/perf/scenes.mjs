@@ -27,6 +27,9 @@ export const BUDGET_SCENES = [
   { name: 'ssil', file: 'unit-environment-ssil.tscn' },
   { name: 'ssr', file: 'unit-environment-ssr.tscn' },
   { name: 'omni-spot-lights', file: 'perf-spatial-shader-omni-spot.tscn' },
+  // Shaders that read no shadow, fog or screen buffer: a pass that runs for one of those fails here.
+  { name: 'spatial-shader-unshaded', file: 'unit-spatial-shader-unshaded.tscn' },
+  { name: 'spatial-shader-lit', file: 'unit-spatial-shader-lit-sun-light.tscn' },
   { name: 'pointlight2d', file: 'unit-pointlight2d-blend.tscn' },
   { name: 'pointlight2d-translated', file: 'unit-pointlight2d-blend.tscn', canvasItem: 'translated' },
   { name: 'modulate-200-sprites', file: 'perf-modulate-200-sprites.tscn' },
@@ -83,3 +86,11 @@ export const BUDGET_SCENES = [
     inGameFrame: { width: 320, height: 180 },
   },
 ];
+
+/** The scenes of shard `k/n`, dealt in turn: the heavy demos sit side by side in the list. */
+export function scenesOfShard(scenes, shard) {
+  const [k, n, ...extra] = shard.split('/').map(Number);
+  if (extra.length > 0 || !Number.isInteger(k) || !Number.isInteger(n) || !(k >= 1 && k <= n))
+    throw new Error(`expected a shard k/n with 1 <= k <= n, got ${shard}`);
+  return scenes.filter((_scene, index) => index % n === k - 1);
+}

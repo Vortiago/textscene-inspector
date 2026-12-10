@@ -36,6 +36,7 @@ import { samplerSettings, type SamplerSettings } from './samplerTextures.js';
 import type { ProjectSampling } from './samplerState.js';
 import {
   readsThroughGpuSampler,
+  readsThroughStoredSampler,
   screenSamplingOf,
   type BufferStore,
   type ScreenSampling,
@@ -274,6 +275,11 @@ function unboundDepth(): Texture {
   return depth;
 }
 
+/** A texture a frame's copy can change, which a binding reads again at each render. */
+export interface LiveTexture {
+  readonly texture: Texture | null;
+}
+
 /** A back buffer as the frame fills it, and the texture Godot binds while the frame holds none. */
 export interface BackBuffer {
   readonly store: BufferStore;
@@ -337,10 +343,14 @@ export class BackBufferBinding implements TranspiledUniform {
   readonly isDrawable = true;
   readonly hint: BackBufferHint;
   readonly sampling: ScreenSampling;
+  /** The read clamps through the buffer's anisotropic sampler, so it reads the buffer's clamped twin. */
+  readonly clampsStoredSampler: boolean;
   private readonly node: ScreenTextureNode;
   private readonly unboundNode: ScreenTextureNode;
 
   private readonly unbound: Texture;
+  /** Written only by the two binds: what each render reads, none for a texture bound once. */
+  private live: LiveTexture | null = null;
 
   /** The binding owns the buffer's unbound texture. */
   constructor(
@@ -351,8 +361,13 @@ export class BackBufferBinding implements TranspiledUniform {
     this.hint = declaration.hint as BackBufferHint;
     this.unbound = unbound;
     this.sampling = screenSamplingOf(samplerSettings(declaration, defaults), sampling);
+    this.clampsStoredSampler =
+      store.hasAnisotropicSampler === true &&
+      readsThroughStoredSampler(this.sampling) &&
+      !this.sampling.repeats;
     this.node = this.screenNode(store);
     this.unboundNode = this.screenNode(store);
+    if (this.clampsStoredSampler) this.readsEachRender();
   }
 
   private screenNode(store: BufferStore): ScreenTextureNode {
@@ -388,7 +403,27 @@ export class BackBufferBinding implements TranspiledUniform {
 
   /** Binds `texture`, or the unbound default for null. */
   bindTexture(texture: Texture | null): void {
+    this.live = null;
     this.node.value = texture ?? this.unbound;
+  }
+
+  /** Binds the texture `live` holds at each render, or the unbound default while it holds none. */
+  bindEachRender(live: LiveTexture): void {
+    this.live = live;
+    this.readLive();
+  }
+
+  /** Its own uniform, which the read's twin can rebind after the build, and the update that rebinds it. */
+  private readsEachRender(): void {
+    // A mergeable texture node shares the uniform of any node bound to the same texture at the build.
+    this.node.mergeable = false;
+    // The node handler runs only the updates a program was built with (`WebGLNodesHandler.js:390`).
+    this.node.onRenderUpdate(() => this.readLive());
+  }
+
+  /** @perFrame */
+  private readLive(): void {
+    if (this.live) this.node.value = this.live.texture ?? this.unbound;
   }
 
   dispose(): void {

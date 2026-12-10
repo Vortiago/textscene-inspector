@@ -1,6 +1,6 @@
 /** The float array a lit uniform holds now, as the lit materials read it. */
 
-import { installedUniformValue } from '../shaderPatch/litUniform';
+import { installedUniformValue } from '../../shaders/uniforms/litUniform';
 
 export function litUniformArray(name: string): Float32Array {
   const value = installedUniformValue(name);

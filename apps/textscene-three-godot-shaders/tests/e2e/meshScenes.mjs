@@ -1,6 +1,7 @@
 import { FRAMES_BEFORE_READ } from '../../../../scripts/godot-probes/godotRun.mjs';
 import { BACK_BUFFER_SCENES } from './backBufferScenes.mjs';
 import { LIT_SCENES } from './litScenes.mjs';
+import { SHADOW_SCENES } from './shadowScenes.mjs';
 import {
   GLOBAL_CELLS,
   GLOBAL_DECLARATIONS,
@@ -1271,6 +1272,7 @@ export const MESH_SCENES = [
   ...COMPATIBILITY_FOG_SCENES,
   ...POINT_SCENES,
   ...LIT_SCENES,
+  ...SHADOW_SCENES,
   ...BACK_BUFFER_SCENES,
 ];
 

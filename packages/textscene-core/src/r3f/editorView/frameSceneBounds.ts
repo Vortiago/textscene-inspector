@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EDITOR_CAMERA_FOV, editorCameraDirection } from './godotEditorCamera.js';
 import { computeWorldBoundingBox, frameBoxOf } from '../bounds.js';
-import { isDrawable } from '../drawable.js';
+import { isDrawable } from '../../shaders/pipeline/drawable.js';
 import { isUnderEditorHelper } from '../editorHelpers.js';
 import { degToRad } from '../../godot/math/math.js';
 

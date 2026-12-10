@@ -16,9 +16,9 @@ import {
   directionalLightDrawsInSky,
   directionalLightLightsSurfaces,
 } from '../../../../godot/rendering/lights/directionalLightSkyMode';
-import { directionalShadowUserData } from '../../../../r3f/directionalShadow/declaration';
+import { directionalShadowUserData } from '../../../../shaders/shadows/directional/declaration';
 import { skyLightUserData } from '../../../../r3f/sky/skyLight';
-import { directionalShadowDeclaration } from './shadowDeclaration';
+import { directionalShadowDeclaration } from '../../../../shaders/shadows/directional/godotShadowDeclaration';
 import { LightWithTarget } from '../shared/lightShared';
 import { DirectionalLightGizmo } from '../shared/lightHelpers';
 import {

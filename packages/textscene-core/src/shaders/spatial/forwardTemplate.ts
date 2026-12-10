@@ -30,6 +30,8 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   },
   // `SHADER_VERSION_DEPTH_PASS` (`scene_shader_forward_clustered.cpp:644`).
   depthDefines: '\n#define MODE_RENDER_DEPTH\n',
+  // `SHADER_VERSION_DEPTH_PASS_DP` (`scene_shader_forward_clustered.cpp:645`).
+  paraboloidDefines: '\n#define MODE_RENDER_DEPTH\n#define MODE_DUAL_PARABOLOID\n',
   // `SHADER_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS` (`scene_shader_forward_clustered.cpp:646`).
   normalRoughnessDefines: '\n#define MODE_RENDER_DEPTH\n#define MODE_RENDER_NORMAL_ROUGHNESS\n',
   // `SHADER_COLOR_PASS_FLAG_SEPARATE_SPECULAR` (`scene_shader_forward_clustered.cpp:657`).
@@ -49,7 +51,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     resources.textures.set(REFLECTION_ATLAS, reflectionAtlasNode());
     prepareLightmapTextures(resources.textures);
     resources.uniforms.specialisation(COLOR_PASS_LIGHTMAP, 'bool', false);
-    readDirectionalShadowAtlas(resources.textures, options.storedDepthRead ?? 'fetched');
+    readDirectionalShadowAtlas(resources.textures, options.storedDepthRead!);
     // The positional colour holds two bytes that the GPU filters at 8 bits, so it filters by hand.
     readPositionalShadowAtlas(resources.textures, 'fetched');
     // Godot's default specialisation before the first emit (`render_forward_clustered.cpp:4968-4987`).

@@ -1012,6 +1012,10 @@ _Avoid_: "previous frame", "frame before", "history buffer".
 The draw of each opaque surface's depth, view normal and roughness before the colour pass, which every **screen-space effect** and every `hint_normal_roughness_texture` read of a render reads, as Godot's depth prepass writes them. A translated surface draws the depth variant of its template that writes the buffer.
 _Avoid_: "G-buffer", "normal pass".
 
+**Shadow pass hooks** (`shaders/shadows/shadowPassHooks.ts`, `r3f/previewerShadowPass.ts`):
+What the previewer adds to the shader package's shadow pass: the frame profile's timing, the draw count, the rows its classic lit programs read, and its classic depth materials. A plain three.js app keeps the default hooks, which add nothing (ADR-0114).
+_Avoid_: "shadow plugin", "shadow callbacks".
+
 **Screen-space effect**:
 A pass that reads the **normal-roughness prepass** of a render and shows its result to that render's opaque surfaces: the **screen-space reflection** and the **screen-space ambient occlusion**.
 _Avoid_: "post effect", which runs on the finished frame.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { sceneLights } from './directionalShadow/lightLists';
-import { SplitSunLight } from './directionalShadow/splitSun';
+import { sceneLights } from '../shaders/shadows/directional/lightLists';
+import { SplitSunLight } from '../shaders/shadows/directional/splitSun';
 import {
   isPositionalKind,
   LIGHT_SLOT_LOOPS,

@@ -51,19 +51,14 @@ export function previewYield(scene: ScenePreviewYield, toggles: PreviewToggles):
   };
 }
 
-/**
- * The direction the preview sun's light travels: Godot's euler applied to a
- * light's local -Z, in the YXZ order `Basis::from_euler` defaults to, which three
- * spells the same way.
- */
+/** Godot's euler, in the YXZ order `Basis::from_euler` defaults to, which three spells the same way. */
+export function previewSunRotation(): THREE.Euler {
+  return new THREE.Euler(degToRad(PREVIEW_SUN_ALTITUDE_DEG), degToRad(PREVIEW_SUN_AZIMUTH_DEG), 0, 'YXZ');
+}
+
+/** The direction the preview sun's light travels: its rotation applied to a light's local -Z. */
 export function previewSunDirection(): THREE.Vector3 {
-  const euler = new THREE.Euler(
-    degToRad(PREVIEW_SUN_ALTITUDE_DEG),
-    degToRad(PREVIEW_SUN_AZIMUTH_DEG),
-    0,
-    'YXZ'
-  );
-  return new THREE.Vector3(0, 0, -1).applyEuler(euler).normalize();
+  return new THREE.Vector3(0, 0, -1).applyEuler(previewSunRotation()).normalize();
 }
 
 /** Godot's `Color::get_luminance()`, with Rec. 709 coefficients. */

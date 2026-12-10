@@ -10,8 +10,11 @@ import * as THREE from 'three';
 import { areaLightUserData } from '../../../../r3f/areaLight/areaLightFalloff';
 import { fireSceneRenderFrom } from '../../../../r3f/testing/fireSceneRender';
 import { readFogLightDeclaration } from '../../../../r3f/fog/fogLightDeclaration';
-import { AtlasAreaShadow, type AreaShadowLight } from '../../../../r3f/positionalShadow/atlasAreaShadow';
-import { readPositionalShadowDeclaration } from '../../../../r3f/positionalShadow/declaration';
+import {
+  AtlasAreaShadow,
+  type AreaShadowLight,
+} from '../../../../shaders/shadows/positional/atlasAreaShadow';
+import { readPositionalShadowDeclaration } from '../../../../shaders/shadows/positional/declaration';
 import { SceneStack } from '../../../../r3f/testing/SceneStack';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
 import type { TscnInternalResource } from '../../../../parser/types';
@@ -21,7 +24,7 @@ import {
   installLightBakeModeUniforms,
   writeLightBakeModeUniforms,
 } from '../../../../r3f/lightBakeMode/lightBakeMode';
-import { sceneLights } from '../../../../r3f/directionalShadow/lightLists';
+import { sceneLights } from '../../../../shaders/shadows/directional/lightLists';
 import { slottedLights } from '../../../../r3f/lightSlots';
 import { litUniformArray } from '../../../../r3f/testing/litUniformArray';
 import { BakeMode, LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';

@@ -4,7 +4,8 @@
  */
 
 import * as THREE from 'three';
-import { installedSlot, leaveSlot, showInSlot } from '../sharedTexture.js';
+import { leaveSlot, showInSlot } from '../sharedTexture.js';
+import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState.js';
 
 export const SSR_UNIFORM = { reflection: 'godotSsrReflection', mipLevel: 'godotSsrMipLevel' } as const;

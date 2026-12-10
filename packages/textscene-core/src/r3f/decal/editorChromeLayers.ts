@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { GODOT_EDITOR_GIZMO_LAYERS } from '../../godot/scene/visualLayers.js';
-import { type Drawable, isDrawable } from '../drawable.js';
+import { type Drawable, isDrawable } from '../../shaders/pipeline/drawable.js';
 import { isUnderEditorHelper } from '../editorHelpers.js';
 import { restoreInstanceLayers, showInstanceLayers } from '../instanceLayers/instanceLayers.js';
 import { TrackedObjects } from '../trackedObjects.js';

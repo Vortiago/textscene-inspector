@@ -8,7 +8,6 @@ const compiled: { options?: SpatialOptions } = {};
 
 vi.mock('../directionalShadow/storedDepthRead.js', () => ({
   decideStoredDepthRead: (gl: THREE.WebGLRenderer) => (gl === renderer ? 'float' : 'fetched'),
-  storedDepthRead: () => 'fetched',
 }));
 
 vi.mock('../../shaders/spatial/compileSpatial.js', () => ({

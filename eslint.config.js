@@ -4,6 +4,7 @@ import tsparser from '@typescript-eslint/parser';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import { frameGarbagePlugin } from './scripts/frameGarbage/frameGarbage.mjs';
+import { gpuWaitPlugin } from './scripts/frameGarbage/gpuWait.mjs';
 import { layersPlugin } from './scripts/layers/layers.mjs';
 
 /** The imports that pull React or THREE into a module, for a file that must stay free of both. */
@@ -384,12 +385,14 @@ export default [
               ]),
               // A three.js path such as `three/addons/utils/*` ends in a core directory's name.
               '!three/**',
-              // The shared object-keyed cache imports nothing, so the bundle inlines it (ADR-0072).
+              // Three files of utils import nothing, so the bundle inlines them (ADR-0072).
               '!@textscene/utils',
               '!@textscene/utils/perObject',
+              '!@textscene/utils/truncate',
+              '!@textscene/utils/logger',
             ],
             message:
-              'The shader module imports only three.js, godot/, @textscene/utils/perObject and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
+              'The shader module imports only three.js, godot/, @textscene/utils/{perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
           },
           ...NODE_ONLY_PATTERNS,
         ],
@@ -514,13 +517,14 @@ export default [
     },
   },
 
-  // A function tagged `@perFrame`, a draw hook or a useFrame callback builds no garbage (ADR-0110).
+  // A per-frame function builds no garbage (ADR-0110) and makes no WebGL call that waits for the GPU.
   {
     files: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}', 'examples/*/src/**/*.ts'],
     ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
-    plugins: { frame: frameGarbagePlugin },
+    plugins: { frame: frameGarbagePlugin, gpu: gpuWaitPlugin },
     rules: {
       'frame/no-garbage': 'error',
+      'gpu/no-wait': 'error',
     },
   },
 

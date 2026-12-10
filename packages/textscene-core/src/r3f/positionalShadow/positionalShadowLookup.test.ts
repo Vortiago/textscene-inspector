@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { AREA_LOOKUP, ATLAS_SAMPLING, OMNI_LOOKUP, SPOT_LOOKUP } from './positionalShadowLookup';
-import { POSITIONAL_SHADOW_ATLAS_COLOUR_UNIFORM, POSITIONAL_SHADOW_ATLAS_UNIFORM } from './shadowAtlasTarget';
+import {
+  POSITIONAL_SHADOW_ATLAS_COLOUR_UNIFORM,
+  POSITIONAL_SHADOW_ATLAS_UNIFORM,
+} from '../../shaders/shadows/positional/shadowAtlasTarget';
 import {
   AREA_LIGHT_SHADOW_MATRICES,
   AREA_LIGHT_SHADOW_RECTS,

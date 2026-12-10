@@ -4,6 +4,7 @@ import {
   bool,
   depth,
   float,
+  Fn,
   frontFacing,
   instanceIndex,
   int,
@@ -42,13 +43,17 @@ import {
 import { NATIVE_POINT_SIZE, vertexAttributes, type ClipStep } from '../template/vulkanStage.js';
 import { declaresInvariantPosition, setPosition, type EmittedStages } from './emittedStages.js';
 import type { Stacked, Vec4 } from '../tslTypes.js';
+import { heldInVariable } from '../language/heldInVariable.js';
 import { VIEWPORT_SIZE } from './spatialBindings.js';
 import { setPrepassDraw } from '../pipeline/depthPrepass.js';
 import { setNormalRoughnessDraw } from '../pipeline/normalRoughnessDraws.js';
 import { setSeparateSpecularDraw } from '../pipeline/separateSpecularDraws.js';
 import { spatialSeparateSpecularDraw } from './spatialSeparateSpecular.js';
 import { drawAsLines } from '../pipeline/polygonMode.js';
-import { spatialNormalRoughnessDraw, spatialPrepassDraw } from './spatialPrepass.js';
+import { drawsOwnDepthMaterial, spatialNormalRoughnessDraw, spatialPrepassDraw } from './spatialPrepass.js';
+import { spatialShadowCaster } from './spatialShadow.js';
+import { setShadowCaster } from '../pipeline/shadowCasters.js';
+import { castsShadowUserData } from '../pipeline/castsShadow.js';
 import type { StoredDepthRead } from './shadowAtlasDepth.js';
 import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
 import { FORWARD_TEMPLATE } from './forwardTemplate.js';
@@ -60,7 +65,8 @@ import { SamplerBinding } from '../uniforms/samplerUniform.js';
 import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js';
 import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
 import { setBuffersRead } from './buffersRead.js';
-import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
+import { setUnlit } from '../pipeline/unlitMaterials.js';
+import { bothSamplers, PLAIN_SAMPLERS, type BufferSamplers } from './storedSampler.js';
 import type { InstanceGi } from './lightmaps.js';
 import type { SpatialDraw } from './spatialBindings.js';
 import type { Specialisation } from '../template/specialisation.js';
@@ -69,6 +75,7 @@ import { GODOT_SCENE_SHADING, type SceneShading } from '../../godot/rendering/sc
 import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import type { GlobalParameters } from '../uniforms/globalParameters.js';
+import { storedDepthReadFor } from '../shadows/directional/pageStoredDepthRead.js';
 
 /** The scene template of each renderer. Mobile draws with Forward+'s. */
 const TEMPLATES: Readonly<Record<Renderer, SpatialTemplate>> = {
@@ -132,17 +139,25 @@ function valuesWithoutRenderBuffers({
   return parameterValues.map(([id, value]) => [id, unbound.get(id) ?? value] as const);
 }
 
-/** The sampler the stored buffers take for the anisotropic back buffer reads of `parameters`. */
-function storedSamplerOf(parameters: ReadonlyMap<string, TranspiledUniform>): StoredSampler {
-  let sampler = PLAIN_SAMPLER;
-  for (const parameter of parameters.values())
-    if (parameter instanceof BackBufferBinding && readsThroughStoredSampler(parameter.sampling))
-      sampler = bothSamplers(sampler, parameter.sampling);
-  return sampler;
+/** The sampler each stored buffer takes for the anisotropic back buffer reads of `uniformsRead`. */
+function storedSamplersOf(
+  parameters: ReadonlyMap<string, TranspiledUniform>,
+  uniformsRead: ReadonlySet<string>
+): BufferSamplers {
+  const samplers = { ...PLAIN_SAMPLERS };
+  for (const [name, parameter] of parameters) {
+    if (!uniformsRead.has(name) || !(parameter instanceof BackBufferBinding)) continue;
+    if (!readsThroughStoredSampler(parameter.sampling)) continue;
+    const { anisotropy, repeats } = parameter.sampling;
+    const read = { anisotropy, repeats, clamps: !repeats };
+    samplers[parameter.hint] = bothSamplers(samplers[parameter.hint], read);
+  }
+  return samplers;
 }
 
-/** The material of `source`, a shader of `shader_type spatial`, preprocessed with `options`. */
-export function transpileSpatial(source: string, options: SpatialOptions = {}): TranspiledSpatial {
+/** The material of `source`, a shader of `shader_type spatial`, preprocessed with `requested`. */
+export function transpileSpatial(source: string, requested: SpatialOptions = {}): TranspiledSpatial {
+  const options = { ...requested, storedDepthRead: storedDepthReadFor(requested.storedDepthRead) };
   const renderer = rendererOf(options.renderingMethod ?? 'forward_plus');
   const template = TEMPLATES[renderer];
   const parsed = parsedShader(source, options);
@@ -193,7 +208,8 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   if (addedPassMaterial && drawsLines(pipeline, renderer)) drawAsLines(addedPassMaterial);
   const { normalRoughnessDefines } = template;
   const program = {
-    depthStages: () => emitStages(template.depthDefines, prepassValues),
+    depthStages: (defines = template.depthDefines) => emitStages(defines, prepassValues),
+    paraboloidDefines: template.paraboloidDefines,
     normalRoughnessStages:
       normalRoughnessDefines === null ? null : () => emitStages(normalRoughnessDefines, prepassValues),
     shader,
@@ -202,6 +218,10 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   };
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
   setNormalRoughnessDraw(material, spatialNormalRoughnessDraw(material, pipeline, renderer, program));
+  const casterOf = spatialShadowCaster(material, renderer, program);
+  // Godot shares one depth material among the rest (`render_forward_clustered.cpp:4109-4119`).
+  setShadowCaster(material, casterOf && { casterOf, drawsOwnDepth: drawsOwnDepthMaterial(pipeline) });
+  Object.assign(material.userData, castsShadowUserData(castsShadow(pipeline)));
   const { separateSpecularDefines } = template;
   const separateSpecularStages =
     separateSpecularDefines === null
@@ -211,7 +231,11 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
     material,
     spatialSeparateSpecularDraw(material, pipeline, shader, separateSpecularStages)
   );
-  setBuffersRead(material, { hints: pipeline.buffersRead, sampler: storedSamplerOf(parameters) });
+  if (pipeline.isUnshaded) setUnlit(material);
+  setBuffersRead(material, {
+    hints: pipeline.buffersRead,
+    samplers: storedSamplersOf(parameters, pipeline.bufferUniformsRead),
+  });
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);
   return {
@@ -278,7 +302,7 @@ function codeKeyOf(
 ): CodeKey {
   return {
     // No `file`: it names a fault's position only, so two files of one text share a program.
-    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead ?? 'fetched', sceneShading]))}`,
+    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading]))}`,
     textures: function* () {
       yield* templateTextures.values();
       for (const parameter of parameters.values())
@@ -350,6 +374,11 @@ function stageEmitter(
       isPositionInvariant: declaresInvariantPosition(vertexStage),
       fragment: (passDefines = defines, inputs = new Map()) => fragmentOf(passDefines, inputs, 'frag_color'),
       normalRoughness: () => fragmentOf(defines, new Map(), 'normal_roughness_output_buffer'),
+      depth: () => {
+        const result = { name: 'gl_FragDepth', type: 'float', initial: (fragCoord as unknown as Vec4).z };
+        const stage = emitTemplateStage(linked('fragment', defines), fragmentInputs, result, resources);
+        return pipeline.writesDepth ? storedAsGlDepth(stage.result, fragCoord) : stage.result;
+      },
       separateSpecular: () =>
         separateSpecular((writes) => fragmentOf(defines, new Map(), 'specular_buffer', writes)),
     };
@@ -399,6 +428,15 @@ function fragDepth(fragCoord: Node): WrittenBuiltIn {
       (depth.assign(glDepth) as unknown as Stacked).toStack();
     },
   };
+}
+
+/** `godotDepth`, also written as the fragment's GL depth. */
+function storedAsGlDepth(godotDepth: Node, fragCoord: Node): Node {
+  return Fn(() => {
+    const held = heldInVariable(godotDepth);
+    fragDepth(fragCoord).store(held);
+    return held;
+  })() as unknown as Node;
 }
 
 /** The colour alpha to coverage draws, which a target of one sample cuts at alpha 0.5. */

@@ -7,8 +7,8 @@
  */
 
 import * as THREE from 'three';
-import { SPLIT_SLOTS } from './splitShadow.js';
-import { isSplitSun, type SplitSunLight } from './splitSun.js';
+import { SPLIT_SLOTS } from '../../shaders/shadows/directional/splitShadow.js';
+import { isSplitSun, type SplitSunLight } from '../../shaders/shadows/directional/splitSun.js';
 import { LightUniformArrays, type LightArrays } from '../shaderPatch/lightUniformArrays.js';
 import { writeVec4 } from '../writeVec4.js';
 

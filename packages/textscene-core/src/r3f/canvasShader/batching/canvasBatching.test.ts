@@ -8,7 +8,7 @@ import { createCanvasFrameSteps, runCanvasFrame } from '../../world2D/canvasFram
 import { joinBatches } from './canvasBatching';
 import { cpuOnlyRenderer } from '../../frameProfile/frameProfile.testkit';
 import type { BatchMember } from './batchMember';
-import { drawableLocalBox, type Drawable } from '../../drawable';
+import { drawableLocalBox, type Drawable } from '../../../shaders/pipeline/drawable';
 import { DEFAULT_CANVAS_SHADER } from '../../../godot/rendering/defaultCanvasShader';
 
 const RENDERER = cpuOnlyRenderer();

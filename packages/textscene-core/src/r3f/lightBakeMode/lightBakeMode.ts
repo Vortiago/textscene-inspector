@@ -6,10 +6,10 @@
 
 import type * as THREE from 'three';
 import { BakeMode } from '../../godot/scene/light.js';
-import { declaredLightOf } from '../directionalShadow/splitSun.js';
+import { declaredLightOf } from '../../shaders/shadows/directional/splitSun.js';
 import { slotValues, writeLightValues, type SlottedLights } from '../lightSlots.js';
 import { LightUniformArrays } from '../shaderPatch/lightUniformArrays.js';
-import { userDataDeclaration } from '../userDataDeclaration.js';
+import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
 import { truncate } from '@textscene/utils/truncate';
 
 export const LIGHT_STATICS = 'godotLightStatics';

@@ -245,10 +245,22 @@ ${showcaseText(showcase)} \`pnpm test:shaders:e2e\` draws both again and fails o
 ${(showcase.camera || showcase.kind ? showcase.source : godotShader(showcase)).trim()}
 \`\`\`
 
-| Godot | Transpilation on three.js |
+${otherShaders(showcase)}| Godot | Transpilation on three.js |
 | --- | --- |
 | ${image('godot', 'Godot')} | ${image('three', 'Transpilation')} |
 `;
+}
+
+/** The shaders of a mesh showcase's other surfaces, each once: a shadow scene measures its caster's. */
+function otherShaders({ mesh, source, others = [] }) {
+  if (!mesh) return '';
+  const sources = new Set(others.map((other) => other.source).filter((other) => other && other !== source));
+  return [...sources]
+    .map(
+      (other) =>
+        `The scene's other surface draws with this shader.\n\n\`\`\`glsl\n${other.trim()}\n\`\`\`\n\n`
+    )
+    .join('');
 }
 
 function renderChapter({ chapter, sections }, probes, record, showcases) {

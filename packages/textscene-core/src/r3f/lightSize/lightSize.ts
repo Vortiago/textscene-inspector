@@ -15,8 +15,8 @@ import {
   type SlottedLights,
 } from '../lightSlots.js';
 import { LightUniformArrays } from '../shaderPatch/lightUniformArrays.js';
-import { declaredLightOf } from '../directionalShadow/splitSun.js';
-import { userDataDeclaration } from '../userDataDeclaration.js';
+import { declaredLightOf } from '../../shaders/shadows/directional/splitSun.js';
+import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
 
 export const LIGHT_SIZES = 'godotLightSizes';
 

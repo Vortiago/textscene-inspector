@@ -1,7 +1,7 @@
 /** The one GPU texture an atlas fills in place, whatever three clones. */
 
 import * as THREE from 'three';
-import { sharedTexture } from '../sharedTexture.js';
+import { sharedTexture } from '../../shaders/uniforms/sharedTexture.js';
 import type { MipLevel } from '../../resources/processing/mipChain.js';
 import { carryMipChain, GODOT_DEFAULT_MIN_FILTER } from '../../resources/textures/texelTexture.js';
 

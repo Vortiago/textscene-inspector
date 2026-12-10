@@ -20,10 +20,13 @@ function rendererWithSlots(varyingSlots: number) {
   const setNodesHandler = vi.fn();
   const setOpaqueSort = vi.fn();
   const renderBufferDirect = vi.fn();
+  const shadowMap = { render: vi.fn() };
   const renderer = {
     setNodesHandler,
     setOpaqueSort,
     renderBufferDirect,
+    shadowMap,
+    renderLists: { get: vi.fn() },
     debug: {},
     getContext: () => context,
   };
@@ -33,6 +36,7 @@ function rendererWithSlots(varyingSlots: number) {
     getParameter,
     setNodesHandler,
     setOpaqueSort,
+    shadowMap,
   };
 }
 
@@ -58,6 +62,13 @@ describe('installGodotShading', () => {
     const { renderer, setOpaqueSort } = rendererWithSlots(16);
     installGodotShading(renderer);
     expect(setOpaqueSort).toHaveBeenCalledWith(godotOpaqueSort());
+  });
+
+  it('wraps the renderer’s shadow pass, which draws Godot’s atlases', () => {
+    const { renderer, shadowMap } = rendererWithSlots(16);
+    const threePass = shadowMap.render;
+    installGodotShading(renderer);
+    expect(renderer.shadowMap.render).not.toBe(threePass);
   });
 
   it('wraps the renderer’s draw for Godot’s polygon mode', () => {

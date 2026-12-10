@@ -15,9 +15,14 @@ const PROFILING_HEADERS = { 'Document-Policy': 'js-profiling' };
 // `window` exists only in the browser that runs the init script.
 
 /** Records a run from the Performance panel, and answers the issue link its Send offers. */
-export async function runPerformanceRunScenario(browser, baseUrl) {
+export const runPerformanceRunScenario = (browser, baseUrl) =>
+  recordPerformanceRun(browser, baseUrl, { fixture: PERFORMANCE_RUN_FIXTURE });
+
+/** Records a run of `fixture`, opened with the URL `params`, as the panel's Record run does. */
+export async function recordPerformanceRun(browser, baseUrl, { fixture, params = {} }) {
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
-    fixture: PERFORMANCE_RUN_FIXTURE,
+    fixture,
+    params,
     label: 'performance run',
     initScripts: [[([key]) => window.localStorage.setItem(key, 'true'), [SHOW_PERFORMANCE_STORAGE_KEY]]],
     documentHeaders: PROFILING_HEADERS,
