@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { FogMode, renderedDepthFogRange } from '../../godot/rendering/environment/depthFog.js';
 import type { EnumValue } from '../../godot/classdb/enumNames.js';
 import type { EnvironmentFog } from '../../shaders/pipeline/environmentFog.js';
+import type { SkyVolumetricFog } from '../../shaders/sky/skyBindings.js';
 import type { VolumetricFogProjectSettings } from '../../godot/rendering/environment/volumetricFog.js';
 import type { DepthFog, VolumetricFog } from '../../resources/environment/types.js';
 import { setGodotColorLinear } from '../godotColor.js';
@@ -143,6 +144,29 @@ function writeRenderedFog(fog: DepthFog, range: { begin: number; end: number }):
  */
 export function renderedEnvironmentFog(): EnvironmentFog | undefined {
   return fogUniforms.depthColor[3] === 0 ? undefined : renderedFog;
+}
+
+/** Written only by `renderedVolumetricFog`, which fills it from the pass's lookup for each read. */
+const renderedVolume = {
+  volume: fogUniforms.volume,
+  inverseLength: 0,
+  inverseDetailSpread: 0,
+  skyAffect: 0,
+  isLegacyBlending: false,
+};
+
+/**
+ * The volumetric fog its pass wrote for the render now drawing, or nothing while it draws none.
+ * @perFrame
+ */
+export function renderedVolumetricFog(): SkyVolumetricFog | undefined {
+  const lookup = fogUniforms.volumeLookup;
+  if (!lookup[0]) return undefined;
+  renderedVolume.inverseLength = lookup[0];
+  renderedVolume.inverseDetailSpread = lookup[1]!;
+  renderedVolume.skyAffect = lookup[2]!;
+  renderedVolume.isLegacyBlending = lookup[3] === 1;
+  return renderedVolume;
 }
 
 /**

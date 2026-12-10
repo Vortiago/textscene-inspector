@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { writeSkyBindings, type SkyLight, type SkyVolumetricFog } from '../../shaders/sky/skyBindings.js';
-import { fogUniforms } from '../fog/fogUniforms.js';
-import { renderedEnvironmentFog } from '../fog/fogFrame.js';
+import { writeSkyBindings, type SkyLight } from '../../shaders/sky/skyBindings.js';
+import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
 import { bindRadiance, disposeSky, type TranspiledSky } from '../../shaders/sky/transpileSky.js';
 import type { SkyLayers } from '../../shaders/sky/radiance/octmapArrays.js';
 import { SkyResolutionPasses } from '../../shaders/sky/skyResolutionPasses.js';
@@ -62,7 +61,7 @@ export class ShaderSkyBackground extends SkyBackdrop {
       time: canvasShaderTime(renderer).time,
       brightness: this.brightness,
       fog: renderedEnvironmentFog(),
-      volumetricFog: volumetricFog(),
+      volumetricFog: renderedVolumetricFog(),
       lights: this.lights,
       borderSize: this.radianceBorder,
       radianceEnergy: skyEnergies[0],
@@ -77,17 +76,4 @@ export class ShaderSkyBackground extends SkyBackdrop {
     disposeSky(this.sky);
     this.passes.dispose();
   }
-}
-
-/** The volumetric fog of the render now drawing, which its pass wrote, or none while it draws none. */
-function volumetricFog(): SkyVolumetricFog | undefined {
-  const lookup = fogUniforms.volumeLookup;
-  if (!lookup[0]) return undefined;
-  return {
-    volume: fogUniforms.volume,
-    inverseLength: lookup[0],
-    inverseDetailSpread: lookup[1]!,
-    skyAffect: lookup[2]!,
-    isLegacyBlending: lookup[3] === 1,
-  };
 }

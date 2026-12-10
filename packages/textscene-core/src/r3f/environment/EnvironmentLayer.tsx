@@ -22,7 +22,8 @@ import { NodePathProvider } from '../contexts/NodePathContext';
 import { FogLayer } from '../fog/FogLayer';
 import { ScreenSpaceEffectsLayer } from '../screenSpaceEffects/ScreenSpaceEffectsLayer';
 import { useScatters } from '../screenSpaceEffects/WorldScatteringLayer';
-import { clearColorTexture, foggedClearColorTexture } from './colorBackground';
+import { clearColorTexture } from './colorBackground';
+import { FogOnlySky } from '../sky/FogOnlySky';
 import { followSceneExposure } from '../exposure/sceneExposure';
 import { useExposureFactor } from './worldExposure';
 import { scaledRgb } from '../../utils/colorParser';
@@ -86,6 +87,15 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   return (
     <>
       {hasFog && <FogLayer depth={settings.fog} volumetric={settings.volumetricFog} />}
+      {hasFog && showsBackgroundColor(settings.background.mode) && (
+        <FogOnlySky
+          color={settings.background.color}
+          energyMultiplier={settings.background.energyMultiplier}
+          ignoresExposure={settings.background.ignoresExposure === true}
+          isClearColor={settings.background.mode === BackgroundMode.BG_CLEAR_COLOR}
+          rotation={settings.skyRotation}
+        />
+      )}
       {draws3D && (settings.ssr || settings.ssao || settings.ssil || scatters) && (
         <ScreenSpaceEffectsLayer
           ssr={settings.ssr}
@@ -151,21 +161,11 @@ function useFlatAmbient(ambient: EnvironmentSettings['ambient']): void {
   }, [scene, environment, color, energy, isClearColor]);
 }
 
-/**
- * Draws a colour background, or a placeholder for a sky that does not resolve. `hasSky` is true when
- * a sky resolves, so `<SkyLayer>` owns the background. `hasFog` is true when a fog draws, which fogs it.
- * The world's exposure scales the colour in sRGB, before the conversion to linear, and under fog the
- * brightness that draws it again (`render_forward_clustered.cpp:1988-2014`, `:2045`).
- */
+/** Draws an unfogged colour background, or a placeholder for a sky that does not resolve. */
 function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasFog: boolean): void {
   const scene = useThree((state) => state.scene);
-  const {
-    mode,
-    color: backgroundColor,
-    energyMultiplier: backgroundEnergy,
-    ignoresExposure,
-  } = settings.background;
-  const showsColor = showsBackgroundColor(mode);
+  const { mode, color: backgroundColor, ignoresExposure } = settings.background;
+  const showsColor = showsBackgroundColor(mode) && !hasFog;
   const isClearColor = mode === BackgroundMode.BG_CLEAR_COLOR;
   const sceneExposure = useExposureFactor();
   const exposure = ignoresExposure ? 1 : sceneExposure;
@@ -177,7 +177,6 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
     if (showsColor) {
       // The textures of the factors the renders draw at, the latest last. Viewports of one world
       // draw a few factors in each frame, and a factor no render drew lately is freed.
-      const colorTexture = hasFog ? foggedClearColorTexture : clearColorTexture;
       const textures = new LRUCache<THREE.Texture>(KEPT_BACKGROUND_FACTORS, (_factor, texture) =>
         texture.dispose()
       );
@@ -186,15 +185,14 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
         const key = String(factor);
         const cached = textures.get(key);
         if (cached) return cached;
-        const texture = colorTexture(scaledRgb(backgroundColor, factor));
+        const texture = clearColorTexture(scaledRgb(backgroundColor, factor));
         textures.set(key, texture);
         return texture;
       };
-      const intensityAt = (factor: number) => (hasFog ? backgroundEnergy * factor : 1);
       /** @perFrame */
-      const showAt = (factor: number) => setBackground(scene, textureAt(factor), intensityAt(factor));
+      const showAt = (factor: number) => setBackground(scene, textureAt(factor), 1);
       const stopRegistering = registerEnvironmentPart(scene, environment, () => {
-        const restoreBackground = showBackground(scene, textureAt(exposure), intensityAt(exposure));
+        const restoreBackground = showBackground(scene, textureAt(exposure), 1);
         // An interior capture keeps the clear colour its stage drew (`captureStage.ts`).
         const stopFollowing = followSceneExposure(scene, (drawn) => {
           if (renderUnderWay()?.probeCapture?.isInterior) return;
@@ -232,7 +230,6 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
     isClearColor,
     mode,
     backgroundColor,
-    backgroundEnergy,
     exposure,
     ignoresExposure,
     hasSky,

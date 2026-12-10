@@ -32,7 +32,7 @@ import { warnOnce } from '../../utils/warnOnce.js';
 import type { Writable } from '../../utils/writable.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
-import { renderedEnvironmentFog } from '../fog/fogFrame.js';
+import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
 import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
 import { scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.js';
 import {
@@ -167,6 +167,7 @@ function drawnRowsOf(object: THREE.Object3D): Uint32Array | null {
 function specialiseSurface(state: SurfaceDrawState): void {
   specialiseSpatial(state.spatial, {
     fog: renderedEnvironmentFog(),
+    volumetricFog: renderedVolumetricFog(),
     drawsDirectionalSoftShadows: state.drawsSoftShadows,
     directionalLights: renderedSuns(),
     sky: sceneSkyLight(),
@@ -259,6 +260,7 @@ function sceneOf(
     hasEnvironment: hasEnvironmentOn(scene),
     emissiveExposure: EMISSION_EXPOSURE[0]!,
     fog: renderedEnvironmentFog(),
+    volumetricFog: renderedVolumetricFog(),
     directionalLights,
     positionalLights,
     roughnessLimiter,

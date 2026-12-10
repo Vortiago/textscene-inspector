@@ -19,7 +19,7 @@ const FREED_OTHERWISE: Record<string, string> = {
     'One zero 1x1 tile, shared by every tile read before a phase writes it, lives as long as the page.',
   'shaders/particles/particleProcess.ts':
     "Godot's white volume and black texture, shared by every particle step that binds no collision texture, live as long as the page.",
-  'shaders/sky/fogVolumeTextureNode.ts':
+  'shaders/pipeline/fogVolumeTextureNode.ts':
     'One empty 1x1x1 volume, shared by every sky that reads no fog, lives as long as the page.',
   'shaders/sky/radiance/radianceCopies.ts':
     'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',

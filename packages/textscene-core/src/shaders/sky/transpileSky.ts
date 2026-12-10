@@ -17,7 +17,7 @@ import { defaultTexture } from '../uniforms/defaultTextures.js';
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
 import { SKY_RENDER_ORDER } from './skyRenderOrder.js';
 import { radianceTextureNode } from './radianceTextureNode.js';
-import { fogVolumeTextureNode } from './fogVolumeTextureNode.js';
+import { fogVolumeTextureNode } from '../pipeline/fogVolumeTextureNode.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { skyUsage, type SkyUsage } from './skyUsage.js';

@@ -21,6 +21,20 @@ import { drawAsProbeCapture } from '../testing/worldRenders';
 
 vi.mock('../fog/FogLayer', () => ({ FogLayer: () => <group name="FogLayer" /> }));
 
+const fogSky = vi.hoisted(() => ({ drawIn: vi.fn(), setClearColor: vi.fn() }));
+vi.mock('../sky/skyTranspiler', () => ({
+  useSkyTranslator: () => ({
+    transpiler: {
+      buildFogOnlySky: () => ({
+        background: { drawIn: fogSky.drawIn, dispose: () => {} },
+        setClearColor: fogSky.setClearColor,
+      }),
+    },
+    isReady: true,
+    loadFailure: null,
+  }),
+}));
+
 function Exposure({ multiplier }: { multiplier: number }) {
   usePublishCameraAttributes({
     status: 'resolved',
@@ -145,9 +159,14 @@ describe('<EnvironmentLayer> colour background under an exposure', () => {
       { ...BACKGROUND_COLOR, background_energy_multiplier: '2', fog_enabled: 'true' },
       2
     );
-    const linearTwice = sRGBToLinearRGB(...sRGBToLinearRGB(0.2 * 2 * 2, 0.2 * 2 * 2, 0.2 * 2 * 2));
-    const [red] = textureTexel(scene.background as THREE.DataTexture);
-    expect([red, scene.backgroundIntensity]).toEqual([expect.closeTo(linearTwice[0], 5), 4]);
+    await vi.waitFor(() => {
+      drawAtExposure(scene, 2, () => fireSceneRender(scene, new THREE.PerspectiveCamera()));
+      expect(fogSky.drawIn).toHaveBeenCalled();
+    });
+
+    expect(fogSky.setClearColor).toHaveBeenLastCalledWith({ r: 0.8, g: 0.8, b: 0.8, a: 1 });
+    expect(fogSky.drawIn).toHaveBeenLastCalledWith(scene, 4, expect.any(THREE.Euler));
+    expect(scene.background).toBeNull();
   });
 });
 

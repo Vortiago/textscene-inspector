@@ -18,6 +18,7 @@ import { SCENE_DATA } from './sceneDataBlock.js';
 import { FORWARD_BUFFERS_APART, REFLECTION_ATLAS, reflectionAtlasNode } from './sceneElements.js';
 import { spatialDrawOf, specialiseForward, writeForwardBindings } from './spatialBindings.js';
 import type { SpatialTemplate } from './spatialTemplate.js';
+import { fogVolumeTextureNode } from '../pipeline/fogVolumeTextureNode.js';
 
 /** The template Forward+ draws a spatial shader with, as Godot's Vulkan driver builds it. */
 export const FORWARD_TEMPLATE: SpatialTemplate = {
@@ -51,6 +52,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     resources.textures.set('best_fit_normal_texture', bestFitNormalsNode());
     resources.textures.set('radiance_octmap', radianceOctmapNode());
     resources.textures.set(REFLECTION_ATLAS, reflectionAtlasNode());
+    resources.textures.set('volumetric_fog_texture', fogVolumeTextureNode());
     prepareLightmapTextures(resources.textures);
     resources.uniforms.specialisation(COLOR_PASS_LIGHTMAP, 'bool', false);
     readDirectionalShadowAtlas(resources.textures, options.storedDepthRead!);
