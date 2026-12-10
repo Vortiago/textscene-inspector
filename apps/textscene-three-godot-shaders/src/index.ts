@@ -67,6 +67,7 @@ export {
   primitiveObject,
   quadBatchGeometry,
   rectInstanceData,
+  renderInGodotRows,
   SCENE_BINDINGS,
   sceneOfDraw,
   sdfShape,

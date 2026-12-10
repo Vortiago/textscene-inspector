@@ -93,6 +93,7 @@ const PUBLIC_VALUE_EXPORTS = [
   'primitiveObject',
   'quadBatchGeometry',
   'rectInstanceData',
+  'renderInGodotRows',
   'sceneOfDraw',
   'sdfShape',
   'setInstanceUniforms',
@@ -230,7 +231,7 @@ import * as entry from '@textscene/three-godot-shaders';
 let handler = null;
 const ownPass = () => {};
 const shadowMap = { render: ownPass };
-entry.installGodotShading({ setNodesHandler: (given) => { handler = given; }, setOpaqueSort: () => {}, renderBufferDirect: () => {}, debug: {}, shadowMap, renderLists: { get: () => {} }, getContext: () => ({ MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => 16_384 }) });
+entry.installGodotShading({ setNodesHandler: (given) => { handler = given; }, setOpaqueSort: () => {}, renderBufferDirect: () => {}, state: { setMaterial: () => {} }, debug: {}, shadowMap, renderLists: { get: () => {} }, getContext: () => ({ MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => 16_384 }) });
 console.log(JSON.stringify({ exports: Object.keys(entry).sort(), handler: handler?.constructor.name, wrapsShadowPass: shadowMap.render !== ownPass }));
 `;
 

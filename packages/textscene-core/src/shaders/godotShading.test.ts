@@ -21,7 +21,9 @@ function rendererWithSlots(varyingSlots: number) {
   const setOpaqueSort = vi.fn();
   const renderBufferDirect = vi.fn();
   const shadowMap = { render: vi.fn() };
+  const setMaterial = vi.fn();
   const renderer = {
+    state: { setMaterial },
     setNodesHandler,
     setOpaqueSort,
     renderBufferDirect,
@@ -36,6 +38,7 @@ function rendererWithSlots(varyingSlots: number) {
     getParameter,
     setNodesHandler,
     setOpaqueSort,
+    setMaterial,
     shadowMap,
   };
 }
@@ -75,6 +78,12 @@ describe('installGodotShading', () => {
     const { renderer, renderBufferDirect } = rendererWithSlots(16);
     installGodotShading(renderer);
     expect(renderer.renderBufferDirect).not.toBe(renderBufferDirect);
+  });
+
+  it("turns a draw's front face, so a render in Godot's rows culls as Godot does", () => {
+    const { renderer, setMaterial } = rendererWithSlots(16);
+    installGodotShading(renderer);
+    expect(renderer.state.setMaterial).not.toBe(setMaterial);
   });
 
   it("refuses varyings past the GL context's slots on a compatibility project", () => {

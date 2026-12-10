@@ -167,6 +167,7 @@ export { defaultGlobalShaderUniforms, type GlobalShaderUniforms } from './unifor
 export type { GlobalParameters, GlobalParameterValue } from './uniforms/globalParameters.js';
 export { setInstanceUniforms } from './uniforms/instanceSlots.js';
 export { emulatedPointGeometry } from './template/emulatedPoints.js';
+export { renderInGodotRows } from './pipeline/godotRows.js';
 export { createDepthPrepass, type DepthPrepass, type DepthPrepassOptions } from './pipeline/depthPrepass.js';
 export {
   createBackBuffers,

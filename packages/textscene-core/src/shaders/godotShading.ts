@@ -3,6 +3,7 @@ import { rendererShaderOptions, type RendererShaderOptions } from './rendererSha
 import { installNodesHandler, type NodeOutput } from './nodesHandler.js';
 import { installGodotOpaqueOrder } from './pipeline/opaqueOrder.js';
 import { installGodotPolygonMode } from './pipeline/polygonMode.js';
+import { installGodotRowFaces } from './pipeline/godotRows.js';
 import { installShadowPass } from './shadows/shadowPass.js';
 import type { RenderingMethod } from './preprocessor/renderingMethod.js';
 import { transpileSky, type SkyOptions, type TranspiledSky } from './sky/transpileSky.js';
@@ -25,7 +26,7 @@ export interface GodotShading {
   sky(source: string, options?: OwnOptions<SkyOptions>): TranspiledSky;
 }
 
-/** Gives `renderer` Godot's nodes handler, opaque order, polygon mode and shadow pass, and its shading. */
+/** Gives `renderer` Godot's nodes handler, opaque order, polygon mode, row faces and shadow pass, and its shading. */
 export function installGodotShading(
   renderer: THREE.WebGLRenderer,
   { output, renderingMethod = 'forward_plus' }: GodotShadingOptions = {}
@@ -33,6 +34,7 @@ export function installGodotShading(
   installNodesHandler(renderer, output);
   installGodotOpaqueOrder(renderer);
   installGodotPolygonMode(renderer);
+  installGodotRowFaces(renderer);
   installShadowPass(renderer);
   const shaderOptions = rendererShaderOptions(renderer, renderingMethod);
   return {
