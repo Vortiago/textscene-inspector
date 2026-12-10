@@ -48,3 +48,33 @@ it('shares a late frame at its origin and releases nested reads under StrictMode
   reader.unmount();
   expect(players.mounted.get()).toEqual([]);
 });
+
+it('starts paused readers at the authored AtlasTexture frame, binding the whole sheet at the cell size', async () => {
+  const tables = sceneTables(`[ext_resource type="Texture2D" path="res://sheet.png" id="sheet"]
+[sub_resource type="AtlasTexture" id="cell"]
+atlas = ExtResource("sheet")
+region = Rect2(1, 2, 3, 4)
+[sub_resource type="AnimatedTexture" id="movie"]
+frames = 2
+current_frame = 1
+pause = true
+frame_1/texture = SubResource("cell")`);
+  const fake = createFakeResourceLoader();
+  const sheet = new THREE.DataTexture(new Uint8Array(8 * 8 * 4), 8, 8);
+  fake.textures.seed('res://sheet.png', sheet);
+  const players = new AnimatedTexturePlayers();
+  const ref = nodeReference('SubResource("movie")', tables);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <ResourceLoaderProvider loader={fake.loader}>
+      <AnimatedTextureContext.Provider value={players}>
+        <AnimatedTextureFrameSources players={players} />
+        {children}
+      </AnimatedTextureContext.Provider>
+    </ResourceLoaderProvider>
+  );
+  const reader = renderHook(() => useTexture2D(ref), { wrapper });
+  expect(reader.result.current.size).toEqual({ width: 3, height: 4 });
+  expect(reader.result.current.texture?.source).toBe(sheet.source);
+  expect(reader.result.current.getImage?.()?.image).toMatchObject({ width: 3, height: 4 });
+  reader.unmount();
+});

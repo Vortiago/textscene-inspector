@@ -4,6 +4,7 @@ import { loadedValue } from '../../reading/reading.testkit';
 import { handleOf } from '../../../r3f/sharedTexture';
 import { readableTextures } from '../../../r3f/textureAtlas/godotImage';
 import { TEXTURE_2D } from '../texture2d/kind';
+import { godotTextureFilterState } from '../godotTextureFilter';
 import { textureView, releaseView } from '../textureView';
 import { AnimatedTexturePlayers } from './players';
 
@@ -55,8 +56,14 @@ describe('AnimatedTexture draw', () => {
   it('keeps sampler and handle identities through a cycle, uploading each frame once per sampler', () => {
     const { players, player, gl, red, green } = setup();
     const release = players.retain(player, false);
-    const sampler = textureView(player.proxy, { colorSpace: THREE.NoColorSpace });
-    const second = textureView(player.proxy, { colorSpace: THREE.SRGBColorSpace });
+    const sampler = textureView(player.proxy, {
+      colorSpace: THREE.NoColorSpace,
+      filter: godotTextureFilterState(0),
+    });
+    const second = textureView(player.proxy, {
+      colorSpace: THREE.SRGBColorSpace,
+      filter: godotTextureFilterState(3),
+    });
     players.draw(gl, 1, true);
     expect(sampler.source).toBe(red.rid.source);
     const firstHandle = handleOf(gl, sampler).__webglTexture;

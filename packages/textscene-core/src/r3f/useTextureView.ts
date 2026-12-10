@@ -20,6 +20,7 @@ import { useDisposeOnRelease } from './useDisposeOnRelease';
 import { isLiveTarget } from './liveTargets';
 import { useUvWindow } from './useUvWindow';
 import { FULL_UV_WINDOW, type UvWindow } from './uvWindow';
+import type { Rect2 } from '../godot/math/rect2';
 import type { Vector2 } from '../godot/math/vector';
 
 /**
@@ -74,19 +75,35 @@ export function useDrawnPixelWindow(
   size: Vector2 | null | undefined,
   window?: UvWindow | null
 ): void {
-  const width = size?.x;
-  const height = size?.y;
+  const { repeat, offset } =
+    window ?? (view instanceof AnimatedTextureProxy ? view.request?.window : undefined) ?? FULL_UV_WINDOW;
+  const rect =
+    view instanceof AnimatedTextureProxy && size?.x && size.y
+      ? {
+          x: offset.x * size.x,
+          y: (1 - offset.y - repeat.y) * size.y,
+          w: repeat.x * size.x,
+          h: repeat.y * size.y,
+        }
+      : undefined;
+  useAnimatedPixelRect(view, rect);
+}
+
+/** Applies a recorded source rectangle whenever the sampler's backing image changes. */
+export function useAnimatedPixelRect(view: THREE.Texture | null, rect: Rect2 | undefined): void {
+  const { x, y, w, h } = rect ?? {};
   useLayoutEffect(() => {
-    if (!(view instanceof AnimatedTextureProxy) || !width || !height) return undefined;
-    const { repeat, offset } = window ?? view.request?.window ?? FULL_UV_WINDOW;
-    view.setPixelRect({
-      x: offset.x * width,
-      y: (1 - offset.y - repeat.y) * height,
-      w: repeat.x * width,
-      h: repeat.y * height,
-    });
+    if (
+      !(view instanceof AnimatedTextureProxy) ||
+      x === undefined ||
+      y === undefined ||
+      w === undefined ||
+      h === undefined
+    )
+      return undefined;
+    view.setPixelRect({ x, y, w, h });
     return () => view.setPixelRect(undefined);
-  }, [view, width, height, window]);
+  }, [view, x, y, w, h]);
 }
 
 const sharedView: MakeView = (source, sampler) => (sampler ? textureView(source, sampler, true) : source);

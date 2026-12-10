@@ -7,7 +7,7 @@ import { atlasTextureSize } from '../atlastexture/decode.js';
 import { peelTexture2D } from '../texture2d/peel.js';
 import { KNOWN_TEXTURE_2D_SIZE } from '../texture2d/sizeAtLoad.js';
 import { textureSlotImage, useDecodedTexture2DSlot } from '../../useTexture2D.js';
-import { useReferencedResource, type Read } from '../../reading/index.js';
+import { useReferencedResource, type Read, type ScopedReference } from '../../reading/index.js';
 import { UNAVAILABLE } from '../../reading/read.js';
 import { TEXTURE_2D } from '../texture2d/kind.js';
 import type { Texture2D } from '../texture2d/types.js';
@@ -24,9 +24,17 @@ function reachesPlayer(read: Read<Texture2D>, identity: object, visited?: Set<ob
   return inner.frames.some((frame) => reachesPlayer(frame, identity, seen));
 }
 
-function FrameSource({ player, index }: { player: AnimatedTexturePlayer; index: number }) {
+function FrameSource({
+  player,
+  index,
+  reference,
+}: {
+  player: AnimatedTexturePlayer;
+  index: number;
+  reference: ScopedReference;
+}) {
   const { source } = player;
-  const current = useReferencedResource(source.references[index]!, TEXTURE_2D);
+  const current = useReferencedResource(reference, TEXTURE_2D);
   const read = useMemo(
     () => (reachesPlayer(current, source.identity) ? UNAVAILABLE.cycle : current),
     [current, source.identity]
@@ -35,7 +43,7 @@ function FrameSource({ player, index }: { player: AnimatedTexturePlayer; index: 
   const { texture: backing, isArriving, size: reported, hasNoImage, animated: inner } = slot.result;
   const nested = slot.sourceForm;
   const atLoad = useReferencedResource(
-    !isArriving && !backing && !reported && read !== UNAVAILABLE.cycle ? source.references[index]! : null,
+    !isArriving && !backing && !reported && read !== UNAVAILABLE.cycle ? reference : null,
     KNOWN_TEXTURE_2D_SIZE
   );
   const image = useMemo(() => {
@@ -54,20 +62,19 @@ function FrameSource({ player, index }: { player: AnimatedTexturePlayer; index: 
     };
   }, [atLoad, nested, slot.atlas, slot.namesCanvasTexture, backing, isArriving, reported, inner, hasNoImage]);
   useLayoutEffect(() => {
+    let release: (() => void) | undefined;
     if (image && inner) {
-      const release = inner.onSize((size) =>
+      release = inner.onSize((size) =>
         player.setImage(index, {
           ...image,
           size: slot.atlas ? (atlasTextureSize(slot.atlas, size) ?? image.size) : size,
         })
       );
-      return () => {
-        release();
-        player.setImage(index, undefined);
-      };
-    }
-    player.setImage(index, image);
-    return () => player.setImage(index, undefined);
+    } else player.setImage(index, image);
+    return () => {
+      release?.();
+      player.setImage(index, undefined);
+    };
   }, [player, index, image, inner, slot.atlas]);
   return null;
 }
@@ -76,7 +83,8 @@ export function AnimatedTextureFrameSources({ players }: { players: AnimatedText
   const mounted = useExternalStoreValue(players.mounted);
   return mounted.map((player) => {
     const frames = player.source.references.map(
-      ({ ref }, index) => ref && <FrameSource key={index} player={player} index={index} />
+      (reference, index) =>
+        reference.ref && <FrameSource key={index} player={player} index={index} reference={reference} />
     );
     return player.scenePath ? (
       <NodePathProvider key={identityKey(player)} path={player.scenePath}>

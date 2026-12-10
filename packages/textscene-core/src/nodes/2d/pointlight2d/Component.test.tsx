@@ -28,6 +28,8 @@ import {
 import { LIGHT_PASS_LAYER } from '../../../r3f/lighting2d/lightPassLayers';
 import { canvasColorSpaceOf } from '../../../r3f/canvasColorSpace';
 import type { ReactNode } from 'react';
+import { AnimatedTextureContext } from '../../../resources/textures/animatedtexture/context';
+import { AnimatedTexturePlayers } from '../../../resources/textures/animatedtexture/players';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
 
 // happy-dom never settles a real image load, so the decode hands back a bare
@@ -339,3 +341,27 @@ describe('PointLight2D Component', () => {
     });
   });
 });
+
+it.each(['canvas', 'cell'])(
+  'refuses a CanvasTexture RID without joining its diffuse texture to the decal atlas (%s)',
+  async (id) => {
+    const players = new AnimatedTexturePlayers();
+    const hold = vi.spyOn(players, 'holdAtlas');
+    const resources: TscnInternalResource[] = [
+      { id: 'movie', type: 'AnimatedTexture', data: { 'frame_0/texture': 'ExtResource("1")' } },
+      { id: 'canvas', type: 'CanvasTexture', data: { diffuse_texture: 'SubResource("movie")' } },
+      { id: 'cell', type: 'AtlasTexture', data: { atlas: 'SubResource("canvas")' } },
+    ];
+    const r = await render(
+      node({ texture: `SubResource("${id}")` }),
+      new THREE.Texture(),
+      undefined,
+      resources,
+      (light) => <AnimatedTextureContext.Provider value={players}>{light}</AnimatedTextureContext.Provider>
+    );
+    expect(lightMesh(r)).toBeUndefined();
+    expect(hold).not.toHaveBeenCalled();
+    expect(players.mounted.get()).toEqual([]);
+    await r.unmount();
+  }
+);

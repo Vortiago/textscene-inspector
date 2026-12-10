@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useByValue } from '../../../r3f/hooks/useByValue';
+import { sameData } from '../../../utils/sameData';
 import { useFrame } from '@react-three/fiber';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
@@ -143,7 +145,11 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // texture.
   const texture = useCanvasMeshTexture(props, {
     reference: useFrameReference(resolved, frameRef),
-    holdsPixelWindow: true,
+    spriteFrame: WHOLE_FRAME,
+    redraw: useByValue(
+      [frame, currentAnim?.name, props.centered, props.offset, props.flip_h, props.flip_v],
+      sameData
+    ),
   });
   const frameSize = useMemo(() => frameSizePx(texture.size, WHOLE_FRAME), [texture.size]);
   const surfaces = useSpriteQuad(props, frameSize);

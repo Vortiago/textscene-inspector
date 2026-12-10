@@ -10,7 +10,7 @@ import type * as THREE from 'three';
 import { hasChangingBacking } from '../../resources/textures/textureView';
 import { useViewWork } from '../../resources/ResourceLoaderContext';
 import { useViewportAnisotropy } from '../viewportAnisotropy';
-import { TiledUploadContext } from './TiledUploadContext';
+import { TiledUploadContext, type TiledUploads } from './TiledUploadContext';
 
 /**
  * `texture` once it is on the GPU, else the texture shown before it, else null. The caller frees
@@ -21,9 +21,9 @@ export function useTiledUpload<T extends THREE.Texture>(texture: T | null): T | 
   const isTiled =
     texture !== null && queue !== null && !hasChangingBacking(texture) && queue.needsTiling(texture);
   /** The newest tiled texture whose upload finished. Set only there, so a pass-through never renders twice. */
-  const [uploaded, setUploaded] = useState<T | null>(null);
+  const [uploaded, setUploaded] = useState<{ texture: T; queue: TiledUploads } | null>(null);
   /** Written after each commit: what the hook showed, kept while a tiled texture uploads. */
-  const lastShown = useRef<T | null>(null);
+  const lastShown = useRef<{ texture: T | null; queue: TiledUploads | null }>({ texture: null, queue: null });
   const textures = useViewWork()?.textures;
 
   useEffect(() => {
@@ -33,7 +33,7 @@ export function useTiledUpload<T extends THREE.Texture>(texture: T | null): T | 
     let current = true;
     void upload.done.then((isUploaded) => {
       endWork?.();
-      if (current && isUploaded) setUploaded(texture);
+      if (current && isUploaded) setUploaded({ texture, queue });
     });
     return () => {
       current = false;
@@ -42,9 +42,12 @@ export function useTiledUpload<T extends THREE.Texture>(texture: T | null): T | 
     };
   }, [texture, queue, isTiled, textures]);
 
-  const shown = !isTiled ? texture : uploaded === texture ? texture : lastShown.current;
+  const ready = uploaded?.texture === texture && uploaded?.queue === queue;
+  const fallback = lastShown.current.queue === queue ? lastShown.current.texture : null;
+  const shown = !isTiled || ready ? texture : fallback;
   useEffect(() => {
-    lastShown.current = shown;
+    lastShown.current.texture = shown;
+    lastShown.current.queue = queue;
   });
   // After the effect above, which allocates a large texture's storage empty.
   useViewportAnisotropy(texture);

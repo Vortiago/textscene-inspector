@@ -30,7 +30,7 @@ interface BakedSky {
   radiance: SkyRadiance;
   /** Draws the background again from a live panorama, absent for any other. */
   redrawBackground?: () => void;
-  refreshRadiance?: () => void;
+  refreshRadiance?: () => boolean;
   /** Frees the background and the radiance layers. */
   dispose: () => void;
 }
@@ -121,7 +121,6 @@ export class SkyBakes {
    * panorama no pass draws.
    */
   private backgroundDraws: number | null;
-  private panoramaDirty = false;
   private readonly stopWatching?: () => void;
 
   constructor(
@@ -135,7 +134,10 @@ export class SkyBakes {
     this.holdsExposure = exposureScalesLights || isDebanded(sky.material);
     if (panorama instanceof AnimatedTextureProxy)
       this.stopWatching = panorama.onDraw(() => {
-        this.panoramaDirty = true;
+        if (!panorama.hasBacking) return;
+        for (const baked of this.bakes.values()) {
+          if (baked?.refreshRadiance?.()) this.bakeCount++;
+        }
       });
     this.backgroundDraws = panorama && isLiveTarget(panorama) ? liveTargetDrawCount(panorama) : null;
   }
@@ -177,14 +179,6 @@ export class SkyBakes {
    */
   followPanorama(): void {
     const { panorama } = this.input;
-    if (this.panoramaDirty && panorama instanceof AnimatedTextureProxy && panorama.hasBacking) {
-      this.panoramaDirty = false;
-      for (const baked of this.bakes.values()) {
-        if (!baked?.refreshRadiance) continue;
-        baked.refreshRadiance();
-        this.bakeCount++;
-      }
-    }
     if (this.backgroundDraws === null || !panorama) return;
     const draws = liveTargetDrawCount(panorama);
     if (draws === this.backgroundDraws) return;
@@ -244,8 +238,11 @@ function bakeSky(gl: THREE.WebGLRenderer, input: SkyBakeInput, exposure: number)
   const refresh = built.refreshRadiance;
   if (refresh)
     baked.refreshRadiance = () => {
+      const layers = refresh();
+      if (!layers) return false;
       baked.radiance.hide();
-      baked.radiance = new SkyRadiance(gl, refresh(), rotation);
+      baked.radiance = new SkyRadiance(gl, layers, rotation);
+      return true;
     };
   return baked;
 }

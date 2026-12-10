@@ -47,7 +47,11 @@ export function nextAnimatedFrame(playback: AnimatedTexturePlayback, state: Anim
   if (playback.pause || (playback.frameCount === 1 && state.frame === 0)) return Infinity;
   const end = playback.speedScale > 0 ? playback.frameCount - 1 : 0;
   if (playback.oneShot && state.frame === end) return Infinity;
-  if (!playback.oneShot && playback.speedScale === 0 && state.frame < playback.frameCount) return Infinity;
   const left = frameLimit(playback, state.frame) - state.time;
+  if (!playback.oneShot && left <= 0 && state.frame < playback.frameCount) {
+    let frame = 0;
+    while (frame < playback.frameCount && frameLimit(playback, frame) <= 0) frame++;
+    if (frame === playback.frameCount) return Infinity;
+  }
   return Number.isNaN(left) ? Infinity : Math.max(0, left);
 }

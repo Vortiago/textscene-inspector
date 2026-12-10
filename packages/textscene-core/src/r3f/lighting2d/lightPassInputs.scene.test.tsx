@@ -1,3 +1,7 @@
+import { Profiler } from 'react';
+import { AnimatedTextureContext } from '../../resources/textures/animatedtexture/context';
+import { AnimatedTextureFrameSources } from '../../resources/textures/animatedtexture/FrameSources';
+import { AnimatedTexturePlayers } from '../../resources/textures/animatedtexture/players';
 import { beforeAll, describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -182,3 +186,55 @@ describe('a canvas that changes under a settled frame', () => {
     expect((await recordFrameDraws(renderer)).length).toBeGreaterThan(0);
   });
 });
+
+it.each([false, true])(
+  'draws the animated cookie pass only on the frame its bounds change (%s)',
+  async (resize) => {
+    const players = new AnimatedTexturePlayers();
+    const fake = loaderWith(cookie());
+    const next = new THREE.DataTexture(new Uint8Array(4), resize ? 512 : 1024, 1024);
+    fake.textures.seed(LATE_COOKIE, next);
+    const source = scene(lamps(1).replace('ExtResource("1")', 'SubResource("movie")') + SURFACE).replace(
+      '[node name="Root"',
+      `[sub_resource type="AnimatedTexture" id="movie"]
+frames = 2
+one_shot = true
+frame_0/texture = ExtResource("1")
+frame_0/duration = 0.25
+frame_1/texture = ExtResource("2")
+[node name="Root"`
+    );
+    let commits = 0;
+    const renderer = await ReactThreeTestRenderer.create(
+      <DispatchedScene
+        sceneGraph={createSceneGraphFromTscnScene(new TscnParser().parse(source))}
+        loader={fake.loader}
+        workspace="2d"
+        around={(nodes) => (
+          <AnimatedTextureContext.Provider value={players}>
+            <AnimatedTextureFrameSources players={players} />
+            <Profiler
+              id="scene"
+              onRender={() => {
+                commits++;
+              }}
+            >
+              {underWhiteCanvasLighting(nodes)}
+            </Profiler>
+          </AnimatedTextureContext.Provider>
+        )}
+      />
+    );
+    await settleLoads();
+    const gl = rendererOf(renderer);
+    players.draw(gl, 0, true);
+    await settleLightPass(renderer);
+    const before = commits;
+    players.draw(gl, 0.3, true);
+    expect(players.mounted.get()[0]?.proxy.currentPixels).toBe(next);
+    expect((await recordFrameDraws(renderer)).length > 0).toBe(resize);
+    expect(await recordFrameDraws(renderer)).toEqual([]);
+    expect(commits).toBe(before);
+    await renderer.unmount();
+  }
+);

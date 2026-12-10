@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { animatedSkyPanorama } from '../../resources/sky/animatedPanorama';
+import { useContextRestores } from '../hooks/useContextRestores';
 import { useTextureView } from '../useTextureView';
 import * as THREE from 'three';
 import { visibleInTree } from '../visibleInTree';
@@ -134,7 +135,6 @@ export function SkyLayer({
       release();
       return undefined;
     }
-    const stopWatching = moving?.onDraw(invalidate);
     let radiance = first;
     bakeWantedRef.current = bakeWantedOf(bakes, () => noteEnvironmentChange(scene, environment));
 
@@ -195,6 +195,10 @@ export function SkyLayer({
       };
     });
 
+    const stopWatching = moving?.onDraw(() => {
+      if (bakeWantedRef.current?.()) invalidate();
+    });
+    if (moving) invalidate();
     return () => {
       stopWatching?.();
       stopRegistering();
@@ -255,20 +259,6 @@ function useIsPanoramaDrawn(panorama: THREE.Texture | null): boolean {
     if (!isDrawn && panorama && liveTargetDrawCount(panorama) > 0) setDrawnPanorama(panorama);
   });
   return isDrawn;
-}
-
-/**
- * Counts the contexts `gl` restores. A lost context loses every texture the bake drew, and the bake
- * keeps nothing on the CPU to upload again, so the sky bakes again on each.
- */
-function useContextRestores(gl: THREE.WebGLRenderer): number {
-  const [restores, setRestores] = useState(0);
-  useEffect(() => {
-    const restored = () => setRestores((count) => count + 1);
-    gl.domElement.addEventListener('webglcontextrestored', restored);
-    return () => gl.domElement.removeEventListener('webglcontextrestored', restored);
-  }, [gl]);
-  return restores;
 }
 
 /**

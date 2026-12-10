@@ -44,7 +44,7 @@ export interface SkyEnvironment {
    * the sky paints the background.
    */
   redrawBackground?: () => void;
-  refreshRadiance?: () => SkyLayers;
+  refreshRadiance?: () => SkyLayers | null;
   /** Frees the background, the panorama it samples, and the layers. */
   dispose: () => void;
 }
@@ -93,9 +93,7 @@ export function buildSkyEnvironment(
   const panoramaView = skyPanoramaTexture(gl, sky, panorama);
   const moving = panoramaView instanceof AnimatedTextureProxy;
   if (moving && !panoramaView.hasBacking) return null;
-  const releasePanorama = () => {
-    if (!moving) releaseView(panoramaView);
-  };
+  const ownedPanorama = moving ? null : panoramaView;
   const uniforms = skyUniforms(sky.material, lights, panoramaView);
   let background: SkyBackground | null = null;
   let layers: SkyLayers;
@@ -106,12 +104,12 @@ export function buildSkyEnvironment(
   } catch (error) {
     warn('[Sky] could not render the sky environment', error);
     background?.dispose();
-    releasePanorama();
+    releaseView(ownedPanorama);
     return null;
   }
 
   // After the bake only the background samples the panorama.
-  if (!background) releasePanorama();
+  if (!background) releaseView(ownedPanorama);
   const redrawBackground =
     background && panorama && panoramaView && isLiveTarget(panorama)
       ? () => fillLiveCopy(panorama, panoramaView, gl)
@@ -121,17 +119,22 @@ export function buildSkyEnvironment(
     layers,
     refreshRadiance: moving
       ? () => {
-          const next = bakeRadiance(gl, sky, uniforms, energy);
-          disposeSkyLayers(layers);
-          layers = next;
-          return next;
+          try {
+            const next = bakeRadiance(gl, sky, uniforms, energy);
+            disposeSkyLayers(layers);
+            layers = next;
+            return next;
+          } catch (error) {
+            warn('[Sky] could not refresh the sky radiance', error);
+            return null;
+          }
         }
       : undefined,
     redrawBackground,
     dispose: () => {
       if (background) {
         background.dispose();
-        releasePanorama();
+        releaseView(ownedPanorama);
       }
       disposeSkyLayers(layers);
     },

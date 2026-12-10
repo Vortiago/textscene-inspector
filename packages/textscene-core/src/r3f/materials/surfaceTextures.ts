@@ -99,7 +99,7 @@ type SlotMap = Pick<Texture2DResult, 'texture' | 'isArriving'>;
 function useSlotTexture(slot: TextureSlot, slots: StandardMaterial['textures']): Texture2DResult {
   const view = slotReadsSourceColor(slot) ? 'decoding' : 'plain';
   const reference: ScopedReference | null = slots[slot] ?? null;
-  const result = useTexture2DRid(reference, view);
+  const result = useTexture2DRid(reference, view, false);
   return result.namesTexture ? result : { ...result, texture: defaultWhiteTexture() };
 }
 

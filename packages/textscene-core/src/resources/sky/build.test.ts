@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { FrameBindings, TextureProxyViews } from '../textures/animatedtexture/proxy';
 import { buildSkyEnvironment } from './build';
 import { decodeSky, decodeSkyMaterial } from './decode';
 import type { Sky } from './types';
@@ -287,4 +288,37 @@ describe('buildSkyEnvironment over a live panorama', () => {
     const { env } = await buildOver(new THREE.Texture());
     expect(env.redrawBackground).toBeUndefined();
   });
+});
+
+it('keeps the previous sky layers and its background when a later panorama bake fails', async () => {
+  const { renderer } = await testRenderer();
+  const frames = new TextureProxyViews(new FrameBindings());
+  const release = frames.proxy.hold();
+  const source = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+  source.needsUpdate = true;
+  frames.draw(renderer, source);
+  const sky = defaultSky('PanoramaSkyMaterial');
+  const environment = buildSkyEnvironment(renderer, {
+    sky,
+    lights: [],
+    asBackground: true,
+    energy: 1,
+    panorama: frames.proxy,
+  });
+  expect(environment).not.toBeNull();
+  const first = environment!.layers;
+  const background = environment!.background;
+  const failed = vi.spyOn(THREE.CubeCamera.prototype, 'update').mockImplementationOnce(() => {
+    throw new Error('lost target');
+  });
+  try {
+    expect(environment!.refreshRadiance?.()).toBeNull();
+    expect(environment!.background).toBe(background);
+    expect(environment!.layers).toBe(first);
+    expect(environment!.refreshRadiance?.()).toBeTruthy();
+  } finally {
+    failed.mockRestore();
+    environment!.dispose();
+    release();
+  }
 });

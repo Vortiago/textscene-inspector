@@ -79,7 +79,7 @@ export function useLocalScene(path: string | null): LocalScene | undefined {
     },
     [path]
   );
-  const owner = useLiveTreeSelection(ownerOf, sameLocalSceneOwner);
+  const owner = useLiveTreeSelection(path ? ownerOf : null, sameLocalSceneOwner);
   const uniquePaths = useByValue(owner?.uniquePaths, samePaths);
   const rootPath = owner?.path ?? path?.split('/')[0];
   return useMemo(() => (rootPath ? { path: rootPath, uniquePaths } : undefined), [rootPath, uniquePaths]);
