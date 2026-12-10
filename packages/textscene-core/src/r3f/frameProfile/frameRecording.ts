@@ -91,9 +91,9 @@ export class Recording {
     }
   }
 
-  finish(hasGpuTimer: boolean, device: RecordedDevice): void {
+  finish(hasGpuTimer: boolean, device: RecordedDevice, programs: number): void {
     this.settle();
-    const stats = statsOf(this.sums, { hasGpuTimer });
+    const stats = statsOf(this.sums, programs, { hasGpuTimer });
     this.resolve({
       ...stats,
       timings: stats.timings!,

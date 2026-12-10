@@ -1,4 +1,4 @@
-/** A GPU time whose result has not arrived yet. */
+/** A time whose measure has not arrived yet. */
 export const PENDING = '–';
 
 /** @canonical a time in ms as the Performance panel and a run's issue print it */

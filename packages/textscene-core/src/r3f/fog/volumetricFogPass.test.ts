@@ -151,8 +151,7 @@ function timedFogVolume(): FogVolumeObject {
 
 const CENTRE = new THREE.Vector3(0.5, 0.5, 0.5);
 
-/** The volume's rows run bottom-up, so a jitter's top-down y flips. */
-const JITTERS = VOLUMETRIC_FOG_TEMPORAL_JITTERS.map(([x, y, z]) => new THREE.Vector3(x, 1 - y, z));
+const JITTERS = VOLUMETRIC_FOG_TEMPORAL_JITTERS.map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
 /** A new view's first render steps, and each still render after it adds one jitter. */
 const RENDERS_TO_SETTLE = 1 + JITTERS.length;
@@ -354,7 +353,7 @@ describe('VolumetricFogPass.prepare', () => {
     const [x, y, z] = VOLUMETRIC_FOG_TEMPORAL_JITTERS[1]!;
     expect(draw).toMatchObject({ historyAmount: 0.6 });
     expect(draw!.sampleOffset.x).toBe(x);
-    expect(draw!.sampleOffset.y).toBeCloseTo(1 - y, 6);
+    expect(draw!.sampleOffset.y).toBe(y);
     expect(draw!.sampleOffset.z).toBe(z);
   });
 

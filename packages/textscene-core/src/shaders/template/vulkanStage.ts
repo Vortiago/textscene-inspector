@@ -1,6 +1,17 @@
-import { attribute, float, Fn, pointUV, screenCoordinate, screenSize, vec2, vec4 } from 'three/tsl';
+import {
+  attribute,
+  cameraProjectionMatrix,
+  float,
+  Fn,
+  pointUV,
+  screenCoordinate,
+  screenSize,
+  select,
+  vec2,
+  vec4,
+} from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import type { Vec2, Vec4 } from '../tslTypes.js';
+import type { Float, Vec2, Vec4 } from '../tslTypes.js';
 import type { WrittenBuiltIn } from './emitTemplate.js';
 import type { TemplateStageNode } from './templateTree.js';
 
@@ -22,8 +33,16 @@ export function vertexAttributes(
 /** Moves a clip position, a variable, before it turns to GL's. */
 export type ClipStep = (clip: Vec4) => void;
 
-/** Godot's row on GL row 0: its bottom one as three shows a buffer, or its top one in a 2D frame. */
-export type TargetRows = 'flipped' | 'godot';
+/** Godot's row on GL row 0: the bottom (three's), the top (a 2D frame), or the camera's (`godotRows.ts`). */
+export type TargetRows = 'flipped' | 'godot' | 'camera';
+
+/** Whether the render's camera draws Godot's top row on GL row 0: its clip y is turned. */
+const cameraDrawsGodotRows = (cameraProjectionMatrix as unknown as Mat4Node).element(1).y.lessThan(0);
+
+/** The column access TSL gives a `mat4` node, which its typings leave out. */
+interface Mat4Node {
+  element(column: number): Vec4;
+}
 
 /** What turns a clip position to GL's: a move before the turn, and the target's rows. */
 export interface ClipTurn {
@@ -37,10 +56,39 @@ export function glClipPosition(
   vulkanClip: Vec4,
   { step, rows = 'flipped' }: ClipTurn = {}
 ): Node {
-  return turnedClip(position, vulkanClip, step, (clip) => {
-    const y = rows === 'godot' ? clip.y : clip.y.negate();
-    return vec4(clip.x, y, clip.w.sub(clip.z.mul(2)), clip.w) as unknown as Node;
-  });
+  return turnedClip(position, vulkanClip, step, (clip) => glClip(clip as unknown as Node, rows));
+}
+
+/** Vulkan's clip position as GL's on a target of `rows`: y turned, depth from 0..1 to -1..1. */
+export function glClip(position: Node, rows: TargetRows): Node {
+  const clip = position as unknown as Vec4;
+  return vec4(
+    clip.x,
+    glClipY(clip.y as unknown as Node, rows) as never,
+    clip.w.sub(clip.z.mul(2)),
+    clip.w
+  ) as unknown as Node;
+}
+
+/** Vulkan's clip `y`, which points down, as GL's on a target of `rows`. */
+export function glClipY(y: Node, rows: TargetRows): Node {
+  return byRows(rows, y, (y as unknown as Float).negate() as unknown as Node);
+}
+
+/** `fromTop` as a target of `rows` stores it: `last` is its last row, 1 for a UV. */
+export function storedRow(fromTop: Node, last: Node, rows: TargetRows): Node {
+  return byRows(
+    rows,
+    fromTop,
+    (last as unknown as Float).sub(fromTop as unknown as Float) as unknown as Node
+  );
+}
+
+/** `godot` on a target of Godot's rows, `flipped` on a target that stores its top row last. */
+function byRows(rows: TargetRows, godot: Node, flipped: Node): Node {
+  if (rows === 'godot') return godot;
+  if (rows === 'flipped') return flipped;
+  return select(cameraDrawsGodotRows, godot as never, flipped as never) as unknown as Node;
 }
 
 /** `position` after `step`, kept in `godotClip`, then turned to GL's clip position by `toGl`, built once. */
@@ -60,10 +108,18 @@ export function turnedClip(
 
 /** Vulkan's `gl_FragCoord`: the pixel position from the top row, Godot's depth and 1 / w. */
 export function vulkanFragCoord(clip: Vec4, rows: TargetRows = 'flipped'): Node {
-  // three's `screenCoordinate` counts from GL's last row, so a target of Godot's rows counts back.
-  const pixel =
-    rows === 'godot' ? vec2(screenCoordinate.x, screenSize.y.sub(screenCoordinate.y)) : screenCoordinate;
+  const pixel = vec2(screenCoordinate.x, rowFromTop(rows) as never);
   return vec4(pixel, clip.z.div(clip.w), clip.w.reciprocal()) as unknown as Node;
+}
+
+/** The fragment's row from Godot's top row on a target of `rows`. */
+export function rowFromTop(rows: TargetRows): Node {
+  // three's `screenCoordinate` counts from GL's last row, so a target of Godot's rows counts back.
+  return byRows(
+    rows,
+    screenSize.y.sub(screenCoordinate.y) as unknown as Node,
+    screenCoordinate.y as unknown as Node
+  );
 }
 
 /** The `gl_PointSize` write of native points: three's GLSL builder writes 1 (`GLSLNodeBuilder.js:1749`). */

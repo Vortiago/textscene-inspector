@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { int, varyingProperty, vertexIndex } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { NodeMaterial } from 'three/webgpu';
-import { readAsStored, readRowsReversed } from '../../language/readAsStored.js';
+import { readAsStored } from '../../language/readAsStored.js';
 import { emitTemplateStage, programResources } from '../../template/emitTemplate.js';
 import { ownTemplateStage } from '../../template/link.js';
 import type { StageName } from '../../template/stages.js';
@@ -18,7 +18,7 @@ import { SPECULAR_MERGE_DEFINES } from '../../../godot/rendering/environment/sub
 
 const TEMPLATE = 'effects/specular_merge.glsl';
 
-/** It writes WebGL's rows, and the diffuse buffer holds Godot's, so that one reads reversed. */
+/** It writes the world's rows, which are Godot's, as the diffuse buffer holds them. */
 export function specularMergeDraw(): TemplatePass {
   const stage = (name: StageName) => ownTemplateStage(TEMPLATE, name, SPECULAR_MERGE_DEFINES);
   const resources = programResources({});
@@ -39,7 +39,6 @@ export function specularMergeDraw(): TemplatePass {
     resources
   );
   for (const texture of resources.textures.values()) readAsStored(texture);
-  readRowsReversed(resources.textures.get('diffuse')!);
   const material = new NodeMaterial();
   material.vertexNode = vertex.result;
   material.fragmentNode = fragment.result;

@@ -43,6 +43,10 @@ interface Draw {
   render: WorldRender | null;
   mipmapBias: number;
   step: RenderStep | null;
+  camera: THREE.Camera;
+  /** The camera's clip y scale while it drew, and that of its inverse. */
+  clipRowScale: number;
+  inverseClipRowScale: number;
 }
 
 interface MountOptions {
@@ -106,8 +110,11 @@ async function mount({
     await withStubbedGl(
       captured.current!,
       {
-        onRender: (bound, scene) =>
+        onRender: (bound, scene, camera) =>
           draws.push({
+            camera,
+            clipRowScale: camera.projectionMatrix.elements[5]!,
+            inverseClipRowScale: camera.projectionMatrixInverse.elements[5]!,
             bound,
             step: innermostStep(captured.current!),
             scene,
@@ -162,6 +169,16 @@ describe('<Compositor> on the root canvas', () => {
     expect(draws[0]?.bound?.texture.type).toBe(THREE.HalfFloatType);
     expect(draws[0]?.scene).toBe(renderer.scene.instance);
     expect(draws.at(-1)?.bound).toBeNull();
+  });
+
+  it("draws the world in Godot's rows, the camera's clip y turned for the render and back after", async () => {
+    const { renderer, nextFrame } = await mount();
+    const [world] = await toneMappedFrame(nextFrame);
+
+    expect(world!.scene).toBe(renderer.scene.instance);
+    expect(world!.clipRowScale).toBeLessThan(0);
+    expect(world!.clipRowScale * world!.inverseClipRowScale).toBeCloseTo(1);
+    expect(world!.camera.projectionMatrix.elements[5]).toBeGreaterThan(0);
   });
 
   it.each([false, true])('profiles its own draws when performance is enabled: %s', async (performance) => {

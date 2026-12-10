@@ -45,15 +45,10 @@ export interface IndirectLightInputs {
   readonly project: SsilProjectSettings;
 }
 
-const GATHER = effectDispatch('effects/ssil.glsl', '\n', ['source_normal']);
-const GATHER_BASE = effectDispatch('effects/ssil.glsl', '\n#define SSIL_BASE\n', ['source_normal']);
+const GATHER = effectDispatch('effects/ssil.glsl', '\n');
+const GATHER_BASE = effectDispatch('effects/ssil.glsl', '\n#define SSIL_BASE\n');
 /** The adaptive gather reads `counter.sum` from the total of the importance's adds. */
-const GATHER_ADAPTIVE = effectDispatch(
-  'effects/ssil.glsl',
-  '\n#define ADAPTIVE\n',
-  ['source_normal'],
-  new Set(['counter'])
-);
+const GATHER_ADAPTIVE = effectDispatch('effects/ssil.glsl', '\n#define ADAPTIVE\n', new Set(['counter']));
 
 const COUNTER_SUM = sumImageName({ buffer: 'counter', member: 'sum' });
 const BASE_WEIGHTS = computeLoadedName('edges_weights_image');

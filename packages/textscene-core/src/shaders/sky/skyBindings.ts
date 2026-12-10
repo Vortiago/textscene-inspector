@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { fogLightColor, type EnvironmentFog } from '../pipeline/environmentFog.js';
 import { skyDraws, type TranspiledSky } from './transpileSky.js';
+import { uprightProjection } from '../pipeline/godotRows.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import { RADIANCE_ENERGY } from '../template/radianceCalls.js';
 import type { Vector3 } from '../../godot/math/vector.js';
@@ -201,12 +202,15 @@ function orientationOf(scene: SkyScene): THREE.Matrix3 {
   return sky.multiply(camera);
 }
 
+/** Written only by `projectionOf`, which reads it at once. */
+const upright = new THREE.Matrix4();
+
 /**
  * `columns[2][0]`, `[0][0]`, `[2][1]` and `[1][1]`, with `[1][1]` negated as the y-down uv needs.
  * @perFrame
  */
 function projectionOf(scene: SkyScene): THREE.Vector4 {
-  const columns = scene.camera.projectionMatrix.elements;
+  const columns = uprightProjection(scene.camera, upright).elements;
   // A frustum offset keeps its sign: Godot negates `[2][1]` for its own flip (`sky.cpp:1178-1181`).
   return new THREE.Vector4(columns[8], columns[0], columns[9], -columns[5]!);
 }

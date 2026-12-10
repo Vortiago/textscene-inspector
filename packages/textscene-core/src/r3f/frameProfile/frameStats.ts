@@ -59,6 +59,8 @@ export interface FrameStats {
   objectsPerFrame: number;
   /** The mean primitives of Godot's editor monitor: those of the surfaces the canvas draw draws. */
   primitivesPerFrame: number;
+  /** The programs the renderer holds at the window's end: each one is a compile the scene paid for. */
+  programs: number;
   /** The GPU and per-step times, present only while `show.performance` is on: they cost a query per step. */
   timings?: FrameTimings;
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { gpuTimeFramesAt, parseCall, parseSet, probePixels, vec3 } from './run.mjs';
 import { formatOursGpuTime } from './oursGpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
@@ -30,6 +30,7 @@ export function parseArgs(argv) {
     showCollisions: false,
     hostCalls: [],
     gpuTimeFrames: 0,
+    effectStages: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -69,6 +70,10 @@ export function parseArgs(argv) {
         break;
       case '--call':
         args.hostCalls.push(parseCall(argv[++i]));
+        break;
+      // Each target of the scene's screen-space reflection, written raw into this folder.
+      case '--effect-stages':
+        args.effectStages = argv[++i];
         break;
       case '--gpu-time':
         ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
@@ -123,6 +128,46 @@ export function timeOursIn(browser, baseUrl, capture, frames) {
   return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page) =>
     onlyRecording(await page.evaluate((count) => globalThis.textscene.profile({ frames: count }), frames))
   );
+}
+
+/** Each effect stage of the settled capture after two frames with Performance on, read one at a time. */
+export function effectStagesIn(browser, baseUrl, capture) {
+  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page) => {
+    const count = await page.evaluate(async () => {
+      const endRead = await globalThis.textscene.effectStages();
+      await globalThis.textscene.profile({ frames: 2 });
+      globalThis.effectStagesRead = endRead();
+      return globalThis.effectStagesRead.length;
+    });
+    const stages = [];
+    for (let index = 0; index < count; index++) stages.push(await page.evaluate(base64Stage, index));
+    return stages;
+  });
+}
+
+/** Stage `index` of the page's last read, its texels base64 encoded and then dropped from the page. */
+function base64Stage(index) {
+  const { texels, ...stage } = globalThis.effectStagesRead[index];
+  globalThis.effectStagesRead[index] = null;
+  const bytes = new Uint8Array(texels.buffer);
+  // Chunked: one spread of megabytes of bytes overflows the call stack.
+  let text = '';
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return { ...stage, base64: btoa(text) };
+}
+
+/** Writes each stage as `<n>-<name>.bin`, its raw texels, beside `stages.json`, which lists their shapes. */
+async function writeEffectStages(dir, stages) {
+  await mkdir(dir, { recursive: true });
+  const listed = [];
+  for (const [index, { base64, ...stage }] of stages.entries()) {
+    const file = `${index}-${stage.name.replaceAll(' ', '-')}.bin`;
+    await writeFile(join(dir, file), Buffer.from(base64, 'base64'));
+    listed.push({ ...stage, file });
+  }
+  await writeFile(join(dir, 'stages.json'), `${JSON.stringify(listed, null, 2)}\n`);
+  console.log(`Wrote ${stages.length} effect stages to ${dir}`);
 }
 
 /** `profile()` returns a recording for each timed canvas, and only one is the capture's. */
@@ -225,6 +270,9 @@ async function main() {
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
     console.error('       [--scene-camera [path]] [--set path:property=text] [--gpu-time [frames]]');
+    console.error(
+      '       [--effect-stages <dir>]   each target of the screen-space reflection, raw, into <dir>'
+    );
     process.exit(2);
   }
 
@@ -233,6 +281,12 @@ async function main() {
       timeOursIn(browser, baseUrl, args, args.gpuTimeFrames)
     );
     console.log(formatOursGpuTime(recording));
+    return;
+  }
+
+  if (args.effectStages) {
+    const stages = await withParitySession((browser, baseUrl) => effectStagesIn(browser, baseUrl, args));
+    await writeEffectStages(resolve(args.effectStages), stages);
     return;
   }
 

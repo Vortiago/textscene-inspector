@@ -25,11 +25,10 @@ import {
 import type { Node } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
-import { readAsStored, readRowsReversed } from '../language/readAsStored.js';
+import { readAsStored } from '../language/readAsStored.js';
 import { drawPassMesh } from '../template/compute/drawCompute.js';
 import { passMesh } from '../template/compute/emitComputePass.js';
 import { GLOW_FIREFLY_LUMA_WEIGHTS, GLOW_GAUSSIAN_KERNEL } from '../../godot/rendering/environment/glow.js';
-import type { ChainSource } from './effectDispatch.js';
 import { pairedEdge } from './gaussianTaps.js';
 
 /** The bright pass of the first level, from the environment (`renderer_scene_render_rd.cpp:606`). */
@@ -45,7 +44,7 @@ export interface GlowFirstPass {
 
 /** One level of Godot's glow: `CopyEffects::gaussian_glow` (`copy_effects.cpp:812-853`). */
 export interface GlowLevel {
-  readonly source: ChainSource;
+  readonly source: THREE.Texture;
   readonly dest: THREE.WebGLRenderTarget;
   /** The horizontal blur of each row, as big as `dest`: 32-bit, as Godot's shared `temp_cache` is. */
   readonly rows: THREE.WebGLRenderTarget;
@@ -95,11 +94,10 @@ function blurred(tap: (offset: number) => Vec4): Vec4 {
  * `copy.glsl:99-152`: each fragment's cache load and horizontal pass, one row of the level.
  * @notPerFrame a pass is built once per renderer
  */
-function rowsPass(isFirst: boolean, isDrawn: boolean) {
+function rowsPass(isFirst: boolean) {
   const section = sectionUniforms();
   const source = shaderUvTexture(new THREE.Texture());
-  if (isDrawn) readRowsReversed(source);
-  else readAsStored(source);
+  readAsStored(source);
   const [x, y] = [int(fragCoord.x), int(fragCoord.y)];
   const size = vec2(float(section.width), float(section.height));
   const entry = (offset: number) => {
@@ -185,10 +183,9 @@ const glowPassesFor = perObject(() => ({
 export function drawGlowLevel(gl: THREE.WebGLRenderer, level: GlowLevel): void {
   const passes = glowPassesFor(gl);
   const isFirst = level.firstPass !== undefined;
-  const isDrawn = !level.source.isTopFirst;
-  const rowsKey = isFirst ? (isDrawn ? 'firstDrawn' : 'first') : isDrawn ? 'drawn' : 'later';
+  const rowsKey = isFirst ? 'first' : 'later';
   let rows = passes.rows.get(rowsKey);
-  if (!rows) passes.rows.set(rowsKey, (rows = rowsPass(isFirst, isDrawn)));
+  if (!rows) passes.rows.set(rowsKey, (rows = rowsPass(isFirst)));
   const usesAutoExposure = level.firstPass?.autoExposure !== undefined;
   const levelKey = isFirst ? (usesAutoExposure ? 'autoExposed' : 'first') : 'later';
   let blur = passes.levels.get(levelKey);
@@ -211,7 +208,7 @@ function setSection(section: Section, { dest, firstPass }: GlowLevel): void {
 function drawRows(gl: THREE.WebGLRenderer, pass: RowsPass, level: GlowLevel): void {
   setSection(pass.section, level);
   const placeholder = pass.source.value;
-  pass.source.value = level.source.texture;
+  pass.source.value = level.source;
   try {
     drawPassMesh(gl, pass.mesh, level.rows);
   } finally {

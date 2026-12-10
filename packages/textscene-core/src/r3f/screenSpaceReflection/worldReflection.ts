@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uprightProjection } from '../../shaders/pipeline/godotRows.js';
 import { depthCorrection } from '../../godot/math/projection.js';
 import { ssrLastFrameLevel } from '../../godot/rendering/environment/screenSpaceLastFrame.js';
 import type { LastFrameBuffers } from '../../shaders/effects/lastFrame/lastFrameBuffers.js';
@@ -58,7 +59,7 @@ export class WorldReflection {
     this.draw = draw;
     const { width, height } = prepass.shape;
     const buffers = this.buffers.fit(renderer, { width, height, isHalfSize });
-    projection.multiplyMatrices(DEPTH_CORRECTION, camera.projectionMatrix);
+    projection.multiplyMatrices(DEPTH_CORRECTION, uprightProjection(camera, projection));
     inverseProjection.copy(projection).invert();
     const inputs = {
       depth: prepass.frameDepth,

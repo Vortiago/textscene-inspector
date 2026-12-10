@@ -1,0 +1,190 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import {
+  drawsGodotRows,
+  installGodotRowFaces,
+  renderInGodotRows,
+  uprightCamera,
+  uprightProjection,
+} from './godotRows.js';
+
+function perspective(): THREE.PerspectiveCamera {
+  const camera = new THREE.PerspectiveCamera(70, 1.5, 0.1, 100);
+  camera.updateProjectionMatrix();
+  return camera;
+}
+
+/** A renderer that records the clip y scale and the inverse's of the camera it draws through. */
+function recordingRenderer() {
+  const drawn: { clipRowScale: number; inverseRowScale: number }[] = [];
+  const renderer = {
+    render: (_scene: THREE.Object3D, camera: THREE.Camera) => {
+      drawn.push({
+        clipRowScale: camera.projectionMatrix.elements[5]!,
+        inverseRowScale: camera.projectionMatrixInverse.elements[5]!,
+      });
+    },
+  };
+  return { drawn, gl: renderer as unknown as THREE.WebGLRenderer };
+}
+
+describe('renderInGodotRows', () => {
+  it("draws through the camera's clip y turned", () => {
+    const camera = perspective();
+    const { drawn, gl } = recordingRenderer();
+
+    renderInGodotRows(gl, new THREE.Scene(), camera);
+
+    expect(drawn[0]!.clipRowScale).toBeLessThan(0);
+  });
+
+  it('turns the inverse with the projection, so their product stays the identity', () => {
+    const camera = perspective();
+    const { drawn, gl } = recordingRenderer();
+
+    renderInGodotRows(gl, new THREE.Scene(), camera);
+
+    expect(drawn[0]!.clipRowScale * drawn[0]!.inverseRowScale).toBeCloseTo(1, 6);
+  });
+
+  it('gives the camera back upright, even when the render throws', () => {
+    const camera = perspective();
+    const upright = camera.projectionMatrix.clone();
+    const gl = {
+      render: () => {
+        throw new Error('lost context');
+      },
+    } as unknown as THREE.WebGLRenderer;
+
+    expect(() => renderInGodotRows(gl, new THREE.Scene(), camera)).toThrow('lost context');
+    expect(camera.projectionMatrix.equals(upright)).toBe(true);
+  });
+});
+
+describe('drawsGodotRows', () => {
+  it('is false for an upright camera', () => {
+    expect(drawsGodotRows(perspective())).toBe(false);
+  });
+
+  it('is true inside a render in Godot rows', () => {
+    const camera = perspective();
+    let isTurned = false;
+    const gl = { render: () => (isTurned = drawsGodotRows(camera)) } as unknown as THREE.WebGLRenderer;
+
+    renderInGodotRows(gl, new THREE.Scene(), camera);
+
+    expect(isTurned).toBe(true);
+  });
+});
+
+describe('uprightProjection', () => {
+  it('copies the projection of an upright camera as it is', () => {
+    const camera = perspective();
+
+    expect(uprightProjection(camera, new THREE.Matrix4()).equals(camera.projectionMatrix)).toBe(true);
+  });
+
+  it('gives the projection the camera has outside a render in Godot rows', () => {
+    const camera = perspective();
+    const upright = camera.projectionMatrix.clone();
+    let seen: THREE.Matrix4 | undefined;
+    const gl = {
+      render: () => (seen = uprightProjection(camera, new THREE.Matrix4())),
+    } as unknown as THREE.WebGLRenderer;
+
+    renderInGodotRows(gl, new THREE.Scene(), camera);
+
+    expect(seen!.equals(upright)).toBe(true);
+  });
+});
+
+describe('uprightCamera', () => {
+  it('answers an upright camera itself', () => {
+    const camera = perspective();
+
+    expect(uprightCamera(camera)).toBe(camera);
+  });
+
+  it('answers a stand-in with the upright projection and its inverse inside a render in Godot rows', () => {
+    const camera = perspective();
+    const upright = camera.projectionMatrix.clone();
+    let seen: THREE.PerspectiveCamera | undefined;
+    const gl = { render: () => (seen = uprightCamera(camera)) } as unknown as THREE.WebGLRenderer;
+
+    renderInGodotRows(gl, new THREE.Scene(), camera);
+
+    expect(seen!.projectionMatrix.equals(upright)).toBe(true);
+    expect(seen!.projectionMatrixInverse.equals(upright.clone().invert())).toBe(true);
+  });
+});
+
+/** A renderer whose one draw hands the material state the front face three works out for an upright mesh. */
+function faceRecordingRenderer(material: THREE.Material = new THREE.MeshBasicMaterial()) {
+  const frontFaces: boolean[] = [];
+  const state = {
+    setMaterial: (_material: THREE.Material, frontFaceCW: boolean) => frontFaces.push(frontFaceCW),
+  };
+  const renderer = {
+    state,
+    renderBufferDirect: (_camera: THREE.Camera, _scene: unknown, _geometry: unknown, drawn: THREE.Material) =>
+      state.setMaterial(drawn, false),
+    render: (scene: THREE.Scene, camera: THREE.Camera) =>
+      renderer.renderBufferDirect(camera, scene, new THREE.BufferGeometry(), material, new THREE.Mesh(), {
+        start: 0,
+        count: Infinity,
+      }),
+  } as unknown as THREE.WebGLRenderer;
+  return { renderer, frontFaces };
+}
+
+describe('installGodotRowFaces', () => {
+  it('turns the front face of a draw in a render in Godot rows', () => {
+    const { renderer, frontFaces } = faceRecordingRenderer();
+    installGodotRowFaces(renderer);
+
+    renderInGodotRows(renderer, new THREE.Scene(), perspective());
+
+    expect(frontFaces).toEqual([true]);
+  });
+
+  it('keeps the front face of a draw through an upright camera', () => {
+    const { renderer, frontFaces } = faceRecordingRenderer();
+    installGodotRowFaces(renderer);
+
+    renderer.render(new THREE.Scene(), perspective());
+
+    expect(frontFaces).toEqual([false]);
+  });
+
+  it("keeps the front face of a 2D frame's camera, whose clip y runs down outside a render in Godot rows", () => {
+    const { renderer, frontFaces } = faceRecordingRenderer();
+    installGodotRowFaces(renderer);
+    const camera = perspective();
+    camera.projectionMatrix.elements[5] = -camera.projectionMatrix.elements[5]!;
+
+    renderer.render(new THREE.Scene(), camera);
+
+    expect(frontFaces).toEqual([false]);
+  });
+
+  it("keeps the front face of three's background plane, which writes clip positions directly", () => {
+    const { renderer, frontFaces } = faceRecordingRenderer(
+      new THREE.ShaderMaterial({ name: 'BackgroundMaterial' })
+    );
+    installGodotRowFaces(renderer);
+
+    renderInGodotRows(renderer, new THREE.Scene(), perspective());
+
+    expect(frontFaces).toEqual([false]);
+  });
+
+  it('installs once, so a second install turns no face back', () => {
+    const { renderer, frontFaces } = faceRecordingRenderer();
+    installGodotRowFaces(renderer);
+    installGodotRowFaces(renderer);
+
+    renderInGodotRows(renderer, new THREE.Scene(), perspective());
+
+    expect(frontFaces).toEqual([true]);
+  });
+});

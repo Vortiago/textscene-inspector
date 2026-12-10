@@ -33,14 +33,6 @@ function textureOf({ width, height, pixels }) {
   return texture;
 }
 
-/** `image` as Godot reads a frame WebGL drew: a data texture stores its bottom row first, Godot its top. */
-function topFirst({ width, height, pixels }) {
-  const rows = Array.from({ length: height }, (_, y) =>
-    Array.from(pixels.slice(y * width * 4, (y + 1) * width * 4))
-  );
-  return { width, height, pixels: rows.reverse().flat() };
-}
-
 /** Every texel of `target`, the first row first. */
 function pixelsOf(target, width = target.width, height = target.height) {
   const gl = renderer.getContext();
@@ -61,11 +53,9 @@ function glowSample(source, size, firstPass) {
   const [width, height] = size;
   const texture = textureOf(source);
   const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, depthBuffer: false });
-  // The first level blurs the drawn frame, and a later one the level before it, a target of the chain.
-  const isTopFirst = firstPass === undefined;
   const rows = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, depthBuffer: false });
   drawGlowLevel(renderer, {
-    source: { texture, isTopFirst },
+    source: texture,
     dest: target,
     rows,
     strength: 0.8,
@@ -75,8 +65,7 @@ function glowSample(source, size, firstPass) {
   target.dispose();
   rows.dispose();
   texture.dispose();
-  const read = isTopFirst ? { ...source, pixels: Array.from(source.pixels) } : topFirst(source);
-  return { source: read, size, strength: 0.8, firstPass, pixels };
+  return { source: { ...source, pixels: Array.from(source.pixels) }, size, strength: 0.8, firstPass, pixels };
 }
 
 const ADAPTION = { minLuminance: 0.05, maxLuminance: 0.9, adjust: 0.3 };
@@ -93,14 +82,14 @@ function luminanceSample() {
   const buffers = new LuminanceBuffers([150, 100]);
   const levels = frames.map(({ image, isSet }) => {
     const texture = textureOf(image);
-    reduceLuminance(renderer, { texture, isTopFirst: false }, buffers, { ...ADAPTION, isSet });
+    reduceLuminance(renderer, texture, buffers, { ...ADAPTION, isSet });
     texture.dispose();
     return [...buffers.reduce.slice(0, -1).map(luminanceOf), luminanceOf(buffers.current)];
   });
   buffers.dispose();
   return {
     frames: frames.map(({ image, isSet }) => ({
-      image: topFirst(image),
+      image: { ...image, pixels: Array.from(image.pixels) },
       isSet,
     })),
     adaption: ADAPTION,

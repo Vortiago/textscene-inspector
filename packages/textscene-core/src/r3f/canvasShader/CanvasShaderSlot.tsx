@@ -5,7 +5,6 @@ import type { Rgba } from '../../godot/math/math';
 import { canvasItemSamplerFilter, canvasItemSamplerRepeat } from '../../godot/scene/canvasItem';
 import { TEXTURE_FILTER_WORDS } from '../../godot/rendering/materials/textureFilter';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
-import { memoisedImport } from '../../resources/memoisedImport';
 import type { CanvasTextureRepeat, CanvasTextureState } from '../../shaders/canvas/canvasTexture';
 import { useCanvasColorSpace } from '../canvasColorSpace';
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
@@ -20,14 +19,12 @@ import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslato
 import { sameCommandLayout, type CanvasShaderCommand } from './canvasCommands';
 import type { CanvasShaderDraw } from './canvasShaderDraw';
 import { DEFAULT_SHADER } from './defaultShaders';
+import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { useCanvasShaderMaps } from './useCanvasShaderMaps';
 import type { CanvasItemTexture } from '../canvasItemTexture';
 import { ScreenReader, useCanvasScreen, useScreenReader } from '../canvasBackBuffer/canvasScreen';
 import { useCanvasLighting2D } from '../lighting2d/lightPassContext';
-
-/** Imported by the first canvas_item shader only: it holds the shader parser and three's TSL. */
-const loadCanvasShaderDraw = memoisedImport(() => import('./canvasShaderDraw'));
 
 const LOAD_FAILURE =
   '[material] The previewer could not load its canvas shader translator, and draws nothing. Reload to try again.';
