@@ -24,6 +24,9 @@ const TEXT_ESCAPES = new Set([
   'getMethod',
 ]);
 
+/** Three's methods a Node subclass overrides to write its own text into the builder's code. */
+const TEXT_WRITING_METHODS = new Set(['generate', 'generateSnippet']);
+
 /** A subclass that writes text into the builder's code would go around three's TSL nodes. */
 const NODE_SUBCLASSES_ALLOWED: Readonly<Record<string, string>> = {
   WholeArray: 'generate() returns the build of the TSL node it wraps and changes only its type',
@@ -37,7 +40,12 @@ const NODE_SUBCLASSES_ALLOWED: Readonly<Record<string, string>> = {
     "generate() returns the build of three's flip uniform, which three makes after the read's setup(), or false",
   RowSlotNode:
     "generate() indexes a row of a block of rows, `block[row].s[slot]`: three's UniformArrayNode has no struct element",
+  ComparedTextureNode:
+    "generateSnippet() compares at level 0 as Godot does, which three's generateTextureCompare cannot write",
 };
+
+const isTextWritingMethod = (member: ts.ClassElement, file: ts.SourceFile): member is ts.MethodDeclaration =>
+  ts.isMethodDeclaration(member) && TEXT_WRITING_METHODS.has(member.name.getText(file));
 
 /** A `gl_` name is left out: the template stages read `gl_FragCoord` and the rest as input names. */
 const SHADER_SOURCE =
@@ -66,6 +74,10 @@ export function shaderTextBreaches(name: string, text: string): Breach[] {
   const breaches: Breach[] = [];
   const at = (node: ts.Node, what: string) =>
     breaches.push(`${name}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${what}`);
+  /** The bodies of the reviewed text writers, whose text the allow list gives a reason for. */
+  const reviewedWriters = new Set<ts.Node>();
+  const isInReviewedWriter = (node: ts.Node): boolean =>
+    node.parent !== undefined && (reviewedWriters.has(node.parent) || isInReviewedWriter(node.parent));
   const visit = (node: ts.Node) => {
     if (
       ts.isImportSpecifier(node) &&
@@ -76,14 +88,15 @@ export function shaderTextBreaches(name: string, text: string): Breach[] {
     if (ts.isPropertyAccessExpression(node) && TEXT_ESCAPES.has(node.name.text))
       at(node, `calls three's text escape ${node.name.text}`);
     if (ts.isClassDeclaration(node) && node.heritageClauses && node.name) {
-      const writes = node.members.some(
-        (member) => ts.isMethodDeclaration(member) && member.name.getText(file) === 'generate'
-      );
-      if (writes && !(node.name.text in NODE_SUBCLASSES_ALLOWED))
-        at(node, `defines generate() in the Node subclass ${node.name.text}`);
+      const writers = node.members.filter((member) => isTextWritingMethod(member, file));
+      if (node.name.text in NODE_SUBCLASSES_ALLOWED) writers.forEach((writer) => reviewedWriters.add(writer));
+      else
+        writers.forEach((writer) =>
+          at(node, `defines ${writer.name.getText(file)}() in the Node subclass ${node.name.text}`)
+        );
     }
     const literal = literalText(node);
-    if (literal !== undefined && SHADER_SOURCE.test(literal))
+    if (literal !== undefined && SHADER_SOURCE.test(literal) && !isInReviewedWriter(node))
       at(node, `holds shader source ${JSON.stringify(literal.slice(0, 60))}`);
     if (!ts.isTemplateExpression(node)) ts.forEachChild(node, visit);
     else node.templateSpans.forEach((span) => visit(span.expression));
@@ -131,6 +144,7 @@ describe('shader text rule (ADR-0074)', () => {
       'holds shader source "round( ${} )"',
       'holds shader source "vec2<f32>( bitcast<f32>( 0x7f800000u ) )"',
       'holds shader source "float f(float x) { return x; }"',
+      'defines generateSnippet() in the Node subclass LevelCompareNode',
     ]);
   });
 

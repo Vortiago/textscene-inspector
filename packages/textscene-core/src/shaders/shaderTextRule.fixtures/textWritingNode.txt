@@ -1,6 +1,6 @@
 // The shape of a node that writes shader text: a Node subclass whose generate() writes the call
 // as GLSL or WGSL text. shaderTextRule.test.ts reads this file and expects each rule to find it.
-import { Node, type NodeBuilder } from 'three/webgpu';
+import { Node, TextureNode, type NodeBuilder } from 'three/webgpu';
 import { glslFn } from 'three/tsl';
 
 export class BuiltInCallNode extends Node {
@@ -13,3 +13,9 @@ export class BuiltInCallNode extends Node {
 
 export const infinity = 'vec2<f32>( bitcast<f32>( 0x7f800000u ) )';
 export const fn = glslFn('float f(float x) { return x; }');
+
+export class LevelCompareNode extends TextureNode {
+  generateSnippet(): string {
+    return 'texel';
+  }
+}
