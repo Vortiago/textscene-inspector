@@ -1,5 +1,5 @@
 import { positionLocal } from 'three/tsl';
-import { NodeMaterial, type Node } from 'three/webgpu';
+import { NodeMaterial, type Node, type NodeFrame } from 'three/webgpu';
 import type { ShaderSource, TranslatorFault } from '../fault/translatorFault.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { TranspiledUniform } from './transpiledUniform.js';
@@ -23,6 +23,22 @@ const liveMaterials = new Set<WeakRef<BoundNodeMaterial>>();
 
 /** Written only by `refuseSharedProgram`, never cleared: the code keys of programs the GPU refused. */
 const refusedCodes = new Set<string>();
+
+/** Written only by `keyProgramOf`: the draw three keys a program for, null outside a key. */
+let keyedDraw: NodeFrame | null = null;
+
+/**
+ * The key `key` gives while three keys a program for the draw `frame` holds.
+ * @notPerFrame three keys a program only on a program change
+ */
+export function keyProgramOf(frame: NodeFrame, key: () => string): string {
+  keyedDraw = frame;
+  try {
+    return key();
+  } finally {
+    keyedDraw = null;
+  }
+}
 
 /** Each transpiled material not yet disposed or collected. */
 export function* boundMaterials(): Generator<BoundNodeMaterial> {
@@ -49,8 +65,8 @@ export class BoundNodeMaterial extends NodeMaterial {
   /** What decides the code, so materials of equal code share a program. Null keys on the node graph. */
   codeKey: CodeKey | null = null;
 
-  /** Runs before three keys a program, so the first program folds the specialisation values of its draw. */
-  onBeforeProgram: (() => void) | null = null;
+  /** Runs with the draw three keys a program for: a first program is keyed before its draw's nodes update. */
+  onBeforeProgram: ((draw: NodeFrame | null) => void) | null = null;
 
   /** Written only by `customProgramCacheKey`: the shared code key of the material's last program. */
   private sharedCode: string | null = null;
@@ -104,7 +120,7 @@ export class BoundNodeMaterial extends NodeMaterial {
 
   /** three keeps one program for each key, so a draw with other specialisation values gets its own. */
   override customProgramCacheKey(): string {
-    this.onBeforeProgram?.();
+    this.onBeforeProgram?.(keyedDraw);
     const values = [...this.specialisations].map((constant) => constant.value);
     const shared = this.codeKey && programKeyOf(this.codeKey);
     this.sharedCode = shared && !refusedCodes.has(shared) ? shared : null;

@@ -8,7 +8,7 @@ import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
 import type { Node, NodeFrame } from 'three/webgpu';
 import { driverLog, TranslatorFault } from './fault/translatorFault.js';
 import { shaderErrorReport, type ProgramNames } from './fault/shaderErrorReport.js';
-import { boundMaterials } from './uniforms/boundMaterial.js';
+import { boundMaterials, keyProgramOf } from './uniforms/boundMaterial.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
 import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -27,7 +27,7 @@ interface OutputHook {
 
 interface ProgramKeyHook {
   customProgramCacheKeyCallback: (this: THREE.Material) => string;
-  nodeFrame: { object: THREE.Object3D | null };
+  nodeFrame: NodeFrame;
 }
 
 /**
@@ -38,18 +38,19 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   if (hasNodesHandler(renderer)) return;
   const handler = new WebGLNodesHandler();
   if (output === 'linear') (handler as unknown as OutputHook).getOutputCallback = (outputNode) => outputNode;
-  keyProgramsOnAttributes(handler as unknown as ProgramKeyHook);
+  keyProgramsOnDraw(handler as unknown as ProgramKeyHook);
   bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
   renderer.setNodesHandler(handler);
   reportTranslatorFaults(renderer);
   registerNodesHandler(renderer, handler);
 }
 
-/** Keys each program on the drawn attributes too: a node reads a missing attribute as a constant. */
-function keyProgramsOnAttributes(handler: ProgramKeyHook): void {
+/** Keys each program on its draw and its attributes: a node reads a missing attribute as a constant. */
+function keyProgramsOnDraw(handler: ProgramKeyHook): void {
   const keyOfDraw = handler.customProgramCacheKeyCallback;
   handler.customProgramCacheKeyCallback = function (this: THREE.Material) {
-    return `${keyOfDraw.call(this)}|${attributesKeyOf(handler.nodeFrame.object)}`;
+    const key = keyProgramOf(handler.nodeFrame, () => keyOfDraw.call(this));
+    return `${key}|${attributesKeyOf(handler.nodeFrame.object)}`;
   };
 }
 

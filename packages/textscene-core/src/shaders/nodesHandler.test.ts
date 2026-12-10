@@ -219,6 +219,14 @@ describe('the program key of the installed handler', () => {
       programKeyOn(new THREE.SphereGeometry(), materialOfOneCode())
     );
   });
+
+  it('hands the material the draw it keys, so the first program folds that draw, not an earlier one', () => {
+    const material = materialOfOneCode();
+    const keyed: (THREE.Object3D | null)[] = [];
+    material.onBeforeProgram = (frame) => keyed.push(frame?.object ?? null);
+    programKeyOn(new THREE.BoxGeometry(), material);
+    expect(keyed).toEqual([expect.any(THREE.Mesh)]);
+  });
 });
 
 /** The handler's hooks around a new program, as three's renderer calls them. */

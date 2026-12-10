@@ -83,6 +83,14 @@ export class SceneDecals {
     this.filter = filter;
   }
 
+  /**
+   * Whether the scene holds a decal, shown in this render or not.
+   * @perFrame
+   */
+  holdsDecals(): boolean {
+    return this.decals.current().length > 0;
+  }
+
   /** Points every program at this scene's decals for a render from `camera`. */
   private show(camera: THREE.Camera): void {
     this.chrome.place();
