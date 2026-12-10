@@ -4,9 +4,26 @@ A tag `<package>-v<major>.<minor>.<patch>` on `main` releases one package throug
 `.github/workflows/release.yml`. `RELEASE_TARGETS` in `scripts/ci/releaseVersion.mjs` lists the
 packages: `vscode`, `linter`, `lsp`, `tscn`, `renderer` and `shaders`.
 
-`shaders` is `@textscene/three-godot-shaders`. It stays at 0.0.0 with no tag until the port of
-Godot's shaders ends (#1451). Its peer range is one three.js minor, and each three.js upgrade is
-a new minor of the package (ADR-0072).
+`shaders` is `@textscene/three-godot-shaders`. Its first tag is `shaders-v0.1.0`. Its peer range
+is one three.js minor, and each three.js upgrade is a new minor of the package (ADR-0072).
+
+## Publish a package to npm for the first time
+
+The `npm` job publishes through npm's trusted publishing, which a package name must have before
+its first tag. npm sets a trusted publisher only on a package that exists.
+
+1. Publish a placeholder `0.0.0-stage` of the package from a machine signed in to npm.
+2. On npmjs.com, add a trusted publisher to the package: this repository, the workflow
+   `release.yml` and the environment `release`.
+3. Tag the first version as in "Tag a release".
+
+## Check a release before the tag
+
+1. Set the version in the package directory with `npm pkg set version=<version>`.
+2. Run `pnpm --filter <package name> build`.
+3. Run `npm pack --dry-run` in the package directory, and read the file list.
+4. Run `node scripts/ci/releaseVersion.mjs <tag>` to check the tag.
+5. Restore the version with `git checkout <package directory>/package.json`.
 
 ## Tag a release
 

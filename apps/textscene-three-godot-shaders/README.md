@@ -6,9 +6,10 @@ language. It is the shader module of the
 [TextScene Inspector](https://github.com/Vortiago/textscene-inspector), bundled into one ES module
 with no React. three.js is its only peer dependency.
 
-The package is at 0.0.0 and has no release. The port of Godot's shaders fills it
-([#1451](https://github.com/Vortiago/textscene-inspector/issues/1451)). The first release is 0.1.0:
-a plain three.js app then draws a Godot scene from the package alone, a user's shader included.
+0.1.0 is the first release. A plain three.js app draws a Godot 3D scene from the package alone: a
+`StandardMaterial3D`, `ORMMaterial3D` or `ShaderMaterial` surface, the lights and shadows, the sky,
+the fog and the Environment's tone map. Each end-to-end scene in `tests/e2e/` holds within 2/255 of
+Godot 4.6.3.
 
 ## Use
 
@@ -28,6 +29,60 @@ Godot does on that renderer. By default a node material writes the renderer's to
 `outputColorSpace`. Pass `output: 'linear'` when your app tone maps and encodes the frame itself.
 It also sets the renderer's opaque sort to Godot's: a material with `stencilWrite` draws after the
 other opaque surfaces of its Group order, as on Mobile. This replaces any opaque sort you set before.
+
+### A BaseMaterial3D
+
+`baseMaterialSurface` gives the shader Godot generates for a `StandardMaterial3D` or
+`ORMMaterial3D`, with its parameters. Pass the properties as the scene file writes them.
+
+```ts
+import { baseMaterialSurface } from '@textscene/three-godot-shaders';
+
+const { code, parameters } = baseMaterialSurface(
+  'StandardMaterial3D',
+  { albedo_color: 'Color(0.8, 0.3, 0.2, 1)', roughness: '0.4' },
+  {}
+);
+const spatial = shading.spatial(code);
+for (const [name, value] of Object.entries(parameters)) spatial.parameters.get(name)?.set(value);
+```
+
+### Lights, shadows, sky and fog
+
+A spatial material reads the scene through `writeSpatialBindings`, which `beforeEachDraw` calls
+before each draw with `sceneOfDraw`. `tests/e2e/page/meshPage.js` is the complete example: it
+draws each end-to-end scene through the packed package.
+
+### The Environment's tone map
+
+`PostProcess` tone maps a linear frame as Godot does, with glow, auto exposure, the adjustments and
+depth of field. Render the frame with `renderInGodotRows`: the post process expects Godot's row
+order. `environmentToneMap` gives the settings for an Environment's `tonemap_mode`, which
+`ToneMapper` names.
+
+```ts
+import { environmentToneMap, PostProcess, renderInGodotRows, ToneMapper } from '@textscene/three-godot-shaders';
+
+const shading = installGodotShading(renderer, { output: 'linear' });
+const frame = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType });
+const postProcess = new PostProcess();
+const toneMap = environmentToneMap({ mode: ToneMapper.FILMIC, exposure: 1, white: 6 });
+
+renderer.setRenderTarget(frame);
+renderInGodotRows(renderer, scene, camera);
+postProcess.render(renderer, frame, null, { ...toneMap, usesFxaa: false, usesDebanding: false, keepsAlpha: false }, delta);
+```
+
+## Limits
+
+- Two of Godot's 1,889 shader instructions have no port yet: `sss_mode_skin`
+  ([#1782](https://github.com/Vortiago/textscene-inspector/issues/1782)) and particle trails
+  ([#1831](https://github.com/Vortiago/textscene-inspector/issues/1831)). `INSTRUCTIONS.md` lists each
+  instruction.
+- The package draws through `WebGLRenderer`. `WebGPURenderer` is not tested
+  ([#1788](https://github.com/Vortiago/textscene-inspector/issues/1788)).
+- The shading follows the Forward+ and Mobile renderers. The Compatibility renderer comes later.
+- `FogVolume` nodes and the volumetric fog pass are not in the package.
 
 ## The port
 
