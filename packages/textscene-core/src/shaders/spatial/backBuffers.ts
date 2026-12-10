@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { noteEffectStage } from '../effects/effectStages.js';
 import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
@@ -191,6 +192,7 @@ class FrameCopies {
       this.clampedScreen.copy(renderer, scratch.texture, { level: index + 1 });
       previous = scratch;
     });
+    noteEffectStage(renderer, 'screen copy', this.screen);
   }
 
   /** three's depth, which a read takes as Godot's (`renderer_scene_render_rd.cpp:415-433`). */
