@@ -145,7 +145,7 @@ export function timeOursIn(browser, baseUrl, capture, frames) {
 export function effectStagesIn(browser, baseUrl, capture) {
   return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page) => {
     const count = await page.evaluate(async () => {
-      const endRead = globalThis.textscene.effectStages();
+      const endRead = await globalThis.textscene.effectStages();
       await globalThis.textscene.profile({ frames: 2 });
       globalThis.effectStagesRead = endRead();
       return globalThis.effectStagesRead.length;
