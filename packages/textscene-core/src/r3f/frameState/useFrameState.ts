@@ -1,6 +1,6 @@
 /**
  * React state a frame writes, rendered before that frame draws. A plain setter renders after the
- * draw, so the frame shows the old value and the next one the new (#2426).
+ * draw, so the frame shows the old value and the next one the new.
  */
 
 import { useCallback, useRef, useState } from 'react';

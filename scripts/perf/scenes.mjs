@@ -62,7 +62,7 @@ export const BUDGET_SCENES = [
     writesEachFrame: { parent: 'Floor', count: 1, dimension: 2 },
   },
   { name: 'dungeon-pan', file: 'dungeon.tscn', gesture: 'pan-2d' },
-  // A light enters the view each sweep and drops another from an item's list: no React commit (#2426).
+  // A light enters the view each sweep and drops another from an item's list: no React commit.
   { name: 'pan-light-edge', file: 'unit-pointlight2d-pan-light-edge.tscn', gesture: 'pan-2d-cross' },
   {
     name: 'pan-light-edge-translated',

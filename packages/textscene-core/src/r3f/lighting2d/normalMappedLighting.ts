@@ -28,6 +28,7 @@ import {
   TILE_ORIENTATION_TRANSPOSE,
 } from '../../resources/tileset/tileOrientationBits.js';
 import { BLEND_LAYER_GLSL } from './lightBlend.js';
+import { MAX_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
 
 /** What a CanvasTexture adds to an item's diffuse texture, sampled where the diffuse is. */
 export interface CanvasItemSurface {
@@ -176,12 +177,12 @@ if (!unshaded) {
   gl_FragColor.rgb = canvasShaded(color);
 }`;
 
-/** The lights one program loops over and breaks at the count, as Godot's does (`canvas.glsl:768-771`). */
-const APART_LIGHTS_PER_PROGRAM = 16;
-
-/** The lights the program that shades `count` lights holds: whole programs of 16, none for none. */
+/**
+ * The lights the program that shades `count` lights holds: whole loops of Godot's, which breaks
+ * at the count (`canvas.glsl:768-771`), and none for none.
+ */
 export function apartLightCapacity(count: number): number {
-  return Math.ceil(count / APART_LIGHTS_PER_PROGRAM) * APART_LIGHTS_PER_PROGRAM;
+  return Math.ceil(count / MAX_LIGHTS_PER_ITEM) * MAX_LIGHTS_PER_ITEM;
 }
 
 /**

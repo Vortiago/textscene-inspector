@@ -1,7 +1,7 @@
 /**
  * Counts the commits of React Three Fiber's renderer, and the frames the page draws, through the
  * hook React DevTools reads. A commit in a steady frame is React work the frame did not need, and a
- * value it carries draws a frame late (#2426). The scene-render count sees only the scene's root.
+ * value it carries draws a frame late. The scene-render count sees only the scene's root.
  */
 
 /* global window, requestAnimationFrame */ // The init script runs in the browser.

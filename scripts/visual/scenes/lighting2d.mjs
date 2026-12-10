@@ -115,6 +115,9 @@ export const LIGHTING_2D_SCENES = [
   // A DirectionalLight2D at height 0.5. Godot 4.6.3 `--mode 2d`: Plain rgb(255) at (200,324), Flat
   // rgb(193) at (576,324), Dome rgb(200), rgb(219) and rgb(200) at x=840, 952 and 1064.
   { name: 'directionallight2d-normal-map', file: 'unit-directionallight2d-normal-map.tscn' },
+  // The one variable: sixteen lights meet the floor, so its list drops the last, Green.
+  // Godot 4.6.3 `--mode 2d`: max 1/255 and no pixel over 2/255 apart.
+  { name: 'pointlight2d-pan-light-edge', file: 'unit-pointlight2d-pan-light-edge.tscn' },
   // The eight-light cap leaves its canvas's loop only, so a CanvasLayer's sun is the ninth.
   // Godot 4.6.3 `--mode 2d`: rgb(178,168,221) everywhere, 64 more blue than the eight alone.
   {

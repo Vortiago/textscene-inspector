@@ -112,7 +112,7 @@ function isHandedOn(node, scopeManager) {
 
 /**
  * Reports each React state setter a per-frame function calls, and each setter handed to code that
- * may call it in a frame: the render it schedules draws the frame after (#2426). A JSX prop stays.
+ * may call it in a frame: the render it schedules draws the frame after. A JSX prop stays.
  */
 const noFrameHandoff = {
   meta: {

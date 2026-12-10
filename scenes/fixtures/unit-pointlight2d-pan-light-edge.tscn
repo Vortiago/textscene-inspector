@@ -3,6 +3,8 @@
 ; A pan moves Edge across the left view edge. Edge comes first in list order, so once on screen it
 ; makes Floor's 16th meeting light and Floor drops Green, the last. The frame that moves the view
 ; must already draw Green on or off.
+; Variables: the 16-light floor list (golden pointlight2d-pan-light-edge) and the pan that changes it
+; (e2e scenario 'pan light edge 2D'). No other golden pans its view, so none shows the frame-late list.
 
 [ext_resource type="Texture2D" path="res://textures/light2d.png" id="1_light"]
 

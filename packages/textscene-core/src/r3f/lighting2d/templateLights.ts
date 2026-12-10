@@ -88,7 +88,7 @@ export class ItemTemplateLights implements ItemTemplateLighting {
 }
 
 /** An item's positional lights in loop order: the cap's `godotLights`, else all that reach it (`:2366`). */
-export function itemTemplateLights(
+function itemTemplateLights(
   lights: ReadonlyMap<number, CanvasLightDeclaration>,
   placement: ItemPlacement,
   godotLights: readonly number[] | null
@@ -97,7 +97,7 @@ export function itemTemplateLights(
 }
 
 /** The lights of `ordinals` whose shadow reaches `lightMask` (`renderer_canvas_render_rd.cpp:2376`). */
-export function itemShadowMasked(
+function itemShadowMasked(
   lights: ReadonlyMap<number, CanvasLightDeclaration>,
   ordinals: readonly number[],
   lightMask: number
