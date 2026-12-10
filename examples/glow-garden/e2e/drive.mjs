@@ -69,15 +69,22 @@ export async function walkTo(page, target) {
   );
 }
 
-/** Lets go of the keys in the page the frame the game starts to leave `level`: a test's release is late. */
+/** Lets go of the keys and drops each press while the game leaves `level`: a test's own release is late. */
 async function letGoOnLevelSwitch(page, level) {
   await page.evaluate((from) => {
-    const watch = () => {
-      const { level: now, isSwitching } = window.glowGarden.state();
-      if (now === from && !isSwitching) window.requestAnimationFrame(watch);
-      else window.dispatchEvent(new Event('blur'));
+    const drop = (event) => event.stopImmediatePropagation();
+    const watchEnd = () => {
+      if (window.glowGarden.state().isSwitching) window.requestAnimationFrame(watchEnd);
+      else window.removeEventListener('keydown', drop, true);
     };
-    window.requestAnimationFrame(watch);
+    const watchStart = () => {
+      const { level: now, isSwitching } = window.glowGarden.state();
+      if (now === from && !isSwitching) return window.requestAnimationFrame(watchStart);
+      window.dispatchEvent(new Event('blur'));
+      window.addEventListener('keydown', drop, true);
+      watchEnd();
+    };
+    window.requestAnimationFrame(watchStart);
   }, level);
 }
 
