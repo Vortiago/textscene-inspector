@@ -221,6 +221,27 @@ describe('the substituted window is one of Godot’s own settles', () => {
   });
 });
 
+describe('the first draw after the settle (cpu_particles_2d.cpp:1279-1282)', () => {
+  const firstDrawAge = (fixedFps: string, speedScale: string) =>
+    loneParticleAge({ fixed_fps: fixedFps, speed_scale: speedScale, lifetime: '10', preprocess: '0.01' });
+
+  it('steps a 1000 Hz emitter once more, at speed_scale, as the floored zero delta reaches its step', () => {
+    expect(firstDrawAge('1000', '2') - firstDrawAge('1000', '0')).toBeCloseTo(0.002, 9);
+  });
+
+  it('steps a 2000 Hz emitter twice, as the floored delta holds two steps', () => {
+    expect(firstDrawAge('2000', '2') - firstDrawAge('2000', '0')).toBeCloseTo(0.002, 9);
+  });
+
+  it('adds no time to a 30 Hz emitter, whose zero frame delta is its whole step', () => {
+    expect(firstDrawAge('0', '2')).toBe(firstDrawAge('0', '0'));
+  });
+
+  it('adds no time to a fixed rate below 1000 Hz', () => {
+    expect(firstDrawAge('120', '2')).toBe(firstDrawAge('120', '0'));
+  });
+});
+
 describe('simulateFrozenPose', () => {
   it('renders nothing at all when `emitting = false` (Godot cpu_particles_2d.cpp:717-728)', () => {
     expect(simulateFrozenPose(input({ props: props({ emitting: 'false' }) }))).toEqual([]);

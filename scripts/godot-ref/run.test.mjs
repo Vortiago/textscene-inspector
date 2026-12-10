@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { degToRad } from '../../packages/textscene-core/src/godot/math/math.ts';
+import { DEFAULT_PREVIEW_SEED } from '../../packages/textscene-core/src/nodes/shared/cpuparticles/process.ts';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { LAVAPIPE_LOADER_ENV } from './lavapipe.mjs';
 import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
@@ -41,6 +42,7 @@ import {
   importAssets,
   missingGpuTimeMessage,
   PARTICLES_PROCESS_DEFAULT,
+  PARTICLES_SETTLE,
   parseArgs,
   REFERENCE_FIXED_FPS,
   RENDER_QUIET_FRAMES,
@@ -1223,15 +1225,50 @@ describe('--particles advances the emitters by a named number of seconds', () =>
     const at2d = lines.indexOf('\tvp.add_child(target)');
     expect(at2d).toBeGreaterThan(-1);
     expect(lines[at2d + 1]).toBe('\t_advance_particles(target)');
-    expect(lines.some((l) => l.includes('request_particles_process(PARTICLES_PROCESS)'))).toBe(true);
+    expect(lines).toContain(
+      '\temitter.request_particles_process(_settle_seconds(emitter) if PARTICLES_SETTLE else PARTICLES_PROCESS)'
+    );
   });
 
-  it('advances every emitter whose pose the previewer draws', () => {
+  it('advances every emitter whose pose the previewer draws, by the API all four share', () => {
+    expect(bootstrap({ particles: 0.5 })).toContain('\tif node.has_method("request_particles_process"):');
+  });
+
+  it('steps every 2D frame at a zero delta from before any render arm awaits one', () => {
     const body = bootstrap({ particles: 0.5 });
-    expect(body).toContain('node is CPUParticles2D');
-    expect(body).toContain('node is CPUParticles3D');
-    expect(body).toContain('node is GPUParticles2D');
-    expect(body).toContain('node is GPUParticles3D');
+    const hold = body.indexOf(
+      '\tif kind == "2d" and (PARTICLES_PROCESS > 0.0 or PARTICLES_SETTLE):\n\t\tEngine.time_scale = 0.0'
+    );
+    expect(hold).toBeGreaterThan(-1);
+    expect(hold).toBeLessThan(body.indexOf('\tmatch kind:'));
+  });
+});
+
+describe("--particles settle draws each emitter at the previewer's instant", () => {
+  it('reads the word as the settle mode', () => {
+    expect(parseArgs(['scene.tscn', '--particles', 'settle']).particles).toBe(PARTICLES_SETTLE);
+  });
+
+  it('asks for no fixed seconds, only the settle', () => {
+    const lines = bootstrap({ particles: PARTICLES_SETTLE }).split('\n');
+    expect(lines).toContain('const PARTICLES_PROCESS := 0');
+    expect(lines).toContain('const PARTICLES_SETTLE := true');
+  });
+
+  it('leaves the settle off for a number of seconds', () => {
+    expect(bootstrap({ particles: 0.5 })).toContain('const PARTICLES_SETTLE := false');
+  });
+
+  it("spends settleSeconds()' window: the authored preprocess, else a lifetime, half for one_shot", () => {
+    const body = bootstrap({ particles: PARTICLES_SETTLE });
+    expect(body).toContain('\tif emitter.preprocess > 0.0:\n\t\treturn 0.0');
+    expect(body).toContain('return emitter.lifetime * (0.5 if emitter.one_shot else 1.0)');
+  });
+
+  it('gives an unseeded emitter the preview seed', () => {
+    expect(bootstrap({ particles: PARTICLES_SETTLE })).toContain(
+      `\t\temitter.seed = ${DEFAULT_PREVIEW_SEED}`
+    );
   });
 });
 

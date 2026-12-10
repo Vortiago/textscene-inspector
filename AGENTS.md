@@ -127,7 +127,8 @@ and prints exact pixels. It is a tool, not a gate.
   project viewport. `ref:ours --gpu-time` refuses `--probe` and `--out`.
 - `--particles <seconds>` advances every CPUParticles and GPUParticles emitter, on top of its
   authored `preprocess`. The harness never picks the instant. Pass it yourself. For a comparison sheet,
-  `SHEET-STANDARD.md` names it.
+  `SHEET-STANDARD.md` names it. `--particles settle` draws each emitter at the instant the previewer
+  draws it.
 - `--debug-collisions` runs the game with collision debugging, as the editor's "Visible Collision Shapes"
   does. A 2D joint then draws its marker and a collision shape its outline. Without it a game draws neither.
   `pnpm ref:diff <scenes> --collisions` and `pnpm ref:ours <scene> --collisions` show them on both sides.

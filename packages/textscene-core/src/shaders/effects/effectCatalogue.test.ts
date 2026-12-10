@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { computePasses } from '../template/compute/computePasses.js';
 import { ownTemplateStage } from '../template/link.js';
+import { printTemplateStage } from '../template/printTemplate.js';
 import {
   SSS_PROJECT_DEFAULTS,
   SSS_QUALITIES,
@@ -120,6 +121,15 @@ const scatteredImages = ({ path, defines }: Variant) =>
     target.kind === 'scatter' ? target.images : []
   );
 
+/** The SSIL light images, `rgba16` in Godot (ssil.glsl, ssil_blur.glsl, ssil_interleave.glsl). */
+const SSIL_LIGHT = {
+  paths: ['effects/ssil.glsl', 'effects/ssil_blur.glsl', 'effects/ssil_interleave.glsl'],
+  image: 'dest_image',
+};
+
+/** A store into a 16-bit unorm image, rounded as Vulkan rounds it. */
+const SIXTEEN_BIT_UNORM_STORE = /round\(\(clamp\(.*, 0\.0, 1\.0\) \* 65535\.0\)\) \/ 65535\.0\)/;
+
 /** Each `effects/*.glsl` a source file of the shaders folder names. */
 function dispatchedTemplates(): Set<string> {
   const shadersDir = join(effectsDir, '..');
@@ -144,6 +154,23 @@ describe('the effect templates the port dispatches', () => {
       expect(scatteredImages(variant).filter((image) => !allowed.has(image))).toEqual([]);
     }
   );
+
+  // Unrounded, the SSIL history settles on another frame after an orbit than on a fresh render.
+  it.each(
+    CATALOGUE.filter(({ path }) => SSIL_LIGHT.paths.includes(path)).map(
+      (variant) => [variant.path, variant.defines.trim().replaceAll('\n', ' '), variant] as const
+    )
+  )('round each SSIL light store to its 16-bit steps: %s %s', (_path, _defines, { path, defines }) => {
+    const passes = computePasses(ownTemplateStage(path, 'compute', defines));
+    // A pass of a kind that names no image counts as a light store.
+    const lightPasses = passes.filter(({ target }) =>
+      target.kind === 'image'
+        ? target.name === SSIL_LIGHT.image
+        : target.kind !== 'scatter' || target.images.includes(SSIL_LIGHT.image)
+    );
+    expect(lightPasses).not.toEqual([]);
+    for (const { stage } of lightPasses) expect(printTemplateStage(stage)).toMatch(SIXTEEN_BIT_UNORM_STORE);
+  });
 
   it('are all in the catalogue, but the tone map and the specular merge, which are draws', () => {
     const draws = ['effects/tonemap.glsl', 'effects/specular_merge.glsl'];
