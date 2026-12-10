@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { glslFn } from 'three/tsl';
 import {
   bakeSkyRadiance,
+  baseMaterialSurface,
   beforeEachDraw,
   castGodotShadows,
   directionalShadowAtlasColour,
@@ -16,6 +17,7 @@ import {
   createDepthPrepass,
   disposeSky,
   emulatedPointGeometry,
+  environmentToneMap,
   followWithAddedPasses,
   hasDirectionalSoftShadowAngle,
   InstanceUniforms,
@@ -24,12 +26,13 @@ import {
   SkyResolutionPasses,
   specialiseSpatial,
   textToVariant,
+  ToneMapper,
   transpileSpatial,
   withGodotAttributes,
   writeSkyBindings,
   writeSpatialBindings,
 } from '@textscene/three-godot-shaders';
-import { framePixels } from './framePixels.js';
+import { framePixels, toneMappedPixels } from './framePixels.js';
 import { skyLight, skyOfMaterial } from './skyDraw.js';
 import { displayRenderer, euler, godotCamera, lightAxis, linear, shaderTime } from './godotView.js';
 import { withSceneGlobals } from './sceneGlobals.js';
@@ -83,6 +86,27 @@ function environmentFog(properties) {
     skyAffect: fog.fog_sky_affect,
     aerialPerspective: fog.fog_aerial_perspective,
   };
+}
+
+/** `Environment()`'s tone map defaults (`scene/resources/environment.h:115-119`). */
+const TONEMAP_DEFAULTS = {
+  tonemap_mode: ToneMapper.LINEAR,
+  tonemap_exposure: 1,
+  tonemap_white: 1,
+  tonemap_agx_white: 16.29,
+  tonemap_agx_contrast: 1.25,
+};
+
+/** The post process's tone map for a scene's Godot `tonemap_*` properties (`environment.cpp:253`). */
+function environmentToneMapOf(properties) {
+  const tonemap = { ...TONEMAP_DEFAULTS, ...properties };
+  const mode = tonemap.tonemap_mode;
+  return environmentToneMap({
+    mode,
+    exposure: tonemap.tonemap_exposure,
+    white: mode === ToneMapper.AGX ? tonemap.tonemap_agx_white : tonemap.tonemap_white,
+    agxContrast: tonemap.tonemap_agx_contrast,
+  });
 }
 
 /** `DirectionalLight3D()`'s defaults (`scene/3d/light_3d.cpp:468-491, 600-608`). */
@@ -226,14 +250,14 @@ function shadowedScene(values, casting) {
   };
 }
 
-/** A WorldEnvironment's sky behind the scene and on its surfaces, both sources left at Background. */
-function environmentSky(spec, lights, camera) {
+/** A WorldEnvironment's sky behind the scene, under its `fog`, and on its surfaces, both sources left at Background. */
+function environmentSky(spec, lights, camera, fog) {
   const baked = bakeSkyRadiance(displayRenderer, skyOfMaterial(spec.sky.material, 'octmap'), {
     lights,
     clock: { time: shaderTime(spec.clock) },
   });
   const background = skyOfMaterial(spec.sky.material, 'background');
-  writeSkyBindings(background, { camera, time: shaderTime(spec.clock), brightness: 1, lights });
+  writeSkyBindings(background, { camera, time: shaderTime(spec.clock), brightness: 1, lights, fog });
   const passes = new SkyResolutionPasses(background);
   passes.draw(displayRenderer, camera, new THREE.Vector2(spec.width, spec.height));
   const sceneSky = {
@@ -313,12 +337,33 @@ function placed(node, { position, rotation, scale }) {
   return node;
 }
 
-/** The transpiled shader of each source, one for each source, so objects of one source share it. */
-function transpiledBySource(spec) {
-  const sources = new Set([spec.source, ...(spec.others ?? []).map(({ source }) => source ?? spec.source)]);
-  const options = { renderingMethod: spec.renderingMethod ?? 'forward_plus' };
-  return new Map([...sources].map((source) => [source, transpileSpatial(source, options)]));
+/** The shader text of an object: its own source, or the one Godot writes for its BaseMaterial3D. */
+function surfaceOf({ source, material }) {
+  if (!material) return { key: source, code: source, parameters: {} };
+  const { code, parameters } = baseMaterialSurface(material.class, material.properties, {});
+  return { key: JSON.stringify(material), code, parameters };
 }
+
+/** The transpiled shader of each object's surface, one per surface, so objects of one surface share it. */
+function transpiledBySurface(objects, renderingMethod) {
+  const transpiled = new Map();
+  for (const object of objects) {
+    const { key, code, parameters } = surfaceOf(object);
+    if (transpiled.has(key)) continue;
+    const spatial = transpileSpatial(code, { renderingMethod });
+    for (const [name, value] of Object.entries(parameters)) spatial.parameters.get(name)?.set(value);
+    transpiled.set(key, spatial);
+  }
+  return transpiled;
+}
+
+/** Each object of the scene, where an object without a surface of its own takes the scene's. */
+const objectsOf = (spec) => [
+  { object: spec.object, source: spec.source, material: spec.material },
+  ...(spec.others ?? []).map((other) =>
+    other.source || other.material ? other : { ...other, source: spec.source, material: spec.material }
+  ),
+];
 
 /** The instance uniforms of `mesh`, a node of `spatial`'s material, with `values` as text. */
 function instanceUniformsOf(mesh, spatial, values = {}) {
@@ -333,9 +378,11 @@ function instanceUniformsOf(mesh, spatial, values = {}) {
 
 /** The pixels of the meshes, `{ error }` for a refused text, or `{ faults }` for a refused program. */
 function drawMesh(spec) {
+  const objects = objectsOf(spec);
+  const renderingMethod = spec.renderingMethod ?? 'forward_plus';
   let transpiled;
   try {
-    transpiled = transpiledBySource(spec);
+    transpiled = transpiledBySurface(objects, renderingMethod);
   } catch (error) {
     return { error: String(error.message ?? error) };
   }
@@ -344,10 +391,9 @@ function drawMesh(spec) {
   const fog = environmentFog(spec.fog);
   const lights = directionalLights(spec.lights);
   const omniAndSpot = positionalLights(spec.lights);
-  const sky = spec.sky ? environmentSky(spec, skyLights(spec.lights), camera) : undefined;
+  const sky = spec.sky ? environmentSky(spec, skyLights(spec.lights), camera, fog) : undefined;
   const drawsDirectionalSoftShadows = hasDirectionalSoftShadowAngle(lights);
   const backBuffers = createBackBuffers();
-  const renderingMethod = spec.renderingMethod ?? 'forward_plus';
   const casting = shadowLights(spec.lights, renderingMethod);
   const values = {
     camera,
@@ -370,10 +416,9 @@ function drawMesh(spec) {
     );
   const primitive = spec.primitive ?? 'triangles';
   const geometry = geometryOf(spec.mesh, primitive);
-  const objects = [{ object: spec.object, source: spec.source }, ...(spec.others ?? [])];
   const instances = [];
-  const meshes = objects.map(({ object, source = spec.source }, order) => {
-    const spatial = transpiled.get(source);
+  const meshes = objects.map(({ object, ...surface }, order) => {
+    const spatial = transpiled.get(surfaceOf(surface).key);
     const { material } = spatial;
     const mesh = placed(drawnObject(geometry, primitive, spatial), object);
     instances.push(instanceUniformsOf(mesh, spatial, object.instance));
@@ -420,12 +465,18 @@ function drawMesh(spec) {
     spatial.material.onTranslatorFault = (fault) => faults.push(fault);
   if (spec.breaksFragment)
     for (const spatial of transpiled.values()) spatial.material.fragmentNode = BROKEN_FRAGMENT();
-  const pixels = framePixels(displayRenderer, scene, camera, {
-    width,
-    height,
-    colorSpace: THREE.SRGBColorSpace,
-    samples: spec.msaa ?? 0,
-  });
+  const pixels = spec.tonemap
+    ? toneMappedPixels(displayRenderer, scene, camera, {
+        width,
+        height,
+        toneMap: environmentToneMapOf(spec.tonemap),
+      })
+    : framePixels(displayRenderer, scene, camera, {
+        width,
+        height,
+        colorSpace: THREE.SRGBColorSpace,
+        samples: spec.msaa ?? 0,
+      });
   for (const spatial of transpiled.values()) spatial.material.dispose();
   // Leaving the scene releases a sun's split shadow and its hold on the atlas (`splitSun.ts`).
   for (const light of casting.values()) light.removeFromParent().dispose();

@@ -1,26 +1,26 @@
 import { QUAD, SIZE } from './meshShapes.mjs';
 
 /** A floor quad facing up, wide enough to hold the caster's shadow under every light. */
-const FLOOR = { position: [0, 0, 0], rotation: [-90, 0, 0], scale: [3, 3, 1] };
+export const FLOOR = { position: [0, 0, 0], rotation: [-90, 0, 0], scale: [3, 3, 1] };
 
 /** A quad facing up above the floor, which every light shadows the floor through. */
-const CASTER = { position: [0, 0.8, 0], rotation: [-90, 0, 0], scale: [0.9, 0.9, 1] };
+export const CASTER = { position: [0, 0.8, 0], rotation: [-90, 0, 0], scale: [0.9, 0.9, 1] };
 
 /** The caster raised, so the shadow of each of its corners falls clear of the corner in the view. */
 const HIGH_CASTER = { ...CASTER, position: [0.3, 1.5, -0.2] };
 
 /** A camera above and in front of the floor, which sees the caster and the shadow beside it. */
-const FLOOR_VIEW = { fov: 60, rotation: [-55, 0, 0], position: [0, 2.6, 2.0] };
+export const FLOOR_VIEW = { fov: 60, rotation: [-55, 0, 0], position: [0, 2.6, 2.0] };
 
 /** A sun high and to one side, so the shadow falls clear of the caster in the view. */
-const sun = (properties = {}) => ({
+export const sun = (properties = {}) => ({
   type: 'DirectionalLight3D',
   rotation: [-60, 35, 0],
   properties: { shadow_enabled: true, ...properties },
 });
 
 /** An omni light above the caster and to one side, in `mode` (`OmniLight3D.ShadowMode`). */
-const omni = (mode) => ({
+export const omni = (mode) => ({
   type: 'OmniLight3D',
   position: [-0.5, 1.9, 0.4],
   rotation: [0, 0, 0],
@@ -28,7 +28,7 @@ const omni = (mode) => ({
 });
 
 /** A spot light above the caster, turned down onto the floor. */
-const SPOT = {
+export const SPOT = {
   type: 'SpotLight3D',
   position: [0.4, 2.2, 0.5],
   rotation: [-80, 15, 0],
@@ -37,7 +37,7 @@ const SPOT = {
 
 /** `OmniLight3D.SHADOW_DUAL_PARABOLOID` and `OmniLight3D.SHADOW_CUBE`. */
 const DUAL_PARABOLOID = 0;
-const CUBE = 1;
+export const CUBE = 1;
 
 /** A lit shader with `modes` whose `fragment()` writes `fragment`, and `vertex()` if given. */
 const litShader = ({ modes = [], vertex, fragment }) => `shader_type spatial;
