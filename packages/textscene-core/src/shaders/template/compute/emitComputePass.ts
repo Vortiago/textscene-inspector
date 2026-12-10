@@ -307,10 +307,7 @@ function pointsOf(place: Node, value: Node): THREE.Mesh<THREE.BufferGeometry, TH
   return points as unknown as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 }
 
-/**
- * The ids of the texel's invocation, rows counted from a target's first, as Godot's image counts them.
- * Its `z` is the `layer` drawn, or 0.
- */
+/** The texel's invocation ids, rows from a target's first as Godot counts them, `z` the layer drawn. */
 function invocationIds(groupSize: readonly [number, number, number], layer?: Node): Map<string, Node> {
   const column = uint(glFragCoord.x);
   const row = uint(glFragCoord.y);

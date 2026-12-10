@@ -66,10 +66,7 @@ function isInvocationVoxel(address: Expression, reading: StoreReading): boolean 
   return id.kind === 'variable' && id.name === 'gl_GlobalInvocationID';
 }
 
-/**
- * `ivec3(texel, z)` at the invocation's texel, through locals and sums with `ivec3(0, 0, z)`. The
- * integration of volumetric_fog_process.glsl:707-727 stores each layer of a column so.
- */
+/** `ivec3(texel, z)` at the invocation's texel, as volumetric_fog_process.glsl:707-727 stores. */
 function isInvocationColumn(address: Expression, reading: StoreReading): boolean {
   if (address.type !== 'ivec3') return false;
   if (address.kind === 'variable') return valueOf(address.name, reading, isInvocationColumn);
@@ -123,10 +120,7 @@ function isInvocationXy(value: Expression, reading: StoreReading): boolean {
   );
 }
 
-/**
- * Whether `name` is a local that a block around the store declares once, to a value `is` keeps, and
- * holds at the store. A `pos` of an inner scope elsewhere, as in volumetric_fog_process.glsl, is another.
- */
+/** Whether `name` is a local of a block around the store, its value one `is` keeps at the store. */
 function valueOf(
   name: string,
   reading: StoreReading,

@@ -79,10 +79,7 @@ export interface ImageTarget {
   readonly layers?: readonly number[];
   /** Whether a draw per layer stores the whole image, the layer drawn giving the invocation's `z`. */
   readonly isEachLayer?: boolean;
-  /**
-   * Whether each invocation stores down its column, so the layer drawn keeps the store whose address
-   * names it, and the invocation's `z` is 0.
-   */
+  /** Whether each invocation stores down its column, the layer drawn keeping the store at its `z`. */
   readonly isLayerOfStore?: boolean;
 }
 
@@ -145,10 +142,7 @@ export function computePasses(template: TemplateStageNode): ComputePass[] {
   return [...fills, ...storingPasses(usedStage, used, groupSize, () => mostStores(source.body)), ...sums];
 }
 
-/**
- * The passes of the stage's images: a fragment per texel when each store is the invocation's own. A
- * scatter draws a pass per store `storeCount` counts, which a direct pass never asks.
- */
+/** The passes of the stage's images: a fragment per texel when each store is the invocation's own. */
 function storingPasses(
   stage: TemplateStageNode,
   main: FunctionNode,

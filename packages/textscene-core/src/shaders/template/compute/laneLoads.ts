@@ -1,4 +1,3 @@
-/** A pass that loads the `r32ui` images a texel pass adds into reads them from that pass's lanes. */
 import { variable } from '../../language/lowering/nodes.js';
 import type { CallNode, Expression } from '../../language/shaderTree.js';
 import { everyExpressionIn, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
