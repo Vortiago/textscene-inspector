@@ -188,7 +188,7 @@ export interface TextRunProps {
   glyphMaterial?: (texture: THREE.Texture) => ReactNode;
   /** The run's place in its mesh, in pixels, written into each vertex (`label_3d.cpp:417-420`). */
   glyphOrigin?: Readonly<THREE.Vector3Like>;
-  /** The size of a pixel the glyph vertices are written in, as Label3D's `pixel_size` (`label_3d.cpp:417-420`). */
+  /** The size of a pixel in the glyph vertices, as Label3D's `pixel_size` (`label_3d.cpp:417-420`). */
   glyphScale?: number;
 }
 

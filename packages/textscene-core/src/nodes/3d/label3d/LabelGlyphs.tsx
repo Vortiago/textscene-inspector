@@ -176,9 +176,7 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
     receiveShadow: shading !== undefined || isOverridden,
   };
 
-  // `label_3d.cpp:401-405`: only an ALPHA_CUT_DISABLED surface is sorted by its
-  // material's render priority, which an override replaces with its own. Any other mode
-  // bakes `priority * pixel_size` into the vertex Z (`:417-420`).
+  // An override's own priority sorts it; any cut but DISABLED shifts the vertex Z (`label_3d.cpp:401-420`).
   const bakesPriority = properties.alpha_cut !== AlphaCutMode.DISABLED;
   const sortsByPriority = !bakesPriority && !isOverridden;
   const surface = (priority: number, laterSurfaces: number) => ({
