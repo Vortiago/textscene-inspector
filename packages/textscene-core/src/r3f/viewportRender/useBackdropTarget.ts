@@ -48,7 +48,7 @@ export function useBackdropTarget(
   );
 }
 
-/** The world draws its background plane in Godot's rows (ADR-0116), and the canvas stores its top row last. */
+/** The world draws its background in Godot's rows (ADR-0116), and the canvas stores its top row last. */
 function readFromTop(target: THREE.WebGLRenderTarget): THREE.WebGLRenderTarget {
   target.texture.repeat.y = -1;
   target.texture.offset.y = 1;
