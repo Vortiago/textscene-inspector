@@ -17,6 +17,7 @@ export const sqrtf = (x: number): number => f(Math.sqrt(x));
  * `Math::sin` of a float: glibc's `sinf`.
  *
  * @canonical A float32 sine or cosine
+ * @perFrame
  */
 export const sinf = (x: number): number => sinReal(f(x));
 
@@ -24,6 +25,7 @@ export const sinf = (x: number): number => sinReal(f(x));
  * `Math::cos` of a float: glibc's `cosf`.
  *
  * @canonical A float32 sine or cosine
+ * @perFrame
  */
 export const cosf = (x: number): number => cosReal(f(x));
 

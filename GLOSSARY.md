@@ -564,6 +564,15 @@ The **Live scene pass** that gives each canvas item its parent item and the **Ca
 A chain starts where the parent is no CanvasItem, at a `top_level` item and below a CanvasLayer. The pass holds no solved Control rect: a caller composes it.
 _Avoid_: folding a chain of ancestors by hand. Reading a CanvasItem field outside `canvasItemFieldsOf`.
 
+**Modulate cull** (`isCanvasItemCulled`, `r3f/canvasItemPass/canvasItemPass.ts`):
+A canvas item whose `modulate` product has an alpha under 0.007 draws nothing, and nor does its subtree, as `_cull_canvas_item` returns before both.
+A light below a culled item still lights: a canvas light is no item of the walk.
+_Avoid_: "invisible item", which is `visible`, a separate test.
+
+**Node2D group** (`Node2DGroup`, `r3f/node2dGroup.ts`):
+The three group of a Node2D. Its matrix is Godot's float `Transform2D` of its parts, so `matrixWorld` turns by Godot's float cosines, animated or not.
+_Avoid_: a bare `<group>` with a Euler `rotation` for a Node2D.
+
 **Sub-order**:
 A key between a canvas item's key and the next one, for a piece the item draws as an internal child item that the scene tree does not list, such as a scrollbar or a toolbar.
 Each piece owns a slot inside its parent's, so a piece can hand out sub-orders of its own.

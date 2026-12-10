@@ -155,10 +155,6 @@ const OFF_TAG_EXEMPTIONS: Readonly<Record<string, string>> = {
     "the translated material of a user's canvas_item shader: memoised on the shader text and the project options, disposed on replacement, with its parameters written to its uniforms",
   'packages/textscene-core/src/r3f/spatialShader/SpatialShaderSlot.tsx':
     "the translated material of a user's spatial shader: memoised on the shader text and the project options, disposed on replacement, with its parameters written to its uniforms",
-  'packages/textscene-core/src/nodes/2d/camera2d/Component.tsx':
-    'spreads the shared Node2D transform bag onto a `<group>`, which has no material slot',
-  'packages/textscene-core/src/nodes/2d/pathfollow2d/Component.tsx':
-    'spreads the sampled curve transform onto a `<group>`, which has no material slot',
   'packages/textscene-core/src/r3f/lighting2d/PointLightQuads.tsx':
     'the light quad: one material per light per parameter set, memoised on every input and disposed on replacement, so a changed input arrives as a new material',
   'packages/textscene-core/src/nodes/3d/csg/CsgPrimitive.tsx':
@@ -167,12 +163,6 @@ const OFF_TAG_EXEMPTIONS: Readonly<Record<string, string>> = {
     'mounts a THREE light helper — an Object3D, added as a child',
   'packages/textscene-core/src/nodes/3d/lights/shared/lightShared.tsx':
     "mounts the light's aim target — an empty Object3D, added as a child",
-  'packages/textscene-core/src/r3f/LiftedAncestors.tsx':
-    "spreads a lifted ancestor's restored transform onto a `<group>`, which has no material slot",
-  'packages/textscene-core/src/r3f/YSortLayerGroup.tsx':
-    "spreads the layer's transform onto a `<group>`, which has no material slot",
-  'packages/textscene-core/src/r3f/components/CanvasItem2D.tsx':
-    "spreads the canvas item's transform onto a `<group>`, which has no material slot",
   'packages/textscene-core/src/r3f/components/CanvasItemGroup.tsx':
     'passes its caller props through to a `<group>`, typed as R3F group props, which carry no material',
   'packages/textscene-core/src/r3f/controls/native/text/TextRunMesh.tsx':
@@ -715,7 +705,7 @@ describe('Material factory conformance', () => {
     expect(TAGS.flatMap(({ tags }) => tags).length).toBeGreaterThanOrEqual(20);
     expect(CONSTRUCTOR_SITES.flatMap(({ lines }) => lines).length).toBeGreaterThanOrEqual(10);
     expect(ASSIGNMENT_SITES.flatMap(({ lines }) => lines).length).toBeGreaterThanOrEqual(4);
-    expect(HOST_TAG_COUNT).toBeGreaterThanOrEqual(270);
+    expect(HOST_TAG_COUNT).toBeGreaterThanOrEqual(260);
     // Only a plain Mesh has a site in the tree. The unit cases above hold up the
     // other classes in the arity table.
     const liveMeshes = new Set(MESH_ARGUMENT_SITES.flatMap(({ mounts }) => mounts.map((m) => m.mesh)));

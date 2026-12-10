@@ -45,12 +45,7 @@ export function CanvasItemProvider({ value, children }: { value: number; childre
   );
 }
 
-/**
- * The item point a group at `position` moves its children to. Only the translation counts:
- * `ControlCanvasWalker`'s pivot pair rotates and scales, and its two positions cancel. A scaled
- * group around a run would misplace its origin. A number sets every component, as three's
- * `setScalar` does.
- */
+/** The item point a group at `position` moves its children to: a group set by `matrix` adds nothing. */
 function useOriginPast(position: GroupProps['position']): Readonly<Vector2> {
   const origin = useCanvasItemOrigin();
   const [dx, dy] = translationOf(position);

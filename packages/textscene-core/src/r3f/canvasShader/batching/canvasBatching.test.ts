@@ -6,9 +6,12 @@ import { quadBatchGeometry } from '../../../shaders/canvas/canvasRect';
 import { batchRecordsOf, WHITE } from '../../../shaders/canvas/canvasInstance';
 import { createCanvasFrameSteps, runCanvasFrame } from '../../world2D/canvasFrameSequence';
 import { joinBatches } from './canvasBatching';
+import { cpuOnlyRenderer } from '../../frameProfile/frameProfile.testkit';
 import type { BatchMember } from './batchMember';
 import { drawableLocalBox, type Drawable } from '../../../shaders/pipeline/drawable';
 import { DEFAULT_CANVAS_SHADER } from '../../../godot/rendering/defaultCanvasShader';
+
+const RENDERER = cpuOnlyRenderer();
 
 const sprite = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 const NO_MATERIAL = {};
@@ -38,7 +41,7 @@ function fakeRenderer() {
   /** One canvas frame: `inner` draws, then the frame draws `objects`. */
   const render = (objects: THREE.Mesh[], inner = () => {}) => {
     let listed: Item[] = [];
-    runCanvasFrame(createCanvasFrameSteps(), new THREE.Scene(), () => {
+    runCanvasFrame(RENDERER, createCanvasFrameSteps(), new THREE.Scene(), () => {
       inner();
       listed = draw(objects);
     });
@@ -143,7 +146,7 @@ describe('joinBatches', () => {
     render(objects);
 
     const [batch] = render(objects, () =>
-      runCanvasFrame(createCanvasFrameSteps(), new THREE.Scene(), () => {})
+      runCanvasFrame(RENDERER, createCanvasFrameSteps(), new THREE.Scene(), () => {})
     );
 
     expect(marksOf(batch!.geometry)).toEqual([1, 2]);
