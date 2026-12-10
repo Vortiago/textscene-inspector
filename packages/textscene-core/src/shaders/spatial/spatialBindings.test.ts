@@ -14,7 +14,7 @@ import {
   type DirectionalShadowAtlasTextures,
 } from './directionalLights.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
-import { comparedTextureOf, UNBOUND_DEPTH } from '../language/comparedTextures.js';
+import { comparedTextureOf } from '../language/comparedTextures.js';
 import type { ShadowCast } from '../pipeline/shadowCasters.js';
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
 
@@ -538,7 +538,9 @@ describe('the directional shadow atlas', () => {
 
   it('gives the compared reads a depth of one texel while no light has a shadow (edge case)', () => {
     const { spatial } = written({ source: LIT });
-    expect(comparedTextureOf(spatial.textures.get('directional_shadow_atlas')!).value).toBe(UNBOUND_DEPTH);
+    const depth = comparedTextureOf(spatial.textures.get('directional_shadow_atlas')!)
+      .value as THREE.DepthTexture;
+    expect([depth.isDepthTexture, depth.image.width, depth.image.height]).toEqual([true, 1, 1]);
   });
 });
 

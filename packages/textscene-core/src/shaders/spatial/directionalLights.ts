@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
 import type { Binding } from '../uniforms/bindingTable.js';
-import { comparedTextureOf, UNBOUND_DEPTH } from '../language/comparedTextures.js';
+import { bindComparedDepth } from '../language/comparedTextures.js';
 import type { SpatialFrame } from './spatialBindings.js';
 import {
   DIRECTIONAL_SHADOW_SIZE_DEFAULT,
@@ -324,6 +324,6 @@ export function bindDirectionalShadowAtlas(
 ): void {
   const node = textures.get(DIRECTIONAL_SHADOW_ATLAS);
   if (!node) return;
-  comparedTextureOf(node).value = atlas?.depth ?? UNBOUND_DEPTH;
+  bindComparedDepth(node, atlas?.depth);
   bindShadowAtlasColour(node, atlas?.colour);
 }

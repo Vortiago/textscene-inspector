@@ -28,6 +28,19 @@ describe('comparedTextureOf', () => {
     expect(glsl).toMatch(/textureLod\( \w+, vec3\( .+, 0\.5 \), 0\.0 \)/);
   });
 
+  it("keeps two textures' compared reads as two samplers while neither has a depth bound", () => {
+    const reads = [1, 2].map(() => {
+      const template = texture(new DataTexture(new Uint8Array(4), 1, 1)) as unknown as TextureNode;
+      return comparedTextureOf(template)
+        .sample(vec2(0.25, 0.75))
+        .compare(float(0.5) as never);
+    });
+
+    const glsl = generatedFragmentShader(vec4(reads[0]!.add(reads[1]!) as never) as unknown as Node);
+
+    expect(glsl.match(/uniform sampler2DShadow/g)).toHaveLength(2);
+  });
+
   it('reads at the UV the shader gives, with no texture matrix three updates each draw', () => {
     const template = texture(new DataTexture(new Uint8Array(4), 1, 1)) as unknown as TextureNode;
 

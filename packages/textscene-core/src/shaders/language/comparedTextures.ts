@@ -6,19 +6,21 @@ import { perObject } from '@textscene/utils/perObject';
 import { ShaderUvTextureNode } from '../uniforms/shaderUvTexture.js';
 
 /** WebGL reads a depth compared or raw, never both (ES 3.0 §3.8.13). */
-const twinOf = perObject((_node: TextureNode): TextureNode => {
-  const twin = nodeObject(new ComparedTextureNode(UNBOUND_DEPTH)) as unknown as TextureNode;
+const twinOf = perObject((node: TextureNode): TextureNode => {
+  const twin = nodeObject(new ComparedTextureNode(unboundDepthOf(node))) as unknown as TextureNode;
   readAsStored(twin);
   return twin;
 });
 
-/** A compared read samples this while no depth is bound, as a `sampler2DShadow` needs one. */
-export const UNBOUND_DEPTH: THREE.DepthTexture = (() => {
+const unboundDepthOf = perObject((_node: TextureNode) => unboundDepth());
+
+// One per read: three merges uniforms of one texture (r187 `TextureNode.js:251`), changing the program.
+function unboundDepth(): THREE.DepthTexture {
   const depth = new THREE.DepthTexture(1, 1);
   depth.compareFunction = THREE.LessEqualCompare;
   depth.needsUpdate = true;
   return depth;
-})();
+}
 
 type Snippet = string | null | undefined;
 
@@ -55,4 +57,12 @@ class ComparedTextureNode extends ShaderUvTextureNode {
  */
 export function comparedTextureOf(node: TextureNode): TextureNode {
   return twinOf(node);
+}
+
+/**
+ * Gives `node`'s compared reads `depth`, or their own one-texel depth while there is none.
+ * @perFrame
+ */
+export function bindComparedDepth(node: TextureNode, depth: THREE.DepthTexture | undefined): void {
+  twinOf(node).value = depth ?? unboundDepthOf(node);
 }
