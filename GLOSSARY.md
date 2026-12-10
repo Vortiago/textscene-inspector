@@ -604,7 +604,7 @@ The render target a 2D canvas draws into, the root's or a SubViewport's. It is y
 _Avoid_: "MSAA frame".
 
 **Canvas SDF** (`CanvasSdf`, `shaders/canvas/canvasSdf.ts`; `TemplateSdf`, `r3f/lighting2d/templateSdf.ts`):
-The signed distance from each texel of a viewport's SDF rect to the nearest LightOccluder2D with `sdf_collision`, which `texture_sdf` reads. A render draws it while a shown item's shader calls `texture_sdf`, and only when the occluders, their places, the view size or the SDF settings change (ADR-0116). Without it, a read gets 0.
+The signed distance from each texel of a viewport's SDF rect to the nearest LightOccluder2D or tile occluder with `sdf_collision`, which `texture_sdf` reads. A render draws it while a shown item's shader calls `texture_sdf`, and only when the occluders, their places, the view size or the SDF settings change (ADR-0116). Without it, a read gets 0.
 _Avoid_: "distance field", "occluder SDF".
 
 **Group window** (`r3f/canvasGroup/canvasGroupPass.ts`):

@@ -4,7 +4,7 @@
 
 ## Context
 
-A canvas shader reads the canvas SDF with `texture_sdf`, `texture_sdf_normal`, `sdf_to_screen_uv` and `screen_uv_to_sdf`. Godot draws the SDF of a viewport in `render_sdf` and `render_target_sdf_process` (`renderer_canvas_render_rd.cpp:1212-1274`, `texture_storage.cpp:4272-4345`): it writes each LightOccluder2D with `sdf_collision` into an R8 target over the SDF rect, runs a jump flood over an `rg16i` target, and stores the distance into an `r16_snorm` target. It draws the SDF when the frame before drew an item whose shader sets `uses_sdf` (`renderer_viewport.cpp:397-435`, `:689-690`). With no SDF, the template reads a 4x4 zero texture.
+A canvas shader reads the canvas SDF with `texture_sdf`, `texture_sdf_normal`, `sdf_to_screen_uv` and `screen_uv_to_sdf`. Godot draws the SDF of a viewport in `render_sdf` and `render_target_sdf_process` (`renderer_canvas_render_rd.cpp:1212-1274`, `texture_storage.cpp:4272-4345`): it writes each occluder with `sdf_collision`, a LightOccluder2D or a tile's, into an R8 target over the SDF rect, runs a jump flood over an `rg16i` target, and stores the distance into an `r16_snorm` target. It draws the SDF when the frame before drew an item whose shader sets `uses_sdf` (`renderer_viewport.cpp:397-435`, `:689-690`). With no SDF, the template reads a 4x4 zero texture.
 
 WebGL 2 renders into neither `rg16i` from three's `IntType` nor any `snorm` format.
 
@@ -25,10 +25,10 @@ WebGL 2 renders into neither `rg16i` from three's `IntType` nor any `snorm` form
 - The SDF that items read is `R16F`, with each value rounded to `r16_snorm` steps by the store. Reason: WebGL 2 renders into no `snorm` target. Cost: none in the e2e scenes, which stay within 1/255.
 - The SDF draws in the frame of its readers, not after the frame that drew them. Reason: the previewer draws a still frame on demand, so the frame after may never come. Cost: none. Godot's first frame reads the zero texture, which the previewer never shows.
 - A still frame draws no SDF. Godot draws it every frame a reader shows. The pixels are the same.
+- A TileMapLayer publishes its tile occluders as one caster for each occlusion layer, cull mode and closure, in the layer's frame. Godot makes one occluder for each polygon of each cell (`tile_map_layer.cpp:666-684`). Reason: a large layer then adds a few casters to walk each frame, not thousands. Cost: none. The pixels are the same.
 - Every occluder draws, with no cull against the SDF rect. A draw outside the rect writes nothing.
 
 ## Consequences
 
 - The `2D SDF` step of the frame profile counts the draws. A still frame of `unit-canvas-sdf.tscn` runs it 0 times, and a pan once a frame.
-- Tile occluders write no SDF. #2416 owns them.
 - GPUParticles2D does not collide with the SDF. #1163 owns it.

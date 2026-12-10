@@ -9,7 +9,7 @@ const vector2s = (points) => points.map(([x, y]) => ({ x, y }));
 export function drawSdf(gl, { occluders = [], sdf = DEFAULT_SDF, width, height }, onScreenOf) {
   const shapes = occluders
     .filter(({ sdfCollision = true }) => sdfCollision)
-    .map((occluder) => ({ shape: sdfShape(vector2s(occluder.polygon), occluder.closed ?? true), occluder }))
+    .map((occluder) => ({ shape: sdfShape([vector2s(occluder.polygon)], occluder.closed ?? true), occluder }))
     .filter(({ shape }) => shape);
   const canvasSdf = new CanvasSdf();
   const drawn = shapes.map(({ shape, occluder }) => ({ shape, onScreen: onScreenOf(occluder) }));

@@ -26,7 +26,7 @@ function casterAt(x: number, isCollider = true): ShadowCaster {
     cullMode: 0,
     occluderLightMask: 1,
     object,
-    sdf: isCollider ? sdfShape(SQUARE, true) : null,
+    sdf: isCollider ? sdfShape([SQUARE], true) : null,
   };
 }
 

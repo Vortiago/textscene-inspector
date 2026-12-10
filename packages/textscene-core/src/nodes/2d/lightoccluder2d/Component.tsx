@@ -80,7 +80,7 @@ export function LightOccluder2D({ node, children }: NodeComponentProps) {
 /** The SDF shape of `occluder`, freed when it changes, or null for none. */
 function useSdfShape(occluder: OccluderPolygon2DData | null): SdfShape | null {
   const shape = useMemo(
-    () => (occluder ? sdfShape(vector2Elements(occluder.polygon), occluder.isClosed) : null),
+    () => (occluder ? sdfShape([vector2Elements(occluder.polygon)], occluder.isClosed) : null),
     [occluder]
   );
   useDisposeOnRelease(shape?.geometry);
