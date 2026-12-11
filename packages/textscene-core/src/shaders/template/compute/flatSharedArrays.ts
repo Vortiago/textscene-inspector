@@ -3,6 +3,7 @@ import type { Expression } from '../../language/shaderTree.js';
 import { everyExpressionIn, withExpressionsMapped } from '../../language/treeWalk.js';
 import type { GlobalNode, TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { asInt, scalar } from './computeCalls.js';
+import { baseTypeOf } from '../glslTypes.js';
 
 /** A shared array of arrays: its name, its element type and its sizes, outermost first. */
 interface NestedArray {
@@ -22,7 +23,7 @@ function nestedArraysOf(part: TemplateDeclaration): NestedArray[] {
   if (part.kind !== 'global' || !part.qualifiers.words.includes('shared')) return [];
   const inner = [...part.type.matchAll(/\[(\d+)\]/g)].map((match) => Number(match[1]));
   if (inner.length === 0) return [];
-  const elementType = part.type.replace(/\[.*$/, '');
+  const elementType = baseTypeOf(part.type);
   return part.declarators.map(({ name, arraySize }) => ({
     name,
     elementType,

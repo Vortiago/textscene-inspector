@@ -169,13 +169,20 @@ function replacing(
   return items.map((item) => ({ ...item, replaces }));
 }
 
+/** The unfinished `res://` path after the last quote of `textBeforeCursor`, from its first `res://`. */
+function resPathPrefixAt(textBeforeCursor: string): string | undefined {
+  const afterQuote = textBeforeCursor.slice(textBeforeCursor.lastIndexOf('"') + 1);
+  const start = afterQuote.indexOf('res://');
+  return start < 0 ? undefined : afterQuote.slice(start);
+}
+
 /** The project paths that start with the `res://` text the cursor ends, or none. */
 async function resPathItemsAt(
   textBeforeCursor: string,
   position: Position,
   context: CompletionContext | undefined
 ): Promise<readonly CompletionItem[]> {
-  const prefix = /res:\/\/[^"]*$/.exec(textBeforeCursor)?.[0];
+  const prefix = resPathPrefixAt(textBeforeCursor);
   if (!context?.listPaths || prefix === undefined) return [];
   return replacing(await pathItems(context.listPaths, prefix), position, position.character - prefix.length);
 }

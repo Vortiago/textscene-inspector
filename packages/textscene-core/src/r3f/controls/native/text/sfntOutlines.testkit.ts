@@ -7,6 +7,7 @@
  * It also reads the font fixtures of `scenes/fixtures/fonts/`, and the contours of a character.
  */
 
+import { maxOf, minOf } from '../../../../godot/math/extremes.js';
 import { join } from 'node:path';
 import { fileBytes } from '@textscene/dev-kit';
 import type { FontFileResource, FontResource } from '../../../../resources/fonts/font/types';
@@ -166,11 +167,7 @@ function simpleGlyphBytes(contours: readonly (readonly TestPoint[])[]): ByteWrit
   const out = new ByteWriter().u16(contours.length);
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
-  out
-    .u16(Math.min(...xs))
-    .u16(Math.min(...ys))
-    .u16(Math.max(...xs))
-    .u16(Math.max(...ys));
+  out.u16(minOf(xs)).u16(minOf(ys)).u16(maxOf(xs)).u16(maxOf(ys));
   let end = -1;
   for (const contour of contours) out.u16((end += contour.length));
   out.u16(0); // instructionLength

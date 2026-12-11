@@ -95,6 +95,7 @@ export function jsxTags(source: string, opener: RegExp): JsxTag[] {
   for (let i = 0; i < lines.length; i++) {
     if (isCommentLine(lines[i]!)) continue;
     // Suffix-only strip, so a match index still addresses the raw line below.
+    // eslint-disable-next-line no-restricted-syntax -- one line holds no newline, so `.*$` matches once
     const code = lines[i]!.replace(/\/\/.*$/, '');
     scan.lastIndex = 0;
     for (let match = scan.exec(code); match; match = scan.exec(code)) {
@@ -176,6 +177,7 @@ export function callSites(source: string, opener: RegExp): CallSite[] {
   for (let i = 0; i < lines.length; i++) {
     if (isCommentLine(lines[i]!)) continue;
     // Suffix-only strip, so a match index still addresses the raw line below.
+    // eslint-disable-next-line no-restricted-syntax -- one line holds no newline, so `.*$` matches once
     const code = lines[i]!.replace(/\/\/.*$/, '');
     scan.lastIndex = 0;
     for (let match = scan.exec(code); match; match = scan.exec(code)) {
@@ -203,6 +205,7 @@ export function offendingLines(source: string, pattern: RegExp, marker?: string)
   const offenders: number[] = [];
   for (let i = 0; i < lines.length; i++) {
     if (isCommentLine(lines[i]!)) continue;
+    // eslint-disable-next-line no-restricted-syntax -- one line holds no newline, so `.*$` matches once
     if (!pattern.test(lines[i]!.replace(/\/\/.*$/, ''))) continue;
     // Consulted only for a line that already matched: an exemption only suppresses.
     if (marker !== undefined && hasExemptionAbove(lines, i, marker)) continue;

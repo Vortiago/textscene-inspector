@@ -17,6 +17,7 @@ import type {
   Statement,
 } from '../../language/shaderTree.js';
 import { constructed, glslCall, imageOf, isStore, lane, scalar } from './computeCalls.js';
+import { maxOf } from '../../../godot/math/extremes.js';
 
 /** The variable a scatter pass's `main` leaves the clip position of its point in. */
 export const COMPUTE_PLACE = 'compute_place';
@@ -45,7 +46,7 @@ function mostStoresOf(statement: Statement): number {
   if (statement.kind !== 'control flow') return 0;
   switch (statement.flow) {
     case 'FLOW_OP_IF':
-      return Math.max(0, ...statement.blocks.map(mostStores));
+      return Math.max(0, maxOf(statement.blocks.map(mostStores)));
     case 'FLOW_OP_SWITCH':
       return mostStoresOfSwitch(statement);
     case 'FLOW_OP_FOR':
@@ -73,7 +74,7 @@ function mostStoresOfSwitch(statement: ControlFlowNode): number {
     }
     return sum;
   });
-  return Math.max(0, ...runs);
+  return Math.max(0, maxOf(runs));
 }
 
 const endsWithBreak = (body: BlockNode): boolean =>

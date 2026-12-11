@@ -60,6 +60,7 @@ import {
   withSharedReads,
   type SharedArray,
 } from './sharedArrays.js';
+import { maxOf } from '../../../godot/math/extremes.js';
 
 /** A fragment per image texel or shared array entry, or a point per invocation's `ordinal`th store. */
 export type ComputeTarget =
@@ -231,7 +232,7 @@ function groupTilePasses(
     return { target, stage: withMain(tiledStage, drawn), groupSize };
   });
   // A phase's stores read the tiles of the phases before it, so they draw before its own fills.
-  const phases = Math.max(...storing.map(({ phase }) => phase)) + 1;
+  const phases = maxOf(storing.map(({ phase }) => phase)) + 1;
   return Array.from({ length: phases }, (_, phase) => [
     ...storing
       .filter((stores) => stores.phase === phase)

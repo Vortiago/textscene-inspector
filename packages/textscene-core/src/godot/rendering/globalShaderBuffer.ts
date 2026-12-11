@@ -62,7 +62,7 @@ export const GLOBAL_TEXTURE_KINDS = {
 /** `RS::GLOBAL_VAR_TYPE_SAMPLER2D` and the types past it take a texture, not slots of the buffer. */
 export const isTextureParameterType = (
   type: GlobalShaderParameterType
-): type is keyof typeof GLOBAL_TEXTURE_KINDS => type in GLOBAL_TEXTURE_KINDS;
+): type is keyof typeof GLOBAL_TEXTURE_KINDS => Object.hasOwn(GLOBAL_TEXTURE_KINDS, type);
 
 /** A global shader parameter as a project declares it. A sampler's value is the path of its texture. */
 export interface GlobalShaderParameter {

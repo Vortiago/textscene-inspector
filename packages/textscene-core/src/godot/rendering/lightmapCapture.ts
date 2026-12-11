@@ -3,6 +3,7 @@ import type { BasisComponents } from '../math/basis.js';
 import { basisRotateSh } from '../math/basisRotateSh.js';
 import { floatOfWord } from '../math/floatBits.js';
 import type { Vector3 } from '../math/vector.js';
+import { maxOf } from '../math/extremes.js';
 
 /** Nine RGBA spherical harmonics coefficients, as `LightmapCaptureData` holds them. */
 export const SH_FLOATS = 36;
@@ -139,7 +140,7 @@ function boundsBlend({ position, size }: Aabb, point: Vector3): number {
     ((point.y - position.y) / size.y) * 2 - 1,
     ((point.z - position.z) / size.z) * 2 - 1,
   ];
-  const edge = Math.max(...inner.map(Math.abs));
+  const edge = maxOf(inner.map(Math.abs));
   const rounded = Math.hypot(...inner) + (edge - Math.hypot(...inner)) * edge;
   return Math.max(0, 1 - rounded * rounded);
 }

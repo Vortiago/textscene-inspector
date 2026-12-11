@@ -8,6 +8,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
+import { minOf } from '../../../../../godot/math/extremes.js';
 import {
   type ContextReader,
   contextReaderOf,
@@ -132,8 +133,7 @@ function replaceGlyphs(
     return;
   }
   const { clusters, codePoints } = buffer;
-  if (clusters)
-    clusters.fill(Math.min(...clusters.slice(at, positions.at(-1)! + 1)), at, positions.at(-1)! + 1);
+  if (clusters) clusters.fill(minOf(clusters.slice(at, positions.at(-1)! + 1)), at, positions.at(-1)! + 1);
   for (let k = positions.length - 1; k >= 1; k--) {
     buffer.glyphs.splice(positions[k]!, 1);
     clusters?.splice(positions[k]!, 1);

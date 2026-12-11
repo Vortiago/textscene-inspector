@@ -5,6 +5,7 @@
  * accepts.
  */
 
+import { rstrip } from '../godot/string/rstrip.js';
 import { PROJECT_FILE_NAME } from '../godot/project/project.js';
 import {
   getBaseDir,
@@ -22,19 +23,9 @@ export function extResourcePathIn(file: string | undefined, path: string): strin
   return simplifyPath(pathJoin(getBaseDir(file), path));
 }
 
-/**
- * `path` without its trailing slashes. A loop, not `/\/+$/`: that regex backtracks quadratically on a
- * path with many slashes that do not end it, and a host hands this any path it is given.
- */
-function withoutTrailingSlashes(path: string): string {
-  let end = path.length;
-  while (end > 0 && path[end - 1] === '/') end--;
-  return path.slice(0, end);
-}
-
 /** `path` with forward slashes and no trailing one, unless it is a filesystem root such as `/` or `c:/`. */
 export function forwardSlashes(path: string): string {
-  const trimmed = withoutTrailingSlashes(path.replace(/\\/g, '/'));
+  const trimmed = rstrip(path.replace(/\\/g, '/'), '/');
   return trimmed === '' || /^[A-Za-z]:$/.test(trimmed) ? `${trimmed}/` : trimmed;
 }
 

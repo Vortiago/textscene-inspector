@@ -186,6 +186,31 @@ const NODE_UPDATE_PER_DRAW = {
     'Update the node once a frame with NodeUpdateType.FRAME, or add `// eslint-disable-next-line no-restricted-syntax -- <what changes between draws>`.',
 };
 
+/** `Math.max(...x)` and `Math.min(...x)` throw RangeError past about 10^5 elements. */
+const MATH_EXTENT_SPREAD = {
+  selector: "CallExpression[callee.object.name='Math'][callee.property.name=/^(max|min)$/] > SpreadElement",
+  message:
+    'Use maxOf or minOf (godot/math/extremes.ts), or an index loop: spread arguments throw RangeError past about 10^5 elements. Or add `// eslint-disable-next-line no-restricted-syntax -- <the bound on the length>`.',
+};
+
+/** An unanchored run before `$` is quadratic. Exempt: `.*$` with `m`. Missed: a `^` pattern with a `|`. */
+const TRAILING_RUN_REGEX = {
+  selector:
+    'Literal[regex.pattern=/(?:[+*]|\\}|\\))\\$$/]:not([regex.pattern=/^\\^/]):not([regex.pattern=/\\.\\*\\$$/][regex.flags=/m/])',
+  message:
+    'Trim from the end with rstrip (godot/string/rstrip.ts) or a loop: a trailing-run regex backtracks quadratically. Or add `// eslint-disable-next-line no-restricted-syntax -- <the bound on the input>`.',
+};
+
+/** `key in TABLE` matches the prototype keys of a user-text key, such as "constructor" or "toString". */
+const IN_UPPER_CASE_TABLE = {
+  selector: "BinaryExpression[operator='in'][left.type!='Literal'][right.name=/^[A-Z][A-Z0-9_]+$/]",
+  message:
+    'Use Object.hasOwn(TABLE, key): `in` also matches the prototype keys of an object. Or add `// eslint-disable-next-line no-restricted-syntax -- <why the key is never user text>`.',
+};
+
+/** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
+const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE];
+
 /**
  * A core test asserts a tier through `toBeAtTier`, `toBeAllAtTier` or a helper that records it.
  * `expect(d.severity)` records nothing, so the setup file's title check cannot see the test.
@@ -415,7 +440,7 @@ export default [
     files: ['packages/textscene-core/src/**/*.{ts,tsx}'],
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
     rules: {
-      'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD],
+      'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, ...SOURCE_GUARDS],
     },
   },
   {
@@ -430,7 +455,16 @@ export default [
         THREE_TEXTURE_HELPER,
         THREE_DEPRECATED_SOURCE,
         GL_BINDING_QUERY,
+        ...SOURCE_GUARDS,
       ],
+    },
+  },
+  // The apps repeat the source guards: no block above covers them.
+  {
+    files: ['apps/*/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx'],
+    rules: {
+      'no-restricted-syntax': ['error', ...SOURCE_GUARDS],
     },
   },
 
@@ -492,7 +526,7 @@ export default [
       'packages/textscene-core/src/linter/ruleArms.ts',
     ],
     rules: {
-      // Repeats the block above's selectors: for these files, this block's options replace its.
+      // Repeats the guards above: for these files, this block's options replace the block above's.
       'no-restricted-syntax': [
         'error',
         REGISTER_ALL_SPREAD,
@@ -501,6 +535,7 @@ export default [
         THREE_TEXTURE_HELPER,
         THREE_DEPRECATED_SOURCE,
         GL_BINDING_QUERY,
+        ...SOURCE_GUARDS,
         {
           selector:
             "ObjectExpression:has(> Property[key.name='ruleName']):not(:has(> Property[key.name='grounding']))",

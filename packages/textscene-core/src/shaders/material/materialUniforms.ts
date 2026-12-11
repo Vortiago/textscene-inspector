@@ -21,7 +21,9 @@ const HEIGHTMAP_FILTERS: Readonly<Record<Filter, Filter>> = {
 
 /** A filter's sampler hint, or nothing for a value past the enum. */
 const filterHint = (filter: Filter | undefined) =>
-  filter === undefined || !(filter in TEXTURE_FILTER_WORDS) ? '' : `filter_${TEXTURE_FILTER_WORDS[filter]}`;
+  filter === undefined || !Object.hasOwn(TEXTURE_FILTER_WORDS, filter)
+    ? ''
+    : `filter_${TEXTURE_FILTER_WORDS[filter]}`;
 
 const ROUGHNESS_HINTS: Readonly<Record<EnumValue<typeof TextureChannel>, string>> = {
   [TextureChannel.TEXTURE_CHANNEL_RED]: 'hint_roughness_r',

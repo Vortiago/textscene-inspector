@@ -1,4 +1,5 @@
 import { doubleToInt64 } from '../variant/cInteger.js';
+import { rstrip } from './rstrip.js';
 
 /** The decimals `String::num` writes by default (`core/string/ustring.cpp:1419`). */
 const DEFAULT_DECIMALS = 14;
@@ -51,7 +52,7 @@ function numRealWith(value: number, trailing: boolean, log10: (magnitude: number
 /** Trailing zeros go, but one zero stays after the point (`ustring.cpp:1470-1494`). */
 function trimZeros(text: string): string {
   if (!text.includes('.')) return text;
-  const trimmed = text.replace(/0+$/, '');
+  const trimmed = rstrip(text, '0');
   return trimmed.endsWith('.') ? `${trimmed}0` : trimmed;
 }
 

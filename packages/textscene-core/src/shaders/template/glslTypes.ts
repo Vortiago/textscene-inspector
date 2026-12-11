@@ -150,7 +150,13 @@ export function arrayOf(type: string, sizes: readonly number[]): SizedType {
  */
 export function elementOf(type: string): SizedType {
   const sizes = [...type.matchAll(/\[(\d+)\]/g)].map((match) => Number(match[1]));
-  return arrayOf(type.replace(/\[.*$/, ''), sizes);
+  return arrayOf(baseTypeOf(type), sizes);
+}
+
+/** `vec4[5][2]` without its sizes: `vec4`. */
+export function baseTypeOf(type: string): string {
+  const bracket = type.indexOf('[');
+  return bracket < 0 ? type : type.slice(0, bracket);
 }
 
 /** GLSL's `length()` of a vector or a matrix, its components or its columns: 0 for another type. */

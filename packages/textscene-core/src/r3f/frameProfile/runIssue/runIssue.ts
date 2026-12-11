@@ -3,6 +3,7 @@ import type { RecordedDevice } from '../recordedDevice.js';
 import { formatCount, formatGpuMs, formatMs, PENDING } from '../formatTimes.js';
 import type { FunctionProfile } from '../functionTimes/sampleFunctions.js';
 import type { Run } from './recordRun.js';
+import { maxOf } from '../../../godot/math/extremes.js';
 
 const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/new';
 
@@ -19,7 +20,7 @@ export function runIssueUrl({ views, functions }: Run): string {
     issueUrl(title, `${viewsSection(views, drawsShown)}\n${functionsSection(functions, functionsShown)}`);
   // The functions fill the room the views leave without draws, and the draws fill the rest.
   const functionsShown = mostThatFit((shown) => urlShowing(0, shown), FUNCTIONS_SHOWN);
-  const mostDraws = Math.max(...views.map((view) => view.draws?.length ?? 0));
+  const mostDraws = maxOf(views.map((view) => view.draws?.length ?? 0));
   const drawsShown = mostThatFit((shown) => urlShowing(shown, functionsShown), mostDraws);
   const url = urlShowing(drawsShown, functionsShown);
   if (url.length > MAX_ISSUE_URL_LENGTH) {

@@ -49,7 +49,7 @@ async function blockInflater(mode: number): Promise<BlockInflater> {
   // Godot cannot compress with brotli (`compression.cpp:52-53`), so no file it saves holds it.
   if (mode === CompressionMode.Brotli)
     throw new Error('expected a compression mode Godot writes, got brotli');
-  if (!(mode in COMPRESSION_MODE_NAMES))
+  if (!Object.hasOwn(COMPRESSION_MODE_NAMES, mode))
     throw new Error(`expected a compression mode from 0 to ${CompressionMode.Brotli}, got ${mode}`);
   const decoders = await blockDecoders(mode);
   return (block, size) => exactly(size, decompress(block, BigInt(size), mode, decoders));

@@ -51,7 +51,7 @@ function readLines(path: string, read: ReadTemplateFile): string[] {
       line: 1,
       column: 1,
     });
-  return text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  return text === '' ? [] : text.split(/(?<=\n)/);
 }
 
 function includeFile(path: string, state: SplitState): void {

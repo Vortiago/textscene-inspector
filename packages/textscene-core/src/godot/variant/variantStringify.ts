@@ -1,3 +1,4 @@
+import { rstrip } from '../string/rstrip.js';
 import { VARIANT_TYPE } from './variantType.js';
 import { cEscape } from './varToStr.js';
 import { componentsOf, packedElements, type VariantValue } from './variantValue.js';
@@ -23,7 +24,7 @@ function printFixed(value: number, decimals: number): string {
 
 /** Trailing zeros after the point go, except the one right after it (`ustring.cpp:1468-1495`). */
 function stripTrailingZeros(text: string): string {
-  return text.includes('.') ? text.replace(/0+$/, '').replace(/\.$/, '.0') : text;
+  return text.includes('.') ? rstrip(text, '0').replace(/\.$/, '.0') : text;
 }
 
 /** `String::num` (`ustring.cpp:1405-1498`). */

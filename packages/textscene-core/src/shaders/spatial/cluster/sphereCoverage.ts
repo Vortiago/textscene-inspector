@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TileCoverage, TiledView } from './tileColumns.js';
+import { maxOf } from '../../../godot/math/extremes.js';
 
 /** Per tile: the axis and half angle of the cone round its corner rays, or its rectangle when orthogonal. */
 const COLUMN_WORDS = 4;
@@ -28,7 +29,7 @@ export function sphereColumns(view: TiledView): Float64Array {
       axis.set(0, 0, 0);
       for (const corner of four) axis.add(corner);
       axis.normalize();
-      const spread = Math.max(...four.map((corner) => axis.angleTo(corner)));
+      const spread = maxOf(four.map((corner) => axis.angleTo(corner)));
       columns.set([axis.x, axis.y, axis.z, spread], word);
     }
   return columns;

@@ -156,7 +156,8 @@ const PROJECTED: Readonly<Record<string, string>> = {
 };
 
 /** The texture functions the transpiler builds: a sampling call, a projected one or a query. */
-export const isTextureFunction = (name: string) => name in CALLS || name in PROJECTED || name in QUERIES;
+export const isTextureFunction = (name: string) =>
+  Object.hasOwn(CALLS, name) || Object.hasOwn(PROJECTED, name) || Object.hasOwn(QUERIES, name);
 
 /** A sampler array element at a computed index: the element nodes, and the index that picks one. */
 export class SamplerChoice {

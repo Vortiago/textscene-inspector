@@ -201,7 +201,7 @@ function expand(declaration: string): InstructionRow[] {
       variants.push(
         words.map((word) => (word.startsWith('g') && !word.startsWith('gen') ? prefix + word.slice(1) : word))
       );
-  else if (words.some((word) => word in GEN))
+  else if (words.some((word) => Object.hasOwn(GEN, word)))
     for (const lanes of LANES) variants.push(words.map((word) => GEN[word]?.(lanes) ?? word));
   else variants.push(words);
   return variants.map(([type, ...types]) => ({

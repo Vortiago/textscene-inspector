@@ -13,6 +13,6 @@ const BLEND_WORDS: Readonly<Record<string, EnumValue<typeof BlendMode>>> = Objec
 export function canvasBlendState(tree: ShaderNode): MaterialBlendState {
   // Godot's default attachment, which blends nothing (`material_storage.cpp:710`).
   if (tree.renderModes.some(({ name }) => name === 'blend_disabled')) return { blending: THREE.NoBlending };
-  const named = tree.renderModes.find(({ name }) => name in BLEND_WORDS);
+  const named = tree.renderModes.find(({ name }) => Object.hasOwn(BLEND_WORDS, name));
   return godotBlendState(named ? BLEND_WORDS[named.name]! : BlendMode.MIX);
 }

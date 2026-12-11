@@ -1,3 +1,5 @@
+import { rstrip } from '../string/rstrip.js';
+
 interface GltfTextureInfoJson {
   readonly index?: number;
   readonly scale?: number;
@@ -85,7 +87,7 @@ function floatText(value: number): string {
 
 function withoutTrailingZeros(text: string): string {
   const [mantissa = '', exponent] = text.split('e');
-  const trimmed = mantissa.includes('.') ? mantissa.replace(/\.?0+$/, '') : mantissa;
+  const trimmed = mantissa.includes('.') ? rstrip(rstrip(mantissa, '0'), '.') : mantissa;
   if (exponent === undefined) return trimmed;
   const sign = exponent.startsWith('-') ? '-' : '+';
   return `${trimmed}e${sign}${exponent.replace(/^[+-]/, '').padStart(2, '0')}`;
