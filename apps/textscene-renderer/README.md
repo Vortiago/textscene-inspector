@@ -289,12 +289,13 @@ Each read of `settled` gives a new promise, which rejects once the view unmounts
   imports this view still waits for. Two views on one provider share the loads but not the counts, so a view counts no
   work of another view. The state of each file is in `scene.files()`.
 - `frame`: the last window of frame numbers, or `null` before the first window. A window lands
-  twice a second and holds `fps`, `frameMs`, `cpuMs`, `drawCallsPerFrame`, `objectsPerFrame` and
-  `primitivesPerFrame`. The objects and primitives are those of Godot's editor monitor: each
+  twice a second and holds `fps`, `frameMs`, `cpuMs`, `drawCallsPerFrame`, `objectsPerFrame`,
+  `primitivesPerFrame` and `programs`, the shader programs the renderer holds. The objects and primitives are those of Godot's editor monitor: each
   surface the view draws is one object, and so is each draw of its shadow passes. While
   `show.performance` is on, `timings` holds the GPU time and the time of each render step too.
   A GPU time costs a timer query per step, so without `show.performance` there is no `timings`.
   The performance panel shows the same numbers.
+- `loadMs`: the time from the view's mount to its first settled frame, or `null` until then.
 - `undrawn`: each node the view holds and does not draw as authored, sorted by path. An entry has
   the node's absolute `path`, as a node handle gives it, its `meshTypes` that no part of the view
   draws, and `isEmptyShape` for a CSG shape whose brush is empty. Godot warns of an empty shape too.

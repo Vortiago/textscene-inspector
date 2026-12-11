@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { DEPTH_PREPASS_OPAQUE_THRESHOLD } from '../../godot/rendering/opaquePrepass.js';
-import { depthCutOf, opaquePrepassOf } from '../materials/opaquePrepass.js';
 import {
   sampleJitter,
   standardSampleLocations,
@@ -8,12 +6,11 @@ import {
 } from '../../godot/rendering/msaaSampleLocations.js';
 import { perObject } from '@textscene/utils/perObject';
 import { visibleSurfaces, type Surface } from '../../shaders/pipeline/opaqueSurfaces';
-import { drawPrepass, drawWithOwnDepth, type PrepassDraw } from '../../shaders/pipeline/depthPrepass';
+import { drawPrepass, type PrepassDraw } from '../../shaders/pipeline/depthPrepass';
 import { normalRoughnessDrawOf } from '../../shaders/pipeline/normalRoughnessDraws.js';
 import { clearToZero } from '../../shaders/pipeline/clearToZero.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
-import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState.js';
-import { showBestFitNormals } from './bestFitNormals.js';
+import { fillBestFitNormalsTable } from '../../shaders/pipeline/bestFitNormalsTable.js';
 import { resolveSamples, type PrepassBuffers } from './prepassBuffers.js';
 
 /** Scratch for one prepass: three renders one scene at a time. */
@@ -30,7 +27,7 @@ export function drawNormalRoughnessPrepass(
   buffers: PrepassBuffers
 ): void {
   withFrameStep(renderer, 'Normal-roughness prepass', () => {
-    showBestFitNormals(renderer);
+    fillBestFitNormalsTable(renderer);
     drawSamplePrepasses(renderer, scene, camera, buffers.samplePrepasses);
     resolveSamples(renderer, buffers);
   });
@@ -49,8 +46,7 @@ function drawSamplePrepasses(
   camera: THREE.Camera,
   prepasses: readonly THREE.WebGLRenderTarget[]
 ): void {
-  const drawOf = prepassDrawsOf(renderer);
-  const surfaces = visibleSurfaces(scene, camera, (material) => drawOf(material) !== null);
+  const surfaces = visibleSurfaces(scene, camera, hasPrepassDraw);
   if (prepasses.length === 1) {
     drawNormalRoughness(renderer, scene, camera, surfaces, prepasses[0]!);
     return;
@@ -96,76 +92,16 @@ function drawNormalRoughness(
 ): void {
   renderer.setRenderTarget(target);
   clearToZero(renderer);
-  const drawOf = prepassDrawsOf(renderer);
-  for (const surface of surfaces) drawPrepass(renderer, scene, camera, surface, drawOf(surface.material)!);
+  for (const surface of surfaces)
+    drawPrepass(renderer, scene, camera, surface, prepassDrawOf(surface.material)!);
 }
-
-/**
- * An opaque surface, or one of the alpha pass whose depth the prepass draws. Every surface of a
- * Godot node draws with a basic, standard or physical material. Any other is the previewer's own.
- */
-function isInOpaqueList(material: THREE.Material): boolean {
-  if (!material.visible || !material.colorWrite || !writesNormalRoughness(material)) return false;
-  return !material.transparent || opaquePrepassOf(material).drawsPrepass;
-}
-
-function writesNormalRoughness(material: THREE.Material): boolean {
-  const { isMeshBasicMaterial, isMeshStandardMaterial } = material as Partial<
-    THREE.MeshBasicMaterial & THREE.MeshStandardMaterial
-  >;
-  return isMeshBasicMaterial === true || isMeshStandardMaterial === true;
-}
-
-/** A basic or standard material's prepass through its own program, for a pass that draws any surface. */
-export const handPathNormalRoughnessDraws = perObject(
-  (renderer: THREE.WebGLRenderer): ((material: THREE.Material) => PrepassDraw | null) =>
-    handPathDraw.bind(null, renderer)
-);
-
-/** Each surface's draw: a translated surface's own variant, else its hand path's. */
-const prepassDrawsOf = perObject(
-  (renderer: THREE.WebGLRenderer): ((material: THREE.Material) => PrepassDraw | null) =>
-    (material) =>
-      translatedDraw(material) ?? handPathDraw(renderer, material)
-);
 
 /** @perFrame */
-function translatedDraw(material: THREE.Material): PrepassDraw | null {
+function hasPrepassDraw(material: THREE.Material): boolean {
+  return prepassDrawOf(material) !== null;
+}
+
+/** @perFrame */
+function prepassDrawOf(material: THREE.Material): PrepassDraw | null {
   return material.visible && material.colorWrite ? normalRoughnessDrawOf(material) : null;
-}
-
-/** @perFrame */
-function handPathDraw(renderer: THREE.WebGLRenderer, material: THREE.Material): PrepassDraw | null {
-  if (!isInOpaqueList(material)) return null;
-  showBestFitNormals(renderer);
-  return handPathDrawOf(material);
-}
-
-const handPathDrawOf = perObject((material: THREE.Material): PrepassDraw => ({
-  material,
-  around: (draw) => {
-    screenSpaceState[SCREEN_SPACE_STATE.drawsNormalRoughness] = 1;
-    try {
-      withPrepassState(material, draw);
-    } finally {
-      screenSpaceState[SCREEN_SPACE_STATE.drawsNormalRoughness] = 0;
-    }
-  },
-}));
-
-/** Runs `draw` with `material`'s prepass state: a surface of the alpha pass writes unblended and cut. */
-function withPrepassState(material: THREE.Material, draw: () => void): void {
-  const { blending, depthWrite } = material;
-  if (material.transparent) {
-    material.blending = THREE.NoBlending;
-    material.depthWrite = true;
-    screenSpaceState[SCREEN_SPACE_STATE.prepassCut] = depthCutOf(material, DEPTH_PREPASS_OPAQUE_THRESHOLD);
-  }
-  try {
-    drawWithOwnDepth(material, draw);
-  } finally {
-    material.blending = blending;
-    material.depthWrite = depthWrite;
-    screenSpaceState[SCREEN_SPACE_STATE.prepassCut] = 0;
-  }
 }

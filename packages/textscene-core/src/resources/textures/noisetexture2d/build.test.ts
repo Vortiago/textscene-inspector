@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { baseNoiseTexture, noiseTextureFits, noiseDataTexture } from './build';
+import { topDownTexture } from '../topDownTexture';
 import { bumpMapToNormalMap } from './normalMap';
 import { grayToRgba } from '../../noise/image/gradientModulation';
 import { noiseSampler } from '../../noise/image/noiseSampler';
@@ -21,7 +22,7 @@ import type { FastNoiseLiteData } from '../../noise/fastnoiselite/types';
 import { type Gradient } from '../gradienttexture2d/types';
 import { IMAGE_MAX_PIXELS } from '../../../godot/project/image.js';
 import { MAX_TEXTURE_EXTENT } from '../../../r3f/webglLimits.js';
-import { sourceColorSpace } from '../sourceColorSpace';
+import { sourceColorSpace } from '../sourceColorSpace.testkit';
 import { GradientColorSpace, GradientInterpolationMode } from '../../../godot/scene/gradientTexture';
 
 /** A deterministic ramp: value 0 → black, value 1 → red. */
@@ -200,15 +201,18 @@ describe('noiseTexture2DLevels in a noiseDataTexture', () => {
     expect(texture.image.data).toHaveLength(16 * 8 * 4);
   });
 
-  it("writes rows bottom-up so it matches a file-backed texture's orientation", () => {
-    // flipY does not apply to a typed-array source, so Godot's top row lands last
-    // in the buffer.
+  it("writes Godot's top row first, as its image holds it", () => {
     const tex = decodeNoiseTexture2D({ width: '1', height: '2' });
     const texture = rasterized(tex, noise, null);
-    const data = texture.image.data as Uint8Array;
     const topRowValue = noiseImage(noiseSampler(noise), 1, 2, false, true)[0]!;
-    // The buffer's first row is Godot's last row, so the top row's value is at the end.
-    expect(data[4]).toBe(topRowValue);
+
+    expect((texture.image.data as Uint8Array)[0]).toBe(topRowValue);
+  });
+
+  it('is marked top-down, so a translated shader samples it with no copy of its rows', () => {
+    const texture = rasterized(decodeNoiseTexture2D({ width: '4', height: '2' }), noise, null);
+
+    expect(topDownTexture(texture)).toBe(texture);
   });
 
   it("runs colour ramp then bump conversion, in Godot's order", () => {
@@ -302,7 +306,7 @@ describe('noiseTexture2DLevels in a noiseDataTexture', () => {
       expect(chained({ width: '16', height: '8' }).minFilter).toBe(THREE.LinearMipmapLinearFilter);
     });
 
-    it("holds Godot's bottom row out of an odd height, in the bottom-up upload", () => {
+    it("holds Godot's bottom row out of an odd height", () => {
       const odd = NOISE_PIXEL_CASES.find(({ name }) => name === 'five by three')!;
       const texture = noiseDataTexture(noiseTexture2DLevels(odd), odd);
       expect(sizes(texture)).toEqual(['5x3', '2x1', '1x1']);

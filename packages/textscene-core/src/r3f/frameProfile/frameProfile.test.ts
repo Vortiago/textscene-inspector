@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { withFrameStep, countSceneRender, innermostStep, startFrameCount } from './frameProfile';
 import type { FrameStats } from './frameStats';
@@ -25,6 +26,14 @@ describe('startFrameProfile', () => {
     const { clock, window } = cpuOnly();
     const stats = window(() => clock.advance(4));
     expect(stats).toMatchObject({ frameMs: 20, fps: 50, cpuMs: 4 });
+  });
+
+  it('publishes the programs the renderer holds at the end of the window', () => {
+    const renderer = cpuOnlyRenderer();
+    const clock = manualClock();
+    renderer.info.programs = [{}, {}, {}] as unknown as THREE.WebGLProgram[];
+    const stats = profiledWindow(renderer, clock.now, () => clock.advance(1));
+    expect(stats.programs).toBe(3);
   });
 
   it('publishes nothing before a window of frames has passed (edge case)', () => {

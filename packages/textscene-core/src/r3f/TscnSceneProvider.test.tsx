@@ -15,6 +15,7 @@ import {
   type HierarchyContextValue,
 } from './contexts/HierarchyContext';
 import { openScene } from '../scene/openScene';
+import { sampledTextures, untilTranslated } from '../nodes/3d/testing/translatedMaterial';
 import { resourcePipelineOf } from './sceneResourcePipeline';
 
 // Pull in all self-registering node components
@@ -94,11 +95,13 @@ describe('<TscnSceneProvider>', () => {
       </TscnSceneProvider>
     );
 
+    const mesh = await untilTranslated(renderer.scene.findByType('Mesh').instance as THREE.Mesh);
     await vi.waitFor(async () => {
       await renderer.advanceFrames(1, 16);
-      const material = (renderer.scene.findByType('Mesh').instance as THREE.Mesh)
-        .material as THREE.MeshStandardMaterial;
-      expect(material.map?.image).toMatchObject({ width: 4, height: 4 });
+      expect(sampledTextures(mesh.material as THREE.Material)[0]?.image).toMatchObject({
+        width: 4,
+        height: 4,
+      });
     });
   });
 

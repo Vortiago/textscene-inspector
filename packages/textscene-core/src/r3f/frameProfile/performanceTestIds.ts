@@ -8,4 +8,6 @@ export const PERFORMANCE_TESTIDS = {
   frameMs: 'performance-frame',
   drawCalls: 'performance-draws',
   sceneRenders: 'performance-scene-renders',
+  programs: 'performance-programs',
+  loadMs: 'performance-load',
 } as const;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { curveOf, point } from '../../curves/curve/curve.testkit';
-import { sourceColorSpace } from '../sourceColorSpace';
+import { sourceColorSpace } from '../sourceColorSpace.testkit';
 import { rasterizeCurveTexture, rasterizeCurveXYZTexture } from './build';
 import { CurveTextureMode } from '../../../godot/scene/curveTexture';
 

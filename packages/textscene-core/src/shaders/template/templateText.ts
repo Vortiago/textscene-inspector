@@ -1,11 +1,7 @@
 import { loweredTemplateText } from './loweredTemplates.js';
 import { TEMPLATE_FILES } from './templateFiles.generated.js';
-
-/** Godot's text and the text that replaces it, which must draw the same pixels. */
-interface TemplateEdit {
-  readonly godot: string;
-  readonly edited: string;
-}
+import { AREA_LIGHT_EDITS, AREA_LIGHT_FILES } from './areaLightTemplate.js';
+import type { TemplateEdit } from './templateEdit.js';
 
 /** canvas.glsl:507-535 as one loop with the same sums: SwiftShader spills on 18 taps (ADR-0106). */
 const PCF_TAPS_AS_LOOP: TemplateEdit = {
@@ -61,6 +57,27 @@ const projectorTexture = (binding: number): TemplateEdit => ({
   edited: `layout(set = 1, binding = ${binding}) uniform sampler light_projector_sampler; uniform texture2D light_projector_atlas;\n`,
 });
 
+/** Only VoxelGI or SDFGI, never drawn here, sets the flag (`render_forward_clustered.cpp:1022`). */
+const NO_GI_BUFFERS: TemplateEdit = {
+  godot:
+    'if (!sc_use_forward_gi() && bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_GI_BUFFERS)) {',
+  edited: 'if (false) {',
+};
+
+/** Folds the decal loop as Godot's mobile `sc_decals` does (`scene_forward_mobile.glsl:1479`). */
+const DECALS_WHEN_DRAWN: TemplateEdit = {
+  godot: '\t{ // process decals\n',
+  edited: '\tif (sc_draws_decals) { // process decals\n',
+};
+
+/** The constant `DECALS_WHEN_DRAWN` reads, on a line Godot has so every later line keeps its number. */
+const DRAWS_DECALS_CONSTANT: TemplateEdit = {
+  godot: 'layout(constant_id = 2) const bool sc_emulate_point_size = false;\n',
+  edited:
+    'layout(constant_id = 2) const bool sc_emulate_point_size = false; ' +
+    'layout(constant_id = 3) const bool sc_draws_decals = false;\n',
+};
+
 /** Every variant's Params holds the light list (ADR-0111). `} params;` keeps the file's line count. */
 const DRAW_LIGHTS_IN_PARAMS: TemplateEdit = {
   godot: `	vec4 modulation;
@@ -98,13 +115,27 @@ const LIGHTS_FROM_PARAMS: readonly TemplateEdit[] = [
   },
 ];
 
-const EDITS: Readonly<Record<string, readonly TemplateEdit[]>> = {
+/** The edits that keep Godot's 4.6.3 pixels on WebGL 2. */
+const PORT_EDITS: Readonly<Record<string, readonly TemplateEdit[]>> = {
   'canvas.glsl': [PCF_TAPS_AS_LOOP, ...LIGHTS_FROM_PARAMS],
   'canvas_uniforms_inc.glsl': [DRAW_LIGHTS_IN_PARAMS],
   'scene_forward_lights_inc.glsl': [PROJECTOR_SAMPLE],
-  'forward_clustered/scene_forward_clustered_inc.glsl': [projectorTexture(11)],
+  'forward_clustered/scene_forward_clustered.glsl': [NO_GI_BUFFERS, DECALS_WHEN_DRAWN],
+  'forward_clustered/scene_forward_clustered_inc.glsl': [projectorTexture(11), DRAWS_DECALS_CONSTANT],
   'forward_mobile/scene_forward_mobile_inc.glsl': [projectorTexture(12)],
 };
+
+/** Each file's edits from every list, in the order of the lists. */
+function joinedEdits(
+  ...lists: readonly Readonly<Record<string, readonly TemplateEdit[]>>[]
+): Record<string, TemplateEdit[]> {
+  const joined: Record<string, TemplateEdit[]> = {};
+  for (const list of lists)
+    for (const [path, edits] of Object.entries(list)) (joined[path] ??= []).push(...edits);
+  return joined;
+}
+
+const EDITS = joinedEdits(PORT_EDITS, AREA_LIGHT_EDITS);
 
 /** `text` of the template at `path` with each edit at every place; throws when its Godot text is gone. */
 function editedText(path: string, text: string, edits: readonly TemplateEdit[]): string {
@@ -121,4 +152,4 @@ const EDITED_FILES: Readonly<Record<string, string>> = Object.fromEntries(
 
 /** The template at `path` as the translator reads it, or undefined when Godot has none and none lowers it. */
 export const templateText = (path: string): string | undefined =>
-  EDITED_FILES[path] ?? TEMPLATE_FILES[path] ?? loweredTemplateText(path);
+  EDITED_FILES[path] ?? TEMPLATE_FILES[path] ?? AREA_LIGHT_FILES[path] ?? loweredTemplateText(path);

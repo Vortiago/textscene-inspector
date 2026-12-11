@@ -2,7 +2,6 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type * as THREE from 'three';
-import * as shaderPatches from '../shaderPatch/installShaderPatches';
 import * as textureCopies from '../../shaders/uniforms/textureCopies';
 import { heldLiveTargetCopy } from '../liveTargets';
 import { installGodotOpaqueOrder } from '../../shaders/pipeline/opaqueOrder';
@@ -30,18 +29,12 @@ function godotOpaqueSort(): unknown {
 }
 
 describe('prepareCanvasRenderer', () => {
-  it("decides the stored depth's read, which formats the sun atlas colour, before any patch installs", () => {
+  it("decides the stored depth's read, which formats the sun atlas colour", () => {
     const decide = vi.mocked(decideStoredDepthRead);
     decide.mockClear();
-    const install = vi.spyOn(shaderPatches, 'installShaderPatches');
-    prepareCanvasRenderer({ gl: renderer() });
-    expect(decide.mock.invocationCallOrder[0]).toBeLessThan(install.mock.invocationCallOrder[0]!);
-  });
-
-  it('installs the shader patches', () => {
-    const install = vi.spyOn(shaderPatches, 'installShaderPatches');
-    prepareCanvasRenderer({ gl: renderer() });
-    expect(install).toHaveBeenCalled();
+    const gl = renderer();
+    prepareCanvasRenderer({ gl });
+    expect(decide).toHaveBeenCalledWith(gl);
   });
 
   it('gives a transpiled sampler a live copy of a render target', () => {

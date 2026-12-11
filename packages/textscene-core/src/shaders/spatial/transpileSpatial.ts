@@ -14,7 +14,7 @@ import {
   varyingProperty,
   vec4,
 } from 'three/tsl';
-import type { Node, TextureNode } from 'three/webgpu';
+import type { Node, NodeFrame, TextureNode } from 'three/webgpu';
 import {
   parsedShader,
   shaderSource,
@@ -27,7 +27,8 @@ import { refuseProjectedBackBufferReads } from '../language/projectedBackBuffer.
 import { godotId } from '../template/godotIds.js';
 import { linkedProgram, type LinkedProgram } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
-import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
+import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
+import { INSTANCE_ID_ATTRIBUTE, VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
 import { devicePoints, type DevicePoints } from '../template/devicePoints.js';
 import { coveredOnOneSample } from '../pipeline/singleSampleCoverage.js';
 import {
@@ -76,6 +77,12 @@ import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import type { GlobalParameters } from '../uniforms/globalParameters.js';
 import { storedDepthReadFor } from '../shadows/directional/pageStoredDepthRead.js';
+import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
+import { SKELETON_DATA } from './skinnedVertex.js';
+import { deformedInputs, type VertexDeforms } from './deformedVertex.js';
+import { blendShapeWeightWords, blendShapesOf } from './blendShapeWords.js';
+import { BLEND_SHAPES, BLEND_SHAPE_WEIGHTS } from './blendShapeVertex.js';
+import { skeletonWords } from './skeletonWords.js';
 
 /** The scene template of each renderer. Mobile draws with Forward+'s. */
 const TEMPLATES: Readonly<Record<Renderer, SpatialTemplate>> = {
@@ -97,6 +104,8 @@ export interface TranspiledSpatial {
   readonly textures: ReadonlyMap<string, TextureNode>;
   /** The template's storage buffers, by instance name: `instances`. */
   readonly buffers: ReadonlyMap<string, RowBlock>;
+  /** The template's storage buffers read from a uniform block, by instance name: `instances`. */
+  readonly uniformBlocks: ReadonlyMap<string, UniformBufferBlock>;
   /** Each uniform of the material by name, which takes `set_shader_parameter`'s value. */
   readonly parameters: ReadonlyMap<string, TranspiledUniform>;
   /** The errors Godot prints for a surface of this material, which still draws. */
@@ -111,11 +120,19 @@ export interface TranspiledSpatial {
   readonly addedPassMaterial?: BoundNodeMaterial;
 }
 
-export interface SpatialOptions extends ShaderOptions {
+export interface SpatialOptions extends ShaderOptions, VertexDeforms {
   /** The project's texture filter settings, Godot's defaults when left out. */
   readonly sampling?: ProjectSampling;
   /** The render layers a light's cull mask tests, the first layer when left out. */
   readonly instanceLayers?: (object: THREE.Object3D) => number;
+  /** The fade of `object`'s geometry instance, 1 when left out. */
+  readonly instanceFade?: (object: THREE.Object3D) => number;
+  /** The variant a faded instance draws in the alpha pass, whatever the shader's own pass. */
+  readonly isFaded?: boolean;
+  /** The rows of the MultiMesh each draw is an instance buffer of, none for a plain instance. */
+  readonly multiMesh?: MultiMeshFormat;
+  /** The `transforms` buffer of `object`'s MultiMesh in Godot's row layout, null when it has not changed. */
+  readonly multiMeshRows?: (object: THREE.Object3D) => THREE.DataTexture | null;
   /** What a draw's instance words hold of its lightmap or its capture, none when left out. */
   readonly instanceGi?: (draw: SpatialDraw) => InstanceGi;
   /** How a raw read of the directional atlas takes the stored depth, four texels when left out. */
@@ -177,7 +194,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   template.prepare(resources, options);
   placeInWholeTarget(parameters);
   const pipeline = spatialPipeline(parsed.tree);
-  const emitStages = stageEmitter(linked, resources, pipeline, template);
+  const emitStages = stageEmitter(linked, resources, pipeline, template, options);
   const emitColourStages = (defines: string) => emitStages(defines, parameterValues);
   const prepassValues = valuesWithoutRenderBuffers({ parameters, parameterValues });
   const shader = {
@@ -196,7 +213,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
       template
     )
   );
-  applySpatialPipeline(material, pipeline);
+  applySpatialPipeline(material, pipeline, options.isFaded === true);
   if (drawsLines(pipeline, renderer)) drawAsLines(material);
   const unfolded = template.unfoldedPasses;
   const addedPassMaterial = unfolded?.isUnfolded(pipeline)
@@ -219,8 +236,13 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
   setNormalRoughnessDraw(material, spatialNormalRoughnessDraw(material, pipeline, renderer, program));
   const casterOf = spatialShadowCaster(material, renderer, program);
-  // Godot shares one depth material among the rest (`render_forward_clustered.cpp:4109-4119`).
-  setShadowCaster(material, casterOf && { casterOf, drawsOwnDepth: drawsOwnDepthMaterial(pipeline) });
+  // Three's depth places no instance or deformed vertex (`render_forward_clustered.cpp:4109-4119`).
+  const drawsOwnDepth =
+    drawsOwnDepthMaterial(pipeline) ||
+    options.multiMesh !== undefined ||
+    options.skinned === true ||
+    options.blendShapes === true;
+  setShadowCaster(material, casterOf && { casterOf, drawsOwnDepth });
   Object.assign(material.userData, castsShadowUserData(castsShadow(pipeline)));
   const { separateSpecularDefines } = template;
   const separateSpecularStages =
@@ -238,6 +260,11 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   });
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);
+  if (options.skinned) resources.buffers.byName.get(SKELETON_DATA)?.writeEachDraw(skeletonWords);
+  if (options.blendShapes) {
+    resources.buffers.byName.get(BLEND_SHAPE_WEIGHTS)?.writeEachDraw(blendShapeWeightWords);
+    resources.buffers.byName.get(BLEND_SHAPES)?.readEachDraw(drawnBlendShapes);
+  }
   return {
     material,
     uniforms: resources.uniforms.byName,
@@ -245,6 +272,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     specialisations: resources.uniforms.specialisations,
     textures: resources.textures,
     buffers: resources.buffers.byName,
+    uniformBlocks: resources.buffers.uniformBlocksByName,
     parameters,
     printedErrors: queueError === undefined ? [] : [queueError],
     pointDraw: pipeline.pointDraw,
@@ -296,13 +324,17 @@ function codeKeyOf(
     sampling,
     storedDepthRead,
     sceneShading = GODOT_SCENE_SHADING,
+    isFaded,
+    multiMesh,
+    skinned,
+    blendShapes,
   }: SpatialOptions,
   templateTextures: ReadonlyMap<string, TextureNode>,
   parameters: ReadonlyMap<string, TranspiledUniform>
 ): CodeKey {
   return {
     // No `file`: it names a fault's position only, so two files of one text share a program.
-    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading]))}`,
+    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading, isFaded, multiMesh, skinned, blendShapes]))}`,
     textures: function* () {
       yield* templateTextures.values();
       for (const parameter of parameters.values())
@@ -312,8 +344,11 @@ function codeKeyOf(
   };
 }
 
+/** An emulated point's draw counts points, so its MultiMesh instance is an attribute. */
 function instanceIndexOf(pointDraw: SpatialPipeline['pointDraw']): Node {
-  return (pointDraw === 'emulated' ? int(0) : int(instanceIndex)) as unknown as Node;
+  return (pointDraw === 'emulated'
+    ? int(attribute(INSTANCE_ID_ATTRIBUTE, 'float'))
+    : int(instanceIndex)) as unknown as Node;
 }
 
 /** Emits a variant's stages anew each call: three caches function code by node (`NodeBuilder.js:2759`). */
@@ -321,15 +356,18 @@ function stageEmitter(
   linked: LinkedProgram['linked'],
   resources: ProgramResources,
   pipeline: SpatialPipeline,
-  { clip }: SpatialTemplate
+  { clip, instancing, normalBlend }: SpatialTemplate,
+  { skinned, blendShapes, multiMesh }: SpatialOptions
 ): (defines: string, parameterValues: LinkedProgram['parameterValues']) => EmittedStages {
-  return (defines, parameterValues) => {
+  const instanced = multiMesh && instancing;
+  return (variantDefines, parameterValues) => {
+    const defines = instanced ? variantDefines + instanced.defines : variantDefines;
     const vertexStage = linked('vertex', defines);
     const points = pipeline.pointDraw === 'emulated' ? devicePoints() : null;
     // Godot's vertex index counts in the surface, where a merged mesh's index counts across surfaces.
     const vertexIndex = int(attribute(VERTEX_ID_ATTRIBUTE, 'float')) as unknown as Node;
     const instance = instanceIndexOf(pipeline.pointDraw);
-    const vertexInputs = new Map([
+    const ownInputs = new Map([
       ...parameterValues,
       // Each `in` global reads the attribute `withGodotAttributes` writes.
       ...vertexAttributes(vertexStage),
@@ -338,6 +376,8 @@ function stageEmitter(
       ['gl_VertexID', vertexIndex],
       ['gl_InstanceID', instance],
     ]);
+    const deformed = deformedInputs(resources.buffers, ownInputs, { skinned, blendShapes }, normalBlend);
+    const vertexInputs = instanced ? instanced.inputs(resources.buffers, deformed, multiMesh) : deformed;
     const godotClip = varyingProperty('vec4', 'godot_clip_position') as unknown as Vec4;
     const fragCoord = clip.fragCoord(godotClip);
     const vertex = emitTemplateStage(
@@ -470,4 +510,12 @@ export function disposeSpatial({
   for (const parameter of parameters.values()) parameter.dispose?.();
   addedPassMaterial?.dispose();
   for (const rows of buffers.values()) rows.texture.dispose();
+}
+
+/**
+ * Points each draw at its surface's shapes, as `mesh_storage.cpp:1041-1047` binds the weights beside them.
+ * @perFrame
+ */
+function drawnBlendShapes(frame: NodeFrame): THREE.DataTexture | null {
+  return blendShapesOf(frame.object!);
 }

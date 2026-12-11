@@ -7,7 +7,8 @@
  */
 
 import * as THREE from 'three';
-import type { GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
+import type { GLTFParser, GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
+import { importGltfMaterials } from '../importedMaterials';
 import { DEFAULT_GLTF_NAMING_VERSION, gltfImportNames } from '../../../../godot/import/gltfImportNames';
 import { tagGodotNodes } from '../godotNodes';
 import { tagMeshInstances } from '../meshInstances';
@@ -65,6 +66,8 @@ export function tagAsLoadedGlb(
   const names = gltfImportNames(json, { namingVersion, importAsSkeletonBones, fileName: '' });
   tagMeshInstances(root, associations);
   tagGodotNodes(root, associations, names);
+  // Every material imports as Godot's default StandardMaterial3D: the document names none.
+  importGltfMaterials(root, { json, associations } as unknown as GLTFParser);
 }
 
 function holdsMesh(object: THREE.Object3D, primitives: readonly THREE.Object3D[]): boolean {

@@ -1,9 +1,10 @@
-/** The order of the types in `cluster_buffer` (cluster_builder_rd.h:154-160). */
+/** The order of the types in `cluster_buffer`, with area lights (4.7.2 cluster_builder_rd.h:150-157). */
 export const ClusterElement = {
   OMNI_LIGHT: 0,
   SPOT_LIGHT: 1,
-  DECAL: 2,
-  REFLECTION_PROBE: 3,
+  AREA_LIGHT: 2,
+  DECAL: 3,
+  REFLECTION_PROBE: 4,
 } as const;
 
 /** `WIDE_SPOT_ANGLE_THRESHOLD_DEG` (cluster_builder_rd.h:142): a wider spot cone marks its sphere. */

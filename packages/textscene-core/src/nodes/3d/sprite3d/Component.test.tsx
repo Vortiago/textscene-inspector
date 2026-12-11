@@ -1,14 +1,6 @@
-/**
- * Sprite3D component tests: texture loading, billboard persistence, quad sizing, modulate,
- * transparency, the alpha_cut arms, the derived wrap mode, sprite-sheet UV, region cropping, render
- * priority and transform application.
- */
-
 import { describe, expect, it, vi } from 'vitest';
 import { visualLayersOf } from '../../../r3f/visualLayers';
 import * as THREE from 'three';
-import { alphaHashScaleUserData } from '../../../r3f/materials/godotAlphaHash';
-import { DRAWN_OPAQUE_PREPASS, opaquePrepassOf } from '../../../r3f/materials/opaquePrepass';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
@@ -17,10 +9,10 @@ import type { TscnExternalResource, TscnNode } from '../../../parser/types';
 import type { Sprite3DProperties } from './types';
 import { Vector3Axis } from '../../../godot/math/vector3Axis';
 import { AlphaAntiAliasing } from '../../../godot/rendering/materials/alphaAntialiasing';
-import { alphaAntialiasingOf } from '../../../r3f/materials/godotAlphaAntialiasing';
 import { findMesh, instanceAs } from '../testing/reactThreeTestInstance';
+import { sampledTexture, untilTranslated } from '../testing/translatedMaterial';
+import { shaderTextOf, uniformScalar } from '../testing/surfaceUniforms';
 import { quadUvWindow } from '../sprites/shared/testing/quadUvWindow';
-import { DROPS_ALBEDO_ALPHA, patchedFragment } from '../../../r3f/testing/patchedFragment';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import { HALF_FADE_ALPHA } from '../../../r3f/testing/halfFadeAlpha';
 import { manualCameraAt, renderScene } from '../../../r3f/testing/renderScene';
@@ -90,6 +82,8 @@ function extRef(id: string, path: string): TscnExternalResource {
   return { id, type: 'Texture2D', path };
 }
 
+const VIEW = manualCameraAt({ x: 0, y: 0, z: 5 });
+
 async function render(opts: {
   node: TscnNode;
   externals?: TscnExternalResource[];
@@ -106,42 +100,49 @@ async function render(opts: {
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
-  // One render, so the cull puts the material for the sprite's fade on its quad.
-  await renderScene(renderer, manualCameraAt({ x: 0, y: 0, z: 5 }));
+  await renderScene(renderer, VIEW);
   return renderer;
+}
+
+/** The material the translator draws for the sprite, with the fade the cull sets on it. */
+async function translatedMaterialOf(opts: Parameters<typeof render>[0]): Promise<THREE.Material> {
+  const renderer = await render(opts);
+  const { material } = await untilTranslated(findMesh(renderer.scene));
+  await renderScene(renderer, VIEW);
+  return material as THREE.Material;
+}
+
+/** The albedo texture the translated material of the sprite samples. */
+async function sampledAlbedoOf(opts: Parameters<typeof render>[0]): Promise<THREE.Texture | undefined> {
+  return sampledTexture(await translatedMaterialOf(opts), 'texture_albedo');
 }
 
 describe('<Sprite3D> (WI-R3F-13)', () => {
   it('renders a textured mesh when the texture loads', async () => {
-    const tex = makeTexture(64, 64);
-    const renderer = await render({
+    const sampled = await sampledAlbedoOf({
       node: makeNode({ texture: 'ExtResource("1_tex")' }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(64, 64) }],
     });
-    const mesh = findMesh(renderer.scene);
-    const mat = mesh.material as THREE.MeshBasicMaterial;
-    expect(mat.map).toBeInstanceOf(THREE.Texture);
+    expect(sampled).toBeInstanceOf(THREE.Texture);
   });
 
   it('decodes an image file as sRGB, as its material samples `texture_albedo` (sprite_3d.cpp:306)', async () => {
-    const renderer = await render({
+    const sampled = await sampledAlbedoOf({
       node: makeNode({ texture: 'ExtResource("1_tex")' }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
       cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.map?.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(sampled?.colorSpace).toBe(THREE.SRGBColorSpace);
   });
 
   it('reads a Lum8 texture raw, as a format with no sRGB view (material_storage.cpp:1073)', async () => {
-    const renderer = await render({
+    const sampled = await sampledAlbedoOf({
       node: makeNode({ texture: 'ExtResource("1_tex")' }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
       cached: [{ path: TEXTURE_PATH, texture: recordGodotFormat(makeTexture(8, 8), 'Lum8') }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.map?.colorSpace).toBe(THREE.NoColorSpace);
+    expect(sampled?.colorSpace).toBe(THREE.NoColorSpace);
   });
 
   it('renders a magenta placeholder when the texture is missing', async () => {
@@ -194,82 +195,55 @@ describe('<Sprite3D> (WI-R3F-13)', () => {
     expect(geom.parameters.height).toBeCloseTo(1, 5);
   });
 
-  it('applies modulate color to material.color', async () => {
-    const tex = makeTexture(8, 8);
+  it('hands modulate to the quad as its vertex colour, cut to eight bits', async () => {
     const renderer = await render({
       node: makeNode({
         texture: 'ExtResource("1_tex")',
-        modulate: { r: 1, g: 0.5, b: 0, a: 1 },
+        modulate: { r: 1, g: 0.5, b: 0, a: 0.8 },
       }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    // Godot modulate is sRGB → converted to the linear working space: 1→1, 0→0,
-    // 0.5→~0.214 (IEC 61966-2-1 inverse transfer).
-    expect(mat.color.r).toBeCloseTo(1, 3);
-    expect(mat.color.g).toBeCloseTo(0.2140411, 3);
-    expect(mat.color.b).toBeCloseTo(0, 3);
+    const colours = findMesh(renderer.scene).geometry.getAttribute('color');
+    expect(Array.from(colours.array.slice(0, 4))).toEqual([255, 127, 0, 204]);
   });
 
-  it('combines modulate.a and transparency into opacity', async () => {
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
-      node: makeNode({
-        texture: 'ExtResource("1_tex")',
-        modulate: { r: 1, g: 1, b: 1, a: 0.8 },
-        transparency: 0.5,
-      }),
+  it('fades the material by transparency', async () => {
+    const material = await translatedMaterialOf({
+      node: makeNode({ texture: 'ExtResource("1_tex")', transparency: 0.5 }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.opacity).toBe(0.8 * HALF_FADE_ALPHA);
-    expect(mat.transparent).toBe(true);
+    expect(material).toMatchObject({ opacity: HALF_FADE_ALPHA, transparent: true });
   });
 
   it('blends an opaque sprite at the fade alpha alone when transparency is set', async () => {
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
-      node: makeNode({
-        texture: 'ExtResource("1_tex")',
-        modulate: { r: 1, g: 1, b: 1, a: 0.8 },
-        transparent: false,
-        transparency: 0.5,
-      }),
+    const material = await translatedMaterialOf({
+      node: makeNode({ texture: 'ExtResource("1_tex")', transparent: false, transparency: 0.5 }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    // TRANSPARENCY_DISABLED never multiplies the modulate alpha into ALPHA.
-    expect(mat).toMatchObject({ transparent: true, depthWrite: false, opacity: HALF_FADE_ALPHA });
+    expect(material).toMatchObject({ transparent: true, depthWrite: false, opacity: HALF_FADE_ALPHA });
   });
 
   it('drops the texture alpha of an opaque sprite when transparency is set', async () => {
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
+    const material = await translatedMaterialOf({
       node: makeNode({ texture: 'ExtResource("1_tex")', transparent: false, transparency: 0.5 }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
     // TRANSPARENCY_DISABLED writes no ALPHA, so the texture alpha never reaches the blend.
-    expect(patchedFragment(mat)).toContain(DROPS_ALBEDO_ALPHA);
+    expect(shaderTextOf(material)).not.toContain('ALPHA *=');
   });
 
-  it('writes a discard-cut sprite unblended when transparency is set', async () => {
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
-      node: makeNode({
-        texture: 'ExtResource("1_tex")',
-        alpha_cut: AlphaCutMode.DISCARD,
-        transparency: 0.5,
-      }),
+  // The fade's alpha pass blends with the material's mix (`scene_shader_forward_clustered.cpp:437`).
+  it('blends a discard-cut sprite when transparency is set', async () => {
+    const material = await translatedMaterialOf({
+      node: makeNode({ texture: 'ExtResource("1_tex")', alpha_cut: AlphaCutMode.DISCARD, transparency: 0.5 }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat).toMatchObject({ transparent: true, depthWrite: false, blending: THREE.NoBlending });
+    expect(material).toMatchObject({ transparent: true, depthWrite: false, blending: THREE.NormalBlending });
   });
 
   it('applies region_rect as a texture sub-rectangle when region_enabled', async () => {
@@ -354,36 +328,29 @@ describe('<Sprite3D> (WI-R3F-13)', () => {
     expect(uv.offset.y).toBeCloseTo(0, 5);
   });
 
-  it('alpha_cut=DISCARD configures alphaTest threshold + depthWrite', async () => {
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
-      node: makeNode({
-        texture: 'ExtResource("1_tex")',
-        alpha_cut: AlphaCutMode.DISCARD,
-      }),
+  it('alpha_cut=DISCARD scissors the fragments and writes depth', async () => {
+    const material = await translatedMaterialOf({
+      node: makeNode({ texture: 'ExtResource("1_tex")', alpha_cut: AlphaCutMode.DISCARD }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.alphaTest).toBeGreaterThan(0);
-    expect(mat.depthWrite).toBe(true);
+    expect(shaderTextOf(material)).toContain('ALPHA_SCISSOR_THRESHOLD');
+    expect(material.depthWrite).toBe(true);
   });
 
   it('alpha_cut=DISCARD cuts at the authored alpha_scissor_threshold', async () => {
     // `sprite_3d.cpp:281` feeds the node's own `alpha_scissor_threshold` to the
     // material; the scissor compares against it (`scene_forward_clustered.glsl:1391`).
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
+    const material = await translatedMaterialOf({
       node: makeNode({
         texture: 'ExtResource("1_tex")',
         alpha_cut: AlphaCutMode.DISCARD,
         alpha_scissor_threshold: 0.25,
       }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.alphaTest).toBe(0.25);
+    expect(uniformScalar(material, 'alpha_scissor_threshold')).toBe(0.25);
   });
 
   it('alpha_cut=DISABLED blends at full modulate alpha', async () => {
@@ -391,130 +358,100 @@ describe('<Sprite3D> (WI-R3F-13)', () => {
     // (`material.cpp:1836`) and so raises `uses_alpha` (`scene_shader_forward_clustered.cpp:123`).
     // That flag alone picks the alpha list (`scene_shader_forward_clustered.h:279-287`,
     // `render_forward_clustered.cpp:4079-4090`), and no colour is read.
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
+    const material = await translatedMaterialOf({
       node: makeNode({ texture: 'ExtResource("1_tex")' }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.opacity).toBe(1);
-    expect(mat.transparent).toBe(true);
+    expect(material.opacity).toBe(1);
+    expect(material.transparent).toBe(true);
     // `depth_draw_opaque` on a blended surface writes no depth (`material.cpp:800`).
-    expect(mat.depthWrite).toBe(false);
+    expect(material.depthWrite).toBe(false);
   });
 
   it('alpha_cut=DISCARD paints opaque', async () => {
     // `sprite_3d.cpp:287` → TRANSPARENCY_ALPHA_SCISSOR, whose fragment tail
     // forces `alpha = 1.0` (`scene_forward_clustered.glsl:1413-1415`), so the
     // surface lands in the opaque list rather than the blended one.
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
-      node: makeNode({
-        texture: 'ExtResource("1_tex")',
-        alpha_cut: AlphaCutMode.DISCARD,
-      }),
+    const material = await translatedMaterialOf({
+      node: makeNode({ texture: 'ExtResource("1_tex")', alpha_cut: AlphaCutMode.DISCARD }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.transparent).toBe(false);
-    expect(mat.alphaHash).toBe(false);
+    expect(material.transparent).toBe(false);
   });
 
   it('alpha_cut=OPAQUE_PREPASS blends uncut and leaves its depth to the depth prepass', async () => {
     // `sprite_3d.cpp:289` → TRANSPARENCY_ALPHA_DEPTH_PRE_PASS: the colour pass blends, and the
     // depth prepass cuts at the scene's `opaque_prepass_threshold`
     // (`render_forward_clustered.cpp:1791`), never the node's own `alpha_scissor_threshold`.
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
+    const material = await translatedMaterialOf({
       node: makeNode({
         texture: 'ExtResource("1_tex")',
         alpha_cut: AlphaCutMode.OPAQUE_PREPASS,
         alpha_scissor_threshold: 0.25,
       }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.transparent).toBe(true);
-    expect(mat.depthWrite).toBe(false);
-    expect(mat.alphaHash).toBe(false);
-    expect(mat.alphaTest).toBe(0);
-    expect(opaquePrepassOf(mat)).toBe(DRAWN_OPAQUE_PREPASS);
+    expect(material).toMatchObject({ transparent: true, depthWrite: false });
+    expect(shaderTextOf(material)).toContain('depth_prepass_alpha');
+    expect(shaderTextOf(material)).not.toContain('ALPHA_SCISSOR_THRESHOLD');
   });
 
   it('alpha_cut=HASH hashes rather than blends', async () => {
     // `sprite_3d.cpp:291-292` → TRANSPARENCY_ALPHA_HASH, whose fragment tail forces `alpha = 1.0`
     // (`scene_forward_clustered.glsl:1413-1415`): a dithered discard into the opaque pass, never a
     // blend.
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
-      node: makeNode({
-        texture: 'ExtResource("1_tex")',
-        alpha_cut: AlphaCutMode.HASH,
-      }),
+    const material = await translatedMaterialOf({
+      node: makeNode({ texture: 'ExtResource("1_tex")', alpha_cut: AlphaCutMode.HASH }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.alphaHash).toBe(true);
-    expect(mat.alphaTest).toBe(0);
-    expect(mat.depthWrite).toBe(true);
-    expect(mat.transparent).toBe(false);
+    expect(shaderTextOf(material)).toContain('ALPHA_HASH_SCALE');
+    expect(material).toMatchObject({ depthWrite: true, transparent: false });
   });
 
   it('hashes at the authored alpha_hash_scale', async () => {
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
+    const material = await translatedMaterialOf({
       node: makeNode({
         texture: 'ExtResource("1_tex")',
         alpha_cut: AlphaCutMode.HASH,
         alpha_hash_scale: 0.3,
       }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.userData).toMatchObject(alphaHashScaleUserData(0.3));
+    expect(uniformScalar(material, 'alpha_hash_scale')).toBeCloseTo(0.3, 6);
   });
 
   it('transparent=false disables hashing, as it disables the whole alpha-cut switch', async () => {
     // `sprite_3d.cpp:286` gates every `mat_transparency` arm on FLAG_TRANSPARENT.
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
-      node: makeNode({
-        texture: 'ExtResource("1_tex")',
-        alpha_cut: AlphaCutMode.HASH,
-        transparent: false,
-      }),
+    const material = await translatedMaterialOf({
+      node: makeNode({ texture: 'ExtResource("1_tex")', alpha_cut: AlphaCutMode.HASH, transparent: false }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.alphaHash).toBe(false);
+    expect(shaderTextOf(material)).not.toContain('ALPHA_HASH_SCALE');
   });
 
   it('alpha_antialiasing_mode turns alpha to coverage on for a DISCARD sprite', async () => {
     // `get_material_for_2d` hands the mode on (`sprite_3d.cpp:299`), and the cut blends its ramp.
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
+    const material = await translatedMaterialOf({
       node: makeNode({
         texture: 'ExtResource("1_tex")',
         alpha_cut: AlphaCutMode.DISCARD,
         alpha_antialiasing_mode: AlphaAntiAliasing.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE,
       }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat).toMatchObject({ alphaToCoverage: true, transparent: true, depthWrite: false, alphaTest: 0 });
+    expect(material).toMatchObject({ alphaToCoverage: true, transparent: true, depthWrite: false });
   });
 
   it('ramps the edge of an antialiased DISCARD sprite past its threshold', async () => {
     // `sprite_3d.cpp:281-283` hands the threshold and the edge to the material.
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
+    const material = await translatedMaterialOf({
       node: makeNode({
         texture: 'ExtResource("1_tex")',
         alpha_cut: AlphaCutMode.DISCARD,
@@ -523,60 +460,49 @@ describe('<Sprite3D> (WI-R3F-13)', () => {
         alpha_antialiasing_edge: 0.2,
       }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(alphaAntialiasingOf(mat)).toEqual({
-      mode: AlphaAntiAliasing.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE_AND_TO_ONE,
-      scissorThreshold: 0.4,
-      edge: expect.closeTo(0.6, 6),
-    });
+    expect([
+      uniformScalar(material, 'alpha_scissor_threshold'),
+      uniformScalar(material, 'alpha_antialiasing_edge'),
+    ]).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.2, 6)]);
   });
 
   it('leaves an antialiased sprite with no cut as it is (edge case)', async () => {
-    const tex = makeTexture(8, 8);
-    const renderer = await render({
+    const material = await translatedMaterialOf({
       node: makeNode({
         texture: 'ExtResource("1_tex")',
         alpha_antialiasing_mode: AlphaAntiAliasing.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE,
       }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(8, 8) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.alphaToCoverage).toBe(false);
-    expect(alphaAntialiasingOf(mat)).toBeNull();
+    expect(material.alphaToCoverage).toBe(false);
   });
 
   it('clamps the sampler for a frame window inside [0, 1]', async () => {
     // `sprite_3d.cpp:163` derives `texture_repeat` from the frame's UV corners,
     // so the ordinary sprite is CLAMP and repeating it would smear a half-texel
     // of the opposite edge across all four borders under linear filtering.
-    const tex = makeTexture(64, 64);
-    const renderer = await render({
+    const sampled = await sampledAlbedoOf({
       node: makeNode({ texture: 'ExtResource("1_tex")' }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(64, 64) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.map?.wrapS).toBe(THREE.ClampToEdgeWrapping);
-    expect(mat.map?.wrapT).toBe(THREE.ClampToEdgeWrapping);
+    expect([sampled?.wrapS, sampled?.wrapT]).toEqual([THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping]);
   });
 
   it('repeats the sampler only where the frame window overruns the texture', async () => {
-    const tex = makeTexture(64, 64);
-    const renderer = await render({
+    const sampled = await sampledAlbedoOf({
       node: makeNode({
         texture: 'ExtResource("1_tex")',
         region_enabled: true,
         region_rect: { x: 0, y: 0, width: 192, height: 128 },
       }),
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture(64, 64) }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(mat.map?.wrapS).toBe(THREE.RepeatWrapping);
-    expect(mat.map?.wrapT).toBe(THREE.RepeatWrapping);
+    expect([sampled?.wrapS, sampled?.wrapT]).toEqual([THREE.RepeatWrapping, THREE.RepeatWrapping]);
   });
 
   it('render_priority maps to mesh.renderOrder + transform origin propagates to mesh.position', async () => {
@@ -614,7 +540,8 @@ describe('<Sprite3D> (WI-R3F-13)', () => {
         externals: [extRef('1_tex', TEXTURE_PATH)],
         cached: [{ path: TEXTURE_PATH, texture: tex }],
       });
-      const clone = (findMesh(renderer.scene).material as THREE.MeshBasicMaterial).map!;
+      const { material } = await untilTranslated(findMesh(renderer.scene));
+      const clone = sampledTexture(material as THREE.Material, 'texture_albedo')!;
       expect(clone).not.toBe(tex);
       const cloneDispose = vi.spyOn(clone, 'dispose');
 

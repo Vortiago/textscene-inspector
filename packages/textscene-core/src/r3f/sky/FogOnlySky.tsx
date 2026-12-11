@@ -1,0 +1,81 @@
+import { useEffect } from 'react';
+import { useThree } from '@react-three/fiber';
+import type { Rgba } from '../../godot/math/math';
+import type { Vector3 } from '../../godot/math/vector';
+import { scaledRgb } from '../../utils/colorParser';
+import { registerEnvironmentPart, useEnvironmentKey } from '../environment/sceneEnvironment';
+import { followSceneExposure } from '../exposure/sceneExposure';
+import { useShaderErrorReport } from '../viewStatus/shaderErrorReport';
+import { renderClearsBlack, renderUnderWay } from '../viewportRender/worldRender';
+import { showSkyBackground } from './skyBackground';
+import { skyEuler } from './skyRotation';
+import { useSkyTranslator } from './skyTranspiler';
+
+interface FogOnlySkyProps {
+  /** The sRGB background colour, which carries `background_energy_multiplier`. */
+  color: Rgba;
+  energyMultiplier: number;
+  ignoresExposure: boolean;
+  /** BG_CLEAR_COLOR, whose viewport may clear to black and so draws no fog over it. */
+  isClearColor: boolean;
+  rotation: Vector3;
+}
+
+/** A fogged colour background scaled twice by exposure (`render_forward_clustered.cpp:2045`). */
+export function FogOnlySky({
+  color,
+  energyMultiplier,
+  ignoresExposure,
+  isClearColor,
+  rotation,
+}: FogOnlySkyProps) {
+  const gl = useThree((state) => state.gl);
+  const scene = useThree((state) => state.scene);
+  const environment = useEnvironmentKey();
+  const { transpiler, isReady, loadFailure } = useSkyTranslator(gl);
+  useShaderErrorReport(loadFailure);
+  const { x: rotationX, y: rotationY, z: rotationZ } = rotation;
+
+  useEffect(() => {
+    if (!transpiler || !isReady) return undefined;
+    const sky = transpiler.buildFogOnlySky();
+    const skyRotation = skyEuler({ x: rotationX, y: rotationY, z: rotationZ });
+    let shownFactor = Number.NaN;
+    /** @perFrame */
+    const drawAt = (factor: number) => {
+      if (factor !== shownFactor) sky.setClearColor(scaledRgb(color, factor));
+      shownFactor = factor;
+      sky.background.drawIn(scene, energyMultiplier * factor, skyRotation);
+    };
+    const stopRegistering = registerEnvironmentPart(scene, environment, () => {
+      const stopShowing = showSkyBackground(scene);
+      const stopFollowing = followSceneExposure(scene, (drawn) => {
+        // An interior capture keeps the clear colour its stage drew (`captureStage.ts`).
+        if (renderUnderWay()?.probeCapture?.isInterior) return;
+        if (isClearColor && renderClearsBlack()) return;
+        drawAt(ignoresExposure ? 1 : (drawn ?? 1));
+      });
+      return () => {
+        stopFollowing();
+        stopShowing();
+      };
+    });
+    return () => {
+      stopRegistering();
+      sky.background.dispose();
+    };
+  }, [
+    transpiler,
+    isReady,
+    scene,
+    environment,
+    color,
+    energyMultiplier,
+    ignoresExposure,
+    isClearColor,
+    rotationX,
+    rotationY,
+    rotationZ,
+  ]);
+  return null;
+}

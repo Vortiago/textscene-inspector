@@ -5,20 +5,59 @@
  * collide readily. Only a collision tells the scopes apart: the provider inherits the
  * ambient pool, and the wrong `1` still parses and draws.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { TscnNode, TscnScene } from '../parser/types';
 import { NodeDispatcher } from './NodeDispatcher';
 import { TscnParser } from '../parser/TscnParser';
 import { SceneStack } from './testing/SceneStack';
+import { settleLoads } from './testing/settleLoads';
+import type { SurfaceShaderSource } from './spatialShader/surfaceShader';
 import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
 
 import './nodes/index';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../nodes/3d/geometryinstance3d/types';
 import { INSTANTIABLE_SCENE } from '../parser/sceneDefaults.testkit';
 
+vi.mock('./spatialShader/spatialSurface', () => ({
+  surfaceShaderOf: (source: unknown) => ({
+    code: '',
+    file: '',
+    source,
+    textures: {},
+    parametersWith: () => ({}),
+  }),
+  spatialSurfaceOf: (_gl: unknown, shader: { source: unknown }) => {
+    const material = new THREE.MeshBasicMaterial();
+    material.userData.source = shader.source;
+    return { spatial: { material, parameters: new Map(), pointDraw: null }, samplers: {} };
+  },
+  disposeSpatial: () => {},
+  drawnMaterialsOf: ({ material }: { material: unknown }) => [material],
+  setParameterValues: () => {},
+  boundSamplerTextures: () => [],
+  nodeInstanceUniformsOf: () => ({ addMaterial: () => () => {} }),
+  withGodotSurface: () => {},
+}));
+
+vi.mock('../shaders/nodesHandler.js', () => ({ installNodesHandler: () => {} }));
+
 const SUB_SCENE = 'res://sub.tscn';
+const RED = 'Color(1, 0, 0, 1)';
+const BLUE = 'Color(0, 0, 1, 1)';
+
+/** The albedo of the material the mesh named `name` is translated from. */
+function albedoOf(renderer: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>, name: string) {
+  const mesh = renderer.scene
+    .findAllByType('Mesh')
+    .map((m) => m.instance as THREE.Mesh)
+    .find((m) => m.name === name);
+  expect(mesh, `${name} should render`).toBeDefined();
+  const material = Array.isArray(mesh!.material) ? mesh!.material[0] : mesh!.material;
+  const source = material!.userData.source as SurfaceShaderSource;
+  return 'baseMaterial' in source ? source.baseMaterial.properties.albedo_color : undefined;
+}
 
 /** The instanced scene: one root, and a `1` of its own that must NOT win. */
 function subScene(): TscnScene {
@@ -75,7 +114,7 @@ async function render() {
     properties: { name: 'Instanced' },
   };
 
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneStack
       loader={fake.loader}
       scene={{
@@ -89,25 +128,15 @@ async function render() {
       <NodeDispatcher nodes={[instancing]} />
     </SceneStack>
   );
+  await settleLoads();
+  return renderer;
 }
 
 describe('a grafted node resolves SubResource ids against its authoring scene', () => {
   it('takes the HOST material when both scenes declare the same id', async () => {
     const renderer = await render();
 
-    const mesh = renderer.scene
-      .findAllByType('Mesh')
-      .map((m) => m.instance as THREE.Mesh)
-      .find((m) => m.name === 'Painted');
-    expect(mesh, 'the grafted mesh should render').toBeDefined();
-
-    const material = (
-      Array.isArray(mesh!.material) ? mesh!.material[0] : mesh!.material
-    ) as THREE.MeshStandardMaterial;
-    const linear = material.color.getRGB({ r: 0, g: 0, b: 0 } as THREE.Color, THREE.LinearSRGBColorSpace);
-
-    expect(linear.r).toBeCloseTo(1, 5);
-    expect(linear.b).toBeCloseTo(0, 5);
+    expect(albedoOf(renderer, 'Painted')).toBe(RED);
   });
 });
 
@@ -152,35 +181,20 @@ async function renderOverride(overrides: string) {
   fake.scenes.seed(SUB_SCENE, new TscnParser().parse(SUB_SCENE_TEXT));
   const host = new TscnParser().parse(hostText(overrides));
 
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneStack loader={fake.loader} scene={host}>
       <NodeDispatcher nodes={host.nodes} />
     </SceneStack>
   );
-}
-
-/** The linear red and blue of the mesh named `name`. */
-function colourOf(
-  renderer: Awaited<ReturnType<typeof renderOverride>>,
-  name: string
-): { r: number; b: number } {
-  const mesh = renderer.scene
-    .findAllByType('Mesh')
-    .map((m) => m.instance as THREE.Mesh)
-    .find((m) => m.name === name);
-  expect(mesh, `${name} should render`).toBeDefined();
-  const material = (
-    Array.isArray(mesh!.material) ? mesh!.material[0] : mesh!.material
-  ) as THREE.MeshStandardMaterial;
-  const { r, b } = material.color.getRGB({ r: 0, g: 0, b: 0 } as THREE.Color, THREE.LinearSRGBColorSpace);
-  return { r, b };
+  await settleLoads();
+  return renderer;
 }
 
 describe('an override resolves only the properties it authored in the host', () => {
   it('keeps the sub-scene material of a node whose override sets something else', async () => {
     const renderer = await renderOverride('\n[node name="Painted" parent="Anchor"]\nvisible = true\n');
 
-    expect(colourOf(renderer, 'Painted').b).toBeCloseTo(1, 5);
+    expect(albedoOf(renderer, 'Painted')).toBe(BLUE);
   });
 
   it('takes the host material an override sets', async () => {
@@ -188,7 +202,7 @@ describe('an override resolves only the properties it authored in the host', () 
       '\n[node name="Painted" parent="Anchor"]\nmaterial_override = SubResource("1")\n'
     );
 
-    expect(colourOf(renderer, 'Painted').r).toBeCloseTo(1, 5);
+    expect(albedoOf(renderer, 'Painted')).toBe(RED);
   });
 
   it('keeps the sub-scene material below an overridden node', async () => {
@@ -196,12 +210,12 @@ describe('an override resolves only the properties it authored in the host', () 
       '\n[node name="Painted" parent="Anchor"]\nmaterial_override = SubResource("1")\n'
     );
 
-    expect(colourOf(renderer, 'Inner').b).toBeCloseTo(1, 5);
+    expect(albedoOf(renderer, 'Inner')).toBe(BLUE);
   });
 
   it('takes the host material the instance node itself sets on the sub-scene root', async () => {
     const renderer = await renderOverride('material_override = SubResource("1")\n');
 
-    expect(colourOf(renderer, 'Instanced').r).toBeCloseTo(1, 5);
+    expect(albedoOf(renderer, 'Instanced')).toBe(RED);
   });
 });

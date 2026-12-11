@@ -1,16 +1,15 @@
 import * as THREE from 'three';
 import { handleOf, leaveSlot, showInSlot } from '../sharedTexture.js';
-import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
+import { sharedSlot } from '../../shaders/uniforms/sharedTexture.js';
 import type { SkyLayers } from '../../shaders/sky/radiance/octmapArrays.js';
 import { OCTMAP_GLSL } from '../../resources/sky/skyLayerShaders.js';
-import { installedOr } from '../../shaders/uniforms/litUniform.js';
 import { worldToSky } from './skyRotation.js';
 import {
   MAX_ROUGHNESS_LOD,
   SKY_ROUGHNESS_LAYERS_DEFAULT,
 } from '../../godot/rendering/environment/skyReflection.js';
 
-export const SKY_RADIANCE_UNIFORMS = {
+const SKY_RADIANCE_UNIFORMS = {
   /** The layer array every reader samples. */
   layers: 'godotSkyLayers',
   /** The two-element `vec4` array of the shown sky's share of the ambient and its layout. */
@@ -31,22 +30,18 @@ const SHOWN_REFLECTION = 5;
  * (three r187 `WebGLTextures.js:653`), and binds whatever handle it holds on a renderer: the array
  * of the sky shown last, or three's empty array.
  */
-const skyLayersSlot = installedSlot(LAYERS, THREE.DataArrayTexture);
+const skyLayersSlot = sharedSlot(THREE.DataArrayTexture);
 
 /** The shown sky's values, one buffer each material reads by reference (three r187 `UniformsUtils.js:43`). */
-const shownValues = installedOr(SHOWN, Float32Array, () => Float32Array.of(1, 1, 1, 0, 0, 0, 0, 0));
+const shownValues = Float32Array.of(1, 1, 1, 0, 0, 0, 0, 0);
 
 /** The energy each layer of the shown sky holds, read as `shownValues` is. 0 while no sky shows. */
-export const skyEnergies = installedOr(
-  ENERGIES,
-  Float32Array,
-  () => new Float32Array(SKY_ROUGHNESS_LAYERS_DEFAULT)
-);
+export const skyEnergies = new Float32Array(SKY_ROUGHNESS_LAYERS_DEFAULT);
 
 const IDENTITY_BASIS = Float32Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1);
 
 /** World to sky space, column-major, read as `shownValues` is. Identity while no sky shows. */
-export const skyRotation = installedOr(ROTATION, Float32Array, () => IDENTITY_BASIS.slice());
+export const skyRotation = IDENTITY_BASIS.slice();
 
 /**
  * The uniforms, the layer reads and `vec3_to_oct_lod` (`oct_inc.glsl:43-51`) of the shown sky. A

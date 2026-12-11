@@ -17,11 +17,8 @@ import { browserTextPainter } from './browserTextPainter';
 import { blankGlyphPainter } from './blankGlyphPainter';
 import { canvasItemFacing } from '../../../canvasItemFacing';
 import type { CanvasItemPixelMaterial } from '../../../components/LitCanvasItemPixels';
-import { injectProgram, injectViewportProgram } from '../../../materialProgramInputs';
-import { NO_OPAQUE_PREPASS } from '../../../materials/opaquePrepass';
-import { passBlendMaterialProps, type SurfaceBlend } from '../../../materials/surfaceBlend';
+import { injectProgram } from '../../../materialProgramInputs';
 import { CANVAS_SRGB_DEFINES } from '../../../canvasSrgbMultiply';
-import type { SurfaceShading } from '../../../materialFor2d';
 import type { Rgba } from '../../../../godot/math/math';
 import { GLYPH_DRAWER_RULES, drawsGlyphRect, snapsPen, type GlyphDrawer } from './glyphDrawer';
 import { fposmodp } from '../../../../godot/math/math';
@@ -357,89 +354,39 @@ export function buildCanvasGlyphQuadArrays(
   return { positions, uvs, indices };
 }
 
-interface CanvasTextMaterialOptions extends Partial<SurfaceBlend> {
+interface CanvasTextMaterialOptions {
   map: THREE.Texture;
   /** Multiplies the raster's anti-aliasing alpha. The raster is opaque, so this is the only place `tint.a` applies. */
   opacity: number;
   /** The linear colour that multiplies the map. Omitted, white: a canvas raster has its tint baked in. A BMFont page does not. */
   color?: THREE.ColorRepresentation;
-  /** `false` by default. */
-  depthTest?: boolean;
   /** Omitted, it takes `canvasItemFacing()`'s side. */
   side?: THREE.Side;
   clippingPlanes?: readonly THREE.Plane[];
-  /** The lit Control's blend state and light-list sampling, or omitted for an unlit run. `injection` wins: no 2D light reaches a Label3D blend run. */
+  /** The lit Control's blend state and light-list sampling, or omitted for an unlit run. */
   pixelMaterial?: CanvasItemPixelMaterial;
-  /** The raster carries a mip chain and draws in 3D, so it samples at the viewport's mipmap bias. */
-  mipmapped?: boolean;
-  /** The PBR uniforms of a run lit by the scene's 3D lights, as a shaded Label3D. Omitted, unlit. */
-  shading?: SurfaceShading;
 }
 
-/**
- * A `MeshBasicMaterial` for canvas-rasterised text, or a `MeshStandardMaterial` for a lit run,
- * with three's sRGB decode for an `SRGBColorSpace` map. A `NoColorSpace` map gets the
- * sRGB-multiply define (`canvasSrgbMultiply.ts`) from its own tag, as `canvasMapProps` does, so
- * the tag and the define never apply apart. `TextRunMesh.tsx` keeps its glyph raster
- * `SRGBColorSpace`: a glyph has no differing RGB pair to filter wrongly.
- */
-// `defines` is assigned after construction: `Material#setValues` skips, with a
-// warning, a key not already on the instance, and `MeshBasicMaterial` declares no
-// `defines`. The merge keeps the `STANDARD` define `MeshStandardMaterial` declares.
-export function createCanvasTextMaterial(
-  options: CanvasTextMaterialOptions
-): THREE.MeshBasicMaterial | THREE.MeshStandardMaterial {
-  const {
-    map,
-    opacity,
-    color,
-    depthTest = false,
-    side,
-    clippingPlanes = [],
-    transparent = true,
-    depthWrite = false,
-    alphaTest = 0,
-    alphaHash = false,
-    alphaHashScale = 1,
-    opaquePrepass = NO_OPAQUE_PREPASS,
-    blending = THREE.NormalBlending,
-    antialiasing = null,
-    injection,
-    pixelMaterial,
-    mipmapped = false,
-    shading,
-  } = options;
+// A `NoColorSpace` map takes the sRGB-multiply define from its own tag, as `canvasMapProps` does.
+export function createCanvasTextMaterial(options: CanvasTextMaterialOptions): THREE.MeshBasicMaterial {
+  const { map, opacity, color, side, clippingPlanes = [], pixelMaterial } = options;
   const { injection: pixelInjection, ...pixelState } = pixelMaterial ?? {};
-  const parameters = {
+  const material = new THREE.MeshBasicMaterial({
     map,
     opacity,
     ...(color !== undefined && { color }),
-    depthTest,
-    ...passBlendMaterialProps({
-      transparent,
-      depthWrite,
-      alphaTest,
-      alphaHash,
-      blending,
-      alphaHashScale,
-      opaquePrepass,
-      antialiasing,
-    }),
-    // Unlike `defines` below, `forceSinglePass` IS a property `THREE.Material`'s
-    // constructor declares, so `setValues` assigns it from this object.
+    depthTest: false,
+    transparent: true,
+    depthWrite: false,
     ...canvasItemFacing(side),
     clippingPlanes: [...clippingPlanes],
-  };
-  const material = shading
-    ? new THREE.MeshStandardMaterial({ ...parameters, ...shading })
-    : new THREE.MeshBasicMaterial(parameters);
+  });
+  // After construction: `setValues` skips a key `MeshBasicMaterial` does not declare, as `defines`.
   if (map.colorSpace === THREE.NoColorSpace) {
     material.defines = { ...material.defines, ...CANVAS_SRGB_DEFINES };
   }
   // An explicit `side` outranks the facing the pixel material carries.
   material.setValues(side === undefined ? pixelState : { ...pixelState, side });
-  const programInjection = injection ?? pixelInjection;
-  if (mipmapped) injectViewportProgram(material, programInjection);
-  else injectProgram(material, programInjection);
+  injectProgram(material, pixelInjection);
   return material;
 }

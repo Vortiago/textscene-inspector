@@ -23,7 +23,7 @@ import { holdDirectionalShadowAtlas, releaseDirectionalShadowAtlas } from './sha
  * `shadowIndex * SUN_LIGHT_CASCADES` (`splitShadowChunk.ts`). A light with fewer splits leaves the
  * slots past its last split undrawn.
  */
-export const SPLIT_SLOTS = DIRECTIONAL_SHADOW_MAX_SPLITS;
+const SPLIT_SLOTS = DIRECTIONAL_SHADOW_MAX_SPLITS;
 
 /** Index of the near plane in a frustum three builds (r187 `Frustum.js:112-124`). */
 const NEAR_PLANE = 5;

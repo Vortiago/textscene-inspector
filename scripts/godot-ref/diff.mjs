@@ -10,15 +10,15 @@ import { compareImages } from '../visual/imageDelta.mjs';
 import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 import {
   IN_GAME_MODE,
-  nonNegativeNumber,
   oneOf,
+  particlesArg,
   PARTICLES_PROCESS_DEFAULT,
   parseCall,
   parseSet,
   renderReference,
   ROOT_WINDOW_MODE,
 } from './run.mjs';
-import { captureOurs, parseCanvasItem } from './capture-ours.mjs';
+import { captureOurs } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
 import { diffViews } from './views.mjs';
 
@@ -29,8 +29,6 @@ const OUT_DIR = join(import.meta.dirname, 'output');
  * So each result counts the pixels past it, which decide whether a difference is residue.
  */
 const RESIDUE_MAX_DELTA = 2;
-/** The one lit surface form beside the default that the previewer opens with `?litSurface=`. */
-const LIT_SURFACE_NODES = 'nodes';
 /** The reads of the sun's stored depth that the previewer forces with `?storedDepthRead=`. */
 const STORED_DEPTH_READS = ['sampled', 'float', 'fetched'];
 /** The trees the catalog lists from their own `res://` root, so a name drops the prefix. */
@@ -38,7 +36,7 @@ const FLATTENED_ROOTS = ['fixtures', ...FLATTENED_CORPUS_ROOTS].map((root) => `$
 
 function usage() {
   console.error(
-    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--particles <seconds>] [--mode in-game] [--set path:property=text] [--lit-surface nodes] [--canvas-item translated] [--stored-depth-read sampled|float|fetched] [--table <file.md>] [--views]\n' +
+    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--particles <seconds>|settle] [--mode in-game] [--set path:property=text] [--stored-depth-read sampled|float|fetched] [--table <file.md>] [--views]\n' +
       '\n' +
       '  <fixture.tscn>   fixture filename as listed in apps/textscene-web/src/fixtures.ts,\n' +
       '                   or a path to a .tscn under scenes/\n' +
@@ -47,11 +45,10 @@ function usage() {
       '  --frame          fit-the-bounds camera on BOTH sides instead of the editor orbit\n' +
       '  --keep           keep the per-side PNGs, not just the diff\n' +
       '  --collisions     show collision shapes on both sides (Visible Collision Shapes), not in-game\n' +
-      '  --particles <s>  Godot advances each emitter this many seconds before the capture (default 0)\n' +
+      '  --particles <s>  Godot advances each emitter this many seconds before the capture (default 0).\n' +
+      "                   settle: each emitter at the previewer's settled pose\n" +
       '  --mode in-game   measure the scene as the game starts it, against our In-game mode\n' +
       '  --set p:prop=v   on both sides, get_node(p).set(prop, str_to_var(v)) before the capture\n' +
-      '  --lit-surface nodes  open our side with the node lit surface (?litSurface=nodes)\n' +
-      "  --canvas-item translated  open our side with canvas items through Godot's template (?canvasItem=translated)\n" +
       "  --stored-depth-read sampled|float|fetched  force our side's read of the sun's stored depth\n" +
       '  --table <file>   also write the results as a Markdown table, one row per view or check\n' +
       '  --views          a 3D scene at several sizes and camera angles. Then the frame after an\n' +
@@ -68,8 +65,6 @@ export function parseArgs(argv) {
     keep: false,
     collisions: false,
     particles: PARTICLES_PROCESS_DEFAULT,
-    litSurface: null,
-    canvasItem: null,
     storedDepthRead: null,
     mode: null,
     table: null,
@@ -88,10 +83,6 @@ export function parseArgs(argv) {
       if (!args.table || args.table.startsWith('--')) {
         throw new Error(`--table needs a file path, got "${argv[i]}"`);
       }
-    } else if (arg === '--lit-surface') {
-      args.litSurface = oneOf('--lit-surface', [LIT_SURFACE_NODES], argv[++i]);
-    } else if (arg === '--canvas-item') {
-      args.canvasItem = parseCanvasItem(argv[++i]);
     } else if (arg === '--stored-depth-read') {
       args.storedDepthRead = oneOf('--stored-depth-read', STORED_DEPTH_READS, argv[++i]);
     } else if (arg === '--set') {
@@ -99,7 +90,7 @@ export function parseArgs(argv) {
     } else if (arg === '--call') {
       args.hostCalls.push(parseCall(argv[++i]));
     } else if (arg === '--particles') {
-      args.particles = nonNegativeNumber('--particles', argv[++i]);
+      args.particles = particlesArg(argv[++i]);
     } else if (arg === '--mode') {
       args.mode = oneOf('--mode', [IN_GAME_MODE], argv[++i]);
     } else if (arg === '--frame') args.frame = true;
@@ -193,8 +184,6 @@ export async function diffOne(
     particles = PARTICLES_PROCESS_DEFAULT,
     mode: pickedMode = null,
     hostCalls = [],
-    litSurface = null,
-    canvasItem = null,
     storedDepthRead = null,
     canvas = CANVAS_CAPTURE,
     camera = null,
@@ -243,8 +232,6 @@ export async function diffOne(
     stageFitsFrame: rootWindow,
     inGameFrame: pickedMode === IN_GAME_MODE ? referenceFrame : null,
     showCollisions: collisions,
-    litSurface,
-    canvasItem,
     storedDepthRead,
     hostCalls,
   });

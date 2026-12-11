@@ -5,3 +5,6 @@ export const RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS: Readonly<Record<stri
   LIGHT_USE_PSSM4: 4,
   LIGHT_USE_PSSM_BLEND: 8,
 };
+
+/** `mode_color_instancing` and `mode_depth_instancing` add it to their variants (`scene.glsl:5-7`). */
+export const SCENE_GLES3_INSTANCING_DEFINES = '\n#define USE_INSTANCING\n';

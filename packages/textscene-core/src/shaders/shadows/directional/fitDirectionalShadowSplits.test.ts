@@ -8,12 +8,14 @@ import * as THREE from 'three';
 import type { DirectionalShadowBox } from './fitDirectionalShadowBox';
 import { cameraSliceCorners } from './fitDirectionalShadowBox.testkit';
 import {
-  NO_BLEND,
   fitDirectionalShadowSplits,
   type DirectionalShadowSplitFitInput,
   type DirectionalShadowSplits,
 } from './fitDirectionalShadowSplits';
 import type { DirectionalShadowDeclaration } from './declaration';
+
+/** The blend start the fit writes for a slot that does not blend. */
+const NO_BLEND = -1e30;
 
 const ATLAS_SIZE = 4096;
 const WHOLE_ATLAS = { x: 0, y: 0, width: ATLAS_SIZE, height: ATLAS_SIZE };

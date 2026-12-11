@@ -11,7 +11,7 @@ import {
   DIRECTIONAL_SHADOW_PANCAKE_DEPTH,
 } from '../../godot/rendering/lights/directionalShadow.js';
 import { composeInjections, injectProgram, type ProgramInjection } from '../materialProgramInputs.js';
-import { editedProgram } from '../shaderPatch/chunkPatch.js';
+import { editedProgram } from '../programEdit/chunkPatch.js';
 import { sunCasterBias, type AtlasDepthKind } from '../../shaders/shadows/positional/atlasDepthKinds.js';
 
 /**

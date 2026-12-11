@@ -3,7 +3,7 @@
  * of tile material or `z_index`. Each declares its own lit item to the per-item light cap and draws
  * after the item before it, in its own z bucket and with its own material.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -31,8 +31,12 @@ import { type CanvasItemMaterialProperties } from '../resources/materials/canvas
 import type { Rgba } from '../godot/math/math';
 import { CanvasItemMaterialBlendMode, CanvasItemMaterialLightMode } from '../godot/scene/canvasItemMaterial';
 import { tileTextureAt } from '../resources/tileset/testing/tileTexture';
+import { materialShaderOf } from './canvasShader/materialShader';
+import { mountedSlots, settleSlots } from './canvasShader/slotProps.testkit';
 
-const LINEAR_CANVAS = canvasColorSpaceOf(true);
+vi.mock('./canvasShader/CanvasShaderSlot', async () =>
+  (await import('./canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 function canvasItemMaterial(overrides: Partial<CanvasItemMaterialProperties>): CanvasItemMaterialProperties {
   return { ...canvasItemMaterialOf({ type: 'CanvasItemMaterial', data: {} })!, ...overrides };
@@ -144,7 +148,7 @@ function render(
         selfTint={selfTint}
         material={material}
         shader={null}
-        materialShader={null}
+        materialShader={materialShaderOf({ properties: material, shader: null })}
         lightMask={1}
         zFinal={zFinal}
         sampler={{ filter: 2, repeat: 1 }}
@@ -156,21 +160,26 @@ function render(
 
 type Rendered = Awaited<ReturnType<typeof render>['tree']>;
 
-const meshesOf = (renderer: Rendered) =>
-  renderer.scene.findAllByType('Mesh').map((mesh) => mesh.instance as THREE.Mesh);
+const rendered: Rendered[] = [];
 
-const meshOrders = (renderer: Rendered) => meshesOf(renderer).map((mesh) => mesh.renderOrder);
+// A slot that mounts late must not record into the next test.
+afterEach(async () => {
+  await Promise.all(rendered.splice(0).map((renderer) => renderer.unmount()));
+});
 
-const materialsOf = (renderer: Rendered) =>
-  meshesOf(renderer).map((mesh) => mesh.material as THREE.MeshBasicMaterial);
-
-/** The canvas key three sorts a mesh by: the `renderOrder` of its nearest enclosing group. */
-function canvasKeyOf(mesh: THREE.Object3D): number | undefined {
-  for (let node = mesh.parent; node; node = node.parent) {
-    if ((node as THREE.Group).isGroup) return node.renderOrder;
-  }
-  return undefined;
+/** The slots once `count` of them mount, which wait on their atlas textures. */
+async function slotsOnceMounted(tree: Promise<Rendered>, count: number) {
+  rendered.push(await tree);
+  await settleSlots();
+  await vi.waitFor(() => expect(mountedSlots()).toHaveLength(count));
+  return mountedSlots();
 }
+
+const firstOrders = (slots: ReturnType<typeof mountedSlots>) => slots.map((slot) => slot.firstOrder);
+
+/** The `renderOrder` of each group the canvas items of the layer draw in, in tree order. */
+const canvasKeysOf = (renderer: Rendered) =>
+  renderer.scene.findAllByType('Group').map((group) => group.instance.renderOrder);
 
 describe('<TileQuadrants>', () => {
   it('declares one lit item per quadrant', async () => {
@@ -187,15 +196,15 @@ describe('<TileQuadrants>', () => {
 
   it('draws every batch of a quadrant after the batches of the quadrant before it', async () => {
     const { tree } = render([[cell(0, 0, 0), cell(1, 1, 0)], [cell(0, 16, 0)]]);
-    expect(meshOrders(await tree)).toEqual([0, 1, 2]);
+    expect(firstOrders(await slotsOnceMounted(tree, 3))).toEqual([0, 1, 2]);
   });
 
   it("draws a quadrant's cells in order across sources, one batch per run of a source", async () => {
     const { tree } = render([[cell(0, 0, 0), cell(1, 1, 0), cell(0, 2, 0)]]);
-    const meshes = (await tree).scene.findAllByType('Mesh').map((mesh) => mesh.instance as THREE.Mesh);
-    const quadCounts = meshes.map((mesh) => mesh.geometry.getAttribute('position').count / 4);
-    expect(meshes.map((mesh) => mesh.renderOrder)).toEqual([0, 1, 2]);
-    expect(quadCounts).toEqual([1, 1, 1]);
+    const slots = await slotsOnceMounted(tree, 3);
+
+    expect(firstOrders(slots)).toEqual([0, 1, 2]);
+    expect(slots.map((slot) => slot.commands.length)).toEqual([1, 1, 1]);
   });
 
   it('declares no lit item for a layer with no quadrant', async () => {
@@ -211,64 +220,55 @@ describe('<TileQuadrants>', () => {
   });
 
   it("draws a tile with its own z_index in that z's bucket, at the layer's place in the walk", async () => {
-    const meshes = meshesOf(await render([[cell(0, 0, 0), cell(0, 1, 0, 1)]], { zFinal: 3 }).tree);
-    expect(meshes.map(canvasKeyOf)).toEqual([layerKey(3), layerKey(5)]);
+    const { tree } = render([[cell(0, 0, 0), cell(0, 1, 0, 1)]], { zFinal: 3 });
+    await slotsOnceMounted(tree, 2);
+
+    expect(canvasKeysOf(rendered[0]!)).toEqual([layerKey(3), layerKey(5)]);
   });
 
-  it('draws no mesh for a tile whose source texture fails to load, in its own z bucket or any', async () => {
-    const meshes = meshesOf(
-      await render([[cell(0, 0, 0), cell(FAILED_SOURCE, 1, 0, 1)]], { zFinal: 3 }).tree
-    );
-    expect(meshes.map(canvasKeyOf)).toEqual([layerKey(3)]);
+  it('draws no slot for a tile whose source texture fails to load', async () => {
+    const { tree } = render([[cell(0, 0, 0), cell(FAILED_SOURCE, 1, 0, 1)]], { zFinal: 3 });
+    const slots = await slotsOnceMounted(tree, 1);
+
+    expect(slots).toHaveLength(1);
   });
 
   it('draws a tile with its own CanvasItemMaterial with its blend mode', async () => {
-    const [base, additive] = materialsOf(await render([[cell(0, 0, 0), cell(0, 1, 0, 2)]]).tree);
-    expect(base!.blending).toBe(THREE.NormalBlending);
-    expect(additive!.blending).toBe(THREE.CustomBlending);
+    const { tree } = render([[cell(0, 0, 0), cell(0, 1, 0, 2)]]);
+    const [base, additive] = await slotsOnceMounted(tree, 2);
+
+    expect(base!.shader.code).not.toContain('blend_add');
+    expect(additive!.shader.code).toContain('blend_add');
   });
 
   it("draws a tile with a material it cannot read with plain blending, not the layer's", async () => {
-    const [shader] = materialsOf(await render([[cell(0, 0, 0, 3)]], { material: ADD }).tree);
-    expect(shader!.blending).toBe(THREE.NormalBlending);
+    const { tree } = render([[cell(0, 0, 0, 3)]], { material: ADD });
+    const [shader] = await slotsOnceMounted(tree, 1);
+
+    expect(shader!.shader.code).not.toContain('blend_add');
   });
 
   it("draws a tile with no material of its own with the layer's", async () => {
-    const [base] = materialsOf(await render([[cell(0, 0, 0)]], { material: ADD }).tree);
-    expect(base!.blending).toBe(THREE.CustomBlending);
+    const { tree } = render([[cell(0, 0, 0)]], { material: ADD });
+    const [base] = await slotsOnceMounted(tree, 1);
+
+    expect(base!.shader.code).toContain('blend_add');
   });
 
-  it("tints a tile by the canvas modulate only when its own material's light mode admits it", async () => {
-    const canvasModulate = { r: 0.5, g: 0.5, b: 0.5, a: 1 };
-    const [shaded, unshaded] = materialsOf(
-      await render([[cell(0, 0, 0), cell(0, 1, 0, 4)]], { canvasModulate }).tree
-    );
-    expect(shaded!.color.r).toBeCloseTo(0.214041, 5);
-    expect(unshaded!.color.r).toBe(1);
+  it('draws a tile with an unshaded material of its own unshaded, which the canvas modulate leaves be', async () => {
+    const { tree } = render([[cell(0, 0, 0), cell(0, 1, 0, 4)]]);
+    const [shaded, unshaded] = await slotsOnceMounted(tree, 2);
+
+    expect(shaded!.shader.code).not.toContain('unshaded');
+    expect(unshaded!.shader.code).toContain('unshaded');
   });
 
-  it("multiplies each tile's modulate onto its pixels through the vertex colours", async () => {
-    const [mesh] = meshesOf(await render([[cell(0, 0, 0, 5)]]).tree);
-    expect((mesh!.material as THREE.MeshBasicMaterial).vertexColors).toBe(true);
-    expect(Array.from(mesh!.geometry.getAttribute('color').array.slice(0, 4))).toEqual([1, 0, 0, 1]);
-  });
+  it("hands the slot each tile's modulate on its rect, apart from the tint of the layer", async () => {
+    const { tree } = render([[cell(0, 0, 0, 5)]], { selfTint: { r: 0.5, g: 0.5, b: 0.5, a: 1 } });
+    const [slot] = await slotsOnceMounted(tree, 1);
+    const [command] = slot!.commands;
 
-  describe('in a linear canvas', () => {
-    const grey = { r: 0.5, g: 0.5, b: 0.5, a: 1 };
-
-    it("puts the layer's tint into the vertex colours, which convert as one product with the tile's modulate", async () => {
-      const [mesh] = meshesOf(
-        await render([[cell(0, 0, 0, 5)]], { selfTint: grey, space: LINEAR_CANVAS }).tree
-      );
-      expect(Array.from(mesh!.geometry.getAttribute('color').array.slice(0, 4))).toEqual([0.5, 0, 0, 1]);
-      expect((mesh!.material as THREE.MeshBasicMaterial).defines).toEqual(LINEAR_CANVAS.defines);
-    });
-
-    it('carries only the converted canvas modulate on the material', async () => {
-      const [shaded] = materialsOf(
-        await render([[cell(0, 0, 0)]], { selfTint: grey, canvasModulate: grey, space: LINEAR_CANVAS }).tree
-      );
-      expect(shaded!.color.r).toBeCloseTo(0.214041, 5);
-    });
+    expect(command!.kind === 'rect' && command!.modulate).toEqual({ r: 1, g: 0, b: 0, a: 1 });
+    expect(slot!.finalModulate).toEqual({ r: 0.5, g: 0.5, b: 0.5, a: 1 });
   });
 });

@@ -46,7 +46,7 @@ A decal replaces the receiver's albedo (`scene_forward_clustered.glsl:1610`). Wi
 
 <!-- compare: image=unit-decal-triangulation status=done fixture=unit-decal-triangulation.tscn -->
 
-The decals sort by distance minus `sorting_offset`, nearest first, and the first 512 that the distance fade keeps are drawn (`texture_storage.cpp:3316-3486`). The shader applies them in groups of 32, the highest index of a group first (`scene_forward_clustered.glsl:1535-1654`), so the nearest decal of a group draws last. `decal-gpu` (`pnpm test:gpu`) checks the order and the cap on the real shaders. A decal with no albedo and no emission texture counts among the 512 and draws nothing (`:3353-3356,3420`).
+The decals sort by distance minus `sorting_offset`, nearest first, and the first 512 that the distance fade keeps are drawn (`texture_storage.cpp:3316-3486`). The shader applies them in groups of 32, the highest index of a group first (`scene_forward_clustered.glsl:1535-1654`), so the nearest decal of a group draws last. A decal with no albedo and no emission texture counts among the 512 and draws nothing (`:3353-3356,3420`).
 
 ## Texture wrappers
 

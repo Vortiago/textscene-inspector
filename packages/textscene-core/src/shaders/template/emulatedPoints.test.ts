@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { withGodotAttributes } from '../spatial/meshAttributes.js';
-import { emulatedPointGeometry } from './emulatedPoints.js';
-import { VERTEX_ID_ATTRIBUTE } from './surfaceAttributes.js';
+import { SKIN_ATTRIBUTES } from '../spatial/skinnedVertex.js';
+import { emulatedPointGeometry, instancedPoints } from './emulatedPoints.js';
+import { INSTANCE_ID_ATTRIBUTE, VERTEX_ID_ATTRIBUTE } from './surfaceAttributes.js';
 
 /** The name `scene_forward_clustered.glsl` gives its first vertex input. */
 const VERTEX_ANGLE_ATTRIBUTE = 'vertex_angle_attrib';
@@ -28,6 +29,14 @@ describe('emulatedPointGeometry', () => {
     const vertex = emulated().getAttribute(VERTEX_ANGLE_ATTRIBUTE) as THREE.InstancedBufferAttribute;
     expect(vertex.isInstancedBufferAttribute).toBe(true);
     expect([...vertex.array]).toEqual([0, 0, 0, 0, 1, 0, 1, 0, 0]);
+  });
+
+  it('carries each attribute the skin stage reads, so skinned points deform with their surface', () => {
+    const skinned = triangle();
+    skinned.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(12).fill(1), 4));
+    skinned.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(12).fill(0.25), 4));
+    const geometry = emulatedPointGeometry(withGodotAttributes(skinned));
+    for (const name of SKIN_ATTRIBUTES) expect(geometry.getAttribute(name), name).toBeDefined();
   });
 
   it('shares the one value of an array the surface lacks across every point', () => {
@@ -85,5 +94,48 @@ describe('emulatedPointGeometry of an indexed surface', () => {
   it("reads each point's arrays from the vertex it draws", () => {
     const vertex = emulatedPointGeometry(quad(), { start: 3, count: 3 }).getAttribute(VERTEX_ANGLE_ATTRIBUTE);
     expect([...vertex.array]).toEqual([0, 0, 0, 0, 1, 0, 1, 1, 0]);
+  });
+});
+
+describe('instancedPoints', () => {
+  function pointsOf(vertices: number) {
+    const surface = new THREE.BufferGeometry();
+    surface.setAttribute('vertex_attrib', new THREE.BufferAttribute(new Float32Array(vertices * 2), 2));
+    surface.setAttribute(
+      'vertex_id_attrib',
+      new THREE.BufferAttribute(
+        Float32Array.from({ length: vertices }, (_, i) => i),
+        1
+      )
+    );
+    surface.setAttribute('instance_id_attrib', new THREE.BufferAttribute(new Float32Array(vertices), 1));
+    // A canvas draw always has an index (`attributesGeometry`), which the emulated points read.
+    surface.setIndex([...Array(vertices).keys()]);
+    return emulatedPointGeometry(surface);
+  }
+
+  it('draws every point of instance 0, then of instance 1, with the instance each belongs to', () => {
+    const instanced = instancedPoints(pointsOf(3), 2);
+
+    expect([
+      instanced.instanceCount,
+      [...instanced.getAttribute('vertex_id_attrib').array],
+      [...instanced.getAttribute('instance_id_attrib').array],
+    ]).toEqual([6, [0, 1, 2, 0, 1, 2], [0, 0, 0, 1, 1, 1]]);
+  });
+
+  it('reads instance 0 at every point of a surface that holds no instance ids', () => {
+    const surface = new THREE.BufferGeometry();
+    surface.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0], 3));
+    const ids = emulatedPointGeometry(surface).getAttribute(
+      INSTANCE_ID_ATTRIBUTE
+    ) as THREE.InstancedBufferAttribute;
+    expect([[...ids.array], ids.meshPerAttribute]).toEqual([[0], 2]);
+  });
+
+  it('keeps the points as they are for one instance', () => {
+    const points = pointsOf(3);
+
+    expect(instancedPoints(points, 1)).toBe(points);
   });
 });

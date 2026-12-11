@@ -51,6 +51,9 @@ function snapshot(mesh: THREE.Mesh, material: THREE.Material, drawn: THREE.Mater
   };
 }
 
+/** The renderer a colour hook skips a draw on: the kit makes three's draw itself. */
+const COLOUR_RENDERER = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
+
 /** One colour-pass draw of the mesh's group at `groupIndex` (0 for a single material). */
 export function drawColourGroup<T>(
   mesh: THREE.Mesh,
@@ -60,7 +63,7 @@ export function drawColourGroup<T>(
 ): T {
   const group = groupAt(mesh, groupIndex);
   const material = groupMaterial(mesh, group);
-  const args = [null, null, camera, mesh.geometry, material, group] as unknown as Parameters<
+  const args = [COLOUR_RENDERER, null, camera, mesh.geometry, material, group] as unknown as Parameters<
     THREE.Object3D['onBeforeRender']
   >;
   mesh.onBeforeRender(...args);

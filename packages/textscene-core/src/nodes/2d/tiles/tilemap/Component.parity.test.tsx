@@ -3,10 +3,14 @@
  * as an internal TileMapLayer child at the front (`scene/2d/tile_map.cpp:277-279`), so the layers
  * draw before the TileMap's authored children, and a layer's `z_index` is its own.
  */
-import { describe, it, expect } from 'vitest';
-import * as THREE from 'three';
+import { describe, it, expect, vi } from 'vitest';
 import { isInZBucket, nearestGroupOrder } from '../../../../r3f/testing/paintOrder';
+import { mountedSlots, settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
 import { polygonMeshes, renderTileMap, tileMeshes, withTileSet } from './tileMap.testkit';
+
+vi.mock('../../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 describe('TileMap render parity', () => {
   it('renders enabled layers in order with the layer z rule; disabled layers are skipped', async () => {
@@ -63,15 +67,16 @@ describe('TileMap render parity', () => {
   });
 
   it("applies layer_N/modulate to that layer's pixels (composed in sRGB, like the CanvasItem chain)", async () => {
-    const renderer = await renderTileMap(
+    await renderTileMap(
       withTileSet(
         'layer_0/tile_data = PackedInt32Array(0, 0, 0)',
         'layer_0/modulate = Color(0.5, 0.5, 0.5, 0.5)'
       )
     );
-    const material = tileMeshes(renderer)[0]!.material as THREE.MeshBasicMaterial;
-    const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
-    expect(material.color.r).toBeCloseTo(srgbToLinear(0.5), 4);
-    expect(material.opacity).toBeCloseTo(0.5, 5);
+    await settleSlots();
+    const tileSlots = () =>
+      mountedSlots().filter((slot) => slot.commands.some((command) => command.kind === 'rect'));
+    await vi.waitFor(() => expect(tileSlots()).toHaveLength(1));
+    expect(tileSlots()[0]!.finalModulate).toEqual({ r: 0.5, g: 0.5, b: 0.5, a: 0.5 });
   });
 });

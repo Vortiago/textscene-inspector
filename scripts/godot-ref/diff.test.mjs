@@ -81,22 +81,6 @@ describe('parseArgs', () => {
     expect(parseArgs(['a.tscn']).collisions).toBe(false);
   });
 
-  it('reads the lit surface form our side opens the scene with, unset by default', () => {
-    expect(parseArgs(['a.tscn', '--lit-surface', 'nodes']).litSurface).toBe('nodes');
-    expect(parseArgs(['a.tscn']).litSurface).toBeNull();
-  });
-
-  it('reads the canvas item form our side opens the scene with, unset by default', () => {
-    expect(parseArgs(['a.tscn', '--canvas-item', 'translated']).canvasItem).toBe('translated');
-    expect(parseArgs(['a.tscn']).canvasItem).toBeNull();
-  });
-
-  it('rejects a canvas item form the previewer does not know (error path)', () => {
-    expect(() => parseArgs(['a.tscn', '--canvas-item', 'classic'])).toThrow(
-      '--canvas-item takes one of translated, got "classic"'
-    );
-  });
-
   it('takes a forced read of the stored depth', () => {
     expect(parseArgs(['a.tscn', '--stored-depth-read', 'fetched']).storedDepthRead).toBe('fetched');
     expect(() => parseArgs(['a.tscn', '--stored-depth-read', 'other'])).toThrow();
@@ -109,10 +93,8 @@ describe('parseArgs', () => {
     );
   });
 
-  it('rejects a lit surface form the previewer does not know (error path)', () => {
-    expect(() => parseArgs(['a.tscn', '--lit-surface', 'node'])).toThrow(
-      '--lit-surface takes one of nodes, got "node"'
-    );
+  it("takes settle as the previewer's settled instant", () => {
+    expect(parseArgs(['a.tscn', '--particles', 'settle']).particles).toBe('settle');
   });
 
   it('refuses --collisions with --mode in-game, whose capture draws no collision shape', () => {
@@ -260,16 +242,6 @@ describe('diffOne', () => {
   async function askedCanvas2D(mode) {
     return (await askedCapture(mode)).canvas2D;
   }
-
-  it('opens our side with the lit surface form the run asks for', async () => {
-    const asked = await askedCapture('3d', { frame: false, keep: false, litSurface: 'nodes' });
-    expect(asked.litSurface).toBe('nodes');
-  });
-
-  it('opens our side with the canvas item form the run asks for', async () => {
-    const asked = await askedCapture('2d', { frame: false, keep: false, canvasItem: 'translated' });
-    expect(asked.canvasItem).toBe('translated');
-  });
 
   it('captures our default canvas with no view given', async () => {
     expect((await askedCapture('3d')).canvas).toEqual(CANVAS_CAPTURE);

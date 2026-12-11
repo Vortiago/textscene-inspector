@@ -54,8 +54,9 @@ export async function walkTo(page, target) {
   const { level } = await gameState(page);
   await letGoOnLevelSwitch(page, level);
   for (let step = 0; step < 300; step++) {
-    const { keeper, level: now } = await gameState(page);
-    if (now !== level) return;
+    // The game names the old level until a switch ends, so a press sent mid-switch would land in the new one.
+    const { keeper, level: now, isSwitching } = await gameState(page);
+    if (now !== level || isSwitching) return;
     const dx = target.x - keeper.x;
     const dy = target.y - keeper.y;
     if (Math.hypot(dx, dy) < 4) return;
@@ -69,14 +70,22 @@ export async function walkTo(page, target) {
   );
 }
 
-/** Lets go of the keys in the page the frame the game leaves `level`: a release from the test lands late. */
+/** Lets go of the keys and drops each press while the game leaves `level`: a test's own release is late. */
 async function letGoOnLevelSwitch(page, level) {
   await page.evaluate((from) => {
-    const watch = () => {
-      if (window.glowGarden.state().level === from) window.requestAnimationFrame(watch);
-      else window.dispatchEvent(new Event('blur'));
+    const drop = (event) => event.stopImmediatePropagation();
+    const watchEnd = () => {
+      if (window.glowGarden.state().isSwitching) window.requestAnimationFrame(watchEnd);
+      else window.removeEventListener('keydown', drop, true);
     };
-    window.requestAnimationFrame(watch);
+    const watchStart = () => {
+      const { level: now, isSwitching } = window.glowGarden.state();
+      if (now === from && !isSwitching) return window.requestAnimationFrame(watchStart);
+      window.dispatchEvent(new Event('blur'));
+      window.addEventListener('keydown', drop, true);
+      watchEnd();
+    };
+    window.requestAnimationFrame(watchStart);
   }, level);
 }
 

@@ -42,8 +42,6 @@ function withFailedRequests(reason, { failedRequests }) {
 export function sceneQuery(scene) {
   return {
     camera: scene.camera,
-    litSurface: scene.litSurface,
-    canvasItem: scene.canvasItem,
     storedDepthRead: scene.storedDepthRead,
   };
 }

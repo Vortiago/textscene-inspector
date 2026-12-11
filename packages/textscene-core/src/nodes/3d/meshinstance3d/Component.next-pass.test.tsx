@@ -9,12 +9,12 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
-import { nextPassRenderOrder } from '../../../r3f/materials/passOrder';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import { DispatchedScene } from '../../../r3f/testing/DispatchedScene';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
 import { parseTscnContent } from '../../../scene/parseScene';
+import { albedoHex } from '../testing/surfaceUniforms';
 import { instanceAs } from '../testing/reactThreeTestInstance';
 import { ribbonScene } from '../testing/skinnedRibbon.testkit';
 import './index.r3f';
@@ -52,8 +52,8 @@ function meshes(renderer: Rendered): THREE.Mesh[] {
   return renderer.scene.findAllByType('Mesh').map((m) => instanceAs<THREE.Mesh>(m));
 }
 
-function albedo(mesh: THREE.Mesh): number {
-  return (mesh.material as THREE.MeshStandardMaterial).color.getHex();
+function albedo(mesh: THREE.Mesh): string {
+  return albedoHex(mesh.material as THREE.Material);
 }
 
 describe('MeshInstance3D next_pass', () => {
@@ -65,11 +65,12 @@ describe('MeshInstance3D next_pass', () => {
         />
       </SceneResourcesProvider>
     );
+    await settleLoads();
 
     const [own, link] = meshes(renderer);
-    expect(meshes(renderer).map(albedo)).toEqual([0xff0000, 0x0000ff]);
+    expect(meshes(renderer).map(albedo)).toEqual(['ff0000', '0000ff']);
     expect(link!.geometry).toBe(own!.geometry);
-    expect(link!.renderOrder).toBe(nextPassRenderOrder(1));
+    expect(link!.renderOrder).toBe(own!.renderOrder);
   });
 
   /** A full scene through the dispatched harness, settled, for the file and skinned cases. */
@@ -111,7 +112,7 @@ next_pass = SubResource("Ink")`;
 
     const drawn = meshes(renderer);
     expect(drawn).toHaveLength(2);
-    expect(albedo(drawn[1]!)).toBe(0x0000ff);
+    expect(albedo(drawn[1]!)).toBe('0000ff');
     expect(drawn[1]!.geometry).toBe(drawn[0]!.geometry);
   });
 
@@ -134,6 +135,6 @@ surface_material_override/0 = SubResource("ChainedRed")`,
 
     expect(skinned).toHaveLength(2);
     expect(skinned[1]!.skeleton).toBe(skinned[0]!.skeleton);
-    expect(albedo(skinned[1]!)).toBe(0x0000ff);
+    expect(albedo(skinned[1]!)).toBe('0000ff');
   });
 });

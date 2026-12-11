@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { GradientColorSpace, GradientInterpolationMode } from '../../../godot/scene/gradientTexture';
 import type { Gradient } from '../gradienttexture2d/types';
-import { sourceColorSpace } from '../sourceColorSpace';
+import { sourceColorSpace } from '../sourceColorSpace.testkit';
 import { rasterizeGradientTexture1D } from './build';
 
 const BLACK_TO_WHITE: Gradient = {

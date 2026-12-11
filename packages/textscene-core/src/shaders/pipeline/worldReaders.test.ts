@@ -12,7 +12,6 @@ const WORLD_READERS = [
   'r3f/screenSpaceReflection',
   'r3f/screenSpaceIndirectLighting',
   'r3f/subsurfaceScattering',
-  'r3f/refraction',
   'r3f/fog',
 ];
 

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import '../../../r3f/sceneLiveTree.js';
@@ -12,6 +12,11 @@ import { RuntimePlaybackScope } from '../../../r3f/animation/runtimeTransport';
 import { SceneStack } from '../../../r3f/testing/SceneStack';
 import { openScene, type Scene } from '../../../scene/openScene';
 import type { TscnNode } from '../../../parser/types';
+import { onlySlot } from '../../../r3f/canvasShader/slotProps.testkit';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 // Two frames at 5 fps, 0.2 s each: frame 0 is 32 wide and frame 1 is 64 wide. "once" does not loop.
 const FRAMES =
@@ -46,6 +51,13 @@ function texture(width: number): THREE.Texture {
   return made;
 }
 
+const mountedGames: Array<{ unmount(): Promise<void> }> = [];
+
+// A game left mounted would mount its slot again in a later test.
+afterEach(async () => {
+  for (const game of mountedGames.splice(0)) await game.unmount();
+});
+
 async function mountGame(scene: Scene, texts: Record<string, string> = {}) {
   const fake = createFakeResourceLoader();
   fake.textures.seed('res://f0.png', texture(32));
@@ -60,7 +72,7 @@ async function mountGame(scene: Scene, texts: Record<string, string> = {}) {
       { sprite_frames: 'SubResource("sf")', animation: '&"right"', ...texts }
     ),
   };
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <HierarchyProvider value={{ sceneGraph: null, panelId: 'p', scene }}>
       <RuntimePlaybackScope>
         <SceneStack
@@ -82,14 +94,16 @@ async function mountGame(scene: Scene, texts: Record<string, string> = {}) {
       </RuntimePlaybackScope>
     </HierarchyProvider>
   );
+  mountedGames.push(renderer);
+  return renderer;
 }
 
-type Mounted = Awaited<ReturnType<typeof mountGame>>;
-
-async function frameWidth(renderer: Mounted): Promise<number> {
+/** The width of the frame the sprite's slot draws. */
+async function frameWidth(): Promise<number> {
   await ReactThreeTestRenderer.act(async () => {});
-  const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
-  return (mesh.geometry as THREE.PlaneGeometry).parameters.width;
+  const [command] = onlySlot().commands;
+  if (command?.kind !== 'rect') throw new Error(`expected a rect command, got ${command?.kind}`);
+  return command.region.rect.w;
 }
 
 async function call(scene: Scene, method: string, ...args: (string | number)[]) {
@@ -102,10 +116,10 @@ describe('AnimatedSprite2D in a running game', () => {
   it('advances the frames of the animation a call plays', async () => {
     const scene = openGame();
     const renderer = await mountGame(scene);
-    expect(await frameWidth(renderer)).toBe(32);
+    expect(await frameWidth()).toBe(32);
     await call(scene, 'play', 'right');
     await renderer.advanceFrames(1, 0.3);
-    expect(await frameWidth(renderer)).toBe(64);
+    expect(await frameWidth()).toBe(64);
   });
 
   it('holds its frame on pause', async () => {
@@ -115,7 +129,7 @@ describe('AnimatedSprite2D in a running game', () => {
     await renderer.advanceFrames(1, 0.3);
     await call(scene, 'pause');
     await renderer.advanceFrames(2, 0.2);
-    expect(await frameWidth(renderer)).toBe(64);
+    expect(await frameWidth()).toBe(64);
   });
 
   it('returns to the first frame on stop', async () => {
@@ -125,7 +139,7 @@ describe('AnimatedSprite2D in a running game', () => {
     await renderer.advanceFrames(1, 0.3);
     await call(scene, 'stop');
     await renderer.advanceFrames(1, 0.3);
-    expect(await frameWidth(renderer)).toBe(32);
+    expect(await frameWidth()).toBe(32);
   });
 
   it('stops on the last frame of an animation that does not loop', async () => {
@@ -133,7 +147,7 @@ describe('AnimatedSprite2D in a running game', () => {
     const renderer = await mountGame(scene);
     await call(scene, 'play', 'once');
     await renderer.advanceFrames(4, 0.2);
-    expect(await frameWidth(renderer)).toBe(64);
+    expect(await frameWidth()).toBe(64);
     expect(await scene.getNode('A').call('is_playing')).toBe(false);
   });
 
@@ -145,7 +159,7 @@ describe('AnimatedSprite2D in a running game', () => {
       await vi.waitFor(() => expect(scene.playback('Root/A')).not.toBeNull(), { timeout: 5000 });
     });
     await renderer.advanceFrames(1, 0.3);
-    expect(await frameWidth(renderer)).toBe(64);
+    expect(await frameWidth()).toBe(64);
   });
 
   it('plays backwards from the last frame for play_backwards, and stops on the first', async () => {
@@ -153,9 +167,9 @@ describe('AnimatedSprite2D in a running game', () => {
     const renderer = await mountGame(scene);
     await call(scene, 'play_backwards', 'once');
     await renderer.advanceFrames(1, 0.1);
-    expect(await frameWidth(renderer)).toBe(64);
+    expect(await frameWidth()).toBe(64);
     await renderer.advanceFrames(3, 0.2);
-    expect(await frameWidth(renderer)).toBe(32);
+    expect(await frameWidth()).toBe(32);
     expect(await scene.getNode('A').call('is_playing')).toBe(false);
   });
 
@@ -164,7 +178,7 @@ describe('AnimatedSprite2D in a running game', () => {
     const renderer = await mountGame(scene);
     await call(scene, 'play', 'right', -1);
     await renderer.advanceFrames(1, 0.01);
-    expect(await frameWidth(renderer)).toBe(64);
+    expect(await frameWidth()).toBe(64);
   });
 
   it('holds the last frame of a looping play_backwards before time moves', async () => {
@@ -172,7 +186,7 @@ describe('AnimatedSprite2D in a running game', () => {
     const renderer = await mountGame(scene);
     await call(scene, 'play_backwards', 'right');
     await renderer.advanceFrames(1, 0);
-    expect(await frameWidth(renderer)).toBe(64);
+    expect(await frameWidth()).toBe(64);
   });
 
   it('starts at the playhead a call set before the view mounted', async () => {
@@ -180,7 +194,7 @@ describe('AnimatedSprite2D in a running game', () => {
     await scene.getNode('A').call('play_backwards', 'once');
     const renderer = await mountGame(scene);
     await renderer.advanceFrames(1, 0.05);
-    expect(await frameWidth(renderer)).toBe(64);
+    expect(await frameWidth()).toBe(64);
   });
 
   it('draws the frame a backwards set_frame names', async () => {
@@ -191,7 +205,7 @@ describe('AnimatedSprite2D in a running game', () => {
       await scene.getNode('A').set('frame', 0);
     });
     await renderer.advanceFrames(1, 0);
-    expect(await frameWidth(renderer)).toBe(32);
+    expect(await frameWidth()).toBe(32);
   });
 
   it('reads the frame the view drew', async () => {
@@ -207,6 +221,6 @@ describe('AnimatedSprite2D in a running game', () => {
     const renderer = await mountGame(scene, { speed_scale: '2.0' });
     await call(scene, 'play', 'right');
     await renderer.advanceFrames(1, 0.15);
-    expect(await frameWidth(renderer)).toBe(64);
+    expect(await frameWidth()).toBe(64);
   });
 });

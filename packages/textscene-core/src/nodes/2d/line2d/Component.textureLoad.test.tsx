@@ -3,17 +3,17 @@
  * loader leaves a node property that names a missing file null (`resource_format_text.cpp:146-154`,
  * `:288-289`). It draws nothing while the texture arrives.
  */
-import { describe, expect, it } from 'vitest';
-import type * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
 import { Line2D } from './Component';
 import { parseLine2D } from './parser';
 import { heading } from '../../../parser/testing/parserKit';
 import type { TscnNode } from '../../../parser/types';
-import {
-  placeholderMeshes,
-  renderWithTexture,
-  TEXTURE_REFERENCE,
-} from '../../../r3f/canvasMesh/textureLoadStates.testkit';
+import { renderWithTexture, TEXTURE_REFERENCE } from '../../../r3f/canvasMesh/textureLoadStates.testkit';
+import { mountedSlots, onlySlot } from '../../../r3f/canvasShader/slotProps.testkit';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const TEXTURED: TscnNode = {
   rawProperties: {},
@@ -29,19 +29,14 @@ const TEXTURED: TscnNode = {
 
 describe('Line2D with a texture that does not load', () => {
   it('draws the untextured fill for a texture that fails, as for no texture', async () => {
-    const { renderer } = await renderWithTexture(<Line2D node={TEXTURED} />, 'failed');
+    await renderWithTexture(<Line2D node={TEXTURED} />, 'failed');
 
-    expect(placeholderMeshes(renderer)).toHaveLength(0);
-    const meshes = renderer.scene.findAllByType('Mesh');
-    expect(meshes).toHaveLength(1);
-    expect(
-      (meshes[0]!.instance as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.map
-    ).toBeNull();
+    expect(onlySlot().texture).toBeNull();
   });
 
   it('draws nothing while the texture arrives', async () => {
-    const { renderer } = await renderWithTexture(<Line2D node={TEXTURED} />, 'arriving');
+    await renderWithTexture(<Line2D node={TEXTURED} />, 'arriving');
 
-    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+    expect(mountedSlots()).toHaveLength(0);
   });
 });

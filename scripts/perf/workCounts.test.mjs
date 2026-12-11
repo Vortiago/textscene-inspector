@@ -5,6 +5,7 @@ import { compareToBudget, parseWorkCounts, renderCountsOf } from './workCounts.m
 const SNAPSHOT = {
   drawCalls: '12 draws',
   sceneRenders: '0 scene renders',
+  programs: '4 programs',
   rows: [
     ['Shadows', '0.40', '–', '3', '1'],
     ['Other', '1.20', '–', '9', '1'],
@@ -14,6 +15,7 @@ const SNAPSHOT = {
 const WORK = {
   drawCalls: 12,
   sceneRenders: 0,
+  programs: 4,
   steps: { Shadows: { drawCalls: 3, runs: 1 }, Other: { drawCalls: 9, runs: 1 } },
 };
 
@@ -40,7 +42,7 @@ describe('parseWorkCounts', () => {
   });
 
   it('refuses a snapshot taken before the first window, with no count to read (error case)', () => {
-    expect(() => parseWorkCounts({ drawCalls: '', sceneRenders: '', rows: [] })).toThrow(
+    expect(() => parseWorkCounts({ drawCalls: '', sceneRenders: '', programs: '', rows: [] })).toThrow(
       'expected a number in the draws total, got ""'
     );
   });
@@ -65,6 +67,10 @@ describe('compareToBudget', () => {
     ]);
   });
 
+  it('names programs over their budget, each one a compile the scene pays for at load', () => {
+    expect(compareToBudget({ ...WORK, programs: 6 }, WORK).overruns).toEqual(['programs: 6, budget 4']);
+  });
+
   it('names React commits over a budget that lists none', () => {
     expect(compareToBudget({ ...WORK, reactCommits: 0.5 }, WORK).overruns).toEqual([
       'React commits: 0.5, budget 0',
@@ -80,7 +86,7 @@ describe('compareToBudget', () => {
   });
 
   it('names a count under its budget as slack, which an update takes in (edge case)', () => {
-    const measured = { drawCalls: 9, steps: { Other: { drawCalls: 9, runs: 1 } } };
+    const measured = { drawCalls: 9, programs: 4, steps: { Other: { drawCalls: 9, runs: 1 } } };
     expect(compareToBudget(measured, WORK)).toEqual({
       overruns: [],
       slack: ['draw calls: 9, budget 12', 'Shadows draw calls: 0, budget 3', 'Shadows runs: 0, budget 1'],

@@ -1,5 +1,4 @@
 import type * as THREE from 'three';
-import { installedOr } from './litUniform.js';
 
 // A mixin's constructor must take `...args: any[]` (TypeScript error 2545).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -20,11 +19,11 @@ export function sharedTexture<T extends TextureClass>(Base: T) {
 }
 
 /**
- * The slot installed under `name`, kept when a dev server reloads this module: compiled programs sample it.
+ * A new texture of `Base` that every material samples as one object.
  *
  * @canonical A texture every material samples as one object
  */
-export function installedSlot<T extends new () => THREE.Texture>(name: string, Base: T): InstanceType<T> {
+export function sharedSlot<T extends new () => THREE.Texture>(Base: T): InstanceType<T> {
   const Slot = class extends sharedTexture(Base) {};
-  return installedOr(name, Base, () => new Slot()) as InstanceType<T>;
+  return new Slot() as InstanceType<T>;
 }

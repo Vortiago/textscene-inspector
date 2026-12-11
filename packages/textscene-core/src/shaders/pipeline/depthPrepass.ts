@@ -51,7 +51,7 @@ const ownProgramDrawOf = perObject((material: THREE.Material): PrepassDraw => ({
  * Its own program with no colour. Godot draws a sky, an overlay and a refraction in no prepass.
  * @perFrame
  */
-export function ownProgramDraw(material: THREE.Material): PrepassDraw | null {
+function ownProgramDraw(material: THREE.Material): PrepassDraw | null {
   if (!drawsOwnProgram(material)) return null;
   return ownProgramDrawOf(material);
 }
@@ -82,7 +82,7 @@ function asDepthOnly(material: THREE.Material): (draw: () => void) => void {
  * Runs `draw` with `material`'s depth state from before the prepass, for another pass of its own.
  * @perFrame
  */
-export function drawWithOwnDepth(material: THREE.Material, draw: () => void): void {
+function drawWithOwnDepth(material: THREE.Material, draw: () => void): void {
   const found = colourDepthNow(material);
   Object.assign(material, colourDepthOf(material));
   try {

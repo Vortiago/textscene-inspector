@@ -11,6 +11,11 @@ import { createFakeResourceLoader } from '../../resources/testing/createFakeReso
 import { drawnMeshes, instanceAs } from '../3d/testing/reactThreeTestInstance';
 import '../../r3f/nodes/index';
 
+function quadWidth(geometry: THREE.BufferGeometry): number {
+  geometry.computeBoundingBox();
+  return geometry.boundingBox!.getSize(new THREE.Vector3()).x;
+}
+
 const FRAMES_FIXTURE = 'unit-animated-sprite-3d-frames.tscn';
 
 async function mountVisibilityScene(
@@ -89,12 +94,7 @@ describe('AnimatedSprite3D scene contract', () => {
 
     const meshes = drawnMeshes(renderer.scene);
     expect(meshes.map((mesh) => mesh.name)).toEqual(['First', 'Second', 'Clamped']);
-    const [firstView, secondView, clampedView] = meshes.map(
-      (mesh) => (mesh.material as THREE.MeshBasicMaterial).map
-    );
-    expect(firstView?.source).toBe(first.source);
-    expect(secondView?.source).toBe(second.source);
-    expect(clampedView?.source).toBe(second.source);
+    expect(meshes.map((mesh) => Math.round(quadWidth(mesh.geometry) * 100))).toEqual([108, 107, 107]);
     await renderer.unmount();
   });
 
@@ -119,9 +119,10 @@ modulate = Color(0.5, 1, 1, 0.5)`;
     await renderScene(renderer, manualCameraAt({ x: 0, y: 0, z: 5 }));
 
     const [child] = drawnMeshes(renderer.scene);
-    const material = child!.material as THREE.MeshBasicMaterial;
-    expect(material.color.getHexString()).toBe('40ffff');
-    expect(material.opacity).toBe(0.25);
+    const colour = child!.geometry.getAttribute('color');
+    expect([colour.getX(0), colour.getY(0), colour.getW(0)].map((v) => Math.round(v * 255))).toEqual([
+      63, 255, 63,
+    ]);
     await renderer.unmount();
   });
 

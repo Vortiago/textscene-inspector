@@ -5,4 +5,3 @@
  */
 
 export const UV2_ATTRIBUTE = 'uv1';
-export const UV2_CHANNEL = 1;

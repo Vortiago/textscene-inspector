@@ -39,6 +39,35 @@ describe('templateText', () => {
     );
   });
 
+  it.each(['light_data_inc.glsl', 'forward_clustered/scene_forward_clustered_inc.glsl'])(
+    "keeps %s's line count beside 4.7.2's area light, so a fault cites Godot's line",
+    (path) => {
+      const lines = (text: string) => text.split('\n').length;
+
+      expect(lines(templateText(path)!)).toBe(lines(TEMPLATE_FILES[path]!));
+    }
+  );
+
+  it("reads 4.7.2's area lights after the spot lights, ahead of the decals and the probes in the cluster", () => {
+    const text = templateText('forward_clustered/scene_forward_clustered.glsl')!;
+    const at = (part: string) => text.indexOf(part);
+
+    expect(at('light_process_spot(light_index')).toBeLessThan(at('light_process_area(light_index'));
+    expect(text).toContain(
+      'cluster_decal_offset = cluster_offset + implementation_data.cluster_type_size * 3;'
+    );
+    expect(text).toContain(
+      'cluster_reflection_offset = cluster_offset + implementation_data.cluster_type_size * 4;'
+    );
+  });
+
+  it("includes 4.7.2's light_process_area past every function it calls", () => {
+    expect(templateText('scene_forward_lights_inc.glsl')!.trimEnd()).toMatch(
+      /#include "area_light_process_inc.glsl"$/
+    );
+    expect(templateText('area_light_process_inc.glsl')).toContain('void light_process_area(');
+  });
+
   it('reads a template no edit touches as Godot wrote it', () => {
     expect(templateText('canvas_occlusion.glsl')).toBe(TEMPLATE_FILES['canvas_occlusion.glsl']);
   });

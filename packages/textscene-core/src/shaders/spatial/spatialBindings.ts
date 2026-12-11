@@ -1,3 +1,4 @@
+import { bindAreaLightTextures, specialiseAreaLights, type AreaLightTextures } from './areaLights.js';
 import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import { depthCorrection, inverse, multiply } from '../../godot/math/projection.js';
@@ -5,7 +6,8 @@ import { transposed3x4 } from './instanceData.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
-import { FOG_BINDINGS } from './fogBindings.js';
+import { bindVolumetricFog, FOG_BINDINGS, VOLUMETRIC_FOG_BINDINGS } from './fogBindings.js';
+import type { SkyVolumetricFog } from '../sky/skyBindings.js';
 import { PACKED_SPECIALISATIONS, type SpecialisedRender } from './packedSpecialisation.js';
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
 import {
@@ -62,6 +64,8 @@ export interface SpatialScene {
   readonly emissiveExposure: number;
   /** The environment's fog, or nothing when it is off. */
   readonly fog?: EnvironmentFog;
+  /** The volume the frame's fog pass integrated, or nothing while it draws none. */
+  readonly volumetricFog?: SkyVolumetricFog;
   /** The directional lights that light surfaces, the ones Godot's cull draws. */
   readonly directionalLights: readonly DirectionalLight[];
   /** The atlas every `splitMatrix` maps to, left out when no light has a shadow. */
@@ -70,14 +74,18 @@ export interface SpatialScene {
   readonly roughnessLimiter?: RoughnessLimiter;
   /** The buffers the frame has copied for its alpha pass, none when left out. */
   readonly backBuffers?: BackBufferTextures;
-  /** The omni and spot lights the render shows, a new array for each render, none when left out. */
+  /** The omni, spot and area lights the render shows, a new array for each render, none when left out. */
   readonly positionalLights?: readonly PositionalLight[];
+  /** The textures the area lights read, left out when the render shows no area light. */
+  readonly areaLightTextures?: AreaLightTextures;
   /** The atlas every positional shadow's slot lies in, left out when no light has a shadow. */
   readonly positionalShadowAtlas?: PositionalShadowAtlasTextures;
   /** The reflection probes the render shows, none when left out. */
   readonly reflectionProbes?: ReflectionProbes;
   /** The decals the render shows, none when left out. */
   readonly decals?: ShownDecals;
+  /** Whether the scene holds a decal, shown in this render or not. */
+  readonly holdsDecals?: boolean;
   /** The sRGB decal atlas with the light projector filter, for a render whose lights project a texture. */
   readonly lightProjectorAtlas?: THREE.Texture;
   /** The LightmapGIs the render draws, a new array for each render, none when left out. */
@@ -334,6 +342,8 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   });
   writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(FOG_BINDINGS, spatial.uniforms, frame);
+  writeBindings(VOLUMETRIC_FOG_BINDINGS, spatial.uniforms, frame);
+  bindVolumetricFog(spatial.textures, scene.volumetricFog);
   writeBindings(DIRECTIONAL_LIGHT_BINDINGS, spatial.uniforms, frame);
   writeBindings(DIRECTIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(SCENE_SKY_BINDINGS, spatial.uniforms, frame);
@@ -341,6 +351,7 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
   writeBindings(POSITIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, frame);
   bindPositionalShadowAtlas(spatial.textures, scene.positionalShadowAtlas);
+  bindAreaLightTextures(spatial.textures, scene.areaLightTextures);
   bindBackBuffers(spatial, scene.backBuffers);
   writeBindings(REFLECTION_SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(SCREEN_SPACE_BINDINGS, spatial.uniforms, frame);
@@ -356,6 +367,7 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
 export function specialiseForward(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   writeBindings(PACKED_SPECIALISATIONS, spatial.specialisations, render);
   writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, render);
+  specialiseAreaLights(spatial.specialisations, render.drawsAreaLights === true);
 }
 
 /** One draw of a transpiled material: its render, camera, scene, object and the material drawing it. */

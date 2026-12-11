@@ -11,10 +11,9 @@ import {
   vec2,
   vec4,
 } from 'three/tsl';
+import { drawsInGodotRows } from '../pipeline/shadowCasters.js';
 import type { Node } from 'three/webgpu';
 import type { Float, Vec2, Vec4 } from '../tslTypes.js';
-import { drawsGodotRows } from '../pipeline/godotRows.js';
-import { casterCameraNow } from '../pipeline/shadowCasters.js';
 import type { WrittenBuiltIn } from './emitTemplate.js';
 import type { TemplateStageNode } from './templateTree.js';
 
@@ -39,11 +38,10 @@ export type ClipStep = (clip: Vec4) => void;
 /** Godot's row on GL row 0: the bottom (three's), the top (a 2D frame), or the camera's (`godotRows.ts`). */
 export type TargetRows = 'flipped' | 'godot' | 'camera';
 
-/** Whether the draw's camera turns Godot's top row to GL row 0. A caster draws through its light's camera. */
-const cameraDrawsGodotRows = uniform(0)
-  .setName('cameraDrawsGodotRows')
-  .onObjectUpdate(({ camera }) => (drawsGodotRows(casterCameraNow() ?? (camera as THREE.Camera)) ? 1 : 0))
-  .equal(1);
+/** 1 when the draw puts Godot's top row on GL row 0. */
+const cameraRowsAreGodots = uniform(0)
+  .setName('cameraRowsAreGodots')
+  .onObjectUpdate(({ camera }) => (drawsInGodotRows(camera as THREE.Camera) ? 1 : 0));
 
 /** What turns a clip position to GL's: a move before the turn, and the target's rows. */
 export interface ClipTurn {
@@ -89,7 +87,7 @@ export function storedRow(fromTop: Node, last: Node, rows: TargetRows): Node {
 function byRows(rows: TargetRows, godot: Node, flipped: Node): Node {
   if (rows === 'godot') return godot;
   if (rows === 'flipped') return flipped;
-  return select(cameraDrawsGodotRows, godot as never, flipped as never) as unknown as Node;
+  return select(cameraRowsAreGodots.equal(1), godot as never, flipped as never) as unknown as Node;
 }
 
 /** `position` after `step`, kept in `godotClip`, then turned to GL's clip position by `toGl`, built once. */

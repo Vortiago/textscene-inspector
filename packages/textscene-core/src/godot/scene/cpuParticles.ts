@@ -74,3 +74,6 @@ export const CPU_PARTICLES_AMOUNT_HINT_MAX = 1_000_000;
 
 /** A particle instance: a 3×4 transform, a colour and custom data (`cpu_particles_3d.cpp:1279-1312`). */
 export const PARTICLE_INSTANCE_FLOATS = 20;
+
+/** `_update_internal`'s floor on a zero frame delta (`cpu_particles_2d.cpp:745-749`). */
+export const CPU_PARTICLES_ZERO_DELTA_FLOOR = 0.001;

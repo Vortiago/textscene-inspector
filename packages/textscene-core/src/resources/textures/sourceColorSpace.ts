@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { formatHasSrgbView } from '../../godot/rendering/srgbView.js';
 import { pinNoColorSpace } from './textureView';
+import { markNoSrgbView } from '../../shaders/uniforms/srgbView.js';
 
 /** The `Image::format_names` entry. In `userData`, so every `clone()` carries it. */
 const GODOT_FORMAT = 'textsceneGodotFormat';
@@ -17,7 +18,7 @@ const GODOT_FORMAT = 'textsceneGodotFormat';
  */
 export function recordGodotFormat<T extends THREE.Texture>(texture: T, format: string): T {
   texture.userData[GODOT_FORMAT] = format;
-  if (!formatHasSrgbView(format)) pinNoColorSpace(texture);
+  if (!formatHasSrgbView(format)) pinNoColorSpace(markNoSrgbView(texture));
   return texture;
 }
 
@@ -25,16 +26,6 @@ export function recordGodotFormat<T extends THREE.Texture>(texture: T, format: s
 export function copyGodotFormat<T extends THREE.Texture>(target: T, source: THREE.Texture): T {
   const format = recordedGodotFormat(source);
   return format === undefined ? target : recordGodotFormat(target, format);
-}
-
-/**
- * The colour space a `source_color` sampler reads `texture` in: its sRGB view, or its raw view when
- * its format has none (`material_storage.cpp:1073`). A texture with no recorded format, an image
- * whose headers name none, reads sRGB.
- */
-export function sourceColorSpace(texture: THREE.Texture): THREE.ColorSpace {
-  const format = recordedGodotFormat(texture);
-  return format === undefined || formatHasSrgbView(format) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
 }
 
 function recordedGodotFormat(texture: THREE.Texture): string | undefined {

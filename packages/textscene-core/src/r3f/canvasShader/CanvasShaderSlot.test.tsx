@@ -43,7 +43,6 @@ function slotOf(shader: ShaderText, rectX = 0) {
       sampler={SAMPLER}
       finalModulate={WHITE}
       firstOrder={0}
-      fallback={<group name="fallback" />}
     />
   );
 }
@@ -71,23 +70,23 @@ afterEach(() => {
 
 describe('CanvasShaderSlot', () => {
   // Three's node handler, not the module: another file in the worker may have loaded the module already.
-  it('draws the fallback while the translator loads', async () => {
+  it('draws nothing while the translator loads', async () => {
     nodesHandler.state = 'loading';
     const renderer = await renderSlot('shader_type canvas_item;\n');
     await settle();
 
-    expect(drawn(renderer)).toEqual(['Group:fallback']);
+    expect(drawn(renderer)).toEqual([]);
   });
 
-  it('draws the fallback for a shader the translator refuses', async () => {
+  it("draws Godot's default canvas shader for a shader the translator refuses", async () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const renderer = await renderSlot(REFUSED);
     await settle();
 
-    expect(drawn(renderer)).toEqual(['Group:fallback']);
+    expect(drawn(renderer)).toEqual(['Object3D:']);
   });
 
-  it('draws the shader mesh, not the fallback, for a shader the translator compiles', async () => {
+  it('draws the shader mesh for a shader the translator compiles', async () => {
     const renderer = await renderSlot(COMPILED);
     await settle();
 

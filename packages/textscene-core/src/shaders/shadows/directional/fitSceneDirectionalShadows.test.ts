@@ -9,10 +9,8 @@ import {
 import { isDropped } from './droppedLight';
 import { sceneLights } from './lightLists';
 import { splitSunOf } from './splitSun';
-import { NO_SHADOW_FADE, SPLIT_SLOTS } from './splitShadow';
+import { NO_SHADOW_FADE } from './splitShadow';
 import { directionalShadowAtlasDepth } from './shadowAtlas';
-import { WebGLLights } from 'three/src/renderers/webgl/WebGLLights.js';
-import type { WebGLExtensions } from 'three/src/renderers/webgl/WebGLExtensions.js';
 
 const DECLARATION: DirectionalShadowDeclaration = {
   maxDistance: 80,
@@ -419,34 +417,6 @@ function threeRenderLights(
   return lights;
 }
 
-describe('fitSceneDirectionalShadows against three', () => {
-  it('gives three a sun shadow for each declared light, with a split and an orthogonal light', () => {
-    const scene = new THREE.Scene();
-    const unlit = new THREE.DirectionalLight();
-    const spot = new THREE.SpotLight();
-    spot.castShadow = true;
-    const split = new THREE.DirectionalLight();
-    split.castShadow = true;
-    split.userData = directionalShadowUserData({ ...DECLARATION, maxDistance: 50, splitCount: 4 });
-    const orthogonal = new THREE.DirectionalLight();
-    orthogonal.castShadow = true;
-    orthogonal.userData = directionalShadowUserData(DECLARATION);
-    split.position.set(10, 20, 5);
-    orthogonal.position.set(-10, 20, 5);
-    scene.add(unlit, spot, split, split.target, orthogonal, orthogonal.target);
-    scene.updateMatrixWorld();
-    const camera = viewingCamera();
-    fitRender(scene, camera);
-
-    const three = new WebGLLights({ has: () => false } as unknown as WebGLExtensions);
-    three.setup(threeRenderLights(scene, camera));
-    expect(three.state.directionalShadowMatrix).toEqual([]);
-    expect(three.state.sunShadowCascade[0]).toBe(splitSunOf(split)!.shadow._cascadeData[0]);
-    expect(three.state.sunShadowCascade[SPLIT_SLOTS]).toBe(splitSunOf(orthogonal)!.shadow._cascadeData[0]);
-    expect(three.state.sunShadow).toHaveLength(2);
-  });
-});
-
 /** A declared, casting light, added to `scene` with its target. */
 function addDeclaredLight(
   scene: THREE.Scene,
@@ -582,18 +552,12 @@ describe('fitSceneDirectionalShadows past Godot’s eighth light', () => {
     expect(isDropped(lights[8]!)).toBe(true);
   });
 
-  it('gives three no light and no shadow for the ninth light', () => {
+  it('keeps the ninth light out of the lights three renders', () => {
     const scene = new THREE.Scene();
     const lights = addSplitLights(scene, 9);
     fitted(scene);
-    const camera = viewingCamera();
-    const rendered = threeRenderLights(scene, camera);
-    const three = new WebGLLights({ has: () => false } as unknown as WebGLExtensions);
-    three.setup(rendered);
-    expect(rendered).not.toContain(lights[8]);
-    expect(three.state.sunShadow).toHaveLength(8);
-    expect(three.state.sunShadowMatrix).toHaveLength(32);
-    expect(three.state.directionalShadowMatrix).toHaveLength(0);
+    const rendered = threeRenderLights(scene, viewingCamera());
+    expect(rendered).toEqual(lights.slice(0, 8).map(splitSunOf));
   });
 
   it('drops a ninth light even when the eight before it cast no shadow (edge case)', () => {

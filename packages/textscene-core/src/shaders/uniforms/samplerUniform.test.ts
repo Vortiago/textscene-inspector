@@ -17,7 +17,8 @@ import { treeOf } from '../language/parsedTree.testkit.js';
 import type { ArrayValue } from '../language/emitValue.js';
 import { GODOT_SAMPLING } from './samplerState.js';
 import { SAMPLER_DEFAULTS } from './samplerTextures.js';
-import { SamplerBinding } from './samplerUniform.js';
+import { SamplerBinding, boundSamplerTextures } from './samplerUniform.js';
+import { markNoSrgbView } from './srgbView.js';
 
 const bindingOf = (declaration: string, usesLinearColors = false) =>
   new SamplerBinding(treeOf(declaration).uniforms[0]!, {
@@ -106,6 +107,12 @@ describe('SamplerBinding', () => {
     ]);
   });
 
+  it('reads a source colour texture raw when its format has no sRGB view', () => {
+    const binding = bindingOf('uniform sampler2D s : source_color;', true);
+    binding.set(markNoSrgbView(imageTexture()));
+    expect(textureOf(binding).colorSpace).toBe(NoColorSpace);
+  });
+
   it('reads the 4 by 4 default of the hint while the material sets no texture', () => {
     const binding = bindingOf('uniform sampler2D s : hint_normal;');
     const texture = textureOf(binding) as DataTexture;
@@ -139,5 +146,17 @@ describe('SamplerBinding', () => {
     const elements = binding.value as ArrayValue;
     const [first, second] = [0, 1].map((index) => (elements.element(index) as TextureNode).value);
     expect([elements.count, first!.image, second!.image]).toEqual([2, texture.image, texture.image]);
+  });
+});
+
+describe('boundSamplerTextures', () => {
+  it('lists the copy each sampler reads now, so a viewport can set its taps', () => {
+    const binding = bindingOf('uniform sampler2D s : filter_nearest_mipmap_anisotropic;');
+    binding.set(imageTexture());
+    expect(boundSamplerTextures(new Map([['s', binding]]))).toEqual([textureOf(binding)]);
+  });
+
+  it('lists nothing for a shader without samplers', () => {
+    expect(boundSamplerTextures(new Map())).toEqual([]);
   });
 });

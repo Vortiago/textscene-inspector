@@ -11,13 +11,7 @@ import { quadrantCanvasItems, type TileCanvasItem } from '../resources/tileset/t
 import type { CanvasItemMaterialProperties } from '../resources/materials/canvasitemmaterial/types';
 import { LitCanvasItem } from './components/LitCanvasItemPixels';
 import { CanvasItemGroup, useCanvasItemKey } from './components/CanvasItemGroup';
-import type * as THREE from 'three';
-import { foldOwnPixelTint, WHITE_MODULATE } from './canvasItemModulate';
-import { useCanvasModulateFor } from './canvasModulate';
-import { useCanvasColorSpace, type CanvasColorSpace } from './canvasColorSpace';
-import { useGodotLinearColor } from './godotColor';
 import { childCanvasPlace } from './canvasItemState';
-import { TileSourceMesh, type TileTint } from './TileSourceMesh';
 import type { CanvasItemTextureSampler } from './canvasItemTextureSampler';
 import type { Rgba } from '../godot/math/math';
 import type { ShaderText } from '../resources/materials/shadermaterial/types';
@@ -73,23 +67,6 @@ function drawnItems(quadrants: readonly RenderingQuadrant[]): DrawnItem[] {
   );
 }
 
-/**
- * Where a tile item's tint goes. A tile draws a rect, which converts `modulate × tint` to linear as
- * one product (`renderer_canvas_render_rd.cpp:2425-2428`). A linear canvas decodes the vertex
- * colours apart, so the tint goes into them and the material carries the canvas modulate alone.
- */
-function tileTint(
-  self: Rgba,
-  canvasModulate: Rgba,
-  linearModulate: THREE.Color,
-  space: CanvasColorSpace
-): TileTint {
-  const { own, color, opacity } = foldOwnPixelTint(self, canvasModulate, space, linearModulate);
-  return space.isLinear
-    ? { vertex: own, color: linearModulate, opacity }
-    : { vertex: WHITE_MODULATE, color, opacity };
-}
-
 function TileItem({ item, layer }: { item: DrawnItem; layer: TileLayerItem }) {
   const material = tileItemMaterial(item.material, layer.material);
   const shader = item.material ? item.material.shader : layer.shader;
@@ -98,55 +75,33 @@ function TileItem({ item, layer }: { item: DrawnItem; layer: TileLayerItem }) {
     { key: useCanvasItemKey(), zFinal: layer.zFinal },
     item.zIndex
   );
-  const canvasModulate = useCanvasModulateFor(material);
-  const linearModulate = useGodotLinearColor(canvasModulate);
-  const space = useCanvasColorSpace();
   // Memoised on the values: a legacy TileMap layer hands a fresh `selfTint` on every render.
   const { r, g, b, a } = layer.selfTint;
   const selfTint = useMemo(() => ({ r, g, b, a }), [r, g, b, a]);
-  const tint = useMemo(
-    () => tileTint(selfTint, canvasModulate, linearModulate, space),
-    [selfTint, canvasModulate, linearModulate, space]
-  );
   return (
     <CanvasItemGroup renderOrder={canvasKey}>
       <LitCanvasItem material={material} lightMask={layer.lightMask} zFinal={zFinal}>
-        {item.runs.map(({ source, cells }, runIndex) => {
-          const mesh = (
-            <TileSourceMesh
-              key={runIndex}
-              source={source}
-              cells={cells}
-              grid={layer.model}
-              renderOrder={item.firstOrder + runIndex}
-              tint={tint}
-              sampler={layer.sampler}
-            />
-          );
-          return (
-            <ShaderInForce
-              key={runIndex}
-              shader={shader}
-              materialShader={materialShader}
-              hasMaterial={shader !== null || material !== null}
-              fallback={mesh}
-            >
-              {(inForce) => (
-                <TileShaderRun
-                  shader={inForce}
-                  source={source}
-                  cells={cells}
-                  tileSet={layer.model}
-                  finalModulate={selfTint}
-                  itemOrigin={item.canvasItemsPosition}
-                  sampler={layer.sampler}
-                  renderOrder={item.firstOrder + runIndex}
-                  fallback={mesh}
-                />
-              )}
-            </ShaderInForce>
-          );
-        })}
+        {item.runs.map(({ source, cells }, runIndex) => (
+          <ShaderInForce
+            key={runIndex}
+            shader={shader}
+            materialShader={materialShader}
+            hasMaterial={shader !== null || material !== null}
+          >
+            {(inForce) => (
+              <TileShaderRun
+                shader={inForce}
+                source={source}
+                cells={cells}
+                tileSet={layer.model}
+                finalModulate={selfTint}
+                itemOrigin={item.canvasItemsPosition}
+                sampler={layer.sampler}
+                renderOrder={item.firstOrder + runIndex}
+              />
+            )}
+          </ShaderInForce>
+        ))}
       </LitCanvasItem>
     </CanvasItemGroup>
   );

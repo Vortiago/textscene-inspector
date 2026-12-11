@@ -9,7 +9,7 @@ import type { TscnNode } from '../../../parser/types';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { frameSceneBounds } from '../../../r3f/editorView/frameSceneBounds';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
-import { manualCameraAt, renderScene } from '../../../r3f/testing/renderScene';
+import { manualCameraAt } from '../../../r3f/testing/renderScene';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { findMesh } from '../testing/reactThreeTestInstance';
@@ -146,14 +146,13 @@ describe('<AnimatedSprite3D>', () => {
 animations = [{"frames": [{"duration": 1.0, "texture": ExtResource("coin")}], "loop": true, "name": &"default", "speed": 5.0}]
 `);
     const fake = loadFrame();
-    const texture = new THREE.Texture({ width: 64, height: 32 });
     fake.resources.seed(FRAMES_PATH, resource);
-    fake.textures.seed('res://other-coin.png', texture);
+    fake.textures.seed('res://other-coin.png', new THREE.Texture({ width: 64, height: 32 }));
     const renderer = await renderSprite({ sprite_frames: 'ExtResource("walk")' }, fake);
-    await renderScene(renderer, manualCameraAt({ x: 0, y: 0, z: 5 }));
 
-    const material = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(material.map?.source).toBe(texture.source);
+    const { geometry } = findMesh(renderer.scene);
+    geometry.computeBoundingBox();
+    expect(geometry.boundingBox!.getSize(new THREE.Vector3()).x).toBeCloseTo(0.64);
   });
 
   it('mirrors the U coordinates with flip_h', async () => {
@@ -164,11 +163,13 @@ animations = [{"frames": [{"duration": 1.0, "texture": ExtResource("coin")}], "l
     });
   });
 
-  it('sets the material colour from the node modulate', async () => {
+  it('writes the node modulate to the quad vertex colour', async () => {
     const renderer = await renderSprite({ ...spriteFrames, modulate: 'Color(1, 0.5, 0, 1)' }, loadFrame());
-    await renderScene(renderer, manualCameraAt({ x: 0, y: 0, z: 5 }));
-    const material = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
-    expect(material.color.getHexString()).toBe('ff8000');
+    const colour = findMesh(renderer.scene).geometry.getAttribute('color');
+    const bytes = [colour.getX(0), colour.getY(0), colour.getZ(0)].map((channel) =>
+      Math.round(channel * 255)
+    );
+    expect(bytes).toEqual([255, 127, 0]);
   });
 
   it('draws the whole AtlasTexture region in the sheet UVs', async () => {

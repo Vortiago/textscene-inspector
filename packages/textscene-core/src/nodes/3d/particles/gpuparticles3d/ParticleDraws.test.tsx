@@ -10,6 +10,7 @@ import { withGeometryInstance } from '../../../../r3f/visibilityRange/geometryIn
 import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
 import type { GpuParticle } from '../../../shared/gpuparticles/particle';
+import { instanceMatrices } from '../../../../r3f/meshes/sharedInstances';
 import { poseOfElements } from '../../../shared/gpuparticles/pose';
 import { emitterNode, ROW_OF_FOUR } from './gpuparticles3d.testkit';
 import { ParticleDraws } from './ParticleDraws';
@@ -105,21 +106,21 @@ const meshesOf = async (element: React.JSX.Element) =>
     .map((node) => node.instance as THREE.Mesh);
 
 const instancedOf = async (properties: Record<string, string> = {}) =>
-  (await meshesOf(draws(properties, PLAIN_RESOURCES))) as THREE.InstancedMesh[];
+  meshesOf(draws(properties, PLAIN_RESOURCES));
 
-function instance(mesh: THREE.InstancedMesh, index: number): THREE.Matrix4 {
-  const matrix = new THREE.Matrix4();
-  mesh.getMatrixAt(index, matrix);
-  return matrix;
+const instanceCountOf = (mesh: THREE.Mesh) => (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount;
+
+function instance(mesh: THREE.Mesh, index: number): THREE.Matrix4 {
+  return new THREE.Matrix4().fromArray(instanceMatrices(mesh.geometry).array, index * 16);
 }
 
-const xOf = (mesh: THREE.InstancedMesh, index: number) =>
+const xOf = (mesh: THREE.Mesh, index: number) =>
   new THREE.Vector3().setFromMatrixPosition(instance(mesh, index)).x;
 
 describe('<ParticleDraws>', () => {
   it('draws one instance of the mesh for each live particle', async () => {
     const [drawn] = await instancedOf();
-    expect(drawn!.count).toBe(4);
+    expect(instanceCountOf(drawn!)).toBe(4);
   });
 
   it("places each instance at its particle's origin", async () => {
@@ -129,7 +130,7 @@ describe('<ParticleDraws>', () => {
 
   it('draws every pass up to draw_passes, each with its own mesh', async () => {
     const meshes = await instancedOf({ draw_passes: '2', draw_pass_2: 'SubResource("Sphere")' });
-    expect(meshes.map((mesh) => mesh.count)).toEqual([4, 4]);
+    expect(meshes.map(instanceCountOf)).toEqual([4, 4]);
     expect(meshes[0]!.geometry).not.toBe(meshes[1]!.geometry);
   });
 
@@ -165,7 +166,7 @@ describe('<ParticleDraws> under a turning camera', () => {
     await renderer.advanceFrames(1, 0.016);
     return {
       /** Looked up again each time: a new draw may replace the mesh. */
-      mesh: () => renderer.scene.findAll((node) => node.type === 'Mesh')[0]!.instance as THREE.InstancedMesh,
+      mesh: () => renderer.scene.findAll((node) => node.type === 'Mesh')[0]!.instance as THREE.Mesh,
       async turnQuarter() {
         camera.rotation.y = Math.PI / 2;
         camera.updateMatrixWorld(true);
@@ -225,17 +226,17 @@ describe('<ParticleDraws> of a trail', () => {
 
   it('draws the whole mesh at every section of a material without the flag', async () => {
     const [instanced] = await trailed(PLAIN_MATERIAL);
-    expect((instanced as THREE.InstancedMesh).count).toBe(4 * (SECTIONS + 1));
+    expect(instanceCountOf(instanced!)).toBe(4 * (SECTIONS + 1));
   });
 
   it('draws the plain instances while trail_enabled is off (edge case)', async () => {
     const [instanced] = await trailed(TRAIL_MATERIAL, { trail_enabled: 'false' });
-    expect((instanced as THREE.InstancedMesh).count).toBe(4);
+    expect(instanceCountOf(instanced!)).toBe(4);
   });
 
   it('takes the sections from draw_skin before the poses of the mesh', async () => {
     const [instanced] = await trailed(PLAIN_MATERIAL, { draw_skin: 'SubResource("Skin")' });
-    expect((instanced as THREE.InstancedMesh).count).toBe(4 * 2);
+    expect(instanceCountOf(instanced!)).toBe(4 * 2);
   });
 
   it('draws plain instances for a draw_skin of one bind, which makes no trail (edge case)', async () => {
@@ -246,6 +247,6 @@ describe('<ParticleDraws> of a trail', () => {
         [BOX, ribbon(PLAIN_MATERIAL), PLAIN_MATERIAL, lone]
       )
     );
-    expect((meshes[0] as THREE.InstancedMesh).count).toBe(4);
+    expect(instanceCountOf(meshes[0]!)).toBe(4);
   });
 });

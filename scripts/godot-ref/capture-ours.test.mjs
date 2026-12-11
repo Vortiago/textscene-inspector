@@ -36,13 +36,3 @@ describe('ref:ours --gpu-time', () => {
     );
   });
 });
-
-describe('ref:ours --canvas-item', () => {
-  it("opens canvas items through Godot's template, as ref:diff --canvas-item does", () => {
-    expect(parseArgs(['a.tscn', '--canvas-item', 'translated']).canvasItem).toBe('translated');
-  });
-
-  it('refuses another form (error case)', () => {
-    expect(() => parseArgs(['a.tscn', '--canvas-item', 'classic'])).toThrow('--canvas-item');
-  });
-});

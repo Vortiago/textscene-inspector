@@ -16,7 +16,7 @@ function fragmentOf(draw: SkyDraw): string {
 }
 
 /** The test a pass makes on the camera's projection to pick its rows. */
-const CAMERA_ROWS = /cameraDrawsGodotRows/;
+const CAMERA_ROWS = /cameraRowsAreGodots == 1\.0/;
 
 function vertexOf(draw: SkyDraw): string {
   return generatedMaterialProgram(draw.mesh.material).vertex;

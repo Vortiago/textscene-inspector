@@ -3,6 +3,7 @@ import { add, ivec2, nodeObject, uniform } from 'three/tsl';
 import { NodeUpdateType, type Node, type NodeBuilder, type NodeFrame, type UniformNode } from 'three/webgpu';
 import { intNode, tsl } from '../language/compositeParts.js';
 import { ShaderUvTextureNode } from '../uniforms/shaderUvTexture.js';
+import { bindForDraw, uploadRows } from './drawnTextureBinding.js';
 
 /** The texels of one row. WebGL 2 promises 2048 texels a side, so a row stays inside it. */
 export const ROW_TEXELS = 1024;
@@ -138,7 +139,8 @@ export class RowStore {
     this.readsOther = true;
     this.node.drawWrites.push((frame) => {
       const texture = textureOf(frame) ?? this.texture;
-      this.node.value = texture;
+      if (this.node.value !== texture) this.node.value = texture;
+      bindForDraw(frame, this.node, texture);
     });
   }
 
@@ -223,6 +225,18 @@ function rowTexture(rows: number): THREE.DataTexture {
   return texture;
 }
 
+/** A row texture that holds `words`: `held` rewritten when its rows fit them, else a new one. */
+export function rowTextureHolding(
+  words: Uint32Array,
+  held: THREE.DataTexture | undefined
+): THREE.DataTexture {
+  const rows = Math.max(1, Math.ceil(words.length / ROW_WORDS));
+  const texture = held?.image.height === rows ? held : rowTexture(rows);
+  (texture.image as { data: Uint32Array }).data.fill(0, words.length).set(words);
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** Written only by `zeroRows`: the zero texture of each height, which lives as long as the page. */
 const zeroTextures = new Map<number, THREE.DataTexture>();
 
@@ -236,16 +250,6 @@ function zeroRows(rows: number): THREE.DataTexture {
   return texture;
 }
 
-/** The unpack state of a plain row upload, which three's last upload may have left otherwise. */
-const UNPACK_PLAIN = [
-  ['UNPACK_FLIP_Y_WEBGL', 0],
-  ['UNPACK_PREMULTIPLY_ALPHA_WEBGL', 0],
-  ['UNPACK_ALIGNMENT', 4],
-  ['UNPACK_ROW_LENGTH', 0],
-  ['UNPACK_SKIP_PIXELS', 0],
-  ['UNPACK_SKIP_ROWS', 0],
-] as const;
-
 /** three uploads textures only after a draw of another material (`WebGLRenderer.js:2760`): this uploads. */
 function uploadBetweenDraws(renderer: THREE.WebGLRenderer, texture: THREE.DataTexture): void {
   const properties = renderer.properties.get(texture) as {
@@ -254,15 +258,6 @@ function uploadBetweenDraws(renderer: THREE.WebGLRenderer, texture: THREE.DataTe
   };
   // Not uploaded by this renderer yet: three allocates and uploads it as it binds it for this draw.
   if (!properties.__webglTexture || properties.__version === undefined) return;
-  const gl = renderer.getContext() as WebGL2RenderingContext;
-  const { data, width, height } = texture.image as { data: Uint32Array; width: number; height: number };
-  // Restored after the upload: three skips the texture uniforms of a draw whose material is unchanged.
-  // eslint-disable-next-line no-restricted-syntax -- three's state gives no getter for a unit's binding.
-  const bound = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
-  gl.bindTexture(gl.TEXTURE_2D, properties.__webglTexture);
-  for (const [name, value] of UNPACK_PLAIN) renderer.state.pixelStorei(gl[name], value);
   // Every row, not the drawn region's: the version this marks covers the writes of every region.
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA_INTEGER, gl.UNSIGNED_INT, data);
-  gl.bindTexture(gl.TEXTURE_2D, bound);
-  properties.__version = texture.version;
+  uploadRows(renderer, texture, properties);
 }

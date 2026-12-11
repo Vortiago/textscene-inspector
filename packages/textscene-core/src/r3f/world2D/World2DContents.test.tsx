@@ -34,6 +34,12 @@ vi.mock('./CanvasFrameRender.js', () => ({
   CanvasFrameRender: () => <mesh name="canvas-frame-render-stub" />,
 }));
 
+const translatorLoads = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('../canvasShader/loadCanvasShaderDraw.js', () => ({
+  preloadCanvasShaderDraw: () => void translatorLoads.count++,
+}));
+
 import { World2DContents } from './World2DContents';
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { withProject } from '../testing/ProjectFixture';
@@ -56,6 +62,18 @@ describe('World2DContents native-controls mount seam', () => {
       </SelectionProvider>
     );
     expect(rendered.scene.findAllByProps({ name: 'native-controls-stub' })).toHaveLength(1);
+  });
+});
+
+describe('World2DContents canvas translator', () => {
+  it('starts loading the translator at mount, before any item has a texture to draw', async () => {
+    const loads = translatorLoads.count;
+    await ReactThreeTestRenderer.create(
+      <SelectionProvider>
+        <World2DContents {...baseProps} />
+      </SelectionProvider>
+    );
+    expect(translatorLoads.count).toBe(loads + 1);
   });
 });
 

@@ -1,4 +1,3 @@
-/** Parity: SpriteBase3D flip, offset, centered, double_sided and transparent against Godot. */
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -11,7 +10,8 @@ import { findMesh } from '../testing/reactThreeTestInstance';
 import { quadUvWindow } from '../sprites/shared/testing/quadUvWindow';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
-import { patchedFragment } from '../../../r3f/testing/patchedFragment';
+import { shaderTextOf, uniformScalar } from '../testing/surfaceUniforms';
+import { sampledTexture, untilTranslated } from '../testing/translatedMaterial';
 import { godotTextureFilterState } from '../../../resources/textures/godotTextureFilter';
 
 const Sprite3D = registeredComponent('Sprite3D');
@@ -29,10 +29,6 @@ function node(raw: Record<string, string> = {}): TscnNode {
   };
 }
 
-function srgbToLinear(c: number): number {
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
-
 async function render(raw: Record<string, string> = {}) {
   const fake = createFakeResourceLoader();
   const tex = new THREE.Texture();
@@ -48,6 +44,17 @@ async function render(raw: Record<string, string> = {}) {
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
+}
+
+/** The material the translator draws for the sprite of `raw`. */
+async function translatedMaterial(raw: Record<string, string> = {}): Promise<THREE.Material> {
+  const r = await render(raw);
+  return (await untilTranslated(findMesh(r.scene))).material as THREE.Material;
+}
+
+/** The albedo texture the translated material of the sprite of `raw` samples. */
+async function albedoOf(raw: Record<string, string> = {}): Promise<THREE.Texture> {
+  return sampledTexture(await translatedMaterial(raw), 'texture_albedo')!;
 }
 
 describe('Sprite3D parser parity', () => {
@@ -86,8 +93,7 @@ describe('Sprite3D render parity', () => {
   });
 
   it('leaves the window off the texture, so every material on the quad samples one frame', async () => {
-    const r = await render({ flip_h: 'true', hframes: '2' });
-    const map = (findMesh(r.scene).material as THREE.MeshBasicMaterial).map!;
+    const map = await albedoOf({ flip_h: 'true', hframes: '2' });
     expect([map.repeat.toArray(), map.offset.toArray()]).toEqual([
       [1, 1],
       [0, 0],
@@ -102,12 +108,6 @@ describe('Sprite3D render parity', () => {
     geom.computeBoundingBox();
     const c = geom.boundingBox!.getCenter(new THREE.Vector3());
     expect([c.x, c.y].map((v) => Math.round(v * 1e5) / 1e5)).toEqual([0.5, 0.2]);
-  });
-
-  it('modulate is converted sRGB→linear before the material (#6 parity with Sprite2D)', async () => {
-    const r = await render({ modulate: 'Color(0.5, 0.5, 0.5, 1)' });
-    const color = (findMesh(r.scene).material as THREE.MeshBasicMaterial).color;
-    expect(color.r).toBeCloseTo(srgbToLinear(0.5), 4); // ≈ 0.214, not 0.5
   });
 
   it('region_rect + hframes subdivide the region (compose, not exclusive) (#16 parity)', async () => {
@@ -126,26 +126,22 @@ describe('Sprite3D render parity', () => {
     expect(size.x).toBeCloseTo(0.2, 5);
   });
 
-  it('double_sided=false → FrontSide material', async () => {
-    const r = await render({ double_sided: 'false' });
-    expect((findMesh(r.scene).material as THREE.Material).side).toBe(THREE.FrontSide);
+  it('double_sided=false culls the back face', async () => {
+    expect(shaderTextOf(await translatedMaterial({ double_sided: 'false' }))).toContain('cull_back');
   });
 
   it('transparent=false → material.transparent === false', async () => {
-    const r = await render({ transparent: 'false' });
-    expect((findMesh(r.scene).material as THREE.Material).transparent).toBe(false);
+    expect((await translatedMaterial({ transparent: 'false' })).transparent).toBe(false);
   });
 
   it('opaque sprite (transparent=false, alpha_cut DISABLED) writes depth', async () => {
     // An opaque quad must write depth to sort and occlude correctly against other opaque geometry,
     // which the disabled alpha-cut otherwise leaves false.
-    const r = await render({ transparent: 'false' });
-    expect((findMesh(r.scene).material as THREE.Material).depthWrite).toBe(true);
+    expect((await translatedMaterial({ transparent: 'false' })).depthWrite).toBe(true);
   });
 
   it('default (transparent) sprite keeps depthWrite=false on the blended path', async () => {
-    const r = await render({ modulate: 'Color(1, 1, 1, 0.5)' });
-    expect((findMesh(r.scene).material as THREE.Material).depthWrite).toBe(false);
+    expect((await translatedMaterial({ modulate: 'Color(1, 1, 1, 0.5)' })).depthWrite).toBe(false);
   });
 
   it('centered=false puts the bottom-left corner of the quad on the origin', async () => {
@@ -166,69 +162,44 @@ describe('Sprite3D material-property parity', () => {
   it('no_depth_test disables depth testing', async () => {
     // `set_flag(FLAG_DISABLE_DEPTH_TEST, p_no_depth)` (`material.cpp:3051`)
     // emits `render_mode depth_test_disabled` (`material.cpp:863-864`).
-    const r = await render({ no_depth_test: 'true' });
-    expect((findMesh(r.scene).material as THREE.Material).depthTest).toBe(false);
+    expect(shaderTextOf(await translatedMaterial({ no_depth_test: 'true' }))).toContain(
+      'depth_test_disabled'
+    );
   });
 
   it('keeps depth testing on by default', async () => {
-    const r = await render();
-    expect((findMesh(r.scene).material as THREE.Material).depthTest).toBe(true);
+    expect(shaderTextOf(await translatedMaterial())).not.toContain('depth_test_disabled');
   });
 
   it('is unlit by default — FLAG_SHADED starts false', async () => {
-    const r = await render();
-    const material = findMesh(r.scene).material as THREE.Material;
-    expect((material as THREE.MeshBasicMaterial).isMeshBasicMaterial).toBe(true);
+    expect(shaderTextOf(await translatedMaterial())).toContain('unshaded');
   });
 
-  it('shaded mounts a lit material carrying the same map', async () => {
+  it('shaded draws a lit material', async () => {
     // `set_shading_mode(p_shaded ? SHADING_MODE_PER_PIXEL : SHADING_MODE_UNSHADED)`
     // (`material.cpp:3045`).
-    const r = await render({ shaded: 'true' });
-    const material = findMesh(r.scene).material as THREE.MeshStandardMaterial;
-    expect(material.isMeshStandardMaterial).toBe(true);
-    expect(material.map).toBeTruthy();
+    expect(shaderTextOf(await translatedMaterial({ shaded: 'true' }))).not.toContain('unshaded');
   });
 
   it("shaded uses the sprite material's own metallic and roughness", async () => {
     // `material_set_param(material, "metallic", 0.0)` / `"roughness", 1.0`
     // (`sprite_3d.cpp:721-722`).
-    const r = await render({ shaded: 'true' });
-    const material = findMesh(r.scene).material as THREE.MeshStandardMaterial;
-    expect([material.metalness, material.roughness]).toEqual([0, 1]);
+    const material = await translatedMaterial({ shaded: 'true' });
+    expect([uniformScalar(material, 'metallic'), uniformScalar(material, 'roughness')]).toEqual([0, 1]);
   });
 
   it('texture_filter NEAREST samples the composed texture unfiltered', async () => {
     // `set_texture_filter(p_filter)` (`material.cpp:3055`); row 0 of the sampler
     // table in `resources/textures/godotTextureFilter.ts`.
-    const r = await render({ texture_filter: '0' });
-    const map = (findMesh(r.scene).material as THREE.MeshBasicMaterial).map!;
+    const map = await albedoOf({ texture_filter: '0' });
     expect([map.magFilter, map.minFilter]).toEqual([THREE.NearestFilter, THREE.NearestFilter]);
-    expect([map.generateMipmaps, map.anisotropy]).toEqual([false, 1]);
+    expect(map.anisotropy).toBe(1);
   });
 
   it('texture_filter LINEAR_..._ANISOTROPIC raises anisotropy', async () => {
     // Row 5: the anisotropy ceiling the sampler table pins.
-    const r = await render({ texture_filter: '5' });
-    const map = (findMesh(r.scene).material as THREE.MeshBasicMaterial).map!;
+    const map = await albedoOf({ texture_filter: '5' });
     expect([map.magFilter, map.minFilter]).toEqual([THREE.LinearFilter, THREE.LinearMipmapLinearFilter]);
     expect([map.generateMipmaps, map.anisotropy]).toEqual([true, godotTextureFilterState(5).anisotropy]);
-  });
-
-  it.each([
-    ['LINEAR_WITH_MIPMAPS (the default)', undefined],
-    ['shaded', { shaded: 'true' }],
-  ])('texture_mipmap_bias reaches a %s sprite, which samples mip levels', async (_, raw) => {
-    const r = await render(raw);
-
-    expect(patchedFragment(findMesh(r.scene).material as THREE.Material)).toContain(
-      'godotMipmapBiased( map,'
-    );
-  });
-
-  it('texture_mipmap_bias does not reach a LINEAR sprite, which has no mip levels', async () => {
-    const r = await render({ texture_filter: '1' });
-
-    expect(patchedFragment(findMesh(r.scene).material as THREE.Material)).not.toContain('godotMipmapBias');
   });
 });

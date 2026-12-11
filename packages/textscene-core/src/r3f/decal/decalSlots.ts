@@ -5,16 +5,10 @@
  */
 
 import * as THREE from 'three';
-import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
-import { installedOr } from '../../shaders/uniforms/litUniform.js';
-
-export const DECAL_UNIFORMS = {
-  atlas: 'godotDecalAtlas',
-  shown: 'godotDecals',
-} as const;
+import { sharedSlot } from '../../shaders/uniforms/sharedTexture.js';
 
 /** The texture a program samples the atlas through. The shown scene's atlas takes its place before each render. */
-export const decalAtlasSlot = installedSlot(DECAL_UNIFORMS.atlas, THREE.DataTexture);
+export const decalAtlasSlot = sharedSlot(THREE.DataTexture);
 
 /** The `shownDecals` slot that holds the number of shown decals. */
 export const SHOWN_COUNT = 0;
@@ -28,4 +22,4 @@ export const SHOWN_LINEAR_MAGNIFICATION = 2;
  * scalar uniform by its value (r187 `WebGLUniforms.js:165-175`), and `cloneUniforms` keeps a typed
  * array by reference, so every material reads this buffer.
  */
-export const shownDecals = installedOr(DECAL_UNIFORMS.shown, Float32Array, () => new Float32Array(4));
+export const shownDecals = new Float32Array(4);

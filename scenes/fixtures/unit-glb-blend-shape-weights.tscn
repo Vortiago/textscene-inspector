@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+; One variable: the weight of a `.glb` blend shape whose glTF default weight is 1. Godot's importer
+; gives a mesh instance no blend shape value (`gltf_document.cpp:4052-4072`), so every shape stays at
+; weight 0 and the quad keeps its base square. At weight 1 its top edge would rise and widen. No other
+; golden instances a `.glb` with morph targets.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-morph-quad.glb" id="1_glb"]
+
+[node name="GlbBlendShapeWeights" type="Node3D"]
+
+[node name="Quad" parent="." instance=ExtResource("1_glb")]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 3, 0)

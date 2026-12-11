@@ -5,12 +5,6 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'r3f/controls/native/text/strike/png.ts:USER_SIZE_MAX': 'the cite is libpng, which Godot only links',
   'r3f/controls/native/text/svg/contentBox/contentBox.ts:MAX_DEPTH':
     'the cite is ThorVG, which Godot only links',
-  'r3f/storedNormal/storedNormalChunk.ts:STORED_NORMAL_FUNCTIONS':
-    "shader text that ports Godot's octahedral functions, not an engine value",
-  'r3f/refraction/refractionScreen.ts:SCREEN_UNIFORM':
-    "the name of the previewer's own uniform: the cite names the Godot uniform it stands for",
-  'r3f/godotIndirectSpecular.ts:THREE_ENVIRONMENT_DFG':
-    "three.js shader text, kept to show where Godot's refraction departs from it",
   'nodes/2d/ui/colorpicker/shapes/hsvWheel.ts:WHEEL_FRAGMENT': 'shader code the renderer runs, not a value',
   'nodes/2d/ui/colorpicker/shapes/okColorGlsl.ts:OK_COLOR_GLSL': 'shader code the renderer runs, not a value',
   'nodes/2d/ui/colorpicker/shapes/okHlRectangle.ts:OK_HL_RECTANGLE_FRAGMENT':
@@ -39,23 +33,15 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'r3f/NodeDispatcher.tsx:GLB_OBJECTS': 'a name the previewer chose, not one Godot spells',
   'r3f/areaLight/areaLightAtlas.ts:NO_AREA_TEXTURE':
     "an object of the previewer's own state shape, not one Godot spells",
-  'r3f/areaLight/areaLightChunk.ts:AREA_LIGHT': 'shader code the renderer runs, not a value',
   'r3f/canvasGroup/clipMask.ts:MASK_GLSL': 'shader code the renderer runs, not a value',
   'r3f/controls/native/text/autofit/afFace.ts:GlyphStyle': 'the cite is FreeType, which Godot only links',
   'r3f/controls/native/text/truetype/ttRounding.ts:RoundState':
     'the cite is FreeType, which Godot only links',
   'r3f/fog/volumetricFogShaders.ts:FOG_COPY_FRAGMENT': 'shader code the renderer runs, not a value',
-  'r3f/godotClearcoat.ts:CLEARCOAT_BRDF': 'shader code the renderer runs, not a value',
-  'r3f/godotClearcoat.ts:CLEARCOAT_RADIANCE': 'shader code the renderer runs, not a value',
-  'r3f/godotIndirectSpecular.ts:GODOT_INDIRECT_SPECULAR_FUNCTION':
+  'shaders/template/areaLightTemplate.ts:LIGHT_DATA_WITH_AREA': 'shader code the renderer runs, not a value',
+  'shaders/template/areaLightTemplate.ts:AREA_LIGHT_SPECIALISATION':
     'shader code the renderer runs, not a value',
-  'r3f/godotIndirectSpecular.ts:OCCLUSION_DISABLED_DEFINE':
-    'a name the previewer chose, not one Godot spells',
-  'r3f/godotLightFunction.ts:ANISOTROPY_SIGN': 'shader code the renderer runs, not a value',
-  'r3f/godotLightFunction.ts:DIFFUSE_NL': 'shader code the renderer runs, not a value',
-  'r3f/godotLightFunction.ts:GODOT_ALPHAS': 'shader code the renderer runs, not a value',
-  'r3f/godotLightFunction.ts:NORMAL_DERIVATIVES': 'shader code the renderer runs, not a value',
-  'r3f/godotLightFunction.ts:SPECULAR_BRDF': 'shader code the renderer runs, not a value',
+  'shaders/template/areaLightTemplate.ts:AREA_LIGHT_BINDINGS': 'shader code the renderer runs, not a value',
   'r3f/henyeyGreenstein.ts:HENYEY_GREENSTEIN_GLSL': 'shader code the renderer runs, not a value',
   'r3f/lighting2d/lightQuadShaders.ts:COOKIE_TAP': 'shader code the renderer runs, not a value',
   'r3f/lighting2d/normalMappedLighting.ts:VERTEX_INJECTION': 'shader code the renderer runs, not a value',
@@ -63,29 +49,17 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'r3f/lighting2d/shadowMap/shadowShader.ts:SHADOWED_LIGHT_GLSL':
     'shader code the renderer runs, not a value',
   'r3f/lighting2d/shadowMap/shadowShader.ts:SHADOW_TAPS': 'shader code the renderer runs, not a value',
-  'r3f/materials/godotAlphaAntialiasing.ts:EDGE_FUNCTIONS': 'shader code the renderer runs, not a value',
-  'r3f/materials/godotAlphaAntialiasing.ts:EDGE_RAMP': 'shader code the renderer runs, not a value',
-  'r3f/materials/godotAlphaHash.ts:GODOT_HASH_THRESHOLD': 'shader code the renderer runs, not a value',
-  'r3f/materials/godotAmbientOcclusion.ts:OCCLUSION_MIX': 'a name the previewer chose, not one Godot spells',
-  'r3f/materials/godotMipmapBias.ts:biasUniform':
-    'a three.js uniform the previewer binds, not a value Godot holds',
-  'r3f/materials/godotTriplanar.ts:GODOT_FRAME': 'shader code the renderer runs, not a value',
-  'r3f/materials/godotTriplanar.ts:NORMAL_MATRIX': 'shader code the renderer runs, not a value',
   'r3f/materials/godotVertexColor.ts:SRGB_DECODE': 'shader code the renderer runs, not a value',
   'r3f/positionalShadow/atlasDepthMaterials.ts:CASTER_BIAS_OFFSET':
     'shader code the renderer runs, not a value',
   'r3f/positionalShadow/paraboloidUv.ts:OMNI_SLOT_GLSL': 'shader code the renderer runs, not a value',
   'r3f/positionalShadow/paraboloidUv.ts:PARABOLOID_UV_GLSL': 'shader code the renderer runs, not a value',
-  'r3f/refraction/godotRefraction.ts:MATERIAL_ROUGHNESS': 'a name the previewer chose, not one Godot spells',
   'r3f/screenSpaceAmbientOcclusion/ssaoUniforms.ts:SSAO_FOLD':
     'the component order of a uniform the previewer packs, not one Godot spells',
-  'r3f/storedNormal/storedNormalChunk.ts:STORED_NORMAL_EDITS': 'shader code the renderer runs, not a value',
   'shaders/effects/reflection/generateReflection.ts:ODD_DEFINES':
     'the defines of each shader variant, not an engine value',
   'shaders/effects/screenSpaceDepth/downsampleDepth.ts:DOWNSAMPLE_DEFINES':
     'the defines of each shader variant, not an engine value',
-  'r3f/sky/skyProjection.ts:GODOT_SKY_VIEW_RAY': 'shader code the renderer runs, not a value',
-  'r3f/surfaceBillboard.ts:KEPT_SCALE': 'shader code the renderer runs, not a value',
   'shaders/shadows/directional/directionalShadowRow.ts:FADES_NOTHING':
     'a previewer ceiling that cites Godot only for contrast',
   'r3f/webglLimits.ts:MAX_TEXTURE_EXTENT': 'a previewer WebGL limit; Godot asks the device',
@@ -118,7 +92,11 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'shaders/spatial/spatialBindings.ts:BACK_BUFFER_OF':
     'a table the previewer built that cites Godot only for where an idea comes from',
   'shaders/template/ppScanner.ts:PUNCTUATORS': 'cite is glslang, which Godot only links',
+  'shaders/template/templateText.ts:DECALS_WHEN_DRAWN': 'shader code the renderer runs, not a value',
+  'shaders/template/templateText.ts:NO_GI_BUFFERS': 'shader code the renderer runs, not a value',
   'shaders/template/templateText.ts:PCF_TAPS_AS_LOOP': 'shader code the renderer runs, not a value',
   'shaders/uniforms/samplerTextures.ts:FLAT_DEFAULTS':
     'a table the previewer built that cites Godot only for where an idea comes from',
+  'shaders/uniforms/viewportMipmapBias.ts:viewportMipmapBias':
+    'the bias of the world draw under way, not a value Godot holds',
 };

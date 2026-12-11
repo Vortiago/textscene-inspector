@@ -105,6 +105,25 @@ describe('SceneDecals', () => {
     expect(shownDecals[SHOWN_COUNT]).toBe(0);
   });
 
+  it('holds a decal that no render shows, so each render of the scene picks one program', async () => {
+    const unloaded = decalObject();
+    unloaded.textures.albedo = null;
+    const { sceneDecals, render } = await sceneWith(unloaded);
+
+    render();
+
+    expect(sceneDecals.holdsDecals()).toBe(true);
+  });
+
+  it('holds no decal once its last decal leaves the scene', async () => {
+    const decal = decalObject();
+    const { scene, sceneDecals } = await sceneWith(decal);
+
+    scene.remove(decal);
+
+    expect(sceneDecals.holdsDecals()).toBe(false);
+  });
+
   it('reads the decal where it stands at each render, with no change to its props', async () => {
     const decal = decalObject();
     const { render } = await sceneWith(decal);

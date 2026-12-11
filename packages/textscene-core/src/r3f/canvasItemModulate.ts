@@ -57,7 +57,7 @@ const LINEAR_WHITE = new THREE.Color(1, 1, 1);
  * (`canvas.glsl:720`), so a value above 1 stays above 1. A caller that memoises the converted
  * canvas modulate passes it as `linearModulate`, so its identity holds across folds.
  */
-export function foldOwnPixelTint(
+function foldOwnPixelTint(
   self: Rgba,
   canvasModulate: Rgba,
   space: CanvasColorSpace,

@@ -31,6 +31,8 @@ import {
 } from '../../../../r3f/areaLight/areaLightAtlas';
 import { useLtcTexturesSettled } from '../../../../r3f/areaLight/useLtcTexturesSettled';
 import { useDrawsEditorOnly } from '../../../../r3f/contexts/EditorHintContext';
+import { lightSizeUserData } from '../../../../r3f/lightSize/lightSize';
+import { surfaceLightUserData } from '../../../../r3f/surfaceLight/surfaceLight';
 
 /**
  * Godot's colour scale: `energy * PI`, negated for a negative light, divided by the rectangle's area
@@ -59,12 +61,15 @@ function useAreaLightUserData(properties: AreaLight3DProperties): Record<string,
   const {
     layers,
     light_bake_mode,
+    light_cull_mask,
     area_range,
     area_attenuation,
     light_specular,
     light_size,
     shadow_blur,
     shadow_normal_bias,
+    shadow_bias = AREA_LIGHT_3D_DEFAULTS.shadowBias,
+    shadow_transmittance_bias,
   } = properties;
   const texture = useAreaTexture(properties.area_texture);
   const fogEnergy = lightFogEnergy(properties);
@@ -73,15 +78,24 @@ function useAreaLightUserData(properties: AreaLight3DProperties): Record<string,
       ...areaLightUserData({ range: area_range, attenuation: area_attenuation, specular: light_specular }),
       ...areaTextureUserData(texture),
       ...positionalShadowUserData(
-        positionalShadowDeclaration({ light_size, shadow_blur, shadow_normal_bias })
+        positionalShadowDeclaration({
+          light_size,
+          shadow_blur,
+          shadow_normal_bias,
+          shadow_bias,
+          shadow_transmittance_bias,
+        })
       ),
       ...fogLightUserData({ energy: fogEnergy }),
       ...lightBakeModeUserData(light_bake_mode),
       ...visualLayersUserData(layers),
+      ...lightSizeUserData(light_size),
+      ...surfaceLightUserData({ cullMask: light_cull_mask, lightsSurfaces: true }),
     }),
     [
       layers,
       light_bake_mode,
+      light_cull_mask,
       area_range,
       area_attenuation,
       light_specular,
@@ -89,6 +103,8 @@ function useAreaLightUserData(properties: AreaLight3DProperties): Record<string,
       light_size,
       shadow_blur,
       shadow_normal_bias,
+      shadow_bias,
+      shadow_transmittance_bias,
       fogEnergy,
     ]
   );

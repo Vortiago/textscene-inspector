@@ -12,7 +12,9 @@ import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
 import { loaderServing } from '../../../../resources/testing/servingResourceLoader';
 import { instanceAs } from '../../testing/reactThreeTestInstance';
+import { instanceMatrices } from '../../../../r3f/meshes/sharedInstances';
 import { isInstancedMesh } from '../../../../r3f/testing/threeNarrow';
+import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import { settleFontWork } from '../../../../r3f/testing/settleFontWork';
 import { createPendingProbe } from '../../../../resources/testing/pendingProbe';
 import { wallQuadSurfaces, type SurfaceKeys } from '../../../../resources/testing/arrayMeshSurfaces';
@@ -168,9 +170,10 @@ export async function mountGridMap({
     </ResourceLoaderProvider>
   );
   const renderer = await ReactThreeTestRenderer.create(tree);
-  // Three chained loads: library .tres → tile .tres → the tile's material.
+  // Three chained loads: library .tres → tile .tres → the tile's material, then the translator import.
   for (let i = 0; i < 12; i++) {
     await new Promise<void>((r) => setTimeout(r, 20));
+    await settleLoads();
     // A font decode outlasts every pass on a loaded runner, so each pass waits for the fonts it started.
     await settleFontWork(work().fonts);
     await renderer.update(tree);
@@ -195,13 +198,36 @@ export async function renderGridMapTiles(corpus: GridMapCorpus = {}): Promise<TH
   return (await mountGridMap(corpus)).tiles();
 }
 
-/** Every InstancedMesh the GridMap batches into: one for each part, and one for each chain link. */
-export async function renderInstancedTiles(corpus: GridMapCorpus = {}): Promise<THREE.InstancedMesh[]> {
-  return (await renderGridMapTiles(corpus)).filter(isInstancedMesh);
+/** Whether `tile` draws at every cell: an InstancedMesh, or a mesh over instanced geometry. */
+function isBatch(tile: THREE.Mesh): boolean {
+  return (
+    isInstancedMesh(tile) ||
+    (tile.geometry as Partial<THREE.InstancedBufferGeometry>).isInstancedBufferGeometry === true
+  );
 }
 
-/** The one InstancedMesh an item with no chain batches into, or a thrown error. */
-export async function renderInstancedTile(corpus: GridMapCorpus = {}): Promise<THREE.InstancedMesh> {
+/** The matrix of each cell a batch draws at. */
+export function cellMatrices(tile: THREE.Mesh): THREE.Matrix4[] {
+  if (isInstancedMesh(tile)) {
+    return Array.from({ length: tile.count }, (_, cell) => {
+      const matrix = new THREE.Matrix4();
+      tile.getMatrixAt(cell, matrix);
+      return matrix;
+    });
+  }
+  const geometry = tile.geometry as THREE.InstancedBufferGeometry;
+  return Array.from({ length: geometry.instanceCount }, (_, cell) =>
+    new THREE.Matrix4().fromArray(instanceMatrices(geometry).array, cell * 16)
+  );
+}
+
+/** Every batch the GridMap draws its cells in: one for each part, and one for each chain link. */
+export async function renderInstancedTiles(corpus: GridMapCorpus = {}): Promise<THREE.Mesh[]> {
+  return (await renderGridMapTiles(corpus)).filter(isBatch);
+}
+
+/** The one batch an item with no chain draws its cells in, or a thrown error. */
+export async function renderInstancedTile(corpus: GridMapCorpus = {}): Promise<THREE.Mesh> {
   const instanced = await renderInstancedTiles(corpus);
   if (instanced.length !== 1) {
     throw new Error(`expected one instanced tile batch, got ${instanced.length}`);
@@ -210,7 +236,7 @@ export async function renderInstancedTile(corpus: GridMapCorpus = {}): Promise<T
 }
 
 /** The materials a tile draws: three skips a draw group whose material is invisible. */
-export function drawnMaterials(tile: THREE.Mesh): THREE.MeshStandardMaterial[] {
+export function drawnMaterials(tile: THREE.Mesh): THREE.Material[] {
   const materials = Array.isArray(tile.material) ? tile.material : [tile.material];
-  return materials.filter((m) => m.visible) as THREE.MeshStandardMaterial[];
+  return materials.filter((m) => m.visible);
 }

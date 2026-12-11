@@ -161,7 +161,11 @@ export function bindParameters(
   shader: ShaderNode,
   context: BindingContext
 ): ReadonlyMap<string, TranspiledUniform & { readonly value: Value | undefined }> {
-  const samplerContext = { ...context, defaults: samplerDefaultsOf(shader.shaderType) };
+  const samplerContext = {
+    ...context,
+    defaults: samplerDefaultsOf(shader.shaderType),
+    readsSceneSamplers: shader.shaderType === 'spatial',
+  };
   const globals = context.globals ?? defaultGlobalShaderUniforms().parameters;
   const nodeOf = valueNodes(shader.uniforms.filter((uniform) => !isSamplerType(uniform.type)));
   const bindingOf = (uniform: UniformNode) => {

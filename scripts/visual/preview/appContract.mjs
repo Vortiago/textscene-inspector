@@ -18,6 +18,8 @@ export const PERFORMANCE_TESTIDS = {
   frameMs: 'performance-frame',
   drawCalls: 'performance-draws',
   sceneRenders: 'performance-scene-renders',
+  programs: 'performance-programs',
+  loadMs: 'performance-load',
 };
 
 export const VIEWPORT = { width: 1280, height: 800 };

@@ -161,6 +161,13 @@ const THREE_TEXTURE_HELPER = {
     'Read a texture with shaderUvTexture (shaders/uniforms/shaderUvTexture.ts), which has no UV-matrix uniform to update each draw.',
 };
 
+/** three r186 renamed `Source`, and each construction of the old name warns in the console. */
+const THREE_DEPRECATED_SOURCE = {
+  selector:
+    "MemberExpression[object.name='THREE'][property.name='Source'], ImportDeclaration[source.value='three'] > ImportSpecifier[imported.name='Source']",
+  message: 'Use TextureSource: three r186 renamed Source, and constructing the old name warns.',
+};
+
 /** A GL query of state three tracks waits on the GPU process: three's own record answers at no cost. */
 const GL_BINDING_QUERY = {
   selector:
@@ -421,6 +428,7 @@ export default [
         MODULE_WEAKMAP,
         NODE_UPDATE_PER_DRAW,
         THREE_TEXTURE_HELPER,
+        THREE_DEPRECATED_SOURCE,
         GL_BINDING_QUERY,
       ],
     },
@@ -491,6 +499,7 @@ export default [
         MODULE_WEAKMAP,
         NODE_UPDATE_PER_DRAW,
         THREE_TEXTURE_HELPER,
+        THREE_DEPRECATED_SOURCE,
         GL_BINDING_QUERY,
         {
           selector:

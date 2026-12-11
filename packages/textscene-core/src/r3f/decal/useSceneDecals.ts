@@ -24,6 +24,14 @@ export function sceneShownDecals(scene: THREE.Scene): ShownDecals | undefined {
   return decalsOfScenes.of(scene)?.shown;
 }
 
+/**
+ * Whether `scene` holds a decal: each render of it walks decals, so one program serves all of them.
+ * @perFrame
+ */
+export function sceneHoldsDecals(scene: THREE.Scene): boolean {
+  return decalsOfScenes.of(scene)?.holdsDecals() ?? false;
+}
+
 export function useSceneDecals(): void {
   useSceneHolder(decalsOfScenes);
   const scene = useThree((state) => state.scene);

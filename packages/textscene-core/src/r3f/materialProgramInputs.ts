@@ -5,18 +5,11 @@
  * A bare `:NNN` cites three 0.187.0's `WebGLPrograms.js`, where identity is decided.
  */
 import * as THREE from 'three';
-import { GODOT_ALPHA_HASH } from './materials/godotAlphaHash';
-import {
-  alphaAntialiasingOf,
-  coverOneSampleTarget,
-  GODOT_ALPHA_ANTIALIASING,
-} from './materials/godotAlphaAntialiasing';
 import { mipmapBiasInjection, viewportSamplersUserData } from './materials/godotMipmapBias';
-import { triplanarInjection } from './materials/godotTriplanar';
 import { perObject } from '@textscene/utils/perObject';
 
 /** The subset of three's `onBeforeCompile` argument an injection may touch. */
-export interface ProgramShader {
+interface ProgramShader {
   vertexShader: string;
   fragmentShader: string;
   uniforms: Record<string, THREE.IUniform>;
@@ -164,7 +157,6 @@ export function materialProgramInputs<
     Object.assign(merged, bag);
   }
   injections.push(...stateInjections(merged));
-  if (recordsAlphaAntialiasing(merged.userData)) merged.onBeforeRender = coverOneSampleTarget;
 
   const composed = composeInjections(injections);
   if (composed) {
@@ -193,23 +185,10 @@ export function materialProgramInputs<
  * @notPerFrame a material injects its program once, when it is built
  */
 export function injectProgram(material: THREE.Material, injection: ProgramInjection | undefined): void {
-  if (recordsAlphaAntialiasing(material.userData)) material.onBeforeRender = coverOneSampleTarget;
   const composed = composeInjections([injection, ...stateInjections(material)]);
   if (!composed) return;
   material.onBeforeCompile = composed.onBeforeCompile;
   material.customProgramCacheKey = cacheKeyThunk(composed.cacheKey);
-}
-
-/**
- * `injectProgram` for a 3D material that is not derived from a StandardMaterial3D bag: Godot reads
- * its textures through the viewport's samplers, so it carries the mipmap bias too.
- */
-export function injectViewportProgram(
-  material: THREE.Material,
-  injection: ProgramInjection | undefined
-): void {
-  Object.assign(material.userData, viewportSamplersUserData());
-  injectProgram(material, injection);
 }
 
 /** `materialProgramInputs` for a 3D material outside a StandardMaterial3D bag, as `injectViewportProgram`. */
@@ -224,44 +203,10 @@ export function viewportProgramInputs<
   return materialProgramInputs<P, M>({ ...input, props: { ...input.props, userData } });
 }
 
-/**
- * The injections a material's own state turns on: Godot's hash, its edge ramp, its triplanar
- * mapping, then the mipmap bias. The triplanar mapping and the bias come last, as each inlines the
- * chunks that sample a texture, which the patches before them match by their `#include`. The bias
- * then finds each projection's sample.
- */
-function stateInjections(state: { alphaHash?: unknown; userData?: unknown }): ProgramInjection[] {
-  const injections: ProgramInjection[] = [];
-  if (state.alphaHash === true) injections.push(GODOT_ALPHA_HASH);
-  if (recordsAlphaAntialiasing(state.userData)) injections.push(GODOT_ALPHA_ANTIALIASING);
-  const triplanar = triplanarInjection(state);
-  if (triplanar) injections.push(triplanar);
+/** The injections a material's own state turns on: only the mipmap bias. */
+function stateInjections(state: { userData?: unknown }): ProgramInjection[] {
   const bias = mipmapBiasInjection(state);
-  if (bias) injections.push(bias);
-  return injections;
-}
-
-/**
- * The cache key of the injections a material's own state turns on, empty for none.
- * @perFrame
- */
-export function stateInjectionKey(material: THREE.Material): string {
-  return composeInjections(stateInjections(material))?.cacheKey ?? '';
-}
-
-/** Whether a material's `userData` records the alpha antialiasing whose edge ramp it compiles with. */
-function recordsAlphaAntialiasing(userData: unknown): boolean {
-  return typeof userData === 'object' && userData !== null && alphaAntialiasingOf({ userData }) !== null;
-}
-
-/** The injection that defines `define` in the fragment shader, its cache key the define's name. */
-export function defining(define: string): ProgramInjection {
-  return {
-    cacheKey: define.toLowerCase(),
-    onBeforeCompile(shader) {
-      shader.fragmentShader = `#define ${define}\n${shader.fragmentShader}`;
-    },
-  };
+  return bias ? [bias] : [];
 }
 
 /**

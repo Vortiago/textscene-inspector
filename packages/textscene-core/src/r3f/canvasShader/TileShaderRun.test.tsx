@@ -43,15 +43,13 @@ vi.mock('./CanvasShaderSlot', () => ({
   CanvasShaderSlot: ({
     commands,
     texture,
-    fallback,
   }: {
     commands: readonly CanvasShaderCommand[];
     texture: THREE.Texture;
-    fallback: unknown;
   }) => {
     slotCommands.last = commands;
     slotCommands.texture = texture;
-    return <group name="slot">{fallback as never}</group>;
+    return <group name="slot" />;
   },
 }));
 
@@ -100,7 +98,6 @@ function run(itemOrigin = { x: 0, y: 0 }, cells = [cellAt(0, 0)], source = SOURC
       sampler={{ filter: 0, repeat: 0 }}
       renderOrder={0}
       itemOrigin={itemOrigin}
-      fallback={<group name="fallback" />}
     />
   );
 }
@@ -136,14 +133,12 @@ describe('TileShaderRun', () => {
     expect(renderer.scene.children).toHaveLength(0);
   });
 
-  it('places the item at its origin and the fallback back in layer pixels', async () => {
+  it('places the item at its origin', async () => {
     sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 16 * 4), 32, 16);
     const renderer = await run({ x: 24, y: 40 });
 
     const item = renderer.scene.children[0]!.instance as THREE.Object3D;
-    const fallback = renderer.scene.findByProps({ name: 'fallback' }).parent!.instance as THREE.Object3D;
     expect(item.position.toArray()).toEqual([24, -40, 0]);
-    expect(fallback.position.toArray()).toEqual([-24, 40, 0]);
   });
 
   it('gives the slot no rect for a cell past the texture grid', async () => {
@@ -308,7 +303,6 @@ function shadedRun(source: AtlasSourceModel) {
         sampler={{ filter: 0, repeat: 0 }}
         renderOrder={0}
         itemOrigin={{ x: 0, y: 0 }}
-        fallback={<group name="fallback" />}
       />
     </ErrorBoundary>
   );

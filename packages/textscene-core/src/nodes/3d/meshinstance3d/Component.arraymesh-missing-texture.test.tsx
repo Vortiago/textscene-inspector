@@ -9,7 +9,9 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { inlineTwoSurfaceMesh } from './testing/twoSurfaceMesh';
 import { meshInstanceNode, renderMeshInstance, surfaceMaterials } from './testing/renderMeshInstance';
 import type { TscnExternalResource, TscnInternalResource } from '../../../parser/types';
-import { MAGENTA } from './testing/magenta';
+import { MAGENTA_HEX } from './testing/magenta';
+import { albedoHex } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 
 const MISSING_PATH = 'res://textures/missing.png';
 
@@ -32,6 +34,7 @@ describe('<MeshInstance3D> ArrayMesh surface with a missing texture', () => {
       externalResources: EXTERNALS,
     });
 
-    expect(surfaceMaterials(renderer).map((m) => m.color.getHex())).toEqual([0xff0000, MAGENTA]);
+    await settleLoads();
+    expect(surfaceMaterials(renderer).map(albedoHex)).toEqual(['ff0000', MAGENTA_HEX]);
   });
 });

@@ -5,7 +5,11 @@ import { onlyPassFor } from '../template/compute/onlyPassFor.js';
 import { readAsStored } from '../language/readAsStored.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
-import { bestFitNormalsTable, filledBestFitNormalsTable } from '../pipeline/bestFitNormalsTable.js';
+import {
+  bestFitNormalsTable,
+  filledBestFitNormalsTable,
+  setBestFitNormalsFill,
+} from '../pipeline/bestFitNormalsTable.js';
 
 const bestFitNormalPassOf = onlyPassFor('forward_clustered/best_fit_normal.glsl');
 
@@ -28,3 +32,5 @@ function fill(renderer: THREE.WebGLRenderer, table: THREE.WebGLRenderTarget): vo
   pass.mesh.material.dispose();
   pass.mesh.geometry.dispose();
 }
+
+setBestFitNormalsFill(fill);

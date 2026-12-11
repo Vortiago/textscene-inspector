@@ -2,6 +2,7 @@
  * A TileMap draws its layers through the tile path of a TileMapLayer (`tile_map.cpp:277-279`), so
  * one whose atlas source draws a CanvasTexture lights through the CanvasTexture's maps alike.
  */
+import { vi } from 'vitest';
 import { parseTileMap } from './parser';
 import { subResource } from '../../../../testing/subResource';
 import {
@@ -10,6 +11,10 @@ import {
   renderLitScene,
 } from '../../../../r3f/testing/canvasTextureLighting';
 import type { TscnInternalResource, TscnNode } from '../../../../parser/types';
+
+vi.mock('../../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const TILE_SET = [
   subResource('TileSetAtlasSource', 'atlas', {

@@ -11,7 +11,7 @@ import { PARTICLE_COLOR_ATTRIBUTE } from '../../../r3f/materials/godotParticles'
 import { INSTANCE_CUSTOM_ATTRIBUTE, instanceMatrices } from '../../../r3f/meshes/sharedInstances';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
-import { isInstancedMesh } from '../../../r3f/testing/threeNarrow';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { instanceAs } from '../testing/reactThreeTestInstance';
 import './index';
 import './index.r3f';
@@ -36,27 +36,32 @@ async function render(multimesh: TscnInternalResource | null) {
   const node = makeNode('MM', 'MultiMeshInstance3D', {
     rawProperties: multimesh ? { multimesh: 'SubResource("mm")' } : {},
   });
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneResourcesProvider internalResources={multimesh ? [BOX, multimesh] : [BOX]} externalResources={[]}>
       <MultiMeshInstance3D node={node}>
         <object3D name="child" />
       </MultiMeshInstance3D>
     </SceneResourcesProvider>
   );
+  await settleLoads();
+  return renderer;
 }
 
 function multiMesh(data: Record<string, string>): TscnInternalResource {
   return { id: 'mm', type: 'MultiMesh', data };
 }
 
-function instancedDraws(renderer: Awaited<ReturnType<typeof render>>): THREE.InstancedMesh[] {
+function instancedDraws(renderer: Awaited<ReturnType<typeof render>>): THREE.Mesh[] {
   return renderer.scene
     .findAllByType('Mesh')
     .map((mesh) => instanceAs<THREE.Mesh>(mesh))
-    .filter(isInstancedMesh);
+    .filter((mesh) => (mesh.geometry as Partial<THREE.InstancedBufferGeometry>).isInstancedBufferGeometry);
 }
 
-async function drawn(data: Record<string, string>): Promise<THREE.InstancedMesh> {
+const instanceCountOf = (mesh: THREE.Mesh): number =>
+  (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount;
+
+async function drawn(data: Record<string, string>): Promise<THREE.Mesh> {
   return instancedDraws(await render(multiMesh(data)))[0]!;
 }
 
@@ -75,17 +80,17 @@ describe('<MultiMeshInstance3D> draw', () => {
 
   it('draws one instanced mesh of the instance count, and mounts the children', async () => {
     const renderer = await render(multiMesh(FOUR_INSTANCES));
-    expect(instancedDraws(renderer).map((mesh) => mesh.count)).toEqual([4]);
+    expect(instancedDraws(renderer).map(instanceCountOf)).toEqual([4]);
     expect(renderer.scene.findByProps({ name: 'child' })).toBeDefined();
   });
 
   it('draws the first visible_instance_count instances', async () => {
-    expect((await drawn({ ...FOUR_INSTANCES, visible_instance_count: '2' })).count).toBe(2);
+    expect(instanceCountOf(await drawn({ ...FOUR_INSTANCES, visible_instance_count: '2' }))).toBe(2);
   });
 
   it('draws nothing for a visible_instance_count of 0', async () => {
     const renderer = await render(multiMesh({ ...FOUR_INSTANCES, visible_instance_count: '0' }));
-    expect(instancedDraws(renderer).map((mesh) => mesh.count)).toEqual([0]);
+    expect(instancedDraws(renderer).map(instanceCountOf)).toEqual([0]);
   });
 
   it('places each instance at the origin its buffer row holds', async () => {
@@ -106,7 +111,7 @@ describe('<MultiMeshInstance3D> draw', () => {
 
   it('draws a MultiMesh with no buffer as degenerate instances, one for each instance_count', async () => {
     const mesh = await drawn({ transform_format: '1', instance_count: '3', mesh: 'SubResource("box")' });
-    expect([mesh.count, Array.from(instanceMatrices(mesh.geometry).array.slice(0, 16))]).toEqual([
+    expect([instanceCountOf(mesh), Array.from(instanceMatrices(mesh.geometry).array.slice(0, 16))]).toEqual([
       3,
       [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
     ]);

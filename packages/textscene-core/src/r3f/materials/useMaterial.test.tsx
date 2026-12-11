@@ -51,7 +51,7 @@ function renderMaterial(source: ScopedReference | undefined, seeded: Record<stri
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ResourceLoaderProvider loader={fake.loader}>{children}</ResourceLoaderProvider>
   );
-  return { fake, ...renderHook(() => useMaterial(source, 'next pass'), { wrapper }) };
+  return { fake, ...renderHook(() => useMaterial(source), { wrapper }) };
 }
 
 afterEach(() => {
@@ -75,7 +75,7 @@ describe('useMaterial', () => {
     );
     const scope = { internalResources: SCENE_INTERNAL, externalResources: SCENE_EXTERNAL };
     const { result, rerender } = renderHook(
-      () => useMaterial(nodeReference('SubResource("Mat_body")', scope), 'next pass'),
+      () => useMaterial(nodeReference('SubResource("Mat_body")', scope)),
       {
         wrapper,
       }
@@ -112,27 +112,20 @@ describe('useMaterial', () => {
     expect(result.current.status).toBe('ready');
   });
 
-  it('answers absent for a file that fails to load, so nothing replaces what the surface had', () => {
+  it('answers unavailable for a file that fails to load, so a surface draws the default', () => {
     const { result, fake } = renderMaterial(fileMaterial(TRES_PATH));
     act(() => fake.resources._fail(TRES_PATH, 'not found'));
 
-    expect(result.current).toEqual({ status: 'absent' });
+    expect(result.current).toEqual({ status: 'unavailable' });
   });
 
-  it('answers absent for a sub-resource the file does not declare', () => {
+  it('answers unavailable for a sub-resource the file does not declare', () => {
     const { result } = renderMaterial(fileMaterial(`${TRES_PATH}::Missing`), { [TRES_PATH]: PAINT_TRES });
 
-    expect(result.current).toEqual({ status: 'absent' });
+    expect(result.current).toEqual({ status: 'unavailable' });
   });
 
-  it("declines a material type it does not build: Godot's default surface", () => {
-    const orm = PAINT_TRES.replace('type="StandardMaterial3D" load_steps', 'type="ORMMaterial3D" load_steps');
-    const { result } = renderMaterial(fileMaterial(TRES_PATH), { [TRES_PATH]: orm });
-
-    expect(result.current).toEqual({ status: 'declined', type: 'ORMMaterial3D' });
-  });
-
-  it('declines an ORMMaterial3D written in the scene as it declines the same material in a .tres', () => {
+  it('reads an ORMMaterial3D written in the scene as it reads the same material in a .tres', () => {
     const orm: TscnInternalResource = {
       id: 'Orm_mat',
       type: 'ORMMaterial3D',
@@ -145,8 +138,10 @@ describe('useMaterial', () => {
     );
     const fromFile = renderMaterial(fileMaterial(TRES_PATH), { [TRES_PATH]: ormTres });
 
-    expect(fromScene.result.current).toEqual({ status: 'declined', type: 'ORMMaterial3D' });
-    expect(fromFile.result.current).toEqual({ status: 'declined', type: 'ORMMaterial3D' });
+    expect([fromScene.result.current.status, fromFile.result.current.status]).toEqual([
+      'base-material',
+      'base-material',
+    ]);
   });
 
   it('declines a ShaderMaterial with one warning, from either arrival', () => {

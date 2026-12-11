@@ -7,7 +7,7 @@ import type * as THREE from 'three';
 import { CanvasItemMaterialBlendMode } from '../../godot/scene/canvasItemMaterial';
 import { canvasItemBlendState } from '../../resources/materials/canvasitemmaterial/build';
 import { composeInjections, type ProgramInjection } from '../materialProgramInputs';
-import { editedProgram } from '../shaderPatch/chunkPatch';
+import { editedProgram } from '../programEdit/chunkPatch';
 import type { CanvasGroupClip } from './groupEntries';
 
 export interface ClipMask {

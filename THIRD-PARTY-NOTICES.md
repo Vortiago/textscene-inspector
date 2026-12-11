@@ -417,6 +417,10 @@ release tag, and the shader package's bundle carries it.
 templates read, generated from the renderer's C++ (`environment/sky.cpp` and the other shader
 types). `scripts/godot-templates/run.mjs` writes it. Both files carry the Godot notice, and they are
 Godot Engine files under the same MIT licence below.
+`packages/textscene-core/src/shaders/template/areaLightTemplate.ts` holds Godot 4.7.2's area light
+shader code (`area_lights_inc.glsl`, the area light parts of `scene_forward_lights_inc.glsl` and the
+area loop of `forward_clustered/scene_forward_clustered.glsl`), which the 4.6.3 templates do not have.
+It carries the Godot notice and is under the same MIT licence below.
 
 ### Vendored viewport icon
 

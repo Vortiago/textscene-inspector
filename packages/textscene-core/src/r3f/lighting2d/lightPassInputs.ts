@@ -4,6 +4,7 @@ import type { AccumulationList, PassMesh } from './lightAccumulationPass.js';
 import { listWindow } from './lightListWindow.js';
 import { LIGHT_PASS_LAYER } from './lightPassLayers.js';
 import type { Rect2 } from '../../godot/math/rect2.js';
+import { drawsInstances } from '../bounds.js';
 
 /** What the pass draws from besides its targets. */
 export interface LightPassFrame {
@@ -157,7 +158,7 @@ function readPassMesh({ mesh, ordinal, role }: PassMesh, out: FrameNumbers): boo
  */
 function isUnreadableObject(mesh: THREE.Object3D): boolean {
   const kind = mesh as Partial<Record<'isInstancedMesh' | 'isSkinnedMesh', boolean>>;
-  if (kind.isInstancedMesh || kind.isSkinnedMesh) return true;
+  if (kind.isInstancedMesh || kind.isSkinnedMesh || drawsInstances(mesh)) return true;
   const hooks = Object3D.prototype;
   return mesh.onBeforeRender !== hooks.onBeforeRender || mesh.onAfterRender !== hooks.onAfterRender;
 }

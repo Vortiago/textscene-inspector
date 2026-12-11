@@ -9,7 +9,7 @@ import {
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState.js';
 
 /**
- * What the render that draws now shows of its screen-space effects, read as the classic programs read it.
+ * What the render that draws now shows of its screen-space effects.
  * @perFrame
  */
 export function shownScreenSpaceEffects(): ScreenSpaceEffects {

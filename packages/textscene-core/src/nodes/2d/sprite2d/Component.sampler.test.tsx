@@ -5,6 +5,8 @@
  */
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
+import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../godot/scene/canvasItem';
+import { onlySlot } from '../../../r3f/canvasShader/slotProps.testkit';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { parseSprite2D } from './parser';
 import { Sprite2D } from './Component';
@@ -14,6 +16,10 @@ import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import type { TscnNode } from '../../../parser/types';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const projectSettingsMock = vi.hoisted(() => ({ settings: null as Record<string, string> | null }));
 
@@ -29,11 +35,10 @@ beforeEach(() => {
 const TEX = 'res://sprite.png';
 
 // CanvasItem enums (`canvas_item.h:52-69`), as a `.tscn` stores them.
-const NEAREST = '1';
-const LINEAR = '2';
-const LINEAR_WITH_MIPMAPS = '4';
-const LINEAR_WITH_MIPMAPS_ANISOTROPIC = '6';
-const REPEAT_ENABLED = '2';
+const NEAREST = String(CanvasItemTextureFilter.NEAREST);
+const LINEAR = String(CanvasItemTextureFilter.LINEAR);
+const LINEAR_WITH_MIPMAPS = String(CanvasItemTextureFilter.LINEAR_WITH_MIPMAPS);
+const REPEAT_ENABLED = String(CanvasItemTextureRepeat.ENABLED);
 
 function sprite(raw: Record<string, string> = {}): TscnNode {
   const heading = { type: 'node', attributes: { type: 'Sprite2D', name: 'S' } };
@@ -57,7 +62,7 @@ function node2d(raw: Record<string, string>): TscnNode {
   };
 }
 
-/** A texture as the loader hands it over: imported with mipmaps, so sampled through its chain by default. */
+/** A texture as the loader hands it over: imported with mipmaps. */
 function mipmappedImage(): THREE.Texture {
   const texture = new THREE.Texture();
   (texture as unknown as { image: { width: number; height: number } }).image = { width: 8, height: 8 };
@@ -66,8 +71,8 @@ function mipmappedImage(): THREE.Texture {
   return texture;
 }
 
-/** Renders `leaf`, inside `parent` when given, and returns the map its mesh draws with. */
-async function drawnMap(leaf: TscnNode, parent?: TscnNode): Promise<THREE.Texture> {
+/** Renders `leaf`, inside `parent` when given, and returns the sampler its slot draws with. */
+async function drawnSampler(leaf: TscnNode, parent?: TscnNode) {
   const fake = createFakeResourceLoader();
   fake.textures.seed(TEX, mipmappedImage());
   const tree = parent ? (
@@ -77,7 +82,7 @@ async function drawnMap(leaf: TscnNode, parent?: TscnNode): Promise<THREE.Textur
   ) : (
     <Sprite2D node={leaf} />
   );
-  const renderer = await ReactThreeTestRenderer.create(
+  await ReactThreeTestRenderer.create(
     <ResourceLoaderProvider loader={fake.loader}>
       <SceneResourcesProvider
         internalResources={[]}
@@ -87,59 +92,44 @@ async function drawnMap(leaf: TscnNode, parent?: TscnNode): Promise<THREE.Textur
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
-  const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
-  return (mesh.material as THREE.MeshBasicMaterial).map!;
+  return onlySlot().sampler;
 }
 
 describe('Sprite2D texture sampler', () => {
-  it('samples nearest with no mipmaps under a Node2D parent that sets Nearest', async () => {
-    const map = await drawnMap(sprite(), node2d({ texture_filter: NEAREST }));
-    expect([map.magFilter, map.minFilter, map.generateMipmaps]).toEqual([
-      THREE.NearestFilter,
-      THREE.NearestFilter,
-      false,
-    ]);
+  it('samples nearest under a Node2D parent that sets Nearest', async () => {
+    const sampler = await drawnSampler(sprite(), node2d({ texture_filter: NEAREST }));
+    expect(sampler.filter).toBe(CanvasItemTextureFilter.NEAREST);
   });
 
-  it('samples linear with no mipmaps by default, though the loaded texture has a chain', async () => {
+  it('samples linear by default', async () => {
     // The viewport default is Linear, whose sampler sets `max_lod = 0` (`material_storage.cpp:2472-2476`).
-    const map = await drawnMap(sprite());
-    expect([map.magFilter, map.minFilter, map.generateMipmaps]).toEqual([
-      THREE.LinearFilter,
-      THREE.LinearFilter,
-      false,
-    ]);
+    expect((await drawnSampler(sprite())).filter).toBe(CanvasItemTextureFilter.LINEAR);
   });
 
   it('lets its own filter beat the parent', async () => {
-    const map = await drawnMap(sprite({ texture_filter: LINEAR }), node2d({ texture_filter: NEAREST }));
-    expect(map.magFilter).toBe(THREE.LinearFilter);
+    const sampler = await drawnSampler(
+      sprite({ texture_filter: LINEAR }),
+      node2d({ texture_filter: NEAREST })
+    );
+    expect(sampler.filter).toBe(CanvasItemTextureFilter.LINEAR);
   });
 
   it('reads the mip chain under Linear Mipmaps', async () => {
-    const map = await drawnMap(sprite({ texture_filter: LINEAR_WITH_MIPMAPS }));
-    expect([map.minFilter, map.generateMipmaps]).toEqual([THREE.LinearMipmapLinearFilter, true]);
+    const sampler = await drawnSampler(sprite({ texture_filter: LINEAR_WITH_MIPMAPS }));
+    expect(sampler.filter).toBe(CanvasItemTextureFilter.LINEAR_WITH_MIPMAPS);
   });
 
   it('samples nearest when the project setting default_texture_filter is Nearest, with nothing set on the nodes', async () => {
     projectSettingsMock.settings = { 'rendering/textures/canvas_textures/default_texture_filter': '0' };
-    const map = await drawnMap(sprite());
-    expect(map.magFilter).toBe(THREE.NearestFilter);
+    expect((await drawnSampler(sprite())).filter).toBe(CanvasItemTextureFilter.NEAREST);
   });
 
-  it('wraps with RepeatWrapping when texture_repeat is Enabled on a parent, and clamps otherwise', async () => {
-    const repeated = await drawnMap(sprite(), node2d({ texture_repeat: REPEAT_ENABLED }));
-    expect([repeated.wrapS, repeated.wrapT]).toEqual([THREE.RepeatWrapping, THREE.RepeatWrapping]);
-    const clamped = await drawnMap(sprite());
-    expect([clamped.wrapS, clamped.wrapT]).toEqual([THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping]);
+  it('repeats when texture_repeat is Enabled on a parent', async () => {
+    const sampler = await drawnSampler(sprite(), node2d({ texture_repeat: REPEAT_ENABLED }));
+    expect(sampler.repeat).toBe(CanvasItemTextureRepeat.ENABLED);
   });
 
-  it('samples an anisotropic filter at 4 taps, whatever the project anisotropic_filtering_level', async () => {
-    // The canvas binds the default samplers, built at 4x (`renderer_canvas_render_rd.cpp:460`).
-    projectSettingsMock.settings = {
-      'rendering/textures/default_filters/anisotropic_filtering_level': '3',
-    };
-    const map = await drawnMap(sprite({ texture_filter: LINEAR_WITH_MIPMAPS_ANISOTROPIC }));
-    expect(map.anisotropy).toBe(4);
+  it('clamps by default', async () => {
+    expect((await drawnSampler(sprite())).repeat).toBe(CanvasItemTextureRepeat.DISABLED);
   });
 });

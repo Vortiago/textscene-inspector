@@ -13,6 +13,7 @@ const STATS: FrameStats = {
   drawCallsPerFrame: 0,
   objectsPerFrame: 0,
   primitivesPerFrame: 0,
+  programs: 4,
 };
 
 /** The overlay under a toggle set to `showPerformance`, and the store its profile publishes into. */

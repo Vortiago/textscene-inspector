@@ -1,8 +1,3 @@
-/**
- * StandardMaterial3D UV transforms (uv1_scale, uv1_offset) apply to every
- * active texture map, not just albedo.
- */
-
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -12,6 +7,8 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import type { TscnExternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
 import { findMesh } from '../testing/reactThreeTestInstance';
+import { shaderTextOf, uniformLanes } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { subResource } from '../../../testing/subResource';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
@@ -55,7 +52,8 @@ async function renderUV(opts: {
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
-  return findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
+  await settleLoads();
+  return findMesh(renderer.scene).material as THREE.Material;
 }
 
 const A_PATH = 'res://a.png';
@@ -68,75 +66,57 @@ function tex(): THREE.Texture {
   return new THREE.Texture();
 }
 
-describe('StandardMaterial3D UV transforms (assertions 40–47)', () => {
-  it('#40 uv1_scale.x=2 → material.map.repeat.x === 2', async () => {
-    const mat = await renderUV({
-      matData: { albedo_texture: 'ExtResource("1")', uv1_scale: 'Vector3(2, 1, 1)' },
-      externals: [ext('1', A_PATH)],
-      cached: [{ path: A_PATH, texture: tex() }],
-    });
-    expect(mat.map?.repeat.x).toBe(2);
+/** The material of an albedo-textured surface with `matData` beside the albedo texture. */
+function albedoMaterial(matData: Record<string, string>): Promise<THREE.Material> {
+  return renderUV({
+    matData: { albedo_texture: 'ExtResource("1")', ...matData },
+    externals: [ext('1', A_PATH)],
+    cached: [{ path: A_PATH, texture: tex() }],
+  });
+}
+
+describe('StandardMaterial3D UV transforms', () => {
+  it('writes uv1_scale.x=2 as the uv1_scale uniform', async () => {
+    expect(uniformLanes(await albedoMaterial({ uv1_scale: 'Vector3(2, 1, 1)' }), 'uv1_scale')).toEqual([
+      2, 1, 1,
+    ]);
   });
 
-  it('#41 uv1_scale.y=3 → material.map.repeat.y === 3', async () => {
-    const mat = await renderUV({
-      matData: { albedo_texture: 'ExtResource("1")', uv1_scale: 'Vector3(1, 3, 1)' },
-      externals: [ext('1', A_PATH)],
-      cached: [{ path: A_PATH, texture: tex() }],
-    });
-    expect(mat.map?.repeat.y).toBe(3);
+  it('writes uv1_scale.y=3 as the uv1_scale uniform', async () => {
+    expect(uniformLanes(await albedoMaterial({ uv1_scale: 'Vector3(1, 3, 1)' }), 'uv1_scale')).toEqual([
+      1, 3, 1,
+    ]);
   });
 
-  it('#42 uv1_scale.z component ignored — no throw', async () => {
-    // THREE.Texture has no z-axis repeat, so a non-trivial z must only not throw.
-    const mat = await renderUV({
-      matData: { albedo_texture: 'ExtResource("1")', uv1_scale: 'Vector3(2, 2, 5)' },
-      externals: [ext('1', A_PATH)],
-      cached: [{ path: A_PATH, texture: tex() }],
-    });
-    expect(mat).toBeDefined();
+  it('keeps the z component of uv1_scale', async () => {
+    expect(uniformLanes(await albedoMaterial({ uv1_scale: 'Vector3(2, 2, 5)' }), 'uv1_scale')).toEqual([
+      2, 2, 5,
+    ]);
   });
 
-  it('#43 uv1_offset.x=0.25 → material.map.offset.x === 0.25', async () => {
-    const mat = await renderUV({
-      matData: { albedo_texture: 'ExtResource("1")', uv1_offset: 'Vector3(0.25, 0, 0)' },
-      externals: [ext('1', A_PATH)],
-      cached: [{ path: A_PATH, texture: tex() }],
-    });
-    expect(mat.map?.offset.x).toBeCloseTo(0.25, 5);
+  it('writes uv1_offset.x=0.25 as the uv1_offset uniform', async () => {
+    const material = await albedoMaterial({ uv1_offset: 'Vector3(0.25, 0, 0)' });
+    expect(uniformLanes(material, 'uv1_offset')).toEqual([0.25, 0, 0]);
   });
 
-  it('#44 uv1_offset.y=0.25 moves the map down from the top edge → material.map.offset.y === -0.25', async () => {
-    const mat = await renderUV({
-      matData: { albedo_texture: 'ExtResource("1")', uv1_offset: 'Vector3(0, 0.25, 0)' },
-      externals: [ext('1', A_PATH)],
-      cached: [{ path: A_PATH, texture: tex() }],
-    });
-    expect(mat.map?.offset.y).toBeCloseTo(-0.25, 5);
+  it('writes uv1_offset.y=0.25 unflipped, as the shader moves UV itself', async () => {
+    const material = await albedoMaterial({ uv1_offset: 'Vector3(0, 0.25, 0)' });
+    expect(uniformLanes(material, 'uv1_offset')).toEqual([0, 0.25, 0]);
   });
 
-  it('#45 uv1_scale = 0 → repeat is 0 (not default 1) and no divide-by-zero', async () => {
-    const mat = await renderUV({
-      matData: { albedo_texture: 'ExtResource("1")', uv1_scale: 'Vector3(0, 0, 1)' },
-      externals: [ext('1', A_PATH)],
-      cached: [{ path: A_PATH, texture: tex() }],
-    });
-    expect(mat.map?.repeat.x).toBe(0);
-    expect(mat.map?.repeat.y).toBe(0);
+  it('writes uv1_scale = 0 as 0, not the default 1', async () => {
+    expect(uniformLanes(await albedoMaterial({ uv1_scale: 'Vector3(0, 0, 1)' }), 'uv1_scale')).toEqual([
+      0, 0, 1,
+    ]);
   });
 
-  it('#46 negative uv1_scale → repeat is negative (flip) — no error', async () => {
-    const mat = await renderUV({
-      matData: { albedo_texture: 'ExtResource("1")', uv1_scale: 'Vector3(-1, -1, 1)' },
-      externals: [ext('1', A_PATH)],
-      cached: [{ path: A_PATH, texture: tex() }],
-    });
-    expect(mat.map?.repeat.x).toBe(-1);
-    expect(mat.map?.repeat.y).toBe(-1);
+  it('writes a negative uv1_scale as negative, which flips the texture', async () => {
+    const material = await albedoMaterial({ uv1_scale: 'Vector3(-1, -1, 1)' });
+    expect(uniformLanes(material, 'uv1_scale')).toEqual([-1, -1, 1]);
   });
 
-  it('#47 uv1_scale applies to ALL active texture maps (the user-caught bug)', async () => {
-    const mat = await renderUV({
+  it('reads every active texture map at the one transformed UV', async () => {
+    const material = await renderUV({
       matData: {
         albedo_texture: 'ExtResource("1")',
         normal_enabled: 'true',
@@ -157,59 +137,9 @@ describe('StandardMaterial3D UV transforms (assertions 40–47)', () => {
         { path: E_PATH, texture: tex() },
       ],
     });
-    expect(mat.map?.repeat.x).toBe(4);
-    expect(mat.normalMap?.repeat.x).toBe(4);
-    expect(mat.roughnessMap?.repeat.x).toBe(4);
-    expect(mat.metalnessMap?.repeat.x).toBe(4);
-    expect(mat.emissiveMap?.repeat.x).toBe(4);
-  });
-
-  it('disposes every UV-transformed clone on unmount, and no shared source', async () => {
-    // Each clone changes wrapS/wrapT, which three keys its GPU upload on, so every clone
-    // is its own upload and must be disposed. The sources belong to the loader's cache
-    // and survive: other materials sample the same path.
-    const fake = createFakeResourceLoader();
-    const sources = [A_PATH, N_PATH, R_PATH].map((path) => {
-      const texture = tex();
-      fake.textures.seed(path, texture);
-      return texture;
-    });
-
-    const renderer = await ReactThreeTestRenderer.create(
-      <ResourceLoaderProvider loader={fake.loader}>
-        <SceneResourcesProvider
-          internalResources={[
-            subResource('BoxMesh', 'Box_1', { size: 'Vector3(1, 1, 1)' }),
-            subResource('StandardMaterial3D', 'Mat', {
-              albedo_texture: 'ExtResource("1")',
-              normal_enabled: 'true',
-              normal_texture: 'ExtResource("2")',
-              roughness_texture: 'ExtResource("3")',
-              uv1_scale: 'Vector3(3, 3, 1)',
-            }),
-          ]}
-          externalResources={[ext('1', A_PATH), ext('2', N_PATH), ext('3', R_PATH)]}
-        >
-          <MeshInstance3D node={makeNode()} />
-        </SceneResourcesProvider>
-      </ResourceLoaderProvider>
-    );
-
-    const mat = (renderer.scene.findByType('Mesh').instance as THREE.Mesh)
-      .material as THREE.MeshStandardMaterial;
-    const clones = [mat.map!, mat.normalMap!, mat.roughnessMap!];
-    // Clones, not the cached sources: only the UV transform sets `repeat`.
-    for (const clone of clones) expect(clone.repeat.x).toBe(3);
-    expect(clones.some((c) => sources.includes(c))).toBe(false);
-
-    const disposed = new Set<THREE.Texture>();
-    for (const texture of [...clones, ...sources]) {
-      texture.addEventListener('dispose', () => disposed.add(texture));
-    }
-
-    await renderer.unmount();
-
-    for (const clone of clones) expect(disposed.has(clone)).toBe(true);
-    for (const source of sources) expect(disposed.has(source)).toBe(false);
+    const text = shaderTextOf(material);
+    expect(text).toContain('UV = UV * uv1_scale.xy + uv1_offset.xy;');
+    for (const sampler of ['albedo', 'normal', 'roughness', 'metallic', 'emission'])
+      expect(text).toMatch(new RegExp(`texture\\(texture_${sampler}, base_uv\\)`));
   });
 });

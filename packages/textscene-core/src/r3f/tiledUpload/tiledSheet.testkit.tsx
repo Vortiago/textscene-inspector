@@ -4,6 +4,7 @@
  * the frames: each `tick` is one frame of `TiledUploadDriver`, one band long.
  */
 import { act, type ReactElement } from 'react';
+import { expect, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneResourcesProvider } from '../SceneResourcesContext';
@@ -12,8 +13,11 @@ import { createFakeResourceLoader } from '../../resources/testing/createFakeReso
 import { TiledUploadContext } from './TiledUploadContext';
 import { TiledUploadQueue } from './TiledUploadQueue';
 import { fakeWebGLTextures } from './fakeWebGLTextures.testkit';
+import { sampledTextures } from '../../nodes/3d/testing/translatedMaterial';
 
 const SHEET_PATH = 'res://sheet.png';
+/** The first load imports the translator, which takes seconds on a cold module cache. */
+const TRANSLATOR_LOAD_TIMEOUT_MS = 20_000;
 const SHEET_WIDTH = 4096;
 export const SHEET_BANDS = 4;
 /** The queue's band for a 4096-wide sheet: 128 rows, about 2 MiB. */
@@ -51,13 +55,14 @@ export async function mountSheetSprite(spriteAt: (frame: number) => ReactElement
     </TiledUploadContext.Provider>
   );
   const renderer = await ReactThreeTestRenderer.create(tree(0));
+  // The translator loads first, then the sampled copy queues its upload.
+  await vi.waitFor(() => expect(gpu.allocated()).toBeGreaterThan(0), { timeout: TRANSLATOR_LOAD_TIMEOUT_MS });
   return {
     gpu,
     drawnMap: (): THREE.Texture | null => {
       const [mesh] = renderer.scene.findAllByType('Mesh');
-      const material = (mesh?.instance as THREE.Mesh | undefined)?.material as
-        THREE.MeshBasicMaterial | undefined;
-      return material?.map ?? null;
+      const material = (mesh?.instance as THREE.Mesh | undefined)?.material as THREE.Material | undefined;
+      return (material?.visible && sampledTextures(material)[0]) || null;
     },
     drawnGeometry: (): THREE.BufferGeometry => {
       const [mesh] = renderer.scene.findAllByType('Mesh');

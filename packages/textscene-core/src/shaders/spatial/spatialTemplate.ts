@@ -1,5 +1,7 @@
 import type { Node } from 'three/webgpu';
+import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 import type { ProgramResources } from '../template/emitTemplate.js';
+import type { TemplateBuffers } from '../template/templateBuffers.js';
 import type { ProgramTemplate } from '../template/linkedProgram.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ClipStep } from '../template/vulkanStage.js';
@@ -9,6 +11,7 @@ import type { EmittedStages } from './emittedStages.js';
 import type { SpatialScene } from './spatialBindings.js';
 import type { SpatialPipeline } from './spatialPipeline.js';
 import type { SpatialOptions, TranspiledSpatial } from './transpileSpatial.js';
+import type { NormalBlend } from './blendShapeVertex.js';
 
 /** How a template's clip position and fragment built-ins read in GL, which three draws with. */
 export interface ClipConvention {
@@ -69,5 +72,19 @@ export interface SpatialTemplate {
   frameColour(passes: ColourPasses): Node;
   /** The light passes a blend cannot fold into `frameColour`, which a second draw adds; absent for none. */
   readonly unfoldedPasses?: UnfoldedPasses;
+  /** A template that reads MultiMesh instances as vertex inputs; absent where the template reads the rows. */
+  readonly instancing?: InstancedVariants;
+  /** How the template's driver mixes a blended vertex's normal; absent for the Forward+ compute's. */
+  readonly normalBlend?: NormalBlend;
   readonly bindings: SceneBindings;
+}
+
+/** The variant defines and vertex inputs a MultiMesh draw adds to every variant. */
+export interface InstancedVariants {
+  readonly defines: string;
+  inputs<V>(
+    buffers: TemplateBuffers,
+    inputs: ReadonlyMap<string, V>,
+    format: MultiMeshFormat
+  ): Map<string, V>;
 }

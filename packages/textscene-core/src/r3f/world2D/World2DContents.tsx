@@ -1,4 +1,4 @@
-import { lazy, useLayoutEffect, useState, type ReactNode } from 'react';
+import { lazy, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { TscnNode, TscnExternalResource, TscnInternalResource } from '../../parser/types.js';
 import { CanvasWorkspaceProvider } from '../contexts/CanvasWorkspaceContext.js';
@@ -20,6 +20,7 @@ import { PendingSuspense } from '../../resources/PendingSuspense.js';
 import { useRootCanvasColorSpace } from '../rootCanvasColorSpace.js';
 import { YSortProvider } from '../contexts/YSortContext.js';
 import { CanvasRendererScope } from '../canvasRenderer/CanvasRendererScope.js';
+import { preloadCanvasShaderDraw } from '../canvasShader/loadCanvasShaderDraw.js';
 
 // Through the controls barrel, whose side-effect imports register every Control
 // type: the component file alone registers none. Lazy, so the registrations stay
@@ -71,6 +72,8 @@ export function World2DContents({
   const canvasModulate = useCanvasModulateColor(nodes);
   const canvasSpace = useRootCanvasColorSpace();
   const [frameSteps] = useState(createCanvasFrameSteps);
+  // A first item would load it in the task its texture lands in.
+  useEffect(preloadCanvasShaderDraw, []);
   return (
     <CanvasWorkspaceProvider workspace="2d">
       <CanvasRendererScope>
