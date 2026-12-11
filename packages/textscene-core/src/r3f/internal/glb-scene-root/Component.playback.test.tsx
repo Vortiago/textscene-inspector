@@ -195,6 +195,49 @@ describe('GLBSceneRoot animation driver — playback', () => {
 });
 
 describe('GLBSceneRoot blend shape animation', () => {
+  async function editDuringMorphPlayback(constantWeight = false) {
+    const template = await createGLBMesh(
+      blendShapesGlb({ animated: true, singleRoot: true, targetNames: ['lift'] }),
+      NO_SIDECAR
+    );
+    if (constantWeight) template.animations[0]!.tracks[0]!.values.fill(0.75);
+    template.animations.push(
+      new THREE.AnimationClip('Slide', 1, [
+        new THREE.VectorKeyframeTrack('Quad.position', [0, 1], [0, 0, 0, 1, 0, 0]),
+      ])
+    );
+    const instance = makeGlbNode();
+    instance.rawProperties = { 'blend_shapes/lift': '0.25' };
+    const loader = makeLoader(template);
+    const renderer = await mountScene({ loader, instance });
+    const quad = renderer.scene.instance.getObjectByName('Quad') as THREE.Mesh;
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('Raise'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(2, 0.25);
+    expect(quad.morphTargetInfluences).toEqual([constantWeight ? 0.75 : 0.5]);
+    await renderer.update(sceneTree(loader, { ...instance, rawProperties: {} }));
+    return { renderer, quad };
+  }
+
+  it('preserves a constant animated weight while deleting its override', async () => {
+    const { renderer, quad } = await editDuringMorphPlayback(true);
+    await renderer.advanceFrames(1, 0.25);
+
+    expect(quad.morphTargetInfluences).toEqual([0.75]);
+    await ReactThreeTestRenderer.act(async () => transport.stop());
+    await renderer.advanceFrames(1, 0);
+    expect(quad.morphTargetInfluences).toEqual([0]);
+  });
+
+  it('restores the edited weight when switching to a clip that leaves it alone', async () => {
+    const { renderer, quad } = await editDuringMorphPlayback();
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('Slide'));
+    await renderer.advanceFrames(1, 0.25);
+
+    expect(quad.morphTargetInfluences).toEqual([0]);
+    expect(quad.position.x).toBeCloseTo(0.25);
+  });
+
   it('draws the base position for an animated weight at the Godot cutoff', async () => {
     const template = await createGLBMesh(blendShapesGlb({ animated: true, deltaScale: 10_000 }), NO_SIDECAR);
     const renderer = await mountScene({ template });

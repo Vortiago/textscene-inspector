@@ -27,6 +27,7 @@ import {
 import { castsFrom, groupMaterialAt } from '../../../r3f/testing/threePasses';
 import { compiledBillboard } from '../../../r3f/testing/compiledBillboard';
 import { BillboardMode } from '../../../godot/rendering/materials/billboardMode';
+import { selfContainedGlb } from './gltfResources';
 
 /**
  * Locate a repo-relative asset by walking up from cwd. The cwd differs between a
@@ -103,6 +104,32 @@ describe('createGLBMesh blend shape defaults', () => {
     const mesh = root.getObjectByName('Quad')!;
 
     expect(importedBlendShapeIndices(mesh)).toEqual({ lift: 0, morph_1: 1 });
+  });
+
+  it.each(['GLB', 'packed glTF'])('keeps file order in dictionary names from %s', async (format) => {
+    const dictionary = '{"2":true,"1":false}';
+    const marker = 'x'.repeat(dictionary.length - 2);
+    const glb = blendShapesGlb({ targetNames: [marker] });
+    const length = new DataView(glb).getUint32(12, true);
+    const json = new Uint8Array(glb, 20, length);
+    const encoder = new TextEncoder();
+    const text = new TextDecoder().decode(json);
+    const nameMarker = JSON.stringify(marker);
+    json.set(encoder.encode(dictionary), text.indexOf(nameMarker));
+
+    let source = glb;
+    let buffered = glb;
+    if (format === 'packed glTF') {
+      const document = JSON.parse(text);
+      document.buffers[0].uri = 'quad.bin';
+      source = encoder.encode(JSON.stringify(document).replace(nameMarker, dictionary)).buffer;
+      buffered = (await selfContainedGlb(source, async () => glb.slice(20 + length + 8))).glb;
+    }
+    const root = await createGLBMesh(buffered, { ...NO_SIDECAR, source });
+
+    expect(importedBlendShapeIndices(root.getObjectByName('Quad')!)).toEqual({
+      '{ "2"_ true, "1"_ false }': 0,
+    });
   });
 });
 

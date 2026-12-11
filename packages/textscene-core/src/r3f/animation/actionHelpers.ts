@@ -11,6 +11,11 @@ interface ActionOpts {
   timeScale?: number;
 }
 
+/** A paused action can still own the properties its mixer drew. */
+export function contributesToPose(action: AnimationAction): boolean {
+  return action.isScheduled() && action.enabled && action.getEffectiveWeight() > 0;
+}
+
 /**
  * Start an action playing with the given opts. The defaults (weight 1,
  * timeScale 1) match the THREE.AnimationAction built-in so single-action

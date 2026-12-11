@@ -1,8 +1,13 @@
 import { PropertyBinding, type AnimationAction, type AnimationClip, type Mesh } from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { renderedBlendShapeWeight } from '../../godot/rendering/meshBlendShapes';
-import { declaredWrites } from './declaredPose';
+import { declaredWrites, releaseStoppedChannels } from './declaredPose';
 import { splitTrackName } from './trackTargets';
+import { trackBlendShapePlayback } from './authoredBlendShapes';
+
+type Actions = ReadonlyMap<string, AnimationAction>;
+// eslint-disable-next-line no-restricted-syntax -- teardown reads only trackers a mixer published while writing
+const sampledBlendShapes = new WeakMap<Actions, () => void>();
 
 const targetsDrivenBy = perObject((clip: AnimationClip) => {
   const paths = new Set<string>();
@@ -16,27 +21,51 @@ const targetsDrivenBy = perObject((clip: AnimationClip) => {
 });
 
 /** Cache the driven objects and their declared writes for the lifetime of this mixer. */
-export const mixerOutputs = perObject((actions: ReadonlyMap<string, AnimationAction>) => {
+export const mixerOutputs = perObject((actions: Actions) => {
   const uuids = new Set<string>();
-  let morphInfluences: Set<number[]> | undefined;
+  let morphSources: Map<number[], AnimationAction[]> | undefined;
   for (const action of actions.values()) {
     const { paths, morphMeshes } = targetsDrivenBy(action.getClip());
     for (const path of paths) uuids.add(path);
     if (!morphMeshes) continue;
     for (const path of morphMeshes) {
       const mesh = PropertyBinding.findNode(action.getRoot(), path) as Mesh | null;
-      if (mesh?.morphTargetInfluences) (morphInfluences ??= new Set()).add(mesh.morphTargetInfluences);
+      const weights = mesh?.morphTargetInfluences;
+      if (!weights) continue;
+      morphSources ??= new Map();
+      const sources = morphSources.get(weights);
+      if (sources) sources.push(action);
+      else morphSources.set(weights, [action]);
     }
   }
-  return { uuids, declared: declaredWrites(actions), morphInfluences };
+  const blendShapes = morphSources ? trackMixerBlendShapes(morphSources) : undefined;
+  if (blendShapes) sampledBlendShapes.set(actions, blendShapes);
+  return { uuids, declared: declaredWrites(actions), blendShapes };
 });
 
-export function applyBlendShapeCutoff(influences: ReadonlySet<number[]>): void {
-  for (const weights of influences) {
-    for (let index = 0; index < weights.length; index++) {
-      const weight = weights[index]!;
-      const rendered = renderedBlendShapeWeight(weight);
-      if (rendered !== weight) weights[index] = rendered;
+function trackMixerBlendShapes(sources: ReadonlyMap<number[], AnimationAction[]>): () => void {
+  const surfaces = Array.from(sources, ([weights, actions]) => ({
+    weights,
+    update: trackBlendShapePlayback(weights, actions),
+  }));
+  return () => {
+    for (const { weights, update } of surfaces) {
+      update();
+      applyBlendShapeCutoff(weights);
     }
+  };
+}
+
+/** Releases channels after a clip change or driver teardown outside a mixer write. */
+export function releaseStoppedMixerOutputs(actions: Actions): void {
+  releaseStoppedChannels(actions);
+  sampledBlendShapes.get(actions)?.();
+}
+
+function applyBlendShapeCutoff(weights: number[]): void {
+  for (let index = 0; index < weights.length; index++) {
+    const weight = weights[index]!;
+    const rendered = renderedBlendShapeWeight(weight);
+    if (rendered !== weight) weights[index] = rendered;
   }
 }

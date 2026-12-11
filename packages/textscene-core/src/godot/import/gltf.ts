@@ -135,7 +135,7 @@ function untilNul(text: string): string {
  * file's extension (`gltf_document.cpp:6514-6530`): a GLB container, or else the whole file as UTF-8.
  * Either text ends at its first NUL, so a JSON chunk padded with NULs still parses.
  */
-function gltfJsonText(data: ArrayBuffer | string): string | null {
+export function gltfJsonText(data: ArrayBuffer | string): string | null {
   if (typeof data === 'string') return untilNul(data);
   const bytes = new Uint8Array(data);
   const isGlb =

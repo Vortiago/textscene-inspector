@@ -1,48 +1,59 @@
-import type { Object3D } from 'three';
+import type { AnimationAction, Object3D } from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import { contributesToPose } from './actionHelpers';
 
-// Removed slots stay at zero in this pose, so a mixer cannot restore an earlier weight.
-// eslint-disable-next-line no-restricted-syntax -- only a clone with authored weights publishes a pose
-const authoredBlendShapeWeights = new WeakMap<Object3D, Map<number[], Map<number, number>>>();
+interface SurfacePose {
+  weights: number[];
+  activeMixers: number;
+  authored?: Map<number, number>;
+}
 
-/** Records a surface's current authored weight and writes it to the clone. */
+const surfacePose = perObject((weights: number[]): SurfacePose => ({ weights, activeMixers: 0 }));
+// eslint-disable-next-line no-restricted-syntax -- only clones with authored weights publish a pose
+const authoredSurfaces = new WeakMap<Object3D, Set<SurfacePose>>();
+
+/** Records the weight and publishes it when no mixer owns the surface. */
 export function writeAuthoredBlendShape(
   root: Object3D,
-  influences: number[],
+  weights: number[],
   index: number,
   weight: number
 ): void {
-  let pose = authoredBlendShapeWeights.get(root);
-  if (!pose) {
-    pose = new Map();
-    authoredBlendShapeWeights.set(root, pose);
+  let surfaces = authoredSurfaces.get(root);
+  if (!surfaces) {
+    surfaces = new Set();
+    authoredSurfaces.set(root, surfaces);
   }
-  let slots = pose.get(influences);
-  if (!slots) {
-    slots = new Map();
-    pose.set(influences, slots);
-  }
-  slots.set(index, weight);
-  influences[index] = weight;
+  const pose = surfacePose(weights);
+  surfaces.add(pose);
+  (pose.authored ??= new Map()).set(index, weight);
+  if (pose.activeMixers === 0) weights[index] = weight;
 }
 
-/** Returns the previous nonzero overrides to the imported pose before applying an edit. */
+/** Clears the earlier weights before reapplying the current file properties. */
 export function resetAuthoredBlendShapes(root: Object3D): void {
-  const pose = authoredBlendShapeWeights.get(root);
-  if (!pose) return;
-  for (const [influences, slots] of pose) {
-    for (const [index, weight] of slots) {
-      if (weight === 0) continue;
-      influences[index] = 0;
-      slots.set(index, 0);
+  const surfaces = authoredSurfaces.get(root);
+  if (!surfaces) return;
+  for (const { authored, weights, activeMixers } of surfaces) {
+    for (const index of authored!.keys()) {
+      authored!.set(index, 0);
+      if (activeMixers === 0) weights[index] = 0;
     }
   }
 }
 
-/** Restores edited slots after the mixer restores the values it read at playback start. */
-export function restoreAuthoredBlendShapes(root: Object3D): void {
-  const pose = authoredBlendShapeWeights.get(root);
-  if (!pose) return;
-  for (const [influences, slots] of pose) {
-    for (const [index, weight] of slots) influences[index] = weight;
-  }
+/** Releases the surface to the latest file values after the last mixer stops writing. */
+export function trackBlendShapePlayback(weights: number[], actions: readonly AnimationAction[]): () => void {
+  const pose = surfacePose(weights);
+  let active = false;
+  return () => {
+    const next = actions.some(contributesToPose);
+    if (active === next) return;
+    active = next;
+    pose.activeMixers += active ? 1 : -1;
+    if (pose.activeMixers === 0 && pose.authored) {
+      // Three releases to its old baseline and skips writing unchanged samples while playing.
+      for (const [index, weight] of pose.authored) weights[index] = weight;
+    }
+  };
 }

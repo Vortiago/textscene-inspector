@@ -1,6 +1,5 @@
 import type { Euler, Object3D, Quaternion, Vector3 } from 'three';
 import { applyDeclaredPose, declaredPoses } from './declaredPose';
-import { restoreAuthoredBlendShapes } from './authoredBlendShapes';
 
 export interface PoseSnapshot {
   object: Object3D;
@@ -31,10 +30,8 @@ export function snapshotPose(objects: readonly Object3D[]): PoseSnapshot[] {
   }));
 }
 
-/** Restores the captured transforms and the latest authored blend shape weights. */
 export function restoreSnapshot(snapshots: readonly PoseSnapshot[]): void {
   for (const snap of snapshots) {
-    restoreAuthoredBlendShapes(snap.object);
     const declared = declaredPoses.get(snap.object);
     if (declared) {
       snap.object.rotation.order = snap.rotation.order;

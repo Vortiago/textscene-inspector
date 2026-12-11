@@ -23,8 +23,8 @@ import { importedNormalMapRead } from '../../../r3f/materials/godotNormalMap';
 import { injectViewportProgram } from '../../../r3f/materialProgramInputs';
 import type { GltfExtensionRules } from './types';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
-import { gltfObjects, usesGodotSingleRoot } from '../../../godot/import/gltf';
-import { gltfBlendShapeIndices, type BlendShapeIndices } from '../../../godot/import/gltfBlendShapes';
+import { usesGodotSingleRoot } from '../../../godot/import/gltf';
+import { gltfBlendShapeTables } from '../../../godot/import/gltfBlendShapes';
 import { applyLightmapUv, type LightmapUvImport } from './lightmapUv/lightmapUv';
 import { godotPrimitives } from './godotPrimitives';
 import { importingImages, restoreImportedSampling, type GltfImageImport } from './imageImport';
@@ -119,6 +119,8 @@ function inMemoryOnlyManager(): THREE.LoadingManager {
 export interface GlbLoadOptions {
   /** Defaults to `godot-importer`. */
   extensionRules?: GltfExtensionRules;
+  /** Original bytes when the packer has rewritten the glTF document. */
+  source?: ArrayBuffer;
   /** The **Import sidecar**'s naming options. */
   naming: GltfNamingOptions;
   /** The lightmap UV2 to give the meshes Godot unwraps, absent when the sidecar unwraps none. */
@@ -133,7 +135,7 @@ export interface GlbLoadOptions {
  */
 export async function createGLBMesh(
   data: ArrayBuffer,
-  { extensionRules = 'godot-importer', naming, lightmapUv, imageImport }: GlbLoadOptions
+  { extensionRules = 'godot-importer', source = data, naming, lightmapUv, imageImport }: GlbLoadOptions
 ): Promise<THREE.Object3D> {
   const GLTFLoader = await loadGLTFLoader();
   const loader = withExtensionRules(new GLTFLoader(inMemoryOnlyManager()), extensionRules)
@@ -153,7 +155,7 @@ export async function createGLBMesh(
   tagGodotNodes(root, gltf.parser.associations, names);
   groupFrames(root);
   importMissingMaterialsAsGodotDefault(root, gltf.parser.associations);
-  importBlendShapesAtRest(root, gltf.parser);
+  importBlendShapesAtRest(root, gltf.parser, source);
   importBlendAsDepthPrepass(root);
   return root;
 }
@@ -205,12 +207,8 @@ function importMissingMaterialsAsGodotDefault(
 }
 
 // gltf_document.cpp:4052-4072 and mesh_instance_3d.cpp:409-418.
-function importBlendShapesAtRest(root: THREE.Object3D, parser: GLTFParser): void {
-  const indicesByMesh = new Map<number, BlendShapeIndices>();
-  gltfObjects(parser.json.meshes).forEach((mesh, index) => {
-    const indices = gltfBlendShapeIndices(mesh);
-    if (indices) indicesByMesh.set(index, indices);
-  });
+function importBlendShapesAtRest(root: THREE.Object3D, parser: GLTFParser, source: ArrayBuffer): void {
+  const indicesByMesh = gltfBlendShapeTables(parser.json.meshes, source);
   if (indicesByMesh.size === 0) return;
 
   root.traverse((object) => {
