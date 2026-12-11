@@ -27,7 +27,7 @@ export interface ViewStatus {
   frame: FrameStats | null;
   /** The time from the view's attach to its first settled frame, or null until it settles. */
   loadMs: number | null;
-  /** From a scene's attach to its first settled frame: a host shows its loading screen while it is set. */
+  /** Until a scene's first settled frame in any view: a host shows its loading screen while it is set. */
   loading: ViewLoading | null;
   /** Each node the view holds and does not draw as authored, in path order. */
   undrawn: readonly UndrawnNode[];
@@ -132,6 +132,9 @@ export function createViewStatusStore(): ViewStatusStore {
   let attachedAt = 0;
   let loadMs: number | null = null;
   let loading: ViewLoading = EMPTY_VIEW_STATUS.loading!;
+  // Written by `attach` and a settle: a second view of a loaded scene, as a mode switch mounts, is loaded.
+  let shownScene: LiveScene | null = null;
+  let loadedScene: LiveScene | null = null;
   let isSoftwareRendering = false;
   let freelook: ViewFreelook | null = null;
   // Written only by `status`, and cleared by each change it shows.
@@ -167,6 +170,7 @@ export function createViewStatusStore(): ViewStatusStore {
   function announce(now = settled()): void {
     announced = now;
     if (now && loadMs === null) loadMs = performance.now() - attachedAt;
+    if (now) loadedScene = live;
     notify();
   }
 
@@ -184,7 +188,7 @@ export function createViewStatusStore(): ViewStatusStore {
       pending: { ...pending },
       frame,
       loadMs,
-      loading: loadMs === null ? loading : null,
+      loading: shownScene !== null && shownScene === loadedScene ? null : loading,
       undrawn: undrawn.nodes(),
       isSoftwareRendering,
       freelook,
@@ -281,6 +285,7 @@ export function createViewStatusStore(): ViewStatusStore {
   function attach(scene: LiveScene): (() => void) | null {
     if (live) return null;
     live = scene;
+    shownScene = scene;
     attachedAt = performance.now();
     loadMs = null;
     announce();

@@ -189,16 +189,14 @@ describe('settleCanvas', () => {
     await expect(settleCanvas(page, canvas)).rejects.toThrow(/scene to load.*Target page has been closed/);
   });
 
-  it('can leave the texture work status out of the wait, for the control that proves it matters', async () => {
+  it('can leave the texture work and the loading screen out of the wait, for the control that proves it matters', async () => {
     const waited = [];
     const page = loadedPage();
     page.waitForFunction = async (_predicate, ids) => waited.push(...ids);
     const { canvas } = stubCanvas(['x', 'x'], { page });
     const { reason } = await settleCanvas(page, canvas, { waitForTextureWork: false });
     expect(reason).toBeNull();
-    expect(new Set(waited)).toEqual(
-      new Set([FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID, LOADING_SCREEN_TESTID])
-    );
+    expect(new Set(waited)).toEqual(new Set([FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID]));
   });
 
   /**

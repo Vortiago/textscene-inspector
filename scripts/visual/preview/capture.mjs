@@ -154,10 +154,10 @@ export async function settleCanvas(
   };
 }
 
-/** The statuses of a scene not yet whole: its fixture fetch, its load and its loading screen. */
-const SCENE_STATUS_IDS = [FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID, LOADING_SCREEN_TESTID];
-/** Those, and the texture work that follows them. Each gives way to the next. */
-const LOADING_STATUS_IDS = [...SCENE_STATUS_IDS, TEXTURE_WORK_STATUS_TESTID];
+/** The statuses of a scene not yet whole: its fixture fetch and its load. */
+const SCENE_STATUS_IDS = [FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID];
+/** Those, the texture work that follows them, and the loading screen, which stays until both end. */
+const LOADING_STATUS_IDS = [...SCENE_STATUS_IDS, TEXTURE_WORK_STATUS_TESTID, LOADING_SCREEN_TESTID];
 
 /**
  * The reason the scene is still loading, or null once it is whole: fetched, drawn, its resources
@@ -177,9 +177,29 @@ async function statusesStillAttached(page, ids) {
     );
     return null;
   } catch (error) {
-    if (error?.name === 'TimeoutError') return `scene still loading after ${SCENE_LOAD_WAIT_MS}ms`;
+    if (error?.name === 'TimeoutError') {
+      return `scene still loading after ${SCENE_LOAD_WAIT_MS}ms: ${await attachedStatuses(page, ids)}`;
+    }
     throw new Error(`waiting for the scene to load: ${error}`, { cause: error });
   }
+}
+
+/** The ids of `ids` an element still carries, for a failure message. */
+async function attachedStatuses(page, ids) {
+  try {
+    const attached = await attachedOf(page, ids);
+    return attached.join(', ') || 'none';
+  } catch {
+    // The page may have closed with the wait: the message then names no status.
+    return 'unknown';
+  }
+}
+
+function attachedOf(page, ids) {
+  return page.evaluate(
+    (statusIds) => statusIds.filter((id) => document.querySelector(`[data-testid="${id}"]`)),
+    ids
+  );
 }
 
 /** True while an element carries one of `ids`. */

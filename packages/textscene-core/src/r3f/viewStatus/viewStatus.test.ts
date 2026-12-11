@@ -78,6 +78,24 @@ describe('the loading state of a view', () => {
     expect(status.status().loading).toBeNull();
   });
 
+  it('stays loaded when another view of the same scene attaches, as a mode switch does', () => {
+    const status = createViewStatusStore();
+    const scene = sceneAt(() => 1);
+    const detach = status.attach(scene)!;
+    drawFrame(status);
+    detach();
+    status.attach(scene);
+    expect(status.status().loading).toBeNull();
+  });
+
+  it('stays loaded while no view is attached after its scene loaded', () => {
+    const status = createViewStatusStore();
+    const detach = status.attach(sceneAt(() => 1))!;
+    drawFrame(status);
+    detach();
+    expect(status.status().loading).toBeNull();
+  });
+
   it('loads again when a view of another scene attaches', () => {
     const status = createViewStatusStore();
     const detach = status.attach(sceneAt(() => 1))!;
