@@ -228,6 +228,8 @@ const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
     'one material per light per parameter set, memoised on every input including the shadow `defines` and disposed on replacement',
   'packages/textscene-core/src/r3f/lighting2d/lightQuad.ts':
     'one material per light per parameter set, memoised on every input including the shadow `defines` and disposed on replacement',
+  'packages/textscene-core/src/r3f/components/SelectionHighlight.tsx':
+    'the selection box lines, one for the whole app with fixed inputs and never mutated',
 };
 
 /**
@@ -307,6 +309,8 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
     'puts one of a surface’s two mounted materials on its mesh, each keyed by its own mount, so a swap changes which material draws and never a program input of one',
   'packages/textscene-core/src/resources/formats/glb/surfaceMaterials.ts':
     'the GLB slot writer: `forEachSurfaceMaterial` hands `cloneWithMaterials` the setter for each surface of a loaded GLB, which is not React state, so there is no mount to key',
+  'packages/textscene-core/src/r3f/components/WorldBoxHelper.ts':
+    'puts the caller’s fixed selection lines on a box helper, which is not React state, so there is no mount to key',
 };
 
 /**

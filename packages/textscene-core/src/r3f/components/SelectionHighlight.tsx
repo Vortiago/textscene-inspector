@@ -13,6 +13,9 @@ import { WorldBoxHelper } from './WorldBoxHelper.js';
 // The selection colour of the imperative `HelperManager.highlightNode`.
 const HIGHLIGHT_COLOR = 0x00ff00;
 
+/** One material for every selection box, never disposed: a box per hover would build a program each. */
+const HIGHLIGHT_LINES = new THREE.LineBasicMaterial({ color: HIGHLIGHT_COLOR, toneMapped: false });
+
 export function SelectionHighlight() {
   const selectedNodePath = useSelectedNodePath();
   const nodeObjectMap = useOptionalSelection()?.nodeObjectMap ?? null;
@@ -25,7 +28,7 @@ export function SelectionHighlight() {
     () => {
       const target = selectedNodePath && nodeObjectMap ? (nodeObjectMap.get(selectedNodePath) ?? null) : null;
       if (!target) return null;
-      const helper = new WorldBoxHelper(target, HIGHLIGHT_COLOR);
+      const helper = new WorldBoxHelper(target, HIGHLIGHT_LINES);
       helper.name = 'tscn-selection-highlight';
       return helper;
     },
