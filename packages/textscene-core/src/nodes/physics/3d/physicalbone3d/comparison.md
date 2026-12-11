@@ -1,16 +1,16 @@
 ---
 type: PhysicalBone3D
 category: 3D
-status: linter-only
-fixture: unit-physical-bone-3d.tscn
-# image: unit-physical-bone-3d
+status: limitation
+fixture: unit-physical-bone-3d-joint.tscn
+# image: unit-physical-bone-3d-joint
 visual: false
-renders_as: nothing (a transform-only group)
+renders_as: a transform group with a joint gizmo
 ---
 
 # PhysicalBone3D
 
-A physics body that makes one bone of a `Skeleton3D` react to physics. It draws nothing at runtime, so the previewer renders it as a transform-only group (ADR-0008) and its children still show.
+A physical bone connects a skeleton bone to its nearest ancestor with a physical body in the same simulator. The previewer draws the joint at the stored body transform with the joint offset applied.
 
 ## Linting
 
@@ -48,4 +48,10 @@ Strict parsing format-checks these `PhysicalBone3D` properties, plus 6 inherited
 |  | `physicalbone3d-joint-constraint-wrong-joint-type` | error |
 <!-- lint:end -->
 
-PhysicalBone3D registers `parseNode3D` directly, which reads only `transform` and `visible`. A malformed `joint_type` or an unquoted `bone_name` is dropped rather than substituted or warned on, and survives only on `rawProperties`.
+The lenient parser reads `bone_name`, the body and joint offsets, and the joint rotation. It applies `joint_constraints/…` keys to the current `joint_type` in file order and converts angles from degrees to radians. An unknown type draws no joint.
+
+## Known limitations
+
+- **Editor only** With Gizmos on, each bound joint draws in the joint colour, faint when unselected.
+- **Approximated** The previewer places the joint at the stored body transform, which can differ from the bone pose and body offset that Godot applies on load.
+- **Needs runtime** Only a running game simulates the ragdoll.

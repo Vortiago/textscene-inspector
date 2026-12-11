@@ -39,6 +39,7 @@ export function nodeText(
 const SCENE_HEADER = '[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n\n';
 
 interface MountOptions {
+  loader?: ReturnType<typeof loaderServing>;
   selectedPath?: string | null;
   showGizmos?: boolean;
   /** The scene text after the header, one `[node]` per entry. */
@@ -55,6 +56,7 @@ function jointSceneElement({
   nodes,
   header = SCENE_HEADER,
   files = {},
+  loader = loaderServing(files),
   selectedPath = null,
   showGizmos = true,
 }: MountOptions) {
@@ -63,7 +65,7 @@ function jointSceneElement({
   return (
     <DispatchedScene
       sceneGraph={sceneGraph}
-      loader={loaderServing(files)}
+      loader={loader}
       selectedPath={selectedPath}
       showGizmos={showGizmos}
     />
