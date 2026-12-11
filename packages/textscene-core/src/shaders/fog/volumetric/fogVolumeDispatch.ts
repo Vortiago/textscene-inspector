@@ -50,8 +50,7 @@ export function emptyFogVolumeDispatch(): FogVolumeDispatch {
 }
 
 /**
- * Writes `volume`'s dispatch into `dispatch`, or answers false for one the fog skips: culled, or empty
- * (`fog.cpp:660-786`).
+ * Writes `volume`'s dispatch into `dispatch`, or answers false for a culled or empty one (`fog.cpp:660-786`).
  * @perFrame
  */
 export function writeFogVolumeDispatch(

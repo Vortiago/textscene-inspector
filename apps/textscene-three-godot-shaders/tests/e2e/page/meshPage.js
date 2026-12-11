@@ -338,10 +338,7 @@ function environmentSky(spec, lights, camera, fog) {
   return { sceneSky, background: background.mesh, dispose };
 }
 
-/**
- * The clear colour sky a fogged frame draws its background with (`render_forward_clustered.cpp:2002-2004`),
- * its bindings written as it draws, after the fog pass.
- */
+/** A fogged frame's clear colour sky, bound as it draws (`render_forward_clustered.cpp:2002-2004`). */
 function clearColorSky(camera, fog, volumetricFog) {
   const background = transpileSky(CLEAR_COLOR_SKY_SHADER, { pass: 'background' });
   const clearColor = GODOT_CLEAR_COLOR;

@@ -23,7 +23,7 @@ const MODE_DEFINES: Readonly<Record<FogProcessMode, string>> = {
   copy: '\n#define MODE_COPY\n',
 };
 
-/** The maps FogVolumes add into: `FogDensityMaps.begin` clears them, in place of the resets of `.glsl:685-693`. */
+/** The maps FogVolumes add into, which `FogDensityMaps.begin` clears in place of `.glsl:685-693`. */
 const VOLUME_MAPS: ReadonlySet<string> = new Set(['density_only_map', 'emissive_only_map', 'light_only_map']);
 
 /** The sky's layers, the radiance read as the scene reads it (`fog.cpp:976-983`). */
@@ -35,7 +35,7 @@ export interface FogProcessDispatch {
   readonly groupSize: readonly [number, number, number];
 }
 
-/** The sky and shadow atlas nodes of one draw, which the scene's bind functions point at a frame's textures. */
+/** One draw's sky and shadow atlas nodes, which the scene's bind functions point at a frame's textures. */
 function processTextures(): Map<string, TextureNode> {
   const textures = new Map<string, TextureNode>([[FOG_SKY_TEXTURE, radianceOctmapNode()]]);
   readDirectionalShadowAtlas(textures, storedDepthReadFor(undefined));

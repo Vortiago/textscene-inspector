@@ -230,10 +230,7 @@ type Writable<T> = { -readonly [K in keyof T]: T[K] };
 /** Scratch for the camera's basis, overwritten by each run. */
 const cameraBasis = new THREE.Matrix3();
 
-/**
- * One view's volumetric fog, as Godot's Forward+ renders it before the opaque pass (`fog.cpp:1045-1210`).
- * Call `run` once a frame after the shadow atlases draw, and hand its answer to the scene and the sky.
- */
+/** One view's volumetric fog, drawn before the opaque pass as Forward+ does (`fog.cpp:1045-1210`). */
 export class VolumetricFogProcess {
   /** `light_density_map`, which the filter's second step writes back into. */
   private readonly lightDensity = froxelTarget('VolumetricFog.light_density_map');
@@ -259,18 +256,14 @@ export class VolumetricFogProcess {
   };
 
   /**
-   * Draws the view's froxels and integrates them, answering the volume the scene and the sky read, or
-   * nothing for a grid with an empty side.
+   * Draws and integrates the froxels into the volume the scene reads, or nothing for an empty grid.
    * @perFrame
    */
   run(renderer: THREE.WebGLRenderer, frame: VolumetricFogFrame): SkyVolumetricFog | undefined {
     return drawOffscreen(renderer, this.runOffscreen, { renderer, frame });
   }
 
-  /**
-   * A sentinel three reaches first in each render's opaque list, after the shadow atlases draw, which
-   * runs the fog with the frame `frameOf` gives.
-   */
+  /** A sentinel first in each opaque list, after the shadow atlases, that runs the fog for `frameOf`. */
   createPass(frameOf: () => VolumetricFogFrame): OpaqueSentinel {
     return createFirstOpaqueSentinel('VolumetricFog', (renderer) => {
       this.run(renderer, frameOf());
@@ -426,7 +419,7 @@ export class VolumetricFogProcess {
     return { begin, end, grid, length, detailSpread, nearCornerDistance: Math.hypot(x, y, projection.near) };
   }
 
-  /** The density, its copy into the history, the filter's two steps and the integration (`fog.cpp:1147-1205`). */
+  /** Density, history copy, two filter steps and integration (`fog.cpp:1147-1205`). */
   private process(
     renderer: THREE.WebGLRenderer,
     dispatches: Readonly<Record<FogProcessMode, FogProcessDispatch>>,
