@@ -301,6 +301,31 @@ export function gltfImportedMaterial(
   return builder.result();
 }
 
+/** The texture slots the rough-metal image of a specular-glossiness import fills. */
+export interface RoughMetalSlots {
+  readonly roughness: boolean;
+  readonly metallic: boolean;
+}
+
+/** `imported` with the rough-metal image bound where its texels fill a slot (gltf_document.cpp:3237-3246). */
+export function withRoughMetalImage(
+  imported: GltfImportedMaterial,
+  specularTexture: number,
+  slots: RoughMetalSlots
+): GltfImportedMaterial {
+  const properties = { ...imported.properties };
+  const textures = { ...imported.textures };
+  if (slots.roughness) {
+    textures.roughness_texture = specularTexture;
+    properties.roughness_texture_channel = String(CHANNEL_GREEN);
+  }
+  if (slots.metallic) {
+    textures.metallic_texture = specularTexture;
+    properties.metallic_texture_channel = String(CHANNEL_BLUE);
+  }
+  return { properties, textures };
+}
+
 /** The StandardMaterial3D for a primitive with no material (gltf_document.cpp:1929). */
 export function gltfDefaultMaterial(hasVertexColor: boolean): GltfImportedMaterial {
   return { properties: hasVertexColor ? { vertex_color_use_as_albedo: 'true' } : {}, textures: {} };

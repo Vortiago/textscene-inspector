@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gltfDefaultMaterial, gltfImportedMaterial } from './gltfMaterials';
+import { gltfDefaultMaterial, gltfImportedMaterial, withRoughMetalImage } from './gltfMaterials';
 
 type GltfMaterialDocument = Parameters<typeof gltfImportedMaterial>[1];
 
@@ -245,6 +245,26 @@ describe('gltfImportedMaterial', () => {
     expect(() => gltfImportedMaterial({ extensions }, {}, false)).toThrow(
       'expected 4 numbers in diffuseFactor, got 1'
     );
+  });
+});
+
+describe('withRoughMetalImage', () => {
+  const imported = { properties: { roughness: '1.0' }, textures: { albedo_texture: 0 } };
+
+  it('binds the image to roughness through green and to metallic through blue', () => {
+    expect(withRoughMetalImage(imported, 1, { roughness: true, metallic: true })).toEqual({
+      properties: { roughness: '1.0', roughness_texture_channel: '1', metallic_texture_channel: '2' },
+      textures: { albedo_texture: 0, roughness_texture: 1, metallic_texture: 1 },
+    });
+  });
+
+  it('binds only the slot whose texels the image fills', () => {
+    const { textures } = withRoughMetalImage(imported, 1, { roughness: true, metallic: false });
+    expect(Object.keys(textures)).toEqual(['albedo_texture', 'roughness_texture']);
+  });
+
+  it('leaves the import as it is when the image fills no slot', () => {
+    expect(withRoughMetalImage(imported, 1, { roughness: false, metallic: false })).toEqual(imported);
   });
 });
 

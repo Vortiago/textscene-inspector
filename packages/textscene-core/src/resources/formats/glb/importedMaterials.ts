@@ -3,6 +3,7 @@ import type { GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import {
   gltfDefaultMaterial,
   gltfImportedMaterial,
+  withRoughMetalImage,
   type GltfImportedMaterial,
   type GltfMaterialJson,
 } from '../../../godot/import/gltfMaterials';
@@ -37,9 +38,25 @@ export function importGltfMaterials(root: THREE.Object3D, parser: GLTFParser): v
     const imported =
       index === undefined
         ? gltfDefaultMaterial(hasVertexColor)
-        : gltfImportedMaterial(materials[index]!, parser.json, hasVertexColor);
+        : withConvertedImages(
+            gltfImportedMaterial(materials[index]!, parser.json, hasVertexColor),
+            materials[index]!,
+            material
+          );
     tagImportedMaterial(material, imported);
   });
+}
+
+/** The rough-metal image the loader converted from a specular-glossiness pair, in the slots it set. */
+function withConvertedImages(
+  imported: GltfImportedMaterial,
+  json: GltfMaterialJson,
+  material: THREE.Material
+): GltfImportedMaterial {
+  const specular = json.extensions?.KHR_materials_pbrSpecularGlossiness?.specularGlossinessTexture?.index;
+  if (specular === undefined) return imported;
+  const { roughnessMap, metalnessMap } = material as Partial<THREE.MeshStandardMaterial>;
+  return withRoughMetalImage(imported, specular, { roughness: !!roughnessMap, metallic: !!metalnessMap });
 }
 
 /** Keeps `imported` on `material`, which every clone copies. */
