@@ -1,4 +1,10 @@
 import { Texture, TextureSource } from 'three';
+import {
+  hasChangingBacking,
+  SAMPLE_BACKING,
+  type BackingSampler,
+  type ChangingTexture,
+} from './changingBacking.js';
 
 interface Follower {
   readonly source: Texture;
@@ -134,9 +140,29 @@ export class SharedCopies {
     const configure = (copy: Texture) => this.configure(copy, source);
     const target = source.isRenderTargetTexture ? copyTarget?.(source, configure) : null;
     if (target) return target;
+    if (hasChangingBacking(source)) return backingView(source, configure);
     const copy = followingCopy(source, configure);
     return { copy, release: () => copy.dispose() };
   }
+}
+
+/** A changing texture shows each backing in a view's own slot, so a clone of it would show none. */
+function backingView(source: ChangingTexture, configure: (copy: Texture) => void): TargetCopy {
+  const view = source[SAMPLE_BACKING](samplerConfiguredBy(configure, source), false);
+  configure(view);
+  return { copy: view, release: () => view.dispose() };
+}
+
+/** The sampler state `configure` writes, read off a texture that never uploads. */
+function samplerConfiguredBy(configure: (copy: Texture) => void, source: Texture): BackingSampler {
+  const scratch = new Texture().copy(source);
+  configure(scratch);
+  const { magFilter, minFilter, generateMipmaps, anisotropy } = scratch;
+  return {
+    colorSpace: scratch.colorSpace,
+    wrap: scratch.wrapS,
+    filter: { magFilter, minFilter, generateMipmaps, anisotropy },
+  };
 }
 
 /** Written by `sharedCopiesOf`, and cleared of a key by the release that frees its last copy. */

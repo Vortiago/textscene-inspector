@@ -19,6 +19,7 @@ import { GODOT_SAMPLING } from './samplerState.js';
 import { SAMPLER_DEFAULTS } from './samplerTextures.js';
 import { SamplerBinding, boundSamplerTextures } from './samplerUniform.js';
 import { markNoSrgbView } from './srgbView.js';
+import { setup } from '../../resources/textures/animatedtexture/animatedTexture.testkit.js';
 
 const bindingOf = (declaration: string, usesLinearColors = false) =>
   new SamplerBinding(treeOf(declaration).uniforms[0]!, {
@@ -36,6 +37,18 @@ const imageTexture = () => {
 };
 
 describe('SamplerBinding', () => {
+  it('reads the frame an AnimatedTexture shows, with the filter of the declaration', () => {
+    const { players, player, gl, red } = setup('pause = true');
+    const release = players.retain(player, { drawBase: false });
+    const binding = bindingOf('uniform sampler2D s : filter_nearest;');
+    binding.set(player.proxy);
+    players.draw(gl, 1, true);
+    const bound = textureOf(binding);
+    expect([bound.image, bound.magFilter]).toEqual([red.rid.image, NearestFilter]);
+    binding.dispose();
+    release();
+  });
+
   it('reads a copy of the material texture that shares its image', () => {
     const binding = bindingOf('uniform sampler2D s;');
     const texture = imageTexture();

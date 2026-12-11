@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ProgramInjection } from '../materialProgramInputs';
 import { rewrittenShader, rewrittenThroughChunks } from '../programEdit/chunkPatch';
-import { hasChangingBacking } from '../../resources/textures/textureView';
+import { hasChangingBacking } from '../../shaders/uniforms/changingBacking.js';
 import { samplesMipChain } from '../../resources/textures/godotTextureFilter';
 import { viewportMipmapBias } from '../../shaders/uniforms/viewportMipmapBias.js';
 

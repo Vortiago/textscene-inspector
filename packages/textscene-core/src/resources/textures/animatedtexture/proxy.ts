@@ -3,13 +3,8 @@ import type { Rect2 } from '../../../godot/math/rect2.js';
 import { handleOf, leaveSlot, showInSlot } from '../../../r3f/sharedTexture.js';
 import { applyUvWindow, FULL_UV_WINDOW, regionUvWindow } from '../../../r3f/uvWindow.js';
 import { imageSize, type ImageSize } from '../../formats/image/imagePixels.js';
-import {
-  viewToRelease,
-  sameViewSampler,
-  SAMPLE_BACKING,
-  textureView,
-  type ViewSampler,
-} from '../textureView.js';
+import { viewToRelease, sameViewSampler, textureView, type ViewSampler } from '../textureView.js';
+import { SAMPLE_BACKING } from '../../../shaders/uniforms/changingBacking.js';
 import { texture2DPlaceholder } from '../texture2DPlaceholder.js';
 
 import type { TiledUploads } from '../../../r3f/tiledUpload/TiledUploadContext.js';

@@ -6,6 +6,7 @@ import { WHITE } from './canvasInstance.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import { specialiseCanvasDraw, transpileCanvasItem } from './transpileCanvas.js';
 import { DEFAULT_CANVAS_SHADER } from '../../godot/rendering/defaultCanvasShader.js';
+import { setup } from '../../resources/textures/animatedtexture/animatedTexture.testkit.js';
 
 function bound() {
   const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
@@ -23,6 +24,17 @@ const texture8x4 = () => new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
 const renderTarget8x4 = () => new THREE.WebGLRenderTarget(8, 4).texture;
 
 describe('CanvasTextureBinding', () => {
+  it('binds the frame an AnimatedTexture shows', () => {
+    const { players, player, gl, red } = setup('pause = true');
+    const release = players.retain(player, { drawBase: false });
+    const { binding, texture } = bound();
+    binding.bind(player.proxy, GODOT_CANVAS_TEXTURE_STATE);
+    players.draw(gl, 1, true);
+    expect(texture('color_texture').image).toEqual(red.rid.image);
+    binding.dispose();
+    release();
+  });
+
   it("binds Godot's white default texture for a rect with no texture", () => {
     const { binding, texture } = bound();
 

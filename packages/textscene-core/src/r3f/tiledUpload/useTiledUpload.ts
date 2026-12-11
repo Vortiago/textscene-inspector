@@ -7,7 +7,7 @@
 
 import { useContext, useEffect, useRef, useState } from 'react';
 import type * as THREE from 'three';
-import { hasChangingBacking } from '../../resources/textures/textureView';
+import { hasChangingBacking } from '../../shaders/uniforms/changingBacking.js';
 import { useViewWork } from '../../resources/ResourceLoaderContext';
 import { useViewportAnisotropy } from '../viewportAnisotropy';
 import { TiledUploadContext, type TiledUploads } from './TiledUploadContext';

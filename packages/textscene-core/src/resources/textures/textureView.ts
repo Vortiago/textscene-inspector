@@ -16,6 +16,7 @@ import {
   textureFilterMatches,
   type TextureFilterState,
 } from './godotTextureFilter';
+import { hasChangingBacking, SAMPLE_BACKING } from '../../shaders/uniforms/changingBacking.js';
 
 /** Below this, a repeat or offset is indistinguishable from the one a texture shows. */
 const WINDOW_EPSILON = 1e-6;
@@ -40,19 +41,6 @@ export interface ViewSampler {
   window?: UvWindow;
   /** three's UV channel the consumer samples, `UV2_CHANNEL` for Godot's UV2. Omitted means the first set. */
   channel?: number;
-}
-
-/** A texture whose backing changes can apply the authored sampler separately to each backing. */
-export const SAMPLE_BACKING = Symbol('sample texture backing');
-
-export interface ChangingTexture extends THREE.Texture {
-  readonly maySampleMipChain: boolean;
-  [SAMPLE_BACKING](sampler: ViewSampler, onCommit: boolean): THREE.Texture;
-}
-
-/** @perFrame */
-export function hasChangingBacking(texture: THREE.Texture): texture is ChangingTexture {
-  return SAMPLE_BACKING in texture;
 }
 
 /**
