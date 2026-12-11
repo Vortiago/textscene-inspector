@@ -49,6 +49,9 @@ export const GLTF_MODE_TRIANGLES = 4;
  */
 export const GLTF_MODE_TRIANGLE_FAN = 6;
 
+/** A glTF triangle's corners in Godot's clockwise front face (`gltf_document.cpp:1488-1493`, `:1700`). */
+export const GODOT_TRIANGLE_CORNER_ORDER = [0, 2, 1] as const;
+
 /**
  * The primitives of a glTF mesh, by index, that Godot's importer keeps as surfaces. The first
  * primitive's targets alone add blend shapes (`gltf_document.cpp:1784-1799`), and

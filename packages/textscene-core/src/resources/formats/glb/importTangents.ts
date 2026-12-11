@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { generateTangents } from 'three/addons/libs/mikktspace.module.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { isTriangleList } from '../../../godot/import/gltf';
+import { GODOT_TRIANGLE_CORNER_ORDER, isTriangleList } from '../../../godot/import/gltf';
 import { setShapeTangents } from '../../../shaders/spatial/shapeTangents';
 import { primitiveJsonOf } from './primitiveJson';
 
@@ -110,14 +110,11 @@ export function generatedTangents(surface: GltfTriangleSurface): Float32Array {
   return tangents;
 }
 
-/** Godot's clockwise front face (`gltf_document.cpp:1488-1493`, `:1700-1714`). */
-const GODOT_CORNER_ORDER = [0, 2, 1] as const;
-
 function godotCorners({ positions, indices }: GltfTriangleSurface): Uint32Array {
   const count = indices ? indices.length : positions.length / 3;
   const vertexAt = (corner: number) => (indices ? indices[corner]! : corner);
   return Uint32Array.from({ length: count }, (_, corner) =>
-    vertexAt(corner - (corner % 3) + GODOT_CORNER_ORDER[corner % 3]!)
+    vertexAt(corner - (corner % 3) + GODOT_TRIANGLE_CORNER_ORDER[corner % 3]!)
   );
 }
 
