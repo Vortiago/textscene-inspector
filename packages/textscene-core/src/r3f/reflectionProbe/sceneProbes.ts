@@ -18,7 +18,7 @@ import {
 import { createReflectionAtlas, type ReflectionAtlas } from '../../shaders/sky/radiance/octmapArrays.js';
 import type { bakeAtlasLayers } from '../../shaders/sky/radiance/skyLayers.js';
 import type { FastFilterQuality } from '../../godot/rendering/environment/skyReflection.js';
-import { COMMIT_FRAMES_AFTER_SETTLE } from '../../resources/ResourceLoaderContext.js';
+import { SettledFrames } from '../../resources/settledFrames.js';
 import { compareTreeOrder } from '../contexts/TreeOrderContext.js';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
@@ -129,8 +129,7 @@ export class SceneProbes {
   private readonly releaseSceneRows: () => void;
   /** The probes the rows hold, written only by `pack`. */
   private packed: readonly ReflectionProbeObject[] = [];
-  /** Frames since the scene last had a resource on its way. */
-  private settledFrames = 0;
+  private readonly settle = new SettledFrames();
   /** Whether content arrived since the probes last captured, so each captures again once it settles. */
   private hasNewContent = true;
   /** The environment the captures saw, which a later sky bake changes. Written by `markCapturesStale`. */
@@ -189,14 +188,14 @@ export class SceneProbes {
    * @perFrame
    */
   update(pendingResources: number, frame: ProbeFrame): boolean {
-    this.settledFrames = pendingResources > 0 ? 0 : this.settledFrames + 1;
+    this.settle.advance(pendingResources > 0);
     if (pendingResources > 0) this.hasNewContent = true;
     const probes = this.visibleProbes;
     collectVisibleProbes(this.probes.current(), probes);
     noteRealTimeProbes(this.scene, countSkyRealTimeProbes(probes));
     const atlas = this.atlasFor(probes);
     const bake = frame.bakeAtlasLayers;
-    if (this.settledFrames < COMMIT_FRAMES_AFTER_SETTLE || !bake) return false;
+    if (!this.settle.hasSettled || !bake) return false;
     this.markCapturesStale(frame);
     const drawn = this.staleLayers(probes, frame);
     if (drawn.length > 0) this.captureStale(probes, atlas, frame, bake);
@@ -208,6 +207,14 @@ export class SceneProbes {
     truncate(captured, capturedCount);
     if (drawn.length > 0 || !sameElements(captured, this.packed)) this.pack(captured);
     return drawn.length > 0;
+  }
+
+  /**
+   * Whether a probe the last `update` saw visible holds no capture.
+   * @perFrame
+   */
+  hasUncapturedProbe(): boolean {
+    return this.capturedProbes.length < this.visibleProbes.length;
   }
 
   /**

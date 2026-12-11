@@ -25,6 +25,9 @@ vi.mock('./sceneProbes', () => ({
       frames.push(frame);
       return false;
     }
+    hasUncapturedProbe(): boolean {
+      return false;
+    }
     dispose(): void {}
   },
 }));

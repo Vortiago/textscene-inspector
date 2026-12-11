@@ -146,6 +146,23 @@ describe('SceneProbes.update', () => {
     expect([facesDrawn(), facesDrawn()]).toEqual([6, 0]);
   });
 
+  it('holds an uncaptured probe until its first capture', async () => {
+    const { sceneProbes, facesDrawn, settle } = await sceneWith(probeObject());
+    facesDrawn();
+    expect(sceneProbes.hasUncapturedProbe()).toBe(true);
+
+    settle();
+    facesDrawn();
+    expect(sceneProbes.hasUncapturedProbe()).toBe(false);
+  });
+
+  it('holds no probe in a scene without one (edge case)', async () => {
+    const { sceneProbes, facesDrawn } = await sceneWith();
+    facesDrawn();
+
+    expect(sceneProbes.hasUncapturedProbe()).toBe(false);
+  });
+
   it('captures nothing in a settled scene until its bake loads', async () => {
     const { sceneProbes, facesDrawn, settle } = await sceneWith(probeObject());
     settle();

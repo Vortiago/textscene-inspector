@@ -9,6 +9,8 @@ export const SCENE_COMPOSITION_SCENES = [
   { name: 'empty-scene-prompt', file: 'unit-empty-scene.tscn' },
   { name: 'mixed-nodes', file: 'integration-mixed-nodes.tscn' },
   { name: 'hallway-mockup', file: 'example-hallway-mockup.tscn' },
+  // The one variable: a sky shader whose cubemap loads with the scene, from a cold load of a demo game.
+  { name: 'platformer-game', file: 'demos/3d/platformer/game.tscn', settleTimeout: 120000 },
   // Instance root merge (ADR-0013): two instances of unit-instance-child.tscn
   // collapse into Area3D coins at x=±1.5, pinning the wrapper collapse and the
   // transform replace.

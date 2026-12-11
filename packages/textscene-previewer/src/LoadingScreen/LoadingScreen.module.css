@@ -1,0 +1,88 @@
+/* Below the viewport toolbar (z-index 6), so the mode switch stays reachable while a scene loads. */
+.loadingScreen {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--tsi-bg-canvas);
+}
+
+.image {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.original {
+  max-width: none;
+}
+
+.keep {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.keepWidth {
+  width: 100%;
+  height: auto;
+}
+
+.keepHeight {
+  width: auto;
+  height: 100%;
+}
+
+.cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ignore {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+.nearest {
+  image-rendering: pixelated;
+}
+
+/* Light on a shadow, so it reads on any splash colour. */
+.progress {
+  position: absolute;
+  bottom: var(--tsi-space-4);
+  right: var(--tsi-space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--tsi-space-2);
+  color: #e0e0e0;
+  font-size: 12px;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 80%);
+}
+
+/* A transform animation runs on the compositor, so it turns while a shader compile holds the main thread. */
+.spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

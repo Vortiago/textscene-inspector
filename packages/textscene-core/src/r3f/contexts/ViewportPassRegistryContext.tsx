@@ -28,6 +28,7 @@ import {
   type PassGate,
 } from '../viewportRender/renderGate.js';
 import { useOptionalHierarchy } from './HierarchyContext.js';
+import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
 import { useTreeOrder, type TreeOrder } from './TreeOrderContext.js';
 import { useSceneAssetsSettled } from '../useSceneAssetsSettled.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
@@ -294,9 +295,11 @@ export function ViewportPassOrchestrator(): null {
       uploads
     );
     updateTextureAtlases(gl.capabilities.maxTextureSize);
-    const frame = clock.begin(isLoaded);
+    // A held view has not finished loading, so its first drawn frame is the clock's frame 1.
+    const isHeld = isFirstLoadHeld(gl);
+    const frame = clock.begin(isLoaded && !isHeld);
     if (order.length === 0) return;
-    withFrameStep(gl, 'SubViewports', renderPasses, frame);
+    if (!isHeld) withFrameStep(gl, 'SubViewports', renderPasses, frame);
     passes.forEach(markIfSampled, clock);
   });
 

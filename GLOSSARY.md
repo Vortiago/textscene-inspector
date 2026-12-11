@@ -725,6 +725,14 @@ _Avoid_: "patch" for a host write. A **node patch** is a pass result laid over t
 The measurement of every frame on one renderer while the Performance toggle is on: frame rate, frame interval, the **scene renders**, and the CPU time, GPU time and draw calls of each **render step**, averaged over half a second (ADR-0053).
 _Avoid_: "profiler" for the overlay. "stats" for the timing itself.
 
+**First load** (`FirstLoadGate`, `FirstLoadHold`, `r3f/firstLoad/`):
+A view's load of its scene until no resource, texture, font or module work has been in flight for a few frames. The view's canvas draws nothing until then, as Godot draws a scene only once loaded (ADR-0119). A later load draws as it arrives.
+_Avoid_: "warm-up" (no frame is drawn to warm anything).
+
+**Loading state** (`ViewStatus.loading`, `ViewLoading`, `LoadingScreen`):
+A view's state from its scene's attach until its first settled frame, with the project's boot splash (`BootSplash`). A host shows its loading screen while it is set, as Godot shows its boot splash until the first scene has loaded (ADR-0121).
+_Avoid_: "splash screen" for the previewer's screen (Godot's splash is the project setting it draws).
+
 **Frame recording** (`recordFrames`):
 The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. A recording can draw its frames without one part, such as `without: 'shadows'` for the 2D shadow atlas and its sampling, so the difference in frame time is that part's cost. A page opened with `?without=shadows` draws every frame without it, for a device with no console. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`.
 _Avoid_: "benchmark" (it measures the frames the view draws anyway).

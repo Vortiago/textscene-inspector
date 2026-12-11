@@ -13,7 +13,17 @@ import { open } from '@vscode/test-web';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 import { launchSwiftShaderBrowser } from '../showcase/browser.mjs';
 import { preserveWebglDrawingBuffer, stabilizeCanvas, writeCanvasPng } from './canvasReadback.mjs';
+import {
+  CAPTURE_STATE_OF_MESSAGE,
+  installCaptureStateProbe,
+  waitForCaptureSettled,
+} from './captureState.mjs';
 import { installFolderPicker, readFolderFiles } from './webFolder.mjs';
+import {
+  loadingScreenShown,
+  readLoadingScreenSeen,
+  recordLoadingScreenIn,
+} from '../e2e/loadingScreenProbe.mjs';
 import {
   clickEditorTitleAction,
   findPreviewFrame,
@@ -48,6 +58,9 @@ const CANVAS_SETTLE = { timeoutMs: 30000, intervalMs: 500 };
  */
 const INK_FLOOR = 1000;
 
+/** Godot's default `boot_splash/bg_color` as CSS gives it back, since the demo project sets none. */
+const DEFAULT_SPLASH_COLOR = 'rgb(36, 36, 36)';
+
 const OUT_ROOT = path.join(REPO_ROOT, 'scripts/vscode/output/web-preview-gate');
 
 function assertWebBuildPresent() {
@@ -81,6 +94,7 @@ async function openSceneAndPreview(page) {
 async function previewFailures(page) {
   const frame = await findPreviewFrame(page, PREVIEW_FRAME_TIMEOUT_MS);
   if (!frame) return ['no preview webview holds #r3f-root: the preview document never loaded'];
+  await recordLoadingScreenIn(frame);
 
   const rootRow = frame.locator(`[data-node-path="${ROOT_NODE}"]`);
   const listed = await rootRow
@@ -89,12 +103,30 @@ async function previewFailures(page) {
     .catch(() => false);
   if (!listed) return [`the scene tree never listed ${ROOT_NODE}: the scene never reached the webview`];
 
+  // The view draws nothing until its scene has loaded, and two blank readbacks also match (ADR-0119).
+  const captureState = await waitForCaptureSettled(frame, CANVAS_SETTLE);
+  if (captureState !== 'ready')
+    return [`the preview's capture never became ready: ${captureState ?? 'never posted'}`];
+  const loadingFailures = await loadingScreenFailures(frame);
+  if (loadingFailures.length > 0) return loadingFailures;
   const { dataUrl, stable } = await stabilizeCanvas(frame, CANVAS_SETTLE);
   if (!stable) return [`the viewport never settled within ${CANVAS_SETTLE.timeoutMs} ms`];
   const ink = writeCanvasPng(dataUrl, path.join(OUT_ROOT, 'viewport.png'));
   if (ink.inkPixels < INK_FLOOR) {
     return [`expected at least ${INK_FLOOR} ink pixels in the viewport, found ${ink.inkPixels}`];
   }
+  return [];
+}
+
+/** The loading screen showed in the project's splash colour while the scene loaded, and left once it drew. */
+async function loadingScreenFailures(frame) {
+  const { wasShown, color } = await readLoadingScreenSeen(frame);
+  if (!wasShown) return ['expected the loading screen while the scene loaded, got none'];
+  if (color !== DEFAULT_SPLASH_COLOR)
+    return [
+      `expected the loading screen in ${DEFAULT_SPLASH_COLOR} while loading, got ${color ?? 'no splash'}`,
+    ];
+  if (await loadingScreenShown(frame)) return ['expected the loading screen gone once the preview drew'];
   return [];
 }
 
@@ -116,6 +148,7 @@ async function main() {
   try {
     const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
     await context.addInitScript(preserveWebglDrawingBuffer);
+    await context.addInitScript(installCaptureStateProbe, CAPTURE_STATE_OF_MESSAGE);
     await context.addInitScript(installFolderPicker, {
       name: path.basename(PROJECT_DIR),
       files: readFolderFiles(PROJECT_DIR),

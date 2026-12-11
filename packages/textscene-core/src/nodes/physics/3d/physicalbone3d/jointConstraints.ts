@@ -4,6 +4,7 @@
  * false when it has no arm for it, so a leaf outside its table is a dropped write.
  */
 
+import { JOINT_CONSTRAINTS_PREFIX, jointConstraintKey } from '../../../../godot/scene/jointConstraintKey.js';
 import { accepts, keyShapeError, v } from '../../../../linter/validators/index.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
 
@@ -158,9 +159,6 @@ const FLAT_TYPES: readonly JointType[] = [1, 2, 3, 4];
 const flatLeaves = (p: string): Leaves =>
   Object.assign({}, ...FLAT_TYPES.map((type) => JOINT_DATA[type].leaves(p))) as Leaves;
 
-const JOINT_CONSTRAINTS_PREFIX = 'joint_constraints/';
-const AXIS_PREFIX_RE = /^[xyz]\//;
-
 /** A closed set of four prefixes: anything else reaches no table and is refused below. */
 const LEAF_TABLES: ReadonlyMap<string, Leaves> = new Map([
   // Only `SixDOFJointData::_set` reads an axis segment (:452-466), and its arms (:468-598, ending
@@ -173,13 +171,6 @@ const LEAF_TABLES: ReadonlyMap<string, Leaves> = new Map([
   ),
 ]);
 
-/** Where a key's prefix and leaf sit: `axis` is `''` or `x/`|`y/`|`z/`. */
-function splitKey(key: string): { axis: string; leaf: string } {
-  const rest = key.slice(JOINT_CONSTRAINTS_PREFIX.length);
-  const axis = AXIS_PREFIX_RE.exec(rest)?.[0] ?? '';
-  return { axis, leaf: rest.slice(axis.length) };
-}
-
 const LEAF_NAMES = new Map<JointType, ReadonlySet<string>>(
   ([1, 2, 3, 4, 5] as const).map((type) => [type, new Set(Object.keys(JOINT_DATA[type].leaves('')))])
 );
@@ -190,7 +181,7 @@ const LEAF_NAMES = new Map<JointType, ReadonlySet<string>>(
  * an axis segment (:452-466), and only through one.
  */
 export function jointConstraintOwners(key: string): ReadonlySet<JointType> | null {
-  const { axis, leaf } = splitKey(key);
+  const { axis, leaf } = jointConstraintKey(key);
   const owners = (axis === '' ? FLAT_TYPES : ([5] as const)).filter((type) =>
     LEAF_NAMES.get(type)!.has(leaf)
   );
@@ -203,7 +194,7 @@ export function jointConstraintOwners(key: string): ReadonlySet<JointType> | nul
  * `#ifndef DISABLE_DEPRECATED` blocks (:34-36, :1047-1055) concern the parenting path.
  */
 export const jointConstraintsValidator: PropertyValidator = accepts((key, value, line) => {
-  const { axis, leaf: leafName } = splitKey(key);
+  const { axis, leaf: leafName } = jointConstraintKey(key);
   const table = LEAF_TABLES.get(axis) ?? {};
   // hasOwn, so a leaf named `toString` cannot resolve an inherited function and
   // get called as a validator. The key is text the `.tscn` chooses.

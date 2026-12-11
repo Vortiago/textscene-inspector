@@ -12,6 +12,7 @@ import { TrackedObjects } from '../../../../r3f/trackedObjects';
 import { isInMask } from '../../../../r3f/visualLayers';
 import type { HeightFieldProperties } from './types';
 import { useFrameState } from '../../../../r3f/frameState/useFrameState';
+import { isFirstLoadHeld } from '../../../../r3f/firstLoad/firstLoadGate';
 
 /** The mirrored projection turns the winding, so the back face is kept (`projection.cpp:801`). */
 const HEIGHT_MATERIAL = new THREE.ShaderMaterial({
@@ -62,7 +63,7 @@ export function useHeightFieldTexture(
   useEffect(() => () => target?.dispose(), [target]);
   useFrame(() => {
     const drawn = meshes.current;
-    if (!transform || !drawn) return;
+    if (!transform || !drawn || isFirstLoadHeld(gl)) return;
     drawn.tracked.current();
     if (drawn.tracked.version === drawn.drawnAt) return;
     drawn.drawnAt = drawn.tracked.version;

@@ -12,6 +12,7 @@ import { withFrameStep } from '../frameProfile/frameProfile';
 import { useViewShow } from '../viewShow/ViewShowContext';
 import { useToneMapPass } from './toneMapPass';
 import { useDrawingBufferSize } from '../useDrawingBufferSize';
+import { isFirstLoadHeld } from '../firstLoad/firstLoadGate';
 
 /** The pass's `useFrame` priority. A positive one takes the canvas's render over from R3F. */
 const COMPOSITOR_PRIORITY = 1;
@@ -42,6 +43,8 @@ export function Compositor() {
     drawWorld(render, drawToneMapped);
     toneMap.toneMap(camera);
   }, [render, drawToneMapped, toneMap, camera]);
-  useFrame(({ gl }) => withFrameStep(gl, isTimed ? 'Compositor' : null, composite), COMPOSITOR_PRIORITY);
+  useFrame(({ gl }) => {
+    if (!isFirstLoadHeld(gl)) withFrameStep(gl, isTimed ? 'Compositor' : null, composite);
+  }, COMPOSITOR_PRIORITY);
   return null;
 }

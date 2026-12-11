@@ -7,6 +7,7 @@ import {
   type PendingSceneWork,
 } from '../sceneWork.js';
 import type { FrameStats } from '../frameProfile/frameStats.js';
+import type { BootSplash } from '../../parser/projectBootSplash.js';
 import { createUndrawnNodes, type UndrawnNode, type UndrawnReason } from './undrawnNodes.js';
 
 export interface ViewSettled {
@@ -26,12 +27,19 @@ export interface ViewStatus {
   frame: FrameStats | null;
   /** The time from the view's attach to its first settled frame, or null until it settles. */
   loadMs: number | null;
+  /** Until a scene's first settled frame in any view: a host shows its loading screen while it is set. */
+  loading: ViewLoading | null;
   /** Each node the view holds and does not draw as authored, in path order. */
   undrawn: readonly UndrawnNode[];
   /** The browser draws the view's WebGL in software, so every frame is slow. */
   isSoftwareRendering: boolean;
   /** The 3D mode's freelook: on from the toggle, and whether the projection has one. Null in other modes. */
   freelook: ViewFreelook | null;
+}
+
+export interface ViewLoading {
+  /** The project's boot splash, or null while the project file loads. */
+  splash: BootSplash | null;
 }
 
 export interface ViewFreelook {
@@ -46,6 +54,7 @@ export const EMPTY_VIEW_STATUS: ViewStatus = {
   pending: { resources: 0, textures: 0, fonts: 0, modules: 0 },
   frame: null,
   loadMs: null,
+  loading: { splash: null },
   undrawn: [],
   isSoftwareRendering: false,
   freelook: null,
@@ -64,6 +73,8 @@ export interface DrawnFrame {
   awaitedCamera: string | null;
   /** The frame drew before the scene answered whether it holds its own sun and sky. */
   isAwaitingYield: boolean;
+  /** A visible reflection probe has no capture yet, so the frame lacks its reflections. */
+  isAwaitingProbes: boolean;
   work: PendingSceneWork;
   facts: ViewSettled;
 }
@@ -77,6 +88,8 @@ export interface ViewStatusStore {
   reportUndrawn(path: string, reason: UndrawnReason): () => void;
   /** A view never draws in hardware again once the browser falls back to software. */
   softwareRenderingFound(): void;
+  /** The boot splash of the project the view's scene belongs to. */
+  splashChanged(splash: BootSplash | null): void;
   /** Null once the profile stops. */
   frameMeasured(stats: FrameStats | null): void;
   /** Null once the 3D mode's canvas leaves. */
@@ -86,8 +99,8 @@ export interface ViewStatusStore {
   /** An attached view that has not settled: no view at all waits on nothing. */
   isPending(): boolean;
   subscribe(listener: () => void): () => void;
-  /** Stays pending while no view is attached, and rejects with the reason of `signal` once it aborts. */
-  whenSettled(signal?: AbortSignal): Promise<ViewSettled>;
+  /** Pending until a view of `shown()`, read at each change, settles. Rejects once `signal` aborts. */
+  whenSettled(signal?: AbortSignal, shown?: () => LiveScene): Promise<ViewSettled>;
   /** Rejects before the view settles, and names the pending work. */
   captureImage(): Promise<RgbaImage>;
   isCapturePending(): boolean;
@@ -120,6 +133,10 @@ export function createViewStatusStore(): ViewStatusStore {
   // Written by `attach`, and by the first settle after it.
   let attachedAt = 0;
   let loadMs: number | null = null;
+  let loading: ViewLoading = EMPTY_VIEW_STATUS.loading!;
+  // Written by `attach` and a settle: a second view of a loaded scene, as a mode switch mounts, is loaded.
+  let shownScene: LiveScene | null = null;
+  let loadedScene: LiveScene | null = null;
   let isSoftwareRendering = false;
   let freelook: ViewFreelook | null = null;
   // Written only by `status`, and cleared by each change it shows.
@@ -143,7 +160,8 @@ export function createViewStatusStore(): ViewStatusStore {
     showsDrawnState() &&
     !hasPendingWork(lastFrame!.work) &&
     lastFrame!.awaitedCamera === null &&
-    !lastFrame!.isAwaitingYield
+    !lastFrame!.isAwaitingYield &&
+    !lastFrame!.isAwaitingProbes
       ? lastFrame!.facts
       : null;
 
@@ -155,6 +173,7 @@ export function createViewStatusStore(): ViewStatusStore {
   function announce(now = settled()): void {
     announced = now;
     if (now && loadMs === null) loadMs = performance.now() - attachedAt;
+    if (now) loadedScene = live;
     notify();
   }
 
@@ -172,6 +191,7 @@ export function createViewStatusStore(): ViewStatusStore {
       pending: { ...pending },
       frame,
       loadMs,
+      loading: shownScene !== null && shownScene === loadedScene ? null : loading,
       undrawn: undrawn.nodes(),
       isSoftwareRendering,
       freelook,
@@ -192,16 +212,19 @@ export function createViewStatusStore(): ViewStatusStore {
     if (lastFrame.awaitedCamera !== null)
       return `the view does not draw through "${lastFrame.awaitedCamera}" yet`;
     if (lastFrame.isAwaitingYield) return 'the scene has not answered whether it holds a sun and a sky';
+    if (lastFrame.isAwaitingProbes) return 'a reflection probe that has not captured yet';
     return 'a change to the scene that no frame has drawn';
   }
 
-  function whenSettled(signal?: AbortSignal): Promise<ViewSettled> {
-    const now = settled();
+  function whenSettled(signal?: AbortSignal, shown?: () => LiveScene): Promise<ViewSettled> {
+    // Read at each announcement, so a wait follows every scene switch after it.
+    const settledFor = () => (shown === undefined || live === shown() ? settled() : null);
+    const now = settledFor();
     if (now) return Promise.resolve(now);
     if (signal?.aborted) return Promise.reject(signal.reason);
     return new Promise((resolve, reject) => {
       const stopListening = announcements.subscribe(() => {
-        const value = settled();
+        const value = settledFor();
         if (!value) return;
         stop();
         resolve(value);
@@ -267,6 +290,7 @@ export function createViewStatusStore(): ViewStatusStore {
   function attach(scene: LiveScene): (() => void) | null {
     if (live) return null;
     live = scene;
+    shownScene = scene;
     attachedAt = performance.now();
     loadMs = null;
     announce();
@@ -295,6 +319,11 @@ export function createViewStatusStore(): ViewStatusStore {
     status,
     workChanged,
     reportUndrawn: undrawn.report,
+    splashChanged(splash) {
+      if (splash === loading.splash) return;
+      loading = { splash };
+      notify();
+    },
     softwareRenderingFound() {
       if (isSoftwareRendering) return;
       isSoftwareRendering = true;

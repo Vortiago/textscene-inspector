@@ -2,13 +2,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createViewStatusStore, type DrawnFrame, type ViewSettled, type LiveScene } from './viewStatus';
 import type { PendingSceneWork } from '../sceneWork';
 import type { FrameStats } from '../frameProfile/frameStats';
+import { projectBootSplash } from '../../parser/projectBootSplash';
 
 const NO_PENDING_WORK: PendingSceneWork = { resources: 0, textures: 0, fonts: 0, modules: 0 };
 
 const FACTS: ViewSettled = { scriptedNodeCount: 2, hasCurrentCamera: true };
 
+const SPLASH = { ...projectBootSplash(null), image: 'res://splash.png' };
+
 function frameOf(revision: number, work: PendingSceneWork = NO_PENDING_WORK): DrawnFrame {
-  return { revision, isFullSize: true, awaitedCamera: null, isAwaitingYield: false, work, facts: FACTS };
+  return {
+    revision,
+    isFullSize: true,
+    awaitedCamera: null,
+    isAwaitingYield: false,
+    isAwaitingProbes: false,
+    work,
+    facts: FACTS,
+  };
 }
 
 /** A scene at `revision()` that never tells of a change. */
@@ -54,6 +65,55 @@ describe('the load time of a view', () => {
   });
 });
 
+describe('the loading state of a view', () => {
+  it("is loading, with the project's boot splash, until its first settled frame", () => {
+    const status = attachedStatus();
+    status.splashChanged(SPLASH);
+    expect(status.status().loading).toEqual({ splash: SPLASH });
+    drawFrame(status);
+    expect(status.status().loading).toBeNull();
+  });
+
+  it('has no splash until the project file loads', () => {
+    expect(attachedStatus().status().loading).toEqual({ splash: null });
+  });
+
+  it('stays loaded through an edit that leaves the view pending again', () => {
+    let live = 1;
+    const status = attachedStatus(() => live);
+    drawFrame(status);
+    live = 2;
+    expect(status.status().loading).toBeNull();
+  });
+
+  it('stays loaded when another view of the same scene attaches, as a mode switch does', () => {
+    const status = createViewStatusStore();
+    const scene = sceneAt(() => 1);
+    const detach = status.attach(scene)!;
+    drawFrame(status);
+    detach();
+    status.attach(scene);
+    expect(status.status().loading).toBeNull();
+  });
+
+  it('stays loaded while no view is attached after its scene loaded', () => {
+    const status = createViewStatusStore();
+    const detach = status.attach(sceneAt(() => 1))!;
+    drawFrame(status);
+    detach();
+    expect(status.status().loading).toBeNull();
+  });
+
+  it('loads again when a view of another scene attaches', () => {
+    const status = createViewStatusStore();
+    const detach = status.attach(sceneAt(() => 1))!;
+    drawFrame(status);
+    detach();
+    status.attach(sceneAt(() => 1));
+    expect(status.status().loading).not.toBeNull();
+  });
+});
+
 describe('the settled signal of a view', () => {
   it('resolves a wait from before a view was replaced once the next view settles', async () => {
     const status = createViewStatusStore();
@@ -63,6 +123,42 @@ describe('the settled signal of a view', () => {
     detachFirst();
     status.attach(scene);
     expect(status.settled()).toBeNull();
+    drawFrame(status);
+    await expect(settled).resolves.toEqual(FACTS);
+  });
+
+  it('waits for the scene a switch names, though the scene before it has settled', async () => {
+    const status = attachedStatus();
+    drawFrame(status);
+    const next = sceneAt(() => 1);
+    let isSettled = false;
+    void status.whenSettled(undefined, () => next).then(() => (isSettled = true));
+    await Promise.resolve();
+    expect(isSettled).toBe(false);
+  });
+
+  it('resolves a wait for a switched scene once that scene draws settled', async () => {
+    const status = createViewStatusStore();
+    const detachFirst = status.attach(sceneAt(() => 1))!;
+    drawFrame(status);
+    const next = sceneAt(() => 1);
+    const settled = status.whenSettled(undefined, () => next);
+    detachFirst();
+    status.attach(next);
+    drawFrame(status);
+    await expect(settled).resolves.toEqual(FACTS);
+  });
+
+  it('follows a later switch: a wait from during the first scene resolves on the scene drawn now', async () => {
+    const status = createViewStatusStore();
+    const first = sceneAt(() => 1);
+    const next = sceneAt(() => 1);
+    let shown = first;
+    const detachFirst = status.attach(first)!;
+    const settled = status.whenSettled(undefined, () => shown);
+    shown = next;
+    detachFirst();
+    status.attach(next);
     drawFrame(status);
     await expect(settled).resolves.toEqual(FACTS);
   });
@@ -217,6 +313,14 @@ describe('the capture of a view', () => {
     status.frameDrawn({ ...frameOf(1), isAwaitingYield: true });
     await expect(status.captureImage()).rejects.toThrow(
       'expected a settled view, got the scene has not answered whether it holds a sun and a sky'
+    );
+  });
+
+  it('rejects on a frame drawn before a reflection probe has captured', async () => {
+    const status = attachedStatus();
+    status.frameDrawn({ ...frameOf(1), isAwaitingProbes: true });
+    await expect(status.captureImage()).rejects.toThrow(
+      'expected a settled view, got a reflection probe that has not captured yet'
     );
   });
 
