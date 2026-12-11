@@ -193,7 +193,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   template.prepare(resources, options);
   placeInWholeTarget(parameters);
   const pipeline = spatialPipeline(parsed.tree);
-  const emitStages = stageEmitter(linked, resources, pipeline, template, options.skinned === true);
+  const emitStages = stageEmitter(linked, resources, pipeline, template, options);
   const emitColourStages = (defines: string) => emitStages(defines, parameterValues);
   const prepassValues = valuesWithoutRenderBuffers({ parameters, parameterValues });
   const shader = {
@@ -347,10 +347,12 @@ function stageEmitter(
   linked: LinkedProgram['linked'],
   resources: ProgramResources,
   pipeline: SpatialPipeline,
-  { clip }: SpatialTemplate,
-  isSkinned: boolean
+  { clip, instancing }: SpatialTemplate,
+  { skinned, multiMesh }: SpatialOptions
 ): (defines: string, parameterValues: LinkedProgram['parameterValues']) => EmittedStages {
-  return (defines, parameterValues) => {
+  const instanced = multiMesh && instancing;
+  return (variantDefines, parameterValues) => {
+    const defines = instanced ? variantDefines + instanced.defines : variantDefines;
     const vertexStage = linked('vertex', defines);
     const points = pipeline.pointDraw === 'emulated' ? devicePoints() : null;
     // Godot's vertex index counts in the surface, where a merged mesh's index counts across surfaces.
@@ -365,7 +367,10 @@ function stageEmitter(
       ['gl_VertexID', vertexIndex],
       ['gl_InstanceID', instance],
     ]);
-    const vertexInputs = isSkinned ? skinnedInputs(resources.buffers, ownInputs) : ownInputs;
+    const skinnedOrOwn = skinned ? skinnedInputs(resources.buffers, ownInputs) : ownInputs;
+    const vertexInputs = instanced
+      ? instanced.inputs(resources.buffers, skinnedOrOwn, multiMesh)
+      : skinnedOrOwn;
     const godotClip = varyingProperty('vec4', 'godot_clip_position') as unknown as Vec4;
     const fragCoord = clip.fragCoord(godotClip);
     const vertex = emitTemplateStage(

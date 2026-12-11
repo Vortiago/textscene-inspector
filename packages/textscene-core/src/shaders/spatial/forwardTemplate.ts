@@ -4,7 +4,6 @@ import type { NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import { BlockWords } from '../uniforms/uniformBlock.js';
 import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
-import type { ProgramResources } from '../template/emitTemplate.js';
 import { glClipPosition, vulkanFragCoord, vulkanPointCoord } from '../template/vulkanStage.js';
 import { TreeMemo } from '../template/treeMemo.js';
 import { bestFitNormalsNode } from './bestFitNormals.js';
@@ -13,7 +12,7 @@ import { readDirectionalShadowAtlas } from './directionalLights.js';
 import { readPositionalShadowAtlas } from './positionalShadows.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
 import { writeInstanceWords, type DrawnInstance } from './instanceData.js';
-import { multiMeshBits, PACKED_1 } from './multiMesh.js';
+import { multiMeshBits, PACKED_1, readEachDrawnRows } from './multiMesh.js';
 import { NO_GI, prepareLightmapTextures } from './lightmaps.js';
 import { instanceUniformsLocationOf } from '../uniforms/instanceSlots.js';
 import { COLOR_PASS_LIGHTMAP, PACKED_SPECIALISATION_DEFAULTS } from './packedSpecialisation.js';
@@ -122,15 +121,4 @@ function readEachDrawnInstance(
 function sameWords(held: Uint32Array, drawn: Uint32Array): boolean {
   for (let index = 0; index < drawn.length; index++) if (held[index] !== drawn[index]) return false;
   return true;
-}
-
-/**
- * Points each draw at its MultiMesh's own `transforms` rows (`mesh_storage.cpp:1543-1598`).
- * @notPerFrame a surface binds its draws once
- */
-function readEachDrawnRows(
-  resources: ProgramResources,
-  rowsOf: (object: THREE.Object3D) => THREE.DataTexture | null
-): void {
-  resources.buffers.byName.get('transforms')?.readEachDraw(/** @perFrame */ (frame) => rowsOf(frame.object!));
 }

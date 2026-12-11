@@ -8,8 +8,10 @@ import {
 import { TreeMemo } from '../../template/treeMemo.js';
 import type { Vec4 } from '../../tslTypes.js';
 import { readDirectionalShadowAtlas } from '../directionalLights.js';
+import { readEachDrawnRows } from '../multiMesh.js';
 import type { SpatialTemplate } from '../spatialTemplate.js';
 import { basePassFogDefines, declareFogSpecialisations } from './compatibilityFog.js';
+import { INSTANCE_ROWS, INSTANCING_DEFINES, instancedInputs } from './compatibilityInstances.js';
 import { declareRadianceMap, radianceMapDefines } from './compatibilityRadiance.js';
 import {
   addedPassFold,
@@ -43,6 +45,7 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
     template: 'gles3/scene.glsl',
     defines: BASE_PASS_DEFINES,
     memo: new TreeMemo(),
+    buffersApart: { textures: new Set([INSTANCE_ROWS]) },
   },
   // `mode_depth` (`scene.glsl:6`).
   depthDefines: '#define MODE_RENDER_DEPTH\n',
@@ -67,7 +70,10 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
     basePassFogDefines(specialisations) +
     radianceMapDefines(specialisations) +
     firstPassDefines(specialisations, pipeline.isUnshaded),
-  bindDraws: (resources, options) => bindCompatibilityDraws(resources.uniforms.byName, options),
+  bindDraws(resources, options) {
+    bindCompatibilityDraws(resources.uniforms.byName, options);
+    if (options.multiMeshRows) readEachDrawnRows(resources, options.multiMeshRows);
+  },
   frameColour: (passes) => linearFrameColour(directionalPassColour(passes)),
   unfoldedPasses: {
     isUnfolded: (pipeline) => !pipeline.isUnshaded && addedPassFold(pipeline.blendMode) === undefined,
@@ -76,6 +82,7 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
       return colour && linearFrameColour(colour);
     },
   },
+  instancing: { defines: INSTANCING_DEFINES, inputs: instancedInputs },
   bindings: {
     write: writeCompatibilityBindings,
     specialise: specialiseCompatibility,

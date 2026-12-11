@@ -54,6 +54,11 @@ export const GEOMETRY_SCENES = [
   { name: 'gpuparticles3d-sub-emitter', file: 'unit-gpuparticles3d-sub-emitter.tscn' },
   // A MultiMeshInstance3D with a buffer: four boxes in a row, each coloured by its instance colour.
   { name: 'multimeshinstance3d-instances', file: 'unit-multi-mesh-instance-3d-instances.tscn' },
+  // The one variable: the renderer. The same four instances through GLES3's instancing variant.
+  {
+    name: 'multimeshinstance3d-instances-compatibility',
+    file: 'compatibility-lit/unit-compatibility-multi-mesh-instances.tscn',
+  },
   // A DIRECTED_POINTS CPUParticles3D: a column of boxes above its one point, turned into the point's
   // normal frame and coloured from `emission_colors`.
   { name: 'cpuparticles3d-directed-points', file: 'unit-cpuparticles3d-directed-points.tscn' },
