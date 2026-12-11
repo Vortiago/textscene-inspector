@@ -5,7 +5,7 @@ type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 /** three's typings list only the shape attributes its own renderer reads; `clone` copies every one. */
 type ShapeAttributes = Record<string, Attribute[] | undefined>;
 
-/** Gives `geometry`'s blend shapes their tangents, each an offset from the base's, as three holds glTF's shapes. */
+/** Each an offset from the base's tangent, as three holds glTF's shapes. */
 export function setShapeTangents(geometry: THREE.BufferGeometry, offsets: Attribute[]): void {
   (geometry.morphAttributes as ShapeAttributes)['tangent'] = offsets;
 }

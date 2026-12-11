@@ -1,9 +1,3 @@
-/**
- * Writes `importTangents.godot.json`: the tangents Godot's glTF import gives each surface in `cases.mjs`.
- *
- *   node measure.mjs [--godot /usr/local/bin/godot]
- */
-
 import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

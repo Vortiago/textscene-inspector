@@ -74,7 +74,7 @@ export interface SpatialTemplate {
   readonly unfoldedPasses?: UnfoldedPasses;
   /** A template that reads MultiMesh instances as vertex inputs; absent where the template reads the rows. */
   readonly instancing?: InstancedVariants;
-  /** How the template's driver mixes a blended vertex's normal and tangent; absent for the Forward+ compute's. */
+  /** The driver's blend of a normal and a tangent; absent for the Forward+ compute's. */
   readonly axisBlend?: AxisBlend;
   readonly bindings: SceneBindings;
 }

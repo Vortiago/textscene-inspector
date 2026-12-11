@@ -6,11 +6,7 @@ import { setShapeTangents } from '../../../shaders/spatial/shapeTangents';
 
 type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 
-/**
- * Gives each triangle surface of `root` with normals and UVs and no tangents the tangents Godot's glTF import
- * generates, and each of its blend shapes theirs (`gltf_document.cpp:1718`, `:1898-1899`). A surface without
- * UVs gets none: the renderer makes up the same tangent the import would (`:1720-1734`).
- */
+/** Without UVs, none: the renderer makes up the tangent the import would (`gltf_document.cpp:1720-1734`). */
 export function addImportTangents(root: THREE.Object3D, gltf: GLTF): void {
   const surfaces = new Set<THREE.BufferGeometry>();
   root.traverse((object) => {
@@ -30,7 +26,7 @@ export function addImportTangents(root: THREE.Object3D, gltf: GLTF): void {
   }
 }
 
-/** Whether Godot imports the mesh's glTF primitive as a triangle list: a strip stays a strip. */
+/** A strip stays a strip in Godot, which generates tangents for a triangle list only. */
 function importsAsTriangles(mesh: THREE.Mesh, gltf: GLTF): boolean {
   const { meshes, primitives } = gltf.parser.associations.get(mesh) ?? {};
   if (meshes === undefined || primitives === undefined) return false;
@@ -50,7 +46,7 @@ function triangleSurface(geometry: THREE.BufferGeometry): GltfTriangleSurface | 
   };
 }
 
-/** Each blend shape's surface as the import builds it: the base moved by the glTF offsets (`gltf_document.cpp:1813-1854`). */
+/** Each shape whole, as the import builds it (`gltf_document.cpp:1813-1854`). */
 function shapeSurfaces(geometry: THREE.BufferGeometry, base: GltfTriangleSurface): GltfTriangleSurface[] {
   const { position = [], normal = [] } = geometry.morphAttributes;
   const count = Math.max(position.length, normal.length);
@@ -66,7 +62,7 @@ function shapeSurfaces(geometry: THREE.BufferGeometry, base: GltfTriangleSurface
   }));
 }
 
-/** A shape's tangents as offsets from the base's, as three holds glTF's shapes. */
+/** Offsets from the base's, as three holds glTF's shapes. */
 function tangentOffsets(shape: Float32Array, base: Float32Array): THREE.BufferAttribute {
   const offsets = new Float32Array((base.length / 4) * 3);
   for (let lane = 0; lane < offsets.length; lane++) {
@@ -84,7 +80,6 @@ function lanesOf(attribute: Attribute): Float32Array {
   return lanes;
 }
 
-/** A triangle surface as a glTF primitive holds it: three floats a position and a normal, two a UV. */
 export interface GltfTriangleSurface {
   readonly positions: ArrayLike<number>;
   readonly normals: ArrayLike<number>;
@@ -92,10 +87,7 @@ export interface GltfTriangleSurface {
   readonly indices?: ArrayLike<number>;
 }
 
-/**
- * The tangents the glTF import generates for a surface with UVs and no tangents (`gltf_document.cpp:1758-1760`),
- * four floats a vertex with the binormal's sign last.
- */
+/** Four floats a vertex, the binormal's sign last (`gltf_document.cpp:1758-1760`). */
 export function generatedTangents(surface: GltfTriangleSurface): Float32Array {
   const corners = godotCorners(surface);
   const cornerTangents = generateTangents(
@@ -105,7 +97,7 @@ export function generatedTangents(surface: GltfTriangleSurface): Float32Array {
   );
   const signs = binormalSigns(surface, corners, cornerTangents);
   const tangents = new Float32Array((surface.positions.length / 3) * 4);
-  // Godot's callback writes each corner's vertex in turn, so the last corner's stays (`surface_tool.cpp:1136-1153`).
+  // The last corner of a vertex writes it last (`surface_tool.cpp:1136-1153`).
   corners.forEach((vertex, corner) => {
     tangents.set(cornerTangents.subarray(corner * 4, corner * 4 + 3), vertex * 4);
     tangents[vertex * 4 + 3] = signs[corner]!;
@@ -113,7 +105,7 @@ export function generatedTangents(surface: GltfTriangleSurface): Float32Array {
   return tangents;
 }
 
-/** Each triangle's vertices turned clockwise, Godot's front face (`gltf_document.cpp:1488-1493`, `:1700-1714`). */
+/** Godot's clockwise front face (`gltf_document.cpp:1488-1493`, `:1700-1714`). */
 function godotCorners({ positions, indices }: GltfTriangleSurface): number[] {
   const listed = indices
     ? Array.from(indices)
@@ -129,11 +121,10 @@ function cornerValues(values: ArrayLike<number>, width: number, corners: readonl
   return out;
 }
 
-/**
- * Each corner's `d`, the binormal against the normal crossed with the tangent (`surface_tool.cpp:487`). The
- * binormal is mikktspace's bitangent turned round (`:1151`), which three's mikktspace does not return, so it is
- * summed here as `mikktspace.c` sums it: over the corners of one vertex that share its tangent.
- */
+/** mikktspace's default bitangent turned round, where no triangle gives the vertex a UV direction. */
+const UNDIRECTED_BINORMAL = new THREE.Vector3(0, -1, 0);
+
+/** `surface_tool.cpp:487`, `:1151`: three's mikktspace returns no bitangent, so it is summed here. */
 function binormalSigns(
   surface: GltfTriangleSurface,
   corners: readonly number[],
@@ -152,23 +143,19 @@ function binormalSigns(
     normal.fromArray(surface.normals, vertex * 3);
     tangent.fromArray(cornerTangents, corner * 4);
     const bitangent = sums.get(keys[corner]!)!;
-    // A vertex no triangle gives a UV direction keeps mikktspace's default bitangent.
-    const binormal = bitangent.lengthSq() > 0 ? bitangent.clone().negate() : new THREE.Vector3(0, -1, 0);
+    const binormal = bitangent.lengthSq() > 0 ? bitangent.clone().negate() : UNDIRECTED_BINORMAL;
     return binormal.dot(normal.cross(tangent)) < 0 ? -1 : 1;
   });
 }
 
-/** The vertex as `mikktspace.c` welds it: by position, normal and UV. */
+/** `mikktspace.c` welds by position, normal and UV. */
 function vertexKey({ positions, normals, uvs }: GltfTriangleSurface, vertex: number): string {
   const lanes = (values: ArrayLike<number>, width: number) =>
     Array.from({ length: width }, (_, lane) => Math.fround(values[vertex * width + lane]!));
   return [...lanes(positions, 3), ...lanes(normals, 3), ...lanes(uvs, 2)].join();
 }
 
-/**
- * The corner's share of its vertex's bitangent: its triangle's `t` direction in UV orientation, at right angles
- * to the normal and weighted by the corner's angle (`mikktspace.c` `InitTriInfo` eq. 19, `EvalTspace`).
- */
+/** `mikktspace.c` `InitTriInfo` eq. 19 and `EvalTspace`: a zero-area UV triangle gives none. */
 function cornerBitangent(
   { positions, normals, uvs }: GltfTriangleSurface,
   corners: readonly number[],

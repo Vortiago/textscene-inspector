@@ -1,8 +1,3 @@
-/**
- * The tangents Godot 4.6.3's glTF import gives a surface without them, against `importTangents.godot.json`.
- * Regenerate it with `testing/importTangents/measure.mjs`.
- */
-
 import { describe, expect, it } from 'vitest';
 import { generatedTangents, type GltfTriangleSurface } from './importTangents';
 import measured from './importTangents.godot.json';
@@ -51,7 +46,7 @@ function expectGodotTangents(
   });
 }
 
-/** A shape's surface as the import builds it: the base moved by each glTF offset (`gltf_document.cpp:1813-1854`). */
+/** `gltf_document.cpp:1813-1854`. */
 function shapeSurface(base: GltfTriangleSurface, target: NonNullable<MeasuredCase['targets']>[number]) {
   const moved = (values: ArrayLike<number>, offsets?: number[]) =>
     Array.from(values, (value, lane) => value + (offsets?.[lane] ?? 0));

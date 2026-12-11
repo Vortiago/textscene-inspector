@@ -4,7 +4,7 @@ import { GLES3_ZERO_WEIGHT, SNORM16_MAX } from '../../../godot/rendering/blendSh
 import type { Float, Vec3 } from '../../tslTypes.js';
 import { shapeCountOf, weightAt, type AxisBlend } from '../blendShapeVertex.js';
 
-/** GLES3 snorm-clamps the running normal or tangent each pass (`mesh_storage.cpp:1390-1480`, `skeleton.glsl:187-208`). */
+/** GLES3 snorm-clamps the running sum each pass (`mesh_storage.cpp:1390-1480`, `skeleton.glsl:187-208`). */
 export const gles3BlendedAxis: AxisBlend = (blend, axis, shapeAxis) =>
   Fn(() => {
     const count = shapeCountOf(blend);

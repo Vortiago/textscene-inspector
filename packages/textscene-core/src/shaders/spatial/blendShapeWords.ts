@@ -88,7 +88,7 @@ function shapesOf(geometry: THREE.BufferGeometry): THREE.BufferGeometry['morphAt
   return geometry.morphAttributes.position ?? geometry.morphAttributes.normal;
 }
 
-/** Each shape's vertices, then its normals and tangents, whole as Godot imports them (`gltf_document.cpp:1813-1899`). */
+/** Each shape whole, as Godot imports it (`gltf_document.cpp:1813-1899`). */
 function blendShapeFloats(geometry: THREE.BufferGeometry): Float32Array {
   const shapeCount = shapesOf(geometry)?.length ?? 0;
   const vertexCount = geometry.getAttribute('position').count;

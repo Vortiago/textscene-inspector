@@ -1,5 +1,3 @@
-/** A binary glTF of one node drawing one triangle surface, its arrays given whole. */
-
 import { binChunk, glbOfChunks, jsonChunk } from './triangleGlb';
 
 export interface SurfaceGlb {

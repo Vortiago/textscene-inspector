@@ -1,5 +1,3 @@
-/** The triangle surfaces `measure.mjs` imports through Godot: each glTF primitive's own arrays. */
-
 const QUAD_POSITIONS = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
 const QUAD_UVS = [0, 1, 1, 1, 1, 0, 0, 0];
 const QUAD_INDICES = [0, 1, 2, 0, 2, 3];
@@ -28,7 +26,7 @@ function sphere(rings, segments, uvOf) {
   return { positions, normals: positions, uvs, indices };
 }
 
-/** A bumpy grid with UVs that fold back on themselves, so mikktspace splits vertices and mixes orientations. */
+/** UVs that fold back, so mikktspace splits vertices and mixes orientations. */
 function foldedGrid(size) {
   const wave = (x, y) => Math.sin(x * 1.3 + y * 0.7) * 0.4;
   const positions = [];
