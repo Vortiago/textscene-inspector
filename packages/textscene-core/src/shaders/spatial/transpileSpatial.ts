@@ -256,10 +256,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   });
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);
-  if (options.skinned)
-    resources.buffers.byName
-      .get(SKELETON_DATA)
-      ?.writeEachDraw((object) => skeletonWords(object as THREE.SkinnedMesh));
+  if (options.skinned) resources.buffers.byName.get(SKELETON_DATA)?.writeEachDraw(skeletonWords);
   return {
     material,
     uniforms: resources.uniforms.byName,
