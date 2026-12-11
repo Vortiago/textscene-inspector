@@ -73,7 +73,7 @@ export function round(value: number): number {
  * Spelled this way rather than as `from * (1 - t) + to * t`: the two differ in
  * the last bits, and every port here is compared against numbers Godot printed.
  */
-function lerp(from: number, to: number, weight: number): number {
+export function lerp(from: number, to: number, weight: number): number {
   return from + (to - from) * weight;
 }
 
@@ -379,4 +379,9 @@ export function fposmodp(x: number, y: number): number {
  */
 export function acosClamped(cosine: number): number {
   return cosine < -1 ? Math.PI : cosine > 1 ? 0 : Math.acos(cosine);
+}
+
+// math_funcs.h:498
+export function inverseLerp(from: number, to: number, value: number): number {
+  return (value - from) / (to - from);
 }

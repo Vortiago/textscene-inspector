@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   vector2Add,
+  vector2AngleTo,
   vector2Length,
   vector2Max,
   vector2Scaled,
@@ -203,4 +204,12 @@ describe('vector3EqualApprox', () => {
   it.each(['x', 'y', 'z'])('rejects one separated component on %s', (axis) => {
     expect(vector3EqualApprox(point, { ...point, [axis]: 0 })).toBe(false);
   });
+});
+
+it('measures signed angles and returns zero for a zero projection', () => {
+  const x = { x: 1, y: 0 };
+  const y = { x: 0, y: 1 };
+  expect(vector2AngleTo(x, y)).toBeCloseTo(Math.PI / 2);
+  expect(vector2AngleTo(y, x)).toBeCloseTo(-Math.PI / 2);
+  expect(vector2AngleTo({ x: 0, y: 0 }, x)).toBe(0);
 });

@@ -47,6 +47,16 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'The settings table is read through readConstraintSettings, a loop over the settings/<index>/<leaf> keys, which the properties.X scrape cannot see.',
   },
 
+  AimModifier3D: {
+    linterOnly: ['setting_count'],
+    reason: 'readConstraintSettings handles setting_count through the ordered property writes.',
+  },
+
+  ConvertTransformModifier3D: {
+    linterOnly: ['setting_count', 'settings/*'],
+    reason: 'readConstraintSettings routes the flat and nested leaves through the ordered property writes.',
+  },
+
   CopyTransformModifier3D: {
     linterOnly: ['setting_count', 'settings/#/*'],
     reason:

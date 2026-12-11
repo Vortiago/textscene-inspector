@@ -5,6 +5,7 @@ import { parseBoneConstraint3D } from './parser';
 
 const registration: NodeTypeRegistration = {
   typeName: 'BoneConstraint3D',
+  readsRepeatedWrites: true,
   parser: parseBoneConstraint3D,
 };
 

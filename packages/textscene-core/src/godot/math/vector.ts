@@ -20,10 +20,12 @@ export interface Vector3 {
   z: number;
 }
 
+export const VECTOR3_ZERO: Readonly<Vector3> = Object.freeze({ x: 0, y: 0, z: 0 });
+
 const FLOAT_CMP_EPSILON = f(CMP_EPSILON);
 
 /** `Math::is_equal_approx(float, float)` (math_funcs.h:541–552) compares stored Vector3 components. */
-function isEqualApproxf(a: number, b: number): boolean {
+export function isEqualApproxf(a: number, b: number): boolean {
   const left = f(a);
   const right = f(b);
   if (left === right) return true;
@@ -337,4 +339,9 @@ export function vector3CubicInterpolateInTime(
       postT
     );
   return { x: axis('x'), y: axis('y'), z: axis('z') };
+}
+
+// vector2.cpp:80
+export function vector2AngleTo(from: Vector2, to: Vector2): number {
+  return f(Math.atan2(vector2Cross(from, to), vector2Dot(from, to)));
 }

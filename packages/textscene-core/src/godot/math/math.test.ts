@@ -14,6 +14,8 @@ import {
   radToDeg,
   radToDegf,
   lerpAngle,
+  inverseLerp,
+  lerp,
   lerpColor,
   lerpf,
   remapf,
@@ -339,4 +341,10 @@ describe('lerpAngle', () => {
   it('crosses the half turn where that is shorter', () => {
     expect(lerpAngle(3, -3, 0.5)).toBeCloseTo(Math.PI, 6);
   });
+});
+
+it('inverts a reversed range without clamping and leaves equal bounds to the caller', () => {
+  expect(inverseLerp(4, 2, 3)).toBe(0.5);
+  expect(lerp(4, 2, inverseLerp(4, 2, 1))).toBe(1);
+  expect(inverseLerp(1, 1, 1)).toBeNaN();
 });
