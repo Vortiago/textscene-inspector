@@ -68,7 +68,14 @@ function emulated(host: SurfaceHost, drawGroup: number | null, material: THREE.M
   emulatedGroups.set(drawn, drawGroup);
   builtFrom.set(drawn, buildOf(host));
   followHostBounds(drawn, host);
+  cullAtHostInstances(drawn, host);
   return drawn;
+}
+
+/** three culls by an object's own sphere before its geometry's (r187 `Frustum.intersectsObject`). */
+function cullAtHostInstances(drawn: THREE.Mesh, host: SurfaceHost): void {
+  const instanced = host as Partial<THREE.InstancedMesh>;
+  Object.defineProperty(drawn, 'boundingSphere', { get: () => instanced.boundingSphere ?? undefined });
 }
 
 /** The surface write and instance count each emulated draw's quads come from. */
