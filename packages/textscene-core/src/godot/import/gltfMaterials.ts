@@ -1,4 +1,7 @@
 import { rstrip } from '../string/rstrip.js';
+import { linearChannelToSRGBF32 } from '../math/colorTransfer.js';
+import { gltfMaterialSampler } from './gltfSampler.js';
+import type { GltfJsonObject } from './gltf.js';
 
 interface GltfTextureInfoJson {
   readonly index?: number;
@@ -57,10 +60,6 @@ export interface GltfImportedMaterial {
   readonly textures: Readonly<Record<string, number>>;
 }
 
-const TEXTURE_FILTER_NEAREST = 0;
-const TEXTURE_FILTER_LINEAR = 1;
-const TEXTURE_FILTER_NEAREST_WITH_MIPMAPS = 2;
-const TEXTURE_FILTER_LINEAR_WITH_MIPMAPS = 3;
 const TRANSPARENCY_ALPHA_SCISSOR = 2;
 const TRANSPARENCY_ALPHA_DEPTH_PRE_PASS = 4;
 const CULL_DISABLED = 2;
@@ -68,12 +67,6 @@ const EMISSION_OP_MULTIPLY = 1;
 const CHANNEL_RED = 0;
 const CHANNEL_GREEN = 1;
 const CHANNEL_BLUE = 2;
-
-const GLTF_NEAREST = 9728;
-const GLTF_LINEAR = 9729;
-const GLTF_NEAREST_MIPMAP_NEAREST = 9984;
-const GLTF_NEAREST_MIPMAP_LINEAR = 9986;
-const GLTF_REPEAT = 10497;
 
 /** The shortest digits that read back as the same 32-bit float, as Godot writes it. */
 function floatText(value: number): string {
@@ -107,38 +100,11 @@ function color(r: number, g: number, b: number, a: number): string {
   return `Color(${floatText(r)}, ${floatText(g)}, ${floatText(b)}, ${floatText(a)})`;
 }
 
-/** One channel of `Color::linear_to_srgb` in 32-bit floats (color.h:199). */
-function linearToSrgb(channel: number): number {
-  const linear = Math.fround(channel);
-  if (linear < Math.fround(0.0031308)) return Math.fround(Math.fround(12.92) * linear);
-  return Math.fround(1.055 * Math.fround(Math.pow(linear, Math.fround(1 / 2.4))) - 0.055);
-}
-
 function srgbColor(factor: readonly number[], length: 3 | 4, name: string): string {
   if (factor.length !== length)
     throw new Error(`expected ${length} numbers in ${name}, got ${factor.length}`);
-  const [r, g, b] = factor.map(linearToSrgb) as [number, number, number];
+  const [r, g, b] = factor.map(linearChannelToSRGBF32) as [number, number, number];
   return color(r, g, b, factor[3] ?? 1);
-}
-
-/** The filter follows the minification filter (gltf_texture_sampler.h:99). */
-function filterMode(minFilter: number): number {
-  switch (minFilter) {
-    case GLTF_NEAREST:
-      return TEXTURE_FILTER_NEAREST;
-    case GLTF_LINEAR:
-      return TEXTURE_FILTER_LINEAR;
-    case GLTF_NEAREST_MIPMAP_NEAREST:
-    case GLTF_NEAREST_MIPMAP_LINEAR:
-      return TEXTURE_FILTER_NEAREST_WITH_MIPMAPS;
-    default:
-      return TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;
-  }
-}
-
-/** Only `wrapT` counts, as `set_wrap_t` writes `wrap_s` (gltf_texture_sampler.h:84). */
-function repeats(sampler: { readonly wrapT?: number }): boolean {
-  return (sampler.wrapT ?? GLTF_REPEAT) === GLTF_REPEAT;
 }
 
 /** The sampler properties of a texture, none when the document lacks it (gltf_document.cpp:2549). */
@@ -147,10 +113,8 @@ function samplerProperties(document: GltfMaterialDocument, texture: number): Rec
   if (!textureJson) return {};
   const sampler = textureJson.sampler === undefined ? {} : document.samplers?.[textureJson.sampler];
   if (!sampler) return {};
-  return {
-    texture_filter: String(filterMode(sampler.minFilter ?? 9987)),
-    texture_repeat: String(repeats(sampler)),
-  };
+  const { filter, repeats } = gltfMaterialSampler(sampler as GltfJsonObject);
+  return { texture_filter: String(filter), texture_repeat: String(repeats) };
 }
 
 /** The uv1 offset and scale of KHR_texture_transform (gltf_document.cpp:3120). */
@@ -288,7 +252,7 @@ export function gltfImportedMaterial(
   if (extensions.KHR_materials_unlit) builder.set({ shading_mode: '0' });
   const strength = extensions.KHR_materials_emissive_strength?.emissiveStrength;
   if (strength !== undefined) builder.set({ emission_energy_multiplier: floatProperty(strength) });
-  // spec_gloss_to_rough_metal's scalars port, not its image rewrite (gltf_document.cpp:3166).
+  // `withRoughMetalImage` binds the image spec_gloss_to_rough_metal rewrites (gltf_document.cpp:3166).
   if (extensions.KHR_materials_pbrSpecularGlossiness) {
     addSpecularGlossiness(builder, extensions.KHR_materials_pbrSpecularGlossiness);
   } else if (material.pbrMetallicRoughness) {
