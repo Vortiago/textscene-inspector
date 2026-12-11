@@ -14,11 +14,16 @@ export class FirstLoadGate {
     this.isOpen = work === null;
   }
 
+  /** Written only by `advance`: true in the frame the gate opens, the view's first drawn frame. */
+  isOpening = false;
+
   /** @perFrame once a frame, before the frame's draws */
   advance(): void {
+    this.isOpening = false;
     if (this.isOpen) return;
     this.settle.advance(isViewWorking(this.work));
     this.isOpen = this.settle.hasSettled;
+    this.isOpening = this.isOpen;
   }
 
   get isHeld(): boolean {

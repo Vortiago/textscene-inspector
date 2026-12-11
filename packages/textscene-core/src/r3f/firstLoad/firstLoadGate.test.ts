@@ -50,6 +50,18 @@ describe('the first load gate', () => {
     expect(heldAfter(gate, 1)).toBe(false);
   });
 
+  it('opens in exactly one frame, the first it draws', () => {
+    const gate = new FirstLoadGate(createViewWork());
+    const openings: boolean[] = [];
+    for (let frame = 0; frame < COMMIT_FRAMES_AFTER_SETTLE + 2; frame++) {
+      gate.advance();
+      openings.push(gate.isOpening);
+    }
+
+    expect(openings.filter(Boolean)).toHaveLength(1);
+    expect(openings[COMMIT_FRAMES_AFTER_SETTLE - 1]).toBe(true);
+  });
+
   it('never holds a view outside a loader, which has no work to wait on', () => {
     expect(new FirstLoadGate(null).isHeld).toBe(false);
   });

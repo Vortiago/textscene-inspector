@@ -14,10 +14,12 @@ A view draws nothing until its scene's first load has settled (ADR-0119). On a l
 - `ViewStatus.loading` is `{ splash }` until the scene first settles in any view, then null. An edit, or another view of the scene as a mode switch mounts, does not set it again. A new scene does.
 - `splash` is the project's boot splash (`projectBootSplash`): its colour, its image, its stretch mode and its filter, at Godot's defaults without a project. It is null while `res://project.godot` loads, so a host never shows Godot's default colour before the project's own.
 - The previewer's `LoadingScreen` covers the viewport in the splash colour and image, with a spinner. It stays below the viewport toolbar. A capture waits for it to leave.
-- The first settled frame compiles every program the scene needs, so the screen covers the shader compile too. The compile holds the main thread, so the spinner turns with a CSS transform, which the compositor animates.
+- A view's first drawn frame draws every object, in view or not (`uncullEveryObject`), then culls again. That frame compiles each program a camera move would, in the render state the passes draw with, before the screen leaves. On `demos/3d/platformer/game.tscn` an orbit compiled 9 programs after the screen left, and now 1. A `compileAsync` of the scene ahead of the draw built 17 programs no pass used, because its render state is not the passes'.
+- The compile holds the main thread, so the spinner turns with a CSS transform, which the compositor animates.
 
 ## Consequences
 
 - The person sees the project's splash from the click until the whole scene draws, in the web previewer and in VS Code.
 - Godot's own splash image (an empty `boot_splash/image`) is not drawn: the screen shows the colour and the spinner.
-- The shader compile still blocks the main thread. Parallel compile is a later change.
+- The shader compile still blocks the main thread, behind the screen. Parallel compile is a later change.
+- The first drawn frame costs more than the next: it draws the objects out of view once.
