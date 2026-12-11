@@ -20,6 +20,7 @@ import type { ReflectionProbes } from '../../shaders/spatial/reflectionProbes.js
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { projectFastFilterQuality } from '../../parser/projectSettingsParser.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
+import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
 
 const probesOfScenes = new SceneHolding((scene, renderer) => new SceneProbes(renderer, scene));
 
@@ -69,6 +70,7 @@ export function useSceneProbes(): void {
   const holder = useSceneHolder(probesOfScenes);
 
   useFrame(() => {
+    if (isFirstLoadHeld(gl)) return;
     const probes = probesOfScenes.drivenBy(scene, holder);
     if (!probes) return;
     const pending = totalPendingWork(pendingSceneWork(work, pendingWork));
