@@ -20,6 +20,11 @@ import {
 } from './captureState.mjs';
 import { installFolderPicker, readFolderFiles } from './webFolder.mjs';
 import {
+  loadingScreenShown,
+  readLoadingScreenSeen,
+  recordLoadingScreenIn,
+} from '../e2e/loadingScreenProbe.mjs';
+import {
   clickEditorTitleAction,
   findPreviewFrame,
   openExplorerFile,
@@ -52,6 +57,9 @@ const CANVAS_SETTLE = { timeoutMs: 30000, intervalMs: 500 };
  * cover most of the canvas. A preview whose scene never arrived draws only its clear colour.
  */
 const INK_FLOOR = 1000;
+
+/** Godot's default `boot_splash/bg_color` as CSS gives it back, since the demo project sets none. */
+const DEFAULT_SPLASH_COLOR = 'rgb(36, 36, 36)';
 
 const OUT_ROOT = path.join(REPO_ROOT, 'scripts/vscode/output/web-preview-gate');
 
@@ -86,6 +94,7 @@ async function openSceneAndPreview(page) {
 async function previewFailures(page) {
   const frame = await findPreviewFrame(page, PREVIEW_FRAME_TIMEOUT_MS);
   if (!frame) return ['no preview webview holds #r3f-root: the preview document never loaded'];
+  await recordLoadingScreenIn(frame);
 
   const rootRow = frame.locator(`[data-node-path="${ROOT_NODE}"]`);
   const listed = await rootRow
@@ -98,12 +107,26 @@ async function previewFailures(page) {
   const captureState = await waitForCaptureSettled(frame, CANVAS_SETTLE);
   if (captureState !== 'ready')
     return [`the preview's capture never became ready: ${captureState ?? 'never posted'}`];
+  const loadingFailures = await loadingScreenFailures(frame);
+  if (loadingFailures.length > 0) return loadingFailures;
   const { dataUrl, stable } = await stabilizeCanvas(frame, CANVAS_SETTLE);
   if (!stable) return [`the viewport never settled within ${CANVAS_SETTLE.timeoutMs} ms`];
   const ink = writeCanvasPng(dataUrl, path.join(OUT_ROOT, 'viewport.png'));
   if (ink.inkPixels < INK_FLOOR) {
     return [`expected at least ${INK_FLOOR} ink pixels in the viewport, found ${ink.inkPixels}`];
   }
+  return [];
+}
+
+/** The loading screen showed in the project's splash colour while the scene loaded, and left once it drew. */
+async function loadingScreenFailures(frame) {
+  const { wasShown, color } = await readLoadingScreenSeen(frame);
+  if (!wasShown) return ['expected the loading screen while the scene loaded, got none'];
+  if (color !== DEFAULT_SPLASH_COLOR)
+    return [
+      `expected the loading screen in ${DEFAULT_SPLASH_COLOR} while loading, got ${color ?? 'no splash'}`,
+    ];
+  if (await loadingScreenShown(frame)) return ['expected the loading screen gone once the preview drew'];
   return [];
 }
 

@@ -1,0 +1,14 @@
+; A res:// root of its own, because `application/boot_splash/*` are PROJECT settings.
+; The loading screen e2e reads the splash colour and image from here.
+
+config_version=5
+
+[application]
+
+config/name="Boot splash"
+run/main_scene="res://unit-boot-splash.tscn"
+config/features=PackedStringArray("4.6")
+boot_splash/bg_color=Color(0, 0.5, 1, 1)
+boot_splash/image="res://splash.png"
+boot_splash/stretch_mode=0
+boot_splash/use_filter=false

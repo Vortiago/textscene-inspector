@@ -2,10 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createViewStatusStore, type DrawnFrame, type ViewSettled, type LiveScene } from './viewStatus';
 import type { PendingSceneWork } from '../sceneWork';
 import type { FrameStats } from '../frameProfile/frameStats';
+import { projectBootSplash } from '../../parser/projectBootSplash';
 
 const NO_PENDING_WORK: PendingSceneWork = { resources: 0, textures: 0, fonts: 0, modules: 0 };
 
 const FACTS: ViewSettled = { scriptedNodeCount: 2, hasCurrentCamera: true };
+
+const SPLASH = { ...projectBootSplash(null), image: 'res://splash.png' };
 
 function frameOf(revision: number, work: PendingSceneWork = NO_PENDING_WORK): DrawnFrame {
   return { revision, isFullSize: true, awaitedCamera: null, isAwaitingYield: false, work, facts: FACTS };
@@ -51,6 +54,37 @@ describe('the load time of a view', () => {
     now.mockReturnValue(900);
     drawFrame(status, 2);
     expect(status.status().loadMs).toBe(500);
+  });
+});
+
+describe('the loading state of a view', () => {
+  it("is loading, with the project's boot splash, until its first settled frame", () => {
+    const status = attachedStatus();
+    status.splashChanged(SPLASH);
+    expect(status.status().loading).toEqual({ splash: SPLASH });
+    drawFrame(status);
+    expect(status.status().loading).toBeNull();
+  });
+
+  it('has no splash until the project file loads', () => {
+    expect(attachedStatus().status().loading).toEqual({ splash: null });
+  });
+
+  it('stays loaded through an edit that leaves the view pending again', () => {
+    let live = 1;
+    const status = attachedStatus(() => live);
+    drawFrame(status);
+    live = 2;
+    expect(status.status().loading).toBeNull();
+  });
+
+  it('loads again when a view of another scene attaches', () => {
+    const status = createViewStatusStore();
+    const detach = status.attach(sceneAt(() => 1))!;
+    drawFrame(status);
+    detach();
+    status.attach(sceneAt(() => 1));
+    expect(status.status().loading).not.toBeNull();
   });
 });
 

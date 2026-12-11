@@ -6,6 +6,11 @@ import {
 } from './eyeAndHoverScenario.mjs';
 import { checkViewStatus, runViewStatusScenario, VIEW_STATUS_FIXTURE } from './viewStatusScenario.mjs';
 import {
+  checkLoadingScreen,
+  LOADING_SCREEN_FIXTURE,
+  runLoadingScreenScenario,
+} from './loadingScreenScenario.mjs';
+import {
   checkPerformanceRun,
   measurePerformanceRun,
   PERFORMANCE_RUN_FIXTURE,
@@ -248,6 +253,13 @@ export const SCENARIOS = [
     seconds: 39,
     run: runViewStatusScenario,
     check: checkViewStatus,
+  },
+  {
+    name: 'loading screen',
+    title: `loading screen in the boot splash until the first whole frame: ${LOADING_SCREEN_FIXTURE}`,
+    seconds: 10,
+    run: runLoadingScreenScenario,
+    check: checkLoadingScreen,
   },
   {
     name: 'performance run',

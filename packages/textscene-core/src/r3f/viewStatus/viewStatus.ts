@@ -7,6 +7,7 @@ import {
   type PendingSceneWork,
 } from '../sceneWork.js';
 import type { FrameStats } from '../frameProfile/frameStats.js';
+import type { BootSplash } from '../../parser/projectBootSplash.js';
 import { createUndrawnNodes, type UndrawnNode, type UndrawnReason } from './undrawnNodes.js';
 
 export interface ViewSettled {
@@ -26,12 +27,19 @@ export interface ViewStatus {
   frame: FrameStats | null;
   /** The time from the view's attach to its first settled frame, or null until it settles. */
   loadMs: number | null;
+  /** From a scene's attach to its first settled frame: a host shows its loading screen while it is set. */
+  loading: ViewLoading | null;
   /** Each node the view holds and does not draw as authored, in path order. */
   undrawn: readonly UndrawnNode[];
   /** The browser draws the view's WebGL in software, so every frame is slow. */
   isSoftwareRendering: boolean;
   /** The 3D mode's freelook: on from the toggle, and whether the projection has one. Null in other modes. */
   freelook: ViewFreelook | null;
+}
+
+export interface ViewLoading {
+  /** The project's boot splash, or null while the project file loads. */
+  splash: BootSplash | null;
 }
 
 export interface ViewFreelook {
@@ -46,6 +54,7 @@ export const EMPTY_VIEW_STATUS: ViewStatus = {
   pending: { resources: 0, textures: 0, fonts: 0, modules: 0 },
   frame: null,
   loadMs: null,
+  loading: { splash: null },
   undrawn: [],
   isSoftwareRendering: false,
   freelook: null,
@@ -77,6 +86,8 @@ export interface ViewStatusStore {
   reportUndrawn(path: string, reason: UndrawnReason): () => void;
   /** A view never draws in hardware again once the browser falls back to software. */
   softwareRenderingFound(): void;
+  /** The boot splash of the project the view's scene belongs to. */
+  splashChanged(splash: BootSplash | null): void;
   /** Null once the profile stops. */
   frameMeasured(stats: FrameStats | null): void;
   /** Null once the 3D mode's canvas leaves. */
@@ -120,6 +131,7 @@ export function createViewStatusStore(): ViewStatusStore {
   // Written by `attach`, and by the first settle after it.
   let attachedAt = 0;
   let loadMs: number | null = null;
+  let loading: ViewLoading = EMPTY_VIEW_STATUS.loading!;
   let isSoftwareRendering = false;
   let freelook: ViewFreelook | null = null;
   // Written only by `status`, and cleared by each change it shows.
@@ -172,6 +184,7 @@ export function createViewStatusStore(): ViewStatusStore {
       pending: { ...pending },
       frame,
       loadMs,
+      loading: loadMs === null ? loading : null,
       undrawn: undrawn.nodes(),
       isSoftwareRendering,
       freelook,
@@ -296,6 +309,11 @@ export function createViewStatusStore(): ViewStatusStore {
     status,
     workChanged,
     reportUndrawn: undrawn.report,
+    splashChanged(splash) {
+      if (splash === loading.splash) return;
+      loading = { splash };
+      notify();
+    },
     softwareRenderingFound() {
       if (isSoftwareRendering) return;
       isSoftwareRendering = true;

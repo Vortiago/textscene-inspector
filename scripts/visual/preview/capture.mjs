@@ -7,6 +7,7 @@
 
 import {
   FIXTURE_LOADING_TESTID,
+  LOADING_SCREEN_TESTID,
   NETWORK_IDLE_MS,
   SCENE_LOAD_STATUS_TESTID,
   SCENE_LOAD_WAIT_MS,
@@ -153,8 +154,8 @@ export async function settleCanvas(
   };
 }
 
-/** The statuses of a scene not yet whole: its fixture fetch and its load. */
-const SCENE_STATUS_IDS = [FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID];
+/** The statuses of a scene not yet whole: its fixture fetch, its load and its loading screen. */
+const SCENE_STATUS_IDS = [FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID, LOADING_SCREEN_TESTID];
 /** Those, and the texture work that follows them. Each gives way to the next. */
 const LOADING_STATUS_IDS = [...SCENE_STATUS_IDS, TEXTURE_WORK_STATUS_TESTID];
 

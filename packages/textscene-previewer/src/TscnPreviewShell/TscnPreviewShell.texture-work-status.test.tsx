@@ -27,6 +27,7 @@ function statusBuilding(textures: number): ViewStatus {
     pending: { resources: 0, textures, fonts: 0, modules: 0 },
     frame: null,
     loadMs: null,
+    loading: null,
     undrawn: [],
     isSoftwareRendering: false,
     freelook: null,
