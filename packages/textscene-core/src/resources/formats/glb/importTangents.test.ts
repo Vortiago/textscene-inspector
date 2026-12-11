@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { createGLBMesh } from './glbProcessing';
+import { NO_SIDECAR } from './testing/noSidecar';
+import { shapeTangentsOf } from '../../../shaders/spatial/shapeTangents';
+import { surfaceGlb, type SurfaceGlb } from './testing/surfaceGlb';
+
+/** A +Z quad whose U runs along +X, and whose V runs down, as glTF's does. */
+const QUAD: SurfaceGlb = {
+  positions: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0],
+  normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+  uvs: [0, 1, 1, 1, 1, 0, 0, 0],
+  indices: [0, 1, 2, 0, 2, 3],
+};
+
+async function importedGeometry(surface: SurfaceGlb, options = NO_SIDECAR): Promise<THREE.BufferGeometry> {
+  const root = await createGLBMesh(surfaceGlb(surface), options);
+  let geometry: THREE.BufferGeometry | undefined;
+  root.traverse((object) => (geometry ??= (object as Partial<THREE.Mesh>).geometry));
+  if (!geometry) throw new Error('expected the GLB to import a mesh, found none');
+  return geometry;
+}
+
+function lanesOf(attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined) {
+  if (!attribute) throw new Error('expected an attribute, found none');
+  return Array.from({ length: attribute.count * attribute.itemSize }, (_, lane) =>
+    attribute.getComponent(Math.floor(lane / attribute.itemSize), lane % attribute.itemSize)
+  );
+}
+
+function expectLanes(ours: number[], godot: number[]) {
+  expect(ours).toHaveLength(godot.length);
+  ours.forEach((lane, index) => expect(lane).toBeCloseTo(godot[index]!, 4));
+}
+
+describe('a GLB surface without tangents', () => {
+  it("imports with the tangents Godot's import generates", async () => {
+    const geometry = await importedGeometry(QUAD);
+
+    expectLanes(lanesOf(geometry.getAttribute('tangent')), [1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1]);
+  });
+
+  it('imports none when the sidecar turns meshes/ensure_tangents off', async () => {
+    const geometry = await importedGeometry(QUAD, { ...NO_SIDECAR, ensuresTangents: false });
+
+    expect(geometry.getAttribute('tangent')).toBeUndefined();
+  });
+
+  it('imports none without UVs: the renderer makes up the tangent the import would', async () => {
+    const { uvs: _, ...withoutUvs } = QUAD;
+    const geometry = await importedGeometry(withoutUvs);
+
+    expect(geometry.getAttribute('tangent')).toBeUndefined();
+  });
+
+  it('gives each blend shape the tangents of its moved surface', async () => {
+    const geometry = await importedGeometry({
+      ...QUAD,
+      targets: [
+        { POSITION: [0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0], NORMAL: Array(4).fill([-0.5, 0, 0]).flat() },
+      ],
+    });
+    const base = lanesOf(geometry.getAttribute('tangent'));
+    const offsets = lanesOf(shapeTangentsOf(geometry)?.[0]);
+    const whole = offsets.map((offset, lane) => base[Math.floor(lane / 3) * 4 + (lane % 3)]! + offset);
+
+    // Godot 4.6.3's shape tangent of this surface: `importTangents.godot.json`, case quad-blend-shape.
+    expectLanes(whole, Array(4).fill([0.894423068, 0, 0.447221845]).flat());
+  });
+});
+
+describe('a GLB surface with tangents', () => {
+  it('keeps its own', async () => {
+    const tangents = Array(4).fill([0, 1, 0, -1]).flat();
+    const geometry = await importedGeometry({ ...QUAD, tangents });
+
+    expectLanes(lanesOf(geometry.getAttribute('tangent')), tangents);
+  });
+});

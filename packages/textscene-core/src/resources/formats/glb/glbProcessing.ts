@@ -120,6 +120,8 @@ export interface GlbLoadOptions {
   lightmapUv?: LightmapUvImport;
   /** How Godot imports each image. */
   imageImport: GltfImageImport;
+  /** The sidecar's `meshes/ensure_tangents`: generate the tangents a surface lacks. */
+  ensuresTangents: boolean;
 }
 
 /**
@@ -128,7 +130,7 @@ export interface GlbLoadOptions {
  */
 export async function createGLBMesh(
   data: ArrayBuffer,
-  { extensionRules = 'godot-importer', naming, lightmapUv, imageImport }: GlbLoadOptions
+  { extensionRules = 'godot-importer', naming, lightmapUv, imageImport, ensuresTangents }: GlbLoadOptions
 ): Promise<THREE.Object3D> {
   const GLTFLoader = await loadGLTFLoader();
   const loader = withExtensionRules(new GLTFLoader(inMemoryOnlyManager()), extensionRules)
@@ -138,6 +140,8 @@ export async function createGLBMesh(
   const gltf = await loader.parseAsync(data, '');
   const root = await godotSceneRoot(gltf);
   restoreImportedSampling(root);
+  // Lazily, as GLTFLoader is: mikktspace is about 6 KB gzipped.
+  if (ensuresTangents) (await import('./importTangents')).addImportTangents(root, gltf);
   const names = gltfImportNames(gltf.parser.json, naming);
   if (lightmapUv) await applyLightmapUv(gltf, root, lightmapUv, names.meshes);
   // GLTFLoader returns embedded clips on `gltf.animations`. The root's `.animations`

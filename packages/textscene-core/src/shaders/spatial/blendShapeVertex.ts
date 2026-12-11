@@ -21,10 +21,14 @@ export interface Blend {
   readonly shapes: ArrayValue;
   readonly vertexIndex: Node;
   readonly hasNormal: Node;
+  readonly hasTangent: Node;
 }
 
-/** How a template mixes a vertex's normal with its shapes' normals. */
-export type NormalBlend = (blend: Blend, normal: Vec3) => Vec3;
+/** How a template mixes a vertex's normal or tangent, `axis`, with its shapes' `shapeAxis`. */
+export type AxisBlend = (blend: Blend, axis: Vec3, shapeAxis: ShapeAxis) => Vec3;
+
+/** A shape's normal or tangent at the blended vertex. */
+export type ShapeAxis = (blend: Blend, shape: Node) => Vec3;
 
 /** The draw's blend shapes, read in the vertex stage: WebGL 2 has no compute. */
 export function blendOf(buffers: TemplateBuffers, vertexIndex: Node): Blend {
@@ -35,6 +39,7 @@ export function blendOf(buffers: TemplateBuffers, vertexIndex: Node): Blend {
     shapes: shapes.members.get('data') as ArrayValue,
     vertexIndex,
     hasNormal: memberOf(weights, 'has_normal').greaterThan(0.5) as unknown as Node,
+    hasTangent: memberOf(weights, 'has_tangent').greaterThan(0.5) as unknown as Node,
   };
 }
 
@@ -43,9 +48,9 @@ export function blendedVertex(blend: Blend, vertex: Vec3): Vec3 {
   return normalisedSum(blend, vertex, (shape) => shapeVertexAt(blend, shape));
 }
 
-/** `normal`, whose shapes the import holds whole (`skeleton.glsl:237-244`, `gltf_document.cpp:1834-1854`). */
-export const blendedNormal: NormalBlend = (blend, normal) =>
-  normalize(normalisedSum(blend, normal, (shape) => shapeNormalAt(blend, shape))) as unknown as Vec3;
+/** `normal` or `tangent`, whose shapes the import holds whole (`skeleton.glsl:237-245`, `gltf_document.cpp:1834-1899`). */
+export const blendedAxis: AxisBlend = (blend, axis, shapeAxis) =>
+  normalize(normalisedSum(blend, axis, (shape) => shapeAxis(blend, shape))) as unknown as Vec3;
 
 /** `(1.0 - blend_total) * base` plus each shape's value by its weight (`skeleton.glsl:215-243`). */
 function normalisedSum(blend: Blend, base: Vec3, shapeValue: (shape: Node) => Vec3): Vec3 {
@@ -78,15 +83,27 @@ function shapeVertexAt(blend: Blend, shape: Node): Vec3 {
   return (blend.shapes.element(shapeTexel(blend, shape, 0)) as unknown as Vec4).xyz as unknown as Vec3;
 }
 
-export function shapeNormalAt(blend: Blend, shape: Node): Vec3 {
+export const shapeNormalAt: ShapeAxis = (blend, shape) => {
   const texel = shapeTexel(blend, shape, memberOf(blend.weights, 'vertex_count'));
   return (blend.shapes.element(texel) as unknown as Vec4).xyz as unknown as Vec3;
-}
+};
+
+/** The tangent after the normal, as `base_normal++` steps (`skeleton.glsl:224-231`). */
+export const shapeTangentAt: ShapeAxis = (blend, shape) => {
+  const vertexCount = memberOf(blend.weights, 'vertex_count');
+  const normalTexels = vertexCount.mul(
+    float(1).add(memberOf(blend.weights, 'has_normal'))
+  ) as unknown as Float;
+  const texel = shapeTexel(blend, shape, normalTexels);
+  return (blend.shapes.element(texel) as unknown as Vec4).xyz as unknown as Vec3;
+};
 
 /** `base_offset` and `base_normal` at a stride of one texel each (`skeleton.glsl:219-222`). */
 function shapeTexel(blend: Blend, shape: Node, offset: Float | number): Node {
   const vertexCount = memberOf(blend.weights, 'vertex_count');
-  const texelsPerVertex = float(1).add(memberOf(blend.weights, 'has_normal'));
+  const texelsPerVertex = float(1)
+    .add(memberOf(blend.weights, 'has_normal'))
+    .add(memberOf(blend.weights, 'has_tangent'));
   const shapeStart = vertexCount.mul(texelsPerVertex).mul(float(shape as never));
   return int(shapeStart.add(offset).add(float(blend.vertexIndex as never))) as unknown as Node;
 }

@@ -2,7 +2,15 @@ import { select, vec4 } from 'three/tsl';
 import type { TemplateBuffers } from '../template/templateBuffers.js';
 import type { Vec3, Vec4 } from '../tslTypes.js';
 import { decodedAxisTangent, encodedAxisTangent } from './axisTangentLanes.js';
-import { blendOf, blendedNormal, blendedVertex, type Blend, type NormalBlend } from './blendShapeVertex.js';
+import {
+  blendOf,
+  blendedAxis,
+  blendedVertex,
+  shapeNormalAt,
+  shapeTangentAt,
+  type AxisBlend,
+  type Blend,
+} from './blendShapeVertex.js';
 import { skinOf, skinnedAxis, skinnedPoint, type Skin } from './skinnedVertex.js';
 
 /** What moves each vertex of a draw before its shader's vertex function. */
@@ -18,7 +26,7 @@ export function deformedInputs<V>(
   buffers: TemplateBuffers,
   inputs: ReadonlyMap<string, V>,
   { skinned, blendShapes }: VertexDeforms,
-  normalBlend: NormalBlend = blendedNormal
+  axisBlend: AxisBlend = blendedAxis
 ): ReadonlyMap<string, V> {
   if (!skinned && !blendShapes) return inputs;
   const blend = blendShapes ? blendOf(buffers, inputs.get('gl_VertexIndex') as never) : null;
@@ -35,7 +43,7 @@ export function deformedInputs<V>(
     const hasNormal = (blend ?? skin)!.hasNormal;
     deformed.set(
       'axis_tangent_attrib',
-      select(hasNormal as never, deformedLanes(lanes, blend && { blend, normalBlend }, skin), lanes) as never
+      select(hasNormal as never, deformedLanes(lanes, blend && { blend, axisBlend }, skin), lanes) as never
     );
   }
   return deformed;
@@ -46,17 +54,28 @@ function deformedPoint(point: Vec3, blend: Blend | null, skin: Skin | null): Vec
   return skin ? skinnedPoint(skin, blended) : blended;
 }
 
-/** The tangent keeps its lanes through a blend: three imports no shape tangents, so each is its base's. */
 function deformedLanes(
   lanes: Vec4,
-  blending: { blend: Blend; normalBlend: NormalBlend } | null,
+  blending: { blend: Blend; axisBlend: AxisBlend } | null,
   skin: Skin | null
 ): Vec4 {
   const decoded = decodedAxisTangent(lanes);
-  const normal = blending ? blending.normalBlend(blending.blend, decoded.normal) : decoded.normal;
+  const normal = blending
+    ? blending.axisBlend(blending.blend, decoded.normal, shapeNormalAt)
+    : decoded.normal;
+  const tangent = blending ? blendedTangent(blending, decoded.tangent) : decoded.tangent;
   return encodedAxisTangent({
     normal: skin ? skinnedAxis(skin, normal) : normal,
-    tangent: skin ? skinnedAxis(skin, decoded.tangent) : decoded.tangent,
+    tangent: skin ? skinnedAxis(skin, tangent) : tangent,
     binormalSign: decoded.binormalSign,
   });
+}
+
+/** A surface without tangents keeps the made-up one its normal gives: its shapes hold none. */
+function blendedTangent({ blend, axisBlend }: { blend: Blend; axisBlend: AxisBlend }, tangent: Vec3): Vec3 {
+  return select(
+    blend.hasTangent as never,
+    axisBlend(blend, tangent, shapeTangentAt),
+    tangent
+  ) as unknown as Vec3;
 }

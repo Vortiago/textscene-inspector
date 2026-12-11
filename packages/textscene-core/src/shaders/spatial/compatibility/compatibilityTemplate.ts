@@ -13,7 +13,7 @@ import type { SpatialTemplate } from '../spatialTemplate.js';
 import { basePassFogDefines, declareFogSpecialisations } from './compatibilityFog.js';
 import { INSTANCE_ROWS, instancedInputs } from './compatibilityInstances.js';
 import { BLEND_SHAPES } from '../blendShapeVertex.js';
-import { gles3BlendedNormal } from './compatibilityBlendShapes.js';
+import { gles3BlendedAxis } from './compatibilityBlendShapes.js';
 import { SCENE_GLES3_INSTANCING_DEFINES } from '../../../godot/rendering/rasterizerSceneGles3.js';
 import { declareRadianceMap, radianceMapDefines } from './compatibilityRadiance.js';
 import {
@@ -86,7 +86,7 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
     },
   },
   instancing: { defines: SCENE_GLES3_INSTANCING_DEFINES, inputs: instancedInputs },
-  normalBlend: gles3BlendedNormal,
+  axisBlend: gles3BlendedAxis,
   bindings: {
     write: writeCompatibilityBindings,
     specialise: specialiseCompatibility,

@@ -3,10 +3,11 @@ export const BLEND_SHAPE_WEIGHT_MEMBERS = [
   { name: 'blend_shape_count', type: 'float' },
   { name: 'vertex_count', type: 'float' },
   { name: 'has_normal', type: 'float' },
+  { name: 'has_tangent', type: 'float' },
   { name: 'data', type: 'float', isRuntimeSized: true },
 ] as const;
 
-/** `src_blend_shapes` (`skeleton.glsl:29-32`): each shape's vertices, then its normals, a texel each. */
+/** `src_blend_shapes` (`skeleton.glsl:29-32`): each shape's vertices, then its normals and tangents, a texel each. */
 export const BLEND_SHAPE_MEMBERS = [{ name: 'data', type: 'vec4', isRuntimeSized: true }] as const;
 
 /** A shape of a weight this small adds nothing (`skeleton.glsl:217`). */

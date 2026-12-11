@@ -256,6 +256,11 @@ export function importGltfNaming(parsed: ParsedImportFile | null): Omit<GltfNami
   };
 }
 
+/** The sidecar's `meshes/ensure_tangents`, on unless it says off (`resource_importer_scene.cpp:2524`). */
+export function importEnsuresTangents(parsed: ParsedImportFile | null): boolean {
+  return boolSlotValue(parsed?.params['meshes/ensure_tangents']) !== false;
+}
+
 /**
  * The sidecar's external-material remaps, from glTF material name to the `res://` `.tres`
  * that replaces it. Godot bakes them into the asset
