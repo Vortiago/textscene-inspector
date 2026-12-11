@@ -42,11 +42,7 @@ export function atlasTextureSize(
   return width === undefined || height === undefined ? null : { width, height };
 }
 
-/**
- * `tex` moved from a sheet of size `from` to one of size `to`, covering the same fraction of it.
- * A CanvasTexture's normal and specular maps are sampled at the diffuse uv (`canvas.glsl:654,679`),
- * so a map of another size is cut by the fraction the diffuse cell covers.
- */
+/** A map of another size is cut by the diffuse cell's fraction (`canvas.glsl:654,679`). */
 export function atlasTextureOnSheet(tex: AtlasTextureData, from: ImageSize, to: ImageSize): AtlasTextureData {
   if (from.width === to.width && from.height === to.height) return tex;
   const sx = to.width / from.width;

@@ -12,9 +12,10 @@
 
 import { useGlobalTexturesKey } from '../shaderGlobals/useGlobalTexturesKey';
 import { useShaderGlobals } from '../shaderGlobals/ShaderGlobalsScope';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { visibleInTree } from '../visibleInTree';
+import { useContextRestores } from '../hooks/useContextRestores';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { AuthoredSky, ShaderSkyProperties } from '../../resources/sky/types';
 import type { SkyLight } from '../../resources/sky/build';
@@ -345,20 +346,6 @@ function withTextures(
   textures: readonly THREE.Texture[]
 ): ReadonlySet<THREE.Texture> {
   return new Set([...drawn, ...textures]);
-}
-
-/**
- * Counts the contexts `gl` restores. A lost context loses every texture the bake drew, and the bake
- * keeps nothing on the CPU to upload again, so the sky bakes again on each.
- */
-function useContextRestores(gl: THREE.WebGLRenderer): number {
-  const [restores, setRestores] = useState(0);
-  useEffect(() => {
-    const restored = () => setRestores((count) => count + 1);
-    gl.domElement.addEventListener('webglcontextrestored', restored);
-    return () => gl.domElement.removeEventListener('webglcontextrestored', restored);
-  }, [gl]);
-  return restores;
 }
 
 /** The lights the sky draws, read every frame as Godot reads them in each render (`sky.cpp:1059-1143`). */

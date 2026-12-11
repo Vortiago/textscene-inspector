@@ -28,7 +28,7 @@ export function copyGodotFormat<T extends THREE.Texture>(target: T, source: THRE
   return format === undefined ? target : recordGodotFormat(target, format);
 }
 
-/** sRGB unless the recorded format has no sRGB view (`material_storage.cpp:1073`); none recorded reads sRGB. */
+/** sRGB unless the recorded format has no sRGB view (`material_storage.cpp:1073`). */
 export function sourceColorSpace(texture: THREE.Texture): THREE.ColorSpace {
   const format = recordedGodotFormat(texture);
   return format === undefined || formatHasSrgbView(format) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
