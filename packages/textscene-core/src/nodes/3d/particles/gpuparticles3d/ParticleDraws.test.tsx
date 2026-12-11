@@ -29,6 +29,16 @@ const TRAIL_MATERIAL: TscnInternalResource = {
   data: { use_particle_trails: 'true' },
 };
 const PLAIN_MATERIAL: TscnInternalResource = { id: 'Plain', type: 'StandardMaterial3D', data: {} };
+const TRAIL_THEN_PLAIN: TscnInternalResource = {
+  id: 'TrailThenPlain',
+  type: 'StandardMaterial3D',
+  data: { use_particle_trails: 'true', next_pass: 'SubResource("Plain")' },
+};
+const PLAIN_THEN_TRAIL: TscnInternalResource = {
+  id: 'PlainThenTrail',
+  type: 'StandardMaterial3D',
+  data: { next_pass: 'SubResource("Trailed")' },
+};
 const TRAIL_SHADER: TscnInternalResource = {
   id: 'TrailCode',
   type: 'Shader',
@@ -226,7 +236,17 @@ describe('<ParticleDraws> of a trail', () => {
     compiledMeshesOf(
       draws(
         { draw_pass_1: 'SubResource("Ribbon")', trail_enabled: 'true', ...properties },
-        [BOX, ribbon(material), TRAIL_MATERIAL, PLAIN_MATERIAL, TRAIL_SHADER, TRAIL_SHADER_MATERIAL, SKIN],
+        [
+          BOX,
+          ribbon(material),
+          TRAIL_MATERIAL,
+          PLAIN_MATERIAL,
+          TRAIL_SHADER,
+          TRAIL_SHADER_MATERIAL,
+          TRAIL_THEN_PLAIN,
+          PLAIN_THEN_TRAIL,
+          SKIN,
+        ],
         count
       )
     );
@@ -240,6 +260,16 @@ describe('<ParticleDraws> of a trail', () => {
   it('draws a ShaderMaterial with render_mode particle_trails once at each particle', async () => {
     const [trail] = await trailed(TRAIL_SHADER_MATERIAL);
     expect(instanceCountOf(trail!)).toBe(4);
+  });
+
+  it('draws a plain next_pass of a trail material once at each section', async () => {
+    const meshes = await trailed(TRAIL_THEN_PLAIN);
+    expect(meshes.map(instanceCountOf)).toEqual([4, 4 * (SECTIONS + 1)]);
+  });
+
+  it('draws a trail next_pass of a plain material once at each particle', async () => {
+    const meshes = await trailed(PLAIN_THEN_TRAIL);
+    expect(meshes.map(instanceCountOf)).toEqual([4 * (SECTIONS + 1), 4]);
   });
 
   it("hands that draw every section's row, which its vertex stage reads", async () => {

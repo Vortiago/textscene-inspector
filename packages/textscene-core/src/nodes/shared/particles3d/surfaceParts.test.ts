@@ -33,13 +33,27 @@ describe('surfaceParts', () => {
     ]);
   });
 
-  it('copies the attributes, so disposing a surface frees no buffer of the whole geometry', () => {
+  it("shares the whole geometry's attributes and index, which only its instanced draws upload", () => {
     const geometry = twoSurfaces();
+    geometry.setIndex([0, 1, 2, 3, 4, 5]);
 
     const [first] = surfaceParts({ geometry, materials: [FIRST, SECOND] });
 
-    expect(first!.geometry.getAttribute('position')).not.toBe(geometry.getAttribute('position'));
-    expect(first!.geometry.getAttribute('position').array).toEqual(geometry.getAttribute('position').array);
+    expect(first!.geometry.getAttribute('position')).toBe(geometry.getAttribute('position'));
+    expect(first!.geometry.index).toBe(geometry.index);
+  });
+
+  it("pairs each surface's material and index by the group's material slot", () => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.addGroup(0, 3, 1);
+    geometry.addGroup(3, 3, 0);
+
+    const parts = surfaceParts({ geometry, materials: [FIRST, SECOND], surfaceIndices: [4, 7] });
+
+    expect(parts.map((part) => [part.materials[0], part.surfaceIndices![0]])).toEqual([
+      [SECOND, 7],
+      [FIRST, 4],
+    ]);
   });
 
   it('numbers each surface by its group when the part names no surface indices', () => {

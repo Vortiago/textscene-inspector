@@ -4,6 +4,7 @@ import { copyInstances, readsCamera } from '../../../shared/gpuparticles/instanc
 import type { SettledGpuParticles } from '../../../shared/gpuparticles/settle';
 import { PARTICLE_DRAW_USER_DATA } from '../../../../r3f/particleCollisions/particleDraw';
 import { ParticleMesh } from '../../../shared/particles3d/ParticleMesh';
+import { particleRows } from '../../../../godot/scene/multiMesh.js';
 import { useCameraAxes } from '../../../shared/particles3d/useCameraAxes';
 import type { GPUParticles3DProperties } from './types';
 
@@ -13,6 +14,9 @@ interface ParticleDrawsProps {
   emissionTransform: Transform3D;
   bindPoses?: readonly Transform3D[];
 }
+
+/** A GPU emitter's rows with no trail: one step, with the particles bit (render_forward_clustered.cpp:4353-4361). */
+const PLAIN_ROWS = particleRows(1);
 
 /** The draw passes over the settled particles, as the copy stage orders and aligns them. */
 export function ParticleDraws({ properties, settled, emissionTransform, bindPoses }: ParticleDrawsProps) {
@@ -36,7 +40,7 @@ export function ParticleDraws({ properties, settled, emissionTransform, bindPose
   return (
     <group userData={PARTICLE_DRAW_USER_DATA}>
       {drawPasses.map((mesh, pass) => (
-        <ParticleMesh key={pass} mesh={mesh} buffer={buffer} sections={bindPoses?.length} />
+        <ParticleMesh key={pass} mesh={mesh} buffer={buffer} sections={bindPoses?.length} rows={PLAIN_ROWS} />
       ))}
     </group>
   );

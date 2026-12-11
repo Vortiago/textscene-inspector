@@ -11,33 +11,49 @@ import { colouredInstances } from '../../../r3f/surfacedMeshDrawer/colouredInsta
 import type { MeshInstances } from '../../../r3f/surfacedMeshDrawer/meshInstances';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from './particleBuffer';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
-import { particleRows } from '../../../godot/scene/multiMesh.js';
+import { particleRows, type MultiMeshFormat } from '../../../godot/scene/multiMesh.js';
 
 /** The particle count of `buffer`. */
 function particleCount(buffer: Float32Array): number {
   return buffer.length / PARTICLE_INSTANCE_FLOATS;
 }
 
-/** `buffer` as the instances the surfaced mesh drawer draws a mesh at, a row each. */
-export function particleInstances(buffer: Float32Array, trailSteps = 1): MeshInstances {
-  return instancesOf(buffer, buffer, trailSteps);
+/** `buffer` as the instances the surfaced mesh drawer draws a mesh at, a row each, in `format`. */
+export function particleInstances(buffer: Float32Array, format: MultiMeshFormat): MeshInstances {
+  return instancesOf(particleCount(buffer), () => buffer, buffer, format);
 }
 
-/** Once for each particle (`render_forward_clustered.cpp:597-599`): the vertex stage reads its sections. */
+/**
+ * A trail's sections: an instance each for a plain material, and one for each particle for a
+ * `particle_trails` material, whose vertex stage reads its sections (render_forward_clustered.cpp:597).
+ */
 export function trailInstances(buffer: Float32Array, trailSteps: number): MeshInstances {
-  return instancesOf(firstSections(buffer, trailSteps), buffer, trailSteps);
+  const format = particleRows(trailSteps);
+  const particles = particleCount(buffer) / trailSteps;
+  return {
+    ...particleInstances(buffer, format),
+    perParticle: instancesOf(particles, () => firstSections(buffer, trailSteps), buffer, format),
+  };
 }
 
-/** An instance for each row of `drawn`, whose draw reads every row of `buffer`. */
-function instancesOf(drawn: Float32Array, buffer: Float32Array, trailSteps: number): MeshInstances {
+/** `count` instances whose own attributes `drawnOf` holds, and whose draw reads every row of `buffer`. */
+function instancesOf(
+  count: number,
+  drawnOf: () => Float32Array,
+  buffer: Float32Array,
+  format: MultiMeshFormat
+): MeshInstances {
   return colouredInstances(
-    particleCount(drawn),
-    () => ({
-      matrices: particleMatrices(drawn),
-      colours: particleSlices(drawn, PARTICLE_COLOR_OFFSET, VEC4_FLOATS),
-      customs: particleSlices(drawn, PARTICLE_CUSTOM_OFFSET, VEC4_FLOATS),
-    }),
-    { format: particleRows(trailSteps), rows: () => buffer }
+    count,
+    () => {
+      const drawn = drawnOf();
+      return {
+        matrices: particleMatrices(drawn),
+        colours: particleSlices(drawn, PARTICLE_COLOR_OFFSET, VEC4_FLOATS),
+        customs: particleSlices(drawn, PARTICLE_CUSTOM_OFFSET, VEC4_FLOATS),
+      };
+    },
+    { format, rows: () => buffer }
   );
 }
 

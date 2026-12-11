@@ -1,6 +1,8 @@
-; The variable: subsurf_scatter_skin_mode. Two spheres scatter at strength 1, the left one in skin
-; mode, lit from the side by a sun, so the skin kernel's red reach shows beside the plain kernel's.
-; The left sphere also transmits, which the skin profile weights.
+; The variables: subsurf_scatter_skin_mode and the skin transmittance it weights. Two spheres scatter
+; at strength 1, the left one in skin mode and transmitting, lit from the side by a sun.
+; Tests: transpileSpatial.test.ts (skin transmittance, skin separate specular) and the shader
+; package e2e spatial-lit-sss-mode-skin scenes (depth, boost, colour, energy, light types).
+; No other golden draws skin mode, so no other golden can regress in it.
 [gd_scene format=3]
 
 [sub_resource type="Environment" id="Env_1"]

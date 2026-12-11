@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
 import { useMeshContent } from '../../../r3f/meshes/meshContent';
 import { SurfacedMeshDrawer, type MeshPart } from '../../../r3f/surfacedMeshDrawer/SurfacedMeshDrawer';
 import { useResourceResolution } from '../../../resources/useSubOrExtResource';
 import { particleInstances, trailInstances } from './particleInstances';
 import { surfaceParts } from './surfaceParts';
-import { ParticleTrailsReport } from '../../../r3f/spatialShader/particleTrailsReport';
+import type { MultiMeshFormat } from '../../../godot/scene/multiMesh.js';
 
 interface ParticleMeshProps {
   /** The raw `mesh` reference each particle draws, or undefined for none. */
@@ -14,10 +14,12 @@ interface ParticleMeshProps {
   buffer: Float32Array;
   /** The rows of each particle, set for a trail. */
   sections?: number;
+  /** The rows of a buffer with no trail: a GPU emitter's particle rows, or a CPU emitter's MultiMesh. */
+  rows: MultiMeshFormat;
 }
 
 /** The mesh at every particle. A node with no mesh, or one that is not loaded yet, draws none. */
-export function ParticleMesh({ mesh, buffer, sections }: ParticleMeshProps) {
+export function ParticleMesh({ mesh, buffer, sections, rows }: ParticleMeshProps) {
   const content = useMeshContent(useResourceResolution(mesh, useSceneResources()));
   if (content.kind !== 'surfaced') return null;
   if (sections !== undefined)
@@ -25,13 +27,13 @@ export function ParticleMesh({ mesh, buffer, sections }: ParticleMeshProps) {
   return (
     <>
       {content.mesh.parts.map((part, index) => (
-        <SectionInstances key={index} part={part} buffer={buffer} />
+        <PlainInstances key={index} part={part} buffer={buffer} rows={rows} />
       ))}
     </>
   );
 }
 
-/** Each surface on its own, as a trail material draws once a particle and any other once a section. */
+/** Each surface on its own, as each picks its instance count from its own material. */
 function TrailParts({
   parts,
   buffer,
@@ -57,21 +59,20 @@ function disposeSplitGeometries(surfaces: readonly MeshPart[], parts: readonly M
   for (const { geometry } of surfaces) if (!whole.has(geometry)) geometry.dispose();
 }
 
-/** A trail material draws once a particle, any other once a section (render_forward_clustered.cpp:597). */
 function TrailPart({ part, buffer, sections }: { part: MeshPart; buffer: Float32Array; sections: number }) {
-  const [usesParticleTrails, setUsesParticleTrails] = useState(false);
-  const instances = useMemo(
-    () => (usesParticleTrails ? trailInstances : particleInstances)(buffer, sections),
-    [usesParticleTrails, buffer, sections]
-  );
-  return (
-    <ParticleTrailsReport.Provider value={setUsesParticleTrails}>
-      <SurfacedMeshDrawer parts={[part]} instances={instances} />
-    </ParticleTrailsReport.Provider>
-  );
+  const instances = useMemo(() => trailInstances(buffer, sections), [buffer, sections]);
+  return <SurfacedMeshDrawer parts={[part]} instances={instances} />;
 }
 
-function SectionInstances({ part, buffer }: { part: MeshPart; buffer: Float32Array }) {
-  const instances = useMemo(() => particleInstances(buffer), [buffer]);
+function PlainInstances({
+  part,
+  buffer,
+  rows,
+}: {
+  part: MeshPart;
+  buffer: Float32Array;
+  rows: MultiMeshFormat;
+}) {
+  const instances = useMemo(() => particleInstances(buffer, rows), [buffer, rows]);
   return <SurfacedMeshDrawer parts={[part]} instances={instances} />;
 }
