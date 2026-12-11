@@ -36,6 +36,7 @@ import { drawnUserData } from '../instanceUniforms/drawnUserData';
 import { useInstanceUniformsOrNull } from '../visibilityRange/geometryInstance';
 import { MaterialPass, MaterialSurface } from '../instanceUniforms/materialOrder';
 import { OVERLAY_SURFACE } from '../../shaders/uniforms/materialOrder';
+import { blendAtParentWeights } from '../../shaders/spatial/blendShapeWords';
 
 /**
  * The element and bind props of a draw the base draws: `THREE.Points` for a points
@@ -95,7 +96,14 @@ function ChainDraw({
 } & ChainDrawBase) {
   const startingMaterial = useOneSurfaceStartingMaterial(surfaceCount);
   const instanceUniforms = useInstanceUniformsOrNull();
-  const drawRef = useExtraDrawRef();
+  const extraDrawRef = useExtraDrawRef();
+  const drawRef = useCallback(
+    (object: THREE.Object3D | null) => {
+      if (object && blendShapes) blendAtParentWeights(object);
+      return extraDrawRef(object);
+    },
+    [extraDrawRef, blendShapes]
+  );
   const { Drawn, skin } = drawnElementOf(primitive, skeleton);
   return (
     <Drawn

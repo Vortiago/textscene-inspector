@@ -80,6 +80,14 @@ describe('drawPoints', () => {
     }
   );
 
+  it("gives native points the host's live blend weights", () => {
+    const host = new THREE.Mesh(twoGroupQuad());
+    host.morphTargetInfluences = [0.5];
+    drawPoints(host, null, material, 'native', scene, () => true);
+    host.morphTargetInfluences[0] = 0.75;
+    expect((host.children[0] as THREE.Points).morphTargetInfluences).toEqual([0.75]);
+  });
+
   it("follows the host's shadows, layers and draw order after a live edit", () => {
     const host = new THREE.Mesh(twoGroupQuad());
     drawPoints(host, null, material, 'emulated', scene, () => true);

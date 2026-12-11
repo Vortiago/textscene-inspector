@@ -38,13 +38,19 @@ function shapeCountOf(host: THREE.Mesh): number {
   return Math.min(shapesOf(host.geometry)?.length ?? 0, host.morphTargetInfluences?.length ?? 0);
 }
 
-/** A point or next-pass draw is a child of its surface: three gives it weights of its own, all 0. */
+/** An emulated point draw is a child of its surface and holds no weights, so it blends at the surface's. */
 function shapedHostOf(draw: THREE.Object3D): THREE.Mesh {
   const parent = draw.parent as Partial<THREE.Mesh> | null;
-  if (!parent?.morphTargetInfluences) return draw as THREE.Mesh;
-  const own = draw as Partial<THREE.Mesh>;
-  const drawsParentSurface = !own.morphTargetInfluences || own.geometry === parent.geometry;
-  return (drawsParentSurface ? parent : draw) as THREE.Mesh;
+  const isPointDraw = !(draw as THREE.Mesh).morphTargetInfluences && parent?.morphTargetInfluences;
+  return (isPointDraw ? parent : draw) as THREE.Mesh;
+}
+
+/** A redraw of its parent's surface blends at the parent's weights: three gives it its own, all 0. */
+export function blendAtParentWeights(redraw: THREE.Object3D): void {
+  Object.defineProperty(redraw, 'morphTargetInfluences', {
+    get: () => (redraw.parent as Partial<THREE.Mesh> | null)?.morphTargetInfluences,
+    set: () => {},
+  });
 }
 
 /** Written only by `builtShapes`. Cleared when its geometry is disposed. */

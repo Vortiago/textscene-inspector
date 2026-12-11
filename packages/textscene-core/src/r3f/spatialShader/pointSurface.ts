@@ -11,6 +11,7 @@ import { SURFACE_DRAW_STATE, followSurfaceDrawState } from '../surfaceDrawState.
 import { observeSceneCamera } from '../sceneRenderCamera.js';
 import { surfaceWriteOf, withGodotSurface } from './godotSurfaceWrite.js';
 import { drawsInstances, setGeometryBoxBound } from '../bounds.js';
+import { blendAtParentWeights } from '../../shaders/spatial/blendShapeWords.js';
 
 type SurfaceHost = THREE.Object3D & { geometry: THREE.BufferGeometry };
 
@@ -53,6 +54,7 @@ function nativePoints(host: SurfaceHost, drawGroup: number | null, material: THR
     drawGroup === null ? material : groupMaterials(drawGroup, material)
   );
   Object.defineProperty(drawn, 'geometry', { get: () => host.geometry });
+  blendAtParentWeights(drawn);
   cullAtHostInstances(drawn, host);
   return drawn;
 }

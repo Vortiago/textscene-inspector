@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { blendShapeWeightWords, blendShapesOf } from './blendShapeWords';
+import { blendAtParentWeights, blendShapeWeightWords, blendShapesOf } from './blendShapeWords';
 
 /** Two vertices, with one shape that moves the second up by one as glTF's offsets. */
 function shapedGeometry({ withNormal = true, shapeNormal = true } = {}): THREE.BufferGeometry {
@@ -46,28 +46,24 @@ describe('blendShapeWeightWords', () => {
     expect(floatsOf(blendShapeWeightWords(points))).toEqual([1, 2, 1, 0.75]);
   });
 
-  it('reads the weights of the surface a native point draw shares, not its own zero weights', () => {
+  it('reads the weights of the surface a redraw covers, not its own zero weights', () => {
     const host = shapedMesh(0.75);
-    host.add(new THREE.Points(host.geometry));
-    expect(floatsOf(blendShapeWeightWords(host.children[0]!))).toEqual([1, 2, 1, 0.75]);
+    const redraw = new THREE.Points(host.geometry);
+    blendAtParentWeights(redraw);
+    host.add(redraw);
+    expect(floatsOf(blendShapeWeightWords(redraw))).toEqual([1, 2, 1, 0.75]);
   });
 
-  it('reads the weights of the surface a next-pass draw covers, not its own zero weights', () => {
+  it("keeps the weights of a child node that shares its parent's surface", () => {
     const host = shapedMesh(0.75);
-    host.add(new THREE.Mesh(host.geometry));
-    expect(floatsOf(blendShapeWeightWords(host.children[0]!))).toEqual([1, 2, 1, 0.75]);
+    host.add(shapedMesh(0.25, host.geometry));
+    expect(floatsOf(blendShapeWeightWords(host.children[0]!))).toEqual([1, 2, 1, 0.25]);
   });
 
   it('counts the shapes of a surface whose shapes move only normals', () => {
     const geometry = shapedGeometry();
     delete geometry.morphAttributes.position;
     expect(floatsOf(blendShapeWeightWords(shapedMesh(0.5, geometry)))[0]).toBe(1);
-  });
-
-  it('keeps the weights of a child that draws a shaped surface of its own', () => {
-    const host = shapedMesh(0.75);
-    host.add(shapedMesh(0.25));
-    expect(floatsOf(blendShapeWeightWords(host.children[0]!))).toEqual([1, 2, 1, 0.25]);
   });
 });
 
