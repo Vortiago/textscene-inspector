@@ -1,0 +1,36 @@
+[gd_scene format=3]
+
+; The one variable: TEXTURE_PIXEL_SIZE after a one-shot AnimatedTexture changes to a frame of another size
+; (canvasShaderDraw.test.ts). The shader writes the texel size as colour, so the second frame (32 by 96)
+; draws another colour than the first (64 by 64). No other golden draws a canvas_item shader over an
+; AnimatedTexture whose frames differ in size.
+
+[ext_resource type="GradientTexture2D" path="res://textures/animated-frame-red.tres" id="red"]
+[ext_resource type="GradientTexture2D" path="res://textures/animated-frame-green.tres" id="green"]
+
+[sub_resource type="AnimatedTexture" id="anim"]
+frames = 2
+one_shot = true
+frame_0/texture = ExtResource("red")
+frame_0/duration = 0.05
+frame_1/texture = ExtResource("green")
+frame_1/duration = 0.05
+
+[sub_resource type="Shader" id="pixel_size"]
+code = "shader_type canvas_item;
+
+void fragment() {
+	COLOR = vec4(TEXTURE_PIXEL_SIZE.x * 16.0, TEXTURE_PIXEL_SIZE.y * 32.0, 0.0, 1.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="material"]
+shader = SubResource("pixel_size")
+
+[node name="Root" type="Node2D"]
+
+[node name="Sprite" type="Sprite2D" parent="."]
+material = SubResource("material")
+position = Vector2(576, 324)
+scale = Vector2(3, 3)
+texture = SubResource("anim")

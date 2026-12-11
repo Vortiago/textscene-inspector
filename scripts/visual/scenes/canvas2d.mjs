@@ -58,6 +58,8 @@ export const CANVAS_2D_SCENES = [
   { name: 'canvas-shader-items', file: 'unit-canvas-shader-items.tscn' },
   { name: 'canvas-shader-clip', file: 'unit-canvas-shader-clip.tscn' },
   { name: 'canvas-shader-builtins', file: 'unit-canvas-shader-builtins.tscn' },
+  // The one variable: TEXTURE_PIXEL_SIZE follows an AnimatedTexture's frame size (renderer_canvas_render_rd.cpp:3006).
+  { name: 'canvas-shader-animated-texture-size', file: 'unit-canvas-shader-animated-texture-size.tscn' },
   // The stage counts the design size under a stretched window, as Godot's 2D reference does: 0 px over 2/255.
   {
     name: 'canvas-shader-stretch-stage',

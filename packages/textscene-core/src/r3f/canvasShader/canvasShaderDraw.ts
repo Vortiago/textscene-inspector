@@ -79,6 +79,8 @@ import type { BatchMemberDraw } from './batching/batchMember';
 import { joinBatches } from './batching/canvasBatching';
 import { truncate } from '@textscene/utils/truncate';
 import { CANVAS_INSTANCE_DATA_BYTES, CANVAS_DATA_INSTANCE_NAME } from '../../godot/rendering/canvasRenderer';
+import { hasChangingBacking } from '../../shaders/uniforms/changingBacking';
+import type { ImageSize } from '../../resources/formats/image/imagePixels';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
@@ -257,13 +259,25 @@ export function canvasShaderDraw(
   // Written by `setSource`, and bound again by `setLighting`: the lit stages read the light atlas too.
   let source: THREE.Texture | undefined;
   let isLit = false;
+  // Kept for a changing backing only: Godot reads the shown frame's texel size at each batch.
+  let boundWidth = 0;
+  let boundHeight = 0;
   const bindSource = () => {
     const lightAtlas = isLit ? decalAtlasTexture() : null;
     for (const variant of variants.values()) {
       const texture = variant.isUntextured ? undefined : source;
       variant.texelSize = variant.binding.bind(texture, bound.textureState, mapsOf(variant), lightAtlas);
     }
+    const image = source && hasChangingBacking(source) ? (source.image as ImageSize | null) : null;
+    boundWidth = image?.width ?? 0;
+    boundHeight = image?.height ?? 0;
     holdAnisotropy();
+  };
+  /** @perFrame */
+  const hasSourceResized = () => {
+    if (boundWidth === 0) return false;
+    const image = source!.image as ImageSize;
+    return image.width !== boundWidth || image.height !== boundHeight;
   };
   const world = mutableTransform2D();
   // Written by `setColors`, and read again by `setSource`: new rects or texel sizes need new records.
@@ -306,8 +320,11 @@ export function canvasShaderDraw(
       lightBits.flags === 0 ? NO_ITEM_LIGHTS : { flags: lightBits.flags, lights: [...lightBits.lights] };
     for (let index = 0; index < draws.length; index++) writeDrawLights(draws[index]!, writtenLights);
   };
+  // Written by `setCommands`: a resized source writes its rects again.
+  let shownCommands: readonly CanvasShaderCommand[] = layout;
   /** @perFrame */
   const setCommands = (commands: readonly CanvasShaderCommand[]) => {
+    shownCommands = commands;
     const runs = commandRuns(commands);
     for (let index = 0; index < runs.length; index++) batches[index]!.setRun(runs[index]!);
     writeColors();
@@ -342,6 +359,10 @@ export function canvasShaderDraw(
       instanceUniforms = uniforms;
     },
     writeRecords: () => {
+      if (hasSourceResized()) {
+        bindSource();
+        setCommands(shownCommands);
+      }
       writeLights();
       writeInstanceUniformsLocation();
       refreshWorld(object);
