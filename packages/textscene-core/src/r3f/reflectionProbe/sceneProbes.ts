@@ -210,6 +210,14 @@ export class SceneProbes {
   }
 
   /**
+   * Whether a probe the last `update` saw visible holds no capture.
+   * @perFrame
+   */
+  hasUncapturedProbe(): boolean {
+    return this.capturedProbes.length < this.visibleProbes.length;
+  }
+
+  /**
    * Every ALWAYS probe and one other, in reverse tree order (`renderer_scene_cull.cpp:3739`, `:531`).
    * @perFrame
    */

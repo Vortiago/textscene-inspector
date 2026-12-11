@@ -29,7 +29,7 @@ export function viewAnswers({ scene, store, ending, lookedThrough }: AnsweringVi
   return {
     get settled() {
       if (ending.aborted) return ended();
-      return store.whenSettled(ending, scene()).then((settled) => {
+      return store.whenSettled(ending, scene).then((settled) => {
         const camera = lookedThrough();
         if (camera !== null) assertLoadedCamera(scene(), camera);
         return settled;

@@ -73,6 +73,8 @@ export interface DrawnFrame {
   awaitedCamera: string | null;
   /** The frame drew before the scene answered whether it holds its own sun and sky. */
   isAwaitingYield: boolean;
+  /** A visible reflection probe has no capture yet, so the frame lacks its reflections. */
+  isAwaitingProbes: boolean;
   work: PendingSceneWork;
   facts: ViewSettled;
 }
@@ -97,8 +99,8 @@ export interface ViewStatusStore {
   /** An attached view that has not settled: no view at all waits on nothing. */
   isPending(): boolean;
   subscribe(listener: () => void): () => void;
-  /** Pending until a view, of `scene` when given, is attached and settled. Rejects once `signal` aborts. */
-  whenSettled(signal?: AbortSignal, scene?: LiveScene): Promise<ViewSettled>;
+  /** Pending until a view of `shown()`, read at each change, settles. Rejects once `signal` aborts. */
+  whenSettled(signal?: AbortSignal, shown?: () => LiveScene): Promise<ViewSettled>;
   /** Rejects before the view settles, and names the pending work. */
   captureImage(): Promise<RgbaImage>;
   isCapturePending(): boolean;
@@ -158,7 +160,8 @@ export function createViewStatusStore(): ViewStatusStore {
     showsDrawnState() &&
     !hasPendingWork(lastFrame!.work) &&
     lastFrame!.awaitedCamera === null &&
-    !lastFrame!.isAwaitingYield
+    !lastFrame!.isAwaitingYield &&
+    !lastFrame!.isAwaitingProbes
       ? lastFrame!.facts
       : null;
 
@@ -209,11 +212,13 @@ export function createViewStatusStore(): ViewStatusStore {
     if (lastFrame.awaitedCamera !== null)
       return `the view does not draw through "${lastFrame.awaitedCamera}" yet`;
     if (lastFrame.isAwaitingYield) return 'the scene has not answered whether it holds a sun and a sky';
+    if (lastFrame.isAwaitingProbes) return 'a reflection probe that has not captured yet';
     return 'a change to the scene that no frame has drawn';
   }
 
-  function whenSettled(signal?: AbortSignal, scene?: LiveScene): Promise<ViewSettled> {
-    const settledFor = () => (scene === undefined || live === scene ? settled() : null);
+  function whenSettled(signal?: AbortSignal, shown?: () => LiveScene): Promise<ViewSettled> {
+    // Read at each announcement, so a wait follows every scene switch after it.
+    const settledFor = () => (shown === undefined || live === shown() ? settled() : null);
     const now = settledFor();
     if (now) return Promise.resolve(now);
     if (signal?.aborted) return Promise.reject(signal.reason);

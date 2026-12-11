@@ -11,6 +11,8 @@ import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { projectBootSplash } from '../../parser/projectBootSplash.js';
 import { useViewStatusStore } from './ViewStatusContext.js';
 import { useAwaitedYield } from '../preview/usePreviewYield.js';
+import { useThree } from '@react-three/fiber';
+import { areProbesAwaitingCapture } from '../reflectionProbe/probesAwaitingCapture.js';
 import type { DrawnFrame, ViewSettled, ViewStatusStore } from './viewStatus.js';
 
 /** The revision the views last heard of, so a frame names what its components rendered. */
@@ -64,12 +66,14 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
   const revision = useNoticedRevision(scene);
   const isAttached = useAttachedView(scene);
   const awaitedYield = useAwaitedYield();
+  const gl = useThree((state) => state.gl);
   // One record per view, filled in place each frame: the status reads only the last one.
   const [frame] = useState<DrawnFrame>(() => ({
     revision: 0,
     isFullSize: false,
     awaitedCamera: null,
     isAwaitingYield: false,
+    isAwaitingProbes: false,
     work: { resources: 0, textures: 0, fonts: 0, modules: 0 },
     facts,
   }));
@@ -81,6 +85,7 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
     frame.isFullSize = isFullSize;
     frame.awaitedCamera = awaitedCamera;
     frame.isAwaitingYield = awaitedYield?.current ?? false;
+    frame.isAwaitingProbes = areProbesAwaitingCapture(gl);
     pendingSceneWork(work, frame.work);
     frame.facts = facts;
     store.frameDrawn(frame);

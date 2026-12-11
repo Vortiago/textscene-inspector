@@ -11,7 +11,15 @@ const FACTS: ViewSettled = { scriptedNodeCount: 2, hasCurrentCamera: true };
 const SPLASH = { ...projectBootSplash(null), image: 'res://splash.png' };
 
 function frameOf(revision: number, work: PendingSceneWork = NO_PENDING_WORK): DrawnFrame {
-  return { revision, isFullSize: true, awaitedCamera: null, isAwaitingYield: false, work, facts: FACTS };
+  return {
+    revision,
+    isFullSize: true,
+    awaitedCamera: null,
+    isAwaitingYield: false,
+    isAwaitingProbes: false,
+    work,
+    facts: FACTS,
+  };
 }
 
 /** A scene at `revision()` that never tells of a change. */
@@ -124,7 +132,7 @@ describe('the settled signal of a view', () => {
     drawFrame(status);
     const next = sceneAt(() => 1);
     let isSettled = false;
-    void status.whenSettled(undefined, next).then(() => (isSettled = true));
+    void status.whenSettled(undefined, () => next).then(() => (isSettled = true));
     await Promise.resolve();
     expect(isSettled).toBe(false);
   });
@@ -134,7 +142,21 @@ describe('the settled signal of a view', () => {
     const detachFirst = status.attach(sceneAt(() => 1))!;
     drawFrame(status);
     const next = sceneAt(() => 1);
-    const settled = status.whenSettled(undefined, next);
+    const settled = status.whenSettled(undefined, () => next);
+    detachFirst();
+    status.attach(next);
+    drawFrame(status);
+    await expect(settled).resolves.toEqual(FACTS);
+  });
+
+  it('follows a later switch: a wait from during the first scene resolves on the scene drawn now', async () => {
+    const status = createViewStatusStore();
+    const first = sceneAt(() => 1);
+    const next = sceneAt(() => 1);
+    let shown = first;
+    const detachFirst = status.attach(first)!;
+    const settled = status.whenSettled(undefined, () => shown);
+    shown = next;
     detachFirst();
     status.attach(next);
     drawFrame(status);
@@ -291,6 +313,14 @@ describe('the capture of a view', () => {
     status.frameDrawn({ ...frameOf(1), isAwaitingYield: true });
     await expect(status.captureImage()).rejects.toThrow(
       'expected a settled view, got the scene has not answered whether it holds a sun and a sky'
+    );
+  });
+
+  it('rejects on a frame drawn before a reflection probe has captured', async () => {
+    const status = attachedStatus();
+    status.frameDrawn({ ...frameOf(1), isAwaitingProbes: true });
+    await expect(status.captureImage()).rejects.toThrow(
+      'expected a settled view, got a reflection probe that has not captured yet'
     );
   });
 
