@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_TEXTURE_IMPORT,
+  decompressedTextureFormat,
   hasTranslucentTexel,
   holdsRedGreenOnly,
   RoughnessChannel,
@@ -125,5 +126,17 @@ describe('roughnessLimitOption', () => {
 
   it('reads a mode with no normal map as no limiter (edge case)', () => {
     expect([roughnessLimitOption(2, ''), roughnessLimitOption(2, undefined)]).toEqual([null, null]);
+  });
+});
+
+describe('decompressedTextureFormat', () => {
+  it.each([
+    ['RGTC RedGreen8', 'RedGreen'],
+    ['RedGreen', 'RedGreen'],
+    ['DXT1 RGB8', 'RGBA8'],
+    ['LumAlpha8', 'LumAlpha8'],
+    [undefined, 'RGBA8'],
+  ])('maps %s to the decoded image format', (stored, expected) => {
+    expect(decompressedTextureFormat(stored)).toBe(expected);
   });
 });
