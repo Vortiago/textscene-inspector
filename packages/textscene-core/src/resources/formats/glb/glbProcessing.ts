@@ -143,7 +143,7 @@ export async function createGLBMesh(
   restoreImportedSampling(root);
   // Lazily, as GLTFLoader is: mikktspace is about 6 KB gzipped.
   if (ensuresTangents) (await import('./importTangents')).addImportTangents(root, gltf);
-  await addTargetTangents(root, gltf);
+  await addTargetTangents(root, gltf, ensuresTangents);
   const names = gltfImportNames(gltf.parser.json, naming);
   if (lightmapUv) await applyLightmapUv(gltf, root, lightmapUv, names.meshes);
   // GLTFLoader returns embedded clips on `gltf.animations`. The root's `.animations`
