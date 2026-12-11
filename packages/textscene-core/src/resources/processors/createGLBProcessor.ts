@@ -23,6 +23,7 @@ import { matchGlbNode } from '../../r3f/internal/glb-scene-root/glbPathLookup';
 import {
   importClipOptions,
   importExternalMaterials,
+  importEnsuresTangents,
   importGltfNaming,
   importLightmapUnwrap,
   importNodeLayers,
@@ -256,6 +257,7 @@ export function createGLBProcessor(
         naming: { ...importGltfNaming(sidecar), fileName: fileBaseName(path) },
         lightmapUv: await readLightmapUv(path, sidecar, fileEventBus, dependencies),
         imageImport: importedImages(path, images, fileEventBus, dependencies),
+        ensuresTangents: importEnsuresTangents(sidecar),
       });
       applyImportSidecar(object, path, sidecar);
       applyImportedClips(object, sidecar);

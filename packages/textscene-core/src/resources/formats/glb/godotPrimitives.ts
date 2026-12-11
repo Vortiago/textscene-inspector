@@ -8,6 +8,7 @@
 import type * as THREE from 'three';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import {
+  GLTF_COMPONENT_FLOAT,
   GLTF_MODE_LINE_LOOP,
   GLTF_MODE_LINES,
   GLTF_MODE_TRIANGLE_FAN,
@@ -33,8 +34,36 @@ export function godotPrimitives(parser: GLTFParser): GLTFLoaderPlugin {
         if (kept.length < primitives.length) logRefused(json, mesh);
         json['primitives'] = kept.map((index) => primitives[index]!);
       }
+      for (const json of gltfObjects(parser.json['meshes']))
+        for (const primitive of gltfObjects(json['primitives']))
+          zeroMissingTargetOffsets(primitive, parser.json);
     },
   };
+}
+
+/** Godot keeps the base's values for an attribute a target lacks (`gltf_document.cpp:1803`), three not. */
+function zeroMissingTargetOffsets(primitive: GltfJsonObject, json: GltfJsonObject): void {
+  const targets = gltfObjects(primitive['targets']);
+  const position = (primitive['attributes'] as GltfJsonObject | undefined)?.['POSITION'];
+  const accessors = json['accessors'];
+  if (!targets.length || typeof position !== 'number' || !Array.isArray(accessors)) return;
+  const names = targets.some((target) => target['NORMAL'] !== undefined)
+    ? ['POSITION', 'NORMAL']
+    : ['POSITION'];
+  const missing = (name: string) => targets.filter((target) => target[name] === undefined);
+  if (!names.some((name) => missing(name).length)) return;
+  const count = gltfObjects(accessors)[position]?.['count'];
+  // An accessor without a bufferView reads as zeros (glTF 2.0, `accessor.bufferView`).
+  const zeros =
+    -1 +
+    accessors.push({
+      componentType: GLTF_COMPONENT_FLOAT,
+      count,
+      type: 'VEC3',
+      min: [0, 0, 0],
+      max: [0, 0, 0],
+    });
+  for (const name of names) for (const target of missing(name)) target[name] = zeros;
 }
 
 function logRefused(mesh: GltfJsonObject, index: number): void {

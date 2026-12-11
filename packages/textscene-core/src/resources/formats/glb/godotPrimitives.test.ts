@@ -4,6 +4,7 @@ import { createGLBMesh } from './glbProcessing';
 import { binChunk, glbOfChunks, jsonChunk } from './testing/triangleGlb';
 import { isMesh } from '../../../r3f/testing/threeNarrow';
 import { NO_SIDECAR } from './testing/noSidecar';
+import { surfaceGlb } from './testing/surfaceGlb.mjs';
 import { geometryPrimitive } from '../../meshes/godotSurface';
 
 const NAMING = { ...NO_SIDECAR, naming: { namingVersion: 2, importAsSkeletonBones: false, fileName: 'fan' } };
@@ -145,5 +146,37 @@ describe('godotPrimitives: points and lines', () => {
 
     expect((root as THREE.LineSegments).isLineSegments).toBe(true);
     expect(geometryPrimitive((root as THREE.LineSegments).geometry)).toBe('lines');
+  });
+});
+
+describe('godotPrimitives: blend shape targets', () => {
+  const TRIANGLE = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1] };
+  const MOVED = [0, 0, 1, 0, 0, 1, 0, 0, 1];
+
+  async function shapeOffsets(targets: { POSITION?: number[]; NORMAL?: number[] }[]) {
+    const [mesh] = await surfaces(surfaceGlb({ ...TRIANGLE, targets }));
+    const { position = [], normal = [] } = mesh!.geometry.morphAttributes;
+    return {
+      positions: position.map((shape) => Array.from(shape.array)),
+      normals: normal.map((shape) => Array.from(shape.array)),
+    };
+  }
+
+  it("keeps the base's normals for a target without NORMAL, as Godot does", async () => {
+    const { normals } = await shapeOffsets([{ POSITION: MOVED }, { NORMAL: MOVED }]);
+
+    expect(normals[0]).toEqual(Array(9).fill(0));
+  });
+
+  it("keeps the base's positions for a target without POSITION, as Godot does", async () => {
+    const { positions } = await shapeOffsets([{ NORMAL: MOVED }]);
+
+    expect(positions[0]).toEqual(Array(9).fill(0));
+  });
+
+  it('moves the base by a target that holds both (edge case)', async () => {
+    const { positions, normals } = await shapeOffsets([{ POSITION: MOVED, NORMAL: MOVED }]);
+
+    expect([positions[0], normals[0]]).toEqual([MOVED, MOVED]);
   });
 });

@@ -301,6 +301,22 @@ export const MATERIAL_SCENES = [
     select: 'GlbBlendShapeAnimated/Quad/AnimationPlayer',
     animationTime: 0.75,
   },
+  // The one variable: a `.glb` normal map on surfaces without TANGENT, whose tangents the import generates.
+  { name: 'glb-normal-map-no-tangents', file: 'unit-glb-normal-map-no-tangents.tscn' },
+  // The one variable: the same sheet's blend shape at weight 0.5, which blends each shape's own tangents.
+  {
+    name: 'glb-normal-map-shape-tangents',
+    file: 'unit-glb-normal-map-no-tangents.tscn',
+    select: 'GlbNormalMapNoTangents/Model/AnimationPlayer',
+    animationTime: 0.75,
+  },
+  // The one variable: a `.glb` sheet's TANGENT targets at weight 0.5, added to its own TANGENT.
+  {
+    name: 'glb-shape-target-tangents',
+    file: 'unit-glb-shape-target-tangents.tscn',
+    select: 'GlbShapeTargetTangents/Model/AnimationPlayer',
+    animationTime: 0.75,
+  },
   // An emission map drawn through the UV2 Godot's importer unwrapped into the `.glb`'s unwrap
   // cache, the only scene that samples UV2. Each face shows its own patch of the gradient bands.
   { name: 'glb-lightmap-uv2', file: 'unit-glb-lightmap-uv2.tscn' },

@@ -40,6 +40,9 @@ export const GLTF_MODE_LINES = 1;
 /** `LINE_LOOP`, whose vertices Godot reads as a line list. */
 export const GLTF_MODE_LINE_LOOP = 2;
 
+/** `FLOAT`, the component type of a glTF accessor of 32-bit floats. */
+export const GLTF_COMPONENT_FLOAT = 5126;
+
 /** `TRIANGLES`, the mode a glTF primitive without one has. */
 export const GLTF_MODE_TRIANGLES = 4;
 
@@ -48,6 +51,9 @@ export const GLTF_MODE_TRIANGLES = 4;
  * swaps each group of three (`:1486-1494`), or numbers the vertices so without indices (`:1700-1714`).
  */
 export const GLTF_MODE_TRIANGLE_FAN = 6;
+
+/** A glTF triangle's corners in Godot's clockwise front face (`gltf_document.cpp:1488-1493`, `:1700`). */
+export const GODOT_TRIANGLE_CORNER_ORDER = [0, 2, 1] as const;
 
 /**
  * The primitives of a glTF mesh, by index, that Godot's importer keeps as surfaces. The first
@@ -63,6 +69,11 @@ export function godotSurfacePrimitives(primitives: readonly GltfJsonObject[]): n
 export function targetCount(primitive: GltfJsonObject | undefined): number {
   const targets = primitive?.['targets'];
   return Array.isArray(targets) ? targets.length : 0;
+}
+
+/** A primitive Godot reads as a triangle list as stored: a fan becomes one only after its indices swap. */
+export function isTriangleList(primitive: GltfJsonObject | undefined): boolean {
+  return (primitive?.['mode'] ?? GLTF_MODE_TRIANGLES) === GLTF_MODE_TRIANGLES;
 }
 
 /** The entries of a glTF array property: an entry that is not an object reads as empty, and a non-array as none. */
