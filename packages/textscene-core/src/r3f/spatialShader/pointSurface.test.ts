@@ -54,26 +54,31 @@ describe('drawPoints', () => {
     expect([...points!.geometry.getAttribute('vertex_id_attrib').array]).toEqual([0, 3, 2]);
   });
 
-  it('culls the emulated points of an instanced host against the bounds of every instance', () => {
-    const surface = new THREE.InstancedBufferGeometry().copy(twoGroupQuad() as THREE.InstancedBufferGeometry);
-    surface.instanceCount = 2;
-    const host = Object.assign(new THREE.Mesh(surface), {
-      boundingSphere: new THREE.Sphere(new THREE.Vector3(0, 0, -50), 1),
-    });
-    drawPoints(host, null, material, 'emulated', scene, () => true);
-    host.updateMatrixWorld();
-    const lookingAtFarInstance = new THREE.PerspectiveCamera(10);
-    lookingAtFarInstance.position.set(0, 0, -45);
-    lookingAtFarInstance.lookAt(0, 0, -50);
-    lookingAtFarInstance.updateMatrixWorld();
-    const frustum = new THREE.Frustum().setFromProjectionMatrix(
-      new THREE.Matrix4().multiplyMatrices(
-        lookingAtFarInstance.projectionMatrix,
-        lookingAtFarInstance.matrixWorldInverse
-      )
-    );
-    expect(frustum.intersectsObject(host.children[0]!)).toBe(true);
-  });
+  it.each(['emulated', 'native'] as const)(
+    'culls the %s points of an instanced host against the bounds of every instance',
+    (pointDraw) => {
+      const surface = new THREE.InstancedBufferGeometry().copy(
+        twoGroupQuad() as THREE.InstancedBufferGeometry
+      );
+      surface.instanceCount = 2;
+      const host = Object.assign(new THREE.Mesh(surface), {
+        boundingSphere: new THREE.Sphere(new THREE.Vector3(0, 0, -50), 1),
+      });
+      drawPoints(host, null, material, pointDraw, scene, () => true);
+      host.updateMatrixWorld();
+      const lookingAtFarInstance = new THREE.PerspectiveCamera(10);
+      lookingAtFarInstance.position.set(0, 0, -45);
+      lookingAtFarInstance.lookAt(0, 0, -50);
+      lookingAtFarInstance.updateMatrixWorld();
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(
+        new THREE.Matrix4().multiplyMatrices(
+          lookingAtFarInstance.projectionMatrix,
+          lookingAtFarInstance.matrixWorldInverse
+        )
+      );
+      expect(frustum.intersectsObject(host.children[0]!)).toBe(true);
+    }
+  );
 
   it("follows the host's shadows, layers and draw order after a live edit", () => {
     const host = new THREE.Mesh(twoGroupQuad());

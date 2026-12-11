@@ -41,11 +41,13 @@ function shapeCountOf(host: THREE.Mesh): number {
   );
 }
 
-/** A point draw is a child of the surface it draws, so it blends with the surface's weights. */
+/** A point or next-pass draw is a child of its surface: three gives it weights of its own, all 0. */
 function shapedHostOf(draw: THREE.Object3D): THREE.Mesh {
   const parent = draw.parent as Partial<THREE.Mesh> | null;
-  const isPointDraw = !(draw as THREE.Mesh).morphTargetInfluences && parent?.morphTargetInfluences;
-  return (isPointDraw ? parent : draw) as THREE.Mesh;
+  if (!parent?.morphTargetInfluences) return draw as THREE.Mesh;
+  const own = draw as Partial<THREE.Mesh>;
+  const drawsParentSurface = !own.morphTargetInfluences || own.geometry === parent.geometry;
+  return (drawsParentSurface ? parent : draw) as THREE.Mesh;
 }
 
 /** Written only by `builtShapes`. Cleared when its geometry is disposed. */

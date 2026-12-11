@@ -103,6 +103,7 @@ export function InstancePasses(props: InstancePassesProps) {
         surfaceIndices={surfaceIndices}
         primitive={primitive}
         skeleton={skeleton}
+        blendShapes={blendShapes}
         godotLayers={layers}
         shadow={shadow}
         overlay={overlay}

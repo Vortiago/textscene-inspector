@@ -53,6 +53,7 @@ function nativePoints(host: SurfaceHost, drawGroup: number | null, material: THR
     drawGroup === null ? material : groupMaterials(drawGroup, material)
   );
   Object.defineProperty(drawn, 'geometry', { get: () => host.geometry });
+  cullAtHostInstances(drawn, host);
   return drawn;
 }
 
@@ -73,7 +74,7 @@ function emulated(host: SurfaceHost, drawGroup: number | null, material: THREE.M
 }
 
 /** three culls by an object's own sphere before its geometry's (r187 `Frustum.intersectsObject`). */
-function cullAtHostInstances(drawn: THREE.Mesh, host: SurfaceHost): void {
+function cullAtHostInstances(drawn: THREE.Object3D, host: SurfaceHost): void {
   const instanced = host as Partial<THREE.InstancedMesh>;
   Object.defineProperty(drawn, 'boundingSphere', { get: () => instanced.boundingSphere ?? undefined });
 }

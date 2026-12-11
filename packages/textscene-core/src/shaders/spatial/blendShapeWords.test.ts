@@ -45,6 +45,24 @@ describe('blendShapeWeightWords', () => {
     host.add(points);
     expect(floatsOf(blendShapeWeightWords(points))).toEqual([1, 2, 1, 0.75]);
   });
+
+  it('reads the weights of the surface a native point draw shares, not its own zero weights', () => {
+    const host = shapedMesh(0.75);
+    host.add(new THREE.Points(host.geometry));
+    expect(floatsOf(blendShapeWeightWords(host.children[0]!))).toEqual([1, 2, 1, 0.75]);
+  });
+
+  it('reads the weights of the surface a next-pass draw covers, not its own zero weights', () => {
+    const host = shapedMesh(0.75);
+    host.add(new THREE.Mesh(host.geometry));
+    expect(floatsOf(blendShapeWeightWords(host.children[0]!))).toEqual([1, 2, 1, 0.75]);
+  });
+
+  it('keeps the weights of a child that draws a shaped surface of its own', () => {
+    const host = shapedMesh(0.75);
+    host.add(shapedMesh(0.25));
+    expect(floatsOf(blendShapeWeightWords(host.children[0]!))).toEqual([1, 2, 1, 0.25]);
+  });
 });
 
 describe('blendShapesOf', () => {
