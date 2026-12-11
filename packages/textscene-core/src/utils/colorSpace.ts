@@ -4,6 +4,7 @@
  * to linear and back in Godot's float steps, so that pair lands on the byte it left.
  */
 
+import { linearChannelToSRGBF32, sRGBChannelToLinearF32 } from '../godot/math/colorTransfer';
 import type { Rgba } from '../godot/math/math';
 
 /**
@@ -14,31 +15,6 @@ import type { Rgba } from '../godot/math/math';
 export function sRGBChannelToLinear(c: number): number {
   if (c < 0.04045) return c / 12.92;
   return Math.pow((c + 0.055) / 1.055, 2.4);
-}
-
-// Bound once: a colour picker converts each channel in several float steps per colour.
-const { fround } = Math;
-
-/**
- * {@link sRGBChannelToLinear} with the float rounding of each step that Godot's `float` maths
- * takes, for a result whose float noise Godot's own output shows.
- */
-function sRGBChannelToLinearF32(channel: number): number {
-  const c = fround(channel);
-  return c < fround(0.04045)
-    ? fround(c * fround(1 / 12.92))
-    : fround(Math.pow(fround((c + 0.055) * (1 / (1 + 0.055))), fround(2.4)));
-}
-
-/**
- * Godot's `Color::linear_to_srgb` (`core/math/color.h:199-204`) for one channel, unclamped and in
- * float steps: the inverse of {@link sRGBChannelToLinearF32}, so an HDR channel above 1 stays above 1.
- */
-function linearChannelToSRGBF32(channel: number): number {
-  const c = fround(channel);
-  return c < fround(0.0031308)
-    ? fround(fround(12.92) * c)
-    : fround((1 + 0.055) * fround(Math.pow(c, fround(1 / 2.4))) - 0.055);
 }
 
 /** `Color::srgb_to_linear` of a whole colour in float steps: {@link sRGBChannelToLinearF32} on r, g and b. Alpha stays. */

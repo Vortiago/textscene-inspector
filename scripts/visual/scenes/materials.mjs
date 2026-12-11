@@ -321,6 +321,8 @@ export const MATERIAL_SCENES = [
     select: 'GlbShapeTargetTangents/Model/AnimationPlayer',
     animationTime: 0.75,
   },
+  // The one variable: a glTF diffuse and specular-glossiness texture pair converted on import.
+  { name: 'glb-specular-glossiness', file: 'unit-glb-specular-glossiness.tscn' },
   // An emission map drawn through the UV2 Godot's importer unwrapped into the `.glb`'s unwrap
   // cache, the only scene that samples UV2. Each face shows its own patch of the gradient bands.
   { name: 'glb-lightmap-uv2', file: 'unit-glb-lightmap-uv2.tscn' },

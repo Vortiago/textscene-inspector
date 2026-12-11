@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+; One variable: the specular-glossiness conversion of an imported GLB material.
+; specularGlossiness.test.ts checks its factors and gltfSpecGloss.test.ts checks its two generated images.
+; No other golden draws a diffuse and specular-glossiness texture pair.
+
+[ext_resource type="PackedScene" path="res://meshes/specular-glossiness.glb" id="1_sphere"]
+
+[node name="SpecularGlossiness" type="Node3D"]
+
+[node name="Sphere" parent="." instance=ExtResource("1_sphere")]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 3, 0)

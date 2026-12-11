@@ -34,7 +34,7 @@ export function sourceColorSpace(texture: THREE.Texture): THREE.ColorSpace {
   return format === undefined || formatHasSrgbView(format) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
 }
 
-function recordedGodotFormat(texture: THREE.Texture): string | undefined {
+export function recordedGodotFormat(texture: THREE.Texture): string | undefined {
   const format: unknown = texture.userData[GODOT_FORMAT];
   return typeof format === 'string' ? format : undefined;
 }

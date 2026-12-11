@@ -62,3 +62,13 @@ interface SurfaceSlot {
   assign(replacement: THREE.Material): void;
   read(): THREE.Material | undefined;
 }
+
+/** @canonical The texture slots on an imported glTF surface material */
+export function forEachMaterialTexture(
+  material: THREE.Material,
+  visit: (texture: THREE.Texture, key: string) => void
+): void {
+  for (const [key, value] of Object.entries(material)) {
+    if ((value as THREE.Texture | null)?.isTexture === true) visit(value, key);
+  }
+}
