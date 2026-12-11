@@ -100,6 +100,17 @@ describe('the row of a light term', () => {
     expect(mountedRow(pointTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).toBeNull();
   });
 
+  it('builds the row again once an AnimatedTexture shows a frame of another size', () => {
+    const animated = { ridSize: { width: 8, height: 4 } };
+    const source = mountedRow({
+      ...pointTerm(),
+      animated: animated as unknown as PointLightTerm['animated'],
+    });
+    const first = source.listedRow(VIEW, null);
+    animated.ridSize = { width: 8, height: 12 };
+    expect(source.listedRow(VIEW, null)).not.toBe(first);
+  });
+
   it('lists no row for a point light whose texture lies wholly past the target', () => {
     expect(mountedRow(pointTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).toBeNull();
   });

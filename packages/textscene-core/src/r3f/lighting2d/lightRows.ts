@@ -29,6 +29,7 @@ import { visibleInTree } from '../visibleInTree.js';
 import type { DirectionalLightTerm, LightTerm, PointLightTerm } from './CanvasLight2D.js';
 import type { CanvasLightDeclaration } from './itemLightList.js';
 import type { Quad2 } from './shadowCasterEdges.js';
+import type { ImageSize } from '../../resources/formats/image/imageSize.js';
 
 /** What a canvas's template draws read of its lights. The pass owns it for the canvas's life. */
 export interface CanvasLightRows {
@@ -38,8 +39,8 @@ export interface CanvasLightRows {
   readonly shadows: TemplateShadows;
 }
 
-/** The values a row is built from, so an equal set reuses the row: 6 + 6 + 6 + 4 words. */
-const KEY_WORDS = 22;
+/** The values a row is built from, so an equal set reuses the row: 6 + 6 + 6 + 4 + 2 words. */
+const KEY_WORDS = 24;
 
 /** Written and read only inside `meetsClip`. */
 const clipScratch: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
@@ -187,17 +188,19 @@ class LightTermRow implements OwnedLightRow {
     this.key[19] = atlas?.y ?? 0;
     this.key[20] = atlas?.width ?? 0;
     this.key[21] = atlas?.height ?? 0;
+    const size = term.kind === 'point' ? cookieSizeOf(term) : null;
+    this.key[22] = size?.width ?? 0;
+    this.key[23] = size?.height ?? 0;
   }
 
   private pointRow(term: PointLightTerm, values: Light2DValues, view: CanvasLightView): CanvasLightRow {
-    const image = term.cookie.image as { width?: number; height?: number } | null | undefined;
     const rect = decalAtlasRect(term.cookie);
     return pointLightRow({
       ...values,
       global: { ...this.global },
       onScreen: { ...this.onScreen },
       canvasTransform: view.canvasTransform,
-      textureSize: { width: image?.width ?? 1, height: image?.height ?? 1 },
+      textureSize: cookieSizeOf(term),
       textureScale: term.textureScale,
       textureOffset: term.offset,
       atlasRect: rect ? { x: rect.x, y: rect.y, w: rect.width, h: rect.height } : ZERO_RECT,
@@ -228,13 +231,11 @@ function parallelogramBoundsInto(out: Rect2, { a, b, c, d, tx, ty }: Transform2D
 }
 
 /** `Rect2(-tsize / 2 + texture_offset, tsize)` as the transform of the unit square onto it (`:452-476`). */
-function textureRectInto(
-  out: MutableTransform2D,
-  { cookie, textureScale, offset }: PointLightTerm
-): MutableTransform2D {
-  const image = cookie.image as { width?: number; height?: number } | null | undefined;
-  const width = (image?.width ?? 1) * textureScale;
-  const height = (image?.height ?? 1) * textureScale;
+function textureRectInto(out: MutableTransform2D, term: PointLightTerm): MutableTransform2D {
+  const { textureScale, offset } = term;
+  const size = cookieSizeOf(term);
+  const width = size.width * textureScale;
+  const height = size.height * textureScale;
   out.a = width;
   out.b = 0;
   out.c = 0;
@@ -242,6 +243,16 @@ function textureRectInto(
   out.tx = -width / 2 + offset.x;
   out.ty = -height / 2 + offset.y;
   return out;
+}
+
+/**
+ * An AnimatedTexture's shown frame, while the atlas keeps the pixels it copied (`renderer_viewport.cpp:454`).
+ * @perFrame
+ */
+function cookieSizeOf({ cookie, animated }: PointLightTerm): ImageSize {
+  if (animated) return animated.ridSize;
+  const image = cookie.image as Partial<ImageSize> | null | undefined;
+  return { width: image?.width ?? 1, height: image?.height ?? 1 };
 }
 
 function writeTransform(key: Float64Array, at: number, { a, b, c, d, tx, ty }: Transform2DColumns): void {

@@ -185,9 +185,14 @@ export class AnimatedTexturePlayer {
     };
   }
 
+  /** The size of the RID shown now, which a reader of the frozen atlas copy still takes. */
+  get ridSize(): ImageSize {
+    return imageSize(this.shown.image) ?? { width: 1, height: 1 };
+  }
+
   onRidSize(read: (size: ImageSize) => void): () => void {
     this.ridSizeReaders.add(read);
-    read(imageSize(this.shown.image) ?? { width: 1, height: 1 });
+    read(this.ridSize);
     return () => this.ridSizeReaders.delete(read);
   }
 
