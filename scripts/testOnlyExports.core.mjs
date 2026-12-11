@@ -48,6 +48,8 @@ export const KEPT_TEST_ONLY_EXPORTS = [
   'r3f/liveSceneTree.ts#rootScope',
   // A host's scene loads through the loader of its provider. Only a test hands a scene a loader it built.
   'r3f/sceneResourcePipeline.ts#adoptLoader',
+  // A GLB test tags a material it built with the import it stands for, with no glTF document.
+  'resources/formats/glb/importedMaterials.ts#tagImportedMaterial',
   // The builds and the cache are module state, so each test starts from the one reset that aborts
   // the builds in flight and clears the cache.
   'resources/textures/proceduralBuilds.ts#resetProceduralTextures',

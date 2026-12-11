@@ -21,6 +21,7 @@ describe('surfaceShaderOf', () => {
         parameters: { tint: '0.5' },
         textures: {},
       },
+      renderPriority: 0,
     });
 
     expect(shader.parametersWith({ map: texture }, new Map())).toEqual({ tint: real(0.5), map: texture });

@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { installedSlot, sharedTexture } from './sharedTexture.js';
+import { sharedSlot, sharedTexture } from './sharedTexture.js';
 
 class SharedDataTexture extends sharedTexture(THREE.DataTexture) {}
 
@@ -26,23 +26,14 @@ describe('sharedTexture', () => {
   });
 });
 
-describe('installedSlot', () => {
-  const UNIFORM = 'installedSlotTest';
-
-  afterEach(() => {
-    delete THREE.ShaderLib.standard.uniforms[UNIFORM];
-  });
-
+describe('sharedSlot', () => {
   it('makes a texture of the base class whose clone is itself', () => {
-    const slot = installedSlot(UNIFORM, THREE.DataArrayTexture);
+    const slot = sharedSlot(THREE.DataArrayTexture);
 
     expect([slot instanceof THREE.DataArrayTexture, slot.clone() === slot]).toEqual([true, true]);
   });
 
-  it('answers the slot installed under the name, as after a reload', () => {
-    const installed = new THREE.DataTexture();
-    THREE.ShaderLib.standard.uniforms[UNIFORM] = { value: installed };
-
-    expect(installedSlot(UNIFORM, THREE.DataTexture)).toBe(installed);
+  it('makes a new texture at each call', () => {
+    expect(sharedSlot(THREE.DataTexture)).not.toBe(sharedSlot(THREE.DataTexture));
   });
 });

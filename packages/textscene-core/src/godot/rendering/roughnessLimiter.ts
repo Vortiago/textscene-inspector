@@ -5,9 +5,9 @@
  */
 
 /** `rendering/anti_aliasing/screen_space_roughness_limiter/amount`. */
-export const ROUGHNESS_LIMITER_AMOUNT = 0.25;
+const ROUGHNESS_LIMITER_AMOUNT = 0.25;
 /** `rendering/anti_aliasing/screen_space_roughness_limiter/limit`. */
-export const ROUGHNESS_LIMITER_LIMIT = 0.18;
+const ROUGHNESS_LIMITER_LIMIT = 0.18;
 
 /** The project's screen-space roughness limiter, which the opaque pass's scene data carries. */
 export interface RoughnessLimiter {

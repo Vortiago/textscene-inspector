@@ -3,8 +3,8 @@
  * tile's materials to the surfaced mesh drawer, which draws the link at the same cells.
  */
 import { describe, expect, it } from 'vitest';
-import { drawnMaterials, renderInstancedTiles } from './testing/gridMapCorpus';
-import { nextPassRenderOrder } from '../../../r3f/materials/passOrder';
+import { albedoHex } from '../testing/surfaceUniforms';
+import { cellMatrices, drawnMaterials, renderInstancedTiles } from './testing/gridMapCorpus';
 
 const LINKED_TILE = {
   subResources: '[sub_resource type="StandardMaterial3D" id="Link"]\nalbedo_color = Color(0, 0, 1, 1)\n\n',
@@ -17,11 +17,11 @@ describe('<GridMap> tile material with a next_pass chain', () => {
 
     expect(batches).toHaveLength(2);
     const [own, link] = batches;
-    expect(drawnMaterials(own!).map((m) => m.color.getHex())).toEqual([0xff0000]);
-    expect(drawnMaterials(link!).map((m) => m.color.getHex())).toEqual([0x0000ff]);
+    expect(drawnMaterials(own!).map(albedoHex)).toEqual(['ff0000']);
+    expect(drawnMaterials(link!).map(albedoHex)).toEqual(['0000ff']);
     // The same tile geometry, the same cells, drawn after the surface's own batch.
     expect(link!.geometry).toBe(own!.geometry);
-    expect(link!.count).toBe(own!.count);
-    expect(link!.renderOrder).toBe(nextPassRenderOrder(1));
+    expect(cellMatrices(link!)).toEqual(cellMatrices(own!));
+    expect(link!.renderOrder).toBe(0);
   });
 });

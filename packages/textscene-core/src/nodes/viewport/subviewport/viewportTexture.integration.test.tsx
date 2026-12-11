@@ -4,42 +4,60 @@
  * the local scene root (`PROPERTY_USAGE_NODE_PATH_FROM_SCENE_ROOT`). Only a
  * whole-scene mount proves the two meet.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import * as THREE from 'three';
+import type * as THREE from 'three';
 
 import { NodeDispatcher } from '../../../r3f/NodeDispatcher';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { TscnParser } from '../../../parser/TscnParser';
 import { ViewportTextureProvider } from '../../../r3f/contexts/ViewportTextureContext';
 import { SceneStack } from '../../../r3f/testing/SceneStack';
+import { InWorld } from '../../../r3f/testing/InWorld';
+import { BoundNodeMaterial } from '../../../shaders/uniforms/boundMaterial';
+import { sampledTextures } from '../../3d/testing/translatedMaterial';
+import { mountedSlots, settleSlots } from '../../../r3f/canvasShader/slotProps.testkit';
 import { texture2DPlaceholder } from '../../../resources/textures/texture2DPlaceholder';
 
 import '../../../r3f/nodes/index';
 
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
+
 async function renderScene(source: string, workspace: '2d' | '3d' = '3d') {
   const parsed = new TscnParser().parse(source);
   const fake = createFakeResourceLoader();
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneStack workspace={workspace} loader={fake.loader} scene={parsed} source={source}>
       <ViewportTextureProvider>
-        <NodeDispatcher nodes={parsed.nodes} />
+        <InWorld>
+          <NodeDispatcher nodes={parsed.nodes} />
+        </InWorld>
       </ViewportTextureProvider>
     </SceneStack>
   );
+  await settleSlots();
+  return renderer;
 }
 
-/** Every material in the rendered tree, whatever depth it sits at. */
-function materials(renderer: Awaited<ReturnType<typeof renderScene>>): THREE.Material[] {
-  const found: THREE.Material[] = [];
-  renderer.scene
-    .findAll(() => true)
-    .forEach((node) => {
-      const material = (node.instance as THREE.Mesh).material;
-      if (material) found.push(...(Array.isArray(material) ? material : [material]));
-    });
-  return found;
+/** The textures the translated materials sample, once the translator has drawn them. */
+async function sampledMaps(renderer: Awaited<ReturnType<typeof renderScene>>): Promise<THREE.Texture[]> {
+  const materials = () =>
+    renderer.scene
+      .findAll(() => true)
+      .map((node) => (node.instance as THREE.Mesh).material)
+      .filter((material): material is BoundNodeMaterial => material instanceof BoundNodeMaterial);
+  await vi.waitFor(() => expect(materials().length).toBeGreaterThan(0), { timeout: 20_000 });
+  return materials().flatMap(sampledTextures);
 }
+
+/** The name of the copy of Godot's placeholder, which a ViewportTexture that is not set up samples. */
+const PLACEHOLDER_NAME = 'ViewportTexture placeholder';
+
+/** The textures the 2D canvas items of the rendered scene draw. */
+const drawnTextures = (): THREE.Texture[] =>
+  mountedSlots().flatMap((slot) => (slot.texture ? [slot.texture] : []));
 
 /** `scenes/fixtures/unit-sub-viewport-texture.tscn`, verbatim in shape. */
 const UNIT_FIXTURE = `[gd_scene format=3]
@@ -79,13 +97,10 @@ surface_material_override/0 = SubResource("StandardMaterial3D_1")
 `;
 
 describe('ViewportTexture end to end', () => {
-  it("the quad's albedo map is its own copy of the sub-viewport's published target", async () => {
+  it("the quad samples the sub-viewport's published target as its albedo map", async () => {
     const renderer = await renderScene(UNIT_FIXTURE);
-    const maps = materials(renderer)
-      .map((material) => (material as THREE.MeshStandardMaterial).map)
-      .filter((map): map is THREE.Texture => !!map);
-    expect(maps).toHaveLength(1);
-    expect(maps[0]!.name).toBe('SubViewport::target::copy');
+    const maps = await sampledMaps(renderer);
+    expect(maps.map((map) => map.name)).toContain('SubViewport::target');
   });
 
   /**
@@ -102,7 +117,7 @@ describe('ViewportTexture end to end', () => {
    * canvas, yet the Sprite2D still shows the target.
    */
   it('a Sprite2D in the 2D workspace shows the target of a 3D sub-viewport', async () => {
-    const renderer = await renderScene(
+    await renderScene(
       `[gd_scene format=3]
 
 [sub_resource type="ViewportTexture" id="ViewportTexture_1"]
@@ -127,9 +142,7 @@ texture = SubResource("ViewportTexture_1")
 `,
       '2d'
     );
-    const maps = materials(renderer)
-      .map((material) => (material as THREE.MeshBasicMaterial).map)
-      .filter((map): map is THREE.Texture => !!map);
+    const maps = drawnTextures();
     // A canvas item samples the plain view, which a 3D target serves as a copy of its bytes. The
     // sprite samples that view as it stands, so it reads the view itself.
     expect(maps.map((map) => map.name)).toContain('SubViewport::target::plain');
@@ -140,7 +153,7 @@ texture = SubResource("ViewportTexture_1")
    * size through the same `image` shape as a loaded image.
    */
   it('the sprite quad is sized to the sub-viewport target', async () => {
-    const renderer = await renderScene(
+    await renderScene(
       `[gd_scene format=3]
 
 [sub_resource type="ViewportTexture" id="ViewportTexture_1"]
@@ -161,14 +174,8 @@ texture = SubResource("ViewportTexture_1")
 `,
       '2d'
     );
-    const planes = renderer.scene
-      .findAll(() => true)
-      .map((node) => (node.instance as THREE.Mesh).geometry)
-      .filter(
-        (geometry): geometry is THREE.PlaneGeometry =>
-          (geometry as THREE.PlaneGeometry)?.type === 'PlaneGeometry'
-      );
-    expect(planes.some((p) => p.parameters.width === 300 && p.parameters.height === 200)).toBe(true);
+    const [command] = mountedSlots().flatMap((slot) => slot.commands);
+    expect(command?.kind === 'rect' && command.region.rect).toMatchObject({ w: 300, h: 200 });
   });
 
   /**
@@ -194,39 +201,36 @@ albedo_texture = SubResource("ViewportTexture_1")
 mesh = SubResource("QuadMesh_1")
 surface_material_override/0 = SubResource("StandardMaterial3D_1")
 `);
-    const maps = materials(renderer)
-      .map((material) => (material as THREE.MeshStandardMaterial).map)
-      .filter((map): map is THREE.Texture => !!map);
-    expect(maps).toHaveLength(0);
+    expect(await sampledNames(renderer)).not.toContain('SubViewport::target');
+    expect(await sampledNames(renderer)).not.toContain(PLACEHOLDER_NAME);
   });
 
   it("draws Godot's placeholder for a material a mesh holds that is not local to scene", async () => {
     const renderer = await renderScene(meshHeldMaterialScene('false'));
-    expect(mapImages(renderer)).toContain(texture2DPlaceholder().image);
+    expect(await sampledNames(renderer)).toContain(PLACEHOLDER_NAME);
   });
 
   /** Godot reports an unset ViewportTexture's size as 0 (`viewport.cpp:134-166`), so the sprite has no area. */
   it('draws no area for a SpriteFrames frame that is not local to scene', async () => {
-    const renderer = await renderScene(spriteFramesScene('false'), '2d');
-    const sprite = renderer.scene
-      .findAll((node) => node.type === 'Mesh')
-      .map((node) => node.instance as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>)
-      .find((mesh) => mesh.material.map?.image === texture2DPlaceholder().image);
-    expect(sprite?.geometry.parameters).toMatchObject({ width: 0, height: 0 });
+    await renderScene(spriteFramesScene('false'), '2d');
+    const [command] = mountedSlots().flatMap((slot) => slot.commands);
+
+    expect(drawnTextures().map((texture) => texture.image)).toContain(texture2DPlaceholder().image);
+    expect(command?.kind === 'rect' && command.region.rect).toMatchObject({ w: 0, h: 0 });
   });
 
   it('draws the viewport for a SpriteFrames frame that is local to scene', async () => {
-    const renderer = await renderScene(spriteFramesScene('true'), '2d');
-    const images = mapImages(renderer);
+    await renderScene(spriteFramesScene('true'), '2d');
+    const images = drawnTextures().map((texture) => texture.image);
     expect(images.length).toBeGreaterThan(0);
     expect(images).not.toContain(texture2DPlaceholder().image);
   });
 
   it('draws the viewport for a material a mesh holds that is local to scene', async () => {
     const renderer = await renderScene(meshHeldMaterialScene('true'));
-    const images = mapImages(renderer);
-    expect(images.length).toBeGreaterThan(0);
-    expect(images).not.toContain(texture2DPlaceholder().image);
+    const names = await sampledNames(renderer);
+    expect(names).toContain('SubViewport::target');
+    expect(names).not.toContain(PLACEHOLDER_NAME);
   });
 });
 
@@ -288,9 +292,7 @@ mesh = SubResource("QuadMesh_1")
 `;
 }
 
-/** The image behind each drawn map, a copy's included. */
-function mapImages(renderer: Awaited<ReturnType<typeof renderScene>>): unknown[] {
-  return materials(renderer)
-    .map((material) => (material as THREE.MeshStandardMaterial).map?.image)
-    .filter((image) => image !== undefined);
+/** The names of the textures a translated 3D material samples. */
+async function sampledNames(renderer: Awaited<ReturnType<typeof renderScene>>): Promise<string[]> {
+  return (await sampledMaps(renderer)).map((map) => map.name);
 }

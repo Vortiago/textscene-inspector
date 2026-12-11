@@ -177,7 +177,6 @@ export function CanvasItem2D({
                   shader={shader}
                   materialShader={materialShader}
                   hasMaterial={shader !== null || material !== null}
-                  fallback={pixels}
                 >
                   {(inForce, screenTexture) => (
                     <CanvasShaderSlot
@@ -186,7 +185,6 @@ export function CanvasItem2D({
                       finalModulate={tint.self}
                       firstOrder={0}
                       screenTexture={screenTexture}
-                      fallback={pixels}
                     />
                   )}
                 </ShaderInForce>

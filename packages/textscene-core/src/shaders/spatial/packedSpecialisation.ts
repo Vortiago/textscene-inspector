@@ -19,6 +19,9 @@ const PACKED_0 = 'pso_sc_packed_0';
 /** A pass flag in Godot, not a constant (`render_forward_clustered.cpp:436`). */
 export const COLOR_PASS_LIGHTMAP = 'color_pass_lightmap';
 
+/** A scene with no decals reads no decal atlas, as Godot's mobile `sc_decals` folds. */
+const DRAWS_DECALS = 'sc_draws_decals';
+
 /** As `_update_shader_quality_settings` folds them in (`render_forward_clustered.cpp:4968-4987`). */
 export interface ShaderQuality {
   /** A `rendering/textures/decals/filter` with mipmaps. */
@@ -50,7 +53,7 @@ export const PACKED_SPECIALISATION_DEFAULTS: ReadonlyMap<string, number> = new M
 /** What the packed constants read from a render. */
 export interface SpecialisedRender extends Pick<
   SpatialFrame,
-  'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects'
+  'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects' | 'volumetricFog' | 'holdsDecals'
 > {
   /** Whether a directional light of the render draws a soft shadow (`light_storage.cpp:680-686`). */
   readonly drawsDirectionalSoftShadows: boolean;
@@ -60,7 +63,14 @@ export interface SpecialisedRender extends Pick<
   readonly usesLightmap?: boolean;
   /** The lights the drawn instance pairs with (`render_forward_clustered.cpp:426-427`). */
   readonly pairedLights?: PairedLights;
+  /** Whether the render shows an area light (4.7.2 `render_forward_clustered.cpp:2185`). */
+  readonly drawsAreaLights?: boolean;
 }
+
+/** Every field of a render, so a surface that leaves one out fails to type-check, not to draw. */
+export type EverySpecialisedField = {
+  [Field in keyof Required<SpecialisedRender>]: SpecialisedRender[Field];
+};
 
 /** Whether a light an instance pairs with has a size or a projector (`renderer_scene_cull.cpp:198-211`). */
 export interface PairedLights {
@@ -85,5 +95,10 @@ export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
     uniform: COLOR_PASS_LIGHTMAP,
     godot: 'render_forward_clustered.cpp:435-436',
     value: ({ usesLightmap = false }) => usesLightmap,
+  },
+  {
+    uniform: DRAWS_DECALS,
+    godot: 'scene_forward_mobile_inc.glsl:203-209',
+    value: ({ holdsDecals = false }) => holdsDecals,
   },
 ];

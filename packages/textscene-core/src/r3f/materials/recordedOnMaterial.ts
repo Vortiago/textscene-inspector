@@ -9,7 +9,7 @@ import type * as THREE from 'three';
  * The value `material` records under `key`, or `fallback` for a material that records none.
  * @perFrame
  */
-export function recordedOn<T>(material: Pick<THREE.Material, 'userData'>, key: string, fallback: T): T {
+function recordedOn<T>(material: Pick<THREE.Material, 'userData'>, key: string, fallback: T): T {
   return (material.userData[key] as T | undefined) ?? fallback;
 }
 

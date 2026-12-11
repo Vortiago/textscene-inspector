@@ -20,7 +20,22 @@ import {
 } from '../../../r3f/contexts/AnimationTransportContext';
 import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { SceneStack } from '../../../r3f/testing/SceneStack';
+import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../godot/scene/canvasItem';
+import { mountedSlots, onlySlot } from '../../../r3f/canvasShader/slotProps.testkit';
 import type { TscnNode } from '../../../parser/types';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
+
+/** The rect the sprite's slot draws, which is the frame's size and its cell of the texture. */
+function drawnRegion() {
+  const [command] = onlySlot().commands;
+  if (command?.kind !== 'rect') throw new Error(`expected a rect command, got ${command?.kind}`);
+  return command.region;
+}
+
+const frameWidth = () => drawnRegion().rect.w;
 
 const heading = { type: 'node', attributes: { type: 'AnimatedSprite2D', name: 'A' } };
 const TEX = 'res://frame3.png';
@@ -38,10 +53,6 @@ function makeNode(raw: Record<string, string> = {}, children: TscnNode[] = []): 
     children,
     properties: parseAnimatedSprite2D(heading, raw),
   };
-}
-
-function srgbToLinear(c: number): number {
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
 async function render(rootNode: TscnNode) {
@@ -74,7 +85,7 @@ async function render(rootNode: TscnNode) {
 
 describe('AnimatedSprite2D render', () => {
   it('draws the current frame texture as a quad with the modulate tint applied', async () => {
-    const r = await render(
+    await render(
       makeNode({
         sprite_frames: 'SubResource("sf")',
         animation: '&"right"',
@@ -82,33 +93,29 @@ describe('AnimatedSprite2D render', () => {
         modulate: 'Color(0.5, 0.5, 0.5, 1)',
       })
     );
-    const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
-    const material = mesh.material as THREE.MeshBasicMaterial;
-    expect(material.map).toBeTruthy();
-    expect((mesh.geometry as THREE.PlaneGeometry).parameters.width).toBe(32);
-    expect(material.color.r).toBeCloseTo(srgbToLinear(0.5), 4);
+    expect(onlySlot().texture).toBeTruthy();
+    expect(frameWidth()).toBe(32);
+    expect(onlySlot().finalModulate).toEqual({ r: 0.5, g: 0.5, b: 0.5, a: 1 });
   });
 
   it('draws nothing when sprite_frames is unset (animated_sprite_2d.cpp:270)', async () => {
-    const r = await render(makeNode({}));
-    expect(r.scene.findAllByType('Mesh')).toHaveLength(0);
+    await render(makeNode({}));
+    expect(mountedSlots()).toHaveLength(0);
   });
 
   it('draws nothing when sprite_frames is null (animated_sprite_2d.cpp:270)', async () => {
-    const r = await render(makeNode({ sprite_frames: 'null' }));
-    expect(r.scene.findAllByType('Mesh')).toHaveLength(0);
+    await render(makeNode({ sprite_frames: 'null' }));
+    expect(mountedSlots()).toHaveLength(0);
   });
 
   it('draws nothing for a frame texture that fails to load (animated_sprite_2d.cpp:275)', async () => {
-    const r = await render(
-      makeNode({ sprite_frames: 'SubResource("sf")', animation: '&"right"', frame: '0' })
-    );
-    expect(r.scene.findAllByType('Mesh')).toHaveLength(0);
+    await render(makeNode({ sprite_frames: 'SubResource("sf")', animation: '&"right"', frame: '0' }));
+    expect(mountedSlots()).toHaveLength(0);
   });
 
   it('draws nothing when sprite_frames is set but does not resolve', async () => {
-    const r = await render(makeNode({ sprite_frames: 'SubResource("absent")' }));
-    expect(r.scene.findAllByType('Mesh')).toHaveLength(0);
+    await render(makeNode({ sprite_frames: 'SubResource("absent")' }));
+    expect(mountedSlots()).toHaveLength(0);
   });
 });
 
@@ -119,20 +126,14 @@ describe('AnimatedSprite2D texture sampler', () => {
     frame: '1',
   };
 
-  async function drawnMap(raw: Record<string, string>): Promise<THREE.Texture> {
-    const r = await render(makeNode({ ...FRAMED, ...raw }));
-    const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
-    return (mesh.material as THREE.MeshBasicMaterial).map!;
-  }
-
   it('samples nearest where texture_filter is Nearest', async () => {
-    const map = await drawnMap({ texture_filter: '1' });
-    expect([map.magFilter, map.minFilter]).toEqual([THREE.NearestFilter, THREE.NearestFilter]);
+    await render(makeNode({ ...FRAMED, texture_filter: '1' }));
+    expect(onlySlot().sampler.filter).toBe(CanvasItemTextureFilter.NEAREST);
   });
 
-  it('wraps with RepeatWrapping where texture_repeat is Enabled', async () => {
-    const map = await drawnMap({ texture_repeat: '2' });
-    expect([map.wrapS, map.wrapT]).toEqual([THREE.RepeatWrapping, THREE.RepeatWrapping]);
+  it('repeats where texture_repeat is Enabled', async () => {
+    await render(makeNode({ ...FRAMED, texture_repeat: '2' }));
+    expect(onlySlot().sampler.repeat).toBe(CanvasItemTextureRepeat.ENABLED);
   });
 });
 
@@ -188,10 +189,6 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     );
   }
 
-  function frameWidth(r: Awaited<ReturnType<typeof mount>>): number {
-    const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
-    return (mesh.geometry as THREE.PlaneGeometry).parameters.width;
-  }
   const settle = () => ReactThreeTestRenderer.act(async () => {});
   const select = (path: string | null) =>
     ReactThreeTestRenderer.act(async () => transport.setActivePath(path));
@@ -213,10 +210,10 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
   });
 
   it('shows the authored frame while stopped — does not autoplay on select', async () => {
-    const r = await mount('1'); // authored frame 1
-    expect(frameWidth(r)).toBe(64);
+    await mount('1'); // authored frame 1
+    expect(frameWidth()).toBe(64);
     await select(SPRITE_PATH);
-    expect(frameWidth(r)).toBe(64); // selecting alone keeps the static authored frame
+    expect(frameWidth()).toBe(64); // selecting alone keeps the static authored frame
   });
 
   it('advances the frame while playing', async () => {
@@ -225,7 +222,7 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     await ReactThreeTestRenderer.act(async () => transport.play());
     await r.advanceFrames(1, 0.3); // playhead 0.3s → frame 1
     await settle();
-    expect(frameWidth(r)).toBe(64);
+    expect(frameWidth()).toBe(64);
   });
 
   it('samples the seeked frame while paused', async () => {
@@ -236,7 +233,7 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     await ReactThreeTestRenderer.act(async () => transport.seek(0.3)); // into frame 1's window
     await r.advanceFrames(1, 0);
     await settle();
-    expect(frameWidth(r)).toBe(64);
+    expect(frameWidth()).toBe(64);
   });
 
   it('returns to the authored frame on stop', async () => {
@@ -245,10 +242,10 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     await ReactThreeTestRenderer.act(async () => transport.play());
     await r.advanceFrames(1, 0.3);
     await settle();
-    expect(frameWidth(r)).toBe(64); // playing → frame 1
+    expect(frameWidth()).toBe(64); // playing → frame 1
     await ReactThreeTestRenderer.act(async () => transport.stop());
     await settle();
-    expect(frameWidth(r)).toBe(32); // authored frame 0
+    expect(frameWidth()).toBe(32); // authored frame 0
   });
 
   it('stop rewinds the transport playhead to 0 (no stale flush overwrites the reset)', async () => {
@@ -273,7 +270,7 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     await ReactThreeTestRenderer.act(async () => transport.play());
     await r.advanceFrames(18, 1 / 60); // 0.3s accumulated in ~0ms of wall time
     await settle();
-    expect(frameWidth(r)).toBe(64); // frame 1: a throttle-frozen clock stays on frame 0 (32)
+    expect(frameWidth()).toBe(64); // frame 1: a throttle-frozen clock stays on frame 0 (32)
   });
 
   it('honours the #224 preview Speed multiplier', async () => {
@@ -283,7 +280,7 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     await ReactThreeTestRenderer.act(async () => transport.play());
     await r.advanceFrames(1, 0.15); // 0.15s × 2 = 0.3s → frame 1 (at 1x it'd still be frame 0)
     await settle();
-    expect(frameWidth(r)).toBe(64);
+    expect(frameWidth()).toBe(64);
   });
 
   it("honours the #224 Loop override: 'once' holds an authored-looping clip at its last frame", async () => {
@@ -295,7 +292,7 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     await settle();
     // 'auto' would wrap ((0.55 % 0.4) = 0.15s → frame 0). 'once' clamps to the
     // end and holds the last frame.
-    expect(frameWidth(r)).toBe(64);
+    expect(frameWidth()).toBe(64);
   });
 
   it('stops driving when another node is selected', async () => {
@@ -304,10 +301,10 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     await ReactThreeTestRenderer.act(async () => transport.play());
     await r.advanceFrames(1, 0.3);
     await settle();
-    expect(frameWidth(r)).toBe(64);
+    expect(frameWidth()).toBe(64);
     await select('Root/Other'); // deselect the sprite
     await settle();
-    expect(frameWidth(r)).toBe(32); // back to the authored frame
+    expect(frameWidth()).toBe(32); // back to the authored frame
   });
 });
 
@@ -359,15 +356,13 @@ describe('AnimatedSprite2D authored-frame reactivity', () => {
   it('reflects a changed authored frame on a reused fiber when not playing', async () => {
     const fake = makeFake();
     const r = await ReactThreeTestRenderer.create(tree(fake, '0'));
-    const width = () =>
-      ((r.scene.findByType('Mesh').instance as THREE.Mesh).geometry as THREE.PlaneGeometry).parameters.width;
-    expect(width()).toBe(32); // authored frame 0
+    expect(frameWidth()).toBe(32); // authored frame 0
 
     await ReactThreeTestRenderer.act(async () => {
       await r.update(tree(fake, '1')); // edit frame 0 → 1 on the same fiber
     });
     await ReactThreeTestRenderer.act(async () => {}); // settle the texture swap
-    expect(width()).toBe(64); // frame 1: reactive, not frozen at 0
+    expect(frameWidth()).toBe(64); // frame 1: reactive, not frozen at 0
   });
 });
 
@@ -378,12 +373,6 @@ function coordinateSheet(): THREE.DataTexture {
   const texture = new THREE.DataTexture(data, 64, 64);
   texture.flipY = true;
   return texture;
-}
-
-/** The sheet coordinates a quad's crop starts at, from its top-left texel. */
-function cropOrigin(mesh: THREE.Mesh): number[] {
-  const data = ((mesh.material as THREE.MeshBasicMaterial).map!.image as { data: Uint8Array }).data;
-  return [data[0]!, data[1]!];
 }
 
 describe('AnimatedSprite2D AtlasTexture frames (sprite-sheet packing)', () => {
@@ -432,28 +421,17 @@ describe('AnimatedSprite2D AtlasTexture frames (sprite-sheet packing)', () => {
   }
 
   it('draws the frame-0 cell at the cell size, sampling its own corner of the sheet', async () => {
-    const r = await render('0');
-    const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
-    const geom = mesh.geometry as THREE.PlaneGeometry;
-    expect(geom.parameters.width).toBe(16);
-    expect(geom.parameters.height).toBe(16);
-    expect(cropOrigin(mesh)).toEqual([0, 0]);
-
-    // The crop is the cell, so the quad samples all of it. A leftover UV window
-    // here would show a sixteenth of the cell.
-    const map = (mesh.material as THREE.MeshBasicMaterial).map!;
-    expect(map).toBeTruthy();
-    expect([map.repeat.x, map.repeat.y]).toEqual([1, 1]);
-    expect([map.offset.x, map.offset.y]).toEqual([0, 0]);
+    await render('0');
+    const { rect, source } = drawnRegion();
+    expect([rect.w, rect.h]).toEqual([16, 16]);
+    expect(source).toEqual({ x: 0, y: 0, w: 16, h: 16 });
   });
 
   it('sizes a differently-shaped cell (frame 1 = 16×32)', async () => {
-    const r = await render('1');
-    const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
-    const geom = mesh.geometry as THREE.PlaneGeometry;
-    expect(geom.parameters.width).toBe(16);
-    expect(geom.parameters.height).toBe(32);
-    expect(cropOrigin(mesh)).toEqual([16, 0]);
+    await render('1');
+    const { rect, source } = drawnRegion();
+    expect([rect.w, rect.h]).toEqual([16, 32]);
+    expect(source).toEqual({ x: 16, y: 0, w: 16, h: 32 });
   });
 });
 
@@ -520,16 +498,14 @@ animations = [{
   }
 
   it('renders a frame from the .tres, resolved against the file’s own ext ids', async () => {
-    const r = await render('&"idle"');
-    const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
-    expect((mesh.material as THREE.MeshBasicMaterial).map).toBeTruthy();
-    expect((mesh.geometry as THREE.PlaneGeometry).parameters.width).toBe(48); // idle.png
+    await render('&"idle"');
+    expect(onlySlot().texture).toBeTruthy();
+    expect(frameWidth()).toBe(48); // idle.png
   });
 
   it('selects another clip from the same .tres', async () => {
-    const r = await render('&"bump"');
-    const geom = (r.scene.findByType('Mesh').instance as THREE.Mesh).geometry as THREE.PlaneGeometry;
-    expect(geom.parameters.width).toBe(24); // bump.png
+    await render('&"bump"');
+    expect(frameWidth()).toBe(24); // bump.png
   });
 
   it('crops an AtlasTexture that lives in the .tres, against the FILE’s own pools', async () => {
@@ -568,7 +544,7 @@ animations = [{
         animation: '&"cell"',
       }),
     };
-    const r = await ReactThreeTestRenderer.create(
+    await ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider
           internalResources={[]}
@@ -579,10 +555,9 @@ animations = [{
       </ResourceLoaderProvider>
     );
 
-    const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
-    const geom = mesh.geometry as THREE.PlaneGeometry;
-    expect([geom.parameters.width, geom.parameters.height]).toEqual([20, 12]);
-    expect(cropOrigin(mesh)).toEqual([8, 40]);
+    const { rect, source } = drawnRegion();
+    expect([rect.w, rect.h]).toEqual([20, 12]);
+    expect(source).toEqual({ x: 8, y: 40, w: 20, h: 12 });
   });
 
   it('renders nothing (not the missing placeholder) while the .tres is still loading', async () => {
@@ -599,7 +574,7 @@ animations = [{
         animation: '&"walk"',
       }),
     };
-    const r = await ReactThreeTestRenderer.create(
+    await ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider
           internalResources={[]}
@@ -609,6 +584,6 @@ animations = [{
         </SceneResourcesProvider>
       </ResourceLoaderProvider>
     );
-    expect(r.scene.findAllByType('Mesh')).toHaveLength(0);
+    expect(mountedSlots()).toHaveLength(0);
   });
 });

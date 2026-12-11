@@ -54,6 +54,7 @@ describe('the status of a mounted view', () => {
       ],
       isSoftwareRendering: true,
       freelook: null,
+      loadMs: null,
     });
     view.dispose();
   });

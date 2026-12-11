@@ -9,12 +9,33 @@ import { variant } from '../../godot/variant/value/variant';
 import { perObject } from '@textscene/utils/perObject';
 import type { SlotState } from '../shaderTextures/shaderTextures';
 import { ALBEDO_TEXTURE_SIZE_PARAMETER } from '../../godot/scene/baseMaterial3D';
+import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/defaultMaterial';
 
 /** What a spatial surface draws through a shader: a ShaderMaterial, a BaseMaterial3D or Godot's default. */
 export type SurfaceShaderSource =
-  | { readonly shader: ShaderText }
+  | { readonly shader: ShaderText; readonly renderPriority: number }
   | { readonly baseMaterial: BaseMaterialProperties }
   | { readonly defaultMaterial: ShaderText };
+
+/** Godot's default material: its default shader, with no parameters. */
+export const GODOT_DEFAULT_SOURCE: SurfaceShaderSource = {
+  defaultMaterial: {
+    code: DEFAULT_MATERIAL_SHADER,
+    file: 'the default 3D material',
+    parameters: {},
+    textures: {},
+  },
+};
+
+/** What a surface draws for a texture that never draws: a lit magenta StandardMaterial3D. */
+export const MISSING_TEXTURE_SOURCE: SurfaceShaderSource = {
+  baseMaterial: {
+    materialClass: 'StandardMaterial3D',
+    address: null,
+    properties: { albedo_color: 'Color(1, 0, 1, 1)' },
+    resources: {},
+  },
+};
 
 /** What a fault names a shader Godot generates for: a BaseMaterial3D's class, or its default material. */
 type GeneratedFor = BaseMaterialProperties['materialClass'] | 'default material';

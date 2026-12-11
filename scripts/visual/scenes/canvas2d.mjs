@@ -81,22 +81,13 @@ export const CANVAS_2D_SCENES = [
   { name: 'canvas-shader-light-shadows', file: 'unit-canvas-shader-light-shadows.tscn' },
   // The variables: instance uniform values and defaults on batched sprites, a child and a Polygon2D.
   { name: 'canvas-shader-instance-uniforms', file: 'unit-canvas-shader-instance-uniforms.tscn' },
-  // Captured with the switch on, as only these two are.
   {
     name: 'canvas-item-translated-materials',
     file: 'unit-canvas-item-translated-materials.tscn',
-    canvasItem: 'translated',
   },
   {
     name: 'canvas-item-translated-instances',
     file: 'unit-canvas-item-translated-instances.tscn',
-    canvasItem: 'translated',
-  },
-  // The lit template: ADD then MIX per layer, a CanvasLayer's own light and CanvasModulate.
-  {
-    name: 'canvas-layer-light-order-translated',
-    file: 'unit-canvas-layer-light-order.tscn',
-    canvasItem: 'translated',
   },
   // The one variable: `texture_filter` on the Node2D parent. A Nearest parent keeps a magnified
   // Sprite2D's edge a hard step, and the project's Linear default blends it over one texel.
@@ -578,14 +569,8 @@ export const CANVAS_2D_SCENES = [
   // Sub, (200,450) rgb(53,45,30) Mul, both opaque. Mean 0.027/255 against it.
   { name: 'canvas-item-sub-mul-alpha', file: 'unit-canvas-item-sub-mul-alpha.tscn', mode: '2d' },
   // The variables: the modulate alpha cull and a light below a culled item. Godot 4.6.3 `--mode 2d`:
-  // 0 px over 2/255, mean 0.001/255 classic and 0.000/255 translated.
+  // 0 px over 2/255, mean 0.000/255.
   { name: 'canvas-item-modulate-alpha-cull', file: 'unit-canvas-item-modulate-alpha-cull.tscn', mode: '2d' },
-  {
-    name: 'canvas-item-modulate-alpha-cull-translated',
-    file: 'unit-canvas-item-modulate-alpha-cull.tscn',
-    mode: '2d',
-    canvasItem: 'translated',
-  },
   // A CanvasGroup composites its squares through one buffer. Godot 4.6.3 `--mode 2d`, red-only, overlap
   // and blue-only: the group at (125,125) rgb(166,38,38), (175,175) rgb(38,38,166), (225,225)
   // rgb(38,38,166); the plain Node2D at (475,175) rgb(83,19,147).

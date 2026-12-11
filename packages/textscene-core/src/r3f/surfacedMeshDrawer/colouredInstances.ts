@@ -6,10 +6,9 @@
  */
 
 import * as THREE from 'three';
-import type { InstanceArrays } from '../../resources/meshes/multimesh';
+import type { InstanceArrays, MultiMeshBuffer } from '../../resources/meshes/multimesh';
 import { VEC4_FLOATS } from '../../resources/meshes/multimesh/types';
 import { PARTICLE_COLOR_ATTRIBUTE } from '../materials/godotParticles';
-import { withParticleDraw } from '../materials/godotParticlesProgram';
 import { INSTANCE_CUSTOM_ATTRIBUTE, instanceMatrices, sharedInstances } from '../meshes/sharedInstances';
 import type { MeshInstances } from './meshInstances';
 
@@ -19,13 +18,17 @@ import type { MeshInstances } from './meshInstances';
  * particle program draws billboards that the matrices do not hold, and a MultiMesh keeps its
  * node's box as the cull.
  */
-export function colouredInstances(count: number, arraysOf: () => InstanceArrays): MeshInstances {
+export function colouredInstances(
+  count: number,
+  arraysOf: () => InstanceArrays,
+  multiMesh: MultiMeshBuffer
+): MeshInstances {
   return {
+    multiMesh,
     count,
     geometryOver: colouredGeometry,
     write: (geometry) => writeArrays(geometry, arraysOf()),
     boundsOver: unbounded,
-    particles: withParticleDraw,
   };
 }
 

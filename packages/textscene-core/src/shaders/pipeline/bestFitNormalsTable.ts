@@ -31,3 +31,23 @@ export function filledBestFitNormalsTable(
   }
   return bestFitNormalsTable.texture;
 }
+
+type TableFill = (renderer: THREE.WebGLRenderer, table: THREE.WebGLRenderTarget) => void;
+
+/** Written once, by the module of the compute pass, which loads with the translator. */
+let registeredFill: TableFill | null = null;
+
+/** Sets the fill `fillBestFitNormalsTable` draws, so a caller fills the table without importing the pass. */
+export function setBestFitNormalsFill(fill: TableFill): void {
+  registeredFill = fill;
+}
+
+/**
+ * Fills `renderer`'s table once; before the translator loads nothing reads it, so nothing fills.
+ * @perFrame
+ */
+export function fillBestFitNormalsTable(renderer: THREE.WebGLRenderer): void {
+  if (!registeredFill || filledBy.has(renderer)) return;
+  registeredFill(renderer, bestFitNormalsTable);
+  filledBy.add(renderer);
+}

@@ -5,17 +5,12 @@ import { git } from '../githooks/changes.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { changedPathsOf, isShaderOnly, isTranspilerPath, SHADER_BRANCH } from './shaderScope.mjs';
 
-const LANGUAGE = 'packages/textscene-core/src/shaders/language/';
-const SHADERS_ENTRY = 'packages/textscene-core/src/shaders/index.ts';
+const GUIDE = 'apps/textscene-three-godot-shaders/guide/README.md';
+const SHADERS = 'packages/textscene-core/src/shaders/';
 
 describe('isShaderOnly', () => {
   it('is true for a pull request into the port branch that changes only transpiler files', () => {
-    const paths = [
-      `${LANGUAGE}parse.ts`,
-      'apps/textscene-three-godot-shaders/guide/README.md',
-      'scripts/godot-probes/run.mjs',
-      'scripts/godot-shader-language/run.mjs',
-    ];
+    const paths = [GUIDE, 'scripts/godot-probes/run.mjs', 'scripts/godot-shader-language/run.mjs'];
     expect(isShaderOnly(paths, SHADER_BRANCH)).toBe(true);
   });
 
@@ -24,8 +19,15 @@ describe('isShaderOnly', () => {
   });
 
   it('is false when one file is outside the transpiler', () => {
-    expect(isShaderOnly([`${LANGUAGE}parse.ts`, SHADERS_ENTRY], SHADER_BRANCH)).toBe(false);
+    expect(isShaderOnly([GUIDE, 'packages/textscene-core/src/index.ts'], SHADER_BRANCH)).toBe(false);
   });
+
+  it.each(['language/parse.ts', 'spatial/spatialMaterial.ts', 'canvas/canvasMaterial.ts', 'index.ts'])(
+    'is false for a change to the previewer draw file shaders/%s',
+    (file) => {
+      expect(isShaderOnly([`${SHADERS}${file}`], SHADER_BRANCH)).toBe(false);
+    }
+  );
 
   it.each([
     '.github/workflows/ci.yml',
@@ -37,17 +39,17 @@ describe('isShaderOnly', () => {
     'vitest.shared.ts',
     'eslint.config.js',
   ])('is false when the pull request changes the shared input %s', (sharedInput) => {
-    expect(isShaderOnly([`${LANGUAGE}parse.ts`, sharedInput], SHADER_BRANCH)).toBe(false);
+    expect(isShaderOnly([GUIDE, sharedInput], SHADER_BRANCH)).toBe(false);
   });
 
   it("is false for the port branch's own pull request into main", () => {
-    expect(isShaderOnly([`${LANGUAGE}parse.ts`], 'main')).toBe(false);
+    expect(isShaderOnly([GUIDE], 'main')).toBe(false);
   });
 
   it.each(['feature/other', 'feature/shader-translator-old', ''])(
     'is false for a pull request into the base %j',
     (baseRef) => {
-      expect(isShaderOnly([`${LANGUAGE}parse.ts`], baseRef)).toBe(false);
+      expect(isShaderOnly([GUIDE], baseRef)).toBe(false);
     }
   );
 
@@ -66,8 +68,8 @@ describe('isTranspilerPath', () => {
 
 describe('changedPathsOf', () => {
   it('reads one path per line of the diff', () => {
-    expect(changedPathsOf(`${LANGUAGE}parse.ts\nscripts/godot-probes/run.mjs\n`)).toEqual([
-      `${LANGUAGE}parse.ts`,
+    expect(changedPathsOf(`${GUIDE}\nscripts/godot-probes/run.mjs\n`)).toEqual([
+      GUIDE,
       'scripts/godot-probes/run.mjs',
     ]);
   });
@@ -88,17 +90,14 @@ function relativeImports(file) {
 }
 
 describe('the transpiler is outside every other job', () => {
-  // An import of the transpiler or of its module entry would let a skipped job miss a change.
-  it('no file outside the transpiler imports it or the module entry that re-exports it', () => {
+  // An import of a transpiler file would let a skipped job miss a change.
+  it('no file outside the transpiler imports one of its files', () => {
     const sources = git('-C', REPO_ROOT, 'ls-files', 'packages', 'apps', 'scripts')
       .split('\n')
-      .filter((file) => /\.(?:ts|tsx|mjs|js)$/.test(file) && !file.includes('/dist/'))
-      .filter((file) => !isTranspilerPath(file) && file !== SHADERS_ENTRY);
-    const importers = sources.filter((file) =>
-      relativeImports(file).some(
-        (target) => target.startsWith(LANGUAGE) || target === SHADERS_ENTRY.replace(/\.ts$/, '')
-      )
-    );
-    expect(importers.filter((file) => !/\.test\.(?:ts|mjs)$/.test(file))).toEqual([]);
+      .filter((file) => /\.(?:ts|tsx|mjs|js)$/.test(file) && !file.includes('/dist/'));
+    const importers = sources
+      .filter((file) => !isTranspilerPath(file) && !/\.test\.(?:ts|tsx|mjs)$/.test(file))
+      .filter((file) => relativeImports(file).some((target) => isTranspilerPath(target)));
+    expect(importers).toEqual([]);
   });
 });

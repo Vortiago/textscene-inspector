@@ -12,7 +12,6 @@ import {
   type DirectionalShadowDeclaration,
 } from '../../shaders/shadows/directional/declaration.js';
 import { declaredLightOf, isSplitSun } from '../../shaders/shadows/directional/splitSun.js';
-import { slottedLights } from '../lightSlots.js';
 
 /**
  * The declaration of the light a slotted directional light or sun shades for.
@@ -23,28 +22,9 @@ function declarationOf(light: THREE.Light): DirectionalShadowDeclaration | null 
   return declared ? readDirectionalShadowDeclaration(declared) : null;
 }
 
-/**
- * Whether any directional light among `lights` turns Godot's directional soft shadows on, drawn or
- * not, so every lit program compiles the search (`../shadowFilter/softShadowSearch.ts`). The camera
- * plays no part, so two cameras of one scene compile one program.
- * @perFrame
- */
-export function searchesDirectionalBlockers(lights: readonly SceneLight[]): boolean {
-  for (let index = 0; index < lights.length; index++) {
-    if (drawsSoftShadow(lights[index]!.light)) return true;
-  }
-  return false;
-}
-
 /** @perFrame */
 function drawsSoftShadow(light: THREE.Light): boolean {
   return declarationOf(light)?.drawsSoftShadow === true;
-}
-
-/** @perFrame */
-function anyDrawsSoftShadow(lights: readonly THREE.Light[]): boolean {
-  for (let index = 0; index < lights.length; index++) if (drawsSoftShadow(lights[index]!)) return true;
-  return false;
 }
 
 /**
@@ -52,8 +32,13 @@ function anyDrawsSoftShadow(lights: readonly THREE.Light[]): boolean {
  * @perFrame
  */
 export function drawsDirectionalSoftShadows(lights: readonly SceneLight[], camera: THREE.Camera): boolean {
-  const { directional, sun } = slottedLights(lights, camera);
-  return anyDrawsSoftShadow(directional) || anyDrawsSoftShadow(sun);
+  for (let index = 0; index < lights.length; index++) {
+    const { light, isVisible } = lights[index]!;
+    if (!isVisible || !light.layers.test(camera.layers)) continue;
+    const isDirectional = (light as THREE.DirectionalLight).isDirectionalLight || isSplitSun(light);
+    if (isDirectional && drawsSoftShadow(light)) return true;
+  }
+  return false;
 }
 
 /**

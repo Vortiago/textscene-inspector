@@ -9,15 +9,8 @@ import {
   DIRECTIONAL_SHADOW_ATLAS_DEPTH_BITS,
   DIRECTIONAL_SHADOW_SIZE_DEFAULT,
 } from '../../../godot/rendering/lights/directionalShadow.js';
-import { atlasTargetOf, createShadowAtlas } from '../filter/atlasTarget.js';
-import { installedUniformValue } from '../../uniforms/litUniform.js';
+import { createShadowAtlas } from '../filter/atlasTarget.js';
 import type { StoredDepthRead } from '../../spatial/shadowAtlasDepth.js';
-
-/** The uniform every lit material samples the atlas through. */
-export const DIRECTIONAL_SHADOW_ATLAS_UNIFORM = 'directionalShadowAtlas';
-
-/** The uniform every lit material reads the atlas's raw depth through, from its colour. */
-export const DIRECTIONAL_SHADOW_ATLAS_COLOUR_UNIFORM = 'directionalShadowAtlasColour';
 
 /** The atlas in Godot's default depth bits, which the raw depth in its colour also holds. */
 function createAtlas(): THREE.WebGLRenderTarget {
@@ -34,11 +27,8 @@ function createAtlas(): THREE.WebGLRenderTarget {
   return atlas;
 }
 
-/**
- * The atlas an earlier evaluation of this module gave the lit materials, as after a dev server
- * reloads it. Every program compiled since samples that atlas, so this evaluation draws into it too.
- */
-const atlas = atlasTargetOf(installedUniformValue(DIRECTIONAL_SHADOW_ATLAS_UNIFORM)) ?? createAtlas();
+/** The one atlas every shadow draws into. */
+const atlas = createAtlas();
 
 /**
  * The shadows that draw into the atlas. Written only by `holdDirectionalShadowAtlas` and

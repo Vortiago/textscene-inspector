@@ -14,8 +14,6 @@ export interface ShadowPassHooks {
   ): void;
   /** Runs `draw`, which draws the casters of three's own pass. */
   countDraws(renderer: THREE.WebGLRenderer, draw: () => void): void;
-  /** Writes what lit programs outside the shader package read of a pass over `lights` for `camera`. */
-  afterPass(renderer: THREE.WebGLRenderer, lights: readonly THREE.Light[], camera: THREE.Camera): void;
   /** The depth a caster with no depth variant draws with in a pass of `kind`. */
   depthMaterial(kind: AtlasDepthKind): THREE.Material;
 }
@@ -27,7 +25,6 @@ const NO_DEPTH = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: fa
 const PLAIN_HOOKS: ShadowPassHooks = {
   runStep: (_renderer, _step, draw, arg) => draw(arg),
   countDraws: (_renderer, draw) => draw(),
-  afterPass: () => {},
   depthMaterial: () => NO_DEPTH,
 };
 

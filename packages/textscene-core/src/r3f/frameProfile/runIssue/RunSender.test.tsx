@@ -11,6 +11,7 @@ const RECORDING = {
   drawCallsPerFrame: 10,
   objectsPerFrame: 0,
   primitivesPerFrame: 0,
+  programs: 4,
   frames: 120,
   gpuSpread: null,
   device: {

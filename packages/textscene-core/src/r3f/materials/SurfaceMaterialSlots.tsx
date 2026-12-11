@@ -3,10 +3,9 @@
  * two rules every per-surface slot keeps: the default surface and the attach key.
  */
 import type { ScopedReference } from '../../resources/reading';
-import { SurfaceMaterialSlot, type ShaderSurface } from './SurfaceMaterialSlot';
-import type { ListedSurface } from './godotPoint';
-import type { ParticleProgram } from './godotParticles';
+import { SurfaceMaterialSlot } from './SurfaceMaterialSlot';
 import { MaterialSurface } from '../instanceUniforms/materialOrder';
+import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 
 const DEFAULT_SURFACE: readonly (ScopedReference | undefined)[] = [undefined];
 
@@ -40,22 +39,22 @@ export function surfaceAttach(index: number, surfaceCount: number): string {
 interface SurfaceMaterialSlotsProps {
   /** `sources[i]` is the material of draw group `i`. */
   sources: readonly (ScopedReference | undefined)[];
-  /** The mesh draws points or line segments, placed so, and each material also sizes the points. */
-  listed?: ListedSurface;
-  /** The mesh draws a particle emitter's instances: the patch that colours them and cuts the flipbook frame. */
-  particles?: ParticleProgram;
-  /** The draw the mesh is, which decides whether a spatial shader draws on it. */
-  drawnOn: ShaderSurface;
   /** Godot's index of each draw group's surface. Omitted, each group's own index. */
   surfaceIndices?: readonly number[];
+  /** The rows of the MultiMesh the mesh draws the instances of, none for a plain instance. */
+  multiMesh?: MultiMeshFormat;
+  /** The mesh is a `THREE.SkinnedMesh`, whose skeleton moves its vertices. */
+  skinned?: boolean;
+  /** The surface holds blend shapes, which its draw's weights mix in. */
+  blendShapes?: boolean;
 }
 
 export function SurfaceMaterialSlots({
   sources,
-  listed,
-  particles,
-  drawnOn,
   surfaceIndices,
+  multiMesh,
+  skinned,
+  blendShapes,
 }: SurfaceMaterialSlotsProps) {
   const slotSources = surfaceSources(sources);
   return (
@@ -65,9 +64,9 @@ export function SurfaceMaterialSlots({
           <SurfaceMaterialSlot
             source={source}
             attach={surfaceAttach(i, slotSources.length)}
-            listed={listed}
-            particles={particles}
-            drawnOn={drawnOn}
+            multiMesh={multiMesh}
+            skinned={skinned}
+            blendShapes={blendShapes}
           />
         </MaterialSurface>
       ))}

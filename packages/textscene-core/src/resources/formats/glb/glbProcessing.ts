@@ -1,3 +1,4 @@
+import { markSurfacePrimitives } from './surfacePrimitives';
 import * as THREE from 'three';
 // Static, unlike GLTFLoader: SkeletonUtils is about 3 KB gzipped, so `cloneWithMaterials` works on any mesh.
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
@@ -13,9 +14,6 @@ import {
   type GltfImportNames,
   type GltfNamingOptions,
 } from '../../../godot/import/gltfImportNames';
-import { DRAWN_OPAQUE_PREPASS, opaquePrepassUserData } from '../../../r3f/materials/opaquePrepass';
-import { importedNormalMapRead } from '../../../r3f/materials/godotNormalMap';
-import { injectViewportProgram } from '../../../r3f/materialProgramInputs';
 import type { GltfExtensionRules } from './types';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import { usesGodotSingleRoot } from '../../../godot/import/gltf';
@@ -23,6 +21,8 @@ import { applyLightmapUv, type LightmapUvImport } from './lightmapUv/lightmapUv'
 import { godotPrimitives } from './godotPrimitives';
 import { importingImages, restoreImportedSampling, type GltfImageImport } from './imageImport';
 import { forEachSurfaceMaterial } from './surfaceMaterials';
+import { importGltfMaterials } from './importedMaterials';
+import { markTopDownUv } from '../../meshes/topDownUv';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { setImportedLoopMode } from './importedLoopMode';
 import { importLightEnergies } from './importedLights';
@@ -147,10 +147,12 @@ export async function createGLBMesh(
   tagMeshInstances(root, gltf.parser.associations);
   tagGodotNodes(root, gltf.parser.associations, names);
   groupFrames(root);
-  importMissingMaterialsAsGodotDefault(root, gltf.parser.associations);
-  importBlendAsDepthPrepass(root);
-  importLightEnergies(root);
-  return root;
+  importGltfMaterials(root, gltf.parser);
+  markTopDownUvs(root);
+  startBlendShapesAtZero(root);
+  const marked = markSurfacePrimitives(root);
+  importLightEnergies(marked);
+  return marked;
 }
 
 /** Each clip under the name the glTF importer stores, looping when its name asks (`gltf_document.cpp:3751-3756`). */
@@ -180,43 +182,17 @@ async function godotSceneRoot(gltf: GLTF): Promise<THREE.Object3D> {
   return root;
 }
 
-/**
- * Godot gives a primitive with no material a new StandardMaterial3D, which is not metallic
- * (`gltf_document.cpp:1929-1935`). GLTFLoader's stand-in, the one material no glTF index names, is
- * fully metallic, so it would draw no diffuse light and no lightmap.
- */
-function importMissingMaterialsAsGodotDefault(
-  object: THREE.Object3D,
-  associations: GLTFParser['associations']
-): void {
-  forEachSurfaceMaterial(object, (material) => {
-    if (
-      material instanceof THREE.MeshStandardMaterial &&
-      associations.get(material)?.materials === undefined
-    ) {
-      material.metalness = 0;
-    }
-  });
+/** The import gives a mesh instance none of the glTF mesh's weights (`gltf_document.cpp:4052-4072`). */
+function startBlendShapesAtZero(root: THREE.Object3D): void {
+  root.traverse((object) => (object as Partial<THREE.Mesh>).morphTargetInfluences?.fill(0));
 }
 
-/**
- * Godot imports glTF `alphaMode` BLEND as ALPHA_DEPTH_PRE_PASS (`gltf_document.cpp:3117-3118`),
- * so the depth prepass draws it. GLTFLoader marks only BLEND `transparent`.
- */
-function importBlendAsDepthPrepass(object: THREE.Object3D): void {
-  forEachSurfaceMaterial(object, (material) => {
-    if (material.transparent) Object.assign(material.userData, opaquePrepassUserData(DRAWN_OPAQUE_PREPASS));
+/** Marks each surface's UVs as the glTF keeps them, in Godot's top-down V (`godot/math/uv.ts`). */
+function markTopDownUvs(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    const { geometry } = object as Partial<THREE.Mesh>;
+    if (geometry) markTopDownUv(geometry);
   });
-}
-
-/**
- * A glTF material copy as Godot's import builds it: a StandardMaterial3D, which samples its textures
- * through the viewport's samplers, with its normal map read (`gltf_document.cpp:2939-2940`). A copy
- * carries no `onBeforeCompile`, so each copy takes its programs again.
- */
-function importedSurfaceMaterial(copy: THREE.Material): THREE.Material {
-  injectViewportProgram(copy, importedNormalMapRead(copy));
-  return copy;
 }
 
 /** Clone an Object3D and its materials, since an Object3D has one parent. */
@@ -227,7 +203,7 @@ export function cloneWithMaterials(mesh: THREE.Object3D): THREE.Object3D {
 
   // SkeletonUtils shares material references, so clone every slot the sidecar writer
   // can reach, and a per-instance material change stays in its instance.
-  forEachSurfaceMaterial(cloned, (material, assign) => assign(importedSurfaceMaterial(material.clone())));
+  forEachSurfaceMaterial(cloned, (material, assign) => assign(material.clone()));
 
   cloned.traverse((node) => {
     if (isUnderGodotSkeleton(node)) placeSkinnedMeshInSkeletonSpace(node);

@@ -13,7 +13,7 @@
 
 import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math.js';
-import { editedProgram } from '../shaderPatch/chunkPatch.js';
+import { editedProgram } from '../programEdit/chunkPatch.js';
 import {
   ITEM_ALBEDO_GLSL,
   canvasProgramKey,

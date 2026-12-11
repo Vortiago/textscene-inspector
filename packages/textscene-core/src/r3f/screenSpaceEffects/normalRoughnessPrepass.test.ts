@@ -5,7 +5,7 @@ import { setNormalRoughnessDraw } from '../../shaders/pipeline/normalRoughnessDr
 import { drawNormalRoughnessPrepass } from './normalRoughnessPrepass.js';
 import type { PrepassBuffers } from './prepassBuffers.js';
 
-vi.mock('./bestFitNormals.js', () => ({ showBestFitNormals: vi.fn() }));
+vi.mock('../../shaders/pipeline/bestFitNormalsTable.js', () => ({ fillBestFitNormalsTable: vi.fn() }));
 vi.mock('./prepassBuffers.js', () => ({ resolveSamples: vi.fn() }));
 vi.mock('../../shaders/pipeline/clearToZero.js', () => ({ clearToZero: vi.fn() }));
 vi.mock('../../shaders/pipeline/depthPrepass.js', () => ({ drawPrepass: vi.fn() }));
@@ -41,12 +41,10 @@ describe("the screen-space effects' normal-roughness prepass", () => {
     expect(drawnMaterials()).toEqual([variant]);
   });
 
-  it('draws a standard surface through its own program', () => {
-    const standard = new THREE.MeshStandardMaterial();
+  it('leaves out a standard surface, whose program writes no normal-roughness output', () => {
+    drawNormalRoughnessPrepass(renderer, sceneOf(new THREE.MeshStandardMaterial()), camera(), buffers);
 
-    drawNormalRoughnessPrepass(renderer, sceneOf(standard), camera(), buffers);
-
-    expect(drawnMaterials()).toEqual([standard]);
+    expect(drawPrepass).not.toHaveBeenCalled();
   });
 
   it('leaves out a surface no maker set a draw for (edge case)', () => {

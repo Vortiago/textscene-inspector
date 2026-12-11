@@ -13,6 +13,7 @@ const PENDING: ViewStatus = {
   settled: null,
   pending: { resources: 0, textures: 0, fonts: 0, modules: 0 },
   frame: null,
+  loadMs: null,
   undrawn: [],
   isSoftwareRendering: true,
   freelook: null,

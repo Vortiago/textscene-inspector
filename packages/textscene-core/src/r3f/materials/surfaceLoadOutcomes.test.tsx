@@ -17,25 +17,30 @@ import { fileMaterial } from './materialReference';
 import { SurfaceMaterialSlot } from './SurfaceMaterialSlot';
 
 const TRANSLATED = new THREE.MeshBasicMaterial();
+const PLACEHOLDER = new THREE.MeshBasicMaterial();
 
-vi.mock('../litSurface/litSurfaceForm', () => ({ litSurfaceForm: () => 'nodes' }));
 vi.mock('../../shaders/nodesHandler.js', () => ({ installNodesHandler: () => {} }));
 
 // The real generator names the samplers; the translation itself is a stub material.
 vi.mock('../spatialShader/spatialSurface', async () => {
-  const { surfaceShaderOf } = await vi.importActual<typeof import('../spatialShader/surfaceShader')>(
-    '../spatialShader/surfaceShader'
-  );
+  const { surfaceShaderOf, MISSING_TEXTURE_SOURCE } = await vi.importActual<
+    typeof import('../spatialShader/surfaceShader')
+  >('../spatialShader/surfaceShader');
   return {
     surfaceShaderOf,
     spatialSurfaceOf: (_gl: unknown, shader: SurfaceShader) => ({
-      spatial: { material: TRANSLATED, parameters: {}, pointDraw: null },
+      spatial: {
+        material: shader === surfaceShaderOf(MISSING_TEXTURE_SOURCE) ? PLACEHOLDER : TRANSLATED,
+        parameters: {},
+        pointDraw: null,
+      },
       samplers: Object.fromEntries(declaredSamplers(shader.code)),
     }),
     disposeSpatial: () => {},
     drawnMaterialsOf: ({ material }: { material: unknown }) => [material],
     setParameterValues: () => {},
     withGodotSurface: () => {},
+    boundSamplerTextures: () => [],
   };
 });
 
@@ -69,8 +74,8 @@ const EXTERNAL: TscnExternalResource[] = [
   { id: '4_layers', type: 'CompressedTexture2DArray', path: LAYERS_PATH },
 ];
 
-/** What the surface draws: the translated shader, the missing-texture placeholder, or a classic material. */
-type Drawn = 'node path' | 'placeholder' | 'classic';
+/** What the surface draws: the translated shader, the missing-texture placeholder, or nothing. */
+type Drawn = 'node path' | 'placeholder' | 'nothing';
 
 /** What the test does to the map's file, and the reference that names the map. */
 interface Outcome {
@@ -95,7 +100,7 @@ const OUTCOMES: readonly Outcome[] = [
     map: 'ExtResource("1_map")',
     resources: [],
     settle: (fake) => fake.textures._resolve(MAP_PATH, new THREE.Texture()),
-    waiting: 'classic',
+    waiting: 'nothing',
     after: 'node path',
     godot: 'draws the texture',
   },
@@ -104,7 +109,7 @@ const OUTCOMES: readonly Outcome[] = [
     map: 'ExtResource("1_map")',
     resources: [],
     settle: (fake) => fake.textures._fail(MAP_PATH, 'not found'),
-    waiting: 'classic',
+    waiting: 'nothing',
     after: 'placeholder',
     godot: FILE_MISSING,
   },
@@ -113,7 +118,7 @@ const OUTCOMES: readonly Outcome[] = [
     map: 'ExtResource("1_map")',
     resources: [],
     settle: (fake) => fake.textures._fail(MAP_PATH, 'the PNG does not decode'),
-    waiting: 'classic',
+    waiting: 'nothing',
     after: 'placeholder',
     godot: `the loader gives no texture, as for a missing file. ${FILE_MISSING}`,
   },
@@ -140,7 +145,7 @@ const OUTCOMES: readonly Outcome[] = [
     map: 'SubResource("Atlas")',
     resources: [{ id: 'Atlas', type: 'AtlasTexture', data: { atlas: 'ExtResource("1_map")' } }],
     settle: (fake) => fake.textures._fail(MAP_PATH, 'not found'),
-    waiting: 'classic',
+    waiting: 'nothing',
     after: 'placeholder',
     godot: FILE_MISSING,
   },
@@ -163,7 +168,7 @@ const USER_SHADER = { shader: 'SubResource("Code")' };
 const MATERIALS = [
   {
     materialClass: 'StandardMaterial3D',
-    waitsInClassic: true,
+    waitsToDraw: true,
     maps: [
       { property: 'albedo_texture', flags: {} },
       { property: 'normal_texture', flags: { normal_enabled: 'true' } },
@@ -171,7 +176,7 @@ const MATERIALS = [
   },
   {
     materialClass: 'ORMMaterial3D',
-    waitsInClassic: true,
+    waitsToDraw: true,
     maps: [
       { property: 'albedo_texture', flags: {} },
       { property: 'orm_texture', flags: {} },
@@ -179,8 +184,8 @@ const MATERIALS = [
   },
   {
     materialClass: 'ShaderMaterial',
-    // A user's shader keeps no classic material while it waits: it draws the sampler's default.
-    waitsInClassic: false,
+    // A user's shader draws the sampler's default while it waits.
+    waitsToDraw: false,
     maps: [
       { property: 'shader_parameter/albedo_map', flags: USER_SHADER },
       { property: 'shader_parameter/roughness_map', flags: USER_SHADER },
@@ -188,14 +193,14 @@ const MATERIALS = [
   },
 ] as const;
 
-const ROWS = MATERIALS.flatMap(({ materialClass, waitsInClassic, maps }) =>
+const ROWS = MATERIALS.flatMap(({ materialClass, waitsToDraw, maps }) =>
   maps.flatMap(({ property, flags }) =>
     OUTCOMES.map((outcome) => ({
       materialClass,
       property,
       flags,
       outcome,
-      waiting: waitsInClassic ? outcome.waiting : ('node path' as const),
+      waiting: waitsToDraw ? outcome.waiting : ('node path' as const),
     }))
   )
 );
@@ -207,7 +212,7 @@ async function renderSurface(source: ScopedReference, resources: readonly TscnIn
       <SceneResourcesProvider internalResources={[...resources]} externalResources={EXTERNAL}>
         <mesh>
           <boxGeometry />
-          <SurfaceMaterialSlot source={source} drawnOn="mesh" />
+          <SurfaceMaterialSlot source={source} />
         </mesh>
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
@@ -228,8 +233,7 @@ async function settleEffects() {
 
 function drawnOf(material: THREE.Material): Drawn {
   if (material === TRANSLATED) return 'node path';
-  const color = (material as THREE.MeshStandardMaterial).color;
-  return color?.getHex() === 0xff00ff ? 'placeholder' : 'classic';
+  return material === PLACEHOLDER ? 'placeholder' : 'nothing';
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -369,8 +373,8 @@ describe('what a ShaderMaterial draws for each load outcome of a cube or volume 
   });
 });
 
-/** The maps a generated shader samples and the classic material never loads, with the flag for each. */
-const UNLOADED_IN_CLASSIC = [
+/** The maps a generated shader samples beside the albedo, with the flag that makes Godot read each. */
+const OPTIONAL_MAPS = [
   { property: 'detail_albedo', flag: 'detail_enabled' },
   { property: 'detail_mask', flag: 'detail_enabled' },
   { property: 'bent_normal_texture', flag: 'bent_normal_enabled' },
@@ -381,8 +385,8 @@ const UNLOADED_IN_CLASSIC = [
   { property: 'subsurf_scatter_texture', flag: 'subsurf_scatter_enabled' },
 ] as const;
 
-describe('what a StandardMaterial3D draws for a map the classic material never loads', () => {
-  async function renderUnloaded({ property, flag }: (typeof UNLOADED_IN_CLASSIC)[number]) {
+describe('what a StandardMaterial3D draws for each optional map', () => {
+  async function renderOptional({ property, flag }: (typeof OPTIONAL_MAPS)[number]) {
     vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const material: TscnInternalResource = {
       id: 'Paint',
@@ -392,16 +396,16 @@ describe('what a StandardMaterial3D draws for a map the classic material never l
     return renderSurface(referenceIn('SubResource("Paint")', EXTERNAL, [material]), [material]);
   }
 
-  it.each(UNLOADED_IN_CLASSIC)('draws the node path once $property loads', async (row) => {
-    const { fake, drawn } = await renderUnloaded(row);
+  it.each(OPTIONAL_MAPS)('draws the node path once $property loads', async (row) => {
+    const { fake, drawn } = await renderOptional(row);
 
     await act(async () => fake.textures._resolve(MAP_PATH, new THREE.Texture()));
     await settleEffects();
     await vi.waitFor(() => expect(drawn()).toBe('node path'));
   });
 
-  it.each(UNLOADED_IN_CLASSIC)('draws the placeholder once the $property file is missing', async (row) => {
-    const { fake, drawn } = await renderUnloaded(row);
+  it.each(OPTIONAL_MAPS)('draws the placeholder once the $property file is missing', async (row) => {
+    const { fake, drawn } = await renderOptional(row);
 
     await act(async () => fake.textures._fail(MAP_PATH, 'not found'));
     await settleEffects();

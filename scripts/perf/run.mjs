@@ -135,7 +135,6 @@ class ProfiledPages {
 async function measureScene({ page, diagnostics }, baseUrl, scene) {
   clearDiagnostics(diagnostics);
   const { target, reason } = await openScene(page, baseUrl, scene.file, {
-    canvasItem: scene.canvasItem,
     onSlow: (ms) => console.log(`[perf]   ${scene.name}: no network idle within ${ms}ms`),
   });
   if (!target) return { work: null, reason };
@@ -210,6 +209,7 @@ async function steadyWork(page, budgeted) {
     const work = steady.observe(budgeted(parseWorkCounts(snapshot)), frames);
     if (work) {
       console.log(`[perf]   ${work.sceneRenders} scene renders/frame, frame interval ${snapshot.frameMs}`);
+      console.log(`[perf]   ${work.programs} programs, ${snapshot.load}`);
       console.log(`[perf]   CPU ms a frame: ${stepCpuTimes(snapshot.rows)}`);
       return { work, reason: null };
     }
@@ -227,12 +227,14 @@ function stepCpuTimes(rows) {
 
 /** Reads the overlay's text, since the capture paints the overlay out. */
 function readOverlay(page) {
-  return page.evaluate(({ overlay, frameMs, drawCalls, sceneRenders }) => {
+  return page.evaluate(({ overlay, frameMs, drawCalls, sceneRenders, programs, loadMs }) => {
     const panel = document.querySelector(`[data-testid="${overlay}"]`);
     return {
       frameMs: panel?.querySelector(`[data-testid="${frameMs}"]`)?.textContent ?? '',
       drawCalls: panel?.querySelector(`[data-testid="${drawCalls}"]`)?.textContent ?? '',
       sceneRenders: panel?.querySelector(`[data-testid="${sceneRenders}"]`)?.textContent ?? '',
+      programs: panel?.querySelector(`[data-testid="${programs}"]`)?.textContent ?? '',
+      load: panel?.querySelector(`[data-testid="${loadMs}"]`)?.textContent ?? '',
       rows: [...(panel?.querySelectorAll('tbody tr') ?? [])].map((row) =>
         [...row.children].map((cell) => cell.textContent ?? '')
       ),

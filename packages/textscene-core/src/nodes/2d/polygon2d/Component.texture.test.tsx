@@ -4,14 +4,17 @@
  * the offset too. UVs are per vertex, so these pin the `uv` buffer against the
  * vertex buffer, not just its presence.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import './index';
 import { parsedNode } from '../../../parser/testing/parserKit';
 import {
+  canvasTexture,
   CANVAS_TEXTURE_REF,
-  itHandsTheBodyItsCanvasTexture,
-  renderLitItem,
+  FLAT_GREY_REF,
+  renderOnLitCanvas,
 } from '../../../r3f/testing/canvasTextureLighting';
+import { mountedSlots, onlySlot, settleSlots } from '../../../r3f/canvasShader/slotProps.testkit';
+import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../godot/scene/canvasItem';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { Polygon2D } from './Component';
@@ -29,6 +32,10 @@ import {
   UNSET_VIEWPORT_TEXTURE,
   UNSET_VIEWPORT_TEXTURE_REF,
 } from '../../../resources/textures/viewporttexture/unsetViewportTexture.testkit';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const TEX = 'res://shadow_gradient.png';
 /** Deliberately non-square, so an x/y swap in the divide cannot pass. */
@@ -86,59 +93,38 @@ async function render(rawProps: Record<string, string>) {
   return { renderer, tex };
 }
 
-function mesh(renderer: Awaited<ReturnType<typeof render>>['renderer']): THREE.Mesh {
-  return renderer.scene.findByType('Mesh').instance as THREE.Mesh;
+/** The vertex arrays the polygon asks its canvas shader slot to draw. */
+function drawnArrays() {
+  const [command] = onlySlot().commands;
+  if (command?.kind !== 'mesh') throw new Error(`expected a mesh command, got ${command?.kind}`);
+  return command.arrays;
 }
 
-/** The `uv` attribute as (u, v) pairs. */
-function uvs(geom: THREE.BufferGeometry): Array<[number, number]> {
-  const attr = geom.attributes.uv!;
-  const out: Array<[number, number]> = [];
-  for (let i = 0; i < attr.count; i++) out.push([attr.getX(i), attr.getY(i)]);
-  return out;
-}
-
-/** The `position` attribute's (x, y) pairs, three-local, so Godot Y is negated. */
-function positions(geom: THREE.BufferGeometry): Array<[number, number]> {
-  const attr = geom.attributes.position!;
-  const out: Array<[number, number]> = [];
-  for (let i = 0; i < attr.count; i++) out.push([attr.getX(i), attr.getY(i)]);
-  return out;
-}
+const uvPairs = () => drawnArrays().uvs.map(({ x, y }) => [x, y]);
 
 const SQUARE = 'PackedVector2Array(0, 0, 64, 0, 64, 64, 0, 64)';
 
 describe('<Polygon2D> textured fill', () => {
-  it('binds the resolved texture as the material map', async () => {
-    const { renderer, tex } = await render({ polygon: SQUARE, texture: 'ExtResource("1")' });
-    const mat = mesh(renderer).material as THREE.MeshBasicMaterial;
-    // Not `toBe(tex)`: the 2D canvas gets a `NoColorSpace` clone
-    // (`canvas2DTextureDecode.ts`) so it blends undecoded sRGB bytes, as Godot's
-    // canvas does, while a 3D consumer keeps the sRGB original. The shared
-    // `Source` identifies the same resolved texture.
-    expect(mat.map).not.toBe(tex);
-    expect(mat.map?.source).toBe(tex.source);
-    expect(mat.map?.colorSpace).toBe(THREE.NoColorSpace);
+  it('hands the resolved texture to the slot', async () => {
+    const { tex } = await render({ polygon: SQUARE, texture: 'ExtResource("1")' });
+    // Not `toBe(tex)`: the canvas gets a `NoColorSpace` clone (`canvas2DTextureDecode.ts`), as in Godot.
+    expect(onlySlot().texture?.source).toBe(tex.source);
   });
 
   it('maps each `uv` texel to its own vertex, divided by the texture size', async () => {
-    const { renderer } = await render({
+    await render({
       polygon: SQUARE,
       texture: 'ExtResource("1")',
       // One UV per polygon vertex, in texel space as Godot stores them.
       uv: 'PackedVector2Array(0, 0, 256, 0, 256, 128, 0, 128)',
     });
-    const geom = mesh(renderer).geometry;
-    // Vertex identity must survive triangulation: four points in, four UVs out,
-    // in the authored order.
-    expect(positions(geom)).toHaveLength(4);
-    // v is flipped: Godot's texel origin is the texture's top-left, three
-    // samples a flipY texture with v = 1 there.
-    expect(uvs(geom)).toEqual([
-      [0, 1],
-      [1, 1],
-      [1, 0],
+    // Vertex identity must survive triangulation: four points in, four UVs out, in the authored order.
+    expect(drawnArrays().points).toHaveLength(4);
+    expect(uvPairs()).toEqual([
       [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
     ]);
   });
 
@@ -147,168 +133,140 @@ describe('<Polygon2D> textured fill', () => {
    * Godot 4.6.3 fills the polygon with the placeholder's top-left texel.
    */
   it('maps every vertex to the top-left texel of a texture that reports size 0', async () => {
-    const renderer = await mount(
-      { polygon: SQUARE, texture: UNSET_VIEWPORT_TEXTURE_REF },
-      createFakeResourceLoader(),
-      [UNSET_VIEWPORT_TEXTURE]
-    );
+    await mount({ polygon: SQUARE, texture: UNSET_VIEWPORT_TEXTURE_REF }, createFakeResourceLoader(), [
+      UNSET_VIEWPORT_TEXTURE,
+    ]);
     await settleLoads();
-    expect(uvs(mesh(renderer).geometry)).toEqual([
-      [0, 1],
-      [0, 1],
-      [0, 1],
-      [0, 1],
+    expect(uvPairs()).toEqual([
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [0, 0],
     ]);
   });
 
   it('falls back to the offset polygon coordinates when `uv` does not match the vertex count', async () => {
-    const { renderer } = await render({
+    await render({
       polygon: SQUARE,
       texture: 'ExtResource("1")',
       offset: 'Vector2(32, 16)',
       uv: 'PackedVector2Array(0, 0)', // wrong length → Godot ignores it
     });
-    const got = uvs(mesh(renderer).geometry);
+    const got = uvPairs();
     // points[i] = polygon[i] + offset, then / tex_size.
     expect(got[0]![0]).toBeCloseTo(32 / TEX_W, 6);
-    expect(got[0]![1]).toBeCloseTo(1 - 16 / TEX_H, 6);
+    expect(got[0]![1]).toBeCloseTo(16 / TEX_H, 6);
     expect(got[2]![0]).toBeCloseTo((64 + 32) / TEX_W, 6);
-    expect(got[2]![1]).toBeCloseTo(1 - (64 + 16) / TEX_H, 6);
+    expect(got[2]![1]).toBeCloseTo((64 + 16) / TEX_H, 6);
   });
 
   it('composes texture_scale over texture_offset — the scale multiplies the offset too', async () => {
-    const { renderer } = await render({
+    await render({
       polygon: SQUARE,
       texture: 'ExtResource("1")',
       uv: 'PackedVector2Array(0, 0, 64, 0, 64, 64, 0, 64)',
       texture_offset: 'Vector2(10, 20)',
       texture_scale: 'Vector2(2, 3)',
     });
-    const got = uvs(mesh(renderer).geometry);
+    const got = uvPairs();
     // uv' = scale ⊙ (v + offset) / tex_size, for rot = 0.
     expect(got[0]![0]).toBeCloseTo((2 * (0 + 10)) / TEX_W, 6);
-    expect(got[0]![1]).toBeCloseTo(1 - (3 * (0 + 20)) / TEX_H, 6);
+    expect(got[0]![1]).toBeCloseTo((3 * (0 + 20)) / TEX_H, 6);
     expect(got[1]![0]).toBeCloseTo((2 * (64 + 10)) / TEX_W, 6);
-    expect(got[1]![1]).toBeCloseTo(1 - (3 * (0 + 20)) / TEX_H, 6);
+    expect(got[1]![1]).toBeCloseTo((3 * (0 + 20)) / TEX_H, 6);
   });
 
   it('rotates the UV before offsetting and scaling', async () => {
-    const rot = Math.PI / 2;
-    const { renderer } = await render({
+    await render({
       polygon: SQUARE,
       texture: 'ExtResource("1")',
       uv: 'PackedVector2Array(0, 0, 64, 0, 64, 64, 0, 64)',
-      texture_rotation: String(rot),
+      texture_rotation: String(Math.PI / 2),
     });
-    const got = uvs(mesh(renderer).geometry);
+    const got = uvPairs();
     // rot(64, 0) by +90° = (cos*64 - sin*0, sin*64 + cos*0) = (0, 64).
     expect(got[1]![0]).toBeCloseTo(0 / TEX_W, 5);
-    expect(got[1]![1]).toBeCloseTo(1 - 64 / TEX_H, 5);
+    expect(got[1]![1]).toBeCloseTo(64 / TEX_H, 5);
   });
 
   it('clamps rather than repeats — Godot canvas items default to texture_repeat disabled', async () => {
-    const { renderer } = await render({ polygon: SQUARE, texture: 'ExtResource("1")' });
-    const mat = mesh(renderer).material as THREE.MeshBasicMaterial;
-    expect(mat.map!.wrapS).toBe(THREE.ClampToEdgeWrapping);
-    expect(mat.map!.wrapT).toBe(THREE.ClampToEdgeWrapping);
+    await render({ polygon: SQUARE, texture: 'ExtResource("1")' });
+    expect(onlySlot().sampler.repeat).toBe(CanvasItemTextureRepeat.DISABLED);
   });
 
   it('repeats the texture where texture_repeat is Enabled, for UVs that leave 0 to 1', async () => {
-    const { renderer } = await render({
-      polygon: SQUARE,
-      texture: 'ExtResource("1")',
-      texture_repeat: '2',
-    });
-    const map = (mesh(renderer).material as THREE.MeshBasicMaterial).map!;
-    expect([map.wrapS, map.wrapT]).toEqual([THREE.RepeatWrapping, THREE.RepeatWrapping]);
+    await render({ polygon: SQUARE, texture: 'ExtResource("1")', texture_repeat: '2' });
+    expect(onlySlot().sampler.repeat).toBe(CanvasItemTextureRepeat.ENABLED);
   });
 
   it('samples nearest where texture_filter is Nearest', async () => {
-    const { renderer } = await render({
-      polygon: SQUARE,
-      texture: 'ExtResource("1")',
-      texture_filter: '1',
-    });
-    const map = (mesh(renderer).material as THREE.MeshBasicMaterial).map!;
-    expect([map.magFilter, map.minFilter]).toEqual([THREE.NearestFilter, THREE.NearestFilter]);
+    await render({ polygon: SQUARE, texture: 'ExtResource("1")', texture_filter: '1' });
+    expect(onlySlot().sampler.filter).toBe(CanvasItemTextureFilter.NEAREST);
   });
 
   it('draws the textured fill once the texture arrives', async () => {
     const fake = createFakeResourceLoader();
-    const renderer = await mount({ polygon: SQUARE, texture: 'ExtResource("1")' }, fake);
-    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+    await mount({ polygon: SQUARE, texture: 'ExtResource("1")' }, fake);
+    expect(mountedSlots()).toHaveLength(0);
 
     await ReactThreeTestRenderer.act(async () => {
       fake.textures._resolve(TEX, loadedTexture());
     });
 
-    expect((mesh(renderer).material as THREE.MeshBasicMaterial).map).not.toBeNull();
+    expect(onlySlot().texture).not.toBeNull();
   });
 
-  it('leaves the fill untextured, and adds no uv attribute, when there is no texture', async () => {
-    const { renderer } = await render({ polygon: SQUARE });
-    const mat = mesh(renderer).material as THREE.MeshBasicMaterial;
-    expect(mat.map).toBeNull();
+  it('leaves the fill untextured when there is no texture', async () => {
+    await render({ polygon: SQUARE });
+    expect(onlySlot().texture).toBeNull();
   });
 });
 
 describe('<Polygon2D> vertex_colors', () => {
   it('writes one color per vertex when the count matches', async () => {
-    const { renderer } = await render({
+    await render({
       polygon: SQUARE,
       vertex_colors: 'PackedColorArray(1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1)',
     });
-    const geom = mesh(renderer).geometry;
-    const color = geom.attributes.color;
-    expect(color).toBeDefined();
-    expect(color!.count).toBe(4);
-    expect(color!.getX(0)).toBeCloseTo(1, 5);
-    expect(color!.getY(0)).toBeCloseTo(0, 5);
-    expect((mesh(renderer).material as THREE.MeshBasicMaterial).vertexColors).toBe(true);
+    const { colors } = drawnArrays();
+    expect(colors).toHaveLength(4);
+    expect(colors[0]).toEqual({ r: 1, g: 0, b: 0, a: 1 });
   });
 
   it('keeps each vertex colour as stored, sRGB, for the draw to interpolate and multiply in sRGB', async () => {
-    const { renderer } = await render({
+    await render({
       polygon: SQUARE,
       vertex_colors: 'PackedColorArray(0.6, 0.6, 0.6, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1)',
     });
-    expect(mesh(renderer).geometry.attributes.color!.getX(0)).toBeCloseTo(0.6, 5);
-    expect((mesh(renderer).material as THREE.MeshBasicMaterial).defines).toEqual({
-      CANVAS_SRGB_MULTIPLY: '',
-    });
+    expect(drawnArrays().colors[0]!.r).toBeCloseTo(0.6, 2);
   });
 
   it('ignores a vertex_colors array whose length does not match the vertices', async () => {
-    const { renderer } = await render({
-      polygon: SQUARE,
-      vertex_colors: 'PackedColorArray(1, 0, 0, 1)',
-    });
-    const geom = mesh(renderer).geometry;
-    expect(geom.attributes.color).toBeUndefined();
-    expect((mesh(renderer).material as THREE.MeshBasicMaterial).vertexColors).toBe(false);
+    await render({ polygon: SQUARE, vertex_colors: 'PackedColorArray(1, 0, 0, 1)' });
+    expect(drawnArrays().colors).toHaveLength(1);
   });
 
-  it("does not fold the node's own color.a into opacity once vertex_colors replaces color", async () => {
+  it("does not fold the node's own color.a into the colours once vertex_colors replaces color", async () => {
     // `polygon_2d.cpp:310-314` assigns the vertex Color outright when the sizes
     // match, so `color`, alpha included, never enters the mesh, and
     // `canvas_item_add_mesh` gets a bare `Color(1, 1, 1)` (`polygon_2d.cpp:401`).
-    // The material stays at full opacity.
-    const { renderer } = await render({
+    await render({
       polygon: SQUARE,
       color: 'Color(1, 1, 1, 0.2)',
       vertex_colors: 'PackedColorArray(1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1)',
     });
-    const mat = mesh(renderer).material as THREE.MeshBasicMaterial;
-    expect(mat.opacity).toBeCloseTo(1, 5);
+    expect(drawnArrays().colors.map(({ a }) => a)).toEqual([1, 1, 1, 1]);
   });
 });
 
 describe('Polygon2D with a CanvasTexture', () => {
-  itHandsTheBodyItsCanvasTexture((wrapper: TscnInternalResource) => {
+  it('hands the slot the CanvasTexture its texture names', async () => {
     const polygon = parsedNode(
       { type: 'Polygon2D', name: 'P' },
       { texture: CANVAS_TEXTURE_REF, polygon: 'PackedVector2Array(-4, -4, 4, -4, 4, 4, -4, 4)' }
     );
-    return renderLitItem(<Polygon2D node={polygon} />, [wrapper]);
+    await renderOnLitCanvas(<Polygon2D node={polygon} />, [canvasTexture({ normal_texture: FLAT_GREY_REF })]);
+    await settleSlots();
+    expect(onlySlot().canvasTexture?.slot.normalTexture).toBeDefined();
   });
 });

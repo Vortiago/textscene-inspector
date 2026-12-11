@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderHook } from '@testing-library/react';
 import {
-  foldOwnPixelTint,
   multiplyModulate,
   OwnCanvasModulateProvider,
   useCanvasItemTint,
@@ -10,7 +9,8 @@ import {
   useVertexColorTint,
   WHITE_MODULATE,
 } from './canvasItemModulate';
-import { canvasColorSpaceOf, CanvasColorSpaceProvider } from './canvasColorSpace';
+import { canvasColorSpaceOf, CanvasColorSpaceProvider, type CanvasColorSpace } from './canvasColorSpace';
+import type { Rgba } from '../godot/math/math';
 
 const LINEAR_CANVAS = canvasColorSpaceOf(true);
 
@@ -47,7 +47,17 @@ describe('multiplyModulate', () => {
   });
 });
 
-describe('foldOwnPixelTint', () => {
+/** The tint of an item whose self_modulate is `self` under the canvas modulate `canvasModulate`. */
+function foldOwnPixelTint(self: Rgba, canvasModulate: Rgba, space: CanvasColorSpace) {
+  const { result } = renderHook(
+    () =>
+      useCanvasItemTint({ modulate: WHITE_MODULATE, self_modulate: self }, WHITE_MODULATE, canvasModulate),
+    { wrapper: ({ children }) => createElement(CanvasColorSpaceProvider, { value: space }, children) }
+  );
+  return result.current;
+}
+
+describe('the own pixel tint of useCanvasItemTint', () => {
   const grey = { r: 0.5, g: 0.5, b: 0.5, a: 1 };
   const halfAlpha = { r: 0.5, g: 0.5, b: 0.5, a: 0.5 };
 

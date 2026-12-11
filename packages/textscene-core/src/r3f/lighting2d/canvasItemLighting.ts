@@ -15,7 +15,7 @@
 
 import type * as THREE from 'three';
 import type { ProgramInjection } from '../materialProgramInputs.js';
-import { editedProgram } from '../shaderPatch/chunkPatch.js';
+import { editedProgram } from '../programEdit/chunkPatch.js';
 import { canvasColorSpaceOf, canvasNumbersOf } from '../canvasColorSpace.js';
 import { CanvasItemMaterialLightMode } from '../../godot/scene/canvasItemMaterial.js';
 

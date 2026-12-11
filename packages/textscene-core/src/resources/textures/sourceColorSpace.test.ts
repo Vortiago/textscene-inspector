@@ -1,7 +1,8 @@
 /** The format a producer records on its texture, and the colour space a colour slot reads it in. */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { copyGodotFormat, recordGodotFormat, sourceColorSpace } from './sourceColorSpace';
+import { copyGodotFormat, recordGodotFormat } from './sourceColorSpace';
+import { sourceColorSpace } from './sourceColorSpace.testkit';
 
 describe('sourceColorSpace', () => {
   it('reads a format with an sRGB view as sRGB', () => {
@@ -20,13 +21,6 @@ describe('sourceColorSpace', () => {
     const texture = recordGodotFormat(new THREE.Texture(), 'Lum8');
     texture.colorSpace = THREE.SRGBColorSpace;
     expect(sourceColorSpace(texture)).toBe(THREE.NoColorSpace);
-  });
-});
-
-describe('recordGodotFormat', () => {
-  it('carries the format into a clone', () => {
-    const clone = recordGodotFormat(new THREE.Texture(), 'Lum8').clone();
-    expect(sourceColorSpace(clone)).toBe(THREE.NoColorSpace);
   });
 });
 

@@ -4,6 +4,8 @@ import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import type { RenderItem } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it } from 'vitest';
 import { installGodotOpaqueOrder } from './opaqueOrder';
+import { drawOrderUserData } from './drawOrder';
+import type { OpaqueDrawKey } from '../../godot/rendering/drawSort';
 import { createFirstOpaqueSentinel, createLastOpaqueSentinel } from './opaqueSentinel';
 import { nearestGroupOrder } from '../../r3f/testing/paintOrder';
 
@@ -100,6 +102,47 @@ describe('Godot’s opaque order', () => {
     const scatter = createLastOpaqueSentinel('Scatter', LAST_OPAQUE_STEP.subsurfaceScattering, () => {});
     const scene = new THREE.Scene().add(restore, copy, scatter);
     expect(sortedOpaqueList(scene, godotOpaqueOrder())).toEqual([scatter.mesh, copy.mesh, restore.mesh]);
+  });
+
+  it('draws a lower material priority first, then a lower shader rank, then a lower material rank', () => {
+    const made = (order: OpaqueDrawKey) =>
+      surface({ material: new THREE.MeshBasicMaterial({ userData: drawOrderUserData(order) }) });
+    const priorityOne = made({ priority: 1, shaderRank: 1, materialRank: 1 });
+    const lateShader = made({ priority: 0, shaderRank: 3, materialRank: 1 });
+    const lateMaterial = made({ priority: 0, shaderRank: 2, materialRank: 2 });
+    const first = made({ priority: 0, shaderRank: 2, materialRank: 1 });
+    const scene = new THREE.Scene().add(priorityOne, lateShader, lateMaterial, first);
+    expect(sortedOpaqueList(scene, godotOpaqueOrder())).toEqual([
+      first,
+      lateMaterial,
+      lateShader,
+      priorityOne,
+    ]);
+  });
+
+  it('sorts a draw with no rank before a ranked one at equal priority, in three’s own order', () => {
+    const ranked = surface({
+      z: -9,
+      material: new THREE.MeshBasicMaterial({
+        userData: drawOrderUserData({ priority: 0, shaderRank: 1, materialRank: 1 }),
+      }),
+    });
+    const unranked = surface({ z: -1 });
+    expect(sortedOpaqueList(new THREE.Scene().add(ranked, unranked), godotOpaqueOrder())).toEqual([
+      unranked,
+      ranked,
+    ]);
+  });
+
+  it('keeps three’s order for items with whole and fractional render orders and no rank', () => {
+    const scene = new THREE.Scene().add(
+      surface({ renderOrder: 0.25, z: -1 }),
+      surface({ renderOrder: 0.5 }),
+      surface({ renderOrder: 1, z: -2 }),
+      surface({ renderOrder: -0.125, z: 2 }),
+      surface({ renderOrder: 0, z: 1 })
+    );
+    expect(sortedOpaqueList(scene, godotOpaqueOrder())).toEqual(sortedOpaqueList(scene, null));
   });
 
   it('sorts as three does when no surface tests the stencil', () => {

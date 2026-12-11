@@ -1,9 +1,5 @@
-/**
- * Tests Sprite2D parity: modulate sRGB to linear, self_modulate on its own
- * pixels only, and region_rect composed with hframes/vframes.
- */
 import type { ReactElement } from 'react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { parseSprite2D } from './parser';
@@ -12,6 +8,11 @@ import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import type { TscnNode } from '../../../parser/types';
+import { mountedSlots, onlySlot } from '../../../r3f/canvasShader/slotProps.testkit';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const heading = { type: 'node', attributes: { type: 'Sprite2D', name: 'S' } };
 const TEX = 'res://sprite.png';
@@ -24,10 +25,6 @@ function node(raw: Record<string, string> = {}, children: TscnNode[] = []): Tscn
     children,
     properties: parseSprite2D(heading, { texture: 'ExtResource("1")', ...raw }),
   };
-}
-
-function srgbToLinear(c: number): number {
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
 async function render(rootNode: TscnNode) {
@@ -70,40 +67,28 @@ describe('Sprite2D parser parity', () => {
 });
 
 describe('Sprite2D render parity', () => {
-  it('modulate is converted sRGB→linear before reaching the material', async () => {
-    const r = await render(node({ modulate: 'Color(0.5, 0.5, 0.5, 1)' }));
-    const color = ((r.scene.findByType('Mesh').instance as THREE.Mesh).material as THREE.MeshBasicMaterial)
-      .color;
-    expect(color.r).toBeCloseTo(srgbToLinear(0.5), 4); // ≈ 0.214, not 0.5
+  it('hands the modulate to the slot in sRGB, which the shader converts', async () => {
+    await render(node({ modulate: 'Color(0.5, 0.5, 0.5, 1)' }));
+    expect(onlySlot().finalModulate).toEqual({ r: 0.5, g: 0.5, b: 0.5, a: 1 });
   });
 
   it('self_modulate multiplies onto own pixels', async () => {
-    const r = await render(node({ self_modulate: 'Color(0, 0, 0, 1)' }));
-    const color = ((r.scene.findByType('Mesh').instance as THREE.Mesh).material as THREE.MeshBasicMaterial)
-      .color;
-    expect(color.r).toBeCloseTo(0, 5);
+    await render(node({ self_modulate: 'Color(0, 0, 0, 1)' }));
+    expect(onlySlot().finalModulate).toEqual({ r: 0, g: 0, b: 0, a: 1 });
   });
 
   it('self_modulate does NOT propagate to child CanvasItems', async () => {
     const child = node(); // default white modulate/self_modulate
-    const parent = node({ self_modulate: 'Color(0, 0, 0, 1)' }, [child]);
-    const r = await render(parent);
-    const meshes = r.scene.findAllByType('Mesh');
-    const parentColor = ((meshes[0]!.instance as THREE.Mesh).material as THREE.MeshBasicMaterial).color;
-    const childColor = ((meshes[1]!.instance as THREE.Mesh).material as THREE.MeshBasicMaterial).color;
-    expect(parentColor.r).toBeCloseTo(0, 5); // parent's own pixels darkened
-    expect(childColor.r).toBeCloseTo(1, 5); // child unaffected by parent self_modulate
+    await render(node({ self_modulate: 'Color(0, 0, 0, 1)' }, [child]));
+    const [parent, drawnChild] = mountedSlots();
+    expect(parent!.finalModulate.r).toBe(0); // parent's own pixels darkened
+    expect(drawnChild!.finalModulate.r).toBe(1); // child unaffected by parent self_modulate
   });
 
   it('region_rect + hframes subdivide the region (not the full image)', async () => {
-    // image 100×50, region (0,0,40,20), hframes=2 → frame UV width = (40/100)/2 = 0.2;
-    // quad width = 40/2 = 20.
-    const r = await render(
-      node({ region_enabled: 'true', region_rect: 'Rect2(0, 0, 40, 20)', hframes: '2' })
-    );
-    const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
-    const map = (mesh.material as THREE.MeshBasicMaterial).map!;
-    expect(map.repeat.x).toBeCloseTo(0.2, 5);
-    expect((mesh.geometry as THREE.PlaneGeometry).parameters.width).toBeCloseTo(20, 5);
+    // image 100×50, region (0,0,40,20), hframes=2 → frame width = 40/2 = 20.
+    await render(node({ region_enabled: 'true', region_rect: 'Rect2(0, 0, 40, 20)', hframes: '2' }));
+    const [command] = onlySlot().commands;
+    expect(command?.kind === 'rect' && command.region.source).toEqual({ x: 0, y: 0, w: 20, h: 20 });
   });
 });

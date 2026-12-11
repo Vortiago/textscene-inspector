@@ -6,7 +6,7 @@
 
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { heading } from '../../../../parser/testing/parserKit';
 import type { TscnInternalResource, TscnNode } from '../../../../parser/types';
 import { NodePathProvider } from '../../../../r3f/contexts/NodePathContext';
@@ -105,7 +105,9 @@ describe('<SoftBody3D> wireframe', () => {
   });
 
   it('starts the PlaneMesh at its first triangle, from (1, 0, 1) to (0.8462, 0, 1)', async () => {
-    const [x0, y0, z0, x1, y1, z1] = segments(await renderSoftBody('SubResource("cloth")', [CLOTH]));
+    const renderer = await renderSoftBody('SubResource("cloth")', [CLOTH]);
+    await vi.waitFor(() => expect(segments(renderer)).toHaveLength(1014 * 2 * 3));
+    const [x0, y0, z0, x1, y1, z1] = segments(renderer);
     expect([x0, y0, z0]).toEqual([1, 0, 1]);
     expect(x1).toBeCloseTo(0.8462, 4);
     expect([y1, z1]).toEqual([0, 1]);

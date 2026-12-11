@@ -3,6 +3,8 @@ import type * as THREE from 'three';
 import { subResource } from '../../../testing/subResource';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
 import { instanceAs } from '../testing/reactThreeTestInstance';
+import { pointSizesOf } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { meshInstanceNode, renderMeshInstance } from './testing/renderMeshInstance';
 
 vi.mock('@react-three/fiber', async (importOriginal) => {
@@ -28,9 +30,7 @@ describe('MeshInstance3D with a PointMesh on a canvas of pixel ratio 2', () => {
         subResource('StandardMaterial3D', 'Mat', { use_point_size: 'true', point_size: '20' }),
       ],
     });
-    const points = instanceAs<THREE.Points>(renderer.scene.findByType('Points'));
-    const { userData } = points.material as THREE.Material;
-    expect(userData.godotPointSize).toBe(20);
-    expect(Object.keys(userData).filter((key) => /ratio/i.test(key))).toEqual([]);
+    await settleLoads();
+    expect(pointSizesOf(instanceAs<THREE.Points>(renderer.scene.findByType('Points')))).toEqual([20]);
   });
 });

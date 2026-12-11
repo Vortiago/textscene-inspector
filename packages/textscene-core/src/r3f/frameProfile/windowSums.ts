@@ -35,7 +35,11 @@ export class WindowSums {
 }
 
 /** The per-frame means of `sums`, with the timings when they ran over its frames. */
-export function statsOf(sums: WindowSums, timings: { hasGpuTimer: boolean } | null): FrameStats {
+export function statsOf(
+  sums: WindowSums,
+  programs: number,
+  timings: { hasGpuTimer: boolean } | null
+): FrameStats {
   const { frames, intervals, intervalMs, cpuMs, drawCalls, objects, primitives } = sums;
   const frameMs = intervalMs / intervals;
   return {
@@ -45,6 +49,7 @@ export function statsOf(sums: WindowSums, timings: { hasGpuTimer: boolean } | nu
     drawCallsPerFrame: drawCalls / frames,
     objectsPerFrame: objects / frames,
     primitivesPerFrame: primitives / frames,
+    programs,
     ...(timings && { timings: timingsOf(sums, timings.hasGpuTimer) }),
   };
 }

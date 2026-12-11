@@ -14,6 +14,7 @@ import {
 import { UV2_ATTRIBUTE } from './uv2.js';
 import type { NormalFrame } from './arraymesh/vertexBuffers.js';
 import { customArrayAttribute } from '../../shaders/template/surfaceAttributes.js';
+import { FIRST_CORNER_LAST } from '../../shaders/template/emulatedPoints.js';
 import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
@@ -263,10 +264,12 @@ function boneCountOf(bones: SurfaceBones | undefined): number {
   return bones?.indices.reduce((highest, bone) => Math.max(highest, bone + 1), 0) ?? 0;
 }
 
+/** Where Godot's corners sit in a triangle the loader swapped, and in one the vertex stage then turned. */
+const SWAPPED_CORNERS = [0, 2, 1] as const;
+const TURNED_CORNERS = [2, 1, 0] as const;
+
 /**
- * The vertices of every triangle of a triangle geometry in Godot's winding, three per triangle, as
- * indices into `position`. This undoes the swap `godotSurfacesGeometry` makes: the geometry stores
- * `(v0, v2, v1)`. A geometry with no index reads its vertices three at a time.
+ * Each triangle's vertices in Godot's winding, undoing the loader's swap and the vertex stage's turn.
  *
  * @canonical A geometry's triangles in Godot's winding
  */
@@ -274,11 +277,12 @@ export function godotTriangleVertices(geometry: THREE.BufferGeometry): Uint32Arr
   const index = geometry.getIndex()?.array;
   const vertexCount = index ? index.length : geometry.getAttribute('position').count;
   const vertices = new Uint32Array(vertexCount - (vertexCount % 3));
+  const corners = geometry.userData[FIRST_CORNER_LAST] === 3 ? TURNED_CORNERS : SWAPPED_CORNERS;
   for (let slot = 0; slot < vertices.length; slot += 3) {
-    const stored = (offset: number) => (index ? index[slot + offset]! : slot + offset);
-    vertices[slot] = stored(0);
-    vertices[slot + 1] = stored(2);
-    vertices[slot + 2] = stored(1);
+    for (let corner = 0; corner < 3; corner++) {
+      const stored = slot + corners[corner]!;
+      vertices[slot + corner] = index ? index[stored]! : stored;
+    }
   }
   return vertices;
 }

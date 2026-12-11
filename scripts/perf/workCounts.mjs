@@ -1,5 +1,5 @@
 /** Cells: step, CPU ms, GPU ms, draws, runs. A row with no runs holds only a late GPU result, so it goes. */
-export function parseWorkCounts({ drawCalls, sceneRenders, rows }) {
+export function parseWorkCounts({ drawCalls, sceneRenders, programs, rows }) {
   const steps = {};
   for (const [step, , , stepDrawCalls, runsText] of rows) {
     const runs = parseCount(runsText, `${step} runs`);
@@ -9,6 +9,7 @@ export function parseWorkCounts({ drawCalls, sceneRenders, rows }) {
   return {
     drawCalls: parseCount(drawCalls, 'draws total'),
     sceneRenders: parseCount(sceneRenders, 'scene renders'),
+    programs: parseCount(programs, 'programs'),
     steps,
   };
 }
@@ -46,10 +47,11 @@ export function compareToBudget(measured, budget) {
 }
 
 /** Every count of `work` under the label a report names it by. */
-function labelledCounts({ drawCalls, sceneRenders, reactCommits, steps }) {
+function labelledCounts({ drawCalls, sceneRenders, programs, reactCommits, steps }) {
   const counts = new Map([
     ['draw calls', drawCalls ?? 0],
     ['scene renders', sceneRenders],
+    ['programs', programs ?? 0],
     ['React commits', reactCommits ?? 0],
   ]);
   for (const [step, { drawCalls: stepDrawCalls, runs }] of Object.entries(steps ?? {})) {

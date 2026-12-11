@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import type { ShaderQuality } from './packedSpecialisation.js';
-import type { NodeFrame, UniformNode } from 'three/webgpu';
+import type { NodeFrame, TextureNode, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
 import { transpileSpatial } from './transpileSpatial.js';
+import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
+import { rowTextureHolding } from '../template/rowStore.js';
 import {
   hasDirectionalSoftShadowAngle,
   type DirectionalLight,
@@ -12,7 +14,7 @@ import {
   type DirectionalShadowAtlasTextures,
 } from './directionalLights.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
-import { comparedTextureOf, UNBOUND_DEPTH } from '../language/comparedTextures.js';
+import { comparedTextureOf } from '../language/comparedTextures.js';
 import type { ShadowCast } from '../pipeline/shadowCasters.js';
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
 
@@ -330,38 +332,46 @@ describe('beforeEachDraw', () => {
 });
 
 describe('the instance buffer of a transpiled spatial shader', () => {
-  /** The object update three's node handler runs on each fetch of the buffer before a draw. */
-  const drawn = (object: THREE.Object3D) => {
-    const { spatial } = written();
+  /** The words the draw of `object` binds, as three's node handler asks before the draw. */
+  const drawnFloats = (object: THREE.Object3D, spatial = written().spatial) => {
     object.updateMatrixWorld();
-    const rows = spatial.buffers.get('instances')!;
-    const fetch = (rows as unknown as { store: { node: { update: (frame: NodeFrame) => void } } }).store.node;
-    fetch.update({ renderId: 1, object } as NodeFrame);
-    return spatial;
+    const block = spatial.uniformBlocks.get('instances')!;
+    const words = block.node.wordsOf({ renderId: 1, object } as unknown as NodeFrame)!;
+    return new Float32Array(words.words.buffer);
   };
 
-  it('writes the transform of the object it is about to draw into the instance buffer', () => {
+  it('binds the transform of the object it is about to draw', () => {
     const object = new THREE.Mesh();
     object.position.set(4, 5, 6);
-    const image = drawn(object).buffers.get('instances')!.texture.image as { data: Uint32Array };
-    expect([...new Float32Array(image.data.buffer).slice(0, 12)]).toEqual([
-      1, 0, 0, 4, 0, 1, 0, 5, 0, 0, 1, 6,
-    ]);
+    expect([...drawnFloats(object).slice(0, 12)]).toEqual([1, 0, 0, 4, 0, 1, 0, 5, 0, 0, 1, 6]);
   });
 
-  it('refuses an InstancedMesh by name, as no MultiMesh row is ported', () => {
+  it("binds an InstancedMesh's own transform, as Godot stores a MultiMesh's", () => {
     const instanced = new THREE.InstancedMesh(new THREE.BufferGeometry(), undefined, 2);
-    instanced.name = 'crowd';
-    expect(() => drawn(instanced)).toThrow('InstancedMesh crowd');
+    instanced.position.set(4, 5, 6);
+    expect([...drawnFloats(instanced).slice(0, 4)]).toEqual([1, 0, 0, 4]);
   });
 
   it.each([
     ['Points', new THREE.Points()],
     ['LineSegments', new THREE.LineSegments()],
-  ])("writes the instance of a %s, as Godot's point and line surfaces draw", (_type, object) => {
+  ])("binds the instance of a %s, as Godot's point and line surfaces draw", (_type, object) => {
     object.position.set(4, 5, 6);
-    const image = drawn(object).buffers.get('instances')!.texture.image as { data: Uint32Array };
-    expect([...new Float32Array(image.data.buffer).slice(0, 4)]).toEqual([1, 0, 0, 4]);
+    expect([...drawnFloats(object).slice(0, 4)]).toEqual([1, 0, 0, 4]);
+  });
+
+  it('binds each object its own words, so a draw between two of one program uploads nothing', () => {
+    const { spatial } = written();
+    const block = spatial.uniformBlocks.get('instances')!;
+    const [first, second] = [new THREE.Mesh(), new THREE.Mesh()];
+    second.position.x = 1;
+    const wordsOf = (object: THREE.Object3D) =>
+      block.node.wordsOf({ renderId: 1, object } as unknown as NodeFrame)!;
+    const firstWords = wordsOf(first);
+    const version = firstWords.version;
+    wordsOf(second);
+    expect(wordsOf(first)).toBe(firstWords);
+    expect(firstWords.version).toBe(version);
   });
 });
 
@@ -535,7 +545,9 @@ describe('the directional shadow atlas', () => {
 
   it('gives the compared reads a depth of one texel while no light has a shadow (edge case)', () => {
     const { spatial } = written({ source: LIT });
-    expect(comparedTextureOf(spatial.textures.get('directional_shadow_atlas')!).value).toBe(UNBOUND_DEPTH);
+    const depth = comparedTextureOf(spatial.textures.get('directional_shadow_atlas')!)
+      .value as THREE.DepthTexture;
+    expect([depth.isDepthTexture, depth.image.width, depth.image.height]).toEqual([true, 1, 1]);
   });
 });
 
@@ -590,5 +602,29 @@ describe('the scene of a shadow draw', () => {
       value('projection_matrix') as THREE.Matrix4
     );
     expect(point.toArray()).toEqual([0.25, -0.5, 0.25, 1]);
+  });
+});
+
+describe('the MultiMesh rows of a transpiled spatial shader', () => {
+  const COLOURED: MultiMeshFormat = { is2D: false, usesColors: true, usesCustomData: false };
+  const ROWS = new Uint32Array(
+    new Float32Array([1, 0, 0, 4, 0, 1, 0, 5, 0, 0, 1, 6, 0.5, 0.5, 0.5, 1]).buffer
+  );
+  const VERTEX_COLOUR = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = COLOR.rgb;\n}\n';
+
+  it('folds the format into the MultiMesh bits of sc_packed_1', () => {
+    const spatial = transpileSpatial(VERTEX_COLOUR, { multiMesh: COLOURED });
+    expect(spatial.specialisations.get('pso_sc_packed_1')!.value).toBe(0b101);
+  });
+
+  it("points the draw's transforms buffer at its MultiMesh's own rows", () => {
+    const rows = rowTextureHolding(ROWS, undefined);
+    const spatial = transpileSpatial(VERTEX_COLOUR, { multiMesh: COLOURED, multiMeshRows: () => rows });
+    const transforms = spatial.buffers.get('transforms')!;
+    const fetch = (transforms as unknown as { store: { node: TextureNode & { update(f: NodeFrame): void } } })
+      .store.node;
+    const object = new THREE.InstancedMesh(new THREE.BufferGeometry(), undefined, 1);
+    fetch.update({ renderId: 1, object } as unknown as NodeFrame);
+    expect(fetch.value).toBe(rows);
   });
 });

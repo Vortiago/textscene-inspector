@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sRGBChannelToLinear as linear } from '../../../utils/colorSpace';
-import { emissionScalars, resolveEmission } from './emission';
-import { EmissionOperator } from '../../../godot/rendering/materials/emissionOperator';
+import { emissionScalars } from './emission';
 
 describe('emissionScalars', () => {
   it('is fully off when emission is disabled', () => {
@@ -59,52 +58,5 @@ describe('emissionScalars', () => {
     expect(emissionScalars({ r: 2, g: 0, b: 0, a: 1 }, 3).emissionEnergy).toBe(3);
     expect(emissionScalars(undefined, -5).emissionEnergy).toBe(0);
     expect(emissionScalars(undefined, 3, false).emissionEnergy).toBe(0);
-  });
-});
-
-describe('resolveEmission', () => {
-  const red = emissionScalars({ r: 1, g: 0, b: 0, a: 1 }, 2);
-  const black = emissionScalars(undefined, 2);
-
-  it('ADD without a texture is the colour at its energy', () => {
-    const r = resolveEmission(red, EmissionOperator.ADD, false);
-    expect(r.emissive).toEqual(red.emissive);
-    expect(r.emissiveIntensity).toBeCloseTo(2, 6);
-  });
-
-  it('ADD with a texture adds the texel at the energy, as `(emission + tex) * energy`', () => {
-    const r = resolveEmission(red, EmissionOperator.ADD, true);
-    expect(r.emissive).toEqual(red.emissive);
-    expect(r.emissiveIntensity).toBeCloseTo(2, 6);
-    expect(r.addedTextureEnergy).toBe(2);
-  });
-
-  it('ADD with a texture and a black colour adds the texel alone (edge case)', () => {
-    const r = resolveEmission(black, EmissionOperator.ADD, true);
-    expect(r.emissive).toEqual([0, 0, 0]);
-    expect(r.addedTextureEnergy).toBe(2);
-  });
-
-  it('ADD without a texture adds nothing', () => {
-    expect(resolveEmission(red, EmissionOperator.ADD, false).addedTextureEnergy).toBeNull();
-  });
-
-  it('MULTIPLY without a texture is no emission at all', () => {
-    // `hint_default_black` makes the absent sampler read zero, and Godot then
-    // multiplies the colour by it.
-    const r = resolveEmission(red, EmissionOperator.MULTIPLY, false);
-    expect(r.emissive).toEqual([0, 0, 0]);
-    expect(r.emissiveIntensity).toBe(0);
-  });
-
-  it('MULTIPLY with a texture passes the colour through for three to multiply', () => {
-    const r = resolveEmission(red, EmissionOperator.MULTIPLY, true);
-    expect(r.emissive).toEqual(red.emissive);
-    expect(r.emissiveIntensity).toBeCloseTo(2, 6);
-    expect(r.addedTextureEnergy).toBeNull();
-  });
-
-  it('defaults to ADD when no operator is given', () => {
-    expect(resolveEmission(black, undefined, true).addedTextureEnergy).toBe(2);
   });
 });

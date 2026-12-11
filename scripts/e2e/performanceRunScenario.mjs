@@ -8,6 +8,9 @@ const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/ne
 /** Two recordings of 120 frames each, at the few frames a second of a software GPU on CI. */
 const RECORD_TIMEOUT_MS = 90_000;
 
+/** The gate checks the panel's flow, not the frame: a smaller canvas keeps a software GPU's frame short. */
+const GATE_VIEWPORT = { width: 800, height: 600 };
+
 /** As `apps/textscene-web/public/_headers` sends it, so the run samples functions. */
 const PROFILING_HEADERS = { 'Document-Policy': 'js-profiling' };
 
@@ -16,13 +19,14 @@ const PROFILING_HEADERS = { 'Document-Policy': 'js-profiling' };
 
 /** Records a run from the Performance panel, and answers the issue link its Send offers. */
 export const runPerformanceRunScenario = (browser, baseUrl) =>
-  recordPerformanceRun(browser, baseUrl, { fixture: PERFORMANCE_RUN_FIXTURE });
+  recordPerformanceRun(browser, baseUrl, { fixture: PERFORMANCE_RUN_FIXTURE, viewport: GATE_VIEWPORT });
 
 /** Records a run of `fixture`, opened with the URL `params`, as the panel's Record run does. */
-export async function recordPerformanceRun(browser, baseUrl, { fixture, params = {} }) {
+export async function recordPerformanceRun(browser, baseUrl, { fixture, params = {}, viewport }) {
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
     fixture,
     params,
+    viewport,
     label: 'performance run',
     initScripts: [[([key]) => window.localStorage.setItem(key, 'true'), [SHOW_PERFORMANCE_STORAGE_KEY]]],
     documentHeaders: PROFILING_HEADERS,

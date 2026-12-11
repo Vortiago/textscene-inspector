@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
-import { DirectionalSplitShadow, SPLIT_SLOTS } from './splitShadow';
+import { DirectionalSplitShadow } from './splitShadow';
 import { directionalShadowAtlasDepth } from './shadowAtlas';
 import { directionalShadowUserData } from './declaration';
 import { fitSceneDirectionalShadows } from './fitSceneDirectionalShadows';
@@ -14,6 +14,7 @@ import { sceneLights } from './lightLists';
 import { cameraSliceCorners } from './fitDirectionalShadowBox.testkit';
 import { splitSunOf } from './splitSun';
 import {
+  DIRECTIONAL_SHADOW_MAX_SPLITS,
   directionalShadowSplitAtlasRect,
   type DirectionalShadowAtlasRect,
 } from '../../../godot/rendering/lights/directionalShadow';
@@ -194,14 +195,14 @@ describe('DirectionalSplitShadow.setSplits', () => {
   it('keeps four slots for every split count, as the shader expects (edge case)', () => {
     const shadow = new DirectionalSplitShadow();
     shadow.setSplits(2, WHOLE_ATLAS);
-    expect(shadow.getViewportCount()).toBe(SPLIT_SLOTS);
+    expect(shadow.getViewportCount()).toBe(DIRECTIONAL_SHADOW_MAX_SPLITS);
   });
 
   it('draws nothing into any slot for a count with no split (error case)', () => {
     const shadow = new DirectionalSplitShadow();
     shadow.setSplits(0, WHOLE_ATLAS);
     expect(() => shadow.updateMatrices(new THREE.DirectionalLight())).not.toThrow();
-    for (let slot = 0; slot < SPLIT_SLOTS; slot++) {
+    for (let slot = 0; slot < DIRECTIONAL_SHADOW_MAX_SPLITS; slot++) {
       expect(shadow.getFrustum(slot).intersectsSphere(nothing)).toBe(false);
     }
   });
@@ -267,7 +268,7 @@ describe('DirectionalSplitShadow.updateMatrices', () => {
     'keeps (0, 0, 0, 1) as the fourth row of every slot matrix with %i splits, so the lookup reads three rows',
     (splitCount) => {
       const shadow = fittedShadow(viewingCamera(), splitCount);
-      for (let slot = 0; slot < SPLIT_SLOTS; slot++) {
+      for (let slot = 0; slot < DIRECTIONAL_SHADOW_MAX_SPLITS; slot++) {
         const { elements } = shadow.getMatrix(slot);
         expect([elements[3], elements[7], elements[11], elements[15]]).toEqual([0, 0, 0, 1]);
       }

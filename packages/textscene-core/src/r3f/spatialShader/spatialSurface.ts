@@ -1,4 +1,7 @@
+import { instanceFadeOf } from '../materials/instanceFade';
+import { multiMeshRowsOf } from '../materials/multiMeshRows.js';
 import * as THREE from 'three';
+import type { NodeFrame } from 'three/webgpu';
 import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
 import { sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead.js';
@@ -14,6 +17,7 @@ import { withGodotSurface } from './godotSurfaceWrite.js';
 import { followWithAddedPasses } from '../../shaders/spatial/compatibility/addedPassDraw.js';
 import {
   beforeEachDraw,
+  spatialDrawOf,
   specialiseSpatial,
   writeSpatialBindings,
   type SpatialDraw,
@@ -30,15 +34,17 @@ import { warnOnce } from '../../utils/warnOnce.js';
 import type { Writable } from '../../utils/writable.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
-import { renderedEnvironmentFog } from '../fog/fogFrame.js';
+import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
 import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
 import { scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.js';
+import { hasAreaLight } from '../../shaders/spatial/areaLights.js';
+import { shownAreaLightTextures } from '../areaLight/areaLightTextures.js';
 import {
   positionalShadowAtlasColour,
   positionalShadowAtlasDepth,
 } from '../../shaders/shadows/positional/shadowAtlasTarget.js';
 import { pairedLightsOf, type PositionalLight } from '../../shaders/spatial/positionalLights.js';
-import type { PairedLights } from '../../shaders/spatial/packedSpecialisation.js';
+import type { EverySpecialisedField, PairedLights } from '../../shaders/spatial/packedSpecialisation.js';
 import {
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
@@ -60,13 +66,14 @@ import { NO_GI } from '../../shaders/spatial/lightmaps.js';
 import { casterViewportNow, shadowCastOf } from '../../shaders/pipeline/shadowCasters.js';
 import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
 import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
-import { sceneShownDecals } from '../decal/useSceneDecals.js';
+import { sceneHoldsDecals, sceneShownDecals } from '../decal/useSceneDecals.js';
 import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
 import type { TextureFilterState } from '../../resources/textures/godotTextureFilter.js';
 import { drawnGiOf } from '../lightmap/drawnGi.js';
 import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
+export { boundSamplerTextures } from '../../shaders/uniforms/samplerUniform.js';
 export { surfaceShaderOf } from './surfaceShader.js';
 export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms.js';
 export { globalParametersOf } from '../../shaders/uniforms/projectGlobals.js';
@@ -98,6 +105,8 @@ interface SurfaceDrawState {
   usesLightmap: boolean;
   screenSpaceEffects: ScreenSpaceEffects | undefined;
   pairedLights: PairedLights | undefined;
+  drawsAreaLights: boolean;
+  holdsDecals: boolean;
 }
 
 /**
@@ -113,7 +122,9 @@ export function spatialSurfaceOf(
     ...options,
     file: shader.file,
     instanceLayers: visualLayersOf,
-    instanceGi: ({ scene, material }) => drawnGiOf(scene, material)?.gi ?? NO_GI,
+    instanceFade: instanceFadeOf,
+    multiMeshRows: drawnRowsOf,
+    instanceGi: (draw) => drawnGiOf(draw)?.gi ?? NO_GI,
     storedDepthRead: decideStoredDepthRead(gl),
   });
   if (!('spatial' in compile)) return { refusal: refusalOf(shader, compile) };
@@ -131,8 +142,10 @@ export function spatialSurfaceOf(
     usesLightmap: false,
     screenSpaceEffects: undefined,
     pairedLights: undefined,
+    drawsAreaLights: false,
+    holdsDecals: false,
   };
-  spatial.material.onBeforeProgram = () => specialiseSurface(state);
+  spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = () => specialiseSurface(state);
   try {
     beforeEachDraw(spatial, drawSurface, state);
@@ -150,10 +163,19 @@ export function spatialSurfaceOf(
   return compile;
 }
 
+/**
+ * The MultiMesh rows `object` draws: an emulated point draws its host's instances.
+ * @perFrame
+ */
+function drawnRowsOf(object: THREE.Object3D): THREE.DataTexture | null {
+  return multiMeshRowsOf(isEmulatedPoints(object) ? object.parent! : object);
+}
+
 /** @perFrame */
 function specialiseSurface(state: SurfaceDrawState): void {
-  specialiseSpatial(state.spatial, {
+  const render: EverySpecialisedField = {
     fog: renderedEnvironmentFog(),
+    volumetricFog: renderedVolumetricFog(),
     drawsDirectionalSoftShadows: state.drawsSoftShadows,
     directionalLights: renderedSuns(),
     sky: sceneSkyLight(),
@@ -161,7 +183,10 @@ function specialiseSurface(state: SurfaceDrawState): void {
     usesLightmap: state.usesLightmap,
     screenSpaceEffects: state.screenSpaceEffects,
     pairedLights: state.pairedLights,
-  });
+    drawsAreaLights: state.drawsAreaLights,
+    holdsDecals: state.holdsDecals,
+  };
+  specialiseSpatial(state.spatial, render);
 }
 
 /**
@@ -177,12 +202,29 @@ function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
   writeSpatialBindings(spatial, scene);
   // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
   if (!isSurfaceDraw) return;
+  specialiseColourDraw(state, drawn, scene);
+  followWithAddedPasses(drawn.object, spatial);
+}
+
+/**
+ * Folds the values of the colour draw three keys a program for. Any other draw keeps the last colour draw's.
+ * @notPerFrame three keys a program only on a program change
+ */
+function specialiseKeyedDraw(frame: NodeFrame | null, state: SurfaceDrawState): void {
+  if (frame?.material !== state.spatial.material || !frame.object) return specialiseSurface(state);
+  const drawn = spatialDrawOf(frame);
+  specialiseColourDraw(state, drawn, sceneOf(state, drawn, true));
+}
+
+/** @perFrame */
+function specialiseColourDraw(state: SurfaceDrawState, drawn: SpatialDraw, scene: SpatialScene): void {
   state.drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
   state.usesLightmap = scene.drawsLightmap === true;
   state.screenSpaceEffects = scene.screenSpaceEffects;
   state.pairedLights = pairedLightsOfObject(scene.positionalLights ?? [], drawn.object);
+  state.drawsAreaLights = scene.areaLightTextures !== undefined;
+  state.holdsDecals = scene.holdsDecals === true;
   specialiseSurface(state);
-  followWithAddedPasses(drawn.object, spatial);
 }
 
 /**
@@ -225,15 +267,16 @@ function hasProjector(lights: readonly PositionalLight[]): boolean {
  */
 function sceneOf(
   { gl, roughnessLimiter, projectorFilter }: SurfaceDrawState,
-  { camera, mainCamera, scene, renderId, material }: SpatialDraw,
+  draw: SpatialDraw,
   drawsColour: boolean
 ): SpatialScene {
+  const { camera, mainCamera, scene, renderId, material } = draw;
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   const sky = sceneSkyLight();
   const sceneAmbient = sceneAmbientLight(scene, gl.getClearColor(clearColor), renderId);
   const directionalLights = sceneSuns(scene);
   const backBuffers = sceneBackBuffers(scene);
-  const drawnGi = drawnGiOf(scene, material);
+  const drawnGi = drawnGiOf(draw);
   const lightmaps = lightmapsOf(scene);
   const positionalLights = scenePositionalLights(scene);
   const drawn: Writable<SpatialScene> = {
@@ -246,11 +289,13 @@ function sceneOf(
     hasEnvironment: hasEnvironmentOn(scene),
     emissiveExposure: EMISSION_EXPOSURE[0]!,
     fog: renderedEnvironmentFog(),
+    volumetricFog: renderedVolumetricFog(),
     directionalLights,
     positionalLights,
     roughnessLimiter,
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
+    holdsDecals: sceneHoldsDecals(scene),
     screenSpaceEffects: shownScreenSpaceEffects(),
     lightmaps: lightmaps.shown,
     lightmapCaptures: lightmaps.captures.words,
@@ -277,6 +322,8 @@ function sceneOf(
   }
   if (backBuffers) drawn.backBuffers = backBuffers;
   if (hasProjector(positionalLights)) drawn.lightProjectorAtlas = lightProjectorAtlasView(projectorFilter);
+  const areaLightTextures = hasAreaLight(positionalLights) && shownAreaLightTextures(gl);
+  if (areaLightTextures) drawn.areaLightTextures = areaLightTextures;
   if (drawnGi?.textures) drawn.drawnLightmap = drawnGi.textures;
   return drawn;
 }

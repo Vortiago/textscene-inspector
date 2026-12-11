@@ -11,6 +11,7 @@ import {
   releaseScenePositionalLights,
   scenePositionalLights,
 } from './positionalSurfaceLights.js';
+import { areaLightUserData } from '../areaLight/areaLightFalloff.js';
 
 holdPositionalShadowAtlas({}, 4096);
 
@@ -37,6 +38,23 @@ describe('scenePositionalLights', () => {
     const rows = rowsOf(new THREE.PointLight(), new THREE.SpotLight(), new THREE.DirectionalLight());
 
     expect(rows.map((row) => row.isSpot)).toEqual([false, true]);
+  });
+
+  it('reads an AreaLight3D as an area light, with its rectangle and its falloff', () => {
+    const light = new THREE.RectAreaLight(0xffffff, 1, 2, 0.5);
+    Object.assign(light.userData, areaLightUserData({ range: 6, attenuation: 2, specular: 0.75 }));
+
+    const [row] = rowsOf(light);
+    expect([row!.area?.size.toArray(), row!.range, row!.attenuation, row!.specular]).toEqual([
+      [2, 0.5],
+      6,
+      2,
+      0.75,
+    ]);
+  });
+
+  it('leaves out a rect area light with no falloff, such as a GLB light (edge case)', () => {
+    expect(rowsOf(new THREE.RectAreaLight())).toEqual([]);
   });
 
   it('leaves out a light the light pass found hidden', () => {

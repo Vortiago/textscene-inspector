@@ -2,6 +2,8 @@ import { renderedDepthFogRange } from '../../godot/rendering/environment/depthFo
 import type { Binding } from '../uniforms/bindingTable.js';
 import { fogLightColor } from '../pipeline/environmentFog.js';
 import type { SpatialScene } from './spatialBindings.js';
+import type { SkyVolumetricFog } from '../sky/skyBindings.js';
+import type { TextureNode } from 'three/webgpu';
 import { SCENE_DATA } from './sceneDataBlock.js';
 
 const depthRangeOf = ({ fog, camera }: SpatialScene) =>
@@ -55,3 +57,31 @@ export const FOG_BINDINGS: readonly Binding<SpatialScene>[] = [
     value: ({ fog }) => fog?.sunScatter ?? 0,
   },
 ];
+
+const IMPLEMENTATION_DATA = 'implementation_data_block.data';
+
+/** The volumetric fog members of the implementation data (`render_forward_clustered.cpp:731-744`). */
+export const VOLUMETRIC_FOG_BINDINGS: readonly Binding<SpatialScene>[] = [
+  {
+    uniform: `${IMPLEMENTATION_DATA}.volumetric_fog_inv_length`,
+    godot: 'render_forward_clustered.cpp:733-737',
+    value: ({ volumetricFog }) => volumetricFog?.inverseLength ?? 1,
+  },
+  {
+    uniform: `${IMPLEMENTATION_DATA}.volumetric_fog_detail_spread`,
+    godot: 'render_forward_clustered.cpp:740-744',
+    value: ({ volumetricFog }) => volumetricFog?.inverseDetailSpread ?? 1,
+  },
+];
+
+/**
+ * Binds the volume the fog pass integrated, which a program reads only while it draws.
+ * @perFrame
+ */
+export function bindVolumetricFog(
+  textures: ReadonlyMap<string, TextureNode>,
+  volumetricFog: SkyVolumetricFog | undefined
+): void {
+  const volume = textures.get('volumetric_fog_texture');
+  if (volume && volumetricFog) volume.value = volumetricFog.volume;
+}

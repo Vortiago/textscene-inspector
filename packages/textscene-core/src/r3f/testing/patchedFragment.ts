@@ -4,7 +4,12 @@
  */
 
 import * as THREE from 'three';
-import type { ProgramShader } from '../materialProgramInputs';
+
+/** The part of three's program parameters an `onBeforeCompile` edit reads and writes. */
+type ProgramShader = Pick<
+  THREE.WebGLProgramParametersWithUniforms,
+  'vertexShader' | 'fragmentShader' | 'uniforms'
+>;
 
 /** A three program a Godot surface, its depth prepass or its shadow compiles. */
 export type ProgramName = 'basic' | 'standard' | 'physical' | 'depth' | 'distance';

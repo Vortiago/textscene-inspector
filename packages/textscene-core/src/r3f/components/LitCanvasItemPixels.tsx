@@ -144,19 +144,6 @@ export function LitCanvasItem({ material, lightMask, zFinal, children }: LitCanv
   );
 }
 
-/**
- * The pixel material of a surface of the enclosing `LitCanvasItem` that draws with `surface`, or
- * with no normal map while `surface` is null. It declares a light read only while `isDrawn`.
- */
-export function useSurfacePixelMaterial(
-  surface: CanvasItemSurface | null,
-  isDrawn: boolean
-): CanvasItemPixelMaterial {
-  const scope = useContext(LitItemScopeContext);
-  if (!scope) throw new Error('expected a LitCanvasItem around the surface, found none');
-  return usePixelMaterial(scope.item, scope.blendMode, surface, isDrawn);
-}
-
 interface LitCanvasItemPixelsProps extends Omit<LitCanvasItemProps, 'children'> {
   /** The normal and specular maps of the item's pixels, or null to light them flat. */
   surface?: CanvasItemSurface | null;

@@ -5,14 +5,12 @@
 
 import * as THREE from 'three';
 import { leaveSlot, showInSlot } from '../sharedTexture.js';
-import { installedSlot } from '../../shaders/uniforms/sharedTexture.js';
+import { sharedSlot } from '../../shaders/uniforms/sharedTexture.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState.js';
 
-export const SSR_UNIFORM = { reflection: 'godotSsrReflection', mipLevel: 'godotSsrMipLevel' } as const;
-
 /** `ssr_buffer` and `ssr_mip_level_buffer`: three never uploads a slot and binds whatever it holds. */
-export const reflectionSlot = installedSlot(SSR_UNIFORM.reflection, THREE.Texture);
-export const mipLevelSlot = installedSlot(SSR_UNIFORM.mipLevel, THREE.Texture);
+export const reflectionSlot = sharedSlot(THREE.Texture);
+export const mipLevelSlot = sharedSlot(THREE.Texture);
 
 /** A trace the colour pass reads, resolved by it where `resolves` (`scene_forward_clustered.glsl:2179`). */
 export interface ShownReflection {

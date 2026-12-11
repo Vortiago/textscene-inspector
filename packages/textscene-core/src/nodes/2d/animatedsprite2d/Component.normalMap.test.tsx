@@ -1,9 +1,4 @@
-/**
- * An AnimatedSprite2D whose frame is a CanvasTexture: it declares itself normal-mapped while the
- * drawn frame's CanvasTexture names a normal map (`canvas.glsl:652-665`), and samples with the
- * CanvasTexture's own filter where it names one (`texture_storage.cpp:737`).
- */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import './index';
 import { AnimatedSprite2D } from './Component';
 import { parsedNode } from '../../../parser/testing/parserKit';
@@ -13,9 +8,14 @@ import {
   FLAT_GREY_REF,
   canvasTexture,
   describeCanvasTextureItem,
-  renderLitItem,
+  renderOnLitCanvas,
 } from '../../../r3f/testing/canvasTextureLighting';
+import { onlySlot, settleSlots } from '../../../r3f/canvasShader/slotProps.testkit';
 import type { TscnInternalResource } from '../../../parser/types';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const SPRITE_FRAMES = subResource('SpriteFrames', 'sf', {
   animations: `[{"frames": [{"duration": 1.0, "texture": ${CANVAS_TEXTURE_REF}}], "loop": true, "name": &"default", "speed": 5.0}]`,
@@ -23,9 +23,10 @@ const SPRITE_FRAMES = subResource('SpriteFrames', 'sf', {
 
 function render(wrapper: TscnInternalResource) {
   const sprite = parsedNode({ type: 'AnimatedSprite2D', name: 'A' }, { sprite_frames: 'SubResource("sf")' });
-  return renderLitItem(<AnimatedSprite2D node={sprite} />, [SPRITE_FRAMES, wrapper]);
+  return renderOnLitCanvas(<AnimatedSprite2D node={sprite} />, [SPRITE_FRAMES, wrapper]);
 }
 
+// canvas.glsl:652-665, texture_storage.cpp:737
 describeCanvasTextureItem('AnimatedSprite2D', render);
 
 describe('AnimatedSprite2D stepping between normal-mapped frames', () => {
@@ -37,15 +38,14 @@ describe('AnimatedSprite2D stepping between normal-mapped frames', () => {
   it('stays normal-mapped while the next frame takes its own CanvasTexture', async () => {
     const sprite = (frame: string) =>
       parsedNode({ type: 'AnimatedSprite2D', name: 'A' }, { sprite_frames: 'SubResource("sf")', frame });
-    const { update, registerItem } = await renderLitItem(<AnimatedSprite2D node={sprite('0')} />, [
+    const { update } = await renderOnLitCanvas(<AnimatedSprite2D node={sprite('0')} />, [
       TWO_FRAMES,
       canvasTexture({ normal_texture: FLAT_GREY_REF }),
       second,
     ]);
-    const readsBefore = registerItem.mock.calls.length;
+    await settleSlots();
     await update(<AnimatedSprite2D node={sprite('1')} />);
-    const readsAfter = registerItem.mock.calls.slice(readsBefore).map((call) => call[1]);
-    expect(readsAfter).not.toContain('plain');
-    expect(registerItem).toHaveBeenLastCalledWith(expect.anything(), 'apart');
+    await settleSlots();
+    expect(onlySlot().canvasTexture?.slot.normalTexture).toBeDefined();
   });
 });

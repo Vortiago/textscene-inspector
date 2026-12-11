@@ -134,7 +134,7 @@ const SIXTEEN_BIT_UNORM_STORE = /round\(\(clamp\(.*, 0\.0, 1\.0\) \* 65535\.0\)\
 function dispatchedTemplates(): Set<string> {
   const shadersDir = join(effectsDir, '..');
   const files = readdirSync(shadersDir, { recursive: true, encoding: 'utf8' }).filter(
-    (file) => file.endsWith('.ts') && !file.endsWith('.test.ts')
+    (file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && !file.endsWith('.generated.ts')
   );
   const named = files.flatMap((file) =>
     [...readFileSync(join(shadersDir, file), 'utf8').matchAll(/'(effects\/\w+\.glsl)'/g)].map(

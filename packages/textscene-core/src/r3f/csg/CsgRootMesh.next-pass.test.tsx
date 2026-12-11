@@ -12,7 +12,8 @@ import '../nodes/index';
 import { NodeTree } from '../testing/NodeTree';
 import { settleCsgEvaluation } from './testing/settleCsgEvaluation';
 import { instanceAs } from '../../nodes/3d/testing/reactThreeTestInstance';
-import { nextPassRenderOrder } from '../materials/passOrder';
+import { untilTranslated } from '../../nodes/3d/testing/translatedMaterial';
+import { albedoHex } from '../../nodes/3d/testing/surfaceUniforms';
 
 function scene(body: string) {
   const parsed = new TscnParser().parse(`[gd_scene format=3]\n\n${body}\n`);
@@ -62,10 +63,10 @@ describe('<CsgRootMesh> next_pass chain', () => {
 
     const [own, link] = drawnMeshes(renderer);
     expect(drawnMeshes(renderer)).toHaveLength(2);
+    await untilTranslated(link!);
     expect(own!.geometry).toBe(link!.geometry);
     // Each link draws after its base, at its own ordinal.
-    expect(link!.renderOrder).toBe(nextPassRenderOrder(1));
-    const linkMaterial = link!.material as THREE.MeshStandardMaterial;
-    expect(linkMaterial.color.getHex()).toBe(0x0000ff);
+    expect(link!.renderOrder).toBe(0);
+    expect(albedoHex(link!.material as THREE.Material)).toBe('0000ff');
   });
 });

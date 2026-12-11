@@ -29,7 +29,7 @@ export function topDownTexture(texture: THREE.Texture): THREE.Texture {
 }
 
 function refill(held: TopDownCopy, texture: THREE.Texture): void {
-  held.copy.source = new THREE.Source(topDownPixels(texture.image as Pixels));
+  held.copy.source = new THREE.TextureSource(topDownPixels(texture.image as Pixels));
   held.copy.mipmaps = texture.mipmaps.map((level) => topDownPixels(level as Pixels));
   held.copy.needsUpdate = true;
   held.version = texture.version;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
 import type { Binding } from '../uniforms/bindingTable.js';
-import { comparedTextureOf, UNBOUND_DEPTH } from '../language/comparedTextures.js';
+import { bindComparedDepth } from '../language/comparedTextures.js';
 import {
   SOFT_LOW_PENUMBRA_SAMPLES,
   SOFT_LOW_SHADOW_SAMPLES,
@@ -70,6 +70,6 @@ export function bindPositionalShadowAtlas(
 ): void {
   const node = textures.get(SHADOW_ATLAS);
   if (!node) return;
-  comparedTextureOf(node).value = atlas?.depth ?? UNBOUND_DEPTH;
+  bindComparedDepth(node, atlas?.depth);
   bindShadowAtlasColour(node, atlas?.colour);
 }

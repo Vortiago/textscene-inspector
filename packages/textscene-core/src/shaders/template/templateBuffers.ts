@@ -3,6 +3,7 @@ import type { NodeFrame } from 'three/webgpu';
 import type { StructValue } from '../language/emitValue.js';
 import type { StructNode } from '../language/shaderTree.js';
 import type { BlockPacking } from './blockLayout.js';
+import type { BlockMember } from './blockReader.js';
 import { globalShaderUniformsOf } from '../uniforms/globalShaderUniforms.js';
 import { FrameRowStore, RowStore } from './rowStore.js';
 import { RowBlock } from './rowBlock.js';
@@ -23,6 +24,8 @@ export interface BuffersApart {
   /** The buffers another dispatch adds into, each member read from the one texel of its total. */
   readonly summed?: ReadonlySet<string>;
 }
+
+const NO_STRUCTS = () => undefined;
 
 /** The stages of one program share them, so a buffer both stages declare is one region of one texture. */
 export class TemplateBuffers {
@@ -55,14 +58,28 @@ export class TemplateBuffers {
       }
       return held.value;
     }
+    return this.rowsOf(name, members, packingOf(block), structOf).value;
+  }
+
+  /** The value of a buffer the template does not declare, as another pass's: `bone_transforms`. */
+  added(name: string, members: readonly BlockMember[], packing: BlockPacking): StructValue {
+    return this.rowsOf(name, members, packing, NO_STRUCTS).value;
+  }
+
+  private rowsOf(
+    name: string,
+    members: readonly BlockMember[],
+    packing: BlockPacking,
+    structOf: (type: string) => StructNode | undefined
+  ): RowBlock {
     let rows = this.byName.get(name);
     if (!rows) {
-      rows = new RowBlock(members, packingOf(block), structOf, this.storeOf(name));
+      rows = new RowBlock(members, packing, structOf, this.storeOf(name));
       if (name === GLOBAL_UNIFORMS)
         rows.readEachDraw((frame) => frame.renderer && globalUniformsTexture(frame.renderer));
       this.byName.set(name, rows);
     }
-    return rows.value;
+    return rows;
   }
 
   private storeOf(name: string): RowStore {

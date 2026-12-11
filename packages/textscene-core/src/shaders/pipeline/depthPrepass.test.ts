@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import {
-  createDepthPrepass,
-  drawWithOwnDepth,
-  ownProgramDraw,
-  setPrepassDraw,
-  type DepthPrepassOptions,
-} from './depthPrepass';
+import { colourDepthOf, createDepthPrepass, setPrepassDraw, type DepthPrepassOptions } from './depthPrepass';
 
 interface RecordedDraw {
   readonly object: THREE.Object3D;
@@ -212,15 +206,11 @@ describe('createDepthPrepass', () => {
     expect(material).toMatchObject({ depthFunc: THREE.LessEqualDepth, depthWrite: true });
   });
 
-  it("lets another pass draw a surface with its own depth state while the prepass's state holds", () => {
+  it("keeps a surface's own depth state readable while the prepass's state holds", () => {
     const material = new THREE.MeshBasicMaterial();
     const { prepass, reach } = prepassScene(FORWARD_PLUS, meshOf(material));
     reach(prepass.first);
-    const seen: Partial<THREE.Material>[] = [];
-    drawWithOwnDepth(material, () =>
-      seen.push({ depthFunc: material.depthFunc, depthWrite: material.depthWrite })
-    );
-    expect(seen).toEqual([{ depthFunc: THREE.LessEqualDepth, depthWrite: true }]);
+    expect(colourDepthOf(material)).toEqual({ depthFunc: THREE.LessEqualDepth, depthWrite: true });
     expect(material).toMatchObject({ depthFunc: THREE.EqualDepth, depthWrite: false });
   });
 
@@ -266,11 +256,6 @@ describe('createDepthPrepass', () => {
     draws.length = 0;
     reach(prepass.first);
     expect(draws).toEqual([]);
-  });
-
-  it('draws a material with the same prepass draw each frame', () => {
-    const material = new THREE.MeshBasicMaterial();
-    expect(ownProgramDraw(material)).toBe(ownProgramDraw(material));
   });
 
   it('draws on Forward+ whatever the GPU, as only gl_compatibility reads the vendors', () => {

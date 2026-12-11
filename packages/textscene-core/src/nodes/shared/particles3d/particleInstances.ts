@@ -11,6 +11,7 @@ import { colouredInstances } from '../../../r3f/surfacedMeshDrawer/colouredInsta
 import type { MeshInstances } from '../../../r3f/surfacedMeshDrawer/meshInstances';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from './particleBuffer';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
+import { PARTICLE_ROWS } from '../../../godot/scene/multiMesh.js';
 
 /** The particle count of `buffer`. */
 function particleCount(buffer: Float32Array): number {
@@ -19,11 +20,15 @@ function particleCount(buffer: Float32Array): number {
 
 /** `buffer` as the instances the surfaced mesh drawer draws a mesh at. */
 export function particleInstances(buffer: Float32Array): MeshInstances {
-  return colouredInstances(particleCount(buffer), () => ({
-    matrices: particleMatrices(buffer),
-    colours: particleSlices(buffer, PARTICLE_COLOR_OFFSET, VEC4_FLOATS),
-    customs: particleSlices(buffer, PARTICLE_CUSTOM_OFFSET, VEC4_FLOATS),
-  }));
+  return colouredInstances(
+    particleCount(buffer),
+    () => ({
+      matrices: particleMatrices(buffer),
+      colours: particleSlices(buffer, PARTICLE_COLOR_OFFSET, VEC4_FLOATS),
+      customs: particleSlices(buffer, PARTICLE_CUSTOM_OFFSET, VEC4_FLOATS),
+    }),
+    { format: PARTICLE_ROWS, rows: () => buffer }
+  );
 }
 
 /** Scratch for one particle's matrix, overwritten by every write. */

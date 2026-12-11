@@ -221,12 +221,17 @@ export const drawsAlphaToCoverage = (
 export const drawsLines = (pipeline: SpatialPipeline, renderer: Renderer): boolean =>
   pipeline.usesWireframe && pipeline.pointDraw === null && renderer !== 'gl_compatibility';
 
-/** Godot's pipeline (`scene_shader_forward_clustered.cpp:343-447`) as `material`'s draw state. */
-export function applySpatialPipeline(material: THREE.Material, pipeline: SpatialPipeline): void {
-  const isAlphaPass = usesAlphaPass(pipeline);
+/** Godot's pipeline (`scene_shader_forward_clustered.cpp:343-447`) as draw state. */
+export function applySpatialPipeline(
+  material: THREE.Material,
+  pipeline: SpatialPipeline,
+  isFaded: boolean
+): void {
+  // render_forward_clustered.cpp:4718
+  const isAlphaPass = isFaded || usesAlphaPass(pipeline);
   Object.assign(material, isAlphaPass ? alphaPassBlendState(pipeline) : { blending: THREE.NoBlending });
   material.transparent = isAlphaPass;
-  material.alphaToCoverage = drawsAlphaToCoverage(pipeline);
+  material.alphaToCoverage = isAlphaPass && turnsOnAlphaToCoverage(pipeline.alphaAntialiasing);
   material.depthTest = pipeline.depthTest !== 'disabled';
   // `scene_shader_forward_clustered.cpp:355-358`, turned round for GL's depth, which is not reversed.
   material.depthFunc = pipeline.depthTest === 'inverted' ? THREE.GreaterDepth : THREE.LessEqualDepth;

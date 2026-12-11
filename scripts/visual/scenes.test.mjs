@@ -24,13 +24,13 @@ describe('GOLDEN_SCENES', () => {
     expect(unknownOptions(GOLDEN_SCENES)).toEqual([]);
   });
 
-  it('takes the lit surface form a node-only golden captures with', () => {
-    expect(unknownOptions([{ name: 'node-only', file: 'a.tscn', litSurface: 'nodes' }])).toEqual([]);
+  it('takes the stored depth read a golden captures with', () => {
+    expect(unknownOptions([{ name: 'fetched', file: 'a.tscn', storedDepthRead: 'fetched' }])).toEqual([]);
   });
 
   it('refuses an option the capture does not read', () => {
-    expect(unknownOptions([{ name: 'misspelt', file: 'a.tscn', litSurfaces: 'nodes' }])).toEqual([
-      'misspelt.litSurfaces',
+    expect(unknownOptions([{ name: 'misspelt', file: 'a.tscn', storedDepthReads: 'fetched' }])).toEqual([
+      'misspelt.storedDepthReads',
     ]);
   });
 

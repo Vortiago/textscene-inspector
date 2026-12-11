@@ -1,21 +1,19 @@
-/**
- * Godot's LTC tables as the textures three binds to `ltc_1` and `ltc_2` for a scene with a rect
- * area light. three picks the float pair where the GPU filters float textures linearly
- * (`OES_texture_float_linear`), else the half-float pair (r187 `WebGLLights.js:471-485`).
- */
-
 import * as THREE from 'three';
 import { toHalfFloatTexels } from '../../resources/textures/halfFloatTexels.js';
 import { ltcTables } from '../../godot/rendering/lights/ltc.js';
 import { LTC_SIZE } from '../../godot/rendering/lights/ltcSize.js';
 import { releasedOnUnmount } from '../sharedTexture.js';
 
-/** The four textures three reads off `UniformsLib`, which its own type does not declare. */
-interface LtcUniformsLib {
-  LTC_FLOAT_1?: THREE.DataTexture;
-  LTC_FLOAT_2?: THREE.DataTexture;
-  LTC_HALF_1?: THREE.DataTexture;
-  LTC_HALF_2?: THREE.DataTexture;
+/** Godot's two LTC tables, `ltc_lut1` and `ltc_lut2`, in one texel type. */
+export interface LtcPair {
+  readonly lut1: THREE.DataTexture;
+  readonly lut2: THREE.DataTexture;
+}
+
+/** Each table at float precision, and at half for a GPU that filters no float texture. */
+export interface LtcTextures {
+  readonly float: LtcPair;
+  readonly half: LtcPair;
 }
 
 /**
@@ -39,24 +37,19 @@ function ltcTexture(data: Float32Array | Uint16Array, type: THREE.TextureDataTyp
   return releasedOnUnmount(texture);
 }
 
-/** Godot's tables as three's four textures. Written only by `installLtcTextures`, once. */
-let godotLtcTextures: Required<LtcUniformsLib> | undefined;
+/** Written only by `ltcTextures`, once: a new canvas decodes and uploads nothing again. */
+let godotLtcTextures: LtcTextures | undefined;
 
-function createLtcTextures(): Required<LtcUniformsLib> {
+/** Godot's tables as textures, built on the first call. */
+export function ltcTextures(): LtcTextures {
+  if (godotLtcTextures) return godotLtcTextures;
   const { lut1, lut2 } = ltcTables();
-  return {
-    LTC_FLOAT_1: ltcTexture(lut1, THREE.FloatType),
-    LTC_FLOAT_2: ltcTexture(lut2, THREE.FloatType),
-    LTC_HALF_1: ltcTexture(toHalfFloatTexels(lut1), THREE.HalfFloatType),
-    LTC_HALF_2: ltcTexture(toHalfFloatTexels(lut2), THREE.HalfFloatType),
+  godotLtcTextures = {
+    float: { lut1: ltcTexture(lut1, THREE.FloatType), lut2: ltcTexture(lut2, THREE.FloatType) },
+    half: {
+      lut1: ltcTexture(toHalfFloatTexels(lut1), THREE.HalfFloatType),
+      lut2: ltcTexture(toHalfFloatTexels(lut2), THREE.HalfFloatType),
+    },
   };
-}
-
-/**
- * Puts Godot's tables where three looks for the LTC textures, for every render after the call. A
- * later call puts back the same textures, so a new canvas decodes and uploads nothing again.
- */
-export function installLtcTextures(): void {
-  godotLtcTextures ??= createLtcTextures();
-  Object.assign(THREE.UniformsLib as LtcUniformsLib, godotLtcTextures);
+  return godotLtcTextures;
 }

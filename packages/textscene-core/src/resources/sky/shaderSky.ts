@@ -24,7 +24,10 @@ import { CubeRadiance, withRadianceCube } from './cubeRadiance';
 import { transpileCubemapSky, type CubemapSky } from '../../shaders/sky/cubemapSky';
 import { rendererOf } from '../../shaders/preprocessor/renderingMethod';
 import { skyUsage } from '../../shaders/sky/skyUsage';
-import { GODOT_DEFAULT_SKY } from '../../godot/rendering/environment/skyShader';
+import { GODOT_DEFAULT_SKY, GODOT_FOG_SKY } from '../../godot/rendering/environment/skyShader';
+import { srgbToLinearColor } from '../../godot/math/color';
+import { variant } from '../../godot/variant/value/variant';
+import type { Rgba } from '../../godot/math/math';
 import type { ShaderSkyProperties, ShaderSkyText } from './types';
 import type { SkyEnvironment, SkyEnvironmentInput } from './build';
 import { ENVIRONMENT_DEFAULT_TONE_MAPPING } from '../../godot/rendering/environment/toneMapping';
@@ -180,6 +183,27 @@ function defaultSkyParse() {
 function transpiledDefaultSky(pass: SkyPass): TranspiledSky {
   return transpileParsedSky(defaultSkyParse(), '', { pass });
 }
+
+/** Godot's fog-only sky over a colour background, and the writer of the colour it fogs. */
+export interface FogOnlySky {
+  readonly background: ShaderSkyBackground;
+  /** Sets the sRGB clear colour, which carries the background energy and the exposure. */
+  setClearColor(color: Rgba): void;
+}
+
+/** `render_forward_clustered.cpp:1996-2014` and `sky.cpp:1492-1495`. */
+export function buildFogOnlySky(): FogOnlySky {
+  fogSky ??= compileSky(GODOT_FOG_SKY, NO_OPTIONS);
+  if (!('parsed' in fogSky)) throw new Error("expected Godot's fog sky to compile");
+  const sky = transpileParsedSky(fogSky.parsed, '');
+  const clearColor = sky.parameters.get('clear_color')!;
+  return {
+    background: new ShaderSkyBackground(sky, []),
+    setClearColor: (color) => clearColor.set(variant('COLOR', srgbToLinearColor(color))),
+  };
+}
+
+let fogSky: SkyCompile | undefined;
 
 /** Why the previewer draws Godot's default sky for `material`, or null when it draws the shader. */
 export function shaderSkyRefusal(material: ShaderSkyText, options: ProjectShaderOptions): string | null {

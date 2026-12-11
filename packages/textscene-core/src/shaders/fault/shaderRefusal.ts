@@ -7,12 +7,9 @@ export interface ShaderRefusal {
 /** Why a shader draws Godot's default instead: a refusal of its text, or a defect, which is no refusal. */
 export type ShaderUnDrawn = { readonly refusal: ShaderRefusal } | { readonly failure: unknown };
 
-/** Whether the classic path draws a `materialClass`: it declines an ORMMaterial3D. */
-export const hasClassicMaterial = (materialClass: string): boolean => materialClass !== 'ORMMaterial3D';
-
-/** What a `materialClass` draws without its generated shader. */
-export const generatedFallbackOf = (materialClass: string): string =>
-  hasClassicMaterial(materialClass) ? 'the classic material' : "Godot's default 3D surface";
+/** What a surface draws in place of the shader Godot generates for `generatedFor`. */
+const generatedFallbackOf = (generatedFor: string): string =>
+  generatedFor === 'default material' ? 'nothing' : "Godot's default 3D surface";
 
 /**
  * The spatial shader a warning names: the user's own, or the one Godot generates for `generatedFor`.
@@ -22,12 +19,12 @@ export const spatialShaderName = (generatedFor: string | null): string =>
   generatedFor ? `the shader Godot generates for this ${generatedFor}` : 'this spatial shader';
 
 /**
- * The message for the shader Godot generates for a `materialClass`, which draws its fallback.
+ * The message for the shader Godot generates for `generatedFor`, which draws its fallback.
  * @perFrame
  */
-export function generatedUnDrawnMessage(compile: ShaderUnDrawn, materialClass: string): string {
-  const shader = spatialShaderName(materialClass);
-  const fallback = generatedFallbackOf(materialClass);
+export function generatedUnDrawnMessage(compile: ShaderUnDrawn, generatedFor: string): string {
+  const shader = spatialShaderName(generatedFor);
+  const fallback = generatedFallbackOf(generatedFor);
   if ('failure' in compile)
     return `The previewer failed to translate ${shader}, and draws ${fallback}: ${String(compile.failure)}`;
   const { refusal } = compile;

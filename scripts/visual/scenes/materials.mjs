@@ -51,7 +51,6 @@ export const MATERIAL_SCENES = [
   {
     name: 'material-spatial-shader-lit-vertex-lighting',
     file: 'unit-spatial-shader-lit-vertex-lighting.tscn',
-    litSurface: 'nodes',
   },
   // The variables: debug_shadow_splits' tint and a shadow_to_opacity catcher. Godot 4.6.3: 0 px over 2/255.
   { name: 'material-spatial-shader-lit-shadow-modes', file: 'unit-spatial-shader-lit-shadow-modes.tscn' },
@@ -59,7 +58,6 @@ export const MATERIAL_SCENES = [
   {
     name: 'material-scene-shading-overrides-lit',
     file: 'scene-shading-overrides/unit-scene-shading-overrides-lit.tscn',
-    litSurface: 'nodes',
   },
   // The one variable: a project's specular occlusion off, on the default lit surface. Godot 4.6.3: 0 px.
   { name: 'material-specular-occlusion-off', file: 'specular-occlusion-off/unit-specular-occlusion-off.tscn' },
@@ -100,51 +98,38 @@ export const MATERIAL_SCENES = [
   {
     name: 'material-standard-material-lit',
     file: 'unit-standard-material-lit.tscn',
-    litSurface: 'nodes',
   },
   // The one variable: subsurf_scatter_enabled at strength 1. Godot 4.6.3: 0 px over 2/255, max 1.
   { name: 'material-subsurface-scattering', file: 'unit-material-subsurface-scattering.tscn' },
-  // The one variable: the lit surface, Godot's generated shader, with its separate specular. Godot 4.6.3: 0 px, max 1.
-  {
-    name: 'material-subsurface-scattering-lit',
-    file: 'unit-material-subsurface-scattering.tscn',
-    litSurface: 'nodes',
-  },
-  // Toon diffuse, clearcoat, rim, emission, AO, unshaded. Godot 4.6.3: 0 px over 2/255. Classic: 33,291 px.
+  // Toon diffuse, clearcoat, rim, emission, AO, unshaded. Godot 4.6.3: 0 px over 2/255..
   {
     name: 'material-standard-material-shading-lit',
     file: 'unit-standard-material-shading-lit.tscn',
-    litSurface: 'nodes',
   },
-  // A normal map and anisotropy under the project's roughness limiter. Godot 4.6.3: 2 px. Classic: 25,121 px.
+  // A normal map and anisotropy under the project's roughness limiter. Godot 4.6.3: 2 px..
   {
     name: 'material-standard-material-limiter-lit',
     file: 'standard-material-limiter-lit/unit-standard-material-limiter-lit.tscn',
-    litSurface: 'nodes',
   },
-  // An ORM map with toon specular, and alpha with no specular. Godot 4.6.3: 0 px. Classic: 11,806 px.
+  // An ORM map with toon specular, and alpha with no specular. Godot 4.6.3: 0 px..
   {
     name: 'material-standard-material-orm-alpha-lit',
     file: 'unit-standard-material-orm-alpha-lit.tscn',
-    litSurface: 'nodes',
   },
-  // A missing and an absent material and two fades, all default. Godot 4.6.3: 4 px over 2/255. Classic: 8 px.
+  // A missing and an absent material and two fades, all default. Godot 4.6.3: 4 px over 2/255..
   {
     name: 'material-standard-material-default-fade-lit',
     file: 'unit-standard-material-default-fade-lit.tscn',
-    litSurface: 'nodes',
   },
   // A missing albedo file on three material classes. Godot refuses the scene, so there is no Godot number.
   {
     name: 'material-missing-map-placeholder-lit',
     file: 'unit-material-missing-map-placeholder-lit.tscn',
-    litSurface: 'nodes',
   },
   // An AtlasTexture albedo's size under MSDF, on the generated shader. Godot 4.6.3: 156 px, max 46.
   {
     name: 'material-albedo-atlas-msdf',
     file: 'unit-material-albedo-atlas-msdf.tscn',
-    litSurface: 'nodes',
   },
   // Spatial shaders with render_mode wireframe, drawn as the edges left after cull_back and cull_disabled.
   { name: 'material-spatial-shader-wireframe', file: 'unit-spatial-shader-wireframe.tscn' },
@@ -277,6 +262,13 @@ export const MATERIAL_SCENES = [
   // The entry's camera pins both harnesses to the fixture's Camera3D at (0, 0, 3), fov 70.
   // Godot 4.6.3: (477,378) rgb(255,162,0), (520,378) rgb(255,162,0), (571,378) rgb(0,0,255).
   { name: 'material-next-pass', file: 'unit-material-next-pass.tscn', camera: 'MaterialNextPass/Camera3D' },
+  // Two opaque draws of one surface at equal priority: the unshaded base and link share a shader, so
+  // the link has the lower material id and draws first (`render_forward_clustered.h:517-526`). Godot
+  // 4.6.3 shows the red base over the blue link at the box's centre.
+  { name: 'material-next-pass-opaque-order', file: 'unit-material-next-pass-opaque-order.tscn' },
+  // The base's `render_priority = 1` moves its draw after the link's, which the lit key would put
+  // first. Godot 4.6.3 shows the lit red base over the blue link at the box's centre.
+  { name: 'material-render-priority-opaque', file: 'unit-material-render-priority-opaque.tscn' },
   // A `surface_material_override/0` as a scene `[sub_resource]` on a mesh
   // inside an instanced `.glb`, the only .glb scene. `unit-cube.glb` has no glTF
   // material, so a dropped override draws Godot's default grey and an applied
@@ -291,6 +283,22 @@ export const MATERIAL_SCENES = [
   // A `.glb` primitive with no glTF material, lit and not overridden: the importer's own
   // non-metallic StandardMaterial3D.
   { name: 'glb-default-material', file: 'unit-glb-default-material.tscn' },
+  // The one variable: a `.glb` blend shape's glTF default weight of 1, which Godot's import leaves at 0.
+  { name: 'glb-blend-shape-weights', file: 'unit-glb-blend-shape-weights.tscn' },
+  // The one variable: the weight a `.glb`'s animation track gives its blend shape, -0.5 at the 0.25 s seek.
+  {
+    name: 'glb-blend-shape-track-negative',
+    file: 'unit-glb-blend-shape-animated.tscn',
+    select: 'GlbBlendShapeAnimated/Quad/AnimationPlayer',
+    animationTime: 0.25,
+  },
+  // The one variable: the same track's weight 0.5 at the 0.75 s seek, past the base shape's side.
+  {
+    name: 'glb-blend-shape-track-positive',
+    file: 'unit-glb-blend-shape-animated.tscn',
+    select: 'GlbBlendShapeAnimated/Quad/AnimationPlayer',
+    animationTime: 0.75,
+  },
   // An emission map drawn through the UV2 Godot's importer unwrapped into the `.glb`'s unwrap
   // cache, the only scene that samples UV2. Each face shows its own patch of the gradient bands.
   { name: 'glb-lightmap-uv2', file: 'unit-glb-lightmap-uv2.tscn' },

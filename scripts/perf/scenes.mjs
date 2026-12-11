@@ -4,7 +4,7 @@ const DUNGEON_ZOOM_NOTCHES = 12;
 /**
  * @type {Array<{ name: string, file: string, inGameFrame?: { width: number, height: number },
  *   writesEachFrame?: { parent: string, count: number, dimension?: 2 | 3 }, zoomNotches?: number,
- *   gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES, canvasItem?: 'translated' }>}
+ *   gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES }>}
  */
 export const BUDGET_SCENES = [
   { name: 'depth-fog', file: 'unit-depth-fog.tscn' },
@@ -31,7 +31,6 @@ export const BUDGET_SCENES = [
   { name: 'spatial-shader-unshaded', file: 'unit-spatial-shader-unshaded.tscn' },
   { name: 'spatial-shader-lit', file: 'unit-spatial-shader-lit-sun-light.tscn' },
   { name: 'pointlight2d', file: 'unit-pointlight2d-blend.tscn' },
-  { name: 'pointlight2d-translated', file: 'unit-pointlight2d-blend.tscn', canvasItem: 'translated' },
   { name: 'modulate-200-sprites', file: 'perf-modulate-200-sprites.tscn' },
   { name: 'demo-3d-platformer', file: 'demos/3d/platformer/game.tscn' },
   {
@@ -40,22 +39,12 @@ export const BUDGET_SCENES = [
     writesEachFrame: { parent: 'Coins', count: 1 },
   },
   { name: 'canvas-item-instances', file: 'unit-canvas-item-translated-instances.tscn' },
-  {
-    name: 'canvas-item-instances-translated',
-    file: 'unit-canvas-item-translated-instances.tscn',
-    canvasItem: 'translated',
-  },
   { name: 'demo-2d-lights-and-shadows', file: 'demos/2d/lights_and_shadows/light_shadows.tscn' },
-  { name: 'canvas-group-nested-translated', file: 'unit-canvas-group-nested.tscn', canvasItem: 'translated' },
-  {
-    name: 'clip-children-and-draw-translated',
-    file: 'unit-clip-children-and-draw.tscn',
-    canvasItem: 'translated',
-  },
+  { name: 'canvas-group-nested', file: 'unit-canvas-group-nested.tscn' },
+  { name: 'clip-children-and-draw', file: 'unit-clip-children-and-draw.tscn' },
   { name: 'canvas-sdf', file: 'unit-canvas-sdf.tscn' },
   { name: 'canvas-sdf-pan', file: 'unit-canvas-sdf.tscn', gesture: 'pan-2d' },
   { name: 'dungeon', file: 'dungeon.tscn' },
-  { name: 'dungeon-translated', file: 'dungeon.tscn', canvasItem: 'translated' },
   {
     name: 'dungeon-write-each-frame',
     file: 'dungeon.tscn',
@@ -64,12 +53,6 @@ export const BUDGET_SCENES = [
   { name: 'dungeon-pan', file: 'dungeon.tscn', gesture: 'pan-2d' },
   // A light enters the view each sweep and drops another from an item's list: no React commit.
   { name: 'pan-light-edge', file: 'unit-pointlight2d-pan-light-edge.tscn', gesture: 'pan-2d-cross' },
-  {
-    name: 'pan-light-edge-translated',
-    file: 'unit-pointlight2d-pan-light-edge.tscn',
-    gesture: 'pan-2d-cross',
-    canvasItem: 'translated',
-  },
   { name: 'dungeon-zoom', file: 'dungeon.tscn', gesture: 'zoom-2d' },
   { name: 'dungeon-zoomed-in', file: 'dungeon.tscn', zoomNotches: DUNGEON_ZOOM_NOTCHES },
   {

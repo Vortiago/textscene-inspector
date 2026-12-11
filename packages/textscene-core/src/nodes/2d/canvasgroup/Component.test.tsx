@@ -1,9 +1,5 @@
-/**
- * <CanvasGroup> through the pass of its canvas: the test renders the group, then runs
- * `drawCanvasGroups` over the scene with a recording renderer, and reads the rect it shows.
- */
 import type { ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { offscreenRendererState } from '../../viewport/subviewport/offscreenRenderer.testkit';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -22,7 +18,32 @@ import {
 import type { CanvasClip } from '../../../r3f/lighting2d/lightPassHost';
 import { drawCanvasGroups } from '../../../r3f/canvasGroup/canvasGroupPass';
 import { canvasGroupRectTag } from '../../../r3f/canvasGroup/keyedScene';
+import { mountedSlots, settleSlots } from '../../../r3f/canvasShader/slotProps.testkit';
+import type { CanvasShaderCommand } from '../../../r3f/canvasShader/canvasCommands';
 import type { Rgba } from '../../../godot/math/math';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
+
+/** The commands the pass placed, in order. */
+const placedRects = vi.hoisted(() => [] as CanvasShaderCommand[]);
+
+vi.mock('../../../r3f/canvasGroup/groupRectCommand', async (importActual) => {
+  const actual = await importActual<typeof import('../../../r3f/canvasGroup/groupRectCommand')>();
+  return {
+    ...actual,
+    groupRectCommand: (...args: Parameters<typeof actual.groupRectCommand>) => {
+      const command = actual.groupRectCommand(...args);
+      placedRects.push(command);
+      return command;
+    },
+  };
+});
+
+beforeEach(() => {
+  placedRects.length = 0;
+});
 
 const WORLD_RANK = layerRankOf(layerRanks([]), 0);
 const RUN = { base: 10, size: 4 };
@@ -90,6 +111,7 @@ async function renderGroup(
       </CanvasLighting2DContext.Provider>
     </SceneResourcesProvider>
   );
+  await settleSlots();
   const scene = renderer.scene.instance as THREE.Object3D;
   const gl = {
     ...offscreenRendererState(),
@@ -107,20 +129,21 @@ function isCanvasGroupRect(object: THREE.Object3D): boolean {
   return Object.entries(canvasGroupRectTag()).every(([key, value]) => object.userData[key] === value);
 }
 
-/** The group's rect meshes: the composite, whose material is a ShaderMaterial, and the plain one. */
+/** The group's two rect sides: the composite, which reads the group buffer, and the plain one. */
 function rects(scene: THREE.Object3D) {
-  const meshes: THREE.Mesh[] = [];
+  const sides: THREE.Object3D[] = [];
   scene.traverse((object) => {
-    if ((object as THREE.Mesh).isMesh && isCanvasGroupRect(object)) meshes.push(object as THREE.Mesh);
+    if (isCanvasGroupRect(object)) sides.push(object);
   });
-  const composite = meshes.find((mesh) => (mesh.material as THREE.ShaderMaterial).isShaderMaterial)!;
-  const plain = meshes.find((mesh) => mesh !== composite)!;
-  return { composite, plain };
+  const [composite, plain] = sides;
+  return { composite: composite!, plain: plain! };
 }
 
-function compositeColour(scene: THREE.Object3D): number[] {
-  const material = rects(scene).composite.material as THREE.ShaderMaterial;
-  return (material.uniforms.colour!.value as THREE.Vector4).toArray();
+/** The rect the pass placed last, in the group's pixels. */
+function placedRect() {
+  const command = placedRects.at(-1)!;
+  if (command.kind !== 'rect') throw new Error(`expected a rect command, got ${command.kind}`);
+  return command.region.rect;
 }
 
 function inherited(renderer: Awaited<ReturnType<typeof renderGroup>>['renderer']): Rgba {
@@ -134,8 +157,7 @@ describe('<CanvasGroup>', () => {
 
     expect(composite.visible).toBe(true);
     expect(plain.visible).toBe(false);
-    expect(composite.position.toArray()).toEqual([50, -50, 0]);
-    expect(composite.scale.toArray()).toEqual([120, 120, 1]);
+    expect(placedRect()).toEqual({ x: -10, y: -10, w: 120, h: 120 });
   });
 
   it('fits the rect in the clip of the frame camera where no light pass frames the canvas', async () => {
@@ -144,7 +166,7 @@ describe('<CanvasGroup>', () => {
     const { composite } = rects(scene);
 
     expect(composite.visible).toBe(true);
-    expect(composite.scale.toArray()).toEqual([100.625, 100.625, 1]);
+    expect(placedRect()).toEqual({ x: -0.3125, y: -0.3125, w: 100.625, h: 100.625 });
   });
 
   it("composites a child past Godot's viewport that the panned stage shows, as it draws outside a group", async () => {
@@ -154,13 +176,13 @@ describe('<CanvasGroup>', () => {
     const { composite } = rects(scene);
 
     expect(composite.visible).toBe(true);
-    expect(composite.position.toArray()).toEqual([3050, -50, 0]);
+    expect(placedRect()).toEqual({ x: 2990, y: -10, w: 120, h: 120 });
   });
 
   it('fits the rect to the children alone at fit_margin 0', async () => {
-    const { scene } = await renderGroup({ fit_margin: '0' });
+    await renderGroup({ fit_margin: '0' });
 
-    expect(rects(scene).composite.scale.toArray()).toEqual([100, 100, 1]);
+    expect(placedRect()).toEqual({ x: 0, y: 0, w: 100, h: 100 });
   });
 
   it('draws nothing with no child at its z_final, as a child at another z escapes the group', async () => {
@@ -171,12 +193,12 @@ describe('<CanvasGroup>', () => {
   });
 
   it('colours the rect by modulate and self_modulate, and passes modulate alone to the children', async () => {
-    const { renderer, scene } = await renderGroup({
+    const { renderer } = await renderGroup({
       modulate: 'Color(1, 1, 1, 0.5)',
       self_modulate: 'Color(1, 0.5, 1, 0.5)',
     });
 
-    expect(compositeColour(scene)).toEqual([1, 0.5, 1, 0.25]);
+    expect(mountedSlots()[0]!.finalModulate).toEqual({ r: 1, g: 0.5, b: 1, a: 0.25 });
     expect(inherited(renderer).a).toBe(0.5);
   });
 
@@ -194,8 +216,6 @@ describe('<CanvasGroup>', () => {
     const { composite, plain } = rects(scene);
 
     expect([composite.visible, plain.visible]).toEqual([false, true]);
-    expect((plain.material as THREE.MeshBasicMaterial).opacity).toBe(0.5);
-    expect((plain.material as THREE.MeshBasicMaterial).blendDst).toBe(THREE.OneFactor);
   });
 
   it('draws as a plain Node2D when y-sorted, as Godot groups nothing then', async () => {

@@ -36,12 +36,12 @@ function tileOffset(cluster: Cluster, type: number, x: number, y: number): numbe
 }
 
 describe('the cluster buffer of a view', () => {
-  it('holds tiles of 32 pixels, four element types, and 512 elements of each by default', () => {
+  it("holds tiles of 32 pixels, five element types with 4.7.2's area lights, and 512 elements of each by default", () => {
     const cluster = buildCluster(VIEW, []);
 
     expect([cluster.shift, cluster.width, cluster.height, cluster.maxElementsDiv32]).toEqual([5, 4, 4, 16]);
     expect(cluster.typeSize).toBe(4 * 4 * (16 + 32));
-    expect(cluster.words).toHaveLength(4 * 4 * 4 * 48);
+    expect(cluster.words).toHaveLength(4 * 4 * 5 * 48);
     expect(cluster.words.every((word) => word === 0)).toBe(true);
   });
 

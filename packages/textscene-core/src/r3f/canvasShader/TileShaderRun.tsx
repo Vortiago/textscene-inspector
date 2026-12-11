@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
 import type { Rgba } from '../../godot/math/math';
 import type { Vector2 } from '../../godot/math/vector';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
@@ -24,8 +24,6 @@ interface TileShaderRunProps {
   renderOrder: number;
   /** `canvas_items_position` of the run's quadrant, where its canvas item sits in the layer. */
   itemOrigin: Vector2;
-  /** What the run draws while the translator loads, and for a shader it refuses. */
-  fallback: ReactNode;
 }
 
 /** A tile item's run of one atlas source drawn as rects through a user's canvas_item shader. */
@@ -38,7 +36,6 @@ export function TileShaderRun({
   sampler,
   renderOrder,
   itemOrigin,
-  fallback,
 }: TileShaderRunProps) {
   const drawn = useCanvasItemTextureSampledBy(sampler, source.texture);
   const runtimeAtlas = useRuntimeAtlasTexture(drawn, source);
@@ -58,11 +55,11 @@ export function TileShaderRun({
   if (!source.texture || drawn.missing || !drawn.texture) return null;
   // Nothing while the first padded copy builds: the pending load holds the frame a capture waits for.
   if (runtimeAtlas === 'building') return null;
-  // No size to place the cells by: Godot's default shader draws the run.
-  if (!commands) return <>{fallback}</>;
+  // No size to place the cells by, so no cell draws.
+  if (!commands) return null;
   // Pixels it cannot read keep the user's shader over the texture itself: only the padding texels differ.
   const texture = atlasCell?.sheet ?? (isUnreadable ? drawn.texture : runtimeAtlas);
-  // Object3Ds keep the layer's canvas key. The fallback draws in layer pixels, so it undoes the item's place.
+  // Object3Ds keep the layer's canvas key.
   return (
     <object3D position={[itemOrigin.x, -itemOrigin.y, 0]}>
       <CanvasShaderSlot
@@ -73,7 +70,6 @@ export function TileShaderRun({
         sampler={drawn.sampler}
         finalModulate={finalModulate}
         firstOrder={renderOrder}
-        fallback={<object3D position={[-itemOrigin.x, itemOrigin.y, 0]}>{fallback}</object3D>}
       />
     </object3D>
   );

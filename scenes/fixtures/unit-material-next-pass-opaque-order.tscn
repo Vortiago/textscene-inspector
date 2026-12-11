@@ -1,0 +1,38 @@
+[gd_scene load_steps=8 format=3]
+
+; The one variable: the order of two opaque draws of one surface at equal `render_priority`. The
+; base and its `next_pass` link are unshaded and share one shader key, so the link takes the lower
+; material id and the opaque sort draws it first (`render_forward_clustered.h:517-526`). The red
+; base covers the blue link on the box's top face, where the two are coplanar. Godot 4.6.3 shows
+; red at the centre of the box. The lit `Ground` comes first in the file and builds the lit key.
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
+albedo_color = Color(0.5, 0.5, 0.5, 1)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+material = SubResource("StandardMaterial3D_ground")
+size = Vector2(6, 6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_link"]
+shading_mode = 0
+albedo_color = Color(0, 0, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_base"]
+next_pass = SubResource("StandardMaterial3D_link")
+shading_mode = 0
+albedo_color = Color(1, 0, 0, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_box"]
+material = SubResource("StandardMaterial3D_base")
+
+[node name="MaterialNextPassOpaqueOrder" type="Node3D"]
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_ground")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 0, 3, 0)
+
+[node name="Box" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+mesh = SubResource("BoxMesh_box")

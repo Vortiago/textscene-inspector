@@ -13,7 +13,6 @@ export interface MadeBackBuffers {
 
 /** Where a scene's back buffers go: `made` stays unset until a spatial shader draws in the scene. */
 export interface BackBufferMount {
-  readonly gl: THREE.WebGLRenderer;
   readonly invalidate: () => void;
   made?: MadeBackBuffers;
 }
@@ -30,15 +29,14 @@ export const backBufferMountOf = (scene: THREE.Scene): BackBufferMount | undefin
 
 /** Lets a spatial shader in `scene` make the buffers it reads, loaded with it. Null mounts none. */
 export function useSceneBackBuffers(scene: THREE.Scene | null): void {
-  const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
   useEffect(() => {
     if (!scene) return undefined;
-    const mount: BackBufferMount = { gl, invalidate };
+    const mount: BackBufferMount = { invalidate };
     mounts.set(scene, mount);
     return () => {
       mounts.delete(scene);
       mount.made?.dispose();
     };
-  }, [scene, gl, invalidate]);
+  }, [scene, invalidate]);
 }

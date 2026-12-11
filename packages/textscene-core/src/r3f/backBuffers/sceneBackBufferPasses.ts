@@ -3,7 +3,6 @@ import { createBackBuffers, type BackBufferPass } from '../../shaders/spatial/ba
 import type { BackBufferTextures } from '../../shaders/spatial/spatialBindings.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
 import type { RenderStep } from '../frameProfile/frameStats.js';
-import { handPathNormalRoughnessDraws } from '../screenSpaceEffects/normalRoughnessPrepass.js';
 import { backBufferMountOf, type MadeBackBuffers } from './SceneBackBuffers.js';
 
 const STEP_OF: Readonly<Record<BackBufferPass, RenderStep>> = {
@@ -24,15 +23,15 @@ export function sceneBackBuffers(scene: THREE.Scene): BackBufferTextures | undef
   if (!mount) return undefined;
   if (!mount.made) {
     // Made inside a render, so the passes start with the next frame, which the mount asks for.
-    mount.made = madeBackBuffers(scene, mount.gl);
+    mount.made = madeBackBuffers(scene);
     mount.invalidate();
   }
   return mount.made.hasStarted ? mount.made.textures : undefined;
 }
 
 /** @notPerFrame it runs once for each scene, on its first render */
-function madeBackBuffers(scene: THREE.Scene, gl: THREE.WebGLRenderer): MadeBackBuffers {
-  const buffers = createBackBuffers({ unsetNormalRoughness: handPathNormalRoughnessDraws(gl), timed });
+function madeBackBuffers(scene: THREE.Scene): MadeBackBuffers {
+  const buffers = createBackBuffers({ timed });
   scene.add(buffers.first, buffers.last);
   return {
     textures: buffers.textures,

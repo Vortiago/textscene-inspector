@@ -16,9 +16,9 @@ function sweep(drawnAt) {
 /** Green is on the floor until the view passes 45 px. */
 const lightsAt = (offset) => (offset > 45 ? 'without green' : 'with green');
 
-function failuresOf(sweeps) {
+function failuresOf(shots) {
   const gate = fakeGate();
-  checkPanLightEdge2D(gate, { sweeps }, labelDiffer);
+  checkPanLightEdge2D(gate, { shots }, labelDiffer);
   return gate.failures;
 }
 
@@ -34,23 +34,23 @@ describe('sweepPairs', () => {
 
 describe('checkPanLightEdge2D', () => {
   it('passes a sweep whose every frame draws the lights of its own view', () => {
-    expect(failuresOf({ translated: sweep((_index, offset) => lightsAt(offset)) })).toEqual([]);
+    expect(failuresOf(sweep((_index, offset) => lightsAt(offset)))).toEqual([]);
   });
 
   it('fails each frame that draws the lights of the frame before', () => {
     const offsets = sweep((_index, offset) => offset);
     const lagged = sweep((index) => lightsAt(index === 0 ? 0 : offsets[index - 1].png));
-    expect(failuresOf({ classic: lagged })).toEqual([
-      '[pan light edge 2D, classic] at offset 42 px the frame out and the frame back differ in 1 px: ' +
+    expect(failuresOf(lagged)).toEqual([
+      '[pan light edge 2D] at offset 42 px the frame out and the frame back differ in 1 px: ' +
         'a frame drew the lights of the frame before',
-      '[pan light edge 2D, classic] at offset 48 px the frame out and the frame back differ in 1 px: ' +
+      '[pan light edge 2D] at offset 48 px the frame out and the frame back differ in 1 px: ' +
         'a frame drew the lights of the frame before',
     ]);
   });
 
   it('fails a sweep that never moves a light across the view edge', () => {
-    expect(failuresOf({ translated: sweep(() => 'with green') })).toEqual([
-      '[pan light edge 2D, translated] the sweep drew the same frame at both ends, ' +
+    expect(failuresOf(sweep(() => 'with green'))).toEqual([
+      '[pan light edge 2D] the sweep drew the same frame at both ends, ' +
         'so it never moved a light across the view edge',
     ]);
   });

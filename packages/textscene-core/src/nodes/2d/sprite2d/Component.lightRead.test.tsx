@@ -9,7 +9,6 @@ import { parsedNode } from '../../../parser/testing/parserKit';
 import {
   CANVAS_TEXTURE_REF,
   itHandsTheBodyItsCanvasTexture,
-  renderLitItem,
   renderOnLitCanvas,
 } from '../../../r3f/testing/canvasTextureLighting';
 import type { TscnInternalResource } from '../../../parser/types';
@@ -25,6 +24,6 @@ describe('Sprite2D with no texture', () => {
 describe('Sprite2D with a CanvasTexture', () => {
   itHandsTheBodyItsCanvasTexture((wrapper: TscnInternalResource) => {
     const sprite = parsedNode({ type: 'Sprite2D', name: 'S' }, { texture: CANVAS_TEXTURE_REF });
-    return renderLitItem(<Sprite2D node={sprite} />, [wrapper]);
+    return renderOnLitCanvas(<Sprite2D node={sprite} />, [wrapper]);
   });
 });

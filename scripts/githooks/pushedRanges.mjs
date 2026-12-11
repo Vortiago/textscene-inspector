@@ -13,11 +13,33 @@ function hasCommit(git, sha) {
   }
 }
 
+function isAncestor(git, ancestor, rev) {
+  try {
+    git('merge-base', '--is-ancestor', ancestor, rev);
+    return true;
+  } catch {
+    // Exit status 1 means not an ancestor.
+    return false;
+  }
+}
+
+/** The remote commits past `mainBase` a new ref grows from, as a branch cut from a feature branch. */
+function remoteBoundaries(git, localSha, mainBase) {
+  const listed = git('rev-list', '--boundary', localSha, '--not', '--remotes');
+  return listed
+    .split('\n')
+    .filter((line) => line.startsWith('-'))
+    .map((line) => line.slice(1))
+    .filter((sha) => !isAncestor(git, sha, mainBase));
+}
+
 /** The ref's pushed tip and where it left `origin/main`. A change counts only where every diff has it. */
 function basesOf(git, localSha, remoteSha) {
   const mainBase = mergeBaseWithMain(localSha, git);
-  const pushedTip = !NO_SHA.test(remoteSha) && hasCommit(git, remoteSha) ? remoteSha : undefined;
-  const bases = [...new Set([pushedTip, mainBase].filter((base) => base !== undefined))];
+  const isNew = NO_SHA.test(remoteSha);
+  const pushedTip = !isNew && hasCommit(git, remoteSha) ? remoteSha : undefined;
+  const grownFrom = isNew && mainBase !== undefined ? remoteBoundaries(git, localSha, mainBase) : [];
+  const bases = [...new Set([pushedTip, mainBase, ...grownFrom].filter((base) => base !== undefined))];
   return bases.length > 0 ? bases : undefined;
 }
 

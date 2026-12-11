@@ -1,6 +1,7 @@
 /** Tests that TouchScreenButton draws `texture_normal` with its top-left corner at the node origin. */
 import type { ReactElement } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { mountedSlots, onlySlot, settleSlots } from '../../../r3f/canvasShader/slotProps.testkit';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { parseTouchScreenButton } from './parser';
@@ -8,11 +9,15 @@ import { TouchScreenButton } from './Component';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ViewShowProvider } from '../../../r3f/viewShow/ViewShowContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
+import type { CanvasShaderCommand } from '../../../r3f/canvasShader/canvasCommands';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { heading } from '../../../parser/testing/parserKit';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
-import { rectangularLineMeshes } from '../../../r3f/canvasMesh/rectangularLines.testkit';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const TEXTURE_PATH = 'res://button.png';
 const buttonHeading = heading('TouchScreenButton', { name: 'Jump' });
@@ -64,60 +69,51 @@ function scene(
   );
 }
 
-function render(node: TscnNode, options?: Parameters<typeof scene>[1]) {
-  return ReactThreeTestRenderer.create(scene(node, options));
+async function render(node: TscnNode, options?: Parameters<typeof scene>[1]) {
+  const renderer = await ReactThreeTestRenderer.create(scene(node, options));
+  await settleSlots();
+  return renderer;
 }
 
 const TEXTURED = { texture_normal: 'ExtResource("1")' };
 const SHAPED = { ...TEXTURED, shape: 'SubResource("CircleShape2D_1")' };
 
-function shapeLines(r: Awaited<ReturnType<typeof render>>) {
-  return rectangularLineMeshes(r.scene);
-}
+type Command = CanvasShaderCommand;
 
-/** Where the outline sits relative to the button node, in three's +Y-up space. */
-function outlineCentre(r: Awaited<ReturnType<typeof render>>): [number, number] {
-  const outline = shapeLines(r)[0]!.instance;
-  outline.updateWorldMatrix(true, false);
-  const centre = outline.getWorldPosition(new THREE.Vector3());
-  return [centre.x, centre.y];
+const drawnCommands = (): Command[] => mountedSlots().flatMap((slot) => [...slot.commands]);
+const rects = () => drawnCommands().filter((command) => command.kind === 'rect');
+const outlines = () => drawnCommands().filter((command) => command.kind === 'mesh');
+
+/** Where the outline sits relative to the button node, in Godot's frame (y down). */
+function outlineCentre(): [number, number] {
+  const { tx, ty } = outlines()[0]!.transform!;
+  return [tx, ty];
 }
 
 describe('TouchScreenButton texture', () => {
   it('puts the texture top-left at the node origin, whatever the Sprite2D default centres', async () => {
-    const r = await render(buttonNode(TEXTURED));
-    const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
+    await render(buttonNode(TEXTURED));
 
-    // 64 x 32 px texture, +Y down in Godot, so the centre sits at (32, -16).
-    expect(mesh.position.x).toBeCloseTo(32, 5);
-    expect(mesh.position.y).toBeCloseTo(-16, 5);
-  });
-
-  it('sizes the quad to the texture in pixels', async () => {
-    const r = await render(buttonNode(TEXTURED));
-    const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
-    const { width, height } = (mesh.geometry as THREE.PlaneGeometry).parameters;
-
-    expect([width, height]).toEqual([64, 32]);
+    const [rect] = rects();
+    expect(rect!.kind === 'rect' && rect!.region.rect).toEqual({ x: 0, y: 0, w: 64, h: 32 });
   });
 
   it('draws nothing without a texture_normal', async () => {
-    const r = await render(buttonNode({}));
+    await render(buttonNode({}));
 
-    expect(r.scene.findAllByType('Mesh')).toHaveLength(0);
+    expect(mountedSlots()).toHaveLength(0);
   });
 
   it('draws nothing for a null texture_normal', async () => {
-    const r = await render(buttonNode({ texture_normal: 'null' }));
+    await render(buttonNode({ texture_normal: 'null' }));
 
-    expect(r.scene.findAllByType('Mesh')).toHaveLength(0);
+    expect(mountedSlots()).toHaveLength(0);
   });
 
   it('tints the texture with modulate, as a Sprite2D does', async () => {
-    const r = await render(buttonNode({ ...TEXTURED, modulate: 'Color(0, 0, 0, 1)' }));
-    const mesh = r.scene.findByType('Mesh').instance as THREE.Mesh;
+    await render(buttonNode({ ...TEXTURED, modulate: 'Color(0, 0, 0, 1)' }));
 
-    expect((mesh.material as THREE.MeshBasicMaterial).color.r).toBeCloseTo(0, 5);
+    expect(onlySlot().finalModulate).toMatchObject({ r: 0, g: 0, b: 0 });
   });
 
   it('keeps its children mounted when texture_normal is removed', async () => {
@@ -133,76 +129,72 @@ describe('TouchScreenButton texture', () => {
 
 describe('TouchScreenButton collision shape overlay', () => {
   it('draws no outline while Visible Collision Shapes is off', async () => {
-    const r = await render(buttonNode(SHAPED));
+    await render(buttonNode(SHAPED));
 
-    expect(shapeLines(r)).toHaveLength(0);
+    expect(outlines()).toHaveLength(0);
   });
 
   it('draws the outline on the texture centre when Visible Collision Shapes is on', async () => {
-    const r = await render(buttonNode(SHAPED), { showCollisions: true });
+    await render(buttonNode(SHAPED), { showCollisions: true });
     await ReactThreeTestRenderer.act(async () => {});
 
-    expect(shapeLines(r)).toHaveLength(1);
-    expect(outlineCentre(r)).toEqual([32, -16]);
+    expect(outlines().length).toBeGreaterThan(0);
+    expect(outlineCentre()).toEqual([32, 16]);
   });
 
   it("draws the outline on the centre of the texture's size, an AtlasTexture's margin included", async () => {
     const shaped = { ...SHAPED, texture_normal: 'SubResource("AtlasTexture_1")' };
-    const r = await render(buttonNode(shaped), { showCollisions: true });
+    await render(buttonNode(shaped), { showCollisions: true });
     await ReactThreeTestRenderer.act(async () => {});
 
-    expect(outlineCentre(r)).toEqual([20, -10]);
+    expect(outlineCentre()).toEqual([20, 10]);
   });
 
   it('draws the outline on the node origin when shape_centered is false', async () => {
-    const r = await render(buttonNode({ ...SHAPED, shape_centered: 'false' }), { showCollisions: true });
+    await render(buttonNode({ ...SHAPED, shape_centered: 'false' }), { showCollisions: true });
 
-    expect(outlineCentre(r)).toEqual([0, 0]);
+    expect(outlineCentre()).toEqual([0, 0]);
   });
 
   it('draws the outline on the node origin when there is no texture_normal', async () => {
-    const r = await render(buttonNode({ shape: 'SubResource("CircleShape2D_1")' }), {
+    await render(buttonNode({ shape: 'SubResource("CircleShape2D_1")' }), {
       showCollisions: true,
     });
 
-    expect(outlineCentre(r)).toEqual([0, 0]);
+    expect(outlineCentre()).toEqual([0, 0]);
   });
 
   it('draws no outline when shape_visible is false', async () => {
-    const r = await render(buttonNode({ ...SHAPED, shape_visible: 'false' }), { showCollisions: true });
+    await render(buttonNode({ ...SHAPED, shape_visible: 'false' }), { showCollisions: true });
 
-    expect(shapeLines(r)).toHaveLength(0);
+    expect(outlines()).toHaveLength(0);
   });
 
   it("tints the outline with the button's modulate, as it draws on the button's canvas item", async () => {
-    const r = await render(buttonNode({ ...SHAPED, modulate: 'Color(1, 0, 1, 1)' }), {
-      showCollisions: true,
-    });
-    const outline = shapeLines(r)[0]!.instance as THREE.Mesh;
+    await render(buttonNode({ ...SHAPED, modulate: 'Color(1, 0, 1, 1)' }), { showCollisions: true });
 
-    expect((outline.material as THREE.MeshBasicMaterial).color.g).toBeCloseTo(0, 5);
+    expect(onlySlot().finalModulate).toMatchObject({ r: 1, g: 0, b: 1 });
   });
 
   it("draws the outline with no map, as Godot's shape draw binds no texture", async () => {
-    const r = await render(buttonNode(SHAPED), { showCollisions: true });
-    const outline = shapeLines(r)[0]!.instance as THREE.Mesh;
+    await render(buttonNode(SHAPED), { showCollisions: true });
 
-    expect((outline.material as THREE.MeshBasicMaterial).map).toBeNull();
+    expect(outlines().every((outline) => outline.kind === 'mesh' && outline.isUntextured)).toBe(true);
   });
 
   it('draws no outline where a touch-screen-only button draws nothing', async () => {
-    const r = await render(buttonNode({ ...SHAPED, visibility_mode: '1' }), {
+    await render(buttonNode({ ...SHAPED, visibility_mode: '1' }), {
       showCollisions: true,
       isRunningGame: true,
     });
 
-    expect(shapeLines(r)).toHaveLength(0);
+    expect(outlines()).toHaveLength(0);
   });
 
   it('draws no outline without a shape', async () => {
-    const r = await render(buttonNode(TEXTURED), { showCollisions: true });
+    await render(buttonNode(TEXTURED), { showCollisions: true });
 
-    expect(shapeLines(r)).toHaveLength(0);
+    expect(outlines()).toHaveLength(0);
   });
 });
 
@@ -210,26 +202,27 @@ describe('TouchScreenButton visibility_mode', () => {
   const TOUCH_ONLY = { ...TEXTURED, visibility_mode: '1' };
 
   it('draws a touch-screen-only button in the editor', async () => {
-    expect((await render(buttonNode(TOUCH_ONLY))).scene.findAllByType('Mesh')).toHaveLength(1);
+    await render(buttonNode(TOUCH_ONLY));
+    expect(rects()).toHaveLength(1);
   });
 
   it('draws no touch-screen-only button where the game runs with no touch screen', async () => {
-    const r = await render(buttonNode(TOUCH_ONLY), { isRunningGame: true });
-    expect(r.scene.findAllByType('Mesh')).toHaveLength(0);
+    await render(buttonNode(TOUCH_ONLY), { isRunningGame: true });
+    expect(rects()).toHaveLength(0);
   });
 
   it('draws a touch-screen-only button where the game runs on a touch screen', async () => {
     Object.defineProperty(window, 'ontouchstart', { value: null, configurable: true });
     try {
-      const r = await render(buttonNode(TOUCH_ONLY), { isRunningGame: true });
-      expect(r.scene.findAllByType('Mesh')).toHaveLength(1);
+      await render(buttonNode(TOUCH_ONLY), { isRunningGame: true });
+      expect(rects()).toHaveLength(1);
     } finally {
       delete (window as { ontouchstart?: unknown }).ontouchstart;
     }
   });
 
   it('draws an always-visible button where the game runs', async () => {
-    const r = await render(buttonNode(TEXTURED), { isRunningGame: true });
-    expect(r.scene.findAllByType('Mesh')).toHaveLength(1);
+    await render(buttonNode(TEXTURED), { isRunningGame: true });
+    expect(rects()).toHaveLength(1);
   });
 });

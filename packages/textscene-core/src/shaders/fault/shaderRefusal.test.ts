@@ -22,11 +22,17 @@ describe('unDrawnMessage', () => {
 });
 
 describe('generatedUnDrawnMessage', () => {
-  it('names the classic material a generated shader falls back on', () => {
+  it("names Godot's default surface a generated shader falls back on", () => {
     expect(
       generatedUnDrawnMessage({ refusal: { message: 'FOG', owner: '#1831' } }, 'StandardMaterial3D')
     ).toBe(
-      'The previewer does not translate the shader Godot generates for this StandardMaterial3D yet (#1831), and draws the classic material: FOG'
+      "The previewer does not translate the shader Godot generates for this StandardMaterial3D yet (#1831), and draws Godot's default 3D surface: FOG"
+    );
+  });
+
+  it('names nothing as the fallback of the default material itself', () => {
+    expect(generatedUnDrawnMessage({ refusal: { message: 'X' } }, 'default material')).toBe(
+      'The previewer wrote the shader Godot generates for this default material wrongly, and draws nothing: X'
     );
   });
 

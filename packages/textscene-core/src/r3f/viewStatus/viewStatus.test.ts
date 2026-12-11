@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createViewStatusStore, type DrawnFrame, type ViewSettled, type LiveScene } from './viewStatus';
 import type { PendingSceneWork } from '../sceneWork';
 import type { FrameStats } from '../frameProfile/frameStats';
@@ -26,6 +26,33 @@ function attachedStatus(live: () => number = () => 1) {
 function drawFrame(status: ReturnType<typeof createViewStatusStore>, revision = 1) {
   status.frameDrawn(frameOf(revision));
 }
+
+describe('the load time of a view', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('times the load from the attach to the first settled frame', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const status = attachedStatus();
+    now.mockReturnValue(1250);
+    status.frameDrawn(frameOf(1, { resources: 1, textures: 0, fonts: 0, modules: 0 }));
+    expect(status.status().loadMs).toBeNull();
+    now.mockReturnValue(4000);
+    drawFrame(status);
+    expect(status.status().loadMs).toBe(3000);
+  });
+
+  it('keeps the first load time when an edit leaves the view pending again (edge case)', () => {
+    let live = 1;
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const status = attachedStatus(() => live);
+    now.mockReturnValue(500);
+    drawFrame(status);
+    live = 2;
+    now.mockReturnValue(900);
+    drawFrame(status, 2);
+    expect(status.status().loadMs).toBe(500);
+  });
+});
 
 describe('the settled signal of a view', () => {
   it('resolves a wait from before a view was replaced once the next view settles', async () => {

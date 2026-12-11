@@ -13,9 +13,6 @@ export const LIGHTMAP_DATA_WORDS = 16;
 /** `INSTANCE_FLAGS_USE_*` (`scene_forward_clustered_inc.glsl`). */
 export const INSTANCE_FLAGS_USE_LIGHTMAP_CAPTURE = 1 << 7;
 
-/** `InstanceData` in std430 words (`render_forward_clustered.h:328-338`). */
-export const INSTANCE_DATA_WORDS = 44;
-
 /** `INSTANCE_FLAGS_NON_UNIFORM_SCALE` (`scene_forward_clustered_inc.glsl:175`). */
 export const INSTANCE_FLAGS_NON_UNIFORM_SCALE = 1 << 4;
 
@@ -42,9 +39,6 @@ export const DEPTH_MATERIAL_EXCLUDED_FLAGS = [
   'uses_z_clip_scale',
   'stencil_enabled',
 ] as const;
-
-/** The roughness range over which the scene fades a reflection out (`scene_forward_clustered.glsl:2204`). */
-export const SSR_ROUGHNESS_FADE = { start: 0.6, end: 0.7 } as const;
 
 type DepthMaterialExcludedFlag = (typeof DEPTH_MATERIAL_EXCLUDED_FLAGS)[number];
 

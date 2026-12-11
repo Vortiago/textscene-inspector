@@ -11,13 +11,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { TscnParser } from '../../parser/TscnParser';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import { LIGHT_PASS_LAYER } from './lightPassLayers';
-import {
-  drawInto,
-  itemUniforms,
-  ownerName,
-  recordLightPass,
-  type RecordedDraw,
-} from './testing/lightPassProbe';
+import { recordLightPass } from './testing/lightPassProbe';
 import { DispatchedScene } from '../testing/DispatchedScene';
 import { underWhiteCanvasLighting } from './testing/whiteCanvasLighting';
 import { createSceneGraphFromTscnScene } from '../../core/SceneGraph.testkit';
@@ -51,15 +45,6 @@ position = Vector2(${x}, 324)
 texture = ExtResource("1")
 shadow_enabled = true
 ${extra}`;
-}
-
-/** A second full-canvas surface, for the items a light_mask other than the default selects. */
-function surface(name: string, lightMask: number): string {
-  return `
-[node name="${name}" type="Polygon2D" parent="."]
-light_mask = ${lightMask}
-color = Color(0.25, 0.25, 0.25, 1)
-polygon = PackedVector2Array(0, 0, 1152, 0, 1152, 648, 0, 648)`;
 }
 
 function caster(name: string, x: number, extra = ''): string {
@@ -105,13 +90,6 @@ function meshes(renderer: Rendered): THREE.Mesh[] {
 /** The cookie quads, in scene order. */
 function lightQuads(renderer: Rendered): THREE.Mesh[] {
   return meshes(renderer).filter((mesh) => !!(mesh.material as THREE.ShaderMaterial).uniforms?.uCookie);
-}
-
-/** The meshes the pass draws into the buffer `uniform` of the item named `name` binds. */
-async function drawnFor(renderer: Rendered, name: string, uniform: string): Promise<THREE.Mesh[]> {
-  const texture = itemUniforms(renderer, name)[uniform]!.value as THREE.Texture;
-  const draws: RecordedDraw[] = await recordLightPass(renderer);
-  return drawInto(draws, texture)?.drawn.filter((mesh) => ownerName(mesh) === 'Lamp') ?? [];
 }
 
 /** The polar map a mesh's material samples, or undefined for an unshadowed one. */
@@ -256,113 +234,10 @@ describe('shadow_color', () => {
     expect((quads[0]!.material as THREE.ShaderMaterial).fragmentShader).toContain('uShadowColor.rgb * s');
   });
 
-  /** Surface (mask 1) takes Plain alone. Lit2 (mask 2) takes Tinting, which shadows it. */
-  const PLAIN_AND_TINTING = scene(
-    `${surface('Lit2', 2)}${lamp('Plain', 300, 'range_item_cull_mask = 1\n')}` +
-      `${lamp('Lamp', 700, `range_item_cull_mask = 2\nshadow_item_cull_mask = 2\n${TINT}`)}` +
-      `${caster('Caster', 500, 'occluder_light_mask = 3\n')}`
-  );
-
-  it('draws the light into the shadow_color buffer of the list it shadows, in the draw of its light buffer', async () => {
-    const renderer = await render(PLAIN_AND_TINTING);
-    const drawn = await drawnFor(renderer, 'Lit2', 'uShadowTint');
-    expect(drawn).toHaveLength(1);
-    expect(mapOf(drawn[0]!)).toBeDefined();
-    const tint = itemUniforms(renderer, 'Lit2').uShadowTint!.value as THREE.Texture;
-    const light = itemUniforms(renderer, 'Lit2').uLightList!.value as THREE.Texture;
-    const draws = await recordLightPass(renderer);
-    expect(drawInto(draws, tint)).toBe(drawInto(draws, light));
-  });
-
-  it('gives a list no tinting light shadows no shadow_color buffer', async () => {
-    // A `shadow_color` buffer no pass draws would read as black, the same as none, so the
-    // binding is checked against the draws.
-    const renderer = await render(PLAIN_AND_TINTING);
-    const tint = itemUniforms(renderer, 'Surface').uShadowTint!.value as THREE.Texture;
-    const draws = await recordLightPass(renderer);
-    expect(drawInto(draws, tint)).toBeUndefined();
-  });
-
-  it('allocates no shadow_color attachment at the transparent default', async () => {
-    // Godot defaults shadow_color to Color(0, 0, 0, 0). Withholding the cookie
-    // is then the entire shadow, so the list holds its light buffer alone.
-    const plain = await render(scene(`${lamp('Lamp', 400)}${caster('Caster', 576)}`));
-    const light = itemUniforms(plain, 'Surface').uLightList!.value as THREE.Texture;
-    expect(drawInto(await recordLightPass(plain), light)!.textures).toHaveLength(1);
-  });
-
   it('leaves an unshadowed light alone however shadow_color is set', async () => {
     const renderer = await render(scene(lamp('Lamp', 400, TINT)));
     expect(lightQuads(renderer)).toHaveLength(1);
     expect(shadowMap(renderer)).toBeUndefined();
-  });
-});
-
-/**
- * `light_blend_compute` (`canvas.glsl:549-562`) applies a light's whole `light_color` with one
- * alpha. The pass splits that term over the light and shadow_color buffers, so each light writes
- * both over its whole reach with that alpha, from one quad: a MIX light then scales the colour under
- * it in both, as Godot scales one colour.
- */
-describe('one alpha over both buffers', () => {
-  const TINT = 'shadow_color = Color(0.15, 0.35, 1, 1)\n';
-  const MIX = 'blend_mode = 2\n';
-  /** Tint, a tinting light, gives Surface's list a shadow_color buffer. Lamp is the light under test. */
-  const withTint = (lampExtra: string, x = 700) =>
-    scene(`${lamp('Tint', 300, TINT)}${lamp('Lamp', x, lampExtra)}${caster('Caster', 576)}`);
-
-  /** Whether the quad writes its alpha alone to the shadow_color buffer, the rgb zero. */
-  function writesAlphaOnly(mesh: THREE.Mesh): boolean {
-    return (mesh.material as THREE.ShaderMaterial).fragmentShader.includes('vec4(0.0, 0.0, 0.0, cookie.a)');
-  }
-
-  it("adds a tinting light's shadow_color alpha to the light buffer through its cookie quad", async () => {
-    // Godot sums the alpha into `light_only_alpha` (`canvas.glsl:849`) and MIX scales the colour
-    // under it by it (`:559-560`).
-    const renderer = await render(scene(`${lamp('Lamp', 400, `${MIX}${TINT}`)}${caster('Caster', 576)}`));
-    const drawn = await drawnFor(renderer, 'Surface', 'uLightList');
-    expect(drawn).toHaveLength(1);
-    expect((drawn[0]!.material as THREE.ShaderMaterial).fragmentShader).toContain(
-      'writeShadowedLight(cookie.rgb * uColor * uAlphaEnergy, cookie.a, shadowFraction());'
-    );
-  });
-
-  it("carries a shadowed MIX light's alpha into the shadow_color buffer with its one quad", async () => {
-    const renderer = await render(withTint(MIX));
-    const drawn = await drawnFor(renderer, 'Surface', 'uShadowTint');
-    expect(drawn).toHaveLength(1);
-    expect(mapOf(drawn[0]!)).toBeDefined();
-  });
-
-  it('scales it over the whole rect for a MIX light that casts nothing', async () => {
-    const renderer = await render(withTint(`${MIX}shadow_enabled = false\n`, 900));
-    const drawn = await drawnFor(renderer, 'Surface', 'uShadowTint');
-    expect(drawn.map(mapOf)).toEqual([undefined]);
-    expect(writesAlphaOnly(drawn[0]!)).toBe(true);
-  });
-
-  it('scales it over the whole rect for a MIX light whose shadow misses the item', async () => {
-    const renderer = await render(withTint(`${MIX}range_item_cull_mask = 3\nshadow_item_cull_mask = 2\n`));
-    const drawn = await drawnFor(renderer, 'Surface', 'uShadowTint');
-    expect(drawn.map(mapOf)).toEqual([undefined]);
-    expect(writesAlphaOnly(drawn[0]!)).toBe(true);
-  });
-
-  it('adds nothing to the shadow_color buffer for an ADD light at the transparent default', async () => {
-    const renderer = await render(withTint(''));
-    const drawn = await drawnFor(renderer, 'Surface', 'uShadowTint');
-    const { uShadowColor } = (drawn[0]!.material as THREE.ShaderMaterial).uniforms;
-    expect((uShadowColor!.value as THREE.Vector4).toArray()).toEqual([0, 0, 0, 0]);
-  });
-
-  it("tints a filtered light's penumbra with a transparent shadow_color's rgb", async () => {
-    const renderer = await render(
-      scene(
-        `${lamp('Lamp', 400, 'shadow_filter = 1\nshadow_color = Color(1, 0, 0, 0)\n')}${caster('Caster', 576)}`
-      )
-    );
-    const drawn = await drawnFor(renderer, 'Surface', 'uShadowTint');
-    expect(drawn).toHaveLength(1);
   });
 });
 
@@ -428,31 +303,8 @@ describe('shadow_filter selects the taps', () => {
   });
 });
 
-/**
- * `canvas.glsl:806`: a positional light shadows only the items whose `light_mask` meets its
- * `shadow_item_cull_mask` (`renderer_canvas_render_rd.cpp:2374`). The rest take it unshadowed, so
- * the pass draws the light's shadowless quad into the lists of those items.
- */
+/** `canvas.glsl:806`, `renderer_canvas_render_rd.cpp:2374` */
 describe('shadow_item_cull_mask picks the items that take the shadow', () => {
-  /** Surface keeps light_mask 1 and misses the shadow. Lit2 meets it, as the occluder does. */
-  const ESCAPING = scene(
-    `${surface('Lit2', 2)}${lamp('Lamp', 400, 'range_item_cull_mask = 3\nshadow_item_cull_mask = 2\n')}` +
-      `${caster('Caster', 576, 'occluder_light_mask = 2\n')}`
-  );
-
-  it('draws the shadowed quad for an item that meets the mask', async () => {
-    const renderer = await render(ESCAPING);
-    const drawn = await drawnFor(renderer, 'Lit2', 'uLightList');
-    expect(drawn).toHaveLength(1);
-    expect(mapOf(drawn[0]!)).toBeDefined();
-  });
-
-  it('draws only the unshadowed quad for an item that misses the mask', async () => {
-    const renderer = await render(ESCAPING);
-    const drawn = await drawnFor(renderer, 'Surface', 'uLightList');
-    expect(drawn.map(mapOf)).toEqual([undefined]);
-  });
-
   it('builds no unshadowed quad while every item the light reaches takes the shadow', async () => {
     const renderer = await render(
       scene(

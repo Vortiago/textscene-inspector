@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { gpuTimeFramesAt, oneOf, parseCall, parseSet, probePixels, vec3 } from './run.mjs';
+import { gpuTimeFramesAt, parseCall, parseSet, probePixels, vec3 } from './run.mjs';
 import { formatOursGpuTime } from './oursGpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
@@ -15,13 +15,6 @@ import {
   settleCanvas,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
-
-/** The one canvas item form beside the default that the previewer opens with `?canvasItem=`. */
-const CANVAS_ITEM_TRANSLATED = 'translated';
-
-export function parseCanvasItem(text) {
-  return oneOf('--canvas-item', [CANVAS_ITEM_TRANSLATED], text);
-}
 
 export function parseArgs(argv) {
   const args = {
@@ -37,7 +30,6 @@ export function parseArgs(argv) {
     showCollisions: false,
     hostCalls: [],
     gpuTimeFrames: 0,
-    canvasItem: null,
     effectStages: null,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -78,9 +70,6 @@ export function parseArgs(argv) {
         break;
       case '--call':
         args.hostCalls.push(parseCall(argv[++i]));
-        break;
-      case '--canvas-item':
-        args.canvasItem = parseCanvasItem(argv[++i]);
         break;
       // Each target of the scene's screen-space reflection, written raw into this folder.
       case '--effect-stages':
@@ -204,8 +193,6 @@ async function withSettledScene(
     lookAt = null,
     sceneCamera = null,
     showCollisions = false,
-    litSurface = null,
-    canvasItem = null,
     storedDepthRead = null,
     inGameFrame = null,
     hostCalls = [],
@@ -229,8 +216,6 @@ async function withSettledScene(
     const { target, reason: targetReason } = await openScene(page, baseUrl, fixture, {
       canvas2D,
       camera: cameraPath,
-      litSurface: litSurface ?? undefined,
-      canvasItem: canvasItem ?? undefined,
       storedDepthRead: storedDepthRead ?? undefined,
       onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
     });
@@ -284,9 +269,7 @@ async function main() {
     console.error(
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
-    console.error(
-      '       [--scene-camera [path]] [--set path:property=text] [--canvas-item translated] [--gpu-time [frames]]'
-    );
+    console.error('       [--scene-camera [path]] [--set path:property=text] [--gpu-time [frames]]');
     console.error(
       '       [--effect-stages <dir>]   each target of the screen-space reflection, raw, into <dir>'
     );
