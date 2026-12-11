@@ -45,9 +45,3 @@ particle seed, so the individual puffs differ.
 A tow truck and the towed vehicle. One mesh mixes compressed and uncompressed surfaces.
 Every part sits where Godot puts it, and each blob shadow reaches the ground and never the
 bodywork (`Decal.cull_mask`). The shading and the grey metal chain links match.
-
-## Instanced GLB blend shapes
-<!-- compare: image=unit-glb-blend-shapes status=done fixture=unit-glb-blend-shapes.tscn -->
-
-An imported GLB starts every blend shape at zero. The right instance applies its own
-`blend_shapes/lift` weight of `0.5`. An empty or missing name uses `morph_<index>`.

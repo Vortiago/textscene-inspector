@@ -289,7 +289,10 @@ export async function completionsAt(
     if (key.start.line !== key.end.line) return [];
     const items = keyItems(location.section);
     if (line.slice(key.start.character, key.end.character).includes('"')) {
-      return items.map((item) => ({ ...item, insertText: stringLiteral(item.label), replaces: key }));
+      return items.map((item) => {
+        const quotedKey = stringLiteral(item.label);
+        return { ...item, insertText: quotedKey, filterText: quotedKey, replaces: key };
+      });
     }
     return replacing(items, position, key.start.character);
   }

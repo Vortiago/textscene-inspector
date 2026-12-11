@@ -6,7 +6,7 @@ const MAX_JSON_DEPTH = 1024;
 
 // json.cpp:377-392 and :418-453.
 export function jsonValueAsVariant(value: unknown, depth = 0): VariantValue {
-  if (depth > MAX_JSON_DEPTH) return NIL_VALUE;
+  if (depth > MAX_JSON_DEPTH) throw new Error('JSON structure is too deep');
   if (typeof value === 'string') return { type: T.STRING, value };
   if (typeof value === 'number') return { type: T.FLOAT, value };
   if (typeof value === 'boolean') return { type: T.BOOL, value };

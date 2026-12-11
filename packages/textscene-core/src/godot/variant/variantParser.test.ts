@@ -13,6 +13,7 @@ import {
   dictKey,
   dictNumberEntries,
   dictStringField,
+  fileFloatArgument,
   isNilLiteral,
   nodePathLiteral,
   packedArrayCallAnywhere,
@@ -20,6 +21,25 @@ import {
   variantShape,
 } from './variantParser.js';
 import { LINEAR_SCAN_CEILING_MS, msToRead, unclosedCalls } from '../testing/unclosedCalls.js';
+
+describe('fileFloatArgument', () => {
+  it('narrows a valid single-precision setter argument', () => {
+    expect(fileFloatArgument('0.123456789', 'firstVariantFloat32')).toBe(Math.fround(0.123456789));
+  });
+
+  it('refuses an invalid first Variant', () => {
+    expect(fileFloatArgument('unknown', 'firstVariantFloat32')).toBeUndefined();
+  });
+
+  it('reads the first Variant for the single-precision setter', () => {
+    expect(fileFloatArgument('0.5oops', 'firstVariantFloat32')).toBe(0.5);
+    expect(fileFloatArgument('0.5oops')).toBeUndefined();
+  });
+
+  it('uses the file tokenizer’s whitespace rules when reading a first Variant', () => {
+    expect(fileFloatArgument('\u00a00.5', 'firstVariantFloat32')).toBeUndefined();
+  });
+});
 
 describe('nodePathLiteral', () => {
   it('reads the tight form Godot writes', () => {

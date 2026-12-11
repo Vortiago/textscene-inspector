@@ -3,6 +3,7 @@ import type { TscnNode } from '../../../parser/types';
 import type { LiveNode } from '../../../resources/liveNode';
 import type { Node3DProperties } from '../../../nodes/base/node3d/types';
 import { decomposeForR3F } from '../../nodeTransform';
+import { resetAuthoredBlendShapes, writeAuthoredBlendShape } from '../../animation/authoredBlendShapes';
 import { parseOptionalInt } from '../../../parser/valueParsers';
 import {
   blendShapeMeshInstance,
@@ -10,8 +11,11 @@ import {
   meshInstanceSurfaces,
   stampMeshInstanceLayers,
 } from '../../../resources/formats/glb/meshInstances';
-import { fileFloat32Argument } from '../../../godot/variant/variantParser.js';
-import { renderedBlendShapeWeight } from '../../../godot/rendering/meshBlendShapes';
+import { fileFloatArgument } from '../../../godot/variant/variantParser.js';
+import {
+  BLEND_SHAPE_PROPERTY_PREFIX,
+  renderedBlendShapeWeight,
+} from '../../../godot/rendering/meshBlendShapes';
 import { joinPath } from '../../../utils/nodePath';
 import { perObject } from '@textscene/utils/perObject';
 import { flattenGlbObjects, glbObjectName, type GlbObjectEntry } from './glbHierarchy.js';
@@ -159,8 +163,9 @@ export function applyGlbNodeOverrides(
   entries: readonly GlbObjectEntry[] = flattenGlbObjects(root),
   rootProperties?: Readonly<Record<string, string>>
 ): Set<string> {
+  resetAuthoredBlendShapes(root);
   const rootMesh = rootProperties && blendShapeMeshInstance(root);
-  if (rootProperties && rootMesh) writeBlendShapes(rootMesh, blendShapeWeights(rootProperties));
+  if (rootProperties && rootMesh) writeBlendShapes(root, rootMesh, blendShapeWeights(rootProperties));
   const applied = new Set<string>();
   for (const override of overrides) {
     if (!isApplicableGlbOverride(override)) continue;
@@ -186,29 +191,31 @@ function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], o
   // An override node has no type, so `layers` lands in `rawProperties`.
   if (layers !== undefined) stampMeshInstanceLayers(target, layers);
   if (visible !== undefined) target.visible = boolSlotValue(visible) !== false;
-  if (weights) writeBlendShapes(blendShapeMeshInstance(target), weights);
+  if (weights) writeBlendShapes(root, blendShapeMeshInstance(target), weights);
   if (!transform) return false;
 
   writeNodeTransform(target, decomposeForR3F(transform));
   return true;
 }
 
-const BLEND_SHAPE_PREFIX = 'blend_shapes/';
-
 type BlendShapeWeight = readonly [name: string, value: number];
 
 function blendShapeWeights(properties: Readonly<Record<string, string>>): BlendShapeWeight[] | undefined {
   let weights: BlendShapeWeight[] | undefined;
   for (const name in properties) {
-    if (!name.startsWith(BLEND_SHAPE_PREFIX) || !Object.hasOwn(properties, name)) continue;
-    const weight = fileFloat32Argument(properties[name]!);
-    if (weight !== undefined) (weights ??= []).push([name.slice(BLEND_SHAPE_PREFIX.length), weight]);
+    if (!name.startsWith(BLEND_SHAPE_PROPERTY_PREFIX) || !Object.hasOwn(properties, name)) continue;
+    const weight = fileFloatArgument(properties[name], 'firstVariantFloat32');
+    if (weight !== undefined) (weights ??= []).push([name.slice(BLEND_SHAPE_PROPERTY_PREFIX.length), weight]);
   }
   return weights;
 }
 
 // mesh_instance_3d.cpp:51-67 and :168-173.
-function writeBlendShapes(mesh: THREE.Object3D | undefined, weights?: readonly BlendShapeWeight[]): void {
+function writeBlendShapes(
+  root: THREE.Object3D,
+  mesh: THREE.Object3D | undefined,
+  weights?: readonly BlendShapeWeight[]
+): void {
   if (!mesh || !weights) return;
   const indices = importedBlendShapeIndices(mesh);
   if (!indices) return;
@@ -220,7 +227,7 @@ function writeBlendShapes(mesh: THREE.Object3D | undefined, weights?: readonly B
     const renderedWeight = renderedBlendShapeWeight(weight);
     for (const surface of surfaces) {
       const influences = surface.morphTargetInfluences;
-      if (influences) influences[index] = renderedWeight;
+      if (influences) writeAuthoredBlendShape(root, influences, index, renderedWeight);
     }
   }
 }

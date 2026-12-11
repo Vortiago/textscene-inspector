@@ -9,10 +9,10 @@ describe('jsonValueAsVariant', () => {
     );
   });
 
-  it('stops reading at the Godot JSON depth limit', () => {
+  it('refuses JSON beyond the Godot depth limit', () => {
     let value: unknown = 1;
     for (let depth = 0; depth < 1026; depth++) value = [value];
 
-    expect(stringify(jsonValueAsVariant(value))).toContain('<null>');
+    expect(() => jsonValueAsVariant(value)).toThrow('JSON structure is too deep');
   });
 });

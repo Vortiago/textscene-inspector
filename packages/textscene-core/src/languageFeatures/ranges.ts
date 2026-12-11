@@ -20,7 +20,7 @@ export function headingAttribute(
   return { span, value };
 }
 
-/** The original text of a key, including any quotes and line breaks. */
+/** The range of the key's source text, including any quotes and line breaks. */
 export function propertyKeyRange(property: PropertySlot): Range {
   return {
     start: { line: property.startLine - 1, character: property.startColumn },

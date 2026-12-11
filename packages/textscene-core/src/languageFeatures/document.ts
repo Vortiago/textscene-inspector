@@ -18,8 +18,9 @@ import { godotIndent, splitLines, stripLineComment, type ParsedHeading } from '.
 /** The four section tags a feature reads, and `other` for the rest (`gd_scene`, `connection`). */
 type SectionKind = 'node' | 'sub_resource' | 'ext_resource' | 'resource' | 'other';
 
-/** One property line, as written, with Godot's resolution beside it. */
+/** A property and its original source bounds. */
 export interface PropertySlot {
+  /** The decoded name as Godot reads it. */
   readonly key: string;
   /** The key the engine stores it under, a deprecated spelling resolved. */
   readonly storedKey: string;
@@ -30,7 +31,7 @@ export interface PropertySlot {
   readonly startColumn: number;
   readonly keyEnd: { readonly line: number; readonly column: number };
   readonly valueStart: { readonly line: number; readonly column: number };
-  /** One-based line the value ends on, the same line unless the value is multiline. */
+  /** One-based line where the value ends. The key or value can span lines. */
   readonly endLine: number;
   readonly isMultiline: boolean;
 }

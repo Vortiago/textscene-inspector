@@ -51,6 +51,7 @@ describe('completionsAt', () => {
     const items = await completionsAt(document, { line: 2, character: 7 });
     expect(items.find((item) => item.label === 'visible')).toMatchObject({
       insertText: '"visible"',
+      filterText: '"visible"',
       replaces: { start: { line: 2, character: 0 }, end: { line: 2, character: 8 } },
     });
   });

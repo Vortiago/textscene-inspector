@@ -172,6 +172,29 @@ down" = 0.25
     expect(weights(sibling)).toEqual([[0]]);
     expect(weights(template)).toEqual([[0]]);
   });
+
+  it('clears weights when an editable child override is removed', async () => {
+    const root = cloneWithMaterials(await imported({ primitiveCount: 2 }));
+    write(root, { 'blend_shapes/lift': '0.5' });
+    expect(weights(root)).toEqual([[0.5], [0.5]]);
+
+    applyGlbNodeOverrides(root, []);
+
+    expect(weights(root)).toEqual([[0], [0]]);
+  });
+
+  it('clears a removed single-root weight while retaining another shape', async () => {
+    const root = cloneWithMaterials(await imported({ singleRoot: true, targetCount: 2 }));
+    applyGlbNodeOverrides(root, [], undefined, {
+      'blend_shapes/lift': '0.5',
+      'blend_shapes/morph_1': '0.75',
+    });
+    expect(weights(root)).toEqual([[0.5, 0.75]]);
+
+    applyGlbNodeOverrides(root, [], undefined, { 'blend_shapes/morph_1': '0.75' });
+
+    expect(weights(root)).toEqual([[0, 0.75]]);
+  });
 });
 
 describe('applyGlbNodeOverrides', () => {

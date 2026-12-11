@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { LanguageDocument } from './document';
-import { headingAttribute, propertyKeyRange } from './ranges';
+import { atOrBefore, headingAttribute, propertyKeyRange } from './ranges';
+
+describe('atOrBefore', () => {
+  const limit = { line: 2, character: 6 };
+
+  it('accepts an earlier line regardless of its column', () => {
+    expect(atOrBefore({ line: 1, character: 40 }, limit)).toBe(true);
+  });
+
+  it('rejects a column after the limit on the same line', () => {
+    expect(atOrBefore({ line: 2, character: 7 }, limit)).toBe(false);
+  });
+
+  it('includes the limit', () => {
+    expect(atOrBefore(limit, limit)).toBe(true);
+  });
+});
 
 describe('headingAttribute', () => {
   it('spans a quoted value inside its quotes', () => {
