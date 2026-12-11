@@ -1,13 +1,11 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
-import { readyMaterial, useMaterial } from '../../../r3f/materials/useMaterial';
 import { useMeshContent } from '../../../r3f/meshes/meshContent';
 import { SurfacedMeshDrawer, type MeshPart } from '../../../r3f/surfacedMeshDrawer/SurfacedMeshDrawer';
-import { useInstanceDraw } from '../../../r3f/visibilityRange/geometryInstance';
 import { useResourceResolution } from '../../../resources/useSubOrExtResource';
 import { particleInstances, trailInstances } from './particleInstances';
 import { surfaceParts } from './surfaceParts';
-import { vertexStageBones } from '../../../shaders/spatial/meshAttributes';
+import { ParticleTrailsReport } from '../../../r3f/spatialShader/particleTrailsReport';
 
 interface ParticleMeshProps {
   /** The raw `mesh` reference each particle draws, or undefined for none. */
@@ -59,16 +57,18 @@ function disposeSplitGeometries(surfaces: readonly MeshPart[], parts: readonly M
   for (const { geometry } of surfaces) if (!whole.has(geometry)) geometry.dispose();
 }
 
-/** A surface with no bone attributes cannot bend, so it draws whole at each section. */
+/** A trail material draws once for each particle, any other once for each section (`render_forward_clustered.cpp:597-599`). */
 function TrailPart({ part, buffer, sections }: { part: MeshPart; buffer: Float32Array; sections: number }) {
-  const { override } = useInstanceDraw();
-  const material = readyMaterial(useMaterial(override ?? part.materials[0]));
-  const isBent = material?.data.usesParticleTrails === true && vertexStageBones(part.geometry) !== undefined;
+  const [usesParticleTrails, setUsesParticleTrails] = useState(false);
   const instances = useMemo(
-    () => (isBent ? trailInstances : particleInstances)(buffer, sections),
-    [isBent, buffer, sections]
+    () => (usesParticleTrails ? trailInstances : particleInstances)(buffer, sections),
+    [usesParticleTrails, buffer, sections]
   );
-  return <SurfacedMeshDrawer parts={[part]} instances={instances} />;
+  return (
+    <ParticleTrailsReport.Provider value={setUsesParticleTrails}>
+      <SurfacedMeshDrawer parts={[part]} instances={instances} />
+    </ParticleTrailsReport.Provider>
+  );
 }
 
 function SectionInstances({ part, buffer }: { part: MeshPart; buffer: Float32Array }) {

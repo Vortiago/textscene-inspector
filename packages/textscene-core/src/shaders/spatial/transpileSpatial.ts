@@ -111,6 +111,8 @@ export interface TranspiledSpatial {
   readonly pointDraw: PointDraw | null;
   /** A surface of this material draws into a light's shadow. */
   readonly castsShadow: boolean;
+  /** `render_mode particle_trails`: a particle draw makes one instance for each particle, not each section. */
+  readonly usesParticleTrails: boolean;
   /** What a frame writes into the material's program. */
   readonly bindings: SceneBindings;
   /** The draw after the surface's that adds the light passes its blend cannot fold, or none. */
@@ -269,6 +271,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     printedErrors: queueError === undefined ? [] : [queueError],
     pointDraw: pipeline.pointDraw,
     castsShadow: castsShadow(pipeline),
+    usesParticleTrails: pipeline.depthFlags.has('uses_particle_trails'),
     bindings: template.bindings,
     ...(addedPassMaterial && { addedPassMaterial }),
   };

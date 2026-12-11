@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
@@ -29,6 +29,16 @@ const TRAIL_MATERIAL: TscnInternalResource = {
   data: { use_particle_trails: 'true' },
 };
 const PLAIN_MATERIAL: TscnInternalResource = { id: 'Plain', type: 'StandardMaterial3D', data: {} };
+const TRAIL_SHADER: TscnInternalResource = {
+  id: 'TrailCode',
+  type: 'Shader',
+  data: { code: JSON.stringify('shader_type spatial;\nrender_mode particle_trails;\n') },
+};
+const TRAIL_SHADER_MATERIAL: TscnInternalResource = {
+  id: 'TrailedShader',
+  type: 'ShaderMaterial',
+  data: { shader: 'SubResource("TrailCode")' },
+};
 const SKIN: TscnInternalResource = {
   id: 'Skin',
   type: 'Skin',
@@ -106,6 +116,13 @@ const meshesOf = async (element: React.JSX.Element) =>
   (await ReactThreeTestRenderer.create(element)).scene
     .findAll((node) => node.type === 'Mesh')
     .map((node) => node.instance as THREE.Mesh);
+
+/** The meshes once each surface's translator has loaded and compiled its material. */
+async function compiledMeshesOf(element: React.JSX.Element) {
+  const renderer = await ReactThreeTestRenderer.create(element);
+  await ReactThreeTestRenderer.act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  return renderer.scene.findAll((node) => node.type === 'Mesh').map((node) => node.instance as THREE.Mesh);
+}
 
 const instancedOf = async (properties: Record<string, string> = {}) =>
   meshesOf(draws(properties, PLAIN_RESOURCES));
@@ -202,11 +219,14 @@ describe('<ParticleDraws> under a turning camera', () => {
 });
 
 describe('<ParticleDraws> of a trail', () => {
+  // Loaded once up front, so each draw's translator resolves within its first act.
+  beforeAll(() => import('../../../../r3f/spatialShader/spatialSurface'), 30_000);
+
   const trailed = (material: TscnInternalResource, properties: Record<string, string> = {}, count = 4) =>
-    meshesOf(
+    compiledMeshesOf(
       draws(
         { draw_pass_1: 'SubResource("Ribbon")', trail_enabled: 'true', ...properties },
-        [BOX, ribbon(material), TRAIL_MATERIAL, PLAIN_MATERIAL, SKIN],
+        [BOX, ribbon(material), TRAIL_MATERIAL, PLAIN_MATERIAL, TRAIL_SHADER, TRAIL_SHADER_MATERIAL, SKIN],
         count
       )
     );
@@ -215,6 +235,11 @@ describe('<ParticleDraws> of a trail', () => {
     const meshes = await trailed(TRAIL_MATERIAL);
     expect(meshes).toHaveLength(1);
     expect(instanceCountOf(meshes[0]!)).toBe(4);
+  });
+
+  it('draws a ShaderMaterial with render_mode particle_trails once at each particle', async () => {
+    const [trail] = await trailed(TRAIL_SHADER_MATERIAL);
+    expect(instanceCountOf(trail!)).toBe(4);
   });
 
   it("hands that draw every section's row, which its vertex stage reads", async () => {
