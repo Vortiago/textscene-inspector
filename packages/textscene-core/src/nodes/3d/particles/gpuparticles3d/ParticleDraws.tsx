@@ -15,7 +15,7 @@ interface ParticleDrawsProps {
   bindPoses?: readonly Transform3D[];
 }
 
-/** A GPU emitter's rows with no trail: one step, with the particles bit (render_forward_clustered.cpp:4353-4361). */
+/** A GPU emitter's rows with no trail: one step and the particles bit (render_forward_clustered.cpp:4353). */
 const PLAIN_ROWS = particleRows(1);
 
 /** The draw passes over the settled particles, as the copy stage orders and aligns them. */

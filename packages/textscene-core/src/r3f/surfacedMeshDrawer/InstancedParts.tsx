@@ -141,10 +141,7 @@ function PartDraws({
   );
 }
 
-/**
- * One draw's instances: each surface Godot draws once for each particle when its material uses
- * `particle_trails`, and once for each section otherwise (render_forward_clustered.cpp:597).
- */
+/** One draw's instances: a particle each for a `particle_trails` material (render_forward_clustered.cpp:597). */
 function PassPlacement({
   placed,
   perParticle,
