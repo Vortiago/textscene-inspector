@@ -9,7 +9,7 @@ import { uncullEveryObject } from './unculledFrame.js';
 /** Before every other subscriber, so each draw of the frame reads the frame's answer. */
 const BEFORE_EVERY_PASS = -Infinity;
 
-/** Holds its canvas's draws until each scene's first load settles (ADR-0119, ADR-0120). */
+/** Holds its canvas's draws until each scene's first load settles (ADR-0119, ADR-0121). */
 export function FirstLoadHold() {
   const work = useViewWork();
   const gate = useFirstLoadGate(work, useOptionalHierarchy()?.scene);

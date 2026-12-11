@@ -724,7 +724,7 @@ A view's load of its scene until no resource, texture, font or module work has b
 _Avoid_: "warm-up" (no frame is drawn to warm anything).
 
 **Loading state** (`ViewStatus.loading`, `ViewLoading`, `LoadingScreen`):
-A view's state from its scene's attach until its first settled frame, with the project's boot splash (`BootSplash`). A host shows its loading screen while it is set, as Godot shows its boot splash until the first scene has loaded (ADR-0120).
+A view's state from its scene's attach until its first settled frame, with the project's boot splash (`BootSplash`). A host shows its loading screen while it is set, as Godot shows its boot splash until the first scene has loaded (ADR-0121).
 _Avoid_: "splash screen" for the previewer's screen (Godot's splash is the project setting it draws).
 
 **Frame recording** (`recordFrames`):
