@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { COMMIT_FRAMES_AFTER_SETTLE } from '../../resources/ResourceLoaderContext';
+import { createViewWork } from '../../resources/viewWork';
+import { FirstLoadGate } from './firstLoadGate';
+
+/** Runs `frames` frames of `gate`, and answers whether the last one was held. */
+function heldAfter(gate: FirstLoadGate, frames: number): boolean {
+  let isHeld = true;
+  for (let frame = 0; frame < frames; frame++) isHeld = gate.isHeld();
+  return isHeld;
+}
+
+describe('the first load gate', () => {
+  it('holds every frame while the view loads', () => {
+    const work = createViewWork();
+    work.textures.begin();
+
+    expect(heldAfter(new FirstLoadGate(work), COMMIT_FRAMES_AFTER_SETTLE * 3)).toBe(true);
+  });
+
+  it('holds the frames in which the consumers of a finished load commit', () => {
+    const gate = new FirstLoadGate(createViewWork());
+
+    expect(heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE)).toBe(true);
+  });
+
+  it('draws once the view has settled for the commit frames', () => {
+    const gate = new FirstLoadGate(createViewWork());
+
+    expect(heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE + 1)).toBe(false);
+  });
+
+  it('counts the commit frames again from a load that starts before they end', () => {
+    const work = createViewWork();
+    const gate = new FirstLoadGate(work);
+    heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE - 1);
+    const endFontLoad = work.fonts.begin();
+    gate.isHeld();
+    endFontLoad();
+
+    expect(heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE)).toBe(true);
+  });
+
+  it('keeps drawing through a load that starts after the first one', () => {
+    const work = createViewWork();
+    const gate = new FirstLoadGate(work);
+    heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE + 1);
+    work.textures.begin();
+
+    expect(gate.isHeld()).toBe(false);
+  });
+
+  it('never holds a view outside a loader, which has no work to wait on', () => {
+    expect(new FirstLoadGate(null).isHeld()).toBe(false);
+  });
+});
