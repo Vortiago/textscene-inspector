@@ -24,6 +24,7 @@ import { DrawHooks } from '../../shaders/template/templateUniforms';
 import type { CanvasSdfRead } from '../../shaders/canvas/sdfShape';
 import { placeholderOf } from '../../shaders/template/placeholderTextures';
 import { canvasFrameOf, markCanvasFrame } from '../canvasFrame';
+import { setup as animatedSetup } from '../../resources/textures/animatedtexture/animatedTexture.testkit';
 
 vi.mock('../canvasFrame', async (importOriginal) => {
   const canvasFrame = await importOriginal<typeof import('../canvasFrame')>();
@@ -185,6 +186,25 @@ describe('canvasShaderDraw', () => {
 
   it("culls a batch whose item rect misses the view, as Godot culls the item's rect", () => {
     expect(drawnAt(drawOf([RECT_COMMAND, meshCommand()]).object, 1000)).toEqual([false, false]);
+  });
+
+  it("reads the texel size of the frame an AnimatedTexture shows, as Godot reads the proxy's size at each batch", () => {
+    const { players, player, gl: playerGl } = animatedSetup();
+    const release = players.retain(player, { drawBase: false });
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    draw.setSource(player.proxy, [RECT_COMMAND]);
+    const pixelSize = () =>
+      (item.draw('quad').uniforms.get('params.color_texture_pixel_size') as { value: THREE.Vector2 }).value.x;
+    players.draw(playerGl, 1, true);
+    draw.writeRecords();
+    const first = pixelSize();
+    players.draw(playerGl, 0.3, true);
+    draw.writeRecords();
+
+    expect([first, pixelSize()]).toEqual([1, 1 / 2]);
+    draw.dispose();
+    release();
   });
 
   it('draws the rects setSource gives in the batches it already has', () => {
