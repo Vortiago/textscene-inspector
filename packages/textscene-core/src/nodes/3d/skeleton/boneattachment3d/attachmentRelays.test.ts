@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { instanceAs } from '../../testing/reactThreeTestInstance';
 import { openScene } from '../../../../scene/openScene';
@@ -17,6 +17,15 @@ import { bindMeshesToSkeletons } from '../../skeleton3d/skeletonBindings';
 import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
 import { liveNodePatches } from '../../../../r3f/liveNodePatches';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
+
+/** `get` loads its property code on first use: a cold import on a loaded runner outlasts `waitFor`. */
+beforeAll(() =>
+  Promise.all([
+    import('../../../../scene/propertyAccess'),
+    import('../../../../godot/classdb/propertyMethod'),
+    import('../../../../scene/nodeMethods'),
+  ])
+);
 
 const mixed = `[gd_scene format=3]
 [sub_resource type="BoxMesh" id="Box"]
