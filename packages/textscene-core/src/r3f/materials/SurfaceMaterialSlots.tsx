@@ -45,6 +45,8 @@ interface SurfaceMaterialSlotsProps {
   multiMesh?: MultiMeshFormat;
   /** The mesh is a `THREE.SkinnedMesh`, whose skeleton moves its vertices. */
   skinned?: boolean;
+  /** The surface holds blend shapes, which its draw's weights mix in. */
+  blendShapes?: boolean;
 }
 
 export function SurfaceMaterialSlots({
@@ -52,6 +54,7 @@ export function SurfaceMaterialSlots({
   surfaceIndices,
   multiMesh,
   skinned,
+  blendShapes,
 }: SurfaceMaterialSlotsProps) {
   const slotSources = surfaceSources(sources);
   return (
@@ -63,6 +66,7 @@ export function SurfaceMaterialSlots({
             attach={surfaceAttach(i, slotSources.length)}
             multiMesh={multiMesh}
             skinned={skinned}
+            blendShapes={blendShapes}
           />
         </MaterialSurface>
       ))}

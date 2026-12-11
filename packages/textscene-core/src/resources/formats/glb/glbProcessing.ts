@@ -149,6 +149,7 @@ export async function createGLBMesh(
   groupFrames(root);
   importGltfMaterials(root, gltf.parser);
   markTopDownUvs(root);
+  startBlendShapesAtZero(root);
   const marked = markSurfacePrimitives(root);
   importLightEnergies(marked);
   return marked;
@@ -179,6 +180,11 @@ async function godotSceneRoot(gltf: GLTF): Promise<THREE.Object3D> {
   root ??= (await gltf.parser.getDependency('node', 0)) as THREE.Object3D;
   root.removeFromParent();
   return root;
+}
+
+/** The import gives a mesh instance none of the glTF mesh's weights (`gltf_document.cpp:4052-4072`). */
+function startBlendShapesAtZero(root: THREE.Object3D): void {
+  root.traverse((object) => (object as Partial<THREE.Mesh>).morphTargetInfluences?.fill(0));
 }
 
 /** Marks each surface's UVs as the glTF keeps them, in Godot's top-down V (`godot/math/uv.ts`). */

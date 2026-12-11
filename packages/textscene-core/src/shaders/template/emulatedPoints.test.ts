@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { withGodotAttributes } from '../spatial/meshAttributes.js';
+import { SKIN_ATTRIBUTES } from '../spatial/skinnedVertex.js';
 import { emulatedPointGeometry, instancedPoints } from './emulatedPoints.js';
 import { INSTANCE_ID_ATTRIBUTE, VERTEX_ID_ATTRIBUTE } from './surfaceAttributes.js';
 
@@ -28,6 +29,14 @@ describe('emulatedPointGeometry', () => {
     const vertex = emulated().getAttribute(VERTEX_ANGLE_ATTRIBUTE) as THREE.InstancedBufferAttribute;
     expect(vertex.isInstancedBufferAttribute).toBe(true);
     expect([...vertex.array]).toEqual([0, 0, 0, 0, 1, 0, 1, 0, 0]);
+  });
+
+  it('carries each attribute the skin stage reads, so skinned points deform with their surface', () => {
+    const skinned = triangle();
+    skinned.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(12).fill(1), 4));
+    skinned.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(12).fill(0.25), 4));
+    const geometry = emulatedPointGeometry(withGodotAttributes(skinned));
+    for (const name of SKIN_ATTRIBUTES) expect(geometry.getAttribute(name), name).toBeDefined();
   });
 
   it('shares the one value of an array the surface lacks across every point', () => {

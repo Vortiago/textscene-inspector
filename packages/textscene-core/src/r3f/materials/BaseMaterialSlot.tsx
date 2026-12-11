@@ -11,10 +11,12 @@ interface BaseMaterialSlotProps {
   values?: Readonly<Record<string, ParameterValue>>;
   /** The surface is a `THREE.SkinnedMesh`'s, whose skeleton moves its vertices. */
   skinned?: boolean;
+  /** The surface holds blend shapes, which its draw's weights mix in. */
+  blendShapes?: boolean;
 }
 
 /** A material a leaf builds itself, drawn through the shader Godot generates for it. */
-export function BaseMaterialSlot({ material, values, skinned }: BaseMaterialSlotProps) {
+export function BaseMaterialSlot({ material, values, skinned, blendShapes }: BaseMaterialSlotProps) {
   const source = useMemo(() => ({ baseMaterial: material }), [material]);
   return (
     <FadedMaterials>
@@ -24,6 +26,7 @@ export function BaseMaterialSlot({ material, values, skinned }: BaseMaterialSlot
           swap={typeof mount === 'function' ? mount : undefined}
           isFaded={pass === 'alphaPass'}
           skinned={skinned}
+          blendShapes={blendShapes}
           values={values}
         />
       )}

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ARRAY_CUSTOM_COUNT } from '../../godot/rendering/meshArrayFormat.js';
 import { encodedNormalTangent } from '../../godot/rendering/meshNormalTangent.js';
 import { FIRST_CORNER_LAST } from '../template/emulatedPoints.js';
+import { SKIN_ATTRIBUTES } from './skinnedVertex.js';
 import {
   customArrayAttribute,
   customArrayTemplateAttribute,
@@ -63,8 +64,9 @@ export function withGodotAttributes(
   }
   const bones = vertexStageBones(geometry);
   if (bones) {
-    geometry.setAttribute('bone_attrib', boneIndices(bones.indices));
-    geometry.setAttribute('weight_attrib', bones.weights);
+    const [bonesName, weightsName] = SKIN_ATTRIBUTES;
+    geometry.setAttribute(bonesName, boneIndices(bones.indices));
+    geometry.setAttribute(weightsName, bones.weights);
   }
   for (const [name, value] of Object.entries(MISSING_ARRAY_VALUES))
     if (!geometry.getAttribute(name)) geometry.setAttribute(name, constantAttribute(value));

@@ -23,6 +23,8 @@ interface BaseDraw {
   primitive?: SurfacePrimitive;
   /** The skeleton that skins the base, or null for an unskinned draw. */
   skeleton?: THREE.Skeleton | null;
+  /** The base draw's surface holds blend shapes, which its weights mix in. */
+  blendShapes?: boolean;
   /**
    * The surfaces the leaf draws after this one, each as its own object, which the alpha pass
    * sorts every draw of this surface after (`orderByPass`). Zero by default.
@@ -61,6 +63,7 @@ export function InstancePasses(props: InstancePassesProps) {
     meshRef,
     primitive = 'triangles',
     skeleton,
+    blendShapes,
     laterSurfaces = 0,
     posedRef,
     ownMaterial,
@@ -91,6 +94,7 @@ export function InstancePasses(props: InstancePassesProps) {
           sources={sources}
           surfaceIndices={surfaceIndices}
           skinned={drawnElementOf(primitive, skeleton).Drawn === 'skinnedMesh'}
+          blendShapes={blendShapes}
         />
       )}
       <NextPassChain
@@ -99,6 +103,7 @@ export function InstancePasses(props: InstancePassesProps) {
         surfaceIndices={surfaceIndices}
         primitive={primitive}
         skeleton={skeleton}
+        blendShapes={blendShapes}
         godotLayers={layers}
         shadow={shadow}
         overlay={overlay}

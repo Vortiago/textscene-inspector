@@ -36,6 +36,7 @@ import { drawnUserData } from '../instanceUniforms/drawnUserData';
 import { useInstanceUniformsOrNull } from '../visibilityRange/geometryInstance';
 import { MaterialPass, MaterialSurface } from '../instanceUniforms/materialOrder';
 import { OVERLAY_SURFACE } from '../../shaders/uniforms/materialOrder';
+import { blendAtParentWeights } from '../../shaders/spatial/blendShapeWords';
 
 /**
  * The element and bind props of a draw the base draws: `THREE.Points` for a points
@@ -58,6 +59,8 @@ interface ChainDrawBase {
   primitive: SurfacePrimitive;
   /** The base is skinned, so a chain draw is skinned by the same skeleton. */
   skeleton?: THREE.Skeleton | null;
+  /** The base blends shapes, so a chain draw blends them at the base's weights. */
+  blendShapes?: boolean;
   /**
    * The node's `layers` mask, which a decal's and a reflection probe's masks filter on:
    * the chain draw carries the base's own, as Godot draws the same surface again.
@@ -79,6 +82,7 @@ function ChainDraw({
   surfaceCount,
   primitive,
   skeleton,
+  blendShapes,
   godotLayers,
   shadow,
 }: {
@@ -92,7 +96,14 @@ function ChainDraw({
 } & ChainDrawBase) {
   const startingMaterial = useOneSurfaceStartingMaterial(surfaceCount);
   const instanceUniforms = useInstanceUniformsOrNull();
-  const drawRef = useExtraDrawRef();
+  const extraDrawRef = useExtraDrawRef();
+  const drawRef = useCallback(
+    (object: THREE.Object3D | null) => {
+      if (object && blendShapes) blendAtParentWeights(object);
+      return extraDrawRef(object);
+    },
+    [extraDrawRef, blendShapes]
+  );
   const { Drawn, skin } = drawnElementOf(primitive, skeleton);
   return (
     <Drawn
@@ -105,7 +116,12 @@ function ChainDraw({
       onAfterRender={shadow.onAfterRender}
       userData={drawnUserData(godotLayers, instanceUniforms)}
     >
-      <SurfaceMaterialSlot source={source} attach={attach} skinned={Drawn === 'skinnedMesh'} />
+      <SurfaceMaterialSlot
+        source={source}
+        attach={attach}
+        skinned={Drawn === 'skinnedMesh'}
+        blendShapes={blendShapes}
+      />
     </Drawn>
   );
 }
@@ -188,6 +204,7 @@ function NextPassLink(props: PassProps) {
     geometry,
     primitive: props.primitive,
     skeleton: props.skeleton,
+    blendShapes: props.blendShapes,
     godotLayers: props.godotLayers,
     shadow: props.shadow,
   };
@@ -235,6 +252,7 @@ export function NextPassChain({
   draw,
   primitive,
   skeleton,
+  blendShapes,
   godotLayers,
   shadow,
 }: {
@@ -256,6 +274,8 @@ export function NextPassChain({
   primitive: SurfacePrimitive;
   /** The skeleton that skins a skinned base's chain links, or null for an unskinned draw. */
   skeleton?: THREE.Skeleton | null;
+  /** The base blends shapes, so its chain draws blend them too. */
+  blendShapes?: boolean;
   /** The node's `layers` mask, which its chain draws carry for the decals and probes. */
   godotLayers: number;
   shadow: ShadowCastingEffects;
@@ -290,6 +310,7 @@ export function NextPassChain({
             onOrdinal={onOrdinal}
             primitive={primitive}
             skeleton={skeleton}
+            blendShapes={blendShapes}
             godotLayers={godotLayers}
             shadow={shadow}
           />
@@ -306,6 +327,7 @@ export function NextPassChain({
             surfaceCount: 1,
             primitive,
             skeleton,
+            blendShapes,
             godotLayers,
             shadow,
           }}

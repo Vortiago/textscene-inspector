@@ -52,13 +52,25 @@ interface SpatialShaderSlotProps {
   multiMesh?: MultiMeshFormat;
   /** The surface is a `THREE.SkinnedMesh`'s, whose skeleton moves its vertices. */
   skinned?: boolean;
+  /** The surface holds blend shapes, which its draw's weights mix in. */
+  blendShapes?: boolean;
   /** Parameters the node sets on its own material at draw time, over the material's (`label_3d.cpp:397`). */
   values?: Readonly<Record<string, ParameterValue>>;
 }
 
 // A refused shader draws Godot's default material (`render_forward_clustered.cpp:4212-4223`).
 export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
-  const { source, drawOrder, attach, swap, isFaded = false, multiMesh, skinned = false, values } = props;
+  const {
+    source,
+    drawOrder,
+    attach,
+    swap,
+    isFaded = false,
+    multiMesh,
+    skinned = false,
+    blendShapes = false,
+    values,
+  } = props;
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
   const scene = useThree((state) => state.scene);
@@ -86,8 +98,17 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   const lightmap = useInstanceLightmap();
   const instanceUniforms = useInstanceUniformsOrNull();
   const surfaceOptions = useMemo(
-    () => ({ roughnessLimiter, sceneShading, quality, projectorFilter, isFaded, multiMesh, skinned }),
-    [roughnessLimiter, sceneShading, quality, projectorFilter, isFaded, multiMesh, skinned]
+    () => ({
+      roughnessLimiter,
+      sceneShading,
+      quality,
+      projectorFilter,
+      isFaded,
+      multiMesh,
+      skinned,
+      blendShapes,
+    }),
+    [roughnessLimiter, sceneShading, quality, projectorFilter, isFaded, multiMesh, skinned, blendShapes]
   );
   const surface = useSpatialSurface({
     gl,

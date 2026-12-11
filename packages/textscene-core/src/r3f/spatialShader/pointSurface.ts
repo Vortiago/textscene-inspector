@@ -11,6 +11,7 @@ import { SURFACE_DRAW_STATE, followSurfaceDrawState } from '../surfaceDrawState.
 import { observeSceneCamera } from '../sceneRenderCamera.js';
 import { surfaceWriteOf, withGodotSurface } from './godotSurfaceWrite.js';
 import { drawsInstances, setGeometryBoxBound } from '../bounds.js';
+import { blendAtParentWeights } from '../../shaders/spatial/blendShapeWords.js';
 
 type SurfaceHost = THREE.Object3D & { geometry: THREE.BufferGeometry };
 
@@ -53,6 +54,8 @@ function nativePoints(host: SurfaceHost, drawGroup: number | null, material: THR
     drawGroup === null ? material : groupMaterials(drawGroup, material)
   );
   Object.defineProperty(drawn, 'geometry', { get: () => host.geometry });
+  blendAtParentWeights(drawn);
+  cullAtHostInstances(drawn, host);
   return drawn;
 }
 
@@ -68,7 +71,14 @@ function emulated(host: SurfaceHost, drawGroup: number | null, material: THREE.M
   emulatedGroups.set(drawn, drawGroup);
   builtFrom.set(drawn, buildOf(host));
   followHostBounds(drawn, host);
+  cullAtHostInstances(drawn, host);
   return drawn;
+}
+
+/** three culls by an object's own sphere before its geometry's (r187 `Frustum.intersectsObject`). */
+function cullAtHostInstances(drawn: THREE.Object3D, host: SurfaceHost): void {
+  const instanced = host as Partial<THREE.InstancedMesh>;
+  Object.defineProperty(drawn, 'boundingSphere', { get: () => instanced.boundingSphere ?? undefined });
 }
 
 /** The surface write and instance count each emulated draw's quads come from. */
