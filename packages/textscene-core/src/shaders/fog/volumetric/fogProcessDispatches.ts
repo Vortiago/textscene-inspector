@@ -60,8 +60,8 @@ function newDispatch(mode: FogProcessMode): FogProcessDispatch {
   };
 }
 
-/** Each mode's dispatch, built once per renderer. */
-export const fogProcessDispatches = perObject(
+/** Each mode's dispatch per renderer, since a dispatch holds the render targets it tiles into. */
+const dispatchesOf = perObject(
   (_renderer: THREE.WebGLRenderer): Readonly<Record<FogProcessMode, FogProcessDispatch>> => ({
     density: newDispatch('density'),
     filter: newDispatch('filter'),
@@ -69,3 +69,8 @@ export const fogProcessDispatches = perObject(
     copy: newDispatch('copy'),
   })
 );
+
+/** The renderer's dispatch of `mode`. @perFrame */
+export function fogProcessDispatch(renderer: THREE.WebGLRenderer, mode: FogProcessMode): FogProcessDispatch {
+  return dispatchesOf(renderer)[mode];
+}

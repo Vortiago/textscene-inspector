@@ -5,6 +5,7 @@ import type { TranspiledFog } from '../../shaders/fog/transpileFog';
 import { FogVolumeObject } from './fogVolumeObject';
 import { FogVolumeDraws } from './fogVolumeDraws';
 import type { FogVolumeView } from '../../shaders/fog/volumetric/fogVolumeDispatch';
+import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
 
 /** The camera of `unit-fog-volume`: at (0, 3, 8), looking down -Z. */
 function camera(): THREE.PerspectiveCamera {
@@ -22,6 +23,7 @@ const FRAME: FogVolumeView = {
   length: 64,
   detailSpread: 2,
   nearCornerDistance: 0.08,
+  frustum: cameraFrustum(camera(), new THREE.Frustum()),
 };
 
 const fogShader = (usesTime = false) => ({ usesTime }) as TranspiledFog;

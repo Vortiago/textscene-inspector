@@ -15,7 +15,6 @@ import {
   volumetricFogGrid,
   volumetricFogLookup,
   volumetricFogSliceDepths,
-  type FogProjection,
   type VolumetricFogGrid,
   type VolumetricFogProjectSettings,
 } from '../../godot/rendering/environment/volumetricFog.js';
@@ -34,8 +33,13 @@ import { FOG_LIGHT_TEXELS, FogLightRows } from './fogLights.js';
 import { RowTexture } from '../rowTexture/rowTexture.js';
 import type { FogVolumeObject } from './fogVolumeObject.js';
 import { FogVolumeDraws } from './fogVolumeDraws.js';
-import type { FogVolumeView } from '../../shaders/fog/volumetric/fogVolumeDispatch.js';
-import type { FogDensityMaps, FogSceneParams } from '../../shaders/fog/fogDensityMaps.js';
+import {
+  emptyFogVolumeView,
+  fogProjection,
+  writeFogVolumeView,
+} from '../../shaders/fog/volumetric/fogView.js';
+import { froxelTarget } from '../../shaders/fog/volumetric/froxelTarget.js';
+import { fogSceneParams, type FogDensityMaps } from '../../shaders/fog/fogDensityMaps.js';
 import { loadFogShader } from '../fogShader/loadFogShader.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { shownLayers, skyEnergies, skyRadianceUniforms, skyRotation } from '../sky/skyRadiance.js';
@@ -64,41 +68,8 @@ const CENTRE_OFFSET = new THREE.Vector3(...VOLUMETRIC_FOG_CELL_CENTRE);
 const FILTER_X = new THREE.Vector3(1, 0, 0);
 const FILTER_Y = new THREE.Vector3(0, 1, 0);
 
-/**
- * The camera's frustum as the fog reads it: its near and far sections in view space.
- * @perFrame
- */
-function fogProjection(camera: THREE.Camera): FogProjection {
-  const near = sectionAt(camera, -1);
-  const far = sectionAt(camera, 1);
-  return {
-    near: -near.z,
-    far: -far.z,
-    nearHalfExtents: { x: Math.abs(near.x), y: Math.abs(near.y) },
-    farHalfExtents: { x: Math.abs(far.x), y: Math.abs(far.y) },
-    isOrthographic: (camera as THREE.OrthographicCamera).isOrthographicCamera === true,
-  };
-}
-
-/** The fog of `camera`'s view as its FogVolumes find their froxels (`environment/fog.cpp:582-596`). */
-function fogVolumeView(camera: THREE.Camera, fog: VolumetricFog, grid: VolumetricFogGrid): FogVolumeView {
-  const projection = fogProjection(camera);
-  const { x, y } = projection.nearHalfExtents;
-  const { begin, end } = volumetricFogFrustum(projection, fog.length);
-  return {
-    begin,
-    end,
-    grid,
-    length: fog.length,
-    detailSpread: fog.detailSpread,
-    nearCornerDistance: Math.hypot(x, y, projection.near),
-  };
-}
-
 /** Scratch for the shown sky's world to sky space, overwritten by each draw. */
 const worldToSky = new THREE.Matrix3();
-
-type Writable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** An empty `RGBA32UI` texel for a frame with no FogVolume: three binds a float texture for none. */
 const NO_DENSITY_MAPS = (() => {
@@ -114,43 +85,8 @@ const NO_DENSITY_MAPS = (() => {
   return releasedOnUnmount(texture);
 })();
 
-/** The `VolumeUBO` a view's draw writes into, overwritten by each draw. */
-function fogSceneParams(): Writable<FogSceneParams> {
-  return {
-    fog_frustum_size_begin: new THREE.Vector2(),
-    fog_frustum_size_end: new THREE.Vector2(),
-    fog_frustum_end: 0,
-    z_near: 0,
-    z_far: 0,
-    time: 0,
-    fog_volume_size: new THREE.Vector3(),
-    use_temporal_reprojection: false,
-    temporal_frame: 0,
-    detail_spread: 1,
-    temporal_blend: 0,
-    to_prev_view: new THREE.Matrix4(),
-    transform: new THREE.Matrix4(),
-  };
-}
-
-/** The view-space corner of the frustum at the clip-space depth `ndcZ`. */
-function sectionAt(camera: THREE.Camera, ndcZ: number): THREE.Vector3 {
-  return new THREE.Vector3(1, 1, ndcZ).applyMatrix4(camera.projectionMatrixInverse);
-}
-
 function sliceMaterial(name: string, fragmentShader: string, uniforms: Record<string, THREE.IUniform>) {
   return fullScreenPass(`VolumetricFog.${name}`, fragmentShader, { slice: { value: 0 }, ...uniforms });
-}
-
-function volumeTarget(name: string): THREE.WebGL3DRenderTarget {
-  const target = new THREE.WebGL3DRenderTarget(1, 1, 1, {
-    type: THREE.HalfFloatType,
-    format: THREE.RGBAFormat,
-    depthBuffer: false,
-    stencilBuffer: false,
-  });
-  target.texture.name = name;
-  return target;
 }
 
 /** @perFrame */
@@ -214,8 +150,8 @@ class VolumeKey {
 
 /** A view's volume, the history its temporal reprojection blends into, and what drew them. */
 class ViewVolume {
-  readonly integrated = volumeTarget('VolumetricFogViewVolume');
-  readonly history = volumeTarget('VolumetricFogHistory');
+  readonly integrated = froxelTarget('VolumetricFogViewVolume');
+  readonly history = froxelTarget('VolumetricFogHistory');
   readonly key = new VolumeKey();
   readonly lights = new FogLightRows();
   readonly volumes = new FogVolumeDraws();
@@ -310,16 +246,17 @@ function convergedHistoryAmount(added: number, amount: number): number {
 
 export class VolumetricFogPass {
   /** The medium per froxel, and the filter's second step. */
-  private readonly density = volumeTarget('VolumetricFogDensity');
+  private readonly density = froxelTarget('VolumetricFogDensity');
   /** The filter's first step. */
-  private readonly filtered = volumeTarget('VolumetricFogFiltered');
+  private readonly filtered = froxelTarget('VolumetricFogFiltered');
   /** The integrated fog of the view that rendered last, through the texture every fog program samples. */
-  private readonly volume = volumeTarget('VolumetricFogVolume');
+  private readonly volume = froxelTarget('VolumetricFogVolume');
   private readonly viewport = new THREE.Vector4();
   private readonly lights = new RowTexture(FOG_LIGHT_TEXELS);
   /** The maps each FogVolume's fog shader adds into, made with the first volume's loaded fog shader. */
   private densityMaps: FogDensityMaps | null = null;
   private readonly sceneParams = fogSceneParams();
+  private readonly volumeView = emptyFogVolumeView();
   private readonly lightMaterial = sliceMaterial('Light', FOG_LIGHT_FRAGMENT, {
     gridSize: { value: new THREE.Vector3() },
     frustumBegin: { value: new THREE.Vector2() },
@@ -400,7 +337,7 @@ export class VolumetricFogPass {
     const state = this.viewOf(scene, camera);
     const hasLightsChanged = state.lights.pack(inputs.lights, camera);
     if (hasLightsChanged) this.lights.invalidate(state.lights);
-    const view = fogVolumeView(camera, inputs.fog, grid);
+    const view = writeFogVolumeView(this.volumeView, camera, inputs.fog, grid);
     const haveVolumesMoved = state.volumes.pack(inputs.volumes, camera, view);
     // After the pack, which finds the shaders that read TIME, and never skipped, so each draw records TIME.
     const hasTimeMovedNow = hasTimeMoved(renderer, state);

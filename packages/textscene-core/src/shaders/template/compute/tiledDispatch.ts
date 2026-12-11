@@ -218,11 +218,7 @@ export class TiledDispatch {
     sources[0] = this.sources[0]!;
     sources[1] = this.sources[1]!;
     sources[2] = this.sources[2]!;
-    const layerValue = sources[3] as Record<string, number>;
-    for (let drawn = 0; drawn < target.depth; drawn++) {
-      layerValue[COMPUTE_LAYER] = drawn;
-      drawComputeReading(gl, draw, sources, target, drawn, mip);
-    }
+    this.drawLayers(gl, draw, target, 0, target.depth, mip);
   }
 
   /**
@@ -238,16 +234,31 @@ export class TiledDispatch {
     const sources = this.layerSources;
     sources[0] = this.sources[0]!;
     sources[1] = this.sources[1]!;
-    const layerValue = sources[3] as Record<string, number>;
     for (let index = 0; index < images.length; index++) {
       const { target, size, layer = 0, mip = 0 } = imageNamed(this.runImages, images[index]);
       draw.dispatch!(invocationsOf(draw, groups));
       sources[2] = scatterAtlasOf(size[0], size[1], index, images.length);
-      const layers = isLayered ? target.depth : 1;
-      for (let drawn = 0; drawn < layers; drawn++) {
-        layerValue[COMPUTE_LAYER] = drawn;
-        drawComputeReading(gl, draw, sources, target, layer + drawn, mip);
-      }
+      this.drawLayers(gl, draw, target, layer, isLayered ? target.depth : 1, mip);
+    }
+  }
+
+  /**
+   * `count` draws of the layer sources from `first`, each giving `compute_layer` its count from 0.
+   * @perFrame
+   */
+  private drawLayers(
+    gl: THREE.WebGLRenderer,
+    draw: ComputeDraw,
+    target: THREE.WebGLRenderTarget,
+    first: number,
+    count: number,
+    mip: number
+  ): void {
+    const sources = this.layerSources;
+    const layerValue = sources[3] as Record<string, number>;
+    for (let drawn = 0; drawn < count; drawn++) {
+      layerValue[COMPUTE_LAYER] = drawn;
+      drawComputeReading(gl, draw, sources, target, first + drawn, mip);
     }
   }
 

@@ -7,7 +7,6 @@ import {
   type FogVolumeFrame,
   type FroxelRange,
 } from '../../../godot/rendering/environment/fogVolume.js';
-import { cameraFrustum } from '../../pipeline/cameraFrustum.js';
 import type { FogVolumeDispatch } from '../fogDensityMaps.js';
 
 /** A FogVolume as its dispatch reads it: its shape, its size and its world transform. */
@@ -17,9 +16,10 @@ export interface PlacedFogVolume {
   readonly matrixWorld: THREE.Matrix4;
 }
 
-/** The volumetric fog of one view, and the distance from its camera to its near plane's corner. */
+/** One view's volumetric fog, its camera's distance to the near plane's corner, and its frustum. */
 export interface FogVolumeView extends FogVolumeFrame {
-  readonly nearCornerDistance: number;
+  nearCornerDistance: number;
+  readonly frustum: THREE.Frustum;
 }
 
 /** The unit cube's corners, which the size scales into a volume's local corners. */
@@ -30,10 +30,10 @@ const UNIT_CORNERS = [-0.5, 0.5].flatMap((x) =>
 /** Scratch for one volume, overwritten by each. */
 const cameraPosition = new THREE.Vector3();
 const bounds = new THREE.Box3();
-const frustum = new THREE.Frustum();
 const worldCorners = UNIT_CORNERS.map(() => new THREE.Vector3());
 const froxels: ReturnType<typeof fogVolumeFroxel>[] = [];
 const viewCorner = new THREE.Vector3();
+const grid: FroxelRange = { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 } };
 
 /** A dispatch for `writeFogVolumeDispatch` to fill. */
 export function emptyFogVolumeDispatch(): FogVolumeDispatch {
@@ -61,7 +61,7 @@ export function writeFogVolumeDispatch(
 ): boolean {
   const isWorld = volume.shape === FogVolumeShape.WORLD;
   // Only a WORLD volume ignores culling (`scene/3d/fog_volume.cpp:90`).
-  if (!isWorld && !cameraFrustum(camera, frustum).intersectsBox(worldBounds(volume))) return false;
+  if (!isWorld && !view.frustum.intersectsBox(worldBounds(volume))) return false;
   const range = isWorld ? wholeGrid(view) : coveredFroxels(volume, camera, view);
   const { kernel, push } = dispatch;
   kernel.set(range.max.x - range.min.x, range.max.y - range.min.y, range.max.z - range.min.z);
@@ -102,6 +102,11 @@ function coveredFroxels(volume: PlacedFogVolume, camera: THREE.Camera, view: Fog
   return fogVolumeFroxelRange(froxels, { isCameraInside, grid: view.grid });
 }
 
-function wholeGrid({ grid }: FogVolumeView): FroxelRange {
-  return { min: { x: 0, y: 0, z: 0 }, max: { x: grid.width, y: grid.height, z: grid.depth } };
+/** @perFrame */
+function wholeGrid({ grid: { width, height, depth } }: FogVolumeView): FroxelRange {
+  const { max } = grid;
+  max.x = width;
+  max.y = height;
+  max.z = depth;
+  return grid;
 }

@@ -32,20 +32,12 @@ import { bindRadianceLayers } from '../../spatial/sceneSky.js';
 import { bindDirectionalShadowAtlas, DIRECTIONAL_LIGHT_BINDINGS } from '../../spatial/directionalLights.js';
 import { bindPositionalShadowAtlas } from '../../spatial/positionalShadows.js';
 import type { Cluster } from '../../spatial/cluster/cluster.js';
-import { FogDensityMaps, type FogSceneParams } from '../fogDensityMaps.js';
+import { FogDensityMaps, fogSceneParams } from '../fogDensityMaps.js';
 import type { TranspiledFog } from '../transpileFog.js';
-import {
-  emptyFogVolumeDispatch,
-  writeFogVolumeDispatch,
-  type FogVolumeView,
-  type PlacedFogVolume,
-} from './fogVolumeDispatch.js';
-import {
-  FOG_SKY_TEXTURE,
-  fogProcessDispatches,
-  type FogProcessDispatch,
-  type FogProcessMode,
-} from './fogProcessDispatches.js';
+import { emptyFogVolumeDispatch, writeFogVolumeDispatch, type PlacedFogVolume } from './fogVolumeDispatch.js';
+import { emptyFogVolumeView, fogProjection, writeFogVolumeView } from './fogView.js';
+import { froxelTarget } from './froxelTarget.js';
+import { FOG_SKY_TEXTURE, fogProcessDispatch, type FogProcessMode } from './fogProcessDispatches.js';
 
 /** The Environment's volumetric fog as `fog.cpp:1042-1131` reads it, its colours linear. */
 export interface VolumetricFogEnvironment {
@@ -88,43 +80,6 @@ export interface VolumetricFogFrame {
 
 /** Godot's `VolumetricFog::MAX_TEMPORAL_FRAMES` (`fog.h:204`). */
 const MAX_TEMPORAL_FRAMES = 16;
-
-/** A froxel volume: `RGBA16F`, read through Godot's linear clamped sampler (`fog.cpp:463-485`). */
-function froxelTarget(name: string): THREE.WebGL3DRenderTarget {
-  const target = new THREE.WebGL3DRenderTarget(1, 1, 1, {
-    type: THREE.HalfFloatType,
-    format: THREE.RGBAFormat,
-    minFilter: THREE.LinearFilter,
-    magFilter: THREE.LinearFilter,
-    depthBuffer: false,
-  });
-  target.texture.name = name;
-  return target;
-}
-
-/** The view-space corner of the frustum at the clip-space depth `ndcZ`. */
-function sectionAt(camera: THREE.Camera, ndcZ: number, section: THREE.Vector3): THREE.Vector3 {
-  return section.set(1, 1, ndcZ).applyMatrix4(camera.projectionMatrixInverse);
-}
-
-const near = new THREE.Vector3();
-const far = new THREE.Vector3();
-
-/**
- * The camera's projection as the fog reads it: its near and far sections in view space.
- * @perFrame
- */
-function fogProjection(camera: THREE.Camera): FogProjection {
-  sectionAt(camera, -1, near);
-  sectionAt(camera, 1, far);
-  return {
-    near: -near.z,
-    far: -far.z,
-    nearHalfExtents: { x: Math.abs(near.x), y: Math.abs(near.y) },
-    farHalfExtents: { x: Math.abs(far.x), y: Math.abs(far.y) },
-    isOrthographic: (camera as THREE.OrthographicCamera).isOrthographicCamera === true,
-  };
-}
 
 /** `VolumetricFogShader::ParamsUBO` (`fog.h:186-233`), by its uniform names. */
 // A type, not an interface: it is a `PassValues`, which an interface's open members are not.
@@ -206,26 +161,14 @@ function processParams(): ProcessParams {
   };
 }
 
-/** The `VolumeUBO` the FogVolumes' fog shaders read (`fog.h:108`), overwritten by each run. */
-function sceneParams(): FogSceneParams {
-  return {
-    fog_frustum_size_begin: new THREE.Vector2(),
-    fog_frustum_size_end: new THREE.Vector2(),
-    fog_frustum_end: 0,
-    z_near: 0,
-    z_far: 0,
-    time: 0,
-    fog_volume_size: new THREE.Vector3(),
-    use_temporal_reprojection: false,
-    temporal_frame: 0,
-    detail_spread: 1,
-    temporal_blend: 0,
-    to_prev_view: new THREE.Matrix4(),
-    transform: new THREE.Matrix4(),
-  };
-}
+/** The volume the scene and the sky read, which each run rewrites. */
+type HeldVolume = { -readonly [Field in keyof SkyVolumetricFog]: SkyVolumetricFog[Field] };
 
-type Writable<T> = { -readonly [K in keyof T]: T[K] };
+/** The arguments of the run in progress, rewritten by each. */
+interface RunArgs {
+  renderer: THREE.WebGLRenderer | null;
+  frame: VolumetricFogFrame | null;
+}
 
 /** Scratch for the camera's basis, overwritten by each run. */
 const cameraBasis = new THREE.Matrix3();
@@ -238,16 +181,22 @@ export class VolumetricFogProcess {
   private readonly fogMap = froxelTarget('VolumetricFog.fog_map');
   private readonly densityMaps = new FogDensityMaps();
   private readonly params = processParams();
-  private readonly volumeParams = sceneParams() as Writable<FogSceneParams>;
+  private readonly volumeParams = fogSceneParams();
+  private readonly volumeView = emptyFogVolumeView();
   private readonly volumeDispatch = emptyFogVolumeDispatch();
   private readonly mapsSize = new THREE.Vector3();
   private readonly groups: [number, number, number] = [0, 0, 0];
+  private readonly placement = {
+    target: this.fogMap as THREE.WebGL3DRenderTarget,
+    size: [0, 0] as [number, number],
+  };
+  private readonly runArgs: RunArgs = { renderer: null, frame: null };
   /** The camera's world matrix at the last run, which the next reprojects from. Null before the first. */
   private previousCamera: THREE.Matrix4 | null = null;
   /** `RSG::rasterizer->get_frame_number()`, counted by runs. */
   private frame = 0;
   /** The volume the scene and the sky read, the same object every run rewrites. */
-  readonly volume: Writable<SkyVolumetricFog> = {
+  readonly volume: HeldVolume = {
     volume: this.fogMap.texture,
     inverseLength: 1,
     inverseDetailSpread: 1,
@@ -260,7 +209,10 @@ export class VolumetricFogProcess {
    * @perFrame
    */
   run(renderer: THREE.WebGLRenderer, frame: VolumetricFogFrame): SkyVolumetricFog | undefined {
-    return drawOffscreen(renderer, this.runOffscreen, { renderer, frame });
+    const args = this.runArgs;
+    args.renderer = renderer;
+    args.frame = frame;
+    return drawOffscreen(renderer, this.runOffscreen, args);
   }
 
   /** A sentinel first in each opaque list, after the shadow atlases, that runs the fog for `frameOf`. */
@@ -271,25 +223,21 @@ export class VolumetricFogProcess {
   }
 
   /** @perFrame */
-  private readonly runOffscreen = ({
-    renderer,
-    frame,
-  }: {
-    renderer: THREE.WebGLRenderer;
-    frame: VolumetricFogFrame;
-  }): SkyVolumetricFog | undefined => {
+  private readonly runOffscreen = (args: RunArgs): SkyVolumetricFog | undefined => {
+    const renderer = args.renderer!;
+    const frame = args.frame!;
     const project = frame.project ?? VOLUMETRIC_FOG_DEFAULTS;
     const { scene, environment } = frame;
     const grid = volumetricFogGrid(scene, project);
     if (grid.width < 1 || grid.height < 1) return undefined;
     this.fitTo(grid);
-    const dispatches = fogProcessDispatches(renderer);
     const spatial = spatialFrameOf(scene, false);
-    const density = dispatches.density.dispatch.draws;
+    const density = fogProcessDispatch(renderer, 'density').dispatch.draws;
     const cluster = this.bindScene(density, spatial);
-    this.writeParams(spatial, environment, grid, cluster);
-    this.addVolumes(renderer, frame, grid);
-    this.process(renderer, dispatches, grid, environment, project);
+    const projection = fogProjection(scene.camera);
+    this.writeParams(spatial, environment, grid, cluster, projection);
+    this.addVolumes(renderer, frame, grid, projection);
+    this.process(renderer, grid, environment, project);
     this.previousCamera ??= new THREE.Matrix4();
     this.previousCamera.copy(scene.camera.matrixWorld);
     this.frame++;
@@ -333,10 +281,10 @@ export class VolumetricFogProcess {
     { camera, width, height, sky, directionalLights }: SpatialFrame,
     environment: VolumetricFogEnvironment,
     { width: gridWidth, height: gridHeight, depth }: VolumetricFogGrid,
-    cluster: Cluster
+    cluster: Cluster,
+    projection: FogProjection
   ): void {
     const params = this.params;
-    const projection = fogProjection(camera);
     const { begin, end } = volumetricFogFrustum(projection, environment.length);
     params['params.fog_frustum_size_begin'].set(begin.x, begin.y);
     params['params.fog_frustum_size_end'].set(end.x, end.y);
@@ -379,17 +327,19 @@ export class VolumetricFogProcess {
   /** Runs each FogVolume's fog shader into the maps the density pass reads (`fog.cpp:660-786`). @perFrame */
   private addVolumes(
     renderer: THREE.WebGLRenderer,
-    frame: VolumetricFogFrame,
-    grid: VolumetricFogGrid
+    { scene, environment, volumes }: VolumetricFogFrame,
+    grid: VolumetricFogGrid,
+    projection: FogProjection
   ): void {
-    const { scene, environment, volumes } = frame;
+    this.densityMaps.begin(renderer, this.mapsSize.set(grid.width, grid.height, grid.depth));
+    if (!volumes || volumes.length === 0) return;
     const params = this.params;
     const volume = this.volumeParams;
     volume.fog_frustum_size_begin.copy(params['params.fog_frustum_size_begin']);
     volume.fog_frustum_size_end.copy(params['params.fog_frustum_size_end']);
     volume.fog_frustum_end = environment.length;
-    volume.z_near = fogProjection(scene.camera).near;
-    volume.z_far = params['params.z_far'];
+    volume.z_near = projection.near;
+    volume.z_far = projection.far;
     volume.time = scene.time;
     volume.fog_volume_size.copy(params['params.fog_volume_size']);
     volume.use_temporal_reprojection = environment.temporalReprojection;
@@ -398,9 +348,7 @@ export class VolumetricFogProcess {
     volume.temporal_blend = environment.temporalReprojectionAmount;
     volume.to_prev_view.copy(params['params.to_prev_view']);
     volume.transform.copy(scene.camera.matrixWorld);
-    this.densityMaps.begin(renderer, this.mapsSize.set(grid.width, grid.height, grid.depth));
-    if (!volumes || volumes.length === 0) return;
-    const view = this.volumeView(scene.camera, environment, grid);
+    const view = writeFogVolumeView(this.volumeView, scene.camera, environment, grid);
     for (let index = 0; index < volumes.length; index++) {
       const fogVolume = volumes[index]!;
       if (!writeFogVolumeDispatch(fogVolume, scene.camera, view, this.volumeDispatch)) continue;
@@ -408,21 +356,9 @@ export class VolumetricFogProcess {
     }
   }
 
-  private volumeView(
-    camera: THREE.Camera,
-    { length, detailSpread }: VolumetricFogEnvironment,
-    grid: VolumetricFogGrid
-  ): FogVolumeView {
-    const projection = fogProjection(camera);
-    const { x, y } = projection.nearHalfExtents;
-    const { begin, end } = volumetricFogFrustum(projection, length);
-    return { begin, end, grid, length, detailSpread, nearCornerDistance: Math.hypot(x, y, projection.near) };
-  }
-
   /** Density, history copy, two filter steps and integration (`fog.cpp:1147-1205`). */
   private process(
     renderer: THREE.WebGLRenderer,
-    dispatches: Readonly<Record<FogProcessMode, FogProcessDispatch>>,
     grid: VolumetricFogGrid,
     environment: VolumetricFogEnvironment,
     project: VolumetricFogProjectSettings
@@ -433,34 +369,38 @@ export class VolumetricFogProcess {
     params[COMPUTE_IMAGE_SIZE] = this.mapsSize;
     params[COMPUTE_LAYERS_ACROSS] = this.densityMaps.layersAcross;
     params.prev_density_texture = this.previousLightDensity.texture;
-    this.dispatch(renderer, dispatches.density, grid.depth, this.lightDensity);
+    params.source_map = this.lightDensity.texture;
+    this.dispatch(renderer, 'density', grid.depth, this.lightDensity);
     if (environment.temporalReprojection) {
-      params.source_map = this.lightDensity.texture;
-      this.dispatch(renderer, dispatches.copy, grid.depth, this.previousLightDensity);
+      this.dispatch(renderer, 'copy', grid.depth, this.previousLightDensity);
     }
     if (project.useFilter) {
-      params.source_map = this.lightDensity.texture;
-      this.dispatch(renderer, dispatches.filter, grid.depth, this.fogMap);
+      this.dispatch(renderer, 'filter', grid.depth, this.fogMap);
       params['params.filter_axis'] = 1;
       params.source_map = this.fogMap.texture;
-      this.dispatch(renderer, dispatches.filter, grid.depth, this.lightDensity);
+      this.dispatch(renderer, 'filter', grid.depth, this.lightDensity);
     }
     params.density_map = this.lightDensity.texture;
-    this.dispatch(renderer, dispatches.fog, 1, this.fogMap);
+    this.dispatch(renderer, 'fog', 1, this.fogMap);
   }
 
   /** `compute_list_dispatch_threads` of the grid's columns and `depth` slices into `target`. @perFrame */
   private dispatch(
     renderer: THREE.WebGLRenderer,
-    { dispatch, groupSize }: FogProcessDispatch,
+    mode: FogProcessMode,
     depth: number,
     target: THREE.WebGL3DRenderTarget
   ): void {
+    const { dispatch, groupSize } = fogProcessDispatch(renderer, mode);
     const groups = this.groups;
     groups[0] = Math.ceil(target.width / groupSize[0]);
     groups[1] = Math.ceil(target.height / groupSize[1]);
     groups[2] = Math.ceil(depth / groupSize[2]);
-    dispatch.run(renderer, groups, this.params, { target, size: [target.width, target.height] });
+    const placement = this.placement;
+    placement.target = target;
+    placement.size[0] = target.width;
+    placement.size[1] = target.height;
+    dispatch.run(renderer, groups, this.params, placement);
   }
 
   /** The scene's lookup of the volume (`render_forward_clustered.cpp:731-744`). @perFrame */
