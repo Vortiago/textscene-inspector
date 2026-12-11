@@ -4,6 +4,7 @@ import { perObject } from '@textscene/utils/perObject';
 /** Written once a frame by the probes' driver, and cleared when it unmounts. */
 const awaitingOf = perObject((_gl: THREE.WebGLRenderer): { isAwaiting: boolean } => ({ isAwaiting: false }));
 
+/** @perFrame */
 export function noteProbesAwaitingCapture(gl: THREE.WebGLRenderer, isAwaiting: boolean): void {
   awaitingOf(gl).isAwaiting = isAwaiting;
 }
