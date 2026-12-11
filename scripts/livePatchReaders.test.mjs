@@ -59,6 +59,10 @@ const NEEDS_NO_OVERLAY = new Map([
     'Asks whether the node a body path names is a Node3D, by type. The pose comes from the drawn objects.',
   ],
   [
+    'nodes/physics/3d/physicalbone3d/Component.tsx',
+    'Reads node types, bone names and parent indices, which no pass patches. The transforms come from the drawn objects.',
+  ],
+  [
     'nodes/2d/tiles/shared/useSceneTiles.ts',
     'Hands the scene tile children of a layer to the dispatcher, which lays the patches over each node it draws.',
   ],

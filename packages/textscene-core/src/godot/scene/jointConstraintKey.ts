@@ -1,4 +1,4 @@
-import { firstSegment } from '../../../../godot/classdb/indexedKey.js';
+import { firstSegment } from '../classdb/indexedKey.js';
 
 export const JOINT_CONSTRAINTS_PREFIX = 'joint_constraints/';
 const AXIS_PREFIX_RE = /^[xyz]\//;

@@ -113,6 +113,21 @@ joint_constraints/z/angular_limit_upper = 45`).joint
     const bone = parse('joint_offset = Transform2D(1,0,0,1,2,3)\njoint_offset = Vector3(1,2,3)');
     expect(bone.joint_offset.origin).toEqual({ x: 2, y: 3, z: 0 });
   });
+  it('resets the cone when a later joint type casts to zero', () => {
+    const bone = parse('joint_type = 2\njoint_constraints/swing_span = 30\njoint_type = "x"');
+    expect(bone.joint).toEqual({ type: 0 });
+  });
+  const turned = 'joint_offset = Transform3D(0,-1,0,1,0,0,0,0,1,0,0,0)\n';
+  it('resets the existing basis when the rotation casts to a zero vector', () => {
+    const bone = parse(turned + 'joint_rotation = 42');
+    expect(bone.joint_offset).toEqual(parse('').joint_offset);
+  });
+  it('replaces the existing basis with the integer vector rotation in radians', () => {
+    const bone = parse(turned + 'joint_rotation = Vector3i(0,0,1)');
+    expect(bone.joint_offset.basis_x.x).toBeCloseTo(Math.cos(1));
+    expect(bone.joint_offset.basis_x.y).toBeCloseTo(-Math.sin(1));
+    expect(bone.joint_offset.basis_y.x).toBeCloseTo(Math.sin(1));
+  });
   it('leaves unknown types inert', () => {
     expect(parse('joint_type = 99').joint).toEqual({ type: 0 });
   });

@@ -4,7 +4,7 @@
  * false when it has no arm for it, so a leaf outside its table is a dropped write.
  */
 
-import { JOINT_CONSTRAINTS_PREFIX, jointConstraintKey } from './jointConstraintKey.js';
+import { JOINT_CONSTRAINTS_PREFIX, jointConstraintKey } from '../../../../godot/scene/jointConstraintKey.js';
 import { accepts, keyShapeError, v } from '../../../../linter/validators/index.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
 

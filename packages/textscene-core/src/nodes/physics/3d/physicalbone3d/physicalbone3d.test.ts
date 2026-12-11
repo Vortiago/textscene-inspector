@@ -7,9 +7,15 @@ import './index';
 import './index.r3f';
 
 describe('PhysicalBone3D registration', () => {
-  it('registers its joint parser and gizmo component', () => {
+  it('registers its joint parser', () => {
     expect(nodeRegistry.getRegistration('PhysicalBone3D')?.parser).toBe(parsePhysicalBone3D);
+  });
+
+  it('registers its gizmo component', () => {
     expect(nodeComponentRegistry.get('PhysicalBone3D')).toBe(PhysicalBone3D);
+  });
+
+  it('declares that it draws', () => {
     expect(nodeComponentRegistry.renderIntentOf('PhysicalBone3D')).toBe('draws');
   });
 });

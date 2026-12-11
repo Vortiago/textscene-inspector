@@ -16,7 +16,7 @@ import type { ParsedHeading } from '../../../../parser/utils';
 import { parseOptionalInt, realVec3Or } from '../../../../parser/valueParsers';
 import { parseNode3D } from '../../../base/node3d/parser';
 import type { BoneJoint, PhysicalBone3DProperties } from './types';
-import { JOINT_CONSTRAINTS_PREFIX, jointConstraintKey } from './jointConstraintKey';
+import { JOINT_CONSTRAINTS_PREFIX, jointConstraintKey } from '../../../../godot/scene/jointConstraintKey';
 
 // physical_bone_3d.h:86-141, physical_bone_3d.cpp:171-178,253-259,361-367,539-545
 function jointData(type: number, values: Map<string, string>): BoneJoint {

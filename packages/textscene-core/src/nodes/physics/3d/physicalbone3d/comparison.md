@@ -53,4 +53,5 @@ The lenient parser reads `bone_name`, the body and joint offsets, and the joint 
 ## Known limitations
 
 - **Editor only** With Gizmos on, each bound joint draws in the joint colour, faint when unselected.
+- **Approximated** The previewer places the joint at the stored body transform, which can differ from the bone pose and body offset that Godot applies on load.
 - **Needs runtime** Only a running game simulates the ragdoll.
