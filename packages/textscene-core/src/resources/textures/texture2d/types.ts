@@ -3,6 +3,7 @@
  * outermost first, down to the source of the pixels. No THREE.
  */
 
+import type { AnimatedTexturePlayback } from '../../../godot/scene/animatedTexture';
 import type { Read, ScopedReference } from '../../reading';
 import type { AtlasTextureData } from '../atlastexture/types';
 import type { CanvasTextureData } from '../canvastexture/types';
@@ -41,6 +42,7 @@ export interface AtlasTextureLayer {
 /** The texture that gives the pixels: a file the loader imports, a procedural texture or a live target. */
 export type Texture2DSource =
   | { readonly form: 'file'; readonly path: string }
+  | AnimatedTextureSource
   | GradientTexture2DSource
   | GradientTexture1DSource
   | CurveTextureSource
@@ -87,4 +89,13 @@ export interface ViewportTextureSource {
   readonly viewportPath: string | null;
   /** Godot sets the texture up only when every holder down to it is local to scene. */
   readonly isSetUp: boolean;
+}
+
+export interface AnimatedTextureSource {
+  readonly form: 'animated';
+  readonly identity: object;
+  readonly isLocal: boolean;
+  readonly references: readonly ScopedReference[];
+  readonly playback: AnimatedTexturePlayback;
+  readonly frames: readonly Read<Texture2D>[];
 }

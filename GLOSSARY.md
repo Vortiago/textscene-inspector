@@ -516,6 +516,12 @@ _Avoid_: a per-slice test as a substitute. "coverage" for a guard.
 
 ### Rendering
 
+**Start frame** (`resources/textures/animatedtexture/decode.ts`)
+The frame index that an AnimatedTexture holds after its file setters run and before its first draw.
+
+**AnimatedTexture player** (`resources/textures/animatedtexture/player.ts`)
+The view's playback state and texture bindings for one AnimatedTexture. It shares a frame clock across readers with different samplers.
+
 **NodeDispatcher**:
 The recursive walker that turns SceneGraph root Nodes into a react-three-fiber tree, with each Node in a pickable `<group>`.
 _Avoid_: "renderer".

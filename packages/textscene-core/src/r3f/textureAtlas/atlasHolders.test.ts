@@ -6,7 +6,9 @@ describe('AtlasHolders', () => {
   it('reports the first texture that joins, once', () => {
     const holders = new AtlasHolders();
     const texture = new THREE.Texture();
+    expect(holders.has(texture)).toBe(false);
     holders.hold(texture);
+    expect(holders.has(texture)).toBe(true);
 
     expect(holders.takeChanged()).toEqual([texture]);
     expect(holders.takeChanged()).toBeUndefined();

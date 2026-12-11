@@ -35,6 +35,9 @@ import {
   usePlaceViewport,
   type ViewportPass,
 } from './ViewportPassRegistryContext';
+import { AnimatedTextureContext } from '../../resources/textures/animatedtexture/context';
+import { AnimatedTexturePlayers } from '../../resources/textures/animatedtexture/players';
+import { PreviewVisibilityProvider } from './PreviewVisibilityContext';
 import { TreeOrderProvider, type TreeOrder } from './TreeOrderContext';
 import { passGate, TargetRenderState } from '../viewportRender/renderGate';
 import { SubViewportClearMode, SubViewportUpdateMode } from '../../godot/scene/viewport';
@@ -535,4 +538,25 @@ describe('<ViewportPassOrchestrator> and the update mode', () => {
     await renderer.advanceFrames(1, 16);
     expect(next.log.renders).toBe(1);
   });
+});
+
+it('gives a hidden capture zero player time and resumes with a fresh zero-delta frame', async () => {
+  const players = new AnimatedTexturePlayers();
+  const draw = vi.spyOn(players, 'draw');
+  const stage = (visible: boolean) => (
+    <PreviewVisibilityProvider isVisible={visible}>
+      <AnimatedTextureContext.Provider value={players}>
+        <ViewportPassOrchestrator />
+      </AnimatedTextureContext.Provider>
+    </PreviewVisibilityProvider>
+  );
+  const root = await ReactThreeTestRenderer.create(stage(false));
+  await root.advanceFrames(1, 10);
+  expect(draw.mock.lastCall?.slice(1, 4)).toEqual([0, false, undefined]);
+  await root.update(stage(true));
+  await root.advanceFrames(1, 10);
+  expect(draw.mock.lastCall?.[1]).toBe(0);
+  await root.advanceFrames(1, 0.25);
+  expect(draw.mock.lastCall?.[1]).toBe(0.25);
+  await root.unmount();
 });

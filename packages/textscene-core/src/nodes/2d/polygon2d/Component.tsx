@@ -6,6 +6,8 @@
 
 import { useMemo, useState } from 'react';
 import * as THREE from 'three';
+import { useByValue } from '../../../r3f/hooks/useByValue';
+import { sameData } from '../../../utils/sameData';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { useNodeReference } from '../../../resources/reading';
 import type { ImageSize } from '../../../resources/formats/image/imagePixels';
@@ -34,7 +36,24 @@ export function Polygon2D({ node, children }: NodeComponentProps) {
   // Either an image file or an inline procedural texture. `useCanvasMeshTexture` hides which, and
   // owns the lifetime of the procedural one it rasterises.
   const scope = useSceneResources();
-  const texture = useCanvasMeshTexture(props, { reference: useNodeReference(props.texture, scope) });
+  const redraw = useByValue(
+    [
+      props.polygon,
+      props.polygons,
+      props.internalVertexCount,
+      props.invertEnabled,
+      props.invertBorder,
+      props.uv,
+      props.offset,
+      props.textureRotation,
+      props.textureOffset,
+      props.textureScale,
+      props.color,
+      props.vertexColors,
+    ],
+    sameData
+  );
+  const texture = useCanvasMeshTexture(props, { reference: useNodeReference(props.texture, scope), redraw });
 
   const rings = useMemo(
     () =>

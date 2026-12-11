@@ -5,6 +5,8 @@
  */
 
 import { VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE } from '../godot/scene/viewportTexture.js';
+import { decodeAnimatedTexture } from './textures/animatedtexture/decode.js';
+import { ANIMATED_TEXTURE_TYPE } from './textures/animatedtexture/types.js';
 import type { ParsedResource } from '../parser/parsedResource.js';
 import type { TscnInternalResource } from '../parser/types.js';
 import { peelCanvasTextures, resolveSubResourceRef, unwrapCanvasTextureRef } from './SubResourceResolver.js';
@@ -44,7 +46,8 @@ export const NO_AREA: Texture2DSize = VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE;
 export function inlineTexture2DSize(
   ref: string | undefined,
   internalResources: readonly TscnInternalResource[],
-  sizing: ViewportTextureSizing = BEFORE_SETUP
+  sizing: ViewportTextureSizing = BEFORE_SETUP,
+  visiting?: Set<TscnInternalResource>
 ): Texture2DSize | null {
   // Unwrapped before the atlas lookup, as in the hook: the raw ref would answer the sheet's size.
   const peeled = peelCanvasTextures(ref, internalResources);
@@ -53,7 +56,7 @@ export function inlineTexture2DSize(
     const isSetUp = sizing.isHeldLocally && isLocalToScene(resource);
     return isSetUp ? sizing.viewportSize(resource) : NO_AREA;
   }
-  if (resource?.type !== 'AtlasTexture') return sheetSize(resource, internalResources);
+  if (resource?.type !== 'AtlasTexture') return sheetSize(resource, internalResources, visiting);
 
   // Region plus margin, so a cell reserves the cell's size, and the sheet's on a zero axis.
   const atlas = decodeAtlasTexture(resource.data);
@@ -61,7 +64,7 @@ export function inlineTexture2DSize(
     unwrapCanvasTextureRef(atlas.atlas, internalResources),
     internalResources
   );
-  const size = sheetSize(sheet, internalResources);
+  const size = sheetSize(sheet, internalResources, visiting);
   const reported = atlasTextureSize(atlas, size && { width: size.x, height: size.y });
   return reported && { x: reported.width, y: reported.height };
 }
@@ -73,9 +76,19 @@ export function inlineTexture2DSize(
  */
 function sheetSize(
   resource: TscnInternalResource | undefined,
-  internalResources: readonly TscnInternalResource[]
+  internalResources: readonly TscnInternalResource[],
+  visiting?: Set<TscnInternalResource>
 ): Texture2DSize | null {
   if (!resource) return null;
+  if (resource.type === ANIMATED_TEXTURE_TYPE) {
+    if (visiting?.has(resource)) return null;
+    const { textures, startFrame } = decodeAnimatedTexture(resource.data);
+    const ref = textures[startFrame];
+    if (!ref) return { x: 1, y: 1 };
+    const seen = visiting ?? new Set<TscnInternalResource>();
+    seen.add(resource);
+    return inlineTexture2DSize(ref, internalResources, BEFORE_SETUP, seen);
+  }
   if (resource.type === VIEWPORT_TEXTURE_TYPE) return NO_AREA;
   const declared = declaredTexture2DSize(resource.type, resource.data);
   if (declared) return declared;

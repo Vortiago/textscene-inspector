@@ -67,6 +67,7 @@ import './textures/curvetexture/index.js';
 import './textures/gradienttexture1d/index.js';
 import './textures/gradienttexture2d/index.js';
 import './textures/spriteframes/index.js';
+import './textures/animatedtexture/index.js';
 import './textures/atlastexture/index.js';
 import './textures/canvastexture/index.js';
 import './textures/viewporttexture/index.js';

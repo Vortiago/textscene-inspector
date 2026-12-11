@@ -32,6 +32,7 @@ interface LightTermBase {
 
 /** A PointLight2D's term: its light texture placed on the canvas, and the items its range reaches. */
 export interface PointLightTerm extends LightTermBase {
+  animated?: import('../../resources/textures/animatedtexture/player').AnimatedTexturePlayer;
   kind: 'point';
   cookie: THREE.Texture;
   textureScale: number;

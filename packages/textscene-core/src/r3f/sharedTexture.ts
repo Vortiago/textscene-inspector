@@ -6,6 +6,7 @@ import { placeholderTextures } from '../shaders/template/placeholderTextures.js'
 
 /** The part of three's per-renderer state of a texture that holds its GL handle. */
 export interface TextureHandle {
+  __version?: number;
   __webglTexture?: WebGLTexture;
 }
 

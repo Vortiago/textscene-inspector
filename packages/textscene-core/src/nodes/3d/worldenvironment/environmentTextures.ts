@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 import type * as THREE from 'three';
-import { useTexture2D } from '../../../resources/useTexture2D';
+import { useTexture2D, useTexture2DRid } from '../../../resources/useTexture2D';
 import { useTexture3DState } from '../../../resources/useTexture3D';
 import type { ColorCorrectionLut } from '../../../r3f/environment/passToneMap';
 import { glowParamsFor, samplesGlowMap } from '../../../resources/environment/godotGlow';
@@ -36,7 +36,7 @@ export function useGlowMap(
     const glow = settings && glowParamsFor(settings);
     return !!glow && samplesGlowMap(glow);
   }, [settings]);
-  return useTexture2D(isSampled ? glowMap : null, 'plain').texture;
+  return useTexture2DRid(isSampled ? glowMap : null, 'plain', { drawBase: false }).texture;
 }
 
 /** The `adjustment_color_correction` texture (`renderer_scene_render_rd.cpp:751`), null while it loads. */

@@ -31,18 +31,20 @@ interface CanvasItemTextureResult extends Omit<Texture2DResult, 'canvasTexture'>
 
 export function useCanvasItemTexture(
   props: Pick<Node2DProperties, 'texture_filter' | 'texture_repeat'>,
-  reference: ScopedReference | null
+  reference: ScopedReference | null,
+  redraw?: unknown
 ): CanvasItemTextureResult {
-  return useCanvasItemTextureSampledBy(useNode2DTextureSampler(props), reference);
+  return useCanvasItemTextureSampledBy(useNode2DTextureSampler(props), reference, redraw);
 }
 
 /** `useCanvasItemTexture` for an item whose effective sampler is already resolved, as a tile layer's is. */
 export function useCanvasItemTextureSampledBy(
   itemSampler: CanvasItemTextureSampler,
-  reference: ScopedReference | null
+  reference: ScopedReference | null,
+  redraw?: unknown
 ): CanvasItemTextureResult {
   // No view: the slot samples the view of its canvas's colour space.
-  const { canvasTexture: slot, ...drawn } = useTexture2D(reference);
+  const { canvasTexture: slot, ...drawn } = useTexture2D(reference, undefined, redraw, { drawBase: false });
   const sampler = useCanvasTextureSampler(itemSampler, slot?.texture);
   // Memoised, so a consumer that memoises on it holds across renders.
   const canvasTexture = useMemo(() => slot && { slot, sampler }, [slot, sampler]);

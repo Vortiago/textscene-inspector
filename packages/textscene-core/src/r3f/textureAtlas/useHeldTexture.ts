@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import type * as THREE from 'three';
 import type { ViewportTextureView } from '../../resources/textures/viewporttexture/useViewportTextureSlot';
 import { useNodeReference } from '../../resources/reading';
+import { useDecalAtlasMember } from '../../resources/textures/animatedtexture/context';
 import { useTexture2DRid } from '../../resources/useTexture2D';
 import { useSceneResources } from '../SceneResourcesContext';
 
@@ -21,10 +22,13 @@ export function useHeldTexture(
   reference: string | undefined,
   view: ViewportTextureView,
   hold: (texture: THREE.Texture) => void,
-  release: (texture: THREE.Texture) => void
+  release: (texture: THREE.Texture) => void,
+  decal = false
 ): THREE.Texture | null {
   const scope = useSceneResources();
-  const texture = useTexture2DRid(useNodeReference(reference, scope), view).texture ?? null;
+  const slot = useTexture2DRid(useNodeReference(reference, scope), view, { drawBase: false });
+  useDecalAtlasMember(decal ? slot.texture : null);
+  const texture = (decal ? slot.animated?.atlas : null) ?? slot.texture;
   useEffect(() => {
     if (!texture) return undefined;
     hold(texture);

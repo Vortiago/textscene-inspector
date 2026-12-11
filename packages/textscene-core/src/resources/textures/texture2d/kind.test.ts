@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Read } from '../../reading';
+import { describeKindFromEveryOrigin } from '../../reading/everyOrigin.testkit';
 import { loadedValue, sceneTables } from '../../reading/reading.testkit';
 import { nodeReference, referenceHeldBy } from '../../reading/scopedReference';
 import { staticSnapshot } from '../../reading/staticSnapshot.testkit';
@@ -83,6 +84,12 @@ function eachInItsOwnFile(chain: readonly ChainResource[]): Texture2D {
  */
 function summary(texture: Texture2D): unknown {
   switch (texture.form) {
+    case 'animated':
+      return {
+        form: texture.form,
+        startFrame: texture.playback.startFrame,
+        frames: texture.frames.map(readSummary),
+      };
     case 'canvas': {
       const { texture: canvasTexture, normalTexture, specularTexture } = texture.canvasTexture;
       const maps = { hasNormal: normalTexture !== null, hasSpecular: specularTexture !== null };
@@ -136,6 +143,19 @@ const CHAINS: readonly { name: string; chain: readonly ChainResource[] }[] = [
     chain: [
       { className: 'Image', id: 'image', body: IMAGE_BODY },
       { className: 'ImageTexture', id: 'imageTexture', body: 'image = {{image}}' },
+    ],
+  },
+  {
+    name: 'an AnimatedTexture over an imported image and a procedural frame',
+    chain: [
+      ICON,
+      GRADIENT,
+      GRADIENT_TEXTURE,
+      {
+        className: 'AnimatedTexture',
+        id: 'movie',
+        body: 'frames = 2\nframe_0/texture = {{icon}}\nframe_1/texture = {{gradientTexture}}',
+      },
     ],
   },
   { name: 'a GradientTexture2D over a Gradient', chain: [GRADIENT, GRADIENT_TEXTURE] },
@@ -314,3 +334,41 @@ describe('TEXTURE_2D of a ViewportTexture', () => {
     expect(viewportAt(false)).toMatchObject({ isSetUp: false });
   });
 });
+
+describe('AnimatedTexture frame origins', () => {
+  for (const read of [inline, eachInItsOwnFile]) {
+    it('reads the current frame through ' + read.name, () => {
+      const movie = read([
+        { className: 'GradientTexture2D', id: 'frame', body: 'width = 48' },
+        {
+          className: 'AnimatedTexture',
+          id: 'movie',
+          body: 'frames = 2\ncurrent_frame = 1\nframes = 1\nframe_1/texture = {{frame}}',
+        },
+      ]);
+      expect(movie).toMatchObject({
+        form: 'animated',
+        playback: { frameCount: 1, startFrame: 1 },
+        frames: [
+          { status: 'none' },
+          { status: 'loaded', value: { form: 'gradient', texture: { width: 48 } } },
+        ],
+      });
+    });
+  }
+});
+
+describeKindFromEveryOrigin<Texture2D>([
+  {
+    kind: TEXTURE_2D,
+    className: 'AnimatedTexture',
+    body: 'frames = 2\ncurrent_frame = 1\npause = true',
+    summarise: (texture) =>
+      texture.form === 'animated' && [
+        texture.playback.startFrame,
+        texture.playback.pause,
+        texture.frames.length,
+      ],
+    expected: [1, true, 2],
+  },
+]);

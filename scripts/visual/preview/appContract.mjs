@@ -115,12 +115,5 @@ export const FIXTURE_LOADING_TESTID = 'fixture-loading';
 // Ceiling for that wait: the largest budget demo loads in tens of seconds under software GL.
 export const SCENE_LOAD_WAIT_MS = 180000;
 
-/**
- * The settle contract: the instant on the scene's simulated clock, in seconds, at which both
- * harnesses open the shutter (`scripts/godot-ref/run.mjs` reads it too). The previewer runs no
- * simulated clock (ADR-0011, ADR-0012), so only its load instant exists, and Godot matches it by
- * pausing the SceneTree before it instantiates the scene. Both sides refuse a non-zero value.
- */
+// Capture at SceneTree load. AnimatedTexture fixtures pause rendering-time playback or finish a one-shot.
 export const SETTLE_SIM_SECONDS = 0;
-// A non-zero value needs a driveable elapsed-time hook in the previewer, which has no physics, no
-// GDScript and no wall clock. Two sides at different instants disagree and neither harness fails.

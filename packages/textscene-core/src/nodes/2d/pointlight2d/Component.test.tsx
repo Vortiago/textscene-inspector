@@ -27,7 +27,12 @@ import {
 } from '../../../r3f/lighting2d/testing/apartLightProbe';
 import { LIGHT_PASS_LAYER } from '../../../r3f/lighting2d/lightPassLayers';
 import { canvasColorSpaceOf } from '../../../r3f/canvasColorSpace';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { AnimatedTextureFrameSources } from '../../../resources/textures/animatedtexture/FrameSources';
+import { AnimatedTextureContext } from '../../../resources/textures/animatedtexture/context';
+import { AnimatedTexturePlayers } from '../../../resources/textures/animatedtexture/players';
+import { createEditRects, EditRectsProvider } from '../../../r3f/editRect/editRects';
+import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
 
 // happy-dom never settles a real image load, so the decode hands back a bare
@@ -338,4 +343,181 @@ describe('PointLight2D Component', () => {
       expect(r.scene.findAllByType('Mesh')).toHaveLength(0);
     });
   });
+});
+
+it.each(['canvas', 'cell'])(
+  'refuses a CanvasTexture RID without joining its diffuse texture to the decal atlas (%s)',
+  async (id) => {
+    const players = new AnimatedTexturePlayers();
+    const hold = vi.spyOn(players, 'holdAtlas');
+    const resources: TscnInternalResource[] = [
+      { id: 'movie', type: 'AnimatedTexture', data: { 'frame_0/texture': 'ExtResource("1")' } },
+      { id: 'canvas', type: 'CanvasTexture', data: { diffuse_texture: 'SubResource("movie")' } },
+      { id: 'cell', type: 'AtlasTexture', data: { atlas: 'SubResource("canvas")' } },
+    ];
+    const r = await render(
+      node({ texture: `SubResource("${id}")` }),
+      new THREE.Texture(),
+      undefined,
+      resources,
+      (light) => <AnimatedTextureContext.Provider value={players}>{light}</AnimatedTextureContext.Provider>
+    );
+    expect(lightMesh(r)).toBeUndefined();
+    expect(hold).not.toHaveBeenCalled();
+    expect(players.mounted.get()).toEqual([]);
+    await r.unmount();
+  }
+);
+
+it('restores a reused cookie quad to its static geometry after releasing an animated cookie', async () => {
+  const players = new AnimatedTexturePlayers();
+  let swap!: (moving: boolean) => void;
+  function Light() {
+    const [moving, setMoving] = useState(true);
+    swap = setMoving;
+    return (
+      <PointLight2D node={node({ texture: moving ? 'SubResource("movie")' : 'SubResource("still")' })} />
+    );
+  }
+  const internals: TscnInternalResource[] = [
+    { id: 'gradient', type: 'Gradient', data: {} },
+    {
+      id: 'still',
+      type: 'GradientTexture2D',
+      data: { width: '8', height: '8', gradient: 'SubResource("gradient")' },
+    },
+    { id: 'movie', type: 'AnimatedTexture', data: { 'frame_0/texture': 'ExtResource("1")' } },
+  ];
+  const root = await render(node(), new THREE.Texture(), undefined, internals, () => (
+    <AnimatedTextureContext.Provider value={players}>
+      <Light />
+      <AnimatedTextureFrameSources players={players} />
+    </AnimatedTextureContext.Provider>
+  ));
+  const mesh = lightMesh(root)!;
+  expect(mesh.scale.toArray()).toEqual([64, 64, 1]);
+  await ReactThreeTestRenderer.act(async () => swap(false));
+  expect(lightMesh(root)).toBe(mesh);
+  expect(mesh.scale.toArray()).toEqual([1, 1, 1]);
+  expect((mesh.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 8, height: 8 });
+  await root.unmount();
+});
+
+it.each([
+  ['movie', 24, 16, 48, 24],
+  ['outer', 24, 10, 48, 10],
+  ['canvas', 24, 16, 48, 24],
+  ['cell', 6, 8, 6, 8],
+  ['empty', 2, 2, 2, 2],
+  ['partial', 2, 12, 2, 12],
+] as const)(
+  'publishes the reported frame size of %s to the editor independently of the light RID',
+  async (slot, width, height, nextWidth, nextHeight) => {
+    const players = new AnimatedTexturePlayers();
+    const rects = createEditRects();
+    const internal: TscnInternalResource[] = [
+      {
+        id: 'a',
+        type: 'AtlasTexture',
+        data: { atlas: 'ExtResource("1")', region: 'Rect2(0,0,8,6)', margin: 'Rect2(0,0,4,2)' },
+      },
+      {
+        id: 'b',
+        type: 'AtlasTexture',
+        data: { atlas: 'ExtResource("1")', region: 'Rect2(0,0,20,10)', margin: 'Rect2(0,0,4,2)' },
+      },
+      {
+        id: 'movie',
+        type: 'AnimatedTexture',
+        data: {
+          frames: '2',
+          one_shot: 'true',
+          'frame_0/texture': 'SubResource("a")',
+          'frame_0/duration': '0.1',
+          'frame_1/texture': 'SubResource("b")',
+        },
+      },
+      { id: 'empty', type: 'CanvasTexture', data: { normal_texture: 'ExtResource("1")' } },
+      {
+        id: 'partial',
+        type: 'AtlasTexture',
+        data: { atlas: 'SubResource("empty")', region: 'Rect2(0,0,0,4)', margin: 'Rect2(0,0,2,2)' },
+      },
+      { id: 'canvas', type: 'CanvasTexture', data: { diffuse_texture: 'SubResource("movie")' } },
+      {
+        id: 'cell',
+        type: 'AtlasTexture',
+        data: { atlas: 'SubResource("canvas")', region: 'Rect2(0,0,3,4)', margin: 'Rect2(0,0,0.75,0.25)' },
+      },
+      {
+        id: 'outer',
+        type: 'AtlasTexture',
+        data: { atlas: 'SubResource("movie")', region: 'Rect2(0,0,0,3)', margin: 'Rect2(0,0,2,2)' },
+      },
+    ];
+    const root = await render(
+      node({ texture: `SubResource("${slot}")`, texture_scale: '2', offset: 'Vector2(3,7)' }),
+      undefined,
+      undefined,
+      internal,
+      (light) => (
+        <EditRectsProvider rects={rects}>
+          <NodePathProvider path="Root/Lamp">
+            <AnimatedTextureContext.Provider value={players}>
+              <AnimatedTextureFrameSources players={players} />
+              {light}
+            </AnimatedTextureContext.Provider>
+          </NodePathProvider>
+        </EditRectsProvider>
+      )
+    );
+    expect(rects.get('Root/Lamp')).toEqual({ x: 3 - width / 2, y: 7 - height / 2, w: width, h: height });
+    const gl = { properties: { get: () => ({}) }, initTexture() {} } as unknown as THREE.WebGLRenderer;
+    players.draw(gl, 0, true);
+    players.draw(gl, 1, true);
+    expect(rects.get('Root/Lamp')).toEqual({
+      x: 3 - nextWidth / 2,
+      y: 7 - nextHeight / 2,
+      w: nextWidth,
+      h: nextHeight,
+    });
+    await root.unmount();
+    expect(rects.get('Root/Lamp')).toBeUndefined();
+  }
+);
+
+it('keeps the drawn light when a rejected assignment changes the editor bounds', async () => {
+  const rects = createEditRects();
+  let assign!: (accepted: boolean) => void;
+  function Light() {
+    const [accepted, setAccepted] = useState(true);
+    assign = setAccepted;
+    return <PointLight2D node={node({ texture: accepted ? 'ExtResource("1")' : 'SubResource("canvas")' })} />;
+  }
+  const internal: TscnInternalResource[] = [
+    { id: 'gradient', type: 'Gradient', data: {} },
+    {
+      id: 'image',
+      type: 'GradientTexture2D',
+      data: { width: '12', height: '8', gradient: 'SubResource("gradient")' },
+    },
+    { id: 'canvas', type: 'CanvasTexture', data: { diffuse_texture: 'SubResource("image")' } },
+  ];
+  const root = await render(node(), undefined, undefined, internal, () => (
+    <EditRectsProvider rects={rects}>
+      <NodePathProvider path="Lamp">
+        <Light />
+      </NodePathProvider>
+    </EditRectsProvider>
+  ));
+  const mesh = lightMesh(root);
+  expect(mesh).toBeDefined();
+  expect(rects.get('Lamp')).toEqual({ x: -32, y: -32, w: 64, h: 64 });
+  await ReactThreeTestRenderer.act(async () => assign(false));
+  expect(lightMesh(root)).toBe(mesh);
+  expect(rects.get('Lamp')).toEqual({ x: -6, y: -4, w: 12, h: 8 });
+  await ReactThreeTestRenderer.act(async () => assign(true));
+  expect(lightMesh(root)).toBe(mesh);
+  expect(rects.get('Lamp')).toEqual({ x: -32, y: -32, w: 64, h: 64 });
+  await root.unmount();
 });

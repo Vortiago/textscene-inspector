@@ -13,6 +13,7 @@ import { UNPACED, type UploadPacer } from './gpuPacer';
 
 /** What the queue asks of the GPU, so a test can stand in for it (`webglUploadRenderer.ts`). */
 export interface UploadRenderer {
+  isCurrent?(): boolean;
   /** three's own init, which allocates the texture's storage. */
   initTexture(texture: THREE.Texture): void;
   /** Writes a band of `texture`'s own bytes into its storage. */
@@ -67,6 +68,7 @@ interface QueuedUpload {
 export class TiledUploadQueue {
   /** Written by `enqueue`, `tick` and a cancel. The head is the upload in progress. */
   private readonly queue: QueuedUpload[] = [];
+  private retired = false;
   private readonly residency = new GpuResidency();
 
   constructor(
@@ -74,6 +76,11 @@ export class TiledUploadQueue {
     private readonly now: () => number = () => performance.now(),
     private readonly pacer: UploadPacer = UNPACED
   ) {}
+
+  dispose(): void {
+    this.retired = true;
+    for (const entry of this.queue.splice(0)) for (const waiter of entry.waiters) waiter.finish(false);
+  }
 
   /** Whether three's own whole upload would carry more than one band. */
   needsTiling(texture: THREE.Texture): boolean {
@@ -89,6 +96,8 @@ export class TiledUploadQueue {
    * already has, or one already uploading, shares it instead of starting another.
    */
   enqueue(texture: THREE.Texture): TiledUpload {
+    if (this.retired || this.renderer.isCurrent?.() === false)
+      return { done: Promise.resolve(false), cancel: () => {} };
     if (this.residency.isResident(texture)) {
       // `Texture.copy` bumps the shared source's version, so a clone that three first
       // meets at a draw gets the whole image uploaded again, in one call.
@@ -140,6 +149,10 @@ export class TiledUploadQueue {
    */
   tick(budgetMs: number): number {
     if (this.queue.length === 0) return 0;
+    if (this.renderer.isCurrent?.() === false) {
+      this.dispose();
+      return 0;
+    }
     const allowance = this.pacer.allowance();
     const startedAt = this.now();
     let copied = 0;

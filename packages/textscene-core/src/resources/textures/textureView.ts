@@ -20,6 +20,11 @@ import {
 /** Below this, a repeat or offset is indistinguishable from the one a texture shows. */
 const WINDOW_EPSILON = 1e-6;
 
+/** A reader of its own sampled view leaves the base texture unbound. */
+export interface TextureDrawOptions {
+  readonly drawBase: boolean;
+}
+
 /** What a view samples. A field left out states no opinion, so the source's value stands. */
 export interface ViewSampler {
   /**
@@ -35,6 +40,19 @@ export interface ViewSampler {
   window?: UvWindow;
   /** three's UV channel the consumer samples, `UV2_CHANNEL` for Godot's UV2. Omitted means the first set. */
   channel?: number;
+}
+
+/** A texture whose backing changes can apply the authored sampler separately to each backing. */
+export const SAMPLE_BACKING = Symbol('sample texture backing');
+
+export interface ChangingTexture extends THREE.Texture {
+  readonly maySampleMipChain: boolean;
+  [SAMPLE_BACKING](sampler: ViewSampler, onCommit: boolean): THREE.Texture;
+}
+
+/** @perFrame */
+export function hasChangingBacking(texture: THREE.Texture): texture is ChangingTexture {
+  return SAMPLE_BACKING in texture;
 }
 
 /**
@@ -123,7 +141,12 @@ export function pinNoColorSpace(texture: THREE.Texture): THREE.Texture {
  * state per material and slot, so a write to the source would let the last consumer win for all.
  * A live target diverges by its sampler alone, and a reader that diverges reads its own copy.
  */
-export function textureView(source: THREE.Texture, sampler: ViewSampler): THREE.Texture {
+export function textureView(source: THREE.Texture, sampler: ViewSampler, onCommit = false): THREE.Texture {
+  if (hasChangingBacking(source)) {
+    const view = applyViewSampler(source[SAMPLE_BACKING](sampler, onCommit), sampler);
+    ownedViews.add(view);
+    return view;
+  }
   if (source.isRenderTargetTexture) {
     return isLiveTarget(source) && samplesDifferently(source, sampler)
       ? liveCopyView(source, sampler)
@@ -138,8 +161,14 @@ export function textureView(source: THREE.Texture, sampler: ViewSampler): THREE.
  * render target comes back as `textureView` gives it, since its pass refills a copy each frame: a
  * consumer states its window in `sampler`, and writes only a view that `viewToRelease` names.
  */
-export function ownedTextureView(source: THREE.Texture, sampler: ViewSampler): THREE.Texture {
-  return source.isRenderTargetTexture ? textureView(source, sampler) : clonedView(source, sampler);
+export function ownedTextureView(
+  source: THREE.Texture,
+  sampler: ViewSampler,
+  onCommit = false
+): THREE.Texture {
+  return hasChangingBacking(source) || source.isRenderTargetTexture
+    ? textureView(source, sampler, onCommit)
+    : clonedView(source, sampler);
 }
 
 /**

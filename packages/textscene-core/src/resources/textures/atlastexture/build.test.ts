@@ -242,3 +242,36 @@ describe('rasterizeAtlasTexture — a sheet with an imported mip chain', () => {
     expect(texture.generateMipmaps).toBe(false);
   });
 });
+
+it.each([true, false])(
+  'copies all channels and transparent RGB exactly across a padded row (flipY=%s)',
+  (flipY) => {
+    for (const ArrayType of [Uint8Array, Uint16Array] as const) {
+      const data = new ArrayType(4 * 3 * 4).map((_, index) =>
+        index % 4 === 3 ? 0 : index * (ArrayType === Uint16Array ? 551 : 3)
+      );
+      const sheet = new THREE.DataTexture(data, 4, 3);
+      sheet.flipY = flipY;
+      const crop = rasterizeAtlasTexture(
+        sheet,
+        layout({
+          width: 4,
+          height: 4,
+          source: { x: 1, y: 0, width: 2, height: 2 },
+          dest: { x: 1, y: 0 },
+        })
+      )!;
+      const expected = new ArrayType(4 * 4 * 4);
+      for (let y = 0; y < 2; y++) {
+        const start = ((flipY ? y : 2 - y) * 4 + 1) * 4;
+        expected.set(data.subarray(start, start + 8), ((flipY ? y : 3 - y) * 4 + 1) * 4);
+      }
+      expect(bytes(crop)).toEqual(Array.from(expected));
+    }
+  }
+);
+
+it('clips the final row when a fractional margin ends inside the source region', () => {
+  const crop = rasterizeAtlasTexture(sheet(2, 2), layout({ height: 1.5 }));
+  expect(bytes(crop).filter((_, i) => i % 4 === 0)).toEqual([0, 1, 2]);
+});

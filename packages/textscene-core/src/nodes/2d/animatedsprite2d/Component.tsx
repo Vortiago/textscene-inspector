@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { useByValue } from '../../../r3f/hooks/useByValue';
+import { sameData } from '../../../utils/sameData';
 import { useFrame } from '@react-three/fiber';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
@@ -141,7 +143,14 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // in those tables: the scene's, or the .tres's. `useCanvasMeshTexture` clones each frame texture
   // with the item's sampler and disposes the clone once it no longer draws, so playback leaks no GPU
   // texture.
-  const texture = useCanvasMeshTexture(props, { reference: useFrameReference(resolved, frameRef) });
+  const texture = useCanvasMeshTexture(props, {
+    reference: useFrameReference(resolved, frameRef),
+    spriteFrame: WHOLE_FRAME,
+    redraw: useByValue(
+      [frame, currentAnim?.name, props.centered, props.offset, props.flip_h, props.flip_v],
+      sameData
+    ),
+  });
   const frameSize = useMemo(() => frameSizePx(texture.size, WHOLE_FRAME), [texture.size]);
   const surfaces = useSpriteQuad(props, frameSize);
   usePublishEditRect(

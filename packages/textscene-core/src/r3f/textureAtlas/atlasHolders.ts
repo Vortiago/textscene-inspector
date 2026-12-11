@@ -19,15 +19,20 @@ export class AtlasHolders {
   /** Whether a texture joined or changed its pixels since the last `takeChanged`. */
   private isDirty = true;
 
+  has(texture: THREE.Texture): boolean {
+    return this.held.has(texture);
+  }
+
   /** Puts `texture` in the atlas for one more holder. */
-  hold(texture: THREE.Texture): void {
+  hold(texture: THREE.Texture): boolean {
     const held = this.held.get(texture);
     if (held) {
       held.users++;
-      return;
+      return false;
     }
     this.held.set(texture, { users: 1, panoramaUsers: 0, version: texture.version });
     this.isDirty = true;
+    return true;
   }
 
   /** Holds `texture` as a panorama. A texture already held keeps its copy until the next rebuild. */
