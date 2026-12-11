@@ -83,6 +83,10 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
     'a generated table that scripts/godot-shader-language/renderTable.mjs writes beside the instruction table',
   'shaders/language/instructionTable.generated.ts:TOKEN_NAMES':
     'a generated table that scripts/godot-shader-language/renderTable.mjs writes beside the instruction table',
+  'shaders/fog/volumetric/fogProcessDispatches.ts:FOG_SKY_TEXTURE':
+    'the name of a template uniform, not an engine value',
+  'shaders/sky/materials/clearColorSky.ts:CLEAR_COLOR_SKY_SHADER':
+    'shader code the renderer runs, not a value',
   'shaders/language/outArguments.ts:READ_PLACES': 'a previewer exception that cites Godot only for contrast',
   'shaders/sky/skyResolutionPasses.ts:PASSES':
     'a table the previewer built that cites Godot only for where an idea comes from',

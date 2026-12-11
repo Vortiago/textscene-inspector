@@ -85,6 +85,7 @@ interface VolumetricFogLookup {
  * The scene's lookup terms (`forward_clustered/render_forward_clustered.cpp:731-743`). A surface at
  * view depth `z` samples the slice coordinate `(z * inverseLength) ^ inverseSpread`. A fog length of
  * 0 takes an inverse of 1, not a division by zero.
+ * @perFrame
  */
 export function volumetricFogLookup({
   length,
@@ -95,6 +96,9 @@ export function volumetricFogLookup({
 }): VolumetricFogLookup {
   return { inverseLength: length > 0 ? 1 / length : 1, inverseSpread: 1 / detailSpread };
 }
+
+/** Godot's `VolumetricFog::MAX_TEMPORAL_FRAMES` (`fog.h:204`). */
+export const VOLUMETRIC_FOG_MAX_TEMPORAL_FRAMES = 16;
 
 export interface HalfExtents {
   x: number;

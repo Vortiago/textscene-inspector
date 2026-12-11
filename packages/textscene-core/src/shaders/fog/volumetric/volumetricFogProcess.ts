@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import {
   VOLUMETRIC_FOG_DEFAULTS,
+  VOLUMETRIC_FOG_MAX_TEMPORAL_FRAMES,
   volumetricFogFrustum,
   volumetricFogGrid,
   volumetricFogLookup,
@@ -77,9 +78,6 @@ export interface VolumetricFogFrame {
   /** None when left out. */
   readonly volumes?: readonly FogVolume[];
 }
-
-/** Godot's `VolumetricFog::MAX_TEMPORAL_FRAMES` (`fog.h:204`). */
-const MAX_TEMPORAL_FRAMES = 16;
 
 /** `VolumetricFogShader::ParamsUBO` (`fog.h:186-233`), by its uniform names. */
 // A type, not an interface: it is a `PassValues`, which an interface's open members are not.
@@ -302,7 +300,7 @@ export class VolumetricFogProcess {
     params['params.detail_spread'] = environment.detailSpread;
     // No VoxelGI in the package, so `gi_inject` reads no instance (`fog.cpp:1112`).
     params['params.max_voxel_gi_instances'] = 0;
-    params['params.temporal_frame'] = this.frameNumber % MAX_TEMPORAL_FRAMES;
+    params['params.temporal_frame'] = this.frameNumber % VOLUMETRIC_FOG_MAX_TEMPORAL_FRAMES;
     const cameraWorld = camera.matrixWorld;
     params['params.to_prev_view']
       .copy(this.previousCamera ?? cameraWorld)

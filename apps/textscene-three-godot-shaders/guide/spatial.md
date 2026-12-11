@@ -8542,6 +8542,202 @@ tonemap_mode = 2
 | --- | --- |
 | <img src="showcase/release-emission-godot.png" width="256" alt="Godot"> | <img src="showcase/release-emission-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `fog-environment`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-environment-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-environment-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-environment-dense`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-environment-dense-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-environment-dense-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-anisotropy-forward`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-anisotropy-forward-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-anisotropy-forward-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-anisotropy-back`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-anisotropy-back-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-anisotropy-back-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-length-short`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-length-short-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-length-short-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-sun-only`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-sun-only-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-sun-only-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-omni-spot`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-omni-spot-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-omni-spot-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-volume-box`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-volume-box-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-volume-box-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-volume-ellipsoid`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-volume-ellipsoid-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-volume-ellipsoid-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-volume-cone`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-volume-cone-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-volume-cone-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-volume-cylinder`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-volume-cylinder-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-volume-cylinder-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-volume-world-negative`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-volume-world-negative-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-volume-world-negative-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-volume-zero-density`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-volume-zero-density-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-volume-zero-density-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `fog-volume-shader`
+
+Godot draws this StandardMaterial3D on a mesh of a 3D view, with the scene's camera (`tests/e2e/releaseScenes.mjs`). A plain three.js page draws the shader Godot generates for it, through `baseMaterialSurface`, with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```ini
+[sub_resource type="StandardMaterial3D"]
+albedo_color = Color(0.8, 0.75, 0.7, 1)
+roughness = 0.8
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/fog-volume-shader-godot.png" width="256" alt="Godot"> | <img src="showcase/fog-volume-shader-three.png" width="256" alt="Transpilation"> |
+
 ## Render mode `unshaded`
 
 `unshaded` defines `MODE_UNSHADED`, so the template writes `ALBEDO` and `ALPHA` to the frame with no light or ambient light (`scene_forward_clustered.glsl:2978-2981`). The fog still mixes in after it (`scene_forward_clustered.glsl:2987-2989`).
