@@ -1,0 +1,16 @@
+[gd_scene format=3 uid="uid://unitbootsplash"]
+
+; A box under a light: the project's boot splash covers it until its first whole frame.
+
+[sub_resource type="BoxMesh" id="BoxMesh_box"]
+
+[node name="BootSplashRoot" type="Node3D"]
+
+[node name="Box" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_box")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.7071, 0.7071, 0, -0.7071, 0.7071, 0, 2, 2)
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.9285, 0.3714, 0, -0.3714, 0.9285, 0, 1.2, 3)

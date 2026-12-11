@@ -4,7 +4,7 @@
  * and the auto exposure of the root world, and Godot runs the glow chain whenever the Environment
  * enables glow (`renderer_scene_render_rd.cpp:575`, `:686`).
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { PRACTICAL_DOF_DEFAULTS, type DofBlur } from '../../godot/rendering/environment/depthOfField';
 import { Fragment, type ComponentType, type ReactNode } from 'react';
 import * as THREE from 'three';
@@ -133,6 +133,9 @@ async function mount({
 function namesOf(draws: Draw[]): (string | null)[] {
   return draws.map(({ bound }) => bound?.texture.name ?? null);
 }
+
+/** The chain loads on first use: a cold import under a loaded runner outlasts `waitFor`'s second. */
+beforeAll(() => import('../../shaders/effects/postProcess'));
 
 /** The draws of the first frame that tonemaps onto the canvas: the chain's passes load on first use. */
 async function toneMappedFrame(nextFrame: () => Promise<Draw[]>): Promise<Draw[]> {

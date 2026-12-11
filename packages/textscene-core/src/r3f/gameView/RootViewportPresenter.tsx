@@ -11,6 +11,7 @@ import { presentRootTarget } from './presentRootTarget.js';
 import { readWindowPixels } from './windowImage.js';
 import type { RgbaImage } from '../../utils/encodePng.js';
 import { magnifiesTarget, type RootWindow } from './rootWindow.js';
+import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
 
 /** A priority of its own takes the frame from R3F's own render, after every viewport pass. */
 const PRESENT_PRIORITY = 1;
@@ -41,6 +42,7 @@ export function RootViewportPresenter({
     [gl, texture, projectWindow, isTransparent]
   );
   useFrame(() => {
+    if (isFirstLoadHeld(gl)) return;
     presentRootTarget(gl, texture, projectWindow, isTransparent);
     onPresent(readWindow);
   }, PRESENT_PRIORITY);

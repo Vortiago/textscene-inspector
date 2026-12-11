@@ -20,6 +20,8 @@ import type { ReflectionProbes } from '../../shaders/spatial/reflectionProbes.js
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { projectFastFilterQuality } from '../../parser/projectSettingsParser.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
+import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
+import { noteProbesAwaitingCapture } from './probesAwaitingCapture.js';
 
 const probesOfScenes = new SceneHolding((scene, renderer) => new SceneProbes(renderer, scene));
 
@@ -68,10 +70,15 @@ export function useSceneProbes(): void {
   };
   const holder = useSceneHolder(probesOfScenes);
 
+  // Held frames are not counted: a capture on the first drawn frame breaks the probe goldens.
   useFrame(() => {
+    if (isFirstLoadHeld(gl)) return;
     const probes = probesOfScenes.drivenBy(scene, holder);
     if (!probes) return;
     const pending = totalPendingWork(pendingSceneWork(work, pendingWork));
     if (probes.update(pending, frame.current)) invalidate();
+    // A failed bake never captures, so it holds no view pending.
+    noteProbesAwaitingCapture(gl, scene, loadFailure === null && probes.hasUncapturedProbe());
   });
+  useEffect(() => () => noteProbesAwaitingCapture(gl, scene, false), [gl, scene]);
 }

@@ -106,6 +106,8 @@ export const TEXTURE_WORK_WAIT_MS = 120000;
  * gives way to the texture work status. The work budget check waits until neither is attached.
  */
 export const SCENE_LOAD_STATUS_TESTID = 'scene-load-status';
+/** The loading screen over the viewport (`LoadingScreen/LoadingScreen.tsx`) until the first whole frame. */
+export const LOADING_SCREEN_TESTID = 'loading-screen';
 /**
  * The web previewer's "Loading scene…" status while it fetches the fixture
  * (`apps/textscene-web/src/fixtureLoadingTestId.ts`). Until the fetch ends the shell has no scene,
