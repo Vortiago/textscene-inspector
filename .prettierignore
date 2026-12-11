@@ -10,7 +10,6 @@ scripts/compare-docs/vendor/
 
 # Generated: each generator's `--check` compares its output byte for byte.
 *.generated.ts
-packages/textscene-core/src/resources/formats/glb/importTangents.godot.json
 apps/textscene-three-godot-shaders/tests/godot-answers.json
 apps/textscene-three-godot-shaders/tests/materials/skyMaterials.generated.json
 apps/textscene-three-godot-shaders/tests/materials/canvasItemMaterials.generated.json
@@ -21,3 +20,6 @@ apps/textscene-three-godot-shaders/tests/corpus/shaders/
 packages/textscene-core/src/r3f/controls/native/text/openSans*.ts
 scripts/compare-docs/*.json
 pnpm-lock.yaml
+
+# Measured from Godot by its measure.mjs, which writes it as it stands.
+packages/textscene-core/src/resources/formats/glb/importTangents.godot.json

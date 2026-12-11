@@ -24,7 +24,11 @@ export function addImportTangents(root: THREE.Object3D, gltf: GLTF): void {
       setShapeTangents(
         geometry,
         shapes.map((shape) =>
-          storedShapeTangents(generatedTangents(shape), tangents, geometry.morphTargetsRelative)
+          storedShapeTangents(
+            movesSurface(shape, surface) ? generatedTangents(shape) : tangents,
+            tangents,
+            geometry.morphTargetsRelative
+          )
         )
       );
   }
@@ -63,6 +67,13 @@ function shapeSurfaces(geometry: THREE.BufferGeometry, base: GltfTriangleSurface
   }));
 }
 
+/** A shape that moves no position or normal regenerates the base's tangents, so it skips the run. */
+function movesSurface(shape: GltfTriangleSurface, base: GltfTriangleSurface): boolean {
+  const differs = (a: ArrayLike<number>, b: ArrayLike<number>) =>
+    Array.prototype.some.call(a, (lane: number, index: number) => lane !== b[index]);
+  return differs(shape.positions, base.positions) || differs(shape.normals, base.normals);
+}
+
 /** As the surface holds its other shapes: offsets from the base's when relative, else whole. */
 function storedShapeTangents(
   shape: Float32Array,
@@ -85,7 +96,7 @@ function lanesOf(attribute: Attribute): Float32Array {
   return lanes;
 }
 
-export interface GltfTriangleSurface {
+interface GltfTriangleSurface {
   readonly positions: ArrayLike<number>;
   readonly normals: ArrayLike<number>;
   readonly uvs: ArrayLike<number>;
@@ -93,7 +104,7 @@ export interface GltfTriangleSurface {
 }
 
 /** Four floats a vertex, the binormal's sign last (`gltf_document.cpp:1758-1760`). */
-export function generatedTangents(surface: GltfTriangleSurface): Float32Array {
+function generatedTangents(surface: GltfTriangleSurface): Float32Array {
   const corners = godotCorners(surface);
   const cornerTangents = generateTangents(
     cornerValues(surface.positions, 3, corners),
@@ -136,31 +147,73 @@ function binormalSigns(
   cornerTangents: Float32Array
 ): Int8Array {
   const bitangents = cornerBitangents(surface, corners);
-  const sums = new Map<string, THREE.Vector3>();
-  const keys = Array.from(corners, (vertex, corner) => {
-    const key = `${vertexKey(surface, vertex)}|${cornerTangents.subarray(corner * 4, corner * 4 + 4).join()}`;
-    const sum = sums.get(key) ?? sums.set(key, new THREE.Vector3()).get(key)!;
-    sum.add(bitangents[corner]!);
-    return key;
-  });
+  const groups = weldGroups(surface, corners, cornerTangents);
+  const sums: THREE.Vector3[] = [];
+  groups.forEach((group, corner) => (sums[group] ??= new THREE.Vector3()).add(bitangents[corner]!));
   const normal = new THREE.Vector3();
   const tangent = new THREE.Vector3();
   const binormal = new THREE.Vector3();
   return Int8Array.from(corners, (vertex, corner) => {
     normal.fromArray(surface.normals, vertex * 3);
     tangent.fromArray(cornerTangents, corner * 4);
-    const bitangent = sums.get(keys[corner]!)!;
+    const bitangent = sums[groups[corner]!]!;
     if (bitangent.lengthSq() > 0) binormal.copy(bitangent).negate();
     else binormal.copy(UNDIRECTED_BINORMAL);
     return binormal.dot(normal.cross(tangent)) < 0 ? -1 : 1;
   });
 }
 
-/** `mikktspace.c` welds by position, normal and UV. */
-function vertexKey({ positions, normals, uvs }: GltfTriangleSurface, vertex: number): string {
-  const lanes = (values: ArrayLike<number>, width: number) =>
-    Array.from({ length: width }, (_, lane) => Math.fround(values[vertex * width + lane]!));
-  return [...lanes(positions, 3), ...lanes(normals, 3), ...lanes(uvs, 2)].join();
+/** Position, normal, UV and the corner's tangent: `mikktspace.c` welds by the first three. */
+const WELD_LANES = 12;
+
+/** Each corner's group of corners with equal weld lanes, numbered from 0; hashed, not joined into strings. */
+function weldGroups(
+  surface: GltfTriangleSurface,
+  corners: Uint32Array,
+  cornerTangents: Float32Array
+): Uint32Array {
+  const lanes = weldLanes(surface, corners, cornerTangents);
+  const words = new Uint32Array(lanes.buffer);
+  const byHash = new Map<number, number[]>();
+  const firstCorners: number[] = [];
+  const sameLanes = (a: number, b: number) => {
+    for (let lane = 0; lane < WELD_LANES; lane++)
+      if (words[a * WELD_LANES + lane] !== words[b * WELD_LANES + lane]) return false;
+    return true;
+  };
+  return Uint32Array.from(corners, (_, corner) => {
+    const hash = hashOf(words, corner * WELD_LANES);
+    const candidates = byHash.get(hash) ?? byHash.set(hash, []).get(hash)!;
+    const found = candidates.find((group) => sameLanes(firstCorners[group]!, corner));
+    if (found !== undefined) return found;
+    candidates.push(firstCorners.length);
+    return firstCorners.push(corner) - 1;
+  });
+}
+
+function weldLanes(
+  { positions, normals, uvs }: GltfTriangleSurface,
+  corners: Uint32Array,
+  cornerTangents: Float32Array
+): Float32Array {
+  const lanes = new Float32Array(corners.length * WELD_LANES);
+  corners.forEach((vertex, corner) => {
+    const at = corner * WELD_LANES;
+    for (let lane = 0; lane < 3; lane++) lanes[at + lane] = positions[vertex * 3 + lane]!;
+    for (let lane = 0; lane < 3; lane++) lanes[at + 3 + lane] = normals[vertex * 3 + lane]!;
+    for (let lane = 0; lane < 2; lane++) lanes[at + 6 + lane] = uvs[vertex * 2 + lane]!;
+    lanes.set(cornerTangents.subarray(corner * 4, corner * 4 + 4), at + 8);
+  });
+  // Plus zero turns -0 into 0: the weld compares values, and the two are equal.
+  for (let lane = 0; lane < lanes.length; lane++) lanes[lane]! += 0;
+  return lanes;
+}
+
+/** FNV-1a over one corner's weld lanes. */
+function hashOf(words: Uint32Array, start: number): number {
+  let hash = 0x811c9dc5;
+  for (let lane = start; lane < start + WELD_LANES; lane++) hash = Math.imul(hash ^ words[lane]!, 0x01000193);
+  return hash >>> 0;
 }
 
 /** `mikktspace.c` `InitTriInfo` eq. 19 and `EvalTspace`, each corner's share by its angle. */

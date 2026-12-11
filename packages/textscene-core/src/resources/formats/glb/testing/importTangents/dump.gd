@@ -1,5 +1,3 @@
-# Prints the tangents Godot's glTF import gives each glb named on the command line, as JSON on one line.
-# godot --headless -s dump.gd -- <file.glb>...
 extends SceneTree
 
 const GENERATE_TANGENT_ARRAYS := 8
