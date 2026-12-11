@@ -72,6 +72,19 @@ down=late" = ExtResource("1")`);
     expect(hover?.range).toEqual({ start: { line: 4, character: 13 }, end: { line: 4, character: 29 } });
   });
 
+  it('hovers over quoted keys across line breaks and before a delayed delimiter', () => {
+    const document = new LanguageDocument(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+"visible" ; its delimiter is on the next line
+= true
+"metadata/up
+down" = false`);
+    expect(at(document, 3, 'visible', 1)?.markdown).toContain('**visible**');
+    const dynamic = at(document, 6, 'down', 1);
+    expect(dynamic?.range).toEqual({ start: { line: 4, character: 0 }, end: { line: 5, character: 5 } });
+    expect(dynamic?.markdown).toContain('metadata/up');
+  });
+
   it('reports an enum value as its label', () => {
     const document = new LanguageDocument(SCENE);
     const text = document.lines[LINE.rootProperty - 1]!;

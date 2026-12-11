@@ -1,5 +1,6 @@
-import { parseHeading, propertyAssignmentIndex, unquoteLiteral, type ValueSpan } from '../parser/utils.js';
-import type { Range } from './types.js';
+import { parseHeading, type ValueSpan } from '../parser/utils.js';
+import type { PropertySlot } from './document.js';
+import type { Position, Range } from './types.js';
 
 /**
  * The span of a heading attribute's value, inside its quotes when it has them, and the
@@ -19,18 +20,18 @@ export function headingAttribute(
   return { span, value };
 }
 
-/** The trimmed key of a property from `column` on, and its span, or undefined when no `=` follows. */
-export function propertyKeySpan(
-  line: string,
-  column = 0
-): { readonly span: ValueSpan; readonly key: string } | undefined {
-  const equals = propertyAssignmentIndex(line, column);
-  if (equals === -1) return undefined;
-  const rawKey = line.slice(column, equals);
-  const key = rawKey.trim();
-  if (key.length === 0) return undefined;
-  const start = column + rawKey.length - rawKey.trimStart().length;
-  return { span: { start, end: start + key.length }, key: unquoteLiteral(key) };
+/** The original text of a key, including any quotes and line breaks. */
+export function propertyKeyRange(property: PropertySlot): Range {
+  return {
+    start: { line: property.startLine - 1, character: property.startColumn },
+    end: { line: property.keyEnd.line - 1, character: property.keyEnd.column },
+  };
+}
+
+export function atOrBefore(position: Position, limit: Position): boolean {
+  return (
+    position.line < limit.line || (position.line === limit.line && position.character <= limit.character)
+  );
 }
 
 /** Whether `character` lies on `span`, both ends included, so a cursor just past the end counts. */

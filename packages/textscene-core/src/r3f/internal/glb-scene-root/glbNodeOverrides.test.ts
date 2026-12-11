@@ -148,12 +148,17 @@ down" = 0.25
     expect(weights(root)).toEqual([[0.5]]);
   });
 
-  it('leaves the weight at zero when its literal is malformed', async () => {
+  it.each([
+    ['true', 1],
+    ['"0.25"', 0.25],
+    ['0.5oops', 0.5],
+    ['oops', 0],
+  ])('casts the first file Variant in %s to a blend shape weight', async (raw, expected) => {
     const root = await imported();
 
-    write(root, { 'blend_shapes/lift': '0.5oops' });
+    write(root, { 'blend_shapes/lift': raw });
 
-    expect(weights(root)).toEqual([[0]]);
+    expect(weights(root)).toEqual([[expected]]);
   });
 
   it('accepts a weight outside the slider range on only the instance that writes it', async () => {

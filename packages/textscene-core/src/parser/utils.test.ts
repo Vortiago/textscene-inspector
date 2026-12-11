@@ -204,63 +204,50 @@ describe('parseProperty', () => {
     ['visible=\x01true', 9],
     ['  "blend_shapes/eye=up 2" = 0.5', 28],
   ])('gives the value column for %j', (line, column) => {
-    expect(parseProperty(line)?.valueStart).toBe(column);
+    expect(parseProperty(line)).toMatchObject({ valueStart: column });
   });
 
   it('should parse simple property', () => {
-    const result = parseProperty('position = Vector3(1, 2, 3)');
-
-    expect(result).not.toBeNull();
-    expect(result!.key).toBe('position');
-    expect(result!.value).toBe('Vector3(1, 2, 3)');
+    expect(parseProperty('position = Vector3(1, 2, 3)')).toMatchObject({
+      key: 'position',
+      value: 'Vector3(1, 2, 3)',
+    });
   });
 
   it('should parse property with transform', () => {
-    const result = parseProperty('transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)');
-
-    expect(result).not.toBeNull();
-    expect(result!.key).toBe('transform');
-    expect(result!.value).toBe('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)');
+    expect(parseProperty('transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)')).toMatchObject({
+      key: 'transform',
+      value: 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)',
+    });
   });
 
   it('should handle properties with extra whitespace', () => {
-    const result = parseProperty('  scale  =  Vector3(2, 2, 2)  ');
-
-    expect(result).not.toBeNull();
-    expect(result!.key).toBe('scale');
-    expect(result!.value).toBe('Vector3(2, 2, 2)');
+    expect(parseProperty('  scale  =  Vector3(2, 2, 2)  ')).toMatchObject({
+      key: 'scale',
+      value: 'Vector3(2, 2, 2)',
+    });
   });
 
   it('should handle properties with = in value', () => {
-    const result = parseProperty('expression = "a = b + c"');
-
-    expect(result).not.toBeNull();
-    expect(result!.key).toBe('expression');
-    expect(result!.value).toBe('"a = b + c"');
+    expect(parseProperty('expression = "a = b + c"')).toMatchObject({
+      key: 'expression',
+      value: '"a = b + c"',
+    });
   });
 
   it('should handle string properties', () => {
-    const result = parseProperty('script = ExtResource("1_abc")');
-
-    expect(result).not.toBeNull();
-    expect(result!.key).toBe('script');
-    expect(result!.value).toBe('ExtResource("1_abc")');
+    expect(parseProperty('script = ExtResource("1_abc")')).toMatchObject({
+      key: 'script',
+      value: 'ExtResource("1_abc")',
+    });
   });
 
   it('should handle numeric properties', () => {
-    const result = parseProperty('size = 42');
-
-    expect(result).not.toBeNull();
-    expect(result!.key).toBe('size');
-    expect(result!.value).toBe('42');
+    expect(parseProperty('size = 42')).toMatchObject({ key: 'size', value: '42' });
   });
 
   it('should handle boolean properties', () => {
-    const result = parseProperty('visible = true');
-
-    expect(result).not.toBeNull();
-    expect(result!.key).toBe('visible');
-    expect(result!.value).toBe('true');
+    expect(parseProperty('visible = true')).toMatchObject({ key: 'visible', value: 'true' });
   });
 
   it('should return null for empty lines', () => {
@@ -278,17 +265,11 @@ describe('parseProperty', () => {
   });
 
   it('should handle properties with underscores', () => {
-    const result = parseProperty('my_property = value');
-
-    expect(result).not.toBeNull();
-    expect(result!.key).toBe('my_property');
+    expect(parseProperty('my_property = value')).toMatchObject({ key: 'my_property' });
   });
 
   it('should handle properties with numbers in key', () => {
-    const result = parseProperty('property2 = value');
-
-    expect(result).not.toBeNull();
-    expect(result!.key).toBe('property2');
+    expect(parseProperty('property2 = value')).toMatchObject({ key: 'property2' });
   });
 });
 

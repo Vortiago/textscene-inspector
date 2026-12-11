@@ -29,6 +29,48 @@ describe('TscnParserCore', () => {
     expect(scene.nodes[0]?.rawProperties).toEqual({ 'metadata/a': '"x=y"', visible: 'false' });
   });
 
+  it('consumes a quoted token as the awaited value before reading another assignment', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+metadata/label =
+"metadata/title" = 32
+metadata/last = false`;
+    const { scene } = parser.parse(content, simpleCreator);
+    expect(scene.nodes[0]?.rawProperties).toEqual({
+      'metadata/label': '"metadata/title"',
+      'metadata/last': 'false',
+    });
+    expect(scene.headingStop).toBeUndefined();
+  });
+
+  it('reads suffixes after quoted keys and comments before their delimiter', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+prefix"metadata/base"suffix = 11
+"metadata/quoted" ; ignore the rest of this line
+= 17`;
+    const onError = vi.fn();
+    const { scene } = parser.parse(content, simpleCreator, { onError });
+    expect(scene.nodes[0]?.rawProperties).toEqual({ 'metadata/basesuffix': '11', 'metadata/quoted': '17' });
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('refuses an invalid escape in a quoted key and recovers the next heading', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+"metadata/multi
+key\\u12XX" = true
+[node name="Child" type="Node" parent="."]`;
+    const onError = vi.fn();
+    const { scene } = parser.parse(content, simpleCreator, { onError });
+    expect(scene.headingStop).toMatchObject({ line: 4, error: 'Malformed hex constant in string' });
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ line: 4, code: 'INVALID_PROPERTY_FORMAT' })
+    );
+    expect(scene.nodes[0]?.rawProperties).toEqual({});
+    expect(scene.nodes[0]?.children[0]?.name).toBe('Child');
+  });
+
   it('keeps an empty value empty before a heading after a control code Godot skips', () => {
     const content = '[node name="Root" type="Node2D"]\nkey =\n\x01[node name="B" type="Node" parent="."]\n';
     const { scene } = parser.parse(content, simpleCreator);
@@ -453,6 +495,7 @@ animations = [{
           value: '2',
           line: 3,
           column: 0,
+          keyEnd: { line: 4, column: 5 },
           valueStart: { line: 4, column: 8 },
           endLine: 4,
         })
@@ -484,6 +527,7 @@ visible = true
         value: 'Vector3(1, 2, 3)',
         line: 4,
         column: 0,
+        keyEnd: { line: 4, column: 4 },
         valueStart: { line: 4, column: 7 },
         endLine: 4,
         isMultiline: false,
@@ -497,6 +541,7 @@ visible = true
         value: '"first\nsecond"',
         line: 7,
         column: 0,
+        keyEnd: { line: 7, column: 4 },
         valueStart: { line: 7, column: 7 },
         endLine: 8,
         isMultiline: true,
@@ -510,6 +555,7 @@ visible = true
         value: 'true',
         line: 9,
         column: 0,
+        keyEnd: { line: 9, column: 7 },
         valueStart: { line: 9, column: 10 },
         endLine: 9,
         isMultiline: false,
@@ -566,6 +612,7 @@ visible = true
         value: 'true',
         line: 4,
         column: 0,
+        keyEnd: { line: 4, column: 7 },
         valueStart: { line: 4, column: 10 },
         endLine: 4,
         isMultiline: false,
@@ -603,6 +650,7 @@ background_mode = 1
         value: '2',
         line: 4,
         column: 0,
+        keyEnd: { line: 4, column: 13 },
         valueStart: { line: 4, column: 16 },
         endLine: 4,
         isMultiline: false,
@@ -615,6 +663,7 @@ background_mode = 1
         value: '1',
         line: 7,
         column: 0,
+        keyEnd: { line: 7, column: 15 },
         valueStart: { line: 7, column: 18 },
         endLine: 7,
         isMultiline: false,
@@ -655,6 +704,7 @@ background_mode = 1
         value: '1',
         line: 4,
         column: 0,
+        keyEnd: { line: 4, column: 15 },
         valueStart: { line: 4, column: 18 },
         endLine: 4,
         isMultiline: false,
@@ -677,6 +727,7 @@ background_mode = 1
         value: '1',
         line: 2,
         column: 0,
+        keyEnd: { line: 2, column: 15 },
         valueStart: { line: 2, column: 18 },
         endLine: 2,
         isMultiline: false,
@@ -701,6 +752,7 @@ frames = SubResource("sf")
         value: 'SubResource("sf")',
         line: 4,
         column: 0,
+        keyEnd: { line: 4, column: 6 },
         valueStart: { line: 4, column: 9 },
         endLine: 4,
         isMultiline: false,

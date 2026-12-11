@@ -11,6 +11,7 @@ function property(ownerType: string | undefined, key: string, value: string): Pa
     value,
     line: 4,
     column: 0,
+    keyEnd: { line: 4, column: key.length },
     valueStart: { line: 4, column: key.length + 3 },
     endLine: 4,
     isMultiline: value.includes('\n'),

@@ -27,7 +27,6 @@ import type {
 import {
   parseHeading,
   parseProperty,
-  propertyAssignmentIndex,
   isHeading,
   isSectionHeading,
   scanValueChunk,
@@ -50,7 +49,7 @@ import {
   SECTION_READING,
   type TagField,
 } from '../godot/variant/tagReader.js';
-import { firstTokenRefusal, readVariant, strToVar } from '../godot/variant/strToVar.js';
+import { firstTokenRefusal, readVariant, strToVar, variantEnd } from '../godot/variant/strToVar.js';
 import { EXPECTED_TAG_OPEN, VALUE_AT_END } from '../godot/variant/tokens.js';
 import { VARIANT_TYPE } from '../godot/variant/variantType.js';
 import { parseExternalResource, parseInternalResource } from './resourceParsers.js';
@@ -118,6 +117,8 @@ export interface ParsedProperty {
   line: number;
   /** The 0-based column the key starts at, past a heading's `]` where it follows one. */
   column: number;
+  /** The one-based line and exclusive 0-based column where the key's source text ends. */
+  keyEnd: { line: number; column: number };
   /** The line and 0-based column the value's text starts at, a later line where it starts after its key's. */
   valueStart: { line: number; column: number };
   /** The line the value ends on, a later line where the value starts after its key's line. */
@@ -212,6 +213,7 @@ export class TscnParserCore {
       skippedNewlines: number[];
       startLine: number;
       startColumn: number;
+      keyEnd: number;
       valueStart: { line: number; column: number };
       endLine: number;
       godotStartLine: number;
@@ -282,12 +284,22 @@ export class TscnParserCore {
         );
     };
 
+    const keyEndAt = (offset: number, startLine: number) => {
+      const end = lineAndColumnOf(lineStarts, offset, startLine - 1);
+      return { line: end.line + 1, column: end.column };
+    };
+
     const storePending = () => {
       if (pendingMultiline && currentHeading) {
         // The one join per value: O(total length), not one per appended line.
         const joined = pendingMultiline.lines.join('\n');
         // A complete value ends where its key's line would trim it, so a value reads the same on either line.
-        const value = isIncompleteState(pendingMultiline.scanState) ? joined : trimEndSpace(joined);
+        let value = isIncompleteState(pendingMultiline.scanState) ? joined : trimEndSpace(joined);
+        if (pendingMultiline.valueStart.line > pendingMultiline.startLine && value.startsWith('"')) {
+          // A quoted token still supplies the awaited value when it is followed by an `=`.
+          const end = variantEnd(value, SECTION_READING);
+          if (end !== null) value = value.slice(0, end);
+        }
         const resolved = resolveDeprecatedProperty(currentOwnerType(), pendingMultiline.key, value);
         currentProperties[resolved.key] = resolved.value;
         addBodyValue(value, pendingMultiline.godotStartLine, pendingMultiline.skippedNewlines);
@@ -298,6 +310,7 @@ export class TscnParserCore {
           value,
           line: pendingMultiline.startLine,
           column: pendingMultiline.startColumn,
+          keyEnd: keyEndAt(pendingMultiline.keyEnd, pendingMultiline.startLine),
           valueStart: pendingMultiline.valueStart,
           endLine: pendingMultiline.endLine,
           isMultiline: pendingMultiline.endLine > pendingMultiline.startLine,
@@ -447,6 +460,11 @@ export class TscnParserCore {
 
     let i = 0;
 
+    // A failed quoted key may read across a heading. Keep that heading in the preview.
+    const skipInvalidKeyThrough = (lastLine: number) => {
+      while (i < lastLine && !isSectionHeading(lines[i + 1]!)) i++;
+    };
+
     // True when an open value reads the line. Only a section heading, not BBCode, ends an unclosed string.
     const appendPendingLine = ({ line, lineNumber, column, godotLine }: LineRead): boolean => {
       if (!pendingMultiline) return false;
@@ -587,33 +605,45 @@ export class TscnParserCore {
       return;
     };
 
-    const readPropertyLine = ({ line, lineNumber, column }: LineRead) => {
+    const readPropertyLine = ({ line, lineNumber, column, godotLine: startLine }: LineRead) => {
       const start = lineStarts[i]! + column;
       const indent = leadingSpace(line);
-      let written = parseProperty(line);
-      if (!written && line[indent] === '"') {
-        const continued = continuedProperty(content, lines, lineStarts, start, i);
-        if (continued) {
-          written = continued.property;
-          i = continued.line;
-          skippedLines += continued.skippedLines;
+      const written = parseProperty(line, content, start, startLine);
+      if (written && 'error' in written) {
+        const end = lineAndColumnOf(lineStarts, written.offset, i);
+        if (!headings.isStopped()) {
+          headings.refuse({ error: written.error, code: GodotError.ParseError, line: written.godotLine });
+          observerForLoadStop()?.onError?.({
+            message: written.error,
+            line: end.line + 1,
+            column: end.column + 1,
+            code: 'INVALID_PROPERTY_FORMAT',
+          });
         }
+        skipInvalidKeyThrough(end.line);
+        return;
       }
-      if (!written) {
+      if (!written || 'stoppedAt' in written) {
         observer?.onError?.({
           message: `Invalid property format: "${line.trim()}"`,
           line: lineNumber,
           column: column + indent + 1,
           code: 'INVALID_PROPERTY_FORMAT',
         });
+        if (written) skipInvalidKeyThrough(lineAndColumnOf(lineStarts, written.stoppedAt, i).line);
         return;
       }
 
       // Read before `i` steps back to reread the line from the heading.
-      const afterEquals = start + written.afterEquals;
+      const afterEquals = written.afterEquals;
+      const nextLine = lineStarts[i + 1];
+      if (nextLine !== undefined && nextLine <= afterEquals) {
+        i = lineAndColumnOf(lineStarts, afterEquals, i).line;
+        skippedLines = i + 1 - written.godotLine;
+      }
       const endLine = i + 1;
-      const godotLine = endLine - skippedLines;
-      const valueColumn = start + written.valueStart - lineStarts[i]!;
+      const { godotLine } = written;
+      const valueColumn = written.valueStart - lineStarts[i]!;
       const fromLine = i;
       const headingAt = headingAfterValue(written.value);
       const property =
@@ -635,6 +665,7 @@ export class TscnParserCore {
             skippedNewlines: [],
             startLine: lineNumber,
             startColumn: column + indent,
+            keyEnd: written.keyEnd,
             valueStart: { line: endLine, column: valueColumn },
             endLine,
             godotStartLine: godotLine,
@@ -656,6 +687,7 @@ export class TscnParserCore {
             value: property.value,
             line: lineNumber,
             column: column + indent,
+            keyEnd: keyEndAt(written.keyEnd, lineNumber),
             valueStart: { line: endLine, column: valueColumn },
             endLine,
             isMultiline: false,
@@ -755,25 +787,6 @@ export class TscnParserCore {
 
 // The linter's `connection-missing-field` and `editable-missing-path` rules report these kinds.
 const RULE_REPORTED: ReadonlySet<string> = new Set(['connection', 'editable']);
-
-// ustring.cpp:4493-4498 and :5056-5063.
-function continuedProperty(
-  content: string,
-  lines: readonly string[],
-  lineStarts: readonly number[],
-  start: number,
-  from: number
-): { property: NonNullable<ReturnType<typeof parseProperty>>; line: number; skippedLines: number } | null {
-  const assignment = propertyAssignmentIndex(content, start);
-  if (assignment === -1) return null;
-  const { line, column } = lineAndColumnOf(lineStarts, assignment, from);
-  if (line === from) return null;
-
-  const key = content.slice(start, assignment + 1);
-  const value = stripLineComment(lines[line]!.slice(column + 1));
-  const property = parseProperty(key + value, assignment - start);
-  return property ? { property, line, skippedLines: escapedNewlinesIn(key).length } : null;
-}
 
 /** The last `type=` string a tag read before it stopped, as its field map keeps it, or undefined. */
 function typeField(content: string, fields: readonly TagField[]): string | undefined {

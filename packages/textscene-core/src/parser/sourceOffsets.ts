@@ -1,11 +1,5 @@
 import { isEscapedNewline } from '../godot/variant/tokens.js';
-import {
-  INITIAL_SCAN_STATE,
-  leadingSpace,
-  propertyAssignmentIndex,
-  scanValueChunk,
-  stripLineComment,
-} from './utils.js';
+import { INITIAL_SCAN_STATE, scanValueChunk, stripLineComment } from './utils.js';
 
 /** True when line `at` ends on an odd run of backslashes with nothing, not even `\r`, before its `\n`. */
 export function escapesItsNewline(content: string, lineStarts: readonly number[], at: number): boolean {
@@ -27,9 +21,8 @@ export function withoutComments(text: string): string {
     .join('\n');
 }
 
-/** True when `line` starts with a key and its assignment delimiter. */
+/** True when an awaited value looks like a bare key so the lenient scan can recover. */
 export function opensKey(line: string): boolean {
-  if (line[leadingSpace(line)] === '"') return propertyAssignmentIndex(line) >= 0;
   return /^\s*[^\s"'[\](){},=]+\s*=/.test(line);
 }
 

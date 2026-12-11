@@ -24,10 +24,11 @@ export interface PropertySlot {
   /** The key the engine stores it under, a deprecated spelling resolved. */
   readonly storedKey: string;
   readonly value: string;
-  /** One-based line the key sits on. */
+  /** One-based line the key starts on. */
   readonly startLine: number;
   /** The 0-based column its key starts at, past a heading's `]` where it follows one. */
   readonly startColumn: number;
+  readonly keyEnd: { readonly line: number; readonly column: number };
   readonly valueStart: { readonly line: number; readonly column: number };
   /** One-based line the value ends on, the same line unless the value is multiline. */
   readonly endLine: number;
@@ -123,6 +124,7 @@ function scanHeadings(text: string): ScannedHeading[] {
         value: property.value,
         startLine: property.line,
         startColumn: property.column,
+        keyEnd: property.keyEnd,
         valueStart: property.valueStart,
         endLine: property.endLine,
         isMultiline: property.isMultiline,

@@ -197,6 +197,13 @@ export function fileFloatArgument(raw: string | undefined): number | undefined {
   return toFloat(value, stringToDouble);
 }
 
+/** Single-precision setter argument from the first Variant read by `parse_tag_assign_eof`. */
+export function fileFloat32Argument(raw: string): number | undefined {
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return undefined;
+  return Math.fround(toFloat(parsed.value, stringToDouble));
+}
+
 /** @canonical The BOOL argument a file's Variant passes to a setter (variant_op.cpp:1114-1122). */
 export function fileBoolArgument(raw: string, reading: VariantReading = SECTION_READING): boolean {
   const scalar = boolSlotValue(raw);

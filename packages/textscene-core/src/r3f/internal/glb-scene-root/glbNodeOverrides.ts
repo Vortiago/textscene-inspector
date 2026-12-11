@@ -10,7 +10,7 @@ import {
   meshInstanceSurfaces,
   stampMeshInstanceLayers,
 } from '../../../resources/formats/glb/meshInstances';
-import { parseGodotFloat } from '../../../godot/variant/number';
+import { fileFloat32Argument } from '../../../godot/variant/variantParser.js';
 import { renderedBlendShapeWeight } from '../../../godot/rendering/meshBlendShapes';
 import { joinPath } from '../../../utils/nodePath';
 import { perObject } from '@textscene/utils/perObject';
@@ -201,8 +201,8 @@ function blendShapeWeights(properties: Readonly<Record<string, string>>): BlendS
   let weights: BlendShapeWeight[] | undefined;
   for (const name in properties) {
     if (!name.startsWith(BLEND_SHAPE_PREFIX) || !Object.hasOwn(properties, name)) continue;
-    const weight = parseGodotFloat(properties[name]!);
-    if (weight !== null) (weights ??= []).push([name.slice(BLEND_SHAPE_PREFIX.length), weight]);
+    const weight = fileFloat32Argument(properties[name]!);
+    if (weight !== undefined) (weights ??= []).push([name.slice(BLEND_SHAPE_PREFIX.length), weight]);
   }
   return weights;
 }

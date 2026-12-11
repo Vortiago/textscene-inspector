@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { headingAttribute, propertyKeySpan } from './ranges';
+import { LanguageDocument } from './document';
+import { headingAttribute, propertyKeyRange } from './ranges';
 
 describe('headingAttribute', () => {
   it('spans a quoted value inside its quotes', () => {
@@ -33,12 +34,11 @@ describe('headingAttribute', () => {
 });
 
 describe('quoted property ranges', () => {
-  const line = '[node name="Quad"] "blend_shapes/eye=up 2" = 0.5';
-  const column = line.indexOf(']') + 1;
-
   it('spans the full quoted key', () => {
-    const { span, key } = propertyKeySpan(line, column)!;
-    expect(line.slice(span.start, span.end)).toBe('"blend_shapes/eye=up 2"');
-    expect(key).toBe('blend_shapes/eye=up 2');
+    const line = '[node name="Quad"] "blend_shapes/eye=up 2" = 0.5';
+    const property = new LanguageDocument(line).sections[0]!.properties[0]!;
+    const { start, end } = propertyKeyRange(property);
+    expect(line.slice(start.character, end.character)).toBe('"blend_shapes/eye=up 2"');
+    expect(property.key).toBe('blend_shapes/eye=up 2');
   });
 });

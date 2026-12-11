@@ -1,5 +1,6 @@
 import { stringArrayBodies } from '../godot/variant/variantParser';
 import { decodeStringBody } from '../godot/variant/stringBody.js';
+import { readQuotedAssignment } from '../godot/variant/quotedAssignment.js';
 import { isTokenGap } from '../godot/variant/tokenGap.js';
 
 /** Zero-based character offsets on one line, `end` exclusive. */
@@ -337,37 +338,52 @@ export function parseHeading(line: string): SpannedHeading | null {
   return { type, attributes, valueSpans, unclosed };
 }
 
-// variant_parser.cpp:1905-1950 and ustring.cpp:5056-5067.
-export function propertyAssignmentIndex(line: string, column = 0): number {
-  const start = column + leadingSpace(line, column);
-  if (line[start] !== '"') return line.indexOf('=', start);
-
-  const end = scanQuoted(line, start);
-  if (end === -1) return -1;
-  const index = end + leadingSpace(line, end);
-  return line[index] === '=' ? index : -1;
-}
-
+/** A body assignment read from `line`, with file offsets. A quoted name may span several lines. */
 export function parseProperty(
   line: string,
-  assignment = propertyAssignmentIndex(line)
-): {
-  key: string;
-  value: string;
-  afterEquals: number;
-  valueStart: number;
-} | null {
-  if (assignment === -1) return null;
+  source = line,
+  start = 0,
+  godotLine = 1
+):
+  | { key: string; keyEnd: number; value: string; afterEquals: number; valueStart: number; godotLine: number }
+  | { error: string; offset: number; godotLine: number }
+  | { stoppedAt: number }
+  | null {
+  const assignment = line.indexOf('=');
+  const keyLimit = assignment === -1 ? line.length : assignment;
+  let quote = 0;
+  while (quote < keyLimit && line[quote] !== '"') quote++;
+  let key: string;
+  let keyEnd: number;
+  let valueLine = line;
+  let valueLineStart = start;
+  let afterEquals = assignment + 1;
+  if (quote < keyLimit) {
+    const name = readQuotedAssignment(source, start + quote, godotLine);
+    if (!('afterEquals' in name)) return name;
+    // The delimiter occurs outside the name's quotes, so its value starts a fresh comment scan.
+    const newline = source.indexOf('\n', name.afterEquals);
+    const end = newline === -1 ? source.length : source[newline - 1] === '\r' ? newline - 1 : newline;
+    valueLine = stripLineComment(source.slice(name.afterEquals, end));
+    valueLineStart = name.afterEquals;
+    afterEquals = 0;
+    ({ key, keyEnd, godotLine } = name);
+  } else {
+    if (assignment === -1) return null;
+    const indent = leadingSpace(line);
+    key = trimEndSpace(line.slice(indent, assignment));
+    if (key.startsWith(';')) return null;
+    keyEnd = start + indent + key.length;
+  }
 
-  const key = trimSpace(line.slice(0, assignment));
-  if (key.startsWith(';')) return null;
-  const afterEquals = assignment + 1;
-  const valueStart = afterEquals + leadingSpace(line, afterEquals);
+  const valueStart = afterEquals + leadingSpace(valueLine, afterEquals);
   return {
-    key: key.startsWith('"') ? decodeStringBody(key.slice(1, -1)) : key,
-    value: trimEndSpace(line.slice(valueStart)),
-    afterEquals,
-    valueStart,
+    key,
+    keyEnd,
+    value: trimEndSpace(valueLine.slice(valueStart)),
+    afterEquals: valueLineStart + afterEquals,
+    valueStart: valueLineStart + valueStart,
+    godotLine,
   };
 }
 

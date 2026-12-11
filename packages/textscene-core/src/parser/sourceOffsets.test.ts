@@ -89,8 +89,8 @@ describe('withoutComments', () => {
 });
 
 describe('opensKey', () => {
-  it('recognises a quoted key with its own assignment delimiter', () => {
-    expect(opensKey('"blend_shapes/eye=up 2" = 0.5')).toBe(true);
+  it('lets an awaited value read a quoted string followed by an assignment delimiter', () => {
+    expect(opensKey('"blend_shapes/eye=up 2" = 0.5')).toBe(false);
   });
 
   it('is true for a bare key and its `=`', () => {

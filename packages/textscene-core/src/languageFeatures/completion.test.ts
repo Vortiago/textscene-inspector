@@ -43,6 +43,22 @@ describe('completionsAt', () => {
     expect(labels).not.toContain('skeleton');
   });
 
+  it('offers property names in a quoted key with a delimiter on another line', async () => {
+    const document = new LanguageDocument(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+"visible"
+= false`);
+    expect(await labelsAt(document, 3, 2)).toContain('rotation_edit_mode');
+  });
+
+  it('avoids single-line completion edits inside a multiline quoted key', async () => {
+    const document = new LanguageDocument(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+"metadata/up
+down" = false`);
+    expect(await labelsAt(document, 4, 2)).toEqual([]);
+  });
+
   it('offers an enum property the integers the engine stores', async () => {
     const document = new LanguageDocument(SCENE);
     const text = document.lines[LINE.rootProperty - 1]!;
