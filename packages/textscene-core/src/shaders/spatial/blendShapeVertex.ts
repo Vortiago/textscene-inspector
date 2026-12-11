@@ -48,7 +48,7 @@ export function blendedVertex(blend: Blend, vertex: Vec3): Vec3 {
   return normalisedSum(blend, vertex, (shape) => shapeVertexAt(blend, shape));
 }
 
-/** The shapes are whole, as the import holds them (`skeleton.glsl:237-245`, `gltf_document.cpp:1834-1899`). */
+/** Shapes are whole, as the import holds them (`skeleton.glsl:237-245`, `gltf_document.cpp:1834-1899`). */
 export const blendedAxis: AxisBlend = (blend, axis, shapeAxis) =>
   normalize(normalisedSum(blend, axis, (shape) => shapeAxis(blend, shape))) as unknown as Vec3;
 
