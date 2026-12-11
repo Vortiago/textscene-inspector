@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { markDrawnPrimitive } from '../../meshes/godotSurface';
 
-/** Marks each glTF surface with the primitive Godot imports it as, so the translated stage reads its corners. */
+/** Marks each glTF surface with the primitive Godot imports, which the translated stage reads corners by. */
 export function markSurfacePrimitives(root: THREE.Object3D): void {
   const strips: THREE.Line[] = [];
   root.traverse((object) => {
