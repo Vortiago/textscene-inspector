@@ -29,6 +29,9 @@ const UNORM16_MAX = 65535;
 
 const BONE_LANES = ['x', 'y', 'z', 'w'] as const;
 
+/** The template's bones and weights, which `withGodotAttributes` writes and an emulated point copies. */
+export const SKIN_ATTRIBUTES = ['bone_attrib', 'weight_attrib'] as const;
+
 /** Skins the vertex attributes as `skeleton.glsl:166-260`, in the vertex stage: WebGL 2 has no compute. */
 export function skinnedInputs<V>(buffers: TemplateBuffers, inputs: ReadonlyMap<string, V>): Map<string, V> {
   const skeleton = buffers.added(SKELETON_DATA, SKELETON_MEMBERS, 'std430');
@@ -53,8 +56,9 @@ export function skinnedInputs<V>(buffers: TemplateBuffers, inputs: ReadonlyMap<s
 
 /** The weighted sum of the vertex's four bones as three rows (`skeleton.glsl:224-249`). */
 function skinRows(bones: ArrayValue): Vec4[] {
-  const indices = attribute('skinIndex', 'vec4') as unknown as Vec4;
-  const weights = attribute('skinWeight', 'vec4') as unknown as Vec4;
+  const [bonesName, weightsName] = SKIN_ATTRIBUTES;
+  const indices = attribute(bonesName, 'uvec4') as unknown as Vec4;
+  const weights = attribute(weightsName, 'vec4') as unknown as Vec4;
   const rows: Vec4[] = [];
   for (let row = 0; row < BONE_ROWS; row++) {
     const weighted = BONE_LANES.map((lane) => {
