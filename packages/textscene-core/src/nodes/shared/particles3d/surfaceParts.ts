@@ -14,12 +14,12 @@ export function surfaceParts(part: MeshPart): MeshPart[] {
   });
 }
 
-/** `source`'s attributes and index, shared: three draws only the instanced geometry over each part. */
+/** `source`'s attributes and index, shared, drawn over the group's range: one material ignores groups. */
 function groupGeometry(source: THREE.BufferGeometry, group: THREE.GeometryGroup): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   geometry.setIndex(source.index);
   for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
   geometry.userData = { ...source.userData };
-  geometry.addGroup(group.start, group.count, 0);
+  geometry.setDrawRange(group.start, group.count);
   return geometry;
 }

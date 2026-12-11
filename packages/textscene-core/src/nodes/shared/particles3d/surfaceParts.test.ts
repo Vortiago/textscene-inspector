@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { surfaceParts } from './surfaceParts';
+import { sharedInstances } from '../../../r3f/meshes/sharedInstances';
 
 const FIRST = { path: 'res://a.tres' } as never;
 const SECOND = { path: 'res://b.tres' } as never;
@@ -20,16 +21,16 @@ describe('surfaceParts', () => {
     expect(surfaceParts(part)).toEqual([part]);
   });
 
-  it('gives each surface of a part its own part, its group and its material', () => {
+  it('gives each surface of a part its own part, its range and its material', () => {
     const geometry = twoSurfaces();
 
     const parts = surfaceParts({ geometry, materials: [FIRST, SECOND], surfaceIndices: [4, 7] });
 
     expect(parts.map((part) => part.materials)).toEqual([[FIRST], [SECOND]]);
     expect(parts.map((part) => part.surfaceIndices)).toEqual([[4], [7]]);
-    expect(parts.map((part) => part.geometry.groups)).toEqual([
-      [{ start: 0, count: 3, materialIndex: 0 }],
-      [{ start: 3, count: 3, materialIndex: 0 }],
+    expect(parts.map((part) => part.geometry.drawRange)).toEqual([
+      { start: 0, count: 3 },
+      { start: 3, count: 3 },
     ]);
   });
 
@@ -54,6 +55,12 @@ describe('surfaceParts', () => {
       [SECOND, 7],
       [FIRST, 4],
     ]);
+  });
+
+  it("keeps a surface's range on the instanced geometry that draws it", () => {
+    const [, second] = surfaceParts({ geometry: twoSurfaces(), materials: [FIRST, SECOND] });
+
+    expect(sharedInstances(second!.geometry, 4).drawRange).toEqual({ start: 3, count: 3 });
   });
 
   it('numbers each surface by its group when the part names no surface indices', () => {
