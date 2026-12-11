@@ -58,17 +58,21 @@ function SplashImage({ splash, path, scene }: { splash: BootSplash; path: string
   );
 }
 
-/** An object URL of the file at `path`, null while it loads and for a file the scene's files lack. */
+/** An object URL of the file at `path`, or null while it loads and when the files lack it or fail. */
 function useFileUrl(scene: Scene, path: string): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let objectUrl: string | null = null;
     let isCurrent = true;
-    void scene.provider.loadResource(path).then((bytes) => {
-      if (!isCurrent || !(bytes instanceof ArrayBuffer)) return;
-      objectUrl = URL.createObjectURL(new Blob([bytes]));
-      setUrl(objectUrl);
-    });
+    scene.provider
+      .loadResource(path)
+      .then((bytes) => {
+        if (!isCurrent || !(bytes instanceof ArrayBuffer)) return;
+        objectUrl = URL.createObjectURL(new Blob([bytes]));
+        setUrl(objectUrl);
+      })
+      // A splash the files cannot give leaves the colour and the spinner, as a missing one does.
+      .catch(() => {});
     return () => {
       isCurrent = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);

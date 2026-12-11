@@ -12,6 +12,11 @@ const SPLASH: BootSplash = {
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer;
 
+const failingScene = openScene({
+  source: '[gd_scene format=3]\n[node name="Root" type="Node2D"]\n',
+  provider: { loadResource: () => Promise.reject(new Error('permission denied')) },
+});
+
 const scene = openScene({
   source: '[gd_scene format=3]\n[node name="Root" type="Node2D"]\n',
   provider: { loadResource: async (path) => (path === 'res://splash.png' ? PNG_BYTES : null) },
@@ -72,5 +77,15 @@ describe('<LoadingScreen>', () => {
 
     await Promise.resolve();
     expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('shows no image when the files fail to read the splash (error case)', async () => {
+    render(
+      <LoadingScreen status={statusLoading({ ...SPLASH, image: 'res://splash.png' })} scene={failingScene} />
+    );
+
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(loadingScreen()).not.toBeNull();
   });
 });
