@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BLEND_SHAPES } from './blendShapeVertex.js';
 import type { TextureNode } from 'three/webgpu';
 import { writeBindings, type Binding } from '../uniforms/bindingTable.js';
 import { FrameRows } from '../template/frameRows.js';
@@ -31,7 +32,7 @@ const FRAME_BUFFERS = [
  */
 export const FORWARD_BUFFERS_APART: BuffersApart = {
   frame: new Set(FRAME_BUFFERS),
-  textures: new Set(['transforms']),
+  textures: new Set(['transforms', BLEND_SHAPES]),
   uniformBlocks: new Map([['instances', 1]]),
 };
 

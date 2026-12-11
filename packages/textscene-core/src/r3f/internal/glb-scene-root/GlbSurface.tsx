@@ -29,14 +29,18 @@ export function GlbSurface({ surface, index, override }: GlbSurfaceProps) {
   const remap = importMaterialPath(imported);
   const source = override ?? (remap === undefined ? undefined : fileMaterial(remap));
   const skeleton = surface instanceof THREE.SkinnedMesh ? surface.skeleton : null;
+  const blendShapes = (surface as Partial<THREE.Mesh>).morphTargetInfluences !== undefined;
   return (
     <InstancePasses
       meshRef={meshRef}
       primitive={geometryPrimitive(surface.geometry)}
       skeleton={skeleton}
+      blendShapes={blendShapes}
       sources={source ? [source] : undefined}
       surfaceIndices={[index]}
-      ownMaterial={<ImportedMaterial material={imported} isSkinned={skeleton !== null} />}
+      ownMaterial={
+        <ImportedMaterial material={imported} isSkinned={skeleton !== null} blendShapes={blendShapes} />
+      }
     />
   );
 }
@@ -49,12 +53,21 @@ function ownMaterialOf(surface: MeshSurface): THREE.Material {
 }
 
 /** The StandardMaterial3D Godot imports a glTF material as, with the textures GLTFLoader decoded. */
-function ImportedMaterial({ material, isSkinned }: { material: THREE.Material; isSkinned: boolean }) {
+function ImportedMaterial({
+  material,
+  isSkinned,
+  blendShapes,
+}: {
+  material: THREE.Material;
+  isSkinned: boolean;
+  blendShapes: boolean;
+}) {
   return (
     <BaseMaterialSlot
       material={importedMaterialOf(material)}
       values={importedTextureValuesOf(material)}
       skinned={isSkinned}
+      blendShapes={blendShapes}
     />
   );
 }

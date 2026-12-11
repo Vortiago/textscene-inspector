@@ -16,10 +16,18 @@ interface SurfaceMaterialSlotProps {
   multiMesh?: MultiMeshFormat;
   /** The surface is a `THREE.SkinnedMesh`'s, whose skeleton moves its vertices. */
   skinned?: boolean;
+  /** The surface holds blend shapes, which its draw's weights mix in. */
+  blendShapes?: boolean;
 }
 
 /** One surface's material, drawn through its shader: Godot's default for no usable material. */
-export function SurfaceMaterialSlot({ source, attach, multiMesh, skinned }: SurfaceMaterialSlotProps) {
+export function SurfaceMaterialSlot({
+  source,
+  attach,
+  multiMesh,
+  skinned,
+  blendShapes,
+}: SurfaceMaterialSlotProps) {
   const own = useSurfaceShader(source);
   const isCpuSkinnedTrail = useContext(CpuSkinnedTrailsContext);
   const drawOrder = useMemo(() => own && materialDrawOrder(source, own), [source, own]);
@@ -36,6 +44,7 @@ export function SurfaceMaterialSlot({ source, attach, multiMesh, skinned }: Surf
           isFaded={pass === 'alphaPass'}
           multiMesh={multiMesh}
           skinned={skinned}
+          blendShapes={blendShapes}
         />
       )}
     </FadedMaterials>

@@ -74,6 +74,14 @@ describe('createGLBMesh', () => {
 
     expect(names).toEqual(expect.arrayContaining(['idle', 'run', 'jump', 'walk', 'falling']));
   });
+
+  it("starts each blend shape at weight 0, not at the glTF mesh's default weight", async () => {
+    const glbPath = findRepoAsset('scenes/fixtures/meshes/unit-morph-quad.glb');
+    const root = await createGLBMesh(new Uint8Array(readFileSync(glbPath)).buffer, NO_SIDECAR);
+    const weights: number[] = [];
+    root.traverse((object) => weights.push(...((object as THREE.Mesh).morphTargetInfluences ?? [])));
+    expect(weights).toEqual([0]);
+  });
 });
 
 describe('createGLBMesh with GODOT_single_root', () => {

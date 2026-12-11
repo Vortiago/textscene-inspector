@@ -12,6 +12,8 @@ import { readEachDrawnRows } from '../multiMesh.js';
 import type { SpatialTemplate } from '../spatialTemplate.js';
 import { basePassFogDefines, declareFogSpecialisations } from './compatibilityFog.js';
 import { INSTANCE_ROWS, instancedInputs } from './compatibilityInstances.js';
+import { BLEND_SHAPES } from '../blendShapeVertex.js';
+import { gles3BlendedNormal } from './compatibilityBlendShapes.js';
 import { SCENE_GLES3_INSTANCING_DEFINES } from '../../../godot/rendering/rasterizerSceneGles3.js';
 import { declareRadianceMap, radianceMapDefines } from './compatibilityRadiance.js';
 import {
@@ -46,7 +48,7 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
     template: 'gles3/scene.glsl',
     defines: BASE_PASS_DEFINES,
     memo: new TreeMemo(),
-    buffersApart: { textures: new Set([INSTANCE_ROWS]) },
+    buffersApart: { textures: new Set([INSTANCE_ROWS, BLEND_SHAPES]) },
   },
   // `mode_depth` (`scene.glsl:6`).
   depthDefines: '#define MODE_RENDER_DEPTH\n',
@@ -84,6 +86,7 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
     },
   },
   instancing: { defines: SCENE_GLES3_INSTANCING_DEFINES, inputs: instancedInputs },
+  normalBlend: gles3BlendedNormal,
   bindings: {
     write: writeCompatibilityBindings,
     specialise: specialiseCompatibility,
