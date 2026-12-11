@@ -52,16 +52,16 @@ export function emptyFogVolumeView(): FogVolumeView {
 }
 
 /**
- * Writes the view `camera`'s FogVolumes find their froxels in (`fog.cpp:582-596`).
+ * Writes the view `camera`'s FogVolumes find their froxels in, from its `fogProjection` (`fog.cpp:582-596`).
  * @perFrame
  */
 export function writeFogVolumeView(
   view: FogVolumeView,
   camera: THREE.Camera,
+  projection: FogProjection,
   { length, detailSpread }: FogReach,
   grid: VolumetricFogGrid
 ): FogVolumeView {
-  const projection = fogProjection(camera);
   const { x, y } = projection.nearHalfExtents;
   const { begin, end } = volumetricFogFrustum(projection, length);
   view.grid = grid;

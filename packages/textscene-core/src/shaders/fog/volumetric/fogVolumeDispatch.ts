@@ -33,7 +33,7 @@ const bounds = new THREE.Box3();
 const worldCorners = UNIT_CORNERS.map(() => new THREE.Vector3());
 const froxels: ReturnType<typeof fogVolumeFroxel>[] = [];
 const viewCorner = new THREE.Vector3();
-const grid: FroxelRange = { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 } };
+const wholeGridRange: FroxelRange = { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 } };
 
 /** A dispatch for `writeFogVolumeDispatch` to fill. */
 export function emptyFogVolumeDispatch(): FogVolumeDispatch {
@@ -104,9 +104,9 @@ function coveredFroxels(volume: PlacedFogVolume, camera: THREE.Camera, view: Fog
 
 /** @perFrame */
 function wholeGrid({ grid: { width, height, depth } }: FogVolumeView): FroxelRange {
-  const { max } = grid;
+  const { max } = wholeGridRange;
   max.x = width;
   max.y = height;
   max.z = depth;
-  return grid;
+  return wholeGridRange;
 }

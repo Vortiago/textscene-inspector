@@ -194,7 +194,7 @@ export class VolumetricFogProcess {
   /** The camera's world matrix at the last run, which the next reprojects from. Null before the first. */
   private previousCamera: THREE.Matrix4 | null = null;
   /** `RSG::rasterizer->get_frame_number()`, counted by runs. */
-  private frame = 0;
+  private frameNumber = 0;
   /** The volume the scene and the sky read, the same object every run rewrites. */
   readonly volume: HeldVolume = {
     volume: this.fogMap.texture,
@@ -240,7 +240,7 @@ export class VolumetricFogProcess {
     this.process(renderer, grid, environment, project);
     this.previousCamera ??= new THREE.Matrix4();
     this.previousCamera.copy(scene.camera.matrixWorld);
-    this.frame++;
+    this.frameNumber++;
     return this.lookupOf(environment, project);
   };
 
@@ -302,7 +302,7 @@ export class VolumetricFogProcess {
     params['params.detail_spread'] = environment.detailSpread;
     // No VoxelGI in the package, so `gi_inject` reads no instance (`fog.cpp:1112`).
     params['params.max_voxel_gi_instances'] = 0;
-    params['params.temporal_frame'] = this.frame % MAX_TEMPORAL_FRAMES;
+    params['params.temporal_frame'] = this.frameNumber % MAX_TEMPORAL_FRAMES;
     const cameraWorld = camera.matrixWorld;
     params['params.to_prev_view']
       .copy(this.previousCamera ?? cameraWorld)
@@ -348,7 +348,7 @@ export class VolumetricFogProcess {
     volume.temporal_blend = environment.temporalReprojectionAmount;
     volume.to_prev_view.copy(params['params.to_prev_view']);
     volume.transform.copy(scene.camera.matrixWorld);
-    const view = writeFogVolumeView(this.volumeView, scene.camera, environment, grid);
+    const view = writeFogVolumeView(this.volumeView, scene.camera, projection, environment, grid);
     for (let index = 0; index < volumes.length; index++) {
       const fogVolume = volumes[index]!;
       if (!writeFogVolumeDispatch(fogVolume, scene.camera, view, this.volumeDispatch)) continue;

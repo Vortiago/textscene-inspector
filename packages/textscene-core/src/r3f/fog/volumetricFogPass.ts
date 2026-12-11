@@ -337,7 +337,7 @@ export class VolumetricFogPass {
     const state = this.viewOf(scene, camera);
     const hasLightsChanged = state.lights.pack(inputs.lights, camera);
     if (hasLightsChanged) this.lights.invalidate(state.lights);
-    const view = writeFogVolumeView(this.volumeView, camera, inputs.fog, grid);
+    const view = writeFogVolumeView(this.volumeView, camera, fogProjection(camera), inputs.fog, grid);
     const haveVolumesMoved = state.volumes.pack(inputs.volumes, camera, view);
     // After the pack, which finds the shaders that read TIME, and never skipped, so each draw records TIME.
     const hasTimeMovedNow = hasTimeMoved(renderer, state);
