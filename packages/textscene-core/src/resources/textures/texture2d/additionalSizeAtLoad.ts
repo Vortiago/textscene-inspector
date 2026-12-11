@@ -8,6 +8,8 @@ import { VARIANT_TYPE } from '../../../godot/variant/variantType';
 import { propertyWrites } from '../../../parser/overridePropertyWrites';
 import { declaredTexture2DSize, NO_AREA, type Texture2DSize } from '../../texture2DSize';
 import { TextureSizeChoices, type SizeAtLoad } from './textureSizeChoices';
+import { decodeAnimatedTexture } from '../animatedtexture/decode';
+import { ANIMATED_TEXTURE_TYPE } from '../animatedtexture/types';
 import { dpiSizeAtLoad } from './dpiSizeAtLoad';
 
 type Properties = Readonly<Record<string, string>>;
@@ -33,20 +35,6 @@ function authoredSize(type: string, properties: Properties): Texture2DSize | nul
     if (!external || (next.x > 0 && next.y > 0)) size = next;
   }
   return { x: narrowFloatToInt32(size.x), y: narrowFloatToInt32(size.y) };
-}
-
-function animatedSize(properties: Properties, nestedSize: NestedSize): SizeAtLoad {
-  // animated_texture.cpp:89-108,132-138,177-194, animated_texture.h:43,56-57
-  let count = 1;
-  let current = 0;
-  for (const [key, raw] of propertyWrites(properties)) {
-    if (key !== 'frames' && key !== 'current_frame') continue;
-    const next = fileInt32Argument(raw);
-    if (next === undefined) continue;
-    if (key === 'frames' && next >= 1 && next <= 256) count = next;
-    if (key === 'current_frame' && next >= 0 && next < count) current = next;
-  }
-  return nestedSize(properties[`frame_${current}/texture`], { x: 1, y: 1 });
 }
 
 function portableSize(properties: Properties, reading: VariantReading): SizeAtLoad {
@@ -125,8 +113,10 @@ export function additionalTexture2DSizeAtLoad(
     case 'ExternalTexture':
     case 'PlaceholderTexture2D':
       return authoredSize(type, properties);
-    case 'AnimatedTexture':
-      return animatedSize(properties, nestedSize);
+    case ANIMATED_TEXTURE_TYPE: {
+      const { startFrame, textures } = decodeAnimatedTexture(properties);
+      return nestedSize(textures[startFrame], { x: 1, y: 1 });
+    }
     case 'PortableCompressedTexture2D':
       return portableSize(properties, { classExists, ...reading });
     case 'CompressedTexture2D':

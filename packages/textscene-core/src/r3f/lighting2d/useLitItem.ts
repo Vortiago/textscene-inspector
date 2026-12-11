@@ -76,6 +76,7 @@ function createNormalMappedUniforms(plain: CanvasItemLightingUniforms): NormalMa
     shadowTintLayers: { value: EMPTY_LIGHT_LAYERS as THREE.Texture },
     places: { value: [] },
     modes: { value: [] },
+    window: { value: null },
     normalMap: { value: FLAT_NORMAL_MAP as THREE.Texture },
     specularMap: { value: defaultWhiteTexture() as THREE.Texture },
     specular: { value: new THREE.Vector4(1, 1, 1, 1) },
@@ -93,6 +94,7 @@ function bindNormalMapped(
   uniforms.shadowTintLayers.value = apart.shadowTintBuffer ?? EMPTY_LIGHT_LAYERS;
   uniforms.places.value = apart.places;
   uniforms.modes.value = apart.modes;
+  uniforms.window.value = surface.window;
   uniforms.normalMap.value = surface.normalMap;
   // Godot's default specular map is white (`texture_storage.cpp:773-776`).
   uniforms.specularMap.value = surface.specularMap ?? defaultWhiteTexture();
@@ -218,13 +220,16 @@ export function useSurfaceLighting(
   // apart.
   const apart = read === 'apart' ? (list?.apart ?? null) : null;
   const shaded = useNormalMappedUniforms(plain, apart, surface);
+  const atlas = surface?.window !== undefined;
   const apartCount = apart?.places.length ?? 0;
 
   // Mode-independent by design: the props change only with the count of lights kept apart, which
   // sizes the program, and the key that follows it remounts the material.
   return useMemo(
     () =>
-      shaded && apartCount > 0 ? normalMappedLightingProps(shaded, apartCount, isLinearCanvas) : plainProps,
-    [plainProps, shaded, apartCount, isLinearCanvas]
+      shaded && apartCount > 0
+        ? normalMappedLightingProps(shaded, apartCount, isLinearCanvas, atlas)
+        : plainProps,
+    [plainProps, shaded, apartCount, isLinearCanvas, atlas]
   );
 }

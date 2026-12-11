@@ -20,18 +20,18 @@ import type { Texture2DResult } from '../resources/useTexture2D';
  * texture the source samples itself. The caller never disposes the stand-in.
  */
 export function usePaddedAtlasStandIn(
-  slot: Pick<Texture2DResult, 'texture' | 'hasNoImage'>,
+  slot: Pick<Texture2DResult, 'texture' | 'hasNoImage' | 'animated' | 'getImage'>,
   source: AtlasSourceModel
 ): THREE.Texture | null {
-  const { texture } = slot;
+  const { texture, animated, getImage } = slot;
   const isPadded = source.usesTexturePadding && texture !== null;
   const isUnrenderedTarget = isPadded && isLiveTarget(texture);
-  const snapshot = useMemo(
-    () => (isUnrenderedTarget && texture ? unrenderedSnapshot(texture) : null),
-    [isUnrenderedTarget, texture]
-  );
+  const snapshot = useMemo(() => {
+    if (isPadded && animated) return animated.snapshot(source, getImage ?? (() => animated.getImage()));
+    return isUnrenderedTarget && texture ? unrenderedSnapshot(texture) : null;
+  }, [isPadded, animated, getImage, source, isUnrenderedTarget, texture]);
   useDisposeOnRelease(snapshot);
-  if (isPadded && slot.hasNoImage) return texture2DPlaceholder();
+  if (isPadded && (slot.hasNoImage || (animated && !snapshot))) return texture2DPlaceholder();
   return snapshot;
 }
 

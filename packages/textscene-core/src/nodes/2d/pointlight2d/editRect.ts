@@ -8,7 +8,8 @@ export function pointLight2DEditRect(
   offset: Vector2
 ): Rect2 | null {
   if (!textureSize) return null;
-  const w = textureSize.width * scale;
-  const h = textureSize.height * scale;
+  // Texture2D reports integer dimensions even when the atlas region or margin is fractional.
+  const w = Math.trunc(textureSize.width) * scale;
+  const h = Math.trunc(textureSize.height) * scale;
   return { x: offset.x - w / 2, y: offset.y - h / 2, w, h };
 }

@@ -1,6 +1,10 @@
 /** The 2D light surface: PointLight2D, DirectionalLight2D and LightOccluder2D. */
 
 export const LIGHTING_2D_SCENES = [
+  // The variables: sprite draw size, cookie bounds and frozen cookie pixels.
+  { name: 'pointlight2d-animated-texture-oneshot', file: 'unit-pointlight2d-animated-texture-oneshot.tscn' },
+  // The one variable: paused AnimatedTexture start pixels.
+  { name: 'pointlight2d-animated-texture-paused', file: 'unit-pointlight2d-animated-texture-paused.tscn' },
   // The 2D light surface: ADD/SUB/MIX applied against a lit surface, and an
   // inline gradient cookie under a canvas tint with an unshaded item beside it.
   // Lights with no texture add nothing and draw no placeholder (measured with `pnpm ref:godot`).

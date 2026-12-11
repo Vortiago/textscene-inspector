@@ -9,7 +9,13 @@ import { act, renderHook } from '@testing-library/react';
 import { godotTextureFilterState } from '../resources/textures/godotTextureFilter';
 import type { ViewSampler } from '../resources/textures/textureView';
 import { fakeTiledUploads } from './tiledUpload/fakeTiledUploads.testkit';
-import { useOwnedTextureView, useTextureView, useWindowedTextureView } from './useTextureView';
+import { setup } from '../resources/textures/animatedtexture/animatedTexture.testkit';
+import {
+  useDrawnPixelWindow,
+  useOwnedTextureView,
+  useTextureView,
+  useWindowedTextureView,
+} from './useTextureView';
 import { publishLiveTargets } from './liveTargets';
 import { createCanvasTarget } from './offscreen/targets';
 import { canvasColorSpaceOf } from './canvasColorSpace';
@@ -194,4 +200,17 @@ describe('useWindowedTextureView', () => {
     expect([result.current?.repeat.x, result.current?.offset.x]).toEqual([0.8, 0.1]);
     withdraw();
   });
+});
+
+it('keeps an animated draw window in pixels and clears it on release', () => {
+  const { player, gl } = setup('one_shot = true');
+  const release = player.proxy.hold();
+  const hook = renderHook(() => useDrawnPixelWindow(player.proxy, { x: 1, y: 1 }));
+  player.draw(gl, 0, true, false);
+  expect(player.proxy.repeat.x).toBe(1);
+  player.draw(gl, 1, true, false);
+  expect(player.proxy.repeat.x).toBe(0.5);
+  hook.unmount();
+  expect(player.proxy.repeat.x).toBe(1);
+  release();
 });

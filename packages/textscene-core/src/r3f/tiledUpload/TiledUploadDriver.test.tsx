@@ -4,6 +4,8 @@
  * the pace the GPU keeps up with.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act } from '@testing-library/react';
+import { RendererProbe } from '../../testing/recordingWebGL';
 import { useContext } from 'react';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -71,4 +73,39 @@ describe('TiledUploadDriver', () => {
 
     expect(dispose).toHaveBeenCalledTimes(1);
   });
+});
+
+it('retires old waiters and uploads previously resident rows into a restored context', async () => {
+  let gl!: THREE.WebGLRenderer;
+  let queue!: TiledUploads;
+  function Probe() {
+    queue = useContext(TiledUploadContext)!;
+    return (
+      <RendererProbe
+        onRenderer={(found) => {
+          gl = found;
+        }}
+      />
+    );
+  }
+  const root = await ReactThreeTestRenderer.create(
+    <TiledUploadDriver>
+      <Probe />
+    </TiledUploadDriver>
+  );
+  const raw = new THREE.DataTexture(new Uint8Array(4096 * 129 * 4), 4096, 129);
+  const first = queue.enqueue(raw);
+  await root.advanceFrames(3, 16);
+  expect(await first.done).toBe(true);
+  const retired = queue;
+  const abandoned = queue.enqueue(new THREE.DataTexture(new Uint8Array(4), 1, 1));
+  act(() => gl.domElement.dispatchEvent(new Event('webglcontextrestored')));
+  expect(queue).not.toBe(retired);
+  expect(await abandoned.done).toBe(false);
+  const restored = queue.enqueue(raw);
+  const write = vi.spyOn(gl.getContext(), 'texSubImage2D');
+  await root.advanceFrames(3, 16);
+  expect(await restored.done).toBe(true);
+  expect(write).toHaveBeenCalledTimes(2);
+  await root.unmount();
 });

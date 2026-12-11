@@ -5,6 +5,8 @@
  * negates the UV.
  */
 
+import { useByValue } from '../../../r3f/hooks/useByValue';
+import { sameData } from '../../../utils/sameData';
 import { useCallback, useMemo } from 'react';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { frameSizePx, frameUvWindow } from '../../../r3f/spriteFrame';
@@ -33,18 +35,30 @@ export function Sprite2D({ node, children }: NodeComponentProps) {
   // `frame_coords` (in Godot the two are the same value), so the animation wins.
   // With `texture_repeat` Disabled, an overrunning `region_rect` stretches its edge texels,
   // where Sprite3D tiles.
+  const frameProps = useByValue(
+    {
+      region_enabled: props.region_enabled,
+      region_rect: props.region_rect,
+      hframes: props.hframes,
+      vframes: props.vframes,
+      frame: animatedFrame ?? props.frame,
+      frame_coords: animatedFrame === null ? props.frame_coords : undefined,
+    },
+    sameData
+  );
+  const redraw = useByValue([frameProps, props.centered, props.offset, props.flip_h, props.flip_v], sameData);
   const windowOf = useCallback(
     ({ source, size, hasNoImage }: LoadedCanvasMeshTexture) => {
-      const frameProps =
-        animatedFrame !== null ? { ...props, frame: animatedFrame, frame_coords: undefined } : props;
       return frameUvWindow(source ?? undefined, frameProps, hasNoImage ? size : undefined);
     },
-    [props, animatedFrame]
+    [frameProps]
   );
   const scope = useSceneResources();
   const texture = useCanvasMeshTexture(props, {
     reference: useNodeReference(props.texture, scope),
     windowOf,
+    spriteFrame: frameProps,
+    redraw,
   });
   const frameSize = useMemo(() => frameSizePx(texture.size, props), [texture.size, props]);
   const surfaces = useSpriteQuad(props, frameSize);

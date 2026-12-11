@@ -12,6 +12,7 @@ import {
   requiredGltfExtensions,
   unsupportedRequiredGltfExtensions,
 } from '../../../godot/import/gltf';
+import { convertingSpecularGlossiness } from './specularGlossiness';
 import type { GltfExtensionRules } from './types';
 
 /**
@@ -53,5 +54,7 @@ function godotImporter(parser: GLTFParser): GLTFLoaderPlugin {
 
 /** `loader`, reading extensions by `rules`. three's own loader already reads `three-loader`'s set. */
 export function withExtensionRules(loader: GLTFLoader, rules: GltfExtensionRules): GLTFLoader {
-  return rules === 'godot-importer' ? loader.register(godotImporter) : loader;
+  return rules === 'godot-importer'
+    ? loader.register(godotImporter).register(convertingSpecularGlossiness)
+    : loader;
 }

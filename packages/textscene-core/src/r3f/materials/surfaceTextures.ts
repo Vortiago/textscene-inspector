@@ -27,6 +27,7 @@ import {
   fromTopEdge,
   type MaterialTextureStates,
 } from '../../resources/materials/standardmaterial3d/textureBinding';
+import { hasChangingBacking } from '../../resources/textures/textureView';
 import { repackAnisotropyFlowmap } from '../../resources/textures/repackFlowmap';
 import { defaultWhiteTexture } from './defaultWhiteTexture';
 import { pendingMapStandIn } from './pendingMapStandIn';
@@ -98,7 +99,7 @@ type SlotMap = Pick<Texture2DResult, 'texture' | 'isArriving'>;
 function useSlotTexture(slot: TextureSlot, slots: StandardMaterial['textures']): Texture2DResult {
   const view = slotReadsSourceColor(slot) ? 'decoding' : 'plain';
   const reference: ScopedReference | null = slots[slot] ?? null;
-  const result = useTexture2DRid(reference, view);
+  const result = useTexture2DRid(reference, view, { drawBase: false });
   return result.namesTexture ? result : { ...result, texture: defaultWhiteTexture() };
 }
 
@@ -109,13 +110,14 @@ function useSlotTexture(slot: TextureSlot, slots: StandardMaterial['textures']):
  */
 function useRepackedFlowmap(flowmap: SlotMap, isSampled: boolean): SlotMap {
   const { texture } = flowmap;
+  const moving = isSampled && texture && hasChangingBacking(texture) ? texture : null;
   const repacked = useMemo(
-    () => (isSampled && texture ? repackAnisotropyFlowmap(texture) : undefined),
-    [isSampled, texture]
+    () => (isSampled && texture && !moving ? repackAnisotropyFlowmap(texture) : undefined),
+    [isSampled, moving, texture]
   );
   // This module allocated the repack, and no binding releases it.
   useDisposeOnRelease(repacked);
-  return { texture: repacked ?? null, isArriving: flowmap.isArriving && isSampled };
+  return { texture: moving ?? repacked ?? null, isArriving: flowmap.isArriving && isSampled };
 }
 
 /**

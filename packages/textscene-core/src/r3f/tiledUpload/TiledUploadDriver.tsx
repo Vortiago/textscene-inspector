@@ -11,6 +11,7 @@ import { TiledUploadQueue } from './TiledUploadQueue';
 import { GpuPacer } from './gpuPacer';
 import { webglFence } from './webglFence';
 import { webglUploadRenderer } from './webglUploadRenderer';
+import { useContextRestores } from '../hooks/useContextRestores';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 
 /**
@@ -21,15 +22,18 @@ const FRAME_UPLOAD_BUDGET_MS = 8;
 
 export function TiledUploadDriver({ children }: { children: ReactNode }) {
   const renderer = useThree((state) => state.gl);
+  const generation = useContextRestores(renderer);
   const pacer = useMemo(
     () => new GpuPacer(() => webglFence(renderer.getContext() as WebGL2RenderingContext)),
-    [renderer]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- restored GPU storage needs its own fences.
+    [renderer, generation]
   );
   const queue = useMemo(
     () => new TiledUploadQueue(webglUploadRenderer(renderer), undefined, pacer),
     [renderer, pacer]
   );
   useDisposeOnRelease(pacer);
+  useDisposeOnRelease(queue);
   useFrame(() => queue.tick(FRAME_UPLOAD_BUDGET_MS));
   return <TiledUploadContext.Provider value={queue}>{children}</TiledUploadContext.Provider>;
 }

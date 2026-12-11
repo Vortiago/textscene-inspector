@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ProgramInjection } from '../materialProgramInputs';
 import { rewrittenShader, rewrittenThroughChunks } from '../shaderPatch/chunkPatch';
+import { hasChangingBacking } from '../../resources/textures/textureView';
 import { samplesMipChain } from '../../resources/textures/godotTextureFilter';
 
 const BIAS_UNIFORM = 'godotMipmapBias';
@@ -108,7 +109,11 @@ export function mipmapBiasInjection(state: MaterialBiasState): ProgramInjection 
   // Indexed, not `.some`: no closure per material per render.
   for (let i = 0; i < BIASED_SLOTS.length; i++) {
     const texture = state[BIASED_SLOTS[i]!];
-    if (texture?.isTexture === true && samplesMipChain(texture)) return GODOT_MIPMAP_BIAS;
+    if (
+      texture?.isTexture === true &&
+      (hasChangingBacking(texture) ? texture.maySampleMipChain : samplesMipChain(texture))
+    )
+      return GODOT_MIPMAP_BIAS;
   }
   return undefined;
 }

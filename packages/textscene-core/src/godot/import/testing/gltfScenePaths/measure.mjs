@@ -8,7 +8,7 @@
  * importer's own post-processing runs, then lists each node with `dump.gd`.
  */
 
-import { Buffer } from 'node:buffer';
+import { glbOf } from '../../../testing/glb.mjs';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,32 +22,6 @@ const REPOSITORY = resolve(HERE, '../../../../../../..');
 const OUTPUT = resolve(HERE, '../../gltfImportScene.godot.json');
 const NAMING_VERSIONS = [0, 1, 2];
 const TRIANGLE = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
-
-function padded(bytes, fill) {
-  const out = new Uint8Array(Math.ceil(bytes.length / 4) * 4).fill(fill);
-  out.set(bytes);
-  return out;
-}
-
-function chunk(type, bytes) {
-  const header = Buffer.alloc(8);
-  header.writeUInt32LE(bytes.length, 0);
-  header.write(type, 4, 'latin1');
-  return Buffer.concat([header, bytes]);
-}
-
-/** A binary glTF of `json` over the triangle every node list draws. */
-function glbOf(json) {
-  const body = Buffer.concat([
-    chunk('JSON', padded(Buffer.from(JSON.stringify(json)), 0x20)),
-    chunk('BIN\0', Buffer.from(TRIANGLE.buffer)),
-  ]);
-  const header = Buffer.alloc(12);
-  header.write('glTF', 0, 'latin1');
-  header.writeUInt32LE(2, 4);
-  header.writeUInt32LE(12 + body.length, 8);
-  return Buffer.concat([header, body]);
-}
 
 function jsonOf(glb) {
   return JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
@@ -123,7 +97,7 @@ function dumpScenes(godot, directory) {
 const nodeRow = ({ path, type, bone }) => (bone === undefined ? [path, type] : [path, type, bone]);
 
 const models = [
-  ...CASES.map(({ name, gltf }) => ({ name, glb: glbOf(gltf) })),
+  ...CASES.map(({ name, gltf }) => ({ name, glb: glbOf(gltf, new Uint8Array(TRIANGLE.buffer)) })),
   ...CORPUS.map(({ name, source }) => ({ name, source, glb: readFileSync(join(REPOSITORY, source)) })),
 ];
 const directory = mkdtempSync(join(tmpdir(), 'gltf-scene-paths-'));

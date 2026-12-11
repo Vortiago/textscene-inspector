@@ -4,6 +4,8 @@
  */
 
 export const MATERIAL_SCENES = [
+  // The variables: live sampler pixels, Sprite3D draw size and frozen decal texels.
+  { name: 'material-animated-texture', file: 'unit-material-animated-texture.tscn' },
   // `uv1_scale` on a clamped texture scales V from the image's top edge, as Godot's top-down V
   // does: the bottom third holds the clamped blue row. Godot 4.6.3: (477,420) rgb(0,0,255).
   { name: 'material-uv1-top-edge', file: 'unit-material-uv1-top-edge.tscn' },
@@ -124,6 +126,8 @@ export const MATERIAL_SCENES = [
   // A `.glb` primitive with no glTF material, lit and not overridden: the importer's own
   // non-metallic StandardMaterial3D.
   { name: 'glb-default-material', file: 'unit-glb-default-material.tscn' },
+  // The one variable: a glTF diffuse and specular-glossiness texture pair converted on import.
+  { name: 'glb-specular-glossiness', file: 'unit-glb-specular-glossiness.tscn' },
   // An emission map drawn through the UV2 Godot's importer unwrapped into the `.glb`'s unwrap
   // cache, the only scene that samples UV2. Each face shows its own patch of the gradient bands.
   { name: 'glb-lightmap-uv2', file: 'unit-glb-lightmap-uv2.tscn' },
