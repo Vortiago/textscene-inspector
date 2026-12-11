@@ -86,8 +86,8 @@ export interface ViewStatusStore {
   /** An attached view that has not settled: no view at all waits on nothing. */
   isPending(): boolean;
   subscribe(listener: () => void): () => void;
-  /** Stays pending while no view is attached, and rejects with the reason of `signal` once it aborts. */
-  whenSettled(signal?: AbortSignal): Promise<ViewSettled>;
+  /** Pending until a view, of `scene` when given, is attached and settled. Rejects once `signal` aborts. */
+  whenSettled(signal?: AbortSignal, scene?: LiveScene): Promise<ViewSettled>;
   /** Rejects before the view settles, and names the pending work. */
   captureImage(): Promise<RgbaImage>;
   isCapturePending(): boolean;
@@ -195,13 +195,14 @@ export function createViewStatusStore(): ViewStatusStore {
     return 'a change to the scene that no frame has drawn';
   }
 
-  function whenSettled(signal?: AbortSignal): Promise<ViewSettled> {
-    const now = settled();
+  function whenSettled(signal?: AbortSignal, scene?: LiveScene): Promise<ViewSettled> {
+    const settledFor = () => (scene === undefined || live === scene ? settled() : null);
+    const now = settledFor();
     if (now) return Promise.resolve(now);
     if (signal?.aborted) return Promise.reject(signal.reason);
     return new Promise((resolve, reject) => {
       const stopListening = announcements.subscribe(() => {
-        const value = settled();
+        const value = settledFor();
         if (!value) return;
         stop();
         resolve(value);

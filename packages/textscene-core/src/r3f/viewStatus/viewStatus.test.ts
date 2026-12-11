@@ -67,6 +67,28 @@ describe('the settled signal of a view', () => {
     await expect(settled).resolves.toEqual(FACTS);
   });
 
+  it('waits for the scene a switch names, though the scene before it has settled', async () => {
+    const status = attachedStatus();
+    drawFrame(status);
+    const next = sceneAt(() => 1);
+    let isSettled = false;
+    void status.whenSettled(undefined, next).then(() => (isSettled = true));
+    await Promise.resolve();
+    expect(isSettled).toBe(false);
+  });
+
+  it('resolves a wait for a switched scene once that scene draws settled', async () => {
+    const status = createViewStatusStore();
+    const detachFirst = status.attach(sceneAt(() => 1))!;
+    drawFrame(status);
+    const next = sceneAt(() => 1);
+    const settled = status.whenSettled(undefined, next);
+    detachFirst();
+    status.attach(next);
+    drawFrame(status);
+    await expect(settled).resolves.toEqual(FACTS);
+  });
+
   it('is pending with no view attached, though no view waits on it', () => {
     const status = createViewStatusStore();
     expect(status.settled()).toBeNull();

@@ -255,11 +255,11 @@ export function ViewportPassOrchestrator(): null {
   );
   useFrame(({ gl }) => {
     updateTextureAtlases(gl.capabilities.maxTextureSize);
-    // The clock starts at the first drawn frame, so each update mode counts drawn frames as on a frame loop.
-    if (isFirstLoadHeld(gl)) return;
-    const frame = clock.begin(isLoaded);
+    // A held view has not finished loading, so its first drawn frame is the clock's frame 1.
+    const isHeld = isFirstLoadHeld(gl);
+    const frame = clock.begin(isLoaded && !isHeld);
     if (order.length === 0) return;
-    withFrameStep(gl, 'SubViewports', renderPasses, frame);
+    if (!isHeld) withFrameStep(gl, 'SubViewports', renderPasses, frame);
     passes.forEach(markIfSampled, clock);
   });
 
