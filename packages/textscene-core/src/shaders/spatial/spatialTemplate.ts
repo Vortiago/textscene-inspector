@@ -11,7 +11,7 @@ import type { EmittedStages } from './emittedStages.js';
 import type { SpatialScene } from './spatialBindings.js';
 import type { SpatialPipeline } from './spatialPipeline.js';
 import type { SpatialOptions, TranspiledSpatial } from './transpileSpatial.js';
-import type { NormalBlend } from './blendShapeVertex.js';
+import type { AxisBlend } from './blendShapeVertex.js';
 
 /** How a template's clip position and fragment built-ins read in GL, which three draws with. */
 export interface ClipConvention {
@@ -74,8 +74,8 @@ export interface SpatialTemplate {
   readonly unfoldedPasses?: UnfoldedPasses;
   /** A template that reads MultiMesh instances as vertex inputs; absent where the template reads the rows. */
   readonly instancing?: InstancedVariants;
-  /** How the template's driver mixes a blended vertex's normal; absent for the Forward+ compute's. */
-  readonly normalBlend?: NormalBlend;
+  /** The driver's blend of a normal and a tangent; absent for the Forward+ compute's. */
+  readonly axisBlend?: AxisBlend;
   readonly bindings: SceneBindings;
 }
 

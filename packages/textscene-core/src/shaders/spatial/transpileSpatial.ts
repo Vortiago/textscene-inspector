@@ -359,7 +359,7 @@ function stageEmitter(
   linked: LinkedProgram['linked'],
   resources: ProgramResources,
   pipeline: SpatialPipeline,
-  { clip, instancing, normalBlend }: SpatialTemplate,
+  { clip, instancing, axisBlend }: SpatialTemplate,
   { skinned, blendShapes, multiMesh }: SpatialOptions
 ): (defines: string, parameterValues: LinkedProgram['parameterValues']) => EmittedStages {
   const instanced = multiMesh && instancing;
@@ -379,7 +379,7 @@ function stageEmitter(
       ['gl_VertexID', vertexIndex],
       ['gl_InstanceID', instance],
     ]);
-    const deformed = deformedInputs(resources.buffers, ownInputs, { skinned, blendShapes }, normalBlend);
+    const deformed = deformedInputs(resources.buffers, ownInputs, { skinned, blendShapes }, axisBlend);
     const vertexInputs = instanced ? instanced.inputs(resources.buffers, deformed, multiMesh) : deformed;
     const godotClip = varyingProperty('vec4', 'godot_clip_position') as unknown as Vec4;
     const fragCoord = clip.fragCoord(godotClip);

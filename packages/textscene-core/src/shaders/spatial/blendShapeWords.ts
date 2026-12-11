@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { rowTextureHolding } from '../template/rowStore.js';
+import { shapeTangentsOf } from './shapeTangents.js';
 
-/** `blend_shape_count`, `vertex_count` and `has_normal` before the weights (std430). */
-const PARAM_WORDS = 3;
+/** `blend_shape_count`, `vertex_count`, `has_normal` and `has_tangent` before the weights (std430). */
+const PARAM_WORDS = 4;
 
-/** A texel holds a shape's vertex or normal, and its last lane is never read. */
+/** A texel holds a shape's vertex, normal or tangent, and its last lane is never read. */
 const TEXEL_FLOATS = 4;
 
 /** Each draw's words as floats and as the words they are, rewritten in place: no garbage a draw. */
@@ -28,6 +29,7 @@ export function blendShapeWeightWords(draw: THREE.Object3D): Uint32Array {
   floats[0] = count;
   floats[1] = host.geometry.getAttribute('position').count;
   floats[2] = host.geometry.hasAttribute('normal') ? 1 : 0;
+  floats[3] = host.geometry.hasAttribute('tangent') ? 1 : 0;
   const weights = host.morphTargetInfluences ?? [];
   for (let shape = 0; shape < count; shape++) floats[PARAM_WORDS + shape] = weights[shape] ?? 0;
   return words;
@@ -86,29 +88,29 @@ function shapesOf(geometry: THREE.BufferGeometry): THREE.BufferGeometry['morphAt
   return geometry.morphAttributes.position ?? geometry.morphAttributes.normal;
 }
 
-/** Each shape's vertices, then its normals, whole as Godot imports them (`gltf_document.cpp:1813-1854`). */
+/** Each shape whole, as Godot imports it (`gltf_document.cpp:1813-1899`). */
 function blendShapeFloats(geometry: THREE.BufferGeometry): Float32Array {
   const shapeCount = shapesOf(geometry)?.length ?? 0;
-  const position = geometry.getAttribute('position');
-  const normal = geometry.getAttribute('normal');
-  const vertexCount = position.count;
-  const texelsPerShape = vertexCount * (normal ? 2 : 1);
+  const vertexCount = geometry.getAttribute('position').count;
+  const blocks = [
+    { base: geometry.getAttribute('position'), shapes: geometry.morphAttributes.position, isAxis: false },
+    { base: geometry.getAttribute('normal'), shapes: geometry.morphAttributes.normal, isAxis: true },
+    { base: geometry.getAttribute('tangent'), shapes: shapeTangentsOf(geometry), isAxis: true },
+  ].filter((block) => block.base);
+  const texelsPerShape = vertexCount * blocks.length;
   const floats = new Float32Array(shapeCount * texelsPerShape * TEXEL_FLOATS);
-  const point = new THREE.Vector3();
+  const value = new THREE.Vector3();
   const offset = new THREE.Vector3();
   for (let index = 0; index < shapeCount; index++) {
-    const shapePosition = geometry.morphAttributes.position?.[index];
-    const shapeNormal = geometry.morphAttributes.normal?.[index];
-    for (let vertex = 0; vertex < vertexCount; vertex++) {
-      const texel = (index * texelsPerShape + vertex) * TEXEL_FLOATS;
-      point.fromBufferAttribute(position, vertex);
-      if (shapePosition) wholeShape(point, shapePosition, vertex, offset, geometry);
-      point.toArray(floats, texel);
-      if (!normal) continue;
-      point.fromBufferAttribute(normal, vertex);
-      if (shapeNormal) wholeShape(point, shapeNormal, vertex, offset, geometry);
-      point.normalize().toArray(floats, texel + vertexCount * TEXEL_FLOATS);
-    }
+    blocks.forEach(({ base, shapes, isAxis }, block) => {
+      const shape = shapes?.[index];
+      for (let vertex = 0; vertex < vertexCount; vertex++) {
+        value.fromBufferAttribute(base, vertex);
+        if (shape) wholeShape(value, shape, vertex, offset, geometry);
+        if (isAxis) value.normalize();
+        value.toArray(floats, (index * texelsPerShape + block * vertexCount + vertex) * TEXEL_FLOATS);
+      }
+    });
   }
   return floats;
 }

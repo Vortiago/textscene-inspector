@@ -20,7 +20,7 @@ export function encodedNormalTangent(
 }
 
 /** Godot's tangent for a surface of normals and no tangents: any one at right angles to the normal. */
-function madeUpTangent(normal: readonly number[]): number[] {
+export function madeUpTangent(normal: readonly number[]): number[] {
   const x = normal[0]!;
   const y = normal[1]!;
   const z = normal[2]!;

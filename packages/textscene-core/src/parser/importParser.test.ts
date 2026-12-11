@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   importClipOptions,
+  importEnsuresTangents,
   importExternalMaterials,
   importGltfNaming,
   importLightmapUnwrap,
@@ -344,6 +345,24 @@ describe('importGltfNaming', () => {
   it('takes the default version for one that is not an integer', () => {
     const parsed = parseImportFile('[params]\n\ngltf/naming_version="two"\n');
     expect(importGltfNaming(parsed).namingVersion).toBe(2);
+  });
+});
+
+describe('importEnsuresTangents', () => {
+  it('reads meshes/ensure_tangents off', () => {
+    expect(importEnsuresTangents(parseImportFile('[params]\n\nmeshes/ensure_tangents=false\n'))).toBe(false);
+  });
+
+  it("takes Godot's default, on, without a sidecar", () => {
+    expect(importEnsuresTangents(null)).toBe(true);
+  });
+
+  it('reads an integer 0 as off, as a bool slot does (edge case)', () => {
+    expect(importEnsuresTangents(parseImportFile('[params]\n\nmeshes/ensure_tangents=0\n'))).toBe(false);
+  });
+
+  it("takes Godot's default for a value no bool slot reads", () => {
+    expect(importEnsuresTangents(parseImportFile('[params]\n\nmeshes/ensure_tangents=[]\n'))).toBe(true);
   });
 });
 
