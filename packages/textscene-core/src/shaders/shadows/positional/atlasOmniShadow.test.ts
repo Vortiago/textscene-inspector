@@ -152,8 +152,7 @@ describe('AtlasOmniShadow.viewToLookup', () => {
     view.position.set(0, 0, 5);
     view.updateMatrixWorld();
     const matrix = new AtlasOmniShadow().viewToLookup(view, new THREE.Matrix4(), turnedLight());
-    // The world origin lies 5 in front of the view. The light sits at (1, 2, 3) and is turned a
-    // quarter about Y, so its local +Z is the world's +X and its local +X the world's -Z.
+    // The world origin lies 5 in front of the view. Turned a quarter about Y, local +Z is world +X.
     const local = new THREE.Vector3(0, 0, -5).applyMatrix4(matrix);
     expect(local.distanceTo(new THREE.Vector3(3, -2, -1))).toBeCloseTo(0, 12);
   });

@@ -45,12 +45,7 @@ const PRESETS: Readonly<Partial<Record<EnumValue<typeof BlendMode>, THREE.Blendi
   // Not ADD: its alpha pair is `ONE, ONE`, Godot's `SRC_ALPHA, ONE` (r187 `WebGLState.js:679`).
 };
 
-/**
- * ALPHA_TO_COVERAGE_AND_TO_ONE's attachment: alpha to one sets the source alpha to 1 before the
- * blend, so the colour overwrites. WebGL has no alpha to one, so the stored alpha stays the
- * source alpha where Godot stores 1. Only a transparent background shows it: a SubViewport with
- * `transparent_bg`, or a root with `rendering/viewport/transparent_background`.
- */
+// WebGL has no alpha to one, so the stored alpha stays the source alpha where Godot stores 1.
 const ALPHA_TO_ONE_ATTACHMENT: GodotBlendAttachment = {
   ...ALPHA_TO_COVERAGE_ATTACHMENT,
   srcColor: 'one',

@@ -1,12 +1,7 @@
 import { LIGHT_3D_DEFAULTS, SPOT_LIGHT_3D_DEFAULTS } from '../../godot/scene/light';
 import { positionalSoftShadow, spotShadowDepthBias } from '../../godot/rendering/lights/positionalShadow';
 
-/**
- * Exact: `light_storage.cpp:723` sends `shadow_bias / 100 * bias_scale` times `soft_shadow_scale`,
- * `renderer_scene_cull.cpp:2348` makes `bias_scale` the cascade's ortho depth range,
- * and `scene_forward_clustered.glsl:2304` spends it inside that range, so in
- * normalised depth the range cancels.
- */
+/** Exact: `bias_scale` cancels in normalised depth (`light_storage.cpp:723`, `:2348`). */
 export function directionalShadowBias(shadowBias: number, softShadowScale: number): number {
   return -(shadowBias / 100) * softShadowScale;
 }
@@ -21,11 +16,7 @@ export function directionalTransmittanceBias(transmittanceBias: number, softShad
   return (transmittanceBias / 100) * softShadowScale;
 }
 
-/**
- * In world units: Godot sends `shadow_bias` unscaled (`light_storage.cpp:973`), and scales it by
- * `soft_shadow_scale` in the spot branch alone (`:1024`). The omni lookup subtracts it from the
- * distance to the light (`scene_forward_lights_inc.glsl:594`, `positionalShadowLookup.ts`).
- */
+/** In world units, scaled by `soft_shadow_scale` in the spot branch alone (`light_storage.cpp:973`). */
 export function omniShadowBias(shadowBias: number | undefined): number {
   return shadowBias ?? LIGHT_3D_DEFAULTS.shadowBias;
 }

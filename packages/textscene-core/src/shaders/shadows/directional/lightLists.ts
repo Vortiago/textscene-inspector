@@ -1,9 +1,3 @@
-/**
- * The lights of a scene as the fitter sees them, and Godot's two lists of its directional lights:
- * the lights the renderer draws, and the shadowed lights that share the directional shadow atlas
- * (`renderer_scene_cull.cpp:3249-3282`).
- */
-
 import type * as THREE from 'three';
 import {
   DIRECTIONAL_SHADOW_SIZE_DEFAULT,
@@ -31,8 +25,7 @@ export interface DeclaredLight<Light extends THREE.Light, Declaration> extends S
 export type DeclaredDirectionalLight = DeclaredLight<THREE.DirectionalLight, DirectionalShadowDeclaration>;
 
 /**
- * Every light in the scene, in the pre-order three's `projectObject` visits them (r187
- * `WebGLRenderer.js:1873-1897`), each marked by whether the render reaches it.
+ * Every light in the scene in the pre-order of three's `projectObject` (r187 `WebGLRenderer.js:1873-1897`).
  * @perFrame
  */
 export function sceneLights(scene: THREE.Object3D): SceneLight[] {
@@ -113,8 +106,7 @@ export function directionalLightLists(declared: readonly DeclaredDirectionalLigh
   }
   truncate(visibleLights, visibleCount);
   const drawn = directionalLightsDrawn(visibleLights);
-  // `renderer_scene_cull.cpp:3257-3277`: the drawn lights that share the atlas take their shares
-  // in drawn order.
+  // `renderer_scene_cull.cpp:3257-3277`
   let shadowedCount = 0;
   sharedLists.drawn.clear();
   for (let index = 0; index < drawn.length; index++) {

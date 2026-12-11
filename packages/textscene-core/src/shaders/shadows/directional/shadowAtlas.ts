@@ -1,9 +1,3 @@
-/**
- * Godot's directional shadow atlas: one depth texture that every shadowed directional light draws
- * its share into (`light_storage.cpp:2572-2621`), and that every lit program samples through one
- * sampler (`shadowAtlasChunk.ts`). Each split shadow holds it while it lives.
- */
-
 import * as THREE from 'three';
 import {
   DIRECTIONAL_SHADOW_ATLAS_DEPTH_BITS,
@@ -30,10 +24,7 @@ function createAtlas(): THREE.WebGLRenderTarget {
 /** The one atlas every shadow draws into. */
 const atlas = createAtlas();
 
-/**
- * The shadows that draw into the atlas. Written only by `holdDirectionalShadowAtlas` and
- * `releaseDirectionalShadowAtlas`. The atlas frees its GPU memory when the last one lets go.
- */
+// Written only by `holdDirectionalShadowAtlas` and `releaseDirectionalShadowAtlas`. Empty frees the GPU.
 const holders = new Set<THREE.LightShadow>();
 
 /**
@@ -85,10 +76,7 @@ export function holdDirectionalShadowAtlas(shadow: THREE.LightShadow): THREE.Web
   return atlas;
 }
 
-/**
- * Lets go of the atlas for `shadow`. The last holder frees its GPU memory, and three builds it
- * again at the next shadow pass that draws into it. A shadow that holds nothing changes nothing.
- */
+/** Lets go of the atlas for `shadow`. The last holder frees its GPU memory. */
 export function releaseDirectionalShadowAtlas(shadow: THREE.LightShadow): void {
   if (!holders.delete(shadow) || holders.size > 0) return;
   atlas.dispose();

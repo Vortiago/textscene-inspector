@@ -1,8 +1,3 @@
-/**
- * MD5 (RFC 1321) over a message given in chunks, as Godot's `CryptoCore::MD5Context` hashes an
- * unwrap input in four updates. Web Crypto offers no MD5, so the previewer carries its own.
- */
-
 import { hashBlocks, hexBytes, rotateLeft, stateBytes } from './blockHash.js';
 
 /** `T[i]`: the integer part of `2^32 * |sin(i + 1)|`. */

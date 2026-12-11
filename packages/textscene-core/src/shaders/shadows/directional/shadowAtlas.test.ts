@@ -1,7 +1,3 @@
-/**
- * Each test imports a fresh copy of the module, so the holders one test leaves never reach the
- * next.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { DIRECTIONAL_SHADOW_SIZE_DEFAULT } from '../../../godot/rendering/lights/directionalShadow';

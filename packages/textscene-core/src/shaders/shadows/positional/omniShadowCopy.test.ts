@@ -1,7 +1,3 @@
-/**
- * The copy draws through the renderer, which happy-dom cannot run, so a stand-in records each draw.
- * The goldens check what the shader writes.
- */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import type { PositionalShadowSlot } from '../../../godot/rendering/lights/positionalShadowAtlas';

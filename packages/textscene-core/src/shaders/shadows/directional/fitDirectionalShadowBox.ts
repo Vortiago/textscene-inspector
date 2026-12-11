@@ -1,10 +1,3 @@
-/**
- * The orthogonal shadow box over one depth range of the viewing camera, fitted as Godot's
- * `_light_instance_setup_directional_shadow` fits each split (`renderer_scene_cull.cpp:2134-2353`).
- * Pure: it reads THREE maths and writes nothing.
- * `directionalShadow.md` beside this file has the port and its divergences.
- */
-
 import * as THREE from 'three';
 import { snapped } from '../../../godot/math/math.js';
 import {
@@ -45,10 +38,7 @@ export interface DirectionalShadowFitInput {
   shadowMapSize: number;
 }
 
-/**
- * The shadow camera's frustum, relative to the light's position and in three's conventions:
- * the camera looks down its own -Z, so `near` and `far` are depths along the light's direction.
- */
+/** The shadow camera's frustum relative to the light, where `near` and `far` are depths along -Z. */
 export interface DirectionalShadowBox {
   left: number;
   right: number;
@@ -139,8 +129,7 @@ function fitBox(
   const centreX = axes.x.dot(centre);
   const centreY = axes.y.dot(centre);
   const centreZ = axes.z.dot(centre);
-  // `renderer_scene_cull.cpp:2284` and `:2327`: the far side sits one radius past the centre,
-  // the near side one radius plus the pancake towards the light.
+  // `renderer_scene_cull.cpp:2284`, `:2327`
   const zFar = centreZ - radius;
   const zNear = centreZ + radius + declaration.pancakeSize;
   const halfWidth = radius + softShadowExpand(declaration.softShadowAngle, zNear - zFar);
@@ -185,8 +174,7 @@ function isFiniteBox(box: DirectionalShadowBox): boolean {
 }
 
 /**
- * The slice corners' sphere (`renderer_scene_cull.cpp:2268-2282`), padded by one texel. It is
- * the shared scratch sphere, valid until the next call.
+ * The slice corners' sphere (`renderer_scene_cull.cpp:2268-2282`), padded by one texel.
  * @perFrame
  */
 function paddedSphere(corners: THREE.Vector3[], shadowMapSize: number): THREE.Sphere {
@@ -196,10 +184,7 @@ function paddedSphere(corners: THREE.Vector3[], shadowMapSize: number): THREE.Sp
 }
 
 /**
- * Writes the eight world-space corners of the camera's view between two depths
- * (`Projection::get_endpoints`, called at `renderer_scene_cull.cpp:2206`) into `corners`, near then
- * far for each corner ray, and returns it. Each ray is unprojected once and cut at a depth, which
- * holds for a perspective and an orthogonal camera.
+ * Writes the eight view corners between two depths into `corners` (`renderer_scene_cull.cpp:2206`).
  * @perFrame
  */
 function writeCameraSliceCorners(
@@ -225,9 +210,7 @@ function writeCornerAtDepth(camera: THREE.Camera, depth: number, corner: THREE.V
 }
 
 /**
- * The sphere round the points' mean (`renderer_scene_cull.cpp:2268-2280`). Without a centre,
- * `Sphere.setFromPoints` centres on the bounding box and so fits a different radius. It is the
- * shared scratch sphere, valid until the next call.
+ * The sphere round the points' mean (`renderer_scene_cull.cpp:2268-2280`).
  * @perFrame
  */
 function meanCentredSphere(points: THREE.Vector3[]): THREE.Sphere {
@@ -236,10 +219,7 @@ function meanCentredSphere(points: THREE.Vector3[]): THREE.Sphere {
   return scratchSphere.setFromPoints(points, scratchMean.divideScalar(points.length));
 }
 
-/**
- * Writes into `target` the point on the view-space line through `a` and `b` whose depth, along -Z,
- * is `depth`, and returns it.
- */
+/** Writes into `target` the point on the view-space line through `a` and `b` at `depth` along -Z. */
 function pointAtDepth(
   a: THREE.Vector3,
   b: THREE.Vector3,
@@ -251,10 +231,7 @@ function pointAtDepth(
 }
 
 /**
- * Built by the same `Matrix4.lookAt` three's `LightShadow.updateMatrices` runs through
- * `Object3D.lookAt`, so a box fitted on these axes is the box three draws. A direction parallel
- * to `up` takes three's own nudge, and the box stays square to it. The fitter keeps them for
- * every split, so they are its own vectors.
+ * Built by `Matrix4.lookAt` as three's `LightShadow.updateMatrices` does, so the box matches three's.
  * @perFrame
  */
 function lightAxes(

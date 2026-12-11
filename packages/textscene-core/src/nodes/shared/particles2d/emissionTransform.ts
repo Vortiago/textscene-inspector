@@ -38,8 +38,7 @@ function sameTransform(p: Transform2DColumns | null, q: Transform2DColumns | nul
 
 /** `object`'s transform in the canvas `frame` carries into the world, or in the world for none. */
 function canvasTransform(object: THREE.Object3D, frame: THREE.Object3D | null): Transform2DColumns {
-  // A layout pass runs before the renderer's own `updateMatrixWorld`, so
-  // the ancestors' matrices are refreshed rather than trusted.
+  // A layout pass runs before `updateMatrixWorld`, so refresh the ancestors' matrices.
   object.updateWorldMatrix(true, false);
   const inCanvas = frame
     ? frame.matrixWorld.clone().invert().multiply(object.matrixWorld)

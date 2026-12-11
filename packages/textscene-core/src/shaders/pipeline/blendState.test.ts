@@ -1,8 +1,3 @@
-/**
- * The claim that three's presets equal Godot's blend attachments. That claim is about three's
- * internals, so a change in `WebGLState.setBlending` fails here.
- */
-
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { alphaToCoverageBlendState, godotBlendState } from './blendState';
@@ -88,8 +83,7 @@ describe('godotBlendState', () => {
   });
 
   it('does not approximate SUB with three’s SubtractiveBlending', () => {
-    // three spells that as `FUNC_ADD` with `ZERO / ONE_MINUS_SRC_COLOR`, a different
-    // operation from Godot's reverse-subtract.
+    // three spells that as `FUNC_ADD` with `ZERO / ONE_MINUS_SRC_COLOR`, not a reverse-subtract.
     expect(godotBlendState(BlendMode.SUB).blending).not.toBe(THREE.SubtractiveBlending);
   });
 
@@ -98,8 +92,7 @@ describe('godotBlendState', () => {
   });
 
   it('omits the factor fields entirely for a preset', () => {
-    // `undefined` would make `Material.setValues` warn and would let R3F assign
-    // over three's own state; the keys must simply be absent.
+    // `undefined` makes `Material.setValues` warn and lets R3F assign over three's state.
     expect(Object.keys(godotBlendState(BlendMode.MIX))).toEqual(['blending']);
   });
 });
@@ -119,8 +112,7 @@ describe('alphaToCoverageBlendState', () => {
   });
 
   it('overwrites the colour under ALPHA_TO_COVERAGE_AND_TO_ONE, whose source alpha is 1', () => {
-    // `scene_shader_forward_clustered.cpp:435-437`: alpha to one replaces the source alpha
-    // before the same attachment blends.
+    // `scene_shader_forward_clustered.cpp:435-437`
     const state = alphaToCoverageBlendState(
       AlphaAntiAliasing.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE_AND_TO_ONE
     );

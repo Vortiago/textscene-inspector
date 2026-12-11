@@ -4,7 +4,7 @@ import { fileNoCaseCompare } from './stringCompare';
 const sorted = (names: string[]) => [...names].sort(fileNoCaseCompare);
 
 describe('fileNoCaseCompare', () => {
-  // Godot 4.6.3 `FileDialog` listed these files in this order (`testing/fileListOracle/oracle.out.json`, case "default").
+  // Order from `testing/fileListOracle/oracle.out.json`, case "default".
   it('orders names as the file chooser lists them', () => {
     const listed = [
       '_under.png',

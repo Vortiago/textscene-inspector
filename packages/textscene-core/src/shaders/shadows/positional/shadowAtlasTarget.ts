@@ -1,9 +1,3 @@
-/**
- * The one depth texture every positional shadow draws into, and every lit program samples through
- * one sampler, as Godot samples one positional shadow atlas (`scene_forward_clustered_inc.glsl:372`).
- * Every viewport lays its slots out in it. `positionalShadow.md` beside this file has the design.
- */
-
 import { maxOf } from '../../../godot/math/extremes.js';
 import * as THREE from 'three';
 import {
@@ -17,11 +11,7 @@ import type { LightShadowInternals } from '../sharedAtlasShadow.js';
 const DEPTH_TYPE =
   POSITIONAL_SHADOW_ATLAS_DEPTH_BITS === 16 ? THREE.UnsignedShortType : THREE.UnsignedIntType;
 
-/**
- * A depth texture that a linear filter compares, as Godot's `shadow_sampler` does
- * (`scene_shader_forward_clustered.cpp:995-1001`). Godot compares `GREATER` on its reversed depth, so
- * a lookup reads as lit only where the receiver is strictly nearer than the caster: `Less` here.
- */
+/** `Less` for Godot's reversed `GREATER` (`scene_shader_forward_clustered.cpp:995-1001`). */
 function createAtlas(size: number): THREE.WebGLRenderTarget {
   return createShadowAtlas({
     name: 'PositionalShadowAtlas',
@@ -105,12 +95,7 @@ function resize(size: number): void {
   build++;
 }
 
-/**
- * Points `shadow` at `slot` of the atlas, and writes the slot's rectangle, in units of the slot as
- * three gives a viewport, into `slotRect`. `mapSize` is the slot and the frame extents are the atlas
- * over the slot, so three asks for the atlas's own size and never resizes it
- * (r187 `WebGLShadowMap.js:172-176`, `:281-285`, `:347-352`).
- */
+/** Points `shadow` at `slot` and writes its rectangle into `slotRect` (r187 `WebGLShadowMap.js:172-285`). */
 export function drawIntoAtlasSlot(
   shadow: THREE.LightShadow & LightShadowInternals,
   slot: PositionalShadowSlot,

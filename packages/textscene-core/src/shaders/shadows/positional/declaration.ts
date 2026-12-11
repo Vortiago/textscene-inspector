@@ -1,9 +1,3 @@
-/**
- * What a positional light tells the scene's positional shadow fitter: its Godot shadow parameters
- * that depend on the slot the atlas gives it. The fitter owns the map size, the kernel and the
- * normal bias, as Godot's atlas owns the slot.
- */
-
 import { userDataDeclaration } from '../userDataDeclaration.js';
 
 export interface PositionalShadowDeclaration {

@@ -1,10 +1,3 @@
-/**
- * An AreaLight3D's shadow as Godot 4.7.2 keeps it: one paraboloid facing the light's -Z, drawn
- * straight into one slot of the positional shadow atlas (`render_forward_clustered.cpp:2755-2768`).
- * three never draws it. The shadow pass's area step does (`areaShadowPass.ts`).
- * `positionalShadow.md` beside this file has the design.
- */
-
 import * as THREE from 'three';
 import {
   areaLightBounds,
@@ -47,7 +40,7 @@ export class AtlasAreaShadow extends AreaShadowBase implements ParaboloidShadow 
   range = 0;
   /** `area_size`. */
   readonly size = new THREE.Vector2();
-  /** The slot's rectangle in units of the slot, as three gives a viewport (r187 `WebGLShadowMap.js:347-352`). */
+  /** The slot's rectangle in slot units, as three gives a viewport (r187 `WebGLShadowMap.js:347-352`). */
   private readonly slotViewport = new THREE.Vector4(0, 0, 1, 1);
 
   constructor() {
@@ -71,10 +64,7 @@ export class AtlasAreaShadow extends AreaShadowBase implements ParaboloidShadow 
     confineShadowScissor(this, this.slotViewport);
   }
 
-  /**
-   * Writes the matrix from the space of `view` into the light's own, which Godot's lookup reads as
-   * `shadow_matrix` (4.7.2 `light_storage.cpp:1196-1198`). It takes the pose the map renders from.
-   */
+  /** Writes the `shadow_matrix` of the map's pose (4.7.2 `light_storage.cpp:1196-1198`). */
   viewToLookup(view: THREE.Camera, target: THREE.Matrix4, light: THREE.Object3D): THREE.Matrix4 {
     return viewToLightPose(light, view, target);
   }

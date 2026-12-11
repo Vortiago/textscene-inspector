@@ -1,17 +1,8 @@
-/**
- * Groups that three draws before and after every other surface of the opaque list, so a pass of
- * Godot's that runs before its opaque pass, or a state that ends with it, runs there, with the
- * render's lights and shadow maps set up.
- */
-
 import * as THREE from 'three';
 import type { LastOpaqueStep } from '../../godot/rendering/forwardClustered.js';
 import { NO_RAYCAST } from './noRaycast.js';
 
-/**
- * The extremes of a group order and of a `renderOrder`. A gizmo Group takes the top group order
- * too, so the mesh's own order breaks that tie in the sentinel's favour.
- */
+// A gizmo Group takes the top group order too, so the mesh's own order breaks the tie.
 const FIRST_OPAQUE_RENDER_ORDER = Number.MIN_SAFE_INTEGER;
 const LAST_OPAQUE_RENDER_ORDER = Number.MAX_SAFE_INTEGER;
 
@@ -38,12 +29,7 @@ export const sentinelStepOrder = (a: THREE.Object3D, b: THREE.Object3D): number 
 
 const stepOf = (object: THREE.Object3D): number => (object.userData as Partial<SentinelData>).step ?? 0;
 
-/**
- * A Group whose one mesh runs `reach` each time three reaches it in a render. three sorts the opaque
- * list by the nearest Group's `renderOrder` first (`WebGLRenderLists.js` `painterSortStable`), and
- * takes a Group's order only where the Group is in the camera's layers (r187 `WebGLRenderer.js:1877-1883`).
- * The mesh draws nothing of its own, casts nothing and takes no pick.
- */
+// three takes a Group's order only in the camera's layers (r187 `WebGLRenderer.js:1877-1883`).
 class OpaqueSentinel extends THREE.Group {
   readonly mesh = new THREE.Mesh(
     new THREE.BufferGeometry(),
@@ -88,8 +74,7 @@ export function createFirstOpaqueSentinel(name: string, reach: Reach): OpaqueSen
 }
 
 /**
- * A sentinel named `name` that three reaches last in the opaque list: after it, three draws its
- * transmissive and transparent lists, Godot's alpha pass.
+ * A sentinel named `name` that three reaches last in the opaque list, before the alpha pass.
  *
  * @canonical A sentinel three draws last in the opaque list
  * @perFrame

@@ -1,10 +1,3 @@
-/**
- * The boxes of a directional light that draws Godot's parallel splits, fitted to the viewing
- * camera split by split as `_light_instance_setup_directional_shadow` fits them
- * (`renderer_scene_cull.cpp:2168-2353`), and the per-split values the shader reads. Pure: it reads
- * THREE maths and writes nothing.
- */
-
 import {
   blendsSplits,
   directionalShadowBlendStart,
@@ -28,36 +21,20 @@ export interface DirectionalShadowSplitFitInput extends Omit<DirectionalShadowFi
   lightRect: DirectionalShadowAtlasRect;
 }
 
-/**
- * The blend start of a slot that does not blend into the next split. A real blend start is negative
- * for a negative split offset, which Godot's setter keeps, so the marker sits far below any depth.
- */
+// A real blend start is negative for a negative split offset, so the marker sits far below any depth.
 const NO_BLEND = -1e30;
 
-/**
- * One slot of the shader's per-split data, `sunShadowCascade[slot]`. The split end is Godot's
- * `shadow_split_offsets[slot]`, the depth bias is in normalised depth of the split's own box, and
- * the normal bias is in world units. The last drawn split never blends, and the lookup never reads
- * slot 3's blend start.
- */
+/** One slot of `sunShadowCascade[slot]`: a normalised depth bias, and a normal bias in world units. */
 export type SplitSlot = [splitEnd: number, depthBias: number, normalBias: number, blendStart: number];
 
 export interface DirectionalShadowSplits {
   /** One box per drawn split, nearest first. */
   boxes: DirectionalShadowBox[];
-  /**
-   * The light's fade, over the far end of its last split (`light_storage.cpp:752-754`). The shader
-   * applies it to whichever split a fragment samples.
-   */
+  /** The light's fade over the far end of its last split (`light_storage.cpp:752-754`). */
   fade: DirectionalShadowFade;
   /** Always four: a light with two splits repeats its last split in the slots past it. */
   slots: SplitSlot[];
-  /**
-   * Always four, as `slots` are: Godot's `shadow_range_begin` of each slot, the box's light side in
-   * world units, which the blocker search measures from. Godot measures from a receiver its depth
-   * bias moved towards the light (`scene_forward_clustered.glsl:2304`, `:2321`), so the range start
-   * moves away by that bias.
-   */
+  /** Four: `shadow_range_begin` per slot, moved by the depth bias (`scene_forward_clustered.glsl:2304`). */
   rangeBegins: number[];
   /** Godot's `shadow_bias` of each of the four slots, in world units (`light_storage.cpp:723`). */
   depthBiases: number[];
