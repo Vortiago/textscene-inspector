@@ -13,6 +13,11 @@ import { open } from '@vscode/test-web';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 import { launchSwiftShaderBrowser } from '../showcase/browser.mjs';
 import { preserveWebglDrawingBuffer, stabilizeCanvas, writeCanvasPng } from './canvasReadback.mjs';
+import {
+  CAPTURE_STATE_OF_MESSAGE,
+  installCaptureStateProbe,
+  waitForCaptureSettled,
+} from './captureState.mjs';
 import { installFolderPicker, readFolderFiles } from './webFolder.mjs';
 import {
   clickEditorTitleAction,
@@ -89,6 +94,10 @@ async function previewFailures(page) {
     .catch(() => false);
   if (!listed) return [`the scene tree never listed ${ROOT_NODE}: the scene never reached the webview`];
 
+  // The view draws nothing until its scene has loaded, and two blank readbacks also match (ADR-0119).
+  const captureState = await waitForCaptureSettled(frame, CANVAS_SETTLE);
+  if (captureState !== 'ready')
+    return [`the preview's capture never became ready: ${captureState ?? 'never posted'}`];
   const { dataUrl, stable } = await stabilizeCanvas(frame, CANVAS_SETTLE);
   if (!stable) return [`the viewport never settled within ${CANVAS_SETTLE.timeoutMs} ms`];
   const ink = writeCanvasPng(dataUrl, path.join(OUT_ROOT, 'viewport.png'));
@@ -116,6 +125,7 @@ async function main() {
   try {
     const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
     await context.addInitScript(preserveWebglDrawingBuffer);
+    await context.addInitScript(installCaptureStateProbe, CAPTURE_STATE_OF_MESSAGE);
     await context.addInitScript(installFolderPicker, {
       name: path.basename(PROJECT_DIR),
       files: readFolderFiles(PROJECT_DIR),
