@@ -104,10 +104,17 @@ export class ExpressionEmitter {
   }
 
   private arrayElement(arrayExpression: Expression, index: Expression): Value {
-    const owner = this.value(arrayExpression);
+    const owner = this.indexedArray(arrayExpression);
     if (!isArrayValue(owner)) throw new Error('expected an array to index');
     const lane = this.folding.lanesOf(index)?.[0];
     return owner.element(lane === undefined ? this.node(index) : (lane as number) | 0);
+  }
+
+  /** A called array is copied out first: three types no member of a results struct it has not built. */
+  private indexedArray(arrayExpression: Expression): Value {
+    const owner = this.value(arrayExpression);
+    if (!isCall(arrayExpression)) return owner;
+    return variablesOf(owner, arrayExpression.type, arraySizeOf(arrayExpression), this.structOf);
   }
 
   private operator(expression: OperatorNode): Value {

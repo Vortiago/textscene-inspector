@@ -413,11 +413,13 @@ export class ExpressionParser {
     return member.arraySize !== undefined ? this.arrayAccess(field) : field;
   }
 
-  /** `owner[index]` on a vector or a matrix (`shader_language.cpp:7180`). */
+  /** `owner[index]` on an array, a vector or a matrix (`shader_language.cpp:7180`). */
   private index(owner: Expression): Expression {
     const index = this.expression();
-    if (index.type !== 'int' && index.type !== 'uint')
+    if (arraySizeOf(index) !== 0 || (index.type !== 'int' && index.type !== 'uint'))
       this.tokens.fail('Only integer expressions are allowed for indexing.');
+    const arraySize = arraySizeOf(owner);
+    if (arraySize > 0) return this.indexedArray(owner, arraySize, index);
     const type = elementType(owner.type);
     if (type === undefined) this.tokens.fail(`An object of type '${owner.type}' can't be indexed.`);
     const shape = shapeOf(owner.type)!;
@@ -436,6 +438,16 @@ export class ExpressionParser {
       operands: [owner, index],
       position: owner.position,
     };
+  }
+
+  /** An element of an array value that is no name, such as `(a)[0]` (`shader_language.cpp:7193`). */
+  private indexedArray(array: Expression, arraySize: number, index: Expression): Expression {
+    // Godot reads the constant's lane as unsigned, so -1 is out of range as 4294967295.
+    const lane = index.kind === 'constant' ? (index.values[0] as number) >>> 0 : undefined;
+    if (lane !== undefined && lane >= arraySize)
+      this.tokens.fail(`Index [${lane}] out of range [0..${arraySize - 1}].`);
+    this.tokens.expect('TK_BRACKET_CLOSE', "Expected a ']'.");
+    return { kind: 'array element', type: array.type, array, index, position: array.position };
   }
 
   private postIncrement(operand: Expression, op: string): Expression {

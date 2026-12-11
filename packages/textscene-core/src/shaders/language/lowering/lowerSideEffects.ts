@@ -47,7 +47,7 @@ class Hoist {
 
   /** One declaration for each name, so a value that writes runs after the names before it. */
   private declaration(declaration: DeclarationNode): Statement | readonly Statement[] {
-    if (!declaration.declarators.some((declarator) => declarator.value && writes(declarator.value)))
+    if (!declaration.declarators.some((declarator) => declarator.value && isHoisted(declarator.value)))
       return declaration;
     for (const declarator of declaration.declarators) {
       const value = declarator.value && this.expression(declarator.value);
@@ -58,7 +58,7 @@ class Hoist {
 
   /** `expression` with each write it holds ordered by the statements gathered before it. */
   private expression(expression: Expression): Expression {
-    if (!writes(expression)) return expression;
+    if (!isHoisted(expression)) return expression;
     if (expression.kind === 'whole assign')
       return {
         ...expression,
@@ -130,11 +130,13 @@ class Hoist {
     return target;
   }
 
-  /** `c ? a : b` with a side that writes: `T t; if (c) t = a; else t = b;`. */
+  /** `c ? a : b` with a side that writes, or over arrays: `T t; if (c) t = a; else t = b;`. */
   private selected(expression: OperatorNode): Expression {
     const [condition, then, otherwise] = expression.operands as [Expression, Expression, Expression];
     const test = this.expression(condition);
-    if (!writes(then) && !writes(otherwise)) return { ...expression, operands: [test, then, otherwise] };
+    const isValueSelect = !writes(then) && !writes(otherwise) && arraySizeOf(expression) === 0;
+    if (isValueSelect)
+      return { ...expression, operands: [test, this.expression(then), this.expression(otherwise)] };
     const result = this.declared(expression, undefined);
     const branch = (part: Expression) => flowBody(this.assignedIn(result, part), part.position);
     this.statements.push(flow('FLOW_OP_IF', [test], [branch(then), branch(otherwise)], expression.position));
@@ -172,6 +174,14 @@ class Hoist {
     this.statements.push(declaration(name, type, value, position, arraySize));
     return variable(name, type, position, arraySize);
   }
+}
+
+/** Whether `expression` writes, or selects between arrays, which TSL has no select of. */
+function isHoisted(expression: Expression): boolean {
+  if (writes(expression)) return true;
+  if (expression.kind === 'operator' && expression.op === 'OP_SELECT_IF' && arraySizeOf(expression) > 0)
+    return true;
+  return subExpressions(expression).some(isHoisted);
 }
 
 /** `expression` with its parts replaced by `parts`, in the order `withSubExpressions` gives them. */

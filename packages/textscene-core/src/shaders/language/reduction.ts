@@ -81,12 +81,14 @@ function reduceBinary(entries: Entry[], next: number, fail: Fail): void {
   if (isAssignOperator(op)) failOnRefusal(assignmentRefusal(left), fail);
   // Unary operators reduce first, so no operator follows a binary one in a list Godot builds.
   const right = nodeOf(entries[next + 1]!, fail);
-  if (op === 'OP_ASSIGN' && isStruct(left.type)) {
+  if (op === 'OP_ASSIGN' && (isStruct(left.type) || arraySizeOf(left) > 0)) {
     if (right.type !== left.type || arraySizeOf(right) !== arraySizeOf(left))
       fail(`Invalid arguments to operator '=': '${typeList([left, right])}'.`);
+    const arraySize = arraySizeOf(left);
     const node = {
       kind: 'whole assign',
       type: left.type,
+      ...(arraySize > 0 ? { arraySize } : {}),
       target: left,
       value: right,
       position: left.position,
@@ -112,7 +114,17 @@ function operatorNode(
     operands.map((operand) => operand.type)
   );
   if (!row) return undefined;
-  return { kind: 'operator', type: row.returns!, op, row, operands, position };
+  // shader_language.cpp:2025
+  const arraySize = op === 'OP_SELECT_IF' ? arraySizeOf(operands[1]!) : 0;
+  return {
+    kind: 'operator',
+    type: row.returns!,
+    op,
+    row,
+    operands,
+    position,
+    ...(arraySize > 0 ? { arraySize } : {}),
+  };
 }
 
 /** Whether `type` names a struct: a type with a name that holds no value shape. */

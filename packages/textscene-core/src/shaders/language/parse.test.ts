@@ -152,6 +152,8 @@ describe('parse: operators', () => {
       "Invalid argument to ternary operator: 'float, float, float'.",
     ],
     ['float f(float a) { return a ! a; }', "Invalid token for the operator: 'OP_NOT'."],
+    // Godot 4.6.3 reads the rest of the expression in the array's method scope too.
+    ['int f(int a[2], int n) { return a.length() + n; }', "Unknown identifier in expression: 'n'."],
     ['float f(float a) { 1.0 = a; return a; }', 'Assignment to constant expression.'],
     ['float f(vec2 a) { a.xx = a; return a.x; }', 'Swizzling assignment contains duplicates.'],
     ['float f(float a) { (a + a)++; return a; }', 'Assignment to constant expression.'],
