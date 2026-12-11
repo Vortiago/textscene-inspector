@@ -9,6 +9,7 @@ renders_as: a THREE.DataTexture / CanvasTexture
 A material's texture slot can point at a Texture2D that the scene or a `.tres` describes. The previewer rasterises or windows a GradientTexture2D, CanvasTexture, AtlasTexture, NoiseTexture2D or saved ImageTexture on the client. Each reaches every consumer as a `THREE.Texture`. A GradientTexture2D `gradient` can name a Gradient saved as a `.tres`. A NoiseTexture `noise` and `color_ramp` can name a FastNoiseLite and a Gradient saved the same way.
 
 ## AnimatedTexture
+
 <!-- compare: image=unit-pointlight2d-animated-texture-oneshot status=done fixture=unit-pointlight2d-animated-texture-oneshot.tscn -->
 
 The sprite starts as a red square and turns green on the last frame. Its draw command keeps its original size. The point light keeps the red pixels it copied into the decal atlas. Its taller rectangle follows the green frame's size. A new atlas member refreshes the copy.
@@ -111,9 +112,7 @@ The lenient parser never rejects a texture property. An unreadable value falls b
 
 ## Known limitations
 
-- **Missing** An AnimatedTexture on a translated ShaderMaterial `sampler2D` parameter needs the shader parameter binding.
 - **Missing** A Light3D projector needs the projector atlas and its texture reader.
-
 - **Approximated** An AtlasTexture's `margin` is not applied, so a trimmed-atlas layout sits off by the margin.
 - **Approximated** An AtlasTexture's `filter_clip` is not applied, so a filtered cell edge can bleed one texel from its neighbour.
 - **Approximated** A NoiseTexture2D over 131,072 pixels draws empty until the worker builds it (ADR-0104, #2328).

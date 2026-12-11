@@ -13,7 +13,6 @@ export class AnimatedTextureCrop {
   private readonly hasArea: boolean;
   private readonly watched = new Map<THREE.Texture, { texture: THREE.Texture; release: () => void }>();
   private sheet?: THREE.Texture;
-  private sheetSize?: ReturnType<typeof imageSize>;
   private readonly pins = new Map<THREE.Texture, string>();
   private result: ReturnType<typeof resolveAtlasTexture> = null;
 
@@ -40,7 +39,6 @@ export class AnimatedTextureCrop {
   private read(sheet: THREE.Texture): void {
     this.sheet = sheet;
     const size = imageSize(sheet.image);
-    this.sheetSize = size;
     const layout = size && atlasTextureLayout(this.atlas, size);
     const whole =
       layout &&
@@ -83,7 +81,7 @@ export class AnimatedTextureCrop {
   publish(renderer: THREE.WebGLRenderer): void {
     if (!this.result || !this.views.hasReaders) return;
     const { texture } = this.result;
-    this.views.publish(renderer, texture, false, this.sheetSize);
+    this.views.publish(renderer, texture);
     this.releaseOtherPins();
   }
 

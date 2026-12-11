@@ -10,6 +10,7 @@ import {
   applyViewSampler,
   ownedTextureView,
   pinColorSpace,
+  releaseView,
   sameViewSampler,
   textureView,
   viewToRelease,
@@ -17,6 +18,7 @@ import {
 } from './textureView';
 import { godotTextureFilterState } from './godotTextureFilter';
 import type { UvWindow } from '../../r3f/uvWindow';
+import { holdUntilReleased } from '../../r3f/useDisposeOnRelease';
 
 const UV2_CHANNEL = 1;
 
@@ -436,6 +438,34 @@ describe('viewToRelease', () => {
     const target = new THREE.WebGLRenderTarget(8, 8);
 
     expect(viewToRelease(textureView(target.texture, sampler()))).toBeNull();
+  });
+});
+
+describe('releaseView', () => {
+  const disposals = (texture: THREE.Texture) => {
+    const count = { value: 0 };
+    texture.addEventListener('dispose', () => count.value++);
+    return count;
+  };
+
+  it('frees a view no other reader holds', () => {
+    const view = textureView(new THREE.Texture(), sampler());
+    const count = disposals(view);
+
+    releaseView(view);
+
+    expect(count.value).toBe(1);
+  });
+
+  it('keeps a view another reader still holds', () => {
+    const view = textureView(new THREE.Texture(), sampler());
+    const count = disposals(view);
+    const release = holdUntilReleased(view);
+
+    releaseView(view);
+
+    expect(count.value).toBe(0);
+    release();
   });
 });
 

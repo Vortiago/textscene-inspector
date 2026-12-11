@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { applyUvWindow, type UvWindow } from '../../r3f/uvWindow';
 import { isLiveTarget, liveTargetCopies, liveTargetCopy } from '../../r3f/liveTargets';
+import { isHeld } from '../../r3f/useDisposeOnRelease';
 import { windowCell, type WindowCell } from '../../r3f/windowCell';
 import { imageSize } from '../formats/image/imagePixels';
 import {
@@ -165,6 +166,12 @@ export function ownedTextureView(
  */
 export function viewToRelease(texture: THREE.Texture | null | undefined): THREE.Texture | null {
   return texture && ownedViews.has(texture) ? texture : null;
+}
+
+/** Frees a view the consumer owns. A live copy another reader still holds stays for its last holder. */
+export function releaseView(texture: THREE.Texture | null | undefined): void {
+  const view = viewToRelease(texture);
+  if (view && !isHeld(view)) view.dispose();
 }
 
 function diverges(source: THREE.Texture, sampler: ViewSampler): boolean {

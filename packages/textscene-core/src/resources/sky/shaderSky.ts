@@ -13,6 +13,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { canvasShaderTime } from '../../r3f/shaderTime/canvasShaderTime';
 import { LRUCache } from '../LRUCache';
 import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';
+import { changingTexturesOf } from '../../shaders/uniforms/changingBacking';
 import { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 import type { BoundNodeMaterial } from '../../shaders/uniforms/boundMaterial';
 import type { ProjectShaderOptions } from '../../shaders/rendererShaderOptions';
@@ -92,7 +93,9 @@ export function buildShaderSkyEnvironment(
     return refused(error, background);
   }
   const { usage } = material;
-  const environment = octmapSkyEnvironment(octmap.radiance, usage.time || usage.position || usage.light, {
+  const isDirtiable =
+    usage.time || usage.position || usage.light || changingTexturesOf(Object.values(textures)).length > 0;
+  const environment = octmapSkyEnvironment(octmap.radiance, isDirtiable, {
     background,
     disposeBackground: () => background?.dispose(),
     setLights: (next) => {

@@ -76,6 +76,8 @@ import { isLiveTarget, liveTargetDrawCount } from '../liveTargets';
 import type { Vector3 } from '../../godot/math/vector';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
 import { withFrameStep } from '../frameProfile/frameProfile';
+import { changingTexturesOf } from '../../shaders/uniforms/changingBacking';
+import { ShownBackings } from './shownBackings';
 import { useFrameState } from '../frameState/useFrameState';
 
 interface SkyLayerProps {
@@ -210,6 +212,9 @@ export function SkyLayer({
     });
     const frameReads = sky.material.usage;
     const isFrameRead = frameReads.time || frameReads.position;
+    const changingTextures = changingTexturesOf(Object.values(textures));
+    const shownBackings = new ShownBackings(changingTextures);
+    const isDrawnEachBake = isFrameRead || changingTextures.length > 0;
     const shaderTime = canvasShaderTime(gl);
     let seenJumps = shaderTime.jumps;
     const stepRadiance = (render: SkyRender, camera?: THREE.Camera) => {
@@ -225,9 +230,15 @@ export function SkyLayer({
         !!camera &&
         isFrameRead &&
         noteSkyFrame(update, frameReads, shaderTime.time, camera.getWorldPosition(cameraOrigin));
-      const step = stepSkyRadiance(update, plan, render, isLightDirtied || isFrameDirtied);
+      const isBackingDirtied = shownBackings.noteChange();
+      const step = stepSkyRadiance(
+        update,
+        plan,
+        render,
+        isLightDirtied || isFrameDirtied || isBackingDirtied
+      );
       const position = update.previousPosition;
-      const draw = { position, isDrawnEachBake: isFrameRead, lightData: lightDataKey(lightData) };
+      const draw = { position, isDrawnEachBake, lightData: lightDataKey(lightData) };
       let isDrawn = false;
       withFrameStep(gl, 'Sky radiance', () => (isDrawn = bake.step(render, step, draw)));
       noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
