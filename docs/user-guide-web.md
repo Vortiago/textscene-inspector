@@ -55,6 +55,12 @@ The right dock holds the scene tree above three tabs.
 A click on a mesh in the viewport also selects it.
 Lights, cameras and particle emitters have no geometry, so they show a wireframe gizmo. The **Gizmos** toggle in **Display** shows or hides every gizmo, and it is on by default. As in Godot, some gizmos draw for every node and fade when the node is not selected: an emitter box, a path curve, a spring arm, a vehicle wheel, a camera frustum, a decal box, a visibility notifier, a fog volume and a GPU particles collision or attractor volume. A marker, a 2D path and a light occluder draw at full colour. A gizmo of a node inside an instanced scene is grey, as in Godot, unless the scene file lists the instance with `[editable]`. Lights, audio players, reflection probes and VoxelGI draw their gizmo only for the selected node.
 
+### Inspect a physical bone joint
+
+Turn on **Display → Gizmos** and select a `PhysicalBone3D` in the scene tree. Its joint brightens when selected. In this example the orange spheres mark the two bodies. The blue cones show the limits of their joint.
+
+![Two blue wireframe cones meet at the joint between the orange markers](screenshots/web/physical-bone-after.png)
+
 ## Fix a missing file
 
 A mesh whose texture is missing renders **magenta**. The Resources tab lists each missing `res://` path with ⚠.
