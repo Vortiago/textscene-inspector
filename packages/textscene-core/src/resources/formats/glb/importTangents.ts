@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { generateTangents } from 'three/addons/libs/mikktspace.module.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { GLTF_MODE_TRIANGLES, gltfObjects } from '../../../godot/import/gltf';
+import { gltfObjects, isTriangleList } from '../../../godot/import/gltf';
 import { setShapeTangents } from '../../../shaders/spatial/shapeTangents';
 
 type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
@@ -13,8 +13,9 @@ export function addImportTangents(root: THREE.Object3D, gltf: GLTF): void {
     if (object instanceof THREE.Mesh && importsAsTriangles(object, gltf)) surfaces.add(object.geometry);
   });
   for (const geometry of surfaces) {
+    if (geometry.hasAttribute('tangent')) continue;
     const surface = triangleSurface(geometry);
-    if (!surface || geometry.getAttribute('tangent')) continue;
+    if (!surface) continue;
     const tangents = generatedTangents(surface);
     geometry.setAttribute('tangent', new THREE.BufferAttribute(tangents, 4));
     const shapes = shapeSurfaces(geometry, surface);
@@ -31,8 +32,7 @@ function importsAsTriangles(mesh: THREE.Mesh, gltf: GLTF): boolean {
   const { meshes, primitives } = gltf.parser.associations.get(mesh) ?? {};
   if (meshes === undefined || primitives === undefined) return false;
   const json = gltfObjects(gltf.parser.json['meshes'])[meshes];
-  const mode = gltfObjects(json?.['primitives'])[primitives]?.['mode'] ?? GLTF_MODE_TRIANGLES;
-  return mode === GLTF_MODE_TRIANGLES;
+  return isTriangleList(gltfObjects(json?.['primitives'])[primitives]);
 }
 
 function triangleSurface(geometry: THREE.BufferGeometry): GltfTriangleSurface | null {
@@ -106,14 +106,17 @@ export function generatedTangents(surface: GltfTriangleSurface): Float32Array {
 }
 
 /** Godot's clockwise front face (`gltf_document.cpp:1488-1493`, `:1700-1714`). */
-function godotCorners({ positions, indices }: GltfTriangleSurface): number[] {
-  const listed = indices
-    ? Array.from(indices)
-    : Array.from({ length: positions.length / 3 }, (_, vertex) => vertex);
-  return listed.map((_, corner) => listed[corner - (corner % 3) + [0, 2, 1][corner % 3]!]!);
+const GODOT_CORNER_ORDER = [0, 2, 1] as const;
+
+function godotCorners({ positions, indices }: GltfTriangleSurface): Uint32Array {
+  const count = indices ? indices.length : positions.length / 3;
+  const vertexAt = (corner: number) => (indices ? indices[corner]! : corner);
+  return Uint32Array.from({ length: count }, (_, corner) =>
+    vertexAt(corner - (corner % 3) + GODOT_CORNER_ORDER[corner % 3]!)
+  );
 }
 
-function cornerValues(values: ArrayLike<number>, width: number, corners: readonly number[]): Float32Array {
+function cornerValues(values: ArrayLike<number>, width: number, corners: Uint32Array): Float32Array {
   const out = new Float32Array(corners.length * width);
   corners.forEach((vertex, corner) => {
     for (let lane = 0; lane < width; lane++) out[corner * width + lane] = values[vertex * width + lane]!;
@@ -127,23 +130,26 @@ const UNDIRECTED_BINORMAL = new THREE.Vector3(0, -1, 0);
 /** `surface_tool.cpp:487`, `:1151`: three's mikktspace returns no bitangent, so it is summed here. */
 function binormalSigns(
   surface: GltfTriangleSurface,
-  corners: readonly number[],
+  corners: Uint32Array,
   cornerTangents: Float32Array
 ): Int8Array {
+  const bitangents = cornerBitangents(surface, corners);
   const sums = new Map<string, THREE.Vector3>();
-  const keys = corners.map((vertex, corner) => {
-    const key = `${vertexKey(surface, vertex)}|${Array.from(cornerTangents.subarray(corner * 4, corner * 4 + 4))}`;
+  const keys = Array.from(corners, (vertex, corner) => {
+    const key = `${vertexKey(surface, vertex)}|${cornerTangents.subarray(corner * 4, corner * 4 + 4).join()}`;
     const sum = sums.get(key) ?? sums.set(key, new THREE.Vector3()).get(key)!;
-    sum.add(cornerBitangent(surface, corners, corner));
+    sum.add(bitangents[corner]!);
     return key;
   });
   const normal = new THREE.Vector3();
   const tangent = new THREE.Vector3();
+  const binormal = new THREE.Vector3();
   return Int8Array.from(corners, (vertex, corner) => {
     normal.fromArray(surface.normals, vertex * 3);
     tangent.fromArray(cornerTangents, corner * 4);
     const bitangent = sums.get(keys[corner]!)!;
-    const binormal = bitangent.lengthSq() > 0 ? bitangent.clone().negate() : UNDIRECTED_BINORMAL;
+    if (bitangent.lengthSq() > 0) binormal.copy(bitangent).negate();
+    else binormal.copy(UNDIRECTED_BINORMAL);
     return binormal.dot(normal.cross(tangent)) < 0 ? -1 : 1;
   });
 }
@@ -155,27 +161,43 @@ function vertexKey({ positions, normals, uvs }: GltfTriangleSurface, vertex: num
   return [...lanes(positions, 3), ...lanes(normals, 3), ...lanes(uvs, 2)].join();
 }
 
-/** `mikktspace.c` `InitTriInfo` eq. 19 and `EvalTspace`: a zero-area UV triangle gives none. */
-function cornerBitangent(
+/** `mikktspace.c` `InitTriInfo` eq. 19 and `EvalTspace`, each corner's share by its angle. */
+function cornerBitangents(
   { positions, normals, uvs }: GltfTriangleSurface,
-  corners: readonly number[],
-  corner: number
-): THREE.Vector3 {
-  const first = corner - (corner % 3);
-  const point = (at: number) => new THREE.Vector3().fromArray(positions, corners[first + at]! * 3);
-  const uv = (at: number) => new THREE.Vector2().fromArray(uvs, corners[first + at]! * 2);
-  const [p0, p1, p2] = [point(0), point(1), point(2)];
-  const t21 = uv(1).sub(uv(0));
-  const t31 = uv(2).sub(uv(0));
-  const area = t21.x * t31.y - t21.y * t31.x;
-  if (area === 0) return new THREE.Vector3();
-  const d1 = p1.clone().sub(p0);
-  const d2 = p2.clone().sub(p0);
-  const raw = d2.clone().multiplyScalar(t21.x).sub(d1.clone().multiplyScalar(t31.x));
-  const normal = new THREE.Vector3().fromArray(normals, corners[corner]! * 3);
-  const across = (v: THREE.Vector3) => v.sub(normal.clone().multiplyScalar(normal.dot(v))).normalize();
-  const at = corner % 3;
-  const [here, next, previous] = [point(at), point((at + 1) % 3), point((at + 2) % 3)];
-  const angle = across(next.sub(here)).angleTo(across(previous.sub(here)));
-  return across(raw.multiplyScalar(Math.sign(area))).multiplyScalar(angle);
+  corners: Uint32Array
+): THREE.Vector3[] {
+  const bitangents: THREE.Vector3[] = [];
+  const points = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+  const texels = [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] as const;
+  const raw = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const next = new THREE.Vector3();
+  const previous = new THREE.Vector3();
+  const across = (v: THREE.Vector3) => v.addScaledVector(normal, -normal.dot(v)).normalize();
+  for (let first = 0; first < corners.length; first += 3) {
+    for (let at = 0; at < 3; at++) {
+      points[at]!.fromArray(positions, corners[first + at]! * 3);
+      texels[at]!.fromArray(uvs, corners[first + at]! * 2);
+    }
+    const [p0, p1, p2] = points;
+    const [t0, t1, t2] = texels;
+    const area = (t1.x - t0.x) * (t2.y - t0.y) - (t1.y - t0.y) * (t2.x - t0.x);
+    for (let at = 0; at < 3; at++) {
+      const bitangent = new THREE.Vector3();
+      bitangents.push(bitangent);
+      if (area === 0) continue;
+      normal.fromArray(normals, corners[first + at]! * 3);
+      raw
+        .subVectors(p2, p0)
+        .multiplyScalar(t1.x - t0.x)
+        .addScaledVector(previous.subVectors(p1, p0), -(t2.x - t0.x))
+        .multiplyScalar(Math.sign(area));
+      const here = points[at]!;
+      const angle = across(next.subVectors(points[(at + 1) % 3]!, here)).angleTo(
+        across(previous.subVectors(points[(at + 2) % 3]!, here))
+      );
+      bitangent.copy(across(raw)).multiplyScalar(angle);
+    }
+  }
+  return bitangents;
 }

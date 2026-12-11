@@ -80,26 +80,23 @@ export function weightAt(blend: Blend, shape: Node): Float {
 }
 
 function shapeVertexAt(blend: Blend, shape: Node): Vec3 {
-  return (blend.shapes.element(shapeTexel(blend, shape, 0)) as unknown as Vec4).xyz as unknown as Vec3;
+  return shapeBlockAt(blend, shape, 0);
 }
 
-export const shapeNormalAt: ShapeAxis = (blend, shape) => {
-  const texel = shapeTexel(blend, shape, memberOf(blend.weights, 'vertex_count'));
-  return (blend.shapes.element(texel) as unknown as Vec4).xyz as unknown as Vec3;
-};
+export const shapeNormalAt: ShapeAxis = (blend, shape) => shapeBlockAt(blend, shape, 1);
 
 /** The tangent after the normal, as `base_normal++` steps (`skeleton.glsl:224-231`). */
-export const shapeTangentAt: ShapeAxis = (blend, shape) => {
-  const vertexCount = memberOf(blend.weights, 'vertex_count');
-  const normalTexels = vertexCount.mul(
-    float(1).add(memberOf(blend.weights, 'has_normal'))
-  ) as unknown as Float;
-  const texel = shapeTexel(blend, shape, normalTexels);
-  return (blend.shapes.element(texel) as unknown as Vec4).xyz as unknown as Vec3;
-};
+export const shapeTangentAt: ShapeAxis = (blend, shape) =>
+  shapeBlockAt(blend, shape, float(1).add(memberOf(blend.weights, 'has_normal')) as unknown as Float);
+
+/** A shape's value in the block after `blocksBefore` blocks of one texel a vertex. */
+function shapeBlockAt(blend: Blend, shape: Node, blocksBefore: Float | number): Vec3 {
+  const offset = memberOf(blend.weights, 'vertex_count').mul(blocksBefore) as unknown as Float;
+  return (blend.shapes.element(shapeTexel(blend, shape, offset)) as unknown as Vec4).xyz as unknown as Vec3;
+}
 
 /** `base_offset` and `base_normal` at a stride of one texel each (`skeleton.glsl:219-222`). */
-function shapeTexel(blend: Blend, shape: Node, offset: Float | number): Node {
+function shapeTexel(blend: Blend, shape: Node, offset: Float): Node {
   const vertexCount = memberOf(blend.weights, 'vertex_count');
   const texelsPerVertex = float(1)
     .add(memberOf(blend.weights, 'has_normal'))

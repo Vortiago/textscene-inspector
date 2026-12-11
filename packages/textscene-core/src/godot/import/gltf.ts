@@ -65,6 +65,11 @@ export function targetCount(primitive: GltfJsonObject | undefined): number {
   return Array.isArray(targets) ? targets.length : 0;
 }
 
+/** A primitive Godot reads as a triangle list as stored: a fan becomes one only after its indices swap. */
+export function isTriangleList(primitive: GltfJsonObject | undefined): boolean {
+  return (primitive?.['mode'] ?? GLTF_MODE_TRIANGLES) === GLTF_MODE_TRIANGLES;
+}
+
 /** The entries of a glTF array property: an entry that is not an object reads as empty, and a non-array as none. */
 export function gltfObjects(value: unknown): GltfJsonObject[] {
   return Array.isArray(value) ? value.map((entry) => (isGltfJsonObject(entry) ? entry : {})) : [];

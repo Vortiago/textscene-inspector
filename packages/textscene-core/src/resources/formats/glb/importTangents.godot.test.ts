@@ -27,16 +27,11 @@ function vertexOf(surface: GltfTriangleSurface, { position, uv }: MeasuredVertex
   throw new Error(`expected a vertex at ${position} with UV ${uv}, found none`);
 }
 
-/** Our tangents of `surface`, which is `base` or one of its shapes, against Godot's, row by row. */
-function expectGodotTangents(
-  base: GltfTriangleSurface,
-  surface: GltfTriangleSurface,
-  vertices: MeasuredVertex[],
-  godot: number[][]
-) {
+/** Our tangents of `surface`, which is `measuredCase` or one of its shapes, against Godot's, row by row. */
+function expectGodotTangents(measuredCase: MeasuredCase, surface: GltfTriangleSurface, godot: number[][]) {
   const tangents = generatedTangents(surface);
-  vertices.forEach((vertex, row) => {
-    const start = vertexOf(base, vertex) * 4;
+  measuredCase.vertices.forEach((vertex, row) => {
+    const start = vertexOf(measuredCase, vertex) * 4;
     const ours = Array.from(tangents.subarray(start, start + 4));
     const theirs = godot[row]!;
     expect(Math.max(...ours.slice(0, 3).map((lane, index) => Math.abs(lane - theirs[index]!)))).toBeLessThan(
@@ -62,7 +57,6 @@ describe.each(cases)('the tangents of $name', (surface) => {
     expectGodotTangents(
       surface,
       surface,
-      surface.vertices,
       surface.vertices.map((vertex) => vertex.tangent)
     );
   });
@@ -74,7 +68,6 @@ describe.each(cases)('the tangents of $name', (surface) => {
       expectGodotTangents(
         surface,
         shapeSurface(surface, target),
-        surface.vertices,
         surface.vertices.map((_, row) => tangents.slice(row * 4, row * 4 + 4))
       );
     }

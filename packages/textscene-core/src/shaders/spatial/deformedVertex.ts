@@ -1,4 +1,4 @@
-import { select, vec4 } from 'three/tsl';
+import { Fn, If, select, vec3, vec4 } from 'three/tsl';
 import type { TemplateBuffers } from '../template/templateBuffers.js';
 import type { Vec3, Vec4 } from '../tslTypes.js';
 import { decodedAxisTangent, encodedAxisTangent } from './axisTangentLanes.js';
@@ -10,6 +10,7 @@ import {
   shapeTangentAt,
   type AxisBlend,
   type Blend,
+  type ShapeAxis,
 } from './blendShapeVertex.js';
 import { skinOf, skinnedAxis, skinnedPoint, type Skin } from './skinnedVertex.js';
 
@@ -60,10 +61,10 @@ function deformedLanes(
   skin: Skin | null
 ): Vec4 {
   const decoded = decodedAxisTangent(lanes);
-  const normal = blending
-    ? blending.axisBlend(blending.blend, decoded.normal, shapeNormalAt)
-    : decoded.normal;
-  const tangent = blending ? blendedTangent(blending, decoded.tangent) : decoded.tangent;
+  const blendAxis = (axis: Vec3, shapeAxis: ShapeAxis) =>
+    blending ? blending.axisBlend(blending.blend, axis, shapeAxis) : axis;
+  const normal = blendAxis(decoded.normal, shapeNormalAt);
+  const tangent = blending ? whenTangents(blending.blend, decoded.tangent, blendAxis) : decoded.tangent;
   return encodedAxisTangent({
     normal: skin ? skinnedAxis(skin, normal) : normal,
     tangent: skin ? skinnedAxis(skin, tangent) : tangent,
@@ -72,10 +73,16 @@ function deformedLanes(
 }
 
 /** A surface without tangents keeps the made-up one its normal gives: its shapes hold none. */
-function blendedTangent({ blend, axisBlend }: { blend: Blend; axisBlend: AxisBlend }, tangent: Vec3): Vec3 {
-  return select(
-    blend.hasTangent as never,
-    axisBlend(blend, tangent, shapeTangentAt),
-    tangent
-  ) as unknown as Vec3;
+function whenTangents(
+  blend: Blend,
+  tangent: Vec3,
+  blendAxis: (axis: Vec3, shapeAxis: ShapeAxis) => Vec3
+): Vec3 {
+  return Fn(() => {
+    const blended = vec3(tangent).toVar();
+    If(blend.hasTangent as never, () => {
+      blended.assign(blendAxis(tangent, shapeTangentAt));
+    });
+    return blended;
+  })() as unknown as Vec3;
 }

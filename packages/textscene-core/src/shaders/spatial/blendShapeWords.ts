@@ -6,7 +6,7 @@ import { shapeTangentsOf } from './shapeTangents.js';
 /** `blend_shape_count`, `vertex_count`, `has_normal` and `has_tangent` before the weights (std430). */
 const PARAM_WORDS = 4;
 
-/** A texel holds a shape's vertex or normal, and its last lane is never read. */
+/** A texel holds a shape's vertex, normal or tangent, and its last lane is never read. */
 const TEXEL_FLOATS = 4;
 
 /** Each draw's words as floats and as the words they are, rewritten in place: no garbage a draw. */
