@@ -124,6 +124,14 @@ describe('the textures of a specular-glossiness material', () => {
     expect(material.metalnessMap).toBeTruthy();
   });
 
+  it('preserves the two raw channels of a BC5 diffuse image after decompression', async () => {
+    const diffuse = recordGodotFormat(texel(64, 128, 0), 'RGTC RedGreen8');
+    const material = new THREE.MeshStandardMaterial({ map: diffuse });
+    await withTextures(both, material, texel(0, 0, 255));
+    expect(Array.from((material.map as THREE.DataTexture).image.data as Uint8Array)).toEqual([0, 0, 0, 255]);
+    expect(material.map!.colorSpace).toBe(THREE.NoColorSpace);
+  });
+
   it('shares the rough-metal image and uses the diffuse sampler for both images', async () => {
     const diffuse = texel(128, 64, 32);
     diffuse.wrapS = THREE.RepeatWrapping;

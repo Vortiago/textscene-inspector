@@ -10,7 +10,7 @@ import { texelTexture } from '../../textures/texelTexture';
 import { recordedGodotFormat, recordGodotFormat, sourceColorSpace } from '../../textures/sourceColorSpace';
 import { forEachMaterialTexture } from './surfaceMaterials';
 import { textureView } from '../../textures/textureView';
-import { isGreyscaleSource } from '../../../godot/import/imageSourceFormat';
+import { decompressedTextureFormat } from '../../../godot/import/textureImport';
 import { godotTextureFilterState, type TextureFilterState } from '../../textures/godotTextureFilter';
 
 const extension = 'KHR_materials_pbrSpecularGlossiness';
@@ -90,14 +90,13 @@ async function materialWithImages(parser: GLTFParser, index: number, images: Spe
   const diffusePixels = specular && source && readImagePixels(source.image);
   const specularPixels = specular && readImagePixels(specular.image);
   if (source && diffusePixels && specularPixels) {
-    const format = recordedGodotFormat(source);
-    const grayscale = isGreyscaleSource(format);
+    const format = decompressedTextureFormat(recordedGodotFormat(source));
     const { albedo, roughMetal, hasMetal, hasRoughness } = specGlossToRoughMetal(
       diffusePixels,
       specularPixels,
       images.factor,
       images.gloss,
-      grayscale
+      format
     );
     const { width, height } = specularPixels;
     const convertedTexture = (data: Uint8Array, colorSpace: THREE.ColorSpace) => {
@@ -106,10 +105,7 @@ async function materialWithImages(parser: GLTFParser, index: number, images: Spe
       texture.colorSpace = colorSpace;
       return texture;
     };
-    material.map = recordGodotFormat(
-      convertedTexture(albedo, THREE.SRGBColorSpace),
-      grayscale ? format : 'RGBA8'
-    );
+    material.map = recordGodotFormat(convertedTexture(albedo, THREE.SRGBColorSpace), format);
     if (material instanceof THREE.MeshStandardMaterial) {
       material.roughness = material.metalness = 1;
       if (hasMetal || hasRoughness) {

@@ -3,7 +3,7 @@
  * change an image file's texture, and the format the texture holds after import.
  */
 
-import { storesAlpha, type ImageSourceFormat } from './imageSourceFormat.js';
+import { isGreyscaleSource, storesAlpha, type ImageSourceFormat } from './imageSourceFormat.js';
 import { enumMember, type EnumValue } from '../classdb/enumNames.js';
 
 /** The importer a sidecar names for a 2D texture (`resource_importer_texture.cpp:164-166`). */
@@ -126,6 +126,14 @@ export function textureImportFormat(
 
 /** RGTC with two channels, which a shader samples as `(r, g, 0, 1)` and which has no sRGB view. */
 const RED_GREEN_FORMAT = 'RGTC RedGreen8';
+
+export type DecodedTextureFormat = ImageSourceFormat | 'RG8';
+
+// image_decompress_bcdec.cpp:229-266
+export function decompressedTextureFormat(stored: string | undefined): DecodedTextureFormat {
+  if (isGreyscaleSource(stored) || stored === 'RGB8') return stored;
+  return stored === RED_GREEN_FORMAT ? 'RG8' : 'RGBA8';
+}
 
 /**
  * Whether the import keeps only red and green. A normal map uses only RG (`core/io/image.cpp:3732-3734`),
