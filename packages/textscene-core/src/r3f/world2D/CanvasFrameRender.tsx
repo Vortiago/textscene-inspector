@@ -16,7 +16,7 @@ import { useMultisampledTarget } from '../offscreen/multisampledTarget.js';
 import { viewportTransfer } from '../texelCopy.js';
 import { useRootCanvasColorSpace } from '../rootCanvasColorSpace.js';
 import { runCanvasFrame, type CanvasFrameSteps } from './canvasFrameSequence.js';
-import { useFirstLoadGate } from '../firstLoad/useFirstLoadGate.js';
+import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
 
 /**
  * A positive priority stops R3F's own render, and runs after every pass at priority 0 or below, so
@@ -40,9 +40,8 @@ export function CanvasFrameRender({ steps }: { steps: CanvasFrameSteps }) {
     () => frame.render(gl, scene, camera, viewportTransfer(colour, isTransparent)),
     [frame, gl, scene, camera, colour, isTransparent]
   );
-  const firstLoad = useFirstLoadGate();
   useFrame(() => {
-    if (!firstLoad.isHeld()) runCanvasFrame(gl, steps, scene, drawItems);
+    if (!isFirstLoadHeld(gl)) runCanvasFrame(gl, steps, scene, drawItems);
   }, OWNS_THE_RENDER);
   return null;
 }

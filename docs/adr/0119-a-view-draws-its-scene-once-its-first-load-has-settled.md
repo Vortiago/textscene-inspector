@@ -11,14 +11,17 @@ A frame drawn before a light texture loads draws the lit items unlit, with a pla
 
 ## Decision
 
-**A view's scene draws (the 2D canvas frame and the 3D compositor) only once the view's first load has settled. Then it draws every frame, and a later load draws as it arrives.**
+**A canvas draws nothing until its view's first load has settled. Then it draws every frame, and a later load draws as it arrives.**
 
 - Settled means no resource, texture, font or module work in flight for `COMMIT_FRAMES_AFTER_SETTLE` frames in a row, so the consumers of the last load have committed (`firstLoadGate.ts`).
+- One hold per canvas (`FirstLoadHold`), keyed by its renderer. Every pass that draws checks it: the 2D canvas frame, the 3D compositor, the SubViewport passes and the root viewport's present.
 - The frame loop runs while the draw is held: the loads and the passes at priority 0 still advance.
+- The view status counts no held frame as drawn, so a view is not settled, and a capture does not answer, before its first real draw.
+- A canvas with no `FirstLoadHold`, as in a unit test, draws every frame.
 - A view outside a `ResourceLoaderProvider` has no work to wait on and draws from its first frame.
 
 ## Consequences
 
-- No program is built for a half-loaded scene. `unit-pointlight2d-blend.tscn` builds 2 programs on every run (10 of 10 runs locally, 2 to 4 before).
+- No program is built for a half-loaded scene. `unit-pointlight2d-blend.tscn` builds 2 programs on every run (10 of 10 runs locally and 6 of 6 `pnpm test:perf --scene pointlight2d` runs, 2 to 4 before).
 - The view shows nothing until its scene has loaded, then the whole scene, as Godot's editor does. The view status still names the work it waits for.
 - A scene's first draw comes `COMMIT_FRAMES_AFTER_SETTLE` frames after its last load ends.

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { COMMIT_FRAMES_AFTER_SETTLE } from '../../resources/ResourceLoaderContext';
 import { createViewWork } from '../../resources/viewWork';
-import { FirstLoadGate } from './firstLoadGate';
+import type * as THREE from 'three';
+import { FirstLoadGate, holdDrawsWith, isFirstLoadHeld } from './firstLoadGate';
 
 /** Runs `frames` frames of `gate`, and answers whether the last one was held. */
 function heldAfter(gate: FirstLoadGate, frames: number): boolean {
-  let isHeld = true;
-  for (let frame = 0; frame < frames; frame++) isHeld = gate.isHeld();
-  return isHeld;
+  for (let frame = 0; frame < frames; frame++) gate.advance();
+  return gate.isHeld;
 }
 
 describe('the first load gate', () => {
@@ -35,7 +35,7 @@ describe('the first load gate', () => {
     const gate = new FirstLoadGate(work);
     heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE - 1);
     const endFontLoad = work.fonts.begin();
-    gate.isHeld();
+    gate.advance();
     endFontLoad();
 
     expect(heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE)).toBe(true);
@@ -47,10 +47,32 @@ describe('the first load gate', () => {
     heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE + 1);
     work.textures.begin();
 
-    expect(gate.isHeld()).toBe(false);
+    expect(heldAfter(gate, 1)).toBe(false);
   });
 
   it('never holds a view outside a loader, which has no work to wait on', () => {
-    expect(new FirstLoadGate(null).isHeld()).toBe(false);
+    expect(new FirstLoadGate(null).isHeld).toBe(false);
+  });
+});
+
+describe("a renderer's first load hold", () => {
+  const renderer = () => ({}) as THREE.WebGLRenderer;
+
+  it('draws every frame on a renderer with no gate', () => {
+    expect(isFirstLoadHeld(renderer())).toBe(false);
+  });
+
+  it('holds the draws of a renderer whose gate holds', () => {
+    const gl = renderer();
+    holdDrawsWith(gl, new FirstLoadGate(createViewWork()));
+
+    expect(isFirstLoadHeld(gl)).toBe(true);
+  });
+
+  it('draws again once its gate is released', () => {
+    const gl = renderer();
+    holdDrawsWith(gl, new FirstLoadGate(createViewWork()))();
+
+    expect(isFirstLoadHeld(gl)).toBe(false);
   });
 });

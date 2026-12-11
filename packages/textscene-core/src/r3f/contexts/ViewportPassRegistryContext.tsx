@@ -27,6 +27,7 @@ import {
   type PassGate,
 } from '../viewportRender/renderGate.js';
 import { useOptionalHierarchy } from './HierarchyContext.js';
+import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
 import { useTreeOrder, type TreeOrder } from './TreeOrderContext.js';
 import { useSceneAssetsSettled } from '../useSceneAssetsSettled.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
@@ -255,7 +256,7 @@ export function ViewportPassOrchestrator(): null {
   useFrame(({ gl }) => {
     updateTextureAtlases(gl.capabilities.maxTextureSize);
     const frame = clock.begin(isLoaded);
-    if (order.length === 0) return;
+    if (order.length === 0 || isFirstLoadHeld(gl)) return;
     withFrameStep(gl, 'SubViewports', renderPasses, frame);
     passes.forEach(markIfSampled, clock);
   });

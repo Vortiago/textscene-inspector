@@ -13,7 +13,6 @@ import { createCanvasFrameSteps } from './canvasFrameSequence';
 import { patchesContext } from '../testing/patchesContext';
 import { withProject } from '../testing/ProjectFixture';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
-import { COMMIT_FRAMES_AFTER_SETTLE } from '../../resources/ResourceLoaderContext';
 
 interface Probe {
   /** The store's reader: R3F mutates the render priority in place, so no selector sees it. */
@@ -79,8 +78,8 @@ describe('<CanvasFrameRender>', () => {
   });
 });
 
-/** The fragment of each copy pass to the drawing buffer, through the first draw under `project`. */
-async function copyFragmentsOfFirstDrawIn(project: string) {
+/** The fragment of each copy pass the frame draws to the drawing buffer in one frame under `project`. */
+async function copyFragmentsOneFrameIn(project: string) {
   const ProjectFixture = withProject(project);
   const probe: Probe = { get: null, hasProject: false };
   const renderer = await ReactThreeTestRenderer.create(
@@ -99,7 +98,7 @@ async function copyFragmentsOfFirstDrawIn(project: string) {
       fragments.push((scene.material as THREE.ShaderMaterial).fragmentShader);
     render(scene, camera);
   };
-  await renderer.advanceFrames(COMMIT_FRAMES_AFTER_SETTLE + 2, 16);
+  await renderer.advanceFrames(1, 16);
   return fragments;
 }
 
@@ -107,14 +106,12 @@ const WRITES_ALPHA_ONE = 'vec4( texel.rgb, 1.0 )';
 
 describe('the drawing buffer alpha', () => {
   it('is 1 when the root is opaque, as Godot samples an opaque viewport', async () => {
-    const fragments = await copyFragmentsOfFirstDrawIn(
-      '[rendering]\nviewport/transparent_background=false\n'
-    );
+    const fragments = await copyFragmentsOneFrameIn('[rendering]\nviewport/transparent_background=false\n');
     expect(fragments.some((fragment) => fragment.includes(WRITES_ALPHA_ONE))).toBe(true);
   });
 
   it('keeps what the canvas wrote when the root is transparent', async () => {
-    const fragments = await copyFragmentsOfFirstDrawIn('[rendering]\nviewport/transparent_background=true\n');
+    const fragments = await copyFragmentsOneFrameIn('[rendering]\nviewport/transparent_background=true\n');
     expect(fragments).not.toHaveLength(0);
     expect(fragments.some((fragment) => fragment.includes(WRITES_ALPHA_ONE))).toBe(false);
   });
@@ -124,12 +121,12 @@ const ENCODES_AND_WRITES_ALPHA_ONE = 'vec4( sRGBTransferOETF( clamp( texel, 0.0,
 
 describe('the drawing buffer copy', () => {
   it('converts the linear frame of an HDR root to sRGB and clamps it, as the screen blit does', async () => {
-    const fragments = await copyFragmentsOfFirstDrawIn('[rendering]\nviewport/hdr_2d=true\n');
+    const fragments = await copyFragmentsOneFrameIn('[rendering]\nviewport/hdr_2d=true\n');
     expect(fragments.some((fragment) => fragment.includes(ENCODES_AND_WRITES_ALPHA_ONE))).toBe(true);
   });
 
   it('copies the sRGB frame of a root with no hdr_2d as it is', async () => {
-    const fragments = await copyFragmentsOfFirstDrawIn('[rendering]\nviewport/hdr_2d=false\n');
+    const fragments = await copyFragmentsOneFrameIn('[rendering]\nviewport/hdr_2d=false\n');
     expect(fragments).not.toHaveLength(0);
     expect(fragments.some((fragment) => fragment.includes('sRGBTransfer'))).toBe(false);
   });

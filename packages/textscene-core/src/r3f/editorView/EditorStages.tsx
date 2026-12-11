@@ -8,6 +8,7 @@ import { StageRoot } from '../StageRoot.js';
 import { SceneCamerasProvider } from '../sceneCameras.js';
 import { LookThroughProvider, ViewCamera } from '../viewCamera.js';
 import { CanvasViewReport } from '../viewStatus/CanvasViewReport.js';
+import { FirstLoadHold } from '../firstLoad/FirstLoadHold.js';
 import { AwaitedYieldProvider } from '../preview/usePreviewYield.js';
 import { TscnSceneContents } from '../SceneContents.js';
 import { useRootScene } from '../hooks/useRootScene.js';
@@ -72,6 +73,7 @@ export function EditorCanvas({ className, camera }: { className?: string; camera
               <FocusShortcuts />
               <GodotEditorControls />
               <EditorControlsBridge />
+              <FirstLoadHold />
               <CanvasViewReport />
             </AwaitedYieldProvider>
           </LookThroughProvider>

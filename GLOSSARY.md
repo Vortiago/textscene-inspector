@@ -719,8 +719,8 @@ _Avoid_: "patch" for a host write. A **node patch** is a pass result laid over t
 The measurement of every frame on one renderer while the Performance toggle is on: frame rate, frame interval, the **scene renders**, and the CPU time, GPU time and draw calls of each **render step**, averaged over half a second (ADR-0053).
 _Avoid_: "profiler" for the overlay. "stats" for the timing itself.
 
-**First load** (`FirstLoadGate`, `r3f/firstLoad/firstLoadGate.ts`):
-A view's load of its scene until no resource, texture, font or module work has been in flight for a few frames. The view draws its scene only after it, as Godot draws a scene only once loaded (ADR-0119). A later load draws as it arrives.
+**First load** (`FirstLoadGate`, `FirstLoadHold`, `r3f/firstLoad/`):
+A view's load of its scene until no resource, texture, font or module work has been in flight for a few frames. The view's canvas draws nothing until then, as Godot draws a scene only once loaded (ADR-0119). A later load draws as it arrives.
 _Avoid_: "warm-up" (no frame is drawn to warm anything).
 
 **Frame recording** (`recordFrames`):
