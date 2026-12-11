@@ -39,7 +39,8 @@ import {
   writeFogVolumeView,
 } from '../../shaders/fog/volumetric/fogView.js';
 import { froxelTarget } from '../../shaders/fog/volumetric/froxelTarget.js';
-import { fogSceneParams, type FogDensityMaps } from '../../shaders/fog/fogDensityMaps.js';
+import type { FogDensityMaps } from '../../shaders/fog/fogDensityMaps.js';
+import { fogSceneParams } from '../../shaders/fog/fogSceneParams.js';
 import { loadFogShader } from '../fogShader/loadFogShader.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { shownLayers, skyEnergies, skyRadianceUniforms, skyRotation } from '../sky/skyRadiance.js';
