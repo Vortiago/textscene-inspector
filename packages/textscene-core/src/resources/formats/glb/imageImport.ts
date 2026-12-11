@@ -9,7 +9,7 @@ import { importDecodedImage, type ImageImport } from '../image/textureProcessing
 import { gltfObjects } from '../../../godot/import/gltf';
 import { copyGodotFormat } from '../../textures/sourceColorSpace';
 import { dropMipChain, hasDroppedMipChain } from '../../textures/godotTextureFilter';
-import { forEachSurfaceMaterial } from './surfaceMaterials';
+import { forEachMaterialTexture, forEachSurfaceMaterial } from './surfaceMaterials';
 
 /**
  * How Godot imports glTF image `index`, from its `bytes` and the `mimeType` the glTF names. Null
@@ -65,10 +65,9 @@ async function importedImage(
  */
 export function restoreImportedSampling(root: THREE.Object3D): void {
   forEachSurfaceMaterial(root, (material) => {
-    for (const value of Object.values(material)) {
-      if ((value as THREE.Texture | null)?.isTexture !== true) continue;
+    forEachMaterialTexture(material, (value) => {
       copyGodotFormat(value, value);
       if (hasDroppedMipChain(value)) dropMipChain(value);
-    }
+    });
   });
 }

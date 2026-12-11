@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  scaleLanczos,
-  solveMetallic,
-  specGlossToMetalBaseColor,
-  specGlossToRoughMetal,
-} from './gltfSpecGloss';
+import { scaleLanczos } from '../project/imageLanczos';
+import { specGlossToRoughMetal } from './gltfSpecGloss';
 
 const diffuse = {
   width: 2,
@@ -19,22 +15,22 @@ const specular = {
 const white = { r: 1, g: 1, b: 1, a: 1 };
 
 describe('Godot specular-glossiness conversion', () => {
+  const whitePixel = { width: 1, height: 1, data: Uint8Array.of(255, 255, 255, 255) };
   it.each([
     [0.04, 0],
-    [0.5, 0.651132],
-    [1, 1],
-  ] as const)('solves the metallic fraction at specular brightness %s', (s, expected) => {
-    expect(solveMetallic(0.5, s, 1 - s)).toBeCloseTo(expected, 4);
+    [0.5, 122],
+    [1, 254],
+  ] as const)('stores the metallic fraction at specular brightness %s', (value, expected) => {
+    const color = { r: value, g: value, b: value, a: 1 };
+    const converted = specGlossToRoughMetal(whitePixel, whitePixel, color, 1);
+    expect(converted.roughMetal[2]).toBe(expected);
   });
 
   it('keeps the diffuse colour of a dielectric and the specular colour of a metal', () => {
-    const color = { r: 0.3, g: 0.6, b: 0.7, a: 0.25 };
-    const out = { ...white };
-    expect(specGlossToMetalBaseColor({ r: 0.04, g: 0.04, b: 0.04, a: 1 }, color, out)).toBe(0);
-    expect(out).toEqual({ r: Math.fround(0.3), g: Math.fround(0.6), b: Math.fround(0.7), a: 0.25 });
-    expect(specGlossToMetalBaseColor(white, color, out)).toBeCloseTo(1);
-    expect(out.r).toBeCloseTo(1);
-    expect(out.a).toBe(0.25);
+    const red = { width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 64) };
+    const dielectric = { r: 0.04, g: 0.04, b: 0.04, a: 1 };
+    expect([...specGlossToRoughMetal(red, whitePixel, dielectric, 1).albedo]).toEqual([255, 0, 0, 64]);
+    expect([...specGlossToRoughMetal(red, whitePixel, white, 1).albedo]).toEqual([254, 254, 254, 64]);
   });
 
   it('writes the RGBA8 albedo and rough-metal images of a Godot 4.6.3 import', () => {
@@ -60,5 +56,13 @@ describe('Godot specular-glossiness conversion', () => {
     expect([...resized]).toEqual([
       132, 100, 106, 132, 140, 146, 114, 123, 120, 127, 152, 103, 111, 129, 160, 111,
     ]);
+  });
+  it('keeps all Lanczos taps when 21 source rows scale to nine', () => {
+    const data = Uint8Array.from(
+      { length: 32 * 21 * 4 },
+      (_, i) => i * 19 + Math.floor(i / 7) * 81 + 9 * (Math.floor(i / 3) + 3)
+    );
+    const resized = scaleLanczos({ width: 32, height: 21, data }, 17, 9);
+    expect([resized[162], resized[163], resized[188], resized[203]]).toEqual([75, 121, 172, 100]);
   });
 });

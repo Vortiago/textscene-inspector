@@ -102,7 +102,7 @@ async function withTextures(def: object, material: THREE.MeshStandardMaterial, s
   const parser = {
     json: { materials: [{ extensions: { [extension]: def } }], textures: [{}, {}] },
     loadMaterial: async () => material,
-    getDependency: async () => specular,
+    getDependency: async (_type: string, index: number) => (index === 0 ? material.map : specular),
   } as unknown as GLTFParser;
   const plugin = convertingSpecularGlossiness(parser);
   await plugin.beforeRoot?.();

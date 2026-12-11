@@ -9,7 +9,7 @@ import type { FileEventBus } from '../FileEventBus';
 import type { ResourceEventBus } from '../ResourceEventBus';
 import { createResourceProcessor, type ResourceProcessor } from '../createResourceProcessor';
 import { createGLBMesh, tagImportMaterial } from '../formats/glb/glbProcessing';
-import { forEachSurfaceMaterial } from '../formats/glb/surfaceMaterials';
+import { forEachMaterialTexture, forEachSurfaceMaterial } from '../formats/glb/surfaceMaterials';
 import { isGltfPath } from '../../godot/import/gltf';
 import { gltfResourcePath, selfContainedGlb, type SelfContainedGlb } from '../formats/glb/gltfResources';
 import { importedClip } from '../../godot/import/animationImport.js';
@@ -51,9 +51,14 @@ import * as logger from '@textscene/utils/logger';
  * `disposeClonedMaterials`), the template owns its geometry too.
  */
 function disposeGLBMesh(mesh: THREE.Object3D): void {
-  // Materials through the same slot-gated walker the sidecar writes through, so a
-  // surface it can reach is a surface this can free.
-  forEachSurfaceMaterial(mesh, (material) => material.dispose());
+  const materials = new Set<THREE.Material>();
+  forEachSurfaceMaterial(mesh, (material) => materials.add(material));
+  const textures = new Set<THREE.Texture>();
+  for (const material of materials) {
+    forEachMaterialTexture(material, (texture) => textures.add(texture));
+    material.dispose();
+  }
+  for (const texture of textures) texture.dispose();
   mesh.traverse((node) => {
     if (node instanceof THREE.Mesh) node.geometry?.dispose();
   });

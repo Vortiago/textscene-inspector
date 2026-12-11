@@ -7,7 +7,8 @@ import { TextureFilter } from '../../../godot/rendering/materials/textureFilter'
 import { readImagePixels } from '../image/imagePixels';
 import { mipChain } from '../../processing/mipChain';
 import { texelTexture } from '../../textures/texelTexture';
-import { recordedGodotFormat, recordGodotFormat } from '../../textures/sourceColorSpace';
+import { recordedGodotFormat, recordGodotFormat, sourceColorSpace } from '../../textures/sourceColorSpace';
+import { forEachMaterialTexture } from './surfaceMaterials';
 import { textureView } from '../../textures/textureView';
 import { isGreyscaleSource } from '../../../godot/import/imageSourceFormat';
 import { godotTextureFilterState, type TextureFilterState } from '../../textures/godotTextureFilter';
@@ -27,6 +28,7 @@ function textureIndex(ref: unknown, textures: unknown): number | undefined {
 }
 
 interface SpecGlossImages {
+  diffuse: number | undefined;
   specular: number | undefined;
   factor: Rgba;
   gloss: number;
@@ -58,8 +60,7 @@ function sampleMaterial(
       ? THREE.RepeatWrapping
       : THREE.ClampToEdgeWrapping;
   const sampled = new Map<THREE.Texture, THREE.Texture>();
-  for (const [key, value] of Object.entries(material)) {
-    if (!(value instanceof THREE.Texture)) continue;
+  forEachMaterialTexture(material, (value, key) => {
     let texture = sampled.get(value);
     if (!texture) {
       texture = textureView(value, {
@@ -71,18 +72,20 @@ function sampleMaterial(
       sampled.set(value, texture);
     }
     Object.assign(material, { [key]: texture });
-  }
+  });
 }
 
 // gltf_document.cpp:3166-3229
 async function materialWithImages(parser: GLTFParser, index: number, images: SpecGlossImages) {
-  const [material, specular] = await Promise.all([
-    parser.loadMaterial(index) as Promise<THREE.MeshStandardMaterial | THREE.MeshBasicMaterial>,
-    images.specular === undefined
+  const loadTexture = (texture: number | undefined) =>
+    texture === undefined
       ? null
-      : (parser.getDependency('texture', images.specular) as Promise<THREE.Texture | null>),
+      : (parser.getDependency('texture', texture) as Promise<THREE.Texture | null>);
+  const [material, source, specular] = await Promise.all([
+    parser.loadMaterial(index) as Promise<THREE.MeshStandardMaterial | THREE.MeshBasicMaterial>,
+    loadTexture(images.diffuse),
+    loadTexture(images.specular),
   ]);
-  const source = material.map;
   const filter = godotTextureFilterState(samplerFilter(source));
   const diffusePixels = specular && source && readImagePixels(source.image);
   const specularPixels = specular && readImagePixels(specular.image);
@@ -115,6 +118,9 @@ async function materialWithImages(parser: GLTFParser, index: number, images: Spe
         if (hasRoughness) material.roughnessMap = rm;
       }
     }
+  } else if (source) {
+    // A normal or an occlusion map may sample the same source as raw bytes.
+    material.map = textureView(source, { colorSpace: sourceColorSpace(source) });
   }
   sampleMaterial(material, source, filter);
   return material;
@@ -139,9 +145,9 @@ export function convertingSpecularGlossiness(parser: GLTFParser): GLTFLoaderPlug
           baseColorFactor: diffuse,
           metallicFactor: 0,
           roughnessFactor: gloss === undefined ? 1 : 1 - clamp(gloss, 0, 1),
-          baseColorTexture: diffuseIndex === undefined ? undefined : { index: diffuseIndex },
         };
         images.set(index, {
+          diffuse: diffuseIndex,
           specular:
             diffuseIndex === undefined
               ? undefined
