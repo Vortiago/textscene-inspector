@@ -34,6 +34,12 @@ export function isGltfJsonObject(value: unknown): value is GltfJsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** `LINES`, the mode Godot also reads a `LINE_LOOP` as (`gltf_document.cpp:1458`). */
+export const GLTF_MODE_LINES = 1;
+
+/** `LINE_LOOP`, whose vertices Godot reads as a line list. */
+export const GLTF_MODE_LINE_LOOP = 2;
+
 /** `TRIANGLES`, the mode a glTF primitive without one has. */
 export const GLTF_MODE_TRIANGLES = 4;
 

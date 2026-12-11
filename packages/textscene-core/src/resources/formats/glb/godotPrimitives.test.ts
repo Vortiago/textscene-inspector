@@ -4,6 +4,7 @@ import { createGLBMesh } from './glbProcessing';
 import { binChunk, glbOfChunks, jsonChunk } from './testing/triangleGlb';
 import { isMesh } from '../../../r3f/testing/threeNarrow';
 import { NO_SIDECAR } from './testing/noSidecar';
+import { geometryPrimitive } from '../../meshes/godotSurface';
 
 const NAMING = { ...NO_SIDECAR, naming: { namingVersion: 2, importAsSkeletonBones: false, fileName: 'fan' } };
 
@@ -92,5 +93,43 @@ describe('godotPrimitives: refused surfaces', () => {
     const found = await surfaces(primitivesGlb([{}, {}]));
 
     expect(found).toHaveLength(2);
+  });
+});
+
+describe('godotPrimitives: points and lines', () => {
+  async function drawn(glb: ArrayBuffer): Promise<THREE.Object3D & { geometry: THREE.BufferGeometry }> {
+    let found: (THREE.Object3D & { geometry: THREE.BufferGeometry }) | undefined;
+    (await createGLBMesh(glb, NAMING)).traverse((node) => {
+      if ('geometry' in node) found ??= node as THREE.Object3D & { geometry: THREE.BufferGeometry };
+    });
+    if (!found) throw new Error('expected a drawn glTF surface, found none');
+    return found;
+  }
+
+  it('marks a POINTS surface as Godot points', async () => {
+    const points = await drawn(primitivesGlb([{ mode: 0 }]));
+
+    expect(geometryPrimitive(points.geometry)).toBe('points');
+  });
+
+  it('marks a LINES surface as Godot lines', async () => {
+    const lines = await drawn(primitivesGlb([{ mode: 1 }]));
+
+    expect(geometryPrimitive(lines.geometry)).toBe('lines');
+  });
+
+  it('reads a LINE_LOOP as a line list, as Godot does', async () => {
+    const loop = await drawn(primitivesGlb([{ mode: 2 }]));
+
+    expect((loop as THREE.LineSegments).isLineSegments).toBe(true);
+    expect(geometryPrimitive(loop.geometry)).toBe('lines');
+  });
+
+  it('draws a LINE_STRIP as the line list of its segments', async () => {
+    const strip = await drawn(primitivesGlb([{ mode: 3 }]));
+
+    expect((strip as THREE.LineSegments).isLineSegments).toBe(true);
+    expect(geometryPrimitive(strip.geometry)).toBe('lines');
+    expect(Array.from(strip.geometry.index!.array)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4, 5]);
   });
 });

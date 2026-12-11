@@ -285,6 +285,8 @@ export const MATERIAL_SCENES = [
   // A `.glb` primitive with no glTF material, lit and not overridden: the importer's own
   // non-metallic StandardMaterial3D.
   { name: 'glb-default-material', file: 'unit-glb-default-material.tscn' },
+  // The one variable: a `.glb` blend shape's glTF default weight of 1, which Godot's import leaves at 0.
+  { name: 'glb-blend-shape-weights', file: 'unit-glb-blend-shape-weights.tscn' },
   // An emission map drawn through the UV2 Godot's importer unwrapped into the `.glb`'s unwrap
   // cache, the only scene that samples UV2. Each face shows its own patch of the gradient bands.
   { name: 'glb-lightmap-uv2', file: 'unit-glb-lightmap-uv2.tscn' },
