@@ -21,4 +21,10 @@ describe('generalDefinesOf', () => {
   it('gives a template outside the scene the same defines in every project', () => {
     expect(generalDefinesOf('environment/sky.glsl', FORCED)).toBe(generalDefinesOf('environment/sky.glsl'));
   });
+
+  it('reads the sky radiance of the fog process as the scene does, an octmap array', () => {
+    expect(generalDefinesOf('environment/volumetric_fog_process.glsl')).toContain(
+      '#define USE_RADIANCE_OCTMAP_ARRAY\n'
+    );
+  });
 });

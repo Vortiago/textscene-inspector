@@ -61,3 +61,9 @@ export {
   type PackedNumberType,
   type VariantValue,
 } from './variant/variantValue.js';
+export {
+  VOLUMETRIC_FOG_DEFAULTS,
+  volumetricFogDetailSpread,
+  type VolumetricFogProjectSettings,
+} from './rendering/environment/volumetricFog.js';
+export { FogVolumeShape } from './rendering/environment/fogVolume.js';

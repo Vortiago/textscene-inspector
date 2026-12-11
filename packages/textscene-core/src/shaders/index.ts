@@ -205,3 +205,12 @@ export {
 export { declarePositionalShadow, declareSunShadow } from './shadows/declareGodotShadows.js';
 export type { DirectionalShadowProperties } from './shadows/directional/godotShadowDeclaration.js';
 export type { PositionalShadowProperties } from './shadows/positional/godotShadowDeclaration.js';
+export {
+  VolumetricFogProcess,
+  type FogVolume,
+  type VolumetricFogEnvironment,
+  type VolumetricFogFrame,
+} from './fog/volumetric/volumetricFogProcess.js';
+export { transpileFog, type FogOptions, type TranspiledFog } from './fog/transpileFog.js';
+export { FOG_MATERIAL_SHADER } from './fog/fogShaders.js';
+export { CLEAR_COLOR_SKY_SHADER } from './sky/materials/clearColorSky.js';

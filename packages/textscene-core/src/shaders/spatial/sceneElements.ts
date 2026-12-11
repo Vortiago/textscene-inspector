@@ -6,6 +6,7 @@ import { FrameRows } from '../template/frameRows.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import { skyLayersTextureNode } from '../sky/radianceTextureNode.js';
 import type { BuffersApart } from '../template/templateBuffers.js';
+import type { RowBlock } from '../template/rowBlock.js';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
 import { buildCluster, tilesAcross, type Cluster, type ClusterBox } from './cluster/cluster.js';
 import { DecalBuffer, type ShownDecals } from './decals.js';
@@ -241,12 +242,20 @@ const elementFrame = new ElementFrame();
  * @perFrame
  */
 export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialFrame): void {
-  elementFrame.update(frame);
-  elementFrame.rows.show(spatial.buffers);
-  writeBindings(CLUSTER_BINDINGS, spatial.uniforms, elementFrame.cluster);
+  writeBindings(CLUSTER_BINDINGS, spatial.uniforms, showSceneElements(spatial.buffers, frame));
   bindReflectionAtlas(spatial.textures, frame.reflectionProbes);
   bindDecalAtlases(spatial.textures, frame);
   bindLightmapTextures(spatial.textures, frame.drawnLightmap);
+}
+
+/**
+ * Points `buffers` at the rows of the elements `frame` shows, and answers the cluster that indexes them.
+ * @perFrame
+ */
+export function showSceneElements(buffers: ReadonlyMap<string, RowBlock>, frame: SpatialFrame): Cluster {
+  elementFrame.update(frame);
+  elementFrame.rows.show(buffers);
+  return elementFrame.cluster;
 }
 
 export const REFLECTION_ATLAS = 'reflection_atlas';

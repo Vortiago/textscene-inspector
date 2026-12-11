@@ -21,6 +21,7 @@ import { parseSkyOutput, SKY_MAIN_SCRIPT, skyProjectFiles } from './godotSkyScen
 import { SKY_SCENES } from './skyScenes.mjs';
 import { PARTICLE_SCENES } from './particleScenes.mjs';
 import { RELEASE_SCENES } from './releaseScenes.mjs';
+import { VOLUMETRIC_FOG_SCENES } from './volumetricFogScenes.mjs';
 import { PARTICLES_MAIN_SCRIPT, parseParticleOutput, particleProjectFiles } from './godotParticleScenes.mjs';
 
 /** Where the guide shows each showcase's two images. */
@@ -53,6 +54,7 @@ async function godotImages() {
         : []),
       ...godotRunsOf(MESH_SCENES, MESH_MAIN_SCRIPT, meshProjectFiles, parseMeshOutput),
       ...godotRunsOf(RELEASE_SCENES, MESH_MAIN_SCRIPT, meshProjectFiles, parseMeshOutput),
+      ...godotRunsOf(VOLUMETRIC_FOG_SCENES, MESH_MAIN_SCRIPT, meshProjectFiles, parseMeshOutput),
       ...godotRunsOf(SKY_SCENES, SKY_MAIN_SCRIPT, skyProjectFiles, parseSkyOutput),
       ...godotRunsOf(CANVAS_SCENES, CANVAS_MAIN_SCRIPT, canvasProjectFiles, parseCanvasOutput),
       ...godotRunsOf(PARTICLE_SCENES, PARTICLES_MAIN_SCRIPT, particleProjectFiles, parseParticleOutput),

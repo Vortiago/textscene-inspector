@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Node } from 'three/webgpu';
+import { texture } from 'three/tsl';
+import * as THREE from 'three';
+import type { Node, TextureNode } from 'three/webgpu';
 import { generatedFragmentShader, generatedMaterialProgram } from '../../generatedShader.testkit.js';
 import { computePasses } from './computePasses.js';
 import { ownTemplateStage } from '../link.js';
@@ -20,6 +22,15 @@ describe('emitComputePass', () => {
     const { draw } = downsampler();
     expect([...draw.textures.keys()]).toEqual(['source_octmap']);
     expect([...draw.uniforms.keys()]).toEqual(expect.arrayContaining(['params.border_size', 'params.size']));
+  });
+
+  it('reads a texture the caller gives in place of a node of its own, and leaves its rows as given', () => {
+    const [pass] = computePasses(ownTemplateStage('effects/octmap_downsampler.glsl', 'compute', ''));
+    const given = texture(new THREE.Texture()) as unknown as TextureNode;
+    const flip = (given as unknown as { _flipYUniform: unknown })._flipYUniform;
+    const draw = emitComputePass(pass!, undefined, {}, new Map([['source_octmap', given]]));
+    expect(draw.textures.get('source_octmap')).toBe(given);
+    expect((given as unknown as { _flipYUniform: unknown })._flipYUniform).toBe(flip);
   });
 
   it('discards a fragment whose invocation stores nothing', () => {

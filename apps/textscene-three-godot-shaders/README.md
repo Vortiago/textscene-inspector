@@ -8,7 +8,7 @@ with no React. three.js is its only peer dependency.
 
 0.1.0 is the first release. A plain three.js app draws a Godot 3D scene from the package alone: a
 `StandardMaterial3D`, `ORMMaterial3D` or `ShaderMaterial` surface, the lights and shadows, the sky,
-the fog and the Environment's tone map. Each end-to-end scene in `tests/e2e/` holds within 2/255 of
+the fog, the volumetric fog with its `FogVolume` nodes, and the Environment's tone map. Each end-to-end scene in `tests/e2e/` holds within 2/255 of
 Godot 4.6.3.
 
 ## Use
@@ -55,6 +55,26 @@ A spatial material reads the scene through `writeSpatialBindings`, which `before
 before each draw with `sceneOfDraw`. `tests/e2e/page/meshPage.js` is the complete example: it
 draws each end-to-end scene through the packed package.
 
+### Volumetric fog
+
+`VolumetricFogProcess` runs Godot's volumetric fog pass, `volumetric_fog_process.glsl`, through the
+transpiler: the density of the Environment and of each `FogVolume`, the light of each light and of
+the sky, the filter and the integration into the fog map. `createPass` gives a scene object that
+runs the process before the first opaque draw of each render. The sky and each spatial material
+read the fog map through `volume`. A `FogVolume` gives its shape, size, transform and its fog
+shader from `transpileFog`. `FOG_MATERIAL_SHADER` is the shader a `FogMaterial` generates.
+
+```ts
+import { VolumetricFogProcess } from '@textscene/three-godot-shaders';
+
+const volumetricFog = new VolumetricFogProcess();
+scene.add(volumetricFog.createPass(() => ({ scene: values, environment, volumes })));
+// Pass volumetricFog.volume to writeSkyBindings and to specialiseSpatial.
+```
+
+With fog and a clear-colour background, Godot draws a sky of the clear colour so the fog reaches
+the background. `CLEAR_COLOR_SKY_SHADER` is that sky shader.
+
 ### The Environment's tone map
 
 `PostProcess` tone maps a linear frame as Godot does, with glow, auto exposure, the adjustments and
@@ -85,7 +105,7 @@ postProcess.render(renderer, frame, null, { ...toneMap, usesFxaa: false, usesDeb
   ([#1788](https://github.com/Vortiago/textscene-inspector/issues/1788)).
 - The shading follows the Forward+ and Mobile renderers. The Compatibility renderer comes later
   ([#2035](https://github.com/Vortiago/textscene-inspector/issues/2035)).
-- `FogVolume` nodes and the volumetric fog pass are not in the package.
+- The volumetric fog reads no VoxelGI, which the package does not draw.
 
 ## The port
 

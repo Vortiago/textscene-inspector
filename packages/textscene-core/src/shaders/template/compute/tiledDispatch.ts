@@ -55,8 +55,8 @@ export class TiledDispatch {
   private readonly next = new Map<string, THREE.WebGLRenderTarget>();
   /** What each draw binds, in order: the template's values, the shared inputs and the placing. */
   private readonly sources: PassValues[] = [{}, {}, {}];
-  /** What a scatter draw binds: the template's values, the shared inputs, its atlas and its layer. */
-  private readonly scatterSources: PassValues[] = [{}, {}, {}, { [COMPUTE_LAYER]: 0 }];
+  /** What a draw per layer binds: the template's values, the shared inputs, its placing and its layer. */
+  private readonly layerSources: PassValues[] = [{}, {}, {}, { [COMPUTE_LAYER]: 0 }];
   /** The run `runPhases` draws. Written only by `run`. */
   private gl!: THREE.WebGLRenderer;
   private runGroups!: readonly [number, number, number];
@@ -195,12 +195,34 @@ export class TiledDispatch {
   ): void {
     this.sources[2] = this.placing(draw, groups, size[0], size[1]);
     const stored = draw.target.kind === 'image' ? draw.target : undefined;
+    if (stored?.isEachLayer) return this.drawEachLayer(gl, draw, target, mip);
     if (stored?.layers) {
       const layers = layeredTarget(gl, target, mip, layersFrom(stored.layers, layer));
       return drawComputeReading(gl, draw, this.sources, layers);
     }
     // A pass of one constant layer of an `image2DArray` draws that layer of the image's layers.
     drawComputeReading(gl, draw, this.sources, target, layer + (stored?.layer ?? 0), mip);
+  }
+
+  /**
+   * A draw into each layer of a 3D target, the layer drawn giving the invocation's `z`.
+   * @perFrame
+   */
+  private drawEachLayer(
+    gl: THREE.WebGLRenderer,
+    draw: ComputeDraw,
+    target: THREE.WebGLRenderTarget,
+    mip: number
+  ): void {
+    const sources = this.layerSources;
+    sources[0] = this.sources[0]!;
+    sources[1] = this.sources[1]!;
+    sources[2] = this.sources[2]!;
+    const layerValue = sources[3] as Record<string, number>;
+    for (let drawn = 0; drawn < target.depth; drawn++) {
+      layerValue[COMPUTE_LAYER] = drawn;
+      drawComputeReading(gl, draw, sources, target, drawn, mip);
+    }
   }
 
   /**
@@ -213,7 +235,7 @@ export class TiledDispatch {
     groups: readonly [number, number, number]
   ): void {
     const { images, isLayered } = draw.target as ScatterTarget;
-    const sources = this.scatterSources;
+    const sources = this.layerSources;
     sources[0] = this.sources[0]!;
     sources[1] = this.sources[1]!;
     const layerValue = sources[3] as Record<string, number>;

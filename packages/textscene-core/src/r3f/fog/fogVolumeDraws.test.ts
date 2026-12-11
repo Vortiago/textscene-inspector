@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { FogVolumeShape } from '../../godot/rendering/environment/fogVolume';
 import type { TranspiledFog } from '../../shaders/fog/transpileFog';
 import { FogVolumeObject } from './fogVolumeObject';
-import { FogVolumeDraws, type FogVolumeView } from './fogVolumeDraws';
+import { FogVolumeDraws } from './fogVolumeDraws';
+import type { FogVolumeView } from '../../shaders/fog/volumetric/fogVolumeDispatch';
 
 /** The camera of `unit-fog-volume`: at (0, 3, 8), looking down -Z. */
 function camera(): THREE.PerspectiveCamera {

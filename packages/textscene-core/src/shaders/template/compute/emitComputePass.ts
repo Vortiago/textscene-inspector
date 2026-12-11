@@ -65,17 +65,22 @@ export interface ComputeDraw {
   readonly dispatch?: (extent: readonly [number, number, number]) => void;
 }
 
+/** A pass's own nodes read every texture: the caller gives none. */
+const NO_TEXTURES: ReadonlyMap<string, TextureNode> = new Map();
+
 /** The draw of `pass`: a fragment at each texel is its invocation, or a point is an invocation's store. */
 export function emitComputePass(
   pass: ComputePass,
   inputs: StageInputs = new Map(),
-  buffersApart: BuffersApart = {}
+  buffersApart: BuffersApart = {},
+  textures: ReadonlyMap<string, TextureNode> = NO_TEXTURES
 ): ComputeDraw {
   const target = pass.target;
   if (target.kind === 'scatter' || target.kind === 'element' || (target.kind === 'tile' && !target.fill))
     return emitScatterPass(pass, pointTargetOf(target, buffersApart), inputs);
   if (pass.target.kind === 'texel') return emitTexelPass(pass, pass.target, inputs, buffersApart);
   const resources = programResources({ buffersApart });
+  for (const [name, node] of textures) resources.textures.set(name, node);
   const groups = resources.uniforms.plain('gl_NumWorkGroups', 'uvec3') as Node;
   const colors = writerColors(target);
   const layer = target.kind === 'image' && target.isEachLayer ? uniform(0, 'int') : undefined;
@@ -92,7 +97,7 @@ export function emitComputePass(
     { name: COMPUTE_COLOR, type: 'vec4', beside: colors.map(({ written }) => written) },
     resources
   );
-  for (const texture of resources.textures.values()) readAsStored(texture);
+  for (const [name, texture] of resources.textures) if (!textures.has(name)) readAsStored(texture);
   const drawn =
     colors.length === 0 ? stage.result : outputStruct(stage.result, ...colors.map(({ held }) => held));
   return {

@@ -1,12 +1,12 @@
 import { QUAD, SIZE } from './meshShapes.mjs';
 import { CASTER, CUBE, FLOOR, FLOOR_VIEW, omni, SPOT, sun } from './shadowScenes.mjs';
 
-const FLOOR_MATERIAL = {
+export const FLOOR_MATERIAL = {
   class: 'StandardMaterial3D',
   properties: { albedo_color: 'Color(0.8, 0.75, 0.7, 1)', roughness: '0.8' },
 };
 
-const CASTER_MATERIAL = {
+export const CASTER_MATERIAL = {
   class: 'StandardMaterial3D',
   properties: { albedo_color: 'Color(0.8, 0.3, 0.2, 1)', metallic: '0.3', roughness: '0.4' },
 };

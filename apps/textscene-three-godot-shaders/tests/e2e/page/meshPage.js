@@ -15,7 +15,9 @@ import {
   VIEWPORT_POSITIONAL_SHADOW_ATLAS,
   createBackBuffers,
   createDepthPrepass,
+  CLEAR_COLOR_SKY_SHADER,
   disposeSky,
+  FOG_MATERIAL_SHADER,
   emulatedPointGeometry,
   environmentToneMap,
   followWithAddedPasses,
@@ -26,7 +28,11 @@ import {
   SkyResolutionPasses,
   specialiseSpatial,
   textToVariant,
+  volumetricFogDetailSpread,
+  VolumetricFogProcess,
   ToneMapper,
+  transpileFog,
+  transpileSky,
   transpileSpatial,
   withGodotAttributes,
   writeSkyBindings,
@@ -59,6 +65,62 @@ const FOG_DEFAULTS = {
   fog_depth_begin: 10,
   fog_depth_end: 100,
 };
+
+/** Godot's defaults of the Environment's volumetric fog (`scene/resources/environment.h:203-214`). */
+const VOLUMETRIC_FOG_DEFAULTS = {
+  volumetric_fog_density: 0.05,
+  volumetric_fog_albedo: [1, 1, 1],
+  volumetric_fog_emission: [0, 0, 0],
+  volumetric_fog_emission_energy: 1,
+  volumetric_fog_anisotropy: 0.2,
+  volumetric_fog_length: 64,
+  volumetric_fog_detail_spread: 2,
+  volumetric_fog_ambient_inject: 0,
+  volumetric_fog_sky_affect: 1,
+  volumetric_fog_temporal_reprojection_enabled: true,
+  volumetric_fog_temporal_reprojection_amount: 0.9,
+};
+
+/** A value as `str_to_var` reads the text of a bool, a number or a Color. */
+function godotValue(text) {
+  if (text === 'true' || text === 'false') return text === 'true';
+  const color = /^Color\(([^)]*)\)$/.exec(text);
+  return color ? color[1].split(',').map(Number) : Number(text);
+}
+
+/** The Environment's volumetric fog from a scene's Godot `volumetric_fog_*` properties, or nothing. */
+function volumetricEnvironment(properties) {
+  if (!properties) return undefined;
+  const fog = { ...VOLUMETRIC_FOG_DEFAULTS };
+  for (const [property, text] of Object.entries(properties)) fog[property] = godotValue(text);
+  return {
+    density: fog.volumetric_fog_density,
+    albedo: linear(fog.volumetric_fog_albedo),
+    emission: linear(fog.volumetric_fog_emission),
+    emissionEnergy: fog.volumetric_fog_emission_energy,
+    anisotropy: fog.volumetric_fog_anisotropy,
+    length: fog.volumetric_fog_length,
+    detailSpread: volumetricFogDetailSpread(fog.volumetric_fog_detail_spread),
+    // `ambient_light_energy` is 1 and `ambient_light_color` black by default.
+    ambientInject: fog.volumetric_fog_ambient_inject,
+    ambientColor: new THREE.Color(0, 0, 0),
+    skyContribution: 1,
+    skyAffect: fog.volumetric_fog_sky_affect,
+    temporalReprojection: fog.volumetric_fog_temporal_reprojection_enabled,
+    temporalReprojectionAmount: fog.volumetric_fog_temporal_reprojection_amount,
+  };
+}
+
+/** Each FogVolume of `entries`, its FogMaterial's properties or its own fog shader. */
+function fogVolumes(entries = []) {
+  return entries.map(({ shape, size, position, material, source }) => {
+    const fog = transpileFog(source ?? FOG_MATERIAL_SHADER);
+    for (const [name, text] of Object.entries(material?.properties ?? {}))
+      fog.parameters.get(name)?.set(textToVariant(text));
+    const matrixWorld = new THREE.Matrix4().makeTranslation(position[0], position[1], position[2]);
+    return { fog, shape, size: new THREE.Vector3(...size), matrixWorld };
+  });
+}
 
 /** The density `set_fog_mode` sets as `mode` turns into `next` (`environment.cpp:778-783`). */
 const fogModeDensity = (mode, next) => (mode !== next && next === 0 ? 0.01 : 1);
@@ -276,6 +338,21 @@ function environmentSky(spec, lights, camera, fog) {
   return { sceneSky, background: background.mesh, dispose };
 }
 
+/**
+ * The clear colour sky a fogged frame draws its background with (`render_forward_clustered.cpp:2002-2004`),
+ * its bindings written as it draws, after the fog pass.
+ */
+function clearColorSky(camera, fog, volumetricFog) {
+  const background = transpileSky(CLEAR_COLOR_SKY_SHADER, { pass: 'background' });
+  const clearColor = GODOT_CLEAR_COLOR;
+  background.parameters
+    .get('clear_color')
+    .set(textToVariant(`Color(${clearColor.r}, ${clearColor.g}, ${clearColor.b}, 1)`));
+  background.mesh.onBeforeRender = () =>
+    writeSkyBindings(background, { camera, time: 0, brightness: 1, lights: [], fog, volumetricFog });
+  return { background: background.mesh, dispose: () => disposeSky(background) };
+}
+
 /** Each corner of each triangle in three's order: three's front face winds the other way. */
 const counterClockwiseCorner = (corner) => corner - (corner % 3) + [0, 2, 1][corner % 3];
 
@@ -398,6 +475,9 @@ function drawMesh(spec) {
   const drawsDirectionalSoftShadows = hasDirectionalSoftShadowAngle(lights);
   const backBuffers = createBackBuffers();
   const casting = shadowLights(spec.lights, renderingMethod);
+  const environment = volumetricEnvironment(spec.volumetric);
+  const volumes = fogVolumes(spec.volumes);
+  const volumetricFog = environment ? new VolumetricFogProcess() : undefined;
   const values = {
     camera,
     width,
@@ -405,14 +485,21 @@ function drawMesh(spec) {
     time: shaderTime(spec.clock),
     // An Environment's `ambient_light_color` is black by default.
     ambientLight: sky ? new THREE.Color(0, 0, 0) : GODOT_CLEAR_COLOR,
-    hasEnvironment: fog !== undefined || sky !== undefined,
+    hasEnvironment: fog !== undefined || sky !== undefined || environment !== undefined,
     sky: sky?.sceneSky,
     emissiveExposure: 1,
     fog,
+    volumetricFog: volumetricFog?.volume,
     directionalLights: lights,
     positionalLights: omniAndSpot,
     backBuffers: backBuffers.textures,
   };
+  const fogSky = environment && !sky ? clearColorSky(camera, fog, volumetricFog.volume) : undefined;
+  const fogPass = volumetricFog?.createPass(() => ({
+    scene: shadowedScene(values, casting),
+    environment,
+    volumes,
+  }));
   for (const spatial of transpiled.values())
     beforeEachDraw(spatial, (drawn) =>
       writeSpatialBindings(spatial, sceneOfDraw(spatial, shadowedScene(values, casting), drawn))
@@ -446,6 +533,8 @@ function drawMesh(spec) {
     backBuffers.first,
     backBuffers.last,
     ...(sky ? [sky.background] : []),
+    ...(fogPass ? [fogPass] : []),
+    ...(fogSky ? [fogSky.background] : []),
     ...[...casting.values()].flatMap((light) => (light.target ? [light, light.target] : [light]))
   );
   scene.updateMatrixWorld();
@@ -457,6 +546,7 @@ function drawMesh(spec) {
     const pairedLights = pairedLightsOf(omniAndSpot, worldBoxOf(meshes, spatial), DEFAULT_LAYERS);
     specialiseSpatial(spatial, {
       fog,
+      volumetricFog: volumetricFog?.volume,
       drawsDirectionalSoftShadows,
       directionalLights: withShadows(lights, casting),
       pairedLights,
@@ -485,6 +575,10 @@ function drawMesh(spec) {
   // Leaving the scene releases a sun's split shadow and its hold on the atlas (`splitSun.ts`).
   for (const light of casting.values()) light.removeFromParent().dispose();
   atlas.dispose();
+  fogPass?.dispose();
+  fogSky?.dispose();
+  volumetricFog?.dispose();
+  for (const { fog: volume } of volumes) volume.draw.mesh.material.dispose();
   for (const instance of instances) instance.free();
   sky?.dispose();
   prepass.dispose();
