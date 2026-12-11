@@ -23,7 +23,7 @@ export function particleInstances(buffer: Float32Array, format: MultiMeshFormat)
   return instancesOf(particleCount(buffer), () => buffer, buffer, format);
 }
 
-/** A trail: an instance a section, or a particle for a `particle_trails` material (render_forward_clustered.cpp:597). */
+/** An instance a section, or a particle for `particle_trails` (render_forward_clustered.cpp:597). */
 export function trailInstances(buffer: Float32Array, trailSteps: number): MeshInstances {
   const format = particleRows(trailSteps);
   const particles = particleCount(buffer) / trailSteps;

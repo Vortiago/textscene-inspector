@@ -141,7 +141,7 @@ function PartDraws({
   );
 }
 
-/** One draw's instances: a particle each for a `particle_trails` material (render_forward_clustered.cpp:597). */
+/** A draw's instances: a particle each for `particle_trails` (render_forward_clustered.cpp:597). */
 function PassPlacement({
   placed,
   perParticle,
