@@ -5,6 +5,7 @@
  * A bare `:NNN` cites three 0.187.0's `WebGLPrograms.js`, where identity is decided.
  */
 import * as THREE from 'three';
+import { animatedFlowmapInjection } from './materials/animatedFlowmap';
 import { GODOT_ALPHA_HASH } from './materials/godotAlphaHash';
 import {
   alphaAntialiasingOf,
@@ -229,10 +230,17 @@ export function viewportProgramInputs<
  * chunks that sample a texture, which the patches before them match by their `#include`. The bias
  * then finds each projection's sample.
  */
-function stateInjections(state: { alphaHash?: unknown; userData?: unknown }): ProgramInjection[] {
+function stateInjections(state: {
+  alphaHash?: unknown;
+  userData?: unknown;
+  anisotropy?: number;
+  anisotropyMap?: THREE.Texture | null;
+}): ProgramInjection[] {
   const injections: ProgramInjection[] = [];
   if (state.alphaHash === true) injections.push(GODOT_ALPHA_HASH);
   if (recordsAlphaAntialiasing(state.userData)) injections.push(GODOT_ALPHA_ANTIALIASING);
+  const flowmap = animatedFlowmapInjection(state);
+  if (flowmap) injections.push(flowmap);
   const triplanar = triplanarInjection(state);
   if (triplanar) injections.push(triplanar);
   const bias = mipmapBiasInjection(state);

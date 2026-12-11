@@ -33,6 +33,7 @@ import { BLEND_LAYER_GLSL } from './lightBlend.js';
 export interface CanvasItemSurface {
   /** Raw, without the sRGB decode (`texture_storage.cpp:766`). */
   readonly normalMap: THREE.Texture;
+  readonly window?: THREE.Vector4;
   /** Raw, or null for Godot's white default (`texture_storage.cpp:773-776`). */
   readonly specularMap: THREE.Texture | null;
   /** `canvasTextureSpecular`: null while the shininess leaves specular off. */
@@ -58,6 +59,7 @@ export interface NormalMappedLightingUniforms extends Pick<
   readonly modes: THREE.IUniform;
   /** The normal map, raw, sampled where the diffuse is. */
   readonly normalMap: THREE.IUniform;
+  readonly window: THREE.IUniform;
   /** The specular map, raw, or white while the CanvasTexture names none. */
   readonly specularMap: THREE.IUniform;
   /** `canvasTextureSpecular` as a Vector4. */
@@ -76,10 +78,14 @@ const VERTEX_INJECTION = `#include <project_vertex>
 vCanvasPosition = (modelMatrix * vec4(transformed, 1.0)).xy;
 vItemAxes = vec4(normalize(modelMatrix[0].xy), normalize(modelMatrix[1].xy));`;
 
-const fragmentPreamble = (isLinearCanvas: boolean) => `uniform highp sampler2DArray uLightLayers;
+const fragmentPreamble = (
+  isLinearCanvas: boolean,
+  atlas: boolean
+) => `uniform highp sampler2DArray uLightLayers;
 uniform highp sampler2DArray uShadowTintLayers;
 uniform vec3 uLightPlaces[APART_LIGHT_COUNT];
 uniform vec3 uLightModes[APART_LIGHT_COUNT];
+${atlas ? 'uniform vec4 uSurfaceWindow;' : ''}
 uniform sampler2D uNormalMap;
 uniform sampler2D uSpecularMap;
 uniform vec4 uSpecular;
@@ -92,10 +98,11 @@ varying vec4 vItemAxes;
 // (tile_set.cpp:5622-5671, which pads every map of a CanvasTexture alike).
 vec2 surfaceUv() {
 #ifdef TILE_UV_BOUNDS
-  return clamp(vMapUv, vTileUvBounds.xy, vTileUvBounds.zw);
+  vec2 uv = clamp(vMapUv, vTileUvBounds.xy, vTileUvBounds.zw);
 #else
-  return vMapUv;
+  vec2 uv = vMapUv;
 #endif
+  return ${atlas ? 'uv * uSurfaceWindow.xy + uSurfaceWindow.zw' : 'uv'};
 }
 
 // canvas.glsl:652-665 and :706-712. Godot's decode, vec2(2, -2) - vec2(1, -1), flips y into its
@@ -171,17 +178,22 @@ if (!unshaded) {
 export function normalMappedLightingProps(
   uniforms: NormalMappedLightingUniforms,
   lightCount: number,
-  isLinearCanvas: boolean
+  isLinearCanvas: boolean,
+  atlas = false
 ): CanvasItemLightingProps {
   return {
     transparent: true,
     injection: {
-      cacheKey: canvasProgramKey(`godot-canvas-normal-light-${lightCount}`, isLinearCanvas),
+      cacheKey: canvasProgramKey(
+        `godot-canvas-normal-light-${lightCount}${atlas ? '-atlas' : ''}`,
+        isLinearCanvas
+      ),
       onBeforeCompile: (shader) => {
         shader.uniforms.uLightLayers = uniforms.lightLayers;
         shader.uniforms.uShadowTintLayers = uniforms.shadowTintLayers;
         shader.uniforms.uLightPlaces = uniforms.places;
         shader.uniforms.uLightModes = uniforms.modes;
+        if (atlas) shader.uniforms.uSurfaceWindow = uniforms.window;
         shader.uniforms.uNormalMap = uniforms.normalMap;
         shader.uniforms.uSpecularMap = uniforms.specularMap;
         shader.uniforms.uSpecular = uniforms.specular;
@@ -200,7 +212,7 @@ export function normalMappedLightingProps(
             fragment: [
               {
                 three: 'void main() {',
-                godot: `#define APART_LIGHT_COUNT ${lightCount}\n${fragmentPreamble(isLinearCanvas)}`,
+                godot: `#define APART_LIGHT_COUNT ${lightCount}\n${fragmentPreamble(isLinearCanvas, atlas)}`,
               },
               { three: '#include <colorspace_fragment>', godot: FRAGMENT_INJECTION },
             ],

@@ -31,7 +31,10 @@ function deleteOwn(rects: EditRects, path: string, rect: Rect2): void {
 }
 
 /** Publishes the drawing item's edit rect, or none for null, until it unmounts. */
-export function usePublishEditRect(rect: Rect2 | null): void {
+export function usePublishEditRect(
+  rect: Rect2 | null,
+  follow?: (publish: (next: Rect2) => void) => () => void
+): void {
   const rects = useEditRects();
   const path = useNodePath();
   const x = rect?.x;
@@ -42,10 +45,17 @@ export function usePublishEditRect(rect: Rect2 | null): void {
     if (!rects || !path || x === undefined || y === undefined || w === undefined || h === undefined) {
       return undefined;
     }
-    const published = { x, y, w, h };
+    let published = { x, y, w, h };
     rects.set(path, published);
-    return () => deleteOwn(rects, path, published);
-  }, [rects, path, x, y, w, h]);
+    const stop = follow?.((next) => {
+      published = next;
+      rects.set(path, published);
+    });
+    return () => {
+      stop?.();
+      deleteOwn(rects, path, published);
+    };
+  }, [rects, path, x, y, w, h, follow]);
 }
 
 /** Publishes the edit rect of each path in `byPath`, for a walker that draws many items. */

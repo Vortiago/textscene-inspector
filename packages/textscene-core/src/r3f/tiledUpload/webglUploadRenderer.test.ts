@@ -5,6 +5,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { TiledUploadQueue } from './TiledUploadQueue';
 import { webglUploadRenderer } from './webglUploadRenderer';
 
 const GL = {
@@ -145,4 +146,16 @@ describe('webglUploadRenderer', () => {
 
     expect(renderer.initTexture).toHaveBeenCalledWith(texture);
   });
+});
+
+it('stops old bands immediately when THREE replaces its renderer properties', async () => {
+  const { renderer, gl } = fakeThreeRenderer();
+  const queue = new TiledUploadQueue(webglUploadRenderer(renderer));
+  const raw = dataTexture(8, 6);
+  const abandoned = queue.enqueue(raw);
+  Object.assign(renderer, { properties: { get: () => ({ __webglTexture: {} }) } });
+  expect(await queue.enqueue(raw).done).toBe(false);
+  expect(queue.tick(8)).toBe(0);
+  expect(await abandoned.done).toBe(false);
+  expect(gl.texSubImage2D).not.toHaveBeenCalled();
 });

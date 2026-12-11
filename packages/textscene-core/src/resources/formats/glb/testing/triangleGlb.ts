@@ -1,10 +1,5 @@
-/**
- * A binary glTF built in memory: one triangle mesh on one node, with the file's
- * extension lists and the node's extensions left to the caller. The chunk builders
- * under it write any GLB a test needs.
- */
-
-import { GLB_BIN_CHUNK, GLB_JSON_CHUNK, GLB_MAGIC } from '../../../../godot/import/gltf';
+import { binChunk, glbOfChunks, jsonChunk } from '../../../../godot/testing/glb.mjs';
+export { binChunk, glbOfChunks, jsonChunk, type GlbChunk } from '../../../../godot/testing/glb.mjs';
 
 /** One float32 VEC3 per vertex, and one per instance for the instancing extension. */
 const TRIANGLE = [0, 0, 0, 1, 0, 0, 0, 1, 0];
@@ -69,46 +64,6 @@ function gltfJson({
     ],
     buffers: [{ byteLength: floatBytes * 2 }],
   };
-}
-
-/** A chunk body padded to four bytes with `pad`, as the GLB container requires. */
-function padded(bytes: Uint8Array, pad: number): Uint8Array {
-  const out = new Uint8Array(Math.ceil(bytes.length / 4) * 4).fill(pad);
-  out.set(bytes);
-  return out;
-}
-
-export interface GlbChunk {
-  type: number;
-  bytes: Uint8Array;
-}
-
-/** A JSON chunk holding `json`, padded with spaces as the container requires. */
-export function jsonChunk(json: object): GlbChunk {
-  return { type: GLB_JSON_CHUNK, bytes: padded(new TextEncoder().encode(JSON.stringify(json)), 0x20) };
-}
-
-/** A BIN chunk holding `bytes`, padded with zeros. */
-export function binChunk(bytes: Uint8Array): GlbChunk {
-  return { type: GLB_BIN_CHUNK, bytes: padded(bytes, 0) };
-}
-
-/** A GLB container of `chunks` in the order given, so a test can write one a valid file never has. */
-export function glbOfChunks(chunks: GlbChunk[]): ArrayBuffer {
-  const total = chunks.reduce((length, chunk) => length + 8 + chunk.bytes.length, 12);
-  const glb = new ArrayBuffer(total);
-  const view = new DataView(glb);
-  view.setUint32(0, GLB_MAGIC, true);
-  view.setUint32(4, 2, true);
-  view.setUint32(8, total, true);
-  let offset = 12;
-  for (const { type, bytes } of chunks) {
-    view.setUint32(offset, bytes.length, true);
-    view.setUint32(offset + 4, type, true);
-    new Uint8Array(glb, offset + 8, bytes.length).set(bytes);
-    offset += 8 + bytes.length;
-  }
-  return glb;
 }
 
 export function triangleGlb(options: TriangleGlb = {}): ArrayBuffer {

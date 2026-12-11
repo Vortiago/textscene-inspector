@@ -321,3 +321,28 @@ describe('useTexture2DRid with a ViewportTexture', () => {
     expect(result.current.namesTexture).toBe(true);
   });
 });
+
+it('updates a static atlas cell when its existing viewport target resizes', () => {
+  const target = createCanvasTarget(32, 32, 'resized atlas', canvasColorSpaceOf(false));
+  let entry = viewportEntry(target.texture, { x: 32, y: 32 });
+  const fake = createFakeResourceLoader();
+  function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <ResourceLoaderProvider loader={fake.loader}>
+        <ViewportTextureProvider>
+          <ViewportTexturePublisher path="Root/SubViewport" entry={entry} />
+          <NodePathProvider path="Root/Consumer">{children}</NodePathProvider>
+        </ViewportTextureProvider>
+      </ResourceLoaderProvider>
+    );
+  }
+  const ref = referenceIn('SubResource("AtlasTexture_1")', [], RESOURCES);
+  const hook = renderHook(() => useTexture2D(ref), { wrapper: Wrapper });
+  expect(hook.result.current.atlasCell?.sheetSize.width).toBe(32);
+  target.setSize(64, 32);
+  entry = viewportEntry(target.texture, { x: 64, y: 32 });
+  hook.rerender();
+  expect(hook.result.current.atlasCell?.sheetSize.width).toBe(64);
+  hook.unmount();
+  target.dispose();
+});

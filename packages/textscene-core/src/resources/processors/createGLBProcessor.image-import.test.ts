@@ -4,6 +4,8 @@
  * embedded image imports as the file Godot extracts it to. happy-dom decodes no image, so the
  * texture decode is faked.
  */
+import { resolve } from 'node:path';
+import { fileBytes } from '@textscene/dev-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { FileEventBus } from '../FileEventBus';
@@ -76,18 +78,18 @@ function texturedGltf(image: { uri: string; name?: string }): ArrayBuffer {
 const textureSidecar = (mode: number, params = ''): string =>
   `[remap]\n\nimporter="texture"\n\n[params]\n\ncompress/mode=${mode}\n${params}`;
 
-function harness(files: Record<string, ArrayBuffer | string>) {
+function harness(files: Record<string, ArrayBuffer | string>, path = GLTF_PATH) {
   const loadResource = vi.fn(async (path: string) => files[path] ?? null);
   const fileEventBus = new FileEventBus({ loadResource });
   const eventBus = new ResourceEventBus();
   const dependencies = new DependencyGraph();
   const processor = createGLBProcessor(fileEventBus, eventBus, dependencies);
   const load = (): Promise<THREE.Object3D> => {
-    const loaded = eventBus.once<THREE.Object3D>('glb', 'loaded', GLTF_PATH, 5000);
-    processor.request(GLTF_PATH);
+    const loaded = eventBus.once<THREE.Object3D>('glb', 'loaded', path, 5000);
+    processor.request(path);
     return loaded;
   };
-  return { load, dependencies, loadResource };
+  return { load, dependencies, loadResource, processor };
 }
 
 /** The colour spaces of the base colour and emissive maps of the asset's one material. */
@@ -100,7 +102,54 @@ function colourMapSpaces(root: THREE.Object3D): THREE.ColorSpace[] {
   return spaces;
 }
 
+afterEach(() => {
+  decoded.image = null;
+});
+
 describe('createGLBProcessor: the import format of a glTF image', () => {
+  it('reads one source as diffuse colour and raw data on both materials', async () => {
+    const doc = JSON.parse(new TextDecoder().decode(texturedGltf({ uri: pngDataUri(png(6)) })));
+    const ext = 'KHR_materials_pbrSpecularGlossiness';
+    doc.extensionsUsed = [ext];
+    doc.materials = [
+      {
+        extensions: { [ext]: { diffuseTexture: { index: 0 } } },
+        normalTexture: { index: 0 },
+        occlusionTexture: { index: 0 },
+      },
+      { pbrMetallicRoughness: { metallicRoughnessTexture: { index: 0 } } },
+    ];
+    doc.meshes.push({ primitives: [{ attributes: { POSITION: 0 }, material: 1 }] });
+    doc.nodes.push({ mesh: 1 });
+    doc.scenes[0].nodes.push(1);
+    const root = await harness({
+      [GLTF_PATH]: new TextEncoder().encode(JSON.stringify(doc)).buffer as ArrayBuffer,
+    }).load();
+    const materials: THREE.MeshStandardMaterial[] = [];
+    forEachSurfaceMaterial(root, (material) => materials.push(material as THREE.MeshStandardMaterial));
+    expect(materials[0]!.map!.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(
+      [materials[0]!.normalMap, materials[0]!.aoMap, materials[1]!.roughnessMap].map((map) => map!.colorSpace)
+    ).toEqual([THREE.NoColorSpace, THREE.NoColorSpace, THREE.NoColorSpace]);
+  });
+
+  it('frees the converted albedo and shared rough-metal texture once when the GLB leaves the cache', async () => {
+    const path = 'res://props/sphere.glb';
+    const file = fileBytes(
+      resolve(import.meta.dirname, '../../../../../scenes/fixtures/meshes/specular-glossiness.glb')
+    );
+    decoded.image = { data: Uint8Array.of(128, 64, 32, 128), width: 1, height: 1 };
+    const { load, processor } = harness({ [path]: file }, path);
+    const mesh = (await load()).getObjectByProperty('isMesh', true) as THREE.Mesh;
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    expect(material.roughnessMap).toBe(material.metalnessMap);
+    const albedo = vi.spyOn(material.map!, 'dispose');
+    const roughMetal = vi.spyOn(material.roughnessMap!, 'dispose');
+    processor.clearCache(path);
+    expect(albedo).toHaveBeenCalledTimes(1);
+    expect(roughMetal).toHaveBeenCalledTimes(1);
+  });
+
   it('reads an embedded greyscale image raw when its extracted file has no sidecar', async () => {
     const gltf = texturedGltf({ name: 'albedo', uri: pngDataUri(png(0)) });
     const root = await harness({ [GLTF_PATH]: gltf }).load();
@@ -157,10 +206,6 @@ describe('createGLBProcessor: the import format of a glTF image', () => {
 });
 
 describe('createGLBProcessor: the texels of a glTF image', () => {
-  afterEach(() => {
-    decoded.image = null;
-  });
-
   /** An embedded RGBA PNG whose two texels decode to `texels`. */
   async function loadTexels(
     texels: number[][],

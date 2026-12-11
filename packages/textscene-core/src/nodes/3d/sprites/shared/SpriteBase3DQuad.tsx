@@ -1,4 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { useByValue } from '../../../../r3f/hooks/useByValue';
+import { sameData } from '../../../../utils/sameData';
 import { visualLayersUserData } from '../../../../r3f/visualLayers';
 import * as THREE from 'three';
 import { useGodotLinearColor } from '../../../../r3f/godotColor';
@@ -76,6 +78,23 @@ export function SpriteBase3DQuad({
 
   const { override, shadow } = useInstanceDraw();
 
+  const redraw = useByValue(
+    [
+      frameProps.region_enabled,
+      frameProps.region_rect,
+      frameProps.hframes,
+      frameProps.vframes,
+      frameProps.frame,
+      frameProps.frame_coords,
+      properties.centered,
+      properties.offset,
+      properties.flip_h,
+      properties.flip_v,
+      properties.pixel_size,
+      properties.axis,
+    ],
+    sameData
+  );
   // ViewportTexture needs the decoding view for the source_color sampler, sprite_3d.cpp:306.
   const {
     texture: sourceTexture,
@@ -83,7 +102,7 @@ export function SpriteBase3DQuad({
     missing: textureMissing,
     referenceMissing,
     atlasCell,
-  } = useTexture2D(textureReference, 'decoding');
+  } = useTexture2D(textureReference, 'decoding', redraw);
   const texturePending = textureReference !== null && !sourceTexture && !textureMissing;
 
   // A margin is outside the drawn quad, atlas_texture.cpp:193-219.
