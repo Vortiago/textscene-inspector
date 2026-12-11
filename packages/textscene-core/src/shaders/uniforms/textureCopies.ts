@@ -1,4 +1,4 @@
-import { Texture, TextureSource } from 'three';
+import { Texture, TextureSource, type ColorSpace } from 'three';
 import {
   hasChangingBacking,
   SAMPLE_BACKING,
@@ -159,7 +159,7 @@ function samplerConfiguredBy(configure: (copy: Texture) => void, source: Texture
   configure(scratch);
   const { magFilter, minFilter, generateMipmaps, anisotropy } = scratch;
   return {
-    colorSpace: scratch.colorSpace,
+    colorSpace: scratch.colorSpace as ColorSpace,
     wrap: scratch.wrapS,
     filter: { magFilter, minFilter, generateMipmaps, anisotropy },
   };
