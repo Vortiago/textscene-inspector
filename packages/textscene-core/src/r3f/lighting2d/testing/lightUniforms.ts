@@ -24,6 +24,7 @@ export function normalMappedUniforms(): NormalMappedLightingUniforms {
     shadowTintLayers: { value: new THREE.DataArrayTexture() },
     places: { value: [new THREE.Vector3()] },
     modes: { value: [new THREE.Vector3()] },
+    window: { value: null },
     normalMap: { value: new THREE.Texture() },
     specularMap: { value: new THREE.Texture() },
     specular: { value: new THREE.Vector4(1, 1, 1, 1) },

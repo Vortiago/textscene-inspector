@@ -4,7 +4,7 @@
  * nothing draws it.
  */
 
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import type * as THREE from 'three';
 import {
   ownedTextureView,
@@ -14,11 +14,14 @@ import {
   type ViewSampler,
 } from '../resources/textures/textureView';
 import { useByValue } from './hooks/useByValue';
+import { AnimatedTextureProxy } from '../resources/textures/animatedtexture/proxy';
 import { useTiledUpload } from './tiledUpload/useTiledUpload';
 import { useDisposeOnRelease } from './useDisposeOnRelease';
 import { isLiveTarget } from './liveTargets';
 import { useUvWindow } from './useUvWindow';
-import type { UvWindow } from './uvWindow';
+import { FULL_UV_WINDOW, type UvWindow } from './uvWindow';
+import type { Rect2 } from '../godot/math/rect2';
+import type { Vector2 } from '../godot/math/vector';
 
 /**
  * `source` as `sampler` samples it: the source itself when it already does, else one clone. Null
@@ -66,9 +69,46 @@ export function useWindowedTextureView(
   return view;
 }
 
-const sharedView: MakeView = (source, sampler) => (sampler ? textureView(source, sampler) : source);
+/** Keeps a draw command's source pixels fixed as the backing image changes dimensions. */
+export function useDrawnPixelWindow(
+  view: THREE.Texture | null,
+  size: Vector2 | null | undefined,
+  window?: UvWindow | null
+): void {
+  const { repeat, offset } =
+    window ?? (view instanceof AnimatedTextureProxy ? view.request?.window : undefined) ?? FULL_UV_WINDOW;
+  const rect =
+    view instanceof AnimatedTextureProxy && size?.x && size.y
+      ? {
+          x: offset.x * size.x,
+          y: (1 - offset.y - repeat.y) * size.y,
+          w: repeat.x * size.x,
+          h: repeat.y * size.y,
+        }
+      : undefined;
+  useAnimatedPixelRect(view, rect);
+}
 
-const ownedView: MakeView = (source, sampler) => (sampler ? ownedTextureView(source, sampler) : null);
+/** Applies a recorded source rectangle whenever the sampler's backing image changes. */
+export function useAnimatedPixelRect(view: THREE.Texture | null, rect: Rect2 | undefined): void {
+  const { x, y, w, h } = rect ?? {};
+  useLayoutEffect(() => {
+    if (
+      !(view instanceof AnimatedTextureProxy) ||
+      x === undefined ||
+      y === undefined ||
+      w === undefined ||
+      h === undefined
+    )
+      return undefined;
+    view.setPixelRect({ x, y, w, h });
+    return () => view.setPixelRect(undefined);
+  }, [view, x, y, w, h]);
+}
+
+const sharedView: MakeView = (source, sampler) => (sampler ? textureView(source, sampler, true) : source);
+
+const ownedView: MakeView = (source, sampler) => (sampler ? ownedTextureView(source, sampler, true) : null);
 
 function useView(
   source: THREE.Texture | null | undefined,
@@ -85,6 +125,7 @@ function useView(
  * previous view keeps drawing while a large new one uploads.
  */
 function useDrawnView(view: THREE.Texture | null): THREE.Texture | null {
+  useLayoutEffect(() => (view instanceof AnimatedTextureProxy ? view.hold() : undefined), [view]);
   const drawn = useTiledUpload(view);
   useDisposeOnRelease(viewToRelease(view));
   // One hold per object: the drawn texture is the view itself except while a new one uploads.

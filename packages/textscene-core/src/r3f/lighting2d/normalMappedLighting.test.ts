@@ -22,9 +22,9 @@ void main() {
 }
 `;
 
-function compile(lightCount: number, isLinearCanvas = false) {
+function compile(lightCount: number, isLinearCanvas = false, atlas = false) {
   const shared = normalMappedUniforms();
-  const props = normalMappedLightingProps(shared, lightCount, isLinearCanvas);
+  const props = normalMappedLightingProps(shared, lightCount, isLinearCanvas, atlas);
   const shader = {
     vertexShader: STOCK_VERTEX,
     fragmentShader: STOCK_FRAGMENT,
@@ -35,6 +35,15 @@ function compile(lightCount: number, isLinearCanvas = false) {
 }
 
 describe('normalMappedLightingProps', () => {
+  it('uses the normal and specular sheet window only for an atlas draw', () => {
+    const wrapped = compile(1, false, true);
+    const plain = compile(1);
+    expect(wrapped.props.injection.cacheKey).not.toBe(plain.props.injection.cacheKey);
+    expect(wrapped.shader.uniforms.uSurfaceWindow).toBe(wrapped.shared.window);
+    expect(wrapped.shader.fragmentShader).toContain('uv * uSurfaceWindow.xy + uSurfaceWindow.zw');
+    expect(plain.shader.fragmentShader).not.toContain('uSurfaceWindow');
+  });
+
   it('defines the linear canvas at compile time, with a program key of its own', () => {
     const linear = compile(2, true);
     expect(linear.shader.fragmentShader).toContain('#define LINEAR_CANVAS\n');

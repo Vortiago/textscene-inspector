@@ -15,8 +15,8 @@ import { releaseView, textureView } from '../textures/textureView';
 import { fillLiveCopy, isLiveTarget } from '../../r3f/liveTargets';
 import { bakeSkyLayers, disposeSkyLayers, type SkyLayers } from './skyLayers';
 import { isDebanded } from './debanding';
-import { godotTextureFilterState } from '../textures/godotTextureFilter';
-import { TextureFilter } from '../../godot/rendering/materials/textureFilter';
+import { panoramaSampler } from './animatedPanorama';
+import { AnimatedTextureProxy } from '../textures/animatedtexture/proxy';
 import { SkyBackground } from '../../r3f/sky/skyBackground';
 
 export type { SkyLight } from './skyUniforms';
@@ -44,6 +44,7 @@ export interface SkyEnvironment {
    * the sky paints the background.
    */
   redrawBackground?: () => void;
+  refreshRadiance?: () => SkyLayers | null;
   /** Frees the background, the panorama it samples, and the layers. */
   dispose: () => void;
 }
@@ -71,11 +72,11 @@ function skyPanoramaTexture(
   panorama?: THREE.Texture | null
 ): THREE.Texture | null {
   if (!panorama || sky.material.kind !== 'panorama') return null;
-  const view = textureView(panorama, {
-    colorSpace: panorama.colorSpace as THREE.ColorSpace,
-    wrap: THREE.RepeatWrapping,
-    filter: godotTextureFilterState(sky.material.filter ? TextureFilter.LINEAR : TextureFilter.NEAREST),
-  });
+  if (panorama instanceof AnimatedTextureProxy) return panorama;
+  const view = textureView(
+    panorama,
+    panoramaSampler(panorama.colorSpace as THREE.ColorSpace, sky.material.filter)
+  );
   fillLiveCopy(panorama, view, gl);
   return view;
 }
@@ -90,6 +91,9 @@ export function buildSkyEnvironment(
   { sky, lights, panorama, asBackground, energy }: SkyEnvironmentInput
 ): SkyEnvironment | null {
   const panoramaView = skyPanoramaTexture(gl, sky, panorama);
+  const moving = panoramaView instanceof AnimatedTextureProxy;
+  if (moving && !panoramaView.hasBacking) return null;
+  const ownedPanorama = moving ? null : panoramaView;
   const uniforms = skyUniforms(sky.material, lights, panoramaView);
   let background: SkyBackground | null = null;
   let layers: SkyLayers;
@@ -100,12 +104,12 @@ export function buildSkyEnvironment(
   } catch (error) {
     warn('[Sky] could not render the sky environment', error);
     background?.dispose();
-    releaseView(panoramaView);
+    releaseView(ownedPanorama);
     return null;
   }
 
   // After the bake only the background samples the panorama.
-  if (!background) releaseView(panoramaView);
+  if (!background) releaseView(ownedPanorama);
   const redrawBackground =
     background && panorama && panoramaView && isLiveTarget(panorama)
       ? () => fillLiveCopy(panorama, panoramaView, gl)
@@ -113,11 +117,24 @@ export function buildSkyEnvironment(
   return {
     background,
     layers,
+    refreshRadiance: moving
+      ? () => {
+          try {
+            const next = bakeRadiance(gl, sky, uniforms, energy);
+            disposeSkyLayers(layers);
+            layers = next;
+            return next;
+          } catch (error) {
+            warn('[Sky] could not refresh the sky radiance', error);
+            return null;
+          }
+        }
+      : undefined,
     redrawBackground,
     dispose: () => {
       if (background) {
         background.dispose();
-        releaseView(panoramaView);
+        releaseView(ownedPanorama);
       }
       disposeSkyLayers(layers);
     },
@@ -139,12 +156,18 @@ function bakeRadiance(gl: THREE.WebGLRenderer, sky: Sky, uniforms: SkyUniforms, 
   skyScene.add(new THREE.Mesh(geometry, material));
   const bake = cappedBake(sky);
   const radianceTarget = new THREE.WebGLCubeRenderTarget(bake.radianceSize, { type: THREE.HalfFloatType });
+  const target = gl.getRenderTarget();
+  const face = gl.getActiveCubeFace();
+  const mip = gl.getActiveMipmapLevel();
+  const xrEnabled = gl.xr.enabled;
   try {
     // The cube camera sits at the origin inside the unit box, so each face
     // samples the same directions Godot's `EYEDIR` covers.
     new THREE.CubeCamera(0.1, 10, radianceTarget).update(gl, skyScene);
     return bakeSkyLayers(gl, radianceTarget.texture, bake, radianceDebanding(sky, energy));
   } finally {
+    gl.xr.enabled = xrEnabled;
+    gl.setRenderTarget(target, face, mip);
     // The cube serves the layers once, so it and its sky mesh are freed here.
     radianceTarget.dispose();
     geometry.dispose();

@@ -4,6 +4,7 @@
  * Texture2D slot is resolved.
  */
 
+import { texture2DPlaceholder } from '../resources/textures/texture2DPlaceholder';
 import { useMemo, useState } from 'react';
 import { useDisposeOnRelease } from './useDisposeOnRelease';
 import * as THREE from 'three';
@@ -15,6 +16,7 @@ import {
 } from '../resources/tileset/tileGeometry';
 import type { DrawableCell } from '../resources/tileset/drawableCell';
 import type { AtlasSourceModel, TileGrid } from '../resources/tileset/types';
+import { useDrawnPixelWindow } from './useTextureView';
 import { useCanvas2DTexture } from './canvas2DTextureDecode';
 import type { CanvasItemTextureSampler } from './canvasItemTextureSampler';
 import { WHITE_MODULATE, type VertexColorTint } from './canvasItemModulate';
@@ -50,13 +52,16 @@ export function TileSourceMesh({
   tint,
   sampler: layerSampler,
 }: TileSourceMeshProps) {
-  const texResult = useCanvasItemTextureSampledBy(layerSampler, source.texture);
+  const texResult = useCanvasItemTextureSampledBy(layerSampler, source.texture, source);
   const standIn = usePaddedAtlasStandIn(texResult, source);
-  const isStandIn = standIn !== null;
+  const isStandIn = standIn !== null && (!texResult.animated || standIn === texture2DPlaceholder());
   const tex = useCanvas2DTexture(standIn ?? texResult.texture, texResult.sampler);
   const image = tex?.image as { width?: number; height?: number } | undefined;
-  const texW = image?.width;
-  const texH = image?.height;
+  const texW =
+    (!source.usesTexturePadding && texResult.animated ? texResult.size?.width : undefined) ?? image?.width;
+  const texH =
+    (!source.usesTexturePadding && texResult.animated ? texResult.size?.height : undefined) ?? image?.height;
+  useDrawnPixelWindow(tex, !source.usesTexturePadding && texW && texH ? { x: texW, y: texH } : undefined);
 
   const { canvasTexture } = texResult;
   const hasNormalMap = Boolean(canvasTexture?.slot.normalTexture);
@@ -111,6 +116,7 @@ export function TileSourceMesh({
       </mesh>
       {hasNormalMap && canvasTexture && (
         <CanvasItemSurfaceSource
+          diffuse={tex}
           slot={canvasTexture.slot}
           sampler={canvasTexture.sampler}
           onSurface={setSurface}

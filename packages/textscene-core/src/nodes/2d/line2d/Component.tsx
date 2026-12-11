@@ -5,6 +5,8 @@
  */
 
 import { useMemo } from 'react';
+import { useByValue } from '../../../r3f/hooks/useByValue';
+import { sameData } from '../../../utils/sameData';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { useNodeReference, useNodeResource } from '../../../resources/reading';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
@@ -28,7 +30,24 @@ export function Line2D({ node, children }: NodeComponentProps) {
   const widthCurve = useNodeResource(props.widthCurve, CURVE).value;
   const gradient = useNodeResource(props.gradient, GRADIENT).value;
   const scope = useSceneResources();
-  const texture = useCanvasMeshTexture(props, { reference: useNodeReference(props.texture, scope) });
+  const redraw = useByValue(
+    [
+      props.points,
+      props.width,
+      props.closed,
+      props.jointMode,
+      props.sharpLimit,
+      props.roundPrecision,
+      props.beginCapMode,
+      props.endCapMode,
+      props.textureMode,
+      props.defaultColor,
+      widthCurve,
+      gradient,
+    ],
+    sameData
+  );
+  const texture = useCanvasMeshTexture(props, { reference: useNodeReference(props.texture, scope), redraw });
   const hasTexture = texture.state === 'ready';
   // `Size2::aspect` of the texture, and 1 without one (`line_builder.h:51`).
   const tileAspect = texture.size ? storedReal(texture.size.width / texture.size.height) : 1;

@@ -11,6 +11,8 @@ import type { ScopedReference } from '../../resources/reading';
 import type { ImageSize } from '../../resources/formats/image/imagePixels';
 import { useCanvasItemTexture, type CanvasItemTexture } from '../canvasItemTexture';
 import { useWindowedCanvas2DTexture } from '../canvas2DTextureDecode';
+import { useAnimatedPixelRect } from '../useTextureView';
+import { frameRectPx, type SpriteFrameProps } from '../spriteFrame';
 import type { UvWindow } from '../uvWindow';
 import { textureState, type CanvasMeshTextureState } from './canvasMeshTextureState';
 
@@ -24,6 +26,10 @@ export interface LoadedCanvasMeshTexture {
 export interface CanvasMeshTextureSlot {
   /** The texture the item draws. Null is an item with no texture. */
   reference: ScopedReference | null;
+  /** Pixel rectangle selected by the sprite's frame and region. */
+  spriteFrame?: SpriteFrameProps;
+  /** Changing this draw input recaptures an animated image's dimensions. */
+  redraw?: unknown;
   /** The window of the texture to show, for a sprite frame. Absent shows the whole texture. Keep it stable. */
   windowOf?: (loaded: LoadedCanvasMeshTexture) => UvWindow;
 }
@@ -46,7 +52,7 @@ export interface CanvasMeshTexture {
 /** @canonical The texture of a Node2D canvas mesh drawer, with its load state */
 export function useCanvasMeshTexture(
   props: Pick<Node2DProperties, 'texture_filter' | 'texture_repeat'>,
-  { reference, windowOf }: CanvasMeshTextureSlot
+  { reference, windowOf, spriteFrame, redraw }: CanvasMeshTextureSlot
 ): CanvasMeshTexture {
   const {
     texture: source,
@@ -57,12 +63,14 @@ export function useCanvasMeshTexture(
     hasNoImage,
     sampler,
     canvasTexture,
-  } = useCanvasItemTexture(props, reference);
+  } = useCanvasItemTexture(props, reference, redraw);
   const window = useMemo(
     () => windowOf?.({ source, size, hasNoImage: hasNoImage ?? false }) ?? null,
     [windowOf, source, size, hasNoImage]
   );
   const view = useWindowedCanvas2DTexture(source, sampler, window);
+  const pixelRect = useMemo(() => spriteFrame && size && frameRectPx(size, spriteFrame), [size, spriteFrame]);
+  useAnimatedPixelRect(view, pixelRect);
   const state = textureState({
     missing,
     isCyclic,

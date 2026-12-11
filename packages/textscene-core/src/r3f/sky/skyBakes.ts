@@ -7,6 +7,7 @@
  */
 
 import type * as THREE from 'three';
+import { AnimatedTextureProxy } from '../../resources/textures/animatedtexture/proxy';
 import { buildSkyEnvironment, type SkyEnvironmentInput, type SkyLight } from '../../resources/sky/build';
 import type { Sky } from '../../resources/sky/types';
 import { roughnessLayersOf } from '../../resources/sky/skyLayers';
@@ -29,6 +30,7 @@ interface BakedSky {
   radiance: SkyRadiance;
   /** Draws the background again from a live panorama, absent for any other. */
   redrawBackground?: () => void;
+  refreshRadiance?: () => boolean;
   /** Frees the background and the radiance layers. */
   dispose: () => void;
 }
@@ -119,6 +121,7 @@ export class SkyBakes {
    * panorama no pass draws.
    */
   private backgroundDraws: number | null;
+  private readonly stopWatching?: () => void;
 
   constructor(
     private readonly gl: THREE.WebGLRenderer,
@@ -129,6 +132,13 @@ export class SkyBakes {
     const exposureScalesLights =
       materialReadsLights(sky.material) && lights.some((light) => light.energy !== 0);
     this.holdsExposure = exposureScalesLights || isDebanded(sky.material);
+    if (panorama instanceof AnimatedTextureProxy)
+      this.stopWatching = panorama.onDraw(() => {
+        if (!panorama.hasBacking) return;
+        for (const baked of this.bakes.values()) {
+          if (baked?.refreshRadiance?.()) this.bakeCount++;
+        }
+      });
     this.backgroundDraws = panorama && isLiveTarget(panorama) ? liveTargetDrawCount(panorama) : null;
   }
 
@@ -177,6 +187,7 @@ export class SkyBakes {
   }
 
   dispose(): void {
+    this.stopWatching?.();
     for (const baked of this.bakes.values()) free(baked);
     this.onDispose();
   }
@@ -223,7 +234,17 @@ function bakeSky(gl: THREE.WebGLRenderer, input: SkyBakeInput, exposure: number)
   if (!built) return null;
   const radiance = new SkyRadiance(gl, built.layers, rotation);
   const { background, redrawBackground, dispose } = built;
-  return { background, radiance, redrawBackground, dispose };
+  const baked: BakedSky = { background, radiance, redrawBackground, dispose };
+  const refresh = built.refreshRadiance;
+  if (refresh)
+    baked.refreshRadiance = () => {
+      const layers = refresh();
+      if (!layers) return false;
+      baked.radiance.hide();
+      baked.radiance = new SkyRadiance(gl, layers, rotation);
+      return true;
+    };
+  return baked;
 }
 
 function exposed(lights: readonly SkyLight[], exposure: number): SkyLight[] {

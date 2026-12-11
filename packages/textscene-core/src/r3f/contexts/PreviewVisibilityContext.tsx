@@ -30,9 +30,13 @@ export function PreviewVisibilityProvider({
   );
 }
 
+export function usePreviewVisible(): boolean {
+  return useContext(PreviewVisibilityContext);
+}
+
 /** A hidden preview draws while its scene loads or owes a capture: each advances only in a frame. */
 export function usePreviewFrameloop(): 'always' | 'never' {
-  const isVisible = useContext(PreviewVisibilityContext);
+  const isVisible = usePreviewVisible();
   const work = useViewWork();
   const view = useViewStatusStore();
   // A visible preview subscribes to nothing: its canvas would re-render on every count change
