@@ -54,7 +54,7 @@ metadata/label =
     expect(scene.nodes[0]?.rawProperties).toEqual({ 'metadata/label': '"caption"' });
   });
 
-  it('ends the preceding node body at an empty assignment and recovers a later heading', () => {
+  it('keeps later properties and headings in the lenient preview after an empty assignment', () => {
     const content = `[gd_scene format=3]
 [node name="Root" type="Node"]
 metadata/label =
@@ -63,9 +63,48 @@ metadata/last = false
 [node name="Child" type="Node" parent="."]
 metadata/child = true`;
     const { scene } = parser.parse(content, simpleCreator);
-    expect(scene.nodes[0]?.rawProperties).toEqual({ 'metadata/label': '"caption"' });
+    expect(scene.nodes[0]?.rawProperties).toEqual({
+      'metadata/label': '"caption"',
+      'metadata/last': 'false',
+    });
     expect(scene.nodes[0]?.children[0]?.rawProperties).toEqual({ 'metadata/child': 'true' });
     expect(scene.headingStop).toBeUndefined();
+  });
+
+  it('still checks the file body between an empty assignment and the next declared heading', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+"" = 32
+metadata/after = }
+[node name="Child" type="Node" parent="."]`;
+    const onError = vi.fn();
+    const { scene } = parser.parse(content, simpleCreator, { onError });
+    expect(scene.headingStop).toMatchObject({ line: 4 });
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ line: 4, code: 'INVALID_PROPERTY_FORMAT' })
+    );
+    expect(scene.nodes[0]?.children[0]?.name).toBe('Child');
+  });
+
+  it('reports the actual token line of a refusal in a multiline empty assignment', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+"" = [1,
+MissingValue()]`;
+    const onError = vi.fn();
+    const { scene } = parser.parse(content, simpleCreator, { onError });
+    expect(scene.headingStop).toMatchObject({ line: 4 });
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ line: 4, column: 1 }));
+  });
+
+  it('records a resource read before a later refusal in an empty assignment', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+"" = [ExtResource("missing"),
+MissingValue()]`;
+    const { scene } = parser.parse(content, simpleCreator);
+    expect(scene.fileValues?.[0]?.text).toContain('ExtResource("missing")');
+    expect(scene.headingStop).toMatchObject({ line: 4 });
   });
 
   it('resumes at a heading after an empty quoted key', () => {
