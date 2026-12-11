@@ -287,7 +287,11 @@ export async function completionsAt(
   if (atOrBefore(position, key.end)) {
     // Completion edits in VS Code and LSP are single-line.
     if (key.start.line !== key.end.line) return [];
-    return replacing(keyItems(location.section), position, key.start.character);
+    const items = keyItems(location.section);
+    if (line.slice(key.start.character, key.end.character).includes('"')) {
+      return items.map((item) => ({ ...item, insertText: stringLiteral(item.label), replaces: key }));
+    }
+    return replacing(items, position, key.start.character);
   }
   return valueItems(document, location, line.slice(0, position.character), position, context);
 }

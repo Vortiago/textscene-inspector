@@ -3,6 +3,7 @@ import { Tokens } from './tokens.js';
 
 type QuotedAssignment =
   | { key: string; keyEnd: number; afterEquals: number; godotLine: number }
+  | { headingAt: number; godotLine: number }
   | { error: string; offset: number; godotLine: number }
   | { stoppedAt: number };
 
@@ -31,7 +32,7 @@ export function readQuotedAssignment(text: string, at: number, godotLine: number
       continue;
     }
     if (c === '=') return { key, keyEnd, afterEquals: at + 1, godotLine };
-    if (c === '[' && key === '') return { stoppedAt: at };
+    if (c === '[' && key === '') return { headingAt: at, godotLine };
     if (c === '\n') godotLine++;
     if (!isTokenGap(c.charCodeAt(0))) {
       key += c;

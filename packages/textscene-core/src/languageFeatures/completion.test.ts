@@ -43,12 +43,16 @@ describe('completionsAt', () => {
     expect(labels).not.toContain('skeleton');
   });
 
-  it('offers property names in a quoted key with a delimiter on another line', async () => {
+  it('replaces a quoted key with its quotes even when its delimiter is on another line', async () => {
     const document = new LanguageDocument(`[gd_scene format=3]
 [node name="Root" type="Node3D"]
-"visible"
+"visibl"
 = false`);
-    expect(await labelsAt(document, 3, 2)).toContain('rotation_edit_mode');
+    const items = await completionsAt(document, { line: 2, character: 7 });
+    expect(items.find((item) => item.label === 'visible')).toMatchObject({
+      insertText: '"visible"',
+      replaces: { start: { line: 2, character: 0 }, end: { line: 2, character: 8 } },
+    });
   });
 
   it('avoids single-line completion edits inside a multiline quoted key', async () => {

@@ -49,8 +49,8 @@ import {
   SECTION_READING,
   type TagField,
 } from '../godot/variant/tagReader.js';
-import { firstTokenRefusal, readVariant, strToVar, variantEnd } from '../godot/variant/strToVar.js';
-import { EXPECTED_TAG_OPEN, VALUE_AT_END } from '../godot/variant/tokens.js';
+import { firstTokenRefusal, readVariant, strToVar } from '../godot/variant/strToVar.js';
+import { EXPECTED_TAG_OPEN, Tokens, VALUE_AT_END } from '../godot/variant/tokens.js';
 import { VARIANT_TYPE } from '../godot/variant/variantType.js';
 import { parseExternalResource, parseInternalResource } from './resourceParsers.js';
 import {
@@ -289,35 +289,56 @@ export class TscnParserCore {
       return { line: end.line + 1, column: end.column };
     };
 
-    const storePending = () => {
-      if (pendingMultiline && currentHeading) {
-        // The one join per value: O(total length), not one per appended line.
-        const joined = pendingMultiline.lines.join('\n');
-        // A complete value ends where its key's line would trim it, so a value reads the same on either line.
-        let value = isIncompleteState(pendingMultiline.scanState) ? joined : trimEndSpace(joined);
-        if (pendingMultiline.valueStart.line > pendingMultiline.startLine && value.startsWith('"')) {
-          // A quoted token still supplies the awaited value when it is followed by an `=`.
-          const end = variantEnd(value, SECTION_READING);
-          if (end !== null) value = value.slice(0, end);
-        }
-        const resolved = resolveDeprecatedProperty(currentOwnerType(), pendingMultiline.key, value);
-        currentProperties[resolved.key] = resolved.value;
-        addBodyValue(value, pendingMultiline.godotStartLine, pendingMultiline.skippedNewlines);
-        observer?.onProperty?.({
-          section: currentSection,
-          ownerType: currentOwnerType(),
-          key: pendingMultiline.key,
-          value,
-          line: pendingMultiline.startLine,
-          column: pendingMultiline.startColumn,
-          keyEnd: keyEndAt(pendingMultiline.keyEnd, pendingMultiline.startLine),
-          valueStart: pendingMultiline.valueStart,
-          endLine: pendingMultiline.endLine,
-          isMultiline: pendingMultiline.endLine > pendingMultiline.startLine,
-          stored: resolved,
-        });
+    const finishEmptyAssignment = (
+      value: string,
+      godotLine: number,
+      at: { line: number; column: number },
+      valueNewlines?: readonly number[]
+    ) => {
+      if (!headings.isStopped()) {
+        const read = readVariant(value, SECTION_READING);
+        if ('error' in read) {
+          headings.refuse({ error: read.error, code: GodotError.ParseError, line: godotLine });
+          observer?.onError?.({
+            message: read.error,
+            line: at.line,
+            column: at.column + 1,
+            code: 'INVALID_PROPERTY_FORMAT',
+          });
+        } else addBodyValue(value, godotLine, valueNewlines);
       }
+      // An empty assignment ends this node's body (resource_format_text.cpp:289–316).
+      if (currentSection === 'node') finalizeSection();
+    };
+
+    const storePending = () => {
+      const pending = pendingMultiline;
       pendingMultiline = null;
+      if (!pending || !currentHeading) return;
+      // The one join per value: O(total length), not one per appended line.
+      const joined = pending.lines.join('\n');
+      // A complete value ends where its key's line would trim it, so a value reads the same on either line.
+      const value = isIncompleteState(pending.scanState) ? joined : trimEndSpace(joined);
+      if (pending.key === '') {
+        finishEmptyAssignment(value, pending.godotStartLine, pending.valueStart, pending.skippedNewlines);
+        return;
+      }
+      const resolved = resolveDeprecatedProperty(currentOwnerType(), pending.key, value);
+      currentProperties[resolved.key] = resolved.value;
+      addBodyValue(value, pending.godotStartLine, pending.skippedNewlines);
+      observer?.onProperty?.({
+        section: currentSection,
+        ownerType: currentOwnerType(),
+        key: pending.key,
+        value,
+        line: pending.startLine,
+        column: pending.startColumn,
+        keyEnd: keyEndAt(pending.keyEnd, pending.startLine),
+        valueStart: pending.valueStart,
+        endLine: pending.endLine,
+        isMultiline: pending.endLine > pending.startLine,
+        stored: resolved,
+      });
     };
 
     const addFieldValues = (
@@ -460,9 +481,32 @@ export class TscnParserCore {
 
     let i = 0;
 
+    // The next pass reads any text still on the line the token ended on.
+    const resumeAfterToken = (end: { line: number; column: number }, godotLine: number) => {
+      skippedLines = end.line + 1 - godotLine;
+      const hasRest = !isGodotBlank(lines[end.line]!.slice(end.column));
+      resumeColumn = hasRest ? end.column : 0;
+      i = hasRest ? end.line - 1 : end.line;
+    };
+
     // A failed quoted key may read across a heading. Keep that heading in the preview.
     const skipInvalidKeyThrough = (lastLine: number) => {
       while (i < lastLine && !isSectionHeading(lines[i + 1]!)) i++;
+    };
+
+    const readAwaitedString = (column: number, godotLine: number): boolean => {
+      const start = lineStarts[i]! + column;
+      const tokens = new Tokens(content, start, godotLine);
+      if (tokens.next().kind !== 'string') return false;
+      const end = lineAndColumnOf(lineStarts, tokens.offset, i);
+      const value = content.slice(start, tokens.offset);
+      const pending = pendingMultiline!;
+      pending.lines.push(value);
+      pending.endLine = end.line + 1;
+      if (pending.endLine - tokens.line !== skippedLines) pending.skippedNewlines = escapedNewlinesIn(value);
+      storePending();
+      resumeAfterToken(end, tokens.line);
+      return true;
     };
 
     // True when an open value reads the line. Only a section heading, not BBCode, ends an unclosed string.
@@ -483,6 +527,7 @@ export class TscnParserCore {
         if (awaitsValue) {
           pendingMultiline.godotStartLine = godotLine;
           pendingMultiline.valueStart = { line: lineNumber, column: column + indent };
+          if (chunk[0] === '"' && readAwaitedString(column + indent, godotLine)) return true;
         }
         // A `\n` separator moves neither `inString` nor `depth`, so this chunk gives the joined state.
         pendingMultiline.joinedLength += (awaitsValue ? 0 : 1) + chunk.length;
@@ -527,7 +572,6 @@ export class TscnParserCore {
       if (tag && !('error' in tag)) {
         const end = lineAndColumnOf(lineStarts, tag.end, i);
         finalizeSection();
-        skippedLines = end.line + 1 - tag.endLine;
         const columns = { start: column + indent, end: end.line === i ? end.column : column + line.length };
         openSection(
           parseHeading(headingText(lines, i, column, end))!,
@@ -537,10 +581,7 @@ export class TscnParserCore {
           sectionTag?.fields ?? [],
           readsHeader ? { name: tag.name, format: readTagFormat(content, tag.fields) } : undefined
         );
-        // Text after the `]` is the section's body, so the next pass reads the rest of that line.
-        const hasRest = !isGodotBlank(lines[end.line]!.slice(end.column));
-        resumeColumn = hasRest ? end.column : 0;
-        i = hasRest ? end.line - 1 : end.line;
+        resumeAfterToken(end, tag.endLine);
         return;
       }
       // The section before closes as the tag opens, so a field reads what it declared.
@@ -609,6 +650,10 @@ export class TscnParserCore {
       const start = lineStarts[i]! + column;
       const indent = leadingSpace(line);
       const written = parseProperty(line, content, start, startLine);
+      if (written && 'headingAt' in written) {
+        resumeAfterToken(lineAndColumnOf(lineStarts, written.headingAt, i), written.godotLine);
+        return;
+      }
       if (written && 'error' in written) {
         const end = lineAndColumnOf(lineStarts, written.offset, i);
         if (!headings.isStopped()) {
@@ -675,6 +720,8 @@ export class TscnParserCore {
             pendingMultiline.skippedNewlines.push(property.value.length);
             skippedLines++;
           }
+        } else if (property.key === '') {
+          finishEmptyAssignment(property.value, godotLine, { line: endLine, column: valueColumn });
         } else {
           // Stored as the setter takes it, `frames` as `sprite_frames`. A diagnostic names the text.
           const resolved = resolveDeprecatedProperty(currentOwnerType(), property.key, property.value);

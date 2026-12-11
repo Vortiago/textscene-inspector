@@ -346,6 +346,7 @@ export function parseProperty(
   godotLine = 1
 ):
   | { key: string; keyEnd: number; value: string; afterEquals: number; valueStart: number; godotLine: number }
+  | { headingAt: number; godotLine: number }
   | { error: string; offset: number; godotLine: number }
   | { stoppedAt: number }
   | null {

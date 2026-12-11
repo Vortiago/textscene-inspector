@@ -33,14 +33,51 @@ describe('TscnParserCore', () => {
     const content = `[gd_scene format=3]
 [node name="Root" type="Node"]
 metadata/label =
-"metadata/title" = 32
+"caption" "metadata/second" = 2
 metadata/last = false`;
     const { scene } = parser.parse(content, simpleCreator);
     expect(scene.nodes[0]?.rawProperties).toEqual({
-      'metadata/label': '"metadata/title"',
+      'metadata/label': '"caption"',
+      'metadata/second': '2',
       'metadata/last': 'false',
     });
     expect(scene.headingStop).toBeUndefined();
+  });
+
+  it('reports a refused value after an awaited quoted token', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+metadata/label =
+"caption" = MissingValue()`;
+    const { scene } = parser.parse(content, simpleCreator);
+    expect(scene.headingStop).toMatchObject({ line: 4 });
+    expect(scene.nodes[0]?.rawProperties).toEqual({ 'metadata/label': '"caption"' });
+  });
+
+  it('ends the preceding node body at an empty assignment and recovers a later heading', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+metadata/label =
+"caption" = 32
+metadata/last = false
+[node name="Child" type="Node" parent="."]
+metadata/child = true`;
+    const { scene } = parser.parse(content, simpleCreator);
+    expect(scene.nodes[0]?.rawProperties).toEqual({ 'metadata/label': '"caption"' });
+    expect(scene.nodes[0]?.children[0]?.rawProperties).toEqual({ 'metadata/child': 'true' });
+    expect(scene.headingStop).toBeUndefined();
+  });
+
+  it('resumes at a heading after an empty quoted key', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+"" [node name="Child" type="Node" parent="."]
+metadata/last = false`;
+    const onError = vi.fn();
+    const { scene } = parser.parse(content, simpleCreator, { onError });
+    expect(scene.nodes[0]?.rawProperties).toEqual({});
+    expect(scene.nodes[0]?.children[0]?.rawProperties).toEqual({ 'metadata/last': 'false' });
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it('reads suffixes after quoted keys and comments before their delimiter', () => {
