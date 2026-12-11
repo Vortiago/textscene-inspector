@@ -69,6 +69,7 @@ export function useSceneProbes(): void {
   };
   const holder = useSceneHolder(probesOfScenes);
 
+  // Held frames are not counted: a capture on the first drawn frame breaks the probe goldens.
   useFrame(() => {
     if (isFirstLoadHeld(gl)) return;
     const probes = probesOfScenes.drivenBy(scene, holder);

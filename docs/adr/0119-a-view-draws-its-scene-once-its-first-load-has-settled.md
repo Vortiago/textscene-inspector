@@ -11,11 +11,11 @@ A frame drawn before a light texture loads draws the lit items unlit, with a pla
 
 ## Decision
 
-**A canvas draws nothing until its view's first load has settled. Then it draws every frame, and a later load draws as it arrives.**
+**A canvas draws nothing until the first load of the scene it shows has settled. Then it draws every frame, and a later load draws as it arrives. A new scene in the same canvas is held again.**
 
-- Settled means no resource, texture, font or module work in flight for `COMMIT_FRAMES_AFTER_SETTLE` frames in a row, so the consumers of the last load have committed (`firstLoadGate.ts`).
-- One hold per canvas (`FirstLoadHold`), keyed by its renderer. Every pass that draws checks it: the 2D canvas frame, the 3D compositor, the SubViewport passes and the root viewport's present.
-- The frame loop runs while the draw is held: the loads and the passes at priority 0 still advance.
+- Settled means no resource, texture, font or module work in flight for `COMMIT_FRAMES_AFTER_SETTLE` frames in a row, so the consumers of the last load have committed (`SettledFrames`, which the reflection probes count with too).
+- One hold per canvas (`FirstLoadHold`), keyed by its renderer. Every pass that draws checks it: the 2D canvas frame, the 3D compositor, the SubViewport passes, the root viewport's present, the reflection probe captures and the particle height field.
+- The frame loop runs while the draw is held: the loads, the settle count and the SubViewport update clock still advance, so the first drawn frame draws each SubViewport. The reflection probes count only drawn frames: a capture on the first drawn frame moves the probe goldens by up to 202/255.
 - The view status counts no held frame as drawn, so a view is not settled, and a capture does not answer, before its first real draw.
 - A canvas with no `FirstLoadHold`, as in a unit test, draws every frame.
 - A view outside a `ResourceLoaderProvider` has no work to wait on and draws from its first frame.

@@ -256,8 +256,7 @@ export function ViewportPassOrchestrator(): null {
   useFrame(({ gl }) => {
     updateTextureAtlases(gl.capabilities.maxTextureSize);
     const frame = clock.begin(isLoaded);
-    if (order.length === 0 || isFirstLoadHeld(gl)) return;
-    withFrameStep(gl, 'SubViewports', renderPasses, frame);
+    if (order.length > 0 && !isFirstLoadHeld(gl)) withFrameStep(gl, 'SubViewports', renderPasses, frame);
     passes.forEach(markIfSampled, clock);
   });
 

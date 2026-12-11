@@ -1,13 +1,12 @@
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
-import { COMMIT_FRAMES_AFTER_SETTLE } from '../../resources/ResourceLoaderContext.js';
+import { SettledFrames } from '../../resources/settledFrames.js';
 import type { ViewWork } from '../../resources/viewWork.js';
 import { isViewWorking } from '../sceneWork.js';
 
-/** Godot instantiates a scene only once it has loaded (editor_node.cpp:4745-4792): no half-loaded frame. */
+/** Holds a view's draws until its first load settles (editor_node.cpp:4745-4792). */
 export class FirstLoadGate {
-  /** Written only by `advance`: the frames since the view last had work in flight. */
-  private settledFrames = 0;
+  private readonly settle = new SettledFrames();
   /** Written only by `advance`. Once open, a later load draws as it arrives. */
   private isOpen: boolean;
 
@@ -18,8 +17,8 @@ export class FirstLoadGate {
   /** @perFrame once a frame, before the frame's draws */
   advance(): void {
     if (this.isOpen) return;
-    this.settledFrames = isViewWorking(this.work) ? 0 : this.settledFrames + 1;
-    this.isOpen = this.settledFrames > COMMIT_FRAMES_AFTER_SETTLE;
+    this.settle.advance(isViewWorking(this.work));
+    this.isOpen = this.settle.hasSettled;
   }
 
   get isHeld(): boolean {

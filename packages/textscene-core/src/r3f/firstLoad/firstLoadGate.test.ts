@@ -21,13 +21,13 @@ describe('the first load gate', () => {
   it('holds the frames in which the consumers of a finished load commit', () => {
     const gate = new FirstLoadGate(createViewWork());
 
-    expect(heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE)).toBe(true);
+    expect(heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE - 1)).toBe(true);
   });
 
   it('draws once the view has settled for the commit frames', () => {
     const gate = new FirstLoadGate(createViewWork());
 
-    expect(heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE + 1)).toBe(false);
+    expect(heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE)).toBe(false);
   });
 
   it('counts the commit frames again from a load that starts before they end', () => {
@@ -38,13 +38,13 @@ describe('the first load gate', () => {
     gate.advance();
     endFontLoad();
 
-    expect(heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE)).toBe(true);
+    expect(heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE - 1)).toBe(true);
   });
 
   it('keeps drawing through a load that starts after the first one', () => {
     const work = createViewWork();
     const gate = new FirstLoadGate(work);
-    heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE + 1);
+    heldAfter(gate, COMMIT_FRAMES_AFTER_SETTLE);
     work.textures.begin();
 
     expect(heldAfter(gate, 1)).toBe(false);
