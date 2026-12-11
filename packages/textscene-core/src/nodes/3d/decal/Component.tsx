@@ -81,4 +81,4 @@ export function Decal({ node, children }: NodeComponentProps) {
  * plain view (`texture_storage.cpp:3216`), so the shared cache entry is never bound or disposed.
  */
 const useDecalTexture = (reference: string | undefined) =>
-  useHeldTexture(reference, 'plain', holdDecalTexture, releaseDecalTexture);
+  useHeldTexture(reference, 'plain', holdDecalTexture, releaseDecalTexture, true);

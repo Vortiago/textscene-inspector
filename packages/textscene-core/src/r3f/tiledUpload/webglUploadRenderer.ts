@@ -12,6 +12,7 @@ import { levelImage, type UploadRenderer } from './TiledUploadQueue';
 
 export function webglUploadRenderer(renderer: THREE.WebGLRenderer): UploadRenderer {
   // three has required WebGL2 since r163.
+  const storage = renderer.properties;
   const gl = renderer.getContext() as WebGL2RenderingContext;
 
   /** Binds `texture`'s storage on unit 0 through three's state, so three's own binding cache stays true. */
@@ -21,6 +22,7 @@ export function webglUploadRenderer(renderer: THREE.WebGLRenderer): UploadRender
   };
 
   return {
+    isCurrent: () => renderer.properties === storage,
     initTexture: (texture) => renderer.initTexture(texture),
     writeRows: (texture, { level, fromRow, toRow }) => {
       const { data, width, height } = levelImage(texture, level);

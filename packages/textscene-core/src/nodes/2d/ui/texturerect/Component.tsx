@@ -6,6 +6,8 @@
  */
 
 import { useMemo } from 'react';
+import { useByValue } from '../../../../r3f/hooks/useByValue';
+import { sameData } from '../../../../utils/sameData';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
@@ -18,7 +20,7 @@ import { useNodeReference } from '../../../../resources/reading';
 import { textureRectDraw } from './nativeSolver';
 import { rectTextureSampler, sampledDraw } from './rectTexture';
 import type { TextureRectProperties } from './types';
-import { useOwnedTextureView } from '../../../../r3f/useTextureView';
+import { useDrawnPixelWindow, useOwnedTextureView } from '../../../../r3f/useTextureView';
 
 export function TextureRect({ solveNode, tint, rect, renderOrder }: NativeControlComponentProps) {
   const props = painterView<TextureRectProperties>(solveNode);
@@ -29,9 +31,14 @@ export function TextureRect({ solveNode, tint, rect, renderOrder }: NativeContro
   // The node's own scope, not the ambient provider's: a TextureRect that
   // arrived through an instanced sub-scene names ids from that scene.
   const scope = solveNode.resources;
+  const redraw = useByValue([rect.w, rect.h, props.stretchMode, props.flipH, props.flipV], sameData);
   // `useTexture2D`, not the path-only resolver: `texture` may be an inline
   // procedural texture, which has no path and rasterises out of the scene.
-  const { texture: rawTexture, size } = useTexture2D(useNodeReference(props.texture, scope));
+  const {
+    texture: rawTexture,
+    size,
+    atlasCell,
+  } = useTexture2D(useNodeReference(props.texture, scope), undefined, redraw, { drawBase: false });
 
   const draw = useMemo(
     () =>
@@ -49,6 +56,11 @@ export function TextureRect({ solveNode, tint, rect, renderOrder }: NativeContro
         flipH: props.flipH === true,
         flipV: props.flipV === true,
       })
+  );
+
+  useDrawnPixelWindow(
+    drawnTexture,
+    draw && (draw.tile || draw.region || atlasCell) ? draw.textureSize : undefined
   );
 
   if (!draw || !drawnTexture) return null;

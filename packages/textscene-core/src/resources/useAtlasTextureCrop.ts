@@ -3,7 +3,8 @@
  * cache-owned and pinned, like a procedural texture, and a live target's is disposed on release.
  */
 
-import { useMemo } from 'react';
+import type { AnimatedTexturePlayer } from './textures/animatedtexture/player.js';
+import { useLayoutEffect, useMemo } from 'react';
 import type * as THREE from 'three';
 import { resolveAtlasTexture } from './textures/atlastexture/resolveAtlasTexture.js';
 import type { AtlasTextureData } from './textures/atlastexture/types.js';
@@ -17,15 +18,22 @@ import { useDisposeOnRelease } from '../r3f/useDisposeOnRelease.js';
  */
 export function useAtlasTextureCrop(
   atlas: AtlasTextureData | null,
-  sheet: THREE.Texture | null
+  sheet: THREE.Texture | null,
+  animated?: AnimatedTexturePlayer,
+  drawBase = true
 ): THREE.Texture | null {
+  const moving = useMemo(() => (atlas && animated ? animated.crop(atlas) : null), [atlas, animated]);
+  useLayoutEffect(
+    () => (moving ? animated!.retainCrop(moving, { drawBase }) : undefined),
+    [animated, moving, drawBase]
+  );
   const isLiveSheet = sheet !== null && isLiveTarget(sheet);
   const cropped = useMemo(
-    () => (atlas ? resolveAtlasTexture(atlas, sheet) : null),
+    () => (atlas && !moving ? resolveAtlasTexture(atlas, sheet) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the resolver reads whether the sheet is live.
-    [atlas, sheet, isLiveSheet]
+    [atlas, sheet, isLiveSheet, moving]
   );
   useProceduralTexturePins(cropped?.key ? [cropped.key] : []);
   useDisposeOnRelease(cropped?.key === null ? cropped.texture : null);
-  return cropped?.texture ?? null;
+  return moving?.texture ?? cropped?.texture ?? null;
 }

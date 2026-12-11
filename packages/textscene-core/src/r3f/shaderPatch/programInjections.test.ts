@@ -23,6 +23,8 @@ import { GODOT_ALPHA_ANTIALIASING } from '../materials/godotAlphaAntialiasing';
 import { GODOT_ALPHA_HASH } from '../materials/godotAlphaHash';
 import { GODOT_AMBIENT_OCCLUSION } from '../materials/godotAmbientOcclusion';
 import { GODOT_METALLIC_ROUGHNESS_CHANNELS } from '../materials/godotMetallicRoughnessChannels';
+import { animatedFlowmapInjection } from '../materials/animatedFlowmap';
+import { FrameBindings, TextureProxyViews } from '../../resources/textures/animatedtexture/proxy';
 import { mipmapBiasInjection, viewportSamplersUserData } from '../materials/godotMipmapBias';
 import { parallaxInjection, unshadedParallaxInjection } from '../materials/godotParallax';
 import { withPointDraw, type ListedPlacement } from '../materials/godotPoint';
@@ -141,6 +143,17 @@ const surfaceWith = (userData: Record<string, unknown>): THREE.Material => {
 };
 
 const INJECTIONS: readonly InjectionCase[] = [
+  injected(
+    'materials/animatedFlowmap.ts',
+    'animated anisotropy strength',
+    LIT,
+    () =>
+      animatedFlowmapInjection({
+        anisotropy: 1,
+        anisotropyMap: new TextureProxyViews(new FrameBindings()).proxy,
+      }),
+    { acceptsUnmatchedProgram: true }
+  ),
   injected('materials/godotAlphaHash.ts', 'alpha hash', SURFACE_AND_DEPTH, () => GODOT_ALPHA_HASH),
   injected(
     'materials/godotAlphaAntialiasing.ts',

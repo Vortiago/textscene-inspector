@@ -53,6 +53,7 @@ interface CanvasItem2DProps {
    * specular maps light the pixels, and without a normal map they light flat (`canvas.glsl:652-665`).
    */
   canvasTexture?: CanvasItemTexture;
+  diffuse?: import('three').Texture | null;
   /** Whether `body` draws any pixels, true when omitted. A body that draws none declares no light read. */
   isDrawn?: boolean;
   /**
@@ -70,6 +71,7 @@ export function CanvasItem2D({
   props,
   body,
   canvasTexture,
+  diffuse,
   isDrawn,
   ownItems,
   children,
@@ -151,6 +153,7 @@ export function CanvasItem2D({
         </OwnCanvasModulateProvider>
         {canvasTexture?.slot.normalTexture && (
           <CanvasItemSurfaceSource
+            diffuse={diffuse}
             slot={canvasTexture.slot}
             sampler={canvasTexture.sampler}
             onSurface={setSurface}

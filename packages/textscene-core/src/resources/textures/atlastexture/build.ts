@@ -146,11 +146,26 @@ function blit(raw: RawPixels, layout: AtlasTextureLayout, out: Uint8Array | Uint
   // Layout rows count from the top, as Godot's do.
   const storedRow = (godotRow: number, height: number) => (raw.isBottomUp ? height - 1 - godotRow : godotRow);
 
+  const contiguous =
+    Number.isInteger(layout.width) &&
+    Number.isInteger(layout.height) &&
+    Number.isInteger(source.x) &&
+    Number.isInteger(source.width) &&
+    Number.isInteger(dest.x) &&
+    source.x >= 0 &&
+    source.x + source.width <= raw.width &&
+    dest.x >= 0 &&
+    dest.x + source.width <= layout.width;
   for (let row = 0; row < source.height; row += 1) {
     const dy = dest.y + row;
     if (dy < 0 || dy >= layout.height) continue;
     const fromRow = storedRow(clampToEdge(source.y + row, raw.height), raw.height);
     const toRow = storedRow(dy, layout.height);
+    if (contiguous && Number.isInteger(fromRow) && Number.isInteger(toRow)) {
+      const start = (fromRow * raw.width + source.x) * 4;
+      out.set(raw.data.subarray(start, start + source.width * 4), (toRow * layout.width + dest.x) * 4);
+      continue;
+    }
     for (let col = 0; col < source.width; col += 1) {
       const dx = dest.x + col;
       if (dx < 0 || dx >= layout.width) continue;

@@ -13,6 +13,8 @@ import {
   type HeldResource,
   type ResourceKind,
 } from '../../reading';
+import { decodeAnimatedTexture } from '../animatedtexture/decode';
+import { ANIMATED_TEXTURE_TYPE } from '../animatedtexture/types';
 import { decodeAtlasTexture } from '../atlastexture/decode';
 import { ATLAS_TEXTURE_TYPE } from '../atlastexture/types';
 import { decodeCanvasTexture } from '../canvastexture/decode';
@@ -33,6 +35,20 @@ export const TEXTURE_2D: ResourceKind<Texture2D> = {
 };
 
 const LAYERS: Readonly<Record<string, LayerDecode>> = {
+  [ANIMATED_TEXTURE_TYPE]: ({ properties, isLocalToScene, isHeldLocally }, follow) => {
+    const playback = decodeAnimatedTexture(properties);
+    const length = Math.max(playback.frameCount, playback.startFrame + 1);
+    const references = Array.from({ length }, (_, i) => follow.reference(playback.textures[i]));
+    const frames = references.map(({ ref }) => follow.read(TEXTURE_2D, ref));
+    return {
+      form: 'animated',
+      identity: properties,
+      isLocal: isLocalToScene && isHeldLocally,
+      playback,
+      references,
+      frames,
+    };
+  },
   [CANVAS_TEXTURE_TYPE]: ({ properties }, follow) => ({
     form: 'canvas',
     canvasTexture: {
