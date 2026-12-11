@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headingAttribute } from './ranges';
+import { headingAttribute, propertyKeySpan, propertyValueSpan } from './ranges';
 
 describe('headingAttribute', () => {
   it('spans a quoted value inside its quotes', () => {
@@ -29,5 +29,21 @@ describe('headingAttribute', () => {
 
   it('gives nothing for a string whose closing quote is missing', () => {
     expect(headingAttribute('[node name="Box" type="Mesh]', 'type')).toBeUndefined();
+  });
+});
+
+describe('quoted property ranges', () => {
+  const line = '[node name="Quad"] "blend_shapes/eye=up 2" = 0.5';
+  const column = line.indexOf(']') + 1;
+
+  it('spans the full quoted key', () => {
+    const { span, key } = propertyKeySpan(line, column)!;
+    expect(line.slice(span.start, span.end)).toBe('"blend_shapes/eye=up 2"');
+    expect(key).toBe('blend_shapes/eye=up 2');
+  });
+
+  it('spans the value after the actual assignment delimiter', () => {
+    const { span } = propertyValueSpan(line, column)!;
+    expect(line.slice(span.start, span.end)).toBe('0.5');
   });
 });

@@ -1,0 +1,18 @@
+[gd_scene load_steps=2 format=3]
+
+; The variables: imported blend shape defaults and per-instance weights.
+; glbProcessing.test.ts checks the defaults, and glbNodeOverrides.test.ts checks the weights.
+; No other golden draws a morph target.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-glb-blend-shapes.glb" id="1_quad"]
+
+[node name="BlendShapes" type="Node3D"]
+
+[node name="Default" parent="." instance=ExtResource("1_quad")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0, 0)
+
+[node name="Model" parent="." instance=ExtResource("1_quad")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0, 0)
+
+[node name="Quad" parent="Model" index="0"]
+blend_shapes/lift = 0.5

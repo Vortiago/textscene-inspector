@@ -17,6 +17,8 @@ import { glbOfChunks, jsonChunk, triangleGlb } from './testing/triangleGlb';
 import { NO_SIDECAR } from './testing/noSidecar';
 import { REBUILDS_NORMAL_MAP_BLUE, patchedFragment } from '../../../r3f/testing/patchedFragment';
 import { nodesGlb } from './testing/nodesGlb';
+import { blendShapesGlb } from './testing/blendShapesGlb';
+import { importedBlendShapeIndices } from './meshInstances';
 import {
   DRAWN_OPAQUE_PREPASS,
   NO_OPAQUE_PREPASS,
@@ -82,6 +84,25 @@ describe('createGLBMesh', () => {
     const names = object.animations.map((c) => c.name);
 
     expect(names).toEqual(expect.arrayContaining(['idle', 'run', 'jump', 'walk', 'falling']));
+  });
+});
+
+describe('createGLBMesh blend shape defaults', () => {
+  it.each([{ meshWeights: [1] }, { nodeWeights: [0.5] }])('starts at zero with %j', async (options) => {
+    const root = await createGLBMesh(blendShapesGlb(options), NO_SIDECAR);
+    const mesh = root.getObjectByName('Quad') as THREE.Mesh;
+
+    expect(mesh.morphTargetInfluences).toEqual([0]);
+  });
+
+  it('stores the authored name and the missing name’s fallback on the imported mesh', async () => {
+    const root = await createGLBMesh(
+      blendShapesGlb({ targetNames: ['lift', ''], targetCount: 2 }),
+      NO_SIDECAR
+    );
+    const mesh = root.getObjectByName('Quad')!;
+
+    expect(importedBlendShapeIndices(mesh)).toEqual({ lift: 0, morph_1: 1 });
   });
 });
 

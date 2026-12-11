@@ -4,7 +4,12 @@ import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { applyShadowCasting, shadowCastingEffects } from '../../../r3f/shadowCasting';
 import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
 import { withExtensionRules } from './extensionRules';
-import { tagMeshInstances } from './meshInstances';
+import {
+  isMeshInstance,
+  meshInstanceSurfaces,
+  tagBlendShapeIndices,
+  tagMeshInstances,
+} from './meshInstances';
 import { isUnderGodotSkeleton, tagGodotNodes } from './godotNodes';
 import { groupFrames } from './frameGroups';
 import { placeSkinnedMeshInSkeletonSpace } from './skinnedMeshSpace';
@@ -18,7 +23,12 @@ import { importedNormalMapRead } from '../../../r3f/materials/godotNormalMap';
 import { injectViewportProgram } from '../../../r3f/materialProgramInputs';
 import type { GltfExtensionRules } from './types';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
-import { usesGodotSingleRoot } from '../../../godot/import/gltf';
+import {
+  gltfBlendShapeIndices,
+  gltfObjects,
+  usesGodotSingleRoot,
+  type BlendShapeIndices,
+} from '../../../godot/import/gltf';
 import { applyLightmapUv, type LightmapUvImport } from './lightmapUv/lightmapUv';
 import { godotPrimitives } from './godotPrimitives';
 import { importingImages, restoreImportedSampling, type GltfImageImport } from './imageImport';
@@ -147,6 +157,7 @@ export async function createGLBMesh(
   tagGodotNodes(root, gltf.parser.associations, names);
   groupFrames(root);
   importMissingMaterialsAsGodotDefault(root, gltf.parser.associations);
+  importBlendShapesAtRest(root, gltf.parser);
   importBlendAsDepthPrepass(root);
   return root;
 }
@@ -194,6 +205,26 @@ function importMissingMaterialsAsGodotDefault(
     ) {
       material.metalness = 0;
     }
+  });
+}
+
+// gltf_document.cpp:4052-4072 and mesh_instance_3d.cpp:409-418.
+function importBlendShapesAtRest(root: THREE.Object3D, parser: GLTFParser): void {
+  const indicesByMesh = new Map<number, BlendShapeIndices>();
+  gltfObjects(parser.json.meshes).forEach((mesh, index) => {
+    const indices = gltfBlendShapeIndices(mesh);
+    if (indices) indicesByMesh.set(index, indices);
+  });
+  if (indicesByMesh.size === 0) return;
+
+  root.traverse((object) => {
+    if (!isMeshInstance(object)) return;
+    const mesh = parser.associations.get(object)?.meshes;
+    const indices = mesh === undefined ? undefined : indicesByMesh.get(mesh);
+    if (!indices) return;
+
+    tagBlendShapeIndices(object, indices);
+    for (const surface of meshInstanceSurfaces(object)) surface.morphTargetInfluences?.fill(0);
   });
 }
 

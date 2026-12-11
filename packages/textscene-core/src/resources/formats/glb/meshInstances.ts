@@ -8,15 +8,18 @@
 import type * as THREE from 'three';
 import type { GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
 import { setVisualLayers } from '../../../r3f/visualLayers';
+import type { BlendShapeIndices } from '../../../godot/import/gltf';
 
 /** A surface of a MeshInstance3D: a Mesh, or a Points or Line for a non-triangle primitive. */
 export type MeshSurface = THREE.Object3D & {
   geometry: THREE.BufferGeometry;
   material: THREE.Material | THREE.Material[];
+  morphTargetInfluences?: number[];
 };
 
 const MESH_INSTANCE_KEY = 'textsceneMeshInstance';
 const READS_NO_LIGHTMAP_KEY = 'textsceneReadsNoLightmap';
+const BLEND_SHAPE_INDICES_KEY = 'textsceneBlendShapeIndices';
 
 /**
  * Tags each object under `root` that stands for a glTF node's mesh, from the parser's
@@ -42,6 +45,14 @@ function isPrimitiveGroup(association: GLTFReference | undefined): boolean {
 /** Whether Godot imports `object` as a MeshInstance3D. */
 export function isMeshInstance(object: THREE.Object3D): boolean {
   return object.userData[MESH_INSTANCE_KEY] === true;
+}
+
+export function tagBlendShapeIndices(object: THREE.Object3D, indices: BlendShapeIndices): void {
+  object.userData[BLEND_SHAPE_INDICES_KEY] = indices;
+}
+
+export function importedBlendShapeIndices(object: THREE.Object3D): BlendShapeIndices | undefined {
+  return object.userData[BLEND_SHAPE_INDICES_KEY] as BlendShapeIndices | undefined;
 }
 
 /**

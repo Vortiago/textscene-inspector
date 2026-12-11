@@ -10,7 +10,14 @@ import { applyGlbNodeOverrides, resolveGlbAttachments } from './glbNodeOverrides
 import { flattenGlbObjects } from './glbHierarchy';
 import { visualLayersOf } from '../../visualLayers';
 import type { TscnNode } from '../../../parser/types';
+import { TscnParser } from '../../../parser/TscnParser';
 import { addBoneRig, buildTestGlbGraph } from './glbGraph.testkit';
+import { cloneWithMaterials, createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import {
+  blendShapesGlb,
+  type BlendShapesGlbOptions,
+} from '../../../resources/formats/glb/testing/blendShapesGlb';
+import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { tagAsLoadedGlb } from '../../../resources/formats/glb/testing/loadedGlbTags';
 
 const override = (name: string, extra: Partial<TscnNode> = {}): TscnNode => ({
@@ -21,6 +28,101 @@ const override = (name: string, extra: Partial<TscnNode> = {}): TscnNode => ({
   children: [],
   overridesExistingNode: true,
   ...extra,
+});
+
+describe('applyGlbNodeOverrides blend shapes', () => {
+  async function imported(options: BlendShapesGlbOptions = {}): Promise<THREE.Object3D> {
+    return createGLBMesh(blendShapesGlb({ targetNames: ['lift'], ...options }), NO_SIDECAR);
+  }
+
+  function write(root: THREE.Object3D, properties: Record<string, string>): void {
+    applyGlbNodeOverrides(root, [override('Quad', { rawProperties: properties })]);
+  }
+
+  function weights(root: THREE.Object3D): number[][] {
+    const result: number[][] = [];
+    root.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (mesh.morphTargetInfluences) result.push(mesh.morphTargetInfluences);
+    });
+    return result;
+  }
+
+  it.each([1, 2])('sets the named shape on all %i primitives', async (primitiveCount) => {
+    const root = await imported({ primitiveCount });
+
+    write(root, { 'blend_shapes/lift': '0.5' });
+
+    expect(weights(root)).toEqual(Array.from({ length: primitiveCount }, () => [0.5]));
+  });
+
+  it.each([undefined, ['']])('addresses an unnamed shape as morph_0 with %j names', async (targetNames) => {
+    const root = await imported({ targetNames });
+
+    write(root, { 'blend_shapes/morph_0': '-0.5' });
+
+    expect(weights(root)).toEqual([[-0.5]]);
+  });
+
+  it('keeps names when the name array is shorter than the target list', async () => {
+    const root = await imported({ targetCount: 2 });
+
+    write(root, { 'blend_shapes/lift': '0.25', 'blend_shapes/morph_1': '0.75' });
+
+    expect(weights(root)).toEqual([[0.25, 0.75]]);
+  });
+
+  it('uses Godot’s names for sanitised and duplicate names in a saved scene', async () => {
+    const root = await imported({ targetCount: 2, targetNames: ['face:lift=up', 'face_lift=up'] });
+    const scene = new TscnParser().parse(`[gd_scene load_steps=2 format=3]
+[ext_resource type="PackedScene" path="res://quad.glb" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+[node name="Quad" parent="Model" index="0"]
+"blend_shapes/face_lift=up" = 0.25
+"blend_shapes/face_lift=up 2" = 0.75
+`);
+
+    applyGlbNodeOverrides(root, scene.nodes[0]!.children[0]!.children);
+
+    expect(weights(root)).toEqual([[0.25, 0.75]]);
+  });
+
+  it('ignores unknown shapes and names inherited from JavaScript objects', async () => {
+    const root = await imported();
+
+    write(root, { 'blend_shapes/unknown': '1', 'blend_shapes/constructor': '1' });
+
+    expect(weights(root)).toEqual([[0]]);
+  });
+
+  it('addresses a shape whose name is also a JavaScript prototype key', async () => {
+    const root = cloneWithMaterials(await imported({ targetNames: ['__proto__'] }));
+
+    write(root, { 'blend_shapes/__proto__': '0.5' });
+
+    expect(weights(root)).toEqual([[0.5]]);
+  });
+
+  it('leaves the weight at zero when its literal is malformed', async () => {
+    const root = await imported();
+
+    write(root, { 'blend_shapes/lift': '0.5oops' });
+
+    expect(weights(root)).toEqual([[0]]);
+  });
+
+  it('accepts a weight outside the slider range on only the instance that writes it', async () => {
+    const template = await imported({ meshWeights: [1] });
+    const first = cloneWithMaterials(template);
+    const sibling = cloneWithMaterials(template);
+
+    write(first, { 'blend_shapes/lift': '1.5' });
+
+    expect(weights(first)).toEqual([[1.5]]);
+    expect(weights(sibling)).toEqual([[0]]);
+    expect(weights(template)).toEqual([[0]]);
+  });
 });
 
 describe('applyGlbNodeOverrides', () => {

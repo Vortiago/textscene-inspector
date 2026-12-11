@@ -1,18 +1,15 @@
-/**
- * Applies an instancing scene's overrides, such as `[node name="plafoniera" parent="."]`, to
- * nodes inside the GLB it instances: transform, `layers` and `visible`. A Skeleton3D or
- * BoneAttachment3D takes its own properties (`glbFrameOverrides.ts`). A GLB with no override
- * keeps its baked offsets. `surface_material_override/N` needs an async load, so
- * `GlbSurfaceMaterialOverride` applies it. The scene cull applies the GeometryInstance3D state
- * (`glbGeometryInstances.ts`).
- */
 import * as THREE from 'three';
 import type { TscnNode } from '../../../parser/types';
 import type { LiveNode } from '../../../resources/liveNode';
 import type { Node3DProperties } from '../../../nodes/base/node3d/types';
 import { decomposeForR3F } from '../../nodeTransform';
 import { parseOptionalInt } from '../../../parser/valueParsers';
-import { stampMeshInstanceLayers } from '../../../resources/formats/glb/meshInstances';
+import {
+  importedBlendShapeIndices,
+  meshInstanceSurfaces,
+  stampMeshInstanceLayers,
+} from '../../../resources/formats/glb/meshInstances';
+import { parseGodotFloat } from '../../../godot/variant/number';
 import { joinPath } from '../../../utils/nodePath';
 import { perObject } from '@textscene/utils/perObject';
 import { flattenGlbObjects, glbObjectName, type GlbObjectEntry } from './glbHierarchy.js';
@@ -157,8 +154,11 @@ export function splitAttachedChildren(
 export function applyGlbNodeOverrides(
   root: THREE.Object3D,
   overrides: readonly TscnNode[],
-  entries: readonly GlbObjectEntry[] = flattenGlbObjects(root)
+  entries: readonly GlbObjectEntry[] = flattenGlbObjects(root),
+  rootProperties?: Readonly<Record<string, string>>
 ): Set<string> {
+  if (rootProperties && importedBlendShapeIndices(root))
+    writeBlendShapes(root, blendShapeWeights(rootProperties));
   const applied = new Set<string>();
   for (const override of overrides) {
     if (!isApplicableGlbOverride(override)) continue;
@@ -171,14 +171,12 @@ export function applyGlbNodeOverrides(
   return applied;
 }
 
-/** Writes `layers`, `visible` and `transform` of `override` on its node, and returns whether it wrote the transform. */
 function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], override: TscnNode): boolean {
   const layers = parseOptionalInt(override.rawProperties.layers, 'uint32');
   const visible = override.rawProperties.visible;
   const transform = (override.properties as Node3DProperties).transform;
-  // Nothing to write means nothing to resolve: an override with only
-  // `surface_material_override/N` skips the path match.
-  if (layers === undefined && visible === undefined && !transform) return false;
+  const weights = blendShapeWeights(override.rawProperties);
+  if (layers === undefined && visible === undefined && !transform && !weights) return false;
 
   const target = resolveGlbOverrideTarget(root, entries, override);
   if (!target) return false;
@@ -186,10 +184,42 @@ function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], o
   // An override node has no type, so `layers` lands in `rawProperties`.
   if (layers !== undefined) stampMeshInstanceLayers(target, layers);
   if (visible !== undefined) target.visible = boolSlotValue(visible) !== false;
+  writeBlendShapes(target, weights);
   if (!transform) return false;
 
   writeNodeTransform(target, decomposeForR3F(transform));
   return true;
+}
+
+const BLEND_SHAPE_PREFIX = 'blend_shapes/';
+
+type BlendShapeWeight = readonly [name: string, value: number];
+
+function blendShapeWeights(properties: Readonly<Record<string, string>>): BlendShapeWeight[] | undefined {
+  let weights: BlendShapeWeight[] | undefined;
+  for (const name in properties) {
+    if (!name.startsWith(BLEND_SHAPE_PREFIX) || !Object.hasOwn(properties, name)) continue;
+    const weight = parseGodotFloat(properties[name]!);
+    if (weight !== null) (weights ??= []).push([name.slice(BLEND_SHAPE_PREFIX.length), weight]);
+  }
+  return weights;
+}
+
+// mesh_instance_3d.cpp:51-67 and :168-173.
+function writeBlendShapes(target: THREE.Object3D, weights: readonly BlendShapeWeight[] | undefined): void {
+  if (!weights) return;
+  const indices = importedBlendShapeIndices(target);
+  if (!indices) return;
+
+  const surfaces = meshInstanceSurfaces(target);
+  for (const [name, weight] of weights) {
+    if (!Object.hasOwn(indices, name)) continue;
+    const index = indices[name]!;
+    for (const surface of surfaces) {
+      const influences = surface.morphTargetInfluences;
+      if (influences) influences[index] = weight;
+    }
+  }
 }
 
 /** The objects the overrides with `visible = false` hide: the node each names. A frame is {@link hiddenGlbFramePaths}. The caller owns the result. */

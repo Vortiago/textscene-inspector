@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { GLBSceneRoot } from './Component';
-import type { TscnNode } from '../../../parser/types';
+import { GlbInstanceProvider } from './GlbInstanceContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import type { ResourceLoader } from '../../../resources/ResourceLoader';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
@@ -21,6 +21,10 @@ import { SelectionProvider } from '../../contexts/SelectionContext';
 import { NodePathProvider } from '../../contexts/NodePathContext';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { setImportedLoopMode } from '../../../resources/formats/glb/importedLoopMode';
+import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { blendShapesGlb } from '../../../resources/formats/glb/testing/blendShapesGlb';
+import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
+import type { LiveNode } from '../../../resources/liveNode';
 
 const GLB_PATH = 'res://player.glb';
 // A .glb opened as the scene is its own root, named after the file.
@@ -55,7 +59,7 @@ function makeLoader(glb: THREE.Object3D): ResourceLoader {
   return fake.loader;
 }
 
-function makeGlbNode(): TscnNode {
+function makeGlbNode(): LiveNode {
   return {
     rawProperties: {},
     name: 'player',
@@ -85,15 +89,19 @@ async function setSelection(path: string | null) {
 async function mountScene({
   select = GLB_ANIM_PATH,
   slideLoopMode = AnimationLoopMode.LINEAR,
-}: { select?: string | null; slideLoopMode?: number } = {}) {
+  template = makeAnimatedGlb(slideLoopMode),
+  instance = makeGlbNode(),
+}: { select?: string | null; slideLoopMode?: number; template?: THREE.Object3D; instance?: LiveNode } = {}) {
   const renderer = await ReactThreeTestRenderer.create(
-    <ResourceLoaderProvider loader={makeLoader(makeAnimatedGlb(slideLoopMode))}>
+    <ResourceLoaderProvider loader={makeLoader(template)}>
       <SelectionProvider>
         <AnimationTransportProvider>
           <Capture />
           <group name="Root">
             <NodePathProvider path={GLB_NODE_PATH}>
-              <GLBSceneRoot node={makeGlbNode()} />
+              <GlbInstanceProvider node={instance} path={GLB_NODE_PATH}>
+                <GLBSceneRoot node={makeGlbNode()} />
+              </GlbInstanceProvider>
             </NodePathProvider>
           </group>
         </AnimationTransportProvider>
@@ -172,6 +180,40 @@ describe('GLBSceneRoot animation driver — playback', () => {
     await setSelection('Root/SomethingElse'); // deselect the GLB driver
     await renderer.advanceFrames(1, 0);
     expect(moverX(renderer)).toBeCloseTo(0);
+  });
+});
+
+describe('GLBSceneRoot blend shape animation', () => {
+  it.each(['default', 'child override', 'root override'])('restores its %s after playback', async (mode) => {
+    const singleRoot = mode === 'root override';
+    const template = await createGLBMesh(
+      blendShapesGlb({ animated: true, meshWeights: [1], targetNames: ['lift'], singleRoot }),
+      NO_SIDECAR
+    );
+    const rawProperties = { 'blend_shapes/lift': '0.25' };
+    const instance = makeGlbNode();
+    if (singleRoot) instance.rawProperties = rawProperties;
+    if (mode === 'child override') {
+      instance.children.push({
+        children: [],
+        name: 'Quad',
+        type: '',
+        properties: {},
+        rawProperties,
+        overridesExistingNode: true,
+      });
+    }
+    const renderer = await mountScene({ template, instance });
+    const quad = renderer.scene.instance.getObjectByName('Quad') as THREE.Mesh;
+
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('Raise'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.5);
+    expect(quad.morphTargetInfluences).toEqual([0.5]);
+
+    await ReactThreeTestRenderer.act(async () => transport.stop());
+    await renderer.advanceFrames(1, 0);
+    expect(quad.morphTargetInfluences).toEqual([mode === 'default' ? 0 : 0.25]);
   });
 });
 

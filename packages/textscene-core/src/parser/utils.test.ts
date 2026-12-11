@@ -191,6 +191,22 @@ describe('parseHeading valueSpans', () => {
 });
 
 describe('parseProperty', () => {
+  it('decodes a quoted property key and finds the assignment after it', () => {
+    expect(parseProperty('"blend_shapes/eye=up 2" = 0.5')).toMatchObject({
+      key: 'blend_shapes/eye=up 2',
+      value: '0.5',
+    });
+  });
+
+  it.each([
+    ['position = Vector2(1, 2)', 11],
+    ['texture =', 9],
+    ['visible=\x01true', 9],
+    ['  "blend_shapes/eye=up 2" = 0.5', 28],
+  ])('gives the value column for %j', (line, column) => {
+    expect(parseProperty(line)?.valueStart).toBe(column);
+  });
+
   it('should parse simple property', () => {
     const result = parseProperty('position = Vector3(1, 2, 3)');
 

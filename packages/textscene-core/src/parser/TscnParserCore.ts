@@ -60,7 +60,6 @@ import {
   lineAndColumnOf,
   lineStartsOf,
   opensKey,
-  valueOffset,
   withoutComments,
 } from './sourceOffsets.js';
 import { closesBeforeBracket, headingAfterValue, headingInLastChunk } from './headingAfterValue.js';
@@ -601,13 +600,14 @@ export class TscnParserCore {
       }
 
       // Read before `i` steps back to reread the line from the heading.
-      const afterEquals = lineStarts[i]! + column + line.indexOf('=') + 1;
+      const afterEquals = lineStarts[i]! + column + written.afterEquals;
+      const valueColumn = column + written.valueStart;
       const fromLine = i;
       const headingAt = headingAfterValue(written.value);
       const property =
         headingAt === null ? written : { ...written, value: trimEndSpace(written.value.slice(0, headingAt)) };
       if (headingAt !== null) {
-        resumeColumn = column + valueOffset(line) + headingAt;
+        resumeColumn = valueColumn + headingAt;
         i--;
       }
 
@@ -623,7 +623,7 @@ export class TscnParserCore {
             skippedNewlines: [],
             startLine: lineNumber,
             startColumn: column + leadingSpace(line),
-            valueStart: { line: lineNumber, column: column + valueOffset(line) },
+            valueStart: { line: lineNumber, column: valueColumn },
             endLine: lineNumber,
             godotStartLine: godotLine,
             scanState,
@@ -644,7 +644,7 @@ export class TscnParserCore {
             value: property.value,
             line: lineNumber,
             column: column + leadingSpace(line),
-            valueStart: { line: lineNumber, column: column + valueOffset(line) },
+            valueStart: { line: lineNumber, column: valueColumn },
             endLine: lineNumber,
             isMultiline: false,
             stored: resolved,

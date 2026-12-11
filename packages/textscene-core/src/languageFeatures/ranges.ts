@@ -5,7 +5,7 @@
  * one-based line numbers combine with at the boundary.
  */
 
-import { parseHeading, type ValueSpan } from '../parser/utils.js';
+import { parseHeading, propertyAssignmentIndex, unquoteLiteral, type ValueSpan } from '../parser/utils.js';
 import type { Range } from './types.js';
 
 /**
@@ -26,23 +26,18 @@ export function headingAttribute(
   return { span, value };
 }
 
-/** Where the first `=` from `column` on sits, or -1. A property's key is left of it, its value right. */
-function equalsIndex(line: string, column: number): number {
-  return line.indexOf('=', column);
-}
-
 /** The trimmed key of a property from `column` on, and its span, or undefined when no `=` follows. */
 export function propertyKeySpan(
   line: string,
   column = 0
 ): { readonly span: ValueSpan; readonly key: string } | undefined {
-  const equals = equalsIndex(line, column);
+  const equals = propertyAssignmentIndex(line, column);
   if (equals === -1) return undefined;
   const rawKey = line.slice(column, equals);
   const key = rawKey.trim();
   if (key.length === 0) return undefined;
   const start = column + rawKey.length - rawKey.trimStart().length;
-  return { span: { start, end: start + key.length }, key };
+  return { span: { start, end: start + key.length }, key: unquoteLiteral(key) };
 }
 
 /** The trimmed value of a property from `column` on, and its span, or undefined when no `=` follows. */
@@ -50,7 +45,7 @@ export function propertyValueSpan(
   line: string,
   column = 0
 ): { readonly span: ValueSpan; readonly value: string } | undefined {
-  const equals = equalsIndex(line, column);
+  const equals = propertyAssignmentIndex(line, column);
   if (equals === -1) return undefined;
   const rawValue = line.slice(equals + 1);
   const value = rawValue.trim();

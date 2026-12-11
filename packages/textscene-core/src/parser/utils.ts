@@ -82,14 +82,14 @@ export function isLenientBlank(line: string): boolean {
 }
 
 /**
- * The length of the white space `str` starts with, Godot's or JavaScript's.
+ * The length of the white space at `from`, as the lenient parser reads it.
  *
  * @canonical Where the lenient reading starts a line
  */
-export function leadingSpace(str: string): number {
-  let at = 0;
+export function leadingSpace(str: string, from = 0): number {
+  let at = from;
   while (at < str.length && isSpaceCode(str.charCodeAt(at))) at++;
-  return at;
+  return at - from;
 }
 
 /**
@@ -337,22 +337,36 @@ export function parseHeading(line: string): SpannedHeading | null {
   return { type, attributes, valueSpans, unclosed };
 }
 
-export function parseProperty(line: string): { key: string; value: string } | null {
-  const trimmed = trimSpace(line);
+// variant_parser.cpp:1905-1950 and ustring.cpp:5056-5067.
+export function propertyAssignmentIndex(line: string, column = 0): number {
+  const start = column + leadingSpace(line, column);
+  if (line[start] !== '"') return line.indexOf('=', start);
 
-  if (!trimmed || trimmed.startsWith(';')) {
-    return null;
-  }
+  const end = scanQuoted(line, start);
+  if (end === -1) return -1;
+  const index = end + leadingSpace(line, end);
+  return line[index] === '=' ? index : -1;
+}
 
-  const equalsIndex = trimmed.indexOf('=');
-  if (equalsIndex === -1) {
-    return null;
-  }
+export function parseProperty(line: string): {
+  key: string;
+  value: string;
+  afterEquals: number;
+  valueStart: number;
+} | null {
+  const assignment = propertyAssignmentIndex(line);
+  if (assignment === -1) return null;
 
-  const key = trimSpace(trimmed.slice(0, equalsIndex));
-  const value = trimSpace(trimmed.slice(equalsIndex + 1));
-
-  return { key, value };
+  const key = trimSpace(line.slice(0, assignment));
+  if (key.startsWith(';')) return null;
+  const afterEquals = assignment + 1;
+  const valueStart = afterEquals + leadingSpace(line, afterEquals);
+  return {
+    key: key.startsWith('"') ? decodeStringBody(key.slice(1, -1)) : key,
+    value: trimEndSpace(line.slice(valueStart)),
+    afterEquals,
+    valueStart,
+  };
 }
 
 export function isHeading(line: string): boolean {

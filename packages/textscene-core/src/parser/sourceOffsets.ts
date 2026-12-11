@@ -1,5 +1,11 @@
 import { isEscapedNewline } from '../godot/variant/tokens.js';
-import { INITIAL_SCAN_STATE, leadingSpace, scanValueChunk, stripLineComment } from './utils.js';
+import {
+  INITIAL_SCAN_STATE,
+  leadingSpace,
+  propertyAssignmentIndex,
+  scanValueChunk,
+  stripLineComment,
+} from './utils.js';
 
 /** True when line `at` ends on an odd run of backslashes with nothing, not even `\r`, before its `\n`. */
 export function escapesItsNewline(content: string, lineStarts: readonly number[], at: number): boolean {
@@ -21,8 +27,9 @@ export function withoutComments(text: string): string {
     .join('\n');
 }
 
-/** True when `line` starts with a bare key and its `=`, not a value such as `"x=y"` that holds one. */
+/** True when `line` starts with a key and its assignment delimiter. */
 export function opensKey(line: string): boolean {
+  if (line[leadingSpace(line)] === '"') return propertyAssignmentIndex(line) >= 0;
   return /^\s*[^\s"'[\](){},=]+\s*=/.test(line);
 }
 
@@ -39,12 +46,6 @@ export function lineStartsOf(content: string): number[] {
   const starts = [0];
   for (let at = content.indexOf('\n'); at !== -1; at = content.indexOf('\n', at + 1)) starts.push(at + 1);
   return starts;
-}
-
-/** Where a property line's value starts: past its `=` and the white space `parseProperty` trims. */
-export function valueOffset(line: string): number {
-  const afterEquals = line.indexOf('=') + 1;
-  return afterEquals + leadingSpace(line.slice(afterEquals));
 }
 
 /** The 0-based line and column of `offset`, searched forward from line `from`. */
