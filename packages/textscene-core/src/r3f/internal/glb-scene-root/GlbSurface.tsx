@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { importMaterialPath } from '../../../resources/formats/glb/glbProcessing';
 import { importedProperties, importedTextures } from '../../../resources/formats/glb/importedMaterials';
 import type { MeshSurface } from '../../../resources/formats/glb/meshInstances';
-import type { SurfacePrimitive } from '../../../resources/meshes/godotSurface';
+import { geometryPrimitive } from '../../../resources/meshes/godotSurface';
 import type { ScopedReference } from '../../../resources/reading';
 import type { BaseMaterialProperties } from '../../../resources/materials/material/types';
 import { ALBEDO_TEXTURE_SIZE_PARAMETER } from '../../../godot/scene/baseMaterial3D';
@@ -32,7 +32,7 @@ export function GlbSurface({ surface, index, override }: GlbSurfaceProps) {
   return (
     <InstancePasses
       meshRef={meshRef}
-      primitive={primitiveOf(surface)}
+      primitive={geometryPrimitive(surface.geometry)}
       skeleton={skeleton}
       sources={source ? [source] : undefined}
       surfaceIndices={[index]}
@@ -46,12 +46,6 @@ function ownMaterialOf(surface: MeshSurface): THREE.Material {
   if (Array.isArray(material))
     throw new Error(`expected one material on glTF surface ${surface.name}, got ${material.length}`);
   return material;
-}
-
-function primitiveOf(surface: THREE.Object3D): SurfacePrimitive {
-  if (surface instanceof THREE.Points) return 'points';
-  if (surface instanceof THREE.Line) return 'lines';
-  return 'triangles';
 }
 
 /** The StandardMaterial3D Godot imports a glTF material as, with the textures GLTFLoader decoded. */

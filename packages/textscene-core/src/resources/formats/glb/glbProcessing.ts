@@ -1,3 +1,4 @@
+import { markSurfacePrimitives } from './surfacePrimitives';
 import * as THREE from 'three';
 // Static, unlike GLTFLoader: SkeletonUtils is about 3 KB gzipped, so `cloneWithMaterials` works on any mesh.
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
@@ -148,6 +149,7 @@ export async function createGLBMesh(
   groupFrames(root);
   importGltfMaterials(root, gltf.parser);
   markTopDownUvs(root);
+  markSurfacePrimitives(root);
   importLightEnergies(root);
   return root;
 }

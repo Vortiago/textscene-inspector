@@ -8,6 +8,8 @@
 import type * as THREE from 'three';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import {
+  GLTF_MODE_LINE_LOOP,
+  GLTF_MODE_LINES,
   GLTF_MODE_TRIANGLE_FAN,
   GLTF_MODE_TRIANGLES,
   godotSurfacePrimitives,
@@ -53,6 +55,7 @@ function readAsGodot(
   label: string
 ): GltfJsonObject {
   const mode = primitive['mode'] ?? GLTF_MODE_TRIANGLES;
+  if (mode === GLTF_MODE_LINE_LOOP) return { ...primitive, mode: GLTF_MODE_LINES };
   if (mode !== GLTF_MODE_TRIANGLES && mode !== GLTF_MODE_TRIANGLE_FAN) return primitive;
   const count = listedCount(primitive, accessors);
   if (count % 3 !== 0)
