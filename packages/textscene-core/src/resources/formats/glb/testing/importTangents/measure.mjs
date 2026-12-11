@@ -83,6 +83,12 @@ function glbOf({ positions, normals, uvs, indices, targets = [] }) {
   return Buffer.concat([header, body]);
 }
 
+function importOf(imported, name) {
+  const dumped = imported[`${name}.glb`];
+  if (!dumped) throw new Error(`expected Godot's import of ${name}.glb, found none`);
+  return dumped;
+}
+
 const directory = mkdtempSync(join(tmpdir(), 'gltf-tangents-'));
 try {
   const files = CASES.map(({ name, ...surface }) => {
@@ -93,13 +99,15 @@ try {
   const output = execFileSync(godotBinary(), ['--headless', '-s', join(HERE, 'dump.gd'), '--', ...files], {
     encoding: 'utf8',
   });
-  const imported = JSON.parse(output.split('\n').findLast((line) => line.startsWith('{')));
+  const json = output.split('\n').findLast((line) => line.startsWith('{'));
+  if (!json) throw new Error(`expected dump.gd to print a JSON line, got:\n${output}`);
+  const imported = JSON.parse(json);
   const version = execFileSync(godotBinary(), ['--version'], { encoding: 'utf8' }).trim();
   const measured = {
     godot: version,
     cases: CASES.map((surface) => ({
       ...surface,
-      ...rounded(imported[`${surface.name}.glb`], FLOAT_DIGITS),
+      ...rounded(importOf(imported, surface.name), FLOAT_DIGITS),
     })),
   };
   writeFileSync(OUTPUT, `${JSON.stringify(measured)}\n`);

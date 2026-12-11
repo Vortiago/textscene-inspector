@@ -310,6 +310,13 @@ export const MATERIAL_SCENES = [
     select: 'GlbNormalMapNoTangents/Model/AnimationPlayer',
     animationTime: 0.75,
   },
+  // The one variable: a `.glb` sheet's TANGENT targets at weight 0.5, added to its own TANGENT.
+  {
+    name: 'glb-shape-target-tangents',
+    file: 'unit-glb-shape-target-tangents.tscn',
+    select: 'GlbShapeTargetTangents/Model/AnimationPlayer',
+    animationTime: 0.75,
+  },
   // An emission map drawn through the UV2 Godot's importer unwrapped into the `.glb`'s unwrap
   // cache, the only scene that samples UV2. Each face shows its own patch of the gradient bands.
   { name: 'glb-lightmap-uv2', file: 'unit-glb-lightmap-uv2.tscn' },

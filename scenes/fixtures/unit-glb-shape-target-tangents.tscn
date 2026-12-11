@@ -1,0 +1,19 @@
+[gd_scene load_steps=2 format=3]
+
+; The one variable: the TANGENT targets of a `.glb` sheet that has its own TANGENT, which Godot's
+; importer adds to the base tangents of each blend shape (`gltf_document.cpp:1856-1880`). The sheet's
+; track curls it from -1 at 0 s to 1 at 1 s. importTangents.test.ts checks the shape tangents the
+; import holds, and blendShapeWords.test.ts those each draw binds. No other `.glb` fixture has
+; TANGENT targets, so no other golden shows them. The sphere's tangents are generated, as in
+; unit-glb-normal-map-no-tangents.tscn.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-glb-shape-target-tangents.glb" id="1_glb"]
+
+[node name="GlbShapeTargetTangents" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.34202, 0.397131, -0.851651, 0, 0.906308, 0.422618, 0.939693, -0.144544, 0.309976, 0, 3, 0)
+
+[editable path="Model"]

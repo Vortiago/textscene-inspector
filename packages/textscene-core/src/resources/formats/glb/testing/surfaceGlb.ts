@@ -6,7 +6,7 @@ export interface SurfaceGlb {
   readonly uvs?: number[];
   readonly tangents?: number[];
   readonly indices?: number[];
-  readonly targets?: { POSITION?: number[]; NORMAL?: number[] }[];
+  readonly targets?: { POSITION?: number[]; NORMAL?: number[]; TANGENT?: number[] }[];
 }
 
 const FLOAT = 5126;

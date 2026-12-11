@@ -76,4 +76,34 @@ describe('a GLB surface with tangents', () => {
 
     expectLanes(lanesOf(geometry.getAttribute('tangent')), tangents);
   });
+
+  it("gives each blend shape its target's tangents, as offsets from the base's", async () => {
+    const tangents = Array(4).fill([1, 0, 0, 1]).flat();
+    const turned = Array(4).fill([-1, 0, 1]).flat();
+    const geometry = await importedGeometry({ ...QUAD, tangents, targets: [{ TANGENT: turned }] });
+
+    expectLanes(lanesOf(shapeTangentsOf(geometry)?.[0]), turned);
+  });
+
+  it("keeps the base's tangents for a blend shape whose target holds none", async () => {
+    const tangents = Array(4).fill([1, 0, 0, 1]).flat();
+    const geometry = await importedGeometry({
+      ...QUAD,
+      tangents,
+      targets: [{ TANGENT: Array(4).fill([-1, 0, 1]).flat() }, { POSITION: Array(12).fill(0) }],
+    });
+
+    expectLanes(lanesOf(shapeTangentsOf(geometry)?.[1]), Array(12).fill(0));
+  });
+
+  it('holds no shape tangents when no target holds any', async () => {
+    const tangents = Array(4).fill([1, 0, 0, 1]).flat();
+    const geometry = await importedGeometry({
+      ...QUAD,
+      tangents,
+      targets: [{ POSITION: Array(12).fill(0) }],
+    });
+
+    expect(shapeTangentsOf(geometry)).toBeUndefined();
+  });
 });

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { generateTangents } from 'three/addons/libs/mikktspace.module.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { gltfObjects, isTriangleList } from '../../../godot/import/gltf';
+import { isTriangleList } from '../../../godot/import/gltf';
 import { setShapeTangents } from '../../../shaders/spatial/shapeTangents';
+import { primitiveJsonOf } from './primitiveJson';
 
 type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 
@@ -22,17 +23,17 @@ export function addImportTangents(root: THREE.Object3D, gltf: GLTF): void {
     if (shapes.length)
       setShapeTangents(
         geometry,
-        shapes.map((shape) => tangentOffsets(generatedTangents(shape), tangents))
+        shapes.map((shape) =>
+          storedShapeTangents(generatedTangents(shape), tangents, geometry.morphTargetsRelative)
+        )
       );
   }
 }
 
 /** A strip stays a strip in Godot, which generates tangents for a triangle list only. */
 function importsAsTriangles(mesh: THREE.Mesh, gltf: GLTF): boolean {
-  const { meshes, primitives } = gltf.parser.associations.get(mesh) ?? {};
-  if (meshes === undefined || primitives === undefined) return false;
-  const json = gltfObjects(gltf.parser.json['meshes'])[meshes];
-  return isTriangleList(gltfObjects(json?.['primitives'])[primitives]);
+  const primitive = primitiveJsonOf(mesh, gltf);
+  return primitive !== undefined && isTriangleList(primitive);
 }
 
 function triangleSurface(geometry: THREE.BufferGeometry): GltfTriangleSurface | null {
@@ -62,14 +63,18 @@ function shapeSurfaces(geometry: THREE.BufferGeometry, base: GltfTriangleSurface
   }));
 }
 
-/** Offsets from the base's, as three holds glTF's shapes. */
-function tangentOffsets(shape: Float32Array, base: Float32Array): THREE.BufferAttribute {
-  const offsets = new Float32Array((base.length / 4) * 3);
-  for (let lane = 0; lane < offsets.length; lane++) {
+/** As the surface holds its other shapes: offsets from the base's when relative, else whole. */
+function storedShapeTangents(
+  shape: Float32Array,
+  base: Float32Array,
+  isRelative: boolean
+): THREE.BufferAttribute {
+  const stored = new Float32Array((base.length / 4) * 3);
+  for (let lane = 0; lane < stored.length; lane++) {
     const source = Math.floor(lane / 3) * 4 + (lane % 3);
-    offsets[lane] = shape[source]! - base[source]!;
+    stored[lane] = isRelative ? shape[source]! - base[source]! : shape[source]!;
   }
-  return new THREE.BufferAttribute(offsets, 3);
+  return new THREE.BufferAttribute(stored, 3);
 }
 
 function lanesOf(attribute: Attribute): Float32Array {

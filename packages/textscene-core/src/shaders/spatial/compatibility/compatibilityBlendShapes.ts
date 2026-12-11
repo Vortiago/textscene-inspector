@@ -27,7 +27,7 @@ export const gles3BlendedAxis: AxisBlend = (blend, axis, shapeAxis) =>
     return select(int(count as never).greaterThan(0), blended, axis);
   })() as unknown as Vec3;
 
-/** `vec2_to_vec4(in_normal).xyz * blend_shape_count` plus the shape's axis by its weight. */
+/** `vec2_to_vec4(in_normal)`, or `in_tangent`, times `blend_shape_count`, plus the shape's by its weight. */
 function added(held: Vec3, shapes: Float, shapeAxis: Vec3, weight: Float): Vec3 {
   return held.mul(shapes).add(shapeAxis.mul(weight)) as unknown as Vec3;
 }

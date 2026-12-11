@@ -26,6 +26,7 @@ import { markTopDownUv } from '../../meshes/topDownUv';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { setImportedLoopMode } from './importedLoopMode';
 import { importLightEnergies } from './importedLights';
+import { addTargetTangents } from './targetTangents';
 
 type GLTFLoaderClass = (typeof import('three/addons/loaders/GLTFLoader.js'))['GLTFLoader'];
 
@@ -142,6 +143,7 @@ export async function createGLBMesh(
   restoreImportedSampling(root);
   // Lazily, as GLTFLoader is: mikktspace is about 6 KB gzipped.
   if (ensuresTangents) (await import('./importTangents')).addImportTangents(root, gltf);
+  await addTargetTangents(root, gltf);
   const names = gltfImportNames(gltf.parser.json, naming);
   if (lightmapUv) await applyLightmapUv(gltf, root, lightmapUv, names.meshes);
   // GLTFLoader returns embedded clips on `gltf.animations`. The root's `.animations`
