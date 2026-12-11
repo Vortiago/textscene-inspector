@@ -7,7 +7,7 @@
 export type ImageSourceFormat = 'Lum8' | 'LumAlpha8' | 'RGB8' | 'RGBA8';
 
 /** Lum8 or LumAlpha8: each texel holds one grey. */
-export function isGreyscaleSource(source: ImageSourceFormat | null): boolean {
+export function isGreyscaleSource(source: string | null | undefined): source is 'Lum8' | 'LumAlpha8' {
   return source === 'Lum8' || source === 'LumAlpha8';
 }
 
