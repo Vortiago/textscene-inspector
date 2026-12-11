@@ -10,9 +10,6 @@ export const INSTANCE_ROWS = 'transforms';
 
 const INSTANCE_ROW_MEMBERS = [{ name: 'data', type: 'vec4', isRuntimeSized: true }] as const;
 
-/** `mode_color_instancing` and `mode_depth_instancing` add it to their variants (`scene.glsl:5-7`). */
-export const INSTANCING_DEFINES = '\n#define USE_INSTANCING\n';
-
 /** The colour and custom data of a buffer that holds neither (`mesh_storage.cpp:2336-2341`). */
 const NO_COLOUR = vec4(1) as unknown as Vec4;
 const NO_CUSTOM = vec4(0) as unknown as Vec4;

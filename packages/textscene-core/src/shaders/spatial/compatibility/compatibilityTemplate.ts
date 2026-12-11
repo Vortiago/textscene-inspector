@@ -11,7 +11,8 @@ import { readDirectionalShadowAtlas } from '../directionalLights.js';
 import { readEachDrawnRows } from '../multiMesh.js';
 import type { SpatialTemplate } from '../spatialTemplate.js';
 import { basePassFogDefines, declareFogSpecialisations } from './compatibilityFog.js';
-import { INSTANCE_ROWS, INSTANCING_DEFINES, instancedInputs } from './compatibilityInstances.js';
+import { INSTANCE_ROWS, instancedInputs } from './compatibilityInstances.js';
+import { SCENE_GLES3_INSTANCING_DEFINES } from '../../../godot/rendering/rasterizerSceneGles3.js';
 import { declareRadianceMap, radianceMapDefines } from './compatibilityRadiance.js';
 import {
   addedPassFold,
@@ -82,7 +83,7 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
       return colour && linearFrameColour(colour);
     },
   },
-  instancing: { defines: INSTANCING_DEFINES, inputs: instancedInputs },
+  instancing: { defines: SCENE_GLES3_INSTANCING_DEFINES, inputs: instancedInputs },
   bindings: {
     write: writeCompatibilityBindings,
     specialise: specialiseCompatibility,
