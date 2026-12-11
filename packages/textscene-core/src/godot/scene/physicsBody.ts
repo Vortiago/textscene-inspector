@@ -86,7 +86,7 @@ const CcdMode = {
 export const CCD_MODE_NAMES = enumNamesByValue(CcdMode);
 
 /** `PhysicalBone3D::JointType` (`scene/3d/physics/physical_bone_3d.h:47-54`). */
-const PhysicalBoneJointType = {
+export const PhysicalBoneJointType = {
   NONE: 0,
   PIN: 1,
   CONE: 2,

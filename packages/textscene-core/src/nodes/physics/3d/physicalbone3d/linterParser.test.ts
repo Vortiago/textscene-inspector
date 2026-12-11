@@ -423,6 +423,13 @@ describe('PhysicalBone3D strict validators', () => {
       expect(error).toBeAtTier('error');
     });
 
+    it('takes only the third slice for an axis constraint', () => {
+      expect(check('joint_constraints/x/linear_limit_upper/extra', '2')).toBeNull();
+      expect(check('joint_constraints/linear_limit_upper/extra', '2')?.code).toBe(
+        'INVALID_JOINT_CONSTRAINTS_KEY'
+      );
+    });
+
     it('keeps a leaf both tables declare (Hinge :252, Slider :360, SixDOF :538 angular_limit_upper) in both', () => {
       expect(check('joint_constraints/angular_limit_upper', '90.0')).toBeNull();
       expect(check('joint_constraints/y/angular_limit_upper', '90.0')).toBeNull();

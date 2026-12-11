@@ -95,7 +95,6 @@ export const UNSWEPT_SLICES: readonly string[] = [
   'physics/3d/area3d',
   'physics/3d/characterbody3d',
   'physics/3d/collisionpolygon3d',
-  'physics/3d/physicalbone3d',
   'physics/3d/pinjoint3d',
   'physics/3d/rigidbody3d',
   'physics/3d/shared',

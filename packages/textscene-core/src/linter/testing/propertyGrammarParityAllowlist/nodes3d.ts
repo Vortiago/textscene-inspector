@@ -138,6 +138,33 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'The solver parameters change how a running game moves the bodies (ADR-0005); the gizmo reads only the linear and angular limits.',
   },
 
+  PhysicalBone3D: {
+    linterOnly: [
+      ...perAxis(['axis_lock_angular_<axis>', 'axis_lock_linear_<axis>']),
+      'collision_layer',
+      'collision_mask',
+      'collision_priority',
+      'disable_mode',
+      'input_capture_on_drag',
+      'input_ray_pickable',
+      'mass',
+      'friction',
+      'bounce',
+      'gravity_scale',
+      'custom_integrator',
+      'linear_damp_mode',
+      'linear_damp',
+      'angular_damp_mode',
+      'angular_damp',
+      'linear_velocity',
+      'angular_velocity',
+      'can_sleep',
+      'joint_constraints/*',
+    ],
+    reason:
+      'The gizmo reads spans and limits through a dynamic joint_constraints/ prefix. The other constraints, axis locks, collisions, input and body dynamics affect only the running game (ADR-0005).',
+  },
+
   Generic6DOFJoint3D: {
     parserOnly: perAxis([
       'linear_limit_<axis>/enabled',
