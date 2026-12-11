@@ -39,6 +39,7 @@ import type { TranspiledFog } from '../transpileFog.js';
 import { emptyFogVolumeDispatch, writeFogVolumeDispatch, type PlacedFogVolume } from './fogVolumeDispatch.js';
 import { emptyFogVolumeView, fogProjection, writeFogVolumeView } from './fogView.js';
 import { froxelTarget } from './froxelTarget.js';
+import { EMPTY_FOG_VOLUME } from '../../pipeline/fogVolumeTextureNode.js';
 import { FOG_SKY_TEXTURE, fogProcessDispatch, type FogProcessMode } from './fogProcessDispatches.js';
 
 /** The Environment's volumetric fog as `fog.cpp:1042-1131` reads it, its colours linear. */
@@ -208,6 +209,12 @@ export class VolumetricFogProcess {
    * @perFrame
    */
   run(renderer: THREE.WebGLRenderer, frame: VolumetricFogFrame): SkyVolumetricFog | undefined {
+    const grid = volumetricFogGrid(frame.scene, frame.project ?? VOLUMETRIC_FOG_DEFAULTS);
+    // Not `< 1`: a 0 by 0 view gives a grid of NaN.
+    if (!(grid.width >= 1 && grid.height >= 1)) {
+      this.volume.volume = EMPTY_FOG_VOLUME;
+      return undefined;
+    }
     const args = this.runArgs;
     args.renderer = renderer;
     args.frame = frame;
@@ -228,7 +235,6 @@ export class VolumetricFogProcess {
     const project = frame.project ?? VOLUMETRIC_FOG_DEFAULTS;
     const { scene, environment } = frame;
     const grid = volumetricFogGrid(scene, project);
-    if (grid.width < 1 || grid.height < 1) return undefined;
     this.fitTo(grid);
     const spatial = spatialFrameOf(scene, false);
     const density = fogProcessDispatch(renderer, 'density').dispatch.draws;
@@ -413,6 +419,7 @@ export class VolumetricFogProcess {
     volume.inverseDetailSpread = inverseSpread;
     volume.skyAffect = environment.skyAffect;
     volume.isLegacyBlending = project.useLegacyBlending;
+    volume.volume = this.fogMap.texture;
     return volume;
   }
 }
