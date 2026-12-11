@@ -1,6 +1,9 @@
 const { fround } = Math;
 
-// color.h:192-198
+/**
+ * color.h:192-198
+ * @canonical Convert one sRGB colour channel to linear in float32
+ */
 export function sRGBChannelToLinearF32(channel: number): number {
   const c = fround(channel);
   return c < fround(0.04045)
@@ -8,7 +11,10 @@ export function sRGBChannelToLinearF32(channel: number): number {
     : fround(Math.pow(fround((c + 0.055) * (1 / (1 + 0.055))), fround(2.4)));
 }
 
-// color.h:199-204
+/**
+ * color.h:199-204
+ * @canonical Convert one linear colour channel to sRGB in float32
+ */
 export function linearChannelToSRGBF32(channel: number): number {
   const c = fround(channel);
   return c < fround(0.0031308)

@@ -22,7 +22,7 @@ function lanczosKernel(length: number, target: number, position: number) {
   const weights = new Float32Array(end - start + 1);
   let sum = 0;
   for (let sample = start; sample <= end; sample++) {
-    const x = f((sample + 0.5 - center) / support);
+    const x = f(f(f(sample + 0.5) - center) / support);
     const weight = Math.abs(x) >= 3 ? 0 : f(sinc(x) * sinc(f(x / 3)));
     weights[sample - start] = weight;
     sum = f(sum + weight);
@@ -55,6 +55,7 @@ function filterPixel(
   output[offset + 3] = f(alpha / kernel.sum);
 }
 
+/** @canonical Resize decoded RGBA texels with Godot’s Lanczos filter */
 export function scaleLanczos(source: RgbaPixels, width: number, height: number): RgbaPixels['data'] {
   if (source.width === width && source.height === height) return source.data;
   // One column holds the horizontal pass even when a tall image resizes to a wide one.

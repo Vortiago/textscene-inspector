@@ -3,7 +3,7 @@ import type { GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoad
 import { gltfObjects, isGltfJsonObject, type GltfJsonObject } from '../../../godot/import/gltf';
 import { specGlossToRoughMetal } from '../../../godot/import/gltfSpecGloss';
 import { clamp, type Rgba } from '../../../godot/math/math';
-import { TextureFilter } from '../../../godot/rendering/materials/textureFilter';
+import { gltfMaterialSampler } from '../../../godot/import/gltfSampler';
 import { readImagePixels } from '../image/imagePixels';
 import { mipChain } from '../../processing/mipChain';
 import { texelTexture } from '../../textures/texelTexture';
@@ -34,31 +34,11 @@ interface SpecGlossImages {
   gloss: number;
 }
 
-function samplerFilter(texture: THREE.Texture | null): number {
-  // gltf_texture_sampler.h:87-102
-  switch (texture?.minFilter) {
-    case THREE.NearestFilter:
-      return TextureFilter.NEAREST;
-    case THREE.LinearFilter:
-      return TextureFilter.LINEAR;
-    case THREE.NearestMipmapLinearFilter:
-    case THREE.NearestMipmapNearestFilter:
-      return TextureFilter.NEAREST_WITH_MIPMAPS;
-    default:
-      return TextureFilter.LINEAR_WITH_MIPMAPS;
-  }
-}
-
 function sampleMaterial(
   material: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial,
-  source: THREE.Texture | null,
+  wrap: THREE.Wrapping,
   filter: TextureFilterState
 ) {
-  // gltf_texture_sampler.h:131-136
-  const wrap =
-    !source || (source.wrapS === THREE.RepeatWrapping && source.wrapT === THREE.RepeatWrapping)
-      ? THREE.RepeatWrapping
-      : THREE.ClampToEdgeWrapping;
   const sampled = new Map<THREE.Texture, THREE.Texture>();
   forEachMaterialTexture(material, (value, key) => {
     let texture = sampled.get(value);
@@ -86,7 +66,11 @@ async function materialWithImages(parser: GLTFParser, index: number, images: Spe
     loadTexture(images.diffuse),
     loadTexture(images.specular),
   ]);
-  const filter = godotTextureFilterState(samplerFilter(source));
+  // gltf_document.cpp:2549-2560,2968-2981 reads the sampler even when the image cannot load.
+  const textureDef = images.diffuse === undefined ? undefined : parser.json.textures[images.diffuse];
+  const sampler = gltfMaterialSampler(parser.json.samplers?.[textureDef?.sampler]);
+  const filter = godotTextureFilterState(sampler.filter);
+  const wrap = sampler.repeats ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   const diffusePixels = specular && source && readImagePixels(source.image);
   const specularPixels = specular && readImagePixels(specular.image);
   if (source && diffusePixels && specularPixels) {
@@ -118,7 +102,7 @@ async function materialWithImages(parser: GLTFParser, index: number, images: Spe
     // A normal or an occlusion map may sample the same source as raw bytes.
     material.map = textureView(source, { colorSpace: sourceColorSpace(source) });
   }
-  sampleMaterial(material, source, filter);
+  sampleMaterial(material, wrap, filter);
   return material;
 }
 

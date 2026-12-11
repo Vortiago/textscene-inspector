@@ -127,12 +127,12 @@ export function textureImportFormat(
 /** RGTC with two channels, which a shader samples as `(r, g, 0, 1)` and which has no sRGB view. */
 const RED_GREEN_FORMAT = 'RGTC RedGreen8';
 
-export type DecodedTextureFormat = ImageSourceFormat | 'RG8';
+export type DecodedTextureFormat = ImageSourceFormat | 'RedGreen';
 
 // image_decompress_bcdec.cpp:229-266
 export function decompressedTextureFormat(stored: string | undefined): DecodedTextureFormat {
-  if (isGreyscaleSource(stored) || stored === 'RGB8') return stored;
-  return stored === RED_GREEN_FORMAT ? 'RG8' : 'RGBA8';
+  if (isGreyscaleSource(stored) || stored === 'RGB8' || stored === 'RedGreen') return stored;
+  return stored === RED_GREEN_FORMAT ? 'RedGreen' : 'RGBA8';
 }
 
 /**

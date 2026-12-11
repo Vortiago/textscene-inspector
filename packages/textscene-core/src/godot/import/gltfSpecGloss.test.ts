@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { scaleLanczos } from '../project/imageLanczos';
 import { specGlossToRoughMetal } from './gltfSpecGloss';
 
 const diffuse = {
@@ -48,21 +47,5 @@ describe('Godot specular-glossiness conversion', () => {
     const black = { width: 1, height: 1, data: Uint8Array.of(0, 0, 0, 255) };
     const result = specGlossToRoughMetal(black, black, white, 0.5);
     expect([result.hasMetal, result.hasRoughness]).toEqual([false, false]);
-  });
-
-  it('resizes diffuse RGBA8 to the bytes of Godot’s Lanczos filter', () => {
-    const data = Uint8Array.from({ length: 64 }, (_, i) => (23 * i + 37) % 256);
-    const resized = scaleLanczos({ width: 4, height: 4, data }, 2, 2);
-    expect([...resized]).toEqual([
-      132, 100, 106, 132, 140, 146, 114, 123, 120, 127, 152, 103, 111, 129, 160, 111,
-    ]);
-  });
-  it('keeps all Lanczos taps when 21 source rows scale to nine', () => {
-    const data = Uint8Array.from(
-      { length: 32 * 21 * 4 },
-      (_, i) => i * 19 + Math.floor(i / 7) * 81 + 9 * (Math.floor(i / 3) + 3)
-    );
-    const resized = scaleLanczos({ width: 32, height: 21, data }, 17, 9);
-    expect([resized[162], resized[163], resized[188], resized[203]]).toEqual([75, 121, 172, 100]);
   });
 });

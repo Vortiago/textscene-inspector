@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
-import { recordGodotFormat } from '../../textures/sourceColorSpace';
+import { recordGodotFormat, recordedGodotFormat } from '../../textures/sourceColorSpace';
 import { convertingSpecularGlossiness } from './specularGlossiness';
 import { describe, expect, it } from 'vitest';
 import { createGLBMesh } from './glbProcessing';
@@ -98,9 +98,18 @@ function texel(r: number, g: number, b: number, a = 255) {
   return new THREE.DataTexture(Uint8Array.of(r, g, b, a), 1, 1);
 }
 
-async function withTextures(def: object, material: THREE.MeshStandardMaterial, specular: THREE.Texture) {
+async function withTextures(
+  def: object,
+  material: THREE.MeshStandardMaterial,
+  specular: THREE.Texture,
+  sampler: object = {}
+) {
   const parser = {
-    json: { materials: [{ extensions: { [extension]: def } }], textures: [{}, {}] },
+    json: {
+      materials: [{ extensions: { [extension]: def } }],
+      textures: [{ sampler: 0 }, {}],
+      samplers: [sampler],
+    },
     loadMaterial: async () => material,
     getDependency: async (_type: string, index: number) => (index === 0 ? material.map : specular),
   } as unknown as GLTFParser;
@@ -129,6 +138,7 @@ describe('the textures of a specular-glossiness material', () => {
     const material = new THREE.MeshStandardMaterial({ map: diffuse });
     await withTextures(both, material, texel(0, 0, 255));
     expect(Array.from((material.map as THREE.DataTexture).image.data as Uint8Array)).toEqual([0, 0, 0, 255]);
+    expect(recordedGodotFormat(material.map!)).toBe('RedGreen');
     expect(material.map!.colorSpace).toBe(THREE.NoColorSpace);
   });
 
@@ -139,7 +149,11 @@ describe('the textures of a specular-glossiness material', () => {
     diffuse.magFilter = THREE.LinearFilter;
     diffuse.minFilter = THREE.NearestFilter;
     const material = new THREE.MeshStandardMaterial({ map: diffuse });
-    await withTextures(both, material, texel(192, 155, 47, 128));
+    await withTextures(both, material, texel(192, 155, 47, 128), {
+      wrapS: 10497,
+      wrapT: 33071,
+      minFilter: 9728,
+    });
     expect(material.roughnessMap).toBe(material.metalnessMap);
     expect(material.roughnessMap).toMatchObject({
       magFilter: THREE.NearestFilter,
@@ -152,6 +166,26 @@ describe('the textures of a specular-glossiness material', () => {
       colorSpace: THREE.SRGBColorSpace,
     });
     expect(diffuse.wrapS).toBe(THREE.RepeatWrapping);
+  });
+
+  it.each([33071, 33648])('repeats both axes when wrapS is %s and wrapT repeats', async (wrapS) => {
+    const diffuse = texel(64, 128, 0);
+    diffuse.wrapS = wrapS === 33071 ? THREE.ClampToEdgeWrapping : THREE.MirroredRepeatWrapping;
+    diffuse.wrapT = THREE.RepeatWrapping;
+    const material = new THREE.MeshStandardMaterial({ map: diffuse });
+    await withTextures(both, material, texel(64, 128, 192), { wrapS, wrapT: 10497 });
+    expect([material.map!.wrapS, material.map!.wrapT]).toEqual([THREE.RepeatWrapping, THREE.RepeatWrapping]);
+  });
+
+  it('applies the declared diffuse sampler to emission when the diffuse image cannot load', async () => {
+    const material = new THREE.MeshStandardMaterial({ emissiveMap: texel(64, 128, 192) });
+    await withTextures(both, material, texel(0, 0, 0), { minFilter: 9728, wrapT: 33648 });
+    expect(material.emissiveMap).toMatchObject({
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+    });
   });
 
   it('uses the default material sampler for an emission map without a diffuse texture', async () => {

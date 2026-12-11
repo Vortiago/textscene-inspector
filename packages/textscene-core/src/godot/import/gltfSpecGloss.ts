@@ -55,7 +55,7 @@ export function specGlossToRoughMetal(
   format: DecodedTextureFormat = 'RGBA8'
 ) {
   const { width, height, data } = specular;
-  const grayscale = isGreyscaleSource(format);
+  const isGreyscale = isGreyscaleSource(format);
   const pixels = scaleLanczos(diffuse, width, height);
   const albedo = new Uint8Array(pixels.length);
   const roughMetal = new Uint8Array(pixels.length);
@@ -75,10 +75,10 @@ export function specGlossToRoughMetal(
     hasMetal ||= !isZeroApprox(metal);
     hasRoughness ||= data[i + 3] !== 255;
     // image.cpp:3556-3563
-    if (grayscale) base.r = base.g = base.b = Math.max(base.r, base.g, base.b);
+    if (isGreyscale) base.r = base.g = base.b = Math.max(base.r, base.g, base.b);
     albedo[i] = byteOf(linearChannelToSRGBF32(base.r));
     albedo[i + 1] = byteOf(linearChannelToSRGBF32(base.g));
-    albedo[i + 2] = format === 'RG8' ? 0 : byteOf(linearChannelToSRGBF32(base.b));
+    albedo[i + 2] = format === 'RedGreen' ? 0 : byteOf(linearChannelToSRGBF32(base.b));
     albedo[i + 3] = pixels[i + 3]!;
     roughMetal[i] = 255;
     roughMetal[i + 1] = byteOf(f(1 - f(channelOf(data[i + 3]!) * gloss)));

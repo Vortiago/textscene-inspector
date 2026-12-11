@@ -102,6 +102,10 @@ function colourMapSpaces(root: THREE.Object3D): THREE.ColorSpace[] {
   return spaces;
 }
 
+afterEach(() => {
+  decoded.image = null;
+});
+
 describe('createGLBProcessor: the import format of a glTF image', () => {
   it('reads one source as diffuse colour and raw data on both materials', async () => {
     const doc = JSON.parse(new TextDecoder().decode(texturedGltf({ uri: pngDataUri(png(6)) })));
@@ -202,10 +206,6 @@ describe('createGLBProcessor: the import format of a glTF image', () => {
 });
 
 describe('createGLBProcessor: the texels of a glTF image', () => {
-  afterEach(() => {
-    decoded.image = null;
-  });
-
   /** An embedded RGBA PNG whose two texels decode to `texels`. */
   async function loadTexels(
     texels: number[][],
