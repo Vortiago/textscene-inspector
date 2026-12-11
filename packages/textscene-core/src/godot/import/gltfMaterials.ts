@@ -32,6 +32,7 @@ export interface GltfMaterialJson {
       readonly diffuseFactor?: readonly number[];
       readonly diffuseTexture?: GltfTextureInfoJson;
       readonly glossinessFactor?: number;
+      readonly specularGlossinessTexture?: GltfTextureInfoJson;
     };
   };
 }
@@ -174,7 +175,11 @@ class MaterialBuilder {
 
   /** A slot reads the texture only when the document holds it. */
   texture(slot: string, index: number): void {
-    if (this.document.textures?.[index]) this.textures[slot] = index;
+    if (this.holds(index)) this.textures[slot] = index;
+  }
+
+  holds(...indices: number[]): boolean {
+    return indices.every((index) => this.document.textures?.[index] !== undefined);
   }
 
   result(): GltfImportedMaterial {
@@ -197,6 +202,9 @@ function addSpecularGlossiness(
     const glossiness = Math.min(Math.max(extension.glossinessFactor, 0), 1);
     builder.set({ roughness: floatProperty(1 - glossiness) });
   }
+  const specular = extension.specularGlossinessTexture?.index;
+  if (diffuse?.index !== undefined && specular !== undefined && builder.holds(diffuse.index, specular))
+    builder.set({ roughness: floatProperty(1), metallic: floatProperty(1) }); // gltf_document.cpp:3189-3190
 }
 
 function addMetallicRoughness(
@@ -278,7 +286,7 @@ export function gltfImportedMaterial(
   if (extensions.KHR_materials_unlit) builder.set({ shading_mode: '0' });
   const strength = extensions.KHR_materials_emissive_strength?.emissiveStrength;
   if (strength !== undefined) builder.set({ emission_energy_multiplier: floatProperty(strength) });
-  // spec_gloss_to_rough_metal rewrites images, so only the factors port (gltf_document.cpp:3056).
+  // spec_gloss_to_rough_metal's scalars port, not its image rewrite (gltf_document.cpp:3166).
   if (extensions.KHR_materials_pbrSpecularGlossiness) {
     addSpecularGlossiness(builder, extensions.KHR_materials_pbrSpecularGlossiness);
   } else if (material.pbrMetallicRoughness) {

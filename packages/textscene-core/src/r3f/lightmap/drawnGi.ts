@@ -23,18 +23,31 @@ export interface DrawnGi {
   readonly textures?: LightmapTextures;
 }
 
-/** Written by each translated surface while it mounts: the instance whose capture its host's draws read. */
-// eslint-disable-next-line no-restricted-syntax -- bindCaptureSubject writes or deletes an entry from outside
-const capturedBy = new WeakMap<THREE.Object3D, CaptureSubject>();
+/** A host's capture subject, and how many of the host's mounted materials hold it. */
+interface HeldSubject {
+  readonly subject: CaptureSubject;
+  holders: number;
+}
 
-export function bindCaptureSubject(host: THREE.Object3D, subject: CaptureSubject | null): void {
-  if (subject) capturedBy.set(host, subject);
-  else capturedBy.delete(host);
+/** Written only by `holdCaptureSubject`. An entry goes when the last material that holds it detaches. */
+// eslint-disable-next-line no-restricted-syntax -- holdCaptureSubject writes or deletes an entry from outside
+const capturedBy = new WeakMap<THREE.Object3D, HeldSubject>();
+
+/** Binds `subject` to `host`'s draws until every material that holds it lets go: a host mounts several. */
+export function holdCaptureSubject(host: THREE.Object3D, subject: CaptureSubject): () => void {
+  const held = capturedBy.get(host);
+  const entry = held?.subject === subject ? held : { subject, holders: 0 };
+  entry.holders++;
+  capturedBy.set(host, entry);
+  return () => {
+    entry.holders--;
+    if (entry.holders === 0 && capturedBy.get(host) === entry) capturedBy.delete(host);
+  };
 }
 
 // A point draw is a child its host adds (pointSurface.ts), so it reads its host's capture.
 const captureSubjectOf = (object: THREE.Object3D): CaptureSubject | undefined =>
-  capturedBy.get(object) ?? (object.parent ? capturedBy.get(object.parent) : undefined);
+  (capturedBy.get(object) ?? (object.parent ? capturedBy.get(object.parent) : undefined))?.subject;
 
 /**
  * None for a transparent material: only the opaque list lights (render_forward_clustered.cpp:983-1019).

@@ -51,4 +51,11 @@ describe('skeletonWords', () => {
     expect(skeletonWords(mesh)).not.toBe(first);
     expect(skeletonWords(mesh).length).toBe(16);
   });
+
+  it('reads the bones of the skinned host for a point draw its child makes', () => {
+    const mesh = skinnedMesh(new THREE.Vector3(1, 2, 3));
+    const points = new THREE.Mesh(mesh.geometry);
+    mesh.add(points);
+    expect([...floatsOf(skeletonWords(points))]).toEqual([...floatsOf(skeletonWords(mesh))]);
+  });
 });

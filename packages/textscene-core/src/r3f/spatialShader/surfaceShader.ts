@@ -13,7 +13,7 @@ import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/default
 
 /** What a spatial surface draws through a shader: a ShaderMaterial, a BaseMaterial3D or Godot's default. */
 export type SurfaceShaderSource =
-  | { readonly shader: ShaderText }
+  | { readonly shader: ShaderText; readonly renderPriority: number }
   | { readonly baseMaterial: BaseMaterialProperties }
   | { readonly defaultMaterial: ShaderText };
 

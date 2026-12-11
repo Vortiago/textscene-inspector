@@ -112,6 +112,7 @@ describe('MATERIAL of a ShaderMaterial', () => {
   it("hands on a spatial shader's text and the material's parameters", () => {
     expect(materialOf('spatial')).toEqual({
       form: 'spatial-shader',
+      renderPriority: 0,
       nextPass: null,
       shader: {
         code: 'shader_type spatial;\nuniform float tint;\n',
@@ -120,6 +121,19 @@ describe('MATERIAL of a ShaderMaterial', () => {
         textures: {},
       },
     });
+  });
+
+  it("hands on a spatial ShaderMaterial's render_priority", () => {
+    const material = loadedValue(
+      MATERIAL,
+      'SubResource("m")',
+      [
+        '[sub_resource type="Shader" id="code"]\ncode = "shader_type spatial;\n"',
+        '[sub_resource type="ShaderMaterial" id="m"]\nrender_priority = 2\nshader = SubResource("code")',
+      ].join('\n\n')
+    );
+
+    expect(material).toMatchObject({ form: 'spatial-shader', renderPriority: 2 });
   });
 
   it('declines a canvas item shader, which no 3D surface draws', () => {

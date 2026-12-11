@@ -21,10 +21,11 @@ const wordsOf = perObject(
 );
 
 /**
- * `has_normal`, then each bone in `mesh`'s bind space as three rows (`skinning_vertex.glsl.js`).
+ * `has_normal`, then each bone in the drawn skin's bind space as three rows (`skinning_vertex.glsl.js`).
  * @perFrame
  */
-export function skeletonWords(mesh: THREE.SkinnedMesh): Uint32Array {
+export function skeletonWords(draw: THREE.Object3D): Uint32Array {
+  const mesh = skinnedHostOf(draw);
   const { floats, words } = wordsOf(mesh);
   floats[0] = mesh.geometry.hasAttribute('normal') ? 1 : 0;
   const { boneMatrices } = mesh.skeleton;
@@ -36,6 +37,11 @@ export function skeletonWords(mesh: THREE.SkinnedMesh): Uint32Array {
     writeRows(boneInBind, floats, FLAG_WORDS + bone * BONE_WORDS);
   }
   return words;
+}
+
+/** A point draw is a child of the skinned surface it draws, so it skins with the surface's bones. */
+function skinnedHostOf(draw: THREE.Object3D): THREE.SkinnedMesh {
+  return ((draw as THREE.SkinnedMesh).isSkinnedMesh ? draw : draw.parent) as THREE.SkinnedMesh;
 }
 
 /** The top three rows of `matrix`, which three stores by column. */

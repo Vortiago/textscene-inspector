@@ -6,7 +6,7 @@ import type { CaptureProbes } from '../../resources/lightmapgidata/captureProbes
 import type { LightmapUser } from '../../resources/lightmapgidata/types';
 import { captureGi, lightmapGi } from '../../shaders/spatial/lightmaps';
 import { fireSceneRender } from '../testing/fireSceneRender';
-import { bindCaptureSubject, drawnGiOf } from './drawnGi';
+import { drawnGiOf, holdCaptureSubject } from './drawnGi';
 import type { CaptureSubject } from './lightmapCaptures';
 import { bindLightmap } from './lightmapProgram';
 import { assignedUsers, LightmapInstance, lightmapsOf } from './sceneLightmaps';
@@ -119,7 +119,7 @@ describe('drawnGiOf', () => {
     const ball = ballAtOrigin();
     lightmapsOf(scene).captures.add(ball, () => {});
     const host = new THREE.Mesh();
-    bindCaptureSubject(host, ball);
+    holdCaptureSubject(host, ball);
     render(scene, TOWARDS_LIGHTMAP);
 
     expect(drawnGiOf(drawOf(scene, new THREE.MeshStandardMaterial(), host))).toEqual({ gi: captureGi(0) });
@@ -132,7 +132,7 @@ describe('drawnGiOf', () => {
     const host = new THREE.Mesh();
     const points = new THREE.Points();
     host.add(points);
-    bindCaptureSubject(host, ball);
+    holdCaptureSubject(host, ball);
     render(scene, TOWARDS_LIGHTMAP);
 
     expect(drawnGiOf(drawOf(scene, new THREE.MeshStandardMaterial(), points))).toEqual({ gi: captureGi(0) });
@@ -143,7 +143,7 @@ describe('drawnGiOf', () => {
     const ball = { ...ballAtOrigin(), isIndexed: false };
     lightmapsOf(scene).captures.add(ball, () => {});
     const host = new THREE.Mesh();
-    bindCaptureSubject(host, ball);
+    holdCaptureSubject(host, ball);
     render(scene, TOWARDS_LIGHTMAP);
 
     expect(drawnGiOf(drawOf(scene, new THREE.MeshStandardMaterial(), host))).toBeNull();
@@ -154,11 +154,23 @@ describe('drawnGiOf', () => {
     const ball = ballAtOrigin();
     lightmapsOf(scene).captures.add(ball, () => {});
     const host = new THREE.Mesh();
-    bindCaptureSubject(host, ball);
-    bindCaptureSubject(host, null);
+    holdCaptureSubject(host, ball)();
     render(scene, TOWARDS_LIGHTMAP);
 
     expect(drawnGiOf(drawOf(scene, new THREE.MeshStandardMaterial(), host))).toBeNull();
+  });
+
+  it('keeps the capture while another material of the host still holds it (edge case)', () => {
+    const scene = sceneWith(floorLightmap());
+    const ball = ballAtOrigin();
+    lightmapsOf(scene).captures.add(ball, () => {});
+    const host = new THREE.Mesh();
+    holdCaptureSubject(host, ball);
+    const releaseFaded = holdCaptureSubject(host, ball);
+    releaseFaded();
+    render(scene, TOWARDS_LIGHTMAP);
+
+    expect(drawnGiOf(drawOf(scene, new THREE.MeshStandardMaterial(), host))).toEqual({ gi: captureGi(0) });
   });
 
   it('reads nothing for a material with neither lightmap nor capture', () => {

@@ -24,14 +24,8 @@ import { textBidiOptions } from '../../../r3f/controls/native/text/textBidiOptio
 import { AlphaCutMode } from '../../../godot/rendering/materials/alphaCut';
 import { BaseMaterialSlot } from '../../../r3f/materials/BaseMaterialSlot';
 import type { BaseMaterialProperties } from '../../../resources/materials/material/types';
-import type { ScopedReference } from '../../../resources/reading';
-import { labelTransparency, materialFor2dProperties } from '../../../godot/rendering/materials/materialFor2d';
-import { BillboardMode } from '../../../godot/rendering/materials/billboardMode';
-import { ALBEDO_TEXTURE_SIZE_PARAMETER } from '../../../godot/scene/baseMaterial3D';
-import { textureParameterOf } from '../../../shaders/material/materialParameters';
-import { variant } from '../../../godot/variant/value/variant';
-
-const ALBEDO_SAMPLER = textureParameterOf('albedo_texture')!;
+import { albedoValues } from '../../../r3f/materials/albedoValues';
+import { useGlyphMaterialProperties } from './glyphMaterial';
 
 export interface LabelGlyphsProps {
   /** The label's node group, whose parent places it for the scene cull. */
@@ -222,48 +216,15 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
 
 /** The material `_generate_glyph_surfaces` sets on each glyph surface (`label_3d.cpp:368-397`). */
 function useGlyphMaterial(properties: Label3DProperties): (texture: THREE.Texture) => ReactNode {
-  const material = useMemo<BaseMaterialProperties>(
-    () => ({
-      materialClass: 'StandardMaterial3D',
-      address: null,
-      properties: {
-        ...materialFor2dProperties({
-          shaded: properties.shaded,
-          transparency: labelTransparency(properties.alpha_cut),
-          doubleSided: properties.double_sided,
-          billboard: properties.billboard === BillboardMode.BILLBOARD_ENABLED,
-          billboardY: properties.billboard === BillboardMode.BILLBOARD_FIXED_Y,
-          msdf: false,
-          noDepth: properties.no_depth_test,
-          fixedSize: properties.fixed_size,
-          filter: properties.texture_filter,
-          alphaAntialiasing: properties.alpha_antialiasing_mode,
-          textureRepeat: false,
-        }),
-        alpha_scissor_threshold: String(properties.alpha_scissor_threshold),
-        alpha_hash_scale: String(properties.alpha_hash_scale),
-        alpha_antialiasing_edge: String(properties.alpha_antialiasing_edge),
-      },
-      resources: NO_TEXTURE,
-    }),
-    [properties]
-  );
+  const material = useGlyphMaterialProperties(properties);
   return useCallback(
     (texture: THREE.Texture) => <GlyphMaterial material={material} texture={texture} />,
     [material]
   );
 }
 
-const NO_TEXTURE: Readonly<Record<string, ScopedReference>> = {};
-
 /** The glyph surface's material over `texture`, the page its quads read (`label_3d.cpp:397-398`). */
 function GlyphMaterial({ material, texture }: { material: BaseMaterialProperties; texture: THREE.Texture }) {
-  const values = useMemo(() => {
-    const { width, height } = texture.image as { width: number; height: number };
-    return {
-      [ALBEDO_SAMPLER]: texture,
-      [ALBEDO_TEXTURE_SIZE_PARAMETER]: variant('VECTOR2I', { x: width, y: height }),
-    };
-  }, [texture]);
+  const values = useMemo(() => albedoValues(texture), [texture]);
   return <BaseMaterialSlot material={material} values={values} />;
 }

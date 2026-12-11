@@ -15,7 +15,8 @@ export function useSurfaceShader(reference: ScopedReference | undefined): Surfac
 
 /** A mesh surface's shader: its ShaderMaterial, its BaseMaterial3D's generated text, or Godot's default. */
 function shadedSourceOf(loaded: LoadedMaterial): SurfaceShaderSource | null {
-  if (loaded.status === 'spatial-shader') return { shader: loaded.shader };
+  if (loaded.status === 'spatial-shader')
+    return { shader: loaded.shader, renderPriority: loaded.renderPriority };
   if (loaded.status === 'base-material') return { baseMaterial: loaded.baseMaterial };
   if (loaded.status === 'ready') return { baseMaterial: loaded.material.baseMaterial };
   return loaded.status === 'declined' || loaded.status === 'unavailable' ? GODOT_DEFAULT_SOURCE : null;

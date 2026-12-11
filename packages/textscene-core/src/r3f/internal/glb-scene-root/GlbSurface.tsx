@@ -6,10 +6,10 @@ import type { MeshSurface } from '../../../resources/formats/glb/meshInstances';
 import { geometryPrimitive } from '../../../resources/meshes/godotSurface';
 import type { ScopedReference } from '../../../resources/reading';
 import type { BaseMaterialProperties } from '../../../resources/materials/material/types';
-import { ALBEDO_TEXTURE_SIZE_PARAMETER } from '../../../godot/scene/baseMaterial3D';
 import { textureParameterOf } from '../../../shaders/material/materialParameters';
 import type { ParameterValue } from '../../../shaders/uniforms/transpiledUniform';
-import { variant } from '../../../godot/variant/value/variant';
+import { perObject } from '@textscene/utils/perObject';
+import { albedoValues } from '../../materials/albedoValues';
 import { InstancePasses } from '../../materials/InstancePasses';
 import { fileMaterial } from '../../materials/materialReference';
 import { BaseMaterialSlot } from '../../materials/BaseMaterialSlot';
@@ -50,24 +50,32 @@ function ownMaterialOf(surface: MeshSurface): THREE.Material {
 
 /** The StandardMaterial3D Godot imports a glTF material as, with the textures GLTFLoader decoded. */
 function ImportedMaterial({ material, isSkinned }: { material: THREE.Material; isSkinned: boolean }) {
-  const imported = useMemo(() => importedMaterialOf(material), [material]);
-  const values = useMemo(() => importedTextureValues(material), [material]);
-  return <BaseMaterialSlot material={imported} values={values} skinned={isSkinned} />;
+  return (
+    <BaseMaterialSlot
+      material={importedMaterialOf(material)}
+      values={importedTextureValuesOf(material)}
+      skinned={isSkinned}
+    />
+  );
 }
 
-function importedMaterialOf(material: THREE.Material): BaseMaterialProperties {
+/** One import a glTF material, so the surfaces that share it share its build, as Godot imports one. */
+const importedMaterialOf = perObject((material: THREE.Material): BaseMaterialProperties => {
   const properties = importedProperties(material);
   if (!properties) throw new Error(`expected a glTF import on material ${material.name}, got none`);
   return { materialClass: 'StandardMaterial3D', address: null, properties, resources: {} };
-}
+});
 
-function importedTextureValues(material: THREE.Material): Record<string, ParameterValue> {
-  const values: Record<string, ParameterValue> = {};
-  for (const [property, texture] of importedTextures(material)) {
-    values[textureParameterOf(property)!] = texture;
-    if (property !== 'albedo_texture') continue;
-    const { width, height } = texture.image as { width: number; height: number };
-    values[ALBEDO_TEXTURE_SIZE_PARAMETER] = variant('VECTOR2I', { x: width, y: height });
+/** None for a material with no texture: a surface with values builds a material of its own. */
+const importedTextureValuesOf = perObject(
+  (material: THREE.Material): Record<string, ParameterValue> | undefined => {
+    const textures = importedTextures(material);
+    if (textures.size === 0) return undefined;
+    const values: Record<string, ParameterValue> = {};
+    for (const [property, texture] of textures) {
+      if (property === 'albedo_texture') Object.assign(values, albedoValues(texture));
+      else values[textureParameterOf(property)!] = texture;
+    }
+    return values;
   }
-  return values;
-}
+);

@@ -9,7 +9,8 @@ export async function expandAllTreeRows(page, { maxRounds = 60 } = {}) {
   for (let round = 0; round < maxRounds; round++) {
     const collapsed = page.locator('[aria-label="Expand"]');
     if ((await collapsed.count()) === 0) return round;
-    await collapsed.first().click({ timeout: 5000 });
+    // Dispatched, not a pointer click, which waits on frames that a software renderer slows.
+    await collapsed.first().dispatchEvent('click');
     await page.waitForTimeout(80);
   }
   throw new Error(`outliner still has collapsed rows after ${maxRounds} expand rounds`);
