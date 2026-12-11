@@ -285,6 +285,20 @@ export const MATERIAL_SCENES = [
   { name: 'glb-default-material', file: 'unit-glb-default-material.tscn' },
   // The one variable: a `.glb` blend shape's glTF default weight of 1, which Godot's import leaves at 0.
   { name: 'glb-blend-shape-weights', file: 'unit-glb-blend-shape-weights.tscn' },
+  // The one variable: the weight a `.glb`'s animation track gives its blend shape, -0.5 at the 0.25 s seek.
+  {
+    name: 'glb-blend-shape-track-negative',
+    file: 'unit-glb-blend-shape-animated.tscn',
+    select: 'GlbBlendShapeAnimated/Quad/AnimationPlayer',
+    animationTime: 0.25,
+  },
+  // The one variable: the same track's weight 0.5 at the 0.75 s seek, past the base shape's side.
+  {
+    name: 'glb-blend-shape-track-positive',
+    file: 'unit-glb-blend-shape-animated.tscn',
+    select: 'GlbBlendShapeAnimated/Quad/AnimationPlayer',
+    animationTime: 0.75,
+  },
   // An emission map drawn through the UV2 Godot's importer unwrapped into the `.glb`'s unwrap
   // cache, the only scene that samples UV2. Each face shows its own patch of the gradient bands.
   { name: 'glb-lightmap-uv2', file: 'unit-glb-lightmap-uv2.tscn' },
