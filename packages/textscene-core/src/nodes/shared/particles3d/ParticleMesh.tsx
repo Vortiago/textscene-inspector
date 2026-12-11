@@ -57,7 +57,7 @@ function disposeSplitGeometries(surfaces: readonly MeshPart[], parts: readonly M
   for (const { geometry } of surfaces) if (!whole.has(geometry)) geometry.dispose();
 }
 
-/** A trail material draws once for each particle, any other once for each section (`render_forward_clustered.cpp:597-599`). */
+/** A trail material draws once a particle, any other once a section (render_forward_clustered.cpp:597). */
 function TrailPart({ part, buffer, sections }: { part: MeshPart; buffer: Float32Array; sections: number }) {
   const [usesParticleTrails, setUsesParticleTrails] = useState(false);
   const instances = useMemo(

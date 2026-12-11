@@ -111,7 +111,7 @@ export interface TranspiledSpatial {
   readonly pointDraw: PointDraw | null;
   /** A surface of this material draws into a light's shadow. */
   readonly castsShadow: boolean;
-  /** `render_mode particle_trails`: a particle draw makes one instance for each particle, not each section. */
+  /** `render_mode particle_trails`: a particle draw makes an instance a particle, not a section. */
   readonly usesParticleTrails: boolean;
   /** What a frame writes into the material's program. */
   readonly bindings: SceneBindings;
