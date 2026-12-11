@@ -1,18 +1,24 @@
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 
-/** Written once a frame by the probes' driver, and cleared when it unmounts. */
-const awaitingOf = perObject((_gl: THREE.WebGLRenderer): { isAwaiting: boolean } => ({ isAwaiting: false }));
+/** The worlds of `gl`'s view with a probe awaiting capture. Written once a frame by each world's driver. */
+const awaitingOf = perObject((_gl: THREE.WebGLRenderer): Set<THREE.Scene> => new Set());
 
 /** @perFrame */
-export function noteProbesAwaitingCapture(gl: THREE.WebGLRenderer, isAwaiting: boolean): void {
-  awaitingOf(gl).isAwaiting = isAwaiting;
+export function noteProbesAwaitingCapture(
+  gl: THREE.WebGLRenderer,
+  world: THREE.Scene,
+  isAwaiting: boolean
+): void {
+  const awaiting = awaitingOf(gl);
+  if (isAwaiting) awaiting.add(world);
+  else awaiting.delete(world);
 }
 
 /**
- * Whether a visible probe of `gl`'s view has no capture yet, so its frame is not whole.
+ * Whether a visible probe in any world of `gl`'s view has no capture yet, so its frame is not whole.
  * @perFrame
  */
 export function areProbesAwaitingCapture(gl: THREE.WebGLRenderer): boolean {
-  return awaitingOf(gl).isAwaiting;
+  return awaitingOf(gl).size > 0;
 }

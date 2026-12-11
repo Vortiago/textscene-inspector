@@ -78,7 +78,7 @@ export function useSceneProbes(): void {
     const pending = totalPendingWork(pendingSceneWork(work, pendingWork));
     if (probes.update(pending, frame.current)) invalidate();
     // A failed bake never captures, so it holds no view pending.
-    noteProbesAwaitingCapture(gl, loadFailure === null && probes.hasUncapturedProbe());
+    noteProbesAwaitingCapture(gl, scene, loadFailure === null && probes.hasUncapturedProbe());
   });
-  useEffect(() => () => noteProbesAwaitingCapture(gl, false), [gl]);
+  useEffect(() => () => noteProbesAwaitingCapture(gl, scene, false), [gl, scene]);
 }
