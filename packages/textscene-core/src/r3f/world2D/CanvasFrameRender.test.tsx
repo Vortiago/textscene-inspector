@@ -79,7 +79,7 @@ describe('<CanvasFrameRender>', () => {
   });
 });
 
-/** The fragment of each copy pass the view draws to the drawing buffer, through its first draw, under `project`. */
+/** The fragment of each copy pass to the drawing buffer, through the first draw under `project`. */
 async function copyFragmentsOfFirstDrawIn(project: string) {
   const ProjectFixture = withProject(project);
   const probe: Probe = { get: null, hasProject: false };
