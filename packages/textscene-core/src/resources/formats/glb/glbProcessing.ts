@@ -149,9 +149,9 @@ export async function createGLBMesh(
   groupFrames(root);
   importGltfMaterials(root, gltf.parser);
   markTopDownUvs(root);
-  markSurfacePrimitives(root);
-  importLightEnergies(root);
-  return root;
+  const marked = markSurfacePrimitives(root);
+  importLightEnergies(marked);
+  return marked;
 }
 
 /** Each clip under the name the glTF importer stores, looping when its name asks (`gltf_document.cpp:3751-3756`). */

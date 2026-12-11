@@ -1,8 +1,9 @@
 import type * as THREE from 'three';
 import { followInstanceUniforms } from '../shaders/uniforms/instanceSlots.js';
 import { followVisualLayers } from './visualLayers.js';
+import { followInstanceFade } from './materials/instanceFade.js';
 
-/** What every draw of a surface takes from its holder, with its layers and instance uniforms. */
+/** What every draw of a surface takes from its holder, with its layers, instance uniforms and fade. */
 export const SURFACE_DRAW_STATE = [
   'frustumCulled',
   'castShadow',
@@ -28,4 +29,5 @@ export function followSurfaceDrawState(
   for (const key of keys) Object.defineProperty(draw, key, { get: () => holder[key], set: () => {} });
   followVisualLayers(draw, holder);
   followInstanceUniforms(draw, holder);
+  followInstanceFade(draw, holder);
 }

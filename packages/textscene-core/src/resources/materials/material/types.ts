@@ -35,6 +35,8 @@ export interface SkyMaterial {
 export interface SpatialShaderMaterial {
   readonly form: 'spatial-shader';
   readonly shader: ShaderText;
+  /** `render_priority`, which a ShaderMaterial carries as every Material does (`material.cpp:64`). */
+  readonly renderPriority: number;
   /** `next_pass`, resolved in the material's own file. Null when there is none. */
   readonly nextPass: ScopedReference | null;
 }

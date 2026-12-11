@@ -24,6 +24,26 @@ describe('materialDrawOrder', () => {
     });
   });
 
+  it('reads the priority a ShaderMaterial writes', () => {
+    const red = nodeReference('SubResource("Red")', withRanks);
+    const shader: SurfaceShaderSource = {
+      shader: { code: 'shader_type spatial;', file: 'res://red.tres', parameters: {}, textures: {} },
+      renderPriority: 5,
+    };
+
+    expect(materialDrawOrder(red, shader).priority).toBe(5);
+  });
+
+  it("sorts a ranked material that draws Godot's default by the default's key (edge case)", () => {
+    const red = nodeReference('SubResource("Red")', withRanks);
+
+    expect(materialDrawOrder(red, GODOT_DEFAULT_SOURCE)).toEqual({
+      priority: 0,
+      shaderRank: 0,
+      materialRank: 0,
+    });
+  });
+
   it('has no rank for a material the scene does not rank', () => {
     const other = nodeReference('SubResource("Other")', withRanks);
 

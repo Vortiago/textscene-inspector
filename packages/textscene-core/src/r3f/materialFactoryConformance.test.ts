@@ -336,6 +336,8 @@ const CONSTRUCTED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
     'the triangle or points of a lowered compute pass, drawn offscreen by a bake and never added to a scene, so the material never passes through React',
   'packages/textscene-core/src/r3f/spatialShader/pointSurface.ts':
     'the points child of a spatial shader: the attach that R3F calls hands it the material React built, and the detach removes it',
+  'packages/textscene-core/src/resources/formats/glb/surfacePrimitives.ts':
+    "a glTF line strip as its segments: it keeps the loader's material, which GlbSurface reads and replaces before the first draw",
 };
 
 /**

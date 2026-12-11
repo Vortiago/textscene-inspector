@@ -6,6 +6,8 @@ import * as logger from '@textscene/utils/logger';
 import type { SurfaceShaderSource } from './surfaceShader';
 import { GODOT_DEFAULT_SOURCE, MISSING_TEXTURE_SOURCE } from './surfaceShader';
 import { SpatialShaderSlot } from './SpatialShaderSlot';
+import { drawOrderOf } from '../../shaders/pipeline/drawOrder';
+import type { OpaqueDrawKey } from '../../godot/rendering/drawSort';
 
 const stub = vi.hoisted(() => ({
   refused: new Set<unknown>(),
@@ -49,16 +51,22 @@ vi.mock('../shaderTextures/shaderTextures', () => ({
 
 const USER_SHADER: SurfaceShaderSource = {
   shader: { code: 'shader_type spatial;', file: 'res://user.gdshader', parameters: {}, textures: {} },
+  renderPriority: 0,
 };
+
+const RANKED: OpaqueDrawKey = { priority: 3, shaderRank: 2, materialRank: 5 };
 const PAINT: SurfaceShaderSource = {
   baseMaterial: { materialClass: 'StandardMaterial3D', address: null, properties: {}, resources: {} },
 };
 
-async function drawnMaterial(source: SurfaceShaderSource): Promise<THREE.Material> {
+async function drawnMaterial(
+  source: SurfaceShaderSource,
+  drawOrder?: OpaqueDrawKey
+): Promise<THREE.Material> {
   const renderer = await ReactThreeTestRenderer.create(
     <mesh>
       <boxGeometry />
-      <SpatialShaderSlot source={source} />
+      <SpatialShaderSlot source={source} drawOrder={drawOrder} />
     </mesh>
   );
   await act(async () => {
@@ -84,6 +92,16 @@ describe('SpatialShaderSlot fallbacks', () => {
     stub.refused.add(USER_SHADER);
 
     expect(sourceOf(await drawnMaterial(USER_SHADER))).toBe(GODOT_DEFAULT_SOURCE);
+  });
+
+  it("sorts the default material of a refused shader by the default's own key", async () => {
+    stub.refused.add(USER_SHADER);
+
+    expect(drawOrderOf(await drawnMaterial(USER_SHADER, RANKED))).toEqual({
+      priority: 0,
+      shaderRank: 0,
+      materialRank: 0,
+    });
   });
 
   it('draws nothing when the default material itself is refused', async () => {

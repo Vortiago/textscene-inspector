@@ -11,8 +11,12 @@ const NAMING = { ...NO_SIDECAR, naming: { namingVersion: 2, importAsSkeletonBone
 /** Six vertices around a hub, as float32 xyz. */
 const DISC = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, -1, 1, 0, -1, 0, 0];
 
-/** A GLB of one mesh whose primitives each take `positions` and their own fields. */
-function primitivesGlb(primitives: Record<string, unknown>[], indices: number[] = []): ArrayBuffer {
+/** A GLB of one mesh whose primitives each take `positions` and their own fields, and `document`'s. */
+function primitivesGlb(
+  primitives: Record<string, unknown>[],
+  indices: number[] = [],
+  document: Record<string, unknown> = {}
+): ArrayBuffer {
   const floats = new Uint8Array(new Float32Array(DISC).buffer);
   const indexBytes = new Uint8Array(new Uint16Array(indices).buffer);
   // A buffer view may not be empty, so a GLB without indices still carries two bytes.
@@ -35,6 +39,7 @@ function primitivesGlb(primitives: Record<string, unknown>[], indices: number[] 
       { buffer: 0, byteOffset: floats.length, byteLength: indexByteLength },
     ],
     buffers: [{ byteLength: floats.length + indexByteLength }],
+    ...document,
   };
   const bin = new Uint8Array(floats.length + indexByteLength);
   bin.set(floats);
@@ -131,5 +136,14 @@ describe('godotPrimitives: points and lines', () => {
     expect((strip as THREE.LineSegments).isLineSegments).toBe(true);
     expect(geometryPrimitive(strip.geometry)).toBe('lines');
     expect(Array.from(strip.geometry.index!.array)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4, 5]);
+  });
+
+  it('draws a LINE_STRIP that is the single root as the line list of its segments', async () => {
+    const singleRoot = { extensionsUsed: ['GODOT_single_root'] };
+
+    const root = await createGLBMesh(primitivesGlb([{ mode: 3 }], [], singleRoot), NAMING);
+
+    expect((root as THREE.LineSegments).isLineSegments).toBe(true);
+    expect(geometryPrimitive((root as THREE.LineSegments).geometry)).toBe('lines');
   });
 });

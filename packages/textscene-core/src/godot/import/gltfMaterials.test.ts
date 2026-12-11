@@ -215,6 +215,31 @@ describe('gltfImportedMaterial', () => {
     expect(result.properties.texture_filter).toBe('3');
   });
 
+  it('sets roughness and metallic to 1 when both specular-glossiness textures resolve', () => {
+    const extensions = {
+      KHR_materials_pbrSpecularGlossiness: {
+        glossinessFactor: 0.2,
+        diffuseTexture: { index: 0 },
+        specularGlossinessTexture: { index: 1 },
+      },
+    };
+    const { properties } = gltfImportedMaterial({ extensions }, { textures: [{}, {}] }, false);
+    expect(properties).toMatchObject({ roughness: '1.0', metallic: '1.0' });
+  });
+
+  it('keeps the glossiness roughness when the specular-glossiness texture is missing (edge case)', () => {
+    const extensions = {
+      KHR_materials_pbrSpecularGlossiness: {
+        glossinessFactor: 0.2,
+        diffuseTexture: { index: 0 },
+        specularGlossinessTexture: { index: 1 },
+      },
+    };
+    const { properties } = gltfImportedMaterial({ extensions }, oneTexture, false);
+    expect(properties.roughness).toBe('0.8');
+    expect(properties).not.toHaveProperty('metallic');
+  });
+
   it('throws when diffuseFactor does not hold four numbers', () => {
     const extensions = { KHR_materials_pbrSpecularGlossiness: { diffuseFactor: [1] } };
     expect(() => gltfImportedMaterial({ extensions }, {}, false)).toThrow(

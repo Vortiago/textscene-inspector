@@ -1,15 +1,23 @@
 import * as THREE from 'three';
 import { markDrawnPrimitive } from '../../meshes/godotSurface';
 
-/** Marks each glTF surface with the primitive Godot imports, which the translated stage reads corners by. */
-export function markSurfacePrimitives(root: THREE.Object3D): void {
+/**
+ * Marks each glTF surface with the primitive Godot imports, which the translated stage reads corners by.
+ * @returns `root`, or the segments that stand for it when the root itself is a line strip.
+ */
+export function markSurfacePrimitives(root: THREE.Object3D): THREE.Object3D {
   const strips: THREE.Line[] = [];
   root.traverse((object) => {
     if (object instanceof THREE.Points) markDrawnPrimitive(object.geometry, 'points');
     else if (object instanceof THREE.LineSegments) markDrawnPrimitive(object.geometry, 'lines');
     else if (object instanceof THREE.Line) strips.push(object);
   });
-  for (const strip of strips) replaceWith(strip, segmentsOf(strip));
+  let marked = root;
+  for (const strip of strips) {
+    const segments = replaceWith(strip, segmentsOf(strip));
+    if (strip === root) marked = segments;
+  }
+  return marked;
 }
 
 /** The strip as the line list of its segments: the same lines, with a corner list a `flat` value reads. */
@@ -24,6 +32,7 @@ function segmentsOf(strip: THREE.Line): THREE.LineSegments {
   const segments = new THREE.LineSegments(geometry, strip.material);
   segments.name = strip.name;
   segments.userData = strip.userData;
+  segments.animations = strip.animations;
   segments.layers.mask = strip.layers.mask;
   segments.visible = strip.visible;
   segments.matrix.copy(strip.matrix);
@@ -38,11 +47,13 @@ function vertexCount(geometry: THREE.BufferGeometry): number {
   return position.count;
 }
 
-function replaceWith(object: THREE.Object3D, replacement: THREE.Object3D): void {
-  const parent = object.parent;
-  if (!parent) throw new Error(`expected a parent of glTF line strip ${object.name}, found none`);
+/** Puts `replacement` where `object` stood, with its children. A root has no parent to place it in. */
+function replaceWith<T extends THREE.Object3D>(object: THREE.Object3D, replacement: T): T {
   for (const child of [...object.children]) replacement.add(child);
+  const parent = object.parent;
+  if (!parent) return replacement;
   parent.children[parent.children.indexOf(object)] = replacement;
   replacement.parent = parent;
   object.parent = null;
+  return replacement;
 }

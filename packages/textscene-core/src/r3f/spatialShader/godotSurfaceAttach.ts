@@ -9,7 +9,7 @@ import {
 } from '../materials/swappedMaterials';
 import { perObject } from '@textscene/utils/perObject';
 import { HIDDEN_SURFACE } from '../materials/useOneSurfaceStartingMaterial';
-import { bindCaptureSubject } from '../lightmap/drawnGi';
+import { holdCaptureSubject } from '../lightmap/drawnGi';
 import type { CaptureSubject } from '../lightmap/lightmapCaptures';
 import type { drawPoints, withGodotSurface } from './spatialSurface';
 
@@ -52,9 +52,9 @@ export function godotSurfaceAttach(
     const isPlaced = () => materialAt(host, drawGroup) === standIn;
     const stopPoints = pointDraw && module.drawPoints(host, drawGroup, material, pointDraw, scene, isPlaced);
     const detach = placed(host, stopPoints ? standIn : material);
-    bindCaptureSubject(host, captureSubject);
+    const releaseCapture = captureSubject && holdCaptureSubject(host, captureSubject);
     return () => {
-      bindCaptureSubject(host, null);
+      releaseCapture?.();
       stopPoints?.();
       detach();
     };

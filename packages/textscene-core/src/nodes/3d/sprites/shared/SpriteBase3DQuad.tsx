@@ -24,12 +24,9 @@ import { FrameAabb, FramePoint } from '../../../../r3f/components/NodeAabb';
 import { useGeometryInstance, useInstanceDraw } from '../../../../r3f/visibilityRange/geometryInstance';
 import { InstancePasses } from '../../../../r3f/materials/InstancePasses';
 import { BaseMaterialSlot } from '../../../../r3f/materials/BaseMaterialSlot';
-import type { BaseMaterialProperties } from '../../../../resources/materials/material/types';
-import {
-  materialFor2dProperties,
-  spriteTransparency,
-} from '../../../../godot/rendering/materials/materialFor2d';
-import { BillboardMode } from '../../../../godot/rendering/materials/billboardMode';
+import { albedoValues } from '../../../../r3f/materials/albedoValues';
+import { topDownTexture } from '../../../../resources/textures/topDownTexture';
+import { useSpriteMaterial } from './spriteMaterial';
 import { authoredPlacement, boxPlacement, UNPLACED } from '../../../../r3f/visibilityRange/placements';
 import {
   spriteQuadAabb,
@@ -109,7 +106,11 @@ export function SpriteBase3DQuad({
     const size = { width: frame.w * properties.pixel_size, height: frame.h * properties.pixel_size };
     return spriteQuadPart(spriteQuadRect(size, properties), frame, drawn, properties.pixel_size);
   }, [frame, drawn, properties]);
-  const spriteMaterial = useSpriteMaterial(properties, textureReference, wrap === 'repeat');
+  const spriteMaterial = useSpriteMaterial(properties, wrap === 'repeat');
+  const albedo = useMemo(
+    () => (sampledTexture ? albedoValues(topDownTexture(sampledTexture), reportedSize) : undefined),
+    [sampledTexture, reportedSize]
+  );
   const { transform: authoredTransform, axis, billboard } = properties;
   const aabb = useMemo(() => {
     if (texturePending) return null;
@@ -219,7 +220,10 @@ export function SpriteBase3DQuad({
         }}
       >
         <primitive object={geometry} attach="geometry" />
-        <InstancePasses meshRef={spriteRef} ownMaterial={<BaseMaterialSlot material={spriteMaterial} />} />
+        <InstancePasses
+          meshRef={spriteRef}
+          ownMaterial={<BaseMaterialSlot material={spriteMaterial} values={albedo} />}
+        />
       </mesh>
       {subtree}
     </>
@@ -230,48 +234,10 @@ interface SpriteMaterialPoseProps {
   objectRef: RefObject<THREE.Object3D | null>;
   properties: Pick<SpriteBase3DProperties, 'billboard' | 'fixed_size'>;
   authoredScale: Vec3Tuple;
-  ownMaterial?: ReactNode;
 }
 
-function SpriteMaterialPose({ objectRef, properties, authoredScale, ownMaterial }: SpriteMaterialPoseProps) {
-  const posedRef = useOwnMaterialPose(objectRef, properties, authoredScale);
-  return ownMaterial ? (
-    <InstancePasses meshRef={objectRef} posedRef={posedRef} ownMaterial={ownMaterial} />
-  ) : null;
-}
-
-const NO_TEXTURE: Readonly<Record<string, ScopedReference>> = {};
-
-/** The material `_draw` sets on the quad: `get_material_for_2d`'s shader and the sprite's parameters. */
-function useSpriteMaterial(
-  properties: SpriteBase3DProperties,
-  texture: ScopedReference | null,
-  textureRepeat: boolean
-): BaseMaterialProperties {
-  return useMemo(
-    () => ({
-      materialClass: 'StandardMaterial3D',
-      address: null,
-      properties: {
-        ...materialFor2dProperties({
-          shaded: properties.shaded,
-          transparency: spriteTransparency(properties.alpha_cut, properties.transparent),
-          doubleSided: properties.double_sided !== false,
-          billboard: properties.billboard === BillboardMode.BILLBOARD_ENABLED,
-          billboardY: properties.billboard === BillboardMode.BILLBOARD_FIXED_Y,
-          msdf: false,
-          noDepth: properties.no_depth_test,
-          fixedSize: properties.fixed_size,
-          filter: properties.texture_filter,
-          alphaAntialiasing: properties.alpha_antialiasing_mode,
-          textureRepeat,
-        }),
-        alpha_scissor_threshold: String(properties.alpha_scissor_threshold),
-        alpha_hash_scale: String(properties.alpha_hash_scale),
-        alpha_antialiasing_edge: String(properties.alpha_antialiasing_edge),
-      },
-      resources: texture ? { albedo_texture: texture } : NO_TEXTURE,
-    }),
-    [properties, texture, textureRepeat]
-  );
+/** The pose a quad with no drawable frame keeps, as a component: only that branch mounts it. */
+function SpriteMaterialPose({ objectRef, properties, authoredScale }: SpriteMaterialPoseProps) {
+  useOwnMaterialPose(objectRef, properties, authoredScale);
+  return null;
 }

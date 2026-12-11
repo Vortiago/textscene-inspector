@@ -10,6 +10,7 @@ import { ShaderMode, shaderModeOf } from '../../../godot/rendering/shaderLanguag
 import { resourceRef } from '../../../godot/variant/resourceRef';
 import { skyMaterialText } from '../../sky/skyMaterialText';
 import { decodeShaderText } from '../shadermaterial/decode';
+import { decodeRenderPriority } from './renderPriority';
 import { decodeStandardMaterial3D } from '../standardmaterial3d/decode';
 import type { TextureSlot } from '../standardmaterial3d/types';
 import type { BaseMaterialProperties, Material, SkyMaterial, StandardMaterial } from './types';
@@ -70,7 +71,12 @@ function shaderMaterial(properties: Readonly<Record<string, string>>, follow: Fo
   const mode = shaderModeOf(shader.code);
   if (mode === ShaderMode.SKY) return { form: 'sky', type: 'ShaderMaterial', properties: shader };
   if (mode === ShaderMode.SPATIAL)
-    return { form: 'spatial-shader', shader, nextPass: optionalReference(follow, properties['next_pass']) };
+    return {
+      form: 'spatial-shader',
+      shader,
+      renderPriority: decodeRenderPriority(properties),
+      nextPass: optionalReference(follow, properties['next_pass']),
+    };
   return { form: 'declined', type: 'ShaderMaterial' };
 }
 
