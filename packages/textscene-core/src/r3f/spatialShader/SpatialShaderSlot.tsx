@@ -18,6 +18,7 @@ import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslato
 import { GODOT_DEFAULT_SOURCE, MISSING_TEXTURE_SOURCE, type SurfaceShaderSource } from './surfaceShader';
 import { godotSurfaceAttach, mountAttach, type SurfaceMount } from './godotSurfaceAttach';
 import { useSpatialSurface } from './sharedSurfaces';
+import { useParticleTrailsReport } from './particleTrailsReport';
 import {
   useCaptureSubject,
   useInstanceLightmap,
@@ -122,6 +123,7 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   const spatial = drawn?.spatial ?? null;
   const refusal = surface && 'refusal' in surface ? surface.refusal : null;
   useShaderRefusalWarning(material, refusal);
+  useParticleTrailsReport(spatial?.usesParticleTrails ?? null);
 
   const samplers = drawn?.samplers ?? null;
   const [textures, textureSlots, slotStates] = useShaderTextures(

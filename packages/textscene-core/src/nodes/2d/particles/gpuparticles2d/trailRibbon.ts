@@ -10,7 +10,7 @@ import {
   type ParticlesFlipbook,
 } from '../../../../r3f/particlesFlipbook';
 import { PARTICLE_CUSTOM_OFFSET } from '../../../shared/particles3d/particleBuffer';
-import { skinTrailGeometry } from '../../../shared/particles3d/skinTrails';
+import { skinTrailGeometry } from './skinTrails';
 import { sectionBones } from '../../../../resources/meshes/primitivemesh/rows';
 import { storedBoneWeight } from '../../../../godot/rendering/unorm16';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';

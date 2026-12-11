@@ -137,7 +137,13 @@ The mismatches below are known, each with its owner. The list only shrinks, as f
 | Shader | Cause | Owner |
 | --- | --- | --- |
 ${mismatchLines.join('\n')}
+${openShadersList(openLines)}`;
+}
 
+/** The folded list of the shaders not transpiled yet, or nothing once every shader transpiles. */
+function openShadersList(openLines) {
+  if (openLines.length === 0) return '';
+  return `
 <details><summary>${shadersNotTranspiled(openLines.length)}</summary>
 
 | Shader | Owner |

@@ -15,6 +15,7 @@ import { useMeshAabb } from '../../meshinstance3d/meshAabb';
 import { useParticleResources } from '../../../shared/cpuparticles/useParticleResources';
 import { particlesAabb } from './ownAabb';
 import { ParticleMesh } from '../../../shared/particles3d/ParticleMesh';
+import { CPU_PARTICLE_ROWS } from '../../../../godot/scene/multiMesh.js';
 import { useCameraAxes } from '../../../shared/particles3d/useCameraAxes';
 import { particleRows, particlesInDrawOrder, settleParticles } from './simulate';
 import type { CPUParticles3DProperties } from './types';
@@ -51,5 +52,5 @@ export function ParticleEmitter({ properties, nodeRef, emissionTransform }: Part
 
   // Godot draws no instance while the emitter is off (`cpu_particles_3d.cpp:1338`).
   if (!settled.state) return null;
-  return <ParticleMesh mesh={properties.mesh} buffer={buffer} />;
+  return <ParticleMesh mesh={properties.mesh} buffer={buffer} rows={CPU_PARTICLE_ROWS} />;
 }

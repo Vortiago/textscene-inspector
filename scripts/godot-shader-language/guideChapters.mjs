@@ -1251,6 +1251,18 @@ const SPATIAL_CHAPTER = {
       tsl: "the template's vertex light loop and `scene_forward_vertex_lights_inc.glsl`",
     },
     {
+      heading: 'Skin subsurface scattering: `sss_mode_skin`',
+      rows: (row) => row.id === 'spatial render_mode sss_mode_skin',
+      what: "`sss_mode_skin` defines `SSS_MODE_SKIN` (`scene_shader_forward_clustered.cpp:869`). The light function then weights the transmittance with Godot's six-Gaussian skin profile in place of one falloff (`scene_forward_lights_inc.glsl:138-150`), and the profile tints the light, so `SSS_TRANSMITTANCE_COLOR` gives only its alpha. The separate specular pass stores `SSS_STRENGTH` negated (`scene_forward_clustered.glsl:2964-2966`), and the screen-space scattering then blurs that surface with the skin kernel (`subsurface_scattering.glsl:169-175`). On gl_compatibility the mode changes nothing, as Godot's GLES3 scene shader reads no `SSS_MODE_SKIN`.",
+      tsl: "the template's light function and separate specular pass with `SSS_MODE_SKIN`, and the scattering's skin kernel",
+    },
+    {
+      heading: 'Particle trails: `particle_trails`',
+      rows: (row) => row.id === 'spatial render_mode particle_trails',
+      what: "`particle_trails` defines `USE_PARTICLE_TRAILS` (`scene_shader_forward_clustered.cpp:857`). A trail mesh then draws once per particle: Forward+ divides the instance count by the trail's sections (`render_forward_clustered.cpp:597-599`) and puts the section count in the instance flags (`:4360-4361`). The vertex stage reads each bone of the mesh as one section of that particle's rows, and blends the sections' transforms and colours by the bone weights (`scene_forward_clustered.glsl:266-303`). `INSTANCE_CUSTOM` is the first section's. A material without the mode draws the whole mesh at each section. On gl_compatibility Godot warns that trails need Forward+ or Mobile (`material_storage.cpp:3113-3115`).",
+      tsl: "the template's MultiMesh rows with `USE_PARTICLE_TRAILS`, read from the particle copy stage",
+    },
+    {
       heading: 'The ambient light modes: `specular_occlusion_disabled` and `shadow_to_opacity`',
       rows: (row) =>
         ['spatial render_mode specular_occlusion_disabled', 'spatial render_mode shadow_to_opacity'].includes(

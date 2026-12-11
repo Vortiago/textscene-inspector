@@ -40,6 +40,8 @@ export const GEOMETRY_SCENES = [
   // GPUParticles3D trails over a curved flight: a RibbonTrailMesh and a TubeTrailMesh whose materials set
   // `use_particle_trails` bend along the path, and a ribbon whose material does not draws whole at each section.
   { name: 'gpuparticles3d-trails', file: 'unit-gpuparticles3d-trails.tscn' },
+  // The variables: a ShaderMaterial under `particle_trails`, on an unshaded ribbon and a lit tube.
+  { name: 'gpuparticles3d-trails-shader', file: 'unit-gpuparticles3d-trails-shader.tscn' },
   // The variables: a GPUParticles3D's process material, a shader in world or local space, or none.
   { name: 'gpuparticles3d-shader', file: 'unit-gpuparticles3d-shader.tscn' },
   // The variables: a sphere attractor that pulls, a box that pushes and a vector field, on one emitter.

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
@@ -16,6 +16,8 @@ import { emitterNode, ROW_OF_FOUR } from './gpuparticles3d.testkit';
 import { ParticleDraws } from './ParticleDraws';
 import type { GPUParticles3DProperties } from './types';
 import { useParticleTrailPoses } from './useTrailBindPoses';
+import { multiMeshRowsOf } from '../../../../r3f/materials/multiMeshRows';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
 const BOX: TscnInternalResource = { id: 'Box', type: 'BoxMesh', data: { size: 'Vector3(0.2, 0.2, 0.2)' } };
 const SPHERE: TscnInternalResource = { id: 'Sphere', type: 'SphereMesh', data: {} };
@@ -27,6 +29,26 @@ const TRAIL_MATERIAL: TscnInternalResource = {
   data: { use_particle_trails: 'true' },
 };
 const PLAIN_MATERIAL: TscnInternalResource = { id: 'Plain', type: 'StandardMaterial3D', data: {} };
+const TRAIL_THEN_PLAIN: TscnInternalResource = {
+  id: 'TrailThenPlain',
+  type: 'StandardMaterial3D',
+  data: { use_particle_trails: 'true', next_pass: 'SubResource("Plain")' },
+};
+const PLAIN_THEN_TRAIL: TscnInternalResource = {
+  id: 'PlainThenTrail',
+  type: 'StandardMaterial3D',
+  data: { next_pass: 'SubResource("Trailed")' },
+};
+const TRAIL_SHADER: TscnInternalResource = {
+  id: 'TrailCode',
+  type: 'Shader',
+  data: { code: JSON.stringify('shader_type spatial;\nrender_mode particle_trails;\n') },
+};
+const TRAIL_SHADER_MATERIAL: TscnInternalResource = {
+  id: 'TrailedShader',
+  type: 'ShaderMaterial',
+  data: { shader: 'SubResource("TrailCode")' },
+};
 const SKIN: TscnInternalResource = {
   id: 'Skin',
   type: 'Skin',
@@ -104,6 +126,13 @@ const meshesOf = async (element: React.JSX.Element) =>
   (await ReactThreeTestRenderer.create(element)).scene
     .findAll((node) => node.type === 'Mesh')
     .map((node) => node.instance as THREE.Mesh);
+
+/** The meshes once each surface's translator has loaded and compiled its material. */
+async function compiledMeshesOf(element: React.JSX.Element) {
+  const renderer = await ReactThreeTestRenderer.create(element);
+  await ReactThreeTestRenderer.act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  return renderer.scene.findAll((node) => node.type === 'Mesh').map((node) => node.instance as THREE.Mesh);
+}
 
 const instancedOf = async (properties: Record<string, string> = {}) =>
   meshesOf(draws(properties, PLAIN_RESOURCES));
@@ -200,28 +229,56 @@ describe('<ParticleDraws> under a turning camera', () => {
 });
 
 describe('<ParticleDraws> of a trail', () => {
+  // Loaded once up front, so each draw's translator resolves within its first act.
+  beforeAll(() => import('../../../../r3f/spatialShader/spatialSurface'), 30_000);
+
   const trailed = (material: TscnInternalResource, properties: Record<string, string> = {}, count = 4) =>
-    meshesOf(
+    compiledMeshesOf(
       draws(
         { draw_pass_1: 'SubResource("Ribbon")', trail_enabled: 'true', ...properties },
-        [BOX, ribbon(material), TRAIL_MATERIAL, PLAIN_MATERIAL, SKIN],
+        [
+          BOX,
+          ribbon(material),
+          TRAIL_MATERIAL,
+          PLAIN_MATERIAL,
+          TRAIL_SHADER,
+          TRAIL_SHADER_MATERIAL,
+          TRAIL_THEN_PLAIN,
+          PLAIN_THEN_TRAIL,
+          SKIN,
+        ],
         count
       )
     );
 
-  it('draws one skinned geometry for a material with use_particle_trails', async () => {
+  it('draws a material with use_particle_trails once at each particle', async () => {
     const meshes = await trailed(TRAIL_MATERIAL);
     expect(meshes).toHaveLength(1);
-    expect(meshes[0]).not.toBeInstanceOf(THREE.InstancedMesh);
-    expect(meshes[0]!.geometry.getAttribute('skinIndex')).toBeUndefined();
+    expect(instanceCountOf(meshes[0]!)).toBe(4);
   });
 
-  it('keeps the vertices of every particle in the geometry', async () => {
-    const [skinned] = await trailed(TRAIL_MATERIAL);
-    const [single] = await trailed(TRAIL_MATERIAL, {}, 1);
-    expect(skinned!.geometry.getAttribute('position').count).toBe(
-      4 * single!.geometry.getAttribute('position').count
-    );
+  it('draws a ShaderMaterial with render_mode particle_trails once at each particle', async () => {
+    const [trail] = await trailed(TRAIL_SHADER_MATERIAL);
+    expect(instanceCountOf(trail!)).toBe(4);
+  });
+
+  it('draws a plain next_pass of a trail material once at each section', async () => {
+    const meshes = await trailed(TRAIL_THEN_PLAIN);
+    expect(meshes.map(instanceCountOf)).toEqual([4, 4 * (SECTIONS + 1)]);
+  });
+
+  it('draws a trail next_pass of a plain material once at each particle', async () => {
+    const meshes = await trailed(PLAIN_THEN_TRAIL);
+    expect(meshes.map(instanceCountOf)).toEqual([4 * (SECTIONS + 1), 4]);
+  });
+
+  it("hands that draw every section's row, which its vertex stage reads", async () => {
+    const [trail] = await trailed(TRAIL_MATERIAL);
+    const texture = multiMeshRowsOf(trail!)!;
+    const floats = new Float32Array((texture.image as { data: Uint32Array }).data.buffer);
+    const rowsEnd = 4 * (SECTIONS + 1) * PARTICLE_INSTANCE_FLOATS;
+    const lastRowBasisX = floats[rowsEnd - PARTICLE_INSTANCE_FLOATS];
+    expect([lastRowBasisX, floats.slice(rowsEnd).some((float) => float !== 0)]).toEqual([1, false]);
   });
 
   it('draws the whole mesh at every section of a material without the flag', async () => {

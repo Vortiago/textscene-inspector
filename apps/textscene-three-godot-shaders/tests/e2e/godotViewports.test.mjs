@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { godotRuns, SCENES_PER_RUN_AT_MOST } from './godotViewports.mjs';
 
+const NO_SCATTERING = 'environment/subsurface_scattering/subsurface_scattering_quality=0';
+
 const scene = (name, clock) => ({ name, ...(clock ? { clock } : {}) });
 
 describe('godotRuns', () => {
@@ -39,6 +41,13 @@ describe('godotRuns', () => {
       arguments: [],
       settings: '[rendering]\ndriver/depth_prepass/enable=false\n',
     });
+  });
+
+  it('runs a scene with its own rendering settings apart, in a project that holds them', () => {
+    const unscattered = { ...scene('b'), rendering: [NO_SCATTERING] };
+    const runs = godotRuns([scene('a'), unscattered]);
+    expect(runs.map((run) => run.scenes)).toEqual([[scene('a')], [unscattered]]);
+    expect(runs[1].options).toEqual({ arguments: [], settings: `[rendering]\n${NO_SCATTERING}\n` });
   });
 
   it('runs a gl_compatibility scene with an Environment apart from one with none', () => {

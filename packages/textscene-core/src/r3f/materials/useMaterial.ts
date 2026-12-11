@@ -33,11 +33,6 @@ export type LoadedMaterial =
 const ABSENT: LoadedMaterial = { status: 'absent' };
 const UNAVAILABLE: LoadedMaterial = { status: 'unavailable' };
 
-/** The material to draw, or null for Godot's default surface. */
-export function readyMaterial(loaded: LoadedMaterial): StandardMaterial | null {
-  return loaded.status === 'ready' ? loaded.material : null;
-}
-
 const UNCOMPILED_SHADER =
   "[material] ShaderMaterial is not compiled, and the surface draws Godot's default 3D surface.";
 

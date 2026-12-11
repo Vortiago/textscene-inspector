@@ -335,6 +335,58 @@ const AMBIENT_MODE_SCENES = [
   }),
 ];
 
+/** A sun behind the sphere, whose shadow map gives the transmittance its thickness. */
+const backSun = (properties = {}) => sun({ shadow_enabled: true, ...properties }, [20, 150, 0]);
+
+/** Godot's screen-space scattering off: the package draws the surface, and the previewer the pass. */
+const NO_SCATTERING = 'environment/subsurface_scattering/subsurface_scattering_quality=0';
+
+/** `SSS_STRENGTH` scales the transmittance (`scene_forward_clustered.glsl:1363`), so a scene writes one. */
+const skinLit = (name, { transmittance = {}, ...scene } = {}) => {
+  const { color = 'vec4(1.0, 0.6, 0.4, 1.0)', depth = '8.0', boost = '0.3' } = transmittance;
+  return {
+    ...litScene(`spatial-lit-sss-mode-skin${name}`, {
+      modes: ['sss_mode_skin'],
+      fragment: `${GREY}\n\tSSS_STRENGTH = 0.8;\n\tSSS_TRANSMITTANCE_COLOR = ${color};\n\tSSS_TRANSMITTANCE_DEPTH = ${depth};\n\tSSS_TRANSMITTANCE_BOOST = ${boost};`,
+      rows: [
+        'spatial render_mode sss_mode_skin',
+        'spatial.fragment.SSS_STRENGTH',
+        'spatial.fragment.SSS_TRANSMITTANCE_COLOR',
+        'spatial.fragment.SSS_TRANSMITTANCE_DEPTH',
+        'spatial.fragment.SSS_TRANSMITTANCE_BOOST',
+      ],
+      lights: [backSun()],
+      ...scene,
+    }),
+    rendering: [NO_SCATTERING],
+  };
+};
+
+/** The skin profile against each input: depth, boost, colour, energy, each light type, and no shadow. */
+const SKIN_SCENES = [
+  skinLit(''),
+  skinLit('-thin', { transmittance: { depth: '1.0' } }),
+  skinLit('-deep', { transmittance: { depth: '40.0' } }),
+  skinLit('-boost-zero', { transmittance: { boost: '0.0' } }),
+  skinLit('-boost-large', { transmittance: { boost: '1.0', depth: '3.0' } }),
+  skinLit('-colour-faint', { transmittance: { color: 'vec4(0.2, 0.9, 0.5, 0.4)' } }),
+  skinLit('-no-shadow', { lights: [backSun({ shadow_enabled: false })] }),
+  skinLit('-energy-large', { lights: [backSun({ light_energy: 6 })] }),
+  skinLit('-energy-negative', { lights: [sun(), backSun({ light_negative: true, light_energy: 0.5 })] }),
+  skinLit('-omni', {
+    lights: [omni({ shadow_enabled: true, light_energy: 3, omni_range: 5 }, [-0.4, -0.3, -1.6])],
+  }),
+  skinLit('-spot', {
+    lights: [
+      spot(
+        { shadow_enabled: true, light_energy: 3, spot_range: 5, spot_angle: 40 },
+        [-0.4, -0.3, -1.8],
+        [10, 200, 0]
+      ),
+    ],
+  }),
+];
+
 const FORWARD_SCENES = [
   ...SUN_SCENES,
   ...SKY_SCENES,
@@ -346,6 +398,7 @@ const FORWARD_SCENES = [
   ...VERTEX_LIGHTING_SCENES,
   ...POSITIONAL_SCENES,
   ...AMBIENT_MODE_SCENES,
+  ...SKIN_SCENES,
 ];
 
 /** Lit scenes again in a gl_compatibility project, which Godot lights with its GLES3 scene shader. */

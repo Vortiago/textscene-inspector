@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { geometryPrimitive } from '../../resources/meshes/godotSurface';
 import { drawnTag } from '../meshes/meshContent';
@@ -22,6 +22,7 @@ import type { InstancesBounds, MeshInstances } from './meshInstances';
 import type { MeshPart } from './SurfacedMeshDrawer';
 import { releaseMultiMeshRows, setMultiMeshRows } from '../materials/multiMeshRows';
 import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
+import { ParticleTrailsReport } from '../spatialShader/particleTrailsReport';
 
 interface InstancedPartsProps {
   parts: readonly MeshPart[];
@@ -49,9 +50,36 @@ interface PartAtInstances {
 }
 
 function InstancedPart({ part, instances, owner }: { part: MeshPart } & Omit<InstancedPartsProps, 'parts'>) {
-  const { override, overlay, shadow, layers } = useInstanceDrawOr(owner);
-  const { count, geometryOver, multiMesh } = instances;
-  const source = part.geometry;
+  const draw = useInstanceDrawOr(owner);
+  const { perParticle } = instances;
+  return (
+    <Placed source={part.geometry} instances={instances} layers={draw.layers}>
+      {(placed) =>
+        perParticle ? (
+          <Placed source={part.geometry} instances={perParticle} layers={draw.layers}>
+            {(trail) => <PartDraws part={part} draw={draw} placed={placed} perParticle={trail} />}
+          </Placed>
+        ) : (
+          <PartDraws part={part} draw={draw} placed={placed} perParticle={null} />
+        )
+      }
+    </Placed>
+  );
+}
+
+/** `source` at `instances`, written before the paint that draws it. */
+function Placed({
+  source,
+  instances,
+  layers,
+  children,
+}: {
+  source: THREE.BufferGeometry;
+  instances: MeshInstances;
+  layers: number;
+  children: (placed: PartAtInstances) => ReactNode;
+}) {
+  const { count, geometryOver, multiMesh, boundsOver } = instances;
   const geometry = useMemo(() => geometryOver(source, count), [geometryOver, source, count]);
   useSharedInstances(geometry, source);
   useLayoutEffect(() => {
@@ -60,28 +88,49 @@ function InstancedPart({ part, instances, owner }: { part: MeshPart } & Omit<Ins
   }, [instances, geometry]);
   useLayoutEffect(() => () => releaseMultiMeshRows(geometry), [geometry]);
   const instanceUniforms = useInstanceUniformsOrNull();
-  const { boundsOver } = instances;
   const bounds = useMemo(() => boundsOver(source), [boundsOver, source]);
   const placed = useMemo<PartAtInstances>(() => {
     const userData = { ...drawnUserData(layers, instanceUniforms), ...(bounds ? null : boxlessUserData()) };
     return { geometry, bounds, userData, multiMesh: multiMesh.format };
   }, [geometry, bounds, layers, instanceUniforms, multiMesh]);
+  return children(placed);
+}
 
+/** The part's own draw and each `next_pass` link and overlay, each at the instances its material makes. */
+function PartDraws({
+  part,
+  draw: { override, overlay, shadow, layers },
+  placed,
+  perParticle,
+}: {
+  part: MeshPart;
+  draw: ReturnType<typeof useInstanceDrawOr>;
+  placed: PartAtInstances;
+  perParticle: PartAtInstances | null;
+}) {
   const sources = overriddenSources(part.materials, override);
-  const primitive = geometryPrimitive(source);
-  const drawExtra: ChainDrawFactory = (spec) => <ExtraInstancedDraw spec={spec} placed={placed} />;
+  const primitive = geometryPrimitive(part.geometry);
+  const drawExtra: ChainDrawFactory = (spec) => (
+    <PassPlacement placed={placed} perParticle={perParticle}>
+      {(at) => <ExtraInstancedDraw spec={spec} placed={at} />}
+    </PassPlacement>
+  );
   return (
     <>
-      <OwnInstancedDraw
-        placed={placed}
-        sources={sources}
-        surfaceIndices={part.surfaceIndices}
-        shadow={shadow}
-      />
+      <PassPlacement placed={placed} perParticle={perParticle}>
+        {(at) => (
+          <OwnInstancedDraw
+            placed={at}
+            sources={sources}
+            surfaceIndices={part.surfaceIndices}
+            shadow={shadow}
+          />
+        )}
+      </PassPlacement>
       <NextPassChain
         sources={sources}
         surfaceIndices={part.surfaceIndices}
-        geometry={geometry}
+        geometry={placed.geometry}
         primitive={primitive}
         godotLayers={layers}
         shadow={shadow}
@@ -89,6 +138,25 @@ function InstancedPart({ part, instances, owner }: { part: MeshPart } & Omit<Ins
         overlay={overlay}
       />
     </>
+  );
+}
+
+/** A draw's instances: a particle each for `particle_trails` (render_forward_clustered.cpp:597). */
+function PassPlacement({
+  placed,
+  perParticle,
+  children,
+}: {
+  placed: PartAtInstances;
+  perParticle: PartAtInstances | null;
+  children: (placed: PartAtInstances) => ReactNode;
+}) {
+  const [usesParticleTrails, setUsesParticleTrails] = useState(false);
+  const at = usesParticleTrails && perParticle ? perParticle : placed;
+  return (
+    <ParticleTrailsReport.Provider value={perParticle && setUsesParticleTrails}>
+      {children(at)}
+    </ParticleTrailsReport.Provider>
   );
 }
 

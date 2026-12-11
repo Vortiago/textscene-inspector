@@ -1,6 +1,5 @@
-import { useContext, useMemo } from 'react';
+import { useMemo } from 'react';
 import { materialDrawOrder } from './materialDrawOrder';
-import { cpuSkinnedTrailSource, CpuSkinnedTrailsContext } from './cpuSkinnedTrails';
 import type { ScopedReference } from '../../resources/reading';
 import { useSurfaceShader } from './useSurfaceShader';
 import { HiddenSurface, SpatialShaderSlot } from '../spatialShader/SpatialShaderSlot';
@@ -29,15 +28,13 @@ export function SurfaceMaterialSlot({
   blendShapes,
 }: SurfaceMaterialSlotProps) {
   const own = useSurfaceShader(source);
-  const isCpuSkinnedTrail = useContext(CpuSkinnedTrailsContext);
   const drawOrder = useMemo(() => own && materialDrawOrder(source, own), [source, own]);
   if (!own) return <HiddenSurface attach={attach} />;
-  const shaded = isCpuSkinnedTrail ? cpuSkinnedTrailSource(own) : own;
   return (
     <FadedMaterials attach={attach}>
       {(pass, mount) => (
         <SpatialShaderSlot
-          source={shaded}
+          source={own}
           drawOrder={drawOrder ?? undefined}
           attach={attach}
           swap={typeof mount === 'function' ? mount : undefined}
