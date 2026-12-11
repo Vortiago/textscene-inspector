@@ -332,14 +332,7 @@ export function specialiseSpatial(spatial: TranspiledSpatial, render: Specialise
  * @perFrame
  */
 export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
-  scene.camera.updateWorldMatrix(true, false);
-  const projection = projectionOf(scene);
-  // Object.create, not a spread: the frame reads the scene through its prototype, with no copy of its fields.
-  const frame: SpatialFrame = Object.assign(Object.create(scene) as SpatialScene, {
-    projection: new THREE.Matrix4().fromArray(projection),
-    inverseProjection: new THREE.Matrix4().fromArray(inverse(projection)),
-    isAlphaPass: spatial.material.transparent,
-  });
+  const frame = spatialFrameOf(scene, spatial.material.transparent);
   writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(FOG_BINDINGS, spatial.uniforms, frame);
   writeBindings(VOLUMETRIC_FOG_BINDINGS, spatial.uniforms, frame);
@@ -358,6 +351,21 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   bindScreenSpaceBuffers(spatial.textures, scene.screenSpaceEffects);
   // A shadow or depth draw reads no element, and its camera would rebuild the colour view's cluster.
   if (scene.drawsColour !== false) bindSceneElements(spatial, frame);
+}
+
+/**
+ * `scene` with its Godot projection, for a draw in the alpha pass or not.
+ * @perFrame
+ */
+export function spatialFrameOf(scene: SpatialScene, isAlphaPass: boolean): SpatialFrame {
+  scene.camera.updateWorldMatrix(true, false);
+  const projection = projectionOf(scene);
+  // Object.create, not a spread: the frame reads the scene through its prototype, with no copy of its fields.
+  return Object.assign(Object.create(scene) as SpatialScene, {
+    projection: new THREE.Matrix4().fromArray(projection),
+    inverseProjection: new THREE.Matrix4().fromArray(inverse(projection)),
+    isAlphaPass,
+  });
 }
 
 /**

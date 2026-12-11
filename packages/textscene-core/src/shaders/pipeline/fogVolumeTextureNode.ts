@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { texture3D } from 'three/tsl';
 import type { TextureNode } from 'three/webgpu';
+import { readAsStored } from '../language/readAsStored.js';
 
-/** The volume a program reads until the caller binds one, shared by every program and never freed. */
-const NO_VOLUME = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1);
+/** A volume of no fog, which a program reads until the caller binds one. Shared and never freed. */
+export const EMPTY_FOG_VOLUME = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1);
 
-/** The template's `volumetric_fog_texture`, which the caller binds to a volume a GL pass wrote. */
+/** The template's `volumetric_fog_texture`, read in Godot's top-first rows from a pass or the CPU. */
 export function fogVolumeTextureNode(): TextureNode {
-  return texture3D(NO_VOLUME);
+  const volume = texture3D(EMPTY_FOG_VOLUME);
+  readAsStored(volume);
+  return volume;
 }

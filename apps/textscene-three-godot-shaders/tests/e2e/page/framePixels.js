@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PostProcess, renderInGodotRows } from '@textscene/three-godot-shaders';
 
 /** The pixels of `scene` from `camera` at `width` by `height`, in a target of `colorSpace` and `samples`. */
 export function framePixels(
@@ -11,11 +12,40 @@ export function framePixels(
   target.texture.colorSpace = colorSpace;
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);
-  const pixels = new Uint8Array(width * height * 4);
-  renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
-  renderer.setRenderTarget(null);
+  const pixels = withOpaqueAlpha(topRowFirst(targetBytes(renderer, target), width, height));
   target.dispose();
-  return withOpaqueAlpha(topRowFirst(pixels, width, height));
+  return pixels;
+}
+
+/** The pixels of `scene` through Godot's tone map `toneMap` (`renderer_scene_render_rd.cpp:549-805`). */
+export function toneMappedPixels(renderer, scene, camera, { width, height, toneMap, samples }) {
+  const frame = new THREE.WebGLRenderTarget(width, height, {
+    type: THREE.HalfFloatType,
+    stencilBuffer: true,
+    samples,
+  });
+  renderer.setRenderTarget(frame);
+  renderInGodotRows(renderer, scene, camera);
+  const output = new THREE.WebGLRenderTarget(width, height);
+  output.texture.colorSpace = THREE.SRGBColorSpace;
+  output.texture.internalFormat = 'SRGB8_ALPHA8';
+  const postProcess = new PostProcess();
+  const settings = { ...toneMap, usesFxaa: false, usesDebanding: false, keepsAlpha: false };
+  postProcess.render(renderer, frame, output, settings, 0);
+  const pixels = withOpaqueAlpha(topRowFirst(targetBytes(renderer, output), width, height));
+  postProcess.dispose();
+  frame.dispose();
+  output.dispose();
+  return pixels;
+}
+
+/** The bytes of an RGBA8 `target`, in GL's row order. */
+function targetBytes(renderer, target) {
+  const { width, height } = target;
+  const bytes = new Uint8Array(width * height * 4);
+  renderer.readRenderTargetPixels(target, 0, 0, width, height, bytes);
+  renderer.setRenderTarget(null);
+  return bytes;
 }
 
 /** A half float target, as with `use_hdr_2d`, read to bytes with truncation (`image.cpp:3577`). */

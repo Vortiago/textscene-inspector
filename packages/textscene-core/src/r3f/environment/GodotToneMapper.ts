@@ -3,12 +3,8 @@ import type { GlowParams } from '../../resources/environment/godotGlow';
 import type { AutoExposure } from '../../resources/cameraattributes/types';
 import type { EnvironmentAdjustments, EnvironmentSettings } from '../../resources/environment/types';
 import type { ViewSampler } from '../../resources/textures/textureView';
-import {
-  resolvedWhite,
-  TONEMAP_AGX_CONTRAST_DEFAULT,
-  toneMapperParams,
-} from '../../godot/rendering/environment/toneMapping.js';
 import type { ColorCorrection, PostProcess, PostProcessSettings } from '../../shaders/effects/postProcess.js';
+import { environmentToneMap } from '../../shaders/effects/toneMapParams.js';
 import type { DofView } from '../../shaders/effects/bokehDof.js';
 import type { DofBlur, DofBokeh } from '../../godot/rendering/environment/depthOfField.js';
 import type { ViewWork } from '../../resources/viewWork.js';
@@ -48,7 +44,6 @@ function postProcessSettingsOf(
   glowMap: THREE.Texture | null
 ): PostProcessSettings {
   const { glow, toneMapping, adjustments, autoExposure } = options;
-  const agxContrast = toneMapping.agxContrast ?? TONEMAP_AGX_CONTRAST_DEFAULT;
   return {
     ...(glow && {
       glow: {
@@ -66,10 +61,7 @@ function postProcessSettingsOf(
       },
     }),
     ...(autoExposure && { autoExposure }),
-    toneMapper: toneMapping.mode,
-    toneMapperParams: toneMapperParams(toneMapping.mode, toneMapping.white, agxContrast),
-    exposure: options.exposure,
-    white: resolvedWhite(toneMapping.mode, toneMapping.white),
+    ...environmentToneMap({ ...toneMapping, exposure: options.exposure }),
     ...(adjustments && { adjustments }),
     ...(options.colorCorrection && { colorCorrection: options.colorCorrection }),
     usesFxaa: options.usesFxaa,

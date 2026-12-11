@@ -53,7 +53,11 @@ function clearingPass(lights: THREE.Light[]) {
   const cleared: (THREE.RenderTarget | null)[] = [];
   const drawsScissored: boolean[] = [];
   renderer.clear = () => void cleared.push(bound);
-  (renderer as { state: unknown }).state = { setScissorTest: (on: boolean) => (isScissored = on) };
+  const writeMask = { setMask: () => undefined };
+  (renderer as { state: unknown }).state = {
+    setScissorTest: (on: boolean) => (isScissored = on),
+    buffers: { color: writeMask, depth: writeMask },
+  };
   threePass.mockImplementation((drawn: THREE.Light[]) => {
     for (const light of drawn) {
       const { shadow } = light as THREE.Light & { shadow: THREE.LightShadow };

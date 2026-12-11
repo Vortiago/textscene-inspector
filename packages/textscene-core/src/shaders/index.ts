@@ -60,6 +60,17 @@ export {
   type TranspiledSpatial,
 } from './spatial/transpileSpatial.js';
 export { followWithAddedPasses } from './spatial/compatibility/addedPassDraw.js';
+export { baseMaterialSurface, type BaseMaterialSurface } from './material/baseMaterialShader.js';
+export type { MaterialClass } from './material/materialProperties.js';
+export {
+  PostProcess,
+  type ColorCorrection,
+  type PostProcessAutoExposure,
+  type PostProcessDof,
+  type PostProcessGlow,
+  type PostProcessSettings,
+} from './effects/postProcess.js';
+export { environmentToneMap, type EnvironmentToneMap } from './effects/toneMapParams.js';
 export {
   CANVAS_VARIANTS,
   specialiseCanvasDraw,
@@ -156,6 +167,7 @@ export { defaultGlobalShaderUniforms, type GlobalShaderUniforms } from './unifor
 export type { GlobalParameters, GlobalParameterValue } from './uniforms/globalParameters.js';
 export { setInstanceUniforms } from './uniforms/instanceSlots.js';
 export { emulatedPointGeometry } from './template/emulatedPoints.js';
+export { renderInGodotRows } from './pipeline/godotRows.js';
 export { createDepthPrepass, type DepthPrepass, type DepthPrepassOptions } from './pipeline/depthPrepass.js';
 export {
   createBackBuffers,
@@ -193,3 +205,12 @@ export {
 export { declarePositionalShadow, declareSunShadow } from './shadows/declareGodotShadows.js';
 export type { DirectionalShadowProperties } from './shadows/directional/godotShadowDeclaration.js';
 export type { PositionalShadowProperties } from './shadows/positional/godotShadowDeclaration.js';
+export {
+  VolumetricFogProcess,
+  type FogVolume,
+  type VolumetricFogEnvironment,
+  type VolumetricFogFrame,
+} from './fog/volumetric/volumetricFogProcess.js';
+export { transpileFog, type FogOptions, type TranspiledFog } from './fog/transpileFog.js';
+export { FOG_MATERIAL_SHADER } from './fog/fogShaders.js';
+export { CLEAR_COLOR_SKY_SHADER } from './sky/materials/clearColorSky.js';

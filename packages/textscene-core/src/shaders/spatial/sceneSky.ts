@@ -72,7 +72,14 @@ export function skyFlagsOf(sky: SceneSky | undefined): number {
  */
 export function bindSkyLayers(textures: ReadonlyMap<string, TextureNode>, sky: SceneSky | undefined): void {
   const node = textures.get(RADIANCE_OCTMAP);
-  if (!node) return;
+  if (node) bindRadianceLayers(node, sky);
+}
+
+/**
+ * Points a node of `radianceOctmapNode` at the sky's layers and their energies, or black for none.
+ * @perFrame
+ */
+export function bindRadianceLayers(node: TextureNode, sky: SceneSky | undefined): void {
   node.value = sky?.layers ?? NO_LAYERS;
   const energies = energiesOf.get(node)!.array;
   for (let layer = 0; layer < energies.length; layer++)

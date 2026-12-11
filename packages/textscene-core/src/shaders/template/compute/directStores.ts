@@ -16,14 +16,20 @@ import { COMPUTE_FRAGMENT } from './passNames.js';
 export interface DirectStore {
   readonly offset?: Expression;
   readonly layer?: number;
+  /** Whether the store is at the invocation's voxel, so a draw per layer covers the image. */
+  readonly isEachLayer?: boolean;
+  /** Whether the store is down the invocation's column, in the layer its own `z` names. */
+  readonly isLayerOfStore?: boolean;
 }
 
 /** `address` as the invocation's texel: alone, in a constant layer, or plus an invocation-free offset. */
 export function directStoreOf(address: Expression, main: FunctionNode): DirectStore | undefined {
   const reading = { main, store: address };
   if (isInvocationTexel(address, reading)) return {};
+  if (isInvocationVoxel(address, reading)) return { isEachLayer: true };
   const layer = layerOf(address, reading);
   if (layer !== undefined) return { layer };
+  if (isInvocationColumn(address, reading)) return { isEachLayer: true, isLayerOfStore: true };
   if (address.kind !== 'operator' || address.op !== 'OP_ADD') return undefined;
   const [left, right] = address.operands as [Expression, Expression];
   if (isInvocationTexel(left, reading) && isUniform(right, main)) return { offset: right };
@@ -47,6 +53,38 @@ function isInvocationTexel(address: Expression, reading: StoreReading): boolean 
   if (value.type === 'ivec2' || value.type === 'uvec2')
     return isInvocationTexel(value, reading) || isInvocationXy(value, reading);
   return value.kind === 'variable' && value.name === 'gl_GlobalInvocationID';
+}
+
+/** `ivec3(gl_GlobalInvocationID)` or `ivec3(gl_GlobalInvocationID.xyz)`, through locals that hold it. */
+function isInvocationVoxel(address: Expression, reading: StoreReading): boolean {
+  if (address.kind === 'variable') return valueOf(address.name, reading, isInvocationVoxel);
+  if (address.kind !== 'operator' || address.op !== 'OP_CONSTRUCT' || address.operands.length !== 1)
+    return false;
+  if (address.type !== 'ivec3') return false;
+  const [value] = address.operands as [Expression];
+  const id = value.kind === 'member' && value.name === 'xyz' ? value.owner : value;
+  return id.kind === 'variable' && id.name === 'gl_GlobalInvocationID';
+}
+
+/** `ivec3(texel, z)` at the invocation's texel, as volumetric_fog_process.glsl:707-727 stores. */
+function isInvocationColumn(address: Expression, reading: StoreReading): boolean {
+  if (address.type !== 'ivec3') return false;
+  if (address.kind === 'variable') return valueOf(address.name, reading, isInvocationColumn);
+  if (address.kind === 'operator' && address.op === 'OP_ADD') {
+    const [left, right] = address.operands as [Expression, Expression];
+    return (
+      (isInvocationColumn(left, reading) && isDepthOnly(right)) ||
+      (isDepthOnly(left) && isInvocationColumn(right, reading))
+    );
+  }
+  if (address.kind !== 'operator' || address.op !== 'OP_CONSTRUCT') return false;
+  return isTexelOf(address.operands.slice(0, -1), reading);
+}
+
+/** `ivec3(0, 0, z)`, which moves an address down its column alone. */
+function isDepthOnly(value: Expression): boolean {
+  if (value.kind !== 'operator' || value.op !== 'OP_CONSTRUCT' || value.operands.length !== 3) return false;
+  return value.operands.slice(0, 2).every((lane) => constantScalar(lane, () => undefined) === 0);
 }
 
 /** The constant `n` of `ivec3(texel, n)` or `ivec3(texel.x, texel.y, n)` at the invocation's texel. */
@@ -82,24 +120,38 @@ function isInvocationXy(value: Expression, reading: StoreReading): boolean {
   );
 }
 
-/** Whether `name` is a local that `main` declares once, to a value `is` keeps, and holds at the store. */
+/** Whether `name` is a local of a block around the store, its value one `is` keeps at the store. */
 function valueOf(
   name: string,
   reading: StoreReading,
   is: (value: Expression, reading: StoreReading) => boolean
 ): boolean {
   if (isWrittenBefore(name, reading)) return false;
-  const values = [...everyStatement(reading.main.body)].flatMap((statement) =>
-    statement.kind === 'declaration'
-      ? statement.declarators.filter((declarator) => declarator.name === name).map(({ value }) => value)
-      : []
+  const values = scopesAround(reading.main.body, reading.store).flatMap((scope) =>
+    scope.statements.flatMap((statement) =>
+      statement.kind === 'declaration'
+        ? statement.declarators.filter((declarator) => declarator.name === name).map(({ value }) => value)
+        : []
+    )
   );
   return values.length === 1 && values[0] !== undefined && is(values[0], reading);
 }
 
+/** The blocks from `block` in to the one whose statement holds `part`, or none where no statement does. */
+function scopesAround(block: BlockNode, part: Expression): BlockNode[] {
+  for (const statement of block.statements) {
+    if (holds(statement, part)) return [block];
+    for (const inner of statementBlocks(statement)) {
+      const scopes = scopesAround(inner, part);
+      if (scopes.length > 0) return [block, ...scopes];
+    }
+  }
+  return [];
+}
+
 /** Whether `name` may be written before the store reads it: earlier, or in a loop that repeats the store. */
 function isWrittenBefore(name: string, { main, store }: StoreReading): boolean {
-  const statements = [...everyStatement(main.body)];
+  const statements = statementsOfName(main.body, name, scopesAround(main.body, store));
   const at = statements.findIndex((statement) => holds(statement, store));
   const before = at < 0 || isInLoop(main.body, store) ? statements : statements.slice(0, at);
   return before.some((statement) =>
@@ -110,6 +162,21 @@ function isWrittenBefore(name: string, { main, store }: StoreReading): boolean {
     )
   );
 }
+
+/** Each statement under `block` but those of a block off `around` that declares its own `name`. */
+function statementsOfName(block: BlockNode, name: string, around: readonly BlockNode[]): Statement[] {
+  if (!around.includes(block) && declaresOwn(block, name)) return [];
+  return block.statements.flatMap((statement) => [
+    statement,
+    ...statementBlocks(statement).flatMap((inner) => statementsOfName(inner, name, around)),
+  ]);
+}
+
+const declaresOwn = (block: BlockNode, name: string) =>
+  block.statements.some(
+    (statement) =>
+      statement.kind === 'declaration' && statement.declarators.some((declarator) => declarator.name === name)
+  );
 
 const holds = (statement: Statement, part: Expression) =>
   statementExpressions(statement).some((value) => [...everyExpression(value)].includes(part));

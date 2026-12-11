@@ -58,11 +58,12 @@ const CLASS_DEFINES: Readonly<Record<string, string>> = {
     `MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS ${SKY_DIRECTIONAL_LIGHTS}`,
     'SAMPLERS_BINDING_FIRST_INDEX 4'
   ),
-  // fog.cpp:218 and fog.cpp:303-304, fog.h:77.
+  // fog.cpp:218 and fog.cpp:303-306, fog.h:77.
   'environment/volumetric_fog.glsl': '#define SAMPLERS_BINDING_FIRST_INDEX 3\n',
   'environment/volumetric_fog_process.glsl': defines(
     `MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS ${MAX_DIRECTIONAL_LIGHTS}`,
-    `MAX_SKY_LOD ${MAX_ROUGHNESS_LOD_LITERAL}`
+    `MAX_SKY_LOD ${MAX_ROUGHNESS_LOD_LITERAL}`,
+    'USE_RADIANCE_OCTMAP_ARRAY'
   ),
   // gi.cpp:3445, 3502, 3512, 3526-3527, 3573, 3630 and 3639, gi.h:218.
   'environment/voxel_gi.glsl': defines('MAX_LIGHTS 32'),

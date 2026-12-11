@@ -101,7 +101,12 @@ export function viewportProjectFiles({ dataFile, shaderPrefix }, scenes, fieldsO
   }));
   return {
     [dataFile]: JSON.stringify(data),
-    ...Object.fromEntries(scenes.map((scene, index) => [`${shaderPrefix}_${index}.gdshader`, scene.source])),
+    // A scene of BaseMaterial3D surfaces has no shader of its own.
+    ...Object.fromEntries(
+      scenes.flatMap((scene, index) =>
+        scene.source === undefined ? [] : [[`${shaderPrefix}_${index}.gdshader`, scene.source]]
+      )
+    ),
   };
 }
 

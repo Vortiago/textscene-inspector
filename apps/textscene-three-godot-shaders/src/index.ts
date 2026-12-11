@@ -9,6 +9,7 @@ export {
   attributesObject,
   attributesVariant,
   bakeSkyRadiance,
+  baseMaterialSurface,
   beforeEachDraw,
   bindCanvasLightsEachDraw,
   bindRadiance,
@@ -33,6 +34,7 @@ export {
   disposeSky,
   disposeSpatial,
   emulatedPointGeometry,
+  environmentToneMap,
   fitGodotShadows,
   followWithAddedPasses,
   glVaryingSlots,
@@ -51,6 +53,7 @@ export {
   ParticleProcess,
   PlaybackShaderTime,
   pointLightRow,
+  PostProcess,
   polygonCommand,
   polygonConstants,
   positionalShadowAtlasColour,
@@ -64,6 +67,7 @@ export {
   primitiveObject,
   quadBatchGeometry,
   rectInstanceData,
+  renderInGodotRows,
   SCENE_BINDINGS,
   sceneOfDraw,
   sdfShape,
@@ -91,13 +95,23 @@ export {
   writeDrawLights,
   writeSkyBindings,
   writeSpatialBindings,
+  FOG_MATERIAL_SHADER,
+  transpileFog,
+  VolumetricFogProcess,
+  CLEAR_COLOR_SKY_SHADER,
 } from '@textscene/core/shaders';
 export type {
+  FogOptions,
+  FogVolume,
+  TranspiledFog,
+  VolumetricFogEnvironment,
+  VolumetricFogFrame,
   AttributesConstants,
   BackBufferOptions,
   BackBuffers,
   BackBufferTextures,
   BakedSkyRadiance,
+  BaseMaterialSurface,
   CanvasDraw,
   CanvasFrame,
   CanvasItemDraw,
@@ -115,6 +129,7 @@ export type {
   CanvasTextureState,
   CanvasVariant,
   CanvasVertexArrays,
+  ColorCorrection,
   DepthPrepass,
   DepthPrepassOptions,
   DirectionalLight,
@@ -123,6 +138,7 @@ export type {
   DirectionalShadowProperties,
   DrawnScene,
   EnvironmentFog,
+  EnvironmentToneMap,
   GlobalParameters,
   GlobalParameterValue,
   GlobalShaderUniforms,
@@ -135,6 +151,7 @@ export type {
   LightShadowRow,
   LightsFrameOf,
   LiveTexture,
+  MaterialClass,
   NinePatchAxisMode,
   NodeOutput,
   PairedLights,
@@ -148,6 +165,10 @@ export type {
   PositionalLight,
   PositionalShadowLight,
   PositionalShadowProperties,
+  PostProcessAutoExposure,
+  PostProcessDof,
+  PostProcessGlow,
+  PostProcessSettings,
   RadianceLayers,
   RendererShaderOptions,
   RenderingMethod,
@@ -201,3 +222,8 @@ export type { SdfSettings } from '@textscene/core/godot';
 export { textToVariant } from '@textscene/core/godot/variantReader';
 // A canvas item with no material draws with Godot's default shader, and `TIME` rolls over at Godot's default.
 export { DEFAULT_CANVAS_SHADER, DEFAULT_TIME_ROLLOVER_SECONDS } from '@textscene/core/godot';
+// An Environment's `tonemap_mode`, which `environmentToneMap` reads, and its `glow_blend_mode`.
+export { GlowBlendMode, ToneMapper } from '@textscene/core/godot';
+// The volumetric fog reads the project's `rendering/environment/volumetric_fog/*` settings.
+export type { VolumetricFogProjectSettings } from '@textscene/core/godot';
+export { FogVolumeShape, VOLUMETRIC_FOG_DEFAULTS, volumetricFogDetailSpread } from '@textscene/core/godot';

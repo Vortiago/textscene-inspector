@@ -99,6 +99,8 @@ export function shadowAtlasNode(read: StoredDepthRead): TextureNode {
   // Every read goes through the stored depth, so the node's own texture is never sampled.
   const atlas = shaderUvTexture(NO_COLOUR);
   const colour = shaderUvTexture(NO_COLOUR);
+  // Unmergeable: three gives one sampler to nodes of one texture, and every atlas starts at NO_COLOUR.
+  colour.mergeable = false;
   readAsStored(colour);
   colourReads.set(atlas, colour);
   const storedDepth = STORED_DEPTH_READS[read];

@@ -227,6 +227,8 @@ function canvasText({ kind, linear, rows }) {
 /** What the page draws of a showcase: a function of UV, a sky, a mesh, or a canvas item. */
 function showcaseText(showcase) {
   if (showcase.kind) return canvasText(showcase);
+  if (showcase.mesh && showcase.material)
+    return `Godot draws this ${showcase.material.class} on a mesh of a 3D view, with the scene's camera (\`tests/e2e/releaseScenes.mjs\`). A plain three.js page draws the shader Godot generates for it, through \`baseMaterialSurface\`, with the same values.`;
   if (showcase.mesh)
     return "Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values.";
   if (showcase.camera)
@@ -241,15 +243,33 @@ function renderShowcase(showcase) {
 
 ${showcaseText(showcase)} \`pnpm test:shaders:e2e\` draws both again and fails on any pixel over 2/255 apart.
 
-\`\`\`glsl
-${(showcase.camera || showcase.kind ? showcase.source : godotShader(showcase)).trim()}
-\`\`\`
+${showcaseSource(showcase)}
 
 ${otherShaders(showcase)}| Godot | Transpilation on three.js |
 | --- | --- |
 | ${image('godot', 'Godot')} | ${image('three', 'Transpilation')} |
 `;
 }
+
+/** The shader a showcase draws, or the resource of a BaseMaterial3D, which has no shader of its own. */
+function showcaseSource(showcase) {
+  if (showcase.material && !showcase.source) return fenced('ini', resourcesText(showcase));
+  return fenced('glsl', showcase.camera || showcase.kind ? showcase.source : godotShader(showcase));
+}
+
+const fenced = (language, text) => `\`\`\`${language}\n${text.trim()}\n\`\`\``;
+
+/** The material, and the Environment's tone map where a showcase sets one, as the scene file writes them. */
+function resourcesText({ material, tonemap }) {
+  const environment = tonemap ? [resourceText('Environment', tonemap)] : [];
+  return [resourceText(material.class, material.properties), ...environment].join('\n\n');
+}
+
+const resourceText = (type, properties) =>
+  [
+    `[sub_resource type="${type}"]`,
+    ...Object.entries(properties).map(([name, value]) => `${name} = ${value}`),
+  ].join('\n');
 
 /** The shaders of a mesh showcase's other surfaces, each once: a shadow scene measures its caster's. */
 function otherShaders({ mesh, source, others = [] }) {

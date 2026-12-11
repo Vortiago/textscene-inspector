@@ -66,8 +66,8 @@ describe('the lit colour pass of a render with every screen-space effect and vol
   });
   const program = generatedMaterialProgram(spatial.material);
 
-  it('leaves a material 3 of the 16 fragment units', () => {
-    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(3);
+  it('leaves a material 2 of the 16 fragment units', () => {
+    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(2);
   });
 });
 

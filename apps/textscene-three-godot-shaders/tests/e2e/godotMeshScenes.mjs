@@ -38,12 +38,15 @@ func colors(values: Array) -> PackedColorArray:
 		packed.append(Color(value[0], value[1], value[2], value[3]))
 	return packed
 
+func material_of(entry: Dictionary) -> Material:
+	var material: Material = ClassDB.instantiate(entry["class"])
+	for name in entry.properties:
+		material.set(name, str_to_var(entry.properties[name]))
+	return material
+
 func sky_of(entry: Dictionary) -> Sky:
-	var material: Material = ClassDB.instantiate(entry.material["class"])
-	for name in entry.material.properties:
-		material.set(name, str_to_var(entry.material.properties[name]))
 	var sky := Sky.new()
-	sky.sky_material = material
+	sky.sky_material = material_of(entry.material)
 	return sky
 
 func world_of(scene: Dictionary) -> WorldEnvironment:
@@ -56,9 +59,28 @@ func world_of(scene: Dictionary) -> WorldEnvironment:
 		for property in scene.fog:
 			var value = scene.fog[property]
 			environment.set(property, Color(value[0], value[1], value[2]) if value is Array else value)
+	for property in scene.get("tonemap", {}):
+		environment.set(property, scene.tonemap[property])
+	if scene.has("volumetric"):
+		environment.volumetric_fog_enabled = true
+		for property in scene.volumetric:
+			environment.set(property, str_to_var(scene.volumetric[property]))
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	return world
+
+func fog_volume_of(entry: Dictionary) -> FogVolume:
+	var volume := FogVolume.new()
+	volume.shape = entry.shape
+	volume.size = vector(entry.size)
+	volume.position = vector(entry.position)
+	if entry.has("material"):
+		volume.material = material_of(entry.material)
+	else:
+		var shader_material := ShaderMaterial.new()
+		shader_material.shader = load(entry.shader)
+		volume.material = shader_material
+	return volume
 
 func light_of(entry: Dictionary) -> Light3D:
 	var light: Light3D = ClassDB.instantiate(entry.type)
@@ -104,8 +126,13 @@ func mesh_of(scene: Dictionary) -> ArrayMesh:
 	mesh.add_surface_from_arrays(primitives[scene.get("primitive", "triangles")], arrays, [], {}, flags)
 	return mesh
 `,
-  fill: `		var material := ShaderMaterial.new()
-		material.shader = load(scene.shader)
+  fill: `		var material: Material
+		if scene.has("material"):
+			material = material_of(scene.material)
+		else:
+			var shader_material := ShaderMaterial.new()
+			shader_material.shader = load(scene.shader)
+			material = shader_material
 		var instance := MeshInstance3D.new()
 		instance.mesh = mesh_of(scene)
 		instance.material_override = material
@@ -129,6 +156,8 @@ func mesh_of(scene: Dictionary) -> ArrayMesh:
 			if other.has("shader"):
 				drawn.material_override = ShaderMaterial.new()
 				drawn.material_override.shader = load(other.shader)
+			if other.has("material"):
+				drawn.material_override = material_of(other.material)
 			drawn.position = vector(other.object.position)
 			drawn.rotation = degrees(other.object.rotation)
 			drawn.scale = vector(other.object.scale)
@@ -136,12 +165,17 @@ func mesh_of(scene: Dictionary) -> ArrayMesh:
 			holder.add_child(drawn)
 		for entry in scene.get("lights", []):
 			viewport.add_child(light_of(entry))
-		if scene.has("fog") or scene.has("sky"):
+		for entry in scene.get("volumes", []):
+			viewport.add_child(fog_volume_of(entry))
+		if scene.has("fog") or scene.has("sky") or scene.has("tonemap") or scene.has("volumetric"):
 			viewport.add_child(world_of(scene))`,
 });
 
 /** The shader file of the other object `other` of scene `index`, which has a source of its own. */
 const otherShader = (index, other) => `mesh_${index}_${other}.gdshader`;
+
+/** The fog shader file of the FogVolume `volume` of scene `index`. */
+const volumeShader = (index, volume) => `mesh_${index}_volume_${volume}.gdshader`;
 
 /** The files beside the main script, keyed by their names in the project. */
 export function meshProjectFiles(scenes) {
@@ -154,11 +188,22 @@ export function meshProjectFiles(scenes) {
     ...(scene.fog ? { fog: scene.fog } : {}),
     ...(scene.sky ? { sky: scene.sky } : {}),
     ...(scene.lights ? { lights: scene.lights } : {}),
+    ...(scene.material ? { material: scene.material } : {}),
+    ...(scene.tonemap ? { tonemap: scene.tonemap } : {}),
+    ...(scene.volumetric ? { volumetric: scene.volumetric } : {}),
+    ...(scene.volumes
+      ? {
+          volumes: scene.volumes.map(({ source, ...entry }, volume) =>
+            source ? { ...entry, shader: `res://${volumeShader(index, volume)}` } : entry
+          ),
+        }
+      : {}),
     ...(scene.others
       ? {
-          others: scene.others.map(({ object, source }, other) => ({
+          others: scene.others.map(({ object, source, material }, other) => ({
             object,
             ...(source ? { shader: `res://${otherShader(index, other)}` } : {}),
+            ...(material ? { material } : {}),
           })),
         }
       : {}),
@@ -166,7 +211,12 @@ export function meshProjectFiles(scenes) {
   const ownShaders = scenes.flatMap((scene, index) =>
     (scene.others ?? []).flatMap(({ source }, other) => (source ? [[otherShader(index, other), source]] : []))
   );
-  return { ...files, ...Object.fromEntries(ownShaders) };
+  const volumeShaders = scenes.flatMap((scene, index) =>
+    (scene.volumes ?? []).flatMap(({ source }, volume) =>
+      source ? [[volumeShader(index, volume), source]] : []
+    )
+  );
+  return { ...files, ...Object.fromEntries(ownShaders), ...Object.fromEntries(volumeShaders) };
 }
 
 export const parseMeshOutput = (stdout) => parseViewportOutput(stdout, LINE_PREFIX);

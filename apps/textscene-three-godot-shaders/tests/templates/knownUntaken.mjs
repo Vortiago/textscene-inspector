@@ -25,6 +25,10 @@ export const KNOWN_UNTAKEN = new Map([
     'the C++ always defines SH_SIZE as 16 (gi.h:560)',
   ],
   ...entries(CLUSTERED_VERTEX, OCTMAP_ARRAY, ['forward_clustered/scene_forward_clustered_inc.glsl:364']),
+  ...entries('environment/volumetric_fog_process.glsl compute', OCTMAP_ARRAY, [
+    'environment/volumetric_fog_process.glsl:210',
+    'environment/volumetric_fog_process.glsl:439',
+  ]),
   ...entries(CLUSTERED, OCTMAP_ARRAY, [
     'forward_clustered/scene_forward_clustered_inc.glsl:364',
     'forward_clustered/scene_forward_clustered.glsl:1118',
