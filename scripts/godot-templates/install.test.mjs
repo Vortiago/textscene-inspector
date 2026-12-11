@@ -3,7 +3,7 @@ import { templateFilesSource } from './install.mjs';
 
 describe('templateFilesSource', () => {
   it('reads a Godot source checkout first', () => {
-    expect(templateFilesSource({ godotDir: '/opt/godot-source', hasGeneratedFile: true })).toBe('source');
+    expect(templateFilesSource({ godotDir: '/src/godot', hasGeneratedFile: true })).toBe('source');
   });
 
   it('keeps a file a job already wrote when no source is here', () => {
