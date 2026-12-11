@@ -125,6 +125,8 @@ export const GEOMETRY_SCENES = [
   // no .glb scene has. A missed buffer draws the placeholder, a missed image an
   // untextured quad, so the checker shows both arrived.
   { name: 'gltf-external', file: 'unit-gltf-external.tscn' },
+  // The variables: imported blend shape defaults and per-instance weights.
+  { name: 'glb-blend-shapes', file: 'unit-glb-blend-shapes.tscn' },
   // A glTF image takes its sidecar's texel passes: the default alpha-border pass turns the
   // magenta behind a transparent edge green, as Godot's import does.
   { name: 'gltf-alpha-border', file: 'unit-gltf-alpha-border.tscn' },

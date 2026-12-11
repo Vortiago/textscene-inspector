@@ -4,7 +4,12 @@ import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { applyShadowCasting, shadowCastingEffects } from '../../../r3f/shadowCasting';
 import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
 import { withExtensionRules } from './extensionRules';
-import { tagMeshInstances } from './meshInstances';
+import {
+  isMeshInstance,
+  meshInstanceSurfaces,
+  tagBlendShapeIndices,
+  tagMeshInstances,
+} from './meshInstances';
 import { isUnderGodotSkeleton, tagGodotNodes } from './godotNodes';
 import { groupFrames } from './frameGroups';
 import { placeSkinnedMeshInSkeletonSpace } from './skinnedMeshSpace';
@@ -19,6 +24,7 @@ import { injectViewportProgram } from '../../../r3f/materialProgramInputs';
 import type { GltfExtensionRules } from './types';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import { usesGodotSingleRoot } from '../../../godot/import/gltf';
+import { gltfBlendShapeTables } from '../../../godot/import/gltfBlendShapes';
 import { applyLightmapUv, type LightmapUvImport } from './lightmapUv/lightmapUv';
 import { godotPrimitives } from './godotPrimitives';
 import { importingImages, restoreImportedSampling, type GltfImageImport } from './imageImport';
@@ -113,6 +119,8 @@ function inMemoryOnlyManager(): THREE.LoadingManager {
 export interface GlbLoadOptions {
   /** Defaults to `godot-importer`. */
   extensionRules?: GltfExtensionRules;
+  /** Original bytes when the packer has rewritten the glTF document. */
+  source?: ArrayBuffer;
   /** The **Import sidecar**'s naming options. */
   naming: GltfNamingOptions;
   /** The lightmap UV2 to give the meshes Godot unwraps, absent when the sidecar unwraps none. */
@@ -127,7 +135,7 @@ export interface GlbLoadOptions {
  */
 export async function createGLBMesh(
   data: ArrayBuffer,
-  { extensionRules = 'godot-importer', naming, lightmapUv, imageImport }: GlbLoadOptions
+  { extensionRules = 'godot-importer', source = data, naming, lightmapUv, imageImport }: GlbLoadOptions
 ): Promise<THREE.Object3D> {
   const GLTFLoader = await loadGLTFLoader();
   const loader = withExtensionRules(new GLTFLoader(inMemoryOnlyManager()), extensionRules)
@@ -147,6 +155,7 @@ export async function createGLBMesh(
   tagGodotNodes(root, gltf.parser.associations, names);
   groupFrames(root);
   importMissingMaterialsAsGodotDefault(root, gltf.parser.associations);
+  importBlendShapesAtRest(root, gltf.parser, source);
   importBlendAsDepthPrepass(root);
   return root;
 }
@@ -194,6 +203,22 @@ function importMissingMaterialsAsGodotDefault(
     ) {
       material.metalness = 0;
     }
+  });
+}
+
+// gltf_document.cpp:4052-4072 and mesh_instance_3d.cpp:409-418.
+function importBlendShapesAtRest(root: THREE.Object3D, parser: GLTFParser, source: ArrayBuffer): void {
+  const indicesByMesh = gltfBlendShapeTables(parser.json.meshes, source);
+  if (indicesByMesh.size === 0) return;
+
+  root.traverse((object) => {
+    if (!isMeshInstance(object)) return;
+    const association = parser.associations.get(object);
+    const indices = association?.meshes === undefined ? undefined : indicesByMesh.get(association.meshes);
+    if (!indices) return;
+
+    tagBlendShapeIndices(object, indices, parser.associations);
+    for (const surface of meshInstanceSurfaces(object)) surface.morphTargetInfluences?.fill(0);
   });
 }
 

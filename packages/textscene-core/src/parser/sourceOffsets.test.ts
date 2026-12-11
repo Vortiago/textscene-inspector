@@ -6,7 +6,6 @@ import {
   lineAndColumnOf,
   lineStartsOf,
   opensKey,
-  valueOffset,
   withoutComments,
 } from './sourceOffsets';
 
@@ -90,6 +89,10 @@ describe('withoutComments', () => {
 });
 
 describe('opensKey', () => {
+  it('lets an awaited value read a quoted string followed by an assignment delimiter', () => {
+    expect(opensKey('"blend_shapes/eye=up 2" = 0.5')).toBe(false);
+  });
+
   it('is true for a bare key and its `=`', () => {
     expect(opensKey('  position = Vector2(1, 2)')).toBe(true);
   });
@@ -100,20 +103,6 @@ describe('opensKey', () => {
 
   it('is false for a line with no `=`, or one that starts with it', () => {
     expect([opensKey('position'), opensKey('= 1')]).toEqual([false, false]);
-  });
-});
-
-describe('valueOffset', () => {
-  it('gives the column past the `=` and its white space', () => {
-    expect(valueOffset('position = Vector2(1, 2)')).toBe(11);
-  });
-
-  it('gives the column past the `=` for a line that ends there', () => {
-    expect(valueOffset('texture =')).toBe(9);
-  });
-
-  it('skips a control code Godot skips after the `=`', () => {
-    expect(valueOffset('visible=\x01true')).toBe(9);
   });
 });
 

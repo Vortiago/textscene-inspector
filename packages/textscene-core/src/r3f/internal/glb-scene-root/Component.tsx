@@ -82,8 +82,8 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
 
   // The clone is per consumer and stable, so re-applying on a change of its inputs is enough.
   useMemo(() => {
-    if (object) applyGlbNodeOverrides(object, overrides, entries);
-  }, [object, overrides, entries]);
+    if (object) applyGlbNodeOverrides(object, overrides, entries, root.rawProperties);
+  }, [object, overrides, entries, root.rawProperties]);
 
   // A `surface_material_override/N` needs an ExtResource resolved and a `.tres` loaded, which
   // the synchronous mutation above cannot do, so each one mounts its own slot component.

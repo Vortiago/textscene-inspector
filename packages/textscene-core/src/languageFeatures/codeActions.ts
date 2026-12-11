@@ -10,20 +10,15 @@ import { isKnownClass, nodeClassNames, resourceClassNames } from './classInfo.js
 import { classProperties } from '../godot/classdb/classProperty.js';
 import type { DocumentSection, LanguageDocument, PropertySlot } from './document.js';
 import { nearestName } from './nearest.js';
-import { headingAttribute, lineRange, propertyKeySpan } from './ranges.js';
+import { headingAttribute, lineRange, propertyKeyRange } from './ranges.js';
 import type { CodeAction, Range } from './types.js';
 
 /** How far a typo may sit from a catalogued name before a fix leaves it alone. */
 const MAX_TYPO_DISTANCE = 2;
 
-/** Whether a zero-based range touches a section, whose lines count from one. */
-function overlaps(range: Range, section: DocumentSection): boolean {
-  return range.start.line <= section.endLine - 1 && range.end.line >= section.headingLine - 1;
-}
-
-/** Whether a zero-based range covers a line the document model counts from one. */
-function coversLine(range: Range, documentLine: number): boolean {
-  return range.start.line <= documentLine - 1 && documentLine - 1 <= range.end.line;
+/** Whether a zero-based range touches the inclusive, one-based line interval. */
+function coversLines(range: Range, first: number, last = first): boolean {
+  return range.start.line < last && range.end.line >= first - 1;
 }
 
 /** Whether a section sets `script`, whose exported properties a ClassDB row does not list. */
@@ -56,7 +51,7 @@ function typoKeyAction(key: string, known: readonly string[], keyRange: Range): 
  * Fixes for the property keys a range covers in one section. A key the class does not declare
  * may be a script's exported property, so a section with a script gets no typo repair.
  */
-function propertyActions(document: LanguageDocument, section: DocumentSection, range: Range): CodeAction[] {
+function propertyActions(section: DocumentSection, range: Range): CodeAction[] {
   const className = section.ownerType;
   if (!className || !isKnownClass(className)) return [];
   const known = classProperties(className).map((property) => property.name);
@@ -65,11 +60,8 @@ function propertyActions(document: LanguageDocument, section: DocumentSection, r
   const actions: CodeAction[] = [];
 
   for (const property of section.properties) {
-    if (!coversLine(range, property.startLine)) continue;
-    const line = document.lines[property.startLine - 1];
-    const key = line === undefined ? undefined : propertyKeySpan(line, property.startColumn);
-    if (!key) continue;
-    const keyRange = lineRange(property.startLine - 1, key.span);
+    if (!coversLines(range, property.startLine, property.keyEnd.line)) continue;
+    const keyRange = propertyKeyRange(property);
     // A deprecated key is a spelling the engine reads, so it is never a typo.
     if (isDeprecatedPropertyName(className, property.key)) {
       const rename = deprecatedKeyAction(className, property, keyRange);
@@ -90,7 +82,7 @@ function typeAction(
   range: Range
 ): CodeAction | undefined {
   const className = section.attributes.type;
-  if (!className || isKnownClass(className) || !coversLine(range, section.headingLine)) return undefined;
+  if (!className || isKnownClass(className) || !coversLines(range, section.headingLine)) return undefined;
   const attribute = headingAttribute(document.headingText(section), 'type');
   if (!attribute) return undefined;
   const candidates = section.tag === 'node' ? nodeClassNames() : resourceClassNames();
@@ -107,10 +99,10 @@ function typeAction(
 export function codeActions(document: LanguageDocument, range: Range): readonly CodeAction[] {
   const actions: CodeAction[] = [];
   for (const section of document.sections) {
-    if (section.kind === 'other' || !overlaps(range, section)) continue;
+    if (section.kind === 'other' || !coversLines(range, section.headingLine, section.endLine)) continue;
     const type = typeAction(document, section, range);
     if (type) actions.push(type);
-    actions.push(...propertyActions(document, section, range));
+    actions.push(...propertyActions(section, range));
   }
   return actions;
 }

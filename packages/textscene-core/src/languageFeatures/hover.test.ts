@@ -61,6 +61,30 @@ describe('hoverAt', () => {
     expect(hover?.markdown).toContain('`BoxMesh`');
   });
 
+  it('spans a resource value after a multiline quoted key', () => {
+    const document = new LanguageDocument(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://quad.glb" id="1"]
+[node name="Root" type="Node3D"]
+"metadata/up
+down=late" = ExtResource("1")`);
+    const hover = at(document, 5, 'ExtResource', 3);
+
+    expect(hover?.range).toEqual({ start: { line: 4, character: 13 }, end: { line: 4, character: 29 } });
+  });
+
+  it('hovers over quoted keys across line breaks and before a delayed delimiter', () => {
+    const document = new LanguageDocument(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+"visible" ; its delimiter is on the next line
+= true
+"metadata/up
+down" = false`);
+    expect(at(document, 3, 'visible', 1)?.markdown).toContain('**visible**');
+    const dynamic = at(document, 6, 'down', 1);
+    expect(dynamic?.range).toEqual({ start: { line: 4, character: 0 }, end: { line: 5, character: 5 } });
+    expect(dynamic?.markdown).toContain('metadata/up');
+  });
+
   it('reports an enum value as its label', () => {
     const document = new LanguageDocument(SCENE);
     const text = document.lines[LINE.rootProperty - 1]!;
