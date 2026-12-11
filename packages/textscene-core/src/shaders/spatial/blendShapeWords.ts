@@ -35,10 +35,7 @@ export function blendShapeWeightWords(draw: THREE.Object3D): Uint32Array {
 
 /** The shapes of a host with weights, as the animation sets them on it. */
 function shapeCountOf(host: THREE.Mesh): number {
-  return Math.min(
-    host.geometry.morphAttributes.position?.length ?? 0,
-    host.morphTargetInfluences?.length ?? 0
-  );
+  return Math.min(shapesOf(host.geometry)?.length ?? 0, host.morphTargetInfluences?.length ?? 0);
 }
 
 /** A point or next-pass draw is a child of its surface: three gives it weights of its own, all 0. */
@@ -60,7 +57,7 @@ const shapeTextures = new WeakMap<THREE.BufferGeometry, THREE.DataTexture>();
  */
 export function blendShapesOf(draw: THREE.Object3D): THREE.DataTexture | null {
   const { geometry } = shapedHostOf(draw);
-  if (!geometry.morphAttributes.position) return null;
+  if (!shapesOf(geometry)) return null;
   return shapeTextures.get(geometry) ?? builtShapes(geometry);
 }
 
@@ -78,22 +75,28 @@ function releaseShapes(geometry: THREE.BufferGeometry): void {
   shapeTextures.delete(geometry);
 }
 
+/** A surface's shapes: three keeps no position list for shapes that move only normals. */
+function shapesOf(geometry: THREE.BufferGeometry): THREE.BufferGeometry['morphAttributes']['position'] {
+  return geometry.morphAttributes.position ?? geometry.morphAttributes.normal;
+}
+
 /** Each shape's vertices, then its normals, whole as Godot imports them (`gltf_document.cpp:1813-1854`). */
 function blendShapeFloats(geometry: THREE.BufferGeometry): Float32Array {
-  const shapes = geometry.morphAttributes.position ?? [];
+  const shapeCount = shapesOf(geometry)?.length ?? 0;
   const position = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
   const vertexCount = position.count;
   const texelsPerShape = vertexCount * (normal ? 2 : 1);
-  const floats = new Float32Array(shapes.length * texelsPerShape * TEXEL_FLOATS);
+  const floats = new Float32Array(shapeCount * texelsPerShape * TEXEL_FLOATS);
   const point = new THREE.Vector3();
   const offset = new THREE.Vector3();
-  for (let index = 0; index < shapes.length; index++) {
-    const shape = shapes[index]!;
+  for (let index = 0; index < shapeCount; index++) {
+    const shapePosition = geometry.morphAttributes.position?.[index];
     const shapeNormal = geometry.morphAttributes.normal?.[index];
     for (let vertex = 0; vertex < vertexCount; vertex++) {
       const texel = (index * texelsPerShape + vertex) * TEXEL_FLOATS;
-      wholeShape(point.fromBufferAttribute(position, vertex), shape, vertex, offset, geometry);
+      point.fromBufferAttribute(position, vertex);
+      if (shapePosition) wholeShape(point, shapePosition, vertex, offset, geometry);
       point.toArray(floats, texel);
       if (!normal) continue;
       point.fromBufferAttribute(normal, vertex);

@@ -58,6 +58,12 @@ describe('blendShapeWeightWords', () => {
     expect(floatsOf(blendShapeWeightWords(host.children[0]!))).toEqual([1, 2, 1, 0.75]);
   });
 
+  it('counts the shapes of a surface whose shapes move only normals', () => {
+    const geometry = shapedGeometry();
+    delete geometry.morphAttributes.position;
+    expect(floatsOf(blendShapeWeightWords(shapedMesh(0.5, geometry)))[0]).toBe(1);
+  });
+
   it('keeps the weights of a child that draws a shaped surface of its own', () => {
     const host = shapedMesh(0.75);
     host.add(shapedMesh(0.25));
@@ -84,6 +90,12 @@ describe('blendShapesOf', () => {
   it('holds no normals for a surface with none', () => {
     const floats = shapeFloats(shapedGeometry({ withNormal: false, shapeNormal: false }));
     expect(floats.slice(4, 8)).toEqual([1, 1, 0, 0]);
+  });
+
+  it('keeps the base vertices of a shape that moves only normals', () => {
+    const geometry = shapedGeometry();
+    delete geometry.morphAttributes.position;
+    expect(shapeFloats(geometry).slice(0, 8)).toEqual([0, 0, 0, 0, 1, 0, 0, 0]);
   });
 
   it('binds nothing for a surface with no shapes', () => {
