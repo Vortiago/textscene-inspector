@@ -34,6 +34,8 @@ export interface MeshInstances {
   readonly boundsOver: (source: THREE.BufferGeometry) => InstancesBounds | null;
   /** The instances as a translated draw reads them: Godot's MultiMesh buffer. */
   readonly multiMesh: MultiMeshBuffer;
+  /** A trail's draw for a `particle_trails` material, one instance a particle; none for any other buffer. */
+  readonly perParticle?: MeshInstances;
 }
 
 /**

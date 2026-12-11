@@ -14,7 +14,10 @@ import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import { fileMaterial } from './materialReference';
 import { inlineSource } from './surfaceMaterial.testkit';
-import { readyMaterial, useMaterial } from './useMaterial';
+import { useMaterial, type LoadedMaterial } from './useMaterial';
+
+/** The decoded StandardMaterial3D, or null for any other outcome. */
+const readyMaterial = (loaded: LoadedMaterial) => (loaded.status === 'ready' ? loaded.material : null);
 
 const TRES_PATH = 'res://materials/paint.tres';
 

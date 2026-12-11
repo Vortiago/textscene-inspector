@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { PARTICLE_COLOR_OFFSET } from './particleBuffer';
+import { PARTICLE_COLOR_OFFSET } from '../../../shared/particles3d/particleBuffer';
 import { skinTrailGeometry } from './skinTrails';
 import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
-} from '../../../shaders/spatial/meshAttributes';
-import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
+} from '../../../../shaders/spatial/meshAttributes';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.js';
 
 /** Two vertices: the first bound to section 0 alone, the second half to section 0 and half to section 1. */
 function sourceGeometry(): THREE.BufferGeometry {

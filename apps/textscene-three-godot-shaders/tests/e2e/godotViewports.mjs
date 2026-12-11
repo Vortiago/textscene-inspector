@@ -114,9 +114,9 @@ export function parseViewportOutput(stdout, linePrefix) {
 export function godotRuns(scenes) {
   const runs = new Map();
   for (const scene of scenes) {
-    const { clock, renderingMethod, depthPrepass, globals, overrides } = scene;
+    const { clock, renderingMethod, depthPrepass, globals, overrides, rendering } = scene;
     const key =
-      clock || renderingMethod || depthPrepass === false || globals || overrides
+      clock || renderingMethod || depthPrepass === false || globals || overrides || rendering
         ? JSON.stringify([
             clock,
             renderingMethod,
@@ -124,6 +124,7 @@ export function godotRuns(scenes) {
             hasCompatibilityEnvironment(scene),
             globals,
             overrides,
+            rendering,
           ])
         : '';
     if (!runs.has(key)) runs.set(key, { scenes: [], options: runOptions(scene) });
@@ -149,9 +150,11 @@ function runsOfAtMost({ scenes, options }, size) {
 const hasCompatibilityEnvironment = ({ renderingMethod, fog }) =>
   renderingMethod === 'gl_compatibility' && !!fog;
 
-function runOptions({ clock, renderingMethod, depthPrepass, globals }) {
+/** `rendering` holds a scene's own lines of the project's `[rendering]` section. */
+function runOptions({ clock, renderingMethod, depthPrepass, globals, rendering: lines = [] }) {
   const method = renderingMethod ? `renderer/rendering_method="${renderingMethod}"\n` : '';
-  const rendering = `${method}${depthPrepass === false ? 'driver/depth_prepass/enable=false\n' : ''}`;
+  const prepass = depthPrepass === false ? 'driver/depth_prepass/enable=false\n' : '';
+  const rendering = `${method}${prepass}${lines.map((line) => `${line}\n`).join('')}`;
   const shaderGlobals = globals ? shaderGlobalsSection(globals) : '';
   if (!clock) return { arguments: [], settings: (rendering && `[rendering]\n${rendering}`) + shaderGlobals };
   // `--fixed-fps` steps `TIME` by 1/fps, with no jitter fix to shorten a step (`rasterizer_gles3.cpp:101`).

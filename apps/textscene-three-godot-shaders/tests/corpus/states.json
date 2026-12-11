@@ -66,7 +66,7 @@
  "generator/ORMMaterial3D/billboard_mode=3": "transpiled",
  "generator/ORMMaterial3D/grow=true": "transpiled",
  "generator/ORMMaterial3D/use_point_size=true": "transpiled",
- "generator/ORMMaterial3D/use_particle_trails=true": "not transpiled yet (#1831)",
+ "generator/ORMMaterial3D/use_particle_trails=true": "transpiled",
  "generator/ORMMaterial3D/use_fov_override=true": "transpiled",
  "generator/ORMMaterial3D/proximity_fade_enabled=true": "transpiled",
  "generator/ORMMaterial3D/distance_fade_mode=3": "transpiled",

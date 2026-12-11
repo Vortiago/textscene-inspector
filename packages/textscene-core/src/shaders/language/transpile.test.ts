@@ -91,12 +91,6 @@ describe('transpileShadingLanguage', () => {
     expect(glslOf('int probe() { return bitCount(-42); }')).toContain('uint( -42 )');
   });
 
-  it('refuses a row that is not transpiled before it reaches the emitter', () => {
-    expect(() => transpileShadingLanguage('shader_type spatial;\nrender_mode particle_trails;')).toThrow(
-      "'spatial render_mode particle_trails' is not transpiled yet (#1831)"
-    );
-  });
-
   it('refuses a global uniform, which reads the global buffer only a template binds', () => {
     expect(() => transpileShadingLanguage('global uniform float u;')).toThrow(
       "'global uniform u' reads the global buffer: draw it with transpileSpatial or transpileCanvasItem"
@@ -159,8 +153,7 @@ describe('transpileShadingLanguage', () => {
   });
 
   it('refuses a row at the line that writes it', () => {
-    const source = 'shader_type spatial;\n\nrender_mode particle_trails;';
-    expect(() => transpileShadingLanguage(source)).toThrow(
+    expect(() => transpileShadingLanguage('\n\nglobal uniform float u;')).toThrow(
       expect.objectContaining({ position: expect.objectContaining({ line: 3 }) })
     );
   });

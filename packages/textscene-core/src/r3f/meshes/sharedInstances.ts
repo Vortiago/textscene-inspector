@@ -28,6 +28,7 @@ export function sharedInstances(source: THREE.BufferGeometry, count: number): TH
   for (const { start, count: groupCount, materialIndex } of source.groups) {
     geometry.addGroup(start, groupCount, materialIndex);
   }
+  geometry.setDrawRange(source.drawRange.start, source.drawRange.count);
   geometry.userData = { ...source.userData };
   geometry.instanceCount = count;
   geometry.setAttribute(

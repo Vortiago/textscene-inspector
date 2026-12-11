@@ -11,24 +11,58 @@ import { colouredInstances } from '../../../r3f/surfacedMeshDrawer/colouredInsta
 import type { MeshInstances } from '../../../r3f/surfacedMeshDrawer/meshInstances';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from './particleBuffer';
 import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
-import { PARTICLE_ROWS } from '../../../godot/scene/multiMesh.js';
+import { particleRows, type MultiMeshFormat } from '../../../godot/scene/multiMesh.js';
 
 /** The particle count of `buffer`. */
 function particleCount(buffer: Float32Array): number {
   return buffer.length / PARTICLE_INSTANCE_FLOATS;
 }
 
-/** `buffer` as the instances the surfaced mesh drawer draws a mesh at. */
-export function particleInstances(buffer: Float32Array): MeshInstances {
+/** `buffer` as the instances the surfaced mesh drawer draws a mesh at, a row each, in `format`. */
+export function particleInstances(buffer: Float32Array, format: MultiMeshFormat): MeshInstances {
+  return instancesOf(particleCount(buffer), () => buffer, buffer, format);
+}
+
+/** An instance a section, or a particle for `particle_trails` (render_forward_clustered.cpp:597). */
+export function trailInstances(buffer: Float32Array, trailSteps: number): MeshInstances {
+  const format = particleRows(trailSteps);
+  const particles = particleCount(buffer) / trailSteps;
+  return {
+    ...particleInstances(buffer, format),
+    perParticle: instancesOf(particles, () => firstSections(buffer, trailSteps), buffer, format),
+  };
+}
+
+/** `count` instances whose own attributes `drawnOf` holds, and whose draw reads every row of `buffer`. */
+function instancesOf(
+  count: number,
+  drawnOf: () => Float32Array,
+  buffer: Float32Array,
+  format: MultiMeshFormat
+): MeshInstances {
   return colouredInstances(
-    particleCount(buffer),
-    () => ({
-      matrices: particleMatrices(buffer),
-      colours: particleSlices(buffer, PARTICLE_COLOR_OFFSET, VEC4_FLOATS),
-      customs: particleSlices(buffer, PARTICLE_CUSTOM_OFFSET, VEC4_FLOATS),
-    }),
-    { format: PARTICLE_ROWS, rows: () => buffer }
+    count,
+    () => {
+      const drawn = drawnOf();
+      return {
+        matrices: particleMatrices(drawn),
+        colours: particleSlices(drawn, PARTICLE_COLOR_OFFSET, VEC4_FLOATS),
+        customs: particleSlices(drawn, PARTICLE_CUSTOM_OFFSET, VEC4_FLOATS),
+      };
+    },
+    { format, rows: () => buffer }
   );
+}
+
+/** Each particle's first section row, which three's own instance attributes hold. */
+function firstSections(buffer: Float32Array, trailSteps: number): Float32Array {
+  const particles = particleCount(buffer) / trailSteps;
+  const rows = new Float32Array(particles * PARTICLE_INSTANCE_FLOATS);
+  for (let particle = 0; particle < particles; particle++) {
+    const at = particle * trailSteps * PARTICLE_INSTANCE_FLOATS;
+    rows.set(buffer.subarray(at, at + PARTICLE_INSTANCE_FLOATS), particle * PARTICLE_INSTANCE_FLOATS);
+  }
+  return rows;
 }
 
 /** Scratch for one particle's matrix, overwritten by every write. */

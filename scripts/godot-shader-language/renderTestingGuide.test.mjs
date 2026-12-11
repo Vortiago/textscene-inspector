@@ -90,6 +90,15 @@ describe('the chapter on the tests against Godot', () => {
   it('lists each shader not transpiled yet with its owner', () => {
     expect(GUIDE).toContain('| `demos/a.gdshader` | #1794 |');
   });
+
+  it('leaves out the list of shaders not transpiled yet when every shader transpiles', () => {
+    const states = {
+      'demos/a.gdshader': 'transpiled',
+      'rejected/demos/a.gdshader': 'refused as Godot refuses',
+    };
+    const guide = renderTestingGuide({ ...INPUT, corpus: { ...INPUT.corpus, states } });
+    expect(guide).not.toContain('not transpiled yet, with');
+  });
 });
 
 describe('the table of known differences', () => {
