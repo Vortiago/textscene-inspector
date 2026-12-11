@@ -40,6 +40,9 @@ export const GLTF_MODE_LINES = 1;
 /** `LINE_LOOP`, whose vertices Godot reads as a line list. */
 export const GLTF_MODE_LINE_LOOP = 2;
 
+/** `FLOAT`, the component type of a glTF accessor of 32-bit floats. */
+export const GLTF_COMPONENT_FLOAT = 5126;
+
 /** `TRIANGLES`, the mode a glTF primitive without one has. */
 export const GLTF_MODE_TRIANGLES = 4;
 

@@ -8,6 +8,7 @@
 import type * as THREE from 'three';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import {
+  GLTF_COMPONENT_FLOAT,
   GLTF_MODE_LINE_LOOP,
   GLTF_MODE_LINES,
   GLTF_MODE_TRIANGLE_FAN,
@@ -33,8 +34,34 @@ export function godotPrimitives(parser: GLTFParser): GLTFLoaderPlugin {
         if (kept.length < primitives.length) logRefused(json, mesh);
         json['primitives'] = kept.map((index) => primitives[index]!);
       }
+      for (const json of gltfObjects(parser.json['meshes']))
+        for (const primitive of gltfObjects(json['primitives'])) giveTargetsPositions(primitive, parser.json);
     },
   };
+}
+
+/** Godot adds a shape for a target that moves no vertex (`gltf_document.cpp:1803`), and three none. */
+function giveTargetsPositions(primitive: GltfJsonObject, json: GltfJsonObject): void {
+  const unmoving = gltfObjects(primitive['targets']).filter(movesNoVertex);
+  const position = (primitive['attributes'] as GltfJsonObject | undefined)?.['POSITION'];
+  const accessors = json['accessors'];
+  if (!unmoving.length || typeof position !== 'number' || !Array.isArray(accessors)) return;
+  const count = gltfObjects(accessors)[position]?.['count'];
+  // An accessor without a bufferView reads as zeros (glTF 2.0, `accessor.bufferView`).
+  const zeros =
+    -1 +
+    accessors.push({
+      componentType: GLTF_COMPONENT_FLOAT,
+      count,
+      type: 'VEC3',
+      min: [0, 0, 0],
+      max: [0, 0, 0],
+    });
+  for (const target of unmoving) target['POSITION'] = zeros;
+}
+
+function movesNoVertex(target: GltfJsonObject): boolean {
+  return target['POSITION'] === undefined && target['NORMAL'] === undefined;
 }
 
 function logRefused(mesh: GltfJsonObject, index: number): void {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createGLBMesh } from './glbProcessing';
 import { NO_SIDECAR } from './testing/noSidecar';
+import { blendShapeWeightWords } from '../../../shaders/spatial/blendShapeWords';
 import { shapeTangentsOf } from '../../../shaders/spatial/shapeTangents';
 import { surfaceGlb, type SurfaceGlb } from './testing/surfaceGlb';
 
@@ -13,12 +14,16 @@ const QUAD: SurfaceGlb = {
   indices: [0, 1, 2, 0, 2, 3],
 };
 
-async function importedGeometry(surface: SurfaceGlb, options = NO_SIDECAR): Promise<THREE.BufferGeometry> {
+async function importedMesh(surface: SurfaceGlb, options = NO_SIDECAR): Promise<THREE.Mesh> {
   const root = await createGLBMesh(surfaceGlb(surface), options);
-  let geometry: THREE.BufferGeometry | undefined;
-  root.traverse((object) => (geometry ??= (object as Partial<THREE.Mesh>).geometry));
-  if (!geometry) throw new Error('expected the GLB to import a mesh, found none');
-  return geometry;
+  let mesh: THREE.Mesh | undefined;
+  root.traverse((object) => (mesh ??= (object as THREE.Mesh).isMesh ? (object as THREE.Mesh) : undefined));
+  if (!mesh) throw new Error('expected the GLB to import a mesh, found none');
+  return mesh;
+}
+
+async function importedGeometry(surface: SurfaceGlb, options = NO_SIDECAR): Promise<THREE.BufferGeometry> {
+  return (await importedMesh(surface, options)).geometry;
 }
 
 function lanesOf(attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined) {
@@ -105,5 +110,16 @@ describe('a GLB surface with tangents', () => {
     });
 
     expect(shapeTangentsOf(geometry)).toBeUndefined();
+  });
+
+  it('draws a blend shape whose target holds tangents alone', async () => {
+    const tangents = Array(4).fill([1, 0, 0, 1]).flat();
+    const mesh = await importedMesh({
+      ...QUAD,
+      tangents,
+      targets: [{ TANGENT: Array(4).fill([-1, 0, 1]).flat() }],
+    });
+
+    expect(blendShapeWeightWords(mesh)[0]).toBe(new Uint32Array(new Float32Array([1]).buffer)[0]);
   });
 });
