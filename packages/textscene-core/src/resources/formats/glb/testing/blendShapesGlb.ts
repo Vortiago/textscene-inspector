@@ -8,11 +8,13 @@ const INDICES = [0, 1, 2, 0, 2, 3];
 export interface BlendShapesGlbOptions {
   meshWeights?: number[];
   nodeWeights?: number[];
-  targetNames?: string[];
+  targetNames?: unknown[];
   targetCount?: number;
   primitiveCount?: number;
   singleRoot?: boolean;
   animated?: boolean;
+  camera?: boolean;
+  deltaScale?: number;
 }
 
 export function blendShapesGlb({
@@ -23,11 +25,13 @@ export function blendShapesGlb({
   primitiveCount = 1,
   singleRoot = false,
   animated = false,
+  camera = false,
+  deltaScale = 1,
 }: BlendShapesGlbOptions = {}): ArrayBuffer {
   const chunks = [
     new Float32Array(POSITIONS),
     new Float32Array(NORMALS),
-    new Float32Array(DELTAS),
+    new Float32Array(DELTAS.map((delta) => delta * deltaScale)),
     new Uint16Array(INDICES),
   ];
   if (animated) chunks.push(new Float32Array([0, 1]), new Float32Array(targetCount * 2).fill(1, targetCount));
@@ -50,7 +54,7 @@ export function blendShapesGlb({
   const accessors = [
     { ...vec3, bufferView: 0, min: [-0.5, -0.5, 0], max: [0.5, 0.5, 0] },
     { ...vec3, bufferView: 1 },
-    { ...vec3, bufferView: 2, min: [0, 0, 0], max: [1, 1, 0] },
+    { ...vec3, bufferView: 2, min: [0, 0, 0], max: [deltaScale, deltaScale, 0] },
     { bufferView: 3, componentType: 5123, count: INDICES.length, type: 'SCALAR' },
   ];
   if (animated) {
@@ -64,7 +68,8 @@ export function blendShapesGlb({
       asset: { version: '2.0' },
       scene: 0,
       scenes: [{ nodes: [0] }],
-      nodes: [{ name: 'Quad', mesh: 0, weights: nodeWeights }],
+      nodes: [{ name: 'Quad', mesh: 0, weights: nodeWeights, camera: camera ? 0 : undefined }],
+      cameras: camera ? [{ type: 'perspective', perspective: { yfov: 1, znear: 0.1 } }] : undefined,
       meshes: [
         {
           name: 'QuadMesh',

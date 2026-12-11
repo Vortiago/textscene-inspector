@@ -61,6 +61,17 @@ describe('hoverAt', () => {
     expect(hover?.markdown).toContain('`BoxMesh`');
   });
 
+  it('spans a resource value after a multiline quoted key', () => {
+    const document = new LanguageDocument(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://quad.glb" id="1"]
+[node name="Root" type="Node3D"]
+"metadata/up
+down=late" = ExtResource("1")`);
+    const hover = at(document, 5, 'ExtResource', 3);
+
+    expect(hover?.range).toEqual({ start: { line: 4, character: 13 }, end: { line: 4, character: 29 } });
+  });
+
   it('reports an enum value as its label', () => {
     const document = new LanguageDocument(SCENE);
     const text = document.lines[LINE.rootProperty - 1]!;

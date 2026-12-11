@@ -27,6 +27,7 @@ import type {
 import {
   parseHeading,
   parseProperty,
+  propertyAssignmentIndex,
   isHeading,
   isSectionHeading,
   scanValueChunk,
@@ -110,11 +111,10 @@ export interface ParsedProperty {
    * `[resource]` body, else undefined.
    */
   ownerType: string | undefined;
-  /** The key as written. */
   key: string;
   /** The value as written. */
   value: string;
-  /** The line the key sits on. */
+  /** The line where the key starts. */
   line: number;
   /** The 0-based column the key starts at, past a heading's `]` where it follows one. */
   column: number;
@@ -587,21 +587,33 @@ export class TscnParserCore {
       return;
     };
 
-    const readPropertyLine = ({ line, lineNumber, column, godotLine }: LineRead) => {
-      const written = parseProperty(line);
+    const readPropertyLine = ({ line, lineNumber, column }: LineRead) => {
+      const start = lineStarts[i]! + column;
+      const indent = leadingSpace(line);
+      let written = parseProperty(line);
+      if (!written && line[indent] === '"') {
+        const continued = continuedProperty(content, lines, lineStarts, start, i);
+        if (continued) {
+          written = continued.property;
+          i = continued.line;
+          skippedLines += continued.skippedLines;
+        }
+      }
       if (!written) {
         observer?.onError?.({
           message: `Invalid property format: "${line.trim()}"`,
           line: lineNumber,
-          column: column + leadingSpace(line) + 1,
+          column: column + indent + 1,
           code: 'INVALID_PROPERTY_FORMAT',
         });
         return;
       }
 
       // Read before `i` steps back to reread the line from the heading.
-      const afterEquals = lineStarts[i]! + column + written.afterEquals;
-      const valueColumn = column + written.valueStart;
+      const afterEquals = start + written.afterEquals;
+      const endLine = i + 1;
+      const godotLine = endLine - skippedLines;
+      const valueColumn = start + written.valueStart - lineStarts[i]!;
       const fromLine = i;
       const headingAt = headingAfterValue(written.value);
       const property =
@@ -622,9 +634,9 @@ export class TscnParserCore {
             joinedLength: property.value.length,
             skippedNewlines: [],
             startLine: lineNumber,
-            startColumn: column + leadingSpace(line),
-            valueStart: { line: lineNumber, column: valueColumn },
-            endLine: lineNumber,
+            startColumn: column + indent,
+            valueStart: { line: endLine, column: valueColumn },
+            endLine,
             godotStartLine: godotLine,
             scanState,
           };
@@ -643,9 +655,9 @@ export class TscnParserCore {
             key: property.key,
             value: property.value,
             line: lineNumber,
-            column: column + leadingSpace(line),
-            valueStart: { line: lineNumber, column: valueColumn },
-            endLine: lineNumber,
+            column: column + indent,
+            valueStart: { line: endLine, column: valueColumn },
+            endLine,
             isMultiline: false,
             stored: resolved,
           });
@@ -743,6 +755,25 @@ export class TscnParserCore {
 
 // The linter's `connection-missing-field` and `editable-missing-path` rules report these kinds.
 const RULE_REPORTED: ReadonlySet<string> = new Set(['connection', 'editable']);
+
+// ustring.cpp:4493-4498 and :5056-5063.
+function continuedProperty(
+  content: string,
+  lines: readonly string[],
+  lineStarts: readonly number[],
+  start: number,
+  from: number
+): { property: NonNullable<ReturnType<typeof parseProperty>>; line: number; skippedLines: number } | null {
+  const assignment = propertyAssignmentIndex(content, start);
+  if (assignment === -1) return null;
+  const { line, column } = lineAndColumnOf(lineStarts, assignment, from);
+  if (line === from) return null;
+
+  const key = content.slice(start, assignment + 1);
+  const value = stripLineComment(lines[line]!.slice(column + 1));
+  const property = parseProperty(key + value, assignment - start);
+  return property ? { property, line, skippedLines: escapedNewlinesIn(key).length } : null;
+}
 
 /** The last `type=` string a tag read before it stopped, as its field map keeps it, or undefined. */
 function typeField(content: string, fields: readonly TagField[]): string | undefined {

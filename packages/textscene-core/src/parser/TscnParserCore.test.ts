@@ -441,6 +441,25 @@ animations = [{
       expect(onError).not.toHaveBeenCalled();
     });
 
+    it('reports the value of a multiline key and reads the heading after it', () => {
+      const content =
+        '[gd_scene format=3]\n[node name="Root" type="Node"]\n"metadata/up\ndown" = 2 [node name="Child" type="Node" parent="."]';
+      const onProperty = vi.fn<NonNullable<ParseObserver['onProperty']>>();
+      const { scene } = parser.parse(content, simpleCreator, { onProperty });
+
+      expect(onProperty).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          key: 'metadata/up\ndown',
+          value: '2',
+          line: 3,
+          column: 0,
+          valueStart: { line: 4, column: 8 },
+          endLine: 4,
+        })
+      );
+      expect(scene.nodes[0]?.children[0]?.name).toBe('Child');
+    });
+
     it('fires onProperty with starting line, ownerType, and isMultiline per section', () => {
       const content = `[gd_scene format=3]
 

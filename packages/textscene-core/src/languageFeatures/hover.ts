@@ -13,7 +13,7 @@ import { findClassProperty, type ClassProperty } from '../godot/classdb/classPro
 import { classDocsUrl, propertyDocsUrl } from './docs.js';
 import type { DocumentSection, LanguageDocument, PropertyLocation, PropertySlot } from './document.js';
 import { acceptedResourceTypes, enumEntriesOf, flagEntriesOf, rangeHint, rangeSuffix } from './hints.js';
-import { headingAttribute, lineRange, propertyKeySpan, propertyValueSpan, spanContains } from './ranges.js';
+import { headingAttribute, lineRange, propertyKeySpan, spanContains } from './ranges.js';
 import { declarationOf, referenceInValue, type ResourceReference } from './resourceRefs.js';
 import type { Hover, Position, Range } from './types.js';
 
@@ -146,11 +146,10 @@ export function hoverAt(document: LanguageDocument, position: Position): Hover |
   if (isOnFirstLine && key && spanContains(key.span, position.character)) {
     return propertyHover(location.section, location.property, lineRange(position.line, key.span));
   }
-  if (location.property.isMultiline) return undefined;
-  const value = propertyValueSpan(line, location.property.startColumn);
-  if (!value) return undefined;
+  const { valueStart, value, isMultiline } = location.property;
+  if (isMultiline || valueStart.line !== documentLine) return undefined;
   // The stored value ends where Godot's reader ends it, before a heading that follows on the line.
-  const span = { start: value.span.start, end: value.span.start + location.property.value.length };
+  const span = { start: valueStart.column, end: valueStart.column + value.length };
   if (!spanContains(span, position.character)) return undefined;
   return valueHover(document, location, lineRange(position.line, span));
 }

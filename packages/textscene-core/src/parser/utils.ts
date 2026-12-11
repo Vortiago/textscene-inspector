@@ -348,13 +348,15 @@ export function propertyAssignmentIndex(line: string, column = 0): number {
   return line[index] === '=' ? index : -1;
 }
 
-export function parseProperty(line: string): {
+export function parseProperty(
+  line: string,
+  assignment = propertyAssignmentIndex(line)
+): {
   key: string;
   value: string;
   afterEquals: number;
   valueStart: number;
 } | null {
-  const assignment = propertyAssignmentIndex(line);
   if (assignment === -1) return null;
 
   const key = trimSpace(line.slice(0, assignment));

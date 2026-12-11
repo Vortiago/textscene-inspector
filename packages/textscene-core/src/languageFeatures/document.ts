@@ -28,6 +28,7 @@ export interface PropertySlot {
   readonly startLine: number;
   /** The 0-based column its key starts at, past a heading's `]` where it follows one. */
   readonly startColumn: number;
+  readonly valueStart: { readonly line: number; readonly column: number };
   /** One-based line the value ends on, the same line unless the value is multiline. */
   readonly endLine: number;
   readonly isMultiline: boolean;
@@ -122,6 +123,7 @@ function scanHeadings(text: string): ScannedHeading[] {
         value: property.value,
         startLine: property.line,
         startColumn: property.column,
+        valueStart: property.valueStart,
         endLine: property.endLine,
         isMultiline: property.isMultiline,
       });

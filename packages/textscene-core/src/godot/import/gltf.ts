@@ -59,28 +59,6 @@ export function targetCount(primitive: GltfJsonObject | undefined): number {
   return Array.isArray(targets) ? targets.length : 0;
 }
 
-export type BlendShapeIndices = Readonly<Record<string, number>>;
-
-// gltf_document.cpp:1784-1799, importer_mesh.cpp:41-47 and mesh.cpp:1859-1872.
-export function gltfBlendShapeIndices(mesh: GltfJsonObject): BlendShapeIndices | undefined {
-  const primitives = mesh['primitives'];
-  const first = Array.isArray(primitives) ? primitives[0] : undefined;
-  const count = isGltfJsonObject(first) ? targetCount(first) : 0;
-  if (count === 0) return undefined;
-
-  const extras = mesh['extras'];
-  const targetNames = isGltfJsonObject(extras) ? extras['targetNames'] : undefined;
-  const indices: Record<string, number> = Object.create(null);
-  for (let index = 0; index < count; index++) {
-    const name = Array.isArray(targetNames) ? targetNames[index] : undefined;
-    const base = typeof name === 'string' && name ? name.replaceAll(':', '_') : `morph_${index}`;
-    let candidate = base;
-    for (let suffix = 2; Object.hasOwn(indices, candidate); suffix++) candidate = `${base} ${suffix}`;
-    indices[candidate] = index;
-  }
-  return indices;
-}
-
 /** The entries of a glTF array property: an entry that is not an object reads as empty, and a non-array as none. */
 export function gltfObjects(value: unknown): GltfJsonObject[] {
   return Array.isArray(value) ? value.map((entry) => (isGltfJsonObject(entry) ? entry : {})) : [];

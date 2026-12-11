@@ -23,12 +23,8 @@ import { importedNormalMapRead } from '../../../r3f/materials/godotNormalMap';
 import { injectViewportProgram } from '../../../r3f/materialProgramInputs';
 import type { GltfExtensionRules } from './types';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
-import {
-  gltfBlendShapeIndices,
-  gltfObjects,
-  usesGodotSingleRoot,
-  type BlendShapeIndices,
-} from '../../../godot/import/gltf';
+import { gltfObjects, usesGodotSingleRoot } from '../../../godot/import/gltf';
+import { gltfBlendShapeIndices, type BlendShapeIndices } from '../../../godot/import/gltfBlendShapes';
 import { applyLightmapUv, type LightmapUvImport } from './lightmapUv/lightmapUv';
 import { godotPrimitives } from './godotPrimitives';
 import { importingImages, restoreImportedSampling, type GltfImageImport } from './imageImport';
@@ -219,11 +215,11 @@ function importBlendShapesAtRest(root: THREE.Object3D, parser: GLTFParser): void
 
   root.traverse((object) => {
     if (!isMeshInstance(object)) return;
-    const mesh = parser.associations.get(object)?.meshes;
-    const indices = mesh === undefined ? undefined : indicesByMesh.get(mesh);
+    const association = parser.associations.get(object);
+    const indices = association?.meshes === undefined ? undefined : indicesByMesh.get(association.meshes);
     if (!indices) return;
 
-    tagBlendShapeIndices(object, indices);
+    tagBlendShapeIndices(object, indices, parser.associations);
     for (const surface of meshInstanceSurfaces(object)) surface.morphTargetInfluences?.fill(0);
   });
 }

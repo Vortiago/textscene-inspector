@@ -5,11 +5,13 @@ import type { Node3DProperties } from '../../../nodes/base/node3d/types';
 import { decomposeForR3F } from '../../nodeTransform';
 import { parseOptionalInt } from '../../../parser/valueParsers';
 import {
+  blendShapeMeshInstance,
   importedBlendShapeIndices,
   meshInstanceSurfaces,
   stampMeshInstanceLayers,
 } from '../../../resources/formats/glb/meshInstances';
 import { parseGodotFloat } from '../../../godot/variant/number';
+import { renderedBlendShapeWeight } from '../../../godot/rendering/meshBlendShapes';
 import { joinPath } from '../../../utils/nodePath';
 import { perObject } from '@textscene/utils/perObject';
 import { flattenGlbObjects, glbObjectName, type GlbObjectEntry } from './glbHierarchy.js';
@@ -157,8 +159,8 @@ export function applyGlbNodeOverrides(
   entries: readonly GlbObjectEntry[] = flattenGlbObjects(root),
   rootProperties?: Readonly<Record<string, string>>
 ): Set<string> {
-  if (rootProperties && importedBlendShapeIndices(root))
-    writeBlendShapes(root, blendShapeWeights(rootProperties));
+  const rootMesh = rootProperties && blendShapeMeshInstance(root);
+  if (rootProperties && rootMesh) writeBlendShapes(rootMesh, blendShapeWeights(rootProperties));
   const applied = new Set<string>();
   for (const override of overrides) {
     if (!isApplicableGlbOverride(override)) continue;
@@ -184,7 +186,7 @@ function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], o
   // An override node has no type, so `layers` lands in `rawProperties`.
   if (layers !== undefined) stampMeshInstanceLayers(target, layers);
   if (visible !== undefined) target.visible = boolSlotValue(visible) !== false;
-  writeBlendShapes(target, weights);
+  if (weights) writeBlendShapes(blendShapeMeshInstance(target), weights);
   if (!transform) return false;
 
   writeNodeTransform(target, decomposeForR3F(transform));
@@ -206,18 +208,19 @@ function blendShapeWeights(properties: Readonly<Record<string, string>>): BlendS
 }
 
 // mesh_instance_3d.cpp:51-67 and :168-173.
-function writeBlendShapes(target: THREE.Object3D, weights: readonly BlendShapeWeight[] | undefined): void {
-  if (!weights) return;
-  const indices = importedBlendShapeIndices(target);
+function writeBlendShapes(mesh: THREE.Object3D | undefined, weights?: readonly BlendShapeWeight[]): void {
+  if (!mesh || !weights) return;
+  const indices = importedBlendShapeIndices(mesh);
   if (!indices) return;
 
-  const surfaces = meshInstanceSurfaces(target);
+  const surfaces = meshInstanceSurfaces(mesh);
   for (const [name, weight] of weights) {
     if (!Object.hasOwn(indices, name)) continue;
     const index = indices[name]!;
+    const renderedWeight = renderedBlendShapeWeight(weight);
     for (const surface of surfaces) {
       const influences = surface.morphTargetInfluences;
-      if (influences) influences[index] = weight;
+      if (influences) influences[index] = renderedWeight;
     }
   }
 }

@@ -72,6 +72,50 @@ describe('applyGlbNodeOverrides blend shapes', () => {
     expect(weights(root)).toEqual([[0.25, 0.75]]);
   });
 
+  it('uses the Godot name of a numeric targetNames entry', async () => {
+    const root = await imported({ targetNames: [7] });
+
+    write(root, { 'blend_shapes/7.0': '0.75' });
+
+    expect(weights(root)).toEqual([[0.75]]);
+  });
+
+  it.each([1, 2])(
+    'sets a mesh with %i primitives on a node that also names a camera',
+    async (primitiveCount) => {
+      const root = await imported({ primitiveCount, camera: true });
+
+      write(root, { 'blend_shapes/lift': '0.5' });
+
+      expect(weights(root)).toEqual(Array.from({ length: primitiveCount }, () => [0.5]));
+    }
+  );
+
+  it('draws the base position when the authored weight equals the Godot cutoff', async () => {
+    const root = await imported({ deltaScale: 10_000 });
+    const mesh = root.getObjectByName('Quad') as THREE.Mesh;
+
+    write(root, { 'blend_shapes/lift': '0.0001' });
+
+    expect(mesh.getVertexPosition(2, new THREE.Vector3()).y).toBe(0.5);
+  });
+
+  it('applies a saved blend shape key that spans two lines', async () => {
+    const root = await imported({ targetNames: ['up\ndown'] });
+    const scene = new TscnParser().parse(`[gd_scene load_steps=2 format=3]
+[ext_resource type="PackedScene" path="res://quad.glb" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+[node name="Quad" parent="Model" index="0"]
+"blend_shapes/up
+down" = 0.25
+`);
+
+    applyGlbNodeOverrides(root, scene.nodes[0]!.children[0]!.children);
+
+    expect(weights(root)).toEqual([[0.25]]);
+  });
+
   it('uses Godot’s names for sanitised and duplicate names in a saved scene', async () => {
     const root = await imported({ targetCount: 2, targetNames: ['face:lift=up', 'face_lift=up'] });
     const scene = new TscnParser().parse(`[gd_scene load_steps=2 format=3]

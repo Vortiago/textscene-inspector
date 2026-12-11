@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headingAttribute, propertyKeySpan, propertyValueSpan } from './ranges';
+import { headingAttribute, propertyKeySpan } from './ranges';
 
 describe('headingAttribute', () => {
   it('spans a quoted value inside its quotes', () => {
@@ -40,10 +40,5 @@ describe('quoted property ranges', () => {
     const { span, key } = propertyKeySpan(line, column)!;
     expect(line.slice(span.start, span.end)).toBe('"blend_shapes/eye=up 2"');
     expect(key).toBe('blend_shapes/eye=up 2');
-  });
-
-  it('spans the value after the actual assignment delimiter', () => {
-    const { span } = propertyValueSpan(line, column)!;
-    expect(line.slice(span.start, span.end)).toBe('0.5');
   });
 });

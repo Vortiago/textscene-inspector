@@ -184,6 +184,18 @@ describe('GLBSceneRoot animation driver — playback', () => {
 });
 
 describe('GLBSceneRoot blend shape animation', () => {
+  it('draws the base position for an animated weight at the Godot cutoff', async () => {
+    const template = await createGLBMesh(blendShapesGlb({ animated: true, deltaScale: 10_000 }), NO_SIDECAR);
+    const renderer = await mountScene({ template });
+    const quad = renderer.scene.instance.getObjectByName('Quad') as THREE.Mesh;
+
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('Raise'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.0001);
+
+    expect(quad.getVertexPosition(2, new THREE.Vector3()).y).toBe(0.5);
+  });
+
   it.each(['default', 'child override', 'root override'])('restores its %s after playback', async (mode) => {
     const singleRoot = mode === 'root override';
     const template = await createGLBMesh(
