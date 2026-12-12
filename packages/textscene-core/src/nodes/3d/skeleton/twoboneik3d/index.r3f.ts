@@ -1,14 +1,4 @@
-/**
- * TwoBoneIK3D solves a two-bone chain toward its target. That drive is a gap here (ADR-0045), so
- * it registers `pending` on the Node3D component and its children still land in the right
- * transform space.
- */
+import { registerSkeletonModifier } from '../shared/registerSkeletonModifier';
+import { readTwoBoneIK } from './twoBoneIK';
 
-import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
-import { Node3D } from '../../../base/node3d/Component';
-
-nodeComponentRegistry.register({
-  typeName: 'TwoBoneIK3D',
-  Component: Node3D,
-  renderIntent: 'pending',
-});
+registerSkeletonModifier('TwoBoneIK3D', readTwoBoneIK);

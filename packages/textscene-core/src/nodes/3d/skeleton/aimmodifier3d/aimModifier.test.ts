@@ -5,7 +5,7 @@ import { constraintRibbon } from '../shared/testing/constraintRibbon';
 import { readAimModifier } from './aimModifier';
 import type { AimSetting } from './types';
 
-const aim = constraintRibbon<AimSetting>('aim', readAimModifier);
+const aim = constraintRibbon<AimSetting>('aim-modifier', readAimModifier);
 const target = { ...identityTransform3D(), origin: { x: 0.5, y: -0.1, z: 0 } };
 
 describe('readAimModifier', () => {
