@@ -1008,10 +1008,12 @@ func _render_3d(target: Node) -> void:
 	if not _build_csg(target):
 		return
 	_place_camera(target)
+	var last_frame := NEVER_SETTLES_CAPTURE_FRAME
 	for size in RESIZES:
-		await _converge(get_viewport())
+		await _converge(get_viewport(), last_frame)
 		get_window().size = size
-	await _converge(get_viewport())
+		last_frame = Engine.get_process_frames() + NEVER_SETTLES_CAPTURE_FRAME
+	await _converge(get_viewport(), last_frame)
 	_save_capture(get_viewport())
 ${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(get_viewport())\n' : ''}	_write_bounds(target)
 
@@ -1356,12 +1358,12 @@ func _take_preview_seed(emitter: Node) -> void:
 # ends a scene that never settles at NEVER_SETTLES_CAPTURE_FRAME, whatever this
 # count is. Our side reaches the same standstill by screenshots until two are
 # byte-identical.
-func _converge(source: Viewport) -> void:
+func _converge(source: Viewport, last_frame: int = NEVER_SETTLES_CAPTURE_FRAME) -> void:
 	for _i in CONVERGENCE_FRAMES:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	await _await_reflection_probe_captures(source)
-	if await _await_rendered(source):
+	if await _await_rendered(source, last_frame):
 		await _await_last_fog_jitter(source)
 
 # An UPDATE_ONCE ReflectionProbe renders its faces in one frame, then filters one
@@ -1382,7 +1384,7 @@ func _await_reflection_probe_captures(source: Viewport) -> void:
 # still for RENDER_QUIET_FRAMES frames and RENDER_QUIET_MSEC milliseconds in a row. The time scale
 # stays 0 after the wait: the process quits once it has saved. The Godot source behind each kind of
 # pending work is in render-wait.md. False when the wait ends at NEVER_SETTLES_CAPTURE_FRAME.
-func _await_rendered(source: Viewport) -> bool:
+func _await_rendered(source: Viewport, last_frame: int) -> bool:
 	var period := FOG_JITTER_CYCLE_FRAMES if _has_fog_history(source) else 1
 	if not (PREVIEWS or IN_GAME) and not _has_frame_history(source):
 		return true
@@ -1393,7 +1395,7 @@ func _await_rendered(source: Viewport) -> bool:
 	var transforms := _global_transforms(movers)
 	var quiet := 0
 	var quiet_since := Time.get_ticks_msec()
-	while Engine.get_process_frames() < NEVER_SETTLES_CAPTURE_FRAME:
+	while Engine.get_process_frames() < last_frame:
 		await RenderingServer.frame_post_draw
 		# Raw texels: equal pictures stay equal after the HDR conversion, which would cost a pass per frame.
 		var picture := source.get_texture().get_image().get_data()
@@ -1677,7 +1679,7 @@ script = ExtResource("1")
  */
 export function renderArgv(
   work,
-  { renderingDriver = null, debugCollisions = false, gpuTimeFrames = 0 } = {}
+  { renderingDriver = null, debugCollisions = false, gpuTimeFrames = 0, resizes = 0 } = {}
 ) {
   const timedFrames = gpuTimeFrames > 0 ? GPU_TIME_WARMUP_FRAMES + gpuTimeFrames : 0;
   const argv = [
@@ -1686,7 +1688,7 @@ export function renderArgv(
     '--fixed-fps',
     String(REFERENCE_FIXED_FPS),
     '--quit-after',
-    String(RENDER_QUIT_AFTER_FRAMES + timedFrames),
+    String(RENDER_QUIT_AFTER_FRAMES * (1 + resizes) + timedFrames),
   ];
   if (debugCollisions) argv.push('--debug-collisions');
   if (timedFrames > 0) argv.push(...GPU_TIME_ARGV);
@@ -1817,7 +1819,7 @@ export async function renderReference({
   out,
   width: askedWidth = null,
   height: askedHeight = null,
-  priorSizes = [],
+  priorSizes = null,
   previews = true,
   camera = null,
   lookAt = null,
@@ -1844,7 +1846,7 @@ export async function renderReference({
     throw new Error(`renderingDriver must be one of ${DRIVER_NAMES.join('|')}, got "${renderingDriver}"`);
   }
   const { width, height } = frameSizeOf({ width: askedWidth, height: askedHeight });
-  if (priorSizes.length) {
+  if (priorSizes) {
     if (mode !== '3d') throw new Error('a live resize needs a 3D view');
     for (const size of [...priorSizes, { width, height }]) {
       if (![size.width, size.height].every((n) => Number.isSafeInteger(n) && n > 0)) {
@@ -1956,8 +1958,8 @@ async function renderInto(
       join(work, 'project.godot'),
       projectConfig(sourceIni, {
         ...projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }),
-        ...(priorSizes.length && {
-          ...frameSizeOf(priorSizes[0]),
+        ...(priorSizes && {
+          ...frameSizeOf(priorSizes[0] ?? { width, height }),
           pinWindowToViewport: true,
           unstretched: true,
         }),
@@ -1971,7 +1973,7 @@ async function renderInto(
       join(work, '__ref_bootstrap.gd'),
       bootstrapScript({
         scenePath: resPath,
-        resizeTo: priorSizes.length ? [...priorSizes.slice(1), { width, height }] : [],
+        resizeTo: priorSizes?.length ? [...priorSizes.slice(1), { width, height }] : [],
         previews,
         camera,
         lookAt,
@@ -2008,7 +2010,8 @@ async function renderInto(
     restage: stage,
   });
 
-  const render = runGodot(renderArgv(work, { renderingDriver, debugCollisions, gpuTimeFrames }), {
+  const resizes = priorSizes?.length ?? 0;
+  const render = runGodot(renderArgv(work, { renderingDriver, debugCollisions, gpuTimeFrames, resizes }), {
     display: true,
     onHostGpu,
     screen: rootWindow ? canvas2DSize : inGame ? windowSize : null,

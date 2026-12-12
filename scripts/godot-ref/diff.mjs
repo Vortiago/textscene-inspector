@@ -54,7 +54,8 @@ function usage() {
       '  --views          a 3D scene at several sizes and camera angles. Then the frame after an\n' +
       '                   orbit (3D) or a pan, zoom and Fit (2D), and after a live resize, against\n' +
       '                   a fresh frame (any pixel fails). --keep also replays any mismatched 3D\n' +
-      '                   resize in Godot and compares the two live frames.'
+      '                   resize in Godot. Pinned and live use the same unstretched viewport\n' +
+      '                   and wait for each size to settle, without matching exact wall times.'
   );
 }
 

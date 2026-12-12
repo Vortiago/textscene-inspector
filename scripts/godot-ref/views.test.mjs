@@ -19,6 +19,7 @@ async function diffStubbed({
   collisions = false,
   forms = {},
   failingView,
+  save,
 } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'views-'));
   const asked = [];
@@ -38,6 +39,7 @@ async function diffStubbed({
           return blankPng(canvas);
         },
         checkLive,
+        save,
         session: (work) => work(null, null),
         outDir: dir,
       }
@@ -87,13 +89,51 @@ describe('diffViews', () => {
     const { rows, asked } = await diffStubbed({
       forms: { keep: true },
       checkLive: async (_scene, record) => {
-        await record({ check, fresh: blankPng(size), live, sizes: [start, size] });
+        await record({
+          check,
+          fresh: blankPng(size),
+          live,
+          diff: new PNG({ ...size }),
+          sizes: [start, size],
+        });
         return [{ check, changedPixels: 1 }];
       },
     });
+    expect(asked.at(-2)).toMatchObject({ side: 'godot', ...size, priorSizes: [] });
     expect(asked.at(-1)).toMatchObject({ side: 'godot', ...size, priorSizes: [start] });
+    expect(rows.at(-3)).toMatchObject({ label: 's@pinned-5x4', changedPixels: 0 });
     expect(rows.at(-2)).toMatchObject({ label: 's@live-5x4', changedPixels: 0 });
     expect(rows.at(-1)).toEqual({ label: 's resize to 5x4', freshFrame: { changedPixels: 1 } });
+  });
+
+  it('saves a size mismatch without comparing a live picture of the wrong size to Godot', async () => {
+    const start = { width: 8, height: 7 };
+    const size = { width: 5, height: 4 };
+    const check = 'resize to 5x4';
+    const { rows, asked } = await diffStubbed({
+      forms: { keep: true },
+      checkLive: async (_scene, record) => {
+        record({ check, fresh: blankPng(size), live: blankPng(start), sizes: [start, size] });
+        return [{ check, sizeMismatch: 'fresh 5x4 versus live 8x7' }];
+      },
+    });
+    expect(asked.some((view) => view.priorSizes)).toBe(false);
+    expect(rows.at(-1).freshFrame.sizeMismatch).toBe('fresh 5x4 versus live 8x7');
+  });
+
+  it('reports a failed write beside the original pixel count', async () => {
+    const { rows } = await diffStubbed({
+      forms: { keep: true },
+      checkLive: async (_scene, record) => {
+        record({ check: 'orbit' });
+        return [{ check: 'orbit', changedPixels: 7 }];
+      },
+      save: async () => {
+        throw new Error('disk full');
+      },
+    });
+    expect(rows.at(-2)).toEqual({ label: 's save orbit', failed: 'disk full' });
+    expect(rows.at(-1)).toEqual({ label: 's orbit', freshFrame: { changedPixels: 7 } });
   });
 
   it('keeps the views it measured when the fresh-frame checks cannot run', async () => {
