@@ -10,42 +10,82 @@ describe('checkFixtureTransforms', () => {
     ['Node3D', 'position'],
     ['MeshInstance3D', 'rotation'],
     ['SpringArm3D', 'scale'],
+    ['Node3D', 'basis'],
+    ['Node3D', 'quaternion'],
+    ['Node3D', 'rotation_degrees'],
+    ['Node3D', 'global_transform'],
+    ['Node3D', 'global_position'],
+    ['Node3D', 'global_rotation'],
+    ['Node3D', 'global_rotation_degrees'],
+    ['Node3D', 'global_basis'],
   ])('rejects %s.%s before capture', (type, key) => {
     const read = () => `[gd_scene format=3]
 [node name="Misplaced" type="${type}"]
 ${key} = Vector3(1, 2, 3)`;
     expect(() => checkFixtureTransforms(scenes, read)).toThrow(
-      `unit-box-mesh.tscn:2 Misplaced (${type}) uses editor-only ${key}. Use transform = Transform3D(...)`
+      `unit-box-mesh.tscn:2 Misplaced (${type}) uses nonstored ${key}. Use transform = Transform3D(...)`
     );
   });
 
-  it('accepts stored transforms, bone poses, 2D properties and resource properties', () => {
-    const read = () => `[gd_scene format=3]
-[sub_resource type="BoxMesh" id="Mesh"]
-scale = Vector3(1, 2, 3)
-[node name="Rig" type="Skeleton3D"]
+  it.each([
+    [
+      'stored transforms',
+      `[node name="Root" type="Node3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3)
+rotation_order = 1
+rotation_edit_mode = 1`,
+    ],
+    [
+      'bone poses',
+      `[node name="Rig" type="Skeleton3D"]
 bones/0/position = Vector3(1, 2, 3)
 bones/0/rotation = Quaternion(0, 0, 0, 1)
-bones/0/scale = Vector3(1, 1, 1)
-[node name="Sprite" type="Node2D" parent="."]
+bones/0/scale = Vector3(1, 1, 1)`,
+    ],
+    [
+      '2D properties',
+      `[node name="Sprite" type="Node2D"]
 position = Vector2(1, 2)
 rotation = 0.5
-scale = Vector2(2, 3)`;
-    expect(() => checkFixtureTransforms(scenes, read)).not.toThrow();
+scale = Vector2(2, 3)`,
+    ],
+    [
+      'resource properties',
+      `[sub_resource type="BoxMesh" id="Mesh"]
+scale = Vector3(1, 2, 3)
+[node name="Root" type="Node3D"]`,
+    ],
+  ])('accepts %s', (_, body) => {
+    checkFixtureTransforms(scenes, () => `[gd_scene format=3]\n${body}`);
   });
 
-  it('checks an instance override against the root type of the referenced scene', () => {
-    const parent = 'integration-instanced-subscene.tscn';
-    const read = (path) => {
-      const source = readFileSync(path, 'utf8');
+  it.each([
+    ['integration-instanced-subscene.tscn', 'CoinA (Area3D)'],
+    ['unit-glb-skeleton-override.tscn', 'Sword (Node3D)'],
+  ])('checks the first overridden transform in %s against the imported type', (parent, node) => {
+    const read = (path, encoding) => {
+      const source = readFileSync(path, encoding);
       return path.endsWith(parent)
         ? source.replace(/transform = Transform3D.*$/m, 'position = Vector3(1, 2, 3)')
         : source;
     };
-    expect(() => checkFixtureTransforms([{ file: parent }], read)).toThrow(
-      'CoinA (Area3D) uses editor-only position'
-    );
+    expect(() => checkFixtureTransforms([{ file: parent }], read)).toThrow(`${node} uses nonstored position`);
+  });
+
+  it('rejects a deep override whose parent exists only inside the instance', () => {
+    const read = (path) =>
+      path.endsWith('child.tscn')
+        ? `[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Pivot" type="Node3D" parent="."]
+[node name="Mesh" type="MeshInstance3D" parent="Pivot"]`
+        : `[gd_scene format=3]
+[ext_resource type="PackedScene" path="child.tscn" id="child"]
+[node name="Root" type="Node"]
+[node name="Instance" parent="." instance=ExtResource("child")]
+[node name="Mesh" parent="Instance/Pivot"]
+position = Vector3(1, 2, 3)`;
+    expect(() => checkFixtureTransforms(scenes, read)).toThrow('Mesh (MeshInstance3D)');
   });
 
   it('checks the instanced file itself and overrides below its root', () => {
@@ -67,22 +107,30 @@ scale = Vector3(1, 2, 3)`;
     );
   });
 
-  it('accepts 2D overrides and stops at circular and external references', () => {
-    const read = vi.fn((path) =>
-      path.endsWith('child.tscn')
-        ? `[gd_scene format=3]
-[ext_resource type="PackedScene" path="res://unit-box-mesh.tscn" id="cycle"]
-[node name="Root" type="Sprite2D"]
-[node name="Cycle" parent="." instance=ExtResource("cycle")]`
-        : `[gd_scene format=3]
-[ext_resource type="PackedScene" path="res://child.tscn" id="child"]
-[ext_resource type="PackedScene" path="user://external.tscn" id="outside"]
+  const instance = (path) => `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${path}" id="child"]
 [node name="Root" instance=ExtResource("child")]
-position = Vector2(2, 3)
-[node name="Outside" parent="." instance=ExtResource("outside")]`
-    );
+position = Vector2(2, 3)`;
+
+  it('accepts 2D overrides', () => {
+    const read = (path) =>
+      path.endsWith('child.tscn')
+        ? '[gd_scene format=3]\n[node name="Root" type="Sprite2D"]'
+        : instance('res://child.tscn');
     checkFixtureTransforms(scenes, read);
-    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['res://unit-box-mesh.tscn', 'user://external.tscn'])('stops at %s', (ref) => {
+    const read = vi.fn(() => instance(ref));
+    checkFixtureTransforms(scenes, read);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the referring heading when a local instance file is missing', () => {
+    const file = 'test-missing-external-scene.tscn';
+    expect(() => checkFixtureTransforms([{ file }])).toThrow(
+      /test-missing-external-scene.tscn:7 ExternalNode references missing scene subscenes.child.tscn/
+    );
   });
 
   it('reads each authored fixture once and leaves vendored golden scenes alone', () => {
