@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * End-to-end gate (`pnpm test:vscode:csp`): a lit 3D mesh draws in its material's
- * colour, Control text and a worker-built noise texture paint inside the real VS Code
- * webview, under the production CSP, with nothing fetched, an ArrayMesh edited on disk
- * redraws through the real file watcher, host and loader, and a text glTF draws its
- * external buffer and texture. `TEXTSCENE_VSCODE_VERSION` picks the VS Code build, as
- * in the extension's own suites. Linux/Xvfb only: see the CI notes in
- * `.github/workflows/ci.yml`.
- */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -123,10 +114,7 @@ function parseArgs(argv) {
 }
 
 /**
- * Lays out the throwaway workspace the runs open: the label fixture verbatim, its
- * text-free twin, the noise fixture, the ArrayMesh scene with its `.tres`, and the
- * box with its box-free twin, side by side so all resolve `res://` against the same
- * folder. The mesh's edit is built here and written by the hot-reload run.
+ * Stages the fixtures and prepares the mesh, light and external shader edits for the live runs.
  */
 function prepareScenes() {
   const workspace = path.join(OUT_ROOT, 'workspace');
@@ -157,9 +145,9 @@ function prepareScenes() {
   writeFileSync(mesh, meshSource);
   const meshEdit = { file: mesh, contents: withSurfaceAlbedo(meshSource, HOT_RELOAD_ALBEDO) };
 
-  const lighting = path.join(workspace, 'perf-light-edits');
-  cpSync(path.join(REPO_ROOT, 'scenes/fixtures/perf-light-edits'), lighting, { recursive: true });
-  const cloth = path.join(lighting, 'perf-light-edits.tscn');
+  const lighting = path.join(workspace, 'hot-reload-light-shader');
+  cpSync(path.join(REPO_ROOT, 'scenes/fixtures/hot-reload-light-shader'), lighting, { recursive: true });
+  const cloth = path.join(lighting, 'hot-reload-light-shader.tscn');
   const shader = path.join(lighting, 'weave.gdshader');
   const energyEdit = {
     file: cloth,
@@ -313,7 +301,10 @@ function checkHotReload(gate, label, hotReload, fresh) {
     gate.check(false, `[${label}] ${error.message}`);
     return;
   }
-  gate.check(before.diffPixels > 0, `[${label}] the edit had no effect on the cold render`);
+  gate.check(
+    before.diffPixels > 0,
+    `[${label}] the initial canvas matches the fresh edit. The scene never drew or the edit changes nothing`
+  );
   gate.check(
     diff.diffPixels === 0,
     `[${label}] the hot-reloaded canvas differs from a cold render of the edit in ${diff.diffPixels} ` +

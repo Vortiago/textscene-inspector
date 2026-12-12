@@ -72,7 +72,7 @@ export function useSnapshotHost<R>(read: (snapshot: ResourceSnapshot) => R): R {
   const snapshot = useSyncExternalStore(subscribe, source.current, source.current);
   const result = useMemo(() => read(snapshot), [snapshot, read]);
   // After every commit: a read may have touched a file the last request did not see.
-  useEffect(() => source.request());
+  useEffect(() => source.request(snapshot));
   usePendingWhile(loader !== null && hasUnsettledFile(source.files()));
   return result;
 }

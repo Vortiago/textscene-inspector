@@ -58,6 +58,11 @@ arrived) or `unavailable` with a reason.
   `getSnapshot` of a store, where a request is forbidden, so a read schedules the request in a
   microtask. A reader that stops or replaces its reads starts a new shared snapshot in a microtask,
   and every reader reads again on it.
+- The live files record which view read each path. Two views sharing a loader share its answer
+  and wait on their own reads. During a reload the last answer stays on screen. Each view counts
+  the replacement as pending until it commits the new answer or drops the read. A view that
+  stops listening releases its counts. A subscriber that joins during the reload resumes them.
+  A restart before the reader runs again keeps its earlier reads for the same grace as the pins.
 - A pass keeps its result while the tree is the same and each read it made answers the same
   (`liveTreeResult`), so a load of a file it never read runs nothing.
 - A decode reads the value a loader processor builds for its holder with `Follow.loaded(fileKind)`,

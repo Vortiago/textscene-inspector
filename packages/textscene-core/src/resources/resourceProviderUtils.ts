@@ -19,11 +19,7 @@ import {
 import { PROJECT_FILE_PATH } from '../godot/project/project.js';
 import { NATIVE_TEXTURE_EXTENSIONS } from './formats/image/extensions';
 
-/**
- * Every file extension a scene's resources can have, dotted: the slices' claims, Godot's
- * text resources, and the **Import sidecar** read beside an asset. A host's resource watcher
- * watches these. `project.godot` is not a resource: a host watches it on its own.
- */
+/** Watched slice, resource, shader, texture and import extensions. Hosts watch project.godot separately. */
 export const LOADED_FILE_EXTENSIONS: readonly string[] = [
   ...new Set([
     ...resourceSliceRegistry.all().flatMap((registration) => registration.extensions ?? []),

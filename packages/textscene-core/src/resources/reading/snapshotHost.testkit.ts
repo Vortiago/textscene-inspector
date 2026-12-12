@@ -117,6 +117,99 @@ export function describeSnapshotHost(
       expect(requested()).toEqual([A_FILE, B_FILE]);
     });
 
+    it('counts a reload only in the view that reads the file, even on a shared loader', async () => {
+      const { loader } = servedLoader({ [A_FILE]: resourceFile(''), [B_FILE]: resourceFile('') });
+      const one = makeHost(loader);
+      const two = makeHost(loader);
+      const { kind } = namedKind();
+      const scene = sceneTables(`${EXT_A}\n[ext_resource type="Resource" path="${B_FILE}" id="1_b"]`);
+      one.run('ExtResource("1_a")', scene, kind);
+      two.run('ExtResource("1_b")', scene, kind);
+      await one.settle();
+      loader.provideFile(A_FILE);
+      expect(one.pending()).toBeGreaterThan(0);
+      expect(two.pending()).toBe(0);
+      await one.settle();
+    });
+
+    it('keeps the first load in one view independent of another view on the same loader', async () => {
+      const { bus, provider } = busServing({ [A_FILE]: resourceFile('') }, [A_FILE]);
+      const loader = new ResourceLoader(bus);
+      loader.setProvider(provider);
+      const one = makeHost(loader);
+      const two = makeHost(loader);
+      one.run('ExtResource("1_a")', sceneTables(EXT_A), namedKind().kind);
+      two.run('SubResource("r")', sceneTables('[sub_resource type="Resource" id="r"]'), namedKind().kind);
+      await one.settle();
+      expect(one.pending()).toBeGreaterThan(0);
+      expect(two.pending()).toBe(0);
+    });
+
+    it('ends the wait after a committed read drops a reloading file', async () => {
+      const held: string[] = [];
+      const { bus, provider } = busServing({ [A_FILE]: resourceFile('') }, held);
+      const loader = new ResourceLoader(bus);
+      loader.setProvider(provider);
+      const host = makeHost(loader);
+      const { kind } = namedKind();
+      host.run('ExtResource("1_a")', sceneTables(EXT_A), kind);
+      await host.settle();
+      held.push(A_FILE);
+      loader.provideFile(A_FILE);
+      expect(host.pending()).toBeGreaterThan(0);
+      host.run('SubResource("r")', sceneTables('[sub_resource type="Resource" id="r"]'), kind);
+      await host.settle();
+      expect(host.pending()).toBe(0);
+    });
+
+    it('includes a second view that starts reading a file during its first load', async () => {
+      const { bus, provider } = busServing({ [A_FILE]: resourceFile('') }, [A_FILE]);
+      const loader = new ResourceLoader(bus);
+      loader.setProvider(provider);
+      const one = makeHost(loader);
+      const two = makeHost(loader);
+      const { kind } = namedKind();
+      const scene = sceneTables(EXT_A);
+      one.run('ExtResource("1_a")', scene, kind);
+      two.run('SubResource("r")', sceneTables('[sub_resource type="Resource" id="r"]'), kind);
+      await one.settle();
+      expect(two.pending()).toBe(0);
+      two.run('ExtResource("1_a")', scene, kind);
+      await two.settle();
+      expect(two.pending()).toBeGreaterThan(0);
+    });
+
+    it('does not resume waiting if an abandoned file changes again', async () => {
+      const { loader } = servedLoader({ [A_FILE]: resourceFile('') });
+      const host = makeHost(loader);
+      const { kind } = namedKind();
+      host.run('ExtResource("1_a")', sceneTables(EXT_A), kind);
+      await host.settle();
+      host.run('SubResource("r")', sceneTables('[sub_resource type="Resource" id="r"]'), kind);
+      await host.settle();
+      loader.provideFile(A_FILE);
+      expect(host.pending()).toBe(0);
+    });
+
+    it('counts the work of a view that joins a reload already in flight', async () => {
+      const held: string[] = [];
+      const { bus, provider } = busServing({ [A_FILE]: resourceFile('') }, held);
+      const loader = new ResourceLoader(bus);
+      loader.setProvider(provider);
+      const one = makeHost(loader);
+      const two = makeHost(loader);
+      const { kind } = namedKind();
+      const scene = sceneTables(EXT_A);
+      one.run('ExtResource("1_a")', scene, kind);
+      two.run('SubResource("r")', sceneTables('[sub_resource type="Resource" id="r"]'), kind);
+      await one.settle();
+      held.push(A_FILE);
+      loader.provideFile(A_FILE);
+      two.run('ExtResource("1_a")', scene, kind);
+      await two.settle();
+      expect(two.pending()).toBeGreaterThan(0);
+    });
+
     it('counts a reload while drawing the old answer, even for two quick edits', async () => {
       const files = { [A_FILE]: resourceFile('resource_name = "old"') };
       const { loader } = servedLoader(files);

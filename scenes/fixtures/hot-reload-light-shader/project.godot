@@ -2,4 +2,4 @@ config_version=5
 
 [application]
 config/name="Light edits"
-run/main_scene="res://perf-light-edits.tscn"
+run/main_scene="res://hot-reload-light-shader.tscn"
