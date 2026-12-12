@@ -8,6 +8,7 @@ import { useCallback } from 'react';
 import { act, render } from '@testing-library/react';
 import type { SceneResources } from '../../SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
+import { createPendingProbe } from '../../../resources/testing/pendingProbe';
 import type { ResourceLoader } from '../../../resources/ResourceLoader';
 import type { Read, ResourceKind } from '../../../resources/reading/read';
 import type { Named } from '../../../resources/reading/reading.testkit';
@@ -45,9 +46,11 @@ const SETTLE_TICKS = 5;
 
 function solveHost(loader: ResourceLoader): SnapshotHostHarness {
   const runs: Read<Named>[] = [];
+  const { Probe, pending } = createPendingProbe();
   const onRun = (read: Read<Named>) => runs.push(read);
   const tree = (reference: string, scene: SceneResources, kind: ResourceKind<Named>) => (
     <ResourceLoaderProvider loader={loader}>
+      <Probe />
       <Solve reference={reference} scene={scene} kind={kind} onRun={onRun} />
     </ResourceLoaderProvider>
   );
@@ -60,6 +63,7 @@ function solveHost(loader: ResourceLoader): SnapshotHostHarness {
       });
     },
     runs: () => runs,
+    pending,
     async settle() {
       for (let tick = 0; tick < SETTLE_TICKS; tick++) {
         await act(() => new Promise<void>((resolve) => setTimeout(resolve)));

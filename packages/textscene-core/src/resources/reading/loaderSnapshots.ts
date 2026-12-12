@@ -17,6 +17,7 @@ import { FILE_KIND_BUSES, LOAD_OUTCOMES, PARSED_RESOURCES, type FileKind } from 
 import type { LoadOutcome } from '../loadFailure/loadOutcome';
 import type { CachedFile } from '../useLoadedFiles';
 import type { ResourceLoader } from '../ResourceLoader';
+import type { WorkCount } from '../workCount';
 import type { ResourceSnapshot } from './read';
 import { snapshotOver } from './snapshot';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
@@ -34,12 +35,38 @@ export interface SnapshotSource {
    * text itself: each read is recorded, requested and reported with the snapshot's own.
    */
   parsedFiles(): CacheSource<ParsedResource>;
-  /** Requests and pins each file the current snapshot read. Call it after commit, never in render. */
-  request(): void;
-  /** `onStale` hears a load, a failure or a reload of a file the current snapshot read. */
-  subscribe(onStale: () => void): () => void;
+  /** Pins the reads and accepts a committed snapshot. Null defers acceptance to the view's commit. */
+  request(committed?: ResourceSnapshot | null): void;
+  /** Releases completed reloads after this view has committed its new answers. */
+  committed(pending: WorkCount): void;
+  /** A listener with a count holds its view's reloads. A null count only listens for stale files. */
+  subscribe(onStale: () => void, pending?: WorkCount | null): () => void;
   /** Null for an address the file does not declare, and for a file Godot fails to load. */
-  files(): ReadonlyMap<string, CachedFile<object>>;
+  files(view?: WorkCount | null): ReadonlyMap<string, CachedFile<object>>;
+}
+
+export interface SnapshotReaders {
+  view: WorkCount | null;
+  changed: boolean;
+}
+
+class FileReads extends Map<string, CachedFile<object>> {
+  private views?: WeakMap<WorkCount, Set<string>>;
+
+  record(path: string, answer: CachedFile<object>, readers?: SnapshotReaders): void {
+    this.set(path, answer);
+    if (!readers?.view) return;
+    const view = readers.view;
+    this.views ??= new WeakMap();
+    let paths = this.views.get(view);
+    if (!paths) this.views.set(view, (paths = new Set()));
+    if (!paths.has(path)) readers.changed = true;
+    paths.add(path);
+  }
+
+  includes(path: string, view?: WorkCount | null): boolean {
+    return view ? this.views?.get(view)?.has(path) === true : this.has(path);
+  }
 }
 
 /** One kind of file the snapshots read: its cache, kept while a file reloads, and what the current snapshot read. */
@@ -47,11 +74,19 @@ interface KindReads {
   readonly cache: ResourceProcessor<object>;
   readonly settled: CacheSource<object>;
   /** Written only by the snapshot's recording. A new snapshot starts it empty. */
-  reads: Map<string, CachedFile<object>>;
+  reads: FileReads;
   /** Written only by `start`: what the snapshot before the current one read. */
-  previousReads: ReadonlyMap<string, CachedFile<object>>;
+  previousReads: FileReads;
   /** Written only by `request` and the last unsubscribe: the files this source holds pinned. */
   readonly pinned: Set<string>;
+}
+
+interface Reload {
+  readonly kind: KindReads;
+  readonly path: string;
+  readonly owner: () => void;
+  readonly pending: WorkCount;
+  readonly finish: () => void;
 }
 
 const NO_PARSED_FILES: CacheSource<ParsedResource> = {
@@ -67,11 +102,12 @@ export const NO_LOADER: SnapshotSource = {
   restart: () => {},
   parsedFiles: () => NO_PARSED_FILES,
   request: () => {},
+  committed: () => {},
   subscribe: subscribeToNothing,
   files: () => NO_FILES,
 };
 
-export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
+export function loaderSnapshots(loader: ResourceLoader, readers?: SnapshotReaders): SnapshotSource {
   /** Written only by `kindReads`: each kind of file a snapshot of this source has read. */
   const kinds = new Map<FileKind<object>, KindReads>();
   const kindReads = (fileKind: FileKind<object>): KindReads => {
@@ -81,8 +117,8 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
       found = {
         cache,
         settled: keptWhileReloading(cache),
-        reads: new Map(),
-        previousReads: new Map(),
+        reads: new FileReads(),
+        previousReads: new FileReads(),
         pinned: new Set(),
       };
       kinds.set(fileKind, found);
@@ -93,19 +129,32 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
   /** Written only by the snapshot's address listener. A new snapshot starts it empty. */
   let addresses = new Map<string, ParsedResource | null>();
   let listeners = 0;
+  let counted: Map<() => void, WorkCount> | undefined;
+  // A reload holds the old value on screen, so the snapshot alone cannot tell a view to wait.
+  let reloads: Set<Reload> | undefined;
+  const finishReloads = (done: (reload: Reload) => boolean) => {
+    if (!reloads) return;
+    for (const reload of reloads) {
+      if (!done(reload)) continue;
+      reloads.delete(reload);
+      reload.finish();
+    }
+  };
 
   /** A new snapshot, with the recording reader of parsed files that reads as it does. */
   const start = () => {
     const requiredOutcomes = new Set<string>();
     kinds.forEach((kind) => {
       kind.previousReads = kind.reads;
-      kind.reads = new Map();
+      kind.reads = new FileReads();
     });
     addresses = new Map();
     const found = addresses;
     const recordedIn = (kind: KindReads) => {
       const recorded = kind.reads;
-      return recordingReads(answeredOnce(kind.settled), (path, answer) => recorded.set(path, answer));
+      return recordingReads(answeredOnce(kind.settled), (path, answer) => {
+        recorded.record(path, answer, readers);
+      });
     };
     const parsedFiles = recordedIn(parsed) as CacheSource<ParsedResource>;
     /** Written only by `loaded`: the recording reader of each kind, for this snapshot. */
@@ -142,6 +191,26 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
     return false;
   };
 
+  const countReload = (kind: KindReads, key: string, pending: WorkCount, owner: () => void) => {
+    if (kind.reads.get(key) === undefined || (readers && !kind.reads.includes(key, pending))) return;
+    reloads ??= new Set();
+    beginReload(reloads, kind, key, pending, owner);
+  };
+  const resume = (kind: KindReads, key: string) => {
+    counted?.forEach((pending, owner) => countReload(kind, key, pending, owner));
+  };
+  const endCommitted = (pending?: WorkCount, confirmed = true) => {
+    if (!reloads?.size) return;
+    finishReloads((reload) => {
+      const { kind, path } = reload;
+      if (pending && reload.pending !== pending) return false;
+      const view = readers ? reload.pending : null;
+      if (!kind.reads.includes(path, view) && (confirmed || !kind.previousReads.includes(path, view)))
+        return true;
+      const answer = kind.cache.getCached(path);
+      return answer !== undefined && (!kind.reads.includes(path, view) || kind.reads.get(path) === answer);
+    });
+  };
   return {
     current() {
       if (isStale()) current = start();
@@ -154,21 +223,42 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
       if (isStale()) current = start();
       return current.parsedFiles;
     },
-    request() {
-      kinds.forEach(requestReads);
+    request(committed) {
+      kinds.forEach((kind) => requestReads(kind, resume));
+      if (committed === undefined || committed === current.snapshot) endCommitted(undefined, !!committed);
     },
-    subscribe(onStale) {
+    committed: endCommitted,
+    subscribe(onStale, pending) {
       listeners++;
       const unsubscribe = loader.eventBus.onChange(FILE_KIND_BUSES, ({ busType, event, key }) => {
-        for (const [fileKind, { cache, reads }] of kinds) {
-          if (!fileKind.busTypes.includes(busType) || !reads.has(key)) continue;
-          // A reload keeps the last answer up until the file settles again.
-          if (event === 'invalidated') cache.request(key);
-          else onStale();
+        for (const [fileKind, kind] of kinds) {
+          if (!fileKind.busTypes.includes(busType)) continue;
+          if (!kind.reads.has(key) && !kind.previousReads.has(key)) continue;
+          if (event !== 'invalidated') {
+            // An unchanged answer needs no React commit.
+            if (pending && !readers && reloads?.size && !isStale()) endCommitted(pending, false);
+            onStale();
+          } else if (kind.reads.has(key)) {
+            if (pending) countReload(kind, key, pending, unsubscribe);
+            kind.cache.request(key);
+          }
         }
       });
+      if (pending) {
+        counted ??= new Map();
+        counted.set(unsubscribe, pending);
+        for (const kind of kinds.values()) {
+          for (const key of kind.reads.keys()) {
+            if (kind.cache.isLoading(key) && kind.cache.getCached(key) === undefined) {
+              countReload(kind, key, pending, unsubscribe);
+            }
+          }
+        }
+      }
       return () => {
         unsubscribe();
+        counted?.delete(unsubscribe);
+        if (reloads?.size) finishReloads(({ owner }) => owner === unsubscribe);
         if (--listeners > 0) return;
         kinds.forEach(({ cache, pinned }) => {
           pinned.forEach((path) => cache.unpin(path));
@@ -176,14 +266,20 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
         });
       };
     },
-    files() {
+    files(view) {
       const files = new Map<string, CachedFile<object>>();
       kinds.forEach(({ reads }, fileKind) => {
-        if (fileKind !== LOAD_OUTCOMES) reads.forEach((answer, path) => files.set(path, answer));
+        if (fileKind === LOAD_OUTCOMES) return;
+        reads.forEach((answer, path) => {
+          if (reads.includes(path, view)) files.set(path, answer);
+        });
       });
-      addresses.forEach((answer, address) => files.set(address, answer));
+      if (!view) addresses.forEach((answer, address) => files.set(address, answer));
       // Last, so a file Godot fails to load reports missing whatever else read it.
-      kinds.get(LOAD_OUTCOMES)?.reads.forEach((answer, path) => failureOf(answer) && files.set(path, null));
+      const outcomes = kinds.get(LOAD_OUTCOMES)?.reads;
+      outcomes?.forEach((answer, path) => {
+        if (outcomes.includes(path, view) && failureOf(answer)) files.set(path, null);
+      });
       return files;
     },
   };
@@ -194,11 +290,14 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
  * the one before it read. A reader may read again on a new snapshot after this runs, so a file
  * leaves the pins one snapshot after its last read.
  */
-function requestReads({ cache, reads, previousReads, pinned }: KindReads): void {
-  for (const path of reads.keys()) {
+function requestReads(kind: KindReads, resume: (kind: KindReads, path: string) => void): void {
+  const { cache, reads, previousReads, pinned } = kind;
+  for (const [path, answer] of reads) {
     if (!pinned.has(path)) cache.pin(path);
     pinned.add(path);
-    if (cache.getCached(path) === undefined && !cache.isLoading(path)) cache.request(path);
+    if (cache.getCached(path) !== undefined) continue;
+    if (answer !== undefined) resume(kind, path);
+    if (!cache.isLoading(path)) cache.request(path);
   }
   for (const path of pinned) {
     if (reads.has(path) || previousReads.has(path)) continue;
@@ -222,6 +321,19 @@ function keptWhileReloading<T extends object>(cache: ResourceProcessor<T>): Cach
       return answer === undefined ? last.get(path) : answer;
     },
   };
+}
+
+// A second edit replaces the in-flight request. Only its final answer reaches the bus.
+function beginReload(
+  reloads: Set<Reload>,
+  kind: KindReads,
+  path: string,
+  pending: WorkCount,
+  owner: () => void
+): void {
+  for (const active of reloads)
+    if (active.kind === kind && active.path === path && active.owner === owner) return;
+  reloads.add({ kind, path, owner, pending, finish: pending.begin() });
 }
 
 function failureOf(value: CachedFile<object>) {
