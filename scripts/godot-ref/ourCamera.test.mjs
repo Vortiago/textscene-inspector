@@ -4,6 +4,7 @@ import {
   freeCameraPath,
   isDeclaredCameraPath,
   lookAtTransformText,
+  namedPaths,
   OUR_CAMERA_NAME,
   sceneCameraPath,
   withFreeCamera,
@@ -161,5 +162,19 @@ describe('isDeclaredCameraPath', () => {
   it('accepts a camera root and rejects a different node type', () => {
     expect(isDeclaredCameraPath('[node name="Eye" type="Camera3D"]', 'Eye')).toBe(true);
     expect(isDeclaredCameraPath(scene, 'World')).toBe(false);
+  });
+});
+
+describe('namedPaths', () => {
+  it('tries the full request before removing the first segment', () => {
+    expect(namedPaths('Alias/Rig/Eye')).toEqual(['Alias/Rig/Eye', 'Rig/Eye']);
+  });
+
+  it('never guesses a second path for a missing single node', () => {
+    expect(namedPaths('Missing')).toEqual(['Missing']);
+  });
+
+  it('has no named candidates for the default camera', () => {
+    expect(namedPaths(true)).toEqual([]);
   });
 });

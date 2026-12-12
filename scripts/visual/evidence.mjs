@@ -6,8 +6,9 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { PNG } from 'pngjs';
 import { parseArgs } from '../godot-ref/capture-ours.mjs';
-import { isDeclaredCameraPath } from '../godot-ref/ourCamera.mjs';
+import { isDeclaredCameraPath, namedPaths } from '../godot-ref/ourCamera.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
+import { readRasteriser } from '../showcase/browser.mjs';
 import { compareImages } from './imageDelta.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -22,7 +23,8 @@ function cleanRevision() {
 function buildHash(dist) {
   const assets = join(dist, 'assets');
   const files = readdirSync(assets, { recursive: true }).filter((name) => /\.(js|css)$/.test(name));
-  if (!files.some((name) => name.endsWith('.js'))) throw new Error('Missing web bundle');
+  if (!files.some((name) => name.endsWith('.js')))
+    throw new Error(`Expected a JavaScript bundle in ${assets}, found ${files.length} CSS files only`);
   return sha256(
     files
       .sort()
@@ -39,7 +41,7 @@ function validateArgs(argv) {
     /[?#%\\]/.test(fixture) ||
     fixture.split('/').some((part) => !part || part === '..' || part === '.')
   ) {
-    throw new Error('Expected a fixture ID');
+    throw new Error(`Expected a relative fixture ID ending in .tscn, got ${JSON.stringify(fixture)}`);
   }
   for (let i = 1; i < argv.length; i++) {
     const flag = argv[i];
@@ -88,7 +90,7 @@ export function evidenceSettings(argv, options, resolvedPath, sceneText) {
       (sceneText !== undefined && !isDeclaredCameraPath(sceneText, resolvedPath)) ||
       (sceneCamera !== true &&
         sceneCamera !== resolvedPath &&
-        sceneCamera !== resolvedPath.split('/').slice(1).join('/'))
+        !namedPaths(sceneCamera).includes(resolvedPath.split('/').slice(1).join('/')))
     ) {
       throw new Error(`Scene camera unavailable: ${sceneCamera}`);
     }
@@ -112,26 +114,48 @@ function imageInfo(bytes) {
   return { width, height, sha256: sha256(bytes) };
 }
 
+async function driverInfo(browser) {
+  const { renderer } = await readRasteriser(browser);
+  // WebGL can omit the Mesa version that Chromium's GPU process includes in its ANGLE description.
+  const session = await browser.newBrowserCDPSession();
+  try {
+    const { gpu } = await session.send('SystemInfo.getInfo');
+    const glRenderer = gpu.auxAttributes?.glRenderer;
+    if (!glRenderer) throw new Error(`Expected Chromium glRenderer, got ${glRenderer}`);
+    return { renderer, glRenderer, driverVersion: gpu.devices[0]?.driverVersion || null };
+  } finally {
+    await session.detach();
+  }
+}
+
+export function targetOptions(harness, argv) {
+  const required = ['withParitySession', 'captureOursIn', 'parseArgs'];
+  const missing = required.filter((name) => typeof harness[name] !== 'function');
+  const options = missing.length ? null : harness.parseArgs(argv);
+  if (options && !Array.isArray(options.hostCalls)) missing.push('hostCalls');
+  if (missing.length) {
+    throw new Error(`Expected ref:ours from bd8f735bd or newer, missing ${missing.join(', ')}`);
+  }
+  return options;
+}
+
 async function capture(dir, argv) {
   validateArgs(argv);
   const root = realpathSync(git('rev-parse', '--show-toplevel'));
   const output = join(realpathSync(dirname(resolve(dir))), basename(resolve(dir)));
-  if ([root, REPO_ROOT].some((tree) => output.startsWith(tree + sep)) || existsSync(output)) {
-    throw new Error('Choose a new directory outside the checkout');
+  if ([root, realpathSync(REPO_ROOT)].some((tree) => output.startsWith(tree + sep)) || existsSync(output)) {
+    throw new Error(`Expected a new directory outside both checkouts, got ${output}`);
   }
   const revision = cleanRevision();
   // Load the target revision's harness so even a checkout predating this command can supply the picture.
   const load = (file) => import(pathToFileURL(join(root, 'scripts', file)).href);
-  const {
-    withParitySession,
-    captureOursIn,
-    parseArgs: parseTarget,
-  } = await load('godot-ref/capture-ours.mjs');
+  const harness = await load('godot-ref/capture-ours.mjs');
+  const options = targetOptions(harness, argv);
+  const { withParitySession, captureOursIn } = harness;
   const { CANVAS_CAPTURE, windowForCanvas, canvas2DViewportFor } = await load(
     'visual/preview/appContract.mjs'
   );
   const { sceneCameraPath } = await load('godot-ref/ourCamera.mjs');
-  const options = parseTarget(argv);
   const viewport = options.canvas2D ? canvas2DViewportFor(null) : windowForCanvas(CANVAS_CAPTURE);
   delete process.env.VISUAL_SKIP_BUILD;
   await withParitySession(async (browser, url) => {
@@ -151,6 +175,7 @@ async function capture(dir, argv) {
       ...inputs,
       viewport,
       chromium: browser.version(),
+      ...(await driverInfo(browser)),
       image: imageInfo(bytes),
     };
     if (cleanRevision() !== revision) throw new Error('Revision changed during capture');
@@ -165,30 +190,48 @@ function readCapture(dir) {
   const manifest = JSON.parse(readFileSync(join(dir, 'capture.json'), 'utf8'));
   const bytes = readFileSync(join(dir, 'capture.png'));
   const { revision, buildSha256, argv, image, state, ...common } = manifest;
-  const { fixtureSha256, chromium, viewport, ...view } = common;
-  if (!Array.isArray(argv)) throw new Error('Missing capture arguments');
+  const { fixtureSha256, chromium, renderer, glRenderer, driverVersion, viewport, ...view } = common;
+  function check(field, value, valid, expected) {
+    if (!valid) throw new Error(`${dir}: expected ${field} ${expected}, got ${JSON.stringify(value)}`);
+  }
+  check('argv', argv, Array.isArray(argv), 'to be an array');
   validateArgs(argv);
-  const dimension = (n) => Number.isSafeInteger(n) && n > 0;
-  if (
-    !/^[a-f0-9]{40}$/.test(revision) ||
-    ![buildSha256, fixtureSha256].every((s) => /^[a-f0-9]{64}$/.test(s)) ||
-    !dimension(viewport?.width) ||
-    !dimension(viewport?.height) ||
-    typeof chromium !== 'string' ||
-    !chromium ||
-    !isDeepStrictEqual(evidenceSettings(argv, parseArgs(argv), view.camera?.sceneCamera), { ...view, state })
-  ) {
-    throw new Error(`Invalid capture metadata in ${dir}`);
+  check('revision', revision, /^[a-f0-9]{40}$/.test(revision), 'to be a full commit ID');
+  for (const [field, value] of Object.entries({ buildSha256, fixtureSha256 })) {
+    check(field, value, /^[a-f0-9]{64}$/.test(value), 'to be a SHA-256 digest');
+  }
+  for (const key of ['width', 'height']) {
+    const value = viewport?.[key];
+    check(`viewport.${key}`, value, Number.isSafeInteger(value) && value > 0, 'to be a positive integer');
+  }
+  for (const [field, value] of Object.entries({ chromium, renderer, glRenderer, driverVersion })) {
+    if (field === 'driverVersion' && value === null) continue;
+    check(field, value, typeof value === 'string' && value.trim(), 'to be a nonempty string');
+  }
+  const settings = evidenceSettings(argv, parseArgs(argv), view.camera?.sceneCamera);
+  const recorded = { ...view, state };
+  for (const field of new Set([...Object.keys(settings), ...Object.keys(recorded)])) {
+    check(
+      field,
+      recorded[field],
+      isDeepStrictEqual(settings[field], recorded[field]),
+      JSON.stringify(settings[field])
+    );
   }
   if (!isDeepStrictEqual(image, imageInfo(bytes))) throw new Error(`Image mismatch in ${dir}`);
   return { revision, buildSha256, common, state, bytes };
 }
 
 export function compareCaptures(kind, left, right) {
-  if (!['states', 'revisions'].includes(kind)) throw new Error('Choose states or revisions');
+  if (!['states', 'revisions'].includes(kind))
+    throw new Error(`Expected states or revisions, got ${JSON.stringify(kind)}`);
   const a = readCapture(left);
   const b = readCapture(right);
-  if (!isDeepStrictEqual(a.common, b.common)) throw new Error('Fixture, camera, viewport or browser differs');
+  for (const [key, value] of Object.entries(a.common)) {
+    if (!isDeepStrictEqual(value, b.common[key])) {
+      throw new Error(`Expected ${key} ${JSON.stringify(value)}, got ${JSON.stringify(b.common[key])}`);
+    }
+  }
   const sameRevision = a.revision === b.revision;
   const sameBuild = a.buildSha256 === b.buildSha256;
   const sameState = isDeepStrictEqual(a.state, b.state);
@@ -208,7 +251,11 @@ export function compareCaptures(kind, left, right) {
   };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  realpathSync(process.argv[1]) === realpathSync(import.meta.filename)
+) {
   const [command, ...args] = process.argv.slice(2);
   try {
     if (command === 'capture' && args.length >= 2) await capture(args[0], args.slice(1));

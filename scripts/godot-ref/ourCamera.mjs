@@ -86,7 +86,7 @@ export function isDeclaredCameraPath(sceneText, resolvedPath) {
 }
 
 /** The paths below the root `path` may mean, in the order `_find_camera` tries them. */
-function namedPaths(path) {
+export function namedPaths(path) {
   if (path === true) return [];
   const slash = path.indexOf('/');
   return slash === -1 ? [path] : [path, path.slice(slash + 1)];

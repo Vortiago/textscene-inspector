@@ -6,7 +6,7 @@ import { PNG } from 'pngjs';
 import { expect, it, onTestFinished } from 'vitest';
 import { parseArgs } from '../godot-ref/capture-ours.mjs';
 import { sceneCameraPath } from '../godot-ref/ourCamera.mjs';
-import { compareCaptures, evidenceSettings } from './evidence.mjs';
+import { compareCaptures, evidenceSettings, targetOptions } from './evidence.mjs';
 
 const changedBuild = { revision: 'a'.repeat(40), buildSha256: 'b'.repeat(64) };
 const collisions = {
@@ -27,6 +27,9 @@ function record(overrides = {}, color = 0, width = 1) {
     camera: '2d',
     state: { showCollisions: false, hostCalls: [] },
     chromium: '123.0',
+    renderer: 'ANGLE (Mesa, Vulkan llvmpipe)',
+    glRenderer: 'ANGLE (Mesa, Vulkan llvmpipe-26.2.8)',
+    driverVersion: '26.2.8',
     viewport: { width: 1600, height: 900 },
     image: { width, height: 1, sha256: createHash('sha256').update(bytes).digest('hex') },
     ...overrides,
@@ -91,12 +94,13 @@ function cameraFor(text, ...path) {
 }
 
 it('records the resolved camera for default, relative and rooted requests', () => {
-  for (const path of [[], ['Eye'], ['World/Eye']]) {
+  for (const path of [[], ['Eye'], ['World/Eye'], ['Alias/Eye']]) {
     expect(cameraFor(scene, ...path)).toEqual({ sceneCamera: 'World/Eye' });
   }
 });
 
 it('rejects both the first-camera fallback and the editor fallback', () => {
+  expect(() => cameraFor(scene, 'Alias/Missing')).toThrow(/Scene camera/);
   expect(() => cameraFor(scene, 'Missing')).toThrow(/Scene camera/);
   expect(() => cameraFor(root, 'Missing')).toThrow(/Scene camera/);
   expect(() => cameraFor(root)).toThrow(/Scene camera/);
@@ -167,4 +171,49 @@ it('rejects a free camera at its default or explicit target', () => {
     const argv = ['scene.tscn', '--camera', ...flags];
     expect(() => evidenceSettings(argv, parseArgs(argv))).toThrow(/Camera position equals its target/);
   }
+});
+
+it.each([
+  ['renderer', 'ANGLE (SwiftShader)'],
+  ['glRenderer', 'ANGLE (Mesa, Vulkan llvmpipe-26.2.9)'],
+  ['driverVersion', '26.2.9'],
+  ['driverVersion', null],
+  ['renderer', undefined],
+  ['glRenderer', ''],
+  ['fixtureSha256', 'invalid'],
+])('names a missing or differing %s', (field, value) => {
+  const a = record();
+  const b = record({ ...changedBuild, [field]: value });
+  expect(() => compareCaptures('revisions', a, b)).toThrow(field);
+});
+
+it('accepts matching renderer strings when Chromium lacks a separate driver version', () => {
+  const a = record({ driverVersion: null });
+  const b = record({ ...changedBuild, driverVersion: null });
+  expect(compareCaptures('revisions', a, b).changedPixels).toBe(0);
+});
+
+it('names invalid comparison kinds and fixture IDs', () => {
+  expect(() => compareCaptures('unknown')).toThrow(/states or revisions.*unknown/);
+  const a = record({ argv: ['invalid.png'] });
+  expect(() => compareCaptures('states', a, a)).toThrow(/fixture ID.*invalid.png/);
+});
+
+it('uses the target parser when the required parity functions exist', async () => {
+  const harness = await import('../godot-ref/capture-ours.mjs');
+  const argv = ['scene.tscn', '--2d'];
+  expect(targetOptions(harness, argv)).toEqual(parseArgs(argv));
+});
+
+it('reports the oldest supported revision and missing parity functions', () => {
+  expect(() => targetOptions({ parseArgs }, ['scene.tscn'])).toThrow(
+    /bd8f735bd.*withParitySession.*captureOursIn/
+  );
+});
+
+it('rejects a target that lacks the host call list', async () => {
+  const harness = await import('../godot-ref/capture-ours.mjs');
+  expect(() => targetOptions({ ...harness, parseArgs: () => ({}) }, ['scene.tscn'])).toThrow(
+    /bd8f735bd.*hostCalls/
+  );
 });
