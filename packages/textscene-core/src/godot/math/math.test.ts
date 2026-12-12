@@ -343,8 +343,16 @@ describe('lerpAngle', () => {
   });
 });
 
-it('inverts a reversed range without clamping and leaves equal bounds to the caller', () => {
-  expect(inverseLerp(4, 2, 3)).toBe(0.5);
-  expect(lerp(4, 2, inverseLerp(4, 2, 1))).toBe(1);
-  expect(inverseLerp(1, 1, 1)).toBeNaN();
+describe('inverseLerp', () => {
+  it('inverts a reversed range', () => {
+    expect(inverseLerp(4, 2, 3)).toBe(0.5);
+  });
+
+  it('preserves values outside the range', () => {
+    expect(lerp(4, 2, inverseLerp(4, 2, 1))).toBe(1);
+  });
+
+  it('returns NaN at coincident bounds', () => {
+    expect(inverseLerp(1, 1, 1)).toBeNaN();
+  });
 });

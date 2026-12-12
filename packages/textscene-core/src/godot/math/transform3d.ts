@@ -178,6 +178,7 @@ export function interpolateTransform3D(from: Transform3D, to: Transform3D, weigh
 }
 
 // transform_3d.cpp:69
+/** @canonical Rotate a Transform3D about a local axis */
 export function rotatedLocal(transform: Transform3D, axis: Vector3, angle: number): Transform3D {
   const rotation = basisSetAxisAngle([...IDENTITY_BASIS], axis, angle);
   return transform3DOf(basisMultiply(basisOfTransform3D(transform), rotation), transform.origin);

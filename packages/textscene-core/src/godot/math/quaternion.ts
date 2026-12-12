@@ -59,11 +59,12 @@ export function quaternionInverse({ x, y, z, w }: Quaternion): Quaternion {
 }
 
 // quaternion.cpp:61-70, quaternion.h:173-178
+/** @canonical The float32 length of a Quaternion */
 export function quaternionLength(q: Quaternion): number {
   return f(Math.sqrt(quaternionDot(q, q)));
 }
 
-// quaternion.h:201-203
+// quaternion.cpp:65-71, quaternion.h:202-204
 export function normalizedQuaternion(q: Quaternion, length = quaternionLength(q)): Quaternion {
   const inverse = f(1 / length);
   return { ...vector3Scaled(q, inverse), w: f(q.w * inverse) };
@@ -100,6 +101,7 @@ export function quaternionDot(a: Quaternion, b: Quaternion): number {
 }
 
 // quaternion.h:138-166
+/** @canonical The shortest rotation between two vectors as a Quaternion */
 export function shortestArc(from: Vector3, to: Vector3): Quaternion {
   const a = normalizedVector3(from.x, from.y, from.z);
   const b = normalizedVector3(to.x, to.y, to.z);
@@ -119,6 +121,7 @@ export function shortestArc(from: Vector3, to: Vector3): Quaternion {
 }
 
 // quaternion.h:92-102
+/** @canonical Rotate a Vector3 by the inverse of a unit Quaternion */
 export function quaternionXformInverse(rotation: Quaternion, point: Vector3): Vector3 {
   const inverse = quaternionInverse(rotation);
   const uv = vector3CrossInto({ x: 0, y: 0, z: 0 }, inverse, point);

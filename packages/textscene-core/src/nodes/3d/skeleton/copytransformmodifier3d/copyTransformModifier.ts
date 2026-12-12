@@ -14,22 +14,12 @@ import {
 } from '../../../../godot/math/transform3d.js';
 import { storedReal as f } from '../../../../godot/math/real.js';
 import { VECTOR3_AXES, vector3Add, vector3Mul, type Vector3 } from '../../../../godot/math/vector.js';
-import { ReferenceType } from '../../../../godot/scene/skeletonModifier.js';
+import { AxisFlag, ReferenceType, TransformFlag } from '../../../../godot/scene/skeletonModifier.js';
 import { constraintReader, referenceTransform } from '../boneconstraint3d/constraint.js';
 import { axisVector } from '../shared/rotationAxes.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import { rollAngle } from '../shared/rollAngle.js';
 import type { CopyTransformSetting } from './types.js';
-
-/** `CopyTransformModifier3D::TransformFlag` (`copy_transform_modifier_3d.h:40-42`). */
-const COPY_POSITION = 1;
-const COPY_ROTATION = 2;
-const COPY_SCALE = 4;
-
-/** `CopyTransformModifier3D::AxisFlag` (`copy_transform_modifier_3d.h:47-49`). */
-const AXIS_X = 1;
-const AXIS_Y = 2;
-const AXIS_Z = 4;
 
 export const readCopyTransformModifier = constraintReader<CopyTransformSetting>(
   (poses, setting, bone, reference) => {
@@ -68,9 +58,9 @@ function copyOnto(
   const placed = placedOnApplyBone(poses, setting, applyBone, { position, rotation, scale });
   const blended = interpolateTransform3D(poses.pose(applyBone), placed, setting.amount);
   const { rotation: blendedRotation, scale: blendedScale } = decomposeTransform3D(blended);
-  if (setting.copyFlags & COPY_POSITION) poses.setPosePosition(applyBone, blended.origin);
-  if (setting.copyFlags & COPY_ROTATION) poses.setPoseRotation(applyBone, blendedRotation);
-  if (setting.copyFlags & COPY_SCALE) poses.setPoseScale(applyBone, blendedScale);
+  if (setting.copyFlags & TransformFlag.POSITION) poses.setPosePosition(applyBone, blended.origin);
+  if (setting.copyFlags & TransformFlag.ROTATION) poses.setPoseRotation(applyBone, blendedRotation);
+  if (setting.copyFlags & TransformFlag.SCALE) poses.setPoseScale(applyBone, blendedScale);
 }
 
 /** The rotation kept by the enabled axes (`copy_transform_modifier_3d.cpp:411-451`). */
@@ -78,17 +68,17 @@ function maskedRotation(rotation: Quaternion, axisFlags: number): Quaternion {
   switch (axisFlags) {
     case 0:
       return QUATERNION_IDENTITY;
-    case AXIS_X:
-    case AXIS_Y:
-    case AXIS_Z: {
+    case AxisFlag.X:
+    case AxisFlag.Y:
+    case AxisFlag.Z: {
       const axis = axisVector(Math.log2(axisFlags));
       return quaternionFromAxisAngle(axis, rollAngle(rotation, axis));
     }
-    case AXIS_X | AXIS_Y:
+    case AxisFlag.X | AxisFlag.Y:
       return withoutRoll(rotation, axisVector(2));
-    case AXIS_Y | AXIS_Z:
+    case AxisFlag.Y | AxisFlag.Z:
       return withoutRoll(rotation, axisVector(0));
-    case AXIS_Z | AXIS_X:
+    case AxisFlag.Z | AxisFlag.X:
       return withoutRoll(rotation, axisVector(1));
     default:
       return rotation;

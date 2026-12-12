@@ -24,7 +24,8 @@ export const VECTOR3_ZERO: Readonly<Vector3> = Object.freeze({ x: 0, y: 0, z: 0 
 
 const FLOAT_CMP_EPSILON = f(CMP_EPSILON);
 
-/** `Math::is_equal_approx(float, float)` (math_funcs.h:541–552) compares stored Vector3 components. */
+// math_funcs.h:541-552
+/** @canonical Compare two numbers with Godot’s float32 tolerance */
 export function isEqualApproxf(a: number, b: number): boolean {
   const left = f(a);
   const right = f(b);
@@ -342,6 +343,7 @@ export function vector3CubicInterpolateInTime(
 }
 
 // vector2.cpp:80
+/** @canonical The signed angle between two Vector2 directions */
 export function vector2AngleTo(from: Vector2, to: Vector2): number {
   return f(Math.atan2(vector2Cross(from, to), vector2Dot(from, to)));
 }

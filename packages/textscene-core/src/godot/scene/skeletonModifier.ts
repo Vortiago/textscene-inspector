@@ -19,6 +19,7 @@ export const BoneAxis = {
 } as const;
 
 // skeleton_modifier_3d.cpp:244-260
+/** @canonical The unsigned Vector3 axis of a signed bone axis */
 export function axisFromBoneAxis(boneAxis: number): number {
   if (boneAxis < BoneAxis.PLUS_X || boneAxis > BoneAxis.MINUS_Z) return Vector3Axis.X;
   return Math.floor(boneAxis / 2);
@@ -132,7 +133,7 @@ export const TRANSFORM_MODE_NAMES = relabelEnumNames(enumNamesByValue(TransformM
  * (`copy_transform_modifier_3d.h:40-42`, `retarget_modifier_3d.h:41-43`). `TRANSFORM_FLAG_ALL` is
  * the OR of the three, not a fourth bit, so it is absent.
  */
-const TransformFlag = {
+export const TransformFlag = {
   POSITION: 1,
   ROTATION: 2,
   SCALE: 4,
@@ -148,7 +149,7 @@ export const RETARGET_TRANSFORM_FLAG_NAMES = relabelEnumNames(
 );
 
 /** `CopyTransformModifier3D::AxisFlag` (`copy_transform_modifier_3d.h:47-49`), `AXIS_FLAG_ALL` left out. */
-const AxisFlag = {
+export const AxisFlag = {
   X: 1,
   Y: 2,
   Z: 4,

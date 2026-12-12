@@ -3,6 +3,7 @@ import {
   normalizedQuaternion,
   quaternionFromAxisAngle,
   quaternionInverse,
+  quaternionLength,
   quaternionMultiply,
   quaternionSlerp,
   shortestArc,
@@ -96,5 +97,19 @@ describe('shortestArc', () => {
   it('chooses Godot’s perpendicular for opposite directions', () => {
     expectQuaternion(shortestArc(x, { ...x, x: -1 }), 0, 0, 1, 0);
     expectQuaternion(shortestArc(y, { ...y, y: -1 }), 0, 0, -1, 0);
+  });
+});
+
+describe('quaternionLength', () => {
+  it('includes the scalar part and all three vector components', () => {
+    expect(quaternionLength({ x: 1, y: 2, z: 2, w: 4 })).toBe(5);
+  });
+
+  it('propagates a nonnumeric component', () => {
+    expect(quaternionLength({ x: 0, y: NaN, z: 0, w: 1 })).toBeNaN();
+  });
+
+  it('rounds a tiny projected rotation to unit length in float32', () => {
+    expect(quaternionLength({ x: 0, y: 0, z: 0.0001, w: 1 })).toBe(1);
   });
 });

@@ -10,6 +10,27 @@ const scale = { applyTransformMode: 2, applyAxis: 0, applyRangeMax: 3, additive:
 
 describe('readConvertTransformModifier', () => {
   const toTen = { ...position, applyRangeMin: 0, applyRangeMax: 10, relative: false };
+  it.each([true, false])('applies an identity turn for an invalid axis with relative=%s', (relative) => {
+    const rest = {
+      ...identityTransform3D(),
+      basis_x: { x: 0, y: 0, z: 1 },
+      basis_z: { x: -1, y: 0, z: 0 },
+    };
+    const pose = convert({
+      bones: { 4: { rest, rotation: { x: 1, y: 0, z: 0, w: 0 } } },
+      settings: [{ applyAxis: 3, relative }],
+    });
+    expect(pose.poseRotation(4)).toEqual({
+      x: 0,
+      y: expect.closeTo(relative ? Math.SQRT1_2 : 0, 5),
+      z: 0,
+      w: expect.closeTo(relative ? Math.SQRT1_2 : 1, 5),
+    });
+  });
+  it.each([position, scale])('skips an invalid component for mode $applyTransformMode', (setting) => {
+    const pose = convert({ settings: [{ ...setting, applyAxis: 3 }] });
+    expect(pose.didWrite).toBe(false);
+  });
   it('keeps a continuous range exactly at the float32 tolerance', () => {
     const pose = convert({
       bones: { 2: { position: { x: 0.000005, y: -0.2, z: 0 } } },
@@ -121,16 +142,18 @@ describe('readConvertTransformModifier', () => {
       expect(convert({ settings: [setting] }).didWrite).toBe(false);
     }
   );
-});
 
-it('keeps untouched scale axes and replaces a single axis without a base', () => {
-  const pose = convert({
-    bones: { 4: { scale: { x: 3, y: 4, z: 5 } } },
-    settings: [{ ...scale, additive: false, relative: false }],
+  it('keeps untouched scale axes and replaces a single axis without a base', () => {
+    const pose = convert({
+      bones: { 4: { scale: { x: 3, y: 4, z: 5 } } },
+      settings: [{ ...scale, additive: false, relative: false }],
+    });
+    expect(pose.poseScale(4)).toEqual({ x: expect.closeTo(1.999996, 5), y: 4, z: 5 });
   });
-  expect(pose.poseScale(4)).toEqual({ x: expect.closeTo(1.999996, 5), y: 4, z: 5 });
-});
-it('uses zero for an unknown reference mode and skips unknown apply modes', () => {
-  expect(convert({ settings: [{ ...position, referenceTransformMode: 8 }] }).posePosition(4).x).toBe(2);
-  expect(convert({ settings: [{ applyTransformMode: -1 }] }).didWrite).toBe(false);
+  it('uses zero for an unknown reference mode', () => {
+    expect(convert({ settings: [{ ...position, referenceTransformMode: 8 }] }).posePosition(4).x).toBe(2);
+  });
+  it('skips an unknown apply mode', () => {
+    expect(convert({ settings: [{ applyTransformMode: -1 }] }).didWrite).toBe(false);
+  });
 });

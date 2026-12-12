@@ -44,7 +44,7 @@ function currentVector(source: Transform3D, forward: number): Vector3 {
 function turn(source: Transform3D, forward: number, target: Vector3, axis: number): Transform3D {
   const basis = basisOfTransform3D(source);
   const projected = ({ x, y, z }: Vector3) => {
-    // Basis::xform_inv uses the transpose even with nonuniform scale.
+    // basis.h:343-348
     const dot = (column: number) => vector3Dot(basisColumn(basis, column), [x, y, z]);
     return normalizedVector2(projectionVector({ x: dot(0), y: dot(1), z: dot(2) }, axis));
   };

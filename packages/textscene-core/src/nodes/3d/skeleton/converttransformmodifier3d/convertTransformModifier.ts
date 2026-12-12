@@ -1,6 +1,10 @@
 import { basisDiagonal, basisMultiply, basisOrthonormalized } from '../../../../godot/math/basis.js';
 import { clamp, CMP_EPSILON, inverseLerp, lerp } from '../../../../godot/math/math.js';
-import { quaternionFromAxisAngle, quaternionMultiply } from '../../../../godot/math/quaternion.js';
+import {
+  QUATERNION_IDENTITY,
+  quaternionFromAxisAngle,
+  quaternionMultiply,
+} from '../../../../godot/math/quaternion.js';
 import { storedReal as f } from '../../../../godot/math/real.js';
 import {
   basisOfTransform3D,
@@ -44,7 +48,6 @@ function convert(point: number, setting: ConvertTransformSetting): number {
 export const readConvertTransformModifier = constraintReader<ConvertTransformSetting>(
   (poses, setting, bone, reference, influence) => {
     const axis = VECTOR3_AXES[setting.applyAxis];
-    if (!axis) return;
     const relative = setting.relative && setting.referenceType !== ReferenceType.NODE;
     const source = referenceTransform(poses, bone, reference, relative);
     const point = convert(referencePoint(source, setting), setting);
@@ -53,6 +56,7 @@ export const readConvertTransformModifier = constraintReader<ConvertTransformSet
     const blend = (target: Transform3D) => interpolateTransform3D(pose, target, setting.amount);
     switch (setting.applyTransformMode) {
       case TransformMode.POSITION: {
+        if (!axis) return;
         const origin = { ...pose.origin, [axis]: f((base?.origin[axis] ?? 0) + point) };
         poses.setPosePosition(bone, blend({ ...pose, origin }).origin);
         break;
@@ -60,7 +64,10 @@ export const readConvertTransformModifier = constraintReader<ConvertTransformSet
       case TransformMode.ROTATION: {
         const limit = Math.PI - CMP_EPSILON;
         const angle = influence < 1 || setting.amount < 1 ? clamp(point, -limit, limit) : point;
-        const turn = quaternionFromAxisAngle(axisVector(setting.applyAxis), f(angle));
+        // quaternion.cpp:283-286
+        const turn = axis
+          ? quaternionFromAxisAngle(axisVector(setting.applyAxis), f(angle))
+          : QUATERNION_IDENTITY;
         const rotation = base ? quaternionMultiply(decomposeTransform3D(base).rotation, turn) : turn;
         const target = transform3DFromQuaternionScale(
           rotation,
@@ -71,6 +78,7 @@ export const readConvertTransformModifier = constraintReader<ConvertTransformSet
         break;
       }
       case TransformMode.SCALE: {
+        if (!axis) return;
         const { scale } = decomposeTransform3D(base ?? pose);
         scale[axis] = f(base ? scale[axis] * point : point);
         const basis = basisOrthonormalized(basisOfTransform3D(pose));
