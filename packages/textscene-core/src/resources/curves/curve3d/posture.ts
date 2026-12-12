@@ -15,28 +15,16 @@ import { storedReal as f } from '../../../godot/math/real.js';
 import {
   vector3IsEqualApprox,
   vector3Length,
-  vector3CrossInto,
-  vector3DotComponents,
-  vector3NormalizeInto,
   vector3Scaled,
+  vector3Unit as unit,
+  vector3DotOf as dot,
+  vector3CrossOf as cross,
   type Vector3,
 } from '../../../godot/math/vector.js';
 
 export const UP = { x: 0, y: 1, z: 0 };
 const RIGHT = { x: 1, y: 0, z: 0 };
 export const ZERO = { x: 0, y: 0, z: 0 };
-
-export function unit(v: Vector3): Vector3 {
-  return vector3NormalizeInto({ ...ZERO }, v.x, v.y, v.z);
-}
-
-function cross(a: Vector3, b: Vector3): Vector3 {
-  return vector3CrossInto({ ...ZERO }, a, b);
-}
-
-function dot(a: Vector3, b: Vector3): number {
-  return vector3DotComponents(a.x, a.y, a.z, b.x, b.y, b.z);
-}
 
 /**
  * `Basis::looking_at` (basis.cpp:1033-1055), with the up vector and collinear fallback of the curve.

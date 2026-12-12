@@ -5,16 +5,18 @@ import { storedReal as f } from '../../../../godot/math/real.js';
 import {
   VECTOR3_ZERO,
   vector3Add,
-  vector3CrossInto,
   vector3IsEqualApprox,
   vector3Length,
   vector3Scaled,
   vector3Sub,
+  vector3Unit as unit,
+  vector3DotOf as dot,
+  vector3CrossOf as cross,
   type Vector3,
 } from '../../../../godot/math/vector.js';
 import { SecondaryDirection } from '../../../../godot/scene/skeletonModifier.js';
 import { quaternionXform } from '../../../../godot/variant/operators/matrices.js';
-import { dot, projectedNormal, snapVectorToPlane, unit } from '../shared/ik.js';
+import { projectedNormal, snapVectorToPlane } from '../shared/ik.js';
 import { basisVectorFromBoneAxis } from '../shared/rotationAxes.js';
 import type { TwoBoneSetting } from './types.js';
 
@@ -65,10 +67,6 @@ export function solveChain(
   return { root, middle, end, pole };
 }
 
-function cross(a: Vector3, b: Vector3): Vector3 {
-  return vector3CrossInto({ x: 0, y: 0, z: 0 }, a, b);
-}
-
 // two_bone_ik_3d.h:78-108,181-218
 export function poleRoll(
   setting: TwoBoneSetting,
@@ -83,12 +81,13 @@ export function poleRoll(
       : basisVectorFromBoneAxis(IDENTITY_BASIS, poleDirection - SecondaryDirection.PLUS_X);
   if (vector3IsEqualApprox(local, VECTOR3_ZERO)) return 0;
   const direction = projectedNormal(root, end, pole);
-  const axis = unit(unit(vector3Sub(end, middle)));
+  // two_bone_ik_3d.h:112-113,193
+  const currentVector = unit(vector3Sub(end, middle));
+  const axis = unit(currentVector);
   const k = unit(quaternionXform(middlePose, local));
   const normal = unit(cross(direction, unit(vector3Sub(middle, root))));
   if (vector3IsEqualApprox(axis, VECTOR3_ZERO) || isZeroApprox(dot(normal, k))) return 0;
 
-  // Solve c0 cos(t) + c1 sin(t) + c2 = 0 and take the rotation facing the pole.
   const projection = dot(k, axis);
   const c0 = dot(normal, vector3Sub(k, vector3Scaled(axis, projection)));
   const c1 = dot(normal, cross(axis, k));

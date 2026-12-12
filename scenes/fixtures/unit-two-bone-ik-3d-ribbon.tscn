@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3 uid="uid://unittwoboneik3dribbon"]
 
 ; The one variable: TwoBoneIK3D bends b1 and b3 toward a target on the side chosen by a pole.
-; No other ribbon golden solves a chain from a target and a pole.
+; Only this ribbon runs TwoBoneIK3D, tested in twoBoneIK.test.ts.
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_red"]
 shading_mode = 0

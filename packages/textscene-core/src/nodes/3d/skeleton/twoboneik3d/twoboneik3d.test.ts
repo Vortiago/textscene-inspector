@@ -17,12 +17,15 @@ describe('TwoBoneIK3D registration', () => {
     expect(nodeComponentRegistry.get('TwoBoneIK3D')).toBe(Node3D);
   });
 
-  it('draws nothing of its own, and acts through the Skeleton3D pass', () => {
+  it('draws nothing of its own', () => {
     expect(nodeComponentRegistry.renderIntentOf('TwoBoneIK3D')).toBe('transform-only');
+  });
+
+  it('acts through the Skeleton3D pass', () => {
     expect(nodeComponentRegistry.scenePassTypeNames().has('TwoBoneIK3D')).toBe(true);
   });
 
-  it('tracks node targets only while active and reads the modifier influence', () => {
+  describe('pose modifier', () => {
     const reader = nodeComponentRegistry.poseModifierOf('TwoBoneIK3D')!;
     const world = { skeletonGlobal: identityTransform3D(), nodeGlobal: () => null };
     const rawProperties = {
@@ -37,9 +40,17 @@ describe('TwoBoneIK3D registration', () => {
     const inactive = makeNode('Mod', 'TwoBoneIK3D', {
       rawProperties: { ...rawProperties, active: 'false' },
     });
-    expect(reader(active, world)?.influence).toBe(0.5);
-    expect(reader.nodeTargets!(active)).toEqual(['../../Target', '../../Pole']);
-    expect(reader(inactive, world)).toBeNull();
-    expect(reader.nodeTargets!(inactive)).toEqual([]);
+    it('reads modifier influence', () => {
+      expect(reader(active, world)?.influence).toBe(0.5);
+    });
+    it('tracks the active targets', () => {
+      expect(reader.nodeTargets!(active)).toEqual(['../../Target', '../../Pole']);
+    });
+    it('skips inactive modifiers', () => {
+      expect(reader(inactive, world)).toBeNull();
+    });
+    it('ignores inactive targets', () => {
+      expect(reader.nodeTargets!(inactive)).toEqual([]);
+    });
   });
 });

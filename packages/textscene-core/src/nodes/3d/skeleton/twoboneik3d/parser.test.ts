@@ -6,8 +6,10 @@ import { parseTwoBoneIK3D } from './parser';
 const parse = (values: Record<string, string>) => parseTwoBoneIK3D(heading('TwoBoneIK3D'), values);
 
 describe('parseTwoBoneIK3D', () => {
-  it('starts with no settings and initializes each slot with Godot defaults', () => {
+  it('starts with no settings', () => {
     expect(parse({})).toMatchObject({ mutableBoneAxes: true, settings: [] });
+  });
+  it('initializes each slot with Godot defaults', () => {
     expect(parse({ setting_count: '1' }).settings).toEqual([
       {
         targetNode: '',
@@ -73,28 +75,36 @@ describe('parseTwoBoneIK3D', () => {
       }).settings[0]?.endBone
     ).toBe(5);
   });
-  it('casts dynamic arguments to float and Vector3 as the setters do', () => {
+  it('casts a quoted virtual length to float32', () => {
+    const parsed = parse({ setting_count: '1', 'settings/0/end_bone/length': '"0.4"' });
+    expect(parsed.settings[0]?.endBoneLength).toBe(Math.fround(0.4));
+  });
+  it('casts a custom pole vector to Vector3', () => {
     expect(
       parse({
         setting_count: '1',
-        'settings/0/end_bone/length': '"0.4"',
         'settings/0/pole_direction': '7',
         'settings/0/pole_direction_vector': 'Vector2i(3, 4)',
       }).settings[0]
-    ).toMatchObject({ endBoneLength: Math.fround(0.4), poleDirectionVector: { x: 3, y: 4, z: 0 } });
+    ).toMatchObject({ poleDirectionVector: { x: 3, y: 4, z: 0 } });
   });
-  it('ignores an early vector and enables extension on a virtual end', () => {
+  it('ignores a vector written before custom direction', () => {
     expect(
       parse({
         setting_count: '1',
         'settings/0/pole_direction_vector': 'Vector3(1, 0, 0)',
         'settings/0/pole_direction': '7',
-        'settings/0/use_virtual_end': 'true',
       }).settings[0]
-    ).toMatchObject({ poleDirectionVector: { x: 0, y: 0, z: 0 }, extendEndBone: true });
+    ).toMatchObject({ poleDirectionVector: { x: 0, y: 0, z: 0 } });
   });
-  it('rejects missing slots and discards removed settings', () => {
+  it('enables extension on a virtual end', () => {
+    const parsed = parse({ setting_count: '1', 'settings/0/use_virtual_end': 'true' });
+    expect(parsed.settings[0]?.extendEndBone).toBe(true);
+  });
+  it('rejects missing slots', () => {
     expect(parse({ setting_count: '-1', 'settings/0/root_bone': '1' }).settings).toEqual([]);
+  });
+  it('discards removed settings', () => {
     const scene = new TscnParser().parse(`[gd_scene format=3]
 [node name="IK" type="TwoBoneIK3D"]
 setting_count = 1

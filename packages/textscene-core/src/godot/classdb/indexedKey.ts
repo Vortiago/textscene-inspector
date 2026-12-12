@@ -95,6 +95,7 @@ export function indexedElements<P extends IndexParse>(
 }
 
 // bone_twist_disperser_3d.cpp:37-40, two_bone_ik_3d.cpp:59-69
+/** An empty option selects its branch. A path that reaches no declared leaf returns null. */
 export function declaredLeafResolver(leafNames: Iterable<string>): LeafResolver {
   // A Set, not an object: a leaf named `toString` must not resolve an inherited member.
   const declared = new Set(leafNames);

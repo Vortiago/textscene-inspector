@@ -42,56 +42,56 @@ function newSetting(): TwoBoneSetting {
 
 // two_bone_ik_3d.cpp:33-79
 const LEAVES: Readonly<Record<string, SettingLeafSetter<TwoBoneSetting>>> = {
-  target_node: (s, v) => {
-    s.targetNode = nodePathLeaf(v, s.targetNode);
+  target_node: (setting, value) => {
+    setting.targetNode = nodePathLeaf(value, setting.targetNode);
   },
-  pole_node: (s, v) => {
-    s.poleNode = nodePathLeaf(v, s.poleNode);
+  pole_node: (setting, value) => {
+    setting.poleNode = nodePathLeaf(value, setting.poleNode);
   },
-  root_bone_name: (s, v) => {
-    s.rootBoneName = stringLeaf(v);
+  root_bone_name: (setting, value) => {
+    setting.rootBoneName = stringLeaf(value);
   },
-  root_bone: (s, v) => {
-    s.rootBone = fileInt32Argument(v) ?? s.rootBone;
+  root_bone: (setting, value) => {
+    setting.rootBone = fileInt32Argument(value) ?? setting.rootBone;
   },
-  middle_bone_name: (s, v) => {
-    s.middleBoneName = stringLeaf(v);
+  middle_bone_name: (setting, value) => {
+    setting.middleBoneName = stringLeaf(value);
   },
-  middle_bone: (s, v) => {
-    s.middleBone = fileInt32Argument(v) ?? s.middleBone;
+  middle_bone: (setting, value) => {
+    setting.middleBone = fileInt32Argument(value) ?? setting.middleBone;
   },
-  pole_direction: (s, v) => {
-    s.poleDirection = fileInt32Argument(v) ?? s.poleDirection;
+  pole_direction: (setting, value) => {
+    setting.poleDirection = fileInt32Argument(value) ?? setting.poleDirection;
   },
-  pole_direction_vector: (s, v) => {
+  pole_direction_vector: (setting, value) => {
     // two_bone_ik_3d.cpp:444-450
-    if (s.poleDirection !== SecondaryDirection.CUSTOM) return;
-    const parsed = readVariant(v, SECTION_READING);
+    if (setting.poleDirection !== SecondaryDirection.CUSTOM) return;
+    const parsed = readVariant(value, SECTION_READING);
     if ('error' in parsed) return;
     const vector = castVariant(parsed.value, VARIANT_TYPE.VECTOR3);
     if (vector.type !== VARIANT_TYPE.VECTOR3) return;
     const [x, y, z] = vector.value;
-    s.poleDirectionVector = { x: x!, y: y!, z: z! };
+    setting.poleDirectionVector = { x: x!, y: y!, z: z! };
   },
-  end_bone_name: (s, v) => {
-    s.endBoneName = stringLeaf(v);
+  end_bone_name: (setting, value) => {
+    setting.endBoneName = stringLeaf(value);
   },
-  end_bone: (s, v) => {
-    s.endBone = fileInt32Argument(v) ?? s.endBone;
+  end_bone: (setting, value) => {
+    setting.endBone = fileInt32Argument(value) ?? setting.endBone;
   },
-  use_virtual_end: (s, v) => {
+  use_virtual_end: (setting, value) => {
     // two_bone_ik_3d.cpp:325-332
-    s.useVirtualEnd = fileBoolArgument(v);
-    if (s.useVirtualEnd) s.extendEndBone = true;
+    setting.useVirtualEnd = fileBoolArgument(value);
+    if (setting.useVirtualEnd) setting.extendEndBone = true;
   },
-  extend_end_bone: (s, v) => {
-    s.extendEndBone = fileBoolArgument(v);
+  extend_end_bone: (setting, value) => {
+    setting.extendEndBone = fileBoolArgument(value);
   },
-  'end_bone/direction': (s, v) => {
-    s.endBoneDirection = fileInt32Argument(v) ?? s.endBoneDirection;
+  'end_bone/direction': (setting, value) => {
+    setting.endBoneDirection = fileInt32Argument(value) ?? setting.endBoneDirection;
   },
-  'end_bone/length': (s, v) => {
-    s.endBoneLength = fileFloatArgument(v, 'firstVariantFloat32') ?? s.endBoneLength;
+  'end_bone/length': (setting, value) => {
+    setting.endBoneLength = fileFloatArgument(value, 'firstVariantFloat32') ?? setting.endBoneLength;
   },
 };
 

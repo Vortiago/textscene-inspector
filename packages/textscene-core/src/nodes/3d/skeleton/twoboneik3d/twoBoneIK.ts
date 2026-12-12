@@ -22,13 +22,14 @@ import {
   vector3Length,
   vector3Scaled,
   vector3Sub,
+  vector3Unit as unit,
   type Vector3,
 } from '../../../../godot/math/vector.js';
 import { quaternionArc } from '../../../../godot/variant/construct/rotations.js';
 import type { PoseModifierReader } from '../../skeleton3d/poseModifier.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import { boneOf } from '../shared/boneOf.js';
-import { boneAxis, localPoseRotation, swing, unit } from '../shared/ik.js';
+import { boneAxis, localPoseRotation, swing } from '../shared/ik.js';
 import { poleRoll, solveChain } from './solve.js';
 import type { TwoBoneSetting, TwoBoneIK3DProperties } from './types.js';
 

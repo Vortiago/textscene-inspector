@@ -13,26 +13,18 @@ import { basisOfTransform3D, decomposeTransform3D } from '../../../../godot/math
 import {
   VECTOR3_ZERO,
   vector3Add,
-  vector3DotComponents,
   vector3IsEqualApprox,
   vector3Length,
-  vector3NormalizeInto,
   vector3Scaled,
   vector3Sub,
+  vector3Unit as unit,
+  vector3DotOf as dot,
   type Vector3,
 } from '../../../../godot/math/vector.js';
 import { BoneDirection } from '../../../../godot/scene/skeletonModifier.js';
 import { basisXformInvVector } from '../../../../godot/variant/operators/matrices.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import { basisVectorFromBoneAxis } from './rotationAxes.js';
-
-export function unit({ x, y, z }: Vector3): Vector3 {
-  return vector3NormalizeInto({ x: 0, y: 0, z: 0 }, x, y, z);
-}
-
-export function dot(a: Vector3, b: Vector3): number {
-  return vector3DotComponents(a.x, a.y, a.z, b.x, b.y, b.z);
-}
 
 // ik_modifier_3d.cpp:178-192
 /** @canonical Local IK end axis from a bone direction or parent offset */
