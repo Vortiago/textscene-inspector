@@ -200,6 +200,21 @@ export function vector3Set(out: Vector3, x: number, y: number, z: number): Vecto
   return out;
 }
 
+/** @canonical Normalize a Vector3 into a fresh Vector3 */
+export function vector3Unit({ x, y, z }: Vector3): Vector3 {
+  return vector3NormalizeInto({ ...VECTOR3_ZERO }, x, y, z);
+}
+
+/** @canonical Dot product of two Vector3 objects */
+export function vector3DotOf(a: Vector3, b: Vector3): number {
+  return vector3DotComponents(a.x, a.y, a.z, b.x, b.y, b.z);
+}
+
+/** @canonical Cross product of two Vector3 objects into a fresh Vector3 */
+export function vector3CrossOf(a: Vector3, b: Vector3): Vector3 {
+  return vector3CrossInto({ ...VECTOR3_ZERO }, a, b);
+}
+
 type Components3 = readonly [number, number, number];
 
 /**

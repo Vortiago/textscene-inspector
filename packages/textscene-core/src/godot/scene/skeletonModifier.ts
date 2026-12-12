@@ -34,7 +34,7 @@ export const BONE_AXIS_NAMES = relabelEnumNames(enumNamesByValue(BoneAxis), sign
  * `SkeletonModifier3D::BoneDirection` (`skeleton_modifier_3d.h:55-62`). A separate C++ enum from
  * {@link BoneAxis}: the two agree on 0-5, but either can be reordered alone.
  */
-const BoneDirection = {
+export const BoneDirection = {
   PLUS_X: 0,
   MINUS_X: 1,
   PLUS_Y: 2,

@@ -54,7 +54,6 @@ export const UNSWEPT_SLICES: readonly string[] = [
   '3d/skeleton/springbonecollisionplane3d',
   '3d/skeleton/springbonecollisionsphere3d',
   '3d/skeleton/springbonesimulator3d',
-  '3d/skeleton/twoboneik3d',
   '3d/skeleton/xrbodymodifier3d',
   '3d/skeleton/xrhandmodifier3d',
   '3d/sprites/shared',
