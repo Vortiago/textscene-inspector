@@ -90,6 +90,8 @@ export interface OperatorNode {
   readonly op: string;
   readonly row: InstructionRow;
   readonly operands: readonly Expression[];
+  /** Godot's `return_array_size`: a ternary over two arrays is an array. */
+  readonly arraySize?: number;
   readonly position: SourcePosition;
 }
 
@@ -102,7 +104,6 @@ export interface CallNode extends OperatorNode {
   readonly rname: string;
   /** The qualifier of each parameter, so a pass sees which operands the call writes. */
   readonly qualifiers: readonly Qualifier[];
-  readonly arraySize?: number;
 }
 
 /** NODE_TYPE_MEMBER: a swizzle, `a.zyx`, with the row of its letter set. */

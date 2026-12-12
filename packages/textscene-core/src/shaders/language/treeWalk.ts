@@ -32,7 +32,7 @@ export function arraySizeOf(expression: Expression): number {
     expression.kind === 'array element'
   )
     return expression.arraySize ?? 0;
-  if (isCall(expression)) return expression.arraySize ?? 0;
+  if (expression.kind === 'operator') return expression.arraySize ?? 0;
   return 0;
 }
 
