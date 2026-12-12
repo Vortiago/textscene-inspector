@@ -5,7 +5,7 @@ import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { applyShadowCasting, shadowCastingEffects } from '../../../r3f/shadowCasting';
 import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
 import { withExtensionRules } from './extensionRules';
-import { tagMeshInstances } from './meshInstances';
+import { isMeshInstance, tagBlendShapeIndices, tagMeshInstances } from './meshInstances';
 import { isUnderGodotSkeleton, tagGodotNodes } from './godotNodes';
 import { groupFrames } from './frameGroups';
 import { placeSkinnedMeshInSkeletonSpace } from './skinnedMeshSpace';
@@ -17,6 +17,7 @@ import {
 import type { GltfExtensionRules } from './types';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import { usesGodotSingleRoot } from '../../../godot/import/gltf';
+import { gltfBlendShapeTables } from '../../../godot/import/gltfBlendShapes';
 import { applyLightmapUv, type LightmapUvImport } from './lightmapUv/lightmapUv';
 import { godotPrimitives } from './godotPrimitives';
 import { importingImages, restoreImportedSampling, type GltfImageImport } from './imageImport';
@@ -115,6 +116,8 @@ function inMemoryOnlyManager(): THREE.LoadingManager {
 export interface GlbLoadOptions {
   /** Defaults to `godot-importer`. */
   extensionRules?: GltfExtensionRules;
+  /** Original bytes when the packer has rewritten the glTF document. */
+  source?: ArrayBuffer;
   /** The **Import sidecar**'s naming options. */
   naming: GltfNamingOptions;
   /** The lightmap UV2 to give the meshes Godot unwraps, absent when the sidecar unwraps none. */
@@ -131,7 +134,14 @@ export interface GlbLoadOptions {
  */
 export async function createGLBMesh(
   data: ArrayBuffer,
-  { extensionRules = 'godot-importer', naming, lightmapUv, imageImport, ensuresTangents }: GlbLoadOptions
+  {
+    extensionRules = 'godot-importer',
+    source = data,
+    naming,
+    lightmapUv,
+    imageImport,
+    ensuresTangents,
+  }: GlbLoadOptions
 ): Promise<THREE.Object3D> {
   const GLTFLoader = await loadGLTFLoader();
   const loader = withExtensionRules(new GLTFLoader(inMemoryOnlyManager()), extensionRules)
@@ -156,6 +166,7 @@ export async function createGLBMesh(
   importGltfMaterials(root, gltf.parser);
   markTopDownUvs(root);
   startBlendShapesAtZero(root);
+  tagBlendShapeTables(root, gltf.parser, source);
   const marked = markSurfacePrimitives(root);
   importLightEnergies(marked);
   return marked;
@@ -191,6 +202,19 @@ async function godotSceneRoot(gltf: GLTF): Promise<THREE.Object3D> {
 /** The import gives a mesh instance none of the glTF mesh's weights (`gltf_document.cpp:4052-4072`). */
 function startBlendShapesAtZero(root: THREE.Object3D): void {
   root.traverse((object) => (object as Partial<THREE.Mesh>).morphTargetInfluences?.fill(0));
+}
+
+// gltf_document.cpp:4052-4072 and mesh_instance_3d.cpp:409-418.
+function tagBlendShapeTables(root: THREE.Object3D, parser: GLTFParser, source: ArrayBuffer): void {
+  const indicesByMesh = gltfBlendShapeTables(parser.json.meshes, source);
+  if (indicesByMesh.size === 0) return;
+
+  root.traverse((object) => {
+    if (!isMeshInstance(object)) return;
+    const association = parser.associations.get(object);
+    const indices = association?.meshes === undefined ? undefined : indicesByMesh.get(association.meshes);
+    if (indices) tagBlendShapeIndices(object, indices, parser.associations);
+  });
 }
 
 /** Marks each surface's UVs as the glTF keeps them, in Godot's top-down V (`godot/math/uv.ts`). */

@@ -68,8 +68,8 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
 
   // The clone is per consumer and stable, so re-applying on a change of its inputs is enough.
   useMemo(() => {
-    if (object) applyGlbNodeOverrides(object, overrides, entries);
-  }, [object, overrides, entries]);
+    if (object) applyGlbNodeOverrides(object, overrides, entries, root.rawProperties);
+  }, [object, overrides, entries, root.rawProperties]);
 
   useInstancingNodeTransform(object, root.rawProperties);
   const uniquePaths = useUniqueNamePaths(root.path);

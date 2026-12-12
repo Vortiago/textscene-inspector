@@ -69,6 +69,7 @@ export function toLspCompletion(item: CompletionItem): LspCompletionItem {
     detail: item.detail,
     documentation: item.documentation,
     insertText: newText,
+    filterText: item.filterText,
     deprecated: item.deprecated,
     ...(item.replaces ? { textEdit: { range: item.replaces, newText } } : {}),
   };

@@ -250,7 +250,8 @@ export function createGLBProcessor(
     readsFile: isGltfPath,
     shouldProcess: (_path, data) => data instanceof ArrayBuffer,
     process: async (path, data) => {
-      const { glb, images } = await glbBytes(path, data as ArrayBuffer, fileEventBus, dependencies);
+      const source = data as ArrayBuffer;
+      const { glb, images } = await glbBytes(path, source, fileEventBus, dependencies);
       const sidecar = await readImportSidecar({
         assetPath: path,
         dependent: glbReader(path),
@@ -259,6 +260,7 @@ export function createGLBProcessor(
       });
       const object = await createGLBMesh(glb, {
         extensionRules,
+        source,
         naming: { ...importGltfNaming(sidecar), fileName: fileBaseName(path) },
         lightmapUv: await readLightmapUv(path, sidecar, fileEventBus, dependencies),
         imageImport: importedImages(path, images, fileEventBus, dependencies),

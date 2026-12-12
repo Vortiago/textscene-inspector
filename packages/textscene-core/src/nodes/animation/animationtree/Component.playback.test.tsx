@@ -22,6 +22,10 @@ import { SelectionProvider } from '../../../r3f/contexts/SelectionContext';
 import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { AnimationDriverProvider, useRegisterDriver } from '../../../r3f/contexts/AnimationDriverContext';
 import { subtreeObjects } from '../../../r3f/animation/poseSnapshot';
+import { applyGlbNodeOverrides } from '../../../r3f/internal/glb-scene-root/glbNodeOverrides';
+import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { blendShapesGlb } from '../../../resources/formats/glb/testing/blendShapesGlb';
+import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import {
   AnimationCallbackModeProcess,
   AnimationCallbackModeDiscrete,
@@ -226,6 +230,30 @@ describe('AnimationTree — weighted blend playback', () => {
     await ReactThreeTestRenderer.act(async () => transport.play());
     await renderer.advanceFrames(1, 0.5); // t=0.5 -> left x=-5
     expect(moverX(driver.object)).toBeCloseTo(-5, 0);
+    await renderer.unmount();
+  });
+
+  it('restores a GLB shape whose override was removed while the tree played', async () => {
+    const object = await createGLBMesh(
+      blendShapesGlb({ animated: true, singleRoot: true, targetNames: ['lift'] }),
+      NO_SIDECAR
+    );
+    const clip = object.animations[0]!;
+    clip.name = 'left';
+    const quad = object.getObjectByName('Quad') as THREE.Mesh;
+    applyGlbNodeOverrides(object, [], undefined, { 'blend_shapes/lift': '0.25' });
+    expect(quad.morphTargetInfluences).toEqual([0.25]);
+
+    const renderer = await mountTree({ object, clips: [clip] }, makeTreeNode());
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.5);
+    expect(quad.morphTargetInfluences).toEqual([0.5]);
+
+    applyGlbNodeOverrides(object, [], undefined, {});
+    await ReactThreeTestRenderer.act(async () => transport.stop());
+    await renderer.advanceFrames(1, 0);
+
+    expect(quad.morphTargetInfluences).toEqual([0]);
     await renderer.unmount();
   });
 

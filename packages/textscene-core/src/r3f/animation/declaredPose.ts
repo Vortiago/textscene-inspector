@@ -1,6 +1,7 @@
 import { Object3D, Quaternion, Vector3, type AnimationAction, type AnimationClip } from 'three';
 import type { Transform3D } from '../../godot/math/transform3d';
 import { transformChannels } from './transformChannels';
+import { contributesToPose } from './actionHelpers';
 
 export type DeclaredPose = (target: Object3D, local?: Transform3D, basisKeyed?: boolean) => void;
 
@@ -145,12 +146,7 @@ export function declaredWrites(actions: Actions) {
       const pose = declaredPoses.get(object)!;
       let changed = false;
       for (const source of sources) {
-        const { action } = source;
-        const active =
-          (wrote || source.active) &&
-          action.isScheduled() &&
-          action.enabled &&
-          action.getEffectiveWeight() > 0;
+        const active = (wrote || source.active) && contributesToPose(source.action);
         if (active !== source.active) {
           source.active = active;
           changed = true;

@@ -4,6 +4,7 @@
 import { storedReal as f, storedVector3 } from './real.js';
 import type { Transform2DColumns } from './transform2d.js';
 import {
+  IDENTITY_BASIS,
   basisColumnsAlong,
   basisFromQuaternionScale,
   basisGetRotationQuaternion,
@@ -14,6 +15,7 @@ import {
 } from './basis.js';
 import { basisXform } from './basisFloat.js';
 import { normalizedQuaternion, quaternionSlerp, type Quaternion } from './quaternion.js';
+import { basisSetAxisAngle } from './basisFloat.js';
 import { vector3Lerp, type Vector3 } from './vector.js';
 
 /**
@@ -205,4 +207,11 @@ export function interpolateTransform3D(from: Transform3D, to: Transform3D, weigh
     vector3Lerp(start.scale, end.scale, weight),
     vector3Lerp(from.origin, to.origin, weight)
   );
+}
+
+// transform_3d.cpp:69
+/** @canonical Rotate a Transform3D about a local axis */
+export function rotatedLocal(transform: Transform3D, axis: Vector3, angle: number): Transform3D {
+  const rotation = basisSetAxisAngle([...IDENTITY_BASIS], axis, angle);
+  return transform3DOf(basisMultiply(basisOfTransform3D(transform), rotation), transform.origin);
 }

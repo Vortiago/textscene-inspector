@@ -1,16 +1,15 @@
 ---
 type: ConvertTransformModifier3D
 category: 3D
-status: unimplemented
-fixture: unit-convert-transform-modifier-3d.tscn
-# image: unit-convert-transform-modifier-3d
-visual: false
-renders_as: nothing yet, Godot remaps a reference value onto an apply bone, the previewer does not
+status: limitation
+fixture: unit-convert-transform-modifier-3d-ribbon.tscn
+image: unit-convert-transform-modifier-3d-ribbon
+renders_as: nothing (a transform-only modifier that edits the Skeleton3D pose)
 ---
 
 # ConvertTransformModifier3D
 
-Reads one scalar off a reference bone or node: a position, a roll or a scale. It remaps that value from the reference range onto the apply range, and writes it as another kind of transform on the apply bone. Godot runs it each frame, and the previewer does not yet (ADR-0045). The bones hold their rest pose.
+Maps one component of a reference bone or node to a position, rotation or scale on another bone. The reference range clamps the input and the apply range sets the output. Equal reference bounds give a step. Additive settings use the pose as their base. Relative bone settings use the rest. The ribbon reverses the Z rotation of b2 on b4. The Skeleton3D pass runs active settings in index order, blends each by `amount` and blends the modifier by `influence`.
 
 ## Linting
 
@@ -30,4 +29,9 @@ Strict parsing format-checks these `ConvertTransformModifier3D` properties, plus
 | `valid-converttransformmodifier3d-ranges` (type-family match) | `converttransformmodifier3d-range-outside-mode-hint` | warning |
 <!-- lint:end -->
 
-ConvertTransformModifier3D registers `parseNode3D` directly, so `setting_count` and every `settings/<i>/` leaf is validated but never read into the scene tree. An out-of-range `range_min` is reported as a warning and then dropped rather than substituted.
+The parser reads every setting and preserves values outside the inspector hints.
+
+## Known limitations
+
+- **Not drawn** A ConvertTransformModifier3D under a Skeleton3D inside an instanced GLB changes nothing, where Godot runs it.
+- **Approximated** A reference below an attachment can read its initial seat or authored transform, where Godot reads the seat from the previous update.

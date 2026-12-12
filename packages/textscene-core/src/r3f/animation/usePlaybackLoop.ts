@@ -8,7 +8,7 @@ import { useCallback, useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { AnimationAction, AnimationMixer } from 'three';
 import type { PlayState, ReportOptions } from '../contexts/AnimationTransportContext';
-import { releaseStoppedChannels } from './declaredPose';
+import { releaseStoppedMixerOutputs } from './mixerOutputs';
 import { useWriteMixerPose } from './useWriteMixerPose';
 import { stepPlayback } from './stepPlayback';
 import { isBackward } from '../../scene/playback/playbackTarget.js';
@@ -119,7 +119,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       const prev = prevClipRef.current ? actionsRef.current.get(prevClipRef.current) : null;
       if (prev) {
         prev.stop();
-        releaseStoppedChannels(actionsRef.current);
+        releaseStoppedMixerOutputs(actionsRef.current);
       }
       prevClipRef.current = selectedClip;
     }

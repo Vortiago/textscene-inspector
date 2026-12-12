@@ -82,7 +82,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 
 ## 3D
 
-- [AimModifier3D](../../packages/textscene-core/src/nodes/3d/skeleton/aimmodifier3d/comparison.md): nothing yet, Godot rotates a bone toward its target, the previewer does not
+- [AimModifier3D](../../packages/textscene-core/src/nodes/3d/skeleton/aimmodifier3d/comparison.md): nothing (a transform-only modifier that edits the Skeleton3D pose)
 - [AnimatableBody3D](../../packages/textscene-core/src/nodes/physics/3d/animatablebody3d/comparison.md): nothing (a transform-only group)
 - [AnimatedSprite3D](../../packages/textscene-core/src/nodes/3d/animatedsprite3d/comparison.md): the authored SpriteFrames frame on a textured quad
 - [AnimationPlayer](../../packages/textscene-core/src/nodes/animation/animationplayer/comparison.md): no geometry of its own, a working driver of other nodes' properties
@@ -100,7 +100,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [CollisionPolygon3D](../../packages/textscene-core/src/nodes/physics/3d/collisionpolygon3d/comparison.md): nothing (a transform-only group)
 - [CollisionShape3D](../../packages/textscene-core/src/nodes/physics/3d/collisionshape3d/comparison.md): a toggle-gated collision wireframe
 - [ConeTwistJoint3D](../../packages/textscene-core/src/nodes/physics/3d/conetwistjoint3d/comparison.md): a transform group with a cone for each body for every node
-- [ConvertTransformModifier3D](../../packages/textscene-core/src/nodes/3d/skeleton/converttransformmodifier3d/comparison.md): nothing yet, Godot remaps a reference value onto an apply bone, the previewer does not
+- [ConvertTransformModifier3D](../../packages/textscene-core/src/nodes/3d/skeleton/converttransformmodifier3d/comparison.md): nothing (a transform-only modifier that edits the Skeleton3D pose)
 - [CopyTransformModifier3D](../../packages/textscene-core/src/nodes/3d/skeleton/copytransformmodifier3d/comparison.md): nothing (a transform-only modifier that edits the pose of the Skeleton3D above it)
 - [CPUParticles3D](../../packages/textscene-core/src/nodes/3d/particles/cpuparticles3d/comparison.md): one instance of the mesh per particle, in a frozen pose
 - [CSGBox3D](../../packages/textscene-core/src/nodes/3d/csg/csgbox3d/comparison.md): a solid box mesh

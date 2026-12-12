@@ -347,3 +347,9 @@ export function vector3CubicInterpolateInTime(
     );
   return { x: axis('x'), y: axis('y'), z: axis('z') };
 }
+
+// vector2.cpp:80
+/** @canonical The signed angle between two Vector2 directions */
+export function vector2AngleTo(from: Vector2, to: Vector2): number {
+  return f(Math.atan2(vector2Cross(from, to), vector2Dot(from, to)));
+}

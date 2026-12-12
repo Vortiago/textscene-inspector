@@ -31,6 +31,7 @@ function toCompletionItem(item: EngineCompletionItem): vscode.CompletionItem {
   if (item.detail) completion.detail = item.detail;
   if (item.documentation) completion.documentation = new vscode.MarkdownString(item.documentation);
   if (item.insertText) completion.insertText = item.insertText;
+  if (item.filterText) completion.filterText = item.filterText;
   if (item.deprecated) completion.tags = [vscode.CompletionItemTag.Deprecated];
   if (item.replaces) completion.range = toVscodeRange(item.replaces);
   return completion;

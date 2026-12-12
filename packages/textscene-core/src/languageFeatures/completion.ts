@@ -16,7 +16,7 @@ import { inPathOrder } from '../resources/resPath.js';
 import { declaredResources, openReferenceAt, type ResourceRefKind } from './resourceRefs.js';
 import { seatedNodePaths } from './nodeSeating.js';
 import { SCENE_ROOT_PATH } from '../utils/nodePath.js';
-import { headingAttribute, propertyKeySpan, spanContains } from './ranges.js';
+import { atOrBefore, headingAttribute, propertyKeyRange, spanContains } from './ranges.js';
 import { stringLiteral } from '../godot/string/string.js';
 import type { CompletionItem, Position } from './types.js';
 import { TEXT_RESOURCE_ROOT_PARENT } from '../godot/scene/textResourceTags.js';
@@ -281,10 +281,18 @@ export async function completionsAt(
     return partialKeyItems(section, line, bodyStart, position);
   }
 
-  const isOnFirstLine = location.property.startLine === documentLine;
-  const key = propertyKeySpan(line, isOnFirstLine ? location.property.startColumn : 0);
-  if (isOnFirstLine && key && position.character <= key.span.end) {
-    return replacing(keyItems(location.section), position, key.span.start);
+  const key = propertyKeyRange(location.property);
+  if (atOrBefore(position, key.end)) {
+    // Completion edits in VS Code and LSP are single-line.
+    if (key.start.line !== key.end.line) return [];
+    const items = keyItems(location.section);
+    if (line.slice(key.start.character, key.end.character).includes('"')) {
+      return items.map((item) => {
+        const quotedKey = stringLiteral(item.label);
+        return { ...item, insertText: quotedKey, filterText: quotedKey, replaces: key };
+      });
+    }
+    return replacing(items, position, key.start.character);
   }
   return valueItems(document, location, line.slice(0, position.character), position, context);
 }

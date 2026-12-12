@@ -1,8 +1,3 @@
-/**
- * Captures and restores the local transforms of the objects a driver's clips move, so every driver
- * (AnimationPlayer, GLB per ADR-0014, AnimationTree per ADR-0019) restores the authored pose on stop.
- */
-
 import type { Euler, Object3D, Quaternion, Vector3 } from 'three';
 import { applyDeclaredPose, declaredPoses } from './declaredPose';
 

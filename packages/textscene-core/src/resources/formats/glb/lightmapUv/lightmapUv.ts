@@ -8,7 +8,7 @@ import type * as THREE from 'three';
 import type { GLTF, GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
 import { gltfObjects, isTriangleList, targetCount } from '../../../../godot/import/gltf';
 import { meshSurfaces } from '../godotPrimitives';
-import { markReadsNoLightmap } from '../meshInstances';
+import { gltfNodeOfMesh, markReadsNoLightmap } from '../meshInstances';
 import {
   gltfNodeBasis,
   rowScaledBasis,
@@ -103,24 +103,11 @@ function firstMeshNodes(
   root.traverse((object) => {
     const { meshes } = associations.get(object) ?? {};
     if (meshes === undefined || firstNodes.has(meshes)) return;
-    const node = meshNode(object, associations);
+    const node = gltfNodeOfMesh(object, associations);
     if (node) firstNodes.set(meshes, node);
   });
   for (const [mesh, node] of firstNodes) if (node === root) firstNodes.delete(mesh);
   return firstNodes;
-}
-
-/**
- * The node that holds a mesh object: the object itself, or its parent when the glTF node also
- * holds a camera or a light, which GLTFLoader groups with the mesh.
- */
-function meshNode(
-  object: THREE.Object3D,
-  associations: ReadonlyMap<unknown, GLTFReference>
-): THREE.Object3D | null {
-  if (associations.get(object)?.nodes !== undefined) return object;
-  const parent = object.parent;
-  return parent && associations.get(parent)?.nodes !== undefined ? parent : null;
 }
 
 /**

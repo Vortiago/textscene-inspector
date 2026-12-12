@@ -10,6 +10,7 @@ import {
   SymbolKind,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
+import { completionsAt, createLanguageDocument } from '@textscene/core/languageFeatures';
 import type { CodeAction, DocumentSymbol, Hover, Range } from '@textscene/core/languageFeatures';
 import type { Diagnostic } from '@textscene/core/linter';
 import {
@@ -58,6 +59,20 @@ describe('toLspCompletion', () => {
     });
 
     expect(item.textEdit).toEqual({ range: replaces, newText: 'res://art/a.png' });
+  });
+
+  it('sends both the matching text and the complete quoted replacement to the client', async () => {
+    const quoted = createLanguageDocument('[node name="R" type="Node3D"]\n"visibl"\n= false');
+    const completions = await completionsAt(quoted, { line: 1, character: 7 });
+    const item = toLspCompletion(completions.find((entry) => entry.label === 'visible')!);
+
+    expect(item).toMatchObject({
+      filterText: '"visible"',
+      textEdit: {
+        range: { start: { line: 1, character: 0 }, end: { line: 1, character: 8 } },
+        newText: '"visible"',
+      },
+    });
   });
 
   it('gives an item with no range no text edit', () => {

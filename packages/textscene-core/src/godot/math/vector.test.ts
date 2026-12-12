@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  VECTOR3_ZERO,
   vector2Add,
+  vector2AngleTo,
   vector2Length,
   vector2Max,
   vector2Scaled,
@@ -202,5 +204,26 @@ describe('vector3IsEqualApprox', () => {
 
   it.each(['x', 'y', 'z'])('rejects one separated component on %s', (axis) => {
     expect(vector3IsEqualApprox(point, { ...point, [axis]: 0 })).toBe(false);
+  });
+});
+
+describe('vector2AngleTo', () => {
+  const x = { x: 1, y: 0 };
+  const y = { x: 0, y: 1 };
+
+  it('measures signed angles', () => {
+    expect(vector2AngleTo(x, y)).toBeCloseTo(Math.PI / 2);
+    expect(vector2AngleTo(y, x)).toBeCloseTo(-Math.PI / 2);
+  });
+
+  it('returns zero for a zero projection', () => {
+    expect(vector2AngleTo({ x: 0, y: 0 }, x)).toBe(0);
+  });
+});
+
+describe('VECTOR3_ZERO', () => {
+  it('provides a frozen origin', () => {
+    expect(VECTOR3_ZERO).toEqual({ x: 0, y: 0, z: 0 });
+    expect(Object.isFrozen(VECTOR3_ZERO)).toBe(true);
   });
 });

@@ -61,6 +61,14 @@ Turn on **Display → Gizmos** and select a `PhysicalBone3D` in the scene tree. 
 
 ![Two blue wireframe cones meet at the joint between the orange markers](screenshots/web/physical-bone-after.png)
 
+### Compare skeleton modifiers
+
+These scenes use the same ribbon. In the first, the ribbon follows the original bone pose. In the second, `AimModifier3D` turns the lower part toward a target on the left. In the third, `ConvertTransformModifier3D` reverses an earlier bone’s rotation so the end points down.
+
+| Original pose | Aim at a target | Convert a rotation |
+| --- | --- | --- |
+| ![The ribbon bends to the right](screenshots/web/constraint-ribbon-before.png) | ![The end bends back to the left](screenshots/web/aim-ribbon.png) | ![The end points down](screenshots/web/convert-transform-ribbon.png) |
+
 ## Fix a missing file
 
 A mesh whose texture is missing renders **magenta**. The Resources tab lists each missing `res://` path with ⚠.

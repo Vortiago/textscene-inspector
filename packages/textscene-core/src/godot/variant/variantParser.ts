@@ -182,12 +182,18 @@ export type NumberEntry = readonly [key: number | string, value: number];
 const stringContent = (literal: string): string => literalText(literal.replace(/^@/, ''));
 
 /** @canonical The FLOAT argument a file's Variant passes to a setter (variant.h:380-396). */
-export function fileFloatArgument(raw: string | undefined): number | undefined {
+export function fileFloatArgument(
+  raw: string | undefined,
+  mode: 'strictNumeric' | 'firstVariantFloat32' = 'strictNumeric'
+): number | undefined {
   if (raw === undefined) return undefined;
-  const text = raw.trim();
+  const firstVariant = mode === 'firstVariantFloat32';
+  const text = firstVariant ? raw : raw.trim();
   const parsed = readVariant(text, SECTION_READING);
   if ('error' in parsed) return undefined;
   const { value } = parsed;
+  // `parse_tag_assign_eof` reads the first Variant before the setter casts it to float.
+  if (firstVariant) return Math.fround(toFloat(value, stringToDouble));
   if (value.type === VARIANT_TYPE.INT || value.type === VARIANT_TYPE.FLOAT) {
     if (!TSCN_FLOAT_RE.test(text)) return undefined;
     // Named infinities and NaN reach the setter as their Variant values (variant_parser.cpp:701-706).

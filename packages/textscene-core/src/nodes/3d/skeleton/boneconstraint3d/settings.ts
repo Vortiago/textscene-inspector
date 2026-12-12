@@ -4,10 +4,18 @@
  * `setting_count` has made its slot is refused (`ERR_FAIL_INDEX_V`, `:38`).
  */
 
-import { indexedKeyRegex, firstSegment } from '../../../../godot/classdb/indexedKey.js';
-import { literalText, stringToInt } from '../../../../godot/string/string.js';
-import { parseNodePathLiteral, intOr, realOr } from '../../../../parser/valueParsers.js';
-import { unquoteString } from '../../../../parser/utils.js';
+import { indexedKeyRegex, declaredLeafResolver } from '../../../../godot/classdb/indexedKey.js';
+import { ReferenceType } from '../../../../godot/scene/boneConstraint3d.js';
+import { stringToInt } from '../../../../godot/string/string.js';
+import { storedReal } from '../../../../godot/math/real.js';
+import { fileFloatArgument, fileInt32Argument } from '../../../../godot/variant/variantParser.js';
+import { propertyWrites } from '../../../../parser/overridePropertyWrites.js';
+import { castVariant } from '../../../../godot/variant/variantCast.js';
+import { VARIANT_TYPE } from '../../../../godot/variant/variantType.js';
+import { intOr } from '../../../../parser/valueParsers.js';
+import { readVariant } from '../../../../godot/variant/strToVar.js';
+import { SECTION_READING } from '../../../../godot/variant/tagReader.js';
+import { stringify } from '../../../../godot/variant/variantStringify.js';
 import type { BoneConstraintSetting } from './types.js';
 
 /** Writes `value` to a leaf of `setting`. */
@@ -22,37 +30,43 @@ export function newConstraintSetting(): BoneConstraintSetting {
     amount: 1,
     applyBoneName: '',
     applyBone: -1,
-    referenceType: 0,
+    referenceType: ReferenceType.BONE,
     referenceBoneName: '',
     referenceBone: -1,
     referenceNode: '',
   };
 }
 
-const stringLeaf = (value: string): string => unquoteString(literalText(value));
+function stringLeaf(raw: string): string {
+  const parsed = readVariant(raw, SECTION_READING);
+  return 'error' in parsed ? '' : stringify(parsed.value);
+}
 
 /** The leaves `BoneConstraint3D::_set` has an arm for (`bone_constraint_3d.cpp:39-54`). */
 const BASE_LEAF_SETTERS: Readonly<Record<string, SettingLeafSetter<BoneConstraintSetting>>> = {
-  amount: (setting, value, context) => {
-    setting.amount = realOr(value, setting.amount, context);
+  amount: (setting, value) => {
+    setting.amount = storedReal(fileFloatArgument(value) ?? setting.amount);
   },
   apply_bone_name: (setting, value) => {
     setting.applyBoneName = stringLeaf(value);
   },
-  apply_bone: (setting, value, context) => {
-    setting.applyBone = intOr(value, setting.applyBone, context);
+  apply_bone: (setting, value) => {
+    setting.applyBone = fileInt32Argument(value) ?? setting.applyBone;
   },
-  reference_type: (setting, value, context) => {
-    setting.referenceType = intOr(value, setting.referenceType, context);
+  reference_type: (setting, value) => {
+    setting.referenceType = fileInt32Argument(value) ?? setting.referenceType;
   },
   reference_bone_name: (setting, value) => {
     setting.referenceBoneName = stringLeaf(value);
   },
-  reference_bone: (setting, value, context) => {
-    setting.referenceBone = intOr(value, setting.referenceBone, context);
+  reference_bone: (setting, value) => {
+    setting.referenceBone = fileInt32Argument(value) ?? setting.referenceBone;
   },
   reference_node: (setting, value) => {
-    setting.referenceNode = parseNodePathLiteral(value) ?? '';
+    const parsed = readVariant(value, SECTION_READING);
+    if ('error' in parsed) return;
+    const path = castVariant(parsed.value, VARIANT_TYPE.NODE_PATH);
+    if (path.type === VARIANT_TYPE.NODE_PATH) setting.referenceNode = path.value;
   },
 };
 
@@ -70,7 +84,8 @@ export function readConstraintSettings<Setting extends BoneConstraintSetting>(
     ...(BASE_LEAF_SETTERS as Readonly<Record<string, SettingLeafSetter<Setting>>>),
     ...ownLeaves,
   };
-  for (const [key, value] of Object.entries(properties)) {
+  const resolve = declaredLeafResolver(Object.keys(leafSetters));
+  for (const [key, value] of propertyWrites(properties)) {
     if (key === 'setting_count') {
       resize(settings, intOr(value, settings.length, 'BoneConstraint3D setting_count'), create);
       continue;
@@ -78,8 +93,8 @@ export function readConstraintSettings<Setting extends BoneConstraintSetting>(
     const match = SETTING_KEY.exec(key);
     if (!match) continue;
     const setting = settings[stringToInt(match[1]!)];
-    const leaf = firstSegment(match[2]!);
-    const setter = Object.hasOwn(leafSetters, leaf) ? leafSetters[leaf] : undefined;
+    const leaf = resolve(match[2]!);
+    const setter = leaf !== null ? leafSetters[leaf] : undefined;
     if (setting && setter) setter(setting, value, `BoneConstraint3D ${key}`);
   }
   return settings;

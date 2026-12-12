@@ -29,9 +29,11 @@ export interface CompletionItem {
   readonly detail?: string;
   readonly documentation?: string;
   readonly insertText?: string;
+  /** The text the editor matches against the source up to the cursor. Defaults to `label`. */
+  readonly filterText?: string;
   /** A deprecated property spelling, shown struck through. */
   readonly deprecated?: boolean;
-  /** The typed text the item replaces, up to the cursor. Absent, the host picks the word at the cursor. */
+  /** The source range the item replaces. Absent, the host picks the word at the cursor. */
   readonly replaces?: Range;
 }
 

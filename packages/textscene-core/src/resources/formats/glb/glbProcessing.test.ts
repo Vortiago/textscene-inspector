@@ -16,6 +16,9 @@ import { glbOfChunks, jsonChunk, triangleGlb } from './testing/triangleGlb';
 import { NO_SIDECAR } from './testing/noSidecar';
 import { nodesGlb } from './testing/nodesGlb';
 import { castsFrom } from '../../../r3f/testing/threePasses';
+import { blendShapesGlb } from './testing/blendShapesGlb';
+import { importedBlendShapeIndices } from './meshInstances';
+import { selfContainedGlb } from './gltfResources';
 
 /**
  * Locate a repo-relative asset by walking up from cwd. The cwd differs between a
@@ -81,6 +84,51 @@ describe('createGLBMesh', () => {
     const weights: number[] = [];
     root.traverse((object) => weights.push(...((object as THREE.Mesh).morphTargetInfluences ?? [])));
     expect(weights).toEqual([0]);
+  });
+});
+
+describe('createGLBMesh blend shape defaults', () => {
+  it.each([{ meshWeights: [1] }, { nodeWeights: [0.5] }])('starts at zero with %j', async (options) => {
+    const root = await createGLBMesh(blendShapesGlb(options), NO_SIDECAR);
+    const mesh = root.getObjectByName('Quad') as THREE.Mesh;
+
+    expect(mesh.morphTargetInfluences).toEqual([0]);
+  });
+
+  it('stores the authored name and the missing name’s fallback on the imported mesh', async () => {
+    const root = await createGLBMesh(
+      blendShapesGlb({ targetNames: ['lift', ''], targetCount: 2 }),
+      NO_SIDECAR
+    );
+    const mesh = root.getObjectByName('Quad')!;
+
+    expect(importedBlendShapeIndices(mesh)).toEqual({ lift: 0, morph_1: 1 });
+  });
+
+  it.each(['GLB', 'packed glTF'])('keeps file order in dictionary names from %s', async (format) => {
+    const dictionary = '{"2":true,"1":false}';
+    const marker = 'x'.repeat(dictionary.length - 2);
+    const glb = blendShapesGlb({ targetNames: [marker] });
+    const length = new DataView(glb).getUint32(12, true);
+    const json = new Uint8Array(glb, 20, length);
+    const encoder = new TextEncoder();
+    const text = new TextDecoder().decode(json);
+    const nameMarker = JSON.stringify(marker);
+    json.set(encoder.encode(dictionary), text.indexOf(nameMarker));
+
+    let source = glb;
+    let buffered = glb;
+    if (format === 'packed glTF') {
+      const document = JSON.parse(text);
+      document.buffers[0].uri = 'quad.bin';
+      source = encoder.encode(JSON.stringify(document).replace(nameMarker, dictionary)).buffer;
+      buffered = (await selfContainedGlb(source, async () => glb.slice(20 + length + 8))).glb;
+    }
+    const root = await createGLBMesh(buffered, { ...NO_SIDECAR, source });
+
+    expect(importedBlendShapeIndices(root.getObjectByName('Quad')!)).toEqual({
+      '{ "2"_ true, "1"_ false }': 0,
+    });
   });
 });
 

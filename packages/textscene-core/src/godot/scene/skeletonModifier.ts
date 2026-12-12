@@ -1,5 +1,6 @@
 /** Godot 4.6.3's SkeletonModifier3D facts a scene's properties carry, and the XR modifiers' own. */
 
+import { Vector3Axis } from '../math/vector3Axis.js';
 import { enumNamesByValue, pascalCaseLabel, relabelEnumNames } from '../classdb/enumNames.js';
 import { ReferenceType } from './boneConstraint3d.js';
 import { AxisFlag, TransformFlag } from './copyTransformModifier3d.js';
@@ -18,6 +19,13 @@ export const BoneAxis = {
   PLUS_Z: 4,
   MINUS_Z: 5,
 } as const;
+
+// skeleton_modifier_3d.cpp:244-260
+/** @canonical The unsigned Vector3 axis of a signed bone axis */
+export function axisFromBoneAxis(boneAxis: number): number {
+  if (boneAxis < BoneAxis.PLUS_X || boneAxis > BoneAxis.MINUS_Z) return Vector3Axis.X;
+  return Math.floor(boneAxis / 2);
+}
 
 /** Each bone axis by the integer a `.tscn` stores, as `get_hint_bone_axis()` prints it (`:52`). */
 export const BONE_AXIS_NAMES = relabelEnumNames(enumNamesByValue(BoneAxis), signedAxisLabel);

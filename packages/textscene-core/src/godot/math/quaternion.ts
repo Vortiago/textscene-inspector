@@ -4,7 +4,15 @@
 import { CMP_EPSILON, isUnitWithinEpsilon } from './math.js';
 import { storedReal as f } from './real.js';
 import { acosf, cosf, sinf } from './realMath.js';
-import type { Vector3 } from './vector.js';
+import {
+  normalizedVector3,
+  vector3Cross,
+  vector3Dot,
+  vector3Add,
+  vector3Scaled,
+  vector3CrossInto,
+  type Vector3,
+} from './vector.js';
 
 export interface Quaternion {
   x: number;
@@ -52,16 +60,16 @@ export function quaternionInverse({ x, y, z, w }: Quaternion): Quaternion {
   return { x: f(-x), y: f(-y), z: f(-z), w };
 }
 
-/** `Quaternion::normalized` (quaternion.cpp:69): each component times `1 / length`, as `operator/` does. */
-export function normalizedQuaternion(q: Quaternion): Quaternion {
-  const { x, y, z, w } = q;
-  const inverseLength = f(1 / f(Math.sqrt(quaternionDot(q, q))));
-  return {
-    x: f(x * inverseLength),
-    y: f(y * inverseLength),
-    z: f(z * inverseLength),
-    w: f(w * inverseLength),
-  };
+// quaternion.cpp:61-70, quaternion.h:173-178
+/** @canonical The float32 length of a Quaternion */
+export function quaternionLength(q: Quaternion): number {
+  return f(Math.sqrt(quaternionDot(q, q)));
+}
+
+// quaternion.cpp:65-71, quaternion.h:202-204
+export function normalizedQuaternion(q: Quaternion, length = quaternionLength(q)): Quaternion {
+  const inverse = f(1 / length);
+  return { ...vector3Scaled(q, inverse), w: f(q.w * inverse) };
 }
 
 /** `Quaternion::is_normalized` (quaternion.cpp:73): the squared length within float `UNIT_EPSILON` of 1. */
@@ -96,4 +104,33 @@ export function quaternionSlerp(from: Quaternion, to: Quaternion, weight: number
 /** `Quaternion::dot` (`quaternion.h`). */
 export function quaternionDot(a: Quaternion, b: Quaternion): number {
   return f(f(f(f(a.x * b.x) + f(a.y * b.y)) + f(a.z * b.z)) + f(a.w * b.w));
+}
+
+// quaternion.h:138-166
+/** @canonical The shortest rotation between two vectors as a Quaternion */
+export function shortestArc(from: Vector3, to: Vector3): Quaternion {
+  const a = normalizedVector3(from.x, from.y, from.z);
+  const b = normalizedVector3(to.x, to.y, to.z);
+  const dot = vector3Dot(a, b);
+  if (Math.abs(dot) > f(0.99999975)) {
+    if (dot >= 0) return QUATERNION_IDENTITY;
+    // vector3.h:375-382
+    const ax = Math.abs(a[0]);
+    const [x, y, z] = normalizedVector3(
+      ...vector3Cross(a, ax <= Math.abs(a[1]) && ax <= Math.abs(a[2]) ? [1, 0, 0] : [0, 1, 0])
+    );
+    return normalizedQuaternion({ x, y, z, w: 0 });
+  }
+  const [x, y, z] = vector3Cross(a, b);
+  const s = f(Math.sqrt(f(1 + dot) * 2));
+  return normalizedQuaternion({ ...vector3Scaled({ x, y, z }, f(1 / s)), w: f(s / 2) });
+}
+
+// quaternion.h:92-102
+/** @canonical Rotate a Vector3 by the inverse of a unit Quaternion */
+export function quaternionXformInverse(rotation: Quaternion, point: Vector3): Vector3 {
+  const inverse = quaternionInverse(rotation);
+  const uv = vector3CrossInto({ x: 0, y: 0, z: 0 }, inverse, point);
+  const uuv = vector3CrossInto({ x: 0, y: 0, z: 0 }, inverse, uv);
+  return vector3Add(point, vector3Scaled(vector3Add(vector3Scaled(uv, inverse.w), uuv), 2));
 }

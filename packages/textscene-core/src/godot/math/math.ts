@@ -451,3 +451,9 @@ export function fposmodp(x: number, y: number): number {
 export function acosClamped(cosine: number): number {
   return cosine < -1 ? Math.PI : cosine > 1 ? 0 : Math.acos(cosine);
 }
+
+// math_funcs.h:498
+/** @canonical The interpolation weight of a value in a range */
+export function inverseLerp(from: number, to: number, value: number): number {
+  return (value - from) / (to - from);
+}

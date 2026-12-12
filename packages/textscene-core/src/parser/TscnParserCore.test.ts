@@ -29,6 +29,124 @@ describe('TscnParserCore', () => {
     expect(scene.nodes[0]?.rawProperties).toEqual({ 'metadata/a': '"x=y"', visible: 'false' });
   });
 
+  it('consumes a quoted token as the awaited value before reading another assignment', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+metadata/label =
+"caption" "metadata/second" = 2
+metadata/last = false`;
+    const { scene } = parser.parse(content, simpleCreator);
+    expect(scene.nodes[0]?.rawProperties).toEqual({
+      'metadata/label': '"caption"',
+      'metadata/second': '2',
+      'metadata/last': 'false',
+    });
+    expect(scene.headingStop).toBeUndefined();
+  });
+
+  it('reports a refused value after an awaited quoted token', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+metadata/label =
+"caption" = MissingValue()`;
+    const { scene } = parser.parse(content, simpleCreator);
+    expect(scene.headingStop).toMatchObject({ line: 4 });
+    expect(scene.nodes[0]?.rawProperties).toEqual({ 'metadata/label': '"caption"' });
+  });
+
+  it('keeps later properties and headings in the lenient preview after an empty assignment', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+metadata/label =
+"caption" = 32
+metadata/last = false
+[node name="Child" type="Node" parent="."]
+metadata/child = true`;
+    const { scene } = parser.parse(content, simpleCreator);
+    expect(scene.nodes[0]?.rawProperties).toEqual({
+      'metadata/label': '"caption"',
+      'metadata/last': 'false',
+    });
+    expect(scene.nodes[0]?.children[0]?.rawProperties).toEqual({ 'metadata/child': 'true' });
+    expect(scene.headingStop).toBeUndefined();
+  });
+
+  it('still checks the file body between an empty assignment and the next declared heading', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+"" = 32
+metadata/after = }
+[node name="Child" type="Node" parent="."]`;
+    const onError = vi.fn();
+    const { scene } = parser.parse(content, simpleCreator, { onError });
+    expect(scene.headingStop).toMatchObject({ line: 4 });
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ line: 4, code: 'INVALID_PROPERTY_FORMAT' })
+    );
+    expect(scene.nodes[0]?.children[0]?.name).toBe('Child');
+  });
+
+  it('reports the actual token line of a refusal in a multiline empty assignment', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+"" = [1,
+MissingValue()]`;
+    const onError = vi.fn();
+    const { scene } = parser.parse(content, simpleCreator, { onError });
+    expect(scene.headingStop).toMatchObject({ line: 4 });
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ line: 4, column: 1 }));
+  });
+
+  it('records a resource read before a later refusal in an empty assignment', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+"" = [ExtResource("missing"),
+MissingValue()]`;
+    const { scene } = parser.parse(content, simpleCreator);
+    expect(scene.fileValues?.[0]?.text).toContain('ExtResource("missing")');
+    expect(scene.headingStop).toMatchObject({ line: 4 });
+  });
+
+  it('resumes at a heading after an empty quoted key', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+"" [node name="Child" type="Node" parent="."]
+metadata/last = false`;
+    const onError = vi.fn();
+    const { scene } = parser.parse(content, simpleCreator, { onError });
+    expect(scene.nodes[0]?.rawProperties).toEqual({});
+    expect(scene.nodes[0]?.children[0]?.rawProperties).toEqual({ 'metadata/last': 'false' });
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('reads suffixes after quoted keys and comments before their delimiter', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+prefix"metadata/base"suffix = 11
+"metadata/quoted" ; ignore the rest of this line
+= 17`;
+    const onError = vi.fn();
+    const { scene } = parser.parse(content, simpleCreator, { onError });
+    expect(scene.nodes[0]?.rawProperties).toEqual({ 'metadata/basesuffix': '11', 'metadata/quoted': '17' });
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('refuses an invalid escape in a quoted key and recovers the next heading', () => {
+    const content = `[gd_scene format=3]
+[node name="Root" type="Node"]
+"metadata/multi
+key\\u12XX" = true
+[node name="Child" type="Node" parent="."]`;
+    const onError = vi.fn();
+    const { scene } = parser.parse(content, simpleCreator, { onError });
+    expect(scene.headingStop).toMatchObject({ line: 4, error: 'Malformed hex constant in string' });
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ line: 4, code: 'INVALID_PROPERTY_FORMAT' })
+    );
+    expect(scene.nodes[0]?.rawProperties).toEqual({});
+    expect(scene.nodes[0]?.children[0]?.name).toBe('Child');
+  });
+
   it('keeps an empty value empty before a heading after a control code Godot skips', () => {
     const content = '[node name="Root" type="Node2D"]\nkey =\n\x01[node name="B" type="Node" parent="."]\n';
     const { scene } = parser.parse(content, simpleCreator);
@@ -455,6 +573,26 @@ animations = [{
       expect(onError).not.toHaveBeenCalled();
     });
 
+    it('reports the value of a multiline key and reads the heading after it', () => {
+      const content =
+        '[gd_scene format=3]\n[node name="Root" type="Node"]\n"metadata/up\ndown" = 2 [node name="Child" type="Node" parent="."]';
+      const onProperty = vi.fn<NonNullable<ParseObserver['onProperty']>>();
+      const { scene } = parser.parse(content, simpleCreator, { onProperty });
+
+      expect(onProperty).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          key: 'metadata/up\ndown',
+          value: '2',
+          line: 3,
+          column: 0,
+          keyEnd: { line: 4, column: 5 },
+          valueStart: { line: 4, column: 8 },
+          endLine: 4,
+        })
+      );
+      expect(scene.nodes[0]?.children[0]?.name).toBe('Child');
+    });
+
     it('fires onProperty with starting line, ownerType, and isMultiline per section', () => {
       const content = `[gd_scene format=3]
 
@@ -479,6 +617,7 @@ visible = true
         value: 'Vector3(1, 2, 3)',
         line: 4,
         column: 0,
+        keyEnd: { line: 4, column: 4 },
         valueStart: { line: 4, column: 7 },
         endLine: 4,
         isMultiline: false,
@@ -492,6 +631,7 @@ visible = true
         value: '"first\nsecond"',
         line: 7,
         column: 0,
+        keyEnd: { line: 7, column: 4 },
         valueStart: { line: 7, column: 7 },
         endLine: 8,
         isMultiline: true,
@@ -505,6 +645,7 @@ visible = true
         value: 'true',
         line: 9,
         column: 0,
+        keyEnd: { line: 9, column: 7 },
         valueStart: { line: 9, column: 10 },
         endLine: 9,
         isMultiline: false,
@@ -561,6 +702,7 @@ visible = true
         value: 'true',
         line: 4,
         column: 0,
+        keyEnd: { line: 4, column: 7 },
         valueStart: { line: 4, column: 10 },
         endLine: 4,
         isMultiline: false,
@@ -598,6 +740,7 @@ background_mode = 1
         value: '2',
         line: 4,
         column: 0,
+        keyEnd: { line: 4, column: 13 },
         valueStart: { line: 4, column: 16 },
         endLine: 4,
         isMultiline: false,
@@ -610,6 +753,7 @@ background_mode = 1
         value: '1',
         line: 7,
         column: 0,
+        keyEnd: { line: 7, column: 15 },
         valueStart: { line: 7, column: 18 },
         endLine: 7,
         isMultiline: false,
@@ -650,6 +794,7 @@ background_mode = 1
         value: '1',
         line: 4,
         column: 0,
+        keyEnd: { line: 4, column: 15 },
         valueStart: { line: 4, column: 18 },
         endLine: 4,
         isMultiline: false,
@@ -672,6 +817,7 @@ background_mode = 1
         value: '1',
         line: 2,
         column: 0,
+        keyEnd: { line: 2, column: 15 },
         valueStart: { line: 2, column: 18 },
         endLine: 2,
         isMultiline: false,
@@ -696,6 +842,7 @@ frames = SubResource("sf")
         value: 'SubResource("sf")',
         line: 4,
         column: 0,
+        keyEnd: { line: 4, column: 6 },
         valueStart: { line: 4, column: 9 },
         endLine: 4,
         isMultiline: false,

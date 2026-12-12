@@ -1,5 +1,6 @@
 import { stringArrayBodies } from '../godot/variant/variantParser';
 import { decodeStringBody } from '../godot/variant/stringBody.js';
+import { readQuotedAssignment } from '../godot/variant/quotedAssignment.js';
 import { isTokenGap } from '../godot/variant/tokenGap.js';
 
 /** Zero-based character offsets on one line, `end` exclusive. */
@@ -82,14 +83,14 @@ export function isLenientBlank(line: string): boolean {
 }
 
 /**
- * The length of the white space `str` starts with, Godot's or JavaScript's.
+ * The length of the white space at `from`, as the lenient parser reads it.
  *
  * @canonical Where the lenient reading starts a line
  */
-export function leadingSpace(str: string): number {
-  let at = 0;
+export function leadingSpace(str: string, from = 0): number {
+  let at = from;
   while (at < str.length && isSpaceCode(str.charCodeAt(at))) at++;
-  return at;
+  return at - from;
 }
 
 /**
@@ -337,22 +338,54 @@ export function parseHeading(line: string): SpannedHeading | null {
   return { type, attributes, valueSpans, unclosed };
 }
 
-export function parseProperty(line: string): { key: string; value: string } | null {
-  const trimmed = trimSpace(line);
-
-  if (!trimmed || trimmed.startsWith(';')) {
-    return null;
+/** A body assignment read from `line`, with file offsets. A quoted name may span several lines. */
+export function parseProperty(
+  line: string,
+  source = line,
+  start = 0,
+  godotLine = 1
+):
+  | { key: string; keyEnd: number; value: string; afterEquals: number; valueStart: number; godotLine: number }
+  | { headingAt: number; godotLine: number }
+  | { error: string; offset: number; godotLine: number }
+  | { stoppedAt: number }
+  | null {
+  const assignment = line.indexOf('=');
+  const keyLimit = assignment === -1 ? line.length : assignment;
+  let quote = 0;
+  while (quote < keyLimit && line[quote] !== '"') quote++;
+  let key: string;
+  let keyEnd: number;
+  let valueLine = line;
+  let valueLineStart = start;
+  let afterEquals = assignment + 1;
+  if (quote < keyLimit) {
+    const name = readQuotedAssignment(source, start + quote, godotLine);
+    if (!('afterEquals' in name)) return name;
+    // The delimiter occurs outside the name's quotes, so its value starts a fresh comment scan.
+    const newline = source.indexOf('\n', name.afterEquals);
+    const end = newline === -1 ? source.length : source[newline - 1] === '\r' ? newline - 1 : newline;
+    valueLine = stripLineComment(source.slice(name.afterEquals, end));
+    valueLineStart = name.afterEquals;
+    afterEquals = 0;
+    ({ key, keyEnd, godotLine } = name);
+  } else {
+    if (assignment === -1) return null;
+    const indent = leadingSpace(line);
+    key = trimEndSpace(line.slice(indent, assignment));
+    if (key.startsWith(';')) return null;
+    keyEnd = start + indent + key.length;
   }
 
-  const equalsIndex = trimmed.indexOf('=');
-  if (equalsIndex === -1) {
-    return null;
-  }
-
-  const key = trimSpace(trimmed.slice(0, equalsIndex));
-  const value = trimSpace(trimmed.slice(equalsIndex + 1));
-
-  return { key, value };
+  const valueStart = afterEquals + leadingSpace(valueLine, afterEquals);
+  return {
+    key,
+    keyEnd,
+    value: trimEndSpace(valueLine.slice(valueStart)),
+    afterEquals: valueLineStart + afterEquals,
+    valueStart: valueLineStart + valueStart,
+    godotLine,
+  };
 }
 
 export function isHeading(line: string): boolean {

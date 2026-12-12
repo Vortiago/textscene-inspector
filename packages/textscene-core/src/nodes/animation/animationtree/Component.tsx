@@ -17,7 +17,7 @@ import {
   type PlayState,
 } from '../../../r3f/contexts/AnimationTransportContext';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
-import { releaseStoppedChannels } from '../../../r3f/animation/declaredPose';
+import { releaseStoppedMixerOutputs } from '../../../r3f/animation/mixerOutputs';
 import { useWriteMixerPose } from '../../../r3f/animation/useWriteMixerPose';
 import { useAnimationDriver, type BoundClips } from '../../../r3f/contexts/AnimationDriverContext';
 import { useRebindKey } from '../../../r3f/animation/useRebindKey';
@@ -116,7 +116,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     snapshotRef.current = snapshotPose(targets);
     return () => {
       mixer.stopAllAction();
-      releaseStoppedChannels(actions);
+      releaseStoppedMixerOutputs(actions);
       restoreSnapshot(snapshotRef.current);
       mixerRef.current = null;
       actionsRef.current = new Map();
