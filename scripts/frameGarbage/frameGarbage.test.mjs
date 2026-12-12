@@ -123,6 +123,30 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(['temporaryArray']);
   });
 
+  it('requires a destination for toArray inside a draw', () => {
+    expect(reportedOn(PER_FRAME, 'function draw(v, target) { v.toArray(); v.toArray(target, 2); }')).toEqual([
+      'missingTarget',
+    ]);
+  });
+
+  it('reports a new list from a collection or its keys', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(obj, list) { Array.from(list); Array.of(1); Object.entries(obj); Object.keys(obj); Object.values(obj); }'
+      )
+    ).toEqual(Array(5).fill('arrayCopy'));
+  });
+
+  it('leaves unrelated and local factories alone', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(Array, Object, data) { Array.from(data); Object.keys(data); data.values(); data.from(4); }'
+      )
+    ).toEqual([]);
+  });
+
   it.each(['toSorted', 'toReversed', 'toSpliced'])('refuses the array copy from %s', (method) => {
     expect(reportedOn(PER_FRAME, `function draw(a) { return a.${method}(); }`)).toEqual(['arrayCopy']);
   });

@@ -14,6 +14,7 @@ The previewer draws a frame many times a second. Every object a frame allocates 
 - In those functions the rule reports `for...of`, array destructuring, a nested function, a `bind`, a spread, `new Map`, `new Set`, `new Array`, an array copy (`slice`, `concat`, `flat`, `flatMap`, `map`, `filter`, `toSorted`, `toReversed`, `toSpliced`) and a `length` write. A list shrinks with `truncate`, which pops.
 - The rule also reports constructing a three.js `Box2`, `Box3`, `Sphere` or `Frustum`, passing a temporary array literal to `set`, and using a parameter or object literal as the prototype in `Object.create`. Reset an owned bounding volume, write words into the destination and read scene values directly or through a fixed set of fields.
 - `frameReach.test.mjs` follows imports: a function that per-frame code imports and calls carries `@perFrame`, or `@notPerFrame` with the reason it runs only on a cache miss, a compile or a load.
+- `toArray()` without a destination, `Array.from`, `Array.of`, `Object.keys`, `Object.values` and `Object.entries` also build arrays. Pass a kept destination to `toArray`. When checking a record for an own key, use `for...in` with `Object.hasOwn` and stop at the first match.
 - `@notPerFrame` stops the reach. The rule reports one that has no reason, and a function that carries both tags.
 
 ## Consequences

@@ -161,6 +161,15 @@ function createsBounds(callee, sourceCode) {
 
 const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
 
+function makesList(callee, name, sourceCode) {
+  if (callee.object.type !== 'Identifier' || callee.computed) return false;
+  const owner = callee.object.name;
+  const isFactory =
+    (owner === 'Object' && (name === 'keys' || name === 'entries' || name === 'values')) ||
+    (owner === 'Array' && (name === 'from' || name === 'of'));
+  return isFactory && !findVariable(sourceCode, callee.object)?.defs.length;
+}
+
 function usesDrawPrototype(node, sourceCode) {
   const receiver = node.callee.object;
   if (receiver.type !== 'Identifier' || receiver.name !== 'Object') return false;
@@ -203,6 +212,8 @@ const GARBAGE_SYNTAX = {
   CallExpression: (node, sourceCode) => {
     if (node.callee.type !== 'MemberExpression') return null;
     const name = nameOf(node.callee);
+    if (name === 'toArray' && !node.callee.computed && node.arguments.length === 0) return 'missingTarget';
+    if (makesList(node.callee, name, sourceCode)) return 'arrayCopy';
     if (name === 'create' && usesDrawPrototype(node, sourceCode)) return 'newPrototype';
     if (name === 'set' && node.arguments[0]?.type === 'ArrayExpression') return 'temporaryArray';
     return CALL_GARBAGE[name];
@@ -256,6 +267,8 @@ const noGarbage = {
       bind: 'bind builds a function each frame. Bind once where the owner is made, or pass the receiver as an argument.',
       temporaryArray:
         'Passing an array literal to set allocates a temporary each time. Write into the destination by index or use toArray(target, offset).',
+      missingTarget:
+        'Calling toArray() without a target can allocate a new array per draw. Pass the target and offset or write the fields directly.',
       arrayCopy: 'This call returns a new array each frame. Loop by index and write into a kept array.',
       lengthWrite:
         'A length write frees the backing store when far under capacity, so the next frame allocates it again. Shrink with truncate (@textscene/utils/truncate).',
