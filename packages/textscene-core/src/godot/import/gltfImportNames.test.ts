@@ -9,7 +9,7 @@ function names(json: unknown, options: GltfNamingOptions = CURRENT): string[] {
 }
 
 function isBones(json: unknown, options: GltfNamingOptions = CURRENT): boolean[] {
-  return gltfImportNames(json, options).nodes.map(({ isBone }) => isBone);
+  return gltfImportNames(json, options).nodes.map(({ bone }) => bone !== undefined);
 }
 
 describe('gltfImportNames: named nodes', () => {

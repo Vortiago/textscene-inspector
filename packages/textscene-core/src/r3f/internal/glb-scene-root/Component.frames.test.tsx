@@ -69,6 +69,15 @@ function markerMesh(renderer: Awaited<ReturnType<typeof renderRig>>): THREE.Obje
 }
 
 describe('GLBSceneRoot — a node added below a Skeleton3D', () => {
+  it('carries a node on Hip when the instance poses Hip', async () => {
+    const renderer = await renderRig([
+      marker('Armature/Skeleton3D/Hip'),
+      skeletonOverride({ 'bones/0/position': 'Vector3(0.5, 1, 0)' }),
+    ]);
+
+    expect(markerMesh(renderer).getWorldPosition(new THREE.Vector3()).toArray()).toEqual([0.5, 1, 0]);
+  });
+
   it('moves with the transform the instancing scene gives the Skeleton3D', async () => {
     const renderer = await renderRig([
       marker('Armature/Skeleton3D'),

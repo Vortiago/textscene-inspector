@@ -49,6 +49,7 @@ function segmentsForSiblings(children: readonly THREE.Object3D[]): string[] {
 
 /** A GLB object with its relPath. */
 export interface GlbObjectEntry {
+  root: THREE.Object3D;
   /** Relative to the GLB root, unique and stable across structurally equal clones. */
   relPath: string;
   object: THREE.Object3D;
@@ -84,7 +85,7 @@ export const flattenGlbObjects = perObject((root: THREE.Object3D): readonly GlbO
   const out: GlbObjectEntry[] = [];
   const walk = (object: THREE.Object3D, parentPath: string, name: string): void => {
     const relPath = joinPath(parentPath, name);
-    out.push(Object.freeze({ relPath, object, index: out.length }));
+    out.push(Object.freeze({ root, relPath, object, index: out.length }));
     walkChildren(object, relPath);
   };
   const walkChildren = (parent: THREE.Object3D, parentPath: string): void => {

@@ -264,14 +264,19 @@ export class BonePoses {
   private retained?: Map<number, Transform3D>;
 
   constructor(
-    bones: readonly Bone[],
+    private readonly fileBones: readonly Bone[],
     private readonly showRestOnly: boolean,
-    readonly rig = new SkeletonRig(bones),
+    private builtRig?: SkeletonRig,
     private readonly loadedGlobals?: ReadonlyMap<number, Transform3D>
   ) {
     // A copy of the list only: `write` replaces a bone and never changes one.
-    this.bones = [...bones];
+    this.bones = [...fileBones];
     this.retainGlobals(loadedGlobals);
+  }
+
+  // A GLB that reads only local poses needs no skin or global rests.
+  get rig(): SkeletonRig {
+    return (this.builtRig ??= new SkeletonRig(this.fileBones));
   }
 
   copy(): BonePoses {
@@ -328,6 +333,13 @@ export class BonePoses {
   pose(index: number): Transform3D {
     const bone = this.bones[index];
     return bone ? poseOf(bone) : identityTransform3D();
+  }
+
+  // skeleton_3d.cpp:551
+  localPose(index: number): Transform3D {
+    const bone = this.bones[index];
+    if (!bone) return identityTransform3D();
+    return bone.enabled && !this.showRestOnly ? poseOf(bone) : bone.rest;
   }
 
   /** `Skeleton3D::get_bone_global_pose`: the parents' poses under this one, rests where a bone is not posed. */
@@ -455,10 +467,8 @@ export class BonePoses {
     for (const index of this.rig.order) {
       const bone = this.bones[index]!;
       const parent = parentOf(bone, this.bones.length);
-      const isPosed = bone.enabled && !this.showRestOnly;
       poses[index] =
-        this.retained?.get(index) ??
-        standOn(parent < 0 ? null : poses[parent]!, isPosed ? poseOf(bone) : bone.rest);
+        this.retained?.get(index) ?? standOn(parent < 0 ? null : poses[parent]!, this.localPose(index));
     }
     this.cache = poses;
     return poses;

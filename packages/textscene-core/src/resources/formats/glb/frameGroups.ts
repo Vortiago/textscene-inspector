@@ -6,13 +6,7 @@
  */
 
 import * as THREE from 'three';
-import {
-  godotFrames,
-  godotSkeletonOfBone,
-  isUnderGodotSkeleton,
-  markFrameGroup,
-  type GodotFrame,
-} from './godotNodes';
+import { godotFrames, godotJoint, isUnderGodotSkeleton, markFrameGroup, type GodotFrame } from './godotNodes';
 
 /** Call once on a loaded glTF, after `tagGodotNodes`. */
 export function groupFrames(root: THREE.Object3D): void {
@@ -32,7 +26,7 @@ export function groupFrames(root: THREE.Object3D): void {
  * mesh, which Godot moves to the Skeleton3D.
  */
 function belongsTo(child: THREE.Object3D, { path, kind }: GodotFrame): boolean {
-  const skeleton = godotSkeletonOfBone(child);
+  const skeleton = godotJoint(child)?.skeleton;
   return kind === 'skeleton' ? skeleton === path : skeleton === undefined && !isUnderGodotSkeleton(child);
 }
 

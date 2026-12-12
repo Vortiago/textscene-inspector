@@ -12,6 +12,14 @@ function named(...names: string[]): Record<string, string> {
 }
 
 describe('readBones', () => {
+  it('applies writes to one instance without changing the imported bones', () => {
+    const held = readBones(named('Hip'));
+    const bones = readBones({ 'bones/0/position': 'Vector3(0.5, 1, 0)' }, held);
+
+    expect(bones[0]!.position.x).toBe(0.5);
+    expect(held[0]!.position.x).toBe(0);
+  });
+
   it('adds a bone for each name written at the next index, in the order the keys come', () => {
     const bones = readBones(named('hip', 'knee', 'foot'));
 

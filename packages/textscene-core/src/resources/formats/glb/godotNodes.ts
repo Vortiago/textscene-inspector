@@ -10,7 +10,23 @@ import type { GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
 import type { GltfImportNames } from '../../../godot/import/gltfImportNames';
 import type { GltfSceneNode } from '../../../godot/import/gltfImportScene';
 import { parentPathOf } from '../../../utils/nodePath';
+import type { Bone } from '../../../nodes/3d/skeleton3d/skeletonPose';
+import { gltfBoneTable } from './gltfBoneTable';
 import { isMeshInstance } from './meshInstances';
+
+type BoneTables = ReadonlyMap<string, readonly Bone[]>;
+
+// eslint-disable-next-line no-restricted-syntax -- cloneWithMaterials shares the import tables across roots
+const tables = new WeakMap<THREE.Object3D, BoneTables>();
+
+export function shareBoneTables(source: THREE.Object3D, clone: THREE.Object3D): void {
+  const imported = tables.get(source);
+  if (imported) tables.set(clone, imported);
+}
+
+export function importedBoneTables(root: THREE.Object3D): BoneTables | undefined {
+  return tables.get(root);
+}
 
 const TAG_KEY = 'textsceneGodot';
 
@@ -27,8 +43,7 @@ interface GodotTag {
   name?: string;
   paths?: string[];
   frames?: GodotFrame[];
-  /** The path of the Skeleton3D the object is a bone of. */
-  skeleton?: string;
+  joint?: { skeleton: string; index: number };
   /** The path of the Skeleton3D or BoneAttachment3D the object holds the children of. */
   frameGroup?: string;
   /** The `Matrix4` elements of the object's glTF transform, where Godot makes the node a bone. */
@@ -78,11 +93,15 @@ export function tagGodotNodes(
     if (godotNode.kind === 'skeleton') return object?.parent ?? undefined;
     if (godotNode.kind === 'animationPlayer' || !object) return undefined;
     // A joint with a mesh holds it in a child object, which is the node Godot puts in the bone's BoneAttachment3D.
-    return godotNode.kind === 'node' && nodes[godotNode.gltfNode]?.isBone
+    return godotNode.kind === 'node' && nodes[godotNode.gltfNode]?.bone
       ? (boneContent(object, associations) ?? object)
       : object;
   };
-  const skeletonPaths = new Set(scene.filter((node) => node.kind === 'skeleton').map((node) => node.path));
+  const skeletons = new Map<string, readonly Bone[]>();
+  for (const { path, bones } of scene) {
+    if (bones) skeletons.set(path, gltfBoneTable(nodes, bones));
+  }
+  if (skeletons.size) tables.set(root, skeletons);
   for (const godotNode of scene) {
     const object = objectOf(godotNode);
     const tag = object && tagOf(object);
@@ -90,14 +109,14 @@ export function tagGodotNodes(
     if (godotNode.kind === 'node') (tag.paths ??= []).push(godotNode.path);
     else if (godotNode.kind !== 'animationPlayer') {
       (tag.frames ??= []).push({ path: godotNode.path, kind: godotNode.kind });
+      if (godotNode.bones) tagBones(godotNode.bones, godotNode.path, objectsByNode);
     }
-    if (godotNode.kind === 'skeleton') tagBones(godotNode.bones ?? [], godotNode.path, objectsByNode);
-    if (object instanceof THREE.SkinnedMesh && skeletonPaths.has(parentPathOf(godotNode.path) ?? '')) {
+    if (object instanceof THREE.SkinnedMesh && skeletons.has(parentPathOf(godotNode.path) ?? '')) {
       tag.underSkeleton = true;
     }
     if (
       godotNode.kind === 'node' &&
-      nodes[godotNode.gltfNode]?.isBone &&
+      nodes[godotNode.gltfNode]?.bone &&
       objectsByNode.get(godotNode.gltfNode) === object
     ) {
       tag.rest = localMatrix(object).elements;
@@ -110,10 +129,10 @@ function tagBones(
   skeletonPath: string,
   objectsByNode: ReadonlyMap<number, THREE.Object3D>
 ): void {
-  for (const bone of bones) {
+  for (const [index, bone] of bones.entries()) {
     const object = objectsByNode.get(bone);
     const tag = object && tagOf(object);
-    if (tag) tag.skeleton = skeletonPath;
+    if (tag) tag.joint = { skeleton: skeletonPath, index };
   }
 }
 
@@ -137,7 +156,7 @@ function boneContentName(
   nodes: GltfImportNames['nodes']
 ): string | undefined {
   const bone = nodes[associations.get(object.parent)?.nodes ?? -1];
-  return bone?.isBone && isBoneContent(object) ? bone.name : undefined;
+  return bone?.bone && isBoneContent(object) ? bone.name : undefined;
 }
 
 /**
@@ -168,9 +187,8 @@ export function godotFrames(object: THREE.Object3D): readonly GodotFrame[] {
   return tagOf(object)?.frames ?? NO_FRAMES;
 }
 
-/** The path of the Skeleton3D that `object` is a bone of, or undefined for any other object. */
-export function godotSkeletonOfBone(object: THREE.Object3D): string | undefined {
-  return tagOf(object)?.skeleton;
+export function godotJoint(object: THREE.Object3D): GodotTag['joint'] {
+  return tagOf(object)?.joint;
 }
 
 /** Makes `group` the object of the Skeleton3D or BoneAttachment3D at `framePath`, which holds its children. */
@@ -183,15 +201,19 @@ export function frameGroupPath(object: THREE.Object3D): string | undefined {
   return tagOf(object)?.frameGroup;
 }
 
-/**
- * The rest pose of the bone Godot makes of the node `object` is, as the glTF transform `object`
- * carried when it loaded. Godot gives such a node an identity transform below the BoneAttachment3D
- * (`gltf_document.cpp:4646-4648` sets the transform of a non-joint only), so a transform written to
- * the node composes onto this pose. Undefined for a node that keeps its own transform.
- */
-export function godotBoneRest(object: THREE.Object3D): THREE.Matrix4 | undefined {
+// eslint-disable-next-line no-restricted-syntax -- the pose writer sets and clears each clone's content base
+const posedBase = new WeakMap<THREE.Object3D, THREE.Matrix4>();
+
+// gltf_document.cpp:4646-4648
+export function godotBoneContentBase(object: THREE.Object3D): THREE.Matrix4 | undefined {
   const rest = tagOf(object)?.rest;
-  return rest && new THREE.Matrix4().fromArray(rest);
+  return rest && (posedBase.get(object) ?? new THREE.Matrix4().fromArray(rest));
+}
+
+export function setBoneContentBase(object: THREE.Object3D, pose?: THREE.Matrix4): void {
+  if (!tagOf(object)?.rest) return;
+  if (pose) posedBase.set(object, pose.clone());
+  else posedBase.delete(object);
 }
 
 /** Whether `object` is a skinned mesh that Godot moves below its Skeleton3D. */

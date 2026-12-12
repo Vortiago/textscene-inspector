@@ -20,17 +20,21 @@ the importer's source (`gltf_document.cpp`). A loaded GLB carries those paths on
 every consumer finds an object by the whole path. A path that names no node logs one warning and
 binds nothing.
 
-- `gltfImportScene.godot.json` holds the paths of a headless Godot import, and a test compares the
-  model with it for every file, naming version and bone mode. `measure.mjs` writes it again.
+- `gltfImportScene.godot.json` records the paths and bone lists from headless Godot imports.
+  A test compares the model with those records for every file, naming version and bone mode.
+  `measure.mjs` regenerates the records.
 - A Skeleton3D and a BoneAttachment3D are frame groups (`frameGroups.ts`), so a write to either node
   has an object to land on. Lookups see through the groups, so a relative path does not change.
 - A skinned mesh sits in skeleton space as in Godot (`skinnedMeshSpace.ts`). Ask `godotMatrixWorld`
   for the matrix of its node, never `matrixWorld`.
-- The drive properties of the two frames are not read. A write warns once and names issue #980.
+- An imported Skeleton3D uses the importer's bone order. The previewer applies the same setters
+  as for a Skeleton3D in the scene. Each GLB instance gets its own local bone poses.
+- The previewer warns once per ignored property on each frame. These properties are `motion_scale`
+  and the drive properties of a BoneAttachment3D.
 - Rejected: a fuzzy match that falls back when the exact path fails. It gives the wrong answer
   silently, and it needs a second model to explain a miss.
 
 ## Consequences
 
-A write to a node that Godot makes a bone (an override or a track) composes onto the rest pose the
-object holds. `boneRest.ts` is the one place that does it.
+The previewer applies a transform override or track to the current pose of a node that Godot
+imports as a bone. `boneRest.ts` combines those transforms.

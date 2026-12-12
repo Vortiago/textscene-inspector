@@ -4,11 +4,11 @@ import { cloneWithMaterials, createGLBMesh } from './glbProcessing';
 import { nodesGlb } from './testing/nodesGlb';
 import { RIG_GLB } from './testing/rigGlb';
 import {
-  godotBoneRest,
+  godotBoneContentBase,
   godotFrames,
   godotNodeName,
   godotNodePaths,
-  godotSkeletonOfBone,
+  godotJoint,
   isGlbObject,
   isGodotSceneRoot,
 } from './godotNodes';
@@ -79,8 +79,8 @@ describe('godotNodeName', () => {
 
   it('tells a bone the Skeleton3D it belongs to', async () => {
     const root = await createGLBMesh(RIG_GLB, NO_SIDECAR);
-    expect(godotSkeletonOfBone(byName(root, 'Hip'))).toBe('Armature/Skeleton3D');
-    expect(godotSkeletonOfBone(byName(root, 'Armature'))).toBeUndefined();
+    expect(godotJoint(byName(root, 'Hip'))).toEqual({ skeleton: 'Armature/Skeleton3D', index: 0 });
+    expect(godotJoint(byName(root, 'Armature'))).toBeUndefined();
   });
 
   it('gives a node its path and the scene root its mark', async () => {
@@ -105,7 +105,7 @@ describe('godotNodeName', () => {
   });
 });
 
-describe('godotBoneRest', () => {
+describe('godotBoneContentBase', () => {
   const SWORD_GLB = nodesGlb(
     [
       { name: 'Hip', children: [1] },
@@ -117,16 +117,16 @@ describe('godotBoneRest', () => {
 
   it('keeps the glTF transform of a node Godot makes a bone, which the bone holds as its rest pose', async () => {
     const sword = byName(await createGLBMesh(SWORD_GLB, GODOT_44), 'Sword');
-    expect(godotBoneRest(sword)?.elements.slice(12, 15)).toEqual([1.5, 0.5, 0]);
+    expect(godotBoneContentBase(sword)?.elements.slice(12, 15)).toEqual([1.5, 0.5, 0]);
   });
 
   it('keeps it on a clone', async () => {
     const root = await createGLBMesh(SWORD_GLB, GODOT_44);
-    expect(godotBoneRest(byName(cloneWithMaterials(root), 'Sword'))).toBeDefined();
+    expect(godotBoneContentBase(byName(cloneWithMaterials(root), 'Sword'))).toBeDefined();
   });
 
   it('gives none for a node that Godot keeps as a node, whose transform is its own', async () => {
     const sword = byName(await createGLBMesh(SWORD_GLB, NO_SIDECAR), 'Sword');
-    expect(godotBoneRest(sword)).toBeUndefined();
+    expect(godotBoneContentBase(sword)).toBeUndefined();
   });
 });

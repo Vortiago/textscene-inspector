@@ -3,10 +3,13 @@
  * The importer's rig is Armature > Skeleton3D > [Body, Hip (a BoneAttachment3D) > Sword].
  */
 
+import { fileBytes } from '@textscene/dev-kit';
+import { join } from 'node:path';
+import { fixturesDir } from '../../../parser/testing/parserKit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
-import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { cloneWithMaterials, createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import type { TscnNode } from '../../../parser/types';
@@ -22,7 +25,7 @@ const frameOverride = (path: string, extra: Partial<TscnNode>): TscnNode => {
     rawProperties: {},
     type: '',
     name: path.slice(at + 1),
-    instanceSubPath: path.slice(0, at),
+    instanceSubPath: at < 0 ? '' : path.slice(0, at),
     properties: {},
     children: [],
     overridesExistingNode: true,
@@ -90,17 +93,18 @@ describe('applyGlbNodeOverrides on a Skeleton3D', () => {
     expect(applied.has('Skeleton3D')).toBe(true);
   });
 
-  it('warns once for a bone property it does not drive yet, and names the issue', async () => {
+  it('warns only for motion_scale, once per frame', async () => {
     const { root, entries } = await loadRig();
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const overrides = [frameOverride(SKELETON, { rawProperties: { show_rest_only: 'true' } })];
+    const rawProperties = { motion_scale: '2', show_rest_only: 'true', 'bones/0/enabled': 'false' };
+    const overrides = [frameOverride(SKELETON, { rawProperties })];
 
     applyGlbNodeOverrides(root, overrides, entries);
     applyGlbNodeOverrides(root, overrides, entries);
 
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]![0]).toContain('show_rest_only');
-    expect(warn.mock.calls[0]![0]).toContain('#980');
+    expect(warn.mock.calls[0]![0]).toContain('motion_scale');
+    expect(warn.mock.calls[0]![0]).toContain('#1035');
   });
 
   it('stays quiet for a property that changes no drawing', async () => {
@@ -176,5 +180,103 @@ describe('applyGlbNodeOverrides on a path no node or frame has', () => {
     applyGlbNodeOverrides(root, [frameOverride(SKELETON, { rawProperties: { visible: 'true' } })], entries);
 
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+async function loadSkeleton(asBones = false) {
+  const file = asBones ? 'unit-glb-skeleton-bones.glb' : 'unit-glb-skeleton.glb';
+  const bytes = fileBytes(join(fixturesDir(), 'meshes', file));
+  return createGLBMesh(bytes, {
+    ...NO_SIDECAR,
+    naming: { ...NO_SIDECAR.naming, importAsSkeletonBones: asBones },
+  });
+}
+
+function worldPosition(root: THREE.Object3D, name: string) {
+  return root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()).toArray();
+}
+
+describe('an imported skeleton pose', () => {
+  const turn = 'Quaternion(0, 0, 0.5, 0.866025)';
+  const rest = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)';
+  const move = frameOverride(SKELETON, { rawProperties: { 'bones/0/position': 'Vector3(0.5, 1, 0)' } });
+
+  it('places Hip at the overridden position', async () => {
+    const root = await loadSkeleton();
+    applyGlbNodeOverrides(root, [move]);
+    expect(worldPosition(root, 'Hip')).toEqual([0.5, 1, 0]);
+  });
+
+  it.each<Record<string, string>>([{ show_rest_only: 'true' }, { 'bones/0/enabled': 'false' }])(
+    'uses the import rest for %j',
+    async (flags) => {
+      const root = await loadSkeleton();
+      const rawProperties = { 'bones/0/rotation': turn, ...flags };
+      applyGlbNodeOverrides(root, [frameOverride(SKELETON, { rawProperties })]);
+      expect(worldPosition(root, 'Sword')).toEqual([1.5, 0.5, 0]);
+    }
+  );
+
+  it.each([
+    ['false', 0],
+    ['true', 2],
+  ] as const)('uses an edited rest with show_rest_only = %s', async (show, height) => {
+    const root = await loadSkeleton();
+    const rawProperties = { 'bones/0/rest': rest, show_rest_only: show };
+    applyGlbNodeOverrides(root, [frameOverride(SKELETON, { rawProperties })]);
+    expect(worldPosition(root, 'Hip')).toEqual([0, height, 0]);
+  });
+
+  it('rotates Sword with Hip when the skeleton is a direct child of the GLB root', async () => {
+    const root = await loadSkeleton(true);
+    const rawProperties = { 'bones/1/rotation': turn };
+    applyGlbNodeOverrides(root, [frameOverride('Skeleton3D', { rawProperties })]);
+    expect(worldPosition(root, 'Sword')).toEqual([expect.closeTo(0.317), expect.closeTo(1.549), 0]);
+  });
+
+  it('restores an import after the scene removes its bone overrides', async () => {
+    const root = await loadSkeleton();
+    applyGlbNodeOverrides(root, [move]);
+    applyGlbNodeOverrides(root, []);
+    expect(worldPosition(root, 'Hip')).toEqual([0, 0, 0]);
+  });
+
+  it('can reparent Hip under a bone the scene adds', async () => {
+    const root = await loadSkeleton();
+    const rawProperties = {
+      'bones/1/name': '"Lift"',
+      'bones/1/position': 'Vector3(0, 2, 0)',
+      'bones/0/parent': '1',
+    };
+    applyGlbNodeOverrides(root, [frameOverride(SKELETON, { rawProperties })]);
+    expect(worldPosition(root, 'Hip')).toEqual([0, 2, 0]);
+  });
+
+  it('keeps writes from an earlier heading on the same skeleton', async () => {
+    const root = await loadSkeleton();
+    const rawProperties = { 'bones/0/scale': 'Vector3(2, 1, 1)' };
+    applyGlbNodeOverrides(root, [move, frameOverride(SKELETON, { rawProperties })]);
+    expect(worldPosition(root, 'Sword')).toEqual([3.5, 1.5, 0]);
+  });
+
+  it.each(['first', 'last'])('poses a mesh that also has its own transform, written %s', async (order) => {
+    const root = await loadSkeleton(true);
+    const rawProperties = { 'bones/2/position': 'Vector3(0.5, 0.5, 0)' };
+    const pose = frameOverride('Skeleton3D', { rawProperties });
+    const mesh = frameOverride('Skeleton3D/Sword/Sword', { properties: moveBy(0, 2, 0) });
+    applyGlbNodeOverrides(root, order === 'first' ? [mesh, pose] : [pose, mesh]);
+    expect(worldPosition(root, 'Sword')).toEqual([0.5, 2.5, 0]);
+  });
+
+  it('poses the skinned mesh and its rider in only the addressed clone', async () => {
+    const source = await loadSkeleton();
+    const first = cloneWithMaterials(source);
+    const second = cloneWithMaterials(source);
+    applyGlbNodeOverrides(first, [move]);
+    const body = first.getObjectByName('Body') as THREE.SkinnedMesh;
+    expect(body.skeleton.bones[0]!.position.toArray()).toEqual([0.5, 1, 0]);
+    expect(worldPosition(first, 'Sword')).toEqual([2, 1.5, 0]);
+    expect(worldPosition(second, 'Sword')).toEqual([1.5, 0.5, 0]);
+    expect(worldPosition(source, 'Sword')).toEqual([1.5, 0.5, 0]);
   });
 });

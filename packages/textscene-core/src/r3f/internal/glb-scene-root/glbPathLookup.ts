@@ -11,15 +11,13 @@ import {
   godotFrames,
   godotNodePaths,
   frameGroupPath,
-  type GodotFrameKind,
+  type GodotFrame,
 } from '../../../resources/formats/glb/godotNodes.js';
 import { perObject } from '@textscene/utils/perObject';
 import { warnOnce } from '../../../utils/warnOnce.js';
 
 /** A Skeleton3D or BoneAttachment3D, which three has no object of its own for. */
-export interface GlbFrame {
-  path: string;
-  kind: GodotFrameKind;
+export interface GlbFrame extends GodotFrame {
   /** The entry of the object it follows. */
   entry: GlbObjectEntry;
   /** The group that holds the root bones or what hangs on the bone. Null when the GLB holds nothing there. */
@@ -38,12 +36,18 @@ interface PathTables {
 const pathTables = perObject((entries: readonly GlbObjectEntry[]): PathTables => {
   const nodes = new Map<string, GlbObjectEntry>();
   const frames = new Map<string, GlbFrame>();
+  function registerFrames(host: THREE.Object3D, entry?: GlbObjectEntry) {
+    for (const frame of godotFrames(host)) {
+      const group = frameGroup(host, frame.path);
+      // The tree omits the root. Use the first member for the display order of a frame on the root.
+      const anchor = entry ?? entries.find(({ object }) => object.parent === group) ?? entries[0]!;
+      frames.set(frame.path, { ...frame, entry: anchor, group, host: group ?? host });
+    }
+  }
+  if (entries[0]) registerFrames(entries[0].root);
   for (const entry of entries) {
     for (const path of godotNodePaths(entry.object)) nodes.set(path, entry);
-    for (const { path, kind } of godotFrames(entry.object)) {
-      const group = frameGroup(entry.object, path);
-      frames.set(path, { path, kind, entry, group, host: group ?? entry.object });
-    }
+    registerFrames(entry.object, entry);
   }
   return { nodes, frames };
 });
