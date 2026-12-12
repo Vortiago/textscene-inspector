@@ -6,16 +6,10 @@
 
 import type { AsymmetryEntry } from './types.js';
 
-/**
- * Light3D base validators, registered under 'Light3D' in
- * 3d/lights/shared/linterParser.ts, that the shared parser helpers never read:
- * cull and fine shadow tuning with no effect on the static preview.
- */
+/** Light3D validators the shared parser never reads: indirect energy and fine shadow tuning. */
 const LIGHT3D_LINTER_ONLY_KEYS = [
-  'light_cull_mask',
   'light_indirect_energy',
   'shadow_reverse_cull_face',
-  'shadow_transmittance_bias',
   // The physical-light-units trio, dead unless the project setting
   // `rendering/lights_and_shadows/use_physical_light_units` is on, which a
   // `.tscn` cannot carry. Light3D's `_validate_property` hides them too.
@@ -26,8 +20,6 @@ const LIGHT3D_LINTER_ONLY_KEYS = [
 
 /** Light3D keys that change a frozen frame and that the shared parser helpers do not read yet. */
 const LIGHT3D_RENDER_GAP_KEYS = [
-  // Projects a texture through the light; nothing here samples it.
-  'light_projector',
   // The sun angular diameter, PARAM_SIZE under its directional name
   // (light_3d.cpp:395), which only DirectionalLight3D's parser reads.
   'light_angular_distance',
@@ -42,13 +34,11 @@ export const baseTypeAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     linterOnly: [
       // A culling setting with no render equivalent: `visibility_layer` gates culling.
       'visibility_layer',
-      // canvas_item.cpp:637-656: a shader-reflected instance uniform, typed by
-      // the attached ShaderMaterial's GLSL. This previewer has no ShaderMaterial
-      // slice, so no parser has a uniform to reflect it onto.
+      // Node2D reads it in an Object.keys loop the scrape cannot see. A Control has no template draw yet.
       'instance_shader_parameters/*',
     ],
     reason:
-      'The CanvasItem base has no parser of its own; these five are culling, clipping, sampler and shader-uniform settings the r3f renderer expresses per material, has no surface for, or not at all, while the keys it DOES render (visible, modulate, z_index, top_level, material…) are read by each family parser.',
+      'The CanvasItem base has no parser of its own; these five are culling, clipping, sampler and shader-uniform settings the r3f renderer expresses per material, has no surface for, reads in a loop the scrape cannot match, or not at all, while the keys it DOES render (visible, modulate, z_index, top_level, material…) are read by each family parser.',
   },
 
   Node: {
@@ -125,12 +115,7 @@ export const baseTypeAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'audio_listener_enable_3d',
     ],
     renderGap: [
-      // Image-forming settings the previewer does not read: antialiasing and
-      // scaling, the shadow atlas depth, VRS, the 2D-lighting SDF, snapping,
-      // culling, and the World3D the viewport renders against (apart from the
-      // `own_world_3d` flag, the atlas layout, `msaa_2d`, `msaa_3d`, `texture_mipmap_bias`
-      // and `anisotropic_filtering_level`, which are parsed).
-      'screen_space_aa',
+      // Image-forming settings the previewer does not read.
       'use_taa',
       'scaling_3d_mode',
       'scaling_3d_scale',
@@ -139,8 +124,6 @@ export const baseTypeAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'vrs_mode',
       'vrs_update_mode',
       'vrs_texture',
-      'sdf_oversize',
-      'sdf_scale',
       'snap_2d_vertices_to_pixel',
       'gui_snap_controls_to_pixels',
       'canvas_cull_mask',

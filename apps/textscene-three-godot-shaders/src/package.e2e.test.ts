@@ -18,22 +18,242 @@ const repoRoot = resolve(packageDir, '../..');
 const bundleKey = 'dist/index.js';
 
 /** What a three.js app needs from the shader module. Core's internals stay out. */
-const PUBLIC_VALUE_EXPORTS = ['installNodesHandler'];
-const PUBLIC_TYPE_EXPORTS = ['NodeOutput'];
+const PUBLIC_VALUE_EXPORTS = [
+  'CANVAS_BINDINGS',
+  'CANVAS_VARIANTS',
+  'CLEAR_COLOR_SKY_SHADER',
+  'CanvasLightsBlock',
+  'CanvasSdf',
+  'CanvasShadowAtlas',
+  'CanvasTextureBinding',
+  'DEFAULT_CANVAS_SHADER',
+  'DEFAULT_TIME_ROLLOVER_SECONDS',
+  'FOG_MATERIAL_SHADER',
+  'FogVolumeShape',
+  'GODOT_CANVAS_TEXTURE_STATE',
+  'GODOT_VERSION',
+  'GlowBlendMode',
+  'InstanceUniforms',
+  'NINE_PATCH_AXIS_MODES',
+  'ParticleProcess',
+  'PlaybackShaderTime',
+  'PostProcess',
+  'ROOT_POSITIONAL_SHADOW_ATLAS',
+  'SCENE_BINDINGS',
+  'SKY_BINDINGS',
+  'ShaderClock',
+  'ShadingLanguageError',
+  'SkyResolutionPasses',
+  'ToneMapper',
+  'TranslatorFault',
+  'VIEWPORT_POSITIONAL_SHADOW_ATLAS',
+  'VOLUMETRIC_FOG_DEFAULTS',
+  'ViewportShadowAtlas',
+  'VolumetricFogProcess',
+  'attributesGeometry',
+  'attributesObject',
+  'attributesVariant',
+  'bakeSkyRadiance',
+  'baseMaterialSurface',
+  'beforeEachDraw',
+  'bindCanvasLightsEachDraw',
+  'bindRadiance',
+  'bindSdfTexture',
+  'castGodotShadows',
+  'createBackBuffers',
+  'createDepthPrepass',
+  'declarePositionalShadow',
+  'declareSunShadow',
+  'defaultGlobalShaderUniforms',
+  'directionalLightRow',
+  'directionalShadowAtlasColour',
+  'directionalShadowAtlasDepth',
+  'directionalShadowOf',
+  'disposeParticles',
+  'disposeSky',
+  'disposeSpatial',
+  'emulatedPointGeometry',
+  'environmentToneMap',
+  'fitGodotShadows',
+  'followWithAddedPasses',
+  'glVaryingSlots',
+  'hasDirectionalSoftShadowAngle',
+  'installGodotShading',
+  'itemLightBitsIn',
+  'lightShadowRow',
+  'meshConstants',
+  'ninePatchInstanceData',
+  'occluderGeometry',
+  'pairedLightsOf',
+  'pointLightRow',
+  'polygonCommand',
+  'polygonConstants',
+  'positionalShadowAtlasColour',
+  'positionalShadowAtlasDepth',
+  'positionalShadowOf',
+  'primitiveBatchGeometry',
+  'primitiveBatchObject',
+  'primitiveCommand',
+  'primitiveDraw',
+  'primitiveInstanceData',
+  'primitiveObject',
+  'quadBatchGeometry',
+  'rectInstanceData',
+  'renderInGodotRows',
+  'sceneOfDraw',
+  'sdfShape',
+  'setInstanceUniforms',
+  'setStoredDepthRead',
+  'skyMaterialShader',
+  'specialiseCanvasDraw',
+  'specialiseSpatial',
+  'textToVariant',
+  'textureRectRegion',
+  'transpileCanvasItem',
+  'transpileFog',
+  'transpileParticles',
+  'transpileShadingLanguage',
+  'transpileSky',
+  'transpileSpatial',
+  'triangleArrayCommand',
+  'volumetricFogDetailSpread',
+  'withGodotAttributes',
+  'withSurfaceStarts',
+  'writeCanvasBindings',
+  'writeDrawLights',
+  'writeSkyBindings',
+  'writeSpatialBindings',
+];
+const PUBLIC_TYPE_EXPORTS = [
+  'AttributesConstants',
+  'BackBufferOptions',
+  'BackBufferTextures',
+  'BackBuffers',
+  'BakedSkyRadiance',
+  'BaseMaterialSurface',
+  'CanvasDraw',
+  'CanvasFrame',
+  'CanvasItemDraw',
+  'CanvasItemOptions',
+  'CanvasLightRow',
+  'CanvasLightsFrame',
+  'CanvasMeshPlacement',
+  'CanvasNinePatchCommand',
+  'CanvasPrimitive',
+  'CanvasPrimitiveCommand',
+  'CanvasRectCommand',
+  'CanvasSpecialisation',
+  'CanvasTextureFilter',
+  'CanvasTextureRepeat',
+  'CanvasTextureState',
+  'CanvasVariant',
+  'CanvasVertexArrays',
+  'ColorCorrection',
+  'DepthPrepass',
+  'DepthPrepassOptions',
+  'DirectionalLight',
+  'DirectionalLightPlacement',
+  'DirectionalShadowLight',
+  'DirectionalShadowProperties',
+  'DrawnScene',
+  'EnvironmentFog',
+  'EnvironmentToneMap',
+  'FogOptions',
+  'FogVolume',
+  'GlobalParameterValue',
+  'GlobalParameters',
+  'GlobalShaderParameterType',
+  'GlobalShaderUniforms',
+  'GodotPrimitive',
+  'GodotShading',
+  'GodotShadingOptions',
+  'ItemLightBits',
+  'Light2DValues',
+  'LightShadow',
+  'LightShadowRow',
+  'LightsFrameOf',
+  'LiveTexture',
+  'MaterialClass',
+  'NinePatchAxisMode',
+  'NodeOutput',
+  'PairedLights',
+  'ParticleFrame',
+  'ParticleLayout',
+  'ParticlePush',
+  'ParticlesOptions',
+  'Playback',
+  'PointDraw',
+  'PointLightPlacement',
+  'PositionalLight',
+  'PositionalShadowAtlasSettings',
+  'PositionalShadowLight',
+  'PositionalShadowProperties',
+  'PostProcessAutoExposure',
+  'PostProcessDof',
+  'PostProcessGlow',
+  'PostProcessSettings',
+  'RadianceLayers',
+  'RendererShaderOptions',
+  'RenderingMethod',
+  'RoughnessLimiter',
+  'SceneShading',
+  'SceneSky',
+  'SdfOccluder',
+  'SdfSettings',
+  'SdfShape',
+  'ShaderInclude',
+  'ShaderOptions',
+  'ShaderSource',
+  'ShadowAtlasRead',
+  'ShadowOccluder',
+  'SkyDraw',
+  'SkyFog',
+  'SkyLight',
+  'SkyMaterialProperties',
+  'SkyMaterialShader',
+  'SkyOptions',
+  'SkyRadianceOptions',
+  'SkyScene',
+  'SkyVolumetricFog',
+  'SpatialDraw',
+  'SpatialOptions',
+  'SpatialScene',
+  'SpecialisedRender',
+  'TargetViewport',
+  'TexelSize',
+  'TranspileOptions',
+  'TranspiledCanvasItem',
+  'TranspiledFog',
+  'TranspiledFunction',
+  'TranspiledParticles',
+  'TranspiledShader',
+  'TranspiledSky',
+  'TranspiledSpatial',
+  'TranspiledUniform',
+  'UniformHint',
+  'UniformNode',
+  'UniformScope',
+  'Variant',
+  'VolumetricFogEnvironment',
+  'VolumetricFogFrame',
+  'VolumetricFogProjectSettings',
+];
 
 /** The entry's value names, and the handler it gives a renderer with no GL context. */
 const CONSUMER_SCRIPT = `
 import * as entry from '@textscene/three-godot-shaders';
 let handler = null;
-entry.installNodesHandler({ setNodesHandler: (given) => { handler = given; } });
-console.log(JSON.stringify({ exports: Object.keys(entry).sort(), handler: handler?.constructor.name }));
+const ownPass = () => {};
+const shadowMap = { render: ownPass };
+entry.installGodotShading({ setNodesHandler: (given) => { handler = given; }, setOpaqueSort: () => {}, renderBufferDirect: () => {}, state: { setMaterial: () => {} }, debug: {}, shadowMap, renderLists: { get: () => {} }, getContext: () => ({ MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => 16_384 }) });
+console.log(JSON.stringify({ exports: Object.keys(entry).sort(), handler: handler?.constructor.name, wrapsShadowPass: shadowMap.render !== ownPass }));
 `;
 
 const CONSUMER_TYPES = `
 import type { WebGLRenderer } from 'three';
-import { installNodesHandler, type NodeOutput } from '@textscene/three-godot-shaders';
-export function install(renderer: WebGLRenderer, output: NodeOutput): void {
-  installNodesHandler(renderer, output);
+import { installGodotShading, type GodotShading, type NodeOutput } from '@textscene/three-godot-shaders';
+export function install(renderer: WebGLRenderer, output: NodeOutput): GodotShading {
+  return installGodotShading(renderer, { output, renderingMethod: 'gl_compatibility' });
 }
 `;
 
@@ -67,7 +287,7 @@ type Metafile = {
 
 let metafile: Metafile;
 let consumerDir: string;
-let consumerRun: { exports: string[]; handler: string };
+let consumerRun: { exports: string[]; handler: string; wrapsShadowPass: boolean };
 
 beforeAll(() => {
   run('pnpm', ['--filter', '@textscene/three-godot-shaders', 'build'], repoRoot);
@@ -114,6 +334,10 @@ describe('@textscene/three-godot-shaders tarball beside three.js alone', () => {
 
   it('installs a nodes handler', () => {
     expect(consumerRun.handler).toBe('WebGLNodesHandler');
+  });
+
+  it('wraps the renderer’s shadow pass, which draws Godot’s shadow atlases', () => {
+    expect(consumerRun.wrapsShadowPass).toBe(true);
   });
 
   it('ships the licence and the notices, and no metafile', () => {

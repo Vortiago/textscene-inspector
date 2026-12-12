@@ -10,7 +10,8 @@ import type { TscnNode } from '../parser/types.js';
 import type { Node2DProperties } from '../nodes/base/node2d/types.js';
 import { useNodeObjectRegistration } from './hooks/useNodeObjectRegistration.js';
 import { useLiveDrawnNode } from './liveNodePatches.js';
-import { node2dGroupPropsOf, node2dGroupSpread } from './node2dTransform.js';
+import { node2dGroupPropsOf } from './node2dTransform.js';
+import { Node2DGroup } from './node2dGroup.js';
 
 export function YSortLayerGroup({
   node: authored,
@@ -24,16 +25,16 @@ export function YSortLayerGroup({
 }) {
   const node = useLiveDrawnNode(authored, path);
   const properties = node.properties as Partial<Node2DProperties>;
-  const transform = useMemo(() => node2dGroupSpread(node2dGroupPropsOf(properties)), [properties]);
+  const transform = useMemo(() => node2dGroupPropsOf(properties), [properties]);
   const wrapperRef = useNodeObjectRegistration(path);
 
   return (
     // paint-order-safe: the layer's transform group, outside the rows' own groups, which
     // `<CanvasItem2D>` renders nearer to every mesh.
     <group ref={wrapperRef}>
-      <group name={node.name} {...transform}>
+      <Node2DGroup name={node.name} {...transform}>
         {children}
-      </group>
+      </Node2DGroup>
     </group>
   );
 }

@@ -60,12 +60,6 @@ export interface OutlineItemNames {
 
 const ITEM_OUTLINE_NAMES: OutlineItemNames = { color: 'font_outline_color', size: 'outline_size' };
 
-/** The separator label's own outline items of a PopupMenu (`popup_menu.cpp:3314-3315`). */
-export const SEPARATOR_OUTLINE_NAMES: OutlineItemNames = {
-  color: 'font_separator_outline_color',
-  size: 'separator_outline_size',
-};
-
 /**
  * The `font_outline_color` and `outline_size` theme items of a Control that draws its text through
  * `OutlinedTextRun` or a Label's effect layers. `names` picks another pair of items for a Control

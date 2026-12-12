@@ -39,13 +39,12 @@ import {
 } from '../../../r3f/controls/native/internalControls';
 import type { DialogBody } from '../acceptdialog/dialogParts';
 import type { FileDialogOption, FileDialogProperties } from './parser';
+import { FLAT_BUTTON_VARIATION } from '../../../godot/scene/button';
 
 /** `SIZE_EXPAND_FILL` and `SIZE_SHRINK_CENTER`, as a scene line writes them. */
 const EXPAND_FILL = String(SIZE_EXPAND_FILL);
 const SHRINK_CENTER = String(SizeFlags.SHRINK_CENTER);
 
-/** The type variations the constructor sets (`file_dialog.cpp:2327-2576`), which the table defines. */
-const FLAT_BUTTON = 'FlatButton';
 const FLAT_MENU_BUTTON = 'FlatMenuButton';
 const HEADER_SMALL = 'HeaderSmall';
 
@@ -91,7 +90,7 @@ const widget = (type: string, name: string, more: Omit<Widget, 'type' | 'name'> 
 });
 
 const iconButton = (name: string, icon: FileDialogThemeIcon, raw: Record<string, string> = {}) =>
-  widget('Button', name, { variation: FLAT_BUTTON, icon, raw });
+  widget('Button', name, { variation: FLAT_BUTTON_VARIATION, icon, raw });
 
 const toggleButton = (
   name: string,

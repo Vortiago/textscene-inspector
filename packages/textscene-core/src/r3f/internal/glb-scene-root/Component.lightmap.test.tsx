@@ -24,7 +24,8 @@ import { parsedNode } from '../../../parser/testing/parserKit';
 import '../../nodes/index';
 import '../../../nodes/3d/meshinstance3d/index';
 import '../../../nodes/node/index';
-import { unfadedMaterial } from '../../materials/fadedMeshMaterials';
+import { boundLightmap } from '../../lightmap/lightmapProgram';
+import { untilTranslated } from '../../../nodes/3d/testing/translatedMaterial';
 import { UV2_ATTRIBUTE } from '../../../resources/meshes/uv2';
 import { markReadsNoLightmap } from '../../../resources/formats/glb/meshInstances';
 
@@ -79,6 +80,10 @@ async function unrebuiltLampGlb(): Promise<THREE.Object3D> {
   return glb;
 }
 
+function readsLightmap(material: THREE.Material): boolean {
+  return boundLightmap(material) !== undefined;
+}
+
 /** The material Lamp's GLB mesh Single draws with, once a LightmapGI names `named`. */
 async function singleMaterial(named: string, glb = lampGlb()): Promise<THREE.Material> {
   const fake = createFakeResourceLoader();
@@ -100,24 +105,21 @@ async function singleMaterial(named: string, glb = lampGlb()): Promise<THREE.Mat
   });
   await settleLoads();
   await renderScene(renderer, camera);
-  return (scene.getObjectByName('Single') as THREE.Mesh).material as THREE.Material;
+  const single = await untilTranslated(scene.getObjectByName('Single') as THREE.Mesh);
+  return single.material as THREE.Material;
 }
 
 describe('a GLB mesh lightmap', () => {
-  it('draws a copy of its material that reads the lightmap of the LightmapGI that names it', async () => {
-    const material = await singleMaterial('Root/Lamp/Single');
-    expect(unfadedMaterial(material)).not.toBe(material);
-    expect(material.customProgramCacheKey()).toContain('godot-lightmap-read');
+  it('draws a material that reads the lightmap of the LightmapGI that names it', async () => {
+    expect(readsLightmap(await singleMaterial('Root/Lamp/Single'))).toBe(true);
   });
 
   it('draws its own material when the importer unwrapped the mesh and the previewer cannot rebuild it', async () => {
-    const material = await singleMaterial('Root/Lamp/Single', unrebuiltLampGlb());
-    expect(material.customProgramCacheKey()).not.toContain('godot-lightmap-read');
+    expect(readsLightmap(await singleMaterial('Root/Lamp/Single', unrebuiltLampGlb()))).toBe(false);
   });
 
   it('draws its own material when no LightmapGI names it (edge case)', async () => {
-    const material = await singleMaterial('Root/Lamp/Other');
-    expect(material.customProgramCacheKey()).not.toContain('godot-lightmap-read');
+    expect(readsLightmap(await singleMaterial('Root/Lamp/Other'))).toBe(false);
   });
 });
 
@@ -162,18 +164,17 @@ describe('a lightmap user path naming a typed node attached into a GLB', () => {
     await ReactThreeTestRenderer.act(async () => {
       lightmapsOf(renderer.scene.instance as THREE.Scene).add(lightmap);
     });
+    await settleLoads();
     const meshes = new Set(renderer.scene.findAllByType('Mesh').map((mesh) => mesh.instance as THREE.Mesh));
     expect(meshes.size).toBe(1);
-    return [...meshes][0]!.material as THREE.Material;
+    return (await untilTranslated([...meshes][0]!)).material as THREE.Material;
   }
 
   it('gives the node the lightmap, by the path Godot gives it', async () => {
-    const material = await markerMaterial('Lamp/Group/Marker');
-    expect(material.customProgramCacheKey()).toContain('godot-lightmap-read');
+    expect(readsLightmap(await markerMaterial('Lamp/Group/Marker'))).toBe(true);
   });
 
   it('gives the node none for a path through the GLB file name (edge case)', async () => {
-    const material = await markerMaterial('Lamp/lamp/Group/Marker');
-    expect(material.customProgramCacheKey()).not.toContain('godot-lightmap-read');
+    expect(readsLightmap(await markerMaterial('Lamp/lamp/Group/Marker'))).toBe(false);
   });
 });

@@ -1,8 +1,6 @@
-/** Property mapping of the DirectionalLight3D, OmniLight3D and SpotLight3D components. */
-
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import ReactThreeTestRenderer from '@react-three/test-renderer';
+import ReactThreeTestRenderer, { type ReactThreeTest } from '@react-three/test-renderer';
 import { drawAtExposure, useSceneExposure } from '../../../../r3f/exposure/sceneExposure';
 import { DirectionalLight3D } from '../directionallight3d/Component';
 import { OmniLight3D } from '../omnilight3d/Component';
@@ -17,15 +15,11 @@ import { readFogLightDeclaration } from '../../../../r3f/fog/fogLightDeclaration
 import { skyLightEnergy } from '../../../../r3f/sky/skyLight';
 import { fireSceneRenderFrom } from '../../../../r3f/testing/fireSceneRender';
 import { visualLayersOf } from '../../../../r3f/visualLayers';
-import {
-  installLightBakeModeUniforms,
-  LIGHT_STATICS,
-  writeLightBakeModeUniforms,
-} from '../../../../r3f/lightBakeMode/lightBakeMode';
-import { sceneLights } from '../../../../r3f/directionalShadow/lightLists';
-import { slottedLights } from '../../../../r3f/lightSlots';
-import { litUniformArray } from '../../../../r3f/testing/litUniformArray';
-import { BakeMode, LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
+import { readLightBakeModeDeclaration } from '../../../../r3f/lightBakeMode/lightBakeMode';
+import { LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
+
+/** `Light3D::BAKE_STATIC` (`light_3d.h:64-68`). */
+const STATIC_BAKE_MODE = 1;
 
 function dirNode(overrides: Partial<DirectionalLight3DProperties> = {}): TscnNode {
   const props: DirectionalLight3DProperties = {
@@ -33,6 +27,7 @@ function dirNode(overrides: Partial<DirectionalLight3DProperties> = {}): TscnNod
     light_color: 'Color(1, 0.95, 0.9, 1)',
     editor_only: false,
     layers: 1,
+    light_cull_mask: 0xffffffff,
     light_energy: 1,
     light_bake_mode: LIGHT_3D_DEFAULTS.bakeMode,
     shadow_enabled: false,
@@ -53,6 +48,7 @@ function omniNode(overrides: Partial<OmniLight3DProperties> = {}): TscnNode {
     light_color: 'Color(1, 1, 1, 1)',
     editor_only: false,
     layers: 1,
+    light_cull_mask: 0xffffffff,
     light_energy: 1,
     light_bake_mode: LIGHT_3D_DEFAULTS.bakeMode,
     shadow_enabled: false,
@@ -75,6 +71,7 @@ function spotNode(overrides: Partial<SpotLight3DProperties> = {}): TscnNode {
     light_color: 'Color(1, 1, 1, 1)',
     editor_only: false,
     layers: 1,
+    light_cull_mask: 0xffffffff,
     light_energy: 1,
     light_bake_mode: LIGHT_3D_DEFAULTS.bakeMode,
     shadow_enabled: false,
@@ -341,32 +338,31 @@ describe('Lights: render layers, which a ReflectionProbe cull_mask tests', () =>
 });
 
 describe('Lights: light_bake_mode, which a lightmapped surface reads', () => {
-  /** The static flags the lit materials read after a render of `scene`, in slot order. */
-  function staticFlags(scene: THREE.Scene, count: number): number[] {
-    writeLightBakeModeUniforms(slottedLights(sceneLights(scene), new THREE.PerspectiveCamera()));
-    installLightBakeModeUniforms();
-    return [...litUniformArray(LIGHT_STATICS).subarray(0, count)];
-  }
+  const bakeModeOf = (light: ReactThreeTest.ReactThreeTestInstance) =>
+    readLightBakeModeDeclaration(light.instance)?.bakeMode;
 
-  it('flags a Static DirectionalLight3D', async () => {
+  it('declares a Static DirectionalLight3D', async () => {
     const r = await ReactThreeTestRenderer.create(
-      <DirectionalLight3D node={dirNode({ light_bake_mode: BakeMode.STATIC })} />
+      <DirectionalLight3D node={dirNode({ light_bake_mode: STATIC_BAKE_MODE })} />
     );
-    expect(staticFlags(r.scene.instance as THREE.Scene, 1)).toEqual([1]);
+    expect(bakeModeOf(r.scene.findByType('DirectionalLight'))).toBe(STATIC_BAKE_MODE);
   });
 
-  it('flags a Static OmniLight3D and SpotLight3D', async () => {
+  it('declares a Static OmniLight3D and SpotLight3D', async () => {
     const r = await ReactThreeTestRenderer.create(
       <>
-        <OmniLight3D node={omniNode({ light_bake_mode: BakeMode.STATIC })} />
-        <SpotLight3D node={spotNode({ light_bake_mode: BakeMode.STATIC })} />
+        <OmniLight3D node={omniNode({ light_bake_mode: STATIC_BAKE_MODE })} />
+        <SpotLight3D node={spotNode({ light_bake_mode: STATIC_BAKE_MODE })} />
       </>
     );
-    expect(staticFlags(r.scene.instance as THREE.Scene, 2)).toEqual([1, 1]);
+    expect([r.scene.findByType('PointLight'), r.scene.findByType('SpotLight')].map(bakeModeOf)).toEqual([
+      STATIC_BAKE_MODE,
+      STATIC_BAKE_MODE,
+    ]);
   });
 
-  it('leaves a Dynamic light unflagged, the default (edge case)', async () => {
+  it('declares a Dynamic light as Dynamic, the default (edge case)', async () => {
     const r = await ReactThreeTestRenderer.create(<OmniLight3D node={omniNode()} />);
-    expect(staticFlags(r.scene.instance as THREE.Scene, 1)).toEqual([0]);
+    expect(bakeModeOf(r.scene.findByType('PointLight'))).toBe(LIGHT_3D_DEFAULTS.bakeMode);
   });
 });

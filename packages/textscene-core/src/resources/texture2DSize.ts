@@ -4,6 +4,7 @@
  * AtlasTexture reports its region, and a ViewportTexture its viewport's size once Godot sets it up.
  */
 
+import { VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE } from '../godot/scene/viewportTexture.js';
 import { decodeAnimatedTexture } from './textures/animatedtexture/decode.js';
 import { ANIMATED_TEXTURE_TYPE } from './textures/animatedtexture/types.js';
 import type { ParsedResource } from '../parser/parsedResource.js';
@@ -36,8 +37,7 @@ export interface ViewportTextureSizing {
 /** Sizing before Godot sets any ViewportTexture up, as a resource reads while its scene loads. */
 const BEFORE_SETUP: ViewportTextureSizing = { isHeldLocally: false, viewportSize: () => null };
 
-/** `ViewportTexture::get_size` while no viewport is set (`viewport.cpp:150-166`). */
-export const NO_AREA: Texture2DSize = { x: 0, y: 0 };
+export const NO_AREA: Texture2DSize = VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE;
 
 /**
  * The pixel size of a Texture2D slot that the scene states. Null for a form only the loader can

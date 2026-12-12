@@ -7,7 +7,13 @@ const PASSING = {
   statusSettled: SETTLED,
   settled: SETTLED,
   undrawn: [
-    { path: '/root/Root/Sign', meshTypes: ['FutureMesh'], isEmptyShape: false, hasNoComponent: false },
+    {
+      path: '/root/Root/Sign',
+      meshTypes: ['FutureMesh'],
+      isEmptyShape: false,
+      shaderErrors: [],
+      hasNoComponent: false,
+    },
   ],
   heardTextureBuild: true,
   settledAfterWrite: [null, SETTLED],

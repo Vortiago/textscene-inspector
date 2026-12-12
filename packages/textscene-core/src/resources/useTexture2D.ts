@@ -7,6 +7,7 @@
  * tables only.
  */
 
+import { VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE } from '../godot/scene/viewportTexture.js';
 import { resolveAtlasTexture } from './textures/atlastexture/resolveAtlasTexture';
 import type { TextureDrawOptions } from './textures/textureView';
 import type { AnimatedTexturePlayer } from './textures/animatedtexture/player';
@@ -87,12 +88,14 @@ export interface AtlasCell extends AtlasCellRects {
   sheet: THREE.Texture;
 }
 
-interface AtlasCellRects {
+export interface AtlasCellRects {
   sheetSize: ImageSize;
   /** The cell in atlas pixels, margin and all. It can reach past the atlas. */
   cell: Rect2;
   /** The rectangle of the cell, in its pixels, that the region fills. */
   region: Rect2;
+  /** `filter_clip`, which clamps a rect's UV inside the region. */
+  filterClip: boolean;
 }
 
 /** A CanvasTexture's maps, which a canvas item lights through. */
@@ -181,7 +184,12 @@ function atlasCellRects(
 ): AtlasCellRects | undefined {
   const layout = sheetSize && atlasTextureLayout(atlas, sheetSize);
   if (!layout) return undefined;
-  return { sheetSize, cell: atlasCellRect(layout), region: atlasRegionInCell(layout) };
+  return {
+    sheetSize,
+    cell: atlasCellRect(layout),
+    region: atlasRegionInCell(layout),
+    filterClip: atlas.filterClip,
+  };
 }
 
 /**
@@ -208,7 +216,7 @@ function useReportedSize(
   );
 }
 
-/** No `size`: a slot read by RID samples the texture and lays nothing out by it. */
+/** No `size`: a slot read by RID lays nothing out by it, and a shader reads `reportedSize`. */
 export interface Texture2DRidResult extends Omit<Texture2DResult, 'size'> {
   /**
    * False when the RID names a CanvasTexture, a canvas object no texture owner holds
@@ -216,6 +224,8 @@ export interface Texture2DRidResult extends Omit<Texture2DResult, 'size'> {
    * (`material_storage.cpp:1094-1096`).
    */
   namesTexture: boolean;
+  /** What `get_width` and `get_height` report: an AtlasTexture's region, and none for a CanvasTexture. */
+  reportedSize: ImageSize | undefined;
 }
 
 /**
@@ -227,16 +237,19 @@ export function useTexture2DRid(
   view: ViewportTextureView,
   options?: TextureDrawOptions
 ): Texture2DRidResult {
-  const { result, namesCanvasTexture } = useTexture2DSlot(reference, view, options?.drawBase ?? true);
-  return namesCanvasTexture ? CANVAS_TEXTURE_RID : { ...result, namesTexture: true };
+  const { atlas, result, namesCanvasTexture } = useTexture2DSlot(reference, view, options?.drawBase ?? true);
+  const reportedSize = useReportedSize(result.texture, atlas, result, undefined);
+  return namesCanvasTexture ? CANVAS_TEXTURE_RID : { ...result, namesTexture: true, reportedSize };
 }
 
 const NOTHING: Texture2DResult = { texture: null, missing: false, isArriving: false };
 
-/** `ViewportTexture::get_size` while no viewport is set (`viewport.cpp:150-166`). */
-const NO_AREA: ImageSize = { width: 0, height: 0 };
+const NO_AREA: ImageSize = {
+  width: VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE.x,
+  height: VIEWPORT_TEXTURE_NO_VIEWPORT_SIZE.y,
+};
 
-const CANVAS_TEXTURE_RID: Texture2DRidResult = { ...NOTHING, namesTexture: false };
+const CANVAS_TEXTURE_RID: Texture2DRidResult = { ...NOTHING, namesTexture: false, reportedSize: undefined };
 
 interface Texture2DSlot {
   sheetSize?: ImageSize;

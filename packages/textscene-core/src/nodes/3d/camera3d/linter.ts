@@ -12,6 +12,11 @@ import { ruleInt } from '../../../godot/variant/intSlots.js';
 import { boolSlotValue, scalarSlotValue } from '../../../godot/variant/variantBool.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../linter/ruleArms.js';
 import type { RawNode } from '../../../parser/types.js';
+import {
+  CAMERA_3D_FAR_DEFAULT,
+  CAMERA_3D_NEAR_DEFAULT,
+  Camera3DProjectionType,
+} from '../../../godot/scene/camera3d.js';
 
 const arms = {
   multipleCurrent: groundedArm('camera3d-multiple-current', {
@@ -35,15 +40,6 @@ const arms = {
   },
 } as const satisfies RuleArms<string>;
 
-/** `Camera3D::ProjectionType` (camera_3d.h:45-47). */
-const PROJECTION_PERSPECTIVE = 0;
-const PROJECTION_ORTHOGONAL = 1;
-const PROJECTION_FRUSTUM = 2;
-
-/** `Camera3D::_near` / `_far` defaults (camera_3d.h:72-73), omitted when serialised. */
-const NEAR_DEFAULT = 0.05;
-const FAR_DEFAULT = 4000.0;
-
 /**
  * The mode `Camera3D::mode` holds after the key is applied. `set_projection` (camera_3d.cpp:341)
  * assigns only for the three enum members, so an out-of-enum value keeps the camera_3d.h:66
@@ -51,7 +47,9 @@ const FAR_DEFAULT = 4000.0;
  */
 function projectionMode(raw: string | undefined): number {
   const mode = ruleInt(raw, null);
-  return mode === PROJECTION_ORTHOGONAL || mode === PROJECTION_FRUSTUM ? mode : PROJECTION_PERSPECTIVE;
+  return mode === Camera3DProjectionType.ORTHOGONAL || mode === Camera3DProjectionType.FRUSTUM
+    ? mode
+    : Camera3DProjectionType.PERSPECTIVE;
 }
 
 /**
@@ -102,8 +100,8 @@ function checkCamera3D(context: RuleContext): Diagnostic[] {
   // (variant_parser.cpp:150-155) as NaN and skips the pair the ERR_FAIL_COND refuses. An absent
   // plane is defaulted, not missing, since Godot omits a property at its default, so `far = 0.05`
   // alone is the same zero depth range as writing both.
-  const near = rawProps.near === undefined ? NEAR_DEFAULT : scalarSlotValue(rawProps.near);
-  const far = rawProps.far === undefined ? FAR_DEFAULT : scalarSlotValue(rawProps.far);
+  const near = rawProps.near === undefined ? CAMERA_3D_NEAR_DEFAULT : scalarSlotValue(rawProps.near);
+  const far = rawProps.far === undefined ? CAMERA_3D_FAR_DEFAULT : scalarSlotValue(rawProps.far);
 
   // set_near/set_far (camera_3d.cpp:736, :746) are bare assignments and both hints end in
   // `or_greater` (camera_3d.cpp:685-686), so the pair's tier comes from the `Projection` setter
@@ -113,7 +111,7 @@ function checkCamera3D(context: RuleContext): Diagnostic[] {
     // Frustum: projection.cpp:367's `ERR_FAIL_COND(p_far <= p_near)` refuses both `far < near`
     // and `far == near`. A `nan` plane needs no guard: every comparison below is false for it,
     // as the C++ ones are.
-    if (mode === PROJECTION_FRUSTUM && far <= near) {
+    if (mode === Camera3DProjectionType.FRUSTUM && far <= near) {
       reportArm(
         diagnostics,
         arms.invalidClippingPlanes,
@@ -125,7 +123,7 @@ function checkCamera3D(context: RuleContext): Diagnostic[] {
     // zero, before `set_identity()` at :268. Not `near === far`: two infinities give nan and do
     // not return early. `near > far` leaves deltaZ negative, so the matrix is written with depth
     // inverted.
-    if (mode === PROJECTION_PERSPECTIVE && far - near === 0) {
+    if (mode === Camera3DProjectionType.PERSPECTIVE && far - near === 0) {
       reportArm(
         diagnostics,
         arms.zeroDepthRange,

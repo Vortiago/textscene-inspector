@@ -10,24 +10,50 @@
  * (`render_forward_clustered.cpp:1993`, `render_scene_data_rd.cpp:169`, `:241-246`, `sky.cpp:1086`).
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
-import { animatedSkyPanorama } from '../../resources/sky/animatedPanorama';
-import { useContextRestores } from '../hooks/useContextRestores';
-import { useTextureView } from '../useTextureView';
+import { useGlobalTexturesKey } from '../shaderGlobals/useGlobalTexturesKey';
+import { useShaderGlobals } from '../shaderGlobals/ShaderGlobalsScope';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { visibleInTree } from '../visibleInTree';
+import { useContextRestores } from '../hooks/useContextRestores';
 import { useFrame, useThree } from '@react-three/fiber';
-import type { Sky } from '../../resources/sky/types';
+import type { AuthoredSky, ShaderSkyProperties } from '../../resources/sky/types';
 import type { SkyLight } from '../../resources/sky/build';
-import { NO_SKY_LIGHTS, noteSkyLights, skyLightEnergy, skyLightSize } from './skyLight';
+import {
+  lightDataKey,
+  NO_SKY_LIGHT_DATA,
+  noteSkyLights,
+  type SkyLightData,
+  skyLightDataAt,
+  skyLightEnergy,
+  skyLightSize,
+} from './skyLight';
 import { skyEuler } from './skyRotation';
 import { hideShownSky } from './skyRadiance';
-import { holdSkyBakes, radianceUpdateOf, type SkyBakes, skyUpdatePlan } from './skyBakes';
-import { materialReadsLights } from '../../resources/sky/readsLights';
-import { stepSkyRadiance, type SkyRender } from '../../godot/rendering/environment/skyRadianceUpdate';
+import {
+  compatibilitySkyUpdatePlan,
+  holdSkyBake,
+  radianceUpdateOf,
+  type SkyLightsRead,
+  skyUpdatePlan,
+} from './skyBake';
+import { ENVIRONMENT_DEFAULT_TONE_MAPPING } from '../../godot/rendering/environment/toneMapping';
+import type { CubemapToneMapping } from '../../shaders/sky/cubemapSkyBindings';
+import { rendererOf } from '../../shaders/preprocessor/renderingMethod';
+import {
+  noteSkyFrame,
+  restartSkyClock,
+  stepSkyRadiance,
+  type SkyRadianceUpdate,
+  type SkyRender,
+} from '../../godot/rendering/environment/skyRadianceUpdate';
+import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import { renderUnderWay } from '../viewportRender/worldRender';
-import { takeRealTimeCaptureRenders } from '../reflectionProbe/realTimeCaptures';
+import {
+  noteRealTimeSkyState,
+  takeRealTimeCaptureRender,
+  takeRealTimeCaptureRenders,
+} from '../reflectionProbe/realTimeCaptures';
 import { ENVIRONMENT_SWITCH } from './environmentSwitch';
 import { observeSceneRenderEnd } from '../sceneRenderCamera';
 import { useExposureFactor } from '../environment/worldExposure';
@@ -37,14 +63,25 @@ import {
   registerEnvironmentPart,
   useEnvironmentKey,
 } from '../environment/sceneEnvironment';
-import { debandSky } from './skyDebanding';
 import { showSkyBackground } from './skyBackground';
+import { useShaderTextures, type ShaderTextures } from '../shaderTextures/shaderTextures';
+import { useProjectShaderOptions } from '../projectShaderOptions';
+import { useShaderSkyErrorReport } from './shaderSkyError';
+import { useReadSky } from './readSky';
+import { useSkyTranslator } from './skyTranspiler';
+import { useShaderErrorReport } from '../viewStatus/shaderErrorReport';
+import { useProjectSettings } from '../contexts/ProjectSettingsContext';
+import { projectFastFilterQuality, projectSampling } from '../../parser/projectSettingsParser';
 import { isLiveTarget, liveTargetDrawCount } from '../liveTargets';
-import { isDebanded } from '../../resources/sky/debanding';
 import type { Vector3 } from '../../godot/math/vector';
+import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
+import { withFrameStep } from '../frameProfile/frameProfile';
+import { changingTexturesOf } from '../../shaders/uniforms/changingBacking';
+import { ShownBackings } from './shownBackings';
+import { useFrameState } from '../frameState/useFrameState';
 
 interface SkyLayerProps {
-  sky: Sky;
+  sky: AuthoredSky;
   /**
    * `background_energy_multiplier`, which scales the drawn background once and the radiance twice:
    * the bake holds it, and each surface reads the radiance at it again, whatever the ambient source.
@@ -55,6 +92,8 @@ interface SkyLayerProps {
    * comes from elsewhere.
    */
   contribution?: number;
+  /** Whether the ambient source is this sky, which surfaces read even at a share of 0. */
+  isAmbientSource?: boolean;
   /** Whether surfaces reflect this sky: false under a reflection source that gives them none. */
   reflects?: boolean;
   /**
@@ -65,144 +104,193 @@ interface SkyLayerProps {
   asBackground?: boolean;
   /** `sky_rotation`, which turns the background and the light the sky gives. */
   rotation: Vector3;
-  /** The texture a PanoramaSkyMaterial samples, null for any other sky. */
-  panorama: THREE.Texture | null;
   /** Whether the fog scatters the sun, which reads the lights for any sky (`sky.cpp:1053`). */
   fogScattersSun?: boolean;
+  /** The environment's tone mapping, which a gl_compatibility project bakes into its radiance cube. */
+  toneMapping?: CubemapToneMapping;
 }
 
 /** Godot's sky shader has four light slots. The other lights do not reach it. */
 const LIGHT_SLOTS = 4;
 
+/** Scratch for one render's camera origin. */
+const cameraOrigin = new THREE.Vector3();
+
 export function SkyLayer({
-  sky,
+  sky: authoredSky,
   energyMultiplier = 1,
   contribution = 1,
+  isAmbientSource = true,
   reflects = true,
   asBackground = true,
   rotation,
-  panorama: source,
   fogScattersSun = false,
+  toneMapping = ENVIRONMENT_DEFAULT_TONE_MAPPING,
 }: SkyLayerProps) {
-  const moving = animatedSkyPanorama(source, sky.material.kind === 'panorama' && sky.material.filter);
-  const panorama = useTextureView(moving, null) ?? source;
-  const hasBacking = useSyncExternalStore(
-    moving?.onDraw ?? subscribeToNothing,
-    () => moving?.hasBacking ?? true
-  );
-  const invalidate = useThree((state) => state.invalidate);
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const exposure = useExposureFactor();
   const environment = useEnvironmentKey();
 
-  const lightsKey = useSkyLightsKey(scene);
+  const { lightsRead, areLightsRead } = useSkyLights(scene);
   const contextRestores = useContextRestores(gl);
   const { x: rotationX, y: rotationY, z: rotationZ } = rotation;
   // Refs, not effect dependencies: a new share or reflection source needs no new bake.
   const contributionRef = useRef(contribution);
   contributionRef.current = contribution;
+  const isAmbientSourceRef = useRef(isAmbientSource);
+  isAmbientSourceRef.current = isAmbientSource;
   const reflectsRef = useRef(reflects);
   reflectsRef.current = reflects;
 
-  const isPanoramaDrawn = useIsPanoramaDrawn(panorama);
-
-  // Written only by the effect below, while it holds bakes.
-  const bakeWantedRef = useRef<(() => boolean) | null>(null);
-  useFrame(({ invalidate }) => {
-    if (bakeWantedRef.current?.()) invalidate();
-  });
+  const shaderOptions = useProjectShaderOptions(authoredSky.material.code);
+  const isCompatibility = rendererOf(shaderOptions?.renderingMethod ?? 'forward_plus') === 'gl_compatibility';
+  const { mode: toneMode, exposure: toneExposure, white: toneWhite, agxContrast } = toneMapping;
+  const { transpiler, isReady: isTranslatorReady, loadFailure } = useSkyTranslator(gl);
+  useShaderErrorReport(loadFailure);
+  const sky = useReadSky(authoredSky, transpiler, shaderOptions);
+  const skyMaterial = sky?.material ?? null;
+  const [textures, textureSlots] = useShaderTextures(
+    useMemo(() => shaderTexturesOf(skyMaterial), [skyMaterial])
+  );
+  const areTexturesDrawn = useAreLiveTexturesDrawn(textures);
+  useShaderSkyErrorReport(sky?.material ?? null, transpiler, shaderOptions);
+  const { settings } = useProjectSettings();
+  const sampling = useMemo(() => projectSampling(settings), [settings]);
+  const fastFilterQuality = projectFastFilterQuality(settings);
+  const globals = useShaderGlobals();
+  const globalTextures = useGlobalTexturesKey(globals, skyMaterial?.usage.globalSamplers ?? NO_NAMES);
 
   useEffect(() => {
-    // No frame has read the lights yet. A bake now would be replaced before it
-    // is seen, and each bake costs a six-face cube render and the layer passes.
-    if (lightsKey === null) return undefined;
-    // A bake samples the panorama once, so it waits for the pass to draw a live target.
-    if (!isPanoramaDrawn || !hasBacking) return undefined;
+    // A bake before the first frame reads the lights would bake again unseen, at the cost of a whole bake.
+    if (!areLightsRead || !lightsRead.current) return undefined;
+    // A bake samples each texture once, so it waits for the pass to draw a live target.
+    if (!areTexturesDrawn) return undefined;
+    // A sky waits for the transpiler, the nodes handler, and its parse options with their decoders.
+    if (!sky || !shaderOptions || !transpiler || !isTranslatorReady) return undefined;
 
-    const lights = directionalLights(scene);
+    const lights = lightsRead.current;
     const skyRotation = skyEuler({ x: rotationX, y: rotationY, z: rotationZ });
-    const input = { sky, lights, panorama, asBackground, energyMultiplier, rotation: skyRotation };
-    const { bakes, release } = holdSkyBakes(gl, input, lightsKey, contextRestores);
+    const input = {
+      sky,
+      lights,
+      textures,
+      shaderOptions,
+      sampling,
+      fastFilterQuality,
+      globals: globals ?? undefined,
+      globalTextures,
+      buildEnvironment: transpiler.buildShaderSkyEnvironment,
+      asBackground,
+      energyMultiplier,
+      rotation: skyRotation,
+      ...(isCompatibility && {
+        toneMapping: { mode: toneMode, exposure: toneExposure, white: toneWhite, agxContrast },
+      }),
+    };
+    const { bake, release } = holdSkyBake(gl, input, contextRestores);
     const update = radianceUpdateOf(sky);
-    const plan = skyUpdatePlan(sky);
-    const readsLights = (materialReadsLights(sky.material) || fogScattersSun) && lights.length > 0;
-    const lightData = readsLights ? lightsKey : NO_SKY_LIGHTS;
-    // The exposure scales the light data, and so dirties the sky, unless every energy is 0.
-    const exposureScalesLights = readsLights && lights.some((light) => light.energy !== 0);
-    const first = bakes.bakeNow(update.baked?.exposure ?? exposure);
-    if (!first) {
+    const plan = isCompatibility
+      ? compatibilitySkyUpdatePlan(sky, fogScattersSun)
+      : skyUpdatePlan(sky, fogScattersSun);
+    const readsLights = sky.material.usage.light || fogScattersSun;
+    const lightDataAt = (read: SkyLightsRead, drawn: number): SkyLightData =>
+      readsLights ? skyLightDataAt(read.lights, read.key, drawn) : NO_SKY_LIGHT_DATA;
+    const firstExposure = update.baked?.exposure ?? exposure;
+    const radiance = bake.bakeNow(firstExposure, lightDataKey(lightDataAt(lights, firstExposure)));
+    let notedLights = lightDataAt(lights, firstExposure).lights;
+    if (!radiance) {
       release();
       return undefined;
     }
-    let radiance = first;
-    bakeWantedRef.current = bakeWantedOf(bakes, () => noteEnvironmentChange(scene, environment));
 
-    // A render draws the background live at its own exposure. A surface reads the radiance at the
-    // brightness that baked it, times its own exposure and its `background_energy_multiplier`
-    // (`render_forward_clustered.cpp:2045`, `render_scene_data_rd.cpp:169`,
-    // `scene_forward_clustered.glsl:1732`, `:1756`). A fog reads it without the multiplier (`:1121`).
+    // A surface reads each layer at its bake's energy times its own (`scene_forward_clustered.glsl:1756`).
+    /** @perFrame */
     const renderAt = (drawn: number): SkyRender => ({
       exposure: drawn,
       brightness: energyMultiplier * drawn,
     });
-    const showAt = (baked: SkyRender, render: SkyRender) => {
-      radiance = bakes.at(baked.exposure) ?? radiance;
-      scene.environmentIntensity = baked.brightness * render.brightness;
+    const frameReads = sky.material.usage;
+    const isFrameRead = frameReads.time || frameReads.position;
+    const changingTextures = changingTexturesOf(Object.values(textures));
+    const shownBackings = new ShownBackings(changingTextures);
+    const isDrawnEachBake = isFrameRead || changingTextures.length > 0;
+    const shaderTime = canvasShaderTime(gl);
+    let seenJumps = shaderTime.jumps;
+    const stepRadiance = (render: SkyRender, camera?: THREE.Camera) => {
+      const read = lightsRead.current!;
+      bake.followLights(read);
+      const lightData = lightDataAt(read, render.exposure);
+      const isLightDirtied = noteSkyLights(gl, lightData.lights, lightData.exposure);
+      if (shaderTime.jumps !== seenJumps) {
+        seenJumps = shaderTime.jumps;
+        restartSkyClock(update);
+      }
+      const isFrameDirtied =
+        !!camera &&
+        isFrameRead &&
+        noteSkyFrame(update, frameReads, shaderTime.time, camera.getWorldPosition(cameraOrigin));
+      const isBackingDirtied = shownBackings.noteChange();
+      const step = stepSkyRadiance(
+        update,
+        plan,
+        render,
+        isLightDirtied || isFrameDirtied || isBackingDirtied
+      );
+      const position = update.previousPosition;
+      const draw = { position, isDrawnEachBake, lightData: lightDataKey(lightData) };
+      let isDrawn = false;
+      withFrameStep(gl, 'Sky radiance', () => (isDrawn = bake.step(render, step, draw)));
+      noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
+      // New lights note a change of the Environment, which probes capture again. An exposure alone does not.
+      if (!isDrawn || isFrameRead || lightData.lights === notedLights) return;
+      notedLights = lightData.lights;
+      noteEnvironmentChange(scene, environment);
     };
-    const stepRadiance = (render: SkyRender) => {
-      const isDirtied = noteSkyLights(gl, lightData, exposureScalesLights ? render.exposure : 1);
-      stepSkyRadiance(update, plan, render, isDirtied);
-    };
-    // Each view runs its render through the radiance update, the first of a frame after the faces
-    // Godot draws for the ALWAYS probes at the world's exposure. A capture reads that bake and steps
-    // nothing, as ours captures again only on change. An interior capture draws no sky.
-    const showForRender = (drawn: number) => {
+    // The first view of a frame replays the ALWAYS faces ours skipped, at the world's exposure.
+    const showForRender = (drawn: number, camera: THREE.Camera) => {
       const render = renderAt(drawn);
       const capture = renderUnderWay()?.probeCapture;
       if (capture?.isInterior) return;
+      if (capture?.isRealTime && takeRealTimeCaptureRender(scene)) stepRadiance(render);
       if (!capture) {
         const captureRenders = takeRealTimeCaptureRenders(scene);
         const world = renderAt(worldExposureOfScene(scene) ?? 1);
         for (let replayed = 0; replayed < captureRenders; replayed += 1) stepRadiance(world);
-        stepRadiance(render);
+        stepRadiance(render, camera);
       }
-      const baked = update.baked ?? render;
-      showAt(baked, render);
-      // Only a background reads the bake at the drawn exposure: for a sky that paints none, the
-      // read would bake that exposure to no use.
-      if (asBackground) {
-        (bakes.at(render.exposure) ?? radiance).background?.drawIn(scene, render.brightness, skyRotation);
-      }
-      radiance.radiance.show(contributionRef.current, reflectsRef.current, baked.brightness);
+      scene.environmentIntensity = render.brightness;
+      bake.showLightsAt(render.exposure);
+      radiance.background?.drawIn(scene, render.brightness, skyRotation);
+      radiance.radiance.show({
+        contribution: contributionRef.current,
+        isAmbientSource: isAmbientSourceRef.current,
+        isReflected: reflectsRef.current,
+        energies: radiance.drawn.energies,
+        energyMultiplier,
+      });
     };
     const stopRegistering = registerEnvironmentPart(scene, environment, () => {
       const previousEnvironment = scene.environment;
       const previousIntensity = scene.environmentIntensity;
       scene.environment = ENVIRONMENT_SWITCH;
-      const stopShowingRadiance = followSceneExposure(scene, (drawn) => showForRender(drawn ?? 1));
+      const stopShowingRadiance = followSceneExposure(scene, (drawn, camera) =>
+        showForRender(drawn ?? 1, camera)
+      );
       const stopHidingRadiance = observeSceneRenderEnd(scene, hideShownSky);
       const stopShowingBackground = asBackground ? showSkyBackground(scene) : undefined;
-      showAt(update.baked ?? renderAt(exposure), renderAt(exposure));
-      const stopDebanding = asBackground && isDebanded(sky.material) ? debandSky(gl, scene) : undefined;
+      scene.environmentIntensity = renderAt(exposure).brightness;
       return () => {
         stopShowingRadiance();
         stopHidingRadiance();
         stopShowingBackground?.();
-        stopDebanding?.();
         scene.environment = previousEnvironment;
         scene.environmentIntensity = previousIntensity;
       };
     });
 
-    const stopWatching = moving?.onDraw(() => {
-      if (bakeWantedRef.current?.()) invalidate();
-    });
-    if (moving) invalidate();
     return () => {
-      stopWatching?.();
       stopRegistering();
-      bakeWantedRef.current = null;
       release();
     };
   }, [
@@ -213,76 +301,89 @@ export function SkyLayer({
     fogScattersSun,
     energyMultiplier,
     exposure,
-    panorama,
-    isPanoramaDrawn,
-    hasBacking,
-    moving,
-    invalidate,
+    textures,
+    shaderOptions,
+    sampling,
+    fastFilterQuality,
+    globals,
+    globalTextures,
+    transpiler,
+    isTranslatorReady,
+    areTexturesDrawn,
     asBackground,
-    lightsKey,
+    areLightsRead,
+    lightsRead,
     contextRestores,
     rotationX,
     rotationY,
     rotationZ,
+    isCompatibility,
+    toneMode,
+    toneExposure,
+    toneWhite,
+    agxContrast,
   ]);
 
-  return null;
+  return <>{textureSlots}</>;
 }
 
-/**
- * Bakes each exposure a render of `bakes` asked for, after it redraws the backgrounds for a new draw
- * of a live panorama, and answers whether a frame should draw. A bake that lands, whichever layer
- * baked it, runs `noteBake`: a reflection probe captured the bake it replaces, and captures again
- * only for a change of its Environment (`sceneProbes.ts`).
- */
-function bakeWantedOf(bakes: SkyBakes, noteBake: () => void): () => boolean {
-  let seenCount = bakes.bakeCount;
-  return () => {
-    bakes.followPanorama();
-    const isBaked = bakes.bakeWanted();
-    if (bakes.bakeCount === seenCount) return isBaked;
-    seenCount = bakes.bakeCount;
-    noteBake();
-    return true;
-  };
-}
+const NO_TEXTURES_DRAWN: ReadonlySet<THREE.Texture> = new Set();
+const NO_NAMES: readonly string[] = [];
 
-/**
- * Whether `panorama` holds a picture a bake may sample: false for a live target until its pass first
- * draws it, read each frame until then, and true for any other texture or none.
- */
-function useIsPanoramaDrawn(panorama: THREE.Texture | null): boolean {
-  const isLive = !!panorama && isLiveTarget(panorama);
-  const [drawnPanorama, setDrawnPanorama] = useState<THREE.Texture | null>(null);
-  const isDrawn = !isLive || drawnPanorama === panorama;
+/** A bake samples a live target once, so it waits for the target's first draw. */
+function useAreLiveTexturesDrawn(textures: Readonly<Record<string, SamplerValue>>): boolean {
+  const liveTextures = Object.values(textures)
+    .flat()
+    .filter((texture): texture is THREE.Texture => !!texture && isLiveTarget(texture));
+  const [drawnTextures, setDrawnTextures] = useFrameState<ReadonlySet<THREE.Texture>>(NO_TEXTURES_DRAWN);
+  const isDrawn = liveTextures.every((texture) => drawnTextures.has(texture));
   useFrame(() => {
-    if (!isDrawn && panorama && liveTargetDrawCount(panorama) > 0) setDrawnPanorama(panorama);
+    if (!isDrawn && haveAllDrawn(liveTextures)) setDrawnTextures(withTextures(drawnTextures, liveTextures));
   });
   return isDrawn;
 }
 
-/**
- * Changes whenever the lights the sky draws change, read every frame, as Godot re-renders the sky
- * on a change of light count, direction, energy, colour or size (`sky.cpp:1104-1142`). A sub-scene
- * or GLB brings a light late, and the preview sun unmounts for the scene's own (ADR-0025). Null
- * until the first frame.
- */
-function useSkyLightsKey(scene: THREE.Scene): string | null {
-  const [key, setKey] = useState<string | null>(null);
-  const latest = useRef<string | null>(null);
-  useFrame(() => {
-    const next = skyLightsKey(directionalLights(scene));
-    if (next === latest.current) return;
-    latest.current = next;
-    setKey(next);
-  });
-  return key;
+/** @perFrame */
+function haveAllDrawn(textures: readonly THREE.Texture[]): boolean {
+  for (let index = 0; index < textures.length; index++) {
+    if (liveTargetDrawCount(textures[index]!) === 0) return false;
+  }
+  return true;
 }
 
+/** @notPerFrame it runs once, when the live targets have all drawn */
+function withTextures(
+  drawn: ReadonlySet<THREE.Texture>,
+  textures: readonly THREE.Texture[]
+): ReadonlySet<THREE.Texture> {
+  return new Set([...drawn, ...textures]);
+}
+
+/** The lights the sky draws, read every frame as Godot reads them in each render (`sky.cpp:1059-1143`). */
+function useSkyLights(scene: THREE.Scene): {
+  lightsRead: React.RefObject<SkyLightsRead | null>;
+  areLightsRead: boolean;
+} {
+  const lightsRead = useRef<SkyLightsRead | null>(null);
+  const [areLightsRead, setAreLightsRead] = useFrameState(false);
+  useFrame(() => {
+    const lights = directionalLights(scene);
+    const key = skyLightsKey(lights);
+    if (key === lightsRead.current?.key) return;
+    lightsRead.current = { lights, key };
+    setAreLightsRead(true);
+  });
+  return { lightsRead, areLightsRead };
+}
+
+/** @perFrame */
 function skyLightsKey(lights: readonly SkyLight[]): string {
-  return lights
-    .map(({ direction: d, color: c, energy, size }) => [d.x, d.y, d.z, c.r, c.g, c.b, energy, size].join(','))
-    .join(';');
+  let key = '';
+  for (let index = 0; index < lights.length; index++) {
+    const { direction: d, color: c, energy, size } = lights[index]!;
+    key += `${index > 0 ? ';' : ''}${d.x},${d.y},${d.z},${c.r},${c.g},${c.b},${energy},${size}`;
+  }
+  return key;
 }
 
 /**
@@ -290,36 +391,60 @@ function skyLightsKey(lights: readonly SkyLight[]): string {
  * direction towards the light (where its disc appears), its colour, and its
  * energy. three's `DirectionalLight` shines from its own world position toward
  * its target's, so the sky direction is that vector reversed.
+ * @perFrame
  */
 function directionalLights(scene: THREE.Scene): SkyLight[] {
   const lights: SkyLight[] = [];
-  const from = new THREE.Vector3();
-  const to = new THREE.Vector3();
-
-  scene.traverse((object) => {
-    if (lights.length >= LIGHT_SLOTS) return;
-    if (!(object as THREE.DirectionalLight).isDirectionalLight) return;
-    // `traverse` descends into hidden subtrees, which three skips when lighting.
-    // Godot's sky sees only the render list, so a hidden light draws no disc.
-    if (!visibleInTree(object)) return;
-    const light = object as THREE.DirectionalLight;
-    const energy = skyLightEnergy(light);
-    if (energy === null) return;
-
-    light.getWorldPosition(from);
-    light.target.getWorldPosition(to);
-    const direction = from.clone().sub(to);
-    if (direction.lengthSq() === 0) direction.set(0, 1, 0);
-
-    lights.push({
-      direction: direction.normalize(),
-      color: light.color.clone(),
-      // `sky.cpp` sets `sky_light_data.energy` from LIGHT_PARAM_ENERGY with no PI,
-      // unlike the scene shader.
-      energy,
-      size: skyLightSize(light),
-    });
-  });
-
+  collectDirectionalLights(scene, lights);
   return lights;
+}
+
+/** Scratch for the light being read, written only by `collectDirectionalLights`. */
+const lightFrom = new THREE.Vector3();
+const lightTo = new THREE.Vector3();
+
+/** Walks in tree order while `lights` holds fewer than `LIGHT_SLOTS`. */
+function collectDirectionalLights(object: THREE.Object3D, lights: SkyLight[]): void {
+  appendDirectionalLight(object, lights);
+  for (let index = 0; index < object.children.length; index++) {
+    collectDirectionalLights(object.children[index]!, lights);
+  }
+}
+
+/** @perFrame */
+function appendDirectionalLight(object: THREE.Object3D, lights: SkyLight[]): void {
+  if (lights.length >= LIGHT_SLOTS) return;
+  if (!(object as THREE.DirectionalLight).isDirectionalLight) return;
+  // The walk enters hidden subtrees, which three skips when lighting, so a hidden light draws no disc.
+  if (!visibleInTree(object)) return;
+  const light = object as THREE.DirectionalLight;
+  const energy = skyLightEnergy(light);
+  if (energy === null) return;
+
+  light.getWorldPosition(lightFrom);
+  light.target.getWorldPosition(lightTo);
+  const direction = lightFrom.clone().sub(lightTo);
+  if (direction.lengthSq() === 0) direction.set(0, 1, 0);
+
+  lights.push({
+    direction: direction.normalize(),
+    color: light.color.clone(),
+    // `sky.cpp` sets `sky_light_data.energy` from LIGHT_PARAM_ENERGY with no PI, unlike the scene shader.
+    energy,
+    size: skyLightSize(light),
+  });
+}
+
+/** The texture parameters of the sky's shader, or null while the transpiler reads it. */
+function shaderTexturesOf(material: ShaderSkyProperties | null): ShaderTextures | null {
+  if (!material) return null;
+  return { references: material.textures, samplers: material.usage.samplers };
+}
+
+/**
+ * What the next render's step starts from: the layer energies and Godot's update state (`sky.cpp:1263`).
+ * @perFrame
+ */
+function radianceStateOf(update: SkyRadianceUpdate, energies: readonly number[]): string {
+  return `${energies.join()}|${update.processingLayer}|${update.isDirty}|${update.baked?.exposure}`;
 }

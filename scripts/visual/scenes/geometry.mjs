@@ -40,8 +40,27 @@ export const GEOMETRY_SCENES = [
   // GPUParticles3D trails over a curved flight: a RibbonTrailMesh and a TubeTrailMesh whose materials set
   // `use_particle_trails` bend along the path, and a ribbon whose material does not draws whole at each section.
   { name: 'gpuparticles3d-trails', file: 'unit-gpuparticles3d-trails.tscn' },
+  // The variables: a ShaderMaterial under `particle_trails`, on an unshaded ribbon and a lit tube.
+  { name: 'gpuparticles3d-trails-shader', file: 'unit-gpuparticles3d-trails-shader.tscn' },
+  // The variables: a GPUParticles3D's process material, a shader in world or local space, or none.
+  { name: 'gpuparticles3d-shader', file: 'unit-gpuparticles3d-shader.tscn' },
+  // The variables: a sphere attractor that pulls, a box that pushes and a vector field, on one emitter.
+  { name: 'gpuparticles3d-attractors', file: 'unit-gpuparticles3d-attractors.tscn' },
+  // The variables: a box collider and a sphere collider under a rigidly colliding emitter.
+  { name: 'gpuparticles3d-colliders', file: 'unit-gpuparticles3d-colliders.tscn' },
+  // The one variable: an SDF collider over a baked Texture3D under a rigidly colliding emitter.
+  { name: 'gpuparticles3d-sdf', file: 'unit-gpuparticles3d-sdf.tscn' },
+  // The one variable: a height field collider drawn from the meshes under it.
+  { name: 'gpuparticles3d-heightfield', file: 'unit-gpuparticles3d-heightfield.tscn' },
+  // The variables: a sub-emitter fed at a constant rate, and one fed as each parent particle ends.
+  { name: 'gpuparticles3d-sub-emitter', file: 'unit-gpuparticles3d-sub-emitter.tscn' },
   // A MultiMeshInstance3D with a buffer: four boxes in a row, each coloured by its instance colour.
   { name: 'multimeshinstance3d-instances', file: 'unit-multi-mesh-instance-3d-instances.tscn' },
+  // The one variable: the renderer. The same four instances through GLES3's instancing variant.
+  {
+    name: 'multimeshinstance3d-instances-compatibility',
+    file: 'compatibility-lit/unit-compatibility-multi-mesh-instances.tscn',
+  },
   // A DIRECTED_POINTS CPUParticles3D: a column of boxes above its one point, turned into the point's
   // normal frame and coloured from `emission_colors`.
   { name: 'cpuparticles3d-directed-points', file: 'unit-cpuparticles3d-directed-points.tscn' },
@@ -66,6 +85,13 @@ export const GEOMETRY_SCENES = [
   // Two orthogonal suns, so each map is half the atlas wide. The posts' shadows,
   // which lie across that width, spread into faint smudges. The bars cast as under one sun.
   { name: 'directional-shadow-shared-atlas', file: 'unit-directional-shadow-shared-atlas.tscn' },
+  // A slab 400 units towards the sun, past every split box, casts on the ground in view.
+  // Godot 4.6.3: 0 px over 2/255.
+  {
+    name: 'directional-shadow-far-caster',
+    file: 'unit-directional-shadow-far-caster.tscn',
+    camera: 'DirectionalShadowFarCasterRoot/Camera3D',
+  },
   // An omni light and a spot light, each with `shadow_blur = 4` and alone under a
   // dark sun. A board's straight shadow edge fades over the width of the light's
   // PCF kernel.

@@ -6,21 +6,24 @@
  * viewport's tonemap pass (`toneMapPass.ts`).
  */
 
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
+import { flatAmbientIntensity } from '../ambientLight';
 import { BackgroundMode } from '../../godot/scene/environment';
 import { FOG_SUN_SCATTER_MIN } from '../../godot/rendering/environment/depthFog';
 import type { EnvironmentSettings } from '../../resources/environment/types';
-import type { Sky } from '../../resources/sky/types';
+import type { AuthoredSky } from '../../resources/sky/types';
 import { godotColorToLinear } from '../godotColor';
-import { LIGHT_INTENSITY_SCALE } from '../lightConstants';
 import { useDraws3D } from './draws3D';
 import { useViewShow } from '../viewShow/ViewShowContext';
 import { SkyLayer } from '../sky/SkyLayer';
+import { NodePathProvider } from '../contexts/NodePathContext';
 import { FogLayer } from '../fog/FogLayer';
 import { ScreenSpaceEffectsLayer } from '../screenSpaceEffects/ScreenSpaceEffectsLayer';
-import { clearColorTexture, foggedClearColorTexture } from './colorBackground';
+import { useScatters } from '../screenSpaceEffects/WorldScatteringLayer';
+import { clearColorTexture } from './colorBackground';
+import { FogOnlySky } from '../sky/FogOnlySky';
 import { followSceneExposure } from '../exposure/sceneExposure';
 import { useExposureFactor } from './worldExposure';
 import { scaledRgb } from '../../utils/colorParser';
@@ -30,6 +33,7 @@ import {
   DrawnEnvironment,
   registerEnvironmentPart,
   ShownEnvironment,
+  setBackground,
   showBackground,
   useEnvironmentKey,
 } from './sceneEnvironment';
@@ -37,9 +41,9 @@ import {
 export interface EnvironmentLayerProps {
   settings: EnvironmentSettings;
   /** The resolved sky, or null when there is none to render. */
-  sky: Sky | null;
-  /** The texture a PanoramaSkyMaterial samples, resolved by the node that holds the Environment. */
-  panorama: THREE.Texture | null;
+  sky: AuthoredSky | null;
+  /** The node that holds the Environment, whose details show its sky shader's errors. */
+  holderPath?: string | null;
 }
 
 /** The Environment its world's scene shows. */
@@ -63,7 +67,7 @@ export function DrawnEnvironmentLayer(props: EnvironmentLayerProps) {
   );
 }
 
-function EnvironmentParts({ settings, sky, panorama }: EnvironmentLayerProps) {
+function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) {
   // Godot draws the sky as the background under BG_SKY and takes ambient from
   // it whenever the source resolves to a cubemap. Surfaces reflect it by their own source. The three
   // are independent: a sky can light the scene without being shown (AMBIENT_SOURCE_SKY over a
@@ -75,36 +79,56 @@ function EnvironmentParts({ settings, sky, panorama }: EnvironmentLayerProps) {
   const { fog: showFog } = useViewShow();
   // One value decides the fog programs, the fogged colour background and the fog passes.
   const hasFog = draws3D && showFog && (!!settings.fog || !!settings.volumetricFog);
+  const scatters = useScatters();
+  const environment = useEnvironmentKey();
   useColorBackground(settings, !!sky, hasFog);
   useFlatAmbient(settings.ambient);
 
   return (
     <>
       {hasFog && <FogLayer depth={settings.fog} volumetric={settings.volumetricFog} />}
-      {draws3D && (settings.ssr || settings.ssao) && (
-        <ScreenSpaceEffectsLayer ssr={settings.ssr} ssao={settings.ssao} />
+      {hasFog && showsBackgroundColor(settings.background.mode) && (
+        <FogOnlySky
+          color={settings.background.color}
+          energyMultiplier={settings.background.energyMultiplier}
+          ignoresExposure={settings.background.ignoresExposure === true}
+          isClearColor={settings.background.mode === BackgroundMode.BG_CLEAR_COLOR}
+          rotation={settings.skyRotation}
+        />
+      )}
+      {draws3D && (settings.ssr || settings.ssao || settings.ssil || scatters) && (
+        <ScreenSpaceEffectsLayer
+          ssr={settings.ssr}
+          ssao={settings.ssao}
+          ssil={settings.ssil}
+          environment={environment}
+        />
       )}
       {sky && (showsSky || skyAmbient || reflectsSky) && (
-        <SkyLayer
-          sky={sky}
-          asBackground={showsSky}
-          energyMultiplier={settings.background.energyMultiplier}
-          rotation={settings.skyRotation}
-          contribution={skyAmbient ? skyAmbient.contribution : 0}
-          reflects={reflectsSky}
-          panorama={panorama}
-          fogScattersSun={(settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN}
-        />
+        <AtHolder path={holderPath}>
+          <SkyLayer
+            sky={sky}
+            asBackground={showsSky}
+            energyMultiplier={settings.background.energyMultiplier}
+            rotation={settings.skyRotation}
+            contribution={skyAmbient ? skyAmbient.contribution : 0}
+            isAmbientSource={skyAmbient?.isAmbientSource ?? false}
+            reflects={reflectsSky}
+            fogScattersSun={(settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN}
+            toneMapping={settings.toneMapping}
+          />
+        </AtHolder>
       )}
     </>
   );
 }
 
-/**
- * Lights the scene with the flat ambient, when it has energy. `* LIGHT_INTENSITY_SCALE`: Godot adds
- * `ambient_light * albedo` with no 1/PI, while three multiplies the colour by `albedo/PI`. The sky
- * ambient takes no factor, because `godotIBLIrradiance` already returns `PI * envColor * intensity`.
- */
+/** The layer mounts above every node, so it takes the holder's path back for what it reports. */
+function AtHolder({ path, children }: { path: string | null | undefined; children: ReactNode }) {
+  return path ? <NodePathProvider path={path}>{children}</NodePathProvider> : <>{children}</>;
+}
+
+/** The sky ambient takes no factor: `godotIBLIrradiance` already returns `PI * envColor * intensity`. */
 function useFlatAmbient(ambient: EnvironmentSettings['ambient']): void {
   const scene = useThree((state) => state.scene);
   const environment = useEnvironmentKey();
@@ -113,7 +137,7 @@ function useFlatAmbient(ambient: EnvironmentSettings['ambient']): void {
   const isClearColor = ambient?.isClearColor === true;
   useEffect(() => {
     if (!color || energy <= 0) return undefined;
-    const light = new THREE.AmbientLight(godotColorToLinear(color), energy * LIGHT_INTENSITY_SCALE);
+    const light = new THREE.AmbientLight(godotColorToLinear(color), flatAmbientIntensity(energy));
     // Shown, not added: an add per pass would tell every tracker of the scene that it changed.
     light.visible = false;
     scene.add(light);
@@ -137,21 +161,11 @@ function useFlatAmbient(ambient: EnvironmentSettings['ambient']): void {
   }, [scene, environment, color, energy, isClearColor]);
 }
 
-/**
- * Draws a colour background, or a placeholder for a sky that does not resolve. `hasSky` is true when
- * a sky resolves, so `<SkyLayer>` owns the background. `hasFog` is true when a fog draws, which fogs it.
- * The world's exposure scales the colour in sRGB, before the conversion to linear, and under fog the
- * brightness that draws it again (`render_forward_clustered.cpp:1988-2014`, `:2045`).
- */
+/** Draws an unfogged colour background, or a placeholder for a sky that does not resolve. */
 function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasFog: boolean): void {
   const scene = useThree((state) => state.scene);
-  const {
-    mode,
-    color: backgroundColor,
-    energyMultiplier: backgroundEnergy,
-    ignoresExposure,
-  } = settings.background;
-  const showsColor = showsBackgroundColor(mode);
+  const { mode, color: backgroundColor, ignoresExposure } = settings.background;
+  const showsColor = showsBackgroundColor(mode) && !hasFog;
   const isClearColor = mode === BackgroundMode.BG_CLEAR_COLOR;
   const sceneExposure = useExposureFactor();
   const exposure = ignoresExposure ? 1 : sceneExposure;
@@ -163,22 +177,22 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
     if (showsColor) {
       // The textures of the factors the renders draw at, the latest last. Viewports of one world
       // draw a few factors in each frame, and a factor no render drew lately is freed.
-      const colorTexture = hasFog ? foggedClearColorTexture : clearColorTexture;
       const textures = new LRUCache<THREE.Texture>(KEPT_BACKGROUND_FACTORS, (_factor, texture) =>
         texture.dispose()
       );
+      /** @perFrame */
       const textureAt = (factor: number) => {
         const key = String(factor);
         const cached = textures.get(key);
         if (cached) return cached;
-        const texture = colorTexture(scaledRgb(backgroundColor, factor));
+        const texture = clearColorTexture(scaledRgb(backgroundColor, factor));
         textures.set(key, texture);
         return texture;
       };
-      const intensityAt = (factor: number) => (hasFog ? backgroundEnergy * factor : 1);
-      const showAt = (factor: number) => showBackground(scene, textureAt(factor), intensityAt(factor));
+      /** @perFrame */
+      const showAt = (factor: number) => setBackground(scene, textureAt(factor), 1);
       const stopRegistering = registerEnvironmentPart(scene, environment, () => {
-        const restoreBackground = showAt(exposure);
+        const restoreBackground = showBackground(scene, textureAt(exposure), 1);
         // An interior capture keeps the clear colour its stage drew (`captureStage.ts`).
         const stopFollowing = followSceneExposure(scene, (drawn) => {
           if (renderUnderWay()?.probeCapture?.isInterior) return;
@@ -216,7 +230,6 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
     isClearColor,
     mode,
     backgroundColor,
-    backgroundEnergy,
     exposure,
     ignoresExposure,
     hasSky,

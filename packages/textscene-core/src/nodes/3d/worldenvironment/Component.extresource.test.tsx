@@ -32,9 +32,9 @@ async function resolution(
   environmentRef: string | undefined,
   internals: TscnInternalResource[],
   externals: TscnExternalResource[],
-  files: Record<string, ParsedResource | null> = {}
+  files: Record<string, ParsedResource | null> = {},
+  fake = createFakeResourceLoader()
 ): Promise<EnvironmentResolution | null> {
-  const fake = createFakeResourceLoader();
   for (const [path, parsed] of Object.entries(files)) fake.resources.seed(path, parsed);
 
   let seen: EnvironmentResolution | null = null;
@@ -82,7 +82,7 @@ describe('useResolvedEnvironment — references held in an external .tres', () =
       { 'res://town/sky_day.tres': SKY_MATERIAL_TRES }
     );
     expect(resolved?.sky).not.toBeNull();
-    expect(resolved?.sky?.material.kind).toBe('procedural');
+    expect(resolved?.sky?.material.file).toBe('ProceduralSkyMaterial');
   });
 
   it('follows a Sky held in an ExtResource, and its material in that file', async () => {
@@ -103,7 +103,7 @@ describe('useResolvedEnvironment — references held in an external .tres', () =
         },
       }
     );
-    expect(resolved?.sky?.material.kind).toBe('procedural');
+    expect(resolved?.sky?.material.file).toBe('ProceduralSkyMaterial');
   });
 
   it('reads a .tres SubResource from that file, never the scene id it shares', async () => {
@@ -163,6 +163,51 @@ describe('useResolvedEnvironment — references held in an external .tres', () =
     expect(resolved?.glowMap).toBeInstanceOf(THREE.Texture);
   });
 
+  /** A Texture2D colour correction looks each channel up apart (`environment.cpp:1074-1078`). */
+  const LUT_RESOURCES: TscnInternalResource[] = [
+    { id: 'Lut_1', type: 'GradientTexture1D', data: { gradient: 'SubResource("Ramp_1")' } },
+    { id: 'Ramp_1', type: 'Gradient', data: {} },
+  ];
+  const lutEnvironment = (adjusts: string) => ({
+    id: 'Environment_1',
+    type: 'Environment',
+    data: { adjustment_enabled: adjusts, adjustment_color_correction: 'SubResource("Lut_1")' },
+  });
+
+  it('resolves a GradientTexture1D colour correction as a lookup per channel', async () => {
+    const resolved = await resolve(
+      'SubResource("Environment_1")',
+      [lutEnvironment('true'), ...LUT_RESOURCES],
+      []
+    );
+    expect(resolved?.colorCorrection?.isOneDimensional).toBe(true);
+    expect(resolved?.colorCorrection?.texture).toBeInstanceOf(THREE.Texture);
+  });
+
+  it('loads a colour correction declared Texture2D as a 2D texture alone (environment.cpp:1074)', async () => {
+    const fake = createFakeResourceLoader();
+    fake.textures.seed('res://lut.png', new THREE.Texture());
+    const volumeRequests: string[] = [];
+    fake.textures3D.setRequestImpl((path) => volumeRequests.push(path));
+    const environment = {
+      id: 'Environment_1',
+      type: 'Environment',
+      data: { adjustment_enabled: 'true', adjustment_color_correction: 'ExtResource("1_lut")' },
+    };
+    const lut = { id: '1_lut', path: 'res://lut.png', type: 'Texture2D' };
+    const resolved = await resolve('SubResource("Environment_1")', [environment], [lut], {}, fake);
+    expect([resolved?.colorCorrection?.isOneDimensional, volumeRequests]).toEqual([true, []]);
+  });
+
+  it('loads no colour correction while the adjustments are off, as Godot reads none (edge case)', async () => {
+    const resolved = await resolve(
+      'SubResource("Environment_1")',
+      [lutEnvironment('false'), ...LUT_RESOURCES],
+      []
+    );
+    expect(resolved?.colorCorrection).toBeNull();
+  });
+
   it('resolves a panorama sub-resource in the sky material .tres pools', async () => {
     const gradient = {
       id: 'Gradient_1',
@@ -181,8 +226,8 @@ describe('useResolvedEnvironment — references held in an external .tres', () =
         },
       }
     );
-    expect(resolved?.sky?.material.kind).toBe('panorama');
-    expect(resolved?.panorama).toBeInstanceOf(THREE.Texture);
+    expect(resolved?.sky?.material.file).toBe('PanoramaSkyMaterial');
+    expect(resolved?.sky?.material.textures.source_panorama).toBeDefined();
   });
 
   it('still resolves the inline SubResource chain every other corpus scene uses', async () => {
@@ -196,7 +241,7 @@ describe('useResolvedEnvironment — references held in an external .tres', () =
       [],
       {}
     );
-    expect(resolved?.sky?.material.kind).toBe('procedural');
+    expect(resolved?.sky?.material.file).toBe('ProceduralSkyMaterial');
   });
 
   it('bakes a Real-Time Sky with the fast filter', async () => {

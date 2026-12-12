@@ -7,6 +7,7 @@
 
 import {
   FIXTURE_LOADING_TESTID,
+  LOADING_SCREEN_TESTID,
   NETWORK_IDLE_MS,
   SCENE_LOAD_STATUS_TESTID,
   SCENE_LOAD_WAIT_MS,
@@ -53,15 +54,16 @@ function assertOpenedFixture(page, requested) {
   );
 }
 
+/** Software GL under contention can take over 30 s to first paint; a timeout costs one 'unstable' row. */
+export const CANVAS_WAIT_MS = 90000;
+
 /** The single canvas the scene renders into, or a reason there is not exactly one. */
 export async function findCanvas(page) {
   const canvases = page.locator('canvas');
   try {
-    // 90 s: under host contention with software GL a healthy scene can take over 30 s to first
-    // paint. A timeout reports, so one slow scene costs one 'unstable' row, not the whole run.
-    await canvases.first().waitFor({ timeout: 90000 });
+    await canvases.first().waitFor({ timeout: CANVAS_WAIT_MS });
   } catch {
-    return { canvas: null, reason: 'no canvas appeared within 90s' };
+    return { canvas: null, reason: `no canvas appeared within ${CANVAS_WAIT_MS / 1000}s` };
   }
   const count = await canvases.count();
   if (count !== 1) return { canvas: null, reason: `expected exactly 1 canvas, found ${count}` };
@@ -76,9 +78,9 @@ export async function openScene(
   page,
   baseUrl,
   fixture,
-  { canvas2D = false, camera, litSurface, onSlow } = {}
+  { canvas2D = false, camera, storedDepthRead, onSlow } = {}
 ) {
-  await gotoFixture(page, baseUrl, fixture, onSlow, { camera, litSurface });
+  await gotoFixture(page, baseUrl, fixture, onSlow, { camera, storedDepthRead });
   return findCaptureTarget(page, { canvas2D });
 }
 
@@ -154,8 +156,8 @@ export async function settleCanvas(
 
 /** The statuses of a scene not yet whole: its fixture fetch and its load. */
 const SCENE_STATUS_IDS = [FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID];
-/** Those, and the texture work that follows them. Each gives way to the next. */
-const LOADING_STATUS_IDS = [...SCENE_STATUS_IDS, TEXTURE_WORK_STATUS_TESTID];
+/** Those, the texture work that follows them, and the loading screen, which stays until both end. */
+const LOADING_STATUS_IDS = [...SCENE_STATUS_IDS, TEXTURE_WORK_STATUS_TESTID, LOADING_SCREEN_TESTID];
 
 /**
  * The reason the scene is still loading, or null once it is whole: fetched, drawn, its resources
@@ -175,9 +177,29 @@ async function statusesStillAttached(page, ids) {
     );
     return null;
   } catch (error) {
-    if (error?.name === 'TimeoutError') return `scene still loading after ${SCENE_LOAD_WAIT_MS}ms`;
+    if (error?.name === 'TimeoutError') {
+      return `scene still loading after ${SCENE_LOAD_WAIT_MS}ms: ${await attachedStatuses(page, ids)}`;
+    }
     throw new Error(`waiting for the scene to load: ${error}`, { cause: error });
   }
+}
+
+/** The ids of `ids` an element still carries, for a failure message. */
+async function attachedStatuses(page, ids) {
+  try {
+    const attached = await attachedOf(page, ids);
+    return attached.join(', ') || 'none';
+  } catch {
+    // The page may have closed with the wait: the message then names no status.
+    return 'unknown';
+  }
+}
+
+function attachedOf(page, ids) {
+  return page.evaluate(
+    (statusIds) => statusIds.filter((id) => document.querySelector(`[data-testid="${id}"]`)),
+    ids
+  );
 }
 
 /** True while an element carries one of `ids`. */

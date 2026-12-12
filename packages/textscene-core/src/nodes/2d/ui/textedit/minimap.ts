@@ -9,7 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import type { Rect2 } from '../../../../godot/math/rect2';
-import type { Rgba } from '../../../../godot/math/math';
+import { rgbaEquals, type Rgba } from '../../../../godot/math/math';
 import type { CodeHighlighterColorSpan } from '../../../../resources/styles/codehighlighter/highlight';
 import {
   textEditFirstIndentRow,
@@ -17,9 +17,9 @@ import {
   textEditRowStats,
   type TextEditLineLayout,
 } from './nativeSolver';
+import { isWhitespace } from '../../../../godot/string/charUtils.js';
+import { TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX } from '../../../../godot/scene/textEdit.js';
 
-/** `minimap_char_size` is (1, 2) and `minimap_line_spacing` 1 (`text_edit.h:576-577`). */
-const CHAR_WIDTH_PX = 1;
 const CHAR_HEIGHT_PX = 2;
 const ROW_PITCH_PX = 3;
 /** The minimap starts this far past the text band (`:1162`). */
@@ -96,28 +96,6 @@ export interface TextEditMinimapRect extends Rect2 {
   color: Rgba;
 }
 
-/** `is_whitespace` (`core/string/char_utils.h:121-123`). */
-function isWhitespace(ch: string): boolean {
-  const code = ch.charCodeAt(0);
-  return (
-    code === 0x20 ||
-    code === 0xa0 ||
-    code === 0x1680 ||
-    (code >= 0x2000 && code <= 0x200b) ||
-    code === 0x202f ||
-    code === 0x205f ||
-    code === 0x3000 ||
-    code === 0x2028 ||
-    code === 0x2029 ||
-    (code >= 0x09 && code <= 0x0d) ||
-    code === 0x85
-  );
-}
-
-function sameColor(a: Rgba, b: Rgba): boolean {
-  return a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
-}
-
 /** `_get_wrapped_indent_level` (`:4107-4131`): tabs by `tab_size` plus spaces, on the first row the indent does not span. */
 function wrappedIndentColumns(
   { text, rowStarts }: TextEditMinimapLine,
@@ -183,17 +161,17 @@ function rowBars(
       nextColor =
         highlightedColorAt(line.spans, rowStart + index, input.fontColor, input.editable) ?? nextColor;
       if (characters === 0) current = nextColor;
-      if (!sameColor(nextColor, current)) break;
+      if (!rgbaEquals(nextColor, current)) break;
       nextIsWhitespace = isWhitespace(row[index]!);
       if (nextIsWhitespace) {
         nextIsTab = row[index] === '\t';
         break;
       }
-      if (x + CHAR_WIDTH_PX * characters >= bandEndPx) break;
+      if (x + TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX * characters >= bandEndPx) break;
     }
     if (!nextIsWhitespace && characters === 0) break;
     if (characters > 0) {
-      const w = CHAR_WIDTH_PX * characters;
+      const w = TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX * characters;
       rects.push({
         x: rtl ? sizeWidthPx - x - w : x,
         y: slot * ROW_PITCH_PX,
@@ -203,15 +181,15 @@ function rowBars(
       });
     }
     j += characters - 1;
-    x += CHAR_WIDTH_PX * characters;
+    x += TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX * characters;
     tabAlignment += characters;
     if (nextIsWhitespace) {
       if (nextIsTab) {
         tabAlignment %= tabSize;
-        x += CHAR_WIDTH_PX * (tabSize - tabAlignment);
+        x += TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX * (tabSize - tabAlignment);
         tabAlignment = 0;
       } else {
-        x += CHAR_WIDTH_PX;
+        x += TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX;
         tabAlignment += 1;
       }
       j += 1;
@@ -226,7 +204,9 @@ function wrapIndentColumns(line: TextEditMinimapLine, rowIndex: number, input: T
   if (!input.indentWrappedLines) return 0;
   const { columns, firstFlushRow } = wrappedIndentColumns(line, input.tabSize);
   if (rowIndex <= firstFlushRow) return 0;
-  const indent = Math.trunc(Math.min(columns, (input.widthPx / CHAR_WIDTH_PX) * WRAP_INDENT_WIDTH_SHARE));
+  const indent = Math.trunc(
+    Math.min(columns, (input.widthPx / TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX) * WRAP_INDENT_WIDTH_SHARE)
+  );
   return indent >= input.wrapWidthPx ? 0 : indent;
 }
 
@@ -266,7 +246,10 @@ export function textEditMinimapRects(input: TextEditMinimapInput): TextEditMinim
           color: input.currentLineColor,
         });
       }
-      const startXPx = xMarginEndPx + BAND_GAP_PX + wrapIndentColumns(line, rowIndex, input) * CHAR_WIDTH_PX;
+      const startXPx =
+        xMarginEndPx +
+        BAND_GAP_PX +
+        wrapIndentColumns(line, rowIndex, input) * TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX;
       const bars = rowBars(line, rowIndex, color, startXPx, slot, input);
       rects.push(...bars.rects);
       color = bars.endColor;

@@ -22,7 +22,10 @@ export interface ViewportLayerFollow {
   readonly scale: number;
 }
 
-/** A layer sits on the view's top-left, or takes the view scaled about its centre where it follows. */
+/**
+ * A layer sits on the view's top-left, or takes the view scaled about its centre where it follows.
+ * @perFrame
+ */
 function viewportLayerMatrix(
   follow: ViewportLayerFollow,
   camera: THREE.OrthographicCamera,
@@ -37,7 +40,10 @@ function viewportLayerMatrix(
   return viewAnchorMatrix(camera, size, target);
 }
 
-/** The layer's matrix in `render`: anchored in a SubViewport's 2D pass, else the identity. */
+/**
+ * The layer's matrix in `render`: anchored in a SubViewport's 2D pass, else the identity.
+ * @perFrame
+ */
 export function canvasLayerAnchor(
   follow: ViewportLayerFollow,
   camera: THREE.Camera,
@@ -49,14 +55,18 @@ export function canvasLayerAnchor(
   return viewportLayerMatrix(follow, camera, canvasView, target);
 }
 
-/** Puts a layout of the canvas size on the view's top-left corner, unit for unit, turned with the view. */
+/**
+ * Puts a layout of the canvas size on the view's top-left corner, unit for unit, turned with the view.
+ * @perFrame
+ */
 export function viewAnchorMatrix(
   camera: THREE.OrthographicCamera,
   size: { x: number; y: number },
   target: THREE.Matrix4
 ): THREE.Matrix4 {
   const { w, h } = orthoViewRect(camera, view);
-  const corner = target.makeScale(w / size.x, h / size.y, 1).setPosition(camera.left, camera.top, 0);
+  const { left, top, zoom } = camera;
+  const corner = target.makeScale(w / size.x, h / size.y, 1).setPosition(left / zoom, top / zoom, 0);
   return corner
     .premultiply(turn.makeRotationZ(camera.rotation.z))
     .premultiply(shift.makeTranslation(camera.position.x, camera.position.y, 0));

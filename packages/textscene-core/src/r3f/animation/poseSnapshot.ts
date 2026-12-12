@@ -30,8 +30,10 @@ export function snapshotPose(objects: readonly Object3D[]): PoseSnapshot[] {
   }));
 }
 
+/** @perFrame */
 export function restoreSnapshot(snapshots: readonly PoseSnapshot[]): void {
-  for (const snap of snapshots) {
+  for (let i = 0; i < snapshots.length; i++) {
+    const snap = snapshots[i]!;
     const declared = declaredPoses.get(snap.object);
     if (declared) {
       snap.object.rotation.order = snap.rotation.order;
@@ -39,8 +41,9 @@ export function restoreSnapshot(snapshots: readonly PoseSnapshot[]): void {
       continue;
     }
     snap.object.position.copy(snap.position);
-    snap.object.rotation.copy(snap.rotation);
+    // Quaternion first: the Euler copy then derives it again, keeping a turn past π that it wraps.
     snap.object.quaternion.copy(snap.quaternion);
+    snap.object.rotation.copy(snap.rotation);
     snap.object.scale.copy(snap.scale);
   }
 }

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { colourDataTexture } from './colourDataTexture';
-import { sourceColorSpace } from './sourceColorSpace';
+import { sourceColorSpace } from './sourceColorSpace.testkit';
 
 function halves(texture: THREE.DataTexture): number[] {
   return Array.from(texture.image.data as Uint16Array, THREE.DataUtils.fromHalfFloat);

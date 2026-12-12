@@ -8,6 +8,7 @@
  */
 
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 
 /** `target` is the render target the render draws into, null for the canvas. */
 type SceneCameraObserver = (camera: THREE.Camera, target: THREE.WebGLRenderTarget | null) => void;
@@ -61,6 +62,7 @@ export function cameraDistance(object: THREE.Object3D, camera: THREE.Camera): nu
  * Call `observer` with the camera and target each render of `scene` uses, until the
  * returned disposer runs. Removing the last observer restores the scene's
  * original `onBeforeRender` so nothing is left installed on a shared object.
+ * @notPerFrame an observer registers when its node mounts
  */
 export function observeSceneCamera(scene: THREE.Scene, observer: SceneCameraObserver): () => void {
   return observeIn(scene, observer, (hook) => hook.observers);
@@ -75,42 +77,83 @@ export function observeScenePose(scene: THREE.Scene, poser: ScenePoser): () => v
 }
 
 /**
- * Runs `draw` with the pose of `scene` written, and held over each render of the scene inside it.
- * For a draw that reads the scene before its render starts, or that renders a subtree, which fires
- * no hook of the scene. The world matrices of `scene` are current when it runs.
+ * Holds the pose of `scene` over `draw` on `arg`, which fires no hook of the scene. True when it held one.
+ * @perFrame
  */
-export function withScenePose(scene: THREE.Object3D, draw: () => void): void {
+export function withScenePose<A>(scene: THREE.Object3D, draw: (arg: A) => void, arg?: A): boolean {
   const hook = hooks.get(scene as THREE.Scene);
-  if (!hook || hook.isPoseHeld || hook.posers.size === 0) return draw();
+  if (!hook || hook.isPoseHeld || hook.posers.size === 0) {
+    draw(arg as A);
+    return false;
+  }
   hook.isPoseHeld = true;
   try {
-    for (const poser of hook.posers) poser.write();
-    draw();
+    hook.posers.forEach(writePose);
+    draw(arg as A);
   } finally {
     restorePosers(hook.posers);
     hook.isPoseHeld = false;
   }
+  return true;
 }
+
+const writePose = (poser: ScenePoser) => poser.write();
+
+/** Written only by `restorePosers`, from 0 up to `restoreCount`: a restore never nests. */
+const restoreOrder: ScenePoser[] = [];
+let restoreCount = 0;
+const queueRestore = (poser: ScenePoser) => {
+  restoreOrder[restoreCount++] = poser;
+};
 
 /**
  * Last written, first restored: where two posers write one object, the later one holds what the
  * earlier one wrote, and a restore in the write order would leave that on the object.
+ * @perFrame
  */
 function restorePosers(posers: ReadonlySet<ScenePoser>): void {
-  for (const poser of [...posers].reverse()) poser.restore();
+  restoreCount = 0;
+  posers.forEach(queueRestore);
+  for (let i = restoreCount - 1; i >= 0; i--) restoreOrder[i]!.restore();
+  truncate(restoreOrder, restoreCount);
 }
 
-/** {@link observeSceneCamera}, for the exposure, which runs after every observer and before the cull. */
+interface RenderArgs {
+  camera: THREE.Camera;
+  target: THREE.WebGLRenderTarget | null;
+}
+
+/** Written only by `chainedOnBeforeRender`: an observer may render another scene, so one entry a depth. */
+const renderArgs: RenderArgs[] = [];
+let renderDepth = 0;
+
+/** Calls `observer` with the camera and target of the render `this` holds. */
+function callObserver(this: RenderArgs, observer: SceneCameraObserver): void {
+  observer(this.camera, this.target);
+}
+
+const callFinisher = (finisher: () => void) => finisher();
+
+/**
+ * {@link observeSceneCamera}, for the exposure, which runs after every observer and before the cull.
+ * @notPerFrame an observer registers when its node mounts
+ */
 export function observeSceneExposure(scene: THREE.Scene, exposer: SceneCameraObserver): () => void {
   return observeIn(scene, exposer, (hook) => hook.exposers);
 }
 
-/** {@link observeSceneCamera}, for an observer that runs after every other one. */
+/**
+ * {@link observeSceneCamera}, for an observer that runs after every other one.
+ * @notPerFrame an observer registers when its node mounts
+ */
 export function observeSceneCull(scene: THREE.Scene, culler: SceneCameraObserver): () => void {
   return observeIn(scene, culler, (hook) => hook.cullers);
 }
 
-/** Call `finisher` once each render of `scene` has drawn it, until the returned disposer runs. */
+/**
+ * Call `finisher` once each render of `scene` has drawn it, until the returned disposer runs.
+ * @notPerFrame an observer registers when its node mounts
+ */
 export function observeSceneRenderEnd(scene: THREE.Scene, finisher: () => void): () => void {
   return observeIn(scene, finisher, (hook) => hook.finishers);
 }
@@ -134,6 +177,7 @@ function observeIn<Observer>(
   };
 }
 
+/** @notPerFrame a scene's hook installs when its first observer registers */
 function installHook(scene: THREE.Scene): SceneHook {
   const hook: SceneHook = {
     posers: new Set(),
@@ -149,17 +193,22 @@ function installHook(scene: THREE.Scene): SceneHook {
   const chained: BeforeRender = function chainedOnBeforeRender(this: THREE.Object3D, ...args) {
     hook.previous.apply(this, args);
     // `WebGLRenderer.render` passes the target where `Object3D`'s signature names a geometry.
-    const camera = args[2];
-    const target = (args[3] as unknown as THREE.WebGLRenderTarget | null) ?? null;
-    if (!hook.isPoseHeld) for (const poser of hook.posers) poser.write();
-    for (const fn of hook.observers) fn(camera, target);
-    for (const fn of hook.exposers) fn(camera, target);
-    for (const fn of hook.cullers) fn(camera, target);
+    const render = (renderArgs[renderDepth++] ??= { camera: args[2], target: null });
+    render.camera = args[2];
+    render.target = (args[3] as unknown as THREE.WebGLRenderTarget | null) ?? null;
+    try {
+      if (!hook.isPoseHeld) hook.posers.forEach(writePose);
+      hook.observers.forEach(callObserver, render);
+      hook.exposers.forEach(callObserver, render);
+      hook.cullers.forEach(callObserver, render);
+    } finally {
+      renderDepth--;
+    }
   };
   const chainedAfter: AfterRender = function chainedOnAfterRender(this: THREE.Object3D, ...args) {
     hook.previousAfter.apply(this, args);
     if (!hook.isPoseHeld) restorePosers(hook.posers);
-    for (const fn of hook.finishers) fn();
+    hook.finishers.forEach(callFinisher);
   };
   // Chained, not replaced: several ParallaxBackgrounds and the shadow fitter share one scene.
   scene.onBeforeRender = chained;

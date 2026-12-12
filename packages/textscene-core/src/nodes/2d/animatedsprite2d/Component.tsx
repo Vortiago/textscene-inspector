@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useByValue } from '../../../r3f/hooks/useByValue';
 import { sameData } from '../../../utils/sameData';
 import { useFrame } from '@react-three/fiber';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
+import { animatedSprite2DRectRegion } from './rectRegion';
 import { useCanvasMeshTexture } from '../../../r3f/canvasMesh/useCanvasMeshTexture';
 import { useSpriteQuad } from '../../../r3f/canvasMesh/spriteQuad';
 import { frameSizePx, WHOLE_FRAME } from '../../../r3f/spriteFrame';
@@ -18,6 +19,7 @@ import type { SpriteFramesAnimation } from '../../../resources/textures/spritefr
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { animatedSprite2DEditRect } from './editRect';
 import type { AnimatedSprite2DProperties } from './types';
+import { useFrameState } from '../../../r3f/frameState/useFrameState';
 
 export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const props = node.properties as AnimatedSprite2DProperties;
@@ -61,7 +63,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
 
   // Playback advances `playbackFrame` from the transport playhead while
   // playing/paused. When stopped the authored `props.frame` is shown directly.
-  const [playbackFrame, setPlaybackFrame] = useState(0);
+  const [playbackFrame, setPlaybackFrame] = useFrameState(0);
   const { time: transportTime, reportTime } = transport;
   // AnimatedSprite2D has no THREE action to read the live playhead from, so it
   // keeps its own clock. The reducer's `resume` flag re-seeds it from the transport
@@ -107,18 +109,16 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
             : Math.min(Math.max(base + delta * speed, 0), dur);
         reportTime(t);
         lastPlayingTimeRef.current = t;
-        // frameAtTime reads the animation's own loop flag, so it gets the
-        // override-effective flag, not the authored one.
-        const effectiveAnim = loops === currentAnim.loop ? currentAnim : { ...currentAnim, loop: loops };
-        const next = frameAtTime(effectiveAnim, t, isBackward(speed));
-        setPlaybackFrame((prev) => (prev === next ? prev : next));
+        // `t` is already wrapped or clamped to the clip, so its own loop flag has nothing left to wrap.
+        const next = frameAtTime(currentAnim, t, isBackward(speed));
+        setPlaybackFrame(next);
         break;
       }
       case 'seek':
       case 'hold-paused': {
         // Paused, no playing speed, so a boundary starts the next frame (animated_sprite_2d.cpp:394).
         const next = frameAtTime(currentAnim, transportTime, false);
-        setPlaybackFrame((prev) => (prev === next ? prev : next));
+        setPlaybackFrame(next);
         break;
       }
       case 'stop-and-restore':
@@ -156,12 +156,23 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   usePublishEditRect(
     animatedSprite2DEditRect(frameRef ? texture.size : undefined, props.centered, props.offset)
   );
+  const shaderRegion = useMemo(
+    () => (texture.size ? animatedSprite2DRectRegion(props, texture.size) : undefined),
+    [props, texture.size]
+  );
 
   // No SpriteFrames, no animation or no frame texture draws nothing (`animated_sprite_2d.cpp:270-278`),
   // and so does a SpriteFrames or frame texture that is loading or failed.
 
   return (
-    <CanvasMeshBody node={node} props={props} texture={texture} withoutTexture="nothing" surfaces={surfaces}>
+    <CanvasMeshBody
+      node={node}
+      props={props}
+      texture={texture}
+      withoutTexture="nothing"
+      surfaces={surfaces}
+      shaderRegion={shaderRegion}
+    >
       {children}
     </CanvasMeshBody>
   );

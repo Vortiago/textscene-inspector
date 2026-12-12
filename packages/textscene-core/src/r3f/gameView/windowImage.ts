@@ -5,6 +5,7 @@ import { readRenderTargetPixels } from '../../resources/formats/image/imagePixel
 import type { RgbaImage } from '../../utils/encodePng.js';
 import { drawWindowInto } from './presentRootTarget.js';
 
+/** @perFrame */
 export function readWindowPixels(
   gl: THREE.WebGLRenderer,
   source: THREE.Texture | null,

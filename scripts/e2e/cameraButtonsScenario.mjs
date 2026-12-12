@@ -220,7 +220,8 @@ async function runStep(page, step) {
 /** The step an expected step compares its drawing with, beside the start. */
 const referenceOf = (expected) => expected.sameAs ?? expected.differsFrom;
 
-async function runCase(browser, baseUrl, testCase) {
+/** One case of `CASES` in a fresh page. */
+export async function runCameraButtonsCase(browser, baseUrl, testCase) {
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
     fixture: testCase.fixture,
     label: `camera buttons: ${testCase.name}`,
@@ -244,12 +245,6 @@ async function runCase(browser, baseUrl, testCase) {
   }
   await context.close();
   return { name: testCase.name, expected: testCase.expected, start, steps, diagnostics };
-}
-
-export async function runCameraButtonsScenario(browser, baseUrl) {
-  const results = [];
-  for (const testCase of CASES) results.push(await runCase(browser, baseUrl, testCase));
-  return results;
 }
 
 function checkRows(gate, label, what, expected, found) {

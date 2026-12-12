@@ -4,7 +4,6 @@
  * source scan reaches every painter and the factories answer for the imperatively built materials.
  * The canvas mesh body owns neither the Control painters nor those materials, so the scan stays whole.
  */
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
@@ -35,19 +34,11 @@ const SOURCE_ROOTS = [
   './components',
 ].map((dir) => join(import.meta.dirname, dir));
 
-/**
- * Canvas painters that sit loose in `r3f/` rather than under a root. Read
- * unconditionally: a rename should fail this file loudly rather than quietly
- * take its painter out of scope.
- */
-const SOURCE_FILES = ['./TileSourceMesh.tsx'].map((file) => join(import.meta.dirname, file));
-
 /** Opt-out marker for a material that provably wants the two-pass split. */
 const SPLIT_MARKER = 'facing-split-intended:';
 
 function scannedSources(): SourceFile[] {
-  const found = walkSources(SOURCE_ROOTS, isProductionSource);
-  return [...found, ...SOURCE_FILES.map((file) => ({ file, source: readFileSync(file, 'utf8') }))];
+  return walkSources(SOURCE_ROOTS, isProductionSource);
 }
 
 /**

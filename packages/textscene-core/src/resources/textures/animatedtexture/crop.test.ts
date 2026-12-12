@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { TiledUploadQueue } from '../../../r3f/tiledUpload/TiledUploadQueue';
 import { readableTextures } from '../../../r3f/textureAtlas/godotImage';
 import { handleOf } from '../../../r3f/sharedTexture';
-import { textureView, releaseView } from '../textureView';
+import { textureView, viewToRelease } from '../textureView';
 import { AnimatedTextureProxy } from './proxy';
 import { setup } from './animatedTexture.testkit';
 
@@ -84,6 +84,6 @@ it('publishes a crop and whole-sheet sampler together across a tiled upload and 
   expect(sampled()).toEqual([90, 90]);
   expect(draw(0)).toBe(Infinity);
   releaseBase();
-  for (const view of [diffuse, normal, cookie]) releaseView(view);
+  for (const view of [diffuse, normal, cookie]) viewToRelease(view)?.dispose();
   release();
 });

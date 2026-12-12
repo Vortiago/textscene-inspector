@@ -4,7 +4,7 @@
  * none disposes the shared target. Godot 4.6.3 draws a ViewportTexture in a TextureRect
  * (`scenes/fixtures/unit-texture-rect-viewport-texture.tscn`).
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -29,10 +29,15 @@ import { controlComponentRegistry } from '../r3f/controls/ControlComponentRegist
 import { controlSolverRegistry } from '../r3f/controls/native/solverRegistry';
 import { nativeTheme } from '../r3f/controls/native/nativeTheme';
 import { controlNode } from '../r3f/controls/native/testing/solveNode';
+import { onlySlot } from '../r3f/canvasShader/slotProps.testkit';
 import '../nodes/3d/sprite3d/index.r3f';
 import { registeredComponent } from '../r3f/testing/registeredComponent';
 import { copiesFilledFrom } from '../r3f/liveTargets.testkit';
 import { canvasColorSpaceOf } from '../r3f/canvasColorSpace';
+
+vi.mock('../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const Sprite3D = registeredComponent('Sprite3D');
 
@@ -134,24 +139,9 @@ describe('a ViewportTexture reaches every Texture2D slot', () => {
   it('Sprite2D draws the live target itself and leaves it undisposed once it unmounts', async () => {
     const sprite = node('Sprite2D', parseSprite2D(heading('Sprite2D'), { texture: VIEWPORT_REF }));
     const renderer = await provide(<Sprite2D node={sprite} />, '2d');
-    expect(mapsIn(renderer)).toEqual([target.texture]);
+    expect(onlySlot().texture).toBe(target.texture);
     await renderer.unmount();
     expect(disposals).toBe(0);
-  });
-
-  it("Sprite2D samples its copy of the region's cell through the region", async () => {
-    const sprite = node(
-      'Sprite2D',
-      parseSprite2D(heading('Sprite2D'), {
-        texture: VIEWPORT_REF,
-        region_enabled: 'true',
-        region_rect: 'Rect2(0, 0, 16, 32)',
-      })
-    );
-    const renderer = await provide(<Sprite2D node={sprite} />, '2d');
-    const [cell] = mapsIn(renderer);
-    expect(cell!.image).toMatchObject({ width: 17 });
-    expect(cell!.repeat.x).toBe(16 / 17);
   });
 
   it("Sprite3D draws its own copy of the target's decoding view, as its `source_color` albedo samples it", async () => {

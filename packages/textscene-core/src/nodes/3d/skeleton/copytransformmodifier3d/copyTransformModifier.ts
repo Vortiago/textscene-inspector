@@ -14,7 +14,8 @@ import {
 } from '../../../../godot/math/transform3d.js';
 import { storedReal as f } from '../../../../godot/math/real.js';
 import { VECTOR3_AXES, vector3Add, vector3Mul, type Vector3 } from '../../../../godot/math/vector.js';
-import { AxisFlag, ReferenceType, TransformFlag } from '../../../../godot/scene/skeletonModifier.js';
+import { ReferenceType } from '../../../../godot/scene/boneConstraint3d.js';
+import { AxisFlag, TransformFlag } from '../../../../godot/scene/copyTransformModifier3d.js';
 import { constraintReader, referenceTransform } from '../boneconstraint3d/constraint.js';
 import { axisVector } from '../shared/rotationAxes.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';

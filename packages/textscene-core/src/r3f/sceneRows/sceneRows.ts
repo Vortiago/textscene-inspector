@@ -78,6 +78,7 @@ const rowsOfScenes = new SceneHolding((_scene, renderer) => new SceneRows(render
  * the same rows; the last to let go frees the texture.
  *
  * @canonical The per-scene row texture a program reads probes and decals from
+ * @perFrame
  */
 export function holdSceneRows(
   scene: THREE.Scene,

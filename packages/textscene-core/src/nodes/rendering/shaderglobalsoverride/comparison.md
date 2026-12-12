@@ -1,16 +1,15 @@
 ---
 type: ShaderGlobalsOverride
 category: Other
-status: unimplemented
-fixture: unit-shader-globals-override.tscn
-# image: unit-shader-globals-override
-visual: false
-renders_as: nothing yet, Godot re-shades every material that reads the overridden globals, the previewer does not
+status: unreviewed
+fixture: shader-globals/unit-shader-globals.tscn
+image: unit-shader-globals
+renders_as: nothing of its own, every material that reads an overridden global reads the override
 ---
 
 # ShaderGlobalsOverride
 
-Overrides the project's global shader parameters while it stays in the tree. Godot applies the override to every material that reads those globals, and the previewer does not yet (ADR-0045). Its children still show, and no material sees the override.
+Overrides the project's global shader parameters while it stays in the tree. The first ShaderGlobalsOverride in tree order is the active one. Its `params/<name>` values replace the project's values for every material that reads those globals. A name the project does not declare, or a NIL value, overrides nothing. A texture global reads the override's texture, then the project's. Its children show as under a plain Node.
 
 ## Linting
 
@@ -27,8 +26,4 @@ Strict parsing format-checks these `ShaderGlobalsOverride` properties, plus 10 i
 | `valid-shaderglobalsoverride-properties` | `shaderglobalsoverride-multiple-in-scene` | warning |
 <!-- lint:end -->
 
-`index.ts` registers the plain `parseNode` reader, which never looks at a `params/*` key. Every value is carried as inert text, since nothing here propagates global shader parameters into a THREE material.
-
-## Known limitations
-
-- **Needs runtime** Godot changes every material that reads a global a `params/*` key names, but here no material sees the override.
+`parser.ts` reads each `params/<name>` key as a Variant. The project's `[shader_globals]` section gives each name its type, so the same text overrides a colour, a vector or a sampler.

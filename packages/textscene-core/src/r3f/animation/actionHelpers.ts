@@ -20,6 +20,7 @@ export function contributesToPose(action: AnimationAction): boolean {
  * Start an action playing with the given opts. The defaults (weight 1,
  * timeScale 1) match the THREE.AnimationAction built-in so single-action
  * drivers can omit opts entirely.
+ * @perFrame
  */
 export function startAction(action: AnimationAction, opts: ActionOpts = {}): void {
   const { weight = 1, timeScale = 1 } = opts;
@@ -37,7 +38,10 @@ function startFirstPass(action: AnimationAction): void {
   if (counted._loopCount === -1) counted._loopCount = 0;
 }
 
-/** Holds a paused action at clip time `time`, on the pass it runs where neither time nor speed sign moves. */
+/**
+ * Holds a paused action at clip time `time`, on the pass it runs where neither time nor speed sign moves.
+ * @perFrame
+ */
 export function seekAction(action: AnimationAction, time: number, opts: ActionOpts = {}): void {
   const movesPlayhead = clipTimeOf(action) !== time;
   // A turned speed stands for the return pass it replaces, so the clip keeps the way it moves.
@@ -56,13 +60,17 @@ interface CountsPasses {
 /**
  * Whether the action runs the return pass of a `LoopPingPong`. The private count, not a count
  * kept beside it: a second count drifts on any `reset` or `stop` it does not see.
+ * @perFrame
  */
 export function isOnReturnPass(action: AnimationAction): boolean {
   const passes = (action as unknown as CountsPasses)._loopCount;
   return action.loop === LoopPingPong && passes > 0 && (passes & 1) === 1;
 }
 
-/** Whether the clip time falls as the action plays: a backwards play, or the return pass of a ping-pong. */
+/**
+ * Whether the clip time falls as the action plays: a backwards play, or the return pass of a ping-pong.
+ * @perFrame
+ */
 export function isMovingBack(action: AnimationAction): boolean {
   // The set `timeScale`, not the effective one: a pause zeroes that, and Godot's pause resamples nothing.
   return isOnReturnPass(action) !== action.timeScale < 0;
@@ -72,6 +80,7 @@ export function isMovingBack(action: AnimationAction): boolean {
  * The time the action samples its clip at, which is Godot's `current_animation_position`. On the
  * return pass of a `LoopPingPong` THREE keeps `time` running forward and mirrors it only for its
  * own interpolants (`AnimationAction._updateTime`), so `time` alone names the wrong frame there.
+ * @perFrame
  */
 export function clipTimeOf(action: AnimationAction): number {
   return isOnReturnPass(action) ? action.getClip().duration - action.time : action.time;
@@ -81,6 +90,7 @@ export function clipTimeOf(action: AnimationAction): number {
  * Puts an action on a return pass back on a forward pass, at the clip time it stands on.
  * `AnimationPlayer::play` starts every playback forward (`animation_player.cpp:509`), and a seek
  * reads `time` as a forward time. An action on a forward pass stays as it is.
+ * @perFrame
  */
 export function startForwardPass(action: AnimationAction): void {
   if (isOnReturnPass(action)) restartAt(action, clipTimeOf(action));
@@ -90,6 +100,7 @@ export function startForwardPass(action: AnimationAction): void {
  * Hands the action to the loop `applyLoop` sets, forward from the clip time it stands on. The pass
  * count outlives the loop that ran it, so an odd count of `LoopRepeat` passes would read as the
  * return pass of a `LoopPingPong`.
+ * @perFrame
  */
 export function switchLoopForward(
   action: AnimationAction,
@@ -100,7 +111,10 @@ export function switchLoopForward(
   if (isOnReturnPass(action)) restartAt(action, action.time);
 }
 
-/** Stands a started action on the clip time a view drew, on the pass it drew it on. */
+/**
+ * Stands a started action on the clip time a view drew, on the pass it drew it on.
+ * @perFrame
+ */
 export function standAt(action: AnimationAction, drawn: { time: number; isOnReturnPass: boolean }): void {
   if (!drawn.isOnReturnPass) {
     action.time = drawn.time;

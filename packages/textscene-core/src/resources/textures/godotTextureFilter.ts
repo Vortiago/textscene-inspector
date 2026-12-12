@@ -105,6 +105,7 @@ export function hasMipChain(texture: THREE.Texture): boolean {
 /**
  * Whether `texture` samples between mip levels: a mipmap minification filter over a chain that
  * exists. A mipmap bias changes the sample only then.
+ * @perFrame
  */
 export function samplesMipChain(texture: THREE.Texture): boolean {
   return Object.hasOwn(WITHOUT_MIPMAPS, texture.minFilter) && hasMipChain(texture);

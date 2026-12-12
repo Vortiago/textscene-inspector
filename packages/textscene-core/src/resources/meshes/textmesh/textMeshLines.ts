@@ -21,9 +21,7 @@ import {
   type TextLineLayout,
 } from '../../../r3f/controls/native/text/textLayout';
 import type { TextMeshProperties } from './types';
-
-/** No `BREAK_TRIM_*` bit (`primitive_meshes.cpp:3268-3282`). */
-const NO_TRIM_FLAGS = 0;
+import { TEXT_MESH_NO_TRIM_FLAGS } from '../../../godot/scene/primitiveMesh.js';
 
 export interface TextMeshLines {
   lines: readonly TextLineLayout[];
@@ -44,7 +42,7 @@ export function shapeTextMeshLines(
     autowrapMode: clampAutowrapMode(properties.autowrapMode, AutowrapMode.AUTOWRAP_OFF),
     uppercase: properties.isUppercase,
     lineSpacingPx: properties.lineSpacing,
-    autowrapTrimFlags: NO_TRIM_FLAGS,
+    autowrapTrimFlags: TEXT_MESH_NO_TRIM_FLAGS,
     fontMetrics: metrics,
   });
   const isFill = properties.horizontalAlignment === HorizontalAlignment.HORIZONTAL_ALIGNMENT_FILL;

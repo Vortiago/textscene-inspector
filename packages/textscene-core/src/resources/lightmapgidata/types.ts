@@ -2,6 +2,7 @@
 
 import type { Aabb } from '../../godot/math/aabb';
 import type { Rect2Value } from '../../parser/valueParsers';
+import type { CaptureProbes } from './captureProbes';
 
 /** One baked instance (`LightmapGIData::User`, `lightmap_gi.h:53-58`). */
 export interface LightmapUser {
@@ -28,4 +29,8 @@ export interface LightmapGIData {
   bounds: Aabb;
   /** The exposure factor the bake ran at, which the lightmap divides out of the scene's (`lightmap_gi.h:70`). */
   bakedExposure: number;
+  /** The probes a dynamic instance takes its ambient light from, null when the data keeps none. */
+  captureProbes: CaptureProbes | null;
+  /** Whether the capture replaces every exterior one it overlaps (`renderer_scene_cull.cpp:2099-2105`). */
+  interior: boolean;
 }

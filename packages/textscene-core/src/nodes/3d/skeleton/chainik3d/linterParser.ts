@@ -9,15 +9,12 @@ import '../shared/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 import { accepts, v } from '../../../../linter/validators/index.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
-import { BONE_DIRECTION_NAMES } from '../../../../godot/scene/skeletonModifier.js';
+import {
+  BONE_DIRECTION_NAMES,
+  CHAIN_IK_3D_SETTINGS_PREFIX,
+} from '../../../../godot/scene/skeletonModifier.js';
 import { declaredLeafResolver, indexedKeyRegex } from '../../../../godot/classdb/indexedKey.js';
 import { negativeIndexError } from '../../../../linter/reportedIndices.js';
-
-// The surface is a hand-built `settings/<i>/<leaf>` family: `_set` (chain_ik_3d.cpp:33) and `_get`
-// (:69) parse it with `get_slicec('/', n)`, and `get_property_list` (:115) emits
-// `"settings/" + itos(i) + "/"` (:125). That method is unprefixed (chain_ik_3d.h:208), and the
-// subclasses call it (iterate_ik_3d.cpp:129, spline_ik_3d.cpp:94), so a grep misses it.
-const SETTINGS_PREFIX = 'settings/';
 
 /**
  * `joints/<j>/bone` and `joints/<j>/bone_name`, at any `to_int` index: `_set` has no `joints` branch,
@@ -101,8 +98,8 @@ const resolveSettingLeaf = declaredLeafResolver(Object.keys(SETTING_LEAVES));
 export function chainIkSubclassSettings(ownLeaves: Readonly<Record<string, PropertyValidator>>) {
   const resolveLeaf = declaredLeafResolver([...Object.keys(ownLeaves), ...Object.keys(SETTING_LEAVES)]);
   const ownsKey = (key: string): boolean => {
-    if (!key.startsWith(SETTINGS_PREFIX)) return false;
-    const slash = key.indexOf('/', SETTINGS_PREFIX.length);
+    if (!key.startsWith(CHAIN_IK_3D_SETTINGS_PREFIX)) return false;
+    const slash = key.indexOf('/', CHAIN_IK_3D_SETTINGS_PREFIX.length);
     if (slash < 0) return false;
     const leaf = resolveLeaf(key.slice(slash + 1));
     return leaf !== null && Object.prototype.hasOwnProperty.call(ownLeaves, leaf);
@@ -120,8 +117,8 @@ const negativeSettingIndex = (index: string): string =>
  * sibling bound.
  */
 const settingsFamily: PropertyValidator = accepts((key, value, line) => {
-  if (!key.startsWith(SETTINGS_PREFIX)) return null;
-  const rest = key.slice(SETTINGS_PREFIX.length);
+  if (!key.startsWith(CHAIN_IK_3D_SETTINGS_PREFIX)) return null;
+  const rest = key.slice(CHAIN_IK_3D_SETTINGS_PREFIX.length);
   const slash = rest.indexOf('/');
   // An empty index is setting 0: `"".to_int()` returns 0 (ustring.cpp:2304-2305).
   if (slash < 0) return null;

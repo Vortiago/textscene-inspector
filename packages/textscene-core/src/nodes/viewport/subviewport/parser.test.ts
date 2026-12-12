@@ -60,6 +60,26 @@ describe('parseSubViewport', () => {
     });
   });
 
+  describe('SDF settings', () => {
+    it('parses sdf_oversize and sdf_scale', () => {
+      const result = parseSubViewport(heading('SubViewport', { name: 'V' }), {
+        sdf_oversize: '3',
+        sdf_scale: '2',
+      });
+      expect([result.sdf_oversize, result.sdf_scale]).toEqual([3, 2]);
+    });
+
+    it('defaults to 120% and 50% (viewport.h:331-332)', () => {
+      const result = parseSubViewport(heading('SubViewport', { name: 'V' }), {});
+      expect([result.sdf_oversize, result.sdf_scale]).toEqual([1, 1]);
+    });
+
+    it('keeps the default for a value past the enum (error path)', () => {
+      const result = parseSubViewport(heading('SubViewport', { name: 'V' }), { sdf_scale: '3' });
+      expect(result.sdf_scale).toBe(1);
+    });
+  });
+
   describe('render-target properties', () => {
     it('parses render_target_update_mode and render_target_clear_mode', () => {
       const result = parseSubViewport(heading('SubViewport', { name: 'V' }), {
@@ -128,6 +148,7 @@ describe('parseSubViewport', () => {
         handle_input_locally: 'false',
         msaa_3d: '2',
         use_debanding: 'true',
+        screen_space_aa: '1',
         audio_listener_enable_2d: 'true',
         canvas_item_default_texture_filter: '0',
         canvas_item_default_texture_repeat: '2',
@@ -138,6 +159,7 @@ describe('parseSubViewport', () => {
       expect(result.handle_input_locally).toBe(false);
       expect(result.msaa_3d).toBe(2);
       expect(result.use_debanding).toBe(true);
+      expect(result.screen_space_aa).toBe(1);
       expect(result.audio_listener_enable_2d).toBe(true);
       expect(result.canvas_item_default_texture_filter).toBe(0);
       expect(result.canvas_item_default_texture_repeat).toBe(2);
@@ -160,6 +182,7 @@ describe('parseSubViewport', () => {
       expect(result.handle_input_locally).toBe(true);
       expect(result.msaa_3d).toBe(0);
       expect(result.use_debanding).toBe(false);
+      expect(result.screen_space_aa).toBe(0);
       expect(result.audio_listener_enable_2d).toBe(false);
       expect(result.canvas_item_default_texture_filter).toBe(1);
       expect(result.canvas_item_default_texture_repeat).toBe(0);

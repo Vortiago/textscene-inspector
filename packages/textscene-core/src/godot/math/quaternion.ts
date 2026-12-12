@@ -1,17 +1,10 @@
 /** Godot's `Quaternion` (`core/math/quaternion.h`) as plain components, and the operations a pose edit reads. */
 
 // Float arithmetic: each `f(...)` rounds as a C++ `float` operation does.
-import { CMP_EPSILON } from './math.js';
+import { CMP_EPSILON, isUnitWithinEpsilon } from './math.js';
 import { storedReal as f } from './real.js';
-import {
-  normalizedVector3,
-  vector3Cross,
-  vector3Dot,
-  vector3Add,
-  vector3Scaled,
-  vector3CrossInto,
-  type Vector3,
-} from './vector.js';
+import { acosf, cosf, sinf } from './realMath.js';
+import { vector3Add, vector3Scaled, vector3CrossInto, type Vector3 } from './vector.js';
 
 export interface Quaternion {
   x: number;
@@ -31,8 +24,8 @@ export function quaternionFromAxisAngle(axis: Vector3, angle: number): Quaternio
   const length = f(Math.sqrt(f(f(f(axis.x * axis.x) + f(axis.y * axis.y)) + f(axis.z * axis.z))));
   if (length === 0) return { x: 0, y: 0, z: 0, w: 0 };
   const halfAngle = f(angle * 0.5);
-  const s = f(f(Math.sin(halfAngle)) / length);
-  return { x: f(axis.x * s), y: f(axis.y * s), z: f(axis.z * s), w: f(Math.cos(halfAngle)) };
+  const s = f(sinf(halfAngle) / length);
+  return { x: f(axis.x * s), y: f(axis.y * s), z: f(axis.z * s), w: cosf(halfAngle) };
 }
 
 /**
@@ -45,11 +38,12 @@ export function quaternionFromAxisAngle(axis: Vector3, angle: number): Quaternio
 export function quaternionMultiply(left: Quaternion, right: Quaternion): Quaternion {
   const { x: lx, y: ly, z: lz, w: lw } = left;
   const { x: rx, y: ry, z: rz, w: rw } = right;
+  // `operator*=` (quaternion.h:237) sums each component left to right.
   return {
-    x: f(f(f(lw * rx) + f(lx * rw)) + f(f(ly * rz) - f(lz * ry))),
-    y: f(f(f(lw * ry) + f(ly * rw)) + f(f(lz * rx) - f(lx * rz))),
-    z: f(f(f(lw * rz) + f(lz * rw)) + f(f(lx * ry) - f(ly * rx))),
-    w: f(f(f(lw * rw) - f(lx * rx)) - f(f(ly * ry) + f(lz * rz))),
+    x: f(f(f(f(lw * rx) + f(lx * rw)) + f(ly * rz)) - f(lz * ry)),
+    y: f(f(f(f(lw * ry) + f(ly * rw)) + f(lz * rx)) - f(lx * rz)),
+    z: f(f(f(f(lw * rz) + f(lz * rw)) + f(lx * ry)) - f(ly * rx)),
+    w: f(f(f(f(lw * rw) - f(lx * rx)) - f(ly * ry)) - f(lz * rz)),
   };
 }
 
@@ -70,21 +64,26 @@ export function normalizedQuaternion(q: Quaternion, length = quaternionLength(q)
   return { ...vector3Scaled(q, inverse), w: f(q.w * inverse) };
 }
 
-/**
- * `Quaternion::slerp` (`quaternion.cpp:101-140`): along the shorter arc, by `weight`. Two
- * quaternions within `CMP_EPSILON` of coinciding interpolate linearly.
- */
+/** `Quaternion::is_normalized` (quaternion.cpp:73): the squared length within float `UNIT_EPSILON` of 1. */
+export function quaternionIsNormalized(q: Quaternion): boolean {
+  const lengthSquared = quaternionDot(q, q);
+  return isUnitWithinEpsilon(lengthSquared);
+}
+
+/** `Quaternion::slerp` (quaternion.cpp:101): MATH_CHECKS, on in the editor, gives `Quaternion()` off unit. */
 export function quaternionSlerp(from: Quaternion, to: Quaternion, weight: number): Quaternion {
+  if (!quaternionIsNormalized(from) || !quaternionIsNormalized(to)) return QUATERNION_IDENTITY;
   let cosine = quaternionDot(from, to);
   const sign = cosine < 0 ? -1 : 1;
   cosine = Math.abs(cosine);
   let fromScale = f(1 - weight);
   let toScale = weight;
   if (f(1 - cosine) > CMP_EPSILON) {
-    const omega = f(Math.acos(cosine));
-    const sine = f(Math.sin(omega));
+    const omega = acosf(cosine);
+    const sine = sinf(omega);
+    // `(1.0 - p_weight) * omega` is a double, and `p_weight * omega` a float that `sinf` takes.
     fromScale = f(Math.sin((1 - weight) * omega) / sine);
-    toScale = f(Math.sin(weight * omega) / sine);
+    toScale = f(sinf(f(weight * omega)) / sine);
   }
   return {
     x: f(f(fromScale * from.x) + f(toScale * sign * to.x)),
@@ -96,28 +95,7 @@ export function quaternionSlerp(from: Quaternion, to: Quaternion, weight: number
 
 /** `Quaternion::dot` (`quaternion.h`). */
 export function quaternionDot(a: Quaternion, b: Quaternion): number {
-  const xy = f(f(a.x * b.x) + f(a.y * b.y));
-  return f(f(xy + f(a.z * b.z)) + f(a.w * b.w));
-}
-
-// quaternion.h:138-166
-/** @canonical The shortest rotation between two vectors as a Quaternion */
-export function shortestArc(from: Vector3, to: Vector3): Quaternion {
-  const a = normalizedVector3(from.x, from.y, from.z);
-  const b = normalizedVector3(to.x, to.y, to.z);
-  const dot = vector3Dot(a, b);
-  if (Math.abs(dot) > f(0.99999975)) {
-    if (dot >= 0) return QUATERNION_IDENTITY;
-    // vector3.h:375-382
-    const ax = Math.abs(a[0]);
-    const [x, y, z] = normalizedVector3(
-      ...vector3Cross(a, ax <= Math.abs(a[1]) && ax <= Math.abs(a[2]) ? [1, 0, 0] : [0, 1, 0])
-    );
-    return normalizedQuaternion({ x, y, z, w: 0 });
-  }
-  const [x, y, z] = vector3Cross(a, b);
-  const s = f(Math.sqrt(f(1 + dot) * 2));
-  return normalizedQuaternion({ ...vector3Scaled({ x, y, z }, f(1 / s)), w: f(s / 2) });
+  return f(f(f(f(a.x * b.x) + f(a.y * b.y)) + f(a.z * b.z)) + f(a.w * b.w));
 }
 
 // quaternion.h:92-102

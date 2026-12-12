@@ -13,7 +13,6 @@ import {
   STRING_LITERAL_SOURCE,
   stringLiteral,
   stringLiteralBodies,
-  stringToFloat,
   stringToInt,
   stripEdges,
   validateFilename,
@@ -218,57 +217,6 @@ describe('simplifyResPath', () => {
   it('needs a non-empty alphanumeric scheme before the separator', () => {
     expect(simplifyResPath('://a//b')).toBe('://a//b');
     expect(simplifyResPath('re-s://a//b')).toBe('re-s://a//b');
-  });
-});
-
-describe('stringToFloat', () => {
-  it('reads an ordinary decimal', () => {
-    expect(stringToFloat('12.5')).toBe(12.5);
-    expect(stringToFloat('-3')).toBe(-3);
-  });
-
-  // `if (is_empty()) return 0` (`ustring.cpp:2681-2683`).
-  it('reads an empty string as zero', () => {
-    expect(stringToFloat('')).toBe(0);
-  });
-
-  // `built_in_strtod` takes the longest numeric prefix and stops; unlike the
-  // TSCN literal reader, trailing text is ignored rather than refused.
-  it('stops at the first character it cannot use', () => {
-    expect(stringToFloat('75abc')).toBe(75);
-    expect(stringToFloat('10%')).toBe(10);
-  });
-
-  it('reads text with no numeric prefix as zero', () => {
-    expect(stringToFloat('top')).toBe(0);
-    expect(stringToFloat('   ')).toBe(0);
-  });
-
-  it.each([
-    [' \t\n+61.25suffix', 61.25],
-    [' \r61', 0],
-    ['\u00a061', 0],
-    ['\f61', 0],
-    ['\v61', 0],
-    ['-0.61e+2suffix', -61],
-    ['.615e2', 61.5],
-    ['6.1e-', 61],
-    ['0'.repeat(16) + '61tail', 61],
-    ['0'.repeat(17) + '61tail', 60],
-    ['0'.repeat(18) + '61tail', 0],
-    ['61e4294967296', 61],
-    ['61e-4294967296', 61],
-    ['0e999', 0],
-    ['1e999', 0],
-    ['1e-999', 0],
-  ] as const)('reads the numeric prefix of %j', (text, value) => {
-    expect(stringToFloat(text)).toBe(value);
-  });
-
-  // Godot's tokenizer has no `Infinity` spelling, so neither does this.
-  it('refuses JavaScript’s own infinity spellings', () => {
-    expect(stringToFloat('Infinity')).toBe(0);
-    expect(stringToFloat('-Infinity')).toBe(0);
   });
 });
 

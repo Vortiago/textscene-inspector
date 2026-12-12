@@ -54,7 +54,7 @@ export function launchSwiftShaderBrowser() {
   return launchBundled(NO_GPU_ARGS);
 }
 
-const LAVAPIPE_ARGS = [
+const ANGLE_VULKAN_ARGS = [
   '--ignore-gpu-blocklist',
   '--use-gl=angle',
   '--use-angle=vulkan',
@@ -73,7 +73,7 @@ const LAVAPIPE_SUBPIXEL_BITS = 8;
 export async function launchGodotComparisonBrowser() {
   const browser = await chromium.launch({
     headless: true,
-    args: LAVAPIPE_ARGS,
+    args: ANGLE_VULKAN_ARGS,
     env: { ...process.env, ...LAVAPIPE_LOADER_ENV },
   });
   try {
@@ -83,6 +83,40 @@ export async function launchGodotComparisonBrowser() {
     throw error;
   }
   return browser;
+}
+
+/** ANGLE over the host's own Vulkan driver, as `ref:godot --gpu-time` runs Godot, so both time one GPU. */
+export function launchHostVulkanBrowser() {
+  return chromium.launch({ headless: true, args: ANGLE_VULKAN_ARGS });
+}
+
+/** WARP, the D3D11 driver of a Windows host with no GPU: ANGLE writes the HLSL a user's GPU compiles. */
+const D3D11_WARP_ARGS = [
+  '--ignore-gpu-blocklist',
+  '--use-gl=angle',
+  '--use-angle=d3d11-warp',
+  '--enable-logging=stderr',
+  '--log-level=1',
+];
+
+/** Chrome's own log, where the GPU process writes the check that ends it. */
+const CHROME_LOG = {
+  isEnabled: (name) => name === 'browser',
+  log: (_name, _severity, message) => console.log(`[chrome] ${message}`),
+};
+
+/** System Chrome on D3D11 WARP. The Windows runner has no bundled Chromium. */
+export async function launchD3d11WarpBrowser() {
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    args: D3D11_WARP_ARGS,
+    logger: CHROME_LOG,
+  });
+  const { renderer } = await readRasteriser(browser);
+  if (/Basic Render Driver/.test(renderer) && /Direct3D11/.test(renderer)) return browser;
+  await browser.close();
+  throw new Error(`expected ANGLE on Direct3D11 WARP (Microsoft Basic Render Driver), found "${renderer}"`);
 }
 
 /** The renderer string and sub-pixel bits that WebGL reports in `browser`. */

@@ -9,7 +9,7 @@ import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { armDiagnostic, armEmits, groundedArm, type RuleArms } from '../../../linter/ruleArms.js';
 import { matchVector2 } from '../../../linter/validators/index.js';
 import { isEqualApprox } from '../../../godot/math/math.js';
-import type { Vector2 } from '../../../godot/math/vector.js';
+import { VECTOR2_ZERO, type Vector2 } from '../../../godot/math/vector.js';
 
 const arms = {
   coincidentEndpoints: groundedArm('navigationlink2d-coincident-endpoints', {
@@ -17,21 +17,10 @@ const arms = {
   }),
 } as const satisfies RuleArms<string>;
 
-/**
- * navigation_link_2d.h:43-44 declares both fields with no initializer, and
- * doc/classes/NavigationLink2D.xml:81,92 documents the zero default. An absent
- * key takes it, as in the engine: this reads absence as the default and never
- * requires the key.
- */
-const DEFAULT_POSITION: Vector2 = { x: 0, y: 0 };
-
-/**
- * The `Vector2(x, y)` a property carries, its documented default when absent, or null when
- * malformed or when a component narrows to a number the file does not state.
- */
+/** The `Vector2(x, y)` of a property, zero when absent (`navigation_link_2d.h:43-44`), null if malformed. */
 function readPosition(properties: Record<string, string>, key: string): Vector2 | null {
   const raw = properties[key];
-  if (raw === undefined) return DEFAULT_POSITION;
+  if (raw === undefined) return VECTOR2_ZERO;
   return matchVector2(raw);
 }
 

@@ -30,6 +30,11 @@
       "types": "./dist/keySet.d.ts",
       "import": "./dist/keySet.js"
     },
+    "./truncate": {
+      "@textscene/source": "./src/truncate.ts",
+      "types": "./dist/truncate.d.ts",
+      "import": "./dist/truncate.js"
+    },
     "./perObject": {
       "@textscene/source": "./src/perObject.ts",
       "types": "./dist/perObject.d.ts",

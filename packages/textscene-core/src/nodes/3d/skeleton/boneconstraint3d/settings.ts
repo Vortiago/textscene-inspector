@@ -5,7 +5,7 @@
  */
 
 import { indexedKeyRegex, declaredLeafResolver } from '../../../../godot/classdb/indexedKey.js';
-import { ReferenceType } from '../../../../godot/scene/skeletonModifier.js';
+import { ReferenceType } from '../../../../godot/scene/boneConstraint3d.js';
 import { stringToInt } from '../../../../godot/string/string.js';
 import { storedReal } from '../../../../godot/math/real.js';
 import { fileFloatArgument, fileInt32Argument } from '../../../../godot/variant/variantParser.js';

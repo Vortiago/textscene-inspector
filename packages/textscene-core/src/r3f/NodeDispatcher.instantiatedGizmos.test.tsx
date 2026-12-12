@@ -5,6 +5,7 @@
  * SpringArm3D, whose length line is a plugin gizmo drawn for every node.
  */
 
+import { EDITOR_GIZMO_INSTANTIATED_COLOR } from '../godot/editors/editorSettings.js';
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { NodeDispatcher } from './NodeDispatcher';
@@ -13,7 +14,6 @@ import { lineMaterials, lineOpacities } from './testing/GizmoScene';
 import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
 import { TscnParser } from '../parser/TscnParser';
 import { godotColorToLinear } from './godotColor';
-import { INSTANTIATED_GIZMO_COLOUR } from './gizmo/gizmoVariant';
 import { DEFAULT_COLLISION_DEBUG_COLOR } from '../nodes/physics/shared/debugColor';
 
 import './nodes/index';
@@ -64,18 +64,18 @@ const OWN = 2;
 describe('NodeDispatcher: gizmos of instanced nodes', () => {
   it('draws the line of a node in a locked instance at the instantiated alpha, faint when unselected', async () => {
     const opacities = lineOpacities(await renderRoot(null));
-    expect(opacities[LOCKED]).toBeCloseTo(INSTANTIATED_GIZMO_COLOUR.a * UNSELECTED, 10);
+    expect(opacities[LOCKED]).toBeCloseTo(EDITOR_GIZMO_INSTANTIATED_COLOR.a * UNSELECTED, 10);
   });
 
   it('draws the line of a node in a locked instance at the instantiated alpha when selected', async () => {
     const opacities = lineOpacities(await renderRoot('Root/Locked/Line'));
-    expect(opacities[LOCKED]).toBeCloseTo(INSTANTIATED_GIZMO_COLOUR.a, 10);
+    expect(opacities[LOCKED]).toBeCloseTo(EDITOR_GIZMO_INSTANTIATED_COLOR.a, 10);
   });
 
   it('draws the line in the instantiated grey', async () => {
     const renderer = await renderRoot(null);
     expect(lineMaterials(renderer)[LOCKED]!.color.toArray()).toEqual(
-      godotColorToLinear(INSTANTIATED_GIZMO_COLOUR).toArray()
+      godotColorToLinear(EDITOR_GIZMO_INSTANTIATED_COLOR).toArray()
     );
   });
 

@@ -15,7 +15,8 @@ import {
   type PackedNumberType,
   type VariantValue,
 } from './variantValue.js';
-import { stringToFloat, stringToInt64 } from '../string/string.js';
+import { stringToInt64 } from '../string/string.js';
+import { stringToFloat } from '../string/strtod.js';
 import { colorFromString } from '../math/color.js';
 import { basisFromQuaternion, basisGetQuaternion, type BasisComponents } from '../math/basis.js';
 import { stringify } from './variantStringify.js';

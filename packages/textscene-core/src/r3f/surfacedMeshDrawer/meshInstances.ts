@@ -4,7 +4,9 @@
  */
 
 import type * as THREE from 'three';
-import type { ParticleProgram } from '../materials/godotParticles';
+import type { MultiMeshBuffer } from '../../resources/meshes/multimesh';
+import { TRANSFORM_FLOATS } from '../../resources/meshes/multimesh/types';
+import { TRANSFORMS_ALONE } from '../../godot/scene/multiMesh.js';
 import {
   instanceMatrices,
   instancesBounds,
@@ -30,11 +32,10 @@ export interface MeshInstances {
    * then culls none of the draws, the framing reads no box, and the scene cull alone culls them.
    */
   readonly boundsOver: (source: THREE.BufferGeometry) => InstancesBounds | null;
-  /**
-   * The patch each material takes to read the instance colour and custom data, for a particle
-   * emitter's draw and a MultiMesh's. Omitted for a plain instance.
-   */
-  readonly particles?: ParticleProgram;
+  /** The instances as a translated draw reads them: Godot's MultiMesh buffer. */
+  readonly multiMesh: MultiMeshBuffer;
+  /** A trail's draw for a `particle_trails` material, one instance a particle; none for any other buffer. */
+  readonly perParticle?: MeshInstances;
 }
 
 /**
@@ -52,5 +53,17 @@ export function instancesAt(matrices: readonly THREE.Matrix4[]): MeshInstances {
       attribute.needsUpdate = true;
     },
     boundsOver: (source) => instancesBounds(source, matrices),
+    multiMesh: { format: TRANSFORMS_ALONE, rows: () => transformRows(matrices) },
   };
+}
+
+/** Each matrix's top three rows, the 3D transform a MultiMesh buffer holds. */
+function transformRows(matrices: readonly THREE.Matrix4[]): Float32Array {
+  const rows = new Float32Array(matrices.length * TRANSFORM_FLOATS);
+  matrices.forEach(({ elements }, place) => {
+    for (let row = 0; row < 3; row++)
+      for (let column = 0; column < 4; column++)
+        rows[place * TRANSFORM_FLOATS + row * 4 + column] = elements[column * 4 + row]!;
+  });
+  return rows;
 }

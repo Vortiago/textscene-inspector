@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EDITOR_CAMERA_FOV, editorCameraDirection } from './godotEditorCamera.js';
 import { computeWorldBoundingBox, frameBoxOf } from '../bounds.js';
-import { isDrawable } from '../drawable.js';
+import { isDrawable } from '../../shaders/pipeline/drawable.js';
 import { isUnderEditorHelper } from '../editorHelpers.js';
 import { degToRad } from '../../godot/math/math.js';
 
@@ -34,6 +34,7 @@ export interface OrbitLike {
  * Frames the camera on the union of every rendered mesh, back along the editor direction until the
  * largest dimension fits the vertical FOV, and re-points the controls at the centre. A no-op for an
  * empty scene or non-finite bounds.
+ * @notPerFrame framing runs once for each F press or focus call
  */
 export function frameSceneBounds(
   scene: THREE.Object3D,

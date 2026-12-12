@@ -81,6 +81,22 @@ describe('parseArgs', () => {
     expect(parseArgs(['a.tscn']).collisions).toBe(false);
   });
 
+  it('takes a forced read of the stored depth', () => {
+    expect(parseArgs(['a.tscn', '--stored-depth-read', 'fetched']).storedDepthRead).toBe('fetched');
+    expect(() => parseArgs(['a.tscn', '--stored-depth-read', 'other'])).toThrow();
+  });
+
+  it('takes the seconds Godot advances particles before the capture', () => {
+    expect(parseArgs(['a.tscn', '--particles', '2']).particles).toBe(2);
+    expect(() => parseArgs(['a.tscn', '--particles', '-1'])).toThrow(
+      '--particles needs a non-negative number, got "-1"'
+    );
+  });
+
+  it("takes settle as the previewer's settled instant", () => {
+    expect(parseArgs(['a.tscn', '--particles', 'settle']).particles).toBe('settle');
+  });
+
   it('refuses --collisions with --mode in-game, whose capture draws no collision shape', () => {
     expect(() => parseArgs(['a.tscn', '--collisions', '--mode', 'in-game'])).toThrow(
       /--collisions cannot take --mode in-game/
@@ -203,52 +219,32 @@ describe('diffOne', () => {
    * frame: a 2D scene off the 3D canvas is a different rectangle, a SIZE
    * MISMATCH with no number.
    */
-  async function askedCanvas2D(mode) {
+  async function askedCapture(mode, args = { frame: false, keep: false }) {
     const dir = await mkdtemp(join(tmpdir(), 'refdiff-'));
     const godotOut = join(dir, 'g.png');
     await writeFile(godotOut, solidPng(4, 4));
     let asked = null;
     try {
-      await diffOne(
-        { scenePath: '/x/s.tscn', fixtureName: 's.tscn', label: 's' },
-        { frame: false, keep: false },
-        {
-          render: async () => ({ out: godotOut, mode }),
-          capture: async (args) => {
-            asked = args;
-            return solidPng(4, 4);
-          },
-          outDir: dir,
-        }
-      );
+      await diffOne({ scenePath: '/x/s.tscn', fixtureName: 's.tscn', label: 's' }, args, {
+        render: async () => ({ out: godotOut, mode }),
+        capture: async (args) => {
+          asked = args;
+          return solidPng(4, 4);
+        },
+        outDir: dir,
+      });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-    return asked.canvas2D;
+    return asked;
+  }
+
+  async function askedCanvas2D(mode) {
+    return (await askedCapture(mode)).canvas2D;
   }
 
   it('captures our default canvas with no view given', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'refdiff-'));
-    const godotOut = join(dir, 'g.png');
-    await writeFile(godotOut, solidPng(4, 4));
-    let asked = null;
-    try {
-      await diffOne(
-        { scenePath: '/x/s.tscn', fixtureName: 's.tscn', label: 's' },
-        { frame: false, keep: false },
-        {
-          render: async () => ({ out: godotOut, mode: '3d' }),
-          capture: async (args) => {
-            asked = args;
-            return solidPng(4, 4);
-          },
-          outDir: dir,
-        }
-      );
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-    expect(asked.canvas).toEqual(CANVAS_CAPTURE);
+    expect((await askedCapture('3d')).canvas).toEqual(CANVAS_CAPTURE);
   });
 
   it('captures our 2D canvas when the engine rendered the scene in 2D', async () => {
@@ -337,6 +333,7 @@ describe('diffOne', () => {
         {
           render: async (args) => {
             asked.renderMode = args.mode;
+            asked.renderSize = [args.width, args.height];
             return { out: godotOut, mode: args.mode };
           },
           capture: async (args) => {
@@ -355,12 +352,13 @@ describe('diffOne', () => {
   it('pairs the Godot game start with our In-game mode at the game window', async () => {
     expect(await inGamePair('in-game')).toEqual({
       renderMode: 'in-game',
+      renderSize: [undefined, undefined],
       inGameFrame: { width: 640, height: 360 },
     });
   });
 
   it("captures our editor's view, not the In-game mode, with no mode", async () => {
-    expect(await inGamePair(null)).toEqual({ renderMode: 'auto', inGameFrame: null });
+    expect(await inGamePair(null)).toMatchObject({ renderMode: 'auto', inGameFrame: null });
   });
 
   /**
@@ -395,6 +393,14 @@ describe('diffOne', () => {
       await rm(dir, { recursive: true, force: true });
     }
     expect(modes).toEqual(['auto', '2d-root']);
+  });
+
+  it('fits the stage to the frame for the root window, whose clip is the project rect', async () => {
+    expect(await stageFitsFrameFor('2d-root')).toBe(true);
+  });
+
+  it("keeps the stage's margin for the nested arm, whose clip is the whole stage", async () => {
+    expect(await stageFitsFrameFor('2d')).toBe(false);
   });
 
   it('does not retry a failure the root window cannot fix', async () => {
@@ -510,3 +516,27 @@ describe('isStale', () => {
     expect(isStale({ label: 's', changedPixels: 900 })).toBe(false);
   });
 });
+
+async function stageFitsFrameFor(pickedMode) {
+  const dir = await mkdtemp(join(tmpdir(), 'refdiff-'));
+  const godotOut = join(dir, 'g.png');
+  await writeFile(godotOut, solidPng(4, 4));
+  let asked = null;
+  try {
+    await diffOne(
+      { scenePath: '/x/s.tscn', fixtureName: 's.tscn', label: 's' },
+      { frame: false, keep: false, mode: pickedMode },
+      {
+        render: async () => ({ out: godotOut, mode: '2d' }),
+        capture: async (options) => {
+          asked = options;
+          return solidPng(4, 4);
+        },
+        outDir: dir,
+      }
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+  return asked.stageFitsFrame;
+}

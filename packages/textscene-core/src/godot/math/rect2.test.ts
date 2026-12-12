@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { rect2Grow, rect2Intersection, rect2Intersects, rect2Merge, rect2Touches } from './rect2';
+import {
+  rect2FromCornersInto,
+  rect2Grow,
+  rect2Intersection,
+  rect2Intersects,
+  rect2SetInto,
+  rect2Merge,
+  rect2MergeInto,
+  rect2Touches,
+} from './rect2';
 
 const SQUARE = { x: 0, y: 0, w: 10, h: 10 };
 
@@ -49,6 +58,32 @@ describe('rect2Merge', () => {
   });
 });
 
+describe('rect2MergeInto', () => {
+  it('writes the merge into a separate rect', () => {
+    const out = { x: 0, y: 0, w: 0, h: 0 };
+    expect(rect2MergeInto(out, SQUARE, { x: 20, y: -5, w: 5, h: 5 })).toBe(out);
+    expect(out).toEqual({ x: 0, y: -5, w: 25, h: 15 });
+  });
+
+  it('takes a zero-size rect as a point it must reach (edge case)', () => {
+    const out = { x: 0, y: 0, w: 0, h: 0 };
+    rect2MergeInto(out, SQUARE, { x: 30, y: 2, w: 0, h: 0 });
+    expect(out).toEqual({ x: 0, y: 0, w: 30, h: 10 });
+  });
+
+  it('writes the merge into its first input', () => {
+    const into = { ...SQUARE };
+    expect(rect2MergeInto(into, into, { x: 20, y: -5, w: 5, h: 5 })).toBe(into);
+    expect(into).toEqual({ x: 0, y: -5, w: 25, h: 15 });
+  });
+
+  it('writes the merge into its second input', () => {
+    const into = { x: 20, y: -5, w: 5, h: 5 };
+    expect(rect2MergeInto(into, SQUARE, into)).toBe(into);
+    expect(into).toEqual({ x: 0, y: -5, w: 25, h: 15 });
+  });
+});
+
 describe('rect2Touches', () => {
   it('is true for rects that only touch, as borders count', () => {
     expect(rect2Touches(SQUARE, { x: 10, y: 0, w: 5, h: 5 })).toBe(true);
@@ -62,5 +97,47 @@ describe('rect2Touches', () => {
 describe('rect2Grow', () => {
   it('moves each edge out by the amount', () => {
     expect(rect2Grow({ x: 4, y: 6, w: 10, h: 2 }, 3)).toEqual({ x: 1, y: 3, w: 16, h: 8 });
+  });
+});
+
+describe('rect2SetInto', () => {
+  it('writes each value into the rect it answers', () => {
+    const rect = { x: 0, y: 0, w: 0, h: 0 };
+    expect(rect2SetInto(rect, 1.5, -2, 3.25, 4)).toBe(rect);
+    expect(rect).toEqual({ x: 1.5, y: -2, w: 3.25, h: 4 });
+  });
+
+  it('writes a negative zero over a zero', () => {
+    const rect = rect2SetInto({ x: 0, y: 0, w: 0, h: 0 }, -0, 0, 0, 0);
+    expect(Object.is(rect.x, -0)).toBe(true);
+  });
+
+  it('leaves a value that already holds unwritten', () => {
+    const rect = Object.defineProperty({ x: 0, y: 1.5, w: 0, h: 0 }, 'y', { value: 1.5, writable: false });
+    expect(() => rect2SetInto(rect, 0, 1.5, 0, 0)).not.toThrow();
+  });
+});
+
+describe('rect2FromCornersInto', () => {
+  it('stores each corner in float, so a rect a double puts past a touching edge only touches it', () => {
+    const item = rect2FromCornersInto(
+      { x: 0, y: 0, w: 0, h: 0 },
+      249.999995,
+      -998.000005,
+      518.000005,
+      -857.999995
+    );
+    expect(item).toEqual({ x: 250, y: -998, w: 268, h: 140 });
+    expect(rect2Intersects(item, { x: 0, y: -858, w: 600, h: 100 })).toBe(false);
+  });
+
+  it('gives a NaN corner a rect that meets nothing', () => {
+    const rect = rect2FromCornersInto({ x: 0, y: 0, w: 0, h: 0 }, NaN, 0, 10, 10);
+    expect(rect2Intersects(rect, { x: -100, y: -100, w: 200, h: 200 })).toBe(false);
+  });
+
+  it('gives an empty box an inverted rect', () => {
+    const rect = rect2FromCornersInto({ x: 0, y: 0, w: 0, h: 0 }, Infinity, Infinity, -Infinity, -Infinity);
+    expect(rect).toEqual({ x: Infinity, y: Infinity, w: -Infinity, h: -Infinity });
   });
 });

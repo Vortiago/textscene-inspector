@@ -3,7 +3,7 @@
  * bind at its own attach target, so `mesh.material` holds no hole.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneResourcesProvider } from '../SceneResourcesContext';
@@ -12,6 +12,8 @@ import '../nodes/index';
 import { NodeTree } from '../testing/NodeTree';
 import { settleCsgEvaluation } from './testing/settleCsgEvaluation';
 import { instanceAs } from '../../nodes/3d/testing/reactThreeTestInstance';
+import { BoundNodeMaterial } from '../../shaders/uniforms/boundMaterial';
+import { albedoHex } from '../../nodes/3d/testing/surfaceUniforms';
 
 function scene(body: string) {
   const parsed = new TscnParser().parse(`[gd_scene format=3]\n\n${body}\n`);
@@ -61,8 +63,11 @@ describe('<CsgRootMesh> surface slots', () => {
     await renderer.update(scene(MATERIALS + block('Blue')));
     await settleCsgEvaluation(renderer);
 
-    const materials = drawnMesh(renderer).material as THREE.MeshStandardMaterial[];
-    const colours = materials.map((m) => m?.color.getHex());
-    expect(colours.sort((a, b) => a! - b!)).toEqual([0x0000ff, 0xff0000]);
+    const mesh = drawnMesh(renderer);
+    await vi.waitFor(() =>
+      expect((mesh.material as THREE.Material[]).every((m) => m instanceof BoundNodeMaterial)).toBe(true)
+    );
+    const colours = (mesh.material as THREE.Material[]).map(albedoHex);
+    expect(colours.sort()).toEqual(['0000ff', 'ff0000']);
   });
 });

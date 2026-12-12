@@ -5,6 +5,7 @@
  */
 import type * as THREE from 'three';
 
+/** @perFrame */
 export function resolveFrameTarget(
   scene: THREE.Object3D,
   selectedNodePath: string | null,

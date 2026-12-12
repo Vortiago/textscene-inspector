@@ -129,7 +129,7 @@ async function mount(
   };
 }
 
-const GLOW_LEVEL_0 = 'GodotGlow.Level0';
+const GLOW_TARGET = 'PostProcess::glow';
 
 /** The root world of a 3D canvas, as `TscnCanvas` mounts it. */
 function RootWorldScope({ children }: { children: ReactNode }) {
@@ -156,7 +156,12 @@ describe('<SubViewport> tonemap pass', () => {
   it('draws the world into a linear HDR buffer, which the tonemap pass writes into the target', async () => {
     const nextFrameTargets = await mount(scene({ ownWorld: true, rootGlows: false, viewportGlows: false }));
 
-    const targets = await nextFrameTargets();
+    // The tonemap pass loads on first use, so the frames before it draw no target.
+    let targets: THREE.WebGLRenderTarget[] = [];
+    await waitFor(async () => {
+      targets = await nextFrameTargets();
+      expect(targets.map((target) => target.texture.name)).toContain('Viewport::target');
+    });
     const pass = targets.slice(
       0,
       targets.findIndex((target) => target.texture.name === 'Viewport::target') + 1
@@ -168,7 +173,7 @@ describe('<SubViewport> tonemap pass', () => {
   it('runs the glow chain of the shared world in its pass', async () => {
     const nextFrameTargets = await mount(scene({ ownWorld: false, rootGlows: true, viewportGlows: false }));
 
-    await waitFor(async () => expect(await namesOf(nextFrameTargets())).toContain(GLOW_LEVEL_0));
+    await waitFor(async () => expect(await namesOf(nextFrameTargets())).toContain(GLOW_TARGET));
   });
 
   it('runs no glow chain for an own world with no Environment', async () => {
@@ -178,17 +183,17 @@ describe('<SubViewport> tonemap pass', () => {
 
     const names = await waitFor(async () => {
       const frame = await namesOf(nextFrameTargets());
-      expect(passOf('Witness', frame)).toContain(GLOW_LEVEL_0);
+      expect(passOf('Witness', frame)).toContain(GLOW_TARGET);
       return frame;
     });
     expect(passOf('Viewport', names)).toContain('Viewport::target');
-    expect(passOf('Viewport', names)).not.toContain(GLOW_LEVEL_0);
+    expect(passOf('Viewport', names)).not.toContain(GLOW_TARGET);
   });
 
   it('runs the glow chain of its own world in its pass', async () => {
     const nextFrameTargets = await mount(scene({ ownWorld: true, rootGlows: false, viewportGlows: true }));
 
-    await waitFor(async () => expect(await namesOf(nextFrameTargets())).toContain(GLOW_LEVEL_0));
+    await waitFor(async () => expect(await namesOf(nextFrameTargets())).toContain(GLOW_TARGET));
   });
 
   /**
@@ -199,7 +204,7 @@ describe('<SubViewport> tonemap pass', () => {
     const nextFrameTargets = await mount(SHARED_WORLD_IN_2D, '2d');
 
     await waitFor(async () =>
-      expect(passOf('Viewport', await namesOf(nextFrameTargets()))).toContain(GLOW_LEVEL_0)
+      expect(passOf('Viewport', await namesOf(nextFrameTargets()))).toContain(GLOW_TARGET)
     );
   });
 
@@ -211,7 +216,7 @@ describe('<SubViewport> tonemap pass', () => {
     const nextFrameTargets = await mount(TWO_SHARED_WORLDS_IN_2D, '2d');
 
     await waitFor(async () =>
-      expect(passOf('Viewport', await namesOf(nextFrameTargets()))).toContain(GLOW_LEVEL_0)
+      expect(passOf('Viewport', await namesOf(nextFrameTargets()))).toContain(GLOW_TARGET)
     );
   });
 });

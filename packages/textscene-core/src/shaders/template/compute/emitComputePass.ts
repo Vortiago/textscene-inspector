@@ -1,0 +1,368 @@
+import * as THREE from 'three';
+import {
+  int,
+  ivec3,
+  outputStruct,
+  float,
+  expression,
+  positionGeometry,
+  uint,
+  uniform,
+  uvec3,
+  vec2,
+  vec4,
+  vertexIndex,
+} from 'three/tsl';
+import type { Node, TextureNode, UniformNode } from 'three/webgpu';
+import type { Value } from '../../language/emitValue.js';
+import { readAsStored } from '../../language/readAsStored.js';
+import { BoundNodeMaterial } from '../../uniforms/boundMaterial.js';
+import {
+  emitTemplateStage,
+  programResources,
+  type ProgramResources,
+  type StageInputs,
+  type WrittenBuiltIn,
+} from '../emitTemplate.js';
+import type { Stacked, Vec4 } from '../../tslTypes.js';
+import type { RowBlock } from '../rowBlock.js';
+import type { BuffersApart } from '../templateBuffers.js';
+import type { TemplateUniform } from '../templateUniforms.js';
+import { type ComputePass, type ComputeTarget } from './computePasses.js';
+import { COMPUTE_COLOR, COMPUTE_ENTRY, computeColorName } from './passNames.js';
+import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
+import { tileImageName, type TileTarget } from './groupTiles.js';
+import {
+  COMPUTE_DISPATCH,
+  COMPUTE_IMAGE_SIZE,
+  COMPUTE_LAYERS_ACROSS,
+  COMPUTE_OWN_TEXEL,
+  COMPUTE_TEXEL_VALUE,
+  type TexelTarget,
+} from './texelNames.js';
+import {
+  COMPUTE_ATLAS_SIZE,
+  COMPUTE_LAYER,
+  COMPUTE_PLACE,
+  COMPUTE_VALUE,
+  computeOriginName,
+  computeSizeName,
+} from './scatterPasses.js';
+
+/** A compute pass as one draw: a triangle over its target or a point per invocation, by name its inputs. */
+export interface ComputeDraw {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  readonly target: ComputeTarget;
+  /** The stage's `local_size_x`, `_y` and `_z`. */
+  readonly groupSize: readonly [number, number, number];
+  /** The template's uniforms by `instance.member`, `params.size`, and a scatter's by `compute_` names. */
+  readonly uniforms: ReadonlyMap<string, TemplateUniform>;
+  /** The template's textures by name: `source_octmap`, `compute_shared_samples`. */
+  readonly textures: ReadonlyMap<string, TextureNode>;
+  /** The template's buffers by instance name, each a row texture the host writes: `data`. */
+  readonly buffers: ReadonlyMap<string, RowBlock>;
+  /** A scatter's points for the invocations `x` by `y` by `z` of a dispatch: one point each. */
+  readonly dispatch?: (extent: readonly [number, number, number]) => void;
+}
+
+/** A pass's own nodes read every texture: the caller gives none. */
+const NO_TEXTURES: ReadonlyMap<string, TextureNode> = new Map();
+
+/** The draw of `pass`: a fragment at each texel is its invocation, or a point is an invocation's store. */
+export function emitComputePass(
+  pass: ComputePass,
+  inputs: StageInputs = new Map(),
+  buffersApart: BuffersApart = {},
+  textures: ReadonlyMap<string, TextureNode> = NO_TEXTURES
+): ComputeDraw {
+  const target = pass.target;
+  if (target.kind === 'scatter' || target.kind === 'element' || (target.kind === 'tile' && !target.fill))
+    return emitScatterPass(pass, pointTargetOf(target, buffersApart), inputs);
+  if (pass.target.kind === 'texel') return emitTexelPass(pass, pass.target, inputs, buffersApart);
+  const resources = programResources({ buffersApart });
+  for (const [name, node] of textures) resources.textures.set(name, node);
+  const groups = resources.uniforms.plain('gl_NumWorkGroups', 'uvec3') as Node;
+  const colors = writerColors(target);
+  const layer = target.kind === 'image' && target.isEachLayer ? uniform(0, 'int') : undefined;
+  const invocationLayer = target.kind === 'image' && target.isLayerOfStore ? undefined : layer;
+  const layerInput: [string, Node][] = layer ? [[COMPUTE_LAYER, layer as unknown as Node]] : [];
+  const stage = emitTemplateStage(
+    pass.stage,
+    new Map([
+      ...inputs,
+      ...invocationIds(pass.groupSize, invocationLayer),
+      ['gl_NumWorkGroups', groups],
+      ...layerInput,
+    ]),
+    { name: COMPUTE_COLOR, type: 'vec4', beside: colors.map(({ written }) => written) },
+    resources
+  );
+  for (const [name, texture] of resources.textures) if (!textures.has(name)) readAsStored(texture);
+  const drawn =
+    colors.length === 0 ? stage.result : outputStruct(stage.result, ...colors.map(({ held }) => held));
+  return {
+    mesh: passMesh(drawn as unknown as Node),
+    target: pass.target,
+    groupSize: pass.groupSize,
+    uniforms: layer
+      ? new Map([...resources.uniforms.byName, [COMPUTE_LAYER, layer as unknown as UniformNode<unknown>]])
+      : resources.uniforms.byName,
+    textures: resources.textures,
+    buffers: resources.buffers.byName,
+  };
+}
+
+/** The colours past the first of a writer fill or a pass of several layers, each its own target. */
+function writerColors(target: ComputeTarget): { written: WrittenBuiltIn; held: Node }[] {
+  return Array.from({ length: colorCountOf(target) - 1 }, (_, index) => {
+    const held = vec4(0).toVar() as unknown as Node;
+    const store = (value: Node) => ((held as unknown as Vec4).assign(value) as unknown as Stacked).toStack();
+    const written = {
+      name: computeColorName(index + 1),
+      type: 'vec4',
+      initial: vec4(0) as unknown as Node,
+      store,
+    };
+    return { written, held };
+  });
+}
+
+function colorCountOf(target: ComputeTarget): number {
+  if (target.kind === 'tile' && target.fill === 'writer') return target.layers!;
+  return target.kind === 'image' ? (target.layers?.length ?? 1) : 1;
+}
+
+/** A triangle over the target, its fragment the invocation of its texel. */
+function emitTexelPass(
+  pass: ComputePass,
+  target: TexelTarget,
+  given: StageInputs,
+  buffersApart: BuffersApart
+): ComputeDraw {
+  const resources = programResources({ buffersApart });
+  const placing = (name: string, type: string) => resources.uniforms.plain(name, type) as Node;
+  const node = (name: string) => inputs.get(name) as Node;
+  const inputs = new Map<string, Value>([
+    ...given,
+    [COMPUTE_DISPATCH, placing(COMPUTE_DISPATCH, 'uvec3')],
+    [COMPUTE_IMAGE_SIZE, placing(COMPUTE_IMAGE_SIZE, 'ivec3')],
+    [COMPUTE_LAYERS_ACROSS, placing(COMPUTE_LAYERS_ACROSS, 'int')],
+  ]);
+  inputs.set(COMPUTE_OWN_TEXEL, ownTexel(node));
+  const stage = emitTemplateStage(
+    pass.stage,
+    inputs,
+    { name: COMPUTE_TEXEL_VALUE, type: 'uvec4' },
+    resources
+  );
+  for (const texture of resources.textures.values()) readAsStored(texture);
+  return {
+    mesh: passMesh(stage.result),
+    target,
+    groupSize: pass.groupSize,
+    uniforms: resources.uniforms.byName,
+    textures: resources.textures,
+    buffers: resources.buffers.byName,
+  };
+}
+
+/** Not three's `screenCoordinate`, which flips rows by a size uniform the pass would have to upload. */
+const glFragCoord = expression('gl_FragCoord', 'vec4') as unknown as Vec4;
+
+/** The image texel of the fragment: its place in the layer its atlas tile holds. */
+function ownTexel(node: (name: string) => Node): Node {
+  const column = int(glFragCoord.x);
+  const row = int(glFragCoord.y);
+  const size = ivec3(node(COMPUTE_IMAGE_SIZE) as unknown as ReturnType<typeof ivec3>);
+  const across = int(node(COMPUTE_LAYERS_ACROSS) as unknown as ReturnType<typeof int>);
+  const layer = row.div(size.y).mul(across).add(column.div(size.x));
+  return ivec3(column.mod(size.x), row.mod(size.y), layer) as unknown as Node;
+}
+
+/** What a point target stores, the resources its program reads, and the uniforms that place its points. */
+interface PointTarget {
+  readonly valueType: 'vec4' | 'uvec4';
+  readonly resources: ProgramResources;
+  readonly uniforms: ReadonlyMap<string, TemplateUniform>;
+}
+
+function pointTargetOf(
+  target: Extract<ComputeTarget, { kind: 'scatter' }> | ElementTarget | TileTarget,
+  buffersApart: BuffersApart
+): PointTarget {
+  const vec2 = () => uniform(new THREE.Vector2()) as unknown as UniformNode<unknown>;
+  if (target.kind === 'element')
+    return {
+      valueType: 'uvec4',
+      resources: programResources({ buffersApart: { textures: new Set([target.buffer]) } }),
+      uniforms: new Map([[COMPUTE_TEXEL, uniform(0, 'int') as unknown as UniformNode<unknown>]]),
+    };
+  const stored = target.kind === 'tile' ? [tileImageName(target.array.name)] : target.images;
+  const images = stored.flatMap((_, index) => [
+    [computeOriginName(index), vec2()] as const,
+    [computeSizeName(index), vec2()] as const,
+  ]);
+  return { valueType: 'vec4', resources: programResources({ buffersApart }), uniforms: new Map(images) };
+}
+
+/** A point for each invocation, at the atlas texel of the store it keeps. */
+function emitScatterPass(
+  pass: ComputePass,
+  { valueType, resources, uniforms: placing }: PointTarget,
+  given: StageInputs
+): ComputeDraw {
+  const dispatch = uniform(new THREE.Vector3(1, 1, 1)) as unknown as UniformNode<THREE.Vector3>;
+  const scatter = new Map<string, TemplateUniform>([
+    ...placing,
+    ['compute_dispatch', dispatch as UniformNode<unknown>],
+    [COMPUTE_ATLAS_SIZE, uniform(new THREE.Vector2(1, 1)) as unknown as UniformNode<unknown>],
+    [COMPUTE_LAYER, uniform(0, 'int') as unknown as UniformNode<unknown>],
+  ]);
+  const value = resources.varyings.of(valueType, COMPUTE_VALUE, true);
+  const inputs = new Map<string, Value>([
+    ...given,
+    ...invocationIdsOf(pointId(pass, dispatch), pass.groupSize),
+    ['gl_NumWorkGroups', groupsOf(dispatch, pass.groupSize)],
+    ...[...scatter].map(([name, node]) => [name, node as unknown as Node] as const),
+    [COMPUTE_VALUE, value],
+  ]);
+  const stage = emitTemplateStage(pass.stage, inputs, { name: COMPUTE_PLACE, type: 'vec4' }, resources);
+  const uniforms = new Map([...resources.uniforms.byName, ...scatter]);
+  const mesh = pointsOf(stage.result, value);
+  for (const texture of resources.textures.values()) readAsStored(texture);
+  const perPoint = soleLocalOf(pass) === undefined ? 1 : pass.groupSize.reduce((a, b) => a * b);
+  const dispatchTo = ([x, y, z]: readonly [number, number, number]) => {
+    (dispatch.value as THREE.Vector3).set(x, y, z);
+    pointsFor(mesh.geometry, (x * y * z) / perPoint);
+  };
+  return {
+    mesh,
+    target: pass.target,
+    groupSize: pass.groupSize,
+    uniforms,
+    textures: resources.textures,
+    buffers: resources.buffers.byName,
+    dispatch: dispatchTo,
+  };
+}
+
+/** The dispatch's groups: a dispatch draws whole groups, so its invocations divide by the group size. */
+function groupsOf(dispatch: UniformNode<THREE.Vector3>, [x, y, z]: readonly [number, number, number]): Node {
+  return uvec3(dispatch as unknown as ReturnType<typeof uvec3>).div(
+    uvec3(uint(x), uint(y), uint(z))
+  ) as unknown as Node;
+}
+
+/** The one invocation of a group a scatter pass draws, where only it can store. */
+const soleLocalOf = ({ target }: ComputePass) => (target.kind === 'scatter' ? target.local : undefined);
+
+/** The global id of the point's invocation: every invocation, or the sole one of each group that stores. */
+function pointId(pass: ComputePass, dispatch: UniformNode<THREE.Vector3>): Node {
+  const local = soleLocalOf(pass);
+  return local === undefined ? dispatchId(dispatch) : groupInvocationId(dispatch, pass.groupSize, local);
+}
+
+/** The global id of invocation `local` of the point's group, the groups counted x first. */
+function groupInvocationId(
+  dispatch: UniformNode<THREE.Vector3>,
+  [x, y, z]: readonly [number, number, number],
+  local: number
+): Node {
+  const size = uvec3(uint(x), uint(y), uint(z));
+  const groups = uvec3(dispatch as unknown as ReturnType<typeof uvec3>).div(size);
+  const index = uint(vertexIndex);
+  const group = uvec3(
+    index.mod(groups.x),
+    index.div(groups.x).mod(groups.y),
+    index.div(groups.x.mul(groups.y))
+  );
+  const localId = uvec3(uint(local % x), uint(Math.floor(local / x) % y), uint(Math.floor(local / (x * y))));
+  return group.mul(size).add(localId) as unknown as Node;
+}
+
+/** The global id of the point's invocation, the dispatch's invocations counted x first, as Godot counts. */
+function dispatchId(dispatch: UniformNode<THREE.Vector3>): Node {
+  const extent = uvec3(dispatch as unknown as ReturnType<typeof uvec3>);
+  const index = uint(vertexIndex);
+  const across = index.mod(extent.x);
+  const down = index.div(extent.x).mod(extent.y);
+  return uvec3(across, down, index.div(extent.x.mul(extent.y))) as unknown as Node;
+}
+
+/** Sets `count` points to draw, growing the attribute three counts them by only past its length. */
+function pointsFor(geometry: THREE.BufferGeometry, count: number): void {
+  const held = geometry.getAttribute('position');
+  if (!held || held.count < count) {
+    geometry.dispose();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  }
+  geometry.setDrawRange(0, count);
+}
+
+/** Points the dispatch sizes, each at `place` with the colour `value`. */
+function pointsOf(place: Node, value: Node): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
+  const geometry = new THREE.BufferGeometry();
+  const material = new BoundNodeMaterial();
+  material.vertexNode = place;
+  material.fragmentNode = value;
+  material.depthTest = false;
+  material.depthWrite = false;
+  const points = new THREE.Points(geometry, material as unknown as THREE.Material);
+  points.frustumCulled = false;
+  return points as unknown as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+}
+
+/** The texel's invocation ids, rows from a target's first as Godot counts them, `z` the layer drawn. */
+function invocationIds(groupSize: readonly [number, number, number], layer?: Node): Map<string, Node> {
+  const column = uint(glFragCoord.x);
+  const row = uint(glFragCoord.y);
+  const z = layer ? uint(layer as unknown as ReturnType<typeof uint>) : uint(0);
+  const ids = invocationIdsOf(uvec3(column, row, z) as unknown as Node, groupSize);
+  ids.set(COMPUTE_ENTRY, int(column) as unknown as Node);
+  return ids;
+}
+
+/** The ids of the invocation `globalId` in groups of `x` by `y` by `z`. */
+function invocationIdsOf(globalId: Node, [x, y, z]: readonly [number, number, number]): Map<string, Node> {
+  const global = uvec3(globalId as unknown as ReturnType<typeof uvec3>);
+  const size = uvec3(uint(x), uint(y), uint(z));
+  const local = global.mod(size);
+  const index = local.x.add(local.y.mul(uint(x))).add(local.z.mul(uint(x * y)));
+  return new Map([
+    ['gl_GlobalInvocationID', global as unknown as Node],
+    ['gl_LocalInvocationID', local as unknown as Node],
+    ['gl_WorkGroupID', global.div(size) as unknown as Node],
+    ['gl_LocalInvocationIndex', index as unknown as Node],
+    ['gl_WorkGroupSize', size as unknown as Node],
+  ]);
+}
+
+/** The triangle that covers the target, drawn with `colour`. */
+export function passMesh(colour: Node): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(FULL_SCREEN_TRIANGLE, 3));
+  const material = new BoundNodeMaterial();
+  material.vertexNode = vec4(triangleCorner(), 0, 1) as unknown as Node;
+  material.fragmentNode = colour;
+  material.depthTest = false;
+  material.depthWrite = false;
+  const mesh = new THREE.Mesh(geometry, material as unknown as THREE.Material);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+const FULL_SCREEN_TRIANGLE = new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]);
+
+/** Places the corners of `mesh` from its geometry, for a caller that swaps in a geometry of tiles. */
+export function placeByGeometry(mesh: THREE.Mesh): void {
+  const material = mesh.material as unknown as BoundNodeMaterial;
+  material.vertexNode = vec4(positionGeometry.xy, 0, 1) as unknown as Node;
+}
+
+/** `FULL_SCREEN_TRIANGLE`'s corner from `gl_VertexID`: a program that reads no attribute replays. */
+function triangleCorner() {
+  const index = int(vertexIndex);
+  const x = float(index.bitAnd(1).shiftLeft(2)).sub(1);
+  const y = float(index.bitAnd(2).shiftLeft(1)).sub(1);
+  return vec2(x, y);
+}

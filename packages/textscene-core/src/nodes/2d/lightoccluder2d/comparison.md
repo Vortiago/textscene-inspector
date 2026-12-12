@@ -46,6 +46,13 @@ occluder casts a stepped penumbra that widens with distance. The filter belongs 
 light, so the PointLight2D sheet shows it, with the unfiltered staircase of bins far from
 the light.
 
+## The canvas SDF
+<!-- compare: image=unit-canvas-sdf status=done fixture=unit-canvas-sdf.tscn -->
+
+An occluder with `sdf_collision` writes the canvas SDF that `texture_sdf` and `texture_sdf_normal`
+read in a canvas shader. A closed polygon writes its inside, and an open one its edges as 1 px lines.
+The image maps the distance to red and the normal to green and blue.
+
 ## Linting
 
 <!-- lint:begin LightOccluder2D -->
@@ -71,7 +78,6 @@ warns and falls back to `1` for either, and an unparseable `sdf_collision` falls
 
 ## Known limitations
 
-- **Shader missing** `sdf_collision` has no effect, since no signed-distance field is
-  built for particle collision or SDF-lit materials.
+- **Not supported** GPUParticles2D does not collide with the canvas SDF (#1163).
 - **Editor only** The occluder outline draws when the Gizmos toggle is on, so a still render shows none,
   as Godot's runtime does.

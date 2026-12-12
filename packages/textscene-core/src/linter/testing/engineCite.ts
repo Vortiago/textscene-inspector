@@ -8,6 +8,9 @@
  */
 export const ENGINE_CITE_RE = /\.(cpp|h|glsl):\d+/;
 
+/** A Godot source file named with or without its line, as an engine constant's comment cites it. */
+export const GODOT_FILE_CITE_RE = /\w+\.(?:cpp|h|glsl|inc)\b/;
+
 /** @example `ClassDB 4.6.3: Camera3D.near` */
 const CAPTURE_CITE_RE = /\bClassDB \d+\.\d+\.\d+: \w+\.\S+/;
 

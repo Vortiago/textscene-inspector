@@ -9,14 +9,15 @@ import { rect2Merge, type Rect2 } from '../../godot/math/rect2.js';
 /**
  * The union of the windows of `placementIds`, or null when one has none: an item the cap never
  * measured may read the buffer anywhere.
+ * @perFrame
  */
 export function listWindow(
   placementIds: readonly string[],
   windows: ReadonlyMap<string, Rect2>
 ): Rect2 | null {
   let union: Rect2 | null = null;
-  for (const id of placementIds) {
-    const window = windows.get(id);
+  for (let i = 0; i < placementIds.length; i++) {
+    const window = windows.get(placementIds[i]!);
     if (!window) return null;
     union = union ? rect2Merge(union, window) : window;
   }
@@ -30,7 +31,10 @@ const EDGE_PIXELS = 1;
 const nearCorner = new THREE.Vector3();
 const farCorner = new THREE.Vector3();
 
-/** `window`'s scissor in a `size` buffer that `camera` draws, into `scissor`: x, y, width and height, y up. */
+/**
+ * `window`'s scissor in a `size` buffer that `camera` draws, into `scissor`: x, y, width and height, y up.
+ * @perFrame
+ */
 export function windowScissor(
   window: Rect2,
   camera: THREE.Camera,

@@ -1,9 +1,7 @@
 import type { VariantValue } from '../../godot/variant/variantValue.js';
 import type { DerivedProperties, NodeReads, StoredWrite } from './derivedProperty.js';
 import { intValue, numberOf, realValue } from './valueOf.js';
-
-/** Each `LightmapScale`'s texel scale (`visual_instance_3d.cpp:438-456`). */
-const TEXEL_SCALES = [1, 2, 4, 8] as const;
+import { LIGHTMAP_SCALE_TEXEL_SCALES } from '../../godot/scene/geometryInstance.js';
 
 /** GeometryInstance3D's deprecated `gi_lightmap_scale`, over the stored `gi_lightmap_texel_scale`. */
 export class LightmapScaleProperties implements DerivedProperties {
@@ -19,7 +17,7 @@ export class LightmapScaleProperties implements DerivedProperties {
   /** A step outside the enum fails `ERR_FAIL_INDEX` and leaves the scale as it was. */
   set(property: string, value: VariantValue): readonly StoredWrite[] | undefined {
     if (property !== 'gi_lightmap_scale') return undefined;
-    const texelScale = TEXEL_SCALES[numberOf(value)];
+    const texelScale = LIGHTMAP_SCALE_TEXEL_SCALES[numberOf(value)];
     return texelScale === undefined ? [] : [['gi_lightmap_texel_scale', realValue(texelScale)]];
   }
 }

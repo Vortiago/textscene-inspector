@@ -25,20 +25,13 @@ import { OccluderPolygon2DCullMode } from '../../../godot/scene/lightOccluder2d'
 
 /** What the map is built from, all in the previewer's 2D world space (Y up). */
 export interface DirectionalShadowView {
-  /**
-   * Godot's `clip_rect`, the game viewport's rect (`renderer_viewport.cpp:390`), which the map
-   * spans and the occluder cull sweeps. It is the project viewport, not what the editor shows.
-   */
+  /** `clip_rect` (`renderer_viewport.cpp:390`): the map spans it and the occluder cull sweeps it. */
   readonly clip: Quad2;
   /** The unit direction the light travels in the world: the light node's Godot +Y axis. */
   readonly direction: Vector2;
   /** `DirectionalLight2D.max_distance` in screen pixels: how far upstream an occluder still casts. */
   readonly maxDistance: number;
-  /**
-   * Screen pixels per world unit on each axis, the canvas transform's scale. Godot builds the map in
-   * screen space, from the lights' and occluders' `xform_cache` (`renderer_viewport.cpp:497-503,567,624`), so a Camera2D
-   * zoom changes the diagonal the map spans and the distance `maxDistance` reaches.
-   */
+  /** The canvas transform's scale: `xform_cache` takes a zoom into the map (`renderer_viewport.cpp:567`). */
   readonly scale: Vector2;
   /** Texels in the map: `rendering/2d/shadow_atlas/size`. */
   readonly bins: number;

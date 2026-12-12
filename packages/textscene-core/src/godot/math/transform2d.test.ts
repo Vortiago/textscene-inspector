@@ -12,9 +12,12 @@ import {
   affineInverseTransform2DInto,
   multiplyTransform2D,
   multiplyTransform2DInto,
+  copyTransform2DInto,
   mutableTransform2D,
   transform2DDecompose,
   transform2DFromParts,
+  transform2DFromPartsInto,
+  transform2DFromRotation,
   transform2DGetRotation,
   transform2DGetScale,
   transform2DInterpolateWith,
@@ -26,9 +29,11 @@ import {
   transform2DIsConformal,
   transform2DSetScale,
   transform2DXform,
+  transform2DXformInto,
   type Transform2DColumns,
 } from './transform2d.js';
 import { storedReal, storedReal as f, storedTransform2D } from './real.js';
+import { cosf, sinf } from './realMath.js';
 import { allSourceFiles, srcLabel } from '../../linter/testing/ruleNameScrape.js';
 
 /** A point through `t`: `(a*x + c*y + tx, b*x + d*y + ty)`. */
@@ -44,10 +49,10 @@ function godotConstructor(
   pos: { x: number; y: number }
 ): number[] {
   return [
-    f(f(Math.cos(f(rot))) * f(scale.x)),
-    f(f(Math.sin(f(rot))) * f(scale.x)),
-    -f(f(Math.sin(f(f(rot) + f(skew)))) * f(scale.y)),
-    f(f(Math.cos(f(f(rot) + f(skew)))) * f(scale.y)),
+    f(cosf(rot) * f(scale.x)),
+    f(sinf(rot) * f(scale.x)),
+    f(-sinf(f(f(rot) + f(skew))) * f(scale.y)),
+    f(cosf(f(f(rot) + f(skew))) * f(scale.y)),
     f(pos.x),
     f(pos.y),
   ];
@@ -64,11 +69,27 @@ const SCALES = [
   { x: 0, y: 1 },
 ];
 
+describe('transform2DFromRotation', () => {
+  it('writes the rotation into the columns and keeps the origin', () => {
+    const { a, b, c, d, tx, ty } = transform2DFromRotation(Math.PI / 2, { x: 3, y: 4 });
+    expect([a, b, c, d, tx, ty].map((value) => Math.round(value))).toEqual([-0, 1, -1, -0, 3, 4]);
+  });
+
+  it('keeps the -0 of `-sin(0)`', () => {
+    expect(transform2DFromRotation(0, { x: 0, y: 0 }).c).toBe(-0);
+  });
+});
+
 describe('transform2DFromParts', () => {
-  it('builds the identity from the Node2D defaults, every zero a +0', () => {
-    const t = transform2DFromParts(0, { x: 1, y: 1 }, 0, { x: 0, y: 0 });
-    // `toEqual` tells -0 from +0, so this pins the `0 - v` spelling of `c`.
-    expect(t).toEqual(TRANSFORM2D_IDENTITY);
+  it('keeps the -0 of `-sin(0)` in an unrotated transform', () => {
+    expect(transform2DFromParts(0, { x: 2, y: 3 }, 0, { x: 5, y: 6 })).toEqual({
+      a: 2,
+      b: 0,
+      c: -0,
+      d: 3,
+      tx: 5,
+      ty: 6,
+    });
   });
 
   it('places the rotated, scaled axes and the origin', () => {
@@ -91,7 +112,6 @@ describe('transform2DFromParts', () => {
   });
 
   it('equals the engine constructor component for component, wherever it is evaluated', () => {
-    // `===`: the one difference from `-Math::sin` is the sign of a zero `c`.
     for (const rot of ROTATIONS) {
       for (const skew of SKEWS) {
         for (const scale of SCALES) {
@@ -109,6 +129,21 @@ describe('transform2DFromParts', () => {
         }
       }
     }
+  });
+});
+
+describe('copyTransform2DInto', () => {
+  it('keeps a negative zero column, as a bit copy does (edge case)', () => {
+    const out = mutableTransform2D();
+    copyTransform2DInto(out, { a: -0, b: 0, c: 0, d: 1, tx: -0, ty: 0 });
+    expect(Object.is(out.a, -0) && Object.is(out.tx, -0)).toBe(true);
+  });
+
+  it('writes every column into the kept transform and answers it', () => {
+    const out = mutableTransform2D();
+    const t = { a: 1, b: 2, c: 3, d: 4, tx: 5, ty: 6 };
+    expect(copyTransform2DInto(out, t)).toBe(out);
+    expect(out).toEqual(t);
   });
 });
 
@@ -349,7 +384,7 @@ describe('the Transform2D of Godot 4.6.3 in real_t float', () => {
 
 describe('the one spelling of the Transform2D construction, product and inverse', () => {
   /** `sin(rotation + skew)`, the constructor's y-axis term, in any variable naming. */
-  const CONSTRUCTION = /\b(?:sin|cos)\(\s*(?:[\w.]*\s*\+\s*)?[\w.]*skew\w*\s*\)/;
+  const CONSTRUCTION = /\b(?:sin|cos)f?\(\s*(?:[\w.]*\s*\+\s*)?[\w.]*skew\w*\s*\)/;
   /** `operator*`'s first row over the `{ a, b, c, d }` layout. */
   const PRODUCT = /\b(\w+)\.a \* (\w+)\.a\)? \+ (?:f\()?\1\.c \* \2\.b\b/;
   /** The product spelled column by column, or over the `{ ax, ay, bx, by, ox, oy }` layout. */
@@ -382,6 +417,7 @@ describe('the one spelling of the Transform2D construction, product and inverse'
     expect(PRODUCT.test('a: f(f(parent.a * local.a) + f(parent.c * local.b)),')).toBe(true);
     expect(INVERSE.test('const idet = f(1 / det);')).toBe(true);
     expect(CONSTRUCTION.test('Math.sin(skewed)')).toBe(true);
+    expect(CONSTRUCTION.test('sinf(skewed)')).toBe(true);
     expect(CONSTRUCTION.test('Math.sin(rotation)')).toBe(false);
     expect(OTHER_LAYOUT.test('{ ax: 1, ay: 0 }')).toBe(false);
   });
@@ -426,6 +462,21 @@ describe('transform2DBasisXformInto', () => {
 
     transform2DBasisXformInto(v, { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 }, v);
     expect(v).toEqual({ x: 2.5, y: 1.5 });
+  });
+});
+
+describe('transform2DXformInto', () => {
+  it('writes the point through the transform into a separate out point', () => {
+    const out = { x: 0, y: 0 };
+    expect(transform2DXformInto(out, { a: 2, b: 0, c: 0, d: 3, tx: 1, ty: -1 }, { x: 1, y: 2 })).toBe(out);
+    expect(out).toEqual({ x: 3, y: 5 });
+  });
+
+  it('reads the point before it writes, so the out point may be the input (edge case)', () => {
+    const v = { x: 1.5, y: -2.5 };
+
+    transform2DXformInto(v, { a: 0, b: 1, c: -1, d: 0, tx: 5, ty: -6 }, v);
+    expect(v).toEqual({ x: 7.5, y: -4.5 });
   });
 });
 
@@ -512,5 +563,35 @@ describe('the rotation methods of a Transform2D against Godot 4.6.3', () => {
       transform2DInterpolateWith(a, b, 0.25),
       [1.71511650085449, -0.34767135977745, -0.00937402620912, -0.37488281726837, 6.25, 25]
     );
+  });
+});
+
+describe('transform2DFromPartsInto', () => {
+  // Godot 4.6.3: Transform2D(0.5, Vector2(2, 3), 0.25, Vector2(1.1, 2.2)).
+  const godot = [
+    storedReal(1.755165100098),
+    storedReal(0.958851099014),
+    storedReal(-2.044916391373),
+    storedReal(2.195066452026),
+    storedReal(1.100000023842),
+    storedReal(2.200000047684),
+  ];
+
+  it('writes the float Transform2D Godot builds from the parts into out', () => {
+    const out = mutableTransform2D();
+    const built = transform2DFromPartsInto(out, 0.5, { x: 2, y: 3 }, 0.25, { x: 1.1, y: 2.2 });
+    expect(built).toBe(out);
+    expect([out.a, out.b, out.c, out.d, out.tx, out.ty]).toEqual(godot);
+  });
+
+  it('overwrites every column of a transform it wrote before', () => {
+    const out = transform2DFromPartsInto(mutableTransform2D(), 1, { x: 5, y: 5 }, 1, { x: 9, y: 9 });
+    transform2DFromPartsInto(out, 0.5, { x: 2, y: 3 }, 0.25, { x: 1.1, y: 2.2 });
+    expect([out.a, out.b, out.c, out.d, out.tx, out.ty]).toEqual(godot);
+  });
+
+  it('carries a NaN rotation into the basis, as Godot does, and keeps the origin', () => {
+    const out = transform2DFromPartsInto(mutableTransform2D(), NaN, { x: 1, y: 1 }, 0, { x: 3, y: 4 });
+    expect([out.a, out.d, out.tx, out.ty]).toEqual([NaN, NaN, 3, 4]);
   });
 });

@@ -1,10 +1,3 @@
-/**
- * The fragment shaders of the fog volume's three passes, as Godot 4.6.3's compute passes run them
- * (`renderer_rd/shaders/environment/volumetric_fog_process.glsl`, cited as `.glsl:N`). Each draw
- * fills one slice of a 3D target, one fragment per froxel, so `gl_FragCoord.xy` is the froxel's
- * column. The volume's rows run bottom-up, as WebGL's fragments do, where Godot's run top-down.
- */
-
 import {
   VOLUMETRIC_FOG_SHADOW_FADE,
   VOLUMETRIC_FOG_SHADOW_OPACITY_MIN,
@@ -15,19 +8,32 @@ import { SKY_RADIANCE_GLSL } from '../sky/skyRadiance.js';
 import { HENYEY_GREENSTEIN_GLSL } from '../henyeyGreenstein.js';
 import { FogLightKind, FogLightTexel } from './fogLights.js';
 import { FOG_VOLUME_DENSITY_SCALE } from '../../godot/rendering/environment/fogVolume.js';
-import { FOG_VOLUME_GLSL } from './fogVolumeShader.js';
 import { LTC_INTEGRAL } from '../areaLight/ltcIntegral.js';
 import { OMNI_SLOT_GLSL, PARABOLOID_UV_GLSL } from '../positionalShadow/paraboloidUv.js';
 import { clampedBilinearDepthGlsl } from '../shadowFilter/clampedBilinearDepth.js';
 
-/**
- * Lights one froxel: the Environment's medium plus each FogVolume's (`.glsl:354-378`), each light's
- * scatter (`.glsl:252-255`, an area light's from 4.7.2) under its shadow (`.glsl:388-422,488-510,552-574`,
- * 4.7.2 `:671-691`), and the ambient with its sky (`.glsl:430-445`), times the scattering, plus the
- * emission (`.glsl:681`). A moving camera's froxel blends this frame's jitter into its reprojected
- * history (`.glsl:311-335,683`). A still one blends one jitter a render into the mean of those
- * before it, towards the mean the history converges to. A clear cell scatters nothing (`.glsl:383`).
- */
+/** The FogVolumes' maps as FogDensityMaps lays them out. */
+const FOG_DENSITY_MAPS_GLSL = /* glsl */ `
+uniform highp usampler2D fogDensityMaps;
+uniform int fogDensityLayersAcross;
+
+// A frame with no FogVolume has no layers.
+uvec4 densityMapsAt( vec3 froxel ) {
+	if ( fogDensityLayersAcross == 0 ) return uvec4( 0u );
+	ivec3 cell = ivec3( froxel );
+	ivec2 layer = ivec2( cell.z % fogDensityLayersAcross, cell.z / fogDensityLayersAcross );
+	return texelFetch( fogDensityMaps, cell.xy + layer * ivec2( gridSize.xy ), 0 );
+}
+
+vec3 unpackColor( uint packed, vec3 scale ) {
+	return vec3( packed >> 21, ( packed << 11 ) >> 21, packed % 1024u ) / scale;
+}
+
+const vec3 SCATTERING_SCALE = vec3( 2047.0, 2047.0, 1023.0 );
+const vec3 EMISSION_SCALE = vec3( 511.0, 511.0, 255.0 );
+`;
+
+/** Lights one froxel as `volumetric_fog_process.glsl:300-690` does, area lights from 4.7.2 (ADR-0103). */
 export const FOG_LIGHT_FRAGMENT = /* glsl */ `
 #include <common>
 ${SKY_RADIANCE_GLSL}
@@ -55,9 +61,10 @@ uniform vec3 sampleOffset;
 uniform highp sampler3D history;
 uniform mat4 toPreviousView;
 uniform float historyAmount;
+uniform float stallAmount;
 
 ${HENYEY_GREENSTEIN_GLSL}
-${FOG_VOLUME_GLSL}
+${FOG_DENSITY_MAPS_GLSL}
 ${LTC_INTEGRAL}
 // The falloff of omni and spot lights alike (.glsl:228-235).
 float omniAttenuation( float range, float inverseRange, float decay ) {
@@ -90,7 +97,8 @@ float fogShadowAttenuation( float shadow, float opacity ) {
 vec3 froxelView( vec3 unit ) {
 	float depth = pow( unit.z, detailSpread );
 	vec2 halfExtents = mix( frustumBegin, frustumEnd, vec2( depth ) );
-	return vec3( ( unit.xy * 2.0 - 1.0 ) * halfExtents, - fogLength * depth );
+	vec2 across = ( unit.xy * 2.0 - 1.0 ) * halfExtents;
+	return vec3( across.x, - across.y, - fogLength * depth );
 }
 
 // 4.7.2 volumetric_fog_process.glsl:620-695, without the shadow, which lightsAt applies. Godot
@@ -255,7 +263,7 @@ float skyLayer( float density ) {
 }
 
 // .glsl:430-445: the isotropic sample reads the sky straight up in its own space, the anisotropic
-// one along the view. The radiance holds the sky's energy, which the layers leave to the reader.
+// one along the view, each at the energy its layer was baked at.
 vec3 ambientAt( vec3 view, float density ) {
 	vec3 isotropic = vec3( 0.0 );
 	vec3 anisotropic = vec3( 0.0 );
@@ -264,7 +272,7 @@ vec3 ambientAt( vec3 view, float density ) {
 		isotropic = godotSkyReadAlong( vec3( 0.0, 1.0, 0.0 ), layer, 0.0 );
 		if ( phaseG != 0.0 ) anisotropic = godotSkyReadAlong( viewToSky * normalize( view ) * sign( phaseG ), layer, 0.0 );
 	}
-	vec3 sky = mix( isotropic, anisotropic, abs( phaseG ) ) * GODOT_SKY_ENERGY;
+	vec3 sky = mix( isotropic, anisotropic, abs( phaseG ) );
 	return mix( ambientColor, sky, skyContribution ) * ambientInject;
 }
 
@@ -272,11 +280,10 @@ vec3 ambientAt( vec3 view, float density ) {
 vec4 froxelMedium( vec3 froxel, vec3 offset ) {
 	vec3 unit = ( froxel + offset ) / gridSize;
 	vec3 view = froxelView( unit );
-	vec3 fogUnit = vec3( unit.x, 1.0 - unit.y, pow( unit.z, detailSpread ) );
-	FogVolumeSums volumes = fogVolumesAt( view, froxel, gridSize, fogUnit );
-	float density = max( 0.0, baseDensity + volumes.densityUnits / ${glslFloat(FOG_VOLUME_DENSITY_SCALE)} );
-	vec3 scattering = unpackColor( volumes.scattering, SCATTERING_SCALE ) + baseScattering;
-	vec3 emission = unpackColor( volumes.emission, EMISSION_SCALE ) + baseEmission;
+	uvec4 maps = densityMapsAt( froxel );
+	float density = max( 0.0, baseDensity + float( int( maps.x ) ) / ${glslFloat(FOG_VOLUME_DENSITY_SCALE)} );
+	vec3 scattering = unpackColor( maps.z, SCATTERING_SCALE ) + baseScattering;
+	vec3 emission = unpackColor( maps.y, EMISSION_SCALE ) + baseEmission;
 	vec3 light = vec3( 0.0 );
 	if ( density > litDensityMin ) {
 		light = lightsAt( view );
@@ -288,9 +295,41 @@ vec4 froxelMedium( vec3 froxel, vec3 offset ) {
 // .glsl:315-324: a view-space point as a unit position in the last frame's volume.
 vec3 previousUnit( vec3 view ) {
 	vec3 previous = ( toPreviousView * vec4( view, 1.0 ) ).xyz;
+	previous.y = - previous.y;
 	float depth = previous.z / - fogLength;
 	vec2 cell = previous.xy / mix( frustumBegin, frustumEnd, vec2( depth ) ) * 0.5 + 0.5;
 	return vec3( cell, pow( depth, 1.0 / detailSpread ) );
+}
+
+#define HALF_MANTISSA_BITS 10
+#define HALF_MIN_EXPONENT -14
+#define HALF_BINADES 30
+
+// A history climbing from zero stops where ( 1 - amount ) * ( value - history ) is under half its ulp.
+float stalledHistory( float value, float amount ) {
+	float gap = 0.5 / ( 1.0 - amount );
+	int binade = int( floor( log2( max( value, exp2( float( HALF_MIN_EXPONENT ) ) ) ) ) );
+	float ceiling = value;
+	for ( int i = 0; i < HALF_BINADES; i++ ) {
+		float history = value - gap * exp2( float( binade - HALF_MANTISSA_BITS ) );
+		float binadeFloor = binade == HALF_MIN_EXPONENT ? 0.0 : exp2( float( binade ) );
+		if ( history >= binadeFloor || binade == HALF_MIN_EXPONENT ) return clamp( history, 0.0, ceiling );
+		ceiling = binadeFloor;
+		binade--;
+	}
+	return 0.0;
+}
+
+// Godot's history is rgba16f (fog.cpp:468), so a still view stops short of the weighted sum.
+vec4 stalledHistory( vec4 value, float amount ) {
+	vec4 magnitude = abs( value );
+	vec4 history = sign( value ) * vec4(
+		stalledHistory( magnitude.r, amount ),
+		stalledHistory( magnitude.g, amount ),
+		stalledHistory( magnitude.b, amount ),
+		stalledHistory( magnitude.a, amount )
+	);
+	return vec4( unpackHalf2x16( packHalf2x16( history.rg ) ), unpackHalf2x16( packHalf2x16( history.ba ) ) );
 }
 
 void main() {
@@ -300,7 +339,8 @@ void main() {
 		bool reprojects = all( greaterThan( unit, vec3( 0.0 ) ) ) && all( lessThan( unit, vec3( 1.0 ) ) );
 		// A cell that cannot reproject keeps its centre and no history.
 		vec4 medium = froxelMedium( froxel, reprojects ? sampleOffset : vec3( 0.5 ) );
-		gl_FragColor = reprojects ? mix( medium, texture( history, unit ), historyAmount ) : medium;
+		vec4 blended = mix( medium, texture( history, unit ), historyAmount );
+		gl_FragColor = !reprojects ? medium : stallAmount > 0.0 ? stalledHistory( blended, stallAmount ) : blended;
 		return;
 	}
 	gl_FragColor = froxelMedium( froxel, sampleOffset );

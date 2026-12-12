@@ -12,12 +12,13 @@ import { PanelChrome } from '../../../../r3f/controls/native/PanelChrome';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import type { TabContainerProperties } from './types';
-import { TABS_POSITION_TOP, tabContentBand, tabHeaderBand } from './tabLayout';
+import { tabContentBand, tabHeaderBand } from './tabLayout';
 import { tabHeaderHeightChannel } from './nativeSolver';
+import { TabContainerTabPosition } from '../../../../godot/scene/tabContainer';
 
 export function TabContainer({ solveNode, tint, rect, renderOrder, meta }: NativeControlComponentProps) {
   const props = painterView<TabContainerProperties>(solveNode);
-  const tabsPosition = props.tabsPosition ?? TABS_POSITION_TOP;
+  const tabsPosition = props.tabsPosition ?? TabContainerTabPosition.TOP;
   // Absent only for a pair the solve did not see, which draws no header.
   const headerHeight = tabHeaderHeightChannel.open(meta) ?? 0;
   const contentBand = tabContentBand(rect, headerHeight, tabsPosition);

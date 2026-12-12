@@ -96,3 +96,6 @@ export const PhysicalBoneJointType = {
 } as const;
 
 export const PHYSICAL_BONE_JOINT_TYPE_NAMES = enumNamesByValue(PhysicalBoneJointType);
+
+/** Per-axis scale tolerance of a rigid body (`rigid_body_3d.cpp:667`, `rigid_body_2d.cpp:648`). */
+export const RIGID_BODY_SCALE_TOLERANCE = 0.05;

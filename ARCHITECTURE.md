@@ -62,7 +62,8 @@ labels for one enum ends in `_NAMES` and starts with its Godot class.
 | `string/` | `core/string`: strings, `StringName`, `NodePath` |
 | `classdb/` | `core/object`: ClassDB captures, base types, property hints, deprecated aliases |
 | `scene/` | `scene/`: `PackedScene`, nodes and resources with their class defaults and setters, animation, particles, CSG, the default theme |
-| `project/` | `core/config`, `core/io` and `editor/`: `project.godot`, the editor scan, the preview yield, resource formats, `Image` |
+| `project/` | `core/config`, `core/io` and the editor's file system: `project.godot`, the editor scan, the preview yield, resource formats, `Image` |
+| `editors/` | `editor/settings` and `editor/plugins`: editor settings, gizmo plugins, the 2D and 3D editors |
 | `import/` | `modules/gltf` and `editor/import`: glTF and scene import |
 | `text/` | `servers/text`, `modules/text_server_adv` and `text_server_fb`: the text server |
 | `audio/` | `servers/audio`: the audio server |
@@ -192,9 +193,9 @@ The strict parser also returns `SourceLines`, which puts each diagnostic on its 
   (`r3f/directionalShadow/directionalShadow.md`, `r3f/positionalShadow/positionalShadow.md`).
 - **Baked lightmaps.** Each LightmapGI registers its bake with `r3f/lightmap/`, and a lit surface
   of a node it names reads the **Lightmap atlas** through UV2 (ADR-0054).
-- **Shader patches.** Godot's GLSL is spliced into three's chunks and programs at string anchors.
-  `r3f/shaderPatch/chunkPatch.ts` applies every splice and throws on a missed anchor. ADR-0055 holds
-  the triggers for a port.
+- **Program edits.** The previewer's own programs (2D canvas, Control painters, editor gizmos, atlas
+  depths) splice GLSL into three's chunks at string anchors. `r3f/programEdit/chunkPatch.ts` applies
+  every splice and throws on a missed anchor (ADR-0055). Every Godot surface draws translated.
 - **Frame profile.** The Display menu's Performance toggle times each render step on the CPU and
   the GPU and counts its draw calls, and the overlay shows the result (`r3f/frameProfile/`,
   ADR-0053). `pnpm test:perf` holds the counts of a set of scenes to their work budget.

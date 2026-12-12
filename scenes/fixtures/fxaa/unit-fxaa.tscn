@@ -1,0 +1,41 @@
+; One variable: the project's screen_space_aa at FXAA. Godot runs FXAA inside the tone map pass, so the
+; edges of three turned unshaded boxes against the background soften. The viewport description unit
+; tests check the setting. No other golden turns on screen-space antialiasing.
+[gd_scene format=3]
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 1
+background_color = Color(0.1, 0.1, 0.15, 1)
+
+[sub_resource type="BoxMesh" id="Box_1"]
+
+[sub_resource type="StandardMaterial3D" id="White_1"]
+shading_mode = 0
+albedo_color = Color(1, 1, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="Orange_1"]
+shading_mode = 0
+albedo_color = Color(1, 0.5, 0.1, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+
+[node name="Box0" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.94, -0.34, 0, 0.34, 0.94, 0, 0, 0, 1, -2, 0, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("White_1")
+
+[node name="Box1" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.97, -0.17, 0.17, 0.2, 0.96, -0.17, -0.13, 0.2, 0.97, 0, 0, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Orange_1")
+
+[node name="Box2" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.87, -0.5, 0, 0.5, 0.87, 0, 0, 0, 1, 2, 0, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("White_1")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)

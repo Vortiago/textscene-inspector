@@ -57,14 +57,18 @@ function dot(a: Vector3, b: Vector3): number {
  * The far plane of each capture face: the distance from the origin offset to that face of the box,
  * at least `maxDistance`. Godot keeps one distance across the loop, so a face never sees less far
  * than the faces before it (`renderer_scene_cull.cpp:3688-3694`).
+ * @perFrame
  */
 export function captureFarPlanes(size: Vector3, originOffset: Vector3, maxDistance: number): number[] {
   let far = maxDistance;
-  return FACE_NORMALS.map((normal) => {
+  const farPlanes: number[] = [];
+  for (let i = 0; i < FACE_NORMALS.length; i++) {
+    const normal = FACE_NORMALS[i]!;
     const edge = { x: (normal.x * size.x) / 2, y: (normal.y * size.y) / 2, z: (normal.z * size.z) / 2 };
     far = Math.max(far, Math.abs(dot(normal, edge) - dot(normal, originOffset)));
-    return far;
-  });
+    farPlanes.push(far);
+  }
+  return farPlanes;
 }
 
 /** The reflection atlas's capture size, `reflection_atlas/reflection_size` (`rendering_server.cpp:3733`). */
@@ -110,11 +114,18 @@ export function reflectionAtlasLayout(hasRealTimeProbe: boolean): SkyOctmapLayou
  * Godot's cull lists the probes in reverse tree order, as it prepends each instance it queues
  * (`renderer_scene_cull.cpp:531`, `self_list.h:45-59`). Its `SortArray` decides the order of
  * equal boxes: up to 16 probes the first of two in the tree wins.
+ * @perFrame
  */
 export function reflectionProbeOrder<Probe extends { size: Vector3 }>(probes: readonly Probe[]): Probe[] {
-  const ordered = [...probes].reverse();
-  sortArray(ordered, (a, b) => negativeHalfDiagonal(a) < negativeHalfDiagonal(b));
+  const ordered: Probe[] = [];
+  for (let i = probes.length - 1; i >= 0; i--) ordered.push(probes[i]!);
+  sortArray(ordered, isLargerBoxFirst);
   return ordered;
+}
+
+/** @perFrame */
+function isLargerBoxFirst(a: { size: Vector3 }, b: { size: Vector3 }): boolean {
+  return negativeHalfDiagonal(a) < negativeHalfDiagonal(b);
 }
 
 /**
@@ -122,6 +133,15 @@ export function reflectionProbeOrder<Probe extends { size: Vector3 }>(probes: re
  * a double `hypot` rounds once, so it ties boxes Godot orders and splits boxes Godot ties.
  */
 function negativeHalfDiagonal({ size }: { size: Vector3 }): number {
-  const half = (edge: number) => Math.fround(Math.fround(edge) / 2);
-  return -vector3Length(half(size.x), half(size.y), half(size.z));
+  return -vector3Length(halfEdge(size.x), halfEdge(size.y), halfEdge(size.z));
 }
+
+function halfEdge(edge: number): number {
+  return Math.fround(Math.fround(edge) / 2);
+}
+
+/** The exposure a render with no CameraAttributes writes (`light_storage.cpp:1810`). */
+export const REFLECTION_PROBE_NO_RENDER_EXPOSURE = -1;
+
+/** The faces Godot draws for each ALWAYS probe before a frame's views (`renderer_scene_cull.cpp:3755`). */
+export const REFLECTION_PROBE_CAPTURE_FACES = 6;

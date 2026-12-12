@@ -9,12 +9,11 @@ import { useEffect, useLayoutEffect, useMemo, type ReactNode, type RefObject } f
 import type * as THREE from 'three';
 import { useInstanceDraw } from '../visibilityRange/geometryInstance';
 import type { ScopedReference } from '../../resources/reading';
-import { NextPassChain } from './nextPass';
+import { drawnElementOf, NextPassChain } from './nextPass';
 import { ExtraDrawSiteContext } from './extraDraw';
 import { orderByPass } from './passOrder';
 import { SurfaceMaterialSlots, overriddenSources } from './SurfaceMaterialSlots';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
-import { listedSlot } from '../meshes/sharedInstances';
 
 /** The draw a leaf mounts the passes in, which every extra draw copies. */
 interface BaseDraw {
@@ -24,6 +23,8 @@ interface BaseDraw {
   primitive?: SurfacePrimitive;
   /** The skeleton that skins the base, or null for an unskinned draw. */
   skeleton?: THREE.Skeleton | null;
+  /** The base draw's surface holds blend shapes, which its weights mix in. */
+  blendShapes?: boolean;
   /**
    * The surfaces the leaf draws after this one, each as its own object, which the alpha pass
    * sorts every draw of this surface after (`orderByPass`). Zero by default.
@@ -44,6 +45,8 @@ interface BaseDraw {
 interface InstancePassesProps extends BaseDraw {
   /** The material of each draw group, before `material_override`. A leaf that builds its own omits it. */
   sources?: readonly (ScopedReference | undefined)[];
+  /** Godot's index of each draw group's surface. Omitted, each group's own index. */
+  surfaceIndices?: readonly number[];
   /** The material a leaf builds itself, as an element to mount while no `material_override` stands. */
   ownMaterial?: ReactNode;
 }
@@ -60,10 +63,12 @@ export function InstancePasses(props: InstancePassesProps) {
     meshRef,
     primitive = 'triangles',
     skeleton,
+    blendShapes,
     laterSurfaces = 0,
     posedRef,
     ownMaterial,
     overlayGeometry,
+    surfaceIndices,
   } = props;
   const { override, overlay, shadow, layers, instance } = useInstanceDraw();
   const site = useMemo(
@@ -85,13 +90,20 @@ export function InstancePasses(props: InstancePassesProps) {
       {drawsOwnMaterial ? (
         ownMaterial
       ) : (
-        <SurfaceMaterialSlots sources={sources} {...listedSlot(primitive, 'mesh')} />
+        <SurfaceMaterialSlots
+          sources={sources}
+          surfaceIndices={surfaceIndices}
+          skinned={drawnElementOf(primitive, skeleton).Drawn === 'skinnedMesh'}
+          blendShapes={blendShapes}
+        />
       )}
       <NextPassChain
         meshRef={meshRef}
         sources={drawsOwnMaterial ? NO_CHAIN : sources}
+        surfaceIndices={surfaceIndices}
         primitive={primitive}
         skeleton={skeleton}
+        blendShapes={blendShapes}
         godotLayers={layers}
         shadow={shadow}
         overlay={overlay}

@@ -1,4 +1,3 @@
-/** The layers a drawing builds for the gizmo: vertex-coloured meshes and hairlines, in draw order. */
 import { describe, expect, it } from 'vitest';
 import {
   concavePolygonDrawing,
@@ -23,7 +22,7 @@ describe('shapeLayers', () => {
 
     expect(fill!.kind).toBe('mesh');
     expect(fill!.kind === 'mesh' && fill!.geometry.getIndex()!.count).toBe(6);
-    expect(outline).toMatchObject({ kind: 'hairline', alpha: 1 });
+    expect(outline).toMatchObject({ kind: 'hairline', colour: { a: 1 } });
     expect(outline!.kind === 'hairline' && outline!.positions.length).toBe(4 * 6);
   });
 

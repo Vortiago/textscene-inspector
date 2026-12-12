@@ -7,7 +7,6 @@
 
 import { sRGBToLinearRGB } from '../../../utils/colorSpace';
 import type { Rgba } from '../../../godot/math/math';
-import { EmissionOperator } from '../../../godot/rendering/materials/emissionOperator';
 
 export interface EmissionScalars {
   /**
@@ -55,23 +54,4 @@ export interface ResolvedEmission {
    * (`scene/resources/material.cpp:1788`). Null when the texture multiplies or there is none.
    */
   addedTextureEnergy: number | null;
-}
-
-/**
- * The colour and texture combined the way `emission_operator` says. `hint_default_black` on the
- * sampler zeroes MULTIPLY without a texture (`material.cpp:1066`, `:1792`).
- */
-export function resolveEmission(
-  { emissive, emissiveIntensity, emissionEnergy }: EmissionScalars,
-  operator: number | undefined,
-  hasEmissiveMap: boolean
-): ResolvedEmission {
-  // With a texture this is three's own `emissive * tex * intensity`. Without one it is
-  // `emission * 0 * energy`, a Godot content trap reproduced: no emission at all.
-  if (operator === EmissionOperator.MULTIPLY) {
-    return hasEmissiveMap
-      ? { emissive, emissiveIntensity, addedTextureEnergy: null }
-      : { emissive: [0, 0, 0], emissiveIntensity: 0, addedTextureEnergy: null };
-  }
-  return { emissive, emissiveIntensity, addedTextureEnergy: hasEmissiveMap ? emissionEnergy : null };
 }

@@ -3,8 +3,12 @@
  * class is refused, as the `occluder` slot of Godot refuses it.
  */
 
-import type { OccluderShape } from '../../../godot/scene/occluder';
-import type { Vector2, Vector3 } from '../../../godot/math/vector';
+import {
+  BOX_OCCLUDER_3D_DEFAULT_SIZE,
+  QUAD_OCCLUDER_3D_DEFAULT_SIZE,
+  SPHERE_OCCLUDER_3D_DEFAULT_RADIUS,
+  type OccluderShape,
+} from '../../../godot/scene/occluder.js';
 import { floatOr, packedOr, vec2Or, vec3Or } from '../../../parser/valueParsers';
 import type { ResourceKind } from '../../../resources/reading';
 import {
@@ -14,22 +18,20 @@ import {
   vector2Elements,
 } from '../../../resources/shapes/packedArray';
 
-/** The defaults of the class members (`occluder_instance_3d.h:89, 107, 127`). */
-const DEFAULT_SIZE_2D: Vector2 = { x: 1, y: 1 };
-const DEFAULT_SIZE_3D: Vector3 = { x: 1, y: 1, z: 1 };
-const DEFAULT_RADIUS = 1;
-
 type Properties = Readonly<Record<string, string>>;
 
 const DECODERS: Readonly<Record<string, (data: Properties) => OccluderShape>> = {
-  BoxOccluder3D: (data) => ({ kind: 'box', size: vec3Or(data.size, DEFAULT_SIZE_3D, 'BoxOccluder3D size') }),
+  BoxOccluder3D: (data) => ({
+    kind: 'box',
+    size: vec3Or(data.size, BOX_OCCLUDER_3D_DEFAULT_SIZE, 'BoxOccluder3D size'),
+  }),
   QuadOccluder3D: (data) => ({
     kind: 'quad',
-    size: vec2Or(data.size, DEFAULT_SIZE_2D, 'QuadOccluder3D size'),
+    size: vec2Or(data.size, QUAD_OCCLUDER_3D_DEFAULT_SIZE, 'QuadOccluder3D size'),
   }),
   SphereOccluder3D: (data) => ({
     kind: 'sphere',
-    radius: floatOr(data.radius, DEFAULT_RADIUS, 'SphereOccluder3D radius'),
+    radius: floatOr(data.radius, SPHERE_OCCLUDER_3D_DEFAULT_RADIUS, 'SphereOccluder3D radius'),
   }),
   PolygonOccluder3D: (data) => ({
     kind: 'polygon',

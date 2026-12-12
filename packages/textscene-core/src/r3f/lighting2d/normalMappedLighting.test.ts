@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { normalMappedLightingProps } from './normalMappedLighting';
+import { apartLightCapacity, normalMappedLightingProps } from './normalMappedLighting';
 import { normalMappedUniforms } from './testing/lightUniforms';
 
 /** Stand-ins for the three chunks the injection rewrites around. */
@@ -22,9 +22,9 @@ void main() {
 }
 `;
 
-function compile(lightCount: number, isLinearCanvas = false, atlas = false) {
+function compile(capacity: number, isLinearCanvas = false) {
   const shared = normalMappedUniforms();
-  const props = normalMappedLightingProps(shared, lightCount, isLinearCanvas, atlas);
+  const props = normalMappedLightingProps(shared, capacity, isLinearCanvas);
   const shader = {
     vertexShader: STOCK_VERTEX,
     fragmentShader: STOCK_FRAGMENT,
@@ -34,14 +34,29 @@ function compile(lightCount: number, isLinearCanvas = false, atlas = false) {
   return { props, shader, shared };
 }
 
+/** The lines of `glsl` the preprocessor keeps with only `defined` set: `#ifdef`, `#ifndef`, `#else`. */
+function preprocessed(glsl: string, defined: ReadonlySet<string>): string {
+  const kept: boolean[] = [];
+  const lines: string[] = [];
+  for (const line of glsl.split('\n')) {
+    const [directive, name = ''] = line.trim().split(/\s+/);
+    if (directive === '#ifdef' || directive === '#ifndef')
+      kept.push((directive === '#ifdef') === defined.has(name));
+    else if (directive === '#else') kept.push(!kept.pop());
+    else if (directive === '#endif') kept.pop();
+    else if (kept.every(Boolean)) lines.push(line);
+  }
+  return lines.join('\n');
+}
+
 describe('normalMappedLightingProps', () => {
-  it('uses the normal and specular sheet window only for an atlas draw', () => {
-    const wrapped = compile(1, false, true);
-    const plain = compile(1);
-    expect(wrapped.props.injection.cacheKey).not.toBe(plain.props.injection.cacheKey);
-    expect(wrapped.shader.uniforms.uSurfaceWindow).toBe(wrapped.shared.window);
-    expect(wrapped.shader.fragmentShader).toContain('uv * uSurfaceWindow.xy + uSurfaceWindow.zw');
-    expect(plain.shader.fragmentShader).not.toContain('uSurfaceWindow');
+  it('lights a draw with no texture flat, reading no map, as canvas.glsl:652 with no normal map', () => {
+    const untextured = preprocessed(compile(1).shader.fragmentShader, new Set());
+
+    expect([untextured.includes('vMapUv'), untextured.includes('lightNormalCompute(lightVec')]).toEqual([
+      false,
+      false,
+    ]);
   });
 
   it('defines the linear canvas at compile time, with a program key of its own', () => {
@@ -60,11 +75,18 @@ describe('normalMappedLightingProps', () => {
     expect(shader.fragmentShader).not.toContain('godotToLinear');
   });
 
-  it('sizes the light loop and its arrays to the lights kept apart', () => {
-    const { shader } = compile(3);
-    expect(shader.fragmentShader).toContain('#define APART_LIGHT_COUNT 3');
-    expect(shader.fragmentShader).toContain('uniform vec3 uLightPlaces[APART_LIGHT_COUNT];');
-    expect(shader.fragmentShader).toMatch(/for \(int i = 0; i < APART_LIGHT_COUNT; i\+\+\)/);
+  it('sizes the light loop and its arrays to the capacity, and breaks at the count', () => {
+    // canvas.glsl:768-771.
+    const { shader } = compile(16);
+    expect(shader.fragmentShader).toContain('#define APART_LIGHT_CAPACITY 16');
+    expect(shader.fragmentShader).toContain('uniform vec3 uLightPlaces[APART_LIGHT_CAPACITY];');
+    expect(shader.fragmentShader).toMatch(
+      /for \(int i = 0; i < APART_LIGHT_CAPACITY; i\+\+\) \{\s*if \(i >= uLightCount\) break;/
+    );
+  });
+
+  it('holds whole programs of 16 lights, and none for none', () => {
+    expect([0, 1, 16, 17].map(apartLightCapacity)).toEqual([0, 16, 16, 32]);
   });
 
   it('reads each light from its own layer at the fragment', () => {

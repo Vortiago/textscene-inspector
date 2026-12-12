@@ -123,7 +123,7 @@ malformed `anchor_left`, `offset_top`, `rotation`, `scale`, `pivot_offset`,
 renderer applies its own default. `theme_override_styles/*` is stored unparsed.
 `visible` is `true` for anything other than a value that reads as `false`.
 
-`clip_children` clips a Control's children to its drawn pixels, as it does for a Node2D (the Node2D sheet gives the rules). The `clip-children-control` golden has a Button clip a ColorRect.
+`clip_children` clips a Control's children to its drawn pixels, as it does for a Node2D (the Node2D sheet gives the rules). The `clip-children-control` golden has a Button clip a ColorRect, and the `clip-children-control-node2d-child` golden has a ColorRect clip a Polygon2D.
 
 ## Known limitations
 

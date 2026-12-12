@@ -6,18 +6,20 @@
 import { useEffect, useState } from 'react';
 import { usePendingWhile } from '../../resources/usePendingWhile.js';
 import { warn } from '@textscene/utils/logger';
-import { isGodotAreaLightInstalled } from './areaLightChunk.js';
+import type { LtcTextures } from './ltcTextures.js';
 
 /** Written only by `loadLtcTextures`, on its first call. It never clears: a failed import stays failed. */
 let ltcTexturesLoad: Promise<void> | null = null;
 /** Set by `loadLtcTextures` once the load settles, so a later light waits for nothing. */
 let isSettled = false;
+/** Written only by `loadLtcTextures`, once the tables load. */
+let loadedTextures: LtcTextures | null = null;
 
 function loadLtcTextures(): Promise<void> {
   ltcTexturesLoad ??= import('./ltcTextures.js')
     .then(
       (m) => {
-        if (isGodotAreaLightInstalled()) m.installLtcTextures();
+        loadedTextures = m.ltcTextures();
       },
       (error: unknown) => warn(`[useLtcTexturesSettled] Godot's LTC tables failed to load: ${String(error)}`)
     )
@@ -28,10 +30,14 @@ function loadLtcTextures(): Promise<void> {
 }
 
 /**
- * Whether the load of Godot's tables has settled. The first call starts it, and the caller counts
- * as one pending load until it settles. A light shows only once it has: three binds the tables to a
- * program when its light count changes, and never again while the count stays.
+ * Godot's tables once a light has loaded them, null before or after a failed load.
+ * @perFrame
  */
+export function loadedLtcTextures(): LtcTextures | null {
+  return loadedTextures;
+}
+
+/** Whether the load of Godot's tables, which the first call starts, has settled: no light draws before. */
 export function useLtcTexturesSettled(): boolean {
   const [isLoading, setLoading] = useState(!isSettled);
   useEffect(() => {

@@ -1,10 +1,7 @@
-/** GPUParticlesCollisionSphere3D draws only its editor gizmo, so the badge reads "not implemented". */
-
 import { nodeComponentRegistry } from '../../../../../r3f/NodeComponentRegistry';
-import { sphereVolumeNode } from '../../volume/volumeNode';
+import { SphereCollisionNode } from '../../volume/volumeNode';
 
 nodeComponentRegistry.register({
   typeName: 'GPUParticlesCollisionSphere3D',
-  Component: sphereVolumeNode('collision'),
-  renderIntent: 'pending',
+  Component: SphereCollisionNode,
 });

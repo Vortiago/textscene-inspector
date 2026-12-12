@@ -31,7 +31,7 @@ export function GameViewContents() {
 }
 
 function RootViewport() {
-  const { rootScene, nodes } = useRootScene();
+  const { rootScene, nodes, materialRanks } = useRootScene();
   const dispatchRoots = useDispatchRoots(nodes);
   const { settings } = useProjectSettings();
   const projectWindow = useProjectRootWindow();
@@ -50,6 +50,7 @@ function RootViewport() {
         <SceneResourcesProvider
           internalResources={rootScene.internalResources}
           externalResources={rootScene.externalResources}
+          materialRanks={materialRanks}
         >
           <EditedRootProvider editableInstances={rootScene.editableInstances}>
             <ViewportMount node={root} description={description}>

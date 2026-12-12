@@ -23,7 +23,7 @@ export interface GridMapCell {
   z: number;
   /** MeshLibrary item id. */
   item: number;
-  /** Orientation index 0-23 → ORTHO_BASES. */
+  /** Orientation index 0-23 → GRID_MAP_ORTHO_BASES. */
   rot: number;
 }
 
@@ -63,35 +63,3 @@ export function decodeGridMapCells(packedInt32: string): GridMapCell[] {
   }
   return cells;
 }
-
-/**
- * Godot's 24 orthogonal cell orientations (`grid_map.cpp` `_ortho_bases`), each
- * a row-major 3×3 rotation. A cell's `rot` indexes this table. The component
- * turns the chosen basis into a THREE.Matrix4.
- */
-export const ORTHO_BASES: readonly (readonly number[])[] = [
-  [1, 0, 0, 0, 1, 0, 0, 0, 1],
-  [0, -1, 0, 1, 0, 0, 0, 0, 1],
-  [-1, 0, 0, 0, -1, 0, 0, 0, 1],
-  [0, 1, 0, -1, 0, 0, 0, 0, 1],
-  [1, 0, 0, 0, 0, -1, 0, 1, 0],
-  [0, 0, 1, 1, 0, 0, 0, 1, 0],
-  [-1, 0, 0, 0, 0, 1, 0, 1, 0],
-  [0, 0, -1, -1, 0, 0, 0, 1, 0],
-  [1, 0, 0, 0, -1, 0, 0, 0, -1],
-  [0, 1, 0, 1, 0, 0, 0, 0, -1],
-  [-1, 0, 0, 0, 1, 0, 0, 0, -1],
-  [0, -1, 0, -1, 0, 0, 0, 0, -1],
-  [1, 0, 0, 0, 0, 1, 0, -1, 0],
-  [0, 0, -1, 1, 0, 0, 0, -1, 0],
-  [-1, 0, 0, 0, 0, -1, 0, -1, 0],
-  [0, 0, 1, -1, 0, 0, 0, -1, 0],
-  [0, 0, 1, 0, 1, 0, -1, 0, 0],
-  [0, -1, 0, 0, 0, 1, -1, 0, 0],
-  [0, 0, -1, 0, -1, 0, -1, 0, 0],
-  [0, 1, 0, 0, 0, -1, -1, 0, 0],
-  [0, 0, 1, 0, -1, 0, 1, 0, 0],
-  [0, 1, 0, 0, 0, 1, 1, 0, 0],
-  [0, 0, -1, 0, 1, 0, 1, 0, 0],
-  [0, -1, 0, 0, 0, -1, 1, 0, 0],
-];

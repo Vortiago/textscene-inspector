@@ -19,6 +19,7 @@ export interface GameState {
   readonly isWalking: boolean;
   readonly isGateOpen: boolean;
   readonly isWon: boolean;
+  readonly isSwitching: boolean;
 }
 
 export class Game {
@@ -57,6 +58,7 @@ export class Game {
       isWalking: this.isWalking,
       isGateOpen: this.isGateOpen,
       isWon: this.isWon,
+      isSwitching: this.isSwitching,
     };
   }
 

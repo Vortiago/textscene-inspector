@@ -1,11 +1,8 @@
-/**
- * Whether the resources, textures and scene fonts a scene uses have all arrived. It needs no
- * viewport shell, so a canvas mounted alone answers it too.
- */
 import { useCallback, useSyncExternalStore } from 'react';
 import { useViewWork } from '../resources/ResourceLoaderContext.js';
 import { isViewWorking, subscribeSceneWork } from './sceneWork.js';
 
+/** Whether the resources, textures, fonts and code a scene draws with have arrived, shell or not. */
 export function useSceneAssetsSettled(): boolean {
   const work = useViewWork();
   const subscribe = useCallback((onChange: () => void) => subscribeSceneWork(work, onChange), [work]);

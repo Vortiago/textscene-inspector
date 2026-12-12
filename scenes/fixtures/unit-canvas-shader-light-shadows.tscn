@@ -1,0 +1,97 @@
+[gd_scene format=3]
+; Variable: a canvas_item shader under shadowed 2D lights, drawn through the canvas template's atlas.
+; Each filter, smooth, shadow colour and cull mode here has its own classic shadow golden and its own
+; canvas-light-shadow-* package scene, so a regression in one of them shows there, not only here.
+
+[ext_resource type="Texture2D" path="res://textures/light2d.png" id="1_light"]
+
+[sub_resource type="Gradient" id="Gradient_grey"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0.8, 0.75, 0.7, 1, 0.55, 0.6, 0.75, 1)
+
+[sub_resource type="GradientTexture2D" id="Tex_grey"]
+gradient = SubResource("Gradient_grey")
+width = 300
+height = 260
+fill_to = Vector2(1, 1)
+
+[sub_resource type="Shader" id="Shader_plain"]
+code = "shader_type canvas_item;
+"
+
+[sub_resource type="ShaderMaterial" id="Material_plain"]
+shader = SubResource("Shader_plain")
+
+[sub_resource type="Shader" id="Shader_modulate"]
+code = "shader_type canvas_item;
+
+void light() {
+	SHADOW_MODULATE = vec4(0.2, 1.0, 0.4, 1.0);
+	LIGHT = LIGHT_COLOR * COLOR;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Material_modulate"]
+shader = SubResource("Shader_modulate")
+
+[sub_resource type="OccluderPolygon2D" id="Occ_disabled"]
+polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
+
+[sub_resource type="OccluderPolygon2D" id="Occ_clockwise"]
+cull_mode = 1
+polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
+
+[sub_resource type="OccluderPolygon2D" id="Occ_counter"]
+cull_mode = 2
+polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
+
+[node name="Root" type="Node2D"]
+
+[node name="Plain" type="Sprite2D" parent="."]
+material = SubResource("Material_plain")
+position = Vector2(300, 400)
+texture = SubResource("Tex_grey")
+
+[node name="Modulated" type="Sprite2D" parent="."]
+material = SubResource("Material_modulate")
+position = Vector2(850, 400)
+texture = SubResource("Tex_grey")
+
+[node name="Soft" type="PointLight2D" parent="."]
+position = Vector2(300, 180)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+color = Color(1, 0.85, 0.6, 1)
+energy = 0.7
+shadow_enabled = true
+shadow_color = Color(0.3, 0, 0.5, 0.6)
+shadow_filter = 2
+shadow_filter_smooth = 4.0
+
+[node name="Hard" type="PointLight2D" parent="."]
+position = Vector2(850, 180)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+color = Color(0.7, 0.9, 1, 1)
+energy = 0.6
+shadow_enabled = true
+
+[node name="Sun" type="DirectionalLight2D" parent="."]
+rotation = 0.5
+energy = 0.4
+color = Color(1, 0.6, 0.3, 1)
+shadow_enabled = true
+shadow_filter = 1
+max_distance = 400.0
+
+[node name="Disabled" type="LightOccluder2D" parent="."]
+position = Vector2(220, 260)
+occluder = SubResource("Occ_disabled")
+
+[node name="Clockwise" type="LightOccluder2D" parent="."]
+position = Vector2(380, 260)
+occluder = SubResource("Occ_clockwise")
+
+[node name="Counter" type="LightOccluder2D" parent="."]
+position = Vector2(850, 260)
+occluder = SubResource("Occ_counter")

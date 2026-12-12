@@ -17,6 +17,7 @@ import { observeSceneCamera } from './sceneRenderCamera.js';
 import { renderUnderWay } from './viewportRender/worldRender.js';
 import { canvasLayerAnchor, type ViewportLayerFollow } from './viewportLayerAnchor.js';
 import { CanvasFrameContext, markCanvasFrame } from './canvasFrame.js';
+import { FixedMatrixObject3D } from './fixedMatrix';
 
 /** Places `layer` for each render of the scene, unanchored outside a sub-viewport's pass. */
 function useViewportLayerAnchor(layer: RefObject<THREE.Object3D | null>, follow: ViewportLayerFollow): void {
@@ -72,9 +73,9 @@ export function CanvasLayerScope({ node, children }: { node: TscnNode; children:
           {/* Object3Ds, not Groups: three takes `groupOrder` from the nearest Group, so these
               reset no canvas key. */}
           <object3D ref={anchor} matrixAutoUpdate={false}>
-            <object3D ref={mountFrame} matrix={matrix} matrixAutoUpdate={false}>
+            <FixedMatrixObject3D ref={mountFrame} matrix={matrix}>
               <CanvasFrameContext.Provider value={frame}>{children}</CanvasFrameContext.Provider>
-            </object3D>
+            </FixedMatrixObject3D>
           </object3D>
         </CanvasLayerIndexProvider>
       </CanvasParentProvider>

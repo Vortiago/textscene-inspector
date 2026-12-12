@@ -19,11 +19,12 @@ jars, coins, doors, enemies, candles and lights.
 - 61 Polygon2D nodes: soft shadows, floor decals and additive torch pools
 - A CanvasModulate over 45 PointLight2D nodes and 8 LightOccluder2D nodes
 
-Draw order and the light pass match.
+Draw order and the light pass match. The canvas template draws the scene in Godot's batches
+(`renderer_canvas_render_rd.cpp:2190`).
 
 ## Known limitations
 
-- **Needs runtime** The candle sparks draw here and not in Godot (see Candle).
+- **Needs runtime** The candle sparks draw here and not in Godot's first frame (see Candle).
 
 ## The pieces on their own
 
@@ -37,7 +38,8 @@ A wick, four CPUParticles2D emitters and two PointLight2D nodes. The wick, the f
 light pools match.
 
 - **Needs runtime** The previewer draws each emitter settled over one lifetime, so a spark
-  above the flame shows here and not in Godot's first frame.
+  above the flame shows here and not in Godot's first frame. At the same instant
+  (`pnpm ref:diff --particles settle`), the candle and the whole dungeon match Godot.
 
 ## Internal shadow
 <!-- compare: image=complex-isometric-dungeon-internal-shadow status=done fixture=previews/internal_shadow_preview.tscn -->

@@ -1,3 +1,4 @@
+import type { AtlasCell } from '../../resources/useTexture2D';
 /**
  * The texture of a canvas mesh drawer: loaded through `useCanvasItemTexture`, viewed in the
  * canvas's texture colour space and windowed for a sprite frame. A drawer reads the load state and
@@ -14,6 +15,7 @@ import { useWindowedCanvas2DTexture } from '../canvas2DTextureDecode';
 import { useAnimatedPixelRect } from '../useTextureView';
 import { frameRectPx, type SpriteFrameProps } from '../spriteFrame';
 import type { UvWindow } from '../uvWindow';
+import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import { textureState, type CanvasMeshTextureState } from './canvasMeshTextureState';
 
 /** The texture as it loaded, for a window that depends on it. */
@@ -46,6 +48,12 @@ export interface CanvasMeshTexture {
     view: THREE.Texture | null;
     /** The CanvasTexture whose maps light the item. */
     canvasTexture: CanvasItemTexture | undefined;
+    /** The whole texture, unwindowed, which a canvas_item shader samples. Null unless 'ready'. */
+    source: THREE.Texture | null;
+    /** The item's effective filter and repeat. */
+    sampler: CanvasItemTextureSampler;
+    /** For an AtlasTexture, where `source` lies in its atlas. */
+    atlasCell: AtlasCell | undefined;
   };
 }
 
@@ -63,6 +71,7 @@ export function useCanvasMeshTexture(
     hasNoImage,
     sampler,
     canvasTexture,
+    atlasCell,
   } = useCanvasItemTexture(props, reference, redraw);
   const window = useMemo(
     () => windowOf?.({ source, size, hasNoImage: hasNoImage ?? false }) ?? null,
@@ -82,8 +91,14 @@ export function useCanvasMeshTexture(
     () => ({
       state,
       size: state === 'ready' ? size : undefined,
-      [DRAWN_TEXTURE]: { view: state === 'ready' ? view : null, canvasTexture },
+      [DRAWN_TEXTURE]: {
+        view: state === 'ready' ? view : null,
+        canvasTexture,
+        source: state === 'ready' ? source : null,
+        sampler,
+        atlasCell,
+      },
     }),
-    [state, size, view, canvasTexture]
+    [state, size, view, canvasTexture, source, sampler, atlasCell]
   );
 }

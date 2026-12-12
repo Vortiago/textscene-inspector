@@ -11,6 +11,7 @@ import { unquoteString } from '../../../../parser/utils.js';
 import { ruleInt } from '../../../../godot/variant/intSlots.js';
 import { targetsBeforeLatestTrigger } from '../../../../linter/propertyOrder.js';
 import type { RawNode } from '../../../../parser/types.js';
+import { MouseFilter, CONTROL_PRESET_SIDE_EFFECT_KEYS } from '../../../../godot/scene/control.js';
 
 const arms = {
   tooltipIgnored: groundedArm('control-tooltip-ignored-by-mouse-filter', { kind: 'configuration-warning' }),
@@ -20,24 +21,6 @@ const arms = {
     grounding: { kind: 'engine', at: 'control.cpp:991' },
   },
 } as const satisfies RuleArms<string>;
-
-/**
- * The keys `_set_anchors_layout_preset` (`scene/gui/control.cpp:982-1032`) overwrites through
- * `set_anchors_preset`, `set_offsets_preset` and `set_grow_direction_preset`: the ten keys
- * `resolveControlLayout` in `controlAnchors.ts` reads.
- */
-const PRESET_SIDE_EFFECT_KEYS = [
-  'anchor_left',
-  'anchor_top',
-  'anchor_right',
-  'anchor_bottom',
-  'offset_left',
-  'offset_top',
-  'offset_right',
-  'offset_bottom',
-  'grow_horizontal',
-  'grow_vertical',
-] as const;
 
 /** `Control::LayoutMode` values that leave `anchors_preset` operational (`control.cpp:991`). */
 function presetIsOperational(layoutMode: string | undefined): boolean {
@@ -100,7 +83,7 @@ function checkControlPropertyOrder(context: RuleContext): Diagnostic[] {
   // The renderer replays this order (`resolveControlLayout`, ADR-0035), so the warning names
   // an authoring hazard. An editor-saved scene cannot have it: the editor derives the preset
   // from the final anchors. The wipe check is shared with Range (`linter/propertyOrder.ts`).
-  const wiped = targetsBeforeLatestTrigger(props, PRESET_SIDE_EFFECT_KEYS, ['anchors_preset']);
+  const wiped = targetsBeforeLatestTrigger(props, CONTROL_PRESET_SIDE_EFFECT_KEYS, ['anchors_preset']);
 
   if (wiped.length === 0) return [];
 
@@ -120,9 +103,6 @@ function checkControlPropertyOrder(context: RuleContext): Diagnostic[] {
   ];
 }
 
-// control.h:89-91: MouseFilter { STOP, PASS, IGNORE }.
-const MOUSE_FILTER_IGNORE = 2;
-
 /**
  * The constructors that set their own `mouse_filter` to IGNORE: `Label` (label.cpp:1477) and
  * `NinePatchRect` (nine_patch_rect.cpp:191). Control's default is STOP (control.h:237), and every
@@ -135,7 +115,7 @@ const MOUSE_FILTER_IGNORE_BY_DEFAULT = new Set(['Label', 'NinePatchRect']);
 function resolvedMouseFilterIsIgnore(node: RawNode): boolean {
   const raw = node.rawProperties.mouse_filter;
   if (raw !== undefined) {
-    return ruleInt(raw) === MOUSE_FILTER_IGNORE;
+    return ruleInt(raw) === MouseFilter.IGNORE;
   }
   return MOUSE_FILTER_IGNORE_BY_DEFAULT.has(node.type);
 }

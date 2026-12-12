@@ -8,15 +8,16 @@
 import * as THREE from 'three';
 import { applyUvWindow, type UvWindow } from '../../r3f/uvWindow';
 import { isLiveTarget, liveTargetCopies, liveTargetCopy } from '../../r3f/liveTargets';
+import { isHeld } from '../../r3f/useDisposeOnRelease';
 import { windowCell, type WindowCell } from '../../r3f/windowCell';
 import { imageSize } from '../formats/image/imagePixels';
-import { isHeld } from '../../r3f/useDisposeOnRelease';
 import {
   applyTextureFilterState,
   hasMipChain,
   textureFilterMatches,
   type TextureFilterState,
 } from './godotTextureFilter';
+import { hasChangingBacking, SAMPLE_BACKING } from '../../shaders/uniforms/changingBacking.js';
 
 /** Below this, a repeat or offset is indistinguishable from the one a texture shows. */
 const WINDOW_EPSILON = 1e-6;
@@ -41,18 +42,6 @@ export interface ViewSampler {
   window?: UvWindow;
   /** three's UV channel the consumer samples, `UV2_CHANNEL` for Godot's UV2. Omitted means the first set. */
   channel?: number;
-}
-
-/** A texture whose backing changes can apply the authored sampler separately to each backing. */
-export const SAMPLE_BACKING = Symbol('sample texture backing');
-
-export interface ChangingTexture extends THREE.Texture {
-  readonly maySampleMipChain: boolean;
-  [SAMPLE_BACKING](sampler: ViewSampler, onCommit: boolean): THREE.Texture;
-}
-
-export function hasChangingBacking(texture: THREE.Texture): texture is ChangingTexture {
-  return SAMPLE_BACKING in texture;
 }
 
 /**
@@ -104,20 +93,31 @@ const ownedViews = new WeakSet<THREE.Texture>();
  * `colorMaps.includes(key)` branch over `['map', 'emissiveMap', 'sheenColorMap', 'specularColorMap',
  * 'envMap']`) rewrites an 8-bit texture there to `SRGBColorSpace` every commit outside `linear`
  * mode, which no `<Canvas>` sets.
+ * @perFrame
  */
 export function pinColorSpace(texture: THREE.Texture, colorSpace: THREE.ColorSpace): THREE.Texture {
+  pinnedColorSpaces.set(texture, colorSpace);
   Object.defineProperty(texture, 'colorSpace', {
-    get: () => colorSpace,
-    set: () => {
-      // Discards `@react-three/fiber`'s reassignment. A pin, not a write after the
-      // commit, so no effect order can undo it. It covers props the `colorMaps`
-      // list does not name too, since that list can grow.
-    },
+    get: pinnedColorSpace,
+    set: ignoreColorSpaceWrite,
     configurable: true,
     enumerable: true,
   });
   return texture;
 }
+
+/** Written only by `pinColorSpace`: the colour space each pinned texture reports. */
+// eslint-disable-next-line no-restricted-syntax -- pinColorSpace writes it, so no read builds a value
+const pinnedColorSpaces = new WeakMap<THREE.Texture, THREE.ColorSpace>();
+
+function pinnedColorSpace(this: THREE.Texture): THREE.ColorSpace {
+  return pinnedColorSpaces.get(this)!;
+}
+
+/**
+ * A pin, not a write after the commit: no effect order can undo it, and it covers props `colorMaps` omits.
+ */
+function ignoreColorSpaceWrite(): void {}
 
 /** `pinColorSpace` to `NoColorSpace`. */
 export function pinNoColorSpace(texture: THREE.Texture): THREE.Texture {
@@ -129,7 +129,6 @@ export function pinNoColorSpace(texture: THREE.Texture): THREE.Texture {
  * carries every divergence. `useResource` shares one cached texture per path, while Godot keeps this
  * state per material and slot, so a write to the source would let the last consumer win for all.
  * A live target diverges by its sampler alone, and a reader that diverges reads its own copy.
- * `releaseView` frees a clone or a copy, and leaves a source to its loader or its pass.
  */
 export function textureView(source: THREE.Texture, sampler: ViewSampler, onCommit = false): THREE.Texture {
   if (hasChangingBacking(source)) {
@@ -169,10 +168,7 @@ export function viewToRelease(texture: THREE.Texture | null | undefined): THREE.
   return texture && ownedViews.has(texture) ? texture : null;
 }
 
-/**
- * Frees the texture of a view: a clone or a copy is disposed, a shared source is left to its owner.
- * A copy another reader still holds stays, and its last holder frees it.
- */
+/** Frees a view the consumer owns. A live copy another reader still holds stays for its last holder. */
 export function releaseView(texture: THREE.Texture | null | undefined): void {
   const view = viewToRelease(texture);
   if (view && !isHeld(view)) view.dispose();

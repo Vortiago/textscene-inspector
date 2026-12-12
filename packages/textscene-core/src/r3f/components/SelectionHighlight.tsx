@@ -13,6 +13,14 @@ import { WorldBoxHelper } from './WorldBoxHelper.js';
 // The selection colour of the imperative `HelperManager.highlightNode`.
 const HIGHLIGHT_COLOR = 0x00ff00;
 
+/** Written once, by the first box. Never disposed: a material per box would build a program each. */
+let highlightLines: THREE.LineBasicMaterial | undefined;
+
+/** Built at the first selection, so its id sorts after the scene's materials, as a box's own did. */
+function sharedHighlightLines(): THREE.LineBasicMaterial {
+  return (highlightLines ??= new THREE.LineBasicMaterial({ color: HIGHLIGHT_COLOR, toneMapped: false }));
+}
+
 export function SelectionHighlight() {
   const selectedNodePath = useSelectedNodePath();
   const nodeObjectMap = useOptionalSelection()?.nodeObjectMap ?? null;
@@ -25,7 +33,7 @@ export function SelectionHighlight() {
     () => {
       const target = selectedNodePath && nodeObjectMap ? (nodeObjectMap.get(selectedNodePath) ?? null) : null;
       if (!target) return null;
-      const helper = new WorldBoxHelper(target, HIGHLIGHT_COLOR);
+      const helper = new WorldBoxHelper(target, sharedHighlightLines());
       helper.name = 'tscn-selection-highlight';
       return helper;
     },

@@ -4,7 +4,7 @@ category: 2D
 status: unreviewed
 fixture: unit-multi-mesh-instance-2d.tscn
 image: unit-multi-mesh-instance-2d
-renders_as: a THREE.Mesh, THREE.Points or THREE.LineSegments per surface kind, with every instance merged
+renders_as: a THREE.Mesh per surface, or THREE.Points for a points surface, with every instance merged
 ---
 
 # MultiMeshInstance2D
@@ -14,6 +14,10 @@ previewer draws each instance under its 2D transform, and multiplies the texel, 
 the instance colour and the modulate. A texture that is set but fails to load draws the untextured instances, as Godot does. Godot's loader
 leaves a property that names a missing file null (`resource_format_text.cpp:146-154`, `:288-289`). With a CanvasItemMaterial that sets `particles_animation`,
 each instance shows the cell its custom data picks. It draws nothing for a 3D transform format.
+
+With `?canvasItem=translated`, the canvas template draws every instance in one call, as Godot does. It reads
+each instance's transform, colour and custom data from the instance buffer, so a user's shader reads
+`INSTANCE_ID` and `INSTANCE_CUSTOM` (`renderer_canvas_render_rd.cpp:2792-2799`).
 
 ## Linting
 

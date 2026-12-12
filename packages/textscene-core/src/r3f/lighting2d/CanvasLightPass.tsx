@@ -18,37 +18,31 @@ import { CanvasModulateContext } from '../canvasModulate.js';
 import { canvasNumbersOf, CanvasColorSpaceProvider, type CanvasColorSpace } from '../canvasColorSpace.js';
 import { ShadowCasterStage } from './ShadowCasterStage.js';
 import { CanvasLightSequenceProvider } from './useLightSequence.js';
-import {
-  planLightLists,
-  APART_ATTACHMENTS,
-  type ApartLightPlan,
-  type ListAttachments,
-  type CanvasLightDeclaration,
-  type LightListPlan,
-  type PassMeshRole,
-} from './itemLightList.js';
+import type { PassMeshRole } from './itemLightList.js';
 import {
   CanvasLighting2DContext,
   type ApartPlacer,
   type CanvasLighting2D,
-  type CanvasLightList,
   type LightPassStep,
 } from './lightPassContext.js';
 import type { LightPassHost } from './lightPassHost.js';
-import { useLightRegistry, usePlacementRegistry } from './lightRegistry.js';
-import { useAccumulationTargets, useLayeredAccumulationTargets } from './lightAccumulationTargets.js';
+import { PlacementRegistry, useLightRegistry } from './lightRegistry.js';
+import { accumulatorType } from './lightAccumulationTargets.js';
+import { LightListBook } from './lightListBook.js';
 import { createSeedMaterial, LightAccumulatorSeed } from './lightSeedQuad.js';
-import {
-  renderLightLists,
-  type AccumulationList,
-  type PassMesh,
-  type SummedAccumulation,
-} from './lightAccumulationPass.js';
+import { renderLightLists, type PassMesh } from './lightAccumulationPass.js';
 import { capItemLights, type CappedItem } from './itemLightCap.js';
 import { LightPassInputs } from './lightPassInputs.js';
 import type { Rect2 } from '../../godot/math/rect2.js';
 import type { Rgba } from '../../godot/math/math.js';
 import { useDisposeOnRelease } from '../useDisposeOnRelease.js';
+import type { CanvasLightRows } from './lightRows.js';
+import { createShadowCasterRegistry } from './shadowCasterRegistry.js';
+import { TemplateSdf } from './templateSdf.js';
+import { useSdfSettings } from '../contexts/SdfSettingsContext.js';
+import { useShadowAtlasSize } from './shadowMap/useShadowAtlasSize.js';
+import { TemplateShadows } from './templateShadows.js';
+import { contextCanvasLights } from '../../shaders/rendererShaderOptions.js';
 
 interface CanvasLightPassProps {
   /** The canvas the pass lights, and the caller that runs it. */
@@ -63,52 +57,11 @@ interface CanvasLightPassProps {
   children: ReactNode;
 }
 
-/** The attachment count of each plan with a summed buffer, by plan id. */
-function summedAttachments(plans: readonly LightListPlan[]): ReadonlyMap<string, number> {
-  return new Map(plans.flatMap((plan) => (plan.attachments ? [[plan.id, plan.attachments.count]] : [])));
-}
+/** @perFrame */
+const bindItemList = (_handed: readonly number[] | null, item: CappedItem) => item.bindList();
 
-/** The shape of the layered target of each plan that keeps its lights apart, by plan id. */
-function apartShapes(
-  plans: readonly LightListPlan[]
-): ReadonlyMap<string, { layers: number; attachments: number }> {
-  return new Map(
-    plans.flatMap((plan) =>
-      plan.lightsApart
-        ? [
-            [
-              plan.id,
-              {
-                layers: plan.lightsApart.entries.length,
-                attachments: plan.lightsApart.tintsShadow ? APART_ATTACHMENTS.shadowTint + 1 : 1,
-              },
-            ],
-          ]
-        : []
-    )
-  );
-}
-
-/** The texture of `buffer` in a list's summed target, or null while the list holds none. */
-function summedTexture(
-  summed: SummedAccumulation | null,
-  buffer: keyof Omit<ListAttachments, 'count'>
-): THREE.Texture | null {
-  if (!summed) return null;
-  const attachment = summed.attachments[buffer];
-  return attachment < 0 ? null : summed.target.textures[attachment]!;
-}
-
-/** Each layer's mode, as `ApartLightBuffers.modes` describes it. */
-function apartModes(
-  lights: ReadonlyMap<number, CanvasLightDeclaration>,
-  apart: ApartLightPlan
-): THREE.Vector3[] {
-  return apart.entries.map((entry, layer) => {
-    const light = lights.get(entry.ordinal)!;
-    return new THREE.Vector3(light.sequence === null ? 1 : 0, light.mixes ? 1 : 0, apart.tintLayers[layer]!);
-  });
-}
+/** @perFrame */
+const bindMovedList = (item: CappedItem) => item.bindList();
 
 /**
  * One canvas's 2D light pass. The host runs it once a frame, as the light step of its canvas frame
@@ -122,16 +75,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
   const seedModulate = useMemo(() => canvasNumbersOf(space, canvasModulate), [space, canvasModulate]);
 
   const [lights, registerLight] = useLightRegistry();
-  const [placements, registerItem] = usePlacementRegistry();
-  const plans = useMemo(() => planLightLists(lights, placements), [lights, placements]);
-
-  // One target per list holds the buffers its items read, and one draw fills them all: a light's
-  // shadow is evaluated once per fragment, as in Godot (`canvas.glsl:839`). The buffers are floats,
-  // since blending onto the canvas would clamp before the albedo multiply and flatten `energy = 2`.
-  // The `shadow_color` buffer exists only for a list a tinting light shadows (`light_2d.h:58`).
-  const summedTargets = useAccumulationTargets(summedAttachments(plans));
-  // A normal term scales each light before it blends, so a normal-mapped item reads each light alone.
-  const apartTargets = useLayeredAccumulationTargets(apartShapes(plans));
+  const placements = useMemo(() => new PlacementRegistry(), []);
 
   // Read by the pass each frame, like the pass meshes.
   const apartPlacers = useRef(new Map<number, ApartPlacer>()).current;
@@ -144,6 +88,19 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     },
     [apartPlacers]
   );
+  // Read by the template draws each render. The lights follow each new state before the draws read them.
+  const lightRows = useRef<CanvasLightRows | null>(null);
+  lightRows.current ??= { lights, shadows: new TemplateShadows() };
+  lightRows.current.lights = lights;
+  const rows = lightRows.current;
+  useDisposeOnRelease(rows.shadows);
+  // Occluders matter to the lights and to the canvas SDF, so their registry and the SDF live with this pass.
+  const casterRegistry = useMemo(createShadowCasterRegistry, []);
+  const sdf = useMemo(() => new TemplateSdf(), []);
+  useDisposeOnRelease(sdf);
+  const sdfSettings = useSdfSettings();
+  const atlasSize = useShadowAtlasSize();
+  const bufferSize = useRef(new THREE.Vector2()).current;
   // One per ordinal, kept for the canvas's life, so an item binds it once: ordinals are dense and
   // reused, so the map stays as small as the most lights the canvas has held at once.
   const apartPlaces = useRef(new Map<number, THREE.Vector3>()).current;
@@ -158,10 +115,9 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     },
     [apartPlaces]
   );
-  const apartOrdinals = useMemo(
-    () => new Set(plans.flatMap((plan) => plan.lightsApart?.entries.map((entry) => entry.ordinal) ?? [])),
-    [plans]
-  );
+  // Float targets: a blend onto the canvas clamps before the albedo multiply and flattens `energy = 2`.
+  const book = useMemo(() => new LightListBook(accumulatorType(gl), apartPlace), [gl, apartPlace]);
+  useDisposeOnRelease(book);
 
   // Read by the pass each frame, so a mesh needs no re-render of the provider to join it.
   const passMeshes = useRef(new Set<PassMesh>()).current;
@@ -189,6 +145,8 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
   );
   // Written by the cap each frame, read by the pass that follows it.
   const windows = useRef(new Map<string, Rect2>()).current;
+  // Written by the cap each frame: the items it moved to another list, which bind it once it is planned.
+  const moved = useRef(new Set<CappedItem>()).current;
 
   // Read by the pass each frame, like the pass meshes.
   const passSteps = useRef(new Set<LightPassStep>()).current;
@@ -203,29 +161,22 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     [camera, readClip, passSteps]
   );
 
-  const accumulationLists = useMemo<AccumulationList[]>(
-    () =>
-      plans.map((plan) => ({
-        entries: new Map(plan.entries.map((entry) => [entry.ordinal, entry])),
-        placementIds: plan.placementIds,
-        summed: plan.attachments && { target: summedTargets.get(plan.id)!, attachments: plan.attachments },
-        apart: plan.lightsApart && { ...plan.lightsApart, target: apartTargets.get(plan.id)! },
-      })),
-    [plans, summedTargets, apartTargets]
-  );
-
   const seedMaterial = useMemo(createSeedMaterial, []);
   useDisposeOnRelease(seedMaterial);
 
   const resolution = useRef(new THREE.Vector2(1, 1)).current;
 
   const inputs = useRef(new LightPassInputs()).current;
+  const perRender = useMemo(() => contextCanvasLights(gl.getContext() as WebGL2RenderingContext), [gl]);
   // A restored context holds blank targets, which the kept inputs would not draw again.
   useEffect(() => {
-    const forget = () => inputs.forget();
+    const forget = () => {
+      inputs.forget();
+      sdf.forget();
+    };
     gl.domElement.addEventListener('webglcontextrestored', forget);
     return () => gl.domElement.removeEventListener('webglcontextrestored', forget);
-  }, [gl, inputs]);
+  }, [gl, inputs, sdf]);
 
   // Each frame, the steps and the cap measure first, so the lists follow the rects of the frame
   // before, and the accumulation draws after.
@@ -235,13 +186,20 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     camera.updateWorldMatrix(true, false);
     const clip = readClip();
     for (const step of passSteps) step(camera, clip);
-    capItemLights({ lights, items: cappedItems, passMeshes, viewport: clip.rect, windows });
-    for (const ordinal of apartOrdinals) apartPlacers.get(ordinal)?.(apartPlace(ordinal));
+    capItemLights({ lights, items: cappedItems, passMeshes, viewport: clip.rect, windows, perRender, moved });
+    if (book.plan(lights, placements)) cappedItems.forEach(bindItemList);
+    else moved.forEach(bindMovedList);
+    moved.clear();
+    for (const ordinal of book.apartOrdinals) apartPlacers.get(ordinal)?.(apartPlace(ordinal));
+    readBufferSize(bufferSize);
+    const view = { camera, size: { width: bufferSize.x, height: bufferSize.y } };
+    rows.shadows.draw(gl, view, lights, casterRegistry.casters(), atlasSize);
+    sdf.draw(gl, view, casterRegistry.casters(), sdfSettings);
     renderLightLists({
       gl,
       scene,
       camera,
-      lists: accumulationLists,
+      lists: book.accumulation,
       passMeshes,
       seedMaterial,
       canvasModulate: seedModulate,
@@ -257,18 +215,26 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     readBufferSize,
     readClip,
     passSteps,
+    rows,
+    casterRegistry,
+    atlasSize,
+    sdf,
+    sdfSettings,
+    bufferSize,
     lights,
     cappedItems,
     passMeshes,
     windows,
-    apartOrdinals,
+    moved,
+    placements,
+    book,
     apartPlacers,
     apartPlace,
-    accumulationLists,
     seedMaterial,
     seedModulate,
     resolution,
     inputs,
+    perRender,
   ]);
   useEffect(() => {
     host.run.current = run;
@@ -277,57 +243,43 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     };
   }, [host, run]);
 
-  const value = useMemo<CanvasLighting2D>(() => {
-    const lists = new Map<string, CanvasLightList>();
-    plans.forEach((plan, index) => {
-      const accumulation = accumulationLists[index]!;
-      const { apart, summed } = accumulation;
-      const list: CanvasLightList = {
-        buffer: summedTexture(summed, 'plain'),
-        lightOnlyBuffer: summedTexture(summed, 'lightOnly'),
-        shadowTintBuffer: summedTexture(summed, 'shadowTint'),
-        apart: apart && {
-          buffer: apart.target.textures[APART_ATTACHMENTS.light]!,
-          shadowTintBuffer: apart.target.textures[APART_ATTACHMENTS.shadowTint] ?? null,
-          places: apart.entries.map((entry) => apartPlace(entry.ordinal)),
-          modes: apartModes(lights, apart),
-        },
-      };
-      for (const id of plan.placementIds) lists.set(id, list);
-    });
-    return {
-      lists,
+  const value = useMemo<CanvasLighting2D>(
+    () => ({
+      lists: book.lists,
+      lights,
       resolution,
       registerLight,
-      registerItem,
+      registerItem: placements.declare,
       registerCappedItem,
       registerApartPlacer,
+      lightRows: rows,
+      sdf,
       registerPassMesh,
       registerPassStep,
-    };
-  }, [
-    plans,
-    lights,
-    accumulationLists,
-    apartPlace,
-    resolution,
-    registerLight,
-    registerItem,
-    registerCappedItem,
-    registerApartPlacer,
-    registerPassMesh,
-    registerPassStep,
-  ]);
+    }),
+    [
+      book,
+      lights,
+      resolution,
+      registerLight,
+      placements,
+      registerCappedItem,
+      registerApartPlacer,
+      rows,
+      sdf,
+      registerPassMesh,
+      registerPassStep,
+    ]
+  );
 
   return (
     <CanvasColorSpaceProvider value={space}>
       <CanvasLighting2DContext.Provider value={value}>
-        {plans.length > 0 && <LightAccumulatorSeed material={seedMaterial} />}
-        {/* Occluders matter only to lights, so their registry lives with this pass. The light
-            list's order is a canvas-wide fact too, derived once here, not by each light. */}
+        {lights.size > 0 && <LightAccumulatorSeed material={seedMaterial} />}
+        {/* The light list's order is a canvas-wide fact, derived once here, not by each light. */}
         <CanvasLightSequenceProvider viewportPath={host.canvasPath}>
           <CanvasModulateContext.Provider value={canvasModulate}>
-            <ShadowCasterStage>{children}</ShadowCasterStage>
+            <ShadowCasterStage registry={casterRegistry}>{children}</ShadowCasterStage>
           </CanvasModulateContext.Provider>
         </CanvasLightSequenceProvider>
       </CanvasLighting2DContext.Provider>

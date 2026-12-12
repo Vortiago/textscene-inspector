@@ -24,13 +24,13 @@ describe('GOLDEN_SCENES', () => {
     expect(unknownOptions(GOLDEN_SCENES)).toEqual([]);
   });
 
-  it('takes the lit surface form a node-only golden captures with', () => {
-    expect(unknownOptions([{ name: 'node-only', file: 'a.tscn', litSurface: 'nodes' }])).toEqual([]);
+  it('takes the stored depth read a golden captures with', () => {
+    expect(unknownOptions([{ name: 'fetched', file: 'a.tscn', storedDepthRead: 'fetched' }])).toEqual([]);
   });
 
   it('refuses an option the capture does not read', () => {
-    expect(unknownOptions([{ name: 'misspelt', file: 'a.tscn', litSurfaces: 'nodes' }])).toEqual([
-      'misspelt.litSurfaces',
+    expect(unknownOptions([{ name: 'misspelt', file: 'a.tscn', storedDepthReads: 'fetched' }])).toEqual([
+      'misspelt.storedDepthReads',
     ]);
   });
 
@@ -49,7 +49,7 @@ describe('the 2D chapters', () => {
       prefix: /^(button|check|tab|item|graph|color|progress|split|spin|scroll|control)/,
     },
     { scenes: LIGHTING_2D_SCENES, prefix: /^(pointlight2d|directionallight2d|lightoccluder2d)/ },
-    { scenes: PARTICLES_2D_SCENES, prefix: /^cpuparticles2d/ },
+    { scenes: PARTICLES_2D_SCENES, prefix: /^(cpuparticles2d|gpuparticles2d)/ },
   ];
 
   it('names every golden once, so a split or a merge cannot drop or double a scene', () => {

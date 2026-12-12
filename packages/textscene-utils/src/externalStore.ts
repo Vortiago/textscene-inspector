@@ -16,6 +16,7 @@ export function createExternalStore<T>(initial: T): ExternalStore<T> {
 
   return {
     get: () => value,
+    /** @perFrame */
     set: (next) => {
       if (Object.is(next, value)) return;
       value = next;
@@ -30,14 +31,28 @@ export function createExternalStore<T>(initial: T): ExternalStore<T> {
   };
 }
 
-function notifyAll(listeners: ReadonlySet<() => void>): void {
-  const failures: unknown[] = [];
-  for (const listener of listeners) {
-    try {
-      listener();
-    } catch (error) {
-      failures.push(error);
-    }
+/** The first failure of the notify under way. Each `notifyAll` saves the outer notify's and restores it. */
+let hasFailed = false;
+let firstFailure: unknown;
+
+function callListener(listener: () => void): void {
+  try {
+    listener();
+  } catch (error) {
+    if (!hasFailed) firstFailure = error;
+    hasFailed = true;
   }
-  if (failures.length > 0) throw failures[0];
+}
+
+/** @perFrame */
+function notifyAll(listeners: ReadonlySet<() => void>): void {
+  const outerHasFailed = hasFailed;
+  const outerFailure = firstFailure;
+  hasFailed = false;
+  listeners.forEach(callListener);
+  const failed = hasFailed;
+  const failure = firstFailure;
+  hasFailed = outerHasFailed;
+  firstFailure = outerFailure;
+  if (failed) throw failure;
 }

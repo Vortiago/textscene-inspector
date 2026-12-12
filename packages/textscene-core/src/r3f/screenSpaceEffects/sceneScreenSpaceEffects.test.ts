@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { OpaqueSentinel } from '../opaqueSentinel';
+import type { OpaqueSentinel } from '../../shaders/pipeline/opaqueSentinel';
 import {
   SSAO_ENVIRONMENT_DEFAULTS,
   SSAO_PROJECT_DEFAULTS,
@@ -8,13 +8,24 @@ import {
 import { SceneScreenSpaceEffects, type ScreenSpaceSettings } from './sceneScreenSpaceEffects';
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState';
 import { occlusionFold } from '../screenSpaceAmbientOcclusion/ssaoUniforms';
+import type { OcclusionDraw } from '../screenSpaceAmbientOcclusion/occlusionDraw';
+import type { ReflectionDraw } from '../screenSpaceReflection/reflectionDraw';
+import type { LastFrameDraw } from './lastFrameDraw';
 
 const SSAO = { ...SSAO_ENVIRONMENT_DEFAULTS, lightAffect: 0.25, aoChannelAffect: 0.5 };
 
 const SETTINGS: ScreenSpaceSettings = {
-  reflection: { ssr: { maxSteps: 64, fadeIn: 0.15, fadeOut: 2, depthTolerance: 0.2 }, isHalfSize: true },
+  reflection: {
+    ssr: { maxSteps: 64, fadeIn: 0.15, fadeOut: 2, depthTolerance: 0.2 },
+    isHalfSize: true,
+    draw: {} as ReflectionDraw,
+  },
   occlusion: null,
+  indirectLight: null,
+  depth: null,
+  lastFrame: { isSsrHalfSize: true, draw: {} as LastFrameDraw },
   drawsDepthPrepass: true,
+  scattering: null,
 };
 
 /** A render of one world buffer at `settings`, begun but not yet at its opaque list. */
@@ -46,11 +57,13 @@ describe('SceneScreenSpaceEffects', () => {
     const { renderer, effects, camera } = begunRender(SETTINGS);
     screenSpaceState[SCREEN_SPACE_STATE.showsReflection] = 1;
     screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion] = 1;
+    screenSpaceState[SCREEN_SPACE_STATE.showsIndirectLight] = 1;
 
     reach(effects.lastSentinel, renderer, camera);
 
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsReflection]).toBe(0);
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion]).toBe(0);
+    expect(screenSpaceState[SCREEN_SPACE_STATE.showsIndirectLight]).toBe(0);
   });
 
   it('draws its last sentinel after every other surface of the opaque list', () => {
@@ -63,8 +76,13 @@ describe('SceneScreenSpaceEffects', () => {
     // `render_forward_clustered.cpp:2081-2086`, `:3529-3530`.
     const settings = {
       reflection: null,
-      occlusion: { ssao: SSAO, project: SSAO_PROJECT_DEFAULTS },
+      // With the prepass off no occlusion draws, so its passes are never loaded.
+      occlusion: { ssao: SSAO, project: SSAO_PROJECT_DEFAULTS, draw: {} as OcclusionDraw },
+      indirectLight: null,
+      depth: null,
+      lastFrame: null,
       drawsDepthPrepass: false,
+      scattering: null,
     };
     const { renderer, effects, camera } = begunRender(settings);
 
@@ -81,5 +99,19 @@ describe('SceneScreenSpaceEffects', () => {
     reach(effects.firstSentinel, renderer, camera);
 
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsReflection]).toBe(0);
+  });
+
+  it('folds no occlusion in while its depth module still loads, so no frame goes black', () => {
+    const settings = {
+      ...SETTINGS,
+      reflection: null,
+      occlusion: { ssao: SSAO, project: SSAO_PROJECT_DEFAULTS, draw: {} as OcclusionDraw },
+      depth: null,
+    };
+    const { renderer, effects, camera } = begunRender(settings);
+
+    reach(effects.firstSentinel, renderer, camera);
+
+    expect(screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion]).toBe(0);
   });
 });

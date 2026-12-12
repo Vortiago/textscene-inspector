@@ -1,0 +1,17 @@
+shader_type canvas_item;
+
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+
+uniform float brightness = 8.00000011920929e-1;
+
+uniform float contrast = 1.5e+0;
+
+uniform float saturation = 1.7999999523162842e+0;
+
+void fragment() {
+	vec3 c = textureLod(screen_texture, SCREEN_UV, 0.0).rgb;
+	(c.rgb = mix(vec3(0.0, 0.0, 0.0), c.rgb, brightness));
+	(c.rgb = mix(vec3(5.0e-1, 5.0e-1, 5.0e-1), c.rgb, contrast));
+	(c.rgb = mix(vec3((dot(vec3(1.0, 1.0, 1.0), c.rgb) * 3.333300054073334e-1)), c.rgb, saturation));
+	(COLOR.rgb = c);
+}

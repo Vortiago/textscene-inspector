@@ -27,3 +27,9 @@ const PADDING_REF_SIZE = 1024;
 export function primitiveMeshUv2Scale(uv2Padding: number, lightmapSize: number): number {
   return storedReal(1 - storedReal(uv2Padding / (lightmapSize === 0 ? PADDING_REF_SIZE : lightmapSize)));
 }
+
+/** The step of `t` spans a hundredth to half of the arc (`primitive_meshes.cpp:3096`). */
+export const TEXT_MESH_MIN_ARC_STEP = 0.01;
+
+/** No `BREAK_TRIM_*` bit (`primitive_meshes.cpp:3268-3282`). */
+export const TEXT_MESH_NO_TRIM_FLAGS = 0;

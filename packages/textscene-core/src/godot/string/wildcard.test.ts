@@ -29,7 +29,33 @@ describe('wildcardMatchNoCase', () => {
   });
 });
 
+/** `_wildcard_match` (ustring.cpp:3524) as Godot writes it, recursive, for short texts only. */
+function recursiveMatch(pattern: string, text: string): boolean {
+  if (pattern === '') return text === '';
+  const [wildcard, rest] = [pattern[0], pattern.slice(1)];
+  if (wildcard === '*')
+    return recursiveMatch(rest, text) || (text !== '' && recursiveMatch(pattern, text.slice(1)));
+  if (text === '') return false;
+  if (wildcard === '?') return text[0] !== '.' && recursiveMatch(rest, text.slice(1));
+  return text[0] === wildcard && recursiveMatch(rest, text.slice(1));
+}
+
 describe('wildcardMatch', () => {
+  it("answers as Godot's recursion does for every short text and pattern", () => {
+    const words = (length: number, alphabet: string): string[] =>
+      length === 0 ? [''] : words(length - 1, alphabet).flatMap((word) => [...alphabet].map((c) => word + c));
+    const texts = [1, 2, 3, 4].flatMap((length) => words(length, 'ab.'));
+    const patterns = [1, 2, 3, 4].flatMap((length) => words(length, 'a.*?'));
+    for (const pattern of patterns)
+      for (const text of texts) expect(wildcardMatch(text, pattern)).toBe(recursiveMatch(pattern, text));
+  });
+
+  it('matches a text longer than the JavaScript stack is deep', () => {
+    const text = 'x'.repeat(200_000);
+    expect(wildcardMatch(text, '*y')).toBe(false);
+    expect(wildcardMatch(text, '*x')).toBe(true);
+  });
+
   // Measured in Godot 4.6.3 through `find_children`.
   it('keeps case', () => {
     expect(wildcardMatch('Sun2', 'S*')).toBe(true);

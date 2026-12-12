@@ -183,9 +183,27 @@ replaces the blue `shadow_color` of the light on the left where both reach.
 <!-- compare: image=unit-pointlight2d-item-light-cap status=done fixture=unit-pointlight2d-item-light-cap.tscn -->
 
 An item takes at most 15 positional lights, in tree order. A light counts only where its rect
-meets the item's rect, and only while its rect meets the viewport. The green light reaches only
+meets the item's rect, and only while its rect meets the view. The green light reaches only
 the left panel, so the left panel fills its 15 lights before the red light. The right panel
 takes the red light.
+
+## A light past the project rect
+
+<!-- compare: image=unit-pointlight2d-stage-margin-cap status=done fixture=unit-pointlight2d-stage-margin-cap.tscn -->
+
+The viewport a light must meet is the editor's whole view, not the project rect: Godot's editor
+viewport is its panel (`renderer_viewport.cpp:390`). Eight small lights sit right of the project
+rect and come first in tree order. They take eight of the surface's 15 slots, so only seven of the
+lights inside the rect reach it.
+
+## A pan that moves a light into the cap
+
+<!-- compare: image=unit-pointlight2d-pan-light-edge status=done fixture=unit-pointlight2d-pan-light-edge.tscn -->
+
+A pan that brings a light onto the screen can change which 15 lights an item takes. Edge comes
+first in tree order. Once Edge meets the view, the floor drops Green, its last light. The previewer
+builds each item's list in the frame that draws it (`renderer_canvas_render_rd.cpp:2366`). So the
+frame that moves the view already draws the new list.
 
 ## At most 256 lights in one render
 
@@ -213,6 +231,16 @@ shades each one by its normal, then blends them in Godot's order.
 
 `specular_shininess` below 1 adds Godot's Blinn highlight, scaled by `specular_color` and the
 `specular_texture`. Godot shades specular only with a normal map. The highlight lands on Godot.
+
+## Canvas template
+
+With `?canvasItem=translated`, a lit item draws once through the canvas template's lit variant, as
+Godot does (`canvas.glsl:727-850`). The light's row in `light_array` holds its colour, blend mode,
+height and its texture's rect in the light atlas. The item takes the first 15 positional lights that
+meet its rect. A shadowed light draws its occluders into Godot's shadow atlas, which the lit variant
+reads with the light's filter, as Godot does (`renderer_canvas_render_rd.cpp:1027-1210`).
+Lit items that Godot adds to one batch draw as one instanced draw, and each instance reads its own lights
+(`canvas.glsl:339`).
 
 ## Linting
 

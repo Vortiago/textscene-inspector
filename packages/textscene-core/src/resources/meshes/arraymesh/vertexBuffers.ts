@@ -6,7 +6,10 @@
  */
 
 import type { SurfaceAabb, UvScale } from './surfaceFields.js';
+import { bytesView } from '../../../utils/bytesView.js';
 import { COLOR_BYTES, type SurfaceLayout } from './surfaceFormat.js';
+import { octahedronDecode } from '../../../godot/math/octahedron.js';
+import { UNORM16_MAX } from '../../../godot/rendering/unorm16.js';
 
 /**
  * A surface's positions, or undefined for `vertex_data` too short for its count,
@@ -60,19 +63,38 @@ export function decodePositions(
   return positions;
 }
 
-/**
- * The RGBA8 vertex colours, which lead each attribute record, or undefined when the surface has
- * none or the record is narrower than the format implies. They stay the stored bytes, the values
- * both draws multiply by.
- */
-export function decodeColors(
+/** Each vertex's record of `attribute_data`, which the colour, UV and custom array reads share. */
+export interface AttributeRecords {
+  bytes: Uint8Array;
+  view: DataView;
+  attributeStride: number;
+  vertexCount: number;
+  compressed: boolean;
+}
+
+/** Undefined for none, or for a misfit width: every attribute would read from the wrong place. */
+export function attributeRecords(
   bytes: Uint8Array,
   vertexCount: number,
+  layout: SurfaceLayout,
+  onMismatch: (actualStride: number) => void
+): AttributeRecords | undefined {
+  if (layout.attributeStride === 0 || vertexCount === 0 || bytes.byteLength === 0) return undefined;
+  const attributeStride = bytes.byteLength / vertexCount;
+  if (!Number.isInteger(attributeStride) || attributeStride < layout.attributeStride) {
+    onMismatch(attributeStride);
+    return undefined;
+  }
+  return { bytes, view: bytesView(bytes), attributeStride, vertexCount, compressed: layout.compressed };
+}
+
+/** The RGBA8 vertex colours that lead each record, kept as the stored bytes both draws multiply by. */
+export function decodeColors(
+  records: AttributeRecords | undefined,
   layout: SurfaceLayout
 ): Uint8Array | undefined {
-  if (!layout.hasColor || vertexCount === 0 || bytes.byteLength === 0) return undefined;
-  const attributeStride = bytes.byteLength / vertexCount;
-  if (!Number.isInteger(attributeStride) || attributeStride < layout.attributeStride) return undefined;
+  if (!records || !layout.hasColor) return undefined;
+  const { bytes, attributeStride, vertexCount } = records;
   const colors = new Uint8Array(vertexCount * COLOR_BYTES);
   for (let i = 0; i < vertexCount; i++) {
     const record = i * attributeStride;
@@ -87,49 +109,19 @@ interface UvSets {
   uv2s?: Float32Array;
 }
 
-/**
- * UV1 and UV2 from `attribute_data`, or none when the record is narrower than the format
- * implies: wrong UVs are worse than none. A compressed UV is 2×uint16 over the unit range.
- * A non-zero `uv_scale` holds the divisors Godot normalised out-of-range UVs by, so each set
- * re-expands around 0.5 (`rendering_server.cpp:1556-1557`, `:1581-1582`).
- */
+/** A non-zero `uv_scale` re-expands each set around 0.5 (`rendering_server.cpp:1556-1557`, `:1581-1582`). */
 export function decodeUVs(
-  bytes: Uint8Array,
-  vertexCount: number,
+  records: AttributeRecords | undefined,
   layout: SurfaceLayout,
-  uvScale: UvScale | undefined,
-  onMismatch: (actualStride: number) => void
+  uvScale: UvScale | undefined
 ): UvSets {
-  if ((layout.uvOffset < 0 && layout.uv2Offset < 0) || vertexCount === 0 || bytes.byteLength === 0) return {};
-
-  // Godot orders the record COLOR, UV1, UV2, CUSTOM0..3, so vertex colours put 4
-  // RGBA8 bytes ahead of UV1 and a wider record (an unmodelled CUSTOM channel)
-  // reads fine at its stride. A record too narrow or not dividing evenly puts
-  // the UVs somewhere else, so they go.
-  const attributeStride = bytes.byteLength / vertexCount;
-  if (!Number.isInteger(attributeStride) || attributeStride < layout.attributeStride) {
-    onMismatch(attributeStride);
-    return {};
-  }
-  const record = {
-    view: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-    attributeStride,
-    vertexCount,
-    compressed: layout.compressed,
-  };
+  if (!records) return {};
   // Godot re-expands when any component of the whole Vector4 is non-zero.
   const scale = uvScale && uvScale.some((component) => component !== 0) ? uvScale : undefined;
   return {
-    uvs: decodeUvSet(record, layout.uvOffset, scale && [scale[0], scale[1]]),
-    uv2s: decodeUvSet(record, layout.uv2Offset, scale && [scale[2], scale[3]]),
+    uvs: decodeUvSet(records, layout.uvOffset, scale && [scale[0], scale[1]]),
+    uv2s: decodeUvSet(records, layout.uv2Offset, scale && [scale[2], scale[3]]),
   };
-}
-
-interface AttributeRecords {
-  view: DataView;
-  attributeStride: number;
-  vertexCount: number;
-  compressed: boolean;
 }
 
 /** One UV set at `offset` in each record, re-expanded by `scale` when given. */
@@ -176,25 +168,43 @@ export function decodeNormalFrame(
   vertexCount: number,
   layout: SurfaceLayout
 ): NormalFrame {
+  return normalFrameAt(bytes, vertexCount, layout, (lane) => lane);
+}
+
+/** Lane centres to draw, which the vertex stage truncates back to the lanes: none for an axis-angle frame. */
+export function decodeDrawnNormalFrame(
+  bytes: Uint8Array,
+  vertexCount: number,
+  layout: SurfaceLayout
+): NormalFrame {
+  if (layout.tangent === 'frame') return {};
+  return normalFrameAt(bytes, vertexCount, layout, (lane) => Math.min(lane + 0.5, UNORM16_MAX));
+}
+
+function normalFrameAt(
+  bytes: Uint8Array,
+  vertexCount: number,
+  layout: SurfaceLayout,
+  readAt: (lane: number) => number
+): NormalFrame {
   const { normalStride: stride, positionStride } = layout;
   if (stride === 0 || vertexCount === 0) return {};
   const normalBlock = vertexCount * positionStride;
   if (bytes.byteLength < normalBlock + stride * vertexCount) return {};
 
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  // A uint16 pair → Godot's [0, 1] octahedral coordinates. The two layouts read it differently,
-  // so they get a loop each rather than a per-vertex test of something that cannot change.
-  const pair = (o: number): [number, number] => [
-    view.getUint16(o, true) / 65535,
-    view.getUint16(o + 2, true) / 65535,
+  const pair = (o: number, read = readAt): [number, number] => [
+    read(view.getUint16(o, true)) / UNORM16_MAX,
+    read(view.getUint16(o + 2, true)) / UNORM16_MAX,
   ];
   const normals = new Float32Array(vertexCount * 3);
 
   if (layout.tangent === 'frame') {
     const tangents = new Float32Array(vertexCount * 4);
     for (let i = 0; i < vertexCount; i++) {
-      const axis = octahedronDecode(...pair(normalBlock + i * stride));
-      const angle = view.getUint16(i * positionStride + 6, true) / 65535;
+      // The axis keeps its lanes: the vertex stage rotates it into the normal.
+      const axis = octahedronDecode(pair(normalBlock + i * stride, (lane) => lane));
+      const angle = view.getUint16(i * positionStride + 6, true) / UNORM16_MAX;
       writeAxisAngleFrame(axis, angle, normals, tangents, i);
     }
     return { normals, tangents };
@@ -203,22 +213,10 @@ export function decodeNormalFrame(
   const tangents = layout.tangent === 'octahedral' ? new Float32Array(vertexCount * 4) : undefined;
   for (let i = 0; i < vertexCount; i++) {
     const record = normalBlock + i * stride;
-    normals.set(octahedronDecode(...pair(record)), i * 3);
+    normals.set(octahedronDecode(pair(record)), i * 3);
     if (tangents) writeOctahedralTangent(pair(record + 4), tangents, i);
   }
   return { normals, tangents };
-}
-
-/** Godot's `Vector3::octahedron_decode` (`vector3.cpp:107-114`), from [0, 1] coordinates. */
-function octahedronDecode(u: number, v: number): [number, number, number] {
-  let nx = u * 2 - 1;
-  let ny = v * 2 - 1;
-  const nz = 1 - Math.abs(nx) - Math.abs(ny);
-  const t = Math.max(-nz, 0);
-  nx += nx >= 0 ? -t : t;
-  ny += ny >= 0 ? -t : t;
-  const len = Math.hypot(nx, ny, nz) || 1;
-  return [nx / len, ny / len, nz / len];
 }
 
 /**
@@ -227,7 +225,7 @@ function octahedronDecode(u: number, v: number): [number, number, number] {
  */
 function writeOctahedralTangent([u, v]: [number, number], tangents: Float32Array, vertex: number): void {
   const signed = v * 2 - 1;
-  tangents.set([...octahedronDecode(u, Math.abs(signed)), signed >= 0 ? 1 : -1], vertex * 4);
+  tangents.set([...octahedronDecode([u, Math.abs(signed)]), signed >= 0 ? 1 : -1], vertex * 4);
 }
 
 /**

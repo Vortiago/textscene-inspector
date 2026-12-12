@@ -10,10 +10,10 @@ import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../go
 import {
   projectSnaps2DTransformsToPixel,
   projectPrimitiveMeshTexelSize,
+  projectTimeRolloverSeconds,
+  projectSdfSettings,
   projectShadowAtlasSize,
   DEFAULT_THEME_SCALE,
-  DEFAULT_VIEWPORT_HEIGHT,
-  DEFAULT_VIEWPORT_WIDTH,
   declaredAutoloads,
   enabledEditorPlugins,
   parseProjectSettings,
@@ -28,10 +28,18 @@ import {
   projectDrawsDepthPrepass,
   projectTracesHalfSizeReflections,
   projectGlowUsesBicubicUpscale,
+  projectDofBokeh,
   projectUsesLightmapBicubicFilter,
+  projectProbeCaptureUpdateSpeed,
   projectMsaaModes,
   projectAnisotropicFilteringLevel,
+  projectRenderingMethod,
+  projectSampling,
+  projectRoughnessLimiter,
+  projectSceneShading,
+  projectGlobalShaderBufferSize,
   projectDecalFilter,
+  projectLightProjectorFilter,
   projectDefaultFontGeneratesMipmaps,
   projectDefaultFontHinting,
   projectTextureMipmapBias,
@@ -41,7 +49,10 @@ import {
   projectContentScale,
   projectVolumetricFogSettings,
   projectAmbientOcclusionSettings,
+  projectIndirectLightingSettings,
+  projectSubsurfaceScatteringSettings,
   projectTreeSettings,
+  projectFastFilterQuality,
 } from './projectSettingsParser';
 import { DEFAULT_PHYSICS_CLOCK } from '../godot/scene/physicsTicks';
 import { Hinting } from '../godot/text/textServerEnums';
@@ -50,6 +61,7 @@ import {
   SSAO_PROJECT_DEFAULTS,
   SSAO_QUALITY,
 } from '../godot/rendering/environment/screenSpaceAmbientOcclusion';
+import { PROJECT_DEFAULT_VIEWPORT_WIDTH, PROJECT_DEFAULT_VIEWPORT_HEIGHT } from '../godot/project/project.js';
 
 /** The head of the real demo project, verbatim, comments and wrap included. */
 const GUI_IN_3D = `; Engine configuration file.
@@ -132,6 +144,34 @@ describe('parseProjectSettings', () => {
     expect(Object.keys(settings ?? {})).not.toContain(
       'as well as forwarding mouse and keyboard input to the GUI."'
     );
+  });
+
+  it('reads a value whose brackets stay open at the end of a line on to the line that closes them', () => {
+    const settings = parseProjectSettings(
+      '[shader_globals]\n\ntint={\n"type": "color",\n"value": Color(1, 0, 0, 1)\n}\nafter=2\n'
+    );
+    expect(settings).toEqual({
+      'shader_globals/tint': '{\n"type": "color",\n"value": Color(1, 0, 0, 1)\n}',
+      'shader_globals/after': '2',
+    });
+  });
+
+  it('reads a string that wraps inside open brackets as a string, so the brackets close after it', () => {
+    const settings = parseProjectSettings('[application]\n\nconfig/tags=["a\nb]"]\nconfig/name="after"\n');
+    expect(settings).toEqual({
+      'application/config/tags': '["a\nb]"]',
+      'application/config/name': 'after',
+    });
+  });
+
+  it('opens no bracket inside a string, so the next line stays a setting of its own', () => {
+    const settings = parseProjectSettings(
+      '[application]\n\nconfig/name="a { b"\nconfig/tags=PackedStringArray()\n'
+    );
+    expect(settings).toEqual({
+      'application/config/name': 'a { b',
+      'application/config/tags': 'PackedStringArray()',
+    });
   });
 
   it('reads a quoted key, which Godot writes for a name with a character outside printable ASCII', () => {
@@ -226,6 +266,38 @@ describe('projectVolumetricFogSettings', () => {
       'rendering/environment/volumetric_fog/volume_depth': 'deep',
     };
     expect(projectVolumetricFogSettings(settings)).toEqual(VOLUMETRIC_FOG_DEFAULTS);
+  });
+});
+
+describe('projectIndirectLightingSettings', () => {
+  it("gives Godot's defaults with no project (rendering_server.cpp:3763-3768)", () => {
+    expect(projectIndirectLightingSettings(null)).toEqual({
+      quality: SSAO_QUALITY.MEDIUM,
+      isHalfSize: true,
+      adaptiveTarget: 0.5,
+      blurPasses: 4,
+      fadeoutFrom: 50,
+      fadeoutTo: 300,
+    });
+  });
+
+  it('reads every SSIL setting', () => {
+    const settings = {
+      'rendering/environment/ssil/quality': '4',
+      'rendering/environment/ssil/half_size': 'false',
+      'rendering/environment/ssil/adaptive_target': '0.25',
+      'rendering/environment/ssil/blur_passes': '1',
+      'rendering/environment/ssil/fadeout_from': '5.0',
+      'rendering/environment/ssil/fadeout_to': '70.0',
+    };
+    expect(projectIndirectLightingSettings(settings)).toEqual({
+      quality: SSAO_QUALITY.ULTRA,
+      isHalfSize: false,
+      adaptiveTarget: 0.25,
+      blurPasses: 1,
+      fadeoutFrom: 5,
+      fadeoutTo: 70,
+    });
   });
 });
 
@@ -329,6 +401,23 @@ describe('projectTracesHalfSizeReflections', () => {
   });
 });
 
+describe('projectFastFilterQuality', () => {
+  const KEY = 'rendering/reflections/sky_reflections/fast_filter_high_quality';
+
+  it('filters with the low-quality taps by default, as rendering_server.cpp:3732 registers it', () => {
+    expect(projectFastFilterQuality(null)).toBe('low');
+    expect(projectFastFilterQuality({})).toBe('low');
+  });
+
+  it('filters with the high-quality taps when the project turns the setting on', () => {
+    expect(projectFastFilterQuality({ [KEY]: 'true' })).toBe('high');
+  });
+
+  it('keeps the default for a malformed value (error path)', () => {
+    expect(projectFastFilterQuality({ [KEY]: 'nope' })).toBe('low');
+  });
+});
+
 describe('projectTreeSettings: whether the root window embeds its windows', () => {
   const KEY = 'display/window/subwindows/embed_subwindows';
 
@@ -363,6 +452,18 @@ describe('projectDrawsDepthPrepass', () => {
 
   it('keeps the default for a malformed value (error path)', () => {
     expect(projectDrawsDepthPrepass({ [KEY]: 'nope' })).toBe(true);
+  });
+});
+
+describe('projectProbeCaptureUpdateSpeed', () => {
+  const KEY = 'rendering/lightmapping/probe_capture/update_speed';
+
+  it('reads the speed a project sets', () => {
+    expect(projectProbeCaptureUpdateSpeed({ [KEY]: '2.5' })).toBe(2.5);
+  });
+
+  it("takes Godot's default with no project (rendering_server.cpp:3820)", () => {
+    expect(projectProbeCaptureUpdateSpeed(null)).toBe(15);
   });
 });
 
@@ -464,7 +565,7 @@ describe('projectViewportSize', () => {
   });
 
   it('defaults to Godot’s 1152x648 without a project, and without the keys', () => {
-    expect([DEFAULT_VIEWPORT_WIDTH, DEFAULT_VIEWPORT_HEIGHT]).toEqual([1152, 648]);
+    expect([PROJECT_DEFAULT_VIEWPORT_WIDTH, PROJECT_DEFAULT_VIEWPORT_HEIGHT]).toEqual([1152, 648]);
     expect(projectViewportSize(null)).toEqual({ width: 1152, height: 648 });
     expect(projectViewportSize({})).toEqual({ width: 1152, height: 648 });
   });
@@ -726,6 +827,28 @@ describe('projectTextureMipmapBias', () => {
   });
 });
 
+describe('projectDofBokeh', () => {
+  const SHAPE = 'rendering/camera/depth_of_field/depth_of_field_bokeh_shape';
+  const QUALITY = 'rendering/camera/depth_of_field/depth_of_field_bokeh_quality';
+  const JITTER = 'rendering/camera/depth_of_field/depth_of_field_use_jitter';
+
+  it("reads a hexagon at low quality without jitter with no project, Godot's defaults", () => {
+    expect(projectDofBokeh(null)).toEqual({ shape: 1, quality: 1, usesJitter: false });
+  });
+
+  it('reads each authored setting', () => {
+    expect(projectDofBokeh({ [SHAPE]: '2', [QUALITY]: '3', [JITTER]: 'true' })).toEqual({
+      shape: 2,
+      quality: 3,
+      usesJitter: true,
+    });
+  });
+
+  it('keeps the default for a shape outside the enum (error case)', () => {
+    expect(projectDofBokeh({ [SHAPE]: '7' }).shape).toBe(1);
+  });
+});
+
 describe('projectGlowUsesBicubicUpscale', () => {
   const KEY = 'rendering/environment/glow/upscale_mode';
 
@@ -772,6 +895,103 @@ describe('projectCanvasTextureDefaults', () => {
   });
 });
 
+describe('projectSampling', () => {
+  it('reads the nearest mipmap filter and the anisotropic level', () => {
+    const settings = parseProjectSettings(
+      '[rendering]\n\ntextures/default_filters/use_nearest_mipmap_filter=true\ntextures/default_filters/anisotropic_filtering_level=3\n'
+    );
+    expect(projectSampling(settings)).toEqual({ anisotropicFilteringLevel: 3, useNearestMipmapFilter: true });
+  });
+
+  it("takes Godot's defaults with no project", () => {
+    expect(projectSampling(null)).toEqual({ anisotropicFilteringLevel: 2, useNearestMipmapFilter: false });
+  });
+});
+
+describe('projectRoughnessLimiter', () => {
+  it('reads whether the limiter is on, its amount and its limit', () => {
+    const settings = parseProjectSettings(
+      '[rendering]\n\nanti_aliasing/screen_space_roughness_limiter/enabled=false\nanti_aliasing/screen_space_roughness_limiter/amount=1.5\nanti_aliasing/screen_space_roughness_limiter/limit=0.5\n'
+    );
+    expect(projectRoughnessLimiter(settings)).toEqual({ isEnabled: false, amount: 1.5, limit: 0.5 });
+  });
+
+  it("takes Godot's defaults with no project", () => {
+    expect(projectRoughnessLimiter(null)).toEqual({ isEnabled: true, amount: 0.25, limit: 0.18 });
+  });
+});
+
+describe('projectSceneShading', () => {
+  it('reads the forced vertex shading and the specular occlusion', () => {
+    const settings = parseProjectSettings(
+      '[rendering]\n\nshading/overrides/force_vertex_shading=true\nreflections/specular_occlusion/enabled=false\n'
+    );
+    expect(projectSceneShading(settings)).toEqual({
+      isVertexShadingForced: true,
+      hasSpecularOcclusion: false,
+    });
+  });
+
+  it("takes Godot's defaults with no project", () => {
+    expect(projectSceneShading(null)).toEqual({ isVertexShadingForced: false, hasSpecularOcclusion: true });
+  });
+
+  it("takes Godot's default for a value that is not a bool", () => {
+    const settings = parseProjectSettings('[rendering]\n\nshading/overrides/force_vertex_shading="yes"\n');
+    expect(projectSceneShading(settings).isVertexShadingForced).toBe(false);
+  });
+});
+
+describe('projectGlobalShaderBufferSize', () => {
+  it('reads the slots of the global uniform buffer', () => {
+    const settings = parseProjectSettings('[rendering]\n\nlimits/global_shader_variables/buffer_size=8192\n');
+    expect(projectGlobalShaderBufferSize(settings)).toBe(8192);
+  });
+
+  it('raises a size below 4096 to 4096, as a RenderingDevice renderer does (material_storage.cpp:1318)', () => {
+    const settings = parseProjectSettings('[rendering]\n\nlimits/global_shader_variables/buffer_size=16\n');
+    expect(projectGlobalShaderBufferSize(settings)).toBe(4096);
+  });
+
+  it("keeps a size under 4096 above gl_compatibility's minimum of 16 (gles3 material_storage.cpp:1150)", () => {
+    const settings = parseProjectSettings(
+      '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\nlimits/global_shader_variables/buffer_size=20\n'
+    );
+    expect(projectGlobalShaderBufferSize(settings)).toBe(20);
+  });
+
+  it("takes Godot's default of 65536 with no project", () => {
+    expect(projectGlobalShaderBufferSize(null)).toBe(65536);
+  });
+});
+
+describe('projectRenderingMethod', () => {
+  it('reads each of the three methods from a project.godot line', () => {
+    const methods = ['forward_plus', 'mobile', 'gl_compatibility'].map((method) =>
+      projectRenderingMethod(parseProjectSettings(`[rendering]\n\nrenderer/rendering_method="${method}"\n`))
+    );
+    expect(methods).toEqual(['forward_plus', 'mobile', 'gl_compatibility']);
+  });
+
+  it('takes Forward+ with no project', () => {
+    expect(projectRenderingMethod(null)).toBe('forward_plus');
+  });
+
+  it('keeps a method as written, as Godot reports a name of no renderer and an empty one unchanged', () => {
+    const methods = ['vulkan', '', 'Forward_Plus'].map((method) =>
+      projectRenderingMethod({ 'rendering/renderer/rendering_method': method })
+    );
+    expect(methods).toEqual(['vulkan', '', 'Forward_Plus']);
+  });
+
+  it('reads no feature override, as a mobile one never applies on a desktop', () => {
+    const settings = parseProjectSettings(
+      '[rendering]\n\nrenderer/rendering_method="forward_plus"\nrenderer/rendering_method.mobile="gl_compatibility"\n'
+    );
+    expect(projectRenderingMethod(settings)).toBe('forward_plus');
+  });
+});
+
 describe('projectAnisotropicFilteringLevel', () => {
   const KEY = 'rendering/textures/default_filters/anisotropic_filtering_level';
 
@@ -798,6 +1018,18 @@ describe('projectAnisotropicFilteringLevel', () => {
 
   it.each(['5', '-1', '99'])('keeps the default for level %s, which the enum does not name', (level) => {
     expect(projectAnisotropicFilteringLevel({ [KEY]: level })).toBe(2);
+  });
+});
+
+describe('projectLightProjectorFilter', () => {
+  it('reads the filter from a project.godot line', () => {
+    const settings = parseProjectSettings('[rendering]\n\ntextures/light_projectors/filter=1\n');
+
+    expect(projectLightProjectorFilter(settings)).toBe(1);
+  });
+
+  it("is 3 (Linear Mipmap) with no key, Godot's default (rendering_server.cpp:3805)", () => {
+    expect(projectLightProjectorFilter(null)).toBe(3);
   });
 });
 
@@ -946,6 +1178,19 @@ describe('projectPositionalShadowAtlas', () => {
   });
 });
 
+describe('projectTimeRolloverSeconds', () => {
+  const KEY = 'rendering/limits/time/time_rollover_secs';
+
+  it('reads the rollover the project sets', () => {
+    expect(projectTimeRolloverSeconds({ [KEY]: '10.0' })).toBe(10);
+  });
+
+  it("is Godot's 3600 with no project or a malformed value", () => {
+    expect(projectTimeRolloverSeconds(null)).toBe(3600);
+    expect(projectTimeRolloverSeconds({ [KEY]: 'soon' })).toBe(3600);
+  });
+});
+
 describe('projectWindowSize', () => {
   const VIEWPORT = {
     'display/window/size/viewport_width': '400',
@@ -1040,5 +1285,42 @@ describe('projectSnaps2DTransformsToPixel', () => {
 
   it('is off when the project omits it', () => {
     expect(projectSnaps2DTransformsToPixel({})).toBe(false);
+  });
+});
+
+describe('projectSubsurfaceScatteringSettings', () => {
+  it("gives Godot's defaults with no project (rendering_server.cpp:3814-3816)", () => {
+    expect(projectSubsurfaceScatteringSettings(null)).toEqual({
+      quality: 1,
+      scale: 0.05,
+      depthScale: 0.01,
+    });
+  });
+
+  it('reads every subsurface scattering setting', () => {
+    const settings = {
+      'rendering/environment/subsurface_scattering/subsurface_scattering_quality': '3',
+      'rendering/environment/subsurface_scattering/subsurface_scattering_scale': '0.2',
+      'rendering/environment/subsurface_scattering/subsurface_scattering_depth_scale': '0.5',
+    };
+    expect(projectSubsurfaceScatteringSettings(settings)).toEqual({
+      quality: 3,
+      scale: 0.2,
+      depthScale: 0.5,
+    });
+  });
+});
+
+describe('projectSdfSettings', () => {
+  it('reads the oversize and scale the project sets', () => {
+    expect(projectSdfSettings({ 'rendering/2d/sdf/oversize': '0', 'rendering/2d/sdf/scale': '2' })).toEqual({
+      oversize: 0,
+      scale: 2,
+    });
+  });
+
+  it("is 120% and 50% with no project or setting, Godot's defaults (`scene_tree.cpp:2145-2147`)", () => {
+    expect(projectSdfSettings(null)).toEqual({ oversize: 1, scale: 1 });
+    expect(projectSdfSettings({})).toEqual({ oversize: 1, scale: 1 });
   });
 });

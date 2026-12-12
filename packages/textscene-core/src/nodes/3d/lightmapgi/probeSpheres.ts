@@ -4,11 +4,10 @@
  */
 
 import type { CaptureProbes } from '../../../resources/lightmapgidata/captureProbes';
+import { LIGHTMAP_GI_GIZMO_SPHERE_STACKS } from '../../../godot/editors/gizmoPlugins.js';
 
-/** The sphere's grid (`lightmap_gi_gizmo_plugin.cpp:128-129`). */
-const STACKS = 8;
 const SECTORS = 16;
-const VERTICES_PER_SPHERE = (STACKS + 1) * (SECTORS + 1);
+const VERTICES_PER_SPHERE = (LIGHTMAP_GI_GIZMO_SPHERE_STACKS + 1) * (SECTORS + 1);
 
 const SH_COLOURS = 9;
 const COLOUR_FLOATS = 4;
@@ -37,8 +36,8 @@ function buildSphereTable(): SphereTable {
   const directions = new Float32Array(VERTICES_PER_SPHERE * 3);
   const weights = new Float32Array(VERTICES_PER_SPHERE * SH_COLOURS);
   let vertex = 0;
-  for (let stack = 0; stack <= STACKS; stack++) {
-    const stackAngle = Math.PI / 2 - (stack * Math.PI) / STACKS;
+  for (let stack = 0; stack <= LIGHTMAP_GI_GIZMO_SPHERE_STACKS; stack++) {
+    const stackAngle = Math.PI / 2 - (stack * Math.PI) / LIGHTMAP_GI_GIZMO_SPHERE_STACKS;
     for (let sector = 0; sector <= SECTORS; sector++, vertex++) {
       const sectorAngle = (sector * Math.PI * 2) / SECTORS;
       const x = Math.cos(stackAngle) * Math.cos(sectorAngle);
@@ -71,12 +70,12 @@ function buildSphereTable(): SphereTable {
  */
 function buildSphereIndices(): Uint32Array {
   const indices: number[] = [];
-  for (let stack = 0; stack < STACKS; stack++) {
+  for (let stack = 0; stack < LIGHTMAP_GI_GIZMO_SPHERE_STACKS; stack++) {
     let current = stack * (SECTORS + 1);
     let next = current + SECTORS + 1;
     for (let sector = 0; sector < SECTORS; sector++, current++, next++) {
       if (stack !== 0) indices.push(current, current + 1, next);
-      if (stack !== STACKS - 1) indices.push(current + 1, next + 1, next);
+      if (stack !== LIGHTMAP_GI_GIZMO_SPHERE_STACKS - 1) indices.push(current + 1, next + 1, next);
     }
   }
   return Uint32Array.from(indices);

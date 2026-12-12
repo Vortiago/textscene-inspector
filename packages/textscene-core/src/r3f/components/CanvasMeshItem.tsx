@@ -23,6 +23,7 @@ import type { CanvasItemMaterialProperties } from '../../resources/materials/can
 import { CanvasMeshBody } from '../canvasMesh/CanvasMeshBody';
 import { useCanvasMeshTexture } from '../canvasMesh/useCanvasMeshTexture';
 import type { CanvasSurface } from '../canvasMesh/canvasSurface';
+import { meshCommands, multiMeshCommands } from '../canvasShader/canvasCommands';
 
 interface CanvasMeshItemProps {
   node: TscnNode;
@@ -39,7 +40,15 @@ export function CanvasMeshItem({ node, props, mesh, instances, children }: Canva
   const scope = useSceneResources();
   const texture = useCanvasMeshTexture(props, { reference: useNodeReference(props.texture, scope) });
   const surfaces = useMemo(
-    () => mesh && { input: { mesh, instances }, useSurfaces: useMeshSurfaces },
+    () =>
+      mesh && {
+        input: { mesh, instances },
+        useSurfaces: useMeshSurfaces,
+        shadedCommands: () => {
+          const geometries = mesh.parts.map(({ geometry }) => geometry);
+          return instances ? multiMeshCommands(geometries, instances) : meshCommands(geometries);
+        },
+      },
     [mesh, instances]
   );
   return (

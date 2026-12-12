@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import type { ProgramInjection } from '../../../../../r3f/materialProgramInputs';
-import { afterInclude, editedProgram } from '../../../../../r3f/shaderPatch/chunkPatch';
+import { afterInclude, editedProgram } from '../../../../../r3f/programEdit/chunkPatch';
 import { canvasProgramKey } from '../../../../../r3f/lighting2d/canvasItemLighting';
 import { SHAPE_COLOR_FUNCTION, shapeFragmentGlsl, type ShapeFragment } from './shapeFragment';
 

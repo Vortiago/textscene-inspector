@@ -1,17 +1,9 @@
-/**
- * <Label3D>: glyph text on a billboard-able group, shaped by the engine the 2D
- * Control Label uses (`r3f/controls/native/text/`). `LabelGlyphs` is `React.lazy`,
- * so the shaping engine and font stay out of the initial bundle. `pixel_size` is a
- * nested group scale, since the glyph geometry is in Godot px.
- */
-
 import { lazy, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Label3DProperties } from './types';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../r3f/nodeTransform';
 import { useViewShow } from '../../../r3f/viewShow/ViewShowContext';
-import { useOwnMaterialPose } from '../../../r3f/hooks/useOwnMaterialPose';
 import { FramePoint } from '../../../r3f/components/NodeAabb';
 import { PendingSuspense } from '../../../resources/PendingSuspense';
 
@@ -25,8 +17,6 @@ export function Label3D({ node, children }: NodeComponentProps) {
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
 
   const groupRef = useRef<THREE.Group | null>(null);
-
-  const posedRef = useOwnMaterialPose(groupRef, properties, transform.scale);
 
   // On by default to match Godot (the ADR-0008 amendment). The Labels toggle
   // hides it, and a marker group still positions any children and stays selectable.
@@ -46,12 +36,10 @@ export function Label3D({ node, children }: NodeComponentProps) {
         {...node3dGroupSpread(transform)}
         userData={{ billboardMode: properties.billboard, isLabel3D: true }}
       >
-        <group scale={properties.pixel_size}>
-          {/* `LabelGlyphs` holds its own pending load until the font loads. */}
-          <PendingSuspense>
-            <LabelGlyphs nodeRef={groupRef} posedRef={posedRef} properties={properties} />
-          </PendingSuspense>
-        </group>
+        {/* `LabelGlyphs` holds its own pending load until the font loads. */}
+        <PendingSuspense>
+          <LabelGlyphs nodeRef={groupRef} properties={properties} />
+        </PendingSuspense>
         {/* A point, not a box: Godot's `_place_camera` frames the label before it shapes text. */}
         <FramePoint />
       </group>

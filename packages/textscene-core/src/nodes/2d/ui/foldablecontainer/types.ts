@@ -1,9 +1,5 @@
 import type { ControlProperties } from '../control/types';
 
-/** `TitlePosition` (`foldable_container.h:41-45`). */
-export const TITLE_POSITION_TOP = 0;
-export const TITLE_POSITION_BOTTOM = 1;
-
 export interface FoldableContainerProperties extends ControlProperties {
   /** Hides the content and shrinks to the title bar alone when true. Default false. */
   folded?: boolean;

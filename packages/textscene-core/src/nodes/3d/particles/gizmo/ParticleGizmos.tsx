@@ -11,15 +11,10 @@ import { GizmoLine } from '../../../../r3f/components/GizmoLine';
 import { useGodotLinearColor } from '../../../../r3f/godotColor';
 import type { ParticleEmission } from '../../../../resources/materials/particleprocessmaterial/types';
 import { emissionShapeLines } from './emissionShapeLines';
+import { CPU_PARTICLES_3D_GIZMO_SOLID_BOX_ALPHA } from '../../../../godot/editors/gizmoPlugins.js';
 
 /** `editors/3d_gizmos/gizmo_colors/particles` (`editor_settings.cpp:886`), which both box gizmos draw in. */
 const BOX_COLOR = Object.freeze({ r: 0.8, g: 0.7, b: 0.4 });
-
-/**
- * The opacity of the CPUParticles3D solid box: `MAX((a - 0.2) * 0.02, 0)` of the box colour's alpha 1
- * (`cpu_particles_3d_gizmo_plugin.cpp:41`).
- */
-const SOLID_BOX_ALPHA = 0.016;
 
 /** `editors/3d_gizmos/gizmo_colors/particles_emission_shape` (`particles_3d_emission_shape_gizmo_plugin.cpp:46`). */
 const EMISSION_SHAPE_COLOR = Object.freeze({ r: 0.5, g: 0.7, b: 1 });
@@ -34,7 +29,7 @@ export function ParticlesBoxGizmo({ box }: { box: Aabb }) {
  * and the faint fill of a selected box (`:100-103`).
  */
 export function CPUParticlesBoxGizmo({ box }: { box: Aabb }) {
-  return <AabbAxesGizmo aabb={box} color={BOX_COLOR} solidAlpha={SOLID_BOX_ALPHA} />;
+  return <AabbAxesGizmo aabb={box} color={BOX_COLOR} solidAlpha={CPU_PARTICLES_3D_GIZMO_SOLID_BOX_ALPHA} />;
 }
 
 export function EmissionShapeGizmo({ emission }: { emission: ParticleEmission }) {

@@ -9,6 +9,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { TscnNode } from '../../parser/types';
 import { NodeDispatcher } from '../NodeDispatcher';
 import { SelectionProvider } from '../contexts/SelectionContext';
+import { ShaderGlobalsScope } from '../shaderGlobals/ShaderGlobalsScope';
 import { CanvasWorkspaceProvider, type CanvasWorkspace } from '../contexts/CanvasWorkspaceContext';
 import { nodeComponentRegistry } from '../NodeComponentRegistry';
 import { descendsFromClass } from '../../godot/classdb/classBaseTypes.js';
@@ -61,11 +62,15 @@ function hiddenMovedSubject(type: string, base: Base): TscnNode {
       children: [],
       properties: parseNode2D(heading('Kid', 'Node2D'), {}),
     };
-    const properties = parseNode2D(heading('Subject', type), {
-      position: 'Vector2(30, 40)',
-      rotation: '0.5',
-      visible: 'false',
-    });
+    // A Node2D type's own properties at their defaults, as its component reads them.
+    const properties = {
+      ...parsedDefaults(type),
+      ...parseNode2D(heading('Subject', type), {
+        position: 'Vector2(30, 40)',
+        rotation: '0.5',
+        visible: 'false',
+      }),
+    };
     return { rawProperties: {}, name: 'Subject', type, children: [kid], properties };
   }
   const kid: TscnNode = {
@@ -102,7 +107,9 @@ async function renderedKid(subject: TscnNode, workspace: CanvasWorkspace) {
   const renderer = await ReactThreeTestRenderer.create(
     <CanvasWorkspaceProvider workspace={workspace}>
       <SelectionProvider>
-        <NodeDispatcher nodes={[subject]} />
+        <ShaderGlobalsScope>
+          <NodeDispatcher nodes={[subject]} />
+        </ShaderGlobalsScope>
       </SelectionProvider>
     </CanvasWorkspaceProvider>
   );
@@ -115,8 +122,8 @@ async function renderedKid(subject: TscnNode, workspace: CanvasWorkspace) {
 
 describe('drawless types render their subtree as their Godot base does', () => {
   it('derives a non-trivial set, so an empty filter cannot vacuously pass', () => {
-    // The floor catches a filter that drops a type. A type that starts to draw lowers the count.
-    expect(DRAWLESS_TYPES.length).toBeGreaterThanOrEqual(95);
+    // The exact count: a type that moves between drawn and drawless is a deliberate edit here.
+    expect(DRAWLESS_TYPES).toHaveLength(88);
     expect(DRAWLESS_TYPES).toEqual(expect.arrayContaining(['AudioListener3D', 'Timer']));
   });
 

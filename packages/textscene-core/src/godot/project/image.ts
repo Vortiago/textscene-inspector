@@ -22,7 +22,14 @@ export function channelOf(byte: number): number {
 /**
  * A channel as `Image::_set_color_at_ofs` writes it (`core/io/image.cpp:3555`): clamped, then
  * truncated.
+ * @perFrame
  */
 export function byteOf(channel: number): number {
   return Math.trunc(Math.min(255, Math.max(0, channel * 255)));
 }
+
+/** A texel with alpha at or above this is a source of replacement colour (`image.cpp` `fix_alpha_edges`). */
+export const IMAGE_FIX_ALPHA_EDGES_ALPHA_THRESHOLD = 20;
+
+/** `const int max_radius = 4` (`image.cpp` `fix_alpha_edges`). */
+export const IMAGE_FIX_ALPHA_EDGES_MAX_RADIUS = 4;

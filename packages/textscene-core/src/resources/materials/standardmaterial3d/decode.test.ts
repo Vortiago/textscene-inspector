@@ -40,13 +40,11 @@ describe('decodeStandardMaterial3D — defaults', () => {
   });
 
   it("reads the chain fields' defaults from an empty bag", () => {
-    // `next_pass` absent, `grow` off with a 0.0 amount (`material.cpp:3990`), and
-    // no stencil keys, so the link reads no stencil value.
+    // `next_pass` absent, `grow` off with a 0.0 amount (`material.cpp:3990`).
     const data = decodeStandardMaterial3D({});
     expect(data.nextPass).toBeUndefined();
     expect(data.grows).toBe(false);
     expect(data.growAmount).toBe(0);
-    expect(data.readsStencil).toBe(false);
   });
 
   it('reads metallic_specular unclamped, as the setter stores it', () => {
@@ -434,12 +432,12 @@ describe('decodeStandardMaterial3D — alpha pass forced by the instance', () =>
 });
 
 describe('decodeStandardMaterial3D — refraction forces opacity', () => {
-  it('ignores the albedo alpha entirely', () => {
+  it('keeps the albedo alpha, which sets the refraction amount (material.cpp:1821)', () => {
     const data = decodeStandardMaterial3D({
       refraction_enabled: 'true',
       albedo_color: 'Color(1, 1, 1, 0.1)',
     });
-    expect(data.alpha).toBe(1);
+    expect(data.alpha).toBeCloseTo(0.1, 6);
   });
 
   it('cuts nothing under a scissor, since ALPHA 1.0 passes every threshold', () => {
@@ -514,11 +512,19 @@ describe('decodeStandardMaterial3D — texture-slot enumeration', () => {
   it('carries the reference verbatim, whatever kind it is', () => {
     const data = decodeStandardMaterial3D({
       albedo_texture: 'SubResource("NoiseTexture2D_a")',
-      roughness_texture: 'res://plain/path.png',
+      roughness_texture: 'ExtResource("2_rough")',
     });
     expect(data.textureSlots.albedo_texture).toBe('SubResource("NoiseTexture2D_a")');
-    expect(data.textureSlots.roughness_texture).toBe('res://plain/path.png');
+    expect(data.textureSlots.roughness_texture).toBe('ExtResource("2_rough")');
   });
+
+  // Godot 4.6.3 loads `roughness_texture = "res://tex.png"` in a .tres as a null texture.
+  it.each(['"res://plain/path.png"', 'res://plain/path.png'])(
+    'leaves the slot of a path string %s empty',
+    (path) => {
+      expect(decodeStandardMaterial3D({ roughness_texture: path }).textureSlots).toEqual({});
+    }
+  );
 
   it('does not invent a slot the material never authored', () => {
     expect(decodeStandardMaterial3D({ normal_enabled: 'true' }).textureSlots).toEqual({});
@@ -654,13 +660,10 @@ describe('decodeStandardMaterial3D — corpus materials', () => {
       texture_filter: '5',
     });
     expect(data.transparent).toBe(true);
-    // Refraction rewrites both: `ddm = DEPTH_DRAW_ALWAYS` and a flat
-    // `ALPHA = 1.0` replace the authored depth mode and the albedo alpha, so
-    // this surface is depth-writing and does not fade despite `transparency = 1`
-    // and an alpha of 0.63.
+    // `DEPTH_DRAW_ALWAYS` and `ALPHA = 1.0`, and the alpha of 0.63 sets the refraction amount.
     expect(data.depthDrawMode).toBe(DepthDrawMode.ALWAYS);
     expect(data.depthWrite).toBe(true);
-    expect(data.alpha).toBe(1);
+    expect(data.alpha).toBeCloseTo(0.627451, 6);
     expect(data.normalScale).toEqual({ x: 2, y: 2 });
     expect(data.textureSlots.normal_texture).toBe('ExtResource("1_ulrqn")');
     expect(data.transmission).toBe(1);
@@ -734,5 +737,30 @@ describe('decodeStandardMaterial3D — point size', () => {
   it('keeps a point_size outside the inspector range (edge case)', () => {
     expect(decodeStandardMaterial3D({ point_size: '0' }).pointSize).toBe(0);
     expect(decodeStandardMaterial3D({ point_size: '500' }).pointSize).toBe(500);
+  });
+});
+
+describe('decodeStandardMaterial3D — subsurface scattering', () => {
+  it('reads none while subsurf_scatter_enabled is off', () => {
+    expect(decodeStandardMaterial3D({ subsurf_scatter_strength: '0.5' }).subsurfaceScattering).toBeNull();
+  });
+
+  it('reads the strength and skin mode once enabled', () => {
+    const data = decodeStandardMaterial3D({
+      subsurf_scatter_enabled: 'true',
+      subsurf_scatter_strength: '0.5',
+      subsurf_scatter_skin_mode: 'true',
+    });
+    expect(data.subsurfaceScattering).toEqual({ strength: 0.5, isSkin: true });
+  });
+
+  it("takes the constructor's strength of 0 when none is written", () => {
+    const data = decodeStandardMaterial3D({ subsurf_scatter_enabled: 'true' });
+    expect(data.subsurfaceScattering).toEqual({ strength: 0, isSkin: false });
+  });
+
+  it('reads none on an unshaded surface, whose diffuse buffer carries no strength', () => {
+    const data = decodeStandardMaterial3D({ subsurf_scatter_enabled: 'true', shading_mode: '0' });
+    expect(data.subsurfaceScattering).toBeNull();
   });
 });

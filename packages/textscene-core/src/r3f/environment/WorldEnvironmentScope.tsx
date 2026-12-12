@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { createPortal } from '@react-three/fiber';
 import { DrawnEnvironmentLayer, EnvironmentLayer, type EnvironmentLayerProps } from './EnvironmentLayer';
 import { NoEnvironmentLayer } from './NoEnvironmentLayer';
+import { WorldScatteringLayer } from '../screenSpaceEffects/WorldScatteringLayer';
 import { Compositor } from './Compositor';
 import { useDraws3D } from './draws3D';
 import { previewEnvironment, type PreviewToggles } from '../preview/godotPreviewLighting';
@@ -26,12 +27,13 @@ import {
   useRenderCameraEnvironment,
 } from './worldExposure';
 import { PENDING_RESOLUTION, createWorldGroup, type WorldResolution } from './worldGroup';
-import { PassToneMapProvider } from './passToneMap';
+import { PassToneMapProvider, type ColorCorrectionLut } from './passToneMap';
 import { CanvasWorkspaceProvider } from '../contexts/CanvasWorkspaceContext';
 import { useSceneShadowFit } from '../SceneShadowFitter';
 import { useRootViewportDescription } from '../viewportRender/useRootViewportDescription.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
 import { useSceneDepthPrepass } from '../depthPrepass/SceneDepthPrepass';
+import { useSceneBackBuffers } from '../backBuffers/SceneBackBuffers';
 import { CanvasWorldContext, type CanvasWorld } from './canvasWorldScene';
 import { identityKey } from '../../utils/identityKey';
 import { useOwnEnvironment } from './sceneEnvironment';
@@ -41,6 +43,8 @@ import { useFallbackEnvironment } from './fallbackEnvironment';
 export interface ResolvedEnvironment extends EnvironmentLayerProps {
   /** The texture `glow_map` names, resolved by the node that holds the Environment. */
   glowMap: THREE.Texture | null;
+  /** The colour correction, resolved by the node that holds the Environment. */
+  colorCorrection: ColorCorrectionLut | null;
 }
 
 /** What a WorldEnvironment's `environment` resolves to, when it holds a valid one. */
@@ -99,6 +103,7 @@ export function CanvasWorldScope({ children }: { children: ReactNode }) {
   const drawnScene = holders > 0 ? scene : null;
   useSceneShadowFit(drawnScene, useRootViewportDescription().positionalShadowAtlas);
   useSceneDepthPrepass(drawnScene);
+  useSceneBackBuffers(drawnScene);
   return (
     <environments.Provider>
       <WorldCamerasScope>
@@ -154,7 +159,11 @@ function RootEnvironment({ children }: { children: ReactNode }) {
   const own = resolvedEnvironment(world);
   return (
     <WorldOwnEnvironmentContext.Provider value={own}>
-      <PassToneMapProvider settings={shown?.settings ?? null} glowMap={shown?.glowMap ?? null}>
+      <PassToneMapProvider
+        settings={shown?.settings ?? null}
+        glowMap={shown?.glowMap ?? null}
+        colorCorrection={shown?.colorCorrection ?? null}
+      >
         {draws3D && <Compositor />}
         <RootEnvironmentLayer authored={authored} />
         <DrawnEnvironments shown={shown} own={own} />
@@ -198,7 +207,7 @@ function SubViewportEnvironment({ children }: { children: ReactNode }) {
   // One tree shape in either state, so a resolve never remounts the portal.
   return (
     <WorldOwnEnvironmentContext.Provider value={own}>
-      {shown && <EnvironmentLayer {...shown} />}
+      {shown ? <EnvironmentLayer {...shown} /> : <WorldScatteringLayer />}
       <DrawnEnvironments shown={shown} own={own} />
       {children}
     </WorldOwnEnvironmentContext.Provider>
@@ -213,7 +222,11 @@ function SubViewportEnvironment({ children }: { children: ReactNode }) {
 export function ViewportPassEnvironment({ children }: { children: ReactNode }) {
   const drawn = passEnvironmentOf(usePassCameraEnvironment(), useContext(WorldOwnEnvironmentContext));
   return (
-    <PassToneMapProvider settings={drawn?.settings ?? null} glowMap={drawn?.glowMap ?? null}>
+    <PassToneMapProvider
+      settings={drawn?.settings ?? null}
+      glowMap={drawn?.glowMap ?? null}
+      colorCorrection={drawn?.colorCorrection ?? null}
+    >
       {children}
     </PassToneMapProvider>
   );

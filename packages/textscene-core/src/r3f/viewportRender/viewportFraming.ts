@@ -9,27 +9,46 @@ import { camera2DView, type Camera2DPlacement, type Camera2DTag } from './camera
 import type { Vector2 } from '../../godot/math/vector';
 import type { Rect2 } from '../../godot/math/rect2';
 
-/** The first object under `root` drawn for the node at `cameraPath` that `isCamera` accepts. */
+/**
+ * The first object under `root` drawn for the node at `cameraPath` that `isCamera` accepts.
+ * @perFrame
+ */
 function objectAtPath(
   root: THREE.Object3D,
   cameraPath: string | null,
   isCamera: (object: THREE.Object3D) => boolean
 ): THREE.Object3D | null {
-  if (cameraPath === null) return null;
-  let found: THREE.Object3D | null = null;
-  root.traverse((object) => {
-    if (!found && isCamera(object) && object.userData?.tscnPath === cameraPath) found = object;
-  });
-  return found;
+  return cameraPath === null ? null : findAtPath(root, cameraPath, isCamera);
 }
 
-/** The scene's camera at `cameraPath`, the viewport's current camera, or null before it mounts. */
+/**
+ * The first of `object` and its descendants, in tree order, that `matches` and holds `path`.
+ * @perFrame
+ */
+function findAtPath(
+  object: THREE.Object3D,
+  path: string,
+  matches: (object: THREE.Object3D) => boolean
+): THREE.Object3D | null {
+  if (matches(object) && object.userData?.tscnPath === path) return object;
+  for (let index = 0; index < object.children.length; index++) {
+    const found = findAtPath(object.children[index]!, path, matches);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** @perFrame */
+function isCameraObject(object: THREE.Object3D): boolean {
+  return (object as THREE.Camera).isCamera === true;
+}
+
+/**
+ * The scene's camera at `cameraPath`, the viewport's current camera, or null before it mounts.
+ * @perFrame
+ */
 export function cameraAtPath(root: THREE.Object3D, cameraPath: string | null): THREE.Camera | null {
-  return objectAtPath(
-    root,
-    cameraPath,
-    (object) => (object as THREE.Camera).isCamera === true
-  ) as THREE.Camera | null;
+  return objectAtPath(root, cameraPath, isCameraObject) as THREE.Camera | null;
 }
 
 /** The group of the Camera2D at `cameraPath`, the viewport's current one, or null before it mounts. */
@@ -80,6 +99,7 @@ export function orthoFrameForCamera2D(
  * Apply a frame to the persistent 2D camera, rebuilding the projection matrix
  * only when the frustum moved: the pass recomputes the frame every rendered
  * frame, but a static scene's camera never changes.
+ * @perFrame
  */
 export function applyOrthoFrame(camera: THREE.OrthographicCamera, frame: OrthoFrame): void {
   const moved =
@@ -93,19 +113,21 @@ export function applyOrthoFrame(camera: THREE.OrthographicCamera, frame: OrthoFr
   camera.right = frame.right;
   camera.top = frame.top;
   camera.bottom = frame.bottom;
-  camera.position.set(...frame.position);
+  camera.position.set(frame.position[0], frame.position[1], frame.position[2]);
   if (moved) camera.updateProjectionMatrix();
 }
 
 /**
  * The world rect `camera` frames, written into `out`: a per-frame reader allocates nothing. `y` is
  * the bottom edge, since the previewer's world is +Y up.
+ * @perFrame
  */
 export function orthoViewRect(camera: THREE.OrthographicCamera, out: Rect2): Rect2 {
-  out.x = camera.position.x + camera.left;
-  out.y = camera.position.y + camera.bottom;
-  out.w = camera.right - camera.left;
-  out.h = camera.top - camera.bottom;
+  const { zoom } = camera;
+  out.x = camera.position.x + camera.left / zoom;
+  out.y = camera.position.y + camera.bottom / zoom;
+  out.w = (camera.right - camera.left) / zoom;
+  out.h = (camera.top - camera.bottom) / zoom;
   return out;
 }
 
@@ -134,6 +156,7 @@ interface OrthoFrame {
  * target pixels from a top-left origin with +Y down. The previewer negates Y
  * (`node2dTransform`), so the rect occupies x ∈ [0, w], y ∈ [-h, 0] and the
  * camera centres on (w/2, -h/2). The z of 1000 mirrors the 2D world canvas.
+ * @perFrame
  */
 export function orthoFrameForSize(size: Vector2): OrthoFrame {
   const width = framedExtent(size.x);

@@ -1,18 +1,13 @@
-/**
- * Each StandardMaterial3D texture slot's loaded THREE.Texture lands on the
- * matching map of <meshStandardMaterial>. UV transforms applying to every map
- * live in `Component.material-uv.test.tsx`.
- */
-
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { heightmapSampledBy } from '../../../r3f/testing/patchedFragment';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { findMesh } from '../testing/reactThreeTestInstance';
-import { pendingMapStandIn } from '../../../r3f/materials/pendingMapStandIn';
+import { albedoHex, samplerTextures, uniformScalar } from '../testing/surfaceUniforms';
+import { MAGENTA_HEX } from './testing/magenta';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import type { TscnExternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
 import { subResource } from '../../../testing/subResource';
@@ -69,8 +64,16 @@ async function renderWithTexture(opts: {
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
+  await settleLoads();
   return renderer;
 }
+
+type Renderer = Awaited<ReturnType<typeof renderWithTexture>>;
+
+const drawnMaterial = (renderer: Renderer) => findMesh(renderer.scene).material as THREE.Material;
+
+/** The textures the sampler uniform `sampler` of the drawn material reads. */
+const boundTo = (renderer: Renderer, sampler: string) => samplerTextures(drawnMaterial(renderer), sampler);
 
 function makeTexture(): THREE.Texture {
   const t = new THREE.Texture();
@@ -78,44 +81,35 @@ function makeTexture(): THREE.Texture {
   return t;
 }
 
-describe('StandardMaterial3D textures (assertions 32–39)', () => {
-  it('#32 albedo_texture loaded → material.map is a THREE.Texture', async () => {
-    const tex = makeTexture();
+describe('StandardMaterial3D textures', () => {
+  it('binds a loaded albedo_texture to texture_albedo', async () => {
     const renderer = await renderWithTexture({
       matData: { albedo_texture: 'ExtResource("1_tex")' },
       externals: [extRef('1_tex', TEXTURE_PATH)],
-      cached: [{ path: TEXTURE_PATH, texture: tex }],
+      cached: [{ path: TEXTURE_PATH, texture: makeTexture() }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(mat.map).toBeInstanceOf(THREE.Texture);
+    expect(boundTo(renderer, 'texture_albedo')).toHaveLength(1);
   });
 
-  it('#33 albedo_texture missing → magenta placeholder material, no map', async () => {
+  it('draws the magenta placeholder for a missing albedo_texture', async () => {
     const renderer = await renderWithTexture({
       matData: { albedo_texture: 'ExtResource("1_tex")' },
       externals: [extRef('1_tex', TEXTURE_PATH)],
       cached: [{ path: TEXTURE_PATH, texture: 'missing' }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(mat.color.r).toBeCloseTo(1, 1);
-    expect(mat.color.g).toBeCloseTo(0, 1);
-    expect(mat.color.b).toBeCloseTo(1, 1);
-    expect(mat.map).toBeNull();
+    expect(albedoHex(drawnMaterial(renderer))).toBe(MAGENTA_HEX);
   });
 
-  it('#34 normal_texture loaded → material.normalMap is a THREE.Texture', async () => {
-    const tex = makeTexture();
+  it('binds a loaded normal_texture to texture_normal', async () => {
     const renderer = await renderWithTexture({
       matData: { normal_enabled: 'true', normal_texture: 'ExtResource("2_nrm")' },
       externals: [extRef('2_nrm', NORMAL_PATH)],
-      cached: [{ path: NORMAL_PATH, texture: tex }],
+      cached: [{ path: NORMAL_PATH, texture: makeTexture() }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(mat.normalMap).toBeInstanceOf(THREE.Texture);
+    expect(boundTo(renderer, 'texture_normal')).toHaveLength(1);
   });
 
-  it('heightmap_texture loaded → the parallax samples it, and no vertex moves', async () => {
-    const tex = makeTexture();
+  it('binds a loaded heightmap_texture to texture_heightmap', async () => {
     const renderer = await renderWithTexture({
       matData: {
         heightmap_enabled: 'true',
@@ -123,15 +117,12 @@ describe('StandardMaterial3D textures (assertions 32–39)', () => {
         heightmap_scale: '0.3',
       },
       externals: [extRef('6_hgt', HEIGHT_PATH)],
-      cached: [{ path: HEIGHT_PATH, texture: tex }],
+      cached: [{ path: HEIGHT_PATH, texture: makeTexture() }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(heightmapSampledBy(mat)).toBeInstanceOf(THREE.Texture);
-    expect(mat.displacementMap).toBeNull();
+    expect(boundTo(renderer, 'texture_heightmap')).toHaveLength(1);
   });
 
-  it('#35 normal_scale=2.0 → material.normalScale.x === 2.0 and .y === 2.0', async () => {
-    const tex = makeTexture();
+  it('writes normal_scale=2.0 as the normal_scale uniform', async () => {
     const renderer = await renderWithTexture({
       matData: {
         normal_enabled: 'true',
@@ -139,37 +130,30 @@ describe('StandardMaterial3D textures (assertions 32–39)', () => {
         normal_scale: '2.0',
       },
       externals: [extRef('2_nrm', NORMAL_PATH)],
-      cached: [{ path: NORMAL_PATH, texture: tex }],
+      cached: [{ path: NORMAL_PATH, texture: makeTexture() }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(mat.normalScale.x).toBe(2.0);
-    expect(mat.normalScale.y).toBe(2.0);
+    expect(uniformScalar(drawnMaterial(renderer), 'normal_scale')).toBe(2);
   });
 
-  it('#36 roughness_texture loaded → material.roughnessMap is a THREE.Texture', async () => {
-    const tex = makeTexture();
+  it('binds a loaded roughness_texture to texture_roughness', async () => {
     const renderer = await renderWithTexture({
       matData: { roughness_texture: 'ExtResource("3_r")' },
       externals: [extRef('3_r', ROUGHNESS_PATH)],
-      cached: [{ path: ROUGHNESS_PATH, texture: tex }],
+      cached: [{ path: ROUGHNESS_PATH, texture: makeTexture() }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(mat.roughnessMap).toBeInstanceOf(THREE.Texture);
+    expect(boundTo(renderer, 'texture_roughness')).toHaveLength(1);
   });
 
-  it('#37 metallic_texture loaded → material.metalnessMap is a THREE.Texture', async () => {
-    const tex = makeTexture();
+  it('binds a loaded metallic_texture to texture_metallic', async () => {
     const renderer = await renderWithTexture({
       matData: { metallic_texture: 'ExtResource("4_m")' },
       externals: [extRef('4_m', METALLIC_PATH)],
-      cached: [{ path: METALLIC_PATH, texture: tex }],
+      cached: [{ path: METALLIC_PATH, texture: makeTexture() }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(mat.metalnessMap).toBeInstanceOf(THREE.Texture);
+    expect(boundTo(renderer, 'texture_metallic')).toHaveLength(1);
   });
 
-  it('#38 emission_texture loaded → material.emissiveMap is a THREE.Texture', async () => {
-    const tex = makeTexture();
+  it('binds a loaded emission_texture to texture_emission', async () => {
     const renderer = await renderWithTexture({
       matData: {
         emission_enabled: 'true',
@@ -177,18 +161,12 @@ describe('StandardMaterial3D textures (assertions 32–39)', () => {
         emission_texture: 'ExtResource("5_e")',
       },
       externals: [extRef('5_e', EMISSION_PATH)],
-      cached: [{ path: EMISSION_PATH, texture: tex }],
+      cached: [{ path: EMISSION_PATH, texture: makeTexture() }],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(mat.emissiveMap).toBeInstanceOf(THREE.Texture);
+    expect(boundTo(renderer, 'texture_emission')).toHaveLength(1);
   });
 
-  it('#39 all five texture slots present → all five map slots populated on material', async () => {
-    const albedo = makeTexture();
-    const normal = makeTexture();
-    const rough = makeTexture();
-    const metal = makeTexture();
-    const emit = makeTexture();
+  it('binds all five texture slots when all are present', async () => {
     const renderer = await renderWithTexture({
       matData: {
         albedo_texture: 'ExtResource("1_t")',
@@ -208,27 +186,27 @@ describe('StandardMaterial3D textures (assertions 32–39)', () => {
         extRef('5_e', EMISSION_PATH),
       ],
       cached: [
-        { path: TEXTURE_PATH, texture: albedo },
-        { path: NORMAL_PATH, texture: normal },
-        { path: ROUGHNESS_PATH, texture: rough },
-        { path: METALLIC_PATH, texture: metal },
-        { path: EMISSION_PATH, texture: emit },
+        { path: TEXTURE_PATH, texture: makeTexture() },
+        { path: NORMAL_PATH, texture: makeTexture() },
+        { path: ROUGHNESS_PATH, texture: makeTexture() },
+        { path: METALLIC_PATH, texture: makeTexture() },
+        { path: EMISSION_PATH, texture: makeTexture() },
       ],
     });
-    const mat = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(mat.map).toBeInstanceOf(THREE.Texture);
-    expect(mat.normalMap).toBeInstanceOf(THREE.Texture);
-    expect(mat.roughnessMap).toBeInstanceOf(THREE.Texture);
-    expect(mat.metalnessMap).toBeInstanceOf(THREE.Texture);
-    expect(mat.emissiveMap).toBeInstanceOf(THREE.Texture);
+    const slots = [
+      'texture_albedo',
+      'texture_normal',
+      'texture_roughness',
+      'texture_metallic',
+      'texture_emission',
+    ];
+    expect(slots.map((slot) => boundTo(renderer, slot).length)).toEqual([1, 1, 1, 1, 1]);
   });
 
-  // The chain surface_material_override/0 → SubResource StandardMaterial3D → ExtResource
-  // Texture2D reaches `material.map`, with no `material_override` set.
-  it('WI-R3F-11 surface_material_override/0 → albedo_texture lands on material.map', async () => {
-    const tex = makeTexture();
+  // With no `material_override`, `surface_material_override/0` reaches `texture_albedo` through its material.
+  it('binds the albedo_texture of surface_material_override/0', async () => {
     const fake = createFakeResourceLoader();
-    fake.textures.seed(TEXTURE_PATH, tex);
+    fake.textures.seed(TEXTURE_PATH, makeTexture());
 
     const surfaceMap = new Map<number, string>([[0, 'SubResource("Mat")']]);
     const node: TscnNode = {
@@ -260,14 +238,14 @@ describe('StandardMaterial3D textures (assertions 32–39)', () => {
         </SceneResourcesProvider>
       </ResourceLoaderProvider>
     );
+    await settleLoads();
 
-    const mat = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(mat.map).toBeInstanceOf(THREE.Texture);
+    expect(boundTo(renderer, 'texture_albedo')).toHaveLength(1);
   });
 
   // Production loads every texture asynchronously, so the empty cache, then the
   // `loaded` emit, then the re-render is the real path, which a seeded cache skips.
-  it('WI-R3F-11 async texture load (cache empty on first render) → material.map binds after load event', async () => {
+  it('draws nothing until an async texture arrives, then draws it', async () => {
     const fake = createFakeResourceLoader();
     // Nothing seeded: the texture arrives through the bus after the first render.
 
@@ -300,18 +278,16 @@ describe('StandardMaterial3D textures (assertions 32–39)', () => {
         </SceneResourcesProvider>
       </ResourceLoaderProvider>
     );
-
-    // First render: useResource still pending, so the slot holds the stand-in.
-    const matBefore = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(matBefore.map).toBe(pendingMapStandIn('albedo_texture'));
+    await settleLoads();
+    expect(drawnMaterial(renderer).visible).toBe(false);
 
     // The file pipeline emits `loaded` once createTextureFromBuffer has decoded the file.
-    const tex = makeTexture();
     await ReactThreeTestRenderer.act(async () => {
-      fake.eventBus.emit<THREE.Texture>('texture', 'loaded', TEXTURE_PATH, tex);
+      fake.eventBus.emit<THREE.Texture>('texture', 'loaded', TEXTURE_PATH, makeTexture());
     });
+    await settleLoads();
 
-    const matAfter = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-    expect(matAfter.map?.source).toBe(tex.source);
+    expect(drawnMaterial(renderer).visible).toBe(true);
+    expect(boundTo(renderer, 'texture_albedo')).toHaveLength(1);
   });
 });

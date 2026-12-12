@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { GODOT_EDITOR_GIZMO_LAYERS } from '../../godot/scene/visualLayers.js';
-import { type Drawable, isDrawable } from '../drawable.js';
+import { type Drawable, isDrawable } from '../../shaders/pipeline/drawable.js';
 import { isUnderEditorHelper } from '../editorHelpers.js';
 import { restoreInstanceLayers, showInstanceLayers } from '../instanceLayers/instanceLayers.js';
 import { TrackedObjects } from '../trackedObjects.js';
@@ -54,8 +54,16 @@ export class EditorChromeLayers {
 /** Chains the hooks of `drawable`, so its own still run. */
 function showLayersWhenDrawn(drawable: Drawable): void {
   const { onBeforeRender, onAfterRender } = drawable;
-  drawable.onBeforeRender = function (this: THREE.Object3D, renderer, ...rest) {
-    onBeforeRender.call(this, renderer, ...rest);
+  drawable.onBeforeRender = function (
+    this: THREE.Object3D,
+    renderer,
+    scene,
+    camera,
+    geometry,
+    material,
+    group
+  ) {
+    onBeforeRender.call(this, renderer, scene, camera, geometry, material, group);
     showInstanceLayers(renderer, this);
   };
   drawable.onAfterRender = function (this: THREE.Object3D, ...args) {

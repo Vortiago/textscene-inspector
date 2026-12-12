@@ -29,16 +29,19 @@ An emissive sphere at `emission_energy = 2.0` glows cyan in both, and the previe
 - **Approximated** `emission_intensity` is ignored. `emission_energy_multiplier` alone drives the strength.
 
 ## Emission texture
+
 <!-- compare: image=unit-material-emission-add status=done fixture=unit-material-emission-add.tscn -->
 
 ADD emission with both a dark red colour and a texture. Godot emits `(emission + texture) * energy` (`material.cpp:1788`). The previewer adds the texel to the colour too, so the blue texel reads magenta and the green one amber.
 
 ## ViewportTexture in another slot
+
 <!-- compare: image=unit-sub-viewport-texture-emission status=done fixture=unit-sub-viewport-texture-emission.tscn -->
 
 A SubViewport's target in the emission slot, over a black albedo. A material binds every slot by RID, so the target glows as it draws through the albedo in `unit-sub-viewport-texture`. A target in a pass cycle draws the missing-texture material from any slot.
 
 ## ViewportTexture sampler state
+
 <!-- compare: image=unit-sub-viewport-texture-sampler status=done fixture=unit-sub-viewport-texture-sampler.tscn -->
 
 A SubViewport's 8x8 target on three unshaded quads. The material's sampler applies to the target as it does to any texture (`material.cpp:760`). `texture_repeat` wraps at the edge, `uv1_scale` tiles the target, and `texture_filter = 0` keeps its texels as blocks. Both engines draw the same three quads.
@@ -47,7 +50,7 @@ A SubViewport's 8x8 target on three unshaded quads. The material's sampler appli
 
 <!-- compare: image=unit-material-normal-map-blue status=done fixture=unit-material-normal-map-blue.tscn -->
 
-`normal_texture` reads red and green only. Both engines rebuild blue from them (`scene_forward_clustered.glsl:1437-1438`). So a map with blue 0 shades its flat texel as the bare plane, and its tilted texel brighter. An RGTC import stores no blue, so this read is the only one that shades it. A glTF material reads its normal map the same way, as Godot imports it as a StandardMaterial3D. Both engines tilt the normal in a frame whose tangent and binormal have unit length. So a quad with a different UV density per axis tilts each texel by its authored angle.
+`normal_texture` reads red and green only. Both engines rebuild blue from them (`scene_forward_clustered.glsl:1437-1438`). So a map with blue 0 shades its flat texel as the bare plane, and its tilted texel brighter. An RGTC import stores no blue, so this read is the only one that shades it. A glTF material reads its normal map the same way, as Godot imports it as a StandardMaterial3D. A glTF surface without `TANGENT` reads it in the tangents Godot's import generates, and each blend shape in its own. The `glb-normal-map-no-tangents`, `glb-normal-map-shape-tangents` and `glb-shape-target-tangents` goldens draw them. Both engines tilt the normal in a frame whose tangent and binormal have unit length. So a quad with a different UV density per axis tilts each texel by its authored angle.
 
 ## Roughness limiter on a normal map
 
@@ -107,6 +110,14 @@ Godot's refraction distorts the background, so the sphere reads bright. `refract
 
 - **Approximated** The screen-space distortion is not reproduced, and the surface is not dimmed by `1 - ref_amount`, so it reads brighter than Godot's.
 
+## Subsurface scattering
+
+<!-- compare: image=unit-material-subsurface-scattering status=done fixture=unit-material-subsurface-scattering.tscn -->
+
+`subsurf_scatter_enabled` blurs the lit sphere's diffuse light over the frame's depth, so its terminator and its shadow edge soften. The specular light stays sharp, as in Godot. `subsurf_scatter_strength`, `subsurf_scatter_skin_mode`, `subsurf_scatter_texture` and every `rendering/environment/subsurface_scattering/*` project setting take effect. A translated shader that writes `SSS_STRENGTH` scatters the same way. Under `render_mode sss_mode_skin` it blurs with the skin kernel and weights its transmittance with Godot's skin profile. A world with no Environment scatters too. A viewport with `transparent_bg` scatters nothing, as in Godot.
+
+- **Renderer gap** Under `msaa_3d`, WebGL 2 draws no subsurface scattering: Godot averages the depth samples, and WebGL 2 cannot read the samples of a multisampled depth.
+
 ## Height mapping
 
 <!-- compare: image=unit-material-heightmap status=done fixture=unit-material-heightmap.tscn -->
@@ -153,14 +164,20 @@ A 40 px point that draws shadows only hangs under an omni light, above a floor t
 
 <!-- compare: image=material-next-pass status=done fixture=unit-material-next-pass.tscn camera=MaterialNextPass/Camera3D -->
 
-A material's `next_pass` draws one extra surface beside its own. Godot adds every link after the links before it, as the chain walk runs (`render_forward_clustered.cpp:4183-4201`). Outside the alpha pass a link draws after the draw it covers. In the alpha pass it draws before that draw. Godot keeps an instance's draws newest first (`render_forward_clustered.cpp:4147-4148`), and its alpha sort compares priority and depth alone (`render_forward_clustered.h:713-717`). The fixture's pass culls front faces, so its back faces draw a rim round the sphere. Unshaded blue with `grow = true` offsets each vertex by `grow_amount = 0.03` along its normal (`material.cpp:1458-1461`), in model space before the node's transform. The rim therefore sits outside the orange edge. The link resolves against the starting material's own tables and decodes through the one bag derivation. Every surface owner mounts the chain the same way: MeshInstance3D, CPUParticles3D, CSG, GridMap and the GLB surface override. Each link shares the base draw's geometry and draws unpicked, one step from the draw it covers. Each link casts nothing, since the surface's own draw casts the geometry once. A GLB link reads the holder's own draw state: its instances, its culling, its visual layers and its per-surface hooks. An overlay draws once for each surface, after that surface's chain, as Godot adds it (`render_forward_clustered.cpp:4228-4241`).
+A material's `next_pass` draws one extra surface beside its own. Godot adds every link after the links before it, as the chain walk runs (`render_forward_clustered.cpp:4183-4201`). In the opaque pass the sort below places a link. In the alpha pass a link draws before the draw it covers. Godot keeps an instance's draws newest first (`render_forward_clustered.cpp:4147-4148`), and its alpha sort compares priority and depth alone (`render_forward_clustered.h:713-717`). The fixture's pass culls front faces, so its back faces draw a rim round the sphere. Unshaded blue with `grow = true` offsets each vertex by `grow_amount = 0.03` along its normal (`material.cpp:1458-1461`), in model space before the node's transform. The rim therefore sits outside the orange edge. The link resolves against the starting material's own tables and decodes through the one bag derivation. Every surface owner mounts the chain the same way: MeshInstance3D, CPUParticles3D, CSG, GridMap and the GLB surface override. Each link shares the base draw's geometry and draws unpicked. Each link casts nothing, since the surface's own draw casts the geometry once. A GLB link reads the holder's own draw state: its instances, its culling, its visual layers and its per-surface hooks. An overlay draws once for each surface, after that surface's chain, as Godot adds it (`render_forward_clustered.cpp:4228-4241`).
 
-At equal `render_priority`, the two engines can disagree, and the measured case shows it. Godot's opaque sort packs the priority above the shader and material ids (`render_forward_clustered.h:517-526`). The chain's links then sort inside that bucket, and the material RID order decides. This previewer keeps the chain order instead, so its link covers its base: the order the `while` walk guarantees.
+At equal `render_priority`, the opaque sort draws the lower shader id first, then the lower material id (`render_forward_clustered.h:517-526`). The previewer ranks each shader and material in the order a fresh Godot run builds them, and the opaque sort reads the ranks. A material builds its shader at its first use, unless an earlier material has the same shader key (`material.cpp:3153-3157`, `material.h:421-463`). A material uses its `next_pass` before it builds its own id (`material.cpp:2097-2113`). So a base and a link with one key draw with the deepest link first, and the base covers its links. With different keys, the key built first draws first. A ShaderMaterial builds its shader when it loads (`material.cpp:416-424`). The walk follows the node properties in file order, and covers the materials that are sub-resources of the root scene. A material from a `.tres` file, an instanced scene or an imported GLB has no rank, and keeps three's order. The opaque priority fills 8 unsigned bits, so a negative `render_priority` draws after 127 (`render_forward_clustered.cpp:4161`).
 
-- **Unimplemented** A stencil-reading link's own draw: the chain continues past it (`material.cpp:916-968`), and the stencil buffer itself stays unrendered.
+- **Unimplemented** A stencil-reading link's own draw: the chain continues past it (`material.cpp:916-968`). The 3D world buffer has a stencil buffer, which only a translated spatial shader's `stencil_mode` tests so far.
 - **Approximated** A transparent link or overlay draws at three's per-object order, so it sorts apart from every unrelated transparent draw, whatever their depths. Godot keeps one sort on the material's `render_priority` and the depth (`render_forward_clustered.h:713-717`), and the previewer reads no material's `render_priority`.
 - **Approximated** A GLB chain sibling never joins the range fade. `fadedMeshMaterials` tracks the clone's own slots, so a fading surface's link stays opaque while its surface fades.
 - **Unimplemented** `grow` offsets the colour pass's vertices only. The alpha-depth prepass and the shadow depth draw the un-offset position, where Godot's depth variant runs the same vertex body. `surfaceDepthMaterial` clones the depth base without the grow injection. The billboard offset records its depth injection at `materialBag.ts:235-236`.
+
+## Blend mode
+
+<!-- compare: image=material-blend-mul status=done fixture=unit-material-blend-mul.tscn -->
+
+`blend_mode = 3` (multiply) draws the surface colour times the colour behind it, with Godot's attachment: source factor `DST_COLOR`, destination factor `ZERO` (`material_storage.cpp:651-716`). An unshaded and a lit quad each cover an orange quad. Both engines draw the same darkened orange.
 
 ## Linting
 
@@ -174,9 +191,16 @@ Strict parsing format-checks the inherited set (131 inherited from BaseMaterial3
 
 The lenient parser never rejects. Each field falls back to Godot's default through the shared value decoders, so a malformed `roughness` renders with default roughness. A texture reference it cannot resolve leaves the slot empty, and the mesh renders untextured.
 
+## Generated shader
+
+The material draws the shader text Godot generates for it (`material.cpp:685`) through the lit scene template. An ORMMaterial3D and a surface with no material draw the same way. The roughness limiter then reads the project's `screen_space_roughness_limiter` settings. `unit-standard-material-lit.tscn` draws an albedo map, a normal map, roughness and metallic under a shadowed sun this way. `unit-material-albedo-atlas-msdf.tscn` draws an MSDF albedo AtlasTexture with a margin, whose own size the shader reads (`material.cpp:2545`).
+
 ## Known limitations
 
-- **Approximated** Under msaa_3d Disabled, alpha to coverage cuts the edge at alpha 0.5, where Godot's driver picks its own one-sample mask.
+- **Approximated** Under msaa_3d Disabled, alpha to coverage cuts at alpha 0.5, where lavapipe draws a 2 by 2 dither and another driver can differ.
+- **Approximated** Under msaa_3d, the previewer covers other samples than Godot does for an alpha between 0 and 1 (#2027).
+- **Approximated** Under msaa_3d 2X, the browser places the two samples elsewhere than Godot's Vulkan driver, so edges differ, where 4X matches.
 - **Approximated** Under msaa_3d, `ALPHA_TO_COVERAGE_AND_TO_ONE` stores the ramped alpha where Godot stores 1, so a transparent background shows the edge fainter.
 - **Approximated** `ALPHA_HASH` keeps about Godot's share of pixels but not the same pixels, as the ported hash's `fract(1e4 * sin())` rounds differently on each GPU (`scene_forward_aa_inc.glsl:3-39`).
 - **Shader missing** `proximity_fade_*` and `distance_fade_*` decide the pass but are not rendered, so the surface stays at full opacity.
+- **Not supported** An albedo AtlasTexture whose `atlas` is another AtlasTexture draws the missing-texture placeholder.

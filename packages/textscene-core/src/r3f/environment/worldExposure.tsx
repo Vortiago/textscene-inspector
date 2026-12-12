@@ -1,3 +1,4 @@
+import { usesDof, type DofBlur } from '../../godot/rendering/environment/depthOfField';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { AutoExposure, CameraAttributes } from '../../resources/cameraattributes/types';
 import { ROOT_VIEWPORT_PATH, useEnclosingViewportPath } from '../contexts/EnclosingViewportContext';
@@ -243,4 +244,10 @@ export function useExposureFactor(): number {
  */
 export function useAutoExposure(): AutoExposure | null {
   return useContext(CameraAttributesContext)?.autoExposure ?? null;
+}
+
+/** The depth of field of the attributes the world renders with, or null when it blurs nothing. */
+export function useDofBlur(): DofBlur | null {
+  const blur = useContext(CameraAttributesContext)?.dofBlur;
+  return blur && usesDof(blur) ? blur : null;
 }

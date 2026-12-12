@@ -3,6 +3,13 @@ const GAME_WINDOW = { width: 320, height: 180 };
 export const IN_GAME_SCENES = [
   // The last current Camera3D, not the editor orbit, and no preview sun or sky.
   { name: 'in-game-camera3d', file: 'in-game/unit-in-game-camera3d.tscn', mode: 'in-game', canvas: GAME_WINDOW },
+  // The one variable: an orthographic Camera3D, whose view runs to each fragment, so the floor's specular varies.
+  {
+    name: 'in-game-orthographic-lighting',
+    file: 'in-game/unit-in-game-orthographic-lighting.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
+  },
   // The Camera2D's offset moves the view, and a CanvasLayer bar stays at the top of the window.
   { name: 'in-game-camera2d', file: 'in-game/unit-in-game-camera2d.tscn', mode: 'in-game', canvas: GAME_WINDOW },
   // A CanvasLayer's ColorRect over the 3D world of the root viewport.
@@ -18,6 +25,19 @@ export const IN_GAME_SCENES = [
     file: 'in-game-stretch/unit-in-game-stretch.tscn',
     mode: 'in-game',
     canvas: { width: 240, height: 240 },
+  },
+  // A shader's screen built-ins count the window's target: the window, or the base under viewport.
+  {
+    name: 'in-game-stretch-shader-canvas-items',
+    file: 'in-game-stretch-shader-canvas-items/unit-in-game-stretch-shader-canvas-items.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
+  },
+  {
+    name: 'in-game-stretch-shader-viewport',
+    file: 'in-game-stretch-shader-viewport/unit-in-game-stretch-shader-viewport.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
   },
   // A transparent background: the window's clear stays transparent, and its bars are opaque black.
   {

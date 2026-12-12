@@ -10,10 +10,11 @@ import type { AtlasTextureLayout } from '../resources/textures/atlastexture/type
 import { copySampling } from '../resources/textures/copySampling';
 import { imageSize, readRenderTargetPixels, type ImagePixels } from '../resources/formats/image/imagePixels';
 import { perObject } from '@textscene/utils/perObject';
-import { drawOffscreen } from './offscreen/draw';
-import { isHeld } from './useDisposeOnRelease';
+import { drawOffscreen } from '../shaders/pipeline/drawOffscreen';
+import type { TargetCopy } from '../shaders/uniforms/textureCopies';
+import { holdUntilReleased, isHeld } from './useDisposeOnRelease';
 import { holdsSrgbBytes, markSrgbBytes } from './srgbByteTextures';
-import { copyTexels, wholeTexels, type TexelPlacement } from './texelCopy';
+import { copyTexels, WHOLE_TEXELS, type TexelPlacement } from './texelCopy';
 
 /** A copy that one live target fills. */
 interface LiveCopy {
@@ -107,7 +108,10 @@ function freeUnheldCopies(live: LiveTarget): void {
   }
 }
 
-/** Counts a draw of `texture`. A target's pass calls it after each render. */
+/**
+ * Counts a draw of `texture`. A target's pass calls it after each render.
+ * @perFrame
+ */
 export function noteLiveTargetDrawn(texture: THREE.Texture): void {
   liveTargetOf(texture).draws++;
 }
@@ -115,13 +119,17 @@ export function noteLiveTargetDrawn(texture: THREE.Texture): void {
 /**
  * How many times the pass has drawn `texture`. A reader that copies the target once, as a sky bake
  * does, waits for the first draw and copies again on each later one.
+ * @perFrame
  */
 export function liveTargetDrawCount(texture: THREE.Texture): number {
   const live = liveTargetOf(texture);
   return (live.root ?? live).draws;
 }
 
-/** Whether a pass redraws `texture`, so a reader that samples it differently needs its own copy. */
+/**
+ * Whether a pass redraws `texture`, so a reader that samples it differently needs its own copy.
+ * @perFrame
+ */
 export function isLiveTarget(texture: THREE.Texture): boolean {
   return texture.isRenderTargetTexture === true && liveTargetOf(texture).publishers > 0;
 }
@@ -137,6 +145,7 @@ export function unrenderedTexel(texture: THREE.Texture): readonly [number, numbe
 /**
  * The bytes Godot's image of a live target holds now, bottom row first, read back from its
  * renderer. Undefined for a texture no renderer publishes. A GPU readback, so only a rebuild that copies the target reads it.
+ * @perFrame
  */
 export function liveTargetPixels(texture: THREE.Texture): ImagePixels | undefined {
   const { renderer, publishers, isTransparent } = liveTargetOf(texture);
@@ -151,7 +160,10 @@ function dropAlpha(data: Uint8Array | Uint8ClampedArray): void {
   for (let alpha = 3; alpha < data.length; alpha += 4) data[alpha] = 255;
 }
 
-/** Whether any copy of `texture` is live, so its pass has a copy to refill after a render. */
+/**
+ * Whether any copy of `texture` is live, so its pass has a copy to refill after a render.
+ * @perFrame
+ */
 export function hasLiveCopies(texture: THREE.Texture): boolean {
   return liveTargetOf(texture).copies.size > 0;
 }
@@ -173,31 +185,31 @@ export function hasHeldCopies(texture: THREE.Texture): boolean {
  * pass calls it after each render, inside its own offscreen draw. A copy no reader holds comes from
  * a render React discarded, or from a reader that has not committed yet and holds it before the next
  * render.
+ * @perFrame
  */
 export function refillLiveCopies(texture: THREE.Texture, gl: THREE.WebGLRenderer): void {
-  fillCopies(texture, gl, (copy) => isHeld(copy.texture));
+  fillHeldCopies(texture, gl);
 }
 
-/**
- * Fills `copy` of `source` now, for a reader that samples it before the target's next render, as a
- * sky bake does. A texture that is no copy of `source` needs no fill.
- */
-export function fillLiveCopy(source: THREE.Texture, copy: THREE.Texture, gl: THREE.WebGLRenderer): void {
+/** Fills `copy` of `source` now, for a reader that samples it before the target's next render. */
+function fillLiveCopy(source: THREE.Texture, copy: THREE.Texture, gl: THREE.WebGLRenderer): void {
   const live = [...liveTargetOf(source).copies].find((candidate) => candidate.texture === copy);
   if (live) drawOffscreen(gl, () => live.fill(gl));
 }
 
-/** Fills the copies `isFilled` picks, at every depth. The caller draws offscreen. */
-function fillCopies(
-  texture: THREE.Texture,
-  gl: THREE.WebGLRenderer,
-  isFilled: (copy: LiveCopy) => boolean
-): void {
-  for (const copy of liveTargetOf(texture).copies) {
-    if (!isFilled(copy)) continue;
-    copy.fill(gl);
-    fillCopies(copy.texture, gl, isFilled);
-  }
+/**
+ * Fills the copies a reader holds, at every depth. The caller draws offscreen.
+ * @perFrame
+ */
+function fillHeldCopies(texture: THREE.Texture, gl: THREE.WebGLRenderer): void {
+  liveTargetOf(texture).copies.forEach(fillHeldCopy, gl);
+}
+
+/** @perFrame */
+function fillHeldCopy(this: THREE.WebGLRenderer, copy: LiveCopy): void {
+  if (!isHeld(copy.texture)) return;
+  copy.fill(this);
+  fillHeldCopies(copy.texture, this);
 }
 
 /**
@@ -207,6 +219,20 @@ function fillCopies(
 export function liveTargetCopy(source: THREE.Texture, layout?: AtlasTextureLayout): THREE.Texture {
   const { width, height, placement } = copyRegion(source, layout);
   return addCopy(source, width, height, placement, viewSharing(width, height, placement));
+}
+
+/** Null for a texture no pass redraws. `configure` runs before the first fill, as three sets it once. */
+export function heldLiveTargetCopy(
+  source: THREE.Texture,
+  configure: (copy: THREE.Texture) => void
+): TargetCopy | null {
+  if (!isLiveTarget(source)) return null;
+  const copy = liveTargetCopy(source);
+  configure(copy);
+  const release = holdUntilReleased(copy);
+  const { renderer } = liveTargetOf(source);
+  if (renderer) fillLiveCopy(source, copy, renderer);
+  return { copy, release };
 }
 
 /** The copies `liveTargetCopy` made of the same region of `source`, not freed, in the order they were made. */
@@ -245,7 +271,7 @@ function copyRegion(
   layout: AtlasTextureLayout | undefined
 ): { width: number; height: number; placement: TexelPlacement } {
   const size = targetSize(source);
-  if (!layout) return { ...size, placement: wholeTexels(size.width, size.height) };
+  if (!layout) return { ...size, placement: WHOLE_TEXELS };
   return { width: layout.width, height: layout.height, placement: cropPlacement(size.height, layout) };
 }
 

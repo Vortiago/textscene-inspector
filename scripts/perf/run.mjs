@@ -27,10 +27,11 @@ import {
   sceneStillLoading,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
-import { startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
-import { BUDGET_SCENES } from './scenes.mjs';
+import { CAMERA_GESTURES, startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
+import { commitsPerFrame, countReactCommits, readReactCommits } from './reactCommits.mjs';
+import { BUDGET_SCENES, scenesOfShard } from './scenes.mjs';
 import { SteadyWork } from './steadyWork.mjs';
-import { compareToBudget, parseWorkCounts } from './workCounts.mjs';
+import { compareToBudget, parseWorkCounts, renderCountsOf } from './workCounts.mjs';
 
 const BUDGETS_PATH = resolve(import.meta.dirname, 'budgets.json');
 
@@ -38,12 +39,18 @@ const BUDGETS_PATH = resolve(import.meta.dirname, 'budgets.json');
 const READ_INTERVAL_MS = 250;
 /** A large demo under software GL loads in tens of seconds and draws a few frames a second. */
 const MAX_STEADY_WAIT_MS = 180000;
+/** Two of the overlay's windows: long enough for a gesture's sweep, out and back. */
+const REACT_COMMIT_WINDOW_MS = 1000;
 
 async function main() {
-  const { update, scene: only } = parseArgs(process.argv.slice(2));
-  const scenes = only ? BUDGET_SCENES.filter((s) => s.name === only) : BUDGET_SCENES;
+  const { update, scene: only, shard } = parseArgs(process.argv.slice(2));
+  const listed = shard ? shardScenes(shard) : BUDGET_SCENES;
+  const scenes = only ? listed.filter((s) => s.name === only) : listed;
   if (scenes.length === 0) {
-    fail(`no budget scene named "${only}". Known: ${BUDGET_SCENES.map((s) => s.name).join(', ')}`, 2);
+    fail(
+      `no budget scene named "${only}" in shard ${shard ?? '1/1'}. Known: ${listed.map((s) => s.name).join(', ')}`,
+      2
+    );
   }
 
   const measured = {};
@@ -54,7 +61,7 @@ async function main() {
       const { work, reason } = await measureScene(await pages.for(scene), baseUrl, scene);
       if (work) measured[scene.name] = work;
       else unmeasured.push(`${scene.name}: ${reason}`);
-      console.log(`[perf] ${scene.name} ${work ? `${work.drawCalls} draw calls` : 'not measured'}`);
+      console.log(`[perf] ${scene.name} ${work ? workSummary(work) : 'not measured'}`);
     }
   });
 
@@ -64,12 +71,27 @@ async function main() {
   process.exit(0);
 }
 
-/** Parses `--update` and `--scene <name>`. Anything else is a usage error (exit 2). */
+/** A sweep's budget holds no draw count. */
+function workSummary({ drawCalls, sceneRenders, reactCommits }) {
+  const draws = drawCalls === undefined ? '' : `${drawCalls} draw calls, `;
+  return `${draws}${sceneRenders} scene renders, ${reactCommits} React commits a frame`;
+}
+
+function shardScenes(shard) {
+  try {
+    return scenesOfShard(BUDGET_SCENES, shard);
+  } catch (error) {
+    return fail(error.message, 2);
+  }
+}
+
+/** Parses `--update`, `--scene <name>` and `--shard <k/n>`. Anything else is a usage error (exit 2). */
 function parseArgs(argv) {
-  const opts = { update: false, scene: null };
+  const opts = { update: false, scene: null, shard: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--update') opts.update = true;
     else if (argv[i] === '--scene') opts.scene = argv[++i] || fail('--scene needs a scene name', 2);
+    else if (argv[i] === '--shard') opts.shard = argv[++i] || fail('--shard needs k/n', 2);
     else fail(`unknown argument: ${argv[i]}`, 2);
   }
   return opts;
@@ -99,6 +121,7 @@ class ProfiledPages {
       showPerformance: true,
       inGameFrame,
     });
+    await countReactCommits(context);
     const page = await context.newPage();
     return { page, diagnostics: attachDiagnostics(page) };
   }
@@ -126,11 +149,22 @@ async function measureScene({ page, diagnostics }, baseUrl, scene) {
     const noTarget = await startCameraGesture(page, scene.gesture);
     if (noTarget) return { work: null, reason: noTarget };
   }
-  const { work, reason: unsteady } = await steadyWork(page);
+  const sweeps = Boolean(scene.gesture && CAMERA_GESTURES[scene.gesture].stepsEachWay);
+  const { work, reason: unsteady } = await steadyWork(page, sweeps ? renderCountsOf : (counts) => counts);
   if (loggedErrors(diagnostics).length > 0) {
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
-  return { work, reason: unsteady };
+  if (!work) return { work, reason: unsteady };
+  return { work: { ...work, reactCommits: await reactCommitsOver(page) }, reason: null };
+}
+
+/** React's commits a frame while the scene's work is steady. */
+async function reactCommitsOver(page) {
+  const before = await readReactCommits(page);
+  await page.waitForTimeout(REACT_COMMIT_WINDOW_MS);
+  const commits = commitsPerFrame(before, await readReactCommits(page));
+  console.log(`[perf]   ${commits} React commits/frame`);
+  return commits;
 }
 
 /** Writes the position of `count` children of `parent` on every frame, as a host's code would. */
@@ -159,8 +193,8 @@ async function startWritesEachFrame(page, { parent, count, dimension = 3 }) {
   );
 }
 
-/** The scene's work once it is steady, or a reason it never was. */
-async function steadyWork(page) {
+/** The scene's work once the `budgeted` counts hold steady, or a reason they never did. */
+async function steadyWork(page, budgeted) {
   const steady = new SteadyWork();
   let lastWindow = '';
   let lastWindowAt = Date.now();
@@ -172,9 +206,11 @@ async function steadyWork(page) {
     const frames = (Date.now() - lastWindowAt) / Number.parseFloat(snapshot.frameMs);
     lastWindow = window;
     lastWindowAt = Date.now();
-    const work = steady.observe(parseWorkCounts(snapshot), frames);
+    const work = steady.observe(budgeted(parseWorkCounts(snapshot)), frames);
     if (work) {
       console.log(`[perf]   ${work.sceneRenders} scene renders/frame, frame interval ${snapshot.frameMs}`);
+      console.log(`[perf]   ${work.programs} programs, ${snapshot.load}`);
+      console.log(`[perf]   CPU ms a frame: ${stepCpuTimes(snapshot.rows)}`);
       return { work, reason: null };
     }
   }
@@ -184,14 +220,21 @@ async function steadyWork(page) {
   };
 }
 
+/** Each step of the overlay with its CPU time, as its first two cells give them. */
+function stepCpuTimes(rows) {
+  return rows.map(([step, cpuMs]) => `${step} ${cpuMs}`).join(', ');
+}
+
 /** Reads the overlay's text, since the capture paints the overlay out. */
 function readOverlay(page) {
-  return page.evaluate(({ overlay, frameMs, drawCalls, sceneRenders }) => {
+  return page.evaluate(({ overlay, frameMs, drawCalls, sceneRenders, programs, loadMs }) => {
     const panel = document.querySelector(`[data-testid="${overlay}"]`);
     return {
       frameMs: panel?.querySelector(`[data-testid="${frameMs}"]`)?.textContent ?? '',
       drawCalls: panel?.querySelector(`[data-testid="${drawCalls}"]`)?.textContent ?? '',
       sceneRenders: panel?.querySelector(`[data-testid="${sceneRenders}"]`)?.textContent ?? '',
+      programs: panel?.querySelector(`[data-testid="${programs}"]`)?.textContent ?? '',
+      load: panel?.querySelector(`[data-testid="${loadMs}"]`)?.textContent ?? '',
       rows: [...(panel?.querySelectorAll('tbody tr') ?? [])].map((row) =>
         [...row.children].map((cell) => cell.textContent ?? '')
       ),

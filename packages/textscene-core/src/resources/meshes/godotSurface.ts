@@ -6,9 +6,22 @@
 
 import * as THREE from 'three';
 import { bottomUpV } from '../../godot/math/uv.js';
+import {
+  ARRAY_CUSTOM_COUNT,
+  CUSTOM_ARRAY_LANES,
+  MESH_DEFAULT_NORMAL_Z,
+} from '../../godot/rendering/meshArrayFormat.js';
 import { UV2_ATTRIBUTE } from './uv2.js';
+import type { NormalFrame } from './arraymesh/vertexBuffers.js';
+import { customArrayAttribute } from '../../shaders/template/surfaceAttributes.js';
+import { FIRST_CORNER_LAST } from '../../shaders/template/emulatedPoints.js';
+import {
+  VERTEX_STAGE_BONES_ATTRIBUTE,
+  VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
+  withSurfaceStarts,
+} from '../../shaders/spatial/meshAttributes.js';
 
-/** A surface's `ARRAY_BONES` and `ARRAY_WEIGHTS`: four bones and four weights for every vertex. */
+/** A surface's `ARRAY_BONES` and `ARRAY_WEIGHTS`, four a vertex, each weight as its stored unorm16. */
 export interface SurfaceBones {
   indices: Uint16Array;
   weights: Float32Array;
@@ -22,6 +35,8 @@ export interface GodotSurface {
   normals?: Float32Array;
   /** `xyzw` per vertex, `w` the binormal sign, or undefined for a surface with no ARRAY_TANGENT. */
   tangents?: Float32Array;
+  /** The normals and tangents to draw, where they differ from those above: the stored lanes' centres. */
+  drawnFrame?: NormalFrame;
   /** The stored RGBA8 bytes per vertex, or undefined for a surface with no ARRAY_COLOR. */
   colors?: Uint8Array;
   /** `uv` per vertex with V down, or undefined for a surface with no ARRAY_TEX_UV. */
@@ -30,6 +45,10 @@ export interface GodotSurface {
   uv2s?: Float32Array;
   /** The bones that skin each vertex, or undefined for a surface with no ARRAY_BONES. */
   bones?: SurfaceBones;
+  /** What the vertex stage reads as BONE_INDICES and BONE_WEIGHTS, when it differs from `bones`. */
+  vertexStageBones?: SurfaceBones;
+  /** CUSTOM0 to CUSTOM3 as the vertex stage reads them, four lanes per vertex, each undefined when absent. */
+  customs?: readonly (Float32Array | undefined)[];
   /** Three per triangle, or one per drawn point. */
   indices: ArrayLike<number>;
   /**
@@ -58,7 +77,10 @@ export function surfaceBoneCounts(geometry: THREE.BufferGeometry): readonly numb
   return geometry.userData[SURFACE_BONE_COUNTS] as readonly number[] | undefined;
 }
 
-/** The primitive `godotSurfacesGeometry` built `geometry` for. */
+/**
+ * The primitive `godotSurfacesGeometry` built `geometry` for.
+ * @perFrame
+ */
 export function geometryPrimitive(geometry: THREE.BufferGeometry): SurfacePrimitive {
   return (geometry.userData[DRAWN_PRIMITIVE] as SurfacePrimitive | undefined) ?? 'triangles';
 }
@@ -66,7 +88,12 @@ export function geometryPrimitive(geometry: THREE.BufferGeometry): SurfacePrimit
 /** Marks `target` as drawing the primitive `source` draws, for a geometry rebuilt from another. */
 export function copyDrawnPrimitive(source: THREE.BufferGeometry, target: THREE.BufferGeometry): void {
   const primitive = geometryPrimitive(source);
-  if (primitive !== 'triangles') target.userData[DRAWN_PRIMITIVE] = primitive;
+  if (primitive !== 'triangles') markDrawnPrimitive(target, primitive);
+}
+
+/** Marks `geometry` as drawing `primitive`, which a canvas mesh drawer mounts as its three object. */
+export function markDrawnPrimitive(geometry: THREE.BufferGeometry, primitive: SurfacePrimitive): void {
+  geometry.userData[DRAWN_PRIMITIVE] = primitive;
 }
 
 /** The surfaces one three object draws, as one geometry with a draw group per surface, in order. */
@@ -101,7 +128,6 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
   const vertexCountOf = (surface: GodotSurface) => surface.positions.length / 3;
   const totalVertices = surfaces.reduce((n, s) => n + vertexCountOf(s), 0);
   const totalIndices = surfaces.reduce((n, s) => n + s.indices.length, 0);
-  const hasUV = surfaces.some((s) => s.uvs);
   // Godot's baked normals and tangents only when every surface has them, else three derives
   // them: mixing the two across groups looks inconsistent.
   const useDecodedNormals = surfaces.length > 0 && surfaces.every((s) => s.normals);
@@ -113,7 +139,8 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
   const positions = new Float32Array(totalVertices * 3);
   // A surface with no colour reads white beside one that has colours (`mesh_storage.cpp:86-97`).
   const colors = surfaces.some((s) => s.colors) ? new Uint8Array(totalVertices * 4).fill(255) : undefined;
-  const uvs = hasUV ? new Float32Array(totalVertices * 2) : undefined;
+  // A surface with no UV reads (0, 0), the image's top-left (`mesh_storage.cpp:103`).
+  const uvs = surfaces.length > 0 ? new Float32Array(totalVertices * 2) : undefined;
   // UV2 keeps Godot's top-down V, which the UV2 binding samples, and a surface without one keeps
   // (0, 0), where Godot samples it.
   const uv2s = surfaces.some((s) => s.uv2s) ? new Float32Array(totalVertices * 2) : undefined;
@@ -125,19 +152,25 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
     ? { indices: new Uint16Array(totalVertices * 4), weights: new Float32Array(totalVertices * 4) }
     : undefined;
   const indices = indexArray(totalIndices, totalVertices);
+  const customs = customArrays(surfaces, totalVertices);
+  // A surface with no bones beside one with them, which skins none, reads zeros (`mesh_storage.cpp:135-157`).
+  const vertexStageBones =
+    surfaces.some((s) => s.bones) && (!isSkinned || surfaces.some((s) => s.vertexStageBones))
+      ? { indices: new Uint16Array(totalVertices * 4), weights: new Float32Array(totalVertices * 4) }
+      : undefined;
 
   let vertexBase = 0;
   let indexBase = 0;
+  const vertexStarts: number[] = [];
   surfaces.forEach((surface, surfaceIndex) => {
     const vertexCount = vertexCountOf(surface);
     const indexCount = surface.indices.length;
+    vertexStarts.push(vertexBase);
     positions.set(surface.positions, vertexBase * 3);
     if (colors && surface.colors) colors.set(surface.colors, vertexBase * 4);
     if (uvs) {
       if (surface.uvs) uvs.set(surface.uvs, vertexBase * 2);
-      // Flip the whole range, including a surface with no UVs of its own: `hasUV`
-      // is `some`, so the buffer spans it, and Godot samples it at UV (0,0), the
-      // image's top-left. Flipping only the written surfaces mixes two V spaces.
+      // Flip the whole range, a surface with no UV too: flipping only the written ones mixes two V spaces.
       for (let i = 0; i < vertexCount; i++) {
         const v = (vertexBase + i) * 2 + 1;
         uvs[v] = bottomUpV(uvs[v]!);
@@ -145,14 +178,24 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
     }
     if (uv2s && surface.uv2s) uv2s.set(surface.uv2s, vertexBase * 2);
     if (normals) {
-      if (surface.normals) normals.set(surface.normals, vertexBase * 3);
+      if (surface.normals) normals.set(surface.drawnFrame?.normals ?? surface.normals, vertexBase * 3);
       else setDefaultPointNormals(normals, vertexBase, vertexCount);
     }
-    if (tangents && surface.tangents) tangents.set(surface.tangents, vertexBase * 4);
+    if (tangents && surface.tangents)
+      tangents.set(surface.drawnFrame?.tangents ?? surface.tangents, vertexBase * 4);
     if (skin && surface.bones) {
       skin.indices.set(surface.bones.indices, vertexBase * 4);
       skin.weights.set(surface.bones.weights, vertexBase * 4);
     }
+    const stageBones = surface.vertexStageBones ?? surface.bones;
+    if (vertexStageBones && stageBones) {
+      vertexStageBones.indices.set(stageBones.indices, vertexBase * 4);
+      vertexStageBones.weights.set(stageBones.weights, vertexBase * 4);
+    }
+    customs.forEach((values, custom) => {
+      const surfaceValues = surface.customs?.[custom];
+      if (values && surfaceValues) values.set(surfaceValues, vertexBase * 4);
+    });
     // Re-base each surface's indices into the merged vertex array. A triangle's winding reverses:
     // Godot fronts triangles clockwise and three.js counter-clockwise, so without the swap every
     // face is back-culled. A point or a segment has no winding.
@@ -185,20 +228,48 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
     geometry.setAttribute('skinIndex', new THREE.BufferAttribute(skin.indices, 4));
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(skin.weights, 4));
   }
+  if (vertexStageBones) {
+    geometry.setAttribute(
+      VERTEX_STAGE_BONES_ATTRIBUTE,
+      new THREE.BufferAttribute(vertexStageBones.indices, 4)
+    );
+    geometry.setAttribute(
+      VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
+      new THREE.BufferAttribute(vertexStageBones.weights, 4)
+    );
+  }
+  customs.forEach((values, custom) => {
+    if (values)
+      geometry.setAttribute(
+        customArrayAttribute(custom),
+        new THREE.BufferAttribute(values, CUSTOM_ARRAY_LANES)
+      );
+  });
   if (isListed) geometry.userData[DRAWN_PRIMITIVE] = primitive;
   if (isSkinned) geometry.userData[SURFACE_BONE_COUNTS] = surfaces.map((s) => boneCountOf(s.bones));
+  return withSurfaceStarts(geometry, vertexStarts);
+}
 
-  return geometry;
+/** Each custom array any surface has, zeros where a surface lacks it (`mesh_storage.cpp:120-131`). */
+function customArrays(
+  surfaces: readonly GodotSurface[],
+  totalVertices: number
+): (Float32Array | undefined)[] {
+  return Array.from({ length: ARRAY_CUSTOM_COUNT }, (_, custom) =>
+    surfaces.some((s) => s.customs?.[custom]) ? new Float32Array(totalVertices * 4) : undefined
+  );
 }
 
 function boneCountOf(bones: SurfaceBones | undefined): number {
   return bones?.indices.reduce((highest, bone) => Math.max(highest, bone + 1), 0) ?? 0;
 }
 
+/** Where Godot's corners sit in a triangle the loader swapped, and in one the vertex stage then turned. */
+const SWAPPED_CORNERS = [0, 2, 1] as const;
+const TURNED_CORNERS = [2, 1, 0] as const;
+
 /**
- * The vertices of every triangle of a triangle geometry in Godot's winding, three per triangle, as
- * indices into `position`. This undoes the swap `godotSurfacesGeometry` makes: the geometry stores
- * `(v0, v2, v1)`. A geometry with no index reads its vertices three at a time.
+ * Each triangle's vertices in Godot's winding, undoing the loader's swap and the vertex stage's turn.
  *
  * @canonical A geometry's triangles in Godot's winding
  */
@@ -206,11 +277,12 @@ export function godotTriangleVertices(geometry: THREE.BufferGeometry): Uint32Arr
   const index = geometry.getIndex()?.array;
   const vertexCount = index ? index.length : geometry.getAttribute('position').count;
   const vertices = new Uint32Array(vertexCount - (vertexCount % 3));
+  const corners = geometry.userData[FIRST_CORNER_LAST] === 3 ? TURNED_CORNERS : SWAPPED_CORNERS;
   for (let slot = 0; slot < vertices.length; slot += 3) {
-    const stored = (offset: number) => (index ? index[slot + offset]! : slot + offset);
-    vertices[slot] = stored(0);
-    vertices[slot + 1] = stored(2);
-    vertices[slot + 2] = stored(1);
+    for (let corner = 0; corner < 3; corner++) {
+      const stored = slot + corners[corner]!;
+      vertices[slot + corner] = index ? index[stored]! : stored;
+    }
   }
   return vertices;
 }
@@ -220,14 +292,7 @@ function indexArray(length: number, vertexCount: number): Uint16Array | Uint32Ar
   return vertexCount > 65535 ? new Uint32Array(length) : new Uint16Array(length);
 }
 
-/**
- * What Godot lights a surface with no ARRAY_NORMAL with, in node space. Measured with `pnpm ref:godot`
- * under ten light directions. Godot binds a default buffer for the missing normal
- * (`mesh_storage.cpp:61-70`) and decodes it in the shader (`scene_forward_clustered.glsl:742`).
- */
-const DEFAULT_NORMAL_Z = 1;
-
 /** Gives `count` vertices from `firstVertex` the normal Godot lights a surface with no ARRAY_NORMAL with. */
 function setDefaultPointNormals(normals: Float32Array, firstVertex: number, count: number): void {
-  for (let i = 0; i < count; i++) normals[(firstVertex + i) * 3 + 2] = DEFAULT_NORMAL_Z;
+  for (let i = 0; i < count; i++) normals[(firstVertex + i) * 3 + 2] = MESH_DEFAULT_NORMAL_Z;
 }

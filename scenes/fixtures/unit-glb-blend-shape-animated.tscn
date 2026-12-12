@@ -1,0 +1,18 @@
+[gd_scene load_steps=2 format=3]
+
+; One variable: the weight a `.glb`'s animation track gives its blend shape, which runs from -1 at 0 s to
+; 1 at 1 s. The goldens seek it to 0.25 s and 0.75 s: weights -0.5 and 0.5, which Godot draws within
+; 1/255 of the previewer when its AnimationPlayer plays them (ref:diff --mode in-game).
+; glb-blend-shape-weights draws the same quad at its import weight 0, so it never shows the track. The
+; unit tests in blendShapeWords.test.ts check the shapes and weights each draw binds.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-morph-quad-animated.glb" id="1_glb"]
+
+[node name="GlbBlendShapeAnimated" type="Node3D"]
+
+[node name="Quad" parent="." instance=ExtResource("1_glb")]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 3, 0)
+
+[editable path="Quad"]

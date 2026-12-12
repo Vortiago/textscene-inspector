@@ -3,7 +3,7 @@
  * the Control walk together: the modulate product and `z_final` of `_cull_canvas_item`
  * (`renderer_canvas_cull.cpp:430-434`, `:460-466`), for the items the canvas item pass reaches.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { ControlCanvasLayer } from './controls/native/ControlCanvasLayer';
@@ -11,6 +11,7 @@ import { createFakeResourceLoader } from '../resources/testing/createFakeResourc
 import { parseTscnContent } from '../scene/parseScene';
 import { DispatchedScene } from './testing/DispatchedScene';
 import { settleLoads } from './testing/settleLoads';
+import { onlySlot } from './canvasShader/slotProps.testkit';
 import {
   AnimatedValueProvider,
   animatedValueKey,
@@ -20,6 +21,10 @@ import {
 
 import './nodes/index';
 import './controls/index';
+
+vi.mock('./canvasShader/CanvasShaderSlot', async () =>
+  (await import('./canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 let registry: AnimatedValueRegistry;
 function RegistryProbe() {
@@ -73,6 +78,11 @@ function opacityOf(root: THREE.Object3D, name: string): number {
   return (meshOf(root, name).material as THREE.MeshBasicMaterial).opacity;
 }
 
+/** The alpha of the modulate the one drawn Polygon2D draws with. */
+function polygonAlpha(): number {
+  return onlySlot().finalModulate.a;
+}
+
 function blendingOf(root: THREE.Object3D, name: string): THREE.Blending {
   return (meshOf(root, name).material as THREE.Material).blending;
 }
@@ -90,7 +100,7 @@ const HALF_ALPHA = 'modulate = Color(1, 1, 1, 0.5)';
 
 describe('the modulate product a drawn item inherits', () => {
   it('reaches a Polygon2D below a Control below a modulated Node2D', async () => {
-    const root = await drawn(`[node name="Root" type="Node2D"]
+    await drawn(`[node name="Root" type="Node2D"]
 ${HALF_ALPHA}
 
 [node name="Panel" type="Control" parent="."]
@@ -99,11 +109,11 @@ ${HALF_ALPHA}
 [node name="Poly" type="Polygon2D" parent="Panel"]
 ${SQUARE}
 `);
-    expect(opacityOf(root, 'Poly')).toBeCloseTo(0.25, 6);
+    expect(polygonAlpha()).toBeCloseTo(0.25, 6);
   });
 
   it('reaches a Polygon2D below a Control whose modulate a track pushes', async () => {
-    const root = await drawn(`[node name="Root" type="Node2D"]
+    await drawn(`[node name="Root" type="Node2D"]
 
 [node name="Panel" type="Control" parent="."]
 
@@ -113,7 +123,7 @@ ${SQUARE}
     await ReactThreeTestRenderer.act(async () =>
       registry.set(animatedValueKey('Root/Panel', 'modulate'), [1, 1, 1, 0.5])
     );
-    expect(opacityOf(root, 'Poly')).toBeCloseTo(0.5, 6);
+    expect(polygonAlpha()).toBeCloseTo(0.5, 6);
   });
 
   it('reaches a ColorRect the Control walk draws below a modulated Node2D', async () => {
@@ -128,7 +138,7 @@ offset_bottom = 10.0
   });
 
   it('reaches a Polygon2D below a Control child of a y-sorted Node2D', async () => {
-    const root = await drawn(`[node name="Root" type="Node2D"]
+    await drawn(`[node name="Root" type="Node2D"]
 y_sort_enabled = true
 ${HALF_ALPHA}
 
@@ -138,11 +148,11 @@ ${HALF_ALPHA}
 [node name="Poly" type="Polygon2D" parent="Panel"]
 ${SQUARE}
 `);
-    expect(opacityOf(root, 'Poly')).toBeCloseTo(0.25, 6);
+    expect(polygonAlpha()).toBeCloseTo(0.25, 6);
   });
 
   it('reaches a Polygon2D below a Path2D', async () => {
-    const root = await drawn(`[node name="Root" type="Node2D"]
+    await drawn(`[node name="Root" type="Node2D"]
 
 [node name="Path" type="Path2D" parent="."]
 ${HALF_ALPHA}
@@ -150,11 +160,11 @@ ${HALF_ALPHA}
 [node name="Poly" type="Polygon2D" parent="Path"]
 ${SQUARE}
 `);
-    expect(opacityOf(root, 'Poly')).toBeCloseTo(0.5, 6);
+    expect(polygonAlpha()).toBeCloseTo(0.5, 6);
   });
 
   it('reaches a Polygon2D below a Camera2D', async () => {
-    const root = await drawn(`[node name="Root" type="Node2D"]
+    await drawn(`[node name="Root" type="Node2D"]
 
 [node name="Camera" type="Camera2D" parent="."]
 ${HALF_ALPHA}
@@ -162,7 +172,7 @@ ${HALF_ALPHA}
 [node name="Poly" type="Polygon2D" parent="Camera"]
 ${SQUARE}
 `);
-    expect(opacityOf(root, 'Poly')).toBeCloseTo(0.5, 6);
+    expect(polygonAlpha()).toBeCloseTo(0.5, 6);
   });
 });
 

@@ -24,6 +24,8 @@ const LAYER = new Set([
   'resources/authoredSpelling.ts',
   'resources/registerInstanceResource.ts',
   'resources/loadFailure/fileReads.ts',
+  // Ranks the scene's own table in file order, which no single read of the module gives.
+  'resources/materials/material/materialUseOrder.ts',
 ]);
 
 /**
@@ -43,7 +45,6 @@ const UNMOVED = new Map([
   ['nodes/animation/animationplayer/animationResolver.ts', { calls: 5, issue: 1682 }],
   ['nodes/animation/animationtree/treeResources.ts', { calls: 1, issue: 1682 }],
   ['nodes/shared/particles3d/ParticleMesh.tsx', { calls: 1, issue: 1685 }],
-  ['r3f/components/canvasItemMaterial.tsx', { calls: 2, issue: 1688 }],
   ['r3f/controls/native/buildSolveTree.ts', { calls: 6, issue: 1696 }],
   ['r3f/controls/native/themeItems.ts', { calls: 1, issue: 1696 }],
   ['r3f/controls/native/useIconTexture.ts', { calls: 1, issue: 1696 }],

@@ -38,6 +38,7 @@ import { HoverReleasesViewFocus, PreviewSelectionProvider } from './previewSelec
 import { ExpandedRowsProvider } from './expandedRows.js';
 import { useViewSettle } from './viewSettle.js';
 import { SceneOpening } from '../SceneOpening/SceneOpening.js';
+import { LoadingScreen } from '../LoadingScreen/LoadingScreen.js';
 import { PreviewViewProvider } from './previewView.js';
 import {
   PreviewViewStatusProvider,
@@ -187,6 +188,7 @@ export function TscnPreviewShell({
                             />
                           )}
                         </PreviewErrorBoundary>
+                        {hasScene && !viewportError && <HeardLoadingScreen heard={heard} scene={scene} />}
                       </main>
 
                       {dockCollapsed ? (
@@ -260,6 +262,11 @@ function useCanMountView(scene: Scene, isParsed: boolean): boolean {
   const [mountedScene, setMountedScene] = useState<Scene | null>(null);
   if (isParsed && mountedScene !== scene) setMountedScene(scene);
   return isParsed || mountedScene === scene;
+}
+
+/** Its own component, so a heard report renders the screen alone. */
+function HeardLoadingScreen({ heard, scene }: { heard: HeardStatusStore; scene: Scene }) {
+  return <LoadingScreen status={useHeardSelection(heard, (status) => status)} scene={scene} />;
 }
 
 /** Its own component, so a change of the heard counts renders the chips alone. */

@@ -119,6 +119,9 @@ export const LIGHTING_2D_SCENES = [
   // A DirectionalLight2D at height 0.5. Godot 4.6.3 `--mode 2d`: Plain rgb(255) at (200,324), Flat
   // rgb(193) at (576,324), Dome rgb(200), rgb(219) and rgb(200) at x=840, 952 and 1064.
   { name: 'directionallight2d-normal-map', file: 'unit-directionallight2d-normal-map.tscn' },
+  // The one variable: sixteen lights meet the floor, so its list drops the last, Green.
+  // Godot 4.6.3 `--mode 2d`: max 1/255 and no pixel over 2/255 apart.
+  { name: 'pointlight2d-pan-light-edge', file: 'unit-pointlight2d-pan-light-edge.tscn' },
   // The eight-light cap leaves its canvas's loop only, so a CanvasLayer's sun is the ninth.
   // Godot 4.6.3 `--mode 2d`: rgb(178,168,221) everywhere, 64 more blue than the eight alone.
   {
@@ -160,4 +163,23 @@ export const LIGHTING_2D_SCENES = [
   // A GradientTexture2D with no gradient holds no image, so the light draws Godot's 4 by 4 placeholder.
   // Godot 4.6.3 `--mode 2d`: the 8 magenta texels at (548..551, 298..301) read rgb(152,25,152).
   { name: 'pointlight2d-gradient-no-gradient', file: 'unit-pointlight2d-gradient-no-gradient.tscn', mode: '2d' },
+  // The one variable: a light that is hidden, or under a hidden node, lights nothing (light_2d.cpp:59).
+  { name: 'pointlight2d-hidden', file: 'unit-pointlight2d-hidden.tscn' },
+  // The one variable: a light past the project rect, inside the editor's view, takes an item's cap slot.
+  // Godot 4.6.3: none over 1/255.
+  { name: 'pointlight2d-stage-margin-cap', file: 'unit-pointlight2d-stage-margin-cap.tscn' },
+  // The one variable: an occluder past the project rect, inside the editor's view, shadows into it.
+  // Godot 4.6.3: none over 1/255.
+  { name: 'directionallight2d-stage-margin-shadow', file: 'unit-directionallight2d-stage-margin-shadow.tscn' },
+  // The one variable: neighbouring sprites of other light lists draw apart, each list from its Params.
+  // Godot 4.6.3: every sprite pixel matches, the clear colour differs by 1/255.
+  {
+    name: 'pointlight2d-light-list-neighbours',
+    file: 'unit-pointlight2d-light-list-neighbours.tscn',
+  },
+  // The lit template: a render lists at most 256 lights, counted over the lights on screen.
+  {
+    name: 'pointlight2d-render-light-budget',
+    file: 'unit-pointlight2d-render-light-budget.tscn',
+  },
 ];

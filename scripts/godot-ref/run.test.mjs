@@ -8,8 +8,10 @@ import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { degToRad } from '../../packages/textscene-core/src/godot/math/math.ts';
+import { DEFAULT_PREVIEW_SEED } from '../../packages/textscene-core/src/nodes/shared/cpuparticles/process.ts';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { LAVAPIPE_LOADER_ENV } from './lavapipe.mjs';
+import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import {
   CANVAS_2D_CAPTURE,
   CANVAS_CAPTURE,
@@ -19,6 +21,7 @@ import {
 import {
   bootstrapScript,
   DEFAULT_RENDERING_METHOD,
+  defaultOutPath,
   EDITOR_CAMERA_DIRECTION,
   EDITOR_CAMERA_DISTANCE,
   EDITOR_FOV,
@@ -29,8 +32,17 @@ import {
   FOG_JITTER_CYCLE_FRAMES,
   FRAME_MARGIN,
   godotSpawnPlan,
+  gpuTimeSizeMessage,
+  canvas2DSizeFor,
+  projectViewportSizeFromIni,
+  frameSizeOf,
+  gpuTimeFramesAt,
+  rootWindowTimedSizeMessage,
+  timedSize,
   importAssets,
+  missingGpuTimeMessage,
   PARTICLES_PROCESS_DEFAULT,
+  PARTICLES_SETTLE,
   parseArgs,
   REFERENCE_FIXED_FPS,
   RENDER_QUIET_FRAMES,
@@ -117,12 +129,12 @@ describe('editor-camera constants mirror the previewer', () => {
    * frame, so a one-sided edit moves the content and the two images cannot be compared.
    */
   it('matches the default project viewport and the previewer’s fit preference', async () => {
-    const { DEFAULT_VIEWPORT_WIDTH, DEFAULT_VIEWPORT_HEIGHT } =
-      await import('../../packages/textscene-core/src/parser/projectSettingsParser.ts');
+    const { PROJECT_DEFAULT_VIEWPORT_WIDTH, PROJECT_DEFAULT_VIEWPORT_HEIGHT } =
+      await import('../../packages/textscene-core/src/godot/project/project.ts');
     const { FIT_ON_OPEN_2D_STORAGE_KEY: previewerKey } =
       await import('../../packages/textscene-previewer/src/ViewportMode/ViewportModeContext.tsx');
-    expect(CANVAS_2D_CAPTURE.width).toBe(DEFAULT_VIEWPORT_WIDTH);
-    expect(CANVAS_2D_CAPTURE.height).toBe(DEFAULT_VIEWPORT_HEIGHT);
+    expect(CANVAS_2D_CAPTURE.width).toBe(PROJECT_DEFAULT_VIEWPORT_WIDTH);
+    expect(CANVAS_2D_CAPTURE.height).toBe(PROJECT_DEFAULT_VIEWPORT_HEIGHT);
     expect(FIT_ON_OPEN_2D_STORAGE_KEY).toBe(previewerKey);
   });
 
@@ -293,8 +305,7 @@ describe('parseArgs', () => {
     // A bare `ref:godot` and a bare `ref:ours` put a probe at (x, y) on the same surface point
     // only with the same pixels and the same aspect ratio.
     const args = parseArgs(['a.tscn']);
-    expect(args.width).toBe(CANVAS_CAPTURE.width);
-    expect(args.height).toBe(CANVAS_CAPTURE.height);
+    expect(frameSizeOf(args)).toEqual({ width: CANVAS_CAPTURE.width, height: CANVAS_CAPTURE.height });
     expect(args.previews).toBe(true);
   });
 
@@ -843,6 +854,14 @@ describe('an expired engine pass is reaped as a process group', () => {
     expect(s).toBeLessThan(plan.argv.indexOf('godot'));
   });
 
+  it('starts the search for a free display at the first server asked for', () => {
+    const plan = godotSpawnPlan(['--path', '/tmp/work'], { display: true, firstServer: 108 });
+    const n = plan.argv.indexOf('-n');
+    expect(plan.argv[n + 1]).toBe('108');
+    expect(n).toBeGreaterThan(plan.argv.indexOf('-a'));
+    expect(n).toBeLessThan(plan.argv.indexOf('godot'));
+  });
+
   it('still runs the headless import arm, which has no wrapper to orphan', () => {
     const plan = godotSpawnPlan(['--headless', '--import'], { display: false });
     expect(plan.command).toBe('timeout');
@@ -975,7 +994,7 @@ describe('the render wait fits inside the render pass', () => {
     expect(quitAfter).toBeGreaterThan(NEVER_SETTLES_CAPTURE_FRAME);
   });
 
-  it('cycles over the jitters the previewer averages', async () => {
+  it('cycles over the jitters the previewer weighs', async () => {
     const { VOLUMETRIC_FOG_TEMPORAL_JITTERS } =
       await import('../../packages/textscene-core/src/godot/rendering/environment/volumetricFog.ts');
 
@@ -1014,6 +1033,28 @@ describe('the render wait fits inside the render pass', () => {
     expect(history).toContain('_environment_in_effect(source)');
     expect(history).toContain('environment.ssil_enabled');
     expect(history).toContain('_has_fog_history(source)');
+  });
+
+  it('captures a still fog view on the frame that samples the last jitter', () => {
+    const script = bootstrap();
+    const converge = script.split('func _converge')[1].split('\nfunc ')[0];
+    const lastJitter = script.split('func _await_last_fog_jitter')[1].split('\nfunc ')[0];
+
+    expect(converge).toMatch(
+      /if await _await_rendered\(source\):\n\t\tawait _await_last_fog_jitter\(source\)/
+    );
+    expect(lastJitter).toContain('if not _has_fog_history(source):\n\t\treturn');
+    expect(lastJitter).toContain(
+      '(Engine.get_frames_drawn() + FOG_FRAME_NUMBER_LEAD) % FOG_JITTER_CYCLE_FRAMES != FOG_JITTER_CYCLE_FRAMES - 1'
+    );
+  });
+
+  it('keeps a scene that never settles on the harness frame, with no wait for the last jitter', () => {
+    const wait = bootstrap().split('func _await_rendered')[1].split('\nfunc ')[0];
+
+    expect(wait).toMatch(/^\(source: Viewport\) -> bool:/);
+    expect(wait).toMatch(/RENDER_QUIET_MSEC:\n\t\t\treturn true/);
+    expect(wait).toMatch(/captured as it stands"\)\n\treturn false/);
   });
 
   it('holds the quiet window only while every global transform holds still', () => {
@@ -1184,17 +1225,280 @@ describe('--particles advances the emitters by a named number of seconds', () =>
     const at2d = lines.indexOf('\tvp.add_child(target)');
     expect(at2d).toBeGreaterThan(-1);
     expect(lines[at2d + 1]).toBe('\t_advance_particles(target)');
-    expect(lines.some((l) => l.includes('request_particles_process(PARTICLES_PROCESS)'))).toBe(true);
+    expect(lines).toContain(
+      '\temitter.request_particles_process(_settle_seconds(emitter) if PARTICLES_SETTLE else PARTICLES_PROCESS)'
+    );
   });
 
-  it('advances the CPU emitters and GPUParticles3D, whose pose the previewer draws', () => {
+  it('advances every emitter whose pose the previewer draws, by the API all four share', () => {
+    expect(bootstrap({ particles: 0.5 })).toContain('\tif node.has_method("request_particles_process"):');
+  });
+
+  it('steps every 2D frame at a zero delta from before any render arm awaits one', () => {
     const body = bootstrap({ particles: 0.5 });
-    expect(body).toContain('node is CPUParticles2D');
-    expect(body).toContain('node is CPUParticles3D');
-    expect(body).toContain('node is GPUParticles3D');
+    const hold = body.indexOf(
+      '\tif kind == "2d" and (PARTICLES_PROCESS > 0.0 or PARTICLES_SETTLE):\n\t\tEngine.time_scale = 0.0'
+    );
+    expect(hold).toBeGreaterThan(-1);
+    expect(hold).toBeLessThan(body.indexOf('\tmatch kind:'));
+  });
+});
+
+describe("--particles settle draws each emitter at the previewer's instant", () => {
+  it('reads the word as the settle mode', () => {
+    expect(parseArgs(['scene.tscn', '--particles', 'settle']).particles).toBe(PARTICLES_SETTLE);
   });
 
-  it('leaves GPUParticles2D alone until the previewer draws it', () => {
-    expect(bootstrap({ particles: 0.5 })).not.toContain('GPUParticles2D)');
+  it('asks for no fixed seconds, only the settle', () => {
+    const lines = bootstrap({ particles: PARTICLES_SETTLE }).split('\n');
+    expect(lines).toContain('const PARTICLES_PROCESS := 0');
+    expect(lines).toContain('const PARTICLES_SETTLE := true');
+  });
+
+  it('leaves the settle off for a number of seconds', () => {
+    expect(bootstrap({ particles: 0.5 })).toContain('const PARTICLES_SETTLE := false');
+  });
+
+  it("spends settleSeconds()' window: the authored preprocess, else a lifetime, half for one_shot", () => {
+    const body = bootstrap({ particles: PARTICLES_SETTLE });
+    expect(body).toContain('\tif emitter.preprocess > 0.0:\n\t\treturn 0.0');
+    expect(body).toContain('return emitter.lifetime * (0.5 if emitter.one_shot else 1.0)');
+  });
+
+  it('gives an unseeded emitter the preview seed', () => {
+    expect(bootstrap({ particles: PARTICLES_SETTLE })).toContain(
+      `\t\temitter.seed = ${DEFAULT_PREVIEW_SEED}`
+    );
+  });
+});
+
+describe('--gpu-time measures Godot on the host GPU', () => {
+  it('records the default frames when no count follows the flag', () => {
+    expect(parseArgs(['a.tscn', '--gpu-time']).gpuTimeFrames).toBe(GPU_TIME_DEFAULT_FRAMES);
+    expect(parseArgs(['a.tscn', '--gpu-time', '--no-previews']).gpuTimeFrames).toBe(GPU_TIME_DEFAULT_FRAMES);
+  });
+
+  it('records the count that follows the flag', () => {
+    expect(parseArgs(['a.tscn', '--gpu-time', '120']).gpuTimeFrames).toBe(120);
+    expect(parseArgs(['--gpu-time', '120', 'a.tscn']).scene).toBe('a.tscn');
+  });
+
+  it('records nothing without the flag', () => {
+    expect(parseArgs(['a.tscn']).gpuTimeFrames).toBe(0);
+  });
+
+  it('refuses a count that is not a whole number (error case)', () => {
+    expect(() => parseArgs(['a.tscn', '--gpu-time', '1.5'])).toThrow(
+      '--gpu-time needs a whole number, got "1.5"'
+    );
+  });
+
+  it('refuses the in-game mode, which it never times (error case)', () => {
+    expect(() => parseArgs(['a.tscn', '--mode', 'in-game', '--gpu-time'])).toThrow('cannot take --gpu-time');
+  });
+
+  it('times either 2D arm', () => {
+    expect(parseArgs(['a.tscn', '--mode', '2d', '--gpu-time']).gpuTimeFrames).toBe(GPU_TIME_DEFAULT_FRAMES);
+    expect(parseArgs(['a.tscn', '--mode', '2d-root', '--gpu-time']).gpuTimeFrames).toBe(
+      GPU_TIME_DEFAULT_FRAMES
+    );
+  });
+
+  it('refuses a probe, which would read the host-GPU picture as a reference (error case)', () => {
+    expect(() => parseArgs(['a.tscn', '--gpu-time', '--probe', '1,2'])).toThrow(
+      '--gpu-time cannot take --probe'
+    );
+  });
+
+  it('names a render that quit before the recording ended, and the hidden window that causes it', () => {
+    expect(missingGpuTimeMessage('3d')).toMatch(/Godot quit before it ended\. A window that is hidden/);
+    expect(missingGpuTimeMessage('2d')).toMatch(/Godot quit before it ended\. A window that is hidden/);
+  });
+
+  it('accepts a recording at the asked size', () => {
+    expect(gpuTimeSizeMessage([1073, 1830], { width: 1073, height: 1830 })).toBeNull();
+  });
+
+  it("draws a reference 2D arm at the project's viewport size", () => {
+    const ini = '[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=480';
+    expect(projectViewportSizeFromIni(ini)).toEqual({ width: 640, height: 480 });
+  });
+
+  const DEFAULT_LAYOUT = { width: 1152, height: 648 };
+  const NOT_ASKED = { width: null, height: null };
+  const untimed = (layout) => ({ onHostGpu: false, askedSize: NOT_ASKED, layout });
+  const timed = (width, height) => ({
+    onHostGpu: true,
+    askedSize: { width, height },
+    layout: DEFAULT_LAYOUT,
+  });
+
+  describe('the rect a 2D picture draws', () => {
+    it("is the previewer's 2D stage, the editor's visible view that lights cull against", () => {
+      expect(canvas2DSizeFor(untimed(DEFAULT_LAYOUT))).toEqual({ width: 1275, height: 856 });
+    });
+
+    it('grows with a project rect larger than the default stage (edge case)', () => {
+      const layout = { width: 1920, height: 1080 };
+      expect(canvas2DSizeFor(untimed(layout))).toEqual(layout);
+    });
+
+    it("is the project rect on the root window's own arm", () => {
+      expect(canvas2DSizeFor({ ...untimed(DEFAULT_LAYOUT), rootWindow: true })).toEqual(DEFAULT_LAYOUT);
+    });
+  });
+
+  it('saves a 2D picture cut to the project rect at the origin, where the stage draws it', () => {
+    const script = bootstrap({
+      canvas2DSize: { width: 1275, height: 856 },
+      layout2DSize: { width: 1152, height: 648 },
+    });
+    expect(script).toMatch(/_save_project_rect\(vp\)/);
+    expect(script).toContain(
+      'get_region(Rect2i(Vector2i.ZERO, LAYOUT_2D_SIZE.min(CANVAS_2D_SIZE))).save_png(OUT)'
+    );
+  });
+
+  describe('the rect a timed 2D arm draws', () => {
+    it("is the previewer's 2D canvas for a timed render, so both times cover the same pixels", () => {
+      expect(canvas2DSizeFor(timed(null, null))).toEqual({
+        width: 1275,
+        height: 856,
+      });
+    });
+
+    it('is the asked size for a timed render given --width and --height', () => {
+      expect(canvas2DSizeFor(timed(1719, 1263))).toEqual({
+        width: 1719,
+        height: 1263,
+      });
+    });
+
+    it('takes each asked axis alone, the other from the 2D canvas (edge case)', () => {
+      expect(canvas2DSizeFor(timed(1719, null))).toEqual({
+        width: 1719,
+        height: 856,
+      });
+    });
+
+    it('keeps an asked size that equals the 3D default (edge case)', () => {
+      expect(canvas2DSizeFor(timed(955, 756))).toEqual({
+        width: 955,
+        height: 756,
+      });
+    });
+  });
+
+  it('lays a timed 2D scene out against the project viewport, inside the bigger timed rect', () => {
+    const script = bootstrap({
+      canvas2DSize: { width: 1275, height: 856 },
+      layout2DSize: { width: 1152, height: 648 },
+    });
+    expect(script).toContain('const LAYOUT_2D_SIZE := Vector2i(1152, 648)');
+    expect(script).toMatch(/if LAYOUT_2D_SIZE != CANVAS_2D_SIZE:\n\t\tvp\.size_2d_override = LAYOUT_2D_SIZE/);
+  });
+
+  it('refuses to time the root-window arm at a size other than the project viewport (error case)', () => {
+    expect(rootWindowTimedSizeMessage({ width: 1275, height: 856 }, { width: 1152, height: 648 })).toBe(
+      '--gpu-time cannot time --mode 2d-root at 1275 x 856: the root window lays the scene out against ' +
+        'its own size, not the project viewport of 1152 x 648. Pass --width 1152 --height 648, or time --mode 2d.'
+    );
+  });
+
+  it('times the root-window arm at the project viewport size', () => {
+    expect(rootWindowTimedSizeMessage({ width: 1152, height: 648 }, { width: 1152, height: 648 })).toBeNull();
+  });
+
+  it('reads the frame count after --gpu-time, and moves past it', () => {
+    expect(gpuTimeFramesAt(['--gpu-time', '60'], 0)).toEqual({ frames: 60, index: 1 });
+  });
+
+  it('takes the default frame count when the next argument is no number (edge case)', () => {
+    expect(gpuTimeFramesAt(['--gpu-time', '--2d'], 0)).toEqual({ frames: GPU_TIME_DEFAULT_FRAMES, index: 0 });
+  });
+
+  it('refuses a frame count of zero (error case)', () => {
+    expect(() => gpuTimeFramesAt(['--gpu-time', '0'], 0)).toThrow(/--gpu-time/);
+  });
+
+  it('checks a 3D recording against the asked window, whatever the 2D canvas is (edge case)', () => {
+    const sizes = { width: 640, height: 480, canvas2DSize: { width: 1275, height: 856 } };
+    expect(timedSize('3d', sizes)).toEqual({ width: 640, height: 480 });
+  });
+
+  it('checks a 2D recording against the rect the 2D arm drew', () => {
+    const sizes = { width: 955, height: 756, canvas2DSize: { width: 1275, height: 856 } };
+    expect(gpuTimeSizeMessage([1275, 856], timedSize('2d', sizes))).toBeNull();
+    expect(gpuTimeSizeMessage([955, 756], timedSize('3d', sizes))).toBeNull();
+  });
+
+  it('refuses a recording the screen resized (error case)', () => {
+    expect(gpuTimeSizeMessage([1073, 1050], { width: 1073, height: 1830 })).toBe(
+      '--gpu-time asked for 1073 x 1830, but Godot drew 1073 x 1050. The window may not fit the screen.'
+    );
+  });
+
+  it('keeps the render pass running through the warm-up and the recorded frames', () => {
+    const argv = renderArgv('/tmp/work', { gpuTimeFrames: 300 });
+    const quitAfter = Number(argv[argv.indexOf('--quit-after') + 1]);
+    expect(quitAfter).toBeGreaterThan(NEVER_SETTLES_CAPTURE_FRAME + GPU_TIME_WARMUP_FRAMES + 300);
+    expect(argv).toContain('--gpu-profile');
+    expect(argv).toContain('--disable-vsync');
+  });
+
+  it('adds no timing flag to a plain reference', () => {
+    expect(renderArgv('/tmp/work')).not.toContain('--gpu-profile');
+  });
+
+  it('leaves the Vulkan loader to pick the host GPU', () => {
+    const plan = godotSpawnPlan([], { display: true, onHostGpu: true, hasDisplay: true });
+    expect(plan.env.VK_LOADER_DRIVERS_SELECT).toBe(process.env.VK_LOADER_DRIVERS_SELECT);
+  });
+
+  it('opens the window on the host screen when there is one', () => {
+    const plan = godotSpawnPlan(['--path', '/tmp/work'], {
+      display: true,
+      onHostGpu: true,
+      hasDisplay: true,
+    });
+    expect(plan.argv).not.toContain('xvfb-run');
+  });
+
+  it('falls back to a virtual X server on a host with no screen', () => {
+    const plan = godotSpawnPlan(['--path', '/tmp/work'], {
+      display: true,
+      onHostGpu: true,
+      hasDisplay: false,
+    });
+    expect(plan.argv).toContain('xvfb-run');
+  });
+
+  it('records after the 3D capture, with the picture settled', () => {
+    const script = bootstrap({ gpuTimeFrames: 300, gpuTimeOut: '/tmp/gpu.json' });
+    expect(script).toContain('const GPU_TIME_FRAMES := 300');
+    expect(script).toMatch(/_save_capture\(get_viewport\(\)\)\n\tawait _record_gpu_time\(get_viewport\(\)\)/);
+  });
+
+  it('records after each 2D capture, from the viewport it captured', () => {
+    const script = bootstrap({ gpuTimeFrames: 300, gpuTimeOut: '/tmp/gpu.json' });
+    expect(script).toMatch(/_save_project_rect\(vp\)\n\tawait _record_gpu_time\(vp\)/);
+    expect(script).toMatch(
+      /_save_capture\(get_tree\(\)\.root\)\n\tawait _record_gpu_time\(get_tree\(\)\.root\)/
+    );
+  });
+
+  it('keeps the host-GPU picture of a timed run off the lavapipe reference path', () => {
+    expect(defaultOutPath({ scene: 'a/b.tscn', gpuTimeFrames: 300 })).toMatch(/output\/b\.host-gpu\.png$/);
+    expect(defaultOutPath({ scene: 'a/b.tscn', gpuTimeFrames: 0 })).toMatch(/output\/b\.png$/);
+  });
+
+  it('adds no recording to an untimed render (edge case)', () => {
+    expect(bootstrap({ gpuTimeFrames: 0, gpuTimeOut: '' })).not.toContain('_record_gpu_time');
+  });
+
+  it('refuses an OpenGL driver, which has no RenderingDevice to time (error case)', () => {
+    expect(() => parseArgs(['a.tscn', '--gpu-time', '--rendering-driver', 'opengl3'])).toThrow(
+      '--gpu-time cannot take --rendering-driver opengl3'
+    );
   });
 });

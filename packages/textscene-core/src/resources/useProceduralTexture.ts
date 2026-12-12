@@ -1,14 +1,8 @@
-/**
- * The React side of `proceduralTextureCache`: a mounted component borrows a shared procedural
- * texture by pinning it. Resolving and pinning are one operation, since an overflowing cache
- * disposes an unpinned entry and the consumer, whose memo deps never changed, samples a dead texture.
- * A texture that builds as a worker job is started here, and its slot keeps the texture it
- * had until the new one lands, as Godot keeps the old image while `noise_thread` runs.
- */
-
 import { useEffect, useRef, useState } from 'react';
 import type * as THREE from 'three';
 import { inThreadJobRunner } from '../workers/WorkerJobRunner.js';
+import { loadWorkerJobs } from '../workers/loadWorkerJobs.js';
+import { moduleOf, useLazyModuleState } from './useLazyModule.js';
 import { usePendingWhile } from './usePendingWhile.js';
 import { useResourceLoader } from './ResourceLoaderContext.js';
 import { withKey } from '@textscene/utils/keySet';
@@ -53,10 +47,21 @@ export function useProceduralTexture(lookup: ProceduralTextureLookup | null): Pr
   if (buildError) throw buildError.error;
 
   const hasFailed = lookup !== null && failedKeys.has(lookup.key);
-  const build = lookup?.status === 'pending' && !hasFailed && !landedTexture ? lookup : null;
+  const unbuilt = lookup?.status === 'pending' && !hasFailed && !landedTexture ? lookup : null;
 
   /** Written after each commit: the texture the slot showed, kept while a new build runs. */
   const lastShown = useRef<Shown | null>(null);
+  const buildNow = unbuilt && lastShown.current === null ? unbuilt.buildNow : null;
+  const jobsState = useLazyModuleState(loadWorkerJobs, buildNow !== null);
+  const jobs = moduleOf(jobsState);
+  if (unbuilt && buildNow && jobs) {
+    // A state update in render: React renders again before it commits, so the first commit shows it.
+    const texture = buildNow(jobs);
+    if (texture) setLanded({ lookup: unbuilt, texture });
+    else setFailedKeys((keys) => withKey(keys, unbuilt.key));
+  }
+  // The worker takes a build the calling thread does not: a rebuild, a large one, or one with no job table.
+  const build = unbuilt && (buildNow === null || jobsState === 'failed') ? unbuilt : null;
   const shown = shownTexture(lookup, hasFailed, landedTexture, lastShown.current);
   useEffect(() => {
     lastShown.current = shown;
@@ -86,7 +91,7 @@ export function useProceduralTexture(lookup: ProceduralTextureLookup | null): Pr
 
   usePendingWhile(build !== null);
   // Ends in the commit that shows the texture, where its upload begins, so the count never reads zero.
-  usePendingWhile(build !== null, 'textures');
+  usePendingWhile(build !== null || jobsState === 'loading', 'textures');
   useProceduralTexturePins([...(shown ? [shown.key] : []), ...(build ? [build.key] : [])]);
 
   return { texture: shown?.texture ?? null, claimed: lookup !== null, building: build !== null };

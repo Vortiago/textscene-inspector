@@ -9,9 +9,7 @@ import { intOr } from '../../../parser/valueParsers';
 import { warn } from '@textscene/utils/logger';
 import { parsePackedFloat32Array } from '../packedArray';
 import type { HeightMapShape3DProperties } from './types';
-
-/** `height_map_shape_3d.h:41-42`: the grid the constructor builds. */
-const DEFAULT_SIZE = 2;
+import { HEIGHT_MAP_SHAPE_3D_DEFAULT_SIZE } from '../../../godot/scene/heightMapShape3d.js';
 
 /** Resizes to the new sample count, keeping the heights in place and zero-filling the rest (`:155-201`). */
 function resized(grid: HeightMapShape3DProperties, width: number, depth: number): HeightMapShape3DProperties {
@@ -51,9 +49,9 @@ function withHeights(grid: HeightMapShape3DProperties, text: string): HeightMapS
 
 export function decodeHeightMapShape3D(properties: Record<string, string>): HeightMapShape3DProperties {
   let grid: HeightMapShape3DProperties = {
-    width: DEFAULT_SIZE,
-    depth: DEFAULT_SIZE,
-    heights: new Float32Array(DEFAULT_SIZE * DEFAULT_SIZE),
+    width: HEIGHT_MAP_SHAPE_3D_DEFAULT_SIZE,
+    depth: HEIGHT_MAP_SHAPE_3D_DEFAULT_SIZE,
+    heights: new Float32Array(HEIGHT_MAP_SHAPE_3D_DEFAULT_SIZE * HEIGHT_MAP_SHAPE_3D_DEFAULT_SIZE),
   };
   for (const [name, text] of Object.entries(properties)) {
     if (name === 'map_width') grid = withWidth(grid, text);

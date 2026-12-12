@@ -14,6 +14,17 @@ const _helperBox = /*@__PURE__*/ new THREE.Box3();
  * `useSceneHelper` lifecycle work unchanged.
  */
 export class WorldBoxHelper extends THREE.BoxHelper {
+  /** `material` is the caller's and outlives the box, so each new box reuses its compiled program. */
+  constructor(object: THREE.Object3D, material: THREE.LineBasicMaterial) {
+    super(object);
+    (this.material as THREE.Material).dispose();
+    this.material = material;
+  }
+
+  override dispose(): void {
+    this.geometry.dispose();
+  }
+
   override update(): void {
     if (this.object === undefined) return;
     computeWorldBoundingBox(this.object, _helperBox);

@@ -10,39 +10,32 @@
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
-import {
-  fitSceneDirectionalShadows,
-  releaseSceneLights,
-} from './directionalShadow/fitSceneDirectionalShadows.js';
-import { sceneLights } from './directionalShadow/lightLists.js';
-import { fitScenePositionalShadows } from './positionalShadow/fitScenePositionalShadows.js';
-import { ViewportShadowAtlas } from './positionalShadow/viewportShadowAtlas.js';
+import { releaseSceneLights } from '../shaders/shadows/directional/fitSceneDirectionalShadows.js';
+import { fitGodotShadows } from '../shaders/shadows/fitGodotShadows.js';
+import { sceneLights } from '../shaders/shadows/directional/lightLists.js';
+import { ViewportShadowAtlas } from '../shaders/shadows/positional/viewportShadowAtlas.js';
 import type { PositionalShadowAtlasSettings } from '../godot/rendering/lights/positionalShadowAtlas.js';
 import { renderUnderWay } from './viewportRender/worldRender.js';
-import { observeSceneCamera } from './sceneRenderCamera.js';
+import { observeSceneCamera, observeSceneRenderEnd } from './sceneRenderCamera.js';
 import { useByValue } from './hooks/useByValue.js';
 import { sameData } from '../utils/sameData.js';
 import { useRootViewportDescription } from './viewportRender/useRootViewportDescription.js';
-import { writeAreaLightUniforms } from './areaLight/areaLightFalloff.js';
-import { updateAreaLightAtlas } from './areaLight/areaLightAtlas.js';
-import { areAtlasesUpdatedPerFrame } from './textureAtlas/updateTextureAtlases.js';
-import { writeLightSpecularUniforms } from './lightSpecular/lightSpecular.js';
-import { writeLightBakeModeUniforms } from './lightBakeMode/lightBakeMode.js';
-import { writeLightSizeUniforms } from './lightSize/lightSize.js';
-import { slottedLights } from './lightSlots.js';
-import { defineSoftShadowSearch, releaseSoftShadowSearch } from './shadowFilter/softShadowSearch.js';
-import { searchesPositionalBlockers } from './positionalShadow/softShadowRadius.js';
+import { areAtlasesUpdatedPerFrame, updateTextureAtlases } from './textureAtlas/updateTextureAtlases.js';
+import { drawsDirectionalSoftShadows, setSunSoftShadowAngles } from './directionalShadow/sunSoftShadow.js';
 import {
-  drawsDirectionalSoftShadows,
-  searchesDirectionalBlockers,
-  setSunSoftShadowAngles,
-} from './directionalShadow/sunSoftShadow.js';
+  beginSunRender,
+  endSunRender,
+  publishSceneSuns,
+  releaseSceneSuns,
+} from './surfaceLight/surfaceLight.js';
+import {
+  publishScenePositionalLights,
+  releaseScenePositionalLights,
+} from './surfaceLight/positionalSurfaceLights.js';
 
 /**
- * One render's light pass, the directional fit first. It changes no omni, spot or area light, so
- * those read the first walk, and it swaps each declared directional light for a sun, so the writers
- * after it read a second walk. The area atlas is current before the area lights write their rects:
- * the frame loop rebuilt it, or this pass does.
+ * One render's light pass: the sun swap in the directional fit makes the writers after it walk again.
+ * @perFrame
  */
 function prepareSceneLights(
   scene: THREE.Scene,
@@ -52,21 +45,14 @@ function prepareSceneLights(
   maxTextureSize: number
 ): void {
   const lights = sceneLights(scene);
-  fitSceneDirectionalShadows(scene, camera, lights);
-  fitScenePositionalShadows(lights, camera, positionalAtlas, tickMsec);
-  if (!areAtlasesUpdatedPerFrame()) updateAreaLightAtlas(maxTextureSize);
-  writeAreaLightUniforms(lights, camera);
+  fitGodotShadows(scene, camera, positionalAtlas, tickMsec, lights);
+  // The atlases hold the projector rects the translated surfaces read.
+  if (!areAtlasesUpdatedPerFrame()) updateTextureAtlases(maxTextureSize);
   const shadedLights = sceneLights(scene);
   const drawsSoftShadows = drawsDirectionalSoftShadows(shadedLights, camera);
   setSunSoftShadowAngles(shadedLights, drawsSoftShadows);
-  const slotted = slottedLights(shadedLights, camera);
-  writeLightSpecularUniforms(slotted);
-  writeLightBakeModeUniforms(slotted);
-  writeLightSizeUniforms(slotted, drawsSoftShadows);
-  defineSoftShadowSearch(scene, {
-    positional: searchesPositionalBlockers(lights),
-    directional: searchesDirectionalBlockers(lights),
-  });
+  publishSceneSuns(scene, shadedLights);
+  publishScenePositionalLights(scene, shadedLights);
 }
 
 /** The light pass before each render of `scene`, in `atlas` outside a viewport pass. Null runs nothing. */
@@ -76,19 +62,24 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
   useEffect(() => {
     if (!scene) return undefined;
     const ownAtlas = new ViewportShadowAtlas(settings);
-    const stopObserving = observeSceneCamera(scene, (camera) =>
+    const stopObserving = observeSceneCamera(scene, (camera) => {
       prepareSceneLights(
         scene,
         camera,
         renderUnderWay()?.shadowAtlas ?? ownAtlas,
         performance.now(),
         getState().gl.capabilities.maxTextureSize
-      )
-    );
+      );
+      beginSunRender(scene);
+    });
+    const stopFinishing = observeSceneRenderEnd(scene, () => endSunRender(scene));
     return () => {
       stopObserving();
+      stopFinishing();
+      endSunRender(scene);
       releaseSceneLights(scene);
-      releaseSoftShadowSearch(scene);
+      releaseSceneSuns(scene);
+      releaseScenePositionalLights(scene);
       ownAtlas.dispose();
     };
   }, [scene, settings, getState]);

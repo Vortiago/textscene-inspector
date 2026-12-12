@@ -8,4 +8,5 @@ import type { GlbLoadOptions } from '../glbProcessing';
 export const NO_SIDECAR: GlbLoadOptions = {
   naming: { ...importGltfNaming(null), fileName: '' },
   imageImport: async () => null,
+  ensuresTangents: true,
 };

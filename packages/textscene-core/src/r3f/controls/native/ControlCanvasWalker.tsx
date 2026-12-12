@@ -8,7 +8,8 @@ import { useId, useLayoutEffect, useMemo } from 'react';
 import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import { controlProps, type SolveNode } from './solveTree';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
-import { threeMatrixFromTransform2D } from '../../node2dTransform';
+import { node2dGroupProps, threeMatrixFromTransform2D } from '../../node2dTransform';
+import { Node2DGroup } from '../../node2dGroup';
 import type { NativeTheme } from './nativeTheme';
 import { childRectsOf, createSolveContext, solveControlTree, type SolvedControl } from './controlRectSolver';
 import { controlComponentRegistry, NO_PIECE_SLOTS } from '../ControlComponentRegistry';
@@ -34,10 +35,14 @@ import { ysortsChildren, type PaintRange } from '../../canvasPaintOrder';
 import { joinPath } from '../../../utils/nodePath';
 import { controlSolverRegistry, type TextMeasurer } from './solverRegistry';
 import { isCanvasLayerType } from '../../canvasItemClass';
-import { CanvasItemGroup, CanvasItemProvider } from '../../components/CanvasItemGroup';
+import { CanvasItemProvider } from '../../components/CanvasItemGroup';
 import { NodePathProvider } from '../../contexts/NodePathContext';
 import { ControlClipProvider, useInheritedControlClip } from './controlClipping';
-import { snapControlsToPixelsEnabled, snappedControlOrigin } from './controlPixelSnap';
+import {
+  controlInternalTransform,
+  snapControlsToPixelsEnabled,
+  snappedControlOrigin,
+} from './controlPixelSnap';
 import { backPieceId, backPiecesOf, controlTransformsOf, solvedDrawTransformOf } from './solvedSortInputs';
 import { controlEditRectsOf } from '../../editRect/controlEditRects.js';
 import { usePublishEditRects } from '../../editRect/editRects.js';
@@ -51,6 +56,7 @@ import { sortedPaintOf } from '../../canvasItemPass/ySort';
 import { useProjectSettings } from '../../contexts/ProjectSettingsContext';
 import { rgbaOf, useAnimatedValueAt } from '../../contexts/AnimatedValueContext';
 import { patchedNode } from '../../nodePatch';
+import { FixedMatrixGroup } from '../../fixedMatrix';
 import {
   useCanvasItemState,
   ownAndBackSlots,
@@ -241,9 +247,9 @@ function ControlNodeGroup(props: ControlNodeGroupProps) {
   if (!skipped) return <ControlItemGroup {...props} />;
   // paint-order-safe: outside the keyed item group, never between it and a mesh.
   return (
-    <group matrix={threeMatrixFromTransform2D(skipped)} matrixAutoUpdate={false}>
+    <FixedMatrixGroup matrix={threeMatrixFromTransform2D(skipped)}>
       <ControlItemGroup {...props} />
-    </group>
+    </FixedMatrixGroup>
   );
 }
 
@@ -303,10 +309,15 @@ function ControlItemGroup({
   const transform = solvedDrawTransformOf(solveNode, solvedEntry ?? { rect });
   const { rotation, scale, pivot } = transform;
   const hasOwnTransform = rotation !== 0 || scale.x !== 1 || scale.y !== 1;
+  const { x: scaleX, y: scaleY } = scale;
+  const { x: pivotX, y: pivotY } = pivot;
+  const internalTransform = useMemo(() => {
+    const parts = { rotation, scale: { x: scaleX, y: scaleY }, pivot: { x: pivotX, y: pivotY } };
+    const { tx, ty } = controlInternalTransform(parts);
+    return node2dGroupProps({ position: { x: tx, y: ty }, rotation, scale: parts.scale, skew: 0 });
+  }, [rotation, scaleX, scaleY, pivotX, pivotY]);
 
-  // Godot snaps the canvas item, leaving `get_rect()` at full precision. The inner
-  // pivot groups add their own translation, so this is the outer half of one
-  // snapped origin.
+  // Godot snaps the canvas item, not `get_rect()`, and the internal matrix adds the pivot.
   const origin = snappedControlOrigin(rect, transform, snapToPixels);
 
   const Painter = controlComponentRegistry.get(solveNode.node.type) ?? ControlFallback;
@@ -395,7 +406,11 @@ function ControlItemGroup({
       </LitCanvasItemPixels>
     </ClipChildrenScope>
   );
-  const content = (
+  // A CanvasLayer is no CanvasItem, so no modulate cull skips it.
+  const isCulled = state.isCulled && !isCanvasLayerType(solveNode.node.type);
+  const content = isCulled ? (
+    childElements
+  ) : (
     <>
       {litPainter}
       {children.afterPainter}
@@ -417,13 +432,10 @@ function ControlItemGroup({
         <CanvasParentProvider value={handedDown}>
           <OwnCanvasModulateProvider value={state.tint.canvasModulate}>
             {hasOwnTransform ? (
-              <CanvasItemGroup
-                position={[pivot.x, -pivot.y, 0]}
-                rotation={[0, 0, 0 - rotation]}
-                scale={[scale.x, scale.y, 1]}
-              >
-                <CanvasItemGroup position={[-pivot.x, pivot.y, 0]}>{content}</CanvasItemGroup>
-              </CanvasItemGroup>
+              // Composed in float from its parts, as `_get_internal_transform` is (control.cpp:720-725).
+              <Node2DGroup {...internalTransform} renderOrder={renderOrder}>
+                {content}
+              </Node2DGroup>
             ) : (
               content
             )}

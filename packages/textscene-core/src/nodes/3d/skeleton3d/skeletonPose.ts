@@ -4,6 +4,7 @@
  * skeleton makes of them. THREE-free, so the parser, the scene pass and the tests all read it.
  */
 
+import { MESH_MISSING_BONE_BIND_MATRIX } from '../../../godot/rendering/meshStorage.js';
 import {
   affineInverseTransform3D,
   decomposeTransform3D,
@@ -19,6 +20,7 @@ import {
   normalizedQuaternion,
   QUATERNION_IDENTITY,
   quaternionInverse,
+  quaternionIsNormalized,
   quaternionMultiply,
   quaternionSlerp,
   type Quaternion,
@@ -69,17 +71,6 @@ export interface SkinBinding {
   pose: Transform3D;
 }
 
-/**
- * The matrix of a bind whose bone the skeleton lacks: Godot skips it (`skeleton_3d.cpp:401`) and the
- * zeroed bone buffer keeps zeros (`mesh_storage.cpp:2358`), which collapse the vertices bound to it.
- */
-const COLLAPSED_BIND_MATRIX: Transform3D = {
-  basis_x: { x: 0, y: 0, z: 0 },
-  basis_y: { x: 0, y: 0, z: 0 },
-  basis_z: { x: 0, y: 0, z: 0 },
-  origin: { x: 0, y: 0, z: 0 },
-};
-
 /** The poses a clip writes to a skeleton, by bone name. */
 export type AnimatedPose = ReadonlyMap<string, BonePose>;
 
@@ -126,18 +117,21 @@ function summedOffsets(init: Vector3, values: readonly Vector3[]): Vector3 {
   return values.reduce((sum, value) => vector3Add(sum, vector3Sub(value, init)), init);
 }
 
-/** `interpolate_via_rest(rotation, value, 1, init)` for each track in turn (`animation.cpp:5700-5707`). */
+/** `interpolate_via_rest(rotation, value, 1, init)` for each track in turn. */
 function composedTurns(init: Quaternion, initInverse: Quaternion, values: readonly Quaternion[]): Quaternion {
-  return values.reduce(
-    (rotation, value) =>
-      normalizedQuaternion(
-        quaternionMultiply(
-          rotation,
-          quaternionSlerp(QUATERNION_IDENTITY, quaternionMultiply(initInverse, value), 1)
-        )
-      ),
-    init
-  );
+  return values.reduce((rotation, value) => interpolatedViaRest(rotation, value, init, initInverse), init);
+}
+
+/** `Animation::interpolate_via_rest` (animation.cpp:5700) at weight 1, with the MATH_CHECKS of the editor. */
+function interpolatedViaRest(
+  from: Quaternion,
+  to: Quaternion,
+  rest: Quaternion,
+  restInverse: Quaternion
+): Quaternion {
+  if (![from, to, rest].every(quaternionIsNormalized)) return QUATERNION_IDENTITY;
+  const turn = quaternionSlerp(QUATERNION_IDENTITY, quaternionMultiply(restInverse, to), 1);
+  return normalizedQuaternion(quaternionMultiply(from, turn));
 }
 
 /**
@@ -432,7 +426,7 @@ export class BonePoses {
     const globals = this.globals();
     return bindings.map(({ bone, pose }) => {
       const global = globals[bone];
-      return global ? multiplyTransform3D(global, pose) : COLLAPSED_BIND_MATRIX;
+      return global ? multiplyTransform3D(global, pose) : MESH_MISSING_BONE_BIND_MATRIX;
     });
   }
 

@@ -11,19 +11,56 @@ import {
   splitTopLevel,
 } from '../godot/string/string.js';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
-import { dataDirectoryPath, extensionListPath } from '../godot/project/project.js';
+import {
+  DEFAULT_FAST_FILTER_QUALITY,
+  type FastFilterQuality,
+} from '../godot/rendering/environment/skyReflection.js';
+import { DEPTH_PREPASS_DISABLED_VENDORS } from '../godot/rendering/depthPrepassVendors.js';
+import {
+  DEFAULT_SDF_OVERSIZE,
+  DEFAULT_SDF_SCALE,
+  SDF_OVERSIZES,
+  SDF_SCALES,
+  type SdfSettings,
+} from '../godot/rendering/canvasSdf.js';
+import {
+  DOF_PROJECT_DEFAULTS,
+  DofBlurQuality,
+  DofBokehShape,
+  type DofBokeh,
+} from '../godot/rendering/environment/depthOfField.js';
+import type { ProjectSampling } from '../shaders/uniforms/samplerState.js';
+import type { RenderingMethod } from '../shaders/preprocessor/renderingMethod.js';
+import {
+  dataDirectoryPath,
+  extensionListPath,
+  PROJECT_DEFAULT_VIEWPORT_WIDTH,
+  PROJECT_DEFAULT_VIEWPORT_HEIGHT,
+} from '../godot/project/project.js';
 import { standardizeLocale } from '../godot/text/standardizeLocale.js';
 import { isLocaleRightToLeft } from '../godot/text/textServer.js';
 import { fontHintingOf, type FontHinting } from '../godot/text/textServerEnums.js';
 import type { LayoutDirectionEnv } from '../godot/scene/control.js';
-import { DEFAULT_CLEAR_COLOR } from '../godot/rendering/rendering.js';
+import {
+  DEFAULT_CLEAR_COLOR,
+  DEFAULT_DECAL_LIGHT_PROJECTOR_FILTER,
+  DEFAULT_TEXTURE_MIPMAP_BIAS,
+  DEFAULT_TIME_ROLLOVER_SECONDS,
+} from '../godot/rendering/rendering.js';
 import { DEFAULT_PHYSICS_CLOCK, type PhysicsClock } from '../godot/scene/physicsTicks.js';
-import { unquoteLiteral } from './utils.js';
+import { INITIAL_SCAN_STATE, scanValueChunk, unquoteLiteral } from './utils.js';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window.js';
 import type { ContentScale } from '../nodes/windows/window/contentScale.js';
 import { colorOr } from '../utils/colorParser.js';
 import { perObject } from '@textscene/utils/perObject';
 import { enumOr, parseOptionalFloat, parseOptionalInt } from './valueParsers.js';
+import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../godot/rendering/roughnessLimiter.js';
+import { GODOT_SCENE_SHADING, type SceneShading } from '../godot/rendering/sceneShading.js';
+import {
+  DEFAULT_GLOBAL_SHADER_BUFFER_SIZE,
+  MIN_GLES3_GLOBAL_SHADER_BUFFER_SIZE,
+  MIN_RD_GLOBAL_SHADER_BUFFER_SIZE,
+} from '../godot/rendering/globalShaderBuffer.js';
 import { DEFAULT_PRIMITIVE_MESH_TEXEL_SIZE, primitiveMeshTexelSize } from '../godot/scene/primitiveMesh.js';
 import {
   VOLUMETRIC_FOG_DEFAULTS,
@@ -38,9 +75,21 @@ import {
   type SsaoProjectSettings,
   type SsaoQuality,
 } from '../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
+import {
+  SSIL_PROJECT_DEFAULTS,
+  type SsilProjectSettings,
+} from '../godot/rendering/environment/screenSpaceIndirectLighting.js';
+import {
+  SSS_PROJECT_DEFAULTS,
+  SSS_QUALITIES,
+  type SssProjectSettings,
+} from '../godot/rendering/environment/subsurfaceScattering.js';
 import type { Rgba } from '../godot/math/math.js';
 import { GlowUpscaleMode } from '../godot/rendering/environment/glow.js';
-import { LIGHTMAP_BICUBIC_FILTER_DEFAULT } from '../godot/scene/lightmapGi.js';
+import {
+  LIGHTMAP_BICUBIC_FILTER_DEFAULT,
+  PROBE_CAPTURE_UPDATE_SPEED_DEFAULT,
+} from '../godot/scene/lightmapGi.js';
 import {
   DEFAULT_ANISOTROPIC_FILTERING_LEVEL,
   VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER,
@@ -50,6 +99,7 @@ import {
   viewportCanvasItemTextureDefaults,
   ROOT_POSITIONAL_SHADOW_ATLAS,
   viewportPositionalShadowAtlas,
+  ScreenSpaceAA,
   type CanvasItemTextureDefaults,
 } from '../godot/scene/viewport.js';
 
@@ -81,8 +131,9 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
   let section: string | null = null;
   let sawSetting = false;
 
-  for (const rawLine of content.split('\n')) {
-    const line = rawLine.trim();
+  const lines = content.split('\n');
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at]!.trim();
     if (line === '' || line.startsWith(';')) continue;
 
     const heading = SECTION.exec(line);
@@ -91,16 +142,24 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
       continue;
     }
 
-    // A multi-line quoted value, such as `config/description`, keeps its first line: the
-    // continuation has no `=`. No setting this previewer reads is multi-line.
+    // A wrapped quoted value keeps its first line: no setting this previewer reads is a multi-line string.
     const pair = KEY_VALUE.exec(line);
     if (!pair) continue;
-    const [, rawKey, rawValue] = pair;
+    const [, rawKey, firstLine] = pair;
+    const valueLines = [firstLine!.trim()];
+    for (
+      let state = scanValueChunk(valueLines[0]!, INITIAL_SCAN_STATE);
+      state.depth > 0 && at + 1 < lines.length;
+    ) {
+      const next = lines[++at]!.trim();
+      valueLines.push(next);
+      state = scanValueChunk(next, state);
+    }
     const key = unquoteLiteral(rawKey!);
     // Godot splits a name across heading and key: `theme/default_theme_scale` under
     // `[gui]` is `gui/theme/default_theme_scale`, as `ProjectSettings.get_setting()`
     // takes it. `config_version` above the first heading keeps its bare name.
-    settings[section ? `${section}/${key}` : key] = unquoteLiteral(rawValue!.trim());
+    settings[section ? `${section}/${key}` : key] = unquoteLiteral(valueLines.join('\n'));
     sawSetting = true;
   }
 
@@ -128,14 +187,6 @@ export function projectThemeScale(settings: ProjectSettings | null): number {
   return Math.min(Math.max(scale, 0.5), 8);
 }
 
-/**
- * Godot's defaults for `display/window/size/viewport_width` and `_height`
- * (`main/main.cpp`'s `GLOBAL_DEF_BASIC` pair), which frame a scene with no
- * `project.godot`, as Godot does.
- */
-export const DEFAULT_VIEWPORT_WIDTH = 1152;
-export const DEFAULT_VIEWPORT_HEIGHT = 648;
-
 /** The project viewport rectangle, in pixels. */
 export interface ProjectViewportSize {
   width: number;
@@ -150,8 +201,8 @@ export interface ProjectViewportSize {
  */
 export function projectViewportSize(settings: ProjectSettings | null): ProjectViewportSize {
   return {
-    width: windowSizeOr(settings, 'viewport_width', DEFAULT_VIEWPORT_WIDTH),
-    height: windowSizeOr(settings, 'viewport_height', DEFAULT_VIEWPORT_HEIGHT),
+    width: windowSizeOr(settings, 'viewport_width', PROJECT_DEFAULT_VIEWPORT_WIDTH),
+    height: windowSizeOr(settings, 'viewport_height', PROJECT_DEFAULT_VIEWPORT_HEIGHT),
   };
 }
 
@@ -246,6 +297,15 @@ export function projectCanvasTextureDefaults(settings: ProjectSettings | null): 
   return settings ? canvasTextureDefaultsOf(settings) : VIEWPORT_CANVAS_TEXTURE_DEFAULTS;
 }
 
+/** `rendering/2d/sdf/oversize` and `scale`, the scene root's SDF settings (`editor_node.cpp:516-519`). */
+export function projectSdfSettings(settings: ProjectSettings | null): SdfSettings {
+  const context = 'project setting rendering/2d/sdf';
+  return {
+    oversize: enumOr(settings?.['rendering/2d/sdf/oversize'], DEFAULT_SDF_OVERSIZE, SDF_OVERSIZES, context),
+    scale: enumOr(settings?.['rendering/2d/sdf/scale'], DEFAULT_SDF_SCALE, SDF_SCALES, context),
+  };
+}
+
 /**
  * `rendering/2d/shadow_atlas/size`, the texels in one 2D light's shadow map
  * (`renderer_canvas_render_rd.cpp:2060`).
@@ -274,6 +334,22 @@ export function projectPrimitiveMeshTexelSize(settings: ProjectSettings | null):
   return primitiveMeshTexelSize(setting ?? DEFAULT_PRIMITIVE_MESH_TEXEL_SIZE);
 }
 
+/** `rendering/limits/time/time_rollover_secs`, which wraps `TIME` (`renderer_compositor_rd.cpp:113`). */
+export function projectTimeRolloverSeconds(settings: ProjectSettings | null): number {
+  return (
+    parseOptionalFloat(settings?.['rendering/limits/time/time_rollover_secs']) ??
+    DEFAULT_TIME_ROLLOVER_SECONDS
+  );
+}
+
+/** `rendering/lightmapping/probe_capture/update_speed`, how fast a dynamic instance's capture follows it. */
+export function projectProbeCaptureUpdateSpeed(settings: ProjectSettings | null): number {
+  return (
+    parseOptionalFloat(settings?.['rendering/lightmapping/probe_capture/update_speed']) ??
+    PROBE_CAPTURE_UPDATE_SPEED_DEFAULT
+  );
+}
+
 /**
  * `rendering/lightmapping/lightmap_gi/use_bicubic_filter`, which every lightmap read takes
  * (`renderer_scene_render_rd.cpp:1732`), or Godot's default for an absent or malformed value.
@@ -283,6 +359,28 @@ export function projectUsesLightmapBicubicFilter(settings: ProjectSettings | nul
     boolSlotValue(settings?.['rendering/lightmapping/lightmap_gi/use_bicubic_filter']) ??
     LIGHTMAP_BICUBIC_FILTER_DEFAULT
   );
+}
+
+const DOF_SETTING = 'rendering/camera/depth_of_field/depth_of_field_';
+
+/** The project's bokeh for every depth of field, or Godot's default for an absent or malformed value. */
+export function projectDofBokeh(settings: ProjectSettings | null): DofBokeh {
+  const defaults = DOF_PROJECT_DEFAULTS;
+  return {
+    shape: enumOr(
+      settings?.[`${DOF_SETTING}bokeh_shape`],
+      defaults.shape,
+      Object.values(DofBokehShape),
+      'bokeh_shape'
+    ),
+    quality: enumOr(
+      settings?.[`${DOF_SETTING}bokeh_quality`],
+      defaults.quality,
+      Object.values(DofBlurQuality),
+      'bokeh_quality'
+    ),
+    usesJitter: boolSlotValue(settings?.[`${DOF_SETTING}use_jitter`]) ?? defaults.usesJitter,
+  };
 }
 
 /**
@@ -342,6 +440,35 @@ export function projectAmbientOcclusionSettings(settings: ProjectSettings | null
   };
 }
 
+const SSIL_QUALITY_KEY = 'rendering/environment/ssil/quality';
+
+/** The `rendering/environment/ssil/*` settings (`ss_effects.cpp:103`, `:630-637`). */
+export function projectIndirectLightingSettings(settings: ProjectSettings | null): SsilProjectSettings {
+  const defaults = SSIL_PROJECT_DEFAULTS;
+  const real = (key: string, fallback: number): number => parseOptionalFloat(settings?.[key]) ?? fallback;
+  return {
+    quality: enumOr(settings?.[SSIL_QUALITY_KEY], defaults.quality, SSAO_QUALITIES, SSIL_QUALITY_KEY),
+    isHalfSize: boolSlotValue(settings?.['rendering/environment/ssil/half_size']) ?? defaults.isHalfSize,
+    adaptiveTarget: real('rendering/environment/ssil/adaptive_target', defaults.adaptiveTarget),
+    blurPasses: parseOptionalInt(settings?.['rendering/environment/ssil/blur_passes']) ?? defaults.blurPasses,
+    fadeoutFrom: real('rendering/environment/ssil/fadeout_from', defaults.fadeoutFrom),
+    fadeoutTo: real('rendering/environment/ssil/fadeout_to', defaults.fadeoutTo),
+  };
+}
+
+const SSS_KEY = 'rendering/environment/subsurface_scattering/subsurface_scattering';
+
+/** The `rendering/environment/subsurface_scattering/*` settings (`ss_effects.cpp:346-348`). */
+export function projectSubsurfaceScatteringSettings(settings: ProjectSettings | null): SssProjectSettings {
+  const defaults = SSS_PROJECT_DEFAULTS;
+  const real = (key: string, fallback: number): number => parseOptionalFloat(settings?.[key]) ?? fallback;
+  return {
+    quality: enumOr(settings?.[`${SSS_KEY}_quality`], defaults.quality, SSS_QUALITIES, `${SSS_KEY}_quality`),
+    scale: real(`${SSS_KEY}_scale`, defaults.scale),
+    depthScale: real(`${SSS_KEY}_depth_scale`, defaults.depthScale),
+  };
+}
+
 /** The `Viewport.MSAA` modes of a viewport's 2D and 3D buffers. */
 export interface MsaaModes {
   msaa2D: number;
@@ -359,6 +486,13 @@ export function projectMsaaModes(settings: ProjectSettings | null): MsaaModes {
     msaa2D: mode('rendering/anti_aliasing/quality/msaa_2d'),
     msaa3D: mode('rendering/anti_aliasing/quality/msaa_3d'),
   };
+}
+
+/** `screen_space_aa` for the root viewport (`scene_tree.cpp:2091-2092`). */
+export function projectScreenSpaceAa(settings: ProjectSettings | null): number {
+  return (
+    parseOptionalInt(settings?.['rendering/anti_aliasing/quality/screen_space_aa']) ?? ScreenSpaceAA.DISABLED
+  );
 }
 
 /** The `res://` path a project setting names, or null for no setting and an empty one. */
@@ -424,25 +558,70 @@ export function projectAnisotropicFilteringLevel(settings: ProjectSettings | nul
   );
 }
 
-/** `RS::DECAL_FILTER_LINEAR_MIPMAPS`, Godot's default `rendering/textures/decals/filter` (`rendering_server.cpp:3804`). */
-const DEFAULT_DECAL_FILTER = 3;
-
-/** `RS::DECAL_FILTER_LINEAR_MIPMAPS_ANISOTROPIC`, the last filter `RS::DecalFilter` names. */
-const MAX_DECAL_FILTER = 5;
-
-/**
- * `rendering/textures/decals/filter`, which the renderer reads for every decal sampler
- * (`renderer_scene_render_rd.cpp:1730`). It numbers the filters as `BaseMaterial3D.TextureFilter`
- * does from Nearest on. A value outside `RS::DecalFilter` keeps the default, as a switch with no
- * case for it binds no sampler (`render_forward_clustered.cpp:3436-3460`).
- */
-export function projectDecalFilter(settings: ProjectSettings | null): number {
-  const filter = parseOptionalInt(settings?.['rendering/textures/decals/filter']);
-  return filter !== undefined && filter >= 0 && filter <= MAX_DECAL_FILTER ? filter : DEFAULT_DECAL_FILTER;
+/** The `default_filters` settings every material sampler reads (`material_storage.cpp:2455-2470`). */
+export function projectSampling(settings: ProjectSettings | null): ProjectSampling {
+  return {
+    anisotropicFilteringLevel: projectAnisotropicFilteringLevel(settings),
+    useNearestMipmapFilter:
+      boolSlotValue(settings?.['rendering/textures/default_filters/use_nearest_mipmap_filter']) === true,
+  };
 }
 
-/** Godot's default `rendering/textures/default_filters/texture_mipmap_bias` (`rendering_server.cpp:3803`). */
-const DEFAULT_TEXTURE_MIPMAP_BIAS = 0;
+const ROUGHNESS_LIMITER = 'rendering/anti_aliasing/screen_space_roughness_limiter';
+
+/** The screen-space roughness limiter settings (`renderer_scene_render_rd.cpp:1714-1716`). */
+export function projectRoughnessLimiter(settings: ProjectSettings | null): RoughnessLimiter {
+  const setting = (key: string) => settings?.[`${ROUGHNESS_LIMITER}/${key}`];
+  return {
+    isEnabled: boolSlotValue(setting('enabled')) ?? GODOT_ROUGHNESS_LIMITER.isEnabled,
+    amount: parseOptionalFloat(setting('amount')) ?? GODOT_ROUGHNESS_LIMITER.amount,
+    limit: parseOptionalFloat(setting('limit')) ?? GODOT_ROUGHNESS_LIMITER.limit,
+  };
+}
+
+/** The settings each scene shader builds with. No feature override is read. */
+export function projectSceneShading(settings: ProjectSettings | null): SceneShading {
+  return {
+    isVertexShadingForced:
+      boolSlotValue(settings?.['rendering/shading/overrides/force_vertex_shading']) ??
+      GODOT_SCENE_SHADING.isVertexShadingForced,
+    hasSpecularOcclusion:
+      boolSlotValue(settings?.['rendering/reflections/specular_occlusion/enabled']) ??
+      GODOT_SCENE_SHADING.hasSpecularOcclusion,
+  };
+}
+
+/** The slots of the global uniform buffer, at least the smallest its renderer makes. */
+export function projectGlobalShaderBufferSize(settings: ProjectSettings | null): number {
+  const size = parseOptionalInt(settings?.['rendering/limits/global_shader_variables/buffer_size']);
+  const isCompatibility = projectRenderingMethod(settings) === 'gl_compatibility';
+  const least = isCompatibility ? MIN_GLES3_GLOBAL_SHADER_BUFFER_SIZE : MIN_RD_GLOBAL_SHADER_BUFFER_SIZE;
+  return Math.max(least, size ?? DEFAULT_GLOBAL_SHADER_BUFFER_SIZE);
+}
+
+/** `rendering/renderer/rendering_method` as written, Forward+ with no key. No feature override is read. */
+export function projectRenderingMethod(settings: ProjectSettings | null): RenderingMethod {
+  return settings?.['rendering/renderer/rendering_method'] ?? 'forward_plus';
+}
+
+/** `LINEAR_MIPMAPS_ANISOTROPIC`, the last filter `RS::DecalFilter` and `RS::LightProjectorFilter` name. */
+const MAX_ATLAS_FILTER = 5;
+
+/** A value outside the enum keeps the default (`render_forward_clustered.cpp:3436-3480`). */
+function projectAtlasFilter(settings: ProjectSettings | null, key: string): number {
+  const filter = parseOptionalInt(settings?.[key]);
+  return filter !== undefined && filter >= 0 && filter <= MAX_ATLAS_FILTER
+    ? filter
+    : DEFAULT_DECAL_LIGHT_PROJECTOR_FILTER;
+}
+
+/** `rendering/textures/decals/filter` (`renderer_scene_render_rd.cpp:1730`). */
+export const projectDecalFilter = (settings: ProjectSettings | null): number =>
+  projectAtlasFilter(settings, 'rendering/textures/decals/filter');
+
+/** `rendering/textures/light_projectors/filter` (`renderer_scene_render_rd.cpp:1731`). */
+export const projectLightProjectorFilter = (settings: ProjectSettings | null): number =>
+  projectAtlasFilter(settings, 'rendering/textures/light_projectors/filter');
 
 /**
  * `rendering/textures/default_filters/texture_mipmap_bias`, which every viewport takes at
@@ -472,6 +651,12 @@ export function projectTracesHalfSizeReflections(settings: ProjectSettings | nul
   return boolSlotValue(settings?.['rendering/environment/screen_space_reflection/half_size']) ?? true;
 }
 
+/** `rendering/reflections/sky_reflections/fast_filter_high_quality` (`rendering_server.cpp:3732`). */
+export function projectFastFilterQuality(settings: ProjectSettings | null): FastFilterQuality {
+  const isHigh = boolSlotValue(settings?.['rendering/reflections/sky_reflections/fast_filter_high_quality']);
+  return isHigh ? 'high' : DEFAULT_FAST_FILTER_QUALITY;
+}
+
 /**
  * `display/window/subwindows/embed_subwindows`, which `main/main.cpp` hands the root window: whether
  * it embeds its windows. It does by default (`project_settings.cpp:1756`).
@@ -486,6 +671,11 @@ export function projectEmbedsSubwindows(settings: ProjectSettings | null): boole
  */
 export function projectDrawsDepthPrepass(settings: ProjectSettings | null): boolean {
   return boolSlotValue(settings?.['rendering/driver/depth_prepass/enable']) ?? true;
+}
+
+/** `rendering/driver/depth_prepass/disable_for_vendors`, which only gl_compatibility reads. */
+export function projectDepthPrepassDisabledVendors(settings: ProjectSettings | null): string {
+  return settings?.['rendering/driver/depth_prepass/disable_for_vendors'] ?? DEPTH_PREPASS_DISABLED_VENDORS;
 }
 
 /**

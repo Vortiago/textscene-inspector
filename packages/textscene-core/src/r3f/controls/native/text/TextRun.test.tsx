@@ -339,7 +339,7 @@ describe('<TextRun> over a canvas face', () => {
     expect(mat.opacity).toBe(0.4);
   });
 
-  it('forwards clippingPlanes/depthTest/side to the canvas material', async () => {
+  it('forwards clippingPlanes and side to the canvas material, which never tests depth', async () => {
     const planes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)];
     const renderer = await ReactThreeTestRenderer.create(
       <TextRun
@@ -347,14 +347,13 @@ describe('<TextRun> over a canvas face', () => {
         fontSizePx={16}
         tint={WHITE}
         clippingPlanes={planes}
-        depthTest
         side={THREE.FrontSide}
       />
     );
     const mat = (renderer.scene.findByType('Mesh').instance as THREE.Mesh)
       .material as THREE.MeshBasicMaterial;
     expect(mat.clippingPlanes).toEqual(planes);
-    expect(mat.depthTest).toBe(true);
+    expect(mat.depthTest).toBe(false);
     expect(mat.side).toBe(THREE.FrontSide);
   });
 });

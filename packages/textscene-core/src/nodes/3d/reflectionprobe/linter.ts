@@ -8,7 +8,11 @@ import type { LintRule, Diagnostic, RuleContext } from '../../../linter/types.js
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { ruleInt } from '../../../godot/variant/intSlots.js';
 import { matchVector3 } from '../../../linter/validators/vectorValidators.js';
-import { loadedOriginOffset, REFLECTION_PROBE_DEFAULTS } from '../../../godot/scene/reflectionProbe.js';
+import {
+  loadedOriginOffset,
+  REFLECTION_PROBE_DEFAULTS,
+  REFLECTION_PROBE_AMBIENT_ONLY_KEYS,
+} from '../../../godot/scene/reflectionProbe.js';
 import { ReflectionProbeAmbientMode } from '../../../godot/rendering/environment/reflectionProbe.js';
 import { formatReal, storedVector3 } from '../../../godot/math/real.js';
 import { armDiagnostic, armEmits, groundedArm, reportArm, type RuleArms } from '../../../linter/ruleArms.js';
@@ -27,11 +31,6 @@ const arms = {
   },
 } as const satisfies RuleArms<string>;
 
-// `_validate_property` (reflection_probe.cpp:203-212) only sets PROPERTY_USAGE_NO_EDITOR,
-// which equals PROPERTY_USAGE_STORAGE (object.h:132), so the keys still serialise. The
-// class doc's prose is no basis (ADR-0032).
-const AMBIENT_ONLY_KEYS = ['ambient_color', 'ambient_color_energy'] as const;
-
 function checkAmbientMode(node: RuleContext['node'], props: Record<string, string>): Diagnostic[] {
   // light_storage.cpp:1817 copies `ambient_color` unconditionally, but its only read
   // (scene_forward_lights_inc.glsl:998) runs in `case REFLECTION_AMBIENT_COLOR:` of the
@@ -42,7 +41,7 @@ function checkAmbientMode(node: RuleContext['node'], props: Record<string, strin
   if (mode === ReflectionProbeAmbientMode.COLOR) return [];
 
   const diagnostics: Diagnostic[] = [];
-  for (const key of AMBIENT_ONLY_KEYS) {
+  for (const key of REFLECTION_PROBE_AMBIENT_ONLY_KEYS) {
     if (props[key] === undefined) continue;
     reportArm(
       diagnostics,

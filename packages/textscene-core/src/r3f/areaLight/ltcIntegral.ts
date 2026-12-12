@@ -15,8 +15,6 @@
  * See THIRD-PARTY-NOTICES.md for the full notice.
  */
 
-import { LTC_SIZE } from '../../godot/rendering/lights/ltcSize.js';
-import { glslFloat } from '../../utils/glslLiterals.js';
 import { AREA_TEXTURE_FETCH } from './areaTextureFetch.js';
 import { GODOT_ACOS_APPROX_GLSL } from '../../godot/rendering/acosApprox.js';
 
@@ -186,25 +184,5 @@ float godotLtcIntegral( const in vec3 normal, const in vec3 viewDir, const in ma
 	}
 
 	return godotIntegrateClippedQuad( L, projected, vertexCount ) / ( 2.0 * PI );
-}
-`;
-
-/** The GGX lobe's integral, after `LTC_INTEGRAL`, for programs that bind three's `ltc_1` and `ltc_2`. */
-export const LTC_SPECULAR = /* glsl */ `
-// The GGX lobe as Godot's fit transforms it, at the texel centre for roughness and view angle.
-float godotLtcSpecular( const in vec3 normal, const in vec3 viewDir, const in float roughness, const in vec3 points[ 4 ], const in vec4 textureRect, const in float maxMipmap, out vec2 fresnel, out vec3 textureColor ) {
-	float theta = godotAcosApprox( dot( normal, viewDir ) );
-	vec2 lutPosition = vec2( max( roughness, 0.02 ), theta / ( 0.5 * PI ) );
-	vec2 lutUv = lutPosition * ${glslFloat((LTC_SIZE - 1) / LTC_SIZE)} + vec2( ${glslFloat(0.5 / LTC_SIZE)} );
-	vec4 abcd = texture2D( ltc_1, lutUv );
-	vec3 eFresnel = texture2D( ltc_2, lutUv ).xyz;
-	float scale = 1.0 / ( abcd.x * eFresnel.x - abcd.y * abcd.w );
-	mat3 mInv = mat3(
-		vec3( 0.0, 0.0, 1.0 / abcd.z ),
-		vec3( - abcd.w * scale, abcd.x * scale, 0.0 ),
-		vec3( - eFresnel.x * scale, abcd.y * scale, 0.0 )
-	);
-	fresnel = eFresnel.yz;
-	return godotLtcIntegral( normal, viewDir, mInv, points, textureRect, maxMipmap, textureColor );
 }
 `;

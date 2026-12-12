@@ -7,8 +7,12 @@ import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { hasPendingWork, pendingSceneWork, subscribeSceneWork } from '../sceneWork.js';
 import type { ViewWork } from '../../resources/viewWork.js';
 import { useGameStartFacts } from '../gameView/gameStartFacts.js';
+import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
+import { projectBootSplash } from '../../parser/projectBootSplash.js';
 import { useViewStatusStore } from './ViewStatusContext.js';
 import { useAwaitedYield } from '../preview/usePreviewYield.js';
+import { useThree } from '@react-three/fiber';
+import { areProbesAwaitingCapture } from '../reflectionProbe/probesAwaitingCapture.js';
 import type { DrawnFrame, ViewSettled, ViewStatusStore } from './viewStatus.js';
 
 /** The revision the views last heard of, so a frame names what its components rendered. */
@@ -62,26 +66,36 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
   const revision = useNoticedRevision(scene);
   const isAttached = useAttachedView(scene);
   const awaitedYield = useAwaitedYield();
+  const gl = useThree((state) => state.gl);
   // One record per view, filled in place each frame: the status reads only the last one.
   const [frame] = useState<DrawnFrame>(() => ({
     revision: 0,
     isFullSize: false,
     awaitedCamera: null,
     isAwaitingYield: false,
-    work: { resources: 0, textures: 0, fonts: 0 },
+    isAwaitingProbes: false,
+    work: { resources: 0, textures: 0, fonts: 0, modules: 0 },
     facts,
   }));
   useReportStartedWork(store, isAttached, work, frame);
+  useReportBootSplash(store);
   return (isFullSize, awaitedCamera = null) => {
     if (!store || !isAttached.current) return;
     frame.revision = revision;
     frame.isFullSize = isFullSize;
     frame.awaitedCamera = awaitedCamera;
     frame.isAwaitingYield = awaitedYield?.current ?? false;
+    frame.isAwaitingProbes = areProbesAwaitingCapture(gl);
     pendingSceneWork(work, frame.work);
     frame.facts = facts;
     store.frameDrawn(frame);
   };
+}
+
+function useReportBootSplash(store: ViewStatusStore | null): void {
+  const { settings, isSettled } = useProjectSettings();
+  const splash = useMemo(() => (isSettled ? projectBootSplash(settings) : null), [settings, isSettled]);
+  useEffect(() => store?.splashChanged(splash), [store, splash]);
 }
 
 /** A load can start or end while no frame draws, so the status hears of it at once. A frame settles. */

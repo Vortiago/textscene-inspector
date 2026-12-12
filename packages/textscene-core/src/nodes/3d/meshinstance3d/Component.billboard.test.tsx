@@ -11,7 +11,6 @@ import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { parseTresFile } from '../../../parser/parsedResource';
-import { standardMaterialTres } from '../../../resources/materials/standardmaterial3d/testing/standardMaterial';
 import type { TscnExternalResource, TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
 import { findMesh, instanceAs } from '../testing/reactThreeTestInstance';
@@ -23,7 +22,8 @@ import {
   rotationAngle,
   TEST_CAMERA,
 } from '../../../r3f/testing/threePasses';
-import { compiledBillboard } from '../../../r3f/testing/compiledBillboard';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
+import { shaderTextOf } from '../testing/surfaceUniforms';
 import { BillboardMode } from '../../../godot/rendering/materials/billboardMode';
 import { subResource } from '../../../testing/subResource';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
@@ -33,6 +33,8 @@ import { registeredComponent } from '../../../r3f/testing/registeredComponent';
 const MeshInstance3D = registeredComponent('MeshInstance3D');
 
 const BILLBOARD_TRES = 'res://billboard.tres';
+const BILLBOARD_TRES_TEXT =
+  '[gd_resource type="StandardMaterial3D" format=3]\n\n[resource]\nbillboard_mode = 1\n';
 const EXTERNALS: readonly TscnExternalResource[] = [
   { id: '1_ext', path: BILLBOARD_TRES, type: 'StandardMaterial3D' },
 ];
@@ -56,7 +58,7 @@ async function renderMesh(
   internals: TscnInternalResource[]
 ): Promise<{ mesh: THREE.Mesh; child: THREE.Object3D }> {
   const fake = createFakeResourceLoader();
-  fake.resources.seed(BILLBOARD_TRES, parseTresFile(standardMaterialTres({ billboard_mode: '1' })));
+  fake.resources.seed(BILLBOARD_TRES, parseTresFile(BILLBOARD_TRES_TEXT));
   const renderer = await ReactThreeTestRenderer.create(
     <ResourceLoaderProvider loader={fake.loader}>
       <SceneResourcesProvider
@@ -69,6 +71,7 @@ async function renderMesh(
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
+  await settleLoads();
   // Frames run, so a per-frame rotation of the whole node would show.
   await renderer.advanceFrames(2, 16);
   const mesh = findMesh(renderer.scene);
@@ -82,6 +85,22 @@ async function renderMesh(
 
 function facesCamera(drawn: THREE.Matrix4): boolean {
   return rotationAngle(drawn, camera.matrixWorld) < 1e-5;
+}
+
+interface CompiledBillboard {
+  mode: number;
+  keepsScale: boolean;
+}
+
+/** The billboard a vertex shader writes: FIXED_Y crosses with world up, ENABLED copies the camera basis. */
+function compiledBillboard(material: THREE.Material): CompiledBillboard | null {
+  const vertex = shaderTextOf(material);
+  const keepsScale = vertex.includes('length(MODEL_MATRIX[0].xyz)');
+  if (vertex.includes('cross(vec3(0.0, 1.0, 0.0)'))
+    return { mode: BillboardMode.BILLBOARD_FIXED_Y, keepsScale };
+  if (vertex.includes('MAIN_CAM_INV_VIEW_MATRIX[0]'))
+    return { mode: BillboardMode.BILLBOARD_ENABLED, keepsScale };
+  return null;
 }
 
 /** The billboard mode surface `group` of `mesh` compiles, drawn in the node's own pose. */

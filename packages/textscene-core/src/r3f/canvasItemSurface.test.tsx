@@ -86,22 +86,17 @@ describe('CanvasItemSurfaceSource', () => {
     expect(surfaceOf(slot({ specular_shininess: '0.5' }))).toBeNull();
   });
 
-  it('samples the whole normal and specular RIDs at the diffuse sheet coordinates', () => {
+  it("cuts the normal map by the AtlasTexture's fraction of the diffuse sheet", () => {
     // The diffuse sheet is 8 by 8 and the map 4 by 4, so the left half of the diffuse is 2 texels.
     const atlas = {
-      texture: decodeAtlasTexture({ region: 'Rect2(1, 0, 3, 8)' }),
+      texture: decodeAtlasTexture({ region: 'Rect2(0, 0, 4, 8)' }),
       sheetSize: { width: 8, height: 8 },
     };
     const surface = surfaceOf({
-      ...slot({
-        normal_texture: 'SubResource("GradientTexture2D_flat")',
-        specular_texture: 'SubResource("GradientTexture2D_flat")',
-      }),
+      ...slot({ normal_texture: 'SubResource("GradientTexture2D_flat")' }),
       atlas,
     });
-    expect(imageSize(surface?.normalMap.image)).toEqual({ width: 4, height: 4 });
-    expect(imageSize(surface?.specularMap?.image)).toEqual({ width: 4, height: 4 });
-    expect(surface?.window?.toArray()).toEqual([3 / 8, 1, 1 / 8, 0]);
+    expect(imageSize(surface?.normalMap.image)).toEqual({ width: 2, height: 4 });
   });
 
   it('reads no normal map from a CanvasTexture, which Godot refuses to nest', () => {

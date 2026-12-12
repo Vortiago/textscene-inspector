@@ -13,15 +13,19 @@ import type { ViewWork } from '../../resources/viewWork';
 import { useSceneProbes } from './useSceneProbes';
 import { ViewportDescriptionProvider } from '../viewportRender/viewportDescriptionContext';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
+import type { ProbeFrame } from './sceneProbes';
 
 const updates = vi.hoisted(() => [] as number[]);
-const viewports = vi.hoisted(() => [] as unknown[]);
+const frames = vi.hoisted(() => [] as ProbeFrame[]);
 
 vi.mock('./sceneProbes', () => ({
   SceneProbes: class {
-    update(pendingResources: number, _clear: unknown, viewport: unknown): boolean {
+    update(pendingResources: number, frame: ProbeFrame): boolean {
       updates.push(pendingResources);
-      viewports.push(viewport);
+      frames.push(frame);
+      return false;
+    }
+    hasUncapturedProbe(): boolean {
       return false;
     }
     dispose(): void {}
@@ -33,8 +37,8 @@ function Holder() {
   return null;
 }
 
-/** The pending count the probes hear in one frame, after `startWork` starts work in the view. */
-async function pendingSeenInOneFrame(startWork: (work: ViewWork) => void = () => {}): Promise<number> {
+/** A holder in a view of its own, after its probe bake and nodes handler have loaded. */
+async function readyHolder() {
   const { Probe, work } = createPendingProbe();
   const renderer = await ReactThreeTestRenderer.create(
     <ResourceLoaderProvider loader={new ResourceLoader()}>
@@ -42,6 +46,16 @@ async function pendingSeenInOneFrame(startWork: (work: ViewWork) => void = () =>
       <Holder />
     </ResourceLoaderProvider>
   );
+  await vi.waitFor(async () => {
+    await renderer.advanceFrames(1, 16);
+    expect(frames.at(-1)?.bakeAtlasLayers).toBeTypeOf('function');
+  });
+  return { renderer, work };
+}
+
+/** The pending count the probes hear in one frame, after `startWork` starts work in the view. */
+async function pendingSeenInOneFrame(startWork: (work: ViewWork) => void = () => {}): Promise<number> {
+  const { renderer, work } = await readyHolder();
   startWork(work());
   updates.length = 0;
   await renderer.advanceFrames(1, 16);
@@ -64,6 +78,15 @@ describe('useSceneProbes', () => {
     expect(await pendingSeenInOneFrame((work) => ends.push(work.fonts.begin()))).toBe(1);
   });
 
+  it("filters with Godot's default low-quality taps in a project that sets none", async () => {
+    const renderer = await ReactThreeTestRenderer.create(<Holder />);
+    frames.length = 0;
+    await renderer.advanceFrames(1, 16);
+    await renderer.unmount();
+
+    expect(frames.at(-1)?.fastFilterQuality).toBe('low');
+  });
+
   it('reports a texture build as pending', async () => {
     expect(await pendingSeenInOneFrame((work) => ends.push(work.textures.begin()))).toBe(1);
   });
@@ -77,10 +100,10 @@ describe('useSceneProbes in a SubViewport', () => {
         <Holder />
       </ViewportDescriptionProvider>
     );
-    viewports.length = 0;
+    frames.length = 0;
     await renderer.advanceFrames(1, 16);
     await renderer.unmount();
 
-    expect(viewports.at(-1)).toBe(own);
+    expect(frames.at(-1)?.viewport).toBe(own);
   });
 });

@@ -11,10 +11,9 @@ import {
 import { basisSetAxisAngle, basisXform, basisScale } from '../../../godot/math/basisFloat.js';
 import { acosClamped, lerpf, isZeroApprox, UNIT_EPSILON } from '../../../godot/math/math.js';
 import { quaternionSlerp, normalizedQuaternion } from '../../../godot/math/quaternion.js';
-import { realArcTrig } from '../../../godot/math/realArcTrig.js';
 import { storedReal as f } from '../../../godot/math/real.js';
 import {
-  vector3EqualApprox,
+  vector3IsEqualApprox,
   vector3Length,
   vector3CrossInto,
   vector3DotComponents,
@@ -44,10 +43,10 @@ function dot(a: Vector3, b: Vector3): number {
  * @canonical Build a Curve3D frame from a target and up vector
  */
 export function lookingAt(target: Vector3, up = UP): BasisComponents {
-  if (vector3EqualApprox(target, ZERO) || vector3EqualApprox(up, ZERO)) return IDENTITY_BASIS;
+  if (vector3IsEqualApprox(target, ZERO) || vector3IsEqualApprox(up, ZERO)) return IDENTITY_BASIS;
   const z = vector3Scaled(unit(target), -1);
   let x = cross(up, z);
-  if (vector3EqualApprox(x, ZERO)) {
+  if (vector3IsEqualApprox(x, ZERO)) {
     const seed = Math.abs(up.x) <= Math.min(Math.abs(up.y), Math.abs(up.z)) ? RIGHT : UP;
     x = unit(cross(up, seed));
   }
@@ -79,7 +78,7 @@ export function transportUp(
     const axis = unit(cross(previous, forward));
     if (axis.x || axis.y || axis.z) {
       const angle = f(acosClamped(dot(previous, forward)));
-      const rotation = basisSetAxisAngle([...IDENTITY_BASIS], axis, angle, realArcTrig(angle));
+      const rotation = basisSetAxisAngle([...IDENTITY_BASIS], axis, angle);
       frame = basisMultiply(rotation, frame);
     }
     frame = basisOrthonormalized(frame);
@@ -108,7 +107,7 @@ function smoothLoop(
   ups: Float32Array
 ): void {
   const last = distances.length - 1;
-  if (!vector3EqualApprox(vector3At(positions, 0), vector3At(positions, last))) return;
+  if (!vector3IsEqualApprox(vector3At(positions, 0), vector3At(positions, last))) return;
   const firstForward = vector3At(forwards, 0);
   if (dot(firstForward, vector3At(forwards, last)) < 1 - UNIT_EPSILON) return;
   const firstUp = vector3At(ups, 0);

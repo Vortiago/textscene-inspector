@@ -1,0 +1,66 @@
+[gd_scene load_steps=7 format=3 uid="uid://unitshaderglobals"]
+
+; The variables: the project's global shader parameters, and the ShaderGlobalsOverride that sets one.
+; Left, `gtint` reads the first override node's colour, as written, though the project holds a blue.
+; Middle, `gamount` reads the project's 0.25: the second override node, which sets 1.0, is inactive.
+; Right, `gtex` reads the project's texture file. The e2e scenes of @textscene/three-godot-shaders
+; test each buffer type and the override apart, so no other golden shows these variables.
+
+[sub_resource type="Shader" id="Shader_globals"]
+code = "shader_type spatial;
+render_mode unshaded;
+
+global uniform vec4 gtint;
+global uniform float gamount;
+global uniform sampler2D gtex : filter_nearest;
+uniform int mode;
+
+void fragment() {
+	if (mode == 0) {
+		ALBEDO = gtint.rgb;
+	} else if (mode == 1) {
+		ALBEDO = vec3(gamount);
+	} else {
+		ALBEDO = texture(gtex, UV).rgb;
+	}
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Material_tint"]
+shader = SubResource("Shader_globals")
+shader_parameter/mode = 0
+
+[sub_resource type="ShaderMaterial" id="Material_amount"]
+shader = SubResource("Shader_globals")
+shader_parameter/mode = 1
+
+[sub_resource type="ShaderMaterial" id="Material_texture"]
+shader = SubResource("Shader_globals")
+shader_parameter/mode = 2
+
+[sub_resource type="BoxMesh" id="BoxMesh_box"]
+
+[node name="Scene" type="Node3D"]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, 0, 1, 3.5)
+
+[node name="Overrides" type="ShaderGlobalsOverride" parent="."]
+params/gtint = Color(0.9, 0.1, 0.5, 1)
+
+[node name="Tint" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 0, 0)
+mesh = SubResource("BoxMesh_box")
+surface_material_override/0 = SubResource("Material_tint")
+
+[node name="Amount" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_box")
+surface_material_override/0 = SubResource("Material_amount")
+
+[node name="Texture" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 0, 0)
+mesh = SubResource("BoxMesh_box")
+surface_material_override/0 = SubResource("Material_texture")
+
+[node name="InactiveOverrides" type="ShaderGlobalsOverride" parent="."]
+params/gamount = 1.0

@@ -12,7 +12,7 @@ import { SurfacedMeshDrawer } from '../../../r3f/surfacedMeshDrawer/SurfacedMesh
 import { useGeometryInstance } from '../../../r3f/visibilityRange/geometryInstance';
 import { boxPlacement } from '../../../r3f/visibilityRange/placements';
 import { Node3D } from '../../base/node3d/Component';
-import { multiMeshInstanceArrays } from '../../../resources/meshes/multimesh';
+import { multiMeshBuffer, multiMeshInstanceArrays } from '../../../resources/meshes/multimesh';
 import { colouredInstances } from '../../../r3f/surfacedMeshDrawer/colouredInstances';
 import { useMultiMeshInstance3D } from './ownAabb';
 
@@ -26,7 +26,12 @@ export function MultiMeshInstance3D({ node, children }: NodeComponentProps) {
   const content = useMeshContent(meshResolution);
   const instances = useMemo(
     () =>
-      multiMesh && colouredInstances(multiMesh.drawn.count, () => multiMeshInstanceArrays(multiMesh.drawn)),
+      multiMesh &&
+      colouredInstances(
+        multiMesh.drawn.count,
+        () => multiMeshInstanceArrays(multiMesh.drawn),
+        multiMeshBuffer(multiMesh.drawn)
+      ),
     [multiMesh]
   );
   return (

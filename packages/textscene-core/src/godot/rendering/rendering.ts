@@ -64,12 +64,29 @@ export const MAX_2D_DIRECTIONAL_LIGHTS = 8;
  */
 export const MAX_LIGHTS_PER_RENDER = 256;
 
+/** `sizeof(LightUniform)` (`drivers/gles3/rasterizer_canvas_gles3.h:139-154`): one light of `light_array`. */
+export const LIGHT_UNIFORM_BYTES = 128;
+
+/**
+ * `max_lights_per_render` of GLES3 (`rasterizer_canvas_gles3.cpp:2776-2780`): the rest draw nothing.
+ * @perFrame
+ */
+export function canvasLightsPerRender(maxBlockBytes: number): number {
+  return maxBlockBytes < FULL_LIGHT_BLOCK_BYTES ? 64 : MAX_LIGHTS_PER_RENDER;
+}
+
+/** A uniform block of this size holds Godot's 256 lights of `LIGHT_UNIFORM_BYTES`. */
+const FULL_LIGHT_BLOCK_BYTES = 65_536;
+
 /**
  * `RendererCanvasRenderRD::MAX_LIGHTS_PER_ITEM` (`renderer_rd/renderer_canvas_render_rd.h:107`).
  * The per-item loop (`renderer_canvas_render_rd.cpp:2380`) stops one short of it, so an item takes
  * at most 15 positional lights.
  */
 export const MAX_LIGHTS_PER_ITEM = 16;
+
+/** The positional lights an item takes, `renderer_canvas_render_rd.cpp:2380`. */
+export const MAX_POSITIONAL_LIGHTS_PER_ITEM = MAX_LIGHTS_PER_ITEM - 1;
 
 /**
  * `RS::ShadowCastingSetting` (`servers/rendering/rendering_server.h:1494-1499`, 4.7.2
@@ -85,3 +102,15 @@ export const ShadowCastingSetting = {
 
 /** Each `ShadowCastingSetting` name by its integer, as a validator or an inspector names it. */
 export const SHADOW_CASTING_SETTING_NAMES = enumNamesByValue(ShadowCastingSetting);
+
+/** The default margin of `canvas_item_set_canvas_group_mode` (`rendering_server.h:1636`). */
+export const CANVAS_ITEM_GROUP_MODE_DEFAULT_CLEAR_MARGIN = 5;
+
+/** `rendering/limits/time/time_rollover_secs` (`rendering_server.cpp:3700`). */
+export const DEFAULT_TIME_ROLLOVER_SECONDS = 3600;
+
+/** `LINEAR_MIPMAPS`, the default decal and light projector filter (`rendering_server.cpp:3804-3805`). */
+export const DEFAULT_DECAL_LIGHT_PROJECTOR_FILTER = 3;
+
+/** The default `rendering/textures/default_filters/texture_mipmap_bias` (`rendering_server.cpp:3803`). */
+export const DEFAULT_TEXTURE_MIPMAP_BIAS = 0;

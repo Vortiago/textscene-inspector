@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SCENE_ROW_TEXELS } from '../sceneRows/sceneRowTexels';
 import { texelOfRow } from '../rowTexture/rowTexture.testkit';
-import { DecalRows, MAX_DECALS, type DecalLook, type DrawnDecal } from './decalRows';
+import { type DecalLook, type DecalSource } from '../../shaders/spatial/decalOrder';
+import { DecalRows } from './decalRows';
 import { DECAL_TEXEL, type DecalMap } from './decalRowLayout';
+import { MAX_DECALS } from '../../godot/rendering/decalAtlas';
 
 const LOOK: DecalLook = {
   size: { x: 2, y: 2, z: 2 },
@@ -30,7 +32,7 @@ function decalAt(
   position: [number, number, number],
   changes: Partial<DecalLook> = {},
   rects: MapRects = { albedo: RECT }
-): DrawnDecal {
+): DecalSource {
   return {
     matrixWorld: new THREE.Matrix4().makeTranslation(...position),
     look: { ...LOOK, ...changes },
@@ -40,7 +42,7 @@ function decalAt(
 
 const AT_ORIGIN = new THREE.Matrix4();
 
-function packed(decals: DrawnDecal[], camera = AT_ORIGIN): DecalRows {
+function packed(decals: DecalSource[], camera = AT_ORIGIN): DecalRows {
   const rows = new DecalRows();
   rows.pack(decals, camera);
   return rows;

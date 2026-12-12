@@ -1,0 +1,192 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useThree } from '@react-three/fiber';
+import type * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import type { Transform3D } from '../../../godot/math/transform3d';
+import type { ParticlesCompile } from '../../../shaders/particles/compileParticles';
+import type { ParticleCollisions } from '../../../shaders/particles/particleCollisions';
+import type { EmissionRoles } from '../../../shaders/particles/transpileParticles';
+import { usePendingWhile } from '../../../resources/usePendingWhile';
+import { useShaderTextures } from '../../../r3f/shaderTextures/shaderTextures';
+import { canvasShaderTime } from '../../../r3f/shaderTime/canvasShaderTime';
+import {
+  useIsTranslatorLoadFailed,
+  useShaderRefusalWarning,
+  useShaderTranslator,
+  type ShaderTranslator,
+} from '../../../r3f/shaderTranslator/useShaderTranslator';
+import { NO_EMISSIONS } from '../../../shaders/particles/particleEmissions';
+import { warnOnce } from '../../../utils/warnOnce';
+import { useNodePath } from '../../../r3f/contexts/NodePathContext';
+import { useSubEmitterClaim, useTakenEmissions } from '../../../r3f/subEmitters/sceneSubEmitters';
+import type { GpuEmitter } from './emitter';
+import { loadParticlesShader, type ParticlesModule } from './loadParticlesShader';
+import type { ProcessMaterialSource } from './processMaterial';
+import { processShaderText } from './processShaderText';
+import type { SettledGpuParticles, TrailRequest } from './settle';
+import { SharedCompiles } from './sharedCompiles';
+import { identityKey } from '../../../utils/identityKey';
+import { useSubEmitter, type GpuParticlesType } from './useSubEmitter';
+
+/** One step for each key on a renderer: emitters of one shader text share its transpile and its programs. */
+const sharedSteps = perObject((_gl: THREE.WebGLRenderer) => new SharedCompiles<ParticlesCompile>());
+
+/** Written only by `optionsIdOf`, once for each options object it numbers. */
+let optionsCount = 0;
+// One object holds equal options (`projectShaderOptionsOf`), so a new number is a changed project option.
+const optionsIdOf = perObject((_options: ShaderTranslator<ParticlesModule>['options']) => ++optionsCount);
+
+const LOAD_FAILURE =
+  '[material] The previewer could not load its particles shader translator, and draws no particle. Reload to try again.';
+
+const tooManyParticles = (type: GpuParticlesType) =>
+  `[${type}] The particles of this shader need a texture larger than the GPU's largest, so the previewer draws none.`;
+
+/** What a GPU particle node settles. Keep each member stable while it holds the same value. */
+export interface ParticleSettleRequest {
+  readonly type: GpuParticlesType;
+  readonly process: ProcessMaterialSource;
+  readonly emitter: GpuEmitter;
+  readonly emissionTransform: Transform3D;
+  /** Null without a trail. */
+  readonly trail: TrailRequest | null;
+  /** Null until the scene has paired the emitter with its attractors and colliders. */
+  readonly collisions: ParticleCollisions<THREE.Texture | null> | null;
+  /** The raw `sub_emitter` path; null for none. */
+  readonly subEmitter: string | null;
+}
+
+/** The settled pose, null until it exists, and the texture slots the caller mounts. */
+export interface SettledEmitter {
+  readonly settled: SettledGpuParticles | null;
+  readonly textureSlots: ReactNode;
+}
+
+/** A settle's pose or its failure, for the inputs it ran on. */
+type SettledJob = { readonly job: object } & (
+  { readonly settled: SettledGpuParticles } | { readonly failure: unknown }
+);
+
+/** The pose `request` settles at, which suspends the scene until it exists. */
+export function useSettledParticles(request: ParticleSettleRequest): SettledEmitter {
+  const { type, process, emitter, emissionTransform, trail, collisions } = request;
+  const gl = useThree((state) => state.gl);
+  const shader = useMemo(() => processShaderText(process), [process]);
+  // A generated text calls no decoder of the project.
+  const fileCode = 'shader' in process ? shader.code : null;
+  const translator = useShaderTranslator(loadParticlesShader, fileCode, LOAD_FAILURE);
+  const module = translator?.module ?? null;
+  const subEmitter = useSubEmitter(type, request.subEmitter);
+  const publishEmissions = useSubEmitterClaim(subEmitter?.path ?? null);
+  const taken = useTakenEmissions(useNodePath());
+  const isParent = subEmitter !== null;
+  const isSubEmitter = taken !== undefined;
+  const roles = useMemo(() => ({ isParent, isSubEmitter }), [isParent, isSubEmitter]);
+  const compile = useSharedCompile(translator, shader, roles);
+  const compiled = compile && 'particles' in compile ? compile : null;
+  const particles = compiled?.particles ?? null;
+  const isRefused = compile !== null && !('particles' in compile);
+  useShaderRefusalWarning(shader, isRefused ? module!.refusalOf(compile) : null);
+
+  const samplers = compiled?.samplers ?? null;
+  const [textures, textureSlots, slotStates] = useShaderTextures(
+    useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader])
+  );
+  const isWaiting = slotStates.outcome === 'arriving';
+  const rows = emitter.amount * (trail?.sections ?? 1);
+  const isTooLarge = particles !== null && !module!.fitsRenderer(gl, particles, rows);
+  useEffect(() => {
+    if (isTooLarge) warnOnce(shader, 'amount', tooManyParticles(type));
+  }, [shader, isTooLarge, type]);
+  // A parent that settles nothing hands its sub-emitter no emissions, so the sub-emitter still settles.
+  const isLoadFailed = useIsTranslatorLoadFailed(loadParticlesShader);
+  const settlesNothing = isRefused || isTooLarge || isLoadFailed;
+  useEffect(() => {
+    if (settlesNothing) publishEmissions(NO_EMISSIONS);
+  }, [settlesNothing, publishEmissions]);
+  const subEmitterAmount = subEmitter?.amount ?? null;
+  const job = useMemo(
+    () =>
+      particles && collisions && !isWaiting && !isTooLarge && taken !== null
+        ? { particles, textures, emitter, emissionTransform, trail, collisions, subEmitterAmount, taken }
+        : null,
+    [
+      particles,
+      collisions,
+      isWaiting,
+      isTooLarge,
+      taken,
+      textures,
+      emitter,
+      emissionTransform,
+      trail,
+      subEmitterAmount,
+    ]
+  );
+  const [done, setDone] = useState<SettledJob | null>(null);
+  useEffect(() => {
+    if (!job) return undefined;
+    const input = {
+      parameters: { ...module!.parameterVariants(shader.parameters), ...job.textures },
+      emitter: job.emitter,
+      emissionTransform: job.emissionTransform,
+      time: canvasShaderTime(gl).time,
+      trail: job.trail,
+      collisions: job.collisions,
+      subEmitterAmount: job.subEmitterAmount,
+      takenEmissions: job.taken ?? null,
+    };
+    const controller = new AbortController();
+    module!
+      .settleShaderParticles(gl, job.particles, input, controller.signal)
+      .then((settle) => {
+        if (!settle) return;
+        if (settle.emissions) publishEmissions(settle.emissions);
+        setDone({ job, settled: settle.pose });
+      })
+      .catch((failure: unknown) => {
+        if (controller.signal.aborted) return;
+        publishEmissions(NO_EMISSIONS);
+        setDone({ job, failure });
+      });
+    return () => controller.abort();
+  }, [module, gl, shader, job, publishEmissions]);
+  usePendingWhile(taken === null || (job !== null && done?.job !== job));
+  if (done && 'failure' in done) throw done.failure;
+  // The last pose stays while textures arrive, and goes once the inputs settle nothing.
+  const settled = job !== null || isWaiting ? (done?.settled ?? null) : null;
+  return { settled, textureSlots };
+}
+
+/** The step of `shader` for these roles, shared with every emitter of its text while the caller mounts. */
+function useSharedCompile(
+  translator: ShaderTranslator<ParticlesModule> | null,
+  { code, file }: ReturnType<typeof processShaderText>,
+  roles: EmissionRoles
+): ParticlesCompile | null {
+  const gl = useThree((state) => state.gl);
+  const [held, setHeld] = useState<{ readonly key: string; readonly compile: ParticlesCompile } | null>(null);
+  // Keyed on the text, not the shader object: a parameter edit keeps the step it compiled.
+  const key =
+    translator &&
+    JSON.stringify([
+      roles,
+      translator.sampling,
+      optionsIdOf(translator.options),
+      code,
+      translator.globals && identityKey(translator.globals),
+    ]);
+  useEffect(() => {
+    if (!translator || !key) return setHeld(null);
+    const { module, options, sampling, globals } = translator;
+    const { value, release } = sharedSteps(gl).hold(
+      key,
+      () => module.compileParticles(code, { ...options, file, sampling, roles, globals }),
+      (compile) => 'particles' in compile && module.disposeParticles(compile.particles)
+    );
+    setHeld({ key, compile: value });
+    return release;
+  }, [gl, translator, key, code, file, roles]);
+  // A text edit releases the old step before the state holds the new one, so no settle runs on it.
+  return held?.key === key ? held.compile : null;
+}

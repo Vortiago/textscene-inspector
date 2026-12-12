@@ -150,6 +150,9 @@ patchedDependencies:
   fastnoise-lite@1.1.1:
     hash: ixba4smauncpcw4rwdgn4b76aa
     path: patches/fastnoise-lite@1.1.1.patch
+  three@0.187.0:
+    hash: dauvzi5vgk5eid4nt3agaqgniq
+    path: patches/three@0.187.0.patch
 
 importers:
 
@@ -220,7 +223,7 @@ importers:
         version: 6.1.4
       three:
         specifier: 'catalog:'
-        version: 0.187.0
+        version: 0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -315,14 +318,14 @@ importers:
         version: 0.1.1
       three-bvh-csg:
         specifier: 'catalog:'
-        version: 0.0.19(three-mesh-bvh@0.10.0(three@0.187.0))(three@0.187.0)
+        version: 0.0.19(three-mesh-bvh@0.10.0(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)))(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))
       three-mesh-bvh:
         specifier: 'catalog:'
-        version: 0.10.0(three@0.187.0)
+        version: 0.10.0(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))
     devDependencies:
       '@react-three/fiber':
         specifier: 'catalog:'
-        version: 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+        version: 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))
       '@textscene/core':
         specifier: workspace:*
         version: link:../../packages/textscene-core
@@ -364,7 +367,7 @@ importers:
         version: 6.1.4
       three:
         specifier: 'catalog:'
-        version: 0.187.0
+        version: 0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jsdom@31.0.1)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(yaml@2.9.1))
@@ -386,18 +389,24 @@ importers:
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
+      brotli:
+        specifier: 'catalog:'
+        version: 2.1.0
       dts-bundle-generator:
         specifier: 'catalog:'
         version: 10.0.0
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
+      fzstd:
+        specifier: 'catalog:'
+        version: 0.1.1
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
       three:
         specifier: 'catalog:'
-        version: 0.187.0
+        version: 0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jsdom@31.0.1)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(yaml@2.9.1))
@@ -570,7 +579,7 @@ importers:
     dependencies:
       '@react-three/fiber':
         specifier: 'catalog:'
-        version: 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+        version: 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))
       '@textscene/renderer':
         specifier: workspace:*
         version: link:../../apps/textscene-renderer
@@ -582,7 +591,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       three:
         specifier: 'catalog:'
-        version: 0.187.0
+        version: 0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)
     devDependencies:
       '@typescript/native':
         specifier: 'catalog:'
@@ -595,7 +604,7 @@ importers:
     dependencies:
       '@react-three/fiber':
         specifier: 'catalog:'
-        version: 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+        version: 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))
       '@textscene/utils':
         specifier: workspace:*
         version: link:../textscene-utils
@@ -619,17 +628,17 @@ importers:
         version: 19.3.1(react@19.3.1)
       three:
         specifier: 'catalog:'
-        version: 0.187.0
+        version: 0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)
       three-bvh-csg:
         specifier: 'catalog:'
-        version: 0.0.19(three-mesh-bvh@0.10.0(three@0.187.0))(three@0.187.0)
+        version: 0.0.19(three-mesh-bvh@0.10.0(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)))(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))
       three-mesh-bvh:
         specifier: 'catalog:'
-        version: 0.10.0(three@0.187.0)
+        version: 0.10.0(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))
     devDependencies:
       '@react-three/test-renderer':
         specifier: 'catalog:'
-        version: 9.1.1(patch_hash=cggpyabifu5xxxivqlw77ea4yu)(@react-three/fiber@9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(react@19.3.1)(three@0.187.0)
+        version: 9.1.1(patch_hash=cggpyabifu5xxxivqlw77ea4yu)(@react-three/fiber@9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)))(react@19.3.1)(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))
       '@testing-library/dom':
         specifier: 'catalog:'
         version: 10.4.2
@@ -720,7 +729,7 @@ importers:
     devDependencies:
       '@react-three/fiber':
         specifier: 'catalog:'
-        version: 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+        version: 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4253,7 +4262,7 @@ snapshots:
     dependencies:
       tinyexec: 1.5.1
 
-  '@react-three/fiber@9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)':
+  '@react-three/fiber@9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))':
     dependencies:
       '@babel/runtime': 7.29.2
       '@types/webxr': 0.5.24
@@ -4264,7 +4273,7 @@ snapshots:
       react-use-measure: 2.1.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       scheduler: 0.28.0
       suspend-react: 0.1.3(react@19.3.1)
-      three: 0.187.0
+      three: 0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)
       use-sync-external-store: 1.6.0(react@19.3.1)
       zustand: 5.0.13(@types/react@19.3.3)(react@19.3.1)(use-sync-external-store@1.6.0(react@19.3.1))
     optionalDependencies:
@@ -4273,11 +4282,11 @@ snapshots:
       - '@types/react'
       - immer
 
-  '@react-three/test-renderer@9.1.1(patch_hash=cggpyabifu5xxxivqlw77ea4yu)(@react-three/fiber@9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(react@19.3.1)(three@0.187.0)':
+  '@react-three/test-renderer@9.1.1(patch_hash=cggpyabifu5xxxivqlw77ea4yu)(@react-three/fiber@9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)))(react@19.3.1)(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))':
     dependencies:
-      '@react-three/fiber': 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+      '@react-three/fiber': 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))
       react: 19.3.1
-      three: 0.187.0
+      three: 0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)
 
   '@rolldown/binding-android-arm-eabi@1.4.0':
     optional: true
@@ -6322,16 +6331,16 @@ snapshots:
     dependencies:
       editions: 6.22.0
 
-  three-bvh-csg@0.0.19(three-mesh-bvh@0.10.0(three@0.187.0))(three@0.187.0):
+  three-bvh-csg@0.0.19(three-mesh-bvh@0.10.0(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)))(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)):
     dependencies:
-      three: 0.187.0
-      three-mesh-bvh: 0.10.0(three@0.187.0)
+      three: 0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)
+      three-mesh-bvh: 0.10.0(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq))
 
-  three-mesh-bvh@0.10.0(three@0.187.0):
+  three-mesh-bvh@0.10.0(three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)):
     dependencies:
-      three: 0.187.0
+      three: 0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq)
 
-  three@0.187.0: {}
+  three@0.187.0(patch_hash=dauvzi5vgk5eid4nt3agaqgniq): {}
 
   through2@2.0.5:
     dependencies:

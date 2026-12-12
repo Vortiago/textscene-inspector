@@ -12,25 +12,15 @@
 
 import type { StyleBoxFlatData } from './styleBoxFlat';
 import type { Rect2 } from '../../../godot/math/rect2';
+import { Side } from '../../../godot/math/side';
 import type { Rgba } from '../../../godot/math/math';
 import type { Vector2 } from '../../../godot/math/vector';
 import type { GeometryBuffers } from '../../../godot/rendering/canvasPolyline';
+import { Corner } from '../../../godot/math/corner';
 
 // `border_blend` and the AA rings use vertex colours, not a shader: a ring's inner
 // vertices take `border_color_inner` and its outer ones `border_color`, and three
 // interpolates across each triangle as Godot's flat triangle array does.
-
-// --- Side/Corner index conventions, matching Godot's `Side`/`Corner` enums --
-
-const SIDE_LEFT = 0;
-const SIDE_TOP = 1;
-const SIDE_RIGHT = 2;
-const SIDE_BOTTOM = 3;
-
-const CORNER_TOP_LEFT = 0;
-const CORNER_TOP_RIGHT = 1;
-const CORNER_BOTTOM_RIGHT = 2;
-const CORNER_BOTTOM_LEFT = 3;
 
 function sides(v: StyleBoxFlatData['borderWidth']): [number, number, number, number] {
   return [v.left, v.top, v.right, v.bottom];
@@ -88,45 +78,45 @@ function adaptBorderAndCorner(
   height: number
 ): { border: number[]; corner: number[] } {
   const border = [1e6, 1e6, 1e6, 1e6];
-  adaptValues(SIDE_TOP, SIDE_BOTTOM, border, borderWidth, height, height, height);
-  adaptValues(SIDE_LEFT, SIDE_RIGHT, border, borderWidth, width, width, width);
+  adaptValues(Side.TOP, Side.BOTTOM, border, borderWidth, height, height, height);
+  adaptValues(Side.LEFT, Side.RIGHT, border, borderWidth, width, width, width);
 
   const corner = [1e6, 1e6, 1e6, 1e6];
   adaptValues(
-    CORNER_TOP_RIGHT,
-    CORNER_BOTTOM_RIGHT,
+    Corner.TOP_RIGHT,
+    Corner.BOTTOM_RIGHT,
     corner,
     cornerRadius,
     height,
-    height - border[SIDE_BOTTOM]!,
-    height - border[SIDE_TOP]!
+    height - border[Side.BOTTOM]!,
+    height - border[Side.TOP]!
   );
   adaptValues(
-    CORNER_TOP_LEFT,
-    CORNER_BOTTOM_LEFT,
+    Corner.TOP_LEFT,
+    Corner.BOTTOM_LEFT,
     corner,
     cornerRadius,
     height,
-    height - border[SIDE_BOTTOM]!,
-    height - border[SIDE_TOP]!
+    height - border[Side.BOTTOM]!,
+    height - border[Side.TOP]!
   );
   adaptValues(
-    CORNER_TOP_LEFT,
-    CORNER_TOP_RIGHT,
+    Corner.TOP_LEFT,
+    Corner.TOP_RIGHT,
     corner,
     cornerRadius,
     width,
-    width - border[SIDE_RIGHT]!,
-    width - border[SIDE_LEFT]!
+    width - border[Side.RIGHT]!,
+    width - border[Side.LEFT]!
   );
   adaptValues(
-    CORNER_BOTTOM_LEFT,
-    CORNER_BOTTOM_RIGHT,
+    Corner.BOTTOM_LEFT,
+    Corner.BOTTOM_RIGHT,
     corner,
     cornerRadius,
     width,
-    width - border[SIDE_RIGHT]!,
-    width - border[SIDE_LEFT]!
+    width - border[Side.RIGHT]!,
+    width - border[Side.LEFT]!
   );
 
   return { border, corner };
@@ -147,10 +137,10 @@ function innerCornerRadius(styleRect: Rect2, targetRect: Rect2, cornerRadius: re
   const borderBottom = styleRect.h - targetRect.h - borderTop;
 
   return [
-    Math.max(cornerRadius[CORNER_TOP_LEFT]! - Math.min(borderTop, borderLeft), 0),
-    Math.max(cornerRadius[CORNER_TOP_RIGHT]! - Math.min(borderTop, borderRight), 0),
-    Math.max(cornerRadius[CORNER_BOTTOM_RIGHT]! - Math.min(borderBottom, borderRight), 0),
-    Math.max(cornerRadius[CORNER_BOTTOM_LEFT]! - Math.min(borderBottom, borderLeft), 0),
+    Math.max(cornerRadius[Corner.TOP_LEFT]! - Math.min(borderTop, borderLeft), 0),
+    Math.max(cornerRadius[Corner.TOP_RIGHT]! - Math.min(borderTop, borderRight), 0),
+    Math.max(cornerRadius[Corner.BOTTOM_RIGHT]! - Math.min(borderBottom, borderRight), 0),
+    Math.max(cornerRadius[Corner.BOTTOM_LEFT]! - Math.min(borderBottom, borderLeft), 0),
   ];
 }
 
@@ -161,37 +151,37 @@ function cornerScale(styleRect: Rect2, targetRect: Rect2, cornerRadius: readonly
   const borderRight = styleRect.w - targetRect.w - borderLeft;
   const borderBottom = styleRect.h - targetRect.h - borderTop;
 
-  const tl = cornerRadius[CORNER_TOP_LEFT]!;
-  const tr = cornerRadius[CORNER_TOP_RIGHT]!;
-  const br = cornerRadius[CORNER_BOTTOM_RIGHT]!;
-  const bl = cornerRadius[CORNER_BOTTOM_LEFT]!;
+  const tl = cornerRadius[Corner.TOP_LEFT]!;
+  const tr = cornerRadius[Corner.TOP_RIGHT]!;
+  const br = cornerRadius[Corner.BOTTOM_RIGHT]!;
+  const bl = cornerRadius[Corner.BOTTOM_LEFT]!;
 
   const edgeOverflow = [
-    -Math.min(0, targetRect.h - tl - bl), // SIDE_LEFT
-    -Math.min(0, targetRect.w - tl - tr), // SIDE_TOP
-    -Math.min(0, targetRect.h - tr - br), // SIDE_RIGHT
-    -Math.min(0, targetRect.w - bl - br), // SIDE_BOTTOM
+    -Math.min(0, targetRect.h - tl - bl), // Side.LEFT
+    -Math.min(0, targetRect.w - tl - tr), // Side.TOP
+    -Math.min(0, targetRect.h - tr - br), // Side.RIGHT
+    -Math.min(0, targetRect.w - bl - br), // Side.BOTTOM
   ];
 
   const hbSum = borderLeft + borderRight;
   const vbSum = borderTop + borderBottom;
   const ratios = [
-    hbSum > 0 ? borderLeft / hbSum : 0, // SIDE_LEFT
-    vbSum > 0 ? borderTop / vbSum : 0, // SIDE_TOP
-    hbSum > 0 ? borderRight / hbSum : 0, // SIDE_RIGHT
-    vbSum > 0 ? borderBottom / vbSum : 0, // SIDE_BOTTOM
+    hbSum > 0 ? borderLeft / hbSum : 0, // Side.LEFT
+    vbSum > 0 ? borderTop / vbSum : 0, // Side.TOP
+    hbSum > 0 ? borderRight / hbSum : 0, // Side.RIGHT
+    vbSum > 0 ? borderBottom / vbSum : 0, // Side.BOTTOM
   ];
 
   const reduction: Point[] = [
-    { x: edgeOverflow[SIDE_TOP]! * ratios[SIDE_LEFT]!, y: edgeOverflow[SIDE_LEFT]! * ratios[SIDE_TOP]! },
-    { x: edgeOverflow[SIDE_TOP]! * ratios[SIDE_RIGHT]!, y: edgeOverflow[SIDE_RIGHT]! * ratios[SIDE_TOP]! },
+    { x: edgeOverflow[Side.TOP]! * ratios[Side.LEFT]!, y: edgeOverflow[Side.LEFT]! * ratios[Side.TOP]! },
+    { x: edgeOverflow[Side.TOP]! * ratios[Side.RIGHT]!, y: edgeOverflow[Side.RIGHT]! * ratios[Side.TOP]! },
     {
-      x: edgeOverflow[SIDE_BOTTOM]! * ratios[SIDE_RIGHT]!,
-      y: edgeOverflow[SIDE_RIGHT]! * ratios[SIDE_BOTTOM]!,
+      x: edgeOverflow[Side.BOTTOM]! * ratios[Side.RIGHT]!,
+      y: edgeOverflow[Side.RIGHT]! * ratios[Side.BOTTOM]!,
     },
     {
-      x: edgeOverflow[SIDE_BOTTOM]! * ratios[SIDE_LEFT]!,
-      y: edgeOverflow[SIDE_LEFT]! * ratios[SIDE_BOTTOM]!,
+      x: edgeOverflow[Side.BOTTOM]! * ratios[Side.LEFT]!,
+      y: edgeOverflow[Side.LEFT]! * ratios[Side.BOTTOM]!,
     },
   ];
 
@@ -235,20 +225,20 @@ function cornerScale(styleRect: Rect2, targetRect: Rect2, cornerRadius: readonly
 function cornerCentres(rect: Rect2, radius: readonly number[], scale: readonly Point[]): Point[] {
   return [
     {
-      x: rect.x + radius[CORNER_TOP_LEFT]! * scale[CORNER_TOP_LEFT]!.x,
-      y: rect.y + radius[CORNER_TOP_LEFT]! * scale[CORNER_TOP_LEFT]!.y,
+      x: rect.x + radius[Corner.TOP_LEFT]! * scale[Corner.TOP_LEFT]!.x,
+      y: rect.y + radius[Corner.TOP_LEFT]! * scale[Corner.TOP_LEFT]!.y,
     },
     {
-      x: rect.x + rect.w - radius[CORNER_TOP_RIGHT]! * scale[CORNER_TOP_RIGHT]!.x,
-      y: rect.y + radius[CORNER_TOP_RIGHT]! * scale[CORNER_TOP_RIGHT]!.y,
+      x: rect.x + rect.w - radius[Corner.TOP_RIGHT]! * scale[Corner.TOP_RIGHT]!.x,
+      y: rect.y + radius[Corner.TOP_RIGHT]! * scale[Corner.TOP_RIGHT]!.y,
     },
     {
-      x: rect.x + rect.w - radius[CORNER_BOTTOM_RIGHT]! * scale[CORNER_BOTTOM_RIGHT]!.x,
-      y: rect.y + rect.h - radius[CORNER_BOTTOM_RIGHT]! * scale[CORNER_BOTTOM_RIGHT]!.y,
+      x: rect.x + rect.w - radius[Corner.BOTTOM_RIGHT]! * scale[Corner.BOTTOM_RIGHT]!.x,
+      y: rect.y + rect.h - radius[Corner.BOTTOM_RIGHT]! * scale[Corner.BOTTOM_RIGHT]!.y,
     },
     {
-      x: rect.x + radius[CORNER_BOTTOM_LEFT]! * scale[CORNER_BOTTOM_LEFT]!.x,
-      y: rect.y + rect.h - radius[CORNER_BOTTOM_LEFT]! * scale[CORNER_BOTTOM_LEFT]!.y,
+      x: rect.x + radius[Corner.BOTTOM_LEFT]! * scale[Corner.BOTTOM_LEFT]!.x,
+      y: rect.y + rect.h - radius[Corner.BOTTOM_LEFT]! * scale[Corner.BOTTOM_LEFT]!.y,
     },
   ];
 }
@@ -379,10 +369,10 @@ export function styleBoxFlatGeometry(data: StyleBoxFlatData, rect: Rect2): Geome
 
   const infillRect = growIndividual(
     styleRect,
-    -adaptedBorder[SIDE_LEFT]!,
-    -adaptedBorder[SIDE_TOP]!,
-    -adaptedBorder[SIDE_RIGHT]!,
-    -adaptedBorder[SIDE_BOTTOM]!
+    -adaptedBorder[Side.LEFT]!,
+    -adaptedBorder[Side.TOP]!,
+    -adaptedBorder[Side.RIGHT]!,
+    -adaptedBorder[Side.BOTTOM]!
   );
 
   // style_box_flat.cpp:475-477.
@@ -405,12 +395,12 @@ export function styleBoxFlatGeometry(data: StyleBoxFlatData, rect: Rect2): Geome
   // feather ring inside style_rect.
   let borderStyleRect = styleRect;
   if (aaOn) {
-    if (borderWidth[SIDE_LEFT]! > 0)
+    if (borderWidth[Side.LEFT]! > 0)
       borderStyleRect = growIndividual(borderStyleRect, -aaSizeScaled, 0, 0, 0);
-    if (borderWidth[SIDE_TOP]! > 0) borderStyleRect = growIndividual(borderStyleRect, 0, -aaSizeScaled, 0, 0);
-    if (borderWidth[SIDE_RIGHT]! > 0)
+    if (borderWidth[Side.TOP]! > 0) borderStyleRect = growIndividual(borderStyleRect, 0, -aaSizeScaled, 0, 0);
+    if (borderWidth[Side.RIGHT]! > 0)
       borderStyleRect = growIndividual(borderStyleRect, 0, 0, -aaSizeScaled, 0);
-    if (borderWidth[SIDE_BOTTOM]! > 0)
+    if (borderWidth[Side.BOTTOM]! > 0)
       borderStyleRect = growIndividual(borderStyleRect, 0, 0, 0, -aaSizeScaled);
   }
 
@@ -506,17 +496,17 @@ export function styleBoxFlatGeometry(data: StyleBoxFlatData, rect: Rect2): Geome
     if (data.drawCenter) {
       const infillRectAaTransparent = growIndividual(
         infillRect,
-        aaFillWidthHalf[SIDE_LEFT]!,
-        aaFillWidthHalf[SIDE_TOP]!,
-        aaFillWidthHalf[SIDE_RIGHT]!,
-        aaFillWidthHalf[SIDE_BOTTOM]!
+        aaFillWidthHalf[Side.LEFT]!,
+        aaFillWidthHalf[Side.TOP]!,
+        aaFillWidthHalf[Side.RIGHT]!,
+        aaFillWidthHalf[Side.BOTTOM]!
       );
       const infillRectAaColored = growIndividual(
         infillRectAaTransparent,
-        -aaFillWidth[SIDE_LEFT]!,
-        -aaFillWidth[SIDE_TOP]!,
-        -aaFillWidth[SIDE_RIGHT]!,
-        -aaFillWidth[SIDE_BOTTOM]!
+        -aaFillWidth[Side.LEFT]!,
+        -aaFillWidth[Side.TOP]!,
+        -aaFillWidth[Side.RIGHT]!,
+        -aaFillWidth[Side.BOTTOM]!
       );
 
       if (!blendOn) {
@@ -554,31 +544,31 @@ export function styleBoxFlatGeometry(data: StyleBoxFlatData, rect: Rect2): Geome
     if (drawBorder) {
       const innerRectAaColored = growIndividual(
         infillRect,
-        aaBorderWidthHalf[SIDE_LEFT]!,
-        aaBorderWidthHalf[SIDE_TOP]!,
-        aaBorderWidthHalf[SIDE_RIGHT]!,
-        aaBorderWidthHalf[SIDE_BOTTOM]!
+        aaBorderWidthHalf[Side.LEFT]!,
+        aaBorderWidthHalf[Side.TOP]!,
+        aaBorderWidthHalf[Side.RIGHT]!,
+        aaBorderWidthHalf[Side.BOTTOM]!
       );
       const innerRectAaTransparent = growIndividual(
         innerRectAaColored,
-        -aaBorderWidth[SIDE_LEFT]!,
-        -aaBorderWidth[SIDE_TOP]!,
-        -aaBorderWidth[SIDE_RIGHT]!,
-        -aaBorderWidth[SIDE_BOTTOM]!
+        -aaBorderWidth[Side.LEFT]!,
+        -aaBorderWidth[Side.TOP]!,
+        -aaBorderWidth[Side.RIGHT]!,
+        -aaBorderWidth[Side.BOTTOM]!
       );
       const outerRectAaTransparent = growIndividual(
         styleRect,
-        aaBorderWidthHalf[SIDE_LEFT]!,
-        aaBorderWidthHalf[SIDE_TOP]!,
-        aaBorderWidthHalf[SIDE_RIGHT]!,
-        aaBorderWidthHalf[SIDE_BOTTOM]!
+        aaBorderWidthHalf[Side.LEFT]!,
+        aaBorderWidthHalf[Side.TOP]!,
+        aaBorderWidthHalf[Side.RIGHT]!,
+        aaBorderWidthHalf[Side.BOTTOM]!
       );
       const outerRectAaColored = growIndividual(
         borderStyleRect,
-        aaBorderWidthHalf[SIDE_LEFT]!,
-        aaBorderWidthHalf[SIDE_TOP]!,
-        aaBorderWidthHalf[SIDE_RIGHT]!,
-        aaBorderWidthHalf[SIDE_BOTTOM]!
+        aaBorderWidthHalf[Side.LEFT]!,
+        aaBorderWidthHalf[Side.TOP]!,
+        aaBorderWidthHalf[Side.RIGHT]!,
+        aaBorderWidthHalf[Side.BOTTOM]!
       );
 
       // Border ring, not antialiased yet.

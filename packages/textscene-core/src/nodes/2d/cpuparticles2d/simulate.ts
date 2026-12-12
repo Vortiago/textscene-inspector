@@ -1,7 +1,8 @@
 /**
  * CPUParticles2D's simulation, evaluated once to a frozen pose: a pure, React-free
- * and THREE-free port of `CPUParticles2D::_particles_process` and the settle loop
- * `_update_internal` spends `pre_process_time` through (`cpu_particles_2d.cpp:727-738`).
+ * and THREE-free port of `CPUParticles2D::_particles_process`, the settle loop
+ * `_update_internal` spends `pre_process_time` through (`cpu_particles_2d.cpp:727-738`),
+ * and the steps it takes at the first draw.
  *
  * Derived from Godot Engine (`scene/2d/cpu_particles_2d.cpp`), used under the
  * MIT licence:
@@ -49,10 +50,13 @@ import {
   lerpParam,
   restartStep,
   sampleParam,
+  settle,
+  settleFrameTime,
   tintParticle,
   type ParticleCurves,
   type RestartClock,
   type RestartStep,
+  type SettledEmitter,
 } from '../../shared/cpuparticles/process';
 import { colorAt, colorCount, vector2At, vector2Count } from '../../../resources/shapes/packedElements';
 import { degToRad, degToRadf, lerpf, multiplyColor, TAU } from '../../../godot/math/math.js';
@@ -76,16 +80,10 @@ import {
   type Vector2,
 } from '../../../godot/math/vector.js';
 import { CPUParticles2DDrawOrder, CPUParticles2DEmissionShape } from '../../../godot/scene/particles2d';
-import { CPUParticlesParameter } from '../../../godot/scene/cpuParticles';
+import { CPU_PARTICLES_ZERO_DELTA_FLOOR, CPUParticlesParameter } from '../../../godot/scene/cpuParticles';
 
 /** A particle's `Transform2D`, which the process loop writes in place, as Godot's `Particle`. */
 type ParticleTransform = { -readonly [K in keyof Transform2DColumns]: number };
-
-/**
- * Ceiling on settle steps: `preprocess = 100000` would otherwise spin three
- * million iterations before the first paint. Real emitters need tens of steps.
- */
-const MAX_SIM_STEPS = 4096;
 
 export interface ParticleSimInput {
   props: CPUParticles2DProperties;
@@ -107,16 +105,14 @@ export interface RenderedParticle {
   transform: Transform2DColumns;
   /** Godot's `p.color`: sRGB, alpha included, curve, ramp and hue applied. */
   color: Rgba;
-  /**
-   * Godot's `p.custom[2]`, reaching the canvas shader as `INSTANCE_CUSTOM.z`:
-   * `anim_offset + age × anim_speed`. A `CanvasItemMaterial` with
-   * `particles_animation` turns it into a flipbook cell index.
-   */
-  anim: number;
+  /** Godot's `p.custom`, read as `INSTANCE_CUSTOM`: y the phase, z the flipbook frame, w the life ratio. */
+  custom: readonly [number, number, number, number];
   /** `p.time`, in seconds. The `draw_order = Lifetime` sort key. */
   age: number;
   /** The particle's index in the emitter, which is its `draw_order = Index` order. */
   index: number;
+  /** False for a slot Godot draws with a zero transform (`cpu_particles_2d.cpp:1205-1207`). */
+  active: boolean;
 }
 
 /** Godot's private `Particle` struct, only the fields the process loop reads. */
@@ -144,25 +140,8 @@ const MIN_LIFETIME = 0.01;
 /** The smallest scale Godot draws: a zero-scale quad never collapses the basis. */
 const MIN_SCALE = 0.00001;
 
-/**
- * Seconds of settle the frozen pose sits at: the authored `preprocess`, else one
- * lifetime (steady state), halved for a `one_shot` burst to catch it mid-flight.
- * `_update_internal` spends both through one loop (`cpu_particles_2d.cpp:727-738`),
- * so `pnpm ref:godot --particles <seconds>` renders the same instant in Godot.
- */
-function settleSeconds(props: CPUParticles2DProperties): number {
-  if (props.preprocess > 0) return props.preprocess;
-  const lifetime = Math.max(MIN_LIFETIME, props.lifetime);
-  return props.one_shot ? lifetime * 0.5 : lifetime;
-}
-
-/**
- * Evaluate the emitter to a single pose, in the emitter node's local space and in the order
- * it must be drawn. No clock: a running emitter makes a golden unstable (ADR-0012), and the
- * editor animates on wall clock (`set_process_internal(emitting)`, `cpu_particles_2d.cpp:1262`,
- * no `is_editor_hint` guard), at an instant that no file or reference render can name.
- */
-export function simulateFrozenPose(authored: ParticleSimInput): RenderedParticle[] {
+/** Every particle slot in draw order, inactive ones too, at one instant with no clock (ADR-0012). */
+export function simulateFrozenSlots(authored: ParticleSimInput): RenderedParticle[] {
   const input = storedInput(authored);
   const { props } = input;
   // `_update_internal` bails before touching the buffer when the emitter is
@@ -174,7 +153,6 @@ export function simulateFrozenPose(authored: ParticleSimInput): RenderedParticle
   if (pcount < 1) return [];
 
   const lifetime = Math.max(MIN_LIFETIME, props.lifetime);
-  const frameTime = props.fixed_fps > 0 ? 1 / props.fixed_fps : 1 / 30;
 
   const state: SimState = {
     time: 0,
@@ -188,15 +166,15 @@ export function simulateFrozenPose(authored: ParticleSimInput): RenderedParticle
     emissionXform: props.local_coords ? TRANSFORM2D_IDENTITY : input.emissionTransform,
   };
 
-  // Godot's settle steps whole frames and the last one overshoots: `while (todo >
-  // 0) { _particles_process(frame_time); todo -= frame_time; }`
-  // (`cpu_particles_2d.cpp:733-736`), so 1.0 s at 1/30 s is 31 frames, 1.0333 s.
-  // `speed_scale` is forced to 1 around the loop (`:732,738`) and never moves the pose.
-  let todo = settleSeconds(props);
-  for (let step = 0; todo > 0 && step < MAX_SIM_STEPS; step++) {
-    particlesProcess(state, input, frameTime);
-    todo -= frameTime;
-  }
+  const emitter: SettledEmitter = {
+    preprocess: props.preprocess,
+    lifetime,
+    oneShot: props.one_shot,
+    fixedFps: props.fixed_fps,
+    speedScale: props.speed_scale,
+  };
+  settle(emitter, (frameTime) => particlesProcess(state, input, frameTime));
+  for (const delta of firstDrawSteps(emitter)) particlesProcess(state, input, delta);
 
   return collectPose(state, props);
 }
@@ -228,6 +206,17 @@ function storedInput(input: ParticleSimInput): ParticleSimInput {
     colorRamp: input.colorRamp && storedGradient(input.colorRamp),
     colorInitialRamp: input.colorInitialRamp && storedGradient(input.colorInitialRamp),
   };
+}
+
+/** The first draw's steps at a zero frame delta (`cpu_particles_2d.cpp:742-761`). */
+function firstDrawSteps(emitter: SettledEmitter): number[] {
+  if (emitter.fixedFps <= 0) return [0];
+  const frameTime = settleFrameTime(emitter);
+  const steps: number[] = [];
+  for (let todo = CPU_PARTICLES_ZERO_DELTA_FLOOR; todo >= frameTime; todo -= frameTime) {
+    steps.push(frameTime * f(emitter.speedScale));
+  }
+  return steps;
 }
 
 interface SimState {
@@ -263,11 +252,7 @@ function newParticle(): Particle {
   };
 }
 
-/**
- * `CPUParticles2D::_particles_process`. Its first line is `p_delta *=
- * speed_scale`, which is absent here because every call site is inside Godot's
- * settle, where `speed_scale` is held at 1.
- */
+/** `CPUParticles2D::_particles_process`, given its `p_delta` with `speed_scale` already applied. */
 function particlesProcess(state: SimState, input: ParticleSimInput, delta: number): void {
   const { props } = input;
   const { lifetime } = state;
@@ -651,11 +636,7 @@ function sampledScale(input: ParticleSimInput, tv: number): { x: number; y: numb
   return { x: scale, y: scale };
 }
 
-/**
- * `_update_particle_data_buffer`: the live particles in draw order. A global-coords pose stays in
- * canvas space: the `inv_emission_transform` it applies is never assigned, so it is the identity
- * (`cpu_particles_2d.cpp:1192-1194`, `cpu_particles_2d.h:142`).
- */
+/** Global coords stay in canvas space: `inv_emission_transform` is never set (`cpu_particles_2d.h:142`). */
 function collectPose(state: SimState, props: CPUParticles2DProperties): RenderedParticle[] {
   const order = state.particles.map((_, index) => index);
   if (props.draw_order === CPUParticles2DDrawOrder.LIFETIME) {
@@ -666,15 +647,13 @@ function collectPose(state: SimState, props: CPUParticles2DProperties): Rendered
   const pose: RenderedParticle[] = [];
   for (const index of order) {
     const p = state.particles[index]!;
-    // Godot zeroes an inactive particle's transform, collapsing its quad to a
-    // point. Omitting it draws the same nothing for a fraction of the vertices.
-    if (!p.active) continue;
     pose.push({
       transform: p.transform,
       color: p.color,
-      anim: p.custom[2],
+      custom: [p.custom[0], p.custom[1], p.custom[2], p.custom[3]],
       age: p.time,
       index,
+      active: p.active,
     });
   }
   return pose;

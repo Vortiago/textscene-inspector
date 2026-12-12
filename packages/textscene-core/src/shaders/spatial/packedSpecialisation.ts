@@ -1,0 +1,104 @@
+import { FogMode } from '../../godot/rendering/environment/depthFog.js';
+import {
+  SOFT_LOW_PENUMBRA_SAMPLES,
+  SOFT_LOW_SHADOW_SAMPLES,
+} from '../../godot/rendering/lights/softShadowKernel.js';
+import { PackedSpecialisationBit } from '../../godot/rendering/sceneSpecialisation.js';
+import type { Binding } from '../uniforms/bindingTable.js';
+import type { SpatialFrame } from './spatialBindings.js';
+
+/** Soft Low taps for both shadow kinds (`render_forward_clustered.cpp:4980-4983`, `_inc.glsl:109-123`). */
+const SHADOW_QUALITY =
+  (SOFT_LOW_SHADOW_SAMPLES << 8) |
+  (SOFT_LOW_PENUMBRA_SAMPLES << 14) |
+  (SOFT_LOW_SHADOW_SAMPLES << 20) |
+  (SOFT_LOW_PENUMBRA_SAMPLES << 26);
+
+const PACKED_0 = 'pso_sc_packed_0';
+
+/** A pass flag in Godot, not a constant (`render_forward_clustered.cpp:436`). */
+export const COLOR_PASS_LIGHTMAP = 'color_pass_lightmap';
+
+/** A scene with no decals reads no decal atlas, as Godot's mobile `sc_decals` folds. */
+const DRAWS_DECALS = 'sc_draws_decals';
+
+/** As `_update_shader_quality_settings` folds them in (`render_forward_clustered.cpp:4968-4987`). */
+export interface ShaderQuality {
+  /** A `rendering/textures/decals/filter` with mipmaps. */
+  readonly decalsUseMipmaps: boolean;
+  /** `rendering/lightmapping/lightmap_gi/use_bicubic_filter`. */
+  readonly usesLightmapBicubicFilter: boolean;
+  /** A light projector filter with mipmaps (`render_forward_clustered.cpp:4975-4978`). */
+  readonly projectorsUseMipmaps: boolean;
+}
+
+/** Godot's project defaults: linear mipmapped decals and projectors, bicubic lightmaps. */
+const GODOT_SHADER_QUALITY: ShaderQuality = {
+  decalsUseMipmaps: true,
+  projectorsUseMipmaps: true,
+  usesLightmapBicubicFilter: true,
+};
+
+const qualityBits = ({ decalsUseMipmaps, usesLightmapBicubicFilter, projectorsUseMipmaps }: ShaderQuality) =>
+  SHADOW_QUALITY |
+  (projectorsUseMipmaps ? PackedSpecialisationBit.PROJECTOR_USE_MIPMAPS : 0) |
+  (decalsUseMipmaps ? PackedSpecialisationBit.DECAL_USE_MIPMAPS : 0) |
+  (usesLightmapBicubicFilter ? PackedSpecialisationBit.USE_LIGHTMAP_BICUBIC_FILTER : 0);
+
+/** The values a transpiled material starts at, before a frame writes the fog bit. */
+export const PACKED_SPECIALISATION_DEFAULTS: ReadonlyMap<string, number> = new Map([
+  [PACKED_0, qualityBits(GODOT_SHADER_QUALITY) >>> 0],
+]);
+
+/** What the packed constants read from a render. */
+export interface SpecialisedRender extends Pick<
+  SpatialFrame,
+  'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects' | 'volumetricFog' | 'holdsDecals'
+> {
+  /** Whether a directional light of the render draws a soft shadow (`light_storage.cpp:680-686`). */
+  readonly drawsDirectionalSoftShadows: boolean;
+  /** The project's shader quality, Godot's defaults when left out. */
+  readonly quality?: ShaderQuality;
+  /** Only an opaque draw reads a lightmap (`render_forward_clustered.cpp:985`). */
+  readonly usesLightmap?: boolean;
+  /** The lights the drawn instance pairs with (`render_forward_clustered.cpp:426-427`). */
+  readonly pairedLights?: PairedLights;
+  /** Whether the render shows an area light (4.7.2 `render_forward_clustered.cpp:2185`). */
+  readonly drawsAreaLights?: boolean;
+}
+
+/** Every field of a render, so a surface that leaves one out fails to type-check, not to draw. */
+export type EverySpecialisedField = {
+  [Field in keyof Required<SpecialisedRender>]: SpecialisedRender[Field];
+};
+
+/** Whether a light an instance pairs with has a size or a projector (`renderer_scene_cull.cpp:198-211`). */
+export interface PairedLights {
+  readonly hasSoftShadows: boolean;
+  readonly hasProjector: boolean;
+}
+
+/** The first packed specialisation constant: one program for each value. */
+export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
+  {
+    uniform: PACKED_0,
+    godot: 'render_forward_clustered.cpp:428, 2084, 4980-4983',
+    value: ({ fog, drawsDirectionalSoftShadows, quality = GODOT_SHADER_QUALITY, pairedLights }) =>
+      (qualityBits(quality) |
+        (pairedLights?.hasSoftShadows ? PackedSpecialisationBit.USE_LIGHT_SOFT_SHADOWS : 0) |
+        (pairedLights?.hasProjector ? PackedSpecialisationBit.USE_LIGHT_PROJECTOR : 0) |
+        (drawsDirectionalSoftShadows ? PackedSpecialisationBit.USE_DIRECTIONAL_SOFT_SHADOWS : 0) |
+        (fog?.mode === FogMode.DEPTH ? PackedSpecialisationBit.USE_DEPTH_FOG : 0)) >>>
+      0,
+  },
+  {
+    uniform: COLOR_PASS_LIGHTMAP,
+    godot: 'render_forward_clustered.cpp:435-436',
+    value: ({ usesLightmap = false }) => usesLightmap,
+  },
+  {
+    uniform: DRAWS_DECALS,
+    godot: 'scene_forward_mobile_inc.glsl:203-209',
+    value: ({ holdsDecals = false }) => holdsDecals,
+  },
+];

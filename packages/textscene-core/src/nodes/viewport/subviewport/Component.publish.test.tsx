@@ -17,7 +17,7 @@ import { SubViewport } from './Component';
 import { ViewportPassStack } from './viewportPasses.testkit';
 import { SceneStack } from '../../../r3f/testing/SceneStack';
 import { InWorld } from '../../../r3f/testing/InWorld';
-import { splitSunOf } from '../../../r3f/directionalShadow/splitSun';
+import { splitSunOf } from '../../../shaders/shadows/directional/splitSun';
 
 import '../../../r3f/nodes/index';
 import { advanceFrameWithStubbedGl, withStubbedGl } from '../../../r3f/testing/stubbedGl';

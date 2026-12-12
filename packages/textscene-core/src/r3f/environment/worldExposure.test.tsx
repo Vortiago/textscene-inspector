@@ -4,6 +4,7 @@
  * consumers read is the attributes' `exposure_multiplier`, or none without attributes.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { PRACTICAL_DOF_DEFAULTS } from '../../godot/rendering/environment/depthOfField';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -49,14 +50,17 @@ vi.mock('../preview/PreviewSun', () => ({ PreviewSun: () => <group name="Preview
 type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
 function attributes(exposureMultiplier: number): CameraAttributesResolution {
-  return { status: 'resolved', attributes: { frustum: null, exposureMultiplier, autoExposure: null } };
+  return {
+    status: 'resolved',
+    attributes: { frustum: null, exposureMultiplier, autoExposure: null, dofBlur: PRACTICAL_DOF_DEFAULTS },
+  };
 }
 
 function environment(name: string): EnvironmentResolution {
   const settings = { name } as unknown as EnvironmentLayerProps['settings'];
   return {
     status: 'resolved',
-    environment: { settings, sky: null, panorama: null, glowMap: null },
+    environment: { settings, sky: null, glowMap: null, colorCorrection: null },
   };
 }
 
@@ -494,10 +498,13 @@ describe('the exposure of a world seen through a Camera3D', () => {
   });
 });
 
-const AUTO_EXPOSURE: AutoExposure = { scale: 0.4, minLuminance: 0, maxLuminance: 1 };
+const AUTO_EXPOSURE: AutoExposure = { scale: 0.4, minLuminance: 0, maxLuminance: 1, speed: 0.5 };
 
 function withAutoExposure(autoExposure: AutoExposure | null): CameraAttributesResolution {
-  return { status: 'resolved', attributes: { frustum: null, exposureMultiplier: 1, autoExposure } };
+  return {
+    status: 'resolved',
+    attributes: { frustum: null, exposureMultiplier: 1, autoExposure, dofBlur: PRACTICAL_DOF_DEFAULTS },
+  };
 }
 
 /** A shared viewport of a 2D canvas, which keeps the canvas's world drawn and captures its scene. */
@@ -541,7 +548,7 @@ describe('the auto exposure of a world', () => {
   });
 
   it("is the camera's, which replaces the world's attributes as a whole", async () => {
-    const own: AutoExposure = { scale: 1, minLuminance: 0.1, maxLuminance: 2 };
+    const own: AutoExposure = { scale: 1, minLuminance: 0.1, maxLuminance: 2, speed: 0.5 };
     const renderer = await ReactThreeTestRenderer.create(
       inRoot(
         <>

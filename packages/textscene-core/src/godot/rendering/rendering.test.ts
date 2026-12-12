@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { SHADOW_CASTING_SETTING_NAMES } from './rendering';
+import { canvasLightsPerRender, SHADOW_CASTING_SETTING_NAMES } from './rendering';
 
 describe('SHADOW_CASTING_SETTING_NAMES', () => {
   it('names each ShadowCastingSetting by its integer, and nothing else', () => {
     expect(SHADOW_CASTING_SETTING_NAMES).toEqual({ 0: 'OFF', 1: 'ON', 2: 'DOUBLE_SIDED', 3: 'SHADOWS_ONLY' });
+  });
+});
+
+describe('canvasLightsPerRender', () => {
+  it('takes 256 lights when a uniform block holds 64 KiB', () => {
+    expect(canvasLightsPerRender(65_536)).toBe(256);
+  });
+
+  it('takes 64 lights when a uniform block holds less than 64 KiB', () => {
+    expect([canvasLightsPerRender(16_384), canvasLightsPerRender(65_535)]).toEqual([64, 64]);
   });
 });

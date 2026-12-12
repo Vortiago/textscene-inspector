@@ -34,7 +34,7 @@ import {
   richTextLabelUnderlineAlpha,
   runsReadBoxWidth,
 } from './nativeSolver';
-import { IMAGE_OBJECT_CHAR, type ParsedImageAlignment, type ParsedImgTag } from './bbcode';
+import { type ParsedImageAlignment, type ParsedImgTag } from './bbcode';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import { resolveRichTextFaces, richTextStylesInUse } from './styleFaces';
 import type { Vector2 } from '../../../../godot/math/vector';
@@ -43,6 +43,7 @@ import { AutowrapMode, VisibleCharactersBehavior } from '../../../../godot/text/
 import type { EnumValue } from '../../../../godot/classdb/enumNames.js';
 import { controlProps } from '../control/testing/controlProps';
 import { visualChars } from '../../../../r3f/controls/native/text/textLayout.testkit';
+import { RICH_TEXT_LABEL_OBJECT_CHAR } from '../../../../godot/scene/richTextLabel.js';
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
 
@@ -742,7 +743,7 @@ describe('styledTextRuns', () => {
         NORMAL
       );
       expect(runs).toHaveLength(1);
-      expect(runs[0]!.text).toBe(IMAGE_OBJECT_CHAR);
+      expect(runs[0]!.text).toBe(RICH_TEXT_LABEL_OBJECT_CHAR);
       expect(runs[0]!.fontSizePx).toBe(40);
       expect(runs[0]!.image).toEqual({
         spec: expect.objectContaining({ path: 'a.png', width: 40, height: 20 }),
@@ -804,7 +805,7 @@ describe('styledTextRuns', () => {
         WHITE,
         NORMAL
       );
-      expect(runs.map((r) => r.text)).toEqual(['hi', IMAGE_OBJECT_CHAR, 'bye']);
+      expect(runs.map((r) => r.text)).toEqual(['hi', RICH_TEXT_LABEL_OBJECT_CHAR, 'bye']);
       expect(runs[1]!.image).toBeDefined();
       expect(runs[0]!.image).toBeUndefined();
       expect(runs[2]!.image).toBeUndefined();
@@ -930,7 +931,7 @@ function shapeRuns(
 
 function bareImageRun(widthPx: number) {
   return textRun({
-    text: IMAGE_OBJECT_CHAR,
+    text: RICH_TEXT_LABEL_OBJECT_CHAR,
     fontSizePx: widthPx, // The placeholder shapes at the image width.
     image: { spec: {} as ParsedImgTag, sizePx: { x: widthPx, y: widthPx } },
   });
@@ -980,7 +981,7 @@ describe('styledTextRuns [hr]', () => {
       WHITE,
       NORMAL
     );
-    expect(runs.map((run) => run.text)).toEqual(['a\n', IMAGE_OBJECT_CHAR, 'b']);
+    expect(runs.map((run) => run.text)).toEqual(['a\n', RICH_TEXT_LABEL_OBJECT_CHAR, 'b']);
     expect(runs[1]!.fontSizePx).toBe(50);
   });
 
@@ -1325,7 +1326,7 @@ describe('layoutRichTextRuns', () => {
 
     function imageRun(widthPx: number, heightPx: number, alignment: ParsedImageAlignment = CENTER_CENTER) {
       return textRun({
-        text: IMAGE_OBJECT_CHAR,
+        text: RICH_TEXT_LABEL_OBJECT_CHAR,
         fontSizePx: widthPx, // carries the width: imageObjectFontMetrics.
         image: {
           spec: {
@@ -1416,7 +1417,7 @@ describe('layoutRichTextRuns', () => {
 
     it(
       'a 100px image forces its OWN line once it no longer fits beside its neighbours — at boxWidthPx 130 "Hi ' +
-        IMAGE_OBJECT_CHAR +
+        RICH_TEXT_LABEL_OBJECT_CHAR +
         '" (Hi + the image) still shares one line with "Bye" wrapping to a second; at 110 the SAME image needs a line of its own, ' +
         'a THIRD line — the transition is driven entirely by the DECORATED width (an unresolved run would use the average-glyph fallback, ~9px, and never force it)',
       () => {
@@ -1426,10 +1427,10 @@ describe('layoutRichTextRuns', () => {
           textRun({ text: ' Bye', fontSizePx: FONT_SIZE }),
         ];
         const fitsBeside = shapeRuns(runs, { boxWidthPx: 130, autowrapMode: AutowrapMode.AUTOWRAP_WORD });
-        expect(fitsBeside.lines.map((l) => l.text)).toEqual([`Hi ${IMAGE_OBJECT_CHAR}`, 'Bye']);
+        expect(fitsBeside.lines.map((l) => l.text)).toEqual([`Hi ${RICH_TEXT_LABEL_OBJECT_CHAR}`, 'Bye']);
 
         const ownLine = shapeRuns(runs, { boxWidthPx: 110, autowrapMode: AutowrapMode.AUTOWRAP_WORD });
-        expect(ownLine.lines.map((l) => l.text)).toEqual(['Hi', IMAGE_OBJECT_CHAR, 'Bye']);
+        expect(ownLine.lines.map((l) => l.text)).toEqual(['Hi', RICH_TEXT_LABEL_OBJECT_CHAR, 'Bye']);
 
         const placements = layoutRichTextRuns(runs, ownLine);
         expect(placements.map((p) => p.lineIndex)).toEqual([0, 1, 2]);
@@ -1476,7 +1477,7 @@ describe('the underline metrics of a placement', () => {
     const runs = [
       textRun({ text: 'a', underline: true, fontSizePx: 16 }),
       textRun({
-        text: IMAGE_OBJECT_CHAR,
+        text: RICH_TEXT_LABEL_OBJECT_CHAR,
         fontSizePx: 200,
         image: {
           spec: { alignment: { imagePoint: 'center', textPoint: 'center' } } as ParsedImgTag,

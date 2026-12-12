@@ -1,8 +1,19 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { animatedValueKey, rgbaOf, useAnimatedValueRegistry } from '../contexts/AnimatedValueContext';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import {
+  animatedValueKey,
+  nodePathOfKey,
+  rgbaOf,
+  useAnimatedValueRegistry,
+} from '../contexts/AnimatedValueContext';
+import { usePushedFold } from '../contexts/pushStore';
 import type { Rgba } from '../../godot/math/math';
 import { multiplyModulate } from '../canvasItemModulate';
-import { CHAIN_START, type CanvasItemPassResult, type InheritedCanvasItemState } from './canvasItemPass';
+import {
+  CHAIN_START,
+  handedDownCull,
+  type CanvasItemPassResult,
+  type InheritedCanvasItemState,
+} from './canvasItemPass';
 
 /** The modulates an AnimationPlayer pushes on the items above a subtree, by live path. */
 export type PushedModulates = ReadonlyMap<string, Rgba>;
@@ -33,22 +44,14 @@ export function PushedModulatesProvider(props: {
 
 /** The modulates pushed on the items at `paths`, for a reader outside their React subtree. */
 export function usePushedModulatesAt(paths: readonly string[]): PushedModulates {
-  const registry = useAnimatedValueRegistry();
-  const [pushed, setPushed] = useState(NO_PUSHED_MODULATES);
-  const pathsKey = paths.join('\n');
-  useEffect(() => {
-    const listening = pathsKey === '' ? [] : pathsKey.split('\n');
-    const unsubscribes = listening.map((path) =>
-      registry.subscribe(animatedValueKey(path, 'modulate'), (tuple) =>
-        setPushed((before) => withPushed(before, path, tuple === null ? null : rgbaOf(tuple)))
-      )
-    );
-    return () => {
-      unsubscribes.forEach((unsubscribe) => unsubscribe());
-      setPushed(NO_PUSHED_MODULATES);
-    };
-  }, [registry, pathsKey]);
-  return pushed;
+  const keys = paths.map((path) => animatedValueKey(path, 'modulate'));
+  return usePushedFold(
+    useAnimatedValueRegistry(),
+    keys,
+    (before, key, tuple: readonly number[] | null) =>
+      withPushed(before, nodePathOfKey(key), tuple === null ? null : rgbaOf(tuple)),
+    NO_PUSHED_MODULATES
+  );
 }
 
 function withPushed(before: PushedModulates, path: string, modulate: Rgba | null): PushedModulates {
@@ -59,7 +62,7 @@ function withPushed(before: PushedModulates, path: string, modulate: Rgba | null
   return after.size === 0 ? NO_PUSHED_MODULATES : after;
 }
 
-/** What `giver` hands down with its chain's pushed modulates folded in (renderer_canvas_cull.cpp:326). */
+/** What `giver` hands down with its pushed modulates and cull folded in (renderer_canvas_cull.cpp:326). */
 export function withPushedModulates(
   results: ReadonlyMap<string, CanvasItemPassResult>,
   giver: string | null,
@@ -77,9 +80,11 @@ export function withPushedModulates(
     at = item.parent;
   }
   if (!paths.some((at) => pushed.has(at))) return inherited;
-  const modulate = chain.reduceRight(
-    (above, item, index) => multiplyModulate(above, pushed.get(paths[index]!) ?? item.fields.modulate),
-    CHAIN_START.modulate
-  );
-  return { ...inherited, modulate };
+  type Folded = Pick<InheritedCanvasItemState, 'modulate' | 'cullAlpha' | 'isCulled' | 'sortsY'>;
+  const folded = chain.reduceRight<Folded>((above, item, index) => {
+    const own = pushed.get(paths[index]!) ?? item.fields.modulate;
+    const cull = handedDownCull(above, { modulate: own, ySortEnabled: item.fields.ySortEnabled });
+    return { modulate: multiplyModulate(above.modulate, own), ...cull };
+  }, CHAIN_START);
+  return { ...inherited, ...folded };
 }

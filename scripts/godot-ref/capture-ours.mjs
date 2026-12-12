@@ -1,19 +1,11 @@
 #!/usr/bin/env node
-/**
- * Our side of a parity measurement, `run.mjs`'s counterpart: the previewer
- * under SwiftShader, probes printed in `run.mjs`'s format. The scene is its
- * filename in `fixtures.ts`, so run `pnpm generate:fixtures` after adding one:
- *   pnpm ref:ours unit-light-transport-direct.tscn --probe 320,200 --patch 5
- * `--camera x,y,z [--look-at x,y,z]` replaces the editor orbit, as it does for `ref:godot`.
- * `--scene-camera [path]` looks through the scene's own Camera3D, as `ref:godot --scene-camera` does.
- */
-
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
-import { parseCall, parseSet, probePixels, vec3 } from './run.mjs';
+import { dirname, join, resolve } from 'node:path';
+import { gpuTimeFramesAt, parseCall, parseSet, probePixels, vec3 } from './run.mjs';
+import { formatOursGpuTime } from './oursGpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
-import { launchGodotComparisonBrowser } from '../showcase/browser.mjs';
+import { launchGodotComparisonBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { CANVAS_CAPTURE, windowForCanvas } from '../visual/preview/appContract.mjs';
 import {
   createCaptureContext,
@@ -37,6 +29,8 @@ export function parseArgs(argv) {
     sceneCamera: null,
     showCollisions: false,
     hostCalls: [],
+    gpuTimeFrames: 0,
+    effectStages: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -77,6 +71,13 @@ export function parseArgs(argv) {
       case '--call':
         args.hostCalls.push(parseCall(argv[++i]));
         break;
+      // Each target of the scene's screen-space reflection, written raw into this folder.
+      case '--effect-stages':
+        args.effectStages = argv[++i];
+        break;
+      case '--gpu-time':
+        ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
+        break;
       case '--probe': {
         const raw = argv[++i];
         const parts = String(raw).split(',').map(Number);
@@ -95,6 +96,11 @@ export function parseArgs(argv) {
   if (args.lookAt && !args.camera) throw new Error('--look-at needs --camera');
   // `ref:godot --2d --scene-camera` keeps the scene's Camera2D, which the previewer never looks through.
   if (args.canvas2D && args.sceneCamera) throw new Error('--scene-camera needs a 3D capture, not --2d');
+  if (args.gpuTimeFrames > 0 && (args.probes.length > 0 || args.out)) {
+    throw new Error(
+      '--gpu-time cannot take --probe or --out: the picture comes from the host GPU, not lavapipe.'
+    );
+  }
   return args;
 }
 
@@ -107,8 +113,73 @@ export function withParitySession(work) {
   return withPreviewBrowser({ ...previewPort('parity'), launchBrowser: launchGodotComparisonBrowser }, work);
 }
 
+/** A preview and a browser on the host GPU, the one `ref:godot --gpu-time` times Godot on. */
+function withHostGpuSession(work) {
+  return withPreviewBrowser({ ...previewPort('parity'), launchBrowser: launchHostVulkanBrowser }, work);
+}
+
 /** One capture in a context of its own, in the session of `browser` and `baseUrl`. */
-export async function captureOursIn(
+export function captureOursIn(browser, baseUrl, capture) {
+  return withSettledScene(browser, baseUrl, capture, (_page, buffer) => buffer);
+}
+
+/** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
+export function timeOursIn(browser, baseUrl, capture, frames) {
+  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page) =>
+    onlyRecording(await page.evaluate((count) => globalThis.textscene.profile({ frames: count }), frames))
+  );
+}
+
+/** Each effect stage of the settled capture after two frames with Performance on, read one at a time. */
+export function effectStagesIn(browser, baseUrl, capture) {
+  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page) => {
+    const count = await page.evaluate(async () => {
+      const endRead = await globalThis.textscene.effectStages();
+      await globalThis.textscene.profile({ frames: 2 });
+      globalThis.effectStagesRead = endRead();
+      return globalThis.effectStagesRead.length;
+    });
+    const stages = [];
+    for (let index = 0; index < count; index++) stages.push(await page.evaluate(base64Stage, index));
+    return stages;
+  });
+}
+
+/** Stage `index` of the page's last read, its texels base64 encoded and then dropped from the page. */
+function base64Stage(index) {
+  const { texels, ...stage } = globalThis.effectStagesRead[index];
+  globalThis.effectStagesRead[index] = null;
+  const bytes = new Uint8Array(texels.buffer);
+  // Chunked: one spread of megabytes of bytes overflows the call stack.
+  let text = '';
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return { ...stage, base64: btoa(text) };
+}
+
+/** Writes each stage as `<n>-<name>.bin`, its raw texels, beside `stages.json`, which lists their shapes. */
+async function writeEffectStages(dir, stages) {
+  await mkdir(dir, { recursive: true });
+  const listed = [];
+  for (const [index, { base64, ...stage }] of stages.entries()) {
+    const file = `${index}-${stage.name.replaceAll(' ', '-')}.bin`;
+    await writeFile(join(dir, file), Buffer.from(base64, 'base64'));
+    listed.push({ ...stage, file });
+  }
+  await writeFile(join(dir, 'stages.json'), `${JSON.stringify(listed, null, 2)}\n`);
+  console.log(`Wrote ${stages.length} effect stages to ${dir}`);
+}
+
+/** `profile()` returns a recording for each timed canvas, and only one is the capture's. */
+export function onlyRecording(recordings) {
+  if (recordings.length !== 1) {
+    throw new Error(`expected one timed canvas on the page, got ${recordings.length}`);
+  }
+  return recordings[0];
+}
+
+/** Opens and settles the capture in a context of its own, and hands `read` the page and its picture. */
+async function withSettledScene(
   browser,
   baseUrl,
   {
@@ -117,13 +188,17 @@ export async function captureOursIn(
     canvas = CANVAS_CAPTURE,
     canvas2D = false,
     canvas2DFrame = null,
+    stageFitsFrame = false,
     camera = null,
     lookAt = null,
     sceneCamera = null,
     showCollisions = false,
+    storedDepthRead = null,
     inGameFrame = null,
     hostCalls = [],
-  }
+    showPerformance = false,
+  },
+  read
 ) {
   // The editor orbit on both sides (ADR-0025), so a probe at (x, y) hits one point. `--frame` fits both.
   const context = await createCaptureContext(browser, {
@@ -131,7 +206,9 @@ export async function captureOursIn(
     viewport: windowForCanvas(canvas),
     canvas2D,
     canvas2DFrame,
+    stageFitsFrame,
     inGameFrame,
+    showPerformance,
   });
   try {
     const page = await context.newPage();
@@ -139,6 +216,7 @@ export async function captureOursIn(
     const { target, reason: targetReason } = await openScene(page, baseUrl, fixture, {
       canvas2D,
       camera: cameraPath,
+      storedDepthRead: storedDepthRead ?? undefined,
       onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
     });
     if (!target) throw new Error(targetReason);
@@ -147,7 +225,7 @@ export async function captureOursIn(
     if (collisionsReason) throw new Error(collisionsReason);
     const { buffer, reason } = await settleCanvas(page, target);
     if (!buffer) throw new Error(reason);
-    return buffer;
+    return await read(page, buffer);
   } finally {
     await context.close();
   }
@@ -185,12 +263,31 @@ async function main() {
     args = parseArgs(process.argv.slice(2));
   } catch (error) {
     console.error(error.message);
-    console.error('Usage: pnpm ref:ours <fixture.tscn> [--out file.png]');
+    console.error(
+      'Usage: pnpm ref:ours <fixture.tscn> [--out file.png]   (a fixture of fixtures.ts: pnpm generate:fixtures)'
+    );
     console.error(
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
-    console.error('       [--scene-camera [path]] [--set path:property=text]');
+    console.error('       [--scene-camera [path]] [--set path:property=text] [--gpu-time [frames]]');
+    console.error(
+      '       [--effect-stages <dir>]   each target of the screen-space reflection, raw, into <dir>'
+    );
     process.exit(2);
+  }
+
+  if (args.gpuTimeFrames > 0) {
+    const recording = await withHostGpuSession((browser, baseUrl) =>
+      timeOursIn(browser, baseUrl, args, args.gpuTimeFrames)
+    );
+    console.log(formatOursGpuTime(recording));
+    return;
+  }
+
+  if (args.effectStages) {
+    const stages = await withParitySession((browser, baseUrl) => effectStagesIn(browser, baseUrl, args));
+    await writeEffectStages(resolve(args.effectStages), stages);
+    return;
   }
 
   const buffer = await captureOurs(args);

@@ -13,9 +13,10 @@ import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { observeSceneRenderEnd } from '../sceneRenderCamera.js';
 import { registerEnvironmentPart, useEnvironmentKey } from '../environment/sceneEnvironment.js';
 import { followSceneExposure } from '../exposure/sceneExposure.js';
-import { readShadowMaps } from '../shadowPass.js';
+import { readShadowMaps } from '../../shaders/shadows/shadowPass.js';
 import { TrackedObjects } from '../trackedObjects.js';
-import { isLight } from '../isLight.js';
+import { isMesh } from '../../shaders/pipeline/drawable.js';
+import { isLight } from '../../shaders/shadows/isLight.js';
 import { renderUnderWay } from '../viewportRender/worldRender.js';
 import { captureFog, finishFog, prepareFog, type FogSettings } from './fogFrame.js';
 import { acquireVolumetricFogPass } from './sharedVolumetricFogPass.js';
@@ -26,10 +27,6 @@ import type { DepthFog, VolumetricFog } from '../../resources/environment/types.
 interface FogLayerProps {
   depth: DepthFog | null;
   volumetric: VolumetricFog | null;
-}
-
-function isMesh(object: THREE.Object3D): object is THREE.Mesh {
-  return (object as THREE.Mesh).isMesh === true;
 }
 
 /** Depth fog reads no shadow and draws no FogVolume, so it leaves both untracked. */
@@ -67,6 +64,7 @@ export function FogLayer({ depth, volumetric }: FogLayerProps) {
     const volumes = new TrackedObjects(scene, isFogVolume);
     // Written by each render before the fog prepares for it.
     let exposure = 1;
+    /** @perFrame */
     const prepare = (camera: THREE.Camera) => {
       const capture = renderUnderWay()?.probeCapture;
       const fog = capture ? captureFog(settings.current, capture.isInterior) : settings.current;

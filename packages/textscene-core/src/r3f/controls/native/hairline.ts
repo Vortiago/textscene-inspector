@@ -4,13 +4,12 @@
  * line, and on a tie the one before it.
  */
 
-/** @canonical The thickness of a `draw_line` without a width: one hairline pixel */
-export const HAIRLINE_THICKNESS_PX = 1;
+import { CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX } from '../../../godot/rendering/canvasPolyline';
 
 /**
  * A quad centred on the line covers the pixel Godot lights, under the top-left tie rule (ADR-0057).
  * @canonical Where the quad of a hairline `draw_line` at `atPx` starts on its cross axis
  */
 export function hairlineQuadStartPx(atPx: number): number {
-  return atPx - HAIRLINE_THICKNESS_PX / 2;
+  return atPx - CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX / 2;
 }

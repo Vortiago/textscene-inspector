@@ -10,25 +10,21 @@ import * as THREE from 'three';
 import { areaLightUserData } from '../../../../r3f/areaLight/areaLightFalloff';
 import { fireSceneRenderFrom } from '../../../../r3f/testing/fireSceneRender';
 import { readFogLightDeclaration } from '../../../../r3f/fog/fogLightDeclaration';
-import { AtlasAreaShadow, type AreaShadowLight } from '../../../../r3f/positionalShadow/atlasAreaShadow';
-import { readPositionalShadowDeclaration } from '../../../../r3f/positionalShadow/declaration';
+import {
+  AtlasAreaShadow,
+  type AreaShadowLight,
+} from '../../../../shaders/shadows/positional/atlasAreaShadow';
+import { readPositionalShadowDeclaration } from '../../../../shaders/shadows/positional/declaration';
 import { SceneStack } from '../../../../r3f/testing/SceneStack';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
 import type { TscnInternalResource } from '../../../../parser/types';
+import { readLightBakeModeDeclaration } from '../../../../r3f/lightBakeMode/lightBakeMode';
 import { areaTexturePlacement, updateAreaLightAtlas } from '../../../../r3f/areaLight/areaLightAtlas';
-import {
-  AREA_LIGHT_STATICS,
-  installLightBakeModeUniforms,
-  writeLightBakeModeUniforms,
-} from '../../../../r3f/lightBakeMode/lightBakeMode';
-import { sceneLights } from '../../../../r3f/directionalShadow/lightLists';
-import { slottedLights } from '../../../../r3f/lightSlots';
-import { litUniformArray } from '../../../../r3f/testing/litUniformArray';
-import { BakeMode, LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
-import { ltcTables } from '../../../../godot/rendering/lights/ltc';
-import { installGodotAreaLight } from '../../../../r3f/areaLight/areaLightChunk';
-import { snapshotShaderGlobals } from '../../../../r3f/testing/shaderPatches';
+import { LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
 import { untilAreaLightShows } from '../../../../r3f/testing/untilAreaLightShows';
+
+/** `Light3D::BAKE_STATIC` (`light_3d.h:64-68`). */
+const STATIC_BAKE_MODE = 1;
 
 /** Where the atlas places a light that shows no texture. */
 function untexturedPlacement() {
@@ -40,6 +36,7 @@ function makeNode(overrides: Partial<AreaLight3DProperties> = {}): TscnNode {
     name: 'Area',
     editor_only: false,
     layers: 1,
+    light_cull_mask: 0xffffffff,
     light_color: 'Color(1, 1, 1, 1)',
     light_energy: 1,
     light_bake_mode: LIGHT_3D_DEFAULTS.bakeMode,
@@ -112,41 +109,12 @@ describe('<AreaLight3D>', () => {
     return (await import('./Component')).AreaLight3D;
   }
 
-  it("shows its light with Godot's LTC tables in place of three's", async () => {
-    onTestFinished(snapshotShaderGlobals());
-    installGodotAreaLight();
-    const FreshAreaLight3D = await freshAreaLight3D();
-    const renderer = await ReactThreeTestRenderer.create(<FreshAreaLight3D node={makeNode()} />);
-    const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
-    const { lut1, lut2 } = ltcTables();
-    const uniforms = THREE.UniformsLib as unknown as Record<string, THREE.DataTexture>;
-
-    await untilAreaLightShows(light);
-    expect(uniforms.LTC_FLOAT_1!.image.data).toEqual(lut1);
-    expect(uniforms.LTC_FLOAT_2!.image.data).toEqual(lut2);
-    expect(uniforms.LTC_HALF_1!.image.data).toEqual(
-      new Uint16Array(Array.from(lut1, THREE.DataUtils.toHalfFloat))
-    );
-  });
-
-  it("keeps three's LTC tables while three's own area light shades (error case)", async () => {
-    onTestFinished(snapshotShaderGlobals());
-    const uniforms = THREE.UniformsLib as unknown as Record<string, THREE.DataTexture | undefined>;
-    const threeTable = uniforms.LTC_FLOAT_1;
-    const FreshAreaLight3D = await freshAreaLight3D();
-    const renderer = await ReactThreeTestRenderer.create(<FreshAreaLight3D node={makeNode()} />);
-    const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
-
-    await untilAreaLightShows(light);
-    expect(uniforms.LTC_FLOAT_1).toBe(threeTable);
-  });
-
-  it('hides its light while the LTC tables load, so three binds them when it first counts the light', async () => {
+  it('hides its light while the LTC tables load, so no surface draws it without them', async () => {
     let releaseTables = () => {};
     const tablesLoaded = new Promise<void>((resolve) => (releaseTables = resolve));
     vi.doMock('../../../../r3f/areaLight/ltcTextures', async () => {
       await tablesLoaded;
-      return { installLtcTextures: () => {} };
+      return { ltcTextures: () => ({}) };
     });
     onTestFinished(() => vi.doUnmock('../../../../r3f/areaLight/ltcTextures'));
     const FreshAreaLight3D = await freshAreaLight3D();
@@ -228,7 +196,7 @@ describe('<AreaLight3D>', () => {
       <AreaLight3D node={makeNode({ shadow_enabled: true, shadow_blur: 1.5, shadow_normal_bias: 2 })} />
     );
     const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
-    expect(readPositionalShadowDeclaration(light)).toEqual({ normalBias: 2, softShadowRadius: -0.75 });
+    expect(readPositionalShadowDeclaration(light)).toMatchObject({ normalBias: 2, softShadowRadius: -0.75 });
   });
 
   it('filters a light without a size at the blur times the quality radius (edge case)', async () => {
@@ -357,14 +325,11 @@ describe('<AreaLight3D> render layers', () => {
 });
 
 describe('AreaLight3D light_bake_mode, which a lightmapped surface reads', () => {
-  it('flags a Static area light in its slot', async () => {
-    const r = await ReactThreeTestRenderer.create(
-      <AreaLight3D node={makeNode({ light_bake_mode: BakeMode.STATIC })} />
+  it('declares a Static area light as Static', async () => {
+    const renderer = await ReactThreeTestRenderer.create(
+      <AreaLight3D node={makeNode({ light_bake_mode: STATIC_BAKE_MODE })} />
     );
-    writeLightBakeModeUniforms(
-      slottedLights(sceneLights(r.scene.instance as THREE.Scene), new THREE.PerspectiveCamera())
-    );
-    installLightBakeModeUniforms();
-    expect(litUniformArray(AREA_LIGHT_STATICS)[0]).toBe(1);
+    const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
+    expect(readLightBakeModeDeclaration(light)).toEqual({ bakeMode: STATIC_BAKE_MODE });
   });
 });

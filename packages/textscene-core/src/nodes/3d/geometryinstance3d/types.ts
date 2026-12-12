@@ -19,6 +19,10 @@ export interface GeometryInstance3DProperties extends VisualInstance3DProperties
   materialOverride: string | undefined;
   /** The raw `material_overlay` reference, which draws every surface a second time. */
   materialOverlay: string | undefined;
+  /** `instance_shader_parameters/<name>`: the text of the node's value of each `instance` uniform. */
+  instanceShaderParameters: Readonly<Record<string, string>>;
+  /** `gi_mode` is `GI_MODE_DYNAMIC`: a LightmapGI's capture probes light the instance. */
+  usesDynamicGi: boolean;
 }
 
 /** Godot's defaults (`visual_instance_3d.h:122-140`), which a scene that sets no value keeps. */
@@ -32,6 +36,8 @@ export const GEOMETRY_INSTANCE_DEFAULTS: Readonly<
     | 'customAabb'
     | 'materialOverride'
     | 'materialOverlay'
+    | 'instanceShaderParameters'
+    | 'usesDynamicGi'
   >
 > = Object.freeze({
   layers: GODOT_DEFAULT_VISUAL_LAYERS,
@@ -41,4 +47,6 @@ export const GEOMETRY_INSTANCE_DEFAULTS: Readonly<
   customAabb: null,
   materialOverride: undefined,
   materialOverlay: undefined,
+  instanceShaderParameters: {},
+  usesDynamicGi: false,
 });

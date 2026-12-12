@@ -20,7 +20,8 @@ import { stringToInt } from '../../godot/string/string.js';
 import { intOr, vec2iOr } from '../../parser/valueParsers';
 import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import { parseColorOrUndefined } from '../../utils/colorParser';
-import { CANVAS_ITEM_MATERIAL } from '../materials/canvasitemmaterial/kind';
+import { CANVAS_ITEM_MATERIAL, NO_MATERIAL } from '../materials/canvasitemmaterial/kind';
+import { OCCLUDER_POLYGON_2D, type OccluderPolygon2DData } from '../shapes/occluderpolygon2d';
 import { optionalReference, type Follow, type Read } from '../reading';
 import { sizeFits, type SizeAtLoad } from '../textures/texture2d/textureSizeChoices';
 import { texture2DSizeAtLoad } from '../textures/texture2d/sizeAtLoad';
@@ -68,9 +69,6 @@ function intEnumOr(value: string | undefined, fallback: number, label: string): 
 /** A tile's `material` reference to its material, or null for none. */
 type TileMaterialResolver = (ref: string) => TileMaterial | null;
 
-/** A material Godot loads that is no CanvasItemMaterial, or that it cannot load: plain canvas blending. */
-const PLAIN_MATERIAL: TileMaterial = { properties: null };
-
 /**
  * The material a tile's `material` names. One read for each reference, so tiles that name one
  * resource share one object, as Godot's loader hands both one `Ref` (`resource_format_text.cpp:113-114`,
@@ -86,6 +84,21 @@ function tileMaterialResolver(follow: Follow): TileMaterialResolver {
   };
 }
 
+/** A tile's occluder reference to its polygon, or null for none. */
+type TileOccluderResolver = (ref: string) => OccluderPolygon2DData | null;
+
+/** The polygon an occluder reference names. One read for each reference, as for a material. */
+function tileOccluderResolver(follow: Follow): TileOccluderResolver {
+  const polygonByRef = new Map<string, OccluderPolygon2DData | null>();
+  return (ref) => {
+    if (!polygonByRef.has(ref)) {
+      const read = follow.read(OCCLUDER_POLYGON_2D, ref);
+      polygonByRef.set(ref, read.status === 'loaded' ? read.value : null);
+    }
+    return polygonByRef.get(ref)!;
+  };
+}
+
 function materialOf(read: Read<TileMaterial>, ref: string): TileMaterial | null {
   if (read.status === 'loaded') return read.value;
   if (read.status === 'none' || read.status === 'pending') return null;
@@ -93,7 +106,7 @@ function materialOf(read: Read<TileMaterial>, ref: string): TileMaterial | null 
     warn(`[TileSet] material ${ref} names nothing, no material`);
     return null;
   }
-  return PLAIN_MATERIAL;
+  return NO_MATERIAL;
 }
 
 /** A `TileSetAtlasSource` from its properties. Its texture and materials resolve in its own file. */
@@ -142,12 +155,12 @@ function resolveTiles(
   hasTextureArea: boolean
 ): Map<string, AtlasTileModel> {
   const tiles = new Map<string, AtlasTileModel>();
-  const tileMaterial = tileMaterialResolver(follow);
+  const resolve = { material: tileMaterialResolver(follow), occluder: tileOccluderResolver(follow) };
   for (const [coords, written] of writtenTiles) {
     if (!hasTextureArea && written.frames.count === 0) continue;
     const alternatives = new Map<number, AlternativeTileModel>();
     for (const [altId, data] of written.alternatives) {
-      alternatives.set(altId, decodeTileData(data, altId, tileMaterial, follow.variantReading));
+      alternatives.set(altId, decodeTileData(data, altId, resolve, follow.variantReading));
     }
     tiles.set(coords, {
       sizeInAtlas: { x: written.frames.rect.w, y: written.frames.rect.h },
@@ -403,7 +416,7 @@ function* bucketsIn(bounds: Rect2, buckets: TileBuckets): Iterable<Set<AtlasFram
 function decodeTileData(
   data: ReadonlyMap<string, WrittenProperty>,
   altId: number,
-  tileMaterial: TileMaterialResolver,
+  resolve: { material: TileMaterialResolver; occluder: TileOccluderResolver },
   reading: VariantReading
 ): AlternativeTileModel {
   const defaults = defaultTileData();
@@ -423,7 +436,7 @@ function decodeTileData(
       tileSetVec2i(value, defaults.textureOrigin, key)
     ),
     modulate: read('modulate', defaults.modulate, ({ key, value }) => tileModulate(value, key)),
-    material: read('material', defaults.material, ({ value }) => tileMaterial(value)),
+    material: read('material', defaults.material, ({ value }) => resolve.material(value)),
     zIndex: read(
       'z_index',
       defaults.zIndex,
@@ -434,7 +447,40 @@ function decodeTileData(
       defaults.ySortOrigin,
       ({ key, value }) => fileInt32Argument(value) ?? intOr(value, defaults.ySortOrigin, `[TileSet] ${key}`)
     ),
+    occluders: tileOccluders(data, resolve.occluder),
   };
+}
+
+/** `occlusion_layer_N/polygon_K/polygon`, the legacy `occlusion_layer_N/polygon`, or `polygons_count`. */
+const OCCLUDER_LEAF_RE = indexedKeyRegex(
+  '^occlusion_layer_(#)/(?:(polygon|polygons_count)|polygon_(#)/polygon)$',
+  'is_valid_int'
+);
+
+/** Each occlusion layer's polygons, in the order `TileData::_set` takes them (`tile_set.cpp:6709-6760`). */
+function tileOccluders(
+  data: ReadonlyMap<string, WrittenProperty>,
+  occluderOf: TileOccluderResolver
+): (OccluderPolygon2DData | null)[][] {
+  const layers: (OccluderPolygon2DData | null)[][] = [];
+  for (const [leaf, { value }] of data) {
+    const match = OCCLUDER_LEAF_RE.exec(leaf);
+    if (!match) continue;
+    const layer = stringToInt(match[1]!);
+    if (match[2] === 'polygons_count') {
+      const count = fileInt32Argument(value);
+      // `set_occluder_polygons_count` refuses a layer no polygon made, and a negative count (`:6280-6281`).
+      if (count !== undefined && count >= 0 && layer < layers.length) layers[layer]!.length = count;
+      continue;
+    }
+    const index = match[2] === 'polygon' ? 0 : stringToInt(match[3]!);
+    if (layer < 0 || index < 0) continue;
+    while (layers.length <= layer) layers.push([]);
+    const polygons = layers[layer]!;
+    while (polygons.length <= index) polygons.push(null);
+    polygons[index] = occluderOf(value);
+  }
+  return layers;
 }
 
 function tileModulate(value: string, key: string): Rgba {

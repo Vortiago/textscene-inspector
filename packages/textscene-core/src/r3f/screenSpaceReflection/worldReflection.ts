@@ -1,84 +1,82 @@
-/**
- * One world buffer's screen-space reflection, which lives as long as the buffer: its buffers and
- * the camera of its last frame. Each trace reads this frame's prepass and the last frame's colour,
- * and the end of each render copies the finished frame for the next trace
- * (`render_forward_clustered.cpp:2413-2417`).
- */
-
 import * as THREE from 'three';
+import { uprightProjection } from '../../shaders/pipeline/godotRows.js';
+import { depthCorrection } from '../../godot/math/projection.js';
+import { ssrLastFrameLevel } from '../../godot/rendering/environment/screenSpaceLastFrame.js';
+import type { LastFrameBuffers } from '../../shaders/effects/lastFrame/lastFrameBuffers.js';
 import type { ScreenSpaceReflection } from '../../resources/environment/types.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
-import { leaveSlot } from '../sharedTexture.js';
 import type { PrepassBuffers } from '../screenSpaceEffects/prepassBuffers.js';
 import { FittedBuffers } from '../screenSpaceEffects/fittedBuffers.js';
-import { ReflectionBuffers, type ReflectionShape } from './reflectionBuffers.js';
-import { copyLastFrame, traceReflection } from './reflectionPasses.js';
-import { ReflectionFrames } from './reflectionFrames.js';
-import { reflectionSlot } from './ssrUniforms.js';
+import type {
+  ReflectionBuffers,
+  ReflectionShape,
+} from '../../shaders/effects/reflection/reflectionBuffers.js';
+import type { ReflectionDraw } from './reflectionDraw.js';
+import { leaveReflection, type ShownReflection } from './ssrUniforms.js';
 
 /** What a trace reads at each render. */
 export interface ReflectionSettings {
   ssr: ScreenSpaceReflection;
   /** The project's `screen_space_reflection/half_size`. */
   isHalfSize: boolean;
+  draw: ReflectionDraw;
 }
 
-/**
- * Godot's `set_depth_correction(true)`: y flipped, so screen rows run top-down, and depth reversed
- * into 0 to 1 (`projection.cpp`, `ss_effects.cpp:1489`).
- */
-const DEPTH_CORRECTION = new THREE.Matrix4().set(1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -0.5, 0.5, 0, 0, 0, 1);
+/** Flipped, so screen rows run top-down (`ss_effects.cpp:1489`). */
+const DEPTH_CORRECTION = new THREE.Matrix4().fromArray(depthCorrection(true));
 
 /** Scratch for one trace. */
 const projection = new THREE.Matrix4();
 const inverseProjection = new THREE.Matrix4();
 const reprojection = new THREE.Matrix4();
 
+/** One world buffer's SSR, which lives as long as the buffer, and the camera of its last frame. */
 export class WorldReflection {
+  /** Written by `trace` before it fits the buffers, which only a draw's module can build. */
+  private draw: ReflectionDraw | null = null;
   private readonly buffers = new FittedBuffers(
-    (renderer, shape: ReflectionShape) => new ReflectionBuffers(renderer, shape),
-    (renderer, buffers) => leaveSlot(renderer, reflectionSlot, buffers.reflection.texture)
+    (_renderer, shape: ReflectionShape): ReflectionBuffers => new this.draw!.ReflectionBuffers(shape),
+    (renderer, buffers) => leaveReflection(renderer, shownOf(buffers))
   );
   /** Godot starts both at identity, over a last frame cleared to zero (`ss_effects.cpp:392`). */
   private readonly lastProjection = new THREE.Matrix4();
   private readonly lastView = new THREE.Matrix4();
-  private readonly frames = new ReflectionFrames();
 
   /** The reflection of the last trace, as the colour pass reads it. Null before the first. */
-  get reflection(): THREE.Texture | null {
-    return this.buffers.current?.reflection.texture ?? null;
+  get reflection(): ShownReflection | null {
+    const buffers = this.buffers.current;
+    return buffers && shownOf(buffers);
   }
 
-  /** Traces the reflection of the frame `prepass` holds, seen through `camera`, at `settings`. */
+  /** Traces the reflection of the frame `prepass` holds over `lastFrame`, seen through `camera`. */
   trace(
     renderer: THREE.WebGLRenderer,
     prepass: PrepassBuffers,
+    lastFrame: LastFrameBuffers,
     camera: THREE.Camera,
-    { ssr, isHalfSize }: ReflectionSettings
+    { ssr, isHalfSize, draw }: ReflectionSettings
   ): void {
+    this.draw = draw;
     const { width, height } = prepass.shape;
     const buffers = this.buffers.fit(renderer, { width, height, isHalfSize });
-    projection.multiplyMatrices(DEPTH_CORRECTION, camera.projectionMatrix);
+    projection.multiplyMatrices(DEPTH_CORRECTION, uprightProjection(camera, projection));
     inverseProjection.copy(projection).invert();
     const inputs = {
+      depth: prepass.frameDepth,
+      normalRoughness: prepass.frameNormalRoughness,
+      lastFrame: lastFrame.levels[ssrLastFrameLevel(lastFrame.shape, buffers.traceSize)]!.texture,
       projection,
       inverseProjection,
       reprojection: this.reprojectionOf(camera),
       isOrthogonal: (camera as THREE.OrthographicCamera).isOrthographicCamera === true,
-      ssr,
+      maxSteps: ssr.maxSteps,
+      fadeIn: ssr.fadeIn,
+      fadeOut: ssr.fadeOut,
+      depthTolerance: ssr.depthTolerance,
     };
     withFrameStep(renderer, 'Screen-space reflection', () => {
-      traceReflection(renderer, prepass, buffers, inputs);
+      draw.generateReflection(renderer, buffers, inputs);
     });
-  }
-
-  /**
-   * Copies the finished `frame` for the next trace, and is true when the preview should draw one
-   * more frame to reflect it. The caller restores the renderer's target.
-   */
-  finish(renderer: THREE.WebGLRenderer, frame: THREE.Texture): boolean {
-    copyLastFrame(renderer, this.buffers.current!, frame);
-    return this.frames.traced();
   }
 
   release(renderer: THREE.WebGLRenderer): void {
@@ -98,4 +96,12 @@ export class WorldReflection {
     this.lastView.copy(camera.matrixWorldInverse);
     return reprojection;
   }
+}
+
+/** What the colour pass reads of `buffers`: the half-size resolve, or the chain at each pixel's mip. */
+function shownOf(buffers: ReflectionBuffers): ShownReflection {
+  const { final, color, mipLevel } = buffers;
+  return final
+    ? { reflection: final.texture, mipLevel: mipLevel.texture, resolves: false }
+    : { reflection: color.texture, mipLevel: mipLevel.texture, resolves: true };
 }

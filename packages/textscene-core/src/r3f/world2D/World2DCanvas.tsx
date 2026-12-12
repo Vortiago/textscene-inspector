@@ -11,6 +11,7 @@ import { usePreviewFrameloop } from '../contexts/PreviewVisibilityContext.js';
 import { World2DContents, type World2DCanvasProps } from './World2DContents.js';
 import { World2DCamera } from './world2DCamera.js';
 import { CanvasViewReport } from '../viewStatus/CanvasViewReport.js';
+import { FirstLoadHold } from '../firstLoad/FirstLoadHold.js';
 
 /** Memoised: the stage re-renders on each pan, and the scene tree under the canvas must not. */
 export const World2DCanvas = memo(function World2DCanvas(props: World2DCanvasProps) {
@@ -28,6 +29,7 @@ export const World2DCanvas = memo(function World2DCanvas(props: World2DCanvasPro
       style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
     >
       <World2DContents {...props} />
+      <FirstLoadHold />
       <CanvasViewReport />
     </Canvas>
   );

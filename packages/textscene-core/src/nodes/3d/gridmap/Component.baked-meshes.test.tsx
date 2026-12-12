@@ -17,6 +17,7 @@ import { manualCameraAt, renderScene } from '../../../r3f/testing/renderScene';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
 import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { assignedUsers, LightmapInstance, lightmapsOf } from '../../../r3f/lightmap/sceneLightmaps';
+import { boundLightmap } from '../../../r3f/lightmap/lightmapProgram';
 import { LIGHTMAP_NODE_ITSELF } from '../../../godot/scene/lightmapGi';
 import type { LightmapUser } from '../../../resources/lightmapgidata/types';
 import { drawnMeshes } from '../testing/reactThreeTestInstance';
@@ -55,6 +56,7 @@ async function render(node: TscnNode, lightmap?: LightmapInstance) {
     </SceneStack>,
     { camera }
   );
+  await settleLoads();
   if (lightmap) {
     await ReactThreeTestRenderer.act(async () => {
       lightmapsOf(renderer.scene.instance as THREE.Scene).add(lightmap);
@@ -66,7 +68,7 @@ async function render(node: TscnNode, lightmap?: LightmapInstance) {
 }
 
 function readsLightmap(mesh: THREE.Mesh): boolean {
-  return (mesh.material as THREE.Material).customProgramCacheKey().includes('godot-lightmap-read');
+  return boundLightmap(mesh.material as THREE.Material) !== undefined;
 }
 
 describe('<GridMap> with baked meshes', () => {

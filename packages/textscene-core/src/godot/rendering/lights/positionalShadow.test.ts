@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DUAL_PARABOLOID_CULL_PLANES,
   positionalLightBounds,
   positionalShadowNear,
   positionalShadowNormalBias,
@@ -86,5 +87,29 @@ describe('positionalSoftShadow', () => {
 
   it('filters a light without a blur at no radius, whatever its size (edge case)', () => {
     expect(positionalSoftShadow(0.5, 0)).toEqual({ size: 0, scale: 0 });
+  });
+});
+
+describe('DUAL_PARABOLOID_CULL_PLANES', () => {
+  /** Whether a light-space point lies inside every plane of `pass` for a light of `range`. */
+  const holds = (pass: 0 | 1, range: number, point: [number, number, number]) =>
+    DUAL_PARABOLOID_CULL_PLANES[pass].every(
+      ([x, y, z, reach]) => x * point[0] + y * point[1] + z * point[2] <= reach * range + 1e-9
+    );
+
+  it('holds the -Z half in the first pass and the +Z half in the second', () => {
+    expect(holds(0, 5, [0, 0, -2])).toBe(true);
+    expect(holds(0, 5, [0, 0, 2])).toBe(false);
+    expect(holds(1, 5, [0, 0, 2])).toBe(true);
+    expect(holds(1, 5, [0, 0, -2])).toBe(false);
+  });
+
+  it('holds a point on the seam in both passes (edge case)', () => {
+    expect(holds(0, 5, [1, 0, 0])).toBe(true);
+    expect(holds(1, 5, [1, 0, 0])).toBe(true);
+  });
+
+  it('holds nothing past the range along the axis (error case)', () => {
+    expect(holds(0, 5, [0, 0, -5.5])).toBe(false);
   });
 });

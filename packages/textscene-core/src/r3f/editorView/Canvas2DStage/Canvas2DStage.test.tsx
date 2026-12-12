@@ -13,6 +13,7 @@ vi.mock('@react-three/fiber', async (importOriginal) => ({
   Canvas: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 vi.mock('../../viewStatus/CanvasViewReport', () => ({ CanvasViewReport: () => null }));
+vi.mock('../../firstLoad/FirstLoadHold', () => ({ FirstLoadHold: () => null }));
 vi.mock('../../world2D/World2DContents', async () => {
   const { useSyncExternalStore } = await import('react');
   type Source = import('@textscene/utils/externalStore').ExternalStore<

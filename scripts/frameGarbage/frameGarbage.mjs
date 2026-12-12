@@ -1,0 +1,249 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+const TAG = /@perFrame\b/;
+/** Marks a function that a per-frame one calls only on a cache miss, with the reason after the tag. */
+const COLD_TAG = /@notPerFrame\b[ \t]*(\S?)/;
+/** three calls these on each draw of an object, and react-three-fiber passes them through as props. */
+const DRAW_HOOKS = new Set(['onBeforeRender', 'onAfterRender']);
+/** A call to one of these takes a function that runs each frame or each draw as its first argument. */
+const FRAME_CALLBACK_HOSTS = new Set(['useFrame', 'onFrameUpdate', 'onRenderUpdate', 'onObjectUpdate']);
+/** three's renderer calls these methods of a node once a frame, render or object its update types name. */
+const NODE_UPDATES = new Set(['update', 'updateBefore', 'updateAfter']);
+const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+
+/** The nodes whose leading comment may tag the function inside them, from the function outward. */
+const TAG_HOLDERS = new Set([
+  'VariableDeclarator',
+  'VariableDeclaration',
+  'ExportNamedDeclaration',
+  'ExportDefaultDeclaration',
+  'MethodDefinition',
+  'PropertyDefinition',
+  'Property',
+]);
+
+/** True when `text` may hold a per-frame root, so a whole-repo walk parses only those modules. */
+export const mayHoldRoots = (text) =>
+  TAG.test(text) ||
+  [...DRAW_HOOKS, ...FRAME_CALLBACK_HOSTS, 'updateType', 'updateBeforeType', 'updateAfterType'].some((name) =>
+    text.includes(name)
+  );
+
+export const isFunction = (node) => FUNCTION_TYPES.has(node?.type);
+
+export const nameOf = (node) => node?.name ?? node?.key?.name ?? node?.property?.name;
+
+/** The doc comment right before `fn` or the declaration that holds it, or null. */
+function leadingComment(fn, sourceCode) {
+  for (let node = fn; node; node = TAG_HOLDERS.has(node.parent?.type) ? node.parent : null) {
+    const comments = sourceCode.getCommentsBefore(node);
+    if (comments.length > 0) return comments[comments.length - 1].value;
+  }
+  return null;
+}
+
+export const isTagged = (fn, sourceCode) => TAG.test(leadingComment(fn, sourceCode) ?? '');
+
+export const isColdTagged = (fn, sourceCode) => COLD_TAG.test(leadingComment(fn, sourceCode) ?? '');
+
+/** True when `method` is a three node's update method and its class sets the matching update type. */
+function isNodeUpdate(method) {
+  const typeName = `${nameOf(method)}Type`;
+  if (!NODE_UPDATES.has(nameOf(method)) || method.parent?.type !== 'ClassBody') return false;
+  return method.parent.body.some(
+    (member) => member.type === 'PropertyDefinition' && nameOf(member) === typeName
+  );
+}
+
+/** The value a draw hook or a frame callback host is given at `node`, a function or a name, or null. */
+function frameHookValue(node) {
+  switch (node.type) {
+    case 'MethodDefinition':
+      return DRAW_HOOKS.has(nameOf(node)) || isNodeUpdate(node) ? node.value : null;
+    case 'Property':
+      return DRAW_HOOKS.has(nameOf(node)) ? node.value : null;
+    case 'AssignmentExpression':
+      return DRAW_HOOKS.has(nameOf(node.left)) ? node.right : null;
+    case 'JSXAttribute':
+      return DRAW_HOOKS.has(node.name.name) ? node.value?.expression : null;
+    case 'CallExpression':
+      return FRAME_CALLBACK_HOSTS.has(nameOf(node.callee)) ? node.arguments[0] : null;
+    default:
+      return null;
+  }
+}
+
+export const FRAME_HOOK_SITES =
+  'Property, MethodDefinition, AssignmentExpression, JSXAttribute, CallExpression';
+
+/** The function a declaration's value holds, through React's `useCallback`, or null. */
+function functionIn(init) {
+  if (init?.type === 'CallExpression' && nameOf(init.callee) === 'useCallback')
+    return functionIn(init.arguments[0]);
+  return isFunction(init) ? init : null;
+}
+
+/** The module's own function a name refers to, or null for an import, a parameter or a non-function. */
+export function functionOf(variable) {
+  const def = variable?.defs[0];
+  if (def?.type === 'FunctionName') return def.node;
+  if (def?.type === 'Variable') return functionIn(def.node.init);
+  return null;
+}
+
+/** Each variable `fn` reads, in the closures built inside it too, since those run with it. */
+export function variablesReadBy(fn, scopeManager) {
+  const variables = [];
+  const visit = (scope) => {
+    scope.references.forEach((reference) => reference.resolved && variables.push(reference.resolved));
+    scope.childScopes.forEach(visit);
+  };
+  visit(scopeManager.acquire(fn));
+  return variables;
+}
+
+/** Those tagged `@perFrame` or given to a hook, and every module function they call or hand on. */
+export function perFrameFunctions(sourceCode, hookValues) {
+  const { scopeManager } = sourceCode;
+  const perFrame = new Set();
+  const reach = (fn) => {
+    if (!fn || perFrame.has(fn) || isColdTagged(fn, sourceCode)) return;
+    perFrame.add(fn);
+    variablesReadBy(fn, scopeManager).forEach((variable) => reach(functionOf(variable)));
+  };
+  hookValues.forEach((value) => {
+    if (isFunction(value)) reach(value);
+    else if (value?.type === 'Identifier') reach(functionOf(findVariable(sourceCode, value)));
+  });
+  return perFrame;
+}
+
+export function findVariable(sourceCode, identifier) {
+  for (let scope = sourceCode.getScope(identifier); scope; scope = scope.upper) {
+    const variable = scope.set.get(identifier.name);
+    if (variable) return variable;
+  }
+  return null;
+}
+
+/** Collects the per-frame roots of a module while ESLint or a walk visits its nodes. */
+export function rootCollector(sourceCode) {
+  const roots = [];
+  return {
+    roots,
+    visitFunction(fn) {
+      if (isTagged(fn, sourceCode)) roots.push(fn);
+    },
+    /** True when `fn` carries `@notPerFrame` with no reason after it. */
+    lacksColdReason(fn) {
+      return COLD_TAG.exec(leadingComment(fn, sourceCode) ?? '')?.[1] === '';
+    },
+    visitHookSite(node) {
+      const value = frameHookValue(node);
+      if (value) roots.push(value);
+    },
+  };
+}
+
+const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
+const ARRAY_COPIES = ['slice', 'concat', 'flat', 'flatMap', 'map', 'filter'];
+const CALL_GARBAGE = Object.assign(
+  Object.create(null),
+  Object.fromEntries(ARRAY_COPIES.map((name) => [name, 'arrayCopy'])),
+  {
+    bind: 'bind',
+  }
+);
+
+const GARBAGE_SYNTAX = {
+  ForOfStatement: () => 'forOf',
+  ArrayPattern: () => 'arrayPattern',
+  AssignmentExpression: (node) =>
+    nameOf(node.left) === 'length' && node.left.type === 'MemberExpression' ? 'lengthWrite' : null,
+  SpreadElement: () => 'spread',
+  NewExpression: (node) => (COLLECTIONS.has(nameOf(node.callee)) ? 'newCollection' : null),
+  CallExpression: (node) =>
+    node.callee.type === 'MemberExpression' ? CALL_GARBAGE[nameOf(node.callee)] : null,
+};
+
+/** Reports each garbage form in `fn`, and each function built inside it, without entering that function. */
+function reportGarbageIn(fn, context) {
+  const keys = context.sourceCode.visitorKeys;
+  const walk = (node) => {
+    if (node !== fn && isFunction(node)) {
+      context.report({ node, messageId: 'closure' });
+      return;
+    }
+    const messageId = GARBAGE_SYNTAX[node.type]?.(node);
+    if (messageId) context.report({ node, messageId });
+    for (const key of keys[node.type] ?? []) {
+      const child = node[key];
+      if (Array.isArray(child)) child.forEach((item) => item && walk(item));
+      else if (child?.type) walk(child);
+    }
+  };
+  walk(fn);
+}
+
+const noGarbage = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        'A function that runs every frame builds no garbage: no iterator, closure, spread, new collection, array copy or length write.',
+    },
+    messages: {
+      forOf:
+        'for...of runs an iterator, which allocates each frame. Use an index loop, or forEach with a callback kept at module level.',
+      arrayPattern:
+        'Array destructuring runs an iterator, which allocates each frame. Read the elements by index.',
+      closure:
+        'A function built here allocates each frame, and the variables it reads move to a context built on every call. Keep it at module level and pass it what it reads.',
+      bothTags:
+        'A function is @perFrame or @notPerFrame, not both. Keep the one that says how often it runs.',
+      noReason: '@notPerFrame takes the reason the function runs only on a cache miss, after the tag.',
+      spread:
+        'A spread builds an array or object, and runs an iterator, each frame. Copy by index into a kept scratch.',
+      newCollection:
+        'A new collection each frame is garbage. Keep one at module level or on the owner, and clear it.',
+      bind: 'bind builds a function each frame. Bind once where the owner is made, or pass the receiver as an argument.',
+      arrayCopy: 'This call returns a new array each frame. Loop by index and write into a kept array.',
+      lengthWrite:
+        'A length write frees the backing store when far under capacity, so the next frame allocates it again. Shrink with truncate (@textscene/utils/truncate).',
+    },
+    schema: [],
+  },
+  create(context) {
+    const { sourceCode } = context;
+    const collector = rootCollector(sourceCode);
+    return {
+      'FunctionDeclaration, FunctionExpression, ArrowFunctionExpression'(fn) {
+        collector.visitFunction(fn);
+        if (collector.lacksColdReason(fn)) context.report({ node: fn, messageId: 'noReason' });
+        if (isTagged(fn, sourceCode) && isColdTagged(fn, sourceCode))
+          context.report({ node: fn, messageId: 'bothTags' });
+      },
+      [FRAME_HOOK_SITES]: collector.visitHookSite,
+      'Program:exit'() {
+        perFrameFunctions(sourceCode, collector.roots).forEach((fn) => reportGarbageIn(fn, context));
+      },
+    };
+  },
+};
+
+/** A hash of the file at `url`: a rule's version, so ESLint's cache lints again when the rule changes. */
+export function fileVersion(url) {
+  return createHash('sha256')
+    .update(readFileSync(new URL(url)))
+    .digest('hex')
+    .slice(0, 12);
+}
+
+export const frameGarbagePlugin = {
+  meta: {
+    name: 'frame',
+    version: fileVersion(import.meta.url),
+  },
+  rules: { 'no-garbage': noGarbage },
+};

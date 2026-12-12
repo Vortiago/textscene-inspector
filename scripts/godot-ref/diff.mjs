@@ -8,7 +8,16 @@ import { tableLines } from '../compare-docs/markdownTable.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { compareImages } from '../visual/imageDelta.mjs';
 import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
-import { IN_GAME_MODE, oneOf, parseCall, parseSet, renderReference } from './run.mjs';
+import {
+  IN_GAME_MODE,
+  oneOf,
+  particlesArg,
+  PARTICLES_PROCESS_DEFAULT,
+  parseCall,
+  parseSet,
+  renderReference,
+  ROOT_WINDOW_MODE,
+} from './run.mjs';
 import { captureOurs } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
 import { diffViews } from './views.mjs';
@@ -20,12 +29,14 @@ const OUT_DIR = join(import.meta.dirname, 'output');
  * So each result counts the pixels past it, which decide whether a difference is residue.
  */
 const RESIDUE_MAX_DELTA = 2;
+/** The reads of the sun's stored depth that the previewer forces with `?storedDepthRead=`. */
+const STORED_DEPTH_READS = ['sampled', 'float', 'fetched'];
 /** The trees the catalog lists from their own `res://` root, so a name drops the prefix. */
 const FLATTENED_ROOTS = ['fixtures', ...FLATTENED_CORPUS_ROOTS].map((root) => `${root}/`);
 
 function usage() {
   console.error(
-    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--mode in-game] [--set path:property=text] [--table <file.md>] [--views]\n' +
+    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--particles <seconds>|settle] [--mode in-game] [--set path:property=text] [--stored-depth-read sampled|float|fetched] [--table <file.md>] [--views]\n' +
       '\n' +
       '  <fixture.tscn>   fixture filename as listed in apps/textscene-web/src/fixtures.ts,\n' +
       '                   or a path to a .tscn under scenes/\n' +
@@ -34,8 +45,11 @@ function usage() {
       '  --frame          fit-the-bounds camera on BOTH sides instead of the editor orbit\n' +
       '  --keep           keep the per-side PNGs, not just the diff\n' +
       '  --collisions     show collision shapes on both sides (Visible Collision Shapes), not in-game\n' +
+      '  --particles <s>  Godot advances each emitter this many seconds before the capture (default 0).\n' +
+      "                   settle: each emitter at the previewer's settled pose\n" +
       '  --mode in-game   measure the scene as the game starts it, against our In-game mode\n' +
       '  --set p:prop=v   on both sides, get_node(p).set(prop, str_to_var(v)) before the capture\n' +
+      "  --stored-depth-read sampled|float|fetched  force our side's read of the sun's stored depth\n" +
       '  --table <file>   also write the results as a Markdown table, one row per view or check\n' +
       '  --views          a 3D scene at several sizes and camera angles. Then the frame after an\n' +
       '                   orbit (3D) or a pan, zoom and Fit (2D), and after a live resize, against\n' +
@@ -50,6 +64,8 @@ export function parseArgs(argv) {
     frame: false,
     keep: false,
     collisions: false,
+    particles: PARTICLES_PROCESS_DEFAULT,
+    storedDepthRead: null,
     mode: null,
     table: null,
     hostCalls: [],
@@ -67,10 +83,14 @@ export function parseArgs(argv) {
       if (!args.table || args.table.startsWith('--')) {
         throw new Error(`--table needs a file path, got "${argv[i]}"`);
       }
+    } else if (arg === '--stored-depth-read') {
+      args.storedDepthRead = oneOf('--stored-depth-read', STORED_DEPTH_READS, argv[++i]);
     } else if (arg === '--set') {
       args.hostCalls.push(parseSet(argv[++i]));
     } else if (arg === '--call') {
       args.hostCalls.push(parseCall(argv[++i]));
+    } else if (arg === '--particles') {
+      args.particles = particlesArg(argv[++i]);
     } else if (arg === '--mode') {
       args.mode = oneOf('--mode', [IN_GAME_MODE], argv[++i]);
     } else if (arg === '--frame') args.frame = true;
@@ -161,29 +181,39 @@ export async function diffOne(
     frame,
     keep,
     collisions = false,
+    particles = PARTICLES_PROCESS_DEFAULT,
     mode: pickedMode = null,
     hostCalls = [],
+    storedDepthRead = null,
     canvas = CANVAS_CAPTURE,
     camera = null,
   },
   { render = renderReference, capture = captureOurs, outDir = OUT_DIR } = {}
 ) {
-  const renderAs = async (renderMode) =>
-    render({
+  const renderAs = async (renderMode) => ({
+    rootWindow: renderMode === ROOT_WINDOW_MODE,
+    ...(await render({
       scene: scenePath,
       out: join(outDir, `${label}.godot.png`),
-      ...canvas,
+      // The game fills the window its project sets, so it takes no canvas size.
+      ...(renderMode === IN_GAME_MODE ? {} : canvas),
       camera,
       frame,
       mode: renderMode,
       debugCollisions: collisions,
+      particles,
       hostCalls,
-    });
+    })),
+  });
   // `run.mjs` refuses a root-window-only viewport setting in the nested arm and
   // names the arm that can answer it, so the scene is retried there.
-  const { out: godotOut, mode } = await renderAs(pickedMode ?? 'auto').catch((error) => {
+  const {
+    out: godotOut,
+    mode,
+    rootWindow,
+  } = await renderAs(pickedMode ?? 'auto').catch((error) => {
     if (!error?.rootOnlyDrift) throw error;
-    return renderAs('2d-root');
+    return renderAs(ROOT_WINDOW_MODE);
   });
   const godotBuffer = await readFile(godotOut);
 
@@ -198,8 +228,11 @@ export async function diffOne(
     camera,
     canvas2D,
     canvas2DFrame: canvas2D ? referenceFrame : null,
+    // The root window's `clip_rect` is the project rect, so the stage shows that rect alone.
+    stageFitsFrame: rootWindow,
     inGameFrame: pickedMode === IN_GAME_MODE ? referenceFrame : null,
     showCollisions: collisions,
+    storedDepthRead,
     hostCalls,
   });
   if (keep) await writeFile(join(outDir, `${label}.ours.png`), oursBuffer);

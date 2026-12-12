@@ -34,6 +34,7 @@ const layerNodesOf = perObject((map: TscnNode): readonly LiveNode[] => {
       ...childCanvasItemProperties(props),
       tile_set: props.tile_set,
       enabled: layer.enabled,
+      occlusion_enabled: true,
       rendering_quadrant_size: props.rendering_quadrant_size,
       cells: layer.cells,
       drawsSceneTiles: false,

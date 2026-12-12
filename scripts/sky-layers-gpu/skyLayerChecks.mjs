@@ -48,11 +48,58 @@ export function negativeFailure(name, ranges) {
   return undefined;
 }
 
-/** Every failure of the gate's three bakes. */
+/** The squared distance between two colours. */
+const squaredDistance = (a, b) => a.reduce((sum, channel, index) => sum + (channel - b[index]) ** 2, 0);
+
+/** Each texel a mip reads on an axis, the sky's colour there and the colour opposite. */
+const AXES = [
+  { texel: 'up', axis: '+Y', colour: 'top', opposite: 'bottom' },
+  { texel: 'down', axis: '-Y', colour: 'bottom', opposite: 'top' },
+  { texel: 'right', axis: '+X', colour: 'right', opposite: 'left' },
+  { texel: 'left', axis: '-X', colour: 'left', opposite: 'right' },
+];
+
+/** Each mip keeps the texel on each axis nearer the sky's colour there than the colour opposite. */
+export function orientationFailure(name, texels, colours) {
+  for (const texel of texels)
+    for (const { texel: side, axis, colour, opposite } of AXES)
+      if (squaredDistance(texel[side], colours[colour]) >= squaredDistance(texel[side], colours[opposite]))
+        return `${name}, layer ${texel.layer} mip ${texel.mip}: expected ${axis} nearer ${colours[colour]}, found ${texel[side]}`;
+  return undefined;
+}
+
+/** A copy of a radiance mip holds its rows top row first, each texel as the mip holds it. */
+export function radianceMipFailure(name, { size, layer, copy }) {
+  const texelOf = (pixels, row, column) =>
+    pixels.slice((row * size + column) * 4, (row * size + column + 1) * 4);
+  for (let row = 0; row < size; row += 1)
+    for (let column = 0; column < size; column += 1) {
+      const expected = texelOf(layer, size - 1 - row, column);
+      const found = texelOf(copy, row, column);
+      if (found.some((channel, index) => channel !== expected[index]))
+        return `${name}, texel ${column} of row ${row}: expected ${expected}, found ${found}`;
+    }
+  return undefined;
+}
+
+/** Every failure of the gate's bakes. */
 export function skyLayerFailures(samples) {
   return [
     uniformSkyFailure('uniform sky, importance filter', samples.uniformImportance, samples.uniformRadiance),
     uniformSkyFailure('uniform sky, fast filter', samples.uniformFast, samples.uniformRadiance),
     negativeFailure('high-contrast sky, fast filter', samples.highContrastFast),
+    orientationFailure(
+      'axis-colour sky, importance filter',
+      samples.axisColourImportance,
+      samples.axisColours
+    ),
+    orientationFailure('axis-colour sky, fast filter', samples.axisColourFast, samples.axisColours),
+    orientationFailure(
+      'axis-colour probe, importance filter',
+      samples.axisColourProbeImportance,
+      samples.axisColours
+    ),
+    orientationFailure('axis-colour probe, fast filter', samples.axisColourProbeFast, samples.axisColours),
+    radianceMipFailure('radiance mip 1 copy', samples.radianceMip),
   ].filter((failure) => failure !== undefined);
 }

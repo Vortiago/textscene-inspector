@@ -124,18 +124,6 @@ describe('MeshInstance3D Parser', () => {
       expect(result.castShadow).toBe(1);
     });
 
-    it('should parse gi_mode property', () => {
-      const h = heading('MeshInstance3D', { name: 'Cube', parent: '.' });
-
-      const properties = {
-        gi_mode: '1', // STATIC
-      };
-
-      const result = parseMeshInstance3D(h, properties);
-
-      expect(result.giMode).toBe(1);
-    });
-
     it('should parse gi_lightmap_scale property', () => {
       const h = heading('MeshInstance3D', { name: 'Cube', parent: '.' });
 
@@ -216,7 +204,6 @@ describe('MeshInstance3D Parser', () => {
       expect(result.materialOverlay).toBe('SubResource("Material_overlay")');
       expect(result.surfaceMaterialOverrides.size).toBe(2);
       expect(result.castShadow).toBe(1);
-      expect(result.giMode).toBe(1);
       expect(result.giLightmapScale).toBe(1);
       expect(result.visibilityRange).toMatchObject({ begin: 5, end: 50 });
       expect(result.layers).toBe(7);
@@ -240,12 +227,6 @@ describe('MeshInstance3D Parser', () => {
       expect(result.transform?.origin.z).toBe(15);
       expect(result.name).toBe('Cube');
       expect(result.parent).toBe('.');
-    });
-
-    it('should be undefined for invalid gi_mode', () => {
-      const h = heading('MeshInstance3D', { name: 'Cube', parent: '.' });
-      const result = parseMeshInstance3D(h, { gi_mode: 'invalid' });
-      expect(result.giMode).toBeUndefined();
     });
 
     it('should handle empty surface material override map', () => {

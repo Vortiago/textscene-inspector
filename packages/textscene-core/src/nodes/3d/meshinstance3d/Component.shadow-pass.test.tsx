@@ -11,13 +11,14 @@ import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { parseTresFile } from '../../../parser/parsedResource';
-import { standardMaterialTres } from '../../../resources/materials/standardmaterial3d/testing/standardMaterial';
 import type { TscnExternalResource, TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
 import { findMesh } from '../testing/reactThreeTestInstance';
 import { inlineTwoSurfaceMesh } from './testing/twoSurfaceMesh';
 import { castsFrom, drawsColour } from '../../../r3f/testing/threePasses';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
+import { NO_VISIBILITY_RANGE, VisibilityRangeFadeMode } from '../../../godot/rendering/visibilityRange';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
 
@@ -25,6 +26,12 @@ const MeshInstance3D = registeredComponent('MeshInstance3D');
 
 const ADDITIVE = { transparency: '1', blend_mode: '1', shading_mode: '0' };
 const ADDITIVE_TRES = 'res://glow.tres';
+const ADDITIVE_TRES_TEXT = `[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+${Object.entries(ADDITIVE)
+  .map(([key, value]) => `${key} = ${value}\n`)
+  .join('')}`;
 const EXTERNALS: readonly TscnExternalResource[] = [
   { id: '1_ext', path: ADDITIVE_TRES, type: 'StandardMaterial3D' },
 ];
@@ -32,6 +39,11 @@ const EXTERNALS: readonly TscnExternalResource[] = [
 const INTERNALS: readonly TscnInternalResource[] = [
   { id: 'Box_1', type: 'BoxMesh', data: { size: 'Vector3(1, 1, 1)' } },
   { id: 'Additive', type: 'StandardMaterial3D', data: ADDITIVE },
+  {
+    id: 'Billboard',
+    type: 'StandardMaterial3D',
+    data: { ...ADDITIVE, billboard_mode: '1', proximity_fade_enabled: 'true' },
+  },
   { id: 'Opaque', type: 'StandardMaterial3D', data: {} },
   { id: 'Glass', type: 'StandardMaterial3D', data: { transparency: '1' } },
   { id: 'PrePass', type: 'StandardMaterial3D', data: { transparency: '4' } },
@@ -53,7 +65,7 @@ function makeNode(properties: Partial<MeshInstance3DProperties>): TscnNode {
 
 async function renderMesh(node: TscnNode): Promise<THREE.Mesh> {
   const fake = createFakeResourceLoader();
-  fake.resources.seed(ADDITIVE_TRES, parseTresFile(standardMaterialTres(ADDITIVE)));
+  fake.resources.seed(ADDITIVE_TRES, parseTresFile(ADDITIVE_TRES_TEXT));
   const renderer = await ReactThreeTestRenderer.create(
     <ResourceLoaderProvider loader={fake.loader}>
       <SceneResourcesProvider internalResources={INTERNALS} externalResources={EXTERNALS}>
@@ -61,6 +73,7 @@ async function renderMesh(node: TscnNode): Promise<THREE.Mesh> {
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
   );
+  await settleLoads();
   const mesh = findMesh(renderer.scene);
   mesh.updateMatrixWorld(true);
   return mesh;
@@ -81,6 +94,22 @@ describe('<MeshInstance3D> shadow-pass exclusion on a primitive mesh', () => {
     const mesh = await renderMesh(
       makeNode({ surfaceMaterialOverrides: new Map([[0, 'ExtResource("1_ext")']]) })
     );
+    expect(castsFrom(mesh)).toBe(false);
+  });
+
+  it('casts nothing from an additive material on an instance with a self-fading visibility range', async () => {
+    const visibilityRange = {
+      ...NO_VISIBILITY_RANGE,
+      begin: 3,
+      beginMargin: 3,
+      fadeMode: VisibilityRangeFadeMode.SELF,
+    };
+    const mesh = await renderMesh(makeNode({ materialOverride: 'SubResource("Additive")', visibilityRange }));
+    expect(castsFrom(mesh)).toBe(false);
+  });
+
+  it('casts nothing from an additive billboard material', async () => {
+    const mesh = await renderMesh(makeNode({ materialOverride: 'SubResource("Billboard")' }));
     expect(castsFrom(mesh)).toBe(false);
   });
 

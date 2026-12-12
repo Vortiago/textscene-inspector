@@ -27,7 +27,10 @@ export function childEnterOrders(parent: TreeOrder, children: readonly { index?:
   ]);
 }
 
-/** Negative when `a` enters the tree before `b`, zero for one place. An ancestor comes first. */
+/**
+ * Negative when `a` enters the tree before `b`, zero for one place. An ancestor comes first.
+ * @perFrame
+ */
 export function compareTreeOrder(a: TreeOrder, b: TreeOrder): number {
   return siblingOrder(a, b) || a.length - b.length;
 }

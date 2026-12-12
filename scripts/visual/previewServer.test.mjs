@@ -15,9 +15,11 @@ import {
   EDITOR_POSE_STORAGE_PREFIX,
   CANVAS_CAPTURE,
   SHELL_CHROME,
+  canvas2DCanvasFor,
   canvas2DViewportFor,
   FIXTURE_LOADING_TESTID,
   PERFORMANCE_TESTIDS,
+  LOADING_SCREEN_TESTID,
   SCENE_LOAD_STATUS_TESTID,
   SETTLE_SIM_SECONDS,
   SHOW_GIZMOS_STORAGE_KEY,
@@ -149,7 +151,12 @@ describe('settleCanvas', () => {
     };
     await settleCanvas(page, canvas);
 
-    const allStatuses = [FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID, TEXTURE_WORK_STATUS_TESTID];
+    const allStatuses = [
+      FIXTURE_LOADING_TESTID,
+      SCENE_LOAD_STATUS_TESTID,
+      LOADING_SCREEN_TESTID,
+      TEXTURE_WORK_STATUS_TESTID,
+    ];
     expect(events[0]).toBe(`wait ${allStatuses.sort().join(' ')}`);
     expect(events.slice(1).every((event) => event === 'shot')).toBe(true);
   });
@@ -182,7 +189,7 @@ describe('settleCanvas', () => {
     await expect(settleCanvas(page, canvas)).rejects.toThrow(/scene to load.*Target page has been closed/);
   });
 
-  it('can leave the texture work status out of the wait, for the control that proves it matters', async () => {
+  it('can leave the texture work and the loading screen out of the wait, for the control that proves it matters', async () => {
     const waited = [];
     const page = loadedPage();
     page.waitForFunction = async (_predicate, ids) => waited.push(...ids);
@@ -216,7 +223,12 @@ describe('sceneStillLoading', () => {
     await sceneStillLoading({ waitForFunction });
     const [, ids] = waitForFunction.mock.calls[0];
     expect(new Set(ids)).toEqual(
-      new Set([FIXTURE_LOADING_TESTID, SCENE_LOAD_STATUS_TESTID, TEXTURE_WORK_STATUS_TESTID])
+      new Set([
+        FIXTURE_LOADING_TESTID,
+        SCENE_LOAD_STATUS_TESTID,
+        LOADING_SCREEN_TESTID,
+        TEXTURE_WORK_STATUS_TESTID,
+      ])
     );
   });
 
@@ -234,7 +246,9 @@ describe('sceneStillLoading', () => {
 describe('the app ids and keys a harness copies match the app', () => {
   it('match the ids the shell renders', async () => {
     const shell = await import('../../packages/textscene-previewer/src/TscnPreviewShell/statusTestIds.ts');
-    expect({ SCENE_LOAD_STATUS_TESTID, TEXTURE_WORK_STATUS_TESTID }).toEqual({ ...shell });
+    expect({ SCENE_LOAD_STATUS_TESTID, LOADING_SCREEN_TESTID, TEXTURE_WORK_STATUS_TESTID }).toEqual({
+      ...shell,
+    });
   });
 
   it('matches the id the web previewer renders while it fetches the fixture', async () => {
@@ -536,6 +550,20 @@ describe('canvas2DViewportFor', () => {
   it('keeps the default window for a frame that already fits', () => {
     expect(canvas2DViewportFor(CANVAS_2D_CAPTURE)).toEqual(CANVAS_2D_CAPTURE.viewport);
     expect(canvas2DViewportFor(null)).toEqual(CANVAS_2D_CAPTURE.viewport);
+  });
+});
+
+describe('canvas2DCanvasFor', () => {
+  it("is the default stage's 1275 by 856 with no frame", () => {
+    expect(canvas2DCanvasFor(null)).toEqual({ width: 1275, height: 856 });
+  });
+
+  it('keeps the default stage for a frame smaller than it', () => {
+    expect(canvas2DCanvasFor({ width: 640, height: 480 })).toEqual({ width: 1275, height: 856 });
+  });
+
+  it('rounds a fractional frame up to whole pixels', () => {
+    expect(canvas2DCanvasFor({ width: 1400.5, height: 900.25 })).toEqual({ width: 1401, height: 901 });
   });
 });
 

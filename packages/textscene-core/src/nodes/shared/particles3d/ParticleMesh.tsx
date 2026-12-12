@@ -1,19 +1,11 @@
-/**
- * The mesh at every particle of a settled particle node, through the surfaced mesh drawer: each
- * part one instanced draw over the particle buffer, one component for each draw pass. A trail
- * (`sections` set) draws a part whose material sets `use_particle_trails` as one skinned geometry
- * (`skinTrails.ts`). Any other part draws whole at every section.
- */
-
 import { useEffect, useMemo } from 'react';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
-import { readyMaterial, useMaterial } from '../../../r3f/materials/useMaterial';
 import { useMeshContent } from '../../../r3f/meshes/meshContent';
 import { SurfacedMeshDrawer, type MeshPart } from '../../../r3f/surfacedMeshDrawer/SurfacedMeshDrawer';
-import { useInstanceDraw } from '../../../r3f/visibilityRange/geometryInstance';
 import { useResourceResolution } from '../../../resources/useSubOrExtResource';
-import { particleInstances } from './particleInstances';
-import { skinTrailGeometry } from './skinTrails';
+import { particleInstances, trailInstances } from './particleInstances';
+import { surfaceParts } from './surfaceParts';
+import type { MultiMeshFormat } from '../../../godot/scene/multiMesh.js';
 
 interface ParticleMeshProps {
   /** The raw `mesh` reference each particle draws, or undefined for none. */
@@ -22,59 +14,65 @@ interface ParticleMeshProps {
   buffer: Float32Array;
   /** The rows of each particle, set for a trail. */
   sections?: number;
+  /** The rows of a buffer with no trail: a GPU emitter's particle rows, or a CPU emitter's MultiMesh. */
+  rows: MultiMeshFormat;
 }
 
 /** The mesh at every particle. A node with no mesh, or one that is not loaded yet, draws none. */
-export function ParticleMesh({ mesh, buffer, sections }: ParticleMeshProps) {
+export function ParticleMesh({ mesh, buffer, sections, rows }: ParticleMeshProps) {
   const content = useMeshContent(useResourceResolution(mesh, useSceneResources()));
   if (content.kind !== 'surfaced') return null;
+  if (sections !== undefined)
+    return <TrailParts parts={content.mesh.parts} buffer={buffer} sections={sections} />;
   return (
     <>
-      {content.mesh.parts.map((part, index) =>
-        sections === undefined ? (
-          <SectionInstances key={index} part={part} buffer={buffer} />
-        ) : (
-          <TrailPart key={index} part={part} buffer={buffer} sections={sections} />
-        )
-      )}
+      {content.mesh.parts.map((part, index) => (
+        <PlainInstances key={index} part={part} buffer={buffer} rows={rows} />
+      ))}
     </>
   );
 }
 
-/**
- * The flag is read on the material the part draws: `material_override` first, else the surface's.
- * A surface with no bone attributes cannot skin, so it draws whole at each section.
- */
-function TrailPart({ part, buffer, sections }: { part: MeshPart; buffer: Float32Array; sections: number }) {
-  const { override } = useInstanceDraw();
-  const material = readyMaterial(useMaterial(override ?? part.materials[0]));
-  const isSkinned = material?.data.usesParticleTrails === true && part.geometry.hasAttribute('skinIndex');
-  return isSkinned ? (
-    <SkinnedTrails part={part} buffer={buffer} sections={sections} />
-  ) : (
-    <SectionInstances part={part} buffer={buffer} />
-  );
-}
-
-function SkinnedTrails({
-  part,
+/** Each surface on its own, as each picks its instance count from its own material. */
+function TrailParts({
+  parts,
   buffer,
   sections,
 }: {
-  part: MeshPart;
+  parts: readonly MeshPart[];
   buffer: Float32Array;
   sections: number;
 }) {
-  const geometry = useMemo(
-    () => skinTrailGeometry(part.geometry, buffer, sections),
-    [part.geometry, buffer, sections]
+  const surfaces = useMemo(() => parts.flatMap(surfaceParts), [parts]);
+  useEffect(() => () => disposeSplitGeometries(surfaces, parts), [surfaces, parts]);
+  return (
+    <>
+      {surfaces.map((part, index) => (
+        <TrailPart key={index} part={part} buffer={buffer} sections={sections} />
+      ))}
+    </>
   );
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  const skinned = useMemo(() => [{ geometry, materials: part.materials }], [geometry, part.materials]);
-  return <SurfacedMeshDrawer parts={skinned} />;
 }
 
-function SectionInstances({ part, buffer }: { part: MeshPart; buffer: Float32Array }) {
-  const instances = useMemo(() => particleInstances(buffer), [buffer]);
+function disposeSplitGeometries(surfaces: readonly MeshPart[], parts: readonly MeshPart[]): void {
+  const whole = new Set(parts.map((part) => part.geometry));
+  for (const { geometry } of surfaces) if (!whole.has(geometry)) geometry.dispose();
+}
+
+function TrailPart({ part, buffer, sections }: { part: MeshPart; buffer: Float32Array; sections: number }) {
+  const instances = useMemo(() => trailInstances(buffer, sections), [buffer, sections]);
+  return <SurfacedMeshDrawer parts={[part]} instances={instances} />;
+}
+
+function PlainInstances({
+  part,
+  buffer,
+  rows,
+}: {
+  part: MeshPart;
+  buffer: Float32Array;
+  rows: MultiMeshFormat;
+}) {
+  const instances = useMemo(() => particleInstances(buffer, rows), [buffer, rows]);
   return <SurfacedMeshDrawer parts={[part]} instances={instances} />;
 }

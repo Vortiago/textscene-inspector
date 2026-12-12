@@ -6,7 +6,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
+  cMax,
+  cMin,
   cubicInterpolatef,
+  isUnitWithinEpsilon,
   degToRad,
   degToRadf,
   multiplyColor,
@@ -14,12 +17,11 @@ import {
   radToDeg,
   radToDegf,
   lerpAngle,
-  inverseLerp,
-  lerp,
   lerpColor,
   lerpf,
   remapf,
   CMP_EPSILON,
+  bezierDerivativef,
   bezierInterpolatef,
   isZeroApprox,
   isEqualApprox,
@@ -28,6 +30,7 @@ import {
   snapped,
   posmod,
   fposmodp,
+  rgbaEquals,
 } from './math.js';
 
 describe('degToRadf', () => {
@@ -343,16 +346,64 @@ describe('lerpAngle', () => {
   });
 });
 
-describe('inverseLerp', () => {
-  it('inverts a reversed range', () => {
-    expect(inverseLerp(4, 2, 3)).toBe(0.5);
+describe('isUnitWithinEpsilon', () => {
+  it('takes a value within UNIT_EPSILON of 1', () => {
+    expect(isUnitWithinEpsilon(1.0009)).toBe(true);
+    expect(isUnitWithinEpsilon(0.9991)).toBe(true);
   });
 
-  it('preserves values outside the range', () => {
-    expect(lerp(4, 2, inverseLerp(4, 2, 1))).toBe(1);
+  it('refuses a value UNIT_EPSILON or more away from 1', () => {
+    expect(isUnitWithinEpsilon(1.0011)).toBe(false);
+    expect(isUnitWithinEpsilon(4)).toBe(false);
   });
 
-  it('returns NaN at coincident bounds', () => {
-    expect(inverseLerp(1, 1, 1)).toBeNaN();
+  it('compares the float difference with the float UNIT_EPSILON (edge case)', () => {
+    expect(isUnitWithinEpsilon(1 + Math.fround(0.001))).toBe(false);
+    expect(isUnitWithinEpsilon(1)).toBe(true);
+  });
+});
+
+describe('cMin', () => {
+  it('gives the smaller operand', () => {
+    expect(cMin(1, 2)).toBe(1);
+  });
+
+  it('gives the second operand where either is NaN, as Godot MIN does', () => {
+    expect([cMin(NaN, 1), cMin(1, NaN)]).toEqual([1, NaN]);
+  });
+});
+
+describe('cMax', () => {
+  it('gives the larger operand', () => {
+    expect(cMax(1, 2)).toBe(2);
+  });
+
+  it('gives the second operand where either is NaN, as Godot MAX does', () => {
+    expect([cMax(NaN, 1), cMax(1, NaN)]).toEqual([1, NaN]);
+  });
+});
+
+describe('bezierDerivativef', () => {
+  it('gives three times the first handle offset at t = 0 and the last at t = 1', () => {
+    expect(bezierDerivativef(1, 5, -3, 7, 0)).toBe(12);
+    expect(bezierDerivativef(1, 5, -3, 7, 1)).toBe(30);
+  });
+
+  it('is the span length on a straight span with handles at the thirds', () => {
+    expect(bezierDerivativef(0, 10, 20, 30, 0.4)).toBe(30);
+  });
+
+  it('rounds the result to single precision', () => {
+    const single = bezierDerivativef(0, 0.1, 0.2, 1, 0.3);
+
+    expect(single).toBe(Math.fround(single));
+  });
+});
+
+describe('rgbaEquals', () => {
+  it('is true for equal channels and false when one channel differs', () => {
+    const color = { r: 0.25, g: 0.5, b: 0.75, a: 1 };
+    expect(rgbaEquals(color, { ...color })).toBe(true);
+    expect(rgbaEquals(color, { ...color, a: 0.5 })).toBe(false);
   });
 });

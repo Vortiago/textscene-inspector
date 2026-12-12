@@ -324,19 +324,16 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   // baking, culling and draw order.
   GeometryInstance3D: {
     linterOnly: [
-      'gi_mode',
       'gi_lightmap_texel_scale',
       'lod_bias',
       'extra_cull_margin',
       'ignore_occlusion_culling',
       'sorting_offset',
       'sorting_use_aabb_center',
-      // visual_instance_3d.cpp:301-364: CanvasItem's InstanceUniforms class on
-      // the 3D RenderingServer. No ShaderMaterial slice exists to reflect a
-      // uniform override onto.
+      // The parser reads it in a loop over Object.keys, which the scrape cannot see.
       'instance_shader_parameters/*',
     ],
     reason:
-      'The geometry base parser reads only the instance state its drawn leaves share, the bake, cull and draw-order settings are ones a static preview cannot honour, and instance_shader_parameters has no ShaderMaterial rendering surface to land on.',
+      'The geometry base parser reads only the instance state its drawn leaves share, the bake, cull and draw-order settings are ones a static preview cannot honour, and the parser reads instance_shader_parameters through a loop the scrape cannot match.',
   },
 };

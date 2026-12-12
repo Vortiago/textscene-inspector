@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { identityTransform3D, transform3DOf } from '../../../godot/math/transform3d';
 import { GpuDrawOrder, GpuTransformAlign } from '../../../godot/scene/particles3d';
-import { PARTICLE_FLOATS } from '../particles3d/particleBuffer';
 import { copyInstances, type InstanceCopy } from './instanceCopy';
 import type { SettledGpuParticles, TrailLayout } from './settle';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 
 interface HandParticle {
   origin?: [number, number, number];
@@ -20,7 +20,7 @@ function settled(
   trail: TrailLayout | null = null
 ): SettledGpuParticles {
   const sections = trail?.sections ?? 1;
-  const buffer = new Float32Array(particles.length * PARTICLE_FLOATS);
+  const buffer = new Float32Array(particles.length * PARTICLE_INSTANCE_FLOATS);
   const velocity = new Float32Array(particles.length * 3);
   particles.forEach(({ origin = [0, 0, 0], columns, velocity: v = [0, 0, 0] }, row) => {
     const [x, y, z] = columns ?? [
@@ -28,7 +28,7 @@ function settled(
       [0, 1, 0],
       [0, 0, 1],
     ];
-    const at = row * PARTICLE_FLOATS;
+    const at = row * PARTICLE_INSTANCE_FLOATS;
     buffer.set([x![0]!, y![0]!, z![0]!, origin[0]], at);
     buffer.set([x![1]!, y![1]!, z![1]!, origin[1]], at + 4);
     buffer.set([x![2]!, y![2]!, z![2]!, origin[2]], at + 8);
@@ -62,14 +62,14 @@ function request(overrides: Partial<InstanceCopy>): InstanceCopy {
 /** The index of each drawn particle, in draw order. */
 function drawnIndices(buffer: Float32Array): number[] {
   return Array.from(
-    { length: buffer.length / PARTICLE_FLOATS },
-    (_, row) => buffer[row * PARTICLE_FLOATS + 16]!
+    { length: buffer.length / PARTICLE_INSTANCE_FLOATS },
+    (_, row) => buffer[row * PARTICLE_INSTANCE_FLOATS + 16]!
   );
 }
 
 /** Column `column` of particle `row`'s basis. */
 function columnOf(buffer: Float32Array, row: number, column: number): number[] {
-  const at = row * PARTICLE_FLOATS + column;
+  const at = row * PARTICLE_INSTANCE_FLOATS + column;
   return [buffer[at]!, buffer[at + 4]!, buffer[at + 8]!];
 }
 
@@ -224,17 +224,7 @@ describe('copyInstances alignment', () => {
 
   it('turns a world-space particle in the world, then writes it back in the turned node', () => {
     const turned = transform3DOf([0, 0, 1, 0, 1, 0, -1, 0, 0], { x: 0, y: 0, z: 0 });
-    // The node-space columns that are the world identity.
-    const worldIdentity: [number, number, number][] = [
-      [0, 0, 1],
-      [0, 1, 0],
-      [-1, 0, 0],
-    ];
-    const copied = align(
-      GpuTransformAlign.Z_BILLBOARD,
-      { columns: worldIdentity },
-      { emissionTransform: turned, view: SIDE_VIEW }
-    );
+    const copied = align(GpuTransformAlign.Z_BILLBOARD, {}, { emissionTransform: turned, view: SIDE_VIEW });
     // The world basis turns to (0,0,-1), (0,1,0), (1,0,0), which the node sees as (1,0,0), (0,1,0), (0,0,1).
     expectVector(columnOf(copied, 0, 0), [1, 0, 0]);
     expectVector(columnOf(copied, 0, 2), [0, 0, 1]);
@@ -263,14 +253,47 @@ describe('copyInstances with nothing to copy', () => {
   });
 });
 
+describe('copyInstances in the node', () => {
+  const moved = transform3DOf([1, 0, 0, 0, 1, 0, 0, 0, 1], { x: 5, y: 0, z: 0 });
+  const origin = (buffer: Float32Array) => [buffer[3]!, buffer[7]!, buffer[11]!];
+
+  it('draws a world-space particle through the inverse emission transform', () => {
+    const copied = copyInstances(settled([{ origin: [6, 0, 0] }]), request({ emissionTransform: moved }));
+    expect(origin(copied)).toEqual([1, 0, 0]);
+  });
+
+  it('draws a local-coordinate particle where it simulates', () => {
+    const copied = copyInstances(
+      settled([{ origin: [6, 0, 0] }]),
+      request({ emissionTransform: moved, localCoords: true })
+    );
+    expect(origin(copied)).toEqual([6, 0, 0]);
+  });
+
+  it('keeps a hidden world-space row at minus infinity, not NaN', () => {
+    const hidden = settled([
+      {
+        origin: [-Infinity, -Infinity, -Infinity],
+        columns: [
+          [0, 0, 0],
+          [0, 0, 0],
+          [0, 0, 0],
+        ],
+      },
+    ]);
+    const copied = copyInstances(hidden, request({ emissionTransform: moved }));
+    expect(origin(copied)).toEqual([-Infinity, -Infinity, -Infinity]);
+  });
+});
+
 describe('copyInstances of a trail', () => {
   const SIX_SECTIONS = { sections: 6, depth: 9, frameDelta: 1 / 30 };
   /** Six sections of a particle at height 2 flying up at 2 units a second, then the next particle. */
   const section = (z: number, y = 2): HandParticle => ({ origin: [0, y, z], velocity: [0, 2, 0] });
   const column = (buffer: Float32Array, row: number) => [
-    buffer[row * PARTICLE_FLOATS + 3]!,
-    buffer[row * PARTICLE_FLOATS + 7]!,
-    buffer[row * PARTICLE_FLOATS + 11]!,
+    buffer[row * PARTICLE_INSTANCE_FLOATS + 3]!,
+    buffer[row * PARTICLE_INSTANCE_FLOATS + 7]!,
+    buffer[row * PARTICLE_INSTANCE_FLOATS + 11]!,
   ];
   /** `translation` along Y from the mesh's bind pose `i`. */
   const bindPoses = Array.from({ length: 6 }, (_, i) =>

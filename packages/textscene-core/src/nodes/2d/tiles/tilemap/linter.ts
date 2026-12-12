@@ -9,7 +9,8 @@ import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { resourceSlotIsEmpty } from '../../../../linter/resourceChecker.js';
 import { decodeLegacyTileData } from '../shared/tileData.js';
-import { TILE_MAP_DATA_FORMAT_DEFAULT, formatWhenApplied, tileDataValidator } from './tileDataSlots.js';
+import { TileMapDataFormat } from '../../../../godot/scene/tileMap.js';
+import { formatWhenApplied, tileDataValidator } from './tileDataSlots.js';
 import { tileMapLayerVector } from '../shared/layerVector';
 import { visitIndexedKeys } from '../../../../godot/classdb/indexedKey.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
@@ -85,7 +86,7 @@ function checkTileMap(context: RuleContext): Diagnostic[] {
   const loadedFrom = new Map<number, string>();
   const refused: string[] = [];
   for (const { key, value, layer, format } of tileDataWrites(rawProps)) {
-    if (format !== TILE_MAP_DATA_FORMAT_DEFAULT) {
+    if (format !== TileMapDataFormat.TILE_MAP_DATA_FORMAT_3) {
       // tile_map.cpp:71 refuses any but the newest format when DISABLE_DEPRECATED is unset, as
       // in every stock build. Only a `format` above the key reaches here, so the raw literal is
       // the one applied.

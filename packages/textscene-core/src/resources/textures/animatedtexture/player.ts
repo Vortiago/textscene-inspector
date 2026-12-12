@@ -120,7 +120,7 @@ export class AnimatedTexturePlayer {
     const pixels = frame instanceof THREE.DataTexture ? new THREE.DataTexture() : new THREE.Texture();
     pixels.copy(frame);
     const image = frame.image as { data?: THREE.TypedArray } | undefined;
-    pixels.source = new THREE.Source(image?.data ? { ...image } : frame.image);
+    pixels.source = new THREE.TextureSource(image?.data ? { ...image } : frame.image);
     for (const [i, level] of pixels.mipmaps.entries()) {
       if ('data' in level) pixels.mipmaps[i] = { ...level };
     }
@@ -185,9 +185,14 @@ export class AnimatedTexturePlayer {
     };
   }
 
+  /** The size of the RID shown now, which a reader of the frozen atlas copy still takes. */
+  get ridSize(): ImageSize {
+    return imageSize(this.shown.image) ?? { width: 1, height: 1 };
+  }
+
   onRidSize(read: (size: ImageSize) => void): () => void {
     this.ridSizeReaders.add(read);
-    read(imageSize(this.shown.image) ?? { width: 1, height: 1 });
+    read(this.ridSize);
     return () => this.ridSizeReaders.delete(read);
   }
 

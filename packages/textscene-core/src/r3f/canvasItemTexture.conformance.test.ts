@@ -18,7 +18,8 @@ const LOADS_NO_DRAWN_TEXTURE: Record<string, string> = {
 /** The files that hand a CanvasTexture to the lighting themselves, with the reason. */
 const HANDS_BACK: Record<string, string> = {
   'r3f/canvasMesh/CanvasMeshBody.tsx': 'every canvas mesh drawer draws through it',
-  'r3f/TileSourceMesh.tsx': 'a tile run lights one surface for each source, which the body does not model',
+  'r3f/canvasShader/TileShaderRun.tsx':
+    'a tile run draws one slot for each source, which the body does not model',
 };
 
 /** The code of `text`, so a comment that names a hook is not a call. */
@@ -31,7 +32,7 @@ const sources = walkSources([SRC], isProductionSource).map(({ file, source }) =>
   text: withoutComments(source),
 }));
 const canvasItems = sources.filter(({ text }) =>
-  /<(?:CanvasItem2D|CanvasItemSurfaceSource|CanvasMeshBody)\b/.test(text)
+  /<(?:CanvasItem2D|CanvasShaderSlot|CanvasMeshBody)\b/.test(text)
 );
 
 /** A load whose CanvasTexture its caller must hand on itself. */
@@ -44,14 +45,20 @@ const CANVAS_MESH_DRAWERS = ['animatedsprite2d', 'cpuparticles2d', 'line2d', 'po
   (folder) => `nodes/2d/${folder}/Component.tsx`
 );
 /** The drawers that mount `CanvasSurfaceMaterial` with a draw of their own, as a tile run and a CanvasGroup rect. */
-const CANVAS_SURFACE_ADAPTERS = ['r3f/TileSourceMesh.tsx', 'nodes/2d/canvasgroup/Component.tsx'];
+const CANVAS_SURFACE_ADAPTERS = [
+  'r3f/canvasShader/TileShaderRun.tsx',
+  'r3f/canvasGroup/TemplateGroupRect.tsx',
+];
 const BUILDS_ITS_OWN_MATERIAL = /<meshBasicMaterial\b|\bmaterialProgramInputs\(/;
-/**
- * What only `CanvasMeshBody` hands `CanvasItem2D`, and `CanvasItem2D` hands on inside itself. Any
- * such prop counts, on any tag: a tag's props can hold a `>` that ends a match of the tag early.
- */
+/** The props only the owners hand on, on any tag: a tag's props can hold a `>` that ends its match early. */
 const PASSES_BODY_PROPS = /\b(?:canvasTexture|isDrawn)=\{/;
-const BODY_PROP_OWNERS = ['r3f/canvasMesh/CanvasMeshBody.tsx', 'r3f/components/CanvasItem2D.tsx'];
+const BODY_PROP_OWNERS = [
+  'r3f/canvasMesh/CanvasMeshBody.tsx',
+  'r3f/components/CanvasItem2D.tsx',
+  'r3f/canvasShader/TileShaderRun.tsx',
+  // A BackBufferCopy holds a body only for its place in the draw order, and draws no pixels.
+  'nodes/2d/backbuffercopy/Component.tsx',
+];
 const BUILDS_ITS_OWN_DRAW = new RegExp(`${BUILDS_ITS_OWN_MATERIAL.source}|\\buseCanvasItemTexture\\(`);
 
 describe('a texture-drawing canvas item', () => {
@@ -80,7 +87,7 @@ describe('a texture-drawing canvas item', () => {
     expect(buildsItsOwn).toEqual([]);
   });
 
-  it('lets only the canvas mesh body hand CanvasItem2D a canvasTexture or isDrawn', () => {
+  it('lets only the canvas mesh body, CanvasItem2D, a shaded tile run and a BackBufferCopy hand on a canvasTexture or isDrawn', () => {
     const passes = sources
       .filter(({ name, text }) => !BODY_PROP_OWNERS.includes(name) && PASSES_BODY_PROPS.test(text))
       .map(({ name }) => name);
@@ -94,7 +101,7 @@ describe('a texture-drawing canvas item', () => {
     const loaders = canvasItems.filter(({ text }) => LOADS_CANVAS_ITEM_TEXTURE.test(text));
     const loadsElsewhere = loaders.filter(({ name }) => !(name in HANDS_BACK)).map(({ name }) => name);
     // A pattern or a scan that stopped matching would read as no loader outside the list.
-    expect(loaders.map(({ name }) => name)).toContain('r3f/TileSourceMesh.tsx');
+    expect(loaders.map(({ name }) => name)).toContain('r3f/canvasShader/TileShaderRun.tsx');
     expect(loadsElsewhere).toEqual([]);
   });
 

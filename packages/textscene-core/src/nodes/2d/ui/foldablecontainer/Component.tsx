@@ -20,13 +20,14 @@ import type { Rect2 } from '../../../../godot/math/rect2';
 import {
   foldableContainerHSeparation,
   foldableContainerTitleShape,
-  FOLDABLE_CONTAINER_ARROW_THEME_NAME,
   type FoldableContainerArrow,
 } from './nativeSolver';
+import { FOLDABLE_CONTAINER_ARROW_THEME_NAME } from '../../../../godot/scene/foldableContainer.js';
 import { FOLDABLE_CONTAINER_ICONS } from '../../../../r3f/controls/native/themeIcons';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
-import { TITLE_POSITION_TOP, type FoldableContainerProperties } from './types';
+import { type FoldableContainerProperties } from './types';
 import { FlippableStyleBox } from '../../../../r3f/controls/native/FlippableStyleBox';
+import { FoldableContainerTitlePosition } from '../../../../godot/scene/gui';
 
 const ARROW_ICON_URL: Record<FoldableContainerArrow, string> = {
   expanded: FOLDABLE_CONTAINER_ICONS.expandedArrow,
@@ -70,7 +71,7 @@ export function FoldableContainer({
 
   const titleMargin = title.titleStyle.contentMargin;
   const titleMarginSize = contentMarginSize(title.titleStyle);
-  const isTitleAtTop = title.titlePosition === TITLE_POSITION_TOP;
+  const isTitleAtTop = title.titlePosition === FoldableContainerTitlePosition.TOP;
   const titleRect: Rect2 = {
     x: 0,
     y: isTitleAtTop ? 0 : rect.h - title.size.y,

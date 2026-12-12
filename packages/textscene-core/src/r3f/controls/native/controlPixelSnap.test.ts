@@ -5,8 +5,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Rect2 } from '../../../godot/math/rect2';
+import { storedReal } from '../../../godot/math/real';
 import {
   controlDrawTransformOf,
+  controlInternalTransform,
   controlItemOrigin,
   snapControlsToPixelsEnabled,
   snappedControlOrigin,
@@ -189,5 +191,55 @@ describe('controlDrawTransformOf', () => {
 describe('controlItemOrigin', () => {
   it('snaps the origin of a Control with no own transform to whole pixels', () => {
     expect(controlItemOrigin({ x: 7.7, y: 7.2 }, IDENTITY, true)).toEqual({ x: 8, y: 7 });
+  });
+});
+
+describe('controlDrawTransformOf', () => {
+  it('sums the pivot in float, as get_combined_pivot_offset does', () => {
+    const { pivot } = controlDrawTransformOf(
+      { pivotOffset: { x: 0.1, y: 0 }, pivotOffsetRatio: { x: 0.5, y: 0.3 } },
+      { w: 100.3, h: 7.1 }
+    );
+    expect(pivot).toEqual({
+      x: Math.fround(Math.fround(0.1) + Math.fround(Math.fround(0.5) * Math.fround(100.3))),
+      y: Math.fround(Math.fround(0.3) * Math.fround(7.1)),
+    });
+  });
+});
+
+describe('controlInternalTransform', () => {
+  it('turns and scales about the pivot in float, as Godot 4.6.3 gives get_transform()', () => {
+    const internal = controlInternalTransform({
+      rotation: 0.7,
+      scale: { x: 1.5, y: 0.75 },
+      pivot: { x: 10.3, y: 5.7 },
+    });
+    const { a, b, c, d, tx, ty } = internal;
+    expect([a, b, c, d, tx, ty]).toEqual([
+      storedReal(1.147263288498),
+      storedReal(0.966326475143),
+      storedReal(-0.483163237572),
+      storedReal(0.573631644249),
+      storedReal(1.237217903137),
+      storedReal(-7.522863388062),
+    ]);
+  });
+
+  it('is the identity with no turn and unit scale, whatever the pivot', () => {
+    const { a, b, c, d, tx, ty } = controlInternalTransform({
+      rotation: 0,
+      scale: { x: 1, y: 1 },
+      pivot: { x: 10.3, y: 5.7 },
+    });
+    expect([a, b, c, d, tx, ty]).toEqual([1, 0, -0, 1, 0, 0]);
+  });
+
+  it('carries a NaN rotation into the basis and the origin', () => {
+    const { a, tx } = controlInternalTransform({
+      rotation: NaN,
+      scale: { x: 1, y: 1 },
+      pivot: { x: 1, y: 1 },
+    });
+    expect([a, tx]).toEqual([NaN, NaN]);
   });
 });

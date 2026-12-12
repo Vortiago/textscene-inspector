@@ -7,7 +7,7 @@ import { sceneTables } from '../../reading/reading.testkit';
 import { createFakeResourceLoader } from '../../testing/createFakeResourceLoader';
 import { ResourceLoaderProvider } from '../../ResourceLoaderContext';
 import { environmentSettingsOf } from '../../environment/testing/environmentSettings';
-import { useGlowMap, usePanorama } from '../../../nodes/3d/worldenvironment/environmentTextures';
+import { useGlowMap } from '../../../nodes/3d/worldenvironment/environmentTextures';
 import { useTexture2D } from '../../useTexture2D';
 import { AnimatedTextureContext } from './context';
 import { AnimatedTextureFrameSources } from './FrameSources';
@@ -119,25 +119,16 @@ region = Rect2(0, 0, 2, 8)`);
   return { reference: (id: string) => nodeReference(`SubResource("${id}")`, tables), wrapper, players };
 }
 
-it('samples panorama and glow maps by their whole RID and rejects CanvasTexture RIDs', () => {
+it('samples a glow map by its whole RID and rejects a CanvasTexture RID', () => {
   const settings = environmentSettingsOf({ glow_enabled: 'true', glow_map: 'SubResource("atlas")' });
   const { reference, wrapper } = wrappedMovie(true);
   const hook = renderHook(
-    () => [
-      usePanorama(reference('movie')),
-      usePanorama(reference('atlas')),
-      usePanorama(reference('canvas')),
-      useGlowMap(settings, reference('atlas')),
-      useGlowMap(settings, reference('canvas')),
-    ],
+    () => [useGlowMap(settings, reference('atlas')), useGlowMap(settings, reference('canvas'))],
     { wrapper }
   );
-  const [movie, atlas, canvas, glow, invalidGlow] = hook.result.current;
-  expect(movie?.image).toMatchObject({ width: 16 });
-  expect(glow).toBe(movie);
+  const [glow, invalidGlow] = hook.result.current;
+  expect(glow?.image).toMatchObject({ width: 16 });
   expect(invalidGlow).toBeNull();
-  expect(atlas).toBe(movie);
-  expect(canvas).toBeNull();
   hook.unmount();
 });
 

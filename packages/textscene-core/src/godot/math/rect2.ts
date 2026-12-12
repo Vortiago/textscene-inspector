@@ -5,6 +5,8 @@
  * position (`[rect.x, -rect.y, 0]`).
  */
 
+import { storedReal } from './real.js';
+
 export interface Rect2 {
   x: number;
   y: number;
@@ -15,12 +17,18 @@ export interface Rect2 {
 /** The empty rect at the origin. Shared, so a caller must not write to it. */
 export const ZERO_RECT: Rect2 = Object.freeze({ x: 0, y: 0, w: 0, h: 0 });
 
-/** `Rect2::intersects` without borders (`rect2.h:54-89`): rects that only touch miss. */
+/**
+ * `Rect2::intersects` without borders (`rect2.h:54-89`): rects that only touch miss.
+ * @perFrame
+ */
 export function rect2Intersects(a: Rect2, b: Rect2): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-/** `Rect2::intersects` with borders (`rect2.h:60-72`): rects that only touch meet. */
+/**
+ * `Rect2::intersects` with borders (`rect2.h:60-72`): rects that only touch meet.
+ * @perFrame
+ */
 export function rect2Touches(a: Rect2, b: Rect2): boolean {
   return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 }
@@ -33,14 +41,61 @@ export function rect2Intersection(a: Rect2, b: Rect2): Rect2 {
   return { x, y, w: Math.min(a.x + a.w, b.x + b.w) - x, h: Math.min(a.y + a.h, b.y + b.h) - y };
 }
 
-/** `Rect2::merge` (`rect2.h:165-180`): the smallest rect that holds both. */
-export function rect2Merge(a: Rect2, b: Rect2): Rect2 {
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+/**
+ * Writes each value that differs into `out`, and each zero so a -0 lands: storing a fraction boxes it.
+ * @perFrame
+ */
+export function rect2SetInto(out: Rect2, x: number, y: number, w: number, h: number): Rect2 {
+  if (out.x !== x || x === 0) out.x = x;
+  if (out.y !== y || y === 0) out.y = y;
+  if (out.w !== w || w === 0) out.w = w;
+  if (out.h !== h || h === 0) out.h = h;
+  return out;
 }
 
-/** `Rect2::grow` (`rect2.h:212-225`): each edge moved out by `amount`. */
+/**
+ * The rect from `min` to `max`, each stored in float as `Rect2::expand_to` does (`rect2.h:254`).
+ * @perFrame
+ */
+export function rect2FromCornersInto(
+  out: Rect2,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number
+): Rect2 {
+  const x = storedReal(minX);
+  const y = storedReal(minY);
+  return rect2SetInto(out, x, y, storedReal(storedReal(maxX) - x), storedReal(storedReal(maxY) - y));
+}
+
+/**
+ * `Rect2::merge` (`rect2.h:165-180`): the smallest rect that holds both.
+ * @perFrame
+ */
+export function rect2Merge(a: Rect2, b: Rect2): Rect2 {
+  return rect2MergeInto({ x: 0, y: 0, w: 0, h: 0 }, a, b);
+}
+
+/**
+ * {@link rect2Merge} written into `out`, which may be `a` or `b`.
+ * @perFrame
+ */
+export function rect2MergeInto(out: Rect2, a: Rect2, b: Rect2): Rect2 {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  const w = Math.max(a.x + a.w, b.x + b.w) - x;
+  out.h = Math.max(a.y + a.h, b.y + b.h) - y;
+  out.w = w;
+  out.x = x;
+  out.y = y;
+  return out;
+}
+
+/**
+ * `Rect2::grow` (`rect2.h:212-225`): each edge moved out by `amount`.
+ * @perFrame
+ */
 export function rect2Grow(r: Rect2, amount: number): Rect2 {
   return { x: r.x - amount, y: r.y - amount, w: r.w + amount * 2, h: r.h + amount * 2 };
 }

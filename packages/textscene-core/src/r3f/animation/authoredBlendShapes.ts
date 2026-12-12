@@ -9,6 +9,7 @@ interface SurfacePose {
 }
 
 const surfacePose = perObject((weights: number[]): SurfacePose => ({ weights, activeMixers: 0 }));
+/** Written only by writeAuthoredBlendShape. Collected with its root. */
 // eslint-disable-next-line no-restricted-syntax -- only clones with authored weights publish a pose
 const authoredSurfaces = new WeakMap<Object3D, Set<SurfacePose>>();
 

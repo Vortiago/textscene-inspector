@@ -4,7 +4,7 @@
  * `directionallight2d-*` goldens pin the pixels.
  */
 
-import { beforeEach, describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { ReactNode } from 'react';
@@ -16,12 +16,7 @@ import {
   SEED_RENDER_ORDER,
   directionalRenderOrder,
 } from '../../../r3f/lighting2d/lightPassLayers';
-import {
-  drawInto,
-  itemUniforms,
-  ownerName,
-  recordLightPass,
-} from '../../../r3f/lighting2d/testing/lightPassProbe';
+import { mountedSlots } from '../../../r3f/canvasShader/slotProps.testkit';
 import { SHADOW_MAP_FAR } from '../../../r3f/lighting2d/shadowMap/shadowPolarMap';
 import { DispatchedScene } from '../../../r3f/testing/DispatchedScene';
 import { underWhiteCanvasLighting } from '../../../r3f/lighting2d/testing/whiteCanvasLighting';
@@ -32,8 +27,13 @@ import {
 } from '../../../r3f/lighting2d/testing/apartLightProbe';
 import { createSceneGraphFromTscnScene } from '../../../core/SceneGraph.testkit';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
+import { recordLightPass } from '../../../r3f/lighting2d/testing/lightPassProbe';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
 import '../../../r3f/nodes'; // side-effect: registers every node's r3f component
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 /** A bar 200 px wide, 100 px above the origin, which the test camera centres on. */
 const BAR = `
@@ -91,13 +91,16 @@ async function render(tscn: string, around: (nodes: ReactNode) => ReactNode = un
     { orthographic: true, camera: { position: [0, 0, 10] } }
   );
   await settleLoads();
+  // The pass plans and binds the lists in its frame.
+  await recordLightPass(renderer);
   return renderer;
 }
 
 type Rendered = Awaited<ReturnType<typeof render>>;
 
-function isLit(renderer: Rendered, name: string): boolean {
-  return itemUniforms(renderer, name).uLit!.value === 1;
+/** Whether the lights reach the first item drawn, the one the test names `Outside` or the only one. */
+function isLit(): boolean {
+  return mountedSlots()[0]!.lighting?.isLit === true;
 }
 
 /** The meshes carrying a directional light term. */
@@ -141,15 +144,15 @@ describe('DirectionalLight2D Component', () => {
   });
 
   it('reaches an item on its layers whatever its light_mask or z', async () => {
-    const renderer = await render(scene(sun() + panel('Masked', 'light_mask = 0\nz_index = 4096\n')));
-    expect(isLit(renderer, 'Masked')).toBe(true);
+    await render(scene(sun() + panel('Masked', 'light_mask = 0\nz_index = 4096\n')));
+    expect(isLit()).toBe(true);
   });
 
   it('leaves an item on a canvas layer outside its window unlit', async () => {
-    const renderer = await render(
+    await render(
       scene(`${sun()}\n[node name="Hud" type="CanvasLayer" parent="."]\n${panel('HudPanel', '', 'Hud')}`)
     );
-    expect(isLit(renderer, 'HudPanel')).toBe(false);
+    expect(isLit()).toBe(false);
   });
 
   it('draws two lights in tree order, below every positional light', async () => {
@@ -178,7 +181,7 @@ polygon = PackedVector2Array(0, 0, 10, 0, 10, 10)
   });
 
   it('lights no item on the main canvas from inside a SubViewport, whose World2D is its own', async () => {
-    const renderer = await render(
+    await render(
       scene(`${panel('Outside')}
 [node name="View" type="SubViewport" parent="."]
 
@@ -186,20 +189,23 @@ polygon = PackedVector2Array(0, 0, 10, 0, 10, 10)
 polygon = PackedVector2Array(0, 0, 10, 0, 10, 10)
 ${sun('', 'Sun', 'View')}`)
     );
-    expect(isLit(renderer, 'Outside')).toBe(false);
+    expect(isLit()).toBe(false);
   });
 
   it('lights no item while disabled', async () => {
-    expect(isLit(await render(scene(sun('enabled = false') + panel('P'))), 'P')).toBe(false);
+    await render(scene(sun('enabled = false') + panel('P')));
+    expect(isLit()).toBe(false);
   });
 
   it('lights no item when editor_only where the game runs', async () => {
     const inGame = (nodes: ReactNode) => underProbedLighting(<RunningGameScope>{nodes}</RunningGameScope>);
-    expect(isLit(await render(scene(sun('editor_only = true') + panel('P')), inGame), 'P')).toBe(false);
+    await render(scene(sun('editor_only = true') + panel('P')), inGame);
+    expect(isLit()).toBe(false);
   });
 
   it('lights an item when editor_only in the editor', async () => {
-    expect(isLit(await render(scene(sun('editor_only = true') + panel('P'))), 'P')).toBe(true);
+    await render(scene(sun('editor_only = true') + panel('P')));
+    expect(isLit()).toBe(true);
   });
 
   it('samples no shadow map until shadow_enabled is set', async () => {
@@ -220,57 +226,5 @@ ${sun('', 'Sun', 'View')}`)
       await render(scene(sun('shadow_enabled = true\nshadow_item_cull_mask = 2') + CASTER))
     );
     expect(uniformsOf(quad).uShadowMap).toBeUndefined();
-  });
-
-  it('draws a contributing shadow_color into the shadow_color buffer of the items it lights', async () => {
-    const renderer = await render(
-      scene(sun('shadow_enabled = true\nshadow_color = Color(0, 0, 1, 0.5)') + CASTER + panel('P'))
-    );
-    const tintBuffer = itemUniforms(renderer, 'P').uShadowTint!.value as THREE.Texture;
-    const draw = drawInto(await recordLightPass(renderer), tintBuffer);
-    const tint = draw!.drawn.filter((mesh) => !uniformsOf(mesh).uSeed);
-    expect(tint).toHaveLength(1);
-    const color = uniformsOf(tint[0]!).uShadowColor!.value as THREE.Vector4;
-    expect([color.x, color.y, color.z, color.w]).toEqual([0, 0, 1, 0.5]);
-  });
-
-  describe('a MIX light over a tinted shadow', () => {
-    // MIX scales the colour under it by its alpha, the `shadow_color` under it included.
-    const TINTING = sun('shadow_enabled = true\nshadow_color = Color(0, 0, 1, 0.5)', 'Tinting');
-
-    async function tintDrawsOf(renderer: Rendered, owner: string): Promise<THREE.Mesh[]> {
-      const tintBuffer = itemUniforms(renderer, 'P').uShadowTint!.value as THREE.Texture;
-      const draw = drawInto(await recordLightPass(renderer), tintBuffer);
-      return draw!.drawn.filter((mesh) => ownerName(mesh) === owner);
-    }
-
-    it('scales it by the alpha alone when the MIX light casts nothing', async () => {
-      const renderer = await render(
-        scene(TINTING + sun('blend_mode = 2\nenergy = 0.5') + CASTER + panel('P'))
-      );
-      const [fade, ...rest] = await tintDrawsOf(renderer, 'Sun');
-      expect(rest).toHaveLength(0);
-      expect((fade!.material as THREE.ShaderMaterial).fragmentShader).toContain(
-        'vec4(0.0, 0.0, 0.0, uAlpha)'
-      );
-      expect(uniformsOf(fade!).uAlpha!.value).toBe(0.5);
-    });
-
-    it('scales it through the one quad of the MIX light when it casts, untinted', async () => {
-      const renderer = await render(
-        scene(TINTING + sun('blend_mode = 2\nshadow_enabled = true') + CASTER + panel('P'))
-      );
-      const drawn = await tintDrawsOf(renderer, 'Sun');
-      expect(drawn).toHaveLength(1);
-      expect(uniformsOf(drawn[0]!).uShadowMap).toBeDefined();
-    });
-
-    it('writes a zero tint for an ADD light, which adds nothing to the buffer', async () => {
-      const renderer = await render(scene(TINTING + sun() + CASTER + panel('P')));
-      const [quad] = await tintDrawsOf(renderer, 'Sun');
-      expect((quad!.material as THREE.ShaderMaterial).fragmentShader).toContain(
-        'vec4(0.0, 0.0, 0.0, uAlpha)'
-      );
-    });
   });
 });

@@ -5,7 +5,7 @@
  */
 
 import { ruleInt } from '../../../../godot/variant/intSlots.js';
-import { LIGHT_2D_RANGE_DEFAULTS } from './types.js';
+import { LIGHT_2D_RANGE_DEFAULTS } from '../../../../godot/scene/light2dRange.js';
 
 interface RangeWindow {
   readonly min: string;

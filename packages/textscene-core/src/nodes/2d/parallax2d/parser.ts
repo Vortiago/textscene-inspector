@@ -8,9 +8,7 @@ import type { ParsedHeading } from '../../../parser/utils';
 import { boolOr, intOr, vec2Or } from '../../../parser/valueParsers';
 import { parseNode2D } from '../../base/node2d/parser';
 import type { Parallax2DProperties } from './types';
-
-/** `Parallax2D::DEFAULT_LIMIT` (`parallax_2d.h:38`). */
-const DEFAULT_LIMIT = 10000000;
+import { PARALLAX_2D_DEFAULT_LIMIT } from '../../../godot/scene/parallax2d.js';
 
 export function parseParallax2D(
   heading: ParsedHeading,
@@ -26,8 +24,16 @@ export function parseParallax2D(
     screen_offset: vec2Or(properties.screen_offset, { x: 0, y: 0 }, context),
     repeat_size: { x: Math.max(0, repeatSize.x), y: Math.max(0, repeatSize.y) },
     repeat_times: Math.max(1, intOr(properties.repeat_times, 1, context)),
-    limit_begin: vec2Or(properties.limit_begin, { x: -DEFAULT_LIMIT, y: -DEFAULT_LIMIT }, context),
-    limit_end: vec2Or(properties.limit_end, { x: DEFAULT_LIMIT, y: DEFAULT_LIMIT }, context),
+    limit_begin: vec2Or(
+      properties.limit_begin,
+      { x: -PARALLAX_2D_DEFAULT_LIMIT, y: -PARALLAX_2D_DEFAULT_LIMIT },
+      context
+    ),
+    limit_end: vec2Or(
+      properties.limit_end,
+      { x: PARALLAX_2D_DEFAULT_LIMIT, y: PARALLAX_2D_DEFAULT_LIMIT },
+      context
+    ),
     follow_viewport: boolOr(properties.follow_viewport, true, context),
     ignore_camera_scroll: boolOr(properties.ignore_camera_scroll, false, context),
   };

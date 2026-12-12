@@ -72,10 +72,24 @@ const FIXTURE_ADVISORIES: Readonly<Record<string, { rules: readonly string[]; re
     reason:
       'three current cameras are the point: each claims the viewport as it enters and the last claim wins (camera_3d.cpp:189-191)',
   },
+  'shader-globals/unit-shader-globals.tscn': {
+    rules: ['shaderglobalsoverride-multiple-in-scene'],
+    reason:
+      'two override nodes are the point: only the first in tree order is active (shader_globals_override.cpp:226-246), which the golden shows',
+  },
+  'unit-gpuparticles3d-shader.tscn': {
+    rules: ['gpuparticles3d-missing-process-material'],
+    reason:
+      "the Default emitter has no process material so that Godot's default particles shader runs, and the editor warns about it (gpu_particles_3d.cpp:366-367)",
+  },
   'unit-collision-shapes-2d.tscn': {
     rules: ['collisionshape2d-polygon-shape-limited-editing'],
     reason:
       'the convex and concave polygon shapes are in the fixture so their drawing shows, and the editor warns about both classes (collision_shape_2d.cpp:184-189)',
+  },
+  'unit-collision-shapes-2d-lit.tscn': {
+    rules: ['collisionshape2d-polygon-shape-limited-editing'],
+    reason: 'the shapes of unit-collision-shapes-2d.tscn, under 2D lights',
   },
   'integration-unsupported-hierarchy.tscn': {
     rules: ['collisionshape3d-invalid-parent', 'collisionobject3d-needs-collision-shape'],
@@ -86,6 +100,11 @@ const FIXTURE_ADVISORIES: Readonly<Record<string, { rules: readonly string[]; re
     rules: ['bone2d-invalid-parent', 'bone2d-chain-does-not-terminate'],
     reason:
       'the sub-scene whose Bone2D root joins no Skeleton2D on its own; the kite of the bone that instances it reaches this root',
+  },
+  'unit-clip-children-gpu-particles-2d.tscn': {
+    rules: ['gpuparticles2d-missing-process-material'],
+    reason:
+      'the owner must draw no particle while its command keeps the group, and the editor warns about the missing material (gpu_particles_2d.cpp:376-377)',
   },
   'unit-pathfollow2d-parent.tscn': {
     rules: ['pathfollow2d-invalid-parent'],

@@ -1,5 +1,6 @@
 import { basisDiagonal, basisMultiply, basisOrthonormalized } from '../../../../godot/math/basis.js';
-import { clamp, CMP_EPSILON, inverseLerp, lerp } from '../../../../godot/math/math.js';
+import { inverseLerp } from '../../../../godot/math/doubleMath.js';
+import { clamp, CMP_EPSILON, lerp } from '../../../../godot/math/math.js';
 import {
   QUATERNION_IDENTITY,
   quaternionFromAxisAngle,
@@ -14,8 +15,10 @@ import {
   transform3DOf,
   type Transform3D,
 } from '../../../../godot/math/transform3d.js';
-import { isEqualApproxf, VECTOR3_AXES } from '../../../../godot/math/vector.js';
-import { ReferenceType, TransformMode } from '../../../../godot/scene/skeletonModifier.js';
+import { isEqualApproxf } from '../../../../godot/math/realMath.js';
+import { VECTOR3_AXES } from '../../../../godot/math/vector.js';
+import { ReferenceType } from '../../../../godot/scene/boneConstraint3d.js';
+import { TransformMode } from '../../../../godot/scene/skeletonModifier.js';
 import { constraintReader, referenceTransform } from '../boneconstraint3d/constraint.js';
 import { rollAngle } from '../shared/rollAngle.js';
 import { axisVector } from '../shared/rotationAxes.js';

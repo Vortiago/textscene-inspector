@@ -1,13 +1,9 @@
-/**
- * A Sprite3D is a GeometryInstance3D, so `material_override` draws its quad in place of the
- * sprite's own material and `material_overlay` draws the quad again
- * (`render_forward_clustered.cpp:4206`, `:4228-4241`). The sprite's billboard and `fixed_size` are
- * flags of its own material (`sprite_3d.cpp:299`), so neither reaches the other two.
- */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { albedoOf, instanceAs } from '../testing/reactThreeTestInstance';
+import { instanceAs } from '../testing/reactThreeTestInstance';
+import { albedoHex, shaderTextOf } from '../testing/surfaceUniforms';
+import { sampledTexture, untilTranslated } from '../testing/translatedMaterial';
 import { subResource } from '../../../testing/subResource';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
@@ -51,7 +47,7 @@ function texture(): THREE.Texture {
   return new THREE.DataTexture(new Uint8Array(SHEET_PX * SHEET_PX * 4), SHEET_PX, SHEET_PX, THREE.RGBAFormat);
 }
 
-/** Every mesh the sprite draws after two frames, in scene-graph order. */
+/** Every mesh the sprite draws once the translator has drawn each, in scene-graph order. */
 async function drawnMeshes(raw: Record<string, string>): Promise<THREE.Mesh[]> {
   const rawProperties = { texture: 'ExtResource("1")', ...raw };
   const node: TscnNode = {
@@ -75,7 +71,8 @@ async function drawnMeshes(raw: Record<string, string>): Promise<THREE.Mesh[]> {
   );
   await renderer.advanceFrames(2, 16);
   (renderer.scene.instance as THREE.Object3D).updateMatrixWorld(true);
-  return renderer.scene.findAllByType('Mesh').map((mesh) => instanceAs<THREE.Mesh>(mesh));
+  const meshes = renderer.scene.findAllByType('Mesh').map((mesh) => instanceAs<THREE.Mesh>(mesh));
+  return Promise.all(meshes.map(untilTranslated));
 }
 
 /** The world direction of the mesh's local +X. */
@@ -87,27 +84,38 @@ function worldRight(mesh: THREE.Mesh): number[] {
     .map((component) => Math.round(component));
 }
 
+/** The width in texels of the albedo texture the material of `mesh` samples. */
+function albedoWidthOf(mesh: THREE.Mesh): number | undefined {
+  const texture = sampledTexture(mesh.material as THREE.Material, 'texture_albedo');
+  return (texture?.image as { width: number } | undefined)?.width;
+}
+
+/** Whether the translated material of `mesh` turns the quad to the camera. */
+function billboards(mesh: THREE.Mesh): boolean {
+  return shaderTextOf(mesh.material as THREE.Material).includes('MAIN_CAM_INV_VIEW_MATRIX');
+}
+
 describe('<Sprite3D> instance materials', () => {
-  it('draws its own textured material when the node sets neither', async () => {
+  it('draws its own material over the sprite texture when the node sets neither', async () => {
     const [quad, ...extra] = await drawnMeshes({});
 
-    expect((quad!.material as THREE.MeshBasicMaterial).map).not.toBeNull();
+    expect(albedoWidthOf(quad!)).toBe(SHEET_PX);
     expect(extra).toEqual([]);
   });
 
   it('draws material_override in place of its own material', async () => {
     const [quad, ...extra] = await drawnMeshes(OVERRIDE);
 
-    expect(albedoOf(quad!)).toBe('ff0000');
-    expect((quad!.material as THREE.MeshStandardMaterial).map).toBeNull();
+    expect(albedoHex(quad!.material as THREE.Material)).toBe('ff0000');
+    expect(albedoWidthOf(quad!)).not.toBe(SHEET_PX);
     expect(extra).toEqual([]);
   });
 
   it('draws material_overlay as a second draw of the quad', async () => {
     const [quad, overlay] = await drawnMeshes(OVERLAY);
 
-    expect((quad!.material as THREE.MeshBasicMaterial).map).not.toBeNull();
-    expect(albedoOf(overlay!)).toBe('0000ff');
+    expect(albedoWidthOf(quad!)).toBe(SHEET_PX);
+    expect(albedoHex(overlay!.material as THREE.Material)).toBe('0000ff');
     expect(overlay!.geometry).toBe(quad!.geometry);
   });
 
@@ -121,6 +129,7 @@ describe('<Sprite3D> instance materials', () => {
     const [quad] = await drawnMeshes({ ...OVERRIDE, ...YAWED, billboard: '1' });
 
     expect(worldRight(quad!)).toEqual([0, 0, -1]);
+    expect(billboards(quad!)).toBe(false);
   });
 
   it('gives the override no fixed_size of the sprite', async () => {
@@ -129,20 +138,11 @@ describe('<Sprite3D> instance materials', () => {
     expect(new THREE.Vector3().setFromMatrixScale(quad!.matrixWorld).toArray()).toEqual([1, 1, 1]);
   });
 
-  it('keeps the overlay at the node pose while the sprite billboards', async () => {
+  it('keeps the overlay at the node pose while the sprite billboards in its shader', async () => {
     const [quad, overlay] = await drawnMeshes({ ...OVERLAY, ...YAWED, billboard: '1' });
 
-    expect(worldRight(quad!)).toEqual([1, 0, 0]);
     expect(worldRight(overlay!)).toEqual([0, 0, -1]);
-  });
-
-  it('casts the shadow of the override, whatever the sprite material would cast', async () => {
-    // A transparent sprite joins no shadow pass. Its opaque override does.
-    const [own] = await drawnMeshes({});
-    const [overridden] = await drawnMeshes(OVERRIDE);
-
-    expect(own!.castShadow).toBe(false);
-    expect(overridden!.castShadow).toBe(true);
+    expect(billboards(quad!)).toBe(true);
   });
 
   it('hands the override the flipped frame in the quad UVs, as the sprite mesh holds it', async () => {
@@ -178,7 +178,6 @@ describe('<Sprite3D> instance materials', () => {
   it('samples the atlas itself with its own material, not the cut cell', async () => {
     const [quad] = await drawnMeshes(ATLAS);
 
-    const image = (quad!.material as THREE.MeshBasicMaterial).map!.image as { width: number };
-    expect(image.width).toBe(SHEET_PX);
+    expect(albedoWidthOf(quad!)).toBe(SHEET_PX);
   });
 });

@@ -1,8 +1,3 @@
-/**
- * Plans the build of a decoded `NoiseTexture3D` as a worker job, as `noiseTexture2D` does for a
- * NoiseTexture2D (ADR-0042).
- */
-
 import { perObject } from '@textscene/utils/perObject';
 import { proceduralBuild, type ProceduralBuildPlan, type ProceduralTextureLookup } from '../proceduralBuilds';
 import type { NoiseTexture3DSource } from '../texture3d/types';
@@ -14,6 +9,9 @@ import type { NoiseTexture3DInput } from './texels';
  * serialises its input.
  */
 const plannedBuild = perObject(plan);
+
+/** About 50 ms of noise on one desktop core (32x32x32 takes 24 to 33 ms), Chrome's long-task limit. */
+const AT_ONCE_TEXELS = 2 ** 16;
 
 export function noiseTexture3D(source: NoiseTexture3DSource): ProceduralTextureLookup | null {
   return proceduralBuild('NoiseTexture3D', plannedBuild(source));
@@ -31,6 +29,7 @@ function plan({
     job: 'noise-texture-3d',
     input,
     contentKey: `NoiseTexture3D:${JSON.stringify(input)}`,
+    buildsAtOnce: decoded.width * decoded.height * decoded.depth <= AT_ONCE_TEXELS,
     wrap: ({ texels }) => noiseDataTexture3D(texels, decoded),
   };
 }

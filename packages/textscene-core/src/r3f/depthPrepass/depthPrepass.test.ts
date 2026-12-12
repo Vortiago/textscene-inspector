@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { createDepthPrepassSentinel } from './depthPrepass';
-import {
-  DRAWN_OPAQUE_PREPASS,
-  FADED_OPAQUE_PREPASS,
-  opaquePrepassUserData,
-  type OpaquePrepass,
-} from '../materials/opaquePrepass';
-import { DEPTH_PREPASS_OPAQUE_THRESHOLD } from '../../godot/rendering/opaquePrepass';
+import { createSceneDepthPrepass } from './depthPrepass';
+import { setPrepassDraw } from '../../shaders/pipeline/depthPrepass';
 import { cameraLookingAt } from '../testing/threePasses';
 import { profiledRendererMembers, profiledWindow, stepCpuMs } from '../frameProfile/frameProfile.testkit';
 
@@ -34,8 +28,11 @@ function recordingRenderer(draws: PrepassDraw[]): THREE.WebGLRenderer {
   } as unknown as THREE.WebGLRenderer;
 }
 
-function surface(prepass: OpaquePrepass): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({ transparent: true, userData: opaquePrepassUserData(prepass) });
+/** A surface whose maker set the prepass to draw `depthMaterial`, or to skip the surface when null. */
+function surface(depthMaterial: THREE.Material | null = new THREE.MeshBasicMaterial()): THREE.Material {
+  const material = new THREE.MeshBasicMaterial({ transparent: true });
+  setPrepassDraw(material, depthMaterial && { material: depthMaterial });
+  return material;
 }
 
 /** A mesh at the origin, in front of {@link CAMERA}. */
@@ -50,9 +47,9 @@ CAMERA.updateProjectionMatrix();
 
 /** The prepass draws a sentinel makes when three draws it in a scene of `objects`. */
 function prepassDraws(...objects: THREE.Object3D[]): PrepassDraw[] {
-  const sentinel = createDepthPrepassSentinel();
+  const { first: sentinel, last } = createSceneDepthPrepass();
   const scene = new THREE.Scene();
-  scene.add(...objects, sentinel);
+  scene.add(...objects, sentinel, last);
   scene.updateMatrixWorld(true);
   const draws: PrepassDraw[] = [];
   const args = [recordingRenderer(draws), scene, CAMERA] as unknown as Parameters<
@@ -62,55 +59,51 @@ function prepassDraws(...objects: THREE.Object3D[]): PrepassDraw[] {
   return draws;
 }
 
-describe('the depth prepass a sentinel draws', () => {
-  it("draws a prepass surface's depth alone, cut at the depth prepass threshold", () => {
-    const mesh = meshOf(surface(DRAWN_OPAQUE_PREPASS));
+describe('the previewer’s depth prepass', () => {
+  it("draws the material its maker set for a surface's depth", () => {
+    const depthMaterial = new THREE.MeshBasicMaterial();
+    const mesh = meshOf(surface(depthMaterial));
     const [draw] = prepassDraws(mesh);
     expect(draw!.object).toBe(mesh);
-    expect(draw!.material).toMatchObject({
-      colorWrite: false,
-      depthWrite: true,
-      alphaTest: DEPTH_PREPASS_OPAQUE_THRESHOLD,
-    });
+    expect(draw!.material).toBe(depthMaterial);
   });
 
-  it("keeps a scissor above the prepass threshold, as Godot's depth draw cuts at both", () => {
-    const material = surface(DRAWN_OPAQUE_PREPASS);
-    material.alphaTest = 0.995;
-    expect(prepassDraws(meshOf(material))[0]!.material.alphaTest).toBe(0.995);
+  it('draws an opaque surface no maker set a draw for with its own program', () => {
+    const material = new THREE.MeshBasicMaterial();
+    expect(prepassDraws(meshOf(material))[0]!.material).toBe(material);
   });
 
   it('draws only the groups of a mesh whose surfaces draw a prepass', () => {
-    const mesh = meshOf([new THREE.MeshBasicMaterial(), surface(DRAWN_OPAQUE_PREPASS)]);
+    const mesh = meshOf([surface(null), surface()]);
     mesh.geometry.clearGroups();
     mesh.geometry.addGroup(0, 6, 0);
     mesh.geometry.addGroup(6, 6, 1);
     expect(prepassDraws(mesh).map((draw) => draw.group?.materialIndex)).toEqual([1]);
   });
 
-  it('draws nothing for a surface its fade forces into the alpha pass', () => {
-    expect(prepassDraws(meshOf(surface(FADED_OPAQUE_PREPASS)))).toEqual([]);
+  it('draws nothing for a surface whose maker set no prepass draw', () => {
+    expect(prepassDraws(meshOf(surface(null)))).toEqual([]);
   });
 
   it('draws nothing for a hidden mesh or a hidden surface', () => {
-    const hidden = meshOf(surface(DRAWN_OPAQUE_PREPASS));
+    const hidden = meshOf(surface());
     hidden.visible = false;
-    const hiddenSurface = surface(DRAWN_OPAQUE_PREPASS);
+    const hiddenSurface = surface();
     hiddenSurface.visible = false;
     expect(prepassDraws(hidden, meshOf(hiddenSurface))).toEqual([]);
   });
 
   it('draws nothing for a mesh outside the camera layers or its frustum', () => {
-    const otherLayer = meshOf(surface(DRAWN_OPAQUE_PREPASS));
+    const otherLayer = meshOf(surface());
     otherLayer.layers.set(5);
-    const behind = meshOf(surface(DRAWN_OPAQUE_PREPASS));
+    const behind = meshOf(surface());
     behind.position.set(0, 0, 20);
     behind.updateMatrixWorld(true);
     expect(prepassDraws(otherLayer, behind)).toEqual([]);
   });
 
   it("draws in the state the mesh's own draw hooks give, and restores it after (edge case)", () => {
-    const mesh = meshOf(surface(DRAWN_OPAQUE_PREPASS));
+    const mesh = meshOf(surface());
     const count = mesh.geometry.drawRange.count;
     mesh.onBeforeRender = (_r, _s, _c, geometry) => (geometry.drawRange.count = 0);
     mesh.onAfterRender = (_r, _s, _c, geometry) => (geometry.drawRange.count = count);
@@ -122,9 +115,16 @@ describe('the depth prepass a sentinel draws', () => {
   });
 });
 
-describe('createDepthPrepassSentinel', () => {
-  it('sorts before every opaque draw, so the prepass precedes the opaque pass', () => {
-    expect(createDepthPrepassSentinel().renderOrder).toBe(Number.MIN_SAFE_INTEGER);
+describe('createSceneDepthPrepass', () => {
+  it('tests the opaque colour pass EQUAL, as Forward+ does', () => {
+    const material = new THREE.MeshBasicMaterial();
+    const { first, last } = createSceneDepthPrepass();
+    const scene = new THREE.Scene().add(meshOf(material), first, last);
+    const args = [recordingRenderer([]), scene, CAMERA] as unknown as Parameters<
+      THREE.Object3D['onBeforeRender']
+    >;
+    first.mesh.onBeforeRender(...args);
+    expect(material.depthFunc).toBe(THREE.EqualDepth);
   });
 });
 
@@ -138,9 +138,9 @@ describe('the depth prepass under a frame profile', () => {
       },
       ...profiledRendererMembers(),
     } as unknown as THREE.WebGLRenderer;
-    const sentinel = createDepthPrepassSentinel();
+    const { first: sentinel } = createSceneDepthPrepass();
     const scene = new THREE.Scene();
-    scene.add(meshOf(surface(DRAWN_OPAQUE_PREPASS)), meshOf(surface(DRAWN_OPAQUE_PREPASS)), sentinel);
+    scene.add(meshOf(surface()), meshOf(surface()), sentinel);
     scene.updateMatrixWorld(true);
     const args = [renderer, scene, CAMERA] as unknown as Parameters<THREE.Object3D['onBeforeRender']>;
 

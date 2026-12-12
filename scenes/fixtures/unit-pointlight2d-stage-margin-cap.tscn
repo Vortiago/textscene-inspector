@@ -1,0 +1,171 @@
+; The one variable: a light past the project rect, inside the editor's view, takes a slot of an item's
+; 15-light cap. Eight small lights sit right of the 1152-px project rect on the stage and come first in
+; tree order, so only the first seven of the fifteen lights inside it reach the surface, as Godot's
+; editor culls against its panel (renderer_viewport.cpp:390). lightRows.test.tsx and
+; lightPassHost.test.ts test the cull. No other golden puts a light past the project rect.
+
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://textures/light2d.png" id="1_light"]
+
+[node name="Root" type="Node2D"]
+
+[node name="Surface" type="Polygon2D" parent="."]
+color = Color(0.5, 0.5, 0.5, 1)
+polygon = PackedVector2Array(0, 0, 1275, 0, 1275, 856, 0, 856)
+
+[node name="Dark" type="CanvasModulate" parent="."]
+color = Color(0.2, 0.2, 0.2, 1)
+
+[node name="M0" type="PointLight2D" parent="."]
+position = Vector2(1250, 100)
+texture = ExtResource("1_light")
+texture_scale = 0.15
+energy = 1.0
+
+[node name="M1" type="PointLight2D" parent="."]
+position = Vector2(1250, 190)
+texture = ExtResource("1_light")
+texture_scale = 0.15
+energy = 1.0
+
+[node name="M2" type="PointLight2D" parent="."]
+position = Vector2(1250, 280)
+texture = ExtResource("1_light")
+texture_scale = 0.15
+energy = 1.0
+
+[node name="M3" type="PointLight2D" parent="."]
+position = Vector2(1250, 370)
+texture = ExtResource("1_light")
+texture_scale = 0.15
+energy = 1.0
+
+[node name="M4" type="PointLight2D" parent="."]
+position = Vector2(1250, 460)
+texture = ExtResource("1_light")
+texture_scale = 0.15
+energy = 1.0
+
+[node name="M5" type="PointLight2D" parent="."]
+position = Vector2(1250, 550)
+texture = ExtResource("1_light")
+texture_scale = 0.15
+energy = 1.0
+
+[node name="M6" type="PointLight2D" parent="."]
+position = Vector2(1250, 640)
+texture = ExtResource("1_light")
+texture_scale = 0.15
+energy = 1.0
+
+[node name="M7" type="PointLight2D" parent="."]
+position = Vector2(1250, 730)
+texture = ExtResource("1_light")
+texture_scale = 0.15
+energy = 1.0
+
+[node name="L0" type="PointLight2D" parent="."]
+position = Vector2(60, 90)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L1" type="PointLight2D" parent="."]
+position = Vector2(300, 90)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L2" type="PointLight2D" parent="."]
+position = Vector2(540, 90)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L3" type="PointLight2D" parent="."]
+position = Vector2(780, 90)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L4" type="PointLight2D" parent="."]
+position = Vector2(1020, 90)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L5" type="PointLight2D" parent="."]
+position = Vector2(60, 310)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L6" type="PointLight2D" parent="."]
+position = Vector2(300, 310)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L7" type="PointLight2D" parent="."]
+position = Vector2(540, 310)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L8" type="PointLight2D" parent="."]
+position = Vector2(780, 310)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L9" type="PointLight2D" parent="."]
+position = Vector2(1020, 310)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L10" type="PointLight2D" parent="."]
+position = Vector2(60, 530)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L11" type="PointLight2D" parent="."]
+position = Vector2(300, 530)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L12" type="PointLight2D" parent="."]
+position = Vector2(540, 530)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L13" type="PointLight2D" parent="."]
+position = Vector2(780, 530)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0
+
+[node name="L14" type="PointLight2D" parent="."]
+position = Vector2(1020, 530)
+color = Color(1, 0.8, 0.5, 1)
+texture = ExtResource("1_light")
+texture_scale = 0.6
+energy = 1.0

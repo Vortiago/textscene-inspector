@@ -170,18 +170,19 @@ describe('the parser a slice registers', () => {
   });
 
   it('is the shared module the registration names when the slice has no parser.ts', () => {
-    const dir = sliceDir('3d/particles/collisions/gpuparticlescollisionsdf3d');
-    expect(findParserFile(dir)).toBe(sliceDir('3d/particles/volume/parseSdfVolume.ts'));
+    const family = mkdtempSync(join(tmpdir(), 'family-'));
+    mkdirSync(join(family, 'slice'));
+    writeFileSync(join(family, 'parseFamily.ts'), 'export const parseFamily = () => ({});\n');
+    writeFileSync(
+      join(family, 'slice/index.ts'),
+      "import { parseFamily } from '../parseFamily';\nexport const registration = { parser: parseFamily };\n"
+    );
+    expect(findParserFile(join(family, 'slice'))).toBe(join(family, 'parseFamily.ts'));
+    rmSync(family, { recursive: true });
   });
 
   it('is none when the slice registers the parser of a base type', () => {
     expect(findParserFile(sliceDir('3d/visibleonscreenenabler3d'))).toBeNull();
-  });
-
-  it('counts a slice that registers a shared parser as swept', () => {
-    expect(findSliceDirs(nodesRoot)).toContain(
-      sliceDir('3d/particles/collisions/gpuparticlescollisionbox3d')
-    );
   });
 });
 
@@ -199,5 +200,9 @@ describe('scrapeParserReads of a replaying parser', () => {
     expect(scrape("const K = indexedKeyRegex('^option_(#)/(name|values)$', 'is_valid_int');")).toContain(
       'option_#/*'
     );
+  });
+
+  it('reads a key prefix a parser tests with startsWith as its `/*` key', () => {
+    expect(scrape("const PARAMS = 'params/';\nif (key.startsWith(PARAMS)) take(key);")).toContain('params/*');
   });
 });

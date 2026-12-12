@@ -9,6 +9,7 @@ import type * as THREE from 'three';
 import { createContext, useContext, useLayoutEffect, useMemo } from 'react';
 import { fadeAlpha, forcesAlphaPass } from '../../godot/rendering/fadeAlpha';
 import type { FadePass, FadeVariants } from './fadeVariants';
+import { setInstanceFade } from './instanceFade';
 
 /** A surface whose draw state a geometry instance's fade sets. */
 export interface FadedSurface {
@@ -27,7 +28,7 @@ export const FadedSurfacesContext = createContext<FadedSurfaces | null>(null);
 FadedSurfacesContext.displayName = 'FadedSurfacesContext';
 
 /** What a material attaches to: a mesh, whose `material` holds one per draw group when it has several. */
-interface MaterialHost {
+export interface MaterialHost {
   material: THREE.Material | THREE.Material[];
 }
 
@@ -37,7 +38,7 @@ export type MaterialAttach = (host: MaterialHost, material: THREE.Material) => (
 const ATTACH_PATTERN = /^material(?:-(\d+))?$/;
 
 /** The draw group an R3F `attach` key names: null for the mesh's one material. */
-function drawGroupOf(attach: string | undefined): number | null {
+export function drawGroupOf(attach: string | undefined): number | null {
   const match = ATTACH_PATTERN.exec(attach ?? 'material');
   if (!match) throw new Error(`expected a material attach key such as material-1, got ${attach}`);
   return match[1] === undefined ? null : Number(match[1]);
@@ -73,10 +74,13 @@ class SwappedMaterials implements FadedSurface {
   private readonly variants: Partial<FadeVariants<THREE.Material>> = {};
   private unfadedOpacity: FadedOpacity | null = null;
   private fade = 1;
+  /** Written when the first variant attaches, cleared when the last detaches. */
+  private replaced: THREE.Material | undefined;
 
   constructor(private readonly drawGroup: number | null) {}
 
   attach(pass: FadePass, host: MaterialHost, material: THREE.Material): () => void {
+    if (!this.variants.unfaded && !this.variants.alphaPass) this.replaced = materialAt(host, this.drawGroup);
     this.host = host;
     this.variants[pass] = material;
     if (pass === 'unfaded') this.unfadedOpacity = new FadedOpacity(material);
@@ -87,7 +91,14 @@ class SwappedMaterials implements FadedSurface {
       // The next holder of the material reads its owner's opacity.
       if (pass === 'unfaded') this.releaseUnfaded();
       this.place();
+      if (!this.variants.unfaded && !this.variants.alphaPass) this.restoreReplaced(host);
     };
+  }
+
+  /** Puts back what the host drew before either variant, as a GLB surface the scene keeps needs. */
+  private restoreReplaced(host: MaterialHost): void {
+    if (this.replaced) placeMaterial(host, this.drawGroup, this.replaced);
+    this.replaced = undefined;
   }
 
   applyFade(fade: number): void {
@@ -109,17 +120,29 @@ class SwappedMaterials implements FadedSurface {
     const { host, variants, unfadedOpacity } = this;
     const { unfaded, alphaPass } = variants;
     if (!host || !unfaded || !unfadedOpacity) return;
+    setInstanceFade(host, this.fade);
     const alpha = fadeAlpha(this.fade);
     const drawn = forcesAlphaPass(this.fade) && alphaPass ? alphaPass : unfaded;
     if (drawn === alphaPass) alphaPass.opacity = unfadedOpacity.ownerValue * alpha;
     else unfadedOpacity.scaleBy(alpha);
-    if (this.drawGroup === null) {
-      host.material = drawn;
-      return;
-    }
-    if (!Array.isArray(host.material)) host.material = [];
-    host.material[this.drawGroup] = drawn;
+    placeMaterial(host, this.drawGroup, drawn);
   }
+}
+
+/** The material `host` draws `drawGroup` with now, if any. */
+export function materialAt(host: MaterialHost, drawGroup: number | null): THREE.Material | undefined {
+  if (drawGroup === null) return Array.isArray(host.material) ? undefined : host.material;
+  return Array.isArray(host.material) ? host.material[drawGroup] : undefined;
+}
+
+/** Puts `material` on `host` at `drawGroup`, or as its one material for null. */
+export function placeMaterial(host: MaterialHost, drawGroup: number | null, material: THREE.Material): void {
+  if (drawGroup === null) {
+    host.material = material;
+    return;
+  }
+  if (!Array.isArray(host.material)) host.material = [];
+  host.material[drawGroup] = material;
 }
 
 /**

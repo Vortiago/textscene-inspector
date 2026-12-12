@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+; The variables: a canvas_item shader's instance uniform values and defaults. Three sprites share one material
+; in one batch: two with values of their own and one with none. A child sprite draws its parent's material
+; through use_parent_material with values of its own, and a Polygon2D reads its value from the push constants,
+; not a record. The tests for each: the shader package's e2e scenes canvas-instance-uniforms (values),
+; canvas-instance-uniform-defaults and -edges (defaults and each type) and canvas-instance-uniforms-mesh (the
+; push constant); canvasRect.test.ts (each batched record holds its own slots); CanvasShaderSlot.test.tsx (the
+; item's values reach its record); CanvasItem2D.material.test.tsx (the use_parent_material walk). No other
+; golden draws an `instance uniform` on a canvas item, so no other golden can regress in them.
+
+[ext_resource type="Texture2D" path="res://textures/sprite2d-marker.png" id="1_marker"]
+
+[sub_resource type="Shader" id="Shader_tint"]
+code = "shader_type canvas_item;
+
+instance uniform vec4 tint : source_color = vec4(0.2, 0.4, 0.6, 1.0);
+instance uniform float strength = 0.5;
+instance uniform int steps : instance_index(9) = 2;
+instance uniform bool inverted;
+instance uniform vec2 shift;
+
+void vertex() {
+	VERTEX += shift;
+}
+
+void fragment() {
+	vec3 shade = tint.rgb * strength + vec3(float(steps) * 0.1, 0.1, 0.0);
+	COLOR = vec4(inverted ? vec3(1.0) - shade : shade, texture(TEXTURE, UV).a * tint.a);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_tint"]
+shader = SubResource("Shader_tint")
+
+[node name="Root" type="Node2D"]
+
+[node name="Warm" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_tint")
+position = Vector2(120, 110)
+texture = ExtResource("1_marker")
+instance_shader_parameters/tint = Color(1, 0.5, 0, 1)
+instance_shader_parameters/strength = 0.25
+instance_shader_parameters/steps = 5
+instance_shader_parameters/shift = Vector2(0, 12)
+
+[node name="Default" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_tint")
+position = Vector2(240, 110)
+texture = ExtResource("1_marker")
+
+[node name="Inverted" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_tint")
+position = Vector2(360, 110)
+texture = ExtResource("1_marker")
+instance_shader_parameters/tint = Color(0, 0.5, 1, 0.75)
+instance_shader_parameters/strength = 1.0
+instance_shader_parameters/inverted = true
+instance_shader_parameters/steps = -1
+
+[node name="Child" type="Sprite2D" parent="Inverted"]
+use_parent_material = true
+position = Vector2(0, 120)
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("1_marker")
+instance_shader_parameters/tint = Color(0.9, 0.2, 0.3, 1)
+
+[node name="Shape" type="Polygon2D" parent="."]
+material = SubResource("ShaderMaterial_tint")
+position = Vector2(120, 260)
+polygon = PackedVector2Array(-50, -40, 50, -40, 60, 40, -60, 40)
+instance_shader_parameters/tint = Color(0.3, 0.9, 0.2, 1)
+instance_shader_parameters/strength = 2.0
+instance_shader_parameters/steps = 0

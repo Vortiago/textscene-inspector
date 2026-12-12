@@ -1,0 +1,253 @@
+import { EventDispatcher } from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { add, Break, Fn, If, Loop, float, int, uint, uintBitsToFloat, vec4 } from 'three/tsl';
+import { generatedProgram } from '../generatedShader.testkit.js';
+import { bindBlocks, BlockWords, UniformBlockNode } from './uniformBlock.js';
+
+const INVALID_INDEX = 0xffffffff;
+
+/** A material as the block sees it: something that sends `dispose`. */
+const materialOf = () => new EventDispatcher<{ dispose: object }>();
+
+/** A WebGL 2 context of 24 binding points that records the uniform block calls and the words uploaded. */
+function contextOf(dropped: readonly string[] = []) {
+  const uploads: number[][] = [];
+  return {
+    uploads,
+    canvas: new EventTarget(),
+    UNIFORM_BUFFER: 0x8a11,
+    DYNAMIC_DRAW: 0x88e8,
+    MAX_UNIFORM_BUFFER_BINDINGS: 0x8a2f,
+    INVALID_INDEX,
+    getParameter: () => 24,
+    createBuffer: vi.fn(() => ({})),
+    deleteBuffer: vi.fn(),
+    bindBuffer: vi.fn(),
+    bufferData: vi.fn(),
+    bufferSubData: vi.fn((_target: number, _at: number, data: Uint32Array, from: number, length: number) =>
+      uploads.push([...data.subarray(from, from + length)])
+    ),
+    bindBufferBase: vi.fn(),
+    getUniformBlockIndex: vi.fn((_program: object, name: string) =>
+      dropped.includes(name) ? INVALID_INDEX : name.length
+    ),
+    uniformBlockBinding: vi.fn(),
+  };
+}
+
+type Context = ReturnType<typeof contextOf>;
+
+/** A renderer that draws `material` with `program` on `gl`. */
+function rendererOf(gl: Context, material: object, program: WebGLProgram) {
+  const properties = new Map([[material, { currentProgram: { program } }]]);
+  const has = (key: object) => properties.has(key);
+  return { getContext: () => gl, properties: { has, get: properties.get.bind(properties) }, renders: 0 };
+}
+
+/** Draws `node` once, as the nodes handler binds it before a draw of `material`. */
+function draw(node: UniformBlockNode, renderer: ReturnType<typeof rendererOf>, material: object) {
+  bindBlocks(renderer as never, { material, renderId: ++renderer.renders } as never, [node]);
+}
+
+/** A node of `slots` whose blocks in `program` are `names`, bound to `words`. */
+function nodeIn(program: WebGLProgram, names: readonly string[], words: BlockWords | null, slots = 1) {
+  const node = new UniformBlockNode(slots);
+  node.namesIn.set(program, names);
+  node.wordsOf = () => words;
+  return node;
+}
+
+describe('UniformBlockNode', () => {
+  it('uploads its words once for every draw of one version, and again after a write', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const words = new BlockWords(1);
+    const node = nodeIn(program, ['NodeBuffer_object_0'], words);
+    const renderer = rendererOf(gl, material, program);
+
+    draw(node, renderer, material);
+    draw(node, renderer, material);
+    words.setWord(1, 2);
+    words.version += 1;
+    draw(node, renderer, material);
+
+    expect(gl.uploads).toEqual([
+      [0, 0, 0, 0],
+      [0, 2, 0, 0],
+    ]);
+  });
+
+  it('allocates its buffer once, and uploads only the words a write filled', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const words = new BlockWords(2);
+    const node = nodeIn(program, ['NodeBuffer_object_0'], words, 2);
+    const renderer = rendererOf(gl, material, program);
+
+    words.write(new Uint32Array([1, 2, 3, 4, 5]));
+    draw(node, renderer, material);
+    words.write(new Uint32Array([6]));
+    draw(node, renderer, material);
+
+    expect([gl.uploads, gl.bufferData.mock.calls]).toEqual([
+      [[1, 2, 3, 4, 5], [6]],
+      [[gl.UNIFORM_BUFFER, 32, gl.DYNAMIC_DRAW]],
+    ]);
+  });
+
+  it("binds each of a program's blocks at its own point, from the top point down, once a program", () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0', 'NodeBuffer_object_12'], new BlockWords(1));
+    const renderer = rendererOf(gl, material, program);
+
+    draw(node, renderer, material);
+    draw(node, renderer, material);
+
+    expect(gl.uniformBlockBinding.mock.calls).toEqual([
+      [program, 19, 23],
+      [program, 20, 22],
+    ]);
+  });
+
+  it('binds a buffer to a point only when the point holds another', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const [first, second] = [new BlockWords(1), new BlockWords(1)];
+    let words = first;
+    const node = nodeIn(program, ['NodeBuffer_object_0'], null);
+    node.wordsOf = () => words;
+    const renderer = rendererOf(gl, material, program);
+
+    draw(node, renderer, material);
+    draw(node, renderer, material);
+    words = second;
+    draw(node, renderer, material);
+
+    expect(gl.bindBufferBase).toHaveBeenCalledTimes(2);
+  });
+
+  it('makes, uploads and binds its buffer again after the context is restored', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
+    const renderer = rendererOf(gl, material, program);
+
+    draw(node, renderer, material);
+    gl.canvas.dispatchEvent(new Event('webglcontextrestored'));
+    draw(node, renderer, material);
+
+    expect([gl.createBuffer, gl.bindBufferBase].map((call) => call.mock.calls.length)).toEqual([2, 2]);
+  });
+
+  it('deletes its buffer when the last material that binds it is disposed', () => {
+    const gl = contextOf();
+    const program = {} as WebGLProgram;
+    const [first, second] = [materialOf(), materialOf()];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
+
+    const [drawsFirst, drawsSecond] = [rendererOf(gl, first, program), rendererOf(gl, second, program)];
+    draw(node, drawsFirst, first);
+    drawsSecond.renders = drawsFirst.renders;
+    draw(node, drawsSecond, second);
+    first.dispatchEvent({ type: 'dispose' });
+    const whileBound = gl.deleteBuffer.mock.calls.length;
+    second.dispatchEvent({ type: 'dispose' });
+
+    expect([whileBound, gl.deleteBuffer.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it('binds again for the same draw number of another renderer', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const [first, second] = [new BlockWords(1), new BlockWords(1)];
+    let words = first;
+    const node = nodeIn(program, ['NodeBuffer_object_0'], null);
+    node.wordsOf = () => words;
+
+    draw(node, rendererOf(gl, material, program), material);
+    words = second;
+    draw(node, rendererOf(gl, material, program), material);
+
+    expect(gl.bindBufferBase).toHaveBeenCalledTimes(2);
+  });
+
+  it('binds nothing before the handler names its blocks in the program', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn({} as WebGLProgram, ['NodeBuffer_object_0'], new BlockWords(1));
+
+    draw(node, rendererOf(gl, material, program), material);
+
+    expect([gl.bufferData, gl.bindBufferBase].map((call) => call.mock.calls.length)).toEqual([0, 0]);
+  });
+
+  it('binds no point to a block the driver dropped', () => {
+    const gl = contextOf(['NodeBuffer_object_0']);
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
+
+    draw(node, rendererOf(gl, material, program), material);
+
+    expect(gl.uniformBlockBinding).not.toHaveBeenCalled();
+  });
+
+  it('refuses words of another size than its block', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(2));
+
+    expect(() => draw(node, rendererOf(gl, material, program), material)).toThrow(
+      'expected 1 slots for the block, got 2'
+    );
+  });
+});
+
+describe('BlockWords', () => {
+  it('writes words from the first slot, fills only them, and moves its version', () => {
+    const words = new BlockWords(2);
+    words.write(new Uint32Array([1, 2]));
+    expect([[...words.words.subarray(0, words.filledWords)], words.version]).toEqual([[1, 2], 1]);
+  });
+
+  it('answers whether a word changed', () => {
+    const words = new BlockWords(1);
+    expect([words.setWord(0, 7), words.setWord(0, 7)]).toEqual([true, false]);
+  });
+});
+
+describe('UniformBlockNode update', () => {
+  it('runs its draw hook and binds nothing, so the nodes after it can still write', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
+    const hook = vi.fn();
+    node.beforeDraw = hook;
+
+    node.update({ renderer: rendererOf(gl, material, program), material, renderId: 1 } as never);
+
+    expect([hook.mock.calls.length, gl.bufferData.mock.calls.length]).toEqual([1, 0]);
+  });
+});
+
+describe('UniformBlockNode slot', () => {
+  it('loads a slot of a loop-changed index inside the loop, so each pass reads its own slot', () => {
+    const block = new UniformBlockNode(4);
+    const fragmentNode = Fn(() => {
+      const index = uint(0).toVar();
+      const total = float(0).toVar();
+      Loop(() => {
+        If(index.greaterThanEqual(uint(3)), () => Break());
+        const slot = block.slot(int(index)) as unknown as Record<'x' | 'y', never>;
+        total.addAssign(add(uintBitsToFloat(slot.x) as never, uintBitsToFloat(slot.y) as never) as never);
+        index.addAssign(uint(1));
+      });
+      return vec4(total);
+    })();
+
+    const { fragment } = generatedProgram({ fragmentNode });
+
+    const main = fragment.slice(fragment.indexOf('void main'));
+    expect(main.indexOf('nodeUniform0[')).toBeGreaterThan(main.indexOf('while'));
+  });
+});

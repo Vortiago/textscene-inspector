@@ -5,7 +5,7 @@ import { r3fStateProbe } from './testing/R3FStateProbe';
 import { reportsMaxTextureSize } from './testing/reportsMaxTextureSize';
 import * as areaAtlas from './areaLight/areaLightAtlas';
 import { useSceneShadowFit } from './SceneShadowFitter';
-import { ViewportShadowAtlas } from './positionalShadow/viewportShadowAtlas';
+import { ViewportShadowAtlas } from '../shaders/shadows/positional/viewportShadowAtlas';
 import { ROOT_POSITIONAL_SHADOW_ATLAS, VIEWPORT_POSITIONAL_SHADOW_ATLAS } from '../godot/scene/viewport';
 import type { PositionalShadowAtlasSettings } from '../godot/rendering/lights/positionalShadowAtlas';
 import { rootViewportDescription } from './viewportRender/viewportDescription';

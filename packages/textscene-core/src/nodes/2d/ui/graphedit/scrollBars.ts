@@ -19,16 +19,12 @@ import {
 import type { GraphScrollBounds } from './minimap';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { mirrorRectRtl } from '../../../../r3f/controls/native/controlRectSolver';
+import { GRAPH_EDIT_SCROLL_BAR_MIN, GRAPH_EDIT_SCROLL_BAR_MAX } from '../../../../godot/scene/graphEdit';
 
 interface GraphEditScrollBars {
   horizontal: ScrollBarPlacement;
   vertical: ScrollBarPlacement;
 }
-
-/** The constructor's `set_min(-10000)` on both bars (`graph_edit.cpp:3218,3221`). */
-const CONSTRUCTOR_SCROLL_MIN = -10000;
-/** The constructor's `set_max(10000)` on both bars (`graph_edit.cpp:3219,3222`). */
-const CONSTRUCTOR_SCROLL_MAX = 10000;
 
 interface UpdatedScrollBarsInput {
   /** A child of a GraphElement class, hidden or not (`:296`, `:626-668`). */
@@ -66,7 +62,7 @@ export function graphEditConstructorScrollBars(
 ): GraphEditScrollBars {
   const hMin = scrollBarMinimumSize(false, boxes.horizontal);
   const vMin = scrollBarMinimumSize(true, boxes.vertical);
-  const range = { min: CONSTRUCTOR_SCROLL_MIN, max: CONSTRUCTOR_SCROLL_MAX, page: 0 };
+  const range = { min: GRAPH_EDIT_SCROLL_BAR_MIN, max: GRAPH_EDIT_SCROLL_BAR_MAX, page: 0 };
   const middle = ratioOf(0, range.min, range.max);
   return {
     horizontal: scrollBarRangePlacement(

@@ -39,9 +39,19 @@ export class CasterPose {
       this.take(instanced.count);
       this.take(instanced.instanceMatrix.version);
     }
+    const instances = mesh.geometry as Partial<THREE.InstancedBufferGeometry>;
+    if (instances.isInstancedBufferGeometry) this.takeInstances(instances as THREE.InstancedBufferGeometry);
     const bones = (mesh as THREE.SkinnedMesh).skeleton?.boneMatrices;
     if (bones) this.takeAll(bones);
     if (mesh.morphTargetInfluences) this.takeAll(mesh.morphTargetInfluences);
+  }
+
+  private takeInstances(geometry: THREE.InstancedBufferGeometry): void {
+    this.take(geometry.instanceCount);
+    for (const attribute of Object.values(geometry.attributes)) {
+      if ((attribute as THREE.InstancedBufferAttribute).isInstancedBufferAttribute)
+        this.take((attribute as THREE.InstancedBufferAttribute).version);
+    }
   }
 
   /**

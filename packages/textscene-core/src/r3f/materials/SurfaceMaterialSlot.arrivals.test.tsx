@@ -1,23 +1,14 @@
-/**
- * One material, three arrivals: written in the scene, a whole `.tres`, and a
- * `[sub_resource]` inside one. The slot draws each the same way, resolves each texture in
- * the material's own file, and uploads each map in bands into the program it linked first.
- */
-import { act } from 'react';
+import type { ReactNode } from 'react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import * as THREE from 'three';
-import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { parseTresFile } from '../../parser/parsedResource';
 import type { TscnInternalResource } from '../../parser/types';
 import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
-import { SceneResourcesProvider } from '../SceneResourcesContext';
-import { fakeTiledUploads } from '../tiledUpload/fakeTiledUploads.testkit';
 import type { ScopedReference } from '../../resources/reading';
 import { inlineSource } from './surfaceMaterial.testkit';
 import { fileMaterial } from './materialReference';
-import { pendingMapStandIn } from './pendingMapStandIn';
-import { SurfaceMaterialSlot } from './SurfaceMaterialSlot';
+import { useSurfaceShader } from './useSurfaceShader';
 
 const TRES_PATH = 'res://painted.tres';
 
@@ -72,73 +63,42 @@ const ARRIVALS: Record<string, ScopedReference> = {
   '.tres::sub': fileMaterial(`${TRES_PATH}::Inner`),
 };
 
-async function renderSlot(source: ScopedReference) {
+/** The generated shader source of `source`, once its material has loaded. */
+async function loadedBaseMaterial(source: ScopedReference) {
   const fake = createFakeResourceLoader();
   fake.resources.seed(TRES_PATH, parseTresFile(TRES));
-  const uploads = fakeTiledUploads();
-  const renderer = await ReactThreeTestRenderer.create(
-    <ResourceLoaderProvider loader={fake.loader}>
-      <SceneResourcesProvider internalResources={SCENE} externalResources={[]}>
-        <uploads.wrapper>
-          <mesh>
-            <boxGeometry />
-            <SurfaceMaterialSlot source={source} />
-          </mesh>
-        </uploads.wrapper>
-      </SceneResourcesProvider>
-    </ResourceLoaderProvider>
-  );
-  const material = () =>
-    (renderer.scene.findByType('Mesh').instance as THREE.Mesh).material as THREE.MeshStandardMaterial;
-  return { material, uploads: uploads.pending };
+  const { result } = renderHook(() => useSurfaceShader(source), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <ResourceLoaderProvider loader={fake.loader}>{children}</ResourceLoaderProvider>
+    ),
+  });
+  await waitFor(() => expect(result.current).not.toBeNull());
+  const shaded = result.current;
+  if (!shaded || !('baseMaterial' in shaded)) throw new Error('expected a generated shader source');
+  return shaded.baseMaterial;
 }
 
-async function finishUploads(uploads: { finish(uploaded: boolean): void }[]) {
-  await act(async () => {
-    uploads.forEach((upload) => upload.finish(true));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
+/** The width of the gradient the material's albedo map names, in the file that holds the material. */
+async function albedoRampWidth(source: ScopedReference): Promise<string | undefined> {
+  const albedo = (await loadedBaseMaterial(source)).resources.albedo_texture!;
+  return albedo.resources.internalResources.find((resource) => resource.id === 'Ramp')?.data.width;
 }
 
-describe('<SurfaceMaterialSlot> across arrivals', () => {
-  it.each(Object.entries(ARRIVALS))('draws the %s material with its own scalars', async (_name, source) => {
-    const { material } = await renderSlot(source);
-
-    expect(material().color.getHex()).toBe(0xff0000);
-    expect(material().roughness).toBeCloseTo(0.25, 5);
-  });
-
+describe('the shader a surface draws across arrivals', () => {
   it.each(Object.entries(ARRIVALS))(
-    "uploads the %s material's map in bands before drawing it",
+    'draws the %s material with its own properties',
     async (_name, source) => {
-      const { material, uploads } = await renderSlot(source);
-      expect(material().map).toBe(pendingMapStandIn('albedo_texture'));
-      expect(uploads).toHaveLength(1);
-
-      await finishUploads(uploads);
-      expect(material().map).not.toBe(pendingMapStandIn('albedo_texture'));
-      expect(material().map).toBeInstanceOf(THREE.Texture);
-    }
-  );
-
-  it.each(Object.entries(ARRIVALS))(
-    'keeps the %s material, and so its program, when the map lands',
-    async (_name, source) => {
-      const { material, uploads } = await renderSlot(source);
-      const linked = material();
-
-      await finishUploads(uploads);
-      expect(material()).toBe(linked);
+      expect((await loadedBaseMaterial(source)).properties).toMatchObject({
+        albedo_color: 'Color(1, 0, 0, 1)',
+        roughness: '0.25',
+      });
     }
   );
 
   it("resolves a .tres material's map in the .tres, not in the scene with the same id", async () => {
-    const fromFile = await renderSlot(ARRIVALS['.tres']!);
-    const fromScene = await renderSlot(ARRIVALS.inline!);
-    await finishUploads(fromFile.uploads);
-    await finishUploads(fromScene.uploads);
-
-    expect((fromFile.material().map?.image as { width: number }).width).toBe(16);
-    expect((fromScene.material().map?.image as { width: number }).width).toBe(4);
+    expect([await albedoRampWidth(ARRIVALS['.tres']!), await albedoRampWidth(ARRIVALS.inline!)]).toEqual([
+      '16',
+      '4',
+    ]);
   });
 });

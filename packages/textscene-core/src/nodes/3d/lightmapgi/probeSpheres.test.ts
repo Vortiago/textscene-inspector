@@ -10,7 +10,7 @@ const INDICES_PER_SPHERE = 224 * 3;
 function probe(at: number[], shColours: Record<number, number[]> = {}): CaptureProbes {
   const sh = new Float32Array(9 * 4);
   for (const [slot, rgb] of Object.entries(shColours)) sh.set(rgb, Number(slot) * 4);
-  return { points: Float32Array.from(at), tetrahedra: [], sh };
+  return { points: Float32Array.from(at), tetrahedra: [], bsp: new Int32Array(0), sh };
 }
 
 /** The vertex of stack `stack` and sector `sector` of the first sphere. */

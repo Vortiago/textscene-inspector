@@ -32,22 +32,11 @@ const quadFor = perObject<THREE.WebGLRenderer, THREE.Mesh>(() => {
   return quad;
 });
 
-// In the unit plane's coordinates, so `FULL_SCREEN_VERTEX` maps it to (-1, -1), (3, -1), (-1, 3).
-const triangleFor = perObject<THREE.WebGLRenderer, THREE.Mesh>(() => {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute(
-    'position',
-    new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 1.5, -0.5, 0, -0.5, 1.5, 0]), 3)
-  );
-  const triangle = new THREE.Mesh(geometry);
-  triangle.frustumCulled = false;
-  return triangle;
-});
-
 /**
  * A pass that overwrites its target with `fragmentShader`, reading `uniforms`.
  *
  * @canonical A full-screen pass
+ * @perFrame
  */
 export function fullScreenPass(
   name: string,
@@ -83,7 +72,7 @@ export function multipleTargetPass(pass: THREE.ShaderMaterial): THREE.ShaderMate
 }
 
 /** Sets each uniform `values` names on `pass`, and throws for a name the pass does not declare. */
-export function setUniforms(pass: THREE.ShaderMaterial, values: Record<string, unknown>): void {
+function setUniforms(pass: THREE.ShaderMaterial, values: Record<string, unknown>): void {
   for (const [name, value] of Object.entries(values)) {
     const uniform = pass.uniforms[name];
     if (!uniform) throw new Error(`expected a uniform of the pass, got ${name}`);
@@ -98,32 +87,19 @@ export function drawPass(
   values: Record<string, unknown>,
   target: THREE.WebGLRenderTarget
 ): void {
-  setUniforms(pass, values);
-  drawFullScreen(renderer, pass, target);
-  releaseTextures(pass);
-}
-
-/** Lets go of the textures `pass` reads, as a pass outlives the targets a draw set. */
-export function releaseTextures(pass: THREE.ShaderMaterial): void {
-  for (const uniform of Object.values(pass.uniforms)) {
-    if (uniform.value instanceof THREE.Texture) uniform.value = null;
+  try {
+    setUniforms(pass, values);
+    drawFullScreen(renderer, pass, target);
+  } finally {
+    releaseTextures(pass);
   }
 }
 
-/**
- * A pass whose `fragmentShader` writes every texel's depth through `gl_FragDepth`, which always
- * passes, so the target takes the pass's depth as it takes its colour.
- */
-export function fullScreenDepthPass(
-  name: string,
-  fragmentShader: string,
-  uniforms: Record<string, THREE.IUniform>
-): THREE.ShaderMaterial {
-  const pass = fullScreenPass(name, fragmentShader, uniforms);
-  pass.depthTest = true;
-  pass.depthFunc = THREE.AlwaysDepth;
-  pass.depthWrite = true;
-  return pass;
+/** Lets go of the textures `pass` reads, as a pass outlives the targets a draw set. */
+function releaseTextures(pass: THREE.ShaderMaterial): void {
+  for (const uniform of Object.values(pass.uniforms)) {
+    if (uniform.value instanceof THREE.Texture) uniform.value = null;
+  }
 }
 
 /**
@@ -131,6 +107,7 @@ export function fullScreenDepthPass(
  * the drawing buffer.
  *
  * @canonical A full-screen pass
+ * @perFrame
  */
 export function drawFullScreen(
   renderer: THREE.WebGLRenderer,
@@ -142,15 +119,7 @@ export function drawFullScreen(
   drawCovering(quadFor(renderer), renderer, pass, target, layer, mip);
 }
 
-/** `drawFullScreen` over one covering triangle, as `tonemap.glsl:15-25` draws. Null is the drawing buffer. */
-export function drawFullScreenTriangle(
-  renderer: THREE.WebGLRenderer,
-  pass: THREE.ShaderMaterial,
-  target: THREE.WebGLRenderTarget | null
-): void {
-  drawCovering(triangleFor(renderer), renderer, pass, target);
-}
-
+/** @perFrame */
 function drawCovering(
   mesh: THREE.Mesh,
   renderer: THREE.WebGLRenderer,

@@ -14,6 +14,8 @@ export interface DecodedEnvironment {
   readonly sky: ScopedReference | null;
   /** Null when it names no `glow_map`. */
   readonly glowMap: ScopedReference | null;
+  /** Null when it names no `adjustment_color_correction`. */
+  readonly colorCorrection: ScopedReference | null;
 }
 
 export const ENVIRONMENT: ResourceKind<DecodedEnvironment> = {
@@ -25,6 +27,7 @@ export const ENVIRONMENT: ResourceKind<DecodedEnvironment> = {
       properties: decoded,
       sky: optionalReference(follow, decoded.sky),
       glowMap: optionalReference(follow, decoded.glow_map),
+      colorCorrection: optionalReference(follow, decoded.adjustment_color_correction),
     };
   },
 };

@@ -34,8 +34,8 @@ Strict parsing format-checks these `CanvasGroup` properties, plus 12 inherited f
 <!-- lint:end -->
 
 The lenient parser keeps the default 10 for a negative `fit_margin` or `clear_margin`, which each
-setter refuses. `clear_margin` and `use_mipmaps` change no pixel: only a group shader that reads
-the buffer's mipmaps would show them.
+setter refuses. `clear_margin` changes no pixel, and `use_mipmaps` changes only a group shader that
+reads a lower level of the buffer.
 
 ## Modulate
 
@@ -57,6 +57,14 @@ A child whose `z_final` differs from the group's draws on its own, outside the b
 A CanvasItemMaterial on the group replaces the group shader. The rect draws white times the group
 colour with the material's blend mode, and the children stay in the buffer, unseen.
 
+## Shader
+
+<!-- compare: image=unit-canvas-group-shader status=done fixture=unit-canvas-group-shader.tscn -->
+
+A ShaderMaterial on the group replaces the group shader. Its `hint_screen_texture` uniform reads
+the group buffer, so the shader sees the children over transparent black and draws over the whole
+fitted rect. The read takes the uniform's filter and repeat hints, as the `canvas-group-shader-hints` golden shows.
+
 ## Nested group
 
 <!-- compare: image=unit-canvas-group-nested status=done fixture=unit-canvas-group-nested.tscn -->
@@ -71,6 +79,23 @@ and the outer group composites both.
 A y-sorted CanvasGroup groups nothing, so its children draw as a Node2D's would. A group under a
 y-sorted parent composites as usual.
 
-## Known limitations
+## Control children
 
-- **Shader missing** A ShaderMaterial on the group draws the default group shader in its place.
+<!-- compare: image=unit-canvas-group-control-children status=done fixture=unit-canvas-group-control-children.tscn -->
+
+Control children draw into the group's buffer as Node2D children do, and composite with the group's
+`self_modulate`.
+
+## Mipmaps
+
+<!-- compare: image=unit-canvas-group-mipmaps status=done fixture=unit-canvas-group-mipmaps.tscn -->
+
+With `use_mipmaps`, Godot blurs the levels of the group buffer over the group rect, the fitted rect
+grown by `clear_margin`, once the children are drawn. A group shader that reads a level sees that blur.
+
+## Screen read inside a group
+
+<!-- compare: image=unit-canvas-group-child-reader status=done fixture=unit-canvas-group-child-reader.tscn -->
+
+A child whose shader reads `hint_screen_texture` reads the canvas as drawn before the group. A
+reader after the group reads the group buffer, which is Godot's back buffer.

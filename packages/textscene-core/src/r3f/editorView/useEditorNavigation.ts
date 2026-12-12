@@ -92,6 +92,7 @@ export function useEditorNavigation(
       element.setPointerCapture?.(event.pointerId);
     }
 
+    /** @perFrame */
     function handlePointerMove(event: PointerEvent): void {
       if (isPreviewing()) return;
       if (isGesturePointer(event.pointerType)) {

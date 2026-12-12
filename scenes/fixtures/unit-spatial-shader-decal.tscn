@@ -1,0 +1,48 @@
+; The variables: a Decal with albedo and emission maps, a modulate, an energy and an albedo mix, on a
+; ShaderMaterial floor. decals.test.ts checks each word of the row, its order and its fade. No other
+; golden draws a decal on a translated surface.
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://textures/checkerboard.svg" id="2_map"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+size = Vector2(8, 8)
+
+[sub_resource type="Shader" id="Material_floor_shader"]
+code = "shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.214041, 0.214041, 0.214041);
+	ROUGHNESS = 0.6;
+	METALLIC = 0.0;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Material_floor"]
+shader = SubResource("Material_floor_shader")
+
+[node name="Scene" type="Node3D"]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 4, 6)
+fov = 70.0
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 5, 0)
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, 0, -0.5, -0.383022, 0.642788, -0.663414, 0.321394, 0.766044, 0.556670, 0, 4, 0)
+light_energy = 1.5
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_floor")
+surface_material_override/0 = SubResource("Material_floor")
+
+[node name="Decal" type="Decal" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0.5, 0)
+size = Vector3(4, 2, 4)
+texture_albedo = ExtResource("2_map")
+texture_emission = ExtResource("2_map")
+modulate = Color(0.2, 0.9, 0.5, 0.6)
+emission_energy = 4.0
+albedo_mix = 0.3

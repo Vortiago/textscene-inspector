@@ -24,10 +24,19 @@ export function markCanvasFrame(frame: THREE.Object3D): void {
   canvasFrames.add(frame);
 }
 
-/** The frame of the canvas `object` draws in, null on the root canvas, found up its ancestors. */
+/**
+ * The frame of the canvas `object` draws in, null on the root canvas, found up its ancestors.
+ * @perFrame
+ */
 export function canvasFrameOf(object: THREE.Object3D): THREE.Object3D | null {
   for (let ancestor = object.parent; ancestor; ancestor = ancestor.parent) {
     if (canvasFrames.has(ancestor)) return ancestor;
   }
   return null;
 }
+
+/** `userData` on the group of a canvas root that cancels its ancestors: its canvas transform starts there. */
+export const CANVAS_ROOT_USER_DATA = { canvasRoot: true };
+
+/** @perFrame */
+export const isCanvasRootGroup = (object: THREE.Object3D) => object.userData.canvasRoot === true;

@@ -5,23 +5,19 @@
 
 import {
   affineInverseTransform3D,
-  multiplyTransform3D,
+  sameTransform3D,
+  identityTransform3D,
   type Transform3D,
 } from '../../../godot/math/transform3d';
 import { GpuDrawOrder, GpuTransformAlign } from '../../../godot/scene/particles3d';
-import {
-  PARTICLE_FLOATS,
-  readTransformColumn,
-  readTransformRows,
-  writeTransformColumn,
-  writeTransformRows,
-} from '../particles3d/particleBuffer';
+import { readTransformColumn, writeTransformColumn, writeTransformRows } from '../particles3d/particleBuffer';
 import type { CameraAxes } from '../particles3d/useCameraAxes';
 import { storedReal as f } from '../../../godot/math/real.js';
-import { dot, normalize, scale, type Float3 } from './float3';
+import { dot, normalize, type Float3 } from './float3';
 import { alignColumns, type AlignView, type Columns } from './instanceAlign';
 import { rowsInDrawOrder } from './instanceOrder';
 import type { SettledGpuParticles, TrailLayout } from './settle';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 
 export interface InstanceCopy {
   /** `amount` of the emitter. */
@@ -29,7 +25,7 @@ export interface InstanceCopy {
   drawOrder: number;
   transformAlign: number;
   localCoords: boolean;
-  /** The node's global transform: the settle took a world-space particle back through it. */
+  /** The node's global transform; a world-space particle is drawn back through its inverse. */
   emissionTransform: Transform3D;
   /** Null until the camera is known: the order is then the index order, and no billboard turns. */
   view: CameraAxes | null;
@@ -49,50 +45,56 @@ function isBillboard(transformAlign: number): boolean {
   );
 }
 
-/**
- * The instance buffer for `settled`: the settled buffer itself when nothing orders, turns or skins
- * it. A trail orders whole particles and keeps each one's sections together.
- */
+/** `settled` itself when nothing orders, turns, skins or moves it; a trail orders whole particles. */
 export function copyInstances(settled: SettledGpuParticles, request: InstanceCopy): Float32Array {
   const { trail } = settled;
   const sections = trail?.sections ?? 1;
-  const frame = simulationFrame(request);
-  const view = request.view && frame.view(request.view);
+  const view = request.view && simulationView(request);
   // The sort key of a trail is its middle section (`particles_copy.glsl:83-86`).
   const keyRow = Math.trunc(sections / 2);
-  const depth = view && depthOf(settled.buffer, frame.nodeDirection(view.direction), sections, keyRow);
+  const depth = view && depthOf(settled.buffer, view.direction, sections, keyRow);
   const order = rowsInDrawOrder(
     request.drawOrder,
     { phase: settled.phase, indices: settled.indices, amount: request.amount },
     depth
   );
   const turns = turnsBasis(request.transformAlign, view);
-  if (!order && !turns && !trail) return settled.buffer;
+  const toNode = nodeRows(request);
+  if (!order && !turns && !trail && !toNode) return settled.buffer;
 
+  const bindPoses = request.bindPoses?.map(rowsOf);
   const copied = new Float32Array(settled.buffer.length);
   for (let slot = 0; slot < settled.indices.length; slot++) {
     const particle = order ? order[slot]! : slot;
     for (let section = 0; section < sections; section++) {
       const row = particle * sections + section;
-      const at = (slot * sections + section) * PARTICLE_FLOATS;
-      copied.set(settled.buffer.subarray(row * PARTICLE_FLOATS, (row + 1) * PARTICLE_FLOATS), at);
+      const at = (slot * sections + section) * PARTICLE_INSTANCE_FLOATS;
+      copied.set(
+        settled.buffer.subarray(row * PARTICLE_INSTANCE_FLOATS, (row + 1) * PARTICLE_INSTANCE_FLOATS),
+        at
+      );
+      // Godot hides a row after every turn and move (`particles_copy.glsl:213`): 0 * -inf would be NaN.
+      if (isHiddenRow(copied, at)) continue;
       const velocity = velocityAt(settled.velocity, row);
-      if (trail) shiftBack(copied, at, velocity, section, trail, frame);
-      if (turns) {
-        turnBasis(
-          copied,
-          at,
-          (columns) => alignColumns(request.transformAlign, columns, velocity, view),
-          frame
-        );
-      }
-      if (request.bindPoses) applyBindPose(copied, at, request.bindPoses[section]!);
+      if (trail) shiftBack(copied, at, velocity, section, trail);
+      if (turns)
+        turnBasis(copied, at, (columns) => alignColumns(request.transformAlign, columns, velocity, view));
+      if (bindPoses)
+        copied.set(productInFloat(copied.subarray(at, at + ROW_FLOATS), bindPoses[section]!), at);
+      if (toNode) copied.set(productInFloat(toNode, copied.subarray(at, at + ROW_FLOATS)), at);
     }
   }
   return copied;
 }
 
 const ORIGIN_COLUMN = 3;
+/** The three rows of a 3×4 transform. */
+const ROW_FLOATS = 12;
+
+/** A row the pose wrote at minus infinity, for a section that is neither active nor trailed. */
+function isHiddenRow(rows: Float32Array, at: number): boolean {
+  return rows[at + ORIGIN_COLUMN] === -Infinity;
+}
 
 /**
  * The half-step of a section: its origin goes back by `velocity * fract((k / S) * H) * (1 / fps)`,
@@ -103,23 +105,45 @@ function shiftBack(
   at: number,
   velocity: Float3,
   section: number,
-  { sections, depth, frameDelta }: TrailLayout,
-  frame: SimulationFrame
+  { sections, depth, frameDelta }: TrailLayout
 ): void {
   const spread = f(f(f(section / sections) * depth));
   const seconds = f(f(spread - Math.floor(spread)) * frameDelta);
-  const back = frame.toNode(scale(velocity, seconds));
-  const origin = readTransformColumn(copied, at, ORIGIN_COLUMN);
-  writeTransformColumn(copied, at, ORIGIN_COLUMN, [
-    f(origin[0] - back[0]),
-    f(origin[1] - back[1]),
-    f(origin[2] - back[2]),
-  ]);
+  for (let axis = 0; axis < 3; axis++) {
+    const origin = at + axis * 4 + ORIGIN_COLUMN;
+    copied[origin] = f(copied[origin]! - velocity[axis]! * seconds);
+  }
 }
 
-/** `txform * bind_pose` (`particles_copy.glsl:199-202`). */
-function applyBindPose(copied: Float32Array, at: number, bind: Transform3D): void {
-  writeTransformRows(copied, at, multiplyTransform3D(readTransformRows(copied, at), bind));
+const IDENTITY = identityTransform3D();
+
+// Godot's 2D copy (particles_copy.glsl:206-208); here a 3D emitter also draws under its node.
+/** Null for local coordinates, and for an identity, which changes nothing. */
+function nodeRows({ localCoords, emissionTransform }: InstanceCopy): Float32Array | null {
+  if (localCoords || sameTransform3D(emissionTransform, IDENTITY)) return null;
+  return rowsOf(affineInverseTransform3D(emissionTransform));
+}
+
+function rowsOf(transform: Transform3D): Float32Array {
+  const rows = new Float32Array(ROW_FLOATS);
+  writeTransformRows(rows, 0, transform);
+  return rows;
+}
+
+/** Written only by productInFloat, and read before its next call. */
+const PRODUCT = new Float32Array(ROW_FLOATS);
+
+/** `left * right` of two 3×4 rows as a GPU multiplies `mat4`s: a product, then one fused add a column. */
+function productInFloat(left: ArrayLike<number>, right: ArrayLike<number>): Float32Array {
+  const product = PRODUCT;
+  for (let row = 0; row < 3; row++) {
+    for (let column = 0; column < 4; column++) {
+      let sum = f(left[row * 4]! * right[column]!);
+      for (let k = 1; k < 3; k++) sum = f(left[row * 4 + k]! * right[k * 4 + column]! + sum);
+      product[row * 4 + column] = column === ORIGIN_COLUMN ? f(left[row * 4 + 3]! + sum) : sum;
+    }
+  }
+  return product;
 }
 
 /** Y_TO_VELOCITY reads the velocity alone; the other turns read the camera. */
@@ -128,11 +152,7 @@ function turnsBasis(transformAlign: number, view: AlignView | null): boolean {
   return isBillboard(transformAlign) && view !== null;
 }
 
-/**
- * The position of a particle's `keyRow`-th row along `direction`, which is in node space: the order
- * of the dots is the order in the simulation space, because the node's origin shifts every particle
- * by one amount.
- */
+/** The position of a particle's `keyRow`-th row along `direction`. */
 function depthOf(
   buffer: Float32Array,
   direction: Float3,
@@ -140,7 +160,7 @@ function depthOf(
   keyRow: number
 ): (particle: number) => number {
   return (particle) => {
-    const at = (particle * sections + keyRow) * PARTICLE_FLOATS;
+    const at = (particle * sections + keyRow) * PARTICLE_INSTANCE_FLOATS;
     return direction[0] * buffer[at + 3]! + direction[1] * buffer[at + 7]! + direction[2] * buffer[at + 11]!;
   };
 }
@@ -149,75 +169,26 @@ function velocityAt(velocity: Float32Array, row: number): Float3 {
   return [velocity[row * 3]!, velocity[row * 3 + 1]!, velocity[row * 3 + 2]!];
 }
 
-/** The space the particles simulate in, against node space. */
-interface SimulationFrame {
-  toSimulation(vector: Float3): Float3;
-  toNode(vector: Float3): Float3;
-  /** The camera axes in this space. */
-  view(camera: CameraAxes): AlignView;
-  /** A direction of this space as the node space holds it. */
-  nodeDirection(direction: Float3): Float3;
-}
-
-const NODE_FRAME: SimulationFrame = {
-  toSimulation: (vector) => vector,
-  toNode: (vector) => vector,
-  view: ({ axis, up }) => ({ direction: [axis.x, axis.y, axis.z], up: [up.x, up.y, up.z] }),
-  nodeDirection: (direction) => direction,
-};
-
-/**
- * Local-coordinate particles sit in node space. World-space ones sit in the node's frame turned by
- * its basis, and the sort direction of a local-coordinate emitter is the world one taken into the
- * node's frame (`particles_storage.cpp:1307-1309`).
- */
-function simulationFrame({ localCoords, emissionTransform }: InstanceCopy): SimulationFrame {
-  if (localCoords) {
-    return {
-      ...NODE_FRAME,
-      view: ({ axis, up }) => ({
-        direction: normalize(applied(transposed(basisRows(emissionTransform)), [axis.x, axis.y, axis.z])),
-        up: [up.x, up.y, up.z],
-      }),
-    };
-  }
-  const rows = basisRows(emissionTransform);
-  const inverseRows = basisRows(affineInverseTransform3D(emissionTransform));
-  const nodeToSimulation = transposed(rows);
+/** The camera where particles simulate: in the node for local coordinates (`particles_storage.cpp:1307`). */
+function simulationView({ view, localCoords, emissionTransform }: InstanceCopy): AlignView {
+  const { axis, up } = view!;
+  const direction: Float3 = [axis.x, axis.y, axis.z];
+  const { basis_x: x, basis_y: y, basis_z: z } = emissionTransform;
   return {
-    ...NODE_FRAME,
-    toSimulation: (vector) => applied(rows, vector),
-    toNode: (vector) => applied(inverseRows, vector),
-    nodeDirection: (direction) => applied(nodeToSimulation, direction),
+    direction: localCoords
+      ? normalize([
+          dot([x.x, y.x, z.x], direction),
+          dot([x.y, y.y, z.y], direction),
+          dot([x.z, y.z, z.z], direction),
+        ])
+      : direction,
+    up: [up.x, up.y, up.z],
   };
 }
 
-/** Turns the basis of the row at `at` in `copied`, which holds node-space rows, through `align` in the simulation space. */
-function turnBasis(
-  copied: Float32Array,
-  at: number,
-  align: (columns: Columns) => void,
-  frame: SimulationFrame
-): void {
-  const columns = [0, 1, 2].map((column) =>
-    frame.toSimulation(readTransformColumn(copied, at, column))
-  ) as Columns;
+/** Turns the basis of the row at `at` in `copied` through `align`. */
+function turnBasis(copied: Float32Array, at: number, align: (columns: Columns) => void): void {
+  const columns = [0, 1, 2].map((column) => readTransformColumn(copied, at, column)) as Columns;
   align(columns);
-  columns.forEach((column, index) => writeTransformColumn(copied, at, index, frame.toNode(column)));
-}
-
-function basisRows({ basis_x: x, basis_y: y, basis_z: z }: Transform3D): Float3[] {
-  return [
-    [x.x, x.y, x.z],
-    [y.x, y.y, y.z],
-    [z.x, z.y, z.z],
-  ];
-}
-
-function applied(rows: Float3[], vector: Float3): Float3 {
-  return [dot(rows[0]!, vector), dot(rows[1]!, vector), dot(rows[2]!, vector)];
-}
-
-function transposed(rows: Float3[]): Float3[] {
-  return [0, 1, 2].map((column) => [rows[0]![column]!, rows[1]![column]!, rows[2]![column]!] as Float3);
+  columns.forEach((column, index) => writeTransformColumn(copied, at, index, column));
 }

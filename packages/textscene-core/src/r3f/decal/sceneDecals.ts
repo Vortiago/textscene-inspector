@@ -5,7 +5,13 @@
  */
 
 import * as THREE from 'three';
-import { decalAtlasTexture, setDecalAtlasFilter, updateDecalAtlas } from '../../nodes/3d/decal/decalAtlas.js';
+import {
+  decalAtlasLinearView,
+  decalAtlasTexture,
+  setDecalAtlasFilter,
+  updateDecalAtlas,
+} from '../../nodes/3d/decal/decalAtlas.js';
+import type { ShownDecals } from '../../shaders/spatial/decals.js';
 import { areAtlasesUpdatedPerFrame } from '../textureAtlas/updateTextureAtlases.js';
 import {
   godotTextureFilterState,
@@ -45,6 +51,8 @@ export class SceneDecals {
   /** The visible decals in tree order, rewritten by each `show`. */
   private readonly ordered: DecalObject[] = [];
   private readonly stopObserving: (() => void)[];
+  /** The decals of the render under way, which a translated surface reads. Cleared as the render ends. */
+  shown: ShownDecals | undefined;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -75,6 +83,14 @@ export class SceneDecals {
     this.filter = filter;
   }
 
+  /**
+   * Whether the scene holds a decal, shown in this render or not.
+   * @perFrame
+   */
+  holdsDecals(): boolean {
+    return this.decals.current().length > 0;
+  }
+
   /** Points every program at this scene's decals for a render from `camera`. */
   private show(camera: THREE.Camera): void {
     this.chrome.place();
@@ -88,10 +104,14 @@ export class SceneDecals {
     const atlas = decalAtlasTexture();
     setDecalAtlasFilter(this.filter);
     shownDecals[SHOWN_LINEAR_MAGNIFICATION] = this.filter.magFilter === THREE.LinearFilter ? 1 : 0;
-    this.renderer.initTexture(atlas);
-    writeViewportAnisotropy(this.renderer, atlas);
+    const linearAtlas = decalAtlasLinearView();
+    for (const view of [atlas, linearAtlas]) {
+      this.renderer.initTexture(view);
+      writeViewportAnisotropy(this.renderer, view);
+    }
     showInSlot(this.renderer, decalAtlasSlot, atlas);
     this.sceneRows.show();
+    this.shown = { sources: this.ordered, atlas, linearAtlas };
   }
 
   private orderVisibleDecals(): void {
@@ -103,5 +123,6 @@ export class SceneDecals {
   /** Leaves later renders, of this scene or another, without decals. */
   private endRender(): void {
     shownDecals[SHOWN_COUNT] = 0;
+    this.shown = undefined;
   }
 }

@@ -7,7 +7,7 @@ import type { TscnNode } from '../../../../parser/types';
 import type { DirectionalLight3DProperties } from './types';
 import { LIGHT_INTENSITY_SCALE } from '../../../../r3f/lightConstants';
 import { instanceAs } from '../../testing/reactThreeTestInstance';
-import { readDirectionalShadowDeclaration } from '../../../../r3f/directionalShadow/declaration';
+import { readDirectionalShadowDeclaration } from '../../../../shaders/shadows/directional/declaration';
 import { skyLightEnergy, skyLightSize } from '../../../../r3f/sky/skyLight';
 
 function makeNode(overrides: Partial<DirectionalLight3DProperties> = {}): TscnNode {
@@ -15,6 +15,7 @@ function makeNode(overrides: Partial<DirectionalLight3DProperties> = {}): TscnNo
     name: 'Sun',
     editor_only: false,
     layers: 1,
+    light_cull_mask: 0xffffffff,
     light_color: 'Color(1, 0.95, 0.9, 1)',
     light_energy: 0.8,
     light_bake_mode: 2,

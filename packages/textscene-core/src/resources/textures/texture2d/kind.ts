@@ -16,15 +16,18 @@ import {
 import { decodeAnimatedTexture } from '../animatedtexture/decode';
 import { ANIMATED_TEXTURE_TYPE } from '../animatedtexture/types';
 import { decodeAtlasTexture } from '../atlastexture/decode';
-import { ATLAS_TEXTURE_TYPE } from '../atlastexture/types';
 import { decodeCanvasTexture } from '../canvastexture/decode';
 import { CANVAS_TEXTURE_TYPE } from '../canvastexture/types';
+import { CURVE } from '../../curves/curve/decode';
+import { curveTextureWidth, decodeCurveTexture } from '../curvetexture/decode';
+import { decodeGradientTexture1D } from '../gradienttexture1d/decode';
 import { decodeGradientTexture2D, GRADIENT } from '../gradienttexture2d/decode';
 import { IMAGE } from '../image/kind';
 import { readNoiseSources } from '../noiseSources';
 import { decodeNoiseTexture2D } from '../noisetexture2d/decode';
 import { VIEWPORT_TEXTURE_TYPE } from '../viewporttexture/types';
 import type { Texture2D } from './types';
+import { ATLAS_TEXTURE_TYPE } from '../../../godot/scene/atlasTexture.js';
 
 type LayerDecode = (held: HeldResource, follow: Follow) => Texture2D | null;
 
@@ -69,6 +72,25 @@ const LAYERS: Readonly<Record<string, LayerDecode>> = {
     const gradient = follow.read(GRADIENT, properties.gradient);
     if (gradient.status === 'unavailable') return null;
     return { form: 'gradient', texture: decodeGradientTexture2D(properties), gradient: gradient.value };
+  },
+  GradientTexture1D: ({ properties }, follow) => {
+    const gradient = follow.read(GRADIENT, properties.gradient);
+    if (gradient.status === 'unavailable') return null;
+    return { form: 'gradient1D', texture: decodeGradientTexture1D(properties), gradient: gradient.value };
+  },
+  // A curve that names a missing resource reads as none: the texture holds zero there.
+  CurveTexture: ({ properties }, follow) => ({
+    form: 'curve',
+    texture: decodeCurveTexture(properties),
+    curve: follow.read(CURVE, properties.curve).value,
+  }),
+  CurveXYZTexture: ({ properties }, follow) => {
+    const curveAt = (reference: string | undefined) => follow.read(CURVE, reference).value;
+    return {
+      form: 'curveXYZ',
+      width: curveTextureWidth(properties, 'CurveXYZTexture'),
+      curves: [curveAt(properties.curve_x), curveAt(properties.curve_y), curveAt(properties.curve_z)],
+    };
   },
   NoiseTexture2D: ({ properties }, follow) => {
     const texture = decodeNoiseTexture2D(properties);

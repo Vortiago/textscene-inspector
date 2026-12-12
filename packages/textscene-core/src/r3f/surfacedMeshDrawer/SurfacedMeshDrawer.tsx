@@ -15,7 +15,7 @@ import { drawnTag } from '../meshes/meshContent';
 import { node3dGroupSpread, type NodeTransform } from '../nodeTransform';
 import { drawHookProps } from '../shadowCasting';
 import { useInstanceDraw, type OwnInstanceDraw } from '../visibilityRange/geometryInstance';
-import { visualLayersUserData } from '../visualLayers';
+import { drawnUserData } from '../instanceUniforms/drawnUserData';
 import { InstancedParts } from './InstancedParts';
 import type { MeshInstances } from './meshInstances';
 
@@ -24,6 +24,8 @@ export interface MeshPart {
   geometry: THREE.BufferGeometry;
   /** The material of each draw group, before `material_override`. Undefined is Godot's default surface. */
   materials: readonly (ScopedReference | undefined)[];
+  /** Godot's index of each draw group's surface. Omitted, each group's own index. */
+  surfaceIndices?: readonly number[];
 }
 
 /** What a mesh at one place draws its triangles or its points as. */
@@ -82,7 +84,7 @@ function BodyParts({
   isUnplaced = false,
   children,
 }: { parts: readonly MeshPart[] } & AtOnePlace) {
-  const { shadow, layers } = useInstanceDraw();
+  const { shadow, layers, instanceUniforms } = useInstanceDraw();
   const ownRef = useRef<DrawnBody | null>(null);
   const bodyRef = body.ref ?? ownRef;
   const [first, ...later] = parts;
@@ -101,7 +103,7 @@ function BodyParts({
       // Not `visible = false` for SHADOWS_ONLY: `WebGLShadowMap.renderObject` would skip the
       // shadow pass and the children. The hooks skip each colour draw.
       {...drawHookProps(shadow)}
-      userData={visualLayersUserData(layers)}
+      userData={drawnUserData(layers, instanceUniforms)}
     >
       {first && !isUnplaced && <PartPasses part={first} drawRef={bodyRef} skeleton={skeleton} />}
       {!isUnplaced && later.map((part, index) => <LaterPart key={index} part={part} />)}
@@ -115,11 +117,11 @@ function BodyParts({
  * it shares the body's place, with passes of its own, as Godot draws the overlay over every surface.
  */
 function LaterPart({ part }: { part: MeshPart }) {
-  const { shadow, layers } = useInstanceDraw();
+  const { shadow, layers, instanceUniforms } = useInstanceDraw();
   const drawRef = useRef<DrawnBody | null>(null);
   const Drawn = drawnTag(geometryPrimitive(part.geometry));
   return (
-    <Drawn ref={drawRef} {...drawHookProps(shadow)} userData={visualLayersUserData(layers)}>
+    <Drawn ref={drawRef} {...drawHookProps(shadow)} userData={drawnUserData(layers, instanceUniforms)}>
       <PartPasses part={part} drawRef={drawRef} />
     </Drawn>
   );
@@ -141,6 +143,7 @@ function PartPasses({
       <InstancePasses
         meshRef={drawRef}
         sources={part.materials}
+        surfaceIndices={part.surfaceIndices}
         primitive={geometryPrimitive(part.geometry)}
         skeleton={skeleton}
       />

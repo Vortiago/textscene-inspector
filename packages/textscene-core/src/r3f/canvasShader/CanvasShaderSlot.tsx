@@ -1,0 +1,223 @@
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useThree } from '@react-three/fiber';
+import type * as THREE from 'three';
+import type { Rgba } from '../../godot/math/math';
+import { canvasItemSamplerFilter, canvasItemSamplerRepeat } from '../../godot/scene/canvasItem';
+import { TEXTURE_FILTER_WORDS } from '../../godot/rendering/materials/textureFilter';
+import type { ShaderText } from '../../resources/materials/shadermaterial/types';
+import type { CanvasTextureRepeat, CanvasTextureState } from '../../shaders/canvas/canvasTexture';
+import { useCanvasColorSpace } from '../canvasColorSpace';
+import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
+import { useCanvasModulate } from '../canvasModulate';
+import { useRecordWriter } from '../world2D/canvasFrameSequence';
+import { useTemplateDrawClaim, useTemplateLighting } from '../components/LitCanvasItemPixels';
+import { useShaderTextures } from '../shaderTextures/shaderTextures';
+import { useCanvasInstanceValues } from '../instanceUniforms/canvasInstanceValues';
+import { useNodeInstanceValues } from '../instanceUniforms/useNodeInstanceValues';
+import { NO_INSTANCE_VALUES } from '../../godot/scene/instanceShaderParameters';
+import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
+import { sameCommandLayout, type CanvasShaderCommand } from './canvasCommands';
+import type { CanvasShaderDraw } from './canvasShaderDraw';
+import { DEFAULT_SHADER } from './defaultShaders';
+import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
+import { topDownTexture } from '../../resources/textures/topDownTexture';
+import { useCanvasShaderMaps } from './useCanvasShaderMaps';
+import type { CanvasItemTexture } from '../canvasItemTexture';
+import { ScreenReader, useCanvasScreen, useScreenReader } from '../canvasBackBuffer/canvasScreen';
+import { useCanvasLighting2D } from '../lighting2d/lightPassContext';
+
+const LOAD_FAILURE =
+  '[material] The previewer could not load its canvas shader translator, and draws nothing. Reload to try again.';
+
+/** What an item draws through a canvas_item shader: its commands, and the texture they share. */
+export interface CanvasItemCommands {
+  /** In draw order. */
+  readonly commands: readonly CanvasShaderCommand[];
+  /** The texture the commands draw, or null for Godot's white default texture. */
+  readonly texture: THREE.Texture | null;
+  /** The item's CanvasTexture, whose maps the shader reads, or undefined for a plain texture. */
+  readonly canvasTexture?: CanvasItemTexture;
+  readonly sampler: CanvasItemTextureSampler;
+}
+
+interface CanvasShaderSlotProps extends CanvasItemCommands {
+  shader: ShaderText;
+  /** `Item::final_modulate`, in sRGB. */
+  finalModulate: Rgba;
+  /** The `renderOrder` of the first batch, which orders it inside the canvas item's group. */
+  firstOrder: number;
+  /** The buffer a group's rect or a clip mask reads as its screen texture, in place of the canvas's. */
+  screenTexture?: THREE.Texture;
+  /** Receives the draw, for a caller that sets its commands each frame. */
+  drawRef?: { current: CanvasShaderDraw | null };
+}
+
+// A refused shader draws Godot's default (`renderer_canvas_render_rd.cpp:2319-2323`), a loading one nothing.
+export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
+  const {
+    shader,
+    commands,
+    texture,
+    canvasTexture,
+    sampler,
+    finalModulate,
+    firstOrder,
+    screenTexture,
+    drawRef,
+  } = props;
+  const gl = useThree((state) => state.gl);
+  const invalidate = useThree((state) => state.invalidate);
+  const translator = useShaderTranslator(loadCanvasShaderDraw, shader.code, LOAD_FAILURE);
+  const module = translator?.module ?? null;
+  const sampling = translator?.sampling;
+  const usesLinearColors = useCanvasColorSpace().isLinear;
+  const canvasScreen = useCanvasScreen().backBuffer.target.texture;
+  const compiled = useMemo(
+    () =>
+      translator &&
+      translator.module.canvasShaderOf(shader, {
+        ...translator.options,
+        sampling: translator.sampling,
+        usesLinearColors,
+        globals: translator.globals,
+      }),
+    [translator, shader, usesLinearColors]
+  );
+  const shaded = compiled && 'item' in compiled ? compiled : null;
+  const item = shaded?.item ?? null;
+  useEffect(() => {
+    if (!item) return;
+    module!.warnOnTranslatorFault(shader, item);
+    return () => module!.disposeCanvasShader(item);
+  }, [module, shader, item]);
+  const refusal = compiled && 'refusal' in compiled ? compiled.refusal : null;
+  useShaderRefusalWarning(shader, refusal);
+  // A buffer the caller binds is no copy of the canvas, so its draw plans none.
+  const reader = useMemo(
+    () =>
+      item?.screenRead && !screenTexture
+        ? new ScreenReader(item.screenRead.asksLevels, item.bindScreenTexture, canvasScreen)
+        : null,
+    [item, screenTexture, canvasScreen]
+  );
+  useLayoutEffect(() => {
+    if (!reader) item?.bindScreenTexture(screenTexture ?? canvasScreen);
+    invalidate();
+  }, [item, reader, screenTexture, canvasScreen, invalidate]);
+
+  const canvasModulate = useCanvasModulate();
+  const textureState = useMemo(
+    () => canvasTextureState(sampler, usesLinearColors),
+    [sampler, usesLinearColors]
+  );
+  const maps = useCanvasShaderMaps(canvasTexture);
+  // A new frame of an animation keeps its draw: only a new layout builds new batches.
+  const layout = useCommandLayout(commands);
+  const { sdf } = useCanvasLighting2D();
+  const draw = useMemo(
+    () =>
+      item &&
+      sampling &&
+      module!.canvasShaderDraw(gl, item, { maps, textureState, sampling, material: shader, sdf }, layout),
+    [module, gl, item, maps, textureState, sampling, shader, sdf, layout]
+  );
+  useEffect(() => (draw ? draw.dispose : undefined), [draw]);
+  useLayoutEffect(() => {
+    if (!drawRef || !draw) return;
+    drawRef.current = draw;
+    return () => {
+      drawRef.current = null;
+    };
+  }, [drawRef, draw]);
+  // After the commit that detaches the fallback's meshes, so a receiver ends on the draw's.
+  useLayoutEffect(() => draw?.handOver(), [draw]);
+  useLayoutEffect(() => {
+    draw?.setFirstOrder(firstOrder);
+    invalidate();
+  }, [draw, firstOrder, invalidate]);
+  const drawnTexture = texture && topDownTexture(texture);
+  useLayoutEffect(() => {
+    draw?.setSource(drawnTexture, commands);
+    invalidate();
+  }, [draw, drawnTexture, commands, invalidate]);
+  useLayoutEffect(() => {
+    draw?.setColors({ finalModulate, canvasModulate });
+    invalidate();
+  }, [draw, finalModulate, canvasModulate, invalidate]);
+  const claimTemplateDraw = useTemplateDrawClaim();
+  useLayoutEffect(() => (draw ? claimTemplateDraw?.() : undefined), [draw, claimTemplateDraw]);
+  const lighting = useTemplateLighting();
+  useLayoutEffect(() => {
+    draw?.setLighting(lighting?.isLit ? lighting : null);
+    invalidate();
+  }, [draw, lighting, invalidate]);
+  const ownInstanceValues = useNodeInstanceValues(NO_INSTANCE_VALUES);
+  const instanceValues = useCanvasInstanceValues() ?? ownInstanceValues;
+  useLayoutEffect(() => {
+    if (!item) return;
+    const declarations = [...item.parameters.values()].map((parameter) => parameter.declaration);
+    const remove = module!
+      .nodeInstanceUniformsOf(instanceValues, gl.getContext() as WebGL2RenderingContext)
+      .addMaterial(declarations);
+    invalidate();
+    return remove;
+  }, [module, item, instanceValues, gl, invalidate]);
+  useLayoutEffect(() => {
+    draw?.setInstanceUniforms(instanceValues);
+    invalidate();
+  }, [draw, instanceValues, invalidate]);
+  useRecordWriter(draw?.writeRecords ?? null);
+  useLayoutEffect(() => {
+    if (!draw || !item?.usesSdf) return undefined;
+    invalidate();
+    return sdf.addReader(draw.object, module!.newCanvasSdf);
+  }, [module, sdf, item, draw, invalidate]);
+  useScreenReader(draw?.object ?? null, reader);
+
+  const samplers = shaded?.samplers ?? null;
+  const [textures, textureSlots] = useShaderTextures(
+    useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader.textures])
+  );
+  useLayoutEffect(() => {
+    if (!item) return;
+    module!.setMaterialParameters(item.parameters, shader.parameters, textures);
+    invalidate();
+  }, [module, item, shader.parameters, textures, invalidate]);
+
+  if (refusal && shader !== DEFAULT_SHADER) return <CanvasShaderSlot {...props} shader={DEFAULT_SHADER} />;
+  if (!draw) return null;
+  return (
+    <>
+      <primitive object={draw.object} />
+      {textureSlots}
+    </>
+  );
+}
+
+/** The first of the command lists given since the layout last changed. */
+function useCommandLayout(commands: readonly CanvasShaderCommand[]): readonly CanvasShaderCommand[] {
+  const [layout, setLayout] = useState(commands);
+  if (layout !== commands && !sameCommandLayout(layout, commands)) {
+    setLayout(commands);
+    return commands;
+  }
+  return layout;
+}
+
+/** The template's sampler state of the item's effective filter and repeat. */
+function canvasTextureState(
+  sampler: CanvasItemTextureSampler,
+  usesLinearColors: boolean
+): CanvasTextureState {
+  return {
+    filter: TEXTURE_FILTER_WORDS[canvasItemSamplerFilter(sampler.filter)],
+    repeat: REPEAT_WORDS[canvasItemSamplerRepeat(sampler.repeat)],
+    usesLinearColors,
+  };
+}
+
+const REPEAT_WORDS: Readonly<Record<'clamp' | 'repeat' | 'mirror', CanvasTextureRepeat>> = {
+  clamp: 'disabled',
+  repeat: 'enabled',
+  mirror: 'mirror',
+};

@@ -11,8 +11,13 @@ import { warn } from '@textscene/utils/logger';
 import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import type { Follow, HeldResource, ResourceKind, UnavailableReason } from '../reading';
 import { decodeAtlasSource, decodeTileGrid } from './decode';
+import { boolSlotValue } from '../../godot/variant/variantBool.js';
 import { decodeSceneCollectionSource } from './sceneCollection';
-import type { AtlasSourceModel, SceneCollectionSourceModel, TileSetModel } from './types';
+import type { AtlasSourceModel, SceneCollectionSourceModel, TileOcclusionLayer, TileSetModel } from './types';
+import { readVariant } from '../../godot/variant/strToVar.js';
+import { SECTION_READING } from '../../godot/variant/tagReader.js';
+import { VARIANT_TYPE } from '../../godot/variant/variantType.js';
+import { slotInt } from '../../godot/variant/intSlots.js';
 
 /** A TileSet source, by its class. */
 type TileSetSource =
@@ -44,9 +49,35 @@ export const TILE_SET: ResourceKind<TileSetModel> = {
   accepts: (type) => type === 'TileSet',
   decode: ({ properties }, follow) => ({
     ...decodeTileGrid(properties),
+    usesUvClipping: boolSlotValue(properties.uv_clipping) === true,
     ...decodeSources(properties, follow),
+    occlusionLayers: decodeOcclusionLayers(properties),
   }),
 };
+
+const OCCLUSION_LAYER_KEY_RE = indexedKeyRegex(
+  '^occlusion_layer_(#)/(light_mask|sdf_collision)$',
+  'is_valid_int'
+);
+
+/** Each `occlusion_layer_N`, made by its first write, as in `TileSet::_set` (`tile_set.cpp:3839-3858`). */
+function decodeOcclusionLayers(properties: Readonly<Record<string, string>>): TileOcclusionLayer[] {
+  const layers: TileOcclusionLayer[] = [];
+  for (const [key, value] of propertyWrites(properties)) {
+    const match = OCCLUSION_LAYER_KEY_RE.exec(key);
+    if (!match) continue;
+    const index = stringToInt(match[1]!);
+    const lightMask = match[2] === 'light_mask' ? intVariant(value) : undefined;
+    const sdfCollision = match[2] === 'sdf_collision' ? boolVariant(value) : undefined;
+    // `_set` refuses a value of another type before it adds a layer (`:3844`, `:3851`).
+    if (index < 0 || (lightMask === undefined && sdfCollision === undefined)) continue;
+    while (layers.length <= index) layers.push({ lightMask: 1, sdfCollision: false });
+    const layer = layers[index]!;
+    if (lightMask !== undefined) layer.lightMask = lightMask;
+    if (sdfCollision !== undefined) layer.sdfCollision = sdfCollision;
+  }
+  return layers;
+}
 
 /**
  * `TileSet::_set` gates the source id on `components[1].is_valid_int()`
@@ -105,4 +136,18 @@ function finalSourceWrites(properties: Readonly<Record<string, string>>): Map<nu
     sources.set(id, { key, ref });
   }
   return sources;
+}
+
+/** The value a file's BOOL Variant holds, or nothing for a Variant of another type. */
+function boolVariant(raw: string): boolean | undefined {
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed || parsed.value.type !== VARIANT_TYPE.BOOL) return undefined;
+  return parsed.value.value;
+}
+
+/** The int32 a file's INT Variant holds, or nothing for a Variant of another type. */
+function intVariant(raw: string): number | undefined {
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed || parsed.value.type !== VARIANT_TYPE.INT) return undefined;
+  return slotInt(raw) ?? undefined;
 }

@@ -1,9 +1,3 @@
-/**
- * Plans the build of a decoded `NoiseTexture2D` as a worker job: the job needs nothing but the
- * decoded values. A 1024x1024 seamless field takes about a second, which is why it runs off the
- * main thread (ADR-0042). `proceduralBuild` owns the build and the cache.
- */
-
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { proceduralBuild, type ProceduralBuildPlan, type ProceduralTextureLookup } from '../proceduralBuilds';
@@ -16,6 +10,9 @@ import type { NoiseTexture2DInput } from './pixels';
  * serialises its input.
  */
 const plannedBuild = perObject(plan);
+
+/** About 40 ms of noise on one desktop core (256x256 takes 21 ms), under Chrome's 50 ms long task. */
+const AT_ONCE_PIXELS = 2 ** 17;
 
 export function noiseTexture2D(source: NoiseTexture2DSource): ProceduralTextureLookup | null {
   return proceduralBuild('NoiseTexture2D', plannedBuild(source));
@@ -35,6 +32,7 @@ function plan({
     job: 'noise-texture-2d',
     input,
     contentKey: `NoiseTexture2D:${JSON.stringify(input)}`,
+    buildsAtOnce: tex.width * tex.height <= AT_ONCE_PIXELS,
     wrap: ({ levels }) => noiseDataTexture(levels, input),
     // The job always builds the chain, so toggling `generate_mipmaps` samples no noise again.
     derived: generateMipmaps

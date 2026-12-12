@@ -15,11 +15,11 @@ import {
 import { areaLightShadowDepthScale } from '../../godot/rendering/lights/areaLightShadow.js';
 import { DIRECTIONAL_SHADOW_MAX_SPLITS } from '../../godot/rendering/lights/directionalShadow.js';
 import { lightBufferRange } from '../../godot/rendering/lights/lightBufferRange.js';
-import { splitSunOf } from '../directionalShadow/splitSun.js';
-import { AtlasAreaShadow } from '../positionalShadow/atlasAreaShadow.js';
-import { AtlasOmniShadow } from '../positionalShadow/atlasOmniShadow.js';
-import { AtlasSpotShadow } from '../positionalShadow/atlasSpotShadow.js';
-import type { SlottedShadow } from '../positionalShadow/slotOpacity.js';
+import { splitSunOf } from '../../shaders/shadows/directional/splitSun.js';
+import { AtlasAreaShadow } from '../../shaders/shadows/positional/atlasAreaShadow.js';
+import { AtlasOmniShadow } from '../../shaders/shadows/positional/atlasOmniShadow.js';
+import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow.js';
+import type { SlottedShadow } from '../../shaders/shadows/positional/slotOpacity.js';
 import { visibleInTree } from '../visibleInTree.js';
 import { readFogLightDeclaration } from './fogLightDeclaration.js';
 import { AREA_LIGHT_AXES, areaLightViewAxis, readAreaLightFalloff } from '../areaLight/areaLightFalloff.js';
@@ -257,7 +257,10 @@ function viewPosition(light: THREE.Light, camera: THREE.Camera): THREE.Vector3 {
   return position.setFromMatrixPosition(light.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
 }
 
-/** The world direction `light` shines along, from itself to its target, unnormalised, into `out`. */
+/**
+ * The world direction `light` shines along, from itself to its target, unnormalised, into `out`.
+ * @perFrame
+ */
 export function shineDirection(
   light: THREE.DirectionalLight | THREE.SpotLight,
   out: THREE.Vector3

@@ -1,0 +1,119 @@
+; The variables: a canvas item whose modulate product has an alpha under 0.007, which Godot culls with its
+; subtree (`renderer_canvas_cull.cpp:326-330`), and a light below one, which still lights. MUL, PREMULT_ALPHA
+; and a shader that writes COLOR show a drawn item at alpha 0. A child that lifts the product over 0.007
+; stays culled, and an item at exactly 0.007 draws. The canvas item pass tests (`canvasItemPass.test.ts`,
+; "modulate cull") check each threshold case, and `CanvasItem2D.test.tsx` ("a modulate alpha under 0.007")
+; checks the light below. No other golden draws an item under 0.007 alpha.
+
+[gd_scene format=3]
+
+[sub_resource type="CanvasItemMaterial" id="Mul"]
+blend_mode = 3
+
+[sub_resource type="CanvasItemMaterial" id="Premult"]
+blend_mode = 4
+
+[sub_resource type="Shader" id="Red"]
+code = "shader_type canvas_item;
+void fragment() { COLOR = vec4(0.9, 0.1, 0.1, 1.0); }"
+
+[sub_resource type="ShaderMaterial" id="RedMat"]
+shader = SubResource("Red")
+
+[sub_resource type="Gradient" id="Grad"]
+colors = PackedColorArray(0.9, 0.8, 0.2, 1, 0.1, 0.3, 0.9, 1)
+
+[sub_resource type="GradientTexture2D" id="Tex"]
+gradient = SubResource("Grad")
+width = 120
+height = 100
+
+[sub_resource type="Gradient" id="LightGrad"]
+colors = PackedColorArray(1, 1, 1, 1, 0, 0, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="LightTex"]
+gradient = SubResource("LightGrad")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="Root" type="Node2D"]
+
+[node name="Back" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(0, 0, 1152, 0, 1152, 648, 0, 648)
+vertex_colors = PackedColorArray(0.75, 0.4, 0.5, 1, 0.2, 0.7, 0.4, 1, 0.3, 0.3, 0.8, 1, 0.9, 0.9, 0.3, 1)
+
+[node name="MulPoly" type="Polygon2D" parent="."]
+modulate = Color(1, 1, 1, 0)
+material = SubResource("Mul")
+color = Color(0.1, 0.1, 0.4, 1)
+polygon = PackedVector2Array(40, 40, 200, 40, 200, 180, 40, 180)
+
+[node name="MulSprite" type="Sprite2D" parent="."]
+modulate = Color(1, 1, 1, 0)
+material = SubResource("Mul")
+position = Vector2(320, 110)
+texture = SubResource("Tex")
+
+[node name="MulLine" type="Line2D" parent="."]
+modulate = Color(1, 1, 1, 0)
+material = SubResource("Mul")
+points = PackedVector2Array(420, 60, 560, 160)
+width = 30.0
+default_color = Color(0.1, 0.4, 0.1, 1)
+
+[node name="MulRect" type="ColorRect" parent="."]
+modulate = Color(1, 1, 1, 0)
+material = SubResource("Mul")
+offset_left = 620.0
+offset_top = 40.0
+offset_right = 780.0
+offset_bottom = 180.0
+color = Color(0.4, 0.1, 0.1, 1)
+
+[node name="PremultPoly" type="Polygon2D" parent="."]
+modulate = Color(1, 1, 1, 0)
+material = SubResource("Premult")
+color = Color(0.1, 0.1, 0.4, 1)
+polygon = PackedVector2Array(40, 240, 200, 240, 200, 380, 40, 380)
+
+[node name="PremultSprite" type="Sprite2D" parent="."]
+modulate = Color(1, 1, 1, 0.006)
+material = SubResource("Premult")
+position = Vector2(320, 310)
+texture = SubResource("Tex")
+
+[node name="PremultRect" type="ColorRect" parent="."]
+modulate = Color(1, 1, 1, 0)
+material = SubResource("Premult")
+offset_left = 620.0
+offset_top = 240.0
+offset_right = 780.0
+offset_bottom = 380.0
+color = Color(0.4, 0.1, 0.1, 1)
+
+[node name="ShaderPoly" type="Polygon2D" parent="."]
+modulate = Color(1, 1, 1, 0)
+material = SubResource("RedMat")
+polygon = PackedVector2Array(840, 40, 1000, 40, 1000, 180, 840, 180)
+
+[node name="FaintParent" type="Node2D" parent="."]
+modulate = Color(1, 1, 1, 0.005)
+
+[node name="LiftedChild" type="Polygon2D" parent="FaintParent"]
+modulate = Color(1, 1, 1, 2)
+material = SubResource("RedMat")
+polygon = PackedVector2Array(40, 440, 200, 440, 200, 600, 40, 600)
+
+[node name="Light" type="PointLight2D" parent="FaintParent"]
+position = Vector2(500, 520)
+energy = 1.5
+color = Color(1, 0.8, 0.5, 1)
+texture = SubResource("LightTex")
+texture_scale = 3.0
+
+[node name="Shown" type="Polygon2D" parent="."]
+modulate = Color(1, 1, 1, 0.007)
+material = SubResource("Premult")
+color = Color(0.9, 0.9, 0.9, 1)
+polygon = PackedVector2Array(840, 240, 1000, 240, 1000, 380, 840, 380)

@@ -11,9 +11,7 @@ import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import { PACKED_SCENE, type SceneFile } from '../formats/packedscene/kind';
 import type { Follow } from '../reading';
 import type { SceneCollectionSourceModel, SceneTileModel } from './types';
-
-/** `(next_scene_id % 1073741823) + 1`: the ids wrap at 2 ** 30 (`tile_set.cpp:5741`). */
-const MAX_SCENE_ID = 1073741823;
+import { TILE_SET_MAX_SCENE_ID } from '../../godot/scene/tileSet.js';
 
 /**
  * `_set` splits the name into at most three parts and gates the id on `is_valid_int()`, which skips
@@ -35,7 +33,7 @@ export function decodeSceneCollectionSource(
     const newId = id >= 0 ? id : nextSceneId;
     const tile = { scene: null, displayPlaceholder: false };
     scenes.set(newId, tile);
-    while (scenes.has(nextSceneId)) nextSceneId = (nextSceneId % MAX_SCENE_ID) + 1;
+    while (scenes.has(nextSceneId)) nextSceneId = (nextSceneId % TILE_SET_MAX_SCENE_ID) + 1;
     return tile;
   };
   for (const [key, value] of propertyWrites(properties)) {
