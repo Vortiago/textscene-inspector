@@ -5,6 +5,7 @@ import { parseCopyTransformModifier3D } from './parser';
 
 const registration: NodeTypeRegistration = {
   typeName: 'CopyTransformModifier3D',
+  readsRepeatedWrites: true,
   parser: parseCopyTransformModifier3D,
 };
 

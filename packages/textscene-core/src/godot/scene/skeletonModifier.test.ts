@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  axisFromBoneAxis,
   AXIS_FLAG_NAMES,
   BONE_AXIS_NAMES,
   BONE_DIRECTION_NAMES,
@@ -111,5 +112,20 @@ describe('XR modifier names', () => {
       0: 'BONE_UPDATE_FULL',
       1: 'BONE_UPDATE_ROTATION_ONLY',
     });
+  });
+});
+
+describe('axisFromBoneAxis', () => {
+  it.each([
+    [BoneAxis.PLUS_X, BoneAxis.MINUS_X, 0],
+    [BoneAxis.PLUS_Y, BoneAxis.MINUS_Y, 1],
+    [BoneAxis.PLUS_Z, BoneAxis.MINUS_Z, 2],
+  ])('maps both signs of bone axes %i and %i to axis %i', (plus, minus, axis) => {
+    expect(axisFromBoneAxis(plus)).toBe(axis);
+    expect(axisFromBoneAxis(minus)).toBe(axis);
+  });
+
+  it.each([-1, 6])('defaults to X outside the bone axis range at %i', (axis) => {
+    expect(axisFromBoneAxis(axis)).toBe(0);
   });
 });

@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { IDENTITY_BASIS } from '../../../../godot/math/basis';
+import { axisVector, basisVectorFromBoneAxis, projectionVector, secondaryRotationAxis } from './rotationAxes';
+
+describe('look-at axes', () => {
+  it.each([
+    [0, [1, 4, 7]],
+    [1, [-1, -4, -7]],
+    [2, [2, 5, 8]],
+    [3, [-2, -5, -8]],
+    [4, [3, 6, 9]],
+    [5, [-3, -6, -9]],
+  ] as const)('takes signed column %d', (axis, [x, y, z]) => {
+    expect(basisVectorFromBoneAxis([1, 2, 3, 4, 5, 6, 7, 8, 9], axis)).toEqual({ x, y, z });
+  });
+  it('returns zero for unknown axis values', () => {
+    expect(axisVector(3)).toEqual({ x: 0, y: 0, z: 0 });
+    expect(basisVectorFromBoneAxis(IDENTITY_BASIS, -1)).toEqual({ x: 0, y: 0, z: 0 });
+    expect(projectionVector({ x: 1, y: 2, z: 3 }, -1)).toEqual({ x: 0, y: 0 });
+  });
+  it('swaps projection coordinates for each local plane', () => {
+    const v = { x: 1, y: 2, z: 3 };
+    expect([0, 1, 2].map((axis) => projectionVector(v, axis))).toEqual([
+      { x: 3, y: 2 },
+      { x: 1, y: 3 },
+      { x: 2, y: 1 },
+    ]);
+  });
+  it('selects the first missing component of the summed axes, even for opposing axes', () => {
+    expect(secondaryRotationAxis(3, 2)).toBe(0);
+    expect(secondaryRotationAxis(5, 0)).toBe(1);
+    expect(secondaryRotationAxis(0, 1)).toBe(2);
+    expect(secondaryRotationAxis(1, 0)).toBe(0);
+  });
+});

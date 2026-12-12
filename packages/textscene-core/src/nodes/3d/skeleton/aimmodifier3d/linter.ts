@@ -7,8 +7,7 @@
 
 import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
-import { axisFromBoneAxis } from '../skeletonmodifier3d/linterParser.js';
-import { BONE_AXIS_NAMES, BoneAxis } from '../../../../godot/scene/skeletonModifier.js';
+import { axisFromBoneAxis, BONE_AXIS_NAMES, BoneAxis } from '../../../../godot/scene/skeletonModifier.js';
 import { resolveAimSettingLeaf } from './linterParser.js';
 import { VECTOR3_AXIS_NAMES, Vector3Axis } from '../../../../godot/math/vector3Axis.js';
 import { ruleCount, ruleInt } from '../../../../godot/variant/intSlots.js';

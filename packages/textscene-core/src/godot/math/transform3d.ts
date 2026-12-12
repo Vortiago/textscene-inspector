@@ -3,6 +3,7 @@
 // Float arithmetic: each `f(...)` rounds as a C++ `float` operation does.
 import { storedReal as f, storedVector3 } from './real.js';
 import {
+  IDENTITY_BASIS,
   basisColumnsAlong,
   basisFromQuaternionScale,
   basisGetRotationQuaternion,
@@ -12,6 +13,7 @@ import {
   type BasisComponents,
 } from './basis.js';
 import { normalizedQuaternion, quaternionSlerp, type Quaternion } from './quaternion.js';
+import { basisSetAxisAngle } from './basisFloat.js';
 import { vector3Lerp, type Vector3 } from './vector.js';
 
 /**
@@ -173,4 +175,11 @@ export function interpolateTransform3D(from: Transform3D, to: Transform3D, weigh
     vector3Lerp(start.scale, end.scale, weight),
     vector3Lerp(from.origin, to.origin, weight)
   );
+}
+
+// transform_3d.cpp:69
+/** @canonical Rotate a Transform3D about a local axis */
+export function rotatedLocal(transform: Transform3D, axis: Vector3, angle: number): Transform3D {
+  const rotation = basisSetAxisAngle([...IDENTITY_BASIS], axis, angle);
+  return transform3DOf(basisMultiply(basisOfTransform3D(transform), rotation), transform.origin);
 }
