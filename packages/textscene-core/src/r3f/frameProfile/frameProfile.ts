@@ -206,9 +206,6 @@ class Profile implements FrameProfile {
   /** Written only by `startTimings` and `stopTimings`. */
   private gpu: GpuTimer<Segment> | null = null;
   private stopCountingUploads: (() => void) | null = null;
-  /** The open frame's texture uploads, counted while the timings run. */
-  private frameUploads = 0;
-  private frameTexels = 0;
   /** The GPU frame `collect` hands over: written by `addGpuTime`, cleared by `endGpuFrame`. */
   private gpuFrameNs = 0;
   private readonly gpuFrameDrawNs = new Map<DrawSource, number>();
@@ -256,8 +253,6 @@ class Profile implements FrameProfile {
     this.current = 'Other';
     this.segmentStart = this.frameStart;
     this.segmentDrawCalls = 0;
-    this.frameUploads = 0;
-    this.frameTexels = 0;
     this.gpu?.switchTo(STEP_SEGMENTS.get('Other')!);
   }
 
@@ -274,8 +269,6 @@ class Profile implements FrameProfile {
       sums.frames += 1;
       sums.cpuMs += cpuMs;
       sums.drawCalls += drawCalls;
-      sums.uploads += this.frameUploads;
-      sums.uploadedTexels += this.frameTexels;
     });
     if (this.lastTimestamp! - this.windowStart! >= STATS_WINDOW_MS) this.publishWindow();
     this.finishCompleteRecordings();
@@ -331,8 +324,11 @@ class Profile implements FrameProfile {
     const context = this.renderer.getContext() as WebGL2RenderingContext;
     this.gpu = GpuTimer.create(context);
     this.stopCountingUploads = countTextureUploads(context, (texels) => {
-      this.frameUploads += 1;
-      this.frameTexels += texels;
+      addUpload(this.sums, texels);
+      for (let i = 0; i < this.recordings.length; i++) addUpload(this.recordings[i]!.sums, texels);
+      // Resource commits between frames count from the request, excluding an already open draw.
+      if (!this.isFrameOpen)
+        for (let i = 0; i < this.starting.length; i++) addUpload(this.starting[i]!.sums, texels);
     });
   }
 
@@ -466,4 +462,9 @@ class Profile implements FrameProfile {
     this.sums = new WindowSums();
     this.windowStart = this.lastTimestamp;
   }
+}
+
+function addUpload(sums: WindowSums, texels: number): void {
+  sums.uploads++;
+  sums.uploadedTexels += texels;
 }

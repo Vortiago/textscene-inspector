@@ -59,10 +59,12 @@ function uploadedTexels(call: UploadCall, args: unknown[]): number {
     case 'compressedTexSubImage2D':
       return Number(args[4]) * Number(args[5]);
     case 'texImage3D':
-    case 'compressedTexImage3D':
       return args[9] === null ? 0 : Number(args[3]) * Number(args[4]) * Number(args[5]);
     case 'texSubImage3D':
-    case 'compressedTexSubImage3D':
       return args[10] === null ? 0 : Number(args[5]) * Number(args[6]) * Number(args[7]);
+    case 'compressedTexImage3D':
+      return Number(args[3]) * Number(args[4]) * Number(args[5]);
+    case 'compressedTexSubImage3D':
+      return Number(args[5]) * Number(args[6]) * Number(args[7]);
   }
 }

@@ -2,17 +2,16 @@ import { deepStrictEqual } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
-import { resolve } from 'node:path';
 import * as THREE from 'three';
-import { findRepoRoot, REPO_ROOT } from '../repoRoot.mjs';
 import { sourceServer } from '../sourceServer.mjs';
+import { parseLightOptions } from './lightOptions.mjs';
 
 const width = 1920;
 const height = 1080;
-const lightCount = 64;
-const surfaceCount = 256;
-const warmup = 20;
-const samples = 80;
+const lightCount = 64; // Eight rows of eight lights span two 32-bit masks.
+const surfaceCount = 256; // A 16 by 16 grid gives each light several overlapping draws.
+const warmup = 20; // Repeat each camera and lighting phase before starting the timer.
+const samples = 80; // Eight observations in the upper tenth for the p90 measurement.
 const spatial = '/packages/textscene-core/src/shaders/spatial/';
 
 function lightAt(index) {
@@ -139,7 +138,7 @@ function record({ pairedLightsOf, RenderLightPairs }, showSceneElements) {
   return results;
 }
 
-function bindSurfaces({ spatialFrameOf, SCENE_BINDINGS }, writeBindings) {
+function bindSurfaces(spatialFrameOf, SCENE_BINDINGS, writeBindings) {
   const camera = new THREE.PerspectiveCamera(60, width / height, 0.05, 100);
   const scene = {
     camera,
@@ -186,6 +185,8 @@ async function runCpu(root) {
     const pairing = await server.ssrLoadModule(spatial + 'positionalLights.ts');
     const { showSceneElements } = await server.ssrLoadModule(spatial + 'sceneElements.ts');
     const bindings = await server.ssrLoadModule(spatial + 'spatialBindings.ts');
+    const spatialFrameOf =
+      bindings.spatialFrameOf ?? (await server.ssrLoadModule(spatial + 'spatialFrame.ts')).spatialFrameOf;
     const { writeBindings } = await server.ssrLoadModule(
       '/packages/textscene-core/src/shaders/uniforms/bindingTable.ts'
     );
@@ -193,7 +194,7 @@ async function runCpu(root) {
       '/packages/textscene-core/src/shaders/shadows/positional/viewportShadowAtlas.ts'
     );
     const results = record(pairing, showSceneElements);
-    results.push(bindSurfaces(bindings, writeBindings));
+    results.push(bindSurfaces(spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings));
     results.push(retainShadows(ViewportShadowAtlas));
     return {
       node: process.version,
@@ -212,22 +213,12 @@ async function runCpu(root) {
   }
 }
 
-const args = process.argv.slice(2);
-const output = args[0] === '--out' ? args.splice(0, 2)[1] : null;
-if (output !== null && (!output || output.startsWith('--'))) throw new Error('--out needs a JSON file path');
+const { output, root, webgl, frames } = parseLightOptions(process.argv.slice(2));
 let report;
-if (args.length === 0) report = await runCpu(REPO_ROOT);
-else if (args.length === 2 && args[0] === '--source') {
-  const root = resolve(args[1]);
-  if (findRepoRoot(root) !== root) throw new Error(`Expected a checkout root at ${root}`);
-  report = await runCpu(root);
-} else if (args[0] === '--webgl') {
+if (webgl) {
   const { recordLightEdits } = await import('./lightEdits.mjs');
-  report = await recordLightEdits(args.slice(1));
-} else
-  throw new Error(
-    'Usage: pnpm perf:lights [--out <report.json>] [--source <checkout> | --webgl [<scene> --set <path>:<property>=<value> ...]]'
-  );
+  report = await recordLightEdits(webgl, frames);
+} else report = await runCpu(root);
 
 const json = JSON.stringify(report, null, 2);
 if (output) await writeFile(output, `${json}\n`);

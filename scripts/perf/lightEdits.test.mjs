@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { lightEdits } from './lightEdits.mjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PNG } from 'pngjs';
+import { lightEdits, recordLightEdits } from './lightEdits.mjs';
+import * as preview from '../visual/previewServer.mjs';
+import * as capture from '../godot-ref/capture-ours.mjs';
 
 describe('the WebGL edit workload', () => {
   it('exercises the same number of writes on every default run', () => {
@@ -36,4 +39,83 @@ describe('the WebGL edit workload', () => {
     'requires a scene and a complete write for each custom edit (%s)',
     (...args) => expect(() => lightEdits(args)).toThrow(/--set/)
   );
+});
+
+function pixel(value) {
+  const png = new PNG({ width: 1, height: 1 });
+  png.data.set([value, 0, 0, 255]);
+  return PNG.sync.write(png);
+}
+
+function previewOfLight() {
+  const dispose = vi.fn();
+  const close = vi.fn();
+  const evaluate = (run, args) => run(args);
+  const page = {
+    waitForFunction: evaluate,
+    evaluate,
+    evaluateHandle: async (run, args) => ({ ...(await evaluate(run, args)), dispose }),
+  };
+  let energy = 1;
+  const node = {
+    get: () => energy,
+    set: vi.fn((_name, value) => {
+      energy = value;
+      return true;
+    }),
+  };
+  const profile = vi.fn(async () => [
+    { timings: { uploadsPerFrame: 0.5, uploadedTexelsPerFrame: 8 }, drawCallsPerFrame: 1, programs: 2 },
+  ]);
+  vi.stubGlobal('window', globalThis);
+  vi.stubGlobal('textscene', { scene: { getNodeOrNull: () => node }, variant: Number, profile });
+  vi.spyOn(capture, 'withParitySession').mockImplementation((run) => run({}, ''));
+  vi.spyOn(preview, 'createCaptureContext').mockResolvedValue({ newPage: () => page, close });
+  vi.spyOn(preview, 'openScene').mockResolvedValue({ target: {} });
+  vi.spyOn(preview, 'attachDiagnostics').mockReturnValue({});
+  vi.spyOn(preview, 'loggedErrors').mockReturnValue([]);
+  vi.spyOn(preview, 'settleCanvas').mockImplementation(async () => ({ buffer: pixel(energy) }));
+  return { dispose, close, profile, node };
+}
+
+describe('recordLightEdits', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const args = ['unit-spatial-shader-omni-spot.tscn', '--set', 'ProjectorSpot:light_energy=2'];
+
+  it('profiles each write and restore in the same view', async () => {
+    const { dispose, profile, close } = previewOfLight();
+    const { results } = await recordLightEdits(args, 4);
+    expect(results.map((r) => [r.changedPixels, r.uploads, r.uploadedTexels])).toEqual([
+      [0, 2, 32],
+      [1, 2, 32],
+      [1, 2, 32],
+    ]);
+    expect(results[2].sha256).toBe(results[0].sha256);
+    expect(profile).toHaveBeenCalledWith({ frames: 4 });
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('reports a rejected edit and releases the value and context', async () => {
+    const { dispose, node, close } = previewOfLight();
+    node.set.mockReturnValueOnce(false);
+    await expect(recordLightEdits(args, 4)).rejects.toThrow(/ProjectorSpot.light_energy/);
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('refuses an edit that makes no visible change', async () => {
+    const { node } = previewOfLight();
+    node.set.mockReturnValueOnce(true);
+    await expect(recordLightEdits(args, 4)).rejects.toThrow('unexpected change of 0 pixels');
+  });
+
+  it('refuses results from more than one timed canvas', async () => {
+    previewOfLight().profile.mockResolvedValueOnce([{}, {}]);
+    await expect(recordLightEdits(args, 4)).rejects.toThrow('expected one timed canvas');
+  });
 });

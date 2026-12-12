@@ -1,7 +1,7 @@
 # Measuring spatial lighting
 
 Run these commands from the workspace root. The CPU and WebGL reports answer different questions.
-Both print a JSON report. Put `--out <file.json>` first to save the report separately from build output.
+Both print a JSON report. Add `--out <file.json>` anywhere to save it separately from build output.
 
 ## Compare CPU work across checkouts
 
@@ -39,6 +39,10 @@ Use the same scene paths and Godot Variant text as `ref:diff`. For a nested fixt
 path starting at `scenes/`. Keep the view stationary and pick edits that visibly change it.
 Each edit starts from the opening state. The runner reads the original property, profiles a
 write and a restore separately, and requires an exact return to the opening pixels.
+The node and any `Resource("res://…")` are resolved before the recording. Uploads between frames
+count from the request. The default sample covers eight frames, including the edit draw.
+For slower work, use `--webgl --frames 32` and compare the upload totals. The screenshot waits
+for the canvas to settle separately. An upload after the sample ends is outside the count.
 The last command checks the edited scene against Godot. Repeat it for each edit separately.
 
 The browser runner uses the parity harness and shares its port with `ref:diff`. Run them in

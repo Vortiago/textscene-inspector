@@ -26,6 +26,8 @@ window.
   per frame.
 - The Performance overlay, `textscene.profile()` recordings and run reports show the mean texture
   upload calls and requested texels per frame. A 16 by 8 subimage adds one call and 128 texels.
+  Uploads between frames count from the recording request, including resource commits before
+  the first frame. A request during a frame excludes the rest of that frame.
   A 3D upload also counts its depth. A null allocation adds a call and zero texels. Repeated writes
   count each time. Bytes depend on the texture format and compression. The profile wraps WebGL
   upload calls only while timings run.

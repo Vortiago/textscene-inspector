@@ -1,0 +1,33 @@
+import { resolve } from 'node:path';
+import { findRepoRoot, REPO_ROOT } from '../repoRoot.mjs';
+
+// One edit draw plus seven subsequent draws for uploads deferred by the renderer.
+const DEFAULT_FRAMES = 8;
+
+function take(args, flag) {
+  const index = args.indexOf(flag);
+  if (index === -1) return null;
+  const value = args.splice(index, 2)[1];
+  if (!value || value.startsWith('--')) throw new Error(`${flag} needs a value`);
+  if (args.includes(flag)) throw new Error(`Repeated ${flag}`);
+  return value;
+}
+
+export function parseLightOptions(argv) {
+  const args = [...argv];
+  const output = take(args, '--out');
+  if (args[0] === '--webgl') {
+    const frames = Number(take(args, '--frames') ?? DEFAULT_FRAMES);
+    if (!Number.isSafeInteger(frames) || frames < 2)
+      throw new Error('--frames needs an integer of at least 2');
+    return { output, frames, webgl: args.slice(1) };
+  }
+  const source = take(args, '--source');
+  if (args.length)
+    throw new Error(
+      'Usage: pnpm perf:lights [--out <report.json>] [--source <checkout> | --webgl [--frames <n>] [<scene> --set <path>:<property>=<value> ...]]'
+    );
+  const root = source ? resolve(source) : REPO_ROOT;
+  if (findRepoRoot(root) !== root) throw new Error(`Expected a checkout root at ${root}`);
+  return { output, root };
+}

@@ -28,17 +28,24 @@ describe('startFrameProfile', () => {
     expect(stats).toMatchObject({ frameMs: 20, fps: 50, cpuMs: 4 });
   });
 
-  it('averages upload extents over frames and stops counting with the profile', () => {
+  it('averages upload extents over frames', () => {
     const { renderer, window } = cpuOnly();
     const gl = renderer.getContext();
-    const upload = () => {};
-    gl.texSubImage2D = upload;
+    gl.texSubImage2D = () => {};
     const data = new Uint8Array(32);
     let frame = 0;
     const stats = window(() => {
       if (frame++ % 2 === 0) gl.texSubImage2D(0, 0, 0, 0, 4, 2, 0, 0, data);
     });
     expect(timingsOf(stats)).toMatchObject({ uploadsPerFrame: 0.5, uploadedTexelsPerFrame: 4 });
+  });
+
+  it('restores the original upload function when the profile stops', () => {
+    const { renderer, window } = cpuOnly();
+    const gl = renderer.getContext();
+    const upload = () => {};
+    gl.texSubImage2D = upload;
+    window(() => {});
     expect(gl.texSubImage2D).toBe(upload);
   });
 
