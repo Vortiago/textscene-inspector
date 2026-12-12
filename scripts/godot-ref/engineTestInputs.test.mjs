@@ -146,6 +146,22 @@ describe('isEngineTestInput', () => {
     );
   });
 
+  it('tracks the modifier measurements, ribbon scenes and solver changes', () => {
+    const skeleton = 'packages/textscene-core/src/nodes/3d/skeleton';
+    expect(isEngineTestInput(skeleton + '/shared/testing/modifierPoses.ts')).toBe(true);
+    expect(isEngineTestInput(skeleton + '/twoboneik3d/solve.ts')).toBe(true);
+    expect(isEngineTestInput(skeleton + '3d/skeletonPose.ts')).toBe(true);
+    expect(isEngineTestInput('scenes/fixtures/unit-two-bone-ik-3d-ribbon.tscn')).toBe(true);
+    expect(isEngineTestInput('scenes/fixtures/unit-aim-modifier-3d-ribbon.tscn')).toBe(true);
+  });
+
+  it.each(['skeletonModifier', 'copyTransformModifier3d', 'boneConstraint3d'])(
+    'tracks the Godot scene helper %s used by the pose modifiers',
+    (helper) => {
+      expect(isEngineTestInput(`packages/textscene-core/src/godot/scene/${helper}.ts`)).toBe(true);
+    }
+  );
+
   it('takes the project file of a rendered fixture', () => {
     expect(isEngineTestInput('scenes/fixtures/subviewport-snap-off/project.godot')).toBe(true);
   });

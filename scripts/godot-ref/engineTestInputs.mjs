@@ -115,13 +115,11 @@ function engineTestInputs() {
   const tests = readdirSync(join(REPO_ROOT, HARNESS_DIR))
     .filter((name) => ENGINE_TEST_FILE.test(name))
     .map((name) => `${HARNESS_DIR}/${name}`);
-  const scenes = tests.flatMap((test) => sceneLiterals(readRepoFile(test)));
+  const modules = importClosure([...tests, ...ENGINE_RUN_ENTRIES], readRepoFile);
+  const scenes = [...modules].flatMap((path) => sceneLiterals(readRepoFile(path)));
   const rootOf = (scene) => repoPath(resolveProjectRoot(join(REPO_ROOT, scene)));
   inputs = {
-    files: new Set([
-      ...importClosure([...tests, ...ENGINE_RUN_ENTRIES], readRepoFile),
-      ...resourceClosure(scenes.flatMap(sceneCandidates), readRepoFile, rootOf),
-    ]),
+    files: new Set([...modules, ...resourceClosure(scenes.flatMap(sceneCandidates), readRepoFile, rootOf)]),
     sceneNames: new Set(scenes.map((scene) => posix.basename(scene))),
   };
   return inputs;
@@ -129,6 +127,14 @@ function engineTestInputs() {
 
 /** Whether a change to the repository path `path` can move a real-Godot test. */
 export function isEngineTestInput(path) {
+  // The fast pose tests and Godot share measurements, but only the fast tests import the solvers.
+  const core = 'packages/textscene-core/src/';
+  if (path.startsWith(core)) {
+    const source = path.slice(core.length);
+    if (/^nodes\/3d\/skeleton(?:3d)?\/.*\.ts$/.test(source)) return true;
+    if (/^godot\/scene\/(skeletonModifier|copyTransformModifier3d|boneConstraint3d)\.ts$/.test(source))
+      return true;
+  }
   const { files, sceneNames } = engineTestInputs();
   return existsSync(join(REPO_ROOT, path)) ? files.has(path) : wasEngineTestInput(path, sceneNames);
 }
