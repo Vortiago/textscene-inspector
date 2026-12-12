@@ -227,6 +227,17 @@ describe('an imported skeleton pose', () => {
   const rest = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)';
   const move = frameOverride(SKELETON, { rawProperties: { 'bones/0/position': 'Vector3(0.5, 1, 0)' } });
 
+  it('keeps the skeleton when line segments replace the root of a single-root GLB', async () => {
+    const glb = nodesGlb([{ name: 'Outline', mesh: 0, children: [1] }, { name: 'Hip' }], {
+      extensionsUsed: ['GODOT_single_root'],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 3 }] }],
+      skins: [{ joints: [1] }],
+    });
+    const root = cloneWithMaterials(await createGLBMesh(glb, NO_SIDECAR));
+    expect(root).toBeInstanceOf(THREE.LineSegments);
+    applyGlbNodeOverrides(root, [frameOverride('Skeleton3D', { rawProperties: move.rawProperties })]);
+    expect(worldPosition(root, 'Hip')).toEqual([0.5, 1, 0]);
+  });
   it('places Hip at the overridden position', async () => {
     const root = await loadSkeleton();
     applyGlbNodeOverrides(root, [move]);

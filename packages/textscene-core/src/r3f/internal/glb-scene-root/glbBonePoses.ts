@@ -9,7 +9,7 @@ import {
   localParts,
 } from '../../../resources/formats/glb/godotNodes';
 import { placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace';
-import { applyNodeTransform, applyPlacedLocal } from '../../nodeTransform';
+import { applyNodeTransform, type NodeTransformParts } from '../../nodeTransform';
 import { setMatrixFromTransform3D } from '../../nodeTreeTransforms';
 import { publishDeclaredPose } from '../../animation/declaredPose';
 import { bindJointTracks } from '../../animation/trackTargets';
@@ -153,13 +153,23 @@ function reparent(
 
 export function writeGlbBonePoses(joints: readonly Joint[], poses: BonePoses): void {
   for (const { index, target } of joints) {
+    // A matrix decomposition can move a reflection onto an axis the clip does not drive.
+    const position = poses.posePosition(index);
+    const rotation = poses.poseRotation(index);
+    const scale = poses.poseScale(index);
+    const parts: NodeTransformParts = {
+      position: [position.x, position.y, position.z],
+      quaternion: new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w).normalize().toArray(),
+      scale: [scale.x, scale.y, scale.z],
+    };
     // Keep sampling the mixer channels while the joint draws its rest matrix (skeleton_3d.cpp:551).
-    const local = poses.pose(index);
     const rest = poses.usesPose(index) ? undefined : poses.rest(index);
     target.matrixAutoUpdate = !rest;
     publishDeclaredPose(target, (object) => {
-      applyPlacedLocal(object, local);
-      if (rest) setMatrixFromTransform3D(object.matrix, rest);
+      if (!rest) return writeNodeTransform(object, parts);
+      applyNodeTransform(object, parts);
+      setMatrixFromTransform3D(object.matrix, rest);
+      object.matrixWorldNeedsUpdate = true;
     });
   }
 }

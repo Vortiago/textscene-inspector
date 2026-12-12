@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shareBoneTables } from './godotNodes';
 import { markDrawnPrimitive } from '../../meshes/godotSurface';
 
 /**
@@ -32,6 +33,7 @@ function segmentsOf(strip: THREE.Line): THREE.LineSegments {
   const segments = new THREE.LineSegments(geometry, strip.material);
   segments.name = strip.name;
   segments.userData = strip.userData;
+  shareBoneTables(strip, segments);
   segments.animations = strip.animations;
   segments.layers.mask = strip.layers.mask;
   segments.visible = strip.visible;

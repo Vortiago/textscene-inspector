@@ -168,15 +168,3 @@ export function placedLocalParts(local?: Transform3D) {
   }
   return parts;
 }
-
-/** @canonical Write a placed transform without a round trip through Euler angles near gimbal lock. */
-export function applyPlacedLocal(target: THREE.Object3D, local: Transform3D): void {
-  if (hasShear(local) || basisDeterminantOf(basisOfTransform3D(local)) === 0) {
-    applyPlacedParts(target, placedLocalParts(local));
-  } else {
-    setMatrixFromTransform3D(target.matrix, local);
-    target.matrix.decompose(target.position, target.quaternion, target.scale);
-    target.updateMatrix = PLAIN_UPDATE_MATRIX;
-  }
-  target.updateMatrix();
-}

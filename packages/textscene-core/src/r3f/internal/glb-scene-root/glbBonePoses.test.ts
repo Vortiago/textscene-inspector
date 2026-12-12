@@ -328,6 +328,18 @@ describe('a mixer holding the basis through an edit', () => {
     return { root, x, stop };
   }
 
+  it('preserves a signed scale while a rotation track drives the bone', async () => {
+    const { root, x } = await rig();
+    const track = new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0], [0, 0, 0, 1]);
+    root.animations = [new THREE.AnimationClip('turn', 1, [track])];
+    applyGlbNodeOverrides(root, [pose({ 'bones/1/scale': 'Vector3(1,-1,1)' })]);
+    expect(x()).toBe(7);
+    const stop = play(root, bindGlbClips(flattenGlbObjects(root), root.animations)[0]!);
+    expect(x()).toBe(7);
+    expect(root.getObjectByName('Hip')!.scale.toArray()).toEqual([1, -1, 1]);
+    stop();
+    expect(x()).toBe(7);
+  });
   it('keeps an edited rest over a sampled scale on an ancestor bone', async () => {
     const { root, x, stop } = await rigWithHeldHipScale();
     expect(x()).toBe(11);
