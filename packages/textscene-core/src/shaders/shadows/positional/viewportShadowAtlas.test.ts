@@ -72,6 +72,59 @@ describe('ViewportShadowAtlas.bindShadow', () => {
 });
 
 describe('ViewportShadowAtlas.retain', () => {
+  it('visits each live light once across both parked and bound shadows', () => {
+    const root = rootAtlas();
+    const other = subViewportAtlas();
+    const lights = new Set(Array.from({ length: 8 }, () => omniWithCube(64).light));
+    let reads = 0;
+    let parked = 0;
+    for (const light of lights) {
+      const { shadow } = light;
+      root.bindShadow(shadow);
+      if (++parked % 2 === 0) other.bindShadow(shadow);
+      Object.defineProperty(light, 'shadow', {
+        get() {
+          reads++;
+          return shadow;
+        },
+      });
+    }
+    root.retain(lights);
+    expect(reads).toBe(lights.size);
+    root.dispose();
+    other.dispose();
+  });
+
+  it('drops a parked cube when an edit replaces its shadow on the same light', () => {
+    const { light, map } = omniWithCube(256);
+    const dispose = vi.spyOn(map, 'dispose');
+    const root = rootAtlas();
+    root.bindShadow(light.shadow);
+    subViewportAtlas().bindShadow(light.shadow);
+    const lights = new Set([light]);
+    root.retain(lights);
+    light.shadow = new THREE.PointLight().shadow;
+    root.retain(lights);
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it('releases its parked cube when it adopts a disposed viewport’s newer one', () => {
+    const { light, map } = omniWithCube(256);
+    const dispose = vi.spyOn(map, 'dispose');
+    const root = rootAtlas();
+    const other = subViewportAtlas();
+    root.bindShadow(light.shadow);
+    other.bindShadow(light.shadow);
+    const newer = new THREE.WebGLCubeRenderTarget(128);
+    light.shadow.map = newer;
+    other.dispose();
+    root.bindShadow(light.shadow);
+    expect(light.shadow.map).toBe(newer);
+    expect(dispose).toHaveBeenCalledOnce();
+    root.dispose();
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
   it('disposes the parked map and frees the slot of a light that left the scene', () => {
     const { light, map } = omniWithCube(1024);
     const dispose = vi.spyOn(map, 'dispose');

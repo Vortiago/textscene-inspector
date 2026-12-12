@@ -194,6 +194,7 @@ function lightRects(passMeshes: ReadonlySet<PassMesh>, viewport: Rect2): LightRe
 function measurePassMesh(this: LightRects, { mesh, ordinal, role }: PassMesh): void {
   if (!REACH_ROLES.has(role) || !isLightShown(mesh)) return;
   let box = this.boxes.get(ordinal);
+  // eslint-disable-next-line frame/no-garbage -- retained until the light leaves the pass.
   if (!box) this.boxes.set(ordinal, (box = new THREE.Box3()));
   if (this.measuredIn.get(ordinal) === this.frame) box.union(computeWorldBoundingBox(mesh, quadBox));
   else computeWorldBoundingBox(mesh, box);

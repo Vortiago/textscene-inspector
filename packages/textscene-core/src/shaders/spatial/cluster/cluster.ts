@@ -4,7 +4,7 @@ import {
   CLUSTER_SIZE_SHIFT,
   CLUSTER_Z_SLICES,
 } from '../../../godot/rendering/clusterElement.js';
-import { sphereColumns } from './sphereCoverage.js';
+import { SphereColumns } from './sphereCoverage.js';
 import { tileCoverage, type ClusterShape } from './tileColumns.js';
 import { MAX_CLUSTERED_ELEMENTS_DEFAULT } from '../../../godot/rendering/forwardLimits.js';
 import { uprightCamera } from '../../pipeline/godotRows.js';
@@ -12,6 +12,8 @@ import { uprightCamera } from '../../pipeline/godotRows.js';
 const ELEMENT_TYPES = Object.keys(ClusterElement).length;
 
 const CLUSTER_SIZE = 1 << CLUSTER_SIZE_SHIFT;
+
+const columns = new SphereColumns();
 
 /** `add_box`'s transform and half size (`cluster_builder_rd.h:346`), or the box around a light's volume. */
 export interface ClusterBox {
@@ -58,7 +60,8 @@ interface BoxExtent {
 export function buildCluster(
   { camera, width: pixelsAcross, height: pixelsDown }: ClusterView,
   boxes: readonly ClusterBox[],
-  maxElements = MAX_CLUSTERED_ELEMENTS_DEFAULT
+  maxElements = MAX_CLUSTERED_ELEMENTS_DEFAULT,
+  reuse?: Uint32Array
 ): Cluster {
   // Tiles count rows from the top, as Godot's `gl_FragCoord` does in any render.
   const view = { camera: uprightCamera(camera), width: pixelsAcross, height: pixelsDown };
@@ -66,8 +69,9 @@ export function buildCluster(
   const height = tilesAcross(view.height);
   const maxElementsDiv32 = maxElements / 32;
   const tileWords = maxElementsDiv32 + CLUSTER_Z_SLICES;
+  const wordCount = width * height * ELEMENT_TYPES * tileWords;
   const cluster: Cluster = {
-    words: new Uint32Array(width * height * ELEMENT_TYPES * tileWords),
+    words: reuse?.length === wordCount ? reuse.fill(0) : new Uint32Array(wordCount),
     shift: CLUSTER_SIZE_SHIFT,
     width,
     height,
@@ -84,8 +88,8 @@ export function buildCluster(
     tiles: width,
     rows: height,
   };
-  let columns: Float64Array | undefined;
-  const sphereColumnsOnce = () => (columns ??= sphereColumns(tiled));
+  let held: Float64Array | undefined;
+  const sphereColumnsOnce = () => (held ??= columns.forView(tiled));
   for (const box of boxes) {
     const index = countByType[box.type]!;
     if (index === maxElements) continue;
@@ -216,10 +220,9 @@ function mark(
       words[bitsAt] = words[bitsAt]! | bit;
       for (let slice = extent.fromSlice; slice < extent.toSlice; slice++) {
         const at = tile + maxElementsDiv32 + slice;
-        const range = words[at] || 0xffff;
-        const lowest = Math.min(index, range & 0xffff);
-        const highest = Math.max(index + 1, range >>> 16);
-        words[at] = lowest | (highest << 16);
+        // Each type visits its indices in ascending order, even when the tile skips some.
+        const previous = words[at]!;
+        words[at] = (previous ? previous & 0xffff : index) | ((index + 1) << 16);
       }
     }
 }

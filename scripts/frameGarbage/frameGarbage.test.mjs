@@ -70,6 +70,63 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     expect(reportedOn(PER_FRAME, 'function draw() { return new Set(); }')).toEqual(['newCollection']);
   });
 
+  it('refuses to make a draw input the prototype of a new object', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(scene) { Object.assign(Object.create(scene), {}); Object.create({}); }'
+      )
+    ).toEqual(['newPrototype', 'newPrototype']);
+  });
+
+  it('accepts fixed prototypes, dictionaries and unrelated create functions', () => {
+    expect(
+      reportedOn(
+        'const base = {};',
+        PER_FRAME,
+        'function draw() { Object.create(base); Object.create(Foo.prototype); Object.create(null); }',
+        PER_FRAME,
+        'function alsoDraw(Object, scene) { Object.create(scene); factory.create(scene); }'
+      )
+    ).toEqual([]);
+  });
+
+  it('refuses temporary three bounds through namespace and named imports', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        "import { Sphere as Ball, Box2 } from 'three';",
+        'function bounds() { return new T.Box3(); }',
+        "useFrame(() => { bounds(); new Ball(); new Box2(); new T['Frustum'](); });"
+      )
+    ).toEqual(['newBounds', 'newBounds', 'newBounds', 'newBounds']);
+  });
+
+  it('accepts owned bounds, unrelated constructors and shadowed imports', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        "import { Sphere } from './geometry';",
+        'const box = new T.Box3();',
+        PER_FRAME,
+        'function draw(T) { box.makeEmpty(); new Sphere(); new T.Box3(); }'
+      )
+    ).toEqual([]);
+  });
+
+  it('refuses temporary arrays passed to set and accepts an existing source', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function pack(words, start, value) { words.set([value, 0], start); words.set(value, start); }'
+      )
+    ).toEqual(['temporaryArray']);
+  });
+
+  it.each(['toSorted', 'toReversed', 'toSpliced'])('refuses the array copy from %s', (method) => {
+    expect(reportedOn(PER_FRAME, `function draw(a) { return a.${method}(); }`)).toEqual(['arrayCopy']);
+  });
+
   it('refuses an array copy', () => {
     expect(reportedOn(PER_FRAME, 'function draw(list) { return list.slice(1); }')).toEqual(['arrayCopy']);
   });

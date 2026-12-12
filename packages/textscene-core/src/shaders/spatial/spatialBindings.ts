@@ -1,7 +1,7 @@
 import { bindAreaLightTextures, specialiseAreaLights, type AreaLightTextures } from './areaLights.js';
 import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
-import { depthCorrection, inverse, multiply } from '../../godot/math/projection.js';
+import { spatialFrameOf, type SpatialFrame } from './spatialFrame.js';
 import { transposed3x4 } from './instanceData.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
@@ -38,7 +38,6 @@ import type { ShownDecals } from './decals.js';
 import type { LightmapSource, LightmapTextures } from './lightmaps.js';
 import { REFLECTION_SCENE_BINDINGS, type ReflectionProbes } from './reflectionProbes.js';
 import { bindSceneElements } from './sceneElements.js';
-import { uprightProjection } from '../pipeline/godotRows.js';
 import type { PositionalLight } from './positionalLights.js';
 import {
   bindPositionalShadowAtlas,
@@ -150,15 +149,7 @@ function bindBackBuffer(this: BackBufferTextures, parameter: unknown): void {
   else parameter.bindTexture(this[buffer]);
 }
 
-/** A scene with its Godot projection and the inverse, which four bindings read, and the pass of the draw. */
-export interface SpatialFrame extends SpatialScene {
-  readonly projection: THREE.Matrix4;
-  readonly inverseProjection: THREE.Matrix4;
-  /** Whether the material draws in Godot's alpha pass, whose scene data has no roughness limiter. */
-  readonly isAlphaPass: boolean;
-}
-
-function roughnessLimiterOf(scene: SpatialScene): RoughnessLimiter {
+function roughnessLimiterOf(scene: SpatialFrame): RoughnessLimiter {
   return scene.roughnessLimiter ?? GODOT_ROUGHNESS_LIMITER;
 }
 
@@ -334,38 +325,23 @@ export function specialiseSpatial(spatial: TranspiledSpatial, render: Specialise
 export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
   const frame = spatialFrameOf(scene, spatial.material.transparent);
   writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
-  writeBindings(FOG_BINDINGS, spatial.uniforms, frame);
-  writeBindings(VOLUMETRIC_FOG_BINDINGS, spatial.uniforms, frame);
+  writeBindings(FOG_BINDINGS, spatial.uniforms, scene);
+  writeBindings(VOLUMETRIC_FOG_BINDINGS, spatial.uniforms, scene);
   bindVolumetricFog(spatial.textures, scene.volumetricFog);
-  writeBindings(DIRECTIONAL_LIGHT_BINDINGS, spatial.uniforms, frame);
-  writeBindings(DIRECTIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, frame);
-  writeBindings(SCENE_SKY_BINDINGS, spatial.uniforms, frame);
+  writeBindings(DIRECTIONAL_LIGHT_BINDINGS, spatial.uniforms, scene);
+  writeBindings(DIRECTIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, scene);
+  writeBindings(SCENE_SKY_BINDINGS, spatial.uniforms, scene);
   bindSkyLayers(spatial.textures, scene.sky);
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
-  writeBindings(POSITIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, frame);
+  writeBindings(POSITIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, scene);
   bindPositionalShadowAtlas(spatial.textures, scene.positionalShadowAtlas);
   bindAreaLightTextures(spatial.textures, scene.areaLightTextures);
   bindBackBuffers(spatial, scene.backBuffers);
-  writeBindings(REFLECTION_SCENE_BINDINGS, spatial.uniforms, frame);
-  writeBindings(SCREEN_SPACE_BINDINGS, spatial.uniforms, frame);
+  writeBindings(REFLECTION_SCENE_BINDINGS, spatial.uniforms, scene);
+  writeBindings(SCREEN_SPACE_BINDINGS, spatial.uniforms, scene);
   bindScreenSpaceBuffers(spatial.textures, scene.screenSpaceEffects);
   // A shadow or depth draw reads no element, and its camera would rebuild the colour view's cluster.
-  if (scene.drawsColour !== false) bindSceneElements(spatial, frame);
-}
-
-/**
- * `scene` with its Godot projection, for a draw in the alpha pass or not.
- * @perFrame
- */
-export function spatialFrameOf(scene: SpatialScene, isAlphaPass: boolean): SpatialFrame {
-  scene.camera.updateWorldMatrix(true, false);
-  const projection = projectionOf(scene);
-  // Object.create, not a spread: the frame reads the scene through its prototype, with no copy of its fields.
-  return Object.assign(Object.create(scene) as SpatialScene, {
-    projection: new THREE.Matrix4().fromArray(projection),
-    inverseProjection: new THREE.Matrix4().fromArray(inverse(projection)),
-    isAlphaPass,
-  });
+  if (scene.drawsColour !== false) bindSceneElements(spatial, scene);
 }
 
 /**
@@ -414,21 +390,6 @@ export function spatialDrawOf({ renderId, camera, scene, object, material }: Nod
     material: material!,
   };
 }
-
-/**
- * Y flipped, depth reversed into 0 to 1 (`render_scene_data_rd.cpp:82-85`); identity for a paraboloid.
- * @perFrame
- */
-function projectionOf(scene: SpatialScene): number[] {
-  const isParaboloid = (scene.shadowCast?.paraboloidSide ?? 0) !== 0;
-  const projection = isParaboloid ? IDENTITY : uprightProjection(scene.camera, upright).elements;
-  return multiply(depthCorrection(true), projection);
-}
-
-const IDENTITY = new THREE.Matrix4().elements;
-
-/** Written only by `projectionOf`, which reads it at once. */
-const upright = new THREE.Matrix4();
 
 /** The flags of a shadow draw (`render_scene_data_rd.cpp:121, 155`), none for any other draw. */
 function shadowFlagsOf(cast: ShadowCast | undefined): number {

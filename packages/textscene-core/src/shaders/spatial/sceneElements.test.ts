@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DecalSource } from './decalOrder.js';
 import type { PositionalLight } from './positionalLights.js';
 import type { ShownDecals } from './decals.js';
-import type { SpatialFrame } from './spatialBindings.js';
+import type { SpatialScene } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
 vi.mock('./cluster/cluster.js', async (importOriginal) => {
@@ -20,7 +20,7 @@ const BARE_SPATIAL = {
   textures: new Map(),
 } as unknown as TranspiledSpatial;
 
-function frameOf(overrides: Partial<SpatialFrame> = {}): SpatialFrame {
+function frameOf(overrides: Partial<SpatialScene> = {}): SpatialScene {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
   camera.updateMatrixWorld();
   return {
@@ -32,9 +32,6 @@ function frameOf(overrides: Partial<SpatialFrame> = {}): SpatialFrame {
     hasEnvironment: false,
     emissiveExposure: 1,
     directionalLights: [],
-    projection: camera.projectionMatrix,
-    inverseProjection: camera.projectionMatrixInverse,
-    isAlphaPass: false,
     ...overrides,
   };
 }
@@ -87,7 +84,7 @@ async function freshElements() {
   vi.resetModules();
   const { buildCluster } = await import('./cluster/cluster.js');
   const { bindSceneElements } = await import('./sceneElements.js');
-  const bind = (frame: SpatialFrame) => bindSceneElements(BARE_SPATIAL, frame);
+  const bind = (frame: SpatialScene) => bindSceneElements(BARE_SPATIAL, frame);
   return { bind, clustersBuilt: () => vi.mocked(buildCluster).mock.calls.length };
 }
 
@@ -139,6 +136,17 @@ describe('bindSceneElements', () => {
     expect(clustersBuilt() - before).toBe(0);
   });
 
+  it('rebuilds for a projection edit even when the old and new scales round to one float', async () => {
+    const { bind, clustersBuilt } = await freshElements();
+    const frame = frameOf({ positionalLights: [omniScaledBy(1)] });
+    bind(frame);
+    const before = clustersBuilt();
+    frame.camera.zoom += 1e-10;
+    frame.camera.updateProjectionMatrix();
+    bind(frame);
+    expect(clustersBuilt() - before).toBe(1);
+  });
+
   it('rebuilds the cluster when a decal moves', async () => {
     const { bind, clustersBuilt } = await freshElements();
     bind(frameOf({ decals: decalsAt(-8) }));
@@ -166,6 +174,34 @@ describe('bindSceneElements', () => {
 
     bind(frameOf());
 
+    expect(clustersBuilt() - before).toBe(1);
+  });
+
+  it('uploads edited light rows without rebuilding their unchanged coverage', async () => {
+    const { bind, clustersBuilt } = await freshElements();
+    const { FrameRows } = await import('../template/frameRows.js');
+    const writes = vi.spyOn(FrameRows.prototype, 'write');
+    try {
+      const light = omniScaledBy(1);
+      bind(frameOf({ positionalLights: [light] }));
+      const before = clustersBuilt();
+      const initial = writes.mock.calls.find(([name]) => name === 'omni_lights')![1].slice();
+      writes.mockClear();
+      bind(frameOf({ positionalLights: [{ ...light, energy: 2, color: new THREE.Color(1, 0, 0) }] }));
+      expect(clustersBuilt()).toBe(before);
+      expect(writes.mock.calls.map(([name]) => name)).toEqual(['omni_lights']);
+      expect(writes.mock.calls[0]![1]).not.toEqual(initial);
+    } finally {
+      writes.mockRestore();
+    }
+  });
+
+  it('moves an unchanged sphere between the omni and wide spot tile lists', async () => {
+    const { bind, clustersBuilt } = await freshElements();
+    const light = omniScaledBy(1);
+    bind(frameOf({ positionalLights: [light] }));
+    const before = clustersBuilt();
+    bind(frameOf({ positionalLights: [{ ...light, isSpot: true, spotAngle: 75 }] }));
     expect(clustersBuilt() - before).toBe(1);
   });
 

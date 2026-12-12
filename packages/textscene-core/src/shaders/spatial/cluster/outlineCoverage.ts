@@ -26,7 +26,10 @@ export function outlineCoverage(
     const centreX = (x + 0.5) * view.size;
     const centreY = (y + 0.5) * view.size;
     for (let edge = 0; edge < edges.length; edge += 4) {
-      const [ax, ay, dx, dy] = [edges[edge]!, edges[edge + 1]!, edges[edge + 2]!, edges[edge + 3]!];
+      const ax = edges[edge]!;
+      const ay = edges[edge + 1]!;
+      const dx = edges[edge + 2]!;
+      const dy = edges[edge + 3]!;
       const reach = dx * (centreY - ay) - dy * (centreX - ax) + halfTile * (Math.abs(dx) + Math.abs(dy));
       if (reach < 0) return false;
     }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { bindComparedDepth } from '../language/comparedTextures.js';
-import type { SpatialFrame } from './spatialBindings.js';
+import type { SpatialScene } from './spatialBindings.js';
 import {
   DIRECTIONAL_SHADOW_SIZE_DEFAULT,
   MAX_DIRECTIONAL_LIGHTS,
@@ -75,9 +75,9 @@ const NO_COLOR: Readonly<THREE.Color> = new THREE.Color(0, 0, 0);
 function lightMember<T>(
   member: string,
   godot: string,
-  valueOf: (light: DirectionalLight, slot: number, frame: SpatialFrame) => T,
+  valueOf: (light: DirectionalLight, slot: number, frame: SpatialScene) => T,
   empty: T
-): Binding<SpatialFrame> {
+): Binding<SpatialScene> {
   const slots = new Array<T>(MAX_DIRECTIONAL_LIGHTS);
   return {
     uniform: `${LIGHTS}.${member}`,
@@ -105,7 +105,7 @@ function viewDirection(light: DirectionalLight, slot: number): THREE.Vector3 {
 }
 
 /** The direction member, which takes the camera's basis once a draw before it fills the slots. */
-function directionMember(): Binding<SpatialFrame> {
+function directionMember(): Binding<SpatialScene> {
   const member = lightMember('direction', 'light_storage.cpp:640-644', viewDirection, NO_DIRECTION);
   return {
     ...member,
@@ -124,9 +124,9 @@ function directionMember(): Binding<SpatialFrame> {
 function shadowMember<T>(
   member: string,
   godot: string,
-  valueOf: (shadow: DirectionalShadow, slot: number, frame: SpatialFrame) => T,
+  valueOf: (shadow: DirectionalShadow, slot: number, frame: SpatialScene) => T,
   empty: T
-): Binding<SpatialFrame> {
+): Binding<SpatialScene> {
   return lightMember(
     member,
     godot,
@@ -191,7 +191,7 @@ export function godotShadowMatrix(
  * `shadow_matrix1` to `4`, which the atlas reads map back to the stored depth.
  * @notPerFrame a binding is built once
  */
-function splitMatrixMember(split: number): Binding<SpatialFrame> {
+function splitMatrixMember(split: number): Binding<SpatialScene> {
   const matrices = Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Matrix4());
   return shadowMember(
     `shadow_matrix${split + 1}`,
@@ -207,7 +207,7 @@ const NO_UV_SCALE: Readonly<THREE.Vector2> = new THREE.Vector2();
 const matrixRow = new THREE.Vector3();
 
 /** `uv_scale1` to `4`: the atlas UV per world unit across the split box, its matrix's first two rows. */
-function uvScaleMember(split: number): Binding<SpatialFrame> {
+function uvScaleMember(split: number): Binding<SpatialScene> {
   const scales = Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector2());
   const rowLength = ({ elements }: THREE.Matrix4, row: number) =>
     matrixRow.set(elements[row]!, elements[row + 4]!, elements[row + 8]!).length();
@@ -223,7 +223,7 @@ function uvScaleMember(split: number): Binding<SpatialFrame> {
 }
 
 /** Each member of the row a light fills (`light_storage.cpp:636-756`). */
-export const DIRECTIONAL_LIGHT_BINDINGS: readonly Binding<SpatialFrame>[] = [
+export const DIRECTIONAL_LIGHT_BINDINGS: readonly Binding<SpatialScene>[] = [
   {
     uniform: `${SCENE_DATA}.directional_light_count`,
     godot: 'render_scene_data_rd.cpp:151',
@@ -269,7 +269,7 @@ const DIRECTIONAL_SOFT_SHADOW_KERNEL = softShadowKernelOf(SOFT_LOW_SHADOW_SAMPLE
 const DIRECTIONAL_PENUMBRA_SHADOW_KERNEL = softShadowKernelOf(SOFT_LOW_PENUMBRA_SAMPLES);
 
 /** The members of the scene data the directional shadows read. */
-export const DIRECTIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
+export const DIRECTIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[] = [
   {
     uniform: `${SCENE_DATA}.directional_shadow_pixel_size`,
     godot: 'renderer_scene_render_rd.cpp:1386-1390',
