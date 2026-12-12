@@ -1,8 +1,8 @@
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import { readBones, showRestOnlyOf } from '../../../nodes/3d/skeleton3d/readBones';
 import { BonePoses } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import { overlayPropertyWrites } from '../../../parser/overridePropertyWrites';
-import { bindGlbJoints, writeGlbBonePoses } from './glbBonePoses';
+import { prepareGlbJoints, bindGlbJoints, writeGlbBonePoses } from './glbBonePoses';
 import type { TscnNode } from '../../../parser/types';
 import type { Node3DProperties } from '../../../nodes/base/node3d/types';
 import { boneKeyOf } from '../../../nodes/3d/skeleton3d/boneTable';
@@ -10,7 +10,7 @@ import { godotNodePaths, importedBoneTables } from '../../../resources/formats/g
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { decomposeForR3F } from '../../nodeTransform';
 import type { GlbObjectEntry } from './glbHierarchy';
-import { writeNodeTransform } from './glbNodeTransform';
+import { resetBoneContent, writeNodeTransform } from './glbNodeTransform';
 import { relativeTo } from '../../../utils/nodePath';
 import { warnOnce } from '../../../utils/warnOnce';
 import { findGlbFrame, glbFrames, type GlbFrame } from './glbPathLookup';
@@ -20,14 +20,14 @@ const UNREAD_PROPERTIES: Readonly<Record<GlbFrame['kind'], readonly string[]>> =
   boneAttachment: ['bone_name', 'bone_idx', 'override_pose', 'use_external_skeleton', 'external_skeleton'],
 };
 
-// eslint-disable-next-line no-restricted-syntax -- edits restore the previous pose before applying new writes
-const imported = new WeakMap<THREE.Object3D, Array<() => void>>();
+// eslint-disable-next-line no-restricted-syntax -- applyGlbSkeletonOverrides stores each edit until resetGlbBonePoses restores and clears it
+const poseRestores = new WeakMap<THREE.Object3D, Array<() => void>>();
 
 function resetGlbBonePoses(root: THREE.Object3D): void {
-  const previous = imported.get(root);
+  const previous = poseRestores.get(root);
   if (!previous) return;
   for (const reset of previous.reverse()) reset();
-  imported.delete(root);
+  poseRestores.delete(root);
 }
 
 export function applyGlbSkeletonOverrides(
@@ -39,6 +39,8 @@ export function applyGlbSkeletonOverrides(
   const tables = importedBoneTables(root);
   if (!tables) return;
   resetGlbBonePoses(root);
+  const prepared = prepareGlbJoints(entries);
+  for (const object of prepared.content) resetBoneContent(object);
   const writes = new Map<string, TscnNode['rawProperties']>();
   for (const override of overrides) {
     const path = pathOf(override);
@@ -55,10 +57,10 @@ export function applyGlbSkeletonOverrides(
     if (!frame) continue;
     const bones = tables.get(path)!;
     const poses = new BonePoses(readBones(raw, bones), showRestOnlyOf(raw));
-    const joints = bindGlbJoints(entries, frame, bones, poses, restores);
+    const joints = bindGlbJoints(prepared, frame, bones, poses, restores);
     writeGlbBonePoses(joints, poses);
   }
-  imported.set(root, restores);
+  poseRestores.set(root, restores);
 }
 
 /**

@@ -5,16 +5,10 @@
  * collide, and a path through a missing node binds nothing, as Godot's `get_node` does.
  */
 
-import { AnimationClip, type KeyframeTrack, type Matrix4, type Object3D } from 'three';
+import { AnimationClip, type KeyframeTrack, type Object3D } from 'three';
 import { declaredTracks, declaredPoses } from './declaredPose';
 import { warn } from '@textscene/utils/logger';
-import {
-  godotBoneRest,
-  godotNodeName,
-  isGlbObject,
-  isGodotSceneRoot,
-} from '../../resources/formats/glb/godotNodes';
-import { composeTracksOntoRestPose } from './restPoseTracks';
+import { godotNodeName, isGlbObject, isGodotSceneRoot } from '../../resources/formats/glb/godotNodes';
 import { findGlbObject } from '../internal/glb-scene-root/glbPathLookup';
 
 /** A node name never holds a `.` (`godot/string/nodeName.ts`), so the first one ends the path. */
@@ -106,11 +100,25 @@ export function trackTargetFinder(
  * dropped with a warning, so the rest of the clip still plays.
  */
 export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Object3D>): AnimationClip {
-  const restByUuid = new Map<string, Matrix4>();
+  return bindTargets(clip, (path) => targets.get(path));
+}
+
+/** Morph tracks keep their mesh bindings when transform tracks target a separate bone. */
+export function bindJointTracks(clip: AnimationClip, joints: ReadonlyMap<string, Object3D>): AnimationClip {
+  return bindTargets(clip, (path, property) =>
+    property === '.morphTargetInfluences' ? null : (joints.get(path) ?? null)
+  );
+}
+
+function bindTargets(
+  clip: AnimationClip,
+  targetOf: (path: string, property: string) => Object3D | null | undefined
+): AnimationClip {
   let declared: Map<Object3D, Set<string>> | undefined;
   const tracks = clip.tracks.flatMap((track): KeyframeTrack[] => {
     const { path, property } = splitTrackName(track.name);
-    const target = targets.get(path);
+    const target = targetOf(path, property);
+    if (target === null) return [track];
     if (!target) {
       warn(`[AnimationPlayer] "${clip.name}": no node at "${path}", so its ${property} track binds nothing`);
       return [];
@@ -121,14 +129,12 @@ export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Objec
       if (parts) parts.add(property);
       else declared.set(target, new Set([property]));
     }
-    const rest = restByUuid.has(target.uuid) ? undefined : godotBoneRest(target);
-    if (rest) restByUuid.set(target.uuid, rest);
     const renamed = track.clone();
     renamed.name = `${target.uuid}${property}`;
     return [renamed];
   });
-  const bound = restByUuid.size === 0 ? tracks : composeTracksOntoRestPose(tracks, restByUuid);
-  const result = new AnimationClip(clip.name, clip.duration, bound, clip.blendMode);
+  const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
+  result.userData = { ...clip.userData };
   if (declared) declaredTracks.set(result, declared);
   return result;
 }

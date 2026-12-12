@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
 import { cloneWithMaterials, createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
-import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
+import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
@@ -208,8 +208,6 @@ describe('applyGlbNodeOverrides on a path no node or frame has', () => {
   });
 });
 
-const AS_BONES = { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, importAsSkeletonBones: true } };
-
 async function loadSkeleton(asBones = false) {
   const file = asBones ? 'unit-glb-skeleton-bones.glb' : 'unit-glb-skeleton.glb';
   const bytes = fileBytes(join(fixturesDir(), 'meshes', file));
@@ -316,11 +314,12 @@ describe('changing an imported pose', () => {
   it('detaches Sword from a collapsed Hip and restores the parent on reset', async () => {
     const root = await loadSkeleton(true);
     const sword = root.getObjectByName('Sword')!;
-    const hip = sword.parent;
+    applyGlbNodeOverrides(root, []);
+    const hip = sword.parent!.parent;
     applyGlbNodeOverrides(root, [pose({ 'bones/1/scale': 'Vector3(0, 1, 1)', 'bones/2/parent': '-1' })]);
     expect(worldPosition(root, 'Sword')).toEqual([1.5, 0.5, 0]);
     applyGlbNodeOverrides(root, []);
-    expect(sword.parent).toBe(hip);
+    expect(sword.parent!.parent).toBe(hip);
   });
 
   it('discards a previous mesh edit when a bone edit replaces it', async () => {

@@ -36,6 +36,7 @@ binds nothing.
 
 ## Consequences
 
-The previewer applies a transform override or track to the current pose of a node that Godot
-imports as a bone. When the scene poses that skeleton, `glbBonePoses.ts` gives the joint a
-separate object. Otherwise, `boneRest.ts` combines the transforms on the shared object.
+A glTF node can become a Godot bone and still have a mesh, camera or light.
+The previewer gives the bone and its content separate objects. A glTF transform track moves the bone.
+A scene transform track or override on the content sets its own transform.
+Editing a bone pose keeps both animation targets.

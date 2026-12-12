@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { decomposeForR3F, node3dGroupSpread } from './nodeTransform';
+import { applyPlacedLocal, decomposeForR3F, node3dGroupSpread } from './nodeTransform';
 import { parseTransform3D } from '../utils/transform';
 
 const SHEARED = parseTransform3D(
@@ -61,5 +61,29 @@ describe('node3dGroupSpread', () => {
     plain.scale.set(...decomposeForR3F(ROTATED_AND_SCALED).scale);
     plain.updateMatrix();
     expect(group.matrix.elements).toEqual(plain.matrix.elements);
+  });
+});
+
+describe('applyPlacedLocal', () => {
+  it('replaces an old shear with a plain basis', () => {
+    const group = groupFrom(decomposeForR3F(SHEARED));
+    applyPlacedLocal(group, ROTATED_AND_SCALED!);
+    expect(group.position.toArray()).toEqual([1, 2, 3]);
+    expect(group.matrix.elements[1]).toBeCloseTo(3);
+    expect(group.updateMatrix).toBe(THREE.Object3D.prototype.updateMatrix);
+  });
+  it('keeps the surviving axes of a singular basis', () => {
+    const group = new THREE.Group();
+    applyPlacedLocal(group, parseTransform3D('Transform3D(0, 0, 0, 0, 0, -1, 0, 2, 0, 0, 0, 0)')!);
+    expect(group.matrix.elements.slice(4, 7)).toEqual([0, 0, 2]);
+    expect(group.matrix.elements.every(Number.isFinite)).toBe(true);
+  });
+  it('keeps a shear when position changes', () => {
+    const group = new THREE.Group();
+    applyPlacedLocal(group, SHEARED!);
+    group.position.x++;
+    group.updateMatrix();
+    expect(group.matrix.elements[12]).toBeCloseTo(1.666667);
+    expect(group.matrix.elements[1]).toBeCloseTo(-0.529877);
   });
 });

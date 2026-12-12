@@ -6,7 +6,6 @@
  */
 
 import * as THREE from 'three';
-import { perObject } from '@textscene/utils/perObject';
 import type { GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
 import type { GltfImportNames } from '../../../godot/import/gltfImportNames';
 import type { GltfSceneNode } from '../../../godot/import/gltfImportScene';
@@ -206,27 +205,9 @@ export function localParts(object: THREE.Object3D) {
   };
 }
 
-const restMatrix = perObject((rest: NonNullable<GodotTag['rest']>) =>
-  new THREE.Matrix4().compose(
-    new THREE.Vector3().fromArray(rest.position),
-    new THREE.Quaternion().fromArray(rest.quaternion),
-    new THREE.Vector3().fromArray(rest.scale)
-  )
-);
-
-const separate = new WeakSet<THREE.Object3D>();
-
-export function setBoneContentSeparated(object: THREE.Object3D, active: boolean): GodotTag['rest'] {
-  const rest = tagOf(object)?.rest;
-  if (rest && active) separate.add(object);
-  else separate.delete(object);
-  return rest;
-}
-
-/** The shared glTF transform that carries the content until the joint has an object of its own. */
-export function godotBoneRest(object: THREE.Object3D): THREE.Matrix4 | undefined {
-  const rest = tagOf(object)?.rest;
-  return rest && !separate.has(object) ? restMatrix(rest) : undefined;
+/** If GLTFLoader creates only a content object, use its original glTF transform for the bone. */
+export function godotBoneRest(object: THREE.Object3D): GodotTag['rest'] {
+  return tagOf(object)?.rest;
 }
 
 /** Whether `object` is a skinned mesh that Godot moves below its Skeleton3D. */

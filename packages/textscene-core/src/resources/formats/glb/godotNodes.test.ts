@@ -4,6 +4,8 @@ import { cloneWithMaterials, createGLBMesh } from './glbProcessing';
 import { nodesGlb } from './testing/nodesGlb';
 import { RIG_GLB } from './testing/rigGlb';
 import {
+  shareBoneTables,
+  importedBoneTables,
   godotBoneRest,
   godotFrames,
   godotNodeName,
@@ -117,7 +119,7 @@ describe('godotBoneRest', () => {
 
   it('keeps the glTF transform of a node Godot makes a bone, which the bone holds as its rest pose', async () => {
     const sword = byName(await createGLBMesh(SWORD_GLB, GODOT_44), 'Sword');
-    expect(godotBoneRest(sword)?.elements.slice(12, 15)).toEqual([1.5, 0.5, 0]);
+    expect(godotBoneRest(sword)?.position).toEqual([1.5, 0.5, 0]);
   });
 
   it('keeps it on a clone', async () => {
@@ -128,5 +130,26 @@ describe('godotBoneRest', () => {
   it('gives none for a node that Godot keeps as a node, whose transform is its own', async () => {
     const sword = byName(await createGLBMesh(SWORD_GLB, NO_SIDECAR), 'Sword');
     expect(godotBoneRest(sword)).toBeUndefined();
+  });
+});
+
+describe('shareBoneTables', () => {
+  it('shares a single imported table across consumer roots', async () => {
+    const source = await createGLBMesh(RIG_GLB, NO_SIDECAR);
+    const copy = source.clone();
+    shareBoneTables(source, copy);
+    expect(importedBoneTables(copy)).toBe(importedBoneTables(source));
+    expect(importedBoneTables(copy)?.get('Armature/Skeleton3D')?.[0]?.name).toBe('Hip');
+  });
+  it('ignores a source with no import data', () => {
+    const clone = new THREE.Group();
+    shareBoneTables(new THREE.Group(), clone);
+    expect(importedBoneTables(clone)).toBeUndefined();
+  });
+  it('keeps a plain GLB without a table', async () => {
+    const source = await createGLBMesh(nodesGlb([{ name: 'Box', mesh: 0 }]), NO_SIDECAR);
+    const copy = source.clone();
+    shareBoneTables(source, copy);
+    expect(importedBoneTables(copy)).toBeUndefined();
   });
 });

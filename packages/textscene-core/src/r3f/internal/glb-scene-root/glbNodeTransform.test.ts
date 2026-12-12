@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { writeNodeTransform } from './glbNodeTransform';
+import { resetBoneContent, writeNodeTransform } from './glbNodeTransform';
 import { decomposeForR3F } from '../../nodeTransform';
 import { parseTransform3D } from '../../../utils/transform';
 
@@ -19,5 +19,28 @@ describe('writeNodeTransform', () => {
     target.updateMatrix = own;
     writeNodeTransform(target, SHEARED);
     expect(target.updateMatrix).toBe(own);
+  });
+});
+
+describe('resetBoneContent', () => {
+  it('clears an authored shear', () => {
+    const target = new THREE.Object3D();
+    writeNodeTransform(target, SHEARED);
+    resetBoneContent(target);
+    expect(target.matrix.elements).toEqual(new THREE.Matrix4().elements);
+  });
+  it('preserves a matrix updater the object already owns', () => {
+    const target = new THREE.Object3D();
+    const update = () => {};
+    target.updateMatrix = update;
+    resetBoneContent(target);
+    expect(target.updateMatrix).toBe(update);
+  });
+  it('leaves a currently animated object at its held pose', () => {
+    const target = new THREE.Object3D();
+    resetBoneContent(target);
+    target.position.x = 1;
+    resetBoneContent(target);
+    expect(target.position.x).toBe(1);
   });
 });

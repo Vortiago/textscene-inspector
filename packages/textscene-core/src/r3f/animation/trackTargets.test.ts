@@ -2,9 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { AnimationClip, NumberKeyframeTrack, VectorKeyframeTrack } from 'three';
 import * as logger from '@textscene/utils/logger';
-import { bindClip, splitTrackName, trackTargetFinder, trackTargetPaths } from './trackTargets';
+import {
+  bindJointTracks,
+  bindClip,
+  splitTrackName,
+  trackTargetFinder,
+  trackTargetPaths,
+} from './trackTargets';
 import { tagAsLoadedGlb } from '../../resources/formats/glb/testing/loadedGlbTags';
-import { godotBoneRest } from '../../resources/formats/glb/godotNodes';
 import { createGLBMesh } from '../../resources/formats/glb/glbProcessing';
 import { RIG_GLB } from '../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../resources/formats/glb/testing/noSidecar';
@@ -150,11 +155,10 @@ describe('trackTargetPaths', () => {
 });
 
 describe('bindClip', () => {
-  it('composes a track onto the rest pose of a node Godot makes a bone', () => {
+  it('keeps a mesh track local under the joint Godot makes of the mesh', () => {
     const { robot, sword } = mountRobot();
     sword.position.set(1.5, 0.5, 0);
     tagAsLoadedGlb(robot.group, { namingVersion: 1 });
-    expect(godotBoneRest(sword)).toBeDefined();
     const clip = new AnimationClip('lift', 1, [
       new VectorKeyframeTrack(
         'Root/Robot/Armature/Skeleton3D/Sword/Sword.position',
@@ -171,7 +175,7 @@ describe('bindClip', () => {
       ])
     );
 
-    expect(Array.from(bound.tracks[0]!.values)).toEqual([1.5, 0.5, 0, 1.5, 2, 0]);
+    expect(Array.from(bound.tracks[0]!.values)).toEqual([0, 0, 0, 0, 1.5, 0]);
   });
 
   it('renames each track to its target’s uuid, which PropertyBinding matches exactly', () => {
@@ -220,5 +224,28 @@ describe('bindClip', () => {
 describe('splitTrackName', () => {
   it('splits at the first dot, since a node name holds none', () => {
     expect(splitTrackName('Root/Arm.rotation[x]')).toEqual({ path: 'Root/Arm', property: '.rotation[x]' });
+  });
+});
+
+describe('bindJointTracks', () => {
+  const joint = new THREE.Bone();
+  const targets = new Map([['Sword', joint]]);
+  it('binds the joint transform and preserves imported clip settings', () => {
+    const track = new THREE.VectorKeyframeTrack('Sword.scale', [0], [1, 2, 3], THREE.InterpolateDiscrete);
+    const clip = new THREE.AnimationClip('lift', 1, [track]);
+    clip.userData.loop = 1;
+    const bound = bindJointTracks(clip, targets);
+    expect(bound.tracks[0]!.name).toBe(joint.uuid + '.scale');
+    expect(bound.tracks[0]!.getInterpolation()).toBe(THREE.InterpolateDiscrete);
+    expect(bound.userData).toEqual(clip.userData);
+    expect(track.name).toBe('Sword.scale');
+  });
+  it('keeps a morph track on the mesh', () => {
+    const track = new THREE.NumberKeyframeTrack('Sword.morphTargetInfluences', [0], [1]);
+    expect(bindJointTracks(new THREE.AnimationClip('raise', 1, [track]), targets).tracks[0]).toBe(track);
+  });
+  it('keeps the binding of an unrelated track', () => {
+    const track = new THREE.VectorKeyframeTrack('Other.position', [0], [1, 2, 3]);
+    expect(bindJointTracks(new THREE.AnimationClip('lift', 1, [track]), targets).tracks[0]).toBe(track);
   });
 });

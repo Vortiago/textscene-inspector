@@ -39,6 +39,7 @@ function trackPresentedBasis(targets: PresentedTargets, object: Object3D, held?:
 
 interface MountedPose {
   file: DeclaredPose;
+  intrinsicUpdate?: Object3D['updateMatrix'];
   owners?: Map<PresentedTargets, HeldChannels>;
   presented?: boolean;
   mixer?: Object3D;
@@ -91,13 +92,18 @@ export function applyRelayPose(
 }
 
 /** A held mixer owns only its actual bound channels when the file pose changes. */
-export function publishDeclaredPose(object: Object3D, file: DeclaredPose) {
+export function publishDeclaredPose(
+  object: Object3D,
+  file: DeclaredPose,
+  intrinsicUpdate?: Object3D['updateMatrix']
+) {
   const pose = declaredPoses.get(object);
   if (pose) {
     pose.file = file;
+    pose.intrinsicUpdate = intrinsicUpdate;
     applyDeclaredPose(object, pose);
   } else {
-    declaredPoses.set(object, { file });
+    declaredPoses.set(object, { file, intrinsicUpdate });
     file(object);
   }
 }
@@ -179,7 +185,8 @@ export function declaredWrites(actions: Actions) {
       if (sample && keepDrawn) sample.drawn.restore(object);
       if (changed && previous && !pose.presented) applyDeclaredPose(object, pose);
       else if (wrote && held && !held.channels.positionOnly && (!pose.presented || !keepDrawn))
-        object.updateMatrix = Object3D.prototype.updateMatrix;
+        // A keyed basis replaces a file shear. An intrinsic updater still maps into the object's space.
+        object.updateMatrix = pose.intrinsicUpdate ?? Object3D.prototype.updateMatrix;
       pose.mixer = undefined;
     }
   };
