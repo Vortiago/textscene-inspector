@@ -3,7 +3,7 @@ import { add, ivec2, nodeObject, uniform } from 'three/tsl';
 import { NodeUpdateType, type Node, type NodeBuilder, type NodeFrame, type UniformNode } from 'three/webgpu';
 import { intNode, tsl } from '../language/compositeParts.js';
 import { ShaderUvTextureNode } from '../uniforms/shaderUvTexture.js';
-import { bindForDraw, uploadRows } from './drawnTextureBinding.js';
+import { bindForDraw, texturePropertiesOf, uploadRows } from './drawnTextureBinding.js';
 
 /** The texels of one row. WebGL 2 promises 2048 texels a side, so a row stays inside it. */
 export const ROW_TEXELS = 1024;
@@ -11,11 +11,11 @@ export const ROW_TEXELS = 1024;
 /** A texel holds 16 bytes: four 32-bit words. */
 export const TEXEL_WORDS = 4;
 
-const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
+export const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
 
-/** The rows of one block: its words, and its first row, which the store moves. */
+/** The word count and row allocation of one block. */
 export interface RowRegion {
-  words: Uint32Array;
+  length: number;
   rows: number;
   /** Written only by `move`. */
   firstRow: number;
@@ -76,7 +76,7 @@ export class RowStore {
   /** A region after the others, one row of zeros until a write. */
   region(): RowRegion {
     const region: RowRegion = {
-      words: new Uint32Array(0),
+      length: 0,
       rows: 1,
       firstRow: 0,
       firstRowNode: this.firstRowNode(),
@@ -87,30 +87,48 @@ export class RowStore {
   }
 
   /** Writes a region's words from its first row, moving later regions as it grows. False for no change. */
-  write(region: RowRegion, words: Uint32Array): boolean {
+  write(region: RowRegion, words: Uint32Array, dirty?: { first: number; end: number }): boolean {
     // Never shrinks: draws of other lengths in one render would each lay out and drop the uploaded texture.
     const rows = Math.max(region.rows, Math.ceil(words.length / ROW_WORDS));
-    if (this.hasWriter && rows === region.rows && this.holds(region, words)) return false;
-    region.words = words;
+    const oldLength = region.length;
+    if (this.hasWriter && rows === region.rows) {
+      const first = this.firstChange(region, words);
+      if (first === -1) {
+        region.length = words.length;
+        return false;
+      }
+      if (dirty) {
+        const data = (this.texture.image as { data: Uint32Array }).data;
+        const start = region.firstRow * ROW_WORDS;
+        let end = Math.max(oldLength, words.length);
+        while (end > first + 1 && data[start + end - 1] === (words[end - 1] ?? 0)) end--;
+        dirty.first = first;
+        dirty.end = end;
+      }
+    } else if (dirty) dirty.end = 0;
     this.hasWriter = true;
-    this.settle();
-    if (rows === region.rows) this.copy(region);
-    else {
+    if (rows !== region.rows) {
       region.rows = rows;
+      region.length = 0;
       this.layOut();
-    }
+    } else this.settle();
+    const data = (this.texture.image as { data: Uint32Array }).data;
+    const start = region.firstRow * ROW_WORDS;
+    if (oldLength > words.length) data.fill(0, start + words.length, start + oldLength);
+    data.set(words, start);
+    region.length = words.length;
     this.texture.needsUpdate = true;
     return true;
   }
 
-  /** Whether the texture holds `words` at the region's first row, and zeros where its last words ended. */
-  private holds(region: RowRegion, words: Uint32Array): boolean {
+  /** Compare with the texture since a writer may reuse and mutate the same array. */
+  private firstChange(region: RowRegion, words: Uint32Array): number {
     const data = (this.texture.image as { data: Uint32Array }).data;
     const start = region.firstRow * ROW_WORDS;
-    for (let index = 0; index < words.length; index++) if (data[start + index] !== words[index]) return false;
-    for (let index = words.length; index < region.words.length; index++)
-      if (data[start + index] !== 0) return false;
-    return true;
+    for (let index = 0; index < words.length; index++) if (data[start + index] !== words[index]) return index;
+    for (let index = words.length; index < region.length; index++)
+      if (data[start + index] !== 0) return index;
+    return -1;
   }
 
   /** Writes each drawn object's words: the node handler owns onBeforeRender (`WebGLNodesHandler.js:455`). */
@@ -170,22 +188,22 @@ export class RowStore {
   }
 
   private layOut(): void {
+    const previous = (this.texture.image as { data: Uint32Array }).data;
+    let height = 0;
+    for (const region of this.regions) height += region.rows;
+    const data = new Uint32Array(height * ROW_WORDS);
     let firstRow = 0;
     for (const region of this.regions) {
+      // A writer may already have reused its input for another region.
+      const start = region.firstRow * ROW_WORDS;
+      if (region.length) data.set(previous.subarray(start, start + region.length), firstRow * ROW_WORDS);
       move(region, firstRow);
       firstRow += region.rows;
     }
     // three allocates a texture's storage once, so a new height takes a new texture.
     this.texture.dispose();
-    this.texture.image = { data: new Uint32Array(firstRow * ROW_WORDS), width: ROW_TEXELS, height: firstRow };
-    for (const region of this.regions) this.copy(region);
+    this.texture.image = { data, width: ROW_TEXELS, height };
     this.settle();
-  }
-
-  private copy(region: RowRegion): void {
-    const data = (this.texture.image as { data: Uint32Array }).data;
-    const start = region.firstRow * ROW_WORDS;
-    data.fill(0, start + region.words.length, start + region.rows * ROW_WORDS).set(region.words, start);
   }
 }
 
@@ -252,10 +270,7 @@ function zeroRows(rows: number): THREE.DataTexture {
 
 /** three uploads textures only after a draw of another material (`WebGLRenderer.js:2760`): this uploads. */
 function uploadBetweenDraws(renderer: THREE.WebGLRenderer, texture: THREE.DataTexture): void {
-  const properties = renderer.properties.get(texture) as {
-    __webglTexture?: WebGLTexture;
-    __version?: number;
-  };
+  const properties = texturePropertiesOf(renderer, texture);
   // Not uploaded by this renderer yet: three allocates and uploads it as it binds it for this draw.
   if (!properties.__webglTexture || properties.__version === undefined) return;
   // Every row, not the drawn region's: the version this marks covers the writes of every region.

@@ -48,6 +48,8 @@ import {
 
 /** What the colour pass reads from a frame. */
 export interface SpatialScene {
+  /** The drawing renderer lets frame buffers check which version this context has uploaded. */
+  readonly renderer?: THREE.WebGLRenderer;
   readonly camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   /** The size of the viewport in pixels. */
   readonly width: number;

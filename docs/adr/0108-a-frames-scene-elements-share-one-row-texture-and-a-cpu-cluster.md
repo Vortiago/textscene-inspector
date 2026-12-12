@@ -27,6 +27,7 @@ WebGL 2 has no storage buffer, no compute shader and no atomic. ADR-0093 gives e
 
 ## Consequences
 
+- Frame writes compare words against the last texture contents, including the zeros left by a shorter input. If the changed words fit one row, three.js can upload just the affected texels. Pending changes to that row share one range. New layouts, changes spanning rows, and renderers without the exact preceding texture version use a full upload.
 - The lit colour pass leaves a material 5 of the 16 fragment samplers. `litFit.test.ts` counts them.
 - The CPU cluster marks about 18% more probe tiles than Godot's raster in a view of 8 probes over a floor. Each extra tile costs one inside test per fragment.
 - On lavapipe, 8 box-projected probes add 10.5 ms to a frame against 6.1 ms in Godot, and 40 decals add 3.0 ms against 1.6 ms. The same scene without them is 2.6 times Godot's cost.

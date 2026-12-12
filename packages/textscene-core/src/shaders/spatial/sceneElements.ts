@@ -254,7 +254,7 @@ export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialFram
  */
 export function showSceneElements(buffers: ReadonlyMap<string, RowBlock>, frame: SpatialFrame): Cluster {
   elementFrame.update(frame);
-  elementFrame.rows.show(buffers);
+  elementFrame.rows.show(buffers, frame.renderer);
   return elementFrame.cluster;
 }
 

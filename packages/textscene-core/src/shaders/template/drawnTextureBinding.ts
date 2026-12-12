@@ -12,6 +12,14 @@ interface TextureProperties {
   __version?: number;
 }
 
+/** @perFrame */
+export function texturePropertiesOf(
+  renderer: THREE.WebGLRenderer,
+  texture: THREE.DataTexture
+): TextureProperties {
+  return renderer.properties.get(texture) as TextureProperties;
+}
+
 /** Written only by `namesIn`: each program's name for a texture node, null for none. */
 // eslint-disable-next-line no-restricted-syntax -- a disposed program is collected with its entry
 const samplerNames = new WeakMap<object, Map<object, string | null>>();
@@ -30,7 +38,7 @@ export function bindForDraw(frame: NodeFrame, node: object, texture: THREE.DataT
   const unit = name === null ? undefined : program.getUniforms().map[name]?.cache[0];
   if (typeof unit !== 'number') return;
   const gl = renderer.getContext() as WebGL2RenderingContext;
-  const textureProperties = renderer.properties.get(texture) as TextureProperties;
+  const textureProperties = texturePropertiesOf(renderer, texture);
   if (!textureProperties.__webglTexture) allocate(renderer, gl, texture);
   renderer.state.bindTexture(gl.TEXTURE_2D, textureProperties.__webglTexture!, gl.TEXTURE0 + unit);
   if (textureProperties.__version !== texture.version) uploadBound(renderer, gl, texture, textureProperties);
