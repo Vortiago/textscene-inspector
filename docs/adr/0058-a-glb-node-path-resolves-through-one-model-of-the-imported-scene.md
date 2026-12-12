@@ -37,4 +37,5 @@ binds nothing.
 ## Consequences
 
 The previewer applies a transform override or track to the current pose of a node that Godot
-imports as a bone. `boneRest.ts` combines those transforms.
+imports as a bone. When the scene poses that skeleton, `glbBonePoses.ts` gives the joint a
+separate object. Otherwise, `boneRest.ts` combines the transforms on the shared object.

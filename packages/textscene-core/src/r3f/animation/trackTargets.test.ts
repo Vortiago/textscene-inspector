@@ -4,7 +4,7 @@ import { AnimationClip, NumberKeyframeTrack, VectorKeyframeTrack } from 'three';
 import * as logger from '@textscene/utils/logger';
 import { bindClip, splitTrackName, trackTargetFinder, trackTargetPaths } from './trackTargets';
 import { tagAsLoadedGlb } from '../../resources/formats/glb/testing/loadedGlbTags';
-import { godotBoneContentBase } from '../../resources/formats/glb/godotNodes';
+import { godotBoneRest } from '../../resources/formats/glb/godotNodes';
 import { createGLBMesh } from '../../resources/formats/glb/glbProcessing';
 import { RIG_GLB } from '../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../resources/formats/glb/testing/noSidecar';
@@ -154,7 +154,7 @@ describe('bindClip', () => {
     const { robot, sword } = mountRobot();
     sword.position.set(1.5, 0.5, 0);
     tagAsLoadedGlb(robot.group, { namingVersion: 1 });
-    expect(godotBoneContentBase(sword)).toBeDefined();
+    expect(godotBoneRest(sword)).toBeDefined();
     const clip = new AnimationClip('lift', 1, [
       new VectorKeyframeTrack(
         'Root/Robot/Armature/Skeleton3D/Sword/Sword.position',

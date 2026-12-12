@@ -12,6 +12,8 @@ import * as logger from '@textscene/utils/logger';
 import { cloneWithMaterials, createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
+import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
+import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpace';
 import type { TscnNode } from '../../../parser/types';
 import { flattenGlbObjects } from './glbHierarchy';
 import { applyGlbNodeOverrides } from './glbNodeOverrides';
@@ -183,13 +185,12 @@ describe('applyGlbNodeOverrides on a path no node or frame has', () => {
   });
 });
 
+const AS_BONES = { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, importAsSkeletonBones: true } };
+
 async function loadSkeleton(asBones = false) {
   const file = asBones ? 'unit-glb-skeleton-bones.glb' : 'unit-glb-skeleton.glb';
   const bytes = fileBytes(join(fixturesDir(), 'meshes', file));
-  return createGLBMesh(bytes, {
-    ...NO_SIDECAR,
-    naming: { ...NO_SIDECAR.naming, importAsSkeletonBones: asBones },
-  });
+  return createGLBMesh(bytes, asBones ? AS_BONES : NO_SIDECAR);
 }
 
 function worldPosition(root: THREE.Object3D, name: string) {
@@ -278,5 +279,87 @@ describe('an imported skeleton pose', () => {
     expect(worldPosition(first, 'Sword')).toEqual([2, 1.5, 0]);
     expect(worldPosition(second, 'Sword')).toEqual([1.5, 0.5, 0]);
     expect(worldPosition(source, 'Sword')).toEqual([1.5, 0.5, 0]);
+  });
+});
+
+describe('changing an imported pose', () => {
+  const pose = (rawProperties: Record<string, string>) => frameOverride('Skeleton3D', { rawProperties });
+  const mesh = frameOverride('Skeleton3D/Sword/Sword', { properties: moveBy(0, 2, 0) });
+
+  it('detaches Sword from a collapsed Hip and restores the parent on reset', async () => {
+    const root = await loadSkeleton(true);
+    const sword = root.getObjectByName('Sword')!;
+    const hip = sword.parent;
+    applyGlbNodeOverrides(root, [pose({ 'bones/1/scale': 'Vector3(0, 1, 1)', 'bones/2/parent': '-1' })]);
+    expect(worldPosition(root, 'Sword')).toEqual([1.5, 0.5, 0]);
+    applyGlbNodeOverrides(root, []);
+    expect(sword.parent).toBe(hip);
+  });
+
+  it('discards a previous mesh edit when a bone edit replaces it', async () => {
+    const root = cloneWithMaterials(await loadSkeleton(true));
+    applyGlbNodeOverrides(root, [mesh]);
+    applyGlbNodeOverrides(root, [pose({ 'bones/2/position': 'Vector3(0.5, 0.5, 0)' })]);
+    applyGlbNodeOverrides(root, []);
+    expect(worldPosition(root, 'Sword')).toEqual([1.5, 0.5, 0]);
+  });
+
+  it('moves the skinned vertices with Armature and keeps the mesh in skeleton space', async () => {
+    const root = cloneWithMaterials(await loadSkeleton(true));
+    const body = root.getObjectByName('Body') as THREE.SkinnedMesh;
+    root.updateMatrixWorld(true);
+    const before = body.getVertexPosition(0, new THREE.Vector3()).applyMatrix4(body.matrixWorld);
+    applyGlbNodeOverrides(root, [pose({ 'bones/0/position': 'Vector3(1, 2, 0)' })]);
+    root.updateMatrixWorld(true);
+    const after = body.getVertexPosition(0, new THREE.Vector3()).applyMatrix4(body.matrixWorld);
+    expect(after.sub(before).toArray()).toEqual([1, 2, 0]);
+    expect(godotMatrixWorld(body, new THREE.Matrix4()).elements.slice(12, 15)).toEqual([0, 0, 0]);
+  });
+
+  it('keeps the shear of a rotated mesh on a scaled joint', async () => {
+    const root = cloneWithMaterials(await loadSkeleton(true));
+    const transform = {
+      ...moveBy(0, 0, 0).transform,
+      basis_x: { x: 0.8, y: -0.6, z: 0 },
+      basis_y: { x: 0.6, y: 0.8, z: 0 },
+    };
+    const rotated = frameOverride('Skeleton3D/Sword/Sword', { properties: { transform } });
+    applyGlbNodeOverrides(root, [pose({ 'bones/2/scale': 'Vector3(2, 1, 1)' }), rotated]);
+    root.updateMatrixWorld(true);
+    const matrix = root.getObjectByName('Sword')!.matrixWorld;
+    expect(matrix.elements.slice(0, 2)).toEqual([expect.closeTo(1.6), expect.closeTo(0.6)]);
+  });
+
+  it('moves the child joint of a skinned mesh without moving the mesh', async () => {
+    const glb = skinnedRigGlb([0, 0, 0], { bodyChild: true });
+    const root = cloneWithMaterials(await createGLBMesh(glb, AS_BONES));
+    const body = root.getObjectByName('Body')!;
+    const update = body.updateMatrix;
+    applyGlbNodeOverrides(root, [pose({ 'bones/2/position': 'Vector3(5, 0, 0)' })]);
+    expect(worldPosition(root, 'Cap')).toEqual([5, 0, 0]);
+    expect(worldPosition(root, 'Body')).toEqual([0, 0, 0]);
+    applyGlbNodeOverrides(root, []);
+    expect(body.updateMatrix).toBe(update);
+  });
+
+  const rotation = new THREE.Quaternion()
+    .setFromEuler(new THREE.Euler(0.82, Math.PI / 2 - 0.0004, 1.3))
+    .toArray();
+  it('restores the imported quaternion even near gimbal lock', async () => {
+    const root = cloneWithMaterials(await loadSkeleton());
+    root.getObjectByName('Hip')!.quaternion.fromArray(rotation);
+    const original = worldPosition(root, 'Sword');
+    applyGlbNodeOverrides(root, [
+      frameOverride(SKELETON, { rawProperties: { 'bones/0/position': 'Vector3(0,2,0)' } }),
+    ]);
+    applyGlbNodeOverrides(root, []);
+    expect(worldPosition(root, 'Sword')).toEqual(original);
+  });
+
+  it('keeps a pose quaternion near gimbal lock', async () => {
+    const root = await loadSkeleton();
+    const rawProperties = { 'bones/0/rotation': 'Quaternion(' + rotation.join(', ') + ')' };
+    applyGlbNodeOverrides(root, [frameOverride(SKELETON, { rawProperties })]);
+    expect(root.getObjectByName('Hip')!.matrix.elements[4]).toBeCloseTo(-0.0003854334, 7);
   });
 });

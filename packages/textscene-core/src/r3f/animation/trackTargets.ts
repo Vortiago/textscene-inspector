@@ -9,7 +9,7 @@ import { AnimationClip, type KeyframeTrack, type Matrix4, type Object3D } from '
 import { declaredTracks, declaredPoses } from './declaredPose';
 import { warn } from '@textscene/utils/logger';
 import {
-  godotBoneContentBase,
+  godotBoneRest,
   godotNodeName,
   isGlbObject,
   isGodotSceneRoot,
@@ -121,7 +121,7 @@ export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Objec
       if (parts) parts.add(property);
       else declared.set(target, new Set([property]));
     }
-    const rest = restByUuid.has(target.uuid) ? undefined : godotBoneContentBase(target);
+    const rest = restByUuid.has(target.uuid) ? undefined : godotBoneRest(target);
     if (rest) restByUuid.set(target.uuid, rest);
     const renamed = track.clone();
     renamed.name = `${target.uuid}${property}`;

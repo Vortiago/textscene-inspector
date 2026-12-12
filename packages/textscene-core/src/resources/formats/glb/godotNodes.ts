@@ -6,6 +6,7 @@
  */
 
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import type { GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
 import type { GltfImportNames } from '../../../godot/import/gltfImportNames';
 import type { GltfSceneNode } from '../../../godot/import/gltfImportScene';
@@ -46,8 +47,8 @@ interface GodotTag {
   joint?: { skeleton: string; index: number };
   /** The path of the Skeleton3D or BoneAttachment3D the object holds the children of. */
   frameGroup?: string;
-  /** The `Matrix4` elements of the object's glTF transform, where Godot makes the node a bone. */
-  rest?: number[];
+  /** The glTF transform of a mesh, camera or light that Godot makes a bone. */
+  rest?: { position: THREE.Vector3Tuple; quaternion: THREE.QuaternionTuple; scale: THREE.Vector3Tuple };
   /** Set on a skinned mesh that Godot moves below its Skeleton3D. */
   underSkeleton?: true;
   sceneRoot?: true;
@@ -119,7 +120,7 @@ export function tagGodotNodes(
       nodes[godotNode.gltfNode]?.bone &&
       objectsByNode.get(godotNode.gltfNode) === object
     ) {
-      tag.rest = localMatrix(object).elements;
+      tag.rest = localParts(object);
     }
   }
 }
@@ -134,10 +135,6 @@ function tagBones(
     const tag = object && tagOf(object);
     if (tag) tag.joint = { skeleton: skeletonPath, index };
   }
-}
-
-function localMatrix(object: THREE.Object3D): THREE.Matrix4 {
-  return new THREE.Matrix4().compose(object.position, object.quaternion, object.scale);
 }
 
 /** The mesh, camera or light GLTFLoader puts below the bone object `bone`, if it holds one. */
@@ -201,19 +198,35 @@ export function frameGroupPath(object: THREE.Object3D): string | undefined {
   return tagOf(object)?.frameGroup;
 }
 
-// eslint-disable-next-line no-restricted-syntax -- the pose writer sets and clears each clone's content base
-const posedBase = new WeakMap<THREE.Object3D, THREE.Matrix4>();
-
-// gltf_document.cpp:4646-4648
-export function godotBoneContentBase(object: THREE.Object3D): THREE.Matrix4 | undefined {
-  const rest = tagOf(object)?.rest;
-  return rest && (posedBase.get(object) ?? new THREE.Matrix4().fromArray(rest));
+export function localParts(object: THREE.Object3D) {
+  return {
+    position: object.position.toArray(),
+    quaternion: object.quaternion.toArray(),
+    scale: object.scale.toArray(),
+  };
 }
 
-export function setBoneContentBase(object: THREE.Object3D, pose?: THREE.Matrix4): void {
-  if (!tagOf(object)?.rest) return;
-  if (pose) posedBase.set(object, pose.clone());
-  else posedBase.delete(object);
+const restMatrix = perObject((rest: NonNullable<GodotTag['rest']>) =>
+  new THREE.Matrix4().compose(
+    new THREE.Vector3().fromArray(rest.position),
+    new THREE.Quaternion().fromArray(rest.quaternion),
+    new THREE.Vector3().fromArray(rest.scale)
+  )
+);
+
+const separate = new WeakSet<THREE.Object3D>();
+
+export function setBoneContentSeparated(object: THREE.Object3D, active: boolean): GodotTag['rest'] {
+  const rest = tagOf(object)?.rest;
+  if (rest && active) separate.add(object);
+  else separate.delete(object);
+  return rest;
+}
+
+/** The shared glTF transform that carries the content until the joint has an object of its own. */
+export function godotBoneRest(object: THREE.Object3D): THREE.Matrix4 | undefined {
+  const rest = tagOf(object)?.rest;
+  return rest && !separate.has(object) ? restMatrix(rest) : undefined;
 }
 
 /** Whether `object` is a skinned mesh that Godot moves below its Skeleton3D. */

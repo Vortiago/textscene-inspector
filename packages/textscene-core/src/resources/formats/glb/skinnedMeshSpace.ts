@@ -6,28 +6,25 @@
  */
 
 import * as THREE from 'three';
+import { frameGroupPath, godotJoint } from './godotNodes';
 
-/**
- * The meshes `placeSkinnedMeshInSkeletonSpace` placed, never cleared: a placed mesh stays placed.
- * The value is the mesh's frame, which `skeletonFrame` writes on its first ask, because a skeleton
- * does not change once the GLB loads. Undefined until then, and null for a skeleton with no bone.
- */
-// eslint-disable-next-line no-restricted-syntax -- placeSkinnedMeshInSkeletonSpace writes an entry from outside, and skeletonFrame replaces it
-const frameOfPlacedMesh = new WeakMap<THREE.Object3D, THREE.Object3D | null | undefined>();
+// eslint-disable-next-line no-restricted-syntax -- a placement records the frame before any pose changes a parent
+const frameOfPlacedMesh = new WeakMap<THREE.Object3D, THREE.Object3D>();
 
 const frameInverse = new THREE.Matrix4();
 const parentInverse = new THREE.Matrix4();
 
-/**
- * The object the Skeleton3D sits below: the parent of the bone nearest the root, which is the first
- * one in the skeleton's bone order when several are equally near. Null for a skeleton with no bone.
- */
+/* A joint may have more bones above it than those the skin names (skin_tool.cpp:642-646). */
 function skeletonFrame(mesh: THREE.SkinnedMesh): THREE.Object3D | null {
-  const known = frameOfPlacedMesh.get(mesh);
-  if (known !== undefined) return known;
-  const frame = nearestBone(mesh.skeleton.bones)?.parent ?? null;
-  frameOfPlacedMesh.set(mesh, frame);
-  return frame;
+  const bone = nearestBone(mesh.skeleton.bones);
+  if (!bone) return null;
+  const path = godotJoint(bone)?.skeleton;
+  if (path !== undefined) {
+    for (let parent = bone.parent; parent; parent = parent.parent) {
+      if (frameGroupPath(parent) === path) return parent;
+    }
+  }
+  return bone.parent;
 }
 
 function depthOf(object: THREE.Object3D): number {
@@ -45,7 +42,7 @@ function nearestBone(bones: readonly THREE.Bone[]): THREE.Bone | undefined {
 
 function updateMatrixInSkeletonSpace(this: THREE.SkinnedMesh): void {
   THREE.Object3D.prototype.updateMatrix.call(this);
-  const frame = skeletonFrame(this);
+  const frame = frameOfPlacedMesh.get(this);
   if (!frame || !this.parent) return;
   // The frame may sit later in tree order, so its matrix would still be last update's.
   frame.updateWorldMatrix(true, false);
@@ -64,7 +61,7 @@ function updateMatrixInSkeletonSpace(this: THREE.SkinnedMesh): void {
  * @perFrame
  */
 export function godotMatrixWorld(object: THREE.Object3D, target: THREE.Matrix4): THREE.Matrix4 {
-  const frame = frameOfPlacedMesh.has(object) ? skeletonFrame(object as THREE.SkinnedMesh) : null;
+  const frame = frameOfPlacedMesh.get(object);
   if (!frame) return target.copy(object.matrixWorld);
   return target.compose(object.position, object.quaternion, object.scale).premultiply(frame.matrixWorld);
 }
@@ -75,7 +72,8 @@ export function placeSkinnedMeshInSkeletonSpace(mesh: THREE.SkinnedMesh): void {
   // transform of the mesh node and its parents were at load.
   mesh.bind(mesh.skeleton, new THREE.Matrix4());
   mesh.bindMode = THREE.DetachedBindMode;
-  frameOfPlacedMesh.set(mesh, undefined);
+  const frame = skeletonFrame(mesh);
+  if (frame) frameOfPlacedMesh.set(mesh, frame);
   mesh.position.set(0, 0, 0);
   mesh.quaternion.identity();
   mesh.scale.set(1, 1, 1);

@@ -4,7 +4,7 @@ import { cloneWithMaterials, createGLBMesh } from './glbProcessing';
 import { nodesGlb } from './testing/nodesGlb';
 import { RIG_GLB } from './testing/rigGlb';
 import {
-  godotBoneContentBase,
+  godotBoneRest,
   godotFrames,
   godotNodeName,
   godotNodePaths,
@@ -105,7 +105,7 @@ describe('godotNodeName', () => {
   });
 });
 
-describe('godotBoneContentBase', () => {
+describe('godotBoneRest', () => {
   const SWORD_GLB = nodesGlb(
     [
       { name: 'Hip', children: [1] },
@@ -117,16 +117,16 @@ describe('godotBoneContentBase', () => {
 
   it('keeps the glTF transform of a node Godot makes a bone, which the bone holds as its rest pose', async () => {
     const sword = byName(await createGLBMesh(SWORD_GLB, GODOT_44), 'Sword');
-    expect(godotBoneContentBase(sword)?.elements.slice(12, 15)).toEqual([1.5, 0.5, 0]);
+    expect(godotBoneRest(sword)?.elements.slice(12, 15)).toEqual([1.5, 0.5, 0]);
   });
 
   it('keeps it on a clone', async () => {
     const root = await createGLBMesh(SWORD_GLB, GODOT_44);
-    expect(godotBoneContentBase(byName(cloneWithMaterials(root), 'Sword'))).toBeDefined();
+    expect(godotBoneRest(byName(cloneWithMaterials(root), 'Sword'))).toBeDefined();
   });
 
   it('gives none for a node that Godot keeps as a node, whose transform is its own', async () => {
     const sword = byName(await createGLBMesh(SWORD_GLB, NO_SIDECAR), 'Sword');
-    expect(godotBoneContentBase(sword)).toBeUndefined();
+    expect(godotBoneRest(sword)).toBeUndefined();
   });
 });
