@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { resetBoneContent, writeNodeTransform } from './glbNodeTransform';
+import { glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
 import { decomposeForR3F } from '../../nodeTransform';
 import { parseTransform3D } from '../../../utils/transform';
 
@@ -42,5 +42,26 @@ describe('resetBoneContent', () => {
     target.position.x = 1;
     resetBoneContent(target);
     expect(target.position.x).toBe(1);
+  });
+});
+
+describe('glbPose', () => {
+  const file = glbPose((target) => target.position.set(1, 2, 3));
+  it('applies the file when no relay supplies a local', () => {
+    const target = new THREE.Object3D();
+    file(target);
+    expect(target.position.toArray()).toEqual([1, 2, 3]);
+  });
+  it('keeps a singular relay basis', () => {
+    const target = new THREE.Object3D();
+    file(target, parseTransform3D('Transform3D(0,0,0,0,2,0,0,0,3,4,5,6)'));
+    expect(target.matrix.elements).toEqual([0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 3, 0, 4, 5, 6, 1]);
+  });
+  it('releases a shear when the mixer keys the basis', () => {
+    const target = new THREE.Object3D();
+    const local = parseTransform3D('Transform3D(1,0,0,0.6,1,0,0,0,1,4,5,6)');
+    file(target, local, true);
+    expect(target.position.toArray()).toEqual([4, 5, 6]);
+    expect(target.updateMatrix).toBe(THREE.Object3D.prototype.updateMatrix);
   });
 });

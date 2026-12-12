@@ -18,7 +18,7 @@ import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpac
 import type { TscnNode } from '../../../parser/types';
 import { applyRootScale } from '../../../resources/formats/glb/rootScale';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
-import { worldVertex } from './glbGraph.testkit';
+import { worldPosition, worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects, glbSceneRootChildren } from './glbHierarchy';
 import { applyGlbNodeOverrides, splitAttachedChildren, resolveGlbAttachments } from './glbNodeOverrides';
 
@@ -133,6 +133,7 @@ describe('applyGlbNodeOverrides on a Skeleton3D', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]![0]).toContain('motion_scale');
     expect(warn.mock.calls[0]![0]).toContain('#1035');
+    expect(warn.mock.calls[0]![0]).toContain('#1039');
   });
 
   it('stays quiet for a property that changes no drawing', async () => {
@@ -215,10 +216,6 @@ async function loadSkeleton(asBones = false) {
   const file = asBones ? 'unit-glb-skeleton-bones.glb' : 'unit-glb-skeleton.glb';
   const bytes = fileBytes(join(fixturesDir(), 'meshes', file));
   return createGLBMesh(bytes, asBones ? AS_BONES : NO_SIDECAR);
-}
-
-function worldPosition(root: THREE.Object3D, name: string) {
-  return root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()).toArray();
 }
 
 describe('an imported skeleton pose', () => {

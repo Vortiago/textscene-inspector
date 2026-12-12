@@ -244,6 +244,12 @@ describe('bindJointTracks', () => {
     const track = new THREE.NumberKeyframeTrack('Sword.morphTargetInfluences', [0], [1]);
     expect(bindJointTracks(new THREE.AnimationClip('raise', 1, [track]), targets).tracks[0]).toBe(track);
   });
+  it('drops the transform and keeps the morph track of a skinned mesh', () => {
+    const position = new THREE.VectorKeyframeTrack('Body.position', [0], [1, 2, 3]);
+    const morph = new THREE.NumberKeyframeTrack('Body.morphTargetInfluences', [0], [1]);
+    const clip = new THREE.AnimationClip('lift', 1, [position, morph]);
+    expect(bindJointTracks(clip, new Map([['Body', 'skip']])).tracks).toEqual([morph]);
+  });
   it('keeps the binding of an unrelated track', () => {
     const track = new THREE.VectorKeyframeTrack('Other.position', [0], [1, 2, 3]);
     expect(bindJointTracks(new THREE.AnimationClip('lift', 1, [track]), targets).tracks[0]).toBe(track);

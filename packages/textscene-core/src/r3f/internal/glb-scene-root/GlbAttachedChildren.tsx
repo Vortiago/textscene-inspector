@@ -34,6 +34,8 @@ interface AttachedChild {
 }
 
 interface GlbAttachedChildrenProps {
+  /** The cached display walk from before the instance split its joints. */
+  entries: readonly GlbObjectEntry[];
   /**
    * The mounted GLB's objects as `glbNodeLinks` reads them, one link per `flattenGlbObjects`
    * entry, which `root.overrides` address into.
@@ -42,9 +44,12 @@ interface GlbAttachedChildrenProps {
   root: GlbRoot;
 }
 
-export function GlbAttachedChildren({ links, root }: GlbAttachedChildrenProps): ReactNode {
+export function GlbAttachedChildren({ entries, links, root }: GlbAttachedChildrenProps): ReactNode {
   const rootOrder = useTreeOrder();
-  const attached = useMemo(() => attachedChildren(links, root, rootOrder), [links, root, rootOrder]);
+  const attached = useMemo(
+    () => attachedChildren(entries, links, root, rootOrder),
+    [entries, links, root, rootOrder]
+  );
   return attached.map(({ node, path, target, order, visibilityParent }) => (
     <AttachedToObject key={path} target={target}>
       <ParentTypeProvider value={GLB_OBJECT_TYPE}>
@@ -65,6 +70,7 @@ export function GlbAttachedChildren({ links, root }: GlbAttachedChildrenProps): 
  * order. A path that names no object drops its node, with a warning.
  */
 function attachedChildren(
+  entries: readonly GlbObjectEntry[],
   links: readonly GlbNodeLink[],
   root: GlbRoot,
   rootOrder: TreeOrder
@@ -73,7 +79,6 @@ function attachedChildren(
   // instancing node to address into it.
   if (root.path === null || root.overrides.every(isApplicableGlbOverride)) return [];
   const rootPath = root.path;
-  const entries = links.map((link) => link.entry);
   const { attached: placed, rest } = resolveGlbAttachments(entries, root.overrides);
   warnUnattached(rest);
   const orders = attachedOrders(entries, rootOrder, placed);

@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import {
+  godotBoneRest,
   godotFrames,
   godotJoint,
   isUnderGodotSkeleton,
@@ -22,8 +23,10 @@ export function groupFrames(root: THREE.Object3D): THREE.Object3D {
     for (const frame of godotFrames(host)) frames.push({ host, frame });
   });
   for (const { host, frame } of frames) {
-    const members = host.children.filter((child) => belongsTo(child, frame));
-    if (members.length > 0) groupAt(host, frame.path, members);
+    // A promoted mesh keeps its children. A scene can attach siblings of the mesh to its bone.
+    const needsEmptyAttachment = frame.kind === 'boneAttachment' && godotBoneRest(host) !== undefined;
+    const members = needsEmptyAttachment ? [] : host.children.filter((child) => belongsTo(child, frame));
+    if (needsEmptyAttachment || members.length) groupAt(host, frame.path, members);
   }
   let result = root;
   // A mesh cannot move under a frame it still holds. Keep that frame under its original transform.
@@ -51,6 +54,11 @@ function belongsTo(child: THREE.Object3D, { path, kind }: GodotFrame): boolean {
 function groupAt(host: THREE.Object3D, framePath: string, members: THREE.Object3D[]): void {
   const group = new THREE.Group();
   markFrameGroup(group, framePath);
+  if (!members.length) {
+    group.matrixAutoUpdate = false;
+    host.add(group);
+    return;
+  }
   const place = host.children.indexOf(members[0]!);
   group.add(...members);
   // `add` would append. The group takes the first member's place, so the tree order holds.

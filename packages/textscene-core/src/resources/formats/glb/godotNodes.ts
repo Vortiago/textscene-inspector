@@ -166,6 +166,8 @@ export function separateSkeletonParent(mesh: THREE.SkinnedMesh, skeleton: string
   const tag = tagOf(mesh);
   if (!tag || tag.joint || !mesh.children.length) return mesh;
   const holder = new THREE.Group();
+  holder.visible = mesh.visible;
+  holder.layers.mask = mesh.layers.mask;
   holder.position.copy(mesh.position);
   holder.quaternion.copy(mesh.quaternion);
   holder.scale.copy(mesh.scale);

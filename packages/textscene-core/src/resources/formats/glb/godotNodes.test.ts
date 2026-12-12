@@ -5,6 +5,9 @@ import { nodesGlb } from './testing/nodesGlb';
 import { skinnedRigGlb } from './testing/skinnedRigGlb';
 import { RIG_GLB } from './testing/rigGlb';
 import {
+  bakeBoneTables,
+  bakedBoneScale,
+  localParts,
   replaceGlbObject,
   shareBoneTables,
   importedBoneTables,
@@ -188,5 +191,63 @@ describe('separateSkeletonParent', () => {
     expect(isGodotSceneRoot(root)).toBe(true);
     expect(isGodotSceneRoot(byName(root, 'Body'))).toBe(false);
     expect(importedBoneTables(root)?.get('Skeleton3D')?.[0]?.name).toBe('Hip');
+  });
+});
+
+describe('bakeBoneTables and bakedBoneScale', () => {
+  const load = () =>
+    createGLBMesh(
+      nodesGlb([{ name: 'Hip', translation: [2, 3, 4], scale: [1, 2, 3] }], { skins: [{ joints: [0] }] }),
+      NO_SIDECAR
+    );
+  const hip = (root: THREE.Object3D) => importedBoneTables(root)!.get('Skeleton3D')![0]!;
+  it('scales both positions and leaves the basis and other instances intact', async () => {
+    const root = await load();
+    const copy = cloneWithMaterials(root);
+    const before = hip(copy);
+    bakeBoneTables(root, 2);
+    expect(bakedBoneScale(root)).toBe(2);
+    expect(hip(root).position).toEqual({ x: 4, y: 6, z: 8 });
+    expect(hip(root).rest).toEqual({ ...before.rest, origin: hip(root).position });
+    expect(hip(copy).position).toEqual({ x: 2, y: 3, z: 4 });
+    expect(bakedBoneScale(copy)).toBe(1);
+  });
+  it('keeps a missing table absent', () => {
+    const root = new THREE.Group();
+    bakeBoneTables(root, 2);
+    expect(importedBoneTables(root)).toBeUndefined();
+    expect(bakedBoneScale(root)).toBe(1);
+  });
+  it('preserves the table at unit scale', async () => {
+    const root = await load();
+    const before = hip(root);
+    bakeBoneTables(root, 1);
+    expect(hip(root)).toEqual(before);
+    expect(bakedBoneScale(root)).toBe(1);
+  });
+});
+
+describe('localParts', () => {
+  it('keeps the local quaternion and position after the object changes', () => {
+    const object = new THREE.Object3D();
+    object.position.set(1, 2, 3);
+    object.quaternion.set(0, 1, 0, 0);
+    const parts = localParts(object);
+    object.position.setScalar(0);
+    object.quaternion.identity();
+    expect(parts.position).toEqual([1, 2, 3]);
+    expect(parts.quaternion).toEqual([0, 1, 0, 0]);
+  });
+  it('preserves a singular and reflected scale without dividing by it', () => {
+    const object = new THREE.Object3D();
+    object.scale.set(0, -2, 1);
+    expect(localParts(object).scale).toEqual([0, -2, 1]);
+  });
+  it('reads the identity on a new object', () => {
+    expect(localParts(new THREE.Object3D())).toEqual({
+      position: [0, 0, 0],
+      quaternion: [0, 0, 0, 1],
+      scale: [1, 1, 1],
+    });
   });
 });

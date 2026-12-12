@@ -207,7 +207,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   return (
     <primitive object={object}>
       <GlbMeshInstances object={object} links={links} root={root} />
-      <GlbAttachedChildren links={links} root={root} />
+      <GlbAttachedChildren entries={entries} links={links} root={root} />
       {children}
     </primitive>
   );

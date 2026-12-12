@@ -103,21 +103,28 @@ export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Objec
   return bindTargets(clip, (path) => targets.get(path));
 }
 
+export type ImportedTransformTarget = Object3D | 'skip';
+
 /** Morph tracks keep their mesh bindings when transform tracks target a separate bone. */
-export function bindJointTracks(clip: AnimationClip, joints: ReadonlyMap<string, Object3D>): AnimationClip {
-  return bindTargets(clip, (path, property) =>
-    property === '.morphTargetInfluences' ? null : (joints.get(path) ?? null)
-  );
+export function bindJointTracks(
+  clip: AnimationClip,
+  joints: ReadonlyMap<string, ImportedTransformTarget>
+): AnimationClip {
+  return bindTargets(clip, (path, property) => {
+    if (property !== '.position' && property !== '.quaternion' && property !== '.scale') return null;
+    return joints.get(path) ?? null;
+  });
 }
 
 function bindTargets(
   clip: AnimationClip,
-  targetOf: (path: string, property: string) => Object3D | null | undefined
+  targetOf: (path: string, property: string) => ImportedTransformTarget | null | undefined
 ): AnimationClip {
   let declared: Map<Object3D, Set<string>> | undefined;
   const tracks = clip.tracks.flatMap((track): KeyframeTrack[] => {
     const { path, property } = splitTrackName(track.name);
     const target = targetOf(path, property);
+    if (target === 'skip') return [];
     if (target === null) return [track];
     if (!target) {
       warn(`[AnimationPlayer] "${clip.name}": no node at "${path}", so its ${property} track binds nothing`);

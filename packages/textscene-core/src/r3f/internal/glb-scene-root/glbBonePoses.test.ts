@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createGLBMesh, cloneWithMaterials } from '../../../resources/formats/glb/glbProcessing';
-import { AS_BONES } from '../../../resources/formats/glb/testing/noSidecar';
+import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { declaredPoses } from '../../animation/declaredPose';
@@ -59,6 +59,28 @@ function play(root: THREE.Object3D, clip: THREE.AnimationClip, time = 0.5) {
 }
 
 describe('an animated GLB joint with its own mesh', () => {
+  it('skips the mesh translation and plays the joint track when a mesh holds its skeleton', async () => {
+    const data = skinnedRigGlb([0, 0, 0], { carrier: 'child' });
+    const source = await createGLBMesh(data, NO_SIDECAR);
+    source.animations = [
+      new THREE.AnimationClip('carrier', 1, [
+        new THREE.VectorKeyframeTrack('Body.position', [0, 1], [0, 0, 0, 4, 0, 0]),
+        new THREE.VectorKeyframeTrack('Hip.position', [0, 1], [0, 0, 0, 0, 2, 0]),
+      ]),
+    ];
+    const root = cloneWithMaterials(source);
+    const mesh = root.getObjectByName('Body') as THREE.SkinnedMesh;
+    applyGlbNodeOverrides(root, []);
+    const clip = bindGlbClips(flattenGlbObjects(root), root.animations)[0]!;
+    const stop = play(root, clip);
+    root.updateMatrixWorld(true);
+    expect(worldVertex(mesh, 1).toArray()).toEqual([2, 1, 0]);
+    expect(mesh.position.toArray()).toEqual([0, 0, 0]);
+    expect(clip.tracks).toHaveLength(1);
+    expect(source.animations[0]!.tracks).toHaveLength(2);
+    stop();
+  });
+
   it('keeps a skinned mesh in skeleton space when a clip collapses its parent without an override', async () => {
     const source = await createGLBMesh(skinnedRigGlb([2, 0, 0]), AS_BONES);
     const track = new THREE.VectorKeyframeTrack('Armature.scale', [0], [0, 1, 1]);

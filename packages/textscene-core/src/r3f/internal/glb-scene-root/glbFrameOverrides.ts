@@ -15,9 +15,15 @@ import { relativeTo } from '../../../utils/nodePath';
 import { warnOnce } from '../../../utils/warnOnce';
 import { findGlbFrame, glbFrames, type GlbFrame } from './glbPathLookup';
 
-const UNREAD_PROPERTIES: Readonly<Record<GlbFrame['kind'], readonly string[]>> = {
-  skeleton: ['motion_scale'],
-  boneAttachment: ['bone_name', 'bone_idx', 'override_pose', 'use_external_skeleton', 'external_skeleton'],
+const UNREAD_PROPERTIES: Readonly<Record<GlbFrame['kind'], { keys: readonly string[]; issues: string }>> = {
+  skeleton: {
+    keys: ['motion_scale'],
+    issues: '#1039 for imported bone tracks, #1035 for native tracks',
+  },
+  boneAttachment: {
+    keys: ['bone_name', 'bone_idx', 'override_pose', 'use_external_skeleton', 'external_skeleton'],
+    issues: '#1071 under #980',
+  },
 };
 
 // eslint-disable-next-line no-restricted-syntax -- applyGlbSkeletonOverrides stores each edit until resetGlbBonePoses restores and clears it
@@ -120,13 +126,13 @@ export function frameMembers(entries: readonly GlbObjectEntry[]): FrameMembers[]
 }
 
 function warnUnreadProperties(entries: readonly GlbObjectEntry[], frame: GlbFrame, override: TscnNode): void {
+  const { keys, issues } = UNREAD_PROPERTIES[frame.kind];
   for (const key of Object.keys(override.rawProperties)) {
-    if (!UNREAD_PROPERTIES[frame.kind].includes(key)) continue;
-    const issue = frame.kind === 'skeleton' ? 1035 : 980;
+    if (!keys.includes(key)) continue;
     warnOnce(
       entries,
       `${frame.path}\0${key}`,
-      `[glbFrameOverrides] "${frame.path}" sets ${key}, which the previewer does not drive yet (#${issue}): it is ignored`
+      `[glbFrameOverrides] "${frame.path}" sets ${key}, which the previewer does not drive yet (${issues})`
     );
   }
 }

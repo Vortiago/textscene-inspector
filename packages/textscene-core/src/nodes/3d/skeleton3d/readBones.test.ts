@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { readBones } from './readBones';
+import { readBones, showRestOnlyOf } from './readBones';
 
 /** `bones/<i>/name` keys for `names`, which add one bone each. */
 function named(...names: string[]): Record<string, string> {
@@ -162,5 +162,17 @@ describe('readBones', () => {
   it('reads a skeleton with no bones key as an empty table', () => {
     expect(readBones({})).toEqual([]);
     expect(readBones({ motion_scale: '2' })).toEqual([]);
+  });
+});
+
+describe('showRestOnlyOf', () => {
+  it('reads an enabled rest display', () => {
+    expect(showRestOnlyOf({ show_rest_only: 'true' })).toBe(true);
+  });
+  it('defaults to the pose with no setting', () => {
+    expect(showRestOnlyOf({})).toBe(false);
+  });
+  it('keeps the pose for an invalid value', () => {
+    expect(showRestOnlyOf({ show_rest_only: 'invalid' })).toBe(false);
   });
 });

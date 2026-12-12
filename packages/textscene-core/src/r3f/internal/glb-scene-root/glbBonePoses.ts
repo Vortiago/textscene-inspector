@@ -13,7 +13,7 @@ import { placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace
 import { applyNodeTransform, type NodeTransformParts } from '../../nodeTransform';
 import { transform3DToMatrix } from '../../nodeTreeTransforms';
 import { publishDeclaredPose } from '../../animation/declaredPose';
-import { bindJointTracks } from '../../animation/trackTargets';
+import { bindJointTracks, type ImportedTransformTarget } from '../../animation/trackTargets';
 import { glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
 import { findGlbFrame, type GlbFrame } from './glbPathLookup';
 import type { GlbObjectEntry } from './glbHierarchy';
@@ -34,12 +34,16 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
   const bySkeleton = new Map<string, ImportedJoint[]>();
   const content: THREE.Object3D[] = [];
   const moves: { frame: THREE.Object3D; object: THREE.Object3D }[] = [];
-  const animated = root?.animations.length ? new Map<string, THREE.Object3D>() : undefined;
+  const animated = root?.animations.length ? new Map<string, ImportedTransformTarget>() : undefined;
   for (const { object } of entries) {
     const frame = placedMeshFrame(object);
     if (frame && object.parent !== frame) moves.push({ frame, object });
     const joint = godotJoint(object);
-    if (!joint) continue;
+    if (!joint) {
+      // Godot skips transform tracks on a skinned mesh outside the bone table (gltf_document.cpp:5523).
+      if (animated && isUnderGodotSkeleton(object)) animated.set(object.name || object.uuid, 'skip');
+      continue;
+    }
     // The path lookup needs the imported frame hosts before their children move.
     if (!bySkeleton.size) findGlbFrame(entries, joint.skeleton);
     const target = jointTarget(object);
