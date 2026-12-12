@@ -3,7 +3,8 @@ import { add, ivec2, nodeObject, uniform } from 'three/tsl';
 import { NodeUpdateType, type Node, type NodeBuilder, type NodeFrame, type UniformNode } from 'three/webgpu';
 import { intNode, tsl } from '../language/compositeParts.js';
 import { ShaderUvTextureNode } from '../uniforms/shaderUvTexture.js';
-import { bindForDraw, texturePropertiesOf, uploadRows } from './drawnTextureBinding.js';
+import { bindForDraw, uploadRows, type FrameChanges } from './drawnTextureBinding.js';
+import { texturePropertiesOf } from '../uniforms/textureProperties.js';
 
 /** The texels of one row. WebGL 2 promises 2048 texels a side, so a row stays inside it. */
 export const ROW_TEXELS = 1024;
@@ -33,7 +34,7 @@ class RowsNode extends ShaderUvTextureNode {
   /** Written only by `RowStore.writeEachDraw` and `readEachDraw`, once for each region a draw writes. */
   drawWrites: ((frame: NodeFrame) => void)[] = [];
   /** Shared by the clones: the draw whose writes have run. */
-  written = { renderId: Number.NaN };
+  written = { renderId: Number.NaN, changes: undefined as FrameChanges | undefined };
 
   // Rows are stored top-down, never flipped: a fetch carries no flip branch (r187 `TextureNode.js:412`).
   setupUV(_builder: NodeBuilder, uvNode: Node): Node {
@@ -45,6 +46,8 @@ class RowsNode extends ShaderUvTextureNode {
     if (frame.renderId === this.written.renderId) return undefined;
     this.written.renderId = frame.renderId;
     for (let i = 0; i < this.drawWrites.length; i++) this.drawWrites[i]!(frame);
+    const changes = this.written.changes;
+    if (changes?.count) bindForDraw(frame, this.referenceNode ?? this, changes.texture, changes);
     return undefined;
   }
 
@@ -86,7 +89,7 @@ export class RowStore {
     return region;
   }
 
-  /** Writes a region's words from its first row, moving later regions as it grows. False for no change. */
+  /** False for no change. Otherwise dirty gets [first, end), or end = 0 for a full upload. */
   write(region: RowRegion, words: Uint32Array, dirty?: { first: number; end: number }): boolean {
     // Never shrinks: draws of other lengths in one render would each lay out and drop the uploaded texture.
     const rows = Math.max(region.rows, Math.ceil(words.length / ROW_WORDS));
@@ -98,12 +101,8 @@ export class RowStore {
         return false;
       }
       if (dirty) {
-        const data = (this.texture.image as { data: Uint32Array }).data;
-        const start = region.firstRow * ROW_WORDS;
-        let end = Math.max(oldLength, words.length);
-        while (end > first + 1 && data[start + end - 1] === (words[end - 1] ?? 0)) end--;
         dirty.first = first;
-        dirty.end = end;
+        dirty.end = this.changedEnd(region, words, first);
       }
     } else if (dirty) dirty.end = 0;
     this.hasWriter = true;
@@ -121,7 +120,7 @@ export class RowStore {
     return true;
   }
 
-  /** Compare with the texture since a writer may reuse and mutate the same array. */
+  /** First difference from the texture, or -1 for none. A writer can mutate and reuse its input. */
   private firstChange(region: RowRegion, words: Uint32Array): number {
     const data = (this.texture.image as { data: Uint32Array }).data;
     const start = region.firstRow * ROW_WORDS;
@@ -129,6 +128,14 @@ export class RowStore {
     for (let index = words.length; index < region.length; index++)
       if (data[start + index] !== 0) return index;
     return -1;
+  }
+
+  private changedEnd(region: RowRegion, words: Uint32Array, first: number): number {
+    const data = (this.texture.image as { data: Uint32Array }).data;
+    const start = region.firstRow * ROW_WORDS;
+    let end = Math.max(region.length, words.length);
+    while (end > first + 1 && data[start + end - 1] === (words[end - 1] ?? 0)) end--;
+    return end;
   }
 
   /** Writes each drawn object's words: the node handler owns onBeforeRender (`WebGLNodesHandler.js:455`). */
@@ -163,9 +170,10 @@ export class RowStore {
   }
 
   /** Reads `region` from row `firstRow` of `texture`, which `FrameRows` writes once for every program. */
-  readFrom(texture: THREE.DataTexture, region: RowRegion, firstRow: number): void {
+  readFrom(texture: THREE.DataTexture, region: RowRegion, firstRow: number, changes?: FrameChanges): void {
     move(region, firstRow);
     this.readsOther = true;
+    this.node.written.changes = changes;
     if (this.node.value !== texture) this.node.value = texture;
   }
 

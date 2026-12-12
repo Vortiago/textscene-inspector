@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { WebGLRenderer } from 'three';
+import type { NodeFrame } from 'three/webgpu';
 import { FrameRows } from './frameRows.js';
 import { RowBlock } from './rowBlock.js';
 import { FrameRowStore, ROW_WORDS, RowStore, type RowRegion } from './rowStore.js';
@@ -79,9 +79,47 @@ describe('FrameRows.write', () => {
 
 describe('FrameRows uploads', () => {
   function afterUpload(rows: FrameRows) {
-    const properties = { __webglTexture: {}, __version: rows.texture.version };
-    rows.texture.clearUpdateRanges();
-    return { properties: { get: () => properties } } as unknown as WebGLRenderer;
+    const held = { __webglTexture: {}, __version: rows.texture.version };
+    rows.texture.onUpdate?.(rows.texture);
+    const ranges: { start: number; count: number }[] = [];
+    const data = wordsOf(rows).slice();
+    const store = new FrameRowStore();
+    const blocks = new Map([...rows['regions'].keys()].map((key) => [key, emptyBlock(store)]));
+    rows.show(blocks);
+    const program = { getUniforms: () => ({ map: { sampler: { cache: [2] } } }) };
+    const material = {};
+    const props = { currentProgram: program, uniforms: { sampler: store.node } };
+    const upload = vi.fn(
+      (
+        _target: number,
+        _level: number,
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        _format: number,
+        _type: number,
+        source: Uint32Array,
+        start: number
+      ) => {
+        const count = width * 4;
+        expect(height).toBe(1);
+        expect(y * ROW_WORDS + x * 4).toBe(start);
+        ranges.push({ start, count });
+        data.set(source.subarray(start, start + count), start);
+      }
+    );
+    const gl = { texSubImage2D: upload, TEXTURE0: 100, TEXTURE_2D: 3553 };
+    const state = { activeTexture: vi.fn(), bindTexture: vi.fn(), pixelStorei: vi.fn() };
+    const renderer = {
+      properties: { get: (obj: unknown) => (obj === material ? props : held) },
+      state,
+      getContext: () => gl,
+    };
+    let renderId = 0;
+    const draw = () =>
+      store.node.update({ renderer, material, renderId: ++renderId } as unknown as NodeFrame);
+    return { draw, ranges, data, held, upload, state, props };
   }
 
   function setup() {
@@ -98,8 +136,8 @@ describe('FrameRows uploads', () => {
     rows.write('lights', Uint32Array.of(7));
     rows.write('lights', Uint32Array.of(8));
     rows.write('decals', Uint32Array.of(6, 7));
-    rows.show(new Map(), renderer);
-    expect(rows.texture.updateRanges).toEqual([
+    renderer.draw();
+    expect(renderer.ranges).toEqual([
       { start: 4 * ROW_WORDS, count: 8 },
       { start: 5 * ROW_WORDS, count: 4 },
     ]);
@@ -109,10 +147,9 @@ describe('FrameRows uploads', () => {
   it('accumulates changes that have not reached a draw yet', () => {
     const { rows, renderer } = setup();
     rows.write('lights', Uint32Array.of(2));
-    rows.show(new Map(), renderer);
     rows.write('lights', new Uint32Array(9).fill(1));
-    rows.show(new Map(), renderer);
-    expect(rows.texture.updateRanges).toEqual([{ start: 4 * ROW_WORDS, count: 12 }]);
+    renderer.draw();
+    expect(renderer.ranges).toEqual([{ start: 4 * ROW_WORDS, count: 12 }]);
   });
 
   it('uploads only the texel holding an interior edit, even when its input array is reused', () => {
@@ -122,8 +159,8 @@ describe('FrameRows uploads', () => {
     const renderer = afterUpload(rows);
     lights[56 * 27 + 7] = 13;
     rows.write('lights', lights);
-    rows.show(new Map(), renderer);
-    expect(rows.texture.updateRanges).toEqual([{ start: 4 * ROW_WORDS + 56 * 27 + 4, count: 4 }]);
+    renderer.draw();
+    expect(renderer.ranges).toEqual([{ start: 4 * ROW_WORDS + 56 * 27 + 4, count: 4 }]);
   });
 
   it('leaves an unchanged prefix and suffix of a multi-row buffer on the device', () => {
@@ -132,15 +169,15 @@ describe('FrameRows uploads', () => {
     words[2 * ROW_WORDS + 2] = 7;
     words[2 * ROW_WORDS + 9] = 8;
     rows.write('cluster', words);
-    rows.show(new Map(), renderer);
-    expect(rows.texture.updateRanges).toEqual([{ start: 2 * ROW_WORDS, count: 12 }]);
+    renderer.draw();
+    expect(renderer.ranges).toEqual([{ start: 2 * ROW_WORDS, count: 12 }]);
   });
 
   it('clears a non-zero tail even if every remaining input word is the same', () => {
     const { rows, renderer } = setup();
     rows.write('lights', Uint32Array.of(1, 2, 3, 4));
-    rows.show(new Map(), renderer);
-    expect(rows.texture.updateRanges).toEqual([{ start: 4 * ROW_WORDS + 4, count: 4 }]);
+    renderer.draw();
+    expect(renderer.ranges).toEqual([{ start: 4 * ROW_WORDS + 4, count: 4 }]);
     expect(wordsOf(rows)[4 * ROW_WORDS + 4]).toBe(0);
   });
 
@@ -150,64 +187,112 @@ describe('FrameRows uploads', () => {
     words[ROW_WORDS - 1] = 7;
     words[ROW_WORDS] = 8;
     rows.write('cluster', words);
-    rows.show(new Map(), renderer);
-    expect(rows.texture.updateRanges).toEqual([]);
+    renderer.draw();
+    expect(renderer.ranges).toEqual([]);
   });
 
   it('unites pending writes that touch different texels of the same row in reverse order', () => {
     const { rows, renderer } = setup();
     rows.write('lights', Uint32Array.of(1, 2, 3, 4, 0));
     rows.write('lights', Uint32Array.of(8, 2, 3, 4, 0));
-    rows.show(new Map(), renderer);
-    expect(rows.texture.updateRanges).toEqual([{ start: 4 * ROW_WORDS, count: 8 }]);
+    renderer.draw();
+    expect(renderer.ranges).toEqual([{ start: 4 * ROW_WORDS, count: 8 }]);
+  });
+
+  it('leaves no partial ranges on the shared texture even when a draw skips the row node', () => {
+    const { rows, renderer } = setup();
+    rows.write('lights', Uint32Array.of(2));
+    expect(rows.texture.updateRanges).toEqual([]);
+    renderer.draw();
+    expect(renderer.upload).toHaveBeenCalledOnce();
+    expect(rows.texture.updateRanges).toEqual([]);
+  });
+
+  it('activates the sampler unit when a cached binding needs no rebind', () => {
+    const { rows, renderer } = setup();
+    rows.write('lights', Uint32Array.of(2));
+    renderer.draw();
+    expect(renderer.state.activeTexture).toHaveBeenCalledWith(102);
   });
 
   it('falls back to a full upload when another renderer missed an edit', () => {
     const { rows, renderer } = setup();
     const other = afterUpload(rows);
     rows.write('lights', Uint32Array.of(2));
-    rows.show(new Map(), renderer);
-    const current = afterUpload(rows);
+    renderer.draw();
     rows.write('decals', Uint32Array.of(3));
-    rows.show(new Map(), current);
-    expect(rows.texture.updateRanges).toHaveLength(1);
-    rows.show(new Map(), other);
+    other.draw();
+    expect(other.upload).not.toHaveBeenCalled();
     expect(rows.texture.updateRanges).toEqual([]);
   });
 
-  it('uploads everything on growth or a multi-row change, even with another write after it', () => {
+  it('discards the pending ranges if an upload fails', () => {
+    const { rows, renderer } = setup();
+    rows.write('lights', Uint32Array.of(8));
+    vi.mocked(renderer.upload).mockImplementationOnce(() => {
+      throw new Error('lost context');
+    });
+    expect(() => renderer.draw()).toThrow('lost context');
+    expect(rows.texture.updateRanges).toEqual([]);
+    rows.write('lights', Uint32Array.of(7));
+    renderer.draw();
+    expect(renderer.upload).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the full upload after a multi-row change followed by a short write', () => {
     const { rows, renderer } = setup();
     rows.write('lights', Uint32Array.of(3));
     rows.write('cluster', new Uint32Array(ROW_WORDS * 4).fill(4));
     rows.write('decals', Uint32Array.of(2));
-    rows.show(new Map(), renderer);
-    expect(rows.texture.updateRanges).toEqual([]);
-    const current = afterUpload(rows);
+    renderer.draw();
+    expect(renderer.upload).not.toHaveBeenCalled();
+  });
+
+  it('requires a full upload when a region grows another row', () => {
+    const { rows, renderer } = setup();
     rows.write('lights', new Uint32Array(ROW_WORDS + 1).fill(5));
-    rows.show(new Map(), current);
+    renderer.draw();
+    expect(renderer.upload).not.toHaveBeenCalled();
+  });
+
+  it('requires a full upload on the first draw', () => {
+    const rows = new FrameRows(['lights']);
+    const renderer = afterUpload(rows);
+    rows.write('lights', Uint32Array.of(1));
+    renderer.draw();
+    expect(renderer.upload).not.toHaveBeenCalled();
+  });
+
+  it('requires a full upload when the context loses its texture', () => {
+    const { rows, renderer } = setup();
+    Reflect.deleteProperty(renderer.held, '__webglTexture');
+    rows.write('lights', Uint32Array.of(2));
+    renderer.draw();
+    expect(renderer.upload).not.toHaveBeenCalled();
+  });
+
+  it('uses a normal full upload if no sampler is known yet', () => {
+    const { rows, renderer } = setup();
+    rows.write('lights', Uint32Array.of(3));
+    Reflect.deleteProperty(renderer.props, 'currentProgram');
+    renderer.draw();
+    expect(renderer.upload).not.toHaveBeenCalled();
     expect(rows.texture.updateRanges).toEqual([]);
   });
 
-  it('uploads everything for the first draw, after context loss or without renderer state', () => {
-    const rows = new FrameRows(['lights']);
-    const fresh = { properties: { get: () => ({}) } } as unknown as WebGLRenderer;
-    rows.write('lights', Uint32Array.of(1));
-    rows.show(new Map(), fresh);
-    expect(rows.texture.updateRanges).toEqual([]);
-    const renderer = afterUpload(rows);
-    rows.write('lights', Uint32Array.of(2));
-    rows.show(new Map(), renderer);
-    rows.show(new Map(), fresh);
-    expect(rows.texture.updateRanges).toEqual([]);
+  it('clears skipped ranges when three uploads the entire texture before the row node runs', () => {
+    const { rows, renderer } = setup();
     rows.write('lights', Uint32Array.of(3));
-    rows.show(new Map());
+    rows.texture.onUpdate?.(rows.texture);
+    renderer.draw();
+    expect(renderer.upload).not.toHaveBeenCalled();
     expect(rows.texture.updateRanges).toEqual([]);
   });
 
   it('reconstructs the complete texture after skipped draws, resizes and context switches', () => {
     const names = ['cluster', 'spots', 'probes'];
     const rows = new FrameRows(names);
-    const contexts = [0, 1].map(() => ({ data: new Uint32Array(0), renderer: afterUpload(rows) }));
+    const contexts = [afterUpload(rows), afterUpload(rows)];
     const inputs = names.map(() => new Uint32Array(0));
     let seed = 727;
     function next(limit: number) {
@@ -221,20 +306,22 @@ describe('FrameRows uploads', () => {
       const words = inputs[index]!;
       if (words.length) words[next(words.length)] = step + 1;
       rows.write(names[index]!, words);
-      const device = contexts[next(contexts.length)]!;
-      rows.show(new Map(), device.renderer);
-      if (next(4) === 0) continue;
-      const data = wordsOf(rows);
-      if (!rows.texture.updateRanges.length) device.data = data.slice();
-      for (const { start, count } of rows.texture.updateRanges) {
+      const slot = next(contexts.length);
+      const device = contexts[slot]!;
+      device.ranges.length = 0;
+      device.draw();
+      expect(rows.texture.updateRanges).toEqual([]);
+      for (const { start, count } of device.ranges) {
         expect(start % 4).toBe(0);
         expect(count % 4).toBe(0);
         expect((start % ROW_WORDS) + count).toBeLessThanOrEqual(ROW_WORDS);
-        device.data.set(data.subarray(start, start + count), start);
       }
-      device.renderer = afterUpload(rows);
-      expect(device.data.length).toBe(data.length);
-      expect(device.data.every((word, i) => word === data[i])).toBe(true);
+      if (next(4) === 0) continue;
+      // A full upload happens on the next texture bind if the renderer still lacks this version.
+      if (device.held.__version !== rows.texture.version) contexts[slot] = afterUpload(rows);
+      const data = wordsOf(rows);
+      expect(contexts[slot]!.data.length).toBe(data.length);
+      expect(contexts[slot]!.data.every((word, i) => word === data[i])).toBe(true);
     }
   });
 });
@@ -252,7 +339,10 @@ describe('FrameRows.show', () => {
       ])
     );
 
-    expect(reads.map((read) => read.mock.calls)).toEqual([[[rows.texture, 0]], [[rows.texture, 1]]]);
+    expect(reads.map((read) => read.mock.calls[0]!.slice(0, 2))).toEqual([
+      [rows.texture, 0],
+      [rows.texture, 1],
+    ]);
   });
 
   it('leaves alone a buffer the program does not hold (edge case)', () => {
@@ -273,7 +363,7 @@ describe('FrameRows.show', () => {
 
     rows.show(new Map([['second', second]]));
 
-    expect(read).toHaveBeenCalledWith(rows.texture, 2);
+    expect(read).toHaveBeenCalledWith(rows.texture, 2, expect.objectContaining({ texture: rows.texture }));
   });
 
   it('keeps the rows of blocks that share a store when a later block takes its place', () => {

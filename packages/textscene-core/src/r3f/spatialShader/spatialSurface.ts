@@ -280,7 +280,6 @@ function sceneOf(
   const lightmaps = lightmapsOf(scene);
   const positionalLights = scenePositionalLights(scene);
   const drawn: Writable<SpatialScene> = {
-    renderer: gl,
     camera: camera as SpatialScene['camera'],
     mainCamera,
     width,

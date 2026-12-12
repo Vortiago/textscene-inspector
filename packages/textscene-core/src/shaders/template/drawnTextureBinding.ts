@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
+import { texturePropertiesOf, type TextureProperties } from '../uniforms/textureProperties.js';
 
 /** A material's program, and its uniforms by name: the handler holds a texture's node itself. */
 interface MaterialProperties {
@@ -7,17 +8,13 @@ interface MaterialProperties {
   uniforms?: Record<string, unknown>;
 }
 
-interface TextureProperties {
-  __webglTexture?: WebGLTexture;
-  __version?: number;
-}
-
-/** @perFrame */
-export function texturePropertiesOf(
-  renderer: THREE.WebGLRenderer,
-  texture: THREE.DataTexture
-): TextureProperties {
-  return renderer.properties.get(texture) as TextureProperties;
+/** Changed word ranges since one version of a frame texture, each contained in one row. */
+export interface FrameChanges {
+  readonly texture: THREE.DataTexture;
+  readonly texelWords: number;
+  readonly ranges: { start: number; count: number }[];
+  count: number;
+  baseVersion: number;
 }
 
 /** Written only by `namesIn`: each program's name for a texture node, null for none. */
@@ -28,7 +25,12 @@ const samplerNames = new WeakMap<object, Map<object, string | null>>();
  * Binds `texture` at `node`'s sampler unit: three binds one on a material change (`WebGLRenderer.js:2760`).
  * @perFrame
  */
-export function bindForDraw(frame: NodeFrame, node: object, texture: THREE.DataTexture): void {
+export function bindForDraw(
+  frame: NodeFrame,
+  node: object,
+  texture: THREE.DataTexture,
+  changes?: FrameChanges
+): void {
   const renderer = frame.renderer as unknown as THREE.WebGLRenderer | null;
   if (!renderer || !frame.material) return;
   const properties = renderer.properties.get(frame.material) as MaterialProperties;
@@ -39,9 +41,16 @@ export function bindForDraw(frame: NodeFrame, node: object, texture: THREE.DataT
   if (typeof unit !== 'number') return;
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const textureProperties = texturePropertiesOf(renderer, texture);
+  // A first bind, a context restore or a missed version leaves the full upload to three.
+  if (changes && (!textureProperties.__webglTexture || textureProperties.__version !== changes.baseVersion))
+    return;
   if (!textureProperties.__webglTexture) allocate(renderer, gl, texture);
   renderer.state.bindTexture(gl.TEXTURE_2D, textureProperties.__webglTexture!, gl.TEXTURE0 + unit);
-  if (textureProperties.__version !== texture.version) uploadBound(renderer, gl, texture, textureProperties);
+  if (textureProperties.__version !== texture.version) {
+    // bindTexture leaves the active unit alone when the binding is unchanged (WebGLState.js:945).
+    renderer.state.activeTexture(gl.TEXTURE0 + unit);
+    uploadBound(renderer, gl, texture, textureProperties, changes);
+  }
 }
 
 /** @perFrame */
@@ -90,21 +99,41 @@ const UNPACK_PLAIN = [
 ] as const;
 
 /**
- * Uploads every row of a row texture bound at the active unit.
+ * Writes the row texture bound at the active unit. WebGL 2 source offsets count array elements.
  * @perFrame
  */
 function uploadBound(
   renderer: THREE.WebGLRenderer,
   gl: WebGL2RenderingContext,
   texture: THREE.DataTexture,
-  properties: TextureProperties
+  properties: TextureProperties,
+  changes?: FrameChanges
 ): void {
   const { data, width, height } = texture.image as { data: Uint32Array; width: number; height: number };
   for (let index = 0; index < UNPACK_PLAIN.length; index++) {
     const unpack = UNPACK_PLAIN[index]!;
     renderer.state.pixelStorei(gl[unpack[0]], unpack[1]);
   }
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA_INTEGER, gl.UNSIGNED_INT, data);
+  if (changes) {
+    const count = changes.count;
+    changes.count = 0;
+    for (let i = 0; i < count; i++) {
+      const span = changes.ranges[i]!;
+      const first = span.start / changes.texelWords;
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        first % width,
+        Math.floor(first / width),
+        span.count / changes.texelWords,
+        1,
+        gl.RGBA_INTEGER,
+        gl.UNSIGNED_INT,
+        data,
+        span.start
+      );
+    }
+  } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA_INTEGER, gl.UNSIGNED_INT, data);
   properties.__version = texture.version;
 }
 
