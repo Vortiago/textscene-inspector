@@ -236,7 +236,7 @@ describe('applyGlbNodeOverrides', () => {
 
       applyGlbNodeOverrides(root, [move({ x: 0, y: 1.5, z: 0 })]);
 
-      expect(sword.position.toArray()).toEqual([1.5, 2, 0]);
+      expect(sword.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([1.5, 2, 0]);
     });
 
     it('adds it once when the overrides apply again', () => {
@@ -246,7 +246,7 @@ describe('applyGlbNodeOverrides', () => {
       applyGlbNodeOverrides(root, overrides);
       applyGlbNodeOverrides(root, overrides);
 
-      expect(sword.position.toArray()).toEqual([1.5, 2, 0]);
+      expect(sword.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([1.5, 2, 0]);
     });
 
     it('replaces the transform of a node Godot keeps as a node', () => {

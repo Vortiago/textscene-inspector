@@ -39,3 +39,11 @@ export function addBoneRig(root: THREE.Object3D): { armature: THREE.Object3D; sw
   tagAsLoadedGlb(root);
   return { armature, sword };
 }
+
+export function worldVertex(mesh: THREE.SkinnedMesh, index: number) {
+  return mesh.getVertexPosition(index, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
+}
+
+export function worldPosition(root: THREE.Object3D, name: string) {
+  return root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()).toArray();
+}

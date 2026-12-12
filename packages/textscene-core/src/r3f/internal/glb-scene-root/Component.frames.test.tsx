@@ -12,6 +12,8 @@ import { SceneStack } from '../../testing/SceneStack';
 import { visibleInTree } from '../../visibleInTree';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
+import { worldPosition } from './glbGraph.testkit';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
@@ -39,9 +41,9 @@ const skeletonOverride = (raw: Record<string, string>, transform?: string): Tscn
   overridesExistingNode: true,
 });
 
-async function renderRig(children: TscnNode[]) {
+async function renderRig(children: TscnNode[], data = RIG_GLB) {
   const fake = createFakeResourceLoader();
-  seedGlbInstance(fake, GLB_PATH, await createGLBMesh(RIG_GLB, NO_SIDECAR));
+  seedGlbInstance(fake, GLB_PATH, await createGLBMesh(data, NO_SIDECAR));
   const instance: TscnNode = {
     ...parsedNode({ name: 'Rig', type: 'Node', instance: 'ExtResource("rig")' }),
     children,
@@ -69,6 +71,38 @@ function markerMesh(renderer: Awaited<ReturnType<typeof renderRig>>): THREE.Obje
 }
 
 describe('GLBSceneRoot — a node added below a Skeleton3D', () => {
+  it.each([true, false])(
+    'keeps an attachment beside a promoted mesh with a child present %s',
+    async (hasChild) => {
+      const glb = nodesGlb(
+        [
+          { name: 'Armature', children: [1] },
+          { name: 'Hip', children: [2] },
+          { name: 'Sword', translation: [1, 0, 0], mesh: 0, children: hasChild ? [3, 4] : [3] },
+          { name: 'Tip' },
+          ...(hasChild ? [{ name: 'Gem', mesh: 0, translation: [0, 2, 0] }] : []),
+        ],
+        { skins: [{ joints: [1, 3] }] }
+      );
+      const path = 'Armature/Skeleton3D/Sword';
+      const edit = { ...skeletonOverride({}, translated(5, 0, 0)), name: 'Sword', instanceSubPath: path };
+      const renderer = await renderRig([edit, marker(path)], glb);
+      const root = renderer.scene.instance;
+      expect(worldPosition(root, 'Sword')).toEqual([6, 0, 0]);
+      expect(worldPosition(root, 'Marker')).toEqual([1, 0, 0]);
+      if (hasChild) expect(worldPosition(root, 'Gem')).toEqual([6, 2, 0]);
+    }
+  );
+
+  it('carries a node on Hip when the instance poses Hip', async () => {
+    const renderer = await renderRig([
+      marker('Armature/Skeleton3D/Hip'),
+      skeletonOverride({ 'bones/0/position': 'Vector3(0.5, 1, 0)' }),
+    ]);
+
+    expect(markerMesh(renderer).getWorldPosition(new THREE.Vector3()).toArray()).toEqual([0.5, 1, 0]);
+  });
+
   it('moves with the transform the instancing scene gives the Skeleton3D', async () => {
     const renderer = await renderRig([
       marker('Armature/Skeleton3D'),

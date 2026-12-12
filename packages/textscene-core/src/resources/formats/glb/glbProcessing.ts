@@ -6,7 +6,7 @@ import { applyShadowCasting, shadowCastingEffects } from '../../../r3f/shadowCas
 import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
 import { withExtensionRules } from './extensionRules';
 import { isMeshInstance, tagBlendShapeIndices, tagMeshInstances } from './meshInstances';
-import { isUnderGodotSkeleton, tagGodotNodes } from './godotNodes';
+import { isUnderGodotSkeleton, shareBoneTables, tagGodotNodes } from './godotNodes';
 import { groupFrames } from './frameGroups';
 import { placeSkinnedMeshInSkeletonSpace } from './skinnedMeshSpace';
 import {
@@ -149,7 +149,7 @@ export async function createGLBMesh(
     .register(importingImages(imageImport))
     .register(godotPrimitives);
   const gltf = await loader.parseAsync(data, '');
-  const root = await godotSceneRoot(gltf);
+  let root = await godotSceneRoot(gltf);
   restoreImportedSampling(root);
   // Lazily, as GLTFLoader is: mikktspace is about 6 KB gzipped.
   if (ensuresTangents) (await import('./importTangents')).addImportTangents(root, gltf);
@@ -162,7 +162,7 @@ export async function createGLBMesh(
   nameClips(root.animations, names.animations);
   tagMeshInstances(root, gltf.parser.associations);
   tagGodotNodes(root, gltf.parser.associations, names);
-  groupFrames(root);
+  root = groupFrames(root);
   importGltfMaterials(root, gltf.parser);
   markTopDownUvs(root);
   startBlendShapesAtZero(root);
@@ -230,6 +230,7 @@ export function cloneWithMaterials(mesh: THREE.Object3D): THREE.Object3D {
   // SkeletonUtils, not `clone(true)`: a plain clone leaves a SkinnedMesh bound to the
   // source bones, so animating one instance deforms the template and every other one.
   const cloned = skeletonClone(mesh);
+  shareBoneTables(mesh, cloned);
 
   // SkeletonUtils shares material references, so clone every slot the sidecar writer
   // can reach, and a per-instance material change stays in its instance.

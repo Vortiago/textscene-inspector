@@ -5,7 +5,7 @@
  */
 
 import type * as THREE from 'three';
-import { frameGroupPath } from './godotNodes';
+import { bakeBoneTables, frameGroupPath, godotBoneRest } from './godotNodes';
 import type { RootScale } from './types';
 
 /**
@@ -27,9 +27,18 @@ export function applyRootScale(root: THREE.Object3D, rootScale: RootScale | null
   // well as sizes, so a multi-part asset shrinks as one piece. Godot also scales
   // animation position tracks when it bakes, and this does not, so animated positions
   // play at the unscaled amplitude.
+  bakeBoneTables(root, scale);
   for (const child of bakedChildren(root)) {
     child.position.multiplyScalar(scale);
     child.scale.multiplyScalar(scale);
+    // A promoted root joint reads its original glTF transform after its mesh has moved.
+    const rest = godotBoneRest(child);
+    if (rest) {
+      for (const axis of [0, 1, 2] as const) {
+        rest.position[axis] *= scale;
+        rest.scale[axis] *= scale;
+      }
+    }
   }
 }
 

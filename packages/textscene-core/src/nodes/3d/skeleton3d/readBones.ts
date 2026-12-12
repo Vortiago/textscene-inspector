@@ -58,6 +58,10 @@ export interface BoneChange {
   change: Partial<Bone>;
 }
 
+export function showRestOnlyOf(properties: Record<string, string>): boolean {
+  return boolOr(properties.show_rest_only, false, 'Skeleton3D show_rest_only');
+}
+
 export function readBones(
   properties: Record<string, string>,
   held: readonly Bone[] = [],
@@ -70,7 +74,7 @@ export function readBones(
     if (addition) {
       if (addition.kind === 'added') {
         const bone = newBone(addition.name);
-        changes?.push({ index: bones.length, change: bone });
+        changes?.push({ index: bones.length, change: { ...bone } });
         bones.push(bone);
       }
       continue;
@@ -80,7 +84,7 @@ export function readBones(
     const { which, leaf } = slot;
     const bone = bones[which];
     if (!bone || !Object.hasOwn(LEAF_SETTERS, leaf)) continue;
-    const next = changes ? { ...bone } : bone;
+    const next = held[which] === bone ? { ...bone } : bone;
     LEAF_SETTERS[leaf]!(next, value, `Skeleton3D ${key}`, which);
     bones[which] = next;
     changes?.push({ index: which, change: { [leaf]: next[leaf as keyof Bone] } });

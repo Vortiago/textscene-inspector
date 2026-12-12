@@ -6,20 +6,19 @@
  */
 
 import type * as THREE from 'three';
-import { flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy.js';
+import { SCENE_ROOT_PATH } from '../../../utils/nodePath';
+import { GLB_ROOT_INDEX, flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy.js';
 import {
   godotFrames,
   godotNodePaths,
   frameGroupPath,
-  type GodotFrameKind,
+  type GodotFrame,
 } from '../../../resources/formats/glb/godotNodes.js';
 import { perObject } from '@textscene/utils/perObject';
 import { warnOnce } from '../../../utils/warnOnce.js';
 
 /** A Skeleton3D or BoneAttachment3D, which three has no object of its own for. */
-export interface GlbFrame {
-  path: string;
-  kind: GodotFrameKind;
+export interface GlbFrame extends GodotFrame {
   /** The entry of the object it follows. */
   entry: GlbObjectEntry;
   /** The group that holds the root bones or what hangs on the bone. Null when the GLB holds nothing there. */
@@ -35,15 +34,20 @@ interface PathTables {
 }
 
 /** Built once for each entries list, which `flattenGlbObjects` builds once for each GLB. */
-const pathTables = perObject((entries: readonly GlbObjectEntry[]): PathTables => {
+export const indexGlbPaths = perObject((entries: readonly GlbObjectEntry[]): PathTables => {
   const nodes = new Map<string, GlbObjectEntry>();
   const frames = new Map<string, GlbFrame>();
+  function registerFrames(entry: GlbObjectEntry) {
+    for (const frame of godotFrames(entry.object)) {
+      const group = frameGroup(entry.object, frame.path);
+      frames.set(frame.path, { ...frame, entry, group, host: group ?? entry.object });
+    }
+  }
+  const root = entries[0]?.root;
+  if (root) registerFrames({ root, object: root, index: GLB_ROOT_INDEX, relPath: SCENE_ROOT_PATH });
   for (const entry of entries) {
     for (const path of godotNodePaths(entry.object)) nodes.set(path, entry);
-    for (const { path, kind } of godotFrames(entry.object)) {
-      const group = frameGroup(entry.object, path);
-      frames.set(path, { path, kind, entry, group, host: group ?? entry.object });
-    }
+    registerFrames(entry);
   }
   return { nodes, frames };
 });
@@ -62,17 +66,17 @@ function frameGroup(object: THREE.Object3D, path: string): THREE.Object3D | null
  * @param godotPath the path relative to the GLB root, such as `Skeleton/Skeleton3D/Robot`
  */
 export function findGlbNode(entries: readonly GlbObjectEntry[], godotPath: string): GlbObjectEntry | null {
-  return pathTables(entries).nodes.get(godotPath) ?? null;
+  return indexGlbPaths(entries).nodes.get(godotPath) ?? null;
 }
 
 /** The Skeleton3D or BoneAttachment3D at `godotPath`, or `null` when the path names another node or none. */
 export function findGlbFrame(entries: readonly GlbObjectEntry[], godotPath: string): GlbFrame | null {
-  return pathTables(entries).frames.get(godotPath) ?? null;
+  return indexGlbPaths(entries).frames.get(godotPath) ?? null;
 }
 
 /** Every Skeleton3D and BoneAttachment3D of the GLB. */
 export function glbFrames(entries: readonly GlbObjectEntry[]): readonly GlbFrame[] {
-  return [...pathTables(entries).frames.values()];
+  return [...indexGlbPaths(entries).frames.values()];
 }
 
 /**

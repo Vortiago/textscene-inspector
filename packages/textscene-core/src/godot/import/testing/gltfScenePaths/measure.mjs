@@ -94,7 +94,10 @@ function dumpScenes(godot, directory) {
   return JSON.parse(output.split('\n').findLast((line) => line.startsWith('{')));
 }
 
-const nodeRow = ({ path, type, bone }) => (bone === undefined ? [path, type] : [path, type, bone]);
+function nodeRow({ path, type, bone, bones }) {
+  const detail = bones ?? bone;
+  return detail === undefined ? [path, type] : [path, type, detail];
+}
 
 const models = [
   ...CASES.map(({ name, gltf }) => ({ name, glb: glbOf(gltf, new Uint8Array(TRIANGLE.buffer)) })),

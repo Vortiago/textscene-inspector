@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { replaceGlbObject, shareBoneTables } from './godotNodes';
 import { markDrawnPrimitive } from '../../meshes/godotSurface';
 
 /**
@@ -14,7 +15,7 @@ export function markSurfacePrimitives(root: THREE.Object3D): THREE.Object3D {
   });
   let marked = root;
   for (const strip of strips) {
-    const segments = replaceWith(strip, segmentsOf(strip));
+    const segments = replaceGlbObject(strip, segmentsOf(strip));
     if (strip === root) marked = segments;
   }
   return marked;
@@ -32,6 +33,7 @@ function segmentsOf(strip: THREE.Line): THREE.LineSegments {
   const segments = new THREE.LineSegments(geometry, strip.material);
   segments.name = strip.name;
   segments.userData = strip.userData;
+  shareBoneTables(strip, segments);
   segments.animations = strip.animations;
   segments.layers.mask = strip.layers.mask;
   segments.visible = strip.visible;
@@ -45,15 +47,4 @@ function vertexCount(geometry: THREE.BufferGeometry): number {
   if (!position)
     throw new Error(`expected a position attribute on glTF line strip ${geometry.name}, found none`);
   return position.count;
-}
-
-/** Puts `replacement` where `object` stood, with its children. A root has no parent to place it in. */
-function replaceWith<T extends THREE.Object3D>(object: THREE.Object3D, replacement: T): T {
-  for (const child of [...object.children]) replacement.add(child);
-  const parent = object.parent;
-  if (!parent) return replacement;
-  parent.children[parent.children.indexOf(object)] = replacement;
-  replacement.parent = parent;
-  object.parent = null;
-  return replacement;
 }

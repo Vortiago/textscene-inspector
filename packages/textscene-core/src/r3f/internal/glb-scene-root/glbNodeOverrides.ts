@@ -19,7 +19,7 @@ import {
 import { joinPath } from '../../../utils/nodePath';
 import { perObject } from '@textscene/utils/perObject';
 import { flattenGlbObjects, glbObjectName, type GlbObjectEntry } from './glbHierarchy.js';
-import { applyGlbFrameOverride } from './glbFrameOverrides.js';
+import { applyGlbFrameOverride, applyGlbSkeletonOverrides } from './glbFrameOverrides.js';
 import { writeNodeTransform } from './glbNodeTransform.js';
 import { findGlbFrame, findGlbNode, findGlbTarget, matchGlbNode } from './glbPathLookup.js';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
@@ -104,6 +104,7 @@ function glbAttachPath(child: TscnNode): string | null {
 export interface GlbAttachment {
   node: LiveNode;
   target: number;
+  parentPath: string;
   host: THREE.Object3D;
 }
 
@@ -125,7 +126,13 @@ export function resolveGlbAttachments(
   for (const node of nodes) {
     const path = glbAttachPath(node);
     const target = path === null ? null : findGlbTarget(entries, path);
-    if (target) attached.push({ node, target: target.entry.index, host: target.host });
+    if (target)
+      attached.push({
+        node,
+        target: target.entry.index,
+        parentPath: target.entry.relPath,
+        host: target.host,
+      });
     else rest.push(node);
   }
   return { attached, rest };
@@ -148,7 +155,7 @@ export function splitAttachedChildren(
   const entries = flattenGlbObjects(root);
   const { attached, rest } = resolveGlbAttachments(entries, nodes);
   return {
-    attached: attached.map(({ node, target }) => ({ ...node, glbTargetRelPath: entries[target]!.relPath })),
+    attached: attached.map(({ node, parentPath }) => ({ ...node, glbTargetRelPath: parentPath })),
     rest,
   };
 }
@@ -163,6 +170,10 @@ export function applyGlbNodeOverrides(
   entries: readonly GlbObjectEntry[] = flattenGlbObjects(root),
   rootProperties?: Readonly<Record<string, string>>
 ): Set<string> {
+  // A transform on a bone's content composes onto its pose, in either heading order.
+  applyGlbSkeletonOverrides(root, entries, overrides, (node) =>
+    isApplicableGlbOverride(node) ? glbOverridePath(node) : undefined
+  );
   resetAuthoredBlendShapes(root);
   const rootMesh = rootProperties && blendShapeMeshInstance(root);
   if (rootProperties && rootMesh) writeBlendShapes(root, rootMesh, blendShapeWeights(rootProperties));

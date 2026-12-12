@@ -28,7 +28,7 @@ interface VisibleTarget {
   key: THREE.Object3D | string;
 }
 
-/** Each Godot path of the GLB a pushed `visible` can name. A mesh that holds children has two. */
+/** Each Godot path of the GLB a pushed `visible` can name. A mesh and its placeholder have separate paths. */
 function visibleTargets(entries: readonly GlbObjectEntry[], rootPath: string): VisibleTarget[] {
   const nodes = entries.flatMap(({ object }) =>
     godotNodePaths(object).map((path) => ({ path: joinPath(rootPath, path), key: object }))
