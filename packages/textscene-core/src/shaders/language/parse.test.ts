@@ -152,6 +152,8 @@ describe('parse: operators', () => {
       "Invalid argument to ternary operator: 'float, float, float'.",
     ],
     ['float f(float a) { return a ! a; }', "Invalid token for the operator: 'OP_NOT'."],
+    // Godot 4.6.3 reads the rest of the expression in the array's method scope too.
+    ['int f(int a[2], int n) { return a.length() + n; }', "Unknown identifier in expression: 'n'."],
     ['float f(float a) { 1.0 = a; return a; }', 'Assignment to constant expression.'],
     ['float f(vec2 a) { a.xx = a; return a.x; }', 'Swizzling assignment contains duplicates.'],
     ['float f(float a) { (a + a)++; return a; }', 'Assignment to constant expression.'],
@@ -297,6 +299,19 @@ describe('parse: whole arrays', () => {
       "Invalid arguments to operator '=': 'P, P[2]'.",
     ],
     ['float f(float a) { return float[2](a, a); }', "Expected return with an expression of type 'float'."],
+    ['float f(float a) { float v[2] = float[2](a, a); return (v)[2]; }', 'Index [2] out of range [0..1].'],
+    [
+      'float f(float a) { float v[2] = float[2](a, a); return (v)[-1]; }',
+      'Index [4294967295] out of range [0..1].',
+    ],
+    [
+      'float f(float a) { float x[2] = {a, a}; float y[3] = {a, a, a}; (x) = y; return x[0]; }',
+      "Invalid arguments to operator '=': 'float[2], float[3]'.",
+    ],
+    [
+      'float f(bool c, float a) { float x[2] = {a, a}; float y[3] = {a, a, a}; return (c ? x : y)[0]; }',
+      "Invalid argument to ternary operator: 'bool, float[2], float[3]'.",
+    ],
   ])('refuses %s with Godot message', (source, message) => {
     expect(refusal(source)).toThrow(message);
   });
