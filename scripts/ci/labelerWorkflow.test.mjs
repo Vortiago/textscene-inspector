@@ -8,12 +8,24 @@ import { REPO_ROOT } from '../repoRoot.mjs';
 const workflow = parse(readFileSync(join(REPO_ROOT, '.github/workflows/labeler.yml'), 'utf8'));
 const [lookup, labeler] = workflow.jobs.label.steps;
 
-it('passes only the verified numbers to the pinned labeler without checking out PR code', () => {
+it('follows requests for the PR title workflow', () => {
   const trigger = parse(readFileSync(join(REPO_ROOT, '.github/workflows/pr-title.yml'), 'utf8'));
   expect(workflow.on).toEqual({ workflow_run: { workflows: [trigger.name], types: ['requested'] } });
+});
+
+it('restricts the job to pull request runs', () => {
   expect(workflow.jobs.label.if).toContain("github.event.workflow_run.event == 'pull_request'");
+});
+
+it('runs only the lookup and labeling steps', () => {
   expect(workflow.jobs.label.steps).toHaveLength(2);
+});
+
+it('pins the labeler to a commit', () => {
   expect(labeler.uses).toMatch(/^actions\/labeler@[a-f0-9]{40}$/);
+});
+
+it('syncs labels only for verified PR numbers', () => {
   const numbers = `steps.${lookup.id}.outputs.numbers`;
   expect(labeler.if).toBe(numbers);
   expect(labeler.with).toEqual({ 'pr-number': `\${{ ${numbers} }}`, 'sync-labels': true });
@@ -71,15 +83,16 @@ describe('labeler workflow lookup', () => {
   });
 
   it('finds all open PRs on a fork head across pages even without event PR numbers', () => {
-    const pages = [
-      [pull(1, 1), pull(2, 9)],
-      [pull(3, 9), { ...pull(4, 9), state: 'closed' }],
-    ];
-    expect(lookupNumbers(9, pages)).toBe('numbers<<EOF_PR\n2\n3\nEOF_PR\n');
+    expect(lookupNumbers(9, [[pull(2, 9)], [pull(3, 9)]])).toBe('numbers<<EOF_PR\n2\n3\nEOF_PR\n');
   });
 
-  it('leaves the action disabled for stale commits, other branches and empty results', () => {
-    expect(lookupNumbers(9, [[pull(1, 9, branch, 'old'), pull(2, 9, 'other')]])).toBe('');
-    expect(lookupNumbers(9, [[]])).toBe('');
+  it.each([
+    ['a different repository', [pull(1, 1)]],
+    ['a closed pull request', [{ ...pull(4, 9), state: 'closed' }]],
+    ['a stale commit', [pull(1, 9, branch, 'old')]],
+    ['another branch', [pull(2, 9, 'other')]],
+    ['an empty result', []],
+  ])('leaves the action disabled for %s', (_, page) => {
+    expect(lookupNumbers(9, [page])).toBe('');
   });
 });

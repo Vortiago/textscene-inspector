@@ -23,6 +23,7 @@ import {
   EXEMPTION_TABLES,
   parseCheckRuns,
   parsePullRequest,
+  parseStartupFailures,
   prStateReport,
   unownedLimitLines,
   unownedScopeCutsOf,
@@ -39,16 +40,24 @@ function readPullRequest(number) {
   if (!/^\d+$/.test(number)) throw new Error(`expected a pull request number for --pr, got "${number}"`);
   const pullRequest = parsePullRequest(readGitHub(`repos/{owner}/{repo}/pulls/${number}`));
   const checkRuns = `repos/{owner}/{repo}/commits/${pullRequest.headSha}/check-runs`;
-  // A workflow that fails at startup can leave the commit without a check run.
-  const failures = `repos/{owner}/{repo}/actions/runs?head_sha=${pullRequest.headSha}&status=startup_failure`;
   return {
     ...pullRequest,
-    startupFailures: JSON.parse(readGitHub(failures, '--paginate', '--slurp')).flatMap(
-      (page) => page.workflow_runs
-    ),
+    startupFailures: readStartupFailures(pullRequest.headSha),
     checks: parseCheckRuns(readGitHub(checkRuns, '--paginate', '--jq', CHECK_RUN_LINES)),
     closedIssues: closedIssueNumbers(pullRequest.body).flatMap(readIssue),
   };
+}
+
+function readStartupFailures(headSha) {
+  const runs = `repos/{owner}/{repo}/actions/runs?head_sha=${headSha}&status=startup_failure`;
+  let text;
+  try {
+    text = readGitHub(runs, '--paginate', '--slurp');
+  } catch {
+    // A token can read checks but lack Actions access. Keep the rest of the report available.
+    return null;
+  }
+  return parseStartupFailures(text);
 }
 
 /** Each Markdown file the change adds or edits, read from the working tree. */

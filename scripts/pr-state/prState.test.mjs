@@ -8,6 +8,7 @@ import {
   closedIssueNumbers,
   parseCheckRuns,
   parsePullRequest,
+  parseStartupFailures,
   prStateReport,
   unownedLimitLines,
   unownedScopeCutsOf,
@@ -286,7 +287,25 @@ describe('prStateReport', () => {
     expect(report).toContain('Warning: `Labeler` on `fix` failed to start (1 run). [View run](/runs/7)');
   });
 
-  it('groups repeated startup failures by workflow and branch alongside passing checks', () => {
+  it('reports unavailable workflow data separately from a successful check', () => {
+    const checks = [{ name: 'Unit tests', result: 'success' }];
+    const report = reportOf({ pullRequest: pullRequestWith({ startupFailures: null, checks }) });
+    expect(report).toContain('- Checks on its head: 1 success');
+    expect(report).toContain(
+      '## Workflow startup failures on its head\n\nUnavailable. Could not read workflow runs. Check GitHub Actions read access.'
+    );
+    expect(report).not.toContain('Workflow startup failures on its head (0)');
+  });
+
+  it('warns even when every check passed', () => {
+    const checks = [{ name: 'Unit tests', result: 'success' }];
+    const startupFailures = [{ workflow_id: 1, name: 'Labeler', head_branch: 'fix', html_url: '/runs/7' }];
+    const report = reportOf({ pullRequest: pullRequestWith({ startupFailures, checks }) });
+    expect(report).toContain('- Checks on its head: 1 success');
+    expect(report).toContain('Warning: `Labeler` on `fix` failed to start');
+  });
+
+  it('groups repeated startup failures by workflow and branch', () => {
     const run = { workflow_id: 1, name: 'Labeler', head_branch: 'fix', html_url: '/runs/7' };
     const startupFailures = [
       run,
@@ -294,9 +313,7 @@ describe('prStateReport', () => {
       { ...run, head_branch: 'other', html_url: '/runs/5' },
       { ...run, html_url: '/runs/4' },
     ];
-    const checks = [{ name: 'Unit tests', result: 'success' }];
-    const report = reportOf({ pullRequest: pullRequestWith({ startupFailures, checks }) });
-    expect(report).toContain('- Checks on its head: 1 success');
+    const report = reportOf({ pullRequest: pullRequestWith({ startupFailures }) });
     expect(report).toContain('## Workflow startup failures on its head (3)');
     expect(report).toContain('`Labeler` on `fix` failed to start (2 runs)');
     expect(report).toContain('`CI` on `fix` failed to start (1 run)');
@@ -538,5 +555,25 @@ describe('parseCheckRuns', () => {
 
   it('reads no check from an empty answer (edge case)', () => {
     expect(parseCheckRuns('')).toEqual([]);
+  });
+});
+
+describe('parseStartupFailures', () => {
+  it('keeps only startup failures across all pages', () => {
+    const first = { id: 1, conclusion: 'startup_failure' };
+    const second = { id: 2, conclusion: 'startup_failure' };
+    const text = JSON.stringify([
+      { workflow_runs: [first, { conclusion: 'success' }] },
+      { workflow_runs: [{ conclusion: 'failure' }, second, { conclusion: null }] },
+    ]);
+    expect(parseStartupFailures(text)).toEqual([first, second]);
+  });
+
+  it('accepts a head with no runs', () => {
+    expect(parseStartupFailures('[{"workflow_runs":[]}]')).toEqual([]);
+  });
+
+  it('rejects a malformed response', () => {
+    expect(() => parseStartupFailures('invalid')).toThrow(SyntaxError);
   });
 });
