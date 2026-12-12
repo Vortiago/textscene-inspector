@@ -40,6 +40,6 @@ The parser reads `show_rest_only` and the bone table: `name`, `parent`, `rest`, 
 ## Known limitations
 
 - **Needs runtime** Godot runs every SkeletonModifier3D type, but here only the bone pose and a CopyTransformModifier3D act.
-- **Approximated** Only a RibbonTrailMesh and a TubeTrailMesh write bone arrays, so every other mesh bound to a skeleton draws in its rest pose.
+- **Approximated** A skinned surface blends four influences per vertex at most, so a mesh weighted across five or more bones bends slightly differently from Godot.
 - **Editor only** The bone gizmo appears only in Godot's editor, but here it is absent.
 - **Not drawn** A scene override of `show_rest_only`, `motion_scale` or `bones/*` on a `Skeleton3D` in an instanced GLB is ignored with a warning, where Godot reads it.
