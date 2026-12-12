@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { useLayoutEffect } from 'react';
+import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { r3fStateProbe } from './testing/R3FStateProbe';
 import { reportsMaxTextureSize } from './testing/reportsMaxTextureSize';
 import * as areaAtlas from './areaLight/areaLightAtlas';
 import { useSceneShadowFit } from './SceneShadowFitter';
+import { scenePositionalLights } from './surfaceLight/positionalSurfaceLights';
+import { lightSizeUserData } from './lightSize/lightSize';
 import { ViewportShadowAtlas } from '../shaders/shadows/positional/viewportShadowAtlas';
 import { ROOT_POSITIONAL_SHADOW_ATLAS, VIEWPORT_POSITIONAL_SHADOW_ATLAS } from '../godot/scene/viewport';
 import type { PositionalShadowAtlasSettings } from '../godot/rendering/lights/positionalShadowAtlas';
@@ -27,6 +31,28 @@ function FitScene({ scene, atlas }: { scene: THREE.Scene; atlas: PositionalShado
 }
 
 describe('useSceneShadowFit and its viewport’s atlas', () => {
+  it('publishes the size that specialises a material on the first draw after commit', async () => {
+    const scene = new THREE.Scene();
+    const light = new THREE.PointLight(0xff7700, 1, 3);
+    light.userData = lightSizeUserData(0.12);
+    scene.add(light);
+    let size: number | undefined;
+    function FirstDraw() {
+      const gl = useThree((state) => state.gl);
+      useSceneShadowFit(scene, ROOT_POSITIONAL_SHADOW_ATLAS);
+      useLayoutEffect(() => {
+        gl.render(scene, new THREE.PerspectiveCamera());
+        size = scenePositionalLights(scene)[0]?.size;
+      }, [gl]);
+      return null;
+    }
+    const canvas = await ReactThreeTestRenderer.create(<FirstDraw />, {
+      beforeReturn: reportsMaxTextureSize(256),
+    });
+    await canvas.unmount();
+    expect(size).toBe(0.12);
+  });
+
   it('keeps a SubViewport’s light pass when the project’s atlas settings change', async () => {
     const scene = new THREE.Scene();
     vi.mocked(useRootViewportDescription).mockReturnValue(rootWithAtlas(4096));
