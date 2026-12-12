@@ -5,7 +5,8 @@
 
 import type { Transform3D } from '../../../godot/math/transform3d.js';
 import type { TscnNode } from '../../../parser/types.js';
-import type { PoseModifier } from './skeletonPose.js';
+import type { SkeletonModifier3DProperties } from '../skeleton/skeletonmodifier3d/types.js';
+import type { BonePoses, PoseModifier } from './skeletonPose.js';
 
 /** The scene a modifier reads besides the bones: node transforms in the global space of the scene. */
 export interface ModifierWorld {
@@ -29,3 +30,35 @@ export interface PoseModifierReader {
 
 /** The reader of a type with no effect on the pose: Godot gives it no edit to run. */
 export const noPoseEdit: PoseModifierReader = () => null;
+
+type Settings = SkeletonModifier3DProperties & { settings: unknown[] };
+
+/** @canonical Declare a setting's node paths for relay scheduling and sample them together during the edit */
+export function modifierWithTargets<P extends Settings>(
+  paths: (setting: P['settings'][number]) => readonly string[],
+  edit: (
+    properties: P,
+    poses: BonePoses,
+    skeleton: Transform3D,
+    sample: (setting: P['settings'][number]) => (Transform3D | null)[]
+  ) => void
+): PoseModifierReader {
+  const reader: PoseModifierReader = (node, world) => {
+    const properties = node.properties as P;
+    if (!properties.active) return null;
+    return {
+      influence: properties.influence,
+      edit(poses) {
+        edit(properties, poses, world.skeletonGlobal, (setting) => {
+          const targets = paths(setting);
+          return targets.every(Boolean) ? targets.map((path) => world.nodeGlobal(path)) : [];
+        });
+      },
+    };
+  };
+  reader.nodeTargets = (node) => {
+    const { active, settings } = node.properties as P;
+    return active ? settings.flatMap(paths).filter(Boolean) : [];
+  };
+  return reader;
+}

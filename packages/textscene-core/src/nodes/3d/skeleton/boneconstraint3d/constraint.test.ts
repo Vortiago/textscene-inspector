@@ -89,6 +89,21 @@ describe('constraintReader', () => {
     expect(constraintReader(vi.fn()).nodeTargets!(node)).toEqual(['../First', '../Second']);
   });
 
+  it('samples only applicable node references when the edit runs', () => {
+    const node = modifier([
+      { referenceType: 1, referenceNode: '../Zero', amount: 0 },
+      { referenceType: 1, referenceNode: '../Invalid', applyBone: -1 },
+      { referenceType: 1, referenceNode: '../Target' },
+    ]);
+    const reader = constraintReader(vi.fn());
+    const nodeGlobal = vi.fn(world.nodeGlobal);
+    const modifierEdit = reader(node, { ...world, nodeGlobal })!;
+    expect(reader.nodeTargets!(node)).toEqual(['../Zero', '../Invalid', '../Target']);
+    expect(nodeGlobal).not.toHaveBeenCalled();
+    modifierEdit.edit(rig());
+    expect(nodeGlobal.mock.calls).toEqual([['../Target']]);
+  });
+
   it('does not track targets of an inactive modifier', () => {
     const node = modifier([{ referenceType: 1, referenceNode: '../Target' }], false);
     expect(constraintReader(vi.fn()).nodeTargets!(node)).toEqual([]);

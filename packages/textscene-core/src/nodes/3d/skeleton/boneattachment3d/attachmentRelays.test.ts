@@ -320,14 +320,14 @@ tracks/${i + 1}/keys = PackedFloat32Array(0,1,3,0,0,1,1,9,0,0)
   expect(objectAt(root, 'Tip').position.x).toBeCloseTo(twin.position.x + 2);
 });
 
-function relayChain(hops: number, target: string, offset: number) {
+function relayChain(hops: number, target: string, offset: number, lastOffset = 0) {
   return Array.from(
     { length: hops },
     (_, i) =>
       `[node name="H${i}" type="Node3D" parent="."]
 [node name="R" type="RemoteTransform3D" parent="H${i}"]
 remote_path = NodePath("../../${i + 1 === hops ? target : 'H' + (i + 1)}")
-transform = Transform3D(1,0,0,0,1,0,0,0,1,${i ? 0 : offset},0,0)
+transform = Transform3D(1,0,0,0,1,0,0,0,1,${i === 0 ? offset : i === hops - 1 ? lastOffset : 0},0,0)
 `
   ).join('');
 }
@@ -402,4 +402,42 @@ it('preserves a disjoint relay cycle’s placed and drawn phases beside a driven
     return box.matrixWorld.elements;
   };
   expect(await boxTransform(together)).toEqual(await boxTransform(cycle));
+});
+
+it('bends the middle bone before a delayed pole relay settles on the opposite side', () => {
+  const scene =
+    `[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "upper"
+bones/1/name = "middle"
+bones/1/parent = 0
+bones/1/rest = Transform3D(1,0,0,0,1,0,0,0,1,0,1,0)
+bones/1/position = Vector3(0,1,0)
+bones/2/name = "end"
+bones/2/parent = 1
+bones/2/rest = Transform3D(1,0,0,0,1,0,0,0,1,0,1,0)
+bones/2/position = Vector3(0,1,0)
+[node name="Driver" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 0
+override_pose = true
+[node name="Elbow" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 1
+[node name="IK" type="TwoBoneIK3D" parent="Rig"]
+setting_count = 1
+settings/0/root_bone_name = "upper"
+settings/0/middle_bone_name = "middle"
+settings/0/end_bone_name = "end"
+settings/0/target_node = NodePath("../../Target")
+settings/0/pole_node = NodePath("../../Pole")
+[node name="Target" type="Node3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,1,0)
+[node name="Pole" type="Node3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,0)
+` + relayChain(5, 'Pole', 3, -1);
+  const placed = runPass(liveNodePatches, liveTreeOfText(scene));
+  expect(placed.get('Root/Pole')?.transform).toMatchObject({ origin: { x: 2 } });
+  expect(placed.get('Root/Rig/Elbow')?.transform).toMatchObject({
+    origin: { x: expect.closeTo(-Math.sqrt(3) / 2), y: expect.closeTo(0.5) },
+  });
 });
