@@ -40,6 +40,7 @@ function pullRequestWith(fields = {}) {
     baseBranch: 'main',
     body: '',
     checks: [],
+    startupFailures: [],
     closedIssues: [],
     ...fields,
   };
@@ -275,6 +276,31 @@ describe('prStateReport', () => {
     const report = reportOf({ pullRequest: pullRequestWith() });
     expect(report).toContain('- Checks on its head: none');
     expect(report).toContain('## Checks not passed (0)\n\nNone.');
+    expect(report).toContain('## Workflow startup failures on its head (0)\n\nNone.');
+  });
+
+  it('warns about a startup failure even when the commit has no checks', () => {
+    const startupFailures = [{ workflow_id: 1, name: 'Labeler', head_branch: 'fix', html_url: '/runs/7' }];
+    const report = reportOf({ pullRequest: pullRequestWith({ startupFailures }) });
+    expect(report).toContain('- Checks on its head: none');
+    expect(report).toContain('Warning: `Labeler` on `fix` failed to start (1 run). [View run](/runs/7)');
+  });
+
+  it('groups repeated startup failures by workflow and branch alongside passing checks', () => {
+    const run = { workflow_id: 1, name: 'Labeler', head_branch: 'fix', html_url: '/runs/7' };
+    const startupFailures = [
+      run,
+      { ...run, workflow_id: 2, name: 'CI', html_url: '/runs/6' },
+      { ...run, head_branch: 'other', html_url: '/runs/5' },
+      { ...run, html_url: '/runs/4' },
+    ];
+    const checks = [{ name: 'Unit tests', result: 'success' }];
+    const report = reportOf({ pullRequest: pullRequestWith({ startupFailures, checks }) });
+    expect(report).toContain('- Checks on its head: 1 success');
+    expect(report).toContain('## Workflow startup failures on its head (3)');
+    expect(report).toContain('`Labeler` on `fix` failed to start (2 runs)');
+    expect(report).toContain('`CI` on `fix` failed to start (1 run)');
+    expect(report).toContain('`Labeler` on `other` failed to start (1 run)');
   });
 
   it('lists a limit line whose file the pull request body gives no owner (error path)', () => {
