@@ -12,7 +12,7 @@ import { useGlb } from '../../../resources/useGlb';
 import { MissingResourcePlaceholder } from '../../components/MissingResourcePlaceholder';
 import { useGlbRoot } from './GlbInstanceContext';
 import { GlbMeshInstances } from './GlbMeshInstances';
-import { bindGlbClips } from './glbBonePoses';
+import { prepareGlbJoints } from './glbBonePoses';
 import { frameMembers } from './glbFrameOverrides';
 import { glbNodeLinks } from './glbNodeLinks';
 import { useAnimatedGlbVisibility } from './useAnimatedGlbVisibility';
@@ -143,7 +143,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   const bind = useCallback(
     // Every target is in the glTF's own subtree, which arrives whole, so nothing is missing.
     () => ({
-      clips: bindGlbClips(entries, clips),
+      clips: prepareGlbJoints(entries).bindClips(clips),
       targets: object ? subtreeObjects(object) : [],
       isStale: () => false,
     }),

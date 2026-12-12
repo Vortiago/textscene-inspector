@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
-import { decomposeForR3F } from '../../nodeTransform';
+import { applyNodeTransform, decomposeForR3F } from '../../nodeTransform';
+import { declaredPoses } from '../../animation/declaredPose';
+import { identityTransform3D } from '../../../godot/math/transform3d';
 import { parseTransform3D } from '../../../utils/transform';
 
 const SHEARED = decomposeForR3F(parseTransform3D('Transform3D(1, 0, 0, 0.6, 1, 0, 0, 0, 1, 0, 0, 0)'));
@@ -57,6 +59,15 @@ describe('glbPose', () => {
     file(target, parseTransform3D('Transform3D(0,0,0,0,2,0,0,0,3,4,5,6)'));
     expect(target.matrix.elements).toEqual([0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 3, 0, 4, 5, 6, 1]);
   });
+  it('discards a previous target’s shear when the relay reuses a scratch object', () => {
+    const content = new THREE.Object3D();
+    resetBoneContent(content);
+    const scratch = new THREE.Object3D();
+    applyNodeTransform(scratch, SHEARED);
+    declaredPoses.get(content)!.file(scratch, identityTransform3D(), true);
+    expect(scratch.matrix.equals(new THREE.Matrix4())).toBe(true);
+  });
+
   it('releases a shear when the mixer keys the basis', () => {
     const target = new THREE.Object3D();
     const local = parseTransform3D('Transform3D(1,0,0,0.6,1,0,0,0,1,4,5,6)');

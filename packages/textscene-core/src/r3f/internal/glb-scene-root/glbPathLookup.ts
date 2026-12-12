@@ -34,7 +34,7 @@ interface PathTables {
 }
 
 /** Built once for each entries list, which `flattenGlbObjects` builds once for each GLB. */
-const pathTables = perObject((entries: readonly GlbObjectEntry[]): PathTables => {
+export const indexGlbPaths = perObject((entries: readonly GlbObjectEntry[]): PathTables => {
   const nodes = new Map<string, GlbObjectEntry>();
   const frames = new Map<string, GlbFrame>();
   function registerFrames(entry: GlbObjectEntry) {
@@ -66,17 +66,17 @@ function frameGroup(object: THREE.Object3D, path: string): THREE.Object3D | null
  * @param godotPath the path relative to the GLB root, such as `Skeleton/Skeleton3D/Robot`
  */
 export function findGlbNode(entries: readonly GlbObjectEntry[], godotPath: string): GlbObjectEntry | null {
-  return pathTables(entries).nodes.get(godotPath) ?? null;
+  return indexGlbPaths(entries).nodes.get(godotPath) ?? null;
 }
 
 /** The Skeleton3D or BoneAttachment3D at `godotPath`, or `null` when the path names another node or none. */
 export function findGlbFrame(entries: readonly GlbObjectEntry[], godotPath: string): GlbFrame | null {
-  return pathTables(entries).frames.get(godotPath) ?? null;
+  return indexGlbPaths(entries).frames.get(godotPath) ?? null;
 }
 
 /** Every Skeleton3D and BoneAttachment3D of the GLB. */
 export function glbFrames(entries: readonly GlbObjectEntry[]): readonly GlbFrame[] {
-  return [...pathTables(entries).frames.values()];
+  return [...indexGlbPaths(entries).frames.values()];
 }
 
 /**

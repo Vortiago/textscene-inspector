@@ -18,6 +18,7 @@ import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpac
 import type { TscnNode } from '../../../parser/types';
 import { applyRootScale } from '../../../resources/formats/glb/rootScale';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
+import { visibleInTree } from '../../visibleInTree';
 import { worldPosition, worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects, glbSceneRootChildren } from './glbHierarchy';
 import { applyGlbNodeOverrides, splitAttachedChildren, resolveGlbAttachments } from './glbNodeOverrides';
@@ -60,12 +61,6 @@ async function loadRig() {
   };
 }
 
-/** Whether three draws `object`: no object from it to the root is hidden. */
-function isDrawn(object: THREE.Object3D): boolean {
-  for (let node: THREE.Object3D | null = object; node; node = node.parent) if (!node.visible) return false;
-  return true;
-}
-
 afterEach(() => vi.restoreAllMocks());
 
 describe('applyGlbNodeOverrides on a Skeleton3D', () => {
@@ -96,7 +91,7 @@ describe('applyGlbNodeOverrides on a Skeleton3D', () => {
 
     applyGlbNodeOverrides(root, [frameOverride(SKELETON, { rawProperties: { visible: 'false' } })], entries);
 
-    expect([isDrawn(sword), isDrawn(body)]).toEqual([false, false]);
+    expect([visibleInTree(sword), visibleInTree(body)]).toEqual([false, false]);
   });
 
   it('leaves the node above it drawn', async () => {
@@ -104,7 +99,7 @@ describe('applyGlbNodeOverrides on a Skeleton3D', () => {
 
     applyGlbNodeOverrides(root, [frameOverride(SKELETON, { rawProperties: { visible: 'false' } })], entries);
 
-    expect(isDrawn(root.getObjectByName('Armature')!)).toBe(true);
+    expect(visibleInTree(root.getObjectByName('Armature')!)).toBe(true);
   });
 
   it('moves the bones with its transform', async () => {
@@ -160,7 +155,7 @@ describe('applyGlbNodeOverrides on a BoneAttachment3D', () => {
       entries
     );
 
-    expect([isDrawn(sword), isDrawn(body)]).toEqual([false, true]);
+    expect([visibleInTree(sword), visibleInTree(body)]).toEqual([false, true]);
   });
 
   it('warns that its transform is replaced by the bone’s pose, and moves nothing', async () => {
@@ -439,6 +434,26 @@ describe('changing an imported pose', () => {
       expect(worldPosition(root, 'Hip')).toEqual([1, 0, 0]);
     }
   );
+
+  it('leaves the children of an ordinary skinned mesh visible at the original transform', async () => {
+    const source = await createGLBMesh(skinnedRigGlb([2, 3, 0], { bodyChild: true }), NO_SIDECAR);
+    const root = cloneWithMaterials(source);
+    applyGlbNodeOverrides(root, [frameOverride(SKELETON, { rawProperties: { visible: 'false' } })]);
+    expect(visibleInTree(root.getObjectByName('Body')!)).toBe(false);
+    expect(visibleInTree(root.getObjectByName('Cap')!)).toBe(true);
+    expect(worldPosition(root, 'Cap')).toEqual([2, 3, 0]);
+    const node = {
+      name: 'Badge',
+      type: 'Node3D',
+      instanceSubPath: 'Armature/Body',
+      properties: {},
+      rawProperties: {},
+      children: [],
+    };
+    const { attached } = resolveGlbAttachments(flattenGlbObjects(root), [node]);
+    expect(attached[0]!.host).toBe(root.getObjectByName('Cap')!.parent);
+    expect(visibleInTree(attached[0]!.host)).toBe(true);
+  });
 
   it('moves the child joint of a skinned mesh without moving the mesh', async () => {
     const glb = skinnedRigGlb([0, 0, 0], { bodyChild: true });

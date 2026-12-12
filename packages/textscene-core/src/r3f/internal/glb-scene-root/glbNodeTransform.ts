@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import {
   applyPlacedParts,
@@ -20,11 +20,11 @@ export function glbPose(file: (target: THREE.Object3D) => void): DeclaredPose {
     if (!local) return file(target);
     const parts = placedLocalParts(local);
     if (basisKeyed) delete parts.updateMatrix;
-    writeLocal(target, parts);
+    writeDeclaredLocal(target, parts);
   };
 }
 
-const identity = glbPose((target) => writeLocal(target, decomposeForR3F(undefined)));
+const identity = glbPose((target) => writeDeclaredLocal(target, decomposeForR3F(undefined)));
 
 /** Restore content after a scene override. Leave an unchanged animation target alone. */
 export function resetBoneContent(target: THREE.Object3D): void {
@@ -36,15 +36,23 @@ export function writeNodeTransform(target: THREE.Object3D, transform: NodeTransf
   if (godotBoneRest(target))
     publishDeclaredPose(
       target,
-      glbPose((object) => writeLocal(object, transform)),
+      glbPose((object) => writeDeclaredLocal(object, transform)),
       intrinsicUpdate(target)
     );
-  else writeLocal(target, transform);
+  else writeLocal(target, transform, 'quaternion' in transform ? undefined : intrinsicUpdate(target));
 }
 
-function writeLocal(target: THREE.Object3D, transform: NodeTransformParts): void {
-  const update = 'quaternion' in transform ? undefined : intrinsicUpdate(target);
+// A relay reuses its scratch object. Only a mounted target has an updater to restore.
+function writeDeclaredLocal(target: THREE.Object3D, transform: NodeTransformParts): void {
+  writeLocal(target, transform, declaredPoses.get(target)?.intrinsicUpdate);
+}
+
+function writeLocal(
+  target: THREE.Object3D,
+  transform: NodeTransformParts,
+  update?: THREE.Object3D['updateMatrix']
+): void {
   applyPlacedParts(target, transform);
-  if (update) target.updateMatrix = update;
+  if (update && update !== THREE.Object3D.prototype.updateMatrix) target.updateMatrix = update;
   target.updateMatrix();
 }

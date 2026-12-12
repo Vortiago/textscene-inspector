@@ -18,24 +18,25 @@ import {
 
 /** Call once on a loaded glTF, after `tagGodotNodes`. */
 export function groupFrames(root: THREE.Object3D): THREE.Object3D {
-  const frames: { host: THREE.Object3D; frame: GodotFrame }[] = [];
-  root.traverse((host) => {
-    for (const frame of godotFrames(host)) frames.push({ host, frame });
+  const hosts: THREE.Object3D[] = [];
+  root.traverse((object) => {
+    if (godotFrames(object).length || (isUnderGodotSkeleton(object) && object.children.length))
+      hosts.push(object);
   });
-  for (const { host, frame } of frames) {
-    // A promoted mesh keeps its children. A scene can attach siblings of the mesh to its bone.
-    const needsEmptyAttachment = frame.kind === 'boneAttachment' && godotBoneRest(host) !== undefined;
-    const members = needsEmptyAttachment ? [] : host.children.filter((child) => belongsTo(child, frame));
-    if (needsEmptyAttachment || members.length) groupAt(host, frame.path, members);
-  }
+  // Keep the children at the mesh’s original path before putting the frames around them.
   let result = root;
-  // A mesh cannot move under a frame it still holds. Keep that frame under its original transform.
-  for (const { host, frame } of frames) {
-    if (frame.kind !== 'skeleton') continue;
-    for (let node: THREE.Object3D | null = host; node; node = node.parent) {
-      if (!isUnderGodotSkeleton(node)) continue;
-      const holder = separateSkeletonParent(node, frame.path);
-      if (node === root) result = holder;
+  for (const [index, node] of hosts.entries()) {
+    if (!isUnderGodotSkeleton(node)) continue;
+    const holder = separateSkeletonParent(node);
+    hosts[index] = holder;
+    if (node === root) result = holder;
+  }
+  for (const host of hosts) {
+    for (const frame of godotFrames(host)) {
+      // A promoted mesh keeps its children. A scene can attach siblings of the mesh to its bone.
+      const needsEmptyAttachment = frame.kind === 'boneAttachment' && godotBoneRest(host) !== undefined;
+      const members = needsEmptyAttachment ? [] : host.children.filter((child) => belongsTo(child, frame));
+      if (needsEmptyAttachment || members.length) groupAt(host, frame.path, members);
     }
   }
   return result;

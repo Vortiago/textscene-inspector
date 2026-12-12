@@ -5,6 +5,7 @@ import {
   bakedBoneScale,
   frameGroupPath,
   godotJoint,
+  importedBoneTables,
   godotBoneRest,
   isUnderGodotSkeleton,
   localParts,
@@ -15,7 +16,7 @@ import { transform3DToMatrix } from '../../nodeTreeTransforms';
 import { publishDeclaredPose } from '../../animation/declaredPose';
 import { bindJointTracks, type ImportedTransformTarget } from '../../animation/trackTargets';
 import { glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
-import { findGlbFrame, type GlbFrame } from './glbPathLookup';
+import { indexGlbPaths, type GlbFrame } from './glbPathLookup';
 import type { GlbObjectEntry } from './glbHierarchy';
 
 interface Joint {
@@ -31,6 +32,8 @@ interface ImportedJoint extends Joint {
 /** Split a glTF joint from its content once, before either animation driver binds or takes a snapshot. */
 export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) => {
   const root = entries[0]?.root;
+  // Capture the original frame hosts before separating the joints from their content.
+  if (root && importedBoneTables(root)) indexGlbPaths(entries);
   const bySkeleton = new Map<string, ImportedJoint[]>();
   const content: THREE.Object3D[] = [];
   const moves: { frame: THREE.Object3D; object: THREE.Object3D }[] = [];
@@ -44,8 +47,6 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
       if (animated && isUnderGodotSkeleton(object)) animated.set(object.name || object.uuid, 'skip');
       continue;
     }
-    // The path lookup needs the imported frame hosts before their children move.
-    if (!bySkeleton.size) findGlbFrame(entries, joint.skeleton);
     const target = jointTarget(object);
     if (target !== object) {
       resetBoneContent(object);
@@ -69,18 +70,14 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
   }
   // A collapsed parent has no inverse. Move the mesh after every joint has its own object.
   for (const { frame, object } of moves) frame.add(object);
-  const bind = animated?.size
+  const bindClips = animated?.size
     ? perObject((clips: THREE.AnimationClip[]) => clips.map((clip) => bindJointTracks(clip, animated)))
-    : undefined;
-  return { bySkeleton, content, bind };
+    : unchangedClips;
+  return { bySkeleton, content, bindClips };
 });
 
-/** Bind a clip copy so its tracks target bones in this instance. */
-export function bindGlbClips(
-  entries: readonly GlbObjectEntry[],
-  clips: THREE.AnimationClip[]
-): THREE.AnimationClip[] {
-  return prepareGlbJoints(entries).bind?.(clips) ?? clips;
+function unchangedClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {
+  return clips;
 }
 
 type Restore = () => void;
