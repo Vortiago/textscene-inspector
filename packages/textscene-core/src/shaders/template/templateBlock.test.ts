@@ -133,7 +133,37 @@ describe('TemplateBlock', () => {
     expect(words()[9]).toBe(bitsOf(5));
   });
 
-  it('reads nested arrays of mutable colours after an in-place edit', () => {
+  it('tests boolean array lanes before converting them to numbers', () => {
+    const { set, words } = blockOf([{ name: 'flags', type: 'bvec4' }]);
+    set('b.flags', ['0', {}, '', Number.NaN]);
+
+    expect(words()).toEqual([1, 1, 0, 0]);
+    set('b.flags', new BigInt64Array([0n, 1n, -1n]));
+    expect(words()).toEqual([0, 1, 1, 0]);
+  });
+
+  it('keeps the truth values of a boolean vector held in elements', () => {
+    const { set, words } = blockOf([{ name: 'flags', type: 'bvec4' }]);
+    set('b.flags', { elements: ['0', {}, '', 0n] });
+
+    expect(words()).toEqual([1, 1, 0, 0]);
+  });
+
+  it('does not borrow a missing matrix row from the next column', () => {
+    const { set, words } = blockOf([{ name: 'm', type: 'mat4' }]);
+    set('b.m', new THREE.Matrix3().set(1, 2, 3, 4, 5, 6, 7, 8, 9));
+
+    expect(words()).toEqual([1, 4, 7, 0, 2, 5, 8, 0, 3, 6, 9, 0, 0, 0, 0, 0].map(bitsOf));
+  });
+
+  it('reads a partial flat list of elements in column order', () => {
+    const { set, words } = blockOf([{ name: 'm', type: 'mat3' }]);
+    set('b.m', { elements: [1, 2, 3, 4, 5, 6] });
+
+    expect(words()).toEqual([1, 2, 3, 0, 4, 5, 6, 0, 0, 0, 0, 0].map(bitsOf));
+  });
+
+  it('rereads a colour in an array of structs after an in-place edit', () => {
     const { array, words } = blockOf([{ name: 'lights', type: 'Light', arraySize: 2 }]);
     const color = new THREE.Color(0.25, 0.5, 1);
     array('b.lights.color')[1] = color;

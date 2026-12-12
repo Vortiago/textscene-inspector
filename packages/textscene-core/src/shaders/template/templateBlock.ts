@@ -137,7 +137,7 @@ function valueWriter(type: string): (words: BlockWords, word: number, value: unk
   const { scalar, columns, rows } = shape;
   const columnWords = columns === 1 ? 0 : columnStride(rows, PACKING) / 4;
   return /** @perFrame */ (words, word, value) => {
-    readLanes(value, columns, rows);
+    readLanes(value, columns, rows, scalar === 'bool');
     let isChanged = false;
     for (let column = 0; column < columns; column++)
       for (let row = 0; row < rows; row++) {
@@ -157,7 +157,7 @@ function valueWriter(type: string): (words: BlockWords, word: number, value: unk
 const LANES = new Float64Array(16);
 
 /** @perFrame */
-function readLanes(value: unknown, columns: number, rows: number): void {
+function readLanes(value: unknown, columns: number, rows: number, isBoolean: boolean): void {
   const count = columns * rows;
   if (typeof value === 'number' || typeof value === 'boolean') {
     LANES[0] = Number(value);
@@ -168,19 +168,11 @@ function readLanes(value: unknown, columns: number, rows: number): void {
     LANES.fill(0, 0, count);
     return;
   }
-  if (Array.isArray(value) || ArrayBuffer.isView(value)) {
-    const source = value as ArrayLike<number>;
-    for (let i = 0; i < count; i++) LANES[i] = source[i] ?? 0;
-    return;
-  }
+  if (Array.isArray(value) || ArrayBuffer.isView(value))
+    return readFlat(value as ArrayLike<number>, count, isBoolean);
   const { elements } = value as { elements?: ArrayLike<number> };
-  if (elements) {
-    const sourceRows = elements.length === count ? rows : Math.round(Math.sqrt(elements.length));
-    for (let column = 0; column < columns; column++)
-      for (let row = 0; row < rows; row++)
-        LANES[column * rows + row] = elements[column * sourceRows + row] ?? 0;
-    return;
-  }
+  if (elements)
+    return columns === 1 ? readFlat(elements, count, isBoolean) : readMatrix(elements, columns, rows);
   LANES.fill(0, 0, count);
   if (typeof (value as { toArray?: unknown }).toArray === 'function')
     (value as { toArray(array: Float64Array, offset: number): unknown }).toArray(LANES, 0);
@@ -191,6 +183,32 @@ function readLanes(value: unknown, columns: number, rows: number): void {
     LANES[2] = z ?? 0;
     LANES[3] = w ?? 0;
   }
+}
+
+/** @perFrame */
+function readFlat(source: ArrayLike<number>, count: number, isBoolean: boolean): void {
+  // Test the original value before the typed store coerces it to a number.
+  if (isBoolean) {
+    for (let index = 0; index < count; index++) LANES[index] = source[index] ? 1 : 0;
+  } else {
+    for (let index = 0; index < count; index++) LANES[index] = source[index] ?? 0;
+  }
+}
+
+/**
+ * The upper left of a square source of another size, with zeros outside it.
+ * A flat list with no square shape follows the member's column order.
+ * @perFrame
+ */
+function readMatrix(elements: ArrayLike<number>, columns: number, rows: number): void {
+  const count = columns * rows;
+  if (elements.length === count) return readFlat(elements, count, false);
+  const side = Math.sqrt(elements.length);
+  if (!Number.isInteger(side)) return readFlat(elements, count, false);
+  LANES.fill(0, 0, count);
+  for (let column = 0; column < Math.min(side, columns); column++)
+    for (let row = 0; row < Math.min(side, rows); row++)
+      LANES[column * rows + row] = elements[column * side + row] ?? 0;
 }
 
 /** `value` with each struct and array a uniform view, and one element for each constant index. */
