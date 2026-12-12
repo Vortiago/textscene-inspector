@@ -179,7 +179,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [Sprite3D](../../packages/textscene-core/src/nodes/3d/sprite3d/comparison.md): a textured THREE.Mesh quad
 - [StaticBody3D](../../packages/textscene-core/src/nodes/physics/3d/staticbody3d/comparison.md): a transform-only group
 - [SubViewport](../../packages/textscene-core/src/nodes/viewport/subviewport/comparison.md): an offscreen render target, plus a boundary that scopes its canvas subtree
-- [TwoBoneIK3D](../../packages/textscene-core/src/nodes/3d/skeleton/twoboneik3d/comparison.md): nothing yet, Godot poses its two-bone chain onto the target, the previewer does not
+- [TwoBoneIK3D](../../packages/textscene-core/src/nodes/3d/skeleton/twoboneik3d/comparison.md): nothing (a transform-only modifier that edits the Skeleton3D pose)
 - [VehicleBody3D](../../packages/textscene-core/src/nodes/physics/3d/vehiclebody3d/comparison.md): an invisible transform-only group
 - [VehicleWheel3D](../../packages/textscene-core/src/nodes/physics/3d/vehiclewheel3d/comparison.md): a transform group with a wheel gizmo for every wheel
 - [VisibleOnScreenEnabler3D](../../packages/textscene-core/src/nodes/3d/visibleonscreenenabler3d/comparison.md): a box gizmo for every node

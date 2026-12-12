@@ -52,6 +52,11 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     reason: 'readConstraintSettings handles setting_count through the ordered property writes.',
   },
 
+  TwoBoneIK3D: {
+    linterOnly: ['setting_count', 'settings/*'],
+    reason: 'readModifierSettings reads setting_count and nested settings in file order.',
+  },
+
   ConvertTransformModifier3D: {
     linterOnly: ['setting_count', 'settings/*'],
     reason: 'readConstraintSettings routes the flat and nested leaves through the ordered property writes.',

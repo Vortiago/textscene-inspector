@@ -1,3 +1,4 @@
+import { boneOf } from '../shared/boneOf.js';
 import { quaternionInverse, quaternionMultiply } from '../../../../godot/math/quaternion.js';
 import {
   decomposeTransform3D,
@@ -21,12 +22,6 @@ type ConstraintEdit<T> = (
   reference: Reference,
   influence: number
 ) => void;
-
-// bone_constraint_3d.cpp:284-298
-function boneOf(poses: BonePoses, name: string, index: number): number {
-  if (name !== '') return poses.findBone(name);
-  return index >= 0 && index < poses.boneCount ? index : -1;
-}
 
 /** @canonical Dispatch a BoneConstraint3D setting to its bone or node reference */
 export function constraintReader<T extends BoneConstraintSetting>(

@@ -4,7 +4,10 @@ import { constraintRibbon } from '../shared/testing/constraintRibbon';
 import { readConvertTransformModifier } from './convertTransformModifier';
 import type { ConvertTransformSetting } from './types';
 
-const convert = constraintRibbon<ConvertTransformSetting>('convert-transform', readConvertTransformModifier);
+const convert = constraintRibbon<ConvertTransformSetting>(
+  'convert-transform-modifier',
+  readConvertTransformModifier
+);
 const position = { applyTransformMode: 0, applyAxis: 0, applyRangeMin: 2, applyRangeMax: 6 };
 const scale = { applyTransformMode: 2, applyAxis: 0, applyRangeMax: 3, additive: true };
 

@@ -1,0 +1,61 @@
+import { indexedKeyRegex, declaredLeafResolver } from '../../../../godot/classdb/indexedKey.js';
+import { stringToInt } from '../../../../godot/string/string.js';
+import { propertyWrites } from '../../../../parser/overridePropertyWrites.js';
+import { castVariant } from '../../../../godot/variant/variantCast.js';
+import { VARIANT_TYPE } from '../../../../godot/variant/variantType.js';
+import { intOr } from '../../../../parser/valueParsers.js';
+import { readVariant } from '../../../../godot/variant/strToVar.js';
+import { SECTION_READING } from '../../../../godot/variant/tagReader.js';
+import { stringify } from '../../../../godot/variant/variantStringify.js';
+
+export type SettingLeafSetter<Setting> = (setting: Setting, value: string, context: string) => void;
+
+const SETTING_KEY = indexedKeyRegex('^settings/(#)/(.+)$', 'to_int');
+
+/** @canonical Read a bone name through the file Variant string conversion */
+export function stringLeaf(raw: string): string {
+  const parsed = readVariant(raw, SECTION_READING);
+  return 'error' in parsed ? '' : stringify(parsed.value);
+}
+
+/** @canonical Read a modifier node path through the file Variant cast */
+export function nodePathLeaf(value: string, fallback: string): string {
+  const parsed = readVariant(value, SECTION_READING);
+  if ('error' in parsed) return fallback;
+  const path = castVariant(parsed.value, VARIANT_TYPE.NODE_PATH);
+  return path.type === VARIANT_TYPE.NODE_PATH ? path.value : fallback;
+}
+
+/** @canonical Apply indexed SkeletonModifier3D settings in file order */
+export function readModifierSettings<Setting>(
+  owner: string,
+  properties: Record<string, string>,
+  create: () => Setting,
+  leafSetters: Readonly<Record<string, SettingLeafSetter<Setting>>>
+): Setting[] {
+  const settings: Setting[] = [];
+  const resolve = declaredLeafResolver(Object.keys(leafSetters));
+  for (const [key, value] of propertyWrites(properties)) {
+    if (key === 'setting_count') {
+      resize(settings, intOr(value, settings.length, `${owner} setting_count`), create);
+      continue;
+    }
+    const match = SETTING_KEY.exec(key);
+    if (!match) continue;
+    const setting = settings[stringToInt(match[1]!)];
+    const leaf = resolve(match[2]!);
+    const setter = leaf !== null ? leafSetters[leaf] : undefined;
+    if (setting && setter) setter(setting, value, `${owner} ${key}`);
+  }
+  return settings;
+}
+
+// Bound allocation for untrusted setting counts.
+const MAX_SETTING_COUNT = 10_000;
+
+// bone_constraint_3d.cpp:131-150, ik_modifier_3d.h:96-117
+function resize<Setting>(settings: Setting[], count: number, create: () => Setting): void {
+  if (count < 0 || count > MAX_SETTING_COUNT) return;
+  settings.length = Math.min(settings.length, count);
+  while (settings.length < count) settings.push(create());
+}
