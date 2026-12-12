@@ -43,6 +43,12 @@ function WindowStats({ stats, loadMs }: { stats: FrameStats; loadMs: number | nu
         <span data-testid="performance-objects">{formatCount(stats.objectsPerFrame)} objects</span>
         <span data-testid="performance-primitives">{formatCount(stats.primitivesPerFrame)} primitives</span>
         <span data-testid={PERFORMANCE_TESTIDS.programs}>{stats.programs} programs</span>
+        {stats.timings && (
+          <>
+            <span>{formatCount(stats.timings.uploadsPerFrame)} uploads</span>
+            <span>{formatCount(stats.timings.uploadedTexelsPerFrame)} texels</span>
+          </>
+        )}
         <span data-testid={PERFORMANCE_TESTIDS.loadMs}>
           Load {loadMs === null ? PENDING : `${formatMs(loadMs)} ms`}
         </span>

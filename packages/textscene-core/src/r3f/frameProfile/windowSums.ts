@@ -20,6 +20,7 @@ export class WindowSums {
   objects = 0;
   primitives = 0;
   uploads = 0;
+  uploadedTexels = 0;
   sceneRenders = 0;
   readonly stepCpuMs = new Map<StepKey, number>();
   readonly stepRuns = new Map<StepKey, number>();
@@ -73,6 +74,7 @@ function timingsOf(sums: WindowSums, hasGpuTimer: boolean): FrameTimings {
     gpuMs: sums.gpuMsPerFrame(gpuNs),
     hasGpuTimer,
     uploadsPerFrame: uploads / frames,
+    uploadedTexelsPerFrame: sums.uploadedTexels / frames,
     sceneRendersPerFrame: sceneRenders / frames,
     steps,
   };

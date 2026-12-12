@@ -27,6 +27,7 @@ const RECORDING: FrameRecording = {
     gpuMs: 120.5,
     hasGpuTimer: true,
     uploadsPerFrame: 0,
+    uploadedTexelsPerFrame: 0,
     sceneRendersPerFrame: 0,
     steps: [
       { step: '2D lights', cpuMs: 0.5, gpuMs: 100.25, runsPerFrame: 1, drawCallsPerFrame: 146 },
@@ -71,6 +72,7 @@ describe('runIssueUrl', () => {
   it('names the page, the canvas and the frame and GPU times of the run', () => {
     const { body } = issueOf(urlOf([RECORDING]));
     expect(body).toContain('https://preview.example/?fixture=dungeon.tscn');
+    expect(body).toContain('0 texture uploads a frame (0 texels)');
     expect(body).toContain('1440×2856 at pixel ratio 3');
     expect(body).toContain('124.38 ms a frame over 120 frames, CPU 3.46 ms');
     expect(body).toContain('GPU 120.50 ms (median 118.50, 10th 110.25, 90th 131.00)');

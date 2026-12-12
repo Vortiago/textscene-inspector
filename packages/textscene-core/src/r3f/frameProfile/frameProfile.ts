@@ -208,6 +208,7 @@ class Profile implements FrameProfile {
   private stopCountingUploads: (() => void) | null = null;
   /** The open frame's texture uploads, counted while the timings run. */
   private frameUploads = 0;
+  private frameTexels = 0;
   /** The GPU frame `collect` hands over: written by `addGpuTime`, cleared by `endGpuFrame`. */
   private gpuFrameNs = 0;
   private readonly gpuFrameDrawNs = new Map<DrawSource, number>();
@@ -256,6 +257,7 @@ class Profile implements FrameProfile {
     this.segmentStart = this.frameStart;
     this.segmentDrawCalls = 0;
     this.frameUploads = 0;
+    this.frameTexels = 0;
     this.gpu?.switchTo(STEP_SEGMENTS.get('Other')!);
   }
 
@@ -273,6 +275,7 @@ class Profile implements FrameProfile {
       sums.cpuMs += cpuMs;
       sums.drawCalls += drawCalls;
       sums.uploads += this.frameUploads;
+      sums.uploadedTexels += this.frameTexels;
     });
     if (this.lastTimestamp! - this.windowStart! >= STATS_WINDOW_MS) this.publishWindow();
     this.finishCompleteRecordings();
@@ -327,7 +330,10 @@ class Profile implements FrameProfile {
     this.segmentDrawCalls = this.renderer.info.render.calls;
     const context = this.renderer.getContext() as WebGL2RenderingContext;
     this.gpu = GpuTimer.create(context);
-    this.stopCountingUploads = countTextureUploads(context, () => (this.frameUploads += 1));
+    this.stopCountingUploads = countTextureUploads(context, (texels) => {
+      this.frameUploads += 1;
+      this.frameTexels += texels;
+    });
   }
 
   stopTimings(): void {

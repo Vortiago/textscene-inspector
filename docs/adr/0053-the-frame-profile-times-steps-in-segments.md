@@ -24,6 +24,11 @@ window.
 - Each segment also counts its draw calls from `renderer.info`. three resets that count at the
   start of each render, so the profile turns the reset off while it runs and resets the count once
   per frame.
+- The Performance overlay, `textscene.profile()` recordings and run reports show the mean texture
+  upload calls and requested texels per frame. A 16 by 8 subimage adds one call and 128 texels.
+  A 3D upload also counts its depth. A null allocation adds a call and zero texels. Repeated writes
+  count each time. Bytes depend on the texture format and compression. The profile wraps WebGL
+  upload calls only while timings run.
 - Each segment is one GPU timer query (`EXT_disjoint_timer_query_webgl2`). The results arrive some
   frames later, and a disjoint flag drops every frame in flight. Without the extension, the overlay
   shows CPU time only.
