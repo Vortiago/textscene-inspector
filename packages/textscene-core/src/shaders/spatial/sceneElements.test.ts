@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ClusterElement } from '../../godot/rendering/clusterElement.js';
 import type { DecalSource } from './decalOrder.js';
 import type { PositionalLight } from './positionalLights.js';
+import type { ReflectionProbes } from './reflectionProbes.js';
 import type { ShownDecals } from './decals.js';
 import type { SpatialScene } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
@@ -61,6 +63,30 @@ function decalsAt(...depths: number[]): ShownDecals {
   return { sources: depths.map(decalAt), atlas: new THREE.Texture(), linearAtlas: new THREE.Texture() };
 }
 
+function probeAt(z: number, size: number): ReflectionProbes {
+  return {
+    probes: [
+      {
+        transform: new THREE.Matrix4().makeTranslation(1, 0, z),
+        size: new THREE.Vector3(size, size, size),
+        originOffset: new THREE.Vector3(),
+        intensity: 1,
+        blendDistance: 1,
+        ambientMode: 0,
+        ambient: new THREE.Color(),
+        cullMask: 0xfffff,
+        isInterior: false,
+        boxProjection: true,
+        atlasLayer: 0,
+        capturedExposure: 1,
+      },
+    ],
+    atlas: new THREE.Texture(),
+    borderSize: 1,
+    renderExposure: null,
+  };
+}
+
 function omniScaledBy(scale: number): PositionalLight {
   return {
     isSpot: false,
@@ -85,7 +111,8 @@ async function freshElements() {
   const { buildCluster } = await import('./cluster/cluster.js');
   const { bindSceneElements } = await import('./sceneElements.js');
   const bind = (frame: SpatialScene) => bindSceneElements(BARE_SPATIAL, frame);
-  return { bind, clustersBuilt: () => vi.mocked(buildCluster).mock.calls.length };
+  const builds = vi.mocked(buildCluster).mock.calls;
+  return { bind, clustersBuilt: () => builds.length, boxes: () => builds.at(-1)![1] };
 }
 
 beforeEach(() => {
@@ -93,6 +120,52 @@ beforeEach(() => {
 });
 
 describe('bindSceneElements', () => {
+  it('reuses the ordered boxes across camera moves', async () => {
+    const { bind, boxes } = await freshElements();
+    const frame = frameOf({
+      positionalLights: [omniScaledBy(1)],
+      reflectionProbes: probeAt(-5, 4),
+      decals: decalsAt(-6),
+    });
+    bind(frame);
+    const before = boxes();
+    const probe = before[1];
+
+    frame.camera.matrixWorld.makeTranslation(1, 0, 0);
+    bind(frame);
+
+    expect(boxes()).toBe(before);
+    expect(boxes()[1]).toBe(probe);
+    expect(boxes().map((box) => box.type)).toEqual([
+      ClusterElement.OMNI_LIGHT,
+      ClusterElement.REFLECTION_PROBE,
+      ClusterElement.DECAL,
+    ]);
+  });
+
+  it('updates a probe box when the new render moves and resizes the probe', async () => {
+    const { bind, boxes } = await freshElements();
+    bind(frameOf({ reflectionProbes: probeAt(-5, 4) }));
+    const before = boxes()[0]!;
+    const moved = probeAt(-8, 6);
+
+    bind(frameOf({ reflectionProbes: moved }));
+
+    expect(boxes()[0]).toBe(before);
+    expect(before.halfSize.toArray()).toEqual([3, 3, 3]);
+    expect(before.transform).toEqual(moved.probes[0]!.transform);
+    expect(before.transform).not.toBe(moved.probes[0]!.transform);
+  });
+
+  it('drops stale boxes when the last probe and decal leave', async () => {
+    const { bind, boxes } = await freshElements();
+    bind(frameOf({ reflectionProbes: probeAt(-5, 4), decals: decalsAt(-6) }));
+
+    bind(frameOf({ positionalLights: [omniScaledBy(1)] }));
+
+    expect(boxes().map((box) => box.type)).toEqual([ClusterElement.OMNI_LIGHT]);
+  });
+
   it('keeps the cluster of an empty scene when its camera moves', async () => {
     const { bind, clustersBuilt } = await freshElements();
     bind(frameOf());

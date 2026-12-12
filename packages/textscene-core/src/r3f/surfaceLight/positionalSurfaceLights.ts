@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { radToDeg } from '../../godot/math/math.js';
 import {
   RenderLightPairs,
@@ -96,7 +97,7 @@ function areaLightOf(light: THREE.RectAreaLight): PositionalLight {
   return row;
 }
 
-/** Written by `publishScenePositionalLights`, cleared by `releaseScenePositionalLights`. */
+// Publish sets lights, scenePositionalLights sets rows, sceneLightPairs sets pairs. Release clears all.
 const publishedOf = perObject((_scene: THREE.Scene) => ({
   lights: [] as SurfaceLight[],
   pairs: new RenderLightPairs(),
@@ -114,7 +115,7 @@ export function publishScenePositionalLights(scene: THREE.Scene, lights: readonl
     const { light, isVisible } = lights[index]!;
     if (isVisible && isSurfaceLight(light)) published.lights[count++] = light;
   }
-  while (published.lights.length > count) published.lights.pop();
+  truncate(published.lights, count);
   published.rows = null;
 }
 

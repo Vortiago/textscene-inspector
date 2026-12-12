@@ -69,7 +69,7 @@ export class ViewportShadowAtlas {
       current.cubes.get(shadow)!.parked = shadow.map;
       shadow.map = cube.parked;
     } else if (cube.parked && cube.parked !== shadow.map) {
-      // The previous viewport was disposed, so this one adopts the map the light still holds.
+      // No viewport holds this shadow now, so this one adopts the map the light still holds.
       cube.parked.dispose();
     }
     cube.parked = null;

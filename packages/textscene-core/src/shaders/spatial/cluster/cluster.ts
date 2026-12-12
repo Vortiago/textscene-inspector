@@ -13,6 +13,7 @@ const ELEMENT_TYPES = Object.keys(ClusterElement).length;
 
 const CLUSTER_SIZE = 1 << CLUSTER_SIZE_SHIFT;
 
+// buildCluster replaces the last view's columns when the projection or tile layout changes.
 const columns = new SphereColumns();
 
 /** `add_box`'s transform and half size (`cluster_builder_rd.h:346`), or the box around a light's volume. */

@@ -72,6 +72,7 @@ function projectionOf(scene: SpatialScene): Pick<SpatialFrame, 'projection' | 'i
 
 const IDENTITY = new THREE.Matrix4();
 const DEPTH_CORRECTION = depthCorrection(true);
+// projectionOf replaces this snapshot and its matrix pair when the source projection changes.
 const lastSource = new THREE.Matrix4();
 // A uniform keeps the matrix it received, so a new projection replaces both matrices together.
 let lastProjection: Pick<SpatialFrame, 'projection' | 'inverseProjection'> | undefined;

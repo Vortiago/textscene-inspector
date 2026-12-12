@@ -10,26 +10,26 @@ export class SphereColumns {
   private width = 0;
   private height = 0;
   private size = 0;
-  private perspective = false;
+  private isPerspective = false;
   private columns?: Float64Array;
 
   forView(view: TiledView): Float64Array {
     const { camera, width, height, size } = view;
-    const perspective = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
+    const isPerspective = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
     if (
       this.columns &&
       this.width === width &&
       this.height === height &&
       this.size === size &&
-      this.perspective === perspective &&
+      this.isPerspective === isPerspective &&
       this.inverse.equals(camera.projectionMatrixInverse)
     )
       return this.columns;
-    this.columns = sphereColumns(view, perspective);
+    this.columns = sphereColumns(view, isPerspective);
     this.width = width;
     this.height = height;
     this.size = size;
-    this.perspective = perspective;
+    this.isPerspective = isPerspective;
     this.inverse.copy(camera.projectionMatrixInverse);
     return this.columns;
   }

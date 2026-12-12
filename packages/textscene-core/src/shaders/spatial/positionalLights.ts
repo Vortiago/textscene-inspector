@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { CMP_EPSILON, degToRad } from '../../godot/math/math.js';
 import { compatibilityDepthCorrection } from '../../godot/math/projection.js';
 import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadowScale.js';
@@ -107,7 +108,7 @@ export class PositionalLightWords {
     this.omniRows.write(omniLights, cameraWorld, this, 0);
     this.spotRows.write(spotLights, cameraWorld, this, omniLights.length);
     this.areaRows.write(areaLights, cameraWorld, this, omniLights.length + spotLights.length);
-    while (this.boxes.length > lights.length) this.boxes.pop();
+    truncate(this.boxes, lights.length);
   }
 }
 
@@ -145,17 +146,9 @@ function splitByKind(lights: readonly PositionalLight[]): void {
     else if (light.isSpot) spotLights[spotCount++] = light;
     else omniLights[omniCount++] = light;
   }
-  popTo(omniLights, omniCount);
-  popTo(spotLights, spotCount);
-  popTo(areaLights, areaCount);
-}
-
-/**
- * Pops, not `length =`: V8 frees the storage of a length well under it. Not `truncate` (ADR-0072).
- * @perFrame
- */
-function popTo(list: PositionalLight[], length: number): void {
-  while (list.length > length) list.pop();
+  truncate(omniLights, omniCount);
+  truncate(spotLights, spotCount);
+  truncate(areaLights, areaCount);
 }
 
 /** @perFrame */
@@ -414,7 +407,7 @@ export class RenderLightPairs {
       lightBox(light, this.boxes[count] ?? growBoxes(this.boxes));
       count++;
     }
-    popTo(this.candidates, count);
+    truncate(this.candidates, count);
   }
 
   hasLayer(layers: number): boolean {

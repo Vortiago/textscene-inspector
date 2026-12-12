@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { BLEND_SHAPES } from './blendShapeVertex.js';
 import type { TextureNode } from 'three/webgpu';
 import { writeBindings, type Binding } from '../uniforms/bindingTable.js';
@@ -70,6 +71,8 @@ interface ElementKey {
 
 const NO_WORDS = new Uint32Array(0);
 const NO_LIGHTS: readonly PositionalLight[] = [];
+const NO_PROBES: readonly ReflectionProbe[] = [];
+const NO_DECALS: ShownDecals['sources'] = [];
 
 function sameWords(a: Uint32Array, b: Uint32Array): boolean {
   if (a.length !== b.length) return false;
@@ -82,6 +85,8 @@ class ElementFrame {
   readonly rows = new FrameRows(FRAME_BUFFERS);
   private lightmapWords: Uint32Array = NO_WORDS;
   private readonly lights = new PositionalLightWords();
+  private readonly boxes: ClusterBox[] = [];
+  private readonly probeBoxes: ClusterBox[] = [];
   /** Whether `cluster` marks any box. */
   private hasBoxes = false;
   private readonly decals = new DecalBuffer();
@@ -107,7 +112,7 @@ class ElementFrame {
   update(frame: SpatialScene): void {
     if (this.holds(frame)) return;
     const isSameView = this.holdsView(frame);
-    const isDecalsChanged = this.decals.pack(frame.decals?.sources ?? [], frame.camera.matrixWorld);
+    const isDecalsChanged = this.decals.pack(frame.decals?.sources ?? NO_DECALS, frame.camera.matrixWorld);
     const isLightCoverageChanged = this.writeLights(frame);
     const isClusterHeld =
       isSameView &&
@@ -123,7 +128,7 @@ class ElementFrame {
 
   /** Each cull shows a new list of lightmaps, so only new words upload the texture. */
   private writeLightmaps({ lightmaps, camera }: SpatialScene): void {
-    const words = lightmapWords(lightmaps ?? [], camera.matrixWorld);
+    const words = lightmaps?.length ? lightmapWords(lightmaps, camera.matrixWorld) : NO_WORDS;
     if (sameWords(words, this.lightmapWords)) return;
     this.lightmapWords = words;
     this.rows.write('lightmaps', words);
@@ -142,8 +147,8 @@ class ElementFrame {
   /** The cluster and the rows of the probes and decals it indexes beside the lights. */
   private writeClusterElements(frame: SpatialScene): void {
     const { camera, reflectionProbes } = frame;
-    const probes = reflectionProbes?.probes ?? [];
-    const boxes = [...this.lights.boxes, ...probes.map(probeBox), ...this.decals.boxes];
+    const probes = reflectionProbes?.probes ?? NO_PROBES;
+    const boxes = this.clusterBoxes(probes);
     // A cluster of no box is all zeros for any view of the same tiles.
     if (boxes.length > 0 || this.hasBoxes || !this.holdsTiles(frame)) {
       this.cluster = buildCluster(frame, boxes, undefined, this.cluster.words);
@@ -152,9 +157,31 @@ class ElementFrame {
     }
     this.rows.write(
       'reflections',
-      reflectionWords(probes, camera.matrixWorld, reflectionProbes?.renderExposure ?? null)
+      probes.length
+        ? reflectionWords(probes, camera.matrixWorld, reflectionProbes?.renderExposure ?? null)
+        : NO_WORDS
     );
     this.rows.write('decals', this.decals.words);
+  }
+
+  /** @perFrame */
+  private clusterBoxes(probes: readonly ReflectionProbe[]): readonly ClusterBox[] {
+    const { boxes, probeBoxes } = this;
+    const lights = this.lights.boxes;
+    const decals = this.decals.boxes;
+    let count = 0;
+    for (let i = 0; i < lights.length; i++) boxes[count++] = lights[i]!;
+    for (let i = 0; i < probes.length; i++) {
+      const probe = probes[i]!;
+      const box = (probeBoxes[i] ??= new ProbeBox());
+      box.transform.copy(probe.transform);
+      box.halfSize.copy(probe.size).multiplyScalar(0.5);
+      boxes[count++] = box;
+    }
+    for (let i = 0; i < decals.length; i++) boxes[count++] = decals[i]!;
+    truncate(probeBoxes, probes.length);
+    truncate(boxes, count);
+    return boxes;
   }
 
   private holdsTiles({ width, height }: SpatialScene): boolean {
@@ -199,12 +226,10 @@ class ElementFrame {
   }
 }
 
-function probeBox(probe: ReflectionProbe): ClusterBox {
-  return {
-    type: ClusterElement.REFLECTION_PROBE,
-    transform: probe.transform,
-    halfSize: probe.size.clone().multiplyScalar(0.5),
-  };
+class ProbeBox implements ClusterBox {
+  readonly type = ClusterElement.REFLECTION_PROBE;
+  readonly transform = new THREE.Matrix4();
+  readonly halfSize = new THREE.Vector3();
 }
 
 /** Written only by `bindSceneElements`: the elements of the last colour draw's render. */
