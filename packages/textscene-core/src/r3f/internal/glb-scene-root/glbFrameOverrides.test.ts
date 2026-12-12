@@ -12,6 +12,7 @@ import * as logger from '@textscene/utils/logger';
 import { cloneWithMaterials, createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpace';
 import type { TscnNode } from '../../../parser/types';
@@ -65,6 +66,28 @@ function isDrawn(object: THREE.Object3D): boolean {
 afterEach(() => vi.restoreAllMocks());
 
 describe('applyGlbNodeOverrides on a Skeleton3D', () => {
+  it('keeps the small rotation change that Godot applies to the 3D platformer enemy', async () => {
+    // demos/3d/platformer/enemy/enemy.tscn:447–448 and its glTF body joint.
+    const glb = nodesGlb(
+      [
+        { name: 'Armature', children: [1] },
+        {
+          name: 'Hip',
+          rotation: [0.7071068286895752, -2.4853670765878633e-7, -1.9540824780506227e-7, 0.7071067094802856],
+        },
+      ],
+      { skins: [{ joints: [1] }] }
+    );
+    const root = await createGLBMesh(glb, NO_SIDECAR);
+    const hip = root.getObjectByName('Hip')!;
+    const rawProperties = {
+      'bones/0/rotation': 'Quaternion(0.70710677, -2.4853694e-07, -1.9540794e-07, 0.70710677)',
+    };
+    hip.updateMatrix();
+    expect(hip.matrix.elements[5]).toBeLessThan(-1e-7);
+    applyGlbNodeOverrides(root, [frameOverride(SKELETON, { rawProperties })]);
+    expect(hip.matrix.elements[5]).toBeCloseTo(0, 9);
+  });
   it('hides the bones’ content and the skinned mesh with visible = false', async () => {
     const { root, entries, sword, body } = await loadRig();
 
