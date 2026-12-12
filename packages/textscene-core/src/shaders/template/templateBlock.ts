@@ -196,8 +196,7 @@ function readFlat(source: ArrayLike<number>, count: number, isBoolean: boolean):
 }
 
 /**
- * The upper left of a square source of another size, with zeros outside it.
- * A flat list with no square shape follows the member's column order.
+ * Copy the upper left of a square source, padding with zeros. Flat lists follow the member's order.
  * @perFrame
  */
 function readMatrix(elements: ArrayLike<number>, columns: number, rows: number): void {
