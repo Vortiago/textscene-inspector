@@ -12,6 +12,15 @@ const MAP = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('readSourceMaps', () => {
+  it('skips a relative script in a process without a page location', async () => {
+    vi.stubGlobal('location', undefined);
+    expect((await readSourceMaps(['assets/index.js'])).size).toBe(0);
+  });
+
+  it('ignores invalid script URLs', async () => {
+    expect((await readSourceMaps(['https://['], PAGE)).size).toBe(0);
+  });
+
   it('resolves a script relative to the profiled page', async () => {
     const fetchMap = vi.fn(async () => new Response(JSON.stringify(MAP)));
     vi.stubGlobal('fetch', fetchMap);

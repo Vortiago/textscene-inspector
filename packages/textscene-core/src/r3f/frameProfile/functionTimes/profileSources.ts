@@ -51,9 +51,10 @@ function repoPathOf(source: string): string {
 /** @canonical Read the source maps of a profile's own built scripts */
 export async function readSourceMaps(
   scripts: readonly string[],
-  page: Pick<Location, 'href' | 'origin'> = globalThis.location
+  page: Pick<Location, 'href' | 'origin'> | undefined = globalThis.location
 ): Promise<Map<string, SourceMap>> {
   const maps = new Map<string, SourceMap>();
+  if (!page) return maps;
   await Promise.all(
     scripts.map(async (script) => {
       const mapUrl = mapUrlOf(script, page);
@@ -66,8 +67,9 @@ export async function readSourceMaps(
 
 /** The map beside a built script of the page's own site, or null for a page, a module or another site. */
 function mapUrlOf(script: string, page: Pick<Location, 'href' | 'origin'>): string | null {
-  const url = new URL(script, page?.href);
-  const isOwnBuiltScript = url.origin === page?.origin && url.pathname.endsWith('.js');
+  if (!URL.canParse(script, page.href)) return null;
+  const url = new URL(script, page.href);
+  const isOwnBuiltScript = url.origin === page.origin && url.pathname.endsWith('.js');
   return isOwnBuiltScript ? `${url.origin}${url.pathname}.map` : null;
 }
 
@@ -76,7 +78,7 @@ async function readSourceMap(mapUrl: string): Promise<SourceMap | null> {
     const response = await fetch(mapUrl);
     return response.ok ? sourceMapOf(await response.json()) : null;
   } catch {
-    // A script without a map keeps its minified names, which the issue still places.
+    // A script without a map keeps the minified name and the built file's line and column.
     return null;
   }
 }

@@ -10,12 +10,29 @@ pnpm perf:record unit-spatial-shader-omni-spot.tscn --allocations --frames 240 -
 ```
 
 The recorder opens a fresh page, waits for a steady image and warms up for 30 animation frames.
-It then samples the main JavaScript heap for 120 animation frames by default. The profile includes
+It then samples the main JavaScript heap for 120 animation frames by default. The minimum is 30
+because profiler startup and shutdown can overlap frame boundaries. A relative output path
+starts at the repository root, the working directory of `pnpm perf:record`. The profile includes
 objects collected during the recording by both minor and major garbage collection. Sampling excludes
 the initial load, the screenshot and the source map lookups.
 
+The recorder checks progress every 30 seconds and fails if the browser has delivered no frames
+since the last check. On a machine with several GPUs you can pin the Vulkan device for a pair of
+runs. This example selects Intel on a Linux host with Mesa.
+
+```sh
+VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.x86_64.json \
+  pnpm perf:record dungeon.tscn --allocations --out /tmp/dungeon-intel.json
+```
+
 ## Read the report
 
+- `requestedFrames` is the target. A page counter counts the animation frames between the start
+  acknowledgement and the stop request, including any extra ticks while the recorder communicates
+  with Chromium. This count (`frames`) is the divisor. `boundaryFrames` counts ticks during the
+  two commands themselves. Some of those ticks can also contribute allocations, so the rate can
+  be high. Divide `bytes` by `frames + boundaryFrames` for the other end of that range. Increase
+  `--frames` if the difference matters.
 - `bytesPerFrame` estimates the JavaScript bytes allocated per animation frame across the page.
   It includes the preview shell and measurement overhead. It cannot tell how much memory the page
   kept, how many frames the GPU presented or how many bytes the GPU used.
@@ -30,3 +47,24 @@ Run both revisions on the same machine with the same browser, device, viewport a
 Compare the opening PNG hash (`sha256`) and canvas dimensions first. Repeat the run and compare
 the range of estimates. A site can move into its caller when V8 inlines it. Check the total and
 the related functions together. Use `pnpm ref:diff <fixture.tscn> --views` to check Godot parity.
+
+## Check the graphics device separately
+
+For a GPU timing, run the preview first. Give Godot the **canvas** dimensions in that timing
+report. For example, the dungeon preview on one host reported 1275 × 856.
+
+```sh
+pnpm ref:ours dungeon.tscn --2d --gpu-time 120
+pnpm ref:godot scenes/isometric/dungeon.tscn --mode 2d --width 1275 --height 856 --gpu-time 120
+```
+
+Check both device names. With Xvfb, Chromium can choose a physical GPU while Godot selects
+llvmpipe. On Fedora with Mesa NVK, the following command timed the same Quadro P620 as Chromium.
+Use the Vulkan manifest for the device on your host. Check Godot's reported adapter again.
+
+```sh
+MESA_VK_WSI_DEBUG=sw VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nouveau_icd.x86_64.json \
+  pnpm ref:godot scenes/isometric/dungeon.tscn --mode 2d --width 1275 --height 856 --gpu-time 120
+```
+
+Keep these settings local to the timing command. The image comparisons use lavapipe on both sides.

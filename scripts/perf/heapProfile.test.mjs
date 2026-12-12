@@ -1,23 +1,35 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { allocationReport } from './heapProfile.mjs';
+import { allocationReport, allocationRows, allocationSites } from './heapProfile.mjs';
 
-const URL = 'https://preview.example/assets/index.js';
+const SCRIPT = 'https://preview.example/assets/index.js';
 const PAGE = 'https://preview.example/?fixture=unit.tscn';
 
-function site(bytes, functionName, children = [], url = URL) {
+function site(bytes, functionName, children = [], url = SCRIPT) {
   return { selfSize: bytes, callFrame: { functionName, url, lineNumber: 0, columnNumber: 12 }, children };
 }
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('allocationReport', () => {
-  it('groups a function under different callers without charging callees to their parents', async () => {
+describe('allocationSites', () => {
+  it('keeps allocating children of parents that allocate nothing', () => {
+    const leaf = site(10, 'leaf');
+    expect(allocationSites({ head: site(0, 'root', [leaf]) })).toEqual([
+      { callFrame: leaf.callFrame, bytes: 10 },
+    ]);
+  });
+
+  it('returns no sites when there are no allocations', () => {
+    expect(allocationSites({ head: site(0, 'root') })).toEqual([]);
+  });
+});
+
+describe('allocationRows', () => {
+  it('groups self bytes across callers of the same function', () => {
     const head = site(10, 'render', [site(20, 'pack'), site(0, 'draw', [site(30, 'pack')])]);
-    vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
-    const report = await allocationReport({ head, samples: [{}, {}, {}] }, 5, PAGE);
+    const label = ({ functionName }) => ({ name: functionName, source: 'index.js:1:13' });
+    const report = allocationRows(allocationSites({ head }), label, 5);
 
     expect(report).toEqual({
-      samples: 3,
       bytes: 60,
       bytesPerFrame: 12,
       sites: [
@@ -27,6 +39,16 @@ describe('allocationReport', () => {
     });
   });
 
+  it('keeps functions with equal names in different files separate', () => {
+    const head = site(10, 'draw', [site(5, 'draw', [], 'b.js')]);
+    const label = ({ functionName, url }) => ({ name: functionName, source: url });
+    const report = allocationRows(allocationSites({ head }), label, 5);
+
+    expect(report.sites.map((row) => row.source)).toEqual([SCRIPT, 'b.js']);
+  });
+});
+
+describe('allocationReport', () => {
   it('converts zero-based DevTools positions to the panel source labels', async () => {
     const map = { sources: ['../../src/lights.ts'], names: ['renderLights'], mappings: 'YAIEA' };
     const fetchMap = vi.fn(async () => new Response(JSON.stringify(map)));
@@ -34,20 +56,24 @@ describe('allocationReport', () => {
     const head = site(24, 'a', [site(6, 'a')]);
     const report = await allocationReport({ head, samples: [{}] }, 1, PAGE);
 
-    expect(fetchMap).toHaveBeenCalledExactlyOnceWith(URL + '.map');
+    expect(fetchMap).toHaveBeenCalledExactlyOnceWith(SCRIPT + '.map');
     expect(report.sites).toEqual([
       { name: 'renderLights', source: 'src/lights.ts:5', bytes: 30, bytesPerFrame: 30 },
     ]);
   });
 
-  it('never fetches foreign maps or treats native work as a script', async () => {
+  it('never fetches foreign maps', async () => {
     const fetchMap = vi.fn();
     vi.stubGlobal('fetch', fetchMap);
     const foreign = site(4, 'outside', [], 'https://other.example/b.js');
-    const head = site(8, 'native', [foreign], '');
-    const report = await allocationReport({ head, samples: [{}] }, 1, PAGE);
+    await allocationReport({ head: foreign, samples: [{}] }, 1, PAGE);
 
     expect(fetchMap).not.toHaveBeenCalled();
-    expect(report.sites.map((row) => row.source)).toEqual(['browser', 'b.js:1:13']);
+  });
+
+  it('labels native work as browser work', async () => {
+    const head = site(8, 'native', [], '');
+    const report = await allocationReport({ head, samples: [{}] }, 1, PAGE);
+    expect(report.sites[0].source).toBe('browser');
   });
 });

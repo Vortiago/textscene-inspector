@@ -26,7 +26,9 @@ describe('recordOptions', () => {
     }
   );
 
-  it.each(['0', 'NaN', '1.25', '9007199254740992'])('rejects a frame count of %s', (frames) => {
-    expect(() => recordOptions(['a.tscn', '--allocations', '--frames', frames])).toThrow(/positive integer/);
+  it.each(['0', '1', '29', 'NaN', '30.25', '9007199254740992'])('rejects a frame count of %s', (frames) => {
+    expect(() => recordOptions(['a.tscn', '--allocations', '--frames', frames])).toThrow(
+      /integer of at least 30/
+    );
   });
 });
