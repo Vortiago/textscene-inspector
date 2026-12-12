@@ -94,14 +94,8 @@ export function indexedElements<P extends IndexParse>(
   return elements;
 }
 
-/**
- * The declared leaf a hand-rolled `_set` applies a path below the index to. Each branch reads one
- * `get_slicec('/', n)` and ignores what follows, so `settings/0/root_bone/extra` calls
- * `set_root_bone` (bone_twist_disperser_3d.cpp:37-40). A branch that reads an option below itself
- * (`end_bone`, beside `end_bone/direction`) returns false on one it does not know
- * (two_bone_ik_3d.cpp:69), so only a terminal leaf swallows a tail. Nothing, not the path itself,
- * for a path that reaches no declared leaf.
- */
+// bone_twist_disperser_3d.cpp:37-40, two_bone_ik_3d.cpp:59-69
+/** An empty option selects its branch. A path that reaches no declared leaf returns null. */
 export function declaredLeafResolver(leafNames: Iterable<string>): LeafResolver {
   // A Set, not an object: a leaf named `toString` must not resolve an inherited member.
   const declared = new Set(leafNames);
@@ -123,7 +117,8 @@ export function declaredLeafResolver(leafNames: Iterable<string>): LeafResolver 
     let candidate = leafName;
     for (let cut = candidate.lastIndexOf('/'); cut >= 0; cut = candidate.lastIndexOf('/')) {
       candidate = candidate.slice(0, cut);
-      if (declared.has(candidate) && !readsDeeper.has(candidate)) return candidate;
+      if (!declared.has(candidate)) continue;
+      if (!readsDeeper.has(candidate) || firstSegment(leafName.slice(cut + 1)) === '') return candidate;
     }
     return null;
   };

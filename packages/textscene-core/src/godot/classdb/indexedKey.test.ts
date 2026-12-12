@@ -214,7 +214,13 @@ describe('declaredLeafResolver', () => {
     expect(resolve('end_bone/direction/extra')).toBe('end_bone/direction');
   });
 
-  it('resolves nothing below a leaf whose branch reads an option there', () => {
+  it('uses the declared branch itself for an empty option', () => {
+    expect(resolve('end_bone/')).toBe('end_bone');
+    expect(resolve('end_bone//extra')).toBe('end_bone');
+    expect(resolve('radius/')).toBeNull();
+  });
+
+  it('rejects an unknown non-empty option', () => {
     // The branch compares that segment and returns false on one it does not know.
     expect(resolve('end_bone/extra')).toBeNull();
   });
