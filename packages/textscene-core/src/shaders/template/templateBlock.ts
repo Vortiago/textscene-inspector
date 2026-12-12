@@ -201,7 +201,11 @@ function readFlat(source: ArrayLike<number>, count: number, isBoolean: boolean):
  */
 function readMatrix(elements: ArrayLike<number>, columns: number, rows: number): void {
   const count = columns * rows;
-  if (elements.length === count) return readFlat(elements, count, false);
+  if (elements.length === count) {
+    // Keep this numeric read apart from readFlat's mixed arrays. V8 boxed matrix lanes at the shared site.
+    for (let index = 0; index < count; index++) LANES[index] = elements[index] ?? 0;
+    return;
+  }
   const side = Math.sqrt(elements.length);
   if (!Number.isInteger(side)) return readFlat(elements, count, false);
   LANES.fill(0, 0, count);
