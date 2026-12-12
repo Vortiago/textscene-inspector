@@ -72,7 +72,7 @@ function named<T extends THREE.Object3D | THREE.Material>(thing: T, name: string
   return thing;
 }
 
-describe('recordFrames', () => {
+describe('recorded render resources', () => {
   it('observes only timed resources and follows a resize without changing the previous report', async () => {
     const renderer = cpuOnlyRenderer();
     const set = vi.fn();
@@ -107,7 +107,9 @@ describe('recordFrames', () => {
 
     expect((await recorded)[0]!.resources).toEqual({ targets: [], targetBytes: 0, programBuilds: [] });
   });
+});
 
+describe('recordFrames', () => {
   it('rejects while no view has Performance on (error case)', async () => {
     started.push(startFrameCount(cpuOnlyRenderer(), () => {}));
     await expect(recordFrames()).rejects.toThrow('expected a view with Performance on');
