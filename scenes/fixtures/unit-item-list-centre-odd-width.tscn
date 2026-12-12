@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+; One variable: fixed_column_width is 100 or 101. TextParagraph floors half the free width
+; for each centred line (text_paragraph.cpp:902-904). labelDraw.test.ts checks odd and even free widths.
+; unit-item-list-wrap-trim.tscn does not pair the same items at adjacent widths.
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0.4, 1)
+
+[node name="Even" type="ItemList" parent="."]
+layout_mode = 1
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 1100.0
+offset_bottom = 136.0
+icon_mode = 0
+max_text_lines = 2
+max_columns = 0
+fixed_column_width = 100
+item_count = 9
+item_0/text = "a"
+item_1/text = "ab"
+item_2/text = "abc"
+item_3/text = "abcd"
+item_4/text = "abcde"
+item_5/text = "Sword"
+item_6/text = "Bow"
+item_7/text = "il"
+item_8/text = "Wide item"
+
+[node name="Odd" type="ItemList" parent="."]
+layout_mode = 1
+offset_left = 16.0
+offset_top = 160.0
+offset_right = 1100.0
+offset_bottom = 280.0
+icon_mode = 0
+max_text_lines = 2
+max_columns = 0
+fixed_column_width = 101
+item_count = 9
+item_0/text = "a"
+item_1/text = "ab"
+item_2/text = "abc"
+item_3/text = "abcd"
+item_4/text = "abcde"
+item_5/text = "Sword"
+item_6/text = "Bow"
+item_7/text = "il"
+item_8/text = "Wide item"

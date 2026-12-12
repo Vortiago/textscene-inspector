@@ -261,6 +261,8 @@ export const CONTROL_WIDGET_SCENES = [
   // scenes hold them for a Label: the button family, the editors, RichTextLabel paragraphs, the
   // TabBar, MenuBar and FoldableContainer titles, and ItemList items.
   { name: 'button-text-direction', file: 'unit-button-text-direction.tscn' },
+  // The one variable: Button alignment for an inferred right-to-left line.
+  { name: 'button-fill-rtl-text', file: 'unit-button-fill-rtl-text.tscn' },
   { name: 'item-list-text-direction', file: 'unit-item-list-text-direction.tscn' },
   // Lists, ranges and the picker. The Tree scene is 100px wide so the column
   // division leaves a remainder: an even width makes the RTL row match the LTR.
@@ -295,6 +297,8 @@ export const CONTROL_WIDGET_SCENES = [
   { name: 'button-expand-icon-no-room', file: 'unit-button-expand-icon-no-room.tscn', mode: '2d' },
   { name: 'button-icon-zero-size', file: 'unit-button-icon-zero-size.tscn', mode: '2d' },
   { name: 'item-list-wrap-trim', file: 'unit-item-list-wrap-trim.tscn', mode: '2d' },
+  // The one variable: ItemList fixed column width, which changes the free width for centring each line.
+  { name: 'item-list-centre-odd-width', file: 'unit-item-list-centre-odd-width.tscn' },
   { name: 'item-list-scroll', file: 'unit-item-list-scroll.tscn', mode: '2d' },
   // The one variable is `color_mode = 1` (HSV rainbow row) and, in the second scene, an HDR `color`
   // (the `script` icon of `text_type`).

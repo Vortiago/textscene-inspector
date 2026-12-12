@@ -1,0 +1,41 @@
+[gd_scene load_steps=3 format=3]
+
+; One variable: Button alignment is LEFT, FILL or RIGHT for the same inferred right-to-left line.
+; buttonBase.test.ts pins its shift. unit-button-text-direction.tscn does not set FILL.
+
+[ext_resource type="FontFile" path="res://fonts/dejavu-sans-bidi-subset.ttf" id="1_font"]
+
+[sub_resource type="Theme" id="Theme_1"]
+default_font = ExtResource("1_font")
+default_font_size = 20
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+layout_direction = 2
+theme = SubResource("Theme_1")
+
+[node name="Left" type="Button" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 420.0
+offset_bottom = 70.0
+text = "שלום"
+alignment = 0
+
+[node name="Fill" type="Button" parent="."]
+offset_left = 20.0
+offset_top = 90.0
+offset_right = 420.0
+offset_bottom = 140.0
+text = "שלום"
+alignment = 3
+
+[node name="Right" type="Button" parent="."]
+offset_left = 20.0
+offset_top = 160.0
+offset_right = 420.0
+offset_bottom = 210.0
+text = "שלום"
+alignment = 2

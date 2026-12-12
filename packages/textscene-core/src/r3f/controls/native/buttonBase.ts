@@ -17,7 +17,8 @@ import type { TextThemeKeys } from './textTheme';
 import { requiredThemeItem } from './themeItems';
 import type { StyleBoxFlatData } from './styleBoxFlat';
 import type { FontMetrics } from './text/fontMetrics';
-import { drawnLinesInBox, textParagraphLineShiftPx } from './text/lineDrawClip';
+import { drawnLinesInBox } from './text/lineDrawClip';
+import { paragraphLineShiftPx } from './text/paragraphLineShift';
 import {
   BREAK_TRIM_END_EDGE_SPACES,
   clampAutowrapMode,
@@ -530,7 +531,7 @@ function buttonTextAlignShiftPx(
 ): number {
   return (
     textBoxOffsetPx(drawableWidthPx, alignment) +
-    textParagraphLineShiftPx(contentWidthPx, buttonTextBufWidthPx(drawableWidthPx), alignment, isRtl)
+    paragraphLineShiftPx(contentWidthPx, buttonTextBufWidthPx(drawableWidthPx), alignment, isRtl)
   );
 }
 
@@ -550,7 +551,7 @@ export function buttonDrawnLabel(
   alignment: number
 ): ButtonDrawnLine[] {
   const boxOffsetPx = textBoxOffsetPx(drawableWidthPx, alignment);
-  return drawnLinesInBox(lines, buttonTextBufWidthPx(drawableWidthPx), alignment, false).map(
+  return drawnLinesInBox(lines, buttonTextBufWidthPx(drawableWidthPx), alignment).map(
     ({ line, shiftPx }) => ({ line, offsetXPx: boxOffsetPx + shiftPx })
   );
 }
