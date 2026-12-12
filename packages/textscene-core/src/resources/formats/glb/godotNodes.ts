@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
 import type { GltfImportNames } from '../../../godot/import/gltfImportNames';
 import type { GltfSceneNode } from '../../../godot/import/gltfImportScene';
-import { parentPathOf } from '../../../utils/nodePath';
+import { parentPathOf, relativeTo } from '../../../utils/nodePath';
 import type { Bone } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import { vector3Scaled } from '../../../godot/math/vector';
 import { gltfBoneTable } from './gltfBoneTable';
@@ -145,6 +145,51 @@ export function tagGodotNodes(
       tag.rest = localParts(object);
     }
   }
+}
+
+/** Puts `replacement` where `object` stood, with its children. A root has no parent to place it in. */
+export function replaceGlbObject<T extends THREE.Object3D>(object: THREE.Object3D, replacement: T): T {
+  replacement.children = object.children;
+  object.children = [];
+  for (const child of replacement.children) child.parent = replacement;
+  const parent = object.parent;
+  if (!parent) return replacement;
+  parent.children[parent.children.indexOf(object)] = replacement;
+  replacement.parent = parent;
+  object.parent = null;
+  return replacement;
+}
+
+// Godot leaves a spatial node for the children when a mesh moves to its skeleton (gltf_document.cpp:4525).
+export function separateSkeletonParent(mesh: THREE.SkinnedMesh, skeleton: string): THREE.Object3D {
+  const parent = mesh.parent;
+  const tag = tagOf(mesh);
+  if (!tag || tag.joint || !mesh.children.length) return mesh;
+  const holder = new THREE.Group();
+  holder.position.copy(mesh.position);
+  holder.quaternion.copy(mesh.quaternion);
+  holder.scale.copy(mesh.scale);
+  const path = tag.paths?.find((path) => relativeTo(path, skeleton));
+  holder.userData[TAG_KEY] = {
+    name: tag.name,
+    paths: path ? [path] : [],
+    frames: tag.frames,
+    sceneRoot: tag.sceneRoot,
+  } satisfies GodotTag;
+  tag.paths = tag.paths?.filter((node) => node !== path);
+  delete tag.frames;
+  replaceGlbObject(mesh, holder);
+  holder.add(mesh);
+  mesh.position.setScalar(0);
+  mesh.quaternion.identity();
+  mesh.scale.setScalar(1);
+  if (!parent) {
+    delete tag.sceneRoot;
+    shareBoneTables(mesh, holder);
+    holder.animations = mesh.animations;
+    mesh.animations = [];
+  }
+  return holder;
 }
 
 function tagBones(

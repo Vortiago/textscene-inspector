@@ -420,6 +420,29 @@ describe('changing an imported pose', () => {
     expect(matrix.elements.slice(0, 2)).toEqual([expect.closeTo(1.6), expect.closeTo(0.6)]);
   });
 
+  it.each(['root', 'child'] as const)(
+    'keeps the placeholder when the skinned %s contains its own skeleton',
+    async (carrier) => {
+      const glb = skinnedRigGlb([0, 0, 0], { carrier });
+      const source = await createGLBMesh(glb, NO_SIDECAR);
+      const root = cloneWithMaterials(source);
+      const body = root.getObjectByName('Body') as THREE.SkinnedMesh;
+      applyGlbNodeOverrides(root, []);
+      expect(root.getObjectByName('Body')?.uuid).toBe(body.uuid);
+      expect(body.parent).not.toBeNull();
+      root.updateMatrixWorld(true);
+      expect(worldVertex(body, 1).toArray()).toEqual([2, 0, 0]);
+      const hip = frameOverride(carrier === 'root' ? 'Skeleton3D' : 'Armature/Body/Skeleton3D', {
+        rawProperties: { 'bones/0/position': 'Vector3(0,2,0)' },
+      });
+      applyGlbNodeOverrides(root, [hip]);
+      root.updateMatrixWorld(true);
+      expect(worldVertex(body, 1).toArray()).toEqual([2, 2, 0]);
+      applyGlbNodeOverrides(root, []);
+      expect(worldPosition(root, 'Hip')).toEqual([1, 0, 0]);
+    }
+  );
+
   it('moves the child joint of a skinned mesh without moving the mesh', async () => {
     const glb = skinnedRigGlb([0, 0, 0], { bodyChild: true });
     const root = cloneWithMaterials(await createGLBMesh(glb, AS_BONES));

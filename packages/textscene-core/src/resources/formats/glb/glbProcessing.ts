@@ -149,7 +149,7 @@ export async function createGLBMesh(
     .register(importingImages(imageImport))
     .register(godotPrimitives);
   const gltf = await loader.parseAsync(data, '');
-  const root = await godotSceneRoot(gltf);
+  let root = await godotSceneRoot(gltf);
   restoreImportedSampling(root);
   // Lazily, as GLTFLoader is: mikktspace is about 6 KB gzipped.
   if (ensuresTangents) (await import('./importTangents')).addImportTangents(root, gltf);
@@ -162,7 +162,7 @@ export async function createGLBMesh(
   nameClips(root.animations, names.animations);
   tagMeshInstances(root, gltf.parser.associations);
   tagGodotNodes(root, gltf.parser.associations, names);
-  groupFrames(root);
+  root = groupFrames(root);
   importGltfMaterials(root, gltf.parser);
   markTopDownUvs(root);
   startBlendShapesAtZero(root);

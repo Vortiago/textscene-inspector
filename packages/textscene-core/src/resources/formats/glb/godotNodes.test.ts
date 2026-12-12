@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { cloneWithMaterials, createGLBMesh } from './glbProcessing';
 import { nodesGlb } from './testing/nodesGlb';
+import { skinnedRigGlb } from './testing/skinnedRigGlb';
 import { RIG_GLB } from './testing/rigGlb';
 import {
+  replaceGlbObject,
   shareBoneTables,
   importedBoneTables,
   godotBoneRest,
@@ -151,5 +153,40 @@ describe('shareBoneTables', () => {
     const copy = source.clone();
     shareBoneTables(source, copy);
     expect(importedBoneTables(copy)).toBeUndefined();
+  });
+});
+
+describe('replaceGlbObject', () => {
+  it('keeps the sibling slot and transfers the children in order', () => {
+    const parent = new THREE.Group();
+    const object = new THREE.Group();
+    const first = new THREE.Group();
+    const last = new THREE.Group();
+    object.add(first, last);
+    parent.add(new THREE.Group(), object, new THREE.Group());
+    const holder = replaceGlbObject(object, new THREE.Group());
+    expect(parent.children[1]).toBe(holder);
+    expect(holder.parent).toBe(parent);
+    expect(holder.children).toEqual([first, last]);
+    expect(first.parent).toBe(holder);
+    expect(last.parent).toBe(holder);
+    expect(object.parent).toBeNull();
+    expect(object.children).toHaveLength(0);
+  });
+});
+
+describe('separateSkeletonParent', () => {
+  it('gives the placeholder and the mesh their own Godot paths', async () => {
+    const glb = skinnedRigGlb([0, 0, 0], { carrier: 'child' });
+    const body = byName(await createGLBMesh(glb, NO_SIDECAR), 'Body');
+    expect(godotNodePaths(body.parent!)).toEqual(['Armature/Body']);
+    expect(godotNodePaths(body)).toEqual(['Armature/Body/Skeleton3D/Body']);
+  });
+  it('keeps the root tag and skeleton table on the replacement root', async () => {
+    const glb = skinnedRigGlb([0, 0, 0], { carrier: 'root' });
+    const root = await createGLBMesh(glb, NO_SIDECAR);
+    expect(isGodotSceneRoot(root)).toBe(true);
+    expect(isGodotSceneRoot(byName(root, 'Body'))).toBe(false);
+    expect(importedBoneTables(root)?.get('Skeleton3D')?.[0]?.name).toBe('Hip');
   });
 });

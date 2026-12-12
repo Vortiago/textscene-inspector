@@ -6,10 +6,17 @@
  */
 
 import * as THREE from 'three';
-import { godotFrames, godotJoint, isUnderGodotSkeleton, markFrameGroup, type GodotFrame } from './godotNodes';
+import {
+  godotFrames,
+  godotJoint,
+  isUnderGodotSkeleton,
+  markFrameGroup,
+  separateSkeletonParent,
+  type GodotFrame,
+} from './godotNodes';
 
 /** Call once on a loaded glTF, after `tagGodotNodes`. */
-export function groupFrames(root: THREE.Object3D): void {
+export function groupFrames(root: THREE.Object3D): THREE.Object3D {
   const frames: { host: THREE.Object3D; frame: GodotFrame }[] = [];
   root.traverse((host) => {
     for (const frame of godotFrames(host)) frames.push({ host, frame });
@@ -18,6 +25,17 @@ export function groupFrames(root: THREE.Object3D): void {
     const members = host.children.filter((child) => belongsTo(child, frame));
     if (members.length > 0) groupAt(host, frame.path, members);
   }
+  let result = root;
+  // A mesh cannot move under a frame it still holds. Keep that frame under its original transform.
+  for (const { host, frame } of frames) {
+    if (frame.kind !== 'skeleton') continue;
+    for (let node: THREE.Object3D | null = host; node; node = node.parent) {
+      if (!isUnderGodotSkeleton(node)) continue;
+      const holder = separateSkeletonParent(node, frame.path);
+      if (node === root) result = holder;
+    }
+  }
+  return result;
 }
 
 /**
