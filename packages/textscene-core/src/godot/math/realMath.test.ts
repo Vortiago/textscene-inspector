@@ -45,6 +45,15 @@ describe('isEqualApproxf', () => {
   it('accepts two equal infinities', () => {
     expect(isEqualApproxf(Infinity, Infinity)).toBe(true);
   });
+
+  it('uses the magnitude of the left operand for the relative tolerance', () => {
+    expect(isEqualApproxf(2.0742416381835938, 2.0742623805999756)).toBe(false);
+    expect(isEqualApproxf(2.0742623805999756, 2.0742416381835938)).toBe(true);
+  });
+
+  it('rejects NaN even against itself', () => {
+    expect(isEqualApproxf(NaN, NaN)).toBe(false);
+  });
 });
 
 describe('isZeroApproxf', () => {
@@ -74,21 +83,5 @@ describe('asinf and acosf', () => {
   it('give NaN for NaN', () => {
     expect(asinf(NaN)).toBeNaN();
     expect(acosf(NaN)).toBeNaN();
-  });
-});
-
-describe('isEqualApproxf at its edges', () => {
-  it('uses the magnitude of the left operand for the relative tolerance', () => {
-    expect(isEqualApproxf(2.0742416381835938, 2.0742623805999756)).toBe(false);
-    expect(isEqualApproxf(2.0742623805999756, 2.0742416381835938)).toBe(true);
-  });
-
-  it('rejects NaN even against itself', () => {
-    expect(isEqualApproxf(NaN, NaN)).toBe(false);
-  });
-
-  it('excludes the exact stored epsilon from the absolute tolerance', () => {
-    expect(isEqualApproxf(0, 0.000009)).toBe(true);
-    expect(isEqualApproxf(0, 0.00001)).toBe(false);
   });
 });

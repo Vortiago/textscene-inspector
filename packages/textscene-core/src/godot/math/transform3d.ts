@@ -13,9 +13,8 @@ import {
   basisMultiply,
   type BasisComponents,
 } from './basis.js';
-import { basisXform } from './basisFloat.js';
 import { normalizedQuaternion, quaternionSlerp, type Quaternion } from './quaternion.js';
-import { basisSetAxisAngle } from './basisFloat.js';
+import { basisSetAxisAngle, basisXform } from './basisFloat.js';
 import { vector3Lerp, type Vector3 } from './vector.js';
 
 /**

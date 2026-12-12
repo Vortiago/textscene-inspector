@@ -3,6 +3,7 @@
 // Float arithmetic: each `f(...)` rounds as a C++ `float` operation does.
 import { cubicInterpolateInTimef, lerpf, type KeyTimes } from './math.js';
 import { storedReal as f } from './real.js';
+import { atan2Real } from './realAtan2.js';
 import { isEqualApproxf } from './realMath.js';
 
 /** A point, a size or a direction: two components, as Godot's `Vector2` and `Vector2i` hold them. */
@@ -351,5 +352,5 @@ export function vector3CubicInterpolateInTime(
 // vector2.cpp:80
 /** @canonical The signed angle between two Vector2 directions */
 export function vector2AngleTo(from: Vector2, to: Vector2): number {
-  return f(Math.atan2(vector2Cross(from, to), vector2Dot(from, to)));
+  return atan2Real(vector2Cross(from, to), vector2Dot(from, to));
 }

@@ -1,11 +1,10 @@
 import { lerpf } from '../../math/math.js';
 import { atan2Real } from '../../math/realAtan2.js';
-import { vector2Cross } from '../../math/vector.js';
+import { vector2AngleTo, vector2Cross } from '../../math/vector.js';
 import { cosf, sinf, sqrtf } from '../../math/realMath.js';
 import { real, type Variant } from '../value/variant.js';
 import {
   axis,
-  dot,
   floatVectorMethods,
   geometricVectorMethods,
   lengthSquared,
@@ -22,7 +21,8 @@ const { vector, unary, withVector, withScalar, withArguments } = vectorPorts('VE
 
 const cross = ([x, y]: Components, [otherX, otherY]: Components) =>
   vector2Cross({ x: x!, y: y! }, { x: otherX!, y: otherY! });
-const angleTo = (a: Components, b: Components) => atan2Real(cross(a, b), dot(a, b));
+const angleTo = ([x, y]: Components, [otherX, otherY]: Components) =>
+  vector2AngleTo({ x: x!, y: y! }, { x: otherX!, y: otherY! });
 
 // vector2.cpp:52: a zero vector stays as it is, so a negative zero keeps its sign.
 function normalized(v: Components): Components {

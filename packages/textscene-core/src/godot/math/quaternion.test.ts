@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { quaternionArc } from '../variant/construct/rotations.js';
 import {
   normalizedQuaternion,
   quaternionFromAxisAngle,
@@ -6,7 +7,6 @@ import {
   quaternionLength,
   quaternionMultiply,
   quaternionSlerp,
-  shortestArc,
   quaternionXformInverse,
   type Quaternion,
 } from './quaternion.js';
@@ -107,23 +107,23 @@ describe('quaternionSlerp', () => {
   });
 });
 
-describe('shortestArc', () => {
+describe('quaternionArc between two bone vectors', () => {
   const x = { x: 1, y: 0, z: 0 };
   const y = { x: 0, y: 1, z: 0 };
   it('turns a scaled X to Y and reverses the turn on a vector', () => {
-    const q = shortestArc({ ...x, x: 4 }, y);
+    const q = quaternionArc({ ...x, x: 4 }, y);
     expectQuaternion(q, 0, 0, Math.SQRT1_2, Math.SQRT1_2);
     expect(quaternionXformInverse(q, y)).toEqual({ x: expect.closeTo(1, 6), y: expect.closeTo(0, 6), z: 0 });
   });
   it('normalizes the arc even when the vectors are nearly opposite', () => {
-    const q = shortestArc(x, { x: -1, y: 0.001, z: 0 });
+    const q = quaternionArc(x, { x: -1, y: 0.001, z: 0 });
     expect(Math.hypot(q.x, q.y, q.z, q.w)).toBeCloseTo(1, 6);
     expect(q.w).toBeGreaterThan(0);
   });
-  it('keeps a parallel vector fixed', () => expectQuaternion(shortestArc(x, x), 0, 0, 0, 1));
+  it('keeps a parallel vector fixed', () => expectQuaternion(quaternionArc(x, x), 0, 0, 0, 1));
   it('chooses Godot’s perpendicular for opposite directions', () => {
-    expectQuaternion(shortestArc(x, { ...x, x: -1 }), 0, 0, 1, 0);
-    expectQuaternion(shortestArc(y, { ...y, y: -1 }), 0, 0, -1, 0);
+    expectQuaternion(quaternionArc(x, { ...x, x: -1 }), 0, 0, 1, 0);
+    expectQuaternion(quaternionArc(y, { ...y, y: -1 }), 0, 0, -1, 0);
   });
 });
 

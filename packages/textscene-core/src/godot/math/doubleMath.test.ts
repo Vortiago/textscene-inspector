@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GodotCrash } from '../variant/cInteger.js';
-import { asin, atanh, fposmod, stepDecimals, wrapi } from './doubleMath.js';
+import { asin, atanh, fposmod, inverseLerp, stepDecimals, wrapi } from './doubleMath.js';
+import { lerp } from './math.js';
 
 describe('the clamping overloads', () => {
   it('answer outside the domain instead of NaN', () => {
@@ -33,5 +34,19 @@ describe('stepDecimals', () => {
 
   it('reads no fraction past the int32 range, where the int cast gives INT32_MIN', () => {
     expect(stepDecimals(3000000000.5)).toBe(0);
+  });
+});
+
+describe('inverseLerp', () => {
+  it('inverts a reversed range', () => {
+    expect(inverseLerp(4, 2, 3)).toBe(0.5);
+  });
+
+  it('keeps values outside the range', () => {
+    expect(lerp(4, 2, inverseLerp(4, 2, 1))).toBe(1);
+  });
+
+  it('gives NaN at equal bounds', () => {
+    expect(inverseLerp(1, 1, 1)).toBeNaN();
   });
 });

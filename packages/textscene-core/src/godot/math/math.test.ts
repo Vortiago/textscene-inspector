@@ -17,8 +17,6 @@ import {
   radToDeg,
   radToDegf,
   lerpAngle,
-  inverseLerp,
-  lerp,
   lerpColor,
   lerpf,
   remapf,
@@ -407,19 +405,5 @@ describe('rgbaEquals', () => {
     const color = { r: 0.25, g: 0.5, b: 0.75, a: 1 };
     expect(rgbaEquals(color, { ...color })).toBe(true);
     expect(rgbaEquals(color, { ...color, a: 0.5 })).toBe(false);
-  });
-});
-
-describe('inverseLerp', () => {
-  it('inverts a reversed range', () => {
-    expect(inverseLerp(4, 2, 3)).toBe(0.5);
-  });
-
-  it('preserves values outside the range', () => {
-    expect(lerp(4, 2, inverseLerp(4, 2, 1))).toBe(1);
-  });
-
-  it('returns NaN at coincident bounds', () => {
-    expect(inverseLerp(1, 1, 1)).toBeNaN();
   });
 });

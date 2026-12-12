@@ -6,6 +6,7 @@ import { splitTrackName } from './trackTargets';
 import { trackBlendShapePlayback } from './authoredBlendShapes';
 
 type Actions = ReadonlyMap<string, AnimationAction>;
+/** Written only by the mixer write that tracks blend shapes. Collected with its actions. */
 // eslint-disable-next-line no-restricted-syntax -- teardown reads only trackers a mixer published while writing
 const sampledBlendShapes = new WeakMap<Actions, () => void>();
 

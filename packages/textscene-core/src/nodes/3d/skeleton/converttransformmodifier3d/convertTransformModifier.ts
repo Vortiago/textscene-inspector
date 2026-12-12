@@ -1,5 +1,6 @@
 import { basisDiagonal, basisMultiply, basisOrthonormalized } from '../../../../godot/math/basis.js';
-import { clamp, CMP_EPSILON, inverseLerp, lerp } from '../../../../godot/math/math.js';
+import { inverseLerp } from '../../../../godot/math/doubleMath.js';
+import { clamp, CMP_EPSILON, lerp } from '../../../../godot/math/math.js';
 import {
   QUATERNION_IDENTITY,
   quaternionFromAxisAngle,
@@ -42,7 +43,7 @@ function referencePoint(transform: Transform3D, setting: ConvertTransformSetting
 // convert_transform_modifier_3d.cpp:385-390
 function convert(point: number, setting: ConvertTransformSetting): number {
   const { referenceRangeMin: min, referenceRangeMax: max } = setting;
-  const weight = isEqualApproxf(f(min), f(max)) ? (point <= min ? 0 : 1) : inverseLerp(min, max, point);
+  const weight = isEqualApproxf(min, max) ? (point <= min ? 0 : 1) : inverseLerp(min, max, point);
   return lerp(setting.applyRangeMin, setting.applyRangeMax, clamp(weight, 0, 1));
 }
 

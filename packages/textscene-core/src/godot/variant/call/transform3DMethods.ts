@@ -1,5 +1,4 @@
 import {
-  basisMultiply,
   basisOrthonormalized,
   IDENTITY_BASIS,
   type BasisComponents,
@@ -12,6 +11,7 @@ import {
   basisOfTransform3D,
   identityTransform3D,
   interpolateTransform3D,
+  rotatedLocal,
   transform3DOf,
   type Transform3D,
 } from '../../math/transform3d.js';
@@ -47,9 +47,6 @@ function rotated(t: Transform3D, axis: Vector3, angle: number): Transform3D {
   const turned = basisRotated(basisOfTransform3D(t), axis, angle);
   return transform3DOf(turned, basisXform(turn(axis, angle), t.origin));
 }
-
-const rotatedLocal = (t: Transform3D, axis: Vector3, angle: number) =>
-  withBasis(t, basisMultiply(basisOfTransform3D(t), turn(axis, angle)));
 
 function scaled(t: Transform3D, scale: Vector3): Transform3D {
   const n = basisScale([...basisOfTransform3D(t)] as MutableBasis, scale.x, scale.y, scale.z);
