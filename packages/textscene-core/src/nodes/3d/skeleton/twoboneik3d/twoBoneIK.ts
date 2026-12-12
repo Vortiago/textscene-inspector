@@ -26,7 +26,7 @@ import {
   type Vector3,
 } from '../../../../godot/math/vector.js';
 import { quaternionArc } from '../../../../godot/variant/construct/rotations.js';
-import { modifierWithTargets } from '../../skeleton3d/poseModifier.js';
+import { readerWithTargets } from '../../skeleton3d/poseModifier.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import { boneOf } from '../shared/boneOf.js';
 import { boneAxis, localPoseRotation, swing } from '../shared/ik.js';
@@ -134,7 +134,7 @@ function solve(poses: BonePoses, setting: TwoBoneSetting, mutable: boolean, targ
 }
 
 // two_bone_ik_3d.cpp:757-770
-export const readTwoBoneIK = modifierWithTargets<TwoBoneIK3DProperties>(
+export const readTwoBoneIK = readerWithTargets<TwoBoneIK3DProperties>(
   (setting) => [setting.targetNode, setting.poleNode],
   ({ settings, mutableBoneAxes }, poses, skeleton, sample) => {
     const inverse = affineInverseTransform3D(skeleton);

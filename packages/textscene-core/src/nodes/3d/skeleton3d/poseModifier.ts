@@ -31,12 +31,12 @@ export interface PoseModifierReader {
 /** The reader of a type with no effect on the pose: Godot gives it no edit to run. */
 export const noPoseEdit: PoseModifierReader = () => null;
 
-type Settings = SkeletonModifier3DProperties & { settings: unknown[] };
+type ModifierWithSettings = SkeletonModifier3DProperties & { settings: unknown[] };
 
 /** @canonical Declare a setting's node paths for relay scheduling and sample them together during the edit */
-export function modifierWithTargets<P extends Settings>(
-  paths: (setting: P['settings'][number]) => readonly string[],
-  edit: (
+export function readerWithTargets<P extends ModifierWithSettings>(
+  targetsOf: (setting: P['settings'][number]) => readonly string[],
+  editPose: (
     properties: P,
     poses: BonePoses,
     skeleton: Transform3D,
@@ -49,16 +49,19 @@ export function modifierWithTargets<P extends Settings>(
     return {
       influence: properties.influence,
       edit(poses) {
-        edit(properties, poses, world.skeletonGlobal, (setting) => {
-          const targets = paths(setting);
-          return targets.every(Boolean) ? targets.map((path) => world.nodeGlobal(path)) : [];
+        editPose(properties, poses, world.skeletonGlobal, (setting) => {
+          const targets = targetsOf(setting);
+          return targets.every(Boolean)
+            ? targets.map((target) => world.nodeGlobal(target))
+            : targets.map(() => null);
         });
       },
     };
   };
   reader.nodeTargets = (node) => {
     const { active, settings } = node.properties as P;
-    return active ? settings.flatMap(paths).filter(Boolean) : [];
+    // Relay timing depends on every declared target, even when the edit skips an incomplete setting.
+    return active ? settings.flatMap(targetsOf).filter(Boolean) : [];
   };
   return reader;
 }

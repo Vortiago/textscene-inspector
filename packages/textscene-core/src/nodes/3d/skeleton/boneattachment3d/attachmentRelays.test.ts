@@ -320,22 +320,23 @@ tracks/${i + 1}/keys = PackedFloat32Array(0,1,3,0,0,1,1,9,0,0)
   expect(objectAt(root, 'Tip').position.x).toBeCloseTo(twin.position.x + 2);
 });
 
-function relayChain(hops: number, target: string, offset: number, lastOffset = 0) {
-  return Array.from(
-    { length: hops },
-    (_, i) =>
-      `[node name="H${i}" type="Node3D" parent="."]
+function relayChain(target: string, offsets: number[]) {
+  return offsets
+    .map(
+      (offset, i) =>
+        `[node name="H${i}" type="Node3D" parent="."]
 [node name="R" type="RemoteTransform3D" parent="H${i}"]
-remote_path = NodePath("../../${i + 1 === hops ? target : 'H' + (i + 1)}")
-transform = Transform3D(1,0,0,0,1,0,0,0,1,${i === 0 ? offset : i === hops - 1 ? lastOffset : 0},0,0)
+remote_path = NodePath("../../${i + 1 === offsets.length ? target : 'H' + (i + 1)}")
+transform = Transform3D(1,0,0,0,1,0,0,0,1,${offset},0,0)
 `
-  ).join('');
+    )
+    .join('');
 }
 
 it.each([
-  [1, 4],
-  [2, 2],
-])('keeps the final rider or relay setter with %i hops', (hops, x) => {
+  { offsets: [2], x: 4 },
+  { offsets: [2, 0], x: 2 },
+])('keeps the final rider or relay setter with offsets $offsets', ({ offsets, x }) => {
   const rig = (name: string) => `[node name="${name}" type="Skeleton3D" parent="."]
 bones/0/name = "b0"
 `;
@@ -351,7 +352,7 @@ bones/0/name = "b0"
     attachment('DriveC', 'B/Tip') +
     'override_pose = true\nuse_external_skeleton = true\nexternal_skeleton = NodePath("../../../C")\n' +
     attachment('Receiver', 'C') +
-    relayChain(hops, 'B/Driver', 2);
+    relayChain('B/Driver', offsets);
   const placed = runPass(liveNodePatches, liveTreeOfText(scene));
   for (const path of ['Root/B/Tip', 'Root/C/Receiver'])
     expect(placed.get(path)?.transform).toMatchObject({ origin: { x } });
@@ -379,7 +380,7 @@ settings/0/copy = 1
 settings/0/axes = 7
 settings/0/relative = false
 [node name="Target" type="Node3D" parent="."]
-` + relayChain(5, 'Target', 3);
+` + relayChain('Target', [3, 0, 0, 0, 0]);
   const placed = runPass(liveNodePatches, liveTreeOfText(scene));
   expect(placed.get('Root/Target')?.transform).toMatchObject({ origin: { x: 3 } });
   expect(placed.get('Root/Rig/Tip')?.transform).toMatchObject({ origin: { x: 0 } });
@@ -434,7 +435,7 @@ settings/0/pole_node = NodePath("../../Pole")
 transform = Transform3D(1,0,0,0,1,0,0,0,1,0,1,0)
 [node name="Pole" type="Node3D" parent="."]
 transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,0)
-` + relayChain(5, 'Pole', 3, -1);
+` + relayChain('Pole', [3, 0, 0, 0, -1]);
   const placed = runPass(liveNodePatches, liveTreeOfText(scene));
   expect(placed.get('Root/Pole')?.transform).toMatchObject({ origin: { x: 2 } });
   expect(placed.get('Root/Rig/Elbow')?.transform).toMatchObject({

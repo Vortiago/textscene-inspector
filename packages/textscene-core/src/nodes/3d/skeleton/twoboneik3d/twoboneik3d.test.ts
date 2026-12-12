@@ -36,6 +36,7 @@ describe('TwoBoneIK3D registration', () => {
       'settings/0/target_node': 'NodePath("../../Target")',
       'settings/0/pole_node': 'NodePath("../../Pole")',
       'settings/2/pole_direction': '1',
+      'settings/2/pole_node': 'NodePath("../../Other")',
     };
     const active = makeNode('Mod', 'TwoBoneIK3D', { rawProperties });
     const inactive = makeNode('Mod', 'TwoBoneIK3D', {
@@ -44,16 +45,12 @@ describe('TwoBoneIK3D registration', () => {
     it('reads modifier influence', () => {
       expect(reader(active, world)?.influence).toBe(0.5);
     });
-    it('tracks the active targets', () => {
-      expect(reader.nodeTargets!(active)).toEqual(['../../Target', '../../Pole']);
+    it('tracks active targets including a lone pole', () => {
+      expect(reader.nodeTargets!(active)).toEqual(['../../Target', '../../Pole', '../../Other']);
     });
     it('samples complete target and pole pairs only during the edit', () => {
-      const node = makeNode('Mod', 'TwoBoneIK3D', {
-        rawProperties: { ...rawProperties, 'settings/2/pole_node': 'NodePath("../../Other")' },
-      });
       const nodeGlobal = vi.fn(world.nodeGlobal);
-      const modifier = reader(node, { ...world, nodeGlobal })!;
-      expect(reader.nodeTargets!(node)).toEqual(['../../Target', '../../Pole', '../../Other']);
+      const modifier = reader(active, { ...world, nodeGlobal })!;
       expect(nodeGlobal).not.toHaveBeenCalled();
       modifier.edit(new BonePoses([], false));
       expect(nodeGlobal.mock.calls).toEqual([['../../Target'], ['../../Pole']]);
