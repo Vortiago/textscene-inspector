@@ -56,7 +56,10 @@ function trackMixerBlendShapes(sources: ReadonlyMap<number[], AnimationAction[]>
   };
 }
 
-/** Releases channels after a clip change or driver teardown outside a mixer write. */
+/**
+ * Releases channels after a clip change or driver teardown outside a mixer write.
+ * @perFrame
+ */
 export function releaseStoppedMixerOutputs(actions: Actions): void {
   releaseStoppedChannels(actions);
   sampledBlendShapes.get(actions)?.();
