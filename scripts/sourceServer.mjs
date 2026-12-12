@@ -6,9 +6,9 @@ import { REPO_ROOT } from './repoRoot.mjs';
  *
  * @canonical Load TypeScript sources into a Node script
  */
-export function sourceServer() {
+export function sourceServer(root = REPO_ROOT) {
   return createServer({
-    root: REPO_ROOT,
+    root,
     appType: 'custom',
     logLevel: 'error',
     server: { middlewareMode: true, hmr: false },
