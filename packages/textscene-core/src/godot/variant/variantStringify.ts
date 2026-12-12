@@ -10,6 +10,8 @@ const MAX_DECIMALS = 32;
 /** The precision `%lf` takes when `String::num` is given no decimals. */
 const PRINTF_DEFAULT_DECIMALS = 6;
 const INT64_LIMIT = 2 ** 63;
+/** `MAX_RECURSION` (`typedefs.h:380`) governs Variant container stringification. */
+const MAX_RECURSION = 100;
 
 /** `printf("%.*lf")`, which rounds an exact tie to even where `toFixed` rounds it away from zero. */
 function printFixed(value: number, decimals: number): string {
@@ -117,7 +119,7 @@ function stringifyComponents(type: number, m: readonly number[]): string {
 }
 
 /** `stringify_variant_clean` (`variant.cpp:1568-1587`): a string-like element in quotes. */
-function stringifyClean(value: VariantValue): string {
+function stringifyClean(value: VariantValue, depth: number): string {
   switch (value.type) {
     case T.STRING:
       return `"${cEscape(value.value)}"`;
@@ -126,15 +128,19 @@ function stringifyClean(value: VariantValue): string {
     case T.NODE_PATH:
       return `^"${cEscape(value.value)}"`;
   }
-  return stringify(value);
+  return stringifyAt(value, depth);
 }
 
-function list(elements: readonly VariantValue[]): string {
-  return `[${elements.map(stringifyClean).join(', ')}]`;
+function list(elements: readonly VariantValue[], depth: number): string {
+  return `[${elements.map((element) => stringifyClean(element, depth)).join(', ')}]`;
 }
 
 /** `Variant::stringify` (`variant.cpp:1603-1735`), what `str()` and a String setter receive. */
 export function stringify(value: VariantValue): string {
+  return stringifyAt(value, 0);
+}
+
+function stringifyAt(value: VariantValue, depth: number): string {
   switch (value.type) {
     case T.NIL:
       return '<null>';
@@ -156,10 +162,16 @@ export function stringify(value: VariantValue): string {
     case T.SIGNAL:
       return 'null::null';
     case T.ARRAY:
-      return list(value.elements);
-    case T.DICTIONARY:
-      return `{ ${value.entries.map(([k, v]) => `${stringifyClean(k)}: ${stringifyClean(v)}`).join(', ')} }`;
+      return depth > MAX_RECURSION ? '[...]' : list(value.elements, depth + 1);
+    case T.DICTIONARY: {
+      if (depth > MAX_RECURSION) return '{ ... }';
+      const childDepth = depth + 1;
+      const entries = value.entries.map(
+        ([key, entry]) => `${stringifyClean(key, childDepth)}: ${stringifyClean(entry, childDepth)}`
+      );
+      return `{ ${entries.join(', ')} }`;
+    }
   }
   const components = componentsOf(value);
-  return components ? stringifyComponents(value.type, components) : list(packedElements(value));
+  return components ? stringifyComponents(value.type, components) : list(packedElements(value), depth);
 }

@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useRef, type MutableRefObject } from 'react';
-import { releaseStoppedChannels } from './declaredPose';
+import { releaseStoppedMixerOutputs } from './mixerOutputs';
 import { AnimationMixer, type AnimationAction, type AnimationClip, type Object3D } from 'three';
 import { usePlayerTransport } from '../contexts/AnimationTransportContext';
 import { useRegisterDriver, type BoundClips } from '../contexts/AnimationDriverContext';
@@ -122,7 +122,7 @@ export function useAnimationDriverMount(
 
     return () => {
       mixer.stopAllAction();
-      releaseStoppedChannels(actions);
+      releaseStoppedMixerOutputs(actions);
       restore();
       mixerRef.current = null;
       actionsRef.current = new Map();

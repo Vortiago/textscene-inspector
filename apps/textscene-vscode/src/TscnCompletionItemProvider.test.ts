@@ -40,6 +40,22 @@ describe('TscnCompletionItemProvider', () => {
     expect(items.map((item) => item.label)).not.toContain('mesh');
   });
 
+  it('matches quoted progress and replaces the complete quoted key', async () => {
+    const text = '[node name="R" type="Node3D"]\n"visibl"\n= false';
+    const items = await new TscnCompletionItemProvider(createWorkspaceResRoots()).provideCompletionItems(
+      createMockDocument(text),
+      new vscode.Position(1, 7),
+      TOKEN,
+      CONTEXT
+    );
+
+    expect(items.find((item) => item.label === 'visible')).toMatchObject({
+      filterText: '"visible"',
+      insertText: '"visible"',
+      range: new vscode.Range(1, 0, 1, 8),
+    });
+  });
+
   it('offers res:// paths through the project listing', async () => {
     arrangeFiles('/workspace/scenes/Door.tscn');
     const text = ['[node name="M" type="MeshInstance3D"]', 'mesh = "res://sc'].join('\n');

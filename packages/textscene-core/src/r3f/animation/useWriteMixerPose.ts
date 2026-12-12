@@ -19,6 +19,7 @@ export function useWriteMixerPose(): (
       const outputs = mixerOutputs(actions);
       if (outputs.declared) outputs.declared(move);
       else move();
+      outputs.blendShapes?.();
       announceMixerPose(outputs.uuids);
     },
     [announceMixerPose]

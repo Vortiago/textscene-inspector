@@ -13,7 +13,7 @@ import { findClassProperty, type ClassProperty } from '../godot/classdb/classPro
 import { classDocsUrl, propertyDocsUrl } from './docs.js';
 import type { DocumentSection, LanguageDocument, PropertyLocation, PropertySlot } from './document.js';
 import { acceptedResourceTypes, enumEntriesOf, flagEntriesOf, rangeHint, rangeSuffix } from './hints.js';
-import { headingAttribute, lineRange, propertyKeySpan, propertyValueSpan, spanContains } from './ranges.js';
+import { atOrBefore, headingAttribute, lineRange, propertyKeyRange, spanContains } from './ranges.js';
 import { declarationOf, referenceInValue, type ResourceReference } from './resourceRefs.js';
 import type { Hover, Position, Range } from './types.js';
 
@@ -139,18 +139,14 @@ export function hoverAt(document: LanguageDocument, position: Position): Hover |
   const location = document.propertyAt(documentLine, position.character);
   if (!location) return undefined;
 
-  // A property's key sits on its first line, so a continuation line of a multiline value
-  // must not read as a new property.
-  const isOnFirstLine = location.property.startLine === documentLine;
-  const key = propertyKeySpan(line, isOnFirstLine ? location.property.startColumn : 0);
-  if (isOnFirstLine && key && spanContains(key.span, position.character)) {
-    return propertyHover(location.section, location.property, lineRange(position.line, key.span));
+  const key = propertyKeyRange(location.property);
+  if (atOrBefore(key.start, position) && atOrBefore(position, key.end)) {
+    return propertyHover(location.section, location.property, key);
   }
-  if (location.property.isMultiline) return undefined;
-  const value = propertyValueSpan(line, location.property.startColumn);
-  if (!value) return undefined;
+  const { valueStart, value, isMultiline } = location.property;
+  if (isMultiline || valueStart.line !== documentLine) return undefined;
   // The stored value ends where Godot's reader ends it, before a heading that follows on the line.
-  const span = { start: value.span.start, end: value.span.start + location.property.value.length };
+  const span = { start: valueStart.column, end: valueStart.column + value.length };
   if (!spanContains(span, position.character)) return undefined;
   return valueHover(document, location, lineRange(position.line, span));
 }
