@@ -10,17 +10,6 @@ import '../../../base/node3d/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 import { v } from '../../../../linter/validators/index.js';
 
-/**
- * `SkeletonModifier3D::get_axis_from_bone_axis` (skeleton_modifier_3d.cpp:244-260): a `BoneAxis`
- * reduced to the `Vector3::Axis` it lies along, so `+X` and `-X` both give 0. The switch has no
- * default case and seeds `ret` with `AXIS_X`, so a value outside 0-5 resolves to X, and Godot
- * compares it as it would a legal one.
- */
-export function axisFromBoneAxis(boneAxis: number): number {
-  if (boneAxis < 0 || boneAxis > 5) return 0;
-  return Math.floor(boneAxis / 2);
-}
-
 validatorRegistry.registerAll('SkeletonModifier3D', {
   active: v.boolean('active'),
   // scene/3d/skeleton_modifier_3d.cpp:161, ADD_PROPERTY(..., "influence",

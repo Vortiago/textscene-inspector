@@ -1,16 +1,15 @@
 ---
 type: AimModifier3D
 category: 3D
-status: unimplemented
-fixture: unit-aim-modifier-3d.tscn
-# image: unit-aim-modifier-3d
-visual: false
-renders_as: nothing yet, Godot rotates a bone toward its target, the previewer does not
+status: limitation
+fixture: unit-aim-modifier-3d-ribbon.tscn
+image: unit-aim-modifier-3d-ribbon
+renders_as: nothing (a transform-only modifier that edits the Skeleton3D pose)
 ---
 
 # AimModifier3D
 
-Rotates a bone of its parent skeleton to point at a reference bone or node. It is a simplified LookAtModifier3D without angle limits or interpolation. Godot runs that drive each frame, and the previewer does not yet (ADR-0045). It mounts the Node3D base, so children still show and the bones hold their rest pose.
+Aims the selected axis of a bone toward a reference bone or node. The shortest arc turns the axis directly. With `use_euler`, the bone turns about the primary axis and optionally a second axis. The starting transform comes from the pose when `relative` is on and from the rest otherwise. The ribbon aims the negative Y axis of b3 at a Node3D. The Skeleton3D pass runs active settings in index order, blends each by `amount` and blends the modifier by `influence`.
 
 ## Linting
 
@@ -30,4 +29,9 @@ Strict parsing format-checks these `AimModifier3D` properties, plus 2 inherited 
 | `valid-aimmodifier3d-rotation-axes` | `aimmodifier3d-parallel-rotation-axes` | warning |
 <!-- lint:end -->
 
-The lenient parser reuses `parseNode3D`, so every `settings/<i>/` leaf is dropped rather than substituted. Strict warns on an out-of-range `forward_axis` or `primary_rotation_axis` rather than erroring, since Godot's setter assigns it unclamped.
+The parser reads every setting and preserves values outside the inspector hints.
+
+## Known limitations
+
+- **Not drawn** An AimModifier3D under a Skeleton3D inside an instanced GLB changes nothing, where Godot runs it.
+- **Approximated** A reference below an attachment can read its initial seat or authored transform, where Godot reads the seat from the previous update.

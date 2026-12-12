@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isEqualApproxf,
+  VECTOR3_ZERO,
   vector2Add,
+  vector2AngleTo,
   vector2Length,
   vector2Max,
   vector2Scaled,
@@ -202,5 +205,42 @@ describe('vector3EqualApprox', () => {
 
   it.each(['x', 'y', 'z'])('rejects one separated component on %s', (axis) => {
     expect(vector3EqualApprox(point, { ...point, [axis]: 0 })).toBe(false);
+  });
+});
+
+describe('vector2AngleTo', () => {
+  const x = { x: 1, y: 0 };
+  const y = { x: 0, y: 1 };
+
+  it('measures signed angles', () => {
+    expect(vector2AngleTo(x, y)).toBeCloseTo(Math.PI / 2);
+    expect(vector2AngleTo(y, x)).toBeCloseTo(-Math.PI / 2);
+  });
+
+  it('returns zero for a zero projection', () => {
+    expect(vector2AngleTo({ x: 0, y: 0 }, x)).toBe(0);
+  });
+});
+
+describe('isEqualApproxf', () => {
+  it('uses the magnitude of the left operand for the relative tolerance', () => {
+    expect(isEqualApproxf(2.0742416381835938, 2.0742623805999756)).toBe(false);
+    expect(isEqualApproxf(2.0742623805999756, 2.0742416381835938)).toBe(true);
+  });
+
+  it('rejects NaN even against itself', () => {
+    expect(isEqualApproxf(NaN, NaN)).toBe(false);
+  });
+
+  it('excludes the exact stored epsilon from the absolute tolerance', () => {
+    expect(isEqualApproxf(0, 0.000009)).toBe(true);
+    expect(isEqualApproxf(0, 0.00001)).toBe(false);
+  });
+});
+
+describe('VECTOR3_ZERO', () => {
+  it('provides a frozen origin', () => {
+    expect(VECTOR3_ZERO).toEqual({ x: 0, y: 0, z: 0 });
+    expect(Object.isFrozen(VECTOR3_ZERO)).toBe(true);
   });
 });

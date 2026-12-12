@@ -3,6 +3,7 @@ import {
   affineInverseTransform3D,
   decomposeTransform3D,
   identityTransform3D,
+  rotatedLocal,
   sameTransform3D,
   interpolateTransform3D,
   multiplyTransform3D,
@@ -179,3 +180,16 @@ function transform3DFromRows(rows: number[], origin: Transform3D['origin']): Tra
     origin,
   };
 }
+
+describe('rotatedLocal', () => {
+  const source = { ...identityTransform3D(), basis_x: { x: 2, y: 0, z: 0 }, origin: { x: 3, y: 4, z: 5 } };
+  it('postmultiplies the scaled basis and preserves the origin', () => {
+    const result = rotatedLocal(source, { x: 0, y: 0, z: 1 }, Math.PI / 2);
+    expect(result.basis_x.y).toBeCloseTo(-2);
+    expect(result.basis_y.x).toBeCloseTo(1);
+    expect(result.origin).toEqual(source.origin);
+  });
+  it('keeps the transform when the axis is zero', () => {
+    expect(rotatedLocal(source, { x: 0, y: 0, z: 0 }, Math.PI)).toEqual(source);
+  });
+});

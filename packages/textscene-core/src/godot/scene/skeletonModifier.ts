@@ -1,5 +1,6 @@
 /** Godot 4.6.3's SkeletonModifier3D facts a scene's properties carry, and the XR modifiers' own. */
 
+import { Vector3Axis } from '../math/vector3Axis.js';
 import { enumNamesByValue, pascalCaseLabel, relabelEnumNames } from '../classdb/enumNames.js';
 
 /** The hint's `+X` and `-X` spelling of a `PLUS_X` or `MINUS_X` member. */
@@ -16,6 +17,13 @@ export const BoneAxis = {
   PLUS_Z: 4,
   MINUS_Z: 5,
 } as const;
+
+// skeleton_modifier_3d.cpp:244-260
+/** @canonical The unsigned Vector3 axis of a signed bone axis */
+export function axisFromBoneAxis(boneAxis: number): number {
+  if (boneAxis < BoneAxis.PLUS_X || boneAxis > BoneAxis.MINUS_Z) return Vector3Axis.X;
+  return Math.floor(boneAxis / 2);
+}
 
 /** Each bone axis by the integer a `.tscn` stores, as `get_hint_bone_axis()` prints it (`:52`). */
 export const BONE_AXIS_NAMES = relabelEnumNames(enumNamesByValue(BoneAxis), signedAxisLabel);
@@ -99,7 +107,7 @@ const CenterFrom = {
 export const CENTER_FROM_NAMES = relabelEnumNames(enumNamesByValue(CenterFrom), pascalCaseLabel);
 
 /** `BoneConstraint3D::ReferenceType` (`bone_constraint_3d.h:39-42`). */
-const ReferenceType = {
+export const ReferenceType = {
   BONE: 0,
   NODE: 1,
 } as const;
@@ -125,7 +133,7 @@ export const TRANSFORM_MODE_NAMES = relabelEnumNames(enumNamesByValue(TransformM
  * (`copy_transform_modifier_3d.h:40-42`, `retarget_modifier_3d.h:41-43`). `TRANSFORM_FLAG_ALL` is
  * the OR of the three, not a fourth bit, so it is absent.
  */
-const TransformFlag = {
+export const TransformFlag = {
   POSITION: 1,
   ROTATION: 2,
   SCALE: 4,
@@ -141,7 +149,7 @@ export const RETARGET_TRANSFORM_FLAG_NAMES = relabelEnumNames(
 );
 
 /** `CopyTransformModifier3D::AxisFlag` (`copy_transform_modifier_3d.h:47-49`), `AXIS_FLAG_ALL` left out. */
-const AxisFlag = {
+export const AxisFlag = {
   X: 1,
   Y: 2,
   Z: 4,

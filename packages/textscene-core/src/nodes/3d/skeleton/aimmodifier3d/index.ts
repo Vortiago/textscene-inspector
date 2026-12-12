@@ -1,15 +1,10 @@
-/**
- * AimModifier3D registration: the parser. It reuses the Node3D parse, and property knowledge
- * lives in linterParser.ts. Its Godot runtime effect is not implemented here yet (ADR-0045), so
- * index.r3f.ts registers Node3D as `pending`.
- */
-
 import { nodeRegistry, type NodeTypeRegistration } from '../../../../core/NodeRegistry';
-import { parseNode3D } from '../../../base/node3d/parser';
+import { parseAimModifier3D } from './parser';
 
-const aimModifier3DRegistration: NodeTypeRegistration = {
+const registration: NodeTypeRegistration = {
   typeName: 'AimModifier3D',
-  parser: parseNode3D,
+  readsRepeatedWrites: true,
+  parser: parseAimModifier3D,
 };
 
-nodeRegistry.register(aimModifier3DRegistration);
+nodeRegistry.register(registration);
