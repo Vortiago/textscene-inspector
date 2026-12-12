@@ -29,7 +29,7 @@ export function itemListDrawnLabel(
   wrapped: boolean,
   rtl: boolean
 ): DrawnLine[] {
-  return drawnLinesInBox(layout.lines, boxWidthPx, itemListLabelAlignment(wrapped, rtl), rtl);
+  return drawnLinesInBox(layout.lines, boxWidthPx, itemListLabelAlignment(wrapped, rtl));
 }
 
 interface ItemListLabelDrawInput {

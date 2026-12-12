@@ -26,8 +26,12 @@ import { OPEN_SANS_FONT_METRICS } from './text/openSansFontMetrics';
 import { AutowrapMode, OverrunBehavior } from '../../../godot/text/textServerEnums';
 import type { EnumValue } from '../../../godot/classdb/enumNames.js';
 
-const { HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT } =
-  HorizontalAlignment;
+const {
+  HORIZONTAL_ALIGNMENT_CENTER,
+  HORIZONTAL_ALIGNMENT_FILL,
+  HORIZONTAL_ALIGNMENT_LEFT,
+  HORIZONTAL_ALIGNMENT_RIGHT,
+} = HorizontalAlignment;
 const { VERTICAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_TOP, VERTICAL_ALIGNMENT_BOTTOM } = VerticalAlignment;
 
 const ZERO_SIDES = { left: 0, top: 0, right: 0, bottom: 0 };
@@ -192,6 +196,15 @@ describe('layoutButtonContent: text only, no icon', () => {
   it('RIGHT alignment: text hugs the right edge of the drawable box', () => {
     const { text } = layoutButtonContent({ ...BASE_INPUT, textAlignment: HORIZONTAL_ALIGNMENT_RIGHT });
     // 112-50=62; +4 = 66.
+    expect(text!.offset.x).toBe(66);
+  });
+
+  it('FILL places right-to-left text at the right edge of a left-to-right button', () => {
+    const { text } = layoutButtonContent({
+      ...BASE_INPUT,
+      textAlignment: HORIZONTAL_ALIGNMENT_FILL,
+      isTextRtl: true,
+    });
     expect(text!.offset.x).toBe(66);
   });
 
@@ -625,6 +638,12 @@ describe('buttonDrawnLabel: each line cut to the paragraph box as TextParagraph:
     const [drawn] = buttonDrawnLabel([WIDE], 35, HORIZONTAL_ALIGNMENT_RIGHT);
     expect(drawn!.line.text).toBe('hij');
     expect(drawn!.offsetXPx).toBe(-65);
+  });
+
+  it('FILL places an inferred right-to-left line at the right edge', () => {
+    const line = { ...lineOf('שלום'), isRtl: true };
+    const [drawn] = buttonDrawnLabel([line], 100, HORIZONTAL_ALIGNMENT_FILL);
+    expect(drawn!.offsetXPx).toBe(60);
   });
 
   it('returns a line that fits whole, centred by a floored half of the slack', () => {

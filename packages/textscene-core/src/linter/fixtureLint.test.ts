@@ -167,6 +167,11 @@ const FIXTURE_ADVISORIES: Readonly<Record<string, { rules: readonly string[]; re
     reason:
       'the row named Three sets text_direction to 3, which label_3d.cpp:705 takes and the hint does not list; the fixture measures that Godot shapes it as AUTO',
   },
+  'unit-button-fill-rtl-text.tscn': {
+    rules: ['format:alignment'],
+    reason:
+      'the setter accepts FILL at 3 (button.cpp:737-741), and the inspector hint lists 0–2 (button.cpp:814)',
+  },
   'unit-instance-child.tscn': {
     rules: ['collisionobject3d-needs-collision-shape'],
     reason:

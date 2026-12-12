@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { HorizontalAlignment } from '../../../../godot/math/alignment';
-import { drawnLinesInBox, textParagraphLineShiftPx } from './lineDrawClip';
+import { drawnLinesInBox } from './lineDrawClip';
 import type { GlyphPlacement, TextLineLayout } from './textLayout';
 import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
 
@@ -28,7 +28,7 @@ const LINE: TextLineLayout = {
 describe('drawnLinesInBox cuts each line to the box', () => {
   const { HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT } = HorizontalAlignment;
   const cut = (boxWidthPx: number, alignment: number) =>
-    drawnLinesInBox([LINE], boxWidthPx, alignment, false)[0]!.line;
+    drawnLinesInBox([LINE], boxWidthPx, alignment)[0]!.line;
 
   it('stops at the first glyph whose advance ends past the box', () => {
     expect(cut(35, HORIZONTAL_ALIGNMENT_LEFT).text).toBe('abc');
@@ -61,7 +61,7 @@ describe('drawnLinesInBox cuts each line to the box', () => {
   });
 
   it('reports the shift each line was given', () => {
-    expect(drawnLinesInBox([LINE], 35, HORIZONTAL_ALIGNMENT_RIGHT, false)[0]!.shiftPx).toBe(-65);
+    expect(drawnLinesInBox([LINE], 35, HORIZONTAL_ALIGNMENT_RIGHT)[0]!.shiftPx).toBe(-65);
   });
 });
 
@@ -84,7 +84,7 @@ describe('drawnLinesInBox leaves a trim ellipsis uncut (text_server.cpp:1811-182
   };
 
   it('draws the ellipsis past a box narrower than it', () => {
-    const [drawn] = drawnLinesInBox([trimmed], 25, HorizontalAlignment.HORIZONTAL_ALIGNMENT_LEFT, false);
+    const [drawn] = drawnLinesInBox([trimmed], 25, HorizontalAlignment.HORIZONTAL_ALIGNMENT_LEFT);
     expect(drawn!.line.text).toBe('ab…');
   });
 
@@ -97,29 +97,12 @@ describe('drawnLinesInBox leaves a trim ellipsis uncut (text_server.cpp:1811-182
       ascentPx: 15,
       descentPx: 5,
     };
-    const [drawn] = drawnLinesInBox([lone], 2, HorizontalAlignment.HORIZONTAL_ALIGNMENT_LEFT, false);
+    const [drawn] = drawnLinesInBox([lone], 2, HorizontalAlignment.HORIZONTAL_ALIGNMENT_LEFT);
     expect(drawn!.line.text).toBe('…');
   });
 
   it('drops the ellipsis with the glyphs after the first one that overflows the box', () => {
-    const [drawn] = drawnLinesInBox([trimmed], 15, HorizontalAlignment.HORIZONTAL_ALIGNMENT_LEFT, false);
+    const [drawn] = drawnLinesInBox([trimmed], 15, HorizontalAlignment.HORIZONTAL_ALIGNMENT_LEFT);
     expect(drawn!.line.text).toBe('a');
-  });
-});
-
-describe('textParagraphLineShiftPx', () => {
-  const { HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_FILL } = HorizontalAlignment;
-
-  it('moves a RIGHT line to the trailing edge under LTR', () => {
-    expect(textParagraphLineShiftPx(30, 100, HORIZONTAL_ALIGNMENT_RIGHT, false)).toBe(70);
-  });
-
-  it('moves a FILL line to the trailing edge only under RTL', () => {
-    expect(textParagraphLineShiftPx(30, 100, HORIZONTAL_ALIGNMENT_FILL, false)).toBe(0);
-    expect(textParagraphLineShiftPx(30, 100, HORIZONTAL_ALIGNMENT_FILL, true)).toBe(70);
-  });
-
-  it('shifts nothing in a box with no width', () => {
-    expect(textParagraphLineShiftPx(30, 0, HORIZONTAL_ALIGNMENT_RIGHT, false)).toBe(0);
   });
 });
