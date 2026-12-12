@@ -857,6 +857,7 @@ export function bootstrapScript({
   hostCalls = [],
   gpuTimeFrames = 0,
   gpuTimeOut = '',
+  resizeTo = [],
 }) {
   if (simSeconds !== 0) {
     throw new Error(
@@ -899,6 +900,7 @@ const PARTICLES_PROCESS := ${particles === PARTICLES_SETTLE ? 0 : particles}
 const PARTICLES_SETTLE := ${particles === PARTICLES_SETTLE ? 'true' : 'false'}
 const CANVAS_2D_SIZE := Vector2i(${canvas2DSize.width}, ${canvas2DSize.height})
 const LAYOUT_2D_SIZE := Vector2i(${layout2DSize.width}, ${layout2DSize.height})
+const RESIZES: Array[Vector2i] = [${resizeTo.map(({ width, height }) => `Vector2i(${width}, ${height})`).join(', ')}]
 const FOG_JITTER_CYCLE_FRAMES := ${FOG_JITTER_CYCLE_FRAMES}
 const FOG_FRAME_NUMBER_LEAD := 2
 const FOG_HISTORY_MAX_CYCLES := ${FOG_HISTORY_MAX_CYCLES}
@@ -1006,6 +1008,9 @@ func _render_3d(target: Node) -> void:
 	if not _build_csg(target):
 		return
 	_place_camera(target)
+	for size in RESIZES:
+		await _converge(get_viewport())
+		get_window().size = size
 	await _converge(get_viewport())
 	_save_capture(get_viewport())
 ${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(get_viewport())\n' : ''}	_write_bounds(target)
@@ -1812,6 +1817,7 @@ export async function renderReference({
   out,
   width: askedWidth = null,
   height: askedHeight = null,
+  priorSizes = [],
   previews = true,
   camera = null,
   lookAt = null,
@@ -1838,6 +1844,14 @@ export async function renderReference({
     throw new Error(`renderingDriver must be one of ${DRIVER_NAMES.join('|')}, got "${renderingDriver}"`);
   }
   const { width, height } = frameSizeOf({ width: askedWidth, height: askedHeight });
+  if (priorSizes.length) {
+    if (mode !== '3d') throw new Error('a live resize needs a 3D view');
+    for (const size of [...priorSizes, { width, height }]) {
+      if (![size.width, size.height].every((n) => Number.isSafeInteger(n) && n > 0)) {
+        throw new Error('a live resize needs positive integer dimensions');
+      }
+    }
+  }
   if (mode === IN_GAME_MODE) {
     const options = {
       width: askedWidth,
@@ -1862,6 +1876,7 @@ export async function renderReference({
       root,
       scenePath,
       out,
+      priorSizes,
       width,
       height,
       askedSize: { width: askedWidth, height: askedHeight },
@@ -1893,6 +1908,7 @@ async function renderInto(
     root,
     scenePath,
     out,
+    priorSizes,
     width,
     height,
     askedSize,
@@ -1940,6 +1956,11 @@ async function renderInto(
       join(work, 'project.godot'),
       projectConfig(sourceIni, {
         ...projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }),
+        ...(priorSizes.length && {
+          ...frameSizeOf(priorSizes[0]),
+          pinWindowToViewport: true,
+          unstretched: true,
+        }),
         // Only a game runs an autoload (main.cpp:4397), with no `@tool` exception. The game view runs none.
         runScripts: !previews && !inGame,
       })
@@ -1950,6 +1971,7 @@ async function renderInto(
       join(work, '__ref_bootstrap.gd'),
       bootstrapScript({
         scenePath: resPath,
+        resizeTo: priorSizes.length ? [...priorSizes.slice(1), { width, height }] : [],
         previews,
         camera,
         lookAt,

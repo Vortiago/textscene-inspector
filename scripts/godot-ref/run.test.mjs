@@ -196,6 +196,25 @@ describe('bootstrapScript — the random generator is seeded', () => {
   });
 });
 
+describe('renderReference live resize', () => {
+  const scene = join(REPO_ROOT, 'scenes/fixtures/unit-plane-mesh.tscn');
+  const out = '/tmp/never.png';
+  const priorSizes = [{ width: 800, height: 600 }];
+
+  it('rejects the resize for a 2D canvas', async () => {
+    await expect(renderReference({ scene, out, mode: '2d', priorSizes })).rejects.toThrow(/3D view/);
+  });
+
+  it('checks the opening, intermediate and final sizes', async () => {
+    const render = (options) => renderReference({ scene, out, mode: '3d', priorSizes, ...options });
+    await expect(render({ width: 0 })).rejects.toThrow(/positive integer/);
+    await expect(render({ priorSizes: [{ height: 1 }] })).rejects.toThrow(/positive integer/);
+    await expect(render({ priorSizes: [...priorSizes, { width: 1, height: '5' }] })).rejects.toThrow(
+      /positive integer/
+    );
+  });
+});
+
 describe('bootstrapScript — the 2D capture embeds a Window', () => {
   /**
    * A Window embeds in the nearest viewport that embeds subwindows (`window.cpp:1400-1420`). A

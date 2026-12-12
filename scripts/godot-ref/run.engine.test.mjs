@@ -86,6 +86,29 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     expect(Math.max(...sky)).toBeGreaterThan(120);
   });
 
+  it('draws the final size after a 3D window has rendered at two previous sizes', async () => {
+    const out = join(await scratchDir(), 'resized.png');
+    await renderReference({
+      scene,
+      out,
+      mode: '3d',
+      width: 400,
+      height: 300,
+      priorSizes: [
+        { width: 550, height: 390 },
+        { width: 240, height: 320 },
+      ],
+      camera: [0, 1.5, 4],
+      lookAt: [0, 0.8, 0],
+    });
+    const frame = await readFile(out);
+    const { width, height } = PNG.sync.read(frame);
+    expect([width, height]).toEqual([400, 300]);
+    const [sky, ground] = probePixels(frame, [SKY, GROUND]);
+    expect(sky.rgb[2]).toBeGreaterThan(sky.rgb[0]);
+    expect(ground.rgb).not.toEqual(sky.rgb);
+  });
+
   /**
    * A paused 3D emitter spends a request only in `_update_internal`, which the enter-tree
    * notification calls once, so the request has to reach the node before it enters the tree

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { renderInGodotRows } from '../../pipeline/godotRows';
 import { omniShadowCoverage, spotShadowCoverage } from './shadowCoverage';
 
 const NEAR = 0.05;
@@ -10,6 +11,23 @@ function squareCamera(): THREE.PerspectiveCamera {
   camera.updateMatrixWorld();
   return camera;
 }
+
+describe('shadow coverage during a render', () => {
+  it.each([
+    new THREE.PerspectiveCamera(90, 0.75, NEAR, 100),
+    squareCamera(),
+    new THREE.PerspectiveCamera(90, 1.75, NEAR, 100),
+    new THREE.OrthographicCamera(-3, 3, 4, -4, NEAR, 100),
+  ])('keeps both near-plane extents positive when clip y turns (camera %#)', (camera) => {
+    const position = new THREE.Vector3(0, 0, -10);
+    const direction = new THREE.Vector3(0, 0, -1);
+    const omni = () => omniShadowCoverage(position, 2, camera);
+    const spot = () => spotShadowCoverage(position, direction, 2, Math.PI / 5, camera);
+    const upright = [omni(), spot()];
+    const render = () => expect([omni(), spot()]).toEqual(upright);
+    renderInGodotRows({ render } as unknown as THREE.WebGLRenderer, new THREE.Scene(), camera);
+  });
+});
 
 describe('omniShadowCoverage', () => {
   it('is the projected range diameter over the summed near-plane half extents', () => {

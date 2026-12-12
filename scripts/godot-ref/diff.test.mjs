@@ -11,12 +11,13 @@ import {
   diffAll,
   diffOne,
   isStale,
+  keepMismatch,
   parseArgs,
   residueTable,
   resolveFixture,
 } from './diff.mjs';
 import { join, resolve } from 'node:path';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 
@@ -32,6 +33,22 @@ function solidPng(width, height, [r, g, b] = [0, 0, 0]) {
   }
   return PNG.sync.write(png);
 }
+
+it('keeps both live check inputs and the highlighted difference beside the scene comparisons', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'stale-'));
+  try {
+    const fresh = solidPng(2, 3);
+    const live = solidPng(2, 3, [0, 1, 0]);
+    const { diff } = comparePngs(fresh, live);
+    await keepMismatch('view', { check: 'resize to 2x3', fresh, live, diff }, dir);
+    const read = (side) => readFile(join(dir, `view@resize-to-2x3.${side}.png`));
+    expect(await read('fresh')).toEqual(fresh);
+    expect(await read('live')).toEqual(live);
+    expect(await read('diff')).toEqual(PNG.sync.write(diff));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 describe('parseArgs', () => {
   it('reads --views, off by default', () => {

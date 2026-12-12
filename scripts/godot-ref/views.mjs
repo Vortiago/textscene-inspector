@@ -2,7 +2,7 @@ import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 import { checkNavigation, checkResize, sizeText } from '../visual/freshFrame/freshFrame.mjs';
 import { freshViews, openLiveView } from '../visual/freshFrame/liveView.mjs';
 import { captureOursIn, withParitySession } from './capture-ours.mjs';
-import { diffOne } from './diff.mjs';
+import { diffOne, keepMismatch } from './diff.mjs';
 
 /** Each a different aspect from the default canvas. */
 export const VIEW_SIZES = [
@@ -43,7 +43,7 @@ export function diffViews(target, args, { session = withParitySession, ...deps }
   return session((browser, baseUrl) =>
     diffViewsIn(target, args, {
       capture: (capture) => captureOursIn(browser, baseUrl, capture),
-      checkLive: (scene) => checkFreshFrames(browser, baseUrl, scene),
+      checkLive: (scene, onMismatch) => checkFreshFrames(browser, baseUrl, scene, onMismatch),
       ...deps,
     })
   );
@@ -60,14 +60,33 @@ async function diffViewsIn(target, args, { checkLive, ...deps }) {
   if (first.mode === '3d') {
     for (const view of others) rows.push(await diffView(target, args, view, deps));
   }
+  const resizes = [];
+  const record = async (pair) => {
+    await keepMismatch(target.label, pair, deps.outDir);
+    if (pair.sizes && first.mode === '3d') resizes.push(pair);
+  };
   try {
-    const checks = await checkLive({
-      fixture: target.fixtureName,
-      hostCalls: args.hostCalls,
-      mode: first.mode,
-      showCollisions: Boolean(args.collisions),
-      storedDepthRead: args.storedDepthRead,
-    });
+    const checks = await checkLive(
+      {
+        fixture: target.fixtureName,
+        hostCalls: args.hostCalls,
+        mode: first.mode,
+        showCollisions: Boolean(args.collisions),
+        storedDepthRead: args.storedDepthRead,
+      },
+      args.keep ? record : undefined
+    );
+    for (const { sizes, live } of resizes) {
+      const size = sizes.at(-1);
+      const view = { name: `live-${sizeText(size)}`, canvas: size, camera: null };
+      // A shadow atlas may keep a different allocation after resizing. Check the same history in Godot.
+      rows.push(
+        await diffView(target, { ...args, mode: '3d', priorSizes: sizes.slice(0, -1) }, view, {
+          ...deps,
+          capture: async () => live,
+        })
+      );
+    }
     return [
       ...rows,
       ...checks.map(({ check, ...freshFrame }) => ({ label: `${target.label} ${check}`, freshFrame })),
@@ -87,13 +106,13 @@ async function diffView(target, args, { name, canvas, camera }, deps) {
   }
 }
 
-async function checkFreshFrames(browser, baseUrl, scene) {
+async function checkFreshFrames(browser, baseUrl, scene, onMismatch) {
   const view = await openLiveView(browser, baseUrl, scene, CANVAS_CAPTURE);
   try {
     const fresh = freshViews(browser, baseUrl, scene, CANVAS_CAPTURE);
     // Resize first: a 2D Fit leaves the view off the one a fresh view opens at.
-    const resizes = await checkResize(view, VIEW_SIZES[0], fresh);
-    return [await checkNavigation(view, fresh), ...resizes];
+    const resizes = await checkResize(view, VIEW_SIZES[0], fresh, onMismatch);
+    return [await checkNavigation(view, fresh, onMismatch), ...resizes];
   } finally {
     await view.close();
   }

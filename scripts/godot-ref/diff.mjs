@@ -43,7 +43,7 @@ function usage() {
       '  --max-mean <n>   exit 1 if any scene exceeds this mean per-channel error, in /255\n' +
       '                   (default: report only)\n' +
       '  --frame          fit-the-bounds camera on BOTH sides instead of the editor orbit\n' +
-      '  --keep           keep the per-side PNGs, not just the diff\n' +
+      '  --keep           keep both PNGs, including fresh and live frames for failed --views checks\n' +
       '  --collisions     show collision shapes on both sides (Visible Collision Shapes), not in-game\n' +
       '  --particles <s>  Godot advances each emitter this many seconds before the capture (default 0).\n' +
       "                   settle: each emitter at the previewer's settled pose\n" +
@@ -53,7 +53,8 @@ function usage() {
       '  --table <file>   also write the results as a Markdown table, one row per view or check\n' +
       '  --views          a 3D scene at several sizes and camera angles. Then the frame after an\n' +
       '                   orbit (3D) or a pan, zoom and Fit (2D), and after a live resize, against\n' +
-      '                   a fresh frame (any pixel fails)'
+      '                   a fresh frame (any pixel fails). --keep also replays any mismatched 3D\n' +
+      '                   resize in Godot and compares the two live frames.'
   );
 }
 
@@ -170,6 +171,13 @@ export function comparePngs(godotBuffer, oursBuffer) {
   return result;
 }
 
+export async function keepMismatch(label, { check, fresh, live, diff }, outDir = OUT_DIR) {
+  const path = join(outDir, `${label}@${check.replaceAll(' ', '-')}`);
+  await writeFile(`${path}.fresh.png`, fresh);
+  await writeFile(`${path}.live.png`, live);
+  if (diff) await writeFile(`${path}.diff.png`, PNG.sync.write(diff));
+}
+
 /**
  * One scene through both renderers. `run.mjs` picks 2D or 3D from the scene root
  * and our side captures the mode it reports. The renderer and the capture are
@@ -186,6 +194,7 @@ export async function diffOne(
     hostCalls = [],
     storedDepthRead = null,
     canvas = CANVAS_CAPTURE,
+    priorSizes,
     camera = null,
   },
   { render = renderReference, capture = captureOurs, outDir = OUT_DIR } = {}
@@ -197,6 +206,7 @@ export async function diffOne(
       out: join(outDir, `${label}.godot.png`),
       // The game fills the window its project sets, so it takes no canvas size.
       ...(renderMode === IN_GAME_MODE ? {} : canvas),
+      ...(priorSizes && { priorSizes }),
       camera,
       frame,
       mode: renderMode,

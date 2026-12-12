@@ -119,5 +119,6 @@ function intersectSegment(
 function viewportHalfExtentSum(camera: ViewingCamera): number {
   const m = camera.projectionMatrix.elements;
   const w = -camera.near * m[11]! + m[15]!;
-  return w / m[0]! + w / m[5]!;
+  // renderInGodotRows turns clip y during the fit. Godot measures the upright projection.
+  return w / m[0]! + w / Math.abs(m[5]!);
 }
