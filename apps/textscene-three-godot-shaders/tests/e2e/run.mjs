@@ -20,6 +20,7 @@ import { FAULT_SCENES, MESH_SCENES } from './meshScenes.mjs';
 import { parseSkyOutput, SKY_MAIN_SCRIPT, skyProjectFiles } from './godotSkyScenes.mjs';
 import { SKY_SCENES } from './skyScenes.mjs';
 import { PARTICLE_SCENES } from './particleScenes.mjs';
+import { README_MESH_SCENES, README_SKY_SCENES } from './readmeScenes.mjs';
 import { RELEASE_SCENES } from './releaseScenes.mjs';
 import { VOLUMETRIC_FOG_SCENES } from './volumetricFogScenes.mjs';
 import { PARTICLES_MAIN_SCRIPT, parseParticleOutput, particleProjectFiles } from './godotParticleScenes.mjs';
@@ -56,6 +57,8 @@ async function godotImages() {
       ...godotRunsOf(RELEASE_SCENES, MESH_MAIN_SCRIPT, meshProjectFiles, parseMeshOutput),
       ...godotRunsOf(VOLUMETRIC_FOG_SCENES, MESH_MAIN_SCRIPT, meshProjectFiles, parseMeshOutput),
       ...godotRunsOf(SKY_SCENES, SKY_MAIN_SCRIPT, skyProjectFiles, parseSkyOutput),
+      ...godotRunsOf(README_MESH_SCENES, MESH_MAIN_SCRIPT, meshProjectFiles, parseMeshOutput),
+      ...godotRunsOf(README_SKY_SCENES, SKY_MAIN_SCRIPT, skyProjectFiles, parseSkyOutput),
       ...godotRunsOf(CANVAS_SCENES, CANVAS_MAIN_SCRIPT, canvasProjectFiles, parseCanvasOutput),
       ...godotRunsOf(PARTICLE_SCENES, PARTICLES_MAIN_SCRIPT, particleProjectFiles, parseParticleOutput),
     ],
