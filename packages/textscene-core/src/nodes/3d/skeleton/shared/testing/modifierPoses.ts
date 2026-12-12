@@ -1,7 +1,15 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { expect } from 'vitest';
-import { fixturesDir } from '../../../../../parser/testing/parserKit';
+import { ribbonSource } from './ribbonSource';
+import { TscnParser } from '../../../../../parser/TscnParser';
+import { liveTreeOf } from '../../../../../r3f/liveSceneTree';
+import { contextOver } from '../../../../../r3f/liveSceneTree.testkit';
+import { modifiersOf } from '../../../skeleton3d/sceneModifiers';
+import { BonePoses, poseUnder } from '../../../skeleton3d/skeletonPose';
+import type { Skeleton3DProperties } from '../../../skeleton3d/types';
+import '../../aimmodifier3d/index.r3f';
+import '../../converttransformmodifier3d/index.r3f';
+import '../../copytransformmodifier3d/index.r3f';
+import '../../twoboneik3d/index.r3f';
 
 type Rotation = [number, number, number, number];
 type Pose = Record<string, Rotation>;
@@ -11,19 +19,25 @@ const copy = 'unit-copy-transform-modifier-3d-ribbon.tscn';
 const convert = 'unit-convert-transform-modifier-3d-ribbon.tscn';
 const ik = 'unit-two-bone-ik-3d-ribbon.tscn';
 
-function ribbon(scene: string, variant: string, expected: Pose, changes: Record<string, string> = {}) {
-  let source = readFileSync(join(fixturesDir(), scene), 'utf8');
-  for (const [key, replacement] of Object.entries(changes)) {
-    const line = source.split('\n').find((line) => line.startsWith(key + ' = '));
-    if (!line) throw new Error(`${scene} lacks ${key}`);
-    source = source.replace(line, replacement);
-  }
+function ribbon(scene: string, variant: string, edits: Pose, changes: Record<string, string> = {}) {
+  const source = ribbonSource(scene, changes);
+  const expected = {
+    b0: identity,
+    b1: identity,
+    b2: turned,
+    b3: identity,
+    b4: identity,
+    b5: identity,
+    ...edits,
+  };
   return { scene, variant, source, expected };
 }
 
+const turned: Rotation = [0, 0, 0.5, 0.866025];
 const identity: Rotation = [0, 0, 0, 1];
 const solved: Pose = { b1: [0, 0, 0.603014, 0.797731], b3: [0, 0, -0.957362, 0.288892] };
 
+/** @canonical Ribbon variants and local rotations measured at modification_processed in Godot */
 export const modifierPoses = [
   ribbon(aim, 'aim', { b3: [0, 0, -0.90181, 0.432133] }),
   ribbon(copy, 'copy', { b4: [0, 0, 0.5, 0.866025] }),
@@ -75,7 +89,25 @@ settings/0/end_bone/length = "0.4"`,
   ),
 ];
 
+/** @canonical Local rotations after parsing and applying a ribbon scene's registered modifiers */
+export function previewRotations(source: string): Pose {
+  const scene = new TscnParser().parse(source);
+  const tree = liveTreeOf(scene.nodes, contextOver(scene, {}));
+  const rig = tree.at('Root/Skeleton3D')!;
+  const { bones, showRestOnly } = rig.step.node.properties as Skeleton3DProperties;
+  const { edits } = modifiersOf(rig, tree, new Map());
+  const pose = poseUnder(new BonePoses(bones, showRestOnly), edits);
+  return Object.fromEntries(
+    bones.map(({ name }, index) => {
+      const { x, y, z, w } = pose.poseRotation(index);
+      return [name, [x, y, z, w] as Rotation];
+    })
+  );
+}
+
+/** @canonical Compare every ribbon bone's local rotation up to quaternion sign */
 export function checkRotations({ scene, variant, expected }: (typeof modifierPoses)[number], actual: Pose) {
+  expect(Object.keys(actual).sort(), `${scene} (${variant}) bones`).toEqual(Object.keys(expected).sort());
   for (const [bone, rotation] of Object.entries(expected)) {
     const label = `${scene} (${variant}) ${bone}`;
     const measured = actual[bone]!;
