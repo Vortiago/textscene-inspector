@@ -145,4 +145,75 @@ describe('lowerSideEffects', () => {
       text('int f(int a) {', ['a++;', 'return a;'], '}')
     );
   });
+  it('copies the array a select over arrays gives, in an if', () => {
+    expect(lowered('float f(bool c, float a[2], float b[2]) { return (c ? a : b)[1]; }')).toBe(
+      text(
+        'float f(bool c, float a[2], float b[2]) {',
+        [
+          'float lowered_value_1[2];',
+          'if (c) lowered_value_1 = a;',
+          'else lowered_value_1 = b;',
+          'return lowered_value_1[1];',
+        ],
+        '}'
+      )
+    );
+  });
+
+  it('runs a write before a later select over arrays that reads the written array', () => {
+    expect(lowered('float f(bool c, float a[2], float b[2]) { return (a[0] = 7.0) + (c ? a : b)[0]; }')).toBe(
+      text(
+        'float f(bool c, float a[2], float b[2]) {',
+        [
+          'float lowered_value_1 = (a[0] = 7.0);',
+          'float lowered_value_2[2];',
+          'if (c) lowered_value_2 = a;',
+          'else lowered_value_2 = b;',
+          'return (lowered_value_1 + lowered_value_2[0]);',
+        ],
+        '}'
+      )
+    );
+  });
+
+  it('selects between arrays on the second side of && only when the first is true', () => {
+    expect(lowered('bool f(bool c, float a[2], float b[2]) { return c && (c ? a : b)[1] > 0.5; }')).toBe(
+      text(
+        'bool f(bool c, float a[2], float b[2]) {',
+        [
+          'bool lowered_value_1 = c;',
+          'if (lowered_value_1) {',
+          [
+            'float lowered_value_2[2];',
+            'if (c) lowered_value_2 = a;',
+            'else lowered_value_2 = b;',
+            '(lowered_value_1 = (lowered_value_2[1] > 5.0e-1));',
+          ],
+          '}',
+          'return lowered_value_1;',
+        ],
+        '}'
+      )
+    );
+  });
+
+  it('selects between arrays in the index of an assigned place, before the value', () => {
+    expect(
+      lowered('float f(bool c, int ia[2], int ib[2]) { float v[2]; v[(c ? ia : ib)[0]] = 3.0; return v[0]; }')
+    ).toBe(
+      text(
+        'float f(bool c, int ia[2], int ib[2]) {',
+        [
+          'float v[2];',
+          'int lowered_value_1[2];',
+          'if (c) lowered_value_1 = ia;',
+          'else lowered_value_1 = ib;',
+          'int lowered_value_2 = lowered_value_1[0];',
+          '(v[lowered_value_2] = 3.0);',
+          'return v[0];',
+        ],
+        '}'
+      )
+    );
+  });
 });

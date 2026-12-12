@@ -338,6 +338,19 @@ describe('a whole array as an operand, which Godot 4.6.3 compiles', () => {
   ])('indexes %s', (_, source) => {
     expect(() => glslOf(source, [uniform(0.25)])).not.toThrow();
   });
+
+  it.each([
+    [
+      'the second side of &&',
+      'float probe(float x) { float a[2] = {x, 1.0}; float b[2] = {2.0, x}; return x > 0.1 && (x > 0.5 ? a : b)[1] > 0.5 ? 1.0 : 0.0; }',
+    ],
+    [
+      'the index of an assigned place',
+      'float probe(float x) { int ia[2] = {0, 1}; int ib[2] = {1, 0}; float v[2] = {x, x}; v[(x > 0.5 ? ia : ib)[0]] = 3.0; return v[0]; }',
+    ],
+  ])('selects between arrays in %s', (_, source) => {
+    expect(() => glslOf(source, [uniform(0.25)])).not.toThrow();
+  });
 });
 
 describe("a spatial shader's back buffer read through the generic transpile", () => {

@@ -43,6 +43,24 @@ describe('treeFault', () => {
     expect(treeFault(treeOf(source))).toBeUndefined();
   });
 
+  it('finds no fault in a select between two arrays of its size', () => {
+    const source = 'float f(bool c, float a[2], float b[2]) { return (c ? a : b)[1]; }';
+    expect(treeFault(treeOf(source))).toBeUndefined();
+  });
+
+  it('finds an array as the condition of a select', () => {
+    const tree = withReturn(
+      treeOf('float f(bool c, float a[2], float b[2]) { return (c ? a : b)[1]; }'),
+      (value) => {
+        const element = value as Extract<Expression, { kind: 'array element' }>;
+        const select = element.array as OperatorNode;
+        const [, then, otherwise] = select.operands;
+        return { ...element, array: { ...select, operands: [then!, then!, otherwise!] } };
+      }
+    );
+    expect(treeFault(tree)).toMatch(/an operator over the array variable/);
+  });
+
   it('finds an operator whose row does not fit its operand types', () => {
     const tree = withReturn(treeOf('vec2 f(vec2 a, vec2 b) { return a + b; }'), (value) => ({
       ...(value as OperatorNode),

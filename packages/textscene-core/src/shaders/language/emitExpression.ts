@@ -110,7 +110,7 @@ export class ExpressionEmitter {
     return owner.element(lane === undefined ? this.node(index) : (lane as number) | 0);
   }
 
-  /** A called array is copied out first: three types no member of a results struct it has not built. */
+  /** A call's array result is copied first: THREE cannot index a result struct before it is built. */
   private indexedArray(arrayExpression: Expression): Value {
     const owner = this.value(arrayExpression);
     if (!isCall(arrayExpression)) return owner;

@@ -232,12 +232,20 @@ class FunctionCheck {
       case 'operator':
         if (expression.op === 'OP_STRUCT') return this.structConstruct(expression);
         return (
-          firstFault(expression.operands, (operand) => this.operand(operand)) ?? operatorFault(expression)
+          firstFault(expression.operands, (operand, at) => this.operatorOperand(expression, operand, at)) ??
+          operatorFault(expression)
         );
     }
   }
 
-  /** An operator's operand: one value, never a whole array. */
+  /** An operator's operand: one value, or a whole array of the select's size as a side of `?:`. */
+  private operatorOperand(operator: OperatorNode, operand: Expression, at: number): string | undefined {
+    const isSelectedArray = operator.op === 'OP_SELECT_IF' && at > 0 && arraySizeOf(operator) > 0;
+    if (isSelectedArray && arraySizeOf(operand) === arraySizeOf(operator)) return this.expression(operand);
+    return this.operand(operand);
+  }
+
+  /** One value, never a whole array. */
   private operand(operand: Expression): string | undefined {
     if (arraySizeOf(operand) > 0) return `an operator over the array ${operand.kind}`;
     return this.expression(operand);
