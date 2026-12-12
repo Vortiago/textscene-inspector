@@ -6,6 +6,7 @@ import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRig
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { bindClip } from '../../animation/trackTargets';
 import { snapshotPose, restoreSnapshot, subtreeObjects } from '../../animation/poseSnapshot';
+import type { Transform3D } from '../../../godot/math/transform3d';
 import { BonePoses } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
 import { mixerOutputs, releaseStoppedMixerOutputs } from '../../animation/mixerOutputs';
@@ -40,6 +41,18 @@ async function rig() {
   const root = cloneWithMaterials(source);
   const sword = root.getObjectByName('Sword')!;
   return { source, root, sword, x: () => sword.getWorldPosition(new THREE.Vector3()).x };
+}
+
+function play(root: THREE.Object3D, clip: THREE.AnimationClip, time = 0.5) {
+  const snapshot = snapshotPose(subtreeObjects(root));
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
+  mixerOutputs(actions).declared!(() => mixer.update(time));
+  return () => {
+    mixer.stopAllAction();
+    releaseStoppedMixerOutputs(actions);
+    restoreSnapshot(snapshot);
+  };
 }
 
 describe('an animated GLB joint with its own mesh', () => {
@@ -151,16 +164,11 @@ describe('an animated GLB joint with its own mesh', () => {
   it('restores the current joint override when the GLB mixer stops after a live edit', async () => {
     const { root, x } = await rig();
     applyGlbNodeOverrides(root, []);
-    const snapshot = snapshotPose(subtreeObjects(root));
-    const mixer = new THREE.AnimationMixer(root);
     const clip = bindGlbClips(flattenGlbObjects(root), root.animations)[0]!;
-    const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
-    mixerOutputs(actions).declared!(() => mixer.update(0.25));
+    const stop = play(root, clip, 0.25);
     applyGlbNodeOverrides(root, [move]);
     expect(x()).toBe(5.5);
-    mixer.stopAllAction();
-    releaseStoppedMixerOutputs(actions);
-    restoreSnapshot(snapshot);
+    stop();
     expect(x()).toBe(6);
   });
 });
@@ -224,5 +232,123 @@ describe('binding and writing imported joints', () => {
     const entries = flattenGlbObjects(root);
     prepareGlbJoints(entries);
     expect(bindGlbClips(entries, root.animations)).toBe(root.animations);
+  });
+});
+
+describe('a mixer holding the basis through an edit', () => {
+  function swordOverride(transform: Transform3D) {
+    return { ...pose({}), name: 'Sword', instanceSubPath: 'Skeleton3D/Sword', properties: { transform } };
+  }
+  it('restores a turned mesh in the Euler order of the bound track', async () => {
+    const { root, sword } = await rig();
+    const transform = {
+      basis_x: { x: 0.8, y: 0, z: 0.6 },
+      basis_y: { x: 0.36, y: 0.8, z: -0.48 },
+      basis_z: { x: -0.48, y: 0.6, z: 0.64 },
+      origin: { x: 0, y: 0, z: 0 },
+    };
+    applyGlbNodeOverrides(root, [move, swordOverride(transform)]);
+    const original = sword.quaternion.clone();
+    sword.rotation.reorder('YXZ');
+    const tracks = ['x', 'y', 'z'].map(
+      (axis) => new THREE.NumberKeyframeTrack(path + '.rotation[' + axis + ']', [0], [0])
+    );
+    const clip = bindClip(new THREE.AnimationClip('spin', 1, tracks), new Map([[path, sword]]));
+    const stop = play(root, clip);
+    expect(sword.quaternion.w).toBeCloseTo(1);
+    stop();
+    expect(sword.quaternion.angleTo(original)).toBeCloseTo(0, 5);
+    expect(sword.rotation.order).toBe('YXZ');
+  });
+
+  it('keeps a held rotation through a shear edit and restores the shear on stop', async () => {
+    const { root, sword } = await rig();
+    applyGlbNodeOverrides(root, []);
+    const track = new THREE.QuaternionKeyframeTrack(path + '.quaternion', [0], [0, 0, 0, 1]);
+    const clip = bindClip(new THREE.AnimationClip('turn', 1, [track]), new Map([[path, sword]]));
+    const stop = play(root, clip);
+    const transform = {
+      basis_x: { x: 1, y: 1, z: 0 },
+      basis_y: { x: 0, y: 1, z: 0 },
+      basis_z: { x: 0, y: 0, z: 1 },
+      origin: { x: 0, y: 0, z: 0 },
+    };
+    applyGlbNodeOverrides(root, [move, swordOverride(transform)]);
+    sword.updateMatrix();
+    expect(sword.matrix.elements[4]).toBeCloseTo(0);
+    stop();
+    sword.updateMatrix();
+    expect(sword.matrix.elements[4]).toBeCloseTo(1);
+  });
+
+  it.each<Record<string, string>>([{ show_rest_only: 'true' }, { 'bones/2/enabled': 'false' }])(
+    'keeps the rest over a playing track with %j and reveals its latest sample on release',
+    async (flags) => {
+      const { root, x } = await rig();
+      const hold = pose(flags);
+      applyGlbNodeOverrides(root, [hold]);
+      const clip = bindGlbClips(flattenGlbObjects(root), root.animations)[0]!;
+      const mixer = new THREE.AnimationMixer(root);
+      const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
+      const sample = mixerOutputs(actions).declared!;
+      sample(() => mixer.update(0.25));
+      expect(x()).toBe(7);
+      applyGlbNodeOverrides(root, []);
+      expect(x()).toBe(5.5);
+      applyGlbNodeOverrides(root, [hold]);
+      sample(() => mixer.update(0.25));
+      expect(x()).toBe(7);
+      applyGlbNodeOverrides(root, [move]);
+      expect(x()).toBe(8);
+      mixer.stopAllAction();
+      releaseStoppedMixerOutputs(actions);
+      expect(x()).toBe(6);
+    }
+  );
+  it('blends from the pose when a clip starts while the joint shows a different rest', async () => {
+    const { root, x } = await rig();
+    applyGlbNodeOverrides(root, [
+      move,
+      pose({ show_rest_only: 'true', 'bones/2/rest': 'Transform3D(1,0,0,0,1,0,0,0,1,7,0,0)' }),
+    ]);
+    const clip = bindGlbClips(flattenGlbObjects(root), root.animations)[0]!;
+    const mixer = new THREE.AnimationMixer(root);
+    const actions = new Map([[clip.name, mixer.clipAction(clip).setEffectiveWeight(0.5).play()]]);
+    mixerOutputs(actions).declared!(() => mixer.update(0.5));
+    expect(x()).toBe(10);
+    applyGlbNodeOverrides(root, [move]);
+    expect(x()).toBe(7);
+  });
+  async function rigWithHeldHipScale() {
+    const { root, x } = await rig();
+    const track = new THREE.VectorKeyframeTrack('Hip.scale', [0], [2, 1, 1]);
+    root.animations = [new THREE.AnimationClip('stretch', 1, [track])];
+    applyGlbNodeOverrides(root, []);
+    const stop = play(root, bindGlbClips(flattenGlbObjects(root), root.animations)[0]!);
+    return { root, x, stop };
+  }
+
+  it('keeps an edited rest over a sampled scale on an ancestor bone', async () => {
+    const { root, x, stop } = await rigWithHeldHipScale();
+    expect(x()).toBe(11);
+    applyGlbNodeOverrides(root, [
+      pose({ 'bones/1/enabled': 'false', 'bones/1/rest': 'Transform3D(1,0,0,0,1,0,0,0,1,7,0,0)' }),
+    ]);
+    expect(x()).toBe(12);
+    applyGlbNodeOverrides(root, [pose({ 'bones/1/enabled': 'false' })]);
+    expect(x()).toBe(7);
+    applyGlbNodeOverrides(root, []);
+    expect(x()).toBe(11);
+    stop();
+    expect(x()).toBe(7);
+  });
+
+  it('shows a held scale until stop even when the scene collapses an axis', async () => {
+    const { root, x, stop } = await rigWithHeldHipScale();
+    expect(x()).toBe(11);
+    applyGlbNodeOverrides(root, [pose({ 'bones/1/scale': 'Vector3(0,1,1)' })]);
+    expect(x()).toBe(11);
+    stop();
+    expect(x()).toBe(3);
   });
 });

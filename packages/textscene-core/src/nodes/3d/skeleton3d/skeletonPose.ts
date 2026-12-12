@@ -336,10 +336,12 @@ export class BonePoses {
   }
 
   // skeleton_3d.cpp:551
+  usesPose(index: number): boolean {
+    return !this.showRestOnly && this.bones[index]?.enabled === true;
+  }
+
   localPose(index: number): Transform3D {
-    const bone = this.bones[index];
-    if (!bone) return identityTransform3D();
-    return bone.enabled && !this.showRestOnly ? poseOf(bone) : bone.rest;
+    return this.usesPose(index) ? this.pose(index) : this.rest(index);
   }
 
   /** `Skeleton3D::get_bone_global_pose`: the parents' poses under this one, rests where a bone is not posed. */

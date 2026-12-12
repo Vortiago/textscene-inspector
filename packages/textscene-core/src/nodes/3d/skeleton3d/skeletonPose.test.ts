@@ -639,10 +639,13 @@ describe('BonePoses.localPose', () => {
   it('returns an edited pose relative to the parent', () => {
     const poses = new BonePoses(CHAIN, false);
     poses.setPosePosition(1, { x: 1, y: 2, z: 3 });
+    expect(poses.usesPose(1)).toBe(true);
     expectOrigin(poses.localPose(1), 1, 2, 3);
   });
   it('returns the identity for a missing index', () => {
-    expectIdentity(new BonePoses(CHAIN, false).localPose(CHAIN.length));
+    const poses = new BonePoses(CHAIN, false);
+    expect(poses.usesPose(CHAIN.length)).toBe(false);
+    expectIdentity(poses.localPose(CHAIN.length));
   });
   it.each([
     [true, true],
@@ -650,6 +653,7 @@ describe('BonePoses.localPose', () => {
   ])('uses the rest with show_rest_only %s and enabled %s', (show, enabled) => {
     const poses = new BonePoses([bone('Hip', -1, [0, 2, 0], { enabled })], show);
     poses.setPosePosition(0, { x: 0, y: 3, z: 0 });
+    expect(poses.usesPose(0)).toBe(false);
     expectOrigin(poses.localPose(0), 0, 2, 0);
   });
 });

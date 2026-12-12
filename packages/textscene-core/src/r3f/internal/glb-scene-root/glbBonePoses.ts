@@ -10,6 +10,7 @@ import {
 } from '../../../resources/formats/glb/godotNodes';
 import { placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace';
 import { applyNodeTransform, applyPlacedLocal } from '../../nodeTransform';
+import { setMatrixFromTransform3D } from '../../nodeTreeTransforms';
 import { publishDeclaredPose } from '../../animation/declaredPose';
 import { bindJointTracks } from '../../animation/trackTargets';
 import { resetBoneContent, writeNodeTransform } from './glbNodeTransform';
@@ -49,7 +50,11 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
     }
     const parts = localParts(target);
     const imported = (node: THREE.Object3D) => writeNodeTransform(node, parts);
-    const reset = () => publishDeclaredPose(target, imported);
+    const autoUpdate = target.matrixAutoUpdate;
+    const reset = () => {
+      target.matrixAutoUpdate = autoUpdate;
+      publishDeclaredPose(target, imported);
+    };
     if (animated) {
       animated.set(object.name || object.uuid, target);
       reset();
@@ -148,7 +153,13 @@ function reparent(
 
 export function writeGlbBonePoses(joints: readonly Joint[], poses: BonePoses): void {
   for (const { index, target } of joints) {
-    const local = poses.localPose(index);
-    publishDeclaredPose(target, (object) => applyPlacedLocal(object, local));
+    // Keep sampling the mixer channels while the joint draws its rest matrix (skeleton_3d.cpp:551).
+    const local = poses.pose(index);
+    const rest = poses.usesPose(index) ? undefined : poses.rest(index);
+    target.matrixAutoUpdate = !rest;
+    publishDeclaredPose(target, (object) => {
+      applyPlacedLocal(object, local);
+      if (rest) setMatrixFromTransform3D(object.matrix, rest);
+    });
   }
 }
