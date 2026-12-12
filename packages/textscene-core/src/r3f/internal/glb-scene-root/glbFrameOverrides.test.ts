@@ -16,8 +16,11 @@ import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpace';
 import type { TscnNode } from '../../../parser/types';
-import { flattenGlbObjects } from './glbHierarchy';
-import { applyGlbNodeOverrides } from './glbNodeOverrides';
+import { applyRootScale } from '../../../resources/formats/glb/rootScale';
+import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
+import { worldVertex } from './glbGraph.testkit';
+import { flattenGlbObjects, glbSceneRootChildren } from './glbHierarchy';
+import { applyGlbNodeOverrides, splitAttachedChildren, resolveGlbAttachments } from './glbNodeOverrides';
 
 const SKELETON = 'Armature/Skeleton3D';
 const ATTACHMENT = 'Armature/Skeleton3D/Hip';
@@ -218,10 +221,6 @@ function worldPosition(root: THREE.Object3D, name: string) {
   return root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()).toArray();
 }
 
-function worldVertex(mesh: THREE.SkinnedMesh, index: number) {
-  return mesh.getVertexPosition(index, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
-}
-
 describe('an imported skeleton pose', () => {
   const turn = 'Quaternion(0, 0, 0.5, 0.866025)';
   const rest = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)';
@@ -322,6 +321,41 @@ describe('changing an imported pose', () => {
   const pose = (rawProperties: Record<string, string>) => frameOverride('Skeleton3D', { rawProperties });
   const mesh = frameOverride('Skeleton3D/Sword/Sword', { properties: moveBy(0, 2, 0) });
 
+  it('keeps a node on a root skeleton beside its bones in the display tree', async () => {
+    const root = await loadSkeleton(true);
+    const child = {
+      name: 'X',
+      type: 'Node3D',
+      instanceSubPath: 'Skeleton3D',
+      properties: {},
+      rawProperties: {},
+      children: [],
+    };
+    const { attached, rest } = splitAttachedChildren(root, [child]);
+    expect(glbSceneRootChildren(root, attached, rest).map(({ name }) => name)).toEqual(['Armature', 'X']);
+    const placed = resolveGlbAttachments(flattenGlbObjects(root), [child]);
+    expect(placed.attached[0]!.host).toBe(root.getObjectByName('Armature')!.parent);
+  });
+
+  it('keeps baked positions in the table and reads bone edits in scene units', async () => {
+    const source = await loadSkeleton(true);
+    applyRootScale(source, { scale: 2, bake: true });
+    const root = cloneWithMaterials(source);
+    applyGlbNodeOverrides(root, [pose({ show_rest_only: 'true' })]);
+    expect(worldPosition(root, 'Sword')).toEqual([3, 1, 0]);
+    expect(importedBoneTables(root)!.get('Skeleton3D')![2]!.position.x).toBe(3);
+    applyGlbNodeOverrides(root, [
+      pose({ 'bones/1/rest': 'Transform3D(1,0,0,0,1,0,0,0,1,0,2,0)', show_rest_only: 'true' }),
+    ]);
+    expect(worldPosition(root, 'Sword')).toEqual([3, 3, 0]);
+    applyGlbNodeOverrides(root, [
+      pose({ 'bones/2/position': 'Vector3(1,2,3)', 'bones/0/scale': 'Vector3(2,1,1)' }),
+    ]);
+    expect(worldPosition(root, 'Sword')).toEqual([2, 2, 3]);
+    applyGlbNodeOverrides(root, []);
+    expect(worldPosition(root, 'Sword')).toEqual([3, 1, 0]);
+  });
+
   it('detaches Sword from a collapsed Hip and restores the parent on reset', async () => {
     const root = await loadSkeleton(true);
     const sword = root.getObjectByName('Sword')!;
@@ -361,6 +395,7 @@ describe('changing an imported pose', () => {
     async (parent, x) => {
       const root = cloneWithMaterials(await loadSkeleton(true));
       const body = root.getObjectByName('Body') as THREE.SkinnedMesh;
+      applyGlbNodeOverrides(root, []);
       const imported = body.parent;
       applyGlbNodeOverrides(root, [pose({ 'bones/0/scale': 'Vector3(0, 1, 1)', 'bones/1/parent': parent })]);
       root.updateMatrixWorld(true);

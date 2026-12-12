@@ -11,13 +11,14 @@ import type { GltfImportNames } from '../../../godot/import/gltfImportNames';
 import type { GltfSceneNode } from '../../../godot/import/gltfImportScene';
 import { parentPathOf } from '../../../utils/nodePath';
 import type { Bone } from '../../../nodes/3d/skeleton3d/skeletonPose';
+import { vector3Scaled } from '../../../godot/math/vector';
 import { gltfBoneTable } from './gltfBoneTable';
 import { isMeshInstance } from './meshInstances';
 
 type BoneTables = ReadonlyMap<string, readonly Bone[]>;
 
 // eslint-disable-next-line no-restricted-syntax -- cloneWithMaterials shares the import tables across roots
-const tables = new WeakMap<THREE.Object3D, BoneTables>();
+const tables = new WeakMap<THREE.Object3D, { bones: BoneTables; scale: number }>();
 
 export function shareBoneTables(source: THREE.Object3D, clone: THREE.Object3D): void {
   const imported = tables.get(source);
@@ -25,7 +26,29 @@ export function shareBoneTables(source: THREE.Object3D, clone: THREE.Object3D): 
 }
 
 export function importedBoneTables(root: THREE.Object3D): BoneTables | undefined {
-  return tables.get(root);
+  return tables.get(root)?.bones;
+}
+
+export function bakedBoneScale(root: THREE.Object3D): number {
+  return tables.get(root)?.scale ?? 1;
+}
+
+/** Godot scales rests and poses before scene edits (resource_importer_scene.cpp:573-586). */
+export function bakeBoneTables(root: THREE.Object3D, scale: number): void {
+  const imported = importedBoneTables(root);
+  if (!imported) return;
+  const bones = new Map<string, readonly Bone[]>();
+  for (const [path, table] of imported) {
+    bones.set(
+      path,
+      table.map((bone) => {
+        const position = vector3Scaled(bone.position, scale);
+        const origin = vector3Scaled(bone.rest.origin, scale);
+        return { ...bone, position, rest: { ...bone.rest, origin } };
+      })
+    );
+  }
+  tables.set(root, { bones, scale });
 }
 
 const TAG_KEY = 'textsceneGodot';
@@ -101,7 +124,7 @@ export function tagGodotNodes(
   for (const { path, bones } of scene) {
     if (bones) skeletons.set(path, gltfBoneTable(nodes, bones));
   }
-  if (skeletons.size) tables.set(root, skeletons);
+  if (skeletons.size) tables.set(root, { bones: skeletons, scale: 1 });
   for (const godotNode of scene) {
     const object = objectOf(godotNode);
     const tag = object && tagOf(object);

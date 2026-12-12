@@ -44,6 +44,5 @@ The parser reads `show_rest_only` and the bone table: `name`, `parent`, `rest`, 
 ## Known limitations
 
 - **Needs runtime** Godot runs every SkeletonModifier3D type, but here only the bone pose and a CopyTransformModifier3D act.
-- **Approximated** A mesh without bone arrays draws in its rest pose.
 - **Editor only** The bone gizmo appears only in Godot's editor, but here it is absent.
 - **Not drawn** The previewer logs a warning when it ignores a `motion_scale` override on an imported Skeleton3D.

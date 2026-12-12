@@ -6,7 +6,8 @@
  */
 
 import type * as THREE from 'three';
-import { flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy.js';
+import { SCENE_ROOT_PATH } from '../../../utils/nodePath';
+import { GLB_ROOT_INDEX, flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy.js';
 import {
   godotFrames,
   godotNodePaths,
@@ -36,18 +37,17 @@ interface PathTables {
 const pathTables = perObject((entries: readonly GlbObjectEntry[]): PathTables => {
   const nodes = new Map<string, GlbObjectEntry>();
   const frames = new Map<string, GlbFrame>();
-  function registerFrames(host: THREE.Object3D, entry?: GlbObjectEntry) {
-    for (const frame of godotFrames(host)) {
-      const group = frameGroup(host, frame.path);
-      // The tree omits the root. Use the first member for the display order of a frame on the root.
-      const anchor = entry ?? entries.find(({ object }) => object.parent === group) ?? entries[0]!;
-      frames.set(frame.path, { ...frame, entry: anchor, group, host: group ?? host });
+  function registerFrames(entry: GlbObjectEntry) {
+    for (const frame of godotFrames(entry.object)) {
+      const group = frameGroup(entry.object, frame.path);
+      frames.set(frame.path, { ...frame, entry, group, host: group ?? entry.object });
     }
   }
-  if (entries[0]) registerFrames(entries[0].root);
+  const root = entries[0]?.root;
+  if (root) registerFrames({ root, object: root, index: GLB_ROOT_INDEX, relPath: SCENE_ROOT_PATH });
   for (const entry of entries) {
     for (const path of godotNodePaths(entry.object)) nodes.set(path, entry);
-    registerFrames(entry.object, entry);
+    registerFrames(entry);
   }
   return { nodes, frames };
 });

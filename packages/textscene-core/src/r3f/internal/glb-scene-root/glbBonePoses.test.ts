@@ -4,6 +4,8 @@ import { createGLBMesh, cloneWithMaterials } from '../../../resources/formats/gl
 import { AS_BONES } from '../../../resources/formats/glb/testing/noSidecar';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
+import { declaredPoses } from '../../animation/declaredPose';
+import { identityTransform3D } from '../../../godot/math/transform3d';
 import { bindClip } from '../../animation/trackTargets';
 import { snapshotPose, restoreSnapshot, subtreeObjects } from '../../animation/poseSnapshot';
 import type { Transform3D } from '../../../godot/math/transform3d';
@@ -11,6 +13,7 @@ import { BonePoses } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
 import { mixerOutputs, releaseStoppedMixerOutputs } from '../../animation/mixerOutputs';
 import { bindGlbClips, prepareGlbJoints, bindGlbJoints, writeGlbBonePoses } from './glbBonePoses';
+import { worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects } from './glbHierarchy';
 import { findGlbFrame } from './glbPathLookup';
 import { applyGlbNodeOverrides } from './glbNodeOverrides';
@@ -56,6 +59,30 @@ function play(root: THREE.Object3D, clip: THREE.AnimationClip, time = 0.5) {
 }
 
 describe('an animated GLB joint with its own mesh', () => {
+  it('keeps a skinned mesh in skeleton space when a clip collapses its parent without an override', async () => {
+    const source = await createGLBMesh(skinnedRigGlb([2, 0, 0]), AS_BONES);
+    const track = new THREE.VectorKeyframeTrack('Armature.scale', [0], [0, 1, 1]);
+    source.animations = [new THREE.AnimationClip('collapse', 1, [track])];
+    const root = cloneWithMaterials(source);
+    applyGlbNodeOverrides(root, []);
+    const stop = play(root, bindGlbClips(flattenGlbObjects(root), root.animations)[0]!);
+    root.updateMatrixWorld(true);
+    const mesh = root.getObjectByName('Body') as THREE.SkinnedMesh;
+    expect(worldVertex(mesh, 1).toArray()).toEqual([2, 0, 0]);
+    stop();
+  });
+  it('reads the relay local on a scratch object for a joint and its content', async () => {
+    const { root, sword } = await rig();
+    applyGlbNodeOverrides(root, [move]);
+    const local = { ...identityTransform3D(), origin: { x: 8, y: 9, z: 10 } };
+    local.basis_x.y = 0.75;
+    for (const node of [sword, sword.parent!]) {
+      const scratch = new THREE.Object3D();
+      declaredPoses.get(node)!.file(scratch, local, true);
+      expect(scratch.position.toArray()).toEqual([8, 9, 10]);
+      expect(scratch.updateMatrix).toBe(THREE.Object3D.prototype.updateMatrix);
+    }
+  });
   it('keeps the skeleton-space updater when the mesh has an animated basis', async () => {
     const source = await createGLBMesh(skinnedRigGlb([2, 0, 0], { bodyChild: true }), AS_BONES);
     const root = cloneWithMaterials(source);

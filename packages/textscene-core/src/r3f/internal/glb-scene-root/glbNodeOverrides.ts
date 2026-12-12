@@ -104,6 +104,7 @@ function glbAttachPath(child: TscnNode): string | null {
 export interface GlbAttachment {
   node: LiveNode;
   target: number;
+  parentPath: string;
   host: THREE.Object3D;
 }
 
@@ -125,7 +126,13 @@ export function resolveGlbAttachments(
   for (const node of nodes) {
     const path = glbAttachPath(node);
     const target = path === null ? null : findGlbTarget(entries, path);
-    if (target) attached.push({ node, target: target.entry.index, host: target.host });
+    if (target)
+      attached.push({
+        node,
+        target: target.entry.index,
+        parentPath: target.entry.relPath,
+        host: target.host,
+      });
     else rest.push(node);
   }
   return { attached, rest };
@@ -148,7 +155,7 @@ export function splitAttachedChildren(
   const entries = flattenGlbObjects(root);
   const { attached, rest } = resolveGlbAttachments(entries, nodes);
   return {
-    attached: attached.map(({ node, target }) => ({ ...node, glbTargetRelPath: entries[target]!.relPath })),
+    attached: attached.map(({ node, parentPath }) => ({ ...node, glbTargetRelPath: parentPath })),
     rest,
   };
 }

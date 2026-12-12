@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { Bone, BonePoses } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import {
+  bakedBoneScale,
   frameGroupPath,
   godotJoint,
   godotBoneRest,
@@ -10,16 +11,18 @@ import {
 } from '../../../resources/formats/glb/godotNodes';
 import { placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace';
 import { applyNodeTransform, type NodeTransformParts } from '../../nodeTransform';
-import { setMatrixFromTransform3D } from '../../nodeTreeTransforms';
+import { transform3DToMatrix } from '../../nodeTreeTransforms';
 import { publishDeclaredPose } from '../../animation/declaredPose';
 import { bindJointTracks } from '../../animation/trackTargets';
-import { resetBoneContent, writeNodeTransform } from './glbNodeTransform';
+import { glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
 import { findGlbFrame, type GlbFrame } from './glbPathLookup';
 import type { GlbObjectEntry } from './glbHierarchy';
 
 interface Joint {
   index: number;
   target: THREE.Object3D;
+  units?: number;
+  size?: number;
 }
 interface ImportedJoint extends Joint {
   reset: () => void;
@@ -29,16 +32,12 @@ interface ImportedJoint extends Joint {
 export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) => {
   const root = entries[0]?.root;
   const bySkeleton = new Map<string, ImportedJoint[]>();
-  const meshes = new Map<THREE.Object3D, THREE.Object3D[]>();
   const content: THREE.Object3D[] = [];
+  const moves: { frame: THREE.Object3D; object: THREE.Object3D }[] = [];
   const animated = root?.animations.length ? new Map<string, THREE.Object3D>() : undefined;
   for (const { object } of entries) {
     const frame = placedMeshFrame(object);
-    if (frame) {
-      const held = meshes.get(frame);
-      if (held) held.push(object);
-      else meshes.set(frame, [object]);
-    }
+    if (frame && object.parent !== frame) moves.push({ frame, object });
     const joint = godotJoint(object);
     if (!joint) continue;
     // The path lookup needs the imported frame hosts before their children move.
@@ -49,7 +48,7 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
       content.push(object);
     }
     const parts = localParts(target);
-    const imported = (node: THREE.Object3D) => writeNodeTransform(node, parts);
+    const imported = glbPose((node) => writeNodeTransform(node, parts));
     const autoUpdate = target.matrixAutoUpdate;
     const reset = () => {
       target.matrixAutoUpdate = autoUpdate;
@@ -64,10 +63,12 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
     if (joints) joints.push(entry);
     else bySkeleton.set(joint.skeleton, [entry]);
   }
+  // A collapsed parent has no inverse. Move the mesh after every joint has its own object.
+  for (const { frame, object } of moves) frame.add(object);
   const bind = animated?.size
     ? perObject((clips: THREE.AnimationClip[]) => clips.map((clip) => bindJointTracks(clip, animated)))
     : undefined;
-  return { bySkeleton, meshes, content, bind };
+  return { bySkeleton, content, bind };
 });
 
 /** Bind a clip copy so its tracks target bones in this instance. */
@@ -110,9 +111,9 @@ function jointTarget(object: THREE.Object3D): THREE.Object3D {
   return joint;
 }
 
-/** Bind once per instance and bone hierarchy. The display walk keeps its original paths. */
+/** Bind the edited hierarchy on each override application. The display walk keeps its original paths. */
 export function bindGlbJoints(
-  { bySkeleton, meshes }: ReturnType<typeof prepareGlbJoints>,
+  { bySkeleton }: ReturnType<typeof prepareGlbJoints>,
   frame: GlbFrame,
   bones: readonly Bone[],
   poses: BonePoses,
@@ -120,10 +121,15 @@ export function bindGlbJoints(
 ): Joint[] {
   const joints = bySkeleton.get(frame.path) ?? [];
   for (const joint of joints) undo.push(joint.reset);
-  // A skinned mesh under a collapsed joint cannot cancel the joint with its inverse.
-  for (const mesh of meshes.get(frame.host) ?? []) move(mesh, frame.host, undo);
-  if (!joints.some(({ index }) => poses.parentOf(index) !== bones[index]!.parent)) return joints;
-  return reparent(joints, frame.host, poses, undo);
+  const changed = joints.some(({ index }) => poses.parentOf(index) !== bones[index]!.parent);
+  const bound = changed ? reparent(joints, frame.host, poses, undo) : joints;
+  const bake = bakedBoneScale(frame.entry.root);
+  if (bake === 1) return bound;
+  // Only the top joint carries THREE's subtree scale. Other positions use its units (rootScale.ts).
+  return bound.map(({ index, target }) => {
+    const top = frame.entry.object === frame.entry.root && target.parent === frame.host;
+    return top ? { index, target, size: bake } : { index, target, units: bake };
+  });
 }
 
 /** Move parents first to avoid cycles. Each track stays local to the edited parent. */
@@ -151,25 +157,37 @@ function reparent(
   return result;
 }
 
+function restMatrix(poses: BonePoses, index: number, size: number, units: number) {
+  if (poses.usesPose(index)) return;
+  const rest = poses.rest(index);
+  const matrix = transform3DToMatrix(rest);
+  if (size !== 1) matrix.scale(new THREE.Vector3(size, size, size));
+  if (units !== 1) matrix.setPosition(rest.origin.x / units, rest.origin.y / units, rest.origin.z / units);
+  return matrix;
+}
+
 export function writeGlbBonePoses(joints: readonly Joint[], poses: BonePoses): void {
-  for (const { index, target } of joints) {
+  for (const { index, target, size = 1, units = 1 } of joints) {
     // A matrix decomposition can move a reflection onto an axis the clip does not drive.
     const position = poses.posePosition(index);
     const rotation = poses.poseRotation(index);
     const scale = poses.poseScale(index);
     const parts: NodeTransformParts = {
-      position: [position.x, position.y, position.z],
+      position: [position.x / units, position.y / units, position.z / units],
       quaternion: new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w).normalize().toArray(),
-      scale: [scale.x, scale.y, scale.z],
+      scale: [scale.x * size, scale.y * size, scale.z * size],
     };
     // Keep sampling the mixer channels while the joint draws its rest matrix (skeleton_3d.cpp:551).
-    const rest = poses.usesPose(index) ? undefined : poses.rest(index);
+    const rest = restMatrix(poses, index, size, units);
     target.matrixAutoUpdate = !rest;
-    publishDeclaredPose(target, (object) => {
-      if (!rest) return writeNodeTransform(object, parts);
-      applyNodeTransform(object, parts);
-      setMatrixFromTransform3D(object.matrix, rest);
-      object.matrixWorldNeedsUpdate = true;
-    });
+    publishDeclaredPose(
+      target,
+      glbPose((object) => {
+        applyNodeTransform(object, parts);
+        if (!rest) return object.updateMatrix();
+        object.matrix.copy(rest);
+        object.matrixWorldNeedsUpdate = true;
+      })
+    );
   }
 }
