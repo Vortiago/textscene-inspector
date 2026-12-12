@@ -11,19 +11,20 @@
 import './sliceRegistrations.js';
 import { resourceSliceRegistry } from './sliceRegistration';
 import { fileExtension } from './fileExtension';
-import { GODOT_TEXT_RESOURCE_EXTENSIONS, IMPORT_SIDECAR_SUFFIX } from '../godot/project/resourceFormats.js';
+import {
+  GODOT_SHADER_EXTENSION,
+  GODOT_TEXT_RESOURCE_EXTENSIONS,
+  IMPORT_SIDECAR_SUFFIX,
+} from '../godot/project/resourceFormats.js';
 import { PROJECT_FILE_PATH } from '../godot/project/project.js';
 import { NATIVE_TEXTURE_EXTENSIONS } from './formats/image/extensions';
 
-/**
- * Every file extension a scene's resources can have, dotted: the slices' claims, Godot's
- * text resources, and the **Import sidecar** read beside an asset. A host's resource watcher
- * watches these. `project.godot` is not a resource: a host watches it on its own.
- */
+/** Watched slice, resource, shader, texture and import extensions. Hosts watch project.godot separately. */
 export const LOADED_FILE_EXTENSIONS: readonly string[] = [
   ...new Set([
     ...resourceSliceRegistry.all().flatMap((registration) => registration.extensions ?? []),
     ...GODOT_TEXT_RESOURCE_EXTENSIONS,
+    GODOT_SHADER_EXTENSION,
     IMPORT_SIDECAR_SUFFIX,
     ...NATIVE_TEXTURE_EXTENSIONS,
   ]),
