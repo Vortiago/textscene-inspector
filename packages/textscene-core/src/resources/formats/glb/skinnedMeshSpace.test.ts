@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { godotMatrixWorld, placeSkinnedMeshInSkeletonSpace } from './skinnedMeshSpace';
+import { placedMeshFrame, godotMatrixWorld, placeSkinnedMeshInSkeletonSpace } from './skinnedMeshSpace';
 
 const rounded = (matrix: THREE.Matrix4): number[] =>
   matrix.elements.map((v) => Math.round(v * 1e6) / 1e6 + 0);
@@ -84,5 +84,22 @@ describe('godotMatrixWorld', () => {
 
     const expected = frame.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(2, 0, 0));
     expect(rounded(godotMatrixWorld(mesh, new THREE.Matrix4()))).toEqual(rounded(expected));
+  });
+});
+
+describe('placedMeshFrame', () => {
+  it('returns the original skeleton frame after a move', () => {
+    const { mesh, frame, scene } = skinnedMeshBesideBone();
+    scene.add(mesh);
+    expect(placedMeshFrame(mesh)).toBe(frame);
+  });
+  it('finds no frame for an ordinary mesh', () => {
+    expect(placedMeshFrame(new THREE.Mesh())).toBeUndefined();
+  });
+  it('finds no frame for an empty skin', () => {
+    const mesh = new THREE.SkinnedMesh();
+    mesh.bind(new THREE.Skeleton(), new THREE.Matrix4());
+    placeSkinnedMeshInSkeletonSpace(mesh);
+    expect(placedMeshFrame(mesh)).toBeUndefined();
   });
 });

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { writeNodeTransform } from './glbNodeTransform';
-import { decomposeForR3F } from '../../nodeTransform';
+import { glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
+import { applyNodeTransform, decomposeForR3F } from '../../nodeTransform';
+import { declaredPoses } from '../../animation/declaredPose';
+import { identityTransform3D } from '../../../godot/math/transform3d';
 import { parseTransform3D } from '../../../utils/transform';
 
 const SHEARED = decomposeForR3F(parseTransform3D('Transform3D(1, 0, 0, 0.6, 1, 0, 0, 0, 1, 0, 0, 0)'));
@@ -19,5 +21,58 @@ describe('writeNodeTransform', () => {
     target.updateMatrix = own;
     writeNodeTransform(target, SHEARED);
     expect(target.updateMatrix).toBe(own);
+  });
+});
+
+describe('resetBoneContent', () => {
+  it('clears an authored shear', () => {
+    const target = new THREE.Object3D();
+    writeNodeTransform(target, SHEARED);
+    resetBoneContent(target);
+    expect(target.matrix.elements).toEqual(new THREE.Matrix4().elements);
+  });
+  it('preserves a matrix updater the object already owns', () => {
+    const target = new THREE.Object3D();
+    const update = () => {};
+    target.updateMatrix = update;
+    resetBoneContent(target);
+    expect(target.updateMatrix).toBe(update);
+  });
+  it('leaves a currently animated object at its held pose', () => {
+    const target = new THREE.Object3D();
+    resetBoneContent(target);
+    target.position.x = 1;
+    resetBoneContent(target);
+    expect(target.position.x).toBe(1);
+  });
+});
+
+describe('glbPose', () => {
+  const file = glbPose((target) => target.position.set(1, 2, 3));
+  it('applies the file when no relay supplies a local', () => {
+    const target = new THREE.Object3D();
+    file(target);
+    expect(target.position.toArray()).toEqual([1, 2, 3]);
+  });
+  it('keeps a singular relay basis', () => {
+    const target = new THREE.Object3D();
+    file(target, parseTransform3D('Transform3D(0,0,0,0,2,0,0,0,3,4,5,6)'));
+    expect(target.matrix.elements).toEqual([0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 3, 0, 4, 5, 6, 1]);
+  });
+  it('discards a previous target’s shear when the relay reuses a scratch object', () => {
+    const content = new THREE.Object3D();
+    resetBoneContent(content);
+    const scratch = new THREE.Object3D();
+    applyNodeTransform(scratch, SHEARED);
+    declaredPoses.get(content)!.file(scratch, identityTransform3D(), true);
+    expect(scratch.matrix.equals(new THREE.Matrix4())).toBe(true);
+  });
+
+  it('releases a shear when the mixer keys the basis', () => {
+    const target = new THREE.Object3D();
+    const local = parseTransform3D('Transform3D(1,0,0,0.6,1,0,0,0,1,4,5,6)');
+    file(target, local, true);
+    expect(target.position.toArray()).toEqual([4, 5, 6]);
+    expect(target.updateMatrix).toBe(THREE.Object3D.prototype.updateMatrix);
   });
 });

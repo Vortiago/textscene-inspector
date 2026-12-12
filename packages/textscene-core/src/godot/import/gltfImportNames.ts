@@ -8,6 +8,7 @@
 import { gltfObjects, isGltfJsonObject, usesGodotSingleRoot, type GltfJsonObject } from './gltf.js';
 import { gltfImportScene, type GltfSceneNode, type GltfSceneSourceNode } from './gltfImportScene.js';
 import { gltfSkeletonBones, type ImportNode } from './gltfSkeletons.js';
+import type { GltfNodeTransform } from './importerBasis.js';
 import { validateNodeName } from '../string/nodeName.js';
 
 /** The `.import` options that change the names. */
@@ -26,8 +27,8 @@ export const DEFAULT_GLTF_NAMING_VERSION = 2;
 export interface GltfNodeName {
   /** The node name, or for a bone the name of the nodes its BoneAttachment3D holds. */
   name: string;
-  /** Whether the importer makes the node a bone of a Skeleton3D, which is no node of the scene. */
-  isBone: boolean;
+  // A bone name can contain dots. A node name cannot.
+  bone?: { name: string; parent: number; transform: GltfNodeTransform };
 }
 
 /** Godot's `unique_names`, filled by `_gen_unique_name_static` (`gltf_document.cpp:7223-7242`). */
@@ -195,9 +196,14 @@ export function gltfImportNames(json: unknown, options: GltfNamingOptions): Gltf
   );
   const bonesByNode = boneNames(nodeObjects, skeletons, names.used, namingVersion);
 
-  const nodeNames = sceneNames.map((name, i): GltfNodeName =>
-    name === null ? { name: validateNodeName(bonesByNode.get(i)!), isBone: true } : { name, isBone: false }
-  );
+  const nodeNames = sceneNames.map((name, i): GltfNodeName => {
+    if (name !== null) return { name };
+    const boneName = bonesByNode.get(i)!;
+    return {
+      name: validateNodeName(boneName),
+      bone: { name: boneName, parent: nodes[i]!.parent, transform: nodeObjects[i]! },
+    };
+  });
   const animations = gltfObjects(json['animations']);
   const scene = gltfImportScene({
     nodes: nodes.map((node, i) => sceneSourceNode(node, nodeObjects[i]!, nodeNames[i]!.name)),

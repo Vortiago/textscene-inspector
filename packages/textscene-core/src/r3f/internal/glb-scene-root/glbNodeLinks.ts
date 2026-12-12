@@ -28,11 +28,7 @@ export interface GlbNodeLink {
   override: LiveNode | undefined;
 }
 
-/**
- * The path of the Godot node an entry's object is, below the GLB root. A mesh that holds children
- * stands for two nodes, and the last is the mesh below its Skeleton3D, which the cull measures. An
- * object that stands for no node, such as a bone, keeps its `relPath`.
- */
+/** The path below the GLB root. An object without a Godot node keeps its display path. */
 function godotPathBelowRoot(entry: GlbObjectEntry): string {
   return godotNodePaths(entry.object).at(-1) ?? entry.relPath;
 }

@@ -10,3 +10,5 @@ export const NO_SIDECAR: GlbLoadOptions = {
   imageImport: async () => null,
   ensuresTangents: true,
 };
+
+export const AS_BONES = { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, importAsSkeletonBones: true } };

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
-import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
+import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { godotNodeName } from '../../../resources/formats/glb/godotNodes';
 import { flattenGlbObjects } from './glbHierarchy';
 import { findGlbTarget } from './glbPathLookup';
@@ -82,8 +82,7 @@ describe('glbPathLookup in a skeleton', () => {
         skins: [{ joints: [0] }],
       }
     );
-    const options = { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, importAsSkeletonBones: true } };
-    expect((await match(glb, 'Skeleton3D/Body', options))?.name).toBe('Body');
+    expect((await match(glb, 'Skeleton3D/Body', AS_BONES))?.name).toBe('Body');
   });
 
   it('finds the bone for its BoneAttachment3D, which follows it', async () => {

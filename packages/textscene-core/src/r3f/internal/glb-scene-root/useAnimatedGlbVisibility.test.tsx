@@ -14,7 +14,7 @@ import type { GlbObjectEntry } from './glbHierarchy';
 function doorEntries(): GlbObjectEntry[] {
   const object = new THREE.Object3D();
   object.userData.textsceneGodot = { name: 'Door', paths: ['Door'] };
-  return [{ relPath: 'Door', object, index: 0 }];
+  return [{ root: new THREE.Group().add(object), relPath: 'Door', object, index: 0 }];
 }
 
 const wrapper = ({ children }: { children: ReactNode }) => (

@@ -30,7 +30,6 @@ import {
   trackTargetFinder,
   trackTargetPaths,
 } from '../../../r3f/animation/trackTargets';
-import { GODOT_EULER_ORDER } from '../../../r3f/animation/restPoseTracks';
 import { useAnimatedValueRegistry } from '../../../r3f/contexts/AnimatedValueContext';
 import { useBoneTransport } from '../../../r3f/contexts/AnimatedBonePosesContext';
 import {
@@ -282,7 +281,7 @@ function applyGodotEulerOrder(clips: readonly AnimationClip[], targets: Readonly
   for (const clip of clips) {
     for (const track of clip.tracks) {
       const { path, property } = splitTrackName(track.name);
-      if (property.startsWith('.rotation[')) targets.get(path)?.rotation.reorder(GODOT_EULER_ORDER);
+      if (property.startsWith('.rotation[')) targets.get(path)?.rotation.reorder('YXZ');
     }
   }
 }

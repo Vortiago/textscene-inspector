@@ -14,7 +14,7 @@ import {
   isGodotSceneRoot,
 } from '../../../resources/formats/glb/godotNodes.js';
 import { addAtIndex, insertAtIndex } from '../../../godot/scene/siblingIndex.js';
-import { joinPath, parentPathOf } from '../../../utils/nodePath.js';
+import { joinPath, parentPathOf, SCENE_ROOT_PATH } from '../../../utils/nodePath.js';
 import { perObject } from '@textscene/utils/perObject';
 
 /** Map a THREE.Object3D.type onto a Godot-ish display type. */
@@ -47,8 +47,12 @@ function segmentsForSiblings(children: readonly THREE.Object3D[]): string[] {
   });
 }
 
+/** The display parent of top-level entries precedes the flattened list. */
+export const GLB_ROOT_INDEX = -1;
+
 /** A GLB object with its relPath. */
 export interface GlbObjectEntry {
+  root: THREE.Object3D;
   /** Relative to the GLB root, unique and stable across structurally equal clones. */
   relPath: string;
   object: THREE.Object3D;
@@ -73,18 +77,12 @@ function isFrameGroup(object: THREE.Object3D): boolean {
   return frameGroupPath(object) !== undefined;
 }
 
-/**
- * Every object of the GLB below `root`, each before everything below it, so the viewport's objects
- * line up with the tree rows. Built once for each root, whose structure nothing changes once loaded.
- * The live tree and the GLB processor ask with the loader's template, so they share one walk. A
- * mounted GLB asks with its own clone, so its walk serves only that consumer. A write to it throws.
- * A GLB mounted inside the GLB is another tree, with paths of its own, so the walk leaves it out.
- */
+/** Cache display paths before prepareGlbJoints splits joints and moves meshes in a mounted clone. */
 export const flattenGlbObjects = perObject((root: THREE.Object3D): readonly GlbObjectEntry[] => {
   const out: GlbObjectEntry[] = [];
   const walk = (object: THREE.Object3D, parentPath: string, name: string): void => {
     const relPath = joinPath(parentPath, name);
-    out.push(Object.freeze({ relPath, object, index: out.length }));
+    out.push(Object.freeze({ root, relPath, object, index: out.length }));
     walkChildren(object, relPath);
   };
   const walkChildren = (parent: THREE.Object3D, parentPath: string): void => {
@@ -183,7 +181,7 @@ export function glbChildrenBelow(
 /** The indices of the entries directly below the one at `index`: each child's subtree starts the next. */
 function childEntryIndices(entries: readonly GlbObjectEntry[], index: number): number[] {
   const children: number[] = [];
-  const prefix = `${entries[index]!.relPath}/`;
+  const prefix = index === GLB_ROOT_INDEX ? SCENE_ROOT_PATH : `${entries[index]!.relPath}/`;
   for (let k = index + 1; entries[k]?.relPath.startsWith(prefix); k = glbSubtreeEnd(entries, k)) {
     children.push(k);
   }
@@ -210,17 +208,23 @@ export function glbSubtreeEnd(entries: readonly GlbObjectEntry[], index: number)
 function addAttachedChildren(
   entries: readonly GlbObjectEntry[],
   nodes: readonly TscnNode[],
+  topLevel: TscnNode[],
   attached: readonly LiveNode[]
-): void {
-  if (attached.length === 0) return;
+): TscnNode[] {
+  if (attached.length === 0) return topLevel;
   const entryAt = new Map(entries.map((entry) => [entry.relPath, entry.index]));
+  entryAt.set(SCENE_ROOT_PATH, GLB_ROOT_INDEX);
   const placed = attached.flatMap((node) => {
     const target = entryAt.get(node.glbTargetRelPath!);
     return target === undefined ? [] : [{ node, target }];
   });
+  let roots = topLevel;
   for (const [target, children] of glbChildrenBelow(entries, placed)) {
-    nodes[target]!.children = children.map((child) => ('entry' in child ? nodes[child.entry]! : child));
+    const rows = children.map((child) => ('entry' in child ? nodes[child.entry]! : child));
+    if (target === GLB_ROOT_INDEX) roots = rows;
+    else nodes[target]!.children = rows;
   }
+  return roots;
 }
 
 /**
@@ -241,8 +245,8 @@ function freezeNodes(nodes: TscnNode[]): TscnNode[] {
 
 function buildGlbSceneRootChildren(root: THREE.Object3D, attached: readonly LiveNode[]): TscnNode[] {
   const entries = flattenGlbObjects(root);
-  const { topLevel: nodes, nodes: nodeOfEntry } = glbTreeNodes(entries);
-  addAttachedChildren(entries, nodeOfEntry, attached);
+  const { topLevel, nodes: nodeOfEntry } = glbTreeNodes(entries);
+  const nodes = addAttachedChildren(entries, nodeOfEntry, topLevel, attached);
   const clips = root.animations;
   if (clips.length > 0) {
     nodes.push({

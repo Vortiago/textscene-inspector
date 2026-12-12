@@ -24,6 +24,15 @@ export interface NodeTransform {
   updateMatrix?: UpdateMatrix;
 }
 
+export type NodeTransformParts =
+  | NodeTransform
+  | {
+      position: readonly [number, number, number];
+      quaternion: readonly [number, number, number, number];
+      scale: readonly [number, number, number];
+      updateMatrix?: never;
+    };
+
 type UpdateMatrix = (this: THREE.Object3D) => void;
 
 // Float32-serialised bases leave about 1e-7 of relative non-orthogonality in a pure rotation.
@@ -96,18 +105,12 @@ const PLAIN_UPDATE_MATRIX: UpdateMatrix = THREE.Object3D.prototype.updateMatrix;
  */
 export function applyNodeTransform(
   object: THREE.Object3D,
-  parts:
-    | NodeTransform
-    | {
-        position: readonly [number, number, number];
-        quaternion: readonly [number, number, number, number];
-        scale: readonly [number, number, number];
-        updateMatrix?: never;
-      }
+  parts: NodeTransformParts,
+  order = object.rotation.order
 ): void {
   object.position.fromArray(parts.position);
   if ('quaternion' in parts) object.quaternion.fromArray(parts.quaternion);
-  else object.rotation.set(...parts.rotation);
+  else object.rotation.set(...parts.rotation, order);
   object.scale.fromArray(parts.scale);
   object.updateMatrix = parts.updateMatrix ?? PLAIN_UPDATE_MATRIX;
 }
@@ -116,11 +119,10 @@ export function applyNodeTransform(
  * @canonical Applying a placed transform while preserving the target's Euler order
  * A mixer can bind rotation axes in a different order than the XYZ file decomposition.
  */
-export function applyPlacedParts(target: THREE.Object3D, parts: NodeTransform): void {
+export function applyPlacedParts(target: THREE.Object3D, parts: NodeTransformParts): void {
   const order = target.rotation.order;
-  target.rotation.order = 'XYZ';
-  applyNodeTransform(target, parts);
-  target.rotation.reorder(order);
+  applyNodeTransform(target, parts, 'XYZ');
+  if (target.rotation.order !== order) target.rotation.reorder(order);
 }
 
 /** Spreadable `<group>` transform props: the discrete parts and the `updateMatrix` that holds them. */

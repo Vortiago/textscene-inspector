@@ -13,7 +13,7 @@ const WEIGHTS = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
 
 export function skinnedRigGlb(
   offset: readonly [number, number, number],
-  { bodyChild = false } = {}
+  { bodyChild = false, carrier }: { bodyChild?: boolean; carrier?: 'root' | 'child' } = {}
 ): ArrayBuffer {
   // Column-major, so the translation sits in the last column.
   const inverseBind = new Float32Array([
@@ -40,16 +40,27 @@ export function skinnedRigGlb(
   const offsets = chunks.map((_, i) => chunks.slice(0, i).reduce((sum, chunk) => sum + chunk.byteLength, 0));
   const bin = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
   chunks.forEach((chunk, i) => bin.set(chunk, offsets[i]));
+  const body = {
+    name: 'Body',
+    mesh: 0,
+    skin: 0,
+    children: carrier ? [1] : bodyChild ? [3] : undefined,
+    ...(carrier && { translation: [1, 0, 0] }),
+  };
   const json = {
     asset: { version: '2.0' },
     scene: 0,
     scenes: [{ nodes: [0] }],
-    nodes: [
-      { name: 'Armature', translation: [...offset], children: [1, 2] },
-      { name: 'Hip' },
-      { name: 'Body', mesh: 0, skin: 0, ...(bodyChild && { children: [3] }) },
-      ...(bodyChild ? [{ name: 'Cap' }] : []),
-    ],
+    ...(carrier === 'root' && { extensionsUsed: ['GODOT_single_root'] }),
+    nodes:
+      carrier === 'root'
+        ? [body, { name: 'Hip' }]
+        : [
+            { name: 'Armature', translation: [...offset], children: carrier ? [2] : [1, 2] },
+            { name: 'Hip' },
+            body,
+            ...(bodyChild ? [{ name: 'Cap' }] : []),
+          ],
     skins: [{ joints: [1], inverseBindMatrices: 3 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 } }] }],
     accessors: [

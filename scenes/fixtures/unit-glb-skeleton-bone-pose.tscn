@@ -1,0 +1,28 @@
+[gd_scene load_steps=3 format=3]
+
+; One variable: the rotation of Hip in an instanced GLB's Skeleton3D.
+; glbFrameOverrides.test.ts checks that the rotation carries Sword with Hip.
+; Both the skinned Body and the attached Sword turn. The other GLB goldens leave Hip at rest.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-glb-skeleton-bones.glb" id="1_bones"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_post"]
+size = Vector3(0.1, 4.2, 0.1)
+
+[node name="GlbSkeletonBonePose" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_bones")]
+
+[node name="Skeleton3D" parent="Model" index="0"]
+bones/1/rotation = Quaternion(0, 0, 0.5, 0.866025)
+
+[node name="PostLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 1, 0)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1, 0)
+mesh = SubResource("BoxMesh_post")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 3, 0)

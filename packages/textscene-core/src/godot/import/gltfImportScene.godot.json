@@ -42,7 +42,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["A", "B", "C"]],
             ["Skeleton3D/B", "BoneAttachment3D", "B"],
             ["Skeleton3D/B/B", "MeshInstance3D"],
             ["Skeleton3D/C", "BoneAttachment3D", "C"],
@@ -64,7 +64,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["A", "B", "C"]],
             ["Skeleton3D/B", "BoneAttachment3D", "B"],
             ["Skeleton3D/B/B", "MeshInstance3D"],
             ["Skeleton3D/C", "BoneAttachment3D", "C"],
@@ -86,7 +86,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["A", "B", "C"]],
             ["Skeleton3D/B", "BoneAttachment3D", "B"],
             ["Skeleton3D/B/B", "MeshInstance3D"],
             ["Skeleton3D/C", "BoneAttachment3D", "C"],
@@ -137,7 +137,7 @@
           "file": "repeats_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Cube", "Cube_2", "Cube_3", "Cube_4"]]]
         },
         {
           "file": "repeats_n1_nobones",
@@ -154,7 +154,7 @@
           "file": "repeats_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Cube", "Cube_2", "Cube_3", "Cube_4"]]]
         },
         {
           "file": "repeats_n2_nobones",
@@ -171,7 +171,7 @@
           "file": "repeats_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Cube", "Cube_2", "Cube_3", "Cube_4"]]]
         }
       ]
     },
@@ -217,7 +217,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "AnimationPlayer"]],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
         },
@@ -236,7 +236,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "AnimationPlayer"]],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
         },
@@ -255,7 +255,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "AnimationPlayer"]],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
         }
@@ -298,7 +298,7 @@
           "file": "orphan_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["A", "B", "C"]]]
         },
         {
           "file": "orphan_n1_nobones",
@@ -314,7 +314,7 @@
           "file": "orphan_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["A", "B", "C"]]]
         },
         {
           "file": "orphan_n2_nobones",
@@ -329,7 +329,7 @@
           "file": "orphan_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["A", "C"]]]
         }
       ]
     },
@@ -445,7 +445,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"]
           ]
@@ -455,7 +455,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"]
           ]
@@ -465,7 +465,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"]
           ]
@@ -475,7 +475,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"]
           ]
@@ -485,7 +485,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Sword", "MeshInstance3D"]
           ]
@@ -495,7 +495,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"]
           ]
@@ -534,7 +534,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"]
           ]
@@ -544,7 +544,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"]
           ]
@@ -554,7 +554,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"]
           ]
@@ -564,7 +564,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"]
           ]
@@ -574,7 +574,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"]
           ]
@@ -584,7 +584,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"]
           ]
@@ -628,7 +628,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Gem"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -640,7 +640,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Gem"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -652,7 +652,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Gem"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -664,7 +664,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Gem"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -676,7 +676,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"],
             ["Skeleton3D/Hand/Hand/Gem", "MeshInstance3D"]
@@ -687,7 +687,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Gem"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Hand", "MeshInstance3D"],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -728,7 +728,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Cube.001", "Blade.001"]],
             ["Skeleton3D/Blade_001", "BoneAttachment3D", "Blade.001"],
             ["Skeleton3D/Blade_001/Blade_001", "MeshInstance3D"]
           ]
@@ -738,7 +738,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Cube.001", "Blade.001"]],
             ["Skeleton3D/Blade_001", "BoneAttachment3D", "Blade.001"],
             ["Skeleton3D/Blade_001/Blade_001", "MeshInstance3D"]
           ]
@@ -748,7 +748,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Cube.001", "Blade.001"]],
             ["Skeleton3D/Blade_001", "BoneAttachment3D", "Blade.001"],
             ["Skeleton3D/Blade_001/Blade_001", "MeshInstance3D"]
           ]
@@ -758,7 +758,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Cube.001", "Blade.001"]],
             ["Skeleton3D/Blade_001", "BoneAttachment3D", "Blade.001"],
             ["Skeleton3D/Blade_001/Blade_001", "MeshInstance3D"]
           ]
@@ -768,7 +768,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Cube.001"]],
             ["Skeleton3D/Cube_001", "BoneAttachment3D", "Cube.001"],
             ["Skeleton3D/Cube_001/Blade_001", "MeshInstance3D"]
           ]
@@ -778,7 +778,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Cube.001", "Blade.001"]],
             ["Skeleton3D/Blade_001", "BoneAttachment3D", "Blade.001"],
             ["Skeleton3D/Blade_001/Blade_001", "MeshInstance3D"]
           ]
@@ -819,7 +819,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
             ["Skeleton3D/bone_2/bone_2", "MeshInstance3D"],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
@@ -831,7 +831,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
             ["Skeleton3D/bone_2/bone_2", "MeshInstance3D"],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
@@ -843,7 +843,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
             ["Skeleton3D/bone_2/bone_2", "MeshInstance3D"],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
@@ -855,7 +855,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
             ["Skeleton3D/bone_2/bone_2", "MeshInstance3D"],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
@@ -867,7 +867,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone"]],
             ["Skeleton3D/bone", "BoneAttachment3D", "bone"],
             ["Skeleton3D/bone/Mesh", "MeshInstance3D"],
             ["Skeleton3D/bone/Mesh/Camera", "Camera3D"]
@@ -878,7 +878,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
             ["Skeleton3D/bone_2/bone_2", "MeshInstance3D"],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
@@ -933,7 +933,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"],
+            ["Root/Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Sword", "Gem"]],
             ["Root/Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Root/Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["Root/Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -945,7 +945,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Root", "Arm", "Hand", "Sword", "Gem"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -958,7 +958,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"],
+            ["Root/Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Sword", "Gem"]],
             ["Root/Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Root/Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["Root/Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -970,7 +970,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Root", "Arm", "Hand", "Sword", "Gem"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -983,7 +983,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"],
+            ["Root/Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Root/Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Root/Skeleton3D/Hand/Sword", "MeshInstance3D"],
             ["Root/Skeleton3D/Hand/Sword/Gem", "MeshInstance3D"]
@@ -994,7 +994,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Root", "Arm", "Hand", "Sword", "Gem"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -1035,7 +1035,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
             ["Skeleton3D/Eye/Eye", "Camera3D"]
           ]
@@ -1045,7 +1045,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
             ["Skeleton3D/Eye/Eye", "Camera3D"]
           ]
@@ -1055,7 +1055,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
             ["Skeleton3D/Eye/Eye", "Camera3D"]
           ]
@@ -1065,7 +1065,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
             ["Skeleton3D/Eye/Eye", "Camera3D"]
           ]
@@ -1075,7 +1075,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Eye", "Camera3D"]
           ]
@@ -1085,7 +1085,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
             ["Skeleton3D/Eye/Eye", "Camera3D"]
           ]
@@ -1129,7 +1129,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
             ["Skeleton3D/Lamp/Lamp", "OmniLight3D"]
           ]
@@ -1139,7 +1139,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
             ["Skeleton3D/Lamp/Lamp", "OmniLight3D"]
           ]
@@ -1149,7 +1149,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
             ["Skeleton3D/Lamp/Lamp", "OmniLight3D"]
           ]
@@ -1159,7 +1159,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
             ["Skeleton3D/Lamp/Lamp", "OmniLight3D"]
           ]
@@ -1169,7 +1169,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Lamp", "OmniLight3D"]
           ]
@@ -1179,7 +1179,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
             ["Skeleton3D/Lamp/Lamp", "OmniLight3D"]
           ]
@@ -1218,7 +1218,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
             ["Skeleton3D/Eye/Eye", "Camera3D"]
           ]
@@ -1228,7 +1228,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
             ["Skeleton3D/Eye/Eye", "Camera3D"]
           ]
@@ -1238,7 +1238,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
             ["Skeleton3D/Eye/Eye", "Camera3D"]
           ]
@@ -1248,7 +1248,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
             ["Skeleton3D/Eye/Eye", "Camera3D"]
           ]
@@ -1258,7 +1258,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
             ["Skeleton3D/Eye/Eye", "Camera3D"]
           ]
@@ -1268,7 +1268,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
             ["Skeleton3D/Eye/Eye", "Camera3D"]
           ]
@@ -1312,7 +1312,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
             ["Skeleton3D/Lamp/Lamp", "OmniLight3D"]
           ]
@@ -1322,7 +1322,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
             ["Skeleton3D/Lamp/Lamp", "OmniLight3D"]
           ]
@@ -1332,7 +1332,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
             ["Skeleton3D/Lamp/Lamp", "OmniLight3D"]
           ]
@@ -1342,7 +1342,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
             ["Skeleton3D/Lamp/Lamp", "OmniLight3D"]
           ]
@@ -1352,7 +1352,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
             ["Skeleton3D/Lamp/Lamp", "OmniLight3D"]
           ]
@@ -1362,7 +1362,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
             ["Skeleton3D/Lamp/Lamp", "OmniLight3D"]
           ]
@@ -1405,7 +1405,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"],
+            ["Root/Skeleton3D", "Skeleton3D", ["Hand_2"]],
             ["Root/Hand", "MeshInstance3D"]
           ]
         },
@@ -1414,7 +1414,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Root", "Hand", "Hand_2"]],
             ["Skeleton3D/Hand_2", "BoneAttachment3D", "Hand_2"],
             ["Skeleton3D/Hand_2/Hand_2", "MeshInstance3D"]
           ]
@@ -1425,7 +1425,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"],
+            ["Root/Skeleton3D", "Skeleton3D", ["Hand_2"]],
             ["Root/Hand", "MeshInstance3D"]
           ]
         },
@@ -1434,7 +1434,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Root", "Hand", "Hand_2"]],
             ["Skeleton3D/Hand_2", "BoneAttachment3D", "Hand_2"],
             ["Skeleton3D/Hand_2/Hand_2", "MeshInstance3D"]
           ]
@@ -1445,7 +1445,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"],
+            ["Root/Skeleton3D", "Skeleton3D", ["Hand_2"]],
             ["Root/Hand", "MeshInstance3D"]
           ]
         },
@@ -1454,7 +1454,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Root", "Hand", "Hand_2"]],
             ["Skeleton3D/Hand_2", "BoneAttachment3D", "Hand_2"],
             ["Skeleton3D/Hand_2/Hand_2", "MeshInstance3D"]
           ]
@@ -1507,14 +1507,14 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"]
+            ["Root/Skeleton3D", "Skeleton3D", ["Head", "Hat", "Head_2", "Cap"]]
           ]
         },
         {
           "file": "twoskel_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Head", "Hat", "Head_2", "Cap"]]]
         },
         {
           "file": "twoskel_n1_nobones",
@@ -1522,14 +1522,14 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"]
+            ["Root/Skeleton3D", "Skeleton3D", ["Head", "Hat", "Head_2", "Cap"]]
           ]
         },
         {
           "file": "twoskel_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Head", "Hat", "Head_2", "Cap"]]]
         },
         {
           "file": "twoskel_n2_nobones",
@@ -1537,14 +1537,14 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"]
+            ["Root/Skeleton3D", "Skeleton3D", ["Head", "Hat", "Head_2", "Cap"]]
           ]
         },
         {
           "file": "twoskel_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Head", "Hat", "Head_2", "Cap"]]]
         }
       ]
     },
@@ -1585,7 +1585,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -1594,7 +1594,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -1604,7 +1604,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -1613,7 +1613,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -1623,7 +1623,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -1632,7 +1632,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         }
@@ -1680,7 +1680,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"],
             ["Armature/Body", "Node3D"],
             ["Armature/Body/Gem", "MeshInstance3D"]
@@ -1691,7 +1691,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Body", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
             ["Skeleton3D/Gem/Gem", "MeshInstance3D"],
             ["Skeleton3D/Body", "MeshInstance3D"]
@@ -1703,7 +1703,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"],
             ["Armature/Body", "Node3D"],
             ["Armature/Body/Gem", "MeshInstance3D"]
@@ -1714,7 +1714,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Body", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
             ["Skeleton3D/Gem/Gem", "MeshInstance3D"],
             ["Skeleton3D/Body", "MeshInstance3D"]
@@ -1726,7 +1726,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"],
             ["Armature/Body", "Node3D"],
             ["Armature/Body/Gem", "MeshInstance3D"]
@@ -1737,7 +1737,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Body", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
             ["Skeleton3D/Gem/Gem", "MeshInstance3D"],
             ["Skeleton3D/Body", "MeshInstance3D"]
@@ -1783,7 +1783,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -1792,7 +1792,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -1802,7 +1802,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -1811,7 +1811,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -1821,7 +1821,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -1830,7 +1830,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         }
@@ -1878,7 +1878,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"],
             ["Armature/Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -1888,7 +1888,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"],
             ["Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -1899,7 +1899,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"],
             ["Armature/Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -1909,7 +1909,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"],
             ["Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -1920,7 +1920,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"],
             ["Armature/Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -1930,7 +1930,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"],
             ["Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -1980,14 +1980,14 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"]
+            ["Root/Skeleton3D", "Skeleton3D", ["Hip", "Prop", "Finger"]]
           ]
         },
         {
           "file": "nested_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Hip", "Prop", "Finger"]]]
         },
         {
           "file": "nested_n1_nobones",
@@ -1995,14 +1995,14 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"]
+            ["Root/Skeleton3D", "Skeleton3D", ["Hip", "Prop", "Finger"]]
           ]
         },
         {
           "file": "nested_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Hip", "Prop", "Finger"]]]
         },
         {
           "file": "nested_n2_nobones",
@@ -2010,14 +2010,14 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"]
+            ["Root/Skeleton3D", "Skeleton3D", ["Hip", "Prop", "Finger"]]
           ]
         },
         {
           "file": "nested_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Hip", "Prop", "Finger"]]]
         }
       ]
     },
@@ -2055,37 +2055,37 @@
           "file": "rootjoint_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         },
         {
           "file": "rootjoint_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         },
         {
           "file": "rootjoint_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         },
         {
           "file": "rootjoint_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         },
         {
           "file": "rootjoint_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         },
         {
           "file": "rootjoint_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         }
       ]
     },
@@ -2123,37 +2123,37 @@
           "file": "gap_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         },
         {
           "file": "gap_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         },
         {
           "file": "gap_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         },
         {
           "file": "gap_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         },
         {
           "file": "gap_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         },
         {
           "file": "gap_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         }
       ]
     },
@@ -2192,14 +2192,14 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"]
+            ["Root/Skeleton3D", "Skeleton3D", ["A", "B"]]
           ]
         },
         {
           "file": "siblings_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "A", "B"]]]
         },
         {
           "file": "siblings_n1_nobones",
@@ -2207,14 +2207,14 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"]
+            ["Root/Skeleton3D", "Skeleton3D", ["A", "B"]]
           ]
         },
         {
           "file": "siblings_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "A", "B"]]]
         },
         {
           "file": "siblings_n2_nobones",
@@ -2222,14 +2222,14 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Root", "Node3D"],
-            ["Root/Skeleton3D", "Skeleton3D"]
+            ["Root/Skeleton3D", "Skeleton3D", ["A", "B"]]
           ]
         },
         {
           "file": "siblings_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "A", "B"]]]
         }
       ]
     },
@@ -2272,7 +2272,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
@@ -2283,7 +2283,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
@@ -2294,7 +2294,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
@@ -2305,7 +2305,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
@@ -2316,7 +2316,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Sword", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
@@ -2327,7 +2327,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
@@ -2377,7 +2377,7 @@
           "nodes": [
             ["Rig", "Node3D"],
             ["Rig/Armature", "Node3D"],
-            ["Rig/Armature/Skeleton3D", "Skeleton3D"],
+            ["Rig/Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Rig/Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -2386,7 +2386,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Rig", "Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -2397,7 +2397,7 @@
           "nodes": [
             ["Rig", "Node3D"],
             ["Rig/Armature", "Node3D"],
-            ["Rig/Armature/Skeleton3D", "Skeleton3D"],
+            ["Rig/Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Rig/Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -2406,7 +2406,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Rig", "Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -2417,7 +2417,7 @@
           "nodes": [
             ["Rig", "Node3D"],
             ["Rig/Armature", "Node3D"],
-            ["Rig/Armature/Skeleton3D", "Skeleton3D"],
+            ["Rig/Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Rig/Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -2426,7 +2426,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Rig", "Armature", "Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         }
@@ -2471,7 +2471,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip", "Gem"]],
             ["Armature/Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
             ["Armature/Skeleton3D/Gem/Gem", "MeshInstance3D"],
             ["Armature/Skeleton3D/Hip", "MeshInstance3D"]
@@ -2482,7 +2482,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
             ["Skeleton3D/Gem/Gem", "MeshInstance3D"],
             ["Skeleton3D/Hip", "MeshInstance3D"]
@@ -2494,7 +2494,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip", "Gem"]],
             ["Armature/Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
             ["Armature/Skeleton3D/Gem/Gem", "MeshInstance3D"],
             ["Armature/Skeleton3D/Hip", "MeshInstance3D"]
@@ -2505,7 +2505,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
             ["Skeleton3D/Gem/Gem", "MeshInstance3D"],
             ["Skeleton3D/Hip", "MeshInstance3D"]
@@ -2517,7 +2517,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Hip2", "BoneAttachment3D", "Hip"],
             ["Armature/Skeleton3D/Hip2/Gem", "MeshInstance3D"],
             ["Armature/Skeleton3D/Hip", "MeshInstance3D"]
@@ -2528,7 +2528,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
             ["Skeleton3D/Gem/Gem", "MeshInstance3D"],
             ["Skeleton3D/Hip", "MeshInstance3D"]
@@ -2583,16 +2583,16 @@
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Left", "Node3D"],
-            ["Root/Left/Skeleton3D", "Skeleton3D"],
+            ["Root/Left/Skeleton3D", "Skeleton3D", ["LeftHip"]],
             ["Root/Right", "Node3D"],
-            ["Root/Right/Skeleton3D", "Skeleton3D"]
+            ["Root/Right/Skeleton3D", "Skeleton3D", ["RightHip"]]
           ]
         },
         {
           "file": "apart_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Left", "LeftHip", "Right", "RightHip"]]]
         },
         {
           "file": "apart_n1_nobones",
@@ -2601,16 +2601,16 @@
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Left", "Node3D"],
-            ["Root/Left/Skeleton3D", "Skeleton3D"],
+            ["Root/Left/Skeleton3D", "Skeleton3D", ["LeftHip"]],
             ["Root/Right", "Node3D"],
-            ["Root/Right/Skeleton3D", "Skeleton3D"]
+            ["Root/Right/Skeleton3D", "Skeleton3D", ["RightHip"]]
           ]
         },
         {
           "file": "apart_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Left", "LeftHip", "Right", "RightHip"]]]
         },
         {
           "file": "apart_n2_nobones",
@@ -2619,16 +2619,16 @@
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Left", "Node3D"],
-            ["Root/Left/Skeleton3D", "Skeleton3D"],
+            ["Root/Left/Skeleton3D", "Skeleton3D", ["LeftHip"]],
             ["Root/Right", "Node3D"],
-            ["Root/Right/Skeleton3D", "Skeleton3D"]
+            ["Root/Right/Skeleton3D", "Skeleton3D", ["RightHip"]]
           ]
         },
         {
           "file": "apart_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
-          "nodes": [["Skeleton3D", "Skeleton3D"]]
+          "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Left", "LeftHip", "Right", "RightHip"]]]
         }
       ]
     },
@@ -2681,7 +2681,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip", "Knee"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"],
             ["Armature/Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -2691,7 +2691,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Knee"]],
             ["Skeleton3D/Body", "MeshInstance3D"],
             ["Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -2702,7 +2702,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip", "Knee"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"],
             ["Armature/Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -2712,7 +2712,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Knee"]],
             ["Skeleton3D/Body", "MeshInstance3D"],
             ["Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -2723,7 +2723,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip", "Knee"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"],
             ["Armature/Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -2733,7 +2733,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Knee"]],
             ["Skeleton3D/Body", "MeshInstance3D"],
             ["Skeleton3D/Head", "MeshInstance3D"]
           ]
@@ -2781,7 +2781,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Rig", "Node3D"],
-            ["Rig/Skeleton3D", "Skeleton3D"],
+            ["Rig/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Rig/Skeleton3D/Body", "MeshInstance3D"],
             ["Props", "Node3D"]
           ]
@@ -2791,7 +2791,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Rig", "Hip", "Props"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -2801,7 +2801,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Rig", "Node3D"],
-            ["Rig/Skeleton3D", "Skeleton3D"],
+            ["Rig/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Rig/Skeleton3D/Body", "MeshInstance3D"],
             ["Props", "Node3D"]
           ]
@@ -2811,7 +2811,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Rig", "Hip", "Props"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -2821,7 +2821,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Rig", "Node3D"],
-            ["Rig/Skeleton3D", "Skeleton3D"],
+            ["Rig/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Rig/Skeleton3D/Body", "MeshInstance3D"],
             ["Props", "Node3D"]
           ]
@@ -2831,7 +2831,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Rig", "Hip", "Props"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         }
@@ -2874,7 +2874,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton3D2", "Node3D"],
-            ["Skeleton3D2/Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D2/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Skeleton3D2/Skeleton3D/Skeleton3D3", "MeshInstance3D"]
           ]
         },
@@ -2883,7 +2883,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "Hip"]],
             ["Skeleton3D/Skeleton3D2", "MeshInstance3D"]
           ]
         },
@@ -2893,7 +2893,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton3D2", "Node3D"],
-            ["Skeleton3D2/Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D2/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Skeleton3D2/Skeleton3D/Skeleton3D3", "MeshInstance3D"]
           ]
         },
@@ -2902,7 +2902,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "Hip"]],
             ["Skeleton3D/Skeleton3D2", "MeshInstance3D"]
           ]
         },
@@ -2912,7 +2912,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton3D2", "Node3D"],
-            ["Skeleton3D2/Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D2/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Skeleton3D2/Skeleton3D/Skeleton3D3", "MeshInstance3D"]
           ]
         },
@@ -2921,7 +2921,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "Hip"]],
             ["Skeleton3D/Skeleton3D2", "MeshInstance3D"]
           ]
         }
@@ -2960,7 +2960,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
             ["Skeleton3D/bone_3/bone_3", "MeshInstance3D"]
           ]
@@ -2970,7 +2970,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
             ["Skeleton3D/bone_3/bone_3", "MeshInstance3D"]
           ]
@@ -2980,7 +2980,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
             ["Skeleton3D/bone_3/bone_3", "MeshInstance3D"]
           ]
@@ -2990,7 +2990,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
             ["Skeleton3D/bone_3/bone_3", "MeshInstance3D"]
           ]
@@ -3000,7 +3000,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone", "bone_2"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
             ["Skeleton3D/bone_2/Mesh", "MeshInstance3D"]
           ]
@@ -3010,7 +3010,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
             ["Skeleton3D/bone_3/bone_3", "MeshInstance3D"]
           ]
@@ -3054,7 +3054,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["First", "MeshInstance3D"],
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hip", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"]
           ]
@@ -3064,7 +3064,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["First", "Hip", "Sword"]],
             ["Skeleton3D/First", "BoneAttachment3D", "First"],
             ["Skeleton3D/First/First", "MeshInstance3D"],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -3077,7 +3077,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["First", "MeshInstance3D"],
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hip", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"]
           ]
@@ -3087,7 +3087,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["First", "Hip", "Sword"]],
             ["Skeleton3D/First", "BoneAttachment3D", "First"],
             ["Skeleton3D/First/First", "MeshInstance3D"],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -3100,7 +3100,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["First", "MeshInstance3D"],
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Skeleton3D/Hip", "BoneAttachment3D", "Hip"],
             ["Skeleton3D/Hip/Sword", "MeshInstance3D"]
           ]
@@ -3110,7 +3110,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["First", "Hip", "Sword"]],
             ["Skeleton3D/First", "BoneAttachment3D", "First"],
             ["Skeleton3D/First/First", "MeshInstance3D"],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -3153,7 +3153,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -3168,7 +3168,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -3183,7 +3183,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -3237,7 +3237,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -3253,7 +3253,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -3269,7 +3269,7 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Armature", "Node3D"],
-            ["Armature/Skeleton3D", "Skeleton3D"],
+            ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
             ["Armature/Skeleton3D/Body", "MeshInstance3D"]
           ]
         },
@@ -3321,7 +3321,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword", "Sword2", "Sword_2"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["Skeleton3D/Sword2", "BoneAttachment3D", "Sword2"],
@@ -3335,7 +3335,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword", "Sword2", "Sword_2"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["Skeleton3D/Sword2", "BoneAttachment3D", "Sword2"],
@@ -3349,7 +3349,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword", "Sword2", "Sword_2"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["Skeleton3D/Sword2", "BoneAttachment3D", "Sword2"],
@@ -3363,7 +3363,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword", "Sword2", "Sword_2"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["Skeleton3D/Sword2", "BoneAttachment3D", "Sword2"],
@@ -3377,7 +3377,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": false,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
             ["Skeleton3D/Hand/Sword", "MeshInstance3D"],
             ["Skeleton3D/Hand/Sword2", "MeshInstance3D"],
@@ -3389,7 +3389,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hand", "Sword", "Sword2", "Sword_2"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
             ["Skeleton3D/Sword/Sword", "MeshInstance3D"],
             ["Skeleton3D/Sword2", "BoneAttachment3D", "Sword2"],
@@ -4890,7 +4890,39 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton", "Node3D"],
-            ["Skeleton/Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton/Skeleton3D",
+              "Skeleton3D",
+              [
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton/Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -4900,7 +4932,40 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Skeleton",
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -4911,7 +4976,39 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton", "Node3D"],
-            ["Skeleton/Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton/Skeleton3D",
+              "Skeleton3D",
+              [
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton/Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -4921,7 +5018,40 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Skeleton",
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -4932,7 +5062,39 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton", "Node3D"],
-            ["Skeleton/Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton/Skeleton3D",
+              "Skeleton3D",
+              [
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton/Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -4942,7 +5104,40 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Skeleton",
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -5322,7 +5517,23 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton", "Node3D"],
-            ["Skeleton/Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton/Skeleton3D",
+              "Skeleton3D",
+              [
+                "MASTER",
+                "body",
+                "eyes",
+                "r-frontleg",
+                "r-frontleg001",
+                "l-frontleg",
+                "l-frontleg001",
+                "r-backleg",
+                "r-backleg001",
+                "l-backleg",
+                "l-backleg001"
+              ]
+            ],
             ["Skeleton/Skeleton3D/Body", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -5332,7 +5543,24 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Skeleton",
+                "MASTER",
+                "body",
+                "eyes",
+                "r-frontleg",
+                "r-frontleg001",
+                "l-frontleg",
+                "l-frontleg001",
+                "r-backleg",
+                "r-backleg001",
+                "l-backleg",
+                "l-backleg001"
+              ]
+            ],
             ["Skeleton3D/Body", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -5343,7 +5571,23 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton", "Node3D"],
-            ["Skeleton/Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton/Skeleton3D",
+              "Skeleton3D",
+              [
+                "MASTER",
+                "body",
+                "eyes",
+                "r-frontleg",
+                "r-frontleg001",
+                "l-frontleg",
+                "l-frontleg001",
+                "r-backleg",
+                "r-backleg001",
+                "l-backleg",
+                "l-backleg001"
+              ]
+            ],
             ["Skeleton/Skeleton3D/Body", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -5353,7 +5597,24 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Skeleton",
+                "MASTER",
+                "body",
+                "eyes",
+                "r-frontleg",
+                "r-frontleg001",
+                "l-frontleg",
+                "l-frontleg001",
+                "r-backleg",
+                "r-backleg001",
+                "l-backleg",
+                "l-backleg001"
+              ]
+            ],
             ["Skeleton3D/Body", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -5364,7 +5625,23 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton", "Node3D"],
-            ["Skeleton/Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton/Skeleton3D",
+              "Skeleton3D",
+              [
+                "MASTER",
+                "body",
+                "eyes",
+                "r-frontleg",
+                "r-frontleg001",
+                "l-frontleg",
+                "l-frontleg001",
+                "r-backleg",
+                "r-backleg001",
+                "l-backleg",
+                "l-backleg001"
+              ]
+            ],
             ["Skeleton/Skeleton3D/Body", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -5374,7 +5651,24 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Skeleton",
+                "MASTER",
+                "body",
+                "eyes",
+                "r-frontleg",
+                "r-frontleg001",
+                "l-frontleg",
+                "l-frontleg001",
+                "r-backleg",
+                "r-backleg001",
+                "l-backleg",
+                "l-backleg001"
+              ]
+            ],
             ["Skeleton3D/Body", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -8370,7 +8664,57 @@
           "nodes": [
             ["root", "Node3D"],
             ["root/root_001", "Node3D"],
-            ["root/root_001/Skeleton3D", "Skeleton3D"],
+            [
+              "root/root_001/Skeleton3D",
+              "Skeleton3D",
+              [
+                "pelvis",
+                "thigh.l",
+                "calf.l",
+                "foot.l",
+                "ball.l",
+                "spine_01",
+                "spine_02",
+                "neck_01",
+                "head",
+                "clavicle.l",
+                "upperarm.l",
+                "lowerarm.l",
+                "hand.l",
+                "thumb_01.l",
+                "thumb_02.l",
+                "thumb_03.l",
+                "ring_01.l",
+                "ring_02.l",
+                "ring_03.l",
+                "middle_01.l",
+                "middle_02.l",
+                "middle_03.l",
+                "index_01.l",
+                "index_02.l",
+                "index_03.l",
+                "clavicle.r",
+                "upperarm.r",
+                "lowerarm.r",
+                "hand.r",
+                "thumb_01.r",
+                "thumb_02.r",
+                "thumb_03.r",
+                "ring_01.r",
+                "ring_02.r",
+                "ring_03.r",
+                "middle_01.r",
+                "middle_02.r",
+                "middle_03.r",
+                "index_01.r",
+                "index_02.r",
+                "index_03.r",
+                "thigh.r",
+                "calf.r",
+                "foot.r",
+                "ball.r"
+              ]
+            ],
             ["root/root_001/Skeleton3D/body_001", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -8380,7 +8724,59 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "root",
+                "root.001",
+                "pelvis",
+                "thigh.l",
+                "calf.l",
+                "foot.l",
+                "ball.l",
+                "spine_01",
+                "spine_02",
+                "neck_01",
+                "head",
+                "clavicle.l",
+                "upperarm.l",
+                "lowerarm.l",
+                "hand.l",
+                "thumb_01.l",
+                "thumb_02.l",
+                "thumb_03.l",
+                "ring_01.l",
+                "ring_02.l",
+                "ring_03.l",
+                "middle_01.l",
+                "middle_02.l",
+                "middle_03.l",
+                "index_01.l",
+                "index_02.l",
+                "index_03.l",
+                "clavicle.r",
+                "upperarm.r",
+                "lowerarm.r",
+                "hand.r",
+                "thumb_01.r",
+                "thumb_02.r",
+                "thumb_03.r",
+                "ring_01.r",
+                "ring_02.r",
+                "ring_03.r",
+                "middle_01.r",
+                "middle_02.r",
+                "middle_03.r",
+                "index_01.r",
+                "index_02.r",
+                "index_03.r",
+                "thigh.r",
+                "calf.r",
+                "foot.r",
+                "ball.r"
+              ]
+            ],
             ["Skeleton3D/body_001", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -8392,7 +8788,57 @@
           "nodes": [
             ["root", "Node3D"],
             ["root/root_001", "Node3D"],
-            ["root/root_001/Skeleton3D", "Skeleton3D"],
+            [
+              "root/root_001/Skeleton3D",
+              "Skeleton3D",
+              [
+                "pelvis",
+                "thigh.l",
+                "calf.l",
+                "foot.l",
+                "ball.l",
+                "spine_01",
+                "spine_02",
+                "neck_01",
+                "head",
+                "clavicle.l",
+                "upperarm.l",
+                "lowerarm.l",
+                "hand.l",
+                "thumb_01.l",
+                "thumb_02.l",
+                "thumb_03.l",
+                "ring_01.l",
+                "ring_02.l",
+                "ring_03.l",
+                "middle_01.l",
+                "middle_02.l",
+                "middle_03.l",
+                "index_01.l",
+                "index_02.l",
+                "index_03.l",
+                "clavicle.r",
+                "upperarm.r",
+                "lowerarm.r",
+                "hand.r",
+                "thumb_01.r",
+                "thumb_02.r",
+                "thumb_03.r",
+                "ring_01.r",
+                "ring_02.r",
+                "ring_03.r",
+                "middle_01.r",
+                "middle_02.r",
+                "middle_03.r",
+                "index_01.r",
+                "index_02.r",
+                "index_03.r",
+                "thigh.r",
+                "calf.r",
+                "foot.r",
+                "ball.r"
+              ]
+            ],
             ["root/root_001/Skeleton3D/body_001", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -8402,7 +8848,59 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "root",
+                "root.001",
+                "pelvis",
+                "thigh.l",
+                "calf.l",
+                "foot.l",
+                "ball.l",
+                "spine_01",
+                "spine_02",
+                "neck_01",
+                "head",
+                "clavicle.l",
+                "upperarm.l",
+                "lowerarm.l",
+                "hand.l",
+                "thumb_01.l",
+                "thumb_02.l",
+                "thumb_03.l",
+                "ring_01.l",
+                "ring_02.l",
+                "ring_03.l",
+                "middle_01.l",
+                "middle_02.l",
+                "middle_03.l",
+                "index_01.l",
+                "index_02.l",
+                "index_03.l",
+                "clavicle.r",
+                "upperarm.r",
+                "lowerarm.r",
+                "hand.r",
+                "thumb_01.r",
+                "thumb_02.r",
+                "thumb_03.r",
+                "ring_01.r",
+                "ring_02.r",
+                "ring_03.r",
+                "middle_01.r",
+                "middle_02.r",
+                "middle_03.r",
+                "index_01.r",
+                "index_02.r",
+                "index_03.r",
+                "thigh.r",
+                "calf.r",
+                "foot.r",
+                "ball.r"
+              ]
+            ],
             ["Skeleton3D/body_001", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -8414,7 +8912,57 @@
           "nodes": [
             ["root", "Node3D"],
             ["root/root_001", "Node3D"],
-            ["root/root_001/Skeleton3D", "Skeleton3D"],
+            [
+              "root/root_001/Skeleton3D",
+              "Skeleton3D",
+              [
+                "pelvis",
+                "thigh.l",
+                "calf.l",
+                "foot.l",
+                "ball.l",
+                "spine_01",
+                "spine_02",
+                "neck_01",
+                "head",
+                "clavicle.l",
+                "upperarm.l",
+                "lowerarm.l",
+                "hand.l",
+                "thumb_01.l",
+                "thumb_02.l",
+                "thumb_03.l",
+                "ring_01.l",
+                "ring_02.l",
+                "ring_03.l",
+                "middle_01.l",
+                "middle_02.l",
+                "middle_03.l",
+                "index_01.l",
+                "index_02.l",
+                "index_03.l",
+                "clavicle.r",
+                "upperarm.r",
+                "lowerarm.r",
+                "hand.r",
+                "thumb_01.r",
+                "thumb_02.r",
+                "thumb_03.r",
+                "ring_01.r",
+                "ring_02.r",
+                "ring_03.r",
+                "middle_01.r",
+                "middle_02.r",
+                "middle_03.r",
+                "index_01.r",
+                "index_02.r",
+                "index_03.r",
+                "thigh.r",
+                "calf.r",
+                "foot.r",
+                "ball.r"
+              ]
+            ],
             ["root/root_001/Skeleton3D/body_001", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -8424,7 +8972,59 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "root",
+                "root.001",
+                "pelvis",
+                "thigh.l",
+                "calf.l",
+                "foot.l",
+                "ball.l",
+                "spine_01",
+                "spine_02",
+                "neck_01",
+                "head",
+                "clavicle.l",
+                "upperarm.l",
+                "lowerarm.l",
+                "hand.l",
+                "thumb_01.l",
+                "thumb_02.l",
+                "thumb_03.l",
+                "ring_01.l",
+                "ring_02.l",
+                "ring_03.l",
+                "middle_01.l",
+                "middle_02.l",
+                "middle_03.l",
+                "index_01.l",
+                "index_02.l",
+                "index_03.l",
+                "clavicle.r",
+                "upperarm.r",
+                "lowerarm.r",
+                "hand.r",
+                "thumb_01.r",
+                "thumb_02.r",
+                "thumb_03.r",
+                "ring_01.r",
+                "ring_02.r",
+                "ring_03.r",
+                "middle_01.r",
+                "middle_02.r",
+                "middle_03.r",
+                "index_01.r",
+                "index_02.r",
+                "index_03.r",
+                "thigh.r",
+                "calf.r",
+                "foot.r",
+                "ball.r"
+              ]
+            ],
             ["Skeleton3D/body_001", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -9921,7 +10521,39 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton", "Node3D"],
-            ["Skeleton/Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton/Skeleton3D",
+              "Skeleton3D",
+              [
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton/Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -9931,7 +10563,40 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Skeleton",
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -9942,7 +10607,39 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton", "Node3D"],
-            ["Skeleton/Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton/Skeleton3D",
+              "Skeleton3D",
+              [
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton/Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -9952,7 +10649,40 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Skeleton",
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -9963,7 +10693,39 @@
           "importAsSkeletonBones": false,
           "nodes": [
             ["Skeleton", "Node3D"],
-            ["Skeleton/Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton/Skeleton3D",
+              "Skeleton3D",
+              [
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton/Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -9973,7 +10735,40 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Skeleton",
+                "MASTER",
+                "hip",
+                "waist",
+                "chest",
+                "neck",
+                "headtracker",
+                "head",
+                "vent",
+                "r-arm",
+                "r-forearm",
+                "l-arm",
+                "l-forearm",
+                "r-thigh",
+                "r-leg",
+                "r-foot",
+                "l-thigh",
+                "l-leg",
+                "l-foot",
+                "HEAD",
+                "r-LEGCONTROL",
+                "l-LEGCONTROL",
+                "r-LEGORIENT",
+                "l-LEGORIENT",
+                "r-ARMCONTROL",
+                "l-ARMCONTROL",
+                "r-ARMORIENT",
+                "l-ARMORIENT"
+              ]
+            ],
             ["Skeleton3D/Robot", "MeshInstance3D"],
             ["AnimationPlayer", "AnimationPlayer"]
           ]
@@ -10145,7 +10940,29 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Cube",
+                "Sphere",
+                "Sphere.001",
+                "Sphere.002",
+                "Sphere.003",
+                "Sphere.004",
+                "Sphere.005",
+                "Sphere.006",
+                "Sphere.007",
+                "Sphere.008",
+                "Sphere.009",
+                "Sphere.010",
+                "Sphere.011",
+                "Sphere.012",
+                "Sphere.013",
+                "Sphere.014",
+                "Sphere.015"
+              ]
+            ],
             ["Skeleton3D/Cube", "BoneAttachment3D", "Cube"],
             ["Skeleton3D/Cube/Cube", "MeshInstance3D"],
             ["Skeleton3D/Sphere", "BoneAttachment3D", "Sphere"],
@@ -10211,7 +11028,29 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Cube",
+                "Sphere",
+                "Sphere.001",
+                "Sphere.002",
+                "Sphere.003",
+                "Sphere.004",
+                "Sphere.005",
+                "Sphere.006",
+                "Sphere.007",
+                "Sphere.008",
+                "Sphere.009",
+                "Sphere.010",
+                "Sphere.011",
+                "Sphere.012",
+                "Sphere.013",
+                "Sphere.014",
+                "Sphere.015"
+              ]
+            ],
             ["Skeleton3D/Cube", "BoneAttachment3D", "Cube"],
             ["Skeleton3D/Cube/Cube", "MeshInstance3D"],
             ["Skeleton3D/Sphere", "BoneAttachment3D", "Sphere"],
@@ -10277,7 +11116,29 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "Cube",
+                "Sphere",
+                "Sphere.001",
+                "Sphere.002",
+                "Sphere.003",
+                "Sphere.004",
+                "Sphere.005",
+                "Sphere.006",
+                "Sphere.007",
+                "Sphere.008",
+                "Sphere.009",
+                "Sphere.010",
+                "Sphere.011",
+                "Sphere.012",
+                "Sphere.013",
+                "Sphere.014",
+                "Sphere.015"
+              ]
+            ],
             ["Skeleton3D/Cube", "BoneAttachment3D", "Cube"],
             ["Skeleton3D/Cube/Cube", "MeshInstance3D"],
             ["Skeleton3D/Sphere", "BoneAttachment3D", "Sphere"],
@@ -10361,7 +11222,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["SmallPart", "LargePart"]],
             ["Skeleton3D/SmallPart", "BoneAttachment3D", "SmallPart"],
             ["Skeleton3D/SmallPart/SmallPart", "MeshInstance3D"],
             ["Skeleton3D/LargePart", "BoneAttachment3D", "LargePart"],
@@ -10382,7 +11243,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["SmallPart", "LargePart"]],
             ["Skeleton3D/SmallPart", "BoneAttachment3D", "SmallPart"],
             ["Skeleton3D/SmallPart/SmallPart", "MeshInstance3D"],
             ["Skeleton3D/LargePart", "BoneAttachment3D", "LargePart"],
@@ -10403,7 +11264,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["SmallPart", "LargePart"]],
             ["Skeleton3D/SmallPart", "BoneAttachment3D", "SmallPart"],
             ["Skeleton3D/SmallPart/SmallPart", "MeshInstance3D"],
             ["Skeleton3D/LargePart", "BoneAttachment3D", "LargePart"],
@@ -10459,7 +11320,7 @@
           "namingVersion": 0,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Rig", "Torso", "Arm"]],
             ["Skeleton3D/Torso", "BoneAttachment3D", "Torso"],
             ["Skeleton3D/Torso/Torso", "MeshInstance3D"]
           ]
@@ -10479,7 +11340,7 @@
           "namingVersion": 1,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Rig", "Torso", "Arm"]],
             ["Skeleton3D/Torso", "BoneAttachment3D", "Torso"],
             ["Skeleton3D/Torso/Torso", "MeshInstance3D"]
           ]
@@ -10499,7 +11360,7 @@
           "namingVersion": 2,
           "importAsSkeletonBones": true,
           "nodes": [
-            ["Skeleton3D", "Skeleton3D"],
+            ["Skeleton3D", "Skeleton3D", ["Rig", "Torso", "Arm"]],
             ["Skeleton3D/Torso", "BoneAttachment3D", "Torso"],
             ["Skeleton3D/Torso/Torso", "MeshInstance3D"]
           ]

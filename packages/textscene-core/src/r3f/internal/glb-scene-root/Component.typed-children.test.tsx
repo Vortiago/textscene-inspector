@@ -16,6 +16,9 @@ import { SceneStack } from '../../testing/SceneStack';
 import { useSelection, type SelectionContextValue } from '../../contexts/SelectionContext';
 import { visibleInTree } from '../../visibleInTree';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
+import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { AS_BONES } from '../../../resources/formats/glb/testing/noSidecar';
+import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { settleLoads } from '../../testing/settleLoads';
 import { lineOpacities } from '../../testing/GizmoScene';
@@ -95,14 +98,15 @@ nodeComponentRegistry.register({ typeName: 'ScenePeek', Component: ScenePeek });
 interface SceneSetup {
   /** The scene's roots, which instance `GLB_PATH` or a sub-scene that does. */
   roots: TscnNode[];
+  rig?: THREE.Object3D;
   externalResources: TscnScene['externalResources'];
   /** Sub-scenes the roots instance, by path. */
   subScenes?: ReadonlyMap<string, TscnScene>;
 }
 
-async function renderScene({ roots, externalResources, subScenes = new Map() }: SceneSetup) {
+async function renderScene({ roots, externalResources, subScenes = new Map(), rig = rigGlb() }: SceneSetup) {
   const fake = createFakeResourceLoader();
-  seedGlbInstance(fake, GLB_PATH, rigGlb());
+  seedGlbInstance(fake, GLB_PATH, rig);
   for (const [path, scene] of subScenes) fake.scenes.seed(path, scene);
   const renderer = await ReactThreeTestRenderer.create(
     <SceneStack loader={fake.loader} scene={{ internalResources: [BOX_MESH], externalResources }}>
@@ -116,8 +120,9 @@ async function renderScene({ roots, externalResources, subScenes = new Map() }: 
 }
 
 /** The rig instanced directly, with `children` authored under the instancing node. */
-function render(children: TscnNode[]) {
+function render(children: TscnNode[], rig?: THREE.Object3D) {
   return renderScene({
+    rig,
     roots: [rigInstance(children)],
     externalResources: [{ id: 'rig', path: GLB_PATH, type: 'PackedScene' }],
   });
@@ -150,6 +155,13 @@ function hasAncestor(object: THREE.Object3D, ancestor: THREE.Object3D): boolean 
 afterEach(() => vi.restoreAllMocks());
 
 describe('GLBSceneRoot — a typed node addressed into the GLB', () => {
+  it('registers a child of a root skeleton beside the first bone', async () => {
+    const rig = await createGLBMesh(RIG_GLB, AS_BONES);
+    await render([{ ...typedMesh('Marker', 'Skeleton3D'), index: 0 }], rig);
+    expect(selection.nodeObjectMap.has('Rig/Marker')).toBe(true);
+    expect(selection.nodeObjectMap.has('Rig/Armature/Marker')).toBe(false);
+  });
+
   it('mounts under the matched GLB object, at that object’s world matrix times its own transform', async () => {
     const renderer = await render([typedMesh('Marker', 'Skeleton/Torso', translated(1, 0, 0))]);
 

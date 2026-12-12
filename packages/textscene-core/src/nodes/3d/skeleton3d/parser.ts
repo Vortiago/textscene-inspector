@@ -2,9 +2,9 @@
 
 import type { OverrideLayer } from '../../../core/NodeRegistry';
 import type { ParsedHeading } from '../../../parser/utils';
-import { boolOr, realOr } from '../../../parser/valueParsers';
+import { realOr } from '../../../parser/valueParsers';
 import { parseNode3D } from '../../base/node3d/parser';
-import { readBones, type BoneChange } from './readBones';
+import { readBones, showRestOnlyOf, type BoneChange } from './readBones';
 import type { Skeleton3DProperties } from './types';
 
 export function parseSkeleton3D(
@@ -14,7 +14,7 @@ export function parseSkeleton3D(
 ): Skeleton3DProperties {
   const changes: BoneChange[] = [];
   const bones = override ? readBones(override.written, override.held.bones, changes) : readBones(properties);
-  const showRestOnly = boolOr(properties.show_rest_only, false, 'Skeleton3D show_rest_only');
+  const showRestOnly = showRestOnlyOf(properties);
   const result: Skeleton3DProperties = {
     ...parseNode3D(heading, properties),
     bones,

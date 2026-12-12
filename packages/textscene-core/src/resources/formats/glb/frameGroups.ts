@@ -7,23 +7,39 @@
 
 import * as THREE from 'three';
 import {
+  godotBoneRest,
   godotFrames,
-  godotSkeletonOfBone,
+  godotJoint,
   isUnderGodotSkeleton,
   markFrameGroup,
+  separateSkeletonParent,
   type GodotFrame,
 } from './godotNodes';
 
 /** Call once on a loaded glTF, after `tagGodotNodes`. */
-export function groupFrames(root: THREE.Object3D): void {
-  const frames: { host: THREE.Object3D; frame: GodotFrame }[] = [];
-  root.traverse((host) => {
-    for (const frame of godotFrames(host)) frames.push({ host, frame });
+export function groupFrames(root: THREE.Object3D): THREE.Object3D {
+  const hosts: THREE.Object3D[] = [];
+  root.traverse((object) => {
+    if (godotFrames(object).length || (isUnderGodotSkeleton(object) && object.children.length))
+      hosts.push(object);
   });
-  for (const { host, frame } of frames) {
-    const members = host.children.filter((child) => belongsTo(child, frame));
-    if (members.length > 0) groupAt(host, frame.path, members);
+  // Keep the children at the mesh’s original path before putting the frames around them.
+  let result = root;
+  for (const [index, node] of hosts.entries()) {
+    if (!isUnderGodotSkeleton(node)) continue;
+    const holder = separateSkeletonParent(node);
+    hosts[index] = holder;
+    if (node === root) result = holder;
   }
+  for (const host of hosts) {
+    for (const frame of godotFrames(host)) {
+      // A promoted mesh keeps its children. A scene can attach siblings of the mesh to its bone.
+      const needsEmptyAttachment = frame.kind === 'boneAttachment' && godotBoneRest(host) !== undefined;
+      const members = needsEmptyAttachment ? [] : host.children.filter((child) => belongsTo(child, frame));
+      if (needsEmptyAttachment || members.length) groupAt(host, frame.path, members);
+    }
+  }
+  return result;
 }
 
 /**
@@ -32,13 +48,18 @@ export function groupFrames(root: THREE.Object3D): void {
  * mesh, which Godot moves to the Skeleton3D.
  */
 function belongsTo(child: THREE.Object3D, { path, kind }: GodotFrame): boolean {
-  const skeleton = godotSkeletonOfBone(child);
+  const skeleton = godotJoint(child)?.skeleton;
   return kind === 'skeleton' ? skeleton === path : skeleton === undefined && !isUnderGodotSkeleton(child);
 }
 
 function groupAt(host: THREE.Object3D, framePath: string, members: THREE.Object3D[]): void {
   const group = new THREE.Group();
   markFrameGroup(group, framePath);
+  if (!members.length) {
+    group.matrixAutoUpdate = false;
+    host.add(group);
+    return;
+  }
   const place = host.children.indexOf(members[0]!);
   group.add(...members);
   // `add` would append. The group takes the first member's place, so the tree order holds.

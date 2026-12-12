@@ -9,7 +9,7 @@ import { validateNodeName } from '../string/nodeName';
 import { gltfImportNames } from './gltfImportNames';
 import measured from './gltfImportScene.godot.json';
 
-type MeasuredNode = [path: string, type: string, bone?: string];
+type MeasuredNode = [path: string, type: string, bone?: string | string[]];
 
 /** The nodes the importer adds that no glTF node stands for. */
 const ADDED_TYPES = ['Skeleton3D', 'BoneAttachment3D', 'AnimationPlayer'];
@@ -20,7 +20,7 @@ const ADDED_TYPES = ['Skeleton3D', 'BoneAttachment3D', 'AnimationPlayer'];
  */
 function godotRow([path, type, bone]: MeasuredNode): unknown[] {
   if (!ADDED_TYPES.includes(type)) return [path, 'Node3D', undefined];
-  return [path, type, bone === undefined ? undefined : validateNodeName(bone)];
+  return [path, type, typeof bone === 'string' ? validateNodeName(bone) : bone];
 }
 
 describe.each(measured.models)('the scene built from $name', (model) => {
@@ -28,8 +28,9 @@ describe.each(measured.models)('the scene built from $name', (model) => {
     'matches Godot for $file',
     ({ file, namingVersion, importAsSkeletonBones, nodes }) => {
       const names = gltfImportNames(model.gltf, { namingVersion, importAsSkeletonBones, fileName: file });
-      const built = names.scene.map(({ path, kind, gltfNode }) => {
-        if (kind === 'skeleton') return [path, 'Skeleton3D', undefined];
+      const built = names.scene.map(({ path, kind, gltfNode, bones }) => {
+        if (kind === 'skeleton')
+          return [path, 'Skeleton3D', bones!.map((index) => names.nodes[index]!.bone!.name)];
         if (kind === 'boneAttachment') return [path, 'BoneAttachment3D', names.nodes[gltfNode]!.name];
         if (kind === 'animationPlayer') return [path, 'AnimationPlayer', undefined];
         return [path, 'Node3D', undefined];

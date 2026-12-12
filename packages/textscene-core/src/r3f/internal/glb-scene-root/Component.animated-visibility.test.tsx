@@ -21,7 +21,6 @@ import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
-import { godotNodePaths } from '../../../resources/formats/glb/godotNodes';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { settleLoads } from '../../testing/settleLoads';
@@ -131,15 +130,16 @@ describe('GLBSceneRoot — a pushed visible value', () => {
     expect(visibleInTree(named('Sword'))).toBe(false);
   });
 
-  it('hides a skinned mesh that holds a child at each Godot path the mesh stands for', async () => {
+  it.each([
+    ['Rig/Armature/Skeleton3D/Body', false, true],
+    ['Rig/Armature/Body', true, false],
+    ['Rig/Armature/Skeleton3D', false, true],
+  ] as const)('animates the mesh and its placeholder separately at %s', async (path, body, cap) => {
     const { named, push } = await renderRig([], skinnedRigGlb([0, 0, 0], { bodyChild: true }));
-    const paths = godotNodePaths(named('Body')).map((path) => `Rig/${path}`);
-
-    for (const path of paths) {
-      await push(path, [0]);
-      expect([path, named('Body').visible]).toEqual([path, false]);
-      await push(path, null);
-    }
-    expect(paths).toHaveLength(2);
+    const visible = () => [visibleInTree(named('Body')), visibleInTree(named('Cap'))];
+    await push(path, [0]);
+    expect(visible()).toEqual([body, cap]);
+    await push(path, null);
+    expect(visible()).toEqual([true, true]);
   });
 });

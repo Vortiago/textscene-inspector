@@ -9,11 +9,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { flattenGlbObjects } from './glbHierarchy';
-import { findGlbFrame, findGlbNode, findGlbTarget, matchGlbNode } from './glbPathLookup';
+import { findGlbFrame, findGlbNode, findGlbTarget, indexGlbPaths, matchGlbNode } from './glbPathLookup';
 
 async function entriesOf(glb: ArrayBuffer, options = NO_SIDECAR) {
   return flattenGlbObjects(await createGLBMesh(glb, options));
@@ -24,6 +25,18 @@ async function targetOf(glb: ArrayBuffer, godotPath: string, options = NO_SIDECA
 }
 
 const nameOf = (object: THREE.Object3D | undefined) => object?.name;
+
+describe('indexGlbPaths', () => {
+  it('gives the mesh and its placeholder separate targets in one stable index', async () => {
+    const entries = await entriesOf(skinnedRigGlb([2, 3, 0], { bodyChild: true }));
+    const index = indexGlbPaths(entries);
+    const placeholder = index.nodes.get('Armature/Body')!.object;
+    const mesh = index.nodes.get('Armature/Skeleton3D/Body')!.object;
+    expect(mesh).not.toBe(placeholder);
+    expect(index.nodes.get('Armature/Body/Cap')!.object.parent).toBe(placeholder);
+    expect(indexGlbPaths(entries)).toBe(index);
+  });
+});
 
 describe('findGlbTarget', () => {
   it('finds a node by its whole path', async () => {

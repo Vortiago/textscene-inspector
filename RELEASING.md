@@ -10,18 +10,21 @@ is one three.js minor, and each three.js upgrade is a new minor of the package (
 ## Publish a package to npm for the first time
 
 The `npm` job publishes through npm's trusted publishing, which a package name must have before
-its first tag. npm sets a trusted publisher only on a package that exists.
+its first tag. npm sets a trusted publisher only on a package that exists, so the first version
+goes out by hand. npm refuses a `0.0.0` prerelease such as `0.0.0-stage` with a 403.
 
-1. Set the version in the package directory with `npm pkg set version=0.0.0-stage`.
+1. Set the first version in the package directory, for example `npm pkg set version=0.1.0`.
 2. Run `pnpm --filter <package name> build`.
 3. Run `pnpm pack` in the package directory. Only `pnpm pack` rewrites the `catalog:` and
    `workspace:` specifiers.
-4. Run `npm publish <tarball> --tag stage` from a machine signed in to npm. npm refuses a
-   prerelease without `--tag`.
+4. Run `npm publish <tarball> --access public` from a machine signed in to npm.
 5. Restore the version with `git checkout <package directory>/package.json`.
-6. On npmjs.com, add a trusted publisher to the package: this repository, the workflow
-   `release.yml` and the environment `release`.
-7. Tag the first version as in "Tag a release".
+6. Add a trusted publisher to the package: `npm trust github <package name> --file release.yml
+   --repository Vortiago/textscene-inspector --environment release --allow-publish`.
+7. Add the tag pattern `<tag prefix>-v*` to the deployment branches and tags of the `release`
+   environment. Without it, the environment refuses the tag's publish job.
+8. Tag the next version as in "Tag a release". The release workflow skips a version that npm
+   already holds, so only this tag shows that the trusted publisher works.
 
 ## Check a release before the tag
 

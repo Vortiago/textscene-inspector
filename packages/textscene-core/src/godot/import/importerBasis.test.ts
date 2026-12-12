@@ -4,7 +4,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { gltfNodeBasis, rowScaledBasis, transformChainScale, unwrapSpace } from './importerBasis';
+import {
+  gltfNodeTransform,
+  gltfNodeBasis,
+  rowScaledBasis,
+  transformChainScale,
+  unwrapSpace,
+} from './importerBasis';
 import { IDENTITY_BASIS } from '../math/basis';
 
 function float32(bits: number): number {
@@ -88,5 +94,18 @@ describe('unwrapSpace', () => {
     unwrapSpace([1, 1, 1]).transformPositions(xyz);
 
     expect(Object.is(xyz[0], 0)).toBe(true);
+  });
+});
+
+describe('gltfNodeTransform', () => {
+  it('takes the offset from the fourth matrix column in preference to translation', () => {
+    const matrix = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1];
+    const transform = gltfNodeTransform({ matrix, translation: [9, 9, 9] });
+    expect(transform.origin).toEqual({ x: 1, y: 2, z: 3 });
+    expect(transform.basis_x).toEqual({ x: 0, y: -1, z: 0 });
+  });
+
+  it('keeps zero for a missing translation component', () => {
+    expect(gltfNodeTransform({ translation: [0.1] }).origin).toEqual({ x: Math.fround(0.1), y: 0, z: 0 });
   });
 });

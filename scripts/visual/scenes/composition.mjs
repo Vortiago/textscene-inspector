@@ -72,6 +72,8 @@ export const SCENE_COMPOSITION_SCENES = [
   // The properties of the nodes the importer builds: the left model moves its Skeleton3D and halves
   // its skinned mesh by an override, the right lifts a node Godot makes a bone above its rest pose.
   { name: 'glb-frames', file: 'unit-glb-frames.tscn' },
+  // The one variable: Hip turns both the skinned mesh and the attached Sword.
+  { name: 'glb-skeleton-bone-pose', file: 'unit-glb-skeleton-bone-pose.tscn' },
   // Thin collision-gizmo lines are the most AA-sensitive content in the set.
   { name: 'physics-bodies', file: 'unit-physics-bodies.tscn' },
   // Collision gizmos on: `physics-bodies` leaves the toggle off. Catches a

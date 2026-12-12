@@ -8,19 +8,14 @@
 import { useMemo, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import type { LiveNode } from '../../../resources/liveNode';
-import { joinPath } from '../../../utils/nodePath';
+import { joinPath, pathUnder } from '../../../utils/nodePath';
 import { InstancedScenePathsProvider } from '../../contexts/InstancedScenePathsContext';
 import { DispatchedNode } from '../../NodeDispatcher';
 import { AttachedToObject, ParentTypeProvider } from '../../parentSpaceScope';
 import { VisibilityParentProvider } from '../../visibilityRange/VisibilityParentContext';
-import {
-  childOrders,
-  TreeOrderProvider,
-  useTreeOrder,
-  type TreeOrder,
-} from '../../contexts/TreeOrderContext';
+import { TreeOrderProvider, useTreeOrder, type TreeOrder } from '../../contexts/TreeOrderContext';
 import type { GlbRoot } from './GlbInstanceContext';
-import { glbChildrenBelow, glbSubtreeEnd, type GlbObjectEntry } from './glbHierarchy';
+import { GLB_ROOT_INDEX, glbChildrenBelow, glbSubtreeEnd, type GlbObjectEntry } from './glbHierarchy';
 import type { GlbNodeLink } from './glbNodeLinks';
 import { isApplicableGlbOverride, resolveGlbAttachments, type GlbAttachment } from './glbNodeOverrides';
 import { warn } from '@textscene/utils/logger';
@@ -39,6 +34,8 @@ interface AttachedChild {
 }
 
 interface GlbAttachedChildrenProps {
+  /** The cached display walk from before the instance split its joints. */
+  entries: readonly GlbObjectEntry[];
   /**
    * The mounted GLB's objects as `glbNodeLinks` reads them, one link per `flattenGlbObjects`
    * entry, which `root.overrides` address into.
@@ -47,9 +44,12 @@ interface GlbAttachedChildrenProps {
   root: GlbRoot;
 }
 
-export function GlbAttachedChildren({ links, root }: GlbAttachedChildrenProps): ReactNode {
+export function GlbAttachedChildren({ entries, links, root }: GlbAttachedChildrenProps): ReactNode {
   const rootOrder = useTreeOrder();
-  const attached = useMemo(() => attachedChildren(links, root, rootOrder), [links, root, rootOrder]);
+  const attached = useMemo(
+    () => attachedChildren(entries, links, root, rootOrder),
+    [entries, links, root, rootOrder]
+  );
   return attached.map(({ node, path, target, order, visibilityParent }) => (
     <AttachedToObject key={path} target={target}>
       <ParentTypeProvider value={GLB_OBJECT_TYPE}>
@@ -70,6 +70,7 @@ export function GlbAttachedChildren({ links, root }: GlbAttachedChildrenProps): 
  * order. A path that names no object drops its node, with a warning.
  */
 function attachedChildren(
+  entries: readonly GlbObjectEntry[],
   links: readonly GlbNodeLink[],
   root: GlbRoot,
   rootOrder: TreeOrder
@@ -78,16 +79,15 @@ function attachedChildren(
   // instancing node to address into it.
   if (root.path === null || root.overrides.every(isApplicableGlbOverride)) return [];
   const rootPath = root.path;
-  const entries = links.map((link) => link.entry);
   const { attached: placed, rest } = resolveGlbAttachments(entries, root.overrides);
   warnUnattached(rest);
-  const orders = attachedOrders(entries, childOrders(rootOrder, entries.length), placed);
-  return placed.map(({ node, target, host }) => ({
+  const orders = attachedOrders(entries, rootOrder, placed);
+  return placed.map(({ node, target, host, parentPath }) => ({
     node,
-    path: joinPath(joinPath(rootPath, entries[target]!.relPath), node.name),
+    path: joinPath(pathUnder(rootPath, parentPath), node.name),
     target: host,
     order: orders.get(node)!,
-    visibilityParent: links[target]!.place.parentPath,
+    visibilityParent: target === GLB_ROOT_INDEX ? root.visibilityParent : links[target]!.place.parentPath,
   }));
 }
 
@@ -101,14 +101,10 @@ function warnUnattached(unattached: readonly LiveNode[]): void {
   }
 }
 
-/**
- * The tree order of each placed node, among its target's children as `glbChildrenBelow` leaves them.
- * `entryOrders` gives each GLB object its place by its pre-order index, so a node takes a place
- * just after the subtree of the sibling object before it, or just after the target when it is first.
- */
+/** An attachment follows its preceding sibling's subtree, or the target itself when first. */
 function attachedOrders(
   entries: readonly GlbObjectEntry[],
-  entryOrders: readonly TreeOrder[],
+  rootOrder: TreeOrder,
   placed: readonly GlbAttachment[]
 ): Map<LiveNode, TreeOrder> {
   const orders = new Map<LiveNode, TreeOrder>();
@@ -120,7 +116,7 @@ function attachedOrders(
         after = glbSubtreeEnd(entries, child.entry) - 1;
         sinceObject = 0;
       } else {
-        orders.set(child, [...entryOrders[after]!, sinceObject++]);
+        orders.set(child, [...rootOrder, after, sinceObject++]);
       }
     }
   }

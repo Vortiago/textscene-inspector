@@ -5,7 +5,7 @@
  * Godot's operation order, since the unwrap cache is keyed on the bits of what follows.
  */
 
-// Float arithmetic: each `f(...)` rounds as a C++ `float` operation does.
+import { transform3DOf, type Transform3D } from '../math/transform3d.js';
 import { storedReal as f } from '../math/real.js';
 import { normalizedVector3, vector3Length } from '../math/vector.js';
 import {
@@ -24,6 +24,7 @@ import {
 /** The transform fields of a glTF node. */
 export interface GltfNodeTransform {
   matrix?: readonly number[];
+  translation?: readonly number[];
   rotation?: readonly number[];
   scale?: readonly number[];
 }
@@ -39,6 +40,17 @@ export function gltfNodeBasis(node: GltfNodeTransform): BasisComponents {
   if (node.rotation) basis = basisMultiply(quaternionBasis(node.rotation), IDENTITY_BASIS);
   if (node.scale) basis = basisMultiply(basisOrthonormalized(basis), diagonal(node.scale));
   return basis;
+}
+
+// gltf_document.cpp:586-599
+export function gltfNodeTransform(node: GltfNodeTransform): Transform3D {
+  const values = node.matrix ?? node.translation;
+  const first = node.matrix ? 12 : 0;
+  return transform3DOf(gltfNodeBasis(node), {
+    x: f(values?.[first] ?? 0),
+    y: f(values?.[first + 1] ?? 0),
+    z: f(values?.[first + 2] ?? 0),
+  });
 }
 
 /** `Basis::scale` (`basis.cpp:234-238`), which multiplies row `i` by `rowScales[i]`. */
