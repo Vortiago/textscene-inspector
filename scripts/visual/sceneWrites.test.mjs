@@ -6,7 +6,7 @@ const evaluate = (run, args) => run(args);
 const page = { waitForFunction: evaluate, evaluate, evaluateHandle: evaluate };
 
 function host() {
-  const node = { get: vi.fn(() => null), set: vi.fn() };
+  const node = { get: vi.fn(async () => null), set: vi.fn() };
   const scene = { getNodeOrNull: vi.fn(() => node), load: vi.fn(async () => ({ texture: 4 })) };
   const variant = vi.fn((text) => Number(text));
   vi.stubGlobal('window', { textscene: { scene, variant } });

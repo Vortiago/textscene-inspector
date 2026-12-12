@@ -38,7 +38,13 @@ async function writeInPage({ calls, waitMs, prepare }) {
     if ('property' in call) {
       const value = await valueOf(call.text);
       if (prepare)
-        return { node, path: call.path, property: call.property, value, original: node.get(call.property) };
+        return {
+          node,
+          path: call.path,
+          property: call.property,
+          value,
+          original: await node.get(call.property),
+        };
       await node.set(call.property, value);
     } else await node.call(call.method, ...(await Promise.all(call.args.map(valueOf))));
   }

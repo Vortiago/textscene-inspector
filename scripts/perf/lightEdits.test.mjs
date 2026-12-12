@@ -58,7 +58,7 @@ function previewOfLight() {
   };
   let energy = 1;
   const node = {
-    get: () => energy,
+    get: async () => energy,
     set: vi.fn((_name, value) => {
       energy = value;
       return true;
