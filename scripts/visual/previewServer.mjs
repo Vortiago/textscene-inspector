@@ -10,6 +10,7 @@ export { REPO_ROOT } from './preview/paths.mjs';
 export { assertPortFree } from './preview/server.mjs';
 export { previewPort } from './preview/ports.mjs';
 export {
+  CANVAS_2D_CANVAS,
   CANVAS_2D_CAPTURE,
   CANVAS_2D_TESTIDS,
   CANVAS_CAPTURE,
@@ -33,6 +34,7 @@ export { FIT_QUIESCENCE_MS, readViewportMode, showDisplayOverlay } from './previ
 export { withPreviewBrowser } from './preview/session.mjs';
 export { targetShooter } from './preview/targetShot.mjs';
 export {
+  CANVAS_WAIT_MS,
   findCanvas,
   findCaptureTarget,
   gotoFixture,

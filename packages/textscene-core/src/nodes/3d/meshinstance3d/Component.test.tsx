@@ -6,6 +6,13 @@ import { visualLayersOf } from '../../../r3f/visualLayers';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
 import { findMesh } from '../testing/reactThreeTestInstance';
+import {
+  albedoRgb,
+  drawsGodotDefaultMaterial,
+  uniformLanes,
+  uniformScalar,
+} from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { subResource } from '../../../testing/subResource';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
@@ -24,11 +31,13 @@ function makeNode(properties: Partial<MeshInstance3DProperties> = {}): TscnNode 
 }
 
 async function render(node: TscnNode, internalResources: TscnInternalResource[] = []) {
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneResourcesProvider internalResources={internalResources}>
       <MeshInstance3D node={node} />
     </SceneResourcesProvider>
   );
+  await settleLoads();
+  return renderer;
 }
 
 describe('<MeshInstance3D>', () => {
@@ -72,17 +81,10 @@ describe('<MeshInstance3D>', () => {
         }),
       ];
       const renderer = await render(node, resources);
-      const material = findMesh(renderer.scene).material as unknown as {
-        color: { r: number; g: number; b: number };
-        metalness: number;
-        roughness: number;
-        transparent: boolean;
-      };
-      expect(material.color.r).toBe(1);
-      expect(material.color.g).toBe(0);
-      expect(material.color.b).toBe(0);
-      expect(material.metalness).toBe(0.4);
-      expect(material.roughness).toBe(0.2);
+      const material = findMesh(renderer.scene).material as THREE.Material;
+      expect(albedoRgb(material)).toEqual([1, 0, 0]);
+      expect(uniformScalar(material, 'metallic')).toBeCloseTo(0.4, 5);
+      expect(uniformScalar(material, 'roughness')).toBeCloseTo(0.2, 5);
       expect(material.transparent).toBe(false);
     });
 
@@ -100,12 +102,9 @@ describe('<MeshInstance3D>', () => {
         }),
       ];
       const renderer = await render(node, resources);
-      const material = findMesh(renderer.scene).material as unknown as {
-        opacity: number;
-        transparent: boolean;
-      };
+      const material = findMesh(renderer.scene).material as THREE.Material;
       expect(material.transparent).toBe(true);
-      expect(material.opacity).toBeCloseTo(0.4, 5);
+      expect(uniformLanes(material, 'albedo')[3]).toBeCloseTo(0.4, 5);
     });
 
     it('falls back to Godot’s default material SHADER, not a default StandardMaterial3D', async () => {
@@ -114,14 +113,9 @@ describe('<MeshInstance3D>', () => {
         subResource('BoxMesh', 'Box_1', { size: 'Vector3(1, 1, 1)' }),
       ];
       const renderer = await render(node, resources);
-      const material = findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
-      // Godot binds a hardcoded shader for an unmaterialed mesh, `ALBEDO = vec3(0.6);
-      // ROUGHNESS = 0.8; METALLIC = 0.2;`, not a default StandardMaterial3D, so it is
-      // mid-grey and slightly metallic.
-      const linear = material.color.getRGB({ r: 0, g: 0, b: 0 } as THREE.Color, THREE.LinearSRGBColorSpace);
-      expect(linear.r).toBeCloseTo(0.6, 5);
-      expect(material.metalness).toBe(0.2);
-      expect(material.roughness).toBe(0.8);
+      const material = findMesh(renderer.scene).material as THREE.Material;
+      // Godot binds a hardcoded mid-grey, slightly metallic shader to an unmaterialed mesh.
+      expect(drawsGodotDefaultMaterial(material)).toBe(true);
     });
 
     it('prefers material_override over surface_material_override[0]', async () => {
@@ -138,11 +132,7 @@ describe('<MeshInstance3D>', () => {
         subResource('StandardMaterial3D', 'Surf_0', { albedo_color: 'Color(0, 1, 0, 1)' }),
       ];
       const renderer = await render(node, resources);
-      const material = findMesh(renderer.scene).material as unknown as {
-        color: { r: number; g: number; b: number };
-      };
-      expect(material.color.r).toBe(1);
-      expect(material.color.g).toBe(0);
+      expect(albedoRgb(findMesh(renderer.scene).material as THREE.Material)).toEqual([1, 0, 0]);
     });
   });
 

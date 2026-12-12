@@ -5,8 +5,7 @@ import { specGlossToRoughMetal } from '../../../godot/import/gltfSpecGloss';
 import { clamp, type Rgba } from '../../../godot/math/math';
 import { gltfMaterialSampler } from '../../../godot/import/gltfSampler';
 import { readImagePixels } from '../image/imagePixels';
-import { mipChain } from '../../processing/mipChain';
-import { texelTexture } from '../../textures/texelTexture';
+import { texelTexture, textureMipChain } from '../../textures/texelTexture';
 import { recordedGodotFormat, recordGodotFormat, sourceColorSpace } from '../../textures/sourceColorSpace';
 import { forEachMaterialTexture } from './surfaceMaterials';
 import { textureView } from '../../textures/textureView';
@@ -85,7 +84,10 @@ async function materialWithImages(parser: GLTFParser, index: number, images: Spe
     const { width, height } = specularPixels;
     const convertedTexture = (data: Uint8Array, colorSpace: THREE.ColorSpace) => {
       const base = { data, width, height };
-      const texture = texelTexture(source, filter.generateMipmaps ? mipChain(base, false) : [base]);
+      const texture = texelTexture(
+        source,
+        filter.generateMipmaps ? textureMipChain(source, base, false) : [base]
+      );
       texture.colorSpace = colorSpace;
       return texture;
     };

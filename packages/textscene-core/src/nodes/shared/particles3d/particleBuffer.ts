@@ -2,9 +2,7 @@
 
 import type { Transform3D } from '../../../godot/math/transform3d';
 
-/** Floats per particle in the buffer: a 3×4 transform, a colour and the custom data (`cpu_particles_3d.cpp:1279-1312`). */
-export const PARTICLE_FLOATS = 20;
-/** Where a particle's colour starts in its {@link PARTICLE_FLOATS}. */
+/** Where a particle's colour starts in its floats. */
 export const PARTICLE_COLOR_OFFSET = 12;
 /** Where a particle's custom data starts: angle, phase, animation offset and lifetime ratio. */
 export const PARTICLE_CUSTOM_OFFSET = 16;
@@ -24,21 +22,6 @@ export function writeTransformRows(buffer: Float32Array, at: number, t: Transfor
   buffer[at + 9] = z.y;
   buffer[at + 10] = z.z;
   buffer[at + 11] = origin.z;
-}
-
-/** The transform the three rows at `at` hold, the counterpart of {@link writeTransformRows}. */
-export function readTransformRows(buffer: Float32Array, at: number): Transform3D {
-  const row = (offset: number) => ({
-    x: buffer[at + offset]!,
-    y: buffer[at + offset + 1]!,
-    z: buffer[at + offset + 2]!,
-  });
-  return {
-    basis_x: row(0),
-    basis_y: row(4),
-    basis_z: row(8),
-    origin: { x: buffer[at + 3]!, y: buffer[at + 7]!, z: buffer[at + 11]! },
-  };
 }
 
 /** Column `column` of the 3×4 transform at `at`: 0 to 2 the basis axes, 3 the origin. */

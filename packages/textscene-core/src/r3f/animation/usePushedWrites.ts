@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { flushSync, useFrame } from '@react-three/fiber';
 import type { AnimationAction } from 'three';
 import type { PushStore } from '../contexts/pushStore';
 import { clipTimeOf, isMovingBack } from './actionHelpers';
@@ -36,13 +36,22 @@ export function usePushedWrites<T>(
   /** Written only by the frame: whether that sample moved back, which a discrete track reads. */
   const sampledMovingBack = useRef(false);
 
+  const clearKey = useCallback((_value: T, key: string) => store.set(key, null), [store]);
+  const setKey = useCallback((value: T, key: string) => store.set(key, value), [store]);
+  const clearUnsampled = useCallback(
+    (_value: T, key: string) => {
+      if (!sampled.current.has(key)) store.set(key, null);
+    },
+    [store]
+  );
+
   const release = useCallback(() => {
     // The frame calls this while nothing plays, so an idle player allocates nothing.
     if (written.current.size === 0 && sampledAt.current === null) return;
-    for (const key of written.current.keys()) store.set(key, null);
+    written.current.forEach(clearKey);
     written.current.clear();
     sampledAt.current = null;
-  }, [store]);
+  }, [clearKey]);
 
   const publishHeld = useCallback(
     (key: string, value: T) => {
@@ -59,7 +68,7 @@ export function usePushedWrites<T>(
     [store]
   );
 
-  useFrame(() => {
+  const writeFrame = useCallback(() => {
     const action = clip ? actionsRef.current.get(clip.name) : undefined;
     if (!clip || !isPlaying || !action) {
       release();
@@ -78,13 +87,13 @@ export function usePushedWrites<T>(
     const now = sampled.current;
     now.clear();
     clip.sample(time, now, movesBack);
-    for (const [key, value] of now) store.set(key, value);
-    for (const key of written.current.keys()) {
-      if (!now.has(key)) store.set(key, null);
-    }
+    now.forEach(setKey);
+    written.current.forEach(clearUnsampled);
     sampled.current = written.current;
     written.current = now;
-  });
+  }, [clip, isPlaying, actionsRef, release, publishHeld, releaseHeld, setKey, clearUnsampled]);
+  // Inside flushSync, a reader of the store renders before this frame draws.
+  useFrame(() => flushSync(writeFrame));
 
   // A stop, a deselect or a switch of clip releases at once, not on the next frame.
   useEffect(() => {

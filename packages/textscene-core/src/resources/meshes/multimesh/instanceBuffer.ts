@@ -3,7 +3,7 @@
  * custom data for each drawn instance. No THREE.
  */
 
-import { MultiMeshTransformFormat } from '../../../godot/scene/multiMesh.js';
+import { MultiMeshTransformFormat, type MultiMeshFormat } from '../../../godot/scene/multiMesh.js';
 import { instanceLayout, MATRIX_FLOATS, VEC4_FLOATS, type DrawnInstances } from './types.js';
 
 /** The colour of an instance of a MultiMesh with no `use_colors`: the vertex colour stays as it is. */
@@ -41,6 +41,24 @@ export function multiMeshInstanceArrays(drawn: DrawnInstances): InstanceArrays {
       customs.set(buffer.subarray(at + customOffset, at + customOffset + VEC4_FLOATS), i * VEC4_FLOATS);
   }
   return { matrices, colours, customs };
+}
+
+/** Godot's `transforms` buffer of a MultiMesh, the rows built when a draw writes them. */
+export interface MultiMeshBuffer {
+  readonly format: MultiMeshFormat;
+  /** Every instance's rows, as `multimesh_set_buffer` holds them (`mesh_storage.cpp:1543-1598`). */
+  rows(): Float32Array;
+}
+
+/** `drawn`'s buffer as the scene shader reads it: a buffer nothing set reads as zeros. */
+export function multiMeshBuffer(drawn: DrawnInstances): MultiMeshBuffer {
+  const { count, usesColors, usesCustomData } = drawn;
+  const is2D = drawn.transformFormat === MultiMeshTransformFormat.TRANSFORM_2D;
+  const { stride } = instanceLayout(!is2D, usesColors, usesCustomData);
+  return {
+    format: { is2D, usesColors, usesCustomData },
+    rows: () => drawn.buffer ?? new Float32Array(count * stride),
+  };
 }
 
 /** Row `r` of the transform at `at` becomes the matrix's row `r`: element (r, c) lands at `c * 4 + r`. */

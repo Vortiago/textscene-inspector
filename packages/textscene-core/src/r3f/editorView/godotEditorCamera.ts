@@ -32,6 +32,7 @@ export function editorCameraProjection(): { fov: number; near: number; far: numb
 /**
  * The unit vector from the orbit target towards the camera. Derived, not hard-coded, so the two
  * rotations above stay the one source of truth.
+ * @perFrame
  */
 export function editorCameraDirection(): THREE.Vector3 {
   return new THREE.Vector3(0, 0, 1)

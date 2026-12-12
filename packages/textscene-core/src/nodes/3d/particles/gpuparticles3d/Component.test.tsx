@@ -1,9 +1,3 @@
-/**
- * GPUParticles3D is a Node3D: its transform, its `visible` flag and its exclusion from the 2D
- * canvas are lost to a bare `GenericNodeFallback`. The slice registers the component under
- * `renderIntent: 'draws'` (`Component.draw.test.tsx` covers the particles).
- */
-
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { visibleInTree } from '../../../../r3f/visibleInTree';

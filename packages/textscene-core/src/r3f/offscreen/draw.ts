@@ -1,25 +1,4 @@
-/** Draws into render targets of a pass's own and leaves the renderer as the caller had it. */
-
 import * as THREE from 'three';
-
-/**
- * Runs `draw` with `autoClear` off, then restores the target, its cube face or layer, its mip level
- * and `autoClear`, even when `draw` throws: a renderer left on a pass's target would draw the next
- * frame into it.
- */
-export function drawOffscreen(renderer: THREE.WebGLRenderer, draw: () => void): void {
-  const target = renderer.getRenderTarget();
-  const layer = renderer.getActiveCubeFace();
-  const mipmapLevel = renderer.getActiveMipmapLevel();
-  const autoClear = renderer.autoClear;
-  renderer.autoClear = false;
-  try {
-    draw();
-  } finally {
-    renderer.autoClear = autoClear;
-    renderer.setRenderTarget(target, layer, mipmapLevel);
-  }
-}
 
 /** The colour of a target no clear has touched. */
 export const BLACK = new THREE.Color(0, 0, 0);
@@ -37,6 +16,7 @@ let depth = 0;
  * alpha and colour auto-clear. `draw` clears whatever it needs cleared, and writes alpha 1 into an
  * opaque target (`viewportTransfer`, the tonemap). three draws no tone curve into a target (r187
  * `WebGLPrograms.js:183`).
+ * @perFrame
  */
 export function renderToOffscreenTarget(
   gl: THREE.WebGLRenderer,

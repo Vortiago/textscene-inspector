@@ -13,6 +13,7 @@ import { boolSlotValue } from '../../godot/variant/variantBool.js';
 import { volumetricFogDetailSpread } from '../../godot/rendering/environment/volumetricFog.js';
 import { FogMode } from '../../godot/rendering/environment/depthFog.js';
 import { SSAO_ENVIRONMENT_DEFAULTS } from '../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
+import { SSIL_ENVIRONMENT_DEFAULTS } from '../../godot/rendering/environment/screenSpaceIndirectLighting.js';
 import {
   depthFogDensityDefault,
   depthFogRange,
@@ -171,6 +172,17 @@ export function decodeEnvironment(properties: Record<string, string>): Environme
       'ssao_ao_channel_affect'
     ),
 
+    // Screen-space indirect lighting. No setter clamps (`environment.cpp:412-451`).
+    ssil_enabled: boolSlotValue(properties.ssil_enabled) === true,
+    ssil_radius: floatOr(properties.ssil_radius, SSIL_ENVIRONMENT_DEFAULTS.radius, 'ssil_radius'),
+    ssil_intensity: floatOr(properties.ssil_intensity, SSIL_ENVIRONMENT_DEFAULTS.intensity, 'ssil_intensity'),
+    ssil_sharpness: floatOr(properties.ssil_sharpness, SSIL_ENVIRONMENT_DEFAULTS.sharpness, 'ssil_sharpness'),
+    ssil_normal_rejection: floatOr(
+      properties.ssil_normal_rejection,
+      SSIL_ENVIRONMENT_DEFAULTS.normalRejection,
+      'ssil_normal_rejection'
+    ),
+
     // Glow.
     glow_enabled: boolSlotValue(properties.glow_enabled) === true,
     glow_levels: parseGlowLevels(properties),
@@ -187,6 +199,7 @@ export function decodeEnvironment(properties: Record<string, string>): Environme
     glow_map: properties.glow_map,
 
     adjustment_enabled: boolSlotValue(properties.adjustment_enabled) === true,
+    adjustment_color_correction: properties.adjustment_color_correction,
     adjustment_brightness: floatOr(properties.adjustment_brightness, 1.0, 'adjustment_brightness'),
     adjustment_contrast: floatOr(properties.adjustment_contrast, 1.0, 'adjustment_contrast'),
     adjustment_saturation: floatOr(properties.adjustment_saturation, 1.0, 'adjustment_saturation'),

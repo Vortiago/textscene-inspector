@@ -26,15 +26,29 @@ export function visualLayersUserData(layers: number): { godotLayers: number } {
 /**
  * The Godot render-layer mask of one object. An untagged object (a slice that does
  * not model `layers`, or a helper) reads as Godot's default, as an unset `layers` does.
+ * @perFrame
  */
 export function visualLayersOf(object: THREE.Object3D): number {
   const layers = object.userData[VISUAL_LAYERS_KEY];
   return typeof layers === 'number' ? layers : GODOT_DEFAULT_VISUAL_LAYERS;
 }
 
-/** Whether `mask` admits `object`: Godot's test, that the mask and the instance's layers share a bit. */
+/**
+ * Whether `mask` admits `object`: Godot's test, that the mask and the instance's layers share a bit.
+ * @perFrame
+ */
 export function isInMask(object: THREE.Object3D, mask: number): boolean {
   return (mask & visualLayersOf(object)) !== 0;
+}
+
+/** Gives `object` the mask of `source` as it is at each read, for a draw that stands in for its parent's. */
+export function followVisualLayers(object: THREE.Object3D, source: THREE.Object3D): void {
+  Object.defineProperty(object.userData, VISUAL_LAYERS_KEY, {
+    get: () => visualLayersOf(source),
+    // A walk that sets `object`'s mask sets its source's too, which `object` reads.
+    set: () => {},
+    enumerable: true,
+  });
 }
 
 /** Sets the mask of one object built outside JSX, such as a GLB's mesh. */

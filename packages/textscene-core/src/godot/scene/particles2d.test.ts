@@ -5,6 +5,7 @@ import {
   CPU_PARTICLES_2D_EMISSION_SHAPE_HINT_NAMES,
   CPU_PARTICLES_2D_EMISSION_SHAPE_NAMES,
   GPU_PARTICLES_2D_DRAW_ORDER_NAMES,
+  gpuParticles2DCollisionSize,
 } from './particles2d.js';
 
 describe('2D particle names', () => {
@@ -46,5 +47,19 @@ describe('2D particle names', () => {
       5: 'Directed Points',
       6: 'Ring',
     });
+  });
+});
+
+describe('gpuParticles2DCollisionSize', () => {
+  it('scales the base size by half the mean side of the texture', () => {
+    expect(gpuParticles2DCollisionSize(2, { width: 64, height: 32 })).toBe(48);
+  });
+
+  it('keeps the base size without a texture', () => {
+    expect(gpuParticles2DCollisionSize(2, undefined)).toBe(2);
+  });
+
+  it('keeps a zero base size at zero', () => {
+    expect(gpuParticles2DCollisionSize(0, { width: 64, height: 64 })).toBe(0);
   });
 });

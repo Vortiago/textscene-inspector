@@ -18,6 +18,7 @@ const SAMPLE_INPUTS = 36;
 /** Scratch for the current frame's read, compared against the previous frame's. */
 const inputScratch = new Float64Array(SAMPLE_INPUTS);
 
+/** @perFrame */
 function readSampleInputs(quad: THREE.Mesh, out: Float64Array): boolean {
   const parent = quad.parent;
   if (!parent) return false;

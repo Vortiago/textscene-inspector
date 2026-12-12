@@ -4,12 +4,58 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { float } from 'three/tsl';
 import type { Node } from 'three/webgpu';
+import { TranslatorFault } from './fault/translatorFault';
 import { installNodesHandler } from './nodesHandler';
+import { BoundNodeMaterial } from './uniforms/boundMaterial';
+import { UniformBlockNode } from './uniforms/uniformBlock';
 
 /** A renderer that records each handler it is given: the install needs no GL context. */
-function recordingRenderer() {
+function recordingRenderer(onShaderError: unknown = null) {
   const setNodesHandler = vi.fn();
-  return { renderer: { setNodesHandler } as unknown as THREE.WebGLRenderer, setNodesHandler };
+  const programs = new Map<object, { currentProgram: { program: object } }>();
+  const renderer = {
+    setNodesHandler,
+    debug: { onShaderError },
+    properties: {
+      has: (material: object) => programs.has(material),
+      get: (material: object) => programs.get(material),
+    },
+    info: { programs: [] as { program: object; name: string; type: string }[] },
+  };
+  return { renderer: renderer as unknown as THREE.WebGLRenderer, setNodesHandler, programs };
+}
+
+/** A context whose program gives a link log and whose shaders compile with no log. */
+const LINKING_CONTEXT = {
+  VALIDATE_STATUS: 0x8b83,
+  COMPILE_STATUS: 0x8b81,
+  getError: () => 0,
+  getProgramParameter: () => false,
+  getProgramInfoLog: () => 'Could not pack varying',
+  getShaderParameter: () => true,
+  getShaderInfoLog: () => '',
+} as unknown as WebGL2RenderingContext;
+
+/** `renderer` building a program for `material` that the GPU refuses, as three reports it. */
+function refuseProgram(
+  { renderer, programs }: ReturnType<typeof recordingRenderer>,
+  material: THREE.Material
+): void {
+  const program = {} as WebGLProgram;
+  programs.set(material, { currentProgram: { program } });
+  renderer.info.programs!.push({ program, name: material.name, type: material.type } as never);
+  const { onShaderError } = renderer.debug as unknown as { onShaderError: (...args: unknown[]) => void };
+  onShaderError(LINKING_CONTEXT, program, {}, {});
+}
+
+/** A transpiled material whose faults land in `faults`. */
+function faultRecordingMaterial(faults: TranslatorFault[]): BoundNodeMaterial {
+  const material = new BoundNodeMaterial({
+    parameters: [],
+    source: { text: '', file: 'res://bands.gdshader' },
+  });
+  material.onTranslatorFault = (fault) => faults.push(fault);
+  return material;
 }
 
 /** The hook three's types leave out of the handler. */
@@ -62,5 +108,217 @@ describe('installNodesHandler', () => {
     const output = float(0.5);
 
     expect(handler.getOutputCallback(output)).not.toBe(output);
+  });
+
+  it("hands a refused program of a transpiled material to the material's hook", () => {
+    const recording = recordingRenderer();
+    installNodesHandler(recording.renderer);
+    const faults: TranslatorFault[] = [];
+
+    refuseProgram(recording, faultRecordingMaterial(faults));
+
+    expect(faults.map((fault) => [fault.source.file, fault.log])).toEqual([
+      ['res://bands.gdshader', 'program: Could not pack varying'],
+    ]);
+  });
+
+  it('hands a refused program to the hook the caller set before', () => {
+    const previous = vi.fn();
+    const recording = recordingRenderer(previous);
+    installNodesHandler(recording.renderer);
+
+    refuseProgram(recording, new THREE.MeshBasicMaterial());
+
+    expect(previous).toHaveBeenCalledTimes(1);
+  });
+
+  it('still hands a fault to its material when the caller sets a hook after the install', () => {
+    const recording = recordingRenderer();
+    installNodesHandler(recording.renderer);
+    const callerHook = vi.fn();
+    recording.renderer.debug.onShaderError = callerHook;
+    const faults: TranslatorFault[] = [];
+
+    refuseProgram(recording, faultRecordingMaterial(faults));
+
+    expect([faults.length, callerHook.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('calls a caller hook that calls the hook it replaced once', () => {
+    const recording = recordingRenderer();
+    installNodesHandler(recording.renderer);
+    const replaced = recording.renderer.debug.onShaderError!;
+    const callerHook = vi.fn((...args: Parameters<typeof replaced>) => replaced(...args));
+    recording.renderer.debug.onShaderError = callerHook;
+
+    refuseProgram(recording, new THREE.MeshBasicMaterial());
+
+    expect(callerHook).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives three's own report for another material when the caller set no hook", () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const recording = recordingRenderer();
+    installNodesHandler(recording.renderer);
+
+    refuseProgram(recording, new THREE.MeshBasicMaterial());
+
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Material Type: MeshBasicMaterial'));
+    error.mockRestore();
+  });
+
+  it('gives no fault to a disposed material', () => {
+    const recording = recordingRenderer();
+    installNodesHandler(recording.renderer);
+    const faults: TranslatorFault[] = [];
+    const material = faultRecordingMaterial(faults);
+    material.dispose();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    refuseProgram(recording, material);
+
+    expect(faults).toEqual([]);
+    vi.restoreAllMocks();
+  });
+});
+
+/** The handler parts three reads to key a program: the frame of the draw and the renderer. */
+type KeyedHandler = {
+  renderStack: { sceneContext: { getCacheKey(): string } }[];
+  renderer: { getCacheKey(): string };
+  setObject(object: THREE.Object3D, material: THREE.Material): void;
+};
+
+/** The program key of `material` drawn on a mesh of `geometry`, as three computes it in a frame. */
+function programKeyOn(geometry: THREE.BufferGeometry, material: BoundNodeMaterial): string {
+  const recording = recordingRenderer();
+  installNodesHandler(recording.renderer);
+  const handler = recording.setNodesHandler.mock.calls[0]![0] as KeyedHandler;
+  handler.renderStack.push({ sceneContext: { getCacheKey: () => 'scene' } });
+  handler.renderer = { getCacheKey: () => 'renderer' };
+  handler.setObject(new THREE.Mesh(geometry, material), material);
+  return material.customProgramCacheKey();
+}
+
+describe('the program key of the installed handler', () => {
+  const materialOfOneCode = () => {
+    const material = new BoundNodeMaterial();
+    material.codeKey = { source: 'one text', textures: () => [] };
+    return material;
+  };
+
+  it('differs for a geometry with another attribute, as a missing attribute reads a constant', () => {
+    const plain = new THREE.BoxGeometry();
+    const coloured = new THREE.BoxGeometry();
+    coloured.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(72 * 4), 4));
+    expect(programKeyOn(plain, materialOfOneCode())).not.toBe(programKeyOn(coloured, materialOfOneCode()));
+  });
+
+  it('is one key for two geometries of the same attributes', () => {
+    expect(programKeyOn(new THREE.BoxGeometry(), materialOfOneCode())).toBe(
+      programKeyOn(new THREE.SphereGeometry(), materialOfOneCode())
+    );
+  });
+
+  it('hands the material the draw it keys, so the first program folds that draw, not an earlier one', () => {
+    const material = materialOfOneCode();
+    const keyed: (THREE.Object3D | null)[] = [];
+    material.onBeforeProgram = (frame) => keyed.push(frame?.object ?? null);
+    programKeyOn(new THREE.BoxGeometry(), material);
+    expect(keyed).toEqual([expect.any(THREE.Mesh)]);
+  });
+});
+
+/** The handler's hooks around a new program, as three's renderer calls them. */
+interface ProgramHooks {
+  collectUniformsGroups(builder: unknown): { name: string }[];
+  updateShaderParameters(builder: unknown, parameters: { uniforms: Record<string, unknown> }): void;
+  onUpdateProgram(material: object, program: object, properties: object): void;
+}
+
+/** A build whose fragment stage reads `blocks` as buffers, each named for its place. */
+function builderOf(blocks: readonly object[]) {
+  const fragment = blocks.map((node) => ({ type: 'buffer', node }));
+  return {
+    uniformGroups: {},
+    uniforms: { vertex: [], fragment },
+    updateNodes: [],
+    getUniformBufferName: (uniform: { node: object }) => `NodeBuffer_object_${blocks.indexOf(uniform.node)}`,
+  };
+}
+
+describe('the uniform blocks a UniformBlockNode binds', () => {
+  function handlerOf(): ProgramHooks {
+    const { renderer, setNodesHandler } = recordingRenderer();
+    installNodesHandler(renderer);
+    return setNodesHandler.mock.calls[0]![0] as ProgramHooks;
+  }
+
+  it("leaves the node's block out of three's blocks, and keeps the others", () => {
+    const handler = handlerOf();
+    const builder = builderOf([new UniformBlockNode(1), {}]);
+
+    expect(handler.collectUniformsGroups(builder).map((group) => group.name)).toEqual([
+      'NodeBuffer_object_1',
+    ]);
+  });
+
+  it("gives three no loose uniform for the node, whose block's members it would set one by one", () => {
+    const handler = handlerOf();
+    const node = new UniformBlockNode(16, 8);
+    const builder = {
+      ...builderOf([node]),
+      uniforms: {
+        vertex: [],
+        fragment: [
+          { type: 'buffer', node, name: 'nodeUniform0' },
+          { name: 'other', node: {} },
+        ],
+      },
+      vertexShader: '',
+      fragmentShader: '',
+      bufferAttributes: [],
+    };
+    const parameters = { uniforms: {} as Record<string, unknown> };
+
+    handler.updateShaderParameters(builder, parameters);
+
+    expect(['nodeUniform0' in parameters.uniforms, 'other' in parameters.uniforms]).toEqual([false, true]);
+  });
+
+  it("names the node's block in the program three builds", () => {
+    const handler = handlerOf();
+    const node = new UniformBlockNode(1);
+    const program = { program: {}, getUniforms: () => ({ seq: [] }) };
+
+    handler.onUpdateProgram({ _latestBuilder: builderOf([{}, node]) }, program, { uniforms: {} });
+
+    expect(node.namesIn.get(program.program)).toEqual(['NodeBuffer_object_1']);
+  });
+
+  it('binds each block of a draw once every node of the draw has updated', () => {
+    const { renderer, setNodesHandler, programs } = recordingRenderer();
+    const material = {};
+    programs.set(material, { currentProgram: { program: {} } });
+    Object.assign(renderer, { getContext: () => ({ canvas: new EventTarget(), getParameter: () => 24 }) });
+    installNodesHandler(renderer);
+    const handler = setNodesHandler.mock.calls[0]![0] as {
+      updateNodes(nodes: Set<object>): void;
+      nodeFrame: object;
+    };
+    Object.assign(handler.nodeFrame, { material });
+    const order: string[] = [];
+    const block = new UniformBlockNode(1);
+    block.bindToProgram = () => void order.push('bind');
+    block.beforeDraw = () => void order.push('block update');
+    const writer = {
+      getUpdateType: () => 'object',
+      updateReference: () => writer,
+      update: () => void order.push('writer update'),
+    };
+
+    handler.updateNodes(new Set([block, writer]));
+
+    expect(order).toEqual(['block update', 'writer update', 'bind']);
   });
 });

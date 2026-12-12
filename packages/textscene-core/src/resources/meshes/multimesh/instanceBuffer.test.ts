@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { multiMeshInstanceArrays } from './instanceBuffer';
+import { multiMeshBuffer, multiMeshInstanceArrays } from './instanceBuffer';
 import type { DrawnInstances } from './types';
 
 const TRANSFORM_3D = 1;
@@ -91,5 +91,22 @@ describe('multiMeshInstanceArrays: the colour and the custom data', () => {
     const buffer = new Float32Array([...halfRows(0), 0, 0, 0, 1, ...halfRows(1), ...COLOUR]);
     const arrays = multiMeshInstanceArrays(drawn({ buffer, usesColors: true, count: 2 }));
     expect(Array.from(arrays.colours.subarray(4))).toEqual(COLOUR);
+  });
+});
+
+describe('multiMeshBuffer: the buffer a translated draw reads', () => {
+  it('keeps the format the rows are in', () => {
+    const { format } = multiMeshBuffer(drawn({ transformFormat: TRANSFORM_2D, usesCustomData: true }));
+    expect(format).toEqual({ is2D: true, usesColors: false, usesCustomData: true });
+  });
+
+  it('hands the buffer on as the rows, as `multimesh_set_buffer` copies it', () => {
+    const buffer = new Float32Array([0.5, 0, 0, 3, 0, 0.5, 0, 0, 0, 0, 0.5, 0]);
+    expect(multiMeshBuffer(drawn({ buffer })).rows()).toBe(buffer);
+  });
+
+  it('reads zeros for a buffer nothing set, a stride for each instance', () => {
+    const rows = multiMeshBuffer(drawn({ buffer: null, count: 2, usesColors: true })).rows();
+    expect(Array.from(rows)).toEqual(new Array(32).fill(0));
   });
 });

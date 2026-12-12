@@ -3,10 +3,11 @@
  * carries the light tint, and converts both from sRGB (`node_3d_editor_gizmos.cpp:949-962`).
  */
 
+import { EDITOR_GIZMO_INSTANTIATED_COLOR } from '../../godot/editors/editorSettings.js';
 import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math';
 import { godotColorToLinear } from '../godotColor';
-import { INSTANTIATED_GIZMO_COLOUR, type GizmoVariant } from '../gizmo/gizmoVariant';
+import { type GizmoVariant } from '../gizmo/gizmoVariant';
 
 interface IconAppearance {
   color: THREE.Color;
@@ -21,7 +22,7 @@ const UNSELECTED_COLOUR_FACTOR = 0.6;
 
 /** White, or the instantiated grey in a node the edited scene does not own, dimmed when unselected. */
 function iconAlbedo(variant: GizmoVariant, isInstantiated: boolean): Rgba {
-  const albedo = isInstantiated ? INSTANTIATED_GIZMO_COLOUR : WHITE;
+  const albedo = isInstantiated ? EDITOR_GIZMO_INSTANTIATED_COLOR : WHITE;
   if (variant === 'selected') return albedo;
   const { r, g, b, a } = albedo;
   return {

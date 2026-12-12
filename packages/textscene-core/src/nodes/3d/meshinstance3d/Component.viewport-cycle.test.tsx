@@ -29,7 +29,10 @@ import {
 } from '../../../r3f/contexts/ViewportPassRegistryContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
-import { materialInstanceAs } from '../testing/reactThreeTestInstance';
+import { findMesh } from '../testing/reactThreeTestInstance';
+import { albedoHex, samplerTextures } from '../testing/surfaceUniforms';
+import { MAGENTA_HEX } from './testing/magenta';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
@@ -90,30 +93,25 @@ async function renderCyclicMesh(material: Record<string, string> = ALBEDO_TARGET
       </ViewportTextureProvider>
     </SceneResourcesProvider>
   );
+  await settleLoads();
   return { renderer, publishedTexture };
 }
 
-function magentaMaterial(renderer: Awaited<ReturnType<typeof renderCyclicMesh>>['renderer']) {
-  return renderer.scene.findAllByType('MeshStandardMaterial').find((m) => {
-    const color = materialInstanceAs<THREE.MeshStandardMaterial>(m).color;
-    return color.r > 0.9 && color.g < 0.1 && color.b > 0.9;
-  });
+function albedoOfMesh(renderer: Awaited<ReturnType<typeof renderCyclicMesh>>['renderer']): string {
+  return albedoHex(findMesh(renderer.scene).material as THREE.Material);
 }
 
 describe('<MeshInstance3D> ViewportTexture albedo cycle fallback', () => {
   it("never samples the cyclic target's published-but-unwritten texture", async () => {
     const { renderer, publishedTexture } = await renderCyclicMesh();
-    const sampling = renderer.scene
-      .findAll(() => true)
-      .map((n) => (n.instance as THREE.Mesh).material)
-      .filter((m): m is THREE.MeshStandardMaterial => !!m && !Array.isArray(m))
-      .find((m) => (m as THREE.MeshStandardMaterial).map === publishedTexture);
-    expect(sampling).toBeUndefined();
+    expect(
+      samplerTextures(findMesh(renderer.scene).material as THREE.Material, 'texture_albedo')
+    ).not.toContain(publishedTexture);
   });
 
   it('renders the magenta missing-texture placeholder instead', async () => {
     const { renderer } = await renderCyclicMesh();
-    expect(magentaMaterial(renderer)).toBeDefined();
+    expect(albedoOfMesh(renderer)).toBe(MAGENTA_HEX);
   });
 
   it('renders the placeholder for a cyclic target in another slot too', async () => {
@@ -121,7 +119,7 @@ describe('<MeshInstance3D> ViewportTexture albedo cycle fallback', () => {
       emission_enabled: 'true',
       emission_texture: 'SubResource("ViewportTexture_1")',
     });
-    expect(magentaMaterial(renderer)).toBeDefined();
+    expect(albedoOfMesh(renderer)).toBe(MAGENTA_HEX);
   });
 
   it('logs a warning naming the consuming MeshInstance3D node path', async () => {

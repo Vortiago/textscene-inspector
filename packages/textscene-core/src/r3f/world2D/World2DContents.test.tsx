@@ -10,16 +10,21 @@ vi.mock('../controls/index.js', () => ({
   ControlCanvasLayer: () => <mesh name="native-controls-stub" />,
 }));
 
+const dispatched = vi.hoisted(() => ({ renders: 0 }));
+
 // A stand-in dispatcher shows the edited root's `[editable]` paths that reach the nodes.
 vi.mock('../NodeDispatcher.js', async () => {
   const { useInstanceOwners } = await import('../contexts/InstanceOwnersContext');
   const { useCanvasColorSpace } = await import('../canvasColorSpace');
   return {
     NodeDispatcher: () => (
-      <>
-        <mesh name={`editable:${useInstanceOwners()[0]!.editablePaths.join(',')}`} />
-        <mesh name={`canvas-linear:${useCanvasColorSpace().isLinear}`} />
-      </>
+      dispatched.renders++,
+      (
+        <>
+          <mesh name={`editable:${useInstanceOwners()[0]!.editablePaths.join(',')}`} />
+          <mesh name={`canvas-linear:${useCanvasColorSpace().isLinear}`} />
+        </>
+      )
     ),
   };
 });
@@ -27,6 +32,12 @@ vi.mock('../NodeDispatcher.js', async () => {
 // The test renderer's context binds no framebuffer, which the real frame render draws into.
 vi.mock('./CanvasFrameRender.js', () => ({
   CanvasFrameRender: () => <mesh name="canvas-frame-render-stub" />,
+}));
+
+const translatorLoads = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('../canvasShader/loadCanvasShaderDraw.js', () => ({
+  preloadCanvasShaderDraw: () => void translatorLoads.count++,
 }));
 
 import { World2DContents } from './World2DContents';
@@ -54,6 +65,18 @@ describe('World2DContents native-controls mount seam', () => {
   });
 });
 
+describe('World2DContents canvas translator', () => {
+  it('starts loading the translator at mount, before any item has a texture to draw', async () => {
+    const loads = translatorLoads.count;
+    await ReactThreeTestRenderer.create(
+      <SelectionProvider>
+        <World2DContents {...baseProps} />
+      </SelectionProvider>
+    );
+    expect(translatorLoads.count).toBe(loads + 1);
+  });
+});
+
 describe('World2DContents edited root', () => {
   it('hands the scene `[editable]` paths to the nodes it dispatches', async () => {
     const rendered = await ReactThreeTestRenderer.create(
@@ -62,6 +85,35 @@ describe('World2DContents edited root', () => {
       </SelectionProvider>
     );
     expect(rendered.scene.findAllByProps({ name: 'editable:Door' })).toHaveLength(1);
+  });
+});
+
+describe('World2DContents pan', () => {
+  it('moves the camera without rendering the scene again', async () => {
+    const view = createExternalStore({ pan: { x: 0, y: 0 }, zoom: 1 });
+    await ReactThreeTestRenderer.create(
+      <SelectionProvider>
+        <World2DContents {...baseProps} view={view} />
+      </SelectionProvider>
+    );
+    const renders = dispatched.renders;
+    await ReactThreeTestRenderer.act(async () => view.set({ pan: { x: 40, y: 0 }, zoom: 1 }));
+    expect(dispatched.renders).toBe(renders);
+  });
+
+  it('places the camera in the pan itself, with no React commit before the frame draws', async () => {
+    const view = createExternalStore({ pan: { x: 0, y: 0 }, zoom: 1 });
+    const { Probe, state } = r3fStateProbe();
+    await ReactThreeTestRenderer.create(
+      <SelectionProvider>
+        <World2DContents {...baseProps} view={view} />
+        <Probe />
+      </SelectionProvider>
+    );
+    const { position } = state().camera;
+    const before = position.x;
+    view.set({ pan: { x: 40, y: 0 }, zoom: 1 });
+    expect(position.x).not.toBe(before);
   });
 });
 
@@ -128,24 +180,5 @@ describe('World2DContents renderer', () => {
     );
 
     expect(hasShadowPass(state().gl)).toBe(true);
-  });
-});
-
-describe('World2DContents camera', () => {
-  it('moves the camera to each new stage view', async () => {
-    const view = createExternalStore({ pan: { x: 0, y: 0 }, zoom: 1 });
-    const { Probe, state } = r3fStateProbe();
-    await ReactThreeTestRenderer.create(
-      <SelectionProvider>
-        <World2DContents {...baseProps} view={view} />
-        <Probe />
-      </SelectionProvider>
-    );
-    const restingX = state().camera.position.x;
-
-    await ReactThreeTestRenderer.act(async () => view.set({ pan: { x: 40, y: 0 }, zoom: 2 }));
-
-    expect(state().camera.zoom).toBe(2);
-    expect(state().camera.position.x).toBe((restingX - 40) / 2);
   });
 });

@@ -64,6 +64,12 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     reason: GODOT_IGNORES_ANTIALIASED,
   },
 
+  GPUParticles2D: {
+    renderGap: ['interpolate', 'speed_scale', 'visibility_rect'],
+    reason:
+      'GPUParticles2D draws one simulated pose, so interpolate is not read. speed_scale is not read: the settle of the engine runs at a speed scale of 1 (particles_storage.cpp:1555-1563). visibility_rect is the rect the canvas culls the item by (renderer_canvas_render.cpp:97-101), and the previewer culls no canvas item by its rect.',
+  },
+
   CPUParticles2D: {
     linterOnly: [...PARTICLE_PARAM_KEYS],
     reason:
@@ -84,15 +90,12 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'physics_quadrant_size',
     ],
     renderGap: [
-      // Occlusion polygons feed 2D shadow casting, which this previewer has
-      // infrastructure for but never wires tiles into.
-      'occlusion_enabled',
       // Flips the same-Y tie-break while y-sorting; neither the parser nor
       // ySortItems reads it.
       'x_draw_order_reversed',
     ],
     reason:
-      'tile_map_data, y_sort_origin and rendering_quadrant_size are parsed and validated. The physics and navigation bodies never reach a frame. Occlusion and the draw-order flip do, and are unimplemented.',
+      'tile_map_data, y_sort_origin and rendering_quadrant_size are parsed and validated. The physics and navigation bodies never reach a frame. The draw-order flip does, and is unimplemented.',
   },
 
   TileMap: {
@@ -136,16 +139,6 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     ],
     reason:
       'mouse_target decides whether the container or its SubViewport receives input events; nothing about a frozen frame changes.',
-  },
-
-  Sprite2D: {
-    renderGap: [
-      // Clamps the atlas sampler to the region rect, which is what stops a
-      // neighbouring tile bleeding in at the seam. Purely a render concern.
-      'region_filter_clip_enabled',
-    ],
-    reason:
-      'region_filter_clip_enabled prevents atlas-edge bleed at the region seam; the renderer samples the region without it.',
   },
 
   TouchScreenButton: {

@@ -15,31 +15,43 @@ export const OVER_EVERY_LAYER = 'overEveryLayer';
  * The key of `object` as three takes it: the `renderOrder` of the nearest Group above it, given
  * `inherited`, its parent's. A subtree marked {@link OVER_EVERY_LAYER} keeps an infinite key all
  * the way down.
+ * @perFrame
  */
 export function canvasKeyOf(object: THREE.Object3D, inherited: number): number {
   if (inherited === Number.POSITIVE_INFINITY || object.userData[OVER_EVERY_LAYER]) {
     return Number.POSITIVE_INFINITY;
   }
-  return object instanceof THREE.Group ? object.renderOrder : inherited;
+  // A CanvasLayer is no item and has no sequence (`canvasRootRanges`), so its group's order is NaN.
+  return object instanceof THREE.Group && !Number.isNaN(object.renderOrder) ? object.renderOrder : inherited;
 }
 
 /**
  * Runs `draw` with the objects of `scene` whose key `inWindow` rejects off the default camera layer,
  * and puts them back after it. A layer, not `visible`, so a rejected object keeps its children.
+ * @perFrame
  */
-export function drawCanvasKeys<T>(
+export function drawCanvasKeys<T, A>(
   scene: THREE.Object3D,
   inWindow: (key: number) => boolean,
-  draw: () => T
+  draw: (arg: A) => T,
+  arg?: A
 ): T {
   const rejected: THREE.Object3D[] = [];
-  const visit = (object: THREE.Object3D, inherited: number): void => {
-    const key = canvasKeyOf(object, inherited);
-    rejectOutside(object, key, inWindow, rejected);
-    for (const child of object.children) visit(child, key);
-  };
-  visit(scene, 0);
-  return drawThenRestore(rejected, draw);
+  rejectKeysOutside(scene, 0, inWindow, rejected);
+  return drawThenRestore(rejected, draw, arg as A);
+}
+
+/** @perFrame */
+function rejectKeysOutside(
+  object: THREE.Object3D,
+  inherited: number,
+  inWindow: (key: number) => boolean,
+  rejected: THREE.Object3D[]
+): void {
+  const key = canvasKeyOf(object, inherited);
+  rejectUnless(object, inWindow(key), rejected);
+  for (let child = 0; child < object.children.length; child++)
+    rejectKeysOutside(object.children[child]!, key, inWindow, rejected);
 }
 
 /** The objects of a scene in walk order, each with its key and the keys its subtree holds. */
@@ -53,7 +65,10 @@ export interface KeyedObjects {
   maxKeys: readonly number[];
 }
 
-/** Whether `key` is below `to`; a span that ends at infinity holds the infinite key of OVER_EVERY_LAYER. */
+/**
+ * Whether `key` is below `to`; a span that ends at infinity holds the infinite key of OVER_EVERY_LAYER.
+ * @perFrame
+ */
 function isBefore(key: number, to: number): boolean {
   return key < to || to === Number.POSITIVE_INFINITY;
 }
@@ -63,16 +78,18 @@ function isBefore(key: number, to: number): boolean {
  * through. A subtree with no key in the span is hidden, so the render skips it whole: a frame with
  * a span for each clipping group would walk the scene once for each otherwise. `range` limits the
  * walk to a subtree that `draw` alone draws.
+ * @perFrame
  */
-export function drawKeyedObjects<T>(
+export function drawKeyedObjects<T, A>(
   { objects, keys, ends, minKeys, maxKeys }: KeyedObjects,
-  { from, to, admits }: { from: number; to: number; admits: (key: number) => boolean },
-  draw: () => T,
+  step: { from: number; to: number; admits: (key: number) => boolean },
+  draw: (arg: A) => T,
+  arg?: A,
   { start = 0, end = objects.length } = {}
 ): T {
+  const { from, to } = step;
   const rejected: THREE.Object3D[] = [];
   const hidden: THREE.Object3D[] = [];
-  const inSpan = (key: number) => key >= from && isBefore(key, to) && admits(key);
   for (let i = start; i < end;) {
     const object = objects[i]!;
     if (maxKeys[i]! < from || !isBefore(minKeys[i]!, to)) {
@@ -83,32 +100,33 @@ export function drawKeyedObjects<T>(
       i = ends[i]!;
       continue;
     }
-    rejectOutside(object, keys[i]!, inSpan, rejected);
+    const key = keys[i]!;
+    rejectUnless(object, key >= from && isBefore(key, to) && step.admits(key), rejected);
     i++;
   }
   try {
-    return draw();
+    return draw(arg as A);
   } finally {
-    for (const object of rejected) object.layers.enable(DEFAULT_CAMERA_LAYER);
-    for (const object of hidden) object.visible = true;
+    for (let i = 0; i < rejected.length; i++) rejected[i]!.layers.enable(DEFAULT_CAMERA_LAYER);
+    for (let i = 0; i < hidden.length; i++) hidden[i]!.visible = true;
   }
 }
 
-function rejectOutside(
-  object: THREE.Object3D,
-  key: number,
-  inWindow: (key: number) => boolean,
-  rejected: THREE.Object3D[]
-): void {
-  if (inWindow(key) || !object.layers.isEnabled(DEFAULT_CAMERA_LAYER)) return;
+/**
+ * Takes `object` off the default camera layer unless `isInWindow`, and lists it in `rejected`.
+ * @perFrame
+ */
+function rejectUnless(object: THREE.Object3D, isInWindow: boolean, rejected: THREE.Object3D[]): void {
+  if (isInWindow || !object.layers.isEnabled(DEFAULT_CAMERA_LAYER)) return;
   object.layers.disable(DEFAULT_CAMERA_LAYER);
   rejected.push(object);
 }
 
-function drawThenRestore<T>(rejected: readonly THREE.Object3D[], draw: () => T): T {
+/** @perFrame */
+function drawThenRestore<T, A>(rejected: readonly THREE.Object3D[], draw: (arg: A) => T, arg: A): T {
   try {
-    return draw();
+    return draw(arg);
   } finally {
-    for (const object of rejected) object.layers.enable(DEFAULT_CAMERA_LAYER);
+    for (let i = 0; i < rejected.length; i++) rejected[i]!.layers.enable(DEFAULT_CAMERA_LAYER);
   }
 }

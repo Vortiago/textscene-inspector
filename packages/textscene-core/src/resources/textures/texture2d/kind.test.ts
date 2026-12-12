@@ -131,6 +131,12 @@ const GRADIENT_TEXTURE: ChainResource = {
 };
 const REGION = 'region = Rect2(2, 0, 2, 2)';
 
+const RISING_CURVE: ChainResource = {
+  className: 'Curve',
+  id: 'rising',
+  body: '_data = [Vector2(0, 0), 0.0, 1.0, 0, 0, Vector2(1, 1), 1.0, 0.0, 0, 0]\npoint_count = 2',
+};
+
 const CHAINS: readonly { name: string; chain: readonly ChainResource[] }[] = [
   {
     name: 'an ImageTexture over an Image',
@@ -192,6 +198,27 @@ const CHAINS: readonly { name: string; chain: readonly ChainResource[] }[] = [
       { className: 'AtlasTexture', id: 'atlas', body: `atlas = {{canvas}}\n${REGION}` },
     ],
   },
+  {
+    name: 'a CurveTexture over a Curve',
+    chain: [
+      RISING_CURVE,
+      { className: 'CurveTexture', id: 'curveTexture', body: 'curve = {{rising}}\nwidth = 64' },
+    ],
+  },
+  {
+    name: 'a CurveXYZTexture over three curves',
+    chain: [
+      RISING_CURVE,
+      { className: 'CurveXYZTexture', id: 'xyz', body: 'curve_x = {{rising}}\ncurve_z = {{rising}}' },
+    ],
+  },
+  {
+    name: 'a GradientTexture1D over a Gradient',
+    chain: [
+      GRADIENT,
+      { className: 'GradientTexture1D', id: 'ramp1D', body: 'gradient = {{ramp}}\nwidth = 16' },
+    ],
+  },
 ];
 
 describe.each(CHAINS)('TEXTURE_2D of $name', ({ chain }) => {
@@ -201,6 +228,37 @@ describe.each(CHAINS)('TEXTURE_2D of $name', ({ chain }) => {
 });
 
 describe('TEXTURE_2D of each form', () => {
+  it('reads the width, the mode and the curve of a CurveTexture', () => {
+    const chain = [
+      RISING_CURVE,
+      { className: 'CurveTexture', id: 'c', body: 'curve = {{rising}}\ntexture_mode = 1' },
+    ];
+
+    expect(summary(inline(chain))).toMatchObject({
+      form: 'curve',
+      texture: { width: 256, mode: 1 },
+      curve: { points: [{ position: { x: 0, y: 0 } }, { position: { x: 1, y: 1 } }] },
+    });
+  });
+
+  it('reads a CurveXYZTexture with no curve in an axis the file leaves out', () => {
+    const chain = [RISING_CURVE, { className: 'CurveXYZTexture', id: 'xyz', body: 'curve_y = {{rising}}' }];
+
+    expect(summary(inline(chain))).toMatchObject({ form: 'curveXYZ', width: 256, curves: [null, {}, null] });
+  });
+
+  it('reads the width and use_hdr of a GradientTexture1D', () => {
+    const chain = [
+      GRADIENT,
+      { className: 'GradientTexture1D', id: 'g', body: 'gradient = {{ramp}}\nuse_hdr = true' },
+    ];
+
+    expect(summary(inline(chain))).toMatchObject({
+      form: 'gradient1D',
+      texture: { width: 256, useHdr: true },
+    });
+  });
+
   it('names the path of an image file', () => {
     expect(inline([ICON])).toEqual({ form: 'file', path: 'res://icon.png' });
   });

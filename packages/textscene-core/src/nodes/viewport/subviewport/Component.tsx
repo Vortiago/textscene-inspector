@@ -18,6 +18,7 @@ import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { CanvasWorkspaceProvider, useCanvasWorkspace } from '../../../r3f/contexts/CanvasWorkspaceContext';
 import { EnclosingViewportProvider } from '../../../r3f/contexts/EnclosingViewportContext';
 import { PixelSnapProvider } from '../../../r3f/contexts/PixelSnapContext';
+import { SdfSettingsProvider } from '../../../r3f/contexts/SdfSettingsContext';
 import { useViewportRect } from '../../../r3f/contexts/ViewportRectContext';
 import { ViewportSizeProvider } from '../../../r3f/contexts/ViewportSizeContext';
 import { LayerRanksProvider } from '../../../r3f/contexts/PaintOrderContext';
@@ -128,6 +129,8 @@ export function ViewportMount({
   const viewSize = useStableVector2(sizes.view);
   const canvasModulate = useCanvasModulateColor(node.children);
   const canvasSpace = viewportCanvasColorSpace(properties);
+  const { sdf_oversize: sdfOversize, sdf_scale: sdfScale } = properties;
+  const sdfSettings = useMemo(() => ({ oversize: sdfOversize, scale: sdfScale }), [sdfOversize, sdfScale]);
   // A canvas holds the 2D items and Controls of a viewport, in one tree-order draw. A 2D pass draws
   // it in its portal. A 3D pass draws it over its world, in a scene of its own (`OffscreenViewportPass`),
   // so the world's portal holds the children alone and each workspace drops the other's nodes.
@@ -171,30 +174,32 @@ export function ViewportMount({
     <Node node={node}>
       <EnclosingViewportProvider path={path}>
         <PixelSnapProvider snaps={properties.snap_2d_transforms_to_pixel}>
-          {/* The pass first: of two mounts at one path the last wins, so the world's must be last. */}
-          {rasterizes ? (
-            <OffscreenViewportPass
-              node={node}
-              path={path}
-              size={size}
-              renderSize={renderSize}
-              layoutSize={layoutSize}
-              viewSize={viewSize}
-              kind={kind}
-              rendersInline={rendersInline}
-              canvasModulate={canvasModulate}
-              canvasOverWorld={drawsCanvasOverWorld ? canvasContents : null}
-              holdsCanvasItems={holdsCanvasItems}
-              viewport={description}
-            >
-              {rendersInline ? null : contents}
-            </OffscreenViewportPass>
-          ) : null}
-          {rendersInline ? (
-            <World2DLightingBoundary canvasModulate={canvasModulate} space={canvasSpace}>
-              {contents}
-            </World2DLightingBoundary>
-          ) : null}
+          <SdfSettingsProvider settings={sdfSettings}>
+            {/* The pass first: of two mounts at one path the last wins, so the world's must be last. */}
+            {rasterizes ? (
+              <OffscreenViewportPass
+                node={node}
+                path={path}
+                size={size}
+                renderSize={renderSize}
+                layoutSize={layoutSize}
+                viewSize={viewSize}
+                kind={kind}
+                rendersInline={rendersInline}
+                canvasModulate={canvasModulate}
+                canvasOverWorld={drawsCanvasOverWorld ? canvasContents : null}
+                holdsCanvasItems={holdsCanvasItems}
+                viewport={description}
+              >
+                {rendersInline ? null : contents}
+              </OffscreenViewportPass>
+            ) : null}
+            {rendersInline ? (
+              <World2DLightingBoundary canvasModulate={canvasModulate} space={canvasSpace}>
+                {contents}
+              </World2DLightingBoundary>
+            ) : null}
+          </SdfSettingsProvider>
         </PixelSnapProvider>
       </EnclosingViewportProvider>
     </Node>

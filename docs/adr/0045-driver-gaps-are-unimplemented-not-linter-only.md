@@ -68,7 +68,7 @@ The ledger of runtime effects is `runtimeEffectNodes.data.mjs`: a type absent
 from it claims a nil effect. Deliberate exclusions keep `linter-only`, because
 the previewer's contract says their effect is nil here, not missing: physics
 bodies, `PhysicalBone2D`/`PhysicalBone3D` ragdoll physics (ADR-0005
-settled these as transform-only by design), navigation nodes, `BackBufferCopy`,
+settled these as transform-only by design), navigation nodes,
 `VisibleOnScreenNotifier2D`/`Enabler2D`, `OccluderInstance3D`, and `Bone2D` (the
 bone `Skeleton2D` moves, not a driver itself). The XR trackers (`XRNode3D`,
 `XRController3D`, `XROrigin3D`, `XRAnchor3D`) stay too: a session updates only
@@ -102,3 +102,10 @@ is `limitation` with an **Editor only** line and a **Needs runtime** line for th
 Each registers a component of its own that wraps `Node2D` and adds the gated marker, and each sheet is
 `limitation` with an **Editor only** line and a **Needs runtime** line for the joint simulation. No Godot joint
 draws nothing, so no joint keeps `linter-only`.
+
+## Amendment: BackBufferCopy drives the screen readers after it
+
+`BackBufferCopy` draws nothing, and it sets the back buffer that each later `hint_screen_texture`
+read of its canvas reads (`renderer_canvas_render_rd.cpp:762-769`). That is a runtime effect, so it
+is in the ledger as a driver. Its component lists its copy with the canvas pass, and its sheet
+compares it on a golden.

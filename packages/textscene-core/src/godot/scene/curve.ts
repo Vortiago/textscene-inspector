@@ -14,3 +14,6 @@ export const CURVE_3D_BAKE_INTERVAL = 0.2;
 
 /** Maximum subdivision depth in Curve3D::_bake (curve.cpp:1708). */
 export const CURVE_3D_MAX_BAKE_DEPTH = 10;
+
+/** `Curve::_bake_resolution` (`curve.h:163`). */
+export const CURVE_DEFAULT_BAKE_RESOLUTION = 100;

@@ -5,9 +5,9 @@
  * stable context re-renders only the target whose value changes.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useNodePath } from './NodePathContext';
-import { createPushStoreContext, type PushStore } from './pushStore';
+import { createPushStoreContext, usePushedFold, type PushStore } from './pushStore';
 import type { Rgba } from '../../godot/math/math';
 
 /**
@@ -18,8 +18,11 @@ export type AnimatedValueRegistry = PushStore<readonly number[]>;
 
 /** The key of a node's property: property names never contain `:`, so this is unambiguous. */
 export function animatedValueKey(nodePath: string, property: string): string {
-  return `${nodePath}:${property}`;
+  return `${nodePath}${KEY_PROPERTY_SEPARATOR}${property}`;
 }
+
+const KEY_PROPERTY_SEPARATOR = ':';
+const NO_KEYS: readonly string[] = [];
 
 const { Provider: AnimatedValueProvider, useStore: useAnimatedValueRegistry } =
   createPushStoreContext<readonly number[]>('AnimatedValueContext');
@@ -53,45 +56,34 @@ export function useAnimatedValueAt<T>(
   property: string,
   decode: (tuple: readonly number[]) => T
 ): T | null {
-  const registry = useAnimatedValueRegistry();
-  const [value, setValue] = useState<T | null>(null);
-  const decodeRef = useRef(decode);
-  decodeRef.current = decode;
-  useEffect(() => {
-    if (nodePath === null) return;
-    return registry.subscribe(animatedValueKey(nodePath, property), (v) =>
-      setValue(v === null ? null : decodeRef.current(v))
-    );
-  }, [nodePath, registry, property]);
-  return value;
+  const keys = nodePath === null ? NO_KEYS : [animatedValueKey(nodePath, property)];
+  return usePushedFold<readonly number[], T | null>(
+    useAnimatedValueRegistry(),
+    keys,
+    (_, __, tuple: readonly number[] | null) => (tuple === null ? null : decode(tuple)),
+    null
+  );
 }
 
 const NO_VISIBILITY: ReadonlyMap<string, boolean> = new Map();
-
-/** Joins paths into one effect key: a node name cannot hold a null character. */
-const NO_PATH_CHARACTER = '\0';
 
 /**
  * The `visible` an AnimationPlayer drives on the nodes at `paths`, by path: only the paths with a
  * driven value are in the map. It changes with a driven value, not with each frame of one.
  */
 export function useAnimatedVisibility(paths: readonly string[]): ReadonlyMap<string, boolean> {
-  const registry = useAnimatedValueRegistry();
-  const [visible, setVisible] = useState(NO_VISIBILITY);
-  const key = paths.join(NO_PATH_CHARACTER);
-  useEffect(() => {
-    setVisible(NO_VISIBILITY);
-    const stops = key
-      .split(NO_PATH_CHARACTER)
-      .filter(Boolean)
-      .map((path) =>
-        registry.subscribe(animatedValueKey(path, 'visible'), (value) =>
-          setVisible((previous) => withPushedVisible(previous, path, value))
-        )
-      );
-    return () => stops.forEach((stop) => stop());
-  }, [registry, key]);
-  return visible;
+  const keys = paths.map((path) => animatedValueKey(path, 'visible'));
+  return usePushedFold(
+    useAnimatedValueRegistry(),
+    keys,
+    (visible, key, value: readonly number[] | null) => withPushedVisible(visible, nodePathOfKey(key), value),
+    NO_VISIBILITY
+  );
+}
+
+/** The node path an {@link animatedValueKey} names. */
+export function nodePathOfKey(key: string): string {
+  return key.slice(0, key.lastIndexOf(KEY_PROPERTY_SEPARATOR));
 }
 
 /**

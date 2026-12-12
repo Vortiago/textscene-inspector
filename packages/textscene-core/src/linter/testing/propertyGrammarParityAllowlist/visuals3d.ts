@@ -80,8 +80,7 @@ export const visuals3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       // A wildcard validator. The parser reads it in a loop over Object.keys,
       // which the properties.X scrape cannot see.
       'surface_material_override/*',
-      // canvas_item.cpp's InstanceUniforms sibling for the 3D RS surface, as in
-      // the inherited GeometryInstance3D entry.
+      // Read in a loop over Object.keys, as in the inherited GeometryInstance3D entry.
       'instance_shader_parameters/*',
     ],
     renderGap: [
@@ -90,7 +89,7 @@ export const visuals3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'blend_shapes/*',
     ],
     reason:
-      'MeshInstance3D linter uses a wildcard pattern for surface_material_override/N and instance_shader_parameters/N; the parser reads the former via an Object.keys loop not captured by the scrape and has no rendering surface for the latter at all. blend_shapes/<name> is a real, unimplemented morph-target rendering gap.',
+      'MeshInstance3D linter uses a wildcard pattern for surface_material_override/N and instance_shader_parameters/N; the parser reads both through Object.keys loops the scrape cannot capture. blend_shapes/<name> is a real, unimplemented morph-target rendering gap.',
   },
 
   AnimatedSprite3D: {
@@ -107,19 +106,21 @@ export const visuals3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   },
 
   GPUParticles3D: {
-    renderGap: [
-      'collision_base_size',
-      'draw_pass_1',
-      'draw_pass_2',
-      'draw_pass_3',
-      'draw_pass_4',
-      'interp_to_end',
-      'interpolate',
-      'speed_scale',
-      'sub_emitter',
-    ],
+    renderGap: ['draw_pass_1', 'draw_pass_2', 'draw_pass_3', 'draw_pass_4', 'interpolate', 'speed_scale'],
     reason:
-      'GPUParticles3D draws one simulated pose, so the keys of the draw passes (read through a table-driven lookup), the sub-emitter and interpolate are not read. Its parser reads the emitter keys, the draw order, the alignment, the trail, visibility_aabb and process_material. speed_scale is not read: the settle of the engine runs at a speed scale of 1 (particles_storage.cpp:1555-1563).',
+      'GPUParticles3D draws one simulated pose, so the keys of the draw passes (read through a table-driven lookup) and interpolate are not read. Its parser reads the emitter keys, interp_to_end, the draw order, the alignment, the trail, visibility_aabb and process_material. speed_scale is not read: the settle of the engine runs at a speed scale of 1 (particles_storage.cpp:1555-1563).',
+  },
+
+  GPUParticlesCollisionSDF3D: {
+    linterOnly: ['bake_mask', 'thickness'],
+    reason:
+      'Both shape the editor bake of the SDF texture (gpu_particles_collision_3d.cpp:149,480), which the previewer reads from the file the scene names.',
+  },
+
+  GPUParticlesCollisionHeightField3D: {
+    linterOnly: ['follow_camera_enabled', 'update_mode'],
+    reason:
+      'Both act only in NOTIFICATION_INTERNAL_PROCESS (gpu_particles_collision_3d.cpp:667-700), after the settle, so a still frame is the same either way. Godot renders a follow_camera_enabled field that the camera is far from the same as one without it.',
   },
 
   // Lights: the shared validators and parseBaseLight* helpers are walked through

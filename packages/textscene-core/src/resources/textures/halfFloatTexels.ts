@@ -15,7 +15,7 @@ export function toHalfFloatTexels(texels: Float32Array): Uint16Array {
   return halves;
 }
 
-/** `texels` as a texture uploads them: floats as half floats, bytes as they are. */
-export function uploadedTexels(texels: Uint8Array | Float32Array): Uint8Array | Uint16Array {
+/** `texels` as a texture uploads them: floats as half floats, bytes and half-float bits as they are. */
+export function uploadedTexels(texels: Uint8Array | Uint16Array | Float32Array): Uint8Array | Uint16Array {
   return texels instanceof Float32Array ? toHalfFloatTexels(texels) : texels;
 }

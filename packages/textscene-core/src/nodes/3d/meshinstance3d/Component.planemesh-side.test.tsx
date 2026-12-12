@@ -14,6 +14,7 @@ import { subResource } from '../../../testing/subResource';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
+import { untilTranslated } from '../testing/translatedMaterial';
 
 const MeshInstance3D = registeredComponent('MeshInstance3D');
 
@@ -49,7 +50,8 @@ async function renderWithMeshAndMaterial(meshType: string, materialProps: Record
       <MeshInstance3D node={node} />
     </SceneResourcesProvider>
   );
-  return findMesh(renderer.scene).material as THREE.MeshStandardMaterial;
+  return (await untilTranslated(findMesh(renderer.scene) as unknown as THREE.Mesh))
+    .material as THREE.Material;
 }
 
 describe('MeshInstance3D + PlaneMesh — material.side default (Godot BACK = FrontSide)', () => {

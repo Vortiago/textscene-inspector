@@ -9,18 +9,15 @@ import { resolveSubResourceRef } from '../../SubResourceResolver';
 import { colorOr } from '../../../utils/colorParser';
 import { floatOr, intOr, vec2Or, vec2iOr } from '../../../parser/valueParsers';
 import type { LabelSettingsResource, StackedOutline, StackedShadow } from './types';
-import type { Rgba } from '../../../godot/math/math';
+import { DEFAULT_COLOR } from '../../../godot/math/color.js';
+import {
+  LABEL_SETTINGS_DEFAULT_FONT_COLOR,
+  LABEL_SETTINGS_DEFAULT_OUTLINE_COLOR,
+  LABEL_SETTINGS_DEFAULT_SHADOW_COLOR,
+  LABEL_SETTINGS_DEFAULT_SHADOW_OFFSET,
+} from '../../../godot/scene/labelSettings.js';
+import { DEFAULT_FONT_SIZE } from '../../../godot/scene/theme';
 
-/** `label_settings.h:59,62`: both colour fields' default. */
-const DEFAULT_WHITE: Rgba = { r: 1, g: 1, b: 1, a: 1 };
-/** `label_settings.h:65`: transparent, so a Label draws no shadow until this is set. */
-const DEFAULT_TRANSPARENT: Rgba = { r: 0, g: 0, b: 0, a: 0 };
-/** `Font::DEFAULT_FONT_SIZE` (`core/io/resource.h`'s font default, mirrored at `label_settings.h:58`). */
-const DEFAULT_FONT_SIZE = 16;
-/** `core/math/color.h:251`: `Color()` is opaque black, the default colour of a stacked element. */
-const DEFAULT_BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
-/** `label_settings.h:66` and `:48`: the shadow and each stacked shadow default to `(1, 1)`. */
-const DEFAULT_SHADOW_OFFSET = { x: 1, y: 1 };
 const CONTEXT = 'LabelSettings';
 
 /**
@@ -39,15 +36,15 @@ function decodeStacked<T>(
 }
 
 function decodeStackedOutline(property: (name: string) => string | undefined): StackedOutline {
-  return { size: intOr(property('size'), 0, CONTEXT), color: colorOr(property('color'), DEFAULT_BLACK) };
+  return { size: intOr(property('size'), 0, CONTEXT), color: colorOr(property('color'), DEFAULT_COLOR) };
 }
 
 /** The offset is a `Vector2i`: the setter truncates each component toward zero (`label_settings.cpp:359-365`). */
 function decodeStackedShadow(property: (name: string) => string | undefined): StackedShadow {
-  const offset = vec2iOr(property('offset'), DEFAULT_SHADOW_OFFSET, CONTEXT);
+  const offset = vec2iOr(property('offset'), LABEL_SETTINGS_DEFAULT_SHADOW_OFFSET, CONTEXT);
   return {
     offset,
-    color: colorOr(property('color'), DEFAULT_BLACK),
+    color: colorOr(property('color'), DEFAULT_COLOR),
     outlineSize: intOr(property('outline_size'), 0, CONTEXT),
   };
 }
@@ -59,12 +56,12 @@ function decodeLabelSettings(data: Record<string, string>): LabelSettingsResourc
     paragraphSpacing: floatOr(data.paragraph_spacing, 0, CONTEXT),
     font: data.font,
     fontSize: intOr(data.font_size, DEFAULT_FONT_SIZE, CONTEXT),
-    fontColor: colorOr(data.font_color, DEFAULT_WHITE),
+    fontColor: colorOr(data.font_color, LABEL_SETTINGS_DEFAULT_FONT_COLOR),
     outlineSize: intOr(data.outline_size, 0, CONTEXT),
-    outlineColor: colorOr(data.outline_color, DEFAULT_WHITE),
+    outlineColor: colorOr(data.outline_color, LABEL_SETTINGS_DEFAULT_OUTLINE_COLOR),
     shadowSize: intOr(data.shadow_size, 1, CONTEXT),
-    shadowColor: colorOr(data.shadow_color, DEFAULT_TRANSPARENT),
-    shadowOffset: vec2Or(data.shadow_offset, DEFAULT_SHADOW_OFFSET, CONTEXT),
+    shadowColor: colorOr(data.shadow_color, LABEL_SETTINGS_DEFAULT_SHADOW_COLOR),
+    shadowOffset: vec2Or(data.shadow_offset, LABEL_SETTINGS_DEFAULT_SHADOW_OFFSET, CONTEXT),
     stackedOutlines: decodeStacked(data, 'stacked_outline', decodeStackedOutline),
     stackedShadows: decodeStacked(data, 'stacked_shadow', decodeStackedShadow),
   };

@@ -5,48 +5,39 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { simpleUpper } from './simpleUpper';
+import { findUpper } from './caseMapping.js';
+import { codesOf } from './ustring/codes.js';
+import { unfolded, type Fold } from './ustring/search.js';
 
-type SameCharacter = (text: string, wildcard: string) => boolean;
+const STAR = 0x2a;
+const QUESTION_MARK = 0x3f;
+const DOT = 0x2e;
 
-const sameWithCase: SameCharacter = (text, wildcard) => text === wildcard;
+/** `?` takes one code that is not a dot, any other code only itself. */
+const isOneMatch = (wildcard: number, code: number, fold: Fold) =>
+  wildcard === QUESTION_MARK ? code !== DOT : fold(code) === fold(wildcard);
 
-const upper = (character: string): number => simpleUpper(character.codePointAt(0)!);
-
-const sameWithoutCase: SameCharacter = (text, wildcard) => upper(text) === upper(wildcard);
-
-// ustring.cpp:3524: `*` takes any run, and `?` takes one character that is not a dot.
-function matchesFrom(
-  pattern: string[],
-  at: number,
-  text: string[],
-  from: number,
-  isSame: SameCharacter
-): boolean {
-  if (at === pattern.length) return from === text.length;
-  const wildcard = pattern[at]!;
-  if (wildcard === '*') {
-    return (
-      matchesFrom(pattern, at + 1, text, from, isSame) ||
-      (from < text.length && matchesFrom(pattern, at, text, from + 1, isSame))
-    );
+/** `_wildcard_match` (ustring.cpp:3524) as a loop, since a long text overflows a recursive one in V8. */
+function isMatch(pattern: readonly number[], text: readonly number[], fold: Fold): boolean {
+  let [at, from] = [0, 0];
+  let [star, starFrom] = [-1, 0];
+  while (from < text.length) {
+    if (pattern[at] === STAR) [star, starFrom, at] = [at, from, at + 1];
+    else if (at < pattern.length && isOneMatch(pattern[at]!, text[from]!, fold))
+      [at, from] = [at + 1, from + 1];
+    else if (star === -1) return false;
+    else [at, from, starFrom] = [star + 1, starFrom + 1, starFrom + 1];
   }
-  if (from === text.length) return false;
-  if (wildcard === '?') return text[from] !== '.' && matchesFrom(pattern, at + 1, text, from + 1, isSame);
-  return isSame(text[from]!, wildcard) && matchesFrom(pattern, at + 1, text, from + 1, isSame);
+  while (pattern[at] === STAR) at++;
+  return at === pattern.length;
 }
 
-function wildcardMatches(text: string, wildcard: string, isSame: SameCharacter): boolean {
-  if (text === '' || wildcard === '') return false;
-  return matchesFrom([...wildcard], 0, [...text], 0, isSame);
-}
+const matches = (text: string, wildcard: string, fold: Fold) =>
+  text !== '' && wildcard !== '' && isMatch(codesOf(wildcard), codesOf(text), fold);
 
-/** `String::match`. */
-export function wildcardMatch(text: string, wildcard: string): boolean {
-  return wildcardMatches(text, wildcard, sameWithCase);
-}
+/** `String::match`: an empty text or pattern matches nothing. */
+export const wildcardMatch = (text: string, wildcard: string): boolean => matches(text, wildcard, unfolded);
 
-/** `String::matchn`. */
-export function wildcardMatchNoCase(text: string, wildcard: string): boolean {
-  return wildcardMatches(text, wildcard, sameWithoutCase);
-}
+/** `String::matchn`: `match` on the upper case of each code. */
+export const wildcardMatchNoCase = (text: string, wildcard: string): boolean =>
+  matches(text, wildcard, findUpper);

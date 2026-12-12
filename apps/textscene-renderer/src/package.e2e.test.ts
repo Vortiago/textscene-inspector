@@ -23,6 +23,7 @@ const bundleKey = 'dist/index.js';
 /** One view draws every mode, its props are the options of `mountScene`, and core's internals stay out. */
 const PUBLIC_VALUE_EXPORTS = ['TscnCanvas', 'mountScene', 'openScene', 'variant'];
 const PUBLIC_TYPE_EXPORTS = [
+  'BootSplash',
   'CameraState',
   'CanvasView',
   'EditorCameraNode',
@@ -38,6 +39,7 @@ const PUBLIC_TYPE_EXPORTS = [
   'Variant',
   'View',
   'ViewFreelook',
+  'ViewLoading',
   'ViewOptions',
   'ViewUpdate',
   'ViewShow',

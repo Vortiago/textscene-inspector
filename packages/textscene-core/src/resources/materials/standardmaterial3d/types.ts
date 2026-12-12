@@ -5,9 +5,8 @@
  * import closure (`walkImportClosure` skips erased imports; ADR-0031).
  */
 
-import type * as THREE from 'three';
 import type { EmissionScalars } from './emission';
-import type { TextureChannel, TextureChannelMask } from '../../../godot/rendering/materials/textureChannel';
+import type { TextureChannel } from '../../../godot/rendering/materials/textureChannel';
 import type { Vector2, Vector3 } from '../../../godot/math/vector';
 import { BASE_MATERIAL_3D_DEFAULTS } from '../../../godot/scene/baseMaterial3D';
 import type { BlendMode } from '../../../godot/rendering/materials/blendMode';
@@ -54,6 +53,12 @@ export interface Triplanar {
   isTangentWorld: boolean;
 }
 
+/** Unclamped, as the setter checks no range (`material.cpp:2292`). */
+export interface SubsurfaceScattering {
+  strength: number;
+  isSkin: boolean;
+}
+
 /** Godot's height mapping defaults (`material.cpp:3952`, `:3995-3997`). */
 export const HEIGHTMAP_DEFAULTS: Heightmap = {
   scale: BASE_MATERIAL_3D_DEFAULTS.heightmapScale,
@@ -78,14 +83,9 @@ export const TEXTURE_SLOTS = [
   'ao_texture',
   'heightmap_texture',
   'anisotropy_flowmap',
+  'subsurf_scatter_texture',
 ] as const;
 export type TextureSlot = (typeof TEXTURE_SLOTS)[number];
-
-/**
- * The bound textures a material derives from, one per slot. Absent and null both mean "nothing in
- * that slot". Every one arrives already bound by `textureBinding.ts`.
- */
-export type ResolvedTextures = Partial<Record<TextureSlot, THREE.Texture | null>>;
 
 /**
  * A slot's raw reference (`ExtResource("1_x")`, `SubResource("NoiseTexture2D_y")`,
@@ -218,6 +218,8 @@ export interface StandardMaterial3DData {
   rimTint: number;
   /** Height mapping, null when `heightmap_enabled` is off or triplanar mapping overrides it. */
   heightmap: Heightmap | null;
+  /** Null when `subsurf_scatter_enabled` is off, or on an unshaded surface. */
+  subsurfaceScattering: SubsurfaceScattering | null;
   /** `use_particle_trails` (default false): the shader skins each trail section to its particle. */
   usesParticleTrails: boolean;
   /** `use_point_size` (default false): the shader writes `point_size` as POINT_SIZE and samples albedo at POINT_COORD. */
@@ -261,104 +263,13 @@ export interface StandardMaterial3DData {
   grows: boolean;
   /** `grow_amount`, unclamped: `set_grow` (`material.cpp:2942`) bare assigns. */
   growAmount: number;
-  /**
-   * The stencil read of `material.cpp:916-968`'s emitted block against
-   * `render_forward_clustered.cpp:4099-4114`'s check: a mode other than DISABLED, the
-   * READ bit set and a compare other than ALWAYS. A link that reads the stencil draws
-   * no coverage in this previewer, which requests no stencil buffer.
-   */
-  readsStencil: boolean;
-}
-
-/**
- * three's blending state for one Godot `blend_mode`, spelled with three's own
- * material property names so it can be spread onto a material or a JSX slot.
- * The factor fields are absent for the modes a three preset already expresses
- * exactly (see `blendState.ts`).
- */
-export interface MaterialBlendState {
-  blending: THREE.Blending;
-  blendEquation?: THREE.BlendingEquation;
-  blendSrc?: THREE.BlendingSrcFactor;
-  blendDst?: THREE.BlendingDstFactor;
-  blendEquationAlpha?: THREE.BlendingEquation;
-  blendSrcAlpha?: THREE.BlendingSrcFactor;
-  blendDstAlpha?: THREE.BlendingDstFactor;
-}
-
-/**
- * The three-flavoured view of a decoded material: everything a three material
- * needs that no async texture fetch provides. `<StandardMaterialSlot>` and
- * `build.ts` share it, so a property cannot mean one thing in JSX and another
- * in the loader.
- */
-export interface StandardMaterial3DScalars extends EmissionScalars, MaterialBlendState {
-  /** Linear RGB, unclamped (see `StandardMaterial3DData.albedo`). */
-  color: [number, number, number];
-  opacity: number;
-  metalness: number;
-  roughness: number;
-  specular: number;
-  emissionOperator: number;
-  textureFilter: number;
-  textureRepeat: boolean;
-  uv1Scale: Vector2;
-  uv1Offset: Vector2;
-  uv2Scale: Vector2;
-  uv2Offset: Vector2;
-  uv2Slots: readonly TextureSlot[];
-  transparent: boolean;
-  castsShadow: boolean;
-  alphaTest: number;
-  alphaHash: boolean;
-  alphaHashScale: number;
-  alphaAntialiasing: AlphaAntialiasingCut | null;
-  depthWrite: boolean;
-  alphaPassDepthWrite: boolean;
-  depthInAlphaPass: boolean;
-  readsAlbedoAlpha: boolean;
-  opaqueAfterCut: boolean;
-  depthTest: boolean;
-  shadingMode: 'unshaded' | 'per_pixel';
-  diffuseMode: number;
-  specularMode: number;
-  useVertexColors: boolean;
-  vertexColorIsSrgb: boolean;
-  disablesSpecularOcclusion: boolean;
-  aoLightAffect: number;
-  aoTextureChannelMask: TextureChannelMask;
-  roughnessTextureChannelMask: TextureChannelMask;
-  metallicTextureChannelMask: TextureChannelMask;
-  side: THREE.Side;
-  cullModeExplicit: boolean;
-  normalScale: Vector2;
-  triplanar: Triplanar | null;
-  clearcoat: number;
-  clearcoatRoughness: number;
-  rim: number;
-  rimTint: number;
-  heightmap: Heightmap | null;
-  usesPointSize: boolean;
-  pointSize: number;
-  billboardMode: number;
-  billboardKeepScale: boolean;
-  particlesAnim: ParticlesAnim;
-  anisotropy: number;
-  transmission: number;
-  refractionThickness: number;
-  /** `grow` on: the link's vertices move along their normals. */
-  grows: boolean;
-  /** `grow_amount`, model-space metres, unclamped. */
-  growAmount: number;
-  /** The link reads the stencil, so its draw is skipped without a stencil buffer. */
-  readsStencil: boolean;
 }
 
 /**
  * A particle flipbook: `particles_anim_h_frames` by `_v_frames` cells, which the setters store
  * unchecked, and whether a particle's frame wraps or holds at the last cell.
  */
-export interface ParticlesAnim {
+interface ParticlesAnim {
   hFrames: number;
   vFrames: number;
   loop: boolean;

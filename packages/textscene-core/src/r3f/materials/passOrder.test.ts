@@ -21,8 +21,14 @@ describe('nextPassRenderOrder', () => {
 });
 
 describe('orderByPass', () => {
-  it('leaves an opaque draw at the order its owner set', () => {
-    expect(drawOf(opaque(), nextPassRenderOrder(2)).renderOrder).toBe(nextPassRenderOrder(2));
+  it('leaves an opaque draw at the whole order its owner set', () => {
+    expect(drawOf(opaque(), 3).renderOrder).toBe(3);
+    expect(drawOf(opaque(), -2).renderOrder).toBe(-2);
+  });
+
+  it('keeps the place of an opaque extra draw out of its order, for the material keys to decide', () => {
+    expect(drawOf(opaque(), nextPassRenderOrder(2)).renderOrder).toBe(0);
+    expect(drawOf(opaque(), 3 + nextPassRenderOrder(2)).renderOrder).toBe(3);
   });
 
   it('draws a later alpha-pass draw before an earlier one', () => {
@@ -48,7 +54,7 @@ describe('orderByPass', () => {
 
   it('reads the pass of the one draw group a draw owns', () => {
     const hidden = new THREE.MeshBasicMaterial({ visible: false, transparent: true });
-    expect(drawOf([hidden, opaque()], nextPassRenderOrder(1)).renderOrder).toBe(nextPassRenderOrder(1));
+    expect(drawOf([hidden, opaque()], nextPassRenderOrder(1)).renderOrder).toBe(0);
     expect(drawOf([hidden, alpha()], nextPassRenderOrder(1)).renderOrder).toBe(-nextPassRenderOrder(1));
   });
 
@@ -70,12 +76,12 @@ describe('orderByPass', () => {
     expect(earlierOverlay.renderOrder).toBeLessThan(0.5);
   });
 
-  it('leaves an opaque extra draw of an earlier surface at its own order', () => {
+  it('leaves an opaque extra draw of an earlier surface at its whole order', () => {
     const draw = new THREE.Mesh(new THREE.BufferGeometry(), opaque());
     draw.renderOrder = nextPassRenderOrder(1);
     orderByPass(draw, 1);
 
-    expect(draw.renderOrder).toBe(nextPassRenderOrder(1));
+    expect(draw.renderOrder).toBe(0);
   });
 
   it('draws an alpha-pass surface after a later surface of its priority, and inside that priority', () => {

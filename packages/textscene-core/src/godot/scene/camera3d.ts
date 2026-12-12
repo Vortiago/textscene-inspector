@@ -9,6 +9,10 @@ export const Camera3DProjectionType = {
   FRUSTUM: 2,
 } as const;
 
+/** `Camera3D::_near` and `_far` defaults (`camera_3d.h:72-73`). */
+export const CAMERA_3D_NEAR_DEFAULT = 0.05;
+export const CAMERA_3D_FAR_DEFAULT = 4000.0;
+
 /** Each projection type by its integer, spelled as its constant without `PROJECTION_`. */
 export const CAMERA_3D_PROJECTION_NAMES = enumNamesByValue(Camera3DProjectionType);
 
@@ -41,6 +45,7 @@ export const CAMERA_3D_KEEP_ASPECT_HINT_NAMES = labelEnumNames(Camera3DKeepAspec
 export const CAMERA_3D_DEFAULT_FOV = 75;
 
 // camera_3d.cpp:725
+/** @perFrame */
 export function acceptsCameraFov(fov: number): boolean {
   return fov >= 1 && fov <= 179;
 }

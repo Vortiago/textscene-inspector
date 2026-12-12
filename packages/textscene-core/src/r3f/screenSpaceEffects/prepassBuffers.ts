@@ -12,7 +12,7 @@ import { NEAREST_TARGET } from '../environment/passTarget.js';
 import { GODOT_DEPTH } from './frameGlsl.js';
 
 /** Godot's R8G8B8A8_UNORM normal and roughness. */
-export const NORMAL_ROUGHNESS: THREE.RenderTargetOptions = {
+const NORMAL_ROUGHNESS: THREE.RenderTargetOptions = {
   ...NEAREST_TARGET,
   type: THREE.UnsignedByteType,
 };

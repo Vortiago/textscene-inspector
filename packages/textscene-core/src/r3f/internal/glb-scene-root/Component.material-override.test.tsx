@@ -14,28 +14,43 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import type { ResourceLoader } from '../../../resources/ResourceLoader';
 import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
 import { tagImportMaterial } from '../../../resources/formats/glb/glbProcessing';
+import { tagImportedMaterial } from '../../../resources/formats/glb/importedMaterials';
+import { albedoHex, uniformScalar } from '../../../nodes/3d/testing/surfaceUniforms';
+import { untilTranslated } from '../../../nodes/3d/testing/translatedMaterial';
 
 import '../../nodes/index';
-import { MAGENTA } from '../../../nodes/3d/meshinstance3d/testing/magenta';
+import { MAGENTA_HEX } from '../../../nodes/3d/meshinstance3d/testing/magenta';
 import { INSTANTIABLE_SCENE } from '../../../parser/sceneDefaults.testkit';
 
 const GLB_PATH = 'res://assets/town.glb';
 const TRES_PATH = 'res://assets/road.tres';
 const MISSING_TEXTURE_PATH = 'res://assets/missing.png';
 const NORMAL_PATH = 'res://assets/normal.png';
-/** The glTF's own material: what survives when an override is dropped. */
-const GLTF_COLOR = 0x123456;
+/** The glTF's own material, as sRGB `0x123456`: what survives when an override is dropped. */
+const GLTF_HEX = '123456';
+const GLTF_ALBEDO = 'Color(0.070588, 0.203922, 0.337255, 1)';
 
 /** `importPath` tags the road's material as the GLB processor does for an import sidecar remap. */
 function makeFakeGlb(importPath?: string): THREE.Object3D {
   const root = new THREE.Group();
   root.name = 'Scene';
-  const material = new THREE.MeshStandardMaterial({ color: GLTF_COLOR });
+  const material = new THREE.MeshStandardMaterial();
   if (importPath) tagImportMaterial(material, importPath);
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
   mesh.name = 'road';
   root.add(mesh);
   return root;
+}
+
+/** The road as the glTF imports it, tagged after the seed, which imports each material as the default. */
+function seedGlb(fake: ReturnType<typeof createFakeResourceLoader>, importPath?: string): void {
+  const glb = makeFakeGlb(importPath);
+  fake.glbMeshes.seed(GLB_PATH, glb);
+  const road = glb.getObjectByName('road') as THREE.Mesh;
+  tagImportedMaterial(road.material as THREE.Material, {
+    properties: { albedo_color: GLTF_ALBEDO },
+    textures: {},
+  });
 }
 
 function makeSynthesisedGlbScene(): TscnScene {
@@ -113,18 +128,23 @@ async function render(loader: ResourceLoader, materialRef: string | undefined) {
   );
 }
 
-function roadMaterial(
-  renderer: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>
-): THREE.MeshStandardMaterial {
+type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
+
+function roadMesh(renderer: Renderer): THREE.Mesh {
   const mesh = renderer.scene.findAllByType('Mesh').find((m) => m.instance.name === 'road');
   expect(mesh, 'the GLB road mesh should be rendered').toBeDefined();
-  return (mesh!.instance as THREE.Mesh).material as THREE.MeshStandardMaterial;
+  return mesh!.instance as THREE.Mesh;
+}
+
+/** The road's material, once the translator draws it. */
+async function translatedRoad(renderer: Renderer): Promise<THREE.Material> {
+  return (await untilTranslated(roadMesh(renderer))).material as THREE.Material;
 }
 
 function seeded(importPath?: string) {
   const fake = createFakeResourceLoader();
   fake.scenes.seed(GLB_PATH, makeSynthesisedGlbScene());
-  fake.glbMeshes.seed(GLB_PATH, makeFakeGlb(importPath));
+  seedGlb(fake, importPath);
   return fake;
 }
 
@@ -142,50 +162,48 @@ describe('GLBSceneRoot — surface_material_override on a GLB-internal mesh', ()
     );
 
     const renderer = await render(fake.loader, 'ExtResource("tres_1")');
-    expect(roadMaterial(renderer).color.getHex()).toBe(0xff0000);
+    expect(albedoHex(await translatedRoad(renderer))).toBe('ff0000');
   });
 
   it('applies a material that arrived as a [sub_resource] of the scene', async () => {
     const renderer = await render(seeded().loader, 'SubResource("Mat_road")');
 
-    const material = roadMaterial(renderer);
+    const material = await translatedRoad(renderer);
     // A dropped override leaves the glTF's own material, which looks deliberately authored.
-    expect(material.color.getHex()).not.toBe(GLTF_COLOR);
-    const linear = material.color.getRGB({ r: 0, g: 0, b: 0 } as THREE.Color, THREE.LinearSRGBColorSpace);
-    expect(linear.g).toBeCloseTo(1, 5);
-    expect(linear.r).toBeCloseTo(0, 5);
-    expect(material.roughness).toBeCloseTo(0.25, 5);
+    expect(albedoHex(material)).toBe('00ff00');
+    expect(uniformScalar(material, 'roughness')).toBeCloseTo(0.25, 5);
   });
 
-  it('keeps the glTF material while a .tres override still loads', async () => {
+  it('draws nothing while a .tres override still loads', async () => {
     const renderer = await render(seeded().loader, 'ExtResource("tres_1")');
-    expect(roadMaterial(renderer).color.getHex()).toBe(GLTF_COLOR);
+    expect(roadMesh(renderer).material).toMatchObject({ visible: false });
   });
 
   it('draws the magenta placeholder when the override names a texture that cannot load', async () => {
     const fake = seeded();
     fake.textures.seed(MISSING_TEXTURE_PATH, null);
+    fake.textures.seed(NORMAL_PATH, new THREE.DataTexture(new Uint8Array(4), 1, 1));
 
     const renderer = await render(fake.loader, 'SubResource("Mat_missing_texture")');
-    expect(roadMaterial(renderer).color.getHex()).toBe(MAGENTA);
+    expect(albedoHex(await translatedRoad(renderer))).toBe(MAGENTA_HEX);
   });
 
-  it("keeps one placeholder material while the override's other textures arrive", async () => {
+  it("draws nothing until the override's other textures arrive, then the placeholder", async () => {
     const fake = seeded();
     fake.textures.seed(MISSING_TEXTURE_PATH, null);
     const renderer = await render(fake.loader, 'SubResource("Mat_missing_texture")');
-    const placeholder = roadMaterial(renderer);
+    expect(roadMesh(renderer).material).toMatchObject({ visible: false });
 
     await ReactThreeTestRenderer.act(async () =>
       fake.textures._resolve(NORMAL_PATH, new THREE.DataTexture(new Uint8Array(4), 1, 1))
     );
 
-    expect(roadMaterial(renderer)).toBe(placeholder);
+    expect(albedoHex(await translatedRoad(renderer))).toBe(MAGENTA_HEX);
   });
 
   it('leaves the glTF material alone when the reference names nothing', async () => {
     const renderer = await render(seeded().loader, 'SubResource("Mat_absent")');
-    expect(roadMaterial(renderer).color.getHex()).toBe(GLTF_COLOR);
+    expect(albedoHex(await translatedRoad(renderer))).toBe(GLTF_HEX);
   });
 });
 
@@ -199,12 +217,12 @@ describe('GLBSceneRoot — import sidecar material remap', () => {
     fake.resources.seed(TRES_PATH, parseTresFile(RED_TRES));
 
     const renderer = await render(fake.loader, undefined);
-    expect(roadMaterial(renderer).color.getHex()).toBe(0xff0000);
+    expect(albedoHex(await translatedRoad(renderer))).toBe('ff0000');
   });
 
-  it('keeps the glTF material while the remapped .tres still loads', async () => {
+  it('draws nothing while the remapped .tres still loads', async () => {
     const renderer = await render(seeded(TRES_PATH).loader, undefined);
-    expect(roadMaterial(renderer).color.getHex()).toBe(GLTF_COLOR);
+    expect(roadMesh(renderer).material).toMatchObject({ visible: false });
   });
 
   it('lets a surface_material_override win over the sidecar remap', async () => {
@@ -212,11 +230,6 @@ describe('GLBSceneRoot — import sidecar material remap', () => {
     fake.resources.seed(TRES_PATH, parseTresFile(RED_TRES));
 
     const renderer = await render(fake.loader, 'SubResource("Mat_road")');
-    const linear = roadMaterial(renderer).color.getRGB(
-      { r: 0, g: 0, b: 0 } as THREE.Color,
-      THREE.LinearSRGBColorSpace
-    );
-    expect(linear.g).toBeCloseTo(1, 5);
-    expect(linear.r).toBeCloseTo(0, 5);
+    expect(albedoHex(await translatedRoad(renderer))).toBe('00ff00');
   });
 });

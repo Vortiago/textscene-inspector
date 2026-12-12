@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   AREA_LIGHT_3D_DEFAULTS,
-  BakeMode,
   DIRECTIONAL_LIGHT_3D_DEFAULTS,
   LIGHT_3D_BAKE_MODE_NAMES,
   LIGHT_3D_DEFAULTS,
@@ -16,7 +15,7 @@ import { DirectionalLightSkyMode } from '../rendering/lights/directionalLightSky
 
 describe('LIGHT_3D_DEFAULTS', () => {
   it('holds what Light3D() sets for every light type', () => {
-    // `light_3d.cpp:468-491` and `light_3d.h:79-85`.
+    // `light_3d.cpp:468-492` and `light_3d.h:79-85`. bakeMode 2 is BakeMode.DYNAMIC.
     expect(LIGHT_3D_DEFAULTS).toEqual({
       color: 'Color(1, 1, 1, 1)',
       energy: 1,
@@ -33,8 +32,10 @@ describe('LIGHT_3D_DEFAULTS', () => {
       shadowBlur: 1,
       shadowBias: 0.1,
       shadowNormalBias: 1,
+      shadowTransmittanceBias: 0.05,
       distanceFade: { begin: 40, shadow: 50, length: 10 },
-      bakeMode: BakeMode.DYNAMIC,
+      bakeMode: 2,
+      cullMask: 0xffffffff,
     });
   });
 });

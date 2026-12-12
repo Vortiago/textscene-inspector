@@ -1,11 +1,5 @@
-/**
- * Decodes an ArrayMesh's `_surfaces`, from a `.tres` or a binary file, into per-surface typed arrays:
- * the surface loop and its material resolution. Triangle, points and line surfaces decode, each flagged
- * as its primitive. Blend shapes, LODs and skins are ignored. The byte layout lives in
- * `surfaceFormat.ts`, `surfaceVersion.ts`, `vertexBuffers.ts` and `surfaceFields.ts`.
- */
-
 import { warn } from '@textscene/utils/logger';
+import { stripToSegments, stripToTriangles } from '../../../godot/math/triangulate.js';
 import type { TscnInternalResource } from '../../../parser/types.js';
 import { materialPathInFile } from '../../materials/materialPathInFile.js';
 import { fileResources, type LoadedSection } from '../../resourceSection.js';
@@ -19,19 +13,17 @@ import {
   readPackedBytes,
   readUvScale,
 } from './surfaceFields.js';
-import {
-  PRIMITIVE_LINES,
-  PRIMITIVE_LINE_STRIP,
-  PRIMITIVE_POINTS,
-  PRIMITIVE_TRIANGLES,
-  PRIMITIVE_TRIANGLE_STRIP,
-  surfaceLayout,
-} from './surfaceFormat.js';
+import { surfaceLayout } from './surfaceFormat.js';
+import { MeshPrimitiveType } from '../../../godot/rendering/meshArrayFormat.js';
 import { currentVertexData } from './surfaceVersion.js';
 import type { ArrayMeshData, ArrayMeshSurface } from './types.js';
+import { decodeCustomArrays } from './customArrays.js';
+import { decodeSkin } from './skinData.js';
 import {
+  attributeRecords,
   decodeColors,
   decodeIndices,
+  decodeDrawnNormalFrame,
   decodeNormalFrame,
   decodePositions,
   decodeUVs,
@@ -90,38 +82,6 @@ function drawOrderIndices(vertexCount: number): Uint32Array {
 }
 
 /**
- * A triangle strip as a triangle list, as `Mesh::generate_triangle_mesh` reads it (`mesh.cpp:352-366`):
- * slot `j` makes the triangle `(j-2, j-1, j)`, and an odd `j` swaps the last two so each keeps one
- * winding. Fewer than three indices make no triangle.
- */
-function stripToTriangles(strip: Uint32Array): Uint32Array {
-  const triangleCount = Math.max(strip.length - 2, 0);
-  const triangles = new Uint32Array(triangleCount * 3);
-  for (let j = 2; j < strip.length; j++) {
-    const odd = j % 2 === 1;
-    const out = (j - 2) * 3;
-    triangles[out] = strip[j - 2]!;
-    triangles[out + 1] = strip[odd ? j : j - 1]!;
-    triangles[out + 2] = strip[odd ? j - 1 : j]!;
-  }
-  return triangles;
-}
-
-/**
- * A line strip as line segments: slot `j` makes the segment `(j-1, j)`. Fewer than two indices
- * make no segment.
- */
-function stripToSegments(strip: Uint32Array): Uint32Array {
-  const segmentCount = Math.max(strip.length - 1, 0);
-  const segments = new Uint32Array(segmentCount * 2);
-  for (let j = 1; j < strip.length; j++) {
-    segments[(j - 1) * 2] = strip[j - 1]!;
-    segments[(j - 1) * 2 + 1] = strip[j]!;
-  }
-  return segments;
-}
-
-/**
  * A LINES surface's indices, or none when their count is odd: `ref:godot` draws no segment for a
  * list of 3, 5 or 7 indices, and every segment of one of 4 or 6.
  */
@@ -134,11 +94,11 @@ const DRAWN_PRIMITIVES = new Map<
   number,
   { primitive?: 'points' | 'lines'; listIndices: (stored: Uint32Array) => Uint32Array }
 >([
-  [PRIMITIVE_POINTS, { primitive: 'points', listIndices: (stored) => stored }],
-  [PRIMITIVE_LINES, { primitive: 'lines', listIndices: wholeSegments }],
-  [PRIMITIVE_LINE_STRIP, { primitive: 'lines', listIndices: stripToSegments }],
-  [PRIMITIVE_TRIANGLES, { listIndices: (stored) => stored }],
-  [PRIMITIVE_TRIANGLE_STRIP, { listIndices: stripToTriangles }],
+  [MeshPrimitiveType.POINTS, { primitive: 'points', listIndices: (stored) => stored }],
+  [MeshPrimitiveType.LINES, { primitive: 'lines', listIndices: wholeSegments }],
+  [MeshPrimitiveType.LINE_STRIP, { primitive: 'lines', listIndices: stripToSegments }],
+  [MeshPrimitiveType.TRIANGLES, { listIndices: (stored) => stored }],
+  [MeshPrimitiveType.TRIANGLE_STRIP, { listIndices: stripToTriangles }],
 ]);
 
 /**
@@ -161,7 +121,9 @@ function decodeSurfaces(
     const indexCount = readInt(block, 'index_count');
 
     // Godot always writes `primitive` for a saved surface, so an absent key is a triangle surface.
-    const primitive = block.includes('"primitive"') ? readInt(block, 'primitive') : PRIMITIVE_TRIANGLES;
+    const primitive = block.includes('"primitive"')
+      ? readInt(block, 'primitive')
+      : MeshPrimitiveType.TRIANGLES;
     const drawn = DRAWN_PRIMITIVES.get(primitive);
     if (!drawn) {
       undefinedPrimitive++;
@@ -187,14 +149,24 @@ function decodeSurfaces(
       continue;
     }
     const { normals, tangents } = decodeNormalFrame(vertexData, vertexCount, layout);
+    const drawnFrame = decodeDrawnNormalFrame(vertexData, vertexCount, layout);
     const attributeData = readPackedBytes(block, 'attribute_data');
-    const colors = decodeColors(attributeData, vertexCount, layout);
-    const { uvs, uv2s } = decodeUVs(attributeData, vertexCount, layout, readUvScale(block), (actualStride) =>
+    const records = attributeRecords(attributeData, vertexCount, layout, (actualStride) =>
       warn(
-        `[ArrayMesh] surface ${surfaceIndex}'s attribute_data is ${actualStride} B/vertex, ` +
-          `not the ${layout.attributeStride} B format ${format} implies — dropping its UVs`
+        `[ArrayMesh] surface ${surfaceIndex}'s attribute_data is ${actualStride} B/vertex, not the ` +
+          `${layout.attributeStride} B format ${format} implies — dropping its colours, UVs and custom arrays`
       )
     );
+    const colors = decodeColors(records, layout);
+    const { uvs, uv2s } = decodeUVs(records, layout, readUvScale(block));
+    const customs = decodeCustomArrays(records, layout);
+    const skinData = readPackedBytes(block, 'skin_data');
+    const skin = layout.skin && decodeSkin(skinData, vertexCount, layout.skin);
+    if (layout.skin && !skin && vertexCount > 0)
+      warn(
+        `[ArrayMesh] surface ${surfaceIndex}'s skin_data is ${skinData.byteLength} B, not the ` +
+          `${vertexCount * layout.skin.stride} B format ${format} implies — it draws unskinned`
+      );
     const indexData = readPackedBytes(block, 'index_data');
     const stored = indexCount === 0 ? drawOrderIndices(vertexCount) : decodeIndices(indexData, indexCount);
     if (!stored) {
@@ -217,9 +189,13 @@ function decodeSurfaces(
       uv2s,
       normals,
       tangents,
+      ...(drawnFrame.normals && { drawnFrame }),
+      ...(customs.some(Boolean) && { customs }),
+      ...(skin && { bones: skin.bones }),
+      ...(skin?.vertexStageBones && { vertexStageBones: skin.vertexStageBones }),
       indices,
       ...(drawn.primitive && { primitive: drawn.primitive }),
-      ...(primitive === PRIMITIVE_TRIANGLE_STRIP && { isTriangleStrip: true }),
+      ...(primitive === MeshPrimitiveType.TRIANGLE_STRIP && { isTriangleStrip: true }),
       ...readMaterial(block),
     });
   }

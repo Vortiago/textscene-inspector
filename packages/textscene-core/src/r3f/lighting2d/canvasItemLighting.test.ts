@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 
-import { canvasItemLightingProps, CANVAS_MODULATE_FLOOR } from './canvasItemLighting';
+import { canvasItemLightingProps, CANVAS_MODULATE_FLOOR, LIGHT_POINT } from './canvasItemLighting';
 import { CanvasItemMaterialLightMode } from '../../godot/scene/canvasItemMaterial';
 import { lightUniforms } from './testing/lightUniforms';
 import type { EnumValue } from '../../godot/classdb/enumNames.js';
@@ -42,7 +42,8 @@ describe('canvasItemLightingProps', () => {
     expect(shader.fragmentShader).toContain('texture2D(uLightList, lightUv)');
     // The lookup is screen-space: the accumulator is one buffer under the whole
     // canvas, not a per-item texture.
-    expect(shader.fragmentShader).toContain('gl_FragCoord.xy / uLightResolution');
+    expect(shader.fragmentShader).toContain(`#define ${LIGHT_POINT} gl_FragCoord.xy`);
+    expect(shader.fragmentShader).toContain(`${LIGHT_POINT} / uLightResolution`);
   });
 
   it('reads one list buffer, which already applies every light in order', () => {

@@ -100,7 +100,7 @@ The texture carries them as its own levels, so the GPU builds no chain over them
 _Avoid_: "mipmaps" for a chain the GPU generates.
 
 **Noise mip chain** (`resources/textures/noisetexture2d/pixels.ts`):
-The **Imported mip chain** of a NoiseTexture2D whose `generate_mipmaps` is on, built in the worker job beside the pixels. No level is renormalised.
+The **Imported mip chain** of a NoiseTexture2D whose `generate_mipmaps` is on, built in the noise job beside the pixels. No level is renormalised.
 
 **Stored mip chain** (`resources/textures/image/decode.ts`):
 The levels below the top one that a saved `Image` holds in its bytes when its `mipmaps` is on, down to 1 × 1.
@@ -115,10 +115,45 @@ _Avoid_: the bare name for the **Screen-space roughness limiter**.
 The shader step that raises a pixel's roughness by how far its normal differs from the normal of its pixel pair.
 Godot takes a fine derivative. WebGL 2 has none, so a pixel with a normal map reads the map one texel along its pair.
 
+**Scene shading** (`SceneShading`, `godot/rendering/sceneShading.ts`):
+The two project settings a renderer builds every scene shader with. `force_vertex_shading` lights each surface at its vertices, as `render_mode vertex_lighting` does. Specular occlusion `enabled` off acts as `specular_occlusion_disabled` on each surface.
+_Avoid_: "shading mode", which is one BaseMaterial3D's property.
+
 **Texture view** (`resources/textures/textureView.ts`):
 The texture a consumer samples: a shared source with the sampler state the consumer states laid over it.
 It is the source itself when the source already samples that way, and one clone that the consumer owns when it does not.
 _Avoid_: "texture clone", which names how a view is made, not what it is.
+
+**Texture copy** (`shaders/uniforms/textureCopies.ts`):
+The texture a translated shader samples: one copy of a material texture for each sampler state, with its own `Source`, that follows the texture's updates.
+Every holder of one sampler state shares the copy, and the last holder to let it go frees it. Godot binds the texture itself with the sampler a draw picks.
+_Avoid_: "texture view" for it, which is the classic path's clone.
+
+**Uniform block node** (`shaders/uniforms/uniformBlock.ts`):
+A `uvec4` array in a uniform block of its own, bound before each draw to a buffer that uploads only when its words change (ADR-0101).
+The canvas `light_array` is one.
+
+**Global uniform buffer** (`GlobalShaderUniforms`, `shaders/uniforms/globalShaderUniforms.ts`):
+Godot's one buffer of `vec4` slots that every translated shader reads as `global_shader_uniforms`: the project's `buffer_size` slots (65536 by default) in an RGBA32UI texture.
+Each WebGL context holds a buffer of its own, sized by the project it draws, as Godot gives each RenderingDevice its buffer.
+A write marks its row of 1024 slots dirty. The next draw in each renderer uploads only the dirty rows, or the whole buffer when a quarter of the rows are dirty.
+
+**Global shader parameter** (`GlobalParameters`, `shaders/uniforms/globalParameters.ts`):
+A name, a type and a value from the project's `[shader_globals]` section, held in slots of the **global uniform buffer** that every material with a `global uniform` of that name reads.
+A material holds only the slot index, so a name the project does not declare reads slot 0.
+The active ShaderGlobalsOverride's `params/<name>` replaces the value while it stays in the tree.
+_Avoid_: "global uniform" for the value: a `global uniform` is the declaration in a shader.
+
+**Instance uniforms** (`InstanceUniforms`, `shaders/uniforms/instanceUniforms.ts`):
+One GeometryInstance3D's or canvas item's values of the `instance uniform`s its materials declare: 16 slots of the **global uniform buffer**, whose first slot the draw's instance record holds.
+The node's `instance_shader_parameters` set the values, and a name no value sets takes the default of the first material that declares it.
+_Avoid_: "per-instance uniform" for a value a material sets, which every node that draws the material shares.
+
+**Template block** (`shaders/template/templateBlock.ts`):
+A template's interface block, or a plain array uniform, held as a uniform block node at std140, with a writer for each member a binding writes (ADR-0102).
+
+**Draw hook** (`DrawHooks` in `shaders/template/templateUniforms.ts`):
+Work a draw does once, in the update of its block nodes, before its uniform blocks upload: for example `bindCanvasData` (ADR-0102).
 
 **Mipmap bias** (`r3f/materials/godotMipmapBias.ts`):
 The offset a viewport adds to the mip level that each of its 3D material samplers picks: the project's `texture_mipmap_bias`, or a SubViewport's own.
@@ -141,6 +176,10 @@ _Avoid_: "lightmap texture" for the whole stack: a bake can save several.
 **Shadowmask** (`r3f/lightmap/lightmapProgram.ts`):
 The second atlas a bake saves, one byte per texel: how much of a sun's light reaches that texel. A LightmapGI's shadowmask mode sets how it meets the sun's real-time shadow. Replace puts it in the place of the real-time shadow where that fades out, Overlay multiplies it with the real-time shadow, and Only uses it alone.
 _Avoid_: "shadow map", which is the real-time depth map of a light.
+
+**Stored depth** (`shaders/language/storedDepthReads.ts`):
+The depth three writes in a texture, where Godot's shader expects its own depth. A program that reads such a texture maps each read: a compare takes the reference in three's depth, and a raw read decodes the depth and maps it to Godot's (ADR-0094). The directional shadow atlas is the one stored depth, read as `g = 1 - t`.
+_Avoid_: "shadow depth" for the stored value, which is three's depth, not Godot's.
 
 **Lightmap assignment** (`r3f/lightmap/sceneLightmaps.ts`):
 The LightmapGI a node takes its light from, with the node's entry in that bake: its UV scale and slice. It is the last LightmapGI in ready order whose data names the node (ADR-0054). The instance holds it, not a surface: `instanceLightmap` (`r3f/lightmap/instanceLightmap.ts`) reads it for a GeometryInstance3D base and for a mesh of a GLB clone.
@@ -265,7 +304,7 @@ A file of a kind that reads its files whole is held the same way, with the class
 _Avoid_: "scoped resource" for this. A `ScopedResource` carries the tables.
 
 **Resource kind** (`ResourceKind`, `resources/reading/read.ts`):
-One decode for one family of Godot classes, for every origin, with the classes it accepts. `CURVE_2D`, `CURVE_3D`, `CURVE`, `GRADIENT`, `PARTICLE_PROCESS_MATERIAL`, `SHAPE_2D`, `OCCLUDER_POLYGON_2D`, `NAVIGATION_POLYGON`, `FAST_NOISE_LITE`, `IMAGE`, `TEXTURE_2D`, `TEXTURE_3D`, `MATERIAL`, `SKY`, `ENVIRONMENT`, `CAMERA_ATTRIBUTES` and `FONT` are kinds. `MATERIAL` accepts every Material class and declines one the previewer does not build, the same from either arrival (ADR-0041).
+One decode for one family of Godot classes, for every origin, with the classes it accepts. `CURVE_2D`, `CURVE_3D`, `CURVE`, `GRADIENT`, `PARTICLE_PROCESS_MATERIAL`, `PARTICLES_SHADER_MATERIAL` (a ShaderMaterial of `shader_type particles`), `SHAPE_2D`, `OCCLUDER_POLYGON_2D`, `NAVIGATION_POLYGON`, `FAST_NOISE_LITE`, `IMAGE`, `TEXTURE_2D`, `TEXTURE_3D`, `MATERIAL`, `SKY`, `ENVIRONMENT`, `CAMERA_ATTRIBUTES` and `FONT` are kinds. `MATERIAL` accepts every Material class and declines one the previewer does not build, the same from either arrival (ADR-0041).
 A kind that **reads its files whole** (`readsFilesWhole`) takes a file's value from a loader processor through `Follow.loaded`, and decodes only a resource built into a file's text. `FONT` is one: the font processor reads a font file with its import sidecar and the fonts it names.
 _Avoid_: one decode for each origin.
 
@@ -531,6 +570,15 @@ The **Live scene pass** that gives each canvas item its parent item and the **Ca
 A chain starts where the parent is no CanvasItem, at a `top_level` item and below a CanvasLayer. The pass holds no solved Control rect: a caller composes it.
 _Avoid_: folding a chain of ancestors by hand. Reading a CanvasItem field outside `canvasItemFieldsOf`.
 
+**Modulate cull** (`isCanvasItemCulled`, `r3f/canvasItemPass/canvasItemPass.ts`):
+A canvas item whose `modulate` product has an alpha under 0.007 draws nothing, and nor does its subtree, as `_cull_canvas_item` returns before both.
+A light below a culled item still lights: a canvas light is no item of the walk.
+_Avoid_: "invisible item", which is `visible`, a separate test.
+
+**Node2D group** (`Node2DGroup`, `r3f/node2dGroup.ts`):
+The three group of a Node2D. Its matrix is Godot's float `Transform2D` of its parts, so `matrixWorld` turns by Godot's float cosines, animated or not.
+_Avoid_: a bare `<group>` with a Euler `rotation` for a Node2D.
+
 **Sub-order**:
 A key between a canvas item's key and the next one, for a piece the item draws as an internal child item that the scene tree does not list, such as a scrollbar or a toolbar.
 Each piece owns a slot inside its parent's, so a piece can hand out sub-orders of its own.
@@ -561,6 +609,10 @@ _Avoid_: "part", "tint shape".
 The render target a 2D canvas draws into, the root's or a SubViewport's. It is y-down like Godot's, and it copies to the target bound before it with its rows reversed. It has one sample, or the `msaa_2d` count (ADR-0057). It stores sRGB numbers, or linear half floats in a linear canvas colour space, which the root's copy to the drawing buffer converts to sRGB. Under `render_target_clear_mode` NEVER it takes the bytes of the target first and draws over them.
 _Avoid_: "MSAA frame".
 
+**Canvas SDF** (`CanvasSdf`, `shaders/canvas/canvasSdf.ts`; `TemplateSdf`, `r3f/lighting2d/templateSdf.ts`):
+The signed distance from each texel of a viewport's SDF rect to the nearest LightOccluder2D or tile occluder with `sdf_collision`, which `texture_sdf` reads. A render draws it while a shown item's shader calls `texture_sdf`, and only when the occluders, their places, the view size or the SDF settings change (ADR-0116). Without it, a read gets 0.
+_Avoid_: "distance field", "occluder SDF".
+
 **Group window** (`r3f/canvasGroup/canvasGroupPass.ts`):
 The draw-order keys a CanvasGroup collects into its buffer: its run at its own `z_final`, without its own key, where its composite rect draws. A child at another `z_final` falls outside the window and draws on the canvas.
 _Avoid_: "group range", "group layer".
@@ -569,6 +621,18 @@ _Avoid_: "group range", "group layer".
 The canvas group of a `clip_children` owner. The pass copies the canvas drawn so far into a buffer. It draws the owner's group window there, with the owner first in CLIP_AND_DRAW. It then draws the owner over the frame, with the pixels of the buffer under the owner's own alpha. An owner that draws nothing has no clip group.
 _Avoid_: "clip mask", "stencil".
 
+**Back buffer** (`BackBufferBinding`, `shaders/uniforms/backBuffer.ts`):
+The texture a uniform of `hint_screen_texture`, `hint_depth_texture` or `hint_normal_roughness_texture` reads: Godot's `color_buffer`, `depth_buffer` or `normal_roughness_buffer`. A spatial shader reads the **frame copies**. A canvas draw reads the **canvas back buffer**, and a draw inside a group reads the canvas as drawn before the group. A CanvasGroup's rect and a **clip group**'s owner bind the group's buffer as the screen texture, and a read maps `SCREEN_UV` of Godot's viewport into the target. The read filters and repeats in the viewport's texels as the uniform's hints say, over a buffer stored nearest.
+_Avoid_: "screen copy", "grab pass".
+
+**Canvas back buffer** (`CanvasBackBuffer`, `r3f/canvasBackBuffer/canvasBackBuffer.ts`):
+The **back buffer** of one 2D canvas: a copy of the canvas target with Godot's blurred levels. The canvas pass copies into it before the first screen reader of each canvas layer and at each BackBufferCopy, as `canvasCopyPlan` plans. It blurs the levels when a reader's filter asks for mipmaps.
+_Avoid_: "screen grab", "backbuffer texture".
+
+**Frame copies** (`createBackBuffers`, `shaders/spatial/backBuffers.ts`):
+The **back buffers** of a spatial render. At the end of three's opaque list, after the sky, the render copies the screen with its mip levels and the depth. Before the list, the **normal-roughness prepass** draws the normal and roughness. Each runs only while a surface the camera sees reads its buffer.
+_Avoid_: "screen grab", "G-buffer".
+
 **Frame AABB** (`FrameAabb`, `r3f/components/NodeAabb.tsx`):
 The `get_aabb()` of a GeometryInstance3D, in node space, that the camera frames the scene on (`r3f/editorView/frameSceneBounds.ts`). An empty one still frames, as the point at the node origin that `AABB()` is. The selection and hover boxes do not read it.
 _Avoid_: "bounds proxy".
@@ -576,6 +640,10 @@ _Avoid_: "bounds proxy".
 **Rendering quadrant** (`resources/tileset/renderingQuadrants.ts`):
 The cells of a tile layer that Godot draws together: a `rendering_quadrant_size` square of cells, or one tile row on a y-sorted layer (`tile_map_layer.cpp:546-554`).
 _Avoid_: "chunk", "tile batch".
+
+**Joined batch** (`JoinedBatch`, `r3f/canvasShader/batching/joinedBatch.ts`):
+A run of translated canvas rect draws that Godot would add to one batch, drawn as one instanced draw through its first member (`renderer_canvas_render_rd.cpp:2190`). The run breaks where Godot's batch breaks (ADR-0105), and where the light list changes (ADR-0111).
+_Avoid_: "merged mesh", "draw group".
 
 **Tile canvas item** (`resources/tileset/tileCanvasItems.ts`):
 One canvas item of a **rendering quadrant**: a run of its cells that share a tile material and `z_index`, with its own light list and z.
@@ -588,6 +656,10 @@ _Avoid_: "valid cell".
 **Scene tile** (`resources/tileset/sceneTileCells.ts`):
 A cell that names a tile of a `TileSetScenesCollectionSource`. Its layer instantiates the tile's scene as a child at the cell (`tile_map_layer.cpp:1569-1659`).
 _Avoid_: "scene cell", "instance tile".
+
+**Runtime atlas** (`useRuntimeAtlasTexture` in `r3f/canvasShader/paddedAtlasTexture.ts`):
+The texture a tile draw of an atlas source samples: with `use_texture_padding`, the padded copy Godot builds once from the source texture's image, each tile with a one-texel border (`tile_set.cpp:5622-5671`); without it, the source texture itself. A tile run under a user's canvas_item shader samples it. The default tile mesh still samples the source texture, so two tile paths exist until it moves onto the runtime atlas.
+_Avoid_: "padded texture" for the hook's result, which can be the unpadded texture or the placeholder.
 
 **Unowned node** (`LiveNode.isUnowned`):
 A node that a layer adds to the live tree and the edited scene does not own. The Scene dock lists no row for it, and a click on it selects its owner (`scene_tree_editor.cpp:278-290`).
@@ -653,6 +725,22 @@ _Avoid_: "patch" for a host write. A **node patch** is a pass result laid over t
 The measurement of every frame on one renderer while the Performance toggle is on: frame rate, frame interval, the **scene renders**, and the CPU time, GPU time and draw calls of each **render step**, averaged over half a second (ADR-0053).
 _Avoid_: "profiler" for the overlay. "stats" for the timing itself.
 
+**First load** (`FirstLoadGate`, `FirstLoadHold`, `r3f/firstLoad/`):
+A view's load of its scene until no resource, texture, font or module work has been in flight for a few frames. The view's canvas draws nothing until then, as Godot draws a scene only once loaded (ADR-0119). A later load draws as it arrives.
+_Avoid_: "warm-up" (no frame is drawn to warm anything).
+
+**Loading state** (`ViewStatus.loading`, `ViewLoading`, `LoadingScreen`):
+A view's state from its scene's attach until its first settled frame, with the project's boot splash (`BootSplash`). A host shows its loading screen while it is set, as Godot shows its boot splash until the first scene has loaded (ADR-0121).
+_Avoid_: "splash screen" for the previewer's screen (Godot's splash is the project setting it draws).
+
+**Frame recording** (`recordFrames`):
+The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. A recording can draw its frames without one part, such as `without: 'shadows'` for the 2D shadow atlas and its sampling, so the difference in frame time is that part's cost. A page opened with `?without=shadows` draws every frame without it, for a device with no console. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`.
+_Avoid_: "benchmark" (it measures the frames the view draws anyway).
+
+**Performance run**:
+A **frame recording** of each view with Performance on, then a second one that times each draw, sent as a GitHub issue. Over the first recording the browser's sampling profiler also times each JavaScript function, named through the build's source maps. The Performance panel's Record run button records it, and its Send to GitHub link opens the filled-in issue, so a phone sends one without a console.
+_Avoid_: "telemetry" (nothing leaves the page until the person submits the issue).
+
 **Render step**:
 A named part of a frame that a **frame profile** times, such as Shadows or Fog. Its time and draw calls are its own: a step nested in it keeps its own.
 _Avoid_: "pass" (a pass is one render, and a step can hold many). "phase".
@@ -716,10 +804,13 @@ _Avoid_: "owner", which is Godot's scene owner.
 A render target texture that a **sub-viewport** pass redraws, which every reader shares (`liveTargets.ts`). A reader that copies it once, as a sky bake does, waits for the pass's first draw and follows each later draw.
 
 **Light pass host** (`r3f/lighting2d/lightPassHost.ts`):
-The scene, camera, buffer size and clip rect that one `CanvasLightPass` accumulates and shades through, and the call that runs it. The 2D stage and each **sub-viewport** with 2D content are hosts, and each one's lights, occluders and CanvasModulate act on its own items alone (ADR-0033).
+The scene, camera, buffer size and clip rect that one `CanvasLightPass` accumulates and shades through, and the call that runs it. The 2D stage and each **sub-viewport** with 2D content are hosts, and each one's lights, occluders and CanvasModulate act on its own items alone (ADR-0033). The stage's clip rect is the whole view its camera shows, not the project rect, as Godot's editor viewport is its panel.
 
 **Light pass inputs** (`r3f/lighting2d/lightPassInputs.ts`):
 Everything the 2D light pass draws from, read as numbers each frame: the camera, the buffer size, the canvas modulate, the lists and their windows, and each light mesh's matrix, material and uniform values. A frame whose inputs match the last drawn frame's keeps the light buffers and draws nothing (ADR-0095).
+
+**Template shadows** (`r3f/lighting2d/templateShadows.ts`):
+A **light pass host**'s 2D shadow atlas for the canvas template's lit draws: each shadowed light's occluders drawn through `canvas_occlusion.glsl` into Godot's atlas rows, and each light's row of it. It draws only while a lit template draw reads the pass. The classic draw keeps its own shadow map (ADR-0030).
 
 **Light kept apart** (`r3f/lighting2d/apartLight.ts`):
 A light on a list that a normal-mapped canvas item reads, drawn alone into its own layer instead of the list's accumulation buffer, with where it sits and its height, so the item shades it by its own normal term (ADR-0062).
@@ -768,7 +859,7 @@ An optional wireframe of a CollisionShape3D's collision-shape resource in the 3D
 _Avoid_: "debug shape".
 
 **Shape drawing** (`resources/shapes/shape2d/drawing.ts`):
-The commands that a Shape2D class's `draw()` puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the CollisionShape2D draws the shape in, so the drawing holds no colour. The 2D collision gizmo draws it while `show.collisions` is on.
+The commands that a Shape2D class's `draw()` puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the CollisionShape2D draws the shape in, so the drawing holds no colour. A CollisionShape2D draws it as its own lit pixels while `show.collisions` is on, and a TouchScreenButton as a gizmo.
 _Avoid_: "outline", because a polygon shape draws a fill as well.
 
 **Node icon** (`r3f/nodeIcon/`):
@@ -891,8 +982,8 @@ _Avoid_: "camera environment" for the choice, "view environment".
 One piece of state an Environment writes on its scene, such as the background, the sky, the flat ambient or the fog, which goes on with its Environment and comes off with a restore.
 _Avoid_: "environment layer" for one piece, "environment effect".
 
-**Auto exposure** (`r3f/environment/LuminanceReduction.ts`):
-The exposure divided by the **Frame luminance** over `auto_exposure_scale`, in the tone-map pass and the glow's bright pass. A still frame shows the settled value, so `auto_exposure_speed` has no part.
+**Auto exposure** (`shaders/effects/luminance.ts`):
+The exposure divided by the **Frame luminance** over `auto_exposure_scale`, in the tone-map pass and the glow's bright pass. The luminance steps from the last frame's towards this frame's at `auto_exposure_speed` times the seconds between them.
 _Avoid_: "eye adaptation", "adaptive exposure".
 
 **Frame luminance**:
@@ -907,6 +998,10 @@ _Avoid_: "mip" for a layer, "PMREM" for Godot's layers.
 The **Radiance layers** of the sky a scene shows, with the energy and the rotation it was baked at, which the surfaces, the depth fog's aerial perspective and the volumetric fog's ambient all read. A scene without a sky reads black.
 _Avoid_: "environment map", "fog radiance". A second filtered copy for one reader.
 
+**Radiance cube** (`resources/sky/cubeRadiance.ts`, ADR-0097):
+The cube a gl_compatibility sky bakes for its surfaces: GLES3's six faces of the sky, filtered one mip for each roughness. The sky also keeps its **Radiance layers**.
+_Avoid_: "cubemap" alone, which also names a sky shader's cubemap pass.
+
 **Fast filter**:
 Godot's tap-table filter that bakes the **Radiance layers** of a sky in Real-Time process mode, in place of GGX importance sampling.
 _Avoid_: "real-time filter", "low-quality filter".
@@ -915,7 +1010,7 @@ _Avoid_: "real-time filter", "low-quality filter".
 The six 90-degree renders of the scene from a ReflectionProbe's `origin_offset`, with its `cull_mask` and its `interior` rule, that the previewer bakes into **Radiance layers** as Godot does.
 _Avoid_: "probe cubemap", "probe bake".
 
-**Reflection atlas** (`resources/sky/skyLayers.ts`):
+**Reflection atlas** (`shaders/sky/radiance/skyLayers.ts`):
 The array texture that holds every **Reflection probe capture**, one layer per probe, each with its **Radiance layers** as mips.
 _Avoid_: "probe texture", "cube array".
 
@@ -927,9 +1022,13 @@ _Avoid_: "SSR pass", "mirror reflection", which a planar mirror or a **Reflectio
 The finished colour of a world buffer's last render, which the next **screen-space reflection** reads, so a still scene shows its reflection from the second frame on.
 _Avoid_: "previous frame", "frame before", "history buffer".
 
-**Normal-roughness prepass** (`r3f/screenSpaceEffects/normalRoughnessPrepass.ts`):
-The draw of each opaque surface's depth, view normal and roughness before the colour pass, which every **screen-space effect** of a render reads, as Godot's depth prepass writes them.
+**Normal-roughness prepass** (`r3f/screenSpaceEffects/normalRoughnessPrepass.ts`, `shaders/spatial/normalRoughnessBuffer.ts`):
+The draw of each opaque surface's depth, view normal and roughness before the colour pass, which every **screen-space effect** and every `hint_normal_roughness_texture` read of a render reads, as Godot's depth prepass writes them. A translated surface draws the depth variant of its template that writes the buffer.
 _Avoid_: "G-buffer", "normal pass".
+
+**Shadow pass hooks** (`shaders/shadows/shadowPassHooks.ts`, `r3f/previewerShadowPass.ts`):
+What the previewer adds to the shader package's shadow pass: the frame profile's timing, the draw count, the rows its classic lit programs read, and its classic depth materials. A plain three.js app keeps the default hooks, which add nothing (ADR-0114).
+_Avoid_: "shadow plugin", "shadow callbacks".
 
 **Screen-space effect**:
 A pass that reads the **normal-roughness prepass** of a render and shows its result to that render's opaque surfaces: the **screen-space reflection** and the **screen-space ambient occlusion**.
@@ -938,6 +1037,14 @@ _Avoid_: "post effect", which runs on the finished frame.
 **Screen-space ambient occlusion**:
 The Environment's `ssao_*` occlusion: Godot's port of Intel's ASSAO, which darkens each opaque surface by how much of the frame's depth around it blocks its ambient light.
 _Avoid_: "SSAO pass", "AO" alone, which is also the material's own `ao_texture`.
+
+**Subsurface scattering**:
+A StandardMaterial3D's `subsurf_scatter_*` or a shader's SSS_STRENGTH: the screen-space pass blurs the diffuse light of each opaque scattering surface over the frame's depth, and adds its **separate specular** back.
+_Avoid_: "SSS" alone, "skin shader". Transmittance is a separate property.
+
+**Separate specular** (`r3f/subsurfaceScattering/specularPass.ts`, `shaders/spatial/spatialSeparateSpecular.ts`):
+The specular light and signed strength of each scattering surface, drawn in a second pass over the frame's depth, as Godot's `MODE_SEPARATE_SPECULAR` colour pass writes them. The frame's colour less it is the diffuse light the **subsurface scattering** blurs.
+_Avoid_: "specular buffer" for the whole pass, "pass B".
 
 **Depth fog**:
 The Environment's `fog_*` fog, which fades a surface towards the fog colour with its distance from the camera.
@@ -952,8 +1059,40 @@ One cell of the volume that **volumetric fog** fills: a screen tile at one depth
 _Avoid_: "voxel", which names a cube in world space.
 
 **Fog volume**:
-A FogVolume node's shape, which adds the density, albedo and emission of its FogMaterial to every **froxel** it covers. A negative density removes fog.
+A FogVolume node's shape, which runs its **fog shader** over every **froxel** it covers and adds the density, albedo and emission the shader writes. A negative density removes fog.
 _Avoid_: "local fog", "fog area".
+
+**Fog shader**:
+A shader of `shader_type fog`, which a **fog volume** runs once for each **froxel** it covers. A FogMaterial runs the fog shader Godot generates for it, and any other material runs Godot's default fog shader.
+_Avoid_: "fog material", which names the FogMaterial resource.
+
+**Fog density maps** (`shaders/fog/fogDensityMaps.ts`):
+Godot's `density_only_map`, `emissive_only_map` and `light_only_map`, which every **fog shader** of a frame adds into. They are the three lanes of one texel of an atlas of the **froxel** grid's layers, and the **volumetric fog**'s light pass reads them.
+_Avoid_: "density atlas", "fog rows".
+
+**Texel pass** (`shaders/template/compute/texelPasses.ts`):
+A compute shader that adds into `r32ui` images, lowered to a fragment pass whose fragment at a texel runs the invocation that owns that texel. The pass draws from a copy of its images (ADR-0103).
+_Avoid_: "compute pass" alone, which also names a point pass.
+
+**Group tile** (`shaders/template/compute/groupTiles.ts`):
+One workgroup of a compute shader that shares memory between its invocations, lowered to a fragment pass over a target of one texel per invocation. Each `barrier()` ends a phase, and each phase is a draw that reads the shared arrays the last one wrote (ADR-0111).
+_Avoid_: "workgroup pass", "tile pass".
+
+**Godot's rows** (`shaders/pipeline/godotRows.ts`):
+The order in which Godot's Vulkan targets store rows: the top row of the image on row 0. Every 3D world render draws in Godot's rows, through a camera whose clip y `renderInGodotRows` turns, so the world frame, its prepass buffers and the post-process chain all store the top row first (ADR-0117). A camera whose projection element 5 is negative draws Godot's rows. A shadow caster draws in the rows of its light's camera, not the render's.
+_Avoid_: "flipped", which does not say which side is first.
+
+**Lowered template** (`shaders/template/loweredTemplates.ts`):
+A Godot template file with exact spans of its text replaced, for a feature WebGL 2 lacks, such as an atomic count. A change in Godot's text fails the build (ADR-0107).
+_Avoid_: "patched template", "template fork".
+
+**Emission capture** (`shaders/particles/particleEmissions.ts`):
+The pass that reads each `emit_subparticle` call of a parent's last step, one call of each particle a round, for the **sub-emitter** that takes them (ADR-0107).
+_Avoid_: "emission readback".
+
+**Sub-emitter** (`r3f/subEmitters/sceneSubEmitters.ts`):
+The GPUParticles3D or GPUParticles2D that a parent of the same type names in its `sub_emitter`. It emits no particle of its own, and its first settle step takes the parent's emissions.
+_Avoid_: "child emitter", which suggests the scene tree.
 
 **Density texture**:
 The 3D texture a FogMaterial multiplies a **fog volume**'s density by, sampled across the volume's size.
@@ -972,6 +1111,22 @@ _Avoid_: "decal projection", which names the baked mesh the term replaced.
 The one float texture that holds the rows of a scene's Reflection probes and Decals: the probes' first, the decals' after them. Each row is one probe or decal, as the shader fetches it.
 Both share it because a fragment shader has 16 texture units.
 _Avoid_: "probe rows" and "decal rows", which name one band of it.
+
+**Frame rows** (`shaders/template/frameRows.ts`):
+The one `RGBA32UI` texture that holds Godot's element buffers for a render, which every translated spatial program of the frame reads: the element cluster, the lights, the probes, the decals, the lightmaps and the lightmap captures (ADR-0108).
+_Avoid_: "Scene rows", which is the float texture of the previewer's own 3D programs.
+
+**Element cluster** (`shaders/spatial/cluster/cluster.ts`):
+Godot's `cluster_buffer`: for each 32-pixel tile, a bit per element that touches it and the element range of each of 32 depth slices. The CPU builds it from each omni light, spot light, decal and probe box (ADR-0108).
+_Avoid_: "Cluster", which is a run of text characters.
+
+**Light pairing** (`shaders/spatial/positionalLights.ts`):
+The omni and spot lights whose box touches an instance's world box and whose cull mask holds its layers (`renderer_scene_cull.cpp:166-211`). A paired light with a size or a projector turns on that branch of the instance's program.
+_Avoid_: "Light culling", which is the cluster's work per fragment.
+
+**Lightmap capture** (`r3f/lightmap/lightmapCaptures.ts`):
+The spherical harmonics a dynamic GeometryInstance3D takes from a LightmapGI's probes at its centre, blended towards each frame's target at `probe_capture_update_speed`.
+_Avoid_: "light probe", which is a ReflectionProbe or a LightmapProbe node.
 
 **Decal atlas** (`nodes/3d/decal/decalAtlas.ts`, `decalAtlasLayout.ts`, `decalAtlasLevels.ts`):
 The one texture that holds the albedo, normal, ORM and emission textures of every Decal, each in a cell with a border of transparent texels, as Godot builds it. Its five levels each halve the whole level above.
@@ -1099,20 +1254,84 @@ A render-only component with no parser and no linter (`GenericNodeFallback`, `GL
 _Avoid_: "default node".
 
 **Shader module** (`shaders/`, ADR-0072):
-Godot's shaders for a three.js `WebGLRenderer`, with no React: the scene shader as TSL node materials, the passes that feed it, and the translator that turns Godot's shading language into TSL for a user's shader. It imports only three.js, `godot/` and its own files, and `@textscene/three-godot-shaders` publishes it.
+Godot's shaders for a three.js `WebGLRenderer`, with no React: the scene shader as TSL node materials, the passes that feed it, and the transpiler that turns Godot's shading language into TSL for a user's shader. It imports only three.js, `godot/` and its own files, and `@textscene/three-godot-shaders` publishes it.
 _Avoid_: "TSL spike", "node materials folder". A node file under `r3f/`.
 
 **Lit surface form** (`LitSurfaceForm`, `r3f/litSurface/litSurfaceForm.ts`):
-Which materials draw a lit surface: `patched`, the classic materials with their shader patches, or `nodes`, the **Shader module**. One switch picks it, the page's `?litSurface=` parameter, read once.
+Which materials draw a lit surface: `patched`, the classic materials with their shader patches, or `nodes`, the **Shader module**. With `nodes`, a StandardMaterial3D or an ORMMaterial3D draws the shader text Godot generates for it (ADR-0076). A ShaderMaterial draws through the **Shader module** in both forms. One switch picks it, the page's `?litSurface=` parameter, read once.
 _Avoid_: "renderer mode", "TSL mode". A prop or a context that carries the form.
 
-**Surface outputs** (ADR-0072):
-The values Godot's `fragment()` writes, such as `ALBEDO`, `ROUGHNESS` and `NORMAL`. The lighting model of the **Shader module** reads only them, whatever surface fills them.
+**Surface outputs** (ADR-0072, ADR-0076):
+The values Godot's `fragment()` writes, such as `ALBEDO`, `ROUGHNESS` and `NORMAL`. The lighting model of the **Shader module** reads only them, whatever surface fills them, until the transpiled scene **Template** reads them under the names Godot's compiler gives.
 _Avoid_: "material inputs" for these.
 
 **Pipeline input** (ADR-0072):
 A value a pass makes and a node of the **Shader module** reads, such as the shadow atlas or the sky radiance. The pass belongs to the **Shader module** too. Each one is optional: without it, the surface draws what Godot draws without that feature.
 _Avoid_: a node that imports the owner of a value. "host input": the caller of the package must supply none.
+
+**Shading language** (ADR-0076):
+The language of a `.gdshader` file: Godot's GLSL-like text with `shader_type`, render modes, uniforms and stage functions. The transpiler of the **Shader module** reads it.
+_Avoid_: "GDShader language", "Godot GLSL".
+
+**Shading language error** (`ShadingLanguageError`, `shaders/language/shadingLanguageError.ts`):
+A text Godot refuses, with Godot's message and its line. The user's shader is at fault: Godot does not compile it either.
+_Avoid_: "compile error" for a **Translator fault**.
+
+**Translator fault** (`TranslatorFault`, `shaders/fault/translatorFault.ts`):
+A program the GPU refuses for a text Godot compiles, with the shader's text, its address and the driver's log. The transpiler is at fault, not the user's shader.
+_Avoid_: "shader error", which does not say who is at fault.
+
+**Instruction** (`shaders/language/instructionTable.generated.ts`, ADR-0076):
+One row of the instruction table: a type, a keyword, an operator signature, a statement, a tree node, a built-in function overload, a built-in, a render mode, a hint or a preprocessor directive. `pnpm godot:shader-language` reads the rows from Godot's source. A row is transpiled when a **Probe** names it, and an open row names the issue that transpiles it.
+
+**Template** (ADR-0076):
+One of Godot's renderer GLSL files, such as `scene_forward_clustered.glsl` or `sky.glsl`, which the compiled **Shading language** code is linked into.
+_Avoid_: "base shader".
+
+**Template edit** (`TemplateEdit`, `shaders/template/templateText.ts`, ADR-0106):
+A span of a **Template**'s text that the translator reads in another form, which draws the same pixels and costs a driver less.
+_Avoid_: "template patch", "shader hack".
+
+**Compatibility template** (`shaders/spatial/compatibility/`, ADR-0096):
+The **Template** that a spatial shader in a gl_compatibility project links into: Godot's GLES3 `scene.glsl`.
+_Avoid_: "GLES3 path", "WebGL template".
+
+**Directional pass** (`shaders/spatial/compatibility/directionalPasses.ts`, ADR-0096):
+One of the draws in which the **Compatibility template** lights a surface: the base pass, then one pass for each later shadowed sun. The previewer sums the passes' colour in one draw, except for a `blend_mul` surface, which draws the later passes in a second draw that adds.
+_Avoid_: "additive pass", "light pass" (the 2D **Light pass host** is another thing).
+
+**Slot** (ADR-0076):
+A place in a **Template** where compiled **Shading language** code goes, such as `#CODE : FRAGMENT`, `#GLOBALS` or `#MATERIAL_UNIFORMS`.
+
+**Variant** (ADR-0076):
+A **Template** with one define set.
+
+**Mode table** (ADR-0076):
+The renames and defines that link one shader type to its **Template**: `ALBEDO` to `albedo`, and a define for each used built-in and render mode.
+
+**Generator** (ADR-0076):
+A function that writes **Shading language** text for a built-in material, as `BaseMaterial3D::_update_shader` does. Its proof is text equal to Godot's.
+
+**Emitter** (`shaders/language/emitter.ts`, ADR-0076):
+The step that turns the typed tree of the parser into TSL node objects. It builds nodes, never JavaScript text.
+_Avoid_: "code generator", "transpiler".
+
+**Binding table** (ADR-0076):
+For one **Template**, the three value behind each block, texture, attribute and output.
+
+**Probe** (`apps/textscene-three-godot-shaders/tests/probes/`, ADR-0076):
+A **Shading language** function that applies one **Instruction** to a table of inputs. `pnpm godot:probes` records Godot's answers as float bits, and `pnpm test:shaders:gpu` compares the transpilation's bits with them.
+_Avoid_: "golden" for a probe: a probe holds values, not an image.
+
+**Random program** (`apps/textscene-three-godot-shaders/tests/random/`):
+A **Probe** function that a seeded generator writes from the signatures of the transpiled **Instruction** rows, correct by type. The fixed-seed set runs on each pull request, and a program that differs from Godot is reduced to a small one that still differs.
+_Avoid_: "fuzz case": the programs are correct by type, and Godot accepts each one.
+
+**Corpus shader** (`apps/textscene-three-godot-shaders/tests/corpus/`):
+A whole shader from Godot's generators, demo projects or documentation, or one made from such a shader by one change, with its source, its licence and Godot's verdict. The transpiler's answer puts it in one of three states: transpiled, refused as Godot refuses, or not transpiled yet with the owner of the open row.
+
+**Known difference** (`tests/random/knownDifferences.mjs`, `tests/corpus/knownMismatches.mjs`):
+A **Random program** or **Corpus shader** on which the transpiler disagrees with Godot now, listed with its owner. The list only shrinks: an unlisted disagreement fails the test, and so does a listed one that agrees.
 
 ### Shell & editing
 

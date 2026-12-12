@@ -13,7 +13,7 @@ import { materialProgramInputs, type ProgramInjection } from '../materialProgram
 import type { CanvasItemPixelMaterial } from '../components/LitCanvasItemPixels';
 import type { CanvasVertexColors } from './canvasSurface';
 
-interface CanvasSurfaceMaterialProps {
+export interface CanvasSurfaceMaterialProps {
   /** The texture view the surface samples, or null for none. */
   map: THREE.Texture | null;
   color: THREE.Color;

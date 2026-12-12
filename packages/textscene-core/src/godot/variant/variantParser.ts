@@ -14,10 +14,9 @@ import {
   literalText,
   splitTopLevel,
   stringLiteralBodies,
-  stringToFloat,
-  stringToDouble,
   stringToInt,
 } from '../string/string.js';
+import { stringToDouble, stringToFloat } from '../string/strtod.js';
 import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from './variantBool.js';
 import { slotInt } from './intSlots.js';
 import { narrowFloatToInt32 } from './intReader.js';

@@ -1,0 +1,80 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import type { DirectionalLight } from '../directionalLights.js';
+import { specialiseSpatial } from '../spatialBindings.js';
+import { transpileSpatial, type TranspiledSpatial } from '../transpileSpatial.js';
+import { followWithAddedPasses } from './addedPassDraw.js';
+
+const MUL = 'shader_type spatial;\nrender_mode blend_mul;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
+
+const SHADOWED_SUN = {
+  direction: new THREE.Vector3(0, 1, 0),
+  energy: 1,
+  color: new THREE.Color(1, 1, 1),
+  shadow: { splitEnds: [10, 25, 25, 25] },
+} as unknown as DirectionalLight;
+
+/** A gl_compatibility MUL shader keyed for two shadowed suns, so it draws its later passes apart. */
+function mulUnderTwoSuns(): TranspiledSpatial {
+  const spatial = transpileSpatial(MUL, { renderingMethod: 'gl_compatibility' });
+  specialiseSpatial(spatial, {
+    drawsDirectionalSoftShadows: false,
+    directionalLights: [SHADOWED_SUN, SHADOWED_SUN],
+  });
+  return spatial;
+}
+
+/** The added pass materials `object` draws after a colour draw of each of `drawn`. */
+function addedDrawsAfter(object: THREE.Object3D, drawn: readonly THREE.Material[]): THREE.Material[] {
+  const added: THREE.Material[] = [];
+  const renderer = {
+    renderBufferDirect: (...args: unknown[]) => added.push(args[3] as THREE.Material),
+  } as unknown as THREE.WebGLRenderer;
+  const geometry = new THREE.BufferGeometry();
+  for (const material of drawn) {
+    object.onAfterRender(renderer, new THREE.Scene(), new THREE.Camera(), geometry, material, null as never);
+  }
+  return added;
+}
+
+describe('followWithAddedPasses', () => {
+  it('draws the added pass of each surface material one mesh holds (rasterizer_scene_gles3.cpp:3183)', () => {
+    const [first, second] = [mulUnderTwoSuns(), mulUnderTwoSuns()];
+    const mesh = new THREE.Mesh();
+    followWithAddedPasses(mesh, first);
+    followWithAddedPasses(mesh, second);
+
+    expect(addedDrawsAfter(mesh, [first.material, second.material])).toEqual([
+      first.addedPassMaterial,
+      second.addedPassMaterial,
+    ]);
+  });
+
+  it('draws the added pass of a recompiled shader on the same mesh', () => {
+    const [old, recompiled] = [mulUnderTwoSuns(), mulUnderTwoSuns()];
+    const mesh = new THREE.Mesh();
+    followWithAddedPasses(mesh, old);
+    followWithAddedPasses(mesh, recompiled);
+
+    expect(addedDrawsAfter(mesh, [recompiled.material])).toEqual([recompiled.addedPassMaterial]);
+  });
+
+  it("keeps the mesh's own hook, which runs first", () => {
+    const spatial = mulUnderTwoSuns();
+    const mesh = new THREE.Mesh();
+    const own = vi.fn();
+    mesh.onAfterRender = own;
+    followWithAddedPasses(mesh, spatial);
+    addedDrawsAfter(mesh, [spatial.material]);
+
+    expect(own).toHaveBeenCalledOnce();
+  });
+
+  it('draws nothing after a draw of another material, such as a depth draw (edge case)', () => {
+    const spatial = mulUnderTwoSuns();
+    const mesh = new THREE.Mesh();
+    followWithAddedPasses(mesh, spatial);
+
+    expect(addedDrawsAfter(mesh, [new THREE.MeshBasicMaterial()])).toEqual([]);
+  });
+});

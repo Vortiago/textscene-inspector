@@ -8,7 +8,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  */
 
-import { LIGHT_2D_RANGE_DEFAULTS } from '../../nodes/2d/lights/shared/types.js';
+import { LIGHT_2D_RANGE_DEFAULTS } from '../../godot/scene/light2dRange.js';
 import { CANVAS_ITEM_Z_MAX, CANVAS_ITEM_Z_MIN } from '../../godot/rendering/rendering.js';
 
 /** Everything a light contributes to the cull test, the rects aside. */
@@ -51,7 +51,10 @@ export function directionalLightCullKey(layerMin: number, layerMax: number): Lig
   return { itemCullMask: null, zMin: CANVAS_ITEM_Z_MIN, zMax: CANVAS_ITEM_Z_MAX, layerMin, layerMax };
 }
 
-/** Whether `layer` lies in the key's layer window, inclusive: `min > max` is empty. */
+/**
+ * Whether `layer` lies in the key's layer window, inclusive: `min > max` is empty.
+ * @perFrame
+ */
 export function reachesCanvasLayer(key: LightCullKey, layer: number): boolean {
   return layer >= key.layerMin && layer <= key.layerMax;
 }
@@ -61,6 +64,7 @@ export function reachesCanvasLayer(key: LightCullKey, layer: number): boolean {
  * layer of the item's canvas. Bounds are inclusive and `min > max` is empty: the four setters
  * neither clamp nor reorder (probed on Godot 4.6.3). JS `&` covers the 32 bits Godot compares, and
  * `!== 0` reads it as C++'s `if` does.
+ * @perFrame
  */
 export function lightReachesItem(
   key: LightCullKey,

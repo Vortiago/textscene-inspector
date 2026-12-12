@@ -24,8 +24,10 @@ import { TEXTURE_WORK_STATUS_TESTID } from './statusTestIds';
 function statusBuilding(textures: number): ViewStatus {
   return {
     settled: null,
-    pending: { resources: 0, textures, fonts: 0 },
+    pending: { resources: 0, textures, fonts: 0, modules: 0 },
     frame: null,
+    loadMs: null,
+    loading: null,
     undrawn: [],
     isSoftwareRendering: false,
     freelook: null,

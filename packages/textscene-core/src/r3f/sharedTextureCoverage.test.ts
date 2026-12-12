@@ -15,6 +15,24 @@ const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The modules that hold a texture three frees another way, each with that way. */
 const FREED_OTHERWISE: Record<string, string> = {
+  'shaders/template/compute/tiledDispatch.ts':
+    'One zero 1x1 tile, shared by every tile read before a phase writes it, lives as long as the page.',
+  'shaders/particles/particleProcess.ts':
+    "Godot's white volume and black texture, shared by every particle step that binds no collision texture, live as long as the page.",
+  'shaders/pipeline/fogVolumeTextureNode.ts':
+    'One empty 1x1x1 volume, shared by every sky that reads no fog, lives as long as the page.',
+  'shaders/sky/radiance/radianceCopies.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/template/compute/texelSum.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/effects/subsurfaceScattering/scatterSubsurface.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/effects/godotDepth.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/effects/reflection/separableFilter.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/language/comparedTextures.ts':
+    'One 1x1 depth, shared by every compared read while no shadow is bound, lives as long as the page.',
   'r3f/fog/fogUniforms.ts':
     "Each pass draws its texture as its own render target's, and three frees it with the target.",
   'r3f/decal/decalSlots.ts':
@@ -27,10 +45,22 @@ const FREED_OTHERWISE: Record<string, string> = {
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/screenSpaceReflection/ssrUniforms.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
-  'r3f/screenSpaceEffects/screenSpaceState.ts':
-    "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/screenSpaceAmbientOcclusion/ssaoUniforms.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
+  'r3f/screenSpaceIndirectLighting/ssilUniforms.ts':
+    "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
+  'shaders/uniforms/defaultTextures.ts':
+    "The shader package holds no React, so the previewer's `SharedTextureRelease` frees its shared defaults.",
+  'shaders/template/rowStore.ts':
+    "The shader package holds no React, so the previewer's `SharedTextureRelease` frees its zero rows.",
+  'shaders/template/placeholderTextures.ts':
+    "The shader package holds no React, so the previewer's `SharedTextureRelease` frees its placeholders.",
+  'shaders/spatial/dfgTexture.ts':
+    'The shader package holds no React, so the previewer releases the table in `spatialSurface.ts`.',
+  'r3f/directionalShadow/twoByteFilterProbe.ts':
+    'The probe disposes its 2x1 texture in the call that makes it, before any scene mounts.',
+  'shaders/spatial/shadowAtlasDepth.ts':
+    'The shader package holds no React, so the previewer releases the colour in `spatialSurface.ts`.',
   'r3f/sky/environmentSwitch.ts':
     'The switch only turns on a program define. Its version stays 0, so no renderer uploads it.',
 };
@@ -67,7 +97,7 @@ function topLevelFunction(statement: ts.Statement): { name: string; body: ts.Nod
 }
 
 /** The factories another module exports that build a texture for each call. */
-const IMPORTED_FACTORIES = new Set(['installedSlot']);
+const IMPORTED_FACTORIES = new Set(['sharedSlot']);
 
 function isReleaseCall(node: ts.Node): boolean {
   return (
@@ -244,7 +274,6 @@ describe('module-held textures', () => {
       expect.arrayContaining([
         'r3f/materials/defaultWhiteTexture.ts',
         'r3f/areaLight/ltcTextures.ts',
-        'r3f/godotIndirectSpecular.ts',
         'r3f/lighting2d/useLitItem.ts',
       ])
     );

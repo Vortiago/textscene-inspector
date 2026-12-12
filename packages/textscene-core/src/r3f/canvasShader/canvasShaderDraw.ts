@@ -1,0 +1,614 @@
+import * as THREE from 'three';
+import type { Rgba } from '../../godot/math/math';
+import {
+  multiplyTransform2DInto,
+  mutableTransform2D,
+  TRANSFORM2D_IDENTITY,
+  type MutableTransform2D,
+} from '../../godot/math/transform2d';
+import type { ShaderText } from '../../resources/materials/shadermaterial/types';
+import { holdViewportAnisotropy } from '../viewportAnisotropy';
+import {
+  attributesGeometry,
+  attributesObject,
+  attributesVariant,
+} from '../../shaders/canvas/canvasAttributes';
+import { bindCanvasViewport } from '../../shaders/canvas/canvasBindings';
+import { compileCanvas, type CanvasCompile } from '../../shaders/canvas/compileCanvas';
+import {
+  instanceUniformsWord,
+  modulated,
+  NO_INSTANCE_UNIFORMS,
+  writeBatchRecords,
+  writeBatchWorld,
+  WHITE,
+  type CanvasItemDraw,
+  type InstanceRecord,
+} from '../../shaders/canvas/canvasInstance';
+import {
+  bindCanvasLightsEachDraw,
+  clearLightBits,
+  itemLightBitsInto,
+  mutableItemLightBits,
+  NO_ITEM_LIGHTS,
+  sameLightBits,
+  writeDrawLights,
+  type CanvasLightsFrame,
+  type ItemLightBits,
+} from '../../shaders/canvas/canvasLights';
+import {
+  quadBatchGeometry,
+  textureRectRegion,
+  writeRectInstance,
+  type CanvasRectCommand,
+} from '../../shaders/canvas/canvasRect';
+import {
+  CanvasTextureBinding,
+  DEFAULT_CANVAS_MAPS,
+  type CanvasMaps,
+  type CanvasTextureState,
+  type TexelSize,
+} from '../../shaders/canvas/canvasTexture';
+import {
+  specialiseCanvasDraw,
+  type CanvasDraw,
+  type CanvasItemOptions,
+  type CanvasVariant,
+  type TranspiledCanvasItem,
+} from '../../shaders/canvas/transpileCanvas';
+import { unDrawnMessage } from '../../shaders/fault/shaderRefusal';
+import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms';
+import type { InstanceSlots } from '../../shaders/uniforms/instanceSlots';
+import { releasedOnUnmount } from '../sharedTexture';
+import type { ProjectSampling } from '../../shaders/uniforms/samplerState';
+import type { NodeFrame } from 'three/webgpu';
+import { perObject } from '@textscene/utils/perObject';
+import { warnOnce } from '../../utils/warnOnce';
+import { decalAtlasTexture } from '../../nodes/3d/decal/decalAtlas';
+import type { CanvasLightRows } from '../lighting2d/lightRows';
+import { canvasTransformInto } from '../node2dTransform';
+import { refreshWorld } from '../worldMatrixFrame';
+import { boundAgain, boundByItem, type CanvasShaderCommand } from './canvasCommands';
+import { canvasFrameOf } from '../canvasFrame';
+import { canvasDataOf, type CanvasColors, type CanvasData, type CanvasItemFrame } from './canvasFrameBlocks';
+import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
+import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
+import type { CanvasSdfRead } from '../../shaders/canvas/sdfShape';
+import { CanvasSdf } from '../../shaders/canvas/canvasSdf';
+import type { BatchMemberDraw } from './batching/batchMember';
+import { joinBatches } from './batching/canvasBatching';
+import { truncate } from '@textscene/utils/truncate';
+import { CANVAS_INSTANCE_DATA_BYTES, CANVAS_DATA_INSTANCE_NAME } from '../../godot/rendering/canvasRenderer';
+import { hasChangingBacking } from '../../shaders/uniforms/changingBacking';
+import type { ImageSize } from '../../resources/formats/image/imagePixels';
+
+export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
+export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
+export { globalParametersOf } from '../../shaders/uniforms/projectGlobals';
+
+/** The SDF pass a reader hands its canvas's `TemplateSdf`, built only once a shader calls `texture_sdf`. */
+export const newCanvasSdf = (): CanvasSdf => new CanvasSdf();
+
+/** A canvas_item shader transpiled for one item, or why the item draws Godot's default canvas shader. */
+export type CanvasShader = Extract<CanvasCompile, { readonly item: unknown }> | { readonly refusal: string };
+
+/** The material of `shader` for an item of a previewer 2D frame, whose GL row 0 is Godot's top row. */
+export function canvasShaderOf(shader: ShaderText, options: CanvasItemOptions): CanvasShader {
+  const compile = compileCanvas(shader.code, { ...options, file: shader.file, rows: 'godot' });
+  if ('item' in compile) {
+    releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
+    return compile;
+  }
+  return { refusal: `[material] ${unDrawnMessage(compile, 'canvas_item', 'canvas shader')}` };
+}
+
+type BoundFault = NonNullable<CanvasDraw['material']['onTranslatorFault']>;
+
+/** Each item's drawn materials, written by `listedDraw`, and its warning, by `warnOnTranslatorFault`. */
+const drawnOf = perObject((_item: TranspiledCanvasItem) => ({
+  draws: new Set<CanvasDraw>(),
+  warning: null as BoundFault | null,
+}));
+
+function listedDraw(item: TranspiledCanvasItem, draw: CanvasDraw): CanvasDraw {
+  const drawn = drawnOf(item);
+  drawn.draws.add(draw);
+  if (drawn.warning) draw.material.onTranslatorFault = drawn.warning;
+  return draw;
+}
+
+/** Frees what `item`'s draws hold. The draws stay listed: StrictMode reruns the effect with this item. */
+export function disposeCanvasShader(item: TranspiledCanvasItem): void {
+  for (const draw of drawnOf(item).draws) draw.material.dispose();
+  for (const parameter of item.parameters.values()) parameter.dispose?.();
+}
+
+/** Warns once for `shader` when the GPU refuses a program of any variant its item draws. */
+export function warnOnTranslatorFault(shader: ShaderText, item: TranspiledCanvasItem): void {
+  const warning: BoundFault = (fault) =>
+    warnOnce(
+      shader,
+      'translator fault',
+      `[material] The previewer failed to draw this canvas_item shader: ${fault.message}`
+    );
+  const drawn = drawnOf(item);
+  drawn.warning = warning;
+  for (const draw of drawn.draws) draw.material.onTranslatorFault = warning;
+}
+
+/** What an item's draws bind for as long as they live: its CanvasTexture's maps and its sampler state. */
+export interface ItemSampling {
+  readonly maps: CanvasMaps;
+  readonly textureState: CanvasTextureState;
+  readonly sampling: ProjectSampling;
+  /** The Godot material, one object for the items that share it: their rects may draw in one batch. */
+  readonly material?: unknown;
+  /** The SDF of the item's canvas. */
+  readonly sdf: CanvasSdfRead;
+}
+
+/** What the records and the frame's block read, which an animation may change each frame. */
+export interface ItemColors {
+  /** `Item::final_modulate`: the modulate chain times `self_modulate`, in sRGB. */
+  readonly finalModulate: Rgba;
+  /** The CanvasModulate colour of the item's canvas, white with none. */
+  readonly canvasModulate: Rgba;
+}
+
+/** The cap rewrites `lights` and `shadowMasked` in the frame it lists them. */
+export interface ItemLighting {
+  readonly rows: CanvasLightRows;
+  readonly layer: number;
+  /** The positional lights in Godot's loop order, which each render maps to indices of `light_array`. */
+  readonly lights: readonly number[];
+  /** The lights of `lights` whose `shadow_item_cull_mask` meets the item's `light_mask`. */
+  readonly shadowMasked: ReadonlySet<number>;
+}
+
+/** A translated item's draw: its three object, and the record writer the frame runs before the draw. */
+export interface CanvasShaderDraw {
+  readonly object: THREE.Object3D;
+  /** Binds `texture` (Godot's white default for null) and draws `commands` with the last colours. */
+  readonly setSource: (texture: THREE.Texture | null, commands: readonly CanvasShaderCommand[]) => void;
+  /** Draws `commands`, of the layout's shape, over the texture bound last. */
+  readonly setCommands: (commands: readonly CanvasShaderCommand[]) => void;
+  /** Orders the batches from `renderOrder` `firstOrder` on, inside the canvas item's group. */
+  readonly setFirstOrder: (firstOrder: number) => void;
+  /** Writes the records and the colours the next frames read, with no new geometry. */
+  readonly setColors: (colors: ItemColors) => void;
+  /** Draws the lit variant of each program with `lighting`, or the unlit one for null. */
+  readonly setLighting: (lighting: ItemLighting | null) => void;
+  /** Writes `uniforms`' location in each record, and again whenever it moves. */
+  readonly setInstanceUniforms: (uniforms: InstanceSlots) => void;
+  readonly writeRecords: () => void;
+  /** Hands each mesh's object to its command's receiver, and returns the step that takes them back. */
+  readonly handOver: () => () => void;
+  readonly dispose: () => void;
+}
+
+/** One batch of an item's draw, which Godot starts for a run of rects or for each mesh (`:2406, :2764`). */
+interface Batch {
+  readonly object: THREE.Object3D;
+  readonly setRun: (run: CommandRun) => void;
+  readonly writeColors: (item: CanvasItemDraw) => void;
+  readonly writeWorld: (world: MutableTransform2D) => void;
+  readonly handOver: () => () => void;
+  readonly dispose: () => void;
+}
+
+/** One draw of a variant, with the texel size of the texture it binds, which its records read. */
+interface BoundVariant {
+  readonly draw: CanvasDraw;
+  readonly binding: CanvasTextureBinding;
+  /** Whether it binds Godot's white texture and default maps, not the item's. */
+  readonly isUntextured: boolean;
+  texelSize: TexelSize | undefined;
+}
+
+/** The bound draw of a variant: the item's texture, or Godot's white one for an untextured command. */
+type VariantOf = (variant: CanvasVariant, isUntextured?: boolean) => BoundVariant;
+
+/**
+ * An item's draw through Godot's canvas template, with the batches of `layout`.
+ * @notPerFrame the slot builds a draw once for each layout, and the closures it returns run each frame
+ */
+export function canvasShaderDraw(
+  gl: THREE.WebGLRenderer,
+  item: TranspiledCanvasItem,
+  bound: ItemSampling,
+  layout: readonly CanvasShaderCommand[]
+): CanvasShaderDraw {
+  // An Object3D, not a Group: three takes the group order from the nearest Group, the canvas item's key.
+  const object = new THREE.Object3D();
+  const usesLinearColors = bound.textureState.usesLinearColors ?? false;
+  const canvas = { canvasModulate: WHITE, usesLinearColors };
+  const variants = new Map<CanvasDraw, BoundVariant>();
+  // The draws of `variants` by index: a Map iterator allocates at each light change.
+  const draws: CanvasDraw[] = [];
+  const mapsOf = ({ isUntextured }: BoundVariant) => (isUntextured ? DEFAULT_CANVAS_MAPS : bound.maps);
+  const variantOf: VariantOf = (variant, isUntextured = false) => {
+    const draw = isUntextured ? item.untexturedDraw(variant) : item.draw(variant);
+    const held = variants.get(draw);
+    if (held) return held;
+    const binding = new CanvasTextureBinding(listedDraw(item, draw), bound.sampling);
+    const made: BoundVariant = { draw, binding, isUntextured, texelSize: undefined };
+    made.texelSize = binding.bind(undefined, bound.textureState, mapsOf(made));
+    bindFrameEachDraw(gl, draw, canvas, bound.sdf);
+    variants.set(draw, made);
+    draws.push(draw);
+    return made;
+  };
+  // Written by `setLighting`, and read by the next record write, which runs before the render.
+  let lighting: ItemLighting | null = null;
+  const join = (member: BatchMemberDraw) =>
+    joinBatches(gl, { ...member, material: bound.material ?? item, canvas, lighting: () => lighting });
+  const batches = commandRuns(layout).map((run) =>
+    run.kind === 'rect' ? rectBatch(variantOf('quad'), run.commands, join) : meshBatch(variantOf, run.command)
+  );
+  for (const batch of batches) object.add(batch.object);
+  // Written by `setSource`: three writes no taps for a nearest magnification, so the draw holds its copies.
+  let releaseAnisotropy: readonly (() => void)[] = [];
+  // The new holds come first, so a texture bound again never drops to no hold between two binds.
+  const holdAnisotropy = () => {
+    const released = releaseAnisotropy;
+    releaseAnisotropy = [...variants.values()].flatMap(({ binding }) =>
+      binding.boundTextures.map((texture) => holdViewportAnisotropy(gl, texture))
+    );
+    for (const release of released) release();
+  };
+  // Written by `setSource`, and bound again by `setLighting`: the lit stages read the light atlas too.
+  let source: THREE.Texture | undefined;
+  let isLit = false;
+  // Kept for a changing backing only: Godot reads the shown frame's texel size at each batch.
+  let boundWidth = 0;
+  let boundHeight = 0;
+  const bindSource = () => {
+    const lightAtlas = isLit ? decalAtlasTexture() : null;
+    for (const variant of variants.values()) {
+      const texture = variant.isUntextured ? undefined : source;
+      variant.texelSize = variant.binding.bind(texture, bound.textureState, mapsOf(variant), lightAtlas);
+    }
+    const image = source && hasChangingBacking(source) ? (source.image as ImageSize | null) : null;
+    boundWidth = image?.width ?? 0;
+    boundHeight = image?.height ?? 0;
+    holdAnisotropy();
+  };
+  /** @perFrame */
+  const hasSourceResized = () => {
+    if (boundWidth === 0) return false;
+    const image = source!.image as ImageSize;
+    return image.width !== boundWidth || image.height !== boundHeight;
+  };
+  const world = mutableTransform2D();
+  // Written by `setColors`, and read again by `setSource`: new rects or texel sizes need new records.
+  let finalModulate: Rgba | null = null;
+  let lightsFrame: CanvasLightsFrame | null = null;
+  // The lists the bits were last filled from. Undefined forces a first write.
+  let lightsOrdinals: readonly number[] | null | undefined = undefined;
+  let lightsMasked: ReadonlySet<number> | null = null;
+  // A new frame's light array moves the indices, so the bits are filled in place and kept until they change.
+  const lightBits = mutableItemLightBits();
+  let writtenLights: ItemLightBits | undefined;
+  // Written by `setInstanceUniforms`, and read by each record write.
+  let instanceUniforms: InstanceSlots | null = null;
+  // Read at the draw, as Godot allocates every queued item's slots then (`renderer_canvas_cull.cpp:2517`).
+  let instanceUniformsLocation = -1;
+  const writeColors = () => {
+    if (!finalModulate) return;
+    const transform = canvasTransformInto(world, object);
+    const itemDraw = { transform, finalModulate, usesLinearColors, instanceUniformsLocation };
+    for (let index = 0; index < batches.length; index++) batches[index]!.writeColors(itemDraw);
+  };
+  const writeInstanceUniformsLocation = () => {
+    const location = instanceUniforms?.location ?? -1;
+    if (location === instanceUniformsLocation) return;
+    instanceUniformsLocation = location;
+    writeColors();
+  };
+  const writeLights = () => {
+    const frame = lighting && nextCanvasLightsOf(gl, object, lighting.rows, lighting.layer);
+    const ordinals = lighting?.lights ?? null;
+    const masked = lighting?.shadowMasked ?? null;
+    if (frame === lightsFrame && ordinals === lightsOrdinals && masked === lightsMasked) return;
+    lightsFrame = frame;
+    lightsOrdinals = ordinals;
+    lightsMasked = masked;
+    if (frame && lighting) itemLightBitsInto(lightBits, frame, lighting.lights, lighting.shadowMasked);
+    else clearLightBits(lightBits);
+    if (writtenLights && sameLightBits(lightBits, writtenLights)) return;
+    writtenLights =
+      lightBits.flags === 0 ? NO_ITEM_LIGHTS : { flags: lightBits.flags, lights: [...lightBits.lights] };
+    for (let index = 0; index < draws.length; index++) writeDrawLights(draws[index]!, writtenLights);
+  };
+  // Written by `setCommands`: a resized source writes its rects again.
+  let shownCommands: readonly CanvasShaderCommand[] = layout;
+  /** @perFrame */
+  const setCommands = (commands: readonly CanvasShaderCommand[]) => {
+    shownCommands = commands;
+    const runs = commandRuns(commands);
+    for (let index = 0; index < runs.length; index++) batches[index]!.setRun(runs[index]!);
+    writeColors();
+  };
+  return {
+    object,
+    setSource: (texture, commands) => {
+      source = texture ?? undefined;
+      bindSource();
+      setCommands(commands);
+    },
+    setCommands,
+    setFirstOrder: (firstOrder) =>
+      // Godot draws an item's batches in command order: three compares this order inside the item's group.
+      batches.forEach((batch, order) => (batch.object.renderOrder = firstOrder + order)),
+    setColors: (colors) => {
+      canvas.canvasModulate = colors.canvasModulate;
+      finalModulate = colors.finalModulate;
+      writeColors();
+    },
+    setLighting: (next) => {
+      for (let index = 0; index < draws.length; index++) lightDraw(gl, draws[index]!, next);
+      // A lit draw asks its pass for the shadow atlas, which the pass draws only while one reads it.
+      lighting?.rows.shadows.removeLitDraw(object);
+      next?.rows.shadows.addLitDraw(object, SHADOW_ATLAS_KIT);
+      lighting = next;
+      const wasLit = isLit;
+      isLit = next !== null;
+      if (isLit !== wasLit) bindSource();
+    },
+    setInstanceUniforms: (uniforms) => {
+      instanceUniforms = uniforms;
+    },
+    writeRecords: () => {
+      if (hasSourceResized()) {
+        bindSource();
+        setCommands(shownCommands);
+      }
+      writeLights();
+      writeInstanceUniformsLocation();
+      refreshWorld(object);
+      canvasTransformInto(world, object);
+      for (let index = 0; index < batches.length; index++) batches[index]!.writeWorld(world);
+    },
+    handOver: () => {
+      const takeBacks = batches.map((batch) => batch.handOver());
+      return () => takeBacks.forEach((takeBack) => takeBack());
+    },
+    dispose: () => {
+      lighting?.rows.shadows.removeLitDraw(object);
+      for (const release of releaseAnisotropy) release();
+      for (const batch of batches) batch.dispose();
+      for (const { binding } of variants.values()) binding.dispose();
+    },
+  };
+}
+
+type RectCommand = Extract<CanvasShaderCommand, { kind: 'rect' }>;
+
+type MeshCommand = Exclude<CanvasShaderCommand, RectCommand>;
+
+type CommandRun =
+  | { readonly kind: 'rect'; readonly commands: readonly RectCommand[] }
+  | { readonly kind: 'mesh'; readonly command: MeshCommand };
+
+/**
+ * Consecutive rects as one batch, and each mesh as its own (`renderer_canvas_render_rd.cpp:2406, 2743`).
+ * @perFrame
+ */
+function commandRuns(commands: readonly CanvasShaderCommand[]): CommandRun[] {
+  const runs: CommandRun[] = [];
+  let rects: RectCommand[] | null = null;
+  for (let index = 0; index < commands.length; index++) {
+    const command = commands[index]!;
+    if (command.kind !== 'rect') {
+      runs.push({ kind: 'mesh', command });
+      rects = null;
+    } else if (rects) rects.push(command);
+    else runs.push({ kind: 'rect', commands: (rects = [command]) });
+  }
+  return runs;
+}
+
+const NOTHING_TO_TAKE_BACK = () => {};
+
+/** Joins `member` to Godot's batching, and answers the step that takes it out. */
+type JoinBatches = (member: BatchMemberDraw) => () => void;
+
+function rectBatch(variant: BoundVariant, layout: readonly RectCommand[], join: JoinBatches): Batch {
+  const count = layout.length;
+  const geometry = quadBatchGeometry(
+    Array.from({ length: count }, () => new ArrayBuffer(CANVAS_INSTANCE_DATA_BYTES))
+  );
+  const object = new THREE.Mesh(geometry, variant.draw.material);
+  const leave = join({ object, draw: variant.draw });
+  // Bounded by the layout until the first source, so a clip group reads the rects at once.
+  boundByItem(object, layout);
+  const records: RectRecords = { regions: [], variant, item: NO_ITEM };
+  return {
+    object,
+    /** @perFrame */
+    setRun: (run) => {
+      if (run.kind !== 'rect') return;
+      for (let index = 0; index < run.commands.length; index++)
+        records.regions[index] = rectRegionOf(run.commands[index]!);
+      truncate(records.regions, run.commands.length);
+      // The batch owns its quads, so each source writes the one box: AnimatedSprite2D sets one a frame.
+      boundAgain(geometry, run.commands);
+    },
+    /** @perFrame */
+    writeColors: (item) => {
+      records.item = item;
+      writeBatchRecords(geometry, item, records.regions.length, writeRectRecord, records);
+    },
+    /** @perFrame */
+    writeWorld: (world) => {
+      for (let index = 0; index < count; index++) writeBatchWorld(geometry, index, world);
+    },
+    handOver: () => NOTHING_TO_TAKE_BACK,
+    dispose: () => {
+      leave();
+      geometry.dispose();
+    },
+  };
+}
+
+/** What `writeRectRecord` reads for a batch: the rect regions, the variant and the item being written. */
+interface RectRecords {
+  readonly regions: CanvasRectCommand[];
+  readonly variant: BoundVariant;
+  item: CanvasItemDraw;
+}
+
+const NO_ITEM: CanvasItemDraw = { transform: TRANSFORM2D_IDENTITY, finalModulate: WHITE };
+
+/** @perFrame */
+function writeRectRecord(
+  record: InstanceRecord,
+  index: number,
+  { regions, variant, item }: RectRecords
+): void {
+  writeRectInstance(record, regions[index]!, item, variant.texelSize);
+}
+
+/** @perFrame */
+function rectRegionOf({
+  region: { rect, source, clipUv, transpose },
+  modulate,
+}: RectCommand): CanvasRectCommand {
+  return textureRectRegion(rect, source, modulate, { clipUv, transpose });
+}
+
+function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
+  const { arrays, transform = TRANSFORM2D_IDENTITY, meshRef, isUntextured } = command;
+  const { draw } = variantOf(attributesVariant(arrays.primitive), isUntextured);
+  const geometry = attributesGeometry(arrays, draw);
+  // Written in place by this batch, and read by the attributes draw before each draw.
+  const constants = {
+    world: mutableTransform2D(),
+    modulation: WHITE,
+    instances: command.kind === 'multimesh' ? command.instances : undefined,
+    instanceUniforms: NO_INSTANCE_UNIFORMS,
+  };
+  const object = attributesObject(draw, geometry, arrays.primitive, constants);
+  boundByItem(object, [command]);
+  return {
+    object,
+    // The layout holds the mesh's arrays and instance count, so only the instance buffer can change.
+    /** @perFrame */
+    setRun: (run) => {
+      if (run.kind !== 'mesh' || run.command.kind !== 'multimesh') return;
+      constants.instances = run.command.instances;
+      boundAgain(object.geometry, [run.command]);
+    },
+    // `canvas_item_add_mesh`'s white modulate times the item's (`renderer_canvas_render_rd.cpp:2764-2855`).
+    /** @perFrame */
+    writeColors: (item) => {
+      constants.modulation = modulated(WHITE, item);
+      constants.instanceUniforms = instanceUniformsWord(item);
+    },
+    /** @perFrame */
+    writeWorld: (world) => multiplyTransform2DInto(constants.world, world, transform),
+    handOver: () => {
+      if (!meshRef) return NOTHING_TO_TAKE_BACK;
+      return meshRef(object) ?? (() => meshRef(null));
+    },
+    dispose: () => {
+      geometry.dispose();
+      // An emulated points or a multimesh draw holds geometry of its own beside the arrays.
+      if (object.geometry !== geometry) object.geometry.dispose();
+    },
+  };
+}
+
+/** The canvas of the item's latest build of each draw, which the hook `bindFrameEachDraw` adds once reads. */
+const frameCanvasOf = perObject((_draw: CanvasDraw) => ({
+  current: null as { gl: THREE.WebGLRenderer; canvas: CanvasColors; sdf: CanvasSdfRead } | null,
+}));
+
+/**
+ * Binds the block of the canvas each draw of `draw` lands in, written once for all its items.
+ * @notPerFrame it hooks a draw once, when the draw is first bound, and returns early after that
+ */
+function bindFrameEachDraw(
+  gl: THREE.WebGLRenderer,
+  draw: CanvasDraw,
+  canvas: CanvasColors,
+  sdf: CanvasSdfRead
+): void {
+  const held = frameCanvasOf(draw);
+  const isHooked = held.current !== null;
+  held.current = { gl, canvas, sdf };
+  // A draw outlives a build: each relayout of the item builds again on the same draw.
+  if (isHooked) return;
+  const layout = draw.blocks.get(CANVAS_DATA_INSTANCE_NAME);
+  const sdfTexture = draw.textures.get('sdf_texture');
+  // The program's own zero texture while the canvas draws no SDF (`texture_storage.cpp:4127-4142`).
+  const noSdf = sdfTexture?.value ?? null;
+  let data: CanvasData | null = null;
+  draw.drawHooks.add((frame) => {
+    const { gl: renderer, canvas: colors, sdf } = held.current!;
+    const drawn = itemFrameOf(frame);
+    const lit = lightingOf(draw).current;
+    const lights = lit && canvasLightsOf(renderer, drawn, lit.rows, lit.layer);
+    data = canvasDataOf(renderer, drawn, colors, lights, sdf.oversize);
+    bindCanvasViewport(draw, data.block);
+  });
+  if (!layout) return;
+  // At the bind, as the shadow atlas binds: a texture node that updated before the hook keeps the old SDF.
+  layout.readEachDraw(() => {
+    if (sdfTexture && noSdf) sdfTexture.value = held.current!.sdf.texture ?? noSdf;
+    return data && data.wordsIn(layout);
+  });
+}
+
+/** Written only by `itemFrameOf`, once a draw. Keyed on the object, so a closed scene can be collected. */
+const lastDrawOf = perObject((object: THREE.Object3D) => ({
+  frame: null as NodeFrame | null,
+  renderId: Number.NaN,
+  drawn: {
+    frameId: Number.NaN,
+    object,
+    camera: null as unknown as THREE.Camera,
+    canvas: null,
+  } as MutableItemFrame,
+}));
+
+/** Rewritten by each draw of its object: readers compare its fields, never its identity. */
+type MutableItemFrame = { -readonly [Key in keyof CanvasItemFrame]: CanvasItemFrame[Key] };
+
+/**
+ * The item frame the hooks of one draw share, with one canvas lookup: three counts a render a draw.
+ * @perFrame
+ */
+function itemFrameOf(frame: NodeFrame): CanvasItemFrame {
+  const { frameId, renderId, object, camera } = frame;
+  const last = lastDrawOf(object!);
+  // The frame too: each renderer counts its own render ids.
+  const { drawn } = last;
+  if (last.frame === frame && last.renderId === renderId) return drawn;
+  last.frame = frame;
+  last.renderId = renderId;
+  drawn.frameId = frameId;
+  drawn.camera = camera!;
+  drawn.canvas = canvasFrameOf(object!);
+  return drawn;
+}
+
+/** Each draw's lighting, which the light rows writer that `lightDraw` hooks once reads before each draw. */
+const lightingOf = perObject((_draw: CanvasDraw) => ({
+  current: null as ItemLighting | null,
+  isHooked: false,
+}));
+
+/** Specialises `draw` for `lighting`, and writes its light rows before each draw while it is lit. */
+function lightDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, lighting: ItemLighting | null): void {
+  specialiseCanvasDraw(draw, { useLighting: lighting !== null });
+  const held = lightingOf(draw);
+  held.current = lighting;
+  // After the lit stages: they declare `light_array`, and a draw's layouts each build a draw of it.
+  if (!lighting || held.isHooked) return;
+  held.isHooked = true;
+  bindCanvasLightsEachDraw(draw, (frame) => {
+    const lit = held.current;
+    return lit && canvasLightsOf(gl, itemFrameOf(frame), lit.rows, lit.layer);
+  });
+}

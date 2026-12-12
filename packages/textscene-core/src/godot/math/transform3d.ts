@@ -2,6 +2,7 @@
 
 // Float arithmetic: each `f(...)` rounds as a C++ `float` operation does.
 import { storedReal as f, storedVector3 } from './real.js';
+import type { Transform2DColumns } from './transform2d.js';
 import {
   IDENTITY_BASIS,
   basisColumnsAlong,
@@ -13,7 +14,7 @@ import {
   type BasisComponents,
 } from './basis.js';
 import { normalizedQuaternion, quaternionSlerp, type Quaternion } from './quaternion.js';
-import { basisSetAxisAngle } from './basisFloat.js';
+import { basisSetAxisAngle, basisXform } from './basisFloat.js';
 import { vector3Lerp, type Vector3 } from './vector.js';
 
 /**
@@ -26,6 +27,16 @@ export interface Transform3D {
   basis_y: Vector3;
   basis_z: Vector3;
   origin: Vector3;
+}
+
+/** A Transform2D in the xy plane (`variant.cpp:1927-1936`). */
+export function transform3DFromTransform2D({ a, b, c, d, tx, ty }: Transform2DColumns): Transform3D {
+  return {
+    basis_x: { x: a, y: c, z: 0 },
+    basis_y: { x: b, y: d, z: 0 },
+    basis_z: { x: 0, y: 0, z: 1 },
+    origin: { x: tx, y: ty, z: 0 },
+  };
 }
 
 /**
@@ -41,13 +52,18 @@ export function identityTransform3D(): Transform3D {
   };
 }
 
-/** The nine row-major components of the basis. */
-/** The basis of `transform`, row by row. */
+/**
+ * The basis of `transform`: its nine components, row by row.
+ * @perFrame
+ */
 export function basisOfTransform3D({ basis_x: x, basis_y: y, basis_z: z }: Transform3D): BasisComponents {
   return [x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z];
 }
 
-/** The transform of a row-major basis `n` at `origin`. */
+/**
+ * The transform of a row-major basis `n` at `origin`.
+ * @perFrame
+ */
 export function transform3DOf(n: BasisComponents, origin: Vector3): Transform3D {
   return {
     basis_x: { x: n[0], y: n[1], z: n[2] },
@@ -62,15 +78,22 @@ export function transform3DOf(n: BasisComponents, origin: Vector3): Transform3D 
  * dotted with it, plus the origin.
  */
 export function transform3DXform(transform: Transform3D, point: Vector3): Vector3 {
-  const rowDot = ({ x, y, z }: Vector3): number => f(f(f(x * point.x) + f(y * point.y)) + f(z * point.z));
   return {
-    x: f(rowDot(transform.basis_x) + transform.origin.x),
-    y: f(rowDot(transform.basis_y) + transform.origin.y),
-    z: f(rowDot(transform.basis_z) + transform.origin.z),
+    x: f(rowDot(transform.basis_x, point) + transform.origin.x),
+    y: f(rowDot(transform.basis_y, point) + transform.origin.y),
+    z: f(rowDot(transform.basis_z, point) + transform.origin.z),
   };
 }
 
-/** Whether two transforms hold the same twelve components, as `Transform3D::operator==` reads them. */
+/** @perFrame */
+function rowDot(row: Vector3, point: Vector3): number {
+  return f(f(f(row.x * point.x) + f(row.y * point.y)) + f(row.z * point.z));
+}
+
+/**
+ * Whether two transforms hold the same twelve components, as `Transform3D::operator==` reads them.
+ * @perFrame
+ */
 export function sameTransform3D(a: Transform3D, b: Transform3D): boolean {
   return (
     sameVector3(a.basis_x, b.basis_x) &&
@@ -85,7 +108,10 @@ function sameComponent(a: number, b: number): boolean {
   return a === b || (a !== a && b !== b);
 }
 
-/** @canonical Vector3 equality that holds a NaN equal to a NaN */
+/**
+ * @canonical Vector3 equality that holds a NaN equal to a NaN
+ * @perFrame
+ */
 export function sameVector3(a: Vector3, b: Vector3): boolean {
   return sameComponent(a.x, b.x) && sameComponent(a.y, b.y) && sameComponent(a.z, b.z);
 }
@@ -96,6 +122,7 @@ export function sameVector3(a: Vector3, b: Vector3): boolean {
  *
  * @canonical A Transform3D product, its affine inverse and a pose from a quaternion and a scale
  *   `multiplyTransform3D`, `affineInverseTransform3D` and `transform3DFromQuaternionScale`, in float32.
+ * @perFrame
  */
 export function multiplyTransform3D(left: Transform3D, right: Transform3D): Transform3D {
   return transform3DOf(
@@ -104,7 +131,10 @@ export function multiplyTransform3D(left: Transform3D, right: Transform3D): Tran
   );
 }
 
-/** The transform a `Transform3D` field holds after `value` is assigned to it: each component a `real_t`. */
+/**
+ * The transform a `Transform3D` field holds after `value` is assigned to it: each component a `real_t`.
+ * @perFrame
+ */
 export function storedTransform3D({ basis_x, basis_y, basis_z, origin }: Transform3D): Transform3D {
   return {
     basis_x: storedVector3(basis_x),
@@ -117,11 +147,12 @@ export function storedTransform3D({ basis_x, basis_y, basis_z, origin }: Transfo
 /**
  * `Transform3D::affine_inverse` (`transform_3d.cpp:35-44`): the basis inverted, then the negated
  * origin taken through it. A singular basis stays as it is, as `Basis::invert` leaves it.
+ * @perFrame
  */
 export function affineInverseTransform3D(transform: Transform3D): Transform3D {
-  const inverse = transform3DOf(basisInvert(basisOfTransform3D(transform)), { x: 0, y: 0, z: 0 });
+  const inverse = basisInvert(basisOfTransform3D(transform));
   const { x, y, z } = transform.origin;
-  return { ...inverse, origin: transform3DXform(inverse, { x: -x, y: -y, z: -z }) };
+  return transform3DOf(inverse, basisXform(inverse, { x: -x, y: -y, z: -z }));
 }
 
 /** @canonical A global Transform3D in a parent's local space */

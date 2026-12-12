@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isEqualApproxf,
   VECTOR3_ZERO,
   vector2Add,
   vector2AngleTo,
@@ -9,7 +8,7 @@ import {
   vector2Scaled,
   vector2Sub,
   vector3Add,
-  vector3EqualApprox,
+  vector3IsEqualApprox,
   vector3Div,
   vector3Mul,
   vector3Sub,
@@ -187,11 +186,11 @@ describe('vector3CrossInto', () => {
   });
 });
 
-describe('vector3EqualApprox', () => {
+describe('vector3IsEqualApprox', () => {
   const point = { x: 1, y: 2, z: 3 };
 
   it('compares every component with Godot’s relative tolerance', () => {
-    expect(vector3EqualApprox(point, { x: 1.000001, y: 2.000001, z: 3.000001 })).toBe(true);
+    expect(vector3IsEqualApprox(point, { x: 1.000001, y: 2.000001, z: 3.000001 })).toBe(true);
   });
 
   it.each([
@@ -200,11 +199,11 @@ describe('vector3EqualApprox', () => {
     [2.0742416381835938, 2.0742623805999756, false],
     [2.0742623805999756, 2.0742416381835938, true],
   ] as const)('uses the strict stored float tolerance from %s to %s', (left, right, expected) => {
-    expect(vector3EqualApprox({ ...point, x: left }, { ...point, x: right })).toBe(expected);
+    expect(vector3IsEqualApprox({ ...point, x: left }, { ...point, x: right })).toBe(expected);
   });
 
   it.each(['x', 'y', 'z'])('rejects one separated component on %s', (axis) => {
-    expect(vector3EqualApprox(point, { ...point, [axis]: 0 })).toBe(false);
+    expect(vector3IsEqualApprox(point, { ...point, [axis]: 0 })).toBe(false);
   });
 });
 
@@ -219,22 +218,6 @@ describe('vector2AngleTo', () => {
 
   it('returns zero for a zero projection', () => {
     expect(vector2AngleTo({ x: 0, y: 0 }, x)).toBe(0);
-  });
-});
-
-describe('isEqualApproxf', () => {
-  it('uses the magnitude of the left operand for the relative tolerance', () => {
-    expect(isEqualApproxf(2.0742416381835938, 2.0742623805999756)).toBe(false);
-    expect(isEqualApproxf(2.0742623805999756, 2.0742416381835938)).toBe(true);
-  });
-
-  it('rejects NaN even against itself', () => {
-    expect(isEqualApproxf(NaN, NaN)).toBe(false);
-  });
-
-  it('excludes the exact stored epsilon from the absolute tolerance', () => {
-    expect(isEqualApproxf(0, 0.000009)).toBe(true);
-    expect(isEqualApproxf(0, 0.00001)).toBe(false);
   });
 });
 

@@ -1,0 +1,15 @@
+; A res:// root of its own, because the SSAO quality is a PROJECT setting and no .tscn can carry one.
+; At full size beside a half-size SSIL, the downsample writes every mip (ss_effects.cpp:535-538).
+
+config_version=5
+
+[application]
+
+config/name="SSAO at full size"
+run/main_scene="res://unit-environment-ssao-full-size.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+environment/ssao/quality=3
+environment/ssao/half_size=false

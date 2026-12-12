@@ -10,11 +10,9 @@
  */
 export const UNSWEPT_SLICES: readonly string[] = [
   '2d/audiolistener2d',
-  '2d/backbuffercopy',
   '2d/navigationagent2d',
   '2d/navigationlink2d',
   '2d/navigationobstacle2d',
-  '2d/particles/gpuparticles2d',
   '2d/ui/basebutton',
   '2d/ui/hflowcontainer',
   '2d/ui/hseparator',
@@ -101,7 +99,6 @@ export const UNSWEPT_SLICES: readonly string[] = [
   'physics/3d/vehiclebody3d',
   'physics/joints/shared',
   'physics/shared',
-  'rendering/shaderglobalsoverride',
   'resources/resourcepreloader',
   'windows/popuppanel',
   'windows/scriptcreatedialog',

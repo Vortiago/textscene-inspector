@@ -11,42 +11,14 @@
 
 import { stringToInt } from '../../../godot/string/string';
 import type { BitmapGlyph } from '../../fonts/font/types';
-import { OEM_TO_UNICODE } from './oemTables';
 import { hasAsciiPrefix } from '../binaryresource/byteReader';
-
-/** The fixed size of a descriptor whose `info size` is 0 or absent (`font.cpp:1478`). */
-const DEFAULT_FIXED_SIZE = 16;
-
-/** The encoding number Godot gives a descriptor with no OEM charset: no mapping (`font.cpp:1497,1807`). */
-const NO_OEM_ENCODING = 9;
-
-/** The `info` charset names a text descriptor accepts, by encoding number (`font.cpp:1831-1851`). */
-const OEM_ENCODING_BY_CHARSET_NAME: Readonly<Record<string, number>> = {
-  '': 2,
-  ASCII: 2,
-  ANSI: 2,
-  ARABIC: 6,
-  BALTIC: 7,
-  EASTEUROPE: 0,
-  GREEK: 3,
-  HEBREW: 5,
-  RUSSIAN: 1,
-  TURKISH: 4,
-  VIETNAMESE: 8,
-};
-
-/** The charset byte of a binary `info` block, by encoding number (`font.cpp:1526-1566`). */
-const OEM_ENCODING_BY_CHARSET_BYTE: Readonly<Record<number, number>> = {
-  0x00: 2,
-  0xb2: 6,
-  0xba: 7,
-  0xee: 0,
-  0xa1: 3,
-  0xb1: 5,
-  0xcc: 1,
-  0xa2: 4,
-  0xa3: 8,
-};
+import {
+  BMFONT_DEFAULT_FIXED_SIZE,
+  BMFONT_NO_OEM_ENCODING,
+  BMFONT_OEM_ENCODING_BY_CHARSET_BYTE,
+  BMFONT_OEM_ENCODING_BY_CHARSET_NAME,
+} from '../../../godot/import/fontImport.js';
+import { BMFONT_OEM_TO_UNICODE } from '../../../godot/import/bmfontOemTables.js';
 
 export type DescriptorFormat = 'text' | 'binary';
 
@@ -123,11 +95,11 @@ interface GlyphRow {
 class DescriptorBuilder {
   constructor(private readonly format: DescriptorFormat) {}
 
-  private fixedSize = DEFAULT_FIXED_SIZE;
+  private fixedSize = BMFONT_DEFAULT_FIXED_SIZE;
   private height = 0;
   private ascent = 0;
   private outline = 0;
-  private encoding = NO_OEM_ENCODING;
+  private encoding = BMFONT_NO_OEM_ENCODING;
   private packed = false;
   private channels: [number, number, number, number] = [0, 0, 0, 0];
   private firstGlyph = -1;
@@ -139,7 +111,7 @@ class DescriptorBuilder {
 
   /** `size` is the file's, so 0 and a sign are read here. A negative size is its magnitude. */
   setInfo({ size, outline, encoding }: InfoBlock): void {
-    this.fixedSize = Math.abs(size) || DEFAULT_FIXED_SIZE;
+    this.fixedSize = Math.abs(size) || BMFONT_DEFAULT_FIXED_SIZE;
     if (outline !== undefined) this.outline = outline;
     this.encoding = encoding;
   }
@@ -212,8 +184,8 @@ class DescriptorBuilder {
 
   /** A character code through the OEM table of a non-Unicode descriptor; a code past 0xFF reads as 0. */
   private toUnicode(code: number): number {
-    if (this.encoding >= NO_OEM_ENCODING) return code;
-    if (code >= 0x80 && code <= 0xff) return OEM_TO_UNICODE[this.encoding]![code - 0x80]!;
+    if (this.encoding >= BMFONT_NO_OEM_ENCODING) return code;
+    if (code >= 0x80 && code <= 0xff) return BMFONT_OEM_TO_UNICODE[this.encoding]![code - 0x80]!;
     return code > 0xff ? 0 : code;
   }
 
@@ -287,7 +259,9 @@ function readInfoBlock(view: DataView, body: number, size: number, builder: Desc
   builder.setInfo({
     size: view.getInt16(body, true),
     outline: view.getUint8(body + 13),
-    encoding: isUnicode ? NO_OEM_ENCODING : (OEM_ENCODING_BY_CHARSET_BYTE[charset] ?? NO_OEM_ENCODING),
+    encoding: isUnicode
+      ? BMFONT_NO_OEM_ENCODING
+      : (BMFONT_OEM_ENCODING_BY_CHARSET_BYTE[charset] ?? BMFONT_NO_OEM_ENCODING),
   });
 }
 
@@ -391,12 +365,12 @@ function packedFlag(keys: Map<string, string>): boolean | undefined {
   return packed === undefined ? undefined : packed === 1;
 }
 
-/** The OEM encoding a text `info` line names, `NO_OEM_ENCODING` for a Unicode font or a name Godot does not know. */
+/** `BMFONT_NO_OEM_ENCODING` for a Unicode font or a charset name Godot does not know. */
 function textEncoding(keys: Map<string, string>): number {
-  if (intOf(keys, 'unicode')) return NO_OEM_ENCODING;
+  if (intOf(keys, 'unicode')) return BMFONT_NO_OEM_ENCODING;
   const charset = keys.get('charset');
-  if (charset === undefined) return OEM_ENCODING_BY_CHARSET_NAME['']!;
-  return OEM_ENCODING_BY_CHARSET_NAME[charset.toUpperCase()] ?? NO_OEM_ENCODING;
+  if (charset === undefined) return BMFONT_OEM_ENCODING_BY_CHARSET_NAME['']!;
+  return BMFONT_OEM_ENCODING_BY_CHARSET_NAME[charset.toUpperCase()] ?? BMFONT_NO_OEM_ENCODING;
 }
 
 /** The line types the text loader reads (`font.cpp:1796-2030`). */
@@ -412,7 +386,7 @@ function parseText(text: string, builder: DescriptorBuilder): void {
     switch (type) {
       case 'info':
         builder.setInfo({
-          size: intOf(keys, 'size') ?? DEFAULT_FIXED_SIZE,
+          size: intOf(keys, 'size') ?? BMFONT_DEFAULT_FIXED_SIZE,
           outline: intOf(keys, 'outline'),
           encoding: textEncoding(keys),
         });

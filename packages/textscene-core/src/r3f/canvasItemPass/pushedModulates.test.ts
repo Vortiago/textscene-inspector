@@ -46,6 +46,27 @@ describe('withPushedModulates', () => {
     expect(withPushedModulates(pass, 'Root/Mid', pass.get('Root/Mid')!.inherited, pushed).modulate.r).toBe(0);
   });
 
+  it('lifts the cull of an authored alpha 0 that an animation pushes back to 1', () => {
+    const pass = results();
+    const transparent = { r: 1, g: 1, b: 1, a: 0 };
+    const culled = { ...pass.get('Root/Mid')!.inherited, isCulled: true, modulate: transparent };
+    const pushed = new Map([['Root/Mid', { r: 1, g: 1, b: 1, a: 1 }]]);
+
+    expect(withPushedModulates(pass, 'Root/Mid', culled, pushed).isCulled).toBe(false);
+  });
+
+  it('keeps an item culled below a pushed alpha under 0.007, though a later link lifts the product', () => {
+    const pass = results();
+    const pushed = new Map([
+      ['Root', { r: 1, g: 1, b: 1, a: 0.005 }],
+      ['Root/Mid', { r: 1, g: 1, b: 1, a: 2 }],
+    ]);
+
+    expect(withPushedModulates(pass, 'Root/Mid', pass.get('Root/Mid')!.inherited, pushed).isCulled).toBe(
+      true
+    );
+  });
+
   it('hands back the inherited state itself where no item of the chain has a pushed modulate', () => {
     const pass = results();
     const inherited = pass.get('Root/Mid')!.inherited;

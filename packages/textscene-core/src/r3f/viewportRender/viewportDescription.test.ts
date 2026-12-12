@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ANISOTROPIC_FILTERING_LEVEL, SubViewportClearMode } from '../../godot/scene/viewport';
+import {
+  DEFAULT_ANISOTROPIC_FILTERING_LEVEL,
+  ScreenSpaceAA,
+  SubViewportClearMode,
+} from '../../godot/scene/viewport';
 import { parseProjectSettings } from '../../parser/projectSettingsParser';
 import {
   gameViewportDescription,
@@ -14,6 +18,7 @@ describe('rootViewportDescription', () => {
       msaa2D: 0,
       msaa3D: 0,
       usesDebanding: false,
+      usesFxaa: false,
       transparentBackground: false,
       requestsClear: true,
       mipmapBias: 0,
@@ -33,6 +38,7 @@ describe('rootViewportDescription', () => {
         'anti_aliasing/quality/msaa_2d=1',
         'anti_aliasing/quality/msaa_3d=2',
         'anti_aliasing/quality/use_debanding=true',
+        'anti_aliasing/quality/screen_space_aa=1',
         'viewport/transparent_background=true',
         'textures/default_filters/texture_mipmap_bias=-0.5',
         'lights_and_shadows/positional_shadow/atlas_size=512',
@@ -46,6 +52,7 @@ describe('rootViewportDescription', () => {
       msaa2D: 1,
       msaa3D: 2,
       usesDebanding: true,
+      usesFxaa: true,
       transparentBackground: true,
       mipmapBias: -0.5,
       positionalShadowAtlas: { size: 512, quadrantShadows: [4, 4, 1, 64] },
@@ -93,6 +100,7 @@ describe('subViewportDescription', () => {
   const node = {
     msaa_2d: 1,
     msaa_3d: 3,
+    screen_space_aa: ScreenSpaceAA.FXAA,
     use_debanding: true,
     use_hdr_2d: false,
     transparent_bg: true,
@@ -111,6 +119,7 @@ describe('subViewportDescription', () => {
       msaa2D: 1,
       msaa3D: 3,
       usesDebanding: true,
+      usesFxaa: true,
       transparentBackground: true,
       requestsClear: false,
       mipmapBias: 0.25,
@@ -141,6 +150,12 @@ describe('subViewportDescription', () => {
       size: 2048,
       quadrantShadows: [4, 4, 16, 64],
     });
+  });
+
+  it('runs no FXAA under SMAA, which Godot runs after the tone map (edge case)', () => {
+    expect(subViewportDescription({ ...node, screen_space_aa: ScreenSpaceAA.SMAA }, root).usesFxaa).toBe(
+      false
+    );
   });
 
   it('drops debanding on an HDR target (edge case)', () => {

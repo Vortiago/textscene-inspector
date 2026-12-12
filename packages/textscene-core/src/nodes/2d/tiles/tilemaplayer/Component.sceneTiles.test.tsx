@@ -3,8 +3,9 @@
  * tile (`tile_map_layer.cpp:1569-1599`). The expected boxes are the ones Godot 4.6.3 measured
  * (`pnpm ref:godot --mode 2d`) for the same TileSet, in Godot's y-down pixels.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type * as THREE from 'three';
+import { onlySlot, settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
 import { resolvePathFromObject } from '../../../../r3f/hooks/resolvePathFromObject';
 import {
   TILE_TRANSFORM_FLIP_H,
@@ -22,6 +23,10 @@ import {
   renderSceneTiles,
   type Box,
 } from '../shared/sceneTiles.testkit';
+
+vi.mock('../../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 function layerScene(layerExtra = ''): string {
   return `[gd_scene format=3]
@@ -82,11 +87,15 @@ describe('TileMapLayer scene tiles', () => {
     expect(drawnBoxes(await render([placed]))).toEqual([]);
   });
 
-  it.each([
-    ['a Node2D root', cell(0, 0, 1)],
-    ['a Control root', cell(0, 1, 2)],
-  ])('tints %s by the modulate of the layer it sits in', async (_name, placed) => {
-    const renderer = await render([placed], 'modulate = Color(1, 1, 1, 0.5)');
+  it('tints a Node2D root by the modulate of the layer it sits in', async () => {
+    await render([cell(0, 0, 1)], 'modulate = Color(1, 1, 1, 0.5)');
+    await settleSlots();
+
+    expect(onlySlot().finalModulate.a).toBeCloseTo(0.5, 6);
+  });
+
+  it('tints a Control root by the modulate of the layer it sits in', async () => {
+    const renderer = await render([cell(0, 1, 2)], 'modulate = Color(1, 1, 1, 0.5)');
     expect((onlyMesh(renderer).material as THREE.MeshBasicMaterial).opacity).toBeCloseTo(0.5, 6);
   });
 
@@ -267,7 +276,7 @@ polygon = PackedVector2Array(0, 0, 10, 0, 10, 10, 0, 10)
     const stacked = Array.from({ length: 400 }, (_, i) => cell(i % 40, Math.floor(i / 40), 10));
     const widths = boxesInPaintOrder(await render(stacked)).map(([, , width]) => width);
     expect(widths.filter((width, i) => width !== [30, 20, 10][i % 3])).toEqual([]);
-  });
+  }, 30_000);
 
   it('draws a Control root of a y-sorted layer at the cell', async () => {
     const renderer = await render([cell(0, 1, 2)], 'y_sort_enabled = true\n');

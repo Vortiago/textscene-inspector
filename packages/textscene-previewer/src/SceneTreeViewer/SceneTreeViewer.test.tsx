@@ -148,7 +148,13 @@ describe('<SceneTreeViewer>', () => {
 
   it('flags a node the view reports with no component as "Not Implemented"', async () => {
     const undrawn = [
-      { path: '/root/Root/Mystery', meshTypes: [], isEmptyShape: false, hasNoComponent: true },
+      {
+        path: '/root/Root/Mystery',
+        meshTypes: [],
+        isEmptyShape: false,
+        shaderErrors: [],
+        hasNoComponent: true,
+      },
     ];
     await renderSceneTree(MYSTERY, { undrawn });
     await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
@@ -165,7 +171,13 @@ describe('<SceneTreeViewer>', () => {
 
   it('words the "Not Implemented" badge tooltip as not yet supported', async () => {
     const undrawn = [
-      { path: '/root/Root/Mystery', meshTypes: [], isEmptyShape: false, hasNoComponent: true },
+      {
+        path: '/root/Root/Mystery',
+        meshTypes: [],
+        isEmptyShape: false,
+        shaderErrors: [],
+        hasNoComponent: true,
+      },
     ];
     await renderSceneTree(MYSTERY, { undrawn });
     await userEvent.click(screen.getByRole('button', { name: 'Expand' }));

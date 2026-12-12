@@ -1,0 +1,95 @@
+; The variable is the sub-emitter of a GPUParticles2D, which takes the emissions of its parent's
+; last settle step. Parent: one particle flying right that emits blue particles from Sub at a
+; constant frequency. EndParent: four particles that each emit three green particles from EndSub as
+; they die; EndSub uses local coordinates. parser.test.ts checks the sub_emitter path, and
+; sceneSubEmitters.test.tsx the hand-over of emissions. No other golden draws a 2D sub-emitter.
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://textures/pong-ball.png" id="1_ball"]
+
+[sub_resource type="ParticleProcessMaterial" id="Parent_1"]
+particle_flag_disable_z = true
+direction = Vector3(1, 0, 0)
+spread = 0.0
+initial_velocity_min = 100.0
+initial_velocity_max = 100.0
+gravity = Vector3(0, 0, 0)
+sub_emitter_mode = 1
+sub_emitter_frequency = 30.0
+
+[sub_resource type="ParticleProcessMaterial" id="Sub_1"]
+particle_flag_disable_z = true
+spread = 180.0
+initial_velocity_min = 30.0
+initial_velocity_max = 60.0
+gravity = Vector3(0, 0, 0)
+color = Color(0.3, 0.6, 1, 1)
+scale_min = 3.0
+scale_max = 3.0
+
+[sub_resource type="ParticleProcessMaterial" id="EndParent_1"]
+particle_flag_disable_z = true
+direction = Vector3(1, 0, 0)
+spread = 90.0
+initial_velocity_min = 100.0
+initial_velocity_max = 100.0
+gravity = Vector3(0, 0, 0)
+sub_emitter_mode = 2
+sub_emitter_amount_at_end = 3
+
+[sub_resource type="ParticleProcessMaterial" id="EndSub_1"]
+particle_flag_disable_z = true
+spread = 180.0
+initial_velocity_min = 30.0
+initial_velocity_max = 60.0
+gravity = Vector3(0, 0, 0)
+color = Color(0.4, 1, 0.4, 1)
+scale_min = 3.0
+scale_max = 3.0
+
+[node name="Root" type="Node2D"]
+
+[node name="Parent" type="GPUParticles2D" parent="."]
+position = Vector2(300, 200)
+rotation = 0.3
+amount = 1
+texture = ExtResource("1_ball")
+lifetime = 3.0
+preprocess = 2.0
+use_fixed_seed = true
+seed = 3
+sub_emitter = NodePath("../Sub")
+process_material = SubResource("Parent_1")
+
+[node name="Sub" type="GPUParticles2D" parent="."]
+position = Vector2(0, 100)
+amount = 200
+texture = ExtResource("1_ball")
+lifetime = 1.5
+preprocess = 1.0
+use_fixed_seed = true
+seed = 7
+process_material = SubResource("Sub_1")
+draw_order = 0
+
+[node name="EndParent" type="GPUParticles2D" parent="."]
+position = Vector2(400, 400)
+amount = 4
+lifetime = 1.0
+preprocess = 2.5
+explosiveness = 0.5
+use_fixed_seed = true
+seed = 5
+sub_emitter = NodePath("../EndSub")
+process_material = SubResource("EndParent_1")
+scale = Vector2(4, 4)
+
+[node name="EndSub" type="GPUParticles2D" parent="."]
+amount = 100
+texture = ExtResource("1_ball")
+lifetime = 1.5
+preprocess = 1.0
+use_fixed_seed = true
+seed = 9
+process_material = SubResource("EndSub_1")
+local_coords = true

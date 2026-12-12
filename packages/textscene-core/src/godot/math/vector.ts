@@ -1,8 +1,10 @@
 /** Godot's vector types as plain components, for engine facts that import nothing. */
 
 // Float arithmetic: each `f(...)` rounds as a C++ `float` operation does.
-import { CMP_EPSILON, cubicInterpolateInTimef, lerpf, type KeyTimes } from './math.js';
+import { cubicInterpolateInTimef, lerpf, type KeyTimes } from './math.js';
 import { storedReal as f } from './real.js';
+import { atan2Real } from './realAtan2.js';
+import { isEqualApproxf } from './realMath.js';
 
 /** A point, a size or a direction: two components, as Godot's `Vector2` and `Vector2i` hold them. */
 export interface Vector2 {
@@ -20,30 +22,9 @@ export interface Vector3 {
   z: number;
 }
 
-export const VECTOR3_ZERO: Readonly<Vector3> = Object.freeze({ x: 0, y: 0, z: 0 });
-
-const FLOAT_CMP_EPSILON = f(CMP_EPSILON);
-
-// math_funcs.h:541-552
-/** @canonical Compare two numbers with Godot’s float32 tolerance */
-export function isEqualApproxf(a: number, b: number): boolean {
-  const left = f(a);
-  const right = f(b);
-  if (left === right) return true;
-  const tolerance = Math.max(FLOAT_CMP_EPSILON, f(FLOAT_CMP_EPSILON * Math.abs(left)));
-  return Math.abs(f(left - right)) < tolerance;
-}
-
-/**
- * `Vector3::is_equal_approx` (core/math/vector3.cpp:141–143).
- * @canonical Compare two Vector3 values with Godot's component tolerance
- */
-export function vector3EqualApprox(a: Vector3, b: Vector3): boolean {
-  return isEqualApproxf(a.x, b.x) && isEqualApproxf(a.y, b.y) && isEqualApproxf(a.z, b.z);
-}
-
 /** The components of a `Vector3`, in the order Godot indexes them (`v[0]`, `v[1]`, `v[2]`). */
 export const VECTOR3_AXES = ['x', 'y', 'z'] as const;
+export const VECTOR3_ZERO: Readonly<Vector3> = Object.freeze({ x: 0, y: 0, z: 0 });
 
 /**
  * The floats of one 3D vertex in a flat array, as a `PackedVector3Array` or a line list holds them.
@@ -163,21 +144,34 @@ export function vector2Lerp(from: Vector2, to: Vector2, weight: number): Vector2
 }
 
 /**
- * `Vector2::normalize` (`core/math/vector2.cpp:52-59`) in `real_t` float: a zero vector stays zero.
+ * `Vector2::normalize` (`vector2.cpp:52-59`) in `real_t` float: an underflowing length keeps the vector.
  *
  * @canonical A unit vector
+ * @perFrame
  */
 export function normalizedVector2({ x, y }: Vector2): Vector2 {
   const lengthSquared = f(f(x * x) + f(y * y));
-  if (lengthSquared === 0) return { x: 0, y: 0 };
+  if (lengthSquared === 0) return { x, y };
   const length = f(Math.sqrt(lengthSquared));
   return { x: f(x / length), y: f(y / length) };
+}
+
+const isEqualApproxStored = (a: number, b: number) => isEqualApproxf(f(a), f(b));
+
+/**
+ * `Vector3::is_equal_approx` (vector3.cpp:141): each stored component by the float `is_equal_approx`.
+ *
+ * @canonical Two Vector3 values equal within Godot's tolerance
+ */
+export function vector3IsEqualApprox(a: Vector3, b: Vector3): boolean {
+  return isEqualApproxStored(a.x, b.x) && isEqualApproxStored(a.y, b.y) && isEqualApproxStored(a.z, b.z);
 }
 
 /**
  * `Vector3::normalize` (`core/math/vector3.h:548-558`) in `real_t` float: a zero vector stays zero.
  *
  * @canonical A unit vector
+ * @perFrame
  */
 export function normalizedVector3(x: number, y: number, z: number): [number, number, number] {
   const unit = vector3NormalizeInto(normalizeScratch, x, y, z);
@@ -187,7 +181,10 @@ export function normalizedVector3(x: number, y: number, z: number): [number, num
 /** Scratch for `normalizedVector3`, overwritten by every call. */
 const normalizeScratch: Vector3 = { x: 0, y: 0, z: 0 };
 
-/** {@link normalizedVector3} written into `out`, for a loop that allocates nothing. */
+/**
+ * {@link normalizedVector3} written into `out`, for a loop that allocates nothing.
+ * @perFrame
+ */
 export function vector3NormalizeInto(out: Vector3, x: number, y: number, z: number): Vector3 {
   const lengthSquared = vector3LengthSquared(x, y, z);
   if (lengthSquared === 0) return vector3Set(out, 0, 0, 0);
@@ -205,7 +202,10 @@ export function vector3Set(out: Vector3, x: number, y: number, z: number): Vecto
 
 type Components3 = readonly [number, number, number];
 
-/** `Vector3::dot` (`core/math/vector3.h`) in `real_t` float, the products summed in order. */
+/**
+ * `Vector3::dot` (`core/math/vector3.h`) in `real_t` float, the products summed in order.
+ * @perFrame
+ */
 export function vector3Dot(a: Components3, b: Components3): number {
   return vector3DotComponents(a[0], a[1], a[2], b[0], b[1], b[2]);
 }
@@ -216,6 +216,7 @@ export function vector3Dot(a: Components3, b: Components3): number {
  *
  * @canonical A Vector3 dot product in float32
  *   `vector3Dot` over tuples, `vector3DotComponents` over six components, one rounding chain.
+ * @perFrame
  */
 export function vector3DotComponents(
   ax: number,
@@ -228,7 +229,10 @@ export function vector3DotComponents(
   return f(f(f(ax * bx) + f(ay * by)) + f(az * bz));
 }
 
-/** `Vector3::cross` (`core/math/vector3.h`) in `real_t` float. */
+/**
+ * `Vector3::cross` (`core/math/vector3.h`) in `real_t` float.
+ * @perFrame
+ */
 export function vector3Cross(a: Components3, b: Components3): [number, number, number] {
   const cross = vector3CrossInto(crossScratch, asVector3(a), asVector3(b));
   return [cross.x, cross.y, cross.z];
@@ -237,8 +241,8 @@ export function vector3Cross(a: Components3, b: Components3): [number, number, n
 /** Scratch for `vector3Cross`, overwritten by every call. */
 const crossScratch: Vector3 = { x: 0, y: 0, z: 0 };
 
-function asVector3([x, y, z]: Components3): Vector3 {
-  return { x, y, z };
+function asVector3(components: Components3): Vector3 {
+  return { x: components[0], y: components[1], z: components[2] };
 }
 
 /**
@@ -260,7 +264,10 @@ export function vector3Maxf({ x, y, z }: Vector3, floor: number): Vector3 {
   return { x: Math.max(x, floor), y: Math.max(y, floor), z: Math.max(z, floor) };
 }
 
-/** `Vector3::length` (`core/math/vector3.h:532-538`) in `real_t` float. */
+/**
+ * `Vector3::length` (`core/math/vector3.h:532-538`) in `real_t` float.
+ * @perFrame
+ */
 export function vector3Length(x: number, y: number, z: number): number {
   return f(Math.sqrt(vector3LengthSquared(x, y, z)));
 }
@@ -345,5 +352,5 @@ export function vector3CubicInterpolateInTime(
 // vector2.cpp:80
 /** @canonical The signed angle between two Vector2 directions */
 export function vector2AngleTo(from: Vector2, to: Vector2): number {
-  return f(Math.atan2(vector2Cross(from, to), vector2Dot(from, to)));
+  return atan2Real(vector2Cross(from, to), vector2Dot(from, to));
 }

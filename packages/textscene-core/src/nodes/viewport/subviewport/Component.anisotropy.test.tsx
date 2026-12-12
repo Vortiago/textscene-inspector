@@ -15,6 +15,8 @@ import { SceneStack } from '../../../r3f/testing/SceneStack';
 import { InWorld } from '../../../r3f/testing/InWorld';
 import { withStubbedGl } from '../../../r3f/testing/stubbedGl';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
+import { BoundNodeMaterial } from '../../../shaders/uniforms/boundMaterial';
+import { sampledTextures } from '../../3d/testing/translatedMaterial';
 import { renderUnderWay } from '../../../r3f/viewportRender/worldRender';
 
 import '../../../r3f/nodes/index';
@@ -67,8 +69,8 @@ texture_filter = 5
 const textureOf = (root: THREE.Object3D): THREE.Texture | null => {
   let found: THREE.Texture | null = null;
   root.traverse((object) => {
-    const material = (object as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-    if (material?.map) found = material.map;
+    const material = (object as THREE.Mesh).material as THREE.Material | undefined;
+    if (material instanceof BoundNodeMaterial) found = sampledTextures(material)[0] ?? found;
   });
   return found;
 };

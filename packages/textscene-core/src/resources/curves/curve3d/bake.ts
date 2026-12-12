@@ -4,7 +4,7 @@ import { storedReal as f } from '../../../godot/math/real.js';
 import {
   FLOATS_PER_VERTEX,
   vector3Add,
-  vector3EqualApprox,
+  vector3IsEqualApprox,
   vector3Length,
   vector3Lerp,
   vector3Sub,
@@ -48,11 +48,12 @@ function derivative(a: number, b: number, c: number, d: number, t: number): numb
 // curve.cpp:1633-1658
 function tangent(span: Span, t: number): Vector3 {
   const { start, out, into, end } = span;
-  if (t === 0 && vector3EqualApprox(out, start))
-    return unit(vector3Sub(vector3EqualApprox(out, into) ? end : into, start));
-  if (t === 1 && vector3EqualApprox(into, end))
-    return unit(vector3Sub(end, vector3EqualApprox(into, out) ? start : out));
-  if (vector3EqualApprox(out, end) && vector3EqualApprox(into, start)) return unit(vector3Sub(end, start));
+  if (t === 0 && vector3IsEqualApprox(out, start))
+    return unit(vector3Sub(vector3IsEqualApprox(out, into) ? end : into, start));
+  if (t === 1 && vector3IsEqualApprox(into, end))
+    return unit(vector3Sub(end, vector3IsEqualApprox(into, out) ? start : out));
+  if (vector3IsEqualApprox(out, end) && vector3IsEqualApprox(into, start))
+    return unit(vector3Sub(end, start));
   return unit(evaluate(span, t, derivative));
 }
 

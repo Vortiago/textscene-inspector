@@ -1,27 +1,17 @@
-import { fmix32, hashOneUint64, MURMUR3_SEED, murmur3One32 } from '../math/hashFuncs.js';
+import {
+  fmix32,
+  hashOneUint64,
+  HASH_MURMUR3_SEED,
+  murmur3One32,
+  murmur3OneDouble,
+  murmur3OneFloat,
+  stringHash,
+} from '../math/hashFuncs.js';
 import { VARIANT_TYPE as T } from './variantType.js';
 import { type VariantValue } from './variantValue.js';
 
-const bits = new DataView(new ArrayBuffer(8));
-
-function stringHash(text: string): number {
-  let h = 5381;
-  for (const char of text) {
-    const point = char.codePointAt(0)!;
-    if (!point) break;
-    h = (Math.imul(h, 33) + point) >>> 0;
-  }
-  return h;
-}
-
 function realHash(value: number, seed: number, double: boolean): number {
-  if (Number.isNaN(value)) value = Number.NaN;
-  if (!double) {
-    bits.setFloat32(0, value === 0 ? 0 : value, true);
-    return murmur3One32(bits.getUint32(0, true), seed);
-  }
-  bits.setFloat64(0, value === 0 ? 0 : value, true);
-  return murmur3One32(bits.getUint32(4, true), murmur3One32(bits.getUint32(0, true), seed));
+  return double ? murmur3OneDouble(value, seed) : murmur3OneFloat(value, seed);
 }
 
 function packedIntegerHash(
@@ -29,7 +19,7 @@ function packedIntegerHash(
 ): number {
   const numbers = value.value;
   if (!numbers.length) return murmur3One32(0, murmur3One32(0));
-  let h = MURMUR3_SEED;
+  let h = HASH_MURMUR3_SEED;
   if (value.type === T.PACKED_BYTE_ARRAY) {
     let i = 0;
     for (; i + 4 <= numbers.length; i += 4) {
@@ -79,7 +69,7 @@ export function variantKeyHash(
     case T.RID:
       return hashOneUint64(BigInt(value.exactInteger ?? value.value));
     case T.FLOAT:
-      return realHash(value.value, MURMUR3_SEED, true);
+      return realHash(value.value, HASH_MURMUR3_SEED, true);
     case T.STRING:
     case T.STRING_NAME:
       return stringHash(value.value);
@@ -94,7 +84,7 @@ export function variantKeyHash(
     case T.PACKED_INT64_ARRAY:
       return packedIntegerHash(value);
     case T.PACKED_STRING_ARRAY: {
-      let h = MURMUR3_SEED;
+      let h = HASH_MURMUR3_SEED;
       for (const text of value.value) h = murmur3One32(stringHash(text), h);
       return value.value.length ? fmix32(h) : h;
     }
@@ -105,7 +95,7 @@ export function variantKeyHash(
         value.type === T.VECTOR3I ||
         value.type === T.VECTOR4I ||
         value.type === T.RECT2I;
-      let h = MURMUR3_SEED;
+      let h = HASH_MURMUR3_SEED;
       for (const n of value.value) h = integer ? murmur3One32(n, h) : realHash(n, h, double);
       if (value.value.length) return fmix32(h);
       return double || value.type === T.PACKED_FLOAT32_ARRAY ? realHash(0, h, double) : h;

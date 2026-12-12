@@ -4,9 +4,9 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SharedTextureRelease, releasedOnUnmount } from './sharedTexture';
 import { RendererProbe, recordTextures, withRenderTargets } from '../testing/recordingWebGL';
 import { defaultWhiteTexture } from './materials/defaultWhiteTexture';
-import { pendingMapStandIn } from './materials/pendingMapStandIn';
-import { installLtcTextures } from './areaLight/ltcTextures';
-import { installGodotIndirectSpecular } from './godotIndirectSpecular';
+import { ltcTextures } from './areaLight/ltcTextures';
+import { dfgTexture } from '../shaders/spatial/dfgTexture';
+import { sharedDefaultTexture } from '../shaders/uniforms/defaultTextures';
 
 /** A canvas with the release mounted, its renderer, and the unmount that ends it. */
 async function canvas() {
@@ -27,24 +27,25 @@ function disposeListeners(texture: THREE.Texture): number {
   return listeners?.dispose?.length ?? 0;
 }
 
-const uniformsLib = THREE.UniformsLib as unknown as Record<string, THREE.Texture>;
-
 describe('SharedTextureRelease', () => {
   it('leaves no listener of an unmounted canvas on each shared texture', async () => {
-    installLtcTextures();
-    installGodotIndirectSpecular();
-    const textures = [
-      defaultWhiteTexture(),
-      pendingMapStandIn('heightmap_texture'),
-      uniformsLib.LTC_FLOAT_1!,
-      THREE.ShaderLib.standard.uniforms.godotDfgTable!.value as THREE.Texture,
-    ];
+    const textures = [defaultWhiteTexture(), ltcTextures().float.lut1, dfgTexture()];
     const { renderer, unmount } = await canvas();
     for (const texture of textures) renderer.initTexture(texture);
 
     await unmount();
 
-    expect(textures.map(disposeListeners)).toEqual([0, 0, 0, 0]);
+    expect(textures.map(disposeListeners)).toEqual([0, 0, 0]);
+  });
+
+  it("leaves no listener of an unmounted canvas on a shader's shared default texture", async () => {
+    const texture = sharedDefaultTexture('flat', 'normal');
+    const { renderer, unmount } = await canvas();
+    renderer.initTexture(texture);
+
+    await unmount();
+
+    expect(disposeListeners(texture)).toBe(0);
   });
 
   it('lets a live canvas upload a shared texture again at its next draw (edge case)', async () => {

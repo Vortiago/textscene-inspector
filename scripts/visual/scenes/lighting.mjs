@@ -64,6 +64,20 @@ export const LIGHTING_SCENES = [
   // The Environment's brightness, contrast and saturation over an unshaded box. The header states
   // why no other golden shows them.
   { name: 'environment-adjustments', file: 'unit-environment-adjustments.tscn' },
+  // The one variable: a GradientTexture1D correction, a curve per channel.
+  {
+    name: 'environment-color-correction-1d',
+    file: 'unit-environment-color-correction-1d.tscn',
+    camera: 'Root/Camera3D',
+  },
+  // The one variable: an imported Texture3D correction, read as a volume at the colour.
+  {
+    name: 'environment-color-correction-3d',
+    file: 'unit-environment-color-correction-3d.tscn',
+    camera: 'Root/Camera3D',
+  },
+  // The one variable: the project's screen_space_aa at FXAA, from a Fixture project's project.godot.
+  { name: 'fxaa', file: 'fxaa/unit-fxaa.tscn', camera: 'Root/Camera3D' },
   // An area light's scatter in volumetric fog, from Godot 4.7.2. The header states why no other
   // golden shows it.
   { name: 'area-light-fog', file: 'unit-area-light-fog.tscn' },
@@ -80,6 +94,8 @@ export const LIGHTING_SCENES = [
   { name: 'volumetric-fog-color-background', file: 'unit-volumetric-fog-color-background.tscn' },
   // Volumetric fog lit by the sky's radiance layers. The header states why no other golden shows it.
   { name: 'volumetric-fog-sky-ambient', file: 'unit-volumetric-fog-sky-ambient.tscn', camera: 'Root/Camera' },
+  // A sky shader fogged by the volumetric fog. The header states why no other golden shows it.
+  { name: 'volumetric-fog-sky-shader', file: 'unit-volumetric-fog-sky-shader.tscn', camera: 'Root/Camera' },
   // A box FogVolume in the volumetric fog. The header states why no other golden shows it.
   { name: 'fog-volume', file: 'unit-fog-volume.tscn' },
   // A FogVolume whose density texture is an imported 3D texture. The header states why no other
@@ -98,6 +114,17 @@ export const LIGHTING_SCENES = [
   // A FogVolume whose ShaderMaterial holds a null shader. The header states why no other golden
   // shows it.
   { name: 'fog-volume-shader-null', file: 'unit-fog-volume-shader-null.tscn' },
+  // FogVolumes whose fog shaders write each fog row (FOG_SCENES). Each header states why no other golden shows it.
+  { name: 'fog-shader-density-albedo', file: 'unit-fog-shader-density-albedo.tscn' },
+  { name: 'fog-shader-emission', file: 'unit-fog-shader-emission.tscn' },
+  { name: 'fog-shader-uvw-size', file: 'unit-fog-shader-uvw-size.tscn' },
+  { name: 'fog-shader-sdf', file: 'unit-fog-shader-sdf.tscn' },
+  { name: 'fog-shader-positions', file: 'unit-fog-shader-positions.tscn' },
+  { name: 'fog-shader-time-constants', file: 'unit-fog-shader-time-constants.tscn', select: 'Root/Clock' },
+  // The one variable: the weight of each jitter in a still view's history, at amount 0.5.
+  { name: 'volumetric-fog-reprojection-amount', file: 'unit-volumetric-fog-reprojection-amount.tscn' },
+  // The one variable: where the half-float history of a still view stops, at amount 0.99.
+  { name: 'volumetric-fog-reprojection-stall', file: 'unit-volumetric-fog-reprojection-stall.tscn' },
   // Godot's editor preview sun and environment on a scene that declares neither
   // (ADR-0025). Godot's render of it is at
   // scripts/godot-ref/reference/preview-lighting.png. Shadow-bearing.
@@ -161,6 +188,14 @@ export const LIGHTING_SCENES = [
   { name: 'environment-ssr', file: 'unit-environment-ssr.tscn' },
   // Screen-space ambient occlusion: an ambient-lit corner whose every shade is the occlusion.
   { name: 'environment-ssao', file: 'unit-environment-ssao.tscn' },
+  // The one variable: the project's SSAO at High, whose gather reads the linear depth's mips.
+  { name: 'environment-ssao-high', file: 'ssao-high/unit-environment-ssao-high.tscn' },
+  // The one variable: the project's SSAO at Ultra, whose gather adds samples the importance map asks for.
+  { name: 'environment-ssao-ultra', file: 'ssao-ultra/unit-environment-ssao-ultra.tscn' },
+  // The one variable: the project's SSAO at full size, whose downsample gathers the depth texture.
+  { name: 'environment-ssao-full-size', file: 'ssao-full-size/unit-environment-ssao-full-size.tscn' },
+  // The one variable: ssil_enabled, which bounces the red wall and the green cube onto the white floor.
+  { name: 'environment-ssil', file: 'unit-environment-ssil.tscn' },
   // CameraAttributesPractical at exposure_multiplier 2: Godot scales a light's energy, an emission and
   // a colour background by it, and a flat ambient not at all.
   { name: 'camera-attributes-exposure', file: 'unit-camera-attributes-exposure.tscn', camera: 'Root/Camera3D' },
@@ -179,7 +214,7 @@ export const LIGHTING_SCENES = [
     camera: 'Root/Camera3D',
   },
   // The same exposures over a procedural sky with a sun: a ONCE probe reflects the sky the view's
-  // exposure baked, and an ALWAYS probe bakes it at the world's exposure for the view too.
+  // exposure baked. The next scene's ALWAYS probe faces bake its Quality sky at the world's exposure.
   {
     name: 'reflection-probe-camera-exposure-sky',
     file: 'unit-reflection-probe-camera-exposure-sky.tscn',
@@ -218,6 +253,26 @@ export const LIGHTING_SCENES = [
   },
   // Auto exposure under glow: the bright pass judges the exposed values.
   { name: 'glow-auto-exposure', file: 'unit-glow-auto-exposure.tscn', camera: 'Root/Camera3D' },
+  // The one variable: CameraAttributesPractical's far blur, through the default hexagon bokeh at Low.
+  { name: 'camera-attributes-dof-far', file: 'unit-camera-attributes-dof-far.tscn', camera: 'Root/Camera3D' },
+  // The one variable: the near blur, which Godot carries as a negative blur size.
+  { name: 'camera-attributes-dof-near', file: 'unit-camera-attributes-dof-near.tscn', camera: 'Root/Camera3D' },
+  // The one variable: CameraAttributesPhysical's blur, both ranges derived from the lens.
+  {
+    name: 'camera-attributes-dof-physical',
+    file: 'unit-camera-attributes-dof-physical.tscn',
+    camera: 'Root/Camera3D',
+  },
+  // The one variable: an orthogonal camera, whose depth Godot reads as linear.
+  {
+    name: 'camera-attributes-dof-orthogonal',
+    file: 'unit-camera-attributes-dof-orthogonal.tscn',
+    camera: 'Root/Camera3D',
+  },
+  // The variables: the project's box bokeh and Medium quality, from a Fixture project's project.godot.
+  { name: 'dof-box', file: 'dof-box/unit-dof-box.tscn', camera: 'Root/Camera3D' },
+  // The variables: the project's circle bokeh and High quality, from a Fixture project's project.godot.
+  { name: 'dof-circle', file: 'dof-circle/unit-dof-circle.tscn', camera: 'Root/Camera3D' },
   // A LightmapGI bake lights a box and the ground: a Static sun's light, its shadow and a red
   // bounce, all read from the atlas through UV2. The headers state why no other golden shows it.
   { name: 'lightmap-gi-baked', file: 'unit-lightmap-gi-baked.tscn' },
@@ -252,4 +307,42 @@ export const LIGHTING_SCENES = [
   // collapse it: AgX and flat ambient still apply, the background falls back to
   // mid-blue, and the metallic sphere, with no sky to reflect, reads near-black.
   { name: 'shader-sky-env', file: 'unit-shader-sky-env.tscn' },
+  { name: 'shader-sky-parameters', file: 'unit-shader-sky-parameters.tscn' },
+  { name: 'shader-sky-fog', file: 'unit-shader-sky-fog.tscn' },
+  { name: 'shader-sky-cubemap', file: 'unit-shader-sky-cubemap.tscn' },
+  { name: 'shader-sky-volume-mipmaps', file: 'unit-shader-sky-volume-mipmaps.tscn' },
+  // The demo sky_volumetric_clouds in daylight, with its weather reads in uniform control flow.
+  // Half the default canvas: its 192-step march draws a full frame in 3 s locally, too slow for CI shots.
+  {
+    name: 'shader-sky-volumetric-clouds',
+    file: 'sky-volumetric-clouds/unit-shader-sky-volumetric-clouds.tscn',
+    camera: 'Root/Camera3D',
+    canvas: { width: 478, height: 378 },
+  },
+  { name: 'shader-sky-light', file: 'unit-shader-sky-light.tscn' },
+  { name: 'shader-sky-half-res', file: 'unit-shader-sky-half-res.tscn' },
+  // A sky shader in Real-Time mode: the rough ball reads a sharp sun disc through the fast filter.
+  { name: 'shader-sky-realtime', file: 'unit-shader-sky-realtime.tscn', camera: 'Root/Camera3D' },
+  // The same sky with fast_filter_high_quality on, from a Fixture project's project.godot.
+  {
+    name: 'shader-sky-realtime-high-quality',
+    file: 'sky-fast-filter-high-quality/unit-shader-sky-realtime-high-quality.tscn',
+    camera: 'Root/Camera3D',
+  },
+  // The balls reflect the sky baked again at 0.75 s, within 1/255 of Godot 4.6.3 at frame 75.
+  {
+    name: 'shader-sky-time',
+    file: 'unit-shader-sky-time.tscn',
+    camera: 'Root/Camera3D',
+    select: 'Root/Clock',
+    animationTime: 0.75,
+  },
+  // The balls reflect the sun the clip turned at 0.3 s, baked again in place at the 1.0 s seek.
+  {
+    name: 'sky-light-step',
+    file: 'unit-sky-light-step.tscn',
+    camera: 'Root/Camera3D',
+    select: 'Root/Clock',
+    animationTime: 1.0,
+  },
 ];

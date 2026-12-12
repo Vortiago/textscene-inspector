@@ -1,0 +1,149 @@
+import { MATERIAL_STORAGE_DATATYPE_OF_VALUE } from '../../godot/rendering/materialStorage.js';
+import { SHADER_LANGUAGE_BVEC_FLAGS } from '../../godot/rendering/shaderLanguage.js';
+import { defaultValue } from '../../godot/variant/value/defaultValue.js';
+import { structOf } from '../../godot/variant/value/mathLayout.js';
+import { variant, type Variant, type VariantTypeName } from '../../godot/variant/value/variant.js';
+import type { Scalar, UniformNode, ValueType } from '../language/shaderTree.js';
+import { shapeOf } from '../language/types.js';
+import { TEXEL_WORDS } from '../template/rowStore.js';
+import { defaultGlobalShaderUniforms, type GlobalShaderUniforms } from './globalShaderUniforms.js';
+import { MAX_INSTANCE_UNIFORM_INDICES } from '../../godot/rendering/globalShaderBuffer.js';
+import { valueLanes } from './uniformLanes.js';
+import { laneBits } from './uniformNodes.js';
+import type { InstanceSlots } from './instanceSlots.js';
+
+/** One `instance` uniform of an instance's materials: `InstanceUniforms::Item` (`instance_uniforms.h`). */
+interface Item {
+  /** The uniform's `instance_index`, or -1 until a material declares it. */
+  index: number;
+  /** The `bvec` lanes past the first, which `PROPERTY_HINT_FLAGS` gives an `int`. */
+  flags: number;
+  value: Variant;
+}
+
+/** Godot's `InstanceUniforms` (`instance_uniforms.cpp`): one node's values of its `instance` uniforms. */
+export class InstanceUniforms implements InstanceSlots {
+  private readonly items = new Map<string, Item>();
+  private ownLocation = -1;
+
+  constructor(private readonly storage: GlobalShaderUniforms = defaultGlobalShaderUniforms()) {}
+
+  /** The first slot of the instance, which a draw writes as `instance_uniforms_ofs`, or -1 with none. */
+  get location(): number {
+    this.storage.updateDirty();
+    return this.ownLocation;
+  }
+
+  materialsStart(): void {
+    for (const item of this.items.values()) item.index = -1;
+  }
+
+  /** The `instance` uniforms of one material: the first material to declare a name wins. */
+  materialsAppend(uniforms: Iterable<UniformNode>): void {
+    for (const uniform of uniforms) {
+      if (uniform.scope !== 'instance') continue;
+      const item = this.items.get(uniform.name);
+      if (!item) this.items.set(uniform.name, declaredItem(uniform, undefined));
+      else if (item.index === -1) this.items.set(uniform.name, declaredItem(uniform, item.value));
+    }
+  }
+
+  /** Allocates the instance's slots and writes each value. */
+  materialsFinish(): void {
+    if (![...this.items.values()].some(isDeclared)) {
+      this.free();
+      return;
+    }
+    if (this.ownLocation < 0) this.ownLocation = this.storage.allocate(MAX_INSTANCE_UNIFORM_INDICES);
+    for (const item of this.items.values()) if (isDeclared(item)) this.write(item);
+  }
+
+  /** The node's value of `name`. A name no material declares keeps it for a later material. */
+  set(name: string, value: Variant): void {
+    if (value.type === 'OBJECT') return;
+    const item = this.items.get(name);
+    if (!item) {
+      this.items.set(name, { index: -1, flags: 0, value });
+      return;
+    }
+    item.value = value;
+    if (isDeclared(item)) this.write(item);
+  }
+
+  /** Forgets every value and default, and keeps the slots. */
+  clear(): void {
+    this.items.clear();
+  }
+
+  free(): void {
+    if (this.ownLocation >= 0) this.storage.free(this.ownLocation);
+    this.ownLocation = -1;
+    for (const item of this.items.values()) item.index = -1;
+  }
+
+  /** `Object3D.copy` copies `userData` through JSON, so a clone holds no slots. */
+  toJSON(): undefined {
+    return undefined;
+  }
+
+  /** `global_shader_parameters_instance_update` (`material_storage.cpp:1862-1919`). */
+  private write({ index, value, flags }: Item): void {
+    if (this.ownLocation < 0) return;
+    const type = datatypeOf(value, flags);
+    if (!type) return;
+    const slot = this.ownLocation + index;
+    // Instances always use linear colour in this renderer (`material_storage.cpp:1918`).
+    const lanes = valueLanes(type, 0, value, true);
+    const { scalar } = shapeOf(type)!;
+    const words = this.storage.words;
+    lanes.forEach((lane, at) => (words[slot * TEXEL_WORDS + at] = laneBits(scalar, lane)));
+    this.storage.markDirty(slot, 1);
+  }
+}
+
+const isDeclared = (item: Item) => item.index >= 0;
+
+/** `_init_param` (`instance_uniforms.cpp:160-185`): a value set before keeps, else the default. */
+function declaredItem(uniform: UniformNode, value: Variant | undefined): Item {
+  const type = propertyType(uniform);
+  const fallback = uniform.defaultValue ? constantVariant(uniform, uniform.defaultValue) : defaultValue(type);
+  return {
+    index: uniform.instanceIndex!,
+    flags: SHADER_LANGUAGE_BVEC_FLAGS[uniform.type] ?? 0,
+    value: value && value.type !== 'NIL' ? value : fallback,
+  };
+}
+
+const isHintColor = ({ hint }: UniformNode) =>
+  hint === 'source_color' || hint === 'color_conversion_disabled';
+
+/** `uniform_to_property_info`'s type for a scalar or vector (`shader_language.cpp:4865`). */
+function propertyType(uniform: UniformNode): VariantTypeName {
+  const { scalar, lanes } = shapeOf(uniform.type)!;
+  if (lanes === 1) return scalar === 'bool' ? 'BOOL' : scalar === 'float' ? 'FLOAT' : 'INT';
+  if (scalar === 'bool') return 'INT';
+  if (scalar !== 'float') return `VECTOR${lanes}I` as VariantTypeName;
+  if (lanes > 2 && isHintColor(uniform)) return 'COLOR';
+  return `VECTOR${lanes}` as VariantTypeName;
+}
+
+/** `constant_value_to_variant` (`shader_language.cpp:4255`) of a scalar or vector. */
+function constantVariant(uniform: UniformNode, lanes: readonly Scalar[]): Variant {
+  const numbers = lanes.map(Number);
+  const type = propertyType(uniform);
+  if (type === 'BOOL') return variant('BOOL', numbers[0] !== 0);
+  if (type === 'FLOAT') return variant('FLOAT', numbers[0]!);
+  if (type === 'INT' && shapeOf(uniform.type)!.scalar === 'bool')
+    return variant('INT', BigInt(numbers.reduce((mask, lane, at) => mask | ((lane & 1) << at), 0)));
+  if (type === 'INT') return variant('INT', BigInt(numbers[0]!));
+  if (type === 'COLOR') return structOf('COLOR', numbers.length === 3 ? [...numbers, 1] : numbers);
+  return structOf(type as Parameters<typeof structOf>[0], numbers);
+}
+
+const DATATYPE_OF_VALUE: Partial<Record<VariantTypeName, ValueType>> = MATERIAL_STORAGE_DATATYPE_OF_VALUE;
+
+/** An `int` with flags is a `bvec`. Godot writes no value of a type outside the table. */
+function datatypeOf(value: Variant, flags: number): ValueType | undefined {
+  if (value.type === 'INT' && flags > 0) return `bvec${flags + 1}`;
+  return DATATYPE_OF_VALUE[value.type];
+}

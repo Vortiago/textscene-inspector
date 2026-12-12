@@ -36,6 +36,7 @@ export function createImmediateWorkCount(): WorkCount {
   });
 }
 
+/** @notPerFrame a work count is made once for each view */
 function countNotifying(notify: () => void, subscribe: WorkCount['subscribe']): WorkCount {
   let count = 0;
   const change = (by: number) => {

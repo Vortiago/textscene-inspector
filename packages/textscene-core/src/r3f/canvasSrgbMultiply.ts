@@ -7,7 +7,7 @@
  * (`canvas.glsl:176-178`), under `CANVAS_LINEAR_ATTRIBUTES`, so the GPU interpolates linear values.
  */
 
-import { installChunkEdits, type ChunkEdit } from './shaderPatch/chunkPatch.js';
+import { installChunkEdits, type ChunkEdit } from './programEdit/chunkPatch.js';
 import { SRGB_DECODE } from './materials/godotVertexColor';
 
 /**

@@ -8,6 +8,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
+import { CHECK_BUTTON_ICON_THEME_NAME } from '../../../../godot/scene/checkButton.js';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import type { MinimumSizeFn, TextureSlotsFn } from '../../../../r3f/controls/native/solverRegistry';
 import { themedSlotRequests } from '../../../../r3f/controls/native/solverRegistry';
@@ -49,18 +50,6 @@ export function resolveCheckButtonIconKey(props: CheckButtonIconState, rtl: bool
   if (checked) return disabled ? 'checkedDisabled' : 'checked';
   return disabled ? 'uncheckedDisabled' : 'unchecked';
 }
-
-/** Each `CheckButtonIconKey` to the Theme item name Godot registers it under (`check_button.cpp:156-163`). */
-export const CHECK_BUTTON_ICON_THEME_NAME: Record<CheckButtonIconKey, string> = {
-  checked: 'checked',
-  unchecked: 'unchecked',
-  checkedDisabled: 'checked_disabled',
-  uncheckedDisabled: 'unchecked_disabled',
-  checkedMirrored: 'checked_mirrored',
-  uncheckedMirrored: 'unchecked_mirrored',
-  checkedDisabledMirrored: 'checked_disabled_mirrored',
-  uncheckedDisabledMirrored: 'unchecked_disabled_mirrored',
-};
 
 const CHECK_BUTTON_ICON_THEME_NAMES = Object.values(CHECK_BUTTON_ICON_THEME_NAME);
 

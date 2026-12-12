@@ -7,6 +7,7 @@ import {
   projectWindowSize,
   type ProjectSettings,
 } from '../../parser/projectSettingsParser.js';
+import { SCENE_TREE_ROOT_MIN_SIZE } from '../../godot/scene/sceneTree.js';
 
 /** The root window as the project opens it, and how it stretches the root viewport into itself. */
 export interface RootWindow {
@@ -19,12 +20,12 @@ export interface RootWindow {
   drawRect: Rect2;
 }
 
-/** The root's minimum size, against tiny-window bugs (`scene_tree.cpp:2043`). */
-const ROOT_MIN_EXTENT = 64;
-
 export function rootWindow(settings: ProjectSettings | null): RootWindow {
   const { width, height } = projectWindowSize(settings);
-  const size = { x: Math.max(ROOT_MIN_EXTENT, width), y: Math.max(ROOT_MIN_EXTENT, height) };
+  const size = {
+    x: Math.max(SCENE_TREE_ROOT_MIN_SIZE, width),
+    y: Math.max(SCENE_TREE_ROOT_MIN_SIZE, height),
+  };
   const { renderSize, sizeOverride, drawRect } = windowContentScale(size, projectContentScale(settings));
   return { size, targetSize: renderSize, size2dOverride: sizeOverride, drawRect };
 }

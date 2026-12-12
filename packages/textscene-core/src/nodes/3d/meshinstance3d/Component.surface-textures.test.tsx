@@ -10,6 +10,8 @@ import * as THREE from 'three';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { inlineTwoSurfaceMesh } from './testing/twoSurfaceMesh';
 import { meshInstanceNode, renderMeshInstance, surfaceMaterials } from './testing/renderMeshInstance';
+import { samplerTextures, shaderTextOf } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { wallQuadSurfaces } from '../../../resources/testing/arrayMeshSurfaces';
 import type { TscnExternalResource, TscnInternalResource } from '../../../parser/types';
 
@@ -40,12 +42,14 @@ async function render(opts: {
       data,
     })),
   ];
-  return renderMeshInstance({
+  const renderer = await renderMeshInstance({
     loader: fake.loader,
     node: meshInstanceNode({ mesh: 'SubResource("Mesh_1")', surfaceOverrides: opts.overrides }),
     internalResources,
     externalResources: EXTERNALS,
   });
+  await settleLoads();
+  return renderer;
 }
 
 describe('scene material texture slots past surface 0', () => {
@@ -62,9 +66,10 @@ describe('scene material texture slots past surface 0', () => {
       },
     });
     const materials = surfaceMaterials(renderer);
-    expect(materials[0]!.map).toBeInstanceOf(THREE.Texture);
-    expect(materials[0]!.normalMap).toBeNull();
-    expect(materials[1]!.normalMap).toBeNull();
+    expect(samplerTextures(materials[0]!, 'texture_albedo')).toHaveLength(1);
+    expect(materials.map((material) => shaderTextOf(material))).not.toContainEqual(
+      expect.stringContaining('texture_normal')
+    );
   });
 
   it('keeps a gated slot whose feature flag is on', async () => {
@@ -75,7 +80,7 @@ describe('scene material texture slots past surface 0', () => {
       },
     });
     const materials = surfaceMaterials(renderer);
-    expect(materials[1]!.normalMap).toBeInstanceOf(THREE.Texture);
+    expect(samplerTextures(materials[1]!, 'texture_normal')).toHaveLength(1);
   });
 
   it('binds albedo_texture on surface 1 as it does on surface 0', async () => {
@@ -87,8 +92,7 @@ describe('scene material texture slots past surface 0', () => {
       materials: { Mat: { albedo_texture: 'ExtResource("1_tex")' } },
     });
     const materials = surfaceMaterials(renderer);
-    expect(materials[0]!.map).toBeInstanceOf(THREE.Texture);
-    expect(materials[1]!.map).toBeInstanceOf(THREE.Texture);
+    expect(materials.map((material) => samplerTextures(material, 'texture_albedo').length)).toEqual([1, 1]);
   });
 });
 
@@ -119,7 +123,8 @@ describe("inline ArrayMesh surfaces resolve their scene material's textures", ()
       internalResources,
       externalResources: EXTERNALS,
     });
+    await settleLoads();
     const [material] = surfaceMaterials(renderer);
-    expect(material!.map).toBeInstanceOf(THREE.Texture);
+    expect(samplerTextures(material!, 'texture_albedo')).toHaveLength(1);
   });
 });

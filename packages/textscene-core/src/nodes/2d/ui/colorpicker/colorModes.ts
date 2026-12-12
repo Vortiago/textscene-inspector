@@ -9,7 +9,7 @@
  */
 import { linearColorToSRGBF32, sRGBColorToLinearF32 } from '../../../../utils/colorSpace';
 import { isColorOverbright } from '../shared/colorOverbright';
-import { formatGodotNumber } from '../spinbox/nativeSolver';
+import { stringNum } from '../../../../godot/string/stringNumber';
 import { colorHue, colorSaturation, hsvToRgb } from '../../../../godot/math/color';
 import { okhslToSrgb, srgbToOkhsl } from './okhsl';
 import { COLOR_HUE_STOPS } from './svGradient';
@@ -68,12 +68,6 @@ export function colorNormalized(color: Rgba): Rgba {
 function colorIntensity(color: Rgba): number {
   return Math.log2(intensityMultiplier(sRGBColorToLinearF32(color)));
 }
-
-/** `ColorMode::get_name()` per mode (`color_mode.h:72,94,118,148`). The first `MODE_BUTTON_COUNT` label `mode_btns`. */
-export const COLOR_MODE_NAMES = ['RGB', 'HSV', 'Linear', 'OKHSL'] as const;
-
-/** `MODE_BUTTON_COUNT` (`color_picker.h:184`). OKHSL has no mode button: only the dropdown reaches it. */
-export const MODE_BUTTON_COUNT = 3;
 
 /** `ColorMode::get_slider_step` (`color_mode.h:74,96,120,150`): 0.001 for Linear, 1 for every other mode. */
 export function colorModeStep(mode: number): number {
@@ -259,12 +253,8 @@ interface HexFieldText {
 export function hexFieldText(color: Rgba, editAlpha: boolean): HexFieldText {
   if (!isColorValidHex(color)) {
     const showAlpha = editAlpha && color.a < 1;
-    const parts = [
-      formatGodotNumber(color.r, 3),
-      formatGodotNumber(color.g, 3),
-      formatGodotNumber(color.b, 3),
-    ];
-    if (showAlpha) parts.push(formatGodotNumber(color.a, 3));
+    const parts = [stringNum(color.r, 3), stringNum(color.g, 3), stringNum(color.b, 3)];
+    if (showAlpha) parts.push(stringNum(color.a, 3));
     return { label: 'Expr', typeText: '', text: `Color(${parts.join(', ')})` };
   }
   const withAlpha = editAlpha && color.a < 1;

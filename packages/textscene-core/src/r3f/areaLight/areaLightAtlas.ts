@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { userDataDeclaration } from '../userDataDeclaration.js';
+import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
 import { createTextureAtlas } from '../textureAtlas/textureAtlas.js';
 import {
   areaAtlasLevels,
@@ -7,8 +7,6 @@ import {
   buildAreaLightAtlas,
   type AreaTexturePlacement,
 } from './atlasLayout.js';
-import { installLitUniform, installedUniformValue } from '../shaderPatch/litUniform.js';
-import { AREA_LIGHT_ATLAS_UNIFORM } from './areaTextureFetch.js';
 
 const atlas = createTextureAtlas(
   {
@@ -18,7 +16,7 @@ const atlas = createTextureAtlas(
     place: areaPlacement,
     levels: areaAtlasLevels,
   },
-  { atlasTexture: installedUniformValue(AREA_LIGHT_ATLAS_UNIFORM) as THREE.DataTexture | undefined }
+  {}
 );
 
 export const {
@@ -27,10 +25,6 @@ export const {
   release: releaseAreaTexture,
   update: updateAreaLightAtlas,
 } = atlas;
-
-export function installAreaLightAtlas(): void {
-  installLitUniform(AREA_LIGHT_ATLAS_UNIFORM, areaLightAtlasTexture());
-}
 
 const textureDeclaration = userDataDeclaration<THREE.Texture>(
   'godotAreaTexture',
@@ -51,6 +45,7 @@ const NO_AREA_TEXTURE: AreaTexturePlacement = {
 /**
  * Where `light`'s texture lies in the atlas, or `NO_AREA_TEXTURE` for a light without one or a
  * texture the atlas does not hold.
+ * @perFrame
  */
 export function areaTexturePlacement(light: THREE.Object3D): AreaTexturePlacement {
   const texture = textureDeclaration.read(light);

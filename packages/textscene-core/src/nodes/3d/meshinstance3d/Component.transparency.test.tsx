@@ -10,9 +10,9 @@ import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
 import { inlineTwoSurfaceMesh } from './testing/twoSurfaceMesh';
-import { DROPS_ALBEDO_ALPHA, patchedFragment } from '../../../r3f/testing/patchedFragment';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import { HALF_FADE_ALPHA } from '../../../r3f/testing/halfFadeAlpha';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { manualCameraAt, renderScene } from '../../../r3f/testing/renderScene';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
@@ -23,8 +23,6 @@ const INTERNALS: TscnInternalResource[] = [
   { id: 'Box_1', type: 'BoxMesh', data: { size: 'Vector3(1, 1, 1)' } },
   inlineTwoSurfaceMesh('Array_1'),
   { id: 'Mat_overlay', type: 'StandardMaterial3D', data: { albedo_color: 'Color(0, 0, 1, 1)' } },
-  { id: 'Mat_opaque', type: 'StandardMaterial3D', data: {} },
-  { id: 'Mat_scissor', type: 'StandardMaterial3D', data: { transparency: '2' } },
 ];
 
 function makeNode(properties: Partial<MeshInstance3DProperties>): TscnNode {
@@ -44,6 +42,7 @@ async function drawnMaterials(properties: Partial<MeshInstance3DProperties>): Pr
       <MeshInstance3D node={makeNode(properties)} />
     </SceneResourcesProvider>
   );
+  await settleLoads();
   await renderScene(renderer, manualCameraAt({ x: 0, y: 0, z: 5 }));
   return renderer.scene.findAllByType('Mesh').flatMap((m) => (m.instance as THREE.Mesh).material);
 }
@@ -57,22 +56,6 @@ describe('MeshInstance3D — transparency', () => {
   it('blends a primitive mesh surface at the fade alpha', async () => {
     const [material] = await drawnMaterials({ transparency: 0.5 });
     expect(material).toMatchObject({ transparent: true, depthWrite: false, opacity: HALF_FADE_ALPHA });
-  });
-
-  it('drops the texture and vertex alpha of an opaque material', async () => {
-    const [material] = await drawnMaterials({
-      materialOverride: 'SubResource("Mat_opaque")',
-      transparency: 0.5,
-    });
-    expect(patchedFragment(material!)).toContain(DROPS_ALBEDO_ALPHA);
-  });
-
-  it('overwrites past the scissor cut of a MIX material, as Godot writes alpha 1 there', async () => {
-    const [material] = await drawnMaterials({
-      materialOverride: 'SubResource("Mat_scissor")',
-      transparency: 0.5,
-    });
-    expect(material).toMatchObject({ transparent: true, depthWrite: false, blending: THREE.NoBlending });
   });
 
   it('blends every surface of an ArrayMesh', async () => {

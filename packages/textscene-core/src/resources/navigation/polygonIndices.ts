@@ -6,17 +6,12 @@
  */
 
 import { warn } from '@textscene/utils/logger';
-
-/**
- * Godot skips a polygon with fewer indices
- * (`modules/navigation_3d/3d/nav_region_builder_3d.cpp:93-96`).
- */
-const MIN_POLYGON_INDICES = 3;
+import { NAVIGATION_REGION_MIN_POLYGON_INDICES } from '../../godot/scene/navRegionBuilder3d.js';
 
 export function drawableNavigationPolygons(polygons: readonly number[][], vertexCount: number): number[][] {
   const drawable: number[][] = [];
   for (const polygon of polygons) {
-    if (polygon.length < MIN_POLYGON_INDICES) continue;
+    if (polygon.length < NAVIGATION_REGION_MIN_POLYGON_INDICES) continue;
     // An index `< 0` or `>= vertex_count` rejects the whole polygon as "Corrupted
     // navigation mesh set on region" (`nav_region_builder_3d.cpp:119-141`).
     const inRange = polygon.every((index) => Number.isInteger(index) && index >= 0 && index < vertexCount);

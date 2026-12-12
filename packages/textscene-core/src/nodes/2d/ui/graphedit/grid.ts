@@ -15,10 +15,6 @@ import type { Vector2 } from '../../../../godot/math/vector';
 const GRID_MINOR_STEPS_PER_MAJOR_LINE = 10;
 const GRID_MINOR_STEPS_PER_MAJOR_DOT = 5;
 
-/** `GraphEdit::GridPattern` (`graph_edit.h:146-149`). */
-export const GRID_PATTERN_LINES = 0;
-export const GRID_PATTERN_DOTS = 1;
-
 interface GridExtent {
   fromX: number;
   fromY: number;
@@ -58,7 +54,7 @@ export interface GridLine {
   major: boolean;
 }
 
-/** `GRID_PATTERN_LINES` branch (`:1903-1929`). */
+/** `GraphEditGridPattern.LINES` branch (`:1903-1929`). */
 export function computeGridLines(
   rectSize: Vector2,
   scrollOffset: Vector2,
@@ -90,7 +86,7 @@ interface GridDots {
   major: GridDot[];
 }
 
-/** `GRID_PATTERN_DOTS` branch's cell positions (`:1930-1962`), colour/alpha left to the caller. */
+/** `GraphEditGridPattern.DOTS` branch's cell positions (`:1930-1962`), colour/alpha left to the caller. */
 export function computeGridDots(
   rectSize: Vector2,
   scrollOffset: Vector2,

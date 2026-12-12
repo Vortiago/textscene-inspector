@@ -8,8 +8,12 @@
 import { useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type * as THREE from 'three';
+import { withEntry } from '../../../utils/withEntry';
 import { LIGHTMAP_SH_LAYERS_PER_SLICE, ShadowmaskMode } from '../../../godot/scene/lightmapGi';
-import { projectUsesLightmapBicubicFilter } from '../../../parser/projectSettingsParser';
+import {
+  projectProbeCaptureUpdateSpeed,
+  projectUsesLightmapBicubicFilter,
+} from '../../../parser/projectSettingsParser';
 import { atlasWithShadowmask, combinedAtlas } from '../../../resources/lightmapgidata/build';
 import { decodeLightmapGIData } from '../../../resources/lightmapgidata/decode';
 import type { LightmapGIData } from '../../../resources/lightmapgidata/types';
@@ -67,7 +71,9 @@ function BakedLightmap({
   const path = useNodePath();
   const uniquePaths = useUniqueNamePaths(path);
   const order = useTreeOrder();
-  const usesBicubicFilter = projectUsesLightmapBicubicFilter(useProjectSettings().settings);
+  const { settings } = useProjectSettings();
+  const usesBicubicFilter = projectUsesLightmapBicubicFilter(settings);
+  const probeCaptureUpdateSpeed = projectProbeCaptureUpdateSpeed(settings);
   const lightmapLoads = useLoadedTextures();
   const shadowmaskLoads = useLoadedTextures();
   const lightmapAtlas = useAtlas(data.lightmapTextures, lightmapLoads.loaded);
@@ -99,10 +105,14 @@ function BakedLightmap({
     instance.order = order;
     instance.users = path === null ? new Map() : assignedUsers(path, data.users, uniquePaths);
     instance.atlas = atlas;
+    instance.shadowmask = maskedAtlas ? shadowmaskAtlas : null;
     instance.shadowmaskMode = maskedAtlas ? shadowmaskMode : ShadowmaskMode.NONE;
     instance.usesSphericalHarmonics = data.usesSphericalHarmonics;
     instance.usesBicubicFilter = usesBicubicFilter;
     instance.bounds = data.bounds;
+    instance.captureProbes = data.captureProbes;
+    instance.interior = data.interior;
+    lightmapsOf(scene).captures.updateSpeed = probeCaptureUpdateSpeed;
     lightmapsOf(scene).changed();
     invalidate();
   }, [
@@ -115,8 +125,10 @@ function BakedLightmap({
     data,
     atlas,
     maskedAtlas,
+    shadowmaskAtlas,
     shadowmaskMode,
     usesBicubicFilter,
+    probeCaptureUpdateSpeed,
   ]);
 
   return (
@@ -158,21 +170,9 @@ function AtlasTextureLoad({
 function useLoadedTextures() {
   const [loaded, setLoaded] = useState<ReadonlyMap<string, THREE.DataArrayTexture>>(new Map());
   const report = useCallback((path: string, texture: THREE.DataArrayTexture | undefined) => {
-    setLoaded((current) => withTexture(current, path, texture));
+    setLoaded((current) => withEntry(current, path, texture));
   }, []);
   return { loaded, report };
-}
-
-function withTexture(
-  loaded: ReadonlyMap<string, THREE.DataArrayTexture>,
-  path: string,
-  texture: THREE.DataArrayTexture | undefined
-): ReadonlyMap<string, THREE.DataArrayTexture> {
-  if (loaded.get(path) === texture) return loaded;
-  const next = new Map(loaded);
-  if (texture) next.set(path, texture);
-  else next.delete(path);
-  return next;
 }
 
 /** The atlas of the textures at `paths`, null until every one has loaded. */

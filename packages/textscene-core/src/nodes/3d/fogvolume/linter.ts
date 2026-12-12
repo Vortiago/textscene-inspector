@@ -8,6 +8,7 @@ import type { LintRule, Diagnostic, RuleContext } from '../../../linter/types.js
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { ruleInt } from '../../../godot/variant/intSlots.js';
 import { armDiagnostic, armEmits, groundedArm, type RuleArms } from '../../../linter/ruleArms.js';
+import { FogVolumeShape } from '../../../godot/rendering/environment/fogVolume.js';
 
 const arms = {
   sizeIgnoredForWorldShape: groundedArm('fogvolume-size-ignored-for-world-shape', {
@@ -16,9 +17,6 @@ const arms = {
     unused: 'the world shape never enters the branch that reads the extents',
   }),
 } as const satisfies RuleArms<string>;
-
-/** `RS::FogVolumeShape::FOG_VOLUME_SHAPE_WORLD`, fog_volume.cpp:47's 5th enum value. */
-const FOG_VOLUME_SHAPE_WORLD = 4;
 
 // `_validate_property` (fog_volume.cpp:51-54) hides `size` for the World shape, but a hand-authored
 // `.tscn` can carry both keys, and the strict scanner reads properties by name. The fog pass reads
@@ -31,7 +29,7 @@ function checkFogVolumeSize(context: RuleContext): Diagnostic[] {
   const shapeRaw = props.shape;
   const sizeRaw = props.size;
   if (shapeRaw === undefined || sizeRaw === undefined) return [];
-  if (ruleInt(shapeRaw) !== FOG_VOLUME_SHAPE_WORLD) return [];
+  if (ruleInt(shapeRaw) !== FogVolumeShape.WORLD) return [];
 
   return [
     armDiagnostic(

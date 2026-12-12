@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { ProgramInjection } from '../materialProgramInputs';
-import { rewrittenShader, rewrittenThroughChunks } from '../shaderPatch/chunkPatch';
-import { hasChangingBacking } from '../../resources/textures/textureView';
+import { rewrittenShader, rewrittenThroughChunks } from '../programEdit/chunkPatch';
+import { hasChangingBacking } from '../../shaders/uniforms/changingBacking.js';
 import { samplesMipChain } from '../../resources/textures/godotTextureFilter';
+import { viewportMipmapBias } from '../../shaders/uniforms/viewportMipmapBias.js';
 
 const BIAS_UNIFORM = 'godotMipmapBias';
 const SAMPLE_HELPER = 'godotMipmapBiased';
@@ -40,20 +41,6 @@ const BIASED_SAMPLES = new RegExp(
   'g'
 );
 
-/** WebGL2 has no sampler bias (`material_storage.cpp:2454-2502`). Only `drawAtMipmapBias` writes it. */
-const biasUniform: THREE.IUniform<number> = { value: 0 };
-
-/** Runs `draw` with `bias` as the bias of every program it draws. Only `drawWorld` calls it. */
-export function drawAtMipmapBias(bias: number, draw: () => void): void {
-  const previous = biasUniform.value;
-  biasUniform.value = bias;
-  try {
-    draw();
-  } finally {
-    biasUniform.value = previous;
-  }
-}
-
 const SAMPLER_FUNCTION = /* glsl */ `
 uniform float ${BIAS_UNIFORM};
 vec4 ${SAMPLE_HELPER}( sampler2D sampler, vec2 uv ) {
@@ -76,7 +63,7 @@ function biasedSamples(source: string): string {
 const GODOT_MIPMAP_BIAS: ProgramInjection = {
   cacheKey: 'godot-mipmap-bias',
   onBeforeCompile(shader) {
-    shader.uniforms[BIAS_UNIFORM] = biasUniform;
+    shader.uniforms[BIAS_UNIFORM] = viewportMipmapBias;
     // `onBeforeCompile` sees a chunk's `#include`, not its samples.
     shader.fragmentShader = SAMPLER_FUNCTION + rewrittenThroughChunks(shader.fragmentShader, biasedSamples);
   },
@@ -101,6 +88,7 @@ type MaterialBiasState = { userData?: unknown } & Partial<
 /**
  * The injection a material's state asks for: the bias, when it records the viewport samplers and a
  * biased slot samples a mip chain. A material without a mip chain is not changed by a bias.
+ * @perFrame
  */
 export function mipmapBiasInjection(state: MaterialBiasState): ProgramInjection | undefined {
   const { userData } = state;

@@ -9,7 +9,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
-import { rstrip } from '../../../../godot/string/rstrip.js';
+import { stringNum } from '../../../../godot/string/stringNumber';
 import { formatControlNumber } from '../../../../godot/text/numberFormat';
 import { defaultConstant } from '../../../../godot/scene/defaultTheme/defaultTheme';
 import type { MinimumSizeFn, TextureSlotsFn } from '../../../../r3f/controls/native/solverRegistry';
@@ -32,9 +32,9 @@ import type { SpinBoxProperties } from './types';
 import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 import { themedIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
 import type { Rgba } from '../../../../godot/math/math';
-
-/** `Range`'s default `step` (`scene/gui/range.h:42`). SpinBox's constructor never calls `set_step` (`spin_box.cpp:723-740`), so this is what an unauthored `step` resolves to. */
-const SPIN_BOX_STEP_DEFAULT = 1;
+import { RANGE_DEFAULT_STEP } from '../../../../godot/scene/range';
+import { SPIN_BOX_FIELD_VARIATION } from '../../../../godot/scene/spinBox';
+import { stepDecimals } from '../../../../godot/math/doubleMath';
 
 /** Godot never scales `buttons_width` or `field_and_buttons_separation`. */
 const SPIN_BOX_BUTTONS_WIDTH = defaultConstant('SpinBox', 'buttons_width');
@@ -132,41 +132,10 @@ function spinBoxFieldRect(rectSize: Vector2, blockWidth: number, rtl: boolean): 
   return { x: rtl ? rectSize.x - w : 0, y: 0, w, h: rectSize.y };
 }
 
-/**
- * `Math::step_decimals` (`core/math/math_funcs.cpp:61-85`): how many decimal digits `step`'s
- * fractional part needs, capped at 9 (the table has 10 entries, index 0..9).
- */
-const STEP_DECIMALS_THRESHOLDS: readonly number[] = [
-  0.9999, 0.09999, 0.009999, 0.0009999, 0.00009999, 0.000009999, 0.0000009999, 0.00000009999, 0.000000009999,
-];
-
-function stepDecimals(step: number): number {
-  const abs = Math.abs(step);
-  const decs = abs - Math.trunc(abs);
-  for (let i = 0; i < STEP_DECIMALS_THRESHOLDS.length; i++) {
-    if (decs >= STEP_DECIMALS_THRESHOLDS[i]!) return i;
-  }
-  return 0;
-}
-
 /** `Math::range_step_decimals` (`core/math/math_funcs.cpp:89-94`): `step < 1e-13` (an unset or zero step) leaves `String::num`'s digits unlimited. */
 function rangeStepDecimals(step: number): number {
   if (step < 0.0000000000001) return 16;
   return stepDecimals(step);
-}
-
-/**
- * `String::num(value, decimals)` (`core/string/ustring.cpp:1405-1481`) for `decimals >= 0`, the
- * only case `range_step_decimals` feeds it. The `nan`/`inf` arms are not ported:
- * `Range::_calc_value` makes neither from finite inputs. Trims trailing
- * zeroes but keeps one digit after the point once any were printed (`ustring.cpp:1467-1481`).
- */
-export function formatGodotNumber(value: number, decimals: number): string {
-  const fixed = value.toFixed(Math.min(decimals, 32));
-  if (!fixed.includes('.')) return fixed;
-  let trimmed = rstrip(fixed, '0');
-  if (trimmed.endsWith('.')) trimmed += '0';
-  return trimmed;
 }
 
 /**
@@ -175,8 +144,8 @@ export function formatGodotNumber(value: number, decimals: number): string {
  * `accepted` stays `true` without a live edit, so the `update_on_text_changed` re-format never runs.
  */
 function spinBoxDisplayText(props: SpinBoxProperties, resolvedValue: number, locale: string): string {
-  const step = props.step ?? SPIN_BOX_STEP_DEFAULT;
-  let text = formatControlNumber(formatGodotNumber(resolvedValue, rangeStepDecimals(step)), {
+  const step = props.step ?? RANGE_DEFAULT_STEP;
+  let text = formatControlNumber(stringNum(resolvedValue, rangeStepDecimals(step)), {
     locale,
     localizeNumeralSystem: props.localizeNumeralSystem,
   });
@@ -222,9 +191,6 @@ export function spinBoxIconColor(
 ): Rgba {
   return requiredThemeItem(colors, SPIN_BOX_ICON_COLOR_KEYS[direction][state]);
 }
-
-/** `line_edit->set_theme_type_variation("SpinBoxInnerLineEdit")` (`spin_box.cpp:728`). */
-const SPIN_BOX_FIELD_VARIATION = 'SpinBoxInnerLineEdit';
 
 /** The field's name, so its path is `<spin box>/@LineEdit`. */
 const SPIN_BOX_FIELD_NAME = 'LineEdit';

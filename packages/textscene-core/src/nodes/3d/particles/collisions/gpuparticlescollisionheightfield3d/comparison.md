@@ -1,15 +1,15 @@
 ---
 type: GPUParticlesCollisionHeightField3D
 category: 3D
-status: unimplemented
-fixture: unit-gpu-particles-collision-height-field-3d.tscn
-# image: unit-gpu-particles-collision-height-field-3d
-renders_as: nothing yet, not implemented
+status: done
+fixture: unit-gpuparticles3d-heightfield.tscn
+image: unit-gpuparticles3d-heightfield
+renders_as: a collider for the particles
 ---
 
 # GPUParticlesCollisionHeightField3D
 
-A heightmap, regenerated in real time from the scene's geometry, that particles from nearby `GPUParticles3D` nodes collide with. The previewer draws its editor gizmo. It does not generate the heightmap, so the node draws no volume and its children still show.
+A heightmap, regenerated in real time from the scene's geometry, that particles from nearby `GPUParticles3D` nodes collide with. The previewer draws its editor gizmo. It acts on each GPUParticles3D whose `visibility_aabb` it overlaps, when their cull masks share a layer (`renderer_scene_cull.cpp:283-288`). It stops or bounces each colliding particle at the height field, drawn from the meshes under it. The node draws no volume of its own.
 
 ## Gizmo
 
@@ -35,7 +35,3 @@ Strict parsing format-checks these `GPUParticlesCollisionHeightField3D` properti
 <!-- lint:end -->
 
 The lenient parser reads `size` for the gizmo. A malformed `Vector3` keeps Godot's default. A `size` below `0.01` stays as Godot's setter keeps it, and only strict reports it. `resolution` does not change the gizmo, so the lenient parser ignores it.
-
-## Known limitations
-
-- **Needs runtime** Godot stops a live particle cloud at the heightmap, but here there is no cloud to stop.

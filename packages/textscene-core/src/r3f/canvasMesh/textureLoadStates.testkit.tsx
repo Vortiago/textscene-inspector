@@ -3,7 +3,6 @@
  * `TEXTURE_REFERENCE` names fails or stays arriving, and `READY_REFERENCE` names an inline texture
  * that is here. A test reads what the item draws and whether it asks the light pass for a read.
  */
-import * as THREE from 'three';
 import type { ReactElement } from 'react';
 import { vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -57,15 +56,4 @@ export async function renderWithTexture(drawer: ReactElement, file: FileLoadStat
   /** Renders `next` in place of the drawer, on the same canvas. */
   const update = (next: ReactElement) => renderer.update(onCanvas(next));
   return { renderer, registerItem, update };
-}
-
-type Rendered = Awaited<ReturnType<typeof renderWithTexture>>['renderer'];
-
-/** The meshes drawn with the missing-resource placeholder's magenta. */
-export function placeholderMeshes(renderer: Rendered) {
-  const magenta = new THREE.Color('magenta').getHex();
-  return renderer.scene.findAllByType('Mesh').filter((mesh) => {
-    const material = (mesh.instance as THREE.Mesh).material as THREE.MeshBasicMaterial;
-    return material.color.getHex() === magenta;
-  });
 }

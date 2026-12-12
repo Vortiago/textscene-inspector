@@ -67,3 +67,6 @@ function clampedOffset(offset: Vector3, size: Vector3, floorsHalfSize: boolean):
   };
   return { x: clampAxis('x'), y: clampAxis('y'), z: clampAxis('z') };
 }
+
+/** The properties `_validate_property` hides for a probe with no ambient (`reflection_probe.cpp:203-212`). */
+export const REFLECTION_PROBE_AMBIENT_ONLY_KEYS = ['ambient_color', 'ambient_color_energy'] as const;

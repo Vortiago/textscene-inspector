@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import { copyTexels, reversedTexelRows, type TexelPlacement, type TexelTransfer } from '../texelCopy';
 import { takeOutputLikeDrawingBuffer } from '../outputTarget';
 import { withFrameStep } from '../frameProfile/frameProfile';
-import { drawOffscreen } from '../offscreen/draw';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
+import { renderTargetSize } from '../renderTargetSize';
 import type { CanvasColorSpace } from '../canvasColorSpace';
 import { drawCanvasGroups } from '../canvasGroup/canvasGroupPass';
 
@@ -17,6 +18,7 @@ import { drawCanvasGroups } from '../canvasGroup/canvasGroupPass';
  * Copies `frame` to the target, each texel to the pixel under it from the frame's row
  * `height - 1 - y`, so the copy neither filters nor converts and the drawing buffer's row 0 is the
  * canvas bottom again.
+ * @perFrame
  */
 function copyToTarget(
   gl: THREE.WebGLRenderer,
@@ -24,9 +26,33 @@ function copyToTarget(
   target: THREE.WebGLRenderTarget | null,
   transfer: TexelTransfer
 ): void {
-  withFrameStep(gl, 'Canvas copy', () => {
-    copyTexels(gl, frame.texture, target, frame.rowsReversed(), transfer);
-  });
+  const copy = keptCopy;
+  copy.gl = gl;
+  copy.frame = frame;
+  copy.target = target;
+  copy.transfer = transfer;
+  withFrameStep(gl, 'Canvas copy', copyFrame, copy);
+}
+
+/** What `copyFrame` reads. */
+interface FrameCopy {
+  gl: THREE.WebGLRenderer;
+  frame: CanvasFrame;
+  target: THREE.WebGLRenderTarget | null;
+  transfer: TexelTransfer;
+}
+
+/** Written only by `copyToTarget`, just before the copy reads it: a copy never nests. */
+const keptCopy = {} as FrameCopy;
+
+/** @perFrame */
+function copyFrame({ gl, frame, target, transfer }: FrameCopy): void {
+  copyTexels(gl, frame.texture, target, frame.rowsReversed(), transfer);
+}
+
+/** @perFrame */
+function renderScene(gl: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera): void {
+  gl.render(scene, camera);
 }
 
 /**
@@ -38,11 +64,11 @@ function copyToTarget(
  */
 class CanvasFrame extends THREE.WebGLRenderTarget {
   private readonly outputSize = new THREE.Vector2();
-  private placement: TexelPlacement = reversedTexelRows(1, 1);
+  private placement: TexelPlacement = reversedTexelRows(1);
 
   constructor(space: CanvasColorSpace) {
     super(1, 1, {
-      depthBuffer: true,
+      depthBuffer: false,
       stencilBuffer: false,
       type: space.isLinear ? THREE.HalfFloatType : THREE.UnsignedByteType,
     });
@@ -61,6 +87,7 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
    * render will not: a render clears only while the renderer's `autoClear` is on, which a caller
    * may turn off. A target of SRGB8_ALPHA8 storage takes the `decode` transfer, so its hardware
    * encode writes the frame's bytes back unchanged.
+   * @perFrame
    */
   render(
     gl: THREE.WebGLRenderer,
@@ -69,12 +96,13 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
     transfer: TexelTransfer = 'none'
   ): void {
     const previous = gl.getRenderTarget();
-    this.sizeLike(gl, previous);
+    this.sizeLikeOutput(gl);
     try {
       gl.setRenderTarget(this);
       if (!gl.autoClear) gl.clear(true, true, true);
-      drawCanvasGroups(gl, scene, camera, this, () => gl.render(scene, camera));
+      drawCanvasGroups(gl, scene, camera, this, renderScene);
     } catch (error) {
+      // Only on a throw: the copy into `previous` binds it, and a restore first binds it twice.
       gl.setRenderTarget(previous);
       throw error;
     }
@@ -93,11 +121,7 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
     else this.renderOverTarget(gl, scene, camera, transfer);
   }
 
-  /**
-   * Draws `scene` over the bytes the bound target holds, as a canvas draws over a target that is
-   * never cleared (`renderer_canvas_render_rd.cpp:2276-2283`). The frame takes those texels first,
-   * and its depth is the only thing the render clears. The target holds the frame's space.
-   */
+  /** Draws `scene` over the target's texels, in the frame's space (renderer_canvas_render_rd.cpp:2276). */
   private renderOverTarget(
     gl: THREE.WebGLRenderer,
     scene: THREE.Scene,
@@ -105,7 +129,7 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
     transfer: TexelTransfer
   ): void {
     const target = gl.getRenderTarget();
-    this.sizeLike(gl, target);
+    this.sizeLikeOutput(gl);
     if (target) drawOffscreen(gl, () => copyTexels(gl, target.texture, this, this.rowsReversed()));
     const clearsColor = gl.autoClearColor;
     gl.autoClearColor = false;
@@ -117,9 +141,8 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
   }
 
   /** The copy neither scales nor filters, so the frame is as large as the output it copies to. */
-  private sizeLike(gl: THREE.WebGLRenderer, output: THREE.WebGLRenderTarget | null): void {
-    if (output) this.outputSize.set(output.width, output.height);
-    else gl.getDrawingBufferSize(this.outputSize);
+  private sizeLikeOutput(gl: THREE.WebGLRenderer): void {
+    renderTargetSize(gl, this.outputSize);
     if (this.width !== this.outputSize.x || this.height !== this.outputSize.y) {
       this.setSize(this.outputSize.x, this.outputSize.y);
     }
@@ -127,9 +150,7 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
 
   /** Each row of the frame from its mirror row, made again only when the frame changes size. */
   rowsReversed(): TexelPlacement {
-    const [, , width, height] = this.placement.bounds;
-    if (width !== this.width || height !== this.height)
-      this.placement = reversedTexelRows(this.width, this.height);
+    if (this.placement.offsetY !== this.height - 1) this.placement = reversedTexelRows(this.height);
     return this.placement;
   }
 }

@@ -1,0 +1,143 @@
+import type * as THREE from 'three';
+
+/** The part of `WEBGL_polygon_mode` a draw calls. */
+interface PolygonModeExtension {
+  readonly LINE_WEBGL: number;
+  readonly FILL_WEBGL: number;
+  polygonModeWEBGL(face: number, mode: number): void;
+}
+
+/** Written only by `drawAsLines` and `copyPolygonMode`. An entry goes with its material. */
+const lineMaterials = new WeakSet<THREE.Material>();
+
+/** Draws `material`'s triangles as their edges after the cull, as `VK_POLYGON_MODE_LINE` does. */
+export function drawAsLines(material: THREE.Material): void {
+  lineMaterials.add(material);
+}
+
+/** Draws `to` in the polygon mode of `from`. */
+export function copyPolygonMode(from: THREE.Material, to: THREE.Material): void {
+  if (lineMaterials.has(from)) lineMaterials.add(to);
+}
+
+/** Written only by `installGodotPolygonMode`. An entry goes with its renderer. */
+const installedRenderers = new WeakSet<THREE.WebGLRenderer>();
+
+type BufferDraw = THREE.WebGLRenderer['renderBufferDirect'];
+
+/** A renderer's own draw and the extension it asks for, which the installed draw reads. */
+interface PolygonModeDraw {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly draw: BufferDraw;
+  readonly extension: () => PolygonModeExtension | null;
+}
+
+/** The draw in progress, for `drawPending`. Written only by `drawInPolygonMode`. */
+const pending = {
+  draw: null as BufferDraw | null,
+  camera: null as THREE.Camera | null,
+  scene: null as THREE.Scene | null,
+  geometry: null as THREE.BufferGeometry | null,
+  drawnMaterial: null as THREE.Material | null,
+  object: null as THREE.Object3D | null,
+  group: null as THREE.GeometryGroup | null,
+};
+
+/**
+ * Sets the polygon mode around each draw of a line material, its colour draw and its prepass draw alike.
+ * @notPerFrame a renderer installs its polygon mode once
+ */
+export function installGodotPolygonMode(renderer: THREE.WebGLRenderer): void {
+  if (installedRenderers.has(renderer)) return;
+  installedRenderers.add(renderer);
+  const state: PolygonModeDraw = {
+    renderer,
+    draw: renderer.renderBufferDirect.bind(renderer),
+    extension: polygonModeExtension(renderer),
+  };
+  renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) =>
+    drawInPolygonMode(state, camera, scene, geometry, material, object, group);
+}
+
+/**
+ * Draws a triangle mesh of a line material as lines, and any other draw as three does.
+ * @perFrame
+ */
+function drawInPolygonMode(
+  { renderer, draw, extension }: PolygonModeDraw,
+  camera: THREE.Camera,
+  scene: THREE.Scene,
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  object: THREE.Object3D,
+  group: THREE.GeometryGroup
+): void {
+  if (!drawsTriangleLines(material, object)) {
+    draw(camera, scene, geometry, material, object, group);
+    return;
+  }
+  pending.draw = draw;
+  pending.camera = camera;
+  pending.scene = scene;
+  pending.geometry = geometry;
+  pending.drawnMaterial = material;
+  pending.object = object;
+  pending.group = group;
+  const polygonMode = extension();
+  if (polygonMode) drawInLineMode(renderer.getContext(), polygonMode, drawPending);
+  else drawAsGlLines(material, drawPending);
+}
+
+/** @perFrame */
+function drawPending(): void {
+  const { draw, camera, scene, geometry, drawnMaterial, object, group } = pending;
+  draw!(camera!, scene!, geometry!, drawnMaterial!, object!, group!);
+}
+
+/** The polygon mode leaves a points or lines primitive as it is. */
+const drawsTriangleLines = (material: THREE.Material, object: THREE.Object3D): boolean =>
+  lineMaterials.has(material) && (object as THREE.Mesh).isMesh === true;
+
+/** The extension of `renderer`'s context, asked for again after a restore, which drops the old object. */
+function polygonModeExtension(renderer: THREE.WebGLRenderer): () => PolygonModeExtension | null {
+  // Asked for at the first line draw: WebKit logs a warning for each context that turns the extension on.
+  let extension: PolygonModeExtension | null | undefined;
+  return () => {
+    if (extension === undefined) {
+      extension = renderer.getContext().getExtension('WEBGL_polygon_mode') as PolygonModeExtension | null;
+      renderer.domElement.addEventListener('webglcontextrestored', () => (extension = undefined), {
+        once: true,
+      });
+    }
+    return extension;
+  };
+}
+
+/** @perFrame */
+function drawInLineMode(
+  gl: WebGLRenderingContext,
+  polygonMode: PolygonModeExtension,
+  draw: () => void
+): void {
+  polygonMode.polygonModeWEBGL(gl.FRONT_AND_BACK, polygonMode.LINE_WEBGL);
+  try {
+    draw();
+  } finally {
+    polygonMode.polygonModeWEBGL(gl.FRONT_AND_BACK, polygonMode.FILL_WEBGL);
+  }
+}
+
+/**
+ * Firefox has no polygon mode. three reads any material's `wireframe` (`WebGLRenderer.js:1215`).
+ * @perFrame
+ */
+function drawAsGlLines(material: THREE.Material, draw: () => void): void {
+  const withWireframe = material as THREE.Material & { wireframe?: boolean };
+  const wasWireframe = withWireframe.wireframe;
+  withWireframe.wireframe = true;
+  try {
+    draw();
+  } finally {
+    withWireframe.wireframe = wasWireframe;
+  }
+}

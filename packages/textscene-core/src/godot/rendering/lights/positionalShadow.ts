@@ -21,6 +21,7 @@ export function positionalShadowNear(range: number): number {
  * The normal bias the shader reads: `shadow_normal_bias` times ten texels of the light's slot
  * (`light_storage.cpp:967-968`, the texel from `light_storage.h:699-717`). It has no unit: the omni
  * lookup adds it to a unit direction, the spot lookup scales it by the distance to the light.
+ * @perFrame
  */
 export function positionalShadowNormalBias(normalBias: number, slotSize: number): number {
   return (normalBias * 10) / slotSize;
@@ -63,6 +64,7 @@ interface LightBounds {
  * around an omni light, and a spot light's cone along its -Z, or the cube once the cone opens wider
  * than a hemisphere. `spotAngle` is in radians, the form the light holds after Godot's
  * `deg_to_rad` (`light_storage.cpp:435`), and is null for an omni light.
+ * @perFrame
  */
 export function positionalLightBounds(range: number, spotAngle: number | null): LightBounds {
   if (spotAngle === null || spotAngle > Math.PI * 0.5) {
@@ -70,4 +72,25 @@ export function positionalLightBounds(range: number, spotAngle: number | null): 
   }
   const size = Math.sin(spotAngle) * range;
   return { min: [-size, -size, -range], max: [size, size, 0] };
+}
+
+/** The first paraboloid looks down the light's -Z, and the second down its +Z (`cube_to_dp.glsl`). */
+export const OMNI_SHADOW_PARABOLOID_SIGNS = [-1, 1] as const;
+
+/** `dual_paraboloid_side` of each Dual Paraboloid pass (`render_forward_clustered.cpp:2707`, `:2769`). */
+export const DUAL_PARABOLOID_SIDES = [1, -1] as const;
+
+/** Each Dual Paraboloid pass's caster planes, `[x, y, z, reach]` (`renderer_scene_cull.cpp:2376-2384`). */
+export const DUAL_PARABOLOID_CULL_PLANES = [cullPlanesFacing(-1), cullPlanesFacing(1)] as const;
+
+function cullPlanesFacing(z: number): readonly (readonly [number, number, number, number])[] {
+  const diagonal = Math.SQRT1_2;
+  return [
+    [0, 0, z, 1],
+    [diagonal, 0, z * diagonal, 1],
+    [-diagonal, 0, z * diagonal, 1],
+    [0, diagonal, z * diagonal, 1],
+    [0, -diagonal, z * diagonal, 1],
+    [0, 0, -z, 0],
+  ];
 }

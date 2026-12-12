@@ -1,9 +1,3 @@
-/**
- * `SpriteBase3D::_get_color_accum()` (`sprite_3d.cpp:36-52`): a sprite's drawn colour is its
- * parent's accumulated colour × its own modulate, r/g/b and a, the vertex colour at `:124`. Only
- * the immediate parent counts (`cast_to<SpriteBase3D>(get_parent())`, `:75`), so a node between
- * restarts at white. Rendered through the dispatcher, since the rule is about the parent.
- */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -15,15 +9,9 @@ import { parseSprite3D } from './parser';
 import { parseLabel3D } from '../label3d/parser';
 import { parseNode3D } from '../../base/node3d/parser';
 import '../../../r3f/nodes/index';
-import { HALF_FADE_ALPHA } from '../../../r3f/testing/halfFadeAlpha';
 import { manualCameraAt, renderScene } from '../../../r3f/testing/renderScene';
 
 const TEXTURE_PATH = 'res://sprite.png';
-
-/** Independent of the renderer's own conversion: the sRGB EOTF as specified. */
-function srgbToLinear(c: number): number {
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
 
 function sprite(name: string, raw: Record<string, string>, children: TscnNode[] = []): TscnNode {
   return {
@@ -79,18 +67,29 @@ async function render(nodes: TscnNode[]) {
   return renderer;
 }
 
-function materialOf(renderer: Awaited<ReturnType<typeof render>>, name: string): THREE.MeshBasicMaterial {
+function meshNamed(renderer: Awaited<ReturnType<typeof render>>, name: string): THREE.Mesh {
   const mesh = renderer.scene
     .findAllByType('Mesh')
     .map((m) => m.instance as THREE.Mesh)
     .find((m) => m.name === name);
   if (!mesh) throw new Error(`no mesh named ${name}`);
-  return mesh.material as THREE.MeshBasicMaterial;
+  return mesh;
 }
 
-// Half in red and half in alpha at every level: the product differs from both
-// factors, and 0.5 × 0.5 in sRGB (→ 0.0509 linear) is distinguishable from the
-// same pair converted first and multiplied after (→ 0.0458).
+/** The modulate the quad of `name` carries as its vertex colour, which the sprite shader reads. */
+function colourOf(renderer: Awaited<ReturnType<typeof render>>, name: string): number[] {
+  const colour = meshNamed(renderer, name).geometry.getAttribute('color');
+  return [colour.getX(0), colour.getY(0), colour.getZ(0), colour.getW(0)];
+}
+
+/** A vertex colour channel is a byte, so it reads to within one step of its product. */
+const BYTE_STEP = 1 / 255;
+
+function expectColour(actual: number[], expected: number[]) {
+  actual.forEach((channel, i) => expect(Math.abs(channel - expected[i]!)).toBeLessThanOrEqual(BYTE_STEP));
+}
+
+// Half in red and half in alpha at every level, so the product differs from both factors.
 const HALF = 'Color(0.5, 1, 1, 0.5)';
 
 describe('SpriteBase3D colour accumulation', () => {
@@ -99,14 +98,8 @@ describe('SpriteBase3D colour accumulation', () => {
       sprite('Parent', { modulate: HALF }, [sprite('Child', { modulate: HALF })]),
     ]);
 
-    const parent = materialOf(renderer, 'Parent');
-    expect(parent.color.r).toBeCloseTo(srgbToLinear(0.5), 5);
-    expect(parent.opacity).toBeCloseTo(0.5, 5);
-
-    const child = materialOf(renderer, 'Child');
-    expect(child.color.r).toBeCloseTo(srgbToLinear(0.25), 5);
-    expect(child.color.g).toBeCloseTo(1, 5);
-    expect(child.opacity).toBeCloseTo(0.25, 5);
+    expectColour(colourOf(renderer, 'Parent'), [0.5, 1, 1, 0.5]);
+    expectColour(colourOf(renderer, 'Child'), [0.25, 1, 1, 0.25]);
   });
 
   it('restarts at white when a plain Node3D sits between two sprites', async () => {
@@ -116,9 +109,7 @@ describe('SpriteBase3D colour accumulation', () => {
       sprite('Parent', { modulate: HALF }, [plainNode3D('Between', [sprite('Child', { modulate: HALF })])]),
     ]);
 
-    const child = materialOf(renderer, 'Child');
-    expect(child.color.r).toBeCloseTo(srgbToLinear(0.5), 5);
-    expect(child.opacity).toBeCloseTo(0.5, 5);
+    expectColour(colourOf(renderer, 'Child'), [0.5, 1, 1, 0.5]);
   });
 
   it('restarts at white when a Label3D sits between two sprites', async () => {
@@ -129,9 +120,7 @@ describe('SpriteBase3D colour accumulation', () => {
       sprite('Parent', { modulate: HALF }, [label('Between', [sprite('Child', { modulate: HALF })])]),
     ]);
 
-    const child = materialOf(renderer, 'Child');
-    expect(child.color.r).toBeCloseTo(srgbToLinear(0.5), 5);
-    expect(child.opacity).toBeCloseTo(0.5, 5);
+    expectColour(colourOf(renderer, 'Child'), [0.5, 1, 1, 0.5]);
   });
 
   it('accumulates through three sprite levels', async () => {
@@ -139,9 +128,7 @@ describe('SpriteBase3D colour accumulation', () => {
       sprite('A', { modulate: HALF }, [sprite('B', { modulate: HALF }, [sprite('C', { modulate: HALF })])]),
     ]);
 
-    const c = materialOf(renderer, 'C');
-    expect(c.color.r).toBeCloseTo(srgbToLinear(0.125), 5);
-    expect(c.opacity).toBeCloseTo(0.125, 5);
+    expectColour(colourOf(renderer, 'C'), [0.125, 1, 1, 0.125]);
   });
 
   it("does not pass the parent's transparency down", async () => {
@@ -153,7 +140,6 @@ describe('SpriteBase3D colour accumulation', () => {
       ]),
     ]);
 
-    expect(materialOf(renderer, 'Parent').opacity).toBe(HALF_FADE_ALPHA);
-    expect(materialOf(renderer, 'Child').opacity).toBeCloseTo(1, 5);
+    expectColour(colourOf(renderer, 'Child'), [1, 1, 1, 1]);
   });
 });

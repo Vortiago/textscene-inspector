@@ -5,6 +5,7 @@ import { readCanvasPixels } from './canvasImage.js';
 import { useViewReport } from './useViewReport.js';
 import { useViewStatusStore } from './ViewStatusContext.js';
 import { useAwaitedCamera } from '../viewCamera.js';
+import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
 
 export function CanvasViewReport() {
   useReportAfterRender();
@@ -19,8 +20,8 @@ function useReportAfterRender(): void {
   const latestReport = useRef(() => report(true, awaitedCamera()));
   latestReport.current = () => report(true, awaitedCamera());
   const hasDrawn = useRef(false);
-  useFrame(() => {
-    hasDrawn.current = true;
+  useFrame(({ gl }) => {
+    hasDrawn.current = !isFirstLoadHeld(gl);
   });
   useEffect(
     () =>

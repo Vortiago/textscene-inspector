@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { heading } from '../../../parser/testing/parserKit';
 import { parseCPUParticles2D } from './parser';
-import { simulateFrozenPose, type ParticleSimInput } from './simulate';
+import { simulateFrozenSlots, type ParticleSimInput } from './simulate';
 import { type CPUParticles2DProperties } from './types';
 import { TRANSFORM2D_IDENTITY } from '../../../godot/math/transform2d.js';
 import type { Gradient } from '../../../resources/textures/gradienttexture2d/types';
-import { DEFAULT_BAKE_RESOLUTION, type Curve } from '../../../resources/curves/curve/types';
+import { type Curve } from '../../../resources/curves/curve/types';
 import { CPUParticlesParameter } from '../../../godot/scene/cpuParticles';
 import { storedReal } from '../../../godot/math/real.js';
 import { GradientColorSpace, GradientInterpolationMode } from '../../../godot/scene/gradientTexture';
 import { CurveTangentMode } from '../../../godot/scene/curve';
+import { CURVE_DEFAULT_BAKE_RESOLUTION } from '../../../godot/scene/curve.js';
+
+const simulateFrozenPose = (input: ParticleSimInput) =>
+  simulateFrozenSlots(input).filter(({ active }) => active);
 
 const NO_CURVES: (Curve | null)[] = Array.from({ length: 12 }, () => null);
 
@@ -217,6 +221,27 @@ describe('the substituted window is one of Godot’s own settles', () => {
   });
 });
 
+describe('the first draw after the settle (cpu_particles_2d.cpp:1279-1282)', () => {
+  const firstDrawAge = (fixedFps: string, speedScale: string) =>
+    loneParticleAge({ fixed_fps: fixedFps, speed_scale: speedScale, lifetime: '10', preprocess: '0.01' });
+
+  it('steps a 1000 Hz emitter once more, at speed_scale, as the floored zero delta reaches its step', () => {
+    expect(firstDrawAge('1000', '2') - firstDrawAge('1000', '0')).toBeCloseTo(0.002, 9);
+  });
+
+  it('steps a 2000 Hz emitter twice, as the floored delta holds two steps', () => {
+    expect(firstDrawAge('2000', '2') - firstDrawAge('2000', '0')).toBeCloseTo(0.002, 9);
+  });
+
+  it('adds no time to a 30 Hz emitter, whose zero frame delta is its whole step', () => {
+    expect(firstDrawAge('0', '2')).toBe(firstDrawAge('0', '0'));
+  });
+
+  it('adds no time to a fixed rate below 1000 Hz', () => {
+    expect(firstDrawAge('120', '2')).toBe(firstDrawAge('120', '0'));
+  });
+});
+
 describe('simulateFrozenPose', () => {
   it('renders nothing at all when `emitting = false` (Godot cpu_particles_2d.cpp:717-728)', () => {
     expect(simulateFrozenPose(input({ props: props({ emitting: 'false' }) }))).toEqual([]);
@@ -421,7 +446,7 @@ describe('simulateFrozenPose', () => {
       maxValue: 4,
       minDomain: 0,
       maxDomain: 1,
-      bakeResolution: DEFAULT_BAKE_RESOLUTION,
+      bakeResolution: CURVE_DEFAULT_BAKE_RESOLUTION,
     });
     const axisLengths = (overrides: Partial<ParticleSimInput>) =>
       simulateFrozenPose(input({ props: props({ amount: '1', split_scale: 'true' }), ...overrides })).map(
@@ -486,7 +511,7 @@ describe('simulateFrozenPose', () => {
       maxValue: 1,
       minDomain: 0,
       maxDomain: 1,
-      bakeResolution: DEFAULT_BAKE_RESOLUTION,
+      bakeResolution: CURVE_DEFAULT_BAKE_RESOLUTION,
     };
     const curves = NO_CURVES.slice();
     curves[CPUParticlesParameter.SCALE] = shrinking;

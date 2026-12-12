@@ -8,6 +8,9 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
+import * as THREE from 'three';
+import { albedoHex, drawsGodotDefaultMaterial } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { findMesh } from '../testing/reactThreeTestInstance';
 import { subResource } from '../../../testing/subResource';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
@@ -27,11 +30,13 @@ function makeNode(properties: Partial<MeshInstance3DProperties> = {}): TscnNode 
 }
 
 async function render(node: TscnNode, internalResources: TscnInternalResource[] = []) {
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneResourcesProvider internalResources={internalResources}>
       <MeshInstance3D node={node} />
     </SceneResourcesProvider>
   );
+  await settleLoads();
+  return renderer;
 }
 
 describe('MeshInstance3D flags (assertions 11–17)', () => {
@@ -52,8 +57,8 @@ describe('MeshInstance3D flags (assertions 11–17)', () => {
       subResource('StandardMaterial3D', 'MeshOwn', { albedo_color: 'Color(0, 0, 1, 1)' }),
       subResource('StandardMaterial3D', 'Override', { albedo_color: 'Color(1, 0, 0, 1)' }),
     ]);
-    const mat = findMesh(renderer.scene).material as unknown as { color: { r: number } };
-    expect(mat.color.r).toBe(1); // override (red), not mesh-own (blue)
+    // Not the mesh's own blue.
+    expect(albedoHex(findMesh(renderer.scene).material as THREE.Material)).toBe('ff0000');
   });
 
   it('#13 material_override wins over surface_material_override/0', async () => {
@@ -68,11 +73,7 @@ describe('MeshInstance3D flags (assertions 11–17)', () => {
       subResource('StandardMaterial3D', 'Override', { albedo_color: 'Color(1, 0, 0, 1)' }),
       subResource('StandardMaterial3D', 'Surf0', { albedo_color: 'Color(0, 1, 0, 1)' }),
     ]);
-    const mat = findMesh(renderer.scene).material as unknown as {
-      color: { r: number; g: number };
-    };
-    expect(mat.color.r).toBe(1);
-    expect(mat.color.g).toBe(0);
+    expect(albedoHex(findMesh(renderer.scene).material as THREE.Material)).toBe('ff0000');
   });
 
   it('#14 surface_material_override/1 on a one-surface primitive is DROPPED', async () => {
@@ -89,12 +90,10 @@ describe('MeshInstance3D flags (assertions 11–17)', () => {
       subResource('BoxMesh', 'Box_1', { size: 'Vector3(1, 1, 1)' }),
       subResource('StandardMaterial3D', 'Surf1', { albedo_color: 'Color(1, 1, 0, 1)' }),
     ]);
-    const mesh = findMesh(renderer.scene) as unknown as {
-      material: { color: { r: number; g: number; b: number } };
-    };
-    expect(Array.isArray(mesh.material)).toBe(false);
+    const { material } = findMesh(renderer.scene);
+    expect(Array.isArray(material)).toBe(false);
     // Godot's default material, not the dropped yellow override.
-    expect(mesh.material.color.g).not.toBe(1);
+    expect(drawsGodotDefaultMaterial(material as THREE.Material)).toBe(true);
   });
 
   it('#16 cast_shadow=0 (OFF) → mesh.castShadow === false', async () => {

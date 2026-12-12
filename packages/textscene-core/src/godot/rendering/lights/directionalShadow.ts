@@ -21,6 +21,15 @@ export const MAX_DIRECTIONAL_LIGHTS = 8;
  */
 export const DIRECTIONAL_SHADOW_SIZE_DEFAULT = 4096;
 
+/** `directional_shadow/16_bits` defaults to true (`rendering_server.cpp:3708`, `light_storage.cpp:2544`). */
+export const DIRECTIONAL_SHADOW_ATLAS_DEPTH_BITS = 16;
+
+/** How far past a split box's light side Godot culls casters (`renderer_scene_cull.cpp:2322`). */
+export const DIRECTIONAL_SHADOW_CASTER_CULL_REACH = 1e6;
+
+/** The reversed depth a pancaked caster stops at (`scene_forward_clustered.glsl:679-682`). */
+export const DIRECTIONAL_SHADOW_PANCAKE_DEPTH = 0.9999;
+
 /** The camera depths, from the eye, that one orthogonal shadow map covers. */
 export interface DirectionalShadowSlice {
   near: number;
@@ -31,6 +40,7 @@ export interface DirectionalShadowSlice {
  * `renderer_scene_cull.cpp:2143-2149`: the camera's own `[z_near, z_far]`, the far end pulled in
  * to a positive `shadow_max` for a perspective camera only, and kept 0.001 past the near end.
  * An orthogonal camera ignores `shadow_max`: the engine calls it impractical there.
+ * @perFrame
  */
 export function directionalShadowSlice(
   zNear: number,
@@ -49,6 +59,7 @@ export function directionalShadowSlice(
 /**
  * `renderer_scene_cull.cpp:2282`: the fitted sphere grows by one texel on each side, so the
  * snapped box never clips the slice's outermost point.
+ * @perFrame
  */
 export function texelPaddedRadius(radius: number, shadowMapSize: number): number {
   return radius * (shadowMapSize / (shadowMapSize - 2));
@@ -57,6 +68,7 @@ export function texelPaddedRadius(radius: number, shadowMapSize: number): number
 /**
  * `renderer_scene_cull.cpp:2303`: the step the box edges snap to. A camera that moves less than
  * one step leaves the edges in place, so the shadow's jagged edges hold still.
+ * @perFrame
  */
 export function directionalShadowSnapStep(radius: number, shadowMapSize: number): number {
   return (radius * 4) / shadowMapSize;
@@ -65,6 +77,7 @@ export function directionalShadowSnapStep(radius: number, shadowMapSize: number)
 /**
  * `renderer_scene_cull.cpp:2347`: one shadow-map texel in world units. The normal bias is counted
  * in these (`light_storage.cpp:724`), so it grows with the map's footprint.
+ * @perFrame
  */
 export function directionalShadowTexelSize(radius: number, shadowMapSize: number): number {
   return (radius * 2) / shadowMapSize;
@@ -116,6 +129,7 @@ export function directionalShadowSplitCount(mode: number): 0 | 1 | 2 | 4 {
  * `renderer_scene_cull.cpp:2170-2175`: the camera depths where the splits meet, `splitCount + 1` of
  * them. Depth `i + 1` sits `split_<i + 1>` of the way through the slice, and the last is always the
  * slice's far end, so a light with two splits never reads `split_2`.
+ * @perFrame
  */
 export function directionalShadowSplitDistances(
   slice: DirectionalShadowSlice,
@@ -132,6 +146,7 @@ export function directionalShadowSplitDistances(
 /**
  * `renderer_scene_cull.cpp:2197` and `:2200`: the depths split `index` covers. With blending on,
  * every split after the first starts where the previous one starts, so both cover the blend band.
+ * @perFrame
  */
 export function directionalShadowSplitRange(
   distances: readonly number[],
@@ -146,6 +161,7 @@ export function directionalShadowSplitRange(
  * `light_storage.cpp:704` and `:711`: the four split ends, the depths the shader compares a
  * fragment's depth with (Godot's `shadow_split_offsets`). `MIN(limit, j)` clamps the split index, so
  * a light with fewer splits repeats its last far end.
+ * @perFrame
  */
 export function directionalShadowSplitEnds(distances: readonly number[], splitCount: number): number[] {
   const ends: number[] = [];
@@ -158,6 +174,7 @@ export function directionalShadowSplitEnds(distances: readonly number[], splitCo
 /**
  * `light_storage.cpp:705`: an orthogonal light never blends, whatever
  * `directional_shadow_blend_splits` says.
+ * @perFrame
  */
 export function blendsSplits(splitCount: number, blendSplits: boolean): boolean {
   return splitCount > 1 && blendSplits;
@@ -166,6 +183,7 @@ export function blendsSplits(splitCount: number, blendSplits: boolean): boolean 
 /**
  * `scene_forward_clustered.glsl:2453`, `:2460` and `:2467`: a blending split mixes in the next
  * split's shadow over the last tenth of its own depth, which ends at `splitEnd`.
+ * @perFrame
  */
 export function directionalShadowBlendStart(splitEnd: number): number {
   return splitEnd - splitEnd * 0.1;
@@ -184,9 +202,11 @@ export function sharesDirectionalShadowAtlas(shadowEnabled: boolean, skyMode: nu
  * `renderer_scene_cull.cpp:3262`: the lights the renderer draws. `lights` are the visible
  * directional lights on a visible layer, in scenario order. The renderer stops at the
  * `MAX_DIRECTIONAL_LIGHTS`th, shadowed or not, so a light past it neither lights nor casts.
+ * @perFrame
  */
-export function directionalLightsDrawn<Light>(lights: readonly Light[]): Light[] {
-  return lights.slice(0, MAX_DIRECTIONAL_LIGHTS);
+export function directionalLightsDrawn<Light>(lights: readonly Light[]): readonly Light[] {
+  // eslint-disable-next-line frame/no-garbage -- only a scene past the cap copies
+  return lights.length <= MAX_DIRECTIONAL_LIGHTS ? lights : lights.slice(0, MAX_DIRECTIONAL_LIGHTS);
 }
 
 /** A rectangle of the directional shadow atlas, in texels. */
@@ -202,6 +222,7 @@ export interface DirectionalShadowAtlasRect {
  * `lightCount` takes. The atlas splits into a grid that doubles its columns, then its rows, until
  * it holds every light, so two lights take the halves of its width at full height. The sizes are
  * integers, as in `Rect2i`.
+ * @perFrame
  */
 export function directionalShadowLightRect(
   atlasSize: number,
@@ -228,12 +249,18 @@ export function directionalShadowLightRect(
  * `light_storage.cpp:2603-2623`, called at `renderer_scene_cull.cpp:2177`: the texture size a split's
  * fit counts texels against. Two splits halve the light's height and four halve both, and the
  * larger side counts. A count with no split keeps the light's whole rectangle.
+ * @perFrame
  */
 export function directionalShadowSplitTextureSize(
   splitCount: number,
   lightRect: Pick<DirectionalShadowAtlasRect, 'width' | 'height'>
 ): number {
-  const split = directionalShadowSplitAtlasRect(splitCount, 0, { x: 0, y: 0, ...lightRect });
+  const split = directionalShadowSplitAtlasRect(splitCount, 0, {
+    x: 0,
+    y: 0,
+    width: lightRect.width,
+    height: lightRect.height,
+  });
   return Math.max(split.width, split.height);
 }
 
@@ -241,6 +268,7 @@ export function directionalShadowSplitTextureSize(
  * `render_forward_clustered.cpp:2610-2630`: where split `index` draws, inside the light's own
  * rectangle of the atlas. Four splits take its quadrants in reading order, and two splits take the
  * first and second halves of its height.
+ * @perFrame
  */
 export function directionalShadowSplitAtlasRect(
   splitCount: number,
@@ -265,7 +293,7 @@ export function directionalShadowSplitAtlasRect(
       height: halfHeight,
     };
   }
-  return { ...lightRect };
+  return { x: lightRect.x, y: lightRect.y, width: lightRect.width, height: lightRect.height };
 }
 
 /**
@@ -285,9 +313,13 @@ export interface DirectionalShadowFade {
  * depth. Slot 3 holds the slice's far end in every mode (`:711`, `renderer_scene_cull.cpp:2175`).
  * The receiver mixes whichever split it sampled towards unshadowed by `smoothstep(from, to, depth)`
  * (`scene_forward_clustered.glsl:2491`), so nothing past the last split is shadowed.
+ * @perFrame
  */
 export function directionalShadowFade(lastSplitFar: number, fadeStart: number): DirectionalShadowFade {
   // Godot's `MIN` is a ternary, so a `nan` fade start takes the ceiling.
   const start = fadeStart < FADE_START_CEILING ? fadeStart : FADE_START_CEILING;
   return { from: lastSplitFar * start, to: lastSplitFar };
 }
+
+/** Soft Low, the default of `directional_shadow/soft_shadow_filter_quality` (`rendering_server.cpp:3707`). */
+export const DIRECTIONAL_SOFT_SHADOW_DEFAULT_FILTER_DEFINE = '#define SHADOW_MODE_PCF_5\n';

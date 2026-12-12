@@ -18,15 +18,13 @@ export const PERFORMANCE_TESTIDS = {
   frameMs: 'performance-frame',
   drawCalls: 'performance-draws',
   sceneRenders: 'performance-scene-renders',
+  programs: 'performance-programs',
+  loadMs: 'performance-load',
 };
 
 export const VIEWPORT = { width: 1280, height: 800 };
 
-/**
- * The 2D capture frame: Godot's default project viewport (`DEFAULT_VIEWPORT_*` in `projectSettingsParser.ts`),
- * the rectangle a Control anchors to. Godot renders it through a SubViewport of this size, and
- * ours clips the stage's frame at zoom 1, so a 2D pair compares pixel for pixel.
- */
+/** Godot's default project viewport (`projectSettingsParser.ts`), at the origin of the stage at zoom 1. */
 export const CANVAS_2D_CAPTURE = {
   width: 1152,
   height: 648,
@@ -77,6 +75,13 @@ export const CANVAS_CAPTURE = {
   width: VIEWPORT.width - SHELL_CHROME.width,
   height: VIEWPORT.height - SHELL_CHROME.height,
 };
+/** The canvas element's size on the 2D stage around a project rect: its window less the shell's chrome. */
+export function canvas2DCanvasFor(frame) {
+  const window = canvas2DViewportFor(frame);
+  return { width: window.width - SHELL_CHROME.width, height: window.height - SHELL_CHROME.height };
+}
+
+export const CANVAS_2D_CANVAS = canvas2DCanvasFor(null);
 export const NETWORK_IDLE_MS = 20000; // Ceiling for the app's own resource chain to go quiet.
 // Past useFrameOnOpen's last timer (1100 ms). The convergence loop below waits out a later fit on settle.
 export const SETTLE_INITIAL_MS = 1200;
@@ -101,6 +106,8 @@ export const TEXTURE_WORK_WAIT_MS = 120000;
  * gives way to the texture work status. The work budget check waits until neither is attached.
  */
 export const SCENE_LOAD_STATUS_TESTID = 'scene-load-status';
+/** The loading screen over the viewport (`LoadingScreen/LoadingScreen.tsx`) until the first whole frame. */
+export const LOADING_SCREEN_TESTID = 'loading-screen';
 /**
  * The web previewer's "Loading scene…" status while it fetches the fixture
  * (`apps/textscene-web/src/fixtureLoadingTestId.ts`). Until the fetch ends the shell has no scene,

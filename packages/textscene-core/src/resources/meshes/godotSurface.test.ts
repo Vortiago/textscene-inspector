@@ -15,6 +15,12 @@ import {
 } from './godotSurface';
 import { headlightsSurface, wallQuadSurfaces } from '../testing/arrayMeshSurfaces';
 import { UV2_ATTRIBUTE } from './uv2';
+import { VERTEX_ID_ATTRIBUTE } from '../../shaders/template/surfaceAttributes';
+import {
+  VERTEX_STAGE_BONES_ATTRIBUTE,
+  VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
+  withGodotAttributes,
+} from '../../shaders/spatial/meshAttributes';
 
 const WALL_TRES = `[gd_resource type="ArrayMesh" format=4 uid="uid://bett1yahcwe25"]
 
@@ -100,10 +106,13 @@ describe('godotSurfacesGeometry', () => {
     expect([uv.getX(2), uv.getY(2)]).toEqual([0.5, 0]);
   });
 
+  it('reads the image top-left where no surface has a UV, as Godot samples (0, 0)', () => {
+    const uv = godotSurfacesGeometry([triangle({ uvs: undefined })]).getAttribute('uv');
+
+    expect(Array.from(uv.array)).toEqual([0, 1, 0, 1, 0, 1]);
+  });
+
   it('converts a UV-less surface too, so one geometry never holds two V spaces', () => {
-    // Only some surfaces may declare TEX_UV. `hasUV` is `some`, so the merged
-    // buffer covers the UV-less ones, and Godot samples those at UV (0,0), the
-    // image top, which is V=1 here. At 0 they would point at the opposite edge.
     const uv = godotSurfacesGeometry([triangle(), triangle({ uvs: undefined })]).getAttribute('uv');
 
     expect(uv.getY(0)).toBe(1); // written 0 → image top
@@ -142,6 +151,17 @@ describe('godotSurfacesGeometry', () => {
 
     expect(tangent.itemSize).toBe(4);
     expect(Array.from(tangent.array)).toEqual([1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 0, -1]);
+  });
+
+  it('draws the normals and tangents a surface reads from its stored lanes, not its arrays', () => {
+    const normals = new Float32Array(9).fill(1);
+    const tangents = new Float32Array(12).fill(1);
+    const drawnFrame = { normals: new Float32Array(9).fill(2), tangents: new Float32Array(12).fill(2) };
+
+    const geometry = godotSurfacesGeometry([triangle({ normals, tangents, drawnFrame })]);
+
+    expect(Array.from(geometry.getAttribute('normal').array)).toEqual(Array(9).fill(2));
+    expect(Array.from(geometry.getAttribute('tangent').array)).toEqual(Array(12).fill(2));
   });
 
   it('leaves the tangents to three when a surface has none (edge case)', () => {
@@ -191,6 +211,52 @@ describe('godotSurfacesGeometry', () => {
     expect(geometry.getAttribute('skinWeight')).toBeUndefined();
   });
 
+  it('gives the vertex stage the bones of a skinned surface and zeros for one without (edge case)', () => {
+    const skinned = triangle({
+      bones: { indices: new Uint16Array(12).fill(4), weights: new Float32Array(12).fill(0.5) },
+    });
+
+    const geometry = godotSurfacesGeometry([skinned, triangle()]);
+
+    expect(geometry.getAttribute(VERTEX_STAGE_BONES_ATTRIBUTE).getX(2)).toBe(4);
+    expect(geometry.getAttribute(VERTEX_STAGE_BONES_ATTRIBUTE).getX(3)).toBe(0);
+    expect(geometry.getAttribute(VERTEX_STAGE_WEIGHTS_ATTRIBUTE).getW(2)).toBe(0.5);
+  });
+
+  it('gives the vertex stage its own bones where a surface has them', () => {
+    const geometry = godotSurfacesGeometry([
+      triangle({
+        bones: { indices: new Uint16Array(12).fill(1), weights: new Float32Array(12).fill(0.25) },
+        vertexStageBones: { indices: new Uint16Array(12).fill(9), weights: new Float32Array(12).fill(0.75) },
+      }),
+    ]);
+
+    expect(geometry.getAttribute('skinIndex').getX(0)).toBe(1);
+    expect(geometry.getAttribute(VERTEX_STAGE_BONES_ATTRIBUTE).getX(0)).toBe(9);
+    expect(geometry.getAttribute(VERTEX_STAGE_WEIGHTS_ATTRIBUTE).getX(0)).toBe(0.75);
+  });
+
+  it('leaves the vertex stage to the skin attributes when every surface skins with its own bones', () => {
+    const skinned = triangle({
+      bones: { indices: new Uint16Array(12).fill(4), weights: new Float32Array(12).fill(0.5) },
+    });
+
+    const geometry = godotSurfacesGeometry([skinned, skinned]);
+
+    expect(geometry.getAttribute('skinIndex').getX(3)).toBe(4);
+    expect(geometry.getAttribute(VERTEX_STAGE_BONES_ATTRIBUTE)).toBeUndefined();
+  });
+
+  it('writes each custom array a surface has, and zeros for a surface without it', () => {
+    const custom = new Float32Array(12).fill(0.5);
+
+    const geometry = godotSurfacesGeometry([triangle(), triangle({ customs: [undefined, custom] })]);
+
+    expect(geometry.getAttribute('custom0')).toBeUndefined();
+    expect(geometry.getAttribute('custom1').getX(0)).toBe(0);
+    expect(geometry.getAttribute('custom1').getW(3)).toBe(0.5);
+  });
+
   it('gives a surface without bones no skin attribute', () => {
     const geometry = godotSurfacesGeometry([triangle()]);
 
@@ -237,6 +303,28 @@ describe('godotSurfacesGeometry', () => {
     const uv = geo.getAttribute('uv');
     expect(uv.getY(3)).toBe(1);
     expect(uv.getY(5)).toBe(0);
+  });
+});
+
+describe('godotSurfacesGeometry of several surfaces', () => {
+  const surfaceOf = (vertexCount: number): GodotSurface => ({
+    positions: new Float32Array(vertexCount * 3),
+    indices: Array.from({ length: vertexCount }, (_, vertex) => vertex),
+    primitive: 'points',
+  });
+
+  // Godot gives each surface its own vertex array, so `gl_VertexIndex` counts from 0 in each.
+  const vertexIds = (geometry: THREE.BufferGeometry) => [
+    ...withGodotAttributes(geometry, 'points').getAttribute(VERTEX_ID_ATTRIBUTE).array,
+  ];
+
+  it("counts each vertex from 0 in its own surface's part of the merged arrays", () => {
+    const geometry = godotSurfacesGeometry([surfaceOf(3), surfaceOf(2), surfaceOf(1)]);
+    expect(vertexIds(geometry)).toEqual([0, 1, 2, 0, 1, 0]);
+  });
+
+  it('counts every vertex of one surface (edge case)', () => {
+    expect(vertexIds(godotSurfacesGeometry([surfaceOf(3)]))).toEqual([0, 1, 2]);
   });
 });
 
@@ -343,6 +431,11 @@ describe('godotTriangleVertices', () => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
     expect(Array.from(godotTriangleVertices(geometry))).toEqual([0, 2, 1]);
+  });
+
+  it('gives the stored order once the vertex stage has turned each triangle', () => {
+    const geometry = withGodotAttributes(godotSurfacesGeometry([quad([0, 1, 2, 0, 2, 3])]));
+    expect(Array.from(godotTriangleVertices(geometry))).toEqual([0, 1, 2, 0, 2, 3]);
   });
 
   it('drops the vertices of an incomplete triangle', () => {

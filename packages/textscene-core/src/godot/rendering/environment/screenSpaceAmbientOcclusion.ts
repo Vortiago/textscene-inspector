@@ -3,6 +3,7 @@
  * settings it reads, the buffers it draws into and the constants its passes read. Paths under
  * `renderer_rd/` are in `servers/rendering/renderer_rd/`.
  */
+import { isOrthogonalProjection, projectionColumn, type Projection } from '../cameraProjection.js';
 
 /** `RS::EnvironmentSSAOQuality`, which `RS::EnvironmentSSILQuality` repeats. */
 export const SSAO_QUALITY = {
@@ -111,8 +112,10 @@ export interface SsaoDepthDownsample {
   baseLevel: number;
   /** The levels it writes above the base. */
   mipLevels: number;
-  /** The level the gather reads as its own level 0 (`ss_effects.cpp:1212`). */
-  gatherLevel: number;
+  /** The level SSAO's gather reads as its own level 0 (`ss_effects.cpp:1212`). */
+  ssaoLevel: number;
+  /** The level SSIL's gather reads as its own level 0 (`ss_effects.cpp:823`). */
+  ssilLevel: number;
 }
 
 /** `SSEffects::downsample_depth`'s choice of shader and levels (`ss_effects.cpp:520-547`). */
@@ -128,8 +131,19 @@ export function ssaoDepthDownsample(project: SsaoBufferSettings): SsaoDepthDowns
     usesMips = true;
   }
   const mipLevels = !usesMips ? 0 : mode === 'fullMips' ? 4 : 3;
-  return { mode, isHalfSize, baseLevel: isHalfSize ? 1 : 0, mipLevels, gatherLevel: isSsaoHalfSize ? 1 : 0 };
+  const baseLevel = isHalfSize ? 1 : 0;
+  return {
+    mode,
+    isHalfSize,
+    baseLevel,
+    mipLevels,
+    ssaoLevel: isSsaoHalfSize ? 1 : 0,
+    ssilLevel: isSsilHalfSize ? 1 : 0,
+  };
 }
+
+/** The four deinterleaved slices of each buffer (`ss_effects.cpp:1145-1149`). */
+export const SSAO_SLICE_COUNT = 4;
 
 /** The deinterleaved slices the gather and the blur draw: Very Low skips 1 and 2 (`ss_effects.cpp:1069`). */
 export function ssaoGatheredSlices(quality: SsaoQuality): number[] {
@@ -148,14 +162,6 @@ export function ssaoBlurModes(quality: SsaoQuality, blurPasses: number): SsaoBlu
   return Array.from({ length: Math.max(0, blurPasses) }, (_, pass) =>
     pass < blurPasses - 2 ? 'wide' : 'smart'
   );
-}
-
-/**
- * Whether the interleave reads the pong buffer, which an odd blur pass writes, rather than the
- * gathered one (`ss_effects.cpp:1405-1411`).
- */
-export function ssaoReadsBlurredFromPong(quality: SsaoQuality, blurPasses: number): boolean {
-  return !(quality > SSAO_QUALITY.VERY_LOW && blurPasses % 2 === 0);
 }
 
 /** `ssao_interleave.glsl`'s modes. */
@@ -190,15 +196,6 @@ function rotationMatrices(): number[] {
   return matrices;
 }
 
-/** A projection, column-major as Godot's `Projection::columns` and three's `Matrix4.elements`. */
-type Projection = ArrayLike<number>;
-
-const column = (projection: Projection, i: number, j: number): number => projection[i * 4 + j]!;
-
-function isOrthogonal(projection: Projection): boolean {
-  return column(projection, 2, 3) === 0;
-}
-
 /** The downsample's linearisation of a reversed depth: `z_near / (z_far - depth)`, or the planes of an orthogonal one. */
 export interface SsaoDepthLinearize {
   z_near: number;
@@ -211,15 +208,15 @@ export interface SsaoDepthLinearize {
  * depth correction, unflipped (`projection.cpp:787-806`), gives the linearisation.
  */
 export function ssaoDepthLinearize(projection: Projection): SsaoDepthLinearize {
-  if (isOrthogonal(projection)) {
-    const m22 = column(projection, 2, 2);
-    const m32 = column(projection, 3, 2);
-    const m33 = column(projection, 3, 3);
+  if (isOrthogonalProjection(projection)) {
+    const m22 = projectionColumn(projection, 2, 2);
+    const m32 = projectionColumn(projection, 3, 2);
+    const m33 = projectionColumn(projection, 3, 3);
     return { z_near: (m33 + m32) / m22, z_far: (m33 - m32) / -m22, isOrthogonal: true };
   }
   // The corrected row is `-0.5 * z + 0.5 * w`.
-  const corrected22 = -0.5 * column(projection, 2, 2) + 0.5 * column(projection, 2, 3);
-  const corrected32 = -0.5 * column(projection, 3, 2) + 0.5 * column(projection, 3, 3);
+  const corrected22 = -0.5 * projectionColumn(projection, 2, 2) + 0.5 * projectionColumn(projection, 2, 3);
+  const corrected32 = -0.5 * projectionColumn(projection, 3, 2) + 0.5 * projectionColumn(projection, 3, 3);
   const mul = -corrected32;
   const add = mul * corrected22 < 0 ? -corrected22 : corrected22;
   return { z_near: mul, z_far: add, isOrthogonal: false };
@@ -227,6 +224,7 @@ export function ssaoDepthLinearize(projection: Projection): SsaoDepthLinearize {
 
 /** The gather's push constants (`ss_effects.cpp:1162-1205`), by Godot's names. */
 export interface SsaoGatherParameters {
+  screen_size: [number, number];
   quality: number;
   half_screen_pixel_size: [number, number];
   half_screen_pixel_size_x025: [number, number];
@@ -248,9 +246,10 @@ export interface SsaoGatherParameters {
   adaptive_sample_limit: number;
 }
 
-/** The Environment's own SSAO settings the gather reads. */
-interface SsaoEnvironment {
+/** The Environment's own SSAO settings the gather, the blur and the interleave read. */
+export interface SsaoEnvironment {
   radius: number;
+  sharpness: number;
   intensity: number;
   power: number;
   detail: number;
@@ -267,8 +266,8 @@ export function ssaoGatherParameters(
   const { quality, isHalfSize } = project;
   const texelScale = isHalfSize ? 4 : 2;
   const halfScreenPixelSize: [number, number] = [texelScale / frame.width, texelScale / frame.height];
-  const tanHalfFovX = 1 / column(projection, 0, 0);
-  const tanHalfFovY = 1 / column(projection, 1, 1);
+  const tanHalfFovX = 1 / projectionColumn(projection, 0, 0);
+  const tanHalfFovY = 1 / projectionColumn(projection, 1, 1);
   let radius = ssao.radius;
   let radiusNearLimit = ssao.radius * 1.2;
   if (quality <= SSAO_QUALITY.LOW) {
@@ -279,6 +278,7 @@ export function ssaoGatherParameters(
   const fadeRange = project.fadeoutTo - project.fadeoutFrom;
   const { half } = ssaoBufferSizes(frame, isHalfSize);
   return {
+    screen_size: [frame.width, frame.height],
     quality: Math.max(0, quality - 1),
     half_screen_pixel_size: halfScreenPixelSize,
     half_screen_pixel_size_x025: [halfScreenPixelSize[0] * 0.75, halfScreenPixelSize[1] * 0.75],
@@ -286,7 +286,7 @@ export function ssaoGatherParameters(
     detail_intensity: ssao.detail,
     NDC_to_view_mul: [tanHalfFovX * 2, tanHalfFovY * -2],
     NDC_to_view_add: [-tanHalfFovX, tanHalfFovY],
-    is_orthogonal: isOrthogonal(projection),
+    is_orthogonal: isOrthogonalProjection(projection),
     radius,
     intensity: ssao.intensity,
     shadow_power: ssao.power,

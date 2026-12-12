@@ -9,6 +9,7 @@
 import type { EditorControlsHandle } from './EditorControlsHandle.js';
 import { orbitCursor, panCursor, scaleCursorDistance, type EditorCursor } from './godotEditorCursor.js';
 import {
+  activeTouchPoints,
   pinchSpanRatio,
   resolveTouchMode,
   touchCentroid,
@@ -60,7 +61,10 @@ export function endEditorTouch(
   gestureRef.current = null;
 }
 
-/** One touch `pointermove`. Returns whether the view moved. */
+/**
+ * One touch `pointermove`. Returns whether the view moved.
+ * @perFrame
+ */
 export function applyEditorTouchMove(
   event: PointerEvent,
   touchPoints: Map<number, TouchPoint>,
@@ -70,7 +74,7 @@ export function applyEditorTouchMove(
   if (!touchPoints.has(event.pointerId)) return false;
   touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
-  const active = [...touchPoints.values()];
+  const active = activeTouchPoints(touchPoints);
   const mode = resolveTouchMode(active.length);
   if (!mode) {
     gestureRef.current = null;
@@ -90,7 +94,12 @@ export function applyEditorTouchMove(
     };
     return false;
   }
-  gestureRef.current = { ...previous, centroid, span };
+  gestureRef.current = {
+    centroid,
+    span,
+    startSpan: previous.startSpan,
+    startDistance: previous.startDistance,
+  };
 
   const dx = centroid.x - previous.centroid.x;
   const dy = centroid.y - previous.centroid.y;
@@ -105,7 +114,13 @@ export function applyEditorTouchMove(
     // The centroid drives the pan and the span the zoom, measured from the anchor so a clamp on one
     // event cannot carry into the next. Inverted: spreading the fingers pulls the eye in.
     const spread = pinchSpanRatio(previous.startSpan, span);
-    const anchored: EditorCursor = { ...handle.cursor(), distance: previous.startDistance };
+    const cursor = handle.cursor();
+    const anchored: EditorCursor = {
+      target: cursor.target,
+      xRot: cursor.xRot,
+      yRot: cursor.yRot,
+      distance: previous.startDistance,
+    };
     const zoomed = scaleCursorDistance(anchored, 1 / spread, handle.zoomRange());
     handle.applyCursor(panCursor(zoomed, dx, dy));
   }

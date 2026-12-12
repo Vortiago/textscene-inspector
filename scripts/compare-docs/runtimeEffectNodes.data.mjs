@@ -130,6 +130,11 @@ export const RUNTIME_EFFECT_NODE_TYPES = [
     cite: 'skeleton_2d.cpp `NOTIFICATION_INTERNAL_PROCESS` calls `execute_modifications` on its stack',
   },
   {
+    type: 'BackBufferCopy',
+    effect: 'drives',
+    cite: 'back_buffer_copy.cpp `canvas_item_set_copy_to_backbuffer` sets the copy that later screen readers read',
+  },
+  {
     type: 'ShaderGlobalsOverride',
     effect: 'drives',
     cite: 'shader_globals_override.cpp `global_shader_parameter_set_override` re-shades each material that reads it',

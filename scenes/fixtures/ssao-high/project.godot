@@ -1,0 +1,14 @@
+; A res:// root of its own, because the SSAO quality is a PROJECT setting and no .tscn can carry one.
+; High quality downsamples the linear depth with its mips (ss_effects.cpp:521).
+
+config_version=5
+
+[application]
+
+config/name="SSAO high quality"
+run/main_scene="res://unit-environment-ssao-high.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+environment/ssao/quality=3

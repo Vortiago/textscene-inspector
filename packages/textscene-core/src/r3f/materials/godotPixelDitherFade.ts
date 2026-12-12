@@ -6,7 +6,7 @@
 
 import { GODOT_QUICK_HASH_GLSL } from '../../godot/rendering/quickHash';
 import type { ProgramInjection } from '../materialProgramInputs';
-import { editedProgram } from '../shaderPatch/chunkPatch';
+import { editedProgram } from '../programEdit/chunkPatch';
 
 const FADE_VARYING = 'vGodotFadePosition';
 

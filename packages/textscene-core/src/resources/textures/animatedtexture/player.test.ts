@@ -4,7 +4,7 @@ import { handleOf } from '../../../r3f/sharedTexture';
 import { AtlasHolders } from '../../../r3f/textureAtlas/atlasHolders';
 import { readableTextures } from '../../../r3f/textureAtlas/godotImage';
 import { godotTextureFilterState } from '../godotTextureFilter';
-import { textureView, releaseView } from '../textureView';
+import { textureView, viewToRelease } from '../textureView';
 import { frame, renderer, setup } from './animatedTexture.testkit';
 
 describe('AnimatedTexture draw', () => {
@@ -30,8 +30,8 @@ describe('AnimatedTexture draw', () => {
     players.draw(gl, 0.25, true);
     expect(handleOf(gl, sampler).__webglTexture).toBe(firstHandle);
     expect(vi.mocked(gl.initTexture)).toHaveBeenCalledTimes(uploads);
-    releaseView(sampler);
-    releaseView(second);
+    viewToRelease(sampler)?.dispose();
+    viewToRelease(second)?.dispose();
     release();
     expect(handleOf(gl, sampler).__webglTexture).toBeUndefined();
   });
@@ -104,7 +104,7 @@ it('rebinds the displayed frame after a source replacement and a restored contex
   expect(handleOf(gl, view).__webglTexture).toBeUndefined();
   players.draw(newContext, 0, true);
   expect(handleOf(newContext, view).__webglTexture).toBeDefined();
-  releaseView(view);
+  viewToRelease(view)?.dispose();
   release();
 });
 

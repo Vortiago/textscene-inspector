@@ -1,15 +1,24 @@
 ---
 type: Camera3D
 category: 3D
-status: done
-fixture: unit-camera3d.tscn
-image: unit-camera3d
 renders_as: Godot's editor frustum gizmo, drawn for every camera
 ---
 
 # Camera3D
 
-An authored viewpoint that draws nothing at runtime. The previewer matches that, so a capture with the Gizmos toggle off shows no camera in either image. With the toggle on, the previewer draws Godot's editor gizmo (`camera_3d_gizmo_plugin.cpp`) for every camera, faint while the camera is not selected (ADR-0056). Godot's billboard icon marks the origin. The gizmo sits on the node, and it takes the aspect of the viewport that holds the camera.
+An authored viewpoint that draws nothing at runtime, and whose attributes set the exposure and the depth of field of what it sees.
+
+## Gizmo
+
+<!-- compare: image=unit-camera3d status=done fixture=unit-camera3d.tscn -->
+
+Godot draws nothing for a camera at runtime. The previewer matches that, so a capture with the Gizmos toggle off shows no camera in either image. With the toggle on, the previewer draws Godot's editor gizmo (`camera_3d_gizmo_plugin.cpp`) for every camera, faint while the camera is not selected (ADR-0056). Godot's billboard icon marks the origin. The gizmo sits on the node, and it takes the aspect of the viewport that holds the camera.
+
+## Depth of field
+
+<!-- compare: image=unit-camera-attributes-dof-far status=done fixture=unit-camera-attributes-dof-far.tscn -->
+
+`dof_blur_far_enabled` at distance 8 and transition 6 over boxes at four depths. The boxes past the distance blur, and the emissive sparks spread to hexagons, as in Godot. Godot's `bokeh_dof.glsl` runs through the shader package for every shape and quality, near and far blur, a physical camera's lens and an orthogonal camera. The project's `depth_of_field_bokeh_shape` and `depth_of_field_bokeh_quality` choose the passes. A viewport with a transparent background draws no blur, as in Godot.
 
 ## Linting
 
@@ -73,7 +82,7 @@ Assigning CameraAttributesPhysical again sets all three values. Assigning Camera
 The camera renders with the authored `keep_aspect` and projection mode. A physical assignment sets the editor gizmo
 to Keep Height until the next `keep_aspect` write (`camera_3d.cpp:568`, `camera_3d_gizmo_plugin.cpp:185-220`). Orthogonal and frustum projections keep their
 `size`, and a frustum keeps its offset (`camera_3d.cpp:102-117`, `:532-591`).
-A perspective camera can draw with positive near and far planes in reverse order. An orthogonal camera also accepts signed planes.
+A perspective camera can draw with positive near and far planes in reverse order. An orthogonal camera also accepts signed planes. An orthogonal camera lights each point with the view to that point, as Godot does: `in-game-orthographic-lighting` shows the specular light across a flat floor.
 A frustum requires its far plane to follow its near plane (`projection.cpp:260-275`, `:344-354`, `:367`).
 
 Godot stores a node `fov = nan` and draws no geometry in the physical-camera fixture.
@@ -96,6 +105,5 @@ The radiance of a sky that two such viewports draw is baked once, at the exposur
 
 ## Known limitations
 
-- **Not drawn** The previewer does not render depth of field.
-- **Approximated** An orthogonal camera lights a surface with one view direction, not the direction to each point, so specular and Fresnel differ.
+- **Approximated** `depth_of_field_bokeh_use_jitter` draws a random sample offset on both sides, so no two frames match and no golden pins it.
 - **Editor only** The frustum gizmo and the icon appear only in Godot's editor, and here they draw for every camera when the Gizmos toggle is on.

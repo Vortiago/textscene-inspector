@@ -15,17 +15,11 @@ import { ControlClipProvider, useWorldClipPlanes } from '../../../../r3f/control
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
-import { HAIRLINE_THICKNESS_PX, hairlineQuadStartPx } from '../../../../r3f/controls/native/hairline';
+import { hairlineQuadStartPx } from '../../../../r3f/controls/native/hairline';
+import { CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX } from '../../../../godot/rendering/canvasPolyline';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
 import { multiplyModulate, useItemLinearColor } from '../../../../r3f/canvasItemModulate';
-import {
-  computeGridDots,
-  computeGridLines,
-  GRID_PATTERN_DOTS,
-  GRID_PATTERN_LINES,
-  type GridDot,
-  type GridLine,
-} from './grid';
+import { computeGridDots, computeGridLines, type GridDot, type GridLine } from './grid';
 import { resolveGraphEditConnections } from './connectionEndpoints';
 import { ConnectionLine } from './ConnectionLine';
 import { graphEditTopLayerSlots } from './internalControls';
@@ -53,9 +47,8 @@ import type { Rgba } from '../../../../godot/math/math';
 import { themeItemsOfType, requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { useStableVector2 } from '../../../../r3f/hooks/useStableVector2';
 import { shaderLineWidth } from './connectionStroke';
-
-/** `graph_edit.cpp:1945,1957`: `Rect2(x - 1, y - 1, 3, 3)`. */
-const DOT_SIZE_PX = 3;
+import { GRAPH_EDIT_GRID_DOT_SIZE_PX } from '../../../../godot/scene/graphEdit';
+import { GraphEditGridPattern } from '../../../../godot/scene/gui';
 
 /** Grid and connection colours take the tint while both are sRGB, before the one linear conversion. */
 function useColorQuad(base: Rgba, tintOwn: NativeControlComponentProps['tint']['own']) {
@@ -78,8 +71,8 @@ function GridLineQuad({
   renderOrder: number;
 }) {
   const { color, opacity } = line.major ? majorColor : minorColor;
-  const width = line.axis === 'vertical' ? HAIRLINE_THICKNESS_PX : rect.w;
-  const height = line.axis === 'vertical' ? rect.h : HAIRLINE_THICKNESS_PX;
+  const width = line.axis === 'vertical' ? CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX : rect.w;
+  const height = line.axis === 'vertical' ? rect.h : CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX;
   const x = line.axis === 'vertical' ? hairlineQuadStartPx(line.at) : 0;
   const y = line.axis === 'vertical' ? 0 : hairlineQuadStartPx(line.at);
   return (
@@ -101,8 +94,8 @@ function GridDotQuad({
   return (
     <CanvasItemGroup position={[dot.x - 1, -(dot.y - 1), 0]}>
       <ControlQuad
-        width={DOT_SIZE_PX}
-        height={DOT_SIZE_PX}
+        width={GRAPH_EDIT_GRID_DOT_SIZE_PX}
+        height={GRAPH_EDIT_GRID_DOT_SIZE_PX}
         color={colorQuad.color}
         opacity={colorQuad.opacity}
         renderOrder={renderOrder}
@@ -129,7 +122,7 @@ export function GraphEdit({
   const panelStyle = requiredThemeItem(solveNode.styleBoxes, 'panel');
 
   const showGrid = props.showGrid !== false;
-  const gridPattern = props.gridPattern ?? GRID_PATTERN_LINES;
+  const gridPattern = props.gridPattern ?? GraphEditGridPattern.LINES;
   const zoom = props.zoom ?? 1;
   const scrollOffsetX = props.scrollOffset?.x ?? 0;
   const scrollOffsetY = props.scrollOffset?.y ?? 0;
@@ -163,14 +156,14 @@ export function GraphEdit({
   const rectSize = useStableVector2({ x: rect.w, y: rect.h });
   const lines = useMemo(
     () =>
-      showGrid && gridPattern !== GRID_PATTERN_DOTS
+      showGrid && gridPattern !== GraphEditGridPattern.DOTS
         ? computeGridLines(rectSize, scrollOffset, zoom, snappingDistance)
         : [],
     [showGrid, gridPattern, rectSize, scrollOffset, zoom, snappingDistance]
   );
   const dots = useMemo(
     () =>
-      showGrid && gridPattern === GRID_PATTERN_DOTS
+      showGrid && gridPattern === GraphEditGridPattern.DOTS
         ? computeGridDots(rectSize, scrollOffset, zoom, snappingDistance)
         : { minor: [], major: [] },
     [showGrid, gridPattern, rectSize, scrollOffset, zoom, snappingDistance]

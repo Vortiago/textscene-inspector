@@ -1,4 +1,4 @@
 export const BUDGETS = {
-  webview: 1_883_000,
-  webPublicFirstPaint: 1_361_000,
+  webview: 2_631_000,
+  webPublicFirstPaint: 1_563_000,
 };

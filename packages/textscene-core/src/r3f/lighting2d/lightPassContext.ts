@@ -4,11 +4,14 @@
  * why each light list has its own buffer.
  */
 
+import { TemplateShadows } from './templateShadows.js';
+import { TemplateSdf } from './templateSdf.js';
 import { createContext, useContext } from 'react';
 import * as THREE from 'three';
 import type { CanvasLightDeclaration, ItemPlacement, LitItemRead, PassMeshRole } from './itemLightList.js';
 import type { CappedItem } from './itemLightCap.js';
 import type { CanvasClip } from './lightPassHost.js';
+import type { CanvasLightRows } from './lightRows.js';
 
 /** The accumulations of one item light list. */
 export interface CanvasLightList {
@@ -40,6 +43,8 @@ export interface ApartLightBuffers {
   readonly buffer: THREE.Texture;
   /** The albedo-free `shadow_color` terms of the lights that tint, or null while none does. */
   readonly shadowTintBuffer: THREE.Texture | null;
+  /** The lights kept apart. `places` and `modes` run on to `apartLightCapacity(count)`. */
+  readonly count: number;
   /**
    * Each layer's light in the canvas's world frame, y up: a positional light's position, or a
    * directional light's direction toward the light, in xy, and its height in z.
@@ -75,6 +80,8 @@ export interface CanvasLighting2D {
    * absent, and its items fall back to the canvas modulate they already know.
    */
   readonly lists: ReadonlyMap<string, CanvasLightList>;
+  /** The lights on the canvas, by ordinal, whatever the items read. */
+  readonly lights: ReadonlyMap<number, CanvasLightDeclaration>;
   /**
    * The accumulators' size in device pixels, the unit of `gl_FragCoord`. Mutated in place each
    * frame, so an item that binds it as a uniform value stays in step without re-rendering.
@@ -91,6 +98,10 @@ export interface CanvasLighting2D {
    * while a normal-mapped item reads the light.
    */
   registerApartPlacer(ordinal: number, placer: ApartPlacer): () => void;
+  /** What the canvas's template draws read of its lights, the same object for the canvas's life. */
+  readonly lightRows: CanvasLightRows;
+  /** The canvas's SDF, which an item whose shader calls `texture_sdf` lists itself on. */
+  readonly sdf: TemplateSdf;
   /** Hands the pass one of light `ordinal`'s meshes, which it shows only over the lists `role` draws in. */
   registerPassMesh(mesh: THREE.Object3D, ordinal: number, role: PassMeshRole): () => void;
   /**
@@ -104,11 +115,14 @@ export interface CanvasLighting2D {
 /** The lighting outside a 2D light pass: no lists, and every declaration a no-op. */
 export const INERT_CANVAS_LIGHTING: CanvasLighting2D = {
   lists: new Map(),
+  lights: new Map(),
   resolution: new THREE.Vector2(1, 1),
   registerLight: (_declaration: CanvasLightDeclaration) => ({ ordinal: 0, release: () => {} }),
   registerItem: (_placement: ItemPlacement, _read: LitItemRead) => () => {},
   registerCappedItem: (_item: CappedItem) => () => {},
   registerApartPlacer: (_ordinal: number, _placer: ApartPlacer) => () => {},
+  lightRows: { lights: new Map(), shadows: new TemplateShadows() },
+  sdf: new TemplateSdf(),
   registerPassMesh: (_mesh: THREE.Object3D, _ordinal: number, _role: PassMeshRole) => () => {},
   registerPassStep: (_step: LightPassStep) => () => {},
 };

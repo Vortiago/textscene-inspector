@@ -14,6 +14,7 @@ const scale = new THREE.Vector3();
 /**
  * Writes the matrix into `target` and returns it. `camera.matrixWorld` and
  * `camera.matrixWorldInverse` must be current.
+ * @perFrame
  */
 export function iconWorldMatrix(
   target: THREE.Matrix4,

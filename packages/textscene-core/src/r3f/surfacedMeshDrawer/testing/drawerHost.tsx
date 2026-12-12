@@ -4,6 +4,7 @@
  */
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
+import { expect, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import {
@@ -11,6 +12,8 @@ import {
   type GeometryInstance3DProperties,
 } from '../../../nodes/3d/geometryinstance3d/types';
 import { instanceAs } from '../../../nodes/3d/testing/reactThreeTestInstance';
+import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
+import { settleLoads } from '../../testing/settleLoads';
 import { nodeMaterial } from '../../materials/materialReference';
 import { SceneResourcesProvider, useSceneResources } from '../../SceneResourcesContext';
 import { withGeometryInstance } from '../../visibilityRange/geometryInstance';
@@ -18,6 +21,7 @@ import type { MeshPart } from '../SurfacedMeshDrawer';
 
 /** The albedos of `MATERIALS`, as `albedos` reads them. */
 export const RED = 0xff0000;
+export const BLACK = 0x000000;
 export const GREEN = 0x00ff00;
 export const BLUE = 0x0000ff;
 export const YELLOW = 0xffff00;
@@ -129,7 +133,28 @@ export async function renderUnderInstance(
   properties: Partial<GeometryInstance3DProperties> = {}
 ): Promise<Rendered> {
   const Leaf = withGeometryInstance(() => drawer);
-  return ReactThreeTestRenderer.create(underMaterials(<Leaf node={instanceNode(properties)} />));
+  const renderer = await ReactThreeTestRenderer.create(
+    underMaterials(<Leaf node={instanceNode(properties)} />)
+  );
+  await settleDrawn(renderer);
+  return renderer;
+}
+
+/** The first load imports the translator, which takes seconds on a cold module cache. */
+const TRANSLATOR_LOAD_TIMEOUT_MS = 20_000;
+
+/** Waits until every draw holds a material that draws: a hidden surface stands in while its shader loads. */
+export async function settleDrawn(renderer: Rendered): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      await settleLoads();
+      for (const mesh of renderer.scene.findAll((node) => (node.instance as THREE.Mesh).isMesh === true)) {
+        const { material } = mesh.instance as THREE.Mesh;
+        expect((Array.isArray(material) ? material : [material]).some((m) => m.visible)).toBe(true);
+      }
+    },
+    { timeout: TRANSLATOR_LOAD_TIMEOUT_MS }
+  );
 }
 
 /** `element` with `MATERIALS` as the scene's sub-resources. */
@@ -146,5 +171,5 @@ export function drawn<T extends THREE.Object3D = THREE.Mesh>(renderer: Rendered,
 export function albedos(object: THREE.Object3D): number[] {
   const { material } = object as THREE.Mesh;
   const held = Array.isArray(material) ? material : [material];
-  return held.filter((m) => m.visible).map((m) => (m as THREE.MeshStandardMaterial).color.getHex());
+  return held.filter((m) => m.visible).map((m) => parseInt(albedoHex(m), 16));
 }

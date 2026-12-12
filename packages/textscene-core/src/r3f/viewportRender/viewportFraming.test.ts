@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 
 import {
+  orthoViewRect,
   frameOverView,
   applyOrthoFrame,
   godotCanvasPlacement,
@@ -331,5 +332,20 @@ describe('frameOverView', () => {
     expect([cx + framed.left, cx + framed.right, cy + framed.top, cy + framed.bottom]).toEqual([
       0, 512, 0, -300,
     ]);
+  });
+});
+
+describe('orthoViewRect', () => {
+  it('is the world rect the frustum frames from the camera', () => {
+    const camera = new THREE.OrthographicCamera(-40, 40, 30, -30);
+    camera.position.set(100, -50, 10);
+    expect(orthoViewRect(camera, { x: 0, y: 0, w: 0, h: 0 })).toEqual({ x: 60, y: -80, w: 80, h: 60 });
+  });
+
+  it("shrinks by the camera's zoom", () => {
+    const camera = new THREE.OrthographicCamera(-40, 40, 30, -30);
+    camera.position.set(100, -50, 10);
+    camera.zoom = 2;
+    expect(orthoViewRect(camera, { x: 0, y: 0, w: 0, h: 0 })).toEqual({ x: 80, y: -65, w: 40, h: 30 });
   });
 });

@@ -1,4 +1,5 @@
 import { renderHook } from '@testing-library/react';
+import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { canvasColorSpaceOf } from '../canvasColorSpace';
 import { useBackdropTarget } from './useBackdropTarget';
@@ -7,6 +8,14 @@ describe('useBackdropTarget', () => {
   it('answers null while the backdrop is not wanted', () => {
     const { result } = renderHook(() => useBackdropTarget(8, 8, 'view', canvasColorSpaceOf(false)));
     expect(result.current(false)).toBeNull();
+  });
+
+  it("reads the canvas from its top row, as the world's background plane draws in Godot's rows", () => {
+    const { result } = renderHook(() => useBackdropTarget(8, 8, 'view', canvasColorSpaceOf(false)));
+    const texture = result.current(true)!.texture;
+    texture.updateMatrix();
+    const top = new THREE.Vector2(0.5, 0).applyMatrix3(texture.matrix);
+    expect(top.y).toBe(1);
   });
 
   it('keeps one target across draws of the same inputs', () => {

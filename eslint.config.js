@@ -3,6 +3,9 @@ import tseslint from '@typescript-eslint/eslint-plugin';
 import tsparser from '@typescript-eslint/parser';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
+import { frameGarbagePlugin } from './scripts/frameGarbage/frameGarbage.mjs';
+import { gpuWaitPlugin } from './scripts/frameGarbage/gpuWait.mjs';
+import { stateHandoffPlugin } from './scripts/frameGarbage/stateHandoff.mjs';
 import { layersPlugin } from './scripts/layers/layers.mjs';
 
 /** The imports that pull React or THREE into a module, for a file that must stay free of both. */
@@ -50,6 +53,7 @@ const CORE_DIRECTORIES_OUTSIDE_SHADERS = [
 
 /** An app that mounts the view imports these from `@textscene/renderer`, as an npm user does. */
 export const RENDERER_ENTRY_NAMES = [
+  'BootSplash',
   'CameraState',
   'CanvasView',
   'EditorCameraNode',
@@ -66,6 +70,7 @@ export const RENDERER_ENTRY_NAMES = [
   'Variant',
   'View',
   'ViewFreelook',
+  'ViewLoading',
   'ViewOptions',
   'ViewUpdate',
   'ViewShow',
@@ -148,6 +153,39 @@ const MODULE_WEAKMAP = {
   ].join(', '),
   message:
     'Build a cache keyed by an object with perObject (@textscene/utils/perObject, its keeps and stamp options), or add `// eslint-disable-next-line no-restricted-syntax -- <the reason perObject does not fit>`.',
+};
+
+/** three's 2D texture helper adds a UV-matrix uniform that updates each draw: Godot has no UV matrix. */
+const THREE_TEXTURE_HELPER = {
+  selector:
+    "ImportDeclaration[source.value=/^three\\/(tsl|webgpu)$/] > ImportSpecifier[imported.name='texture'], NewExpression[callee.name='TextureNode']",
+  message:
+    'Read a texture with shaderUvTexture (shaders/uniforms/shaderUvTexture.ts), which has no UV-matrix uniform to update each draw.',
+};
+
+/** three r186 renamed `Source`, and each construction of the old name warns in the console. */
+const THREE_DEPRECATED_SOURCE = {
+  selector:
+    "MemberExpression[object.name='THREE'][property.name='Source'], ImportDeclaration[source.value='three'] > ImportSpecifier[imported.name='Source']",
+  message: 'Use TextureSource: three r186 renamed Source, and constructing the old name warns.',
+};
+
+/** A GL query of state three tracks waits on the GPU process: three's own record answers at no cost. */
+const GL_BINDING_QUERY = {
+  selector:
+    "CallExpression[callee.property.name='getParameter'] > MemberExpression.arguments:first-child[property.name=/_BINDING(_2D)?$|^SAMPLES$/]",
+  message:
+    "Read three's record instead (renderer.getRenderTarget, renderer.properties, renderer.state): a getParameter of a binding waits on the GPU process. A raw bind between draws must restore the unit's texture, which three's state cannot report, so it keeps its query behind a disable (rowStore.ts uploadBetweenDraws).",
+};
+
+/** A node updated each draw repeats its work for every object a frame draws: once a frame is the default. */
+const NODE_UPDATE_PER_DRAW = {
+  selector: [
+    "PropertyDefinition[key.name='updateType'] > MemberExpression.value[property.name=/^(RENDER|OBJECT)$/]",
+    "AssignmentExpression[left.property.name='updateType'] > MemberExpression.right[property.name=/^(RENDER|OBJECT)$/]",
+  ].join(', '),
+  message:
+    'Update the node once a frame with NodeUpdateType.FRAME, or add `// eslint-disable-next-line no-restricted-syntax -- <what changes between draws>`.',
 };
 
 /** `Math.max(...x)` and `Math.min(...x)` throw RangeError past about 10^5 elements. */
@@ -360,9 +398,7 @@ export default [
     },
   },
 
-  // The shader module imports only three.js, `godot/` and its own files (ADR-0072), so a three.js
-  // app with no React can draw with it. This is the fast editor-time guard against the obvious
-  // leak. `shaders/importRule.test.ts` checks the whole module graph.
+  // A three.js app with no React draws with the shader module (ADR-0072); importRule.test.ts walks its graph.
   {
     files: ['packages/textscene-core/src/shaders/**/*.ts'],
     ignores: ['**/*.test.ts'],
@@ -384,9 +420,14 @@ export default [
               ]),
               // A three.js path such as `three/addons/utils/*` ends in a core directory's name.
               '!three/**',
+              // Three files of utils import nothing, so the bundle inlines them (ADR-0072).
+              '!@textscene/utils',
+              '!@textscene/utils/perObject',
+              '!@textscene/utils/truncate',
+              '!@textscene/utils/logger',
             ],
             message:
-              'The shader module imports only three.js, godot/ and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
+              'The shader module imports only three.js, godot/, @textscene/utils/{perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
           },
           ...NODE_ONLY_PATTERNS,
         ],
@@ -408,7 +449,16 @@ export default [
     files: BROWSER_AND_NODE_SOURCES,
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
     rules: {
-      'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, MODULE_WEAKMAP, ...SOURCE_GUARDS],
+      'no-restricted-syntax': [
+        'error',
+        REGISTER_ALL_SPREAD,
+        MODULE_WEAKMAP,
+        NODE_UPDATE_PER_DRAW,
+        THREE_TEXTURE_HELPER,
+        THREE_DEPRECATED_SOURCE,
+        GL_BINDING_QUERY,
+        ...SOURCE_GUARDS,
+      ],
     },
   },
   // The apps repeat the source guards: no block above covers them.
@@ -483,6 +533,10 @@ export default [
         'error',
         REGISTER_ALL_SPREAD,
         MODULE_WEAKMAP,
+        NODE_UPDATE_PER_DRAW,
+        THREE_TEXTURE_HELPER,
+        THREE_DEPRECATED_SOURCE,
+        GL_BINDING_QUERY,
         ...SOURCE_GUARDS,
         {
           selector:
@@ -507,6 +561,18 @@ export default [
     plugins: { layers: layersPlugin },
     rules: {
       'layers/import-down': 'error',
+    },
+  },
+
+  // A per-frame function builds no garbage, never waits on the GPU, and needs no render (ADR-0110, ADR-0118).
+  {
+    files: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}', 'examples/*/src/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
+    plugins: { frame: frameGarbagePlugin, gpu: gpuWaitPlugin, state: stateHandoffPlugin },
+    rules: {
+      'frame/no-garbage': 'error',
+      'gpu/no-wait': 'error',
+      'state/no-frame-handoff': 'error',
     },
   },
 
@@ -538,11 +604,22 @@ export default [
       '**/scripts/**/*.js',
       '**/scripts/**/*.mjs',
       'githooks/*.mjs',
+      'apps/textscene-three-godot-shaders/tests/**/*.mjs',
       'examples/*/e2e/*.mjs',
     ],
     languageOptions: {
       globals: {
         ...globals.node,
+      },
+    },
+  },
+
+  // The shader package's test pages run in the browser, beside three.js alone.
+  {
+    files: ['apps/textscene-three-godot-shaders/tests/**/page/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
       },
     },
   },

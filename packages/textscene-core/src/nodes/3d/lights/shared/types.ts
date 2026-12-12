@@ -13,6 +13,9 @@ export interface BaseLightProperties {
 
   light_energy: number;
 
+  /** The render layers of the instances the light lights. */
+  light_cull_mask: number;
+
   /** `Light3D::BakeMode`: a Static light is baked into a lightmap, which then skips it. */
   light_bake_mode: number;
 
@@ -50,6 +53,11 @@ export interface BaseLightWithNormalBias extends BaseLightProperties {
 export interface PositionalLightProperties extends BaseLightWithNormalBias {
   /** The light's size in metres, which softens its shadow (optional). */
   light_size?: number;
+
+  shadow_transmittance_bias?: number;
+
+  /** The raw `light_projector` texture reference, which the light multiplies its colour by. */
+  light_projector?: string;
 
   distance_fade_enabled?: boolean;
 

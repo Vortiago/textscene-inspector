@@ -7,7 +7,7 @@ import {
   type Transform3D,
 } from '../../../../godot/math/transform3d.js';
 import { vector3Div, vector3Sub } from '../../../../godot/math/vector.js';
-import { ReferenceType } from '../../../../godot/scene/skeletonModifier.js';
+import { ReferenceType } from '../../../../godot/scene/boneConstraint3d.js';
 import type { PoseModifierReader } from '../../skeleton3d/poseModifier.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import type { BoneConstraintSetting, BoneConstraint3DProperties } from './types.js';

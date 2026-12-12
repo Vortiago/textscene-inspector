@@ -115,7 +115,7 @@ describe('CanvasItem2D', () => {
       registry = useAnimatedValueRegistry();
       return null;
     }
-    const body = (tint: { color: THREE.Color; opacity: number }) => (
+    const body = ({ tint }: { tint: { color: THREE.Color; opacity: number } }) => (
       <mesh>
         <planeGeometry />
         <meshBasicMaterial color={tint.color} opacity={tint.opacity} transparent />
@@ -187,7 +187,7 @@ describe('CanvasItem2D', () => {
       self_modulate: 'Color(0, 0, 0, 1)',
     });
     const child = makeNode({});
-    const body = (tint: { color: THREE.Color; opacity: number }) => (
+    const body = ({ tint }: { tint: { color: THREE.Color; opacity: number } }) => (
       <mesh>
         <planeGeometry />
         <meshBasicMaterial color={tint.color} opacity={tint.opacity} transparent />
@@ -244,6 +244,40 @@ describe('CanvasItem2D', () => {
       expect(tint.own).toMatchObject({ r: 1, g: 0, b: 0 });
       expect(material).toBeNull();
       expect(zFinal).toBe(2);
+    });
+  });
+
+  describe('a modulate alpha under 0.007', () => {
+    const culled = () => makeNode({ modulate: 'Color(1, 1, 1, 0.006)' });
+    const body = () => (
+      <mesh name="body">
+        <planeGeometry />
+      </mesh>
+    );
+    const meshNames = (r: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>) =>
+      r.scene.findAllByType('Mesh').map((m) => (m.instance as THREE.Mesh).name);
+
+    it('draws no own pixels and builds no own items', async () => {
+      const node = culled();
+      const ownItems = vi.fn((_state: CanvasItemState) => null);
+      const r = await ReactThreeTestRenderer.create(
+        <CanvasItem2D node={node} props={node2DProps(node)} body={body} ownItems={ownItems} />
+      );
+      expect(meshNames(r)).toEqual([]);
+      expect(ownItems).not.toHaveBeenCalled();
+    });
+
+    it('still draws its light, which is no item of the cull walk', async () => {
+      const node = culled();
+      const light = (
+        <mesh name="light">
+          <planeGeometry />
+        </mesh>
+      );
+      const r = await ReactThreeTestRenderer.create(
+        <CanvasItem2D node={node} props={node2DProps(node)} body={body} light={light} />
+      );
+      expect(meshNames(r)).toEqual(['light']);
     });
   });
 });

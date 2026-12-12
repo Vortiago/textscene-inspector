@@ -4,9 +4,6 @@ import type { Aabb } from '../../../../godot/math/aabb';
 import type { GpuEmitter } from '../../../shared/gpuparticles/emitter';
 import type { GeometryInstance3DProperties } from '../../geometryinstance3d/types';
 
-/** `MAX_DRAW_PASSES` (`gpu_particles_3d.h`). */
-export const MAX_DRAW_PASSES = 4;
-
 export interface GPUParticles3DProperties extends GeometryInstance3DProperties {
   /**
    * `visibility_aabb`, the whole box of the instance (`particles_storage.cpp:691-696`). An
@@ -26,6 +23,10 @@ export interface GPUParticles3DProperties extends GeometryInstance3DProperties {
   drawSkin: string | undefined;
   /** `transform_align`; one of the four 4.6.3 accepts. */
   transformAlign: number;
+  /** `collision_base_size`, the particle's size against a collider (`gpu_particles_3d.h:79`). */
+  collisionBaseSize: number;
+  /** The `sub_emitter` path, relative to the node; null for none. */
+  subEmitter: string | null;
   /** The raw mesh reference of each draw pass up to `draw_passes`; undefined for a pass with no mesh. */
   drawPasses: Array<string | undefined>;
 }

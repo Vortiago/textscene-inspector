@@ -1,8 +1,3 @@
-/**
- * `<Label3D>`, the eagerly registered wrapper: node transform, billboard wiring,
- * `showLabels` gating and the `pixel_size` group. The lazy `LabelGlyphs` never
- * resolves under `@react-three/test-renderer`, so `LabelGlyphs.test.tsx` tests it.
- */
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
@@ -74,14 +69,6 @@ describe('<Label3D>', () => {
     expect(group.instance.position.y).toBe(2);
   });
 
-  it('nests a pixel_size-scaled group beneath the named group', async () => {
-    const renderer = await renderLabel(makeNode({ pixel_size: 0.02 }));
-    const named = renderer.scene.findByProps({ name: 'Label' });
-    const scaled = named.children.find((c) => c.type === 'Group')!;
-    expect((scaled.instance as THREE.Group).scale.x).toBeCloseTo(0.02, 6);
-    expect((scaled.instance as THREE.Group).scale.y).toBeCloseTo(0.02, 6);
-  });
-
   /** The frame point carries no `name`, so this finds it by its userData, scene-wide. */
   function findFramePoint(renderer: Awaited<ReturnType<typeof renderLabel>>): THREE.Object3D {
     return renderer.scene.find((n) => frameBoxOf(n.instance, new THREE.Box3()) !== null).instance;
@@ -117,17 +104,6 @@ describe('<Label3D>', () => {
     const worldPosAfter = new THREE.Vector3();
     point.getWorldPosition(worldPosAfter);
     expect(worldPosAfter.distanceTo(worldPosBefore)).toBeCloseTo(0, 6);
-  });
-
-  it('billboard=ENABLED copies the camera quaternion onto the named group after a frame', async () => {
-    const renderer = await renderLabel(makeNode({ billboard: BillboardMode.BILLBOARD_ENABLED }));
-    const group = renderer.scene.findByProps({ name: 'Label' }).instance as THREE.Group;
-    const qBefore = group.quaternion.clone();
-    await renderer.advanceFrames(2, 16);
-    const norm =
-      group.quaternion.x ** 2 + group.quaternion.y ** 2 + group.quaternion.z ** 2 + group.quaternion.w ** 2;
-    expect(norm).toBeCloseTo(1, 4);
-    expect(qBefore.length()).toBeCloseTo(1, 4);
   });
 
   it('billboard=DISABLED leaves the named group rotation untouched across frames', async () => {

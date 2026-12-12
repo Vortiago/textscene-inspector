@@ -17,8 +17,23 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { PNG } from 'pngjs';
-import { CANVAS_2D_CAPTURE, CANVAS_CAPTURE, SETTLE_SIM_SECONDS } from '../visual/previewServer.mjs';
+import {
+  CANVAS_2D_CANVAS,
+  CANVAS_2D_CAPTURE,
+  CANVAS_CAPTURE,
+  SETTLE_SIM_SECONDS,
+} from '../visual/previewServer.mjs';
+import { canvas2DCanvasFor } from '../visual/preview/appContract.mjs';
 import { LAVAPIPE_LOADER_ENV } from './lavapipe.mjs';
+import {
+  formatGpuTime,
+  GPU_TIME_DEFAULT_FRAMES,
+  GPU_TIME_WARMUP_FRAMES,
+  GPU_TIME_ARGV,
+  gpuTimeScript,
+  hasHostDisplay,
+  parseGpuTime,
+} from './gpuTime.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
 
 /**
@@ -115,8 +130,9 @@ const IN_GAME_IGNORED = [
   ['--frame', 'the mode adds no camera', (o) => o.frame],
   ['--fov', 'the mode adds no camera', (o) => o.fovExplicit],
   ['--emit-bounds', 'the mode places no camera from bounds', (o) => o.boundsOut != null],
-  ['--width', 'the window is the size the project sets', (o) => o.width !== DEFAULT_WIDTH],
-  ['--height', 'the window is the size the project sets', (o) => o.height !== DEFAULT_HEIGHT],
+  ['--width', 'the window is the size the project sets', (o) => o.width !== null],
+  ['--height', 'the window is the size the project sets', (o) => o.height !== null],
+  ['--gpu-time', 'the bootstrap times only its own captures, not the game', (o) => o.gpuTimeFrames > 0],
 ];
 
 /**
@@ -170,11 +186,7 @@ export function renderingMethodFallbackMessage(requested, rendered) {
   );
 }
 
-/**
- * The refusal for a Vulkan frame drawn by another device than lavapipe, or null. The browser side
- * of a comparison renders on lavapipe (`launchGodotComparisonBrowser`), and a GPU rasterises
- * differently. An OpenGL frame passes: Xvfb draws it in software on every host.
- */
+/** The refusal for a Vulkan frame off lavapipe, or null. OpenGL (Xvfb software) frames pass. */
 export function renderingDeviceMessage(rendered) {
   if (!rendered || rendered.driver !== 'vulkan' || /llvmpipe/i.test(rendered.adapter)) return null;
   return (
@@ -188,7 +200,7 @@ export function renderingDeviceMessage(rendered) {
  * the root (`ROOT_ONLY_VIEWPORT_PROPERTIES`). The SubViewport arm stays the default: no window
  * manager or screen size reaches its rectangle, and it refuses when a project sets one of those.
  */
-const ROOT_WINDOW_MODE = '2d-root';
+export const ROOT_WINDOW_MODE = '2d-root';
 
 /**
  * The 2D viewport settings Godot applies to `SceneTree`'s root `Window` and to nothing else, so a
@@ -336,8 +348,28 @@ function positiveNumber(flag, raw) {
   return value;
 }
 
+/** The frames of the `--gpu-time` at `argv[index]`: the count that follows it, or the default. */
+export function gpuTimeFramesAt(argv, index) {
+  if (!/^[\d.]+$/.test(argv[index + 1] ?? '')) return { frames: GPU_TIME_DEFAULT_FRAMES, index };
+  return { frames: positiveInteger('--gpu-time', argv[index + 1]), index: index + 1 };
+}
+
+function positiveInteger(flag, raw) {
+  const value = positiveNumber(flag, raw);
+  if (!Number.isInteger(value)) throw new Error(`${flag} needs a whole number, got "${raw}"`);
+  return value;
+}
+
+/** `--particles settle`: each emitter at the instant the previewer draws it. */
+export const PARTICLES_SETTLE = 'settle';
+
+/** `--particles`: seconds to advance every emitter, or {@link PARTICLES_SETTLE}. */
+export function particlesArg(raw) {
+  return raw === PARTICLES_SETTLE ? PARTICLES_SETTLE : nonNegativeNumber('--particles', raw);
+}
+
 /** Like `positiveNumber`, but 0 is a meaningful value rather than a mistake. */
-function nonNegativeNumber(flag, raw) {
+export function nonNegativeNumber(flag, raw) {
   const value = Number(raw);
   if (!Number.isFinite(value) || value < 0) {
     throw new Error(`${flag} needs a non-negative number, got "${raw}"`);
@@ -378,8 +410,8 @@ export function parseArgs(argv) {
   const args = {
     scene: null,
     out: null,
-    width: DEFAULT_WIDTH,
-    height: DEFAULT_HEIGHT,
+    width: null,
+    height: null,
     previews: true,
     // The editor viewport's fov, not a bare Camera3D's 75: the previewer draws at 70, so 75 would
     // be a silent zoom difference in every frame.
@@ -403,6 +435,7 @@ export function parseArgs(argv) {
     renderingDriver: null,
     debugCollisions: false,
     hostCalls: [],
+    gpuTimeFrames: 0,
   };
 
   const given = new Set();
@@ -445,10 +478,7 @@ export function parseArgs(argv) {
         }
         break;
       case '--mode':
-        // A CanvasItem or CanvasLayer root renders through a SubViewport the size of the project
-        // viewport, the rectangle the previewer's 2D stage draws, so `--width` and `--height` do
-        // not apply. A forced 3D camera would draw a sky with the Controls laid out wrongly. The flag
-        // forces the path when the root's type does not settle it.
+        // Forces the path when the root's type does not settle it: a 3D camera lays Controls out wrongly.
         args.mode = oneOf('--mode', RENDER_MODES, argv[++i]);
         break;
       case '--fov':
@@ -474,12 +504,16 @@ export function parseArgs(argv) {
         // shows. Godot runs the named seconds through `_advance_particles`, on top of an authored
         // `preprocess` (`cpu_particles_2d.cpp:727-731`): `2` on `preprocess = 1.5` settles at 3.5 s.
         // Record the value in the fixture header and the sheet.
-        args.particles = nonNegativeNumber('--particles', argv[++i]);
+        args.particles = particlesArg(argv[++i]);
         break;
       case '--debug-collisions':
         // The editor's "Visible Collision Shapes" run flag: a 2D joint draws its marker in a game too
         // (`pin_joint_2d.cpp:42-50`).
         args.debugCollisions = true;
+        break;
+      case '--gpu-time':
+        // Godot's side of `textscene.profile()`, on the host GPU.
+        ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
         break;
       case '--rendering-driver':
         args.renderingDriver = oneOf('--rendering-driver', DRIVER_NAMES, argv[++i]);
@@ -498,6 +532,7 @@ export function parseArgs(argv) {
     }
   }
   if (args.mode === IN_GAME_MODE) refuseIgnoredByInGame(given);
+  if (args.gpuTimeFrames > 0) refuseUntimed(args);
 
   return args;
 }
@@ -536,6 +571,18 @@ export function parseCall(text) {
 function refuseIgnoredByInGame(given) {
   for (const [flag, reason] of IN_GAME_IGNORED) {
     if (given.has(flag)) throw new Error(`--mode ${IN_GAME_MODE} cannot take ${flag}: ${reason}.`);
+  }
+}
+
+/** Throws for an OpenGL driver, which records no time, and for a probe of the host-GPU picture. */
+function refuseUntimed({ probes, renderingDriver }) {
+  if (RENDERING_DRIVERS[renderingDriver] === 'gl_compatibility') {
+    throw new Error(
+      `--gpu-time cannot take --rendering-driver ${renderingDriver}: it has no RenderingDevice to time.`
+    );
+  }
+  if (probes.length > 0) {
+    throw new Error('--gpu-time cannot take --probe: the picture comes from the host GPU, not lavapipe.');
   }
 }
 
@@ -584,10 +631,17 @@ function dropSection(ini, name) {
 
 const WINDOW_MODE_SETTING = /^window\/size\/mode\s*=/;
 
+/** The size the project asks for. The root-window arm and a timed run pin the window to it. */
+export function projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }) {
+  if (rootWindow) return { ...canvas2DSize, pinWindowToViewport: true };
+  if (inGame) return { ...canvas2DSize, inGame: true };
+  return { width, height, pinWindowToViewport: onHostGpu, unstretched: onHostGpu };
+}
+
 /** The generated `project.godot`. `inGame` keeps the default environment and the window settings. */
 export function projectConfig(
   sourceIni,
-  { width, height, pinWindowToViewport = false, runScripts = true, inGame = false }
+  { width, height, pinWindowToViewport = false, unstretched = false, runScripts = true, inGame = false }
 ) {
   const drop = [
     /^window\/size\/viewport_width\s*=/,
@@ -613,9 +667,7 @@ export function projectConfig(
   // The monitor a fullscreen or maximised window fills is unknown here, so only the sizes stay.
   if (inGame) drop.push(WINDOW_MODE_SETTING);
 
-  // A window override or a fullscreen `window/size/mode` makes the stretch transform scale the
-  // picture, so the root-window arm would draw a rectangle the previewer never draws. Only that
-  // arm drops them: a blanket drop would move every existing 3D reference.
+  // An override or a fullscreen mode rescales the frame. A drop for every arm would move every 3D reference.
   if (pinWindowToViewport) {
     drop.push(
       /^window\/size\/window_width_override\s*=/,
@@ -623,6 +675,9 @@ export function projectConfig(
       WINDOW_MODE_SETTING
     );
   }
+
+  // A `viewport` stretch with a scale draws the 3D below the window size: 160 x 120 for 320 x 240 at 2.
+  if (unstretched) drop.push(/^window\/stretch\//);
 
   // An autoload runs before the scene exists, so stripping the scene's scripts misses it. Only a
   // game runs one (`main/main.cpp:4397`), never the editor this harness mirrors. An autoload that
@@ -797,8 +852,11 @@ export function bootstrapScript({
   fov,
   fovExplicit,
   canvas2DSize,
+  layout2DSize = canvas2DSize,
   particles = PARTICLES_PROCESS_DEFAULT,
   hostCalls = [],
+  gpuTimeFrames = 0,
+  gpuTimeOut = '',
 }) {
   if (simSeconds !== 0) {
     throw new Error(
@@ -837,9 +895,12 @@ const MODE := "${mode}"
 const SCENE_CAMERA := ${sceneCamera ? 'true' : 'false'}
 const SCENE_CAMERA_PATH := ${gdString(sceneCameraPath ?? '')}
 const FOV := ${fov}
-const PARTICLES_PROCESS := ${particles}
+const PARTICLES_PROCESS := ${particles === PARTICLES_SETTLE ? 0 : particles}
+const PARTICLES_SETTLE := ${particles === PARTICLES_SETTLE ? 'true' : 'false'}
 const CANVAS_2D_SIZE := Vector2i(${canvas2DSize.width}, ${canvas2DSize.height})
+const LAYOUT_2D_SIZE := Vector2i(${layout2DSize.width}, ${layout2DSize.height})
 const FOG_JITTER_CYCLE_FRAMES := ${FOG_JITTER_CYCLE_FRAMES}
+const FOG_FRAME_NUMBER_LEAD := 2
 const FOG_HISTORY_MAX_CYCLES := ${FOG_HISTORY_MAX_CYCLES}
 const RENDER_QUIET_FRAMES := ${RENDER_QUIET_FRAMES}
 const RENDER_QUIET_MSEC := ${RENDER_QUIET_MSEC}
@@ -850,6 +911,7 @@ const HOST_CALLS := [
 ${hostCalls.map((call) => `\t${hostCallRow(call)},`).join('\n')}
 ]
 const CONVERGENCE_FRAMES := ${CONVERGENCE_FRAMES}
+${gpuTimeScript({ frames: gpuTimeFrames, out: gpuTimeOut })}
 
 # Set by a refusal inside the render, so the ONE quit() below carries a non-zero
 # exit code. A mid-walk quit() would be reset to 0 by that same call.
@@ -890,6 +952,9 @@ func _ready() -> void:
 	# 2D arms draw the SAME rectangle and so report the same "2d": which viewport
 	# composed it is the harness's business, not the pairing's.
 	_write_mode(kind)
+	# A 2D emitter's first draw steps by the frame's delta (cpu_particles_2d.cpp:742-761), its frozen pose by zero.
+	if kind == "2d" and (PARTICLES_PROCESS > 0.0 or PARTICLES_SETTLE):
+		Engine.time_scale = 0.0
 	match kind:
 		"in-game":
 			await _render_in_game(target)
@@ -943,10 +1008,15 @@ func _render_3d(target: Node) -> void:
 	_place_camera(target)
 	await _converge(get_viewport())
 	_save_capture(get_viewport())
-	_write_bounds(target)
+${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(get_viewport())\n' : ''}	_write_bounds(target)
 
 func _save_capture(source: Viewport) -> void:
 	_viewport_image(source).save_png(OUT)
+
+# The previewer's 2D frame sits at the stage's origin. A timed stage smaller than the project
+# rect keeps its own size: a region past the image fills with blank pixels (image.cpp get_region).
+func _save_project_rect(source: Viewport) -> void:
+	_viewport_image(source).get_region(Rect2i(Vector2i.ZERO, LAYOUT_2D_SIZE.min(CANVAS_2D_SIZE))).save_png(OUT)
 
 # An HDR viewport stores linear half floats, which no screen shows as they are: the blit to the
 # screen converts them to sRGB (renderer_compositor_rd.cpp:98). Converted as floats, since
@@ -975,15 +1045,18 @@ func _linear_to_srgb_value(value: float) -> float:
 	return (roundf(srgb * 255.0) + 0.5) / 255.0
 
 # A 2D scene has nothing to point a camera at: Godot draws it through the
-# canvas transform into the PROJECT VIEWPORT rectangle, and a Control resolves
-# its anchors against that rectangle — so the frame size is part of the picture,
-# not a capture setting. Rendering into a SubViewport of exactly that size gives
-# the game frame 1:1 whatever the window is, which is the rectangle the
-# previewer's 2D stage draws. No preview sun or environment: those are
-# Node3DEditor's, and 2D lighting is a scene's own business.
+# canvas transform, and a Control resolves its anchors against the PROJECT
+# VIEWPORT rectangle (control.cpp:700). The SubViewport is the previewer's 2D
+# stage, as the editor's viewport is its panel: lights cull against that whole
+# view (renderer_viewport.cpp:390), and the picture keeps the project rect at
+# the origin. No preview sun or environment: those are Node3DEditor's, and 2D
+# lighting is a scene's own business.
 func _render_2d(target: Node) -> void:
 	var vp := SubViewport.new()
 	vp.size = CANVAS_2D_SIZE
+	# The bigger stage keeps the project rect for layout (viewport.cpp:1212).
+	if LAYOUT_2D_SIZE != CANVAS_2D_SIZE:
+		vp.size_2d_override = LAYOUT_2D_SIZE
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	# The root embeds subwindows and a SubViewport does not, so without this a Window
 	# in the scene embeds in the root, outside the capture (window.cpp:1400-1420).
@@ -998,8 +1071,8 @@ func _render_2d(target: Node) -> void:
 	if PREVIEWS:
 		_freeze_game_logic(target)
 	await _converge(vp)
-	_save_capture(vp)
-
+	_save_project_rect(vp)
+${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(vp)\n' : ''}
 # THE SECOND 2D ARM. Godot hands several viewport settings to SceneTree's root
 # Window and to nothing else, so nothing composed inside a SubViewport can
 # observe them and _render_2d's picture is the class default's, not the
@@ -1031,7 +1104,7 @@ func _render_2d_root(target: Node) -> void:
 		_freeze_game_logic(target)
 	await _converge(get_tree().root)
 	_save_capture(get_tree().root)
-
+${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(get_tree().root)\n' : ''}
 # What the nested capture CANNOT answer, reported rather than guessed at.
 #
 # Reads both viewports' LIVE values instead of re-deriving Godot's per-property
@@ -1243,21 +1316,33 @@ func _hide_2d() -> void:
 # (cpu_particles_3d.cpp:1354), so _render_3d asks BEFORE add_child; the 2D arms
 # ask after, and the first draw spends it.
 #
-# The CPU emitters and GPUParticles3D, whose pose the previewer draws. A GPU emitter
-# spends the request on its first update, on top of an authored pre_process_time
-# (particles_storage.cpp:1542-1544). GPUParticles2D carries the same method, but the
-# previewer draws no GPUParticles2D pose yet, so it stays out.
+# Every emitter, whose pose the previewer draws. A GPU emitter spends the request on its
+# first update, on top of an authored pre_process_time (particles_storage.cpp:1542-1544).
 func _advance_particles(node: Node) -> void:
-	if PARTICLES_PROCESS <= 0.0:
+	if PARTICLES_PROCESS <= 0.0 and not PARTICLES_SETTLE:
 		return
-	if node is CPUParticles2D:
-		(node as CPUParticles2D).request_particles_process(PARTICLES_PROCESS)
-	elif node is CPUParticles3D:
-		(node as CPUParticles3D).request_particles_process(PARTICLES_PROCESS)
-	elif node is GPUParticles3D:
-		(node as GPUParticles3D).request_particles_process(PARTICLES_PROCESS)
+	if node.has_method("request_particles_process"):
+		_advance_emitter(node)
 	for child in node.get_children():
 		_advance_particles(child)
+
+func _advance_emitter(emitter: Node) -> void:
+	if PARTICLES_SETTLE:
+		_take_preview_seed(emitter)
+	emitter.request_particles_process(_settle_seconds(emitter) if PARTICLES_SETTLE else PARTICLES_PROCESS)
+
+# settleSeconds() in process.ts: an authored preprocess, which Godot adds itself, else one lifetime,
+# half of one for a one_shot burst.
+func _settle_seconds(emitter: Node) -> float:
+	if emitter.preprocess > 0.0:
+		return 0.0
+	return emitter.lifetime * (0.5 if emitter.one_shot else 1.0)
+
+# DEFAULT_PREVIEW_SEED: an emitter without a fixed seed takes Math::rand() in Godot.
+func _take_preview_seed(emitter: Node) -> void:
+	if not emitter.use_fixed_seed:
+		emitter.use_fixed_seed = true
+		emitter.seed = 0
 
 # CONVERGENCE: these frames exist so the picture stops moving. An import lands,
 # the first draw completes and shaped text measures. They carry no simulated
@@ -1271,7 +1356,8 @@ func _converge(source: Viewport) -> void:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	await _await_reflection_probe_captures(source)
-	await _await_rendered(source)
+	if await _await_rendered(source):
+		await _await_last_fog_jitter(source)
 
 # An UPDATE_ONCE ReflectionProbe renders its faces in one frame, then filters one
 # roughness layer per frame: at most roughness_layers frames in all on Forward+
@@ -1290,11 +1376,11 @@ func _await_reflection_probe_captures(source: Viewport) -> void:
 # Draws on until the picture, the renderer's pending work and every global transform have held
 # still for RENDER_QUIET_FRAMES frames and RENDER_QUIET_MSEC milliseconds in a row. The time scale
 # stays 0 after the wait: the process quits once it has saved. The Godot source behind each kind of
-# pending work is in render-wait.md.
-func _await_rendered(source: Viewport) -> void:
+# pending work is in render-wait.md. False when the wait ends at NEVER_SETTLES_CAPTURE_FRAME.
+func _await_rendered(source: Viewport) -> bool:
 	var period := FOG_JITTER_CYCLE_FRAMES if _has_fog_history(source) else 1
 	if not (PREVIEWS or IN_GAME) and not _has_frame_history(source):
-		return
+		return true
 	Engine.time_scale = 0.0
 	var pictures: Array[PackedByteArray] = []
 	var pending := _pending_work()
@@ -1315,13 +1401,14 @@ func _await_rendered(source: Viewport) -> void:
 			quiet = 0
 			quiet_since = Time.get_ticks_msec()
 		if quiet >= RENDER_QUIET_FRAMES and Time.get_ticks_msec() - quiet_since >= RENDER_QUIET_MSEC:
-			return
+			return true
 		pending = now_pending
 		transforms = now_transforms
 		pictures.append(picture)
 		if pictures.size() > period:
 			pictures.pop_front()
 	printerr("${HARNESS_WARNING_PREFIX}the picture did not settle, so it is captured as it stands")
+	return false
 
 # Every Node3D and CanvasItem the captured viewport holds, whose global transforms the wait reads.
 func _transformed_nodes(source: Viewport) -> Array[Node]:
@@ -1355,6 +1442,15 @@ func _pending_work() -> Array[int]:
 func _has_frame_history(source: Viewport) -> bool:
 	var environment := _environment_in_effect(source)
 	return environment != null and (environment.ssil_enabled or _has_fog_history(source))
+
+# A still view's fog repeats every 16 frames, so the capture lands on the frame that samples the
+# last jitter (fog.cpp:613), the frame the previewer shows. frame_post_draw fires before
+# frames_drawn counts the draw, and the rasterizer's count starts at 1 (renderer_compositor_rd.cpp:109,164).
+func _await_last_fog_jitter(source: Viewport) -> void:
+	if not _has_fog_history(source):
+		return
+	while (Engine.get_frames_drawn() + FOG_FRAME_NUMBER_LEAD) % FOG_JITTER_CYCLE_FRAMES != FOG_JITTER_CYCLE_FRAMES - 1:
+		await RenderingServer.frame_post_draw
 
 func _has_fog_history(source: Viewport) -> bool:
 	var environment := _environment_in_effect(source)
@@ -1574,16 +1670,21 @@ script = ExtResource("1")
  * wall clock: `CPUParticles2D::_update_internal` then jumps a whole `1/fixed_fps` step on a slow
  * host, only sometimes, and the reference still renders.
  */
-export function renderArgv(work, { renderingDriver = null, debugCollisions = false } = {}) {
+export function renderArgv(
+  work,
+  { renderingDriver = null, debugCollisions = false, gpuTimeFrames = 0 } = {}
+) {
+  const timedFrames = gpuTimeFrames > 0 ? GPU_TIME_WARMUP_FRAMES + gpuTimeFrames : 0;
   const argv = [
     '--path',
     work,
     '--fixed-fps',
     String(REFERENCE_FIXED_FPS),
     '--quit-after',
-    String(RENDER_QUIT_AFTER_FRAMES),
+    String(RENDER_QUIT_AFTER_FRAMES + timedFrames),
   ];
   if (debugCollisions) argv.push('--debug-collisions');
+  if (timedFrames > 0) argv.push(...GPU_TIME_ARGV);
   // main.cpp:2582 aborts on a driver its method does not offer, so the driver alone would abort
   // under the default `forward_plus`.
   if (renderingDriver) {
@@ -1608,10 +1709,18 @@ export const SPAWN_BACKSTOP_MS = (ENGINE_TIMEOUT_S + ENGINE_KILL_AFTER_S + 30) *
  * The argv and environment for one engine pass, split out so a test can assert the reaping and
  * driver contracts without an engine, an X server or a 300-second wait.
  */
-export function godotSpawnPlan(args, { display, screen = null, groupTimeout = true }) {
+export function godotSpawnPlan(
+  args,
+  { display, screen = null, groupTimeout = true, firstServer = null, onHostGpu = false, hasDisplay = false }
+) {
   // Only the root-window arm and the game size the X screen, as a smaller one clips the window they capture.
   const screenArgs = screen ? ['-s', `-screen 0 ${screen.width}x${screen.height}x24`] : [];
-  const engine = display ? ['xvfb-run', '-a', ...screenArgs, 'godot', ...args] : ['godot', ...args];
+  // Two runs that look at once could take the same free display, so each starts its search apart.
+  const serverArgs = firstServer === null ? [] : ['-n', String(firstServer)];
+  const xvfb = ['xvfb-run', '-a', ...serverArgs, ...screenArgs];
+  // A GPU timing opens its window on the host's screen, where the GPU and its vsync live.
+  const virtualDisplay = display && !(onHostGpu && hasDisplay);
+  const engine = virtualDisplay ? [...xvfb, 'godot', ...args] : ['godot', ...args];
   // `spawnSync` signals only the `xvfb-run` wrapper, and the orphaned `godot` and `Xvfb` render
   // on and hold the display lock. `timeout` signals the whole group (coreutils `timeout.c` calls
   // `setpgid` unless `--foreground`), and `-k` follows with SIGKILL.
@@ -1622,7 +1731,7 @@ export function godotSpawnPlan(args, { display, screen = null, groupTimeout = tr
     command: argv[0],
     argv: argv.slice(1),
     timeoutMs: SPAWN_BACKSTOP_MS,
-    env: { ...process.env, ...LAVAPIPE_LOADER_ENV },
+    env: onHostGpu ? { ...process.env } : { ...process.env, ...LAVAPIPE_LOADER_ENV },
   };
 }
 
@@ -1668,8 +1777,14 @@ function stallReason(result) {
     : `failed: ${result.error.message}`;
 }
 
-function runGodot(args, { display, screen = null }) {
-  const plan = godotSpawnPlan(args, { display, screen, groupTimeout: hasGroupTimeout() });
+function runGodot(args, { display, screen = null, onHostGpu = false }) {
+  const plan = godotSpawnPlan(args, {
+    display,
+    screen,
+    groupTimeout: hasGroupTimeout(),
+    onHostGpu,
+    hasDisplay: hasHostDisplay(process.env, process.platform),
+  });
   const result = spawnSync(plan.command, plan.argv, {
     encoding: 'utf8',
     timeout: plan.timeoutMs,
@@ -1695,8 +1810,8 @@ function runGodot(args, { display, screen = null }) {
 export async function renderReference({
   scene,
   out,
-  width = DEFAULT_WIDTH,
-  height = DEFAULT_HEIGHT,
+  width: askedWidth = null,
+  height: askedHeight = null,
   previews = true,
   camera = null,
   lookAt = null,
@@ -1712,6 +1827,7 @@ export async function renderReference({
   debugCollisions = false,
   hostCalls = [],
   keepWork = false,
+  gpuTimeFrames = 0,
 }) {
   const scenePath = resolve(scene);
   if (!existsSync(scenePath)) throw new Error(`No such scene: ${scenePath}`);
@@ -1721,8 +1837,19 @@ export async function renderReference({
   if (renderingDriver !== null && !DRIVER_NAMES.includes(renderingDriver)) {
     throw new Error(`renderingDriver must be one of ${DRIVER_NAMES.join('|')}, got "${renderingDriver}"`);
   }
+  const { width, height } = frameSizeOf({ width: askedWidth, height: askedHeight });
   if (mode === IN_GAME_MODE) {
-    const options = { width, height, previews, camera, lookAt, frame, sceneCamera, boundsOut, fovExplicit };
+    const options = {
+      width: askedWidth,
+      height: askedHeight,
+      previews,
+      camera,
+      lookAt,
+      frame,
+      sceneCamera,
+      boundsOut,
+      fovExplicit,
+    };
     refuseIgnoredByInGame(
       new Set(IN_GAME_IGNORED.filter(([, , isSet]) => isSet(options)).map(([flag]) => flag))
     );
@@ -1737,6 +1864,7 @@ export async function renderReference({
       out,
       width,
       height,
+      askedSize: { width: askedWidth, height: askedHeight },
       previews,
       camera,
       lookAt,
@@ -1751,6 +1879,7 @@ export async function renderReference({
       renderingDriver,
       debugCollisions,
       hostCalls,
+      gpuTimeFrames,
     });
   } finally {
     // Each run copies the whole res:// root, which on a tmpfs /tmp stays in RAM.
@@ -1766,6 +1895,7 @@ async function renderInto(
     out,
     width,
     height,
+    askedSize,
     previews,
     camera,
     lookAt,
@@ -1780,6 +1910,7 @@ async function renderInto(
     renderingDriver,
     debugCollisions,
     hostCalls,
+    gpuTimeFrames,
   }
 ) {
   // Inside the scratch project, not beside the image: the mode and the drift report are read once,
@@ -1787,26 +1918,28 @@ async function renderInto(
   const modeOut = join(work, '__ref_mode.txt');
   const driftOut = join(work, '__ref_root_only.json');
   const rendererOut = join(work, '__ref_renderer.json');
+  const gpuTimeOut = join(work, '__ref_gpu_time.json');
+  const onHostGpu = gpuTimeFrames > 0;
   const rootWindow = mode === ROOT_WINDOW_MODE;
   const inGame = mode === IN_GAME_MODE;
 
   const sourceIni = existsSync(join(root, 'project.godot'))
     ? await readFile(join(root, 'project.godot'), 'utf8')
     : null;
-  const canvas2DSize = projectViewportSizeFromIni(sourceIni);
+  const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(sourceIni, renderingDriver));
+  if (untimed) throw new Error(untimed);
+  const layout2DSize = projectViewportSizeFromIni(sourceIni);
+  const canvas2DSize = canvas2DSizeFor({ onHostGpu, rootWindow, inGame, askedSize, layout: layout2DSize });
+  const unrootable = onHostGpu && rootWindow && rootWindowTimedSizeMessage(canvas2DSize, layout2DSize);
+  if (unrootable) throw new Error(unrootable);
   const windowSize = projectWindowSizeFromIni(sourceIni);
   const stage = async () => {
     await rm(work, { recursive: true, force: true });
     await cp(root, work, { recursive: true, dereference: true });
-    // Root-window arm: window pinned to the viewport. Game: the project's window. Others: width x height.
     await writeFile(
       join(work, 'project.godot'),
       projectConfig(sourceIni, {
-        ...(rootWindow
-          ? { ...canvas2DSize, pinWindowToViewport: true }
-          : inGame
-            ? { ...canvas2DSize, inGame: true }
-            : { width, height }),
+        ...projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }),
         // Only a game runs an autoload (main.cpp:4397), with no `@tool` exception. The game view runs none.
         runScripts: !previews && !inGame,
       })
@@ -1833,7 +1966,10 @@ async function renderInto(
         fov,
         particles,
         canvas2DSize,
+        layout2DSize,
         hostCalls,
+        gpuTimeFrames,
+        gpuTimeOut,
       })
     );
     await writeFile(join(work, '__ref_main.tscn'), MAIN_SCENE);
@@ -1850,8 +1986,9 @@ async function renderInto(
     restage: stage,
   });
 
-  const render = runGodot(renderArgv(work, { renderingDriver, debugCollisions }), {
+  const render = runGodot(renderArgv(work, { renderingDriver, debugCollisions, gpuTimeFrames }), {
     display: true,
+    onHostGpu,
     screen: rootWindow ? canvas2DSize : inGame ? windowSize : null,
   });
   if (!existsSync(resolve(out))) {
@@ -1890,7 +2027,8 @@ async function renderInto(
     rendererReport
   );
   if (fallback) await refuse(fallback, { renderingMethodFallback: true });
-  const device = renderingDeviceMessage(rendererReport);
+  // A timed run measures the host GPU, so any device passes.
+  const device = onHostGpu ? null : renderingDeviceMessage(rendererReport);
   if (device) await refuse(device);
 
   const drift = existsSync(driftOut)
@@ -1901,7 +2039,77 @@ async function renderInto(
 
   // Both streams: `xvfb-run` hands the engine's `printerr` on through its stdout.
   const warnings = harnessWarnings(`${render.stdout}\n${render.stderr}`);
-  return { workDir: work, out: resolve(out), mode: rendered, warnings };
+  const stall = enginePassStalled(render) ? stallReason(render) : null;
+  if (onHostGpu && !existsSync(gpuTimeOut)) await refuse(missingGpuTimeMessage(rendered, stall));
+  const gpuTime = onHostGpu ? await parsedGpuTime(gpuTimeOut, { refuse, stall }) : null;
+  const resized =
+    gpuTime && gpuTimeSizeMessage(gpuTime.device.size, timedSize(rendered, { width, height, canvas2DSize }));
+  if (resized) await refuse(resized);
+  return { workDir: work, out: resolve(out), mode: rendered, warnings, gpuTime };
+}
+
+/** A recording that does not parse is refused, naming a stall, which can leave it half-written. */
+export async function parsedGpuTime(gpuTimeOut, { refuse, stall }) {
+  try {
+    return parseGpuTime(await readFile(gpuTimeOut, 'utf8'));
+  } catch (error) {
+    const why = stall ? `. The engine ${stall}` : '';
+    return refuse(`--gpu-time could not read the recording ${gpuTimeOut}: ${error.message}${why}`);
+  }
+}
+
+/** The refusal for a rendering method with no RenderingDevice to time, or null. */
+export function untimedMethodMessage(method) {
+  return method === 'gl_compatibility'
+    ? '--gpu-time cannot time the gl_compatibility method: it has no RenderingDevice.'
+    : null;
+}
+
+/** Null `width` or `height`: not asked, so the frame our own 3D capture produces. */
+export function frameSizeOf({ width, height }) {
+  return { width: width ?? DEFAULT_WIDTH, height: height ?? DEFAULT_HEIGHT };
+}
+
+/** The rect a 2D arm draws: the previewer's 2D stage, which `clip_rect` culls against, or a game's window. */
+export function canvas2DSizeFor({ onHostGpu, rootWindow, inGame, askedSize, layout }) {
+  const stage = canvas2DCanvasFor(layout);
+  if (onHostGpu) return { width: askedSize.width ?? stage.width, height: askedSize.height ?? stage.height };
+  return rootWindow || inGame ? layout : stage;
+}
+
+/** Null when the root-window arm can draw the timed rect: only a SubViewport takes `size_2d_override`. */
+export function rootWindowTimedSizeMessage(canvas2DSize, layout2DSize) {
+  if (canvas2DSize.width === layout2DSize.width && canvas2DSize.height === layout2DSize.height) return null;
+  return (
+    `--gpu-time cannot time --mode ${ROOT_WINDOW_MODE} at ${canvas2DSize.width} x ${canvas2DSize.height}: ` +
+    'the root window lays the scene out against its own size, not the project viewport of ' +
+    `${layout2DSize.width} x ${layout2DSize.height}. Pass --width ${layout2DSize.width} ` +
+    `--height ${layout2DSize.height}, or time --mode 2d.`
+  );
+}
+
+/** The size a timed render draws: the 2D arms' rect, or the window for a 3D render. */
+export function timedSize(rendered, { width, height, canvas2DSize }) {
+  return rendered === '2d' ? canvas2DSize : { width, height };
+}
+
+/** Null `rendered`: no mode file. A `stall`, why the render pass ended early, outranks the mode. */
+export function missingGpuTimeMessage(rendered, stall = null) {
+  if (stall) return `--gpu-time expected a recording, but the engine ${stall}`;
+  if (rendered === null) return '--gpu-time expected a recording, but Godot wrote no render mode';
+  return (
+    '--gpu-time expected a recording, but Godot quit before it ended. ' +
+    'A window that is hidden, minimised or on another workspace draws no frames.'
+  );
+}
+
+/** The refusal for a window the screen resized, or null: the time is for the size Godot drew. */
+export function gpuTimeSizeMessage([drawnWidth, drawnHeight], { width, height }) {
+  if (drawnWidth === width && drawnHeight === height) return null;
+  return (
+    `--gpu-time asked for ${width} x ${height}, but Godot drew ${drawnWidth} x ${drawnHeight}. ` +
+    'The window may not fit the screen.'
+  );
 }
 
 async function main() {
@@ -1937,18 +2145,27 @@ async function main() {
         'each str_to_var(text)) from the scene root; repeatable, in order with --set)'
     );
     console.error(
-      '       [--particles seconds]  (advances every CPUParticles emitter that much ' +
-        "FURTHER through Godot's own settle loop, on top of any authored preprocess)"
+      `       [--gpu-time [frames]]  (after the capture, Godot's GPU time for the frame and each ` +
+        `pass over ${GPU_TIME_DEFAULT_FRAMES} frames, on the host GPU and screen; a 2D render draws ` +
+        `the 2D canvas around the project viewport, ${CANVAS_2D_CANVAS.width}x${CANVAS_2D_CANVAS.height} at the ` +
+        'default, unless --width or --height says, the 2D canvas ' +
+        'of pnpm ref:ours --2d --gpu-time, and lays the scene out against the project viewport)'
+    );
+    console.error(
+      '       [--particles seconds|settle]  (advances every particle emitter that much ' +
+        "FURTHER through Godot's own settle loop, on top of any authored preprocess; settle: " +
+        'to the pose the previewer draws)'
     );
     process.exit(2);
   }
 
-  const out = args.out ?? join(import.meta.dirname, 'output', `${basename(args.scene, '.tscn')}.png`);
+  const out = args.out ?? defaultOutPath(args);
   await mkdir(dirname(out), { recursive: true });
   const boundsOut = args.emitBounds ? out.replace(/\.png$/, '.bounds.json') : null;
-  const { out: written, mode, warnings } = await renderReference({ ...args, out, boundsOut });
+  const { out: written, mode, warnings, gpuTime } = await renderReference({ ...args, out, boundsOut });
   for (const warning of warnings) console.warn(warning);
   console.log(`Rendered ${written}${mode ? ` (${mode})` : ''}`);
+  if (gpuTime) console.log(formatGpuTime(gpuTime));
   if (boundsOut && existsSync(boundsOut)) console.log(`Bounds ${boundsOut}`);
 
   if (args.probes.length > 0) {
@@ -1957,6 +2174,12 @@ async function main() {
       console.log(`  probe ${x},${y} → rgb(${rgb.join(', ')})`);
     }
   }
+}
+
+/** A timed run draws on the host GPU, so its picture never takes the lavapipe reference's path. */
+export function defaultOutPath({ scene, gpuTimeFrames }) {
+  const name = basename(scene, '.tscn');
+  return join(import.meta.dirname, 'output', gpuTimeFrames > 0 ? `${name}.host-gpu.png` : `${name}.png`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {

@@ -24,6 +24,7 @@ import { themedIconSize } from '../../../../../r3f/controls/native/scaledSvgIcon
 import { multiplyModulate, useItemLinearColor } from '../../../../../r3f/canvasItemModulate';
 import { AlphaCheckerboardQuad } from '../../shared/AlphaCheckerboardQuad';
 import { isColorOverbright } from '../../shared/colorOverbright';
+import { COLOR_PICKER_SAMPLE_HEIGHT_FRACTION } from '../../../../../godot/scene/colorPicker';
 
 /** The `sample` TextureRect's properties: the picker's `color`, which no scene line of `sample` carries. */
 export interface SampleDrawProperties {
@@ -32,15 +33,12 @@ export interface SampleDrawProperties {
 
 const OVERBRIGHT_ICON_SIZE = { x: COLOR_PICKER_OVERBRIGHT_ICON_SIZE, y: COLOR_PICKER_OVERBRIGHT_ICON_SIZE };
 
-/** `rect_new`'s height: 95% of the sample's (`color_picker.cpp:1383`). */
-const SAMPLE_HEIGHT_FRACTION = 0.95;
-
 export function SampleDraw({ solveNode, rect, tint, theme, renderOrder }: NativeControlComponentProps) {
   const { pickColor } = painterView<ControlProperties & SampleDrawProperties>(solveNode);
   const fill = useMemo(() => multiplyModulate(tint.own, pickColor), [tint.own, pickColor]);
   const fillColor = useItemLinearColor(fill);
   const overbrightTexture = useNodeIcon(solveNode.icons.overbright_indicator, COLOR_PICKER_OVERBRIGHT_ICON);
-  const height = rect.h * SAMPLE_HEIGHT_FRACTION;
+  const height = rect.h * COLOR_PICKER_SAMPLE_HEIGHT_FRACTION;
   const overbright = themedIconSize(
     solveNode.textureSlots,
     'overbright_indicator',

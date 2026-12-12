@@ -3,6 +3,7 @@
  * projection toggle, the freelook toggle and the key codes freelook flight reads.
  */
 
+import { NODE_3D_EDITOR_FREELOOK_KEYS } from '../../godot/editors/node3dEditorPlugin.js';
 import type { EditorControlsHandle } from './EditorControlsHandle.js';
 import {
   viewSnapCursor,
@@ -20,18 +21,8 @@ const VIEW_SNAP_KEYS: Readonly<Record<string, GodotViewAngle>> = {
 
 export type FreelookDirection = Exclude<keyof FreelookKeys, 'sprint' | 'slow'>;
 
-/**
- * `spatial_editor/freelook_*` (`node_3d_editor_plugin.cpp:6100-6105`): Godot registers each as a
- * physical key, which `event.code` is, so the keys keep their places on every layout.
- */
-const GODOT_FREELOOK_KEYS: Readonly<Record<string, FreelookDirection>> = {
-  KeyW: 'forward',
-  KeyS: 'back',
-  KeyA: 'left',
-  KeyD: 'right',
-  KeyQ: 'down',
-  KeyE: 'up',
-};
+/** Godot's freelook keys are physical keys, as `event.code` is, so they keep their places on every layout. */
+const GODOT_FREELOOK_KEYS: Readonly<Record<string, FreelookDirection>> = NODE_3D_EDITOR_FREELOOK_KEYS;
 
 /**
  * The previewer's own flight keys, a departure from Godot (ADR-0029). Godot's viewport binds no

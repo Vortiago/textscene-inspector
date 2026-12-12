@@ -13,7 +13,6 @@ import { noiseSampler } from '../../noise/image/noiseSampler';
 import { noiseImage, seamlessNoiseImage } from '../../noise/image/noiseImage';
 import { bumpMapToNormalMap } from './normalMap';
 import { mipChain, type MipLevel } from '../../processing/mipChain';
-import { reverseRowsInPlace } from '../../../utils/reversedRows';
 
 /**
  * What the pixels depend on of the texture. `generate_mipmaps` is no input: the chain always
@@ -28,22 +27,10 @@ export interface NoiseTexture2DInput {
   colorRamp: Gradient | null;
 }
 
-/**
- * The whole pipeline as bottom-up RGBA levels, base first: `flipY` skips a typed-array source, and
- * every UV path assumes a file texture's flipY layout. The chain follows
- * (`noise_texture_2d.cpp:176-178`), built in Godot's top-down rows, since an odd size drops its
- * last row there. It is never renormalised: Godot calls `generate_mipmaps()` with no argument
- * (`image.h:340`). A size the tab cannot allocate throws `RangeError`, which the caller owns.
- */
+/** Godot's levels in top-down rows, never renormalised (`noise_texture_2d.cpp:176-178`, `image.h:340`). */
 export function noiseTexture2DLevels({ tex, noise, colorRamp }: NoiseTexture2DInput): MipLevel[] {
   const { width, height } = tex;
-  const base = { data: rgbaPixels(tex, noise, colorRamp), width, height };
-  const levels = mipChain(base, false);
-  // In place, after the chain: the rows are top-down until it is built, and a second copy of
-  // each level would raise the worker's peak memory from 1.33 to 2.67 times the base.
-  // `rgbaPixels` returns a fresh array each call, so the shared base is safe to reverse.
-  for (const level of levels) reverseRowsInPlace(level.data, level.width, level.height);
-  return levels;
+  return mipChain({ data: rgbaPixels(tex, noise, colorRamp), width, height }, false);
 }
 
 /** The noise image, then the colour ramp, then the bump-to-normal pass, as top-down RGBA. */

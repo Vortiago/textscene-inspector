@@ -3,7 +3,6 @@ import {
   quaternionMultiply,
   quaternionSlerp,
   quaternionXformInverse,
-  shortestArc,
 } from '../../../../godot/math/quaternion.js';
 import {
   basisOfTransform3D,
@@ -13,12 +12,13 @@ import {
   transform3DXform,
   type Transform3D,
 } from '../../../../godot/math/transform3d.js';
+import { quaternionArc } from '../../../../godot/variant/construct/rotations.js';
 import {
   normalizedVector2,
-  vector3EqualApprox,
   VECTOR3_ZERO,
   vector2AngleTo,
   vector3Dot,
+  vector3IsEqualApprox,
   vector3NormalizeInto,
   vector3Sub,
   type Vector3,
@@ -67,7 +67,7 @@ export const readAimModifier = constraintReader<AimSetting>((poses, setting, bon
   const space = parent < 0 ? identityTransform3D() : poses.globalPose(parent);
   const delta = vector3Sub(target, transform3DXform(space, source.origin));
   const local = quaternionXformInverse(decomposeTransform3D(space).rotation, delta);
-  if (vector3EqualApprox(local, VECTOR3_ZERO)) return;
+  if (vector3IsEqualApprox(local, VECTOR3_ZERO)) return;
   const forward = direction(local);
   const { forwardAxis, primaryRotationAxis } = setting;
   let destination;
@@ -79,7 +79,7 @@ export const readAimModifier = constraintReader<AimSetting>((poses, setting, bon
     destination = decomposeTransform3D(result).rotation;
   } else {
     destination = quaternionMultiply(
-      shortestArc(currentVector(source, forwardAxis), forward),
+      quaternionArc(currentVector(source, forwardAxis), forward),
       decomposeTransform3D(source).rotation
     );
   }

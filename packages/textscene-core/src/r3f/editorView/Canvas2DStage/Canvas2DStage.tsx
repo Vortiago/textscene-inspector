@@ -19,6 +19,7 @@ import { useEditorCamera2D } from '../editorCamera/useEditorCamera2D.js';
 import type { CameraView2D } from '../editorCamera/editorCamera2D.js';
 import { createLateReader } from './lateReader.js';
 import {
+  activeTouchPoints,
   clampWheelNotches,
   isGesturePointer,
   pinchSpanRatio,
@@ -38,11 +39,10 @@ import { createExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import type { Rect2 } from '../../../godot/math/rect2.js';
 import styles from './Canvas2DStage.module.css';
+import { EDITOR_ZOOM_WIDGET_MIN_ZOOM } from '../../../godot/editors/editorZoomWidget.js';
 
-/** editor_zoom_widget.h:44-45. */
-const ZOOM_MIN = 1 / 128;
 const ZOOM_MAX = 128;
-const clampZoom = (z: number) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+const clampZoom = (z: number) => Math.max(EDITOR_ZOOM_WIDGET_MIN_ZOOM, Math.min(ZOOM_MAX, z));
 
 /** editor_zoom_widget.cpp:46-51: whole percents from 1000 %, else tenths, else hundredths below 10 %. */
 function zoomPercentText(zoom: number): string {
@@ -282,7 +282,7 @@ export function Canvas2DStage({
     if (!points.has(e.pointerId)) return;
     points.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    const active = [...points.values()];
+    const active = activeTouchPoints(points);
     // One and two fingers both pan, since 2D has no orbit. The shared resolver
     // decides what counts as a gesture.
     if (resolveTouchMode(active.length) === null) {
@@ -299,7 +299,7 @@ export function Canvas2DStage({
       touchOrigin.current = { centroid, span, startSpan: span, startZoom: view.zoom };
       return;
     }
-    touchOrigin.current = { ...origin, centroid, span };
+    touchOrigin.current = { centroid, span, startSpan: origin.startSpan, startZoom: origin.startZoom };
 
     const dx = centroid.x - origin.centroid.x;
     const dy = centroid.y - origin.centroid.y;
@@ -318,6 +318,7 @@ export function Canvas2DStage({
     moveView(zoomViewAround(panned, centroid.x - r.left, centroid.y - r.top, zoom / view.zoom));
   };
 
+  /** @perFrame */
   const onStagePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (isGesturePointer(e.pointerType)) {
       onStageTouchMove(e);

@@ -7,6 +7,7 @@
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { parseOptionalRect2 } from '../../../parser/valueParsers';
 import { type AtlasRect, type AtlasTextureData, type AtlasTextureLayout } from './types';
+import type { ImageSize } from '../../formats/image/imagePixels.js';
 import type { Rect2 } from '../../../godot/math/rect2';
 
 const ZERO_RECT: AtlasRect = { x: 0, y: 0, width: 0, height: 0 };
@@ -39,6 +40,20 @@ export function atlasTextureSize(
   const width = roundedW === 0 ? atlasSize?.width : roundedW + tex.margin.width;
   const height = roundedH === 0 ? atlasSize?.height : roundedH + tex.margin.height;
   return width === undefined || height === undefined ? null : { width, height };
+}
+
+/** A map of another size is cut by the diffuse cell's fraction (`canvas.glsl:654,679`). */
+export function atlasTextureOnSheet(tex: AtlasTextureData, from: ImageSize, to: ImageSize): AtlasTextureData {
+  if (from.width === to.width && from.height === to.height) return tex;
+  const sx = to.width / from.width;
+  const sy = to.height / from.height;
+  const scaled = (rect: AtlasRect): AtlasRect => ({
+    x: rect.x * sx,
+    y: rect.y * sy,
+    width: rect.width * sx,
+    height: rect.height * sy,
+  });
+  return { ...tex, region: scaled(tex.region), margin: scaled(tex.margin) };
 }
 
 /**

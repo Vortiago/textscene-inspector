@@ -2,13 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
   drawFullScreen,
-  drawFullScreenTriangle,
   FULL_SCREEN_VERTEX,
-  fullScreenDepthPass,
   fullScreenPass,
+  drawPass,
   namedUniformPass,
-  releaseTextures,
-  setUniforms,
 } from './fullScreenPass';
 import { testRenderer } from '../testing/recordingWebGL';
 
@@ -40,24 +37,6 @@ describe('fullScreenPass', () => {
     const source = { value: null };
 
     expect(fullScreenPass('Copy', FRAGMENT, { source }).uniforms['source']).toBe(source);
-  });
-});
-
-describe('fullScreenDepthPass', () => {
-  it('writes the depth its fragment shader gives every texel, whatever the target holds', () => {
-    const pass = fullScreenDepthPass('Copy', FRAGMENT, {});
-
-    expect([pass.depthTest, pass.depthFunc, pass.depthWrite]).toEqual([true, THREE.AlwaysDepth, true]);
-  });
-
-  it('overwrites the colour as a full-screen pass does', () => {
-    const pass = fullScreenDepthPass('Copy', FRAGMENT, {});
-
-    expect([pass.vertexShader, pass.blending, pass.toneMapped]).toEqual([
-      FULL_SCREEN_VERTEX,
-      THREE.NoBlending,
-      false,
-    ]);
   });
 });
 
@@ -108,32 +87,6 @@ describe('drawFullScreen', () => {
   });
 });
 
-describe('drawFullScreenTriangle', () => {
-  /** Where `FULL_SCREEN_VERTEX` puts a vertex: `gl_Position.xy = position.xy * 2.0`. */
-  const clipPositionOf = (position: THREE.BufferAttribute, index: number) => [
-    position.getX(index) * 2,
-    position.getY(index) * 2,
-  ];
-
-  it('draws the pass into the target over one triangle with corners (-1, -1), (3, -1), (-1, 3)', async () => {
-    const { renderer } = await testRenderer();
-    const pass = fullScreenPass('ToneMap', FRAGMENT, {});
-    const target = new THREE.WebGLRenderTarget(4, 4);
-    const rendered = vi.spyOn(renderer, 'render');
-
-    drawFullScreenTriangle(renderer, pass, target);
-
-    const triangle = rendered.mock.calls[0]![0] as THREE.Mesh;
-    const position = triangle.geometry.getAttribute('position') as THREE.BufferAttribute;
-    expect([0, 1, 2].map((index) => clipPositionOf(position, index))).toEqual([
-      [-1, -1],
-      [3, -1],
-      [-1, 3],
-    ]);
-    expect([renderer.getRenderTarget(), triangle.material]).toEqual([target, pass]);
-  });
-});
-
 /**
  * The quad a new renderer draws a pass on. three leaves a dispose listener that closes over the
  * renderer on each drawn geometry and material (r187 `WebGLGeometries.js:62`, `WebGLRenderer.js:2239`),
@@ -155,56 +108,56 @@ describe('namedUniformPass', () => {
   });
 });
 
-describe('setUniforms', () => {
-  it('sets each named uniform', () => {
+describe('drawPass', () => {
+  /** The uniform values `pass` held while `renderer` drew it. */
+  function valuesAtDraw(renderer: THREE.WebGLRenderer, pass: THREE.ShaderMaterial): Record<string, unknown> {
+    const values: Record<string, unknown> = {};
+    vi.spyOn(renderer, 'render').mockImplementation(() => {
+      for (const [name, uniform] of Object.entries(pass.uniforms)) values[name] = uniform.value;
+    });
+    return values;
+  }
+
+  it('draws with each named uniform set', async () => {
+    const { renderer } = await testRenderer();
     const pass = namedUniformPass('Pass', FRAGMENT, ['size', 'borderSize']);
+    const atDraw = valuesAtDraw(renderer, pass);
 
-    setUniforms(pass, { size: 640, borderSize: 0.8 });
+    drawPass(renderer, pass, { size: 640, borderSize: 0.8 }, new THREE.WebGLRenderTarget(4, 4));
 
-    expect([pass.uniforms.size!.value, pass.uniforms.borderSize!.value]).toEqual([640, 0.8]);
+    expect(atDraw).toEqual({ size: 640, borderSize: 0.8 });
   });
 
-  it('refuses a name the pass does not declare (error case)', () => {
+  it('refuses a name the pass does not declare (error case)', async () => {
+    const { renderer } = await testRenderer();
     const pass = namedUniformPass('Pass', FRAGMENT, ['size']);
 
-    expect(() => setUniforms(pass, { sise: 640 })).toThrow('expected a uniform of the pass, got sise');
+    expect(() => drawPass(renderer, pass, { sise: 640 }, new THREE.WebGLRenderTarget(4, 4))).toThrow(
+      'expected a uniform of the pass, got sise'
+    );
   });
 
-  it('leaves the uniforms it does not name as they are (edge case)', () => {
-    const pass = namedUniformPass('Pass', FRAGMENT, ['size', 'borderSize']);
-    setUniforms(pass, { size: 640, borderSize: 0.8 });
-
-    setUniforms(pass, { size: 320 });
-
-    expect(pass.uniforms.borderSize!.value).toBe(0.8);
-  });
-});
-
-describe('releaseTextures', () => {
-  it('lets go of each texture the pass reads', () => {
+  it('lets go of a texture it set before it refused a name (error case)', async () => {
+    const { renderer } = await testRenderer();
     const pass = namedUniformPass('Pass', FRAGMENT, ['source']);
-    setUniforms(pass, { source: new THREE.Texture() });
 
-    releaseTextures(pass);
-
+    expect(() =>
+      drawPass(renderer, pass, { source: new THREE.Texture(), sise: 640 }, new THREE.WebGLRenderTarget(4, 4))
+    ).toThrow('got sise');
     expect(pass.uniforms.source!.value).toBeNull();
   });
 
-  it('keeps the uniforms that hold no texture', () => {
-    const pass = namedUniformPass('Pass', FRAGMENT, ['source', 'size']);
-    setUniforms(pass, { source: new THREE.Texture(), size: 640 });
+  it('lets go of each texture it read after the draw, render targets too, and keeps the rest', async () => {
+    const { renderer } = await testRenderer();
+    const pass = namedUniformPass('Pass', FRAGMENT, ['source', 'chain', 'size']);
+    const values = {
+      source: new THREE.Texture(),
+      chain: new THREE.WebGLRenderTarget(4, 4).texture,
+      size: 640,
+    };
 
-    releaseTextures(pass);
+    drawPass(renderer, pass, values, new THREE.WebGLRenderTarget(4, 4));
 
-    expect(pass.uniforms.size!.value).toBe(640);
-  });
-
-  it('releases a render target texture too, as the chain is one (edge case)', () => {
-    const pass = namedUniformPass('Pass', FRAGMENT, ['chain']);
-    setUniforms(pass, { chain: new THREE.WebGLRenderTarget(4, 4).texture });
-
-    releaseTextures(pass);
-
-    expect(pass.uniforms.chain!.value).toBeNull();
+    expect(Object.values(pass.uniforms).map((uniform) => uniform.value)).toEqual([null, null, 640]);
   });
 });

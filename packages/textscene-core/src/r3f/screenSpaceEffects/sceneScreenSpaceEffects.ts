@@ -1,45 +1,65 @@
-/**
- * The screen-space effects of each render of one scene: its ambient occlusion and its reflection,
- * from one normal-roughness prepass. A sentinel that three draws first in the opaque list runs
- * them, as Godot runs them between its depth prepass and its opaque pass
- * (`render_forward_clustered.cpp:2150`, `:1593-1607`). One drawn last hides them from the alpha
- * pass, which Godot sets up with no screen-space effects (`:2381`, `:754-769`). Each world buffer
- * keeps its own buffers.
- */
-
 import * as THREE from 'three';
-import { drawOffscreen } from '../offscreen/draw.js';
+import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import {
   createFirstOpaqueSentinel,
   createLastOpaqueSentinel,
   type OpaqueSentinel,
-} from '../opaqueSentinel.js';
+} from '../../shaders/pipeline/opaqueSentinel';
 import { renderUnderWay } from '../viewportRender/worldRender.js';
 import { WorldReflection, type ReflectionSettings } from '../screenSpaceReflection/worldReflection.js';
 import { hideReflection, showReflection } from '../screenSpaceReflection/ssrUniforms.js';
 import { WorldOcclusion, type OcclusionSettings } from '../screenSpaceAmbientOcclusion/worldOcclusion.js';
 import { hideOcclusion, showOcclusion } from '../screenSpaceAmbientOcclusion/ssaoUniforms.js';
+import {
+  WorldIndirectLight,
+  type IndirectLightSettings,
+} from '../screenSpaceIndirectLighting/worldIndirectLight.js';
+import { hideIndirectLight, showIndirectLight } from '../screenSpaceIndirectLighting/ssilUniforms.js';
 import { FittedBuffers } from './fittedBuffers.js';
+import { WorldDepth, type DepthSettings } from './worldDepth.js';
+import { WorldLastFrame, type LastFrameSettings } from './worldLastFrame.js';
 import { PrepassBuffers, type PrepassShape } from './prepassBuffers.js';
 import { drawNormalRoughnessPrepass } from './normalRoughnessPrepass.js';
+import type { SssProjectSettings } from '../../godot/rendering/environment/subsurfaceScattering.js';
+import { WorldScattering } from '../subsurfaceScattering/worldScattering.js';
+import { drawsSeparateSpecular } from '../../shaders/pipeline/separateSpecularDraws.js';
+import { loadScatteringDraw } from '../subsurfaceScattering/scatteringDraw.js';
+import { hasNodesHandler } from '../../shaders/pipeline/nodeObject.js';
+import { installNodesHandlerOnLoad } from '../canvasRenderer/canvasNodesHandler.js';
 
 /** What the effects read at each render. Each effect is null while its Environment turns it off. */
 export interface ScreenSpaceSettings {
   reflection: ReflectionSettings | null;
   occlusion: OcclusionSettings | null;
-  /** The project's `rendering/driver/depth_prepass/enable`, without which neither effect is drawn. */
+  indirectLight: IndirectLightSettings | null;
+  /** The linear depth SSAO and SSIL read, null until its module loads. */
+  depth: DepthSettings | null;
+  /** The last frame SSR and SSIL read, null until its module loads. */
+  lastFrame: LastFrameSettings | null;
+  /** The project's `rendering/driver/depth_prepass/enable`, without which no effect is drawn. */
   drawsDepthPrepass: boolean;
+  /** The project's scattering, null at a quality of Disabled or before the passes can draw. */
+  scattering: SssProjectSettings | null;
 }
 
 /** One world buffer's effects, which live as long as the buffer. */
 class WorldEffects {
   readonly prepass = new FittedBuffers((_renderer, shape: PrepassShape) => new PrepassBuffers(shape));
+  readonly depth = new WorldDepth();
+  readonly lastFrame = new WorldLastFrame();
   readonly reflection = new WorldReflection();
   readonly occlusion = new WorldOcclusion();
+  readonly indirectLight = new WorldIndirectLight();
+  readonly scattering = new WorldScattering();
 
   release(renderer: THREE.WebGLRenderer): void {
+    this.scattering.release(renderer);
     this.reflection.release(renderer);
     this.occlusion.release(renderer);
+    this.indirectLight.release(renderer);
+    this.depth.release(renderer);
+    this.lastFrame.release(renderer);
     this.prepass.release(renderer);
   }
 
@@ -47,10 +67,17 @@ class WorldEffects {
    * Frees the buffers of each effect `render` draws none of. The layer stays on while either
    * effect is on, so an effect its Environment turns off would otherwise keep its buffers.
    */
-  releaseUnused(renderer: THREE.WebGLRenderer, { reflection, drawsOcclusion }: SceneRender): void {
+  releaseUnused(
+    renderer: THREE.WebGLRenderer,
+    { reflection, drawsOcclusion, indirectLight, scattering }: SceneRender
+  ): void {
+    if (!scattering) this.scattering.release(renderer);
     if (!reflection) this.reflection.release(renderer);
     if (!drawsOcclusion) this.occlusion.release(renderer);
-    if (!reflection && !drawsOcclusion) this.prepass.release(renderer);
+    if (!indirectLight) this.indirectLight.release(renderer);
+    if (!drawsOcclusion && !indirectLight) this.depth.release(renderer);
+    if (!reflection && !indirectLight) this.lastFrame.release(renderer);
+    if (!reflection && !drawsOcclusion && !indirectLight) this.prepass.release(renderer);
   }
 }
 
@@ -66,8 +93,16 @@ interface SceneRender {
   readonly reflection: ReflectionSettings | null;
   /** The occlusion the render folds in, or null for none. */
   readonly occlusion: OcclusionSettings | null;
+  /** Null for none, and with no depth prepass, whose cleared buffers fade Godot's gather to black. */
+  readonly indirectLight: IndirectLightSettings | null;
+  /** The linear depth the render's occlusion and indirect light read, null when it draws neither. */
+  readonly depth: DepthSettings | null;
+  /** The last frame the render's reflection and indirect light read, null when it draws neither. */
+  readonly lastFrame: LastFrameSettings | null;
   /** Whether the render draws its occlusion, or folds Godot's black default in (`render_forward_clustered.cpp:2086`). */
   readonly drawsOcclusion: boolean;
+  /** Null for none (`render_forward_clustered.cpp:1928-1933`). */
+  readonly scattering: SssProjectSettings | null;
   hasRun: boolean;
   /** Whether three is past the render's latest opaque list, after which its surfaces show no effect. */
   isPastOpaque: boolean;
@@ -88,21 +123,36 @@ export class SceneScreenSpaceEffects {
     this.firstSentinel = createFirstOpaqueSentinel('ScreenSpaceEffects', (_renderer, scene, camera) =>
       this.beginOpaque(scene, camera)
     );
-    this.lastSentinel = createLastOpaqueSentinel('ScreenSpaceEffectsEnd', () => this.endOpaque());
+    this.lastSentinel = createLastOpaqueSentinel(
+      'ScreenSpaceEffectsEnd',
+      LAST_OPAQUE_STEP.subsurfaceScattering,
+      (_renderer, scene, camera) => this.endOpaque(scene, camera)
+    );
   }
 
   /** Starts a render of the scene into `target`, null for the canvas. */
   readonly begin = (target: THREE.WebGLRenderTarget | null): void => {
     const world = this.worldOf(target);
-    const { reflection, occlusion, drawsDepthPrepass } = this.settings();
-    const foldedOcclusion = world ? occlusion : null;
+    const { reflection, occlusion, indirectLight, depth, lastFrame, drawsDepthPrepass, scattering } =
+      this.settings();
+    const isBackgroundTransparent = !!renderUnderWay()?.viewport.transparentBackground;
+    // Godot's black default folds in only with no prepass: a depth module still loading shows none.
+    const foldedOcclusion = world && (depth || !drawsDepthPrepass) ? occlusion : null;
+    const drawsOcclusion = !!foldedOcclusion && drawsDepthPrepass && !!depth;
+    const drawnLight = world && drawsDepthPrepass && depth && lastFrame ? indirectLight : null;
+    const tracedReflection =
+      world && drawsDepthPrepass && lastFrame && !isBackgroundTransparent ? reflection : null;
+    const scattered = world && !isBackgroundTransparent ? scattering : null;
     this.renders.push({
       target,
       world,
-      reflection:
-        world && drawsDepthPrepass && !renderUnderWay()?.viewport.transparentBackground ? reflection : null,
+      reflection: tracedReflection,
       occlusion: foldedOcclusion,
-      drawsOcclusion: !!foldedOcclusion && drawsDepthPrepass,
+      indirectLight: drawnLight,
+      depth: drawsOcclusion || drawnLight ? depth : null,
+      lastFrame: tracedReflection || drawnLight ? lastFrame : null,
+      drawsOcclusion,
+      scattering: scattered,
       hasRun: false,
       isPastOpaque: false,
     });
@@ -115,7 +165,7 @@ export class SceneScreenSpaceEffects {
    */
   readonly end = (): void => {
     const render = this.renders.pop();
-    if (render?.hasRun && render.reflection) this.finish(render);
+    if (render?.hasRun && render.lastFrame) this.finish(render);
     const outer = this.renders.at(-1);
     if (outer?.hasRun && !outer.isPastOpaque) this.show(outer);
     else hideEffects();
@@ -163,40 +213,65 @@ export class SceneScreenSpaceEffects {
     const render = this.renders.at(-1);
     if (!render?.world) return;
     if (!render.hasRun) this.run(render, render.world, scene, camera);
-    if (!render.reflection && !render.occlusion) return;
+    if (!render.reflection && !render.occlusion && !render.indirectLight) return;
     render.isPastOpaque = false;
     this.show(render);
   }
 
-  /**
-   * Frees the buffers of each effect `render` draws none of, then draws its prepass where an effect
-   * reads it, and its occlusion and its reflection, in Godot's order.
-   */
+  /** Frees what `render` draws none of, then draws in Godot's order (`render_forward_clustered.cpp:1589`). */
   private run(render: SceneRender, world: WorldEffects, scene: THREE.Scene, camera: THREE.Camera): void {
     render.hasRun = true;
     world.releaseUnused(this.renderer, render);
-    const { reflection, occlusion, drawsOcclusion } = render;
-    if (!drawsOcclusion && !reflection) return;
+    const { reflection, occlusion, indirectLight, depth, lastFrame, drawsOcclusion } = render;
+    if (!drawsOcclusion && !reflection && !indirectLight) return;
     const { width, height, samples } = render.target!;
-    const prepass = world.prepass.fit(this.renderer, { width, height, samples });
-    drawOffscreen(this.renderer, () => {
-      drawNormalRoughnessPrepass(this.renderer, scene, camera, prepass);
-      if (drawsOcclusion) world.occlusion.generate(this.renderer, prepass, camera, occlusion!);
-      if (reflection) world.reflection.trace(this.renderer, prepass, camera, reflection);
+    const { renderer } = this;
+    const prepass = world.prepass.fit(renderer, { width, height, samples });
+    drawOffscreen(renderer, () => {
+      drawNormalRoughnessPrepass(renderer, scene, camera, prepass);
+      const lastFrameBuffers =
+        lastFrame && world.lastFrame.fit(renderer, { width, height }, !!indirectLight, lastFrame);
+      const linearDepth = depth && world.depth.downsample(renderer, prepass, camera, depth);
+      if (drawsOcclusion) world.occlusion.generate(renderer, prepass, linearDepth!, camera, occlusion!);
+      if (indirectLight) {
+        const frame = { prepass, depth: linearDepth!, lastFrame: lastFrameBuffers! };
+        world.indirectLight.generate(renderer, frame, camera, indirectLight);
+      }
+      if (reflection) world.reflection.trace(renderer, prepass, lastFrameBuffers!, camera, reflection);
     });
   }
 
-  /** Ends an opaque list of the innermost render: the transmissive and transparent lists show none. */
-  private endOpaque(): void {
+  /** The transmissive and transparent lists show no effect. The transmission pass's list scatters nothing. */
+  private endOpaque(scene: THREE.Scene, camera: THREE.Camera): void {
     const render = this.renders.at(-1);
     if (!render) return;
     render.isPastOpaque = true;
+    // Shown still, so the specular pass takes the colour pass's reflection, which the blur then leaves.
+    this.scatter(render, scene, camera);
     hideEffects();
   }
 
+  /** A material compiles in its first opaque list, so the draw loads from there, not from `begin`. */
+  private scatter(render: SceneRender, scene: THREE.Scene, camera: THREE.Camera): void {
+    const { world, scattering, target } = render;
+    if (!world || !scattering || !drawsSeparateSpecular()) return;
+    if (!hasNodesHandler(this.renderer)) return installNodesHandlerOnLoad(this.renderer, this.askFrame);
+    const draw = loadScatteringDraw.state();
+    if (draw === 'loading') return this.requestScatteringDraw();
+    if (draw === 'failed' || this.renderer.getRenderTarget() !== target) return;
+    world.scattering.scatter(this.renderer, scene, camera, target!, scattering, draw.module);
+  }
+
+  /** @notPerFrame it runs only until the draw has loaded */
+  private requestScatteringDraw(): void {
+    // `scatter` reads a failure from the import's state, so the promise drops it.
+    loadScatteringDraw().then(this.askFrame, () => undefined);
+  }
+
   private show(render: SceneRender): void {
-    const { world, reflection, occlusion, drawsOcclusion } = render;
+    const { world, reflection, occlusion, indirectLight, drawsOcclusion } = render;
     if (reflection) showReflection(this.renderer, world!.reflection.reflection!);
+    if (indirectLight) showIndirectLight(this.renderer, world!.indirectLight.light!);
     if (occlusion)
       showOcclusion(this.renderer, drawsOcclusion ? world!.occlusion.occlusion : null, occlusion.ssao);
   }
@@ -205,7 +280,7 @@ export class SceneScreenSpaceEffects {
   private finish(render: SceneRender): void {
     let asksFrame = false;
     drawOffscreen(this.renderer, () => {
-      asksFrame = render.world!.reflection.finish(this.renderer, render.target!.texture);
+      asksFrame = render.world!.lastFrame.finish(this.renderer, render.target!.texture);
     });
     if (asksFrame) this.askFrame();
   }
@@ -214,4 +289,5 @@ export class SceneScreenSpaceEffects {
 function hideEffects(): void {
   hideReflection();
   hideOcclusion();
+  hideIndirectLight();
 }

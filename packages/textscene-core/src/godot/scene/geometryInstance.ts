@@ -3,7 +3,7 @@
 import { enumNamesByValue } from '../classdb/enumNames.js';
 
 /** `GeometryInstance3D::GIMode` (`scene/3d/visual_instance_3d.h:101-105`). */
-const GiMode = {
+export const GiMode = {
   DISABLED: 0,
   STATIC: 1,
   DYNAMIC: 2,
@@ -11,3 +11,6 @@ const GiMode = {
 
 /** Each GI mode by its integer, spelled as its constant without `GI_MODE_`. */
 export const GEOMETRY_INSTANCE_3D_GI_MODE_NAMES = enumNamesByValue(GiMode);
+
+/** Each `LightmapScale`'s texel scale (`visual_instance_3d.cpp:438-456`). */
+export const LIGHTMAP_SCALE_TEXEL_SCALES = [1, 2, 4, 8] as const;

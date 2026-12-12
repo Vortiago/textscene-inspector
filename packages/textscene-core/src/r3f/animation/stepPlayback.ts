@@ -37,6 +37,7 @@ interface StepPlaybackResult {
   flushTime: boolean;
 }
 
+/** @perFrame */
 export function stepPlayback(input: StepPlaybackInput): StepPlaybackResult {
   const { prevState, state, prevTime, transportTime, clipChanged, isPlayheadSet = false } = input;
 

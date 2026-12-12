@@ -1,5 +1,6 @@
-// skeleton.glsl:217.
-const BLEND_SHAPE_EPSILON = Math.fround(0.0001);
+import { BLEND_SHAPE_MIN_WEIGHT } from './blendShapeBuffer';
+
+const BLEND_SHAPE_EPSILON = Math.fround(BLEND_SHAPE_MIN_WEIGHT);
 
 // mesh_instance_3d.cpp:51-67.
 export const BLEND_SHAPE_PROPERTY_PREFIX = 'blend_shapes/';

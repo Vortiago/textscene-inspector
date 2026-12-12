@@ -7,6 +7,8 @@ import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
 import type { TscnInternalResource, TscnNode } from '../../../../parser/types';
 import type { CSGCylinder3DProperties } from './types';
 import { findMesh } from '../../testing/reactThreeTestInstance';
+import { albedoRgb } from '../../testing/surfaceUniforms';
+import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../../geometryinstance3d/types';
 import './index.r3f';
 import { registeredComponent } from '../../../../r3f/testing/registeredComponent';
@@ -29,11 +31,13 @@ function makeNode(props: Partial<CSGCylinder3DProperties>, children: TscnNode[] 
 }
 
 async function render(node: TscnNode, internalResources: TscnInternalResource[] = []) {
-  return ReactThreeTestRenderer.create(
+  const renderer = await ReactThreeTestRenderer.create(
     <SceneResourcesProvider internalResources={internalResources}>
       <CSGCylinder3D node={node} />
     </SceneResourcesProvider>
   );
+  await settleLoads();
+  return renderer;
 }
 
 async function geometryOf(node: TscnNode) {
@@ -90,12 +94,12 @@ describe('<CSGCylinder3D>', () => {
       material,
     ]);
     const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
-    const mat = mesh.material as THREE.MeshStandardMaterial;
+    const [r, , b] = albedoRgb(mesh.material as THREE.Material);
     // sRGB→linear conversion at parse time makes the channel darker than the raw 0.4 but still
     // non-zero, which proves the material scalars applied, not the default 0xcccccc grey.
-    expect(mat.color.r).toBeGreaterThan(0);
-    expect(mat.color.r).toBeLessThan(0.4);
-    expect(mat.color.r).toBeGreaterThan(mat.color.b); // reddish-brown, r > b
+    expect(r).toBeGreaterThan(0);
+    expect(r).toBeLessThan(0.4);
+    expect(r).toBeGreaterThan(b); // reddish-brown, r > b
   });
 
   it('falls back to a default material when no material is set', async () => {

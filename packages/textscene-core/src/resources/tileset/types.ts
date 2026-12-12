@@ -10,6 +10,7 @@ import type { ScopedReference } from '../reading';
 import type { DrawableCell } from './drawableCell';
 import type { Rgba } from '../../godot/math/math';
 import type { Vector2 } from '../../godot/math/vector';
+import type { OccluderPolygon2DData } from '../shapes/occluderpolygon2d/types';
 import {
   TILE_TRANSFORM_FLIP_H,
   TILE_TRANSFORM_FLIP_V,
@@ -30,10 +31,20 @@ export interface TileGrid {
 
 /** A resolved TileSet: grid shape plus its sources, ready for pure lookups. */
 export interface TileSetModel extends TileGrid {
+  /** `uv_clipping`: each tile's draw clips its UV to its region (`tile_map_layer.cpp:2700`). */
+  usesUvClipping: boolean;
   /** Atlas sources keyed by their `sources/N` id. */
   sources: Map<number, AtlasSourceModel>;
   /** Scene-collection sources keyed by their `sources/N` id, in the id space of `sources`. */
   sceneSources: Map<number, SceneCollectionSourceModel>;
+  /** `occlusion_layer_N`, by index. A tile's occluders past the last cast nothing (`tile_set.cpp:5955`). */
+  occlusionLayers: readonly TileOcclusionLayer[];
+}
+
+/** A TileSet occlusion layer (`tile_set.h:321-324`). */
+export interface TileOcclusionLayer {
+  lightMask: number;
+  sdfCollision: boolean;
 }
 
 export interface SceneTileModel {
@@ -89,6 +100,8 @@ export interface AlternativeTileModel extends TileOrientation {
   zIndex: number;
   /** Added to the row key of a y-sorted layer (`tile_map_layer.cpp:547`). */
   ySortOrigin: number;
+  /** Each occlusion layer's polygons, by index. A null polygon casts nothing (`tile_map_layer.cpp:669`). */
+  occluders: readonly (readonly (OccluderPolygon2DData | null)[])[];
 }
 
 const TILE_TRANSFORM_MASK = TILE_TRANSFORM_FLIP_H | TILE_TRANSFORM_FLIP_V | TILE_TRANSFORM_TRANSPOSE;
@@ -99,7 +112,7 @@ export function alternativeNoTransform(alternativeId: number): number {
 }
 
 /** A tile's pixel rect in the atlas image, frame 0 (`get_tile_texture_region`, `tile_set.cpp:5283-5296`). */
-function atlasTileRegion(
+export function atlasTileRegion(
   source: Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'>,
   atlasCoords: Vector2,
   sizeInAtlas: Vector2
@@ -113,7 +126,7 @@ function atlasTileRegion(
   };
 }
 
-interface TileDrawInfo {
+export interface TileDrawInfo {
   /** Pixel rect of the tile's texture region within the atlas (image-Y top-left). */
   regionPx: { x: number; y: number; width: number; height: number };
   orientation: TileOrientation;
@@ -163,5 +176,6 @@ export function defaultTileData(): AlternativeTileModel {
     material: null,
     zIndex: 0,
     ySortOrigin: 0,
+    occluders: [],
   };
 }

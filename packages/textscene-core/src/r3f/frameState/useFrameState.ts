@@ -1,0 +1,23 @@
+import { useCallback, useRef, useState } from 'react';
+import { flushSync } from '@react-three/fiber';
+
+/**
+ * React state a frame writes, rendered before that frame draws. Its render mounts no `useFrame` user.
+ *
+ * @canonical React state a frame writes, rendered before that frame draws
+ */
+export function useFrameState<T>(initial: T): readonly [T, (value: T) => void] {
+  const [value, setValue] = useState(initial);
+  /** Written only by `write`: the value React renders next. */
+  const written = useRef(initial);
+  const apply = useCallback(() => setValue(written.current), []);
+  const write = useCallback(
+    (next: T) => {
+      if (Object.is(next, written.current)) return;
+      written.current = next;
+      flushSync(apply);
+    },
+    [apply]
+  );
+  return [value, write];
+}

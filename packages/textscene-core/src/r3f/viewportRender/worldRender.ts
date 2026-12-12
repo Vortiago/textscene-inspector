@@ -1,8 +1,8 @@
 import type { Vector2 } from '../../godot/math/vector.js';
 import { clearsBlack, type ViewportDescription } from './viewportDescription.js';
-import type { ViewportShadowAtlas } from '../positionalShadow/viewportShadowAtlas.js';
+import type { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas.js';
 import type { ProbeCapture } from '../reflectionProbe/captureCameras.js';
-import { drawAtMipmapBias } from '../materials/godotMipmapBias.js';
+import { drawAtMipmapBias } from '../../shaders/uniforms/viewportMipmapBias.js';
 import { drawAtAnisotropicLevel } from '../viewportAnisotropy.js';
 
 export interface WorldRender {
@@ -18,25 +18,48 @@ export interface WorldRender {
 /** Pushed only by `drawWorld` around one draw, and popped when that draw returns. */
 const rendersUnderWay: WorldRender[] = [];
 
-/** Runs `draw` with `render` as the render under way. Renders nest, and the outer one returns after. */
-export function drawWorld(render: WorldRender, draw: () => void): void {
+/** Written only by `drawWorld` for `drawAtRenderBias`, which reads them before a nested draw writes them. */
+let worldDraw: (arg: unknown) => void = () => undefined;
+let worldArg: unknown;
+
+/**
+ * Runs `draw` on `arg` with `render` as the render under way. Renders nest, and the outer one returns after.
+ * @perFrame
+ */
+export function drawWorld<A>(render: WorldRender, draw: (arg: A) => void, arg?: A): void {
   rendersUnderWay.push(render);
+  const outerDraw = worldDraw;
+  const outerArg = worldArg;
+  worldDraw = draw as (arg: unknown) => void;
+  worldArg = arg;
   try {
     // A canvas samples through the default samplers (`renderer_canvas_render_rd.cpp:460`).
     const anisotropicLevel = render.canvasView ? null : render.viewport.anisotropicLevel;
-    drawAtAnisotropicLevel(anisotropicLevel, () => drawAtMipmapBias(render.viewport.mipmapBias, draw));
+    drawAtAnisotropicLevel(anisotropicLevel, drawAtRenderBias, render);
   } finally {
     rendersUnderWay.pop();
+    worldDraw = outerDraw;
+    worldArg = outerArg;
   }
 }
 
-/** Whether the render under way clears to black, so a BG_CLEAR_COLOR part draws black. False outside any. */
+function drawAtRenderBias(render: WorldRender): void {
+  drawAtMipmapBias(render.canvasView ? 0 : render.viewport.mipmapBias, worldDraw, worldArg);
+}
+
+/**
+ * Whether the render under way clears to black, so a BG_CLEAR_COLOR part draws black. False outside any.
+ * @perFrame
+ */
 export function renderClearsBlack(): boolean {
   const render = renderUnderWay();
   return render !== null && clearsBlack(render.viewport);
 }
 
-/** The render under way, or null outside any `drawWorld`. */
+/**
+ * The render under way, or null outside any `drawWorld`.
+ * @perFrame
+ */
 export function renderUnderWay(): WorldRender | null {
   return rendersUnderWay.at(-1) ?? null;
 }

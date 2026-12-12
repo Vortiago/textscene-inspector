@@ -1123,20 +1123,6 @@ describe('buildCanvasGlyphQuadArrays', () => {
   });
 });
 
-describe('createCanvasTextMaterial mipmapped', () => {
-  it('samples a mipmapped raster at the viewport mipmap bias', () => {
-    const material = createCanvasTextMaterial({ map: mipmappedTexture(), opacity: 1, mipmapped: true });
-
-    expect(patchedFragment(material)).toContain('godotMipmapBiased( map,');
-  });
-
-  it('leaves a raster with no mip chain as three samples it', () => {
-    const material = createCanvasTextMaterial({ map: mipmappedTexture(), opacity: 1 });
-
-    expect(patchedFragment(material)).not.toContain('godotMipmapBias');
-  });
-});
-
 describe('createCanvasTextMaterial inside a lit Control', () => {
   const lit = () =>
     createCanvasTextMaterial({ map: mipmappedTexture(), opacity: 1, pixelMaterial: litPixelMaterial() });
@@ -1174,17 +1160,16 @@ describe('createCanvasTextMaterial', () => {
     expect(mat.opacity).toBe(0.5);
   });
 
-  it('forwards depthTest/side/clippingPlanes', () => {
+  it('forwards side and clippingPlanes, and never tests depth', () => {
     const texture = new THREE.CanvasTexture(document.createElement('canvas'));
     const planes = [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0)];
     const mat = createCanvasTextMaterial({
       map: texture,
       opacity: 1,
-      depthTest: true,
       side: THREE.FrontSide,
       clippingPlanes: planes,
     });
-    expect(mat.depthTest).toBe(true);
+    expect(mat.depthTest).toBe(false);
     expect(mat.side).toBe(THREE.FrontSide);
     expect(mat.clippingPlanes).toEqual(planes);
   });

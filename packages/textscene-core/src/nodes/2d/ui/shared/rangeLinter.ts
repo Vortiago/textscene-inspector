@@ -6,13 +6,7 @@
  */
 
 import { targetsBeforeLatestTrigger } from '../../../../linter/propertyOrder.js';
-
-/**
- * The setters that re-clamp `value`. All four keys serialise (`range.cpp:405,406,408,409`), so a
- * `value` clamped against the struct defaults (`min=0.0`, `max=100.0`, `page=0.0`, `range.h:39-43`)
- * stays lost: a later bound only re-clamps what survived.
- */
-const RANGE_VALUE_TRIGGERS = ['min_value', 'max_value', 'page'] as const;
+import { RANGE_VALUE_TRIGGERS } from '../../../../godot/scene/range.js';
 
 /**
  * The trigger keys after `value`, which re-clamp it, or `null` without a hazard. It returns data,

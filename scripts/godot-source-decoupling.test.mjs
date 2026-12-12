@@ -1,15 +1,8 @@
-/**
- * Keeps the local Godot checkout (REFERENCES.md) a reading aid: a bound is a literal with its
- * source line cited beside it, never read from `doc/classes/<Type>.xml` at test time, since that
- * makes a multi-gigabyte clone a build requirement. Deleting the checkout leaves `pnpm validate`
- * unchanged. A cite (`scene/3d/camera_3d.cpp:682`, `doc/classes/Range.xml`) is not a violation.
- */
-
 import { describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { CHECKOUT_CONTROLS, ENV_CONTROLS } from './godot-source-decoupling.controls.mjs';
+import { git } from './githooks/changes.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
@@ -43,7 +36,23 @@ const CHECKOUT_ALLOWED = new Set([
   // Creates the checkout on a runner, for the agent of one run to read as the human does.
   '.github/workflows/claude.yml',
   'scripts/godot-source-decoupling.controls.mjs',
+  // Names the thread container's source, a known place a generator may read.
+  'scripts/godotSource.mjs',
 ]);
+
+/** The CI image's source path, which only the module that resolves it and the image name. */
+const IMAGE_SOURCE_RE = /\/opt\/godot-source\b/;
+const IMAGE_SOURCE_ALLOWED = new Set(['scripts/godotSource.mjs', '.github/ci-image/Dockerfile']);
+
+/** The generators that read Godot's source through `godotSource.mjs`. */
+const GODOT_SOURCE_READERS = new Set([
+  'apps/textscene-three-godot-shaders/tests/templates/run.mjs',
+  'scripts/godot-shader-language/run.mjs',
+  'scripts/godot-templates/install.mjs',
+  'scripts/godot-templates/run.mjs',
+  'scripts/godot-variant/run.mjs',
+]);
+const SOURCE_IMPORT_RE = /from\s+['"][./]*(?:scripts\/)?godotSource\.mjs['"]/;
 
 /**
  * A `GODOT_*` read from the environment can only locate the checkout, except `GODOT_BIN`, a path
@@ -83,9 +92,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 
 /** Every tracked file: the guard is about the repo as shipped, not the worktree. */
 function trackedFiles() {
-  return execFileSync('git', ['ls-files', '-z'], { cwd: REPO_ROOT, encoding: 'utf8' })
-    .split('\0')
-    .filter(Boolean);
+  return git('-C', REPO_ROOT, 'ls-files', '-z').split('\0').filter(Boolean);
 }
 
 function scannableFiles() {
@@ -155,6 +162,16 @@ describe('Godot source stays a reading aid, not a dependency', () => {
 
   it('no code file locates the engine source through the environment', () => {
     expect(format(ALL_ENV_HITS.filter((h) => !ENV_ALLOWED.has(h.file)))).toEqual([]);
+  });
+
+  it('names the image source path only where it is resolved and built', () => {
+    const hits = offenders(IMAGE_SOURCE_RE, IMAGE_SOURCE_ALLOWED).filter((h) => extname(h.file) !== '.md');
+    expect(format(hits)).toEqual([]);
+  });
+
+  it('lets only the named generators read the source', () => {
+    const readers = hitFiles(offenders(SOURCE_IMPORT_RE, new Set()));
+    expect(readers).toEqual([...GODOT_SOURCE_READERS]);
   });
 
   it('scans a meaningful share of the repo, so a broken glob cannot pass it', () => {

@@ -5,12 +5,13 @@
  */
 
 import { useLayoutEffect, useMemo } from 'react';
-import { useTexture2DRid, type CanvasTextureAtlas, type CanvasTextureSlot } from '../resources/useTexture2D';
-import { atlasCellRect, atlasTextureLayout } from '../resources/textures/atlastexture/decode';
-import { regionUvWindow } from './uvWindow';
-import * as THREE from 'three';
-import { AnimatedTextureProxy } from '../resources/textures/animatedtexture/proxy';
-import type { ImageSize } from '../resources/formats/image/imageSize';
+import type * as THREE from 'three';
+import { useTexture2D } from '../resources/useTexture2D';
+import type { CanvasTextureAtlas, CanvasTextureSlot, Texture2DResult } from '../resources/useTexture2D';
+import { useAtlasTextureCrop } from '../resources/useAtlasTextureCrop';
+import { atlasTextureOnSheet } from '../resources/textures/atlastexture/decode';
+import type { AtlasTextureData } from '../resources/textures/atlastexture/types';
+import { imageSize } from '../resources/formats/image/imagePixels';
 import { canvasTextureSpecular } from '../resources/textures/canvastexture/decode';
 import { useRawCanvas2DTexture } from './canvas2DTextureDecode';
 import type { CanvasItemTextureSampler } from './canvasItemTextureSampler';
@@ -25,14 +26,12 @@ export function CanvasItemSurfaceSource({
   slot,
   sampler,
   onSurface,
-  diffuse,
 }: {
   slot: CanvasTextureSlot;
-  diffuse?: THREE.Texture | null;
   sampler: CanvasItemTextureSampler;
   onSurface: (surface: CanvasItemSurface | null) => void;
 }) {
-  const surface = useCanvasItemSurface(slot, sampler, diffuse);
+  const surface = useCanvasItemSurface(slot, sampler);
   useLayoutEffect(() => {
     onSurface(surface);
     return () => onSurface(null);
@@ -42,51 +41,37 @@ export function CanvasItemSurfaceSource({
 
 function useCanvasItemSurface(
   slot: CanvasTextureSlot,
-  sampler: CanvasItemTextureSampler,
-  diffuse?: THREE.Texture | null
+  sampler: CanvasItemTextureSampler
 ): CanvasItemSurface | null {
   const { texture } = slot;
   // Raw in either colour space: the canvas binds a normal and a specular map's own view
   // (`texture_storage.cpp:767,780`).
-  const normal = useTexture2DRid(slot.normalTexture, 'plain', { drawBase: false });
-  const specular = useTexture2DRid(slot.specularTexture, 'plain', { drawBase: false });
-  const normalMap = useRawCanvas2DTexture(normal.texture, sampler);
-  const specularMap = useRawCanvas2DTexture(specular.texture, sampler);
-  const window = useSurfaceWindow(slot.atlas, diffuse instanceof AnimatedTextureProxy ? diffuse : null);
+  const normal = useTexture2D(slot.normalTexture, 'plain');
+  const specular = useTexture2D(slot.specularTexture, 'plain');
+  const normalCell = useMapCell(unnested(normal), slot.atlas);
+  const specularCell = useMapCell(unnested(specular), slot.atlas);
+  const normalMap = useRawCanvas2DTexture(normalCell, sampler);
+  const specularMap = useRawCanvas2DTexture(specularCell, sampler);
   return useMemo(
-    () => (normalMap ? { normalMap, specularMap, specular: canvasTextureSpecular(texture), window } : null),
-    [normalMap, specularMap, texture, window]
+    () => (normalMap ? { normalMap, specularMap, specular: canvasTextureSpecular(texture) } : null),
+    [normalMap, specularMap, texture]
   );
 }
 
-/** The cell's UVs in the whole sheet both map RIDs sample (canvas.glsl:654,679). */
-function useSurfaceWindow(
-  atlas: CanvasTextureAtlas | undefined,
-  diffuse: AnimatedTextureProxy | null
-): THREE.Vector4 | undefined {
-  const window = useMemo(() => {
-    if (!atlas) return undefined;
-    const value = new THREE.Vector4(1, 1, 0, 0);
-    writeSurfaceWindow(value, atlas, diffuse?.displayedSheetSize ?? atlas.sheetSize);
-    const { width, height } = atlas.texture.region;
-    if (diffuse && (width || height)) return value;
-    return value.x === 1 && value.y === 1 && value.z === 0 && value.w === 0 ? undefined : value;
-  }, [atlas, diffuse]);
-  useLayoutEffect(() => {
-    if (!atlas || !diffuse || !window) return undefined;
-    const read = () => {
-      if (diffuse.hasBacking && diffuse.displayedSheetSize)
-        writeSurfaceWindow(window, atlas, diffuse.displayedSheetSize);
-    };
-    read();
-    return diffuse.onDraw(read);
-  }, [atlas, diffuse, window]);
-  return window;
+/** Null for a CanvasTexture, which each map setter refuses (`canvas_item.cpp:1801,1815`). */
+export function unnested(map: Texture2DResult): THREE.Texture | null {
+  return map.canvasTexture ? null : map.texture;
 }
 
-function writeSurfaceWindow(value: THREE.Vector4, atlas: CanvasTextureAtlas, size: ImageSize): void {
-  const layout = atlasTextureLayout(atlas.texture, size);
-  if (!layout) return;
-  const { repeat, offset } = regionUvWindow(atlasCellRect(layout), { x: size.width, y: size.height });
-  value.set(repeat.x, repeat.y, offset.x, offset.y);
+/** `map`, or the cell of it that `atlas` cuts while an AtlasTexture draws a cell of the diffuse. */
+function useMapCell(map: THREE.Texture | null, atlas: CanvasTextureAtlas | undefined): THREE.Texture | null {
+  const mapSize = imageSize(map?.image);
+  const mapWidth = mapSize?.width;
+  const mapHeight = mapSize?.height;
+  const mapAtlas = useMemo((): AtlasTextureData | null => {
+    if (!atlas || mapWidth === undefined || mapHeight === undefined) return null;
+    return atlasTextureOnSheet(atlas.texture, atlas.sheetSize, { width: mapWidth, height: mapHeight });
+  }, [atlas, mapWidth, mapHeight]);
+  const cell = useAtlasTextureCrop(mapAtlas, map);
+  return atlas ? cell : map;
 }

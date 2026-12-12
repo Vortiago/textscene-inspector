@@ -19,6 +19,7 @@ import {
 } from '../../../godot/math/transform2d.js';
 import { boolSlotValue, scalarSlotValue } from '../../../godot/variant/variantBool.js';
 import type { RawNode } from '../../../parser/types.js';
+import { CONTROL_POSITION_ANCHOR_KEYS, GrowDirection } from '../../../godot/scene/control.js';
 
 /**
  * The vector as the slot holds it, `fallback` when absent or malformed, or `null` when
@@ -50,14 +51,10 @@ export interface Node2DPose {
   readonly skew?: number;
 }
 
-/** The anchors that place the position. The right and bottom anchors only size the rect (`control.cpp:1760-1771`). */
-const POSITION_ANCHORS = ['anchor_left', 'anchor_top'] as const;
 /** A stated `position` is set through the offsets and anchors, so the offsets alone no longer give it. */
 const POSITION_KEYS = ['position', 'global_position'] as const;
 const PIVOT_KEYS = ['pivot_offset', 'pivot_offset_ratio'] as const;
 const GROW_KEYS = ['grow_horizontal', 'grow_vertical'] as const;
-/** `Control::GROW_DIRECTION_END` (`control.h`): the left and top edge keep their place. */
-const GROW_DIRECTION_END = 1;
 
 /** Whether the raw property is absent or states the zero vector. */
 function isZeroVector2(raw: string | undefined): boolean {
@@ -75,9 +72,14 @@ function controlLocalTransform2D(node: RawNode, parent: RawNode | undefined): Tr
   const props = node.rawProperties;
   if (POSITION_KEYS.some((key) => props[key] !== undefined)) return null;
   const parentHasRect = parent === undefined || !descendsFromClass(parent.type, 'Node2D');
-  if (parentHasRect && !POSITION_ANCHORS.every((key) => parseScalar(props[key], 0) === 0)) return null;
+  if (parentHasRect && !CONTROL_POSITION_ANCHOR_KEYS.every((key) => parseScalar(props[key], 0) === 0))
+    return null;
   if (!PIVOT_KEYS.every((key) => isZeroVector2(props[key]))) return null;
-  if (!GROW_KEYS.every((key) => parseScalar(props[key], GROW_DIRECTION_END) === GROW_DIRECTION_END))
+  if (
+    !GROW_KEYS.every(
+      (key) => parseScalar(props[key], GrowDirection.GROW_DIRECTION_END) === GrowDirection.GROW_DIRECTION_END
+    )
+  )
     return null;
   const scale = readVector2Property(props.scale, { x: 1, y: 1 });
   if (scale === null) return null;

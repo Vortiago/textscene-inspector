@@ -4,13 +4,11 @@ import * as THREE from 'three';
 import {
   areaTexturePlacement,
   areaTextureUserData,
+  areaLightAtlasTexture,
   holdAreaTexture,
-  installAreaLightAtlas,
   releaseAreaTexture,
   updateAreaLightAtlas,
 } from './areaLightAtlas';
-import { AREA_LIGHT_ATLAS_UNIFORM } from './areaTextureFetch';
-import { installedUniformValue } from '../shaderPatch/litUniform';
 import { readableLiveTarget } from '../liveTargets.testkit';
 
 /** Where the atlas places a light that shows no texture. */
@@ -31,8 +29,7 @@ function dataTexture(size: number, rgbaAtRow: (row: number) => readonly number[]
 
 /** Mip 0's RGBA bytes at the atlas's top-left texel, as the lit programs sample it. */
 function atlasCorner(): number[] {
-  installAreaLightAtlas();
-  const atlas = installedUniformValue(AREA_LIGHT_ATLAS_UNIFORM) as THREE.DataTexture;
+  const atlas = areaLightAtlasTexture() as THREE.DataTexture;
   return [...(atlas.image.data as Uint8Array).subarray(0, 4)];
 }
 

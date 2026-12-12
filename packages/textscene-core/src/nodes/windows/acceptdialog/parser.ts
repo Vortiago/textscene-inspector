@@ -13,9 +13,7 @@ import { constructorWritesSize, windowClassDefaults } from '../../../godot/scene
 import { viewportParseContext } from '../../viewport/shared/parser';
 import { parseWindow } from '../window/parser';
 import type { WindowProperties } from '../window/types';
-
-/** `default_ok_text` (`dialogs.cpp:491`): what an empty `ok_button_text` shows. */
-const DEFAULT_OK_TEXT = 'OK';
+import { ACCEPT_DIALOG_DEFAULT_OK_TEXT } from '../../../godot/scene/dialogs';
 
 export interface DialogProperties extends WindowProperties {
   /** The message `message_label` shows. */
@@ -99,7 +97,7 @@ export function textOr(raw: string | undefined, fallback: string): string {
 /** `_update_ok_text` (`dialogs.cpp:262-275`): an empty OK text shows the default. */
 function okTextOr(raw: string | undefined, fallback: string): string {
   const text = textOr(raw, fallback);
-  return text === '' ? DEFAULT_OK_TEXT : text;
+  return text === '' ? ACCEPT_DIALOG_DEFAULT_OK_TEXT : text;
 }
 
 /** The visibility and the text a dialog holds before its lines run. */
@@ -124,7 +122,7 @@ function linesThroughVisibleText(lines: Record<string, string>, start: TextState
 
 const CONSTRUCTED_CONTROLS: DialogControlsAtLoad = {
   dialog_text: '',
-  ok_button_text: DEFAULT_OK_TEXT,
+  ok_button_text: ACCEPT_DIALOG_DEFAULT_OK_TEXT,
   dialog_autowrap: false,
 };
 

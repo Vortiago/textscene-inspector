@@ -10,7 +10,7 @@ import { DirectionalLightSkyMode } from '../rendering/lights/directionalLightSky
 import { DirectionalShadowMode } from '../rendering/lights/directionalShadow.js';
 
 /** `Light3D::BakeMode` (`scene/3d/light_3d.h:64-68`). */
-export const BakeMode = {
+const BakeMode = {
   DISABLED: 0,
   STATIC: 1,
   DYNAMIC: 2,
@@ -36,8 +36,11 @@ export const LIGHT_3D_DEFAULTS = {
   shadowBlur: 1, // :489
   shadowBias: 0.1, // :490
   shadowNormalBias: 1, // :491
+  shadowTransmittanceBias: 0.05, // :492
   distanceFade: { begin: 40, shadow: 50, length: 10 }, // light_3d.h:79-81
   bakeMode: BakeMode.DYNAMIC, // light_3d.h:85
+  /** Every one of the 32 render layers. */
+  cullMask: 0xffffffff, // :471
 } as const;
 
 /** `DirectionalLight3D()` (`scene/3d/light_3d.cpp:600-608`). */
@@ -73,7 +76,7 @@ export const AREA_LIGHT_3D_DEFAULTS = {
 export const LIGHT_3D_BAKE_MODE_NAMES = enumNamesByValue(BakeMode);
 
 /** `OmniLight3D::ShadowMode` (`light_3d.h:208-211`). */
-const OmniShadowMode = {
+export const OmniShadowMode = {
   DUAL_PARABOLOID: 0,
   CUBE: 1,
 } as const;

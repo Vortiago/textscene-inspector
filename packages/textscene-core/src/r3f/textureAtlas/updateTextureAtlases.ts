@@ -5,16 +5,16 @@
  */
 
 import { useEffect } from 'react';
-import type * as THREE from 'three';
 import { updateDecalAtlas } from '../../nodes/3d/decal/decalAtlas.js';
 import { updateAreaLightAtlas } from '../areaLight/areaLightAtlas.js';
 
 /** The mounted frame loops that take the atlas step. Written only by `useTextureAtlasFrame`. */
 let frameLoops = 0;
 
-export function updateTextureAtlases(gl: THREE.WebGLRenderer): void {
-  updateDecalAtlas(gl.capabilities.maxTextureSize);
-  updateAreaLightAtlas(gl.capabilities.maxTextureSize);
+/** @perFrame */
+export function updateTextureAtlases(maxTextureSize: number): void {
+  updateDecalAtlas(maxTextureSize);
+  updateAreaLightAtlas(maxTextureSize);
 }
 
 /** Declares that this component's frame loop calls `updateTextureAtlases` before each frame's renders. */
@@ -30,6 +30,7 @@ export function useTextureAtlasFrame(): void {
 /**
  * Whether a frame loop rebuilds the atlases before every frame's renders. A render with no such
  * loop above it, as in a test, rebuilds the atlas it reads itself.
+ * @perFrame
  */
 export function areAtlasesUpdatedPerFrame(): boolean {
   return frameLoops > 0;

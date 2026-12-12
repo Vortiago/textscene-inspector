@@ -20,8 +20,15 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as logger from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { orderViewportPasses, type ViewportPassCycle } from '../../nodes/viewport/passOrder.js';
-import { GateClock, renderingPassIds, type GatedPass, type PassGate } from '../viewportRender/renderGate.js';
+import {
+  GateClock,
+  renderingPassIds,
+  type GatedPass,
+  type GateFrame,
+  type PassGate,
+} from '../viewportRender/renderGate.js';
 import { useOptionalHierarchy } from './HierarchyContext.js';
+import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
 import { useTreeOrder, type TreeOrder } from './TreeOrderContext.js';
 import { useSceneAssetsSettled } from '../useSceneAssetsSettled.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
@@ -263,6 +270,20 @@ export function ViewportPassOrchestrator(): null {
   const gated = useMemo(() => gatedPassesOf(passes), [passes]);
   useEffect(() => clock.prune((id) => passes.has(id)), [clock, passes]);
 
+  const renderPasses = useCallback(
+    (frame: GateFrame) => {
+      const rendering = renderingPassIds(gated, frame);
+      for (let i = 0; i < order.length; i++) {
+        const id = order[i]!;
+        const pass = passes.get(id);
+        if (!pass || cycles.has(id)) continue;
+        if (pass.gate && !rendering.has(id)) continue;
+        pass.render();
+        clock.spend(id);
+      }
+    },
+    [gated, order, passes, cycles, clock]
+  );
   useFrame(({ gl }, delta) => {
     const elapsed = visible && !resumed.current ? delta : 0;
     if (visible) resumed.current = false;
@@ -273,20 +294,13 @@ export function ViewportPassOrchestrator(): null {
       visible && frameloop === 'demand' ? invalidate : undefined,
       uploads
     );
-    updateTextureAtlases(gl);
-    const frame = clock.begin(isLoaded);
+    updateTextureAtlases(gl.capabilities.maxTextureSize);
+    // A held view has not finished loading, so its first drawn frame is the clock's frame 1.
+    const isHeld = isFirstLoadHeld(gl);
+    const frame = clock.begin(isLoaded && !isHeld);
     if (order.length === 0) return;
-    withFrameStep(gl, 'SubViewports', () => {
-      const rendering = renderingPassIds(gated, frame);
-      for (const id of order) {
-        const pass = passes.get(id);
-        if (!pass || cycles.has(id)) continue;
-        if (pass.gate && !rendering.has(id)) continue;
-        pass.render();
-        clock.spend(id);
-      }
-    });
-    markSampled(clock, passes);
+    if (!isHeld) withFrameStep(gl, 'SubViewports', renderPasses, frame);
+    passes.forEach(markIfSampled, clock);
   });
 
   return null;
@@ -310,6 +324,6 @@ function gatedPassesOf(passes: ReadonlyMap<string, ViewportPass>): GatedPass[] {
   return gated;
 }
 
-function markSampled(clock: GateClock, passes: ReadonlyMap<string, ViewportPass>): void {
-  for (const [id, { gate }] of passes) if (gate?.isSampled()) clock.mark(id);
+function markIfSampled(this: GateClock, { gate }: ViewportPass, id: string): void {
+  if (gate?.isSampled()) this.mark(id);
 }

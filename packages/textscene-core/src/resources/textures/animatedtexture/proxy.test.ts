@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { expect, it, vi } from 'vitest';
 import { handleOf } from '../../../r3f/sharedTexture';
 import { readableTextures } from '../../../r3f/textureAtlas/godotImage';
-import { textureView, releaseView } from '../textureView';
+import { textureView, viewToRelease } from '../textureView';
 import { setup } from './animatedTexture.testkit';
 
 it('uploads revised frame pixels once per sampler while keeping the sampled views', () => {
@@ -19,7 +19,7 @@ it('uploads revised frame pixels once per sampler while keeping the sampled view
   expect(handleOf(gl, view).__webglTexture).not.toBe(before);
   players.draw(gl, 0, true);
   expect(gl.initTexture).toHaveBeenCalledTimes(1);
-  releaseView(view);
+  viewToRelease(view)?.dispose();
   release();
 });
 
@@ -47,7 +47,7 @@ it('keeps a copied cookie, its mip levels and sampler storage separate from a di
   expect(copied.image.data?.[0]).toBe(255);
   expect(view.image).toMatchObject({ width: 2 });
   stop();
-  releaseView(view);
+  viewToRelease(view)?.dispose();
   player.release();
 });
 

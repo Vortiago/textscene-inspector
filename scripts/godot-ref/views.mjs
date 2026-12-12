@@ -66,6 +66,7 @@ async function diffViewsIn(target, args, { checkLive, ...deps }) {
       hostCalls: args.hostCalls,
       mode: first.mode,
       showCollisions: Boolean(args.collisions),
+      storedDepthRead: args.storedDepthRead,
     });
     return [
       ...rows,

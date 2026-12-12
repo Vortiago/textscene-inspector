@@ -14,6 +14,7 @@ const drawnTextures = new Map<THREE.Texture, { renderer: THREE.WebGLRenderer; ho
 const writtenTaps = new WeakMap<THREE.Texture, { storage: WebGLTexture; taps: number }>();
 
 // Only the anisotropic rows upload more than one tap (`material_storage.cpp:2489-2504`).
+/** @perFrame */
 function isAnisotropic(texture: THREE.Texture): boolean {
   return texture.anisotropy > 1;
 }
@@ -31,6 +32,7 @@ function maxAnisotropyParameter(renderer: THREE.WebGLRenderer): number | null {
 }
 
 // Binds through three's state so its binding cache stays true. `isBound`: an upload has just bound it.
+/** @perFrame */
 function writeTaps(renderer: THREE.WebGLRenderer, texture: THREE.Texture, isBound: boolean): void {
   if (!isAnisotropic(texture)) return;
   const parameter = maxAnisotropyParameter(renderer);
@@ -45,17 +47,26 @@ function writeTaps(renderer: THREE.WebGLRenderer, texture: THREE.Texture, isBoun
   if (storage) writtenTaps.set(texture, { storage, taps });
 }
 
+/** @perFrame */
 function writeDrawnTextures(): void {
-  for (const [texture, { renderer }] of drawnTextures) writeTaps(renderer, texture, false);
+  drawnTextures.forEach(writeDrawnTexture);
 }
 
-/** Each viewport allocates its own samplers (`render_scene_buffers_rd.cpp:120`). Null is a canvas draw. */
-export function drawAtAnisotropicLevel(level: number | null, draw: () => void): void {
+/** @perFrame */
+function writeDrawnTexture(drawn: { renderer: THREE.WebGLRenderer }, texture: THREE.Texture): void {
+  writeTaps(drawn.renderer, texture, false);
+}
+
+/**
+ * Each viewport allocates its own samplers (`render_scene_buffers_rd.cpp:120`). Null is a canvas draw.
+ * @perFrame
+ */
+export function drawAtAnisotropicLevel<A>(level: number | null, draw: (arg: A) => void, arg?: A): void {
   const previous = levelUnderWay;
   levelUnderWay = level;
   writeDrawnTextures();
   try {
-    draw();
+    draw(arg as A);
   } finally {
     levelUnderWay = previous;
     writeDrawnTextures();
@@ -73,15 +84,23 @@ export function useViewportAnisotropy(texture: THREE.Texture | null): void {
   const renderer = useContext(context)?.getState().gl;
   useEffect(() => {
     if (!texture || !renderer) return;
-    // Hold even a texture that samples one tap now, as its filter may change later.
-    const releaseDrawn = holdDrawn(texture, renderer);
-    const releaseUpload = holdUploadWriter(texture, () => writeTaps(renderer, texture, true));
-    writeTaps(renderer, texture, false);
-    return () => {
-      releaseUpload();
-      releaseDrawn();
-    };
+    return holdViewportAnisotropy(renderer, texture);
   }, [texture, renderer]);
+}
+
+/**
+ * For a texture its caller binds outside React, such as a translated shader's copy. Returns the release.
+ * @notPerFrame a hold starts once each time a texture is bound, never in a draw
+ */
+export function holdViewportAnisotropy(renderer: THREE.WebGLRenderer, texture: THREE.Texture): () => void {
+  // Hold even a texture that samples one tap now, as its filter may change later.
+  const releaseDrawn = holdDrawn(texture, renderer);
+  const releaseUpload = holdUploadWriter(texture, () => writeTaps(renderer, texture, true));
+  writeTaps(renderer, texture, false);
+  return () => {
+    releaseUpload();
+    releaseDrawn();
+  };
 }
 
 function holdDrawn(texture: THREE.Texture, renderer: THREE.WebGLRenderer): () => void {
@@ -106,7 +125,10 @@ interface UploadWriter {
 // eslint-disable-next-line no-restricted-syntax -- it keeps the live holds, and the last release deletes the entry
 const uploadWriters = new WeakMap<THREE.Texture, UploadWriter>();
 
-/** Wraps `onUpdate` of `texture` so an upload writes through the first live hold. */
+/**
+ * Wraps `onUpdate` of `texture` so an upload writes through the first live hold.
+ * @notPerFrame it runs once for each texture, on its first hold
+ */
 function wrapUpload(texture: THREE.Texture): UploadWriter {
   const previous = texture.onUpdate;
   const holds = new Set<() => void>();

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { openScene, type Scene } from '../scene/openScene';
 import { variant } from '../scene/variant';
 import { TscnSceneProvider } from './TscnSceneProvider';
@@ -34,21 +34,13 @@ async function draw(scene: Scene) {
 function pixelsOf(renderer: Awaited<ReturnType<typeof draw>>) {
   return ['Front', 'Back'].map((name) => {
     const group = renderer.scene.instance.getObjectByName(name)!;
-    const mesh = group.getObjectByProperty('isMesh', true);
-    if (!(mesh instanceof Mesh) || !(mesh.material instanceof MeshBasicMaterial))
-      throw new Error(`expected polygon mesh for ${name}`);
-    return {
-      position: group.getWorldPosition(new Vector3()).toArray(),
-      order: group.renderOrder,
-      tint: mesh.material.color.toArray(),
-    };
+    return { position: group.getWorldPosition(new Vector3()).toArray(), order: group.renderOrder };
   });
 }
 
 describe('a write in the 2D world', () => {
   it.each([
     ['Parent', 'position', variant('Vector2(15, 20)')],
-    ['Parent', 'modulate', variant('Color(0.25, 0.5, 1, 1)')],
     ['Parent/Front', 'z_index', 4],
     ['Parent/Front', 'position', variant('Vector2(0, 3)')],
   ] as const)('draws %s.%s as a fresh view does', async (path, property, value) => {

@@ -1,0 +1,89 @@
+[gd_scene format=3]
+
+; One variable: where both ends of a 1 px line land when something moves them. Three lines meshes
+; through a vertex() that moves each vertex by its own VERTEX_ID, and a MultiMesh of a lines mesh with
+; and without it. Vulkan draws each segment as a one-pixel rectangle between its two transformed ends.
+; Godot 4.6.3: 0 px over 2/255. Placing the far end with the item transform alone: 7,867 px over.
+; Tests: rectangularLines.test.ts and transpileCanvas.test.ts. No other golden moves a line's ends.
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_8pcli"]
+_surfaces = [{
+"2d": true,
+"aabb": AABB(0, 10, 0, 100, 90, 0),
+"format": 34393292801,
+"primitive": 1,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 6,
+"vertex_data": PackedByteArray(0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 200, 66, 0, 0, 32, 65, 0, 0, 0, 0, 0, 0, 240, 65, 0, 0, 200, 66, 0, 0, 112, 66, 0, 0, 72, 66, 0, 0, 140, 66, 0, 0, 72, 66, 0, 0, 200, 66)
+}]
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_8qfvd"]
+_surfaces = [{
+"2d": true,
+"aabb": AABB(0, 10, 0, 100, 80, 0),
+"attribute_data": PackedByteArray(255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255),
+"format": 34393292809,
+"primitive": 2,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 4,
+"vertex_data": PackedByteArray(0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 200, 66, 0, 0, 32, 65, 0, 0, 200, 66, 0, 0, 112, 66, 0, 0, 0, 0, 0, 0, 180, 66)
+}]
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_jt45s"]
+_surfaces = [{
+"2d": true,
+"aabb": AABB(0, 10, 0, 100, 90, 0),
+"attribute_data": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63),
+"format": 34393292817,
+"primitive": 1,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 4,
+"vertex_data": PackedByteArray(0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 200, 66, 0, 0, 32, 65, 0, 0, 0, 0, 0, 0, 72, 66, 0, 0, 200, 66, 0, 0, 200, 66)
+}]
+
+[sub_resource type="Shader" id="S"]
+code = "shader_type canvas_item;
+void vertex() {
+	VERTEX += vec2(VERTEX.y * 0.4, float(VERTEX_ID % 2) * 9.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="M"]
+shader = SubResource("S")
+
+[sub_resource type="MultiMesh" id="MM"]
+instance_count = 3
+mesh = SubResource("ArrayMesh_8pcli")
+buffer = PackedFloat32Array(1, 0, 0, 0, 0, 1, 0, 0, 0.8, -0.6, 0, 120, 0.6, 0.8, 0, 10, 1.5, 0, 0, 240, 0, 0.6, 0, 30)
+
+[node name="Root" type="Node2D"]
+
+[node name="Vertex0" type="MeshInstance2D" parent="."]
+material = SubResource("M")
+position = Vector2(80, 60)
+rotation = 0
+scale = Vector2(1, 1)
+mesh = SubResource("ArrayMesh_8pcli")
+
+[node name="Vertex1" type="MeshInstance2D" parent="."]
+material = SubResource("M")
+position = Vector2(260, 60)
+rotation = 0.4
+scale = Vector2(1.3, 0.8)
+mesh = SubResource("ArrayMesh_8qfvd")
+
+[node name="Vertex2" type="MeshInstance2D" parent="."]
+material = SubResource("M")
+position = Vector2(430, 60)
+rotation = -0.7
+scale = Vector2(0.7, 1.4)
+mesh = SubResource("ArrayMesh_jt45s")
+
+[node name="Multi" type="MultiMeshInstance2D" parent="."]
+position = Vector2(80, 260)
+multimesh = SubResource("MM")
+
+[node name="MultiVertex" type="MultiMeshInstance2D" parent="."]
+material = SubResource("M")
+position = Vector2(80, 420)
+multimesh = SubResource("MM")

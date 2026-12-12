@@ -57,6 +57,7 @@ describe('parseGPUParticles3D', () => {
       localCoords: false,
       useFixedSeed: false,
       seed: 0,
+      interpToEnd: 0,
     });
   });
 
@@ -76,6 +77,7 @@ describe('parseGPUParticles3D', () => {
         local_coords: 'true',
         use_fixed_seed: 'true',
         seed: '12345',
+        interp_to_end: '0.5',
         speed_scale: '2',
       }).emitter
     ).toEqual({
@@ -92,12 +94,18 @@ describe('parseGPUParticles3D', () => {
       localCoords: true,
       useFixedSeed: true,
       seed: 12345,
+      interpToEnd: 0.5,
     });
   });
 
   it('keeps the default for an amount or a lifetime the setter refuses (error case)', () => {
     const { emitter } = parse({ amount: '0', lifetime: '0' });
     expect(emitter).toMatchObject({ amount: 8, lifetime: 1 });
+  });
+
+  it('clamps interp_to_end as the setter does (edge case)', () => {
+    expect(parse({ interp_to_end: '1.5' }).emitter.interpToEnd).toBe(1);
+    expect(parse({ interp_to_end: '-1' }).emitter.interpToEnd).toBe(0);
   });
 
   it('reads the seed as the uint32 the setter takes (edge case)', () => {
@@ -154,5 +162,17 @@ describe('parseGPUParticles3D', () => {
 
   it('keeps 0.3 for a trail_lifetime the setter refuses (edge case)', () => {
     expect(parse({ trail_lifetime: '0.005' }).trailLifetime).toBe(0.3);
+  });
+  it("keeps the constructor's collision size and no sub-emitter", () => {
+    expect([parse({}).collisionBaseSize, parse({}).subEmitter]).toEqual([Math.fround(0.01), null]);
+  });
+
+  it('reads collision_base_size and the sub_emitter path', () => {
+    const parsed = parse({ collision_base_size: '0.25', sub_emitter: 'NodePath("../Sparks")' });
+    expect([parsed.collisionBaseSize, parsed.subEmitter]).toEqual([0.25, '../Sparks']);
+  });
+
+  it('names no sub-emitter for an empty path, which reaches no node (edge case)', () => {
+    expect(parse({ sub_emitter: 'NodePath("")' }).subEmitter).toBeNull();
   });
 });

@@ -7,8 +7,13 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { castsFrom, drawsColour } from '../../../r3f/testing/threePasses';
-import { patchedVertex } from '../../../r3f/testing/patchedFragment';
-import { drawnMaterials, renderGridMapTiles, renderInstancedTile } from './testing/gridMapCorpus';
+import { shaderTextOf, uniformScalar } from '../testing/surfaceUniforms';
+import {
+  cellMatrices,
+  drawnMaterials,
+  renderInstancedTile,
+  renderInstancedTiles,
+} from './testing/gridMapCorpus';
 
 /** Cells (0, 0, 0) and (3, 0, 0): centred at (1, 1, 1) and (7, 1, 1) at the default 2 m cell. */
 const TWO_CELLS = '0, 0, 0, 3, 0, 0';
@@ -20,36 +25,29 @@ const PLAIN_THEN_BILLBOARD = {
   cells: TWO_CELLS,
 };
 const DOUBLED = 'item/0/mesh_transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0)';
-/** The line the instance billboard compiles, as `surfaceBillboard.instances.test.ts` pins it. */
-const POSES_INSTANCES = '#define instanceMatrix godotUnitInstance';
-const KEEPS_SCALE = 'length( godotModel[ 0 ].xyz )';
+/** The line Godot's generated vertex shader turns the model about the camera with. */
+const TURNS_TO_CAMERA = 'MAIN_CAM_INV_VIEW_MATRIX[0]';
+const KEEPS_SCALE = 'length(MODEL_MATRIX[0].xyz)';
 
-const vertexOf = (tile: THREE.Mesh) => patchedVertex(drawnMaterials(tile)[0]!);
+const vertexOf = (tile: THREE.Mesh) => shaderTextOf(drawnMaterials(tile)[0]!);
 
-function instancePositions(tile: THREE.InstancedMesh): number[][] {
-  const matrix = new THREE.Matrix4();
-  return Array.from({ length: tile.count }, (_, i) => {
-    tile.getMatrixAt(i, matrix);
-    return new THREE.Vector3().setFromMatrixPosition(matrix).toArray();
-  });
+function instancePositions(tile: THREE.Mesh): number[][] {
+  return cellMatrices(tile).map((matrix) => new THREE.Vector3().setFromMatrixPosition(matrix).toArray());
 }
 
-function instanceScale(tile: THREE.InstancedMesh): number[] {
-  const matrix = new THREE.Matrix4();
-  tile.getMatrixAt(0, matrix);
-  return new THREE.Vector3().setFromMatrixScale(matrix).toArray();
+function instanceScale(tile: THREE.Mesh): number[] {
+  return new THREE.Vector3().setFromMatrixScale(cellMatrices(tile)[0]!).toArray();
 }
 
 describe('<GridMap> tile material billboard_mode', () => {
   it('draws every billboarded tile in one instanced draw', async () => {
-    const tiles = await renderGridMapTiles({ materialLines: BILLBOARD, cells: TWO_CELLS });
-    expect(tiles).toHaveLength(1);
-    expect(tiles[0]).toBeInstanceOf(THREE.InstancedMesh);
+    const tiles = await renderInstancedTiles({ materialLines: BILLBOARD, cells: TWO_CELLS });
+    expect(tiles.map((tile) => cellMatrices(tile).length)).toEqual([2]);
   });
 
-  it('compiles the instance billboard into the tile material', async () => {
+  it('turns the tile material to the camera', async () => {
     const tile = await renderInstancedTile({ materialLines: BILLBOARD, cells: TWO_CELLS });
-    expect(vertexOf(tile)).toContain(POSES_INSTANCES);
+    expect(vertexOf(tile)).toContain(TURNS_TO_CAMERA);
   });
 
   it('places each instance at its own cell centre, which the billboard turns about', async () => {
@@ -94,14 +92,11 @@ describe('<GridMap> tile material billboard_mode', () => {
 
   it('draws a plain surface and a billboarded one in one instanced draw', async () => {
     const tile = await renderInstancedTile(PLAIN_THEN_BILLBOARD);
-    expect(drawnMaterials(tile).map((m) => m.roughness)).toEqual([0.5, 0.25]);
+    expect(drawnMaterials(tile).map((m) => uniformScalar(m, 'roughness'))).toEqual([0.5, 0.25]);
   });
 
   it('billboards only the surface whose material asks', async () => {
     const tile = await renderInstancedTile(PLAIN_THEN_BILLBOARD);
-    expect(drawnMaterials(tile).map((m) => patchedVertex(m).includes(POSES_INSTANCES))).toEqual([
-      false,
-      true,
-    ]);
+    expect(drawnMaterials(tile).map((m) => shaderTextOf(m).includes(TURNS_TO_CAMERA))).toEqual([false, true]);
   });
 });

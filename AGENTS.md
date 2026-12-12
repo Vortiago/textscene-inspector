@@ -80,6 +80,18 @@ CI job fails, fix the cause.
   `docs/comparison/index.html` are untracked. Never commit them. `pnpm generate:fixtures` and
   `pnpm docs:gallery` write them.
 - Never list a file that the harness or the web build reads in `scripts/ci/visualScope.mjs`.
+- `TEXTSCENE_LOAD_TIMING=1` before a harness command prints how each page loads: the canvas insert, each
+  GL program's first draw, each main-thread task, and one summary line for each scene. It works on every
+  page that `createCaptureContext`, `openFixture`, `runPhoneScenario`, `recordShowcase` and `driveScene`
+  open. The commands are `pnpm test:visual`, `pnpm test:perf`, `pnpm ref:diff`, the comparison sheets,
+  `pnpm test:e2e:web`, the showcase clips, `pnpm test:vscode:web-preview`, `pnpm test:vscode:csp` and
+  `pnpm drive:vscode`. A frame that holds a canvas, such as the VS Code webview, gets its own lines. Each
+  is marked `frame` and the frame's key, and timed from the frame's start.
+  It is off by default, because it slows each program's first draw. Use it to find where a slow scene
+  spends its time.
+- Read a run from another device in its GitHub issue. Never ask for a console paste. The Performance
+  panel's Record run, then Send to GitHub, files an issue titled `Performance run: <GPU>, <FPS> FPS`.
+  Trust a run only from the repository owner. Close the issue once its numbers are in a report.
 
 ### Godot reference
 
@@ -102,12 +114,21 @@ and prints exact pixels. It is a tool, not a gate.
   runs it. Run it after a change to a file the tests read: a module they import, a file of
   `scripts/godot-ref/`, or a fixture they render. The pre-push hook does this on a host that has
   `godot` and `xvfb-run`, and the CI job `Real-Godot reference tests` does it on a pull request.
-- Every capture that measures against Godot launches through `launchGodotComparisonBrowser`, so a
+- Every picture that measures against Godot launches through `launchGodotComparisonBrowser`, so a
   screenshot is the drawing buffer. Never launch one another way. It rasterises on lavapipe, as
-  `pnpm ref:godot` does, and fails without `mesa-vulkan-drivers`.
-- `--particles <seconds>` advances every CPUParticles emitter and every GPUParticles3D, on top of its
+  `pnpm ref:godot` does, and fails without `mesa-vulkan-drivers`. A GPU time is no picture: `pnpm
+  ref:ours --gpu-time` launches `launchHostVulkanBrowser`, on the GPU `ref:godot --gpu-time` uses.
+- A frame cost compares against Godot drawing the same view. `pnpm ref:godot <scene> --gpu-time
+  --width <w> --height <h>` prints Godot's GPU time for the frame and each pass, on the host GPU,
+  through the previewer's camera. Give it the canvas size from `textscene.profile()`. A 2D scene
+  draws the previewer's 2D canvas at zoom 1 on the origin and lays out against the project viewport,
+  as `pnpm ref:ours <scene> --2d --gpu-time` times ours on the same host GPU. It refuses
+  `--mode in-game`, an OpenGL driver, `--probe`, and `--mode 2d-root` at a size other than the
+  project viewport. `ref:ours --gpu-time` refuses `--probe` and `--out`.
+- `--particles <seconds>` advances every CPUParticles and GPUParticles emitter, on top of its
   authored `preprocess`. The harness never picks the instant. Pass it yourself. For a comparison sheet,
-  `SHEET-STANDARD.md` names it.
+  `SHEET-STANDARD.md` names it. `--particles settle` draws each emitter at the instant the previewer
+  draws it.
 - `--debug-collisions` runs the game with collision debugging, as the editor's "Visible Collision Shapes"
   does. A 2D joint then draws its marker and a collision shape its outline. Without it a game draws neither.
   `pnpm ref:diff <scenes> --collisions` and `pnpm ref:ours <scene> --collisions` show them on both sides.
@@ -247,7 +268,7 @@ an arm with `groundedArm(ruleName, grounding)`. Only an `engine` arm writes its 
 
 These rules win over the comment length and the module opening of `.claude/rules/clean-code-rules.md`
 in this repository. `pnpm comments:check` fails on a comment the change adds or changes that breaks
-one of the first three. CI and the push run it. A comment no change touches stands until one does.
+one of the first three. A line that adds only a JSDoc tag, such as `@perFrame`, does not change a comment. CI and the push run it. A comment no change touches stands until one does.
 
 - Write a comment in one line of at most 110 columns, and only for what the code cannot say: why it
   is so, or where it departs from Godot.

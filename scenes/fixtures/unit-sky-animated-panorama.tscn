@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+; A paused AnimatedTexture as a sky panorama: a rough sphere reads the red frame through the sky's
+; radiance, which bakes only once the frame shows. No other golden lights a sky from an AnimatedTexture.
+
+[ext_resource type="GradientTexture2D" path="res://textures/animated-frame-red.tres" id="red"]
+[ext_resource type="GradientTexture2D" path="res://textures/animated-frame-green.tres" id="green"]
+
+[sub_resource type="AnimatedTexture" id="anim"]
+frames = 2
+pause = true
+frame_0/texture = ExtResource("red")
+frame_0/duration = 0.05
+frame_1/texture = ExtResource("green")
+frame_1/duration = 0.05
+
+[sub_resource type="PanoramaSkyMaterial" id="pano"]
+panorama = SubResource("anim")
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("pano")
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+sky = SubResource("sky")
+
+[sub_resource type="SphereMesh" id="ball"]
+
+[sub_resource type="StandardMaterial3D" id="grey"]
+albedo_color = Color(0.8, 0.8, 0.8, 1)
+roughness = 0.3
+
+[node name="Root" type="Node3D"]
+
+[node name="World" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Ball" type="MeshInstance3D" parent="."]
+mesh = SubResource("ball")
+surface_material_override/0 = SubResource("grey")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2.5)

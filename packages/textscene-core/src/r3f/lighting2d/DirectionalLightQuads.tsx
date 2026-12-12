@@ -5,7 +5,7 @@
  * canvas layers (`canvas.glsl:726`, `renderer_viewport.cpp:679-685`).
  */
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type * as THREE from 'three';
 import type { DirectionalLightTerm } from './CanvasLight2D';
 import { usePassMeshRef, useRegisterCanvasLight2D } from './CanvasLighting2D';
@@ -20,6 +20,7 @@ import { FullScreenQuad } from './fullScreenQuad';
 import { createDirectionalLightMaterial, type DirectionalShadowSampling } from './directionalLightQuad';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { placeDirectionalLight, useApartLightOrigin } from './apartLight';
+import { useLightRowSource } from './lightRows';
 import { Light2DBlendMode } from '../../godot/scene/light2d';
 
 export function DirectionalLightQuads({ term }: { term: DirectionalLightTerm }) {
@@ -30,6 +31,7 @@ export function DirectionalLightQuads({ term }: { term: DirectionalLightTerm }) 
   const casters = useLightShadowCasters(shadow.enabled, shadow.itemCullMask);
   // Its shadow reaches every item it lights, so it declares no `shadow_item_cull_mask`.
   const tintsShadow = casters.length > 0 && shadowColorContributes(shadow.color, shadow.filter);
+  const rowSource = useLightRowSource(term);
   const ordinal = useRegisterCanvasLight2D(slot !== null, {
     reach: directionalLightCullKey(term.layerMin, term.layerMax),
     sequence: null,
@@ -37,6 +39,7 @@ export function DirectionalLightQuads({ term }: { term: DirectionalLightTerm }) 
     shadowItemCullMask: null,
     tintsShadow,
     mixes: term.blendMode === Light2DBlendMode.MIX,
+    rowSource,
   });
 
   if (slot === null) return null;
@@ -44,6 +47,7 @@ export function DirectionalLightQuads({ term }: { term: DirectionalLightTerm }) 
     <DirectionalQuad
       term={term}
       ordinal={ordinal}
+      rowOrigin={rowSource.setOrigin}
       renderOrder={directionalRenderOrder(slot)}
       casters={casters}
     />
@@ -53,12 +57,15 @@ export function DirectionalLightQuads({ term }: { term: DirectionalLightTerm }) 
 function DirectionalQuad({
   term,
   ordinal,
+  rowOrigin,
   renderOrder,
   casters,
 }: {
   term: DirectionalLightTerm;
   /** This light's ordinal on the canvas, or null while undeclared. */
   ordinal: number | null;
+  /** The ref of the origin the template's light row reads. */
+  rowOrigin: (origin: THREE.Object3D | null) => void;
   /** Its draw order, from its slot in the directional list. */
   renderOrder: number;
   /** The occluders this light is allowed to see, in world space. */
@@ -94,11 +101,19 @@ function DirectionalQuad({
   );
   useDisposeOnRelease(material);
 
-  const litRef = usePassMeshRef<THREE.Mesh>(ordinal, 'lit', setQuad);
+  const passRef = usePassMeshRef<THREE.Mesh>(ordinal, 'lit');
+  const litRef = useCallback(
+    (mesh: THREE.Mesh | null) => {
+      passRef(mesh);
+      setQuad(mesh);
+    },
+    [passRef]
+  );
 
   return (
     <>
       <object3D ref={setOrigin} />
+      <object3D ref={rowOrigin} />
       <FullScreenQuad meshRef={litRef} material={material} renderOrder={renderOrder} />
     </>
   );

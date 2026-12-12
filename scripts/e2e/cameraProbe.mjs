@@ -1,11 +1,4 @@
-/**
- * Proves the camera never moves on selection by reading the `viewMatrix`
- * three.js uploads, from outside the app: a patch on
- * `WebGL(2)RenderingContext.prototype` through `addInitScript`, as
- * `scripts/vscode/driveScene.mjs` does, so no production file carries a hook.
- */
-
-/* global window, document, WebGLRenderingContext, WebGL2RenderingContext */
+/* global window, document, WebGL2RenderingContext */
 // These globals exist only in the browser this function is serialised into.
 
 /**
@@ -17,32 +10,64 @@ export function installViewMatrixProbe() {
   const byCanvas = new WeakMap();
   window.__tscnCameraProbe = { byCanvas };
 
+  // `SceneData` opens with two mat4s, then the camera's world transform as three rows (scene_data_inc.glsl).
+  const INV_PROJECTION = 16;
+  const INV_VIEW_ROWS = 32;
+
+  /** True when the first two matrices multiply to the identity: a projection and its inverse. */
+  function opensWithProjection(floats) {
+    for (let row = 0; row < 4; row++) {
+      for (let column = 0; column < 4; column++) {
+        let sum = 0;
+        for (let k = 0; k < 4; k++) sum += floats[k * 4 + row] * floats[INV_PROJECTION + column * 4 + k];
+        if (Math.abs(sum - (row === column ? 1 : 0)) > 1e-3) return false;
+      }
+    }
+    return true;
+  }
+
+  /** True when the block holds the canvas size as a pair, as the main pass's `viewport_size`. */
+  function holdsViewport(floats, canvas) {
+    for (let index = INV_VIEW_ROWS; index + 1 < floats.length; index += 2) {
+      if (floats[index] === canvas.width && floats[index + 1] === canvas.height) return true;
+    }
+    return false;
+  }
+
+  /** three's `matrixWorldInverse.elements` from the world rows of a rigid camera, which has no scale. */
+  function viewMatrixOf(floats) {
+    const at = (row, column) => floats[INV_VIEW_ROWS + row * 4 + column];
+    const matrix = new Array(16).fill(0);
+    for (let row = 0; row < 3; row++) {
+      for (let column = 0; column < 3; column++) matrix[column * 4 + row] = at(column, row);
+      matrix[12 + row] = -(at(0, row) * at(0, 3) + at(1, row) * at(1, 3) + at(2, row) * at(2, 3));
+    }
+    matrix[15] = 1;
+    return matrix;
+  }
+
   function patch(proto) {
     if (!proto) return;
-    const viewMatrixLocations = new WeakSet();
-    const originalGetUniformLocation = proto.getUniformLocation;
-    proto.getUniformLocation = function patchedGetUniformLocation(program, name) {
-      const location = originalGetUniformLocation.call(this, program, name);
-      if (location && name === 'viewMatrix') viewMatrixLocations.add(location);
-      return location;
-    };
-    // three.js uploads `camera.matrixWorldInverse` to every shader's `viewMatrix`,
-    // and byte-identity of the inverse is byte-identity of the camera. Shadow
-    // passes upload their own first, but the main colour pass renders last, so a
-    // settled frame holds the viewport camera's value.
-    const originalUniformMatrix4fv = proto.uniformMatrix4fv;
-    proto.uniformMatrix4fv = function patchedUniformMatrix4fv(location, transpose, value, ...rest) {
-      if (location && this.canvas && viewMatrixLocations.has(location)) {
-        const entry = byCanvas.get(this.canvas) ?? { updates: 0, matrix: null };
-        entry.matrix = Array.from(value).slice(0, 16);
-        entry.updates += 1;
-        byCanvas.set(this.canvas, entry);
+    const originalBufferSubData = proto.bufferSubData;
+    proto.bufferSubData = function patchedBufferSubData(target, dstOffset, source, srcOffset = 0, ...rest) {
+      if (target === this.UNIFORM_BUFFER && dstOffset === 0 && this.canvas && ArrayBuffer.isView(source)) {
+        const byteOffset = source.byteOffset + srcOffset * (source.BYTES_PER_ELEMENT ?? 1);
+        const floats = new Float32Array(
+          source.buffer,
+          byteOffset,
+          Math.floor((source.byteOffset + source.byteLength - byteOffset) / 4)
+        );
+        if (opensWithProjection(floats) && holdsViewport(floats, this.canvas)) {
+          const entry = byCanvas.get(this.canvas) ?? { updates: 0, matrix: null };
+          entry.matrix = viewMatrixOf(floats);
+          entry.updates += 1;
+          byCanvas.set(this.canvas, entry);
+        }
       }
-      return originalUniformMatrix4fv.call(this, location, transpose, value, ...rest);
+      return originalBufferSubData.call(this, target, dstOffset, source, srcOffset, ...rest);
     };
   }
 
-  patch(typeof WebGLRenderingContext !== 'undefined' ? WebGLRenderingContext.prototype : undefined);
   patch(typeof WebGL2RenderingContext !== 'undefined' ? WebGL2RenderingContext.prototype : undefined);
 
   // The viewport's GL canvas is the largest on the page: offscreen passes mount

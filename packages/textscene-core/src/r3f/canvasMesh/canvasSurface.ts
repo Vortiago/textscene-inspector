@@ -26,8 +26,10 @@ export interface CanvasSurface {
   scale?: [number, number, number];
   /** Places the surface by a matrix instead, which `position` and `scale` then leave alone. */
   matrix?: THREE.Matrix4;
-  /** Receives the object that draws the surface: a mesh, points or line segments, by the geometry. */
-  meshRef?: (drawn: THREE.Object3D | null) => void;
+  /** Whether it draws Godot's white texture, as a draw that names no texture does, not the item's. */
+  isUntextured?: boolean;
+  /** A ref of each object that draws the surface: classic, or a side of the canvas template's. */
+  meshRef?: (drawn: THREE.Object3D | null) => void | (() => void);
 }
 
 /** A surface's vertices in Godot's 2D space: +Y down, and V down from the top of the image. */

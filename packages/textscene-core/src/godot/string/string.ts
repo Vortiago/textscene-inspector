@@ -1,5 +1,6 @@
 /** `String`'s parsing behaviour, as the engine defines it. */
 
+import { INT64_MAX, INT64_MIN } from '../variant/cInteger.js';
 import { toInt32, toUint32 } from '../variant/intWidth.js';
 
 /**
@@ -32,6 +33,7 @@ export function literalText(raw: string): string {
 /**
  * `text` as Godot writes a `String` value: in quotes, with its backslashes and quotes escaped
  * (`String::c_escape_multiline`, ustring.cpp:4493-4499, written by variant_parser.cpp:2033).
+ * @perFrame
  */
 export function stringLiteral(text: string): string {
   return `"${text.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
@@ -119,8 +121,6 @@ const EIGHT = '8'.charCodeAt(0);
 const NINE = '9'.charCodeAt(0);
 const MINUS = '-'.charCodeAt(0);
 
-const INT64_MAX = (1n << 63n) - 1n;
-const INT64_MIN = -(1n << 63n);
 /** `INT64_MAX / 10`, the bound `_to_int`'s overflow test compares against (`ustring.cpp:2283`). */
 const INT64_MAX_TENTH = INT64_MAX / 10n;
 /** `_to_int` tests for overflow only past 18 digits (`if (unlikely(digits > 18))`, `:2282`). */
@@ -243,40 +243,6 @@ export function simplifyPath(path: string): string {
     else if (!(dropsLeadingParent && parts.length === 0)) parts.push(part);
   }
   return drive + parts.join('/');
-}
-
-// built_in_strtod captures an incomplete exponent separately from a missing one (ustring.cpp:2429-2540).
-const FLOAT_PREFIX = /^[ \t\n]*([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?)(\d*))?/;
-const POWERS_OF_TEN = [10, 100, 1e4, 1e8, 1e16, 1e32, 1e64, 1e128, 1e256];
-
-/** String::to_float (ustring.cpp:2680-2685), with the renderer's zero fallback on nonfinite results. */
-export function stringToFloat(text: string): number {
-  const result = stringToDouble(text);
-  return Number.isFinite(result) ? result : 0;
-}
-
-/** @canonical Read a StringBuffer as a double, including overflow (string_buffer.h:154-156). */
-export function stringToDouble(text: string): number {
-  const [, sign, whole = '', decimals = '', exponentSign, exponent] = FLOAT_PREFIX.exec(text)!;
-  const digits = whole.slice(0, 18) + decimals.slice(0, Math.max(0, 18 - whole.length));
-  if (!digits) return 0;
-
-  // Godot combines two integers of at most nine digits each (ustring.cpp:2484-2510).
-  const high = Number(digits.slice(0, -9));
-  const low = Number(digits.slice(-9));
-  const mantissa = (sign === '-' ? -1 : 1) * (1e9 * high + low);
-  if (exponent === '') return mantissa;
-
-  // The 4.6.3 binary accumulates the exponent in an int and wraps once per digit.
-  let power = 0;
-  for (const digit of exponent ?? '') power = toInt32(10 * power + digit.charCodeAt(0) - 48);
-  const shift = toInt32(whole.length - digits.length + (exponentSign === '-' ? -power : power));
-  let magnitude = Math.min(511, Math.abs(shift));
-  let scale = 1;
-  for (let i = 0; magnitude; i++, magnitude >>= 1) {
-    if (magnitude & 1) scale *= POWERS_OF_TEN[i]!;
-  }
-  return shift < 0 ? mantissa / scale : mantissa * scale;
 }
 
 /**

@@ -46,6 +46,7 @@ export function directionalLightSize(angularDistance: number): number {
  * How far each side of a split's box widens, so that a caster the blocker search reaches is in the
  * box (`renderer_scene_cull.cpp:2290-2291`). `zRange` is the box's depth from the light's side to the
  * far side of the split's sphere.
+ * @perFrame
  */
 export function softShadowExpand(angle: number, zRange: number): number {
   return angle * zRange;

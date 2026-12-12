@@ -25,13 +25,9 @@ import type { ControlProperties } from '../control/types';
 import { splitOffsetsOf, type SplitContainerProperties } from './splitContainer';
 import { fitChildInRect, hasFlag, isSortableControl } from './fitChildInRect';
 import type { Vector2 } from '../../../../godot/math/vector';
-import { DEFAULT_SIZE_FLAGS, SizeFlags } from '../../../../godot/scene/control';
+import { DEFAULT_SIZE_FLAGS, DEFAULT_STRETCH_RATIO, SizeFlags } from '../../../../godot/scene/control';
+import { SplitContainerDraggerVisibility } from '../../../../godot/scene/gui';
 
-/** `Control::stretch_ratio` default (`control.h:231`). */
-const DEFAULT_STRETCH_RATIO = 1;
-
-/** `SplitContainer::DraggerVisibility` (`split_container.h`). */
-const DRAGGER_VISIBLE = 0;
 const DRAGGER_HIDDEN_COLLAPSED = 2;
 
 /** One child's inputs to the split solve: its combined minimum size and the `Control` fields the offset formula and `fit_child_in_rect` read. */
@@ -459,22 +455,20 @@ export function makeSplitContainerMinimumSize(vertical: boolean): MinimumSizeFn 
 
 // The grabber is the only chrome a SplitContainer draws.
 
-/**
- * `SplitContainerDragger::_notification(NOTIFICATION_DRAW)` (`split_container.cpp:260-273`) for
- * a still frame: `dragging || mouse_inside` is always false, so `dragger_visibility ==
- * DRAGGER_VISIBLE && (dragging || mouse_inside || !autohide)` becomes `... && !autohide`.
- */
+/** A still frame never drags or hovers, so only `!autohide` decides (`split_container.cpp:260-273`). */
 export function isSplitGrabberVisible(
   props: SplitContainerProperties,
   constants: SolveNode['constants']
 ): boolean {
-  const draggerVisibility = props.draggerVisibility ?? DRAGGER_VISIBLE;
+  const draggerVisibility = props.draggerVisibility ?? SplitContainerDraggerVisibility.VISIBLE;
   // The table's `autohide` is 1 on all three split types, so an unthemed
   // grabber is invisible. `pnpm ref:godot` reads the backdrop colour in the gap, never the grabber's grey.
   const autohide = requiredThemeItem(constants, 'autohide') !== 0;
   // A collapsed container hides the dragger (`dragger->set_visible(!collapsed)`, `:726`), so no
   // draw runs. The table's `split_bar_background` is an empty StyleBox.
-  return props.collapsed !== true && draggerVisibility === DRAGGER_VISIBLE && !autohide;
+  return (
+    props.collapsed !== true && draggerVisibility === SplitContainerDraggerVisibility.VISIBLE && !autohide
+  );
 }
 
 /**

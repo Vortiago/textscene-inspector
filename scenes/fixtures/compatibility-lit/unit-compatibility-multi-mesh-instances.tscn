@@ -1,0 +1,36 @@
+[gd_scene format=3]
+
+; The one variable: the renderer. The four instances of the Forward+ MultiMesh golden, each at its own
+; x and in its own buffer colour, drawn by Godot's GLES3 scene shader, which reads them as attributes.
+; compatibilityInstances.test.ts checks the rows read. No other golden draws a MultiMesh on gl_compatibility.
+; A plain background, as in the other Compatibility goldens.
+
+[sub_resource type="StandardMaterial3D" id="mat"]
+shading_mode = 0
+vertex_color_use_as_albedo = true
+
+[sub_resource type="BoxMesh" id="box"]
+material = SubResource("mat")
+
+[sub_resource type="MultiMesh" id="mm"]
+transform_format = 1
+use_colors = true
+instance_count = 4
+mesh = SubResource("box")
+buffer = PackedFloat32Array(0.5, 0.0, 0.0, -1.5, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 1.0, 0.0, 0.0, 1.0, 0.5, 0.0, 0.0, -0.5, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0, 0.0, 1.0, 0.5, 0.0, 0.0, 0.5, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 1.0, 1.0, 0.5, 0.0, 0.0, 1.5, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 1.0, 1.0, 0.0, 1.0)
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 1
+background_color = Color(0.1, 0.12, 0.16, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)
+current = true
+
+[node name="MM" type="MultiMeshInstance3D" parent="."]
+multimesh = SubResource("mm")

@@ -6,7 +6,6 @@
 import { enumNamesByValue } from '../../classdb/enumNames.js';
 import { centredAabb, EMPTY_AABB, type Aabb } from '../../math/aabb.js';
 import { clamp } from '../../math/math.js';
-import { maxOf, minOf } from '../../math/extremes.js';
 import type { HalfExtents, VolumetricFogGrid } from './volumetricFog.js';
 import { VECTOR3_AXES, vector3Maxf, type Vector3 } from '../../math/vector.js';
 
@@ -73,6 +72,7 @@ const VIEW_DEPTH_MAX = -0.01;
 /**
  * The cell holding the view-space point `view`, with rows counted from the top, clamped to the grid
  * and one past it (`fog.cpp:551-567`). The sections spread linearly in depth here, unlike the slices.
+ * @perFrame
  */
 export function fogVolumeFroxel(
   view: Vector3,
@@ -93,17 +93,20 @@ export function fogVolumeFroxel(
  * The cells a local volume's pass covers, given its corners' cells (`fog.cpp:685-718`). The range
  * ends at the farthest corner's cell, so that cell stays empty. A camera near the volume covers the
  * whole screen up to that cell.
+ * @perFrame
  */
 export function fogVolumeFroxelRange(
   corners: readonly Vector3[],
   { isCameraInside, grid }: { isCameraInside: boolean; grid: VolumetricFogGrid }
 ): FroxelRange {
-  const farthest = Math.max(1, maxOf(corners.map((corner) => corner.z)));
+  let farthest = 1;
+  for (let i = 0; i < corners.length; i++) farthest = Math.max(farthest, corners[i]!.z);
   if (isCameraInside)
     return { min: { x: 0, y: 0, z: 0 }, max: { x: grid.width, y: grid.height, z: farthest } };
   const min = { x: grid.width - 1, y: grid.height - 1, z: grid.depth - 1 };
   const max = { x: 1, y: 1, z: 1 };
-  for (const corner of corners) {
+  for (let i = 0; i < corners.length; i++) {
+    const corner = corners[i]!;
     min.x = Math.min(min.x, corner.x);
     min.y = Math.min(min.y, corner.y);
     min.z = Math.min(min.z, corner.z);
@@ -118,16 +121,23 @@ export function fogVolumeFroxelRange(
  * Whether the camera lies within the bounds of a volume's world corners, grown by the distance to
  * its near plane's corner. Its near plane may then cut the volume, so the pass covers the whole
  * screen (`fog.cpp:701-707`).
+ * @perFrame
  */
 export function isCameraNearFogVolume(
   camera: Vector3,
   corners: readonly Vector3[],
   nearCornerDistance: number
 ): boolean {
-  return VECTOR3_AXES.every((axis) => {
-    const values = corners.map((corner) => corner[axis]);
-    return (
-      camera[axis] > minOf(values) - nearCornerDistance && camera[axis] < maxOf(values) + nearCornerDistance
-    );
-  });
+  for (let i = 0; i < VECTOR3_AXES.length; i++) {
+    const axis = VECTOR3_AXES[i]!;
+    let least = Infinity;
+    let greatest = -Infinity;
+    for (let c = 0; c < corners.length; c++) {
+      least = Math.min(least, corners[c]![axis]);
+      greatest = Math.max(greatest, corners[c]![axis]);
+    }
+    if (!(camera[axis] > least - nearCornerDistance && camera[axis] < greatest + nearCornerDistance))
+      return false;
+  }
+  return true;
 }

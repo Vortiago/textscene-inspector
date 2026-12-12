@@ -8,12 +8,19 @@ import { parseAnisotropicFilteringLevel } from '../../../parser/projectSettingsP
 import { boolOr, enumOr, parseOptionalFloat, parseOptionalInt } from '../../../parser/valueParsers';
 import { parseNode } from '../../node/parser';
 import { MSAA_DISABLED, MSAA_MODES } from '../../../godot/rendering/msaa';
+import { SCREEN_SPACE_AA_MODES, ScreenSpaceAA } from '../../../godot/scene/viewport';
 import {
   VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER,
   VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_REPEAT,
   VIEWPORT_TEXTURE_FILTERS,
   VIEWPORT_TEXTURE_REPEATS,
 } from '../../../godot/scene/viewport';
+import {
+  DEFAULT_SDF_OVERSIZE,
+  DEFAULT_SDF_SCALE,
+  SDF_OVERSIZES,
+  SDF_SCALES,
+} from '../../../godot/rendering/canvasSdf';
 import type { ViewportProperties } from './types';
 
 /** The node a parse warning names: its class and its name. */
@@ -39,9 +46,17 @@ export function parseViewport(
     handle_input_locally: boolOr(properties.handle_input_locally, true, context),
     msaa_2d: enumOr(properties.msaa_2d, MSAA_DISABLED, MSAA_MODES, context),
     msaa_3d: enumOr(properties.msaa_3d, MSAA_DISABLED, MSAA_MODES, context),
+    screen_space_aa: enumOr(
+      properties.screen_space_aa,
+      ScreenSpaceAA.DISABLED,
+      SCREEN_SPACE_AA_MODES,
+      context
+    ),
     use_hdr_2d: boolOr(properties.use_hdr_2d, false, context),
     use_debanding: boolOr(properties.use_debanding, false, context),
     snap_2d_transforms_to_pixel: boolOr(properties.snap_2d_transforms_to_pixel, false, context),
+    sdf_oversize: enumOr(properties.sdf_oversize, DEFAULT_SDF_OVERSIZE, SDF_OVERSIZES, context),
+    sdf_scale: enumOr(properties.sdf_scale, DEFAULT_SDF_SCALE, SDF_SCALES, context),
     audio_listener_enable_2d: boolOr(properties.audio_listener_enable_2d, false, context),
     canvas_item_default_texture_filter: enumOr(
       properties.canvas_item_default_texture_filter,

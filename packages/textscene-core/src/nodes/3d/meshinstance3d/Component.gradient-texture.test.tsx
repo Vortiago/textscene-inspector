@@ -1,9 +1,3 @@
-/**
- * An albedo_texture that is an inline `SubResource(GradientTexture2D)` resolves
- * synchronously, with no file pipeline, into the rendered material's `map`. The
- * material is unshaded (`shading_mode = 0`) and ADD (`blend_mode = 1`), so it
- * renders as an additive-blended MeshBasicMaterial.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
@@ -11,6 +5,9 @@ import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
+import { findMesh } from '../testing/reactThreeTestInstance';
+import { samplerTextures } from '../testing/surfaceUniforms';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
@@ -94,7 +91,7 @@ function coinNode(): TscnNode {
 }
 
 describe('<MeshInstance3D> GradientTexture2D albedo (coin glow)', () => {
-  it('rasterises the inline gradient synchronously onto the unshaded material map', async () => {
+  it('rasterises the inline gradient onto the albedo sampler of the unshaded material', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={loaderServing()}>
         <SceneResourcesProvider internalResources={coinResources} externalResources={[]}>
@@ -102,18 +99,14 @@ describe('<MeshInstance3D> GradientTexture2D albedo (coin glow)', () => {
         </SceneResourcesProvider>
       </ResourceLoaderProvider>
     );
+    await settleLoads();
 
-    const basic = renderer.scene.findAllByType('MeshBasicMaterial')[0]?.instance as
-      THREE.MeshBasicMaterial | undefined;
-    expect(basic).toBeDefined();
-    // The gradient DataTexture is on the map, resolved without any async load.
-    expect(basic!.map).toBeInstanceOf(THREE.DataTexture);
-    // `.map` is typed `Texture<unknown> | null`. The assertion above proves it is
-    // the DataTexture whose `.image` carries `width` and `height`.
-    expect((basic!.map as THREE.DataTexture).image.width).toBe(64);
+    const material = findMesh(renderer.scene).material as THREE.Material;
+    const [gradient] = samplerTextures(material, 'texture_albedo');
+    expect((gradient!.image as { width: number }).width).toBe(64);
     // ADD blend + transparency carried from the material.
-    expect(basic!.blending).toBe(THREE.AdditiveBlending);
-    expect(basic!.transparent).toBe(true);
+    expect(material.blending).toBe(THREE.CustomBlending);
+    expect(material.transparent).toBe(true);
   });
 });
 
@@ -156,20 +149,22 @@ describe('<MeshInstance3D> procedural texture pins', () => {
   }
 
   async function renderMixed() {
-    return ReactThreeTestRenderer.create(
+    const renderer = await ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={loaderServing()}>
         <SceneResourcesProvider internalResources={mixedSlotResources} externalResources={[]}>
           <MeshInstance3D node={mixedNode()} />
         </SceneResourcesProvider>
       </ResourceLoaderProvider>
     );
+    await settleLoads();
+    return renderer;
   }
 
   it('pins only the slots that resolved to a cached texture', async () => {
     await renderMixed();
 
     // Keys are `identity:typeName`. The identity is the decoded value's, so the type names the pin.
-    expect(traffic.pinned.map((key) => key.split(':')[1])).toEqual(['GradientTexture2D']);
+    expect(new Set(traffic.pinned.map((key) => key.split(':')[1]))).toEqual(new Set(['GradientTexture2D']));
   });
 
   it('releases the pin when the node unmounts', async () => {

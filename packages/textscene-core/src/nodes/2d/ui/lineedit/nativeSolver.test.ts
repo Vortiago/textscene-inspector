@@ -27,14 +27,14 @@ import {
   lineEditCaretRect,
   lineEditTextureSlots,
   LINE_EDIT_THEME_FONT_KEY,
-  EXPAND_MODE_ORIGINAL_SIZE,
 } from './nativeSolver';
 import { OPEN_SANS_FONT_METRICS } from '../../../../r3f/controls/native/text/openSansFontMetrics';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import { visualChars } from '../../../../r3f/controls/native/text/textLayout.testkit';
 import type { TextLayoutResult } from '../../../../r3f/controls/native/text/textLayout';
+import { LineEditExpandMode } from '../../../../godot/scene/gui';
 
-// line_edit.h:85-89 numbers ExpandMode from EXPAND_MODE_ORIGINAL_SIZE = 0.
+// line_edit.h:85-89 numbers ExpandMode from LineEditExpandMode.EXPAND_MODE_ORIGINAL_SIZE = 0.
 const EXPAND_MODE_FIT_TO_TEXT = 1;
 const EXPAND_MODE_FIT_TO_LINE_EDIT = 2;
 
@@ -265,7 +265,13 @@ describe('lineEditMinimumSize: right_icon / clear_button_enabled contribution (l
 describe('lineEditRightIconSize: LineEdit::_get_right_icon_size (line_edit.cpp:373-406)', () => {
   it('ORIGINAL_SIZE returns the natural size unchanged, ignoring scale/controlSize/fontHeight', () => {
     expect(
-      lineEditRightIconSize({ x: 32, y: 16 }, EXPAND_MODE_ORIGINAL_SIZE, 23, { x: 999, y: 999 }, 0.1)
+      lineEditRightIconSize(
+        { x: 32, y: 16 },
+        LineEditExpandMode.EXPAND_MODE_ORIGINAL_SIZE,
+        23,
+        { x: 999, y: 999 },
+        0.1
+      )
     ).toEqual({
       x: 32,
       y: 16,

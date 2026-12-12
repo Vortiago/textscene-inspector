@@ -50,3 +50,11 @@ export const PathRotation = {
 
 /** Each path rotation by its integer, spelled as its constant without `PATH_ROTATION_`. */
 export const CSG_POLYGON_PATH_ROTATION_NAMES = enumNamesByValue(PathRotation);
+
+/** `CSGShape3D::get_configuration_warnings`, line for line (`csg_shape.cpp:982`). */
+export const CSG_SHAPE_3D_EMPTY_SHAPE_WARNING = [
+  'The CSGShape3D has an empty shape.',
+  'CSGShape3D empty shapes typically occur because the mesh is not manifold.',
+  'A manifold mesh forms a solid object without gaps, holes, or loose edges.',
+  'Each edge must be a member of exactly two faces.',
+];

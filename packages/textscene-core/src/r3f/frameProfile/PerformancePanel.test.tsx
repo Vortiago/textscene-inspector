@@ -10,11 +10,13 @@ const COUNTS: FrameStats = {
   drawCallsPerFrame: 42.5,
   objectsPerFrame: 9,
   primitivesPerFrame: 4248.5,
+  programs: 4,
 };
 
 const TIMINGS: FrameTimings = {
   gpuMs: 8.125,
   hasGpuTimer: true,
+  uploadsPerFrame: 0,
   sceneRendersPerFrame: 0.5,
   steps: [
     { step: 'Shadows', cpuMs: 0.5, gpuMs: 4.25, runsPerFrame: 2, drawCallsPerFrame: 12 },
@@ -47,6 +49,21 @@ describe('PerformancePanel', () => {
     render(<PerformancePanel stats={STATS} />);
     expect(screen.getByTestId('performance-objects').textContent).toBe('9 objects');
     expect(screen.getByTestId('performance-primitives').textContent).toBe('4248.5 primitives');
+  });
+
+  it('shows the programs the renderer holds, each one a compile the scene paid for', () => {
+    render(<PerformancePanel stats={STATS} />);
+    expect(screen.getByTestId('performance-programs').textContent).toBe('4 programs');
+  });
+
+  it('shows the load time, from the mount to the first settled frame', () => {
+    render(<PerformancePanel stats={STATS} loadMs={20250} />);
+    expect(screen.getByTestId('performance-load').textContent).toBe('Load 20250.00 ms');
+  });
+
+  it('shows a dash for the load time while the view has not settled (edge case)', () => {
+    render(<PerformancePanel stats={STATS} />);
+    expect(screen.getByTestId('performance-load').textContent).toBe('Load –');
   });
 
   it('shows the scene renders per frame, the React work outside the frame', () => {

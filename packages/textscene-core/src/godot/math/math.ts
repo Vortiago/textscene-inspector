@@ -18,6 +18,17 @@ export const CMP_EPSILON = 0.00001;
 /** `UNIT_EPSILON` (`math_defs.h:65`), the tolerance of `Vector3::is_normalized` in an official build. */
 export const UNIT_EPSILON = 0.001;
 
+const UNIT_EPSILON_FLOAT = f(UNIT_EPSILON);
+
+/**
+ * `Math::is_equal_approx(value, 1, (real_t)UNIT_EPSILON)` (math_funcs.h:520) in float.
+ *
+ * @canonical A float value within UNIT_EPSILON of 1
+ */
+export function isUnitWithinEpsilon(value: number): boolean {
+  return value === 1 || Math.abs(f(value - 1)) < UNIT_EPSILON_FLOAT;
+}
+
 /** `Math::PI` (`math_defs.h:44`): the double the engine's gizmo loops multiply by, narrowing at the rotated() call. */
 export const REAL_PI = Math.PI;
 
@@ -31,6 +42,7 @@ export interface KeyTimes {
 /**
  * `Math::is_zero_approx` (math_funcs.h): `abs(s) < CMP_EPSILON`, false for `nan` and `inf`, so a
  * setter guarded by it lets a non-finite value through. Validators depend on that strictness.
+ * @perFrame
  */
 export function isZeroApprox(value: number): boolean {
   return Math.abs(value) < CMP_EPSILON;
@@ -41,6 +53,7 @@ export function isZeroApprox(value: number): boolean {
  * 'infinity' values" as `abs(inf - inf)` is NaN, then a tolerance of `CMP_EPSILON * abs(a)` floored at
  * `CMP_EPSILON`. Relative to the left operand, so asymmetric, as in Godot: callers pass the operands
  * in the engine's order.
+ * @perFrame
  */
 export function isEqualApprox(a: number, b: number): boolean {
   if (a === b) return true;
@@ -48,11 +61,18 @@ export function isEqualApprox(a: number, b: number): boolean {
   return Math.abs(a - b) < tolerance;
 }
 
+/** Godot's `MIN` (typedefs.h): the second operand where either is NaN, unlike `Math.min`. */
+export const cMin = (a: number, b: number): number => (a < b ? a : b);
+
+/** Godot's `MAX` (typedefs.h): the second operand where either is NaN, unlike `Math.max`. */
+export const cMax = (a: number, b: number): number => (a > b ? a : b);
+
 /**
  * `CLAMP` (typedefs.h:138-141): `m_a < m_min ? m_min : (m_a > m_max ? m_max : m_a)`.
  *
  * Not `Math.min(Math.max(...))`: that answers `min` for a NaN input where the
  * macro's two comparisons both fail and hand the value straight back.
+ * @perFrame
  */
 export function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
@@ -68,10 +88,9 @@ export function round(value: number): number {
 }
 
 /**
- * `Math::lerp` (`core/math/math_funcs.h`): `p_from + (p_to - p_from) * p_weight`.
+ * `Math::lerp` (math_funcs.h): `from + (to - from) * weight`, not `from * (1 - t) + to * t`.
  *
- * Spelled this way rather than as `from * (1 - t) + to * t`: the two differ in
- * the last bits, and every port here is compared against numbers Godot printed.
+ * @canonical A double Math::lerp
  */
 export function lerp(from: number, to: number, weight: number): number {
   return from + (to - from) * weight;
@@ -86,10 +105,21 @@ export interface Rgba {
 }
 
 /**
+ * `Color::operator==` (`core/math/color.h`): whether each channel is equal.
+ *
+ * @canonical An Rgba channel-wise equality
+ * @perFrame
+ */
+export function rgbaEquals(a: Rgba, b: Rgba): boolean {
+  return a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
+}
+
+/**
  * `Color::operator*` (`core/math/color.h`) in `float`: each channel product rounded.
  *
  * @canonical A Color product in float32
  *   `multiplyColor` into a new colour, `multiplyColorInto` into one the caller owns.
+ * @perFrame
  */
 export function multiplyColor(a: Rgba, b: Rgba): Rgba {
   return multiplyColorInto({ r: 0, g: 0, b: 0, a: 0 }, a, b);
@@ -249,13 +279,21 @@ export function pingpongf(value: number, length: number): number {
  */
 export function ease(x: number, c: number): number {
   const clamped = clamp(x, 0, 1);
-  if (c > 0) return c < 1 ? 1 - Math.pow(1 - clamped, 1 / c) : Math.pow(clamped, c);
+  if (c > 0) return c < 1 ? 1 - cPow(1 - clamped, 1 / c) : cPow(clamped, c);
   if (c < 0) {
-    return clamped < 0.5
-      ? Math.pow(clamped * 2, -c) * 0.5
-      : (1 - Math.pow(1 - (clamped - 0.5) * 2, -c)) * 0.5 + 0.5;
+    return clamped < 0.5 ? cPow(clamped * 2, -c) * 0.5 : (1 - cPow(1 - (clamped - 0.5) * 2, -c)) * 0.5 + 0.5;
   }
   return 0;
+}
+
+/**
+ * C's `pow`: a base of 1, and a base of -1 to an infinite power, give 1, where `Math.pow` gives NaN.
+ *
+ * @canonical C's pow
+ */
+export function cPow(base: number, exponent: number): number {
+  if (base === 1 || (base === -1 && !Number.isFinite(exponent) && !Number.isNaN(exponent))) return 1;
+  return Math.pow(base, exponent);
 }
 
 /**
@@ -266,6 +304,7 @@ export function ease(x: number, c: number): number {
  * conversion is an engine fact rather than a rendering convenience.
  *
  * @canonical Angles
+ * @perFrame
  */
 export function degToRad(degrees: number): number {
   return degrees * (Math.PI / 180);
@@ -275,6 +314,7 @@ export function degToRad(degrees: number): number {
  * `Math::rad_to_deg` (`core/math/math_funcs.h:329-331`): `p_y * (180.0 / PI)`.
  *
  * @canonical Angles
+ * @perFrame
  */
 export function radToDeg(radians: number): number {
   return radians * (180 / Math.PI);
@@ -285,6 +325,7 @@ export function radToDeg(radians: number): number {
  * and Godot writes and reloads `nan`, so it reaches determinants of serialised transforms. The zero
  * is what `Basis::get_scale` (basis.cpp:321-322) and `Transform2D::get_scale`
  * (transform_2d.cpp:115-118) multiply a degenerate transform's signed axis by.
+ * @perFrame
  */
 export function sign(value: number): number {
   return value > 0 ? 1 : value < 0 ? -1 : 0;
@@ -295,6 +336,7 @@ export function sign(value: number): number {
  * branch guards with `is_equal_approx`, not `==`, so close edges step instead of dividing by a
  * near-zero span. `p_s <= p_from` reads 0 exactly at the edge, and an inverted pair (`p_from > p_to`)
  * answers from the other side.
+ * @perFrame
  */
 export function smoothstep(from: number, to: number, x: number): number {
   if (isEqualApprox(from, to)) {
@@ -329,10 +371,32 @@ export function bezierInterpolatef(
 }
 
 /**
+ * `Math::bezier_derivative` for `real_t` (`core/math/math_funcs.h`), each operation rounded to float.
+ *
+ * @canonical A float32 Bezier derivative
+ */
+export function bezierDerivativef(
+  start: number,
+  control1: number,
+  control2: number,
+  end: number,
+  t: number
+): number {
+  const omt = f(1 - t);
+  const omt2 = f(omt * omt);
+  const t2 = f(t * t);
+  const first = f(f(f(control1 - start) * 3) * omt2);
+  const second = f(f(f(f(control2 - control1) * 6) * omt) * t);
+  const third = f(f(f(end - control2) * 3) * t2);
+  return f(f(first + second) + third);
+}
+
+/**
  * `Basis::determinant()` (`basis.h:350-354`) over the nine row-major components, expanded along the
  * first column as the engine writes it. The first row gives the same number except with `inf`:
  * `Transform3D(1, inf, 0, 0, 1, 1, 1, 0, 1, …)` is NaN (sign 0) one way and `1 + inf` the other. Here,
  * as the linter's scale rules and the renderer's decomposition both read the answer at exactly 0.
+ * @perFrame
  */
 export function basisDeterminant(
   a: number,
@@ -345,12 +409,17 @@ export function basisDeterminant(
   h: number,
   i: number
 ): number {
-  return a * (e * i - h * f) - d * (b * i - h * c) + g * (b * f - e * c);
+  const r = Math.fround;
+  const first = r(a * r(r(e * i) - r(h * f)));
+  const second = r(d * r(r(b * i) - r(h * c)));
+  const third = r(g * r(r(b * f) - r(e * c)));
+  return r(r(first - second) + third);
 }
 
 /**
  * `Math::snapped` (`core/math/math_funcs.cpp:121-126`): the nearest multiple of `step`, a tie
  * rounding up through `floor(value / step + 0.5)`. A zero step returns the value unchanged.
+ * @perFrame
  */
 export function snapped(value: number, step: number): number {
   return step !== 0 ? Math.floor(value / step + 0.5) * step : value;
@@ -365,6 +434,7 @@ export function posmod(x: number, y: number): number {
 /**
  * `Math::fposmodp` (`core/math/math_funcs.h:296-303`): `fmod`, folded non-negative. Adding 0 turns
  * a negative zero positive, as Godot's `value += 0.0` does.
+ * @perFrame
  */
 export function fposmodp(x: number, y: number): number {
   const value = x % y;
@@ -376,13 +446,8 @@ export function fposmodp(x: number, y: number): number {
  * and one below -1 gives π, so the engine has no NaN angle.
  *
  * @canonical An arc cosine that holds its argument inside -1 to 1
+ * @perFrame
  */
 export function acosClamped(cosine: number): number {
   return cosine < -1 ? Math.PI : cosine > 1 ? 0 : Math.acos(cosine);
-}
-
-// math_funcs.h:498
-/** @canonical The interpolation weight of a value in a range */
-export function inverseLerp(from: number, to: number, value: number): number {
-  return (value - from) / (to - from);
 }

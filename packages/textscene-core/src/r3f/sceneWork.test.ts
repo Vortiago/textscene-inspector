@@ -5,15 +5,16 @@ import {
   hasPendingWork,
   isSamePendingWork,
   isViewWorking,
+  pendingSceneWork,
   subscribeSceneWork,
   totalPendingWork,
 } from './sceneWork';
 
-const NO_WORK = { resources: 0, textures: 0, fonts: 0 };
+const NO_WORK = { resources: 0, textures: 0, fonts: 0, modules: 0 };
 
 describe('pending scene work', () => {
   it('sums every kind of work', () => {
-    expect(totalPendingWork({ resources: 2, textures: 1, fonts: 3 })).toBe(6);
+    expect(totalPendingWork({ resources: 2, textures: 1, fonts: 3, modules: 0 })).toBe(6);
   });
 
   it('has work while any kind is pending, and none at zero', () => {
@@ -22,15 +23,36 @@ describe('pending scene work', () => {
   });
 
   it('names each pending kind with its count, joined with "and"', () => {
-    expect(describePendingWork({ resources: 2, textures: 1, fonts: 0 })).toBe('2 resources and 1 texture');
-    expect(describePendingWork({ resources: 1, textures: 2, fonts: 1 })).toBe(
+    expect(describePendingWork({ resources: 2, textures: 1, fonts: 0, modules: 0 })).toBe(
+      '2 resources and 1 texture'
+    );
+    expect(describePendingWork({ resources: 1, textures: 2, fonts: 1, modules: 0 })).toBe(
       '1 resource, 2 textures and 1 font'
     );
+  });
+
+  it('counts a code import its own view waits on', () => {
+    const work = createViewWork();
+    work.modules.begin();
+
+    expect([pendingSceneWork(work).modules, isViewWorking(work)]).toEqual([1, true]);
+  });
+
+  it('counts no code import that only another view waits on', () => {
+    createViewWork().modules.begin();
+    const work = createViewWork();
+
+    expect([pendingSceneWork(work).modules, isViewWorking(work)]).toEqual([0, false]);
+  });
+
+  it('names a pending module', () => {
+    expect(describePendingWork({ ...NO_WORK, modules: 2 })).toBe('2 modules');
   });
 
   it('is the same work only where every kind has the same count', () => {
     expect(isSamePendingWork({ ...NO_WORK }, NO_WORK)).toBe(true);
     expect(isSamePendingWork({ ...NO_WORK, resources: 1 }, NO_WORK)).toBe(false);
+    expect(isSamePendingWork({ ...NO_WORK, modules: 1 }, NO_WORK)).toBe(false);
   });
 
   it('describes no work as an empty text', () => {
@@ -60,9 +82,10 @@ describe('the work of a view', () => {
     work.resources.begin();
     work.textures.begin();
     work.fonts.begin();
+    work.modules.begin();
     await Promise.resolve();
 
-    expect(heard).toHaveLength(3);
+    expect(heard).toHaveLength(4);
   });
 
   it('tells a subscriber nothing once it unsubscribes', async () => {

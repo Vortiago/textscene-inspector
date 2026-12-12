@@ -11,19 +11,13 @@ import type { NodeComponentProps } from '../../NodeComponentRegistry';
 import { useGlb } from '../../../resources/useGlb';
 import { MissingResourcePlaceholder } from '../../components/MissingResourcePlaceholder';
 import { useGlbRoot } from './GlbInstanceContext';
-import { useGlbGeometryInstances } from './glbGeometryInstances';
+import { GlbMeshInstances } from './GlbMeshInstances';
 import { frameMembers } from './glbFrameOverrides';
 import { glbNodeLinks } from './glbNodeLinks';
 import { useAnimatedGlbVisibility } from './useAnimatedGlbVisibility';
 import { useUniqueNamePaths } from '../../useUniqueNames';
 import { useInstancingNodeTransform } from './instancingNodeTransform';
-import {
-  applyGlbNodeOverrides,
-  hiddenGlbFramePaths,
-  hiddenGlbObjects,
-  isApplicableGlbOverride,
-  resolveGlbOverrideTarget,
-} from './glbNodeOverrides';
+import { applyGlbNodeOverrides, hiddenGlbFramePaths, hiddenGlbObjects } from './glbNodeOverrides';
 import { flattenGlbObjects, GLB_ANIMATION_PLAYER_NAME, type GlbObjectEntry } from './glbHierarchy';
 import {
   usePlayerTransport,
@@ -44,15 +38,7 @@ import {
 } from '../../animation/poseSnapshot';
 import { useAnimationDriverMount } from '../../animation/useAnimationDriverMount';
 import { joinPath } from '../../../utils/nodePath';
-import type { ReactNode } from 'react';
-import type { LiveNode } from '../../../resources/liveNode';
-import { useSceneResources } from '../../SceneResourcesContext';
-import { fileMaterial, nodeMaterial } from '../../materials/materialReference';
-import { GlbMaterialOverlay, GlbSurfaceMaterialOverride } from './GlbSurfaceMaterialOverride';
-import { heldResource } from '../../../godot/scene/resourceLiteral';
-import { parseSurfaceMaterialOverrides } from '../../../nodes/3d/meshinstance3d/parser';
 import { GlbAttachedChildren } from './GlbAttachedChildren';
-import { importMaterialPath, importMaterialPaths } from '../../../resources/formats/glb/glbProcessing';
 
 /** One empty list for a GLB still loading, so each hook keyed on `entries` keeps its memo. */
 const NO_ENTRIES: readonly GlbObjectEntry[] = [];
@@ -85,17 +71,12 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     if (object) applyGlbNodeOverrides(object, overrides, entries, root.rawProperties);
   }, [object, overrides, entries, root.rawProperties]);
 
-  // A `surface_material_override/N` needs an ExtResource resolved and a `.tres` loaded, which
-  // the synchronous mutation above cannot do, so each one mounts its own slot component.
-  const importMaterials = useGlbImportMaterials(object);
-  const materialOverrides = useGlbMaterialOverrides(object, entries, overrides);
   useInstancingNodeTransform(object, root.rawProperties);
   const uniquePaths = useUniqueNamePaths(root.path);
   const links = useMemo(
     () => (object ? glbNodeLinks(object, entries, root, uniquePaths) : []),
     [object, entries, root, uniquePaths]
   );
-  useGlbGeometryInstances(object, entries, root, links);
 
   // Registers each GLB object under the tree's relPath scheme, so a click on it selects its row.
   const selection = useOptionalSelection();
@@ -220,97 +201,9 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   // useGlb clones the Object3D per consumer, so the value mounts directly.
   return (
     <primitive object={object}>
-      {importMaterials}
-      {materialOverrides}
+      <GlbMeshInstances object={object} links={links} root={root} />
       <GlbAttachedChildren links={links} root={root} />
       {children}
     </primitive>
   );
-}
-
-/**
- * One `<GlbSurfaceMaterialOverride>` per `.tres` an **Import sidecar** remaps a surface to, over
- * the surfaces the GLB processor tagged with it. A node's own override takes precedence: its
- * material carries no tag, so a remap never replaces it.
- */
-function useGlbImportMaterials(object: THREE.Object3D | undefined): ReactNode {
-  return useMemo(() => {
-    if (!object) return null;
-    const paths = importMaterialPaths(object);
-    if (paths.length === 0) return null;
-    return (
-      <>
-        {/* The importer sets the remap on the imported node, which holds it as its own property. */}
-        {paths.map((path) => (
-          <GlbSurfaceMaterialOverride
-            key={`import:${path}`}
-            target={object}
-            source={fileMaterial(path)}
-            replaces={(material) => importMaterialPath(material) === path}
-          />
-        ))}
-      </>
-    );
-  }, [object]);
-}
-
-const NO_SURFACE: ReadonlyMap<number, string> = new Map();
-
-/**
- * The materials each override node sets on its GLB mesh: `material_override`, else each
- * `surface_material_override/N` on surface N (`render_forward_clustered.cpp:4206`, `:4264`), and
- * `material_overlay` beside them. `resolveGlbOverrideTarget` finds the mesh, as for a transform
- * override, so a Godot path and a three path that disagree on importer levels reach one mesh.
- */
-function useGlbMaterialOverrides(
-  object: THREE.Object3D | undefined,
-  entries: readonly GlbObjectEntry[],
-  overrides: readonly LiveNode[]
-): ReactNode {
-  const pools = useSceneResources();
-
-  return useMemo(() => {
-    if (!object) return null;
-
-    const slots: ReactNode[] = [];
-    for (const override of overrides) {
-      const { material_override, material_overlay } = override.rawProperties;
-      const instanceOverride = heldResource(material_override);
-      const surfaceOverrides = instanceOverride
-        ? NO_SURFACE
-        : parseSurfaceMaterialOverrides(override.rawProperties);
-      const overlay = heldResource(material_overlay);
-      if (!instanceOverride && surfaceOverrides.size === 0 && !overlay) continue;
-      if (!isApplicableGlbOverride(override)) continue;
-
-      const target = resolveGlbOverrideTarget(object, entries, override);
-      if (!target) continue;
-
-      // A grafted override's ids belong to the outer scene that authored it, not the sub-scene it
-      // renders under, and its scope carries both pools.
-      const scope = override.scope ?? pools;
-      const key = joinPath(override.instanceSubPath ?? '', override.name);
-      const instanceSource = nodeMaterial(instanceOverride, scope);
-      if (instanceSource) {
-        slots.push(<GlbSurfaceMaterialOverride key={key} target={target} source={instanceSource} />);
-      }
-      for (const [surfaceIndex, reference] of surfaceOverrides) {
-        const source = nodeMaterial(reference, scope);
-        if (!source) continue;
-        slots.push(
-          <GlbSurfaceMaterialOverride
-            key={`${key}:surface ${surfaceIndex}`}
-            target={target}
-            source={source}
-            replaces={(_current, index) => index === surfaceIndex}
-          />
-        );
-      }
-      const overlaySource = nodeMaterial(overlay, scope);
-      if (overlaySource) {
-        slots.push(<GlbMaterialOverlay key={`${key}:overlay`} target={target} source={overlaySource} />);
-      }
-    }
-    return slots.length > 0 ? <>{slots}</> : null;
-  }, [object, entries, overrides, pools]);
 }

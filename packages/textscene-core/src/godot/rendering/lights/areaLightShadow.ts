@@ -44,6 +44,7 @@ export interface AreaLightBox {
  * The light's volume: the range in front of the rectangle, widened by its half sides (4.7.2
  * `light_storage.cpp:529-534`). The cull hands the shadow every caster inside the same box
  * (`renderer_scene_cull.cpp:2604-2616`).
+ * @perFrame
  */
 export function areaLightBounds(range: number, size: AreaSize): AreaLightBox {
   const width = size.x / 2 + range;

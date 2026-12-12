@@ -5,7 +5,7 @@
  * restores the authored pose.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { AnimationMixer, type AnimationAction } from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
@@ -30,6 +30,11 @@ import { evaluateTree } from './evaluateTree';
 import { resolveAnimPlayerPath } from './resolveAnimPlayer';
 import { dominantActionTime, dominantClip } from './dominantClip';
 import type { AnimationTreeProperties } from './types';
+
+/** @perFrame */
+function pauseAction(action: AnimationAction): void {
+  action.paused = true;
+}
 
 export function AnimationTree({ node, children }: NodeComponentProps) {
   const properties = node.properties as AnimationTreeProperties;
@@ -128,6 +133,17 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
   const writePose = useWriteMixerPose();
+  /** Written only by the frame below: the step the mixer update of the same frame advances by. */
+  const frameDeltaRef = useRef(0);
+  const advanceMixer = useCallback(
+    () => mixerRef.current?.update(frameDeltaRef.current * transport.playbackSpeed),
+    [transport.playbackSpeed]
+  );
+  const seekMixer = useCallback(() => mixerRef.current?.update(0), []);
+  const restoreMixer = useCallback(() => {
+    mixerRef.current?.stopAllAction();
+    restoreSnapshot(snapshotRef.current);
+  }, []);
 
   useFrame((_, delta) => {
     const mixer = mixerRef.current;
@@ -140,6 +156,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     const mixerRebuilt = prevMixerRef.current !== null && mixer !== prevMixerRef.current;
     prevMixerRef.current = mixer;
     const actions = actionsRef.current;
+    frameDeltaRef.current = delta;
 
     const liveTime = dominantActionTime(dominant, actions);
     const step = stepPlayback({
@@ -158,7 +175,8 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
 
     switch (step.command) {
       case 'ensure-playing': {
-        for (const { clip, weight, timeScale } of program) {
+        for (let i = 0; i < program.length; i++) {
+          const { clip, weight, timeScale } = program[i]!;
           const action = actions.get(clip);
           if (!action) continue;
           if (!action.isRunning()) {
@@ -171,7 +189,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
         // The global preview speed multiplier applies here too. The loop override does not: a
         // blend program drives N weighted actions with their own timeScale and weight, and Godot
         // has no single loop mode for a blend tree or state machine preview.
-        writePose(actions, () => mixer.update(delta * transport.playbackSpeed));
+        writePose(actions, advanceMixer);
         const dominantTime = dominantActionTime(dominant, actions);
         if (dominantTime !== null) transport.reportTime(dominantTime);
         break;
@@ -179,23 +197,21 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
       case 'seek': {
         // Re-apply each clip's blend weight on seek: a freshly play()-ed
         // action defaults to weight 1, which would over-blend the pose.
-        for (const { clip, weight, timeScale } of program) {
+        for (let i = 0; i < program.length; i++) {
+          const { clip, weight, timeScale } = program[i]!;
           const action = actions.get(clip);
           if (!action) continue;
           seekAction(action, transport.time, { weight, timeScale });
         }
-        writePose(actions, () => mixer.update(0));
+        writePose(actions, seekMixer);
         break;
       }
       case 'hold-paused': {
-        for (const action of actions.values()) action.paused = true;
+        actions.forEach(pauseAction);
         break;
       }
       case 'stop-and-restore': {
-        writePose(actions, () => {
-          mixer.stopAllAction();
-          restoreSnapshot(snapshotRef.current);
-        });
+        writePose(actions, restoreMixer);
         break;
       }
       case 'none': {

@@ -19,7 +19,7 @@ import {
   type TextLayoutResult,
 } from '../../../../r3f/controls/native/text/textLayout';
 import { shapeTextLine } from '../../../../r3f/controls/native/text/textLine';
-import { resolveTextTheme, type TextThemeKeys } from '../../../../r3f/controls/native/textTheme';
+import { resolveTextTheme } from '../../../../r3f/controls/native/textTheme';
 import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
 import { unquoteString } from '../../../../parser/utils';
 import type { TscnNode } from '../../../../parser/types';
@@ -27,12 +27,7 @@ import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { controlBidiOptions } from '../../../../r3f/controls/native/text/textBidiOptions';
 import type { MenuBarProperties } from './types';
 import type { Vector2 } from '../../../../godot/math/vector';
-
-/** `SceneStringName(font)`, MenuBar's own theme font key (`menu_bar.cpp:748`). */
-const MENU_BAR_THEME_FONT_KEY = 'font';
-
-/** MenuBar's own `font_size` and `font_color` theme keys (`menu_bar.cpp:748,756`), spelled as Button's but declared apart. */
-export const MENU_BAR_TEXT_THEME_KEYS: TextThemeKeys = { sizeKey: 'font_size', colorKey: 'font_color' };
+import { MENU_BAR_TEXT_THEME_KEYS, MENU_BAR_THEME_FONT_KEY } from '../../../../godot/scene/menuBar.js';
 
 export interface MenuBarTitle {
   /** The PopupMenu child's node name, a stable React key. */

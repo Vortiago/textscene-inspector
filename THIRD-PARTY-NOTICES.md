@@ -22,22 +22,43 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | File | Derived from |
 |---|---|
 | `packages/textscene-core/src/resources/sky/skyShaders.ts` | `scene/resources/3d/sky_material.cpp` |
+| `packages/textscene-core/src/shaders/fog/volumetric/volumetricFogProcess.ts` | `servers/rendering/renderer_rd/environment/fog.cpp` (`VolumetricFog::update`, the frame's parameters and pass order) |
 | `packages/textscene-core/src/godot/rendering/environment/skyCoords.ts` | `servers/rendering/renderer_rd/shaders/environment/sky.glsl` (`atan2_approx` and `SKY_COORDS`) |
 | `packages/textscene-core/src/godot/rendering/acosApprox.ts` | `servers/rendering/renderer_rd/shaders/environment/sky.glsl` (`acos_approx`) |
-| `packages/textscene-core/src/resources/sky/skyLayerShaders.ts` | `servers/rendering/renderer_rd/shaders/oct_inc.glsl` (the octahedral map), `.../effects/octmap_downsampler.glsl` (the downsample chain), `.../effects/octmap_roughness.glsl` (the GGX importance-sampled filter) and `.../effects/octmap_filter.glsl` (the low-quality fast filter: its three frames, their weights and the eight taps of each) |
+| `packages/textscene-core/src/resources/sky/skyLayerShaders.ts` | `servers/rendering/renderer_rd/shaders/oct_inc.glsl` (the octahedral map) |
+| `packages/textscene-core/src/shaders/sky/radiance/radianceCopies.ts` | `servers/rendering/renderer_rd/shaders/oct_inc.glsl` and `effects/cube_to_octmap.glsl` (the cube into the octmap) |
+| `packages/textscene-core/src/resources/sky/cubemapFilterShader.ts` | `drivers/gles3/shaders/effects/cubemap_filter.glsl` |
 | `packages/textscene-core/src/r3f/areaLight/ltcIntegral.ts` | `servers/rendering/renderer_rd/shaders/area_lights_inc.glsl` (the edge fit, the horizon clip and the LTC integrals for diffuse and specular) |
 | `packages/textscene-core/src/r3f/areaLight/areaLightChunk.ts` | `servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl` (`light_process_area` and `get_omni_attenuation`) |
 | `packages/textscene-core/src/r3f/areaLight/areaTextureFetch.ts` | `servers/rendering/renderer_rd/shaders/area_lights_inc.glsl` (`fetch_ltc_lod` and the form-factor texture fetch) |
 | `packages/textscene-core/src/r3f/areaLight/atlasLayout.ts` | `servers/rendering/renderer_rd/storage_rd/texture_storage.cpp` (`update_area_light_atlas`: the cell sizes) |
 | `packages/textscene-core/src/r3f/textureAtlas/atlasPacking.ts` | `servers/rendering/renderer_rd/storage_rd/texture_storage.cpp` (`update_area_light_atlas` and `update_decal_atlas`: the best-fit skyline packing and the doubling of the width) |
+| `packages/textscene-core/src/shaders/language/godotNumber.ts` | `core/string/ustring.cpp` (`built_in_strtod` and `String::num`) and `servers/rendering/shader_compiler.cpp` (`get_constant_text`) |
+| `packages/textscene-core/src/shaders/language/tokenizer.ts` | `servers/rendering/shader_language.cpp` (`_get_token` and its messages) |
+| `packages/textscene-core/src/shaders/language/parse.ts` | `servers/rendering/shader_language.cpp` (`_parse_expression`, the swizzle rules and their messages) |
+| `packages/textscene-core/src/shaders/language/instructionTable.generated.ts` | `servers/rendering/shader_language.h`, `shader_language.cpp`, `shader_types.cpp` and `shader_preprocessor.cpp` (the rows of the instruction table) |
 | `packages/textscene-core/src/nodes/3d/decal/decalAtlasLayout.ts` | `servers/rendering/renderer_rd/storage_rd/texture_storage.cpp` (`update_decal_atlas`: the cell sizes, the atlas size and each rectangle) |
 | `packages/textscene-core/src/r3f/areaLight/atlasMipmaps.ts` | `servers/rendering/renderer_rd/storage_rd/texture_storage.cpp` (the atlas's mip chain) and `servers/rendering/renderer_rd/shaders/effects/copy.glsl` (the Gaussian blur) |
 | `packages/textscene-core/src/godot/rendering/lights/ltcTable.generated.ts` | `servers/rendering/storage/ltc/ltc_lut1.dds` and `ltc_lut2.dds` (Godot 4.7.2's LTC tables, which Eric Heitz fitted, baked by `scripts/godot-ltc/bake-ltc.mjs`) |
 | `packages/textscene-core/src/r3f/controls/native/themeIconRasters.generated.ts` | `scene/theme/icons/*.svg` rasterised by `modules/svg/image_loader_svg.cpp` (ThorVG) through `DPITexture::create_from_string`, baked by `scripts/godot-theme-icons/bake-theme-icons.mjs` |
-| `packages/textscene-core/src/resources/environment/godotToneMapping.ts` | `drivers/gles3/shaders/tonemap_inc.glsl` |
 | `packages/textscene-core/src/godot/rendering/environment/toneMapping.ts` | `servers/rendering/storage/environment_storage.cpp` (`environment_get_white` and the white of `environment_get_tonemap_parameters`) |
-| `packages/textscene-core/src/resources/environment/godotGlow.ts` | `servers/rendering/renderer_rd/shaders/effects/copy.glsl` (`MODE_GLOW` bright pass under `FLAG_GLOW_FIRST_PASS`) and `.../effects/tonemap.glsl` (`gather_glow`, `apply_glow`, and `main()`'s pre/post-tonemap glow ordering) |
-| `packages/textscene-core/src/resources/environment/godotGlowPyramid.ts` | `servers/rendering/renderer_rd/shaders/effects/copy.glsl` (`MODE_GAUSSIAN_BLUR` under `MODE_GLOW`, the pyramid's blur) and `.../effects/tonemap.glsl` (`gather_glow` and the bicubic glow sample) |
+| `packages/textscene-core/src/shaders/effects/toneMapParams.ts` | `servers/rendering/renderer_rd/effects/tone_mapper.cpp` (the push constant `tonemapper` fills) and `tone_mapper.h` (`TonemapSettings`) |
+| `packages/textscene-core/src/shaders/effects/bokehDof.ts` | `servers/rendering/renderer_rd/effects/bokeh_dof.cpp` (`bokeh_dof_compute`: the passes per shape and quality, and their sizes) |
+| `packages/textscene-core/src/shaders/effects/luminance.ts` | `servers/rendering/renderer_rd/effects/luminance.cpp` (`luminance_reduction`: the reduce levels and the adaption) |
+| `packages/textscene-core/src/shaders/effects/gaussianBlur.ts` | `servers/rendering/renderer_rd/effects/copy_effects.cpp` (`gaussian_blur`) and `servers/rendering/renderer_rd/shaders/effects/copy.glsl` (the gaussian blur) |
+| `packages/textscene-core/src/shaders/effects/gaussianGlow.ts` | `servers/rendering/renderer_rd/effects/copy_effects.cpp` (`gaussian_glow`: the first pass and the level passes) |
+| `packages/textscene-core/src/shaders/effects/gaussianTaps.ts` | `servers/rendering/renderer_rd/shaders/effects/copy.glsl` (the cache pairs and the kernel sums) |
+| `packages/textscene-core/src/shaders/effects/postProcess.ts` | `servers/rendering/renderer_rd/renderer_scene_render_rd.cpp` (`_render_buffers_post_process`: the order of depth of field, auto exposure, glow and the tone map) |
+| `packages/textscene-core/src/shaders/effects/occlusion/generateOcclusion.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`generate_ssao`: the SSAO passes, their sizes and push constants) |
+| `packages/textscene-core/src/shaders/effects/screenSpaceDepth/downsampleDepth.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`downsample_depth`: the linear depth SSAO and SSIL read) |
+| `packages/textscene-core/src/shaders/effects/indirectLight/generateIndirectLight.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`screen_space_indirect_lighting`: the SSIL passes, their sizes and push constants) |
+| `packages/textscene-core/src/shaders/effects/subsurfaceScattering/scatterSubsurface.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`sub_surface_scattering`: the two blur passes and their push constants) |
+| `packages/textscene-core/src/shaders/effects/subsurfaceScattering/specularMergeDraw.ts` | `servers/rendering/renderer_rd/effects/copy_effects.cpp` (`merge_specular`: the merge of the specular light) |
+| `packages/textscene-core/src/shaders/effects/lastFrame/copyLastFrame.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`copy_internal_texture_to_last_frame`: the last frame and its levels) |
+| `packages/textscene-core/src/shaders/effects/deinterleavedGather.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (the gather constants and each slice's push constants SSAO and SSIL share) |
+| `packages/textscene-core/src/shaders/effects/reflection/generateReflection.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`screen_space_reflection`: the SSR passes, their sizes and push constants) |
+| `packages/textscene-core/src/shaders/effects/reflection/separableFilter.ts` | `servers/rendering/renderer_rd/shaders/effects/screen_space_reflection_filter.glsl` (the Gaussian weights and the roughness radius of the reflection's blur) |
+| `packages/textscene-core/src/godot/rendering/environment/depthOfField.ts` | `scene/resources/camera_attributes.cpp` (`CameraAttributesPhysical::_update_frustum`, the practical blur defaults) and `servers/rendering/storage/camera_attributes_storage.h` (when a frame draws a depth of field) |
 | `packages/textscene-core/src/utils/colorSpace.ts` | `core/math/color.h` (`Color::srgb_to_linear`, `Color::linear_to_srgb`) |
 | `packages/textscene-core/src/godot/math/okLab.ts` | `thirdparty/misc/ok_color.h` (MIT, Copyright (c) 2021 Björn Ottosson: `linear_srgb_to_oklab`, `oklab_to_linear_srgb`) |
 | `packages/textscene-core/src/resources/textures/gradienttexture2d/sample.ts` | `scene/resources/gradient.h` (`Gradient::get_color_at_offset`, `transform_color_space`, `inv_transform_color_space`) and `scene/resources/gradient_texture.cpp` (`GradientTexture2D::_get_gradient_offset_at`) |
@@ -133,9 +154,9 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/windows/acceptdialog/dialogParts.ts` | `scene/gui/dialogs.cpp` (`AcceptDialog::AcceptDialog`'s internal Label, Button row and panel, `_update_theme_item_cache`) |
 | `packages/textscene-core/src/nodes/windows/filedialog/body.ts` | `scene/gui/file_dialog.cpp` (`FileDialog::FileDialog`'s Control tree, `update_customization`, `_update_option_controls`) |
 | `packages/textscene-core/src/nodes/windows/filedialog/fileList.ts` | `scene/gui/file_dialog.cpp` (`FileDialog::update_file_list`: the folders then files, the hidden names, the first filter and the selected row) |
-| `packages/textscene-core/src/godot/string/fileNameOrder.ts` | `core/string/ustring.cpp` (`String::filenocasecmp_to`) |
-| `packages/textscene-core/src/godot/string/wildcard.ts` | `core/string/ustring.cpp` (`String::matchn`) |
-| `packages/textscene-core/src/godot/string/simpleUpper.ts` | `core/string/ustring.cpp` (`_find_upper`) |
+| `packages/textscene-core/src/godot/string/stringCompare.ts` | `core/string/ustring.cpp` (`String::casecmp_to` and the other comparisons) |
+| `packages/textscene-core/src/godot/string/wildcard.ts` | `core/string/ustring.cpp` (`String::match`, `String::matchn`) |
+| `packages/textscene-core/src/godot/string/caseMapping.ts` | `core/string/ucaps.h` (`_find_upper`, `_find_lower`) |
 | `packages/textscene-core/src/nodes/2d/ui/shared/fitChildInRect.ts` | `scene/gui/container.cpp` (`Container::fit_child_in_rect`) and `scene/gui/control.h` (the `SizeFlags` bitmask, `Container::as_sortable_control`'s visibility test) |
 | `packages/textscene-core/src/nodes/2d/ui/shared/boxContainerResort.ts` | `scene/gui/box_container.cpp` (`BoxContainer::_resort`) |
 | `packages/textscene-core/src/nodes/2d/ui/shared/boxContainerSolver.ts` | `scene/gui/box_container.cpp` (`BoxContainer::get_minimum_size`) |
@@ -313,7 +334,7 @@ the point of use, for example `nodes/physics/shared/debugColor.ts`,
 The native (WebGL) Control renderer's CheckBox, OptionButton, SplitContainer-family,
 CheckButton, FoldableContainer, TextEdit/CodeEdit, TabBar and ColorPicker/
 ColorPickerButton painters need the same indicator glyphs Godot's editor bakes into its
-built-in dark theme. Rather than redraw approximations, `packages/textscene-core/src/r3f/controls/native/themeIcons.ts`
+built-in dark theme. Rather than redraw approximations, `packages/textscene-core/src/godot/scene/defaultTheme/icons.ts`
 embeds unmodified copies of the actual SVG files, base64-encoded as `data:` URLs, from
 Godot 4.6.3's `scene/theme/icons/`. At theme scale 1 the previewer draws Godot's own ThorVG
 raster of each icon instead: `packages/textscene-core/src/r3f/controls/native/themeIconRasters.generated.ts`
@@ -384,6 +405,23 @@ orchestrator-owned:
 
 Each theme key is simply its SVG filename without extension (`default_theme_icons_builders.py`).
 Licensed under the same Godot Engine MIT licence below.
+
+### Bundled renderer templates
+
+`packages/textscene-core/src/shaders/template/templateFiles.generated.ts` holds unmodified copies of
+Godot 4.6.3's renderer templates, the files under `servers/rendering/renderer_rd/shaders/`, so the
+shader package links a user's shader into the template Godot links it into. The repository holds no
+copy: `scripts/godot-templates/templateFiles.mjs` renders the file, `scripts/godot-templates/install.mjs`
+writes it at install from Godot's source, or on Cloudflare Pages from Godot's GitHub tree at the
+release tag, and the shader package's bundle carries it.
+`packages/textscene-core/src/shaders/template/modeTables.generated.ts` holds the mode tables those
+templates read, generated from the renderer's C++ (`environment/sky.cpp` and the other shader
+types). `scripts/godot-templates/run.mjs` writes it. Both files carry the Godot notice, and they are
+Godot Engine files under the same MIT licence below.
+`packages/textscene-core/src/shaders/template/areaLightTemplate.ts` holds Godot 4.7.2's area light
+shader code (`area_lights_inc.glsl`, the area light parts of `scene_forward_lights_inc.glsl` and the
+area loop of `forward_clustered/scene_forward_clustered.glsl`), which the 4.6.3 templates do not have.
+It carries the Godot notice and is under the same MIT licence below.
 
 ### Vendored viewport icon
 
@@ -663,10 +701,14 @@ The Arev Fonts licence has the same terms, with "Tavmjong Bah" and "Arev" in pla
 
 `packages/textscene-core/src/godot/rendering/environment/skyFastFilterCoefficients.ts` reproduces levels 0 to 5 of
 `low_quality_coeffs`, the tap table of the fast sky filter, because a Real-Time sky's reflections
-and ambient light ARE that table's output. Godot vendors it as `thirdparty/misc/cubemap_coeffs.h`.
+and ambient light ARE that table's output.
+`packages/textscene-core/src/godot/rendering/environment/skyFastFilterHighQualityCoefficients.ts` reproduces
+levels 0 to 5 of `high_quality_coeffs`, the table that `fast_filter_high_quality` selects.
+Godot vendors both tables as `thirdparty/misc/cubemap_coeffs.h`.
 It is by Activision Publishing and is licensed MIT, separately from Godot's own MIT licence above.
-`packages/textscene-core/src/resources/sky/skyLayerShaders.ts` ports Godot's `octmap_downsampler.glsl`
-and `octmap_filter.glsl`, which carry the same Activision notice.
+Godot's `octmap_downsampler.glsl` and `octmap_filter.glsl` carry the same Activision notice.
+`packages/textscene-core/src/shaders/template/templateFiles.generated.ts` holds those two templates
+unmodified, with the notice.
 
 ```
 Copyright 2016 Activision Publishing, Inc.
@@ -721,15 +763,50 @@ limitations under the License.
 
 ---
 
-## GNU C Library atan2f
+## Grisu2
+
+<https://florian.loitsch.com/publications>
+
+`packages/textscene-core/src/godot/string/grisu2.ts` ports `grisu2::to_chars`, because Godot spells a
+float with it in `String::num_scientific` and `var_to_str`, and its digits are not always the shortest.
+Godot vendors it as `thirdparty/grisu2/grisu2.h`, adapted from JSON for Modern C++. It is by Florian
+Loitsch and is licensed MIT, separately from Godot's own MIT licence above.
+
+```
+Copyright (c) 2009 Florian Loitsch
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## GNU C Library atan2f and acosf
 
 <https://sourceware.org/glibc/>
 
 `packages/textscene-core/src/godot/math/realAtan2.ts` ports `__ieee754_atan2f` and `__atanf`
 (`sysdeps/ieee754/flt-32/e_atan2f.c` and `s_atanf.c` of glibc 2.39), because Godot hands a
 `real_t` `atan2` to the C library, and a chain of bones that folds onto one line bends to the
-side the last bit of that angle picks. Both files carry the
-notice below, separately from Godot's own MIT licence above.
+side the last bit of that angle picks. `packages/textscene-core/src/godot/math/realAcos.ts` ports
+`__ieee754_acosf` (`sysdeps/ieee754/flt-32/e_acosf.c` of glibc 2.39) for the same reason: Godot
+hands a `real_t` `acos` to the C library. The three files carry the notice below, separately from
+Godot's own MIT licence above.
 
 ```
 Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -738,6 +815,42 @@ Developed at SunPro, a Sun Microsystems, Inc. business.
 Permission to use, copy, modify, and distribute this
 software is freely granted, provided that this notice
 is preserved.
+```
+
+---
+
+## Arm Optimized Routines sinf and cosf
+
+<https://github.com/ARM-software/optimized-routines>
+
+`packages/textscene-core/src/godot/math/realSin.ts` ports `sinf` and `cosf` (`math/sinf.c`,
+`math/cosf.c`, `math/sincosf.h` and `math/sincosf_data.c`), because Godot hands a `real_t` `sin`
+and `cos` to the C library, and glibc 2.39 runs these routines. They are by Arm Limited and are
+licensed MIT OR Apache-2.0 WITH LLVM-exception. This project takes them under the MIT licence
+below, separately from Godot's own MIT licence above.
+
+```
+MIT License
+
+Copyright (c) 1999-2022, Arm Limited.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ---
@@ -991,9 +1104,9 @@ Legal Terms
 
 <https://github.com/ariya/FastLZ>
 
-`packages/textscene-core/src/resources/formats/binaryresource/fastlz.ts` ports FastLZ's level 1
-decompressor, because Godot compresses a binary resource saved in FastLZ mode with it
-(`core/io/compression.cpp`). Godot vendors it as `thirdparty/misc/fastlz.c`. It is by Ariya
+`packages/textscene-core/src/godot/io/compression/fastlz.ts` ports FastLZ's decompressor, because
+Godot decompresses a binary resource saved in FastLZ mode, and `PackedByteArray.decompress` in FastLZ
+mode, with it (`core/io/compression.cpp`). Godot vendors it as `thirdparty/misc/fastlz.c`. It is by Ariya
 Hidayat and is licensed MIT, separately from Godot's own MIT licence above.
 
 ```
@@ -1194,31 +1307,7 @@ Code is MIT under the same copyright as Godot Engine above. **Per-demo asset lic
 vary and are frequently CC-BY**. Each project keeps its own `README.md` with the specific
 attribution, and the vendoring script keeps those files.
 
----
-
-## Arm optimized-routines
-
-Curve3D frame transport uses the sine and cosine polynomials from `math/sincosf.h`
-and `math/sincosf_data.c`. [Arm optimized-routines v21.02](https://github.com/ARM-software/optimized-routines/tree/v21.02/math)
-
-MIT License
-
-Copyright (c) 1999-2019, Arm Limited.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+`scenes/fixtures/sky-volumetric-clouds/` holds a copy from the `3d/sky_shaders` demo, which names
+no other asset licence: `clouds.gdshader` is `sky_volumetric_clouds.gdshader` with its weather
+reads moved in front of a branch, `weather.webp` and `worlnoise.webp` are the demo's files, and
+`perlworlnoise-32.png` is the demo's `perlworlnoise.png` reduced to 32 × 32 × 32 texels.

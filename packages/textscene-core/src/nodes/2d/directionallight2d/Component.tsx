@@ -20,7 +20,7 @@ export function DirectionalLight2D({ node, children }: NodeComponentProps) {
       node={node}
       props={props}
       // A light draws no pixels of its own, so its quads read no light and give the per-item cap no rect.
-      ownItems={() =>
+      light={
         isEnabled ? (
           <CanvasLight2D
             term={{

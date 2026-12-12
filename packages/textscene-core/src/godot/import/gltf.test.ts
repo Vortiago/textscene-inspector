@@ -8,6 +8,7 @@ import {
   gltfObjects,
   gltfRefusalMessage,
   isGltfJsonObject,
+  isTriangleList,
   isDataUri,
   isGltfPath,
   usesGodotSingleRoot,
@@ -259,6 +260,20 @@ describe('targetCount', () => {
 
   it('counts none for a targets value that is not an array (edge case)', () => {
     expect(targetCount({ targets: 'two' })).toBe(0);
+  });
+});
+
+describe('isTriangleList', () => {
+  it('reads a primitive without a mode as a triangle list', () => {
+    expect(isTriangleList({})).toBe(true);
+  });
+
+  it('reads a strip as no triangle list', () => {
+    expect(isTriangleList({ mode: 5 })).toBe(false);
+  });
+
+  it('reads a missing primitive as a triangle list (edge case)', () => {
+    expect(isTriangleList(undefined)).toBe(true);
   });
 });
 

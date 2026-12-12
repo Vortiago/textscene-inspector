@@ -4,7 +4,7 @@ import { usePreviewCamera } from '../TscnPreviewShell/previewCamera.js';
 import { useSelectedPath } from '../TscnPreviewShell/previewSelection.js';
 import { useUndrawnNode } from '../TscnPreviewShell/previewViewStatus.js';
 import { livePathOfNode, nodeAtLivePath } from '../sceneReads/livePaths.js';
-import { relPathTo } from '@textscene/core/godot';
+import { relPathTo, CSG_SHAPE_3D_EMPTY_SHAPE_WARNING } from '@textscene/core/godot';
 import { PropertySection } from './PropertySection.js';
 import { useInspection } from './inspection.js';
 import styles from './NodeDetailsPanel.module.css';
@@ -126,6 +126,7 @@ function UndrawnNotices({ nodePath }: { nodePath: string }) {
     <>
       <UndrawnMeshNotice types={undrawn.meshTypes} />
       {undrawn.isEmptyShape && <EmptyShapeNotice />}
+      <ShaderErrorNotice errors={undrawn.shaderErrors} />
     </>
   );
 }
@@ -144,21 +145,27 @@ function UndrawnMeshNotice({ types }: { types: readonly string[] }) {
   );
 }
 
-/** `CSGShape3D::get_configuration_warnings`, line for line (`csg_shape.cpp:982`). */
-const EMPTY_SHAPE_WARNING = [
-  'The CSGShape3D has an empty shape.',
-  'CSGShape3D empty shapes typically occur because the mesh is not manifold.',
-  'A manifold mesh forms a solid object without gaps, holes, or loose edges.',
-  'Each edge must be a member of exactly two faces.',
-];
-
 /** Godot's warning for a CSG shape whose brush is empty, such as an open one. */
 function EmptyShapeNotice() {
   return (
     <WarningSection title="Empty Shape">
-      {EMPTY_SHAPE_WARNING.map((line) => (
+      {CSG_SHAPE_3D_EMPTY_SHAPE_WARNING.map((line) => (
         <p key={line} className={styles.warningText}>
           {line}
+        </p>
+      ))}
+    </WarningSection>
+  );
+}
+
+/** The error text of each shader of the node that the previewer does not draw. */
+function ShaderErrorNotice({ errors }: { errors: readonly string[] }) {
+  if (errors.length === 0) return null;
+  return (
+    <WarningSection title="Shader Error">
+      {errors.map((error) => (
+        <p key={error} className={styles.warningText}>
+          {error}
         </p>
       ))}
     </WarningSection>

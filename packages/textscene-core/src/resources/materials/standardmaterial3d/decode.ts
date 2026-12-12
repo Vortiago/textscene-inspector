@@ -9,12 +9,13 @@ import { parseColorOrUndefined } from '../../../utils/colorParser';
 import { sRGBToLinearRGB } from '../../../utils/colorSpace';
 import { boolOr, enumOr, floatOr, intOr, vec3Or } from '../../../parser/valueParsers';
 import { parseVector3 } from '../../../parser/vectors';
-import { drawsInShadowPass, type PassMembership } from '../../../godot/rendering/shadowPass';
+import { resourceRef } from '../../../godot/variant/resourceRef';
+import { drawsInShadowPass } from '../../../godot/rendering/shadowPass';
+import { passMembership, usesBlendAlpha } from '../../../godot/rendering/materials/alphaPass';
 import { TEXTURE_CHANNELS, TextureChannel } from '../../../godot/rendering/materials/textureChannel';
 import { DiffuseMode } from '../../../godot/rendering/materials/diffuseMode';
 import { SpecularMode } from '../../../godot/rendering/materials/specularMode';
 import { DetailUV } from '../../../godot/rendering/materials/detailUv';
-import { StencilCompare, StencilFlag, StencilMode } from '../../../godot/rendering/materials/stencil';
 import { BASE_MATERIAL_3D_DEFAULTS, EMISSION_OPERATOR_DEFAULT } from '../../../godot/scene/baseMaterial3D';
 import { clamp } from '../../../godot/math/math';
 import {
@@ -37,6 +38,7 @@ import {
   TEXTURE_SLOTS,
   type Heightmap,
   type StandardMaterial3DData,
+  type SubsurfaceScattering,
   type TextureSlot,
   type TextureSlotReferences,
   type Triplanar,
@@ -81,6 +83,7 @@ const SLOT_GATES: Readonly<Record<TextureSlot, string | null>> = {
   ao_texture: 'ao_enabled',
   heightmap_texture: 'heightmap_enabled',
   anisotropy_flowmap: 'anisotropy_enabled',
+  subsurf_scatter_texture: 'subsurf_scatter_enabled',
 };
 
 export function decodeStandardMaterial3D(properties: Record<string, string>): StandardMaterial3DData {
@@ -108,6 +111,11 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
   const anisotropyEnabled = boolOr(properties['anisotropy_enabled'], false, CONTEXT);
   const refractionEnabled = boolOr(properties['refraction_enabled'], false, CONTEXT);
   const triplanar = decodeTriplanar(properties);
+  const shadingMode =
+    intOr(properties['shading_mode'], ShadingMode.PER_PIXEL, `${CONTEXT}.shading_mode`) ===
+    ShadingMode.UNSHADED
+      ? 'unshaded'
+      : 'per_pixel';
 
   // `_update_shader` emits `ALPHA *= albedo.a * albedo_tex.a` only when
   // `transparency != TRANSPARENCY_DISABLED` (or shadow-to-opacity, pixel-alpha
@@ -147,25 +155,29 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
     refractionEnabled,
     alphaAntialiasing !== null
   );
-  const membership = alphaPassMembership(alphaFlags, {
-    blendMode,
-    refractionEnabled,
+  const membership = passMembership({
+    ...alphaFlags,
+    // Refraction samples `screen_texture`, and refraction or proximity fade samples `depth_texture`.
+    hasReadScreenAlpha: refractionEnabled || alphaFlags.proximityFade,
+    usesBlendAlpha: usesBlendAlpha(
+      blendMode,
+      alphaAntialiasing?.mode ?? AlphaAntiAliasing.ALPHA_ANTIALIASING_OFF
+    ),
     depthDrawMode,
-    depthTest,
+    isDepthTestEnabled: depthTest,
   });
   const { alphaPass, depthInAlphaPass } = membership;
   const castsShadow = drawsInShadowPass(membership);
 
   const normalScale = floatOr(properties['normal_scale'], BASE_MATERIAL_3D_DEFAULTS.normalScale, CONTEXT);
 
-  // FEATURE_REFRACTION replaces the `ALPHA *= albedo.a * albedo_tex.a` line with
-  // `ALPHA = 1.0` (`material.cpp:1832-1837`), so a refractive surface is fully opaque however
-  // low its authored alpha. A shader that writes no ALPHA never reads the albedo alpha either.
+  // Refraction sets `ALPHA = 1.0` (`material.cpp:1832-1837`), so no cut reads its albedo alpha.
   const readsAlbedoAlpha = alphaFlags.usesAlpha && !refractionEnabled;
 
   return {
     albedo: albedoLinear ?? [1, 1, 1],
-    alpha: readsAlbedoAlpha && albedo ? clamp(albedo.a, 0, 1) : 1,
+    // Refraction reads the albedo alpha as its amount, `ref_amount` (`material.cpp:1821`).
+    alpha: (readsAlbedoAlpha || refractionEnabled) && albedo ? clamp(albedo.a, 0, 1) : 1,
     metallic: clamp(floatOr(properties['metallic'], BASE_MATERIAL_3D_DEFAULTS.metallic, CONTEXT), 0, 1),
     roughness: clamp(floatOr(properties['roughness'], BASE_MATERIAL_3D_DEFAULTS.roughness, CONTEXT), 0, 1),
     // `material.cpp:2160-2163`: the setter checks no range.
@@ -208,11 +220,7 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
     blendMode,
     cullMode: enumOr(properties['cull_mode'], CullMode.BACK, CULL_MODES, `${CONTEXT}.cull_mode`),
     cullModeExplicit: properties['cull_mode'] !== undefined,
-    shadingMode:
-      intOr(properties['shading_mode'], ShadingMode.PER_PIXEL, `${CONTEXT}.shading_mode`) ===
-      ShadingMode.UNSHADED
-        ? 'unshaded'
-        : 'per_pixel',
+    shadingMode,
     // `material.cpp:2462-2468`: the setter checks no range.
     diffuseMode: intOr(properties['diffuse_mode'], DiffuseMode.DIFFUSE_BURLEY, CONTEXT),
     specularMode: intOr(properties['specular_mode'], SpecularMode.SPECULAR_SCHLICK_GGX, CONTEXT),
@@ -241,6 +249,7 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
         )
       : 0,
     rim: rimEnabled ? clamp(floatOr(properties['rim'], BASE_MATERIAL_3D_DEFAULTS.rim, CONTEXT), 0, 1) : 0,
+    subsurfaceScattering: decodeSubsurfaceScattering(properties, shadingMode),
     rimTint: rimEnabled
       ? clamp(floatOr(properties['rim_tint'], BASE_MATERIAL_3D_DEFAULTS.rimTint, CONTEXT), 0, 1)
       : 0,
@@ -271,34 +280,7 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
     nextPass: properties['next_pass'],
     grows: boolOr(properties['grow'], false, CONTEXT),
     growAmount: floatOr(properties['grow_amount'], BASE_MATERIAL_3D_DEFAULTS.growAmount, CONTEXT),
-    readsStencil: readsStencilOf(properties),
   };
-}
-
-/**
- * `render_forward_clustered.cpp:4099-4114` reads a link's stencil when its mode is on,
- * its flags carry READ and its compare is not ALWAYS; the generated shader emits the
- * block only with a mode and flags (`material.cpp:916-968`). A write-only link, and an
- * ALWAYS one, draw without a stencil value, so they are not readers. This previewer
- * requests no stencil buffer, so a reader here draws nothing; the decision itself stays
- * in the decode, the only place a raw bag is read (ADR-0031).
- */
-function readsStencilOf(properties: Record<string, string>): boolean {
-  const mode = intOr(properties['stencil_mode'], StencilMode.DISABLED, CONTEXT);
-  // The bit field is an INT slot declared at int64 (`material.cpp:3267,3776`), the
-  // width the validator reads it at.
-  const flags = intOr(properties['stencil_flags'], 0, CONTEXT, 'int64');
-  const compare = intOr(properties['stencil_compare'], StencilCompare.ALWAYS, CONTEXT);
-  return (
-    mode !== StencilMode.DISABLED && (flags & StencilFlag.READ) !== 0 && compare !== StencilCompare.ALWAYS
-  );
-}
-
-interface PassInputs {
-  blendMode: EnumValue<typeof BlendMode>;
-  refractionEnabled: boolean;
-  depthDrawMode: EnumValue<typeof DepthDrawMode>;
-  depthTest: boolean;
 }
 
 /** The alpha usage flags of a surface's generated shader, in Godot's own variable names. */
@@ -372,32 +354,6 @@ function decodeAlphaAntialiasing(
 }
 
 /**
- * Godot's `ShaderData::uses_alpha_pass()` and `uses_depth_in_alpha_pass()`
- * (`scene_shader_forward_clustered.h:279-293`), in its own variable names so the two diff
- * line by line. `transparency` alone never decides either.
- */
-function alphaPassMembership(alphaFlags: ShaderAlphaFlags, inputs: PassInputs): PassMembership {
-  const { usesAlpha, usesAlphaClip, usesAlphaAntialiasing, usesDepthPrepassAlpha, proximityFade } =
-    alphaFlags;
-  const { blendMode, refractionEnabled, depthDrawMode, depthTest } = inputs;
-
-  // Refraction samples `screen_texture`, and refraction or proximity fade samples
-  // `depth_texture`.
-  const hasReadScreenAlpha = refractionEnabled || proximityFade;
-  const hasBaseAlpha = (usesAlpha && (!usesAlphaClip || usesAlphaAntialiasing)) || hasReadScreenAlpha;
-  // `uses_blend_alpha` is true for ADD, SUB, MUL and PREMULT_ALPHA, which puts an
-  // additive material in the alpha pass whatever its `transparency` says.
-  const hasAlpha = hasBaseAlpha || blendMode !== BlendMode.MIX;
-  const noDepthDraw = depthDrawMode === DepthDrawMode.DISABLED;
-  const noDepthTest = !depthTest;
-
-  return {
-    alphaPass: hasAlpha || hasReadScreenAlpha || noDepthDraw || noDepthTest,
-    depthInAlphaPass: (usesDepthPrepassAlpha || usesAlphaAntialiasing) && !(noDepthDraw || noDepthTest),
-  };
-}
-
-/**
  * The colour pass's `enable_depth_write` (`scene_shader_forward_clustered.cpp`
  * `_create_pipeline`): the depth-draw mode decides it, and the transparent pipeline
  * overrides OPAQUE_ONLY to false. A disabled depth test writes nothing.
@@ -421,7 +377,8 @@ function decodeTextureSlots(properties: Record<string, string>): TextureSlotRefe
   const slots: Partial<Record<TextureSlot, string>> = {};
   for (const slot of TEXTURE_SLOTS) {
     const reference = properties[slot];
-    if (reference === undefined) continue;
+    // A value that names no resource, a path string too, is a null texture (`binder_common.h:175`).
+    if (reference === undefined || resourceRef(reference) === null) continue;
     const gate = SLOT_GATES[slot];
     if (gate !== null && !boolOr(properties[gate], false, CONTEXT)) continue;
     slots[slot] = reference;
@@ -515,5 +472,22 @@ function decodeHeightmap(properties: Record<string, string>): Heightmap {
     ],
     flip: [sign('heightmap_flip_tangent'), sign('heightmap_flip_binormal')],
     readsHeight: boolOr(properties['heightmap_flip_texture'], defaults.readsHeight, CONTEXT),
+  };
+}
+
+/** The unshaded branch writes no strength (`scene_forward_clustered.glsl:2958-2960`). */
+function decodeSubsurfaceScattering(
+  properties: Record<string, string>,
+  shadingMode: StandardMaterial3DData['shadingMode']
+): SubsurfaceScattering | null {
+  if (shadingMode === 'unshaded' || !boolOr(properties['subsurf_scatter_enabled'], false, CONTEXT))
+    return null;
+  return {
+    strength: floatOr(
+      properties['subsurf_scatter_strength'],
+      BASE_MATERIAL_3D_DEFAULTS.subsurfaceScatteringStrength,
+      CONTEXT
+    ),
+    isSkin: boolOr(properties['subsurf_scatter_skin_mode'], false, CONTEXT),
   };
 }

@@ -1,7 +1,4 @@
-/**
- * The test ids of the top-bar statuses a capture harness waits on. The harnesses cannot
- * import TypeScript, so `scripts/visual/preview/appContract.mjs` declares the same values,
- * and `previewServer.test.mjs` fails when they differ.
- */
+// `appContract.mjs` repeats these for the capture harness, and `previewServer.test.mjs` keeps them equal.
 export const TEXTURE_WORK_STATUS_TESTID = 'texture-work-status';
 export const SCENE_LOAD_STATUS_TESTID = 'scene-load-status';
+export const LOADING_SCREEN_TESTID = 'loading-screen';

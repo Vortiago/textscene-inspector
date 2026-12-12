@@ -12,7 +12,7 @@ import { ResourceEventBus } from '../ResourceEventBus';
 import { createTextureProcessor } from './createTextureProcessor';
 import { createTextureFromBuffer, importDecodedImage } from '../formats/image/textureProcessing';
 import { DependencyGraph } from '../dependencyGraph';
-import { sourceColorSpace } from '../textures/sourceColorSpace';
+import { sourceColorSpace } from '../textures/sourceColorSpace.testkit';
 import { arrayBufferOf, png, vp8l, webp } from '../formats/image/testing/imageBytes';
 
 vi.mock('../formats/image/textureProcessing', async (importOriginal) => {

@@ -2,14 +2,9 @@ import * as THREE from 'three';
 import type { Rect2 } from '../../../godot/math/rect2.js';
 import { handleOf, leaveSlot, showInSlot } from '../../../r3f/sharedTexture.js';
 import { applyUvWindow, FULL_UV_WINDOW, regionUvWindow } from '../../../r3f/uvWindow.js';
-import { imageSize, type ImageSize } from '../../formats/image/imagePixels.js';
-import {
-  releaseView,
-  sameViewSampler,
-  SAMPLE_BACKING,
-  textureView,
-  type ViewSampler,
-} from '../textureView.js';
+import { imageSize } from '../../formats/image/imagePixels.js';
+import { releaseView, sameViewSampler, textureView, type ViewSampler } from '../textureView.js';
+import { SAMPLE_BACKING } from '../../../shaders/uniforms/changingBacking.js';
 import { texture2DPlaceholder } from '../texture2DPlaceholder.js';
 
 import type { TiledUploads } from '../../../r3f/tiledUpload/TiledUploadContext.js';
@@ -191,12 +186,12 @@ export class TextureProxyViews {
     return ready;
   }
 
-  publish(renderer: THREE.WebGLRenderer, frame: THREE.Texture, stamp = false, sheetSize?: ImageSize): void {
+  publish(renderer: THREE.WebGLRenderer, frame: THREE.Texture, stamp = false): void {
     const changed = this.renderer !== renderer || this.frame !== frame || this.version !== frame.version;
     const views = changed ? this.views.keys() : this.pending;
     for (const view of views) {
       const binding = this.views.get(view)!.binding(frame);
-      view.show(renderer, frame, binding.texture, stamp && view !== this.proxy, sheetSize);
+      view.show(renderer, frame, binding.texture, stamp && view !== this.proxy);
     }
     this.pending.clear();
     this.renderer = renderer;
@@ -219,32 +214,20 @@ export class TextureProxyViews {
 
 export class AnimatedTextureProxy extends THREE.Texture {
   private bound?: THREE.Texture;
-  private changed?: Set<() => void>;
   private readonly refresh = () => {
     this.views.refresh(this);
     this.bound?.removeEventListener('dispose', this.refresh);
     this.bound = undefined;
-    this.notifyDraw();
   };
 
   get hasBacking(): boolean {
     return this.bound !== undefined;
   }
 
-  /** The sky bake listens for a new texture or loss of its GPU storage. */
-  readonly onDraw = (read: () => void): (() => void) => {
-    (this.changed ??= new Set()).add(read);
-    return () => this.changed?.delete(read);
-  };
-
-  private notifyDraw(): void {
-    this.changed?.forEach((read) => read());
-  }
   private rect?: Rect2;
   private holders = 0;
   private pixels?: THREE.Texture;
   private pixelVersion = -1;
-  displayedSheetSize?: ImageSize;
 
   constructor(
     private readonly views: TextureProxyViews,
@@ -311,15 +294,7 @@ export class AnimatedTextureProxy extends THREE.Texture {
     if (this.rect && size) applyUvWindow(this, regionUvWindow(this.rect, { x: size.width, y: size.height }));
   }
 
-  show(
-    renderer: THREE.WebGLRenderer,
-    frame: THREE.Texture,
-    binding: THREE.Texture,
-    stamp: boolean,
-    sheetSize?: ImageSize
-  ): void {
-    const changed = this.bound !== binding || this.pixels !== frame || this.pixelVersion !== frame.version;
-    this.displayedSheetSize = sheetSize;
+  show(renderer: THREE.WebGLRenderer, frame: THREE.Texture, binding: THREE.Texture, stamp: boolean): void {
     this.showPixels(frame, stamp);
     showInSlot(renderer, this, binding);
     handleOf(renderer, this).__version = this.version;
@@ -328,14 +303,13 @@ export class AnimatedTextureProxy extends THREE.Texture {
       binding.addEventListener('dispose', this.refresh);
       this.bound = binding;
     }
-    if (changed) this.notifyDraw();
   }
 
   keepSizeOnly(size = imageSize(this.image)): void {
     this.pixels = undefined;
     this.pixelVersion = -1;
     this.mipmaps = [];
-    this.source = new THREE.Source(size ? { width: size.width, height: size.height } : null);
+    this.source = new THREE.TextureSource(size ? { width: size.width, height: size.height } : null);
   }
 
   showPixels(frame: THREE.Texture, stamp: boolean): void {
@@ -356,7 +330,6 @@ export class AnimatedTextureProxy extends THREE.Texture {
       leaveSlot(renderer, this, this.bound);
     }
     this.bound = undefined;
-    this.notifyDraw();
   }
 
   override dispose(): void {

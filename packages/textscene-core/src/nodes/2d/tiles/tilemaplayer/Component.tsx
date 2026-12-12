@@ -20,6 +20,7 @@ import { ScenePlaceholders } from '../shared/ScenePlaceholders';
 import { useSceneTiles } from '../shared/useSceneTiles';
 import type { SceneTiles } from '../../../../r3f/liveSceneTiles';
 import type { TileMapLayerProperties } from './types';
+import { LayerOccluders } from './TileOccluders';
 
 export function TileMapLayer({ node, children }: NodeComponentProps) {
   const props = node.properties as TileMapLayerProperties;
@@ -37,6 +38,7 @@ export function TileMapLayer({ node, children }: NodeComponentProps) {
     <CanvasItem2D
       node={node}
       props={props}
+      gizmo={<LayerOccluders props={props} model={model} status={status} />}
       ownItems={(state) =>
         model && (
           <ScenePlaceholders
@@ -80,6 +82,7 @@ function QuadrantLayer({ node, model, status, sceneTiles, children }: QuadrantLa
     <CanvasItem2D
       node={node}
       props={props}
+      gizmo={<LayerOccluders props={props} model={model} status={status} />}
       ownItems={(state) => (
         <>
           {props.enabled && status === 'loaded' && model && quadrants && (
@@ -88,6 +91,8 @@ function QuadrantLayer({ node, model, status, sceneTiles, children }: QuadrantLa
               model={model}
               selfTint={state.tint.self}
               material={state.material}
+              shader={state.shader}
+              materialShader={state.materialShader}
               lightMask={state.lightMask}
               zFinal={state.zFinal}
               sampler={state.sampler}

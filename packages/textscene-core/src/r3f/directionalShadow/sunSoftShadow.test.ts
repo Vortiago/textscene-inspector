@@ -1,20 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { drawsDirectionalSoftShadows, setSunSoftShadowAngles } from './sunSoftShadow';
 import {
-  drawsDirectionalSoftShadows,
-  searchesDirectionalBlockers,
-  setSunSoftShadowAngles,
-} from './sunSoftShadow';
-import { directionalShadowUserData, type DirectionalShadowDeclaration } from './declaration';
-import { attachSplitSun, splitSunOf } from './splitSun';
-import { sceneLights } from './lightLists';
+  directionalShadowUserData,
+  type DirectionalShadowDeclaration,
+} from '../../shaders/shadows/directional/declaration';
+import { attachSplitSun, splitSunOf } from '../../shaders/shadows/directional/splitSun';
+import { sceneLights } from '../../shaders/shadows/directional/lightLists';
 
 const DECLARATION: DirectionalShadowDeclaration = {
   maxDistance: 100,
   pancakeSize: 20,
+  flattensNearCasters: true,
   fadeStart: 0.8,
   depthBias: -0.001,
+  casterBias: 0,
   normalBias: 2,
+  transmittanceBias: 0,
   filterRadius: 1,
   softShadowAngle: 0.5,
   drawsSoftShadow: true,
@@ -87,27 +89,5 @@ describe('drawsDirectionalSoftShadows', () => {
     light.visible = false;
     scene.add(light);
     expect(drawsDirectionalSoftShadows(sceneLights(scene), camera)).toBe(false);
-  });
-});
-
-describe('searchesDirectionalBlockers', () => {
-  it('holds while any directional light declares the search, drawn or not', () => {
-    const scene = new THREE.Scene();
-    const light = sunLight();
-    light.visible = false;
-    scene.add(light);
-    expect(searchesDirectionalBlockers(sceneLights(scene))).toBe(true);
-  });
-
-  it('does not hold for a light whose blur or angle turns the search off (edge case)', () => {
-    const scene = new THREE.Scene();
-    scene.add(sunLight({ drawsSoftShadow: false }));
-    expect(searchesDirectionalBlockers(sceneLights(scene))).toBe(false);
-  });
-
-  it('does not hold for a light without a declaration, such as a GLB light (error case)', () => {
-    const scene = new THREE.Scene();
-    scene.add(new THREE.DirectionalLight());
-    expect(searchesDirectionalBlockers(sceneLights(scene))).toBe(false);
   });
 });

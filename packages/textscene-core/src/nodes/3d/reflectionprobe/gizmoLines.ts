@@ -3,9 +3,7 @@
 import { aabbEdges, aabbEndpoint, centredAabb, type Aabb } from '../../../godot/math/aabb';
 import { VECTOR3_AXES, type Vector3 } from '../../../godot/math/vector';
 import type { ReflectionProbeProperties } from './types';
-
-/** Half the length of each segment of the origin cross (`reflection_probe_gizmo_plugin.cpp:193-197`). */
-const ORIGIN_CROSS_HALF_LENGTH = 0.25;
+import { REFLECTION_PROBE_GIZMO_ORIGIN_CROSS_HALF_LENGTH } from '../../../godot/editors/gizmoPlugins.js';
 
 type ReflectionProbeGizmoInput = Pick<ReflectionProbeProperties, 'size' | 'blendDistance' | 'originOffset'>;
 
@@ -40,8 +38,8 @@ function originCross(offset: Vector3): number[] {
   return VECTOR3_AXES.flatMap((axis) => {
     const start = { ...offset };
     const end = { ...offset };
-    start[axis] -= ORIGIN_CROSS_HALF_LENGTH;
-    end[axis] += ORIGIN_CROSS_HALF_LENGTH;
+    start[axis] -= REFLECTION_PROBE_GIZMO_ORIGIN_CROSS_HALF_LENGTH;
+    end[axis] += REFLECTION_PROBE_GIZMO_ORIGIN_CROSS_HALF_LENGTH;
     return [start.x, start.y, start.z, end.x, end.y, end.z];
   });
 }

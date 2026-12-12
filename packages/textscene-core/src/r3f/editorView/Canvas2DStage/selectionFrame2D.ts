@@ -9,17 +9,13 @@ import {
   type Transform2DColumns,
 } from '../../../godot/math/transform2d.js';
 import type { StageView } from '../../world2D/stageView.js';
+import { CANVAS_ITEM_EDITOR_FRAME_FILL } from '../../../godot/editors/canvasItemEditorPlugin.js';
+import { CMP_EPSILON } from '../../../godot/math/math.js';
 
 interface StageSize {
   width: number;
   height: number;
 }
-
-/** canvas_item_editor_plugin.cpp:5216: Godot frames at 90 % of the tighter side. */
-const FRAME_FILL = 0.9;
-
-/** canvas_item_editor_plugin.cpp:5213, `CMP_EPSILON`. */
-const MIN_FRAME_SIZE = 0.00001;
 
 /** A rect's bounds after the rotation `basis` (transform_2d.h:229-240). */
 function rotatedRect(basis: Transform2DColumns, rect: Rect2): Rect2 {
@@ -65,19 +61,25 @@ function centerAt(view: StageView, point: { x: number; y: number }, stage: Stage
 
 const centreOf = (rect: Rect2) => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
 
-/** `VIEW_FRAME_TO_SELECTION` (:5213-5223). `clampZoom` holds the zoom to the stage's own range. */
+/**
+ * `VIEW_FRAME_TO_SELECTION` (:5213-5223). `clampZoom` holds the zoom to the stage's own range.
+ * @perFrame
+ */
 export function frameSelection(
   view: StageView,
   rect: Rect2,
   stage: StageSize,
   clampZoom: (zoom: number) => number
 ): StageView {
-  const isFramable = rect.w > MIN_FRAME_SIZE && rect.h > MIN_FRAME_SIZE;
-  const fit = Math.min(stage.width / rect.w, stage.height / rect.h) * FRAME_FILL;
+  const isFramable = rect.w > CMP_EPSILON && rect.h > CMP_EPSILON;
+  const fit = Math.min(stage.width / rect.w, stage.height / rect.h) * CANVAS_ITEM_EDITOR_FRAME_FILL;
   return centerAt({ pan: view.pan, zoom: isFramable ? clampZoom(fit) : view.zoom }, centreOf(rect), stage);
 }
 
-/** `VIEW_CENTER_TO_SELECTION` (:5225). */
+/**
+ * `VIEW_CENTER_TO_SELECTION` (:5225).
+ * @perFrame
+ */
 export function centerSelection(view: StageView, rect: Rect2, stage: StageSize): StageView {
   return centerAt(view, centreOf(rect), stage);
 }

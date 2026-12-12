@@ -1,9 +1,3 @@
-/**
- * A `material-N` (N > 0) slot's key carries every baked program parameter an edit
- * can move, here the `opaque` composite and the side flags. A re-parse mutates the
- * compiled material, and three re-derives parameters (r187 `WebGLPrograms.js:54`) only on
- * a `material.version` bump or `WebGLRenderer.js:2451`'s fixed re-checks.
- */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -11,6 +5,7 @@ import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
 import { findMesh } from '../testing/reactThreeTestInstance';
+import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { inlineTwoSurfaceMesh } from './testing/twoSurfaceMesh';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
@@ -29,8 +24,8 @@ function makeNode(): TscnNode {
   return { rawProperties: {}, name: 'Panel', type: 'MeshInstance3D', children: [], properties: props };
 }
 
-/** Whether surface 1 got a different THREE.Material after the edit. */
-async function rebuilds(before: Record<string, string>, after: Record<string, string>): Promise<boolean> {
+/** Whether the edit moves the program key of surface 1, so three compiles another program. */
+async function movesProgram(before: Record<string, string>, after: Record<string, string>): Promise<boolean> {
   const tree = (data: Record<string, string>) => {
     const resources: TscnInternalResource[] = [
       inlineTwoSurfaceMesh('Mesh_1'),
@@ -43,30 +38,32 @@ async function rebuilds(before: Record<string, string>, after: Record<string, st
     );
   };
   const renderer = await ReactThreeTestRenderer.create(tree(before));
+  await settleLoads();
   const surface1 = () => (findMesh(renderer.scene).material as THREE.Material[])[1]!;
-  const first = surface1();
+  const first = surface1().customProgramCacheKey();
   await renderer.update(tree(after));
-  return surface1() !== first;
+  await settleLoads();
+  return surface1().customProgramCacheKey() !== first;
 }
 
 const ALPHA = { transparency: '1' };
 
-describe('secondary-surface material rebuilds when a baked program parameter moves', () => {
+describe('secondary surface material moves its program key when a baked program parameter moves', () => {
   it.each([
-    ['transparency 0 → 1 crosses the `opaque` composite', ALPHA],
-    ['blend_mode MIX → ADD moves the same composite', { blend_mode: '1' }],
-    ['cull_mode BACK → DISABLED moves doubleSided/flipSided', { cull_mode: '2' }],
+    ['transparency 0 → 1 changes the blend', ALPHA],
+    ['blend_mode MIX → ADD changes the blend', { blend_mode: '1' }],
+    ['cull_mode BACK → DISABLED changes the faces drawn', { cull_mode: '2' }],
   ])('%s', async (_case, after) => {
-    expect(await rebuilds({}, after)).toBe(true);
+    expect(await movesProgram({}, after)).toBe(true);
   });
 });
 
-describe('secondary-surface material keeps the compiled material for a plain uniform', () => {
+describe('secondary surface material keeps its program key for a plain uniform', () => {
   it.each([
     ['opacity', { ...ALPHA, albedo_color: 'Color(1, 1, 1, 0.25)' }],
     ['albedo colour', { ...ALPHA, albedo_color: 'Color(1, 0, 0, 1)' }],
     ['roughness', { ...ALPHA, roughness: '0.25' }],
   ])('%s', async (_case, after) => {
-    expect(await rebuilds(ALPHA, after)).toBe(false);
+    expect(await movesProgram(ALPHA, after)).toBe(false);
   });
 });

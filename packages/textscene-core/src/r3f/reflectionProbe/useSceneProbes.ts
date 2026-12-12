@@ -3,35 +3,82 @@
  * frame. The first holder drives, so a scene with several probes updates them once.
  */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import type * as THREE from 'three';
-import type { ViewportDescription } from '../viewportRender/viewportDescription.js';
+import { memoisedImport } from '../../resources/memoisedImport.js';
+import { useLazyModuleState } from '../../resources/useLazyModule.js';
 import { useViewWork } from '../../resources/ResourceLoaderContext.js';
+import { useNodesHandler } from '../canvasRenderer/canvasNodesHandler.js';
 import { pendingSceneWork, totalPendingWork } from '../sceneWork.js';
 import { SceneHolding } from '../sceneHolding.js';
 import { useSceneHolder } from '../useSceneHolder.js';
+import { warnOnce } from '../../utils/warnOnce.js';
 import { useProjectClearColor } from '../useProjectClearColor.js';
-import { SceneProbes } from './sceneProbes.js';
+import type * as THREE from 'three';
+import { SceneProbes, type ProbeFrame } from './sceneProbes.js';
+import type { ReflectionProbes } from '../../shaders/spatial/reflectionProbes.js';
+import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
+import { projectFastFilterQuality } from '../../parser/projectSettingsParser.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
+import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
+import { noteProbesAwaitingCapture } from './probesAwaitingCapture.js';
 
 const probesOfScenes = new SceneHolding((scene, renderer) => new SceneProbes(renderer, scene));
 
+/**
+ * The probes a translated surface of `scene` reads in this render, or none.
+ * @perFrame
+ */
+export function sceneReflectionProbes(scene: THREE.Scene): ReflectionProbes | undefined {
+  return probesOfScenes.of(scene)?.shownToTranslated();
+}
+
+/** Imported by the first probe only: its bake draws Godot's compute stages, which hold three's TSL. */
+const loadProbeBake = memoisedImport(() => import('../../shaders/sky/radiance/skyLayers.js'));
+
+const PROBE_BAKE_LOAD_FAILURE =
+  '[ReflectionProbe] The previewer could not load its probe bake, so no probe captures. Reload to try again.';
+const NODES_HANDLER_LOAD_FAILURE =
+  '[ReflectionProbe] The previewer could not load its node shaders, so no probe captures. Reload to try again.';
+
 export function useSceneProbes(): void {
   const scene = useThree((state) => state.scene);
+  const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
   const work = useViewWork();
   const [pendingWork] = useState(() => pendingSceneWork(null));
-  const clearColor = useRef<THREE.Color>(null!);
-  clearColor.current = useProjectClearColor();
-  const viewport = useRef<ViewportDescription>(null!);
-  viewport.current = useViewportDescription();
+  const loaded = useLazyModuleState(loadProbeBake, true);
+  const nodesHandler = useNodesHandler(gl);
+  const bake = typeof loaded === 'object' && loaded !== null ? loaded.module : null;
+  const isBakeReady = nodesHandler === 'ready' && bake !== null;
+  const loadFailure =
+    loaded === 'failed'
+      ? PROBE_BAKE_LOAD_FAILURE
+      : nodesHandler === 'failed'
+        ? NODES_HANDLER_LOAD_FAILURE
+        : null;
+  useEffect(() => {
+    if (isBakeReady) invalidate();
+    else if (loadFailure) warnOnce(loadProbeBake, loadFailure, loadFailure);
+  }, [isBakeReady, loadFailure, invalidate]);
+  const frame = useRef<ProbeFrame>(null!);
+  frame.current = {
+    clearColor: useProjectClearColor(),
+    viewport: useViewportDescription(),
+    fastFilterQuality: projectFastFilterQuality(useProjectSettings().settings),
+    bakeAtlasLayers: isBakeReady ? bake.bakeAtlasLayers : null,
+  };
   const holder = useSceneHolder(probesOfScenes);
 
+  // Held frames are not counted: a capture on the first drawn frame breaks the probe goldens.
   useFrame(() => {
+    if (isFirstLoadHeld(gl)) return;
     const probes = probesOfScenes.drivenBy(scene, holder);
     if (!probes) return;
     const pending = totalPendingWork(pendingSceneWork(work, pendingWork));
-    if (probes.update(pending, clearColor.current, viewport.current)) invalidate();
+    if (probes.update(pending, frame.current)) invalidate();
+    // A failed bake never captures, so it holds no view pending.
+    noteProbesAwaitingCapture(gl, scene, loadFailure === null && probes.hasUncapturedProbe());
   });
+  useEffect(() => () => noteProbesAwaitingCapture(gl, scene, false), [gl, scene]);
 }

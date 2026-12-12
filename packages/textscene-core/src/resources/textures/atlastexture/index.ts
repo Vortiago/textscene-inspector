@@ -6,7 +6,7 @@
  */
 
 import { registerResourceSlice } from '../../sliceRegistration';
-import { ATLAS_TEXTURE_TYPE } from './types';
+import { ATLAS_TEXTURE_TYPE } from '../../../godot/scene/atlasTexture.js';
 
 registerResourceSlice({
   slice: 'atlastexture',

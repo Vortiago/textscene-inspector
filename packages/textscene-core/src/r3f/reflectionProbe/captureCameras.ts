@@ -8,6 +8,8 @@ export interface ProbeCapture {
   readonly isInterior: boolean;
   /** Whether the lights cast their shadows (`render_forward_clustered.cpp:1627-1630`). */
   readonly hasShadows: boolean;
+  /** Whether the probe updates ALWAYS, so Godot draws its faces in every frame. */
+  readonly isRealTime: boolean;
 }
 
 /**
@@ -39,6 +41,7 @@ export function probeFrame(probeWorld: THREE.Matrix4): THREE.Matrix4 {
 /**
  * The cameras of a capture from `originOffset` in the probe's frame, each 90 degrees square from
  * Godot's near plane to its own far plane.
+ * @perFrame
  */
 export function captureCameras(
   probeWorld: THREE.Matrix4,
@@ -47,16 +50,23 @@ export function captureCameras(
 ): THREE.PerspectiveCamera[] {
   const frame = probeFrame(probeWorld);
   eye.set(originOffset.x, originOffset.y, originOffset.z);
-  return FACE_NORMALS.map((normal, face) => {
-    const camera = new THREE.PerspectiveCamera(90, 1, CAPTURE_NEAR, farPlanes[face]);
-    target.set(eye.x + normal.x, eye.y + normal.y, eye.z + normal.z);
-    const local = new THREE.Matrix4().lookAt(eye, target, FACE_UPS[face]!).setPosition(eye);
-    camera.matrixWorld.multiplyMatrices(frame, local);
-    camera.matrixWorld.decompose(camera.position, camera.quaternion, camera.scale);
-    camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-    // The render would otherwise compose the matrix again from the pose, losing the exact frame.
-    camera.matrixAutoUpdate = false;
-    camera.matrixWorldAutoUpdate = false;
-    return camera;
-  });
+  const cameras: THREE.PerspectiveCamera[] = [];
+  for (let face = 0; face < FACE_NORMALS.length; face++)
+    cameras.push(faceCamera(frame, face, farPlanes[face]!));
+  return cameras;
+}
+
+/** @perFrame */
+function faceCamera(frame: THREE.Matrix4, face: number, farPlane: number): THREE.PerspectiveCamera {
+  const normal = FACE_NORMALS[face]!;
+  const camera = new THREE.PerspectiveCamera(90, 1, CAPTURE_NEAR, farPlane);
+  target.set(eye.x + normal.x, eye.y + normal.y, eye.z + normal.z);
+  const local = new THREE.Matrix4().lookAt(eye, target, FACE_UPS[face]!).setPosition(eye);
+  camera.matrixWorld.multiplyMatrices(frame, local);
+  camera.matrixWorld.decompose(camera.position, camera.quaternion, camera.scale);
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  // The render would otherwise compose the matrix again from the pose, losing the exact frame.
+  camera.matrixAutoUpdate = false;
+  camera.matrixWorldAutoUpdate = false;
+  return camera;
 }

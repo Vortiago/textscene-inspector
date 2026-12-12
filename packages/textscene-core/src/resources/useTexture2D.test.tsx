@@ -2,10 +2,10 @@
  * `useTexture2D`: the texture a Texture2D slot holds. A PointLight2D cookie is a `GradientTexture2D`
  * sub-resource, which a path resolver finds nothing for.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { act, renderHook } from '@testing-library/react';
+import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { useTexture2D, useTexture2DRid } from './useTexture2D';
 import { referenceIn } from './reading/scopedReference.testkit';
@@ -17,6 +17,7 @@ import { NodeDispatcher } from '../r3f/NodeDispatcher';
 import { ResourceLoaderProvider } from './ResourceLoaderContext';
 import { createFakeResourceLoader, withJobRunner } from './testing/createFakeResourceLoader';
 import { fakeJobRunner } from '../workers/fakeJobRunner.testkit';
+import { loadWorkerJobs } from '../workers/loadWorkerJobs';
 import { resetProceduralTextures, type JobRunner } from './textures/proceduralBuilds';
 import { texture2DPlaceholder } from './textures/texture2DPlaceholder';
 import { SceneStack } from '../r3f/testing/SceneStack';
@@ -394,7 +395,7 @@ describe('useTexture2D — reference forms', () => {
   });
 });
 
-describe('useTexture2D — a NoiseTexture2D that builds as a job', () => {
+describe('useTexture2D — a NoiseTexture2D', () => {
   const noiseResources: TscnInternalResource[] = [
     { id: 'FastNoiseLite_a', type: 'FastNoiseLite', data: { frequency: '0.05' } },
     {
@@ -424,42 +425,28 @@ describe('useTexture2D — a NoiseTexture2D that builds as a job', () => {
     resetProceduralTextures();
   });
 
-  it('is not missing, and asks the file pipeline for nothing, while it builds', () => {
-    const { runner } = fakeJobRunner();
+  beforeAll(async () => {
+    await loadWorkerJobs();
+  });
+
+  it('holds its first image on the first commit, with no job and no file request', () => {
+    const { runner, runs } = fakeJobRunner();
     const { Wrapper, requested } = withRunner(runner);
     const { result } = renderHook(
       () => useTexture2D(referenceIn('SubResource("NoiseTexture2D_a")', [], noiseResources)),
-      {
-        wrapper: Wrapper,
-      }
+      { wrapper: Wrapper }
     );
 
-    expect(result.current).toEqual({ texture: null, missing: false, isArriving: true });
+    expect(result.current).toMatchObject({
+      texture: expect.any(THREE.DataTexture),
+      missing: false,
+      isArriving: false,
+    });
+    expect(runs).toEqual([]);
     expect(requested).toEqual([]);
   });
 
-  it('gives the built texture once the build lands', async () => {
-    const { runner, runs } = fakeJobRunner();
-    const { Wrapper } = withRunner(runner);
-    const { result } = renderHook(
-      () => useTexture2D(referenceIn('SubResource("NoiseTexture2D_a")', [], noiseResources)),
-      {
-        wrapper: Wrapper,
-      }
-    );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    await act(async () => {
-      runs[0]?.complete();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    expect(result.current.texture).toBeInstanceOf(THREE.DataTexture);
-    expect(result.current.missing).toBe(false);
-  });
-
-  it('does not report an atlas over a sheet still building as missing', () => {
+  it('draws an atlas over a noise sheet on its first commit', () => {
     const { runner } = fakeJobRunner();
     const { Wrapper } = withRunner(runner);
     const { result } = renderHook(
@@ -467,7 +454,8 @@ describe('useTexture2D — a NoiseTexture2D that builds as a job', () => {
       { wrapper: Wrapper }
     );
 
-    expect(result.current).toEqual({ texture: null, missing: false, isArriving: true });
+    expect(result.current).toMatchObject({ missing: false, isArriving: false });
+    expect(result.current.texture).toBeInstanceOf(THREE.Texture);
   });
 });
 
@@ -743,6 +731,52 @@ describe('useTexture2D — inline AtlasTexture', () => {
     expect(result.current.missing).toBe(false);
   });
 
+  it("reports the region and margin size Godot's getters give, not the sheet's", () => {
+    const margined: TscnInternalResource[] = [
+      ...resources,
+      {
+        id: 'AtlasTexture_margined',
+        type: 'AtlasTexture',
+        data: {
+          atlas: 'ExtResource("1_sheet")',
+          region: 'Rect2(96, 0, 32.5, 32)',
+          margin: 'Rect2(8, 6, 16, 20)',
+        },
+      },
+    ];
+    const { result } = renderHook(
+      () =>
+        useTexture2DRid(
+          referenceIn('SubResource("AtlasTexture_margined")', externalResources, margined),
+          'plain'
+        ).reportedSize,
+      { wrapper: withLoader({ path: 'res://sheet.png', texture: sheet() }) }
+    );
+
+    expect(result.current).toEqual({ width: 48, height: 52 });
+  });
+
+  it('reports the sheet size on an axis whose region is zero', () => {
+    const zeroWidth: TscnInternalResource[] = [
+      ...resources,
+      {
+        id: 'AtlasTexture_zero',
+        type: 'AtlasTexture',
+        data: { atlas: 'ExtResource("1_sheet")', region: 'Rect2(0, 0, 0, 16)' },
+      },
+    ];
+    const { result } = renderHook(
+      () =>
+        useTexture2DRid(
+          referenceIn('SubResource("AtlasTexture_zero")', externalResources, zeroWidth),
+          'plain'
+        ).reportedSize,
+      { wrapper: withLoader({ path: 'res://sheet.png', texture: sheet() }) }
+    );
+
+    expect(result.current).toEqual({ width: 128, height: 16 });
+  });
+
   it('shares ONE crop between consumers of the same cell', () => {
     const wrapper = withLoader({ path: 'res://sheet.png', texture: sheet() });
     const first = renderHook(
@@ -784,7 +818,7 @@ describe('useTexture2D — inline AtlasTexture', () => {
     expect(orphan.result.current.missing).toBe(true);
   });
 
-  it("gives a slot read by RID the AtlasTexture's whole sheet, uncropped", () => {
+  it("gives a slot read by RID the AtlasTexture's whole sheet, uncropped, and the cell's reported size", () => {
     const whole = sheet();
     const { result } = renderHook(
       () =>
@@ -800,6 +834,7 @@ describe('useTexture2D — inline AtlasTexture', () => {
       missing: false,
       isArriving: false,
       namesTexture: true,
+      reportedSize: { width: 64, height: 64 },
     });
   });
 
@@ -817,6 +852,7 @@ describe('useTexture2D — inline AtlasTexture', () => {
       missing: false,
       isArriving: false,
       namesTexture: true,
+      reportedSize: { width: 128, height: 128 },
     });
   });
 
@@ -1060,38 +1096,33 @@ noise = SubResource("FastNoiseLite_huop3")
     expect(requested).toEqual([]);
   });
 
-  it('builds a NoiseTexture2D .tres once its job lands', async () => {
+  it('holds a NoiseTexture2D .tres on its first commit, with no job', async () => {
+    await loadWorkerJobs();
     const { runner, runs } = fakeJobRunner();
     const { fake, Wrapper } = withLoader(runner);
     fake.resources.seed('res://textures/procedural.tres', NOISE_TRES);
 
     const { result } = renderHook(
       () => useTexture2D(referenceIn('ExtResource("1_tex")', externalResources, [])),
-      {
-        wrapper: Wrapper,
-      }
+      { wrapper: Wrapper }
     );
-    expect(result.current).toEqual({ texture: null, missing: false, isArriving: true });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    await act(async () => {
-      runs[0]?.complete();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
 
-    expect(result.current.texture).toBeInstanceOf(THREE.DataTexture);
-    expect(result.current.missing).toBe(false);
+    expect(result.current).toMatchObject({
+      texture: expect.any(THREE.DataTexture),
+      missing: false,
+      isArriving: false,
+    });
+    expect(runs).toEqual([]);
   });
 
   it('reports a .tres of a texture type the previewer cannot build as missing (edge case)', () => {
     const { fake, Wrapper } = withLoader();
     fake.resources.seed(
       'res://textures/procedural.tres',
-      parseTresFile(`[gd_resource type="CurveTexture" format=3]
+      parseTresFile(`[gd_resource type="PlaceholderTexture2D" format=3]
 
 [resource]
-width = 64
+size = Vector2(64, 64)
 `)
     );
 

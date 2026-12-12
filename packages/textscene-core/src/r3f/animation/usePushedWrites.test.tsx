@@ -10,6 +10,8 @@ import type { PushStore } from '../contexts/pushStore';
 import { newPushStore } from '../contexts/pushStore.testkit';
 import { startForwardPass } from './actionHelpers';
 import { usePushedWrites, type PushedClip } from './usePushedWrites';
+import { useFrame } from '@react-three/fiber';
+import { usePushedFold } from '../contexts/pushStore';
 
 /** A mixer playing a 1 s clip named `name`, with the action ready at time 0. */
 function actionsFor(name: string): Map<string, THREE.AnimationAction> {
@@ -186,5 +188,30 @@ describe('usePushedWrites', () => {
     const listener = vi.fn();
     store.subscribe('a', listener);
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('renders a reader of the pushed value before the frame that pushes it draws', async () => {
+    const store = newPushStore<number>();
+    const actions = actionsFor('clip');
+    const drawn: string[] = [];
+    function Reader() {
+      const a = usePushedFold<number, number | null>(store, ['a'], (_, __, value) => value, null);
+      const mesh = useRef<THREE.Mesh>(null);
+      useFrame(() => drawn.push(mesh.current!.name), 1);
+      return <mesh ref={mesh} name={`a ${a}`} />;
+    }
+    const renderer = await ReactThreeTestRenderer.create(
+      <>
+        <Harness store={store} clip={clipNamed('clip')} isPlaying actions={actions} />
+        <Reader />
+      </>
+    );
+
+    actions.get('clip')!.time = 0.1;
+    await renderer.advanceFrames(1, 0.016);
+    actions.get('clip')!.time = 0.2;
+    await renderer.advanceFrames(1, 0.016);
+
+    expect(drawn).toEqual(['a 0.1', 'a 0.2']);
   });
 });

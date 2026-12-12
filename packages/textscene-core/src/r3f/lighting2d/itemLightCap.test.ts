@@ -6,7 +6,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { MAX_LIGHTS_PER_ITEM, MAX_LIGHTS_PER_RENDER } from '../../godot/rendering/rendering';
+import { MAX_LIGHTS_PER_RENDER, MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering';
 import { DEFAULT_LIGHT_CULL_KEY } from './lightCullKey';
 import type { CanvasLightDeclaration, ItemPlacement } from './itemLightList';
 import type { PassMesh } from './lightAccumulationPass';
@@ -14,7 +14,7 @@ import { capItemLights, type CappedItem } from './itemLightCap';
 import { placementId } from './itemLightList';
 import type { Rect2 } from '../../godot/math/rect2';
 
-const CAP = MAX_LIGHTS_PER_ITEM - 1;
+const CAP = MAX_POSITIONAL_LIGHTS_PER_ITEM;
 
 /** A viewport no light misses. */
 const EVERYWHERE: Rect2 = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
@@ -51,7 +51,10 @@ function litQuads(count: number, x: (ordinal: number) => number = () => 0): Set<
   );
 }
 
-type SpiedItem = CappedItem & { take: ReturnType<typeof vi.fn<CappedItem['take']>> };
+type SpiedItem = CappedItem & {
+  take: ReturnType<typeof vi.fn<CappedItem['take']>>;
+  takeGodotLights: ReturnType<typeof vi.fn<CappedItem['takeGodotLights']>>;
+};
 
 function item(x = 0, layer = 0): SpiedItem {
   const geometry = new THREE.Object3D();
@@ -62,6 +65,9 @@ function item(x = 0, layer = 0): SpiedItem {
     placement: { ...PLACEMENT, layer },
     geometry: { current: geometry },
     take: vi.fn<CappedItem['take']>(),
+    bindList: () => {},
+    takeGodotLights: vi.fn<CappedItem['takeGodotLights']>(),
+    readsGodotLights: () => true,
   };
 }
 
@@ -73,14 +79,18 @@ function step(
   declared: Map<number, CanvasLightDeclaration>,
   items: CappedItem[],
   passMeshes: Set<PassMesh>,
-  viewport: Rect2 = EVERYWHERE
+  viewport: Rect2 = EVERYWHERE,
+  perRender = MAX_LIGHTS_PER_RENDER
 ) {
   const registered = new Map<CappedItem, readonly number[] | null>(items.map((item) => [item, null]));
   const windows = new Map<string, Rect2>();
-  const run = (state: ReadonlyMap<number, CanvasLightDeclaration> = declared) =>
-    capItemLights({ lights: state, items: registered, passMeshes, viewport, windows });
+  const moved = new Set<CappedItem>();
+  const run = (state: ReadonlyMap<number, CanvasLightDeclaration> = declared) => {
+    moved.clear();
+    capItemLights({ lights: state, items: registered, passMeshes, viewport, windows, perRender, moved });
+  };
   run();
-  return Object.assign(run, { windows });
+  return Object.assign(run, { windows, moved });
 }
 
 describe('capItemLights', () => {
@@ -88,6 +98,13 @@ describe('capItemLights', () => {
     const lit = item();
     step(lights(CAP), [lit], litQuads(CAP));
     expect(lit.take).not.toHaveBeenCalled();
+  });
+
+  it('names each item it moves to another list, so the pass binds it once planned', () => {
+    const crowded = item(0);
+    const clear = item(100);
+    const { moved } = step(lights(CAP + 2), [crowded, clear], litQuads(CAP + 2));
+    expect([...moved]).toEqual([crowded]);
   });
 
   it('drops the lights that meet an item past the first 15 by sequence', () => {
@@ -150,6 +167,20 @@ describe('capItemLights', () => {
     expect([...windows]).toEqual([[capped, { x: -9, y: -5, w: 18, h: 10 }]]);
   });
 
+  it('keeps the rect of each window while its items stay, so a still frame builds none', () => {
+    const again = step(lights(CAP + 1), [item(-4), item(4)], litQuads(CAP + 1));
+    const [recorded] = again.windows.values();
+    again();
+    expect([...again.windows.values()]).toEqual([recorded]);
+    expect(again.windows.values().next().value).toBe(recorded);
+  });
+
+  it('drops the window of a list no item takes any longer', () => {
+    const again = step(lights(CAP + 1), [item()], litQuads(CAP + 1));
+    again(lights(CAP));
+    expect(again.windows.size).toBe(0);
+  });
+
   it('records no window for an item that reads its placement list', () => {
     const { windows } = step(lights(CAP), [item()], litQuads(CAP));
     expect(windows.size).toBe(0);
@@ -181,6 +212,12 @@ describe('capItemLights, past the lights of one render', () => {
     const last = item(MAX_LIGHTS_PER_RENDER * 100);
     step(lights(MAX_LIGHTS_PER_RENDER + 1), [last], spread(MAX_LIGHTS_PER_RENDER + 1));
     expect(last.take).toHaveBeenCalledWith(kept(MAX_LIGHTS_PER_RENDER));
+  });
+
+  it('takes only the lights a render of the context holds, 64 below a 64 KiB uniform block', () => {
+    const last = item(6_500);
+    step(lights(65), [last], spread(65), EVERYWHERE, 64);
+    expect(last.take).toHaveBeenCalledWith(kept(64));
   });
 
   it('leaves the positional lights what the directional lights leave', () => {
@@ -261,10 +298,93 @@ describe('capItemLights, past the lights of one render', () => {
     ]);
   });
 
+  it('counts a light again once its rect comes back into the viewport', () => {
+    const lit = item();
+    const quads = spread(65);
+    const first = [...quads].find(({ ordinal }) => ordinal === 0)!.mesh;
+    first.position.x = -1000;
+    first.updateMatrixWorld();
+    const inView: Rect2 = { x: -50, y: -50, w: 7_000, h: 100 };
+    const again = step(lights(65), [lit], quads, inView, 64);
+    first.position.x = 0;
+    first.updateMatrixWorld();
+    again();
+    expect(lit.take).toHaveBeenCalledExactlyOnceWith(kept(64));
+  });
+
   it('does not count a light whose rect misses the viewport', () => {
     const lit = item();
     const inView: Rect2 = { x: -50, y: -50, w: 200 * 100, h: 100 };
     step(lights(MAX_LIGHTS_PER_RENDER + 1), [lit], spread(MAX_LIGHTS_PER_RENDER + 1), inView);
     expect(lit.take).not.toHaveBeenCalled();
+  });
+});
+
+describe("capItemLights's list for the canvas template", () => {
+  it('hands the first 15 lights that meet the item while more reach its placement', () => {
+    // Lights 0 and 1 sit far from the item, so 15 of the 17 meet it.
+    const lit = item();
+    step(
+      lights(CAP + 2),
+      [lit],
+      litQuads(CAP + 2, (ordinal) => (ordinal < 2 ? 1000 : 0))
+    );
+    expect(lit.take).not.toHaveBeenCalled();
+    expect(lit.takeGodotLights).toHaveBeenCalledWith([...Array(CAP).keys()].map((n) => n + 2));
+  });
+
+  it('drops the meeting lights past the 15th, as Godot breaks out of its loop', () => {
+    const lit = item();
+    step(lights(CAP + 3), [lit], litQuads(CAP + 3));
+    expect(lit.takeGodotLights).toHaveBeenCalledWith([...Array(CAP).keys()]);
+  });
+
+  it('hands only the lights that meet the item while 15 or fewer reach its placement', () => {
+    const lit = item();
+    step(
+      lights(3),
+      [lit],
+      litQuads(3, (ordinal) => (ordinal === 0 ? 1000 : 0))
+    );
+    expect(lit.takeGodotLights).toHaveBeenCalledWith([1, 2]);
+  });
+
+  it('hands no light under a hidden node, as Godot disables it (light_2d.cpp:59)', () => {
+    const lit = item();
+    const quads = litQuads(3);
+    const hidden = new THREE.Object3D();
+    hidden.visible = false;
+    hidden.add([...quads][0]!.mesh);
+
+    step(lights(3), [lit], quads);
+
+    expect(lit.takeGodotLights).toHaveBeenCalledWith([1, 2]);
+  });
+
+  it('keeps the list it handed an item when a later frame hands another', () => {
+    const lit = item();
+    const declared = lights(3);
+    step(declared, [lit], litQuads(3));
+    const [handed] = lit.takeGodotLights.mock.calls[0]!;
+
+    step(
+      declared,
+      [lit],
+      litQuads(3, (ordinal) => (ordinal === 0 ? 1000 : 0))
+    );
+
+    expect(handed).toEqual([0, 1, 2]);
+  });
+
+  it('measures no item a template draw does not read while 15 or fewer lights reach its placement', () => {
+    const classic = { ...item(), readsGodotLights: () => false };
+    step(lights(3), [classic], litQuads(3));
+    expect(classic.takeGodotLights).not.toHaveBeenCalled();
+  });
+
+  it('hands nothing to an item with no mounted geometry while its placement is not crowded', () => {
+    const lit = { ...item(), geometry: { current: null } };
+    step(lights(3), [lit], litQuads(3));
+    expect(lit.takeGodotLights).not.toHaveBeenCalled();
   });
 });

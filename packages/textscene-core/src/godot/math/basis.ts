@@ -7,8 +7,8 @@
 
 // Float arithmetic: each `f(...)` rounds as a C++ `float` operation does.
 import { storedReal as f } from './real.js';
-import { basisDeterminant, isEqualApprox, isZeroApprox, sign } from './math.js';
-import type { Quaternion } from './quaternion.js';
+import { basisDeterminant, isEqualApprox, isUnitWithinEpsilon, isZeroApprox, sign } from './math.js';
+import { QUATERNION_IDENTITY, type Quaternion } from './quaternion.js';
 import {
   normalizedVector3,
   vector3Dot,
@@ -81,9 +81,10 @@ export function basisCopy(out: MutableBasis, from: BasisComponents): MutableBasi
 /**
  * `Basis::orthonormalized` (`basis.cpp:74-78`): a copy through {@link basisOrthonormalize}.
  * @canonical A basis made orthonormal, column by column
+ * @perFrame
  */
 export function basisOrthonormalized(n: BasisComponents): BasisComponents {
-  return basisOrthonormalize([...n] as MutableBasis);
+  return basisOrthonormalize(basisCopy([0, 0, 0, 0, 0, 0, 0, 0, 0], n));
 }
 
 /** Scratch for `basisOrthonormalize`, overwritten by every call. */
@@ -129,7 +130,7 @@ export function basisDeterminantOf(n: BasisComponents): number {
 
 /** `Basis::get_scale_abs()` (basis.cpp:287-292): the three column magnitudes, unsigned. */
 export function basisGetScaleAbs(n: BasisComponents): [number, number, number] {
-  return [Math.hypot(n[0], n[3], n[6]), Math.hypot(n[1], n[4], n[7]), Math.hypot(n[2], n[5], n[8])];
+  return [vector3Length(n[0], n[3], n[6]), vector3Length(n[1], n[4], n[7]), vector3Length(n[2], n[5], n[8])];
 }
 
 /**
@@ -137,6 +138,7 @@ export function basisGetScaleAbs(n: BasisComponents): [number, number, number] {
  * unit-scale configuration warning reads. `SIGN` is three-valued (typedefs.h:123-126), so a
  * mirrored basis scales to (-1, -1, -1) and a degenerate one to (0, 0, 0). A NaN determinant also
  * signs as 0, which leaves the NaN axis NaN and the others exact 0.
+ * @perFrame
  */
 export function basisGetScale(n: BasisComponents): [number, number, number] {
   const detSign = sign(basisDeterminantOf(n));
@@ -156,6 +158,7 @@ export function basisHasUnitScale(n: BasisComponents): boolean {
 /**
  * `Basis::is_orthonormal()` (basis.cpp:103-107): every column of unit length squared, every pair
  * perpendicular. The square, not the length: the two differ once a tolerance is involved.
+ * @perFrame
  */
 export function basisIsOrthonormal(n: BasisComponents): boolean {
   const x = basisColumn(n, 0);
@@ -175,27 +178,34 @@ export function basisIsOrthonormal(n: BasisComponents): boolean {
  * `Basis::invert` (`core/math/basis.cpp:38-54`) in `real_t` float, each step rounded in Godot's
  * order. The editor build checks the determinant (`MATH_CHECKS`, `math_defs.h:55-57`) and returns
  * early, so a singular basis stays as it is.
+ * @perFrame
  */
 export function basisInvert(n: BasisComponents): BasisComponents {
-  const at = (row: number, col: number): number => n[row * 3 + col]!;
-  // `cofac(row1, col1, row2, col2)` (`basis.cpp:35-36`).
-  const cofac = (row1: number, col1: number, row2: number, col2: number): number =>
-    f(f(at(row1, col1) * at(row2, col2)) - f(at(row1, col2) * at(row2, col1)));
-  const co = [cofac(1, 1, 2, 2), cofac(1, 2, 2, 0), cofac(1, 0, 2, 1)] as const;
-  const determinant = f(f(f(at(0, 0) * co[0]) + f(at(0, 1) * co[1])) + f(at(0, 2) * co[2]));
+  const co0 = cofac(n, 1, 1, 2, 2);
+  const co1 = cofac(n, 1, 2, 2, 0);
+  const co2 = cofac(n, 1, 0, 2, 1);
+  const determinant = f(f(f(n[0] * co0) + f(n[1] * co1)) + f(n[2] * co2));
   if (determinant === 0) return n;
   const s = f(1 / determinant);
   return [
-    f(co[0] * s),
-    f(cofac(0, 2, 2, 1) * s),
-    f(cofac(0, 1, 1, 2) * s),
-    f(co[1] * s),
-    f(cofac(0, 0, 2, 2) * s),
-    f(cofac(0, 2, 1, 0) * s),
-    f(co[2] * s),
-    f(cofac(0, 1, 2, 0) * s),
-    f(cofac(0, 0, 1, 1) * s),
+    f(co0 * s),
+    f(cofac(n, 0, 2, 2, 1) * s),
+    f(cofac(n, 0, 1, 1, 2) * s),
+    f(co1 * s),
+    f(cofac(n, 0, 0, 2, 2) * s),
+    f(cofac(n, 0, 2, 1, 0) * s),
+    f(co2 * s),
+    f(cofac(n, 0, 1, 2, 0) * s),
+    f(cofac(n, 0, 0, 1, 1) * s),
   ];
+}
+
+/**
+ * `cofac(row1, col1, row2, col2)` of `Basis::invert` (`basis.cpp:35-36`).
+ * @perFrame
+ */
+function cofac(n: BasisComponents, row1: number, col1: number, row2: number, col2: number): number {
+  return f(f(n[row1 * 3 + col1]! * n[row2 * 3 + col2]!) - f(n[row1 * 3 + col2]! * n[row2 * 3 + col1]!));
 }
 
 /**
@@ -203,16 +213,19 @@ export function basisInvert(n: BasisComponents): BasisComponents {
  *
  * @canonical A Basis product and a Basis from a quaternion and a scale
  *   `basisMultiply`, `basisFromQuaternion` and `basisFromQuaternionScale`, in float32 as Godot rounds.
+ * @perFrame
  */
 export function basisMultiply(left: BasisComponents, right: BasisComponents): BasisComponents {
-  return basisFrom((i) => {
+  const product: MutableBasis = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < 9; i++) {
     const row = Math.floor(i / 3);
     const col = i % 3;
-    return f(
+    product[i] = f(
       f(f(right[col]! * left[3 * row]!) + f(right[3 + col]! * left[3 * row + 1]!)) +
         f(right[6 + col]! * left[3 * row + 2]!)
     );
-  });
+  }
+  return product;
 }
 
 /**
@@ -238,7 +251,18 @@ export function basisFromColumns(x: Vector3, y: Vector3, z: Vector3): BasisCompo
   return [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z];
 }
 
-/** The basis whose row-major component `i` is `component(i)`. */
+/**
+ * The basis of a column-major 4x4 matrix, such as three's `Matrix4`, in a `Transform3D` literal's order.
+ * @perFrame
+ */
+export function basisOfMatrix4({ elements: e }: { readonly elements: ArrayLike<number> }): BasisComponents {
+  return [e[0]!, e[4]!, e[8]!, e[1]!, e[5]!, e[9]!, e[2]!, e[6]!, e[10]!];
+}
+
+/**
+ * The basis whose row-major component `i` is `component(i)`.
+ * @perFrame
+ */
 export function basisFrom(component: (i: number) => number): BasisComponents {
   return [
     component(0),
@@ -290,11 +314,26 @@ export function basisFromQuaternionScale(rotation: Quaternion, scale: Vector3): 
   return basisMultiply(basisFromQuaternion(rotation), basisDiagonal(scale.x, scale.y, scale.z));
 }
 
-/**
- * `Basis::get_quaternion` (`basis.cpp:714-748`): the quaternion of a basis that is a rotation, by
- * the largest of the trace and the diagonal.
- */
+/** `Basis::is_rotation` (basis.cpp:129): conformal, with a determinant within `UNIT_EPSILON` of 1. */
+function basisIsRotation(n: BasisComponents): boolean {
+  const [x, y, z] = [0, 1, 2].map((index) => basisColumn(n, index));
+  const xLengthSquared = vector3Dot(x!, x!);
+  const isConformal =
+    isEqualApprox(xLengthSquared, vector3Dot(y!, y!)) &&
+    isEqualApprox(xLengthSquared, vector3Dot(z!, z!)) &&
+    isZeroApprox(vector3Dot(x!, y!)) &&
+    isZeroApprox(vector3Dot(x!, z!)) &&
+    isZeroApprox(vector3Dot(y!, z!));
+  const determinant = basisDeterminantOf(n);
+  return isConformal && isUnitWithinEpsilon(determinant);
+}
+
+/** `Basis::get_quaternion` (basis.cpp:714): MATH_CHECKS in the editor gives `Quaternion()` off rotations. */
 export function basisGetQuaternion(n: BasisComponents): Quaternion {
+  return basisIsRotation(n) ? rotationQuaternion(n) : QUATERNION_IDENTITY;
+}
+
+function rotationQuaternion(n: BasisComponents): Quaternion {
   const at = (row: number, col: number): number => n[row * 3 + col]!;
   const trace = f(f(at(0, 0) + at(1, 1)) + at(2, 2));
   if (trace > 0) {

@@ -1,15 +1,11 @@
+import { markSurfacePrimitives } from './surfacePrimitives';
 import * as THREE from 'three';
 // Static, unlike GLTFLoader: SkeletonUtils is about 3 KB gzipped, so `cloneWithMaterials` works on any mesh.
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { applyShadowCasting, shadowCastingEffects } from '../../../r3f/shadowCasting';
 import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
 import { withExtensionRules } from './extensionRules';
-import {
-  isMeshInstance,
-  meshInstanceSurfaces,
-  tagBlendShapeIndices,
-  tagMeshInstances,
-} from './meshInstances';
+import { isMeshInstance, tagBlendShapeIndices, tagMeshInstances } from './meshInstances';
 import { isUnderGodotSkeleton, tagGodotNodes } from './godotNodes';
 import { groupFrames } from './frameGroups';
 import { placeSkinnedMeshInSkeletonSpace } from './skinnedMeshSpace';
@@ -18,9 +14,6 @@ import {
   type GltfImportNames,
   type GltfNamingOptions,
 } from '../../../godot/import/gltfImportNames';
-import { DRAWN_OPAQUE_PREPASS, opaquePrepassUserData } from '../../../r3f/materials/opaquePrepass';
-import { importedNormalMapRead } from '../../../r3f/materials/godotNormalMap';
-import { injectViewportProgram } from '../../../r3f/materialProgramInputs';
 import type { GltfExtensionRules } from './types';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import { usesGodotSingleRoot } from '../../../godot/import/gltf';
@@ -29,8 +22,12 @@ import { applyLightmapUv, type LightmapUvImport } from './lightmapUv/lightmapUv'
 import { godotPrimitives } from './godotPrimitives';
 import { importingImages, restoreImportedSampling, type GltfImageImport } from './imageImport';
 import { forEachSurfaceMaterial } from './surfaceMaterials';
+import { importGltfMaterials } from './importedMaterials';
+import { markTopDownUv } from '../../meshes/topDownUv';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { setImportedLoopMode } from './importedLoopMode';
+import { importLightEnergies } from './importedLights';
+import { addTargetTangents } from './targetTangents';
 
 type GLTFLoaderClass = (typeof import('three/addons/loaders/GLTFLoader.js'))['GLTFLoader'];
 
@@ -127,6 +124,8 @@ export interface GlbLoadOptions {
   lightmapUv?: LightmapUvImport;
   /** How Godot imports each image. */
   imageImport: GltfImageImport;
+  /** The sidecar's `meshes/ensure_tangents`: generate the tangents a surface lacks. */
+  ensuresTangents: boolean;
 }
 
 /**
@@ -135,7 +134,14 @@ export interface GlbLoadOptions {
  */
 export async function createGLBMesh(
   data: ArrayBuffer,
-  { extensionRules = 'godot-importer', source = data, naming, lightmapUv, imageImport }: GlbLoadOptions
+  {
+    extensionRules = 'godot-importer',
+    source = data,
+    naming,
+    lightmapUv,
+    imageImport,
+    ensuresTangents,
+  }: GlbLoadOptions
 ): Promise<THREE.Object3D> {
   const GLTFLoader = await loadGLTFLoader();
   const loader = withExtensionRules(new GLTFLoader(inMemoryOnlyManager()), extensionRules)
@@ -145,6 +151,9 @@ export async function createGLBMesh(
   const gltf = await loader.parseAsync(data, '');
   const root = await godotSceneRoot(gltf);
   restoreImportedSampling(root);
+  // Lazily, as GLTFLoader is: mikktspace is about 6 KB gzipped.
+  if (ensuresTangents) (await import('./importTangents')).addImportTangents(root, gltf);
+  await addTargetTangents(root, gltf, ensuresTangents);
   const names = gltfImportNames(gltf.parser.json, naming);
   if (lightmapUv) await applyLightmapUv(gltf, root, lightmapUv, names.meshes);
   // GLTFLoader returns embedded clips on `gltf.animations`. The root's `.animations`
@@ -154,10 +163,13 @@ export async function createGLBMesh(
   tagMeshInstances(root, gltf.parser.associations);
   tagGodotNodes(root, gltf.parser.associations, names);
   groupFrames(root);
-  importMissingMaterialsAsGodotDefault(root, gltf.parser.associations);
-  importBlendShapesAtRest(root, gltf.parser, source);
-  importBlendAsDepthPrepass(root);
-  return root;
+  importGltfMaterials(root, gltf.parser);
+  markTopDownUvs(root);
+  startBlendShapesAtZero(root);
+  tagBlendShapeTables(root, gltf.parser, source);
+  const marked = markSurfacePrimitives(root);
+  importLightEnergies(marked);
+  return marked;
 }
 
 /** Each clip under the name the glTF importer stores, looping when its name asks (`gltf_document.cpp:3751-3756`). */
@@ -187,27 +199,13 @@ async function godotSceneRoot(gltf: GLTF): Promise<THREE.Object3D> {
   return root;
 }
 
-/**
- * Godot gives a primitive with no material a new StandardMaterial3D, which is not metallic
- * (`gltf_document.cpp:1929-1935`). GLTFLoader's stand-in, the one material no glTF index names, is
- * fully metallic, so it would draw no diffuse light and no lightmap.
- */
-function importMissingMaterialsAsGodotDefault(
-  object: THREE.Object3D,
-  associations: GLTFParser['associations']
-): void {
-  forEachSurfaceMaterial(object, (material) => {
-    if (
-      material instanceof THREE.MeshStandardMaterial &&
-      associations.get(material)?.materials === undefined
-    ) {
-      material.metalness = 0;
-    }
-  });
+/** The import gives a mesh instance none of the glTF mesh's weights (`gltf_document.cpp:4052-4072`). */
+function startBlendShapesAtZero(root: THREE.Object3D): void {
+  root.traverse((object) => (object as Partial<THREE.Mesh>).morphTargetInfluences?.fill(0));
 }
 
 // gltf_document.cpp:4052-4072 and mesh_instance_3d.cpp:409-418.
-function importBlendShapesAtRest(root: THREE.Object3D, parser: GLTFParser, source: ArrayBuffer): void {
+function tagBlendShapeTables(root: THREE.Object3D, parser: GLTFParser, source: ArrayBuffer): void {
   const indicesByMesh = gltfBlendShapeTables(parser.json.meshes, source);
   if (indicesByMesh.size === 0) return;
 
@@ -215,31 +213,16 @@ function importBlendShapesAtRest(root: THREE.Object3D, parser: GLTFParser, sourc
     if (!isMeshInstance(object)) return;
     const association = parser.associations.get(object);
     const indices = association?.meshes === undefined ? undefined : indicesByMesh.get(association.meshes);
-    if (!indices) return;
-
-    tagBlendShapeIndices(object, indices, parser.associations);
-    for (const surface of meshInstanceSurfaces(object)) surface.morphTargetInfluences?.fill(0);
+    if (indices) tagBlendShapeIndices(object, indices, parser.associations);
   });
 }
 
-/**
- * Godot imports glTF `alphaMode` BLEND as ALPHA_DEPTH_PRE_PASS (`gltf_document.cpp:3117-3118`),
- * so the depth prepass draws it. GLTFLoader marks only BLEND `transparent`.
- */
-function importBlendAsDepthPrepass(object: THREE.Object3D): void {
-  forEachSurfaceMaterial(object, (material) => {
-    if (material.transparent) Object.assign(material.userData, opaquePrepassUserData(DRAWN_OPAQUE_PREPASS));
+/** Marks each surface's UVs as the glTF keeps them, in Godot's top-down V (`godot/math/uv.ts`). */
+function markTopDownUvs(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    const { geometry } = object as Partial<THREE.Mesh>;
+    if (geometry) markTopDownUv(geometry);
   });
-}
-
-/**
- * A glTF material copy as Godot's import builds it: a StandardMaterial3D, which samples its textures
- * through the viewport's samplers, with its normal map read (`gltf_document.cpp:2939-2940`). A copy
- * carries no `onBeforeCompile`, so each copy takes its programs again.
- */
-function importedSurfaceMaterial(copy: THREE.Material): THREE.Material {
-  injectViewportProgram(copy, importedNormalMapRead(copy));
-  return copy;
 }
 
 /** Clone an Object3D and its materials, since an Object3D has one parent. */
@@ -250,7 +233,7 @@ export function cloneWithMaterials(mesh: THREE.Object3D): THREE.Object3D {
 
   // SkeletonUtils shares material references, so clone every slot the sidecar writer
   // can reach, and a per-instance material change stays in its instance.
-  forEachSurfaceMaterial(cloned, (material, assign) => assign(importedSurfaceMaterial(material.clone())));
+  forEachSurfaceMaterial(cloned, (material, assign) => assign(material.clone()));
 
   cloned.traverse((node) => {
     if (isUnderGodotSkeleton(node)) placeSkinnedMeshInSkeletonSpace(node);

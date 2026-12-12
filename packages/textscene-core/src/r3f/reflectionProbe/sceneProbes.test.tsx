@@ -3,13 +3,15 @@ import * as THREE from 'three';
 import { COMMIT_FRAMES_AFTER_SETTLE } from '../../resources/ResourceLoaderContext';
 import { heading } from '../../parser/testing/parserKit';
 import { parseReflectionProbe } from '../../nodes/3d/reflectionprobe/parser';
-import { testRenderer } from '../../testing/recordingWebGL';
+import { nodeTestRenderer } from '../../testing/nodeTestRenderer';
+import { bakeAtlasLayers } from '../../shaders/sky/radiance/skyLayers';
 import { fireSceneRender, fireSceneRenderEnd } from '../testing/fireSceneRender';
 import { drawAsProbeCapture } from '../testing/worldRenders';
 import { renderUnderWay } from '../viewportRender/worldRender';
 import { mipmapBiasUniform } from '../testing/mipmapBiasUniform';
-import type { ViewportShadowAtlas } from '../positionalShadow/viewportShadowAtlas';
+import type { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas';
 import { ReflectionProbeObject } from './reflectionProbeObject';
+import { noteRealTimeSkyState, takeRealTimeCaptureRenders } from './realTimeCaptures';
 import { SceneProbes } from './sceneProbes';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import { shownProbes } from './probeSlots';
@@ -17,6 +19,7 @@ import { SCENE_ROW_TEXELS } from '../sceneRows/sceneRowTexels';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { drawAtExposure, useSceneExposure } from '../exposure/sceneExposure';
 import { observeSceneCamera, observeSceneCull } from '../sceneRenderCamera';
+import type { FastFilterQuality } from '../../godot/rendering/environment/skyReflection';
 import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import {
@@ -90,16 +93,21 @@ async function sceneWith(...probes: ReflectionProbeObject[]) {
 }
 
 async function probesIn(scene: THREE.Scene, ...probes: ReflectionProbeObject[]) {
-  const { renderer } = await testRenderer();
+  const { renderer } = await nodeTestRenderer();
   scene.add(...probes);
   scene.updateMatrixWorld();
   const sceneProbes = new SceneProbes(renderer, scene);
   const renders = vi.spyOn(renderer, 'render');
   const sceneRenders = () => renders.mock.calls.filter(([rendered]) => rendered === scene).length;
   /** The capture faces one `update` drew. */
-  const facesDrawn = (pending = 0) => {
+  const facesDrawn = (pending = 0, fastFilterQuality: FastFilterQuality = 'low') => {
     const before = sceneRenders();
-    sceneProbes.update(pending, CLEAR, rootViewportDescription(null));
+    sceneProbes.update(pending, {
+      clearColor: CLEAR,
+      viewport: rootViewportDescription(null),
+      fastFilterQuality,
+      bakeAtlasLayers,
+    });
     return sceneRenders() - before;
   };
   const settle = () => {
@@ -138,18 +146,49 @@ describe('SceneProbes.update', () => {
     expect([facesDrawn(), facesDrawn()]).toEqual([6, 0]);
   });
 
-  it('captures one probe a frame, as Godot captures one at a time', async () => {
+  it('holds an uncaptured probe until its first capture', async () => {
+    const { sceneProbes, facesDrawn, settle } = await sceneWith(probeObject());
+    facesDrawn();
+    expect(sceneProbes.hasUncapturedProbe()).toBe(true);
+
+    settle();
+    facesDrawn();
+    expect(sceneProbes.hasUncapturedProbe()).toBe(false);
+  });
+
+  it('holds no probe in a scene without one (edge case)', async () => {
+    const { sceneProbes, facesDrawn } = await sceneWith();
+    facesDrawn();
+
+    expect(sceneProbes.hasUncapturedProbe()).toBe(false);
+  });
+
+  it('captures nothing in a settled scene until its bake loads', async () => {
+    const { sceneProbes, facesDrawn, settle } = await sceneWith(probeObject());
+    settle();
+    const frame = {
+      clearColor: CLEAR,
+      viewport: rootViewportDescription(null),
+      fastFilterQuality: 'low' as const,
+    };
+
+    sceneProbes.update(0, { ...frame, bakeAtlasLayers: null });
+
+    expect(facesDrawn()).toBe(6);
+  });
+
+  it('captures one ONCE probe a frame, as Godot captures one at a time', async () => {
     const { facesDrawn, settle } = await sceneWith(probeObject(), probeObject());
     settle();
 
     expect([facesDrawn(), facesDrawn(), facesDrawn()]).toEqual([6, 6, 0]);
   });
 
-  it('captures the probes in tree order, whatever order they mount in', async () => {
+  it('captures the probes in reverse tree order, whatever order they mount in (renderer_scene_cull.cpp:531)', async () => {
     const second = probeObject({}, [1]);
     const first = probeObject({}, [0]);
-    first.position.x = 1;
-    const { renderer, facesDrawn, settle } = await sceneWith(second, first);
+    second.position.x = 1;
+    const { renderer, facesDrawn, settle } = await sceneWith(first, second);
     settle();
     const renders = vi.spyOn(renderer, 'render');
     facesDrawn();
@@ -223,6 +262,74 @@ describe('SceneProbes.update', () => {
   });
 });
 
+describe('SceneProbes ALWAYS renders', () => {
+  it("counts the six faces of each ALWAYS probe for the sky's radiance update", async () => {
+    const { scene, facesDrawn } = await sceneWith(probeObject({ update_mode: '1' }));
+    facesDrawn();
+
+    expect(takeRealTimeCaptureRenders(scene)).toBe(6);
+  });
+
+  it('captures every ALWAYS probe in a frame and one ONCE probe (renderer_scene_cull.cpp:3739-3763)', async () => {
+    const always = () => probeObject({ update_mode: '1' });
+    const { facesDrawn, settle } = await sceneWith(always(), probeObject(), always(), probeObject());
+    settle();
+
+    expect([facesDrawn(), facesDrawn()]).toEqual([3 * 6, 6]);
+  });
+
+  it('keeps an ALWAYS capture while the sky state its faces start from stays', async () => {
+    const { scene, facesDrawn, settle } = await sceneWith(probeObject({ update_mode: '1' }));
+    noteRealTimeSkyState(scene, 'baked');
+    settle();
+    facesDrawn();
+    noteRealTimeSkyState(scene, 'baked');
+
+    expect(facesDrawn()).toBe(0);
+  });
+
+  it('captures an ALWAYS probe again once the sky state its faces start from changes', async () => {
+    const { scene, facesDrawn, settle } = await sceneWith(probeObject({ update_mode: '1' }));
+    settle();
+    facesDrawn();
+    noteRealTimeSkyState(scene, 'x');
+
+    expect(facesDrawn()).toBe(6);
+  });
+
+  it('captures an ALWAYS probe again once the fast filter quality changes', async () => {
+    const { facesDrawn, settle } = await sceneWith(probeObject({ update_mode: '1' }));
+    settle();
+    facesDrawn();
+
+    expect(facesDrawn(0, 'high')).toBe(6);
+  });
+
+  it('keeps a ONCE capture when the fast filter quality changes, as its filter reads no table', async () => {
+    const { facesDrawn, settle } = await sceneWith(probeObject());
+    settle();
+    facesDrawn();
+
+    expect(facesDrawn(0, 'high')).toBe(0);
+  });
+
+  it('keeps a ONCE capture when the sky state changes', async () => {
+    const { scene, facesDrawn, settle } = await sceneWith(probeObject());
+    settle();
+    facesDrawn();
+    noteRealTimeSkyState(scene, 'x');
+
+    expect(facesDrawn()).toBe(0);
+  });
+
+  it('counts no interior ALWAYS probe, which draws no sky (render_forward_clustered.cpp:1819)', async () => {
+    const { scene, facesDrawn } = await sceneWith(probeObject({ update_mode: '1', interior: 'true' }));
+    facesDrawn();
+
+    expect(takeRealTimeCaptureRenders(scene)).toBe(0);
+  });
+});
+
 describe('SceneProbes rendering', () => {
   it("shows the captured probes, the atlas's border and its last layer to a render of the scene", async () => {
     const { scene, facesDrawn, settle } = await sceneWith(probeObject({ update_mode: '1' }));
@@ -288,7 +395,7 @@ describe('SceneProbes rendering', () => {
     const { scene, facesDrawn, settle } = await sceneWith(probeObject());
     settle();
     facesDrawn();
-    drawAsProbeCapture({ isInterior: false, hasShadows: true }, () =>
+    drawAsProbeCapture({ isInterior: false, hasShadows: true, isRealTime: false }, () =>
       fireSceneRender(scene, new THREE.PerspectiveCamera())
     );
 
@@ -330,7 +437,12 @@ describe('SceneProbes rendering', () => {
     });
     settle();
 
-    sceneProbes.update(0, CLEAR, { ...rootViewportDescription(null), mipmapBias: -0.5 });
+    sceneProbes.update(0, {
+      clearColor: CLEAR,
+      viewport: { ...rootViewportDescription(null), mipmapBias: -0.5 },
+      fastFilterQuality: 'low',
+      bakeAtlasLayers,
+    });
 
     expect([...biases]).toEqual([0]);
   });
@@ -343,7 +455,7 @@ describe('SceneProbes rendering', () => {
     const camera = new THREE.PerspectiveCamera();
     let during: number | null = null;
 
-    drawAsProbeCapture({ isInterior: false, hasShadows: false }, () => {
+    drawAsProbeCapture({ isInterior: false, hasShadows: false, isRealTime: false }, () => {
       fireSceneRender(scene, camera);
       during = light.shadow.intensity;
       fireSceneRenderEnd(scene, camera);

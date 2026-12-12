@@ -21,6 +21,39 @@ The texture never gets an image, so a Sprite2D draws Godot's 4 by 4 magenta and 
 divides the source rectangle by the placeholder's size, so the sprite shows the corner texel
 stretched. A TextureRect shows the whole checkerboard.
 
+## A user's canvas_item shader
+
+<!-- compare: image=unit-sprite2d-canvas-shader status=done fixture=unit-sprite2d-canvas-shader.tscn -->
+
+A Sprite2D whose `material` is a ShaderMaterial of `shader_type canvas_item` draws through Godot's
+canvas template with the user's `vertex()` and `fragment()`, as Godot does. The shader reads the
+ShaderMaterial's `shader_parameter/*` values, and a child with `use_parent_material` draws with its
+parent's material. A shader that Godot does not compile draws as Godot's default canvas shader.
+
+## A user's light() under 2D lights
+
+<!-- compare: image=unit-canvas-shader-light status=done fixture=unit-canvas-shader-light.tscn -->
+
+A Sprite2D whose shader writes `light()` draws under a PointLight2D and a DirectionalLight2D as Godot
+does. `light()` runs once for each light, and the light's blend mode adds its `LIGHT` to the colour.
+A `NORMAL_MAP` written in `fragment()` reaches `light()` as `NORMAL`.
+A `SHADOW_MODULATE` write tints the shadow of a shadowed light.
+
+## A user's shader under shadowed 2D lights
+
+<!-- compare: image=unit-canvas-shader-light-shadows status=done fixture=unit-canvas-shader-light-shadows.tscn -->
+
+Under shadowed lights, the item reads Godot's shadow atlas with each filter and smooth value, and
+the occluders take each cull mode, as Godot does.
+
+## A user's canvas_item shader under clip_children
+
+<!-- compare: image=unit-canvas-shader-clip status=done fixture=unit-canvas-shader-clip.tscn -->
+
+A Sprite2D with a user's `canvas_item` shader under a parent with `clip_children` draws inside the
+parent's opaque pixels, as Godot does. This holds in clip-only and in clip-and-draw mode. The clip takes the
+shaded sprite's bounds from its rect, as Godot's `Item::get_rect` does (`renderer_canvas_render.cpp:59-86`).
+
 ## Linting
 
 <!-- lint:begin Sprite2D -->

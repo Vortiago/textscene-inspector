@@ -6,7 +6,7 @@
 
 import type * as THREE from 'three';
 import type { GLTF, GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
-import { GLTF_MODE_TRIANGLES, gltfObjects, targetCount } from '../../../../godot/import/gltf';
+import { gltfObjects, isTriangleList, targetCount } from '../../../../godot/import/gltf';
 import { meshSurfaces } from '../godotPrimitives';
 import { gltfNodeOfMesh, markReadsNoLightmap } from '../meshInstances';
 import {
@@ -121,8 +121,7 @@ async function unwrappableSurfaces(
 ): Promise<ReadonlyMap<number, THREE.BufferGeometry> | null> {
   const primitives = gltfObjects(gltfObjects(gltf.parser.json['meshes'])[mesh]?.['primitives']);
   if (targetCount(primitives[0]) > 0) return null;
-  if (!primitives.every((primitive) => (primitive['mode'] ?? GLTF_MODE_TRIANGLES) === GLTF_MODE_TRIANGLES))
-    return null;
+  if (!primitives.every(isTriangleList)) return null;
   return meshSurfaces(gltf, mesh);
 }
 

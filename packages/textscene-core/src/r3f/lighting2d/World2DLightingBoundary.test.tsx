@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { CanvasLighting2DProvider, useCanvasLighting2D, type CanvasLighting2D } from './CanvasLighting2D';
 import { directionalLightCullKey } from './lightCullKey';
-import { useRegisterCanvasLight2D, useRegisterLitItem } from './lightPassDeclarations';
+import { useItemListReads, useRegisterCanvasLight2D, useRegisterLitItem } from './lightPassDeclarations';
 import { useLightShadowCasters } from './ShadowCasterStage';
 import { useShadowCaster, type ShadowCaster } from './shadowCasterRegistry';
 
@@ -18,6 +18,11 @@ import { CanvasModulateContext, useCanvasModulate } from '../canvasModulate';
 import type { Rgba } from '../../godot/math/math';
 import { OccluderPolygon2DCullMode } from '../../godot/scene/lightOccluder2d';
 import { canvasColorSpaceOf } from '../canvasColorSpace';
+import {
+  CanvasFrameStepsProvider,
+  createCanvasFrameSteps,
+  useRecordWriter,
+} from '../world2D/canvasFrameSequence';
 
 const WHITE: Rgba = { r: 1, g: 1, b: 1, a: 1 };
 const NIGHT: Rgba = { r: 0.2, g: 0.3, b: 0.6, a: 1 };
@@ -36,20 +41,23 @@ interface Seen {
   casterCount?: number;
 }
 
+const ITEM_PLACEMENT = { lightMask: 1, z: 0, layer: 0, takenLights: null };
+
 /** An occluder of `light_mask` 1 under `object`. */
 function occluder(object: THREE.Object3D): ShadowCaster {
   return {
-    segments: new Float32Array([0, 0, 0, 10, 0, 0]),
+    edges: new Float32Array([0, 0, 10, 0]),
     cullMode: OccluderPolygon2DCullMode.DISABLED,
     occluderLightMask: 1,
     object,
+    sdf: null,
   };
 }
 
 /** Reads the outer canvas's light pass, beside an occluder and a lit item of the outer canvas. */
 function Outer({ seen }: { seen: Seen }) {
   const [object] = useState(() => new THREE.Group());
-  useRegisterLitItem({ lightMask: 1, z: 0, layer: 0, takenLights: null }, 'plain');
+  useRegisterLitItem(useItemListReads(ITEM_PLACEMENT), 'plain');
   const [caster] = useState(() => occluder(object));
   useShadowCaster(caster);
   seen.outerLighting = useCanvasLighting2D();
@@ -106,5 +114,22 @@ describe('World2DLightingBoundary', () => {
       </CanvasModulateContext.Provider>
     );
     expect(seen).toEqual(WHITE);
+  });
+
+  it('keeps the record writer of an item inside on the canvas that draws it', async () => {
+    const steps = createCanvasFrameSteps();
+    const write = () => {};
+    function Writer() {
+      useRecordWriter(write);
+      return null;
+    }
+    await ReactThreeTestRenderer.create(
+      <CanvasFrameStepsProvider steps={steps}>
+        <World2DLightingBoundary space={canvasColorSpaceOf(false)} canvasModulate={WHITE}>
+          <Writer />
+        </World2DLightingBoundary>
+      </CanvasFrameStepsProvider>
+    );
+    expect([...steps.recordWriters]).toEqual([write]);
   });
 });

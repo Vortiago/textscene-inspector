@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { texture } from 'three/tsl';
+import * as THREE from 'three';
+import type { Node, TextureNode } from 'three/webgpu';
+import { generatedFragmentShader, generatedMaterialProgram } from '../../generatedShader.testkit.js';
+import { computePasses } from './computePasses.js';
+import { ownTemplateStage } from '../link.js';
+import { emitComputePass } from './emitComputePass.js';
+
+/** The draw of the downsampler's one pass, with its fragment shader built. */
+function downsampler() {
+  const [pass] = computePasses(ownTemplateStage('effects/octmap_downsampler.glsl', 'compute', ''));
+  const draw = emitComputePass(pass!);
+  const shader = generatedFragmentShader(
+    (draw.mesh.material as unknown as { fragmentNode: Node }).fragmentNode
+  );
+  return { draw, shader };
+}
+
+describe('emitComputePass', () => {
+  it("binds the downsampler's combined sampler and push constants by their template names", () => {
+    const { draw } = downsampler();
+    expect([...draw.textures.keys()]).toEqual(['source_octmap']);
+    expect([...draw.uniforms.keys()]).toEqual(expect.arrayContaining(['params.border_size', 'params.size']));
+  });
+
+  it('reads a texture the caller gives in place of a node of its own, and leaves its rows as given', () => {
+    const [pass] = computePasses(ownTemplateStage('effects/octmap_downsampler.glsl', 'compute', ''));
+    const given = texture(new THREE.Texture()) as unknown as TextureNode;
+    const flip = (given as unknown as { _flipYUniform: unknown })._flipYUniform;
+    const draw = emitComputePass(pass!, undefined, {}, new Map([['source_octmap', given]]));
+    expect(draw.textures.get('source_octmap')).toBe(given);
+    expect((given as unknown as { _flipYUniform: unknown })._flipYUniform).toBe(flip);
+  });
+
+  it('discards a fragment whose invocation stores nothing', () => {
+    expect(downsampler().shader).toContain('discard');
+  });
+
+  it("reads a render target's rows in the order a pass stores them, without three's WebGL flip", () => {
+    const { draw } = downsampler();
+    const source = draw.textures.get('source_octmap') as unknown as {
+      _flipYUniform: { value: boolean; updateType: string };
+    };
+
+    expect([source._flipYUniform.value, source._flipYUniform.updateType]).toEqual([false, 'none']);
+  });
+
+  it("reads the fragment's row from gl_FragCoord, so the pass reads no renderer uniform group", () => {
+    const { shader } = downsampler();
+    expect(shader).not.toContain('uniform render {');
+  });
+
+  it('places its triangle from gl_VertexID, so its program reads no attribute', () => {
+    const { draw } = downsampler();
+    expect(generatedMaterialProgram(draw.mesh.material).vertex).not.toMatch(/\bin vec3 position;/);
+  });
+
+  it("takes the invocation's z from the layer an each-layer pass draws, as the fog's copy stores a volume", () => {
+    const [pass] = computePasses(
+      ownTemplateStage('environment/volumetric_fog_process.glsl', 'compute', '\n#define MODE_COPY\n')
+    );
+    const draw = emitComputePass(pass!);
+    const shader = generatedFragmentShader(
+      (draw.mesh.material as unknown as { fragmentNode: Node }).fragmentNode
+    );
+    expect(draw.uniforms.has('compute_layer')).toBe(true);
+    expect(shader).toMatch(/uvec3\( uint\( gl_FragCoord\.x \), uint\( gl_FragCoord\.y \), uint\( \w+ \) \)/);
+  });
+
+  it("reads an integer image through an isampler2D, as the canvas SDF's jump flood does", () => {
+    const [pass] = computePasses(ownTemplateStage('canvas_sdf.glsl', 'compute', '\n#define MODE_PROCESS\n'));
+    const draw = emitComputePass(pass!);
+    const shader = generatedFragmentShader(
+      (draw.mesh.material as unknown as { fragmentNode: Node }).fragmentNode
+    );
+    expect(shader).toContain('uniform isampler2D');
+  });
+});

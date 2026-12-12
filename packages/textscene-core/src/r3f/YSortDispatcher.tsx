@@ -371,10 +371,15 @@ function RootRows({ entry: { item, frame }, basePath }: { entry: FramedItem; bas
 function LayerRows({ entries, basePath }: { entries: readonly FramedItem[]; basePath: string }) {
   const { liftedPast, node } = entries[0]!.item;
   const path = liftedPath(basePath, liftedPast, node!.name);
-  const Renderer = nodeComponentRegistry.getYSortGroup(node!.type)!.Renderer;
+  const { Renderer, LayerParts } = nodeComponentRegistry.getYSortGroup(node!.type)!;
   return (
     <LiftedAncestors liftedPast={liftedPast} basePath={basePath}>
       <YSortLayerGroup node={node!} path={path}>
+        {LayerParts && (
+          <NodePathProvider path={path}>
+            <LayerParts node={node!} />
+          </NodePathProvider>
+        )}
         {entries.map(({ item, frame }) => (
           // The row's whole draw position rides its group as one paint sequence. Its meshes order
           // within it by their own `renderOrder`, a batching artifact, not a draw position.

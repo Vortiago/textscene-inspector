@@ -10,7 +10,7 @@ import { useLayoutEffect } from 'react';
 import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { isAmbientLight } from '../ambientLight.js';
-import { isLight } from '../isLight.js';
+import { isLight } from '../../shaders/shadows/isLight.js';
 import { observeSceneExposure, observeSceneRenderEnd } from '../sceneRenderCamera.js';
 import { TrackedObjects } from '../trackedObjects.js';
 import { EMISSION_EXPOSURE } from './emissionExposure.js';
@@ -75,7 +75,11 @@ function isExposedLight(object: THREE.Object3D): object is THREE.Light {
 /** The exposure of `scene`, made on the first ask. The caller settles it with `settleExposure`. */
 function exposureOf(scene: THREE.Scene): SceneExposure {
   const existing = exposures.get(scene);
-  if (existing) return existing;
+  return existing ?? createExposure(scene);
+}
+
+/** @notPerFrame it runs once for each scene */
+function createExposure(scene: THREE.Scene): SceneExposure {
   const exposure: SceneExposure = {
     held: [],
     followers: new Set(),
@@ -90,14 +94,17 @@ function exposureOf(scene: THREE.Scene): SceneExposure {
 
 /** Whether a render of `scene` draws at an exposure, or runs a follower. */
 function needsRenderHooks(scene: THREE.Scene, exposure: SceneExposure): boolean {
-  return (
-    exposure.followers.size > 0 ||
-    drawnExposures.has(scene) ||
-    exposure.held.some(({ view }) => view !== null)
-  );
+  if (exposure.followers.size > 0 || drawnExposures.has(scene)) return true;
+  for (let index = 0; index < exposure.held.length; index++) {
+    if (exposure.held[index]!.view !== null) return true;
+  }
+  return false;
 }
 
-/** Applies the exposure to each render of `scene`, until the returned function runs. */
+/**
+ * Applies the exposure to each render of `scene`, until the returned function runs.
+ * @notPerFrame it hooks once for each scene, when the first follower or draw exposure arrives
+ */
 function hookRenders(scene: THREE.Scene, exposure: SceneExposure): () => void {
   const stopApplying = observeSceneExposure(scene, (camera) => applyRenderExposure(scene, exposure, camera));
   const stopRestoring = observeSceneRenderEnd(scene, () => endRender(exposure));
@@ -134,12 +141,16 @@ function latestHeld(scene: THREE.Scene): HeldExposure | undefined {
  * the world may render it with others.
  *
  * @canonical The exposure of the attributes of a scene's own world
+ * @perFrame
  */
 export function worldExposureOfScene(scene: THREE.Scene): number | null {
   return latestHeld(scene)?.world ?? null;
 }
 
-/** The exposure a render of `scene` draws at: the one `drawAtExposure` draws at, else the held one. */
+/**
+ * The exposure a render of `scene` draws at: the one `drawAtExposure` draws at, else the held one.
+ * @perFrame
+ */
 function drawnExposureOf(scene: THREE.Scene): number | null {
   const drawn = drawnExposures.get(scene);
   return drawn ? drawn.exposure : (latestHeld(scene)?.view ?? null);
@@ -150,7 +161,10 @@ function exposedLightsOf(scene: THREE.Scene, exposure: SceneExposure): readonly 
   return exposure.lights.current();
 }
 
-/** Puts back what the render under way changed. The emission reads 1 again, as outside any render. */
+/**
+ * Puts back what the render under way changed. The emission reads 1 again, as outside any render.
+ * @perFrame
+ */
 function endRender(exposure: SceneExposure): void {
   if (!exposure.isRendering) return;
   exposure.isRendering = false;
@@ -162,6 +176,7 @@ function endRender(exposure: SceneExposure): void {
  * Scales each exposed light and the emission of a render of `scene` by the factor it draws at, 1
  * with no exposure, and runs each follower. A render that never ended is put back first, so a light's
  * energy is scaled once. The emission buffer reads 1 again after the render, as outside any.
+ * @perFrame
  */
 function applyRenderExposure(scene: THREE.Scene, exposure: SceneExposure, camera: THREE.Camera): void {
   endRender(exposure);
@@ -171,7 +186,28 @@ function applyRenderExposure(scene: THREE.Scene, exposure: SceneExposure, camera
   EMISSION_EXPOSURE[0] = factor;
   // A factor of 1 leaves every light as it holds, so most renders scale none.
   if (factor !== 1) exposure.scaled.scale(exposedLightsOf(scene, exposure), factor);
-  for (const follower of exposure.followers) follower(drawn, camera);
+  // Kept and put back: a follower may render a scene whose exposure is hooked.
+  const outerExposure = followedRender.exposure;
+  const outerCamera = followedRender.camera;
+  followedRender.exposure = drawn;
+  followedRender.camera = camera;
+  try {
+    exposure.followers.forEach(runFollower);
+  } finally {
+    followedRender.exposure = outerExposure;
+    followedRender.camera = outerCamera;
+  }
+}
+
+/** The render the followers run for, written only by `applyRenderExposure`. */
+const followedRender: { exposure: number | null; camera: THREE.Camera | null } = {
+  exposure: null,
+  camera: null,
+};
+
+/** @perFrame */
+function runFollower(follower: ExposureFollower): void {
+  follower(followedRender.exposure, followedRender.camera!);
 }
 
 /**
@@ -180,6 +216,7 @@ function applyRenderExposure(scene: THREE.Scene, exposure: SceneExposure, camera
  * at another exposure shows it too.
  *
  * @canonical The state a scene draws for the exposure of a render
+ * @notPerFrame a consumer follows once each time its Environment goes on a scene
  */
 export function followSceneExposure(scene: THREE.Scene, follower: ExposureFollower): () => void {
   const exposure = exposureOf(scene);
@@ -196,13 +233,19 @@ export function followSceneExposure(scene: THREE.Scene, follower: ExposureFollow
  * exposure of its own camera attributes, so a held exposure of 0 leaves a draw at another lit.
  *
  * @canonical The state a scene draws for the exposure of a render
+ * @perFrame
  */
-export function drawAtExposure<T>(scene: THREE.Scene, exposure: number | null, draw: () => T): T {
+export function drawAtExposure<T, A>(
+  scene: THREE.Scene,
+  exposure: number | null,
+  draw: (arg: A) => T,
+  arg?: A
+): T {
   const outer = drawnExposures.get(scene);
   drawnExposures.set(scene, { exposure });
   settleExposure(scene, exposureOf(scene));
   try {
-    return draw();
+    return draw(arg as A);
   } finally {
     if (outer) drawnExposures.set(scene, outer);
     else drawnExposures.delete(scene);

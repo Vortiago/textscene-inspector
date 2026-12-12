@@ -28,14 +28,12 @@ import { AlphaCheckerboardQuad } from '../../shared/AlphaCheckerboardQuad';
 import { TintedGradient } from '../GradientMesh';
 import { horizontalStripGeometry } from '../svGradient';
 import type { ChannelGradient } from '../colorModes';
+import { COLOR_PICKER_CHANNEL_BAND_HEIGHT } from '../../../../../godot/scene/colorPicker';
 
 /** A channel HSlider's properties: what its `draw` callback reads of the picker. */
 export interface ChannelGradientProperties {
   channelGradient: ChannelGradient;
 }
-
-/** `margin = 16 * base_scale` (`color_mode.cpp:187`, `color_picker.cpp:1433`): the band's height. */
-const BAND_HEIGHT = 16;
 
 interface BandProps {
   width: number;
@@ -52,7 +50,7 @@ export function ChannelGradientDraw({
   renderOrder,
 }: NativeControlComponentProps) {
   const { channelGradient: band } = painterView<ControlProperties & ChannelGradientProperties>(solveNode);
-  const size = { width: rect.w, height: BAND_HEIGHT * theme.scale, tint, renderOrder };
+  const size = { width: rect.w, height: COLOR_PICKER_CHANNEL_BAND_HEIGHT * theme.scale, tint, renderOrder };
   if ('texture' in band) return <TextureBand texture={band.texture} gradient={band.gradient} {...size} />;
   return (
     <>

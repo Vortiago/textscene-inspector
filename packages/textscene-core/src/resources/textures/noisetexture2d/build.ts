@@ -31,15 +31,13 @@ export function noiseTextureFits({
   );
 }
 
-/**
- * Bottom-up `levels`, computed from `input`, as the texture Godot builds from it. Several levels
- * are its mip chain, which the default sampler (`LINEAR_WITH_MIPMAPS`, `material.h:573`)
- * minifies between.
- */
+/** Top-down `levels` as Godot's texture: several are its chain, which `material.h:573` minifies between. */
 export function noiseDataTexture(levels: MipLevel[], input: NoiseTexture2DInput): THREE.DataTexture {
   const { tex } = input;
   const texture = colourDataTexture(levels[0]!.data, tex.width, tex.height, imageFormat(input));
   carryMipChain(texture, levels, GODOT_DEFAULT_MIN_FILTER);
+  // Top row first, as Godot's image: `flipY` marks it so, and a shader samples it with no copy.
+  texture.flipY = true;
   // A normal map carries directions, not colour, so it starts raw, as its normal slot reads it.
   if (tex.asNormalMap) texture.colorSpace = THREE.NoColorSpace;
   // A seamless image tiles. A non-seamless one clamps like every other procedural texture.

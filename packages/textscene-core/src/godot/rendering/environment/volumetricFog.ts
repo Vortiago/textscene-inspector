@@ -45,6 +45,7 @@ export interface VolumetricFogGrid {
 /**
  * The froxel grid for a frame: the side stretched by the frame's aspect against the integer mean of
  * its sides, then truncated (`forward_clustered/render_forward_clustered.cpp:1316-1319`).
+ * @perFrame
  */
 export function volumetricFogGrid(
   frame: { width: number; height: number },
@@ -84,6 +85,7 @@ interface VolumetricFogLookup {
  * The scene's lookup terms (`forward_clustered/render_forward_clustered.cpp:731-743`). A surface at
  * view depth `z` samples the slice coordinate `(z * inverseLength) ^ inverseSpread`. A fog length of
  * 0 takes an inverse of 1, not a division by zero.
+ * @perFrame
  */
 export function volumetricFogLookup({
   length,
@@ -94,6 +96,9 @@ export function volumetricFogLookup({
 }): VolumetricFogLookup {
   return { inverseLength: length > 0 ? 1 / length : 1, inverseSpread: 1 / detailSpread };
 }
+
+/** Godot's `VolumetricFog::MAX_TEMPORAL_FRAMES` (`fog.h:204`). */
+export const VOLUMETRIC_FOG_MAX_TEMPORAL_FRAMES = 16;
 
 export interface HalfExtents {
   x: number;
@@ -113,6 +118,7 @@ export interface FogProjection {
  * The view-space half extents of the volume's first and last slices. The volume ends at the
  * frustum's section at the fog length and opens at its near plane, or keeps the end's section
  * under an orthographic projection (`environment/fog.cpp:1047-1059`).
+ * @perFrame
  */
 export function volumetricFogFrustum(
   projection: FogProjection,
@@ -128,11 +134,7 @@ export function volumetricFogFrustum(
   return { begin: { x: Math.max(nearHalfExtents.x, 0.001), y: Math.max(nearHalfExtents.y, 0.001) }, end };
 }
 
-/**
- * The 16 jitters a cell takes in turn while the camera holds still, as fractions of the cell
- * (`.glsl:257-275`). Temporal reprojection blends each frame into the last, so a still frame
- * converges to their mean.
- */
+/** The 16 jitters a still cell takes in turn, as fractions of the cell (`.glsl:257-275`). */
 export const VOLUMETRIC_FOG_TEMPORAL_JITTERS: readonly (readonly [number, number, number])[] = [
   [0.5, 0.33333333, 0.2],
   [0.25, 0.66666667, 0.4],

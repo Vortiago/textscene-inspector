@@ -3,14 +3,17 @@
  * the item's `texture_repeat` decides the wrap. The texture is 64 by 32, so `tile_aspect` is 2.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import './index';
 import { parsedNode } from '../../../parser/testing/parserKit';
 import {
+  canvasTexture,
   CANVAS_TEXTURE_REF,
-  itHandsTheBodyItsCanvasTexture,
-  renderLitItem,
+  FLAT_GREY_REF,
+  renderOnLitCanvas,
 } from '../../../r3f/testing/canvasTextureLighting';
+import { mountedSlots, onlySlot, settleSlots } from '../../../r3f/canvasShader/slotProps.testkit';
+import { CanvasItemTextureRepeat } from '../../../godot/scene/canvasItem';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { Line2D } from './Component';
@@ -20,11 +23,15 @@ import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
 import type { ParsedHeading } from '../../../parser/utils';
-import type { TscnInternalResource, TscnNode } from '../../../parser/types';
+import type { TscnNode } from '../../../parser/types';
 import {
   UNSET_VIEWPORT_TEXTURE,
   UNSET_VIEWPORT_TEXTURE_REF,
 } from '../../../resources/textures/viewporttexture/unsetViewportTexture.testkit';
+
+vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
+  (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+);
 
 const TEXTURE_PATH = 'res://stripes.png';
 const TEXTURE_WIDTH = 64;
@@ -67,77 +74,76 @@ async function render(rawProps: Record<string, string>, { loaded = true } = {}) 
   return { renderer, fake, texture };
 }
 
-const strokeMesh = ({ renderer }: Awaited<ReturnType<typeof render>>) =>
-  renderer.scene.findByType('Mesh').instance as THREE.Mesh;
-
-/** The `u` of the last vertex, which sits at the end of the line. */
-function endU(mesh: THREE.Mesh): number {
-  const uv = mesh.geometry.getAttribute('uv');
-  return uv.getX(uv.count - 1);
+/** The vertex arrays of the stroke the line asks its canvas shader slot to draw. */
+function strokeArrays() {
+  const [command] = onlySlot().commands;
+  if (command?.kind !== 'mesh') throw new Error(`expected a mesh command, got ${command?.kind}`);
+  return command.arrays;
 }
 
+/** The `u` of the last vertex, which sits at the end of the line. */
+const endU = () => strokeArrays().uvs.at(-1)!.x;
+
 describe('<Line2D> texture', () => {
-  it('binds the texture as the material map', async () => {
-    const material = strokeMesh(await render({})).material as THREE.MeshBasicMaterial;
-    expect(material.map).not.toBeNull();
+  it('hands the texture to the slot', async () => {
+    const { texture } = await render({});
+    expect(onlySlot().texture?.source).toBe(texture.source);
   });
 
-  it('draws without a map for a line with no texture', async () => {
-    const rendered = await render({ texture: 'null' });
-    expect((strokeMesh(rendered).material as THREE.MeshBasicMaterial).map).toBeNull();
+  it('draws without a texture for a line with no texture', async () => {
+    await render({ texture: 'null' });
+    expect(onlySlot().texture).toBeNull();
   });
 
   it('puts every vertex on the top-left texel for texture_mode NONE', async () => {
-    const uv = strokeMesh(await render({})).geometry.getAttribute('uv');
-    // Godot's v 0 is the top row, and a three texture reads v 1 there.
-    for (let i = 0; i < uv.count; i++) expect([uv.getX(i), uv.getY(i)]).toEqual([0, 1]);
+    await render({});
+    for (const uv of strokeArrays().uvs) expect([uv.x, uv.y]).toEqual([0, 0]);
   });
 
-  it('runs u over width times the texture’s aspect for TILE, flipped to three’s v', async () => {
-    const mesh = strokeMesh(await render({ texture_mode: TILE }));
+  it('runs u over width times the texture’s aspect for TILE', async () => {
+    await render({ texture_mode: TILE });
     // 128 / (16 * 2) = 4 tiles.
-    expect(endU(mesh)).toBe(4);
-    const uv = mesh.geometry.getAttribute('uv');
-    expect([uv.getY(0), uv.getY(1)]).toEqual([1, 0]);
+    expect(endU()).toBe(4);
+    const { uvs } = strokeArrays();
+    expect([uvs[0]!.y, uvs[1]!.y]).toEqual([0, 1]);
   });
 
   it('runs u from 0 to 1 for STRETCH', async () => {
-    expect(endU(strokeMesh(await render({ texture_mode: STRETCH })))).toBe(1);
+    await render({ texture_mode: STRETCH });
+    expect(endU()).toBe(1);
   });
 
   it('draws the strip once the texture arrives, with its aspect', async () => {
     const rendered = await render({ texture_mode: TILE }, { loaded: false });
-    expect(rendered.renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+    expect(mountedSlots()).toHaveLength(0);
 
     await ReactThreeTestRenderer.act(async () => {
       rendered.fake.textures._resolve(TEXTURE_PATH, rendered.texture);
     });
     await settleLoads();
-    expect(endU(strokeMesh(rendered))).toBe(4);
+    expect(endU()).toBe(4);
   });
 
-  it('clamps the map past the first tile at the default texture_repeat', async () => {
-    const map = (strokeMesh(await render({ texture_mode: TILE })).material as THREE.MeshBasicMaterial).map!;
-    expect([map.wrapS, map.wrapT]).toEqual([THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping]);
+  it('clamps past the first tile at the default texture_repeat', async () => {
+    await render({ texture_mode: TILE });
+    expect(onlySlot().sampler.repeat).toBe(CanvasItemTextureRepeat.DISABLED);
   });
 
-  it('repeats the map where texture_repeat is Enabled', async () => {
-    const rendered = await render({ texture_mode: TILE, texture_repeat: '2' });
-    const map = (strokeMesh(rendered).material as THREE.MeshBasicMaterial).map!;
-    expect([map.wrapS, map.wrapT]).toEqual([THREE.RepeatWrapping, THREE.RepeatWrapping]);
+  it('repeats where texture_repeat is Enabled', async () => {
+    await render({ texture_mode: TILE, texture_repeat: '2' });
+    expect(onlySlot().sampler.repeat).toBe(CanvasItemTextureRepeat.ENABLED);
   });
 
   it('multiplies the texture by default_color', async () => {
-    const rendered = await render({ default_color: 'Color(1, 0, 0, 1)' });
-    const { color, map } = strokeMesh(rendered).material as THREE.MeshBasicMaterial;
-    expect(map).not.toBeNull();
-    expect([color.r, color.g, color.b]).toEqual([1, 0, 0]);
+    await render({ default_color: 'Color(1, 0, 0, 1)' });
+    expect(onlySlot().texture).not.toBeNull();
+    expect(strokeArrays().colors).toEqual([{ r: 1, g: 0, b: 0, a: 1 }]);
   });
 
   it('takes Godot’s NaN aspect from a texture that reports size 0, so TILE reads u as NaN', async () => {
     // 0 / 0 is NaN, which `tile_aspect <= 0` lets through (`line_builder.cpp:55`) and which
     // Godot's `Size2::aspect` gives for a ViewportTexture that was never set up.
-    const renderer = await ReactThreeTestRenderer.create(
+    await ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={createFakeResourceLoader().loader}>
         <SceneResourcesProvider internalResources={[UNSET_VIEWPORT_TEXTURE]} externalResources={[]}>
           <Line2D node={lineNode({ texture: UNSET_VIEWPORT_TEXTURE_REF, texture_mode: TILE })} />
@@ -145,16 +151,18 @@ describe('<Line2D> texture', () => {
       </ResourceLoaderProvider>
     );
     await settleLoads();
-    expect(endU(renderer.scene.findByType('Mesh').instance as THREE.Mesh)).toBeNaN();
+    expect(endU()).toBeNaN();
   });
 });
 
 describe('Line2D with a CanvasTexture', () => {
-  itHandsTheBodyItsCanvasTexture((wrapper: TscnInternalResource) => {
+  it('hands the slot the CanvasTexture its texture names', async () => {
     const line = parsedNode(
       { type: 'Line2D', name: 'L' },
       { texture: CANVAS_TEXTURE_REF, points: 'PackedVector2Array(0, 0, 0, 32)', width: '8.0' }
     );
-    return renderLitItem(<Line2D node={line} />, [wrapper]);
+    await renderOnLitCanvas(<Line2D node={line} />, [canvasTexture({ normal_texture: FLAT_GREY_REF })]);
+    await settleSlots();
+    expect(onlySlot().canvasTexture?.slot.normalTexture).toBeDefined();
   });
 });

@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useFrame, type RootState } from '@react-three/fiber';
-import { act, useState, type ReactNode } from 'react';
-import type * as THREE from 'three';
+import { act, useEffect, useState, type ReactNode } from 'react';
+import * as THREE from 'three';
 import { TscnSceneContents } from '../SceneContents';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene } from '../../scene/openScene';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
 import { settleLoads } from '../testing/settleLoads';
+import { settleLazyImports } from '../../testing/lazyImports';
 import { CaptureRenderer } from '../testing/CaptureRenderer';
 import { r3fStateProbe } from '../testing/R3FStateProbe';
 import { CanvasViewReport } from './CanvasViewReport';
@@ -45,8 +46,12 @@ const NO_CAMERA = `[gd_scene format=3]
 [node name="Box" type="CSGBox3D" parent="."]
 `;
 
+const PROJECT = 'config_version=5\n\n[application]\n\nboot_splash/bg_color=Color(0, 0.5, 1, 1)\n';
+
+const FILES: Record<string, string> = { 'res://mover.gd': SCRIPT, 'res://project.godot': PROJECT };
+
 const files: ResourceProvider = {
-  loadResource: async (path) => (path === 'res://mover.gd' ? SCRIPT : null),
+  loadResource: async (path) => FILES[path] ?? null,
 };
 
 /** Counts the frames the canvas runs. */
@@ -69,15 +74,23 @@ function PendingLoad(): null {
 
 const NEVER = new Promise<never>(() => {});
 
-/** A procedural texture whose build never lands. */
+/** A procedural texture whose rebuild never lands. */
 const UNBUILT_TEXTURE: ProceduralTextureLookup = {
   status: 'pending',
   key: 'unbuilt',
   start: () => ({ settled: NEVER, release: () => {} }),
+  buildNow: () => null,
 };
 
+/** A slot that shows a texture, then an edit whose rebuild runs in the worker. */
 function PendingTextureBuild(): null {
-  useProceduralTexture(UNBUILT_TEXTURE);
+  const [lookup, setLookup] = useState<ProceduralTextureLookup>(() => ({
+    status: 'ready',
+    texture: new THREE.Texture(),
+    key: 'built',
+  }));
+  useEffect(() => setLookup(UNBUILT_TEXTURE), []);
+  useProceduralTexture(lookup);
   return null;
 }
 
@@ -112,6 +125,8 @@ async function mountEditor(source: string, extra?: ReactNode) {
     </TscnSceneProvider>
   );
   await settleLoads();
+  // A view settles only once the code a scene draws with has landed, and a cold import outlasts a tick.
+  await act(settleLazyImports);
   const settle = () => drawFrames(state, FRAMES_TO_SETTLE);
   const drawFrame = () => drawFrames(state, 1);
   return { renderer, scene, status, gl: gl.current!, frames, settle, drawFrame, work: view.work };
@@ -129,6 +144,15 @@ async function settledStatus(source: string): Promise<ViewStatusStore> {
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('the loading state of an editor view', () => {
+  it("carries the project's boot splash until the view settles", async () => {
+    const mounted = await mountEditor(NO_CAMERA);
+    expect(mounted.status.status().loading?.splash?.color).toEqual({ r: 0, g: 0.5, b: 1, a: 1 });
+    await mounted.settle();
+    expect(mounted.status.status().loading).toBeNull();
+  });
+});
 
 describe('the settled signal of an editor view', () => {
   it('settles once a frame draws the scene, with the facts of the In-game view', async () => {

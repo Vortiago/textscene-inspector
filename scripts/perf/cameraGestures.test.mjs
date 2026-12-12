@@ -17,7 +17,7 @@ describe('startCameraGesture', () => {
 
   it('throws on a gesture it does not know (edge case)', async () => {
     await expect(startCameraGesture(pageAnswering(true), 'spin-2d')).rejects.toThrow(
-      'expected one of pan-2d, zoom-2d, orbit-3d, pan-3d, zoom-3d, freelook-3d, got "spin-2d"'
+      'expected one of pan-2d, pan-2d-cross, zoom-2d, orbit-3d, pan-3d, zoom-3d, freelook-3d, got "spin-2d"'
     );
   });
 });

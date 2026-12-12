@@ -1,0 +1,126 @@
+; The variables are the trails of a GPUParticles2D, one emitter a column. Default: 8 sections of 4
+; rows. Coarse: 3 sections of 1 row with no fixed_fps. Flipbook: 12 sections of 6 rows on a rotated
+; emitter, each ribbon in the flipbook cell of its head. Shaded: a canvas_item shader that tints the
+; fragment. trailRibbon.test.ts checks the ribbon, its bones and its flipbook cell, and
+; canvasCommands.test.ts the trail instancing. No other golden draws a 2D trail.
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Texture2D" path="res://textures/pong-ball.png" id="1_ball"]
+[ext_resource type="Texture2D" path="res://textures/atlas-quadrants.png" id="2_sheet"]
+
+[sub_resource type="Gradient" id="Gradient_flame"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1, 0.9, 0.4, 1, 1, 0.45, 0.05, 1, 0.6, 0.1, 0, 0)
+
+[sub_resource type="GradientTexture1D" id="Ramp"]
+gradient = SubResource("Gradient_flame")
+
+[sub_resource type="CanvasItemMaterial" id="Flip"]
+particles_animation = true
+particles_anim_h_frames = 2
+particles_anim_v_frames = 2
+particles_anim_loop = true
+
+[sub_resource type="ParticleProcessMaterial" id="Process"]
+particle_flag_disable_z = true
+emission_shape = 1
+emission_sphere_radius = 12.0
+direction = Vector3(0, -1, 0)
+spread = 20.0
+gravity = Vector3(0, -40, 0)
+initial_velocity_min = 60.0
+initial_velocity_max = 100.0
+scale_min = 0.5
+scale_max = 1.0
+angle_min = 0.0
+angle_max = 0.0
+anim_speed_min = 1.0
+anim_speed_max = 1.0
+color_ramp = SubResource("Ramp")
+
+[sub_resource type="ParticleProcessMaterial" id="Sheet"]
+particle_flag_disable_z = true
+emission_shape = 1
+emission_sphere_radius = 12.0
+direction = Vector3(0, -1, 0)
+spread = 20.0
+gravity = Vector3(0, -40, 0)
+initial_velocity_min = 60.0
+initial_velocity_max = 100.0
+scale_min = 0.2
+scale_max = 0.3
+angle_min = 0.0
+angle_max = 0.0
+anim_speed_min = 1.0
+anim_speed_max = 1.0
+color_ramp = SubResource("Ramp")
+
+[sub_resource type="Shader" id="Tint"]
+code = "shader_type canvas_item;
+void fragment() { COLOR = texture(TEXTURE, UV) * COLOR * vec4(1.0, 0.5, 1.0, 1.0); }
+"
+
+[sub_resource type="ShaderMaterial" id="TintMat"]
+shader = SubResource("Tint")
+
+[node name="Root" type="Node2D"]
+
+[node name="Backdrop" type="Polygon2D" parent="."]
+color = Color(0.08, 0.08, 0.1, 1)
+polygon = PackedVector2Array(0, 0, 1152, 0, 1152, 648, 0, 648)
+
+[node name="Default" type="GPUParticles2D" parent="."]
+position = Vector2(144, 600)
+amount = 24
+texture = ExtResource("1_ball")
+lifetime = 1.5
+preprocess = 1.5
+use_fixed_seed = true
+seed = 4242
+process_material = SubResource("Process")
+fixed_fps = 30
+trail_enabled = true
+trail_lifetime = 0.4
+
+[node name="Coarse" type="GPUParticles2D" parent="."]
+position = Vector2(432, 600)
+amount = 24
+texture = ExtResource("1_ball")
+lifetime = 1.5
+preprocess = 1.5
+use_fixed_seed = true
+seed = 4242
+process_material = SubResource("Process")
+fixed_fps = 0
+trail_enabled = true
+trail_lifetime = 0.8
+trail_sections = 3
+trail_section_subdivisions = 1
+
+[node name="Flipbook" type="GPUParticles2D" parent="."]
+position = Vector2(720, 600)
+amount = 24
+texture = ExtResource("2_sheet")
+lifetime = 1.5
+preprocess = 1.5
+use_fixed_seed = true
+seed = 4242
+process_material = SubResource("Sheet")
+rotation = 0.5
+material = SubResource("Flip")
+trail_enabled = true
+trail_sections = 12
+trail_section_subdivisions = 6
+
+[node name="Shaded" type="GPUParticles2D" parent="."]
+position = Vector2(1008, 600)
+amount = 24
+texture = ExtResource("1_ball")
+lifetime = 1.5
+preprocess = 1.5
+use_fixed_seed = true
+seed = 4242
+process_material = SubResource("Process")
+material = SubResource("TintMat")
+trail_enabled = true
+trail_lifetime = 0.4

@@ -11,7 +11,10 @@ export interface Aabb {
   size: AabbCorner;
 }
 
-/** `AABB::has_surface` (`core/math/aabb.h:53-55`): whether any side of a box of this size is positive. */
+/**
+ * `AABB::has_surface` (`core/math/aabb.h:53-55`): whether any side of a box of this size is positive.
+ * @perFrame
+ */
 export function hasSurface(size: AabbCorner): boolean {
   return size.x > 0 || size.y > 0 || size.z > 0;
 }
@@ -138,4 +141,11 @@ export function aabbOfPoints(points: ArrayLike<number>): Aabb {
     position: { x: min[0]!, y: min[1]!, z: min[2]! },
     size: { x: max[0]! - min[0]!, y: max[1]! - min[1]!, z: max[2]! - min[2]! },
   };
+}
+
+/** `AABB::has_point` (`aabb.h:328-354`): each test is negated, so a NaN coordinate is inside. */
+export function aabbHasPoint({ position, size }: Aabb, point: AabbCorner): boolean {
+  return (['x', 'y', 'z'] as const).every(
+    (axis) => !(point[axis] < position[axis]) && !(point[axis] > Math.fround(position[axis] + size[axis]))
+  );
 }

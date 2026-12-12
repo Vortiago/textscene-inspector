@@ -1,39 +1,40 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { textureView } from '../../resources/textures/textureView';
-import { GLOW_MAP_SAMPLER, GodotToneMapper } from './GodotToneMapper';
 import {
-  FRAME_UNIFORM,
-  GLOW_MAP_UNIFORM,
-  RESOLUTION_UNIFORM,
-} from '../../resources/environment/godotCompositor';
-import { GLOW_TEXTURE_SIZE_UNIFORM, glowLevelUniform } from '../../resources/environment/godotGlowPyramid';
+  COLOR_CORRECTION_SAMPLERS,
+  GLOW_MAP_SAMPLER,
+  GodotToneMapper,
+  type ToneMapperOptions,
+} from './GodotToneMapper';
 import { glowParamsFor } from '../../resources/environment/godotGlow';
 import { decodeEnvironment } from '../../resources/environment/decode';
 import { createEnvironmentSettings } from '../../resources/environment/build';
 import { ToneMapper } from '../../godot/rendering/environment/toneMapping.js';
 import { DEFAULT_CLEAR_COLOR } from '../../godot/rendering/rendering';
-import { LUMINANCE_UNIFORM } from '../../resources/environment/godotLuminance';
-import type { AutoExposure } from '../../resources/cameraattributes/types';
-import { testRenderer } from '../../testing/recordingWebGL';
+import { DOF_PROJECT_DEFAULTS, PRACTICAL_DOF_DEFAULTS } from '../../godot/rendering/environment/depthOfField';
+import type { PostProcess, PostProcessSettings } from '../../shaders/effects/postProcess.js';
+import { createViewWork, type ViewWork } from '../../resources/viewWork';
 
-const AUTO_EXPOSURE: AutoExposure = { scale: 0.4, minLuminance: 0, maxLuminance: 1 };
-
-function toneMapperWith(properties: Record<string, string>, autoExposure: AutoExposure | null = null) {
+function optionsWith(properties: Record<string, string>, overrides: Partial<ToneMapperOptions> = {}) {
   const settings = createEnvironmentSettings(
     decodeEnvironment({ glow_enabled: 'true', ...properties }),
     DEFAULT_CLEAR_COLOR
   );
-  return new GodotToneMapper({
+  return {
     glow: glowParamsFor(settings),
     adjustments: null,
-    autoExposure,
+    colorCorrection: null,
+    autoExposure: null,
     toneMapping: { mode: ToneMapper.FILMIC, white: 1 },
     exposure: 1,
+    dof: null,
     transparentBackground: false,
     usesBicubicGlowUpscale: true,
     usesDebanding: false,
-  });
+    usesFxaa: false,
+    ...overrides,
+  } satisfies ToneMapperOptions;
 }
 
 function srgbTexture(): THREE.Texture {
@@ -42,11 +43,21 @@ function srgbTexture(): THREE.Texture {
   return texture;
 }
 
-function sampledMap(toneMapper: GodotToneMapper): THREE.Texture {
-  return toneMapper.uniforms[GLOW_MAP_UNIFORM]!.value as THREE.Texture;
+/** A chain that records the settings of each frame it draws. */
+function recordingChain() {
+  const frames: { settings: PostProcessSettings; timeStep: number }[] = [];
+  const chain = {
+    render: vi.fn((_gl, _frame, _target, settings: PostProcessSettings, timeStep: number) => {
+      frames.push({ settings, timeStep });
+    }),
+    restartAdaptation: vi.fn(),
+    dispose: vi.fn(),
+  } as unknown as PostProcess;
+  return { chain, frames };
 }
 
 const MAP = { glow_map: 'SubResource("Gradient_1")' };
+const RENDERER = {} as THREE.WebGLRenderer;
 
 describe('GLOW_MAP_SAMPLER', () => {
   it('samples the raw texels, clamped, without touching the shared texture', () => {
@@ -58,171 +69,142 @@ describe('GLOW_MAP_SAMPLER', () => {
   });
 });
 
-describe('GodotToneMapper.setGlowMap', () => {
-  it('samples the map it is given', () => {
-    const toneMapper = toneMapperWith(MAP);
+describe('COLOR_CORRECTION_SAMPLERS', () => {
+  it('reads the raw texels and the decoded ones through linear, clamped views', () => {
+    const shared = srgbTexture();
+    const raw = textureView(shared, COLOR_CORRECTION_SAMPLERS.raw);
+    const decoding = textureView(shared, COLOR_CORRECTION_SAMPLERS.decoding);
+    expect([raw.colorSpace, decoding.colorSpace]).toEqual([THREE.NoColorSpace, THREE.SRGBColorSpace]);
+    expect([raw.minFilter, raw.wrapS]).toEqual([THREE.LinearFilter, THREE.ClampToEdgeWrapping]);
+  });
+});
+
+/** A tone mapper of `chain` drawing with `options`. */
+function toneMapperOf(
+  chain: PostProcess,
+  options: ToneMapperOptions,
+  work: ViewWork | null
+): GodotToneMapper {
+  const toneMapper = new GodotToneMapper(chain, work);
+  toneMapper.setOptions(options);
+  return toneMapper;
+}
+
+/** The settings the chain draws one frame with, under `options` and the glow map `map`. */
+function settingsOf(options: ToneMapperOptions, map: THREE.Texture | null = null): PostProcessSettings {
+  const { chain, frames } = recordingChain();
+  const toneMapper = toneMapperOf(chain, options, null);
+  if (map) toneMapper.setGlowMap(map);
+  toneMapper.render(RENDERER, new THREE.WebGLRenderTarget(4, 4), null, null);
+  return frames[0]!.settings;
+}
+
+describe('GodotToneMapper settings', () => {
+  it('scales the glow by the map only once the map arrives', () => {
+    const options = optionsWith(MAP);
+    expect(settingsOf(options).glow?.mapStrength).toBe(0);
+    const map = srgbTexture();
+    const glow = settingsOf(options, map).glow;
+    expect([glow?.map, glow?.mapStrength]).toEqual([map, 0.8]);
+  });
+
+  it('keeps the glow map across an options change', () => {
+    const { chain, frames } = recordingChain();
+    const toneMapper = toneMapperOf(chain, optionsWith(MAP), null);
     const map = srgbTexture();
     toneMapper.setGlowMap(map);
-    expect(sampledMap(toneMapper)).toBe(map);
+    toneMapper.setOptions(optionsWith(MAP, { exposure: 2 }));
+    toneMapper.render(RENDERER, new THREE.WebGLRenderTarget(4, 4), null, null);
+    expect([frames[0]!.settings.glow?.map, frames[0]!.settings.exposure]).toEqual([map, 2]);
   });
 
-  it('samples white after clearGlowMap, which leaves the glow unscaled', () => {
-    const toneMapper = toneMapperWith(MAP);
-    toneMapper.setGlowMap(srgbTexture());
-    toneMapper.clearGlowMap();
-    expect(Array.from((sampledMap(toneMapper) as THREE.DataTexture).image.data as Uint8Array)).toEqual([
-      255, 255, 255, 255,
-    ]);
+  it('draws nothing before its first options (edge case)', () => {
+    const { chain, frames } = recordingChain();
+    new GodotToneMapper(chain, null).render(RENDERER, new THREE.WebGLRenderTarget(4, 4), null, null);
+    expect(frames).toHaveLength(0);
   });
 
-  it('samples white from construction, before any map arrives', () => {
-    expect(
-      Array.from((sampledMap(toneMapperWith(MAP)) as THREE.DataTexture).image.data as Uint8Array)
-    ).toEqual([255, 255, 255, 255]);
+  it('runs no glow when the environment has none (edge case)', () => {
+    expect(settingsOf(optionsWith({}, { glow: null })).glow).toBeUndefined();
   });
 
-  it('binds no map when the environment names none (edge case)', () => {
-    const toneMapper = toneMapperWith({});
-    toneMapper.setGlowMap(srgbTexture());
-    expect(GLOW_MAP_UNIFORM in toneMapper.uniforms).toBe(false);
-  });
-});
-
-describe('GodotToneMapper glow levels', () => {
-  const sizeOfLevel = (toneMapper: GodotToneMapper, level: number) => {
-    const { image } = toneMapper.uniforms[glowLevelUniform(level)]!.value as THREE.Texture<{
-      width: number;
-      height: number;
-    }>;
-    return [image.width, image.height];
-  };
-
-  it('binds each gathered level to its own texture, one mip below the one before', () => {
-    const toneMapper = toneMapperWith({});
-    toneMapper.setSize(800, 600);
-    expect(sizeOfLevel(toneMapper, 1)).toEqual([200, 150]);
-    expect(sizeOfLevel(toneMapper, 2)).toEqual([100, 75]);
-    expect(sizeOfLevel(toneMapper, 3)).toEqual([50, 37]);
+  it("carries the viewport's FXAA, debanding and transparent background", () => {
+    const options = optionsWith({}, { usesFxaa: true, usesDebanding: true, transparentBackground: true });
+    expect(settingsOf(options)).toMatchObject({ usesFxaa: true, usesDebanding: true, keepsAlpha: true });
   });
 
-  it('binds no level the weights leave out', () => {
-    const toneMapper = toneMapperWith({});
-    expect(glowLevelUniform(0) in toneMapper.uniforms).toBe(false);
-    expect(glowLevelUniform(4) in toneMapper.uniforms).toBe(false);
-  });
-
-  const DEEPEST = { 'glow_levels/7': '0.5' };
-
-  it('reads the deepest level of a full-size frame from its own texture', () => {
-    const toneMapper = toneMapperWith(DEEPEST);
-    toneMapper.setSize(800, 600);
-    expect(sizeOfLevel(toneMapper, 6)).toEqual([6, 4]);
-  });
-
-  it('reads a level the small frame has no mip for from the last level it has, as textureLod clamps', () => {
-    // 200x100 has levels 0 to 5 (`glowLevelCap`), so level 6 reads level 5: 100x50 >> 5.
-    const toneMapper = toneMapperWith(DEEPEST);
-    toneMapper.setSize(200, 100);
-    expect(sizeOfLevel(toneMapper, 6)).toEqual([3, 1]);
-  });
-
-  it('reads a level from its own texture again once the frame grows back', () => {
-    const toneMapper = toneMapperWith(DEEPEST);
-    toneMapper.setSize(200, 100);
-    toneMapper.setSize(800, 600);
-    expect(sizeOfLevel(toneMapper, 6)).toEqual([6, 4]);
-  });
-});
-
-describe('GodotToneMapper glow texture size', () => {
-  const textureSize = (toneMapper: GodotToneMapper) =>
-    (toneMapper.uniforms[GLOW_TEXTURE_SIZE_UNIFORM]!.value as THREE.Vector2).toArray();
-
-  it('is the half-size glow texture, which the bicubic read halves again for each level', () => {
-    const toneMapper = toneMapperWith({});
-    toneMapper.setSize(800, 600);
-    expect(textureSize(toneMapper)).toEqual([400, 300]);
-  });
-
-  it('follows a resize', () => {
-    const toneMapper = toneMapperWith({});
-    toneMapper.setSize(800, 600);
-    toneMapper.setSize(201, 101);
-    expect(textureSize(toneMapper)).toEqual([100, 50]);
-  });
-});
-
-describe('GodotToneMapper auto exposure', () => {
-  const luminanceOf = (toneMapper: GodotToneMapper) => toneMapper.uniforms[LUMINANCE_UNIFORM]?.value;
-
-  it('samples a luminance texture from construction, which the reduction fills for each frame', () => {
-    expect(luminanceOf(toneMapperWith({}, AUTO_EXPOSURE))).toBeInstanceOf(THREE.Texture);
-  });
-
-  it('samples none without an auto exposure', () => {
-    expect(luminanceOf(toneMapperWith({}))).toBeUndefined();
-  });
-
-  it('reduces the frame before it builds the glow, which reads the luminance (renderer_scene_render_rd.cpp:551-607)', async () => {
-    const { renderer } = await testRenderer();
-    const toneMapper = toneMapperWith({}, AUTO_EXPOSURE);
-    const drawn: THREE.ShaderMaterial[] = [];
-    vi.spyOn(renderer, 'render').mockImplementation((quad) => {
-      drawn.push((quad as THREE.Mesh).material as THREE.ShaderMaterial);
-    });
-    toneMapper.setSize(64, 64);
-    toneMapper.render(renderer, new THREE.WebGLRenderTarget(64, 64), null);
-    const names = drawn.map(({ name }) => name.split('.')[0]);
-    expect(names.indexOf('GodotGlow')).toBeGreaterThan(names.lastIndexOf('GodotLuminance'));
-    expect(names).toContain('GodotLuminance');
-  });
-
-  it('gives the first glow level the luminance the composite samples', async () => {
-    const { renderer } = await testRenderer();
-    const toneMapper = toneMapperWith({}, AUTO_EXPOSURE);
-    const drawn: THREE.ShaderMaterial[] = [];
-    vi.spyOn(renderer, 'render').mockImplementation((quad) => {
-      drawn.push((quad as THREE.Mesh).material as THREE.ShaderMaterial);
-    });
-    toneMapper.setSize(64, 64);
-    toneMapper.render(renderer, new THREE.WebGLRenderTarget(64, 64), null);
-    const brightPass = drawn.find(({ name }) => name === 'GodotGlow.FirstVertical')!;
-    expect(brightPass.uniforms[LUMINANCE_UNIFORM]!.value).toBe(luminanceOf(toneMapper));
+  it('carries the colour correction it is given', () => {
+    const lut = { raw: srgbTexture(), decoding: srgbTexture(), isOneDimensional: true };
+    expect(settingsOf(optionsWith({}, { colorCorrection: lut })).colorCorrection).toBe(lut);
   });
 });
 
 describe('GodotToneMapper.render', () => {
-  it('draws the composite last, into the target, reading the frame the world drew', async () => {
-    const { renderer } = await testRenderer();
-    const toneMapper = toneMapperWith({});
-    const draws: { pass: THREE.ShaderMaterial; target: THREE.WebGLRenderTarget | null; frame: unknown }[] =
-      [];
-    vi.spyOn(renderer, 'render').mockImplementation((quad) => {
-      const pass = (quad as THREE.Mesh).material as THREE.ShaderMaterial;
-      draws.push({ pass, target: renderer.getRenderTarget(), frame: pass.uniforms[FRAME_UNIFORM]?.value });
-    });
-    const frame = new THREE.WebGLRenderTarget(64, 64);
-    const target = new THREE.WebGLRenderTarget(64, 64);
-    toneMapper.setSize(64, 64);
-    toneMapper.render(renderer, frame, target);
-    const last = draws.at(-1)!;
-    expect(last.pass.name).toBe('GodotToneMap');
-    expect(last.target).toBe(target);
-    expect(last.frame).toBe(frame.texture);
+  const blurred = { blur: { ...PRACTICAL_DOF_DEFAULTS, farEnabled: true }, bokeh: DOF_PROJECT_DEFAULTS };
+
+  function frameWithDepth(): THREE.WebGLRenderTarget {
+    const frame = new THREE.WebGLRenderTarget(4, 4);
+    frame.depthTexture = new THREE.DepthTexture(4, 4);
+    return frame;
+  }
+
+  it('sets the luminance outright on each frame of a loading view and the first after it', () => {
+    const { chain } = recordingChain();
+    const work = createViewWork();
+    const toneMapper = toneMapperOf(chain, optionsWith({}), work);
+    const frame = new THREE.WebGLRenderTarget(4, 4);
+    const end = work.modules.begin();
+    toneMapper.render(RENDERER, frame, null, null);
+    end();
+    toneMapper.render(RENDERER, frame, null, null);
+    toneMapper.render(RENDERER, frame, null, null);
+    expect(vi.mocked(chain.restartAdaptation)).toHaveBeenCalledTimes(2);
   });
 
-  it('gives the debanding dither the frame size, which flips the fragment row to the top-left origin', () => {
-    const toneMapper = new GodotToneMapper({
-      glow: null,
-      adjustments: null,
-      autoExposure: null,
-      toneMapping: { mode: ToneMapper.FILMIC, white: 1 },
-      exposure: 1,
-      transparentBackground: false,
-      usesBicubicGlowUpscale: true,
-      usesDebanding: true,
+  it('paces the first frame at no time step', () => {
+    const { chain, frames } = recordingChain();
+    toneMapperOf(chain, optionsWith({}), null).render(
+      RENDERER,
+      new THREE.WebGLRenderTarget(4, 4),
+      null,
+      null
+    );
+    expect(frames[0]!.timeStep).toBe(0);
+  });
+
+  it("blurs through the camera's planes and the frame's depth", () => {
+    const { chain, frames } = recordingChain();
+    const frame = frameWithDepth();
+    const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 50);
+    toneMapperOf(chain, optionsWith({}, { dof: blurred }), null).render(RENDERER, frame, null, camera);
+    expect(frames[0]!.settings.depthOfField?.view).toEqual({
+      depth: frame.depthTexture,
+      zNear: 0.1,
+      zFar: 50,
+      isOrthogonal: false,
     });
-    toneMapper.setSize(320, 200);
-    expect((toneMapper.uniforms[RESOLUTION_UNIFORM]!.value as THREE.Vector2).toArray()).toEqual([320, 200]);
+  });
+
+  it('marks an orthographic camera orthogonal', () => {
+    const { chain, frames } = recordingChain();
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.5, 20);
+    toneMapperOf(chain, optionsWith({}, { dof: blurred }), null).render(
+      RENDERER,
+      frameWithDepth(),
+      null,
+      camera
+    );
+    expect(frames[0]!.settings.depthOfField?.view.isOrthogonal).toBe(true);
+  });
+
+  it('blurs nothing without a camera to place the planes (edge case)', () => {
+    const { chain, frames } = recordingChain();
+    toneMapperOf(chain, optionsWith({}, { dof: blurred }), null).render(
+      RENDERER,
+      frameWithDepth(),
+      null,
+      null
+    );
+    expect(frames[0]!.settings.depthOfField).toBeUndefined();
   });
 });

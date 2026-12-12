@@ -9,8 +9,27 @@ const DUNGEON_ZOOM_NOTCHES = 12;
 export const BUDGET_SCENES = [
   { name: 'depth-fog', file: 'unit-depth-fog.tscn' },
   { name: 'fog-volume', file: 'unit-fog-volume.tscn' },
+  { name: 'sun-soft-shadow', file: 'sun-soft-shadow/unit-spatial-shader-lit-sun-soft-shadow.tscn' },
+  {
+    name: 'sun-soft-shadow-hard-twin',
+    file: 'sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin.tscn',
+  },
+  {
+    name: 'compatibility-sun-shadows',
+    file: 'compatibility-lit/unit-compatibility-lit-sun-shadows.tscn',
+  },
+  { name: 'compatibility-sky', file: 'compatibility-lit/unit-compatibility-lit-sky.tscn' },
   { name: 'glow', file: 'unit-glow-strength.tscn' },
   { name: 'reflection-probe', file: 'unit-reflection-probe.tscn' },
+  { name: 'ssao', file: 'unit-environment-ssao.tscn' },
+  { name: 'ssao-high', file: 'ssao-high/unit-environment-ssao-high.tscn' },
+  { name: 'ssao-ultra', file: 'ssao-ultra/unit-environment-ssao-ultra.tscn' },
+  { name: 'ssil', file: 'unit-environment-ssil.tscn' },
+  { name: 'ssr', file: 'unit-environment-ssr.tscn' },
+  { name: 'omni-spot-lights', file: 'perf-spatial-shader-omni-spot.tscn' },
+  // Shaders that read no shadow, fog or screen buffer: a pass that runs for one of those fails here.
+  { name: 'spatial-shader-unshaded', file: 'unit-spatial-shader-unshaded.tscn' },
+  { name: 'spatial-shader-lit', file: 'unit-spatial-shader-lit-sun-light.tscn' },
   { name: 'pointlight2d', file: 'unit-pointlight2d-blend.tscn' },
   { name: 'modulate-200-sprites', file: 'perf-modulate-200-sprites.tscn' },
   { name: 'demo-3d-platformer', file: 'demos/3d/platformer/game.tscn' },
@@ -19,7 +38,12 @@ export const BUDGET_SCENES = [
     file: 'demos/3d/platformer/game.tscn',
     writesEachFrame: { parent: 'Coins', count: 1 },
   },
+  { name: 'canvas-item-instances', file: 'unit-canvas-item-translated-instances.tscn' },
   { name: 'demo-2d-lights-and-shadows', file: 'demos/2d/lights_and_shadows/light_shadows.tscn' },
+  { name: 'canvas-group-nested', file: 'unit-canvas-group-nested.tscn' },
+  { name: 'clip-children-and-draw', file: 'unit-clip-children-and-draw.tscn' },
+  { name: 'canvas-sdf', file: 'unit-canvas-sdf.tscn' },
+  { name: 'canvas-sdf-pan', file: 'unit-canvas-sdf.tscn', gesture: 'pan-2d' },
   { name: 'dungeon', file: 'dungeon.tscn' },
   {
     name: 'dungeon-write-each-frame',
@@ -27,6 +51,8 @@ export const BUDGET_SCENES = [
     writesEachFrame: { parent: 'Floor', count: 1, dimension: 2 },
   },
   { name: 'dungeon-pan', file: 'dungeon.tscn', gesture: 'pan-2d' },
+  // A light enters the view each sweep and drops another from an item's list: no React commit.
+  { name: 'pan-light-edge', file: 'unit-pointlight2d-pan-light-edge.tscn', gesture: 'pan-2d-cross' },
   { name: 'dungeon-zoom', file: 'dungeon.tscn', gesture: 'zoom-2d' },
   { name: 'dungeon-zoomed-in', file: 'dungeon.tscn', zoomNotches: DUNGEON_ZOOM_NOTCHES },
   {
@@ -36,6 +62,7 @@ export const BUDGET_SCENES = [
     gesture: 'pan-2d',
   },
   { name: 'depth-fog-orbit', file: 'unit-depth-fog.tscn', gesture: 'orbit-3d' },
+  { name: 'fog-volume-orbit', file: 'unit-fog-volume.tscn', gesture: 'orbit-3d' },
   { name: 'depth-fog-pan', file: 'unit-depth-fog.tscn', gesture: 'pan-3d' },
   { name: 'depth-fog-zoom', file: 'unit-depth-fog.tscn', gesture: 'zoom-3d' },
   { name: 'depth-fog-freelook', file: 'unit-depth-fog.tscn', gesture: 'freelook-3d' },
@@ -50,3 +77,11 @@ export const BUDGET_SCENES = [
     inGameFrame: { width: 320, height: 180 },
   },
 ];
+
+/** The scenes of shard `k/n`, dealt in turn: the heavy demos sit side by side in the list. */
+export function scenesOfShard(scenes, shard) {
+  const [k, n, ...extra] = shard.split('/').map(Number);
+  if (extra.length > 0 || !Number.isInteger(k) || !Number.isInteger(n) || !(k >= 1 && k <= n))
+    throw new Error(`expected a shard k/n with 1 <= k <= n, got ${shard}`);
+  return scenes.filter((_scene, index) => index % n === k - 1);
+}

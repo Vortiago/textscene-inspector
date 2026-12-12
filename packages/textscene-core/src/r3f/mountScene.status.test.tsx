@@ -41,13 +41,21 @@ describe('the status of a mounted view', () => {
 
     expect(view.status()).toEqual({
       settled: null,
-      pending: { resources: 0, textures: 0, fonts: 0 },
+      pending: { resources: 0, textures: 0, fonts: 0, modules: 0 },
       frame: null,
       undrawn: [
-        { path: '/root/Main', meshTypes: ['EditorMesh'], isEmptyShape: false, hasNoComponent: false },
+        {
+          path: '/root/Main',
+          meshTypes: ['EditorMesh'],
+          isEmptyShape: false,
+          shaderErrors: [],
+          hasNoComponent: false,
+        },
       ],
       isSoftwareRendering: true,
       freelook: null,
+      loadMs: null,
+      loading: expect.any(Object),
     });
     view.dispose();
   });
@@ -69,7 +77,13 @@ describe('the status of a mounted view', () => {
       expect(second).toHaveBeenLastCalledWith(
         expect.objectContaining({
           undrawn: [
-            { path: '/root/Main', meshTypes: ['GameMesh'], isEmptyShape: false, hasNoComponent: false },
+            {
+              path: '/root/Main',
+              meshTypes: ['GameMesh'],
+              isEmptyShape: false,
+              shaderErrors: [],
+              hasNoComponent: false,
+            },
           ],
         })
       )

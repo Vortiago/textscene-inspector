@@ -38,7 +38,10 @@ const identityCamera = new THREE.Camera();
 const viewScratch = new THREE.Vector2();
 const clearColorScratch = new THREE.Color();
 
-/** Draws `source` where the window puts it in the pane, with black bars. */
+/**
+ * Draws `source` where the window puts it in the pane, with black bars.
+ * @perFrame
+ */
 export function presentRootTarget(
   gl: THREE.WebGLRenderer,
   source: THREE.Texture | null,
@@ -56,7 +59,10 @@ export function presentRootTarget(
   }
 }
 
-/** Draws the whole window into `target`, a target of the window's size, as the pane shows it. */
+/**
+ * Draws the whole window into `target`, a target of the window's size, as the pane shows it.
+ * @perFrame
+ */
 export function drawWindowInto(
   gl: THREE.WebGLRenderer,
   target: THREE.WebGLRenderTarget,
@@ -71,7 +77,10 @@ export function drawWindowInto(
   drawWindow(gl, source, isTransparent);
 }
 
-/** Clears the whole bound surface to the bars, since a clear ignores the viewport, then draws `source`. */
+/**
+ * Clears the whole bound surface to the bars, since a clear ignores the viewport, then draws `source`.
+ * @perFrame
+ */
 function drawWindow(gl: THREE.WebGLRenderer, source: THREE.Texture | null, isTransparent: boolean): void {
   const previousAlpha = gl.getClearAlpha();
   const previousColor = gl.getClearColor(clearColorScratch);

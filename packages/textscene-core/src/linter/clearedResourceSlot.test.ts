@@ -6,7 +6,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { stripComments } from '@textscene/dev-kit';
 import { lint, node, scene, subResource } from './testing/testkit.js';
@@ -384,6 +384,26 @@ function keysBehind(source: string, identifier: string, hops = 0): string[] {
   return boundOver ? keysBehind(source, boundOver, hops + 1) : [];
 }
 
+/** Written only by readGodotSource, never cleared: a godot module is read once per run. */
+const godotSourceByPath = new Map<string, string>();
+
+function readGodotSource(path: string): string {
+  const cached = godotSourceByPath.get(path);
+  if (cached !== undefined) return cached;
+  const source = readFileSync(path, 'utf8');
+  godotSourceByPath.set(path, source);
+  return source;
+}
+
+/** `source` and every godot/ module it imports, so a key list declared there reads as one declared here. */
+function withGodotImports(file: string, source: string): string {
+  const specifiers = [...source.matchAll(/from\s+'(\.[^']*\/godot\/[^']+)'/g)].map((m) => m[1]!);
+  const imported = specifiers.map((specifier) =>
+    readGodotSource(join(srcRoot, dirname(file), `${specifier.replace(/\.js$/, '')}.ts`))
+  );
+  return [source, ...imported].join('\n');
+}
+
 /**
  * Every `<file> <prop>` the shared predicates are asked about, plus the call sites
  * whose argument could not be read back to a property key. An unreadable site is a
@@ -396,10 +416,12 @@ function sweptSlots(): { slots: string[]; unreadable: string[] } {
   for (const file of sourceFiles()) {
     if (PREDICATE_MODULES.includes(file)) continue;
     const source = readFileSync(join(srcRoot, file), 'utf8');
+    const calls = [...source.matchAll(HELPER_CALL_RE)];
+    const declarations = calls.length > 0 ? withGodotImports(file, source) : source;
     let bracketed = 0;
-    for (const [call, rawArg] of source.matchAll(HELPER_CALL_RE)) {
+    for (const [call, rawArg] of calls) {
       bracketed++;
-      const keys = keysOf(source, rawArg!.trim());
+      const keys = keysOf(declarations, rawArg!.trim());
       if (keys.length === 0) unreadable.push(`${file}: ${call}`);
       for (const key of keys) slots.add(`${file} ${key}`);
     }

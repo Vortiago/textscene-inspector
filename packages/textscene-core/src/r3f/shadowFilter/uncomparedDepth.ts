@@ -12,21 +12,28 @@ import type * as THREE from 'three';
  * back after, even when `draw` throws. A null atlas, and one no shadow pass has drawn, which has no
  * texture yet, stay as they are. three sets a texture's parameters only when it uploads it, so it
  * never sees the change.
+ * @perFrame
  */
-export function drawWithUncomparedDepth(
+export function drawWithUncomparedDepth<A>(
   renderer: THREE.WebGLRenderer,
   atlases: readonly (THREE.DepthTexture | null)[],
-  draw: () => void
+  draw: (arg: A) => void,
+  arg?: A
 ): void {
   const gl = renderer.getContext() as WebGL2RenderingContext;
-  for (const atlas of atlases) setAtlasParameters(renderer, atlas, gl.NONE, gl.NEAREST);
+  for (let index = 0; index < atlases.length; index++) {
+    setAtlasParameters(renderer, atlases[index]!, gl.NONE, gl.NEAREST);
+  }
   try {
-    draw();
+    draw(arg as A);
   } finally {
-    for (const atlas of atlases) setAtlasParameters(renderer, atlas, gl.COMPARE_REF_TO_TEXTURE, gl.LINEAR);
+    for (let index = 0; index < atlases.length; index++) {
+      setAtlasParameters(renderer, atlases[index]!, gl.COMPARE_REF_TO_TEXTURE, gl.LINEAR);
+    }
   }
 }
 
+/** @perFrame */
 function setAtlasParameters(
   renderer: THREE.WebGLRenderer,
   atlas: THREE.DepthTexture | null,

@@ -61,6 +61,9 @@ export const LIGHTMAP_SH_LAYERS_PER_SLICE = 4;
 /** `rendering/lightmapping/lightmap_gi/use_bicubic_filter` (`rendering_server.cpp:3822`). */
 export const LIGHTMAP_BICUBIC_FILTER_DEFAULT = true;
 
+/** `rendering/lightmapping/probe_capture/update_speed` (`rendering_server.cpp:3820`). */
+export const PROBE_CAPTURE_UPDATE_SPEED_DEFAULT = 15;
+
 /** `LightmapGIData`'s defaults (`lightmap_gi.h:63,66,70`). */
 export const LIGHTMAP_GI_DATA_DEFAULTS = {
   usesSphericalHarmonics: false,
@@ -87,3 +90,6 @@ export const LIGHTMAP_PROBE_DATA_FIELDS = [
  * node's baked meshes, which LightmapGI asks the node for (`lightmap_gi.cpp:1544-1555`).
  */
 export const LIGHTMAP_NODE_ITSELF = -1;
+
+/** `_set_probe_data` takes `tetrahedra` four indices at a time (`lightmap_gi.cpp:283-286`). */
+export const LIGHTMAP_GI_INDICES_PER_TETRAHEDRON = 4;
