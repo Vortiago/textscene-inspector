@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ResourceLoader } from '../ResourceLoader';
 import { busServing } from '../testing/servingFileBus';
 import { loaderServing } from '../testing/servingResourceLoader';
+import { createImmediateWorkCount } from '../workCount';
 import { ENVIRONMENT } from '../environment/kind';
 import { FONT_FILES } from '../fileKinds';
 import { TILE_SET } from '../tileset/kind';
@@ -219,6 +220,56 @@ data = {"data": PackedByteArray("${pixels}"), "format": "RGB8", "height": 1, "mi
 
     expect(whileReloading).toBe('loaded');
     expect(stale).toBeGreaterThan(0);
+  });
+
+  it('counts only the files a view reads and releases abandoned reloads', async () => {
+    const held: string[] = [];
+    const loader = loaderServing({ [A_FILE]: resourceFile(''), [B_FILE]: resourceFile('') }, held);
+    await loaded(loader, A_FILE, B_FILE);
+    const source = loaderSnapshots(loader);
+    const pending = createImmediateWorkCount();
+    const stop = source.subscribe(vi.fn(), pending);
+    source.parsedFiles().getCached(A_FILE);
+    source.request();
+    held.push(A_FILE);
+    loader.provideFile(B_FILE);
+    expect(pending.pending()).toBe(0);
+    loader.provideFile(A_FILE);
+    expect(pending.pending()).toBe(1);
+    source.restart();
+    source.parsedFiles().getCached(B_FILE);
+    source.request();
+    expect(pending.pending()).toBe(0);
+    stop();
+  });
+
+  it('waits for both reloaded files, drops a detached view and releases on failure', async () => {
+    const held: string[] = [];
+    const files: Record<string, string> = { [A_FILE]: resourceFile(''), [B_FILE]: resourceFile('') };
+    const loader = loaderServing(files, held);
+    await loaded(loader, A_FILE, B_FILE);
+    const source = loaderSnapshots(loader);
+    const one = createImmediateWorkCount();
+    const two = createImmediateWorkCount();
+    const stop = source.subscribe(vi.fn(), one);
+    const detach = source.subscribe(vi.fn(), two);
+    source.parsedFiles().getCached(A_FILE);
+    source.parsedFiles().getCached(B_FILE);
+    source.request();
+    held.push(B_FILE);
+    loader.provideFile(A_FILE);
+    loader.provideFile(B_FILE);
+    await nextTick();
+    expect([one.pending(), two.pending()]).toEqual([1, 1]);
+    detach();
+    expect([one.pending(), two.pending()]).toEqual([1, 0]);
+    held.pop();
+    delete files[B_FILE];
+    loader.provideFile(B_FILE);
+    await nextTick();
+    expect(one.pending()).toBe(0);
+    expect(source.parsedFiles().getCached(B_FILE)).toBeNull();
+    stop();
   });
 
   it('answers each address into a loaded file with the file, or null for an id it does not declare', async () => {

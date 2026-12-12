@@ -14,6 +14,7 @@ export interface SnapshotHostHarness {
   run(ref: string, scene: SceneResources, kind: ResourceKind<Named>): void;
   /** Every answer the reader gave, in the order the host ran it. */
   runs(): readonly Read<Named>[];
+  pending(): number;
   /** Lets the loads and runs the host started finish. */
   settle(): Promise<void>;
 }
@@ -114,6 +115,24 @@ export function describeSnapshotHost(
       const outer = host.runs().at(-1);
       expect(outer?.status === 'loaded' && nameOf(outer.value.next)).toBe('from b');
       expect(requested()).toEqual([A_FILE, B_FILE]);
+    });
+
+    it('counts a reload while drawing the old answer, even for two quick edits', async () => {
+      const files = { [A_FILE]: resourceFile('resource_name = "old"') };
+      const { loader } = servedLoader(files);
+      const host = makeHost(loader);
+      host.run('ExtResource("1_a")', sceneTables(EXT_A), namedKind().kind);
+      await host.settle();
+      expect(host.pending()).toBe(0);
+      files[A_FILE] = resourceFile('resource_name = "first edit"');
+      loader.provideFile(A_FILE);
+      files[A_FILE] = resourceFile('resource_name = "last edit"');
+      loader.provideFile(A_FILE);
+      expect(nameOf(host.runs().at(-1))).toBe('old');
+      expect(host.pending()).toBeGreaterThan(0);
+      await host.settle();
+      expect(nameOf(host.runs().at(-1))).toBe('last edit');
+      expect(host.pending()).toBe(0);
     });
 
     it('keeps the last answer of a file that reloads for a reader that replaces the last one', async () => {

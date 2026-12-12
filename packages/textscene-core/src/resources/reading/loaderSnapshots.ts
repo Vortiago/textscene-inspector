@@ -17,6 +17,7 @@ import { FILE_KIND_BUSES, LOAD_OUTCOMES, PARSED_RESOURCES, type FileKind } from 
 import type { LoadOutcome } from '../loadFailure/loadOutcome';
 import type { CachedFile } from '../useLoadedFiles';
 import type { ResourceLoader } from '../ResourceLoader';
+import type { WorkCount } from '../workCount';
 import type { ResourceSnapshot } from './read';
 import { snapshotOver } from './snapshot';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
@@ -37,7 +38,7 @@ export interface SnapshotSource {
   /** Requests and pins each file the current snapshot read. Call it after commit, never in render. */
   request(): void;
   /** `onStale` hears a load, a failure or a reload of a file the current snapshot read. */
-  subscribe(onStale: () => void): () => void;
+  subscribe(onStale: () => void, pending?: WorkCount | null): () => void;
   /** Null for an address the file does not declare, and for a file Godot fails to load. */
   files(): ReadonlyMap<string, CachedFile<object>>;
 }
@@ -52,6 +53,13 @@ interface KindReads {
   previousReads: ReadonlyMap<string, CachedFile<object>>;
   /** Written only by `request` and the last unsubscribe: the files this source holds pinned. */
   readonly pinned: Set<string>;
+}
+
+interface Reload {
+  readonly kind: KindReads;
+  readonly path: string;
+  readonly owner: () => void;
+  readonly finish: () => void;
 }
 
 const NO_PARSED_FILES: CacheSource<ParsedResource> = {
@@ -93,6 +101,16 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
   /** Written only by the snapshot's address listener. A new snapshot starts it empty. */
   let addresses = new Map<string, ParsedResource | null>();
   let listeners = 0;
+  // A reload holds the old value on screen, so the snapshot alone cannot tell a view to wait.
+  let reloads: Set<Reload> | undefined;
+  const finishReloads = (done: (reload: Reload) => boolean) => {
+    if (!reloads) return;
+    for (const reload of reloads) {
+      if (!done(reload)) continue;
+      reloads.delete(reload);
+      reload.finish();
+    }
+  };
 
   /** A new snapshot, with the recording reader of parsed files that reads as it does. */
   const start = () => {
@@ -156,19 +174,29 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
     },
     request() {
       kinds.forEach(requestReads);
+      // A new reader can drop a file while its old request is still in flight.
+      if (reloads?.size) finishReloads(({ kind, path }) => !kind.reads.has(path));
     },
-    subscribe(onStale) {
+    subscribe(onStale, pending) {
       listeners++;
       const unsubscribe = loader.eventBus.onChange(FILE_KIND_BUSES, ({ busType, event, key }) => {
-        for (const [fileKind, { cache, reads }] of kinds) {
-          if (!fileKind.busTypes.includes(busType) || !reads.has(key)) continue;
-          // A reload keeps the last answer up until the file settles again.
-          if (event === 'invalidated') cache.request(key);
-          else onStale();
+        for (const [fileKind, kind] of kinds) {
+          if (!fileKind.busTypes.includes(busType)) continue;
+          if (event !== 'invalidated') {
+            if (kind.reads.has(key)) onStale();
+            if (reloads?.size) finishReloads((reload) => reload.kind === kind && reload.path === key);
+          } else if (kind.reads.has(key)) {
+            if (pending && kind.reads.get(key) !== undefined) {
+              reloads ??= new Set();
+              beginReload(reloads, kind, key, pending, unsubscribe);
+            }
+            kind.cache.request(key);
+          }
         }
       });
       return () => {
         unsubscribe();
+        if (reloads?.size) finishReloads(({ owner }) => owner === unsubscribe);
         if (--listeners > 0) return;
         kinds.forEach(({ cache, pinned }) => {
           pinned.forEach((path) => cache.unpin(path));
@@ -222,6 +250,19 @@ function keptWhileReloading<T extends object>(cache: ResourceProcessor<T>): Cach
       return answer === undefined ? last.get(path) : answer;
     },
   };
+}
+
+// A second edit replaces the in-flight request. Only its final answer reaches the bus.
+function beginReload(
+  reloads: Set<Reload>,
+  kind: KindReads,
+  path: string,
+  pending: WorkCount,
+  owner: () => void
+): void {
+  for (const active of reloads)
+    if (active.kind === kind && active.path === path && active.owner === owner) return;
+  reloads.add({ kind, path, owner, finish: pending.begin() });
 }
 
 function failureOf(value: CachedFile<object>) {

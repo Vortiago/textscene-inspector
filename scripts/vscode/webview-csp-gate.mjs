@@ -157,6 +157,19 @@ function prepareScenes() {
   writeFileSync(mesh, meshSource);
   const meshEdit = { file: mesh, contents: withSurfaceAlbedo(meshSource, HOT_RELOAD_ALBEDO) };
 
+  const lighting = path.join(workspace, 'perf-light-edits');
+  cpSync(path.join(REPO_ROOT, 'scenes/fixtures/perf-light-edits'), lighting, { recursive: true });
+  const cloth = path.join(lighting, 'perf-light-edits.tscn');
+  const shader = path.join(lighting, 'weave.gdshader');
+  const energyEdit = {
+    file: cloth,
+    contents: readFileSync(cloth, 'utf8').replace('light_energy = 2.1', 'light_energy = 0.25'),
+  };
+  const shaderEdit = {
+    file: shader,
+    contents: readFileSync(shader, 'utf8').replace('sin(p.x', 'cos(p.x'),
+  };
+
   const boxSource = readFileSync(path.join(REPO_ROOT, BOX_FIXTURE), 'utf8');
   const box = path.join(workspace, path.basename(BOX_FIXTURE));
   writeFileSync(box, boxSource);
@@ -186,6 +199,9 @@ function prepareScenes() {
     noise,
     hotReload,
     meshEdit,
+    cloth,
+    energyEdit,
+    shaderEdit,
     box,
     boxHidden,
     gltfExternal,
@@ -275,24 +291,16 @@ function checkRun(gate, label, report) {
   );
 }
 
-/**
- * The edited mesh redrew in place: the canvas changed after the edit, the capture
- * reported ready, the canvas settled, and it equals, pixel for pixel, a cold render
- * of the edited scene.
- */
-function checkHotReload(gate, hotReload, fresh) {
+function checkHotReload(gate, label, hotReload, fresh) {
   const edit = hotReload.edit;
-  gate.check(
-    edit?.changed === true,
-    '[hot-reload] the canvas never changed after the mesh was edited on disk'
-  );
+  gate.check(edit?.changed === true, `[${label}] the canvas never changed after the disk edit`);
   gate.check(
     edit?.captureState === 'ready',
-    `[hot-reload] the preview never reported its capture ready after the edit, last state: ${edit?.captureState}`
+    `[${label}] the preview never reported its capture ready after the edit, last state: ${edit?.captureState}`
   );
-  gate.check(edit?.stable === true, '[hot-reload] the canvas never settled after the edit');
+  gate.check(edit?.stable === true, `[${label}] the canvas never settled after the edit`);
   if (!edit?.canvasPath || !hotReload.canvasPath || !fresh.canvasPath) {
-    gate.check(false, '[hot-reload] no before, edited or fresh canvas to compare');
+    gate.check(false, `[${label}] no before, edited or fresh canvas to compare`);
     return;
   }
   const freshPng = readFileSync(fresh.canvasPath);
@@ -302,18 +310,13 @@ function checkHotReload(gate, hotReload, fresh) {
     diff = diffMask(readFileSync(edit.canvasPath), freshPng, 0);
     before = diffMask(readFileSync(hotReload.canvasPath), freshPng, 0);
   } catch (error) {
-    gate.check(false, `[hot-reload] ${error.message}`);
+    gate.check(false, `[${label}] ${error.message}`);
     return;
   }
-  // A mesh that never drew leaves the first canvas and the cold render of the
-  // recoloured edit identical, which the comparison below would pass.
-  gate.check(
-    before.diffPixels > 0,
-    '[hot-reload] the canvas before the edit equals the cold render of the recoloured mesh, so the mesh never drew'
-  );
+  gate.check(before.diffPixels > 0, `[${label}] the edit had no effect on the cold render`);
   gate.check(
     diff.diffPixels === 0,
-    `[hot-reload] the hot-reloaded canvas differs from a cold render of the edit in ${diff.diffPixels} ` +
+    `[${label}] the hot-reloaded canvas differs from a cold render of the edit in ${diff.diffPixels} ` +
       `pixel(s), within ${JSON.stringify(diff.bbox)}`
   );
 }
@@ -404,6 +407,9 @@ async function main() {
     noise,
     hotReload,
     meshEdit,
+    cloth,
+    energyEdit,
+    shaderEdit,
     box,
     boxHidden,
     gltfExternal,
@@ -434,6 +440,10 @@ async function main() {
     // bounds, so the camera fit agrees, and a reload that drew anything else differs.
     { label: 'hot-reload', scene: hotReload, edit: meshEdit },
     { label: 'hot-reload-fresh', scene: hotReload },
+    { label: 'energy-edit', scene: cloth, edit: energyEdit },
+    // The cold render of the light edit is also the starting frame for the shader edit.
+    { label: 'shader-edit', scene: cloth, edit: shaderEdit },
+    { label: 'shader-fresh', scene: cloth },
     { label: 'box', scene: box },
     { label: 'box-hidden', scene: boxHidden },
     { label: 'gltf-external', scene: gltfExternal },
@@ -528,7 +538,9 @@ async function main() {
       `canvas, floor is ${NOISE_INK_FLOOR}: the noise texture did not draw`
   );
 
-  checkHotReload(gate, reports['hot-reload'], reports['hot-reload-fresh']);
+  checkHotReload(gate, 'hot-reload', reports['hot-reload'], reports['hot-reload-fresh']);
+  checkHotReload(gate, 'energy-edit', reports['energy-edit'], reports['shader-edit']);
+  checkHotReload(gate, 'shader-edit', reports['shader-edit'], reports['shader-fresh']);
   const boxResult = checkBox(gate, reports.box, reports['box-hidden']);
   checkGltfExternal(gate, reports['gltf-external']);
   checkInGame(gate, reports['in-game']);
@@ -576,7 +588,7 @@ async function main() {
   }
   console.log(
     '\n[gate] PASSED — a lit box draws in its material colour, glyphs and a worker-built texture paint in the real webview, offline, ' +
-      'under the real CSP, a mesh edited on disk redraws in place, a text glTF loads its files, and ' +
+      'under the real CSP, mesh, light and shader edits redraw in place, a text glTF loads its files, and ' +
       'the In-game mode opens from its setting'
   );
 }
