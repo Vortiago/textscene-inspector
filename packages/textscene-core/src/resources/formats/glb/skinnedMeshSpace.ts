@@ -11,6 +11,10 @@ import { frameGroupPath, godotJoint } from './godotNodes';
 // eslint-disable-next-line no-restricted-syntax -- a placement records the frame before any pose changes a parent
 const frameOfPlacedMesh = new WeakMap<THREE.Object3D, THREE.Object3D>();
 
+export function placedMeshFrame(object: THREE.Object3D): THREE.Object3D | undefined {
+  return frameOfPlacedMesh.get(object);
+}
+
 const frameInverse = new THREE.Matrix4();
 const parentInverse = new THREE.Matrix4();
 
@@ -42,11 +46,15 @@ function nearestBone(bones: readonly THREE.Bone[]): THREE.Bone | undefined {
 
 function updateMatrixInSkeletonSpace(this: THREE.SkinnedMesh): void {
   THREE.Object3D.prototype.updateMatrix.call(this);
-  const frame = frameOfPlacedMesh.get(this);
+  const frame = placedMeshFrame(this);
   if (!frame || !this.parent) return;
   // The frame may sit later in tree order, so its matrix would still be last update's.
   frame.updateWorldMatrix(true, false);
   frameInverse.copy(frame.matrixWorld).invert();
+  if (this.parent === frame) {
+    this.matrix.multiply(frameInverse);
+    return;
+  }
   parentInverse.copy(this.parent.matrixWorld).invert();
   // local = parent^-1 * S * O * S^-1, so that world = parent * local = S * O * S^-1.
   this.matrix.premultiply(frame.matrixWorld).multiply(frameInverse).premultiply(parentInverse);
@@ -61,7 +69,7 @@ function updateMatrixInSkeletonSpace(this: THREE.SkinnedMesh): void {
  * @perFrame
  */
 export function godotMatrixWorld(object: THREE.Object3D, target: THREE.Matrix4): THREE.Matrix4 {
-  const frame = frameOfPlacedMesh.get(object);
+  const frame = placedMeshFrame(object);
   if (!frame) return target.copy(object.matrixWorld);
   return target.compose(object.position, object.quaternion, object.scale).premultiply(frame.matrixWorld);
 }

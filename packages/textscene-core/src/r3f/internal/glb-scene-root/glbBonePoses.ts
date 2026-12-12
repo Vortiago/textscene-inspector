@@ -8,15 +8,23 @@ import {
   localParts,
   setBoneContentSeparated,
 } from '../../../resources/formats/glb/godotNodes';
+import { placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace';
 import { applyNodeTransform, applyPlacedLocal } from '../../nodeTransform';
 import type { GlbFrame } from './glbPathLookup';
 import type { GlbObjectEntry } from './glbHierarchy';
 
 type ImportedJoint = { object: THREE.Object3D; index: number };
 
-const glbJoints = perObject((entries: readonly GlbObjectEntry[]) => {
+const skeletonObjects = perObject((entries: readonly GlbObjectEntry[]) => {
   const bySkeleton = new Map<string, ImportedJoint[]>();
+  const meshes = new Map<THREE.Object3D, THREE.Object3D[]>();
   for (const { object } of entries) {
+    const frame = placedMeshFrame(object);
+    if (frame) {
+      const held = meshes.get(frame);
+      if (held) held.push(object);
+      else meshes.set(frame, [object]);
+    }
     const joint = godotJoint(object);
     if (!joint) continue;
     const joints = bySkeleton.get(joint.skeleton);
@@ -24,13 +32,14 @@ const glbJoints = perObject((entries: readonly GlbObjectEntry[]) => {
     if (joints) joints.push(entry);
     else bySkeleton.set(joint.skeleton, [entry]);
   }
-  return bySkeleton;
+  return { bySkeleton, meshes };
 });
 
 type Restore = () => void;
 
 function move(object: THREE.Object3D, parent: THREE.Object3D, undo: Restore[]): void {
   const origin = object.parent!;
+  if (origin === parent) return;
   const slot = origin.children.indexOf(object);
   parent.add(object);
   undo.push(() => {
@@ -93,12 +102,17 @@ export function bindGlbJoints(
   undo: Restore[]
 ): Joint[] {
   const joints: Joint[] = [];
-  for (const { object, index } of glbJoints(entries).get(frame.path) ?? []) {
+  const { bySkeleton, meshes } = skeletonObjects(entries);
+  for (const { object, index } of bySkeleton.get(frame.path) ?? []) {
     const target = jointTarget(object, undo);
     // An old parent with a collapsed axis has no inverse. Place the changed edge in skeleton space.
     const inSkeletonSpace = poses.parentOf(index) !== bones[index]!.parent;
-    if (inSkeletonSpace && target.parent !== frame.host) move(target, frame.host, undo);
+    if (inSkeletonSpace) move(target, frame.host, undo);
     joints.push({ index, target, inSkeletonSpace });
+  }
+  // A skinned mesh under a collapsed joint cannot cancel the joint with its inverse.
+  for (const mesh of meshes.get(frame.host) ?? []) {
+    move(mesh, frame.host, undo);
   }
   return joints;
 }

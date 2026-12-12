@@ -197,6 +197,10 @@ function worldPosition(root: THREE.Object3D, name: string) {
   return root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()).toArray();
 }
 
+function worldVertex(mesh: THREE.SkinnedMesh, index: number) {
+  return mesh.getVertexPosition(index, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
+}
+
 describe('an imported skeleton pose', () => {
   const turn = 'Quaternion(0, 0, 0.5, 0.866025)';
   const rest = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)';
@@ -308,13 +312,31 @@ describe('changing an imported pose', () => {
     const root = cloneWithMaterials(await loadSkeleton(true));
     const body = root.getObjectByName('Body') as THREE.SkinnedMesh;
     root.updateMatrixWorld(true);
-    const before = body.getVertexPosition(0, new THREE.Vector3()).applyMatrix4(body.matrixWorld);
+    const before = worldVertex(body, 0);
     applyGlbNodeOverrides(root, [pose({ 'bones/0/position': 'Vector3(1, 2, 0)' })]);
     root.updateMatrixWorld(true);
-    const after = body.getVertexPosition(0, new THREE.Vector3()).applyMatrix4(body.matrixWorld);
+    const after = worldVertex(body, 0);
     expect(after.sub(before).toArray()).toEqual([1, 2, 0]);
     expect(godotMatrixWorld(body, new THREE.Matrix4()).elements.slice(12, 15)).toEqual([0, 0, 0]);
   });
+
+  it.each([
+    ['0', 0],
+    ['-1', -0.5],
+  ] as const)(
+    'keeps the skinned vertex finite when Armature collapses and Hip has parent %s',
+    async (parent, x) => {
+      const root = cloneWithMaterials(await loadSkeleton(true));
+      const body = root.getObjectByName('Body') as THREE.SkinnedMesh;
+      const imported = body.parent;
+      applyGlbNodeOverrides(root, [pose({ 'bones/0/scale': 'Vector3(0, 1, 1)', 'bones/1/parent': parent })]);
+      root.updateMatrixWorld(true);
+      const vertex = worldVertex(body, 0);
+      expect(vertex.toArray()).toEqual([x, -1, 0.5]);
+      applyGlbNodeOverrides(root, []);
+      expect(body.parent).toBe(imported);
+    }
+  );
 
   it('keeps the shear of a rotated mesh on a scaled joint', async () => {
     const root = cloneWithMaterials(await loadSkeleton(true));
