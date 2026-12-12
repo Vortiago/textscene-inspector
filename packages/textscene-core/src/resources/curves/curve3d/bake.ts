@@ -8,11 +8,12 @@ import {
   vector3Length,
   vector3Lerp,
   vector3Sub,
+  vector3Unit as unit,
   type Vector3,
 } from '../../../godot/math/vector.js';
 import { CURVE_3D_MAX_BAKE_DEPTH } from '../../../godot/scene/curve.js';
 import { setVector3At, vector3At } from '../../shapes/packedElements';
-import { lookingAt, samplePosture, transportUp, unit, UP, ZERO } from './posture';
+import { lookingAt, samplePosture, transportUp, UP, ZERO } from './posture';
 import type { Curve3DData } from './types';
 
 interface Span {
