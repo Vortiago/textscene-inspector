@@ -1,28 +1,22 @@
 #!/usr/bin/env node
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parseArgs } from 'node:util';
 import { runProbesInGodot } from '../../../../scripts/godot-probes/godotProject.mjs';
 import { recordEntry } from '../../../../scripts/godot-probes/record.mjs';
 import { withConsumerPage } from '../consumer.mjs';
-import { compareRandomPrograms, newDifferences, randomSummary } from '../integration/randomPrograms.mjs';
+import {
+  compareRandomOutputs,
+  compareRandomPrograms,
+  newDifferences,
+  randomSummary,
+} from '../integration/randomPrograms.mjs';
+import { randomOptions } from './options.mjs';
 import { generateFunctionPrograms } from './functionPrograms.mjs';
 import { generatePrograms } from './programs.mjs';
 import { comparisonReport } from './report.mjs';
 
-const { values } = parseArgs({
-  options: {
-    seed: { type: 'string', default: String(Math.floor(Math.random() * 2 ** 31)) },
-    count: { type: 'string', default: '1000' },
-    functions: { type: 'string', default: '250' },
-    'no-reduce': { type: 'boolean' },
-    report: { type: 'string' },
-  },
-});
-const seed = Number(values.seed);
-if (values.report === '') throw new Error('--report needs a path');
-const count = Number(values.count);
-const functions = Number(values.functions);
+const { seed, count, functions, skipReduction, report } = randomOptions(process.argv.slice(2));
+const compare = skipReduction ? compareRandomOutputs : compareRandomPrograms;
 const programs = [
   ...generatePrograms({ seed, count }),
   ...generateFunctionPrograms({ seed, count: functions }),
@@ -38,15 +32,21 @@ const { results, browser } = await withConsumerPage(
     harness: 'shaderProbes',
   },
   async (page) => ({
-    results: await compareRandomPrograms(page, programs, entries, { reduce: !values['no-reduce'] }),
+    results: await compare(page, programs, entries),
     browser: page.context().browser().version(),
   })
 );
-if (values.report) {
-  const report = comparisonReport({ seed, count, functions, godot, adapter, browser }, entries, results);
-  await writeFile(values.report, JSON.stringify(report, null, 2) + '\n');
-}
 console.log(`[shader-random] seed ${seed}: ${randomSummary(results)}`);
 const failures = newDifferences(results);
 for (const failure of failures) console.error(`[shader-random] ${failure}`);
 process.exitCode = failures.length === 0 ? 0 : 1;
+
+if (report) {
+  const data = comparisonReport({ seed, count, functions, godot, adapter, browser }, entries, results);
+  try {
+    await writeFile(report, JSON.stringify(data, null, 2) + '\n');
+  } catch (error) {
+    console.error(`[shader-random] could not write ${report}: ${error.message}`);
+    process.exitCode = 1;
+  }
+}

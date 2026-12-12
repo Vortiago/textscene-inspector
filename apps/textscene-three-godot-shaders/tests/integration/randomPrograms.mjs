@@ -6,14 +6,23 @@ import { compareProbe, isFloatResult } from './compare.mjs';
 import { runOnPage } from './pageRun.mjs';
 
 /** A transpiler refusal fails here: the generator uses transpiled rows only. */
-export async function compareRandomPrograms(page, programs, entries, { reduce = true } = {}) {
+export async function compareRandomOutputs(page, programs, entries) {
   const results = [];
   for (const program of programs) {
     const actual = await runOnPage(page, program);
     const verdict = compareProbe(entries[program.name], actual, isFloatResult(program));
-    const isNew = differsInBits(verdict) && !KNOWN_PROGRAMS.has(program.name);
-    const reduced = reduce && isNew ? await reduceAgainstGodot(page, program) : undefined;
-    results.push({ program, verdict, actual, isRefused: actual.error !== undefined, reduced });
+    results.push({ program, verdict, actual, isRefused: actual.error !== undefined });
+  }
+  return results;
+}
+
+/** Collect every answer before sending any extra programs through the two engines. */
+export async function compareRandomPrograms(page, programs, entries) {
+  const results = await compareRandomOutputs(page, programs, entries);
+  for (const result of results) {
+    const { program, verdict } = result;
+    if (differsInBits(verdict) && !KNOWN_PROGRAMS.has(program.name))
+      result.reduced = await reduceAgainstGodot(page, program);
   }
   return results;
 }
