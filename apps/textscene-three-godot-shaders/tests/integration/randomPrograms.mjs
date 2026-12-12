@@ -6,14 +6,14 @@ import { compareProbe, isFloatResult } from './compare.mjs';
 import { runOnPage } from './pageRun.mjs';
 
 /** A transpiler refusal fails here: the generator uses transpiled rows only. */
-export async function compareRandomPrograms(page, programs, entries) {
+export async function compareRandomPrograms(page, programs, entries, { reduce = true } = {}) {
   const results = [];
   for (const program of programs) {
     const actual = await runOnPage(page, program);
     const verdict = compareProbe(entries[program.name], actual, isFloatResult(program));
     const isNew = differsInBits(verdict) && !KNOWN_PROGRAMS.has(program.name);
-    const reduced = isNew ? await reduceAgainstGodot(page, program) : undefined;
-    results.push({ program, verdict, isRefused: actual.error !== undefined, reduced });
+    const reduced = reduce && isNew ? await reduceAgainstGodot(page, program) : undefined;
+    results.push({ program, verdict, actual, isRefused: actual.error !== undefined, reduced });
   }
   return results;
 }
@@ -63,7 +63,7 @@ export function newDifferences(results) {
     .filter(({ program, verdict }) => !verdict.passed && !KNOWN_PROGRAMS.has(program.name))
     .map(
       ({ program, verdict, reduced }) =>
-        `${program.name} differs: ${verdict.detail}\n  reduced: ${(reduced ?? program).source}`
+        `${program.name} differs: ${verdict.detail}\n  ${reduced ? 'reduced' : 'source'}: ${(reduced ?? program).source}`
     );
 }
 
