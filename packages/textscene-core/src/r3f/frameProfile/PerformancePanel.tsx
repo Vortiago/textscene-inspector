@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { FrameStats, FrameTimings } from './frameStats.js';
 import { formatCount, formatGpuMs, formatMs, PENDING } from './formatTimes.js';
 import { PERFORMANCE_TESTIDS } from './performanceTestIds.js';
+import { ResourcePanel } from './resources/ResourcePanel.js';
 import styles from './PerformancePanel.module.css';
 
 function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings): string {
@@ -47,6 +48,7 @@ function WindowStats({ stats, loadMs }: { stats: FrameStats; loadMs: number | nu
           Load {loadMs === null ? PENDING : `${formatMs(loadMs)} ms`}
         </span>
       </div>
+      {stats.resources && <ResourcePanel resources={stats.resources} />}
       {stats.timings && <StepTable steps={stats.timings.steps} />}
     </>
   );

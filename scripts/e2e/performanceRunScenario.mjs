@@ -21,9 +21,9 @@ const PROFILING_HEADERS = { 'Document-Policy': 'js-profiling' };
 export const runPerformanceRunScenario = (browser, baseUrl) =>
   recordPerformanceRun(browser, baseUrl, { fixture: PERFORMANCE_RUN_FIXTURE, viewport: GATE_VIEWPORT });
 
-/** Records a run of `fixture`, opened with the URL `params`, as the panel's Record run does. */
-export async function recordPerformanceRun(browser, baseUrl, { fixture, params = {}, viewport }) {
-  const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
+/** Start a measured view before its first draw so the profile can include program builds. */
+export function openTimedFixture(browser, baseUrl, { fixture, params = {}, viewport }) {
+  return openFixture(browser, baseUrl, {
     fixture,
     params,
     viewport,
@@ -31,6 +31,11 @@ export async function recordPerformanceRun(browser, baseUrl, { fixture, params =
     initScripts: [[([key]) => window.localStorage.setItem(key, 'true'), [SHOW_PERFORMANCE_STORAGE_KEY]]],
     documentHeaders: PROFILING_HEADERS,
   });
+}
+
+/** Records a run of `fixture`, opened with the URL `params`, as the panel's Record run does. */
+export async function recordPerformanceRun(browser, baseUrl, options) {
+  const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, options);
   try {
     return { ...(await recordedIssue(page)), diagnostics };
   } finally {

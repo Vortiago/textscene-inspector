@@ -73,6 +73,41 @@ function named<T extends THREE.Object3D | THREE.Material>(thing: T, name: string
 }
 
 describe('recordFrames', () => {
+  it('observes only timed resources and follows a resize without changing the previous report', async () => {
+    const renderer = cpuOnlyRenderer();
+    const set = vi.fn();
+    renderer.setRenderTarget = set;
+    const profile = startFrameCount(renderer, () => {});
+    started.push(profile);
+    const target = new THREE.WebGLRenderTarget(8, 8);
+    expect(renderer.setRenderTarget).toBe(set);
+    profile.startTimings();
+    renderer.setRenderTarget(target);
+    const first = recordFrames({ frames: 2 });
+    runFrames(profile, 0, 2);
+    const second = recordFrames({ frames: 2 });
+    target.setSize(16, 16);
+    runFrames(profile, 2, 2, () => renderer.setRenderTarget(target));
+    profile.stopTimings();
+
+    expect((await first)[0]!.resources?.targetBytes).toBe(512);
+    expect((await second)[0]!.resources?.targetBytes).toBe(2048);
+    expect(renderer.setRenderTarget).toBe(set);
+  });
+
+  it('drops the previous inventory when Performance is restarted', async () => {
+    const renderer = cpuOnlyRenderer();
+    renderer.initRenderTarget = vi.fn();
+    const profile = timed(renderer);
+    renderer.initRenderTarget(new THREE.WebGLRenderTarget(10, 10));
+    profile.stopTimings();
+    profile.startTimings();
+    const recorded = recordFrames({ frames: 2 });
+    runFrames(profile, 0, 2);
+
+    expect((await recorded)[0]!.resources).toEqual({ targets: [], targetBytes: 0, programBuilds: [] });
+  });
+
   it('rejects while no view has Performance on (error case)', async () => {
     started.push(startFrameCount(cpuOnlyRenderer(), () => {}));
     await expect(recordFrames()).rejects.toThrow('expected a view with Performance on');
