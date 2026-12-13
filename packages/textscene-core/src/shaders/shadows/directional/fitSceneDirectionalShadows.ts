@@ -13,7 +13,12 @@ import {
 } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { DirectionalShadowDeclaration } from './declaration.js';
 import { dropLight, isDropped, restoreDroppedLight } from './droppedLight.js';
-import { isViewingCamera, type DirectionalShadowBox, type ViewingCamera } from './fitDirectionalShadowBox.js';
+import {
+  isViewingCamera,
+  LightAxes,
+  type DirectionalShadowBox,
+  type ViewingCamera,
+} from './fitDirectionalShadowBox.js';
 import { fitDirectionalShadowSplits, type DirectionalShadowSplits } from './fitDirectionalShadowSplits.js';
 import {
   declaredDirectionalLights,
@@ -160,7 +165,10 @@ const scratchPlacement: LightPlacement = {
 };
 
 /** Valid through one light's fit. A failed fit must leave the previous planes and cameras together. */
-const scratchCasters = Array.from({ length: DIRECTIONAL_SHADOW_MAX_SPLITS }, () => new THREE.Frustum());
+const scratchCasters = {
+  axes: new LightAxes(),
+  planes: Array.from({ length: DIRECTIONAL_SHADOW_MAX_SPLITS }, () => new THREE.Frustum()),
+};
 
 /** The current camera, held only through this pass over its lights. */
 const scratchView = new ShadowView();
@@ -208,7 +216,7 @@ function fitSplitLight(
   sun.shadow.setSplits(declaration.splitCount, lightRect);
   sun.shadow.flattensNearCasters = declaration.flattensNearCasters;
   sun.shadow.casterBias = declaration.casterBias;
-  sun.shadow.casterCull.set(view, placement.lightPosition, placement.targetPosition);
+  sun.shadow.casterCull.set(view, scratchCasters.axes);
   applySplits(sun, placement, splits);
 }
 
@@ -230,7 +238,7 @@ function applySplits(sun: SplitSunLight, placement: LightPlacement, splits: Dire
   sun.shadow.godotRangeBegins.fromArray(splits.godotRangeBegins);
   sun.shadow.zRanges.fromArray(splits.zRanges);
   sun.shadow.fade = splits.fade;
-  sun.shadow.placeSplitFrusta(scratchCasters);
+  sun.shadow.placeSplitFrusta(scratchCasters.planes);
 }
 
 /** @perFrame */

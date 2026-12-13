@@ -15,6 +15,7 @@ import {
   viewSlice,
   type DirectionalShadowBox,
   type DirectionalShadowFitInput,
+  type LightAxes,
 } from './fitDirectionalShadowBox.js';
 
 export interface DirectionalShadowSplitFitInput extends Omit<DirectionalShadowFitInput, 'shadowMapSize'> {
@@ -51,24 +52,27 @@ export interface DirectionalShadowSplits {
  */
 export function fitDirectionalShadowSplits(
   input: DirectionalShadowSplitFitInput,
-  casterPlanes?: readonly Frustum[]
+  casters?: { axes: LightAxes; planes: readonly Frustum[] }
 ): DirectionalShadowSplits | null {
   const { declaration } = input;
   const { splitCount } = declaration;
   const blends = blendsSplits(splitCount, declaration.blendSplits);
   const distances = directionalShadowSplitDistances(viewSlice(input), splitCount, declaration.splitOffsets);
-  const fitter = new DirectionalShadowBoxFitter({
-    camera: input.camera,
-    lightPosition: input.lightPosition,
-    targetPosition: input.targetPosition,
-    up: input.up,
-    declaration,
-    shadowMapSize: directionalShadowSplitTextureSize(splitCount, input.lightRect),
-  });
+  const fitter = new DirectionalShadowBoxFitter(
+    {
+      camera: input.camera,
+      lightPosition: input.lightPosition,
+      targetPosition: input.targetPosition,
+      up: input.up,
+      declaration,
+      shadowMapSize: directionalShadowSplitTextureSize(splitCount, input.lightRect),
+    },
+    casters?.axes
+  );
 
   const boxes: DirectionalShadowBox[] = [];
   for (let split = 0; split < splitCount; split++) {
-    const box = fitter.fit(directionalShadowSplitRange(distances, split, blends), casterPlanes?.[split]);
+    const box = fitter.fit(directionalShadowSplitRange(distances, split, blends), casters?.planes[split]);
     if (!box) return null;
     boxes.push(box);
   }

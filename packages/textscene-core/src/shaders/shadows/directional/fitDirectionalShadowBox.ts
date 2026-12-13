@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { snapped } from '../../../godot/math/math.js';
 import {
   DIRECTIONAL_SHADOW_CASTER_CULL_REACH,
+  centredSplitExtent,
   directionalShadowSlice,
   directionalShadowSnapStep,
   directionalShadowTexelSize,
@@ -58,10 +59,10 @@ export interface DirectionalShadowBox {
 }
 
 /** The light's axes, as three's `lookAt` builds them. +Z points back towards the light. */
-interface LightAxes {
-  x: THREE.Vector3;
-  y: THREE.Vector3;
-  z: THREE.Vector3;
+export class LightAxes {
+  readonly x = new THREE.Vector3();
+  readonly y = new THREE.Vector3();
+  readonly z = new THREE.Vector3();
 }
 
 const NDC_CORNERS: readonly (readonly [number, number])[] = [
@@ -99,11 +100,14 @@ export function viewSlice(
 
 /** Fits each split's box on the light's axes. */
 export class DirectionalShadowBoxFitter {
-  private readonly axes: LightAxes;
-
   /** @perFrame */
-  constructor(private readonly input: DirectionalShadowFitInput) {
-    this.axes = lightAxes(input.lightPosition, input.targetPosition, input.up);
+  constructor(
+    private readonly input: DirectionalShadowFitInput,
+    private readonly axes = new LightAxes()
+  ) {
+    // Match three's LightShadow.updateMatrices, including its choice of roll.
+    scratchBasis.lookAt(input.lightPosition, input.targetPosition, input.up);
+    scratchBasis.extractBasis(axes.x, axes.y, axes.z);
   }
 
   /**
@@ -236,9 +240,15 @@ function writeCameraSliceCorners(
   farDepth: number,
   corners: THREE.Vector3[]
 ): THREE.Vector3[] {
+  // Undo the lens offset only for the split. The tighter light cull takes the actual viewing frustum.
+  const m = camera.projectionMatrix.elements;
+  const orthogonal = m[11] === 0;
+  const extent = orthogonal ? 1 : centredSplitExtent(m[0]!, m[8]!);
+  const centreX = orthogonal ? m[12]! : -m[8]!;
+  const centreY = orthogonal ? m[13]! : -m[9]!;
   for (let ray = 0; ray < NDC_CORNERS.length; ray++) {
-    const x = NDC_CORNERS[ray]![0];
-    const y = NDC_CORNERS[ray]![1];
+    const x = centreX + NDC_CORNERS[ray]![0] * extent;
+    const y = centreY + NDC_CORNERS[ray]![1] * extent;
     scratchOnNearPlane.set(x, y, -1).applyMatrix4(camera.projectionMatrixInverse);
     scratchOnFarPlane.set(x, y, 1).applyMatrix4(camera.projectionMatrixInverse);
     writeCornerAtDepth(camera, nearDepth, corners[2 * ray]!);
@@ -271,19 +281,4 @@ function pointAtDepth(
 ): THREE.Vector3 {
   const t = (-depth - a.z) / (b.z - a.z);
   return target.copy(a).lerp(b, t);
-}
-
-/**
- * Built by `Matrix4.lookAt` as three's `LightShadow.updateMatrices` does, so the box matches three's.
- * @perFrame
- */
-function lightAxes(
-  lightPosition: THREE.Vector3,
-  targetPosition: THREE.Vector3,
-  up: THREE.Vector3
-): LightAxes {
-  const axes: LightAxes = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
-  scratchBasis.lookAt(lightPosition, targetPosition, up);
-  scratchBasis.extractBasis(axes.x, axes.y, axes.z);
-  return axes;
 }

@@ -205,7 +205,10 @@ export function vector3Unit({ x, y, z }: Vector3): Vector3 {
   return vector3NormalizeInto({ ...VECTOR3_ZERO }, x, y, z);
 }
 
-/** @canonical Dot product of two Vector3 objects */
+/**
+ * @canonical Dot product of two Vector3 objects
+ * @perFrame
+ */
 export function vector3DotOf(a: Vector3, b: Vector3): number {
   return vector3DotComponents(a.x, a.y, a.z, b.x, b.y, b.z);
 }

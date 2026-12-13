@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { basisOrthonormalize, basisSetColumn, type MutableBasis } from '../../../godot/math/basis.js';
+import { vector3DotOf, vector3NormalizeInto } from '../../../godot/math/vector.js';
+import type { LightAxes } from './fitDirectionalShadowBox.js';
 import {
   MAX_SHADOW_CULL_PLANES,
   SHADOW_SILHOUETTES,
@@ -15,6 +18,31 @@ const projection = new THREE.Frustum();
 const towardLight = new THREE.Vector3();
 const third = new THREE.Vector3();
 
+/** Scratch for one light's culling direction. */
+const basis: MutableBasis = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+/**
+ * Light3D disables scale (light_3d.cpp:497) before the culler normalizes its Z column
+ * (rendering_light_culler.cpp:109-110). At a parallel edge a single bit can change the facing test.
+ * @perFrame
+ */
+function faceLight(axes: LightAxes): void {
+  basisSetColumn(basis, 0, axes.x);
+  basisSetColumn(basis, 1, axes.y);
+  basisSetColumn(basis, 2, axes.z);
+  for (let i = 0; i < basis.length; i++) basis[i] = Math.fround(basis[i]!);
+  basisOrthonormalize(basis);
+  vector3NormalizeInto(towardLight, basis[2], basis[5], basis[8]);
+}
+
+/**
+ * A unit step from a far corner loses low bits in real_t (rendering_light_culler.cpp:275-284).
+ * @perFrame
+ */
+function realPoint(point: THREE.Vector3): void {
+  point.set(Math.fround(point.x), Math.fround(point.y), Math.fround(point.z));
+}
+
 /** The viewing camera's world-space planes and corners, shared by all the lights of one fit. */
 export class ShadowView {
   readonly corners = Array.from({ length: 8 }, () => new THREE.Vector3());
@@ -27,11 +55,17 @@ export class ShadowView {
     const turned = drawsGodotRows(camera);
     const order = turned ? TURNED_ORDER : GODOT_ORDER;
     const top = turned ? -1 : 1;
-    for (let i = 0; i < order.length; i++) this.planes[i]!.copy(source[order[i]!]!);
+    for (let i = 0; i < order.length; i++) {
+      const plane = this.planes[i]!.copy(source[order[i]!]!);
+      realPoint(plane.normal);
+    }
     const near = camera.reversedDepth ? 1 : camera.coordinateSystem === THREE.WebGPUCoordinateSystem ? 0 : -1;
     const far = camera.reversedDepth ? 0 : 1;
     for (let i = 0; i < this.corners.length; i++) {
-      this.corners[i]!.set(i & 2 ? 1 : -1, i & 1 ? -top : top, i & 4 ? near : far).unproject(camera);
+      const corner = this.corners[i]!.set(i & 2 ? 1 : -1, i & 1 ? -top : top, i & 4 ? near : far).unproject(
+        camera
+      );
+      realPoint(corner);
     }
     return this;
   }
@@ -57,14 +91,14 @@ export class DirectionalCasterCull {
    * three's planes face inwards, so we use the direction towards the light for the facing test.
    * @perFrame
    */
-  set(view: ShadowView | null, light: THREE.Vector3, target: THREE.Vector3): void {
+  set(view: ShadowView | null, axes: LightAxes): void {
     this.count = 0;
     if (!view) return;
-    towardLight.subVectors(light, target).normalize();
+    faceLight(axes);
     let mask = 0;
     for (let i = 0; i < view.planes.length; i++) {
       const plane = view.planes[i]!;
-      if (plane.normal.dot(towardLight) > 0) {
+      if (vector3DotOf(plane.normal, towardLight) > 0) {
         this.planes[this.count++]!.copy(plane);
         mask |= 1 << i;
       }
@@ -74,6 +108,7 @@ export class DirectionalCasterCull {
       const a = view.corners[winding[i]!]!;
       const b = view.corners[winding[(i + 1) % winding.length]!]!;
       third.copy(a).add(towardLight);
+      realPoint(third);
       if (skipsShadowEdge(a.distanceTo(b), b.distanceTo(third), a.distanceTo(third))) continue;
       this.planes[this.count++]!.setFromCoplanarPoints(a, b, third);
     }

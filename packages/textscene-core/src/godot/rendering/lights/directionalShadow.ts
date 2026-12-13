@@ -27,6 +27,19 @@ export const DIRECTIONAL_SHADOW_ATLAS_DEPTH_BITS = 16;
 /** How far past a split box's light side Godot culls casters (`renderer_scene_cull.cpp:2322`). */
 export const DIRECTIONAL_SHADOW_CASTER_CULL_REACH = 1e6;
 
+/**
+ * RendererSceneCull rebuilds a centred split at the camera's aspect and horizontal field of view
+ * (renderer_scene_cull.cpp:2190-2201). The half-width in the offset camera's clip coordinates is
+ * the slope to that new right edge times the projection scale (projection.cpp:879-890).
+ * @perFrame
+ */
+export function centredSplitExtent(scale: number, offset: number): number {
+  if (!offset) return 1;
+  const right = Math.atan2(offset + 1, scale);
+  const left = Math.atan2(offset - 1, scale);
+  return Math.tan((right - left) / 2) * scale;
+}
+
 /** The reversed depth a pancaked caster stops at (`scene_forward_clustered.glsl:679-682`). */
 export const DIRECTIONAL_SHADOW_PANCAKE_DEPTH = 0.9999;
 
