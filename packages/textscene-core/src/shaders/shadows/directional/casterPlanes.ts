@@ -5,10 +5,12 @@ import {
   skipsShadowEdge,
 } from '../../../godot/rendering/lights/shadowCasterCull.js';
 import { cameraFrustum } from '../../pipeline/cameraFrustum.js';
+import { drawsGodotRows } from '../../pipeline/godotRows.js';
 import { CasterVolume } from '../casterVolume.js';
 
 // three orders the planes right, left, bottom, top, far, near (Frustum.js:104-123).
 const GODOT_ORDER = [5, 4, 1, 3, 0, 2];
+const TURNED_ORDER = [5, 4, 1, 2, 0, 3];
 const projection = new THREE.Frustum();
 const towardLight = new THREE.Vector3();
 const third = new THREE.Vector3();
@@ -21,11 +23,15 @@ export class ShadowView {
   /** @perFrame */
   set(camera: THREE.Camera): this {
     const source = cameraFrustum(camera, projection).planes;
-    for (let i = 0; i < GODOT_ORDER.length; i++) this.planes[i]!.copy(source[GODOT_ORDER[i]!]!);
+    // renderInGodotRows reverses clip Y. The silhouette table needs both the planes and corners upright.
+    const turned = drawsGodotRows(camera);
+    const order = turned ? TURNED_ORDER : GODOT_ORDER;
+    const top = turned ? -1 : 1;
+    for (let i = 0; i < order.length; i++) this.planes[i]!.copy(source[order[i]!]!);
     const near = camera.reversedDepth ? 1 : camera.coordinateSystem === THREE.WebGPUCoordinateSystem ? 0 : -1;
     const far = camera.reversedDepth ? 0 : 1;
     for (let i = 0; i < this.corners.length; i++) {
-      this.corners[i]!.set(i & 2 ? 1 : -1, i & 1 ? -1 : 1, i & 4 ? near : far).unproject(camera);
+      this.corners[i]!.set(i & 2 ? 1 : -1, i & 1 ? -top : top, i & 4 ? near : far).unproject(camera);
     }
     return this;
   }

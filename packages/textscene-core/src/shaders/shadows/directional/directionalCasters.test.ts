@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { renderInGodotRows } from '../../pipeline/godotRows.js';
 import { directionalShadowUserData } from './declaration.js';
 import { directionalShadowDeclaration } from './godotShadowDeclaration.js';
 import {
@@ -56,6 +57,19 @@ function draws(shadow: NonNullable<ReturnType<typeof splitSunOf>>['shadow'], mes
 }
 
 describe("Godot's directional caster planes", () => {
+  it('keeps the same silhouettes when the game view turns clip Y for the draw', () => {
+    const { scene, box, sphere, behind, fit } = counted();
+    const view = perspective();
+    const render = () => {
+      const shadow = fit(view, 2);
+      expect([box, sphere, behind].map((mesh) => draws(shadow, mesh))).toEqual([3, 3, 0]);
+    };
+    render();
+    renderInGodotRows({ render } as unknown as THREE.WebGLRenderer, scene, view);
+    render();
+    releaseSceneLights(scene);
+  });
+
   it('excludes a box touching the outer plane and follows its next pose', () => {
     const { scene, box, fit } = counted();
     const camera = new THREE.OrthographicCamera(-4, 4, 3, -3, 0.05, 4000);
