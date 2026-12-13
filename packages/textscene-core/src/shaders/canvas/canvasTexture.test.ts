@@ -24,6 +24,30 @@ const texture8x4 = () => new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
 const renderTarget8x4 = () => new THREE.WebGLRenderTarget(8, 4).texture;
 
 describe('CanvasTextureBinding', () => {
+  it('rewrites its own uniform vector while previously returned texel sizes keep their values', () => {
+    const a = bound();
+    const b = bound();
+    const source = texture8x4();
+    const first = a.binding.bind(source, GODOT_CANVAS_TEXTURE_STATE);
+    const size = a.param('color_texture_pixel_size');
+    b.binding.bind(source, GODOT_CANVAS_TEXTURE_STATE);
+    expect(b.param('color_texture_pixel_size')).not.toBe(size);
+    source.image = { data: new Uint8Array(16 * 8 * 4), width: 16, height: 8 };
+    source.needsUpdate = true;
+    const resized = a.binding.bind(source, GODOT_CANVAS_TEXTURE_STATE);
+    expect(a.param('color_texture_pixel_size')).toBe(size);
+    expect(size).toEqual(new THREE.Vector2(1 / 16, 1 / 8));
+    expect(b.param('color_texture_pixel_size')).toEqual(new THREE.Vector2(1 / 8, 1 / 4));
+    expect(a.binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE)).toBeUndefined();
+    expect(a.param('color_texture_pixel_size')).toBe(size);
+    expect(size).toEqual(new THREE.Vector2(1, 1));
+    expect(first).toEqual({ x: 1 / 8, y: 1 / 4 });
+    expect(resized).toEqual({ x: 1 / 16, y: 1 / 8 });
+    a.binding.dispose();
+    b.binding.dispose();
+    source.dispose();
+  });
+
   it('keeps the bound texture list on a resize and replaces it for a different map', () => {
     const { binding, texture } = bound();
     const color = texture8x4();

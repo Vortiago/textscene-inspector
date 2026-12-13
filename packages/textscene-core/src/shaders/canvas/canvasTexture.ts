@@ -78,8 +78,7 @@ export const DEFAULT_CANVAS_MAPS: CanvasMaps = Object.freeze({
 
 /** What the push constants of a rect batch read from its texture (`renderer_canvas_render_rd.h:554-565`). */
 interface BatchTexture {
-  readonly width: number;
-  readonly height: number;
+  readonly pixelSize: THREE.Vector2;
   readonly maps: CanvasMaps;
   readonly flips: number;
 }
@@ -96,13 +95,13 @@ const batchFlagsOf = ({ normal, specularShininess }: CanvasMaps) =>
   (normal ? BATCH_FLAGS_DEFAULT_NORMAL_MAP_USED : 0);
 
 /** The texel size reads the image's size, so a texture whose image has not loaded cannot draw. */
-function sizeOf(texture: THREE.Texture): { width: number; height: number } {
-  const image = texture.image as Partial<BatchTexture> | null;
+function writePixelSize(into: THREE.Vector2, texture: THREE.Texture): void {
+  const image = texture.image as { width?: number; height?: number } | null;
   if (!image?.width || !image.height)
     throw new Error(
       `expected a canvas texture with a loaded, sized image, got ${image?.width ?? 'no'} by ${image?.height ?? 'no'} texels`
     );
-  return { width: image.width, height: image.height };
+  into.set(1 / image.width, 1 / image.height);
 }
 
 export const DEFAULT_TEXEL_SIZE: TexelSize = {
@@ -115,7 +114,7 @@ const TEXTURE_BINDINGS: readonly Binding<BatchTexture>[] = [
   {
     uniform: 'params.color_texture_pixel_size',
     godot: 'renderer_canvas_render_rd.cpp:3351',
-    value: ({ width, height }) => new THREE.Vector2(1 / width, 1 / height),
+    value: ({ pixelSize }) => pixelSize,
   },
   {
     uniform: 'params.specular_shininess',
@@ -139,6 +138,8 @@ export class CanvasTextureBinding {
   private bound: readonly THREE.Texture[] = [];
   private readonly white = sharedDefaultTexture('flat', 'white');
   private readonly normal = sharedDefaultTexture('flat', 'normal');
+  /** Written by `bind` and cleared on disposal. Each binding owns the vector its uniform can retain. */
+  private readonly batch = { pixelSize: new THREE.Vector2(), maps: DEFAULT_CANVAS_MAPS, flips: 0 };
 
   /** Written only by `bind`: the light atlas the binding holds a shared copy of, and that copy's state. */
   private atlas: {
@@ -180,16 +181,19 @@ export class CanvasTextureBinding {
       if (atlas) next.push(atlas);
       this.bound = next;
     }
-    const flips = flipWordOf({
+    const { batch } = this;
+    batch.flips = flipWordOf({
       color_texture: color,
       normal_texture: normal,
       specular_texture: specular,
       atlas_texture: atlas,
     });
-    const size = texture ? sizeOf(color) : TEXTURE_STORAGE_DEFAULT_CANVAS_TEXTURE_SIZE;
-    writeBindings(TEXTURE_BINDINGS, this.draw.uniforms, { ...size, maps, flips });
-    // Nothing, not the default's size: a record with no texture reads the whole default texture.
-    return texture ? { x: 1 / size.width, y: 1 / size.height } : undefined;
+    batch.maps = maps;
+    if (texture) writePixelSize(batch.pixelSize, color);
+    else batch.pixelSize.copy(DEFAULT_TEXEL_SIZE);
+    writeBindings(TEXTURE_BINDINGS, this.draw.uniforms, batch);
+    // The caller can keep the texel size across binds. Without a texture the record reads the whole image.
+    return texture ? { x: batch.pixelSize.x, y: batch.pixelSize.y } : undefined;
   }
 
   /** The color, normal, specular and light atlas textures the last `bind` bound. */
@@ -199,6 +203,7 @@ export class CanvasTextureBinding {
 
   /** Lets go of the copies it binds. */
   dispose(): void {
+    this.batch.maps = DEFAULT_CANVAS_MAPS;
     this.releaseLightAtlas();
     for (const copies of this.copies.values()) copies.release([]);
     this.bound = [];
