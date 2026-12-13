@@ -9,7 +9,7 @@ import {
 } from '../../../../godot/math/transform3d.js';
 import { vector3Div, vector3Sub } from '../../../../godot/math/vector.js';
 import { ReferenceType } from '../../../../godot/scene/boneConstraint3d.js';
-import type { PoseModifierReader } from '../../skeleton3d/poseModifier.js';
+import { readerWithTargets, type PoseModifierReader } from '../../skeleton3d/poseModifier.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import type { BoneConstraintSetting, BoneConstraint3DProperties } from './types.js';
 
@@ -28,37 +28,23 @@ export function constraintReader<T extends BoneConstraintSetting>(
   apply: ConstraintEdit<T>
 ): PoseModifierReader {
   // bone_constraint_3d.cpp:300-332
-  const reader: PoseModifierReader = (node, world) => {
-    const { active, influence, settings } = node.properties as BoneConstraint3DProperties<T>;
-    if (!active) return null;
-    return {
-      influence,
-      edit(poses) {
-        for (const setting of settings) {
-          if (setting.amount <= 0) continue;
-          const bone = boneOf(poses, setting.applyBoneName, setting.applyBone);
-          if (bone < 0) continue;
-          if (setting.referenceType === ReferenceType.BONE) {
-            const reference = boneOf(poses, setting.referenceBoneName, setting.referenceBone);
-            if (reference >= 0) apply(poses, setting, bone, reference, influence);
-          } else if (setting.referenceNode) {
-            const target = world.nodeGlobal(setting.referenceNode);
-            if (target)
-              apply(poses, setting, bone, { node: target, skeleton: world.skeletonGlobal }, influence);
-          }
+  return readerWithTargets<BoneConstraint3DProperties<T>>(
+    (setting) => (setting.referenceType === ReferenceType.BONE ? [] : [setting.referenceNode]),
+    ({ settings, influence }, poses, skeleton, sample) => {
+      for (const setting of settings) {
+        if (setting.amount <= 0) continue;
+        const bone = boneOf(poses, setting.applyBoneName, setting.applyBone);
+        if (bone < 0) continue;
+        if (setting.referenceType === ReferenceType.BONE) {
+          const reference = boneOf(poses, setting.referenceBoneName, setting.referenceBone);
+          if (reference >= 0) apply(poses, setting, bone, reference, influence);
+        } else {
+          const [node] = sample(setting);
+          if (node) apply(poses, setting, bone, { node, skeleton }, influence);
         }
-      },
-    };
-  };
-  reader.nodeTargets = (node) => {
-    const { active, settings } = node.properties as BoneConstraint3DProperties<T>;
-    return active
-      ? settings
-          .filter((s) => s.referenceType !== ReferenceType.BONE && s.referenceNode)
-          .map((s) => s.referenceNode)
-      : [];
-  };
-  return reader;
+      }
+    }
+  );
 }
 
 /** @canonical Resolve a copy or conversion reference in the apply parent's space or relative to rest */

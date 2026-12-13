@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { identityTransform3D } from '../../../../godot/math/transform3d';
 import { makeNode } from '../../../../parser/testing/parserKit';
 import { nodeRegistry } from '../../../../core/NodeRegistry';
 import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
 import { Node3D } from '../../../base/node3d/Component';
+import { BonePoses } from '../../skeleton3d/skeletonPose';
 import { parseTwoBoneIK3D } from './parser';
 import './index';
 import './index.r3f';
@@ -35,6 +36,7 @@ describe('TwoBoneIK3D registration', () => {
       'settings/0/target_node': 'NodePath("../../Target")',
       'settings/0/pole_node': 'NodePath("../../Pole")',
       'settings/2/pole_direction': '1',
+      'settings/2/pole_node': 'NodePath("../../Other")',
     };
     const active = makeNode('Mod', 'TwoBoneIK3D', { rawProperties });
     const inactive = makeNode('Mod', 'TwoBoneIK3D', {
@@ -43,8 +45,15 @@ describe('TwoBoneIK3D registration', () => {
     it('reads modifier influence', () => {
       expect(reader(active, world)?.influence).toBe(0.5);
     });
-    it('tracks the active targets', () => {
-      expect(reader.nodeTargets!(active)).toEqual(['../../Target', '../../Pole']);
+    it('tracks active targets including a lone pole', () => {
+      expect(reader.nodeTargets!(active)).toEqual(['../../Target', '../../Pole', '../../Other']);
+    });
+    it('samples complete target and pole pairs only during the edit', () => {
+      const nodeGlobal = vi.fn(world.nodeGlobal);
+      const modifier = reader(active, { ...world, nodeGlobal })!;
+      expect(nodeGlobal).not.toHaveBeenCalled();
+      modifier.edit(new BonePoses([], false));
+      expect(nodeGlobal.mock.calls).toEqual([['../../Target'], ['../../Pole']]);
     });
     it('skips inactive modifiers', () => {
       expect(reader(inactive, world)).toBeNull();
