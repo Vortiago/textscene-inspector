@@ -289,7 +289,7 @@ export class SceneNodes implements HandleHost {
       );
     }
     const properties = this.properties.forAccess(access);
-    const pending = properties.beforeMaterialWrite(targetPath, node, property);
+    const pending = properties.beforeMaterialWrite(targetPath, node, property, value);
     const previous = pending && (await pending);
     if (pending) this.assertSameText(generation, path);
     const before = properties.writes();
