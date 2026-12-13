@@ -154,11 +154,90 @@ function allocationRuns(reports) {
   });
 }
 
+/** A host GPU report of one settled capture. Only the preview server port may change between runs. */
+function gpuRun(report, index) {
+  const { recording, capture, browser } = report ?? {};
+  const {
+    device,
+    frames,
+    mode,
+    displayTicks,
+    warmupFrames,
+    openingSha256: sha256,
+    gpuSpread,
+    timings,
+    frameMs,
+    draws,
+  } = recording ?? {};
+  const problem = (reason) => new Error(`Invalid GPU recording ${index + 1}: ${reason}`);
+  const positive = (value) => isCount(value) && value > 0;
+  const named = (value) => typeof value === 'string' && value.length > 0;
+  if (
+    !named(browser) ||
+    !named(capture?.fixture) ||
+    !named(device?.gpu) ||
+    !hasViewSize(device.canvas) ||
+    !URL.canParse(device.url) ||
+    !/^[\da-f]{64}$/.test(sha256 ?? '')
+  )
+    throw problem('expected the browser, scene, named GPU, canvas, URL and opening PNG hash');
+  if (
+    !positive(frames) ||
+    frames !== capture.gpuTimeFrames ||
+    !isCount(warmupFrames) ||
+    !positive(displayTicks) ||
+    (capture.saturate
+      ? mode !== 'saturated' || displayTicks >= frames
+      : mode !== 'display' || displayTicks !== frames) ||
+    (capture.draws ? !Array.isArray(draws) : draws !== undefined)
+  )
+    throw problem('expected the requested frame count, display ticks and recording mode');
+
+  const { gpuSamples, gpuPending, gpuDropped, gpuBusyShare, gpuMs, steps } = timings ?? {};
+  if (
+    !timings?.hasGpuTimer ||
+    !gpuSpread ||
+    !positive(gpuSamples) ||
+    !isCount(gpuPending) ||
+    !isCount(gpuDropped) ||
+    gpuSamples + gpuPending + gpuDropped !== frames ||
+    !Array.isArray(steps) ||
+    !steps.length
+  )
+    throw problem('expected GPU results and counts covering all recorded frames');
+
+  const rows = new Map();
+  const add = (label, metrics) => {
+    if (rows.has(label)) throw problem(`repeated row ${label}`);
+    if (Object.values(metrics).some((value) => !Number.isFinite(value) || value < 0))
+      throw problem(`missing or negative measurement for ${label}`);
+    rows.set(label, { output: sha256, metrics });
+  };
+  const { lowMs, medianMs, highMs } = gpuSpread;
+  add('GPU frame', { lowMs, medianMs, highMs, gpuMs, frameMs, gpuBusyShare });
+  if (lowMs > medianMs || medianMs > highMs || !frameMs || gpuBusyShare !== gpuMs / frameMs)
+    throw problem('inconsistent frame spread or busy share');
+  for (const s of steps) {
+    if (!named(s?.step)) throw problem('unnamed step');
+    add(`Step ${s.step}`, { gpuMs: s.gpuMs, drawCallsPerFrame: s.drawCallsPerFrame });
+  }
+  for (const d of draws ?? []) {
+    const key = [d?.step, d?.object, d?.material];
+    if (!key.every((value) => typeof value === 'string')) throw problem('invalid draw label');
+    add(`Draw ${JSON.stringify(key)}`, { gpuMs: d.gpuMs, callsPerFrame: d.callsPerFrame });
+  }
+  const url = new URL(device.url);
+  url.port = '';
+  const setup = { browser, capture, device: { ...device, url: url.href }, mode, displayTicks, warmupFrames };
+  return { setup, rows, sha256, coverage: { gpuSamples, gpuPending, gpuDropped } };
+}
+
 /** Each pair has a control first. Summarise runs independently to keep one slow process visible. */
 export function compareReports(reports) {
   if (!reports.length || reports.length % 2) throw new Error('Expected one or more before/after pairs');
   const allocations = reports.some((report) => report?.samplingIntervalBytes !== undefined);
-  const runs = allocations ? allocationRuns(reports) : reports.map(run);
+  const gpu = reports.some((report) => report?.recording !== undefined);
+  const runs = allocations ? allocationRuns(reports) : reports.map(gpu ? gpuRun : run);
   const { setup, rows } = runs[0];
   const results = [];
   for (const [index, other] of runs.entries()) {
@@ -188,7 +267,7 @@ export function compareReports(reports) {
     }
   }
   const result = { setup, pairs: runs.length / 2, results };
-  if (allocations) {
+  if (allocations || gpu) {
     result.sha256 = runs[0].sha256;
     result.coverage = runs.map(({ coverage }) => coverage);
   }
@@ -201,6 +280,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     positionals.map(async (path) => JSON.parse(await readFile(path, 'utf8')))
   );
   const result = compareReports(reports);
+  if (result.coverage?.[0]?.gpuSamples !== undefined) console.table(result.coverage);
   if (values.out)
     await writeFile(values.out, JSON.stringify({ files: positionals, ...result }, null, 2) + '\n');
   console.table(

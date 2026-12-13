@@ -228,6 +228,22 @@ Add `--draws` to `pnpm ref:ours --gpu-time` to include each draw and framebuffer
 clear in the JSON report. This adds a timer query per command. Run both builds
 again without that flag to measure the whole frame with less overhead.
 
+Use the same command on both builds with a separate `--report` file for each run.
+Alternate the execution order, then list each pair with its baseline first.
+
+```sh
+pnpm perf:compare old1.json new1.json old2.json new2.json --out twin-comparison.json
+```
+
+The comparison checks the opening PNG hash, capture options, browser, GPU, canvas,
+warmup, recording mode and row names. The preview port may differ. The hash uses
+the image taken before profiling. It cannot verify later frames or establish Godot
+parity. Compare the same scene with `pnpm ref:diff` separately. For each report,
+check the sample counts and busy share before interpreting a change in milliseconds.
+Each step and optional draw reports its mean GPU time and calls per frame. A draw
+row names the step, object and material. Reports without matching rows or with no
+GPU samples cannot be compared.
+
 `recording.timings.gpuSamples` counts the recorded frames whose GPU queries completed in
 time. A recording excludes late results from before its first draw. It does not wait for
 the driver after its final draw. Check this count when comparing short runs. If no samples

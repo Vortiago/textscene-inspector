@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } from './run.mjs';
@@ -142,8 +143,8 @@ export function captureOursIn(browser, baseUrl, capture) {
 
 /** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
 export function timeOursIn(browser, baseUrl, capture, frames) {
-  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page) =>
-    profileCanvas(page, frames, capture)
+  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, (page, opening) =>
+    profileCanvas(page, frames, capture, opening)
   );
 }
 
@@ -151,7 +152,8 @@ export function timeOursIn(browser, baseUrl, capture, frames) {
  * Warm up a saturated run inside the page so the measured run follows without a browser round trip.
  * @canonical Record GPU timings on one settled preview canvas
  */
-export async function profileCanvas(page, frames, { saturate, draws } = {}) {
+export async function profileCanvas(page, frames, { saturate, draws } = {}, opening) {
+  const warmupFrames = saturate ? GPU_TIME_WARMUP_FRAMES : 0;
   const options = { frames };
   if (saturate) options.saturate = true;
   if (draws) options.draws = true;
@@ -160,13 +162,15 @@ export async function profileCanvas(page, frames, { saturate, draws } = {}) {
       if (warmup) await globalThis.textscene.profile({ ...options, frames: warmup });
       return globalThis.textscene.profile(options);
     },
-    { options, warmup: saturate ? GPU_TIME_WARMUP_FRAMES : 0 }
+    { options, warmup: warmupFrames }
   );
   const recording = onlyRecording(views);
   if (saturate && (recording.mode !== 'saturated' || !(recording.displayTicks < recording.frames))) {
     throw new Error('expected a saturated recording with multiple frames per display tick');
   }
-  return recording;
+  if (!opening) return recording;
+  const openingSha256 = createHash('sha256').update(opening).digest('hex');
+  return { ...recording, warmupFrames, openingSha256 };
 }
 
 /** Each effect stage of the settled capture after two frames with Performance on, read one at a time. */

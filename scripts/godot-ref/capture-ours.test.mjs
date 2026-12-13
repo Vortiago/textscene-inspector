@@ -102,7 +102,7 @@ describe('ref:ours --gpu-time', () => {
 describe('profileCanvas', () => {
   const page = { evaluate: (run, options) => run(options) };
 
-  async function record(replies, options) {
+  async function record(replies, options, opening) {
     const calls = [];
     vi.stubGlobal('textscene', {
       profile: async (options) => {
@@ -111,7 +111,7 @@ describe('profileCanvas', () => {
       },
     });
     try {
-      return { result: await profileCanvas(page, 80, options), calls };
+      return { result: await profileCanvas(page, 80, options, opening), calls };
     } finally {
       vi.unstubAllGlobals();
     }
@@ -121,6 +121,19 @@ describe('profileCanvas', () => {
     const one = { frames: 80, mode: 'display', displayTicks: 80 };
     expect(await record([[one]])).toEqual({ result: one, calls: [{ frames: 80 }] });
   });
+
+  it.each([false, true])(
+    'keeps the opening image hash and warmup with the timings (saturated %s)',
+    async (saturate) => {
+      const one = { frames: 80, mode: saturate ? 'saturated' : 'display', displayTicks: saturate ? 20 : 80 };
+      const { result } = await record(saturate ? [[{}], [one]] : [[one]], { saturate }, Buffer.from('abc'));
+      expect(result).toEqual({
+        ...one,
+        warmupFrames: saturate ? GPU_TIME_WARMUP_FRAMES : 0,
+        openingSha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+      });
+    }
+  );
 
   it('warms up in the same mode before measuring the requested frames', async () => {
     const one = { frames: 80, mode: 'saturated', displayTicks: 20 };
