@@ -49,15 +49,23 @@ export function constructorRow(type: string, args: readonly string[]): Instructi
 /** A row Godot's table holds by id: `OP_INDEX`, `OP_CALL`, `OP_STRUCT`, `OP_EMPTY`. */
 export const namedRow = (id: string): InstructionRow => instruction(id)!;
 
+const overloads = new Map<string, readonly InstructionRow[]>();
+
 /** GLSL's rows, then Godot's other signatures, then the 16-bit float form of each float row. */
 export function builtInOverloads(name: string): readonly InstructionRow[] {
+  const cached = overloads.get(name);
+  if (cached) return cached;
   const glsl = GLSL_FUNCTION_ROWS.get(name) ?? [];
   const own = new Set(glsl.map((row) => row.id));
   const godot = overloadInstructions(name).filter(
     (row) => row.family.includes('function') && !own.has(row.id)
   );
   const rows = [...glsl, ...godot];
-  return [...rows, ...rows.flatMap((row) => float16Row(name, row) ?? [])];
+  // Only the two fixed instruction tables can add names. A miss can be any identifier the user typed.
+  if (rows.length === 0) return rows;
+  const expanded = [...rows, ...rows.flatMap((row) => float16Row(name, row) ?? [])];
+  overloads.set(name, expanded);
+  return expanded;
 }
 
 /** `GL_EXT_shader_explicit_arithmetic_types` adds a `float16_t` form. Nothing with a texture or no float. */
@@ -81,14 +89,21 @@ export function resolvedOverload(
 ): InstructionRow | undefined {
   let best: InstructionRow | undefined;
   let fewest = Number.POSITIVE_INFINITY;
-  for (const row of rows) {
+  candidate: for (const row of rows) {
     const params = row.args ?? [];
     if (params.length !== args.length) continue;
-    if (!params.every((param, index) => convertsImplicitly(args[index]!, param))) continue;
-    const conversions = params.filter(
-      (param, index) => canonicalType(param) !== canonicalType(args[index]!)
-    ).length;
-    if (conversions < fewest) [best, fewest] = [row, conversions];
+    let conversions = 0;
+    for (let index = 0; index < params.length; index++) {
+      const from = args[index]!;
+      const to = params[index]!;
+      if (from === to || canonicalType(from) === canonicalType(to)) continue;
+      if (!convertsImplicitly(from, to)) continue candidate;
+      conversions++;
+      if (conversions >= fewest) continue candidate;
+    }
+    if (conversions === 0) return row;
+    best = row;
+    fewest = conversions;
   }
   return best;
 }
