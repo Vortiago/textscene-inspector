@@ -61,6 +61,7 @@ describe('statsOf', () => {
     expect(timings).toEqual({
       gpuMs: null,
       gpuBusyShare: null,
+      gpuSamples: 0,
       hasGpuTimer: true,
       uploadsPerFrame: 0,
       uploadedTexelsPerFrame: 0,

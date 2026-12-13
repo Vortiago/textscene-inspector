@@ -26,6 +26,7 @@ const RECORDING: FrameRecording = {
   timings: {
     gpuMs: 120.5,
     gpuBusyShare: 120.5 / 124.375,
+    gpuSamples: 117,
     hasGpuTimer: true,
     uploadsPerFrame: 0,
     uploadedTexelsPerFrame: 0,
@@ -81,6 +82,7 @@ describe('runIssueUrl', () => {
     expect(body).toContain('124.38 ms a frame over 120 frames, CPU 3.46 ms');
     expect(body).toContain('GPU 120.50 ms (median 118.50, 10th 110.25, 90th 131.00)');
     expect(body).toContain('97% of frame interval');
+    expect(body).toContain('117 GPU samples');
   });
 
   it('names the programs the renderer held, as the Performance panel does', () => {

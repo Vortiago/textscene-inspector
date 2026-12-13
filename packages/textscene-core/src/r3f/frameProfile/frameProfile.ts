@@ -207,6 +207,8 @@ class Profile implements FrameProfile {
   private windowStart: number | null = null;
   private lastTimestamp: number | null = null;
   private isFrameOpen = false;
+  /** Increases at each frame start, across both published windows and recording boundaries. */
+  private frameNumber = 0;
   private frameStart = 0;
   private isViewDrawOpen = false;
   private resources: RenderResources | null = null;
@@ -251,13 +253,13 @@ class Profile implements FrameProfile {
       }
     }
     if (this.gpu) {
-      const frames = this.gpu.collect(this.addGpuTime, this.endGpuFrame);
-      for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).gpuFrames += frames;
+      this.sums.gpuFrames += this.gpu.collect(this.addGpuTime, this.endGpuFrame);
     }
     if (this.starting.length || this.recordings.some(settled)) this.startRecordings();
     this.windowStart ??= timestamp;
     this.lastTimestamp = timestamp;
     this.isFrameOpen = true;
+    this.frameNumber++;
     this.frameStart = this.now();
     this.renderer.info.reset();
     this.current = 'Other';
@@ -270,7 +272,7 @@ class Profile implements FrameProfile {
   endFrame(): void {
     if (!this.isFrameOpen) return;
     this.endSegment();
-    this.gpu?.endFrame();
+    this.gpu?.endFrame(this.frameNumber);
     this.current = 'Other';
     this.isViewDrawOpen = false;
     this.isFrameOpen = false;
@@ -386,7 +388,7 @@ class Profile implements FrameProfile {
 
   /** Starts a recording at the next frame. Its frames count in the published windows too. */
   record(options: RecordOptions): Promise<FrameRecording> {
-    const recording = new Recording(options);
+    const recording = new Recording(options, this.frameNumber + 1);
     this.starting.push(recording);
     if (recording.timesDraws) {
       this.unhookDraws ??= timeEachDraw(this.renderer, {
@@ -477,21 +479,24 @@ class Profile implements FrameProfile {
     }
   }
 
-  private readonly addGpuTime = ({ step, draw }: Segment, ns: number): void => {
+  private readonly addGpuTime = ({ step, draw }: Segment, ns: number, frame: number): void => {
     for (let i = 0; i <= this.recordings.length; i++) {
+      if (i > 0 && this.recordings[i - 1]!.firstFrame > frame) continue;
       const sums = this.sumsAt(i);
       sums.gpuNs += ns;
       add(sums.stepGpuNs, step, ns);
     }
     this.gpuFrameNs += ns;
     if (!draw) return;
-    addDrawGpuTime(this.recordings, draw, ns);
+    addDrawGpuTime(this.recordings, draw, ns, frame);
     add(this.gpuFrameDrawNs, draw, ns);
   };
 
-  private readonly endGpuFrame = (): void => {
-    for (let i = 0; i < this.recordings.length; i++)
-      this.recordings[i]!.addGpuFrame(this.gpuFrameNs, this.gpuFrameDrawNs);
+  private readonly endGpuFrame = (frame: number): void => {
+    for (let i = 0; i < this.recordings.length; i++) {
+      const recording = this.recordings[i]!;
+      if (recording.firstFrame <= frame) recording.addGpuFrame(this.gpuFrameNs, this.gpuFrameDrawNs);
+    }
     this.gpuFrameNs = 0;
     this.gpuFrameDrawNs.clear();
   };

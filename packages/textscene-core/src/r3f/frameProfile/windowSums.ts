@@ -76,6 +76,7 @@ function timingsOf(sums: WindowSums, hasGpuTimer: boolean, frameMs: number): Fra
   return {
     gpuMs,
     gpuBusyShare: gpuMs !== null && frameMs > 0 && Number.isFinite(frameMs) ? gpuMs / frameMs : null,
+    gpuSamples: sums.gpuFrames,
     hasGpuTimer,
     uploadsPerFrame: uploads / frames,
     uploadedTexelsPerFrame: sums.uploadedTexels / frames,

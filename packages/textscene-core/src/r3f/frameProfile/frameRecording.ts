@@ -48,7 +48,10 @@ export class Recording {
   private resolve!: (recording: FrameRecording) => void;
   private reject!: (error: Error) => void;
 
-  constructor({ frames = DEFAULT_FRAMES, draws = false, without }: RecordOptions) {
+  constructor(
+    { frames = DEFAULT_FRAMES, draws = false, without }: RecordOptions,
+    readonly firstFrame = 0
+  ) {
     if (!Number.isInteger(frames) || frames < 2) {
       throw new Error(`expected a whole count of 2 frames or more, got ${frames}`);
     }
@@ -82,6 +85,7 @@ export class Recording {
 
   /** Adds one GPU frame: its whole time, and each draw source's time in it. */
   addGpuFrame(frameNs: number, drawNs: ReadonlyMap<DrawSource, number>): void {
+    this.sums.gpuFrames++;
     this.frameGpuNs.push(frameNs);
     if (!this.timesDraws || drawNs.size === 0) return;
     this.drawTimedGpuFrames += 1;
@@ -176,8 +180,14 @@ export function countDraw(recordings: readonly Recording[], source: DrawSource):
 }
 
 /** Adds a draw's GPU time to each recording that times draws. */
-export function addDrawGpuTime(recordings: readonly Recording[], source: DrawSource, ns: number): void {
-  for (const recording of recordings) if (recording.timesDraws) add(recording.drawGpuNs, source, ns);
+export function addDrawGpuTime(
+  recordings: readonly Recording[],
+  source: DrawSource,
+  ns: number,
+  frame: number
+): void {
+  for (const recording of recordings)
+    if (recording.timesDraws && recording.firstFrame <= frame) add(recording.drawGpuNs, source, ns);
 }
 
 /** What `timeEachDraw` calls around each draw and each clear. */

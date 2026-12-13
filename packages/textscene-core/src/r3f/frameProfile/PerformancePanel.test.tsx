@@ -16,6 +16,7 @@ const COUNTS: FrameStats = {
 const TIMINGS: FrameTimings = {
   gpuMs: 8.125,
   gpuBusyShare: 8.125 / COUNTS.frameMs,
+  gpuSamples: 28,
   hasGpuTimer: true,
   uploadsPerFrame: 1.5,
   uploadedTexelsPerFrame: 122880,

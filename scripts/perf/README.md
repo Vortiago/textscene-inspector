@@ -200,6 +200,11 @@ This ratio measures the preview's commands. It cannot tell you the GPU frequency
 other applications are. Delayed samples can put the ratio above 100%. The share stays
 `null` without GPU results or a positive frame interval.
 
+`recording.timings.gpuSamples` counts the recorded frames whose GPU queries completed in
+time. A recording excludes late results from before its first draw. It does not wait for
+the driver after its final draw. Check this count when comparing short runs. If no samples
+arrived, use more frames on a browser with a GPU timer.
+
 ## Count the work behind a frame
 
 ```sh

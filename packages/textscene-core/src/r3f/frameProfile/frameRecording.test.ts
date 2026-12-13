@@ -110,6 +110,49 @@ describe('recorded render resources', () => {
 });
 
 describe('recordFrames', () => {
+  it('assigns late GPU frames to the recordings that drew them, including a shared draw', async () => {
+    const { gpu, renderer } = drawingRenderer(0);
+    const profile = timed(renderer);
+    const object = named(new THREE.Mesh(), 'Floor');
+    const material = new THREE.MeshBasicMaterial();
+    let cost = 8;
+    renderer.renderBufferDirect = () => gpu.advanceGpu(cost);
+    const first = recordFrames({ frames: 5, draws: true });
+    runFrames(profile, 0, 2, () => draw(renderer, object, material));
+    const second = recordFrames({ frames: 3, draws: true });
+    cost = 2;
+    for (let i = 2; i < 5; i++) {
+      runFrames(profile, i, 1, () => draw(renderer, object, material));
+      gpu.resolve();
+    }
+    const [earlier] = await first;
+    const [later] = await second;
+    expect(earlier!.timings.gpuMs).toBe(5);
+    expect(later!.timings.gpuMs).toBe(2);
+    expect(earlier!.timings.gpuSamples).toBe(4);
+    expect(later!.timings.gpuSamples).toBe(2);
+    expect(later!.timings.steps).toMatchObject([{ step: 'Other', gpuMs: 2 }]);
+    expect(later!.gpuSpread).toEqual(steady(2));
+    expect(later!.draws).toMatchObject([{ object: 'Floor', gpuMs: 2, gpuSpread: steady(2) }]);
+  });
+
+  it('leaves GPU time unknown when only results from a previous run arrived (edge case)', async () => {
+    const gpu = timerContext();
+    const profile = timed(gpu.renderer);
+    runFrames(profile, 0, 1, () => gpu.advanceGpu(25));
+    const result = recordFrames({ frames: 2 });
+    profile.beginFrame(FRAME_INTERVAL_MS);
+    // The new frame's last query opens after the old results arrive.
+    withFrameStep(gpu.renderer, 'Scene draw', () => gpu.resolve());
+    profile.endFrame();
+    runFrames(profile, 2, 1);
+    const [view] = await result;
+    expect(view!.timings.gpuMs).toBeNull();
+    expect(view!.timings.gpuBusyShare).toBeNull();
+    expect(view!.timings.gpuSamples).toBe(0);
+    expect(view!.gpuSpread).toBeNull();
+  });
+
   it('compares the mean of the arrived GPU samples to the frame interval', async () => {
     const gpu = timerContext();
     const profile = timed(gpu.renderer);
@@ -721,8 +764,8 @@ describe('addDrawGpuTime', () => {
 
   it('adds the time to each recording that times draws', () => {
     const recording = new Recording({ frames: 2, draws: true });
-    addDrawGpuTime([recording], source, 5);
-    addDrawGpuTime([recording], source, 3);
+    addDrawGpuTime([recording], source, 5, 1);
+    addDrawGpuTime([recording], source, 3, 1);
     close(recording);
 
     expect(recording.drawGpuNs.get(source)).toBe(8);
@@ -730,7 +773,7 @@ describe('addDrawGpuTime', () => {
 
   it('leaves a recording that does not time draws without draw times (edge case)', () => {
     const recording = new Recording({ frames: 2 });
-    addDrawGpuTime([recording], source, 5);
+    addDrawGpuTime([recording], source, 5, 1);
     close(recording);
 
     expect(recording.drawGpuNs.size).toBe(0);

@@ -17,17 +17,20 @@ interface TimerQueryExtension {
  */
 const MAX_PENDING_FRAMES = 10;
 
-interface Segment<K> {
-  readonly key: K;
-  readonly query: WebGLQuery;
+/** Segment keys and queries share an index. Each frame keeps its submission number until collection. */
+class GpuFrame<K> {
+  number = 0;
+  readonly keys: K[] = [];
+  readonly queries: WebGLQuery[] = [];
 }
 
 /** Times segments named by a `K` each, such as a render step. */
 export class GpuTimer<K> {
-  private running: Segment<K> | null = null;
-  private frame: Segment<K>[] = [];
+  private running = false;
+  private frame = new GpuFrame<K>();
   /** Closed frames whose results have not all arrived, oldest first. */
-  private readonly pending: Segment<K>[][] = [];
+  private readonly pending: GpuFrame<K>[] = [];
+  private readonly spare: GpuFrame<K>[] = [];
   private readonly pool: WebGLQuery[] = [];
 
   /** Null when the context offers no timer query. */
@@ -47,21 +50,24 @@ export class GpuTimer<K> {
     // A lost context's `createQuery` returns null, which `beginQuery` refuses with a TypeError.
     if (this.gl.isContextLost()) return;
     const query = this.pool.pop() ?? this.gl.createQuery();
+    if (!query) return;
     this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, query);
-    this.running = { key, query };
-    this.frame.push(this.running);
+    this.running = true;
+    this.frame.keys.push(key);
+    this.frame.queries.push(query);
   }
 
-  endFrame(): void {
+  endFrame(number: number): void {
     this.endSegment();
-    if (this.frame.length === 0) return;
+    if (this.frame.queries.length === 0) return;
+    this.frame.number = number;
     this.pending.push(this.frame);
-    this.frame = [];
-    if (this.pending.length > MAX_PENDING_FRAMES) this.delete(this.pending.shift()!);
+    if (this.pending.length > MAX_PENDING_FRAMES) this.discard(this.pending.shift()!);
+    this.frame = this.spare.pop() ?? new GpuFrame<K>();
   }
 
   /** Hands each arrived frame's segments to `onSegment`, oldest first, then `onFrame`. Answers the count. */
-  collect(onSegment: (key: K, ns: number) => void, onFrame: () => void = () => {}): number {
+  collect(onSegment: (key: K, ns: number, frame: number) => void, onFrame: (frame: number) => void): number {
     // A lost context voids every query it made, so the pool empties and a restored context gets new ones.
     if (this.gl.isContextLost()) {
       this.pending.length = 0;
@@ -70,17 +76,19 @@ export class GpuTimer<K> {
     }
     // A disjoint operation, such as a clock change, voids every result in flight.
     if (this.gl.getParameter(this.ext.GPU_DISJOINT_EXT)) {
-      for (const frame of this.pending.splice(0)) this.recycle(frame);
+      for (const frame of this.pending) this.recycle(frame);
+      this.pending.length = 0;
       return 0;
     }
     let frames = 0;
     while (this.pending.length > 0 && this.hasArrived(this.pending[0]!)) {
       const frame = this.pending.shift()!;
-      for (const { key, query } of frame) {
-        onSegment(key, this.gl.getQueryParameter(query, this.gl.QUERY_RESULT) as number);
+      for (let i = 0; i < frame.queries.length; i++) {
+        const ns = this.gl.getQueryParameter(frame.queries[i]!, this.gl.QUERY_RESULT) as number;
+        onSegment(frame.keys[i]!, ns, frame.number);
       }
+      onFrame(frame.number);
       this.recycle(frame);
-      onFrame();
       frames += 1;
     }
     return frames;
@@ -88,28 +96,37 @@ export class GpuTimer<K> {
 
   dispose(): void {
     this.endSegment();
-    for (const frame of [this.frame, ...this.pending]) this.recycle(frame);
-    this.frame = [];
+    this.discard(this.frame);
+    for (const frame of this.pending) this.discard(frame);
     this.pending.length = 0;
+    this.spare.length = 0;
     for (const query of this.pool.splice(0)) this.gl.deleteQuery(query);
   }
 
   private endSegment(): void {
     if (!this.running) return;
     this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
-    this.running = null;
+    this.running = false;
   }
 
   /** Queries resolve in order, so a frame whose last query has resolved has resolved whole. */
-  private hasArrived(frame: readonly Segment<K>[]): boolean {
-    return this.gl.getQueryParameter(frame.at(-1)!.query, this.gl.QUERY_RESULT_AVAILABLE) as boolean;
+  private hasArrived(frame: GpuFrame<K>): boolean {
+    return this.gl.getQueryParameter(frame.queries.at(-1)!, this.gl.QUERY_RESULT_AVAILABLE) as boolean;
   }
 
-  private recycle(frame: readonly Segment<K>[]): void {
-    for (const { query } of frame) this.pool.push(query);
+  private recycle(frame: GpuFrame<K>): void {
+    for (const query of frame.queries) this.pool.push(query);
+    this.release(frame);
   }
 
-  private delete(frame: readonly Segment<K>[]): void {
-    for (const { query } of frame) this.gl.deleteQuery(query);
+  private discard(frame: GpuFrame<K>): void {
+    for (const query of frame.queries) this.gl.deleteQuery(query);
+    this.release(frame);
+  }
+
+  private release(frame: GpuFrame<K>): void {
+    frame.keys.length = 0;
+    frame.queries.length = 0;
+    this.spare.push(frame);
   }
 }

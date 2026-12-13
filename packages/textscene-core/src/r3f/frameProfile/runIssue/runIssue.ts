@@ -179,10 +179,14 @@ function tableCell(name: string): string {
   return name.split('|').join('\\|').split(/\r?\n/).join(' ');
 }
 
-function gpuTotalText({ hasGpuTimer, gpuMs, gpuBusyShare }: FrameTimings, spread: GpuSpread | null): string {
+function gpuTotalText(
+  { hasGpuTimer, gpuMs, gpuBusyShare, gpuSamples }: FrameTimings,
+  spread: GpuSpread | null
+): string {
   if (!hasGpuTimer) return 'GPU n/a: this browser offers no GPU timer';
   const share = gpuBusyShare === null ? '' : `, ${formatGpuShare(gpuBusyShare)} of frame interval`;
-  return `GPU ${formatPendingMs(gpuMs)} ms${spreadText(spread)}${share}`;
+  const samples = gpuSamples === 1 ? '1 GPU sample' : `${gpuSamples} GPU samples`;
+  return `GPU ${formatPendingMs(gpuMs)} ms${spreadText(spread)}${share}, ${samples}`;
 }
 
 function storedDepthText({ storedDepthRead, features }: RecordedDevice): string {
