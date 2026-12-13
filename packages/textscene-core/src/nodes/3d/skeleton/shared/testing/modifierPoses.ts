@@ -64,7 +64,7 @@ const turned: Rotation = [0, 0, 0.5, 0.866025];
 const identity: Rotation = [0, 0, 0, 1];
 const solved: Pose = { b1: [0, 0, 0.603014, 0.797731], b3: [0, 0, -0.957362, 0.288892] };
 
-/** @canonical Ribbon variants and local rotations measured at modification_processed in Godot */
+/** @canonical Ribbon variants and local rotations measured on the first pose update in Godot */
 export const modifierPoses = [
   ribbon(aim, 'aim', { b3: [0, 0, -0.90181, 0.432133] }),
   lookAt('default', { b2: [0, 0, -0.4718579, 0.8816746] }),
@@ -128,6 +128,15 @@ export const modifierPoses = [
     b3
   ),
   lookAt('duration', { b2: identity }, ['duration = 0.5']),
+  lookAt('quoted forward_axis', { b2: [0, 0, -0.4718579, 0.8816746] }, [], {
+    forward_axis: 'forward_axis = "3"',
+  }),
+  lookAt('empty active', { b2: turned }, ['active = ""']),
+  lookAt('active = "false"', { b2: [0, 0, -0.4718579, 0.8816746] }, ['active = "false"']),
+  lookAt('Vector2 origin_offset', { b2: [0, 0, -0.5695948, 0.8219256] }, [
+    'origin_offset = Vector2(0.2, -0.1)',
+  ]),
+  lookAt('quoted partial influence', { b2: [0, 0, 0.0161004, 0.9998704] }, ['influence = "0.5"']),
   lookAt('quoted duration', { b2: identity }, ['duration = "0.5"']),
   lookAt('overflowing duration', { b2: identity }, ['duration = 1e39']),
   lookAt('modifier as target', { b2: identity }, [], { target_node: 'target_node = NodePath(".")' }),

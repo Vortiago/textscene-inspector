@@ -12,7 +12,7 @@ export function sourceServer(root = REPO_ROOT) {
     appType: 'custom',
     logLevel: 'error',
     // This server reads one checkout for one script. Watching the whole checkout distorts CPU samples.
-    server: { middlewareMode: true, hmr: false, watch: null },
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
     // The source condition reads a workspace package's TypeScript, so a job with no `dist/` loads it.
     ssr: { resolve: { conditions: ['@textscene/source', 'module', 'node', 'development|production'] } },

@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { expect, it, onTestFinished } from 'vitest';
 import { parseArgs } from '../godot-ref/capture-ours.mjs';
-import { sceneCameraPath } from '../godot-ref/ourCamera.mjs';
-import { compareCaptures, evidenceSettings, targetOptions } from './evidence.mjs';
+import { sceneCameraPath, withFreeCamera } from '../godot-ref/ourCamera.mjs';
+import { captureWithCamera, compareCaptures, evidenceSettings, targetOptions } from './evidence.mjs';
 
 const changedBuild = { revision: 'a'.repeat(40), buildSha256: 'b'.repeat(64) };
 const collisions = {
@@ -113,15 +114,86 @@ it('checks the actual default scene camera path across revisions', () => {
   expect(() => compareCaptures('revisions', a, b)).toThrow(/camera/);
 });
 
-it('round trips signed zeros and the default look-at through JSON', () => {
-  const argv = ['scene.tscn', '--camera', '-0,2,5'];
-  const inputs = evidenceSettings(argv, parseArgs(argv));
+async function routedCamera(...responses) {
+  const browser = new EventEmitter();
+  const context = new EventEmitter();
+  const text = scene + 'fov = 40\ntransform = Transform3D(0)';
+  const result = await captureWithCamera(browser, 'scene.tscn', text, async () => {
+    browser.emit('context', context);
+    context.emit('response', { url: () => 'other.tscn' });
+    for (const pose of responses) {
+      context.emit('response', {
+        url: () => 'scene.tscn',
+        text: async () => (pose ? withFreeCamera(text, pose) : text),
+      });
+    }
+    return 'pixels';
+  });
+  expect(browser.listenerCount('context')).toBe(0);
+  expect(result.bytes).toBe('pixels');
+  return result.freeCamera;
+}
+
+async function freeView(argv, overrides) {
+  const options = parseArgs(argv);
+  const freeCamera = await routedCamera({
+    camera: options.camera,
+    lookAt: options.lookAt ?? undefined,
+    ...overrides,
+  });
+  return { argv, ...evidenceSettings(argv, options), freeCamera };
+}
+
+it('records the served pose after rounding, ignoring properties on existing cameras', async () => {
+  const pose = { camera: [0, 0, 2.0000001] };
+  expect(await routedCamera(pose, pose)).toEqual({
+    transform: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2],
+    fov: 70,
+  });
+});
+
+it('rejects changed camera defaults or transforms despite identical arguments', async () => {
+  const argv = ['scene.tscn', '--camera', '0,0,2'];
+  const a = record(await freeView(argv));
+  for (const changed of [{ fov: 65 }, { camera: [0, 0, 3] }]) {
+    const b = record({ ...changedBuild, ...(await freeView(argv, changed)) });
+    expect(() => compareCaptures('revisions', a, b)).toThrow(/freeCamera/);
+  }
+});
+
+it('reports an absent camera response', async () => {
+  await expect(routedCamera()).rejects.toThrow(/scene.tscn, got 0 responses/);
+});
+
+it('reports inconsistent camera responses', async () => {
+  const pose = { camera: [0, 0, 2] };
+  await expect(routedCamera(pose, { ...pose, fov: 65 })).rejects.toThrow(/2 responses with 2 distinct/);
+});
+
+it('reports the missing camera fields in an unmodified scene', async () => {
+  await expect(routedCamera(null)).rejects.toThrow(/transform=\[missing\], fov=NaN/);
+});
+
+it('rejects incomplete or missing free-camera metadata', async () => {
+  const inputs = await freeView(['scene.tscn', '--camera', '0,0,2']);
+  const a = record(inputs);
+  for (const freeCamera of [
+    undefined,
+    { transform: [0, 0, 2], fov: 70 },
+    { transform: Array(12).fill(0), fov: null },
+  ]) {
+    const b = record({ ...changedBuild, ...inputs, freeCamera });
+    expect(() => compareCaptures('revisions', a, b)).toThrow(/transform and FOV/);
+  }
+});
+
+it('round trips signed zeros and the default look-at through JSON', async () => {
+  const inputs = await freeView(['scene.tscn', '--camera', '-0,2,5']);
   expect(inputs.camera).toEqual({ position: [0, 2, 5], lookAt: [0, 0, 0] });
-  const a = record({ argv, ...inputs });
+  const a = record(inputs);
   const b = record({
     ...changedBuild,
-    ...inputs,
-    argv: ['scene.tscn', '--camera', '0,2,5', '--look-at', '0,-0,0'],
+    ...(await freeView(['scene.tscn', '--camera', '0,2,5', '--look-at', '0,-0,0'])),
   });
   expect(compareCaptures('revisions', a, b).changedPixels).toBe(0);
 });

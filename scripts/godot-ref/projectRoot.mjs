@@ -13,9 +13,9 @@ import { REPO_ROOT } from '../repoRoot.mjs';
  * demo is its own Godot project), else the scene's own directory. `scenes/fixtures` has no
  * project file, and its `res://` paths are relative to itself.
  */
-export function resolveProjectRoot(scenePath) {
+export function resolveProjectRoot(scenePath, repoRoot = REPO_ROOT) {
   let dir = dirname(resolve(scenePath));
-  const stop = resolve(REPO_ROOT);
+  const stop = resolve(repoRoot);
   const unmarkedRoots = FLATTENED_CORPUS_ROOTS.map((r) => resolve(join(stop, 'scenes', r)));
   while (dir.startsWith(stop) && dir !== stop) {
     if (existsSync(join(dir, 'project.godot'))) return dir;
