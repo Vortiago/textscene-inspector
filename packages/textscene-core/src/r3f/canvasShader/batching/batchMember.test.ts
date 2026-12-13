@@ -7,7 +7,7 @@ import { WHITE } from '../../../shaders/canvas/canvasInstance';
 import { writeDrawLights, type ItemLightBits } from '../../../shaders/canvas/canvasLights';
 import type { CanvasLightRows } from '../../lighting2d/lightRows';
 import { joinsBatch, type BatchMember } from './batchMember';
-import { DEFAULT_CANVAS_SHADER } from '../../../godot/rendering/defaultCanvasShader';
+import { CANVAS_GROUP_SHADER, DEFAULT_CANVAS_SHADER } from '../../../godot/rendering/defaultCanvasShader';
 
 /** The material of every item that names none. */
 const NO_MATERIAL = {};
@@ -20,12 +20,13 @@ const programOf = () => PROGRAM;
 /** A rect batch of an item of `shader` that binds `texture`, in a canvas of white modulate. */
 function memberOf({
   shader = DEFAULT_CANVAS_SHADER,
+  item = transpileCanvasItem(shader),
   texture = sprite,
   canvasModulate = WHITE,
   lighting = null as { rows: CanvasLightRows; layer: number } | null,
   material = NO_MATERIAL,
 } = {}): BatchMember {
-  const draw = transpileCanvasItem(shader).draw('quad');
+  const draw = item.draw('quad');
   new CanvasTextureBinding(draw).bind(texture, GODOT_CANVAS_TEXTURE_STATE);
   const object = new THREE.Mesh(quadBatchGeometry([new ArrayBuffer(128)]), draw.material);
   return {
@@ -38,6 +39,32 @@ function memberOf({
 }
 
 describe('joinsBatch', () => {
+  it.each([
+    ['sibling CanvasGroups', CANVAS_GROUP_SHADER],
+    [
+      'a shared shader with two screen samplers',
+      `shader_type canvas_item;
+uniform sampler2D near_image : hint_screen_texture, filter_nearest;
+uniform sampler2D far_image : hint_screen_texture, filter_linear;
+void fragment() { COLOR = mix(texture(near_image, SCREEN_UV), texture(far_image, SCREEN_UV), 0.5); }`,
+    ],
+  ])('checks the current offscreen buffer before joining %s', (_case, shader) => {
+    const left = transpileCanvasItem(shader);
+    const right = transpileCanvasItem(shader);
+    const a = memberOf({ item: left });
+    const b = memberOf({ item: right });
+    left.bindScreenTexture(sprite);
+    right.bindScreenTexture(sprite);
+    expect(joinsBatch(a, b, programOf)).toBe(true);
+
+    right.bindScreenTexture(otherSprite);
+    expect(joinsBatch(a, b, programOf)).toBe(false);
+    expect(joinsBatch(b, a, programOf)).toBe(false);
+
+    left.bindScreenTexture(otherSprite);
+    expect(joinsBatch(a, b, programOf)).toBe(true);
+  });
+
   it('joins two items of one program that bind one texture, as Godot adds a rect to the batch', () => {
     expect(joinsBatch(memberOf(), memberOf(), programOf)).toBe(true);
   });

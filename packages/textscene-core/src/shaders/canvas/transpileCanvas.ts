@@ -108,6 +108,8 @@ export interface CanvasDraw {
   readonly viewportInTarget: UniformNode<'vec4', THREE.Vector4>;
   /** Godot's viewport in the target's texture coordinates, which a screen texture read maps through. */
   readonly screenInTarget: UniformNode<'vec4', THREE.Vector4>;
+  /** The live screen sampler shared by this item's variants, outside the template's textures. */
+  readonly screenTexture: TextureNode | null;
 }
 
 export interface TranspiledCanvasItem {
@@ -173,15 +175,18 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
     (parameter) => parameter instanceof BackBufferBinding
   );
   for (const binding of screenTextures) binding.place(screenInTarget, rows);
+  const screenRead = screenReadOf(parsed.tree);
+  // Every hint_screen_texture sampler reads the same buffer, even when its filter differs.
+  const screen = { screenInTarget, screenTexture: screenRead ? (screenTextures[0]?.value ?? null) : null };
   const drawIn = (held: Map<CanvasVariant, CanvasDraw>, variant: CanvasVariant): CanvasDraw => {
     let draw = held.get(variant);
-    if (!draw) held.set(variant, (draw = canvasDraw(item, { variant, rows, lights }, screenInTarget)));
+    if (!draw) held.set(variant, (draw = canvasDraw(item, { variant, rows, lights }, screen)));
     return draw;
   };
   return {
     parameters: program.parameters,
     bindScreenTexture: (texture) => screenTextures.forEach((binding) => binding.bindTexture(texture)),
-    screenRead: screenReadOf(parsed.tree),
+    screenRead,
     usesSdf: callsSdf(parsed.tree),
     draw: (variant) => drawIn(draws, variant),
     untexturedDraw: (variant) => drawIn(untexturedDraws, variant),
@@ -273,7 +278,7 @@ const viewportUniform = () =>
 function canvasDraw(
   { program, codeHash, shader, blend, usesPointSize, customsRead }: ItemProgram,
   target: DrawTarget,
-  screenInTarget: UniformNode<'vec4', THREE.Vector4>
+  screen: Pick<CanvasDraw, 'screenInTarget' | 'screenTexture'>
 ): CanvasDraw {
   const emulatesPoints = usesPointSize && writesPointSize(target.variant);
   // Every lit draw of a canvas layer binds one `light_array` buffer, uploaded once a render.
@@ -324,7 +329,7 @@ function canvasDraw(
     buffers: resources.buffers.byName,
     uniformBlocks: resources.buffers.uniformBlocksByName,
     viewportInTarget,
-    screenInTarget,
+    ...screen,
   };
 }
 

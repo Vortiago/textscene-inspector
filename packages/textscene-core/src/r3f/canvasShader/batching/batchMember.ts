@@ -68,6 +68,8 @@ const batchTexturesOf = perObject(
 
 /** @perFrame */
 function sameTextures(a: CanvasDraw, b: CanvasDraw): boolean {
+  // Sibling groups can share a shader while reading different buffers (renderer_canvas_render_rd.cpp:853).
+  if (a.screenTexture?.value !== b.screenTexture?.value) return false;
   const textures = batchTexturesOf(a);
   for (let index = 0; index < textures.length; index++) {
     // Indexed, not destructured: array destructuring runs the iterator, each compare each frame.
