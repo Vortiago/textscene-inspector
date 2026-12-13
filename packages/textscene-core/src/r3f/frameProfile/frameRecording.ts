@@ -9,6 +9,8 @@ import { replayHooksOf } from '../../shaders/pipeline/passReplay.js';
 export interface RecordOptions {
   /** 120 by default: two seconds at 60 frames a second. */
   frames?: number;
+  /** Draw extra frames of this view within each display tick. Off by default. */
+  saturate?: boolean;
   /** Times each draw call and each clear on the GPU too, at the cost of a query each. False by default. */
   draws?: boolean;
   /** A part each frame of the recording draws without, so the frame time shows that part's cost. */
@@ -37,9 +39,12 @@ export class Recording {
   private readonly drawFrameGpuNs = new Map<DrawSource, number[]>();
   /** GPU frames that timed draws: a frame drawn while no recording timed draws carries none. */
   private drawTimedGpuFrames = 0;
-  /** Written only by `restartStallTimer`, `finish` and `fail`. */
-  private stallTimer: ReturnType<typeof setTimeout> | undefined;
+  private stallTimer: ReturnType<typeof setTimeout>;
+  private lastFrameAt = performance.now();
   readonly frames: number;
+  readonly saturate: boolean;
+  /** The profile counts only ticks driven by the display here. */
+  displayTicks = 0;
   readonly timesDraws: boolean;
   readonly without: DrawnPart | null;
   readonly result: Promise<FrameRecording>;
@@ -49,7 +54,7 @@ export class Recording {
   private reject!: (error: Error) => void;
 
   constructor(
-    { frames = DEFAULT_FRAMES, draws = false, without }: RecordOptions,
+    { frames = DEFAULT_FRAMES, draws = false, without, saturate = false }: RecordOptions,
     readonly firstFrame = 0
   ) {
     if (!Number.isInteger(frames) || frames < 2) {
@@ -61,23 +66,31 @@ export class Recording {
       );
     }
     this.frames = frames;
+    this.saturate = saturate;
     this.timesDraws = draws;
     this.without = without ?? null;
     this.result = new Promise((resolve, reject) => {
       this.resolve = resolve;
       this.reject = reject;
     });
-    this.restartStallTimer();
+    this.stallTimer = setTimeout(this.checkStall, STALLED_RECORDING_MS);
   }
 
-  /** Fails the recording unless another frame arrives within `STALLED_RECORDING_MS`. */
-  restartStallTimer(): void {
-    clearTimeout(this.stallTimer);
-    this.stallTimer = setTimeout(
-      () => this.fail(`no frame in ${STALLED_RECORDING_MS} ms, so the view stopped drawing`),
-      STALLED_RECORDING_MS
-    );
+  /**
+   * Measure elapsed time even if the view's animation clock stops.
+   * @perFrame
+   */
+  markFrame(displayTick: boolean): void {
+    if (displayTick) this.displayTicks++;
+    this.lastFrameAt = performance.now();
   }
+
+  // Only a recording longer than the timeout needs a second timer.
+  private readonly checkStall = (): void => {
+    const left = STALLED_RECORDING_MS - (performance.now() - this.lastFrameAt);
+    if (left > 0) this.stallTimer = setTimeout(this.checkStall, Math.ceil(left));
+    else this.fail(`no frame in ${STALLED_RECORDING_MS} ms, so the view stopped drawing`);
+  };
 
   isComplete(): boolean {
     return this.sums.frames >= this.frames;
@@ -105,6 +118,8 @@ export class Recording {
       timings: stats.timings!,
       gpuSpread: spreadOf(this.frameGpuNs),
       frames: this.sums.frames,
+      mode: this.saturate ? 'saturated' : 'display',
+      displayTicks: this.displayTicks,
       device,
       ...(this.timesDraws && { draws: this.drawStats() }),
     });

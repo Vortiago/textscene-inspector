@@ -335,6 +335,17 @@ function arrayGarbage(node, sourceCode) {
   return null;
 }
 
+function schedulesTimer(callee, sourceCode) {
+  if (callee.type !== 'Identifier' && callee.type !== 'MemberExpression') return false;
+  const name = callee.computed ? callee.property.value : nameOf(callee);
+  if (name !== 'setTimeout' && name !== 'setInterval') return false;
+  if (callee.type === 'Identifier') return !findVariable(sourceCode, callee)?.defs.length;
+  const receiver = callee.object;
+  if (receiver.type !== 'Identifier') return false;
+  if (receiver.name !== 'window' && receiver.name !== 'globalThis' && receiver.name !== 'self') return false;
+  return !findVariable(sourceCode, receiver)?.defs.length;
+}
+
 function makesList(callee, name, sourceCode) {
   if (callee.object.type !== 'Identifier' || callee.computed) return false;
   const owner = callee.object.name;
@@ -389,6 +400,7 @@ const GARBAGE_SYNTAX = {
     return null;
   },
   CallExpression: (node, sourceCode) => {
+    if (schedulesTimer(node.callee, sourceCode)) return 'frameTimer';
     if (node.callee.type !== 'MemberExpression') return null;
     const name = nameOf(node.callee);
     if (name === 'toArray' && !node.callee.computed && node.arguments.length === 0) return 'missingTarget';
@@ -451,6 +463,8 @@ const noGarbage = {
         'An array argument allocates on each draw. Reuse storage owned by the caller, or write into the destination by index.',
       localList:
         'A local list filled with push allocates each draw. Reuse scratch storage and release the entries after the draw.',
+      frameTimer:
+        'Scheduling a timer each frame allocates work for the event loop. Keep one timer on the owner and track the last update.',
       recreatedList:
         'Clearing the map drops its lists every frame. Keep each list while its key is active and refill it with the current items.',
       missingTarget:

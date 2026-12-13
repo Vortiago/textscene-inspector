@@ -294,6 +294,29 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     expect(reportedOn(PER_FRAME, `function draw(a) { return a.${method}(); }`)).toEqual(['arrayCopy']);
   });
 
+  it.each(['setTimeout', 'window.setTimeout', 'globalThis.setInterval', "self['setTimeout']"])(
+    'catches a new timer per draw through %s',
+    (schedule) => {
+      expect(reportedOn(PER_FRAME, `function draw() { ${schedule}(update, 10); }`)).toEqual(['frameTimer']);
+    }
+  );
+
+  it('leaves owner schedules, unknown computed keys and shadowed globals alone', () => {
+    expect(
+      reportedOn(
+        'const timer = setTimeout(flush, 5);',
+        PER_FRAME,
+        'function draw(setTimeout, window, key, work) {',
+        '  setTimeout(flush);',
+        '  window.setTimeout(flush);',
+        '  globalThis[key](flush);',
+        '  work.setInterval(5);',
+        '  clearTimeout(timer);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
   it('refuses an array copy', () => {
     expect(reportedOn(PER_FRAME, 'function draw(list) { return list.slice(1); }')).toEqual(['arrayCopy']);
   });

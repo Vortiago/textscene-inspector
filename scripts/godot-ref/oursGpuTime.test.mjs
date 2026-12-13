@@ -19,6 +19,32 @@ const recording = {
 };
 
 describe('formatOursGpuTime', () => {
+  it('names the mode and separates display ticks from draws and completed GPU samples', () => {
+    const timed = {
+      ...recording,
+      frames: 120,
+      mode: 'saturated',
+      displayTicks: 30,
+      timings: { ...recording.timings, gpuSamples: 112, gpuBusyShare: 1.125 },
+    };
+    expect(formatOursGpuTime(timed)).toContain(
+      'saturated, 120 frames in 30 display ticks, 112 GPU samples, 112.5% busy'
+    );
+  });
+
+  it('keeps a missing busy share distinct from zero', () => {
+    const timed = {
+      ...recording,
+      frames: 2,
+      mode: 'display',
+      displayTicks: 2,
+      timings: { ...recording.timings, gpuSamples: 1, gpuBusyShare: null },
+    };
+    expect(formatOursGpuTime(timed)).toContain(
+      'display, 2 frames in 2 display ticks, 1 GPU sample, busy share unavailable'
+    );
+  });
+
   it("prints the GPU, the canvas, the frame's spread and each step's mean, the dearest first", () => {
     expect(formatOursGpuTime(recording)).toBe(
       [

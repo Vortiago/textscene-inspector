@@ -41,10 +41,14 @@ export function parseLightOptions(argv) {
     const hostGpu = args[0] === '--host-gpu';
     if (hostGpu) args.shift();
     shadowDraws = { frames, hostGpu };
+    if (hostGpu && args[0] === '--saturate') {
+      args.shift();
+      shadowDraws.saturate = true;
+    }
   }
   if (args.length)
     throw new Error(
-      'Usage: pnpm perf:lights [--out <report.json>] [[--source <checkout>] [--shadows [--godot [--each-caster] [--webgl [--host-gpu] [--frames <n>]]]] | --webgl [--frames <n>] [<scene> (--set | --set-same-pixels) <path>:<property>=<value> ...]]'
+      'Usage: pnpm perf:lights [--out <report.json>] [[--source <checkout>] [--shadows [--godot [--each-caster] [--webgl [--host-gpu [--saturate]] [--frames <n>]]]] | --webgl [--frames <n>] [<scene> (--set | --set-same-pixels) <path>:<property>=<value> ...]]'
     );
   const root = source ? resolve(source) : REPO_ROOT;
   if (findRepoRoot(root) !== root) throw new Error(`Expected a checkout root at ${root}`);

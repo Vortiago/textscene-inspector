@@ -15,6 +15,8 @@ const RECORDING: FrameRecording = {
   primitivesPerFrame: 1500,
   programs: 4,
   frames: 120,
+  mode: 'display',
+  displayTicks: 120,
   gpuSpread: { medianMs: 118.5, lowMs: 110.25, highMs: 131 },
   device: {
     gpu: 'Adreno (TM) 830',

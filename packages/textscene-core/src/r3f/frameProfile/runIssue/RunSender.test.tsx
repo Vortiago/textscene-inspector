@@ -13,6 +13,8 @@ const RECORDING = {
   primitivesPerFrame: 0,
   programs: 4,
   frames: 120,
+  mode: 'display',
+  displayTicks: 120,
   gpuSpread: null,
   device: {
     gpu: 'Test GPU',

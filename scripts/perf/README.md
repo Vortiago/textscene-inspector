@@ -202,6 +202,32 @@ This ratio measures the preview's commands. It cannot tell you the GPU frequency
 other applications are. Delayed samples can put the ratio above 100%. The share stays
 `null` without GPU results or a positive frame interval.
 
+### Compare two builds under sustained load
+
+With Performance on, `await textscene.profile({ frames: 240, saturate: true })` asks
+each active view to draw up to four frames per display tick. Every frame runs the
+view's current scene, subscribers and render passes. The last tick stops at the
+requested count. The view must stay visible with its frame loop running. Finish
+other recordings first. An ordinary recording and a saturated one cannot overlap.
+
+```sh
+pnpm ref:ours sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin.tscn --gpu-time 240 --saturate --report /tmp/twin.json
+pnpm perf:lights --shadows --godot --webgl --host-gpu --saturate --frames 240 --out /tmp/shadows.json
+```
+
+Both commands first draw 120 warm-up frames in the same mode. The second command
+keeps the Godot timing run unchanged. Alternate the builds on the same GPU and
+check that the scene, camera and dimensions agree. Compare both modes separately.
+The `mode` field is `display` by default or `saturated` for extra frames.
+`displayTicks` counts the ticks used for the measured `frames`. In saturated
+mode, FPS measures rendering throughput. Only the final frame of a tick can
+reach the screen. A short run may finish before the GPU returns a sample.
+Even four frames per tick may leave the GPU idle. Always check the busy share.
+
+Add `--draws` to `pnpm ref:ours --gpu-time` to include each draw and framebuffer
+clear in the JSON report. This adds a timer query per command. Run both builds
+again without that flag to measure the whole frame with less overhead.
+
 `recording.timings.gpuSamples` counts the recorded frames whose GPU queries completed in
 time. A recording excludes late results from before its first draw. It does not wait for
 the driver after its final draw. Check this count when comparing short runs. If no samples

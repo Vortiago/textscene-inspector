@@ -109,6 +109,172 @@ describe('recorded render resources', () => {
   });
 });
 
+describe('saturated recordings', () => {
+  function view(advance: (time: number) => void, canAdvance = () => true) {
+    const clock = manualClock();
+    const renderer = cpuOnlyRenderer();
+    const profile = startFrameCount(renderer, () => {}, clock.now, {
+      canAdvance,
+      advance(time) {
+        advance(time);
+        clock.advance(2);
+        renderer.info.render.calls++;
+      },
+    });
+    profile.startTimings();
+    started.push(profile);
+    return {
+      profile,
+      clock,
+      tick() {
+        profile.beginFrame(clock.now());
+        clock.advance(2);
+        renderer.info.render.calls++;
+        profile.endFrame();
+      },
+    };
+  }
+
+  it('draws four live frames per tick and stops partway through the last tick', async () => {
+    const times: number[] = [];
+    const lamp = view((time) => times.push(time));
+    const recording = recordFrames({ frames: 6, saturate: true });
+    for (let i = 0; i < 6; i++) {
+      lamp.tick();
+      await Promise.resolve();
+      lamp.clock.advance(8);
+    }
+    const [report] = await recording;
+    expect(times).toEqual([2, 4, 6, 18]);
+    expect(report).toMatchObject({
+      mode: 'saturated',
+      frames: 6,
+      displayTicks: 2,
+      frameMs: 3.6,
+      drawCallsPerFrame: 1,
+      timings: { gpuSamples: 0, gpuBusyShare: null },
+    });
+    const normal = recordFrames({ frames: 2 });
+    lamp.tick();
+    lamp.clock.advance(18);
+    lamp.tick();
+    expect((await normal)[0]).toMatchObject({ mode: 'display', displayTicks: 2, frameMs: 20 });
+    expect(times).toHaveLength(4);
+  });
+
+  it('advances each timed view only after both have closed the display frame', async () => {
+    const calls: string[] = [];
+    const first = view(() => calls.push('first'));
+    const second = view(() => calls.push('second'));
+    const result = recordFrames({ frames: 3, saturate: true });
+    first.tick();
+    second.tick();
+    expect(calls).toEqual([]);
+    const reports = await result;
+    expect(calls).toEqual(['first', 'first', 'second', 'second']);
+    expect(reports.map((report) => report.displayTicks)).toEqual([1, 1]);
+  });
+
+  it('uses the current scene and the extra frame clock for each GPU sample', async () => {
+    const gpu = timerContext();
+    const clock = manualClock();
+    let next = 1;
+    const render = () => {
+      gpu.advanceGpu(next++);
+      clock.advance(3);
+    };
+    const profile = startFrameCount(gpu.renderer, () => {}, clock.now, {
+      canAdvance: () => true,
+      advance: render,
+    });
+    profile.startTimings();
+    started.push(profile);
+    const report = recordFrames({ frames: 5, saturate: true });
+    profile.beginFrame(0);
+    render();
+    profile.endFrame();
+    await Promise.resolve();
+    gpu.resolve();
+    profile.beginFrame(10);
+    render();
+    profile.endFrame();
+    expect(next).toBe(6);
+    const [measured] = await report;
+    expect(measured).toMatchObject({ frameMs: 3, displayTicks: 2, timings: { gpuSamples: 4, gpuMs: 2.5 } });
+    expect(measured!.timings.gpuBusyShare).toBeCloseTo(2.5 / 3);
+  });
+
+  it('checks every view before it schedules any work', async () => {
+    const draw = vi.fn();
+    const first = view(draw);
+    const inactive = view(draw, () => false);
+    await expect(recordFrames({ frames: 2, saturate: true })).rejects.toThrow('active frame loop');
+    inactive.profile.stop();
+    const normal = recordFrames({ frames: 2 });
+    first.tick();
+    first.tick();
+    await normal;
+    expect(draw).not.toHaveBeenCalled();
+  });
+
+  it('refuses a request without a driver or with a non-boolean opt-in', async () => {
+    timed(cpuOnlyRenderer());
+    await expect(recordFrames({ saturate: true })).rejects.toThrow('active frame loop');
+    await expect(recordFrames({ saturate: 'false' as unknown as boolean })).rejects.toThrow('boolean');
+  });
+
+  it('keeps a display recording out of extra frames, including before its first tick', async () => {
+    const live = view(vi.fn());
+    const normal = recordFrames({ frames: 2 });
+    await expect(recordFrames({ saturate: true })).rejects.toThrow('cannot mix');
+    live.tick();
+    await expect(recordFrames({ saturate: true })).rejects.toThrow('cannot mix');
+    live.tick();
+    await normal;
+    const extra = recordFrames({ frames: 2, saturate: true });
+    await expect(recordFrames()).rejects.toThrow('cannot mix');
+    live.tick();
+    await extra;
+  });
+
+  it('cancels a queued burst when the profile stops', async () => {
+    const draw = vi.fn();
+    const live = view(draw);
+    const result = recordFrames({ frames: 4, saturate: true });
+    live.tick();
+    live.profile.stop();
+    await expect(result).rejects.toThrow('the view closed its profile');
+    expect(draw).not.toHaveBeenCalled();
+  });
+
+  it('stops between extra frames when the view is hidden', async () => {
+    let active = true;
+    const draw = vi.fn(() => {
+      active = false;
+    });
+    const live = view(draw, () => active);
+    const result = recordFrames({ frames: 8, saturate: true });
+    live.tick();
+    await expect(result).rejects.toThrow('got 2: the view stopped drawing');
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes a throwing last frame and leaves the next display recording usable', async () => {
+    const draw = vi.fn(() => {
+      throw new Error('lost scene');
+    });
+    const live = view(draw);
+    const result = recordFrames({ frames: 2, saturate: true });
+    live.tick();
+    await expect(result).rejects.toThrow('lost scene');
+    const normal = recordFrames({ frames: 2 });
+    live.tick();
+    live.tick();
+    expect((await normal)[0]?.displayTicks).toBe(2);
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('recordFrames', () => {
   it('assigns late GPU frames to the recordings that drew them, including a shared draw', async () => {
     const { gpu, renderer } = drawingRenderer(0);
@@ -354,6 +520,30 @@ describe('recordFrames', () => {
     const [recording] = await recorded;
     expect(recording!.frames).toBe(6);
     expect(recording!.draws![0]!.gpuMs).toBe(2);
+  });
+
+  it('keeps one watchdog through a burst and checks the most recent frame before it times out', async () => {
+    vi.useFakeTimers();
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      const profile = timed(cpuOnlyRenderer());
+      const recorded = recordFrames({ frames: 10 });
+      const count = () => timers.mock.calls.filter(([, ms]) => ms === 5000).length;
+      runFrames(profile, 0, 4);
+      const initial = count();
+      vi.advanceTimersByTime(3000);
+      runFrames(profile, 4, 2);
+      vi.advanceTimersByTime(4999);
+      const pending = vi.getTimerCount();
+      vi.advanceTimersByTime(1);
+      await expect(recorded).rejects.toThrow('got 6: no frame in');
+      expect(initial).toBe(1);
+      expect(pending).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      timers.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('rejects a recording once its view stops drawing, as a hidden view does (error case)', async () => {

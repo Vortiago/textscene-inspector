@@ -1,8 +1,24 @@
-import { describe, expect, it } from 'vitest';
-import { onlyRecording, parseArgs } from './capture-ours.mjs';
-import { GPU_TIME_DEFAULT_FRAMES } from './gpuTime.mjs';
+import { describe, expect, it, vi } from 'vitest';
+import { onlyRecording, parseArgs, profileCanvas } from './capture-ours.mjs';
+import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 
 describe('ref:ours --gpu-time', () => {
+  it('allows extra frames only for a GPU timing run', () => {
+    expect(parseArgs(['a.tscn', '--saturate', '--gpu-time', '24'])).toMatchObject({
+      gpuTimeFrames: 24,
+      saturate: true,
+    });
+    expect(() => parseArgs(['a.tscn', '--saturate'])).toThrow('--saturate needs --gpu-time');
+  });
+
+  it('keeps per-draw queries optional and specific to timing runs', () => {
+    expect(parseArgs(['a.tscn', '--gpu-time', '--draws', '--saturate'])).toMatchObject({
+      draws: true,
+      saturate: true,
+    });
+    expect(() => parseArgs(['a.tscn', '--draws'])).toThrow('--draws needs --gpu-time');
+  });
+
   it('keeps settle points between edits', () => {
     const { hostCalls } = parseArgs([
       'a.tscn',
@@ -80,5 +96,60 @@ describe('ref:ours --gpu-time', () => {
     expect(() => parseArgs(['a.tscn', '--gpu-time', '1.5'])).toThrow(
       '--gpu-time needs a whole number, got "1.5"'
     );
+  });
+});
+
+describe('profileCanvas', () => {
+  const page = { evaluate: (run, options) => run(options) };
+
+  async function record(replies, options) {
+    const calls = [];
+    vi.stubGlobal('textscene', {
+      profile: async (options) => {
+        calls.push(options);
+        return replies.shift();
+      },
+    });
+    try {
+      return { result: await profileCanvas(page, 80, options), calls };
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  it('leaves a regular profile at one request', async () => {
+    const one = { frames: 80, mode: 'display', displayTicks: 80 };
+    expect(await record([[one]])).toEqual({ result: one, calls: [{ frames: 80 }] });
+  });
+
+  it('warms up in the same mode before measuring the requested frames', async () => {
+    const one = { frames: 80, mode: 'saturated', displayTicks: 20 };
+    expect(
+      await record([[{ mode: 'saturated', frames: GPU_TIME_WARMUP_FRAMES }], [one]], { saturate: true })
+    ).toEqual({
+      result: one,
+      calls: [
+        { frames: GPU_TIME_WARMUP_FRAMES, saturate: true },
+        { frames: 80, saturate: true },
+      ],
+    });
+  });
+
+  it('times individual draws in the report when requested', async () => {
+    const one = { mode: 'saturated', displayTicks: 20, frames: 80, draws: [] };
+    const run = await record([[{}], [one]], { draws: true, saturate: true });
+    expect(run.result).toBe(one);
+    expect(run.calls).toEqual([
+      { frames: GPU_TIME_WARMUP_FRAMES, draws: true, saturate: true },
+      { frames: 80, draws: true, saturate: true },
+    ]);
+  });
+
+  it('refuses a capture from a preview that ignores the extra frames', async () => {
+    await expect(record([[{}], [{ mode: 'display' }]], { saturate: true })).rejects.toThrow('saturated');
+  });
+
+  it('refuses a capture with no timed view', async () => {
+    await expect(record([[]])).rejects.toThrow('one timed canvas');
   });
 });

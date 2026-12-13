@@ -734,7 +734,7 @@ A view's state from its scene's attach until its first settled frame, with the p
 _Avoid_: "splash screen" for the previewer's screen (Godot's splash is the project setting it draws).
 
 **Frame recording** (`recordFrames`):
-The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. A recording can draw its frames without one part, such as `without: 'shadows'` for the 2D shadow atlas and its sampling, so the difference in frame time is that part's cost. A page opened with `?without=shadows` draws every frame without it, for a device with no console. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`.
+The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. A recording can draw its frames without one part, such as `without: 'shadows'` for the 2D shadow atlas and its sampling, so the difference in frame time is that part's cost. A page opened with `?without=shadows` draws every frame without it, for a device with no console. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`. With `saturate: true`, the view draws up to four frames per display tick to reduce idle time between frames. A recording reports the mode and the number of display ticks.
 _Avoid_: "benchmark" (it measures the frames the view draws anyway).
 
 **Performance run**:

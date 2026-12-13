@@ -37,6 +37,14 @@ import {
  */
 const STATS_WINDOW_MS = 500;
 
+// Include the ordinary frame. Yield to the browser between groups so timer results can arrive.
+const SATURATED_FRAMES_PER_TICK = 4;
+
+interface FrameDriver {
+  canAdvance(): boolean;
+  advance(timestamp: number): void;
+}
+
 /** What a GPU query times: one step's own work, or one draw call in it. */
 interface Segment {
   readonly step: StepKey;
@@ -120,9 +128,10 @@ type Publish = (stats: FrameStats) => void;
 export function startFrameCount(
   renderer: THREE.WebGLRenderer,
   publish: Publish,
-  now: () => number = () => performance.now()
+  now: () => number = () => performance.now(),
+  driver?: FrameDriver
 ): FrameProfile {
-  return start(renderer, () => new Profile(renderer, publish, now));
+  return start(renderer, () => new Profile(renderer, publish, now, driver));
 }
 
 /** Stops the running profile first, so the new one reads the renderer as its owner left it. */
@@ -147,7 +156,23 @@ export interface FrameProfile {
 
 /** The overlay's numbers over `options.frames` frames, per view with Performance on. Rejects with none on. */
 export async function recordFrames(options: RecordOptions = {}): Promise<FrameRecording[]> {
-  return Promise.all(timedProfiles().map((profile) => profile.record(options)));
+  return recordViews(timedProfiles(), options);
+}
+
+/** Check every view before any starts. A failed view also stops its peers spending extra frames. */
+async function recordViews(timed: readonly Profile[], options: RecordOptions): Promise<FrameRecording[]> {
+  const { saturate = false } = options;
+  if (typeof saturate !== 'boolean') throw new Error('expected saturate to be a boolean');
+  for (const profile of timed) profile.checkMode(saturate);
+  const recordings = timed.map((profile) => profile.record(options));
+  try {
+    return await Promise.all(recordings.map((recording) => recording.result));
+  } catch (error) {
+    for (const recording of recordings) {
+      if (!recording.isSettled) recording.fail('another view stopped recording');
+    }
+    throw error;
+  }
 }
 
 /** What runs over a run's first recordings: it starts before them, then ends with them or is cancelled. */
@@ -165,13 +190,13 @@ export async function recordFramesThenDraws<T>(
   const overFrames = startOverFrames();
   let views: FrameRecording[];
   try {
-    views = await Promise.all(timed.map((profile) => profile.record({ frames })));
+    views = await recordViews(timed, { frames });
   } catch (error) {
     overFrames.cancel();
     throw error;
   }
   const overFramesResult = await overFrames.end(views);
-  const drawn = await Promise.all(timed.map((profile) => profile.record({ frames, draws: true })));
+  const drawn = await recordViews(timed, { frames, draws: true });
   return {
     views: views.map((view, index) => ({ ...view, draws: drawn[index]!.draws })),
     overFrames: overFramesResult,
@@ -192,7 +217,17 @@ function complete(recording: Recording): boolean {
   return recording.isComplete();
 }
 
+function hasSaturatedRecording(recordings: readonly Recording[]): boolean {
+  for (let i = 0; i < recordings.length; i++) {
+    const recording = recordings[i]!;
+    if (recording.saturate && !recording.isSettled) return true;
+  }
+  return false;
+}
+
 class Profile implements FrameProfile {
+  private extraFramesQueued = false;
+  private drawingExtraFrame = false;
   private sums = new WindowSums();
   /** Written only by `record`: recordings that start at the next frame. */
   private readonly starting: Recording[] = [];
@@ -231,7 +266,8 @@ class Profile implements FrameProfile {
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     private readonly publish: Publish,
-    private readonly now: () => number
+    private readonly now: () => number,
+    private readonly driver?: FrameDriver
   ) {
     // three zeroes the count at each render's start (r187 `WebGLRenderer.js:1744`), so a frame of several
     // renders keeps only its last one's. The profile zeroes it per frame instead.
@@ -244,7 +280,17 @@ class Profile implements FrameProfile {
   beginFrame(timestamp: number): void {
     if (profiles.get(this.renderer) !== this) return;
     if (this.isFrameOpen) this.endFrame();
+    // A display tick has only one timestamp. Sample the same clock at every frame in a burst.
+    if (
+      this.isTimed &&
+      !this.drawingExtraFrame &&
+      (hasSaturatedRecording(this.recordings) || hasSaturatedRecording(this.starting))
+    ) {
+      timestamp = this.now();
+    }
     if (this.lastTimestamp !== null) {
+      // The first regular display timestamp can predate the final extra frame.
+      timestamp = Math.max(timestamp, this.lastTimestamp);
       const intervalMs = timestamp - this.lastTimestamp;
       for (let i = 0; i <= this.recordings.length; i++) {
         const sums = this.sumsAt(i);
@@ -280,14 +326,47 @@ class Profile implements FrameProfile {
     const drawCalls = this.renderer.info.render.calls;
     for (let i = 0; i <= this.recordings.length; i++) {
       const sums = this.sumsAt(i);
+      if (i) this.recordings[i - 1]!.markFrame(!this.drawingExtraFrame);
       sums.frames += 1;
       sums.cpuMs += cpuMs;
       sums.drawCalls += drawCalls;
     }
     if (this.lastTimestamp! - this.windowStart! >= STATS_WINDOW_MS) this.publishWindow();
     if (this.recordings.some(complete)) this.finishCompleteRecordings();
-    for (let i = 0; i < this.recordings.length; i++) this.recordings[i]!.restartStallTimer();
+    // Let every root close its normal frame before submitting extra work on this one.
+    if (
+      this.recordings.length &&
+      !this.drawingExtraFrame &&
+      !this.extraFramesQueued &&
+      hasSaturatedRecording(this.recordings)
+    ) {
+      this.extraFramesQueued = true;
+      queueMicrotask(this.drawExtraFrames);
+    }
   }
+
+  /** @perFrame */
+  private readonly drawExtraFrames = (): void => {
+    this.extraFramesQueued = false;
+    this.drawingExtraFrame = true;
+    try {
+      for (let i = 1; i < SATURATED_FRAMES_PER_TICK && hasSaturatedRecording(this.recordings); i++) {
+        if (!this.driver?.canAdvance()) {
+          this.failRecordings('the view stopped drawing');
+          break;
+        }
+        const timestamp = this.now();
+        this.beginFrame(timestamp);
+        this.driver.advance(timestamp);
+        this.endFrame();
+      }
+    } catch (error) {
+      this.failRecordings(String(error));
+      this.endFrame();
+    } finally {
+      this.drawingExtraFrame = false;
+    }
+  };
 
   /** @perFrame */
   runStep<A>(step: RenderStep, draw: (arg: A) => void, arg: A): void {
@@ -386,8 +465,17 @@ class Profile implements FrameProfile {
     profiles.delete(this.renderer);
   }
 
+  checkMode(saturate: boolean): void {
+    if (!this.isTimed) throw new Error('Performance turned off');
+    if (saturate && !this.driver?.canAdvance())
+      throw new Error('a saturated recording needs a visible view with an active frame loop');
+    const conflicts = (recording: Recording) => !recording.isSettled && recording.saturate !== saturate;
+    if (this.starting.some(conflicts) || this.recordings.some(conflicts))
+      throw new Error('cannot mix display and saturated recordings in one view');
+  }
+
   /** Starts a recording at the next frame. Its frames count in the published windows too. */
-  record(options: RecordOptions): Promise<FrameRecording> {
+  record(options: RecordOptions): Recording {
     const recording = new Recording(options, this.frameNumber + 1);
     this.starting.push(recording);
     if (recording.timesDraws) {
@@ -397,7 +485,7 @@ class Profile implements FrameProfile {
         end: this.endDraw,
       });
     }
-    return recording.result;
+    return recording;
   }
 
   private readonly beginDraw = (object: THREE.Object3D, material: THREE.Material): void => {

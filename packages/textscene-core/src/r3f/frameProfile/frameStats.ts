@@ -121,6 +121,9 @@ export interface DrawStats extends DrawSource {
 /** What a recording of one canvas answers: the overlay's numbers, averaged over its own frames. */
 export interface FrameRecording extends FrameStats {
   frames: number;
+  /** Saturated recordings include extra frames between display ticks. */
+  mode: 'display' | 'saturated';
+  displayTicks: number;
   device: RecordedDevice;
   timings: FrameTimings;
   /** The whole frame's GPU time, or null while no GPU result has arrived. */

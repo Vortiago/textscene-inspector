@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } from './run.mjs';
 import { formatOursGpuTime } from './oursGpuTime.mjs';
+import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
 import { launchGodotComparisonBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
@@ -82,6 +83,12 @@ export function parseArgs(argv) {
       case '--gpu-time':
         ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
         break;
+      case '--saturate':
+        args.saturate = true;
+        break;
+      case '--draws':
+        args.draws = true;
+        break;
       case '--report':
         args.report = reportPath(args.report, argv[++i]);
         break;
@@ -101,6 +108,8 @@ export function parseArgs(argv) {
   }
   if (!args.fixture) throw new Error('a fixture filename is required');
   if (args.report && !args.gpuTimeFrames) throw new Error('--report needs --gpu-time');
+  if (args.saturate && !args.gpuTimeFrames) throw new Error('--saturate needs --gpu-time');
+  if (args.draws && !args.gpuTimeFrames) throw new Error('--draws needs --gpu-time');
   if (args.lookAt && !args.camera) throw new Error('--look-at needs --camera');
   // `ref:godot --2d --scene-camera` keeps the scene's Camera2D, which the previewer never looks through.
   if (args.canvas2D && args.sceneCamera) throw new Error('--scene-camera needs a 3D capture, not --2d');
@@ -134,8 +143,30 @@ export function captureOursIn(browser, baseUrl, capture) {
 /** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
 export function timeOursIn(browser, baseUrl, capture, frames) {
   return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page) =>
-    onlyRecording(await page.evaluate((count) => globalThis.textscene.profile({ frames: count }), frames))
+    profileCanvas(page, frames, capture)
   );
+}
+
+/**
+ * Warm up a saturated run inside the page so the measured run follows without a browser round trip.
+ * @canonical Record GPU timings on one settled preview canvas
+ */
+export async function profileCanvas(page, frames, { saturate, draws } = {}) {
+  const options = { frames };
+  if (saturate) options.saturate = true;
+  if (draws) options.draws = true;
+  const views = await page.evaluate(
+    async ({ options, warmup }) => {
+      if (warmup) await globalThis.textscene.profile({ ...options, frames: warmup });
+      return globalThis.textscene.profile(options);
+    },
+    { options, warmup: saturate ? GPU_TIME_WARMUP_FRAMES : 0 }
+  );
+  const recording = onlyRecording(views);
+  if (saturate && (recording.mode !== 'saturated' || !(recording.displayTicks < recording.frames))) {
+    throw new Error('expected a saturated recording with multiple frames per display tick');
+  }
+  return recording;
 }
 
 /** Each effect stage of the settled capture after two frames with Performance on, read one at a time. */
@@ -276,7 +307,7 @@ async function main() {
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
     console.error(
-      '       [--scene-camera [path]] [--settle] [--set path:property=text] [--gpu-time [frames] [--report file.json]]'
+      '       [--scene-camera [path]] [--settle] [--set path:property=text] [--gpu-time [frames] [--saturate] [--draws] [--report file.json]]'
     );
     console.error(
       '       [--effect-stages <dir>]   each target of the screen-space reflection, raw, into <dir>'
