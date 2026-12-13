@@ -18,3 +18,18 @@ export const NODE_3D_ROTATION_EDIT_MODE_NAMES = relabelEnumNames(
   enumNamesByValue(RotationEditMode),
   pascalCaseLabel
 );
+
+// node_3d.cpp:1524-1539
+export const NODE_3D_UNSTORED_POSE_KEYS = [
+  'global_transform',
+  'position',
+  'rotation',
+  'rotation_degrees',
+  'quaternion',
+  'basis',
+  'scale',
+  'global_position',
+  'global_basis',
+  'global_rotation',
+  'global_rotation_degrees',
+] as const;

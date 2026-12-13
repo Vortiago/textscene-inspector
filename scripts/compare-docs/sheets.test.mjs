@@ -4,6 +4,7 @@
  * declared, so a typo'd key or a deleted `image:` is caught here.
  */
 
+import { findScene } from '../visual/findScene.mjs';
 import { describe, expect, it } from 'vitest';
 import { readFile, rm } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
@@ -27,7 +28,6 @@ import {
   collectSheetFiles,
   findCommentedFrontmatterKeys,
   findImage,
-  findScene,
   parseCompareMarkers,
   parseFrontmatter,
   sheetLabel,

@@ -1,0 +1,5 @@
+config_version=5
+
+[application]
+config/name="Light edits"
+run/main_scene="res://hot-reload-light-shader.tscn"

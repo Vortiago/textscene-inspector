@@ -6,6 +6,7 @@
 
 import type * as THREE from 'three';
 import { GpuTimer } from './gpuTimer.js';
+import { RenderResources } from './resources/renderResources.js';
 import { pageDrawsWithout } from './drawnWithout.js';
 import {
   RENDER_STEPS,
@@ -199,6 +200,7 @@ class Profile implements FrameProfile {
   private isFrameOpen = false;
   private frameStart = 0;
   private isViewDrawOpen = false;
+  private resources: RenderResources | null = null;
   /** The step whose own time runs now, and the clock reading and draw count it started at. */
   private current: StepKey = 'Other';
   private segmentStart = 0;
@@ -323,6 +325,7 @@ class Profile implements FrameProfile {
   startTimings(): void {
     if (this.isTimed) return;
     this.isTimed = true;
+    this.resources = new RenderResources(this.renderer, this.now);
     this.segmentStart = this.now();
     this.segmentDrawCalls = this.renderer.info.render.calls;
     const context = this.renderer.getContext() as WebGL2RenderingContext;
@@ -332,6 +335,8 @@ class Profile implements FrameProfile {
 
   stopTimings(): void {
     this.failRecordings('Performance turned off');
+    this.resources?.stop();
+    this.resources = null;
     this.isTimed = false;
     this.gpu?.dispose();
     this.gpu = null;
@@ -399,7 +404,8 @@ class Profile implements FrameProfile {
     this.recordings = this.recordings.filter((recording) => !recording.isComplete());
     this.gpuName ??= glRendererName(this.renderer.getContext() as WebGL2RenderingContext);
     const device = recordedDevice(this.renderer, this.gpuName);
-    for (const recording of complete) recording.finish(this.gpu !== null, device, this.programs());
+    const resources = this.resources?.snapshot();
+    for (const recording of complete) recording.finish(this.gpu !== null, device, this.programs(), resources);
     this.isTimingDraws = this.recordings.some((recording) => recording.timesDraws);
   }
 
@@ -454,9 +460,10 @@ class Profile implements FrameProfile {
   }
 
   private publishWindow(): void {
-    this.publish(
-      statsOf(this.sums, this.programs(), this.isTimed ? { hasGpuTimer: this.gpu !== null } : null)
-    );
+    const timings = this.isTimed ? { hasGpuTimer: this.gpu !== null } : null;
+    const stats = statsOf(this.sums, this.programs(), timings);
+    if (this.resources) stats.resources = this.resources.snapshot();
+    this.publish(stats);
     this.sums = new WindowSums();
     this.windowStart = this.lastTimestamp;
   }

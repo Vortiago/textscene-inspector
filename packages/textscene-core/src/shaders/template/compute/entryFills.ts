@@ -9,7 +9,7 @@ import {
   variable,
 } from '../../language/lowering/nodes.js';
 import type { Expression, FunctionNode, Scalar, Statement } from '../../language/shaderTree.js';
-import { everyExpression, statementBlocks } from '../../language/treeWalk.js';
+import { someIn, everyExpression, statementBlocks } from '../../language/treeWalk.js';
 import { asTexel, constructed, expressionKey, glslCall, lane, scalar } from './computeCalls.js';
 import { remember, valueOf, withLocalIds } from './knownScalars.js';
 import { COMPUTE_COLOR, COMPUTE_FRAGMENT } from './passNames.js';
@@ -89,7 +89,7 @@ function writtenIndex(statement: Statement, array: SharedArray): Expression | un
 }
 
 const readsAny = (expression: Expression, names: ReadonlySet<string>) =>
-  [...everyExpression(expression)].some((part) => part.kind === 'variable' && names.has(part.name));
+  someIn(everyExpression(expression), (part) => part.kind === 'variable' && names.has(part.name));
 
 /** The written entry of one key: its value, and whether the invocation wrote it. */
 export interface KeyedEntry {

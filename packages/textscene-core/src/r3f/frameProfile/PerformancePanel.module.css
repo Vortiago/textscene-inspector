@@ -1,12 +1,13 @@
 /* Each --tsi token falls back to the shell's value: a host without the shell defines none. */
 
-/* Top-left, clear of the viewport toolbar in the top-right corner and below it in z-order, so a
-   narrow viewport never hides a control. It takes no pointer events, so a drag over it still orbits
-   the camera. */
+/* The shell leaves room for its toolbar. An embedded canvas without one uses the top left. */
+/* Keep camera drags on the canvas except over the disclosure and its scrollable tables. */
 .panel {
   position: absolute;
-  top: var(--tsi-space-2, 0.5rem);
+  top: var(--tsi-performance-top, var(--tsi-space-2, 0.5rem));
   left: var(--tsi-space-2, 0.5rem);
+  box-sizing: border-box;
+  max-width: calc(100% - 2 * var(--tsi-space-2, 0.5rem));
   z-index: 5;
   pointer-events: none;
   padding: var(--tsi-space-1, 0.25rem) var(--tsi-space-2, 0.5rem);
@@ -31,6 +32,80 @@
 .steps {
   margin-top: var(--tsi-space-1, 0.25rem);
   border-collapse: collapse;
+}
+
+.resources {
+  margin-top: var(--tsi-space-1, 0.25rem);
+  border-block: 1px solid var(--tsi-border, #2a2d2e);
+}
+
+.panel:has(details[open]) {
+  /* Shrink the inventory first. The whole panel can scroll on a very short canvas. */
+  display: flex;
+  flex-direction: column;
+  bottom: var(--tsi-performance-bottom, var(--tsi-space-2, 0.5rem));
+  max-height: max-content;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.resources[open] {
+  pointer-events: auto;
+  min-height: 8rem;
+  max-height: 24rem;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.resources summary {
+  position: sticky;
+  top: 0;
+  padding-block: var(--tsi-space-1, 0.25rem);
+  background: var(--tsi-bg-panel, #1a1a1a);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.inventory {
+  max-width: min(33rem, 80vw);
+}
+
+.inventory p {
+  margin: var(--tsi-space-2, 0.5rem) 0;
+  color: var(--tsi-fg-muted, #aaa);
+}
+
+.inventory table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.inventory th,
+.inventory td {
+  vertical-align: top;
+  text-align: right;
+  padding: var(--tsi-space-1, 0.25rem);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--tsi-border, #2a2d2e);
+}
+
+.inventory th:first-child {
+  /* Scroll a narrow table before a long target name wraps to one letter per line. */
+  min-width: 12ch;
+  text-align: left;
+  padding-left: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.inventory tbody th {
+  font-weight: normal;
+}
+
+.inventory small {
+  display: block;
+  font-size: inherit;
+  color: var(--tsi-fg-muted, #aaa);
 }
 
 .steps th,

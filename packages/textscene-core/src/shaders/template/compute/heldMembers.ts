@@ -1,7 +1,7 @@
 import { boolean } from '../../language/lowering/nodes.js';
 import type { BlockNode, Expression, Statement } from '../../language/shaderTree.js';
 import { writes } from '../../language/assignment.js';
-import { everyExpression, withExpressionsMapped } from '../../language/treeWalk.js';
+import { someIn, everyExpression, withExpressionsMapped } from '../../language/treeWalk.js';
 import type { TemplateStageNode } from '../templateTree.js';
 
 /** A pass holds no statement that a run with the held values never reaches. */
@@ -42,7 +42,7 @@ function folded(expression: Expression, held: ReadonlyMap<string, boolean>): Exp
 
 const hasEffect = (expression: Expression): boolean =>
   writes(expression) ||
-  [...everyExpression(expression)].some((part) => part.kind === 'operator' && part.op === 'OP_CALL');
+  someIn(everyExpression(expression), (part) => part.kind === 'operator' && part.op === 'OP_CALL');
 
 const isConstant = (expression: Expression): expression is Expression & { kind: 'constant' } =>
   expression.kind === 'constant' && expression.type === 'bool';

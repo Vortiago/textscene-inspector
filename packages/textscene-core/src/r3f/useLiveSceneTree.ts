@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useOptionalHierarchy } from './contexts/HierarchyContext.js';
-import { useResourceLoader } from '../resources/ResourceLoaderContext.js';
+import { usePendingLoads, useResourceLoader } from '../resources/ResourceLoaderContext.js';
 import { liveTreeOf, type LiveStep, type LiveTreeContext } from './liveSceneTree.js';
 import type { SceneScope, TscnNode, TscnScene } from '../parser/types.js';
 import { liveInstancePath, type LiveNode } from '../resources/liveNode.js';
@@ -374,6 +374,7 @@ function useReadAtLoadTick<T>(
   transforms?: ExternalStore<ControlLocalTransforms>
 ): T {
   const ticks = loadTicksOf(watched);
+  const pending = usePendingLoads();
   const subscribe = useMemo(() => {
     if (!scene && !transforms) return ticks.subscribe;
     return (changed: () => void) => {
@@ -413,7 +414,7 @@ function useReadAtLoadTick<T>(
       )
         return last.value;
       const reads: RecordedRead[] = [];
-      const next = readAt(version, recording(snapshot, reads), written);
+      const next = ticks.files.readFor(pending, () => readAt(version, recording(snapshot, reads), written));
       // A write can stop reading a pending file while the selected value stays the same.
       if (!readsCover(reads, reader.reads)) reader.files.releaseReads();
       reader.reads = reads;
@@ -421,7 +422,7 @@ function useReadAtLoadTick<T>(
       last = { version, snapshot, written, solved, value };
       return value;
     };
-  }, [ticks, readAt, isSame, scene, transforms, reader]);
+  }, [ticks, readAt, isSame, scene, transforms, reader, pending]);
   useEffect(
     () => () => {
       if (reader.reads.length) reader.files.releaseReads();

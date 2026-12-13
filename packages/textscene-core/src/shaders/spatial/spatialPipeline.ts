@@ -18,7 +18,7 @@ import {
 } from '../../godot/rendering/materials/stencil.js';
 import { isBackBufferHint, type BackBufferHint, type ShaderNode } from '../language/shaderTree.js';
 import { writtenNames } from '../language/assignment.js';
-import { everyStatement, variablesRead } from '../language/treeWalk.js';
+import { someIn, everyStatement, variablesRead } from '../language/treeWalk.js';
 import {
   ALPHA_TO_COVERAGE_MODES,
   BLEND_MODES,
@@ -190,7 +190,8 @@ function depthFlags(
 
 function usesDiscard(tree: ShaderNode): boolean {
   return tree.functions.some((definition) =>
-    [...everyStatement(definition.body)].some(
+    someIn(
+      everyStatement(definition.body),
       (statement) => statement.kind === 'control flow' && statement.flow === 'FLOW_OP_DISCARD'
     )
   );

@@ -20,6 +20,7 @@ import type {
 } from '../../language/shaderTree.js';
 import { swizzled } from '../../language/swizzle.js';
 import {
+  someIn,
   everyExpression,
   everyExpressionIn,
   everyStatement,
@@ -50,7 +51,8 @@ const IMAGE_CALLS: Readonly<Record<string, boolean>> = {
 
 /** Whether `main` adds into an image, which only a texel pass lowers. */
 export function hasTexelImages(main: FunctionNode): boolean {
-  return [...everyExpressionIn(main.body)].some(
+  return someIn(
+    everyExpressionIn(main.body),
     (part) => isImageCall(part) && part.function.startsWith('imageAtomic')
   );
 }

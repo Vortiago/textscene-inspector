@@ -8,6 +8,8 @@ import * as THREE from 'three';
 // WebGL 2 renderbuffer internal formats.
 export const RGBA8 = 0x8058;
 export const SRGB8_ALPHA8 = 0x8c43;
+export const RG16F = 0x822f;
+export const DEPTH_COMPONENT16 = 0x81a5;
 export const RGBA16F = 0x881a;
 export const DEPTH_COMPONENT24 = 0x81a6;
 export const DEPTH24_STENCIL8 = 0x88f0;
@@ -32,6 +34,8 @@ export function fakeWebGL2Context({
     RGBA8,
     SRGB8_ALPHA8,
     RGBA16F,
+    RG16F,
+    DEPTH_COMPONENT16,
     DEPTH_COMPONENT24,
     DEPTH24_STENCIL8,
     getContextAttributes: () => ({}),

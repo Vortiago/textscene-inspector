@@ -1,6 +1,6 @@
 import { variable } from '../../language/lowering/nodes.js';
 import type { CallNode, Expression } from '../../language/shaderTree.js';
-import { everyExpressionIn, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
+import { someIn, everyExpressionIn, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
 import type { GlobalNode, TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { glslCall, scalar } from './computeCalls.js';
 
@@ -75,7 +75,8 @@ const isLoaded = (stage: TemplateStageNode, image: string) =>
   stage.declarations.some(
     (part) =>
       part.kind === 'function' &&
-      [...everyExpressionIn(part.body)].some(
+      someIn(
+        everyExpressionIn(part.body),
         (expression) => isCall(expression) && loadedImage(expression) === image
       )
   );
