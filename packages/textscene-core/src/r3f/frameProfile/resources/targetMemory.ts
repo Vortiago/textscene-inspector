@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
-import { colourFormat, depthFormat, storageBytes } from './targetFormat.js';
+import { depthStorage } from '../../offscreen/targetStorage.js';
+import { colourFormat, storageBytes } from './targetFormat.js';
 
 export interface AttachmentSize {
   readonly format: string;
@@ -80,7 +81,7 @@ export function targetMemory(
     // Direct rendering uses either one depth texture or one multisample depth renderbuffer.
     const depthLayers = cube ? 6 : direct && !target.depthTexture ? samples : 1;
     const depth = target.depthBuffer
-      ? attachment(target.depthTexture, depthFormat(target), width * height * depthLayers)
+      ? attachment(target.depthTexture, depthStorage(target), width * height * depthLayers)
       : null;
     const name = target.texture.name || `Target ${target.texture.id}`;
     targets.push({ name, width, height, layers, samples, colours, depth, bytes });

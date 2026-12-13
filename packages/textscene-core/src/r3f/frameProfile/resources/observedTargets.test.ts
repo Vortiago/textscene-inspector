@@ -15,6 +15,30 @@ function fixture(bound?: THREE.WebGLRenderTarget) {
 }
 
 describe('ObservedTargets', () => {
+  it.each([false, true])(
+    'excludes the placeholders of an external framebuffer (default %s)',
+    (useDefault) => {
+      const { renderer, observed } = fixture();
+      const owner = new THREE.WebGLArrayRenderTarget(8, 4, 4, { depthBuffer: false });
+      owner.texture.format = THREE.RedFormat;
+      owner.texture.type = THREE.FloatType;
+      const view = new THREE.WebGLRenderTarget(8, 4, { count: 2, depthBuffer: false });
+      Object.assign(renderer, {
+        properties: {
+          get: (target: object) => (target === view ? { __useDefaultFramebuffer: useDefault } : {}),
+        },
+      });
+      renderer.initRenderTarget(owner);
+      renderer.setRenderTarget(view);
+      const { targets, targetBytes } = observed.snapshot();
+      expect(targets).toHaveLength(1);
+      expect(targets[0]?.colours[0]?.format).toBe('R32F');
+      expect(targetBytes).toBe(8 * 4 * 4 * 4);
+      owner.dispose();
+      expect(observed.snapshot().targetBytes).toBe(0);
+    }
+  );
+
   it('uses the direct multisample path unless the renderer excluded the target', () => {
     const { renderer, observed } = fixture();
     const target = new THREE.WebGLRenderTarget(8, 4, { samples: 2, depthBuffer: false });

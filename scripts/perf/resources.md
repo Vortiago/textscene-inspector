@@ -33,6 +33,8 @@ The next bind after a resize reports the new size. Disposing a target removes it
 - Bytes estimate logical colour and depth storage, including mips and multisample buffers.
   The estimate counts 24-bit depth as one four-byte word. Float depth with stencil takes two.
   A shared texture appears in each row that uses it and counts once in the total.
+  An externally managed framebuffer gets no separate row. A layered compute pass, for
+  example, draws to existing layers of an array target. Only that target owns storage.
   A cube has six single-sampled faces. When WebGL draws directly to a multisampled texture,
   the estimate includes only the textures and any separate depth renderbuffer. Otherwise it
   adds the multisample storage to each resolved attachment.

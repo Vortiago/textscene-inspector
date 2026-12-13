@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { colourFormat, depthFormat, storageBytes } from './targetFormat.js';
+import { depthStorage } from '../../offscreen/targetStorage.js';
+import { colourFormat, storageBytes } from './targetFormat.js';
 
 describe('colourFormat', () => {
   it.each([
@@ -54,18 +55,18 @@ describe('colourFormat', () => {
   );
 });
 
-describe('depthFormat', () => {
+describe('depthStorage', () => {
   it('uses 24-bit depth by default', () => {
-    expect(depthFormat(new THREE.WebGLRenderTarget())).toBe('DEPTH_COMPONENT24');
-    expect(depthFormat(new THREE.WebGLRenderTarget(2, 2, { stencilBuffer: true }))).toBe('DEPTH24_STENCIL8');
+    expect(depthStorage(new THREE.WebGLRenderTarget())).toBe('DEPTH_COMPONENT24');
+    expect(depthStorage(new THREE.WebGLRenderTarget(2, 2, { stencilBuffer: true }))).toBe('DEPTH24_STENCIL8');
   });
 
   it('follows the depth texture format and type', () => {
     const depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType);
     const target = new THREE.WebGLRenderTarget(4, 4, { depthTexture });
-    expect(depthFormat(target)).toBe('DEPTH_COMPONENT32F');
+    expect(depthStorage(target)).toBe('DEPTH_COMPONENT32F');
     depthTexture.format = THREE.DepthStencilFormat;
-    expect(depthFormat(target)).toBe('DEPTH32F_STENCIL8');
+    expect(depthStorage(target)).toBe('DEPTH32F_STENCIL8');
   });
 });
 
