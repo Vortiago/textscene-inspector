@@ -14,7 +14,8 @@ const BOTH_WRITES = { isCubeShrunk: true, isBarGreen: true };
 /** The pixels in which a fresh view in `mode`, with `writes`, differs from `switched`. */
 async function changedFromFresh(page, mode, writes, switched) {
   await page.evaluate(({ next, given }) => window.mountFresh(next, given), { next: mode, given: writes });
-  if (mode === 'in-game') await page.evaluate(() => window.freshView.settled);
+  // Two identical screenshots can both precede the first draw on software GL.
+  await page.evaluate(() => window.freshView.settled);
   return compareImages(await stillShot(page), switched).changedPixels;
 }
 
@@ -39,6 +40,7 @@ async function switchTo(page, mode, inkFloor) {
     window.switchView.view.update({ mode: next });
     return replaced.isContextLost();
   }, mode);
+  await page.evaluate(() => window.switchView.view.settled);
   const ink = await pollInk(page, (drawn) => drawn >= inkFloor);
   const canvases = await page.evaluate(() => document.querySelectorAll('#viewport canvas').length);
   return { ink, canvases, isReplacedContextLost };
@@ -95,7 +97,6 @@ export async function runSwitchChecks(page, url) {
   shots['2D'] = await stillShot(page);
   capturedVsShown['2D'] = await captureDelta(page);
   const backInGame = await switchTo(page, 'in-game', CUBE_INK_FLOOR);
-  await page.evaluate(() => window.switchView.view.settled);
   shots['in-game'] = await stillShot(page);
   capturedVsShown['in-game'] = await captureDelta(page);
   const changedFromFirstInGame = compareImages(firstInGame, shots['in-game']).changedPixels;
