@@ -4,8 +4,10 @@ import { sourceServer } from '../sourceServer.mjs';
 export async function checkCaptureFixtures(scenes, repoRoot) {
   const server = await sourceServer();
   try {
-    const { checkFixtureTransforms } = await server.ssrLoadModule('/scripts/visual/fixtureTransforms.mjs');
-    checkFixtureTransforms(scenes, undefined, { repoRoot });
+    const { checkCaptureFixtureTransforms } = await server.ssrLoadModule(
+      '/scripts/visual/fixtureTransforms.mjs'
+    );
+    checkCaptureFixtureTransforms(scenes, { repoRoot });
   } finally {
     await server.close();
   }

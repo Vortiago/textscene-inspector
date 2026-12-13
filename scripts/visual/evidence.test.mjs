@@ -161,11 +161,17 @@ it('rejects changed camera defaults or transforms despite identical arguments', 
   }
 });
 
-it('rejects absent, inconsistent or unmodified responses', async () => {
+it('reports an absent camera response', async () => {
+  await expect(routedCamera()).rejects.toThrow(/scene.tscn, got 0 responses/);
+});
+
+it('reports inconsistent camera responses', async () => {
   const pose = { camera: [0, 0, 2] };
-  await expect(routedCamera()).rejects.toThrow(/consistent free camera response/);
-  await expect(routedCamera(pose, { ...pose, fov: 65 })).rejects.toThrow(/consistent free camera response/);
-  await expect(routedCamera(null)).rejects.toThrow(/transform and FOV/);
+  await expect(routedCamera(pose, { ...pose, fov: 65 })).rejects.toThrow(/2 responses with 2 distinct/);
+});
+
+it('reports the missing camera fields in an unmodified scene', async () => {
+  await expect(routedCamera(null)).rejects.toThrow(/transform=\[missing\], fov=NaN/);
 });
 
 it('rejects incomplete or missing free-camera metadata', async () => {

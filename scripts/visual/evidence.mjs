@@ -127,7 +127,9 @@ function injectedCamera(sceneText, text) {
   const transform = values?.map((value) => (value.trim() ? Number(value) : NaN));
   const fov = Number(/^fov = (\S+)$/m.exec(appended)?.[1]);
   if (!text.startsWith(source) || !validFreeCamera({ transform, fov })) {
-    throw new Error('Expected an injected free camera transform and FOV');
+    throw new Error(
+      `Expected an injected free camera transform and FOV, got transform=[${transform ?? 'missing'}], fov=${fov}, original scene prefix=${text.startsWith(source)}`
+    );
   }
   return { transform, fov };
 }
@@ -142,9 +144,13 @@ export async function captureWithCamera(browser, url, sceneText, capture) {
   browser.on('context', observe);
   try {
     const bytes = await capture();
-    const [text, ...others] = await Promise.all(responses);
-    if (!text || others.some((other) => other !== text)) {
-      throw new Error(`Expected a consistent free camera response for ${url}`);
+    const bodies = await Promise.all(responses);
+    const [text] = bodies;
+    if (!text || bodies.some((body) => body !== text)) {
+      const distinct = new Set(bodies.filter(Boolean)).size;
+      throw new Error(
+        `Expected a consistent free camera response for ${url}, got ${bodies.length} responses with ${distinct} distinct nonempty bodies`
+      );
     }
     return { bytes, freeCamera: injectedCamera(sceneText, text) };
   } finally {

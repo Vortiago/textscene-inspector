@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
+// Only findScene writes these indexes, once per scenes directory for the lifetime of the CLI process.
 const indices = new Map();
 
 /** @canonical Resolve a catalog fixture id to its source scene. */

@@ -54,11 +54,18 @@ function reportUnstoredPose(errors, file, { node, line }, type) {
   }
 }
 
-export function checkFixtureTransforms(
-  scenes,
-  read = readFileSync,
-  { repoRoot = REPO_ROOT, authoring = false } = {}
-) {
+// Authoring collects diagnostics alongside ordinary lint. Some fixtures intentionally lack resources.
+export function checkAuthoredFixtureTransforms(scenes, options) {
+  return fixtureTransformErrors(scenes, existsSync, options);
+}
+
+// Captures require every local instance to load before the build starts.
+export function checkCaptureFixtureTransforms(scenes, options) {
+  const errors = fixtureTransformErrors(scenes, () => true, options);
+  if (errors.length) throw new Error(`[visual] Invalid fixture transforms\n${errors.join('\n')}`);
+}
+
+function fixtureTransformErrors(scenes, includeInstance, { read = readFileSync, repoRoot = REPO_ROOT } = {}) {
   const fixtureRoot = join(repoRoot, 'scenes', 'fixtures') + sep;
   const parser = new TscnParserCore();
   const errors = [];
@@ -90,8 +97,7 @@ export function checkFixtureTransforms(
       const at = seating.pathOf.get(seating.seated.get(node));
       if (node.instance) {
         const child = instanceFile(path, node.instance, scene.externalResources, repoRoot);
-        // Missing resources are intentional in some lint fixtures. Captures require a complete scene.
-        if (child?.startsWith(fixtureRoot) && (!authoring || existsSync(child))) {
+        if (child?.startsWith(fixtureRoot) && includeInstance(child)) {
           const inherited = nodeTypesOf(child, `${file}:${line} ${node.name}`);
           if (at !== undefined) {
             for (const [key, type] of inherited) types.set(pathUnder(at, key), type);
@@ -107,9 +113,12 @@ export function checkFixtureTransforms(
 
   for (const { file } of scenes) {
     const path = findScene(file, repoRoot);
-    if (!path) throw new Error(`[visual] Missing fixture ${file}`);
+    if (!path) {
+      errors.push(`Missing fixture ${file}`);
+      continue;
+    }
     // Vendored projects also have goldens, but their scene files are upstream inputs.
     if (path.startsWith(fixtureRoot)) nodeTypesOf(path, file);
   }
-  if (errors.length) throw new Error(`[visual] Invalid fixture transforms\n${errors.join('\n')}`);
+  return errors;
 }

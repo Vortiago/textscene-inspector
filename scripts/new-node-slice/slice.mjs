@@ -3,7 +3,7 @@
  * aggregation imports that make the registrations reachable.
  */
 
-import { execFileSync, execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { BASE_TYPE_TO_PARSER_SUBPATH } from '../../packages/textscene-core/src/linter/testing/baseParserSubpaths.ts';
@@ -152,13 +152,19 @@ export function scaffoldSlice({ typeName, category, base: baseKey, intent, linte
     if (w.content) writeFileSync(w.filePath, w.content);
   }
 
-  execFileSync(process.execPath, [join(REPO_ROOT, 'scripts/lintFixtures.mjs'), fixturePath], {
+  const lint = spawnSync(process.execPath, [join(REPO_ROOT, 'scripts/lintFixtures.mjs'), fixturePath], {
     cwd: REPO_ROOT,
     stdio: 'inherit',
   });
+  if (lint.error) console.error(lint.error);
+  if (lint.signal) console.error(`Fixture lint stopped on ${lint.signal}`);
   execSync('pnpm generate:fixtures', { cwd: REPO_ROOT, stdio: 'inherit' });
 
-  console.log(`[new-node-slice] done. Next steps:
+  const advice =
+    lint.status === 0
+      ? ''
+      : `\n  Fix the fixture lint errors above, then rerun pnpm lint:fixtures scenes/fixtures/${fixtureName}`;
+  console.log(`[new-node-slice] done. Next steps:${advice}
   1. Write ${sliceRel}/linterParser.ts from the Godot source: every own member of
      doc/classes/${typeName}.xml, skipping any tagged \`overrides=\` (a default
      override, already validated on the parent) and any ADD_PROPERTY flagged
@@ -178,4 +184,5 @@ export function scaffoldSlice({ typeName, category, base: baseKey, intent, linte
         : `
   5. Uncomment \`image:\` in comparison.md, then pnpm recapture --only ${imageBasename}`
   }`);
+  if (lint.status !== 0) process.exitCode = lint.status ?? 1;
 }

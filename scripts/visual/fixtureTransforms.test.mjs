@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { checkFixtureTransforms } from './fixtureTransforms.mjs';
+import { checkAuthoredFixtureTransforms, checkCaptureFixtureTransforms } from './fixtureTransforms.mjs';
 import { GOLDEN_SCENES } from './scenes.mjs';
 
-describe('checkFixtureTransforms', () => {
+describe('fixture transforms', () => {
   const scenes = [{ file: 'unit-box-mesh.tscn' }];
 
   it.each([
@@ -22,7 +22,7 @@ describe('checkFixtureTransforms', () => {
     const read = () => `[gd_scene format=3]
 [node name="Misplaced" type="${type}"]
 ${key} = Vector3(1, 2, 3)`;
-    expect(() => checkFixtureTransforms(scenes, read)).toThrow(
+    expect(() => checkCaptureFixtureTransforms(scenes, { read })).toThrow(
       `unit-box-mesh.tscn:2 Misplaced (${type}) uses nonstored ${key}. Use transform = Transform3D(...)`
     );
   });
@@ -56,7 +56,7 @@ scale = Vector3(1, 2, 3)
 [node name="Root" type="Node3D"]`,
     ],
   ])('accepts %s', (_, body) => {
-    checkFixtureTransforms(scenes, () => `[gd_scene format=3]\n${body}`);
+    checkCaptureFixtureTransforms(scenes, { read: () => `[gd_scene format=3]\n${body}` });
   });
 
   it.each([
@@ -69,7 +69,9 @@ scale = Vector3(1, 2, 3)
         ? source.replace(/transform = Transform3D.*$/m, 'position = Vector3(1, 2, 3)')
         : source;
     };
-    expect(() => checkFixtureTransforms([{ file: parent }], read)).toThrow(`${node} uses nonstored position`);
+    expect(() => checkCaptureFixtureTransforms([{ file: parent }], { read })).toThrow(
+      `${node} uses nonstored position`
+    );
   });
 
   it.each(['child.tscn', 'res://Child.TSCN'])(
@@ -87,7 +89,7 @@ scale = Vector3(1, 2, 3)
 [node name="Instance" parent="." instance=ExtResource("child")]
 [node name="Mesh" parent="Instance/Pivot"]
 position = Vector3(1, 2, 3)`;
-      expect(() => checkFixtureTransforms(scenes, read)).toThrow(
+      expect(() => checkCaptureFixtureTransforms(scenes, { read })).toThrow(
         'Mesh (MeshInstance3D) uses nonstored position'
       );
     }
@@ -107,7 +109,7 @@ rotation = Vector3(1, 0, 0)`
 position = Vector2(10, 20)
 [node name="Mesh" parent="Instance" index="0"]
 scale = Vector3(1, 2, 3)`;
-    expect(() => checkFixtureTransforms(scenes, read)).toThrow(
+    expect(() => checkCaptureFixtureTransforms(scenes, { read })).toThrow(
       /child.tscn:3 Mesh .*rotation.*\nunit-box-mesh.tscn:6 Mesh .*scale/
     );
   });
@@ -122,12 +124,12 @@ position = Vector2(2, 3)`;
       path.endsWith('child.tscn')
         ? '[gd_scene format=3]\n[node name="Root" type="Sprite2D"]'
         : instance('res://child.tscn');
-    checkFixtureTransforms(scenes, read);
+    checkCaptureFixtureTransforms(scenes, { read });
   });
 
   it.each(['res://unit-box-mesh.tscn', 'user://external.tscn'])('stops at %s', (ref) => {
     const read = vi.fn(() => instance(ref));
-    checkFixtureTransforms(scenes, read);
+    checkCaptureFixtureTransforms(scenes, { read });
     expect(read).toHaveBeenCalledTimes(1);
   });
 
@@ -140,10 +142,20 @@ position = Vector2(2, 3)`;
 [node name="Root" type="Node3D" instance=ExtResource("child")]
 position = Vector3(1, 2, 3)`
       );
-      expect(() => checkFixtureTransforms(scenes, read)).toThrow('Root (Node3D) uses nonstored position');
+      expect(() => checkCaptureFixtureTransforms(scenes, { read })).toThrow(
+        'Root (Node3D) uses nonstored position'
+      );
       expect(read).toHaveBeenCalledTimes(1);
     }
   );
+
+  it('accepts an authored fixture with a stored pose', () => {
+    expect(checkAuthoredFixtureTransforms(scenes)).toEqual([]);
+  });
+
+  it('allows a missing instance while authoring', () => {
+    expect(checkAuthoredFixtureTransforms([{ file: 'test-missing-external-scene.tscn' }])).toEqual([]);
+  });
 
   it('checks the declared type when authoring a fixture with a missing instance', () => {
     const file = 'test-missing-external-scene.tscn';
@@ -152,33 +164,34 @@ position = Vector3(1, 2, 3)`
         /^\[node name="ExternalNode".*$/m,
         '$&\nposition = Vector3(1, 2, 3)'
       );
-    checkFixtureTransforms([{ file }], readFileSync, { authoring: true });
-    expect(() => checkFixtureTransforms([{ file }], read, { authoring: true })).toThrow(
-      `${file}:7 ExternalNode (Node3D) uses nonstored position`
-    );
+    expect(checkAuthoredFixtureTransforms([{ file }], { read })).toEqual([
+      expect.stringContaining(`${file}:7 ExternalNode (Node3D) uses nonstored position`),
+    ]);
   });
 
   it('reports the referring heading when a local instance file is missing', () => {
     const file = 'test-missing-external-scene.tscn';
-    expect(() => checkFixtureTransforms([{ file }])).toThrow(
+    expect(() => checkCaptureFixtureTransforms([{ file }])).toThrow(
       /test-missing-external-scene.tscn:7 ExternalNode references missing scene subscenes.child.tscn/
     );
   });
 
   it('reads each authored fixture once and leaves vendored golden scenes alone', () => {
     const read = vi.fn(() => '[gd_scene format=3]\n[node name="Root" type="Node3D"]');
-    checkFixtureTransforms(
+    checkCaptureFixtureTransforms(
       [...scenes, ...scenes, { file: 'demos/3d/platformer/game.tscn' }, { file: 'dungeon.tscn' }],
-      read
+      { read }
     );
     expect(read).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('unit-box-mesh.tscn'), 'utf8');
   });
 
   it('fails when a registered scene cannot be found', () => {
-    expect(() => checkFixtureTransforms([{ file: 'missing-golden.tscn' }])).toThrow('missing-golden.tscn');
+    expect(() => checkCaptureFixtureTransforms([{ file: 'missing-golden.tscn' }])).toThrow(
+      'missing-golden.tscn'
+    );
   });
 
   it('checks every registered authored visual fixture', () => {
-    checkFixtureTransforms(GOLDEN_SCENES);
+    checkCaptureFixtureTransforms(GOLDEN_SCENES);
   }, 30000);
 });
