@@ -14,8 +14,10 @@ Install dependencies in both checkouts and use the same Node version. Run the co
 same idle machine. The current script drives the sources from the selected checkout so the
 scenario stays the same. Repeat the pair in reverse order to spot load or warm-up effects.
 
-The report records the CPU, Node version, source directory, resolution, light and surface
-counts, warm-up and sample counts. It measures light pairing for plain and mixed lights,
+The report records the CPU, Node version, three.js revision, source directory, resolution,
+light and surface counts, warm-up and sample counts. The script loads cameras, vectors and
+lights through the same source loader as the renderer in the selected checkout.
+It measures light pairing for plain and mixed lights,
 cluster updates on an unchanged view, energy edits, camera movement, scene uniform binding and
 shadow retention. Both camera rows move and zoom the camera between samples, then bind 256
 surfaces at the same pose. The Forward+ row writes the scene table. The Compatibility row binds

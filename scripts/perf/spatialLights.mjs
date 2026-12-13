@@ -2,7 +2,6 @@ import { deepStrictEqual } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
-import * as THREE from 'three';
 import { sourceServer } from '../sourceServer.mjs';
 import { batchTimes } from './batchTimes.mjs';
 import { parseLightOptions } from './lightOptions.mjs';
@@ -15,7 +14,7 @@ const warmup = 20; // Repeat each camera and lighting phase before starting the 
 const samples = 80; // Eight observations in the upper tenth for the p90 measurement.
 const spatial = '/packages/textscene-core/src/shaders/spatial/';
 
-function lightAt(index) {
+function lightAt(THREE, index) {
   return {
     isSpot: index % 3 === 1,
     transform: new THREE.Matrix4().makeTranslation((index % 8) * 3 - 10, 1, -5 - Math.floor(index / 8) * 3),
@@ -49,8 +48,8 @@ function measure(name, step, observe) {
   return { name, ...timings, checksum, ...observation?.summary() };
 }
 
-function record({ pairedLightsOf, RenderLightPairs }, showSceneElements) {
-  const lights = Array.from({ length: lightCount }, (_, index) => lightAt(index));
+function record(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) {
+  const lights = Array.from({ length: lightCount }, (_, index) => lightAt(THREE, index));
   const surfaces = Array.from({ length: surfaceCount }, (_, i) =>
     new THREE.Box3().setFromCenterAndSize(
       new THREE.Vector3((i % 16) - 8, 0, -3 - Math.floor(i / 16)),
@@ -156,7 +155,7 @@ function recordCameraRows(uniforms) {
   };
 }
 
-function sceneWithCamera() {
+function sceneWithCamera(THREE) {
   const camera = new THREE.PerspectiveCamera(60, width / height, 0.05, 100);
   return {
     camera,
@@ -170,8 +169,8 @@ function sceneWithCamera() {
   };
 }
 
-function bindSurfaces(spatialFrameOf, SCENE_BINDINGS, writeBindings) {
-  const scene = sceneWithCamera();
+function bindSurfaces(THREE, spatialFrameOf, SCENE_BINDINGS, writeBindings) {
+  const scene = sceneWithCamera(THREE);
   const { camera } = scene;
   const uniforms = new Map(SCENE_BINDINGS.map(({ uniform }) => [uniform, { value: null }]));
   return measure(
@@ -180,9 +179,10 @@ function bindSurfaces(spatialFrameOf, SCENE_BINDINGS, writeBindings) {
       camera.position.x = frame / samples;
       camera.zoom = 1 + frame / samples;
       camera.updateProjectionMatrix();
+      scene.time = frame / 60;
       let checksum = 0;
       for (let index = 0; index < surfaceCount; index++) {
-        const draw = spatialFrameOf({ ...scene, time: frame / 60 }, index % 4 === 0);
+        const draw = spatialFrameOf(scene, index % 4 === 0);
         writeBindings(SCENE_BINDINGS, uniforms, draw);
         checksum += Math.round(draw.inverseProjection.elements[0] * 1000);
       }
@@ -192,8 +192,12 @@ function bindSurfaces(spatialFrameOf, SCENE_BINDINGS, writeBindings) {
   );
 }
 
-function bindCompatibility(transpileSpatial, { specialiseSpatial, writeSpatialBindings }) {
-  const scene = sceneWithCamera();
+function bindCompatibility(
+  THREE,
+  { transpileSpatial, disposeSpatial },
+  { specialiseSpatial, writeSpatialBindings }
+) {
+  const scene = sceneWithCamera(THREE);
   const { camera, directionalLights } = scene;
   const shader = transpileSpatial('shader_type spatial; void fragment() { ALBEDO = vec3(0.5); }', {
     renderingMethod: 'gl_compatibility',
@@ -218,11 +222,11 @@ function bindCompatibility(transpileSpatial, { specialiseSpatial, writeSpatialBi
       () => recordCameraRows(shader.uniforms)
     );
   } finally {
-    shader.material.dispose();
+    disposeSpatial(shader);
   }
 }
 
-function packLightRows(TemplateBlock, dense) {
+function packLightRows(THREE, TemplateBlock, dense) {
   const block = new TemplateBlock(
     'lighting',
     [
@@ -260,7 +264,7 @@ function packLightRows(TemplateBlock, dense) {
   );
 }
 
-function retainShadows(ViewportShadowAtlas) {
+function retainShadows(THREE, ViewportShadowAtlas) {
   const atlas = new ViewportShadowAtlas();
   const lights = new Set(Array.from({ length: lightCount }, () => new THREE.PointLight()));
   for (const light of lights) atlas.bindShadow(light.shadow);
@@ -277,6 +281,8 @@ function retainShadows(ViewportShadowAtlas) {
 async function runCpu(root) {
   const server = await sourceServer(root);
   try {
+    // The source loader and Node can hold different three.js constructors even at the same revision.
+    const THREE = await server.ssrLoadModule('three');
     const pairing = await server.ssrLoadModule(spatial + 'positionalLights.ts');
     const { showSceneElements } = await server.ssrLoadModule(spatial + 'sceneElements.ts');
     const bindings = await server.ssrLoadModule(spatial + 'spatialBindings.ts');
@@ -291,14 +297,15 @@ async function runCpu(root) {
     const { ViewportShadowAtlas } = await server.ssrLoadModule(
       '/packages/textscene-core/src/shaders/shadows/positional/viewportShadowAtlas.ts'
     );
-    const results = record(pairing, showSceneElements);
-    results.push(bindSurfaces(spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings));
-    const { transpileSpatial } = await server.ssrLoadModule(spatial + 'transpileSpatial.ts');
-    results.push(bindCompatibility(transpileSpatial, bindings));
-    results.push(packLightRows(TemplateBlock, false), packLightRows(TemplateBlock, true));
-    results.push(retainShadows(ViewportShadowAtlas));
+    const results = record(THREE, pairing, showSceneElements);
+    results.push(bindSurfaces(THREE, spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings));
+    const compiler = await server.ssrLoadModule(spatial + 'transpileSpatial.ts');
+    results.push(bindCompatibility(THREE, compiler, bindings));
+    results.push(packLightRows(THREE, TemplateBlock, false), packLightRows(THREE, TemplateBlock, true));
+    results.push(retainShadows(THREE, ViewportShadowAtlas));
     return {
       node: process.version,
+      threeRevision: THREE.REVISION,
       root,
       cpu: cpus()[0]?.model,
       width,
