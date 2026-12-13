@@ -60,7 +60,10 @@ export function spatialFrameOf(scene: SpatialScene, isAlphaPass: boolean): Spati
  */
 function projectionOf(scene: SpatialScene): Pick<SpatialFrame, 'projection' | 'inverseProjection'> {
   const isParaboloid = (scene.shadowCast?.paraboloidSide ?? 0) !== 0;
-  return correctedProjection(isParaboloid ? IDENTITY : uprightProjection(scene.camera, upright));
+  return correctedProjection(
+    scene.camera,
+    isParaboloid ? IDENTITY : uprightProjection(scene.camera, upright)
+  );
 }
 
 const correctedProjection = matrixResult((source: THREE.Matrix4) => {

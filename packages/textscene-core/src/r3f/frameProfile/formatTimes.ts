@@ -19,6 +19,7 @@ export function formatCount(perFrame: number): string {
   return String(Number(perFrame.toFixed(1)));
 }
 
+/** @canonical a byte count as the Performance panel and a run's issue print it */
 export function formatBytes(bytes: number | null): string {
   if (bytes === null) return 'unknown';
   if (bytes < 1024) return `${formatCount(bytes)} B`;

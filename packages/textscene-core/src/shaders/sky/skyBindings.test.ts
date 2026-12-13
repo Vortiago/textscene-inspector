@@ -39,6 +39,7 @@ describe('writeSkyBindings', () => {
     const skyOrientation = new THREE.Matrix3().makeRotation(0.7);
     const first = boundSky({ camera, skyOrientation })('params.orientation').value as THREE.Matrix3;
     const firstValue = first.clone();
+    expect(boundSky({})('params.orientation').value).not.toEqual(first);
     expect(boundSky({ camera, skyOrientation })('params.orientation').value).toBe(first);
     skyOrientation.makeRotation(1.2);
     camera.rotation.y = 0.35;

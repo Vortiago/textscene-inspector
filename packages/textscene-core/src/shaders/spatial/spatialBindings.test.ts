@@ -43,6 +43,7 @@ describe('a draw of a live camera', () => {
     const first = spatialFrameOf(scene, false);
     const projection = first.projection.clone();
     const inverse = first.inverseProjection.clone();
+    spatialFrameOf(sceneOf(new THREE.PerspectiveCamera(71)), true);
     camera.position.x = 3;
     const next = spatialFrameOf(scene, true);
     expect(next.camera.matrixWorld.elements[12]).toBe(3);
@@ -90,6 +91,7 @@ describe('a draw of a live camera', () => {
     const scene = sceneOf(camera);
     const initial = compatibilityFrame(scene);
     const projection = initial.projection.clone();
+    compatibilityFrame(sceneOf(new THREE.PerspectiveCamera(75)));
     camera.position.y = 2;
     const moved = compatibilityFrame(scene);
     expect(moved.projection).toBe(initial.projection);
@@ -131,9 +133,13 @@ describe('a draw of a live camera', () => {
     camera.position.set(2, 3, 4);
     writeSpatialBindings(spatial, scene);
     const first = view('view_matrix');
+    const firstInverse = view('inv_view_matrix');
     const saved = columns(camera.matrixWorldInverse);
+    writeSpatialBindings(spatial, sceneOf(new THREE.PerspectiveCamera()));
+    expect(view('view_matrix')).not.toEqual(first);
     writeSpatialBindings(spatial, scene);
     expect(view('view_matrix')).toBe(first);
+    expect(view('inv_view_matrix')).toBe(firstInverse);
     expect(first.elements).toEqual(saved);
     expect(view('inv_view_matrix').elements).toEqual(columns(camera.matrixWorld));
     camera.position.x = -6;

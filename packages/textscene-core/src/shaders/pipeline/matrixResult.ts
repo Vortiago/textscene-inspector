@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 
 type Matrix = THREE.Matrix3 | THREE.Matrix4;
 
@@ -9,19 +10,24 @@ function matches(current: readonly number[], previous: Float64Array): boolean {
 
 /**
  * Uniforms retain results. Compare components to catch in-place edits and keep old results intact.
- * @canonical Reuse the last value computed from the components of a matrix
+ * @canonical Reuse the last value computed from a matrix's components for each live camera
  */
-export function matrixResult<M extends Matrix, T>(compute: (source: M) => T): (source: M) => T {
-  const elements = new Float64Array(16);
-  let size = 0;
-  let result: T;
-  return /** @perFrame */ (source) => {
+export function matrixResult<M extends Matrix, T>(
+  compute: (source: M) => T
+): (camera: THREE.Camera, source: M) => T {
+  const stateFor = perObject((_camera: THREE.Camera) => ({
+    elements: new Float64Array(16),
+    size: 0,
+    result: undefined as T | undefined,
+  }));
+  return /** @perFrame */ (camera, source) => {
+    const state = stateFor(camera);
     const next = source.elements;
-    if (size === next.length && matches(next, elements)) return result;
+    if (state.size === next.length && matches(next, state.elements)) return state.result!;
     const updated = compute(source);
-    elements.set(next);
-    size = next.length;
-    result = updated;
+    state.elements.set(next);
+    state.size = next.length;
+    state.result = updated;
     return updated;
   };
 }

@@ -52,7 +52,7 @@ function WindowStats({ stats, loadMs }: { stats: FrameStats; loadMs: number | nu
             <span>{formatCount(stats.timings.uploadsPerFrame)} texture uploads</span>
             <span>{formatCount(stats.timings.uploadedTexelsPerFrame)} texels</span>
             <span>{formatCount(stats.timings.uniformBufferUploadsPerFrame)} uniform buffer uploads</span>
-            <span>{formatBytes(stats.timings.uniformBufferBytesPerFrame)}</span>
+            <span>{formatBytes(stats.timings.uniformBufferBytesPerFrame)} uniform data</span>
           </>
         )}
       </div>

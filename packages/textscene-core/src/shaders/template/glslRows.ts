@@ -49,6 +49,7 @@ export function constructorRow(type: string, args: readonly string[]): Instructi
 /** A row Godot's table holds by id: `OP_INDEX`, `OP_CALL`, `OP_STRUCT`, `OP_EMPTY`. */
 export const namedRow = (id: string): InstructionRow => instruction(id)!;
 
+/** Only `builtInOverloads` adds entries. The fixed instruction tables never change, so none expire. */
 const overloads = new Map<string, readonly InstructionRow[]>();
 
 /** GLSL's rows, then Godot's other signatures, then the 16-bit float form of each float row. */

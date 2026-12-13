@@ -56,7 +56,10 @@ const projectionOf = matrixResult((source: THREE.Matrix4) => {
  */
 export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
   scene.camera.updateWorldMatrix(true, false);
-  const { projection, inverseProjection } = projectionOf(uprightProjection(scene.camera, upright));
+  const { projection, inverseProjection } = projectionOf(
+    scene.camera,
+    uprightProjection(scene.camera, upright)
+  );
   sunSlots.fill(undefined);
   viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);
   let baseSunCount = 0;

@@ -192,6 +192,7 @@ export function writeSkyBindings(sky: TranspiledSky, scene: SkyScene): void {
   }
 }
 
+/** Only `orientationOf` writes these bases, overwriting both on each draw. */
 const cameraBasis = new THREE.Matrix3();
 const skyBasis = new THREE.Matrix3();
 const orientation = matrixResult((basis: THREE.Matrix3) => basis.clone());
@@ -205,7 +206,7 @@ function orientationOf(scene: SkyScene): THREE.Matrix3 {
   cameraBasis.setFromMatrix4(scene.camera.matrixWorld);
   if (scene.skyOrientation) skyBasis.copy(scene.skyOrientation).invert();
   else skyBasis.identity();
-  return orientation(skyBasis.multiply(cameraBasis));
+  return orientation(scene.camera, skyBasis.multiply(cameraBasis));
 }
 
 /** Written only by `projectionOf`, which reads it at once. */

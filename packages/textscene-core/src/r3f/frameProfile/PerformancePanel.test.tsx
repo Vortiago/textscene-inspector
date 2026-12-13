@@ -59,7 +59,7 @@ describe('PerformancePanel', () => {
     expect(screen.getByText('1.5 texture uploads')).toBeTruthy();
     expect(screen.getByText('122880 texels')).toBeTruthy();
     expect(screen.getByText('2.5 uniform buffer uploads')).toBeTruthy();
-    expect(screen.getByText('6.0 KiB')).toBeTruthy();
+    expect(screen.getByText('6.0 KiB uniform data')).toBeTruthy();
   });
 
   it('shows the programs the renderer holds, each one a compile the scene paid for', () => {

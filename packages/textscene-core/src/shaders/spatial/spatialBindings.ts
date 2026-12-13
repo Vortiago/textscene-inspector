@@ -179,13 +179,13 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.inv_view_matrix`,
     godot: 'render_scene_data_rd.cpp:90',
     /** @perFrame */
-    value: (scene) => inverseViewOf(scene.camera.matrixWorld),
+    value: ({ camera }) => inverseViewOf(camera, camera.matrixWorld),
   },
   {
     uniform: `${SCENE_DATA}.view_matrix`,
     godot: 'render_scene_data_rd.cpp:91',
     /** @perFrame */
-    value: (scene) => viewOf(scene.camera.matrixWorldInverse),
+    value: ({ camera }) => viewOf(camera, camera.matrixWorldInverse),
   },
   {
     uniform: `${SCENE_DATA}.projection_matrix_view`,
