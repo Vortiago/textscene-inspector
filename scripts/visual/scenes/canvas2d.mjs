@@ -577,6 +577,8 @@ export const CANVAS_2D_SCENES = [
   // and blue-only: the group at (125,125) rgb(166,38,38), (175,175) rgb(38,38,166), (225,225)
   // rgb(38,38,166); the plain Node2D at (475,175) rgb(83,19,147).
   { name: 'canvas-group-self-modulate', file: 'unit-canvas-group-self-modulate.tscn', mode: '2d' },
+  // The one variable: a second CanvasGroup drawing the same squares from a different buffer.
+  { name: 'canvas-group-siblings', file: 'unit-canvas-group-siblings.tscn', mode: '2d' },
   // The group's modulate applies twice. Godot 4.6.3 `--mode 2d`: (125,125) rgb(121,57,57), (175,175)
   // rgb(79,47,111), (225,225) rgb(57,57,121); the plain Node2D at (475,175) rgb(83,19,147).
   { name: 'canvas-group-modulate', file: 'unit-canvas-group-modulate.tscn', mode: '2d' },
