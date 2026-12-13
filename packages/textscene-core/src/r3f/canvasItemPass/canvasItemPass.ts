@@ -66,11 +66,9 @@ export interface CanvasItemPassResult {
   readonly inherited: InheritedCanvasItemState;
 }
 
-/**
- * The material a `use_parent_material` child takes: one an item names, in the scope of the node
- * that names it, or none.
- */
-export type CanvasAncestorMaterial = { kind: 'own'; ref: string; resources: SceneScope } | { kind: 'none' };
+/** An absent CanvasItem parent and a parent with an empty material have different inheritance rules. */
+export type CanvasAncestorMaterial =
+  { kind: 'own'; ref: string; resources: SceneScope } | { kind: 'none' } | { kind: 'start' };
 
 const NO_PARENT_MATERIAL: CanvasAncestorMaterial = { kind: 'none' };
 
@@ -78,7 +76,7 @@ const NO_PARENT_MATERIAL: CanvasAncestorMaterial = { kind: 'none' };
 export const CHAIN_START: InheritedCanvasItemState = {
   modulate: WHITE_MODULATE,
   zFinal: 0,
-  material: NO_PARENT_MATERIAL,
+  material: { kind: 'start' },
   sampler: ROOT_TEXTURE_SAMPLER,
   clipOwner: null,
   cullAlpha: 1,
@@ -208,7 +206,7 @@ function linkState(fields: CanvasItemNodeFields, scope: SceneScope, above: LinkS
   return {
     // `renderer_canvas_cull.cpp:326`. `self_modulate` stays on the item's own pixels (`:268`).
     modulate: multiplyModulate(above.modulate, fields.modulate),
-    material: materialFor(fields, scope, above.material),
+    material: canvasMaterialFor(fields.materialRef, fields.usesParentMaterial, scope, above.material),
     // Own over above, each property on its own: a PARENT_NODE link takes its parent's.
     sampler: inheritTextureSampler(
       { filter: fields.textureFilter, repeat: fields.textureRepeat },
@@ -217,15 +215,13 @@ function linkState(fields: CanvasItemNodeFields, scope: SceneScope, above: LinkS
   };
 }
 
-/**
- * The material a `use_parent_material` child takes: the item's own, or with `use_parent_material`
- * the one above it (`renderer_canvas_cull.cpp:319-323`).
- */
-function materialFor(
-  fields: CanvasItemNodeFields,
+/** A chain start uses its own material even with `use_parent_material` (`renderer_canvas_cull.cpp:319-323`). */
+export function canvasMaterialFor(
+  ref: string | undefined,
+  useParentMaterial: boolean,
   scope: SceneScope,
   above: CanvasAncestorMaterial
 ): CanvasAncestorMaterial {
-  if (fields.usesParentMaterial) return above;
-  return fields.materialRef ? { kind: 'own', ref: fields.materialRef, resources: scope } : NO_PARENT_MATERIAL;
+  if (useParentMaterial && above.kind !== 'start') return above;
+  return ref ? { kind: 'own', ref, resources: scope } : NO_PARENT_MATERIAL;
 }
