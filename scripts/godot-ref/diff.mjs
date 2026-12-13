@@ -48,6 +48,7 @@ function usage() {
       '  --particles <s>  Godot advances each emitter this many seconds before the capture (default 0).\n' +
       "                   settle: each emitter at the previewer's settled pose\n" +
       '  --mode in-game   measure the scene as the game starts it, against our In-game mode\n' +
+      '  --settle         wait for both scenes to render here, before the next --set or --call\n' +
       '  --set p:prop=v   on both sides, get_node(p).set(prop, str_to_var(v)) before the capture\n' +
       "  --stored-depth-read sampled|float|fetched  force our side's read of the sun's stored depth\n" +
       '  --table <file>   also write the results as a Markdown table, one row per view or check\n' +
@@ -87,6 +88,8 @@ export function parseArgs(argv) {
       }
     } else if (arg === '--stored-depth-read') {
       args.storedDepthRead = oneOf('--stored-depth-read', STORED_DEPTH_READS, argv[++i]);
+    } else if (arg === '--settle') {
+      args.hostCalls.push({ settle: true });
     } else if (arg === '--set') {
       args.hostCalls.push(parseSet(argv[++i]));
     } else if (arg === '--call') {

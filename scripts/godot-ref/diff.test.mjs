@@ -34,6 +34,20 @@ function solidPng(width, height, [r, g, b] = [0, 0, 0]) {
   return PNG.sync.write(png);
 }
 
+it('passes the same ordered waits and edits into the view comparison', () => {
+  const { hostCalls } = parseArgs([
+    'a.tscn',
+    '--views',
+    '--settle',
+    '--set',
+    'A:visible=false',
+    '--settle',
+    '--call',
+    'A:show',
+  ]);
+  expect(hostCalls.map((c) => c.text ?? c.method ?? c.settle)).toEqual([true, 'false', true, 'show']);
+});
+
 it('keeps both live check inputs and the highlighted difference beside the scene comparisons', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'stale-'));
   try {

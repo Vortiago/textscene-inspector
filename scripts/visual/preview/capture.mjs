@@ -98,6 +98,13 @@ export async function findCaptureTarget(page, { canvas2D = false } = {}) {
   return { target: canvas, reason };
 }
 
+/** @canonical A capture that must succeed before the next host operation. */
+export async function settledFrame(page, target, options) {
+  const { buffer, reason } = await settleCanvas(page, target, options);
+  if (!buffer) throw new Error(reason);
+  return buffer;
+}
+
 /**
  * Screenshots the canvas once two consecutive captures are byte-identical, and never while a
  * loading status is on the page. A scene that never settles returns a reason instead of a frame,

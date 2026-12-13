@@ -42,5 +42,6 @@ export {
   openScene,
   sceneStillLoading,
   settleCanvas,
+  settledFrame,
   writeCaptureImage,
 } from './preview/capture.mjs';

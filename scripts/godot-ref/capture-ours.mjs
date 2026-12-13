@@ -12,7 +12,7 @@ import {
   openScene,
   previewPort,
   showDisplayOverlay,
-  settleCanvas,
+  settledFrame,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
 
@@ -66,6 +66,9 @@ export function parseArgs(argv) {
         args.sceneCamera = argv[i + 1] && !String(argv[i + 1]).startsWith('--') ? argv[++i] : true;
         break;
       // As `ref:godot --set` and `--call`: the same write or call before the capture, in order.
+      case '--settle':
+        args.hostCalls.push({ settle: true });
+        break;
       case '--set':
         args.hostCalls.push(parseSet(argv[++i]));
         break;
@@ -225,12 +228,10 @@ async function withSettledScene(
       onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
     });
     if (!target) throw new Error(targetReason);
-    await applySceneWrites(page, hostCalls);
+    await applySceneWrites(page, hostCalls, () => settledFrame(page, target));
     const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
     if (collisionsReason) throw new Error(collisionsReason);
-    const { buffer, reason } = await settleCanvas(page, target);
-    if (!buffer) throw new Error(reason);
-    return await read(page, buffer);
+    return await read(page, await settledFrame(page, target));
   } finally {
     await context.close();
   }
@@ -275,7 +276,7 @@ async function main() {
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
     console.error(
-      '       [--scene-camera [path]] [--set path:property=text] [--gpu-time [frames] [--report file.json]]'
+      '       [--scene-camera [path]] [--settle] [--set path:property=text] [--gpu-time [frames] [--report file.json]]'
     );
     console.error(
       '       [--effect-stages <dir>]   each target of the screen-space reflection, raw, into <dir>'

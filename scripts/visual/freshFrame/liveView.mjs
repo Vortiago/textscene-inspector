@@ -1,6 +1,6 @@
 import { windowForCanvas } from '../preview/appContract.mjs';
 import { createCaptureContext } from '../preview/captureContext.mjs';
-import { openScene, settleCanvas } from '../preview/capture.mjs';
+import { openScene, settledFrame } from '../preview/capture.mjs';
 import { applySceneWrites } from '../sceneWrites.mjs';
 import { showDisplayOverlay } from '../preview/viewportProbes.mjs';
 
@@ -57,12 +57,12 @@ async function viewIn(
     storedDepthRead: storedDepthRead ?? undefined,
   });
   if (!target) throw new Error(`open ${fixture}: ${reason}`);
-  await applySceneWrites(page, hostCalls);
+  await applySceneWrites(page, hostCalls, () => settledFrame(page, target));
   const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
   if (collisionsReason) throw new Error(collisionsReason);
   return {
     page,
-    capture: () => settled(page, target),
+    capture: () => settledFrame(page, target),
     navigate: () => navigation.navigate(page, target),
     resetView: () => navigation.resetView(page),
     resize: (size) => page.setViewportSize(windowForCanvas(size)),
@@ -89,12 +89,6 @@ export function freshViews(browser, baseUrl, scene, canvas) {
     at: (size) => withView(size, (view) => view.capture()),
     afterReset: () => withView(canvas, captureAfterReset),
   };
-}
-
-async function settled(page, target) {
-  const { buffer, reason } = await settleCanvas(page, target);
-  if (!buffer) throw new Error(reason);
-  return buffer;
 }
 
 async function orbit(page, target) {

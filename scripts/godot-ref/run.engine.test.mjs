@@ -323,6 +323,32 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     expect(Math.min(...line.rgb)).toBeGreaterThan(150);
   });
 
+  it('lets a host edit run after the inherited instance slot has been allocated', async () => {
+    const out = join(await scratchDir(), 'tiles.png');
+    const change = (path) => ({ path, property: 'use_parent_material', text: 'false' });
+    const reset = (path) => ({ path, property: 'instance_shader_parameters/phase', text: 'null' });
+    await renderReference({
+      scene: join(import.meta.dirname, 'scenes', 'settled-instance.tscn'),
+      out,
+      mode: '2d',
+      hostCalls: [
+        change('Immediate'),
+        { settle: true },
+        change('Settled'),
+        { settle: true },
+        reset('Immediate/Tile'),
+        reset('Settled/Tile'),
+      ],
+    });
+    // A child retains its slot when its parent's material changes (renderer_canvas_cull.cpp:2526-2546).
+    const [early, late] = probePixels(await readFile(out), [
+      [50, 50],
+      [150, 50],
+    ]);
+    expect(early.rgb).toEqual([0, 0, 255]);
+    expect(late.rgb).toEqual([0, 255, 0]);
+  });
+
   /**
    * The scene draws a four-deep chain of half-pixel Control offsets directly and inside its own
    * SubViewport, with `gui/common/snap_controls_to_pixels` off. Only the root window's own scene
