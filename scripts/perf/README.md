@@ -17,10 +17,16 @@ scenario stays the same. Repeat the pair in reverse order to spot load or warm-u
 The report records the CPU, Node version, source directory, resolution, light and surface
 counts, warm-up and sample counts. It measures light pairing for plain and mixed lights,
 cluster updates on an unchanged view, energy edits, camera movement, scene uniform binding and
-shadow retention. It also compares packing one changed scalar beside 64 light rows with changing
-every component of every row. Each sample packs 256 draws. `packedSha256` covers the entire block
-after the final draw of every sample. The hash runs outside the timer. Compare both the checksum
-and hash before using the times. These CPU timings exclude the WebGL upload.
+shadow retention. Both camera rows move and zoom the camera between samples, then bind 256
+surfaces at the same pose. The Forward+ row writes the scene table. The Compatibility row binds
+a lit spatial shader. Compare each row to itself across checkouts. `cameraSha256` covers the
+projection, view and both inverse matrices after every sample.
+
+The two packing rows compare one changed scalar beside 64 light rows with changing every
+component of every row. Each sample packs 256 draws. The checksum combines the scalar and one
+component from a rotating row on each draw. `packedSha256` covers the entire block after the
+final draw of every sample. The hashes run outside the timer. These CPU timings exclude WebGL
+uploads.
 
 A checkout that prepares light pairs once per render gets a separate row.
 That path must agree with the direct call for every surface.

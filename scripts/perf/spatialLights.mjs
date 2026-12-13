@@ -138,9 +138,27 @@ function record({ pairedLightsOf, RenderLightPairs }, showSceneElements) {
   return results;
 }
 
-function bindSurfaces(spatialFrameOf, SCENE_BINDINGS, writeBindings) {
+function recordCameraRows(uniforms) {
+  const names = ['projection_matrix', 'inv_projection_matrix', 'view_matrix', 'inv_view_matrix'];
+  const entries = names.map((name) => uniforms.get('scene_data_block.data.' + name));
+  const digest = createHash('sha256');
+  const matrix = new Float64Array(16);
+  return {
+    sample() {
+      for (const entry of entries) {
+        matrix.set(entry.value.elements);
+        digest.update(matrix);
+      }
+    },
+    summary() {
+      return { cameraSha256: digest.digest('hex') };
+    },
+  };
+}
+
+function sceneWithCamera() {
   const camera = new THREE.PerspectiveCamera(60, width / height, 0.05, 100);
-  const scene = {
+  return {
     camera,
     width,
     height,
@@ -150,19 +168,58 @@ function bindSurfaces(spatialFrameOf, SCENE_BINDINGS, writeBindings) {
     emissiveExposure: 1,
     directionalLights: [],
   };
+}
+
+function bindSurfaces(spatialFrameOf, SCENE_BINDINGS, writeBindings) {
+  const scene = sceneWithCamera();
+  const { camera } = scene;
   const uniforms = new Map(SCENE_BINDINGS.map(({ uniform }) => [uniform, { value: null }]));
-  return measure('bind scene uniforms per surface', (frame) => {
-    camera.position.x = frame / samples;
-    camera.zoom = 1 + frame / samples;
-    camera.updateProjectionMatrix();
-    let checksum = 0;
-    for (let index = 0; index < surfaceCount; index++) {
-      const draw = spatialFrameOf({ ...scene, time: frame / 60 }, index % 4 === 0);
-      writeBindings(SCENE_BINDINGS, uniforms, draw);
-      checksum += Math.round(draw.inverseProjection.elements[0] * 1000);
-    }
-    return checksum;
+  return measure(
+    'bind scene uniforms per surface',
+    (frame) => {
+      camera.position.x = frame / samples;
+      camera.zoom = 1 + frame / samples;
+      camera.updateProjectionMatrix();
+      let checksum = 0;
+      for (let index = 0; index < surfaceCount; index++) {
+        const draw = spatialFrameOf({ ...scene, time: frame / 60 }, index % 4 === 0);
+        writeBindings(SCENE_BINDINGS, uniforms, draw);
+        checksum += Math.round(draw.inverseProjection.elements[0] * 1000);
+      }
+      return checksum;
+    },
+    () => recordCameraRows(uniforms)
+  );
+}
+
+function bindCompatibility(transpileSpatial, { specialiseSpatial, writeSpatialBindings }) {
+  const scene = sceneWithCamera();
+  const { camera, directionalLights } = scene;
+  const shader = transpileSpatial('shader_type spatial; void fragment() { ALBEDO = vec3(0.5); }', {
+    renderingMethod: 'gl_compatibility',
   });
+  try {
+    specialiseSpatial(shader, { drawsDirectionalSoftShadows: false, directionalLights });
+    const inverse = shader.uniforms.get('scene_data_block.data.inv_projection_matrix');
+    return measure(
+      'bind Compatibility scene per surface',
+      (frame) => {
+        camera.position.x = frame / samples;
+        camera.zoom = 1 + frame / samples;
+        camera.updateProjectionMatrix();
+        scene.time = frame / 60;
+        let checksum = 0;
+        for (let draw = 0; draw < surfaceCount; draw++) {
+          writeSpatialBindings(shader, scene);
+          checksum += Math.round(inverse.value.elements[0] * 1000);
+        }
+        return checksum;
+      },
+      () => recordCameraRows(shader.uniforms)
+    );
+  } finally {
+    shader.material.dispose();
+  }
 }
 
 function packLightRows(TemplateBlock, dense) {
@@ -187,7 +244,8 @@ function packLightRows(TemplateBlock, dense) {
         energy.value = value;
         if (dense) for (let i = 0; i < lightCount; i++) rows[i].set(value + i, value, 1 - value, 2 * value);
         const packed = block.words();
-        checksum += packed.words[lightCount * 4] ^ packed.words[0];
+        checksum = Math.imul(checksum, 31) + packed.words[lightCount * 4];
+        checksum = Math.imul(checksum, 31) + packed.words[(draw % lightCount) * 4 + 2];
       }
       return checksum;
     },
@@ -235,6 +293,8 @@ async function runCpu(root) {
     );
     const results = record(pairing, showSceneElements);
     results.push(bindSurfaces(spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings));
+    const { transpileSpatial } = await server.ssrLoadModule(spatial + 'transpileSpatial.ts');
+    results.push(bindCompatibility(transpileSpatial, bindings));
     results.push(packLightRows(TemplateBlock, false), packLightRows(TemplateBlock, true));
     results.push(retainShadows(ViewportShadowAtlas));
     return {
