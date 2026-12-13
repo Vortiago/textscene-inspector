@@ -155,8 +155,19 @@ function prepareScenes() {
   };
   const shaderEdit = {
     file: shader,
-    contents: readFileSync(shader, 'utf8').replace('sin(p.x', 'cos(p.x'),
+    contents: readFileSync(shader, 'utf8')
+      .replace('float weave(', 'instance uniform float weave_offset = 0.0;\n\nfloat weave(')
+      .replace('sin(p.x * bands * TAU)', 'cos(p.x * bands * TAU + weave_offset)'),
   };
+  // Only the left box gets an offset, although the boxes share a mesh and its material.
+  const instanceEdit = {
+    file: cloth,
+    contents: energyEdit.contents.replace(
+      'mesh = SubResource("Box")',
+      '$&\ninstance_shader_parameters/weave_offset = 1.25'
+    ),
+  };
+  const shaderEdits = [shaderEdit, instanceEdit, energyEdit];
 
   const patterns = path.join(workspace, 'hot-reload-shader-include');
   cpSync(path.join(REPO_ROOT, 'scenes/fixtures/hot-reload-shader-include'), patterns, { recursive: true });
@@ -202,7 +213,8 @@ function prepareScenes() {
     meshEdit,
     cloth,
     energyEdit,
-    shaderEdit,
+    shaderEdits,
+    instanceEdit,
     box,
     boxHidden,
     gltfExternal,
@@ -418,7 +430,8 @@ async function main() {
     meshEdit,
     cloth,
     energyEdit,
-    shaderEdit,
+    shaderEdits,
+    instanceEdit,
     box,
     boxHidden,
     gltfExternal,
@@ -453,8 +466,10 @@ async function main() {
     { label: 'hot-reload-fresh', scene: hotReload },
     { label: 'energy-edit', scene: cloth, edit: energyEdit },
     // The cold render of the light edit is also the starting frame for the shader edit.
-    { label: 'shader-edit', scene: cloth, edit: shaderEdit },
-    { label: 'shader-fresh', scene: cloth },
+    { label: 'shader-edit', scene: cloth, edit: shaderEdits },
+    // Repeat the scene edit after a cold open with the new shader already on disk.
+    { label: 'shader-fresh', scene: cloth, edit: instanceEdit },
+    { label: 'instance-fresh', scene: cloth },
     { label: 'include-edit', scene: ribbon, edit: includeEdits },
     { label: 'include-fresh', scene: ribbon },
     { label: 'box', scene: box },
@@ -553,7 +568,11 @@ async function main() {
 
   checkHotReload(gate, 'hot-reload', reports['hot-reload'], reports['hot-reload-fresh']);
   checkHotReload(gate, 'energy-edit', reports['energy-edit'], reports['shader-edit']);
-  checkHotReload(gate, 'shader-edit', reports['shader-edit'], reports['shader-fresh']);
+  const [shader, instance, reset] = reports['shader-edit'].edits ?? [];
+  checkHotReload(gate, 'shader-edit', reports['shader-edit'], reports['shader-fresh'], shader);
+  checkHotReload(gate, 'instance-edit', shader ?? {}, reports['instance-fresh'], instance);
+  checkHotReload(gate, 'instance-reset', instance ?? {}, reports['shader-fresh'], reset);
+  checkHotReload(gate, 'instance-repeat', reports['shader-fresh'], reports['instance-fresh']);
   const ribbonRun = reports['include-edit'];
   const [edited, missing, restored, repeated] = ribbonRun.edits ?? [];
   checkHotReload(gate, 'include-edit', ribbonRun, reports['include-fresh'], edited);
