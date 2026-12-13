@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useFrame, type RootState } from '@react-three/fiber';
-import { act, useEffect, useState, type ReactNode } from 'react';
+import { act, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { TscnSceneContents } from '../SceneContents';
 import { TscnSceneProvider } from '../TscnSceneProvider';
+import { HierarchyProvider } from '../contexts/HierarchyContext';
 import { openScene } from '../../scene/openScene';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
 import { settleLoads } from '../testing/settleLoads';
@@ -155,6 +156,38 @@ describe('the loading state of an editor view', () => {
 });
 
 describe('the settled signal of an editor view', () => {
+  it('catches a text change between the first render and its subscription without another edit', async () => {
+    const scene = openScene({ source: NO_CAMERA, provider: files });
+    scene.files();
+    await settleLoads();
+    const initialRevision = scene.revision();
+    const status = createViewStatusStore();
+    const { Probe, state } = r3fStateProbe();
+    const hierarchy = { scene, sceneGraph: scene.parse().sceneGraph, panelId: 'preview' };
+    function ChangeDuringMount() {
+      useLayoutEffect(() => scene.setSource(NO_CAMERA + '\n'), []);
+      return null;
+    }
+    const renderer = await ReactThreeTestRenderer.create(
+      <HierarchyProvider value={hierarchy}>
+        <ViewStatusProvider store={status}>
+          <Probe />
+          <CanvasViewReport />
+          <ChangeDuringMount />
+        </ViewStatusProvider>
+      </HierarchyProvider>
+    );
+    try {
+      expect(scene.revision()).toBeGreaterThan(initialRevision);
+      expect(status.settled()).toBeNull();
+      await drawFrames(state, 2);
+      expect(status.settled()).not.toBeNull();
+    } finally {
+      await renderer.unmount();
+      scene.dispose();
+    }
+  });
+
   it('settles once a frame draws the scene, with the facts of the In-game view', async () => {
     expect((await settledStatus(SCRIPTED_WITH_CAMERA)).settled()).toEqual({
       scriptedNodeCount: 1,
