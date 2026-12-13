@@ -285,8 +285,34 @@ function clearedBefore(call, sourceCode) {
   return false;
 }
 
+// A local list that only receives pushes and is read by index never hands its storage to the caller.
+function isLocalList(array, sourceCode) {
+  if (array.elements.length !== 0) return false;
+  let value = array;
+  while (value.parent.type === 'TSAsExpression' || value.parent.type === 'TSSatisfiesExpression')
+    value = value.parent;
+  const declaration = value.parent;
+  if (declaration.type !== 'VariableDeclarator' || declaration.init !== value) return false;
+  if (declaration.id.type !== 'Identifier' || declaration.parent.kind !== 'const') return false;
+  const variable = findVariable(sourceCode, declaration.id);
+  if (!variable) return false;
+  let pushed = false;
+  for (const ref of variable.references) {
+    if (ref.init) continue;
+    if (ref.from.variableScope !== variable.scope.variableScope) return false;
+    const member = ref.identifier.parent;
+    if (member.type !== 'MemberExpression' || member.object !== ref.identifier) return false;
+    const call = member.parent.type === 'CallExpression' && member.parent.callee === member;
+    if (!call && (member.computed || nameOf(member) === 'length')) continue;
+    if (!call || member.computed || nameOf(member) !== 'push') return false;
+    pushed = true;
+  }
+  return pushed;
+}
+
 // When the call returns a value it may own the array, as in copyInto([], input).
 function arrayGarbage(node, sourceCode) {
+  if (isLocalList(node, sourceCode)) return 'localList';
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'CallExpression') {
@@ -423,6 +449,8 @@ const noGarbage = {
       bind: 'bind builds a function each frame. Bind once where the owner is made, or pass the receiver as an argument.',
       temporaryArray:
         'An array argument allocates on each draw. Reuse storage owned by the caller, or write into the destination by index.',
+      localList:
+        'A local list filled with push allocates each draw. Reuse scratch storage and release the entries after the draw.',
       recreatedList:
         'Clearing the map drops its lists every frame. Keep each list while its key is active and refill it with the current items.',
       missingTarget:

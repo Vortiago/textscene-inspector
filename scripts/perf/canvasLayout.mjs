@@ -49,3 +49,63 @@ export function canvasLayout(THREE, scene, { runs, depth, items }, phases) {
   }
   return { step, snapshot };
 }
+
+/** Walks the visible part of each canvas span, as the render after a clip or a screen read does. */
+export function canvasSpans(THREE, scene, windows, { spans, items }, phases) {
+  const root = new THREE.Scene();
+  const width = items / spans;
+  const leaves = [];
+  for (let run = 0; run < spans; run++) {
+    const branch = new THREE.Group();
+    branch.renderOrder = run * width;
+    root.add(branch);
+    for (let i = 0; i < width; i++) {
+      const leaf = new THREE.Group();
+      const key = run * width + i;
+      leaf.renderOrder = key;
+      leaf.visible = key % 17 !== 0;
+      if (key % 13 === 0) leaf.layers.set(1);
+      branch.add(leaf);
+      leaves.push(leaf);
+    }
+  }
+  const keyed = scene.newKeyedScene();
+  scene.keyScene(keyed, root, new THREE.OrthographicCamera(), { first: 0, last: items });
+  let phase = 0;
+  const passes = Array.from({ length: spans }, (_, run) => ({
+    from: run * width,
+    to: (run + 1) * width,
+    admits: (key) => (key + phase) % 11 >= 3,
+  }));
+  const drawn = new Uint32Array(items);
+  let count = 0;
+  function visit(leaf) {
+    if (leaf.children.length === 0 && leaf.layers.isEnabled(0)) drawn[count++] = leaf.renderOrder;
+  }
+  const draw = () => root.traverseVisible(visit);
+  function step(index) {
+    phase = index % phases;
+    count = 0;
+    for (let run = 0; run < spans; run++) windows.drawKeyedObjects(keyed, passes[run], draw);
+  }
+
+  // Compare every draw to the original visibility and layer flags before timing it.
+  for (let i = 0; i < phases; i++) {
+    step(i);
+    let expected = 0;
+    for (let key = 0; key < items; key++) {
+      const visible = key % 17 !== 0;
+      const enabled = key % 13 !== 0;
+      if (visible !== leaves[key].visible || enabled !== leaves[key].layers.isEnabled(0))
+        throw new Error('Canvas draw changed item ' + key);
+      if (visible && enabled && (key + i) % 11 >= 3 && drawn[expected++] !== key)
+        throw new Error('Wrong item in canvas span at phase ' + i);
+    }
+    if (expected !== count) throw new Error('Unexpected canvas draw count at phase ' + i);
+  }
+  function snapshot(hash) {
+    hash.update(drawn.subarray(0, count));
+    return count;
+  }
+  return { step, snapshot };
+}

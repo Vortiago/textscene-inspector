@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { batchTimes } from './batchTimes.mjs';
-import { canvasLayout } from './canvasLayout.mjs';
+import { canvasLayout, canvasSpans } from './canvasLayout.mjs';
 import { allocationRows, allocationSites } from './heapProfile.mjs';
 
 const phases = 8;
@@ -90,6 +90,7 @@ const cases = {
   single: { name: 'one group of canvas items', runs: 1, depth: 1, items: 256 },
   siblings: { name: 'sibling canvas groups', runs: 128, depth: 1, items: 4096 },
   nested: { name: 'nested canvas groups', runs: 32, depth: 4, items: 4096 },
+  spans: { name: 'clipped canvas spans', spans: 128, items: 4096 },
 };
 
 /** Exercise the same group placement on revisions with and without a reusable command list. */
@@ -250,9 +251,11 @@ export async function measureCanvas(server, { samples, allocations, workloads = 
   const steps = [];
   try {
     for (const spec of workloads) {
-      if (spec.runs) {
+      if (spec.runs || spec.spans) {
         const scene = await load('r3f/canvasGroup/keyedScene.ts');
-        const { step, snapshot: record } = canvasLayout(THREE, scene, spec, phases);
+        const { step, snapshot: record } = spec.spans
+          ? canvasSpans(THREE, scene, await load('r3f/canvasKeyWindow.ts'), spec, phases)
+          : canvasLayout(THREE, scene, spec, phases);
         steps.push(step);
         results.push(measureSteps(step, record, spec.name, warmup, samples));
         continue;

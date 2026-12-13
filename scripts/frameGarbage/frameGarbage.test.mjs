@@ -195,6 +195,40 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual([]);
   });
 
+  it('catches local lists pushed and read by index on each draw', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function filter(object) {',
+        '  const hidden: object[] = [];',
+        '  if (object.visible) hidden.push(object);',
+        '  for (let i = 0; i < hidden.length; i++) hidden[i]!.visible = true;',
+        '  const ids = [] as number[];',
+        '  ids.push(object.id);',
+        '  return ids[0];',
+        '}'
+      )
+    ).toEqual(['localList', 'localList']);
+  });
+
+  it('leaves shared, returned, stored and passed lists alone', () => {
+    expect(
+      reportedOn(
+        'const kept: number[] = [];',
+        PER_FRAME,
+        'function collect(view) {',
+        '  kept.push(1);',
+        '  const sent = []; sent.push(2); send(sent);',
+        '  const stored = []; stored.push(3); view.list = stored;',
+        '  const saved = []; saved.push(4); view.saved = saved.sort();',
+        '  const returned = []; returned.push(5);',
+        '  { const returned = []; returned.push(6); view.inner = returned; }',
+        '  return returned;',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
   it('catches rebuilding the item lists after a clear in the same frame', () => {
     expect(
       reportedOn(
