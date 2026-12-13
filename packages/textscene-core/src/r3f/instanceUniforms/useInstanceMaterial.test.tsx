@@ -8,6 +8,7 @@ import { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUnifo
 import { NodeInstanceValues } from '../../shaders/uniforms/nodeInstanceValues.js';
 import type { TranspiledUniform } from '../../shaders/uniforms/transpiledUniform.js';
 import { HierarchyProvider } from '../contexts/HierarchyContext.js';
+import { drawnInstanceDefault } from './drawnDefaults.js';
 import { useInstanceMaterial } from './useInstanceMaterial.js';
 
 const PARAMETER = 'instance_shader_parameters/phase';
@@ -40,11 +41,11 @@ function fixture(type: string) {
     useInstanceMaterial(module, values, path, params, gl, invalidate);
     return null;
   }
-  function view(phase?: number, path: string | null = 'Main/Shape') {
+  function view(phase?: number, path: string | null = 'Main/Shape', params = parameters(phase)) {
     const hierarchy = { sceneGraph: scene.parse().sceneGraph, panelId: 'preview', scene };
     return (
       <HierarchyProvider value={hierarchy}>
-        <Draw path={path} params={parameters(phase)} />
+        <Draw path={path} params={params} />
       </HierarchyProvider>
     );
   }
@@ -52,6 +53,23 @@ function fixture(type: string) {
 }
 
 describe('useInstanceMaterial', () => {
+  it('moves unchanged declarations between parses without rebinding the material', async () => {
+    const { scene, view, source, bind, invalidate } = fixture('ColorRect');
+    const params = parameters(0.375);
+    const previous = scene.parse().sceneGraph;
+    const draw = await ReactThreeTestRenderer.create(view(undefined, 'Main/Shape', params));
+    expect(await scene.getNode('Shape').get(PARAMETER)).toBe(0.375);
+    scene.setSource(source + '\n');
+    await draw.update(view(undefined, 'Main/Shape', params));
+    expect(drawnInstanceDefault(previous, 'Main/Shape', 'phase')).toBeUndefined();
+    expect(await scene.getNode('Shape').get(PARAMETER)).toBe(0.375);
+    expect(bind).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    await draw.unmount();
+    expect(await scene.getNode('Shape').get(PARAMETER)).toEqual(variant('null'));
+    scene.dispose();
+  });
+
   it.each(['MeshInstance3D', 'ColorRect'])(
     'reads current %s declarations through the scene',
     async (type) => {
