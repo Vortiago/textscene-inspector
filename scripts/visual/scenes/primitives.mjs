@@ -67,6 +67,8 @@ export const PRIMITIVE_SCENES = [
   { name: 'two-bone-ik-3d-ribbon', file: 'unit-two-bone-ik-3d-ribbon.tscn' },
   // The one variable: b3 aims its negative Y axis at a node outside the skeleton.
   { name: 'aim-modifier-3d-ribbon', file: 'unit-aim-modifier-3d-ribbon.tscn' },
+  // The one variable: LookAtModifier3D turns b2 toward the target node.
+  { name: 'look-at-modifier-3d-ribbon', file: 'unit-look-at-modifier-3d-ribbon.tscn' },
   // The one variable: b4 maps the Z rotation of b2 onto a reversed angle range.
   { name: 'convert-transform-modifier-3d-ribbon', file: 'unit-convert-transform-modifier-3d-ribbon.tscn' },
   // The variables: a forward external seat and a modifier that reads a seated attachment.

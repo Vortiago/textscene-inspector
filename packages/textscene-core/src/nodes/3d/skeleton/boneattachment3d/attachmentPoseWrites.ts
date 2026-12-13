@@ -12,7 +12,6 @@ import {
   type AttachmentListeners,
 } from '../../../shared/remotetransform/remoteTransforms.js';
 import { nodesAMoveReaches, parentMoveCarries } from '../../../shared/remotetransform/relayTree.js';
-import { resolveLiteralOnLiveTree } from '../../../../r3f/nodePathUniqueNames.js';
 import { bindLiveGlobalTransform3D, nodesOnTheWayTo } from '../../../../r3f/liveGlobalTransform.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
 import {
@@ -34,6 +33,7 @@ import { applyModifiers, type AnimatedPose, type BonePoses } from '../../skeleto
 import {
   boneTrackModifier,
   modifierNodesOf,
+  resolveModifierTarget,
   modifiersOf,
   type Modifiers,
 } from '../../skeleton3d/sceneModifiers.js';
@@ -190,7 +190,7 @@ function visitSpatialInputs(tree: LiveTree, rig: Rig, visit: (link: LiveLink) =>
   const modifiers = rig.modifiers!;
   if (modifiers.skeletonGlobal) reads(rig.link.path);
   for (const { modifierPath, target } of modifiers.reads) {
-    reads(resolveLiteralOnLiveTree(modifierPath, target, tree));
+    reads(resolveModifierTarget(modifierPath, target, tree));
   }
   for (const rider of rig.connections) {
     for (const path of rider.spatialReads ?? []) reads(path);
@@ -453,7 +453,7 @@ export function writeAttachmentPoses(
       playbackInputs() {
         if (inputs) return inputs;
         const reads = this.modifiers.reads.map(({ modifierPath, target }) =>
-          resolveLiteralOnLiveTree(modifierPath, target, tree)
+          resolveModifierTarget(modifierPath, target, tree)
         );
         const paths = new Set([
           rig.link.path,

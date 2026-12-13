@@ -1,4 +1,4 @@
-import { IDENTITY_BASIS } from '../../../../godot/math/basis.js';
+import { basisXformInvVector, IDENTITY_BASIS } from '../../../../godot/math/basis.js';
 import { isZeroApprox } from '../../../../godot/math/math.js';
 import {
   normalizedQuaternion,
@@ -22,7 +22,6 @@ import {
   type Vector3,
 } from '../../../../godot/math/vector.js';
 import { BoneDirection } from '../../../../godot/scene/skeletonModifier.js';
-import { basisXformInvVector } from '../../../../godot/variant/operators/matrices.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import { basisVectorFromBoneAxis } from './rotationAxes.js';
 

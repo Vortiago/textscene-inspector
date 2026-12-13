@@ -12,6 +12,7 @@ import {
   quaternionSlerp,
   type Quaternion,
 } from './quaternion.js';
+import { hasSignBit } from './realMath.js';
 import { storedReal as f } from './real.js';
 import {
   normalizedVector3,
@@ -70,11 +71,6 @@ function rotationOf(quaternion: Quaternion): Quaternion {
 }
 
 const NO_TURN: Vector3 = { x: 0, y: 0, z: 0 };
-
-/** `std::signbit`: true for a negative number and for negative zero. */
-function hasSignBit(value: number): boolean {
-  return value < 0 || Object.is(value, -0);
-}
 
 /**
  * `Quaternion::spherical_cubic_interpolate_in_time` (`quaternion.cpp:216-264`): a cubic through the
