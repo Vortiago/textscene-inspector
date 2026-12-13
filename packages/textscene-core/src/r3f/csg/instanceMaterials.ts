@@ -1,12 +1,13 @@
 import { perObject } from '@textscene/utils/perObject';
 import { projectLayoutDirectionEnv, type ProjectSettings } from '../../parser/projectSettingsParser.js';
 import type { SceneScope, TscnNode } from '../../parser/types.js';
-import { resolveProjectFonts } from '../../resources/fonts/font/projectFonts.js';
-import type { ScopedReference } from '../../resources/reading/index.js';
+import { FONT_FILES, THEME_FILES } from '../../resources/fileKinds.js';
+import { resolveProjectFonts, type ProjectFonts } from '../../resources/fonts/font/projectFonts.js';
+import type { ReadCache, ScopedReference } from '../../resources/reading/index.js';
 import type { ResourceLoader } from '../../resources/ResourceLoader.js';
 import type { LoadedFile } from '../../resources/scopedResource.js';
 import { joinPath } from '../../utils/nodePath.js';
-import { createSettledFonts } from '../controls/native/text/settledFonts.js';
+import { createSettledFonts, readWithSettledFonts } from '../controls/native/text/settledFonts.js';
 import type { LiveLink, LiveStep, LiveTree } from '../liveSceneTree.js';
 import { nodeMaterial } from '../materials/materialReference.js';
 import { nodeComponentRegistry } from '../NodeComponentRegistry.js';
@@ -32,25 +33,16 @@ export async function combinedMaterials(
   patches: NodePatches,
   loadedFile: LoadedFile,
   loader: ResourceLoader,
-  settings: ProjectSettings | null
+  settings: ProjectSettings | null,
+  cache: ReadCache
 ): Promise<readonly ScopedReference[] | undefined> {
   const scopes = new Map<SceneScope, number>();
-  const contexts: CsgGeometryContext[] = [];
   const byNode = new Map<TscnNode, number>();
-  const common = {
-    loadedFile,
-    loadedFont: (path: string) => loader.fonts.getCached(path),
-    projectFonts: resolveProjectFonts(settings, loader),
-    settledFonts: fonts(loader),
-    locale: projectLayoutDirectionEnv(settings).applicationLocale,
-  };
   const subtree = (step: LiveStep, path: string): TscnNode => {
     let scope = scopes.get(step.scope);
     if (scope === undefined) {
-      scope = contexts.length;
+      scope = scopes.size;
       scopes.set(step.scope, scope);
-      const context = { ...step.scope, ...common, origin: step.scope.instancedScenePaths?.at(-1) };
-      contexts.push(context);
     }
     const children: TscnNode[] = [];
     const node = { ...patchedNode(step.node, patches.get(path)), children };
@@ -66,19 +58,37 @@ export async function combinedMaterials(
   };
   const root = subtree(link.step, link.path);
   if (!root.children.length) return undefined;
-  const plan = buildCsgPlan(root, link.path, {
-    lookup(type) {
-      const shape = nodeComponentRegistry.getCsgShape(type);
-      if (!shape) return null;
-      return {
-        hasGeometry: shape.geometry != null,
-        key(node) {
-          const index = byNode.get(node)!;
-          const key = shape.geometryKey?.(node.properties as Record<string, unknown>, contexts[index]!);
-          return index + ':' + (key ?? node.type);
-        },
-      };
-    },
+  const locale = projectLayoutDirectionEnv(settings).applicationLocale;
+  const fontFiles = cache(FONT_FILES);
+  let project: ProjectFonts | undefined;
+  // The mesh key reads its font chain. Wait for that chain before caching a boolean without its faces.
+  const { plan, contexts } = await readWithSettledFonts(fonts(loader), (settledFonts) => {
+    const contexts: CsgGeometryContext[] = Array.from(scopes.keys(), (scope) => ({
+      ...scope,
+      origin: scope.instancedScenePaths?.at(-1),
+      loadedFile,
+      loadedFont: fontFiles.getCached,
+      get projectFonts() {
+        return (project ??= resolveProjectFonts(settings, { fonts: fontFiles, themes: cache(THEME_FILES) }));
+      },
+      settledFonts,
+      locale,
+    }));
+    const plan = buildCsgPlan(root, link.path, {
+      lookup(type) {
+        const shape = nodeComponentRegistry.getCsgShape(type);
+        if (!shape) return null;
+        return {
+          hasGeometry: shape.geometry != null,
+          key(node) {
+            const index = byNode.get(node)!;
+            const key = shape.geometryKey?.(node.properties as Record<string, unknown>, contexts[index]!);
+            return index + ':' + (key ?? node.type);
+          },
+        };
+      },
+    });
+    return { plan, contexts };
   });
   if (!plan?.root) return [];
   const last = selections(link.step);

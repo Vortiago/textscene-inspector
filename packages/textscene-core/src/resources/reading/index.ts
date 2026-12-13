@@ -15,7 +15,7 @@ export {
   sameReference,
 } from './scopedReference';
 export { mayName, snapshotOver } from './snapshot';
-export { settledRead } from './settledRead';
+export { settledRead, type ReadCache } from './settledRead';
 export type { NodeRead } from './useNodeResource';
 export {
   useNodeReference,

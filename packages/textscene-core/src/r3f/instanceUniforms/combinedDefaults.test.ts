@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { fixtureFontBytes } from '../controls/native/text/sfntOutlines.testkit.js';
 import '../sceneLiveTree.js';
 import { openScene } from '../../scene/openScene.js';
 import { variant } from '../../scene/variant.js';
+
+// The bytes and outlines are real. The test browser has no native FontFace or canvas.
+vi.mock(
+  '../controls/native/text/sceneFontLoad',
+  () => import('../controls/native/testing/sceneFontLoadStub')
+);
 
 const PHASE = 'instance_shader_parameters/phase';
 const NIL = variant('null');
@@ -109,7 +116,111 @@ function open() {
   return openScene({ source: SOURCE, rootScenePath: MAIN, provider: { loadResource: async () => null } });
 }
 
+const SHAPES = `[gd_scene format=3]
+
+[sub_resource type="Shader" id="Spatial"]
+code = "shader_type spatial; instance uniform float phase = 0.625;"
+
+[sub_resource type="ShaderMaterial" id="Surface"]
+shader = SubResource("Spatial")
+
+[sub_resource type="TextMesh" id="Letters"]
+material = SubResource("Surface")
+text = "T"
+
+[node name="Main" type="Node3D"]
+
+[node name="Combined" type="CSGCombiner3D" parent="."]
+
+[node name="Letters" type="CSGMesh3D" parent="Combined"]
+mesh = SubResource("Letters")
+
+[node name="Overlap" type="CSGBox3D" parent="."]
+material = SubResource("Surface")
+size = Vector3(1.0, 1.0, 1.0)
+
+[node name="Tool" type="CSGBox3D" parent="Overlap"]
+operation = 1
+size = Vector3(2.0, 2.0, 2.0)
+`;
+
+function openShapes() {
+  return openScene({ source: SHAPES, rootScenePath: MAIN, provider: { loadResource: async () => null } });
+}
+
 describe('instance parameters of combined CSG geometry without a view', () => {
+  it.each([
+    ['position', 'Vector3(4, 0, 0)'],
+    ['global_position', 'Vector3(-4, 0, 0)'],
+    ['global_transform', 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 0)'],
+    ['transform', 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, 0)'],
+    ['scale', 'Vector3(0.125, 0.125, 0.125)'],
+    ['size', 'Vector3(0.25, 0.25, 0.25)'],
+  ])(
+    'preserves the root default when a child changes its contribution through %s',
+    async (property, value) => {
+      const scene = openShapes();
+      try {
+        const root = scene.getNode('Overlap');
+        const tool = scene.getNode('Overlap/Tool');
+        expect(await tool.set(property, variant(value))).toBe(true);
+        expect(await root.get(PHASE)).toBe(0.625);
+        expect(await root.call('get_instance_shader_parameter', 'phase')).toBe(0.625);
+        expect(await tool.get(PHASE)).toEqual(NIL);
+      } finally {
+        scene.dispose();
+      }
+    }
+  );
+
+  it('waits for TextMesh outlines before returning the first and concurrent reads of the combiner', async () => {
+    const scene = openShapes();
+    try {
+      const root = scene.getNode('Combined');
+      expect(
+        await Promise.all([root.get(PHASE), root.call('get_instance_shader_parameter', 'phase')])
+      ).toEqual([0.625, 0.625]);
+      expect(await root.get(PHASE)).toBe(0.625);
+      expect(await scene.getNode('Combined/Letters').get(PHASE)).toEqual(NIL);
+      scene.setSource(SHAPES.replace('phase = 0.625', 'phase = 0.5'));
+      expect(await scene.getNode('Combined').get(PHASE)).toBe(0.5);
+    } finally {
+      scene.dispose();
+    }
+  });
+  it('loads the external TextMesh font before selecting a surface, once for concurrent getters', async () => {
+    const source = SHAPES.replace(
+      '[gd_scene format=3]',
+      `[gd_scene format=3]
+[ext_resource type="FontFile" path="res://face.ttf" id="F"]`
+    ).replace(
+      'text = "T"',
+      `font = ExtResource("F")
+text = "T"`
+    );
+    let reads = 0;
+    const scene = openScene({
+      source,
+      rootScenePath: MAIN,
+      provider: {
+        async loadResource(path) {
+          if (path !== 'res://face.ttf') return null;
+          reads++;
+          return fixtureFontBytes('open-sans-semibold-subset.ttf');
+        },
+      },
+    });
+    try {
+      const root = scene.getNode('Combined');
+      expect(await Promise.all([root.get(PHASE), root.get(PHASE)])).toEqual([0.625, 0.625]);
+      expect(reads).toBe(1);
+      expect(await root.get(PHASE)).toBe(0.625);
+      expect(reads).toBe(1);
+    } finally {
+      scene.dispose();
+    }
+  });
+
   it('assigns contributing materials to the root across combiners but never across a plain child', async () => {
     const scene = open();
     try {
