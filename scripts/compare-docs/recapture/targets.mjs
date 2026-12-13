@@ -1,5 +1,6 @@
 /** Which images the sheets ask for, where each one lives, and who renders it. */
 
+import { findScene } from '../../visual/findScene.mjs';
 import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { CANVAS_2D_CAPTURE } from '../../visual/previewServer.mjs';
@@ -9,7 +10,6 @@ import {
   IMAGES_DIR as IMAGES,
   REPO_ROOT,
   collectSheetFiles,
-  findScene,
   parseCompareMarkers,
   parseFrontmatter,
 } from '../sheetSources.mjs';
