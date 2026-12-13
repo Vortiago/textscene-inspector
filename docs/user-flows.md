@@ -103,15 +103,16 @@ Screenshots: WEB-06-a viewport click, WEB-06-b tree click.
 
 1. Open `unit-unsupported-nodes.tscn`.
 2. Read the scene tree.
+3. Open `unit-ccdik-3d.tscn` and expand all nodes.
 
 Expected:
-- The tree holds `PhysicsArea`, `AnimPlayer`, `GameTimer`, `Title` and `Description`.
+- In the first scene, the tree holds `PhysicsArea`, `AnimPlayer`, `GameTimer`, `Title` and `Description`.
 - `Area3D` and `Timer` are invisible transform groups (ADR-0005, ADR-0008). `AnimationPlayer` plays through the timeline (ADR-0011, ADR-0012).
 - `Title` and `Description` render as Label3D text.
-- A type with no registration, or a `pending` one, has a **Not Implemented** chip in the tree. `LookAtModifier3D` in `unit-look-at-modifier-3d.tscn` is one.
+- A type with no registration, or a `pending` one, has a **Not Implemented** chip in the tree. In the second scene, `MyCCDIK3D` has this chip.
 - No uncaught console error.
 
-Screenshot: WEB-08-a, the chip on `LookAtModifier3D` in `unit-look-at-modifier-3d.tscn`.
+Screenshot: WEB-08-a, the chip on `MyCCDIK3D` in `unit-ccdik-3d.tscn`.
 
 ### WEB-09: Lights and cameras have gizmos
 

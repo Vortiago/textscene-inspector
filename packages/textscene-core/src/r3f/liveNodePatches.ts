@@ -21,8 +21,7 @@ import {
   type RelayPoses,
 } from '../nodes/shared/remotetransform/remoteTransforms.js';
 import { parentMoveCarries } from '../nodes/shared/remotetransform/relayTree.js';
-import { modifierNodesOf } from '../nodes/3d/skeleton3d/sceneModifiers.js';
-import { resolveLiteralOnLiveTree } from './nodePathUniqueNames.js';
+import { modifierNodesOf, resolveModifierTarget } from '../nodes/3d/skeleton3d/sceneModifiers.js';
 import { followPlacements } from '../nodes/paths/pathfollow3d/followPlacements.js';
 import { resolveCsgPolygonPaths } from '../nodes/3d/csg/csgpolygon3d/csgPolygonPaths.js';
 import { solveSkeleton2DBones } from '../nodes/2d/skeleton2d/solvedBones.js';
@@ -117,7 +116,7 @@ function sharesAttachmentTransforms(tree: LiveTree): boolean {
     if (!touches && type === 'Skeleton3D') {
       for (const { link: modifier, reader } of modifierNodesOf(link, tree)) {
         for (const literal of reader.nodeTargets?.(modifier.step.node) ?? []) {
-          const path = resolveLiteralOnLiveTree(modifier.path, literal, tree);
+          const path = resolveModifierTarget(modifier.path, literal, tree);
           const reference = path && tree.at(path);
           if (reference && targetMoves(reference)) touches = true;
         }

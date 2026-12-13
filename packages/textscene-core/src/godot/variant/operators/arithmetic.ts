@@ -1,5 +1,5 @@
 import type { Aabb } from '../../math/aabb.js';
-import { basisMultiply, type BasisComponents } from '../../math/basis.js';
+import { basisMultiply, basisXformInvVector, type BasisComponents } from '../../math/basis.js';
 import { basisXform } from '../../math/basisFloat.js';
 import type { Plane } from '../../math/plane.js';
 import { quaternionMultiply } from '../../math/quaternion.js';
@@ -240,7 +240,7 @@ export function xformInverse(a: Variant, b: Variant): Variant {
         (a.value as readonly Vector3Value[]).map((point) => m.transform3DXformInvVector(b.value, point))
       );
     case 'BASIS':
-      return make(a.type, m.basisXformInvVector(b.value, a.value as Vector3Value));
+      return make(a.type, basisXformInvVector(b.value, a.value as Vector3Value));
     case 'QUATERNION':
       return make(a.type, m.quaternionXformInv(b.value, a.value as Vector3Value));
     case 'PROJECTION':

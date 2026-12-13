@@ -79,7 +79,7 @@ const RotationAxis = {
 export const ROTATION_AXIS_NAMES = relabelEnumNames(enumNamesByValue(RotationAxis), pascalCaseLabel);
 
 /** `LookAtModifier3D::OriginFrom` (`look_at_modifier_3d.h:40-44`). */
-const OriginFrom = {
+export const OriginFrom = {
   SELF: 0,
   SPECIFIC_BONE: 1,
   EXTERNAL_NODE: 2,

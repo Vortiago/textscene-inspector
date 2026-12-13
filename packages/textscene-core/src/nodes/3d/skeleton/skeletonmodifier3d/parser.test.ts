@@ -29,12 +29,25 @@ describe('parseSkeletonModifier3D', () => {
     expect(result.influence).toBe(0.5);
   });
 
+  it('casts string Variants through the active and influence setters', () => {
+    const result = parseSkeletonModifier3D(heading('SkeletonModifier3D'), {
+      active: '""',
+      influence: '"0.5"',
+    });
+    expect(result).toMatchObject({ active: false, influence: 0.5 });
+  });
+
   it('keeps an influence outside the inspector range, since the setter assigns it (edge case)', () => {
     const result = parseSkeletonModifier3D(heading('SkeletonModifier3D', { name: 'M' }), {
       influence: '2.5',
     });
 
     expect(result.influence).toBe(2.5);
+  });
+
+  it('stores a finite double beyond the float range as infinite influence', () => {
+    const result = parseSkeletonModifier3D(heading('SkeletonModifier3D'), { influence: '1e39' });
+    expect(result.influence).toBe(Infinity);
   });
 
   it('falls back to the defaults on malformed values (edge case)', () => {

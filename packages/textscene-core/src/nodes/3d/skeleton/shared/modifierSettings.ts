@@ -3,7 +3,10 @@ import { stringToInt } from '../../../../godot/string/string.js';
 import { propertyWrites } from '../../../../parser/overridePropertyWrites.js';
 import { castVariant } from '../../../../godot/variant/variantCast.js';
 import { VARIANT_TYPE } from '../../../../godot/variant/variantType.js';
-import { intOr } from '../../../../parser/valueParsers.js';
+import { storedReal } from '../../../../godot/math/real.js';
+import type { Vector3 } from '../../../../godot/math/vector.js';
+import { fileBoolArgument, fileFloatArgument } from '../../../../godot/variant/variantParser.js';
+import { floatOr, intOr } from '../../../../parser/valueParsers.js';
 import { readVariant } from '../../../../godot/variant/strToVar.js';
 import { SECTION_READING } from '../../../../godot/variant/tagReader.js';
 import { stringify } from '../../../../godot/variant/variantStringify.js';
@@ -11,6 +14,25 @@ import { stringify } from '../../../../godot/variant/variantStringify.js';
 export type SettingLeafSetter<Setting> = (setting: Setting, value: string, context: string) => void;
 
 const SETTING_KEY = indexedKeyRegex('^settings/(#)/(.+)$', 'to_int');
+
+export function floatArgument(raw: string | undefined, fallback: number, context: string): number {
+  return storedReal(floatOr(raw, fallback, context, fileFloatArgument));
+}
+
+export function boolArgument(raw: string | undefined, fallback: boolean): boolean {
+  return raw === undefined ? fallback : fileBoolArgument(raw, SECTION_READING, fallback);
+}
+
+/** @canonical Read a modifier Vector3 through the file Variant cast */
+export function vector3Leaf(raw: string | undefined, fallback: Vector3): Vector3 {
+  if (raw === undefined) return fallback;
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return fallback;
+  const vector = castVariant(parsed.value, VARIANT_TYPE.VECTOR3);
+  if (vector.type !== VARIANT_TYPE.VECTOR3) return fallback;
+  const [x, y, z] = vector.value;
+  return { x: x!, y: y!, z: z! };
+}
 
 /** @canonical Read a bone name through the file Variant string conversion */
 export function stringLeaf(raw: string): string {

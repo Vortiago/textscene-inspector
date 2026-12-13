@@ -203,11 +203,15 @@ export function fileFloatArgument(
 }
 
 /** @canonical The BOOL argument a file's Variant passes to a setter (variant_op.cpp:1114-1122). */
-export function fileBoolArgument(raw: string, reading: VariantReading = SECTION_READING): boolean {
+export function fileBoolArgument(
+  raw: string,
+  reading: VariantReading = SECTION_READING,
+  fallback = false
+): boolean {
   const scalar = boolSlotValue(raw);
   if (scalar !== undefined) return scalar;
   const parsed = readVariant(raw, { classExists, ...reading });
-  if ('error' in parsed) return false;
+  if ('error' in parsed) return fallback;
   if (!hasAssignedElements(parsed.value, reading)) return false;
   const converted = castVariant(parsed.value, VARIANT_TYPE.BOOL);
   return converted.type === VARIANT_TYPE.BOOL && converted.value;

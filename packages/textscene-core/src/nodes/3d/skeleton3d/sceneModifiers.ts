@@ -3,7 +3,8 @@ import { identityTransform3D, sameTransform3D, type Transform3D } from '../../..
 import { poseModifierOf } from '../../../r3f/nodeComponentRegistrations.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { liveGlobalTransform3D } from '../../../r3f/liveGlobalTransform.js';
-import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
+import { resolveRelativePath } from '../../../godot/string/nodePath.js';
+import { uniquePathsOfLiteral } from '../../../r3f/nodePathUniqueNames.js';
 import type { PatchLookup } from '../../../r3f/nodePatch.js';
 import { warnOnce } from '../../../utils/warnOnce.js';
 import type { Skeleton3DProperties } from './types.js';
@@ -111,13 +112,22 @@ export function readsHold(
   );
 }
 
+/** @canonical Walk a modifier's decoded NodePath, including self, through the live tree. */
+export function resolveModifierTarget(modifierPath: string, target: string, tree: LiveTree): string | null {
+  if (!target) return null;
+  return resolveRelativePath(modifierPath, target, uniquePathsOfLiteral(target, modifierPath, tree), {
+    depth: 1,
+    exists: (path) => !!tree.at(path),
+  });
+}
+
 function referenceNodeGlobal(
   tree: LiveTree,
   placed: PatchLookup,
   modifierPath: string,
   target: string
 ): Transform3D | null {
-  const resolved = resolveLiteralOnLiveTree(modifierPath, target, tree);
+  const resolved = resolveModifierTarget(modifierPath, target, tree);
   return resolved === null ? null : liveGlobalTransform3D(tree, resolved, placed);
 }
 
