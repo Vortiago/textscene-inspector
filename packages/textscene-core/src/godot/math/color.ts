@@ -26,12 +26,20 @@ export const srgbToLinear = (c: number): number =>
  * `Color::srgb_to_linear` (`color.h:192`): the colour channels converted, alpha kept.
  * @perFrame
  */
-export const srgbToLinearColor = ({ r, g, b, a }: Rgba): Rgba => ({
-  r: srgbToLinear(r),
-  g: srgbToLinear(g),
-  b: srgbToLinear(b),
-  a,
-});
+export const srgbToLinearColor = (color: Rgba): Rgba =>
+  srgbToLinearColorInto({ r: 0, g: 0, b: 0, a: 0 }, color);
+
+/**
+ * Like `srgbToLinearColor` with caller-owned storage. The input and output may be the same colour.
+ * @perFrame
+ */
+export function srgbToLinearColorInto(out: Rgba, { r, g, b, a }: Rgba): Rgba {
+  out.r = srgbToLinear(r);
+  out.g = srgbToLinear(g);
+  out.b = srgbToLinear(b);
+  out.a = a;
+  return out;
+}
 
 /** A channel of `Color::linear_to_srgb` (`color.h:199`). */
 export const linearToSrgb = (c: number): number =>

@@ -93,4 +93,25 @@ describe('writeBatchRecords', () => {
 
     expect(buffers.map(({ version }) => version)).toEqual(versions.map((version) => version + 1));
   });
+
+  it('clears unused lanes and the instance offset before reusing the same staging record', () => {
+    const geometry = batch();
+    const start = { transform: MOVED, finalModulate: WHITE, instanceUniformsLocation: 92 };
+    const end = { transform: IDENTITY, finalModulate: WHITE };
+    const borrowed: ArrayBuffer[] = [];
+    writeBatchRecords(geometry, start, 1, (record) => {
+      borrowed.push(record.bytes);
+      record.floats[12] = 11;
+      record.words[FLAGS] = 0xffffffff;
+      record.words[31] = 0x7fc00000;
+    });
+    const fresh = instanceRecord(end);
+    writeBatchRecords(geometry, end, 1, (record) => {
+      expect(record.bytes).toBe(borrowed[0]);
+      expect(record.words).toEqual(fresh.words);
+      expect(record.bytes).not.toBe(fresh.bytes);
+    });
+    expect(worldOfRecord(geometry, 0)).toEqual([1, 0, 0, 1, 0, 0]);
+    geometry.dispose();
+  });
 });

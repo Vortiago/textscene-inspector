@@ -73,6 +73,7 @@ const cases = [
   { name: 'one moving rect', rects: 1, groups: 0, updates: 256 },
   { name: 'animated atlas', rects: 1024, groups: 0, updates: 1 },
   { name: 'rects, meshes and MultiMeshes', rects: 4, groups: 32, updates: 4 },
+  { name: 'mixed commands in HDR 2D', rects: 4, groups: 32, updates: 4, usesLinearColors: true },
 ];
 
 // Only the uniform block limit is read from the context. These timings end before any driver work.
@@ -88,7 +89,7 @@ function canvasRenderer() {
 }
 
 function snapshot(hash, children, batchRecordsOf) {
-  for (const { geometry } of children) {
+  for (const { geometry, userData } of children) {
     const { min, max } = geometry.boundingBox;
     const { center, radius } = geometry.boundingSphere;
     const bounds = [...min.toArray(), ...max.toArray(), ...center.toArray(), radius];
@@ -98,6 +99,25 @@ function snapshot(hash, children, batchRecordsOf) {
       const { floats, words } = batchRecordsOf(geometry);
       hash.update(floats.array);
       hash.update(words.array);
+    } else {
+      const { world, modulation, instances, instanceUniforms } = userData.attributesConstants;
+      const { a, b, c, d, tx, ty } = world;
+      const values = [
+        a,
+        b,
+        c,
+        d,
+        tx,
+        ty,
+        modulation.r,
+        modulation.g,
+        modulation.b,
+        modulation.a,
+        instanceUniforms,
+      ];
+      if (!values.every(Number.isFinite)) throw new Error('Invalid canvas mesh constants');
+      hash.update(new Float64Array(values));
+      if (instances) hash.update(instances.words);
     }
   }
 }
@@ -157,10 +177,11 @@ export async function measureCanvas(server, { samples, allocations }) {
   try {
     for (const spec of cases) {
       const commands = Array.from({ length: phases }, (_, i) => canvasCommands(spec, i, canvasInstances));
-      const draw = canvasShaderDraw(gl, shader.item, config, commands[0]);
+      const textureState = { ...config.textureState, usesLinearColors: spec.usesLinearColors ?? false };
+      const draw = canvasShaderDraw(gl, shader.item, { ...config, textureState }, commands[0]);
       draws.push(draw);
       draw.setSource(texture, commands[0]);
-      draw.setColors({ finalModulate: white, canvasModulate: white });
+      draw.setColors({ finalModulate: { r: 0.75, g: 0.03, b: 1.125, a: 0.875 }, canvasModulate: white });
       const step = (i) => {
         for (let j = 0; j < spec.updates; j++) draw.setCommands(commands[(i + j) % phases]);
       };

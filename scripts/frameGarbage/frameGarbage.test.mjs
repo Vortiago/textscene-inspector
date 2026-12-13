@@ -198,6 +198,36 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     expect(reportedOn(PER_FRAME, 'function draw(pass) { return pass.render.bind(pass); }')).toEqual(['bind']);
   });
 
+  it('flags local views over existing bytes, including offset and typed buffer arguments', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(words) {',
+        '  const a = new Float32Array(words.buffer, words.byteOffset, words.length);',
+        "  const b = new DataView(words['buffer'] as ArrayBuffer);",
+        '  const c = words.length ? new Uint32Array(words.buffer!) : null;',
+        '}'
+      )
+    ).toEqual(['newBufferView', 'newBufferView', 'newBufferView']);
+  });
+
+  it('permits retained views, unrelated names and local storage built without a buffer view', () => {
+    expect(
+      reportedOn(
+        'const a = new Uint32Array(input.buffer);',
+        PER_FRAME,
+        'function draw(owner, input, DataView) {',
+        '  owner.words ??= new Uint32Array(input.buffer);',
+        '  const custom = new DataView(input.buffer);',
+        '  const other = new TupleArray(input.buffer);',
+        '  const initial = new Float32Array(4);',
+        '  const copy = new Float32Array(input);',
+        '  return new Int16Array(input.buffer);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
   it('accepts a new value type and a typed array', () => {
     expect(reportedOn(PER_FRAME, 'function draw() { return [new Vector3(), new Float32Array(4)]; }')).toEqual(
       []

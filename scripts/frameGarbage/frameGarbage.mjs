@@ -219,7 +219,7 @@ const useBoxTransform = {
 };
 
 // Follow a chain such as new Matrix4().lookAt(...).setPosition(...) into a temporary binding.
-function localMatrix(node) {
+function localBinding(node) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'VariableDeclarator') return parent.init === value;
@@ -233,6 +233,21 @@ function localMatrix(node) {
 }
 
 const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
+const BUFFER_VIEW =
+  /^(?:DataView|(?:Uint8Clamped|(?:Int|Uint)(?:8|16|32)|Big(?:Int|Uint)64|Float(?:16|32|64))Array)$/;
+
+function localView(node, sourceCode) {
+  const { callee } = node;
+  if (callee.type !== 'Identifier' || !BUFFER_VIEW.test(callee.name)) return false;
+  if (findVariable(sourceCode, callee)?.defs.length || !localBinding(node)) return false;
+  let buffer = node.arguments[0];
+  while (buffer?.type === 'TSAsExpression' || buffer?.type === 'TSNonNullExpression')
+    buffer = buffer.expression;
+  return (
+    buffer?.type === 'MemberExpression' &&
+    (buffer.computed ? buffer.property.value : buffer.property.name) === 'buffer'
+  );
+}
 
 function makesList(callee, name, sourceCode) {
   if (callee.object.type !== 'Identifier' || callee.computed) return false;
@@ -282,7 +297,8 @@ const GARBAGE_SYNTAX = {
     if (COLLECTIONS.has(nameOf(node.callee))) return 'newCollection';
     const name = threeConstructor(node.callee, sourceCode);
     if (BOUNDS.has(name)) return 'newBounds';
-    if ((name === 'Matrix3' || name === 'Matrix4') && localMatrix(node)) return 'newMatrix';
+    if ((name === 'Matrix3' || name === 'Matrix4') && localBinding(node)) return 'newMatrix';
+    if (localView(node, sourceCode)) return 'newBufferView';
     return null;
   },
   CallExpression: (node, sourceCode) => {
@@ -338,6 +354,8 @@ const noGarbage = {
         'A bounding volume also allocates its vectors or planes. Reuse an owned target and reset it before each measurement.',
       newMatrix:
         'A local three matrix allocates its elements each draw. Reuse owned scratch or replace a retained result when its inputs change.',
+      newBufferView:
+        'Each view over an existing buffer allocates a wrapper. Reuse the view for the same storage, byte offset and length.',
       newPrototype:
         'A different prototype for every draw makes property reads expensive. Pass the input directly or read its fields into a fixed shape.',
       newCollection:

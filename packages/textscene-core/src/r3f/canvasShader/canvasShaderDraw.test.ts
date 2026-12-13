@@ -4,6 +4,7 @@ import * as logger from '@textscene/utils/logger';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { DEFAULT_CANVAS_MAPS, GODOT_CANVAS_TEXTURE_STATE } from '../../shaders/canvas/canvasTexture';
 import { canvasInstances } from '../../shaders/canvas/canvasMultiMesh';
+import { batchRecordsOf } from '../../shaders/canvas/canvasInstance';
 import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';
 import {
   canvasShaderOf,
@@ -227,6 +228,70 @@ describe('canvasShaderDraw', () => {
     expect(draw.object.children[0]).toBe(batch);
   });
 
+  it('matches fresh records and bounds when several runs change and then revert on one draw', () => {
+    const mesh = meshCommand();
+    const flipped: CanvasShaderCommand = {
+      ...RECT_COMMAND,
+      modulate: { r: 0.25, g: 1, b: 0.625, a: 0.5 },
+      region: {
+        rect: { x: -6, y: 2, w: -8, h: 5 },
+        source: { x: 1, y: 3, w: 4, h: -1 },
+        transpose: true,
+        clipUv: true,
+      },
+    };
+    const original = [RECT_COMMAND, RECT_COMMAND, mesh, RECT_COMMAND];
+    const moved = [flipped, RECT_COMMAND, mesh, flipped];
+    const colors = { finalModulate: { r: 0.5, g: 0.5, b: 1, a: 1 }, canvasModulate: WHITE };
+    const held = drawOf(original);
+    const owned = [...held.object.children];
+    const read = (draw: typeof held) =>
+      (draw.object.children as THREE.Mesh[]).map(({ geometry }, index) => {
+        const bounds = [geometry.boundingBox!.clone(), geometry.boundingSphere!.clone()];
+        if (index === 1) return bounds;
+        const { floats, words } = batchRecordsOf(geometry);
+        return [...bounds, ...floats.array, ...words.array];
+      });
+    held.setColors(colors);
+    const initial = read(held);
+    for (const commands of [moved, original]) {
+      const fresh = drawOf(commands);
+      fresh.setColors(colors);
+      held.setCommands(commands);
+      owned.forEach((batch, i) => expect(held.object.children[i]).toBe(batch));
+      expect(read(held)).toEqual(read(fresh));
+      if (commands === moved) expect(read(held)).not.toEqual(initial);
+      fresh.dispose();
+    }
+    expect(read(held)).toEqual(initial);
+    held.dispose();
+  });
+
+  it('bounds the selected slice of a MultiMesh again after in-place writes and replacement', () => {
+    const rows = new Float32Array([1, 0, 0, 100, 0, 1, 0, 5, 1, 0, 0, -10, 0, 1, 0, 5]);
+    const mesh = meshCommand();
+    const placed = (offset: number): CanvasShaderCommand => ({
+      ...mesh,
+      kind: 'multimesh',
+      instances: {
+        count: 1,
+        words: new Uint32Array(rows.buffer, offset * 4, 8),
+        usesColors: false,
+        usesCustomData: false,
+      },
+    });
+    const initial = [RECT_COMMAND, placed(8), mesh];
+    const draw = drawOf(initial);
+    const box = (draw.object.children[1] as THREE.Mesh).geometry.boundingBox!;
+    expect([box.min.x, box.max.x]).toEqual([-10, -2]);
+    rows[11] = 3;
+    draw.setCommands(initial);
+    expect([box.min.x, box.max.x]).toEqual([3, 11]);
+    draw.setCommands([RECT_COMMAND, placed(0), mesh]);
+    expect([box.min.x, box.max.x]).toEqual([100, 108]);
+    draw.dispose();
+  });
+
   it('uploads the records when setColors writes them', () => {
     const draw = drawOf();
     const { data } = (draw.object.children[0] as THREE.Mesh).geometry.getAttribute(
@@ -261,6 +326,22 @@ describe('canvasShaderDraw', () => {
 
     const { world } = draw.object.children[0]!.userData.attributesConstants;
     expect([world.tx, world.ty]).toEqual([5, -7]);
+  });
+
+  it('keeps the current modulation separate across mesh draws', () => {
+    const a = drawOf([meshCommand()]);
+    const b = drawOf([meshCommand()]);
+    const color = (draw: typeof a) => draw.object.children[0]!.userData.attributesConstants.modulation;
+    const held = color(a);
+    a.setColors({ finalModulate: { r: 0.125, g: 1, b: 2, a: 0.75 }, canvasModulate: WHITE });
+    b.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    expect(color(a)).toBe(held);
+    expect(color(a)).toEqual({ r: 0.125, g: 1, b: 2, a: 0.75 });
+    expect(color(b)).toEqual(WHITE);
+    a.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    expect(held).toEqual(WHITE);
+    a.dispose();
+    b.dispose();
   });
 
   it('draws a multimesh command as one batch of its instances', () => {

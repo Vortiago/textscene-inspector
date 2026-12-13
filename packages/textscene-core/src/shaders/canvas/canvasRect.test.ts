@@ -9,6 +9,9 @@ import {
   quadBatchGeometry,
   rectInstanceData,
   textureRectRegion,
+  mutableCanvasRect,
+  textureRectRegionInto,
+  emptyQuadBatchGeometry,
 } from './canvasRect.js';
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
@@ -27,6 +30,47 @@ function lanes(record: ArrayBuffer, index: number) {
 }
 
 describe('textureRectRegion', () => {
+  it('rewrites both rects and every flag while keeping earlier public results independent', () => {
+    const rect = Object.freeze({ x: -0, y: 3.5, w: -8, h: 4 });
+    const source = Object.freeze({ x: 4, y: -0, w: 4, h: -2 });
+    const options = { transpose: true, clipUv: true };
+    const first = textureRectRegion(rect, source, WHITE, options);
+    const storage = mutableCanvasRect();
+    const destination = storage.rect;
+    const texels = storage.source;
+    expect(textureRectRegionInto(storage, rect, source, WHITE, options)).toEqual(first);
+    const plain = { x: 0, y: 0, w: 4, h: -0 };
+    const shade = { ...WHITE, r: 0.3 };
+    textureRectRegionInto(storage, plain, plain, shade);
+    expect(storage.rect).toBe(destination);
+    expect(storage.source).toBe(texels);
+    expect(storage).toEqual({ rect: plain, source: plain, modulate: shade, flags: CANVAS_RECT.REGION });
+    expect(first.rect).toEqual({ x: -0, y: 3.5, w: 4, h: 8 });
+    expect(first.source).toEqual({ x: 4, y: -0, w: 4, h: 2 });
+    expect(first.modulate).toBe(WHITE);
+    expect(textureRectRegion(rect, source, WHITE, options).rect).not.toBe(first.rect);
+  });
+
+  it('starts a new batch with the bytes and index of empty quad records', () => {
+    const first = rectInstanceData(
+      textureRectRegion({ x: 0, y: 0, w: 4, h: 8 }, { x: 0, y: 0, w: 4, h: 8 }, WHITE),
+      ITEM,
+      undefined
+    );
+    const empty = emptyQuadBatchGeometry(2);
+    const original = quadBatchGeometry([
+      new ArrayBuffer(first.byteLength),
+      new ArrayBuffer(first.byteLength),
+    ]);
+    expect(empty.instanceCount).toBe(original.instanceCount);
+    expect(empty.index!.array).toEqual(original.index!.array);
+    for (const name of Object.keys(original.attributes)) {
+      expect(empty.getAttribute(name).array).toEqual(original.getAttribute(name).array);
+    }
+    empty.dispose();
+    original.dispose();
+  });
+
   it('turns a negative rect size into a flip of the same axis', () => {
     const command = textureRectRegion({ x: 0, y: 0, w: -4, h: 2 }, { x: 0, y: 0, w: 4, h: 2 }, WHITE);
 

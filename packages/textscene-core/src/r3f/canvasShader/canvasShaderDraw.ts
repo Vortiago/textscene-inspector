@@ -17,7 +17,7 @@ import { bindCanvasViewport } from '../../shaders/canvas/canvasBindings';
 import { compileCanvas, type CanvasCompile } from '../../shaders/canvas/compileCanvas';
 import {
   instanceUniformsWord,
-  modulated,
+  modulatedInto,
   NO_INSTANCE_UNIFORMS,
   writeBatchRecords,
   writeBatchWorld,
@@ -37,10 +37,10 @@ import {
   type ItemLightBits,
 } from '../../shaders/canvas/canvasLights';
 import {
-  quadBatchGeometry,
-  textureRectRegion,
+  emptyQuadBatchGeometry,
+  mutableCanvasRect,
   writeRectInstance,
-  type CanvasRectCommand,
+  type MutableCanvasRectCommand,
 } from '../../shaders/canvas/canvasRect';
 import {
   CanvasTextureBinding,
@@ -68,7 +68,7 @@ import { decalAtlasTexture } from '../../nodes/3d/decal/decalAtlas';
 import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { canvasTransformInto } from '../node2dTransform';
 import { refreshWorld } from '../worldMatrixFrame';
-import { boundAgain, boundByItem, type CanvasShaderCommand } from './canvasCommands';
+import { boundAgain, boundByItem, writeRectRun, type CanvasShaderCommand } from './canvasCommands';
 import { canvasFrameOf } from '../canvasFrame';
 import { canvasDataOf, type CanvasColors, type CanvasData, type CanvasItemFrame } from './canvasFrameBlocks';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
@@ -77,8 +77,7 @@ import type { CanvasSdfRead } from '../../shaders/canvas/sdfShape';
 import { CanvasSdf } from '../../shaders/canvas/canvasSdf';
 import type { BatchMemberDraw } from './batching/batchMember';
 import { joinBatches } from './batching/canvasBatching';
-import { truncate } from '@textscene/utils/truncate';
-import { CANVAS_INSTANCE_DATA_BYTES, CANVAS_DATA_INSTANCE_NAME } from '../../godot/rendering/canvasRenderer';
+import { CANVAS_DATA_INSTANCE_NAME } from '../../godot/rendering/canvasRenderer';
 import { hasChangingBacking } from '../../shaders/uniforms/changingBacking';
 import type { ImageSize } from '../../resources/formats/image/imagePixels';
 
@@ -189,7 +188,8 @@ export interface CanvasShaderDraw {
 /** One batch of an item's draw, which Godot starts for a run of rects or for each mesh (`:2406, :2764`). */
 interface Batch {
   readonly object: THREE.Object3D;
-  readonly setRun: (run: CommandRun) => void;
+  readonly count: number;
+  readonly setRun: (commands: readonly CanvasShaderCommand[], first: number) => void;
   readonly writeColors: (item: CanvasItemDraw) => void;
   readonly writeWorld: (world: MutableTransform2D) => void;
   readonly handOver: () => () => void;
@@ -280,6 +280,7 @@ export function canvasShaderDraw(
     return image.width !== boundWidth || image.height !== boundHeight;
   };
   const world = mutableTransform2D();
+  const itemDraw = { transform: world, finalModulate: WHITE, usesLinearColors, instanceUniformsLocation: -1 };
   // Written by `setColors`, and read again by `setSource`: new rects or texel sizes need new records.
   let finalModulate: Rgba | null = null;
   let lightsFrame: CanvasLightsFrame | null = null;
@@ -291,18 +292,17 @@ export function canvasShaderDraw(
   let writtenLights: ItemLightBits | undefined;
   // Written by `setInstanceUniforms`, and read by each record write.
   let instanceUniforms: InstanceSlots | null = null;
-  // Read at the draw, as Godot allocates every queued item's slots then (`renderer_canvas_cull.cpp:2517`).
-  let instanceUniformsLocation = -1;
   const writeColors = () => {
     if (!finalModulate) return;
-    const transform = canvasTransformInto(world, object);
-    const itemDraw = { transform, finalModulate, usesLinearColors, instanceUniformsLocation };
+    canvasTransformInto(world, object);
+    itemDraw.finalModulate = finalModulate;
     for (let index = 0; index < batches.length; index++) batches[index]!.writeColors(itemDraw);
   };
+  // Godot allocates every queued item's slots at the draw (renderer_canvas_cull.cpp:2517).
   const writeInstanceUniformsLocation = () => {
     const location = instanceUniforms?.location ?? -1;
-    if (location === instanceUniformsLocation) return;
-    instanceUniformsLocation = location;
+    if (location === itemDraw.instanceUniformsLocation) return;
+    itemDraw.instanceUniformsLocation = location;
     writeColors();
   };
   const writeLights = () => {
@@ -325,8 +325,13 @@ export function canvasShaderDraw(
   /** @perFrame */
   const setCommands = (commands: readonly CanvasShaderCommand[]) => {
     shownCommands = commands;
-    const runs = commandRuns(commands);
-    for (let index = 0; index < runs.length; index++) batches[index]!.setRun(runs[index]!);
+    // CanvasShaderSlot builds new batches whenever the command layout changes.
+    let first = 0;
+    for (let index = 0; index < batches.length; index++) {
+      const batch = batches[index]!;
+      batch.setRun(commands, first);
+      first += batch.count;
+    }
     writeColors();
   };
   return {
@@ -392,7 +397,7 @@ type CommandRun =
 
 /**
  * Consecutive rects as one batch, and each mesh as its own (`renderer_canvas_render_rd.cpp:2406, 2743`).
- * @perFrame
+ * @notPerFrame a draw splits its layout once when creating the batches
  */
 function commandRuns(commands: readonly CanvasShaderCommand[]): CommandRun[] {
   const runs: CommandRun[] = [];
@@ -415,25 +420,22 @@ type JoinBatches = (member: BatchMemberDraw) => () => void;
 
 function rectBatch(variant: BoundVariant, layout: readonly RectCommand[], join: JoinBatches): Batch {
   const count = layout.length;
-  const geometry = quadBatchGeometry(
-    Array.from({ length: count }, () => new ArrayBuffer(CANVAS_INSTANCE_DATA_BYTES))
-  );
+  const geometry = emptyQuadBatchGeometry(count);
   const object = new THREE.Mesh(geometry, variant.draw.material);
   const leave = join({ object, draw: variant.draw });
+  const records: RectRecords = {
+    regions: Array.from({ length: count }, mutableCanvasRect),
+    modulation: { ...WHITE },
+    variant,
+    item: NO_ITEM,
+  };
   // Bounded by the layout until the first source, so a clip group reads the rects at once.
-  boundByItem(object, layout);
-  const records: RectRecords = { regions: [], variant, item: NO_ITEM };
+  boundByItem(object, layout, records.regions);
   return {
     object,
+    count,
     /** @perFrame */
-    setRun: (run) => {
-      if (run.kind !== 'rect') return;
-      for (let index = 0; index < run.commands.length; index++)
-        records.regions[index] = rectRegionOf(run.commands[index]!);
-      truncate(records.regions, run.commands.length);
-      // The batch owns its quads, so each source writes the one box: AnimatedSprite2D sets one a frame.
-      boundAgain(geometry, run.commands);
-    },
+    setRun: (commands, first) => writeRectRun(geometry, records.regions, commands, first),
     /** @perFrame */
     writeColors: (item) => {
       records.item = item;
@@ -453,7 +455,8 @@ function rectBatch(variant: BoundVariant, layout: readonly RectCommand[], join: 
 
 /** What `writeRectRecord` reads for a batch: the rect regions, the variant and the item being written. */
 interface RectRecords {
-  readonly regions: CanvasRectCommand[];
+  readonly regions: readonly MutableCanvasRectCommand[];
+  readonly modulation: Rgba;
   readonly variant: BoundVariant;
   item: CanvasItemDraw;
 }
@@ -464,17 +467,9 @@ const NO_ITEM: CanvasItemDraw = { transform: TRANSFORM2D_IDENTITY, finalModulate
 function writeRectRecord(
   record: InstanceRecord,
   index: number,
-  { regions, variant, item }: RectRecords
+  { regions, variant, item, modulation }: RectRecords
 ): void {
-  writeRectInstance(record, regions[index]!, item, variant.texelSize);
-}
-
-/** @perFrame */
-function rectRegionOf({
-  region: { rect, source, clipUv, transpose },
-  modulate,
-}: RectCommand): CanvasRectCommand {
-  return textureRectRegion(rect, source, modulate, { clipUv, transpose });
+  writeRectInstance(record, regions[index]!, item, variant.texelSize, modulation);
 }
 
 function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
@@ -484,7 +479,7 @@ function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
   // Written in place by this batch, and read by the attributes draw before each draw.
   const constants = {
     world: mutableTransform2D(),
-    modulation: WHITE,
+    modulation: { ...WHITE },
     instances: command.kind === 'multimesh' ? command.instances : undefined,
     instanceUniforms: NO_INSTANCE_UNIFORMS,
   };
@@ -492,17 +487,19 @@ function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
   boundByItem(object, [command]);
   return {
     object,
+    count: 1,
     // The layout holds the mesh's arrays and instance count, so only the instance buffer can change.
     /** @perFrame */
-    setRun: (run) => {
-      if (run.kind !== 'mesh' || run.command.kind !== 'multimesh') return;
-      constants.instances = run.command.instances;
-      boundAgain(object.geometry, [run.command]);
+    setRun: (commands, first) => {
+      const next = commands[first]!;
+      if (next.kind !== 'multimesh') return;
+      constants.instances = next.instances;
+      boundAgain(object.geometry, next);
     },
     // `canvas_item_add_mesh`'s white modulate times the item's (`renderer_canvas_render_rd.cpp:2764-2855`).
     /** @perFrame */
     writeColors: (item) => {
-      constants.modulation = modulated(WHITE, item);
+      modulatedInto(constants.modulation, WHITE, item);
       constants.instanceUniforms = instanceUniformsWord(item);
     },
     /** @perFrame */

@@ -21,11 +21,13 @@ It uses a 64 KiB uniform block limit. It issues no WebGL commands.
 | One moving rect | One rectangle | 256 |
 | Animated atlas | 1,024 rectangles in one run | 1 |
 | Rects, meshes and MultiMeshes | 32 groups of four rectangles, one eight-instance MultiMesh and one mesh | 4 |
+| Mixed commands in HDR 2D | The same groups with linear colours | 4 |
 
 Each case has 32 warmups and 80 timed samples by default. Use `--samples`
 to select a different count of at least eight. Eight phases rotate through the
-sample positions. The script hashes the float and integer draw buffers of each
-quad batch and the box and sphere of every batch after each timed sample.
+sample positions. After each timed sample the script hashes each quad batch's
+float and integer draw buffers, each mesh's transform, colour and instance
+offset, every MultiMesh word and the box and sphere of every batch.
 `perf:compare` rejects different outputs or workloads. Repeat in alternating
 order and give it the before and after files in pairs. A single run is sensitive
 to background activity and JavaScript optimization.
