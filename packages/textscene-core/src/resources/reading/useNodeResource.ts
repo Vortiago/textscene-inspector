@@ -59,9 +59,9 @@ export function useSnapshotRead<R>(readAll: (read: NodeRead) => R): R {
  *
  * @canonical Code with no hooks that reads resources, run by a component
  */
-export function useSnapshotHost<R>(read: (snapshot: ResourceSnapshot) => R, enabled = true): R {
+export function useSnapshotHost<R>(read: (snapshot: ResourceSnapshot) => R, isEnabled = true): R {
   const available = useResourceLoader();
-  const loader = enabled ? available : null;
+  const loader = isEnabled ? available : null;
   // One source for each loader, so a file that reloads keeps its last answer for a new read.
   const source = useMemo(() => (loader ? loaderSnapshots(loader) : NO_LOADER), [loader]);
   // A new read starts a new snapshot: one that kept the last read's files would go on pinning and

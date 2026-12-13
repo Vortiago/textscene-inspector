@@ -38,7 +38,7 @@ export function referenceHeldBy(
   return { ref, resources, isHeldLocally, origin };
 }
 
-/** No scene holds a project setting, so its file resolves in no tables and is local to none. */
+/** A project path named by a setting or shader include belongs to no scene's resource tables. */
 const NO_TABLES: SceneResources = { internalResources: [], externalResources: [] };
 
 /** A file a project setting or a shader names directly, with no scene tables. */
