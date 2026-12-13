@@ -52,6 +52,21 @@ describe('parseLightOptions', () => {
     expect(parseLightOptions(['--webgl'])).toEqual({ output: null, frames: 8, webgl: [] });
   });
 
+  it('keeps a WebGL replay of the generated Godot scenes separate from file edits', () => {
+    const mode = ['--shadows', '--godot'];
+    expect(parseLightOptions([...mode, '--webgl'])).toMatchObject({
+      shadowDraws: { frames: 8, hostGpu: false },
+    });
+    expect(parseLightOptions([...mode, '--each-caster', '--webgl', '--host-gpu', '--frames', '37'])).toEqual({
+      output: null,
+      root: REPO_ROOT,
+      shadows: true,
+      godot: true,
+      eachCaster: true,
+      shadowDraws: { frames: 37, hostGpu: true },
+    });
+  });
+
   it.each([
     ['--out'],
     ['--out', '--webgl'],
@@ -65,6 +80,10 @@ describe('parseLightOptions', () => {
     ['--shadows', '--each-caster'],
     ['--shadows', '--godot', '--each-caster', '--each-caster'],
     ['--shadows', '--webgl'],
+    ['--shadows', '--godot', '--host-gpu'],
+    ['--shadows', '--godot', '--webgl', '--frames', '1'],
+    ['--shadows', '--godot', '--webgl', '--source', REPO_ROOT],
+    ['--shadows', '--godot', '--webgl', 'scene.tscn'],
     ['--webgl', '--frames', '1'],
     ['--webgl', '--frames', '2.5'],
     ['--frames', '2'],

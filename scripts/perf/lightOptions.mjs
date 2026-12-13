@@ -13,13 +13,17 @@ function take(args, flag) {
   return value;
 }
 
+function frameCount(args) {
+  const frames = Number(take(args, '--frames') ?? DEFAULT_FRAMES);
+  if (!Number.isSafeInteger(frames) || frames < 2) throw new Error('--frames needs an integer of at least 2');
+  return frames;
+}
+
 export function parseLightOptions(argv) {
   const args = [...argv];
   const output = take(args, '--out');
   if (args[0] === '--webgl') {
-    const frames = Number(take(args, '--frames') ?? DEFAULT_FRAMES);
-    if (!Number.isSafeInteger(frames) || frames < 2)
-      throw new Error('--frames needs an integer of at least 2');
+    const frames = frameCount(args);
     return { output, frames, webgl: args.slice(1) };
   }
   const source = take(args, '--source');
@@ -29,11 +33,21 @@ export function parseLightOptions(argv) {
   if (godot) args.shift();
   const eachCaster = godot && args[0] === '--each-caster';
   if (eachCaster) args.shift();
+  let shadowDraws;
+  if (godot && args[0] === '--webgl') {
+    if (source) throw new Error('--webgl renders this checkout only, omit --source');
+    args.shift();
+    const frames = frameCount(args);
+    const hostGpu = args[0] === '--host-gpu';
+    if (hostGpu) args.shift();
+    shadowDraws = { frames, hostGpu };
+  }
   if (args.length)
     throw new Error(
-      'Usage: pnpm perf:lights [--out <report.json>] [[--source <checkout>] [--shadows [--godot [--each-caster]]] | --webgl [--frames <n>] [<scene> (--set | --set-same-pixels) <path>:<property>=<value> ...]]'
+      'Usage: pnpm perf:lights [--out <report.json>] [[--source <checkout>] [--shadows [--godot [--each-caster] [--webgl [--host-gpu] [--frames <n>]]]] | --webgl [--frames <n>] [<scene> (--set | --set-same-pixels) <path>:<property>=<value> ...]]'
     );
   const root = source ? resolve(source) : REPO_ROOT;
   if (findRepoRoot(root) !== root) throw new Error(`Expected a checkout root at ${root}`);
+  if (shadowDraws) return { output, root, shadows, godot, eachCaster, shadowDraws };
   return shadows ? { output, root, shadows, godot, eachCaster } : { output, root };
 }

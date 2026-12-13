@@ -119,7 +119,7 @@ export function withParitySession(work) {
 }
 
 /** A preview and a browser on the host GPU, the one `ref:godot --gpu-time` times Godot on. */
-function withHostGpuSession(work) {
+export function withHostGpuSession(work) {
   return withPreviewBrowser({ ...previewPort('parity'), launchBrowser: launchHostVulkanBrowser }, work);
 }
 

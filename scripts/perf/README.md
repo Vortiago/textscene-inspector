@@ -57,6 +57,8 @@ pnpm perf:lights --shadows --source ../original --out /tmp/shadows-before.json
 pnpm perf:lights --shadows --out /tmp/shadows-after.json
 pnpm perf:lights --shadows --godot --out /tmp/shadows-engine.json
 pnpm perf:lights --shadows --godot --each-caster --out /tmp/shadows-individual.json
+pnpm perf:lights --shadows --godot --webgl --out /tmp/shadows-webgl.json
+pnpm perf:lights --shadows --godot --webgl --host-gpu --frames 60 --out /tmp/shadows-host.json
 ```
 
 One sun lights 1,024 boxes. Each sample changes the view, light direction and one box.
@@ -73,8 +75,8 @@ The comparison tool rejects a change of those masks, even if the total stays the
 through the real reference harness. This needs the tools used by `pnpm test:godot-ref`.
 The report retains Godot's counters per view and the difference in shadow objects
 (preview minus engine). Godot can batch many objects into one draw. The command fails
-on different counts after writing the report. Use `ref:diff --views` separately for
-the image and the live camera checks.
+on different counts after writing the report. Use `ref:diff --views` for live camera
+changes and resizes in an existing scene.
 
 Add `--each-caster` to catch two meshes trading places with the same total. For each
 view the engine first draws the whole scene, then enables one caster at a time. This
@@ -84,6 +86,26 @@ mismatch by zero-based box index in `casters.differences`. Each digit counts how
 splits drew that box. Godot's viewport counter does not identify which splits they were.
 The individual sum must match the full scene on the reference driver. The command fails
 if any box differs, even if totals agree.
+
+With `--webgl`, the browser loads the exact generated project and scene that Godot
+renders, each through its Camera3D. Each of the twelve views gets its own browser
+context. No files are added to the catalog. Run this command in the checkout to
+measure, as `--source` selects only the implementation of the CPU test.
+
+Each `reference` entry now also has a `webgl` row. It includes the scene and PNG
+hashes, the settled frame recording, and `gap`, WebGL shadow draws minus Godot
+shadow objects. Each box has one surface and a draw in each split that accepts it.
+A nonzero gap fails the command. Inspect `pixels.meanChannelError`, `pixels.maxChannelDelta`
+and `pixels.over` for the count and bounds of pixels more than 2/255 from Godot on
+any channel. Equal draw counts alone cannot establish pixel parity. Compare images
+on the same backend and check the scene hashes before comparing runs.
+
+The default captures use software Vulkan. `--host-gpu` requests host Vulkan on
+both sides and adds Godot's `gpuTime` alongside the WebGL recording. Check
+`renderer.adapter` and `webgl.recording.device.gpu` for the drivers actually used.
+`--frames` sets the sample count, eight by default. Use longer windows and alternate
+checkout order on an idle machine for timing comparisons. The timings of the WebGL
+shadow pass are under `webgl.recording.timings.steps`.
 
 ## Compare CPU reports
 

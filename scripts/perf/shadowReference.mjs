@@ -43,7 +43,7 @@ mesh = SubResource("Box")
   .join('\n')}`;
 }
 
-// Read one object at a time on the host driver. The full-scene reference above uses the pinned driver.
+// Read one object at a time on the host driver.
 function eachShadowCaster(directory, masks, splits, viewport) {
   const run = runGodot(
     [
@@ -86,19 +86,25 @@ function eachShadowCaster(directory, masks, splits, viewport) {
   return { version, method, adapter, counts: counts.join(''), differences };
 }
 
-export async function checkShadowCounts(workload, results, width, height, eachCaster = false) {
+export async function checkShadowCounts(workload, results, width, height, eachCaster = false, draws) {
+  const check = (record) => checkViews(workload, results, { width, height }, eachCaster, record);
+  if (!draws) return check();
+  const { withShadowDraws } = await import('./shadowDraws.mjs');
+  return withShadowDraws(draws, check);
+}
+
+async function checkViews(workload, results, canvas, eachCaster, record) {
   const directory = await mkdtemp(join(tmpdir(), 'shadow-counts-'));
   try {
-    await writeFile(
-      join(directory, 'project.godot'),
-      `config_version=5
+    const { width, height } = canvas;
+    const project = `config_version=5
 [display]
 window/size/viewport_width=${width}
 window/size/viewport_height=${height}
 [rendering]
 renderer/rendering_method="forward_plus"
-`
-    );
+`;
+    await writeFile(join(directory, 'project.godot'), project);
     const scene = join(directory, 'casters.tscn');
     if (eachCaster)
       await copyFile(new URL('./shadowSelection.gd', import.meta.url), join(directory, 'shadowSelection.gd'));
@@ -106,16 +112,27 @@ renderer/rendering_method="forward_plus"
       result.reference = [];
       for (const [index, count] of result.shadowObjects.entries()) {
         const pose = workload.pose(mode, index);
-        await writeFile(scene, shadowScene(pose, mode));
+        const source = shadowScene(pose, mode);
+        await writeFile(scene, source);
         const out = join(directory, `frame-${mode}-${index}.png`);
-        const { renderer, warnings } = await renderReference({ scene, mode: 'in-game', out });
+        const options = record ? { ...canvas, ...record.reference } : { mode: 'in-game' };
+        const { renderer, warnings, gpuTime } = await renderReference({ scene, out, ...options });
         if (renderer?.method !== 'forward_plus' || !renderer.viewport?.visible.objects)
           throw new Error('Expected a visible scene with Forward+ shadow counters');
         const { objects } = renderer.viewport.shadow;
         const casters = eachCaster
           ? eachShadowCaster(directory, pose.masks, 1 << mode, renderer.viewport)
           : undefined;
-        result.reference.push({ view: pose.view.name, renderer, warnings, gap: count - objects, casters });
+        const webgl = await record?.capture({ source, project, canvas, out, objects });
+        result.reference.push({
+          view: pose.view.name,
+          renderer,
+          warnings,
+          gap: count - objects,
+          casters,
+          webgl,
+          gpuTime,
+        });
       }
     }
   } finally {

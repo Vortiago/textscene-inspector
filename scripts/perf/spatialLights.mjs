@@ -349,7 +349,7 @@ function retainShadows(THREE, ViewportShadowAtlas) {
   }
 }
 
-async function runCpu(root, { shadows, godot, eachCaster }) {
+async function runCpu(root, { shadows, godot, eachCaster, shadowDraws }) {
   const server = await sourceServer(root);
   try {
     // The source loader and Node can hold different three.js constructors even at the same revision.
@@ -368,7 +368,7 @@ async function runCpu(root, { shadows, godot, eachCaster }) {
       if (godot) {
         const { checkShadowCounts } = await import('./shadowReference.mjs');
         check = (scene, results, width, height) =>
-          checkShadowCounts(scene, results, width, height, eachCaster);
+          checkShadowCounts(scene, results, width, height, eachCaster, shadowDraws);
       }
       return { ...setup, ...(await measureShadows(server, THREE, measure, check)) };
     }
@@ -421,7 +421,9 @@ if (output) await writeFile(output, `${json}\n`);
 else console.log(json);
 if (
   godot &&
-  report.results.some((row) => row.reference.some((r) => r.gap !== 0 || r.casters?.differences.length))
+  report.results.some((row) =>
+    row.reference.some((r) => r.gap !== 0 || r.casters?.differences.length || (r.webgl && r.webgl.gap !== 0))
+  )
 ) {
   console.error('Directional caster counts differ from Godot. Inspect the reference rows in the report.');
   process.exitCode = 1;
