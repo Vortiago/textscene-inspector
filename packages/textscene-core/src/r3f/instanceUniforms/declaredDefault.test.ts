@@ -166,6 +166,27 @@ describe('instance defaults without a mounted view', () => {
     }
   });
 
+  it('keeps the last slot default through removal and a reset until the scene is replaced', async () => {
+    const scene = hiddenScene();
+    try {
+      for (const [path, key, phase] of [
+        ['Hidden', 'material', 0.375],
+        ['Override', 'mesh', 0.875],
+      ] as const) {
+        const item = scene.getNode(path);
+        await item.set(PHASE, 0.125);
+        await item.set(key, NIL);
+        expect(await item.get(PHASE)).toBe(0.125);
+        await item.set(PHASE, NIL);
+        expect(await item.get(PHASE)).toBe(phase);
+      }
+      scene.setSource(SOURCE.replaceAll('material = SubResource("Ink")', ''));
+      expect(await scene.getNode('Hidden').get(PHASE)).toEqual(NIL);
+    } finally {
+      scene.dispose();
+    }
+  });
+
   it('reads a reset against the new material even before the old draw leaves', async () => {
     const scene = hiddenScene();
     const slots = new InstanceUniforms();

@@ -3,6 +3,8 @@ import { hasGeometryBase } from '../../godot/scene/geometryBase.js';
 import type { VariantValue } from '../../godot/variant/variantValue.js';
 import type { MeshInstance3DProperties } from '../../nodes/3d/meshinstance3d/types.js';
 import type { GPUParticles3DProperties } from '../../nodes/3d/particles/gpuparticles3d/types.js';
+import type { ProjectSettings } from '../../parser/projectSettingsParser.js';
+import { memoisedImport } from '../../resources/memoisedImport.js';
 import { CANVAS_ITEM_MATERIAL } from '../../resources/materials/canvasitemmaterial/kind.js';
 import { MATERIAL } from '../../resources/materials/material/kind.js';
 import type { Material } from '../../resources/materials/material/types.js';
@@ -23,9 +25,19 @@ import { ShadingLanguageError } from '../../shaders/language/shadingLanguageErro
 import type { RenderingMethod } from '../../shaders/preprocessor/renderingMethod.js';
 import { instanceUniformDefault } from '../../shaders/uniforms/instanceUniforms.js';
 import { canvasItemFieldsOf } from '../canvasItemPass/canvasItemFields.js';
-import type { LiveLink, LiveStep } from '../liveSceneTree.js';
+import type { LiveLink, LiveStep, LiveTree } from '../liveSceneTree.js';
+import { liveNodePatches } from '../liveNodePatches.js';
+import { liveScenePassResults } from '../liveScenePass.js';
 import { loadShaderDecoders } from '../shaderDecoders.js';
 import { instanceDefaultValue } from './drawnDefaults.js';
+
+const loadCsgMaterials = memoisedImport(() => import('../csg/instanceMaterials.js'));
+
+interface DeclarationScene {
+  readonly loader: ResourceLoader;
+  readonly method: RenderingMethod;
+  readonly settings: ProjectSettings | null;
+}
 
 /** renderer_canvas_cull.cpp:2526-2546 */
 function canvasMaterial(step: LiveStep, ancestors: readonly LiveLink[]): ScopedReference {
@@ -39,19 +51,26 @@ function canvasMaterial(step: LiveStep, ancestors: readonly LiveLink[]): ScopedR
 }
 
 /** renderer_scene_cull.cpp:4064-4182 */
-function* geometryMaterials(snapshot: ResourceSnapshot, step: LiveStep, parentType: string | null) {
+function* geometryMaterials(
+  snapshot: ResourceSnapshot,
+  step: LiveStep,
+  parentType: string | null,
+  combined: readonly ScopedReference[] | undefined
+) {
   const { node, scope } = step;
   const { type, rawProperties: raw } = node;
   if (!hasGeometryBase(type, raw, parentType)) return;
   const meshInstance = descendsFromClass(type, 'MeshInstance3D');
   const multi = descendsFromClass(type, 'MultiMeshInstance3D');
   const mesh = multi ? raw['multimesh'] : raw['mesh'];
-  const surfaces = snapshot.read(nodeReference(mesh, scope), SURFACE_MATERIALS).value;
+  const surfaces = combined ?? snapshot.read(nodeReference(mesh, scope), SURFACE_MATERIALS).value;
   if ((meshInstance || multi) && !surfaces) return;
   const override = nodeReference(raw['material_override'], scope);
   // A CSGMesh3D's material replaces each source surface's material (csg_shape.cpp:1167-1172).
   const csgMaterial =
-    descendsFromClass(type, 'CSGShape3D') && (!descendsFromClass(type, 'CSGMesh3D') || surfaces?.length)
+    !combined &&
+    descendsFromClass(type, 'CSGShape3D') &&
+    (!descendsFromClass(type, 'CSGMesh3D') || surfaces?.length)
       ? nodeReference(raw['material'], scope)
       : null;
   if (snapshot.read(override, MATERIAL).value) {
@@ -74,7 +93,12 @@ function* geometryMaterials(snapshot: ResourceSnapshot, step: LiveStep, parentTy
   yield nodeReference(raw['material_overlay'], scope);
 }
 
-function* shaders(snapshot: ResourceSnapshot, step: LiveStep, ancestors: readonly LiveLink[]) {
+function* shaders(
+  snapshot: ResourceSnapshot,
+  step: LiveStep,
+  ancestors: readonly LiveLink[],
+  combined?: readonly ScopedReference[]
+) {
   if (descendsFromClass(step.node.type, 'CanvasItem')) {
     const shader = snapshot.read(canvasMaterial(step, ancestors), CANVAS_ITEM_MATERIAL).value?.shader;
     if (shader) yield shader;
@@ -82,7 +106,7 @@ function* shaders(snapshot: ResourceSnapshot, step: LiveStep, ancestors: readonl
   }
   const visited = new Set<string>();
   const parentType = ancestors.at(-1)?.step.node.type ?? null;
-  for (const first of geometryMaterials(snapshot, step, parentType)) {
+  for (const first of geometryMaterials(snapshot, step, parentType, combined)) {
     let ref: ScopedReference | null = first;
     while (ref?.ref) {
       const key = referenceKey(ref);
@@ -122,15 +146,29 @@ async function readDeclarations(
 
 /** A node with no mounted slot still exposes its material's instance declarations. */
 export function declaredDefaults(
-  step: LiveStep,
+  tree: LiveTree,
+  link: LiveLink,
   ancestors: readonly LiveLink[],
-  loader: ResourceLoader,
-  method: RenderingMethod,
+  { loader, method, settings }: DeclarationScene,
   name?: string
 ): Promise<ReadonlyMap<string, VariantValue>> {
-  return settledRead(loader, async (snapshot) => {
+  const { step } = link;
+  return settledRead(loader, async (snapshot, loadedFile) => {
     const defaults = new Map<string, VariantValue>();
-    for (const shader of shaders(snapshot, step, ancestors)) {
+    let combined: readonly ScopedReference[] | undefined;
+    const { type, rawProperties } = step.node;
+    if (
+      descendsFromClass(type, 'CSGShape3D') &&
+      hasGeometryBase(type, rawProperties, ancestors.at(-1)?.step.node.type ?? null) &&
+      step.groups.some((group) => group.children.length) &&
+      !snapshot.read(nodeReference(rawProperties['material_override'], step.scope), MATERIAL).value
+    ) {
+      const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
+      combined = await (
+        await loadCsgMaterials()
+      ).combinedMaterials(tree, link, patches, loadedFile, loader, settings);
+    }
+    for (const shader of shaders(snapshot, step, ancestors, combined)) {
       const declarations = await readDeclarations(snapshot, shader, method);
       if (!declarations) continue;
       for (const uniform of declarations) {
