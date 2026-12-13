@@ -1,5 +1,5 @@
 import type { BlockNode, ControlFlowNode, FunctionNode, Statement, VariableNode } from '../shaderTree.js';
-import { everyStatement, isReturn } from '../treeWalk.js';
+import { someIn, everyStatement, isReturn } from '../treeWalk.js';
 import type { FreshNames } from './freshNames.js';
 import {
   assign,
@@ -95,4 +95,4 @@ const isLoop = (statement: Statement) =>
   statement.kind === 'control flow' && statement.flow === 'FLOW_OP_WHILE';
 
 const holdsReturn = (statement: Statement) =>
-  [...everyStatement(block([statement], statement.position))].some(isReturn);
+  someIn(everyStatement(block([statement], statement.position)), isReturn);

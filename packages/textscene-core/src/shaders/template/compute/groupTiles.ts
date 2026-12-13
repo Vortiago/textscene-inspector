@@ -13,6 +13,7 @@ import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { BlockNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
 import { swizzled } from '../../language/swizzle.js';
 import {
+  someIn,
   everyExpression,
   everyExpressionIn,
   everyStatement,
@@ -173,7 +174,7 @@ const withoutStores = (main: FunctionNode) =>
   rewriteFunction(main, (statement) => (isStore(statement) ? [] : statement));
 
 const hasStore = (statements: readonly Statement[]) =>
-  statements.some((statement) => [...everyStatement(block([statement], statement.position))].some(isStore));
+  statements.some((statement) => someIn(everyStatement(block([statement], statement.position)), isStore));
 
 /** The arrays of a stage, those laid out writer-major, and its group size. */
 interface TileLayout {
@@ -390,13 +391,14 @@ function withoutSharedStatements(
 function isFedByLost(statement: Statement, lost: ReadonlySet<string>): boolean {
   if (lost.size === 0) return false;
   const whole = block([statement], statement.position);
-  if ([...everyStatement(whole)].some(isStore)) return false;
-  return [...everyExpressionIn(whole)].some((part) => part.kind === 'variable' && lost.has(part.name));
+  if (someIn(everyStatement(whole), isStore)) return false;
+  return someIn(everyExpressionIn(whole), (part) => part.kind === 'variable' && lost.has(part.name));
 }
 
 function touchesShared(expressions: readonly Expression[], arrays: readonly SharedArray[]): boolean {
   return expressions.some((expression) =>
-    [...everyExpression(expression)].some(
+    someIn(
+      everyExpression(expression),
       (part) => part.kind === 'variable' && arrays.some(({ name }) => name === part.name)
     )
   );

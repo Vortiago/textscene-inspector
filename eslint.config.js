@@ -210,6 +210,30 @@ const IN_UPPER_CASE_TABLE = {
     'Use Object.hasOwn(TABLE, key): `in` also matches the prototype keys of an object. Or add `// eslint-disable-next-line no-restricted-syntax -- <why the key is never user text>`.',
 };
 
+const SHADER_WALK = 'CallExpression[callee.name=/^(everyExpression(In)?|everyStatement)$/]';
+const ARRAY_SEARCH =
+  'CallExpression[callee.property.name=/^(some|every|find|findIndex|indexOf|includes)$/] > MemberExpression.callee > ';
+const FLATTENED_WALK =
+  ARRAY_SEARCH +
+  "CallExpression.object[callee.property.name='flatMap'] > ArrowFunctionExpression.arguments > ";
+const EAGER_SHADER_SEARCH = {
+  selector: [
+    [ARRAY_SEARCH, 'object'],
+    [FLATTENED_WALK, 'body'],
+  ]
+    .flatMap(([parent, field]) => [
+      parent + 'ArrayExpression.' + field + '[elements.length=1] > SpreadElement > ' + SHADER_WALK,
+      parent +
+        'CallExpression.' +
+        field +
+        "[callee.object.name='Array'][callee.property.name='from'][arguments.length=1] > " +
+        SHADER_WALK,
+    ])
+    .join(', '),
+  message:
+    'Search a shader tree with someIn or a for-of loop. Copying the walk to an array visits every node even when the first matches.',
+};
+
 /** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
 const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE];
 
@@ -451,6 +475,7 @@ export default [
     rules: {
       'no-restricted-syntax': [
         'error',
+        EAGER_SHADER_SEARCH,
         REGISTER_ALL_SPREAD,
         MODULE_WEAKMAP,
         NODE_UPDATE_PER_DRAW,
@@ -531,6 +556,7 @@ export default [
       // Repeats the guards above: for these files, this block's options replace the block above's.
       'no-restricted-syntax': [
         'error',
+        EAGER_SHADER_SEARCH,
         REGISTER_ALL_SPREAD,
         MODULE_WEAKMAP,
         NODE_UPDATE_PER_DRAW,

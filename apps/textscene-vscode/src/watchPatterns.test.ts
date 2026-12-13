@@ -42,6 +42,11 @@ describe('RESOURCE_FILES_PATTERN', () => {
     expect(matched(RESOURCE_FILES_PATTERN, files)).toEqual([...files].sort());
   });
 
+  it('watches external shader edits independently of the scene', () => {
+    const shader = 'materials/fabric.GdShader';
+    expect(matched(RESOURCE_FILES_PATTERN, [shader, shader + '.bak'])).toEqual([shader]);
+  });
+
   it('matches no file of another extension', () => {
     expect(matched(RESOURCE_FILES_PATTERN, ['models/tree.glbx', 'notes.txt'])).toEqual([]);
   });

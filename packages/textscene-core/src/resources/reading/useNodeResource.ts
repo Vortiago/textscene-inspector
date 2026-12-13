@@ -3,7 +3,7 @@ import { useByValue } from '../../r3f/hooks/useByValue';
 import { useSceneResources, type SceneResources } from '../../r3f/SceneResourcesContext';
 import { hasUnsettledFile } from '../useLoadedFiles';
 import { usePendingWhile } from '../usePendingWhile';
-import { useResourceLoader } from '../ResourceLoaderContext';
+import { usePendingLoads, useResourceLoader } from '../ResourceLoaderContext';
 import { loaderSnapshots, NO_LOADER } from './loaderSnapshots';
 import { NONE, type Read, type ResourceKind, type ResourceSnapshot } from './read';
 import { nodeReference, sameReference, type ScopedReference } from './scopedReference';
@@ -67,10 +67,12 @@ export function useSnapshotHost<R>(read: (snapshot: ResourceSnapshot) => R): R {
   // reporting a file the reader no longer reads.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `read` is the trigger, not an input.
   useMemo(() => source.restart(), [source, read]);
-  const snapshot = useSyncExternalStore(source.subscribe, source.current, source.current);
+  const pending = usePendingLoads();
+  const subscribe = useCallback((notify: () => void) => source.subscribe(notify, pending), [source, pending]);
+  const snapshot = useSyncExternalStore(subscribe, source.current, source.current);
   const result = useMemo(() => read(snapshot), [snapshot, read]);
   // After every commit: a read may have touched a file the last request did not see.
-  useEffect(() => source.request());
+  useEffect(() => source.request(snapshot));
   usePendingWhile(loader !== null && hasUnsettledFile(source.files()));
   return result;
 }

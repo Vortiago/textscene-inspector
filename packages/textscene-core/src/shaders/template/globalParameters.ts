@@ -2,13 +2,11 @@ import type {
   Argument,
   BlockNode,
   CallNode,
-  ControlFlowNode,
   Expression,
   FunctionNode,
-  Statement,
   StructMember,
 } from '../language/shaderTree.js';
-import { everyExpressionIn, isCall, withSubExpressions } from '../language/treeWalk.js';
+import { isCall, mapScoped, someIn } from '../language/treeWalk.js';
 import type { GlobalNode, TemplateDeclaration, TemplateStageNode } from './templateTree.js';
 
 /** The storage words of a global whose value a stage function cannot write, or the next stage gives. */
@@ -25,18 +23,17 @@ export function withGlobalParameters(
   written: readonly StructMember[] = []
 ): TemplateStageNode {
   const writable = writableGlobals(stage, [result, ...written]);
-  const functions = stage.declarations.filter(
-    (declaration): declaration is FunctionNode => declaration.kind === 'function'
-  );
-  const touched = touchedGlobals(functions, writable);
-  const parameterNames = new Map([...touched].map(([name, globals]) => [name, [...globals]]));
-  const passed = (name: string): readonly string[] =>
-    name === 'main' ? [] : (parameterNames.get(name) ?? []);
+  const reads = new Map<string, FunctionReads>();
+  for (const part of stage.declarations)
+    if (part.kind === 'function') reads.set(part.name, readsOf(part, writable));
+  const parameters = touchedGlobals(reads, writable);
+  const passed = (name: string) => (name === 'main' ? NONE : (parameters.get(name) ?? NONE));
   const declaration = (part: TemplateDeclaration): TemplateDeclaration => {
     if (part.kind === 'prototype')
       return { ...part, function: withParameters(part.function, passed(part.function.name), writable) };
     if (part.kind !== 'function') return part;
-    const body = withPassedGlobals(part, passed, writable);
+    const passesGlobals = someIn(reads.get(part.name)!.callees, (name) => passed(name).length > 0);
+    const body = passesGlobals ? withPassedGlobals(part, passed, writable) : part.body;
     const names = passed(part.name);
     if (names.length === 0 && body === part.body) return part;
     return { ...withParameters(part, names, writable), body };
@@ -59,100 +56,50 @@ function writableGlobals(
   return globals;
 }
 
+const NONE: readonly string[] = [];
+
+interface FunctionReads {
+  readonly globals: ReadonlySet<string>;
+  readonly callees: ReadonlySet<string>;
+}
+
 /** The writable globals of each function, its own and its callees', in the order of `writable`. */
 function touchedGlobals(
-  functions: readonly FunctionNode[],
+  reads: ReadonlyMap<string, FunctionReads>,
   writable: ReadonlyMap<string, StructMember>
-): ReadonlyMap<string, ReadonlySet<string>> {
-  const own = new Map(functions.map((definition) => [definition.name, globalsReadIn(definition, writable)]));
-  const callees = new Map(functions.map((definition) => [definition.name, calleesOf(definition.body)]));
-  const touched = new Map<string, Set<string>>();
-  const visit = (name: string, seen: Set<string>): Set<string> => {
+): ReadonlyMap<string, readonly string[]> {
+  const touched = new Map<string, readonly string[]>();
+  const visiting = new Set<string>();
+  const visit = (name: string): readonly string[] => {
     const known = touched.get(name);
     if (known) return known;
-    const names = new Set(own.get(name) ?? []);
-    for (const callee of callees.get(name) ?? [])
-      if (!seen.has(callee))
-        for (const global of visit(callee, new Set([...seen, callee]))) names.add(global);
-    const ordered = new Set([...writable.keys()].filter((global) => names.has(global)));
+    const own = reads.get(name);
+    if (!own || visiting.has(name)) return NONE;
+    visiting.add(name);
+    const names = new Set(own.globals);
+    for (const callee of own.callees) for (const global of visit(callee)) names.add(global);
+    visiting.delete(name);
+    const ordered: string[] = [];
+    if (names.size) for (const global of writable.keys()) if (names.has(global)) ordered.push(global);
     touched.set(name, ordered);
     return ordered;
   };
-  for (const definition of functions) visit(definition.name, new Set([definition.name]));
+  for (const name of reads.keys()) visit(name);
   return touched;
 }
 
-/** The names of the functions `block` calls, built-ins included. */
-function calleesOf(block: BlockNode): Set<string> {
-  return new Set([...everyExpressionIn(block)].filter(isCall).map((call) => call.function));
-}
-
-/** Each writable global `definition` names that no parameter or local of its scope hides. */
-function globalsReadIn(definition: FunctionNode, writable: ReadonlyMap<string, StructMember>): Set<string> {
-  const names = new Set<string>();
-  const parameters = new Set(definition.arguments.map((argument) => argument.name));
-  walkScoped(definition.body, parameters, (expression, hidden) => {
+/** Collect callees and reads of visible globals in a single walk. */
+function readsOf(definition: FunctionNode, writable: ReadonlyMap<string, StructMember>): FunctionReads {
+  const globals = new Set<string>();
+  const callees = new Set<string>();
+  const parameters = definition.arguments.map((argument) => argument.name);
+  mapScoped(definition.body, parameters, (expression, hidden) => {
+    if (isCall(expression)) callees.add(expression.function);
     if (expression.kind === 'variable' && writable.has(expression.name) && !hidden.has(expression.name))
-      names.add(expression.name);
-  });
-  return names;
-}
-
-type ScopedMap = (expression: Expression, hidden: ReadonlySet<string>) => Expression;
-
-/** `block` with each expression mapped, parts first, with the local names in scope where it stands. */
-function mapScoped(block: BlockNode, outer: ReadonlySet<string>, map: ScopedMap): BlockNode {
-  const hidden = new Set(outer);
-  return { ...block, statements: block.statements.map((statement) => mapStatement(statement, hidden, map)) };
-}
-
-function mapStatement(statement: Statement, hidden: Set<string>, map: ScopedMap): Statement {
-  const deep = (expression: Expression): Expression => map(withSubExpressions(expression, deep), hidden);
-  switch (statement.kind) {
-    case 'block':
-      return mapScoped(statement, hidden, map);
-    case 'control flow': {
-      const expressions = statement.expressions.map(deep);
-      const shared = sharedScope(statement, hidden);
-      const blocks = statement.blocks.map((inner) =>
-        shared
-          ? { ...inner, statements: inner.statements.map((part) => mapStatement(part, shared, map)) }
-          : mapScoped(inner, hidden, map)
-      );
-      return { ...statement, expressions, blocks };
-    }
-    case 'declaration': {
-      const declarators = statement.declarators.map((declarator) => {
-        const value = declarator.value && deep(declarator.value);
-        hidden.add(declarator.name);
-        return value ? { ...declarator, value } : declarator;
-      });
-      return { ...statement, declarators };
-    }
-    case 'slot':
-      return statement;
-    default:
-      return deep(statement);
-  }
-}
-
-/** The one scope a flow's blocks share, or nothing when each block has a scope of its own. */
-function sharedScope(flow: ControlFlowNode, hidden: Set<string>): Set<string> | undefined {
-  // A `for` initialiser's names stay in scope in its later blocks: the condition, the step and the body.
-  if (flow.flow === 'FLOW_OP_FOR') return new Set(hidden);
-  return undefined;
-}
-
-/** Calls `visit` with each expression of `block` and the local names in scope where it stands. */
-function walkScoped(
-  block: BlockNode,
-  outer: ReadonlySet<string>,
-  visit: (expression: Expression, hidden: ReadonlySet<string>) => void
-): void {
-  mapScoped(block, outer, (expression, hidden) => {
-    visit(expression, hidden);
+      globals.add(expression.name);
     return expression;
   });
+  return { globals, callees };
 }
 
 /** `signature` with an `inout` parameter for each of `names`. */
@@ -186,8 +133,7 @@ function withPassedGlobals(
 ): BlockNode {
   const passes = (expression: Expression): expression is CallNode =>
     isCall(expression) && passed(expression.function).length > 0;
-  if (![...calleesOf(definition.body)].some((name) => passed(name).length > 0)) return definition.body;
-  const parameters = new Set(definition.arguments.map((argument) => argument.name));
+  const parameters = definition.arguments.map((argument) => argument.name);
   return mapScoped(definition.body, parameters, (expression, hidden) =>
     passes(expression)
       ? withGlobalOperands(expression, passed(expression.function), writable, hidden)
