@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { transformBox } from '../../shaders/pipeline/transformBox';
-import type { Rect2 } from '../../godot/math/rect2';
+import { rect2SetInto, ZERO_RECT } from '../../godot/math/rect2';
 import type { CanvasShaderCommand } from '../canvasShader/canvasCommands';
 import { WHITE } from '../../shaders/canvas/canvasInstance';
 
@@ -20,15 +20,21 @@ function boxInSpaceOf(object: THREE.Object3D, world: THREE.Box3): THREE.Box3 {
  * The white rect Godot adds to a CanvasGroup, in `item`'s pixels (`renderer_canvas_cull.cpp:231-234`).
  * @perFrame
  */
-export function groupRectCommand(world: THREE.Box3, item: THREE.Object3D): CanvasShaderCommand {
+export function fitGroupRectInto(
+  commands: GroupRectCommands,
+  world: THREE.Box3,
+  item: THREE.Object3D
+): GroupRectCommands {
   const { min, max } = boxInSpaceOf(item, world);
   // The item's y runs up in three and down in Godot.
-  return untexturedRect({ x: min.x, y: 0 - max.y, w: max.x - min.x, h: max.y - min.y });
+  rect2SetInto(commands[0].region.rect, min.x, 0 - max.y, max.x - min.x, max.y - min.y);
+  return commands;
 }
 
-/** `canvas_item_add_rect` in white, which reads no texture. */
-export function untexturedRect(rect: Rect2): CanvasShaderCommand {
-  return { kind: 'rect', region: { rect, source: NO_SOURCE, clipUv: false }, modulate: WHITE };
-}
+type GroupRectCommands = readonly [Extract<CanvasShaderCommand, { kind: 'rect' }>];
 
-const NO_SOURCE: Rect2 = Object.freeze({ x: 0, y: 0, w: 0, h: 0 });
+/** One side's white rect. The side keeps its command list while each draw fits a new box. */
+export function groupRectCommands(): GroupRectCommands {
+  const rect = { x: 0, y: 0, w: 1, h: 1 };
+  return [{ kind: 'rect', region: { rect, source: ZERO_RECT, clipUv: false }, modulate: WHITE }];
+}

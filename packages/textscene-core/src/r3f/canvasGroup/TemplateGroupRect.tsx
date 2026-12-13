@@ -7,11 +7,11 @@ import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import { CanvasShaderSlot } from '../canvasShader/CanvasShaderSlot';
 import type { CanvasShaderDraw } from '../canvasShader/canvasShaderDraw';
 import type { PlaceGroupRect } from './CompositeGroupRect';
-import { groupRectCommand, untexturedRect } from './groupRectCommand';
+import { fitGroupRectInto, groupRectCommands } from './groupRectCommand';
 import { canvasGroupRectTag } from './keyedScene';
 
 /** The rect before the first fit: the pass replaces it before any frame draws it. */
-const UNFITTED = [untexturedRect({ x: 0, y: 0, w: 1, h: 1 })];
+const UNFITTED = groupRectCommands();
 
 interface TemplateGroupRectProps {
   /** `Item::final_modulate` of the group, in sRGB. */
@@ -39,15 +39,17 @@ export function TemplateGroupRect({
   const compositeDraw = useRef<CanvasShaderDraw | null>(null);
   const plainDraw = useRef<CanvasShaderDraw | null>(null);
   useLayoutEffect(() => {
+    const plainCommands = groupRectCommands();
+    const compositeCommands = groupRectCommands();
+    /** @perFrame */
     place.current = (rect, isPlain) => {
-      const [side, draw] = isPlain
-        ? [plainSide.current!, plainDraw.current]
-        : [compositeSide.current!, compositeDraw.current];
+      const side = isPlain ? plainSide.current! : compositeSide.current!;
+      const draw = isPlain ? plainDraw.current : compositeDraw.current;
       compositeSide.current!.visible = false;
       plainSide.current!.visible = false;
       if (!draw || !rect) return;
       side.visible = true;
-      draw.setCommands([groupRectCommand(rect, side)]);
+      draw.setCommands(fitGroupRectInto(isPlain ? plainCommands : compositeCommands, rect, side));
     };
   }, [place]);
   const tag = useMemo(canvasGroupRectTag, []);
