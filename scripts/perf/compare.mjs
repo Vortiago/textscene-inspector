@@ -41,9 +41,14 @@ function cases({ results, times, programs, samples }) {
       finalRowsSha256,
       packedSha256,
       cameraSha256,
+      casterSha256,
     } = measure;
     if (name && Number.isSafeInteger(checksum))
-      return { label: name, output: { checksum, finalRowsSha256, packedSha256, cameraSha256 }, measure };
+      return {
+        label: name,
+        output: { checksum, finalRowsSha256, packedSha256, cameraSha256, casterSha256 },
+        measure,
+      };
     if (!phase || !kind || typeof distinct !== 'boolean' || !defaultsSha256)
       throw new Error('Expected a shader edit digest or light checksum');
     const label = `${phase} ${kind} (${distinct ? 'distinct' : 'shared'})`;

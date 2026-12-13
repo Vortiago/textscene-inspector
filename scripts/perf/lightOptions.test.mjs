@@ -19,6 +19,22 @@ describe('parseLightOptions', () => {
     }
   });
 
+  it('compares the selected shadow implementation to the engine on request', () => {
+    const branch = ['--source', REPO_ROOT];
+    expect(parseLightOptions(['--shadows', ...branch])).toEqual({
+      output: null,
+      root: REPO_ROOT,
+      shadows: true,
+      godot: false,
+    });
+    expect(parseLightOptions([...branch, '--shadows', '--godot', '--out', 'counts.json'])).toEqual({
+      output: 'counts.json',
+      root: REPO_ROOT,
+      shadows: true,
+      godot: true,
+    });
+  });
+
   it('leaves scene writes in order across the output and frame count', () => {
     const edits = ['fixture.tscn', '--set', 'Lamp:visible=false'];
     expect(parseLightOptions(['--webgl', ...edits, '--out', 'w.json', '--frames', '24'])).toEqual({
@@ -36,6 +52,10 @@ describe('parseLightOptions', () => {
     ['--source'],
     ['--source', join(REPO_ROOT, 'scripts')],
     ['--unknown'],
+    ['--godot'],
+    ['--shadows', '--shadows'],
+    ['--shadows', '--godot', '--godot'],
+    ['--shadows', '--webgl'],
     ['--webgl', '--frames', '1'],
     ['--webgl', '--frames', '2.5'],
     ['--frames', '2'],

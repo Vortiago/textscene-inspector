@@ -81,6 +81,9 @@ describe('compareReports', () => {
     );
     expect(() => compareReports([light(), light({ checksum: 9 })])).toThrow('differs for camera');
     expect(() => compareReports([light(), light({ cameraSha256: 'other' })])).toThrow('differs for camera');
+    expect(() => compareReports([light({ casterSha256: 'left' }), light({ casterSha256: 'right' })])).toThrow(
+      'differs for camera'
+    );
     expect(() => compareReports([light(), light({ name: 'renamed' })])).toThrow('differs for camera');
   });
 

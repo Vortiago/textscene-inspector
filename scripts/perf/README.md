@@ -50,6 +50,31 @@ Each row keeps the samples in order (`ms`), the longest step (`maxMs`) and their
 frames. A reused array contributes zero even when its contents change. This measures one
 source of allocation. The times cover the individual CPU operations and cannot predict FPS.
 
+## Directional shadow casters
+
+```sh
+pnpm perf:lights --shadows --source ../original --out /tmp/shadows-before.json
+pnpm perf:lights --shadows --out /tmp/shadows-after.json
+pnpm perf:lights --shadows --godot --out /tmp/shadows-engine.json
+```
+
+One sun lights 1,024 boxes. Each sample changes the view, light direction and one box.
+The four views cover a perspective camera, a soft sun, an orthogonal camera and an
+offset frustum. Each row measures one, two or four splits. The timer covers pose changes,
+the scene light list, the fits and the four walks through the meshes that test the
+shadow frusta. It excludes WebGL and the engine reference run.
+
+`shadowObjects` counts accepted mesh and split pairs in each view. A surface in two splits
+counts twice. `casterSha256` covers the split mask for every mesh in every measured frame.
+The comparison tool rejects a change of those masks, even if the total stays the same.
+
+`--godot` writes the same transforms and lens to temporary scenes and renders each one
+through the real reference harness. This needs the tools used by `pnpm test:godot-ref`.
+The report retains Godot's counters per view and the difference in shadow objects
+(preview minus engine). Godot can batch many objects into one draw. The command fails
+on different counts after writing the report. Use `ref:diff --views` separately for
+the image and the live camera checks.
+
 ## Compare CPU reports
 
 Use the same version of the benchmark for both checkouts. Supply each pair in before, after
