@@ -46,6 +46,10 @@ Every program of the set also passes the tree check before and after lowering, a
 
 `pnpm test:shaders:random --seed <n> --count <n>` runs more programs with another seed against a live Godot, for a developer. No pipeline runs it.
 
+For a before and after check, run `pnpm test:shaders:random --seed 20261212 --no-reduce --report /tmp/before.json` on the first checkout and repeat with `/tmp/after.json` on the second. Use the same engine, driver and browser. Compare the files with `cmp` or `git diff --no-index`. Each report retains the source, input bits, Godot results and every result bit or refusal from the installed package. An exact file comparison also sees differences in NaN bits that the shader test accepts.
+
+`--no-reduce` skips the extra Godot runs that shrink failing examples. The comparisons and exit status stay the same. Omit it to investigate the failing expressions. The seed and counts reproduce the generated programs, including the programs rooted at each supported instruction.
+
 ## Godot's answers
 
 `pnpm godot:probes` asks Godot 4.6.3 for every answer on each run: the result bits of each probe and random program, and the verdict on each operator case and corpus shader, and the shader text of each material. The tests and this guide read that run. The real-GL comparison runs in its own job, "Shader probes on the GPU", and reads the run's six answer families from an artifact of the "Shader package" job. The repository keeps `tests/godot-answers.json` only: Godot's version and adapter, a SHA-256 digest of each family of answers, and a smoke subset of about one case in 32, picked by the digest of its name. The "Shader package" job fails when a digest of its run differs from the committed one. Godot's answers of each runner therefore match the committed digests, and a new Godot, Mesa or LLVM in the CI image shows as a change of that file in review. It also fails when Godot is missing, since `SHADER_ANSWERS=live` makes every reader refuse the smoke subset. Outside the CI image, `pnpm test:unit` compares the smoke subset only.
