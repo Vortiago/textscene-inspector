@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+; The one variable: the palette a canvas shader reads through a nested include.
+; webview-csp-gate.mjs edits only that include and compares the live canvas to a fresh one.
+
+[ext_resource type="Shader" path="res://shaders/ribbon.gdshader" id="1_ribbon"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ribbon"]
+shader = ExtResource("1_ribbon")
+shader_parameter/stripes = 5.0
+
+[sub_resource type="Gradient" id="Gradient_paper"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_paper"]
+gradient = SubResource("Gradient_paper")
+width = 512
+height = 256
+
+[node name="Ribbon" type="Sprite2D"]
+material = SubResource("ShaderMaterial_ribbon")
+position = Vector2(320, 180)
+texture = SubResource("GradientTexture2D_paper")

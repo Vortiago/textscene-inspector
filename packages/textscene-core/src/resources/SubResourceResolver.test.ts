@@ -309,6 +309,8 @@ describe('loadsAsParsedResource', () => {
     expect(loadsAsParsedResource('res://tiles.tres')).toBe(true);
     expect(loadsAsParsedResource('res://meshes/crate.res')).toBe(true);
     expect(loadsAsParsedResource('res://fog.gdshader')).toBe(true);
+    expect(loadsAsParsedResource('res://volume/height.gdshaderinc')).toBe(true);
+    expect(loadsAsParsedResource('res://volume/height.GDShaderInc')).toBe(true);
   });
 
   it('leaves out an image and a binary scene (error case)', () => {

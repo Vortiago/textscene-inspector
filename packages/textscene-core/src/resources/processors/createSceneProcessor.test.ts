@@ -97,6 +97,26 @@ describe('createSceneProcessor (WI-ARCH-2 replacement for SceneLoader)', () => {
       expect(scene.nodes[0].name).toBe('Root');
     });
 
+    it('keeps the declaring file for built-in shaders with the same id in two instances', async () => {
+      const content = `[gd_scene format=3]
+[sub_resource type="Shader" id="ink"]
+code = "shader_type canvas_item;"
+[node name="Ink" type="Sprite2D"]
+`;
+      vi.mocked(mockProvider.loadResource).mockResolvedValue(content);
+      for (const id of ['room', 'garden']) {
+        const path = `res://${id}/tile.tscn`;
+        registerMetadata(id, { id, path, type: 'PackedScene' });
+        processor.request(id);
+      }
+      await vi.waitFor(() => {
+        expect(processor.getCached('room')?.internalResources[0]?.sourceFile).toBe('res://room/tile.tscn');
+        expect(processor.getCached('garden')?.internalResources[0]?.sourceFile).toBe(
+          'res://garden/tile.tscn'
+        );
+      });
+    });
+
     it('emits loaded event immediately for cached scenes', async () => {
       registerMetadata('scene1', { id: 'scene1', path: 'res://scenes/room.tscn', type: 'PackedScene' });
 

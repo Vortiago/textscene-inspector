@@ -326,6 +326,8 @@ export interface SceneScope {
 }
 
 export interface TscnInternalResource {
+  /** The declaring scene when a loader supplied its path. This survives a move between resource tables. */
+  sourceFile?: string;
   id: string;
   type: string;
   data: Record<string, string>;

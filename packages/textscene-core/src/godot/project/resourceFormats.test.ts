@@ -3,7 +3,20 @@ import {
   GODOT_TEXT_RESOURCE_EXTENSIONS,
   importSidecarPath,
   isGodotTextResourcePath,
+  shaderFileClass,
 } from './resourceFormats.js';
+
+describe('shaderFileClass', () => {
+  it.each([
+    ['.gdshader', 'Shader'],
+    ['.gdshaderinc', 'ShaderInclude'],
+    ['.tres', undefined],
+    ['.gdshaderinc.bak', undefined],
+    [null, undefined],
+  ] as const)('classifies %j', (extension, expected) => {
+    expect(shaderFileClass(extension)).toBe(expected);
+  });
+});
 
 describe('importSidecarPath', () => {
   it('appends .import to the asset path, as the importer does', () => {

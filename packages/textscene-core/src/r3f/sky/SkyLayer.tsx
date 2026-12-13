@@ -143,7 +143,7 @@ export function SkyLayer({
   const reflectsRef = useRef(reflects);
   reflectsRef.current = reflects;
 
-  const shaderOptions = useProjectShaderOptions(authoredSky.material.code);
+  const shaderOptions = useProjectShaderOptions(authoredSky.material);
   const isCompatibility = rendererOf(shaderOptions?.renderingMethod ?? 'forward_plus') === 'gl_compatibility';
   const { mode: toneMode, exposure: toneExposure, white: toneWhite, agxContrast } = toneMapping;
   const { transpiler, isReady: isTranslatorReady, loadFailure } = useSkyTranslator(gl);

@@ -46,10 +46,13 @@ export function parseTresFile(content: string): ParsedResource {
   };
 }
 
-/** A `.gdshader` file as the Shader resource Godot loads from it, its text the code. */
-export function parseShaderFile(content: string): ParsedResource {
+/** A shader file or include as the resource Godot loads from it, its text the code. */
+export function parseShaderFile(
+  content: string,
+  resourceType: 'Shader' | 'ShaderInclude' = 'Shader'
+): ParsedResource {
   return {
-    resourceType: 'Shader',
+    resourceType,
     properties: { code: stringLiteral(content) },
     extResources: [],
     subResources: [],

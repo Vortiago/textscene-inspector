@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { canvasLightsPerRender } from '../godot/rendering/rendering.js';
 import { glVaryingSlots } from './glVaryingSlots.js';
 import type { ShaderDecoders } from './preprocessor/decoders.js';
+import type { PreprocessOptions } from './preprocessor/preprocessor.js';
 import { rendererOf, type RenderingMethod } from './preprocessor/renderingMethod.js';
 
 /** The options of the renderer that every shader of its project parses with. */
@@ -14,8 +15,9 @@ export interface RendererShaderOptions {
   readonly canvasLights?: number;
 }
 
-/** The renderer's options and the decoders a shader's `#if` may decompress with. */
-export interface ProjectShaderOptions extends RendererShaderOptions {
+/** The renderer, decoders, shader file and include reader for one compile. */
+export interface ProjectShaderOptions
+  extends RendererShaderOptions, Pick<PreprocessOptions, 'file' | 'readInclude'> {
   readonly decoders: ShaderDecoders;
 }
 

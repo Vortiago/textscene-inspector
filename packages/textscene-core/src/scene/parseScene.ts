@@ -37,7 +37,7 @@ export function parseSceneSource(
   if (!content && !keepFileGraph) return { sceneGraph: null, error: null };
   try {
     const parser = new TscnParser();
-    const tscnScene = parser.parse(content);
+    const tscnScene = parser.parse(content, file);
 
     const error =
       tscnScene.nodes.length === 0 && content.trim().length > 0

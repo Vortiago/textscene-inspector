@@ -16,7 +16,17 @@ describe('referenceAddress', () => {
     expect(referenceAddress(reference)).toBe('res://holder.tres::code');
   });
 
-  it("gives a sub resource of the scene as its reference, as the scene's path is not known here", () => {
+  it('uses the declaring scene even when the resource moves between tables', () => {
+    const resource = { id: 'code', type: 'Shader', data: {}, sourceFile: 'res://levels/scene.tscn' };
+    const reference = referenceIn(
+      'SubResource("code")',
+      [],
+      [{ ...resource, id: 'other', sourceFile: 'res://other.tscn' }, resource]
+    );
+    expect(referenceAddress(reference)).toBe('res://levels/scene.tscn::code');
+  });
+
+  it('uses the literal reference for an anonymous scene', () => {
     expect(referenceAddress(referenceIn('SubResource("code")', [], []))).toBe('SubResource("code")');
   });
 });
