@@ -408,16 +408,32 @@
 }
 
 .center {
+  --tsi-performance-top: 3.25rem;
+  /* Leave the viewport help pill and its gap below the recording controls. */
+  --tsi-performance-bottom: 3rem;
+  anchor-scope: --tsi-viewport-toolbar;
   flex: 1;
   position: relative;
   min-width: 0;
   background: var(--tsi-bg-canvas);
 }
 
+@supports (top: anchor(--tsi-viewport-toolbar bottom)) {
+  /* The panel can see the toolbar anchor only when they share the viewport as containing block. */
+  .center .profiledStage {
+    position: static;
+  }
+
+  .center {
+    --tsi-performance-top: calc(anchor(--tsi-viewport-toolbar bottom, 2.75rem) + var(--tsi-space-2));
+  }
+}
+
 /* The viewport controls float in the top-right corner, since in the top bar a
    narrow shell buried them. The panel sits above the canvas and the 2D Control
    overlay, so a switch back to 3D is always reachable. */
 .viewportToolbarOverlay {
+  anchor-name: --tsi-viewport-toolbar;
   position: absolute;
   top: var(--tsi-space-2);
   right: var(--tsi-space-2);

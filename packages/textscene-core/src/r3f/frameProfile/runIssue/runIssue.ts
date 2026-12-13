@@ -1,6 +1,6 @@
 import type { DrawStats, FrameRecording, FrameTimings, GpuSpread, StepStats } from '../frameStats.js';
 import type { RecordedDevice } from '../recordedDevice.js';
-import { formatCount, formatGpuMs, formatMs, PENDING } from '../formatTimes.js';
+import { formatCount, formatPendingMs, formatMs, PENDING } from '../formatTimes.js';
 import type { FunctionProfile } from '../functionTimes/sampleFunctions.js';
 import type { Run } from './recordRun.js';
 import { maxOf } from '../../../godot/math/extremes.js';
@@ -112,7 +112,7 @@ function stepTable(steps: readonly StepStats[]): string[] {
     '|---|--:|--:|--:|--:|',
     ...steps.map(
       (step) =>
-        `| ${step.step} | ${formatMs(step.cpuMs)} | ${formatGpuMs(step.gpuMs)} | ${formatCount(step.drawCallsPerFrame)} | ${formatCount(step.runsPerFrame)} |`
+        `| ${step.step} | ${formatMs(step.cpuMs)} | ${formatPendingMs(step.gpuMs)} | ${formatCount(step.drawCallsPerFrame)} | ${formatCount(step.runsPerFrame)} |`
     ),
   ];
 }
@@ -135,7 +135,7 @@ function drawTable(draws: readonly DrawStats[], shown: number): string[] {
     const [median, high] = draw.gpuSpread
       ? [formatMs(draw.gpuSpread.medianMs), formatMs(draw.gpuSpread.highMs)]
       : [PENDING, PENDING];
-    return `| ${draw.step} | ${tableCell(draw.object)} | ${tableCell(draw.material)} | ${formatGpuMs(draw.gpuMs)} | ${median} | ${high} | ${formatCount(draw.callsPerFrame)} |`;
+    return `| ${draw.step} | ${tableCell(draw.object)} | ${tableCell(draw.material)} | ${formatPendingMs(draw.gpuMs)} | ${median} | ${high} | ${formatCount(draw.callsPerFrame)} |`;
   });
   return [
     '| Draw step | Object | Material | GPU ms | Median | 90th | Calls |',
@@ -173,7 +173,7 @@ function tableCell(name: string): string {
 
 function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings, spread: GpuSpread | null): string {
   if (!hasGpuTimer) return 'GPU n/a: this browser offers no GPU timer';
-  return `GPU ${formatGpuMs(gpuMs)} ms${spreadText(spread)}`;
+  return `GPU ${formatPendingMs(gpuMs)} ms${spreadText(spread)}`;
 }
 
 function storedDepthText({ storedDepthRead, features }: RecordedDevice): string {

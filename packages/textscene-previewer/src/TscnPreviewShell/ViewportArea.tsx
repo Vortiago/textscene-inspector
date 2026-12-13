@@ -12,6 +12,7 @@ import { SwitchTo2DHint } from './SwitchTo2DHint.js';
 import { useViewCamera } from './previewCamera.js';
 import { useOutlinedNode, usePreviewSelection } from './previewSelection.js';
 import { ViewportControlsHelp } from '../ViewportControlsHelp/ViewportControlsHelp.js';
+import styles from './TscnPreviewShell.module.css';
 
 interface ViewportAreaProps {
   scene: Scene;
@@ -43,6 +44,7 @@ export const ViewportArea = memo(function ViewportArea({
         visible={visible}
         mode={mode}
         show={show}
+        className={show.performance ? styles.profiledStage : undefined}
         camera={camera}
         selected={outlined}
         onSelect={selection?.select}
