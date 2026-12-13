@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { transformBox } from '../../pipeline/transformBox.js';
 import { positionalLightBounds } from '../../../godot/rendering/lights/positionalShadow.js';
 import { LightBounds } from '../../../godot/rendering/lights/lightBounds.js';
 import type { PositionalShadowRequest } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
@@ -98,7 +99,7 @@ function lightVolume(light: PositionalLight): THREE.Box3 {
   const { min, max } = localBounds(light);
   scratchVolume.min.set(min[0], min[1], min[2]);
   scratchVolume.max.set(max[0], max[1], max[2]);
-  return scratchVolume.applyMatrix4(light.matrixWorld);
+  return transformBox(scratchVolume, light.matrixWorld);
 }
 
 function localBounds(light: PositionalLight): LightBounds {
