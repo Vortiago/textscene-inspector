@@ -48,6 +48,8 @@ describe('statsOf', () => {
       hasGpuTimer: true,
       uploadsPerFrame: 0,
       uploadedTexelsPerFrame: 0,
+      uniformBufferUploadsPerFrame: 0,
+      uniformBufferBytesPerFrame: 0,
       sceneRendersPerFrame: 0,
       steps: [{ step: 'Other', cpuMs: 0, gpuMs: null, runsPerFrame: 1, drawCallsPerFrame: 0 }],
     });

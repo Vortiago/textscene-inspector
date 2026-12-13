@@ -65,7 +65,16 @@ function previewOfLight() {
     }),
   };
   const profile = vi.fn(async () => [
-    { timings: { uploadsPerFrame: 0.5, uploadedTexelsPerFrame: 8 }, drawCallsPerFrame: 1, programs: 2 },
+    {
+      timings: {
+        uploadsPerFrame: 0.5,
+        uploadedTexelsPerFrame: 8,
+        uniformBufferUploadsPerFrame: 1.25,
+        uniformBufferBytesPerFrame: 60,
+      },
+      drawCallsPerFrame: 1,
+      programs: 2,
+    },
   ]);
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('textscene', { scene: { getNodeOrNull: () => node }, variant: Number, profile });
@@ -95,6 +104,8 @@ describe('recordLightEdits', () => {
       [1, 2, 32],
     ]);
     expect(results[2].sha256).toBe(results[0].sha256);
+    for (const row of results)
+      expect(row).toMatchObject({ uniformBufferUploads: 5, uniformBufferBytes: 240 });
     expect(profile).toHaveBeenCalledWith({ frames: 4 });
     expect(dispose).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();
@@ -112,6 +123,12 @@ describe('recordLightEdits', () => {
     const { node } = previewOfLight();
     node.set.mockReturnValueOnce(true);
     await expect(recordLightEdits(args, 4)).rejects.toThrow('unexpected change of 0 pixels');
+  });
+
+  it('rejects a recording without uniform buffer counts', async () => {
+    const { profile } = previewOfLight();
+    profile.mockResolvedValueOnce([{ timings: { uploadsPerFrame: 0, uploadedTexelsPerFrame: 0 } }]);
+    await expect(recordLightEdits(args, 4)).rejects.toThrow('expected the uniform buffer upload counters');
   });
 
   it('refuses results from more than one timed canvas', async () => {

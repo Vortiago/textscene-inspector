@@ -98,6 +98,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
     `- ${gpuTotalText(timings, recording.gpuSpread)}`,
     `- ${storedDepthText(device)}`,
     `- ${formatCount(recording.drawCallsPerFrame)} draws, ${formatCount(timings.uploadsPerFrame)} texture uploads a frame (${formatCount(timings.uploadedTexelsPerFrame)} texels)`,
+    `- ${formatCount(timings.uniformBufferUploadsPerFrame)} uniform buffer uploads a frame (${formatCount(timings.uniformBufferBytesPerFrame)} B)`,
     `- ${recording.programs} programs`,
     '',
     ...stepTable(timings.steps),

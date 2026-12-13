@@ -49,6 +49,25 @@ describe('startFrameProfile', () => {
     expect(gl.texSubImage2D).toBe(upload);
   });
 
+  it('counts a partial uniform block write every second frame apart from the texture uploads', () => {
+    const { renderer, window } = cpuOnly();
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    Object.assign(gl, { UNIFORM_BUFFER: 0x8a11, bufferSubData: () => {} });
+    const values = new Float32Array(16);
+    let frame = 0;
+    const write = gl.bufferSubData;
+    const stats = window(() => {
+      if (frame++ % 2 === 0) gl.bufferSubData(gl.UNIFORM_BUFFER, 0, values, 2, 8);
+    });
+    expect(timingsOf(stats)).toMatchObject({
+      uploadsPerFrame: 0,
+      uploadedTexelsPerFrame: 0,
+      uniformBufferUploadsPerFrame: 0.5,
+      uniformBufferBytesPerFrame: 16,
+    });
+    expect(gl.bufferSubData).toBe(write);
+  });
+
   it('publishes the programs the renderer holds at the end of the window', () => {
     const renderer = cpuOnlyRenderer();
     const clock = manualClock();

@@ -54,6 +54,13 @@ A call count can stay the same while the amount transferred changes. A 3D upload
 depth. Null storage allocation adds a call and zero texels. Formats and compression vary, so
 texels alone do not determine bytes or GPU time.
 
-The editor's Performance panel and `textscene.profile` report uploads and texels per frame
-while timing runs. `pnpm test:perf` checks work budgets. `pnpm test:vscode:csp` exercises disk
-changes in the extension under its actual Content Security Policy.
+The same recording counts writes to WebGL uniform buffers. `uniformBufferUploads` and
+`uniformBufferBytes` total the calls and requested source bytes across the sample. A partial
+write counts only the selected range of the source view. Binding a buffer, reserving space
+without data or setting individual uniforms contributes zero. These counters measure requests
+from the renderer. The driver can copy or transfer data differently.
+
+The editor's Performance panel, `pnpm perf:record <fixture.tscn>` and `textscene.profile` report
+these counts per frame while timing runs. `pnpm test:perf` checks work budgets.
+`pnpm test:vscode:csp` exercises disk changes in the extension under its actual Content Security
+Policy.
