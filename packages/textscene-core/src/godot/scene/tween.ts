@@ -3,7 +3,7 @@
 import { enumNamesByValue, pascalCaseLabel, relabelEnumNames } from '../classdb/enumNames.js';
 
 /** `Tween::TransitionType` (`scene/animation/tween.h:82-96`), `TRANS_MAX` left out as a size marker. */
-const TransitionType = {
+export const TransitionType = {
   LINEAR: 0,
   SINE: 1,
   QUINT: 2,
@@ -22,7 +22,7 @@ const TransitionType = {
 export const TRANSITION_TYPE_NAMES = relabelEnumNames(enumNamesByValue(TransitionType), pascalCaseLabel);
 
 /** `Tween::EaseType` (`tween.h:98-104`), `EASE_MAX` left out as a size marker. */
-const EaseType = {
+export const EaseType = {
   IN: 0,
   OUT: 1,
   IN_OUT: 2,

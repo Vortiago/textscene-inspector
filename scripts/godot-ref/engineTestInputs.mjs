@@ -117,6 +117,7 @@ const RIBBON_PARSERS = [
   '3d/skeleton/aimmodifier3d',
   '3d/skeleton/converttransformmodifier3d',
   '3d/skeleton/copytransformmodifier3d',
+  '3d/skeleton/lookatmodifier3d',
   '3d/skeleton/twoboneik3d',
 ].map((slice) => CORE + 'nodes/' + slice + '/index.ts');
 
