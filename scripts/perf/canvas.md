@@ -1,0 +1,43 @@
+# Canvas shader updates
+
+Run from the checkout that has the benchmark. Install dependencies in both
+checkouts. Use the same Node version and keep the machine idle during a comparison.
+
+```sh
+pnpm perf:canvas --source ../original --allocations --out /tmp/canvas-before.json
+pnpm perf:canvas --allocations --out /tmp/canvas-after.json
+pnpm perf:compare /tmp/canvas-before.json /tmp/canvas-after.json
+```
+
+The script compiles a CanvasItem shader and builds the renderer's actual draw
+batches once. Each sample times calls to `setCommands`. An animated item
+can change its source, size, flip, clip, transpose and modulate while keeping
+the same batch layout. The MultiMesh cases change the packed transforms.
+The script runs on the CPU up to the point at which the draw is ready to upload.
+It uses a 64 KiB uniform block limit. It issues no WebGL commands.
+
+| Case | Commands in the item | Updates per sample |
+| --- | --- | ---: |
+| One moving rect | One rectangle | 256 |
+| Animated atlas | 1,024 rectangles in one run | 1 |
+| Rects, meshes and MultiMeshes | 32 groups of four rectangles, one eight-instance MultiMesh and one mesh | 4 |
+
+Each case has 32 warmups and 80 timed samples by default. Use `--samples`
+to select a different count of at least eight. Eight phases rotate through the
+sample positions. The script hashes the float and integer draw buffers of each
+quad batch and the box and sphere of every batch after each timed sample.
+`perf:compare` rejects different outputs or workloads. Repeat in alternating
+order and give it the before and after files in pairs. A single run is sensitive
+to background activity and JavaScript optimization.
+
+`--allocations` replays each case separately after all the timers stop.
+The V8 sampling interval is 2,048 bytes. It includes objects reclaimed by both
+minor and major garbage collections. `bytesPerBatch` estimates the heap bytes
+allocated for one sample of the row, including all its updates. It can miss
+rare allocations. A zero indicates no observed allocations. The per-function
+breakdown can include runtime work and functions inlined by V8.
+The estimate excludes the backing memory of external buffers and GPU resources.
+
+Use `pnpm ref:diff` with Godot and `pnpm test:vscode:csp` for image and file
+change checks. The CPU digests detect changes to the renderer's inputs to the
+GPU. They cannot establish what arrives at the screen.

@@ -3,11 +3,16 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { batchTimes } from './batchTimes.mjs';
 
-function timings({ ms, collections }, samples, label) {
+function timings({ ms, collections, allocations }, samples, label) {
   if (!Array.isArray(ms) || ms.length !== samples || ms.some((t) => !Number.isFinite(t) || t < 0))
     throw new Error(`Invalid or missing samples for ${label}`);
   const { medianMs, p90Ms, maxMs, totalMs } = batchTimes(ms);
   const metrics = { medianMs, p90Ms, maxMs, totalMs };
+  if (allocations !== undefined) {
+    if (!Number.isFinite(allocations?.bytesPerBatch) || allocations.bytesPerBatch < 0)
+      throw new Error(`Invalid allocation count for ${label}`);
+    metrics.bytesPerBatch = allocations.bytesPerBatch;
+  }
   if (collections !== undefined) {
     if (!Array.isArray(collections) || collections.length !== samples || !collections.every(Array.isArray))
       throw new Error(`Missing GC samples for ${label}`);
@@ -68,7 +73,7 @@ function run(report) {
     !Number.isSafeInteger(warmup) ||
     warmup < 0
   )
-    throw new Error('Expected CPU reports from perf:lights, perf:shaders or perf:templates');
+    throw new Error('Expected CPU reports from perf:lights, perf:shaders, perf:canvas or perf:templates');
   const rows = new Map();
   for (const { label, output, measure } of cases(report)) {
     if (rows.has(label)) throw new Error(`Duplicate case ${label}`);
@@ -94,7 +99,10 @@ export function compareReports(reports) {
       const row = rows.get(label);
       if (!row || !isDeepStrictEqual(row.output, output))
         throw new Error(`Report ${index + 1} differs for ${label}`);
-      if ('gcTotalMs' in metrics !== 'gcTotalMs' in row.metrics)
+      if (
+        'gcTotalMs' in metrics !== 'gcTotalMs' in row.metrics ||
+        'bytesPerBatch' in metrics !== 'bytesPerBatch' in row.metrics
+      )
         throw new Error('Mixed profiled and unprofiled runs');
       return row.metrics;
     });

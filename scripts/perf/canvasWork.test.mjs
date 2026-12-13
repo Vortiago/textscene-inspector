@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { canvasCommands, canvasOptions } from './canvasWork.mjs';
+
+describe('canvasOptions', () => {
+  it('keeps output, source and sampling separate', () => {
+    expect(canvasOptions([])).toEqual({ samples: 80, allocations: false });
+    expect(
+      canvasOptions(['--allocations', '--source', '../old', '--out', 'sample.json', '--samples', '8'])
+    ).toEqual({
+      samples: 8,
+      allocations: true,
+      source: '../old',
+      out: 'sample.json',
+    });
+  });
+  it('rejects incomplete phases, invalid counts and unused arguments', () => {
+    for (const n of ['0', '7', '9.25', 'NaN', 'Infinity'])
+      expect(() => canvasOptions(['--samples', n])).toThrow(/samples/);
+    expect(() => canvasOptions(['extra'])).toThrow();
+    expect(() => canvasOptions(['--sample', '16'])).toThrow();
+  });
+});
+
+describe('canvasCommands', () => {
+  it('preserves the layout while moving every kind of input on a phase change', () => {
+    const params = { rects: 2, groups: 2 };
+    const instances = (rows) => ({ count: rows.length, rows });
+    const a = canvasCommands(params, 0, instances);
+    const b = canvasCommands(params, 7, instances);
+    expect(a.map((c) => c.kind)).toEqual([
+      'rect',
+      'rect',
+      'multimesh',
+      'mesh',
+      'rect',
+      'rect',
+      'multimesh',
+      'mesh',
+    ]);
+    expect(a[0].region).toMatchObject({ clipUv: false, transpose: false, rect: { x: 0, w: 8, h: 4 } });
+    expect(b[0].region).toMatchObject({
+      clipUv: true,
+      transpose: true,
+      rect: { x: 7, w: -8, h: -4 },
+      source: { x: 56, w: -8, h: -4 },
+    });
+    expect(b[0].modulate).not.toEqual(a[0].modulate);
+    expect(b[2].arrays).toBe(a[2].arrays);
+    expect(b[3].arrays).toBe(a[3].arrays);
+    expect(b[2].instances.count).toBe(a[2].instances.count);
+    expect(b[2].instances.rows[0].transform).toEqual([1, 0, 0, 0, 0, 1, 0, 7]);
+    expect(a[2].instances.rows[0].transform).toEqual([1, 0, 0, 0, 0, 1, 0, 0]);
+    expect(b[6].instances.rows[0].transform[3]).toBe(3);
+  });
+  it('draws a continuous quad batch when there are no meshes', () => {
+    const atlas = canvasCommands({ rects: 1024, groups: 0 }, 2);
+    expect(atlas).toHaveLength(1024);
+    expect(atlas.every((command) => command.kind === 'rect')).toBe(true);
+    expect(atlas.at(-1).region.rect.x).toBe(281);
+  });
+});

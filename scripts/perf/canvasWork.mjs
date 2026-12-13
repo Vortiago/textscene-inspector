@@ -1,0 +1,200 @@
+import { createHash } from 'node:crypto';
+import { parseArgs } from 'node:util';
+import { batchTimes } from './batchTimes.mjs';
+import { allocationRows, allocationSites } from './heapProfile.mjs';
+
+const phases = 8;
+const samplingInterval = 2048;
+const white = { r: 1, g: 1, b: 1, a: 1 };
+const axes = [1, 0, 0, 0, 0, 1, 0, 0];
+const shape = {
+  primitive: 'triangles',
+  indices: [0, 1, 2],
+  points: [
+    { x: -1, y: 0 },
+    { x: 7, y: 0 },
+    { x: 0, y: 4 },
+  ],
+  colors: [],
+  uvs: [],
+};
+
+export function canvasOptions(args) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      source: { type: 'string' },
+      out: { type: 'string' },
+      allocations: { type: 'boolean', default: false },
+      samples: { type: 'string', default: '80' },
+    },
+  });
+  const samples = Number(values.samples);
+  if (!Number.isSafeInteger(samples) || samples < phases)
+    throw new Error('Expected at least ' + phases + ' samples, so each phase is observed');
+  return { ...values, samples };
+}
+
+function sprite(i, phase) {
+  const id = i + phase;
+  return {
+    kind: 'rect',
+    region: {
+      rect: { x: (i % 32) * 9 + phase, y: Math.floor(i / 32) * 6, w: id & 1 ? -8 : 8, h: id & 2 ? -4 : 4 },
+      source: { x: phase * 8, y: (i % 8) * 4, w: id & 2 ? -8 : 8, h: id & 4 ? -4 : 4 },
+      clipUv: Boolean(id & 1),
+      transpose: Boolean(id & 4),
+    },
+    modulate: { r: (phase + 1) / phases, g: 0.5, b: 1, a: 1 },
+  };
+}
+
+export function canvasCommands({ rects, groups }, phase, canvasInstances) {
+  const commands = [];
+  for (let group = 0; group < Math.max(1, groups); group++) {
+    for (let i = 0; i < rects; i++) commands.push(sprite(group * rects + i, phase));
+    if (groups) {
+      const instances = canvasInstances(
+        Array.from({ length: 8 }, (_, i) => {
+          const transform = axes.slice();
+          transform[3] = group * 3 + i;
+          transform[7] = phase - i;
+          return { transform };
+        })
+      );
+      commands.push({ kind: 'multimesh', arrays: shape, instances });
+      commands.push({ kind: 'mesh', arrays: shape });
+    }
+  }
+  return commands;
+}
+
+const cases = [
+  { name: 'one moving rect', rects: 1, groups: 0, updates: 256 },
+  { name: 'animated atlas', rects: 1024, groups: 0, updates: 1 },
+  { name: 'rects, meshes and MultiMeshes', rects: 4, groups: 32, updates: 4 },
+];
+
+// Only the uniform block limit is read from the context. These timings end before any driver work.
+function canvasRenderer() {
+  const context = { MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => 65_536 };
+  return {
+    getRenderTarget: () => null,
+    getDrawingBufferSize: (size) => size.set(640, 360),
+    getContext: () => context,
+    info: { render: { frame: 0 } },
+    renderLists: { get: () => ({ transparent: [], sort: () => {} }) },
+  };
+}
+
+function snapshot(hash, children, batchRecordsOf) {
+  for (const { geometry } of children) {
+    const { min, max } = geometry.boundingBox;
+    const { center, radius } = geometry.boundingSphere;
+    const bounds = [...min.toArray(), ...max.toArray(), ...center.toArray(), radius];
+    if (!bounds.every(Number.isFinite)) throw new Error('Invalid canvas bounds');
+    hash.update(new Float64Array(bounds));
+    if (geometry.hasAttribute('attrib_A')) {
+      const { floats, words } = batchRecordsOf(geometry);
+      hash.update(floats.array);
+      hash.update(words.array);
+    }
+  }
+}
+
+async function sample(step, samples) {
+  const { Session } = await import('node:inspector/promises');
+  const session = new Session();
+  session.connect();
+  try {
+    await session.post('HeapProfiler.startSampling', {
+      samplingInterval,
+      includeObjectsCollectedByMajorGC: true,
+      includeObjectsCollectedByMinorGC: true,
+    });
+    for (let i = 0; i < samples; i++) step(i);
+    const { profile } = await session.post('HeapProfiler.stopSampling');
+    const rows = allocationRows(
+      allocationSites(profile),
+      ({ functionName, url }) => (url ? { functionName, file: url.split('/').at(-1) } : { functionName }),
+      samples
+    );
+    return {
+      samples: profile.samples.length,
+      bytesPerBatch: rows.bytesPerFrame,
+      sites: rows.sites.map(({ bytesPerFrame, ...site }) => ({ ...site, bytesPerBatch: bytesPerFrame })),
+    };
+  } finally {
+    session.disconnect();
+  }
+}
+
+export async function measureCanvas(server, { samples, allocations }) {
+  const THREE = await server.ssrLoadModule('three');
+  const load = (path) => server.ssrLoadModule('/packages/textscene-core/src/' + path);
+  const { canvasShaderOf, canvasShaderDraw, disposeCanvasShader } = await load(
+    'r3f/canvasShader/canvasShaderDraw.ts'
+  );
+  const { canvasInstances } = await load('shaders/canvas/canvasMultiMesh.ts');
+  const { batchRecordsOf } = await load('shaders/canvas/canvasInstance.ts');
+  const { DEFAULT_CANVAS_MAPS, GODOT_CANVAS_TEXTURE_STATE } = await load('shaders/canvas/canvasTexture.ts');
+  const { GODOT_SAMPLING } = await load('shaders/uniforms/samplerState.ts');
+  const gl = canvasRenderer();
+  const code = 'shader_type canvas_item; void fragment(){ COLOR = texture(TEXTURE, UV) * COLOR; }';
+  const shader = canvasShaderOf({ code, file: 'res://sprites.gdshader', parameters: {}, textures: {} }, {});
+  if (!('item' in shader)) throw new Error(shader.refusal);
+  const config = {
+    maps: DEFAULT_CANVAS_MAPS,
+    textureState: GODOT_CANVAS_TEXTURE_STATE,
+    sampling: GODOT_SAMPLING,
+    sdf: { texture: null, oversize: 1 },
+  };
+  const texture = new THREE.DataTexture(new Uint8Array(64 * 32 * 4), 64, 32);
+  const warmup = 32;
+  const results = [];
+  const draws = [];
+  const steps = [];
+  try {
+    for (const spec of cases) {
+      const commands = Array.from({ length: phases }, (_, i) => canvasCommands(spec, i, canvasInstances));
+      const draw = canvasShaderDraw(gl, shader.item, config, commands[0]);
+      draws.push(draw);
+      draw.setSource(texture, commands[0]);
+      draw.setColors({ finalModulate: white, canvasModulate: white });
+      const step = (i) => {
+        for (let j = 0; j < spec.updates; j++) draw.setCommands(commands[(i + j) % phases]);
+      };
+      steps.push(step);
+      for (let i = 0; i < warmup; i++) step(i);
+      const packed = createHash('sha256');
+      const ms = [];
+      const children = draw.object.children;
+      if (!children.length) throw new Error('No canvas batches');
+      let checksum = 0;
+      for (let i = 0; i < samples; i++) {
+        const start = performance.now();
+        step(i);
+        ms.push(performance.now() - start);
+        snapshot(packed, children, batchRecordsOf);
+        checksum = (Math.imul(31, checksum) + children[0].geometry.boundingBox.min.x) >>> 0;
+      }
+      results.push({ name: spec.name, checksum, packedSha256: packed.digest('hex'), ...batchTimes(ms) });
+    }
+    if (allocations) {
+      for (const [index, step] of steps.entries()) results[index].allocations = await sample(step, samples);
+    }
+    return {
+      threeRevision: THREE.REVISION,
+      warmup,
+      samples,
+      phases,
+      workloads: cases,
+      samplingInterval: allocations ? samplingInterval : null,
+      results,
+    };
+  } finally {
+    for (const draw of draws) draw.dispose();
+    texture.dispose();
+    disposeCanvasShader(shader.item);
+  }
+}
