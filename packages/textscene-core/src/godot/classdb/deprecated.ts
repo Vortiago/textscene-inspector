@@ -6,6 +6,9 @@
  */
 
 import { findRow } from './deprecatedTable.js';
+import { descendsFromClass } from './classBaseTypes.js';
+import { INSTANCE_SHADER_PREFIX } from '../scene/instanceShaderParameters.js';
+import { geometryInstanceProperty } from '../scene/geometryInstanceProperty.js';
 
 /**
  * A property line as the engine stores it, which the parser, linter and renderer all read.
@@ -58,8 +61,13 @@ export function canonicalisePropertyBag(
   let changed = false;
   for (const [key, value] of Object.entries(raw)) {
     const resolved = resolveDeprecatedProperty(nodeType, key, value);
-    changed ||= resolved.key !== key || resolved.value !== value;
-    out[resolved.key] = resolved.value;
+    // The current spelling also needs the setter's key before merging (visual_instance_3d.cpp:304-306).
+    const stored =
+      nodeType && key.startsWith(INSTANCE_SHADER_PREFIX) && descendsFromClass(nodeType, 'GeometryInstance3D')
+        ? geometryInstanceProperty(key)
+        : resolved.key;
+    changed ||= stored !== key || resolved.value !== value;
+    out[stored] = resolved.value;
   }
   return changed ? out : raw;
 }

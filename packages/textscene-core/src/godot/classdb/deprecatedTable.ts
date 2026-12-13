@@ -6,7 +6,7 @@
  */
 
 import { literalText } from '../string/string.js';
-import { geometryInstanceProperty } from '../scene/geometryInstanceProperty.js';
+import { geometryInstanceProperty, LEGACY_3D_PREFIX } from '../scene/geometryInstanceProperty.js';
 import { TSCN_FLOAT_RE } from '../variant/number.js';
 import { findInClassChain } from './classBaseTypes.js';
 import { indexedKeyRegex } from './indexedKey.js';
@@ -136,10 +136,7 @@ function toLookup(table: Record<string, Record<string, AliasRow>>): Map<string, 
 /** The row `key` matches on `type` itself: the flat table first, then the indexed leaves. */
 function ownRow(type: string, key: string): AliasRow | undefined {
   // visual_instance_3d.cpp:301-307
-  if (type === 'GeometryInstance3D') {
-    const mapped = geometryInstanceProperty(key);
-    if (mapped !== key) return mapped;
-  }
+  if (type === 'GeometryInstance3D' && key.startsWith(LEGACY_3D_PREFIX)) return geometryInstanceProperty(key);
   const flat = DEPRECATED_PROPERTY_NAMES.get(type)?.get(key);
   if (flat !== undefined) return flat;
   const leaf = DEPRECATED_INDEXED_LEAVES.get(type)?.find((row) => row.pattern.test(key));

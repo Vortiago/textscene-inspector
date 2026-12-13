@@ -1,4 +1,6 @@
+import { perObject } from '@textscene/utils/perObject';
 import { classInTree, descendsFromClass, findInClassChain } from '../godot/classdb/classBaseTypes.js';
+import { NIL_VALUE, type VariantValue } from '../godot/variant/variantValue.js';
 import type { NodeHandle } from './nodeHandle.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import { sceneValueOf, valueOfSceneValue } from './variant.js';
@@ -269,20 +271,36 @@ const OBJECT_METHODS: Readonly<Record<string, PortedMethod>> = {
   },
 };
 
-/** Both families send the dynamic property and the method to the same instance (canvas_item.cpp:620). */
+/** Names that have no 3D property spelling (visual_instance_3d.cpp:304-306,396-414). */
+const literalParameters = perObject((_node: NodeHandle) => new Map<string, VariantValue>());
+
+function literalOnly(target: MethodTarget, key: string): boolean {
+  return key.includes(INSTANCE_SHADER_PREFIX) && descendsFromClass(target.className, 'GeometryInstance3D');
+}
+
 const INSTANCE_SHADER_METHODS: Readonly<Record<string, PortedMethod>> = {
   get_instance_shader_parameter: {
     minArguments: 1,
     maxArguments: 1,
-    run: (target, [key], name) =>
-      target.readStored(INSTANCE_SHADER_PREFIX + stringNameArgument(key!, name, 1)),
+    run: (target, [arg], name) => {
+      const key = stringNameArgument(arg!, name, 1);
+      if (literalOnly(target, key))
+        return sceneValueOf(literalParameters(target.node()).get(key) ?? NIL_VALUE);
+      return target.readStored(INSTANCE_SHADER_PREFIX + key);
+    },
   },
   set_instance_shader_parameter: {
     minArguments: 2,
     maxArguments: 2,
     run: async (target, args, name) => {
       const key = stringNameArgument(args[0]!, name, 1);
-      await target.writeStored(INSTANCE_SHADER_PREFIX + key, sceneValueArgument(args[1]!, name, 2));
+      const value = sceneValueArgument(args[1]!, name, 2);
+      if (literalOnly(target, key)) {
+        const held = literalParameters(target.node());
+        const variant = valueOfSceneValue(value);
+        if (variant.type === T.NIL) held.delete(key);
+        else held.set(key, variant);
+      } else await target.writeStored(INSTANCE_SHADER_PREFIX + key, value);
       return null;
     },
   },
@@ -353,8 +371,10 @@ export function findPortedAccessor(
 
 /** Every method a call reaches without the property table, for the error that names them. */
 export const PORTED_METHOD_NAMES: readonly string[] = [
-  ...Object.keys(OBJECT_METHODS),
-  ...Object.values(PORTED_METHODS).flatMap((methods) => Object.keys(methods)),
+  ...new Set([
+    ...Object.keys(OBJECT_METHODS),
+    ...Object.values(PORTED_METHODS).flatMap((methods) => Object.keys(methods)),
+  ]),
 ];
 
 /** The nearest class's port of `method`, as a call resolves a method up the class chain. */
