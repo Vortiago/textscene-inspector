@@ -10,5 +10,5 @@ export default {
   '*.{ts,tsx,js,jsx,mjs}': ['eslint --cache --fix', 'prettier --cache --write'],
   // Disjoint from the key above, so running the two keys at once never writes one file twice.
   '*.{css,json,yaml,yml,html}': 'prettier --cache --write',
-  '*.{tscn,tres}': 'node scripts/lintFixtures.mjs',
+  '*.[tT]{[sS][cC][nN],[rR][eE][sS]}': 'node scripts/lintFixtures.mjs',
 };

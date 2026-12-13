@@ -11,7 +11,9 @@ export async function lintFixtures(paths, repoRoot = REPO_ROOT, report = printFi
   const scenes = join(repoRoot, 'scenes');
   const authored = files
     .map((file) => resolve(file))
-    .filter((file) => file.startsWith(join(scenes, 'fixtures') + sep) && file.endsWith('.tscn'));
+    .filter(
+      (file) => file.startsWith(join(scenes, 'fixtures') + sep) && file.toLowerCase().endsWith('.tscn')
+    );
   checkFixtureTransforms(
     authored.map((file) => ({ file: relative(scenes, file) })),
     undefined,
