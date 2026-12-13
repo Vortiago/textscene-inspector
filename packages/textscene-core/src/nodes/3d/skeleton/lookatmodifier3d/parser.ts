@@ -1,3 +1,4 @@
+import type { OverrideLayer } from '../../../../core/NodeRegistry.js';
 import { TAU } from '../../../../godot/math/math.js';
 import { isZeroApproxf } from '../../../../godot/math/realMath.js';
 import { VECTOR3_ZERO } from '../../../../godot/math/vector.js';
@@ -14,13 +15,14 @@ import type { LookAtModifier3DProperties } from './types.js';
 // look_at_modifier_3d.h:47-87
 export function parseLookAtModifier3D(
   heading: ParsedHeading,
-  properties: Record<string, string>
+  properties: Record<string, string>,
+  override?: OverrideLayer<LookAtModifier3DProperties>
 ): LookAtModifier3DProperties {
-  let duration = 0;
-  let targetNode = '';
-  let transitionStarted = false;
+  let duration = override?.held.duration ?? 0;
+  let targetNode = override?.held.targetNode ?? '';
+  let transitionStarted = override?.held.transitionStarted ?? false;
   // look_at_modifier_3d.cpp:156-161,233-241,784-790
-  for (const [key, value] of propertyWrites(properties)) {
+  for (const [key, value] of propertyWrites(override?.written ?? properties)) {
     if (key === 'duration') {
       duration = realOr(value, duration, 'LookAtModifier3D duration');
       if (isZeroApproxf(duration)) transitionStarted = false;

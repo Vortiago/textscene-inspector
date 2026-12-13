@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { heading } from '../../../../parser/testing/parserKit';
+import { heading, parsedNode } from '../../../../parser/testing/parserKit';
 import { TscnParser } from '../../../../parser/TscnParser';
+import { layerRawOverride } from '../../../../resources/layerRawOverride';
+import './index';
 import { parseLookAtModifier3D } from './parser';
 
 const parse = (properties: Record<string, string>) =>
@@ -125,6 +127,31 @@ target_node = NodePath("../Target")
 duration = 0.000001
 duration = 2.0`);
     expect(scene.nodes[0]!.properties).toMatchObject({ duration: 2, transitionStarted: false });
+  });
+  it('starts a transition only when an instance changes the held target', () => {
+    const base = parsedNode(
+      { name: 'Mod', type: 'LookAtModifier3D' },
+      { target_node: 'NodePath("../../Old")', duration: '0.5' }
+    );
+    const same = layerRawOverride(base, base, { target_node: 'NodePath("../../Old")' });
+    expect(same.properties).toMatchObject({ transitionStarted: false });
+    const changed = layerRawOverride(base, base, { target_node: 'NodePath("../../Missing")' });
+    expect(changed.properties).toMatchObject({
+      targetNode: '../../Missing',
+      duration: 0.5,
+      transitionStarted: true,
+    });
+    const instance = { ...base, ...changed };
+    const kept = layerRawOverride(instance, instance, { origin_safe_margin: '0.2' });
+    expect(kept.properties).toMatchObject({ transitionStarted: true });
+    const reset = new TscnParser().parse(`[gd_scene format=3]
+[node name="Mod" type="LookAtModifier3D"]
+duration = 0.0
+duration = 0.5`).nodes[0]!;
+    expect(layerRawOverride(instance, instance, reset.rawProperties).properties).toMatchObject({
+      duration: 0.5,
+      transitionStarted: false,
+    });
   });
   it('retains values outside hints and falls back on malformed literals', () => {
     expect(
