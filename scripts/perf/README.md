@@ -109,6 +109,8 @@ shadow pass are under `webgl.recording.timings.steps`.
 
 ## Compare CPU reports
 
+For browser heap samples, see [Compare several builds](allocations.md#compare-several-builds).
+
 Use the same version of the benchmark for both checkouts. Supply each pair in before, after
 order even if you ran it in reverse. Use an odd number of pairs to get one middle run.
 
@@ -117,7 +119,7 @@ pnpm perf:compare /tmp/lights-before.json /tmp/lights-after.json
 pnpm perf:compare before1.json after1.json before2.json after2.json before3.json after3.json --out result.json
 ```
 
-The command accepts CPU reports from `perf:lights`, [`perf:shaders`](shaders.md) or
+The command accepts CPU reports from `perf:lights`, `perf:canvas`, [`perf:shaders`](shaders.md) or
 [`perf:templates`](templates.md). It checks the Node version, CPU, workload, sample counts,
 case names, checksums and output hashes across the runs. Compare profiled runs separately.
 If the set of cases changed, repeat the runs with the same cases on both sides.

@@ -48,6 +48,26 @@ Compare the opening PNG hash (`sha256`) and canvas dimensions first. Repeat the 
 the range of estimates. A site can move into its caller when V8 inlines it. Check the total and
 the related functions together. Use `pnpm ref:diff <fixture.tscn> --views` to check Godot parity.
 
+## Compare several builds
+
+Run the recorder on both checkouts. Alternate the order you run the builds. Supply each pair
+to `perf:compare` with the original first and the change second.
+
+```sh
+pnpm perf:compare before1.json after1.json before2.json after2.json before3.json after3.json --out compared.json
+```
+
+The command checks the scene name, opening PNG hash, browser, device, viewport and canvas.
+Use the same warmup, requested frame count and sampling interval on both sides. The number
+of frames inside the profiler calls can vary. Each run uses its own measured count. The
+`coverage` array keeps the frame, boundary and sample counts in input order.
+
+The first row gives the median bytes per frame across runs on each side. The remaining rows
+group samples by source file, ignoring line and column numbers that move with edits. Zero
+means the profiler sampled no allocations there. A renamed file can appear under two names.
+Check the original `sites` arrays for individual functions and compare the image to Godot
+separately.
+
 ## Check the graphics device separately
 
 For a GPU timing, run the preview first. Give Godot the **canvas** dimensions in that timing

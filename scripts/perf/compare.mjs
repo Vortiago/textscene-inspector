@@ -83,10 +83,82 @@ function run(report) {
   return { setup, rows };
 }
 
+function isCount(n) {
+  return Number.isSafeInteger(n) && n >= 0;
+}
+
+function hasViewSize(size) {
+  return isCount(size?.width) && isCount(size.height) && size.width > 0 && size.height > 0;
+}
+
+function frameAllocationRun(report, index) {
+  const { frames, boundaryFrames, samples, bytes, bytesPerFrame, sites, sha256, ...setup } = report ?? {};
+  const { fixture, browser, device, requestedFrames, warmup, samplingIntervalBytes, viewport, canvas } =
+    setup;
+  const problem = (reason) => new Error(`Invalid frame allocation report ${index + 1}: ${reason}`);
+  if (
+    typeof fixture !== 'string' ||
+    !fixture ||
+    typeof browser !== 'string' ||
+    !browser ||
+    typeof device?.renderer !== 'string' ||
+    !device.renderer ||
+    !hasViewSize(viewport) ||
+    !hasViewSize(canvas) ||
+    typeof sha256 !== 'string' ||
+    !/^[\da-f]{64}$/.test(sha256)
+  )
+    throw problem('expected a fixture, browser, device, viewport, canvas and opening PNG hash');
+  if (
+    !isCount(warmup) ||
+    !isCount(requestedFrames) ||
+    !requestedFrames ||
+    !isCount(samplingIntervalBytes) ||
+    !samplingIntervalBytes
+  )
+    throw problem('expected warmup, requested frames and sampling interval');
+  if (!isCount(frames) || frames < requestedFrames || !isCount(boundaryFrames) || !isCount(samples))
+    throw problem('expected all requested frames, a boundary count and a sample count');
+  if (!isCount(bytes) || bytesPerFrame !== bytes / frames || !Array.isArray(sites))
+    throw problem('expected total bytes, bytes per recorded frame and allocation sites');
+
+  // A small source change can move every line below it. Report both builds at file granularity.
+  const byFile = new Map();
+  let total = 0;
+  for (const site of sites) {
+    if (
+      typeof site?.source !== 'string' ||
+      !site.source ||
+      !isCount(site.bytes) ||
+      site.bytesPerFrame !== site.bytes / frames
+    )
+      throw problem('expected a source and matching byte counts for each allocation site');
+    const file = site.source.replace(/:\d+(?::\d+)?$/, '');
+    byFile.set(file, (byFile.get(file) ?? 0) + site.bytes);
+    total += site.bytes;
+  }
+  if (total !== bytes) throw problem(`expected ${bytes} bytes across sites, got ${total}`);
+  return { setup, sha256, byFile, bytesPerFrame, coverage: { frames, boundaryFrames, samples } };
+}
+
+function allocationRuns(reports) {
+  const runs = reports.map(frameAllocationRun);
+  const files = new Set(runs.flatMap(({ byFile }) => [...byFile.keys()]));
+  return runs.map(({ setup, sha256, bytesPerFrame, byFile, coverage }) => {
+    const rows = new Map([[setup.fixture, { output: sha256, metrics: { bytesPerFrame } }]]);
+    for (const file of files) {
+      const sampled = byFile.get(file) ?? 0;
+      rows.set(`Source ${file}`, { output: sha256, metrics: { bytesPerFrame: sampled / coverage.frames } });
+    }
+    return { setup, rows, coverage, sha256 };
+  });
+}
+
 /** Each pair has a control first. Summarise runs independently to keep one slow process visible. */
 export function compareReports(reports) {
   if (!reports.length || reports.length % 2) throw new Error('Expected one or more before/after pairs');
-  const runs = reports.map(run);
+  const allocations = reports.some((report) => report?.samplingIntervalBytes !== undefined);
+  const runs = allocations ? allocationRuns(reports) : reports.map(run);
   const { setup, rows } = runs[0];
   const results = [];
   for (const [index, other] of runs.entries()) {
@@ -115,7 +187,12 @@ export function compareReports(reports) {
       results.push({ label, metric: key, before, after, percent, series });
     }
   }
-  return { setup, pairs: runs.length / 2, results };
+  const result = { setup, pairs: runs.length / 2, results };
+  if (allocations) {
+    result.sha256 = runs[0].sha256;
+    result.coverage = runs.map(({ coverage }) => coverage);
+  }
+  return result;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
