@@ -1,7 +1,7 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { renderReference } from '../godot-ref/run.mjs';
+import { renderReference, runGodot } from '../godot-ref/run.mjs';
 
 function transform(object) {
   const e = object.matrixWorld.elements;
@@ -43,7 +43,50 @@ mesh = SubResource("Box")
   .join('\n')}`;
 }
 
-export async function checkShadowCounts(workload, results, width, height) {
+// Read one object at a time on the host driver. The full-scene reference above uses the pinned driver.
+function eachShadowCaster(directory, masks, splits, viewport) {
+  const run = runGodot(
+    [
+      '--path',
+      directory,
+      '--rendering-method',
+      'forward_plus',
+      '--disable-vsync',
+      '--script',
+      'res://shadowSelection.gd',
+    ],
+    { display: true, onHostGpu: true }
+  );
+  const marker = 'shadow-casters ';
+  const line = run.stdout.split('\n').find((s) => s.startsWith(marker));
+  if (run.status !== 0 || !line) {
+    throw new Error(
+      'Godot caster selection failed: ' + (run.error?.message ?? (run.stderr || run.stdout).slice(-2048))
+    );
+  }
+  const { counts, objects, method, adapter, version, size } = JSON.parse(line.slice(marker.length));
+  if (method !== 'forward_plus' || size[0] !== viewport.size[0] || size[1] !== viewport.size[1]) {
+    throw new Error('Caster selection needs the same Forward+ viewport as the reference');
+  }
+  if (
+    !Array.isArray(counts) ||
+    counts.length !== masks.length ||
+    counts.some((n) => !Number.isInteger(n) || n < 0 || n > splits) ||
+    objects !== viewport.shadow.objects ||
+    counts.reduce((total, n) => total + n, 0) !== objects
+  ) {
+    throw new Error('Isolated caster counts must reproduce the full Godot shadow draw');
+  }
+  const differences = [];
+  for (const [index, expected] of counts.entries()) {
+    let actual = 0;
+    for (let slots = masks[index]; slots; slots &= slots - 1) actual++;
+    if (actual !== expected) differences.push({ index, expected, actual });
+  }
+  return { version, method, adapter, counts: counts.join(''), differences };
+}
+
+export async function checkShadowCounts(workload, results, width, height, eachCaster = false) {
   const directory = await mkdtemp(join(tmpdir(), 'shadow-counts-'));
   try {
     await writeFile(
@@ -57,6 +100,8 @@ renderer/rendering_method="forward_plus"
 `
     );
     const scene = join(directory, 'casters.tscn');
+    if (eachCaster)
+      await copyFile(new URL('./shadowSelection.gd', import.meta.url), join(directory, 'shadowSelection.gd'));
     for (const [mode, result] of results.entries()) {
       result.reference = [];
       for (const [index, count] of result.shadowObjects.entries()) {
@@ -67,7 +112,10 @@ renderer/rendering_method="forward_plus"
         if (renderer?.method !== 'forward_plus' || !renderer.viewport?.visible.objects)
           throw new Error('Expected a visible scene with Forward+ shadow counters');
         const { objects } = renderer.viewport.shadow;
-        result.reference.push({ view: pose.view.name, renderer, warnings, gap: count - objects });
+        const casters = eachCaster
+          ? eachShadowCaster(directory, pose.masks, 1 << mode, renderer.viewport)
+          : undefined;
+        result.reference.push({ view: pose.view.name, renderer, warnings, gap: count - objects, casters });
       }
     }
   } finally {

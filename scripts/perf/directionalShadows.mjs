@@ -88,6 +88,7 @@ async function workload(server, THREE) {
   });
 
   const masks = new Uint8Array(surfaceCount);
+  const selections = splitCounts.map(() => []);
   let draws = 0;
 
   // The real shadow map walks four slots, even when some are empty (WebGLShadowMap.js:289-360).
@@ -133,9 +134,13 @@ async function workload(server, THREE) {
         sample() {
           hash.update(masks);
           const pose = frame++ % poses.length;
-          if (shadowObjects[pose] === undefined) shadowObjects[pose] = draws;
-          if (shadowObjects[pose] !== draws)
-            throw new Error('Different caster counts on returning to a view');
+          const previous = selections[mode][pose];
+          if (!previous) {
+            shadowObjects[pose] = draws;
+            selections[mode][pose] = masks.slice();
+          } else if (!previous.every((value, i) => masks[i] === value)) {
+            throw new Error('Different caster selection on returning to a view');
+          }
         },
         summary: () => ({ casterSha256: hash.digest('hex'), shadowObjects }),
       };
@@ -144,7 +149,7 @@ async function workload(server, THREE) {
   }
   return {
     record,
-    pose: (mode, index) => ({ ...place(mode, index), light, objects }),
+    pose: (mode, index) => ({ ...place(mode, index), light, objects, masks: selections[mode][index] }),
     dispose() {
       releaseSceneLights(scene);
       geometry.dispose();

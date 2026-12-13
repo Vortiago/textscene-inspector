@@ -56,6 +56,7 @@ source of allocation. The times cover the individual CPU operations and cannot p
 pnpm perf:lights --shadows --source ../original --out /tmp/shadows-before.json
 pnpm perf:lights --shadows --out /tmp/shadows-after.json
 pnpm perf:lights --shadows --godot --out /tmp/shadows-engine.json
+pnpm perf:lights --shadows --godot --each-caster --out /tmp/shadows-individual.json
 ```
 
 One sun lights 1,024 boxes. Each sample changes the view, light direction and one box.
@@ -74,6 +75,15 @@ The report retains Godot's counters per view and the difference in shadow object
 (preview minus engine). Godot can batch many objects into one draw. The command fails
 on different counts after writing the report. Use `ref:diff --views` separately for
 the image and the live camera checks.
+
+Add `--each-caster` to catch two meshes trading places with the same total. For each
+view the engine first draws the whole scene, then enables one caster at a time. This
+extra pass uses the host Vulkan driver and draws over 24,000 frames. The report records
+the adapter, the engine count for each box as a digit in `casters.counts`, and every
+mismatch by zero-based box index in `casters.differences`. Each digit counts how many
+splits drew that box. Godot's viewport counter does not identify which splits they were.
+The individual sum must match the full scene on the reference driver. The command fails
+if any box differs, even if totals agree.
 
 ## Compare CPU reports
 

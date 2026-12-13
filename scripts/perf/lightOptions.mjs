@@ -27,11 +27,13 @@ export function parseLightOptions(argv) {
   if (shadows) args.shift();
   const godot = shadows && args[0] === '--godot';
   if (godot) args.shift();
+  const eachCaster = godot && args[0] === '--each-caster';
+  if (eachCaster) args.shift();
   if (args.length)
     throw new Error(
-      'Usage: pnpm perf:lights [--out <report.json>] [[--source <checkout>] [--shadows [--godot]] | --webgl [--frames <n>] [<scene> --set <path>:<property>=<value> ...]]'
+      'Usage: pnpm perf:lights [--out <report.json>] [[--source <checkout>] [--shadows [--godot [--each-caster]]] | --webgl [--frames <n>] [<scene> --set <path>:<property>=<value> ...]]'
     );
   const root = source ? resolve(source) : REPO_ROOT;
   if (findRepoRoot(root) !== root) throw new Error(`Expected a checkout root at ${root}`);
-  return shadows ? { output, root, shadows, godot } : { output, root };
+  return shadows ? { output, root, shadows, godot, eachCaster } : { output, root };
 }

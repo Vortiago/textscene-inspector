@@ -56,4 +56,39 @@ describe('the shadow reference', () => {
     vi.spyOn(godot, 'renderReference').mockResolvedValue({ renderer: { method: 'gl_compatibility' } });
     await expect(checkShadowCounts({ pose }, [{ shadowObjects: [0] }], 320, 180)).rejects.toThrow('Forward+');
   });
+
+  function individualRun(counts, objects = 1) {
+    const viewport = { visible: { objects: 2 }, size: [320, 180], shadow: { objects } };
+    const renderer = { method: 'forward_plus', viewport };
+    vi.spyOn(godot, 'renderReference').mockResolvedValue({ renderer });
+    vi.spyOn(godot, 'runGodot').mockReturnValue({
+      status: 0,
+      stdout:
+        'shadow-casters ' + JSON.stringify({ counts, objects, method: renderer.method, size: viewport.size }),
+    });
+    const workload = { pose: () => ({ ...pose(), masks: new Uint8Array([1, 0]) }) };
+    const results = [{ shadowObjects: [1] }];
+    return checkShadowCounts(workload, results, 320, 180, true).then(() => results[0].reference[0]);
+  }
+
+  it('detects two swapped selections even when the shadow totals match', async () => {
+    const row = await individualRun([0, 1]);
+    expect(row.gap).toBe(0);
+    expect(row.casters.differences).toEqual([
+      { index: 0, expected: 0, actual: 1 },
+      { index: 1, expected: 1, actual: 0 },
+    ]);
+  });
+
+  it('records the count of every caster including those outside all splits', async () => {
+    expect((await individualRun([1, 0])).casters).toMatchObject({ counts: '10', differences: [] });
+  });
+
+  it.each([
+    { counts: [1], objects: 1 },
+    { counts: [1, 1], objects: 1 },
+    { counts: [0, 2], objects: 2 },
+  ])('refuses incomplete or inconsistent selections $counts', async ({ counts, objects }) => {
+    await expect(individualRun(counts, objects)).rejects.toThrow('Isolated caster counts');
+  });
 });

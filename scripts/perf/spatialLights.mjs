@@ -349,7 +349,7 @@ function retainShadows(THREE, ViewportShadowAtlas) {
   }
 }
 
-async function runCpu(root, shadows, godot) {
+async function runCpu(root, { shadows, godot, eachCaster }) {
   const server = await sourceServer(root);
   try {
     // The source loader and Node can hold different three.js constructors even at the same revision.
@@ -364,7 +364,12 @@ async function runCpu(root, shadows, godot) {
     };
     if (shadows) {
       const { measureShadows } = await import('./directionalShadows.mjs');
-      const check = godot ? (await import('./shadowReference.mjs')).checkShadowCounts : null;
+      let check;
+      if (godot) {
+        const { checkShadowCounts } = await import('./shadowReference.mjs');
+        check = (scene, results, width, height) =>
+          checkShadowCounts(scene, results, width, height, eachCaster);
+      }
       return { ...setup, ...(await measureShadows(server, THREE, measure, check)) };
     }
     const pairing = await server.ssrLoadModule(spatial + 'positionalLights.ts');
@@ -403,17 +408,21 @@ async function runCpu(root, shadows, godot) {
   }
 }
 
-const { output, root, webgl, frames, shadows, godot } = parseLightOptions(process.argv.slice(2));
+const options = parseLightOptions(process.argv.slice(2));
+const { output, root, webgl, frames, godot } = options;
 let report;
 if (webgl) {
   const { recordLightEdits } = await import('./lightEdits.mjs');
   report = await recordLightEdits(webgl, frames);
-} else report = await runCpu(root, shadows, godot);
+} else report = await runCpu(root, options);
 
 const json = JSON.stringify(report, null, 2);
 if (output) await writeFile(output, `${json}\n`);
 else console.log(json);
-if (godot && report.results.some((row) => row.reference.some((r) => r.gap !== 0))) {
+if (
+  godot &&
+  report.results.some((row) => row.reference.some((r) => r.gap !== 0 || r.casters?.differences.length))
+) {
   console.error('Directional caster counts differ from Godot. Inspect the reference rows in the report.');
   process.exitCode = 1;
 }

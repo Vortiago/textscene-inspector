@@ -26,12 +26,19 @@ describe('parseLightOptions', () => {
       root: REPO_ROOT,
       shadows: true,
       godot: false,
+      eachCaster: false,
     });
     expect(parseLightOptions([...branch, '--shadows', '--godot', '--out', 'counts.json'])).toEqual({
       output: 'counts.json',
       root: REPO_ROOT,
       shadows: true,
       godot: true,
+      eachCaster: false,
+    });
+    expect(parseLightOptions(['--shadows', '--godot', '--each-caster'])).toMatchObject({
+      shadows: true,
+      godot: true,
+      eachCaster: true,
     });
   });
 
@@ -55,6 +62,8 @@ describe('parseLightOptions', () => {
     ['--godot'],
     ['--shadows', '--shadows'],
     ['--shadows', '--godot', '--godot'],
+    ['--shadows', '--each-caster'],
+    ['--shadows', '--godot', '--each-caster', '--each-caster'],
     ['--shadows', '--webgl'],
     ['--webgl', '--frames', '1'],
     ['--webgl', '--frames', '2.5'],

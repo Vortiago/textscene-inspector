@@ -1817,7 +1817,8 @@ function stallReason(result) {
     : `failed: ${result.error.message}`;
 }
 
-function runGodot(args, { display, screen = null, onHostGpu = false }) {
+/** Run one engine pass with the reference harness's display, driver and timeout handling. */
+export function runGodot(args, { display, screen = null, onHostGpu = false }) {
   const plan = godotSpawnPlan(args, {
     display,
     screen,
