@@ -8,6 +8,28 @@ import { textureView, viewToRelease } from '../textureView';
 import { frame, renderer, setup } from './animatedTexture.testkit';
 
 describe('AnimatedTexture draw', () => {
+  it('keeps a size snapshot stable while a light reuses its own size across frame changes', () => {
+    const { players, player, gl, green } = setup();
+    const release = players.retain(player, { drawBase: false });
+    try {
+      const size = { width: 0, height: 0 };
+      players.draw(gl, 1, true);
+      const first = player.ridSize;
+      expect(player.ridSizeInto(size)).toBe(size);
+      expect(size).toEqual({ width: 1, height: 1 });
+      players.draw(gl, 0.3, true);
+      expect(player.ridSizeInto(size)).toEqual({ width: 2, height: 1 });
+      expect(first).toEqual({ width: 1, height: 1 });
+      green.rid.image.width = 0;
+      expect(player.ridSizeInto(size)).toEqual({ width: 2, height: 1 });
+      green.rid.needsUpdate = true;
+      players.draw(gl, 0, true);
+      expect(player.ridSizeInto(size)).toEqual({ width: 1, height: 1 });
+    } finally {
+      release();
+    }
+  });
+
   it('keeps sampler and handle identities through a cycle, uploading each frame once per sampler', () => {
     const { players, player, gl, red, green } = setup();
     const release = players.retain(player, { drawBase: false });

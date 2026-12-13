@@ -1,4 +1,5 @@
 import { renderHook } from '@testing-library/react';
+import { setup as animatedPair } from '../../resources/textures/animatedtexture/animatedTexture.testkit';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { decalAtlasRect, updateDecalAtlas } from '../../nodes/3d/decal/decalAtlas';
@@ -100,15 +101,77 @@ describe('the row of a light term', () => {
     expect(mountedRow(pointTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).toBeNull();
   });
 
-  it('builds the row again once an AnimatedTexture shows a frame of another size', () => {
-    const animated = { ridSize: { width: 8, height: 4 } };
-    const source = mountedRow({
-      ...pointTerm(),
-      animated: animated as unknown as PointLightTerm['animated'],
+  it('reads one live texture size for clipping, the row key and the shader transform', () => {
+    const texture = cookie();
+    const image = texture.image;
+    const source = mountedRow(pointTerm(texture));
+    let reads = 0;
+    Object.defineProperty(texture, 'image', {
+      get() {
+        reads++;
+        return image;
+      },
     });
     const first = source.listedRow(VIEW, null);
-    animated.ridSize = { width: 8, height: 12 };
-    expect(source.listedRow(VIEW, null)).not.toBe(first);
+    expect(reads).toBe(1);
+    expect(first?.textureMatrix.a).toBe(1 / 8);
+    expect(source.listedRow(VIEW, null)).toBe(first);
+    expect(reads).toBe(2);
+
+    image.width = 16;
+    const next = source.listedRow(VIEW, null);
+    expect(reads).toBe(3);
+    expect(next?.textureMatrix.a).toBe(1 / 16);
+    expect(first?.textureMatrix.a).toBe(1 / 8);
+  });
+
+  it('culls the row and shadow again when the same texture changes its width', () => {
+    const texture = cookie();
+    const term = { ...pointTerm(texture), shadow: { ...SHADOW, enabled: true } };
+    const source = mountedRow(term, new THREE.Vector3(40, 0, 0));
+    expect(source.listedRow(VIEW, null)).toBeNull();
+    texture.image.width = 32;
+    expect(source.shadowedLight(VIEW)).toMatchObject({ kind: 'point', radius: Math.fround(Math.sqrt(1040)) });
+    expect(source.listedRow(VIEW, null)?.textureMatrix.a).toBe(1 / 32);
+    texture.image.width = 8;
+    expect(source.shadowedLight(VIEW)).toBeNull();
+    expect(source.listedRow(VIEW, null)).toBeNull();
+  });
+
+  it('builds the row again once an AnimatedTexture shows a frame of another size', () => {
+    const { players, player, gl, green } = animatedPair();
+    const release = players.retain(player, { drawBase: false });
+    try {
+      const source = mountedRow({ ...pointTerm(), animated: player });
+      players.draw(gl, 1, true);
+      const first = source.listedRow(VIEW, null);
+      expect(first?.textureMatrix.a).toBe(1);
+      players.draw(gl, 0.3, true);
+      expect(source.listedRow(VIEW, null)?.textureMatrix.a).toBe(0.5);
+      green.rid.image = { width: 2, height: 4, data: new Uint8Array(32) };
+      expect(source.listedRow(VIEW, null)?.textureMatrix.d).toBe(-1);
+      green.rid.needsUpdate = true;
+      players.draw(gl, 0, true);
+      expect(source.listedRow(VIEW, null)?.textureMatrix.d).toBe(-0.25);
+      expect(first?.textureMatrix.a).toBe(1);
+      expect(first?.textureMatrix.d).toBe(-1);
+    } finally {
+      release();
+    }
+  });
+
+  it('uses the clipped transform for in-place scale and offset edits', () => {
+    const term = pointTerm();
+    const source = mountedRow(term);
+    const first = source.listedRow(VIEW, null);
+    term.textureScale = 2;
+    const doubled = source.listedRow(VIEW, null);
+    expect(doubled?.textureMatrix.a).toBe(1 / 16);
+    term.offset = { x: 4, y: 0 };
+    const moved = source.listedRow(VIEW, null);
+    expect(moved?.textureMatrix.tx).toBe(doubled!.textureMatrix.tx - 0.25);
+    expect(first?.textureMatrix.a).toBe(1 / 8);
+    expect(source.listedRow(VIEW, null)).toBe(moved);
   });
 
   it('lists no row for a point light whose texture lies wholly past the target', () => {

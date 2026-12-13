@@ -4,14 +4,14 @@ import {
   copyTransform2DInto,
   multiplyTransform2DInto,
   mutableTransform2D,
-  type MutableTransform2D,
   type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
 import { rect2Intersects, ZERO_RECT, type Rect2 } from '../../godot/math/rect2.js';
 import { storedReal as f } from '../../godot/math/real.js';
 import {
   directionalLightRow,
-  pointLightRow,
+  lightTextureRectInto,
+  placedPointLightRow,
   type CanvasLightRow,
   type Light2DValues,
   type LightShadowRow,
@@ -39,8 +39,8 @@ export interface CanvasLightRows {
   readonly shadows: TemplateShadows;
 }
 
-/** The values a row is built from, so an equal set reuses the row: 6 + 6 + 6 + 4 + 2 words. */
-const KEY_WORDS = 24;
+/** Three transforms and the atlas rectangle. The point light's shape includes its current texture size. */
+const KEY_WORDS = 22;
 
 /** Written and read only inside `meetsClip`. */
 const clipScratch: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
@@ -98,6 +98,7 @@ class LightTermRow implements OwnedLightRow {
   private readonly global = mutableTransform2D();
   private readonly lightShape = mutableTransform2D();
   private readonly textureRect = mutableTransform2D();
+  private readonly cookieSize: ImageSize = { width: 1, height: 1 };
   /** Written by `meetsClip`: `shadowedLight` reads the bounds it just met the clip with. */
   private readonly shapeBounds: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
   /** Rewritten by each `shadowedLight`: the shadow pass reads them within the frame. */
@@ -173,7 +174,9 @@ class LightTermRow implements OwnedLightRow {
 
   /** `rect_cache`, the light's texture rect on screen, meets `clip_rect` (`renderer_viewport.cpp:470`). */
   private meetsClip(term: PointLightTerm, view: TargetView): boolean {
-    multiplyTransform2DInto(this.lightShape, this.onScreen, textureRectInto(this.textureRect, term));
+    cookieSizeInto(this.cookieSize, term);
+    lightTextureRectInto(this.textureRect, this.cookieSize, term.textureScale, term.offset);
+    multiplyTransform2DInto(this.lightShape, this.onScreen, this.textureRect);
     const bounds = parallelogramBoundsInto(this.shapeBounds, this.lightShape);
     return rect2Intersects(bounds, clipRectInto(clipScratch, view));
   }
@@ -181,34 +184,30 @@ class LightTermRow implements OwnedLightRow {
   private writeKey(origin: THREE.Object3D, term: LightTerm, view: CanvasLightView): void {
     const global = term.kind === 'point' ? canvasTransformInto(this.global, origin) : this.global;
     const atlas = term.kind === 'point' ? (decalAtlasRect(term.cookie) ?? null) : null;
-    writeTransform(this.key, 0, this.onScreen);
+    writeTransform(this.key, 0, term.kind === 'point' ? this.lightShape : this.onScreen);
     writeTransform(this.key, 6, global);
     writeTransform(this.key, 12, view.canvasTransform);
     this.key[18] = atlas?.x ?? 0;
     this.key[19] = atlas?.y ?? 0;
     this.key[20] = atlas?.width ?? 0;
     this.key[21] = atlas?.height ?? 0;
-    const size = term.kind === 'point' ? cookieSizeOf(term) : null;
-    this.key[22] = size?.width ?? 0;
-    this.key[23] = size?.height ?? 0;
   }
 
   private pointRow(term: PointLightTerm, values: Light2DValues, view: CanvasLightView): CanvasLightRow {
     const rect = decalAtlasRect(term.cookie);
-    return pointLightRow({
-      ...values,
-      global: { ...this.global },
-      onScreen: { ...this.onScreen },
-      canvasTransform: view.canvasTransform,
-      textureSize: cookieSizeOf(term),
-      textureScale: term.textureScale,
-      textureOffset: term.offset,
-      atlasRect: rect ? { x: rect.x, y: rect.y, w: rect.width, h: rect.height } : ZERO_RECT,
-    });
+    return placedPointLightRow(
+      {
+        ...values,
+        global: this.global,
+        canvasTransform: view.canvasTransform,
+        atlasRect: rect ? { x: rect.x, y: rect.y, w: rect.width, h: rect.height } : ZERO_RECT,
+      },
+      this.lightShape
+    );
   }
 
   private directionalRow(values: Light2DValues): CanvasLightRow {
-    return directionalLightRow({ ...values, onScreen: { ...this.onScreen } });
+    return directionalLightRow({ ...values, onScreen: this.onScreen });
   }
 }
 
@@ -230,29 +229,16 @@ function parallelogramBoundsInto(out: Rect2, { a, b, c, d, tx, ty }: Transform2D
   return out;
 }
 
-/** `Rect2(-tsize / 2 + texture_offset, tsize)` as the transform of the unit square onto it (`:452-476`). */
-function textureRectInto(out: MutableTransform2D, term: PointLightTerm): MutableTransform2D {
-  const { textureScale, offset } = term;
-  const size = cookieSizeOf(term);
-  const width = size.width * textureScale;
-  const height = size.height * textureScale;
-  out.a = width;
-  out.b = 0;
-  out.c = 0;
-  out.d = height;
-  out.tx = -width / 2 + offset.x;
-  out.ty = -height / 2 + offset.y;
-  return out;
-}
-
 /**
  * An AnimatedTexture's shown frame, while the atlas keeps the pixels it copied (`renderer_viewport.cpp:454`).
  * @perFrame
  */
-function cookieSizeOf({ cookie, animated }: PointLightTerm): ImageSize {
-  if (animated) return animated.ridSize;
+function cookieSizeInto(out: ImageSize, { cookie, animated }: PointLightTerm): ImageSize {
+  if (animated) return animated.ridSizeInto(out);
   const image = cookie.image as Partial<ImageSize> | null | undefined;
-  return { width: image?.width ?? 1, height: image?.height ?? 1 };
+  out.width = image?.width ?? 1;
+  out.height = image?.height ?? 1;
+  return out;
 }
 
 function writeTransform(key: Float64Array, at: number, { a, b, c, d, tx, ty }: Transform2DColumns): void {
