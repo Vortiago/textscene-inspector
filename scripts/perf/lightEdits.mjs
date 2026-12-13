@@ -48,7 +48,7 @@ async function editAndRecord({ frames, prepared, restore }) {
   return records;
 }
 
-/** Read the settled node outside the recording. Keep the original value even when the shader had a default. */
+/** Read the settled node outside the recording, keeping the original value for comparison. */
 async function readBack({ node, property, original }) {
   return { original, value: await node.get(property) };
 }
