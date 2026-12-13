@@ -131,6 +131,57 @@ describe('TemplateBlock', () => {
     expect(words()).toEqual([0, 0, 0, 0]);
   });
 
+  it('clears unwritten components when the same converter writes a shorter result on a later draw', () => {
+    const { set, words, version } = blockOf([{ name: 'v', type: 'vec4' }]);
+    const value = {
+      count: 4,
+      toArray(target: Float64Array, offset: number) {
+        for (let i = 0; i < this.count; i++) target[offset + i] = i + 1;
+      },
+    };
+    set('b.v', value);
+    expect(words()).toEqual([1, 2, 3, 4].map(bitsOf));
+    const initial = version();
+    value.count = 1;
+    expect(words()).toEqual([1, 0, 0, 0].map(bitsOf));
+    expect(version()).toBe(initial + 1);
+    value.count = 0;
+    expect(words()).toEqual([0, 0, 0, 0]);
+  });
+
+  it('zeros all remaining matrix lanes after scalar, vector and missing replacements', () => {
+    const { set, words } = blockOf([{ name: 'm', type: 'mat4' }]);
+    const full = Array.from({ length: 16 }, (_, index) => index + 1);
+    for (const [input, first] of [
+      [-0, [-0]],
+      [{ y: -2, w: 3 }, [0, -2, 0, 3]],
+      [undefined, []],
+    ] as const) {
+      set('b.m', full);
+      expect(words()).toEqual(full.map(bitsOf));
+      set('b.m', input);
+      const expected = new Array<number>(16).fill(0);
+      expected.splice(0, first.length, ...first);
+      expect(words()).toEqual(expected.map(bitsOf));
+    }
+  });
+
+  it('clears partial data from a failed converter before retrying', () => {
+    const { set, words, version } = blockOf([{ name: 'v', type: 'vec3' }]);
+    set('b.v', [3, 4, 5]);
+    const initial = version();
+    set('b.v', {
+      toArray(target: Float64Array) {
+        target[2] = 9;
+        throw new Error('could not read vector');
+      },
+    });
+    expect(words).toThrow('could not read vector');
+    set('b.v', new THREE.Vector2(3, 4));
+    expect(words()).toEqual([3, 4, 0, 0].map(bitsOf));
+    expect(version()).toBe(initial + 1);
+  });
+
   it('converts each boolean independently of the previous array element', () => {
     const { array, words } = blockOf([{ name: 'flags', type: 'bvec4', arraySize: 2 }]);
     const values = array('b.flags');

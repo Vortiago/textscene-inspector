@@ -153,16 +153,24 @@ function valueWriter(type: string): (words: BlockWords, word: number, value: unk
 // readLanes overwrites the active lanes. A single typed source keeps V8 from boxing each component.
 const LANES = new Float64Array(16);
 
+/**
+ * A lane range has at most sixteen numbers. A small loop avoids the typed array fill call on each field.
+ * @perFrame
+ */
+function clearLanes(first: number, end: number): void {
+  for (let index = first; index < end; index++) LANES[index] = 0;
+}
+
 /** @perFrame */
 function readLanes(value: unknown, columns: number, rows: number, isBoolean: boolean): void {
   const count = columns * rows;
   if (typeof value === 'number' || typeof value === 'boolean') {
     LANES[0] = Number(value);
-    if (count > 1) LANES.fill(0, 1, count);
+    clearLanes(1, count);
     return;
   }
   if (value === undefined || value === null) {
-    LANES.fill(0, 0, count);
+    clearLanes(0, count);
     return;
   }
   if (Array.isArray(value) || ArrayBuffer.isView(value))
@@ -170,15 +178,16 @@ function readLanes(value: unknown, columns: number, rows: number, isBoolean: boo
   const { elements } = value as { elements?: ArrayLike<number> };
   if (elements)
     return columns === 1 ? readFlat(elements, count, isBoolean) : readMatrix(elements, columns, rows);
-  LANES.fill(0, 0, count);
-  if (typeof (value as { toArray?: unknown }).toArray === 'function')
+  if (typeof (value as { toArray?: unknown }).toArray === 'function') {
+    clearLanes(0, count);
     (value as { toArray(array: Float64Array, offset: number): unknown }).toArray(LANES, 0);
-  else {
+  } else {
     const { x, y, z, w } = value as Partial<Record<'x' | 'y' | 'z' | 'w', number>>;
     LANES[0] = x ?? 0;
     LANES[1] = y ?? 0;
     LANES[2] = z ?? 0;
     LANES[3] = w ?? 0;
+    clearLanes(4, count);
   }
 }
 
@@ -205,7 +214,7 @@ function readMatrix(elements: ArrayLike<number>, columns: number, rows: number):
   }
   const side = Math.sqrt(elements.length);
   if (!Number.isInteger(side)) return readFlat(elements, count, false);
-  LANES.fill(0, 0, count);
+  clearLanes(0, count);
   for (let column = 0; column < Math.min(side, columns); column++)
     for (let row = 0; row < Math.min(side, rows); row++)
       LANES[column * rows + row] = elements[column * side + row] ?? 0;

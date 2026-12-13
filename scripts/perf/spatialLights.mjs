@@ -226,6 +226,18 @@ function bindCompatibility(
   }
 }
 
+function recordPacked(block) {
+  const digest = createHash('sha256');
+  return {
+    sample() {
+      digest.update(block.words().words);
+    },
+    summary() {
+      return { packedSha256: digest.digest('hex') };
+    },
+  };
+}
+
 function packLightRows(THREE, TemplateBlock, dense) {
   const block = new TemplateBlock(
     'lighting',
@@ -238,7 +250,6 @@ function packLightRows(THREE, TemplateBlock, dense) {
   const rows = block.writers.get('lighting.rows').array;
   const energy = block.writers.get('lighting.energy');
   for (let i = 0; i < lightCount; i++) rows[i] = new THREE.Vector4(i, 1, 2, 3);
-  const digest = createHash('sha256');
   return measure(
     dense ? 'pack every light row' : 'pack one scalar beside light rows',
     (frame) => {
@@ -253,14 +264,50 @@ function packLightRows(THREE, TemplateBlock, dense) {
       }
       return checksum;
     },
-    () => ({
-      sample() {
-        digest.update(block.words().words);
-      },
-      summary() {
-        return { packedSha256: digest.digest('hex') };
-      },
+    () => recordPacked(block)
+  );
+}
+
+function packMaterialInputs(THREE, TemplateBlock) {
+  const fields = [
+    ['world', 'mat4', () => new THREE.Matrix4()],
+    ['basis', 'mat3', () => new THREE.Matrix3()],
+    ['tint', 'vec4', () => new THREE.Color(1, 0.25, 0.5)],
+    ['scale', 'vec2', () => new THREE.Vector2(1, 1)],
+    ['offset', 'vec3', () => new Float32Array([0, 0, 1])],
+    ['enabled', 'bvec2', () => [true, false]],
+    ['layers', 'uint', () => 0xffffffff],
+    ['strength', 'float', () => 1],
+  ];
+  const count = 8; // Eight entries of each type put 64 fields in a draw.
+  const members = fields.map(([name, type]) => ({ name, type, arraySize: count }));
+  const block = new TemplateBlock('material', members, () => undefined);
+  const values = Object.fromEntries(
+    fields.map(([name, , create]) => {
+      const { array } = block.writers.get('material.' + name);
+      for (let i = 0; i < count; i++) array[i] = create();
+      return [name, array];
     })
+  );
+  return measure(
+    'pack mixed material inputs',
+    (frame) => {
+      let checksum = 0;
+      for (let draw = 0; draw < surfaceCount; draw++) {
+        const index = draw % count;
+        const value = frame + draw / surfaceCount;
+        values.world[index].elements[12] = value;
+        values.tint[index].r = 1 - draw / surfaceCount;
+        values.offset[index][1] = -value;
+        values.enabled[index][1] = draw % 3 === 0;
+        values.strength[index] = draw % 5 === 0 ? undefined : value;
+        const { words } = block.words();
+        checksum = Math.imul(checksum, 31) + words[index * 16 + 12];
+        checksum = Math.imul(checksum, 31) + words[words.length - 4];
+      }
+      return checksum;
+    },
+    () => recordPacked(block)
   );
 }
 
@@ -302,6 +349,7 @@ async function runCpu(root) {
     const compiler = await server.ssrLoadModule(spatial + 'transpileSpatial.ts');
     results.push(bindCompatibility(THREE, compiler, bindings));
     results.push(packLightRows(THREE, TemplateBlock, false), packLightRows(THREE, TemplateBlock, true));
+    results.push(packMaterialInputs(THREE, TemplateBlock));
     results.push(retainShadows(THREE, ViewportShadowAtlas));
     return {
       node: process.version,

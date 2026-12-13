@@ -24,11 +24,16 @@ surfaces at the same pose. The Forward+ row writes the scene table. The Compatib
 a lit spatial shader. Compare each row to itself across checkouts. `cameraSha256` covers the
 projection, view and both inverse matrices after every sample.
 
-The two packing rows compare one changed scalar beside 64 light rows with changing every
+The first two packing rows compare one changed scalar beside 64 light rows with changing every
 component of every row. Each sample packs 256 draws. The checksum combines the scalar and one
 component from a rotating row on each draw. `packedSha256` covers the entire block after the
 final draw of every sample. The hashes run outside the timer. These CPU timings exclude WebGL
 uploads.
+
+The mixed row packs eight values of each of eight types, including padded matrices, colours,
+vectors, flags and layer masks. Draws change a translation, tint, offset, flag and strength
+in place. Some strengths become absent. This exercises reused objects and missing values
+beside unchanged fields. Compare `packedSha256` for all three rows.
 
 A checkout that prepares light pairs once per render gets a separate row.
 That path must agree with the direct call for every surface.
