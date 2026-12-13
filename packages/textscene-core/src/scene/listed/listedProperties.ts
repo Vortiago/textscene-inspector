@@ -1,9 +1,6 @@
 import { descendsFromClass } from '../../godot/classdb/classBaseTypes.js';
-import {
-  geometryInstanceProperty,
-  INSTANCE_SHADER_PREFIX,
-  LEGACY_3D_PREFIX,
-} from '../../godot/scene/instanceShaderParameters.js';
+import { INSTANCE_SHADER_PREFIX } from '../../godot/scene/instanceShaderParameters.js';
+import { geometryInstanceProperty, LEGACY_3D_PREFIX } from '../../godot/scene/geometryInstanceProperty.js';
 import type { ResourceReference, VariantValue } from '../../godot/variant/variantValue.js';
 import { VARIANT_TYPE as T } from '../../godot/variant/variantType.js';
 import type { StoredValue } from '../derived/derivedProperty.js';

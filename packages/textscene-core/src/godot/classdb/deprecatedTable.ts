@@ -6,7 +6,7 @@
  */
 
 import { literalText } from '../string/string.js';
-import { geometryInstanceProperty } from '../scene/instanceShaderParameters.js';
+import { geometryInstanceProperty } from '../scene/geometryInstanceProperty.js';
 import { TSCN_FLOAT_RE } from '../variant/number.js';
 import { findInClassChain } from './classBaseTypes.js';
 import { indexedKeyRegex } from './indexedKey.js';

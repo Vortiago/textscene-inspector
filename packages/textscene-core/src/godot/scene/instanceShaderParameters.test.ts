@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { instanceShaderParameters, LEGACY_3D_PREFIX, NO_INSTANCE_VALUES } from './instanceShaderParameters';
+import { instanceShaderParameters, NO_INSTANCE_VALUES } from './instanceShaderParameters';
+import { geometryInstanceProperty } from './geometryInstanceProperty';
 
 describe('instanceShaderParameters', () => {
   it('reads each value by its uniform name', () => {
@@ -12,7 +13,7 @@ describe('instanceShaderParameters', () => {
   });
 
   it('reads the legacy spelling a GeometryInstance3D also reads', () => {
-    expect(instanceShaderParameters({ 'shader_uniforms/speed': '4.0' }, LEGACY_3D_PREFIX)).toEqual({
+    expect(instanceShaderParameters({ 'shader_uniforms/speed': '4.0' }, geometryInstanceProperty)).toEqual({
       speed: '4.0',
     });
   });
@@ -25,7 +26,7 @@ describe('instanceShaderParameters', () => {
     const properties: Record<string, string> = { visible: 'true' };
     expect(instanceShaderParameters(properties)).toBe(NO_INSTANCE_VALUES);
     properties.visible = 'false';
-    expect(instanceShaderParameters(properties, LEGACY_3D_PREFIX)).toBe(NO_INSTANCE_VALUES);
+    expect(instanceShaderParameters(properties, geometryInstanceProperty)).toBe(NO_INSTANCE_VALUES);
     properties['instance_shader_parameters/layers'] = '17';
     expect(instanceShaderParameters(properties)).toEqual({ layers: '17' });
   });
