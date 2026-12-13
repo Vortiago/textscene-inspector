@@ -7,6 +7,7 @@ import { withLoadedParamRanges } from '../nodes/shared/cpuparticles/params.js';
 import { PROPERTY_HINT } from '../godot/classdb/propertyHint.js';
 import { resourceTypeHint } from '../godot/classdb/resourceTypeHint.js';
 import { strToVar, type VariantReading } from '../godot/variant/strToVar.js';
+import { pointLightTextureScale } from '../godot/scene/light2d.js';
 import { castVariant, canConvertStrict } from '../godot/variant/variantCast.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import { NIL_VALUE, type VariantValue } from '../godot/variant/variantValue.js';
@@ -71,7 +72,7 @@ export function storedValueOf({
     if (text === undefined) return NIL_VALUE;
     const stored = findClassProperty(className, property);
     const value = strToVar(text, isWritten ? writtenReading : nodeReading);
-    return stored ? castVariant(value, valueTypeOf(stored)) : value;
+    return stored ? storedField(stored, castVariant(value, valueTypeOf(stored))) : value;
   };
   return (property) => {
     let value = values.get(property);
@@ -86,15 +87,33 @@ function isAcceptedResource(property: ClassProperty, className: string | undefin
   return resourceTypeHint(property.hintString).bases.some((base) => descendsFromClass(className, base));
 }
 
+/** A field as its setter stores it, for a file assignment or a live write. */
+function storedField(property: ClassProperty, cast: VariantValue): VariantValue {
+  if (property.name === 'texture_scale' && property.declaredBy === 'PointLight2D' && cast.type === T.FLOAT) {
+    const scale = pointLightTextureScale(cast.value);
+    if (scale !== cast.value) return { type: T.FLOAT, value: scale };
+  }
+  return cast;
+}
+
 /** `class_db.cpp:1647-1690`: the setter takes the cast value. The call is valid only for a strict cast. */
-function setStored(property: ClassProperty, value: VariantValue): SetOutcome {
+function setStored(
+  property: ClassProperty,
+  value: VariantValue,
+  derived: DerivedProperties | null,
+  reads: NodeReads
+): SetOutcome {
+  if (property.isSetterless) return { kind: 'dropped' };
   const to = valueTypeOf(property);
   const cast = castVariant(value, to);
+  const writes = derived?.set(property.name, cast, reads);
+  const isValid = canConvertStrict(value.type, to);
+  if (writes) return { kind: 'written', writes, isValid };
   const isObject = value.type === T.OBJECT;
   if (to === T.OBJECT && isObject && !isAcceptedResource(property, value.className)) {
     return { kind: 'written', writes: [[property.name, NIL_VALUE]], isValid: false };
   }
-  return { kind: 'written', writes: [[property.name, cast]], isValid: canConvertStrict(value.type, to) };
+  return { kind: 'written', writes: [[property.name, storedField(property, cast)]], isValid };
 }
 
 /** A ported family answers first: a stored setter, as a Control's anchor, can write more than itself. */
@@ -107,13 +126,7 @@ export function resolveSet(
 ): SetOutcome {
   const className = classInTree(node.type);
   const storedProperty = findClassProperty(className, property);
-  if (storedProperty) {
-    if (storedProperty.isSetterless) return { kind: 'dropped' };
-    const to = valueTypeOf(storedProperty);
-    const writes = derived?.set(property, castVariant(value, to), reads);
-    if (writes) return { kind: 'written', writes, isValid: canConvertStrict(value.type, to) };
-    return setStored(storedProperty, value);
-  }
+  if (storedProperty) return setStored(storedProperty, value, derived, reads);
   const instance = instanceShaderProperty(className, property);
   if (instance !== undefined) return { kind: 'written', writes: [[instance, value]], isValid: true };
   const derivedProperty = findDerivedProperty(className, property);

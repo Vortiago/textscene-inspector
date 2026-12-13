@@ -1,6 +1,17 @@
 /** Godot 4.6.3's Light2D facts a scene's properties carry. */
 
 import { enumNamesByValue, labelEnumNames } from '../classdb/enumNames.js';
+import { storedReal } from '../math/real.js';
+import { CMP_EPSILON_FLOAT } from '../math/realMath.js';
+
+/**
+ * light_2d.cpp:441-447 checks for zero after converting the setter argument to real_t.
+ * @canonical Apply the PointLight2D texture scale setter
+ */
+export function pointLightTextureScale(value: number): number {
+  const scale = storedReal(value);
+  return scale === 0 ? CMP_EPSILON_FLOAT : scale;
+}
 
 /** `Light2D::BlendMode` (`scene/2d/light_2d.h:46-50`). */
 export const Light2DBlendMode = {

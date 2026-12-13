@@ -63,6 +63,16 @@ describe('parsePointLight2D', () => {
     expect(p.blend_mode).toBe(1);
   });
 
+  it.each(['0', '-0.0', 'false', '1e-50'])('substitutes epsilon for a stored zero from %s', (text) => {
+    const props = parsePointLight2D(nodeHeading, { texture_scale: text });
+    expect(props.texture_scale).toBe(Math.fround(1e-5));
+  });
+
+  it('keeps a small nonzero texture scale at real_t precision', () => {
+    const props = parsePointLight2D(nodeHeading, { texture_scale: '-1e-7' });
+    expect(props.texture_scale).toBe(Math.fround(-1e-7));
+  });
+
   it('warns and falls back on invalid texture_scale', () => {
     const p = parsePointLight2D(nodeHeading, { texture_scale: 'abc' });
     expect(p.texture_scale).toBe(1.0);
