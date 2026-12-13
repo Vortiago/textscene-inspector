@@ -56,7 +56,7 @@ describe('useInstanceMaterial', () => {
   it('moves unchanged declarations between parses without rebinding the material', async () => {
     const { scene, view, source, bind, invalidate } = fixture('ColorRect');
     const params = parameters(0.375);
-    const previous = scene.parse().sceneGraph;
+    const previous = scene.parse().sceneGraph!;
     const draw = await ReactThreeTestRenderer.create(view(undefined, 'Main/Shape', params));
     expect(await scene.getNode('Shape').get(PARAMETER)).toBe(0.375);
     scene.setSource(source + '\n');

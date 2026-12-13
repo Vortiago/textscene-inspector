@@ -108,10 +108,16 @@ export class InstanceUniforms implements InstanceSlots {
 
 const isDeclared = (item: Item) => item.index >= 0;
 
+/** @canonical The Variant default of an instance uniform declaration */
+export function instanceUniformDefault(uniform: UniformNode): Variant {
+  return uniform.defaultValue
+    ? constantVariant(uniform, uniform.defaultValue)
+    : defaultValue(propertyType(uniform));
+}
+
 /** `_init_param` (`instance_uniforms.cpp:160-185`): a value set before keeps, else the default. */
 function declaredItem(uniform: UniformNode, value: Variant | undefined): Item {
-  const type = propertyType(uniform);
-  const fallback = uniform.defaultValue ? constantVariant(uniform, uniform.defaultValue) : defaultValue(type);
+  const fallback = instanceUniformDefault(uniform);
   return {
     index: uniform.instanceIndex!,
     flags: SHADER_LANGUAGE_BVEC_FLAGS[uniform.type] ?? 0,

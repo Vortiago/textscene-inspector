@@ -164,14 +164,15 @@ export async function resolveGet(
   property: string,
   derived: DerivedProperties | null,
   reads: NodeReads,
-  resource: ListedReads['resource']
+  resource: ListedReads['resource'],
+  instanceShaderDefault: SceneTreeNode['instanceShaderDefault']
 ): Promise<GetOutcome> {
   const outcome = resolveClassGet(node, property, derived, reads);
   if (outcome.kind !== 'unknown') return outcome;
   return listedGet(classInTree(node.type), property, {
     texts: node.rawProperties,
     stored: reads.stored,
-    instanceShaderDefault: node.instanceShaderDefault,
+    instanceShaderDefault,
     resource,
   });
 }
