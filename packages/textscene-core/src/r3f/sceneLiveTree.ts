@@ -172,6 +172,7 @@ interface RootScene {
   readonly graph: SceneGraph;
   readonly loader: ResourceLoader;
   readonly method: ReturnType<typeof projectRenderingMethod>;
+  readonly settings: ProjectSettings | null;
   readonly scenePath: string;
   readonly editablePaths: readonly string[];
 }
@@ -186,7 +187,7 @@ function treeNodeOf(
   const { node, groups, scope } = link.step;
   const parent = ancestors.at(-1) ?? null;
   const instanceShaderDefaults = async (name?: string) =>
-    (await loadDefaults()).declaredDefaults(link.step, ancestors, root.loader, root.method, name);
+    (await loadDefaults()).declaredDefaults(tree, link, ancestors, root, name);
   return {
     name: node.name,
     type: godotClassOf(link),
@@ -304,6 +305,7 @@ function rootSceneOf(
     editablePaths,
     loader,
     method: projectRenderingMethod(settings ?? null),
+    settings: settings ?? null,
   };
 }
 

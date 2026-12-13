@@ -1,12 +1,13 @@
 import type { ParsedResource } from '../../parser/parsedResource.js';
 import type { ResourceLoader } from '../ResourceLoader.js';
+import type { LoadedFile } from '../scopedResource.js';
 import type { ResourceSnapshot } from './read.js';
 import { snapshotOver } from './snapshot.js';
 
 /** A host getter has no React commit to request the files its snapshot still needs. */
 export async function settledRead<T>(
   loader: ResourceLoader,
-  read: (snapshot: ResourceSnapshot) => Promise<T>
+  read: (snapshot: ResourceSnapshot, loadedFile: LoadedFile) => Promise<T>
 ): Promise<T> {
   const replies = new Map<string, ParsedResource | null>();
   const pending = new Set<string>();
@@ -20,7 +21,7 @@ export async function settledRead<T>(
     },
   };
   for (;;) {
-    const result = await read(snapshotOver(files));
+    const result = await read(snapshotOver(files), files.getCached);
     if (pending.size === 0) return result;
     await Promise.all(
       [...pending].map(async (path) => {
