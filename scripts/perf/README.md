@@ -204,25 +204,37 @@ other applications are. Delayed samples can put the ratio above 100%. The share 
 
 ### Compare two builds under sustained load
 
-With Performance on, `await textscene.profile({ frames: 240, saturate: true })` asks
-each active view to draw up to four frames per display tick. Every frame runs the
-view's current scene, subscribers and render passes. The last tick stops at the
-requested count. The view must stay visible with its frame loop running. Finish
-other recordings first. An ordinary recording and a saturated one cannot overlap.
+With Performance on, run `await textscene.profile({ frames: 240, saturate: true })`
+after the first GPU timing window appears. Each active view chooses enough draws
+to fill twice the measured display interval at the current mean GPU time, up to
+64 frames per tick. Each frame runs the current scene, subscribers and render
+passes. The last tick stops at the requested frame count. Extra draws can slow
+the page. Keep the view visible and its frame loop running.
+
+Read `framesPerDisplayFrame` and repeat the **same count** on both builds.
+For example, `saturate: 8` draws eight frames per tick. This also works before a
+timing window is available. The count must be a whole number from 2 through 64.
+Overlapping recordings on a view must use the same count. Automatic mode joins
+an active saturated recording at its count.
 
 ```sh
-pnpm ref:ours sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin.tscn --gpu-time 240 --saturate --report /tmp/twin.json
-pnpm perf:lights --shadows --godot --webgl --host-gpu --saturate --frames 240 --out /tmp/shadows.json
+pnpm ref:ours sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin.tscn --gpu-time 240 --saturate --report /tmp/pick.json
+pnpm ref:ours sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin.tscn --gpu-time 240 --saturate 4 --report /tmp/twin.json
+pnpm perf:lights --shadows --godot --webgl --host-gpu --saturate 4 --frames 240 --out /tmp/shadows.json
 ```
 
-Both commands first draw 120 warm-up frames in the same mode. The second command
-keeps the Godot timing run unchanged. Alternate the builds on the same GPU and
-check that the scene, camera and dimensions agree. Compare both modes separately.
-The `mode` field is `display` by default or `saturated` for extra frames.
-`displayTicks` counts the ticks used for the measured `frames`. In saturated
-mode, FPS measures rendering throughput. Only the final frame of a tick can
-reach the screen. A short run may finish before the GPU returns a sample.
-Even four frames per tick may leave the GPU idle. Always check the busy share.
+The commands take 120 ordinary frames to choose a count when `--saturate` has no
+argument. Both fixed and automatic runs then warm up for one second at the chosen
+count. The recording excludes these draws. Godot's timing run stays unchanged.
+Compare both modes separately. The `mode` field is `display` by default or
+`saturated` for extra frames. `displayTicks` counts the ticks used for the
+measured `frames`. `warmupFrames` counts draws before measurement at the
+selected load. `warmupMs` gives their time budget.
+
+In saturated mode, FPS measures rendering throughput. Only the final frame of a
+tick can reach the screen. Use enough frames for several complete ticks. A short
+run may finish before the GPU returns a sample. Check the busy share even for a
+saturated recording. This mode cannot guarantee a particular GPU clock.
 
 Add `--draws` to `pnpm ref:ours --gpu-time` to include each draw and framebuffer
 clear in the JSON report. This adds a timer query per command. Run both builds
@@ -244,17 +256,18 @@ Each step and optional draw reports its mean GPU time and calls per frame. A dra
 row names the step, object and material. Reports without matching rows or with no
 GPU samples cannot be compared.
 
-`recording.timings.gpuSamples` counts the recorded frames whose GPU queries completed in
-time. A recording excludes late results from before its first draw. It does not wait for
-the driver after its final draw. Check this count when comparing short runs. If no samples
-arrived, use more frames on a browser with a GPU timer.
+`recording.timings.gpuSamples` counts the recorded frames whose GPU queries completed
+in time. Ordinary recordings report at the last draw. A saturated recording returns to
+normal drawing immediately, then collects outstanding results for up to two seconds.
+It includes only work from its own measured frames. The warm-up, later scene changes
+and collection time stay outside its totals.
 
 With a timer, `gpuSamples`, `gpuPending` and `gpuDropped` add up to the frame count.
-Pending frames still have queries in flight when the last frame closes. A dropped
-frame lost its queries, had no usable query or reached the ten-display-tick queue
-limit. A burst consumes one tick regardless of the frame count. The profiler checks
-for completed queries when control returns to the browser. Without a timer the
-three counts stay at zero.
+Pending frames still have queries in flight when the report is ready. A dropped
+frame lost its queries, had no usable query or exceeded a queue limit. The profiler
+keeps ordinary samples for ten display ticks. A measured burst can keep up to 256
+frames and 16,384 queries in flight. If results are missing, try fewer draws per tick
+or repeat without per-draw timing. Without a timer the three counts stay at zero.
 
 ## Count the work behind a frame
 

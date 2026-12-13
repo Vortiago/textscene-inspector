@@ -11,6 +11,19 @@ describe('ref:ours --gpu-time', () => {
     expect(() => parseArgs(['a.tscn', '--saturate'])).toThrow('--saturate needs --gpu-time');
   });
 
+  it('accepts an explicit number of frames per display tick on either side of the scene', () => {
+    for (const args of [
+      ['a.tscn', '--saturate', '12'],
+      ['--saturate', '12', 'a.tscn'],
+    ]) {
+      expect(parseArgs([...args, '--gpu-time'])).toMatchObject({ fixture: 'a.tscn', saturate: 12 });
+    }
+  });
+
+  it.each(['1', '-1', '2.5', '0', '65', 'NaN'])('rejects an invalid burst of %s', (value) => {
+    expect(() => parseArgs(['a.tscn', '--saturate', value, '--gpu-time'])).toThrow('--saturate');
+  });
+
   it('keeps per-draw queries optional and specific to timing runs', () => {
     expect(parseArgs(['a.tscn', '--gpu-time', '--draws', '--saturate'])).toMatchObject({
       draws: true,
@@ -125,27 +138,38 @@ describe('profileCanvas', () => {
   it.each([false, true])(
     'keeps the opening image hash and warmup with the timings (saturated %s)',
     async (saturate) => {
-      const one = { frames: 80, mode: saturate ? 'saturated' : 'display', displayTicks: saturate ? 20 : 80 };
+      const one = {
+        frames: 80,
+        mode: saturate ? 'saturated' : 'display',
+        displayTicks: saturate ? 20 : 80,
+        warmupFrames: saturate ? 480 : 0,
+      };
       const { result } = await record(saturate ? [[{}], [one]] : [[one]], { saturate }, Buffer.from('abc'));
       expect(result).toEqual({
         ...one,
-        warmupFrames: saturate ? GPU_TIME_WARMUP_FRAMES : 0,
+        calibrationFrames: saturate ? GPU_TIME_WARMUP_FRAMES : 0,
         openingSha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
       });
     }
   );
 
-  it('warms up in the same mode before measuring the requested frames', async () => {
+  it('measures at display speed before picking an automatic count', async () => {
     const one = { frames: 80, mode: 'saturated', displayTicks: 20 };
     expect(
-      await record([[{ mode: 'saturated', frames: GPU_TIME_WARMUP_FRAMES }], [one]], { saturate: true })
+      await record([[{ mode: 'display', frames: GPU_TIME_WARMUP_FRAMES }], [one]], { saturate: true })
     ).toEqual({
       result: one,
-      calls: [
-        { frames: GPU_TIME_WARMUP_FRAMES, saturate: true },
-        { frames: 80, saturate: true },
-      ],
+      calls: [{ frames: GPU_TIME_WARMUP_FRAMES }, { frames: 80, saturate: true }],
     });
+  });
+
+  it('passes an explicit count through without a calibration run', async () => {
+    const one = { frames: 80, mode: 'saturated', displayTicks: 10, framesPerDisplayFrame: 8 };
+    expect(await record([[one]], { saturate: 8 })).toEqual({
+      result: one,
+      calls: [{ frames: 80, saturate: 8 }],
+    });
+    await expect(record([[one]], { saturate: 4 })).rejects.toThrow('expected 4 frames per display tick');
   });
 
   it('times individual draws in the report when requested', async () => {
@@ -153,7 +177,7 @@ describe('profileCanvas', () => {
     const run = await record([[{}], [one]], { draws: true, saturate: true });
     expect(run.result).toBe(one);
     expect(run.calls).toEqual([
-      { frames: GPU_TIME_WARMUP_FRAMES, draws: true, saturate: true },
+      { frames: GPU_TIME_WARMUP_FRAMES },
       { frames: 80, draws: true, saturate: true },
     ]);
   });

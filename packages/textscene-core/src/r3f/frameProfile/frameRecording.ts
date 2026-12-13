@@ -4,13 +4,14 @@ import type { RecordedDevice } from './recordedDevice.js';
 import type { ResourceStats } from './resources/renderResources.js';
 import { add, NS_PER_MS, statsOf, WindowSums } from './windowSums.js';
 import { spreadOfMs } from './gpuSpread.js';
+import { SATURATED_WARMUP_MS } from './saturation.js';
 import { replayHooksOf } from '../../shaders/pipeline/passReplay.js';
 
 export interface RecordOptions {
   /** 120 by default: two seconds at 60 frames a second. */
   frames?: number;
-  /** Draw extra frames of this view within each display tick. Off by default. */
-  saturate?: boolean;
+  /** Extra draws can slow the page. True uses the GPU timing, a fixed count repeats the load. */
+  saturate?: boolean | number;
   /** Times each draw call and each clear on the GPU too, at the cost of a query each. False by default. */
   draws?: boolean;
   /** A part each frame of the recording draws without, so the frame time shows that part's cost. */
@@ -29,6 +30,9 @@ const DEFAULT_FRAMES = 120;
 /** A recording with no frame for this long fails: a hidden view or a background tab draws none. */
 const STALLED_RECORDING_MS = 5000;
 
+// Resolve with the remaining queries marked pending if the driver or view stops making progress.
+const GPU_WAIT_MS = 2000;
+
 /** The frames and draw sums of one recording, which a profile fills and finishes. */
 export class Recording {
   readonly sums = new WindowSums();
@@ -41,8 +45,12 @@ export class Recording {
   private drawTimedGpuFrames = 0;
   private stallTimer: ReturnType<typeof setTimeout>;
   private lastFrameAt = performance.now();
+  private onGpuReady: (() => void) | null = null;
   readonly frames: number;
-  readonly saturate: boolean;
+  private warmupStart: number | null = null;
+  private firstDisplayTime = 0;
+  private lastDisplayTime = 0;
+  warmupFrames = 0;
   /** The profile counts only ticks driven by the display here. */
   displayTicks = 0;
   readonly timesDraws: boolean;
@@ -54,8 +62,9 @@ export class Recording {
   private reject!: (error: Error) => void;
 
   constructor(
-    { frames = DEFAULT_FRAMES, draws = false, without, saturate = false }: RecordOptions,
-    readonly firstFrame = 0
+    { frames = DEFAULT_FRAMES, draws = false, without }: RecordOptions,
+    readonly framesPerDisplayFrame = 1,
+    public firstFrame = 0
   ) {
     if (!Number.isInteger(frames) || frames < 2) {
       throw new Error(`expected a whole count of 2 frames or more, got ${frames}`);
@@ -66,7 +75,6 @@ export class Recording {
       );
     }
     this.frames = frames;
-    this.saturate = saturate;
     this.timesDraws = draws;
     this.without = without ?? null;
     this.result = new Promise((resolve, reject) => {
@@ -76,12 +84,30 @@ export class Recording {
     this.stallTimer = setTimeout(this.checkStall, STALLED_RECORDING_MS);
   }
 
+  /** Called once per display tick. GPU results from the warm-up must stay outside this recording. */
+  ready(timestamp: number, frame: number): boolean {
+    if (this.framesPerDisplayFrame > 1) {
+      this.warmupStart ??= timestamp;
+      if (timestamp - this.warmupStart < SATURATED_WARMUP_MS) {
+        this.warmupFrames += this.framesPerDisplayFrame;
+        this.lastFrameAt = performance.now();
+        return false;
+      }
+    }
+    this.firstFrame = frame;
+    return true;
+  }
+
   /**
    * Measure elapsed time even if the view's animation clock stops.
    * @perFrame
    */
-  markFrame(displayTick: boolean): void {
-    if (displayTick) this.displayTicks++;
+  markFrame(displayTick: boolean, timestamp: number): void {
+    if (displayTick) {
+      if (!this.displayTicks) this.firstDisplayTime = timestamp;
+      this.lastDisplayTime = timestamp;
+      this.displayTicks++;
+    }
     this.lastFrameAt = performance.now();
   }
 
@@ -94,6 +120,25 @@ export class Recording {
 
   isComplete(): boolean {
     return this.sums.frames >= this.frames;
+  }
+
+  get lastFrame(): number {
+    return this.firstFrame + this.frames - 1;
+  }
+
+  includesFrame(frame: number): boolean {
+    return !this.isSettled && frame >= this.firstFrame && frame <= this.lastFrame;
+  }
+
+  /** A burst can submit all its frames before the driver returns the first sample. */
+  waitForGpu(finish: () => void): void {
+    clearTimeout(this.stallTimer);
+    this.onGpuReady = finish;
+    this.stallTimer = setTimeout(finish, GPU_WAIT_MS);
+  }
+
+  gpuReady(): void {
+    this.onGpuReady?.();
   }
 
   /** Adds one GPU frame: its whole time, and each draw source's time in it. */
@@ -117,6 +162,11 @@ export class Recording {
     gpuPending = 0
   ): void {
     this.settle();
+    // Measure between tick starts to include the wait after each complete group of draws.
+    if (this.framesPerDisplayFrame > 1 && this.displayTicks > 1) {
+      this.sums.intervals = (this.displayTicks - 1) * this.framesPerDisplayFrame;
+      this.sums.intervalMs = this.lastDisplayTime - this.firstDisplayTime;
+    }
     const stats = statsOf(this.sums, programs, { hasGpuTimer });
     this.resolve({
       ...stats,
@@ -128,7 +178,10 @@ export class Recording {
       },
       gpuSpread: spreadOf(this.frameGpuNs),
       frames: this.sums.frames,
-      mode: this.saturate ? 'saturated' : 'display',
+      mode: this.framesPerDisplayFrame > 1 ? 'saturated' : 'display',
+      framesPerDisplayFrame: this.framesPerDisplayFrame,
+      warmupFrames: this.warmupFrames,
+      warmupMs: this.framesPerDisplayFrame > 1 ? SATURATED_WARMUP_MS : 0,
       displayTicks: this.displayTicks,
       device,
       ...(this.timesDraws && { draws: this.drawStats() }),
@@ -142,6 +195,7 @@ export class Recording {
 
   private settle(): void {
     clearTimeout(this.stallTimer);
+    this.onGpuReady = null;
     this.isSettled = true;
   }
 
@@ -212,7 +266,7 @@ export function addDrawGpuTime(
   frame: number
 ): void {
   for (const recording of recordings)
-    if (recording.timesDraws && recording.firstFrame <= frame) add(recording.drawGpuNs, source, ns);
+    if (recording.timesDraws && recording.includesFrame(frame)) add(recording.drawGpuNs, source, ns);
 }
 
 /** What `timeEachDraw` calls around each draw and each clear. */

@@ -228,8 +228,27 @@ function gpuRun(report, index) {
   }
   const url = new URL(device.url);
   url.port = '';
-  const setup = { browser, capture, device: { ...device, url: url.href }, mode, displayTicks, warmupFrames };
-  return { setup, rows, sha256, coverage: { gpuSamples, gpuPending, gpuDropped } };
+  const setup = { browser, capture, device: { ...device, url: url.href }, mode, displayTicks };
+  const coverage = { gpuSamples, gpuPending, gpuDropped };
+  const { framesPerDisplayFrame: count, warmupMs, calibrationFrames } = recording;
+  // Match the warm-up budget in its own units. A faster build fits more draws into a timed warm-up.
+  if (count === undefined && warmupMs === undefined && calibrationFrames === undefined) {
+    setup.warmupFrames = warmupFrames;
+  } else {
+    if (
+      !positive(count) ||
+      Math.ceil(frames / count) !== displayTicks ||
+      (typeof capture.saturate === 'number' && count !== capture.saturate) ||
+      !isCount(calibrationFrames) ||
+      (mode === 'saturated'
+        ? !positive(warmupMs) || !warmupFrames || warmupFrames % count !== 0
+        : warmupMs !== 0 || warmupFrames !== 0 || count !== 1)
+    )
+      throw problem('expected the selected frames per tick and warm-up budget');
+    Object.assign(setup, { framesPerDisplayFrame: count, warmupMs, calibrationFrames });
+    coverage.warmupFrames = warmupFrames;
+  }
+  return { setup, rows, sha256, coverage };
 }
 
 /** Each pair has a control first. Summarise runs independently to keep one slow process visible. */

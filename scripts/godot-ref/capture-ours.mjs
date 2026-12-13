@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } from './run.mjs';
-import { formatOursGpuTime } from './oursGpuTime.mjs';
+import { formatOursGpuTime, saturationArg } from './oursGpuTime.mjs';
 import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
@@ -85,7 +85,8 @@ export function parseArgs(argv) {
         ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
         break;
       case '--saturate':
-        args.saturate = true;
+        args.saturate = saturationArg(argv[i + 1]);
+        if (args.saturate !== true) i++;
         break;
       case '--draws':
         args.draws = true;
@@ -149,28 +150,31 @@ export function timeOursIn(browser, baseUrl, capture, frames) {
 }
 
 /**
- * Warm up a saturated run inside the page so the measured run follows without a browser round trip.
+ * Automatic mode needs a published timing window to choose a count before the warm-up.
  * @canonical Record GPU timings on one settled preview canvas
  */
 export async function profileCanvas(page, frames, { saturate, draws } = {}, opening) {
-  const warmupFrames = saturate ? GPU_TIME_WARMUP_FRAMES : 0;
+  const calibrationFrames = saturate === true ? GPU_TIME_WARMUP_FRAMES : 0;
   const options = { frames };
-  if (saturate) options.saturate = true;
+  if (saturate) options.saturate = saturate;
   if (draws) options.draws = true;
   const views = await page.evaluate(
-    async ({ options, warmup }) => {
-      if (warmup) await globalThis.textscene.profile({ ...options, frames: warmup });
+    async ({ options, calibrationFrames }) => {
+      if (calibrationFrames) await globalThis.textscene.profile({ frames: calibrationFrames });
       return globalThis.textscene.profile(options);
     },
-    { options, warmup: warmupFrames }
+    { options, calibrationFrames }
   );
   const recording = onlyRecording(views);
   if (saturate && (recording.mode !== 'saturated' || !(recording.displayTicks < recording.frames))) {
     throw new Error('expected a saturated recording with multiple frames per display tick');
   }
+  if (typeof saturate === 'number' && recording.framesPerDisplayFrame !== saturate) {
+    throw new Error(`expected ${saturate} frames per display tick, got ${recording.framesPerDisplayFrame}`);
+  }
   if (!opening) return recording;
   const openingSha256 = createHash('sha256').update(opening).digest('hex');
-  return { ...recording, warmupFrames, openingSha256 };
+  return { ...recording, calibrationFrames, openingSha256 };
 }
 
 /** Each effect stage of the settled capture after two frames with Performance on, read one at a time. */
@@ -311,7 +315,7 @@ async function main() {
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
     console.error(
-      '       [--scene-camera [path]] [--settle] [--set path:property=text] [--gpu-time [frames] [--saturate] [--draws] [--report file.json]]'
+      '       [--scene-camera [path]] [--settle] [--set path:property=text] [--gpu-time [frames] [--saturate [count]] [--draws] [--report file.json]]'
     );
     console.error(
       '       [--effect-stages <dir>]   each target of the screen-space reflection, raw, into <dir>'

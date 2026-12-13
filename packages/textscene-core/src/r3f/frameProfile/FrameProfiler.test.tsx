@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { addEffect, useFrame } from '@react-three/fiber';
@@ -62,16 +62,29 @@ describe('FrameProfiler', () => {
     const stop = addEffect(() => {
       ticks++;
     });
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
     try {
       await expect(recordFrames({ frames: 2, saturate: true })).rejects.toThrow('active frame loop');
       // The test renderer sets the loop to never. Advance one visible tick by hand.
       state().frameloop = 'always';
-      const result = recordFrames({ frames: 3, saturate: true });
       state().advance(0);
-      expect((await result)[0]).toMatchObject({ frames: 3, mode: 'saturated', displayTicks: 1 });
-      expect(values).toEqual([4, 5, 6]);
-      expect(ticks).toBe(1);
+      const result = recordFrames({ frames: 4, saturate: 4 });
+      state().advance(16);
+      await Promise.resolve();
+      expect(values).toEqual([4, 5, 6, 7, 8]);
+      clock.mockReturnValue(1050);
+      state().advance(1050);
+      expect((await result)[0]).toMatchObject({
+        frames: 4,
+        warmupFrames: 4,
+        mode: 'saturated',
+        displayTicks: 1,
+      });
+      state().advance(1066);
+      expect(values).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+      expect(ticks).toBe(4);
     } finally {
+      clock.mockRestore();
       state().frameloop = 'never';
       stop();
       await root.unmount();

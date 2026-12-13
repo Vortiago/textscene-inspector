@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { saturationArg } from '../godot-ref/oursGpuTime.mjs';
 import { findRepoRoot, REPO_ROOT } from '../repoRoot.mjs';
 
 // One edit draw plus seven subsequent draws for uploads deferred by the renderer.
@@ -43,12 +44,13 @@ export function parseLightOptions(argv) {
     shadowDraws = { frames, hostGpu };
     if (hostGpu && args[0] === '--saturate') {
       args.shift();
-      shadowDraws.saturate = true;
+      shadowDraws.saturate = saturationArg(args[0]);
+      if (shadowDraws.saturate !== true) args.shift();
     }
   }
   if (args.length)
     throw new Error(
-      'Usage: pnpm perf:lights [--out <report.json>] [[--source <checkout>] [--shadows [--godot [--each-caster] [--webgl [--host-gpu [--saturate]] [--frames <n>]]]] | --webgl [--frames <n>] [<scene> (--set | --set-same-pixels) <path>:<property>=<value> ...]]'
+      'Usage: pnpm perf:lights [--out <report.json>] [[--source <checkout>] [--shadows [--godot [--each-caster] [--webgl [--host-gpu [--saturate [count]]] [--frames <n>]]]] | --webgl [--frames <n>] [<scene> (--set | --set-same-pixels) <path>:<property>=<value> ...]]'
     );
   const root = source ? resolve(source) : REPO_ROOT;
   if (findRepoRoot(root) !== root) throw new Error(`Expected a checkout root at ${root}`);

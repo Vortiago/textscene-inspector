@@ -63,6 +63,32 @@ describe('GPU recordings in perf:compare', () => {
     );
   });
 
+  it('compares matched burst and warm-up policies, even if more frames fit the same warm-up', () => {
+    const a = profile(9);
+    const b = profile(8);
+    for (const { recording } of [a, b])
+      Object.assign(recording, { framesPerDisplayFrame: 4, calibrationFrames: 120, warmupMs: 1000 });
+    b.recording.warmupFrames += 20;
+    expect(compareReports([a, b]).setup).toMatchObject({ framesPerDisplayFrame: 4, warmupMs: 1000 });
+    b.recording.warmupMs = 500;
+    expect(() => compareReports([a, b])).toThrow(/differs|different/);
+  });
+
+  it('rejects mismatched counts even for a partial last tick', () => {
+    const a = profile(8);
+    const b = profile(10);
+    for (const { recording } of [a, b])
+      Object.assign(recording, {
+        displayTicks: 3,
+        framesPerDisplayFrame: 40,
+        calibrationFrames: 120,
+        warmupMs: 1000,
+      });
+    b.recording.framesPerDisplayFrame = 41;
+    b.recording.warmupFrames = 123;
+    expect(() => compareReports([a, b])).toThrow(/differs|different/);
+  });
+
   it('compares regular recordings without per-draw queries', () => {
     const a = profile(7);
     delete a.capture.draws;

@@ -124,9 +124,15 @@ export interface FrameRecording extends FrameStats {
   /** Saturated recordings include extra frames between display ticks. */
   mode: 'display' | 'saturated';
   displayTicks: number;
+  /** Requested draws per tick, including the regular draw. The last tick can be partial. */
+  framesPerDisplayFrame: number;
+  /** Draws at the same load before measurement began, excluded from all frame totals. */
+  warmupFrames: number;
+  /** Minimum warm-up duration. The timed frames start at the next display tick. */
+  warmupMs: number;
   device: RecordedDevice;
   timings: FrameTimings & {
-    /** Recorded frames with queries still in flight at the last draw. */
+    /** Recorded frames with queries still in flight when the report was completed. */
     gpuPending: number;
     /** Frames without usable queries on a context with timer support. */
     gpuDropped: number;

@@ -44,6 +44,42 @@ describe('GpuTimer', () => {
     expect(frames[0]).toBe(5);
   });
 
+  it('keeps a measured burst across driver latency and excludes later submissions from its count', () => {
+    const { gpu, timer, frames, collect } = timedGpu();
+    for (let i = 0; i < 120; i++) {
+      timer.switchTo('draw');
+      timer.endFrame(i, i % 4 === 0, true);
+    }
+    timer.switchTo('following');
+    timer.endFrame(120);
+    expect(timer.pendingSince(0, 119)).toBe(120);
+    gpu.resolve();
+    expect(collect()).toBe(121);
+    expect(frames[0]).toBe(0);
+    expect(frames.at(-1)).toBe(120);
+  });
+
+  it('bounds the number of retained draws if results never arrive', () => {
+    const { timer } = timedGpu();
+    for (let i = 0; i < 640; i++) {
+      timer.switchTo('draw');
+      timer.endFrame(i, i % 4 === 0, true);
+    }
+    expect(timer.pendingSince(0)).toBe(256);
+  });
+
+  it('limits live queries independently of frame count when timing many draws', () => {
+    const { gpu, timer } = timedGpu();
+    for (let i = 0; i < 20; i++) {
+      for (let j = 0; j < 1024; j++) timer.switchTo('draw');
+      timer.endFrame(i, i % 4 === 0, true);
+    }
+    expect(timer.pendingSince(0)).toBe(16);
+    expect(gpu.liveQueries()).toBe(16384);
+    timer.dispose();
+    expect(gpu.liveQueries()).toBe(0);
+  });
+
   it('retains the existing ten-frame limit at display speed', () => {
     const { gpu, timer, collect } = timedGpu();
     for (let frame = 0; frame < 15; frame++) {

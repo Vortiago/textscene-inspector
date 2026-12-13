@@ -15,6 +15,9 @@ const RECORDING = {
   frames: 120,
   mode: 'display',
   displayTicks: 120,
+  framesPerDisplayFrame: 1,
+  warmupFrames: 0,
+  warmupMs: 0,
   gpuSpread: null,
   device: {
     gpu: 'Test GPU',

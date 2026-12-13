@@ -26,14 +26,24 @@ window.
   per frame.
 - The Performance overlay, `textscene.profile()` recordings and run reports show the mean texture
   upload calls and requested texels per frame. A 16 by 8 subimage adds one call and 128 texels.
-  Uploads between frames count from the recording request, including resource commits before
-  the first frame. A request during a frame excludes the rest of that frame.
+  Ordinary recordings count uploads between frames from the request, including resource commits
+  before the first frame. A request during a frame excludes the rest of that frame. A saturated
+  recording starts counting after the warm-up.
   A 3D upload also counts its depth. A null allocation adds a call and zero texels. Repeated writes
   count each time. Bytes depend on the texture format and compression. The profile wraps WebGL
   upload calls only while timings run.
 - Each segment is one GPU timer query (`EXT_disjoint_timer_query_webgl2`). The results arrive some
   frames later, and a disjoint flag drops every frame in flight. Without the extension, the overlay
   shows CPU time only.
+- The busy share divides the view's mean GPU time per frame by its mean frame interval. It covers
+  commands timed in this view. Browser compositing, other views and other applications are outside
+  those queries. A missing GPU sample or unusable frame interval leaves the share unknown.
+- A saturated recording draws several whole frames of the live view on each display tick, including
+  all frame subscribers. A fixed count keeps two runs comparable. An automatic count aims for two
+  display intervals of GPU work using the latest window. A one-second warm-up runs at that count.
+  Each query belongs to the frame that issued it. A measured burst can outrun the normal query
+  window. Bound its queue by both frame and query count. Resume ordinary rendering after the
+  last draw and collect only that recording's results for up to two seconds.
 - The shadow pass times its maps as Shadows wherever it runs, inside a sub-viewport pass or a
   probe capture too, since a shadow map costs the same there. A pass that draws no map times
   nothing. The shadow-map readers time as Fog, and a render a reader makes counts in Fog, so the
@@ -43,6 +53,15 @@ window.
   as the 2D light pass, belongs to that step.
 
 ## Consequences
+
+While a recording draws extra frames, the published windows, overlay and `view.status().frame`
+include them. FPS measures throughput. The display can only show the last frame of a tick.
+This can slow interaction, so only an explicit request with Performance on starts extra draws.
+The work budget check always runs at the normal display cadence.
+
+The busy share helps spot idle time that can let a GPU lower its clock. It cannot tell the clock
+frequency. Queries can still be pending when the recording ends. The recorded share may exceed
+one when work overlaps the sampling boundaries. Compare the sample counts along with the times.
 
 A step's CPU time is the time to submit its commands, and its GPU time is the time to run them.
 A step that the GPU bounds shows a small CPU time and a large GPU time.

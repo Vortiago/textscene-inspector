@@ -14,10 +14,15 @@ interface TimerQueryExtension {
 // A burst submits several frames before the browser can deliver any of their results.
 const MAX_PENDING_TICKS = 10;
 
+// A saturated run can queue more than ten ticks of work. Limit both frames and per-draw queries.
+const MAX_CAPTURE_FRAMES = 256;
+const MAX_CAPTURE_QUERIES = 16_384;
+
 /** Segment keys and queries share an index. Each frame keeps its submission number until collection. */
 class GpuFrame<K> {
   number = 0;
   tick = 0;
+  captured = false;
   readonly keys: K[] = [];
   readonly queries: WebGLQuery[] = [];
 }
@@ -26,6 +31,7 @@ class GpuFrame<K> {
 export class GpuTimer<K> {
   private running = false;
   private tick = 0;
+  private pendingQueries = 0;
   private frame = new GpuFrame<K>();
   /** Closed frames whose results have not all arrived, oldest first. */
   private readonly pending: GpuFrame<K>[] = [];
@@ -56,25 +62,38 @@ export class GpuTimer<K> {
     this.frame.queries.push(query);
   }
 
-  endFrame(number: number, displayTick = true): void {
+  endFrame(number: number, displayTick = true, captured = false): void {
     this.endSegment();
-    if (displayTick) {
-      this.tick++;
-      while (this.pending.length && this.pending[0]!.tick <= this.tick - MAX_PENDING_TICKS) {
-        this.discard(this.pending.shift()!);
-      }
+    if (displayTick) this.tick++;
+    if (this.frame.queries.length) {
+      this.frame.number = number;
+      this.frame.tick = this.tick;
+      this.frame.captured = captured;
+      this.pendingQueries += this.frame.queries.length;
+      this.pending.push(this.frame);
+      this.frame = this.spare.pop() ?? new GpuFrame<K>();
     }
-    if (this.frame.queries.length === 0) return;
-    this.frame.number = number;
-    this.frame.tick = this.tick;
-    this.pending.push(this.frame);
-    this.frame = this.spare.pop() ?? new GpuFrame<K>();
+    while (this.pending.length) {
+      const oldest = this.pending[0]!;
+      if (oldest.captured) {
+        if (this.pending.length <= MAX_CAPTURE_FRAMES && this.pendingQueries <= MAX_CAPTURE_QUERIES) break;
+      } else if (oldest.tick > this.tick - MAX_PENDING_TICKS) break;
+      this.discard(this.takeOldest());
+    }
   }
 
-  /** Queries still in flight from this recording when its last frame closed. */
-  pendingSince(firstFrame: number): number {
+  private takeOldest(): GpuFrame<K> {
+    const frame = this.pending.shift()!;
+    this.pendingQueries -= frame.queries.length;
+    return frame;
+  }
+
+  /** Later frames can be in flight while a saturated recording waits for its final samples. */
+  pendingSince(firstFrame: number, lastFrame = Infinity): number {
     let count = 0;
-    for (let i = this.pending.length - 1; i >= 0 && this.pending[i]!.number >= firstFrame; i--) count++;
+    for (let i = this.pending.length - 1; i >= 0 && this.pending[i]!.number >= firstFrame; i--) {
+      if (this.pending[i]!.number <= lastFrame) count++;
+    }
     return count;
   }
 
@@ -83,6 +102,7 @@ export class GpuTimer<K> {
     // A lost context voids every query it made, so the pool empties and a restored context gets new ones.
     if (this.gl.isContextLost()) {
       this.pending.length = 0;
+      this.pendingQueries = 0;
       this.pool.length = 0;
       return 0;
     }
@@ -90,11 +110,12 @@ export class GpuTimer<K> {
     if (this.gl.getParameter(this.ext.GPU_DISJOINT_EXT)) {
       for (const frame of this.pending) this.recycle(frame);
       this.pending.length = 0;
+      this.pendingQueries = 0;
       return 0;
     }
     let frames = 0;
     while (this.pending.length > 0 && this.hasArrived(this.pending[0]!)) {
-      const frame = this.pending.shift()!;
+      const frame = this.takeOldest();
       for (let i = 0; i < frame.queries.length; i++) {
         const ns = this.gl.getQueryParameter(frame.queries[i]!, this.gl.QUERY_RESULT) as number;
         onSegment(frame.keys[i]!, ns, frame.number);
@@ -111,6 +132,7 @@ export class GpuTimer<K> {
     this.discard(this.frame);
     for (const frame of this.pending) this.discard(frame);
     this.pending.length = 0;
+    this.pendingQueries = 0;
     this.spare.length = 0;
     for (const query of this.pool.splice(0)) this.gl.deleteQuery(query);
   }
