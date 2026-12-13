@@ -9,6 +9,13 @@ pnpm perf:canvas --allocations --out /tmp/canvas-after.json
 pnpm perf:compare /tmp/canvas-before.json /tmp/canvas-after.json
 ```
 
+Pass `--case` once per workload to focus the run. The accepted names are
+`rect`, `group`, `resize`, `atlas`, `mixed` and `hdr`, in table order.
+For instance, use `--case resize` on both revisions to isolate texture
+rebinding. An older renderer may fail the size check. Record that failure
+separately and compare the other five cases by name. The report records
+the selected workloads and `perf:compare` requires both runs to agree.
+
 The script compiles a CanvasItem shader and builds the renderer's actual draw
 batches once. Each sample times calls to `setCommands` or `setSource`. An animated item
 can change its source, size, flip, clip, transpose and modulate while keeping

@@ -27,12 +27,22 @@ export function canvasOptions(args) {
       out: { type: 'string' },
       allocations: { type: 'boolean', default: false },
       samples: { type: 'string', default: '80' },
+      case: { type: 'string', multiple: true },
     },
   });
   const samples = Number(values.samples);
   if (!Number.isSafeInteger(samples) || samples < phases)
     throw new Error('Expected at least ' + phases + ' samples, so each phase is observed');
-  return { ...values, samples };
+  const { case: selected, ...options } = values;
+  if (!selected) return { ...options, samples };
+  for (const key of selected) {
+    if (!Object.hasOwn(cases, key))
+      throw new Error(`Unknown canvas case "${key}". Choose from ${Object.keys(cases).join(', ')}`);
+  }
+  const workloads = Object.keys(cases)
+    .filter((key) => selected.includes(key))
+    .map((key) => cases[key]);
+  return { ...options, samples, workloads };
 }
 
 function sprite(i, phase) {
@@ -69,14 +79,14 @@ export function canvasCommands({ rects, groups }, phase, canvasInstances) {
   return commands;
 }
 
-const cases = [
-  { name: 'one moving rect', rects: 1, groups: 0, updates: 256 },
-  { name: 'refit a canvas group', rects: 1, groups: 0, updates: 256, fit: true },
-  { name: 'rebind a resized texture', rects: 1, groups: 0, updates: 256, rebind: true },
-  { name: 'animated atlas', rects: 1024, groups: 0, updates: 1 },
-  { name: 'rects, meshes and MultiMeshes', rects: 4, groups: 32, updates: 4 },
-  { name: 'mixed commands in HDR 2D', rects: 4, groups: 32, updates: 4, usesLinearColors: true },
-];
+const cases = {
+  rect: { name: 'one moving rect', rects: 1, groups: 0, updates: 256 },
+  group: { name: 'refit a canvas group', rects: 1, groups: 0, updates: 256, fit: true },
+  resize: { name: 'rebind a resized texture', rects: 1, groups: 0, updates: 256, rebind: true },
+  atlas: { name: 'animated atlas', rects: 1024, groups: 0, updates: 1 },
+  mixed: { name: 'rects, meshes and MultiMeshes', rects: 4, groups: 32, updates: 4 },
+  hdr: { name: 'mixed commands in HDR 2D', rects: 4, groups: 32, updates: 4, usesLinearColors: true },
+};
 
 /** Exercise the same group placement on revisions with and without a reusable command list. */
 function groupFit(THREE, group, draw, updates) {
@@ -192,7 +202,7 @@ async function sample(step, samples) {
   }
 }
 
-export async function measureCanvas(server, { samples, allocations }) {
+export async function measureCanvas(server, { samples, allocations, workloads = Object.values(cases) }) {
   const THREE = await server.ssrLoadModule('three');
   const load = (path) => server.ssrLoadModule('/packages/textscene-core/src/' + path);
   const { canvasShaderOf, canvasShaderDraw, disposeCanvasShader } = await load(
@@ -221,7 +231,7 @@ export async function measureCanvas(server, { samples, allocations }) {
   const draws = [];
   const steps = [];
   try {
-    for (const spec of cases) {
+    for (const spec of workloads) {
       const commands = Array.from({ length: phases }, (_, i) => canvasCommands(spec, i, canvasInstances));
       const textureState = { ...config.textureState, usesLinearColors: spec.usesLinearColors ?? false };
       const draw = canvasShaderDraw(gl, shader.item, { ...config, textureState }, commands[0]);
@@ -260,7 +270,7 @@ export async function measureCanvas(server, { samples, allocations }) {
       warmup,
       samples,
       phases,
-      workloads: cases,
+      workloads,
       samplingInterval: allocations ? samplingInterval : null,
       results,
     };

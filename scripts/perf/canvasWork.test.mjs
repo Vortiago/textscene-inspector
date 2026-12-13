@@ -35,6 +35,14 @@ describe('canvasOptions', () => {
       out: 'sample.json',
     });
   });
+  it('keeps selected workloads in the same order for timing and comparison', () => {
+    const selected = canvasOptions(['--case', 'atlas', '--case', 'group', '--case', 'atlas']);
+    expect(selected.workloads.map((row) => row.name)).toEqual(['refit a canvas group', 'animated atlas']);
+    expect(canvasOptions(['--case', 'resize']).workloads[0]).toMatchObject({ rebind: true });
+    expect(() => canvasOptions(['--case', 'missing'])).toThrow(/Unknown canvas case/);
+    expect(() => canvasOptions(['--case', 'constructor'])).toThrow(/Unknown canvas case/);
+  });
+
   it('rejects incomplete phases, invalid counts and unused arguments', () => {
     for (const n of ['0', '7', '9.25', 'NaN', 'Infinity'])
       expect(() => canvasOptions(['--samples', n])).toThrow(/samples/);
