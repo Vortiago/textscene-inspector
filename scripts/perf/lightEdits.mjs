@@ -32,8 +32,11 @@ export function lightEdits(args) {
   }
   const edits = [];
   for (let index = 1; index < args.length; index += 2) {
-    if (args[index] !== '--set') throw new Error(`Expected --set, got ${args[index]}`);
-    edits.push(parseSet(args[index + 1]));
+    const samePixels = args[index] === '--set-same-pixels';
+    if (args[index] !== '--set' && !samePixels)
+      throw new Error(`Expected --set or --set-same-pixels, got ${args[index]}`);
+    const edit = parseSet(args[index + 1]);
+    edits.push(samePixels ? { ...edit, samePixels } : edit);
   }
   if (!edits.length) throw new Error('Pass the scene and at least one --set <path>:<property>=<value>');
   return { fixture: resolveFixture(args[0]).fixtureName, edits };
@@ -71,9 +74,11 @@ async function measure(page, baseUrl, { fixture, edits }, frames) {
     const readback = prepared ? await page.evaluate(readBack, prepared) : null;
     if (restore && !isDeepStrictEqual(readback.original, readback.value))
       throw new Error(`restoring ${edit.path}.${edit.property} left a different property value`);
+    if (edit?.samePixels && !restore && isDeepStrictEqual(readback.original, readback.value))
+      throw new Error(`writing ${edit.path}.${edit.property} left the property unchanged`);
     const { changedPixels, sizeMismatch } = compareImages(previous, next);
     if (sizeMismatch) throw new Error(`the canvas changed size during ${JSON.stringify(edit)}`);
-    if (edit ? !changedPixels : changedPixels !== 0)
+    if (edit && !edit.samePixels ? !changedPixels : changedPixels !== 0)
       throw new Error(`unexpected change of ${changedPixels} pixels for ${JSON.stringify(edit)}`);
     const { device: recordedDevice, timings, drawCallsPerFrame, programs } = recording;
     const uploads = Math.round(timings.uploadsPerFrame * frames);

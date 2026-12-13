@@ -113,13 +113,16 @@ pnpm perf:lights --out /tmp/light-edits.json --webgl
 pnpm perf:lights --webgl unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25
 pnpm perf:lights --webgl unit-spatial-shader-instance-uniforms.tscn --set Warm:instance_shader_parameters/strength=0.84
 pnpm perf:lights --webgl unit-canvas-shader-instance-uniforms.tscn --set Warm:instance_shader_parameters/strength=0.84
+pnpm perf:lights --webgl unit-directional-shadow-splits.tscn --set Sun:directional_shadow_mode=0 --set-same-pixels Bar2:extra_cull_margin=1.0
 pnpm ref:diff unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25 --views --keep
 ```
 
 The first command changes energy, spot angle, light size, cull mask and visibility in a single
 preview. The second takes a catalog scene and one or more `--set path:property=value` arguments.
 Use the same scene paths and Godot Variant text as `ref:diff`. For a nested fixture, pass its
-path starting at `scenes/`. Keep the view stationary and pick edits that visibly change it.
+path starting at `scenes/`. Keep the view stationary. For `--set` the pixels must change.
+Use `--set-same-pixels` for inputs such as cull margins that can change the work while
+leaving the image unchanged. This requires a different property value and identical pixels.
 Each edit starts from the opening state. The runner reads the original property, profiles a
 write and a restore separately, and requires an exact return to the opening pixels and property value.
 Each edit row includes `readback.original` and `readback.value`, the host values before the edit

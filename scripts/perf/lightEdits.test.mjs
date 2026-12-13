@@ -100,6 +100,27 @@ describe('recordLightEdits', () => {
   });
 
   const args = ['unit-spatial-shader-omni-spot.tscn', '--set', 'ProjectorSpot:light_energy=2'];
+  const same = [args[0], '--set-same-pixels', args[2]];
+
+  it('checks the property changes and restores when the pixels must stay identical', async () => {
+    previewOfLight();
+    vi.mocked(preview.settleCanvas).mockResolvedValue({ buffer: pixel(1) });
+    const { results } = await recordLightEdits(same, 4);
+    expect(results.map((r) => r.changedPixels)).toEqual([0, 0, 0]);
+    expect(results.map((r) => r.readback?.value)).toEqual([undefined, 2, 1]);
+    await expect(recordLightEdits(args, 4)).rejects.toThrow('unexpected change of 0 pixels');
+  });
+
+  it('rejects a silent write when the pixels stay identical', async () => {
+    const { node } = previewOfLight();
+    node.set.mockReturnValueOnce(true);
+    await expect(recordLightEdits(same, 4)).rejects.toThrow('left the property unchanged');
+  });
+
+  it('rejects any changed pixels for an edit declared visually identical', async () => {
+    previewOfLight();
+    await expect(recordLightEdits(same, 4)).rejects.toThrow('unexpected change of 1 pixels');
+  });
 
   it('profiles each write and restore in the same view', async () => {
     const { dispose, profile, close } = previewOfLight();
