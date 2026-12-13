@@ -26,6 +26,21 @@ describe('WindowSums.gpuMsPerFrame', () => {
 });
 
 describe('statsOf', () => {
+  it('keeps GPU time over the frame interval visible when results arrive late', () => {
+    const sums = steadySums(5);
+    sums.gpuFrames = 2;
+    sums.gpuNs = 40 * NS_PER_MS;
+    expect(statsOf(sums, 0, { hasGpuTimer: true }).timings?.gpuBusyShare).toBe(1.25);
+  });
+
+  it('leaves the GPU share unknown when frames have no elapsed interval (edge case)', () => {
+    const sums = steadySums(2);
+    sums.intervalMs = 0;
+    sums.gpuFrames = 1;
+    sums.gpuNs = 4 * NS_PER_MS;
+    expect(statsOf(sums, 0, { hasGpuTimer: true }).timings?.gpuBusyShare).toBeNull();
+  });
+
   it('gives the per-frame means of the sums', () => {
     expect(statsOf(steadySums(10), 0, null)).toMatchObject({ frameMs: 16, cpuMs: 4, drawCallsPerFrame: 2 });
   });
@@ -45,6 +60,7 @@ describe('statsOf', () => {
 
     expect(timings).toEqual({
       gpuMs: null,
+      gpuBusyShare: null,
       hasGpuTimer: true,
       uploadsPerFrame: 0,
       uploadedTexelsPerFrame: 0,

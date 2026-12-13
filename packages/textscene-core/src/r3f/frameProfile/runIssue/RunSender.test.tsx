@@ -23,6 +23,7 @@ const RECORDING = {
   },
   timings: {
     gpuMs: null,
+    gpuBusyShare: null,
     hasGpuTimer: false,
     uploadsPerFrame: 0,
     uploadedTexelsPerFrame: 0,

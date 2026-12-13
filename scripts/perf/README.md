@@ -192,6 +192,14 @@ The preview JSON includes the browser version, capture options and the full
 If no GPU timer result arrives, the command still fails and the report retains the other
 measurements. A missing GPU time is `null`.
 
+`recording.timings.gpuBusyShare` divides the mean GPU time of the samples that arrived by
+the mean frame interval. The Performance panel and run report show the same share as a
+percentage. For example, 4 ms of GPU commands in a 16 ms interval gives 25%. At low shares
+the GPU may have time to lower its clock, so a change in milliseconds alone can mislead.
+This ratio measures the preview's commands. It cannot tell you the GPU frequency or how busy
+other applications are. Delayed samples can put the ratio above 100%. The share stays
+`null` without GPU results or a positive frame interval.
+
 ## Count the work behind a frame
 
 ```sh

@@ -71,6 +71,8 @@ export interface FrameStats {
 export interface FrameTimings {
   /** The mean GPU time of the frame's commands, or null while no GPU result has arrived. */
   gpuMs: number | null;
+  /** Mean GPU time divided by the mean frame interval. Late results can give a ratio above one. */
+  gpuBusyShare: number | null;
   /** False when the context offers no timer query, so every GPU time stays null. */
   hasGpuTimer: boolean;
   /** The mean texture uploads of the frame: each `texImage` and `texSubImage` call of the context. */

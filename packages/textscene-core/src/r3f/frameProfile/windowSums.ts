@@ -53,11 +53,11 @@ export function statsOf(
     objectsPerFrame: objects / frames,
     primitivesPerFrame: primitives / frames,
     programs,
-    ...(timings && { timings: timingsOf(sums, timings.hasGpuTimer) }),
+    ...(timings && { timings: timingsOf(sums, timings.hasGpuTimer, frameMs) }),
   };
 }
 
-function timingsOf(sums: WindowSums, hasGpuTimer: boolean): FrameTimings {
+function timingsOf(sums: WindowSums, hasGpuTimer: boolean, frameMs: number): FrameTimings {
   const { frames, gpuNs, uploads, sceneRenders, stepCpuMs, stepRuns, stepDrawCalls, stepGpuNs } = sums;
   const steps: StepStats[] = [];
   for (const step of STEP_KEYS) {
@@ -72,8 +72,10 @@ function timingsOf(sums: WindowSums, hasGpuTimer: boolean): FrameTimings {
       drawCallsPerFrame: (stepDrawCalls.get(step) ?? 0) / frames,
     });
   }
+  const gpuMs = sums.gpuMsPerFrame(gpuNs);
   return {
-    gpuMs: sums.gpuMsPerFrame(gpuNs),
+    gpuMs,
+    gpuBusyShare: gpuMs !== null && frameMs > 0 && Number.isFinite(frameMs) ? gpuMs / frameMs : null,
     hasGpuTimer,
     uploadsPerFrame: uploads / frames,
     uploadedTexelsPerFrame: sums.uploadedTexels / frames,

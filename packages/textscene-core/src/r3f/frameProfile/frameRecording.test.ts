@@ -110,6 +110,28 @@ describe('recorded render resources', () => {
 });
 
 describe('recordFrames', () => {
+  it('compares the mean of the arrived GPU samples to the frame interval', async () => {
+    const gpu = timerContext();
+    const profile = timed(gpu.renderer);
+    const recorded = recordFrames({ frames: 4 });
+    for (const [index, ms] of [2, 2, 14, 30].entries()) {
+      profile.beginFrame(index * FRAME_INTERVAL_MS);
+      gpu.advanceGpu(ms);
+      profile.endFrame();
+      gpu.resolve();
+    }
+    const [view] = await recorded;
+    expect(view!.gpuSpread?.medianMs).toBe(2);
+    expect(view!.timings.gpuBusyShare).toBe(6 / FRAME_INTERVAL_MS);
+  });
+
+  it('leaves the GPU share unknown without a timer (edge case)', async () => {
+    const profile = timed(cpuOnlyRenderer());
+    const recorded = recordFrames({ frames: 2 });
+    runFrames(profile, 0, 2);
+    expect((await recorded)[0]!.timings.gpuBusyShare).toBeNull();
+  });
+
   it('includes uniform uploads after a request between frames and excludes an open draw', async () => {
     const renderer = cpuOnlyRenderer();
     const gl = Object.assign(renderer.getContext(), { UNIFORM_BUFFER: 0x8a11, bufferSubData: vi.fn() });

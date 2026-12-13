@@ -1,6 +1,13 @@
 import type { DrawStats, FrameRecording, FrameTimings, GpuSpread, StepStats } from '../frameStats.js';
 import type { RecordedDevice } from '../recordedDevice.js';
-import { formatBytes, formatCount, formatPendingMs, formatMs, PENDING } from '../formatTimes.js';
+import {
+  formatBytes,
+  formatCount,
+  formatGpuShare,
+  formatPendingMs,
+  formatMs,
+  PENDING,
+} from '../formatTimes.js';
 import type { FunctionProfile } from '../functionTimes/sampleFunctions.js';
 import type { Run } from './recordRun.js';
 import { maxOf } from '../../../godot/math/extremes.js';
@@ -172,9 +179,10 @@ function tableCell(name: string): string {
   return name.split('|').join('\\|').split(/\r?\n/).join(' ');
 }
 
-function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings, spread: GpuSpread | null): string {
+function gpuTotalText({ hasGpuTimer, gpuMs, gpuBusyShare }: FrameTimings, spread: GpuSpread | null): string {
   if (!hasGpuTimer) return 'GPU n/a: this browser offers no GPU timer';
-  return `GPU ${formatPendingMs(gpuMs)} ms${spreadText(spread)}`;
+  const share = gpuBusyShare === null ? '' : `, ${formatGpuShare(gpuBusyShare)} of frame interval`;
+  return `GPU ${formatPendingMs(gpuMs)} ms${spreadText(spread)}${share}`;
 }
 
 function storedDepthText({ storedDepthRead, features }: RecordedDevice): string {
