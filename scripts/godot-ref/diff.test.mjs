@@ -11,12 +11,13 @@ import {
   diffAll,
   diffOne,
   isStale,
+  keepMismatch,
   parseArgs,
   residueTable,
   resolveFixture,
 } from './diff.mjs';
 import { join, resolve } from 'node:path';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 
@@ -32,6 +33,48 @@ function solidPng(width, height, [r, g, b] = [0, 0, 0]) {
   }
   return PNG.sync.write(png);
 }
+
+it('keeps both live check inputs and the highlighted difference beside the scene comparisons', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'stale-'));
+  try {
+    const fresh = solidPng(2, 3);
+    const live = solidPng(2, 3, [0, 1, 0]);
+    const { diff } = comparePngs(fresh, live);
+    await keepMismatch('view', { check: 'resize to 2x3', fresh, live, diff }, dir);
+    const read = (side) => readFile(join(dir, `view@resize-to-2x3.${side}.png`));
+    expect(await read('fresh')).toEqual(fresh);
+    expect(await read('live')).toEqual(live);
+    expect(await read('diff')).toEqual(PNG.sync.write(diff));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it('saves just the two input frames when the sizes differ', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'different-sizes-'));
+  try {
+    const fresh = solidPng(2, 3);
+    const live = solidPng(3, 2);
+    await keepMismatch('view', { check: 'orbit', fresh, live }, dir);
+    const read = (side) => readFile(join(dir, `view@orbit.${side}.png`));
+    expect(await read('fresh')).toEqual(fresh);
+    expect(await read('live')).toEqual(live);
+    await expect(read('diff')).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it('reports the write error when the destination cannot hold the frames', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'output-error-'));
+  try {
+    const frame = solidPng(1, 2);
+    const pair = { check: 'orbit', fresh: frame, live: frame };
+    await expect(keepMismatch('view', pair, join(dir, 'absent'))).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 describe('parseArgs', () => {
   it('reads --views, off by default', () => {
