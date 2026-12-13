@@ -17,7 +17,39 @@ import {
   isColorString,
   lightened,
   namedColor,
+  srgbToLinearColorInto,
 } from './color.js';
+
+describe('srgbToLinearColorInto', () => {
+  // Color.srgb_to_linear() in Godot 4.6.3, including values outside the display range.
+  it('uses the supplied colour and keeps the source and alpha intact', () => {
+    const input = Object.freeze({ r: 0.5, g: 0.02, b: 1.5, a: 0.25 });
+    const out = { r: 0, g: 0, b: 0, a: 0 };
+    expect(srgbToLinearColorInto(out, input)).toBe(out);
+    expect(out).toEqual({
+      r: 0.21404114365577698,
+      g: 0.0015479875728487968,
+      b: 2.5371556282043457,
+      a: 0.25,
+    });
+  });
+
+  it('reads the whole colour before replacing it in place (edge case)', () => {
+    const colour = { r: 1, g: 0, b: 0.5, a: 1 };
+    srgbToLinearColorInto(colour, colour);
+    expect(colour).toEqual({ r: 1, g: 0, b: 0.21404114365577698, a: 1 });
+  });
+
+  it('preserves negative light and extended range even at zero alpha (edge case)', () => {
+    const colour = { r: Math.fround(-0.1), g: 1.25, b: 0.5, a: 0 };
+    expect(srgbToLinearColorInto(colour, colour)).toEqual({
+      r: -0.0077399383299052715,
+      g: 1.6659400463104248,
+      b: 0.21404114365577698,
+      a: 0,
+    });
+  });
+});
 
 describe('isColorString', () => {
   it.each(['ff0000', '#ff0000', 'F00', '#f00a', 'ff000080', '#FF000080'])('reads the HTML hex %s', (text) => {

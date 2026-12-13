@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { withGodotAttributes } from '../../shaders/spatial/meshAttributes';
 import { canvasInstances } from '../../shaders/canvas/canvasMultiMesh';
+import { mutableCanvasRect } from '../../shaders/canvas/canvasRect';
 import { emulatedPointGeometry } from '../../shaders/template/emulatedPoints';
 import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
@@ -17,6 +18,7 @@ import {
   particleCommands,
   sameCommandLayout,
   surfaceCommands,
+  writeRectRun,
   type CanvasShaderCommand,
 } from './canvasCommands';
 
@@ -353,6 +355,51 @@ describe('boundByItem', () => {
   });
 });
 
+const rectCommand = (rect: { x: number; y: number; w: number; h: number }, transpose = false) =>
+  ({
+    kind: 'rect',
+    region: { rect, source: { x: 0, y: 0, w: 4, h: 4 }, clipUv: false, transpose },
+    modulate: { r: 1, g: 1, b: 1, a: 1 },
+  }) satisfies CanvasShaderCommand;
+
+describe('writeRectRun', () => {
+  function geometry() {
+    const item = new THREE.Mesh(new THREE.BufferGeometry());
+    boundByItem(item, []);
+    return item.geometry;
+  }
+
+  const first = rectCommand({ x: 0, y: 0, w: 8, h: 4 });
+
+  it('updates a run starting after another batch and drops its previous bounds', () => {
+    const target = geometry();
+    const regions = [mutableCanvasRect()];
+    const moved = rectCommand({ x: 12, y: 2, w: -8, h: 6 }, true);
+    writeRectRun(target, regions, [first], 0);
+    writeRectRun(target, regions, [first, moved], 1);
+
+    expect(regions[0]!.rect).toEqual({ x: 12, y: 2, w: 6, h: 8 });
+    expect(target.boundingBox!.min.toArray()).toEqual([12, -10, 0]);
+    expect(target.boundingBox!.max.toArray()).toEqual([18, -2, 0]);
+    expect(target.boundingSphere!.center.toArray()).toEqual([15, -6, 0]);
+    expect(target.boundingSphere!.radius).toBe(5);
+  });
+
+  it('names the absolute command index and the kind that replaced the rect (error case)', () => {
+    const mesh = meshCommands([canvasSurfaceGeometry(TRIANGLE)])[0]!;
+    const regions = [mutableCanvasRect(), mutableCanvasRect()];
+    expect(() => writeRectRun(geometry(), regions, [first, first, mesh], 1)).toThrow(
+      'expected a rect at command 2 of the batch layout, got mesh'
+    );
+  });
+
+  it('names a missing command when the list shrinks (edge case)', () => {
+    expect(() => writeRectRun(geometry(), [mutableCanvasRect()], [first], 1)).toThrow(
+      'expected a rect at command 1 of the batch layout, got no command'
+    );
+  });
+});
+
 describe('the item rect of one command', () => {
   function boxOf(command: CanvasShaderCommand): THREE.Box3 {
     const object = new THREE.Mesh(new THREE.BufferGeometry());
@@ -361,13 +408,6 @@ describe('the item rect of one command', () => {
   }
   const corners = (min: [number, number], max: [number, number]) =>
     new THREE.Box3(new THREE.Vector3(...min, 0), new THREE.Vector3(...max, 0));
-
-  const rectCommand = (rect: { x: number; y: number; w: number; h: number }, transpose = false) =>
-    ({
-      kind: 'rect',
-      region: { rect, source: { x: 0, y: 0, w: 4, h: 4 }, clipUv: false, transpose },
-      modulate: { r: 1, g: 1, b: 1, a: 1 },
-    }) satisfies CanvasShaderCommand;
 
   it('takes a flipped rect at its own position with its size made positive, with y negated', () => {
     expect(boxOf(rectCommand({ x: 8, y: 6, w: -16, h: -4 }))).toEqual(corners([8, -10], [24, -6]));

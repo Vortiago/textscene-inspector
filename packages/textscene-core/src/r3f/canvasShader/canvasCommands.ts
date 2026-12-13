@@ -101,7 +101,7 @@ const corner = new THREE.Vector3();
 /**
  * Bounds `object` by the item rect of `commands`, which a canvas group's region reads.
  * @canonical Bound a canvas shader batch by its item rect
- * @notPerFrame each new batch creates its bounds once, then updates them through boundAgain
+ * @notPerFrame a batch creates bounds once. Rects update via writeRectRun, meshes via boundAgain.
  */
 export function boundByItem(
   object: THREE.Object3D & { geometry: THREE.BufferGeometry },
@@ -140,8 +140,11 @@ export function writeRectRun(
 ): void {
   const box = geometry.boundingBox!.makeEmpty();
   for (let i = 0; i < regions.length; i++) {
-    const command = commands[first + i]!;
-    if (command.kind !== 'rect') throw new Error('expected the same rect batch layout');
+    const command = commands[first + i];
+    if (command?.kind !== 'rect')
+      throw new Error(
+        `expected a rect at command ${first + i} of the batch layout, got ${command?.kind ?? 'no command'}`
+      );
     const { region, modulate } = command;
     const written = textureRectRegionInto(regions[i]!, region.rect, region.source, modulate, region);
     growByRect(box, written.rect);
