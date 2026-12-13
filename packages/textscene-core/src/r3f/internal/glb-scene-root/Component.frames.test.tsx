@@ -6,12 +6,17 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { TscnNode } from '../../../parser/types';
-import { parsedNode, translated } from '../../../parser/testing/parserKit';
+import { fileBytes } from '@textscene/dev-kit';
+import { join } from 'node:path';
+import { parseTscnContent } from '../../../scene/parseScene';
+import { DispatchedScene } from '../../testing/DispatchedScene';
+import { applyRootScale } from '../../../resources/formats/glb/rootScale';
+import { fixturesDir, parsedNode, translated } from '../../../parser/testing/parserKit';
 import { NodeDispatcher } from '../../NodeDispatcher';
 import { SceneStack } from '../../testing/SceneStack';
 import { visibleInTree } from '../../visibleInTree';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
-import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
+import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { worldPosition } from './glbGraph.testkit';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
@@ -138,6 +143,84 @@ describe('GLBSceneRoot — a node added below a Skeleton3D', () => {
 });
 
 describe('GLBSceneRoot — a node added below a BoneAttachment3D', () => {
+  const external = 'external_skeleton = NodePath("../../../Rig")\nuse_external_skeleton = true\nbone_idx = 0';
+  it.each([
+    ['external', external, [6, 0, 0]],
+    ['singular parent and external', external, [6, 0, 0], 'Transform3D(0,0,0,0,1,0,0,0,1,3,0,0)'],
+    ['internal', 'bone_idx = 1', [0, 0, 0]],
+    ['original', '', [1.5, 0.5, 0]],
+  ] as const)(
+    'mounts a top_level attachment in world space with its %s binding',
+    async (_, binding, [x, y, z], model: string = translated(3, 0, 0)) => {
+      const fake = createFakeResourceLoader();
+      const glb = await createGLBMesh(
+        fileBytes(join(fixturesDir(), 'meshes', 'unit-glb-skeleton-bones.glb')),
+        AS_BONES
+      );
+      seedGlbInstance(fake, GLB_PATH, glb);
+      const { sceneGraph } = parseTscnContent(
+        `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "Hip"
+bones/0/position = Vector3(6,0,0)
+[node name="Model" parent="." instance=ExtResource("1")]
+transform = ${model}
+[node name="Sword" parent="Model/Skeleton3D"]
+top_level = true
+${binding}
+[node name="Marker" type="Node3D" parent="Model/Skeleton3D/Sword"]`,
+        'res://main.tscn'
+      );
+      const renderer = await ReactThreeTestRenderer.create(
+        <DispatchedScene sceneGraph={sceneGraph!} loader={fake.loader} />
+      );
+      await settleLoads();
+      const root = renderer.scene.instance;
+      expect(worldPosition(root, 'Hip')).toEqual([3, 0, 0]);
+      for (const name of ['Sword', 'Marker']) {
+        const object = root.getObjectByName(name)!;
+        object.updateWorldMatrix(true, false);
+        expect
+          .soft(object.matrixWorld.elements)
+          .toEqual(new THREE.Matrix4().makeTranslation(x, y, z).elements);
+      }
+      await renderer.unmount();
+    }
+  );
+
+  it('mounts a relayed attachment and its children independently of the joint', async () => {
+    const fake = createFakeResourceLoader();
+    const glb = await createGLBMesh(
+      fileBytes(join(fixturesDir(), 'meshes', 'unit-glb-skeleton-bones.glb')),
+      AS_BONES
+    );
+    seedGlbInstance(fake, GLB_PATH, glb);
+    const { sceneGraph } = parseTscnContent(
+      `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+[node name="Sword" parent="Model/Skeleton3D"]
+bone_idx = 1
+[node name="Marker" type="Node3D" parent="Model/Skeleton3D/Sword"]
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = ${translated(9, 0, 0)}
+remote_path = NodePath("../Model/Skeleton3D/Sword")`,
+      'res://main.tscn'
+    );
+    const renderer = await ReactThreeTestRenderer.create(
+      <DispatchedScene sceneGraph={sceneGraph!} loader={fake.loader} />
+    );
+    await settleLoads();
+    const root = renderer.scene.instance;
+    expect(worldPosition(root, 'Hip')).toEqual([0, 0, 0]);
+    expect.soft(worldPosition(root, 'Sword')).toEqual([9, 0, 0]);
+    expect(worldPosition(root, 'Marker')).toEqual([9, 0, 0]);
+    await renderer.unmount();
+  });
+
   it('is hidden with the BoneAttachment3D', async () => {
     const hiddenAttachment: TscnNode = {
       ...skeletonOverride({ visible: 'false' }),
@@ -149,4 +232,52 @@ describe('GLBSceneRoot — a node added below a BoneAttachment3D', () => {
 
     expect(visibleInTree(markerMesh(renderer))).toBe(false);
   });
+});
+
+describe('scene riders on a scaled GLB', () => {
+  it.each([
+    [false, true, 1, 1, 'none'],
+    [false, true, 4, 1, 'armature'],
+    [false, true, 4, 1, 'skeleton'],
+    [true, true, 1, 1, 'none'],
+    [false, false, 2, 2, 'none'],
+  ] as const)(
+    'mounts in bone space with a root skeleton %s and bake %s at x=%s scale=%s with edit %s',
+    async (asBones, bake, x, size, edit) => {
+      const fake = createFakeResourceLoader();
+      const file = asBones ? 'unit-glb-skeleton-bones.glb' : 'unit-glb-skeleton.glb';
+      const glb = await createGLBMesh(
+        fileBytes(join(fixturesDir(), 'meshes', file)),
+        asBones ? AS_BONES : NO_SIDECAR
+      );
+      applyRootScale(glb, { scale: 2, bake });
+      seedGlbInstance(fake, GLB_PATH, glb);
+      const parent = asBones ? 'Model' : 'Model/Armature';
+      const index = asBones ? 1 : 0;
+      const { sceneGraph } = parseTscnContent(
+        `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+${edit === 'armature' ? '[node name="Armature" parent="Model"]\ntransform = ' + translated(3, 0, 0) : ''}
+[node name="Skeleton3D" parent="${parent}"]
+${edit === 'skeleton' ? 'transform = ' + translated(3, 0, 0) : ''}
+bones/${index}/position = Vector3(1,0,0)
+[node name="Flag" type="BoneAttachment3D" parent="${parent}/Skeleton3D"]
+bone_idx = ${index}`,
+        'res://main.tscn'
+      );
+      const renderer = await ReactThreeTestRenderer.create(
+        <DispatchedScene sceneGraph={sceneGraph!} loader={fake.loader} />
+      );
+      await settleLoads();
+      const root = renderer.scene.instance;
+      root.updateMatrixWorld(true);
+      expect(worldPosition(root, 'Hip')).toEqual([x, 0, 0]);
+      expect(root.getObjectByName('Flag')!.matrixWorld.elements).toEqual(
+        new THREE.Matrix4().makeScale(size, size, size).setPosition(x, 0, 0).elements
+      );
+      await renderer.unmount();
+    }
+  );
 });

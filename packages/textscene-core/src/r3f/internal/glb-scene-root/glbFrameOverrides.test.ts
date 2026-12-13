@@ -18,6 +18,14 @@ import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpac
 import type { TscnNode } from '../../../parser/types';
 import { applyRootScale } from '../../../resources/formats/glb/rootScale';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
+import { liveTreeOf } from '../../liveSceneTree';
+import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
+import { contextOver, runPass, treeSnapshot } from '../../liveSceneTree.testkit';
+import { TscnParser } from '../../../parser/TscnParser';
+import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
+import { seatBoneAttachments } from '../../../nodes/3d/skeleton/boneattachment3d/boneAttachmentSeats';
+import { bindMeshesToSkeletons } from '../../../nodes/3d/skeleton3d/skeletonBindings';
+import { glbFrameSeats } from './glbFrameSeats';
 import { visibleInTree } from '../../visibleInTree';
 import { worldPosition, worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects, glbSceneRootChildren } from './glbHierarchy';
@@ -158,7 +166,7 @@ describe('applyGlbNodeOverrides on a BoneAttachment3D', () => {
     expect([visibleInTree(sword), visibleInTree(body)]).toEqual([false, true]);
   });
 
-  it('warns that its transform is replaced by the bone’s pose, and moves nothing', async () => {
+  it('quietly replaces the transform of a bound rider with its bone pose', async () => {
     const { root, entries, sword } = await loadRig();
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
@@ -166,10 +174,10 @@ describe('applyGlbNodeOverrides on a BoneAttachment3D', () => {
     root.updateMatrixWorld(true);
 
     expect(sword.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([0, 0, 0]);
-    expect(warn.mock.calls[0]![0]).toContain('bone_attachment_3d.cpp:311');
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it('warns for bone_name and names the issue', async () => {
+  it('accepts an unknown bone_name without a warning', async () => {
     const { root, entries } = await loadRig();
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
@@ -179,7 +187,7 @@ describe('applyGlbNodeOverrides on a BoneAttachment3D', () => {
       entries
     );
 
-    expect(warn.mock.calls[0]![0]).toContain('#980');
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 
@@ -212,6 +220,327 @@ async function loadSkeleton(asBones = false) {
   const bytes = fileBytes(join(fixturesDir(), 'meshes', file));
   return createGLBMesh(bytes, asBones ? AS_BONES : NO_SIDECAR);
 }
+
+describe('attachments on imported skeletons', () => {
+  async function rig() {
+    const bytes = fileBytes(join(fixturesDir(), 'meshes', 'unit-glb-rig.glb'));
+    return cloneWithMaterials(await createGLBMesh(bytes, AS_BONES));
+  }
+  const torso = (rawProperties: Record<string, string>) =>
+    frameOverride('Skeleton3D/Torso', { rawProperties });
+  it.each([
+    [{ bone_idx: '2' }, [-1.5, 0.5, 0]],
+    [{ bone_name: '"Arm"' }, [-1.5, 0.5, 0]],
+    [{ bone_idx: '99' }, [-1.5, 0, 0]],
+    [{ bone_name: '"zz"' }, [-1.5, 0, 0]],
+    [{ bone_name: '"Arm"', bone_idx: '0' }, [0, 0, 0]],
+    [{ bone_idx: '0', bone_name: '"Arm"' }, [-1.5, 0.5, 0]],
+  ] as const)('applies %o in file order and restores the import seat', async (raw, expected) => {
+    const root = await rig();
+    applyGlbNodeOverrides(root, [torso(raw)]);
+    expect(worldPosition(root, 'Torso')).toEqual(expected);
+    applyGlbNodeOverrides(root, []);
+    expect(worldPosition(root, 'Torso')).toEqual([-1.5, 0, 0]);
+  });
+
+  it('leaves an unbound rider at import while an invalid index rebinds by name', async () => {
+    const root = await rig();
+    const pose = frameOverride('Skeleton3D', { rawProperties: { 'bones/1/position': 'Vector3(3,4,5)' } });
+    applyGlbNodeOverrides(root, [pose, torso({ bone_name: '"zz"' })]);
+    expect(worldPosition(root, 'Torso')).toEqual([-1.5, 0, 0]);
+    applyGlbNodeOverrides(root, [pose, torso({ bone_idx: '99' })]);
+    expect(worldPosition(root, 'Torso')).toEqual([3, 4, 5]);
+  });
+
+  const transform = 'Transform3D(1,0,0,0,1,0,0,0,1,1,1,0)';
+  it('writes the attachment transform to Torso and carries Arm', async () => {
+    const root = await rig();
+    applyGlbNodeOverrides(root, [torso({ override_pose: 'true', transform })]);
+    expect(worldPosition(root, 'Torso')).toEqual([1, 1, 0]);
+    expect(worldPosition(root, 'Arm')).toEqual([1, 2, 0]);
+  });
+
+  it('moves skinned vertices with the bone the attachment drives', async () => {
+    const root = cloneWithMaterials(await loadSkeleton(true));
+    const body = root.getObjectByName('Body') as THREE.SkinnedMesh;
+    root.updateMatrixWorld(true);
+    const before = worldVertex(body, 0);
+    applyGlbNodeOverrides(root, [
+      frameOverride('Skeleton3D/Sword', {
+        rawProperties: {
+          bone_idx: '1',
+          override_pose: 'true',
+          transform,
+        },
+      }),
+    ]);
+    root.updateMatrixWorld(true);
+    expect(worldVertex(body, 0).sub(before).toArray()).toEqual([1, 1, 0]);
+    expect(worldPosition(root, 'Sword')).toEqual([1, 1, 0]);
+  });
+
+  async function scene(text: string, source?: THREE.Object3D) {
+    const glb = source ?? (await loadSkeleton(true));
+    const file = 'res://model.glb';
+    const main = new TscnParser().parse(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="${file}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+${text}`);
+    const tree = liveTreeOf(
+      main.nodes,
+      contextOver(main, { [file]: synthesiseGLBScene(file) }, { [file]: glb })
+    );
+    return { tree, glb };
+  }
+
+  it.each(['Model/Skeleton3D', 'Model/Missing'])(
+    'keeps a native subtree under %s at its display path',
+    async (parent) => {
+      const { tree } = await scene(`[node name="Holder" type="Node3D" parent="${parent}"]
+[node name="Rig" type="Skeleton3D" parent="${parent}/Holder"]
+bones/0/name = "Pivot"
+bones/0/position = Vector3(2,3,4)
+[node name="Flag" type="BoneAttachment3D" parent="${parent}/Holder/Rig"]
+bone_idx = 0`);
+      const display = 'Root/Model/Holder/Rig/Flag';
+      expect(tree.at(display)).toBeTruthy();
+      expect(runPass(seatBoneAttachments, tree).get(display)?.localUnder(null).origin).toEqual({
+        x: 2,
+        y: 3,
+        z: 4,
+      });
+    }
+  );
+
+  it('maps a nested GLB and its rider through both imported skeletons', async () => {
+    const { tree } = await scene(`[node name="Inner" parent="Model/Skeleton3D" instance=ExtResource("1")]
+[node name="Sword" parent="Model/Skeleton3D/Inner/Skeleton3D"]
+bone_idx = 1
+[node name="Flag" type="BoneAttachment3D" parent="Model/Skeleton3D/Inner/Skeleton3D"]
+bone_idx = 2`);
+    const display = 'Root/Model/Inner';
+    expect(tree.at(display + '/Flag')).toBeTruthy();
+    expect(runPass(seatBoneAttachments, tree).get(display + '/Flag')?.bone).toBe(2);
+    expect(runPass(glbFrameSeats, tree).get(display)?.seats.get('Skeleton3D/Sword')?.bone).toBe(1);
+  });
+
+  it('shares the driven pose with a native skin below an imported frame', async () => {
+    const { tree } = await scene(`[node name="Rig" type="Skeleton3D" parent="Model/Skeleton3D"]
+bones/0/name = "Pivot"
+[node name="Drive" type="BoneAttachment3D" parent="Model/Skeleton3D/Rig"]
+bone_idx = 0
+override_pose = true
+transform = ${transform}
+[node name="Mesh" type="MeshInstance3D" parent="Model/Skeleton3D/Rig"]
+skeleton = NodePath("..")`);
+    const skin = runPass(bindMeshesToSkeletons, tree).get('Root/Model/Rig/Mesh');
+    expect(skin?.matrices[0]?.origin).toEqual({ x: 1, y: 1, z: 0 });
+  });
+
+  it('projects a baked nested skeleton into the same units as its bone table', async () => {
+    const source = await loadSkeleton();
+    applyRootScale(source, { scale: 2, bake: true });
+    const { tree } = await scene(
+      `[node name="Skeleton3D" parent="Model/Armature"]
+bones/0/position = Vector3(1,0,0)
+[node name="Flag" type="BoneAttachment3D" parent="Model/Armature/Skeleton3D"]
+bone_idx = 0`,
+      source
+    );
+    expect(runPass(seatBoneAttachments, tree).get('Root/Model/Armature/Flag')?.global).toEqual(
+      moveBy(1, 0, 0).transform
+    );
+  });
+
+  it.each([false, true])(
+    'relays promoted content after rebinding, with a content override %s',
+    async (edited) => {
+      const { tree } = await scene(`[node name="Target" type="Node3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,9,0,0)
+[node name="Sword" parent="Model/Skeleton3D"]
+bone_idx = 1
+${edited ? '[node name="Sword" parent="Model/Skeleton3D/Sword"]\ntransform = ' + transform : ''}
+[node name="Relay" type="RemoteTransform3D" parent="Model/Skeleton3D/Sword/Sword"]
+remote_path = NodePath("../../../../../Target")`);
+      expect(runPass(liveNodePatches, tree).get('Root/Target')?.transform).toEqual(
+        moveBy(edited ? 1 : 0, edited ? 1 : 0, 0).transform
+      );
+    }
+  );
+
+  it.each(['original', 'rebound', 'driver'])(
+    'renders the final transform relayed to the %s attachment',
+    async (kind) => {
+      const { tree, glb } =
+        await scene(`${kind === 'original' ? '' : '[node name="Sword" parent="Model/Skeleton3D"]\nbone_idx = 1'}
+${kind === 'driver' ? 'override_pose = true' : ''}
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,9,0,0)
+remote_path = NodePath("../Model/Skeleton3D/Sword")`);
+      const root = cloneWithMaterials(glb);
+      const key = 'Root/Model/Skeleton3D/Sword';
+      const local =
+        runPass(seatBoneAttachments, tree).get(key)?.localUnder(null) ??
+        runPass(liveNodePatches, tree).get(key)?.transform;
+      expect(local).toEqual(moveBy(9, 0, 0).transform);
+      applyGlbNodeOverrides(root, [], undefined, undefined, runPass(glbFrameSeats, tree).get('Root/Model'));
+      expect.soft(worldPosition(root, 'Hip')).toEqual([kind === 'driver' ? 9 : 0, 0, 0]);
+      expect(worldPosition(root, 'Sword')).toEqual([9, 0, 0]);
+      applyGlbNodeOverrides(root, []);
+      expect(worldPosition(root, 'Sword')).toEqual([1.5, 0.5, 0]);
+    }
+  );
+
+  it('resolves external paths that visit the imported AnimationPlayer', async () => {
+    vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementationOnce((_, onLoad) => {
+      const texture = new THREE.Texture<HTMLImageElement>();
+      onLoad?.(texture);
+      return texture;
+    });
+    const source = await createGLBMesh(
+      fileBytes(join(fixturesDir(), 'meshes', 'unit-glb-normal-map-no-tangents.glb')),
+      AS_BONES
+    );
+    const { tree } = await scene(
+      `[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "Pivot"
+bones/0/position = Vector3(6,0,0)
+[node name="Flag" type="BoneAttachment3D" parent="."]
+bone_idx = 0
+use_external_skeleton = true
+external_skeleton = NodePath("../Model/AnimationPlayer/../../Rig")`,
+      source
+    );
+    expect(tree.at('Root/Model/AnimationPlayer')).toBeTruthy();
+    expect(runPass(seatBoneAttachments, tree).get('Root/Flag')?.localUnder(null)).toEqual(
+      moveBy(6, 0, 0).transform
+    );
+  });
+
+  it('publishes a relay target at the display path below a skeleton', async () => {
+    const { tree } = await scene(`[node name="Target" type="Node3D" parent="Model/Skeleton3D"]
+[node name="Relay" type="RemoteTransform3D" parent="Model/Skeleton3D"]
+transform = ${transform}
+remote_path = NodePath("../Target")`);
+    expect(runPass(liveNodePatches, tree).get('Root/Model/Target')?.transform).toEqual(
+      moveBy(1, 1, 0).transform
+    );
+  });
+
+  it('resolves an external bone by name against a previously instanced GLB', async () => {
+    const { tree, glb } = await scene(`[node name="A" parent="." instance=ExtResource("1")]
+[node name="B" parent="." instance=ExtResource("1")]
+[node name="Sword" parent="B/Skeleton3D"]
+external_skeleton = NodePath("../../../A/Skeleton3D")
+use_external_skeleton = true
+bone_name = "Hip"`);
+    const binding = sceneAttachments(tree, treeSnapshot(tree)).bindings.get('Root/B/Skeleton3D/Sword');
+    expect(binding?.bone).toBe(1);
+    const root = cloneWithMaterials(glb);
+    applyGlbNodeOverrides(root, [], undefined, undefined, runPass(glbFrameSeats, tree).get('Root/B'));
+    expect(worldPosition(root, 'Sword')).toEqual([0, 0, 0]);
+  });
+
+  it('seats a scene attachment on the imported bone at its display path', async () => {
+    const { tree } = await scene(`[node name="Flag" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_idx = 2`);
+    expect(runPass(seatBoneAttachments, tree).get('Root/Model/Flag')?.localUnder(null).origin).toEqual({
+      x: 1.5,
+      y: 0.5,
+      z: 0,
+    });
+  });
+
+  it('keeps the global read by an earlier rider on the joint, skin and later riders', async () => {
+    const { tree, glb } = await scene(`[node name="Sword" parent="Model/Skeleton3D"]
+bone_idx = 1
+[node name="Skeleton3D" parent="Model"]
+bones/1/position = Vector3(3, 4, 5)
+[node name="Flag" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_idx = 1`);
+    const root = cloneWithMaterials(glb);
+    const body = root.getObjectByName('Body') as THREE.SkinnedMesh;
+    root.updateMatrixWorld(true);
+    const before = worldVertex(body, 0);
+    applyGlbNodeOverrides(root, [], undefined, undefined, runPass(glbFrameSeats, tree).get('Root/Model'));
+    root.updateMatrixWorld(true);
+    expect(runPass(seatBoneAttachments, tree).get('Root/Model/Flag')?.localUnder(null).origin).toEqual({
+      x: 0,
+      y: 0,
+      z: 0,
+    });
+    expect.soft(worldPosition(root, 'Hip')).toEqual([0, 0, 0]);
+    expect.soft(worldPosition(root, 'Sword')).toEqual([0, 0, 0]);
+    expect(worldVertex(body, 0).sub(before).toArray()).toEqual([0, 0, 0]);
+  });
+
+  it('keeps the edited local when a rider reads the bone after the edit', async () => {
+    const { tree, glb } = await scene(`[node name="Skeleton3D" parent="Model"]
+bones/1/position = Vector3(3, 4, 5)
+[node name="Sword" parent="Model/Skeleton3D"]
+bone_idx = 1`);
+    const root = cloneWithMaterials(glb);
+    applyGlbNodeOverrides(root, [], undefined, undefined, runPass(glbFrameSeats, tree).get('Root/Model'));
+    expect(worldPosition(root, 'Sword')).toEqual([3, 4, 5]);
+  });
+
+  it('rejects a missing intermediate node even when climbing back to a valid frame', async () => {
+    const { tree } = await scene(`[node name="Flag" type="BoneAttachment3D" parent="."]
+bone_idx = 2
+use_external_skeleton = true
+external_skeleton = NodePath("../Model/Skeleton3D/Sword/Missing/../..")`);
+    expect(runPass(seatBoneAttachments, tree).has('Root/Flag')).toBe(false);
+  });
+
+  it('walks an unedited imported mesh on the path to an external skeleton', async () => {
+    const { tree } = await scene(`[node name="Flag" type="BoneAttachment3D" parent="."]
+bone_idx = 2
+use_external_skeleton = true
+external_skeleton = NodePath("../Model/Skeleton3D/Sword/Sword/../..")`);
+    expect(runPass(seatBoneAttachments, tree).get('Root/Flag')?.localUnder(null).origin).toEqual({
+      x: 1.5,
+      y: 0.5,
+      z: 0,
+    });
+  });
+
+  it('poses the imported skin and a second scene attachment from a scene driver', async () => {
+    const { tree, glb } = await scene(`[node name="Drive" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_idx = 1
+override_pose = true
+transform = ${transform}
+[node name="Flag" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_name = "Sword"`);
+    const root = cloneWithMaterials(glb);
+    const body = root.getObjectByName('Body') as THREE.SkinnedMesh;
+    root.updateMatrixWorld(true);
+    const before = worldVertex(body, 0);
+    applyGlbNodeOverrides(root, [], undefined, undefined, runPass(glbFrameSeats, tree).get('Root/Model'));
+    root.updateMatrixWorld(true);
+    expect(worldVertex(body, 0).sub(before).toArray()).toEqual([1, 1, 0]);
+    expect(runPass(seatBoneAttachments, tree).get('Root/Model/Flag')?.localUnder(null).origin).toEqual({
+      x: 2.5,
+      y: 1.5,
+      z: 0,
+    });
+  });
+
+  it('reaches a native external skeleton from an imported attachment', async () => {
+    const { tree, glb } = await scene(`[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "Pivot"
+bones/0/position = Vector3(2,3,4)
+[node name="Sword" parent="Model/Skeleton3D"]
+external_skeleton = NodePath("../../../Rig")
+use_external_skeleton = true
+bone_idx = 0`);
+    const root = cloneWithMaterials(glb);
+    const seats = runPass(glbFrameSeats, tree).get('Root/Model');
+    expect(seats).toBeDefined();
+    applyGlbNodeOverrides(root, [], undefined, undefined, seats);
+    expect(worldPosition(root, 'Sword')).toEqual([2, 3, 4]);
+  });
+});
 
 describe('an imported skeleton pose', () => {
   const turn = 'Quaternion(0, 0, 0.5, 0.866025)';
@@ -346,6 +675,22 @@ describe('changing an imported pose', () => {
     expect(worldPosition(root, 'Sword')).toEqual([2, 2, 3]);
     applyGlbNodeOverrides(root, []);
     expect(worldPosition(root, 'Sword')).toEqual([3, 1, 0]);
+  });
+
+  it('restores the ordinary parent after a top_level attachment stops ignoring the model', async () => {
+    const root = await loadSkeleton(true);
+    root.position.x = 3;
+    const sword = root.getObjectByName('Sword')!;
+    applyGlbNodeOverrides(root, []);
+    const original = sword.parent;
+    applyGlbNodeOverrides(root, [
+      frameOverride('Skeleton3D/Sword', { rawProperties: { top_level: 'true' } }),
+    ]);
+    root.updateMatrixWorld(true);
+    expect.soft(sword.matrixWorld.elements.slice(12, 15)).toEqual([1.5, 0.5, 0]);
+    applyGlbNodeOverrides(root, []);
+    expect(sword.parent).toBe(original);
+    expect(worldPosition(root, 'Sword')).toEqual([4.5, 0.5, 0]);
   });
 
   it('detaches Sword from a collapsed Hip and restores the parent on reset', async () => {

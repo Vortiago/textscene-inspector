@@ -358,6 +358,7 @@ export function rootScope(ctx: LiveTreeContext): SceneScope {
  * children resolve in the sub-scene's scope, `front`, `inline`, `glb` and `tiles` children in the outer scope.
  */
 export interface LiveChildGroup {
+  glb?: THREE.Object3D;
   origin: 'front' | 'merged' | 'inline' | 'glb' | 'tiles';
   children: readonly LiveNode[];
   /** Both pools this group's children resolve their own refs against, as a {@link SceneScope}. */
@@ -445,7 +446,7 @@ function glbInstanceGroups(
   const { attached, rest } = splitAttachedChildren(object, hostChildren);
   const stamped = attached.map((child) => withFallbackScope(child, hostScope));
   const ordered = glbSceneRootChildren(object, stamped, rest);
-  if (rest.length === 0) return [{ origin: 'glb', children: ordered, scope: hostScope }];
+  if (rest.length === 0) return [{ origin: 'glb', glb: object, children: ordered, scope: hostScope }];
   const hostOwn = new Set<TscnNode>(rest);
   const runs: { origin: 'glb' | 'inline'; children: TscnNode[] }[] = [];
   for (const child of ordered) {
@@ -453,7 +454,7 @@ function glbInstanceGroups(
     if (runs.at(-1)?.origin === origin) runs.at(-1)!.children.push(child);
     else runs.push({ origin, children: [child] });
   }
-  return runs.map((run) => ({ ...run, scope: hostScope }));
+  return runs.map((run) => ({ ...run, glb: object, scope: hostScope }));
 }
 
 /**
@@ -682,7 +683,8 @@ export class LiveTree {
 
   constructor(
     readonly roots: readonly TscnNode[],
-    readonly ctx: LiveTreeContext
+    readonly ctx: LiveTreeContext,
+    readonly projectStep?: (step: LiveStep) => LiveStep
   ) {
     this.scenes = snapshotScenes(ctx);
     this.sources = {
@@ -742,9 +744,10 @@ export class LiveTree {
    * step read is unchanged.
    */
   stepOf(node: LiveNode, scope: SceneScope): LiveStep {
-    return stepsByNode(node, scopeOf(node, scope), this.sources, (recording) =>
+    const step = stepsByNode(node, scopeOf(node, scope), this.sources, (recording) =>
       liveStep(node, scope, recording)
     );
+    return this.projectStep?.(step) ?? step;
   }
 
   /**

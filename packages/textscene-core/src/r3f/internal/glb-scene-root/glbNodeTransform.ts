@@ -6,8 +6,25 @@ import {
   placedLocalParts,
   type NodeTransformParts,
 } from '../../nodeTransform';
+import type { Transform3D } from '../../../godot/math/transform3d';
+import { vector3Scaled } from '../../../godot/math/vector';
 import { godotBoneRest } from '../../../resources/formats/glb/godotNodes';
 import { declaredPoses, publishDeclaredPose, type DeclaredPose } from '../../animation/declaredPose';
+
+/**
+ * rootScale.ts carries the bake on the first object's basis, so its descendants
+ * express offsets in unscaled units. Pass the reciprocal to read a scene local.
+ */
+export function bakedLocal(local: Transform3D, top: boolean, bake: number): Transform3D {
+  if (bake === 1) return local;
+  if (!top) return { ...local, origin: vector3Scaled(local.origin, 1 / bake) };
+  return {
+    basis_x: vector3Scaled(local.basis_x, bake),
+    basis_y: vector3Scaled(local.basis_y, bake),
+    basis_z: vector3Scaled(local.basis_z, bake),
+    origin: local.origin,
+  };
+}
 
 // Keep the updater a node owns before its first override. A skinned mesh needs it to stay in skeleton space.
 const intrinsicUpdate = perObject((target: THREE.Object3D) =>

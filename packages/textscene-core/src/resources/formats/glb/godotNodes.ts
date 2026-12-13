@@ -18,7 +18,10 @@ import { isMeshInstance } from './meshInstances';
 type BoneTables = ReadonlyMap<string, readonly Bone[]>;
 
 // eslint-disable-next-line no-restricted-syntax -- cloneWithMaterials shares the import tables across roots
-const tables = new WeakMap<THREE.Object3D, { bones: BoneTables; scale: number }>();
+const tables = new WeakMap<
+  THREE.Object3D,
+  { bones: BoneTables; scale: number; scene: readonly GltfSceneNode[] }
+>();
 
 export function shareBoneTables(source: THREE.Object3D, clone: THREE.Object3D): void {
   const imported = tables.get(source);
@@ -29,16 +32,21 @@ export function importedBoneTables(root: THREE.Object3D): BoneTables | undefined
   return tables.get(root)?.bones;
 }
 
+/** All paths of a rigged import, including nodes with no corresponding Three object. */
+export function importedRigScene(root: THREE.Object3D): readonly GltfSceneNode[] | undefined {
+  return tables.get(root)?.scene;
+}
+
 export function bakedBoneScale(root: THREE.Object3D): number {
   return tables.get(root)?.scale ?? 1;
 }
 
 /** Godot scales rests and poses before scene edits (resource_importer_scene.cpp:573-586). */
 export function bakeBoneTables(root: THREE.Object3D, scale: number): void {
-  const imported = importedBoneTables(root);
+  const imported = tables.get(root);
   if (!imported) return;
   const bones = new Map<string, readonly Bone[]>();
-  for (const [path, table] of imported) {
+  for (const [path, table] of imported.bones) {
     bones.set(
       path,
       table.map((bone) => {
@@ -48,7 +56,7 @@ export function bakeBoneTables(root: THREE.Object3D, scale: number): void {
       })
     );
   }
-  tables.set(root, { bones, scale });
+  tables.set(root, { ...imported, bones, scale });
 }
 
 const TAG_KEY = 'textsceneGodot';
@@ -124,7 +132,7 @@ export function tagGodotNodes(
   for (const { path, bones } of scene) {
     if (bones) skeletons.set(path, gltfBoneTable(nodes, bones));
   }
-  if (skeletons.size) tables.set(root, { bones: skeletons, scale: 1 });
+  if (skeletons.size) tables.set(root, { bones: skeletons, scale: 1, scene });
   for (const godotNode of scene) {
     const object = objectOf(godotNode);
     const tag = object && tagOf(object);

@@ -13,12 +13,15 @@ import type { Skeleton3DProperties, SkeletonLayer } from '../../skeleton3d/types
 export interface LoadedPose {
   bones: readonly Bone[];
   globals: ReadonlyMap<number, Transform3D>;
+  /** Local values behind retained globals, for renderers that compose a joint hierarchy. */
+  readonly drawnBones: readonly Bone[];
 }
 
 export class LoadedSkeletonPose {
   private readonly bones: Bone[];
   private hasPoseWrite = false;
   private readonly globals = new Map<number, Transform3D>();
+  private readonly retainedBones = new Map<number, Bone>();
   private editor?: BonePoses;
   private showRestOnly: boolean;
   private applied = false;
@@ -63,6 +66,7 @@ export class LoadedSkeletonPose {
     // skeleton_3d.cpp:532-563
     for (let bone = index; bone >= 0 && !this.globals.has(bone); bone = this.poses.parentOf(bone)) {
       this.globals.set(bone, this.poses.globalPose(bone));
+      this.retainedBones.set(bone, this.bones[bone]!);
     }
     return pose;
   }
@@ -91,7 +95,19 @@ export class LoadedSkeletonPose {
 
   result(): LoadedPose | undefined {
     if (!this.hasPoseWrite && (!this.applied || !this.globals.size)) return undefined;
-    return { bones: this.bones, globals: this.globals };
+    const { bones, globals, retainedBones } = this;
+    return {
+      bones,
+      globals,
+      get drawnBones() {
+        if (!globals.size) return bones;
+        // A retained global always includes its ancestors. Reuse their original
+        // locals to compose the same hierarchy even when a parent has zero scale.
+        const drawn = [...bones];
+        for (const index of globals.keys()) drawn[index] = retainedBones.get(index)!;
+        return drawn;
+      },
+    };
   }
 }
 

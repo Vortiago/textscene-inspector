@@ -9,6 +9,7 @@
  * THREE object in the pass, as the pose model is.
  */
 
+import { displayPath, poseTree } from '../../../../r3f/internal/glb-scene-root/glbPoseTree';
 import { externalBoneSeat, seatParent } from './attachmentSeatSpace.js';
 import type { Node3DProperties } from '../../../base/node3d/types.js';
 import { sameData } from '../../../../utils/sameData.js';
@@ -57,6 +58,7 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
   const seats = new Map<string, PlacedSeat>();
   const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
   const attachments = sceneAttachments(tree, snapshot);
+  tree = poseTree(tree);
   const placed = new Map(attachments.updates?.seats);
   for (const [path, patch] of patches) placed.set(path, patch);
   const globals = new Map<string, Transform3D>();
@@ -80,7 +82,13 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
       seatOf(link, tree, patches, placed, globalAt, parentInverseAt, seats, attachments);
     descend();
   });
-  return seats.size ? keptSeats(tree, seats, attachments) : seats;
+  if (!seats.size) return seats;
+  keptSeats(tree, seats, attachments);
+  for (const [path, seat] of [...seats]) {
+    const display = displayPath(tree, path);
+    if (display !== path) seats.set(display, seat);
+  }
+  return seats;
 };
 
 const keepSeat = keptPerLivePath<PlacedSeat>(
@@ -100,7 +108,7 @@ function keptSeats(
   attachments: ReturnType<typeof attachmentBindings>
 ): Map<string, PlacedSeat> {
   const frames = attachments.updates?.frames;
-  for (const [path, seat] of seats) {
+  for (const [path, seat] of [...seats]) {
     const node = tree.at(path)?.step.node;
     if (!node) continue;
     seats.set(path, keepSeat(frames?.get(seat.posePath) ?? node, path, seat));

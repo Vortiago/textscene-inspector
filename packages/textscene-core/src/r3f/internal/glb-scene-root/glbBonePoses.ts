@@ -82,15 +82,17 @@ function unchangedClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {
 
 type Restore = () => void;
 
-function move(object: THREE.Object3D, parent: THREE.Object3D, undo: Restore[]): void {
+export function move(object: THREE.Object3D, parent: THREE.Object3D, undo: Restore[]): void {
   const origin = object.parent!;
   if (origin === parent) return;
   const slot = origin.children.indexOf(object);
   parent.add(object);
+  object.matrixWorldNeedsUpdate = true;
   undo.push(() => {
     object.removeFromParent();
     origin.children.splice(slot, 0, object);
     object.parent = origin;
+    object.matrixWorldNeedsUpdate = true;
   });
 }
 
