@@ -182,6 +182,86 @@ function drawnText(scene: ReturnType<typeof sceneOfHeld>, path: string, property
   return scene.written()?.flattenedNodes.find((node) => node.path === path)?.data.rawProperties[property];
 }
 
+describe('instance shader parameters', () => {
+  const strength = 'instance_shader_parameters/strength';
+  const oldName = 'shader_uniforms/strength';
+  const source = `[gd_scene format=3]
+
+[node name="Root" type="Node"]
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+shader_uniforms/strength = 0.25
+
+[node name="Canvas" type="ColorRect" parent="."]
+instance_shader_parameters/strength = 0.5
+`;
+
+  it.each(['Mesh', 'Canvas'])(
+    'lays arbitrary typed values over %s and releases them on reload',
+    async (path) => {
+      const scene = openScene({ source, provider });
+      const node = scene.getNode(path);
+      const key = 'instance_shader_parameters/user_tint';
+      const tint = variant('Color(0.5, 0.25, 1, 1)');
+      expect(await node.set(key, tint)).toBe(true);
+      expect(await node.get(key)).toEqual(tint);
+      expect(drawnText(scene, 'Root/' + path, key)).toBe(tint.text);
+      expect(await node.set(key, variant('null'))).toBe(true);
+      expect(drawnText(scene, 'Root/' + path, key)).toBe('null');
+      expect(await node.set(strength, 0.75)).toBe(true);
+      expect(await node.get(strength)).toBe(0.75);
+      scene.setSource(source.replaceAll(/0\.(?:25|5)/g, '0.125'));
+      expect(node.isInsideTree()).toBe(false);
+      expect(await scene.getNode(path).get(strength)).toBe(0.125);
+    }
+  );
+
+  it('reads the most recent 3D value under either spelling, including before any material loads', async () => {
+    const scene = openScene({ source, provider });
+    const mesh = scene.getNode('Mesh');
+    expect(await mesh.get(strength)).toBe(0.25);
+    expect(await mesh.set(strength, 0.75)).toBe(true);
+    expect(await mesh.get(oldName)).toBe(0.75);
+    expect(await mesh.set(oldName, 0.875)).toBe(true);
+    expect(await mesh.get(strength)).toBe(0.875);
+    expect(drawnText(scene, 'Root/Mesh', strength)).toBe('0.875');
+  });
+
+  it('trims once on CanvasItem and replaces every prefix on GeometryInstance3D', async () => {
+    const scene = openScene({ source, provider });
+    const mesh = scene.getNode('Mesh');
+    const canvas = scene.getNode('Canvas');
+    const nested = 'instance_shader_parameters/' + strength;
+    expect(await mesh.get(nested)).toBe(0.25);
+    expect(await mesh.set('shader_uniforms/' + oldName, 0.625)).toBe(true);
+    expect(await mesh.get(strength)).toBe(0.625);
+    expect(await canvas.get(nested)).toEqual(variant('null'));
+    expect(await canvas.set(nested, 0.125)).toBe(true);
+    expect(await canvas.get(strength)).toBe(0.5);
+    scene.dispose();
+  });
+
+  it('applies nested modern keys from disk and then a write in load order', async () => {
+    const nested = 'instance_shader_parameters/' + strength;
+    const scene = openScene({ source: source.replace(oldName, nested), provider });
+    const mesh = scene.getNode('Mesh');
+    expect(await mesh.get(strength)).toBe(0.25);
+    expect(await mesh.get(nested)).toBe(0.25);
+    expect(await mesh.set(strength, 0.625)).toBe(true);
+    expect(await mesh.get(nested)).toBe(0.625);
+    scene.dispose();
+  });
+
+  it('refuses the legacy name in 2D and both spellings on an unrelated node', async () => {
+    const scene = openScene({ source, provider });
+    const root = scene.getNode('.');
+    expect(await root.set(strength, 0.5)).toBe(false);
+    expect(await root.set(oldName, 0.5)).toBe(false);
+    expect(await scene.getNode('Canvas').set(oldName, 0.9)).toBe(false);
+    expect(await scene.getNode('Canvas').get(strength)).toBe(0.5);
+  });
+});
+
 describe('a pending setter', () => {
   const source = (zIndex: number) =>
     `[gd_scene format=3]\n[node name="Root" type="Node2D"]\nz_index = ${zIndex}`;

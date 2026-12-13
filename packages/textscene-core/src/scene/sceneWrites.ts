@@ -10,6 +10,7 @@ export type PropertyTexts = Readonly<Record<string, string>>;
 
 /** By live path, each layer's texts in order. A write gives a new map that keeps the other entries. */
 export type SceneWrites = ReadonlyMap<string, PropertyTexts>;
+export type WrittenProperties = readonly (readonly [property: string, text: string])[];
 
 const NO_WRITES: SceneWrites = new Map();
 
@@ -20,11 +21,25 @@ export class WriteStore {
   /** Written only by `write` and `clear`: the laid texts, replaced as a whole on each change. */
   private laid: SceneWrites = NO_WRITES;
 
-  /** One setter call's texts, in one new map. A rewritten property moves last, as its setter runs last. */
+  /** One setter can affect a whole inheritance chain. Publish the writes together in one new map. */
   write(
     layer: WriteLayer,
     path: string,
-    written: readonly (readonly [property: string, text: string])[]
+    written: WrittenProperties,
+    related?: ReadonlyMap<string, WrittenProperties>
+  ): void {
+    const next = new Map(this.laid);
+    if (related) for (const [other, texts] of related) this.writePath(next, layer, other, texts);
+    this.writePath(next, layer, path, written);
+    this.laid = next;
+  }
+
+  /** A rewritten property moves last, as its setter runs last. */
+  private writePath(
+    next: Map<string, PropertyTexts>,
+    layer: WriteLayer,
+    path: string,
+    written: WrittenProperties
   ): void {
     let byPath = this.layers.get(layer);
     if (!byPath) this.layers.set(layer, (byPath = new Map()));
@@ -34,12 +49,10 @@ export class WriteStore {
       texts.delete(property);
       texts.set(property, text);
     }
-    const next = new Map(this.laid);
     const previous = this.laid.get(path);
     const laid = this.layEach(path);
     recordPropertyWrites(previous, laid, written);
     next.set(path, laid);
-    this.laid = next;
   }
 
   current(): SceneWrites {

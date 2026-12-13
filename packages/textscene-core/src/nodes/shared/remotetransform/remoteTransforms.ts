@@ -280,6 +280,8 @@ export const relayInventory = perObject((tree: LiveTree) => {
   let hasAttachment = false;
   const view = liveRelayView(tree);
   const relays: Relay[] = [];
+  // Include relays without a valid target. A live remote_path write can give them one.
+  const spatialSources: LiveLink[] = [];
   let followers: Map<LiveLink, LiveLink[]> | undefined;
   tree.fold<LiveLink | undefined, void>(undefined, (link, parent, descend) => {
     if (link.step.node.type === 'PathFollow3D' && parent?.step.node.type === 'Path3D') {
@@ -292,6 +294,7 @@ export const relayInventory = perObject((tree: LiveTree) => {
       hasAttachment = true;
       hasDriver ||= (link.step.node.properties as BoneAttachment3DProperties).overridePose;
     }
+    if (link.step.node.type === 'RemoteTransform3D') spatialSources.push(link);
     const relay = relayOf(view, link);
     if (relay) {
       const { target, relayClass, flags } = relay;
@@ -306,7 +309,7 @@ export const relayInventory = perObject((tree: LiveTree) => {
     }
     descend(link);
   });
-  return { relays, hasDriver, hasAttachment, followers };
+  return { relays, spatialSources, hasDriver, hasAttachment, followers };
 });
 
 /**

@@ -21,6 +21,68 @@ const SOURCE = `[gd_scene format=3]
 const scene = () => openScene({ source: SOURCE, provider });
 
 describe('call', () => {
+  it.each(['MeshInstance3D', 'Label3D', 'Node2D', 'ColorRect'])(
+    'shares instance parameters between bound calls and properties on %s',
+    async (type) => {
+      const opened = openScene({
+        source: `[gd_scene format=3]\n[node name="Main" type="${type}"]\n`,
+        provider,
+      });
+      const node = opened.getNode('.');
+      const parameter = 'instance_shader_parameters/constructor';
+      const key = variant('&"constructor"');
+      const value = variant('Vector3(-2, 0.125, 7)');
+      expect(await node.call('set_instance_shader_parameter', key, value)).toBeNull();
+      expect(await node.get(parameter)).toEqual(value);
+      expect(await node.set(parameter, true)).toBe(true);
+      expect(await node.call('get_instance_shader_parameter', 'constructor')).toBe(true);
+      await node.call('set_instance_shader_parameter', 'constructor', variant('null'));
+      expect(await node.call('get_instance_shader_parameter', key)).toEqual(variant('null'));
+      opened.dispose();
+    }
+  );
+
+  it.each(['MeshInstance3D', 'ColorRect'])(
+    'keeps a literal method name on %s separate from a property path',
+    async (type) => {
+      const source = `[gd_scene format=3]\n[node name="Main" type="${type}"]\ninstance_shader_parameters/strength = 0.25\n`;
+      const opened = openScene({ source, provider });
+      const node = opened.getNode('.');
+      const name = 'instance_shader_parameters/strength';
+      const property = 'instance_shader_parameters/' + name;
+      const read = 'get_instance_shader_parameter';
+      const write = 'set_instance_shader_parameter';
+      const nil = variant('null');
+      expect(await node.call(read, name)).toEqual(nil);
+      await node.call(write, name, 0.75);
+      expect(await node.call(read, name)).toBe(0.75);
+      expect(await node.get(name)).toBe(0.25);
+      expect(await node.get(property)).toBe(type === 'MeshInstance3D' ? 0.25 : 0.75);
+      expect(await node.set(property, 0.5)).toBe(true);
+      expect(await node.call(read, name)).toBe(type === 'MeshInstance3D' ? 0.75 : 0.5);
+      expect(await node.call(read, 'strength')).toBe(type === 'MeshInstance3D' ? 0.5 : 0.25);
+      await node.call(write, name, nil);
+      expect(await node.call(read, name)).toEqual(nil);
+      await node.call(write, name, 0.125);
+      opened.setSource(source.replace('0.25', '0.875'));
+      expect(await opened.getNode('.').call(read, name)).toEqual(nil);
+      opened.dispose();
+    }
+  );
+
+  it('checks instance call arity, name types and the owning class', async () => {
+    const opened = scene();
+    const item = opened.getNode('View');
+    await expect(item.call('set_instance_shader_parameter', 'x')).rejects.toThrow('expected 2 argument');
+    await expect(item.call('get_instance_shader_parameter', variant('NodePath("path")'))).rejects.toThrow(
+      'Cannot convert argument 1 from NodePath to StringName'
+    );
+    await expect(opened.getNode('Eye').call('get_instance_shader_parameter', 'x')).rejects.toThrow(
+      'not a method this release ports'
+    );
+    opened.dispose();
+  });
+
   it('reaches set through a setter ClassDB names set_<property>', async () => {
     const opened = scene();
     await opened.getNode('View').call('set_zoom', variant('Vector2(2, 3)'));

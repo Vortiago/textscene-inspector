@@ -257,6 +257,9 @@ try {
     .map(([mode, delta]) => `${mode} ${delta.changedPixels ?? 'size mismatch'}`)
     .join(', ');
   console.log(`[renderer-consumer] captureImage against the view, changed pixels: ${captureDeltas}`);
+  console.log(
+    `[renderer-consumer] switched against fresh, changed pixels: ${JSON.stringify(results.switched.results.changedFromFreshMount)}`
+  );
   const { onCube, onNothing, hostSelected, onNothingHostOwned } = results.picked.results;
   console.log(
     `[renderer-consumer] outline pixels: after a click on the cube ${onCube.outline}, on nothing ` +

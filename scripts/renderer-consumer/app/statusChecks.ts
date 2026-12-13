@@ -113,7 +113,8 @@ function measuredFrame(
   return new Promise((resolve) => {
     const poll = () => {
       const { frame } = view.status();
-      if ((frame && frame !== previous) || performance.now() - startedAt > FRAME_WAIT_MS) resolve(frame);
+      if (frame && frame !== previous) resolve(frame);
+      else if (performance.now() - startedAt > FRAME_WAIT_MS) resolve(null);
       else setTimeout(poll, 100);
     };
     poll();
@@ -126,7 +127,10 @@ async function countedFrame(shadow: CountedShadow): Promise<CountedFrame | null>
   const view = mountScene(elementOf(320, 240), scene, { mode: 'in-game' });
   try {
     await view.settled;
-    const frame = await measuredFrame(view, await measuredFrame(view));
+    // The last published window can predate settle. The open one can include loading frames.
+    const first = await measuredFrame(view, view.status().frame);
+    if (!first) return null;
+    const frame = await measuredFrame(view, first);
     if (!frame) return null;
     return {
       objects: frame.objectsPerFrame,

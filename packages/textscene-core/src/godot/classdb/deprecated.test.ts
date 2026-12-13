@@ -12,6 +12,17 @@ import {
 } from './deprecated.js';
 
 describe('canonicalPropertyName', () => {
+  it('distinguishes the 3D legacy prefix from repeated current names at load time', () => {
+    const key = 'instance_shader_parameters/x';
+    const nested = 'instance_shader_parameters/' + key;
+    expect(isDeprecatedPropertyName('MeshInstance3D', nested)).toBe(false);
+    expect(isDeprecatedPropertyName('MeshInstance3D', 'shader_uniforms/x')).toBe(true);
+    expect(isDeprecatedPropertyName('ColorRect', 'shader_uniforms/x')).toBe(false);
+    expect(canonicalPropertyName('MeshInstance3D', nested, '1.0')).toBe(nested);
+    const raw = { [key]: '0.375', [nested]: '0.75' };
+    expect(canonicalisePropertyBag('MeshInstance3D', raw)).toEqual({ [key]: '0.75' });
+    expect(canonicalisePropertyBag('ColorRect', raw)).toBe(raw);
+  });
   it('maps `frames` to the sprite_frames setter, both dimensions', () => {
     expect(canonicalPropertyName('AnimatedSprite2D', 'frames', '1')).toBe('sprite_frames');
     expect(canonicalPropertyName('AnimatedSprite3D', 'frames', '1')).toBe('sprite_frames');

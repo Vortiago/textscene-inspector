@@ -19,16 +19,27 @@ light and surface counts, warm-up and sample counts. The script loads cameras, v
 lights through the same source loader as the renderer in the selected checkout.
 It measures light pairing for plain and mixed lights,
 cluster updates on an unchanged view, energy edits, camera movement, scene uniform binding and
-shadow retention. Both camera rows move and zoom the camera between samples, then bind 256
-surfaces at the same pose. The Forward+ row writes the scene table. The Compatibility row binds
+shadow retention. The camera rows move and zoom one camera between samples, then bind 256
+surfaces. Each method runs once with that camera and once switching to a second camera on
+every other draw. The Forward+ rows write the scene table. The Compatibility rows bind
 a lit spatial shader. Compare each row to itself across checkouts. `cameraSha256` covers the
-projection, view and both inverse matrices after every sample.
+projection, view and both inverse matrices after every sample. In the alternating case the
+last draw changes cameras each sample. Both views contribute to the digest.
 
-The two packing rows compare one changed scalar beside 64 light rows with changing every
+The host row resolves the getter and setter of 256 properties per sample. It rotates through
+two camera controls, two light settings and two user-defined instance parameters. It measures
+the method lookup before a read or write. Use the WebGL run below for the resulting redraw.
+
+The first two packing rows compare one changed scalar beside 64 light rows with changing every
 component of every row. Each sample packs 256 draws. The checksum combines the scalar and one
 component from a rotating row on each draw. `packedSha256` covers the entire block after the
 final draw of every sample. The hashes run outside the timer. These CPU timings exclude WebGL
 uploads.
+
+The mixed row packs eight values of each of eight types, including padded matrices, colours,
+vectors, flags and layer masks. Draws change a translation, tint, offset, flag and strength
+in place. Some strengths become absent. This exercises reused objects and missing values
+beside unchanged fields. Compare `packedSha256` for all three rows.
 
 A checkout that prepares light pairs once per render gets a separate row.
 That path must agree with the direct call for every surface.
@@ -65,6 +76,8 @@ the measured data. Use `ref:diff` against Godot for the image comparison.
 ```sh
 pnpm perf:lights --out /tmp/light-edits.json --webgl
 pnpm perf:lights --webgl unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25
+pnpm perf:lights --webgl unit-spatial-shader-instance-uniforms.tscn --set Warm:instance_shader_parameters/strength=0.84
+pnpm perf:lights --webgl unit-canvas-shader-instance-uniforms.tscn --set Warm:instance_shader_parameters/strength=0.84
 pnpm ref:diff unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25 --views --keep
 ```
 
@@ -73,7 +86,10 @@ preview. The second takes a catalog scene and one or more `--set path:property=v
 Use the same scene paths and Godot Variant text as `ref:diff`. For a nested fixture, pass its
 path starting at `scenes/`. Keep the view stationary and pick edits that visibly change it.
 Each edit starts from the opening state. The runner reads the original property, profiles a
-write and a restore separately, and requires an exact return to the opening pixels.
+write and a restore separately, and requires an exact return to the opening pixels and property value.
+Each edit row includes `readback.original` and `readback.value`, the host values before the edit
+and after the recorded frames settle. The reads are outside the measured window. A Variant such as
+a colour carries its type, Godot text and components. The idle row has `readback: null`.
 The node and any `Resource("res://…")` are resolved before the recording. Uploads between frames
 count from the request. The default sample covers eight frames, including the edit draw.
 For slower work, use `--webgl --frames 32` and compare the upload totals. The screenshot waits

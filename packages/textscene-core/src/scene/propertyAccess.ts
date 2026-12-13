@@ -12,7 +12,7 @@ import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import { NIL_VALUE, type VariantValue } from '../godot/variant/variantValue.js';
 import type { DerivedProperties, NodeReads, StoredValue, StoredWrite } from './derived/derivedProperty.js';
 import { derivedPropertiesOf } from './derived/derivedFamily.js';
-import { listedGet, type ListedReads } from './listed/listedProperties.js';
+import { instanceShaderProperty, listedGet, type ListedReads } from './listed/listedProperties.js';
 import type { SceneTreeNode } from './sceneRuntime.js';
 import type { PropertyTexts } from './sceneWrites.js';
 
@@ -114,6 +114,8 @@ export function resolveSet(
     if (writes) return { kind: 'written', writes, isValid: canConvertStrict(value.type, to) };
     return setStored(storedProperty, value);
   }
+  const instance = instanceShaderProperty(className, property);
+  if (instance !== undefined) return { kind: 'written', writes: [[instance, value]], isValid: true };
   const derivedProperty = findDerivedProperty(className, property);
   if (!derivedProperty) return { kind: 'unknown' };
   if (!derivedProperty.hasSetter) return { kind: 'dropped' };
@@ -162,13 +164,15 @@ export async function resolveGet(
   property: string,
   derived: DerivedProperties | null,
   reads: NodeReads,
-  resource: ListedReads['resource']
+  resource: ListedReads['resource'],
+  instanceShaderDefault: SceneTreeNode['instanceShaderDefault']
 ): Promise<GetOutcome> {
   const outcome = resolveClassGet(node, property, derived, reads);
   if (outcome.kind !== 'unknown') return outcome;
   return listedGet(classInTree(node.type), property, {
     texts: node.rawProperties,
     stored: reads.stored,
+    instanceShaderDefault,
     resource,
   });
 }

@@ -51,6 +51,12 @@ export const canvasItemFieldsOf = perObject((node: TscnNode): CanvasItemNodeFiel
   return node2DFieldsOf(node);
 });
 
+/** A link that inherits from the CanvasItem immediately above it (renderer_canvas_cull.cpp:2526-2541). */
+export function inheritsCanvasMaterial(node: TscnNode): boolean {
+  const fields = canvasItemFieldsOf(node);
+  return !!fields?.usesParentMaterial && !fields.isTopLevel;
+}
+
 /** The defaults stand in for a hand-built node: the parse sets every field but `modulate`. */
 function controlFieldsOf(node: TscnNode): CanvasItemNodeFields {
   const props = node.properties as Partial<ControlProperties>;

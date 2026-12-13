@@ -3,14 +3,13 @@ import { add, ivec2, nodeObject, uniform } from 'three/tsl';
 import { NodeUpdateType, type Node, type NodeBuilder, type NodeFrame, type UniformNode } from 'three/webgpu';
 import { intNode, tsl } from '../language/compositeParts.js';
 import { ShaderUvTextureNode } from '../uniforms/shaderUvTexture.js';
-import { bindForDraw, uploadRows, type FrameChanges } from './drawnTextureBinding.js';
+import { bindForDraw, TEXEL_WORDS, uploadRows, type FrameChanges } from './drawnTextureBinding.js';
 import { texturePropertiesOf } from '../uniforms/textureProperties.js';
 
 /** The texels of one row. WebGL 2 promises 2048 texels a side, so a row stays inside it. */
 export const ROW_TEXELS = 1024;
 
-/** A texel holds 16 bytes: four 32-bit words. */
-export const TEXEL_WORDS = 4;
+export { TEXEL_WORDS };
 
 export const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
 

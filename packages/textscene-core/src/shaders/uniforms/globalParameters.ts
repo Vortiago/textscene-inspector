@@ -4,9 +4,8 @@ import {
   type GlobalShaderParameterType,
 } from '../../godot/rendering/globalShaderBuffer.js';
 import { NIL, type Variant } from '../../godot/variant/value/variant.js';
-import { TEXEL_WORDS } from '../template/rowStore.js';
+import type { ScalarKind } from '../language/types.js';
 import { globalSlotCount, globalSlots } from './globalParameterSlots.js';
-import { laneBits } from './uniformNodes.js';
 
 /** A global's value: a Variant, or a texture, null for none, when its type is a sampler. */
 export type GlobalParameterValue = Variant | Texture | null;
@@ -23,10 +22,9 @@ interface Variable {
 
 /** The slots the parameters write, which `GlobalShaderUniforms` holds. */
 export interface ParameterBuffer {
-  readonly words: Uint32Array;
   allocate(elements: number): number;
   free(index: number): void;
-  markDirty(index: number, elements: number): void;
+  write(index: number, scalar: ScalarKind, lanes: readonly number[]): void;
 }
 
 const isVariant = (value: GlobalParameterValue): value is Variant =>
@@ -110,9 +108,7 @@ export class GlobalParameters {
     const stored = isNil(override) ? value : override;
     if (!isVariant(stored)) return;
     const { scalar, lanes } = globalSlots(type, stored);
-    const start = bufferIndex * TEXEL_WORDS;
-    lanes.forEach((lane, at) => (this.buffer.words[start + at] = laneBits(scalar, lane)));
-    this.buffer.markDirty(bufferIndex, globalSlotCount(type));
+    this.buffer.write(bufferIndex, scalar, lanes);
   }
 
   private changed(name: string): void {

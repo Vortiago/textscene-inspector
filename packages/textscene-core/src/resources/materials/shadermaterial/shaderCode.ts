@@ -1,6 +1,11 @@
 import { unquoteString } from '../../../parser/utils';
 import type { ResourceKind } from '../../reading';
 
+/** @canonical The cheap include check before reading a shader's files */
+export function mayIncludeFile(code: string): boolean {
+  return code.includes('#') && code.includes('"');
+}
+
 /** A preprocessor expression that can call a decoder must name decompress. */
 export function mayDecompress(code: string): boolean {
   return code.includes('decompress');

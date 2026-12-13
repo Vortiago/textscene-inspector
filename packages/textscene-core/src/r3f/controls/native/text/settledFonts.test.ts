@@ -5,7 +5,7 @@ import { TEST_SCENE_FONT_METRICS } from '../testing/sceneFontMetrics';
 import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
 import type { RegisteredCanvasFontMetrics } from './runtimeFontMetrics';
 import { readSettledFont } from './sceneFontLoader';
-import { createSettledFonts, UNOPENED_FACE, type SettledFonts } from './settledFonts';
+import { createSettledFonts, readWithSettledFonts, UNOPENED_FACE, type SettledFonts } from './settledFonts';
 import { NO_FACE_METRICS } from './noFaceMetrics';
 import { UNOPENED_FACE_METRICS } from './unopenedFaceMetrics';
 import { handLoader, type HandLoader } from './settledFonts.testkit';
@@ -37,6 +37,24 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('a font read without a view', () => {
+  it('follows the next load the first face reveals, leaving an unrelated face pending', async () => {
+    const primary = new ArrayBuffer(4);
+    const fallback = new ArrayBuffer(8);
+    const other = new ArrayBuffer(12);
+    fonts.peekFace(other, 'other');
+    const result = readWithSettledFonts(fonts, (store) => {
+      if (!store.peekFace(primary, 'primary')) return undefined;
+      return store.peekFace(fallback, 'fallback');
+    });
+    await loader.settle(primary, FACE);
+    await loader.settle(fallback, FALLBACK_FACE);
+    expect(await result).toBe(FALLBACK_FACE);
+    expect(fonts.work.pending()).toBe(1);
+    await loader.settle(other, null);
+  });
+});
 
 describe('readSettledFont', () => {
   it('is none for no font set', () => {

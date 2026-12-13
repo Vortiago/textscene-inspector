@@ -104,9 +104,22 @@ describe('recordLightEdits', () => {
       [1, 2, 32],
     ]);
     expect(results[2].sha256).toBe(results[0].sha256);
+    expect(results.map(({ readback }) => readback)).toEqual([
+      null,
+      { original: 1, value: 2 },
+      { original: 1, value: 1 },
+    ]);
     for (const row of results)
       expect(row).toMatchObject({ uniformBufferUploads: 5, uniformBufferBytes: 240 });
     expect(profile).toHaveBeenCalledWith({ frames: 4 });
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a changed value even when the restore draws the same pixels', async () => {
+    const { node, dispose, close } = previewOfLight();
+    node.get = vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+    await expect(recordLightEdits(args, 4)).rejects.toThrow(/ProjectorSpot.light_energy.*different property/);
     expect(dispose).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();
   });

@@ -19,6 +19,21 @@ const RED = variant('COLOR', { r: 1, g: 0, b: 0, a: 1 });
 const GREY = variant('COLOR', { r: 0.5, g: 0.5, b: 0.5, a: 1 });
 
 describe('GlobalParameters', () => {
+  it('compares the words the shader reads for both base values and overrides', () => {
+    const buffer = new GlobalShaderUniforms();
+    const renderer = {};
+    const { parameters } = buffer;
+    parameters.add('gain', 'float', variant('FLOAT', 1));
+    const before = buffer.uploaded(renderer).version;
+    parameters.set('gain', variant('FLOAT', 1 + Number.EPSILON));
+    parameters.setOverride('gain', variant('FLOAT', 1));
+    parameters.set('gain', variant('FLOAT', 2));
+    expect(buffer.uploaded(renderer).version).toBe(before);
+    parameters.setOverride('gain', NIL);
+    expect(buffer.uploaded(renderer).version).toBe(before + 1);
+    expect(floatsAt(buffer, 0)[0]).toBe(2);
+  });
+
   it('gives each global the first free slots in the order it is added', () => {
     const { parameters } = new GlobalShaderUniforms(4096);
     parameters.add('a', 'float', variant('FLOAT', 0.25));

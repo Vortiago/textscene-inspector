@@ -1,7 +1,11 @@
 import type { ParsedScene, SceneGraph } from '../core/SceneGraph.js';
 import type { TscnExternalResource } from '../parser/types.js';
-import { classExists } from '../godot/classdb/classBaseTypes.js';
+import { classExists, descendsFromClass } from '../godot/classdb/classBaseTypes.js';
+import { findClassProperty } from '../godot/classdb/classProperty.js';
+import { findDerivedProperty } from '../godot/classdb/nodeDefault.js';
+import { INSTANCE_SHADER_PREFIX } from '../godot/scene/instanceShaderParameters.js';
 import { varToStr } from '../godot/variant/varToStr.js';
+import { boolSlotValue } from '../godot/variant/variantBool.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import type { ResourceReference, VariantValue } from '../godot/variant/variantValue.js';
 import * as logger from '@textscene/utils/logger';
@@ -11,11 +15,67 @@ import { parseSubResourcePath, subResourcePath } from '../resources/subResourceP
 import type { DerivedProperties, NodeReader, NodeReads } from './derived/derivedProperty.js';
 import type { ListedReads } from './listed/listedProperties.js';
 import type { ContainerVisibility, SceneTreeNode } from './sceneRuntime.js';
-import { WriteStore, type SceneWrites } from './sceneWrites.js';
+import { WriteStore, type SceneWrites, type WrittenProperties } from './sceneWrites.js';
 import { sceneValueOf, valueOfSceneValue, type SceneValue } from './variant.js';
+import { parentPathOf } from '../utils/nodePath.js';
 
 /** The id prefix of a file `scene.load` gave, which no Godot-written id starts with. */
 const LOADED_ID_PREFIX = 'textscene_load_';
+
+function changesTransform(property: string): boolean {
+  if (property === 'transform') return true;
+  const derived = findDerivedProperty('Node3D', property);
+  return derived?.declaredBy === 'Node3D' && derived.hasSetter;
+}
+
+/** Node3D's derived setters write the `transform` that places a child brush (csg_shape.cpp:478). */
+function placesChildBrush(property: string): boolean {
+  return property === 'visible' || property === 'operation' || changesTransform(property);
+}
+
+function movesRelay(node: SceneTreeNode, property: string): boolean {
+  if (node.type === 'RemoteTransform3D') {
+    if (property === 'remote_path' || property === 'use_global_coordinates' || property.startsWith('update_'))
+      return true;
+  } else if (!node.childNames.length || !descendsFromClass(node.type, 'Node3D')) return false;
+  return property === 'top_level' || changesTransform(property);
+}
+
+function changesMaterials(type: string, property: string): boolean {
+  if (descendsFromClass(type, 'CSGShape3D')) {
+    if (placesChildBrush(property)) return true;
+    // Resizing a primitive can remove a surface just as moving it can.
+    const owner = findClassProperty(type, property)?.declaredBy;
+    if (owner && descendsFromClass(owner, 'CSGPrimitive3D')) return true;
+  }
+  if (property === 'material') return descendsFromClass(type, 'CanvasItem');
+  if (property === 'use_parent_material') return descendsFromClass(type, 'CanvasItem');
+  // Sprite3D drops its geometry base when it loses its texture (sprite_3d.cpp:794-800).
+  if (property === 'texture') return descendsFromClass(type, 'Sprite3D');
+  if (
+    property === 'mesh' ||
+    property === 'multimesh' ||
+    property === 'material_overlay' ||
+    property === 'material_override' ||
+    property === 'draw_passes' ||
+    property.startsWith('draw_pass_')
+  )
+    return descendsFromClass(type, 'GeometryInstance3D');
+  return false;
+}
+
+interface PreviousDefaults {
+  path: string;
+  node: SceneTreeNode;
+  values: ReadonlyMap<string, VariantValue>;
+  inheriting?: readonly string[];
+}
+
+interface RetainedDefaults {
+  values: ReadonlyMap<string, VariantValue>;
+  /** A parent material assignment only queues that item for refresh (renderer_canvas_cull.cpp:1934-1949). */
+  inherited: boolean;
+}
 
 /** The inputs and result of the most recent write replay. */
 interface WrittenGraph {
@@ -28,6 +88,8 @@ interface WrittenGraph {
 /** The host's reads and writes of the properties of the scene's nodes, by live path. */
 export class SceneProperties {
   private readonly store = new WriteStore();
+  // Invalidating an instance slot leaves its last default available (instance_uniforms.cpp:182-186).
+  private readonly instanceDefaults = new Map<string, RetainedDefaults>();
   private written: WrittenGraph | null = null;
   /** Written only by `derivedAt`, keyed by live path with its class, since a load can seat another class. */
   private readonly derived = new Map<string, { type: string; properties: DerivedProperties | null }>();
@@ -65,6 +127,7 @@ export class SceneProperties {
   clear(): void {
     this.written = null;
     this.store.clear();
+    this.instanceDefaults.clear();
     this.derived.clear();
     this.loaded.clear();
     this.loadedList = [];
@@ -78,11 +141,98 @@ export class SceneProperties {
   ): Promise<SceneValue | null> {
     const derived = this.derivedAt(access, livePath, node);
     const reads = this.readsAt(access, livePath, node);
-    const outcome = await access.resolveGet(node, property, derived, reads, this.resource);
+    const outcome = await access.resolveGet(
+      node,
+      property,
+      derived,
+      reads,
+      this.resource,
+      this.writes().size ? (name) => this.writtenDefault(livePath, node, name) : node.instanceShaderDefault
+    );
     if (outcome.kind === 'unknown') return this.unknownProperty(node, property, null);
     if (outcome.kind === 'refused') return null;
     if (outcome.kind === 'unported') throw unportedProperty(property, outcome.declaredBy);
     return sceneValueOf(this.sortedValue(livePath, property) ?? outcome.value);
+  }
+
+  /** A just-written material can be ahead of the draw that still holds the old declarations. */
+  private async writtenDefault(livePath: string, node: SceneTreeNode, name: string) {
+    // A contribution can change a root surface with no write on the root itself.
+    const prior = this.instanceDefaults.get(livePath);
+    if (prior?.inherited) return prior.values.get(name);
+    const current = this.writtenTreeNode(livePath) ?? node;
+    if (prior) return (await current.instanceShaderDefaults(name)).get(name) ?? prior.values.get(name);
+    const written = this.writes().get(livePath);
+    for (const property in written) {
+      if (changesMaterials(current.type, property))
+        return (await current.instanceShaderDefaults(name)).get(name);
+    }
+    return current.instanceShaderDefault(name);
+  }
+
+  /** instance_uniforms.cpp:151-169 */
+  beforeMaterialWrite(
+    livePath: string,
+    node: SceneTreeNode,
+    property: string,
+    value: SceneValue
+  ): Promise<PreviousDefaults[]> | undefined {
+    if (property.startsWith(INSTANCE_SHADER_PREFIX)) return;
+    // Reparenting leaves the item's slots alone (renderer_canvas_cull.cpp:620).
+    const reparent =
+      property === 'top_level' &&
+      descendsFromClass(node.type, 'CanvasItem') &&
+      boolSlotValue(
+        this.writes().get(livePath)?.use_parent_material ?? node.rawProperties.use_parent_material
+      ) === true;
+    const direct = reparent || changesMaterials(node.type, property);
+    const targets = movesRelay(node, property)
+      ? node.remoteTargets(
+          this.writes(),
+          property === 'remote_path' ? varToStr(valueOfSceneValue(value)) : undefined
+        )
+      : undefined;
+    if (!direct && !targets?.length) return;
+    const roots = new Map<string, SceneTreeNode>();
+    if (direct) this.addMaterialOwner(roots, livePath, node, property);
+    for (const path of targets ?? []) {
+      const target = this.treeNode(path);
+      if (target && descendsFromClass(target.type, 'CSGShape3D'))
+        this.addMaterialOwner(roots, path, target, 'transform');
+    }
+    if (!roots.size) return;
+    return Promise.all(
+      Array.from(roots, async ([path, owner]) => {
+        const previous = this.writes().size ? (this.writtenTreeNode(path) ?? owner) : owner;
+        const [values, inheriting] = await Promise.all([
+          previous.instanceShaderDefaults(),
+          descendsFromClass(owner.type, 'CanvasItem') && previous.childNames.length
+            ? previous.inheritingCanvasItems()
+            : undefined,
+        ]);
+        return { path, node: owner, values, inheriting };
+      })
+    );
+  }
+
+  /** A child hands its brush to the first CSG root (csg_shape.cpp:852-858). */
+  private addMaterialOwner(
+    roots: Map<string, SceneTreeNode>,
+    livePath: string,
+    node: SceneTreeNode,
+    property: string
+  ): void {
+    let path = livePath;
+    if (descendsFromClass(node.type, 'CSGShape3D')) {
+      for (let up = parentPathOf(path); up !== null; up = parentPathOf(up)) {
+        const parent = this.treeNode(up);
+        if (!parent || !descendsFromClass(parent.type, 'CSGShape3D')) break;
+        path = up;
+        node = parent;
+      }
+      if (path === livePath && placesChildBrush(property)) return;
+    }
+    roots.set(path, node);
   }
 
   /** Whether Godot reports the write valid. A write it drops leaves the writes as they were. */
@@ -91,11 +241,13 @@ export class SceneProperties {
     livePath: string,
     node: SceneTreeNode,
     property: string,
-    value: SceneValue
+    value: SceneValue,
+    snapshots?: readonly PreviousDefaults[]
   ): boolean {
     const variant = valueOfSceneValue(value);
     const derived = this.derivedAt(access, livePath, node);
-    const outcome = access.resolveSet(node, property, variant, derived, this.readsAt(access, livePath, node));
+    const reads = this.readsAt(access, livePath, node);
+    const outcome = access.resolveSet(node, property, variant, derived, reads);
     if (outcome.kind === 'unknown') return this.unknownProperty(node, property, false);
     if (outcome.kind === 'unported') throw unportedProperty(property, outcome.declaredBy);
     if (outcome.kind === 'dropped') return false;
@@ -104,11 +256,66 @@ export class SceneProperties {
     if (held && ownVisible?.type === T.BOOL) return this.writeContainer(held, ownVisible.value);
     // A setter that refuses the value writes nothing, so the writes and their views stay as they were.
     if (outcome.writes.length === 0) return outcome.isValid;
-    const texts = outcome.writes.map(([stored, written]) => [stored, this.textOf(written)] as const);
-    this.store.write('host', livePath, texts);
+    // Nil resets an inherited item to its own last default (canvas_item.cpp:1221-1225).
+    const retained = this.instanceDefaults.get(livePath);
+    const texts = outcome.writes.map(([stored, written]) => {
+      const old =
+        retained?.inherited && written.type === T.NIL && stored.startsWith(INSTANCE_SHADER_PREFIX)
+          ? retained.values.get(stored.slice(INSTANCE_SHADER_PREFIX.length))
+          : undefined;
+      return [stored, this.textOf(old ?? written)] as const;
+    });
+    let related: Map<string, WrittenProperties> | undefined;
+    if (snapshots) {
+      related = new Map();
+      for (const previous of snapshots) {
+        const { path, node: owner, values, inheriting } = previous;
+        const keep = this.keepDefaults(
+          access,
+          path,
+          owner,
+          values,
+          path === livePath && property === 'top_level'
+        );
+        if (path === livePath) texts.push(...keep);
+        else if (keep.length) related.set(path, keep);
+        if (inheriting) {
+          for (const childPath of inheriting) {
+            if (this.instanceDefaults.get(childPath)?.inherited) continue;
+            const child = this.treeNode(childPath);
+            if (!child) continue;
+            const childValues = this.keepDefaults(access, childPath, child, values, true);
+            if (childValues.length) related.set(childPath, childValues);
+          }
+        }
+      }
+    }
+    this.store.write('host', livePath, texts, related);
     // A derived setter keeps its own cache: only a write of the stored property itself resets it.
     if (outcome.writes.some(([stored]) => stored === property)) derived?.storedWritten?.(property);
     return outcome.isValid;
+  }
+
+  /** Each instance keeps its own overrides. Unchanged siblings share the previous declaration table. */
+  private keepDefaults(
+    access: PropertyAccess,
+    path: string,
+    node: SceneTreeNode,
+    values: ReadonlyMap<string, VariantValue>,
+    inherited: boolean
+  ): WrittenProperties {
+    const prior = this.instanceDefaults.get(path);
+    if (prior?.inherited && inherited) return [];
+    const defaults = prior?.inherited ? prior.values : prior ? new Map([...prior.values, ...values]) : values;
+    this.instanceDefaults.set(path, { values: defaults, inherited });
+    const keep: [string, string][] = [];
+    if (!defaults.size) return keep;
+    const stored = this.stored(access, path, node);
+    for (const [name, value] of defaults) {
+      const key = INSTANCE_SHADER_PREFIX + name;
+      if (stored(key).type === T.NIL) keep.push([key, this.textOf(value)]);
+    }
+    return keep;
   }
 
   /** The value a container's sort resolves, over the stored one: a page's `visible`, a `current_tab`. */

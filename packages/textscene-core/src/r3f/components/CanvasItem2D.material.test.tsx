@@ -99,6 +99,44 @@ polygon = ${TRI}
     expect(mat.blendDst).toBe(THREE.ZeroFactor);
   });
 
+  it('keeps the material of a chain start and passes it on, even with use_parent_material', async () => {
+    const mats = await materialsByNodeName(`[gd_scene format=3]
+
+[sub_resource type="CanvasItemMaterial" id="Add"]
+blend_mode = 1
+
+[node name="Root" type="Node2D"]
+material = SubResource("Add")
+use_parent_material = true
+
+[node name="Child" type="Polygon2D" parent="."]
+use_parent_material = true
+polygon = ${TRI}
+
+[node name="Plain" type="Node" parent="."]
+
+[node name="Alone" type="Polygon2D" parent="Plain"]
+use_parent_material = true
+material = SubResource("Add")
+polygon = ${TRI}
+
+[node name="Top" type="Polygon2D" parent="."]
+top_level = true
+use_parent_material = true
+material = SubResource("Add")
+polygon = ${TRI}
+
+[node name="Empty" type="Node2D" parent="."]
+
+[node name="Masked" type="Polygon2D" parent="Empty"]
+use_parent_material = true
+material = SubResource("Add")
+polygon = ${TRI}
+`);
+    for (const name of ['Child', 'Alone', 'Top']) expect(mats.get(name)!.blendDst).toBe(THREE.OneFactor);
+    expect(mats.get('Masked')!.blending).toBe(THREE.NormalBlending);
+  });
+
   it('inherits the parent material when use_parent_material is set', async () => {
     const mats = await materialsByNodeName(`[gd_scene format=3]
 

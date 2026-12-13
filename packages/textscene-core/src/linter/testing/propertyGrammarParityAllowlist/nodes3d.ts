@@ -335,10 +335,8 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'ignore_occlusion_culling',
       'sorting_offset',
       'sorting_use_aabb_center',
-      // The parser reads it in a loop over Object.keys, which the scrape cannot see.
-      'instance_shader_parameters/*',
     ],
     reason:
-      'The geometry base parser reads only the instance state its drawn leaves share, the bake, cull and draw-order settings are ones a static preview cannot honour, and the parser reads instance_shader_parameters through a loop the scrape cannot match.',
+      'The geometry base parser leaves the bake, culling and draw-order settings above to the validator.',
   },
 };

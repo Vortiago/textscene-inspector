@@ -1,9 +1,12 @@
+import { perObject } from '@textscene/utils/perObject';
 import { classInTree, descendsFromClass, findInClassChain } from '../godot/classdb/classBaseTypes.js';
+import { NIL_VALUE, type VariantValue } from '../godot/variant/variantValue.js';
 import type { NodeHandle } from './nodeHandle.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import { sceneValueOf, valueOfSceneValue } from './variant.js';
 import { absolutePathOf } from './nodePathWalk.js';
 import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
+import { INSTANCE_SHADER_PREFIX } from '../godot/scene/instanceShaderParameters.js';
 import { animationLibrariesOf } from './animationLibraries.js';
 import { boneCountOf } from './listed/skeletonBones.js';
 import { tileMapLayerCount, tileMapUsedCells } from './listed/tileMapLayers.js';
@@ -16,6 +19,8 @@ import {
   nodeArgument,
   nodePath,
   stringArgument,
+  stringNameArgument,
+  sceneValueArgument,
   type CallArgument,
   type CallResult,
   type MethodTarget,
@@ -266,8 +271,45 @@ const OBJECT_METHODS: Readonly<Record<string, PortedMethod>> = {
   },
 };
 
+/** Names that have no 3D property spelling (visual_instance_3d.cpp:304-306,396-414). */
+const literalParameters = perObject((_node: NodeHandle) => new Map<string, VariantValue>());
+
+function literalOnly(target: MethodTarget, key: string): boolean {
+  return key.includes(INSTANCE_SHADER_PREFIX) && descendsFromClass(target.className, 'GeometryInstance3D');
+}
+
+const INSTANCE_SHADER_METHODS: Readonly<Record<string, PortedMethod>> = {
+  get_instance_shader_parameter: {
+    minArguments: 1,
+    maxArguments: 1,
+    run: (target, [arg], name) => {
+      const key = stringNameArgument(arg!, name, 1);
+      if (literalOnly(target, key))
+        return sceneValueOf(literalParameters(target.node()).get(key) ?? NIL_VALUE);
+      return target.readStored(INSTANCE_SHADER_PREFIX + key);
+    },
+  },
+  set_instance_shader_parameter: {
+    minArguments: 2,
+    maxArguments: 2,
+    run: async (target, args, name) => {
+      const key = stringNameArgument(args[0]!, name, 1);
+      const value = sceneValueArgument(args[1]!, name, 2);
+      if (literalOnly(target, key)) {
+        const held = literalParameters(target.node());
+        const variant = valueOfSceneValue(value);
+        if (variant.type === T.NIL) held.delete(key);
+        else held.set(key, variant);
+      } else await target.writeStored(INSTANCE_SHADER_PREFIX + key, value);
+      return null;
+    },
+  },
+};
+
 const PORTED_METHODS: Readonly<Record<string, Readonly<Record<string, PortedMethod>>>> = {
   Node: NODE_METHODS,
+  GeometryInstance3D: INSTANCE_SHADER_METHODS,
+  CanvasItem: INSTANCE_SHADER_METHODS,
   Camera3D: CAMERA_3D_METHODS,
   Camera2D: CAMERA_2D_METHODS,
   Viewport: VIEWPORT_METHODS,
@@ -282,24 +324,57 @@ const PORTED_METHODS: Readonly<Record<string, Readonly<Record<string, PortedMeth
   TileMapLayer: TILE_MAP_LAYER_METHODS,
 };
 
-/** The nearest class's port of the setter or the getter of `property`, with the method's name. */
+interface NamedMethod {
+  readonly name: string;
+  readonly method: PortedMethod;
+}
+
+/** A visitor per property and role, shared by every class walk. */
+class AccessorsByClass {
+  readonly methods = new Map<string, NamedMethod>();
+  readonly find = (type: string) => this.methods.get(type);
+}
+
+/** Index only the declared accessors. A host's property names never become keys. */
+function indexAccessors() {
+  const roles = {
+    getter: new Map<string, AccessorsByClass>(),
+    setter: new Map<string, AccessorsByClass>(),
+  };
+  for (const [type, methods] of Object.entries(PORTED_METHODS)) {
+    for (const [name, method] of Object.entries(methods)) {
+      if (!method.accessor) continue;
+      const { role, property } = method.accessor;
+      const index = roles[role];
+      let classes = index.get(property);
+      if (!classes) index.set(property, (classes = new AccessorsByClass()));
+      if (!classes.methods.has(type)) classes.methods.set(type, { name, method });
+    }
+  }
+  return roles;
+}
+
+const ACCESSORS = indexAccessors();
+
+/**
+ * The nearest class's port of the setter or the getter of `property`, with the method's name.
+ * @perFrame
+ */
 export function findPortedAccessor(
   className: string,
   role: 'setter' | 'getter',
   property: string
-): { name: string; method: PortedMethod } | undefined {
-  return findInClassChain(classInTree(className), (type) => {
-    const found = Object.entries(PORTED_METHODS[type] ?? {}).find(
-      ([, method]) => method.accessor?.role === role && method.accessor.property === property
-    );
-    return found && { name: found[0], method: found[1] };
-  });
+): NamedMethod | undefined {
+  const classes = ACCESSORS[role].get(property);
+  return classes && findInClassChain(classInTree(className), classes.find);
 }
 
 /** Every method a call reaches without the property table, for the error that names them. */
 export const PORTED_METHOD_NAMES: readonly string[] = [
-  ...Object.keys(OBJECT_METHODS),
-  ...Object.values(PORTED_METHODS).flatMap((methods) => Object.keys(methods)),
+  ...new Set([
+    ...Object.keys(OBJECT_METHODS),
+    ...Object.values(PORTED_METHODS).flatMap((methods) => Object.keys(methods)),
+  ]),
 ];
 
 /** The nearest class's port of `method`, as a call resolves a method up the class chain. */
