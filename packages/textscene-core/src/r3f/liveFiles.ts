@@ -6,16 +6,19 @@
  */
 
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
+import type { WorkCount } from '../resources/workCount.js';
 import type { ResourceSnapshot } from '../resources/reading';
 import type { ParsedResource } from '../parser/parsedResource.js';
 import type { CacheSource } from './cacheSources.js';
-import { loaderSnapshots, NO_LOADER, type SnapshotSource } from '../resources/reading/loaderSnapshots.js';
+import { loaderSnapshots, NO_LOADER, type SnapshotReaders } from '../resources/reading/loaderSnapshots.js';
 import type { CachedFile } from '../resources/useLoadedFiles.js';
 import { perObject } from '@textscene/utils/perObject';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { sameEntries } from '../utils/sameEntries.js';
 
 export interface LiveFiles {
+  /** Attributes the files a live reader touches to the view that draws its result. */
+  readFor<T>(view: WorkCount | null, read: () => T): T;
   /** The same snapshot until a file it read loads, fails or reloads. Each read on it is requested. */
   current(): ResourceSnapshot;
   /** The parsed resource files as {@link current} reads them, for a walk of a file's text. Each read is requested. */
@@ -28,36 +31,39 @@ export interface LiveFiles {
   /** A microtask starts a new snapshot, so a file no reader reads leaves the pending work and the pins. */
   releaseReads(): void;
   /** Each file the current snapshot read, with its answer, for the pending work. */
-  files(): ReadonlyMap<string, CachedFile<object>>;
-  /** `onChange` hears each change of {@link files}, and each load or failure of a read file. */
-  subscribeFiles(onChange: () => void): () => void;
+  files(view?: WorkCount | null): ReadonlyMap<string, CachedFile<object>>;
+  /** Count this view's reloads in `pending`. Null listens to changes without counting. */
+  subscribeFiles(onChange: () => void, pending?: WorkCount | null): () => void;
+  /** Ends this view's reloads once its new version commits. */
+  committed(view: WorkCount | null, version: number): void;
   /** A number that moves whenever `files()` may have changed. */
   filesVersion(): number;
 }
 
 /** Every read answers a failed file: no loader holds anything. */
 export const NO_LIVE_FILES: LiveFiles = {
+  readFor: (_view, read) => read(),
   current: NO_LOADER.current,
   parsedFiles: NO_LOADER.parsedFiles,
   subscribe: subscribeToNothing,
   releaseReads: () => {},
   files: NO_LOADER.files,
   subscribeFiles: subscribeToNothing,
+  committed: () => {},
   filesVersion: () => 0,
 };
 
 /** The one {@link LiveFiles} of each loader. */
-const liveFilesOfLoader = perObject((loader: ResourceLoader): LiveFiles =>
-  liveFilesOver(loaderSnapshots(loader))
-);
+const liveFilesOfLoader = perObject((loader: ResourceLoader): LiveFiles => liveFilesOver(loader));
 
 /** The live files of `loader`, or {@link NO_LIVE_FILES} with no loader. */
 export function liveFilesOf(loader: ResourceLoader | null | undefined): LiveFiles {
   return loader ? liveFilesOfLoader(loader) : NO_LIVE_FILES;
 }
 
-/** The live files over `source`. */
-function liveFilesOver(source: SnapshotSource): LiveFiles {
+function liveFilesOver(loader: ResourceLoader): LiveFiles {
+  const readers: SnapshotReaders = { view: null, changed: false };
+  const source = loaderSnapshots(loader, readers);
   const fileListeners = new Set<() => void>();
   const staleListeners = new Set<() => void>();
   /** Written only by `filesChanged` and the source listener of `subscribeFiles`. */
@@ -76,11 +82,11 @@ function liveFilesOver(source: SnapshotSource): LiveFiles {
     isFresh = staleListeners.size > 0;
     return last;
   };
-  const hearStale = (onStale: () => void) =>
+  const hearStale = (onStale: () => void, pending?: WorkCount | null) =>
     source.subscribe(() => {
       isFresh = false;
       onStale();
-    });
+    }, pending);
   /** Written only by `scheduleRequest` and the microtask it queues. */
   let isRequestQueued = false;
   /** Written only by the microtask `scheduleRequest` queues: the files the listeners last heard of. */
@@ -96,10 +102,11 @@ function liveFilesOver(source: SnapshotSource): LiveFiles {
     isRequestQueued = true;
     queueMicrotask(() => {
       isRequestQueued = false;
-      source.request();
+      source.request(null);
       // A kept pass re-reads on each run, so most requests read no new file and need no report.
       const files = source.files();
-      if (sameEntries(reported, files)) return;
+      if (!readers.changed && sameEntries(reported, files)) return;
+      readers.changed = false;
       reported = files;
       filesChanged();
     });
@@ -124,6 +131,15 @@ function liveFilesOver(source: SnapshotSource): LiveFiles {
     },
   }));
   return {
+    readFor(owner, read) {
+      const previous = readers.view;
+      readers.view = owner;
+      try {
+        return read();
+      } finally {
+        readers.view = previous;
+      }
+    },
     current: () => requesting(freshSnapshot()),
     parsedFiles() {
       freshSnapshot();
@@ -144,18 +160,22 @@ function liveFilesOver(source: SnapshotSource): LiveFiles {
       queueMicrotask(() => {
         isRestartQueued = false;
         source.restart();
+        readers.changed = true;
         isFresh = false;
         for (const listener of staleListeners) listener();
         scheduleRequest();
       });
     },
-    files: () => source.files(),
-    subscribeFiles(onChange) {
+    files: source.files,
+    committed(owner, heard) {
+      if (owner && heard === version) source.committed(owner);
+    },
+    subscribeFiles(onChange, pending) {
       fileListeners.add(onChange);
       const stopHearing = hearStale(() => {
         version++;
         onChange();
-      });
+      }, pending);
       return () => {
         fileListeners.delete(onChange);
         stopHearing();

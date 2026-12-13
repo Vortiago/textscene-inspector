@@ -8,6 +8,9 @@ import {
   vector2Scaled,
   vector2Sub,
   vector3Add,
+  vector3Unit,
+  vector3DotOf,
+  vector3CrossOf,
   vector3IsEqualApprox,
   vector3Div,
   vector3Mul,
@@ -225,5 +228,47 @@ describe('VECTOR3_ZERO', () => {
   it('provides a frozen origin', () => {
     expect(VECTOR3_ZERO).toEqual({ x: 0, y: 0, z: 0 });
     expect(Object.isFrozen(VECTOR3_ZERO)).toBe(true);
+  });
+});
+
+describe('Vector3 object operations', () => {
+  const x = { x: 1, y: 0, z: 0 };
+  const y = { x: 0, y: 1, z: 0 };
+  const invalid = { x: NaN, y: 0, z: 0 };
+
+  it('normalizes a vector in float32', () => {
+    expect(vector3Unit({ x: 3, y: 4, z: 0 })).toEqual({ x: Math.fround(0.6), y: Math.fround(0.8), z: 0 });
+  });
+
+  it('keeps zero at zero', () => {
+    expect(vector3Unit(VECTOR3_ZERO)).toEqual(VECTOR3_ZERO);
+  });
+
+  it('propagates an invalid length', () => {
+    expect(vector3Unit(invalid).y).toBeNaN();
+  });
+
+  it('rounds the dot product in float32', () => {
+    expect(vector3DotOf(x, { ...x, x: 0.1 })).toBe(Math.fround(0.1));
+  });
+
+  it('returns zero for perpendicular vectors', () => {
+    expect(vector3DotOf(x, y)).toBe(0);
+  });
+
+  it('propagates an invalid dot product component', () => {
+    expect(vector3DotOf(invalid, x)).toBeNaN();
+  });
+
+  it('takes the right-handed cross product', () => {
+    expect(vector3CrossOf(x, y)).toEqual({ x: 0, y: 0, z: 1 });
+  });
+
+  it('returns zero for parallel vectors', () => {
+    expect(vector3CrossOf(x, x)).toEqual(VECTOR3_ZERO);
+  });
+
+  it('propagates an invalid cross product component', () => {
+    expect(vector3CrossOf(invalid, y).z).toBeNaN();
   });
 });

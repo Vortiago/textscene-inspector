@@ -60,17 +60,13 @@ const SETTING_LEAVES: Readonly<Record<string, PropertyValidator>> = {
   pole_direction: v.enumInt('pole_direction', SECONDARY_DIRECTION_NAMES, {
     hinted: 'two_bone_ik_3d.cpp:146',
   }),
-  // two_bone_ik_3d.cpp:147, Variant::VECTOR3, no hint. set_pole_direction_vector
-  // (two_bone_ik_3d.cpp:444-458) normalises internally and bounds nothing; that
-  // it drops the write entirely unless pole_direction is Custom is a cross-field
-  // condition, so it lives in linter.ts.
+  // two_bone_ik_3d.cpp:147,444-458
   pole_direction_vector: v.vector3('pole_direction_vector'),
   // two_bone_ik_3d.cpp:148, as root_bone_name.
   end_bone_name: v.quotedString('end_bone_name'),
   // two_bone_ik_3d.cpp:149, as root_bone.
   end_bone: v.int('end_bone', { min: -1, enforced: 'two_bone_ik_3d.cpp:307' }),
-  // two_bone_ik_3d.cpp:150, Variant::BOOL, no hint. set_use_virtual_end
-  // (two_bone_ik_3d.cpp:325-338) is a bare assignment.
+  // two_bone_ik_3d.cpp:150,325-338
   use_virtual_end: v.boolean('use_virtual_end'),
   // two_bone_ik_3d.cpp:151, Variant::BOOL, no hint. set_extend_end_bone
   // (two_bone_ik_3d.cpp:345-357) is a bare assignment.
