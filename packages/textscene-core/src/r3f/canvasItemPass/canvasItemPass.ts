@@ -215,7 +215,7 @@ function linkState(fields: CanvasItemNodeFields, scope: SceneScope, above: LinkS
   };
 }
 
-/** A chain start uses its own material even with `use_parent_material` (`renderer_canvas_cull.cpp:319-323`). */
+/** With no parent, the item's own material wins (renderer_canvas_cull.cpp:319-323). */
 export function canvasMaterialFor(
   ref: string | undefined,
   useParentMaterial: boolean,
