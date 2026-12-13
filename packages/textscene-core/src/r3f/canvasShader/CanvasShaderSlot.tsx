@@ -7,6 +7,7 @@ import { TEXTURE_FILTER_WORDS } from '../../godot/rendering/materials/textureFil
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import type { CanvasTextureRepeat, CanvasTextureState } from '../../shaders/canvas/canvasTexture';
 import { useCanvasColorSpace } from '../canvasColorSpace';
+import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import { useCanvasModulate } from '../canvasModulate';
 import { useRecordWriter } from '../world2D/canvasFrameSequence';
@@ -87,10 +88,9 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   );
   const shaded = compiled && 'item' in compiled ? compiled : null;
   const item = shaded?.item ?? null;
+  useDisposeOnRelease(shaded);
   useEffect(() => {
-    if (!item) return;
-    module!.warnOnTranslatorFault(shader, item);
-    return () => module!.disposeCanvasShader(item);
+    if (item) module!.warnOnTranslatorFault(shader, item);
   }, [module, shader, item]);
   const refusal = compiled && 'refusal' in compiled ? compiled.refusal : null;
   useShaderRefusalWarning(shader, refusal);
@@ -123,7 +123,7 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
       module!.canvasShaderDraw(gl, item, { maps, textureState, sampling, material: shader, sdf }, layout),
     [module, gl, item, maps, textureState, sampling, shader, sdf, layout]
   );
-  useEffect(() => (draw ? draw.dispose : undefined), [draw]);
+  useDisposeOnRelease(draw);
   useLayoutEffect(() => {
     if (!drawRef || !draw) return;
     drawRef.current = draw;

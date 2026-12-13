@@ -1,4 +1,4 @@
-import { act, type ReactNode } from 'react';
+import { act, StrictMode, type ReactNode } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -103,6 +103,32 @@ describe('CanvasShaderSlot', () => {
     await settle();
 
     expect(renderer.scene.children[0]!.instance).toBe(first);
+  });
+
+  it('keeps a memoised shader and draw across effect replays and frees both on a file edit', async () => {
+    const warm = await renderSlot(COMPILED);
+    await settle();
+    await warm.unmount();
+    const materials = vi.spyOn(THREE.Material.prototype, 'dispose');
+    const geometries = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');
+    const shown = (code: string) => <StrictMode>{slotOf(shaderOf(code))}</StrictMode>;
+    const view = await ReactThreeTestRenderer.create(shown(COMPILED));
+    await settle();
+    const batch = () => view.scene.children[0]!.instance.children[0] as THREE.Mesh;
+    const first = batch();
+    const counts = (mesh: THREE.Mesh) => [
+      materials.mock.contexts.filter((material) => material === mesh.material).length,
+      geometries.mock.contexts.filter((geometry) => geometry === mesh.geometry).length,
+    ];
+    expect(counts(first)).toEqual([0, 0]);
+    await view.update(shown(COMPILED.replace('1.0', '0.5')));
+    await settle();
+    expect(counts(first)).toEqual([1, 1]);
+    const edited = batch();
+    expect(counts(edited)).toEqual([0, 0]);
+    await view.unmount();
+    await settle();
+    expect(counts(edited)).toEqual([1, 1]);
   });
 
   describe('instance uniforms', () => {

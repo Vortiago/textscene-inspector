@@ -6,6 +6,7 @@ import { DEFAULT_CANVAS_MAPS, GODOT_CANVAS_TEXTURE_STATE } from '../../shaders/c
 import { canvasInstances } from '../../shaders/canvas/canvasMultiMesh';
 import { batchRecordsOf } from '../../shaders/canvas/canvasInstance';
 import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';
+import { holdUntilReleased } from '../useDisposeOnRelease';
 import {
   canvasShaderOf,
   disposeCanvasShader,
@@ -119,6 +120,24 @@ afterEach(() => vi.restoreAllMocks());
 describe('canvasShaderOf', () => {
   it('gives the item of a valid canvas_item shader', () => {
     expect(canvasShaderOf(shaderOf(VALID), {})).toHaveProperty('item');
+  });
+
+  it('keeps the shader and geometry through a replay and releases each once', async () => {
+    const shader = canvasShaderOf(shaderOf(VALID), {});
+    if ('refusal' in shader) throw new Error(shader.refusal);
+    const draw = drawOf([RECT_COMMAND], shader.item);
+    const material = vi.fn();
+    const geometry = vi.fn();
+    shader.item.draw('quad').material.addEventListener('dispose', material);
+    (draw.object.children[0] as THREE.Mesh).geometry.addEventListener('dispose', geometry);
+    const hold = () => [holdUntilReleased(shader), holdUntilReleased(draw)];
+    for (const release of hold()) release();
+    const replay = hold();
+    await Promise.resolve();
+    expect([material.mock.calls.length, geometry.mock.calls.length]).toEqual([0, 0]);
+    for (const release of replay) release();
+    await Promise.resolve();
+    expect([material.mock.calls.length, geometry.mock.calls.length]).toEqual([1, 1]);
   });
 
   it('refuses a shader Godot does not compile, with a [material] message', () => {
@@ -517,7 +536,7 @@ describe('disposeCanvasShader', () => {
     added.mockRestore();
   });
 
-  it('disposes the variants again on a second call, as a StrictMode effect makes it', () => {
+  it('keeps every variant listed for a second explicit disposal', () => {
     const item = itemOf();
     drawOf([RECT_COMMAND], item);
     const disposed = vi.fn();

@@ -5,6 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import { frameGarbagePlugin } from './scripts/frameGarbage/frameGarbage.mjs';
 import { gpuWaitPlugin } from './scripts/frameGarbage/gpuWait.mjs';
+import { lifetimePlugin } from './scripts/frameGarbage/memoDispose.mjs';
 import { stateHandoffPlugin } from './scripts/frameGarbage/stateHandoff.mjs';
 import { layersPlugin } from './scripts/layers/layers.mjs';
 
@@ -610,6 +611,14 @@ export default [
       'gpu/no-wait': 'error',
       'state/no-frame-handoff': 'error',
     },
+  },
+
+  // React may replay a cleanup while the next effect still uses the same material or draw.
+  {
+    files: ['packages/textscene-core/src/r3f/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
+    plugins: { lifetime: lifetimePlugin },
+    rules: { 'lifetime/no-memo-dispose': 'error' },
   },
 
   // The renderer transforms whole batches of bounds both on load and per frame.
