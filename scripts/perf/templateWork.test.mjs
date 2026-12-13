@@ -16,7 +16,8 @@ describe('a compute template benchmark request', () => {
       (args) => [args]
     )
   )('refuses %j', (args) => {
-    expect(() => templateRequest(args)).toThrow();
+    const found = args[1]?.startsWith('--') ? args[2] : args;
+    expect(() => templateRequest(args)).toThrow(JSON.stringify(found));
   });
 });
 

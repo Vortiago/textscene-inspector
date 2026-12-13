@@ -142,13 +142,12 @@ function bodyWithoutReturn(
     statements.pop();
     if (keep && last.expressions[0]) statements.push(keep(last.expressions[0]));
   }
-  const early = statements
-    .flatMap((statement) => [...everyStatement({ ...definition.body, statements: [statement] })])
-    .find(isReturn);
-  if (early)
-    throw new Error(
-      `expected ${source.rname} to return only at its end, to splice it into main, found a return at line ${early.position.line}`
-    );
+  for (const statement of everyStatement({ ...definition.body, statements })) {
+    if (isReturn(statement))
+      throw new Error(
+        `expected ${source.rname} to return only at its end, to splice it into main, found a return at line ${statement.position.line}`
+      );
+  }
   return statements;
 }
 

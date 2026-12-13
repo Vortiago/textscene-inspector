@@ -47,7 +47,10 @@ export function someIn<T>(items: Iterable<T>, matches: (item: T) => boolean): bo
   return false;
 }
 
-/** A shader rewrite copies a list only once it changes an item. Always visit each item in order. */
+/**
+ * Visit each item in order. Copy the list only when an item changes.
+ * @canonical Map a shader list while preserving unchanged parts.
+ */
 export function mappedParts<T>(parts: readonly T[], map: (part: T) => T): readonly T[] {
   let changed: T[] | undefined;
   for (let i = 0; i < parts.length; i++) {
@@ -208,27 +211,34 @@ export function withExpressionsMapped(
   block: BlockNode,
   map: (expression: Expression) => Expression
 ): BlockNode {
-  return mapScoped(block, undefined, map);
+  return mapBlock(block, map);
 }
 
 const NO_NAMES: ReadonlySet<string> = new Set();
 
 type ScopedMap = (expression: Expression, hidden: ReadonlySet<string>) => Expression;
 
-/** Add each name to `hidden` after its initialiser. Omit the set to skip tracking scope. */
-export function mapScoped(block: BlockNode, hidden: Set<string> | undefined, map: ScopedMap): BlockNode {
+/**
+ * Copy the parameter names and hide each local name after its initialiser until its block ends.
+ * @canonical Map shader expressions with the names hidden by parameters and local declarations.
+ */
+export function mapScoped(block: BlockNode, parameters: Iterable<string>, map: ScopedMap): BlockNode {
+  return mapBlock(block, map, new Set(parameters));
+}
+
+function mapBlock(block: BlockNode, map: ScopedMap, hidden?: Set<string>): BlockNode {
   const deep = (expression: Expression): Expression =>
     map(withSubExpressions(expression, deep), hidden ?? NO_NAMES);
   const statements = mappedParts(block.statements, (statement): Statement => {
     switch (statement.kind) {
       case 'block':
-        return mapScoped(statement, hidden && new Set(hidden), map);
+        return mapBlock(statement, map, hidden && new Set(hidden));
       case 'control flow': {
         const expressions = mappedParts(statement.expressions, deep);
         // A for loop shares the initialiser's scope with the condition, step and body.
         const shared = hidden && statement.flow === 'FLOW_OP_FOR' ? new Set(hidden) : undefined;
         const blocks = mappedParts(statement.blocks, (inner) =>
-          mapScoped(inner, shared ?? (hidden && new Set(hidden)), map)
+          mapBlock(inner, map, shared ?? (hidden && new Set(hidden)))
         );
         return expressions === statement.expressions && blocks === statement.blocks
           ? statement

@@ -7,6 +7,8 @@ import {
   everyExpression,
   everyExpressionIn,
   everyStatement,
+  mappedParts,
+  mapScoped,
   someIn,
   variablesRead,
   withExpressionsMapped,
@@ -54,6 +56,33 @@ describe('walking a shader tree', () => {
     expect(someIn(items(), (item) => item.name === 'two')).toBe(true);
   });
 
+  it('exhausts the walk when no item matches', () => {
+    const visited: number[] = [];
+    expect(
+      someIn([1, 2], (item) => {
+        visited.push(item);
+        return item === 0;
+      })
+    ).toBe(false);
+    expect(visited).toEqual([1, 2]);
+  });
+
+  it('never calls the predicate on an empty walk', () => {
+    expect(
+      someIn([], () => {
+        throw new Error('unexpected visit');
+      })
+    ).toBe(false);
+  });
+
+  it('propagates a failed search', () => {
+    expect(() =>
+      someIn([1], () => {
+        throw new Error('bad node');
+      })
+    ).toThrow('bad node');
+  });
+
   it('copies only the path to a replacement and leaves the input untouched', () => {
     const first = leaf('first');
     const middle = leaf('middle');
@@ -70,6 +99,85 @@ describe('walking a shader tree', () => {
   it('keeps the original tree when no expression changes', () => {
     const body = block([declaration('local', 'bool', not(leaf('value')), at)], at);
     expect(withExpressionsMapped(body, (part) => part)).toBe(body);
+  });
+});
+
+describe('mappedParts', () => {
+  it('reuses the array if all items survive', () => {
+    const original = [leaf('left'), leaf('right')];
+    expect(mappedParts(original, (item) => item)).toBe(original);
+  });
+
+  it('copies the prefix and visits each item only once', () => {
+    const before = [1, 2, 3, 4];
+    const visited: number[] = [];
+    const after = mappedParts(before, (item) => {
+      visited.push(item);
+      return item % 2 === 0 ? -item : item;
+    });
+    expect(visited).toEqual([1, 2, 3, 4]);
+    expect(after).toEqual([1, -2, 3, -4]);
+    expect(before).toEqual([1, 2, 3, 4]);
+  });
+
+  it('leaves the source intact if a later replacement fails', () => {
+    const original = [1, 2];
+    expect(() =>
+      mappedParts(original, (item) => {
+        if (item === 2) throw new Error('bad part');
+        return 3;
+      })
+    ).toThrow('bad part');
+    expect(original).toEqual([1, 2]);
+  });
+
+  it('reuses an empty list', () => {
+    const none: number[] = [];
+    expect(mappedParts(none, (item) => item + 1)).toBe(none);
+  });
+});
+
+describe('mapScoped', () => {
+  it('hides a name after its initialiser until the end of its block', () => {
+    const value = leaf('x');
+    const body = block([block([declaration('x', 'bool', value, at), value], at), value], at);
+    const reads: boolean[] = [];
+    const result = mapScoped(body, [], (part, hidden) => {
+      reads.push(hidden.has('x'));
+      return part;
+    });
+    expect(reads).toEqual([false, true, false]);
+    expect(result).toBe(body);
+  });
+
+  it('starts with the parameter names and keeps the caller’s names unchanged', () => {
+    const names = new Set(['arg']);
+    const value = leaf('arg');
+    const body = block([declaration('x', 'bool', value, at)], at);
+    const changed = mapScoped(body, names, (part, hidden) => (hidden.has('arg') ? leaf('new') : part));
+    expect([...everyExpressionIn(changed)]).toEqual([leaf('new')]);
+    expect(names).toEqual(new Set(['arg']));
+  });
+
+  it('leaves the source and names intact on error', () => {
+    const names = new Set(['arg']);
+    const body = block([declaration('x', 'bool', undefined, at), leaf('x')], at);
+    expect(() =>
+      mapScoped(body, names, () => {
+        throw new Error('failed rewrite');
+      })
+    ).toThrow('failed rewrite');
+    expect(names).toEqual(new Set(['arg']));
+    expect([...everyExpressionIn(body)]).toEqual([leaf('x')]);
+  });
+
+  it('returns an empty block without invoking the mapper', () => {
+    const body = block([], at);
+    expect(
+      mapScoped(body, [], () => {
+        throw new Error('unexpected visit');
+      })
+    ).toBe(body);
   });
 });
 

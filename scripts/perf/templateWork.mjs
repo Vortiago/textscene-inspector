@@ -16,12 +16,15 @@ export function templateRequest(args) {
     },
   });
   if (positionals.length !== 1 || !positionals[0].endsWith('.glsl'))
-    throw new Error('Expected one compute template name, such as effects/octmap_filter.glsl');
+    throw new Error(
+      `Expected one compute template name such as effects/octmap_filter.glsl, got ${JSON.stringify(positionals)}`
+    );
   const samples = Number(values.samples);
   if (!Number.isSafeInteger(samples) || samples < 1)
-    throw new Error('Expected a positive integer for --samples');
+    throw new Error(`Expected a positive integer for --samples, got ${JSON.stringify(values.samples)}`);
   for (const define of values.define)
-    if (!/^[a-zA-Z_]\w*(?: [^\n\r]+)?$/.test(define)) throw new Error('Use one macro per --define');
+    if (!/^[a-zA-Z_]\w*(?: [^\n\r]+)?$/.test(define))
+      throw new Error(`Expected one macro per --define, got ${JSON.stringify(define)}`);
   const defines = values.define.map((name) => '#define ' + name + '\n').join('');
   return { file: positionals[0], defines, samples, source: values.source, out: values.out };
 }

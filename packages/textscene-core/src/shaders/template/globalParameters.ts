@@ -88,11 +88,11 @@ function touchedGlobals(
   return touched;
 }
 
-/** Find calls while checking which variables are hidden. The unchanged expressions keep their identity. */
+/** Collect callees and reads of visible globals in a single walk. */
 function readsOf(definition: FunctionNode, writable: ReadonlyMap<string, StructMember>): FunctionReads {
   const globals = new Set<string>();
   const callees = new Set<string>();
-  const parameters = new Set(definition.arguments.map((argument) => argument.name));
+  const parameters = definition.arguments.map((argument) => argument.name);
   mapScoped(definition.body, parameters, (expression, hidden) => {
     if (isCall(expression)) callees.add(expression.function);
     if (expression.kind === 'variable' && writable.has(expression.name) && !hidden.has(expression.name))
@@ -133,7 +133,7 @@ function withPassedGlobals(
 ): BlockNode {
   const passes = (expression: Expression): expression is CallNode =>
     isCall(expression) && passed(expression.function).length > 0;
-  const parameters = new Set(definition.arguments.map((argument) => argument.name));
+  const parameters = definition.arguments.map((argument) => argument.name);
   return mapScoped(definition.body, parameters, (expression, hidden) =>
     passes(expression)
       ? withGlobalOperands(expression, passed(expression.function), writable, hidden)
