@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import * as THREE from 'three';
 import { sourceServer } from '../sourceServer.mjs';
+import { batchTimes } from './batchTimes.mjs';
 import { parseLightOptions } from './lightOptions.mjs';
 
 const width = 1920;
@@ -44,9 +45,8 @@ function measure(name, step, observe) {
     observation?.sample();
     checksum = (Math.imul(checksum, 31) + value) >>> 0;
   }
-  times.sort((a, b) => a - b);
-  const ms = (fraction) => Number(times[Math.ceil(samples * fraction) - 1].toFixed(4));
-  return { name, medianMs: ms(0.5), p90Ms: ms(0.9), checksum, ...observation?.summary() };
+  const timings = batchTimes(times.map((time) => Number(time.toFixed(4))));
+  return { name, ...timings, checksum, ...observation?.summary() };
 }
 
 function record({ pairedLightsOf, RenderLightPairs }, showSceneElements) {

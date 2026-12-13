@@ -21,6 +21,7 @@ shadow retention. A checkout that prepares light pairs once per render gets a se
 That path must agree with the direct call for every surface.
 
 Compare the checksums and final row hashes before comparing the median and p90 times.
+Each row keeps the samples in order (`ms`), the longest step (`maxMs`) and their sum (`totalMs`).
 `replacedClusterBytes` sums the sizes of new cluster word arrays seen across the measured
 frames. A reused array contributes zero even when its contents change. This measures one
 source of allocation. The times cover the individual CPU operations and cannot predict FPS.

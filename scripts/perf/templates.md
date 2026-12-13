@@ -28,8 +28,8 @@ node --cpu-prof --cpu-prof-dir=/tmp scripts/perf/templates.mjs effects/octmap_fi
 ```
 
 Each sample starts with new pass materials and one backend shared by those
-materials. `times` gives the samples in milliseconds, the median and p90 by
-nearest rank.
+materials. `times` gives each phase's samples in order (`ms`), the median and p90 by
+nearest rank, the longest sample (`maxMs`) and their sum (`totalMs`).
 
 | Phase | Work |
 | --- | --- |

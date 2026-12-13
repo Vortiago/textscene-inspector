@@ -22,9 +22,23 @@ keeping the main file unchanged. Each batch uses new values.
   trees returned in a batch. It exposes repeated work even when timing is noisy.
 - `material` times the shader package's material setup, including parsing. Spatial setup builds
   the colour stages. Canvas setup defers the draw variant until a draw requests it.
-- Times are milliseconds per batch. The median and 90th percentile leave out the warmup batches,
+- `ms` lists batch times in order. Compare `maxMs` and `totalMs` as well as the median and p90.
+  Two slow batches out of 24 can disappear from the 90th percentile. Timings exclude warmup,
   reading input from disk, checking values, disposal and the turn of the event loop between edits.
-  The report includes the counts and a SHA-256 digest of the defaults, including the warmup.
+  The counts and the SHA-256 digest of the defaults include the warmup.
+
+To investigate a stall, run both checkouts again with `--gc` on Node 24.
+
+```sh
+pnpm perf:shaders --gc --source ../main --out /tmp/gc-before.json
+pnpm perf:shaders --gc --out /tmp/gc-after.json
+```
+
+`collections[i]` lists V8 garbage collections during the work timed by `ms[i]`. Each entry gives
+the collection type, duration in milliseconds and used JavaScript heap before and after it in
+bytes. An empty list means V8 reported no collection for that batch. The benchmark never forces
+a collection. Profiling has overhead and can change when a collection falls. Use ordinary runs
+for comparisons of elapsed time.
 
 Use `pnpm test:shaders:random` and `pnpm ref:diff --views` for the output comparison.
 The CPU benchmark creates no WebGL context. Driver compilation and draw time need a real frame.
