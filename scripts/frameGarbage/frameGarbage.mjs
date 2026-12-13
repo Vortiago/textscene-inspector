@@ -249,25 +249,64 @@ function localView(node, sourceCode) {
   );
 }
 
+function sameReceiver(a, b, sourceCode) {
+  if (a.type !== b.type) return false;
+  if (a.type === 'ThisExpression') return true;
+  if (a.type === 'Identifier')
+    return a.name === b.name && findVariable(sourceCode, a) === findVariable(sourceCode, b);
+  return (
+    a.type === 'MemberExpression' &&
+    !a.computed &&
+    !b.computed &&
+    nameOf(a) === nameOf(b) &&
+    sameReceiver(a.object, b.object, sourceCode)
+  );
+}
+
+// Look for an unconditional clear before the write, including one outside its loop.
+function clearedBefore(call, sourceCode) {
+  if (call.callee.type !== 'MemberExpression' || call.callee.computed) return false;
+  for (let child = call; child.parent && !isFunction(child.parent); child = child.parent) {
+    if (child.parent.type !== 'BlockStatement') continue;
+    for (const statement of child.parent.body) {
+      if (statement === child) break;
+      const expression = statement.expression;
+      if (expression?.type !== 'CallExpression' || expression.arguments.length !== 0) continue;
+      const { callee } = expression;
+      if (
+        callee.type === 'MemberExpression' &&
+        !callee.computed &&
+        nameOf(callee) === 'clear' &&
+        sameReceiver(callee.object, call.callee.object, sourceCode)
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
 // When the call returns a value it may own the array, as in copyInto([], input).
-function passesArray(node) {
+function arrayGarbage(node, sourceCode) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'CallExpression') {
-      if (!parent.arguments.includes(value)) return false;
+      if (!parent.arguments.includes(value)) return null;
       const name = nameOf(parent.callee);
-      if (name === 'set') return parent.arguments[0] === value;
-      if (name === 'push' || name === 'unshift' || name === 'splice') return false;
+      if (name === 'set') {
+        if (parent.arguments[0] === value) return 'temporaryArray';
+        return parent.arguments[1] === value && clearedBefore(parent, sourceCode) ? 'recreatedList' : null;
+      }
+      if (name === 'push' || name === 'unshift' || name === 'splice') return null;
       const call = parent.parent.type === 'ChainExpression' ? parent.parent : parent;
-      return call.parent.type === 'ExpressionStatement';
+      return call.parent.type === 'ExpressionStatement' ? 'temporaryArray' : null;
     }
     if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
     if (parent.type === 'LogicalExpression' && parent.right === value) continue;
     if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
     if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') continue;
-    return false;
+    return null;
   }
-  return false;
+  return null;
 }
 
 function makesList(callee, name, sourceCode) {
@@ -311,7 +350,7 @@ const CALL_GARBAGE = Object.assign(
 const GARBAGE_SYNTAX = {
   ForOfStatement: () => 'forOf',
   ArrayPattern: () => 'arrayPattern',
-  ArrayExpression: (node) => (passesArray(node) ? 'temporaryArray' : null),
+  ArrayExpression: arrayGarbage,
   AssignmentExpression: (node) =>
     nameOf(node.left) === 'length' && node.left.type === 'MemberExpression' ? 'lengthWrite' : null,
   SpreadElement: () => 'spread',
@@ -384,6 +423,8 @@ const noGarbage = {
       bind: 'bind builds a function each frame. Bind once where the owner is made, or pass the receiver as an argument.',
       temporaryArray:
         'An array argument allocates on each draw. Reuse storage owned by the caller, or write into the destination by index.',
+      recreatedList:
+        'Clearing the map drops its lists every frame. Keep each list while its key is active and refill it with the current items.',
       missingTarget:
         'Calling toArray() without a target can allocate a new array per draw. Pass the target and offset or write the fields directly.',
       arrayCopy: 'This call returns a new array each frame. Loop by index and write into a kept array.',

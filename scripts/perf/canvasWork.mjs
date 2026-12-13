@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { batchTimes } from './batchTimes.mjs';
+import { canvasLayout } from './canvasLayout.mjs';
 import { allocationRows, allocationSites } from './heapProfile.mjs';
 
 const phases = 8;
@@ -86,6 +87,9 @@ const cases = {
   atlas: { name: 'animated atlas', rects: 1024, groups: 0, updates: 1 },
   mixed: { name: 'rects, meshes and MultiMeshes', rects: 4, groups: 32, updates: 4 },
   hdr: { name: 'mixed commands in HDR 2D', rects: 4, groups: 32, updates: 4, usesLinearColors: true },
+  single: { name: 'one group of canvas items', runs: 1, depth: 1, items: 256 },
+  siblings: { name: 'sibling canvas groups', runs: 128, depth: 1, items: 4096 },
+  nested: { name: 'nested canvas groups', runs: 32, depth: 4, items: 4096 },
 };
 
 /** Exercise the same group placement on revisions with and without a reusable command list. */
@@ -202,6 +206,20 @@ async function sample(step, samples) {
   }
 }
 
+function measureSteps(step, record, name, warmup, samples) {
+  for (let i = 0; i < warmup; i++) step(i);
+  const packed = createHash('sha256');
+  const ms = [];
+  let checksum = 0;
+  for (let i = 0; i < samples; i++) {
+    const start = performance.now();
+    step(i);
+    ms.push(performance.now() - start);
+    checksum = (Math.imul(31, checksum) + record(packed)) >>> 0;
+  }
+  return { name, checksum, packedSha256: packed.digest('hex'), ...batchTimes(ms) };
+}
+
 export async function measureCanvas(server, { samples, allocations, workloads = Object.values(cases) }) {
   const THREE = await server.ssrLoadModule('three');
   const load = (path) => server.ssrLoadModule('/packages/textscene-core/src/' + path);
@@ -232,6 +250,13 @@ export async function measureCanvas(server, { samples, allocations, workloads = 
   const steps = [];
   try {
     for (const spec of workloads) {
+      if (spec.runs) {
+        const scene = await load('r3f/canvasGroup/keyedScene.ts');
+        const { step, snapshot: record } = canvasLayout(THREE, scene, spec, phases);
+        steps.push(step);
+        results.push(measureSteps(step, record, spec.name, warmup, samples));
+        continue;
+      }
       const commands = Array.from({ length: phases }, (_, i) => canvasCommands(spec, i, canvasInstances));
       const textureState = { ...config.textureState, usesLinearColors: spec.usesLinearColors ?? false };
       const draw = canvasShaderDraw(gl, shader.item, { ...config, textureState }, commands[0]);
@@ -246,21 +271,14 @@ export async function measureCanvas(server, { samples, allocations, workloads = 
               for (let j = 0; j < spec.updates; j++) draw.setCommands(commands[(i + j) % phases]);
             };
       steps.push(step);
-      for (let i = 0; i < warmup; i++) step(i);
-      const packed = createHash('sha256');
-      const ms = [];
       const children = draw.object.children;
       if (!children.length) throw new Error('No canvas batches');
-      let checksum = 0;
-      for (let i = 0; i < samples; i++) {
-        const start = performance.now();
-        step(i);
-        ms.push(performance.now() - start);
+      const record = (packed) => {
         snapshot(packed, children, batchRecordsOf);
         if (spec.rebind) checkTexelSize(packed, shader.item.draw('quad'), animated);
-        checksum = (Math.imul(31, checksum) + children[0].geometry.boundingBox.min.x) >>> 0;
-      }
-      results.push({ name: spec.name, checksum, packedSha256: packed.digest('hex'), ...batchTimes(ms) });
+        return children[0].geometry.boundingBox.min.x;
+      };
+      results.push(measureSteps(step, record, spec.name, warmup, samples));
     }
     if (allocations) {
       for (const [index, step] of steps.entries()) results[index].allocations = await sample(step, samples);

@@ -10,14 +10,16 @@ pnpm perf:compare /tmp/canvas-before.json /tmp/canvas-after.json
 ```
 
 Pass `--case` once per workload to focus the run. The accepted names are
-`rect`, `group`, `resize`, `atlas`, `mixed` and `hdr`, in table order.
+`rect`, `group`, `resize`, `atlas`, `mixed`, `hdr`, `single`, `siblings` and `nested`,
+in table order.
 For instance, use `--case resize` on both revisions to isolate texture
 rebinding. An older renderer may fail the size check. Record that failure
-separately and compare the other five cases by name. The report records
+separately and compare the remaining cases by name. The report records
 the selected workloads and `perf:compare` requires both runs to agree.
 
 The script compiles a CanvasItem shader and builds the renderer's actual draw
-batches once. Each sample times calls to `setCommands` or `setSource`. An animated item
+batches once. Each of the first six cases times calls to
+`setCommands` or `setSource`. An animated item
 can change its source, size, flip, clip, transpose and modulate while keeping
 the same batch layout. The MultiMesh cases change the packed transforms.
 The script runs on the CPU up to the point at which the draw is ready to upload.
@@ -31,6 +33,15 @@ It uses a 64 KiB uniform block limit. It issues no WebGL commands.
 | Animated atlas | 1,024 rectangles in one run | 1 |
 | Rects, meshes and MultiMeshes | 32 groups of four rectangles, one eight-instance MultiMesh and one mesh | 4 |
 | Mixed commands in HDR 2D | The same groups with linear colours | 4 |
+| One group of canvas items | 256 items in one window | 1 |
+| Sibling canvas groups | 4,096 items under 128 disjoint windows | 1 |
+| Nested canvas groups | 4,096 items under 32 runs, four windows deep | 1 |
+
+The last three cases measure which item boxes each group collects. Each of
+eight phases changes draw keys, visibility and box identities. A direct scan
+checks the contents and order of every list before timing. The digest includes
+group lengths and ordered box identities on every timed frame. The measurement
+excludes the scene walk, fitting and drawing.
 
 Each case has 32 warmups and 80 timed samples by default. Use `--samples`
 to select a different count of at least eight. On a rebind the script checks the

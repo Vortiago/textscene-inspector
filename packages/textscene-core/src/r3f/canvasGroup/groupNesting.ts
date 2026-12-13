@@ -3,12 +3,11 @@
  * encloses which, and the order the groups fit in.
  */
 
-import type * as THREE from 'three';
 import type { CanvasClip } from '../lighting2d/lightPassHost';
 import { sameElements } from '../../utils/sameElements';
 import { collects } from './groupWindow';
 import type { CanvasGroupEntry, ClippingEntry } from './groupEntries';
-import type { KeyedScene } from './keyedScene';
+import { newGroupBounds, type GroupBounds, type KeyedScene } from './keyedScene';
 import { truncate } from '@textscene/utils/truncate';
 
 /** The mounted groups of one scene, and how they nest. */
@@ -31,6 +30,8 @@ export function newSceneGroups(): SceneGroups {
 
 /** How the mounted groups of one scene nest. Stable while no group mounts or unmounts. */
 export interface GroupNesting {
+  /** Lookup by paint key and by group, with one list of drawn boxes per active group. */
+  bounds: GroupBounds;
   /** The groups left out of the nesting: clipping groups whose owner draws nothing. */
   inert: readonly ClippingEntry[];
   /** Every group, the innermost first, so an enclosing group merges the rect of each group inside it. */
@@ -133,6 +134,7 @@ function buildNesting(entries: ReadonlySet<CanvasGroupEntry>, inert: readonly Cl
   );
   const around = (group: CanvasGroupEntry) => enclosing.get(group)!;
   return {
+    bounds: newGroupBounds(nested),
     inert: inert.slice(),
     innermostFirst: nested.sort((a, b) => around(b).length - around(a).length),
     enclosing,
@@ -146,8 +148,7 @@ function buildNesting(entries: ReadonlySet<CanvasGroupEntry>, inert: readonly Cl
  */
 export function fitGroups(
   drawing: Set<CanvasGroupEntry>,
-  { innermostFirst, enclosing }: GroupNesting,
-  drawn: ReadonlyMap<CanvasGroupEntry, THREE.Box3[]>,
+  { innermostFirst, enclosing, bounds: { drawn } }: GroupNesting,
   frameClip: CanvasClip | null
 ): void {
   drawing.clear();

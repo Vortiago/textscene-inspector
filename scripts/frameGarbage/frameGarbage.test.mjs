@@ -195,6 +195,37 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual([]);
   });
 
+  it('catches rebuilding the item lists after a clear in the same frame', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function collect(groups, items, bounds, key) {',
+        '  items.clear();',
+        '  for (let i = 0; i < groups.length; i++) items.set(groups[i], []);',
+        '  bounds.byGroup.clear();',
+        '  if (key) { bounds.byGroup.set(key, [key] as const); }',
+        '}'
+      )
+    ).toEqual(['recreatedList', 'recreatedList']);
+  });
+
+  it('leaves retained lists alone across receivers, scopes and conditional clears', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function collect(a, b, items, key, kept) {',
+        '  items.clear();',
+        '  items.set(key, kept);',
+        '  a.byGroup.clear();',
+        '  b.byGroup.set(key, []);',
+        '  if (key) { const items = b; items.set(key, []); }',
+        '  if (key) a.other.clear();',
+        '  a.other.set(key, []);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
   it('recognises set with a typed literal even if its caller returns the result', () => {
     expect(reportedOn(PER_FRAME, 'function draw(words) { return words.set([1, 2] as const); }')).toEqual([
       'temporaryArray',

@@ -80,7 +80,6 @@ class GroupPass {
   readonly buffers = new GroupBuffers();
   readonly keyed = newKeyedScene();
   readonly span: WindowSpan = { first: Infinity, last: -Infinity };
-  readonly drawn = new Map<CanvasGroupEntry, THREE.Box3[]>();
   readonly drawing = new Set<CanvasGroupEntry>();
   readonly inertOwners: InertOwner[] = [];
   readonly clipping: ClippingEntry[] = [];
@@ -176,14 +175,14 @@ export function drawCanvasGroups(
  * @perFrame
  */
 function drawFittedGroups(pass: GroupPass): void {
-  const { groups, keyed, drawn, drawing, gl, scene, camera, frame } = pass;
+  const { groups, keyed, drawing, gl, scene, camera, frame } = pass;
   windowSpanOf(groups.entries, pass.span);
   keyScene(keyed, scene, camera, pass.span);
   const { holdingChildItems } = clipGroupsDrawingNothing(groups, keyed);
   const nesting = nestingOf(groups, groups.inertClips.inert);
   pass.nesting = nesting;
-  drawnBoxes(drawn, keyed, nesting.innermostFirst);
-  fitGroups(drawing, nesting, drawn, frameClipOf(camera, frame));
+  drawnBoxes(nesting.bounds, keyed);
+  fitGroups(drawing, nesting, frameClipOf(camera, frame));
   writeInertOwners(pass.inertOwners, nesting.inert, holdingChildItems);
   pass.buffers.begin(gl, keyed, scene, camera, frame, pass.inertOwners);
   groups.entries.forEach(stopMaskingClip);
@@ -319,7 +318,8 @@ function byEventKey(a: FrameEvent, b: FrameEvent): number {
  * @perFrame
  */
 function queueEvents(pass: GroupPass): void {
-  const { keyed, drawn, camera, frame, clipping, queue, screenPlan } = pass;
+  const { keyed, camera, frame, clipping, queue, screenPlan } = pass;
+  const { drawn } = pass.nesting.bounds;
   const filled = pass.filledClipsOfFrame();
   const regions = filled.length > 0 ? clipRegions(keyed, drawn, camera, frame, filled) : [];
   truncate(queue, 0);
