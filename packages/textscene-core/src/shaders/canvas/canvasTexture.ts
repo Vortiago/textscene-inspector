@@ -12,6 +12,7 @@ import {
 } from '../uniforms/samplerState.js';
 import type { SamplerSettings } from '../uniforms/samplerTextures.js';
 import {
+  followSource,
   releaseShared,
   sharedCopiesOf,
   type SharedCopies,
@@ -168,6 +169,8 @@ export class CanvasTextureBinding {
     };
     const raw = { ...state, usesLinearColors: false };
     const color = texture ? copyOf(texture, state) : this.white;
+    // The sampler also follows the source on upload. The rect needs the new texel size before that draw.
+    if (texture) followSource(color);
     const normal = maps.normal ? copyOf(maps.normal, raw) : this.normal;
     const specular = maps.specular ? copyOf(maps.specular, raw) : this.white;
     this.setTexture('color_texture', color);

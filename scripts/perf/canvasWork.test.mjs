@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { canvasCommands, canvasOptions } from './canvasWork.mjs';
+import { canvasCommands, canvasOptions, canvasRebind } from './canvasWork.mjs';
+
+it('changes the image and commands without changing texture identity', () => {
+  const frames = [{ width: 2 }, { width: 8 }];
+  const texture = {};
+  const bound = [];
+  const draw = {
+    setSource(source, commands) {
+      expect(source).toBe(texture);
+      expect(source.needsUpdate).toBe(true);
+      bound.push([source.image.width, commands]);
+    },
+  };
+  const step = canvasRebind(draw, texture, frames, ['a', 'b', 'c', 'd'], 2);
+  step(3);
+  step(2);
+  expect(bound).toEqual([
+    [8, 'd'],
+    [2, 'a'],
+    [2, 'c'],
+    [8, 'd'],
+  ]);
+});
 
 describe('canvasOptions', () => {
   it('keeps output, source and sampling separate', () => {

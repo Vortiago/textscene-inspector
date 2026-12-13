@@ -71,10 +71,53 @@ export function canvasCommands({ rects, groups }, phase, canvasInstances) {
 
 const cases = [
   { name: 'one moving rect', rects: 1, groups: 0, updates: 256 },
+  { name: 'refit a canvas group', rects: 1, groups: 0, updates: 256, fit: true },
+  { name: 'rebind a resized texture', rects: 1, groups: 0, updates: 256, rebind: true },
   { name: 'animated atlas', rects: 1024, groups: 0, updates: 1 },
   { name: 'rects, meshes and MultiMeshes', rects: 4, groups: 32, updates: 4 },
   { name: 'mixed commands in HDR 2D', rects: 4, groups: 32, updates: 4, usesLinearColors: true },
 ];
+
+/** Exercise the same group placement on revisions with and without a reusable command list. */
+function groupFit(THREE, group, draw, updates) {
+  const object = new THREE.Object3D();
+  object.position.set(5, -3, 0);
+  object.scale.set(2, 4, 1);
+  object.updateMatrixWorld();
+  const boxes = Array.from(
+    { length: phases },
+    (_, i) =>
+      new THREE.Box3(new THREE.Vector3(5 + i, -63 - i, 0), new THREE.Vector3(45 + 2 * i, -3 - 2 * i, 0))
+  );
+  const held = group.groupRectCommands?.();
+  const commands = held
+    ? (box) => group.fitGroupRectInto(held, box, object)
+    : (box) => [group.groupRectCommand(box, object)];
+  return (i) => {
+    for (let j = 0; j < updates; j++) draw.setCommands(commands(boxes[(i + j) % phases]));
+  };
+}
+
+/** A backing that changes size on the same texture object, as it can on a frame change. */
+export function canvasRebind(draw, texture, frames, commands, updates) {
+  return (i) => {
+    for (let j = 0; j < updates; j++) {
+      const phase = (i + j) % commands.length;
+      texture.image = frames[phase % frames.length];
+      texture.needsUpdate = true;
+      draw.setSource(texture, commands[phase]);
+    }
+  };
+}
+
+function checkTexelSize(hash, draw, texture) {
+  const pixels = draw.uniforms.get('params.color_texture_pixel_size')?.value;
+  if (pixels?.x !== 1 / texture.image.width || pixels?.y !== 1 / texture.image.height)
+    throw new Error(
+      `Expected texels of ${texture.image.width}×${texture.image.height}, got ${pixels?.x}×${pixels?.y}`
+    );
+  hash.update(new Float64Array([pixels.x, pixels.y]));
+}
 
 // Only the uniform block limit is read from the context. These timings end before any driver work.
 function canvasRenderer() {
@@ -156,6 +199,7 @@ export async function measureCanvas(server, { samples, allocations }) {
     'r3f/canvasShader/canvasShaderDraw.ts'
   );
   const { canvasInstances } = await load('shaders/canvas/canvasMultiMesh.ts');
+  const group = await load('r3f/canvasGroup/groupRectCommand.ts');
   const { batchRecordsOf } = await load('shaders/canvas/canvasInstance.ts');
   const { DEFAULT_CANVAS_MAPS, GODOT_CANVAS_TEXTURE_STATE } = await load('shaders/canvas/canvasTexture.ts');
   const { GODOT_SAMPLING } = await load('shaders/uniforms/samplerState.ts');
@@ -170,6 +214,8 @@ export async function measureCanvas(server, { samples, allocations }) {
     sdf: { texture: null, oversize: 1 },
   };
   const texture = new THREE.DataTexture(new Uint8Array(64 * 32 * 4), 64, 32);
+  const animated = new THREE.DataTexture(new Uint8Array(64 * 32 * 4), 64, 32);
+  const frames = [animated.image, { data: new Uint8Array(128 * 64 * 4), width: 128, height: 64 }];
   const warmup = 32;
   const results = [];
   const draws = [];
@@ -180,11 +226,15 @@ export async function measureCanvas(server, { samples, allocations }) {
       const textureState = { ...config.textureState, usesLinearColors: spec.usesLinearColors ?? false };
       const draw = canvasShaderDraw(gl, shader.item, { ...config, textureState }, commands[0]);
       draws.push(draw);
-      draw.setSource(texture, commands[0]);
+      draw.setSource(spec.fit ? null : spec.rebind ? animated : texture, commands[0]);
       draw.setColors({ finalModulate: { r: 0.75, g: 0.03, b: 1.125, a: 0.875 }, canvasModulate: white });
-      const step = (i) => {
-        for (let j = 0; j < spec.updates; j++) draw.setCommands(commands[(i + j) % phases]);
-      };
+      const step = spec.fit
+        ? groupFit(THREE, group, draw, spec.updates)
+        : spec.rebind
+          ? canvasRebind(draw, animated, frames, commands, spec.updates)
+          : (i) => {
+              for (let j = 0; j < spec.updates; j++) draw.setCommands(commands[(i + j) % phases]);
+            };
       steps.push(step);
       for (let i = 0; i < warmup; i++) step(i);
       const packed = createHash('sha256');
@@ -197,6 +247,7 @@ export async function measureCanvas(server, { samples, allocations }) {
         step(i);
         ms.push(performance.now() - start);
         snapshot(packed, children, batchRecordsOf);
+        if (spec.rebind) checkTexelSize(packed, shader.item.draw('quad'), animated);
         checksum = (Math.imul(31, checksum) + children[0].geometry.boundingBox.min.x) >>> 0;
       }
       results.push({ name: spec.name, checksum, packedSha256: packed.digest('hex'), ...batchTimes(ms) });
@@ -215,6 +266,7 @@ export async function measureCanvas(server, { samples, allocations }) {
     };
   } finally {
     for (const draw of draws) draw.dispose();
+    animated.dispose();
     texture.dispose();
     disposeCanvasShader(shader.item);
   }

@@ -10,7 +10,7 @@ pnpm perf:compare /tmp/canvas-before.json /tmp/canvas-after.json
 ```
 
 The script compiles a CanvasItem shader and builds the renderer's actual draw
-batches once. Each sample times calls to `setCommands`. An animated item
+batches once. Each sample times calls to `setCommands` or `setSource`. An animated item
 can change its source, size, flip, clip, transpose and modulate while keeping
 the same batch layout. The MultiMesh cases change the packed transforms.
 The script runs on the CPU up to the point at which the draw is ready to upload.
@@ -19,12 +19,16 @@ It uses a 64 KiB uniform block limit. It issues no WebGL commands.
 | Case | Commands in the item | Updates per sample |
 | --- | --- | ---: |
 | One moving rect | One rectangle | 256 |
+| Refit a canvas group | One untextured rectangle fitted to a moving box on a scaled item | 256 |
+| Rebind a resized texture | One texture alternates between 64 × 32 and 128 × 64 on the same object | 256 |
 | Animated atlas | 1,024 rectangles in one run | 1 |
 | Rects, meshes and MultiMeshes | 32 groups of four rectangles, one eight-instance MultiMesh and one mesh | 4 |
 | Mixed commands in HDR 2D | The same groups with linear colours | 4 |
 
 Each case has 32 warmups and 80 timed samples by default. Use `--samples`
-to select a different count of at least eight. Eight phases rotate through the
+to select a different count of at least eight. On a rebind the script checks the
+shader's texel size against the current image and includes it in the hash.
+Eight phases rotate through the
 sample positions. After each timed sample the script hashes each quad batch's
 float and integer draw buffers, each mesh's transform, colour and instance
 offset, every MultiMesh word and the box and sphere of every batch.

@@ -259,7 +259,9 @@ export function canvasShaderDraw(
   // Written by `setSource`, and bound again by `setLighting`: the lit stages read the light atlas too.
   let source: THREE.Texture | undefined;
   let isLit = false;
-  // Kept for a changing backing only: Godot reads the shown frame's texel size at each batch.
+  // A proxy can resize without a version change. An ordinary image can resize on its next upload.
+  let changingBacking = false;
+  let sourceVersion = 0;
   let boundWidth = 0;
   let boundHeight = 0;
   const bindSource = () => {
@@ -268,16 +270,19 @@ export function canvasShaderDraw(
       const texture = variant.isUntextured ? undefined : source;
       variant.texelSize = variant.binding.bind(texture, bound.textureState, mapsOf(variant), lightAtlas);
     }
-    const image = source && hasChangingBacking(source) ? (source.image as ImageSize | null) : null;
+    changingBacking = !!source && hasChangingBacking(source);
+    sourceVersion = source?.version ?? 0;
+    const image = source?.image as ImageSize | null | undefined;
     boundWidth = image?.width ?? 0;
     boundHeight = image?.height ?? 0;
     holdAnisotropy();
   };
   /** @perFrame */
   const hasSourceResized = () => {
-    if (boundWidth === 0) return false;
-    const image = source!.image as ImageSize;
-    return image.width !== boundWidth || image.height !== boundHeight;
+    if (!source || (!changingBacking && sourceVersion === source.version)) return false;
+    sourceVersion = source.version;
+    const image = source.image as ImageSize | null;
+    return !!image && (image.width !== boundWidth || image.height !== boundHeight);
   };
   const world = mutableTransform2D();
   const itemDraw = { transform: world, finalModulate: WHITE, usesLinearColors, instanceUniformsLocation: -1 };

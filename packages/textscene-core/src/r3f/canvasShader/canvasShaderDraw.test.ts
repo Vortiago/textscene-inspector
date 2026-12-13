@@ -208,6 +208,32 @@ describe('canvasShaderDraw', () => {
     release();
   });
 
+  it.each([true, false])('changes texel size on an in-place resize with a source rebind %s', (rebind) => {
+    const texture = new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    try {
+      draw.setSource(texture, [RECT_COMMAND]);
+      const size = () =>
+        (item.draw('quad').uniforms.get('params.color_texture_pixel_size') as { value: THREE.Vector2 }).value;
+      expect(size().toArray()).toEqual([1 / 8, 1 / 4]);
+      for (const [width, height] of [
+        [16, 8],
+        [16, 4],
+        [8, 4],
+      ] as const) {
+        texture.image = { data: new Uint8Array(width * height * 4), width, height };
+        texture.needsUpdate = true;
+        if (rebind) draw.setSource(texture, [RECT_COMMAND]);
+        draw.writeRecords();
+        expect(size().toArray()).toEqual([1 / width, 1 / height]);
+      }
+    } finally {
+      draw.dispose();
+      texture.dispose();
+    }
+  });
+
   it('draws the rects setSource gives in the batches it already has', () => {
     const draw = drawOf();
     const [batch] = draw.object.children;
