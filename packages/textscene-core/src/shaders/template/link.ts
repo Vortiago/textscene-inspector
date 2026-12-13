@@ -15,11 +15,11 @@ import { globalUniformText, instanceUniformText } from './globalUniformText.js';
 import { godotId, GodotIds } from './godotIds.js';
 import type { ModeTable } from './modeTable.js';
 import { parseTemplateStage } from './parseTemplate.js';
-import { preprocess } from './preprocess.js';
+import { preprocess, type Preprocessed } from './preprocess.js';
 import { splitStages, type StageName } from './stages.js';
 import { templateText } from './templateText.js';
 import type { GlobalNode, TemplateStageNode } from './templateTree.js';
-import { compatibilityVariantLines, variantLines, type VariantLine } from './variant.js';
+import { compatibilityVariantLines, variantLines, type VariantDefines, type VariantLine } from './variant.js';
 
 /** What a material gives each variant of a template: Godot's `GeneratedCode` and its defines. */
 export interface CompiledMaterial {
@@ -120,8 +120,21 @@ export function linkTemplateStage(
   material: CompiledMaterial,
   general = generalDefinesOf(file)
 ): TemplateStageNode {
-  const preprocessed = preprocess(templateVariant(file, stage, variant, material, general));
+  const defines = variantDefines(variant, general, material);
+  const preprocessed = expandedTemplate(file, stage, defines);
   return parseTemplateStage(stage, preprocessed, material);
+}
+
+// Keep one token stream per stage. Material code enters only when the parser fills the slots.
+const lastExpansion = new Map<StageName, { key: string; text: Preprocessed }>();
+
+function expandedTemplate(file: string, stage: StageName, defines: VariantDefines): Preprocessed {
+  const key = JSON.stringify([file, defines]);
+  const previous = lastExpansion.get(stage);
+  if (previous?.key === key) return previous.text;
+  const text = preprocess(linesOf(file, stage, defines));
+  lastExpansion.set(stage, { key, text });
+  return text;
 }
 
 /** A template's own stages hold no material, so no slot takes code. */
@@ -140,15 +153,26 @@ export function templateVariant(
   material: Pick<CompiledMaterial, 'custom' | 'hasUniforms' | 'code'>,
   general = generalDefinesOf(file)
 ): VariantLine[] {
-  const lines = splitStages(file, templateText)[stage];
-  if (!lines) throw new Error(`expected a ${stage} stage in ${file}, found none`);
-  const defines = {
+  return linesOf(file, stage, variantDefines(variant, general, material));
+}
+
+function variantDefines(
+  variant: string,
+  general: string,
+  material: Pick<CompiledMaterial, 'custom' | 'hasUniforms' | 'code'>
+): VariantDefines {
+  return {
     general,
     variant,
     custom: material.custom,
     hasUniforms: material.hasUniforms,
     codeSections: [...material.code.keys()],
   };
+}
+
+function linesOf(file: string, stage: StageName, defines: VariantDefines): VariantLine[] {
+  const lines = splitStages(file, templateText)[stage];
+  if (!lines) throw new Error(`expected a ${stage} stage in ${file}, found none`);
   return isCompatibilityTemplate(file)
     ? compatibilityVariantLines(lines, defines)
     : variantLines(lines, defines);

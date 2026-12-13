@@ -4,6 +4,7 @@ import type { TextureNode } from 'three/webgpu';
 import { textToVariant } from '../../godot/variant/reader/variantReader.js';
 import { NIL } from '../../godot/variant/value/variant.js';
 import { treeOf } from '../language/parsedTree.testkit.js';
+import { parsedShader } from '../language/parseShader.js';
 import { GODOT_SAMPLING } from './samplerState.js';
 import { GlobalShaderUniforms } from './globalShaderUniforms.js';
 import { bindParameters } from './transpiledUniform.js';
@@ -28,6 +29,18 @@ const sharesBuffer = (parameters: ReturnType<typeof parametersOf>) =>
   wordsOf(parameters.get('a')!.value!) === wordsOf(parameters.get('b')!.value!);
 
 describe('bindParameters', () => {
+  it('keeps two materials independent when their parsed declarations are shared', () => {
+    const source = 'shader_type spatial;\nuniform int bands = 7;';
+    const material = () => bindParameters(parsedShader(source).tree, CONTEXT).get('bands')!;
+    const left = material();
+    const right = material();
+    expect(left.declaration).toBe(right.declaration);
+    left.set(textToVariant('21'));
+    expect(wordsOf(left.value!)[0]).toBe(21);
+    expect(wordsOf(right.value!)[0]).toBe(7);
+    expect(wordsOf(material().value!)[0]).toBe(7);
+  });
+
   it("holds two local uniforms in Godot's one material block", () => {
     expect(sharesBuffer(parametersOf('shader_type spatial;\nuniform float a;\nuniform vec3 b;'))).toBe(true);
   });
