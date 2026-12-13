@@ -1,7 +1,7 @@
 /** RendererSceneCull enables the tighter shadow cull by default (renderer_scene_cull.cpp:4387). */
 export const DEFAULT_TIGHTER_SHADOW_CASTER_CULLING = true;
 
-/** RenderingLightCuller::MAX_CULL_PLANES (rendering_light_culler.h). */
+/** RenderingLightCuller::MAX_CULL_PLANES (rendering_light_culler.h:125). */
 export const MAX_SHADOW_CULL_PLANES = 17;
 
 /** Silhouette corners by mask of back-facing planes (rendering_light_culler.cpp:569-638). */

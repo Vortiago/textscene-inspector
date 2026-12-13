@@ -4,6 +4,7 @@ import {
   FLAGS,
   batchRecordsOf,
   instanceRecord,
+  modulatedInto,
   writeBatchRecords,
   writeBatchWorld,
 } from './canvasInstance.js';
@@ -21,6 +22,31 @@ const worldOfRecord = (geometry: THREE.InstancedBufferGeometry, index: number) =
   const buffer = (geometry.getAttribute('attrib_A') as THREE.InterleavedBufferAttribute).data;
   return [...buffer.array.slice(index * buffer.stride, index * buffer.stride + 6)];
 };
+
+describe('modulatedInto', () => {
+  const item = { transform: IDENTITY, finalModulate: { r: 0.5, g: 1, b: 2, a: 0.5 } };
+  const tint = Object.freeze({ r: 1, g: 0.5, b: 0.25, a: 0.5 });
+
+  it('writes the product of command and item, including alpha, into the supplied storage', () => {
+    const out = { ...tint };
+    expect(modulatedInto(out, tint, item)).toBe(out);
+    expect(out).toEqual({ r: 0.5, g: 0.5, b: 0.5, a: 0.25 });
+  });
+
+  it('converts the product to linear after modulation in an HDR canvas', () => {
+    const out = { ...tint };
+    modulatedInto(out, out, { ...item, usesLinearColors: true });
+    const half = 0.21404114365577698;
+    expect(out).toEqual({ r: half, g: half, b: half, a: 0.25 });
+  });
+
+  it('overwrites all channels after a colour edit even for a transparent item (edge case)', () => {
+    const out = { ...tint };
+    modulatedInto(out, tint, item);
+    modulatedInto(out, tint, { ...item, finalModulate: { r: 0, g: -1, b: 1, a: 0 } });
+    expect(out).toEqual({ r: 0, g: -0.5, b: 0.25, a: 0 });
+  });
+});
 
 describe('batchRecordsOf', () => {
   it('hands the same records of a geometry each time, so a frame builds none', () => {
