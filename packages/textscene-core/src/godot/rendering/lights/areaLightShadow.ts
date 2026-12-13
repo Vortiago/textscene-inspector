@@ -5,6 +5,7 @@
  */
 
 import { lightBufferRange } from './lightBufferRange.js';
+import { LightBounds } from './lightBounds.js';
 
 /** The rectangle's side lengths, `area_size`. */
 interface AreaSize {
@@ -34,22 +35,16 @@ export function areaLightShadowDepthScale(range: number, size: AreaSize): number
   return 1 / areaLightShadowFar(lightBufferRange(range), size);
 }
 
-/** A box in the light's own space, its corners at `min` and `max`. */
-export interface AreaLightBox {
-  min: readonly [number, number, number];
-  max: readonly [number, number, number];
-}
-
 /**
  * The light's volume: the range in front of the rectangle, widened by its half sides (4.7.2
  * `light_storage.cpp:529-534`). The cull hands the shadow every caster inside the same box
  * (`renderer_scene_cull.cpp:2604-2616`).
  * @perFrame
  */
-export function areaLightBounds(range: number, size: AreaSize): AreaLightBox {
+export function areaLightBounds(range: number, size: AreaSize, target = new LightBounds()): LightBounds {
   const width = size.x / 2 + range;
   const height = size.y / 2 + range;
-  return { min: [-width, -height, -range], max: [width, height, 0] };
+  return target.set(width, height, -range, 0);
 }
 
 /**

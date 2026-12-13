@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { LIGHT_3D_DEFAULTS, SPOT_LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
+import { lightSizeUserData } from '../lightSize/lightSize.js';
 import { lightSpecularUserData } from '../lightSpecular/lightSpecular.js';
 import { positionalShadowUserData } from '../../shaders/shadows/positional/declaration.js';
 import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow.js';
@@ -10,6 +11,7 @@ import {
   publishScenePositionalLights,
   releaseScenePositionalLights,
   scenePositionalLights,
+  sceneLightPairs,
 } from './positionalSurfaceLights.js';
 import { areaLightUserData } from '../areaLight/areaLightFalloff.js';
 
@@ -61,7 +63,7 @@ describe('scenePositionalLights', () => {
     const scene = new THREE.Scene();
     publishScenePositionalLights(scene, [{ light: new THREE.PointLight(), isVisible: false }]);
 
-    expect(scenePositionalLights(scene)).toEqual([]);
+    expect(sceneLightPairs(scene).rows).toEqual([]);
   });
 
   it('halves the declared specular amount, which holds twice light_specular', () => {
@@ -108,6 +110,53 @@ describe('releaseScenePositionalLights', () => {
 
     releaseScenePositionalLights(scene);
 
-    expect(scenePositionalLights(scene)).toEqual([]);
+    expect(sceneLightPairs(scene).rows).toEqual([]);
+  });
+});
+
+describe('sceneLightPairs', () => {
+  it('shares rows within a render and snapshots edits on the next pass', () => {
+    const scene = new THREE.Scene();
+    const light = new THREE.PointLight();
+    const publish = () => publishScenePositionalLights(scene, [{ light, isVisible: true }]);
+    publish();
+    const opening = sceneLightPairs(scene).rows;
+    expect(scenePositionalLights(scene)).toBe(opening);
+    expect(sceneLightPairs(scene).rows).toBe(opening);
+    light.matrixWorld.makeTranslation(1, 2, 3);
+    publish();
+    const edited = scenePositionalLights(scene);
+    expect(sceneLightPairs(scene).rows).toBe(edited);
+    expect(edited).not.toBe(opening);
+    expect(edited[0]!.transform.elements[12]).toBe(1);
+    expect(opening[0]!.transform.elements[12]).toBe(0);
+  });
+
+  it('follows edits on the next light pass and clears on release', () => {
+    const scene = new THREE.Scene();
+    const light = new THREE.PointLight(0xffffff, 1, 2);
+    const box = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
+    const publish = () => publishScenePositionalLights(scene, [{ light, isVisible: true }]);
+    const paired = () => sceneLightPairs(scene).forBox(box, 1).hasSoftShadows;
+    publish();
+    expect(paired()).toBe(false);
+    Object.assign(light.userData, lightSizeUserData(0.3));
+    publish();
+    expect(paired()).toBe(true);
+    light.matrixWorld.makeTranslation(10, 0, 0);
+    publish();
+    expect(paired()).toBe(false);
+    releaseScenePositionalLights(scene);
+    expect(sceneLightPairs(scene).hasLayer(1)).toBe(false);
+  });
+
+  it('keeps concurrent scenes independent, including before publication', () => {
+    const active = new THREE.Scene();
+    const light = new THREE.PointLight();
+    Object.assign(light.userData, lightSizeUserData(0.2));
+    publishScenePositionalLights(active, [{ light, isVisible: true }]);
+    expect(sceneLightPairs(active).hasLayer(1)).toBe(true);
+    expect(sceneLightPairs(new THREE.Scene()).hasLayer(1)).toBe(false);
+    expect(sceneLightPairs(active).hasLayer(1)).toBe(true);
   });
 });

@@ -351,6 +351,15 @@ describe('LightPassInputs.drawIfChanged', () => {
     expect(drawsAfter(rigOf(), () => {})).toBe(false);
   });
 
+  it('reads only own morph targets, including ones added after the first draw', () => {
+    const rig = rigOf();
+    const { geometry } = rig.mesh;
+    const position = [geometry.getAttribute('position').clone()];
+    geometry.morphAttributes = Object.create({ position });
+    expect(drawsAfter(rig, () => {})).toBe(false);
+    expect(drawsAfter(rig, () => (geometry.morphAttributes.position = position))).toBe(true);
+  });
+
   it('keeps nothing after a draw that throws', () => {
     const inputs = new LightPassInputs();
     const { frame } = rigOf();

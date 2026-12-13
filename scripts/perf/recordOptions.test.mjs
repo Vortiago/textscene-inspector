@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { recordOptions } from './recordOptions.mjs';
+
+describe('recordOptions', () => {
+  it('leaves a panel recording unchanged', () => {
+    expect(recordOptions(['a.tscn'])).toEqual({ fixture: 'a.tscn' });
+  });
+
+  it('uses the panel window by default for an allocation sample', () => {
+    expect(recordOptions(['a.tscn', '--allocations'])).toMatchObject({ allocations: true, frames: 120 });
+  });
+
+  it('reads the requested frame count and report path', () => {
+    expect(recordOptions(['a.tscn', '--allocations', '--out', 'result.json', '--frames', '80'])).toEqual({
+      fixture: 'a.tscn',
+      allocations: true,
+      frames: 80,
+      out: 'result.json',
+    });
+  });
+
+  it.each([[], ['--allocations'], ['a.tscn', 'b.tscn'], ['a.tscn', '--frames', '2']])(
+    'rejects invalid arguments %j',
+    (...args) => {
+      expect(() => recordOptions(args)).toThrow();
+    }
+  );
+
+  it.each(['0', '1', '29', 'NaN', '30.25', '9007199254740992'])('rejects a frame count of %s', (frames) => {
+    expect(() => recordOptions(['a.tscn', '--allocations', '--frames', frames])).toThrow(
+      /integer of at least 30/
+    );
+  });
+});

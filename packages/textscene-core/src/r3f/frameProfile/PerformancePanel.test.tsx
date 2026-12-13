@@ -16,7 +16,8 @@ const COUNTS: FrameStats = {
 const TIMINGS: FrameTimings = {
   gpuMs: 8.125,
   hasGpuTimer: true,
-  uploadsPerFrame: 0,
+  uploadsPerFrame: 1.5,
+  uploadedTexelsPerFrame: 122880,
   sceneRendersPerFrame: 0.5,
   steps: [
     { step: 'Shadows', cpuMs: 0.5, gpuMs: 4.25, runsPerFrame: 2, drawCallsPerFrame: 12 },
@@ -49,6 +50,12 @@ describe('PerformancePanel', () => {
     render(<PerformancePanel stats={STATS} />);
     expect(screen.getByTestId('performance-objects').textContent).toBe('9 objects');
     expect(screen.getByTestId('performance-primitives').textContent).toBe('4248.5 primitives');
+  });
+
+  it('distinguishes texture upload count from volume', () => {
+    render(<PerformancePanel stats={STATS} />);
+    expect(screen.getByText('1.5 uploads')).toBeTruthy();
+    expect(screen.getByText('122880 texels')).toBeTruthy();
   });
 
   it('shows the programs the renderer holds, each one a compile the scene paid for', () => {

@@ -5,7 +5,7 @@ import {
 } from '../../godot/rendering/lights/softShadowKernel.js';
 import { PackedSpecialisationBit } from '../../godot/rendering/sceneSpecialisation.js';
 import type { Binding } from '../uniforms/bindingTable.js';
-import type { SpatialFrame } from './spatialBindings.js';
+import type { SpatialScene } from './spatialBindings.js';
 
 /** Soft Low taps for both shadow kinds (`render_forward_clustered.cpp:4980-4983`, `_inc.glsl:109-123`). */
 const SHADOW_QUALITY =
@@ -52,7 +52,7 @@ export const PACKED_SPECIALISATION_DEFAULTS: ReadonlyMap<string, number> = new M
 
 /** What the packed constants read from a render. */
 export interface SpecialisedRender extends Pick<
-  SpatialFrame,
+  SpatialScene,
   'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects' | 'volumetricFog' | 'holdsDecals'
 > {
   /** Whether a directional light of the render draws a soft shadow (`light_storage.cpp:680-686`). */

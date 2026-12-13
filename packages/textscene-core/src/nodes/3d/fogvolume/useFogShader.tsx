@@ -53,7 +53,7 @@ export interface AppliedFog {
 
 /** The density pass `shader` runs, and the texture slots the caller renders. Null while anything loads. */
 export function useFogShader(shader: ShaderText | null): [AppliedFog | null, ReactNode] {
-  const translator = useShaderTranslator(loadFogShader, shader?.code ?? null, LOAD_FAILURE);
+  const translator = useShaderTranslator(loadFogShader, shader, LOAD_FAILURE);
   const compiled = useMemo(
     () => (translator && shader ? compiledFog(translator, shader) : null),
     [translator, shader]

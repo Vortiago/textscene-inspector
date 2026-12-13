@@ -96,7 +96,7 @@ const corner = new THREE.Vector3();
 /**
  * Bounds `object` by the item rect of `commands`, which a canvas group's region reads.
  * @canonical Bound a canvas shader batch by its item rect
- * @perFrame
+ * @notPerFrame each new batch creates its bounds once, then updates them through boundAgain
  */
 export function boundByItem(
   object: THREE.Object3D & { geometry: THREE.BufferGeometry },

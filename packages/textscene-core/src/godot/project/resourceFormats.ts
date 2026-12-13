@@ -33,6 +33,15 @@ export function isGodotTextResourcePath(path: string): boolean {
  */
 export const GODOT_SHADER_EXTENSION = '.gdshader';
 
+/** The loader of a ShaderInclude also takes the entire file as its code (shader_include.cpp:123). */
+export const GODOT_SHADER_INCLUDE_EXTENSION = '.gdshaderinc';
+
+export function shaderFileClass(extension: string | null): 'Shader' | 'ShaderInclude' | undefined {
+  if (extension === GODOT_SHADER_EXTENSION) return 'Shader';
+  if (extension === GODOT_SHADER_INCLUDE_EXTENSION) return 'ShaderInclude';
+  return undefined;
+}
+
 /**
  * An **Import sidecar**'s suffix. The importer opens an asset's sidecar at the asset path plus this
  * (`FileAccess::open(p_path + ".import", …)`, resource_importer.cpp:45), so the pair is a plain suffix.

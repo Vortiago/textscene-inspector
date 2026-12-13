@@ -18,7 +18,7 @@ function fakeView({ canvas = START, keepsPoses = false, keepsBufferSize = false,
   draw();
   return {
     async capture() {
-      const png = new PNG(size);
+      const png = new PNG({ ...size });
       png.data.fill(255);
       if (!isBlank) png.data.set([pose * 40, heldPose * 40, bufferWidth * 40], 0);
       return PNG.sync.write(png);
@@ -77,5 +77,32 @@ describe('checkResize', () => {
     const [toOther, back] = await checkResize(fakeView({ keepsBufferSize: true }), OTHER, fresh);
     expect(toOther.changedPixels).toBe(1);
     expect(back.changedPixels).toBe(0);
+  });
+
+  it('gives the recorder only the mismatched pair and its pixel diff', async () => {
+    const pairs = [];
+    const record = (pair) => pairs.push(pair);
+    await checkResize(fakeView({ keepsBufferSize: true }), OTHER, fresh, record);
+    expect(pairs).toHaveLength(1);
+    const { check, fresh: expected, live: actual, diff, sizes } = pairs[0];
+    expect(check).toBe('resize to 2x5');
+    expect(expected).toEqual(await fresh.at(OTHER));
+    expect(actual).not.toEqual(expected);
+    expect(diff.width).toBe(OTHER.width);
+    expect(diff.height).toBe(OTHER.height);
+    expect(sizes).toEqual([START, OTHER]);
+  });
+
+  it('includes both steps if the view keeps the resized target when returning to its opening size', async () => {
+    const view = fakeView();
+    const resize = view.resize;
+    view.resize = async (size) => {
+      if (size.width !== START.width) await resize(size);
+    };
+    const pairs = [];
+    await checkResize(view, OTHER, fresh, (pair) => pairs.push(pair));
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0].sizes).toEqual([START, OTHER, START]);
+    expect(pairs[0].diff).toBeUndefined();
   });
 });

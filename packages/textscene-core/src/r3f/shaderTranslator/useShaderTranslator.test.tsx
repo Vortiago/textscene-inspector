@@ -40,7 +40,7 @@ async function renderTranslators(lazy: LazyImport<GlobalsModule>, loadFailures: 
   const shader = shaderOf();
   const seen: (ShaderTranslator<GlobalsModule> | null)[] = [];
   function Probe({ loadFailure }: { loadFailure: string }) {
-    seen.push(useShaderTranslator(lazy, shader.code, loadFailure));
+    seen.push(useShaderTranslator(lazy, shader, loadFailure));
     return null;
   }
   await ReactThreeTestRenderer.create(

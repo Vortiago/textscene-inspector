@@ -2,7 +2,7 @@ import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 import { checkNavigation, checkResize, sizeText } from '../visual/freshFrame/freshFrame.mjs';
 import { freshViews, openLiveView } from '../visual/freshFrame/liveView.mjs';
 import { captureOursIn, withParitySession } from './capture-ours.mjs';
-import { diffOne } from './diff.mjs';
+import { diffOne, keepMismatch } from './diff.mjs';
 
 /** Each a different aspect from the default canvas. */
 export const VIEW_SIZES = [
@@ -43,13 +43,13 @@ export function diffViews(target, args, { session = withParitySession, ...deps }
   return session((browser, baseUrl) =>
     diffViewsIn(target, args, {
       capture: (capture) => captureOursIn(browser, baseUrl, capture),
-      checkLive: (scene) => checkFreshFrames(browser, baseUrl, scene),
+      checkLive: (scene, onMismatch) => checkFreshFrames(browser, baseUrl, scene, onMismatch),
       ...deps,
     })
   );
 }
 
-async function diffViewsIn(target, args, { checkLive, ...deps }) {
+async function diffViewsIn(target, args, { checkLive, save = keepMismatch, ...deps }) {
   const [opening, ...others] = VIEWS;
   const first = await diffOne(target, { ...args, ...opening }, deps);
   if (first.mode !== '3d' && first.mode !== '2d') {
@@ -60,21 +60,50 @@ async function diffViewsIn(target, args, { checkLive, ...deps }) {
   if (first.mode === '3d') {
     for (const view of others) rows.push(await diffView(target, args, view, deps));
   }
+  const mismatches = [];
+  const record = (pair) => mismatches.push(pair);
+  let checks;
   try {
-    const checks = await checkLive({
-      fixture: target.fixtureName,
-      hostCalls: args.hostCalls,
-      mode: first.mode,
-      showCollisions: Boolean(args.collisions),
-      storedDepthRead: args.storedDepthRead,
-    });
-    return [
-      ...rows,
-      ...checks.map(({ check, ...freshFrame }) => ({ label: `${target.label} ${check}`, freshFrame })),
-    ];
+    checks = await checkLive(
+      {
+        fixture: target.fixtureName,
+        hostCalls: args.hostCalls,
+        mode: first.mode,
+        showCollisions: Boolean(args.collisions),
+        storedDepthRead: args.storedDepthRead,
+      },
+      args.keep ? record : undefined
+    );
   } catch (error) {
     return [...rows, { label: `${target.label} fresh frames`, failed: error.message.split('\n')[0] }];
   }
+  for (const pair of mismatches) {
+    try {
+      await save(target.label, pair, deps.outDir);
+    } catch (error) {
+      rows.push({ label: `${target.label} save ${pair.check}`, failed: error.message.split('\n')[0] });
+    }
+    if (pair.diff && pair.sizes && first.mode === '3d') {
+      rows.push(...(await replayResize(target, args, pair, deps)));
+    }
+  }
+  return [
+    ...rows,
+    ...checks.map(({ check, ...freshFrame }) => ({ label: `${target.label} ${check}`, freshFrame })),
+  ];
+}
+
+// Both runs pin the viewport so only the sequence of sizes differs, even with project stretch settings.
+async function replayResize(target, args, { sizes, fresh, live }, deps) {
+  const canvas = sizes.at(-1);
+  const replay = (name, priorSizes, frame) =>
+    diffView(
+      target,
+      { ...args, mode: '3d', priorSizes },
+      { name: `${name}-${sizeText(canvas)}`, canvas, camera: null },
+      { ...deps, capture: async () => frame }
+    );
+  return [await replay('pinned', [], fresh), await replay('live', sizes.slice(0, -1), live)];
 }
 
 /** A view that cannot render is a `failed` row under its own label, so the other views stand. */
@@ -87,13 +116,13 @@ async function diffView(target, args, { name, canvas, camera }, deps) {
   }
 }
 
-async function checkFreshFrames(browser, baseUrl, scene) {
+async function checkFreshFrames(browser, baseUrl, scene, onMismatch) {
   const view = await openLiveView(browser, baseUrl, scene, CANVAS_CAPTURE);
   try {
     const fresh = freshViews(browser, baseUrl, scene, CANVAS_CAPTURE);
     // Resize first: a 2D Fit leaves the view off the one a fresh view opens at.
-    const resizes = await checkResize(view, VIEW_SIZES[0], fresh);
-    return [await checkNavigation(view, fresh), ...resizes];
+    const resizes = await checkResize(view, VIEW_SIZES[0], fresh, onMismatch);
+    return [await checkNavigation(view, fresh, onMismatch), ...resizes];
   } finally {
     await view.close();
   }

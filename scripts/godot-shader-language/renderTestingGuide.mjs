@@ -79,7 +79,11 @@ Every program of the set also passes the tree check before and after lowering, a
 | --- | --- | --- | --- | --- | --- |
 ${knownDifferenceRows(knownDifferences).join('\n')}
 
-\`pnpm test:shaders:random --seed <n> --count <n>\` runs more programs with another seed against a live Godot, for a developer. No pipeline runs it.`;
+\`pnpm test:shaders:random --seed <n> --count <n>\` runs more programs with another seed against a live Godot, for a developer. No pipeline runs it.
+
+For a before and after check, run \`pnpm test:shaders:random --seed 20261212 --no-reduce --report /tmp/before.json\` on the first checkout and repeat with \`/tmp/after.json\` on the second. Use the same engine, driver and browser. Compare the files with \`cmp\` or \`git diff --no-index\`. Each report retains the source, input bits, Godot results and every result bit or refusal from the installed package. An exact file comparison also sees differences in NaN bits that the shader test accepts.
+
+\`--no-reduce\` skips the extra Godot runs that shrink failing examples. The comparisons and exit status stay the same. Omit it to investigate the failing expressions. The seed and counts reproduce the generated programs, including the programs rooted at each supported instruction.`;
 }
 
 /** The corpus shaders by state, the not transpiled yet ones by owner. */

@@ -11,7 +11,7 @@ import {
   MAX_ROUGHNESS_LOD,
   SKY_ROUGHNESS_LAYERS_DEFAULT,
 } from '../../godot/rendering/environment/skyReflection.js';
-import type { SpatialFrame, SpatialScene } from './spatialBindings.js';
+import type { SpatialScene } from './spatialBindings.js';
 import type { RadianceLayers } from '../sky/radiance/bakeSkyRadiance.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
 
@@ -100,7 +100,7 @@ export function radianceInverseXform({ sky, camera }: Pick<SpatialScene, 'sky' |
 }
 
 /** Each member of `SceneData` the sky's light on a surface reads. */
-export const SCENE_SKY_BINDINGS: readonly Binding<SpatialFrame>[] = [
+export const SCENE_SKY_BINDINGS: readonly Binding<SpatialScene>[] = [
   {
     uniform: `${SCENE_DATA}.radiance_pixel_size`,
     godot: 'render_scene_data_rd.cpp:143; renderer_scene_render_rd.cpp:1396',

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { BLEND_SHAPES } from './blendShapeVertex.js';
 import type { TextureNode } from 'three/webgpu';
 import { writeBindings, type Binding } from '../uniforms/bindingTable.js';
@@ -12,8 +13,8 @@ import { buildCluster, tilesAcross, type Cluster, type ClusterBox } from './clus
 import { DecalBuffer, type ShownDecals } from './decals.js';
 import { bindLightmapTextures, lightmapWords, type LightmapSource } from './lightmaps.js';
 import { reflectionWords, type ReflectionProbe, type ReflectionProbes } from './reflectionProbes.js';
-import { positionalLightWords, type PositionalLight } from './positionalLights.js';
-import type { SpatialFrame } from './spatialBindings.js';
+import { PositionalLightWords, positionalLightWords, type PositionalLight } from './positionalLights.js';
+import type { SpatialScene } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
 /** Every buffer one render writes for all its draws: the cluster and the rows it indexes. */
@@ -57,8 +58,8 @@ const CLUSTER_BINDINGS: readonly Binding<Cluster>[] = [
 
 /** What a render's elements were built from: the same again, the rows stand. */
 interface ElementKey {
-  readonly view: Float32Array;
-  readonly projection: Float32Array;
+  readonly view: THREE.Matrix4;
+  readonly projection: THREE.Matrix4;
   width: number;
   height: number;
   reflectionProbes: ReflectionProbes | undefined;
@@ -70,13 +71,8 @@ interface ElementKey {
 
 const NO_WORDS = new Uint32Array(0);
 const NO_LIGHTS: readonly PositionalLight[] = [];
-
-/** The shader module imports no `utils/` (ADR-0072), so it keeps its own loops. */
-function holdsFloats(held: Float32Array, elements: readonly number[]): boolean {
-  for (let index = 0; index < held.length; index++)
-    if (held[index] !== Math.fround(elements[index]!)) return false;
-  return true;
-}
+const NO_PROBES: readonly ReflectionProbe[] = [];
+const NO_DECALS: ShownDecals['sources'] = [];
 
 function sameWords(a: Uint32Array, b: Uint32Array): boolean {
   if (a.length !== b.length) return false;
@@ -84,31 +80,20 @@ function sameWords(a: Uint32Array, b: Uint32Array): boolean {
   return true;
 }
 
-/** A light's box scales with its node, which its row does not hold. */
-function sameBoxes(a: readonly ClusterBox[], b: readonly ClusterBox[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let index = 0; index < a.length; index++) {
-    const [boxA, boxB] = [a[index]!, b[index]!];
-    if (!boxA.transform.equals(boxB.transform) || !boxA.halfSize.equals(boxB.halfSize)) return false;
-  }
-  return true;
-}
-
 /** The cluster and the rows of the elements one render shows. */
 class ElementFrame {
   readonly rows = new FrameRows(FRAME_BUFFERS);
   private lightmapWords: Uint32Array = NO_WORDS;
-  private omniWords: Uint32Array = NO_WORDS;
-  private spotWords: Uint32Array = NO_WORDS;
-  private areaWords: Uint32Array = NO_WORDS;
-  private lightBoxes: readonly ClusterBox[] = [];
+  private readonly lights = new PositionalLightWords();
+  private readonly boxes: ClusterBox[] = [];
+  private readonly probeBoxes: ClusterBox[] = [];
   /** Whether `cluster` marks any box. */
   private hasBoxes = false;
   private readonly decals = new DecalBuffer();
   cluster: Cluster;
   private readonly key: ElementKey = {
-    view: new Float32Array(16),
-    projection: new Float32Array(16),
+    view: new THREE.Matrix4(),
+    projection: new THREE.Matrix4(),
     width: 0,
     height: 0,
     reflectionProbes: undefined,
@@ -124,15 +109,15 @@ class ElementFrame {
   }
 
   /** Builds the rows for `frame`, unless they were built for the same view and elements. */
-  update(frame: SpatialFrame): void {
+  update(frame: SpatialScene): void {
     if (this.holds(frame)) return;
     const isSameView = this.holdsView(frame);
-    const isDecalsChanged = this.decals.pack(frame.decals?.sources ?? [], frame.camera.matrixWorld);
-    const isLightsChanged = this.writeLights(frame);
+    const isDecalsChanged = this.decals.pack(frame.decals?.sources ?? NO_DECALS, frame.camera.matrixWorld);
+    const isLightCoverageChanged = this.writeLights(frame);
     const isClusterHeld =
       isSameView &&
       !isDecalsChanged &&
-      !isLightsChanged &&
+      !isLightCoverageChanged &&
       this.key.reflectionProbes === frame.reflectionProbes;
     if (!isSameView || this.key.lightmaps !== frame.lightmaps) this.writeLightmaps(frame);
     if (this.key.lightmapCaptures !== frame.lightmapCaptures)
@@ -142,54 +127,69 @@ class ElementFrame {
   }
 
   /** Each cull shows a new list of lightmaps, so only new words upload the texture. */
-  private writeLightmaps({ lightmaps, camera }: SpatialFrame): void {
-    const words = lightmapWords(lightmaps ?? [], camera.matrixWorld);
+  private writeLightmaps({ lightmaps, camera }: SpatialScene): void {
+    const words = lightmaps?.length ? lightmapWords(lightmaps, camera.matrixWorld) : NO_WORDS;
     if (sameWords(words, this.lightmapWords)) return;
     this.lightmapWords = words;
     this.rows.write('lightmaps', words);
   }
 
-  /** Only new words upload the texture, as each render shows a new list. True when a word or box changed. */
-  private writeLights({ positionalLights, camera }: SpatialFrame): boolean {
-    const { omni, spot, area, boxes } = positionalLightWords(
-      positionalLights ?? NO_LIGHTS,
-      camera.matrixWorld
-    );
-    const isBoxesChanged = !sameBoxes(boxes, this.lightBoxes);
-    this.lightBoxes = boxes;
-    const isOmniChanged = !sameWords(omni, this.omniWords);
-    const isSpotChanged = !sameWords(spot, this.spotWords);
-    const isAreaChanged = !sameWords(area, this.areaWords);
-    if (isOmniChanged) this.rows.write('omni_lights', (this.omniWords = omni));
-    if (isSpotChanged) this.rows.write('spot_lights', (this.spotWords = spot));
-    if (isAreaChanged) this.rows.write('area_lights', (this.areaWords = area));
-    return isOmniChanged || isSpotChanged || isAreaChanged || isBoxesChanged;
+  // Energy, colour and shadow changes update rows without changing the tiles that index them.
+  private writeLights({ positionalLights, camera }: SpatialScene): boolean {
+    const { omni, spot, area } = this.lights;
+    const lights = positionalLightWords(positionalLights ?? NO_LIGHTS, camera.matrixWorld, this.lights);
+    if (omni.length || lights.omni.length) this.rows.write('omni_lights', lights.omni);
+    if (spot.length || lights.spot.length) this.rows.write('spot_lights', lights.spot);
+    if (area.length || lights.area.length) this.rows.write('area_lights', lights.area);
+    return lights.coverageChanged;
   }
 
   /** The cluster and the rows of the probes and decals it indexes beside the lights. */
-  private writeClusterElements(frame: SpatialFrame): void {
+  private writeClusterElements(frame: SpatialScene): void {
     const { camera, reflectionProbes } = frame;
-    const probes = reflectionProbes?.probes ?? [];
-    const boxes = [...this.lightBoxes, ...probes.map(probeBox), ...this.decals.boxes];
+    const probes = reflectionProbes?.probes ?? NO_PROBES;
+    const boxes = this.clusterBoxes(probes);
     // A cluster of no box is all zeros for any view of the same tiles.
     if (boxes.length > 0 || this.hasBoxes || !this.holdsTiles(frame)) {
-      this.cluster = buildCluster(frame, boxes);
+      this.cluster = buildCluster(frame, boxes, undefined, this.cluster.words);
       this.rows.write('cluster_buffer', this.cluster.words);
       this.hasBoxes = boxes.length > 0;
     }
     this.rows.write(
       'reflections',
-      reflectionWords(probes, camera.matrixWorld, reflectionProbes?.renderExposure ?? null)
+      probes.length
+        ? reflectionWords(probes, camera.matrixWorld, reflectionProbes?.renderExposure ?? null)
+        : NO_WORDS
     );
     this.rows.write('decals', this.decals.words);
   }
 
-  private holdsTiles({ width, height }: SpatialFrame): boolean {
+  /** @perFrame */
+  private clusterBoxes(probes: readonly ReflectionProbe[]): readonly ClusterBox[] {
+    const { boxes, probeBoxes } = this;
+    const lights = this.lights.boxes;
+    const decals = this.decals.boxes;
+    let count = 0;
+    for (let i = 0; i < lights.length; i++) boxes[count++] = lights[i]!;
+    for (let i = 0; i < probes.length; i++) {
+      const probe = probes[i]!;
+      const box = (probeBoxes[i] ??= new ProbeBox());
+      box.transform.copy(probe.transform);
+      box.halfSize.copy(probe.size).multiplyScalar(0.5);
+      boxes[count++] = box;
+    }
+    for (let i = 0; i < decals.length; i++) boxes[count++] = decals[i]!;
+    truncate(probeBoxes, probes.length);
+    truncate(boxes, count);
+    return boxes;
+  }
+
+  private holdsTiles({ width, height }: SpatialScene): boolean {
     return tilesAcross(width) === this.cluster.width && tilesAcross(height) === this.cluster.height;
   }
 
   /** Whether the rows were built for this render: each render shows a new set of decals. */
-  private holds(frame: SpatialFrame): boolean {
+  private holds(frame: SpatialScene): boolean {
     return (
       this.key.decals === frame.decals &&
       this.key.lightmaps === frame.lightmaps &&
@@ -200,22 +200,22 @@ class ElementFrame {
     );
   }
 
-  private holdsView({ camera, width, height }: SpatialFrame): boolean {
+  private holdsView({ camera, width, height }: SpatialScene): boolean {
     const { key } = this;
     return (
       key.width === width &&
       key.height === height &&
-      holdsFloats(key.view, camera.matrixWorld.elements) &&
-      holdsFloats(key.projection, camera.projectionMatrix.elements)
+      key.view.equals(camera.matrixWorld) &&
+      key.projection.equals(camera.projectionMatrix)
     );
   }
 
-  private remember(frame: SpatialFrame): void {
+  private remember(frame: SpatialScene): void {
     const { camera, width, height, reflectionProbes, decals, lightmaps, lightmapCaptures, positionalLights } =
       frame;
     const { key } = this;
-    key.view.set(camera.matrixWorld.elements);
-    key.projection.set(camera.projectionMatrix.elements);
+    key.view.copy(camera.matrixWorld);
+    key.projection.copy(camera.projectionMatrix);
     key.width = width;
     key.height = height;
     key.reflectionProbes = reflectionProbes;
@@ -226,12 +226,10 @@ class ElementFrame {
   }
 }
 
-function probeBox(probe: ReflectionProbe): ClusterBox {
-  return {
-    type: ClusterElement.REFLECTION_PROBE,
-    transform: probe.transform,
-    halfSize: probe.size.clone().multiplyScalar(0.5),
-  };
+class ProbeBox implements ClusterBox {
+  readonly type = ClusterElement.REFLECTION_PROBE;
+  readonly transform = new THREE.Matrix4();
+  readonly halfSize = new THREE.Vector3();
 }
 
 /** Written only by `bindSceneElements`: the elements of the last colour draw's render. */
@@ -241,7 +239,7 @@ const elementFrame = new ElementFrame();
  * Points `spatial` at the cluster, the rows and the atlases of the elements `frame` shows.
  * @perFrame
  */
-export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialFrame): void {
+export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialScene): void {
   writeBindings(CLUSTER_BINDINGS, spatial.uniforms, showSceneElements(spatial.buffers, frame));
   bindReflectionAtlas(spatial.textures, frame.reflectionProbes);
   bindDecalAtlases(spatial.textures, frame);
@@ -252,7 +250,7 @@ export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialFram
  * Points `buffers` at the rows of the elements `frame` shows, and answers the cluster that indexes them.
  * @perFrame
  */
-export function showSceneElements(buffers: ReadonlyMap<string, RowBlock>, frame: SpatialFrame): Cluster {
+export function showSceneElements(buffers: ReadonlyMap<string, RowBlock>, frame: SpatialScene): Cluster {
   elementFrame.update(frame);
   elementFrame.rows.show(buffers);
   return elementFrame.cluster;
@@ -281,7 +279,7 @@ const NO_DECAL_ATLAS = (): THREE.Texture => placeholderOf('texture2D');
 /** Binds each view of the decal atlas, or placeholders for a render with no decals or projectors. */
 function bindDecalAtlases(
   textures: ReadonlyMap<string, TextureNode>,
-  { decals, lightProjectorAtlas }: SpatialFrame
+  { decals, lightProjectorAtlas }: SpatialScene
 ): void {
   const linear = textures.get('decal_atlas');
   if (linear) linear.value = decals?.linearAtlas ?? NO_DECAL_ATLAS();

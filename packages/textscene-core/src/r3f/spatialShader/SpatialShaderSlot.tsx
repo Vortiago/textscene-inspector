@@ -74,8 +74,8 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
   const scene = useThree((state) => state.scene);
-  const { material, fileCode, isGenerated } = sourceOf(source);
-  const translator = useShaderTranslator(loadSpatialSurface, fileCode, LOAD_FAILURE);
+  const { material, authored, isGenerated } = sourceOf(source);
+  const translator = useShaderTranslator(loadSpatialSurface, authored, LOAD_FAILURE);
   const module = translator?.module ?? null;
   const shader = useMemo(() => module?.surfaceShaderOf(source) ?? null, [module, source]);
   const { settings } = useProjectSettings();
@@ -211,12 +211,11 @@ export function HiddenSurface({ attach, swap }: SurfaceMount) {
   return <meshBasicMaterial visible={false} attach={hiddenAttach} />;
 }
 
-/** What its surfaces warn once for, the text decoders read, and whether Godot writes it. */
+/** What its surfaces warn once for, the authored shader and whether Godot generates it. */
 function sourceOf(source: SurfaceShaderSource) {
-  if ('shader' in source)
-    return { material: source.shader, fileCode: source.shader.code, isGenerated: false };
-  if ('baseMaterial' in source) return { material: source.baseMaterial, fileCode: null, isGenerated: true };
-  return { material: source.defaultMaterial, fileCode: null, isGenerated: true };
+  if ('shader' in source) return { material: source.shader, authored: source.shader, isGenerated: false };
+  if ('baseMaterial' in source) return { material: source.baseMaterial, authored: null, isGenerated: true };
+  return { material: source.defaultMaterial, authored: null, isGenerated: true };
 }
 
 const NO_TEXTURES: readonly THREE.Texture[] = [];

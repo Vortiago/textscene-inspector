@@ -384,6 +384,10 @@ async function waitForSizedCanvas(frame, timeoutMs) {
 }
 
 /**
+ * @typedef {{ file: string, contents: string | null }} DiskEdit Null removes a staged fixture file.
+ */
+
+/**
  * @typedef {object} DriveSceneOptions
  * @property {string} scene            absolute path to the `.tscn` to preview
  * @property {string} workspace        workspace folder to open
@@ -405,10 +409,8 @@ async function waitForSizedCanvas(frame, timeoutMs) {
  * @property {[Function, unknown][]} [initScripts] `[script, argument]` pairs installed
  *   before the webview exists, so each runs in the preview frame ahead of the app
  * @property {boolean} verbose         stream VS Code stdout/stderr
- * @property {{ file: string, contents: string }} [edit] a file to overwrite once the
- *   canvas settles, for a **Dependency hot-reload**. The run then waits for the canvas
- *   to change, the capture to report ready and the canvas to settle again, and writes
- *   that frame to `canvas-edited.png`.
+ * @property {DiskEdit | DiskEdit[]} [edit] one or more changes for a **Dependency hot-reload**.
+ *   Each change waits for the last canvas to settle and records its own image.
  * @property {Record<string, unknown>} [settings] extra user settings to seed
  *   the throwaway profile with, for callers that need a layout the palette
  *   commands would otherwise have to click their way to
@@ -617,7 +619,20 @@ export async function driveScene(options) {
     report.canvasReadback = readback ?? { error: dataUrl ?? 'no canvas' };
     if (readback) report.canvasPath = canvasPath;
 
-    if (edit) report.edit = await applyEdit(frame, edit, dataUrl, outDir, emit);
+    if (edit) {
+      const edits = Array.isArray(edit) ? edit : [edit];
+      const frames = [];
+      let previous = dataUrl;
+      for (const [index, step] of edits.entries()) {
+        const suffix = index === 0 ? '' : `-${index + 1}`;
+        const canvas = path.join(outDir, `canvas-edited${suffix}.png`);
+        const { dataUrl: next, ...result } = await applyEdit(frame, step, previous, canvas, emit);
+        frames.push(result);
+        previous = next;
+      }
+      if (Array.isArray(edit)) report.edits = frames;
+      else report.edit = frames[0];
+    }
 
     if (screenshots) {
       const workbenchShot = await page.screenshot();
@@ -657,25 +672,20 @@ export async function driveScene(options) {
   return report;
 }
 
-/**
- * Overwrites `edit.file` and waits for the preview to redraw from it: first a frame
- * that differs from `baseline`, then a capture-ready report posted after the edit,
- * then two identical readbacks. The ready report keeps the settle from matching two
- * frames drawn while the reloaded resource is on its way. Writes the settled frame
- * to `canvas-edited.png`.
- */
-async function applyEdit(frame, edit, baseline, outDir, emit) {
+/** Wait for a change, a new capture signal and stable pixels before the next disk edit. */
+async function applyEdit(frame, edit, baseline, canvasPath, emit) {
   await forgetCaptureState(frame);
-  writeFileSync(edit.file, edit.contents);
+  if (edit.contents === null) rmSync(edit.file);
+  else writeFileSync(edit.file, edit.contents);
   emit(`edited ${path.basename(edit.file)}`);
   const changed = await waitForCanvasChange(frame, baseline, EDIT_POLL);
   emit(`canvas ${changed ? 'changed' : 'NEVER changed'} after the edit`);
   const captureState = await waitForCaptureSettled(frame, SETTLE_POLL);
   emit(`capture state ${captureState ?? 'never posted'} after the edit`);
   const settled = await stabilizeCanvas(frame, SETTLE_POLL);
-  const canvasPath = path.join(outDir, 'canvas-edited.png');
   const canvasReadback = writeCanvasPng(settled.dataUrl, canvasPath);
   return {
+    dataUrl: settled.dataUrl,
     changed,
     captureState,
     stable: settled.stable,

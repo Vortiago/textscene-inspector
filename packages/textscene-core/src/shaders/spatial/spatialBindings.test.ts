@@ -4,6 +4,9 @@ import type { NodeFrame, TextureNode, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
+import { spatialFrameOf } from './spatialFrame.js';
+import { compatibilityFrame } from './compatibility/compatibilityFrame.js';
+import { renderInGodotRows } from '../pipeline/godotRows.js';
 import { transpileSpatial } from './transpileSpatial.js';
 import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 import { rowTextureHolding } from '../template/rowStore.js';
@@ -19,6 +22,69 @@ import type { ShadowCast } from '../pipeline/shadowCasters.js';
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
 
 const UNSHADED = 'shader_type spatial;\nrender_mode unshaded;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n';
+
+describe('a draw of a live camera', () => {
+  function sceneOf(camera: THREE.PerspectiveCamera) {
+    return {
+      camera,
+      time: 0,
+      width: 640,
+      height: 360,
+      ambientLight: new THREE.Color(),
+      hasEnvironment: false,
+      emissiveExposure: 1,
+      directionalLights: [],
+    };
+  }
+
+  it('shares the projection across pose and pass changes, replacing both matrices on a lens edit', () => {
+    const camera = new THREE.PerspectiveCamera(53, 16 / 9, 0.03, 270);
+    const scene = sceneOf(camera);
+    const first = spatialFrameOf(scene, false);
+    const projection = first.projection.clone();
+    const inverse = first.inverseProjection.clone();
+    camera.position.x = 3;
+    const next = spatialFrameOf(scene, true);
+    expect(next.camera.matrixWorld.elements[12]).toBe(3);
+    expect(next.isAlphaPass).toBe(true);
+    expect(next.projection).toBe(first.projection);
+    expect(next.inverseProjection).toBe(first.inverseProjection);
+    camera.zoom = 2;
+    camera.updateProjectionMatrix();
+    const zoomed = spatialFrameOf(scene, false);
+    expect(zoomed.projection.elements[0]).toBe(2 * projection.elements[0]!);
+    expect(zoomed.inverseProjection.elements[0]).toBe(inverse.elements[0]! / 2);
+    expect(first.projection).toEqual(projection);
+    expect(first.inverseProjection).toEqual(inverse);
+    camera.setViewOffset(640, 360, 33, 40, 640, 360);
+    const offset = spatialFrameOf(scene, false);
+    expect(offset.projection.elements[9]).not.toBe(zoomed.projection.elements[9]);
+    expect(offset.inverseProjection).not.toEqual(zoomed.inverseProjection);
+    const renderer = {
+      render() {
+        expect(spatialFrameOf(scene, true).projection).toBe(offset.projection);
+      },
+    } as unknown as THREE.WebGLRenderer;
+    renderInGodotRows(renderer, new THREE.Scene(), camera);
+    const shadowCast: ShadowCast = { atlasColour: 'bytes', paraboloidSide: 1, usesPancake: false };
+    const shadow = spatialFrameOf({ ...scene, shadowCast }, false);
+    expect(shadow.projection).not.toEqual(offset.projection);
+    expect(spatialFrameOf(scene, false).projection).toEqual(offset.projection);
+  });
+
+  it('reads inherited scene inputs at every draw in both rendering methods', () => {
+    const base = sceneOf(new THREE.PerspectiveCamera());
+    const scene = Object.create(base) as typeof base;
+    for (const time of [1, 2]) {
+      base.time = time;
+      for (const frame of [spatialFrameOf(scene, false), compatibilityFrame(scene)]) {
+        expect(frame.time).toBe(time);
+        expect(frame.ambientLight).toBe(base.ambientLight);
+        expect(frame.camera).toBe(base.camera);
+      }
+    }
+  });
+});
 
 interface WrittenScene {
   fog?: EnvironmentFog;

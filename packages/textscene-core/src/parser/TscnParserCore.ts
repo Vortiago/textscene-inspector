@@ -166,7 +166,8 @@ export class TscnParserCore {
   parse<N extends SceneNode<N>>(
     content: string,
     nodeCreator: NodeCreator<N>,
-    observer?: ParseObserver
+    observer?: ParseObserver,
+    sourceFile?: string
   ): CoreParseResult<N> {
     // Debug, not info: an editor host parses on each keystroke.
     logger.debug('[Parser] Starting TSCN parsing');
@@ -241,6 +242,7 @@ export class TscnParserCore {
       } else if (currentSection === 'sub_resource') {
         const resource = parseInternalResource(currentHeading, currentProperties);
         if (resource) {
+          if (sourceFile) resource.sourceFile = sourceFile;
           internalResources.push(resource);
           observer?.onSectionBuilt?.(resource, currentHeadingLine);
         }

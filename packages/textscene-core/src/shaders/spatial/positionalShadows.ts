@@ -13,7 +13,7 @@ import {
   softShadowKernelOf,
   type StoredDepthRead,
 } from './shadowAtlasDepth.js';
-import type { SpatialFrame } from './spatialBindings.js';
+import type { SpatialScene } from './spatialBindings.js';
 
 /** Where a draw's positional atlas reads go: the depth it compares and the colour it reads raw. */
 export interface PositionalShadowAtlasTextures {
@@ -30,7 +30,7 @@ const PENUMBRA_SHADOW_KERNEL = softShadowKernelOf(SOFT_LOW_PENUMBRA_SAMPLES);
 const pixelSize = new THREE.Vector2();
 
 /** The members of the scene data the omni and spot shadows read. */
-export const POSITIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
+export const POSITIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[] = [
   {
     uniform: `${SCENE_DATA}.shadow_atlas_pixel_size`,
     godot: 'renderer_scene_render_rd.cpp:1381-1385',

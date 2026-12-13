@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useEnvironmentOf } from '../../nodes/3d/worldenvironment/useResolvedEnvironment';
 import { decodeEnvironment } from '../../resources/environment/decode';
 import { createEnvironmentSettings } from '../../resources/environment/build';
-import { projectSettingReference } from '../../resources/reading';
+import { projectFileReference } from '../../resources/reading';
 import type { Rgba } from '../../godot/math/math';
 import { useProjectClearColorSrgb } from '../useProjectClearColor';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext';
@@ -13,7 +13,7 @@ import type { EnvironmentResolution } from './WorldEnvironmentScope';
 /** The Environment file at `path`, else the clear colour's, else none for a black clear colour. */
 export function useFallbackEnvironment(path: string | null): EnvironmentResolution {
   const description = useViewportDescription();
-  const reference = useMemo(() => (path ? projectSettingReference(path) : null), [path]);
+  const reference = useMemo(() => (path ? projectFileReference(path) : null), [path]);
   const fallback = useEnvironmentOf(reference);
   const clearColor = useProjectClearColorSrgb();
   const isClearBlack = clearsBlack(description);

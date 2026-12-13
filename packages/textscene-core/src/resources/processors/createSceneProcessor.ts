@@ -103,7 +103,7 @@ export function createSceneProcessor({
       if (!SCENE_HEADER.test(content)) {
         throw new UnparsedTextError(`Not a text scene (missing [gd_scene header): ${metadata.path}`);
       }
-      return resolveSceneResourcePaths(parser.parse(content), metadata.path, provider);
+      return resolveSceneResourcePaths(parser.parse(content, metadata.path), metadata.path, provider);
     },
   });
 }

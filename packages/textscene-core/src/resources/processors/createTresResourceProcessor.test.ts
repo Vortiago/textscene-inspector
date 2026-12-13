@@ -104,6 +104,20 @@ describe('createTresResourceProcessor', () => {
     expect(await loaded).toMatchObject({ resourceType: 'Shader' });
   });
 
+  it('loads the original include text as a ShaderInclude, including quotes and newlines', async () => {
+    const code = '#include "sub/common.gdshaderinc"\n';
+    const file = busWith(code);
+    const eventBus = new ResourceEventBus();
+    const processor = createTresResourceProcessor(file, eventBus);
+    const path = 'res://ribbon.GDShaderInc';
+    const loaded = eventBus.once<ParsedResource>('resource', 'loaded', path, 1000);
+    processor.request(path);
+    expect(await loaded).toMatchObject({
+      resourceType: 'ShaderInclude',
+      properties: { code: '"#include \\"sub/common.gdshaderinc\\"\n"' },
+    });
+  });
+
   it('reads a binary resource into the same ParsedResource shape', async () => {
     const file = busWith(ragdollBytes('ragdoll_physics.lmbake'));
     const eventBus = new ResourceEventBus();

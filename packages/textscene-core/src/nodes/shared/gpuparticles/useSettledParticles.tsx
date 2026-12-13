@@ -72,9 +72,8 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
   const { type, process, emitter, emissionTransform, trail, collisions } = request;
   const gl = useThree((state) => state.gl);
   const shader = useMemo(() => processShaderText(process), [process]);
-  // A generated text calls no decoder of the project.
-  const fileCode = 'shader' in process ? shader.code : null;
-  const translator = useShaderTranslator(loadParticlesShader, fileCode, LOAD_FAILURE);
+  const authored = 'shader' in process ? shader : null;
+  const translator = useShaderTranslator(loadParticlesShader, authored, LOAD_FAILURE);
   const module = translator?.module ?? null;
   const subEmitter = useSubEmitter(type, request.subEmitter);
   const publishEmissions = useSubEmitterClaim(subEmitter?.path ?? null);

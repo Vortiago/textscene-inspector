@@ -1,0 +1,58 @@
+# Measuring spatial lighting
+
+Run these commands from the workspace root. The CPU and WebGL reports answer different questions.
+Both print a JSON report. Add `--out <file.json>` anywhere to save it separately from build output.
+
+## Compare CPU work across checkouts
+
+```sh
+pnpm perf:lights --out /tmp/lights-before.json --source ../original
+pnpm perf:lights --out /tmp/lights-after.json
+```
+
+Install dependencies in both checkouts and use the same Node version. Run the commands on the
+same idle machine. The current script drives the sources from the selected checkout so the
+scenario stays the same. Repeat the pair in reverse order to spot load or warm-up effects.
+
+The report records the CPU, Node version, source directory, resolution, light and surface
+counts, warm-up and sample counts. It measures light pairing for plain and mixed lights,
+cluster updates on an unchanged view, energy edits, camera movement, scene uniform binding and
+shadow retention. A checkout that prepares light pairs once per render gets a separate row.
+That path must agree with the direct call for every surface.
+
+Compare the checksums and final row hashes before comparing the median and p90 times.
+`replacedClusterBytes` sums the sizes of new cluster word arrays seen across the measured
+frames. A reused array contributes zero even when its contents change. This measures one
+source of allocation. The times cover the individual CPU operations and cannot predict FPS.
+
+## Replay edits in the browser
+
+```sh
+pnpm perf:lights --out /tmp/light-edits.json --webgl
+pnpm perf:lights --webgl unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25
+pnpm ref:diff unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25 --views --keep
+```
+
+The first command changes energy, spot angle, light size, cull mask and visibility in a single
+preview. The second takes a catalog scene and one or more `--set path:property=value` arguments.
+Use the same scene paths and Godot Variant text as `ref:diff`. For a nested fixture, pass its
+path starting at `scenes/`. Keep the view stationary and pick edits that visibly change it.
+Each edit starts from the opening state. The runner reads the original property, profiles a
+write and a restore separately, and requires an exact return to the opening pixels.
+The node and any `Resource("res://…")` are resolved before the recording. Uploads between frames
+count from the request. The default sample covers eight frames, including the edit draw.
+For slower work, use `--webgl --frames 32` and compare the upload totals. The screenshot waits
+for the canvas to settle separately. An upload after the sample ends is outside the count.
+The last command checks the edited scene against Godot. Repeat it for each edit separately.
+
+The browser runner uses the parity harness and shares its port with `ref:diff`. Run them in
+sequence. A report includes the drawing device, canvas size, frame count per sample, draw calls
+per frame, programs, texture upload calls and requested texels across the sample, changed pixels
+and a PNG hash. The first sample records an idle view. Compare both the idle work and the edit.
+A call count can stay the same while the amount transferred changes. A 3D upload includes its
+depth. Null storage allocation adds a call and zero texels. Formats and compression vary, so
+texels alone do not determine bytes or GPU time.
+
+The editor's Performance panel and `textscene.profile` report uploads and texels per frame
+while timing runs. `pnpm test:perf` checks work budgets. `pnpm test:vscode:csp` exercises disk
+changes in the extension under its actual Content Security Policy.

@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { positionalLightBounds } from '../../../godot/rendering/lights/positionalShadow.js';
+import { LightBounds } from '../../../godot/rendering/lights/lightBounds.js';
 import type { PositionalShadowRequest } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
 import { isViewingCamera, type ViewingCamera } from '../directional/fitDirectionalShadowBox.js';
 import { cameraFrustum } from '../../pipeline/cameraFrustum';
@@ -27,6 +28,7 @@ type DeclaredPositionalLight = DeclaredLight<PositionalLight, PositionalShadowDe
 const declaredSet = new Set<PositionalLight>();
 const scratchFrustum = new THREE.Frustum();
 const scratchVolume = new THREE.Box3();
+const scratchBounds = new LightBounds();
 const scratchPosition = new THREE.Vector3();
 const scratchDirection = new THREE.Vector3();
 
@@ -99,10 +101,10 @@ function lightVolume(light: PositionalLight): THREE.Box3 {
   return scratchVolume.applyMatrix4(light.matrixWorld);
 }
 
-function localBounds(light: PositionalLight): ReturnType<typeof positionalLightBounds> {
-  if (isAreaShadowLight(light)) return light.shadow.bounds();
+function localBounds(light: PositionalLight): LightBounds {
+  if (isAreaShadowLight(light)) return light.shadow.bounds(scratchBounds);
   const spotAngle = isSpotLight(light) ? light.angle : null;
-  return positionalLightBounds(light.distance, spotAngle);
+  return positionalLightBounds(light.distance, spotAngle, scratchBounds);
 }
 
 /** An area light measures as an omni light of its coverage radius (4.7.2 `renderer_scene_cull.cpp:3573-3593`). */

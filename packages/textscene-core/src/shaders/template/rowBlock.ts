@@ -8,6 +8,7 @@ import type { BlockPacking } from './blockLayout.js';
 import { blockValue, type BlockMember } from './blockReader.js';
 import { flatSlot, type Element } from '../uniforms/uniformBlock.js';
 import { ROW_TEXELS, RowStore, type DrawWords, type RowRegion } from './rowStore.js';
+import type { FrameChanges } from './drawnTextureBinding.js';
 
 /** A storage buffer block as a region of a `RowStore`, read at its offsets: WebGL 2 has no buffers. */
 export class RowBlock {
@@ -55,8 +56,8 @@ export class RowBlock {
   }
 
   /** Reads the block from row `firstRow` of `texture`, which `FrameRows` writes once for every program. */
-  readFrom(texture: THREE.DataTexture, firstRow: number): void {
-    this.store.readFrom(texture, this.region, firstRow);
+  readFrom(texture: THREE.DataTexture, firstRow: number, changes?: FrameChanges): void {
+    this.store.readFrom(texture, this.region, firstRow, changes);
   }
 
   /** The texel at `index`, a constant or an `int` node, in rows of `ROW_TEXELS` texels. */

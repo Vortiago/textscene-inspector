@@ -4,8 +4,8 @@ import {
   areaLightShadowCoverageRadius,
   areaLightShadowDepthScale,
   areaLightShadowFar,
-  type AreaLightBox,
 } from '../../../godot/rendering/lights/areaLightShadow.js';
+import { LightBounds } from '../../../godot/rendering/lights/lightBounds.js';
 import type { PositionalShadowSlot } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
 import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasShadow.js';
 import { readLightPose, viewToLightPose } from './lightPose.js';
@@ -17,9 +17,10 @@ import { ParaboloidCamera } from './paraboloidCamera.js';
 /** The casters the paraboloid renders: those in the light's volume (`renderer_scene_cull.cpp:2599-2662`). */
 class AreaShadowVolume extends CasterVolume {
   /** Sets the planes to the faces of `box`, a box in the space of `pose`. */
-  enclose(box: AreaLightBox, pose: THREE.Matrix4): void {
+  enclose(box: LightBounds, pose: THREE.Matrix4): void {
     for (let axis = 0; axis < 3; axis++) {
-      const [lower, upper] = [this.planes[axis * 2]!, this.planes[axis * 2 + 1]!];
+      const lower = this.planes[axis * 2]!;
+      const upper = this.planes[axis * 2 + 1]!;
       lower.normal.set(0, 0, 0).setComponent(axis, 1);
       lower.constant = -box.min[axis]!;
       upper.normal.set(0, 0, 0).setComponent(axis, -1);
@@ -42,6 +43,7 @@ export class AtlasAreaShadow extends AreaShadowBase implements ParaboloidShadow 
   readonly size = new THREE.Vector2();
   /** The slot's rectangle in slot units, as three gives a viewport (r187 `WebGLShadowMap.js:347-352`). */
   private readonly slotViewport = new THREE.Vector4(0, 0, 1, 1);
+  private readonly localBox = new LightBounds();
 
   constructor() {
     super(new ParaboloidCamera());
@@ -60,7 +62,7 @@ export class AtlasAreaShadow extends AreaShadowBase implements ParaboloidShadow 
   /** Sets the pose, the slot scissor and the casters before three draws (r187 `WebGLShadowMap.js:291`). */
   override updateMatrices(light: THREE.Object3D): void {
     this.fitCamera(light);
-    (this._frustum as AreaShadowVolume).enclose(this.bounds(), this.camera.matrixWorld);
+    (this._frustum as AreaShadowVolume).enclose(this.bounds(this.localBox), this.camera.matrixWorld);
     confineShadowScissor(this, this.slotViewport);
   }
 
@@ -83,8 +85,8 @@ export class AtlasAreaShadow extends AreaShadowBase implements ParaboloidShadow 
   }
 
   /** The light's volume in its own space, which holds every caster the paraboloid renders. */
-  bounds(): AreaLightBox {
-    return areaLightBounds(this.range, this.size);
+  bounds(target?: LightBounds): LightBounds {
+    return areaLightBounds(this.range, this.size, target);
   }
 
   /** The distance the atlas projects onto the screen to choose the slot. */

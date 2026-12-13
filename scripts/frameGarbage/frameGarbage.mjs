@@ -146,8 +146,51 @@ export function rootCollector(sourceCode) {
   };
 }
 
+const BOUNDS = new Set(['Box2', 'Box3', 'Sphere', 'Frustum']);
+
+function createsBounds(callee, sourceCode) {
+  const member = callee.type === 'MemberExpression';
+  const local = member ? callee.object : callee;
+  if (local.type !== 'Identifier') return false;
+  const binding = findVariable(sourceCode, local)?.defs[0];
+  if (binding?.type !== 'ImportBinding' || binding.parent.source.value !== 'three') return false;
+  if (!member) return binding.node.type === 'ImportSpecifier' && BOUNDS.has(binding.node.imported.name);
+  const key = callee.computed ? callee.property.value : callee.property.name;
+  return binding.node.type === 'ImportNamespaceSpecifier' && BOUNDS.has(key);
+}
+
 const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
-const ARRAY_COPIES = ['slice', 'concat', 'flat', 'flatMap', 'map', 'filter'];
+
+function makesList(callee, name, sourceCode) {
+  if (callee.object.type !== 'Identifier' || callee.computed) return false;
+  const owner = callee.object.name;
+  const isFactory =
+    (owner === 'Object' && (name === 'keys' || name === 'entries' || name === 'values')) ||
+    (owner === 'Array' && (name === 'from' || name === 'of'));
+  return isFactory && !findVariable(sourceCode, callee.object)?.defs.length;
+}
+
+function usesDrawPrototype(node, sourceCode) {
+  const receiver = node.callee.object;
+  if (receiver.type !== 'Identifier' || receiver.name !== 'Object') return false;
+  if (findVariable(sourceCode, receiver)?.defs.length) return false;
+  const prototype = node.arguments[0];
+  if (prototype?.type === 'Identifier')
+    return findVariable(sourceCode, prototype)?.defs[0]?.type === 'Parameter';
+  return prototype?.type === 'ObjectExpression';
+}
+
+const ARRAY_COPIES = [
+  'slice',
+  'concat',
+  'flat',
+  'flatMap',
+  'map',
+  'filter',
+  'toSorted',
+  'toReversed',
+  'toSpliced',
+];
 const CALL_GARBAGE = Object.assign(
   Object.create(null),
   Object.fromEntries(ARRAY_COPIES.map((name) => [name, 'arrayCopy'])),
@@ -162,9 +205,19 @@ const GARBAGE_SYNTAX = {
   AssignmentExpression: (node) =>
     nameOf(node.left) === 'length' && node.left.type === 'MemberExpression' ? 'lengthWrite' : null,
   SpreadElement: () => 'spread',
-  NewExpression: (node) => (COLLECTIONS.has(nameOf(node.callee)) ? 'newCollection' : null),
-  CallExpression: (node) =>
-    node.callee.type === 'MemberExpression' ? CALL_GARBAGE[nameOf(node.callee)] : null,
+  NewExpression: (node, sourceCode) => {
+    if (COLLECTIONS.has(nameOf(node.callee))) return 'newCollection';
+    return createsBounds(node.callee, sourceCode) ? 'newBounds' : null;
+  },
+  CallExpression: (node, sourceCode) => {
+    if (node.callee.type !== 'MemberExpression') return null;
+    const name = nameOf(node.callee);
+    if (name === 'toArray' && !node.callee.computed && node.arguments.length === 0) return 'missingTarget';
+    if (makesList(node.callee, name, sourceCode)) return 'arrayCopy';
+    if (name === 'create' && usesDrawPrototype(node, sourceCode)) return 'newPrototype';
+    if (name === 'set' && node.arguments[0]?.type === 'ArrayExpression') return 'temporaryArray';
+    return CALL_GARBAGE[name];
+  },
 };
 
 /** Reports each garbage form in `fn`, and each function built inside it, without entering that function. */
@@ -175,7 +228,7 @@ function reportGarbageIn(fn, context) {
       context.report({ node, messageId: 'closure' });
       return;
     }
-    const messageId = GARBAGE_SYNTAX[node.type]?.(node);
+    const messageId = GARBAGE_SYNTAX[node.type]?.(node, context.sourceCode);
     if (messageId) context.report({ node, messageId });
     for (const key of keys[node.type] ?? []) {
       const child = node[key];
@@ -205,9 +258,17 @@ const noGarbage = {
       noReason: '@notPerFrame takes the reason the function runs only on a cache miss, after the tag.',
       spread:
         'A spread builds an array or object, and runs an iterator, each frame. Copy by index into a kept scratch.',
+      newBounds:
+        'A bounding volume also allocates its vectors or planes. Reuse an owned target and reset it before each measurement.',
+      newPrototype:
+        'A different prototype for every draw makes property reads expensive. Pass the input directly or read its fields into a fixed shape.',
       newCollection:
         'A new collection each frame is garbage. Keep one at module level or on the owner, and clear it.',
       bind: 'bind builds a function each frame. Bind once where the owner is made, or pass the receiver as an argument.',
+      temporaryArray:
+        'Passing an array literal to set allocates a temporary each time. Write into the destination by index or use toArray(target, offset).',
+      missingTarget:
+        'Calling toArray() without a target can allocate a new array per draw. Pass the target and offset or write the fields directly.',
       arrayCopy: 'This call returns a new array each frame. Loop by index and write into a kept array.',
       lengthWrite:
         'A length write frees the backing store when far under capacity, so the next frame allocates it again. Shrink with truncate (@textscene/utils/truncate).',
