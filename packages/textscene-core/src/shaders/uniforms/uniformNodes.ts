@@ -92,15 +92,13 @@ function bitsUniform(
     value,
     /** @perFrame */
     write: (values) => {
-      let isChanged = false;
       for (let slot = 0; slot < slots; slot++)
         for (let row = 0; row < rows; row++)
-          isChanged =
-            words.setWord(
-              (first + slot) * SLOT_LANES.length + firstLane + row,
-              laneBits(scalar, values[slot * rows + row]!)
-            ) || isChanged;
-      if (isChanged) words.version += 1;
+          words.setWord(
+            (first + slot) * SLOT_LANES.length + firstLane + row,
+            laneBits(scalar, values[slot * rows + row]!)
+          );
+      words.commitChanges();
     },
   };
 }
