@@ -86,7 +86,10 @@ preview. The second takes a catalog scene and one or more `--set path:property=v
 Use the same scene paths and Godot Variant text as `ref:diff`. For a nested fixture, pass its
 path starting at `scenes/`. Keep the view stationary and pick edits that visibly change it.
 Each edit starts from the opening state. The runner reads the original property, profiles a
-write and a restore separately, and requires an exact return to the opening pixels.
+write and a restore separately, and requires an exact return to the opening pixels and property value.
+Each edit row includes `readback.original` and `readback.value`, the host values before the edit
+and after the recorded frames settle. The reads are outside the measured window. A Variant such as
+a colour carries its type, Godot text and components. The idle row has `readback: null`.
 The node and any `Resource("res://…")` are resolved before the recording. Uploads between frames
 count from the request. The default sample covers eight frames, including the edit draw.
 For slower work, use `--webgl --frames 32` and compare the upload totals. The screenshot waits

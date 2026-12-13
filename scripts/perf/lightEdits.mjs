@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { onlyRecording, withParitySession } from '../godot-ref/capture-ours.mjs';
 import { prepareSceneWrite } from '../visual/sceneWrites.mjs';
 import { resolveFixture } from '../godot-ref/diff.mjs';
@@ -47,6 +48,11 @@ async function editAndRecord({ frames, prepared, restore }) {
   return records;
 }
 
+/** Read the settled node outside the recording. Keep the original value even when the shader had a default. */
+async function readBack({ node, property, original }) {
+  return { original, value: await node.get(property) };
+}
+
 async function measure(page, baseUrl, { fixture, edits }, frames) {
   const diagnostics = attachDiagnostics(page);
   const { target, reason } = await openScene(page, baseUrl, fixture);
@@ -62,6 +68,9 @@ async function measure(page, baseUrl, { fixture, edits }, frames) {
   async function record(edit, prepared, restore = false) {
     const recording = onlyRecording(await page.evaluate(editAndRecord, { frames, prepared, restore }));
     const next = await capture();
+    const readback = prepared ? await page.evaluate(readBack, prepared) : null;
+    if (restore && !isDeepStrictEqual(readback.original, readback.value))
+      throw new Error(`restoring ${edit.path}.${edit.property} left a different property value`);
     const { changedPixels, sizeMismatch } = compareImages(previous, next);
     if (sizeMismatch) throw new Error(`the canvas changed size during ${JSON.stringify(edit)}`);
     if (edit ? !changedPixels : changedPixels !== 0)
@@ -78,6 +87,7 @@ async function measure(page, baseUrl, { fixture, edits }, frames) {
     results.push({
       edit,
       restore,
+      readback,
       drawCallsPerFrame,
       programs,
       uploads,
