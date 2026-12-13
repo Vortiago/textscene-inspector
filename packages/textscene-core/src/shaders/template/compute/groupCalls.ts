@@ -3,6 +3,7 @@ import { assign, declaration, variable } from '../../language/lowering/nodes.js'
 import { rewriteFunction } from '../../language/lowering/rewrite.js';
 import type { BlockNode, CallNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
 import {
+  someIn,
   everyExpression,
   everyStatement,
   isCall,
@@ -40,11 +41,13 @@ function groupFunctions(
   );
   const group = new Map<string, FunctionNode>();
   const reaches = (definition: FunctionNode) =>
-    [...everyStatement(definition.body)].some(
+    someIn(
+      everyStatement(definition.body),
       (statement) =>
         isStore(statement) ||
         statementExpressions(statement).some((expression) =>
-          [...everyExpression(expression)].some(
+          someIn(
+            everyExpression(expression),
             (part) =>
               (part.kind === 'variable' && shared.has(part.name)) ||
               (isCall(part) && (BARRIER_CALLS.has(part.function) || group.has(part.function)))
@@ -91,7 +94,7 @@ function innermostCall(
 }
 
 const contains = (expression: Expression, part: Expression) =>
-  [...everyExpression(expression)].includes(part);
+  someIn(everyExpression(expression), (node) => node === part);
 
 /** The statements `statement` becomes: the call's body, then `statement` reading the call's result. */
 function splicedStatements(
@@ -139,13 +142,12 @@ function bodyWithoutReturn(
     statements.pop();
     if (keep && last.expressions[0]) statements.push(keep(last.expressions[0]));
   }
-  const early = statements
-    .flatMap((statement) => [...everyStatement({ ...definition.body, statements: [statement] })])
-    .find(isReturn);
-  if (early)
-    throw new Error(
-      `expected ${source.rname} to return only at its end, to splice it into main, found a return at line ${early.position.line}`
-    );
+  for (const statement of everyStatement({ ...definition.body, statements })) {
+    if (isReturn(statement))
+      throw new Error(
+        `expected ${source.rname} to return only at its end, to splice it into main, found a return at line ${statement.position.line}`
+      );
+  }
   return statements;
 }
 

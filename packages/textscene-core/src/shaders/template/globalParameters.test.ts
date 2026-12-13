@@ -107,6 +107,37 @@ describe('withGlobalParameters', () => {
     expect(passed).toMatchObject({ qualifier: 'inout', type: 'int', name: 'num_taps', arraySize: 3 });
   });
 
+  it('keeps the loop variable local to all parts of a for loop', () => {
+    const stage = stageOf(
+      [
+        'int i;',
+        'void loop_local() { for (int i = 0; i < 3; i++) { int n = i; } }',
+        'void loop_then_global() { for (int i = 0; i < 3; i++) { int n = i; } i = 4; }',
+        'void main() { loop_local(); loop_then_global(); }',
+      ].join('\n')
+    );
+    const passed = withGlobalParameters(stage, COLOR);
+    expect(functionNamed(passed, 'loop_local')).toBe(functionNamed(stage, 'loop_local'));
+    expect(parametersOf(functionNamed(passed, 'loop_then_global'))).toEqual(['inout int i']);
+  });
+
+  it('passes globals to a call nested inside a built-in in declaration order', () => {
+    const stage = stageOf(
+      [
+        'float first;',
+        'float second;',
+        'float read_pair() { return second - first; }',
+        'float use_pair() { return abs(read_pair()); }',
+        'void main() { use_pair(); }',
+      ].join('\n')
+    );
+    const passed = withGlobalParameters(stage, COLOR);
+    expect(parametersOf(functionNamed(passed, 'use_pair'))).toEqual([
+      'inout float first',
+      'inout float second',
+    ]);
+  });
+
   it('gives each overload the globals of its own body', () => {
     const overloads = [
       'layout(location = 0) out vec4 color;',

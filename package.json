@@ -82,6 +82,7 @@
     "test:renderer-consumer": "node scripts/renderer-consumer/run.mjs",
     "test:shaders:gpu": "node apps/textscene-three-godot-shaders/tests/integration/run.mjs",
     "test:shaders:e2e": "node apps/textscene-three-godot-shaders/tests/e2e/run.mjs",
+    "perf:templates": "node scripts/perf/templates.mjs",
     "test:shaders:templates": "node apps/textscene-three-godot-shaders/tests/templates/run.mjs",
     "shaders:corpus": "node apps/textscene-three-godot-shaders/tests/corpus/collect/collect.mjs",
     "test:shaders:random": "node apps/textscene-three-godot-shaders/tests/random/run.mjs",
