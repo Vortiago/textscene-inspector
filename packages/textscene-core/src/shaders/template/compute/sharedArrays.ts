@@ -4,6 +4,7 @@ import { writtenTargets } from '../../language/assignment.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { BlockNode, Expression, Statement } from '../../language/shaderTree.js';
 import {
+  someIn,
   everyExpression,
   isCall,
   statementBlocks,
@@ -196,7 +197,7 @@ export function dependsOnGroup(body: BlockNode, write: SharedWrite, context: rea
 }
 
 function readsAny(expression: Expression, names: ReadonlySet<string>): boolean {
-  return [...everyExpression(expression)].some((part) => part.kind === 'variable' && names.has(part.name));
+  return someIn(everyExpression(expression), (part) => part.kind === 'variable' && names.has(part.name));
 }
 
 /** The ids that differ from one group to the next, and every local a value or a branch of them reaches. */

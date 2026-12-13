@@ -15,7 +15,7 @@ import {
 } from '../../language/lowering/nodes.js';
 import { rewriteFunction } from '../../language/lowering/rewrite.js';
 import type { BlockNode, CallNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
-import { everyStatement, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
+import { someIn, everyStatement, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
 import { sumMain, summedMembersOf, withoutAdds } from './sumPasses.js';
 import { constantScalar } from '../constantValue.js';
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
@@ -276,7 +276,8 @@ function scatterPasses(
   storeCount: number
 ): ComputePass[] {
   const local = soleStoringLocal(main, groupSize);
-  const isLayered = [...everyStatement(main.body)].some(
+  const isLayered = someIn(
+    everyStatement(main.body),
     (statement) => isStore(statement) && statement.operands[1]!.type === 'ivec3'
   );
   return Array.from({ length: storeCount }, (_, ordinal) => ({

@@ -1,5 +1,5 @@
 import type { BlockNode, Statement } from '../../language/shaderTree.js';
-import { everyStatement } from '../../language/treeWalk.js';
+import { someIn, everyStatement } from '../../language/treeWalk.js';
 import { block } from '../../language/lowering/nodes.js';
 import { maxOf, minOf } from '../../../godot/math/extremes.js';
 
@@ -14,7 +14,8 @@ export function storesRunTogether(stores: readonly Statement[], body: BlockNode)
   if (!scope || found.some((place) => place?.scope !== scope)) return false;
   const indices = found.map((place) => place!.index);
   const between = scope.slice(minOf(indices), maxOf(indices) + 1);
-  return ![...everyStatement(block(between, body.position))].some(
+  return !someIn(
+    everyStatement(block(between, body.position)),
     (statement) => statement.kind === 'control flow' && EXITS.has(statement.flow)
   );
 }
