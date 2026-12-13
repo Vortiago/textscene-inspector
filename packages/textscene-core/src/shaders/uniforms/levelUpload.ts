@@ -1,4 +1,5 @@
 import { Data3DTexture, DataArrayTexture, type Texture, type WebGLRenderer } from 'three';
+import { texturePropertiesOf } from './textureProperties.js';
 
 interface Level {
   readonly data: ArrayBufferView;
@@ -10,10 +11,6 @@ interface Level {
 /** Written only by `uploadLevels`: the texture version whose levels each GL texture holds. */
 // eslint-disable-next-line no-restricted-syntax -- Written for the uploaded texture and read for the one before, so perObject's one key does not fit.
 const UPLOADED_VERSIONS = new WeakMap<object, number>();
-
-// The GL texture, not the texture: each renderer, and each restored context, has a GL texture of its own.
-const glTextureOf = (renderer: WebGLRenderer, texture: Texture): object | undefined =>
-  (renderer.properties.get(texture) as { __webglTexture?: object }).__webglTexture;
 
 /** @perFrame */
 const hasLevelsThreeSkips = (texture: Texture): texture is DataArrayTexture | Data3DTexture =>
@@ -37,7 +34,7 @@ function levelSource(texture: DataArrayTexture | Data3DTexture, level: Level, in
  */
 export function uploadLevels(renderer: WebGLRenderer, texture: Texture): void {
   if (!(renderer as { isWebGLRenderer?: boolean }).isWebGLRenderer || !hasLevelsThreeSkips(texture)) return;
-  const before = glTextureOf(renderer, texture);
+  const before = texturePropertiesOf(renderer, texture).__webglTexture;
   if (before && UPLOADED_VERSIONS.get(before) === texture.version) return;
   copyLevelsPastFirst(renderer, texture);
   noteUploaded(renderer, texture);
@@ -53,6 +50,6 @@ function copyLevelsPastFirst(renderer: WebGLRenderer, texture: DataArrayTexture 
 
 /** @perFrame */
 function noteUploaded(renderer: WebGLRenderer, texture: Texture): void {
-  const uploaded = glTextureOf(renderer, texture);
+  const uploaded = texturePropertiesOf(renderer, texture).__webglTexture;
   if (uploaded) UPLOADED_VERSIONS.set(uploaded, texture.version);
 }

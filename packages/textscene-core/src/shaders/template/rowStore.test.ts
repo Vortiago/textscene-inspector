@@ -30,6 +30,33 @@ function drawOnce(store: RowStore, region: RowRegion): void {
 }
 
 describe('RowStore', () => {
+  it('reports the changed word interval before aligning to texels', () => {
+    const store = new RowStore();
+    const region = store.region();
+    const dirty = { first: 0, end: 0 };
+    store.write(region, Uint32Array.of(1, 2, 3, 4));
+    store.write(region, Uint32Array.of(1, 3, 5, 4), dirty);
+    expect(dirty).toEqual({ first: 1, end: 3 });
+  });
+
+  it('asks for a full upload when the region outgrows its layout', () => {
+    const store = new RowStore();
+    const region = store.region();
+    const dirty = { first: 1, end: 2 };
+    store.write(region, Uint32Array.of(1));
+    store.write(region, new Uint32Array(ROW_TEXELS * TEXEL_WORDS + 1), dirty);
+    expect(dirty.end).toBe(0);
+  });
+
+  it('leaves the span alone when removing an already zero tail', () => {
+    const store = new RowStore();
+    const region = store.region();
+    const dirty = { first: 1, end: 2 };
+    store.write(region, Uint32Array.of(1, 0, 0));
+    expect(store.write(region, Uint32Array.of(1), dirty)).toBe(false);
+    expect(dirty).toEqual({ first: 1, end: 2 });
+  });
+
   it('reads every block of a program through one sampler', () => {
     const store = new RowStore();
     const [first, second] = [flagsBlock(store), flagsBlock(store)];
