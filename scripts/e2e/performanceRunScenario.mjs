@@ -8,8 +8,8 @@ const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/ne
 /** Two recordings of 120 frames each, at the few frames a second of a software GPU on CI. */
 export const RECORD_TIMEOUT_MS = 90_000;
 
-/** The gate checks the panel's flow, not the frame: a smaller canvas keeps a software GPU's frame short. */
-const GATE_VIEWPORT = { width: 800, height: 600 };
+/** Short enough to scroll the expanded panel, wide enough for the viewport help pill. */
+const GATE_VIEWPORT = { width: 1024, height: 480 };
 
 /** As `apps/textscene-web/public/_headers` sends it, so the run samples functions. */
 const PROFILING_HEADERS = { 'Document-Policy': 'js-profiling' };
@@ -19,7 +19,11 @@ const PROFILING_HEADERS = { 'Document-Policy': 'js-profiling' };
 
 /** Records a run from the Performance panel, and answers the issue link its Send offers. */
 export const runPerformanceRunScenario = (browser, baseUrl) =>
-  recordPerformanceRun(browser, baseUrl, { fixture: PERFORMANCE_RUN_FIXTURE, viewport: GATE_VIEWPORT });
+  recordPerformanceRun(browser, baseUrl, {
+    fixture: PERFORMANCE_RUN_FIXTURE,
+    viewport: GATE_VIEWPORT,
+    expandResources: true,
+  });
 
 /** Start a measured view before its first draw so the profile can include program builds. */
 export function openTimedFixture(browser, baseUrl, { fixture, params = {}, viewport }) {
@@ -37,15 +41,19 @@ export function openTimedFixture(browser, baseUrl, { fixture, params = {}, viewp
 export async function recordPerformanceRun(browser, baseUrl, options) {
   const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, options);
   try {
-    return { ...(await recordedIssue(page)), diagnostics };
+    return { ...(await recordedIssue(page, options.expandResources)), diagnostics };
   } finally {
     await context.close();
   }
 }
 
 /** The issue link the panel offers after a recorded run, or the reason it shows instead. */
-async function recordedIssue(page) {
+async function recordedIssue(page, expandResources) {
   const panel = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
+  if (expandResources) {
+    await panel.locator('summary').click();
+    await panel.getByRole('region', { name: 'Render resources' }).waitFor();
+  }
   await panel.getByRole('button', { name: 'Record run' }).click();
   const send = panel.getByRole('link', { name: 'Send to GitHub' });
   const failure = panel.getByRole('alert');

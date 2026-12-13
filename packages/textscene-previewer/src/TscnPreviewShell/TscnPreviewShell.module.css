@@ -409,6 +409,8 @@
 
 .center {
   --tsi-performance-top: 3.25rem;
+  /* Leave the viewport help pill and its gap below the recording controls. */
+  --tsi-performance-bottom: 3rem;
   anchor-scope: --tsi-viewport-toolbar;
   flex: 1;
   position: relative;
@@ -417,6 +419,11 @@
 }
 
 @supports (top: anchor(--tsi-viewport-toolbar bottom)) {
+  /* The panel can see the toolbar anchor only when they share the viewport as containing block. */
+  .center .profiledStage {
+    position: static;
+  }
+
   .center {
     --tsi-performance-top: calc(anchor(--tsi-viewport-toolbar bottom, 2.75rem) + var(--tsi-space-2));
   }

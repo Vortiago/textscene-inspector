@@ -37,27 +37,37 @@
 .resources {
   margin-top: var(--tsi-space-1, 0.25rem);
   border-block: 1px solid var(--tsi-border, #2a2d2e);
-  padding-block: var(--tsi-space-1, 0.25rem);
 }
 
 .panel:has(details[open]) {
-  max-height: calc(100% - 4rem);
+  /* Shrink the inventory first. The whole panel can scroll on a very short canvas. */
+  display: flex;
+  flex-direction: column;
+  bottom: var(--tsi-performance-bottom, var(--tsi-space-2, 0.5rem));
+  max-height: max-content;
   overflow: auto;
   overscroll-behavior: contain;
 }
 
+.resources[open] {
+  pointer-events: auto;
+  min-height: 8rem;
+  max-height: 24rem;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
 .resources summary {
+  position: sticky;
+  top: 0;
+  padding-block: var(--tsi-space-1, 0.25rem);
+  background: var(--tsi-bg-panel, #1a1a1a);
   pointer-events: auto;
   cursor: pointer;
 }
 
 .inventory {
-  pointer-events: auto;
   max-width: min(33rem, 80vw);
-  max-height: min(24rem, 46vh);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
 }
 
 .inventory p {
@@ -80,6 +90,8 @@
 }
 
 .inventory th:first-child {
+  /* Scroll a narrow table before a long target name wraps to one letter per line. */
+  min-width: 12ch;
   text-align: left;
   padding-left: 0;
   white-space: normal;
