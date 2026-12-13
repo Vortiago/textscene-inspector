@@ -1,16 +1,15 @@
 ---
 type: LookAtModifier3D
 category: 3D
-status: unimplemented
-fixture: unit-look-at-modifier-3d.tscn
-# image: unit-look-at-modifier-3d
-visual: false
-renders_as: nothing yet, Godot rotates a bone to face its target, the previewer does not
+status: limitation
+fixture: unit-look-at-modifier-3d-ribbon.tscn
+image: unit-look-at-modifier-3d-ribbon
+renders_as: nothing (a transform-only modifier that edits the Skeleton3D pose)
 ---
 
 # LookAtModifier3D
 
-Rotates one skeleton bone to face a target node, with optional angle limits and timed interpolation. Godot runs that drive each frame, and the previewer does not yet (ADR-0045): the bones hold their rest pose.
+The Skeleton3D pass rotates one bone toward a target from the bone itself, another bone or an external node, with a local offset. The ribbon points the negative Y axis of b2 at Target. The preview applies the primary and optional secondary turns, their symmetric or signed limits and damping, and the modifier's influence. A timed transition holds its starting rotation, initially the identity.
 
 ## Linting
 
@@ -58,4 +57,10 @@ Strict parsing format-checks these `LookAtModifier3D` properties, plus 2 inherit
 | `valid-lookatmodifier3d-rotation-axes` | `lookatmodifier3d-parallel-rotation-axes` | warning |
 <!-- lint:end -->
 
-The lenient parser reads LookAtModifier3D through `parseNode3D`, so every property above is dropped with no fallback. Strict warns on a `primary_limit_angle` above TAU, since the `.tscn` stores radians while the inspector shows degrees. `linter.ts` warns when `forward_axis` resolves to the same axis as `primary_rotation_axis`.
+A nonempty `bone_name` takes precedence over the `bone` index. If the selected name or index does not resolve, the modifier makes no edit. An unresolved origin falls back to the bone's own space. The parser preserves angles outside the inspector hints.
+
+## Known limitations
+
+- **Approximated** During playback the preview holds a timed turn at its start while Godot advances the transition.
+- **Not drawn** A modifier under a Skeleton3D inside an instanced GLB leaves the pose unchanged.
+- **Approximated** A target or origin on or below a BoneAttachment3D can use its initial placement instead of its last update.

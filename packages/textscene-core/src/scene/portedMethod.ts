@@ -96,7 +96,7 @@ export function stringArgument(value: CallArgument, name: string, position: numb
   throw cannotConvert(name, position, variantTypeName(cast.type) ?? 'Nil', 'String');
 }
 
-/** A bound StringName accepts a String or StringName (variant.cpp, can_convert_strict). */
+/** variant.cpp:738-745 */
 export function stringNameArgument(value: CallArgument, name: string, position: number): string {
   const cast = valueArgument(value, name, position, 'StringName');
   if (cast.type === T.STRING || cast.type === T.STRING_NAME) return cast.value;

@@ -1,6 +1,7 @@
 import { perObject } from '@textscene/utils/perObject';
 import type { SceneGraph } from '../../core/SceneGraph.js';
 import { componentsOf, isStructVariant } from '../../godot/variant/value/mathLayout.js';
+import type { Variant } from '../../godot/variant/value/variant.js';
 import { VARIANT_TYPE as T } from '../../godot/variant/variantType.js';
 import type { VariantValue } from '../../godot/variant/variantValue.js';
 import type { InstanceUniforms } from '../../shaders/uniforms/instanceUniforms.js';
@@ -36,11 +37,16 @@ export function drawnInstanceDefault(
   if (!views) return undefined;
   for (const instance of views) {
     const value = instance.defaultOf(name);
-    if (!value) continue;
-    if (value.type === 'BOOL') return { type: T.BOOL, value: value.value };
-    if (value.type === 'INT') return { type: T.INT, value: Number(value.value) };
-    if (value.type === 'FLOAT') return { type: T.FLOAT, value: value.value };
-    if (isStructVariant(value)) return { type: T[value.type], value: componentsOf(value) };
+    if (value) return instanceDefaultValue(value);
   }
+  return undefined;
+}
+
+/** @canonical The scene property value of a shader's instance default */
+export function instanceDefaultValue(value: Variant): VariantValue | undefined {
+  if (value.type === 'BOOL') return { type: T.BOOL, value: value.value };
+  if (value.type === 'INT') return { type: T.INT, value: Number(value.value) };
+  if (value.type === 'FLOAT') return { type: T.FLOAT, value: value.value };
+  if (isStructVariant(value)) return { type: T[value.type], value: componentsOf(value) };
   return undefined;
 }

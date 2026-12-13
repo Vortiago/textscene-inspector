@@ -1,6 +1,7 @@
 import type { ParsedScene, SceneGraph } from '../core/SceneGraph.js';
 import type { TscnExternalResource } from '../parser/types.js';
-import { classExists } from '../godot/classdb/classBaseTypes.js';
+import { classExists, descendsFromClass } from '../godot/classdb/classBaseTypes.js';
+import { INSTANCE_SHADER_PREFIX } from '../godot/scene/instanceShaderParameters.js';
 import { varToStr } from '../godot/variant/varToStr.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import type { ResourceReference, VariantValue } from '../godot/variant/variantValue.js';
@@ -16,6 +17,21 @@ import { sceneValueOf, valueOfSceneValue, type SceneValue } from './variant.js';
 
 /** The id prefix of a file `scene.load` gave, which no Godot-written id starts with. */
 const LOADED_ID_PREFIX = 'textscene_load_';
+
+function changesMaterials(type: string, property: string): boolean {
+  if (property === 'material' || property === 'use_parent_material')
+    return descendsFromClass(type, 'CanvasItem');
+  if (
+    property === 'mesh' ||
+    property === 'multimesh' ||
+    property === 'material_overlay' ||
+    property === 'material_override' ||
+    property === 'draw_passes' ||
+    property.startsWith('draw_pass_')
+  )
+    return descendsFromClass(type, 'GeometryInstance3D');
+  return false;
+}
 
 /** The inputs and result of the most recent write replay. */
 interface WrittenGraph {
@@ -78,11 +94,36 @@ export class SceneProperties {
   ): Promise<SceneValue | null> {
     const derived = this.derivedAt(access, livePath, node);
     const reads = this.readsAt(access, livePath, node);
-    const outcome = await access.resolveGet(node, property, derived, reads, this.resource);
+    const outcome = await access.resolveGet(
+      node,
+      property,
+      derived,
+      reads,
+      this.resource,
+      this.writes().size ? (name) => this.writtenDefault(livePath, node, name) : node.instanceShaderDefault
+    );
     if (outcome.kind === 'unknown') return this.unknownProperty(node, property, null);
     if (outcome.kind === 'refused') return null;
     if (outcome.kind === 'unported') throw unportedProperty(property, outcome.declaredBy);
     return sceneValueOf(this.sortedValue(livePath, property) ?? outcome.value);
+  }
+
+  /** A just-written material can be ahead of the draw that still holds the old declarations. */
+  private async writtenDefault(livePath: string, node: SceneTreeNode, name: string) {
+    const current = this.writtenTreeNode(livePath) ?? node;
+    const written = this.writes().get(livePath);
+    for (const property in written) {
+      if (changesMaterials(current.type, property))
+        return (await current.instanceShaderDefaults(name)).get(name);
+    }
+    return current.instanceShaderDefault(name);
+  }
+
+  /** instance_uniforms.cpp:151-169 */
+  beforeMaterialWrite(livePath: string, node: SceneTreeNode, property: string) {
+    if (!changesMaterials(node.type, property)) return;
+    const previous = this.writes().size ? (this.writtenTreeNode(livePath) ?? node) : node;
+    return previous.instanceShaderDefaults();
   }
 
   /** Whether Godot reports the write valid. A write it drops leaves the writes as they were. */
@@ -91,11 +132,13 @@ export class SceneProperties {
     livePath: string,
     node: SceneTreeNode,
     property: string,
-    value: SceneValue
+    value: SceneValue,
+    previous?: ReadonlyMap<string, VariantValue>
   ): boolean {
     const variant = valueOfSceneValue(value);
     const derived = this.derivedAt(access, livePath, node);
-    const outcome = access.resolveSet(node, property, variant, derived, this.readsAt(access, livePath, node));
+    const reads = this.readsAt(access, livePath, node);
+    const outcome = access.resolveSet(node, property, variant, derived, reads);
     if (outcome.kind === 'unknown') return this.unknownProperty(node, property, false);
     if (outcome.kind === 'unported') throw unportedProperty(property, outcome.declaredBy);
     if (outcome.kind === 'dropped') return false;
@@ -105,6 +148,12 @@ export class SceneProperties {
     // A setter that refuses the value writes nothing, so the writes and their views stay as they were.
     if (outcome.writes.length === 0) return outcome.isValid;
     const texts = outcome.writes.map(([stored, written]) => [stored, this.textOf(written)] as const);
+    if (previous) {
+      for (const [name, value] of previous) {
+        const key = INSTANCE_SHADER_PREFIX + name;
+        if (reads.stored(key).type === T.NIL) texts.push([key, this.textOf(value)]);
+      }
+    }
     this.store.write('host', livePath, texts);
     // A derived setter keeps its own cache: only a write of the stored property itself resets it.
     if (outcome.writes.some(([stored]) => stored === property)) derived?.storedWritten?.(property);

@@ -24,7 +24,7 @@ export interface LoadedResource {
 export interface ListedReads {
   readonly texts: NodeTexts;
   readonly stored: StoredValue;
-  readonly instanceShaderDefault?: (name: string) => VariantValue | undefined;
+  readonly instanceShaderDefault?: (name: string) => Promise<VariantValue | undefined>;
   /** The resource a path names, a file or a sub-resource, loaded as `load` would. Null where none loads. */
   resource(path: string): Promise<LoadedResource | null>;
 }
@@ -62,7 +62,7 @@ export async function listedGet(
     if (stored.type !== T.NIL) return { kind: 'value', value: stored };
     // Nil resets the parameter to its declared default (visual_instance_3d.cpp:397-400).
     const name = instance.slice(INSTANCE_SHADER_PREFIX.length);
-    return { kind: 'value', value: reads.instanceShaderDefault?.(name) ?? stored };
+    return { kind: 'value', value: (await reads.instanceShaderDefault?.(name)) ?? stored };
   }
   for (const [base, get] of LISTED) {
     if (!descendsFromClass(className, base)) continue;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IDENTITY_BASIS } from '../../../../godot/math/basis';
-import { axisVector, basisVectorFromBoneAxis, projectionVector, secondaryRotationAxis } from './rotationAxes';
+import { projectedAngle, axisVector, basisVectorFromBoneAxis, secondaryRotationAxis } from './rotationAxes';
 
 describe('look-at axes', () => {
   it.each([
@@ -16,20 +16,22 @@ describe('look-at axes', () => {
   it('returns zero for unknown axis values', () => {
     expect(axisVector(3)).toEqual({ x: 0, y: 0, z: 0 });
     expect(basisVectorFromBoneAxis(IDENTITY_BASIS, -1)).toEqual({ x: 0, y: 0, z: 0 });
-    expect(projectionVector({ x: 1, y: 2, z: 3 }, -1)).toEqual({ x: 0, y: 0 });
   });
-  it('swaps projection coordinates for each local plane', () => {
-    const v = { x: 1, y: 2, z: 3 };
-    expect([0, 1, 2].map((axis) => projectionVector(v, axis))).toEqual([
-      { x: 3, y: 2 },
-      { x: 1, y: 3 },
-      { x: 2, y: 1 },
-    ]);
+  it('measures a signed turn in each local plane', () => {
+    const target = { x: 1, y: 2, z: 3 };
+    expect(projectedAngle(IDENTITY_BASIS, 4, target, 0)).toBeCloseTo(-Math.atan2(2, 3));
+    expect(projectedAngle(IDENTITY_BASIS, 4, target, 1)).toBeCloseTo(Math.atan2(1, 3));
+    expect(projectedAngle(IDENTITY_BASIS, 0, target, 2)).toBeCloseTo(Math.atan2(2, 1));
   });
   it('selects the first missing component of the summed axes, even for opposing axes', () => {
     expect(secondaryRotationAxis(3, 2)).toBe(0);
     expect(secondaryRotationAxis(5, 0)).toBe(1);
     expect(secondaryRotationAxis(0, 1)).toBe(2);
     expect(secondaryRotationAxis(1, 0)).toBe(0);
+  });
+  it('measures the signed turn in the chosen plane and drops the orthogonal component', () => {
+    expect(projectedAngle(IDENTITY_BASIS, 4, { x: 2, y: 5, z: 0 }, 1)).toBeCloseTo(Math.PI / 2);
+    expect(projectedAngle(IDENTITY_BASIS, 5, { x: 2, y: 5, z: 0 }, 1)).toBeCloseTo(-Math.PI / 2);
+    expect(projectedAngle(IDENTITY_BASIS, 4, { x: 2, y: 5, z: 0 }, -1)).toEqual(0);
   });
 });

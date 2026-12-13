@@ -1,6 +1,7 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { WebGLRenderer } from 'three';
 import type { UniformNode } from '../../shaders/language/shaderTree.js';
+import type { InstanceUniforms } from '../../shaders/uniforms/instanceUniforms.js';
 import type { MaterialOrder } from '../../shaders/uniforms/materialOrder.js';
 import type { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms.js';
 import type { NodeInstanceValues } from '../../shaders/uniforms/nodeInstanceValues.js';
@@ -23,6 +24,7 @@ export function useInstanceMaterial(
   order?: MaterialOrder
 ): void {
   const graph = useOptionalHierarchy()?.sceneGraph;
+  const bound = useRef<InstanceUniforms | null>(null);
   useLayoutEffect(() => {
     if (!module || !node || !parameters) return;
     let declarations: UniformNode[] | undefined;
@@ -32,11 +34,16 @@ export function useInstanceMaterial(
     if (!declarations) return;
     const instance = module.nodeInstanceUniformsOf(node, gl.getContext() as WebGL2RenderingContext);
     const remove = instance.addMaterial(declarations, order);
-    const release = graph && path != null ? holdInstanceDefaults(graph, path, instance.uniforms) : undefined;
+    bound.current = instance.uniforms;
     invalidate();
     return () => {
-      release?.();
+      bound.current = null;
       remove();
     };
+  }, [module, node, parameters, gl, invalidate, order]);
+
+  // A reparse moves the lookup to the new graph even when the material stays bound.
+  useLayoutEffect(() => {
+    if (bound.current && graph && path != null) return holdInstanceDefaults(graph, path, bound.current);
   }, [module, node, parameters, gl, invalidate, order, graph, path]);
 }

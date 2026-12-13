@@ -153,6 +153,7 @@ describe('isEngineTestInput', () => {
     expect(isEngineTestInput(skeleton + '3d/skeletonPose.ts')).toBe(true);
     expect(isEngineTestInput('scenes/fixtures/unit-two-bone-ik-3d-ribbon.tscn')).toBe(true);
     expect(isEngineTestInput('scenes/fixtures/unit-aim-modifier-3d-ribbon.tscn')).toBe(true);
+    expect(isEngineTestInput('scenes/fixtures/unit-look-at-modifier-3d-ribbon.tscn')).toBe(true);
   });
 
   it.each(['skeletonModifier', 'copyTransformModifier3d', 'boneConstraint3d'])(
@@ -165,6 +166,8 @@ describe('isEngineTestInput', () => {
   it.each([
     'nodes/3d/skeleton/converttransformmodifier3d/parser.ts',
     'nodes/3d/skeleton/aimmodifier3d/aimModifier.ts',
+    'nodes/3d/skeleton/lookatmodifier3d/parser.ts',
+    'nodes/3d/skeleton/lookatmodifier3d/lookAtModifier.ts',
     'godot/math/vector3Axis.ts',
     'godot/classdb/indexedKey.ts',
     'r3f/liveSceneTree.ts',

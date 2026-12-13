@@ -241,6 +241,17 @@ instance_shader_parameters/strength = 0.5
     scene.dispose();
   });
 
+  it('applies nested modern keys from disk and then a write in load order', async () => {
+    const nested = 'instance_shader_parameters/' + strength;
+    const scene = openScene({ source: source.replace(oldName, nested), provider });
+    const mesh = scene.getNode('Mesh');
+    expect(await mesh.get(strength)).toBe(0.25);
+    expect(await mesh.get(nested)).toBe(0.25);
+    expect(await mesh.set(strength, 0.625)).toBe(true);
+    expect(await mesh.get(nested)).toBe(0.625);
+    scene.dispose();
+  });
+
   it('refuses the legacy name in 2D and both spellings on an unrelated node', async () => {
     const scene = openScene({ source, provider });
     const root = scene.getNode('.');

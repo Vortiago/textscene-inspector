@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { CMP_EPSILON } from './math.js';
-import { acosf, asinf, cosf, fposmodf, isEqualApproxf, isZeroApproxf, sinf, sqrtf } from './realMath.js';
+import {
+  acosf,
+  asinf,
+  hasSignBit,
+  cosf,
+  fposmodf,
+  isEqualApproxf,
+  isZeroApproxf,
+  sinf,
+  sqrtf,
+} from './realMath.js';
 
 const f = Math.fround;
 
@@ -83,5 +93,20 @@ describe('asinf and acosf', () => {
   it('give NaN for NaN', () => {
     expect(asinf(NaN)).toBeNaN();
     expect(acosf(NaN)).toBeNaN();
+  });
+});
+
+describe('hasSignBit', () => {
+  it('reads the sign of a nonzero number', () => {
+    expect(hasSignBit(-1)).toBe(true);
+    expect(hasSignBit(1)).toBe(false);
+  });
+  it('distinguishes the signs of zeros', () => {
+    expect(hasSignBit(-0)).toBe(true);
+    expect(hasSignBit(0)).toBe(false);
+  });
+  it('retains the sign of an overflow', () => {
+    expect(hasSignBit(-Infinity)).toBe(true);
+    expect(hasSignBit(Infinity)).toBe(false);
   });
 });

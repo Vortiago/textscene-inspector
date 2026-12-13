@@ -42,6 +42,34 @@ describe('call', () => {
     }
   );
 
+  it.each(['MeshInstance3D', 'ColorRect'])(
+    'keeps a literal method name on %s separate from a property path',
+    async (type) => {
+      const source = `[gd_scene format=3]\n[node name="Main" type="${type}"]\ninstance_shader_parameters/strength = 0.25\n`;
+      const opened = openScene({ source, provider });
+      const node = opened.getNode('.');
+      const name = 'instance_shader_parameters/strength';
+      const property = 'instance_shader_parameters/' + name;
+      const read = 'get_instance_shader_parameter';
+      const write = 'set_instance_shader_parameter';
+      const nil = variant('null');
+      expect(await node.call(read, name)).toEqual(nil);
+      await node.call(write, name, 0.75);
+      expect(await node.call(read, name)).toBe(0.75);
+      expect(await node.get(name)).toBe(0.25);
+      expect(await node.get(property)).toBe(type === 'MeshInstance3D' ? 0.25 : 0.75);
+      expect(await node.set(property, 0.5)).toBe(true);
+      expect(await node.call(read, name)).toBe(type === 'MeshInstance3D' ? 0.75 : 0.5);
+      expect(await node.call(read, 'strength')).toBe(type === 'MeshInstance3D' ? 0.5 : 0.25);
+      await node.call(write, name, nil);
+      expect(await node.call(read, name)).toEqual(nil);
+      await node.call(write, name, 0.125);
+      opened.setSource(source.replace('0.25', '0.875'));
+      expect(await opened.getNode('.').call(read, name)).toEqual(nil);
+      opened.dispose();
+    }
+  );
+
   it('checks instance call arity, name types and the owning class', async () => {
     const opened = scene();
     const item = opened.getNode('View');

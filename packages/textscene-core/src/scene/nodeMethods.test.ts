@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { accessorOf } from '../godot/classdb/propertyMethod';
-import { findPortedAccessor } from './nodeMethods';
+import { findPortedAccessor, PORTED_METHOD_NAMES } from './nodeMethods';
+
+it('lists each ported method once even when unrelated classes share it', () => {
+  expect(new Set(PORTED_METHOD_NAMES).size).toBe(PORTED_METHOD_NAMES.length);
+  expect(PORTED_METHOD_NAMES).toContain('set_instance_shader_parameter');
+});
 
 const ACCESSORS = [
   ['Camera3D', 'setter', 'current'],
