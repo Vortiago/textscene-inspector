@@ -101,8 +101,7 @@ export class LoadedSkeletonPose {
       globals,
       get drawnBones() {
         if (!globals.size) return bones;
-        // A retained global always includes its ancestors. Reuse their original
-        // locals to compose the same hierarchy even when a parent has zero scale.
+        // Retained poses include ancestors, so their original locals work even under zero scale.
         const drawn = [...bones];
         for (const index of globals.keys()) drawn[index] = retainedBones.get(index)!;
         return drawn;

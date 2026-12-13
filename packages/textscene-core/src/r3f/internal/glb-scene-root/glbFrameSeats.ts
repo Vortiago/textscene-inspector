@@ -65,8 +65,7 @@ function readSeats(
         continue;
       }
       let bone = binding.external ? -1 : (rider?.bone ?? -1);
-      // Riding the joint is exact only until a later relay supplies a different
-      // local. In that case mount under the skeleton, even for an unedited rider.
+      // A later relay can move an unedited attachment away from its joint.
       if (captured && bone >= 0 && binding.skeleton) {
         const posed = posedSkeletonOf(binding.skeleton, projected, patches, bindings);
         if (!sameTransform3D(local, posed.globalPose(bone))) bone = -1;

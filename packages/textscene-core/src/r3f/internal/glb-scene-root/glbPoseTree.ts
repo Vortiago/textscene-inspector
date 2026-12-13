@@ -43,8 +43,7 @@ export function glbPoseNodes(
   const entries = flattenGlbObjects(root);
   const sceneScale = 1 / bakedBoneScale(root);
   const contentLocal = (object: THREE.Object3D, path: string) => {
-    // jointTarget gives the rest to the bone. The promoted content and a mesh
-    // moved into skeleton space both start at identity before overrides.
+    // The joint already carries the rest transform of its promoted content.
     if (godotBoneRest(object) || isUnderGodotSkeleton(object)) return identityTransform3D();
     return bakedLocal(local(object), !parentPathOf(path), sceneScale);
   };
@@ -71,8 +70,7 @@ export function glbPoseNodes(
     (parent ? ensure(parent).children : roots).push(node);
     return node;
   };
-  // Follow Godot's tree order, including intermediate paths with no Three
-  // object. An external skeleton path can climb back out of AnimationPlayer.
+  // An external skeleton path can traverse AnimationPlayer even though it has no Three object.
   for (const { path, kind } of importedRigScene(root)!) {
     const node = ensure(path);
     if (kind === 'animationPlayer') node.type = 'AnimationPlayer';
@@ -151,8 +149,7 @@ export function poseTree(tree: LiveTree) {
   return tree.ctx.glbCache && tree.projectStep !== projectFrames ? projected(tree) : tree;
 }
 
-// Each graft carries the display parent chosen by splitAttachedChildren. Translate its
-// instance root too, since this GLB may itself be attached below an imported frame.
+// Translate the instance root too, since this GLB may itself hang from an imported frame.
 const displayPaths = perObject((tree: LiveTree) => {
   const pathOf = perObject((link: LiveLink): string => {
     const { raw, path } = link;

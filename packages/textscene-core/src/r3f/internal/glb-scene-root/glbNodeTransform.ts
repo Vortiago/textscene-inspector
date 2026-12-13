@@ -11,10 +11,7 @@ import { vector3Scaled } from '../../../godot/math/vector';
 import { godotBoneRest } from '../../../resources/formats/glb/godotNodes';
 import { declaredPoses, publishDeclaredPose, type DeclaredPose } from '../../animation/declaredPose';
 
-/**
- * rootScale.ts carries the bake on the first object's basis, so its descendants
- * express offsets in unscaled units. Pass the reciprocal to read a scene local.
- */
+/** The first object's basis carries the bake, so descendant offsets use unscaled units. */
 export function bakedLocal(local: Transform3D, top: boolean, bake: number): Transform3D {
   if (bake === 1) return local;
   if (!top) return { ...local, origin: vector3Scaled(local.origin, 1 / bake) };

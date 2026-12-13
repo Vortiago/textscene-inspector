@@ -128,8 +128,7 @@ function sharesAttachmentTransforms(tree: LiveTree): boolean {
   return touches;
 }
 
-// Attachment readers use the importer paths. Dispatchers and other scene passes
-// read the same placements through the paths of their display nodes.
+// Attachment readers use importer paths while dispatchers use display paths.
 function withDisplayPaths(tree: LiveTree, patches: NodePatches): NodePatches {
   let both: Map<string, NodePatch> | undefined;
   for (const [path, patch] of patches) {

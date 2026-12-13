@@ -67,8 +67,7 @@ export function applyGlbSkeletonOverrides(
     // The content of a promoted mesh is a sibling of the empty group until a setter moves the group.
     if (godotBoneRest(object) && object.parent === group.parent) move(object, group, restores);
     if (seat.topLevel) {
-      // Keep the skeleton's visibility while composing from world space,
-      // even when a zero scale makes the parent impossible to invert.
+      // Anchoring avoids inverting a skeleton with zero scale.
       const anchor = new SpaceAnchoredObject(worldRoot);
       skeleton.host.add(anchor);
       restores.push(() => anchor.removeFromParent());

@@ -1,11 +1,6 @@
 import * as THREE from 'three';
 
-/**
- * An object whose world matrix composes from `space`, not from its parent, as a `top_level`
- * Node3D's does (`node_3d.cpp:656-660`). It stays in its parent's subtree, where visibility still
- * reaches it (`:1132-1143`). `space` is the world root, which three updates first,
- * or null for a detached clone in identity space.
- */
+/** Parent visibility still reaches top_level nodes (node_3d.cpp:656-660,1132-1143). */
 export class SpaceAnchoredObject extends THREE.Object3D {
   constructor(private readonly space: THREE.Object3D | null) {
     super();
