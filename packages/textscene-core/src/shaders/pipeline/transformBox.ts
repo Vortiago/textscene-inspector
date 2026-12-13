@@ -22,6 +22,7 @@ function extreme(
  */
 export function transformBox(box: THREE.Box3, matrix: THREE.Matrix4): THREE.Box3 {
   const e = matrix.elements;
+  // eslint-disable-next-line frame/use-box-transform -- Projective rows need the corner divisions.
   if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1) return box.applyMatrix4(matrix);
   if (box.isEmpty()) return box;
   const { min, max } = box;

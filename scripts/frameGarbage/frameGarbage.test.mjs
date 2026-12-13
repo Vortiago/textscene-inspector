@@ -371,10 +371,73 @@ describe('the per-frame garbage rule, at the draw hooks and frame callbacks', ()
   });
 });
 
+describe('the renderer box transform rule', () => {
+  const checked = (...lines) =>
+    linter
+      .verify(
+        lines.join('\n'),
+        [
+          {
+            ...CONFIG[0],
+            rules: { 'frame/use-box-transform': 'error' },
+          },
+        ],
+        'sample.ts'
+      )
+      .map((message) => message.messageId ?? message.message);
+
+  it('recognises imported boxes through copy chains, aliases and typed arguments', () => {
+    expect(
+      checked(
+        "import * as T from 'three';",
+        "import { Box3 as Bounds } from 'three';",
+        'const box = new T.Box3();',
+        'box.copy(source).expandByScalar(margin).applyMatrix4(matrix);',
+        'function draw(box: T.Box3, other: Bounds) {',
+        '  box.applyMatrix4(matrix);',
+        "  other.copy(box)['applyMatrix4'](matrix);",
+        '}',
+        'new Bounds().applyMatrix4(matrix);'
+      )
+    ).toEqual(['corners', 'corners', 'corners', 'corners']);
+  });
+
+  it('recognises a box kept per object', () => {
+    expect(
+      checked(
+        "import { perObject } from '@textscene/utils/perObject';",
+        "import { Box3 } from 'three';",
+        'const scratch = perObject(() => new Box3());',
+        'scratch(mesh).copy(source).applyMatrix4(world);'
+      )
+    ).toEqual(['corners']);
+  });
+
+  it('leaves vectors, unrelated classes and shadowed identifiers alone', () => {
+    expect(
+      checked(
+        "import { Box3 as Bounds, Vector3 } from 'three';",
+        "import { Box3 } from './other';",
+        'const box = new Bounds();',
+        'box.getCenter(v).applyMatrix4(matrix);',
+        'new Vector3().copy(v).applyMatrix4(matrix);',
+        'new Box3().applyMatrix4(matrix);',
+        'function other(box, Bounds) { box.applyMatrix4(m); new Bounds().applyMatrix4(m); }',
+        'transformBox(box, matrix);'
+      )
+    ).toEqual([]);
+  });
+});
+
 describe('the repo config', () => {
   it('applies the rule to core sources', async () => {
     const eslint = new ESLint({ cwd: findRepoRoot() });
     const config = await eslint.calculateConfigForFile('packages/textscene-core/src/r3f/sample.ts');
     expect(config.rules?.['frame/no-garbage']?.[0]).toBe(2);
+    expect(config.rules?.['frame/use-box-transform']?.[0]).toBe(2);
+    const shader = await eslint.calculateConfigForFile('packages/textscene-core/src/shaders/example.ts');
+    expect(shader.rules?.['frame/use-box-transform']?.[0]).toBe(2);
+    const godot = await eslint.calculateConfigForFile('packages/textscene-core/src/godot/example.ts');
+    expect(godot.rules?.['frame/use-box-transform']).toBeUndefined();
   });
 });

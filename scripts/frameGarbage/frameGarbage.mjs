@@ -149,6 +149,12 @@ export function rootCollector(sourceCode) {
 const BOUNDS = new Set(['Box2', 'Box3', 'Sphere', 'Frustum']);
 
 function threeConstructor(callee, sourceCode) {
+  if (callee.type === 'TSQualifiedName') {
+    return threeConstructor(
+      { type: 'MemberExpression', object: callee.left, property: callee.right },
+      sourceCode
+    );
+  }
   const member = callee.type === 'MemberExpression';
   const local = member ? callee.object : callee;
   if (local.type !== 'Identifier') return null;
@@ -158,6 +164,59 @@ function threeConstructor(callee, sourceCode) {
   if (binding.node.type !== 'ImportNamespaceSpecifier') return null;
   return callee.computed ? callee.property.value : callee.property.name;
 }
+
+function makesBox(node, sourceCode) {
+  return node?.type === 'NewExpression' && threeConstructor(node.callee, sourceCode) === 'Box3';
+}
+
+// Only follow methods that return the same box. getCenter, for instance, returns a vector.
+const RETURNS_BOX = new Set(['copy', 'set', 'expandByScalar', 'expandByPoint', 'union', 'makeEmpty']);
+
+/** Recognise declared boxes, including scratch kept by perObject, without guessing from a name. */
+function boxReceiver(node, sourceCode) {
+  if (node.type === 'TSNonNullExpression') return boxReceiver(node.expression, sourceCode);
+  if (node.type === 'CallExpression') {
+    if (node.callee.type === 'MemberExpression' && RETURNS_BOX.has(nameOf(node.callee)))
+      return boxReceiver(node.callee.object, sourceCode);
+    if (node.callee.type !== 'Identifier') return false;
+    const init = findVariable(sourceCode, node.callee)?.defs[0]?.node.init;
+    if (init?.type !== 'CallExpression' || init.callee.type !== 'Identifier') return false;
+    const factory = findVariable(sourceCode, init.callee)?.defs[0];
+    return (
+      factory?.parent?.source?.value === '@textscene/utils/perObject' &&
+      factory.node.imported?.name === 'perObject' &&
+      makesBox(init.arguments[0]?.body, sourceCode)
+    );
+  }
+  if (node.type !== 'Identifier') return makesBox(node, sourceCode);
+  const binding = findVariable(sourceCode, node)?.defs[0];
+  const type = binding?.name.typeAnnotation?.typeAnnotation;
+  if (type?.type === 'TSTypeReference') return threeConstructor(type.typeName, sourceCode) === 'Box3';
+  return (
+    binding?.type === 'Variable' && binding.parent.kind === 'const' && makesBox(binding.node.init, sourceCode)
+  );
+}
+
+const useBoxTransform = {
+  meta: {
+    type: 'problem',
+    messages: {
+      corners:
+        'Box3.applyMatrix4 transforms eight corners per instance. Use transformBox from shaders/pipeline/transformBox.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee.type !== 'MemberExpression') return;
+        if ((callee.computed ? callee.property.value : callee.property.name) !== 'applyMatrix4') return;
+        if (boxReceiver(callee.object, context.sourceCode)) context.report({ node, messageId: 'corners' });
+      },
+    };
+  },
+};
 
 // Follow a chain such as new Matrix4().lookAt(...).setPosition(...) into a temporary binding.
 function localMatrix(node) {
@@ -325,5 +384,5 @@ export const frameGarbagePlugin = {
     name: 'frame',
     version: fileVersion(import.meta.url),
   },
-  rules: { 'no-garbage': noGarbage },
+  rules: { 'no-garbage': noGarbage, 'use-box-transform': useBoxTransform },
 };

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { transformBox } from '../../shaders/pipeline/transformBox';
 import type { Rect2 } from '../../godot/math/rect2';
 import type { CanvasShaderCommand } from '../canvasShader/canvasCommands';
 import { WHITE } from '../../shaders/canvas/canvasInstance';
@@ -12,7 +13,7 @@ const itemBox = new THREE.Box3();
  */
 function boxInSpaceOf(object: THREE.Object3D, world: THREE.Box3): THREE.Box3 {
   toItem.copy(object.matrixWorld).invert();
-  return itemBox.copy(world).applyMatrix4(toItem);
+  return transformBox(itemBox.copy(world), toItem);
 }
 
 /**
