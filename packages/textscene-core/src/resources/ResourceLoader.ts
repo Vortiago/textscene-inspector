@@ -36,6 +36,7 @@ import type { GltfExtensionRules } from './formats/glb/types';
 import type { ThemeResource } from './styles/theme/types';
 import './sliceRegistrations.js';
 import type { ParsedResource } from '../parser/parsedResource';
+import { PARSED_RESOURCES, type FileKind } from './fileKinds';
 import { PEER_LOAD_TIMEOUT_MS, type ResourceProcessor } from './createResourceProcessor';
 import { DependencyGraph, type Dependent } from './dependencyGraph';
 import { sectionLoader, type SectionLoaderFn } from './resourceSection';
@@ -388,11 +389,17 @@ export class ResourceLoader {
   }
 
   /** The parse of a `.tres` or `.res` file, or null where the load fails or never answers. */
-  async parsedResource(path: string): Promise<ParsedResource | null> {
-    const cached = this.resources.getCached(path);
+  parsedResource(path: string): Promise<ParsedResource | null> {
+    return this.settledFile(PARSED_RESOURCES, path);
+  }
+
+  /** A host read through the same processor as a mounted view, including its failure and timeout. */
+  async settledFile<T extends object>(kind: FileKind<T>, path: string): Promise<T | null> {
+    const processor = kind.cacheOf(this);
+    const cached = processor.getCached(path);
     if (cached !== undefined) return cached;
-    const answer = this.eventBus.once<ParsedResource>('resource', 'loaded', path, PEER_LOAD_TIMEOUT_MS);
-    this.resources.request(path);
+    const answer = this.eventBus.once<T>(kind.busTypes[0]!, 'loaded', path, PEER_LOAD_TIMEOUT_MS);
+    processor.request(path);
     return answer.catch(() => null);
   }
 

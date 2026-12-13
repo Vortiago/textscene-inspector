@@ -1,6 +1,8 @@
 import type { ParsedScene, SceneGraph } from '../core/SceneGraph.js';
 import type { TscnExternalResource } from '../parser/types.js';
 import { classExists, descendsFromClass } from '../godot/classdb/classBaseTypes.js';
+import { findClassProperty } from '../godot/classdb/classProperty.js';
+import { findDerivedProperty } from '../godot/classdb/nodeDefault.js';
 import { INSTANCE_SHADER_PREFIX } from '../godot/scene/instanceShaderParameters.js';
 import { varToStr } from '../godot/variant/varToStr.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
@@ -18,11 +20,21 @@ import { sceneValueOf, valueOfSceneValue, type SceneValue } from './variant.js';
 /** The id prefix of a file `scene.load` gave, which no Godot-written id starts with. */
 const LOADED_ID_PREFIX = 'textscene_load_';
 
+/** Node3D's derived setters write the `transform` that places a child brush (csg_shape.cpp:478). */
+function placesChildBrush(property: string): boolean {
+  if (property === 'visible' || property === 'operation' || property === 'transform') return true;
+  const derived = findDerivedProperty('Node3D', property);
+  return derived?.declaredBy === 'Node3D' && derived.hasSetter;
+}
+
 function changesMaterials(type: string, property: string): boolean {
-  if (property === 'visible' || property === 'operation' || property === 'transform')
-    return descendsFromClass(type, 'CSGShape3D');
-  if (property === 'material')
-    return descendsFromClass(type, 'CanvasItem') || descendsFromClass(type, 'CSGShape3D');
+  if (descendsFromClass(type, 'CSGShape3D')) {
+    if (placesChildBrush(property)) return true;
+    // Resizing a primitive can remove a surface just as moving it can.
+    const owner = findClassProperty(type, property)?.declaredBy;
+    if (owner && descendsFromClass(owner, 'CSGPrimitive3D')) return true;
+  }
+  if (property === 'material') return descendsFromClass(type, 'CanvasItem');
   if (property === 'use_parent_material') return descendsFromClass(type, 'CanvasItem');
   if (
     property === 'mesh' ||
@@ -151,11 +163,7 @@ export class SceneProperties {
         path = up;
         node = parent;
       }
-      if (
-        path === livePath &&
-        (property === 'visible' || property === 'operation' || property === 'transform')
-      )
-        return;
+      if (path === livePath && placesChildBrush(property)) return;
     }
     const previous = this.writes().size ? (this.writtenTreeNode(path) ?? node) : node;
     return previous.instanceShaderDefaults().then((values) => ({ path, node, values }));

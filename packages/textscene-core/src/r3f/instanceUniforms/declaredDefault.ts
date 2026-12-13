@@ -153,20 +153,25 @@ export function declaredDefaults(
   name?: string
 ): Promise<ReadonlyMap<string, VariantValue>> {
   const { step } = link;
-  return settledRead(loader, async (snapshot, loadedFile) => {
+  return settledRead(loader, async (snapshot, loadedFile, cache) => {
     const defaults = new Map<string, VariantValue>();
     let combined: readonly ScopedReference[] | undefined;
     const { type, rawProperties } = step.node;
     if (
       descendsFromClass(type, 'CSGShape3D') &&
       hasGeometryBase(type, rawProperties, ancestors.at(-1)?.step.node.type ?? null) &&
-      step.groups.some((group) => group.children.length) &&
+      // A non-CSG child such as a Path3D adds no brush. Its pending file must not hold up a write.
+      step.groups.some((group) =>
+        group.children.some((child) =>
+          descendsFromClass(tree.stepOf(child, group.scope).node.type, 'CSGShape3D')
+        )
+      ) &&
       !snapshot.read(nodeReference(rawProperties['material_override'], step.scope), MATERIAL).value
     ) {
       const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
       combined = await (
         await loadCsgMaterials()
-      ).combinedMaterials(tree, link, patches, loadedFile, loader, settings);
+      ).combinedMaterials(tree, link, patches, loadedFile, loader, settings, cache);
     }
     for (const shader of shaders(snapshot, step, ancestors, combined)) {
       const declarations = await readDeclarations(snapshot, shader, method);
