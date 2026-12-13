@@ -13,7 +13,7 @@
  */
 
 import { resolve } from 'node:path';
-import { sourceServer } from '../sourceServer.mjs';
+import { checkCaptureFixtures } from './checkCaptureFixtures.mjs';
 import { previewPort, withPreviewBrowser } from './previewServer.mjs';
 import { BASELINE_DIR } from './baselinePath.mjs';
 import { parseArgs, selectScenes, summarize } from './run/cli.mjs';
@@ -24,13 +24,7 @@ import { compareToBaseline, writeBaseline, writeFailureArtifacts } from './run/b
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const scenes = selectScenes(opts);
-  const server = await sourceServer();
-  try {
-    const { checkFixtureTransforms } = await server.ssrLoadModule('/scripts/visual/fixtureTransforms.mjs');
-    checkFixtureTransforms(scenes);
-  } finally {
-    await server.close();
-  }
+  await checkCaptureFixtures(scenes);
   const results = [];
   await withPreviewBrowser(previewPort('visual'), async (browser, baseUrl) => {
     console.log(`[visual] preview at ${baseUrl}`);

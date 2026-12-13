@@ -3,7 +3,7 @@
  * aggregation imports that make the registrations reachable.
  */
 
-import { execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { BASE_TYPE_TO_PARSER_SUBPATH } from '../../packages/textscene-core/src/linter/testing/baseParserSubpaths.ts';
@@ -152,27 +152,37 @@ export function scaffoldSlice({ typeName, category, base: baseKey, intent, linte
     if (w.content) writeFileSync(w.filePath, w.content);
   }
 
+  const lint = spawnSync(process.execPath, [join(REPO_ROOT, 'scripts/lintFixtures.mjs'), fixturePath], {
+    cwd: REPO_ROOT,
+    stdio: 'inherit',
+  });
+  if (lint.error) console.error(lint.error);
+  if (lint.signal) console.error(`Fixture lint stopped on ${lint.signal}`);
   execSync('pnpm generate:fixtures', { cwd: REPO_ROOT, stdio: 'inherit' });
 
-  console.log(`[new-node-slice] done. Next steps:
+  const advice =
+    lint.status === 0
+      ? ''
+      : `\n  Fix the fixture lint errors above, then rerun pnpm lint:fixtures scenes/fixtures/${fixtureName}`;
+  console.log(`[new-node-slice] done. Next steps:${advice}
   1. Write ${sliceRel}/linterParser.ts from the Godot source: every own member of
      doc/classes/${typeName}.xml, skipping any tagged \`overrides=\` (a default
      override, already validated on the parent) and any ADD_PROPERTY flagged
      PROPERTY_USAGE_NONE (never written to a .tscn). Quote the source line beside
      each numeric bound.
   2. Fill scenes/fixtures/${fixtureName} with every property you validate, at
-     VALID values — fixtureLint requires zero errors on a unit-* fixture.
+     VALID values. Run pnpm lint:fixtures scenes/fixtures/${fixtureName} after edits.
   3. pnpm docs:lint-sections — fills the sheet's generated Linting block, and
      rewrite the lenient-parser prose under it. CI checks both.
-  4. pnpm --filter @textscene/core test -- ${lower} && npx eslint <changed files>
-  5. pnpm build:linter && pnpm lint:tscn scenes/fixtures/${fixtureName}${
+  4. pnpm --filter @textscene/core test -- ${lower} && npx eslint <changed files>${
     intent === 'pending'
       ? `
-  6. When someone renders it: add Component.tsx, point index.r3f.ts at it, drop
+  5. When someone renders it: add Component.tsx, point index.r3f.ts at it, drop
      \`renderIntent\`, and move the sheet off \`status: unimplemented\`.`
       : intent === 'transform-only'
         ? ''
         : `
-  6. Uncomment \`image:\` in comparison.md, then pnpm recapture --only ${imageBasename}`
+  5. Uncomment \`image:\` in comparison.md, then pnpm recapture --only ${imageBasename}`
   }`);
+  if (lint.status !== 0) process.exitCode = lint.status ?? 1;
 }
