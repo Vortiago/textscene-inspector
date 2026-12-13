@@ -78,8 +78,15 @@ export function sceneCameraPath(sceneText, path) {
   return found === undefined ? null : previewerPath(root, found);
 }
 
+// A path inside an instance is a candidate for preview, but the parent fixture cannot prove its type.
+export function isDeclaredCameraPath(sceneText, resolvedPath) {
+  const nodes = sceneNodes(sceneText);
+  const root = rootName(nodes);
+  return nodes.some(({ type, path }) => type === 'Camera3D' && previewerPath(root, path) === resolvedPath);
+}
+
 /** The paths below the root `path` may mean, in the order `_find_camera` tries them. */
-function namedPaths(path) {
+export function namedPaths(path) {
   if (path === true) return [];
   const slash = path.indexOf('/');
   return slash === -1 ? [path] : [path, path.slice(slash + 1)];

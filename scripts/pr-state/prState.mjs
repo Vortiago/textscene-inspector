@@ -107,6 +107,7 @@ export const EXEMPTION_TABLES = new Map([
  * @property {string} headSha
  * @property {string} baseBranch
  * @property {string} body
+ * @property {{workflow_id: number, name: string, head_branch: string, html_url: string}[] | null} startupFailures
  * @property {Check[]} checks - the latest run of each check on `headSha`.
  * @property {{ number: number, body: string }[]} closedIssues - each issue the body closes.
  */
@@ -122,6 +123,12 @@ export function parsePullRequest(json) {
   const { number, draft, mergeable_state: mergeableState, head, base, body } = JSON.parse(json);
   // GitHub gives null, not an empty string, for a pull request with no body.
   return { number, draft, mergeableState, headSha: head.sha, baseBranch: base.ref, body: body ?? '' };
+}
+
+export function parseStartupFailures(text) {
+  return JSON.parse(text)
+    .flatMap((page) => page.workflow_runs)
+    .filter((run) => run.conclusion === 'startup_failure');
 }
 
 /**
@@ -213,10 +220,28 @@ export function prStateReport(change) {
 function pullRequestSections(change) {
   if (!change.pullRequest) return [];
   return [
+    startupSection(change.pullRequest.startupFailures),
     section('Checks not passed', change.pullRequest.checks.filter(hasNotPassed).map(checkEntry)),
     section('Limit lines with no owner in the pull request body', unownedLimitLines(change).map(quoted)),
     section('Scope cuts with no owner', unownedScopeCutsOf(change).map(cutEntry)),
   ];
+}
+
+function startupSection(failures) {
+  const title = 'Workflow startup failures on its head';
+  if (failures === null) {
+    return `## ${title}\n\nUnavailable. Could not read workflow runs. Check GitHub Actions read access.\n`;
+  }
+  return section(title, startupWarnings(failures));
+}
+
+function startupWarnings(failures) {
+  const groups = Map.groupBy(failures, (run) => JSON.stringify([run.workflow_id, run.head_branch]));
+  return [...groups.values()].map((runs) => {
+    const { name, head_branch: branch, html_url: url } = runs[0];
+    const count = runs.length === 1 ? '1 run' : `${runs.length} runs`;
+    return `Warning: \`${name}\` on \`${branch}\` failed to start (${count}). [View run](${url})`;
+  });
 }
 
 const hasNotPassed = ({ result }) => !PASSED_RESULTS.has(result);
