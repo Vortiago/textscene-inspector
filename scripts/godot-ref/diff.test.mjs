@@ -3,7 +3,8 @@
  * and what it reports about a pair of images. Rendering needs Godot and a
  * browser.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { PNG } from 'pngjs';
 import {
   catalogName,
@@ -91,6 +92,17 @@ it('reports the write error when the destination cannot hold the frames', async 
 });
 
 describe('parseArgs', () => {
+  it('accepts a JSON report beside the table and keeps their destinations separate', () => {
+    expect(parseArgs(['a.tscn', '--report', 'rows.json', '--table', 'rows.md'])).toMatchObject({
+      fixtures: ['a.tscn'],
+      report: 'rows.json',
+      table: 'rows.md',
+    });
+    expect(() => parseArgs(['a.tscn', '--report'])).toThrow('--report');
+    expect(() => parseArgs(['a.tscn', '--report', 'a.json', '--report', 'b.json'])).toThrow('--report');
+    expect(() => parseArgs(['a.tscn', '--table', 'x', '--report', './x'])).toThrow('different paths');
+  });
+
   it('reads --views, off by default', () => {
     expect(parseArgs(['a.tscn', '--views']).views).toBe(true);
     expect(parseArgs(['a.tscn']).views).toBe(false);
@@ -504,6 +516,7 @@ describe('diffAll', () => {
         ],
         { frame: false, keep: false },
         {
+          session: (work) => work({ isConnected: () => true }),
           render: async ({ scene }) => {
             if (scene === '/x/a.tscn') throw new Error('Godot produced no image');
             return { out: godotOut, mode: '3d' };
@@ -518,6 +531,127 @@ describe('diffAll', () => {
     expect(results.map((r) => r.label)).toEqual(['a', 'b']);
     expect(results[0].failed).toMatch(/produced no image/);
     expect(results[1].changedPixels).toBe(0);
+  });
+});
+
+describe('diffAll reports', () => {
+  const targets = ['a', 'b'].map((label) => ({
+    label,
+    fixtureName: label + '.tscn',
+    scenePath: '/x/' + label + '.tscn',
+  }));
+  const renderer = { version: '4.6.3', method: 'forward_plus', driver: 'vulkan', adapter: 'software' };
+  const preview = solidPng(4, 4, [70, 80, 90]);
+  const browser = { version: () => '159', isConnected: () => true };
+
+  it('keeps live checks and runs once for each scene even when the first one contains a stale frame', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'refdiff-'));
+    const report = join(dir, 'views.json');
+    const session = vi.fn((work) => work(browser, 'http://localhost'));
+    try {
+      await diffAll(targets, parseArgs(['a.tscn', 'b.tscn', '--views', '--report', report]), {
+        session,
+        outDir: dir,
+        render: async ({ out }) => {
+          await writeFile(out, preview);
+          return { out, mode: '2d', renderer };
+        },
+        capture: async () => preview,
+        checkLive: async ({ fixture }) => [{ check: 'pan', changedPixels: fixture === 'a.tscn' ? 7 : 0 }],
+      });
+      expect(session).toHaveBeenCalledTimes(1);
+      const { rows } = JSON.parse(await readFile(report, 'utf8'));
+      expect(rows.map((r) => r.label)).toEqual(['a', 'a pan', 'b', 'b pan']);
+      expect(rows.filter(isStale)).toEqual([
+        { label: 'a pan', browser: '159', freshFrame: { changedPixels: 7 } },
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('records both decoded frames and the engine for each view without retaining the diff image', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'refdiff-'));
+    const report = join(dir, 'views.json');
+    const session = vi.fn((work) => work(browser, 'http://localhost'));
+    const args = parseArgs([
+      'a.tscn',
+      'b.tscn',
+      '--report',
+      report,
+      '--settle',
+      '--set',
+      'Warm:light_size=0.12',
+    ]);
+    const reference = solidPng(4, 4);
+    try {
+      const checkBuild = vi.fn();
+      const rows = await diffAll(targets, args, {
+        session,
+        checkBuild,
+        outDir: dir,
+        render: async ({ out }) => {
+          await writeFile(out, reference);
+          return { out, mode: '3d', renderer, warnings: ['diagnostic'] };
+        },
+        capture: async () => preview,
+      });
+      expect(session).toHaveBeenCalledTimes(1);
+      expect(checkBuild).toHaveBeenCalledTimes(2);
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).not.toHaveProperty('diff');
+      expect(await readFile(rows[0].diffPath)).toHaveLength(
+        PNG.sync.write(comparePngs(reference, preview).diff).length
+      );
+      const data = JSON.parse(await readFile(report, 'utf8'));
+      expect(data.capture).toMatchObject({ fixtures: ['a.tscn', 'b.tscn'], hostCalls: args.hostCalls });
+      expect(data.rows).toHaveLength(2);
+      const digest = (png) => createHash('sha256').update(PNG.sync.read(png).data).digest('hex');
+      expect(data.rows[0]).toMatchObject({
+        label: 'a',
+        mode: '3d',
+        changedPixels: 16,
+        maxChannelDelta: 90,
+        peak: { x: 0, y: 0, expected: [0, 0, 0, 255], actual: [70, 80, 90, 255] },
+        browser: '159',
+        renderer,
+        warnings: ['diagnostic'],
+        fixture: 'a.tscn',
+        camera: null,
+        godot: { width: 4, height: 4, rgbaSha256: digest(reference) },
+        preview: { width: 4, height: 4, rgbaSha256: digest(preview) },
+      });
+      expect(data.rows[0]).not.toHaveProperty('diffPath');
+      expect(data.rows[0]).not.toHaveProperty('diff');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reopens a disconnected browser and preserves failed and mismatched rows in the report', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'refdiff-'));
+    const report = join(dir, 'views.json');
+    const session = vi.fn((work) => work({ ...browser, isConnected: () => false }, 'http://localhost'));
+    try {
+      const args = parseArgs(['a.tscn', 'b.tscn', '--report', report]);
+      await diffAll(targets, args, {
+        session,
+        outDir: dir,
+        render: async ({ scene, out }) => {
+          if (scene === '/x/a.tscn') throw new Error('no image');
+          await writeFile(out, solidPng(6, 4));
+          return { out, mode: '2d', renderer };
+        },
+        capture: async () => preview,
+      });
+      expect(session).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(await readFile(report, 'utf8')).rows).toMatchObject([
+        { label: 'a', failed: 'no image' },
+        { label: 'b', sizeMismatch: 'godot 6x4 vs ours 4x4', godot: { width: 6 }, preview: { width: 4 } },
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -177,6 +177,25 @@ these counts per frame while timing runs. `pnpm test:perf` checks work budgets.
 `pnpm test:vscode:csp` exercises disk changes in the extension under its actual Content Security
 Policy.
 
+## Record the image comparison
+
+```sh
+pnpm ref:diff unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25 --views --report /tmp/parity.json --table /tmp/parity.md
+```
+
+The JSON keeps the requested scenes, ordered edits and capture options. Each rendered
+view records its canvas and camera, the browser version, Godot's actual renderer and
+engine version, warnings and both frame sizes. Compare the `rgbaSha256` values for
+the same view and dimensions across builds. These hash decoded RGBA pixels, so PNG
+compression and metadata can differ. The separate `openingSha256` in a GPU recording
+hashes the original PNG bytes.
+
+The `peak` field shows the first pixel with the largest channel difference, in
+row order from the top left. `expected` holds Godot's RGBA and `actual` the preview's.
+Equal frames have a null peak. Fresh-frame checks, size mismatches and failed captures
+keep their own rows. Include `--keep` to inspect the images. Each scene opens a fresh
+page in an isolated browser context, including when the sweep reuses the browser.
+
 ## Keep a frame recording
 
 ```sh
