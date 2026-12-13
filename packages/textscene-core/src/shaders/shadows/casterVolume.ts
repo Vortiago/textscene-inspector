@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { drawableLocalBox, type Drawable } from '../pipeline/drawable.js';
+import { transformBox } from '../pipeline/transformBox.js';
 
 /** The owning node knows the bounds of the whole instance, including a custom box and its margin. */
 export interface CasterBounds {
@@ -26,7 +27,7 @@ export class CasterVolume extends THREE.Frustum {
       if (!casterBox.isEmpty()) return this.intersectsBox(casterBox);
     }
     // A standalone three surface or a node still waiting for its placement uses the draw's bounds.
-    casterBox.copy(drawableLocalBox(object as Drawable)).applyMatrix4(object.matrixWorld);
+    transformBox(casterBox.copy(drawableLocalBox(object as Drawable)), object.matrixWorld);
     return this.intersectsBox(casterBox);
   }
 }

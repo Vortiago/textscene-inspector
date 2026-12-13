@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import { transformBox } from '../../shaders/pipeline/transformBox.js';
 import { geometryFade } from '../../godot/rendering/fadeAlpha';
 import { hasSurface, type Aabb } from '../../godot/math/aabb';
 import {
@@ -87,7 +88,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     }
     // RendererSceneCull::_update_instance_aabb grows the local bounds (renderer_scene_cull.cpp:2046).
     if (this.extraCullMargin) target.expandByScalar(this.extraCullMargin);
-    target.applyMatrix4(nodeMatrix);
+    transformBox(target, nodeMatrix);
   }
 
   nodeMatrixWorld(target: THREE.Matrix4): boolean {
