@@ -37,6 +37,11 @@ material = SubResource("Surface")
 transform_format = 1
 mesh = SubResource("Box")
 
+[sub_resource type="Gradient" id="Ramp"]
+
+[sub_resource type="GradientTexture2D" id="Icon"]
+gradient = SubResource("Ramp")
+
 [node name="Main" type="Node"]
 
 [node name="Faded" type="ColorRect" parent="."]
@@ -88,6 +93,15 @@ material_overlay = SubResource("Surface")
 
 [node name="CSGShape" type="CSGBox3D" parent="."]
 material = SubResource("Coat")
+
+[node name="Picture" type="Sprite3D" parent="."]
+texture = SubResource("Icon")
+material_override = SubResource("Surface")
+
+[node name="HiddenPicture" type="Sprite3D" parent="."]
+visible = false
+texture = SubResource("Icon")
+material_overlay = SubResource("Surface")
 `;
 
 function hiddenScene() {
@@ -166,12 +180,39 @@ describe('instance defaults without a mounted view', () => {
     }
   });
 
+  it.each([
+    ['Picture', 'material_override'],
+    ['HiddenPicture', 'material_overlay'],
+  ] as const)('retains the slots of %s when its texture is removed before any getter', async (path, key) => {
+    const scene = hiddenScene();
+    try {
+      const item = scene.getNode(path);
+      expect(await item.set('texture', NIL)).toBe(true);
+      expect(await item.get(PHASE)).toBe(0.625);
+      expect(await item.call('get_instance_shader_parameter', 'lit')).toBe(true);
+      await item.set(key, await scene.load(MAIN + '::Coat'));
+      await item.call('set_instance_shader_parameter', 'phase', NIL);
+      expect(await item.call('get_instance_shader_parameter', 'phase')).toBe(0.625);
+      expect(await item.call('get_instance_shader_parameter', 'index_value')).toEqual(NIL);
+      await item.set('texture', await scene.load(MAIN + '::Icon'));
+      expect(await item.get(PHASE)).toBe(0.625);
+      expect(await item.call('get_instance_shader_parameter', 'index_value')).toBe(7);
+      await item.set(PHASE, NIL);
+      expect(await item.get(PHASE)).toBe(0.875);
+      scene.setSource(SOURCE.replace('0.625', '0.5'));
+      expect(await scene.getNode(path).get(PHASE)).toBe(0.5);
+    } finally {
+      scene.dispose();
+    }
+  });
+
   it('keeps the last slot default through removal and a reset until the scene is replaced', async () => {
     const scene = hiddenScene();
     try {
       for (const [path, key, phase] of [
         ['Hidden', 'material', 0.375],
         ['Override', 'mesh', 0.875],
+        ['Picture', 'texture', 0.625],
       ] as const) {
         const item = scene.getNode(path);
         await item.set(PHASE, 0.125);
