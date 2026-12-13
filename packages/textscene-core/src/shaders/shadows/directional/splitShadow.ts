@@ -13,7 +13,7 @@ import {
   type DirectionalShadowAtlasRect,
   type DirectionalShadowFade,
 } from '../../../godot/rendering/lights/directionalShadow.js';
-import { DirectionalCasterCull, DirectionalCasterVolume } from './casterPlanes.js';
+import { DirectionalCasterCull } from './casterPlanes.js';
 import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasShadow.js';
 import { holdDirectionalShadowAtlas, releaseDirectionalShadowAtlas } from './shadowAtlas.js';
 
@@ -101,7 +101,7 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
   private readonly splitCameras: THREE.OrthographicCamera[] = [];
   private readonly splitMatrices: THREE.Matrix4[] = [];
   readonly casterCull = new DirectionalCasterCull();
-  private readonly splitFrustums: THREE.Frustum[] = [];
+  private readonly splitFrustums = this.casterCull.splits;
   private readonly undrawn = new UndrawnFrustum();
 
   /**
@@ -127,7 +127,6 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     for (let slot = 0; slot < SPLIT_SLOTS; slot++) {
       this.splitCameras.push(new THREE.OrthographicCamera());
       this.splitMatrices.push(new THREE.Matrix4());
-      this.splitFrustums.push(new DirectionalCasterVolume(this.casterCull));
       this._viewports.push(new THREE.Vector4());
       this._cascadeData.push(new THREE.Vector4(0, 0, 0, 0));
     }
@@ -222,6 +221,7 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
    * as its vec4 repeats that split's far end. With no split drawn, every slot keeps its matrix.
    */
   override updateMatrices(_light: THREE.Light): void {
+    this.casterCull.beginPass(this.splitCount);
     // A viewport does not clip a wide point or line, so the scissor keeps them inside this share.
     confineShadowScissor(this, this.share);
     const lastSplit = Math.max(this.splitCount - 1, 0);

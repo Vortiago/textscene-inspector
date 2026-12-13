@@ -9,7 +9,8 @@ import {
 } from '../../../godot/rendering/lights/shadowCasterCull.js';
 import { cameraFrustum } from '../../pipeline/cameraFrustum.js';
 import { drawsGodotRows } from '../../pipeline/godotRows.js';
-import { CasterVolume } from '../casterVolume.js';
+import { DIRECTIONAL_SHADOW_MAX_SPLITS } from '../../../godot/rendering/lights/directionalShadow.js';
+import { CasterVolume, type CasterSplits } from '../casterVolume.js';
 
 // three orders the planes right, left, bottom, top, far, near (Frustum.js:104-123).
 const GODOT_ORDER = [5, 4, 1, 3, 0, 2];
@@ -82,16 +83,42 @@ function furthest(plane: THREE.Plane, box: THREE.Box3): number {
   );
 }
 
+/** Each light and viewport starts a different pass. The instance retains no light or viewport. */
+let nextPass = 0;
+
 /** The camera volume extended towards a directional light (rendering_light_culler.cpp:231-314). */
-export class DirectionalCasterCull {
+export class DirectionalCasterCull implements CasterSplits {
+  readonly splits = Array.from(
+    { length: DIRECTIONAL_SHADOW_MAX_SPLITS },
+    (_, i) => new DirectionalCasterVolume(this, i)
+  );
+  pass = 0;
+  private splitCount = 0;
   private readonly planes = Array.from({ length: MAX_SHADOW_CULL_PLANES }, () => new THREE.Plane());
   private count = 0;
+
+  /** three walks all slots synchronously after updateMatrices (WebGLShadowMap.js:291-358). */
+  beginPass(splitCount: number): void {
+    this.pass = splitCount > 1 ? ++nextPass : 0;
+    this.splitCount = splitCount;
+  }
+
+  /** A placed instance needs its world box and the common planes just once per light. */
+  slotsFor(box: THREE.Box3): number {
+    if (!this.holds(box)) return 0;
+    let slots = 0;
+    for (let i = 0; i < this.splitCount; i++) {
+      if (this.splits[i]!.holdsSplit(box)) slots |= 1 << i;
+    }
+    return slots;
+  }
 
   /**
    * three's planes face inwards, so we use the direction towards the light for the facing test.
    * @perFrame
    */
   set(view: ShadowView | null, axes: LightAxes): void {
+    this.pass = 0;
     this.count = 0;
     if (!view) return;
     faceLight(axes);
@@ -122,13 +149,20 @@ export class DirectionalCasterCull {
 }
 
 /** Each split tests the same light volume, then its own stricter planes (renderer_scene_cull.h:210-225). */
-export class DirectionalCasterVolume extends CasterVolume {
-  constructor(private readonly cull: DirectionalCasterCull) {
-    super();
+class DirectionalCasterVolume extends CasterVolume {
+  constructor(
+    private readonly cull: DirectionalCasterCull,
+    slot: number
+  ) {
+    super(cull, 1 << slot);
+  }
+
+  holdsSplit(box: THREE.Box3): boolean {
+    for (let i = 0; i < this.planes.length; i++) if (furthest(this.planes[i]!, box) <= 0) return false;
+    return true;
   }
 
   override intersectsBox(box: THREE.Box3): boolean {
-    for (let i = 0; i < this.planes.length; i++) if (furthest(this.planes[i]!, box) <= 0) return false;
-    return this.cull.holds(box);
+    return this.holdsSplit(box) && this.cull.holds(box);
   }
 }
