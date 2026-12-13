@@ -23,6 +23,7 @@ import {
   EXEMPTION_TABLES,
   parseCheckRuns,
   parsePullRequest,
+  parseStartupFailures,
   prStateReport,
   unownedLimitLines,
   unownedScopeCutsOf,
@@ -41,9 +42,22 @@ function readPullRequest(number) {
   const checkRuns = `repos/{owner}/{repo}/commits/${pullRequest.headSha}/check-runs`;
   return {
     ...pullRequest,
+    startupFailures: readStartupFailures(pullRequest.headSha),
     checks: parseCheckRuns(readGitHub(checkRuns, '--paginate', '--jq', CHECK_RUN_LINES)),
     closedIssues: closedIssueNumbers(pullRequest.body).flatMap(readIssue),
   };
+}
+
+function readStartupFailures(headSha) {
+  const runs = `repos/{owner}/{repo}/actions/runs?head_sha=${headSha}&status=startup_failure`;
+  let text;
+  try {
+    text = readGitHub(runs, '--paginate', '--slurp');
+  } catch {
+    // A token can read checks but lack Actions access. Keep the rest of the report available.
+    return null;
+  }
+  return parseStartupFailures(text);
 }
 
 /** Each Markdown file the change adds or edits, read from the working tree. */
