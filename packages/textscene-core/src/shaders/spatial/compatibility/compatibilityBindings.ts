@@ -22,6 +22,7 @@ import type { SpatialOptions, TranspiledSpatial } from '../transpileSpatial.js';
 import { INSTANCE_FLAGS_NON_UNIFORM_SCALE } from '../../../godot/rendering/forwardClustered.js';
 
 const LIGHTS = 'DirectionalLights.directional_lights';
+const RADIANCE_BINDINGS = [RADIANCE_SPECIALISATION] as const;
 
 /** No instance uniforms: `shader_uniforms_offset` of -1, as a uint. */
 const NO_INSTANCE_UNIFORMS = 0xffffffff;
@@ -207,7 +208,7 @@ export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: Sp
 export function specialiseCompatibility(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   specialiseDirectionalPasses(spatial.specialisations, shadowedSunsOf(render.directionalLights));
   specialiseFog(spatial.specialisations, render);
-  writeBindings([RADIANCE_SPECIALISATION], spatial.specialisations, render);
+  writeBindings(RADIANCE_BINDINGS, spatial.specialisations, render);
 }
 
 /** The uniforms Godot sets for each draw of an uncompressed surface (rasterizer_scene_gles3.cpp:3732). */

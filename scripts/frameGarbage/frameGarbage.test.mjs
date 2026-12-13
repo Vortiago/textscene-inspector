@@ -156,6 +156,51 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(['temporaryArray']);
   });
 
+  it('finds a temporary array at any argument position, including a typed or conditional source', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(batch, command, texture, held) {',
+        '  batch.setCommands([command]);',
+        '  batch.setSource(texture, [command] as const);',
+        '  drawMesh(texture, held ?? []);',
+        '  batch?.setCommands(texture ? held : [command] satisfies Command[]);',
+        '}'
+      )
+    ).toEqual(Array(4).fill('temporaryArray'));
+  });
+
+  it('allows a retained command list and a literal created when its owner is built', () => {
+    expect(
+      reportedOn(
+        'function makeDraw(batch, texture, command) {',
+        '  const commands = [command];',
+        '  useFrame(() => batch.setSource(texture, commands));',
+        '  batch.setCommands([command]);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('allows arrays stored in a collection or passed as the returned destination', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function build(items, map, key, source) {',
+        '  items.push([key, source]);',
+        '  map.set(key, [source]);',
+        '  return copyInto([], source);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('recognises set with a typed literal even if its caller returns the result', () => {
+    expect(reportedOn(PER_FRAME, 'function draw(words) { return words.set([1, 2] as const); }')).toEqual([
+      'temporaryArray',
+    ]);
+  });
+
   it('requires a destination for toArray inside a draw', () => {
     expect(reportedOn(PER_FRAME, 'function draw(v, target) { v.toArray(); v.toArray(target, 2); }')).toEqual([
       'missingTarget',

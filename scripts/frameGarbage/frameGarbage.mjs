@@ -249,6 +249,27 @@ function localView(node, sourceCode) {
   );
 }
 
+// When the call returns a value it may own the array, as in copyInto([], input).
+function passesArray(node) {
+  for (let value = node; value.parent; value = value.parent) {
+    const parent = value.parent;
+    if (parent.type === 'CallExpression') {
+      if (!parent.arguments.includes(value)) return false;
+      const name = nameOf(parent.callee);
+      if (name === 'set') return parent.arguments[0] === value;
+      if (name === 'push' || name === 'unshift' || name === 'splice') return false;
+      const call = parent.parent.type === 'ChainExpression' ? parent.parent : parent;
+      return call.parent.type === 'ExpressionStatement';
+    }
+    if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
+    if (parent.type === 'LogicalExpression' && parent.right === value) continue;
+    if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
+    if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') continue;
+    return false;
+  }
+  return false;
+}
+
 function makesList(callee, name, sourceCode) {
   if (callee.object.type !== 'Identifier' || callee.computed) return false;
   const owner = callee.object.name;
@@ -290,6 +311,7 @@ const CALL_GARBAGE = Object.assign(
 const GARBAGE_SYNTAX = {
   ForOfStatement: () => 'forOf',
   ArrayPattern: () => 'arrayPattern',
+  ArrayExpression: (node) => (passesArray(node) ? 'temporaryArray' : null),
   AssignmentExpression: (node) =>
     nameOf(node.left) === 'length' && node.left.type === 'MemberExpression' ? 'lengthWrite' : null,
   SpreadElement: () => 'spread',
@@ -307,7 +329,6 @@ const GARBAGE_SYNTAX = {
     if (name === 'toArray' && !node.callee.computed && node.arguments.length === 0) return 'missingTarget';
     if (makesList(node.callee, name, sourceCode)) return 'arrayCopy';
     if (name === 'create' && usesDrawPrototype(node, sourceCode)) return 'newPrototype';
-    if (name === 'set' && node.arguments[0]?.type === 'ArrayExpression') return 'temporaryArray';
     return CALL_GARBAGE[name];
   },
 };
@@ -362,7 +383,7 @@ const noGarbage = {
         'A new collection each frame is garbage. Keep one at module level or on the owner, and clear it.',
       bind: 'bind builds a function each frame. Bind once where the owner is made, or pass the receiver as an argument.',
       temporaryArray:
-        'Passing an array literal to set allocates a temporary each time. Write into the destination by index or use toArray(target, offset).',
+        'An array argument allocates on each draw. Reuse storage owned by the caller, or write into the destination by index.',
       missingTarget:
         'Calling toArray() without a target can allocate a new array per draw. Pass the target and offset or write the fields directly.',
       arrayCopy: 'This call returns a new array each frame. Loop by index and write into a kept array.',
