@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ResourceLoader } from '../ResourceLoader';
 import { busServing } from '../testing/servingFileBus';
 import { loaderServing } from '../testing/servingResourceLoader';
+import { createImmediateWorkCount } from '../workCount';
 import { ENVIRONMENT } from '../environment/kind';
 import { FONT_FILES } from '../fileKinds';
 import { TILE_SET } from '../tileset/kind';
@@ -219,6 +220,131 @@ data = {"data": PackedByteArray("${pixels}"), "format": "RGB8", "height": 1, "mi
 
     expect(whileReloading).toBe('loaded');
     expect(stale).toBeGreaterThan(0);
+  });
+
+  async function mountedReads() {
+    const held: string[] = [];
+    const files: Record<string, string> = { [A_FILE]: resourceFile(''), [B_FILE]: resourceFile('') };
+    const loader = loaderServing(files, held);
+    await loaded(loader, A_FILE, B_FILE);
+    const source = loaderSnapshots(loader);
+    const pending = createImmediateWorkCount();
+    const stop = source.subscribe(vi.fn(), pending);
+    source.parsedFiles().getCached(A_FILE);
+    source.request();
+    return { held, files, loader, source, pending, stop };
+  }
+
+  it('ignores a reload of a file outside the read set', async () => {
+    const { loader, pending } = await mountedReads();
+    loader.provideFile(B_FILE);
+    expect(pending.pending()).toBe(0);
+  });
+
+  it('keeps the reload through a restart before the reader runs again', async () => {
+    const { held, loader, source, pending } = await mountedReads();
+    held.push(A_FILE);
+    loader.provideFile(A_FILE);
+    source.restart();
+    source.request();
+    expect(pending.pending()).toBe(1);
+    source.parsedFiles().getCached(A_FILE);
+    source.request();
+    expect(pending.pending()).toBe(1);
+  });
+
+  it('releases an abandoned reload when the file leaves the pins', async () => {
+    const { held, loader, source, pending } = await mountedReads();
+    held.push(A_FILE);
+    loader.provideFile(A_FILE);
+    for (let index = 0; index < 2; index++) {
+      source.restart();
+      source.parsedFiles().getCached(B_FILE);
+      source.request();
+    }
+    expect(pending.pending()).toBe(0);
+  });
+
+  it('counts a reload again on resubscription while the previous value still draws', async () => {
+    const { held, loader, source, pending, stop } = await mountedReads();
+    held.push(A_FILE);
+    loader.provideFile(A_FILE);
+    stop();
+    expect(pending.pending()).toBe(0);
+    const detach = source.subscribe(vi.fn(), pending);
+    expect(pending.pending()).toBe(1);
+    detach();
+    expect(pending.pending()).toBe(0);
+  });
+
+  it('counts a reload that began between a restart and a new read', async () => {
+    const { held, loader, source, pending } = await mountedReads();
+    held.push(A_FILE);
+    source.restart();
+    loader.provideFile(A_FILE);
+    source.parsedFiles().getCached(A_FILE);
+    source.request();
+    expect(pending.pending()).toBe(1);
+  });
+
+  it('keeps the old answer pending until the replacement has been read', async () => {
+    const { files, loader, source, pending } = await mountedReads();
+    files[A_FILE] = resourceFile('resource_name = "new"');
+    loader.provideFile(A_FILE);
+    await nextTick();
+    expect(pending.pending()).toBe(1);
+    source.parsedFiles().getCached(A_FILE);
+    source.request();
+    expect(pending.pending()).toBe(0);
+  });
+
+  it('ignores the commit of an older snapshot after a post-render check started a new one', async () => {
+    const { files, loader, source, pending } = await mountedReads();
+    const before = source.current();
+    files[A_FILE] = resourceFile('resource_name = "new"');
+    loader.provideFile(A_FILE);
+    await nextTick();
+    const current = source.current();
+    expect(current).not.toBe(before);
+    source.request(before);
+    expect(pending.pending()).toBe(1);
+    source.parsedFiles().getCached(A_FILE);
+    source.request(current);
+    expect(pending.pending()).toBe(0);
+  });
+
+  it('keeps the second reload pending after reading the first replacement', async () => {
+    const { held, loader, source, pending } = await mountedReads();
+    source.parsedFiles().getCached(B_FILE);
+    source.request();
+    held.push(B_FILE);
+    loader.provideFile(A_FILE);
+    loader.provideFile(B_FILE);
+    await nextTick();
+    source.parsedFiles().getCached(A_FILE);
+    source.parsedFiles().getCached(B_FILE);
+    source.request();
+    expect(pending.pending()).toBe(1);
+  });
+
+  it('releases just the subscriber that leaves during a reload', async () => {
+    const { held, loader, source, pending, stop } = await mountedReads();
+    const other = createImmediateWorkCount();
+    source.subscribe(vi.fn(), other);
+    held.push(A_FILE);
+    loader.provideFile(A_FILE);
+    stop();
+    expect([pending.pending(), other.pending()]).toEqual([0, 1]);
+  });
+
+  it('releases a failed reload after the reader sees the failure', async () => {
+    const { files, loader, source, pending } = await mountedReads();
+    delete files[A_FILE];
+    loader.provideFile(A_FILE);
+    await nextTick();
+    expect(source.parsedFiles().getCached(A_FILE)).toBeNull();
+    source.request();
+    expect(pending.pending()).toBe(0);
   });
 
   it('answers each address into a loaded file with the file, or null for an id it does not declare', async () => {
