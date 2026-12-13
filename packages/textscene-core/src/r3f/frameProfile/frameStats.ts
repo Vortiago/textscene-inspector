@@ -1,6 +1,7 @@
 /** What a frame profile publishes: one window's frames, averaged per frame. */
 
 import type { RecordedDevice } from './recordedDevice.js';
+import type { ResourceStats } from './resources/renderResources.js';
 
 /** The render steps a frame profile times, in the order the overlay lists them. */
 export const RENDER_STEPS = [
@@ -48,6 +49,8 @@ export interface StepStats {
 }
 
 export interface FrameStats {
+  /** The live resources observed since Performance was enabled, sampled at the end of this window. */
+  resources?: ResourceStats;
   fps: number;
   /** The mean interval between frames. */
   frameMs: number;

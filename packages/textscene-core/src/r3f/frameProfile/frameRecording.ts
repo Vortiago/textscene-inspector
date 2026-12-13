@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { DrawSource, DrawStats, FrameRecording, GpuSpread, StepKey } from './frameStats.js';
 import type { RecordedDevice } from './recordedDevice.js';
+import type { ResourceStats } from './resources/renderResources.js';
 import { add, NS_PER_MS, statsOf, WindowSums } from './windowSums.js';
 import { spreadOfMs } from './gpuSpread.js';
 import { replayHooksOf } from '../../shaders/pipeline/passReplay.js';
@@ -91,11 +92,12 @@ export class Recording {
     }
   }
 
-  finish(hasGpuTimer: boolean, device: RecordedDevice, programs: number): void {
+  finish(hasGpuTimer: boolean, device: RecordedDevice, programs: number, resources?: ResourceStats): void {
     this.settle();
     const stats = statsOf(this.sums, programs, { hasGpuTimer });
     this.resolve({
       ...stats,
+      resources,
       timings: stats.timings!,
       gpuSpread: spreadOf(this.frameGpuNs),
       frames: this.sums.frames,

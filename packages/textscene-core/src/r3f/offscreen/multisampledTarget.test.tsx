@@ -5,7 +5,9 @@ import { useMultisampledTarget } from './multisampledTarget';
 import { MSAA_DISABLED } from '../../godot/rendering/msaa';
 import {
   DEPTH24_STENCIL8,
+  DEPTH_COMPONENT16,
   DEPTH_COMPONENT24,
+  RG16F,
   fakeWebGL2Context,
   type FakeContextOptions,
   rendererOver,
@@ -63,6 +65,19 @@ describe('useMultisampledTarget', () => {
     const halfFloat = () =>
       new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
     expect(await targetSamples(splitDevice(), MSAA_8X, halfFloat)).toBe(2);
+  });
+
+  it('queries the same two-channel colour and 16-bit depth storage that the target uses', async () => {
+    const queries: number[] = [];
+    const device = fakeWebGL2Context({ counts: { [RG16F]: [4, 2], [DEPTH_COMPONENT16]: [2] }, queries });
+    const create = () =>
+      new THREE.WebGLRenderTarget(4, 4, {
+        format: THREE.RGFormat,
+        type: THREE.HalfFloatType,
+        depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedShortType),
+      });
+    expect(await targetSamples(device, MSAA_8X, create)).toBe(2);
+    expect(queries).toEqual([DEPTH_COMPONENT16, RG16F]);
   });
 
   it('gives an sRGB-tagged target with no pinned format the count SRGB8_ALPHA8 lists', async () => {
