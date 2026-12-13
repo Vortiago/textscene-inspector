@@ -27,8 +27,7 @@ export class ObservedTargets {
 
   private observe(target: Target): void {
     if (this.byTarget.has(target)) return;
-    // Both values mark a framebuffer managed outside three (WebGLRenderer r187:2974).
-    // A layered compute draw, for example, binds layers of an already initialised array.
+    // Both values mark an external framebuffer such as a view of array layers (WebGLRenderer r187:2974).
     const flags = this.renderer.properties?.get(target) as { __useDefaultFramebuffer?: boolean } | undefined;
     if (flags?.__useDefaultFramebuffer !== undefined) return;
     const ref = new WeakRef(target);
