@@ -19,7 +19,7 @@ import {
   type ShaderOptions,
 } from '../language/parseShader.js';
 import type { BackBufferHint, ShaderNode } from '../language/shaderTree.js';
-import { builtInsNamed, everyExpressionIn, isCall, variablesRead } from '../language/treeWalk.js';
+import { someIn, builtInsNamed, everyExpressionIn, isCall, variablesRead } from '../language/treeWalk.js';
 import { CANVAS_CUSTOM_ARRAYS } from '../../godot/rendering/meshArrayFormat.js';
 import { INSTANCE_ID_ATTRIBUTE, VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
 import { devicePoints, sizesPoints, type DevicePoints } from '../template/devicePoints.js';
@@ -247,7 +247,7 @@ function screenReadOf(shader: ShaderNode): ScreenRead | null {
 /** Only `texture_sdf` sets `uses_sdf`: `texture_sdf_normal` alone reads an SDF no draw asked for. */
 const callsSdf = (shader: ShaderNode): boolean =>
   shader.functions.some((definition) =>
-    [...everyExpressionIn(definition.body)].some((part) => isCall(part) && part.function === 'texture_sdf')
+    someIn(everyExpressionIn(definition.body), (part) => isCall(part) && part.function === 'texture_sdf')
   );
 
 /** The variant a draw links, the rows of the target it draws to, and the lights one render holds. */

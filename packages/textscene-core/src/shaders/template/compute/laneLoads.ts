@@ -1,6 +1,6 @@
 import { variable } from '../../language/lowering/nodes.js';
 import type { CallNode, Expression } from '../../language/shaderTree.js';
-import { everyExpressionIn, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
+import { someIn, everyExpressionIn, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { constructed, glslCall, scalar } from './computeCalls.js';
 import { COMPUTE_IMAGE_SIZE, COMPUTE_LANE_IMAGES, COMPUTE_LAYERS_ACROSS } from './texelNames.js';
@@ -15,7 +15,7 @@ export function withLaneImageLoads(stage: TemplateStageNode): TemplateStageNode 
     part.operands[0]!.kind === 'variable' &&
     lanes.includes(part.operands[0]!.name);
   const functions = stage.declarations.flatMap((part) => (part.kind === 'function' ? [part] : []));
-  if (!functions.some((part) => [...everyExpressionIn(part.body)].some(isLaneLoad))) return stage;
+  if (!functions.some((part) => someIn(everyExpressionIn(part.body), isLaneLoad))) return stage;
   const loaded = (part: Expression): Expression =>
     isLaneLoad(part) ? laneLoad(part, lanes.indexOf((part.operands[0] as { name: string }).name)) : part;
   const mapped = stage.declarations.map((part): TemplateDeclaration =>

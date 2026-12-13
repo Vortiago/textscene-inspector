@@ -35,13 +35,14 @@ export function summedMembersOf(main: FunctionNode): SummedMember[] {
       summed.set(sumImageName(member), member);
       continue;
     }
-    const read = statementExpressions(statement)
-      .flatMap((expression) => [...everyExpression(expression)])
-      .find(isAtomicAdd);
-    if (read)
-      throw new Error(
-        `expected the result of atomicAdd to go unread, as a sum of texels gives none, at line ${read.position.line}`
-      );
+    for (const expression of statementExpressions(statement)) {
+      for (const part of everyExpression(expression)) {
+        if (isAtomicAdd(part))
+          throw new Error(
+            `expected the result of atomicAdd to go unread, as a sum of texels gives none, at line ${part.position.line}`
+          );
+      }
+    }
   }
   return [...summed.values()];
 }

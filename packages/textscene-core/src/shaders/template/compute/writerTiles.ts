@@ -3,7 +3,7 @@ import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { Expression, Scalar, Statement } from '../../language/shaderTree.js';
 import type { GlobalNode } from '../templateTree.js';
 import { writtenNames, writtenTargets } from '../../language/assignment.js';
-import { everyExpression, everyExpressionIn } from '../../language/treeWalk.js';
+import { someIn, everyExpression, everyExpressionIn } from '../../language/treeWalk.js';
 import { asTexel, constructed, expressionKey, glslCall, lane, scalar } from './computeCalls.js';
 import { remember, valueOf, withLocalIds } from './knownScalars.js';
 import { samplerGlobals, sharedArrayOf, sharedWriteOf, type SharedArray } from './sharedArrays.js';
@@ -104,7 +104,7 @@ function firstWrites(statements: readonly Statement[], array: SharedArray): Set<
       : entriesIn(statement, array);
     if (named.some((entry) => !keys.has(expressionKey(entry.index)))) return undefined;
     if (!isFirst) continue;
-    if ([...everyExpression(write!.index)].some((part) => part.kind === 'variable' && changed.has(part.name)))
+    if (someIn(everyExpression(write!.index), (part) => part.kind === 'variable' && changed.has(part.name)))
       return undefined;
     keys.add(key);
     firsts.add(statement);
@@ -141,7 +141,7 @@ function writeOf(statement: Statement, array: SharedArray) {
 
 /** Whether `statement`, or one inside it, writes an entry of `array`. */
 function writesArray(statement: Statement, array: SharedArray): boolean {
-  return [...everyExpressionIn(block([statement], statement.position))].some((expression) =>
+  return someIn(everyExpressionIn(block([statement], statement.position)), (expression) =>
     writtenTargets(expression).some((target) => isEntryOf(target, array))
   );
 }
