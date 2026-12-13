@@ -26,7 +26,7 @@ import {
   type Vector3,
 } from '../../../../godot/math/vector.js';
 import { quaternionArc } from '../../../../godot/variant/construct/rotations.js';
-import type { PoseModifierReader } from '../../skeleton3d/poseModifier.js';
+import { readerWithTargets } from '../../skeleton3d/poseModifier.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import { boneOf } from '../shared/boneOf.js';
 import { boneAxis, localPoseRotation, swing } from '../shared/ik.js';
@@ -134,31 +134,20 @@ function solve(poses: BonePoses, setting: TwoBoneSetting, mutable: boolean, targ
 }
 
 // two_bone_ik_3d.cpp:757-770
-export const readTwoBoneIK: PoseModifierReader = (node, world) => {
-  const { active, influence, settings, mutableBoneAxes } = node.properties as TwoBoneIK3DProperties;
-  if (!active) return null;
-  return {
-    influence,
-    edit(poses) {
-      const inverse = affineInverseTransform3D(world.skeletonGlobal);
-      for (const setting of settings) {
-        if (!setting.targetNode || !setting.poleNode) continue;
-        const target = world.nodeGlobal(setting.targetNode);
-        const pole = world.nodeGlobal(setting.poleNode);
-        if (!target || !pole) continue;
-        solve(
-          poses,
-          setting,
-          mutableBoneAxes,
-          transform3DXform(inverse, target.origin),
-          transform3DXform(inverse, pole.origin)
-        );
-      }
-    },
-  };
-};
-
-readTwoBoneIK.nodeTargets = (node) => {
-  const { active, settings } = node.properties as TwoBoneIK3DProperties;
-  return active ? settings.flatMap((s) => [s.targetNode, s.poleNode]).filter(Boolean) : [];
-};
+export const readTwoBoneIK = readerWithTargets<TwoBoneIK3DProperties>(
+  (setting) => [setting.targetNode, setting.poleNode],
+  ({ settings, mutableBoneAxes }, poses, skeleton, sample) => {
+    const inverse = affineInverseTransform3D(skeleton);
+    for (const setting of settings) {
+      const [target, pole] = sample(setting);
+      if (!target || !pole) continue;
+      solve(
+        poses,
+        setting,
+        mutableBoneAxes,
+        transform3DXform(inverse, target.origin),
+        transform3DXform(inverse, pole.origin)
+      );
+    }
+  }
+);
