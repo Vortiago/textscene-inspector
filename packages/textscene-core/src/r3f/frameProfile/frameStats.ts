@@ -75,6 +75,8 @@ export interface FrameTimings {
   hasGpuTimer: boolean;
   /** The mean texture uploads of the frame: each `texImage` and `texSubImage` call of the context. */
   uploadsPerFrame: number;
+  /** Mean texels uploaded per frame. Repeated writes count each time, null allocations add none. */
+  uploadedTexelsPerFrame: number;
   /** The mean React renders of the scene tree, which a frame's own CPU time leaves out. At rest it is 0. */
   sceneRendersPerFrame: number;
   /**

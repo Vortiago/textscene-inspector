@@ -70,6 +70,7 @@
     "test:d3d": "node scripts/d3d-warp/run.mjs",
     "perf:resources": "node scripts/perf/resources.mjs",
     "perf:record": "node scripts/perf/record.mjs",
+    "perf:lights": "node scripts/perf/spatialLights.mjs",
     "ref:godot": "node scripts/godot-ref/run.mjs",
     "ref:ours": "node scripts/godot-ref/capture-ours.mjs",
     "ref:diff": "node scripts/godot-ref/diff.mjs",

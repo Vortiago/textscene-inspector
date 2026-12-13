@@ -1,0 +1,45 @@
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { REPO_ROOT } from '../repoRoot.mjs';
+import { parseLightOptions } from './lightOptions.mjs';
+
+describe('parseLightOptions', () => {
+  it('measures this checkout by default', () => {
+    expect(parseLightOptions([])).toEqual({ output: null, root: REPO_ROOT });
+  });
+
+  it('accepts an output path before or after a checkout', () => {
+    const source = ['--source', REPO_ROOT];
+    const out = ['--out', 'profile.json'];
+    for (const args of [
+      [...source, ...out],
+      [...out, ...source],
+    ]) {
+      expect(parseLightOptions(args)).toEqual({ output: 'profile.json', root: REPO_ROOT });
+    }
+  });
+
+  it('leaves scene writes in order across the output and frame count', () => {
+    const edits = ['fixture.tscn', '--set', 'Lamp:visible=false'];
+    expect(parseLightOptions(['--webgl', ...edits, '--out', 'w.json', '--frames', '24'])).toEqual({
+      output: 'w.json',
+      frames: 24,
+      webgl: edits,
+    });
+    expect(parseLightOptions(['--webgl'])).toEqual({ output: null, frames: 8, webgl: [] });
+  });
+
+  it.each([
+    ['--out'],
+    ['--out', '--webgl'],
+    ['--out', 'x', '--out', 'y'],
+    ['--source'],
+    ['--source', join(REPO_ROOT, 'scripts')],
+    ['--unknown'],
+    ['--webgl', '--frames', '1'],
+    ['--webgl', '--frames', '2.5'],
+    ['--frames', '2'],
+  ])('rejects malformed options starting with %s', (...args) => {
+    expect(() => parseLightOptions(args)).toThrow(/--|checkout root/);
+  });
+});

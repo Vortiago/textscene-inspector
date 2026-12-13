@@ -97,7 +97,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
     `- ${formatMs(recording.frameMs)} ms a frame over ${recording.frames} frames, CPU ${formatMs(recording.cpuMs)} ms`,
     `- ${gpuTotalText(timings, recording.gpuSpread)}`,
     `- ${storedDepthText(device)}`,
-    `- ${formatCount(recording.drawCallsPerFrame)} draws, ${formatCount(timings.uploadsPerFrame)} texture uploads a frame`,
+    `- ${formatCount(recording.drawCallsPerFrame)} draws, ${formatCount(timings.uploadsPerFrame)} texture uploads a frame (${formatCount(timings.uploadedTexelsPerFrame)} texels)`,
     `- ${recording.programs} programs`,
     '',
     ...stepTable(timings.steps),
