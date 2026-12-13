@@ -50,6 +50,8 @@ function changesMaterials(type: string, property: string): boolean {
   }
   if (property === 'material') return descendsFromClass(type, 'CanvasItem');
   if (property === 'use_parent_material') return descendsFromClass(type, 'CanvasItem');
+  // Sprite3D drops its geometry base when it loses its texture (sprite_3d.cpp:794-800).
+  if (property === 'texture') return descendsFromClass(type, 'Sprite3D');
   if (
     property === 'mesh' ||
     property === 'multimesh' ||
