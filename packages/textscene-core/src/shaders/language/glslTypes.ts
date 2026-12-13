@@ -2,7 +2,7 @@ import { signatureInstruction } from './instructions.js';
 import type { InstructionRow } from './instructionTable.generated.js';
 import { ShadingLanguageError, type SourcePosition } from './shadingLanguageError.js';
 import type { BlockNode, Expression, OperatorNode, ShaderNode, Statement } from './shaderTree.js';
-import { everyStatement, isCall, subExpressions, withExpressionsMapped } from './treeWalk.js';
+import { everyStatement, isCall, mappedParts, subExpressions, withExpressionsMapped } from './treeWalk.js';
 import { shapeOf, type ValueType } from './types.js';
 
 /** The rows whose GLSL type differs from the type Godot declares: Godot writes the call through as it is. */
@@ -38,18 +38,20 @@ function refused(site: string, origin: string, position: SourcePosition): never 
  */
 export function withGlslTypes(shader: ShaderNode): ShaderNode {
   const typing = new GlslTyping();
-  return {
-    ...shader,
-    functions: shader.functions.map((definition) => ({ ...definition, body: typing.block(definition.body) })),
-  };
+  const functions = mappedParts(shader.functions, (definition) => {
+    const body = typing.block(definition.body);
+    return body === definition.body ? definition : { ...definition, body };
+  });
+  return functions === shader.functions ? shader : { ...shader, functions };
 }
 
 class GlslTyping {
   /** Written only by `mark`: each value this pass gave another type, and the call it comes from. */
-  private readonly origins = new WeakMap<Expression, string>();
+  private origins?: WeakMap<Expression, string>;
 
   block(body: BlockNode): BlockNode {
     const typed = withExpressionsMapped(body, (expression) => this.expression(expression));
+    if (typed === body) return body;
     for (const statement of everyStatement(typed)) this.checkStatement(statement);
     return typed;
   }
@@ -63,7 +65,7 @@ class GlslTyping {
           ? statement.expressions
           : [];
     for (const value of values) {
-      const origin = this.origins.get(value);
+      const origin = this.origins?.get(value);
       if (origin) refused('conversion to the type Godot declares there', origin, value.position);
     }
   }
@@ -75,10 +77,13 @@ class GlslTyping {
       const origin = `${expression.row.id} is an ${glsl} where Godot declares an ${expression.type}`;
       return this.mark({ ...expression, type: glsl }, origin);
     }
-    const origin = subExpressions(expression)
-      .map((part) => this.origins.get(part))
-      .find((found) => found !== undefined);
-    if (origin === undefined || expression.kind === 'member') return expression;
+    if (!this.origins || expression.kind === 'member') return expression;
+    let origin: string | undefined;
+    for (const part of subExpressions(expression)) {
+      origin = this.origins.get(part);
+      if (origin !== undefined) break;
+    }
+    if (origin === undefined) return expression;
     if (expression.kind !== 'operator')
       return refused(`${expression.kind} of it`, origin, expression.position);
     if (expression.op === 'OP_CONSTRUCT') return this.constructed(expression, origin);
@@ -112,6 +117,7 @@ class GlslTyping {
   }
 
   private mark(expression: Expression, origin: string): Expression {
+    this.origins ??= new WeakMap<Expression, string>();
     this.origins.set(expression, origin);
     return expression;
   }
