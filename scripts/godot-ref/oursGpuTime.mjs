@@ -15,13 +15,21 @@ export function formatOursGpuTime({ device, gpuSpread, timings, mode, frames, di
   ].join('\n');
 }
 
-function recordingLine(mode, frames, ticks, { gpuSamples, gpuBusyShare }) {
+function recordingLine(mode, frames, ticks, timings) {
+  const { gpuSamples, gpuBusyShare } = timings;
   const samples = gpuSamples === 1 ? '1 GPU sample' : `${gpuSamples} GPU samples`;
   const busy = gpuBusyShare == null ? 'busy share unavailable' : `${(gpuBusyShare * 100).toFixed(1)}% busy`;
   const display = ticks === 1 ? '1 display tick' : `${ticks} display ticks`;
-  return `  ${mode}, ${frames} frames in ${display}, ${samples}, ${busy}`;
+  return `  ${mode}, ${frames} frames in ${display}, ${samples}, ${busy}${outstanding(timings)}`;
+}
+
+function outstanding({ gpuPending, gpuDropped }) {
+  if (gpuPending == null || gpuDropped == null) return '';
+  return `, ${gpuPending} pending, ${gpuDropped} dropped`;
 }
 
 function missingTimeReason(timings) {
-  return timings.hasGpuTimer ? 'no timer result arrived' : 'the context offers no timer query';
+  return timings.hasGpuTimer
+    ? 'no timer result arrived' + outstanding(timings)
+    : 'the context offers no timer query';
 }

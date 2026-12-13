@@ -233,6 +233,13 @@ time. A recording excludes late results from before its first draw. It does not 
 the driver after its final draw. Check this count when comparing short runs. If no samples
 arrived, use more frames on a browser with a GPU timer.
 
+With a timer, `gpuSamples`, `gpuPending` and `gpuDropped` add up to the frame count.
+Pending frames still have queries in flight when the last frame closes. A dropped
+frame lost its queries, had no usable query or reached the ten-display-tick queue
+limit. A burst consumes one tick regardless of the frame count. The profiler checks
+for completed queries when control returns to the browser. Without a timer the
+three counts stay at zero.
+
 ## Count the work behind a frame
 
 ```sh

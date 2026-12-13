@@ -109,13 +109,23 @@ export class Recording {
     }
   }
 
-  finish(hasGpuTimer: boolean, device: RecordedDevice, programs: number, resources?: ResourceStats): void {
+  finish(
+    hasGpuTimer: boolean,
+    device: RecordedDevice,
+    programs: number,
+    resources?: ResourceStats,
+    gpuPending = 0
+  ): void {
     this.settle();
     const stats = statsOf(this.sums, programs, { hasGpuTimer });
     this.resolve({
       ...stats,
       resources,
-      timings: stats.timings!,
+      timings: {
+        ...stats.timings!,
+        gpuPending,
+        gpuDropped: hasGpuTimer ? this.sums.frames - this.sums.gpuFrames - gpuPending : 0,
+      },
       gpuSpread: spreadOf(this.frameGpuNs),
       frames: this.sums.frames,
       mode: this.saturate ? 'saturated' : 'display',

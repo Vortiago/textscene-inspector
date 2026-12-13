@@ -19,6 +19,21 @@ const recording = {
 };
 
 describe('formatOursGpuTime', () => {
+  it('splits unfinished results from discarded samples, including a recording with no results', () => {
+    const run = {
+      ...recording,
+      mode: 'saturated',
+      displayTicks: 3,
+      frames: 12,
+      timings: { ...recording.timings, gpuSamples: 7, gpuBusyShare: 0.7, gpuPending: 4, gpuDropped: 1 },
+    };
+    expect(formatOursGpuTime(run)).toContain('7 GPU samples, 70.0% busy, 4 pending, 1 dropped');
+    const timings = { ...run.timings, gpuSamples: 0, gpuPending: 12, gpuDropped: 0, gpuBusyShare: null };
+    expect(() => formatOursGpuTime({ ...run, gpuSpread: null, timings })).toThrow(
+      'no timer result arrived, 12 pending, 0 dropped'
+    );
+  });
+
   it('names the mode and separates display ticks from draws and completed GPU samples', () => {
     const timed = {
       ...recording,

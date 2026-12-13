@@ -27,6 +27,8 @@ const RECORDING = {
     gpuMs: null,
     gpuBusyShare: null,
     gpuSamples: 0,
+    gpuPending: 0,
+    gpuDropped: 0,
     hasGpuTimer: false,
     uploadsPerFrame: 0,
     uploadedTexelsPerFrame: 0,

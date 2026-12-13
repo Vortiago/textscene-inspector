@@ -152,7 +152,7 @@ describe('saturated recordings', () => {
       displayTicks: 2,
       frameMs: 3.6,
       drawCallsPerFrame: 1,
-      timings: { gpuSamples: 0, gpuBusyShare: null },
+      timings: { gpuSamples: 0, gpuBusyShare: null, gpuPending: 0, gpuDropped: 0 },
     });
     const normal = recordFrames({ frames: 2 });
     lamp.tick();
@@ -215,6 +215,42 @@ describe('saturated recordings', () => {
     first.tick();
     await normal;
     expect(draw).not.toHaveBeenCalled();
+  });
+
+  it('attributes late queries to the display ticks they used', async () => {
+    const gpu = timerContext();
+    const clock = manualClock();
+    const draw = () => {
+      gpu.advanceGpu(1);
+      clock.advance(2);
+    };
+    const profile = startFrameCount(gpu.renderer, () => {}, clock.now, {
+      canAdvance: () => true,
+      advance: draw,
+    });
+    profile.startTimings();
+    started.push(profile);
+    runFrames(profile, 0, 1, draw);
+    const recorded = recordFrames({ frames: 16, saturate: true });
+    for (let i = 0; i < 4; i++) {
+      if (i === 3) gpu.resolve();
+      profile.beginFrame(clock.now());
+      draw();
+      profile.endFrame();
+      await Promise.resolve();
+    }
+    const [view] = await recorded;
+    expect(view!.timings).toMatchObject({ gpuSamples: 12, gpuPending: 4, gpuDropped: 0, gpuMs: 1 });
+  });
+
+  it('excludes earlier submissions when counting late and discarded results', async () => {
+    const gpu = timerContext();
+    const profile = timed(gpu.renderer);
+    runFrames(profile, 0, 3);
+    const recorded = recordFrames({ frames: 12 });
+    runFrames(profile, 3, 12);
+    const [view] = await recorded;
+    expect(view!.timings).toMatchObject({ gpuSamples: 0, gpuPending: 10, gpuDropped: 2 });
   });
 
   it('refuses a request without a driver or with a non-boolean opt-in', async () => {

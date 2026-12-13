@@ -11,15 +11,13 @@ interface TimerQueryExtension {
   readonly GPU_DISJOINT_EXT: number;
 }
 
-/**
- * A driver resolves a query two or three frames on. A frame still unresolved after this many has
- * lost its results, so its queries are deleted, never reused.
- */
-const MAX_PENDING_FRAMES = 10;
+// A burst submits several frames before the browser can deliver any of their results.
+const MAX_PENDING_TICKS = 10;
 
 /** Segment keys and queries share an index. Each frame keeps its submission number until collection. */
 class GpuFrame<K> {
   number = 0;
+  tick = 0;
   readonly keys: K[] = [];
   readonly queries: WebGLQuery[] = [];
 }
@@ -27,6 +25,7 @@ class GpuFrame<K> {
 /** Times segments named by a `K` each, such as a render step. */
 export class GpuTimer<K> {
   private running = false;
+  private tick = 0;
   private frame = new GpuFrame<K>();
   /** Closed frames whose results have not all arrived, oldest first. */
   private readonly pending: GpuFrame<K>[] = [];
@@ -57,13 +56,26 @@ export class GpuTimer<K> {
     this.frame.queries.push(query);
   }
 
-  endFrame(number: number): void {
+  endFrame(number: number, displayTick = true): void {
     this.endSegment();
+    if (displayTick) {
+      this.tick++;
+      while (this.pending.length && this.pending[0]!.tick <= this.tick - MAX_PENDING_TICKS) {
+        this.discard(this.pending.shift()!);
+      }
+    }
     if (this.frame.queries.length === 0) return;
     this.frame.number = number;
+    this.frame.tick = this.tick;
     this.pending.push(this.frame);
-    if (this.pending.length > MAX_PENDING_FRAMES) this.discard(this.pending.shift()!);
     this.frame = this.spare.pop() ?? new GpuFrame<K>();
+  }
+
+  /** Queries still in flight from this recording when its last frame closed. */
+  pendingSince(firstFrame: number): number {
+    let count = 0;
+    for (let i = this.pending.length - 1; i >= 0 && this.pending[i]!.number >= firstFrame; i--) count++;
+    return count;
   }
 
   /** Hands each arrived frame's segments to `onSegment`, oldest first, then `onFrame`. Answers the count. */

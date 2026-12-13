@@ -298,7 +298,7 @@ class Profile implements FrameProfile {
         sums.intervalMs += intervalMs;
       }
     }
-    if (this.gpu) {
+    if (this.gpu && !this.drawingExtraFrame) {
       this.sums.gpuFrames += this.gpu.collect(this.addGpuTime, this.endGpuFrame);
     }
     if (this.starting.length || this.recordings.some(settled)) this.startRecordings();
@@ -318,7 +318,7 @@ class Profile implements FrameProfile {
   endFrame(): void {
     if (!this.isFrameOpen) return;
     this.endSegment();
-    this.gpu?.endFrame(this.frameNumber);
+    this.gpu?.endFrame(this.frameNumber, !this.drawingExtraFrame);
     this.current = 'Other';
     this.isViewDrawOpen = false;
     this.isFrameOpen = false;
@@ -531,8 +531,10 @@ class Profile implements FrameProfile {
     this.gpuName ??= glRendererName(this.renderer.getContext() as WebGL2RenderingContext);
     const device = recordedDevice(this.renderer, this.gpuName);
     const resources = this.resources?.snapshot();
-    for (const recording of completed)
-      recording.finish(this.gpu !== null, device, this.programs(), resources);
+    for (const recording of completed) {
+      const pending = this.gpu?.pendingSince(recording.firstFrame) ?? 0;
+      recording.finish(this.gpu !== null, device, this.programs(), resources, pending);
+    }
     this.isTimingDraws = this.recordings.some((recording) => recording.timesDraws);
   }
 

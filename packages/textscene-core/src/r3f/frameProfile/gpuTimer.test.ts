@@ -17,6 +17,45 @@ function timedGpu() {
 }
 
 describe('GpuTimer', () => {
+  it('lets a driver take three display ticks to resolve a four-frame burst', () => {
+    const { gpu, timer, frames, collect } = timedGpu();
+    for (let frame = 0; frame < 12; frame++) {
+      timer.switchTo('draw');
+      gpu.advanceGpu(1);
+      timer.endFrame(frame, frame % 4 === 0);
+    }
+    gpu.resolve();
+    expect(collect()).toBe(12);
+    expect(frames).toEqual(Array.from({ length: 12 }, (_, i) => i));
+    expect(timer.pendingSince(0)).toBe(0);
+  });
+
+  it('expires all frames of the oldest tick and counts only outstanding frames in a run', () => {
+    const { gpu, timer, frames, collect } = timedGpu();
+    for (let frame = 1; frame <= 44; frame++) {
+      timer.switchTo('draw');
+      timer.endFrame(frame, frame % 4 === 1);
+    }
+    expect(timer.pendingSince(1)).toBe(40);
+    expect(timer.pendingSince(39)).toBe(6);
+    expect(timer.pendingSince(45)).toBe(0);
+    gpu.resolve();
+    expect(collect()).toBe(40);
+    expect(frames[0]).toBe(5);
+  });
+
+  it('retains the existing ten-frame limit at display speed', () => {
+    const { gpu, timer, collect } = timedGpu();
+    for (let frame = 0; frame < 15; frame++) {
+      timer.switchTo('draw');
+      timer.endFrame(frame);
+    }
+    gpu.resolve();
+    expect(collect()).toBe(10);
+    timer.dispose();
+    expect(timer.pendingSince(0)).toBe(0);
+  });
+
   it('keeps the submission number of each segment through delayed collection and reuse', () => {
     const { gpu, timer, segments, frames, collect } = timedGpu();
     timer.switchTo('sky');

@@ -1,4 +1,4 @@
-import type { DrawStats, FrameRecording, FrameTimings, GpuSpread, StepStats } from '../frameStats.js';
+import type { DrawStats, FrameRecording, GpuSpread, StepStats } from '../frameStats.js';
 import type { RecordedDevice } from '../recordedDevice.js';
 import {
   formatBytes,
@@ -180,13 +180,13 @@ function tableCell(name: string): string {
 }
 
 function gpuTotalText(
-  { hasGpuTimer, gpuMs, gpuBusyShare, gpuSamples }: FrameTimings,
+  { hasGpuTimer, gpuMs, gpuBusyShare, gpuSamples, gpuPending, gpuDropped }: FrameRecording['timings'],
   spread: GpuSpread | null
 ): string {
   if (!hasGpuTimer) return 'GPU n/a: this browser offers no GPU timer';
   const share = gpuBusyShare === null ? '' : `, ${formatGpuShare(gpuBusyShare)} of frame interval`;
   const samples = gpuSamples === 1 ? '1 GPU sample' : `${gpuSamples} GPU samples`;
-  return `GPU ${formatPendingMs(gpuMs)} ms${spreadText(spread)}${share}, ${samples}`;
+  return `GPU ${formatPendingMs(gpuMs)} ms${spreadText(spread)}${share}, ${samples}, ${gpuPending} pending, ${gpuDropped} dropped`;
 }
 
 function storedDepthText({ storedDepthRead, features }: RecordedDevice): string {

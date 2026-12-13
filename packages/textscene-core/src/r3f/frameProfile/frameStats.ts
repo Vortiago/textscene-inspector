@@ -125,7 +125,12 @@ export interface FrameRecording extends FrameStats {
   mode: 'display' | 'saturated';
   displayTicks: number;
   device: RecordedDevice;
-  timings: FrameTimings;
+  timings: FrameTimings & {
+    /** Recorded frames with queries still in flight at the last draw. */
+    gpuPending: number;
+    /** Frames without usable queries on a context with timer support. */
+    gpuDropped: number;
+  };
   /** The whole frame's GPU time, or null while no GPU result has arrived. */
   gpuSpread: GpuSpread | null;
   /** Present when the recording timed each draw, slowest first. Each draw costs its own GPU query. */
