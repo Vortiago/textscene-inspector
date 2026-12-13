@@ -1,18 +1,10 @@
 name: Labeler
 
-# Puts the area labels from .github/labeler.yml on a pull request, from the paths it changes.
-# pull_request_target, not pull_request: a fork's or Dependabot's pull_request run gets a
-# read-only token and cannot label. This run reads the config from the base branch and never
-# checks out the pull request's code, so the write token never meets code from the head.
+# The default branch supplies the write job and the label rules even for a fork.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize]
-
-# A newer push cancels the older run, so a run that read stale changed files cannot finish last
-# and leave a stale label.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  workflow_run:
+    workflows: [PR title]
+    types: [requested]
 
 permissions:
   contents: read
@@ -21,10 +13,39 @@ permissions:
 jobs:
   label:
     name: Area labels
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    concurrency:
+      group: labeler-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
     steps:
-      # sync-labels removes an area label when the pull request no longer touches that area.
+      # A fork can leave workflow_run.pull_requests empty. The same head can target several bases.
+      - id: pulls
+        name: Find open pull requests still on this head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: node {0}
+        run: |
+          const { execFileSync } = require('node:child_process');
+          const { readFileSync, appendFileSync } = require('node:fs');
+          const { GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GITHUB_OUTPUT } = process.env;
+          const { workflow_run: run } = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8'));
+          const head = run.head_repository.owner.login + ':' + run.head_branch;
+          const pages = execFileSync('gh', [
+            'api', '--paginate', '--slurp', '-X', 'GET', 'repos/' + GITHUB_REPOSITORY + '/pulls',
+            '-f', 'state=open', '-f', 'head=' + head,
+          ], { encoding: 'utf8' });
+          const numbers = JSON.parse(pages).flat()
+            .filter(pr => pr.state === 'open' && pr.head.repo?.id === run.head_repository.id &&
+              pr.head.ref === run.head_branch && pr.head.sha === run.head_sha)
+            .map(pr => pr.number);
+          if (numbers.length) {
+            appendFileSync(GITHUB_OUTPUT, 'numbers<<EOF_PR\n' + numbers.join('\n') + '\nEOF_PR\n');
+          }
+
+      # Without a checkout the action reads .github/labeler.yml at the workflow_run default-branch SHA.
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        if: steps.pulls.outputs.numbers
         with:
+          pr-number: ${{ steps.pulls.outputs.numbers }}
           sync-labels: true

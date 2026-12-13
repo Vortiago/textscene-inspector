@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { parseArgs } from './capture-ours.mjs';
 import {
   freeCameraPath,
+  isDeclaredCameraPath,
   lookAtTransformText,
+  namedPaths,
   OUR_CAMERA_NAME,
   sceneCameraPath,
   withFreeCamera,
@@ -143,5 +145,36 @@ describe('ref:ours camera flags', () => {
     expect(() => parseArgs(['a.tscn', '--camera', '0,2'])).toThrow(
       '--camera needs three comma-separated numbers'
     );
+  });
+});
+
+describe('isDeclaredCameraPath', () => {
+  const scene = '[node name="World" type="Node3D"]\n[node name="Eye" type="Camera3D" parent="."]\n';
+
+  it('accepts the resolved path of a declared Camera3D', () => {
+    expect(isDeclaredCameraPath(scene, 'World/Eye')).toBe(true);
+  });
+
+  it('requires a root', () => {
+    expect(() => isDeclaredCameraPath('', 'World/Eye')).toThrow('expected a root');
+  });
+
+  it('accepts a camera root and rejects a different node type', () => {
+    expect(isDeclaredCameraPath('[node name="Eye" type="Camera3D"]', 'Eye')).toBe(true);
+    expect(isDeclaredCameraPath(scene, 'World')).toBe(false);
+  });
+});
+
+describe('namedPaths', () => {
+  it('tries the full request before removing the first segment', () => {
+    expect(namedPaths('Alias/Rig/Eye')).toEqual(['Alias/Rig/Eye', 'Rig/Eye']);
+  });
+
+  it('never guesses a second path for a missing single node', () => {
+    expect(namedPaths('Missing')).toEqual(['Missing']);
+  });
+
+  it('has no named candidates for the default camera', () => {
+    expect(namedPaths(true)).toEqual([]);
   });
 });
