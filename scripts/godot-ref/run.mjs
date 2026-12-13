@@ -1717,7 +1717,8 @@ export function godotSpawnPlan(
   const screenArgs = screen ? ['-s', `-screen 0 ${screen.width}x${screen.height}x24`] : [];
   // Two runs that look at once could take the same free display, so each starts its search apart.
   const serverArgs = firstServer === null ? [] : ['-n', String(firstServer)];
-  const xvfb = ['xvfb-run', '-a', ...serverArgs, ...screenArgs];
+  // Fedora's xvfb-run selects the free number as it reads -a, so the starting number must come first.
+  const xvfb = ['xvfb-run', ...serverArgs, '-a', ...screenArgs];
   // A GPU timing opens its window on the host's screen, where the GPU and its vsync live.
   const virtualDisplay = display && !(onHostGpu && hasDisplay);
   const engine = virtualDisplay ? [...xvfb, 'godot', ...args] : ['godot', ...args];

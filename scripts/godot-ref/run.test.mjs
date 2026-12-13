@@ -858,8 +858,10 @@ describe('an expired engine pass is reaped as a process group', () => {
     const plan = godotSpawnPlan(['--path', '/tmp/work'], { display: true, firstServer: 108 });
     const n = plan.argv.indexOf('-n');
     expect(plan.argv[n + 1]).toBe('108');
-    expect(n).toBeGreaterThan(plan.argv.indexOf('-a'));
-    expect(n).toBeLessThan(plan.argv.indexOf('godot'));
+    // Fedora's xvfb-run chooses a free number when it reads -a. A later -n cancels that choice.
+    expect(n).toBeGreaterThan(plan.argv.indexOf('xvfb-run'));
+    expect(n).toBeLessThan(plan.argv.indexOf('-a'));
+    expect(plan.argv.indexOf('-a')).toBeLessThan(plan.argv.indexOf('godot'));
   });
 
   it('still runs the headless import arm, which has no wrapper to orphan', () => {
