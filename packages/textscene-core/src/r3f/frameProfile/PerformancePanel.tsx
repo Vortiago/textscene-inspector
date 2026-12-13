@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { FrameStats, FrameTimings } from './frameStats.js';
-import { formatCount, formatPendingMs, formatMs, PENDING } from './formatTimes.js';
+import { formatCount, formatBytes, formatPendingMs, formatMs, PENDING } from './formatTimes.js';
 import { PERFORMANCE_TESTIDS } from './performanceTestIds.js';
 import { ResourcePanel } from './resources/ResourcePanel.js';
 import styles from './PerformancePanel.module.css';
@@ -44,15 +44,17 @@ function WindowStats({ stats, loadMs }: { stats: FrameStats; loadMs: number | nu
         <span data-testid="performance-objects">{formatCount(stats.objectsPerFrame)} objects</span>
         <span data-testid="performance-primitives">{formatCount(stats.primitivesPerFrame)} primitives</span>
         <span data-testid={PERFORMANCE_TESTIDS.programs}>{stats.programs} programs</span>
-        {stats.timings && (
-          <>
-            <span>{formatCount(stats.timings.uploadsPerFrame)} uploads</span>
-            <span>{formatCount(stats.timings.uploadedTexelsPerFrame)} texels</span>
-          </>
-        )}
         <span data-testid={PERFORMANCE_TESTIDS.loadMs}>
           Load {loadMs === null ? PENDING : `${formatMs(loadMs)} ms`}
         </span>
+        {stats.timings && (
+          <>
+            <span>{formatCount(stats.timings.uploadsPerFrame)} texture uploads</span>
+            <span>{formatCount(stats.timings.uploadedTexelsPerFrame)} texels</span>
+            <span>{formatCount(stats.timings.uniformBufferUploadsPerFrame)} uniform buffer uploads</span>
+            <span>{formatBytes(stats.timings.uniformBufferBytesPerFrame)} uniform data</span>
+          </>
+        )}
       </div>
       {stats.resources && <ResourcePanel resources={stats.resources} />}
       {stats.timings && <StepTable steps={stats.timings.steps} />}

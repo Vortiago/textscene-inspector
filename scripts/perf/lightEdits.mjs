@@ -70,6 +70,10 @@ async function measure(page, baseUrl, { fixture, edits }, frames) {
     const uploads = Math.round(timings.uploadsPerFrame * frames);
     const uploadedTexels = Math.round(timings.uploadedTexelsPerFrame * frames);
     if (!Number.isFinite(uploadedTexels)) throw new Error('expected the texture upload counters');
+    const uniformBufferUploads = Math.round(timings.uniformBufferUploadsPerFrame * frames);
+    const uniformBufferBytes = Math.round(timings.uniformBufferBytesPerFrame * frames);
+    if (!Number.isFinite(uniformBufferUploads) || !Number.isFinite(uniformBufferBytes))
+      throw new Error('expected the uniform buffer upload counters');
     device = recordedDevice;
     results.push({
       edit,
@@ -78,6 +82,8 @@ async function measure(page, baseUrl, { fixture, edits }, frames) {
       programs,
       uploads,
       uploadedTexels,
+      uniformBufferUploads,
+      uniformBufferBytes,
       changedPixels,
       sha256: createHash('sha256').update(next).digest('hex'),
     });

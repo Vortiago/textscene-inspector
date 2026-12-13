@@ -20,6 +20,7 @@ import { add, statsOf, WindowSums } from './windowSums.js';
 import { recordedDevice } from './recordedDevice.js';
 import { glRendererName } from '../../shaders/pipeline/glRendererName.js';
 import { countTextureUploads } from './textureUploads.js';
+import { countUniformBufferUploads } from './resources/uniformBufferUploads.js';
 import {
   addDrawGpuTime,
   countDraw,
@@ -326,13 +327,22 @@ class Profile implements FrameProfile {
     this.segmentDrawCalls = this.renderer.info.render.calls;
     const context = this.renderer.getContext() as WebGL2RenderingContext;
     this.gpu = GpuTimer.create(context);
-    this.stopCountingUploads = countTextureUploads(context, (texels) => {
-      addUpload(this.sums, texels);
-      for (let i = 0; i < this.recordings.length; i++) addUpload(this.recordings[i]!.sums, texels);
+    const stopTextures = countTextureUploads(context, this.onUpload(addTextureUpload));
+    const stopUniforms = countUniformBufferUploads(context, this.onUpload(addUniformBufferUpload));
+    this.stopCountingUploads = () => {
+      stopUniforms();
+      stopTextures();
+    };
+  }
+
+  private onUpload(addUpload: (sums: WindowSums, size: number) => void): (size: number) => void {
+    return (size) => {
+      addUpload(this.sums, size);
+      for (let i = 0; i < this.recordings.length; i++) addUpload(this.recordings[i]!.sums, size);
       // Resource commits between frames count from the request, excluding an already open draw.
       if (!this.isFrameOpen)
-        for (let i = 0; i < this.starting.length; i++) addUpload(this.starting[i]!.sums, texels);
-    });
+        for (let i = 0; i < this.starting.length; i++) addUpload(this.starting[i]!.sums, size);
+    };
   }
 
   stopTimings(): void {
@@ -471,7 +481,12 @@ class Profile implements FrameProfile {
   }
 }
 
-function addUpload(sums: WindowSums, texels: number): void {
+function addTextureUpload(sums: WindowSums, texels: number): void {
   sums.uploads++;
   sums.uploadedTexels += texels;
+}
+
+function addUniformBufferUpload(sums: WindowSums, bytes: number): void {
+  sums.uniformBufferUploads++;
+  sums.uniformBufferBytes += bytes;
 }

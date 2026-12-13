@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { builtInOverloads, namedRow, resolvedOverload } from './glslRows.js';
+import { canonicalType } from './glslTypes.js';
+
+describe('builtInOverloads', () => {
+  it('expands the table once per built-in, including half precision', () => {
+    const rows = builtInOverloads('sin');
+    expect(builtInOverloads('sin')).toBe(rows);
+    expect(rows.filter((row) => row.id === 'sin(vec2)')).toHaveLength(1);
+    expect(resolvedOverload(rows, ['f16vec2'])?.returns).toBe('f16vec2');
+  });
+
+  it('does not extend opaque texture signatures to half precision', () => {
+    const rows = builtInOverloads('texture');
+    expect(rows.some((row) => row.id === 'texture(sampler2D,vec2)')).toBe(true);
+    expect(rows.some((row) => row.id === 'texture(sampler2D,f16vec2)')).toBe(false);
+  });
+
+  it('retains matrix conversions that Godot classifies as functions', () => {
+    expect(resolvedOverload(builtInOverloads('mat3'), ['mat2'])).toBe(namedRow('mat3(mat2)'));
+  });
+
+  it('leaves user identifiers and inherited property names out of the function table', () => {
+    for (const name of ['user_lighting', 'toString', '__proto__']) expect(builtInOverloads(name)).toEqual([]);
+  });
+});
+
+describe('resolvedOverload', () => {
+  const float = namedRow('min(float,float)');
+  const uint = namedRow('min(uint,uint)');
+  const int = namedRow('min(int,int)');
+
+  it('chooses an exact signature after earlier implicit matches', () => {
+    expect(resolvedOverload([float, uint, int], ['int', 'int'])).toBe(int);
+    expect(resolvedOverload([float, uint], ['int', 'uint'])).toBe(uint);
+  });
+
+  it('keeps table order when both candidates need the same number of conversions', () => {
+    expect(resolvedOverload([float, uint], ['int', 'int'])).toBe(float);
+    expect(resolvedOverload([uint, float], ['int', 'int'])).toBe(uint);
+  });
+
+  it('accepts the square matrix aliases without a conversion', () => {
+    const rows = builtInOverloads('transpose');
+    expect(resolvedOverload(rows, ['mat4x4'])?.returns).toBe('mat4');
+    expect(resolvedOverload(rows, ['f16mat4x4'])?.returns).toBe('f16mat4');
+    expect(canonicalType('mat2x3')).toBe('mat2x3');
+    expect(canonicalType('UserStruct')).toBe('UserStruct');
+  });
+
+  it('rejects a mismatched arity, vector width or scalar kind', () => {
+    const rows = builtInOverloads('min');
+    expect(resolvedOverload(rows, ['int'])).toBeUndefined();
+    expect(resolvedOverload(rows, ['ivec3', 'vec4'])).toBeUndefined();
+    expect(resolvedOverload(rows, ['int', 'bool'])).toBeUndefined();
+  });
+});

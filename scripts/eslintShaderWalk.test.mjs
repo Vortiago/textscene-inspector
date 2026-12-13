@@ -4,6 +4,34 @@ import { reportedOn } from './eslintGuardHarness.mjs';
 const SOURCE = 'packages/textscene-core/src/shaders/template/globalParameters.ts';
 const TEST = 'packages/textscene-core/src/shaders/template/globalParameters.test.ts';
 
+describe('shader expression caches', () => {
+  it.each([
+    'const writes = perObject((part: Expression) => check(part));',
+    'export const cached = perObject((key: Expression): boolean => isWrite(key));',
+    'let memo = perObject(function (expr: Expression) { return isCall(expr); });',
+    'const read = perObject<Expression, boolean>(check);',
+    'export default perObject((key: Expression) => check(key));',
+  ])('rejects a shared cache in %s', async (code) => {
+    expect(await reportedOn(code, SOURCE)).toEqual(['no-restricted-syntax']);
+  });
+
+  it.each([
+    'function lower() { const read = perObject((item: Expression) => check(item)); }',
+    'const lower = () => perObject((item: Expression) => check(item));',
+    'const stages = perObject((stage: TemplateStageNode) => lower(stage));',
+    'const roots = perObject<FunctionNode, Expression>(findRoot);',
+    'const read = perObject((key: FunctionNode): Expression => findRoot(key));',
+  ])('accepts %s', async (code) => {
+    expect(await reportedOn(code, SOURCE)).toEqual([]);
+  });
+
+  it('leaves tests and unrelated expression types alone', async () => {
+    const code = 'const memo = perObject((key: Expression) => check(key));';
+    for (const file of [TEST, 'packages/textscene-core/src/parser/example.ts'])
+      expect(await reportedOn(code, file)).toEqual([]);
+  });
+});
+
 describe('searching a shader tree', () => {
   it.each([
     '[...everyExpressionIn(body)].some(isCall);',

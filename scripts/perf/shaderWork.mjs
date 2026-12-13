@@ -1,6 +1,8 @@
 import { strictEqual } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
+import { GCProfiler } from 'node:v8';
+import { batchTimes } from './batchTimes.mjs';
 
 export const MATERIALS = 16;
 export const WARMUP = 5;
@@ -51,18 +53,23 @@ export function shaderInputs(weave) {
   ];
 }
 
-function summary(times) {
-  times.sort((a, b) => a - b);
-  const ms = (fraction) => Number(times[Math.ceil(times.length * fraction) - 1].toFixed(4));
-  return { medianMs: ms(0.5), p90Ms: ms(0.9) };
+function pauses({ statistics }) {
+  return statistics.map(({ gcType, cost, beforeGC, afterGC }) => ({
+    type: gcType,
+    ms: cost / 1000,
+    beforeBytes: beforeGC.heapStatistics.usedHeapSize,
+    afterBytes: afterGC.heapStatistics.usedHeapSize,
+  }));
 }
 
-export const measureSharedEdit = (input, material) => measureBatch(input, material, 1);
-export const measureDistinctEdits = (input, material) => measureBatch(input, material, MATERIALS);
+export const measureSharedEdit = (input, material, options) => measureBatch(input, material, 1, options);
+export const measureDistinctEdits = (input, material, options) =>
+  measureBatch(input, material, MATERIALS, options);
 
 /** Time construction only. Validate each new binding before releasing the batch. */
-async function measureBatch({ kind, edit }, { prepare, dispose, bands }, editCount) {
+async function measureBatch({ kind, edit }, { prepare, dispose, bands }, editCount, { gc } = {}) {
   const samples = [];
+  const collections = [];
   const hash = createHash('sha256');
   const held = new Array(MATERIALS);
   let parsedTrees = 0;
@@ -71,12 +78,18 @@ async function measureBatch({ kind, edit }, { prepare, dispose, bands }, editCou
     const edits = Array.from({ length: editCount }, (_, i) => edit(first + i));
     const inputs = Array.from({ length: MATERIALS }, (_, i) => edits[i % editCount]);
     try {
-      const start = performance.now();
-      for (let i = 0; i < MATERIALS; i++) {
-        const { source, options } = inputs[i];
-        held[i] = prepare(source, options);
+      const profiler = gc && batch >= WARMUP ? new GCProfiler() : undefined;
+      profiler?.start();
+      try {
+        const start = performance.now();
+        for (let i = 0; i < MATERIALS; i++) {
+          const { source, options } = inputs[i];
+          held[i] = prepare(source, options);
+        }
+        if (batch >= WARMUP) samples.push(performance.now() - start);
+      } finally {
+        if (profiler) collections.push(pauses(profiler.stop()));
       }
-      if (batch >= WARMUP) samples.push(performance.now() - start);
       if (batch >= WARMUP && held[0].tree) parsedTrees += new Set(held.map((result) => result.tree)).size;
       for (let i = 0; i < MATERIALS; i++) {
         const value = bands(held[i]);
@@ -94,7 +107,8 @@ async function measureBatch({ kind, edit }, { prepare, dispose, bands }, editCou
     kind,
     distinct: editCount > 1,
     ...(parsedTrees && { treesPerBatch: parsedTrees / SAMPLES }),
-    ...summary(samples),
+    ...batchTimes(samples.map((time) => Number(time.toFixed(4)))),
+    ...(gc && { collections }),
     defaultsSha256: hash.digest('hex'),
   };
 }

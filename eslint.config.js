@@ -236,6 +236,26 @@ const EAGER_SHADER_SEARCH = {
 
 /** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
 const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE];
+const BROWSER_AND_NODE_GUARDS = [
+  EAGER_SHADER_SEARCH,
+  REGISTER_ALL_SPREAD,
+  MODULE_WEAKMAP,
+  NODE_UPDATE_PER_DRAW,
+  THREE_TEXTURE_HELPER,
+  THREE_DEPRECATED_SOURCE,
+  GL_BINDING_QUERY,
+  ...SOURCE_GUARDS,
+];
+
+const MODULE_EXPRESSION_CACHE = {
+  selector:
+    ':matches(:matches(Program, ExportNamedDeclaration) > VariableDeclaration > VariableDeclarator, ' +
+    "ExportDefaultDeclaration) > CallExpression[callee.name='perObject']" +
+    ":matches([arguments.0.params.0.typeAnnotation.typeAnnotation.typeName.name='Expression'], " +
+    "[typeArguments.params.0.typeName.name='Expression'])",
+  message:
+    'Keep shader expression caches inside the pass that needs them. Processing entries from many edits can stall garbage collection.',
+};
 
 /**
  * A core test asserts a tier through `toBeAtTier`, `toBeAllAtTier` or a helper that records it.
@@ -473,17 +493,14 @@ export default [
     files: BROWSER_AND_NODE_SOURCES,
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        EAGER_SHADER_SEARCH,
-        REGISTER_ALL_SPREAD,
-        MODULE_WEAKMAP,
-        NODE_UPDATE_PER_DRAW,
-        THREE_TEXTURE_HELPER,
-        THREE_DEPRECATED_SOURCE,
-        GL_BINDING_QUERY,
-        ...SOURCE_GUARDS,
-      ],
+      'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS],
+    },
+  },
+  {
+    files: ['packages/textscene-core/src/shaders/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...BROWSER_AND_NODE_GUARDS, MODULE_EXPRESSION_CACHE],
     },
   },
   // The apps repeat the source guards: no block above covers them.
@@ -556,14 +573,7 @@ export default [
       // Repeats the guards above: for these files, this block's options replace the block above's.
       'no-restricted-syntax': [
         'error',
-        EAGER_SHADER_SEARCH,
-        REGISTER_ALL_SPREAD,
-        MODULE_WEAKMAP,
-        NODE_UPDATE_PER_DRAW,
-        THREE_TEXTURE_HELPER,
-        THREE_DEPRECATED_SOURCE,
-        GL_BINDING_QUERY,
-        ...SOURCE_GUARDS,
+        ...BROWSER_AND_NODE_GUARDS,
         {
           selector:
             "ObjectExpression:has(> Property[key.name='ruleName']):not(:has(> Property[key.name='grounding']))",

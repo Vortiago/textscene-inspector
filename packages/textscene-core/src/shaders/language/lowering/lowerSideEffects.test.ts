@@ -1,10 +1,33 @@
 import { describe, expect, it } from 'vitest';
+import { treeOf } from '../parsedTree.testkit.js';
+import { FreshNames } from './freshNames.js';
 import { loweredText, text } from './lowering.testkit.js';
 import { lowerSideEffects } from './lowerSideEffects.js';
+import { block, flow, operator, variable } from './nodes.js';
 
 const lowered = (source: string) => loweredText(lowerSideEffects, source);
 
 describe('lowerSideEffects', () => {
+  it('checks a shared expression once in each lowering, including a second pass over the same tree', () => {
+    const f = treeOf('float f(float a) { return a + a + (a + a); }').functions[0]!;
+    const a = variable('a', 'float', f.position);
+    const sum = operator('OP_ADD', [a, a], f.position);
+    let reads = 0;
+    const shared = {
+      ...sum,
+      get operands() {
+        reads++;
+        return sum.operands;
+      },
+    };
+    const value = operator('OP_ADD', [shared, shared], f.position);
+    const body = block([flow('FLOW_OP_RETURN', [value], [], f.position)], f.position);
+    for (let pass = 1; pass <= 2; pass++) {
+      lowerSideEffects({ ...f, body }, new FreshNames(f));
+      expect(reads).toBe(pass);
+    }
+  });
+
   it('keeps a value read before a part that writes it', () => {
     expect(lowered('float f(float a) { return a + (a = 3.0); }')).toBe(
       text('float f(float a) {', ['float lowered_value_1 = a;', 'return (lowered_value_1 + (a = 3.0));'], '}')

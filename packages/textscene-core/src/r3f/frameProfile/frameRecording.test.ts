@@ -110,6 +110,31 @@ describe('recorded render resources', () => {
 });
 
 describe('recordFrames', () => {
+  it('includes uniform uploads after a request between frames and excludes an open draw', async () => {
+    const renderer = cpuOnlyRenderer();
+    const gl = Object.assign(renderer.getContext(), { UNIFORM_BUFFER: 0x8a11, bufferSubData: vi.fn() });
+    const profile = timed(renderer);
+    const upload = () => gl.bufferSubData(gl.UNIFORM_BUFFER, 0, new Uint32Array(4));
+    upload();
+    const first = recordFrames({ frames: 2 });
+    upload();
+    profile.beginFrame(0);
+    const second = recordFrames({ frames: 2 });
+    upload();
+    profile.endFrame();
+    upload();
+    runFrames(profile, 1, 2);
+    expect((await first)[0]!.timings).toMatchObject({
+      uniformBufferUploadsPerFrame: 1.5,
+      uniformBufferBytesPerFrame: 24,
+      uploadsPerFrame: 0,
+    });
+    expect((await second)[0]!.timings).toMatchObject({
+      uniformBufferUploadsPerFrame: 0.5,
+      uniformBufferBytesPerFrame: 8,
+    });
+  });
+
   it('counts uploads after a request between frames, including a resource commit before the first frame', async () => {
     const renderer = cpuOnlyRenderer();
     const gl = renderer.getContext();

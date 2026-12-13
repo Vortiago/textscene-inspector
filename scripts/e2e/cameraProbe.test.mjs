@@ -91,24 +91,89 @@ describe('installViewMatrixProbe', () => {
   }
 
   function installed() {
-    const prototype = { UNIFORM_BUFFER: 0x8a11, bufferSubData() {} };
+    const prototype = {
+      UNIFORM_BUFFER: 0x8a11,
+      UNIFORM_BUFFER_BINDING: 0x8a28,
+      bufferData() {},
+      bufferSubData() {},
+      getParameter(key) {
+        return key === this.UNIFORM_BUFFER_BINDING ? this.bound : null;
+      },
+    };
     vi.stubGlobal('WebGL2RenderingContext', { prototype });
     vi.stubGlobal('document', { querySelectorAll: () => [CANVAS] });
     vi.stubGlobal('window', {});
     installViewMatrixProbe();
-    const context = Object.assign(Object.create(prototype), { canvas: CANVAS });
-    return (block) => context.bufferSubData(prototype.UNIFORM_BUFFER, 0, block, 0, block.length);
+    const context = Object.assign(Object.create(prototype), { canvas: CANVAS, bound: {} });
+    const allocate = (bytes) => context.bufferData(prototype.UNIFORM_BUFFER, bytes, 0x88e8);
+    const write = (dst, block, ...range) =>
+      context.bufferSubData(prototype.UNIFORM_BUFFER, dst, block, ...range);
+    const upload = (block) => {
+      allocate(block.byteLength);
+      write(0, block, 0, block.length);
+    };
+    return { context, allocate, write, upload };
   }
 
   afterEach(() => vi.unstubAllGlobals());
 
   it("reads the camera's view matrix from the main pass's scene data", () => {
-    installed()(sceneData([CANVAS.width, CANVAS.height]));
+    installed().upload(sceneData([CANVAS.width, CANVAS.height]));
     expect(globalThis.window.__tscnReadViewMatrix()).toMatchObject({ matrix: VIEW, updates: 1 });
   });
 
   it('ignores the scene data of a pass whose viewport is not the canvas', () => {
-    installed()(sceneData([4096, 4096]));
+    installed().upload(sceneData([4096, 4096]));
     expect(globalThis.window.__tscnReadViewMatrix()).toBeNull();
+  });
+
+  it('tracks the rows of a moved camera when its projection and viewport stay put', () => {
+    const { upload, write } = installed();
+    const block = sceneData([CANVAS.width, CANVAS.height]);
+    upload(block);
+    const data = new Float32Array(block.buffer);
+    data[35] = 8;
+    data[39] = 9;
+    write(35 * 4, block, 35, 1);
+    const matrix = [...VIEW];
+    matrix[14] = -8;
+    expect(globalThis.window.__tscnReadViewMatrix()).toMatchObject({ matrix, updates: 2 });
+  });
+
+  it('uses the offset of a byte view and a zero length through its end', () => {
+    const { upload, write } = installed();
+    upload(sceneData([CANVAS.width, CANVAS.height]));
+    const row = new Float32Array([10, 20, 30, 40]);
+    write(39 * 4, new Uint8Array(row.buffer, 4, 8), 4, 0);
+    const matrix = [...VIEW];
+    matrix[13] = -30;
+    expect(globalThis.window.__tscnReadViewMatrix()).toMatchObject({ matrix, updates: 2 });
+  });
+
+  it('keeps main and offscreen buffers separate and forgets old bytes on reallocation', () => {
+    const { context, allocate, upload, write } = installed();
+    const main = context.bound;
+    const block = sceneData([CANVAS.width, CANVAS.height]);
+    upload(block);
+    context.bound = {};
+    upload(sceneData([4096, 4096]));
+    write(35 * 4, new Float32Array([42]));
+    context.bound = main;
+    write(39 * 4, new Float32Array([6]));
+    allocate(block.byteLength);
+    write(35 * 4, new Float32Array([99]));
+    const matrix = [...VIEW];
+    matrix[13] = -6;
+    expect(globalThis.window.__tscnReadViewMatrix()).toMatchObject({ matrix, updates: 2 });
+  });
+
+  it('does not read a camera or viewport beyond a short first write', () => {
+    const { allocate, write } = installed();
+    const block = sceneData([CANVAS.width, CANVAS.height]);
+    allocate(block.byteLength);
+    write(0, block, 0, 32);
+    expect(globalThis.window.__tscnReadViewMatrix()).toBeNull();
+    write(32 * 4, block, 32);
+    expect(globalThis.window.__tscnReadViewMatrix()).toMatchObject({ matrix: VIEW, updates: 1 });
   });
 });

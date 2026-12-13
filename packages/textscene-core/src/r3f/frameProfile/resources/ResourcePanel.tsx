@@ -1,16 +1,9 @@
 import { useState } from 'react';
-import { formatMs, formatPendingMs } from '../formatTimes.js';
+import { formatBytes, formatMs, formatPendingMs } from '../formatTimes.js';
 import type { ProgramBuild } from './programBuilds.js';
 import type { ResourceStats } from './renderResources.js';
 import type { TargetSize } from './targetMemory.js';
 import styles from '../PerformancePanel.module.css';
-
-function memoryText(bytes: number | null): string {
-  if (bytes === null) return 'unknown';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-}
 
 function TargetRow({ target }: { target: TargetSize }) {
   const { name, width, height, layers, samples, colours, depth, bytes } = target;
@@ -27,7 +20,7 @@ function TargetRow({ target }: { target: TargetSize }) {
         {layers > 1 && `×${layers}`}
         {samples > 0 && <small>{samples}× MSAA</small>}
       </td>
-      <td>{memoryText(bytes)}</td>
+      <td>{formatBytes(bytes)}</td>
     </tr>
   );
 }
@@ -55,7 +48,7 @@ export function ResourcePanel({ resources }: { resources: ResourceStats }) {
     <details className={styles.resources} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
         Targets {targetBytes !== null && '~'}
-        {memoryText(targetBytes)} · {programBuilds.length}{' '}
+        {formatBytes(targetBytes)} · {programBuilds.length}{' '}
         {programBuilds.length === 1 ? 'shader build' : 'shader builds'}
       </summary>
       {isOpen && (
