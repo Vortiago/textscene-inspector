@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
+import { batchTimes } from './batchTimes.mjs';
 
 export const WARMUP = 2;
 
@@ -27,12 +28,6 @@ export function templateRequest(args) {
       throw new Error(`Expected one macro per --define, got ${JSON.stringify(define)}`);
   const defines = values.define.map((name) => '#define ' + name + '\n').join('');
   return { file: positionals[0], defines, samples, source: values.source, out: values.out };
-}
-
-function summary(ms) {
-  const sorted = ms.toSorted((a, b) => a - b);
-  const at = (p) => sorted[Math.ceil(sorted.length * p) - 1];
-  return { medianMs: at(0.5), p90Ms: at(0.9), ms };
 }
 
 /** Fresh compute draws per sample. Keep validation, hashing and disposal outside the timings. */
@@ -82,6 +77,6 @@ export async function measureTemplate({ file, defines, samples }, { parse, lower
     samples,
     warmup: WARMUP,
     programs,
-    times: Object.fromEntries(Object.entries(times).map(([phase, ms]) => [phase, summary(ms)])),
+    times: Object.fromEntries(Object.entries(times).map(([phase, ms]) => [phase, batchTimes(ms)])),
   };
 }

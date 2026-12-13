@@ -14,16 +14,51 @@ Install dependencies in both checkouts and use the same Node version. Run the co
 same idle machine. The current script drives the sources from the selected checkout so the
 scenario stays the same. Repeat the pair in reverse order to spot load or warm-up effects.
 
-The report records the CPU, Node version, source directory, resolution, light and surface
-counts, warm-up and sample counts. It measures light pairing for plain and mixed lights,
+The report records the CPU, Node version, three.js revision, source directory, resolution,
+light and surface counts, warm-up and sample counts. The script loads cameras, vectors and
+lights through the same source loader as the renderer in the selected checkout.
+It measures light pairing for plain and mixed lights,
 cluster updates on an unchanged view, energy edits, camera movement, scene uniform binding and
-shadow retention. A checkout that prepares light pairs once per render gets a separate row.
+shadow retention. Both camera rows move and zoom the camera between samples, then bind 256
+surfaces at the same pose. The Forward+ row writes the scene table. The Compatibility row binds
+a lit spatial shader. Compare each row to itself across checkouts. `cameraSha256` covers the
+projection, view and both inverse matrices after every sample.
+
+The two packing rows compare one changed scalar beside 64 light rows with changing every
+component of every row. Each sample packs 256 draws. The checksum combines the scalar and one
+component from a rotating row on each draw. `packedSha256` covers the entire block after the
+final draw of every sample. The hashes run outside the timer. These CPU timings exclude WebGL
+uploads.
+
+A checkout that prepares light pairs once per render gets a separate row.
 That path must agree with the direct call for every surface.
 
 Compare the checksums and final row hashes before comparing the median and p90 times.
+Each row keeps the samples in order (`ms`), the longest step (`maxMs`) and their sum (`totalMs`).
 `replacedClusterBytes` sums the sizes of new cluster word arrays seen across the measured
 frames. A reused array contributes zero even when its contents change. This measures one
 source of allocation. The times cover the individual CPU operations and cannot predict FPS.
+
+## Compare CPU reports
+
+Use the same version of the benchmark for both checkouts. Supply each pair in before, after
+order even if you ran it in reverse. Use an odd number of pairs to get one middle run.
+
+```sh
+pnpm perf:compare /tmp/lights-before.json /tmp/lights-after.json
+pnpm perf:compare before1.json after1.json before2.json after2.json before3.json after3.json --out result.json
+```
+
+The command accepts CPU reports from `perf:lights`, [`perf:shaders`](shaders.md) or
+[`perf:templates`](templates.md). It checks the Node version, CPU, workload, sample counts,
+case names, checksums and output hashes across the runs. Compare profiled runs separately.
+If the set of cases changed, repeat the runs with the same cases on both sides.
+
+Each row compares the median of a statistic across runs. For example, `maxMs` compares the
+median of each side's slowest batches. The median uses the lower middle value for an even
+count. A positive percentage means the time increased. A zero control has no percentage.
+The JSON keeps every run's value in input order, including isolated stalls. Checksums cover
+the measured data. Use `ref:diff` against Godot for the image comparison.
 
 ## Replay edits in the browser
 
@@ -53,6 +88,30 @@ A call count can stay the same while the amount transferred changes. A 3D upload
 depth. Null storage allocation adds a call and zero texels. Formats and compression vary, so
 texels alone do not determine bytes or GPU time.
 
-The editor's Performance panel and `textscene.profile` report uploads and texels per frame
-while timing runs. `pnpm test:perf` checks work budgets. `pnpm test:vscode:csp` exercises disk
-changes in the extension under its actual Content Security Policy.
+The same recording counts writes to WebGL uniform buffers. `uniformBufferUploads` and
+`uniformBufferBytes` total the calls and requested source bytes across the sample. A partial
+write counts only the selected range of the source view. Binding a buffer, reserving space
+without data or setting individual uniforms contributes zero. These counters measure requests
+from the renderer. The driver can copy or transfer data differently.
+
+The editor's Performance panel, `pnpm perf:record <fixture.tscn>` and `textscene.profile` report
+these counts per frame while timing runs. `pnpm test:perf` checks work budgets.
+`pnpm test:vscode:csp` exercises disk changes in the extension under its actual Content Security
+Policy.
+
+## Keep a frame recording
+
+```sh
+pnpm ref:ours unit-spatial-shader-omni-spot.tscn --gpu-time 120 --report /tmp/preview.json
+pnpm ref:godot scenes/fixtures/unit-spatial-shader-omni-spot.tscn --width 955 --height 756 --gpu-time 120
+```
+
+These commands time the same view on the host GPU. Match the canvas size and camera in both.
+For a changed scene, give both commands the same `--set` arguments. Repeat each pair and keep
+each report. Compare pixels separately with `pnpm ref:diff`.
+
+The preview JSON includes the browser version, capture options and the full
+`textscene.profile()` result. Compare `recording.timings.uniformBufferBytesPerFrame` and
+`uniformBufferUploadsPerFrame` alongside the draw count, CPU time, GPU spread and step times.
+If no GPU timer result arrives, the command still fails and the report retains the other
+measurements. A missing GPU time is `null`.

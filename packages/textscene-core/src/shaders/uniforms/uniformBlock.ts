@@ -13,6 +13,8 @@ export class BlockWords {
   version = 0;
   /** The leading words a draw reads, all of them until a `write` fills fewer. */
   filledWords: number;
+  /** Only a buffer holding this exact version can keep the words outside [first, end). */
+  readonly changes = { fromVersion: -1, first: 0, end: 0 };
 
   constructor(readonly slots: number) {
     this.words = new Uint32Array(slots * SLOT_WORDS);
@@ -27,6 +29,7 @@ export class BlockWords {
       throw new Error(`expected at most ${this.words.length} words in the block, got ${words.length}`);
     this.words.set(words);
     this.filledWords = words.length;
+    this.changes.fromVersion = -1;
     this.version += 1;
   }
 
@@ -34,7 +37,26 @@ export class BlockWords {
   setWord(index: number, bits: number): boolean {
     if (this.words[index] === bits) return false;
     this.words[index] = bits;
+    this.markChanged(index, index + 1);
     return true;
+  }
+
+  /** A packer records each changed range before advancing the version once for the whole update. */
+  markChanged(first: number, end: number): void {
+    const changes = this.changes;
+    if (changes.fromVersion !== this.version) {
+      changes.fromVersion = this.version;
+      changes.first = first;
+      changes.end = end;
+    } else {
+      if (first < changes.first) changes.first = first;
+      if (end > changes.end) changes.end = end;
+    }
+  }
+
+  /** An unchanged pack keeps the previous range available to another context. */
+  commitChanges(): void {
+    if (this.changes.fromVersion === this.version) this.version++;
   }
 }
 
@@ -320,8 +342,17 @@ function uploaded(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: Bloc
   if (held.version === words.version) return held;
   // A length of 0 would upload the whole array (WebGL 2 `bufferSubData`), and no draw reads an empty fill.
   if (words.filledWords > 0) {
+    const { fromVersion, first, end } = words.changes;
+    const partial =
+      held.version === fromVersion &&
+      held.version + 1 === words.version &&
+      first >= 0 &&
+      first < end &&
+      end <= words.filledWords;
+    const start = partial ? first : 0;
+    const length = partial ? end - first : words.filledWords;
     gl.bindBuffer(gl.UNIFORM_BUFFER, held.buffer);
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, words.words, 0, words.filledWords);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, start * Uint32Array.BYTES_PER_ELEMENT, words.words, start, length);
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
   }
   held.version = words.version;

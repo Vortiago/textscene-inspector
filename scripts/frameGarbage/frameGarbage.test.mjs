@@ -114,6 +114,39 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual([]);
   });
 
+  it('finds temporary three matrices through chained transforms, aliases and a conditional', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        "import { Matrix3 as Basis } from 'three';",
+        PER_FRAME,
+        'function draw(source, sky) {',
+        '  const view = new T.Matrix4().copy(source).invert();',
+        '  const rotation = new Basis().setFromMatrix4(view);',
+        "  const fallback = sky ? rotation : new T['Matrix3']();",
+        '}'
+      )
+    ).toEqual(['newMatrix', 'newMatrix', 'newMatrix']);
+  });
+
+  it('keeps matrices created for an owner and ignores unrelated names', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        "import { Matrix3 } from './other';",
+        'const local = new T.Matrix4();',
+        PER_FRAME,
+        'function draw(owner, source) {',
+        '  owner.initial ??= new T.Matrix4();',
+        '  const other = new Matrix3();',
+        '  const view = local.copy(source).invert();',
+        '}',
+        PER_FRAME,
+        'function paint(T) { const tmp = new T.Matrix4(); }'
+      )
+    ).toEqual([]);
+  });
+
   it('refuses temporary arrays passed to set and accepts an existing source', () => {
     expect(
       reportedOn(

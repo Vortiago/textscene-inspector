@@ -11,6 +11,40 @@ describe('ref:ours --gpu-time', () => {
     expect(parseArgs(['a.tscn', '--gpu-time', '60', '--2d']).gpuTimeFrames).toBe(60);
   });
 
+  it('keeps the timed view and the ordered edits with its JSON report', () => {
+    const args = parseArgs([
+      'a.tscn',
+      '--gpu-time',
+      '--report',
+      'rows.json',
+      '--camera',
+      '1,2,3',
+      '--set',
+      'Sun:light_energy=0.5',
+      '--set',
+      'Sun:visible=false',
+    ]);
+    expect(args).toMatchObject({
+      fixture: 'a.tscn',
+      report: 'rows.json',
+      gpuTimeFrames: GPU_TIME_DEFAULT_FRAMES,
+      camera: [1, 2, 3],
+      hostCalls: [
+        { path: 'Sun', property: 'light_energy', text: '0.5' },
+        { path: 'Sun', property: 'visible', text: 'false' },
+      ],
+    });
+  });
+
+  it.each([
+    ['--report', 'stats.json'],
+    ['--gpu-time', '--report'],
+    ['--report', '--gpu-time'],
+    ['--gpu-time', '--report', 'one.json', '--report', 'two.json'],
+  ])('requires one path and a timing run for %j', (...args) => {
+    expect(() => parseArgs(['a.tscn', ...args])).toThrow(/--report/);
+  });
+
   it('records nothing without the flag', () => {
     expect(parseArgs(['a.tscn']).gpuTimeFrames).toBe(0);
   });

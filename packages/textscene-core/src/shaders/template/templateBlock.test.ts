@@ -76,6 +76,25 @@ describe('TemplateBlock', () => {
     expect([unchanged - first, version() - first]).toEqual([0, 1]);
   });
 
+  it('tracks changed values across std140 column padding and a mutable array element', () => {
+    const { block, set, array } = blockOf([
+      { name: 'm', type: 'mat3' },
+      { name: 'v', type: 'vec2', arraySize: 2 },
+    ]);
+    const matrix = new THREE.Matrix3();
+    const vector = new THREE.Vector2(1, 2);
+    set('b.m', matrix);
+    array('b.v')[1] = vector;
+    const base = block.words().version;
+    matrix.elements[4] = 9;
+    vector.x = -0;
+    expect(block.words().changes).toEqual({ fromVersion: base, first: 0, end: 18 });
+    expect(block.words().version).toBe(base + 1);
+
+    vector.x = 0;
+    expect(block.words().changes).toEqual({ fromVersion: base + 1, first: 16, end: 18 });
+  });
+
   it('tracks the bits of mutable float lanes, including signed zero and NaN', () => {
     const { set, words, version } = blockOf([{ name: 'v', type: 'vec4' }]);
     const lanes = new Float64Array([Number.NaN, -0, Infinity, -Infinity]);

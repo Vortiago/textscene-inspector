@@ -68,12 +68,82 @@ describe('UniformBlockNode', () => {
     draw(node, renderer, material);
     draw(node, renderer, material);
     words.setWord(1, 2);
-    words.version += 1;
+    words.commitChanges();
+    draw(node, renderer, material);
+
+    expect(gl.uploads).toEqual([[0, 0, 0, 0], [2]]);
+    expect(gl.bufferSubData).toHaveBeenLastCalledWith(gl.UNIFORM_BUFFER, 4, words.words, 1, 1);
+  });
+
+  it('spans out-of-order writes and resets the range at the next edit', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const words = new BlockWords(2);
+    const node = nodeIn(program, ['NodeBuffer_object_0'], words, 2);
+    const renderer = rendererOf(gl, material, program);
+    words.write(new Uint32Array([1, 2, 3, 4, 5, 6, 7, 8]));
+    draw(node, renderer, material);
+    words.setWord(5, 60);
+    words.setWord(2, 30);
+    words.setWord(6, 70);
+    words.commitChanges();
+    draw(node, renderer, material);
+    words.setWord(7, 80);
+    words.commitChanges();
+    draw(node, renderer, material);
+
+    expect(gl.uploads.slice(1)).toEqual([[30, 4, 5, 60, 70], [80]]);
+    expect(gl.bufferSubData.mock.calls.slice(1).map(([, at]) => at)).toEqual([8, 28]);
+  });
+
+  it('requires the previous version on each context, including after a restore', () => {
+    const [a, b] = [contextOf(), contextOf()];
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const words = new BlockWords(1);
+    const node = nodeIn(program, ['NodeBuffer_object_0'], words);
+    const first = rendererOf(a, material, program);
+    const second = rendererOf(b, material, program);
+    words.setWord(0, 4);
+    words.commitChanges();
+    draw(node, first, material);
+    draw(node, second, material);
+    words.setWord(1, 5);
+    words.commitChanges();
+    draw(node, first, material);
+    words.setWord(2, 6);
+    words.commitChanges();
+    draw(node, first, material);
+    draw(node, second, material);
+    a.canvas.dispatchEvent(new Event('webglcontextrestored'));
+    words.setWord(0, 7);
+    words.commitChanges();
+    draw(node, first, material);
+    draw(node, second, material);
+
+    expect(a.uploads).toEqual([[4, 0, 0, 0], [5], [6], [7, 5, 6, 0]]);
+    expect(b.uploads).toEqual([[4, 0, 0, 0], [4, 5, 6, 0], [7]]);
+  });
+
+  it('keeps the full write after an empty fill or an edit outside the filled range', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const words = new BlockWords(1);
+    const node = nodeIn(program, ['NodeBuffer_object_0'], words);
+    const renderer = rendererOf(gl, material, program);
+    words.write(new Uint32Array(0));
+    draw(node, renderer, material);
+    words.write(new Uint32Array([1, 2]));
+    draw(node, renderer, material);
+    words.setWord(3, 4);
+    words.commitChanges();
+    draw(node, renderer, material);
+    words.write(new Uint32Array([7, 8, 9, 10]));
     draw(node, renderer, material);
 
     expect(gl.uploads).toEqual([
-      [0, 0, 0, 0],
-      [0, 2, 0, 0],
+      [1, 2],
+      [1, 2],
+      [7, 8, 9, 10],
     ]);
   });
 
@@ -93,6 +163,39 @@ describe('UniformBlockNode', () => {
       [[1, 2, 3, 4, 5], [6]],
       [[gl.UNIFORM_BUFFER, 32, gl.DYNAMIC_DRAW]],
     ]);
+  });
+
+  it('reconstructs each buffer over sparse edits, whole writes and gaps between draws', () => {
+    const words = new BlockWords(8);
+    const program = {} as WebGLProgram;
+    const node = nodeIn(program, ['NodeBuffer_object_0'], words, 8);
+    const material = materialOf();
+    const views = [1, 2, 5].map((period) => {
+      const gl = contextOf();
+      return { period, gl, renderer: rendererOf(gl, material, program), gpu: new Uint32Array(32) };
+    });
+    for (let step = 0; step < 128; step++) {
+      if (step % 17 === 0) words.write(new Uint32Array(32).fill(step));
+      else {
+        if (step % 3 !== 0) words.setWord((step * 11) % 32, 0x80000000 + step);
+        if (step % 4 === 0) words.setWord((step * 7) % 32, step);
+        words.commitChanges();
+      }
+      for (const { gl, renderer, period, gpu } of views) {
+        if (step % period !== 0) continue;
+        if (step === 60) {
+          gl.canvas.dispatchEvent(new Event('webglcontextrestored'));
+          gpu.fill(0);
+        }
+        const before = gl.uploads.length;
+        draw(node, renderer, material);
+        if (gl.uploads.length > before) {
+          const [, byteOffset] = gl.bufferSubData.mock.calls[before]!;
+          gpu.set(gl.uploads[before]!, byteOffset / Uint32Array.BYTES_PER_ELEMENT);
+        }
+        expect(gpu).toEqual(words.words);
+      }
+    }
   });
 
   it("binds each of a program's blocks at its own point, from the top point down, once a program", () => {
@@ -204,6 +307,20 @@ describe('UniformBlockNode', () => {
 });
 
 describe('BlockWords', () => {
+  it('keeps the last update available through unchanged packs and invalidates it on a full write', () => {
+    const words = new BlockWords(1);
+    words.setWord(2, 3);
+    words.commitChanges();
+    words.commitChanges();
+    expect(words.version).toBe(1);
+    expect(words.changes).toEqual({ fromVersion: 0, first: 2, end: 3 });
+    expect(() => words.write(new Uint32Array(5))).toThrow('expected at most 4 words');
+    expect(words.version).toBe(1);
+    words.write(new Uint32Array(4));
+    expect(words.changes.fromVersion).toBe(-1);
+    expect(words.version).toBe(2);
+  });
+
   it('writes words from the first slot, fills only them, and moves its version', () => {
     const words = new BlockWords(2);
     words.write(new Uint32Array([1, 2]));

@@ -31,6 +31,7 @@ const target = new THREE.Vector3();
 const position = new THREE.Vector3();
 const rotation = new THREE.Quaternion();
 const scale = new THREE.Vector3();
+const local = new THREE.Matrix4();
 
 /** The probe's frame: its world transform without the scale, which the probe disables (`reflection_probe.cpp:304-308`). */
 export function probeFrame(probeWorld: THREE.Matrix4): THREE.Matrix4 {
@@ -61,7 +62,7 @@ function faceCamera(frame: THREE.Matrix4, face: number, farPlane: number): THREE
   const normal = FACE_NORMALS[face]!;
   const camera = new THREE.PerspectiveCamera(90, 1, CAPTURE_NEAR, farPlane);
   target.set(eye.x + normal.x, eye.y + normal.y, eye.z + normal.z);
-  const local = new THREE.Matrix4().lookAt(eye, target, FACE_UPS[face]!).setPosition(eye);
+  local.identity().lookAt(eye, target, FACE_UPS[face]!).setPosition(eye);
   camera.matrixWorld.multiplyMatrices(frame, local);
   camera.matrixWorld.decompose(camera.position, camera.quaternion, camera.scale);
   camera.matrixWorldInverse.copy(camera.matrixWorld).invert();

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matrixResult } from '../pipeline/matrixResult.js';
 import { fogLightColor, type EnvironmentFog } from '../pipeline/environmentFog.js';
 import { skyDraws, type TranspiledSky } from './transpileSky.js';
 import { uprightProjection } from '../pipeline/godotRows.js';
@@ -191,15 +192,21 @@ export function writeSkyBindings(sky: TranspiledSky, scene: SkyScene): void {
   }
 }
 
+/** Only `orientationOf` writes these bases, overwriting both on each draw. */
+const cameraBasis = new THREE.Matrix3();
+const skyBasis = new THREE.Matrix3();
+const orientation = matrixResult((basis: THREE.Matrix3) => basis.clone());
+
 /**
  * The sky's basis: the inverse sky rotation, then the camera's (`sky.cpp:1501-1507`).
  * @perFrame
  */
 function orientationOf(scene: SkyScene): THREE.Matrix3 {
   scene.camera.updateMatrixWorld();
-  const camera = new THREE.Matrix3().setFromMatrix4(scene.camera.matrixWorld);
-  const sky = scene.skyOrientation ? scene.skyOrientation.clone().invert() : new THREE.Matrix3();
-  return sky.multiply(camera);
+  cameraBasis.setFromMatrix4(scene.camera.matrixWorld);
+  if (scene.skyOrientation) skyBasis.copy(scene.skyOrientation).invert();
+  else skyBasis.identity();
+  return orientation(scene.camera, skyBasis.multiply(cameraBasis));
 }
 
 /** Written only by `projectionOf`, which reads it at once. */

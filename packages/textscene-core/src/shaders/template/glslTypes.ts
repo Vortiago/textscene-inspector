@@ -50,6 +50,7 @@ function valueShapes(): Map<string, GlslShape> {
 }
 
 const SHAPES = valueShapes();
+const CANONICAL_TYPES = new Map([...SHAPES].map(([type, shape]) => [type, shapeName(shape)]));
 
 /**
  * The shape of a value type, or nothing for an opaque type, a struct or `void`.
@@ -58,10 +59,7 @@ const SHAPES = valueShapes();
 export const glslShapeOf = (type: string): GlslShape | undefined => SHAPES.get(type);
 
 /** `mat4x4` and `mat4` are one type: the name the printer and the rows use. */
-export const canonicalType = (type: string): string => {
-  const shape = SHAPES.get(type);
-  return shape ? shapeName(shape) : type;
-};
+export const canonicalType = (type: string): string => CANONICAL_TYPES.get(type) ?? type;
 
 const DIMENSIONS = [
   '1D',

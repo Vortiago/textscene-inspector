@@ -32,4 +32,14 @@ describe('withHeldMembers', () => {
     const main = heldMain('if (atomicAdd(counter.count, 1u) > 0u && params.held) {\ncounter.count = 2u;\n}');
     expect(main).toContain('atomicAdd(counter.count, 1u)');
   });
+
+  it('keeps a nested write before a false held operand even when there is no call', () => {
+    const main = heldMain('if ((counter.count++ + 1u) > 0u && params.held) { counter.count = 2u; }');
+    expect(main).toContain('counter.count++');
+  });
+
+  it('drops a read without a write before a false held operand', () => {
+    const main = heldMain('if (counter.count > 0u && params.held) { counter.count = 2u; }');
+    expect(main).not.toContain('counter.count');
+  });
 });

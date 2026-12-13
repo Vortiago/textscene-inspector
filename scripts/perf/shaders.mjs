@@ -14,7 +14,9 @@ import {
   WARMUP,
 } from './shaderWork.mjs';
 
-const { values } = parseArgs({ options: { source: { type: 'string' }, out: { type: 'string' } } });
+const { values } = parseArgs({
+  options: { source: { type: 'string' }, out: { type: 'string' }, gc: { type: 'boolean' } },
+});
 const root = resolve(values.source ?? REPO_ROOT);
 if (findRepoRoot(root) !== root) throw new Error(`Expected a checkout root at ${root}`);
 const weave = await readFile(
@@ -48,8 +50,9 @@ try {
   for (const input of shaderInputs(weave)) {
     for (const measure of [measureSharedEdit, measureDistinctEdits]) {
       const build = { ...entries[input.kind], bands };
-      results.push({ phase: 'parse', ...(await measure(input, parse)) });
-      results.push({ phase: 'material', ...(await measure(input, build)) });
+      const options = { gc: values.gc };
+      results.push({ phase: 'parse', ...(await measure(input, parse, options)) });
+      results.push({ phase: 'material', ...(await measure(input, build, options)) });
     }
   }
   const report = {

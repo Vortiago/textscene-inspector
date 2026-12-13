@@ -1,7 +1,6 @@
 import { isAssignOperator } from './operators.js';
 import type { BlockNode, Expression } from './shaderTree.js';
-import { everyExpressionIn, isCall, subExpressions } from './treeWalk.js';
-import { perObject } from '@textscene/utils/perObject';
+import { everyExpressionIn, isCall } from './treeWalk.js';
 
 /** The `++` and `--` operators: whether each adds or takes one, and whether it gives the new value. */
 export const STEPS: Readonly<Record<string, { readonly operator: string; readonly givesNew: boolean }>> = {
@@ -24,16 +23,6 @@ export function writtenTargets(expression: Expression): readonly Expression[] {
 }
 
 const NO_TARGETS: readonly Expression[] = [];
-
-const isWriting = perObject(
-  (expression: Expression): boolean =>
-    writtenTargets(expression).length > 0 || subExpressions(expression).some(writes)
-);
-
-/** Found once per node. */
-export function writes(expression: Expression): boolean {
-  return isWriting(expression);
-}
 
 /** The variables a block writes: the name at the root of each target it assigns or steps. */
 export function writtenNames(block: BlockNode): Set<string> {

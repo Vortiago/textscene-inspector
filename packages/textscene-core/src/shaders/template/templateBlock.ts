@@ -19,8 +19,8 @@ const PACKING = 'std140';
 /** A member a binding writes: one value, or the values of an array that a binding splices in. */
 export type BlockMemberWriter = { value: unknown } | { readonly array: unknown[] };
 
-/** Writes a member's current value into the words, and answers whether a word changed. */
-type Leaf = (words: BlockWords) => boolean;
+/** Writes a member's current value and records the range of each changed field. */
+type Leaf = (words: BlockWords) => void;
 
 /** A template uniform block in a buffer of its own, uploaded when its words change, as Godot binds one. */
 export class TemplateBlock {
@@ -66,10 +66,8 @@ export class TemplateBlock {
    * @perFrame
    */
   words(): BlockWords {
-    let isChanged = false;
-    for (let index = 0; index < this.leaves.length; index++)
-      isChanged = this.leaves[index]!(this.packed) || isChanged;
-    if (isChanged) this.packed.version += 1;
+    for (let index = 0; index < this.leaves.length; index++) this.leaves[index]!(this.packed);
+    this.packed.commitChanges();
     return this.packed;
   }
 
@@ -118,10 +116,8 @@ export class TemplateBlock {
     const write = valueWriter(member.type);
     this.writers.set(name, writer);
     this.leaves.push((words) => {
-      let isChanged = false;
       for (let index = 0; index < count; index++)
-        isChanged = write(words, word + index * strideWords, writer.array[index]) || isChanged;
-      return isChanged;
+        write(words, word + index * strideWords, writer.array[index]);
     });
   }
 }
@@ -130,12 +126,13 @@ export class TemplateBlock {
  * Writes a value of `type` from `word`: a matrix column starts a slot, and a missing value is zeros.
  * @notPerFrame it builds the writer of a member once, with its block
  */
-function valueWriter(type: string): (words: BlockWords, word: number, value: unknown) => boolean {
+function valueWriter(type: string): (words: BlockWords, word: number, value: unknown) => void {
   const shape = glslShapeOf(type);
   if (!shape || shape.scalar === 'float16')
     throw new Error(`expected a 32-bit value type in a block, got ${type}`);
   const { scalar, columns, rows } = shape;
   const columnWords = columns === 1 ? 0 : columnStride(rows, PACKING) / 4;
+  const span = (columns - 1) * columnWords + rows;
   return /** @perFrame */ (words, word, value) => {
     readLanes(value, columns, rows, scalar === 'bool');
     let isChanged = false;
@@ -149,7 +146,7 @@ function valueWriter(type: string): (words: BlockWords, word: number, value: unk
         else words.ints[index] = scalar === 'bool' ? (lane ? 1 : 0) : lane;
         isChanged ||= words.words[index] !== was;
       }
-    return isChanged;
+    if (isChanged) words.markChanged(word, word + span);
   };
 }
 

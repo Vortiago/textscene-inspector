@@ -30,6 +30,7 @@ export function parseArgs(argv) {
     showCollisions: false,
     hostCalls: [],
     gpuTimeFrames: 0,
+    report: null,
     effectStages: null,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -78,6 +79,11 @@ export function parseArgs(argv) {
       case '--gpu-time':
         ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
         break;
+      case '--report':
+        if (args.report || !argv[i + 1] || argv[i + 1].startsWith('--'))
+          throw new Error('--report needs one path for the timing report');
+        args.report = argv[++i];
+        break;
       case '--probe': {
         const raw = argv[++i];
         const parts = String(raw).split(',').map(Number);
@@ -93,6 +99,7 @@ export function parseArgs(argv) {
     }
   }
   if (!args.fixture) throw new Error('a fixture filename is required');
+  if (args.report && !args.gpuTimeFrames) throw new Error('--report needs --gpu-time');
   if (args.lookAt && !args.camera) throw new Error('--look-at needs --camera');
   // `ref:godot --2d --scene-camera` keeps the scene's Camera2D, which the previewer never looks through.
   if (args.canvas2D && args.sceneCamera) throw new Error('--scene-camera needs a 3D capture, not --2d');
@@ -269,7 +276,9 @@ async function main() {
     console.error(
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
-    console.error('       [--scene-camera [path]] [--set path:property=text] [--gpu-time [frames]]');
+    console.error(
+      '       [--scene-camera [path]] [--set path:property=text] [--gpu-time [frames] [--report file.json]]'
+    );
     console.error(
       '       [--effect-stages <dir>]   each target of the screen-space reflection, raw, into <dir>'
     );
@@ -277,10 +286,19 @@ async function main() {
   }
 
   if (args.gpuTimeFrames > 0) {
-    const recording = await withHostGpuSession((browser, baseUrl) =>
-      timeOursIn(browser, baseUrl, args, args.gpuTimeFrames)
-    );
-    console.log(formatOursGpuTime(recording));
+    const { report, ...capture } = args;
+    const result = await withHostGpuSession(async (browser, baseUrl) => ({
+      browser: browser.version(),
+      capture,
+      recording: await timeOursIn(browser, baseUrl, capture, capture.gpuTimeFrames),
+    }));
+    // Keep the CPU and upload counts even when the driver never answers the timer query.
+    if (report) {
+      const path = resolve(report);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, JSON.stringify(result, null, 2) + '\n');
+    }
+    console.log(formatOursGpuTime(result.recording));
     return;
   }
 
