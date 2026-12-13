@@ -198,13 +198,28 @@ export function newGroupBounds(groups: readonly CanvasGroupEntry[]): GroupBounds
   return { rows, drawn };
 }
 
+/** @perFrame */
+function fillSingleWindow({ window, items }: GroupWindowBoxes, { keys, boxes }: KeyedScene): void {
+  let count = 0;
+  for (let i = 0; i < boxes.length; i++) {
+    const box = boxes[i];
+    if (box && collects(window, keys[i]!)) items[count++] = box;
+  }
+  truncate(items, count);
+}
+
 /**
  * Refill each list in scene order, dropping both old items and the rects added by `fitGroups`.
  * @perFrame
  */
-export function drawnBoxes({ rows }: GroupBounds, { keys, boxes }: KeyedScene): void {
+export function drawnBoxes({ rows }: GroupBounds, keyed: KeyedScene): void {
+  const { keys, boxes } = keyed;
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]!;
+    if (row.length === 1) {
+      fillSingleWindow(row[0]!, keyed);
+      continue;
+    }
     for (let j = 0; j < row.length; j++) truncate(row[j]!.items, 0);
     for (let j = 0; j < boxes.length; j++) {
       const box = boxes[j];

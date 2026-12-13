@@ -16,6 +16,31 @@ function group(from: number, to: number, own = from): CompositeEntry {
 }
 
 describe('group bounds', () => {
+  it('overwrites a single list after a key moves and releases the old tail', () => {
+    const only = group(2, 11, 5);
+    const bounds = newGroupBounds([only]);
+    const keyed = newKeyedScene();
+    const a = new THREE.Box3();
+    const b = new THREE.Box3();
+    const c = new THREE.Box3();
+    keyed.keys.push(2, 5.5, 10);
+    keyed.boxes.push(a, b, c);
+    drawnBoxes(bounds, keyed);
+    const items = bounds.drawn.get(only)!;
+    expect(items).toHaveLength(2);
+    expect(items[0]).toBe(a);
+    expect(items[1]).toBe(c);
+    keyed.keys[0] = 1;
+    keyed.keys[1] = 6;
+    keyed.boxes[2] = null;
+    drawnBoxes(bounds, keyed);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toBe(b);
+    keyed.keys[1] = 11;
+    drawnBoxes(bounds, keyed);
+    expect(items).toHaveLength(0);
+  });
+
   it('keeps scene order for equal starts, touching, nested and crossing windows and fractional owner keys', () => {
     const groups = [
       group(6, 17, 12),
