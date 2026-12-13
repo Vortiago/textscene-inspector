@@ -1,7 +1,7 @@
 import { sameEntries } from '../../../utils/sameEntries';
 import { sameData } from '../../../utils/sameData';
 import type * as THREE from 'three';
-import { sameTransform3D, type Transform3D } from '../../../godot/math/transform3d';
+import type { Transform3D } from '../../../godot/math/transform3d';
 import type { BoneAttachment3DProperties } from '../../../nodes/3d/skeleton/boneattachment3d/types';
 import { seatBoneAttachments } from '../../../nodes/3d/skeleton/boneattachment3d/boneAttachmentSeats';
 import type { Skeleton3DProperties } from '../../../nodes/3d/skeleton3d/types';
@@ -13,7 +13,6 @@ import { snapshotOver, type ResourceSnapshot } from '../../../resources/reading'
 import { joinPath } from '../../../utils/nodePath';
 import { NOTHING_CACHED } from '../../cacheSources';
 import { keptPerLivePath } from '../../keptPerLivePath';
-import { posedSkeletonOf } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
 import { liveScenePassResults, type LiveScenePass } from '../../liveScenePass';
 import { LiveTree } from '../../liveSceneTree';
@@ -58,18 +57,16 @@ function readSeats(
         Transform3D | undefined;
       if (!props.top_level && !props.bindingOverrides && !captured) continue;
       const rider = riders.get(key);
-      const binding = bindings.bindings.get(key)!;
+      const binding = bindings.bindings.get(key);
+      if (!binding) continue;
       const local = rider?.localUnder(null) ?? captured ?? props.transform!;
       if (props.top_level) {
         seats.set(frame.path, { bone: -1, local, topLevel: true });
         continue;
       }
-      let bone = binding.external ? -1 : (rider?.bone ?? -1);
-      // A later relay can move an unedited attachment away from its joint.
-      if (captured && bone >= 0 && binding.skeleton) {
-        const posed = posedSkeletonOf(binding.skeleton, projected, patches, bindings);
-        if (!sameTransform3D(local, posed.globalPose(bone))) bone = -1;
-      }
+      // Captured poses also include modifier and driver updates that must keep following the joint.
+      const relayed = bindings.updates?.relays?.placed.has(key);
+      const bone = binding.external || relayed ? -1 : (rider?.bone ?? -1);
       seats.set(frame.path, { bone, local });
     }
   }

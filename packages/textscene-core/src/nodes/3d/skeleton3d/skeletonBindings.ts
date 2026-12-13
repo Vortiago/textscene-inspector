@@ -186,13 +186,21 @@ export function posedSkeletonOf(
     previous.loaded = loaded;
     return previous.posed;
   }
-  const posed = makePosed(skeleton, modifiers, sampled ?? modifiers, loaded, frame);
+  const posed = makePosed(
+    skeleton,
+    displayPath(tree, skeleton.path),
+    modifiers,
+    sampled ?? modifiers,
+    loaded,
+    frame
+  );
   kept.set(skeleton.path, { loaded, modifiers, sampled, posed });
   return posed;
 }
 
 function makePosed(
   skeleton: LiveLink,
+  skeletonPath: string,
   modifiers: Modifiers,
   fileModifiers: Modifiers,
   loaded: LoadedPose | undefined,
@@ -234,13 +242,14 @@ function makePosed(
       }
       return frame.seats.get(path)?.transform as Transform3D | undefined;
     },
-    skin: makeSkin(skeleton, loaded, poses, prepare, fileModifiers.edits, frame?.drawn),
+    skin: makeSkin(skeleton, skeletonPath, loaded, poses, prepare, fileModifiers.edits, frame?.drawn),
   };
 }
 
 /** The automatic skin over `poses`, from the file pose and under each pose a clip writes. */
 function makeSkin(
   skeleton: LiveLink,
+  skeletonPath: string,
   loaded: LoadedPose | undefined,
   poses: BonePoses,
   prepare: (pose: BoneSample | null) => BonePoses,
@@ -272,7 +281,7 @@ function makeSkin(
     );
     const matrices = (drawn ?? prepare(null)).bindMatrices(bindings);
     const bound: BoundSkin = {
-      skeletonPath: skeleton.path,
+      skeletonPath,
       matrices,
       matricesUnder: matricesUnderOf(matrices, bindings),
     };
@@ -282,7 +291,7 @@ function makeSkin(
   const matrices =
     edits.length === 0 && !loaded ? automaticSkinOf(skeleton.step.node) : prepare(null).skinMatrices();
   return {
-    skeletonPath: skeleton.path,
+    skeletonPath,
     matrices,
     matricesUnder: matricesUnderOf(matrices),
     withSkin: skinOfBinds,

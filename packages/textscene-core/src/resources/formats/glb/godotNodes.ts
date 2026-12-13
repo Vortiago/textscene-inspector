@@ -20,7 +20,7 @@ type BoneTables = ReadonlyMap<string, readonly Bone[]>;
 // eslint-disable-next-line no-restricted-syntax -- cloneWithMaterials shares the import tables across roots
 const tables = new WeakMap<
   THREE.Object3D,
-  { bones: BoneTables; scale: number; scene: readonly GltfSceneNode[] }
+  { bones?: BoneTables; scale: number; scene?: readonly GltfSceneNode[] }
 >();
 
 export function shareBoneTables(source: THREE.Object3D, clone: THREE.Object3D): void {
@@ -44,7 +44,10 @@ export function bakedBoneScale(root: THREE.Object3D): number {
 /** Godot scales rests and poses before scene edits (resource_importer_scene.cpp:573-586). */
 export function bakeBoneTables(root: THREE.Object3D, scale: number): void {
   const imported = tables.get(root);
-  if (!imported) return;
+  if (!imported?.bones) {
+    if (tagOf(root)?.sceneRoot) tables.set(root, { scale });
+    return;
+  }
   const bones = new Map<string, readonly Bone[]>();
   for (const [path, table] of imported.bones) {
     bones.set(

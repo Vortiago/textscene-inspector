@@ -111,7 +111,9 @@ function keptSeats(
   for (const [path, seat] of [...seats]) {
     const node = tree.at(path)?.step.node;
     if (!node) continue;
-    seats.set(path, keepSeat(frames?.get(seat.posePath) ?? node, path, seat));
+    const binding = attachments.bindings.get(path)!;
+    const framePath = binding.signalPath ?? binding.skeleton?.path ?? seat.posePath;
+    seats.set(path, keepSeat(frames?.get(framePath) ?? node, path, seat));
   }
   return seats;
 }
@@ -150,7 +152,7 @@ function seatOf(
     }
     return;
   }
-  const posePath = binding.signalPath ?? skeleton.path;
+  const posePath = displayPath(tree, binding.signalPath ?? skeleton.path);
   if (!binding.external) {
     // `set_transform(bone_global_pose)` (:311): the pose is the local transform, and the parent
     // that carries it is the skeleton the seat came off.

@@ -18,11 +18,9 @@ import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpac
 import type { TscnNode } from '../../../parser/types';
 import { applyRootScale } from '../../../resources/formats/glb/rootScale';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
-import { liveTreeOf } from '../../liveSceneTree';
+import { rigScene as scene } from './glbPoseTree.testkit';
 import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
-import { contextOver, runPass, treeSnapshot } from '../../liveSceneTree.testkit';
-import { TscnParser } from '../../../parser/TscnParser';
-import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
+import { runPass, treeSnapshot } from '../../liveSceneTree.testkit';
 import { seatBoneAttachments } from '../../../nodes/3d/skeleton/boneattachment3d/boneAttachmentSeats';
 import { bindMeshesToSkeletons } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import { glbFrameSeats } from './glbFrameSeats';
@@ -279,21 +277,6 @@ describe('attachments on imported skeletons', () => {
     expect(worldPosition(root, 'Sword')).toEqual([1, 1, 0]);
   });
 
-  async function scene(text: string, source?: THREE.Object3D) {
-    const glb = source ?? (await loadSkeleton(true));
-    const file = 'res://model.glb';
-    const main = new TscnParser().parse(`[gd_scene format=3]
-[ext_resource type="PackedScene" path="${file}" id="1"]
-[node name="Root" type="Node3D"]
-[node name="Model" parent="." instance=ExtResource("1")]
-${text}`);
-    const tree = liveTreeOf(
-      main.nodes,
-      contextOver(main, { [file]: synthesiseGLBScene(file) }, { [file]: glb })
-    );
-    return { tree, glb };
-  }
-
   it.each(['Model/Skeleton3D', 'Model/Missing'])(
     'keeps a native subtree under %s at its display path',
     async (parent) => {
@@ -335,6 +318,7 @@ transform = ${transform}
 [node name="Mesh" type="MeshInstance3D" parent="Model/Skeleton3D/Rig"]
 skeleton = NodePath("..")`);
     const skin = runPass(bindMeshesToSkeletons, tree).get('Root/Model/Rig/Mesh');
+    expect(skin?.skeletonPath).toBe('Root/Model/Rig');
     expect(skin?.matrices[0]?.origin).toEqual({ x: 1, y: 1, z: 0 });
   });
 

@@ -1,6 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
 ; One variable: bone_idx rebinds an imported BoneAttachment3D.
+; glbFrameOverrides.test.ts checks bone_idx in "applies %o in file order and restores the import seat".
 ; glb-frames moves the Sword mesh within its attachment and leaves the binding untouched.
 
 [ext_resource type="PackedScene" path="res://meshes/unit-glb-skeleton-bones.glb" id="2_bones"]

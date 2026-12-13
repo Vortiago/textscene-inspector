@@ -70,7 +70,7 @@ function keptPatches(
   patches: Map<string, NodePatch>
 ): NodePatches {
   for (const [path, patch] of patches) {
-    const node = tree.at(path)?.step.node;
+    const node = (tree.at(path) ?? poseTree(tree).at(path))?.step.node;
     if (!node) continue;
     const previous = previousPatches(node);
     const kept = previous.get(path);

@@ -235,6 +235,36 @@ remote_path = NodePath("../Model/Skeleton3D/Sword")`,
 });
 
 describe('scene riders on a scaled GLB', () => {
+  it.each([false, true])(
+    'keeps unrigged baked geometry and scene child units with override %s',
+    async (edit) => {
+      const fake = createFakeResourceLoader();
+      const glb = await createGLBMesh(nodesGlb([{ name: 'Box', mesh: 0 }]), NO_SIDECAR);
+      applyRootScale(glb, { scale: 2, bake: true });
+      seedGlbInstance(fake, GLB_PATH, glb);
+      const { sceneGraph } = parseTscnContent(
+        `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+${edit ? '[node name="Box" parent="Model"]\ntransform = ' + translated(3, 0, 0) : ''}
+[node name="Marker" type="Node3D" parent="Model/Box"]
+transform = ${translated(1, 0, 0)}`,
+        'res://main.tscn'
+      );
+      const renderer = await ReactThreeTestRenderer.create(
+        <DispatchedScene sceneGraph={sceneGraph!} loader={fake.loader} />
+      );
+      await settleLoads();
+      const root = renderer.scene.instance;
+      root.updateMatrixWorld(true);
+      expect.soft(root.getObjectByName('Box')!.matrixWorld.elements[0]).toBe(2);
+      expect(root.getObjectByName('Marker')!.matrixWorld.elements).toEqual(
+        new THREE.Matrix4().makeTranslation(edit ? 4 : 1, 0, 0).elements
+      );
+      await renderer.unmount();
+    }
+  );
   it.each([
     [false, true, 1, 1, 'none'],
     [false, true, 4, 1, 'armature'],
