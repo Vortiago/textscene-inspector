@@ -169,27 +169,42 @@ function sceneWithCamera(THREE) {
   };
 }
 
-function bindSurfaces(THREE, spatialFrameOf, SCENE_BINDINGS, writeBindings) {
+function bindViews(THREE, name, uniforms, bind) {
   const scene = sceneWithCamera(THREE);
+  const second = sceneWithCamera(THREE);
+  second.camera.position.z = 3;
+  second.camera.rotation.y = -0.4;
+  second.camera.fov = 83;
+  second.camera.updateProjectionMatrix();
   const { camera } = scene;
+  function step(frame, alternate) {
+    camera.position.x = frame / samples;
+    camera.zoom = 1 + frame / samples;
+    camera.updateProjectionMatrix();
+    scene.time = second.time = frame / 60;
+    let checksum = 0;
+    for (let index = 0; index < surfaceCount; index++) {
+      // Reverse the order each frame so both cameras reach the digest outside the timer.
+      const view = alternate && (index + frame) % 2 ? second : scene;
+      const inverse = bind(view, index);
+      checksum = Math.imul(checksum, 31) + Math.round(inverse.elements[0] * 1000);
+    }
+    return checksum;
+  }
+  const observe = () => recordCameraRows(uniforms);
+  return [
+    measure(name, (frame) => step(frame, false), observe),
+    measure(name + ' alternating cameras', (frame) => step(frame, true), observe),
+  ];
+}
+
+function bindSurfaces(THREE, spatialFrameOf, SCENE_BINDINGS, writeBindings) {
   const uniforms = new Map(SCENE_BINDINGS.map(({ uniform }) => [uniform, { value: null }]));
-  return measure(
-    'bind scene uniforms per surface',
-    (frame) => {
-      camera.position.x = frame / samples;
-      camera.zoom = 1 + frame / samples;
-      camera.updateProjectionMatrix();
-      scene.time = frame / 60;
-      let checksum = 0;
-      for (let index = 0; index < surfaceCount; index++) {
-        const draw = spatialFrameOf(scene, index % 4 === 0);
-        writeBindings(SCENE_BINDINGS, uniforms, draw);
-        checksum += Math.round(draw.inverseProjection.elements[0] * 1000);
-      }
-      return checksum;
-    },
-    () => recordCameraRows(uniforms)
-  );
+  return bindViews(THREE, 'bind scene uniforms per surface', uniforms, (scene, index) => {
+    const draw = spatialFrameOf(scene, index % 4 === 0);
+    writeBindings(SCENE_BINDINGS, uniforms, draw);
+    return draw.inverseProjection;
+  });
 }
 
 function bindCompatibility(
@@ -197,30 +212,16 @@ function bindCompatibility(
   { transpileSpatial, disposeSpatial },
   { specialiseSpatial, writeSpatialBindings }
 ) {
-  const scene = sceneWithCamera(THREE);
-  const { camera, directionalLights } = scene;
   const shader = transpileSpatial('shader_type spatial; void fragment() { ALBEDO = vec3(0.5); }', {
     renderingMethod: 'gl_compatibility',
   });
   try {
-    specialiseSpatial(shader, { drawsDirectionalSoftShadows: false, directionalLights });
+    specialiseSpatial(shader, { drawsDirectionalSoftShadows: false, directionalLights: [] });
     const inverse = shader.uniforms.get('scene_data_block.data.inv_projection_matrix');
-    return measure(
-      'bind Compatibility scene per surface',
-      (frame) => {
-        camera.position.x = frame / samples;
-        camera.zoom = 1 + frame / samples;
-        camera.updateProjectionMatrix();
-        scene.time = frame / 60;
-        let checksum = 0;
-        for (let draw = 0; draw < surfaceCount; draw++) {
-          writeSpatialBindings(shader, scene);
-          checksum += Math.round(inverse.value.elements[0] * 1000);
-        }
-        return checksum;
-      },
-      () => recordCameraRows(shader.uniforms)
-    );
+    return bindViews(THREE, 'bind Compatibility scene per surface', shader.uniforms, (scene) => {
+      writeSpatialBindings(shader, scene);
+      return inverse.value;
+    });
   } finally {
     disposeSpatial(shader);
   }
@@ -345,9 +346,9 @@ async function runCpu(root) {
       '/packages/textscene-core/src/shaders/shadows/positional/viewportShadowAtlas.ts'
     );
     const results = record(THREE, pairing, showSceneElements);
-    results.push(bindSurfaces(THREE, spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings));
+    results.push(...bindSurfaces(THREE, spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings));
     const compiler = await server.ssrLoadModule(spatial + 'transpileSpatial.ts');
-    results.push(bindCompatibility(THREE, compiler, bindings));
+    results.push(...bindCompatibility(THREE, compiler, bindings));
     results.push(packLightRows(THREE, TemplateBlock, false), packLightRows(THREE, TemplateBlock, true));
     results.push(packMaterialInputs(THREE, TemplateBlock));
     results.push(retainShadows(THREE, ViewportShadowAtlas));

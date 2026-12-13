@@ -19,10 +19,12 @@ light and surface counts, warm-up and sample counts. The script loads cameras, v
 lights through the same source loader as the renderer in the selected checkout.
 It measures light pairing for plain and mixed lights,
 cluster updates on an unchanged view, energy edits, camera movement, scene uniform binding and
-shadow retention. Both camera rows move and zoom the camera between samples, then bind 256
-surfaces at the same pose. The Forward+ row writes the scene table. The Compatibility row binds
+shadow retention. The camera rows move and zoom one camera between samples, then bind 256
+surfaces. Each method runs once with that camera and once switching to a second camera on
+every other draw. The Forward+ rows write the scene table. The Compatibility rows bind
 a lit spatial shader. Compare each row to itself across checkouts. `cameraSha256` covers the
-projection, view and both inverse matrices after every sample.
+projection, view and both inverse matrices after every sample. In the alternating case the
+last draw changes cameras each sample. Both views contribute to the digest.
 
 The first two packing rows compare one changed scalar beside 64 light rows with changing every
 component of every row. Each sample packs 256 draws. The checksum combines the scalar and one
