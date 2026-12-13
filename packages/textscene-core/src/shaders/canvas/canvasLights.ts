@@ -149,8 +149,10 @@ export function placedPointLightRow(
   shaderTransform: Transform2DColumns
 ): CanvasLightRow {
   const { global, canvasTransform } = light;
+  // A singular inverse returns its input. Keep this row independent of the viewport's next placement.
+  const inverse = transform2DAffineInverse(shaderTransform);
   return {
-    textureMatrix: transform2DAffineInverse(shaderTransform),
+    textureMatrix: inverse === shaderTransform ? { ...inverse } : inverse,
     color: energyColor(light),
     flags: lightFlags(light),
     height: light.height * axisScale(canvasTransform),

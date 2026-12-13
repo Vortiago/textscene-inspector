@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes } from './formatTimes.js';
+import { formatBytes, formatGpuShare } from './formatTimes.js';
+
+describe('formatGpuShare', () => {
+  it.each([
+    [0, '0%'],
+    [0.486, '49%'],
+    [1, '100%'],
+    [1.25, '125%'],
+  ])('formats a measured share of %s without capping late results', (share, expected) =>
+    expect(formatGpuShare(share)).toBe(expected)
+  );
+});
 
 describe('formatBytes', () => {
   it('can display a per-frame average under one byte', () => {
