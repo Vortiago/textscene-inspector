@@ -64,6 +64,30 @@ surface_material_override/0 = SubResource("Coat")
 
 [node name="Instances" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("Many")
+
+[node name="Own" type="CSGMesh3D" parent="."]
+visible = false
+mesh = SubResource("Box")
+material = SubResource("Coat")
+
+[node name="Surface" type="CSGMesh3D" parent="."]
+mesh = SubResource("Box")
+
+[node name="CSGOverride" type="CSGMesh3D" parent="."]
+mesh = SubResource("Box")
+material = SubResource("Coat")
+material_override = SubResource("Surface")
+
+[node name="CSGEmpty" type="CSGMesh3D" parent="."]
+material = SubResource("Coat")
+
+[node name="Extra" type="CSGMesh3D" parent="."]
+mesh = SubResource("Box")
+material = SubResource("Coat")
+material_overlay = SubResource("Surface")
+
+[node name="CSGShape" type="CSGBox3D" parent="."]
+material = SubResource("Coat")
 `;
 
 function hiddenScene() {
@@ -113,6 +137,30 @@ describe('instance defaults without a mounted view', () => {
       expect(await shape.get(PHASE)).toBe(0.875);
       scene.setSource(SOURCE.replace('phase = 0.625', 'phase = 0.5'));
       expect(await scene.getNode('Shape').get(PHASE)).toBe(0.5);
+    } finally {
+      scene.dispose();
+    }
+  });
+
+  it('uses a CSG mesh material ahead of its surface and retains the old value until reset', async () => {
+    const scene = hiddenScene();
+    try {
+      const own = scene.getNode('Own');
+      expect(await own.get(PHASE)).toBe(0.875);
+      expect(await own.call('get_instance_shader_parameter', 'lit')).toEqual(NIL);
+      expect(await own.call('get_instance_shader_parameter', 'index_value')).toBe(7);
+      expect(await scene.getNode('Surface').get(PHASE)).toBe(0.625);
+      expect(await scene.getNode('CSGOverride').get(PHASE)).toBe(0.625);
+      expect(await scene.getNode('CSGEmpty').get(PHASE)).toEqual(NIL);
+      expect(await scene.getNode('CSGShape').get(PHASE)).toBe(0.875);
+      const extra = scene.getNode('Extra');
+      expect(await extra.get(PHASE)).toBe(0.875);
+      expect(await extra.call('get_instance_shader_parameter', 'lit')).toBe(true);
+      expect(await own.set('material', NIL)).toBe(true);
+      expect(await own.get(PHASE)).toBe(0.875);
+      expect(await own.call('get_instance_shader_parameter', 'lit')).toBe(true);
+      await own.set(PHASE, NIL);
+      expect(await own.get(PHASE)).toBe(0.625);
     } finally {
       scene.dispose();
     }

@@ -19,8 +19,9 @@ import { sceneValueOf, valueOfSceneValue, type SceneValue } from './variant.js';
 const LOADED_ID_PREFIX = 'textscene_load_';
 
 function changesMaterials(type: string, property: string): boolean {
-  if (property === 'material' || property === 'use_parent_material')
-    return descendsFromClass(type, 'CanvasItem');
+  if (property === 'material')
+    return descendsFromClass(type, 'CanvasItem') || descendsFromClass(type, 'CSGShape3D');
+  if (property === 'use_parent_material') return descendsFromClass(type, 'CanvasItem');
   if (
     property === 'mesh' ||
     property === 'multimesh' ||
