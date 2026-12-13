@@ -1,7 +1,7 @@
 import type { ParsedScene, SceneGraph } from '../core/SceneGraph.js';
 import { isGltfPath } from '../godot/import/gltf.js';
 import { isEditableInstanceAt } from './editableInstance.js';
-import { GLB_SCENE_ROOT_TYPE, glbPathOf, loneGlbRootPath } from '../resources/glbSceneRoot.js';
+import { GLB_SCENE_ROOT_TYPE, glbPathOf } from '../resources/glbSceneRoot.js';
 import type { ResourceReference } from '../godot/variant/variantValue.js';
 import {
   projectDefaultEnvironmentPath,
@@ -14,12 +14,10 @@ import {
   type ProjectTreeSettings,
   type ProjectViewportSize,
 } from '../parser/projectSettingsParser.js';
-import type { SceneScope, TscnExternalResource, TscnScene } from '../parser/types.js';
+import type { SceneScope, TscnScene } from '../parser/types.js';
 import { PROJECT_FILE_PATH } from '../godot/project/project.js';
 import { readProjectSettings } from '../resources/projectSettingsFile.js';
 import { memoisedImport } from '../resources/memoisedImport.js';
-import { registerInstanceResource } from '../resources/registerInstanceResource.js';
-import { resolveInstancePath } from '../resources/SubResourceResolver.js';
 import {
   sceneFailingReads,
   sceneFileReads,
@@ -28,8 +26,6 @@ import {
 } from '../resources/loadFailure/fileReads.js';
 import { createSceneFileWalk, type WalkInput } from '../resources/sceneFiles/sceneFileWalk.js';
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
-import { SCENE_FILES } from '../resources/fileKinds.js';
-import { boolSlotValue } from '../godot/variant/variantBool.js';
 import type { Scene } from '../scene/openScene.js';
 import {
   bindSceneRuntime,
@@ -40,145 +36,29 @@ import {
   type TreeCamera,
 } from '../scene/sceneRuntime.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
-import { liveInstancePath, scopeOf } from '../resources/liveNode.js';
+import { scopeOf } from '../resources/liveNode.js';
 import { isCamera2DType, isCamera3DType } from './cameraNodeTypes.js';
 import { perObject } from '@textscene/utils/perObject';
 import type { ContainerWrite } from '../core/childVisibility.js';
 import { nodeRegistry } from '../core/NodeRegistry.js';
 import { remoteTargetsOf } from '../nodes/shared/remotetransform/remoteTargets.js';
 import { sortableChildCount, writtenSlotOf } from './canvasItemPass/writtenVisibility.js';
-import { inheritsCanvasMaterial } from './canvasItemPass/canvasItemFields.js';
+import {
+  awaitedInstanceOf,
+  instancedGltfOf,
+  requestGltf,
+  requestSceneChain,
+  settledMaterialChildren,
+} from './sceneInstances.js';
 import { liveTreeOf, type LiveLink, type LiveTree } from './liveSceneTree.js';
 import { nodePathUniquePaths } from './nodePathUniqueNames.js';
 import { resourcePipelineOf } from './sceneResourcePipeline.js';
 import { drawnInstanceDefault } from './instanceUniforms/drawnDefaults.js';
-import { currentSharedTree, subscribeToLoadTicks, treeScenesOf } from './useLiveSceneTree.js';
+import { currentSharedTree, subscribeToLoadTicks } from './useLiveSceneTree.js';
 import { liveFilesOf } from './liveFiles.js';
 import { placedPropertiesOf } from './placedProperty.js';
 
 const loadDefaults = memoisedImport(() => import('./instanceUniforms/declaredDefault.js'));
-
-/** An instance ref, the files it resolves in, and the scene it names. */
-interface InstanceRef {
-  readonly ref: string | undefined;
-  readonly externalResources: readonly TscnExternalResource[];
-  readonly path: string;
-}
-
-/** The scene the step's node instances: as authored, or, once merged, the one its sub-scene root inherits. */
-const instancedSceneOf = perObject(({ raw, step }: LiveLink): InstanceRef | null => {
-  const { externalResources } = step.scope;
-  if (!step.isMerged)
-    return step.instancePath ? { ref: raw.instance, externalResources, path: step.instancePath } : null;
-  const path = liveInstancePath(step.node, step.scope);
-  return path ? { ref: step.node.instance, externalResources, path } : null;
-});
-
-/** The glTF the step's node instances, as authored or through the root of the sub-scene it instances. */
-function instancedGltfOf(link: LiveLink): InstanceRef | null {
-  const instanced = instancedSceneOf(link);
-  return instanced && isGltfPath(instanced.path) ? instanced : null;
-}
-
-/** The scene `link` waits on, as Godot has no such node until it loads: a merged root waits on its glTF. */
-function awaitedInstanceOf(link: LiveLink, loader: ResourceLoader): InstanceRef | null {
-  const { step } = link;
-  // A failed or refused instance is a node of its own, as the view draws it with the failed-load mark.
-  if (step.isFailedInstance || step.isRefusedInstance) return null;
-  if (step.groups.some((group) => group.origin === 'glb')) return null;
-  const instanced = step.isMerged ? instancedGltfOf(link) : instancedSceneOf(link);
-  return instanced && !(isGltfPath(instanced.path) && hasFailedGltf(loader, instanced.path))
-    ? instanced
-    : null;
-}
-
-function hasFailedGltf(loader: ResourceLoader, path: string): boolean {
-  const scene = loader.getCached<TscnScene>('scene', path);
-  if (scene === null) return true;
-  const glbPath = scene ? loneGlbRootPath(scene.nodes) : undefined;
-  return glbPath !== undefined && loader.getCached('glb', glbPath) === null;
-}
-
-// Only a file never asked for: a request for a held one emits its answer again, which re-asks a reader.
-/** Asks for the scene at `path`, then for each scene its root inherits, as Godot loads a base first. */
-function requestSceneChain(loader: ResourceLoader, { ref, externalResources, path }: InstanceRef): void {
-  const scene = loader.getCached<TscnScene>('scene', path);
-  if (scene === undefined) {
-    if (ref) registerInstanceResource(loader, ref, externalResources);
-    loader.request('scene', path);
-    return;
-  }
-  if (!scene) return;
-  // A glTF's scene is one root that draws the file, whose nodes join the tree once the file loads.
-  const glbPath = loneGlbRootPath(scene.nodes);
-  if (glbPath) {
-    requestGltf(loader, glbPath);
-    return;
-  }
-  const base = baseInstanceOf(scene, path);
-  if (base) requestSceneChain(loader, base);
-}
-
-function baseInstanceOf(scene: TscnScene, path: string): InstanceRef | null {
-  const ref = scene.nodes.length === 1 ? scene.nodes[0]!.instance : undefined;
-  const base = ref && resolveInstancePath(ref, scene.externalResources);
-  return base && base !== path ? { ref, externalResources: scene.externalResources, path: base } : null;
-}
-
-/** Resolve the root class of a packed child before deciding whether its subtree inherits. */
-async function settleCanvasChild(
-  loader: ResourceLoader,
-  child: InstanceRef,
-  seen: Set<string>
-): Promise<void> {
-  for (let next: InstanceRef | null = child; next && !seen.has(next.path) && !isGltfPath(next.path);) {
-    seen.add(next.path);
-    if (next.ref) registerInstanceResource(loader, next.ref, next.externalResources);
-    const scene: TscnScene | null = await loader.settledFile(SCENE_FILES, next.path);
-    next = scene && baseInstanceOf(scene, next.path);
-  }
-}
-
-/** Walk only the unbroken material chain. Repeat over the new cache snapshot after an instance loads. */
-async function inheritingCanvasItems(
-  tree: LiveTree,
-  link: LiveLink,
-  loader: ResourceLoader
-): Promise<readonly string[]> {
-  const seen = new Set<string>();
-  for (;;) {
-    const paths: string[] = [];
-    const pending: Promise<void>[] = [];
-    tree.fold<void, void>(
-      undefined,
-      (child, _, descend) => {
-        const instance = awaitedInstanceOf(child, loader);
-        if (instance) {
-          const raw = child.raw.rawProperties;
-          if (boolSlotValue(raw.use_parent_material) === false || boolSlotValue(raw.top_level) === true)
-            return;
-          if (!seen.has(instance.path) && !isGltfPath(instance.path))
-            pending.push(settleCanvasChild(loader, instance, seen));
-          return;
-        }
-        if (!inheritsCanvasMaterial(child.step.node)) return;
-        paths.push(child.path);
-        descend();
-      },
-      link
-    );
-    if (!pending.length) return paths;
-    await Promise.all(pending);
-    tree = liveTreeOf(tree.roots, { ...tree.ctx, sceneCache: treeScenesOf(loader) });
-    const refreshed = tree.at(link.path);
-    if (!refreshed) return [];
-    link = refreshed;
-  }
-}
-
-function requestGltf(loader: ResourceLoader, glbPath: string): void {
-  if (loader.getCached('glb', glbPath) === undefined) loader.request('glb', glbPath);
-}
 
 /** The resource an id of a node's own texts names, in the scene file the node's scope reads. */
 function resourceInScope(scope: SceneScope, rootScenePath: string) {
@@ -257,7 +137,8 @@ function treeNodeOf(
       nodeRegistry.sortedProperties(node.type)?.(node, sortableChildCount(tree, link.step))[property],
     placedProperty: (property) => placed(link, property),
     remoteTargets: (writes, newPath) => remoteTargetsOf(tree, link, writes, newPath),
-    inheritingCanvasItems: () => inheritingCanvasItems(tree, link, root.loader),
+    inheritingCanvasItems: async () =>
+      (await settledMaterialChildren(tree, link, root.loader, 'canvas'))?.paths ?? [],
     instanceShaderDefault: async (name) =>
       drawnInstanceDefault(root.graph, link.path, name) ?? (await instanceShaderDefaults(name)).get(name),
     instanceShaderDefaults,

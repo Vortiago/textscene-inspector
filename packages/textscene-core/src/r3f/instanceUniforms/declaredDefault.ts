@@ -26,6 +26,7 @@ import type { RenderingMethod } from '../../shaders/preprocessor/renderingMethod
 import { instanceUniformDefault } from '../../shaders/uniforms/instanceUniforms.js';
 import { canvasItemFieldsOf, inheritsCanvasMaterial } from '../canvasItemPass/canvasItemFields.js';
 import type { LiveLink, LiveStep, LiveTree } from '../liveSceneTree.js';
+import { settledMaterialChildren } from '../sceneInstances.js';
 import { liveNodePatches } from '../liveNodePatches.js';
 import { liveScenePassResults } from '../liveScenePass.js';
 import { loadShaderDecoders } from '../shaderDecoders.js';
@@ -152,6 +153,7 @@ export function declaredDefaults(
   name?: string
 ): Promise<ReadonlyMap<string, VariantValue>> {
   const { step } = link;
+  let children: ReturnType<typeof settledMaterialChildren> | undefined;
   return settledRead(loader, async (snapshot, loadedFile, cache) => {
     const defaults = new Map<string, VariantValue>();
     let combined: readonly ScopedReference[] | undefined;
@@ -159,18 +161,19 @@ export function declaredDefaults(
     if (
       descendsFromClass(type, 'CSGShape3D') &&
       hasGeometryBase(type, rawProperties, ancestors.at(-1)?.step.node.type ?? null) &&
-      // A non-CSG child such as a Path3D adds no brush. Its pending file must not hold up a write.
-      step.groups.some((group) =>
-        group.children.some((child) =>
-          descendsFromClass(tree.stepOf(child, group.scope).node.type, 'CSGShape3D')
-        )
-      ) &&
-      !snapshot.read(nodeReference(rawProperties['material_override'], step.scope), MATERIAL).value
+      step.groups.some((group) => group.children.length > 0)
     ) {
-      const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
-      combined = await (
-        await loadCsgMaterials()
-      ).combinedMaterials(tree, link, patches, loadedFile, loader, settings, cache);
+      const override = snapshot.read(nodeReference(rawProperties['material_override'], step.scope), MATERIAL);
+      if (override.status === 'pending') return defaults;
+      if (!override.value) {
+        const active = await (children ??= settledMaterialChildren(tree, link, loader, 'csg'));
+        if (active?.paths.length) {
+          const patches = liveScenePassResults(liveNodePatches, active.tree, snapshot);
+          combined = await (
+            await loadCsgMaterials()
+          ).combinedMaterials(active.tree, active.link, patches, loadedFile, loader, settings, cache);
+        }
+      }
     }
     for (const shader of shaders(snapshot, step, ancestors, combined)) {
       const declarations = await readDeclarations(snapshot, shader, method);
