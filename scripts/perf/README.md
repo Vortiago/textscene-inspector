@@ -37,6 +37,27 @@ Each row keeps the samples in order (`ms`), the longest step (`maxMs`) and their
 frames. A reused array contributes zero even when its contents change. This measures one
 source of allocation. The times cover the individual CPU operations and cannot predict FPS.
 
+## Compare CPU reports
+
+Use the same version of the benchmark for both checkouts. Supply each pair in before, after
+order even if you ran it in reverse. Use an odd number of pairs to get one middle run.
+
+```sh
+pnpm perf:compare /tmp/lights-before.json /tmp/lights-after.json
+pnpm perf:compare before1.json after1.json before2.json after2.json before3.json after3.json --out result.json
+```
+
+The command accepts CPU reports from `perf:lights`, [`perf:shaders`](shaders.md) or
+[`perf:templates`](templates.md). It checks the Node version, CPU, workload, sample counts,
+case names, checksums and output hashes across the runs. Compare profiled runs separately.
+If the set of cases changed, repeat the runs with the same cases on both sides.
+
+Each row compares the median of a statistic across runs. For example, `maxMs` compares the
+median of each side's slowest batches. The median uses the lower middle value for an even
+count. A positive percentage means the time increased. A zero control has no percentage.
+The JSON keeps every run's value in input order, including isolated stalls. Checksums cover
+the measured data. Use `ref:diff` against Godot for the image comparison.
+
 ## Replay edits in the browser
 
 ```sh

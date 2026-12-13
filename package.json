@@ -71,6 +71,7 @@
     "perf:resources": "node scripts/perf/resources.mjs",
     "perf:record": "node scripts/perf/record.mjs",
     "perf:lights": "node scripts/perf/spatialLights.mjs",
+    "perf:compare": "node scripts/perf/compare.mjs",
     "ref:godot": "node scripts/godot-ref/run.mjs",
     "ref:ours": "node scripts/godot-ref/capture-ours.mjs",
     "ref:diff": "node scripts/godot-ref/diff.mjs",

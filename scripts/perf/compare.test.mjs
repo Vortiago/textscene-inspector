@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { compareReports } from './compare.mjs';
+
+const setup = { node: 'v24.0.0', cpu: 'test', warmup: 1, samples: 2 };
+const camera = { name: 'camera', checksum: 0, cameraSha256: 'abc', ms: [4, 8] };
+const energy = { name: 'light', checksum: 1, packedSha256: 'def', ms: [5, 6] };
+const light = (change = {}) => ({ ...setup, results: [{ ...camera, ...change }, energy] });
+const shader = (change = {}) => ({
+  ...setup,
+  materials: 16,
+  results: [
+    { phase: 'material', kind: 'spatial', distinct: true, defaultsSha256: '123', ms: [1, 5], ...change },
+  ],
+});
+
+describe('compareReports', () => {
+  it('pairs cases by name and takes the median per statistic across runs, retaining stalls', () => {
+    const revised = light({ ms: [2, 6] });
+    revised.results.reverse();
+    const data = compareReports([
+      light(),
+      revised,
+      light({ ms: [10, 24] }),
+      light({ ms: [2, 1000] }),
+      light(),
+      revised,
+    ]);
+    expect(data.pairs).toBe(3);
+    expect(data.results[0]).toMatchObject({
+      label: 'camera',
+      metric: 'medianMs',
+      before: 4,
+      after: 2,
+      percent: -50,
+    });
+    expect(data.results.find((row) => row.label === 'camera' && row.metric === 'maxMs')).toMatchObject({
+      before: 8,
+      after: 6,
+      series: [8, 6, 24, 1000, 8, 6],
+    });
+  });
+
+  it('reports no percentage when the control time is zero', () => {
+    expect(compareReports([light({ ms: [0, 0] }), light()]).results[0].percent).toBeNull();
+  });
+
+  it('compares V8 pauses within profiled shader runs only', () => {
+    const profiled = shader({ collections: [[{ ms: 3 }, { ms: 1 }], []] });
+    const quiet = shader({ collections: [[], []] });
+    expect(compareReports([profiled, quiet]).results).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ metric: 'gcTotalMs', before: 4, after: 0 }),
+        expect.objectContaining({ metric: 'gcLongestMs', before: 3, after: 0 }),
+      ])
+    );
+    expect(() => compareReports([profiled, shader()])).toThrow('Mixed profiled');
+    expect(() => compareReports([profiled, shader({ collections: [[{ ms: -1 }], []] })])).toThrow('GC time');
+    expect(() => compareReports([profiled, shader({ collections: [[]] })])).toThrow('GC samples');
+  });
+
+  it('checks every generated template program and the template inputs', () => {
+    const input = {
+      ...setup,
+      file: 'sky.glsl',
+      defines: '',
+      programs: [{ sha256: 'a' }, { sha256: 'b' }],
+      times: { emit: { ms: [1, 2] } },
+    };
+    const other = structuredClone(input);
+    expect(() => compareReports([input, { ...other, programs: [] }])).toThrow('template output');
+    expect(compareReports([input, other]).results[0].label).toBe('emit');
+    expect(() => compareReports([input, { ...other, defines: 'USE_HALF' }])).toThrow('workload');
+    other.programs[1].sha256 = 'c';
+    expect(() => compareReports([input, other])).toThrow('differs for emit');
+  });
+
+  it('allows a change in allocation counts or sharing only when outputs match', () => {
+    expect(compareReports([shader({ treesPerBatch: 16 }), shader({ treesPerBatch: 1 })]).pairs).toBe(1);
+    expect(() => compareReports([shader(), shader({ defaultsSha256: 'other' })])).toThrow(
+      'differs for material'
+    );
+    expect(() => compareReports([light(), light({ checksum: 9 })])).toThrow('differs for camera');
+    expect(() => compareReports([light(), light({ cameraSha256: 'other' })])).toThrow('differs for camera');
+    expect(() => compareReports([light(), light({ name: 'renamed' })])).toThrow('differs for camera');
+  });
+
+  it('rejects incomplete runs, duplicate cases, different CPUs and invalid timings', () => {
+    expect(() => compareReports([])).toThrow('pairs');
+    expect(() => compareReports([light()])).toThrow('pairs');
+    expect(() => compareReports([light(), { ...light(), cpu: 'other' }])).toThrow('environment');
+    expect(() => compareReports([light(), { ...light(), samples: 0 }])).toThrow('CPU reports');
+    expect(() => compareReports([light(), { ...light(), results: [] }])).toThrow('No measurements');
+    expect(() => compareReports([light(), { ...light(), results: [camera] }])).toThrow('different cases');
+    expect(() => compareReports([light(), { ...setup, results: [{}] }])).toThrow('light checksum');
+    expect(() => compareReports([light(), light({ name: 'light' })])).toThrow('Duplicate');
+    expect(() => compareReports([light(), light({ ms: [1] })])).toThrow('samples');
+    expect(() => compareReports([light(), light({ ms: [-1, 2] })])).toThrow('samples');
+    expect(() => compareReports([light(), light({ ms: [1, null] })])).toThrow('samples');
+  });
+});

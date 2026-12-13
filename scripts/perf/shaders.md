@@ -5,12 +5,16 @@ Run the same benchmark from one checkout against two sets of installed sources.
 ```sh
 pnpm perf:shaders --source ../main --out /tmp/before.json
 pnpm perf:shaders --out /tmp/after.json
+pnpm perf:compare /tmp/before.json /tmp/after.json
 ```
 
 The command uses the current checkout's workloads. `--source` changes the TypeScript
 implementation. The command checks the source root before loading the parser. Omit
 `--out` to print JSON. Match the CPU and Node version and repeat both runs in reverse order
 on an idle machine.
+
+[`perf:compare`](README.md#compare-cpu-reports) checks the defaults and compares one or more
+pairs. With `--gc` reports it also compares the total time in collections and the longest pause.
 
 Each sample prepares 16 materials. A spatial edit changes the bands in the weave shader from
 the live reload scene. A canvas edit changes an included function's uniform declaration,

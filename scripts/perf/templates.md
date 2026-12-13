@@ -24,8 +24,12 @@ the command.
 ```sh
 pnpm perf:templates effects/octmap_filter.glsl --define USE_TEXTURE_ARRAY --source ../baseline --out /tmp/before.json
 pnpm perf:templates effects/octmap_filter.glsl --define USE_TEXTURE_ARRAY --out /tmp/after.json
+pnpm perf:compare /tmp/before.json /tmp/after.json
 node --cpu-prof --cpu-prof-dir=/tmp scripts/perf/templates.mjs effects/octmap_filter.glsl --define USE_TEXTURE_ARRAY --samples 30
 ```
+
+[`perf:compare`](README.md#compare-cpu-reports) checks the passes and GLSL digest in every
+sample and compares the times for each phase.
 
 Each sample starts with new pass materials and one backend shared by those
 materials. `times` gives each phase's samples in order (`ms`), the median and p90 by
