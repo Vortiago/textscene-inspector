@@ -72,21 +72,26 @@ scale = Vector3(1, 2, 3)
     expect(() => checkFixtureTransforms([{ file: parent }], read)).toThrow(`${node} uses nonstored position`);
   });
 
-  it('rejects a deep override whose parent exists only inside the instance', () => {
-    const read = (path) =>
-      path.endsWith('child.tscn')
-        ? `[gd_scene format=3]
+  it.each(['child.tscn', 'res://Child.TSCN'])(
+    'rejects a deep override whose parent exists only inside %s',
+    (ref) => {
+      const read = (path) =>
+        path.endsWith(ref.replace('res://', ''))
+          ? `[gd_scene format=3]
 [node name="Root" type="Node3D"]
 [node name="Pivot" type="Node3D" parent="."]
 [node name="Mesh" type="MeshInstance3D" parent="Pivot"]`
-        : `[gd_scene format=3]
-[ext_resource type="PackedScene" path="child.tscn" id="child"]
+          : `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${ref}" id="child"]
 [node name="Root" type="Node"]
 [node name="Instance" parent="." instance=ExtResource("child")]
 [node name="Mesh" parent="Instance/Pivot"]
 position = Vector3(1, 2, 3)`;
-    expect(() => checkFixtureTransforms(scenes, read)).toThrow('Mesh (MeshInstance3D)');
-  });
+      expect(() => checkFixtureTransforms(scenes, read)).toThrow(
+        'Mesh (MeshInstance3D) uses nonstored position'
+      );
+    }
+  );
 
   it('checks the instanced file itself and overrides below its root', () => {
     const read = (path) =>
@@ -125,6 +130,20 @@ position = Vector2(2, 3)`;
     checkFixtureTransforms(scenes, read);
     expect(read).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['user://external.tscn', 'res://../external.tscn'])(
+    'checks the local type without reading %s',
+    (ref) => {
+      const read = vi.fn(
+        () => `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${ref}" id="child"]
+[node name="Root" type="Node3D" instance=ExtResource("child")]
+position = Vector3(1, 2, 3)`
+      );
+      expect(() => checkFixtureTransforms(scenes, read)).toThrow('Root (Node3D) uses nonstored position');
+      expect(read).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('checks the declared type when authoring a fixture with a missing instance', () => {
     const file = 'test-missing-external-scene.tscn';

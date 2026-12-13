@@ -24,7 +24,7 @@ function instanceFile(path, ref, resources, repoRoot) {
   const origin = RES_SCHEME + relative(root, path).split(sep).join('/');
   const address = resolveExtResourcePath(ref, resources, origin);
   const child = address && resolveResPath(root, address);
-  if (!child || !(child.endsWith('.tscn') || isGltfPath(child))) return null;
+  if (!child || !(child.toLowerCase().endsWith('.tscn') || isGltfPath(child))) return null;
   return normalize(child);
 }
 
@@ -90,12 +90,12 @@ export function checkFixtureTransforms(
       const at = seating.pathOf.get(seating.seated.get(node));
       if (node.instance) {
         const child = instanceFile(path, node.instance, scene.externalResources, repoRoot);
-        if (!child?.startsWith(fixtureRoot)) continue;
         // Missing resources are intentional in some lint fixtures. Captures require a complete scene.
-        if (!authoring || existsSync(child)) {
+        if (child?.startsWith(fixtureRoot) && (!authoring || existsSync(child))) {
           const inherited = nodeTypesOf(child, `${file}:${line} ${node.name}`);
-          if (at === undefined) continue;
-          for (const [key, type] of inherited) types.set(pathUnder(at, key), type);
+          if (at !== undefined) {
+            for (const [key, type] of inherited) types.set(pathUnder(at, key), type);
+          }
         }
       } else if (node.type && at !== undefined) {
         types.set(at, node.type);
