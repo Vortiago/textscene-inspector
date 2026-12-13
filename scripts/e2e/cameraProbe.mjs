@@ -20,7 +20,7 @@ export function installViewMatrixProbe() {
       for (let column = 0; column < 4; column++) {
         let sum = 0;
         for (let k = 0; k < 4; k++) sum += floats[k * 4 + row] * floats[INV_PROJECTION + column * 4 + k];
-        if (Math.abs(sum - (row === column ? 1 : 0)) > 1e-3) return false;
+        if (!Number.isFinite(sum) || Math.abs(sum - (row === column ? 1 : 0)) > 1e-3) return false;
       }
     }
     return true;
@@ -46,25 +46,51 @@ export function installViewMatrixProbe() {
     return matrix;
   }
 
+  /** Source offsets and lengths count elements. A zero length runs to the end of the view. */
+  function bytesOf(source, offset = 0, length = 0) {
+    const stride = source.BYTES_PER_ELEMENT ?? 1;
+    const start = offset * stride;
+    const size = length ? length * stride : source.byteLength - start;
+    return new Uint8Array(source.buffer ?? source, (source.byteOffset ?? 0) + start, size);
+  }
+
+  function observe(canvas, bytes) {
+    const floats = new Float32Array(bytes.buffer, 0, Math.floor(bytes.length / 4));
+    if (floats.length < INV_VIEW_ROWS + 12 || !opensWithProjection(floats) || !holdsViewport(floats, canvas))
+      return;
+    const entry = byCanvas.get(canvas) ?? { updates: 0, matrix: null };
+    entry.matrix = viewMatrixOf(floats);
+    entry.updates += 1;
+    byCanvas.set(canvas, entry);
+  }
+
+  /** Mirror each bound block. Navigation can write just the world rows, leaving the projection intact. */
   function patch(proto) {
     if (!proto) return;
-    const originalBufferSubData = proto.bufferSubData;
-    proto.bufferSubData = function patchedBufferSubData(target, dstOffset, source, srcOffset = 0, ...rest) {
-      if (target === this.UNIFORM_BUFFER && dstOffset === 0 && this.canvas && ArrayBuffer.isView(source)) {
-        const byteOffset = source.byteOffset + srcOffset * (source.BYTES_PER_ELEMENT ?? 1);
-        const floats = new Float32Array(
-          source.buffer,
-          byteOffset,
-          Math.floor((source.byteOffset + source.byteLength - byteOffset) / 4)
-        );
-        if (opensWithProjection(floats) && holdsViewport(floats, this.canvas)) {
-          const entry = byCanvas.get(this.canvas) ?? { updates: 0, matrix: null };
-          entry.matrix = viewMatrixOf(floats);
-          entry.updates += 1;
-          byCanvas.set(this.canvas, entry);
-        }
+    const buffers = new WeakMap();
+    const { bufferData, bufferSubData } = proto;
+    proto.bufferData = function patchedBufferData(...args) {
+      const result = bufferData.apply(this, args);
+      const [target, source, , offset, length] = args;
+      if (target !== this.UNIFORM_BUFFER || source == null) return result;
+      const buffer = this.getParameter(this.UNIFORM_BUFFER_BINDING);
+      if (!buffer) return result;
+      const bytes =
+        typeof source === 'number' ? new Uint8Array(source) : bytesOf(source, offset, length).slice();
+      buffers.set(buffer, bytes);
+      if (typeof source !== 'number') observe(this.canvas, bytes);
+      return result;
+    };
+    proto.bufferSubData = function patchedBufferSubData(...args) {
+      const result = bufferSubData.apply(this, args);
+      const [target, dstOffset, source, offset, length] = args;
+      if (target !== this.UNIFORM_BUFFER) return result;
+      const bytes = buffers.get(this.getParameter(this.UNIFORM_BUFFER_BINDING));
+      if (bytes) {
+        bytes.set(bytesOf(source, offset, length), dstOffset);
+        observe(this.canvas, bytes);
       }
-      return originalBufferSubData.call(this, target, dstOffset, source, srcOffset, ...rest);
+      return result;
     };
   }
 
