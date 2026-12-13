@@ -12,12 +12,12 @@ export class ObservedTargets {
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
     const { setRenderTarget, initRenderTarget } = renderer;
-    this.hooks.replace(renderer, 'setRenderTarget', (target, face, level) => {
+    this.hooks.wrap(renderer, 'setRenderTarget', (target, face, level) => {
       setRenderTarget.call(renderer, target, face, level);
       // three stores all colour attachments in textures, including on a multiple render target.
       if (target) this.observe(target as Target);
     });
-    this.hooks.replace(renderer, 'initRenderTarget', (target) => {
+    this.hooks.wrap(renderer, 'initRenderTarget', (target) => {
       initRenderTarget.call(renderer, target);
       this.observe(target);
     });
@@ -26,7 +26,7 @@ export class ObservedTargets {
   }
 
   private observe(target: Target): void {
-    if (!this.hooks.active || this.byTarget.has(target)) return;
+    if (this.byTarget.has(target)) return;
     const ref = new WeakRef(target);
     this.byTarget.set(target, ref);
     this.held.add(ref);
@@ -47,7 +47,17 @@ export class ObservedTargets {
       if (target) live.push(target);
       else this.held.delete(ref);
     }
-    return targetMemory(live, this.renderer.capabilities?.maxSamples ?? 0);
+    const { capabilities, extensions, properties } = this.renderer;
+    return targetMemory(live, capabilities?.maxSamples ?? 0, {
+      norm16:
+        live.some((target) => target.textures.some((texture) => texture.normalized)) &&
+        extensions?.has('EXT_texture_norm16'),
+      rendersToTexture: (target) => {
+        if (!extensions?.has('WEBGL_multisampled_render_to_texture')) return false;
+        const flags = properties.get(target) as { __useRenderToTexture?: boolean };
+        return flags.__useRenderToTexture !== false;
+      },
+    });
   }
 
   stop(): void {

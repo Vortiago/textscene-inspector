@@ -1,6 +1,6 @@
 # Inspect render targets and shader builds
 
-In the preview, open **Display** and enable **Performance**. Expand **Targets** for a list of
+In the previewer, open **Display** and enable **Performance**. Expand **Targets** for a list of
 live render targets and the programs built while profiling. The tables refresh with the other
 performance numbers. Leave the panel open when editing a file to watch targets and programs
 change. Reusing an existing program keeps its original measurements.
@@ -26,16 +26,19 @@ The time columns describe each program's build and remain with it across recordi
 ## Targets
 
 The list includes targets bound or initialised since Performance started, including one bound
-when it started. The viewer cannot enumerate earlier allocations that it never sees again.
+when it started. The profiler cannot enumerate earlier allocations that it never sees again.
 The next bind after a resize reports the new size. Disposing a target removes its row.
 
 - Sizes are in device pixels. The third dimension counts faces, layers or volume slices.
 - Bytes estimate logical colour and depth storage, including mips and multisample buffers.
   The estimate counts 24-bit depth as one four-byte word. Float depth with stencil takes two.
   A shared texture appears in each row that uses it and counts once in the total.
+  A cube has six single-sampled faces. When WebGL draws directly to a multisampled texture,
+  the estimate includes only the textures and any separate depth renderbuffer. Otherwise it
+  adds the multisample storage to each resolved attachment.
 - The estimate excludes driver padding, tiling, compression, temporary work, the browser's
   drawing buffer and ordinary sampled textures. Actual GPU memory use can differ.
-  An unknown format gives a null size and total.
+  An unsized or unknown format gives a null size and total.
 
 ## Shader builds
 

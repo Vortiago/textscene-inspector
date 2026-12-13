@@ -84,6 +84,19 @@ describe('targetMemory', () => {
     expect(targetBytes).toBe(8 * 8 * (4 + 4) * (1 + 4));
   });
 
+  it('keeps a cube single sampled even when the target requests multisampling', () => {
+    const cube = new THREE.WebGLCubeRenderTarget(8, { samples: 4 });
+    expect(memoryOf(cube).targets[0]).toMatchObject({ samples: 0, bytes: 8 * 8 * 6 * 8 });
+  });
+
+  it('counts only the separate depth renderbuffer when multisampling directly to a texture', () => {
+    const target = new THREE.WebGLRenderTarget(8, 4, { samples: 4 });
+    const direct = () => targetMemory([target], 4, { rendersToTexture: () => true });
+    expect(direct().targetBytes).toBe(8 * 4 * (4 + 4 * 4));
+    target.depthTexture = new THREE.DepthTexture(8, 4, THREE.FloatType);
+    expect(direct().targetBytes).toBe(8 * 4 * (4 + 4));
+  });
+
   it('leaves an unknown format unpriced and shows the other attachments', () => {
     const target = new THREE.WebGLRenderTarget(4, 4);
     target.texture.internalFormat = 'OTHER' as THREE.PixelFormatGPU;

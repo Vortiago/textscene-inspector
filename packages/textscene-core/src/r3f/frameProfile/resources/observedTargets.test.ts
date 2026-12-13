@@ -15,6 +15,20 @@ function fixture(bound?: THREE.WebGLRenderTarget) {
 }
 
 describe('ObservedTargets', () => {
+  it('uses the direct multisample path unless the renderer excluded the target', () => {
+    const { renderer, observed } = fixture();
+    const target = new THREE.WebGLRenderTarget(8, 4, { samples: 2, depthBuffer: false });
+    const flags = { __useRenderToTexture: true };
+    Object.assign(renderer, {
+      extensions: { has: (name: string) => name === 'WEBGL_multisampled_render_to_texture' },
+      properties: { get: () => flags },
+    });
+    renderer.initRenderTarget(target);
+    expect(observed.snapshot().targetBytes).toBe(8 * 4 * 4);
+    flags.__useRenderToTexture = false;
+    expect(observed.snapshot().targetBytes).toBe(8 * 4 * 4 * 3);
+  });
+
   it('tracks a bound target and subsequent initialisations, keeping one row per target', () => {
     const first = new THREE.WebGLRenderTarget(2, 4);
     const second = new THREE.WebGLRenderTarget(4, 4);

@@ -24,18 +24,31 @@ const INTEGER_TYPE: Readonly<Record<number, string>> = {
 };
 
 /** The storage choice of WebGLTextures.getInternalFormat in three r187. */
-export function colourFormat({ internalFormat, format, type, colorSpace }: THREE.Texture): string {
+export function colourFormat(
+  { internalFormat, format, type, colorSpace, normalized }: THREE.Texture,
+  norm16 = false
+): string {
   if (internalFormat) return internalFormat;
   const integer = INTEGER_CHANNELS[format];
   if (integer && INTEGER_TYPE[type]) return integer + INTEGER_TYPE[type];
   const channels = COLOUR_CHANNELS[format];
   if (channels) {
+    if (normalized && norm16 && type === THREE.UnsignedShortType) return channels + '16';
+    if (normalized && norm16 && type === THREE.ShortType) return channels + '16_SNORM';
+    if (format === THREE.RGBFormat) {
+      if (type === THREE.UnsignedInt101111Type) return 'R11F_G11F_B10F';
+      if (type === THREE.UnsignedInt5999Type) return 'RGB9_E5';
+      return 'RGB';
+    }
+    if (format === THREE.RGBAFormat) {
+      if (type === THREE.UnsignedShort4444Type) return 'RGBA4';
+      if (type === THREE.UnsignedShort5551Type) return 'RGB5_A1';
+    }
     if (type === THREE.FloatType) return channels + '32F';
     if (type === THREE.HalfFloatType) return channels + '16F';
-    if (type === THREE.UnsignedShortType) return channels + '16';
-    if (type === THREE.ShortType) return channels + '16_SNORM';
     if (type === THREE.UnsignedByteType)
-      return format === THREE.RGBAFormat && colorSpace === THREE.SRGBColorSpace
+      return format === THREE.RGBAFormat &&
+        THREE.ColorManagement.getTransfer(colorSpace) === THREE.SRGBTransfer
         ? 'SRGB8_ALPHA8'
         : channels + '8';
   }

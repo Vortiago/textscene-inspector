@@ -6,8 +6,8 @@ export function formatMs(ms: number): string {
   return ms.toFixed(2);
 }
 
-/** @canonical a GPU time in ms, or the pending mark while no result has arrived */
-export function formatGpuMs(ms: number | null): string {
+/** @canonical a time in ms, or the pending mark while no result has arrived */
+export function formatPendingMs(ms: number | null): string {
   return ms === null ? PENDING : formatMs(ms);
 }
 

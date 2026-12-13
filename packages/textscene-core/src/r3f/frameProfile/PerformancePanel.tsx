@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { FrameStats, FrameTimings } from './frameStats.js';
-import { formatCount, formatGpuMs, formatMs, PENDING } from './formatTimes.js';
+import { formatCount, formatPendingMs, formatMs, PENDING } from './formatTimes.js';
 import { PERFORMANCE_TESTIDS } from './performanceTestIds.js';
 import { ResourcePanel } from './resources/ResourcePanel.js';
 import styles from './PerformancePanel.module.css';
@@ -75,7 +75,7 @@ function StepTable({ steps }: { steps: FrameTimings['steps'] }) {
           <tr key={step}>
             <th scope="row">{step}</th>
             <td>{formatMs(cpuMs)}</td>
-            <td>{formatGpuMs(gpuMs)}</td>
+            <td>{formatPendingMs(gpuMs)}</td>
             <td>{formatCount(drawCallsPerFrame)}</td>
             <td>{formatCount(runsPerFrame)}</td>
           </tr>

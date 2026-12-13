@@ -33,19 +33,17 @@ export class ProgramBuilds {
 
   constructor(gl: WebGL2RenderingContext, now: () => number) {
     const { compileShader, linkProgram, getProgramInfoLog, getProgramParameter } = gl;
-    this.hooks.replace(gl, 'compileShader', (shader) => {
-      if (!this.hooks.active) return compileShader.call(gl, shader);
+    this.hooks.wrap(gl, 'compileShader', (shader) => {
       const start = now();
       compileShader.call(gl, shader);
       this.shaders.set(shader, { start, ms: now() - start });
     });
-    this.hooks.replace(gl, 'linkProgram', (program) => {
-      if (!this.hooks.active) return linkProgram.call(gl, program);
+    this.hooks.wrap(gl, 'linkProgram', (program) => {
       const start = now();
       linkProgram.call(gl, program);
       this.links.set(program, { start, ms: now() - start, query: null });
     });
-    this.hooks.replace(gl, 'getProgramInfoLog', (program) => {
+    this.hooks.wrap(gl, 'getProgramInfoLog', (program) => {
       const link = this.pending(program);
       if (!link) return getProgramInfoLog.call(gl, program);
       const start = now();
@@ -53,7 +51,7 @@ export class ProgramBuilds {
       link.query = { start, ms: now() - start };
       return result;
     });
-    this.hooks.replace(gl, 'getProgramParameter', (program, parameter) => {
+    this.hooks.wrap(gl, 'getProgramParameter', (program, parameter) => {
       const link = this.pending(program);
       if (!link) return getProgramParameter.call(gl, program, parameter);
       const start = now();
@@ -70,7 +68,6 @@ export class ProgramBuilds {
   }
 
   private pending(program: WebGLProgram): LinkTime | undefined {
-    if (!this.hooks.active) return;
     const link = this.links.get(program);
     return link?.query === null ? link : undefined;
   }

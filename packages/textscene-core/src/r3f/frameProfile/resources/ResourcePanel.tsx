@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatMs, PENDING } from '../formatTimes.js';
+import { formatMs, formatPendingMs } from '../formatTimes.js';
 import type { ProgramBuild } from './programBuilds.js';
 import type { ResourceStats } from './renderResources.js';
 import type { TargetSize } from './targetMemory.js';
@@ -41,8 +41,8 @@ function ProgramRow({ build }: { build: ProgramBuild }) {
       </th>
       <td>{formatMs(compileMs)}</td>
       <td>{formatMs(linkMs)}</td>
-      <td>{firstQueryMs === null ? PENDING : formatMs(firstQueryMs)}</td>
-      <td>{readyByMs === null ? PENDING : formatMs(readyByMs)}</td>
+      <td>{formatPendingMs(firstQueryMs)}</td>
+      <td>{formatPendingMs(readyByMs)}</td>
     </tr>
   );
 }

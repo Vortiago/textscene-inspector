@@ -43,8 +43,17 @@ function addBytes(total: number | null, extra: number | null): number | null {
   return total === null || extra === null ? null : total + extra;
 }
 
+interface StorageOptions {
+  readonly norm16?: boolean;
+  readonly rendersToTexture?: (target: THREE.WebGLRenderTarget) => boolean;
+}
+
 /** A snapshot of logical attachment storage, excluding driver padding and compression. */
-export function targetMemory(live: Iterable<THREE.WebGLRenderTarget>, maxSamples: number): TargetMemory {
+export function targetMemory(
+  live: Iterable<THREE.WebGLRenderTarget>,
+  maxSamples: number,
+  { norm16, rendersToTexture }: StorageOptions = {}
+): TargetMemory {
   const targets: TargetSize[] = [];
   const counted = new Set<THREE.Texture>();
   let targetBytes: number | null = 0;
@@ -52,8 +61,9 @@ export function targetMemory(live: Iterable<THREE.WebGLRenderTarget>, maxSamples
     const { width, height } = target;
     const cube = (target as THREE.WebGLCubeRenderTarget).isWebGLCubeRenderTarget;
     const layers = cube ? 6 : target.depth;
-    const samples = Math.min(maxSamples, target.samples);
-    const extra = width * height * samples;
+    const samples = cube ? 0 : Math.min(maxSamples, target.samples);
+    const direct = samples > 0 && rendersToTexture?.(target);
+    const extra = direct ? 0 : width * height * samples;
     let bytes: number | null = 0;
     function attachment(texture: THREE.Texture | null, format: string, texels: number): AttachmentSize {
       const size = storageBytes(format, texels + extra);
@@ -65,10 +75,12 @@ export function targetMemory(live: Iterable<THREE.WebGLRenderTarget>, maxSamples
       return { format, bytes: size };
     }
     const colours = target.textures.map((texture) =>
-      attachment(texture, colourFormat(texture), colourTexels(texture, width, height, layers))
+      attachment(texture, colourFormat(texture, norm16), colourTexels(texture, width, height, layers))
     );
+    // Direct rendering uses either one depth texture or one multisample depth renderbuffer.
+    const depthLayers = cube ? 6 : direct && !target.depthTexture ? samples : 1;
     const depth = target.depthBuffer
-      ? attachment(target.depthTexture, depthFormat(target), width * height * (cube ? 6 : 1))
+      ? attachment(target.depthTexture, depthFormat(target), width * height * depthLayers)
       : null;
     const name = target.texture.name || `Target ${target.texture.id}`;
     targets.push({ name, width, height, layers, samples, colours, depth, bytes });

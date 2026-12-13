@@ -55,7 +55,7 @@ async function main() {
     console.error('Usage: pnpm perf:resources <fixture.tscn> [--out report.json] [--panel panel.png]');
     process.exit(2);
   }
-  const preview = { ...previewPort('perfRecord'), launchBrowser: launchHostVulkanBrowser };
+  const preview = { ...previewPort('perfResources'), launchBrowser: launchHostVulkanBrowser };
   const report = await withPreviewBrowser(preview, (browser, url) => resourceReport(browser, url, options));
   const json = JSON.stringify(report, null, 2);
   if (options.out) await writeFile(options.out, json + '\n');
