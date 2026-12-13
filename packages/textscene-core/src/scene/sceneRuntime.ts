@@ -22,6 +22,8 @@ export interface SceneTreeNode {
   sortedProperty(property: string): VariantValue | undefined;
   /** The value a live pass lays over the stored one, a RemoteTransform target's pose, else undefined. */
   placedProperty(property: string): VariantValue | undefined;
+  /** The first declaring material's instance default, once a view has bound it. */
+  instanceShaderDefault(name: string): VariantValue | undefined;
   /** The scene the node instances, or the root scene's own path for the root node, else empty. */
   readonly sceneFilePath: string;
   /** The live path of the root of the scene that declares the node, null for the root node. */

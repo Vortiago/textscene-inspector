@@ -4,6 +4,7 @@ import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import { sceneValueOf, valueOfSceneValue } from './variant.js';
 import { absolutePathOf } from './nodePathWalk.js';
 import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
+import { INSTANCE_SHADER_PREFIX } from '../godot/scene/instanceShaderParameters.js';
 import { animationLibrariesOf } from './animationLibraries.js';
 import { boneCountOf } from './listed/skeletonBones.js';
 import { tileMapLayerCount, tileMapUsedCells } from './listed/tileMapLayers.js';
@@ -16,6 +17,8 @@ import {
   nodeArgument,
   nodePath,
   stringArgument,
+  stringNameArgument,
+  sceneValueArgument,
   type CallArgument,
   type CallResult,
   type MethodTarget,
@@ -266,8 +269,29 @@ const OBJECT_METHODS: Readonly<Record<string, PortedMethod>> = {
   },
 };
 
+/** Both families send the dynamic property and the method to the same instance (canvas_item.cpp:620). */
+const INSTANCE_SHADER_METHODS: Readonly<Record<string, PortedMethod>> = {
+  get_instance_shader_parameter: {
+    minArguments: 1,
+    maxArguments: 1,
+    run: (target, [key], name) =>
+      target.readStored(INSTANCE_SHADER_PREFIX + stringNameArgument(key!, name, 1)),
+  },
+  set_instance_shader_parameter: {
+    minArguments: 2,
+    maxArguments: 2,
+    run: async (target, args, name) => {
+      const key = stringNameArgument(args[0]!, name, 1);
+      await target.writeStored(INSTANCE_SHADER_PREFIX + key, sceneValueArgument(args[1]!, name, 2));
+      return null;
+    },
+  },
+};
+
 const PORTED_METHODS: Readonly<Record<string, Readonly<Record<string, PortedMethod>>>> = {
   Node: NODE_METHODS,
+  GeometryInstance3D: INSTANCE_SHADER_METHODS,
+  CanvasItem: INSTANCE_SHADER_METHODS,
   Camera3D: CAMERA_3D_METHODS,
   Camera2D: CAMERA_2D_METHODS,
   Viewport: VIEWPORT_METHODS,

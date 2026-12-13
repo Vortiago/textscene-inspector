@@ -227,6 +227,20 @@ instance_shader_parameters/strength = 0.5
     expect(drawnText(scene, 'Root/Mesh', strength)).toBe('0.875');
   });
 
+  it('trims once on CanvasItem and replaces every prefix on GeometryInstance3D', async () => {
+    const scene = openScene({ source, provider });
+    const mesh = scene.getNode('Mesh');
+    const canvas = scene.getNode('Canvas');
+    const nested = 'instance_shader_parameters/' + strength;
+    expect(await mesh.get(nested)).toBe(0.25);
+    expect(await mesh.set('shader_uniforms/' + oldName, 0.625)).toBe(true);
+    expect(await mesh.get(strength)).toBe(0.625);
+    expect(await canvas.get(nested)).toEqual(variant('null'));
+    expect(await canvas.set(nested, 0.125)).toBe(true);
+    expect(await canvas.get(strength)).toBe(0.5);
+    scene.dispose();
+  });
+
   it('refuses the legacy name in 2D and both spellings on an unrelated node', async () => {
     const scene = openScene({ source, provider });
     const root = scene.getNode('.');

@@ -171,6 +171,7 @@ export async function resolveGet(
   return listedGet(classInTree(node.type), property, {
     texts: node.rawProperties,
     stored: reads.stored,
+    instanceShaderDefault: node.instanceShaderDefault,
     resource,
   });
 }

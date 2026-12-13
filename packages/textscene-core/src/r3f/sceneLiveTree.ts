@@ -45,6 +45,7 @@ import { sortableChildCount, writtenSlotOf } from './canvasItemPass/writtenVisib
 import { liveTreeOf, type LiveLink, type LiveTree } from './liveSceneTree.js';
 import { nodePathUniquePaths } from './nodePathUniqueNames.js';
 import { resourcePipelineOf } from './sceneResourcePipeline.js';
+import { drawnInstanceDefault } from './instanceUniforms/drawnDefaults.js';
 import { currentSharedTree, subscribeToLoadTicks } from './useLiveSceneTree.js';
 import { liveFilesOf } from './liveFiles.js';
 import { placedPropertiesOf } from './placedProperty.js';
@@ -164,6 +165,7 @@ function godotClassOf(link: LiveLink): string {
 
 /** The scene the host opened: its path, and the instances its `[editable]` lines name. */
 interface RootScene {
+  readonly graph: SceneGraph;
   readonly scenePath: string;
   readonly editablePaths: readonly string[];
 }
@@ -187,6 +189,7 @@ function treeNodeOf(
     sortedProperty: (property) =>
       nodeRegistry.sortedProperties(node.type)?.(node, sortableChildCount(tree, link.step))[property],
     placedProperty: (property) => placed(link, property),
+    instanceShaderDefault: (name) => drawnInstanceDefault(root.graph, link.path, name),
     sceneFilePath: ancestors.length === 0 ? root.scenePath : (link.step.instancePath ?? ''),
     ownerPath: () => ownerOf(link, ancestors)?.path ?? null,
     isEditableInstance: () => isEditableInstanceAt(link.path, tree.roots, tree.ctx, root.editablePaths),
@@ -280,7 +283,7 @@ const NO_EDITABLE_PATHS: readonly string[] = [];
 
 function rootSceneOf(scene: Scene, graph: SceneGraph): RootScene {
   const editablePaths = graph.scenes.get(graph.rootScene)?.editableInstances ?? NO_EDITABLE_PATHS;
-  return { scenePath: scene.rootScenePath, editablePaths };
+  return { graph: scene.parse().sceneGraph ?? graph, scenePath: scene.rootScenePath, editablePaths };
 }
 
 const NO_CAMERAS: readonly TreeCamera[] = [];

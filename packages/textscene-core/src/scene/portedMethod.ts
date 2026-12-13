@@ -96,19 +96,25 @@ export function stringArgument(value: CallArgument, name: string, position: numb
   throw cannotConvert(name, position, variantTypeName(cast.type) ?? 'Nil', 'String');
 }
 
-/**
- * A property's setter or getter takes values only, so a node argument is refused before the call.
- * @perFrame
- */
+/** A bound StringName accepts a String or StringName (variant.cpp, can_convert_strict). */
+export function stringNameArgument(value: CallArgument, name: string, position: number): string {
+  const cast = valueArgument(value, name, position, 'StringName');
+  if (cast.type === T.STRING || cast.type === T.STRING_NAME) return cast.value;
+  throw cannotConvert(name, position, variantTypeName(cast.type) ?? 'Nil', 'StringName');
+}
+
+/** A property takes values only, so a node argument is refused before the call. */
+export function sceneValueArgument(arg: CallArgument, name: string, position: number): SceneValue {
+  if (isNodeHandle(arg))
+    throw new Error(`${name}: expected a value for argument ${position}, got the node at ${arg.path}`);
+  return arg;
+}
+
+/** @perFrame */
 export function valueArguments(args: readonly CallArgument[], name: string): SceneValue[] {
   const values: SceneValue[] = [];
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index]!;
-    if (isNodeHandle(arg)) {
-      throw new Error(`${name}: expected a value for argument ${index + 1}, got the node at ${arg.path}`);
-    }
-    values.push(arg);
-  }
+  for (let index = 0; index < args.length; index++)
+    values.push(sceneValueArgument(args[index]!, name, index + 1));
   return values;
 }
 

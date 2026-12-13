@@ -165,6 +165,10 @@ const current = await scene.getNode('/root').call('get_camera_3d');
   first enabled camera in the tree.
 - **Viewport.** `get_camera_3d` and `get_camera_2d` give the handle of the current camera, or `null`.
   The root window is `/root`. Each SubViewport keeps its own camera.
+- **CanvasItem and GeometryInstance3D.** `call('set_instance_shader_parameter', 'strength', 0.75)`
+  and `call('get_instance_shader_parameter', 'strength')` use the same value as
+  `set('instance_shader_parameters/strength', 0.75)` and `get('instance_shader_parameters/strength')`.
+  Set `variant('null')` to return to the shader default.
 - **Setters and getters.** `call('set_<property>', value)` and `call('get_<property>')` reach `set`
   and `get`, by the names Godot gives them. Any other method throws with the class and the method.
 - **Errors.** Where Godot's `call` prints an error, `call` throws with the same text: a wrong count

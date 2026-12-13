@@ -10,6 +10,34 @@ const firstFloat = (storage: GlobalShaderUniforms, node: NodeInstanceUniforms) =
   new Float32Array(storage.words.buffer, node.uniforms.location * 16, 1)[0];
 
 describe('NodeInstanceUniforms', () => {
+  it('reads each shader default independently of overrides and surface mount order', () => {
+    const node = new NodeInstanceUniforms(new GlobalShaderUniforms());
+    node.setValues({ speed: '4.0' });
+    expect(node.uniforms.defaultOf('speed')).toBeUndefined();
+    const drop = node.addMaterial(uniformsOf('instance uniform float speed = 2.0;'), { surface: 1, pass: 0 });
+    const remove = node.addMaterial(
+      uniformsOf(`
+      instance uniform float speed = 1.0;
+      instance uniform bvec3 flags = bvec3(true, false, true);
+      instance uniform bool enabled = true;
+      instance uniform vec3 tint : source_color = vec3(0.25, 0.5, 1.0);
+      instance uniform ivec2 grid = ivec2(-2, 3);
+      uniform float other = 3.0;
+    `),
+      { surface: 0, pass: 0 }
+    );
+    expect(node.uniforms.defaultOf('speed')).toEqual({ type: 'FLOAT', value: 1 });
+    expect(node.uniforms.defaultOf('flags')).toEqual({ type: 'INT', value: 5n });
+    expect(node.uniforms.defaultOf('enabled')).toEqual({ type: 'BOOL', value: true });
+    expect(node.uniforms.defaultOf('tint')?.type).toBe('COLOR');
+    expect(node.uniforms.defaultOf('grid')?.type).toBe('VECTOR2I');
+    expect(node.uniforms.defaultOf('other')).toBeUndefined();
+    remove();
+    expect(node.uniforms.defaultOf('speed')).toEqual({ type: 'FLOAT', value: 2 });
+    drop();
+    expect(node.uniforms.defaultOf('speed')).toBeUndefined();
+  });
+
   it("writes the node's value once a material declares the uniform", () => {
     const storage = new GlobalShaderUniforms();
     const node = new NodeInstanceUniforms(storage);

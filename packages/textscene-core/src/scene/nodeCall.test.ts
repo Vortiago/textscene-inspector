@@ -21,6 +21,40 @@ const SOURCE = `[gd_scene format=3]
 const scene = () => openScene({ source: SOURCE, provider });
 
 describe('call', () => {
+  it.each(['MeshInstance3D', 'Label3D', 'Node2D', 'ColorRect'])(
+    'shares instance parameters between bound calls and properties on %s',
+    async (type) => {
+      const opened = openScene({
+        source: `[gd_scene format=3]\n[node name="Main" type="${type}"]\n`,
+        provider,
+      });
+      const node = opened.getNode('.');
+      const parameter = 'instance_shader_parameters/constructor';
+      const key = variant('&"constructor"');
+      const value = variant('Vector3(-2, 0.125, 7)');
+      expect(await node.call('set_instance_shader_parameter', key, value)).toBeNull();
+      expect(await node.get(parameter)).toEqual(value);
+      expect(await node.set(parameter, true)).toBe(true);
+      expect(await node.call('get_instance_shader_parameter', 'constructor')).toBe(true);
+      await node.call('set_instance_shader_parameter', 'constructor', variant('null'));
+      expect(await node.call('get_instance_shader_parameter', key)).toEqual(variant('null'));
+      opened.dispose();
+    }
+  );
+
+  it('checks instance call arity, name types and the owning class', async () => {
+    const opened = scene();
+    const item = opened.getNode('View');
+    await expect(item.call('set_instance_shader_parameter', 'x')).rejects.toThrow('expected 2 argument');
+    await expect(item.call('get_instance_shader_parameter', variant('NodePath("path")'))).rejects.toThrow(
+      'Cannot convert argument 1 from NodePath to StringName'
+    );
+    await expect(opened.getNode('Eye').call('get_instance_shader_parameter', 'x')).rejects.toThrow(
+      'not a method this release ports'
+    );
+    opened.dispose();
+  });
+
   it('reaches set through a setter ClassDB names set_<property>', async () => {
     const opened = scene();
     await opened.getNode('View').call('set_zoom', variant('Vector2(2, 3)'));

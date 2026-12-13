@@ -16,6 +16,8 @@ interface Item {
   index: number;
   /** The `bvec` lanes past the first, which `PROPERTY_HINT_FLAGS` gives an `int`. */
   flags: number;
+  /** The declaring material's default, independent of a node's override. */
+  defaultValue?: Variant;
   value: Variant;
 }
 
@@ -30,6 +32,13 @@ export class InstanceUniforms implements InstanceSlots {
   get location(): number {
     this.storage.updateDirty();
     return this.ownLocation;
+  }
+
+  /** `InstanceUniforms::get_default` after applying pending materials in surface order. */
+  defaultOf(name: string): Variant | undefined {
+    this.storage.updateDirty();
+    const item = this.items.get(name);
+    return item && isDeclared(item) ? item.defaultValue : undefined;
   }
 
   materialsStart(): void {
@@ -106,6 +115,7 @@ function declaredItem(uniform: UniformNode, value: Variant | undefined): Item {
   return {
     index: uniform.instanceIndex!,
     flags: SHADER_LANGUAGE_BVEC_FLAGS[uniform.type] ?? 0,
+    defaultValue: fallback,
     value: value && value.type !== 'NIL' ? value : fallback,
   };
 }
