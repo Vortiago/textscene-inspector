@@ -72,3 +72,8 @@ export const asinf = (x: number): number =>
  * @canonical A float32 arc sine or arc cosine
  */
 export const acosf = (x: number): number => (x < -1 ? f(Math.PI) : x > 1 ? 0 : acosReal(x));
+
+/** @canonical The sign bit of a number, including negative zero */
+export function hasSignBit(value: number): boolean {
+  return value < 0 || Object.is(value, -0);
+}

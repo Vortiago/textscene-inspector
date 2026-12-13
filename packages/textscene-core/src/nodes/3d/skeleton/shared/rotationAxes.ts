@@ -1,6 +1,14 @@
-import { basisColumn, IDENTITY_BASIS, type BasisComponents } from '../../../../godot/math/basis.js';
 import {
+  basisColumn,
+  basisXformInvVector,
+  IDENTITY_BASIS,
+  type BasisComponents,
+} from '../../../../godot/math/basis.js';
+import {
+  normalizedVector2,
   VECTOR2_ZERO,
+  vector2AngleTo,
+  vector3Unit,
   vector3Add,
   vector3Scaled,
   type Vector2,
@@ -33,8 +41,7 @@ export function secondaryRotationAxis(forward: number, primary: number): number 
 }
 
 // look_at_modifier_3d.cpp:654-669
-/** @canonical Project a 3D direction onto the look-at rotation plane */
-export function projectionVector({ x, y, z }: Vector3, axis: number): Vector2 {
+function projectionVector({ x, y, z }: Vector3, axis: number): Vector2 {
   switch (axis) {
     case Vector3Axis.X:
       return { x: z, y };
@@ -45,4 +52,18 @@ export function projectionVector({ x, y, z }: Vector3, axis: number): Vector2 {
     default:
       return VECTOR2_ZERO;
   }
+}
+
+// aim_modifier_3d.cpp:233-248, look_at_modifier_3d.cpp:716-778
+/** @canonical The local rotation toward a target projected onto one bone axis plane */
+export function projectedAngle(
+  basis: BasisComponents,
+  forward: number,
+  target: Vector3,
+  axis: number
+): number {
+  const projected = (vector: Vector3) =>
+    normalizedVector2(projectionVector(basisXformInvVector(basis, vector), axis));
+  const current = vector3Unit(basisVectorFromBoneAxis(basis, forward));
+  return vector2AngleTo(projected(target), projected(current));
 }
