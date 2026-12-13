@@ -68,6 +68,10 @@ const NEEDS_NO_OVERLAY = new Map([
   ],
   ['r3f/gameView/gameStartFacts.ts', 'Counts the nodes by type and by their script, which no pass patches.'],
   [
+    'r3f/sceneInstances.ts',
+    'Reads instance paths, types, canvas inheritance and authored visibility. The CSG plan applies the live placements.',
+  ],
+  [
     'nodes/windows/window/themeOwners.ts',
     'Reads the type and the `theme` of the nodes above a window, which no pass patches.',
   ],

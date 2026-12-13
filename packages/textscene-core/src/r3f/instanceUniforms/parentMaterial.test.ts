@@ -107,7 +107,7 @@ top_level = true
     try {
       await scene.getNode('.').set('material', NIL);
       expect(await scene.getNode('Child').get(PHASE)).toBe(0.375);
-      expect(loadResource).not.toHaveBeenCalledWith('res://unrelated.tscn');
+      expect(loadResource).not.toHaveBeenCalledWith('res://unrelated.tscn', 'PackedScene');
     } finally {
       scene.dispose();
     }
