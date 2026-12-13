@@ -138,3 +138,11 @@ describe('a step reused by a tree over a later snapshot', () => {
     expect(stepOver(instance, rootScope(ctx), ctx.sceneCache)).toBe(first);
   });
 });
+
+it('keeps the loaded GLB step across a walk without a GLB cache', () => {
+  const ctx = contextOver(main, {}, { 'res://model.glb': bodyGlb() });
+  const loaded = () => stepOver(model, rootScope(ctx), ctx.sceneCache, ctx.glbCache);
+  const before = loaded();
+  expect(stepOver(model, rootScope(ctx), ctx.sceneCache).groups[0]!.origin).toBe('inline');
+  expect(loaded()).toBe(before);
+});

@@ -1,7 +1,8 @@
 import { it, expect } from 'vitest';
+import { LiveTree } from '../../liveSceneTree';
 import { runPass, treeSnapshot } from '../../liveSceneTree.testkit';
 import { glbFrameSeats, standaloneSeats } from './glbFrameSeats';
-import { rigScene, skeletonGlb } from './glbPoseTree.testkit';
+import { afterLayoutWalk, rigScene, skeletonGlb } from './glbPoseTree.testkit';
 import { sceneAttachments } from '../../liveNodePatches';
 import { godotJoint } from '../../../resources/formats/glb/godotNodes';
 import '../../../nodes/3d/skeleton/copytransformmodifier3d/index.r3f';
@@ -62,4 +63,37 @@ it('distinguishes a deliberate relay write even if it equals the file pose', asy
 remote_path = NodePath("../Model/Skeleton3D/Sword")
 transform = Transform3D(1,0,0,0,1,0,0,0,1,1.5,0.5,0)`);
   expect(runPass(glbFrameSeats, tree).get('Root/Model')?.seats.get(sword)?.bone).toBe(-1);
+});
+
+it.each([
+  ['empty', ''],
+  ['edited', '[node name="Skeleton3D" parent="Model"]\nbones/1/position = Vector3(1,2,3)'],
+])('keeps %s frame results across an intervening walk without the GLB', async (_, edits) => {
+  const { tree } = await rigScene(edits);
+  const path = 'Root/Model';
+  const before = runPass(glbFrameSeats, tree).get(path);
+  expect(before).toBeDefined();
+  const next = afterLayoutWalk(tree);
+  expect(runPass(glbFrameSeats, next).get(path)).toBe(before);
+});
+
+it('keeps edited frames of a nested GLB across a layout walk', async () => {
+  const { tree } = await rigScene(`[node name="Inner" parent="Model/Skeleton3D" instance=ExtResource("1")]
+[node name="Sword" parent="Model/Skeleton3D/Inner/Skeleton3D"]
+bone_idx = 1`);
+  const path = 'Root/Model/Inner';
+  const before = runPass(glbFrameSeats, tree).get(path);
+  expect(before?.seats.get(sword)?.bone).toBe(1);
+  expect(runPass(glbFrameSeats, afterLayoutWalk(tree)).get(path)).toBe(before);
+});
+
+it('keeps an equal edited result even when reloading the GLB rebuilds the projection', async () => {
+  const { tree } = await rigScene(`[node name="Sword" parent="Model/Skeleton3D"]
+bone_idx = 1`);
+  const path = 'Root/Model';
+  const before = runPass(glbFrameSeats, tree).get(path);
+  expect(before?.seats.get(sword)?.bone).toBe(1);
+  const glb = await skeletonGlb();
+  const next = new LiveTree(tree.roots, { ...tree.ctx, glbCache: { getCached: () => glb } });
+  expect(runPass(glbFrameSeats, next).get(path)).toBe(before);
 });

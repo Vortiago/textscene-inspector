@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { poseTree, glbPoseNodes, displayPath } from './glbPoseTree';
-import { rigScene, skeletonGlb } from './glbPoseTree.testkit';
+import { afterLayoutWalk, rigScene, skeletonGlb } from './glbPoseTree.testkit';
 import { liveNodePatches } from '../../liveNodePatches';
 import { runPass, treeSnapshot } from '../../liveSceneTree.testkit';
 import {
@@ -13,13 +13,13 @@ import type { BoneTransport } from '../../../nodes/3d/skeleton3d/poseSample';
 import { seatBoneAttachments } from '../../../nodes/3d/skeleton/boneattachment3d/boneAttachmentSeats';
 import { LiveTree } from '../../liveSceneTree';
 
-it('retains the projected and displayed patch across refreshes', async () => {
+it('retains the projected and displayed patch across a layout walk', async () => {
   const { tree } = await rigScene(`[node name="Target" type="Node3D" parent="Model/Skeleton3D"]
 [node name="Relay" type="RemoteTransform3D" parent="Model/Skeleton3D"]
 transform = Transform3D(1,0,0,0,1,0,0,0,1,1,1,0)
 remote_path = NodePath("../Target")`);
   const initial = runPass(liveNodePatches, tree);
-  const next = runPass(liveNodePatches, new LiveTree(tree.roots, tree.ctx));
+  const next = runPass(liveNodePatches, afterLayoutWalk(tree));
   for (const path of ['Root/Model/Target', 'Root/Model/Skeleton3D/Target']) {
     expect(initial.get(path)).toBeDefined();
     expect(next.get(path)).toBe(initial.get(path));
@@ -114,4 +114,24 @@ it('translates through an attached GLB and preserves unknown paths', async () =>
 it('keeps a scene child with an unresolved import path at the root', async () => {
   const { tree } = await rigScene('[node name="Flag" type="Node3D" parent="Model/Missing"]');
   expect(poseTree(tree).at('Root/Model/Flag')?.step.node.type).toBe('Node3D');
+});
+
+it('keeps the displayed seat and its pose source across a layout walk', async () => {
+  const { tree } = await rigScene(`[node name="Flag" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_idx = 1`);
+  const path = 'Root/Model/Flag';
+  const before = runPass(seatBoneAttachments, tree).get(path);
+  expect(before?.bone).toBe(1);
+  const after = runPass(seatBoneAttachments, afterLayoutWalk(tree)).get(path);
+  expect(after).toBe(before);
+});
+
+it('projects a replacement GLB after a layout walk', async () => {
+  const { tree } = await rigScene('');
+  const path = 'Root/Model/Skeleton3D';
+  const before = poseTree(tree).at(path)!.step.node;
+  afterLayoutWalk(tree);
+  const glb = await skeletonGlb();
+  const next = new LiveTree(tree.roots, { ...tree.ctx, glbCache: { getCached: () => glb } });
+  expect(poseTree(next).at(path)!.step.node).not.toBe(before);
 });

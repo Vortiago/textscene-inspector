@@ -25,10 +25,18 @@ interface RigPose {
   showRestOnly: boolean;
 }
 
-export interface GlbFrameSeats {
-  poses: Map<string, RigPose>;
-  seats: Map<string, { bone: number; local: Transform3D; topLevel?: boolean }>;
+interface FrameSeat {
+  bone: number;
+  local: Transform3D;
+  topLevel?: boolean;
 }
+
+export interface GlbFrameSeats {
+  poses: ReadonlyMap<string, RigPose>;
+  seats: ReadonlyMap<string, FrameSeat>;
+}
+
+const EMPTY_SEATS: GlbFrameSeats = { poses: new Map(), seats: new Map() };
 
 function readSeats(
   tree: LiveTree,
@@ -36,8 +44,8 @@ function readSeats(
   root: THREE.Object3D,
   path: string
 ): GlbFrameSeats {
-  const poses: GlbFrameSeats['poses'] = new Map();
-  const seats: GlbFrameSeats['seats'] = new Map();
+  const poses = new Map<string, RigPose>();
+  const seats = new Map<string, FrameSeat>();
   const bindings = sceneAttachments(tree, snapshot);
   const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
   const riders = liveScenePassResults(seatBoneAttachments, tree, snapshot);
@@ -70,7 +78,7 @@ function readSeats(
       seats.set(frame.path, { bone, local });
     }
   }
-  return { poses, seats };
+  return poses.size || seats.size ? { poses, seats } : EMPTY_SEATS;
 }
 
 const keepSeats = keptPerLivePath<GlbFrameSeats>(
@@ -79,13 +87,11 @@ const keepSeats = keptPerLivePath<GlbFrameSeats>(
 export const glbFrameSeats: LiveScenePass<GlbFrameSeats> = (tree, snapshot) => {
   const results = new Map<string, GlbFrameSeats>();
   const projected = poseTree(tree);
-  projected.fold<void, void>(undefined, ({ step, path }, _, descend) => {
+  // Rebuilding a projected step replaces its node even when the instance and its pose are unchanged.
+  projected.fold<void, void>(undefined, ({ raw, step, path }, _, descend) => {
     const root = step.groups.find((group) => group.glb)?.glb;
     if (root && importedBoneTables(root))
-      results.set(
-        displayPath(projected, path),
-        keepSeats(step.node, path, readSeats(tree, snapshot, root, path))
-      );
+      results.set(displayPath(projected, path), keepSeats(raw, path, readSeats(tree, snapshot, root, path)));
     descend();
   });
   return results;

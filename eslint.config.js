@@ -5,6 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import { frameGarbagePlugin } from './scripts/frameGarbage/frameGarbage.mjs';
 import { gpuWaitPlugin } from './scripts/frameGarbage/gpuWait.mjs';
+import { projectedKeyPlugin } from './scripts/frameGarbage/projectedKey.mjs';
 import { stateHandoffPlugin } from './scripts/frameGarbage/stateHandoff.mjs';
 import { layersPlugin } from './scripts/layers/layers.mjs';
 
@@ -594,9 +595,11 @@ export default [
       '**/*.testkit.tsx',
       'packages/textscene-core/src/**/testing/**',
     ],
-    plugins: { layers: layersPlugin },
+    plugins: { layers: layersPlugin, live: projectedKeyPlugin },
     rules: {
       'layers/import-down': 'error',
+      // A rebuilt pose tree can replace step.node between writes to unrelated nodes.
+      'live/no-projected-key': 'error',
     },
   },
 

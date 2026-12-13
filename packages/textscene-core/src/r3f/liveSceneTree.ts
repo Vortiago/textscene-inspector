@@ -783,7 +783,8 @@ export class LiveTree {
  */
 const stepsByNode = keptWhileAnswered<LiveNode, SceneScope, TreeSources, LiveStep>({
   sameVariant: sameScope,
-  perVariant: 1,
+  // Layout walks omit the GLB cache. Retain both answers so they never evict the renderer’s loaded step.
+  perVariant: 2,
 });
 
 /** The loader's caches a step reads: the scenes it merges, the GLBs it mounts, and a tile layer's TileSet files. */

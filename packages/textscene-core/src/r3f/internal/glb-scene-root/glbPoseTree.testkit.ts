@@ -5,7 +5,7 @@ import { TscnParser } from '../../../parser/TscnParser';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { AS_BONES } from '../../../resources/formats/glb/testing/noSidecar';
 import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
-import { liveTreeOf } from '../../liveSceneTree';
+import { LiveTree, liveTreeOf } from '../../liveSceneTree';
 import { contextOver } from '../../liveSceneTree.testkit';
 
 export function skeletonGlb() {
@@ -24,4 +24,9 @@ ${text}`);
     tree: liveTreeOf(main.nodes, contextOver(main, { [file]: synthesiseGLBScene(file) }, { [file]: glb })),
     glb,
   };
+}
+
+export function afterLayoutWalk(tree: LiveTree) {
+  new LiveTree(tree.roots, { ...tree.ctx, glbCache: undefined }).at('Root/Model');
+  return new LiveTree(tree.roots, tree.ctx);
 }
