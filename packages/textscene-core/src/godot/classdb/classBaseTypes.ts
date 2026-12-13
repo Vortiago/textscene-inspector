@@ -6,7 +6,7 @@
  */
 
 import { CLASSDB_CLASSES } from './classList.generated.js';
-import { NODE_BASE_TYPES } from './nodeBaseTypes.js';
+import { NODE_BASE_TYPES, isCatalogedType } from './nodeBaseTypes.js';
 import { RESOURCE_BASE_TYPES_GENERATED } from './resourceBaseTypes.generated.js';
 
 /**
@@ -21,7 +21,10 @@ export const CLASS_BASE_TYPES: Readonly<Record<string, string>> = Object.freeze(
   ...RESOURCE_BASE_TYPES_GENERATED,
 });
 
-/** The direct base of `className`, over both hierarchies. `Object.hasOwn`, as the `.tscn` chooses the key. */
+/**
+ * The direct base, over both hierarchies. Use own keys as the .tscn chooses the name.
+ * @perFrame
+ */
 function classBaseOf(className: string): string | undefined {
   return Object.hasOwn(CLASS_BASE_TYPES, className) ? CLASS_BASE_TYPES[className] : undefined;
 }
@@ -31,6 +34,7 @@ function classBaseOf(className: string): string | undefined {
  * hierarchies, or `undefined`. The one walk over the table. It builds no chain, so a per-key lookup
  * stops at the first hop that answers. `undefined` from `visit` means no answer: any other value,
  * `false` and `null` included, ends the walk. A hop bound guards against a malformed table.
+ * @perFrame
  */
 export function findInClassChain<T>(
   className: string,
@@ -55,9 +59,12 @@ export function descendsFromClass(className: string, ancestor: string): boolean 
   return findInClassChain(className, (type) => type === ancestor || undefined) ?? false;
 }
 
-/** The node class Godot makes: a placeholder Node for a class it cannot make (packed_scene.cpp:331). */
+/**
+ * Godot uses a placeholder Node for a class it cannot make (packed_scene.cpp:331).
+ * @perFrame
+ */
 export function classInTree(className: string): string {
-  return descendsFromClass(className, 'Node') ? className : 'Node';
+  return isCatalogedType(className) ? className : 'Node';
 }
 
 /** `className`, then each ancestor nearest first, over both hierarchies. A repeated class ends it. */
