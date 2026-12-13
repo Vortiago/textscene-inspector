@@ -5,6 +5,7 @@
 
 import type { Texture } from 'three';
 import type { ParsedResource } from '../parser/parsedResource';
+import type { TscnScene } from '../parser/types';
 import type { ResourceProcessor } from './createResourceProcessor';
 import type { FontResource } from './fonts/font/types';
 import type { ResourceLoader } from './ResourceLoader';
@@ -23,6 +24,9 @@ export const PARSED_RESOURCES: FileKind<ParsedResource> = {
   busTypes: ['resource'],
   cacheOf: (loader) => loader.resources,
 };
+
+/** PackedScene text and its registered base scenes use the scene processor. */
+export const SCENE_FILES: FileKind<TscnScene> = { busTypes: ['scene'], cacheOf: (loader) => loader.scenes };
 
 /** A font file loads on the font bus. */
 export const FONT_FILES: FileKind<FontResource> = { busTypes: ['font'], cacheOf: (loader) => loader.fonts };

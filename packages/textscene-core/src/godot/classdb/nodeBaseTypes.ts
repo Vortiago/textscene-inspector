@@ -27,6 +27,7 @@ export const NODE_BASE_TYPES: Readonly<Record<string, string>> = Object.freeze({
  * Whether Godot's ClassDB knows this class name. `Node` is the terminal, with no entry of its own.
  * `descendsFromClass` returns false both for a known non-subclass and for an unknown class, and a rule
  * that conflates them judges the hierarchy of a GDExtension it cannot see.
+ * @perFrame
  */
 export function isCatalogedType(nodeType: string): boolean {
   return nodeType === 'Node' || Object.hasOwn(NODE_BASE_TYPES, nodeType);

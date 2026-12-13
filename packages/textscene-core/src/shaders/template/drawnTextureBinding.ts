@@ -2,6 +2,9 @@ import type * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import { texturePropertiesOf, type TextureProperties } from '../uniforms/textureProperties.js';
 
+/** A texel of the RGBA32UI texture holds four 32-bit words. */
+export const TEXEL_WORDS = 4;
+
 /** A material's program, and its uniforms by name: the handler holds a texture's node itself. */
 interface MaterialProperties {
   currentProgram?: { getUniforms(): { map: Record<string, { cache: unknown[] } | undefined> } };
@@ -11,7 +14,6 @@ interface MaterialProperties {
 /** Changed word ranges since one version of a frame texture, each contained in one row. */
 export interface FrameChanges {
   readonly texture: THREE.DataTexture;
-  readonly texelWords: number;
   readonly ranges: { start: number; count: number }[];
   count: number;
   baseVersion: number;
@@ -32,7 +34,11 @@ export function bindForDraw(
   changes?: FrameChanges
 ): void {
   const renderer = frame.renderer as unknown as THREE.WebGLRenderer | null;
-  if (!renderer || !frame.material) return;
+  if (!renderer) return;
+  const held = texturePropertiesOf(renderer, texture);
+  // Three can be first to upload when a sampler is new. Never leave it partial data after a restore.
+  if (texture.updateRanges.length && !canPatch(texture, held)) texture.clearUpdateRanges();
+  if (!frame.material) return;
   const properties = renderer.properties.get(frame.material) as MaterialProperties;
   const program = properties.currentProgram;
   if (!program || !properties.uniforms) return;
@@ -40,17 +46,33 @@ export function bindForDraw(
   const unit = name === null ? undefined : program.getUniforms().map[name]?.cache[0];
   if (typeof unit !== 'number') return;
   const gl = renderer.getContext() as WebGL2RenderingContext;
-  const textureProperties = texturePropertiesOf(renderer, texture);
   // A first bind, a context restore or a missed version leaves the full upload to three.
-  if (changes && (!textureProperties.__webglTexture || textureProperties.__version !== changes.baseVersion))
-    return;
-  if (!textureProperties.__webglTexture) allocate(renderer, gl, texture);
-  renderer.state.bindTexture(gl.TEXTURE_2D, textureProperties.__webglTexture!, gl.TEXTURE0 + unit);
-  if (textureProperties.__version !== texture.version) {
+  if (changes && (!held.__webglTexture || held.__version !== changes.baseVersion)) return;
+  if (!held.__webglTexture) allocate(renderer, gl, texture);
+  renderer.state.bindTexture(gl.TEXTURE_2D, held.__webglTexture!, gl.TEXTURE0 + unit);
+  if (held.__version !== texture.version) {
     // bindTexture leaves the active unit alone when the binding is unchanged (WebGLState.js:945).
     renderer.state.activeTexture(gl.TEXTURE0 + unit);
-    uploadBound(renderer, gl, texture, textureProperties, changes);
+    try {
+      uploadBound(renderer, gl, texture, held, changes);
+    } finally {
+      if (changes) changes.count = 0;
+      if (texture.updateRanges.length) texture.clearUpdateRanges();
+    }
   }
+}
+
+/** Three's ranges cover only the last change. Each upload must fit in one row of complete texels. */
+function canPatch(texture: THREE.DataTexture, held: TextureProperties): boolean {
+  if (!held.__webglTexture || held.__version !== texture.version - 1) return false;
+  const { width, height } = texture.image;
+  const row = width * TEXEL_WORDS;
+  for (let index = 0; index < texture.updateRanges.length; index++) {
+    const { start, count } = texture.updateRanges[index]!;
+    if (start < 0 || count <= 0 || start % TEXEL_WORDS !== 0 || count % TEXEL_WORDS !== 0) return false;
+    if (start + count > row * height || (start % row) + count > row) return false;
+  }
+  return true;
 }
 
 /** @perFrame */
@@ -114,18 +136,18 @@ function uploadBound(
     const unpack = UNPACK_PLAIN[index]!;
     renderer.state.pixelStorei(gl[unpack[0]], unpack[1]);
   }
-  if (changes) {
-    const count = changes.count;
-    changes.count = 0;
+  const ranges = changes?.ranges ?? texture.updateRanges;
+  const count = changes?.count ?? ranges.length;
+  if (count) {
     for (let i = 0; i < count; i++) {
-      const span = changes.ranges[i]!;
-      const first = span.start / changes.texelWords;
+      const span = ranges[i]!;
+      const first = span.start / TEXEL_WORDS;
       gl.texSubImage2D(
         gl.TEXTURE_2D,
         0,
         first % width,
         Math.floor(first / width),
-        span.count / changes.texelWords,
+        span.count / TEXEL_WORDS,
         1,
         gl.RGBA_INTEGER,
         gl.UNSIGNED_INT,
@@ -150,6 +172,7 @@ export function uploadRows(
   // eslint-disable-next-line no-restricted-syntax -- three's state gives no getter for a unit's binding.
   const bound = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
   gl.bindTexture(gl.TEXTURE_2D, properties.__webglTexture!);
+  texture.clearUpdateRanges();
   uploadBound(renderer, gl, texture, properties);
   gl.bindTexture(gl.TEXTURE_2D, bound);
 }

@@ -81,6 +81,33 @@ export interface SettledFonts {
   version(): number;
 }
 
+/** Repeats a host read as its faces and outlines settle. An unrelated font must never hold it up. */
+export async function readWithSettledFonts<T>(
+  fonts: SettledFonts,
+  read: (tracked: SettledFonts) => T
+): Promise<T> {
+  const awaited = new Map<object, number>();
+  const tracked = fonts.recording(awaited);
+  for (;;) {
+    const value = read(tracked);
+    if (!awaited.size) return value;
+    await Promise.all(
+      Array.from(
+        awaited,
+        ([font, version]) =>
+          new Promise<void>((resolve) => {
+            if (fonts.fontVersion(font) !== version) return resolve();
+            const unsubscribe = fonts.subscribeFont(font, () => {
+              unsubscribe();
+              resolve();
+            });
+          })
+      )
+    );
+    awaited.clear();
+  }
+}
+
 /** A load on the page, shared by every preview that peeks its key: the first peek starts it. */
 interface PageLoad<T> {
   promise?: Promise<T>;

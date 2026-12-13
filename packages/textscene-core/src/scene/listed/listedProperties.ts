@@ -1,5 +1,8 @@
 import { descendsFromClass } from '../../godot/classdb/classBaseTypes.js';
-import type { ResourceReference } from '../../godot/variant/variantValue.js';
+import { INSTANCE_SHADER_PREFIX } from '../../godot/scene/instanceShaderParameters.js';
+import { geometryInstanceProperty, LEGACY_3D_PREFIX } from '../../godot/scene/geometryInstanceProperty.js';
+import type { ResourceReference, VariantValue } from '../../godot/variant/variantValue.js';
+import { VARIANT_TYPE as T } from '../../godot/variant/variantType.js';
 import type { StoredValue } from '../derived/derivedProperty.js';
 import type { GetOutcome } from '../propertyAccess.js';
 import { meshSurfaceOverrides } from './meshSurfaceOverrides.js';
@@ -21,6 +24,7 @@ export interface LoadedResource {
 export interface ListedReads {
   readonly texts: NodeTexts;
   readonly stored: StoredValue;
+  readonly instanceShaderDefault?: (name: string) => Promise<VariantValue | undefined>;
   /** The resource a path names, a file or a sub-resource, loaded as `load` would. Null where none loads. */
   resource(path: string): Promise<LoadedResource | null>;
 }
@@ -35,12 +39,31 @@ const LISTED: readonly (readonly [baseClass: string, get: ListedGet])[] = [
   ['MeshInstance3D', meshSurfaceOverrides],
 ];
 
+/**
+ * A name can precede its material (canvas_item.cpp:604-633, visual_instance_3d.cpp:296-343).
+ * @canonical Resolve a host's instance shader property for a node class
+ */
+export function instanceShaderProperty(className: string, property: string): string | undefined {
+  const current = property.startsWith(INSTANCE_SHADER_PREFIX);
+  if (!current && !property.startsWith(LEGACY_3D_PREFIX)) return undefined;
+  if (current && descendsFromClass(className, 'CanvasItem')) return property;
+  return descendsFromClass(className, 'GeometryInstance3D') ? geometryInstanceProperty(property) : undefined;
+}
+
 /** The `_get` of a property no ClassDB row names, such as a bone: `unknown` where none routes it. */
 export async function listedGet(
   className: string,
   property: string,
   reads: ListedReads
 ): Promise<GetOutcome> {
+  const instance = instanceShaderProperty(className, property);
+  if (instance !== undefined) {
+    const stored = reads.stored(instance);
+    if (stored.type !== T.NIL) return { kind: 'value', value: stored };
+    // Nil resets the parameter to its declared default (visual_instance_3d.cpp:397-400).
+    const name = instance.slice(INSTANCE_SHADER_PREFIX.length);
+    return { kind: 'value', value: (await reads.instanceShaderDefault?.(name)) ?? stored };
+  }
   for (const [base, get] of LISTED) {
     if (!descendsFromClass(className, base)) continue;
     const outcome = await get(property, reads);

@@ -9,6 +9,7 @@ import {
   MAX_BASE_CHAIN_HOPS,
   canInstantiate,
   classBaseChain,
+  classInTree,
   descendsFromClass,
   classExists,
   classInheritanceChain,
@@ -16,6 +17,23 @@ import {
 } from './classBaseTypes.js';
 import { NODE_BASE_TYPES } from './nodeBaseTypes.js';
 import { RESOURCE_BASE_TYPES_GENERATED } from './resourceBaseTypes.generated.js';
+
+describe('classInTree', () => {
+  it('agrees with the full ancestry walk for all classes, user names and inherited object keys', () => {
+    const names = [
+      ...Object.keys(CLASS_BASE_TYPES),
+      'Node',
+      'Object',
+      'MyNode',
+      '',
+      'constructor',
+      '__proto__',
+    ];
+    for (const name of names) {
+      expect(classInTree(name), name).toBe(descendsFromClass(name, 'Node') ? name : 'Node');
+    }
+  });
+});
 
 /**
  * Hops from `type` to its root, walking the raw table longhand: a guard on the table must not read it

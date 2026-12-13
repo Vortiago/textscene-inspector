@@ -9,6 +9,7 @@ import { rendererShaderOptions, type ProjectShaderOptions } from '../shaders/ren
 import { projectShaderOptionsOf } from './keptShaderOptions.js';
 import { useProjectSettings } from './contexts/ProjectSettingsContext.js';
 import { useShaderDecoders } from './shaderDecoders.js';
+import { mayIncludeFile } from '../resources/materials/shadermaterial/shaderCode.js';
 
 const loadIncludes = memoisedImport(() => import('../resources/materials/shadermaterial/shaderIncludes.js'));
 
@@ -16,7 +17,7 @@ const loadIncludes = memoisedImport(() => import('../resources/materials/shaderm
 export function useProjectShaderOptions(shader: ShaderText | null): ProjectShaderOptions | null {
   const code = shader?.code ?? null;
   // An include requires both characters. The preprocessor decides which directives run.
-  const mayInclude = code !== null && code.includes('#') && code.includes('"');
+  const mayInclude = code !== null && mayIncludeFile(code);
   const reader = useLazyModuleState(loadIncludes, mayInclude);
   const [needsIncludeDecoders, requestDecoders] = useState(false);
   const decoders = useShaderDecoders(code, mayInclude && needsIncludeDecoders);

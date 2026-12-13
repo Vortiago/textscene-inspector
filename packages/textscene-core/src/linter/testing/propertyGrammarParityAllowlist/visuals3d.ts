@@ -80,8 +80,6 @@ export const visuals3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       // A wildcard validator. The parser reads it in a loop over Object.keys,
       // which the properties.X scrape cannot see.
       'surface_material_override/*',
-      // Read in a loop over Object.keys, as in the inherited GeometryInstance3D entry.
-      'instance_shader_parameters/*',
     ],
     renderGap: [
       // mesh_instance_3d.cpp:102-103: a morph-target weight Godot deforms the
@@ -89,7 +87,7 @@ export const visuals3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'blend_shapes/*',
     ],
     reason:
-      'MeshInstance3D linter uses a wildcard pattern for surface_material_override/N and instance_shader_parameters/N; the parser reads both through Object.keys loops the scrape cannot capture. blend_shapes/<name> is a real, unimplemented morph-target rendering gap.',
+      'The parser reads surface_material_override/N in an Object.keys loop the scan cannot capture. The preview renders the rest pose without blend_shapes/<name> weights.',
   },
 
   AnimatedSprite3D: {

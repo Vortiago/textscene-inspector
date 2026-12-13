@@ -10,7 +10,6 @@ export class FrameRows {
   private readonly dirty = { first: 0, end: 0 };
   private readonly changes: FrameChanges = {
     texture: this.store.texture,
-    texelWords: TEXEL_WORDS,
     ranges: [],
     count: 0,
     baseVersion: -1,

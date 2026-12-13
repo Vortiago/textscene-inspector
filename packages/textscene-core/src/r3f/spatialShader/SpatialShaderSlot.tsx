@@ -26,6 +26,8 @@ import {
 } from '../visibilityRange/geometryInstance';
 import { bindLightmap } from '../lightmap/lightmapProgram';
 import { useMaterialOrder } from '../instanceUniforms/materialOrder';
+import { useInstanceMaterial } from '../instanceUniforms/useInstanceMaterial';
+import { useNodePath } from '../contexts/NodePathContext';
 import { holdViewportAnisotropy } from '../viewportAnisotropy';
 import { useTiledUploads } from '../tiledUpload/useTiledUploads';
 import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
@@ -163,15 +165,15 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
 
   const captureSubject = useCaptureSubject();
   const materialOrder = useMaterialOrder();
-  useLayoutEffect(() => {
-    if (!spatial || !instanceUniforms) return;
-    const declarations = [...spatial.parameters.values()].map((parameter) => parameter.declaration);
-    const remove = module!
-      .nodeInstanceUniformsOf(instanceUniforms, gl.getContext() as WebGL2RenderingContext)
-      .addMaterial(declarations, materialOrder);
-    invalidate();
-    return remove;
-  }, [module, spatial, instanceUniforms, materialOrder, gl, invalidate]);
+  useInstanceMaterial(
+    module,
+    instanceUniforms,
+    useNodePath(),
+    spatial?.parameters,
+    gl,
+    invalidate,
+    materialOrder
+  );
 
   const surfaceAttach = useMemo(
     () =>

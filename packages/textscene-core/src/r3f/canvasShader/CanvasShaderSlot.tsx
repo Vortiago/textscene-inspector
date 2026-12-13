@@ -14,6 +14,8 @@ import { useTemplateDrawClaim, useTemplateLighting } from '../components/LitCanv
 import { useShaderTextures } from '../shaderTextures/shaderTextures';
 import { useCanvasInstanceValues } from '../instanceUniforms/canvasInstanceValues';
 import { useNodeInstanceValues } from '../instanceUniforms/useNodeInstanceValues';
+import { useInstanceMaterial } from '../instanceUniforms/useInstanceMaterial';
+import { useNodePath } from '../contexts/NodePathContext';
 import { NO_INSTANCE_VALUES } from '../../godot/scene/instanceShaderParameters';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
 import { sameCommandLayout, type CanvasShaderCommand } from './canvasCommands';
@@ -152,16 +154,10 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     invalidate();
   }, [draw, lighting, invalidate]);
   const ownInstanceValues = useNodeInstanceValues(NO_INSTANCE_VALUES);
-  const instanceValues = useCanvasInstanceValues() ?? ownInstanceValues;
-  useLayoutEffect(() => {
-    if (!item) return;
-    const declarations = [...item.parameters.values()].map((parameter) => parameter.declaration);
-    const remove = module!
-      .nodeInstanceUniformsOf(instanceValues, gl.getContext() as WebGL2RenderingContext)
-      .addMaterial(declarations);
-    invalidate();
-    return remove;
-  }, [module, item, instanceValues, gl, invalidate]);
+  const owner = useCanvasInstanceValues();
+  const path = useNodePath();
+  const instanceValues = owner ?? ownInstanceValues;
+  useInstanceMaterial(module, instanceValues, owner ? path : null, item?.parameters, gl, invalidate);
   useLayoutEffect(() => {
     draw?.setInstanceUniforms(instanceValues);
     invalidate();

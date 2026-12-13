@@ -6,10 +6,10 @@ import {
   isTextureParameterType,
   type GlobalBufferSettings,
 } from '../../godot/rendering/globalShaderBuffer.js';
+import type { ScalarKind } from '../language/types.js';
 import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
 import { GlobalParameters } from './globalParameters.js';
-
-const REGION_WORDS = BUFFER_DIRTY_REGION_SIZE * TEXEL_WORDS;
+import { laneBits } from './uniformNodes.js';
 
 /** An instance whose materials changed, which allocates and writes its slots when updated. */
 export interface InstanceUpdate {
@@ -61,11 +61,32 @@ export class GlobalShaderUniforms {
     this.usage[index] = 0;
   }
 
-  /** `_global_shader_uniform_mark_buffer_dirty`: the regions each renderer's next upload writes. */
+  /** Writes the words the GPU reads, so a replayed material only dirties slots whose bits changed. */
+  write(index: number, scalar: ScalarKind, lanes: readonly number[]): void {
+    const start = index * TEXEL_WORDS;
+    let first = lanes.length;
+    let last = -1;
+    for (let at = 0; at < lanes.length; at++) {
+      const bits = laneBits(scalar, lanes[at]!);
+      if (this.words[start + at] === bits) continue;
+      this.words[start + at] = bits;
+      if (last < 0) first = at;
+      last = at;
+    }
+    if (last < 0) return;
+    const offset = Math.floor(first / TEXEL_WORDS);
+    this.markDirty(index + offset, Math.floor(last / TEXEL_WORDS) - offset + 1);
+  }
+
+  /** `_global_shader_uniform_mark_buffer_dirty`: the slots each renderer's next upload writes. */
   markDirty(index: number, elements: number): void {
-    const last = Math.floor((index + elements - 1) / BUFFER_DIRTY_REGION_SIZE);
-    for (let region = Math.floor(index / BUFFER_DIRTY_REGION_SIZE); region <= last; region++)
-      for (const device of this.deviceBuffers) device.dirtyRegions.add(region);
+    const end = index + elements;
+    while (index < end) {
+      const region = Math.floor(index / BUFFER_DIRTY_REGION_SIZE);
+      const past = Math.min(end, (region + 1) * BUFFER_DIRTY_REGION_SIZE);
+      for (const device of this.deviceBuffers) device.markDirty(region, index, past);
+      index = past;
+    }
   }
 
   /** `_item_queue_update`: an instance already queued keeps its place. */
@@ -110,11 +131,18 @@ export class GlobalShaderUniforms {
   }
 }
 
+/** The slots from the first through the last change in a dirty region, ending just before `past`. */
+interface DirtySpan {
+  first: number;
+  past: number;
+}
+
 /** One renderer's texture of the buffer and the regions that renderer has yet to upload. */
 class DeviceBuffer {
   readonly texture: THREE.DataTexture;
-  /** Written by `GlobalShaderUniforms.markDirty`, cleared by `uploaded`. */
-  readonly dirtyRegions = new Set<number>();
+  /** Each region reuses one span. A zero end means the span is absent from `dirty`. */
+  private readonly spans: DirtySpan[] = [];
+  private readonly dirty: DirtySpan[] = [];
   /** Set while the renderer holds no copy, so its next upload writes every region. */
   private isUploadWhole = true;
 
@@ -134,16 +162,33 @@ class DeviceBuffer {
     this.texture.addEventListener('dispose', () => (this.isUploadWhole = true));
   }
 
+  /** Coalesce changes in either order, keeping the same upper bound on calls as a whole region. */
+  markDirty(region: number, first: number, past: number): void {
+    if (this.isUploadWhole) return;
+    const span = (this.spans[region] ??= { first, past: 0 });
+    if (span.past === 0) {
+      this.dirty.push(span);
+      span.first = first;
+      span.past = past;
+    } else {
+      span.first = Math.min(span.first, first);
+      span.past = Math.max(span.past, past);
+    }
+  }
+
   uploaded(): THREE.DataTexture {
-    if (this.dirtyRegions.size === 0 && !this.isUploadWhole) return this.texture;
+    if (this.dirty.length === 0 && !this.isUploadWhole) return this.texture;
     const regions = 1 + Math.floor(this.bufferSize / BUFFER_DIRTY_REGION_SIZE);
-    // A quarter of the regions dirty uploads the whole buffer (`material_storage.cpp:1925`).
-    const isWhole = this.isUploadWhole || Math.floor(regions / this.dirtyRegions.size) <= 4;
+    // Keep Godot's whole-buffer threshold (material_storage.cpp:1925). One row always costs one call.
+    const isWhole =
+      this.isUploadWhole || (this.dirty.length > 1 && Math.floor(regions / this.dirty.length) <= 4);
     this.texture.clearUpdateRanges();
-    if (!isWhole)
-      for (const region of this.dirtyRegions)
-        this.texture.addUpdateRange(region * REGION_WORDS, REGION_WORDS);
-    this.dirtyRegions.clear();
+    for (const span of this.dirty) {
+      if (!isWhole)
+        this.texture.addUpdateRange(span.first * TEXEL_WORDS, (span.past - span.first) * TEXEL_WORDS);
+      span.past = 0;
+    }
+    this.dirty.length = 0;
     this.isUploadWhole = false;
     this.texture.needsUpdate = true;
     return this.texture;

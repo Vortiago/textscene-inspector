@@ -282,14 +282,18 @@ export class SceneNodes implements HandleHost {
     const { access, node } = await this.propertyTarget(path);
     this.assertSameText(generation, path);
     const graph = this.source.graph();
-    if (!graph || !access.isWritable(graph, livePathOf(path))) {
+    const targetPath = livePathOf(path);
+    if (!graph || !access.isWritable(graph, targetPath)) {
       throw new Error(
         `expected a node the scene file reaches, got ${path}: no heading of the file can hold a write to it`
       );
     }
     const properties = this.properties.forAccess(access);
+    const pending = properties.beforeMaterialWrite(targetPath, node, property, value);
+    const previous = pending && (await pending);
+    if (pending) this.assertSameText(generation, path);
     const before = properties.writes();
-    const isValid = properties.set(access, livePathOf(path), node, property, value);
+    const isValid = properties.set(access, targetPath, node, property, value, previous);
     for (const livePath of changedPaths(before, properties.writes()))
       this.onWritten(absolutePathOf(livePath));
     return isValid;
