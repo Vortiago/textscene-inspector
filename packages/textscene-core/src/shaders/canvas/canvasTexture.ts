@@ -160,25 +160,26 @@ export class CanvasTextureBinding {
     maps: CanvasMaps = DEFAULT_CANVAS_MAPS,
     lightAtlas: THREE.Texture | null = null
   ): TexelSize | undefined {
-    const kept = new Map<TextureCopies, THREE.Texture[]>();
-    const copyOf = (source: THREE.Texture, copyState: CanvasTextureState) => {
-      const copies = this.copiesOf(copyState);
-      const copy = copies.copyOf(source);
-      kept.set(copies, [...(kept.get(copies) ?? []), copy]);
-      return copy;
-    };
-    const raw = { ...state, usesLinearColors: false };
-    const color = texture ? copyOf(texture, state) : this.white;
+    const raw = state.usesLinearColors ? { ...state, usesLinearColors: false } : state;
+    const color = texture ? this.copiesOf(state).copyOf(texture) : this.white;
     // The sampler also follows the source on upload. The rect needs the new texel size before that draw.
     if (texture) followSource(color);
-    const normal = maps.normal ? copyOf(maps.normal, raw) : this.normal;
-    const specular = maps.specular ? copyOf(maps.specular, raw) : this.white;
+    const normal = maps.normal ? this.copiesOf(raw).copyOf(maps.normal) : this.normal;
+    const specular = maps.specular ? this.copiesOf(raw).copyOf(maps.specular) : this.white;
     this.setTexture('color_texture', color);
     this.setTexture('normal_texture', normal);
     this.setTexture('specular_texture', specular);
     const atlas = lightAtlas ? this.bindLightAtlas(lightAtlas, raw) : undefined;
     if (!atlas) this.releaseLightAtlas();
-    this.bound = atlas ? [color, normal, specular, atlas] : [color, normal, specular];
+    const last = this.bound;
+    if (color !== last[0] || normal !== last[1] || specular !== last[2] || atlas !== last[3]) {
+      // Copies are shared by sampler state. Keep a copy if it moved between maps, even on the same source.
+      const next = [color, normal, specular];
+      for (const copies of this.copies.values()) copies.release(next);
+      // The atlas has its own hold even when it samples one of the same textures.
+      if (atlas) next.push(atlas);
+      this.bound = next;
+    }
     const flips = flipWordOf({
       color_texture: color,
       normal_texture: normal,
@@ -187,7 +188,6 @@ export class CanvasTextureBinding {
     });
     const size = texture ? sizeOf(color) : TEXTURE_STORAGE_DEFAULT_CANVAS_TEXTURE_SIZE;
     writeBindings(TEXTURE_BINDINGS, this.draw.uniforms, { ...size, maps, flips });
-    for (const copies of this.copies.values()) copies.release(kept.get(copies) ?? []);
     // Nothing, not the default's size: a record with no texture reads the whole default texture.
     return texture ? { x: 1 / size.width, y: 1 / size.height } : undefined;
   }
@@ -201,6 +201,7 @@ export class CanvasTextureBinding {
   dispose(): void {
     this.releaseLightAtlas();
     for (const copies of this.copies.values()) copies.release([]);
+    this.bound = [];
   }
 
   private copiesOf(state: CanvasTextureState): TextureCopies {

@@ -436,6 +436,35 @@ describe('canvasShaderDraw', () => {
 describe('canvasShaderDraw textures', () => {
   const colorTexture = (draw: CanvasDraw) => draw.textures.get('color_texture')!.value as THREE.Texture;
 
+  it('holds one upload hook across rebinds, variants and other draws using the same copy', () => {
+    const source = new THREE.DataTexture(new Uint8Array(32), 4, 2);
+    const layout = [RECT_COMMAND, meshCommand()];
+    const first = itemOf();
+    const second = itemOf();
+    const a = drawOf(layout, first);
+    const b = drawOf([RECT_COMMAND], second);
+    a.setSource(source, layout);
+    b.setSource(source, [RECT_COMMAND]);
+    const shared = colorTexture(first.draw('quad'));
+    const upload = shared.onUpdate;
+    expect(upload).toBeTypeOf('function');
+    expect(shared).toBe(colorTexture(first.draw('attributes')));
+    expect(shared).toBe(colorTexture(second.draw('quad')));
+    a.setSource(source, layout);
+    b.setSource(null, [RECT_COMMAND]);
+    expect(shared.onUpdate).toBe(upload);
+    b.dispose();
+    b.dispose();
+    expect(shared.onUpdate).toBe(upload);
+    a.setSource(null, layout);
+    expect(shared.onUpdate).toBeNull();
+    a.dispose();
+    a.setSource(source, layout);
+    expect(colorTexture(first.draw('quad')).onUpdate).toBeTypeOf('function');
+    a.dispose();
+    source.dispose();
+  });
+
   it("binds the item's texture for its commands", () => {
     const item = itemOf();
     drawOf([meshCommand()], item);
@@ -568,6 +597,32 @@ describe('canvasShaderDraw anisotropy', () => {
 
   it('writes no taps for a filter that is not anisotropic', () => {
     expect(tapsWritten('nearest_mipmap')).toEqual([]);
+  });
+
+  it('refreshes taps on the same texture after a filter change or an upload', () => {
+    const { gl: context, renderer } = fakeCanvasRenderer({ isAllocated: true });
+    const source = mipmapped();
+    const item = itemOf();
+    const draw = canvasShaderDraw(
+      { ...gl, ...renderer } as unknown as THREE.WebGLRenderer,
+      item,
+      {
+        maps: DEFAULT_CANVAS_MAPS,
+        textureState: { ...GODOT_CANVAS_TEXTURE_STATE, filter: 'nearest_mipmap_anisotropic' },
+        sampling: GODOT_SAMPLING,
+        sdf: NO_SDF,
+      },
+      [RECT_COMMAND]
+    );
+    draw.setSource(source, [RECT_COMMAND]);
+    const copy = item.draw('quad').textures.get('color_texture')!.value as THREE.Texture;
+    copy.anisotropy = 2;
+    draw.setSource(source, [RECT_COMMAND]);
+    draw.setSource(source, [RECT_COMMAND]);
+    copy.onUpdate?.(copy);
+    expect(context.texParameterf.mock.calls.map(([, , taps]) => taps)).toEqual([4, 2, 2]);
+    draw.dispose();
+    source.dispose();
   });
 });
 

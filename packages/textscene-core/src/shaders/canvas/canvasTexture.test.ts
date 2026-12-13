@@ -24,6 +24,60 @@ const texture8x4 = () => new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
 const renderTarget8x4 = () => new THREE.WebGLRenderTarget(8, 4).texture;
 
 describe('CanvasTextureBinding', () => {
+  it('keeps the bound texture list on a resize and replaces it for a different map', () => {
+    const { binding, texture } = bound();
+    const color = texture8x4();
+    const normal = texture8x4();
+    const maps = { ...DEFAULT_CANVAS_MAPS, normal };
+    const state = { ...GODOT_CANVAS_TEXTURE_STATE, usesLinearColors: true };
+    binding.bind(color, state, maps);
+    const held = binding.boundTextures;
+    color.image = { data: new Uint8Array(16 * 8 * 4), width: 16, height: 8 };
+    color.needsUpdate = true;
+    expect(binding.bind(color, state, maps)).toEqual({ x: 1 / 16, y: 1 / 8 });
+    expect(binding.boundTextures).toBe(held);
+    expect(texture('normal_texture').colorSpace).toBe(THREE.NoColorSpace);
+
+    let releases = 0;
+    const copy = texture('normal_texture');
+    copy.addEventListener('dispose', () => releases++);
+    binding.bind(color, state, { ...DEFAULT_CANVAS_MAPS, specular: normal });
+    expect(binding.boundTextures).not.toBe(held);
+    expect(held[1]).toBe(copy);
+    expect(texture('specular_texture')).toBe(copy);
+    expect(releases).toBe(0);
+    binding.bind(color, state);
+    expect(releases).toBe(1);
+    binding.dispose();
+    color.dispose();
+    normal.dispose();
+  });
+
+  it('reacquires a disposed source and keeps a shared copy until its final use', () => {
+    const { binding, texture } = bound();
+    const source = texture8x4();
+    const both = { ...DEFAULT_CANVAS_MAPS, normal: source, specular: source };
+    binding.bind(source, GODOT_CANVAS_TEXTURE_STATE, both);
+    const first = texture('color_texture');
+    expect(texture('normal_texture')).toBe(first);
+    expect(texture('specular_texture')).toBe(first);
+    source.dispose();
+    binding.bind(source, GODOT_CANVAS_TEXTURE_STATE, both);
+    const second = texture('color_texture');
+    expect(second).not.toBe(first);
+    let releases = 0;
+    second.addEventListener('dispose', () => releases++);
+    binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE, both);
+    binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE, { ...both, normal: null });
+    expect(releases).toBe(0);
+    binding.dispose();
+    expect(releases).toBe(1);
+    binding.bind(source, GODOT_CANVAS_TEXTURE_STATE, both);
+    expect(texture('normal_texture')).not.toBe(second);
+    binding.dispose();
+    source.dispose();
+  });
+
   it('binds the frame an AnimatedTexture shows', () => {
     const { players, player, gl, red } = setup('pause = true');
     const release = players.retain(player, { drawBase: false });

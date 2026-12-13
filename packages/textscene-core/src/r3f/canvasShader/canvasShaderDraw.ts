@@ -7,7 +7,7 @@ import {
   type MutableTransform2D,
 } from '../../godot/math/transform2d';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
-import { holdViewportAnisotropy } from '../viewportAnisotropy';
+import { holdViewportAnisotropy, writeViewportAnisotropy } from '../viewportAnisotropy';
 import {
   attributesGeometry,
   attributesObject,
@@ -222,20 +222,20 @@ export function canvasShaderDraw(
   const object = new THREE.Object3D();
   const usesLinearColors = bound.textureState.usesLinearColors ?? false;
   const canvas = { canvasModulate: WHITE, usesLinearColors };
-  const variants = new Map<CanvasDraw, BoundVariant>();
-  // The draws of `variants` by index: a Map iterator allocates at each light change.
-  const draws: CanvasDraw[] = [];
+  const byDraw = new Map<CanvasDraw, BoundVariant>();
+  // Keep the variants by index for source and lighting updates.
+  const variants: BoundVariant[] = [];
   const mapsOf = ({ isUntextured }: BoundVariant) => (isUntextured ? DEFAULT_CANVAS_MAPS : bound.maps);
   const variantOf: VariantOf = (variant, isUntextured = false) => {
     const draw = isUntextured ? item.untexturedDraw(variant) : item.draw(variant);
-    const held = variants.get(draw);
+    const held = byDraw.get(draw);
     if (held) return held;
     const binding = new CanvasTextureBinding(listedDraw(item, draw), bound.sampling);
     const made: BoundVariant = { draw, binding, isUntextured, texelSize: undefined };
     made.texelSize = binding.bind(undefined, bound.textureState, mapsOf(made));
     bindFrameEachDraw(gl, draw, canvas, bound.sdf);
-    variants.set(draw, made);
-    draws.push(draw);
+    byDraw.set(draw, made);
+    variants.push(made);
     return made;
   };
   // Written by `setLighting`, and read by the next record write, which runs before the render.
@@ -246,16 +246,7 @@ export function canvasShaderDraw(
     run.kind === 'rect' ? rectBatch(variantOf('quad'), run.commands, join) : meshBatch(variantOf, run.command)
   );
   for (const batch of batches) object.add(batch.object);
-  // Written by `setSource`: three writes no taps for a nearest magnification, so the draw holds its copies.
-  let releaseAnisotropy: readonly (() => void)[] = [];
-  // The new holds come first, so a texture bound again never drops to no hold between two binds.
-  const holdAnisotropy = () => {
-    const released = releaseAnisotropy;
-    releaseAnisotropy = [...variants.values()].flatMap(({ binding }) =>
-      binding.boundTextures.map((texture) => holdViewportAnisotropy(gl, texture))
-    );
-    for (const release of released) release();
-  };
+  const samplers = samplerHolds(gl);
   // Written by `setSource`, and bound again by `setLighting`: the lit stages read the light atlas too.
   let source: THREE.Texture | undefined;
   let isLit = false;
@@ -266,7 +257,8 @@ export function canvasShaderDraw(
   let boundHeight = 0;
   const bindSource = () => {
     const lightAtlas = isLit ? decalAtlasTexture() : null;
-    for (const variant of variants.values()) {
+    for (let i = 0; i < variants.length; i++) {
+      const variant = variants[i]!;
       const texture = variant.isUntextured ? undefined : source;
       variant.texelSize = variant.binding.bind(texture, bound.textureState, mapsOf(variant), lightAtlas);
     }
@@ -275,7 +267,7 @@ export function canvasShaderDraw(
     const image = source?.image as ImageSize | null | undefined;
     boundWidth = image?.width ?? 0;
     boundHeight = image?.height ?? 0;
-    holdAnisotropy();
+    samplers.update(variants);
   };
   /** @perFrame */
   const hasSourceResized = () => {
@@ -323,7 +315,8 @@ export function canvasShaderDraw(
     if (writtenLights && sameLightBits(lightBits, writtenLights)) return;
     writtenLights =
       lightBits.flags === 0 ? NO_ITEM_LIGHTS : { flags: lightBits.flags, lights: [...lightBits.lights] };
-    for (let index = 0; index < draws.length; index++) writeDrawLights(draws[index]!, writtenLights);
+    for (let index = 0; index < variants.length; index++)
+      writeDrawLights(variants[index]!.draw, writtenLights);
   };
   // Written by `setCommands`: a resized source writes its rects again.
   let shownCommands: readonly CanvasShaderCommand[] = layout;
@@ -356,7 +349,7 @@ export function canvasShaderDraw(
       writeColors();
     },
     setLighting: (next) => {
-      for (let index = 0; index < draws.length; index++) lightDraw(gl, draws[index]!, next);
+      for (let index = 0; index < variants.length; index++) lightDraw(gl, variants[index]!.draw, next);
       // A lit draw asks its pass for the shadow atlas, which the pass draws only while one reads it.
       lighting?.rows.shadows.removeLitDraw(object);
       next?.rows.shadows.addLitDraw(object, SHADOW_ATLAS_KIT);
@@ -385,9 +378,50 @@ export function canvasShaderDraw(
     },
     dispose: () => {
       lighting?.rows.shadows.removeLitDraw(object);
-      for (const release of releaseAnisotropy) release();
+      samplers.dispose();
       for (const batch of batches) batch.dispose();
-      for (const { binding } of variants.values()) binding.dispose();
+      for (const { binding } of variants) binding.dispose();
+    },
+  };
+}
+
+interface SamplerHold {
+  readonly release: () => void;
+  used: boolean;
+}
+
+/** One upload hook per texture in this draw, shared by its variants and retained across resizes. */
+function samplerHolds(gl: THREE.WebGLRenderer) {
+  const held = new Map<THREE.Texture, SamplerHold>();
+  const finish = (hold: SamplerHold, texture: THREE.Texture) => {
+    if (hold.used) {
+      hold.used = false;
+      return;
+    }
+    held.delete(texture);
+    hold.release();
+  };
+  return {
+    update(variants: readonly BoundVariant[]) {
+      for (let i = 0; i < variants.length; i++) {
+        const textures = variants[i]!.binding.boundTextures;
+        for (let j = 0; j < textures.length; j++) {
+          const texture = textures[j]!;
+          const hold = held.get(texture);
+          if (!hold) held.set(texture, { release: holdViewportAnisotropy(gl, texture), used: true });
+          else if (!hold.used) {
+            // The same texture can have new GPU storage or a different filter.
+            writeViewportAnisotropy(gl, texture);
+            hold.used = true;
+          }
+        }
+      }
+      // Acquire every new hold before releasing a texture that moved to another slot.
+      held.forEach(finish);
+    },
+    dispose() {
+      held.forEach((hold) => hold.release());
+      held.clear();
     },
   };
 }
