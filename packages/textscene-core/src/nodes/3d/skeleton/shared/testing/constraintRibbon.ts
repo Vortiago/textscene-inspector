@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { ribbonSource } from './ribbonSource';
 import { identityTransform3D, type Transform3D } from '../../../../../godot/math/transform3d';
-import { flatten, fixturesDir } from '../../../../../parser/testing/parserKit';
+import { flatten } from '../../../../../parser/testing/parserKit';
 import { TscnParser } from '../../../../../parser/TscnParser';
 import type { PoseModifierReader } from '../../../skeleton3d/poseModifier';
 import { applyModifiers, BonePoses, type Bone } from '../../../skeleton3d/skeletonPose';
@@ -20,8 +19,8 @@ interface RibbonOptions<T> {
 
 /** @canonical Pose a ribbon fixture with overrides to the constraint, bones and target */
 export function constraintRibbon<T>(name: string, reader: PoseModifierReader) {
-  const file = join(fixturesDir(), 'unit-' + name + '-3d-ribbon.tscn');
-  const nodes = flatten(new TscnParser().parse(readFileSync(file, 'utf8')));
+  const source = ribbonSource('unit-' + name + '-3d-ribbon.tscn');
+  const nodes = flatten(new TscnParser().parse(source));
   const rig = nodes.find((node) => node.type === 'Skeleton3D')!.properties as Skeleton3DProperties;
   const modifier = nodes.find((node) => 'settings' in node.properties)!;
   const properties = modifier.properties as SkeletonModifier3DProperties & { settings: T[] };
