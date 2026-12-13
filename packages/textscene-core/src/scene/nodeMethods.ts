@@ -282,18 +282,49 @@ const PORTED_METHODS: Readonly<Record<string, Readonly<Record<string, PortedMeth
   TileMapLayer: TILE_MAP_LAYER_METHODS,
 };
 
-/** The nearest class's port of the setter or the getter of `property`, with the method's name. */
+interface NamedMethod {
+  readonly name: string;
+  readonly method: PortedMethod;
+}
+
+/** A visitor per property and role, shared by every class walk. */
+class AccessorsByClass {
+  readonly methods = new Map<string, NamedMethod>();
+  readonly find = (type: string) => this.methods.get(type);
+}
+
+/** Index only the declared accessors. A host's property names never become keys. */
+function indexAccessors() {
+  const roles = {
+    getter: new Map<string, AccessorsByClass>(),
+    setter: new Map<string, AccessorsByClass>(),
+  };
+  for (const [type, methods] of Object.entries(PORTED_METHODS)) {
+    for (const [name, method] of Object.entries(methods)) {
+      if (!method.accessor) continue;
+      const { role, property } = method.accessor;
+      const index = roles[role];
+      let classes = index.get(property);
+      if (!classes) index.set(property, (classes = new AccessorsByClass()));
+      if (!classes.methods.has(type)) classes.methods.set(type, { name, method });
+    }
+  }
+  return roles;
+}
+
+const ACCESSORS = indexAccessors();
+
+/**
+ * The nearest class's port of the setter or the getter of `property`, with the method's name.
+ * @perFrame
+ */
 export function findPortedAccessor(
   className: string,
   role: 'setter' | 'getter',
   property: string
-): { name: string; method: PortedMethod } | undefined {
-  return findInClassChain(classInTree(className), (type) => {
-    const found = Object.entries(PORTED_METHODS[type] ?? {}).find(
-      ([, method]) => method.accessor?.role === role && method.accessor.property === property
-    );
-    return found && { name: found[0], method: found[1] };
-  });
+): NamedMethod | undefined {
+  const classes = ACCESSORS[role].get(property);
+  return classes && findInClassChain(classInTree(className), classes.find);
 }
 
 /** Every method a call reaches without the property table, for the error that names them. */

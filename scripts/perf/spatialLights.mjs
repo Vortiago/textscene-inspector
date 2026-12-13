@@ -312,6 +312,29 @@ function packMaterialInputs(THREE, TemplateBlock) {
   );
 }
 
+/** A host checks the method table before every read and write, including a property with no method. */
+function accessors(find) {
+  const edits = [
+    ['Camera3D', 'current'],
+    ['Camera2D', 'enabled'],
+    ['OmniLight3D', 'light_energy'],
+    ['SpotLight3D', 'spot_angle'],
+    ['MeshInstance3D', 'instance_shader_parameters/strength'],
+    ['ColorRect', 'instance_shader_parameters/user_color'],
+  ];
+  return measure('resolve host property methods', (frame) => {
+    let checksum = 0;
+    for (let index = 0; index < surfaceCount; index++) {
+      const [type, property] = edits[(frame + index) % edits.length];
+      const get = find(type, 'getter', property);
+      const set = find(type, 'setter', property);
+      checksum = Math.imul(checksum, 31) + (get?.name.length ?? 0);
+      checksum = Math.imul(checksum, 31) + (set?.name.length ?? 0);
+    }
+    return checksum;
+  });
+}
+
 function retainShadows(THREE, ViewportShadowAtlas) {
   const atlas = new ViewportShadowAtlas();
   const lights = new Set(Array.from({ length: lightCount }, () => new THREE.PointLight()));
@@ -352,6 +375,8 @@ async function runCpu(root) {
     results.push(packLightRows(THREE, TemplateBlock, false), packLightRows(THREE, TemplateBlock, true));
     results.push(packMaterialInputs(THREE, TemplateBlock));
     results.push(retainShadows(THREE, ViewportShadowAtlas));
+    const methods = await server.ssrLoadModule('/packages/textscene-core/src/scene/nodeMethods.ts');
+    results.push(accessors(methods.findPortedAccessor));
     return {
       node: process.version,
       threeRevision: THREE.REVISION,

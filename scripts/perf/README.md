@@ -26,6 +26,10 @@ a lit spatial shader. Compare each row to itself across checkouts. `cameraSha256
 projection, view and both inverse matrices after every sample. In the alternating case the
 last draw changes cameras each sample. Both views contribute to the digest.
 
+The host row resolves the getter and setter of 256 properties per sample. It rotates through
+two camera controls, two light settings and two user-defined instance parameters. It measures
+the method lookup before a read or write. Use the WebGL run below for the resulting redraw.
+
 The first two packing rows compare one changed scalar beside 64 light rows with changing every
 component of every row. Each sample packs 256 draws. The checksum combines the scalar and one
 component from a rotating row on each draw. `packedSha256` covers the entire block after the
@@ -72,6 +76,8 @@ the measured data. Use `ref:diff` against Godot for the image comparison.
 ```sh
 pnpm perf:lights --out /tmp/light-edits.json --webgl
 pnpm perf:lights --webgl unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25
+pnpm perf:lights --webgl unit-spatial-shader-instance-uniforms.tscn --set Warm:instance_shader_parameters/strength=0.84
+pnpm perf:lights --webgl unit-canvas-shader-instance-uniforms.tscn --set Warm:instance_shader_parameters/strength=0.84
 pnpm ref:diff unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25 --views --keep
 ```
 
