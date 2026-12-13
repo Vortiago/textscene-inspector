@@ -3,7 +3,7 @@
  * resources those scenes load. The pre-push plan and CI run the tests for a change to one of them.
  */
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { ENGINE_TEST_FILE } from './engineTools.mjs';
@@ -67,7 +67,7 @@ export function resourceClosure(scenes, readSource, rootOf) {
  */
 function sourceCandidates(path) {
   if (path.endsWith('.js')) return [path, path.replace(/\.js$/, '.ts'), path.replace(/\.js$/, '.tsx')];
-  return /\.(?:[cm]?[jt]s|tsx|json)$/.test(path) ? [path] : [`${path}.ts`, path];
+  return /\.(?:[cm]?[jt]s|tsx|json)$/.test(path) ? [path] : [`${path}.ts`, `${path}/index.ts`, path];
 }
 
 /**
@@ -95,16 +95,40 @@ const repoPath = (file) => relative(REPO_ROOT, file).replaceAll('\\', '/');
 
 function readRepoFile(path) {
   const file = join(REPO_ROOT, path);
-  return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+  return statSync(file, { throwIfNoEntry: false })?.isFile() ? readFileSync(file, 'utf8') : undefined;
 }
 
 /**
  * Whether the removed file `path` may have been an input: a file of the harness, or a scene the
  * tests still name. A removed file is in no closure, so this errs towards a run.
  */
-export function wasEngineTestInput(path, sceneNames) {
+export function wasEngineTestInput(path, scenePaths) {
   if (path.startsWith(`${HARNESS_DIR}/`)) return !path.endsWith('.md');
-  return path.startsWith('scenes/') && sceneNames.has(posix.basename(path));
+  return scenePaths.has(path);
+}
+
+const CORE = 'packages/textscene-core/src/';
+
+// The ribbon reads these registrations from TscnParser, which imports every node in the registry.
+const RIBBON_PARSERS = [
+  'node',
+  'base/node3d',
+  '3d/skeleton3d',
+  '3d/skeleton/aimmodifier3d',
+  '3d/skeleton/converttransformmodifier3d',
+  '3d/skeleton/copytransformmodifier3d',
+  '3d/skeleton/twoboneik3d',
+].map((slice) => CORE + 'nodes/' + slice + '/index.ts');
+
+function readEngineModule(path) {
+  const source = readRepoFile(path);
+  if (source === undefined) return undefined;
+  if (path === CORE + 'parser/TscnParser.ts') return source.replace(/^import '\.\.\/nodes\/.*$/gm, '');
+  // Keep the pose interfaces, but avoid pulling in the renderer through type-only imports of the live tree.
+  if (path.startsWith(CORE) && !path.startsWith(CORE + 'nodes/3d/skeleton')) {
+    return source.replace(/^import type [^;]+;/gm, '');
+  }
+  return source;
 }
 
 /** Written only by {@link engineTestInputs}, on its first call. The tree holds still during a run. */
@@ -115,20 +139,20 @@ function engineTestInputs() {
   const tests = readdirSync(join(REPO_ROOT, HARNESS_DIR))
     .filter((name) => ENGINE_TEST_FILE.test(name))
     .map((name) => `${HARNESS_DIR}/${name}`);
-  const scenes = tests.flatMap((test) => sceneLiterals(readRepoFile(test)));
+  const modules = importClosure([...tests, ...ENGINE_RUN_ENTRIES, ...RIBBON_PARSERS], readEngineModule);
+  const fixtureModules = [...modules].filter((path) => path.includes('/testing/'));
+  const scenes = [...tests, ...fixtureModules].flatMap((path) => sceneLiterals(readRepoFile(path)));
+  const candidates = scenes.flatMap(sceneCandidates);
   const rootOf = (scene) => repoPath(resolveProjectRoot(join(REPO_ROOT, scene)));
   inputs = {
-    files: new Set([
-      ...importClosure([...tests, ...ENGINE_RUN_ENTRIES], readRepoFile),
-      ...resourceClosure(scenes.flatMap(sceneCandidates), readRepoFile, rootOf),
-    ]),
-    sceneNames: new Set(scenes.map((scene) => posix.basename(scene))),
+    files: new Set([...modules, ...resourceClosure(candidates, readRepoFile, rootOf)]),
+    scenePaths: new Set(candidates),
   };
   return inputs;
 }
 
 /** Whether a change to the repository path `path` can move a real-Godot test. */
 export function isEngineTestInput(path) {
-  const { files, sceneNames } = engineTestInputs();
-  return existsSync(join(REPO_ROOT, path)) ? files.has(path) : wasEngineTestInput(path, sceneNames);
+  const { files, scenePaths } = engineTestInputs();
+  return existsSync(join(REPO_ROOT, path)) ? files.has(path) : wasEngineTestInput(path, scenePaths);
 }
