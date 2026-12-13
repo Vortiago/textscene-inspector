@@ -42,7 +42,9 @@ node "$tool" compare states "$out/off" "$out/after"
 
 For 3D, omit `--2d` for the editor orbit, or use `--frame`, `--scene-camera [path]` or
 `--camera x,y,z [--look-at x,y,z]`. A free camera looks at the origin by default. Use an
-explicit pose to pin the view across camera changes.
+explicit pose to pin the view across camera changes. The manifest records the Transform3D
+and field of view each checkout injects in `freeCamera`. Both must match even when the command
+lines agree. Recapture older free-camera images whose manifests lack these fields.
 
 The fixture must declare the requested Camera3D directly. The harness tries the path below
 the root, then retries without the first segment. For example, `X/Eye` can select `World/Eye`.

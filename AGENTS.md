@@ -58,6 +58,8 @@ full suite, the builds, the packaging and the area tests on each pull request. W
 CI job fails, fix the cause.
 
 - Every package that ships tests defines `type-check:tests`.
+- Run `pnpm lint:fixtures scenes/fixtures/<file.tscn>` as soon as you create or edit a fixture,
+  before building or capturing it. Use a stored `transform = Transform3D(...)` for Node3D poses.
 - A negative `edge-*` fixture must error. `fixtureLint.test.ts` checks it.
 - An error from `lint:scenes` in a vendored Godot demo is a false positive in the rule. Keep its
   directory list in `lint:scenes:only`.

@@ -20,7 +20,11 @@ func _ready():
             get_tree().quit(1)
             return
         var modifier: SkeletonModifier3D = modifiers.back()
-        modifier.modification_processed.connect(func():
+        # An inactive modifier emits no modification_processed. Influence is blended after that signal.
+        var pose_ready = modifier.modification_processed
+        if not modifier.active or modifier.influence != 1.0:
+            pose_ready = rig.skeleton_updated
+        pose_ready.connect(func():
             var rotations = {}
             for i in rig.get_bone_count():
                 var q = rig.get_bone_pose_rotation(i)
@@ -44,7 +48,7 @@ beforeAll(async () => {
   requireGodotVersion(printedField(stdout, 'VERSION '));
 }, PROBE_TIMEOUT_MS);
 
-it.each(cases)('$scene $variant at modification_processed', (sample) => {
+it.each(cases)('$scene $variant on first pose update', (sample) => {
   const expected = JSON.parse(printedField(stdout, sample.file + ' '));
   checkRotations(sample, expected);
   checkRotations({ ...sample, expected }, previewRotations(sample.source));
