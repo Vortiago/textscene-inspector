@@ -49,8 +49,15 @@ function* geometryMaterials(snapshot: ResourceSnapshot, step: LiveStep, parentTy
   const surfaces = snapshot.read(nodeReference(mesh, scope), SURFACE_MATERIALS).value;
   if ((meshInstance || multi) && !surfaces) return;
   const override = nodeReference(raw['material_override'], scope);
+  // A CSGMesh3D's material replaces each source surface's material (csg_shape.cpp:1167-1172).
+  const csgMaterial =
+    descendsFromClass(type, 'CSGShape3D') && (!descendsFromClass(type, 'CSGMesh3D') || surfaces?.length)
+      ? nodeReference(raw['material'], scope)
+      : null;
   if (snapshot.read(override, MATERIAL).value) {
     yield override;
+  } else if (csgMaterial && snapshot.read(csgMaterial, MATERIAL).value) {
+    yield csgMaterial;
   } else if (surfaces) {
     const overrides = meshInstance
       ? (node.properties as MeshInstance3DProperties).surfaceMaterialOverrides
@@ -63,8 +70,6 @@ function* geometryMaterials(snapshot: ResourceSnapshot, step: LiveStep, parentTy
     for (const ref of (node.properties as GPUParticles3DProperties).drawPasses) {
       yield* snapshot.read(nodeReference(ref, scope), SURFACE_MATERIALS).value ?? [];
     }
-  } else if (descendsFromClass(type, 'CSGShape3D')) {
-    yield nodeReference(raw['material'], scope);
   }
   yield nodeReference(raw['material_overlay'], scope);
 }
