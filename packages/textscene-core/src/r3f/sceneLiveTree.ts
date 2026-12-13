@@ -28,6 +28,8 @@ import {
 } from '../resources/loadFailure/fileReads.js';
 import { createSceneFileWalk, type WalkInput } from '../resources/sceneFiles/sceneFileWalk.js';
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
+import { SCENE_FILES } from '../resources/fileKinds.js';
+import { boolSlotValue } from '../godot/variant/variantBool.js';
 import type { Scene } from '../scene/openScene.js';
 import {
   bindSceneRuntime,
@@ -45,11 +47,12 @@ import type { ContainerWrite } from '../core/childVisibility.js';
 import { nodeRegistry } from '../core/NodeRegistry.js';
 import { remoteTargetsOf } from '../nodes/shared/remotetransform/remoteTargets.js';
 import { sortableChildCount, writtenSlotOf } from './canvasItemPass/writtenVisibility.js';
+import { inheritsCanvasMaterial } from './canvasItemPass/canvasItemFields.js';
 import { liveTreeOf, type LiveLink, type LiveTree } from './liveSceneTree.js';
 import { nodePathUniquePaths } from './nodePathUniqueNames.js';
 import { resourcePipelineOf } from './sceneResourcePipeline.js';
 import { drawnInstanceDefault } from './instanceUniforms/drawnDefaults.js';
-import { currentSharedTree, subscribeToLoadTicks } from './useLiveSceneTree.js';
+import { currentSharedTree, subscribeToLoadTicks, treeScenesOf } from './useLiveSceneTree.js';
 import { liveFilesOf } from './liveFiles.js';
 import { placedPropertiesOf } from './placedProperty.js';
 
@@ -112,10 +115,64 @@ function requestSceneChain(loader: ResourceLoader, { ref, externalResources, pat
     requestGltf(loader, glbPath);
     return;
   }
-  const baseRef = scene.nodes.length === 1 ? scene.nodes[0]!.instance : undefined;
-  const basePath = baseRef && resolveInstancePath(baseRef, scene.externalResources);
-  if (basePath && basePath !== path) {
-    requestSceneChain(loader, { ref: baseRef, externalResources: scene.externalResources, path: basePath });
+  const base = baseInstanceOf(scene, path);
+  if (base) requestSceneChain(loader, base);
+}
+
+function baseInstanceOf(scene: TscnScene, path: string): InstanceRef | null {
+  const ref = scene.nodes.length === 1 ? scene.nodes[0]!.instance : undefined;
+  const base = ref && resolveInstancePath(ref, scene.externalResources);
+  return base && base !== path ? { ref, externalResources: scene.externalResources, path: base } : null;
+}
+
+/** Resolve the root class of a packed child before deciding whether its subtree inherits. */
+async function settleCanvasChild(
+  loader: ResourceLoader,
+  child: InstanceRef,
+  seen: Set<string>
+): Promise<void> {
+  for (let next: InstanceRef | null = child; next && !seen.has(next.path) && !isGltfPath(next.path);) {
+    seen.add(next.path);
+    if (next.ref) registerInstanceResource(loader, next.ref, next.externalResources);
+    const scene: TscnScene | null = await loader.settledFile(SCENE_FILES, next.path);
+    next = scene && baseInstanceOf(scene, next.path);
+  }
+}
+
+/** Walk only the unbroken material chain. Repeat over the new cache snapshot after an instance loads. */
+async function inheritingCanvasItems(
+  tree: LiveTree,
+  link: LiveLink,
+  loader: ResourceLoader
+): Promise<readonly string[]> {
+  const seen = new Set<string>();
+  for (;;) {
+    const paths: string[] = [];
+    const pending: Promise<void>[] = [];
+    tree.fold<void, void>(
+      undefined,
+      (child, _, descend) => {
+        const instance = awaitedInstanceOf(child, loader);
+        if (instance) {
+          const raw = child.raw.rawProperties;
+          if (boolSlotValue(raw.use_parent_material) === false || boolSlotValue(raw.top_level) === true)
+            return;
+          if (!seen.has(instance.path) && !isGltfPath(instance.path))
+            pending.push(settleCanvasChild(loader, instance, seen));
+          return;
+        }
+        if (!inheritsCanvasMaterial(child.step.node)) return;
+        paths.push(child.path);
+        descend();
+      },
+      link
+    );
+    if (!pending.length) return paths;
+    await Promise.all(pending);
+    tree = liveTreeOf(tree.roots, { ...tree.ctx, sceneCache: treeScenesOf(loader) });
+    const refreshed = tree.at(link.path);
+    if (!refreshed) return [];
+    link = refreshed;
   }
 }
 
@@ -200,6 +257,7 @@ function treeNodeOf(
       nodeRegistry.sortedProperties(node.type)?.(node, sortableChildCount(tree, link.step))[property],
     placedProperty: (property) => placed(link, property),
     remoteTargets: (writes, newPath) => remoteTargetsOf(tree, link, writes, newPath),
+    inheritingCanvasItems: () => inheritingCanvasItems(tree, link, root.loader),
     instanceShaderDefault: async (name) =>
       drawnInstanceDefault(root.graph, link.path, name) ?? (await instanceShaderDefaults(name)).get(name),
     instanceShaderDefaults,
