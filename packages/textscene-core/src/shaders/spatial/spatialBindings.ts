@@ -2,7 +2,7 @@ import { bindAreaLightTextures, specialiseAreaLights, type AreaLightTextures } f
 import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import { spatialFrameOf, type SpatialFrame } from './spatialFrame.js';
-import { transposed3x4 } from './instanceData.js';
+import { matrixResult } from '../pipeline/matrixResult.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
@@ -179,13 +179,13 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.inv_view_matrix`,
     godot: 'render_scene_data_rd.cpp:90',
     /** @perFrame */
-    value: (scene) => columnsOf(transposed3x4(scene.camera.matrixWorld)),
+    value: (scene) => inverseViewOf(scene.camera.matrixWorld),
   },
   {
     uniform: `${SCENE_DATA}.view_matrix`,
     godot: 'render_scene_data_rd.cpp:91',
     /** @perFrame */
-    value: (scene) => columnsOf(transposed3x4(scene.camera.matrixWorldInverse)),
+    value: (scene) => viewOf(scene.camera.matrixWorldInverse),
   },
   {
     uniform: `${SCENE_DATA}.projection_matrix_view`,
@@ -397,12 +397,12 @@ function shadowFlagsOf(cast: ShadowCast | undefined): number {
   return SceneDataFlag.IN_SHADOW_PASS | (cast.usesPancake ? SceneDataFlag.USE_PANCAKE_SHADOWS : 0);
 }
 
-/**
- * A matrix whose first three columns are `values`, four at a time, and whose last column is zero.
- * @perFrame
- */
-function columnsOf(values: readonly number[]): THREE.Matrix4 {
-  const matrix = new THREE.Matrix4().fromArray(values);
-  matrix.elements.fill(0, values.length);
+/** The three rows of Godot's transposed 3x4 transform occupy the first three columns. */
+function columnsOf(source: THREE.Matrix4): THREE.Matrix4 {
+  const matrix = source.clone().transpose();
+  matrix.elements.fill(0, 12);
   return matrix;
 }
+
+const inverseViewOf = matrixResult(columnsOf);
+const viewOf = matrixResult(columnsOf);

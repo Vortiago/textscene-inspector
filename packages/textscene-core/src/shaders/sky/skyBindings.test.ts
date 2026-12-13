@@ -34,6 +34,21 @@ function boundSky(scene: Partial<SkyScene>, pass: 'background' | 'octmap' = 'bac
 }
 
 describe('writeSkyBindings', () => {
+  it('resets the sky basis between views and observes a rotation edited in place', () => {
+    const camera = new THREE.PerspectiveCamera();
+    const skyOrientation = new THREE.Matrix3().makeRotation(0.7);
+    const first = boundSky({ camera, skyOrientation })('params.orientation').value as THREE.Matrix3;
+    const firstValue = first.clone();
+    expect(boundSky({ camera, skyOrientation })('params.orientation').value).toBe(first);
+    skyOrientation.makeRotation(1.2);
+    camera.rotation.y = 0.35;
+    const next = boundSky({ camera, skyOrientation })('params.orientation').value;
+    const view = new THREE.Matrix3().setFromMatrix4(camera.matrixWorld);
+    expect(next).toEqual(skyOrientation.clone().invert().multiply(view));
+    expect(boundSky({ camera })('params.orientation').value).toEqual(new THREE.Matrix3().multiply(view));
+    expect(first).toEqual(firstValue);
+  });
+
   it("writes the octmap's padding in UV and its border size, as `_render_sky` does", () => {
     const borderSize = boundSky({ borderSize: 0.9 }, 'octmap')('params.border_size').value as THREE.Vector2;
     expect(borderSize.toArray()).toEqual([expect.closeTo(0.05, 9), 0.9]);

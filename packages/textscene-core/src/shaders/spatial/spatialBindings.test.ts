@@ -84,6 +84,65 @@ describe('a draw of a live camera', () => {
       }
     }
   });
+
+  it('updates the Compatibility lens and its inverse together after a view offset or zoom', () => {
+    const camera = new THREE.PerspectiveCamera(59, 1.25, 0.1, 300);
+    const scene = sceneOf(camera);
+    const initial = compatibilityFrame(scene);
+    const projection = initial.projection.clone();
+    camera.position.y = 2;
+    const moved = compatibilityFrame(scene);
+    expect(moved.projection).toBe(initial.projection);
+    expect(moved.inverseProjection).toBe(initial.inverseProjection);
+    camera.zoom = 1.5;
+    camera.setViewOffset(800, 640, 10, 8, 740, 600);
+    const offset = compatibilityFrame(scene);
+    expect(offset.projection).not.toEqual(projection);
+    expect(offset.inverseProjection).toEqual(offset.projection.clone().invert());
+    expect(initial.projection).toEqual(projection);
+    expect(initial.inverseProjection).toEqual(projection.clone().invert());
+  });
+
+  it('keeps the bound view matrices of other draws intact when a live camera moves', () => {
+    const spatial = transpileSpatial(UNSHADED);
+    const camera = new THREE.PerspectiveCamera();
+    const scene = sceneOf(camera);
+    const view = (field: string) =>
+      (spatial.uniforms.get('scene_data_block.data.' + field) as UniformNode<unknown>).value as THREE.Matrix4;
+    const columns = ({ elements: e }: THREE.Matrix4) => [
+      e[0],
+      e[4],
+      e[8],
+      e[12],
+      e[1],
+      e[5],
+      e[9],
+      e[13],
+      e[2],
+      e[6],
+      e[10],
+      e[14],
+      0,
+      0,
+      0,
+      0,
+    ];
+    camera.rotation.set(0.5, -0.2, 0.6);
+    camera.position.set(2, 3, 4);
+    writeSpatialBindings(spatial, scene);
+    const first = view('view_matrix');
+    const saved = columns(camera.matrixWorldInverse);
+    writeSpatialBindings(spatial, scene);
+    expect(view('view_matrix')).toBe(first);
+    expect(first.elements).toEqual(saved);
+    expect(view('inv_view_matrix').elements).toEqual(columns(camera.matrixWorld));
+    camera.position.x = -6;
+    writeSpatialBindings(spatial, scene);
+    expect(view('view_matrix')).not.toBe(first);
+    expect(view('view_matrix').elements).toEqual(columns(camera.matrixWorldInverse));
+    expect(view('inv_view_matrix').elements).toEqual(columns(camera.matrixWorld));
+    expect(first.elements).toEqual(saved);
+  });
 });
 
 interface WrittenScene {

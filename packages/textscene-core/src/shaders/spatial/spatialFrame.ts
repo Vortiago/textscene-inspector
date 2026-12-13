@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { depthCorrection, inverse, multiply } from '../../godot/math/projection.js';
 import { uprightProjection } from '../pipeline/godotRows.js';
+import { matrixResult } from '../pipeline/matrixResult.js';
 import type { SpatialScene } from './spatialBindings.js';
 
 /** A scene with its Godot projection and the inverse, which four bindings read, and the pass of the draw. */
@@ -59,23 +60,19 @@ export function spatialFrameOf(scene: SpatialScene, isAlphaPass: boolean): Spati
  */
 function projectionOf(scene: SpatialScene): Pick<SpatialFrame, 'projection' | 'inverseProjection'> {
   const isParaboloid = (scene.shadowCast?.paraboloidSide ?? 0) !== 0;
-  const source = isParaboloid ? IDENTITY : uprightProjection(scene.camera, upright);
-  if (lastProjection && source.equals(lastSource)) return lastProjection;
-  lastSource.copy(source);
+  return correctedProjection(isParaboloid ? IDENTITY : uprightProjection(scene.camera, upright));
+}
+
+const correctedProjection = matrixResult((source: THREE.Matrix4) => {
   const projection = multiply(DEPTH_CORRECTION, source.elements);
-  lastProjection = {
+  return {
     projection: new THREE.Matrix4().fromArray(projection),
     inverseProjection: new THREE.Matrix4().fromArray(inverse(projection)),
   };
-  return lastProjection;
-}
+});
 
 const IDENTITY = new THREE.Matrix4();
 const DEPTH_CORRECTION = depthCorrection(true);
-// projectionOf replaces this snapshot and its matrix pair when the source projection changes.
-const lastSource = new THREE.Matrix4();
-// A uniform keeps the matrix it received, so a new projection replaces both matrices together.
-let lastProjection: Pick<SpatialFrame, 'projection' | 'inverseProjection'> | undefined;
 
 /** Written only by `projectionOf`, which reads it at once. */
 const upright = new THREE.Matrix4();

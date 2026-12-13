@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BlockWords } from '../uniforms/uniformBlock.js';
-import { transposed3x4, writeInstanceWords, type DrawnInstance } from './instanceData.js';
+import { writeInstanceWords, type DrawnInstance } from './instanceData.js';
 import { lightmapGi } from './lightmaps.js';
 
 const floatsOf = (words: Uint32Array) => new Float32Array(words.buffer);
@@ -17,13 +17,12 @@ const instanceWords = (drawn: DrawnInstance, block = new BlockWords(INSTANCE_SLO
 const moved = () =>
   new THREE.Matrix4().compose(new THREE.Vector3(1, 2, 3), new THREE.Quaternion(), new THREE.Vector3(2, 2, 2));
 
-describe('transposed3x4', () => {
-  it('writes the first three rows, each with its lane of the origin last', () => {
-    expect(transposed3x4(moved())).toEqual([2, 0, 0, 1, 0, 2, 0, 2, 0, 0, 2, 3]);
-  });
-});
-
 describe('writeInstanceWords', () => {
+  it('writes the first three rows, each with its lane of the origin last', () => {
+    const floats = floatsOf(instanceWords({ world: moved(), layers: 1 }));
+    expect([...floats.slice(0, 12)]).toEqual([2, 0, 0, 1, 0, 2, 0, 2, 0, 0, 2, 3]);
+  });
+
   it('writes the transform twice, as this frame and the last, and a surface box of size 1', () => {
     const floats = floatsOf(instanceWords({ world: moved(), layers: 1 }));
     expect([...floats.slice(0, 12)]).toEqual([...floats.slice(28, 40)]);

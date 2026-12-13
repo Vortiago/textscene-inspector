@@ -148,15 +148,29 @@ export function rootCollector(sourceCode) {
 
 const BOUNDS = new Set(['Box2', 'Box3', 'Sphere', 'Frustum']);
 
-function createsBounds(callee, sourceCode) {
+function threeConstructor(callee, sourceCode) {
   const member = callee.type === 'MemberExpression';
   const local = member ? callee.object : callee;
-  if (local.type !== 'Identifier') return false;
+  if (local.type !== 'Identifier') return null;
   const binding = findVariable(sourceCode, local)?.defs[0];
-  if (binding?.type !== 'ImportBinding' || binding.parent.source.value !== 'three') return false;
-  if (!member) return binding.node.type === 'ImportSpecifier' && BOUNDS.has(binding.node.imported.name);
-  const key = callee.computed ? callee.property.value : callee.property.name;
-  return binding.node.type === 'ImportNamespaceSpecifier' && BOUNDS.has(key);
+  if (binding?.type !== 'ImportBinding' || binding.parent.source.value !== 'three') return null;
+  if (!member) return binding.node.type === 'ImportSpecifier' ? binding.node.imported.name : null;
+  if (binding.node.type !== 'ImportNamespaceSpecifier') return null;
+  return callee.computed ? callee.property.value : callee.property.name;
+}
+
+// Follow a chain such as new Matrix4().lookAt(...).setPosition(...) into a temporary binding.
+function localMatrix(node) {
+  for (let value = node; value.parent; value = value.parent) {
+    const parent = value.parent;
+    if (parent.type === 'VariableDeclarator') return parent.init === value;
+    if (parent.type === 'MemberExpression' && parent.object === value) continue;
+    if (parent.type === 'CallExpression' && parent.callee === value) continue;
+    if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
+    if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
+    return false;
+  }
+  return false;
 }
 
 const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
@@ -207,7 +221,10 @@ const GARBAGE_SYNTAX = {
   SpreadElement: () => 'spread',
   NewExpression: (node, sourceCode) => {
     if (COLLECTIONS.has(nameOf(node.callee))) return 'newCollection';
-    return createsBounds(node.callee, sourceCode) ? 'newBounds' : null;
+    const name = threeConstructor(node.callee, sourceCode);
+    if (BOUNDS.has(name)) return 'newBounds';
+    if ((name === 'Matrix3' || name === 'Matrix4') && localMatrix(node)) return 'newMatrix';
+    return null;
   },
   CallExpression: (node, sourceCode) => {
     if (node.callee.type !== 'MemberExpression') return null;
@@ -260,6 +277,8 @@ const noGarbage = {
         'A spread builds an array or object, and runs an iterator, each frame. Copy by index into a kept scratch.',
       newBounds:
         'A bounding volume also allocates its vectors or planes. Reuse an owned target and reset it before each measurement.',
+      newMatrix:
+        'A local three matrix allocates its elements each draw. Reuse owned scratch or replace a retained result when its inputs change.',
       newPrototype:
         'A different prototype for every draw makes property reads expensive. Pass the input directly or read its fields into a fixed shape.',
       newCollection:

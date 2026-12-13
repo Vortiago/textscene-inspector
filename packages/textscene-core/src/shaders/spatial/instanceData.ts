@@ -51,7 +51,10 @@ export function writeInstanceWords(
   floats.set(gi.lightmapUvScale, 40);
 }
 
-/** @perFrame */
+/**
+ * `store_transform_transposed_3x4` (`material_storage.h`): the first three rows, one after another.
+ * @perFrame
+ */
 function writeTransposed3x4(floats: Float32Array, offset: number, matrix: THREE.Matrix4): void {
   const e = matrix.elements;
   for (let row = 0; row < 3; row++) {
@@ -61,17 +64,6 @@ function writeTransposed3x4(floats: Float32Array, offset: number, matrix: THREE.
     floats[at + 2] = e[8 + row]!;
     floats[at + 3] = e[12 + row]!;
   }
-}
-
-/**
- * `store_transform_transposed_3x4` (`material_storage.h`): the first three rows, one after another.
- * @perFrame
- */
-export function transposed3x4(matrix: THREE.Matrix4): number[] {
-  const e = matrix.elements;
-  const rows: number[] = [];
-  for (let row = 0; row < 3; row++) rows.push(e[row]!, e[4 + row]!, e[8 + row]!, e[12 + row]!);
-  return rows;
 }
 
 /**

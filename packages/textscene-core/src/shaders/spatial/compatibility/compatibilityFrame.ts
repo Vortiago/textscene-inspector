@@ -5,6 +5,7 @@ import type { DirectionalLight } from '../directionalLights.js';
 import type { SpatialScene } from '../spatialBindings.js';
 import { sunSlotOf } from './directionalPasses.js';
 import { uprightProjection } from '../../pipeline/godotRows.js';
+import { matrixResult } from '../../pipeline/matrixResult.js';
 
 /** A scene as one Compatibility draw reads it: its projection and the slot of each sun. */
 export interface CompatibilityFrame extends Pick<
@@ -12,13 +13,13 @@ export interface CompatibilityFrame extends Pick<
   'camera' | 'width' | 'height' | 'time' | 'hasEnvironment' | 'ambientLight' | 'sky' | 'emissiveExposure'
 > {
   readonly projection: THREE.Matrix4;
+  readonly inverseProjection: THREE.Matrix4;
   /** Each slot's sun: the base pass's from the start, the shadowed ones from the end. */
   readonly sunSlots: readonly (DirectionalLight | undefined)[];
   /** Each slot's sun direction in view space. */
   readonly viewDirections: readonly THREE.Vector3[];
   readonly baseSunCount: number;
-  /** The suns with a shadow, in the order of the light passes that add them. */
-  readonly shadowedSuns: readonly DirectionalLight[];
+  readonly shadowedSunCount: number;
 }
 
 /** Written by each `compatibilityFrame`, which the next draw overwrites. */
@@ -44,16 +45,18 @@ export function shadowedSunsOf(suns: readonly DirectionalLight[]): DirectionalLi
 /** Written only by `compatibilityFrame`, which reads it at once. */
 const upright = new THREE.Matrix4();
 
+const projectionOf = matrixResult((source: THREE.Matrix4) => {
+  const projection = DEPTH_CORRECTION.clone().multiply(source);
+  return { projection, inverseProjection: projection.clone().invert() };
+});
+
 /**
  * `scene` with its suns in the slots `_setup_lights` gives them (`rasterizer_scene_gles3.cpp:1690-1708`).
  * @perFrame
  */
 export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
   scene.camera.updateWorldMatrix(true, false);
-  const projection = new THREE.Matrix4().multiplyMatrices(
-    DEPTH_CORRECTION,
-    uprightProjection(scene.camera, upright)
-  );
+  const { projection, inverseProjection } = projectionOf(uprightProjection(scene.camera, upright));
   sunSlots.fill(undefined);
   viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);
   let baseSunCount = 0;
@@ -76,9 +79,10 @@ export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
     sky: scene.sky,
     emissiveExposure: scene.emissiveExposure,
     projection,
+    inverseProjection,
     sunSlots,
     viewDirections,
     baseSunCount,
-    shadowedSuns: shadowedSunsOf(scene.directionalLights),
+    shadowedSunCount: shadowedCount,
   };
 }

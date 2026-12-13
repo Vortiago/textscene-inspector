@@ -29,7 +29,6 @@ const NO_INSTANCE_UNIFORMS = 0xffffffff;
 const NO_AMBIENT: Readonly<THREE.Vector4> = new THREE.Vector4(0, 0, 0, 0);
 
 /** Scratch of the scene table's values, overwritten by the next draw. */
-const inverseProjection = new THREE.Matrix4();
 const viewportSize = new THREE.Vector2();
 const screenPixelSize = new THREE.Vector2();
 const ambientColourEnergy = new THREE.Vector4();
@@ -46,7 +45,7 @@ const SCENE_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
     uniform: `${SCENE_DATA}.inv_projection_matrix`,
     godot: 'rasterizer_scene_gles3.cpp:1512',
     /** @perFrame */
-    value: (frame) => inverseProjection.copy(frame.projection).invert(),
+    value: (frame) => frame.inverseProjection,
   },
   {
     uniform: `${SCENE_DATA}.inv_view_matrix`,
@@ -82,7 +81,7 @@ const SCENE_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
     uniform: `${SCENE_DATA}.directional_shadow_count`,
     godot: 'rasterizer_scene_gles3.cpp:1535',
     /** @perFrame */
-    value: (frame) => frame.shadowedSuns.length,
+    value: (frame) => frame.shadowedSunCount,
   },
   /** @perFrame */
   { uniform: `${SCENE_DATA}.z_far`, godot: 'rasterizer_scene_gles3.cpp:1537', value: (f) => f.camera.far },
