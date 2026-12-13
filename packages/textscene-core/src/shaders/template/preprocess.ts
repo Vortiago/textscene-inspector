@@ -32,8 +32,6 @@ export interface Macro {
   /** The parameter names of a function-like macro, nothing for an object-like one. */
   readonly parameters?: readonly string[];
   readonly body: readonly PpToken[];
-  /** Set while the macro's expansion is read: glslang expands no macro inside its own expansion. */
-  busy: boolean;
 }
 
 /** The preprocessed text of `lines`, under `macros` defined before its first line. */
@@ -59,10 +57,10 @@ interface Conditional {
   sawElse: boolean;
 }
 
-/** Tokens that no macro expands again: glslang's `fullyExpanded`. */
-const FULLY_EXPANDED = new WeakSet<PpToken>();
-
 class Preprocessor {
+  // Expansion state belongs to this read. A failed expansion must leave the slot's macros untouched.
+  private readonly expanding = new Set<Macro>();
+  private readonly fullyExpanded = new WeakSet<PpToken>();
   readonly macros = new Map<string, Macro>();
   private readonly inputs: Input[] = [];
   private readonly base: Input;
@@ -97,11 +95,11 @@ class Preprocessor {
   nextExpanded(fromText: boolean): PpToken {
     for (;;) {
       const token = fromText ? this.nextRaw() : this.nextFromInputs();
-      if (token.kind !== 'identifier' || FULLY_EXPANDED.has(token)) return token;
+      if (token.kind !== 'identifier' || this.fullyExpanded.has(token)) return token;
       const macro = this.macros.get(token.text);
       if (!macro) return token;
-      if (macro.busy) {
-        FULLY_EXPANDED.add(token);
+      if (this.expanding.has(macro)) {
+        this.fullyExpanded.add(token);
         return token;
       }
       if (!this.expand(macro, token, fromText)) return token;
@@ -120,7 +118,7 @@ class Preprocessor {
       }
       if (input === this.argumentInput) return END;
       this.inputs.pop();
-      if (input.macro) input.macro.busy = false;
+      if (input.macro) this.expanding.delete(input.macro);
     }
   }
 
@@ -217,7 +215,7 @@ class Preprocessor {
       body = rest.slice(close + 1);
     }
     const existing = this.macros.get(name.text);
-    const macro: Macro = { name: name.text, ...(parameters ? { parameters } : {}), body, busy: false };
+    const macro: Macro = { name: name.text, ...(parameters ? { parameters } : {}), body };
     if (existing && !isSameMacro(existing, macro))
       this.fail(`'#define' : Macro redefined; different substitutions: ${name.text}`, name.position);
     this.macros.set(name.text, macro);
@@ -278,7 +276,7 @@ class Preprocessor {
 
   /** Pushes a macro's tokens, each at the place of the name it replaces, as glslang reports them. */
   private pushExpansion(macro: Macro, tokens: readonly PpToken[], name: PpToken): void {
-    macro.busy = true;
+    this.expanding.add(macro);
     const placed = tokens.map((token) => ({ ...token, position: name.position }));
     this.inputs.push({ tokens: placed, index: 0, macro });
   }

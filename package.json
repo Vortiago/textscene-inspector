@@ -82,6 +82,7 @@
     "test:e2e:web": "node scripts/e2e/webAppGate.mjs",
     "test:renderer-consumer": "node scripts/renderer-consumer/run.mjs",
     "test:shaders:gpu": "node apps/textscene-three-godot-shaders/tests/integration/run.mjs",
+    "perf:shaders": "node scripts/perf/shaders.mjs",
     "test:shaders:e2e": "node apps/textscene-three-godot-shaders/tests/e2e/run.mjs",
     "perf:templates": "node scripts/perf/templates.mjs",
     "test:shaders:templates": "node apps/textscene-three-godot-shaders/tests/templates/run.mjs",

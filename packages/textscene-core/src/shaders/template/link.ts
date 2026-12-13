@@ -14,12 +14,13 @@ import { generalDefinesOf } from './generalDefines.js';
 import { globalUniformText, instanceUniformText } from './globalUniformText.js';
 import { godotId, GodotIds } from './godotIds.js';
 import type { ModeTable } from './modeTable.js';
+import { RecentSyntax } from '../recentSyntax.js';
 import { parseTemplateStage } from './parseTemplate.js';
-import { preprocess } from './preprocess.js';
+import { preprocess, type Preprocessed } from './preprocess.js';
 import { splitStages, type StageName } from './stages.js';
 import { templateText } from './templateText.js';
 import type { GlobalNode, TemplateStageNode } from './templateTree.js';
-import { compatibilityVariantLines, variantLines, type VariantLine } from './variant.js';
+import { compatibilityVariantLines, variantLines, type VariantDefines, type VariantLine } from './variant.js';
 
 /** What a material gives each variant of a template: Godot's `GeneratedCode` and its defines. */
 export interface CompiledMaterial {
@@ -120,8 +121,46 @@ export function linkTemplateStage(
   material: CompiledMaterial,
   general = generalDefinesOf(file)
 ): TemplateStageNode {
-  const preprocessed = preprocess(templateVariant(file, stage, variant, material, general));
+  const defines = variantDefines(variant, general, material);
+  const preprocessed = expandedTemplate(file, stage, defines);
   return parseTemplateStage(stage, preprocessed, material);
+}
+
+interface Expansion {
+  readonly file: string;
+  readonly stage: StageName;
+  readonly defines: VariantDefines;
+  readonly text: Preprocessed;
+}
+
+/** Written only by expandedTemplate. Drop the least recent past three vertex and fragment pairs. */
+const expansions = new RecentSyntax<Expansion>(6);
+
+function expandedTemplate(file: string, stage: StageName, defines: VariantDefines): Preprocessed {
+  const expansion = expansions.read(
+    (entry) => entry.file === file && entry.stage === stage && sameDefines(entry.defines, defines),
+    () => ({
+      file,
+      stage,
+      defines: { ...defines, custom: [...defines.custom] },
+      text: preprocess(linesOf(file, stage, defines)),
+    })
+  );
+  return expansion.text;
+}
+
+function sameDefines(a: VariantDefines, b: VariantDefines): boolean {
+  return (
+    a.general === b.general &&
+    a.variant === b.variant &&
+    a.hasUniforms === b.hasUniforms &&
+    sameStrings(a.custom, b.custom) &&
+    sameStrings(a.codeSections, b.codeSections)
+  );
+}
+
+function sameStrings(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((text, index) => text === b[index]);
 }
 
 /** A template's own stages hold no material, so no slot takes code. */
@@ -140,15 +179,26 @@ export function templateVariant(
   material: Pick<CompiledMaterial, 'custom' | 'hasUniforms' | 'code'>,
   general = generalDefinesOf(file)
 ): VariantLine[] {
-  const lines = splitStages(file, templateText)[stage];
-  if (!lines) throw new Error(`expected a ${stage} stage in ${file}, found none`);
-  const defines = {
+  return linesOf(file, stage, variantDefines(variant, general, material));
+}
+
+function variantDefines(
+  variant: string,
+  general: string,
+  material: Pick<CompiledMaterial, 'custom' | 'hasUniforms' | 'code'>
+): VariantDefines {
+  return {
     general,
     variant,
     custom: material.custom,
     hasUniforms: material.hasUniforms,
     codeSections: [...material.code.keys()],
   };
+}
+
+function linesOf(file: string, stage: StageName, defines: VariantDefines): VariantLine[] {
+  const lines = splitStages(file, templateText)[stage];
+  if (!lines) throw new Error(`expected a ${stage} stage in ${file}, found none`);
   return isCompatibilityTemplate(file)
     ? compatibilityVariantLines(lines, defines)
     : variantLines(lines, defines);
