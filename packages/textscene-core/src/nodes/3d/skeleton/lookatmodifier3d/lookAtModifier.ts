@@ -100,9 +100,7 @@ function originTransform(
   return space;
 }
 
-// look_at_modifier_3d.cpp:569-574,610-621. The first previous direction is positive zero.
-// Any nonzero direction starts a transition. At coincidence both distances are zero,
-// but a rotated rest can still put a negative zero on one of the checked axes.
+// look_at_modifier_3d.cpp:569-574,610-621. At coincidence a rotated rest can flip +0 to -0.
 function startsTransition(local: Vector3, props: LookAtModifier3DProperties): boolean {
   if (isZeroApproxf(props.duration)) return false;
   if (local.x !== 0 || local.y !== 0 || local.z !== 0) return true;
