@@ -13,6 +13,7 @@ import { resourceSliceRegistry } from './sliceRegistration';
 import { fileExtension } from './fileExtension';
 import {
   GODOT_SHADER_EXTENSION,
+  GODOT_SHADER_INCLUDE_EXTENSION,
   GODOT_TEXT_RESOURCE_EXTENSIONS,
   IMPORT_SIDECAR_SUFFIX,
 } from '../godot/project/resourceFormats.js';
@@ -25,6 +26,7 @@ export const LOADED_FILE_EXTENSIONS: readonly string[] = [
     ...resourceSliceRegistry.all().flatMap((registration) => registration.extensions ?? []),
     ...GODOT_TEXT_RESOURCE_EXTENSIONS,
     GODOT_SHADER_EXTENSION,
+    GODOT_SHADER_INCLUDE_EXTENSION,
     IMPORT_SIDECAR_SUFFIX,
     ...NATIVE_TEXTURE_EXTENSIONS,
   ]),

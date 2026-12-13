@@ -158,6 +158,19 @@ function prepareScenes() {
     contents: readFileSync(shader, 'utf8').replace('sin(p.x', 'cos(p.x'),
   };
 
+  const patterns = path.join(workspace, 'hot-reload-shader-include');
+  cpSync(path.join(REPO_ROOT, 'scenes/fixtures/hot-reload-shader-include'), patterns, { recursive: true });
+  const ribbon = path.join(patterns, 'hot-reload-shader-include.tscn');
+  const palette = path.join(patterns, 'shaders/patterns/palette.gdshaderinc');
+  const original = readFileSync(palette, 'utf8');
+  const recoloured = original.replace('vec3(0.0, 0.0, 1.0)', 'vec3(1.0, 0.0, 0.0)');
+  const includeEdits = [
+    { file: palette, contents: recoloured },
+    { file: palette, contents: null },
+    { file: palette, contents: original },
+    { file: palette, contents: recoloured },
+  ];
+
   const boxSource = readFileSync(path.join(REPO_ROOT, BOX_FIXTURE), 'utf8');
   const box = path.join(workspace, path.basename(BOX_FIXTURE));
   writeFileSync(box, boxSource);
@@ -195,6 +208,8 @@ function prepareScenes() {
     gltfExternal,
     inGame,
     replacements,
+    ribbon,
+    includeEdits,
   };
 }
 
@@ -279,14 +294,17 @@ function checkRun(gate, label, report) {
   );
 }
 
-function checkHotReload(gate, label, hotReload, fresh) {
-  const edit = hotReload.edit;
+function checkEdit(gate, label, edit) {
   gate.check(edit?.changed === true, `[${label}] the canvas never changed after the disk edit`);
   gate.check(
     edit?.captureState === 'ready',
     `[${label}] the preview never reported its capture ready after the edit, last state: ${edit?.captureState}`
   );
   gate.check(edit?.stable === true, `[${label}] the canvas never settled after the edit`);
+}
+
+function checkHotReload(gate, label, hotReload, fresh, edit = hotReload.edit) {
+  checkEdit(gate, label, edit);
   if (!edit?.canvasPath || !hotReload.canvasPath || !fresh.canvasPath) {
     gate.check(false, `[${label}] no before, edited or fresh canvas to compare`);
     return;
@@ -406,6 +424,8 @@ async function main() {
     gltfExternal,
     inGame,
     replacements,
+    ribbon,
+    includeEdits,
   } = prepareScenes();
   console.log(`[gate] VS Code:   ${binary}`);
   console.log(`[gate] workspace: ${workspace}`);
@@ -435,6 +455,8 @@ async function main() {
     // The cold render of the light edit is also the starting frame for the shader edit.
     { label: 'shader-edit', scene: cloth, edit: shaderEdit },
     { label: 'shader-fresh', scene: cloth },
+    { label: 'include-edit', scene: ribbon, edit: includeEdits },
+    { label: 'include-fresh', scene: ribbon },
     { label: 'box', scene: box },
     { label: 'box-hidden', scene: boxHidden },
     { label: 'gltf-external', scene: gltfExternal },
@@ -532,6 +554,12 @@ async function main() {
   checkHotReload(gate, 'hot-reload', reports['hot-reload'], reports['hot-reload-fresh']);
   checkHotReload(gate, 'energy-edit', reports['energy-edit'], reports['shader-edit']);
   checkHotReload(gate, 'shader-edit', reports['shader-edit'], reports['shader-fresh']);
+  const ribbonRun = reports['include-edit'];
+  const [edited, missing, restored, repeated] = ribbonRun.edits ?? [];
+  checkHotReload(gate, 'include-edit', ribbonRun, reports['include-fresh'], edited);
+  checkEdit(gate, 'include-missing', missing);
+  checkHotReload(gate, 'include-restore', missing ?? {}, ribbonRun, restored);
+  checkHotReload(gate, 'include-repeat', restored ?? {}, reports['include-fresh'], repeated);
   const boxResult = checkBox(gate, reports.box, reports['box-hidden']);
   checkGltfExternal(gate, reports['gltf-external']);
   checkInGame(gate, reports['in-game']);
@@ -579,7 +607,7 @@ async function main() {
   }
   console.log(
     '\n[gate] PASSED — a lit box draws in its material colour, glyphs and a worker-built texture paint in the real webview, offline, ' +
-      'under the real CSP, mesh, light and shader edits redraw in place, a text glTF loads its files, and ' +
+      'under the real CSP, mesh, light, shader and nested include edits redraw in place, a text glTF loads its files, and ' +
       'the In-game mode opens from its setting'
   );
 }

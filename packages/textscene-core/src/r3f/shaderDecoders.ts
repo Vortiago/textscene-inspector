@@ -1,3 +1,4 @@
+import { mayDecompress } from '../resources/materials/shadermaterial/shaderCode.js';
 import type { ShaderDecoders } from '../shaders/preprocessor/decoders.js';
 import { memoisedImport } from '../resources/memoisedImport.js';
 import { useLazyModuleState } from '../resources/useLazyModule.js';
@@ -12,14 +13,12 @@ const loadShaderDecoders = memoisedImport(async (): Promise<ShaderDecoders> => {
   return { zstd, brotli };
 });
 
-/** A text that never names `decompress` decodes nothing, so it waits for no import. */
-function mayDecompress(code: string): boolean {
-  return code.includes('decompress');
-}
-
 /** The decoders once loaded, `{}` for a text that needs none or a failed import, and null while they load. */
-export function useShaderDecoders(code: string | null): ShaderDecoders | null {
-  const state = useLazyModuleState(loadShaderDecoders, code !== null && mayDecompress(code));
+export function useShaderDecoders(code: string | null, includeDecodes = false): ShaderDecoders | null {
+  const state = useLazyModuleState(
+    loadShaderDecoders,
+    includeDecodes || (code !== null && mayDecompress(code))
+  );
   if (state === null || state === 'failed') return NO_DECODERS;
   return state === 'loading' ? null : state.module;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import { projectSampling } from '../../parser/projectSettingsParser';
+import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import type { LazyImport } from '../../resources/memoisedImport';
 import { useLazyModuleState } from '../../resources/useLazyModule';
 import type { ProjectShaderOptions } from '../../shaders/rendererShaderOptions';
@@ -24,15 +25,15 @@ export interface ShaderTranslator<Module> {
 /** The translator `load` imports, null while anything loads; a failed load warns `loadFailure` once. */
 export function useShaderTranslator<Module extends GlobalsModule>(
   load: LazyImport<Module>,
-  /** The text a decoder call is read from, or null for a text Godot generates, which calls none. */
-  fileCode: string | null,
+  /** The authored text and its file for relative includes. Godot's generated shaders need neither. */
+  shader: ShaderText | null,
   loadFailure: string
 ): ShaderTranslator<Module> | null {
   const gl = useThree((state) => state.gl);
   const loaded = useLazyModuleState(load, true);
   const module = typeof loaded === 'object' && loaded !== null ? loaded.module : null;
   const nodesHandler = useNodesHandler(gl);
-  const options = useProjectShaderOptions(fileCode);
+  const options = useProjectShaderOptions(shader);
   const { settings } = useProjectSettings();
   const sampling = useMemo(() => projectSampling(settings), [settings]);
   const globals = useModuleGlobals(module);

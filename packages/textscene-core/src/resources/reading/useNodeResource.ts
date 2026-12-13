@@ -55,12 +55,13 @@ export function useSnapshotRead<R>(readAll: (read: NodeRead) => R): R {
 }
 
 /**
- * The caller keeps `read` stable while its inputs hold: a new `read` starts a new snapshot.
+ * Keep the reader stable to keep its snapshot. A disabled reader subscribes to no loader.
  *
  * @canonical Code with no hooks that reads resources, run by a component
  */
-export function useSnapshotHost<R>(read: (snapshot: ResourceSnapshot) => R): R {
-  const loader = useResourceLoader();
+export function useSnapshotHost<R>(read: (snapshot: ResourceSnapshot) => R, enabled = true): R {
+  const available = useResourceLoader();
+  const loader = enabled ? available : null;
   // One source for each loader, so a file that reloads keeps its last answer for a new read.
   const source = useMemo(() => (loader ? loaderSnapshots(loader) : NO_LOADER), [loader]);
   // A new read starts a new snapshot: one that kept the last read's files would go on pinning and

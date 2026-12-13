@@ -41,8 +41,8 @@ export function referenceHeldBy(
 /** No scene holds a project setting, so its file resolves in no tables and is local to none. */
 const NO_TABLES: SceneResources = { internalResources: [], externalResources: [] };
 
-/** A `res://` file a project setting names, such as `default_environment`. */
-export function projectSettingReference(path: string): ScopedReference {
+/** A file a project setting or a shader names directly, with no scene tables. */
+export function projectFileReference(path: string): ScopedReference {
   return referenceHeldBy(path, NO_TABLES, false);
 }
 

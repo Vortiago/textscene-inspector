@@ -9,7 +9,7 @@ export { IMPORTED_FILE, optionalReference } from './read';
 export type { ScopedReference } from './scopedReference';
 export {
   nodeReference,
-  projectSettingReference,
+  projectFileReference,
   referenceHeldBy,
   referenceKey,
   sameReference,
