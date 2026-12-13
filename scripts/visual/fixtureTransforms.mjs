@@ -92,10 +92,11 @@ export function checkFixtureTransforms(
         const child = instanceFile(path, node.instance, scene.externalResources, repoRoot);
         if (!child?.startsWith(fixtureRoot)) continue;
         // Missing resources are intentional in some lint fixtures. Captures require a complete scene.
-        if (authoring && !existsSync(child)) continue;
-        const inherited = nodeTypesOf(child, `${file}:${line} ${node.name}`);
-        if (at === undefined) continue;
-        for (const [key, type] of inherited) types.set(pathUnder(at, key), type);
+        if (!authoring || existsSync(child)) {
+          const inherited = nodeTypesOf(child, `${file}:${line} ${node.name}`);
+          if (at === undefined) continue;
+          for (const [key, type] of inherited) types.set(pathUnder(at, key), type);
+        }
       } else if (node.type && at !== undefined) {
         types.set(at, node.type);
       }

@@ -126,6 +126,19 @@ position = Vector2(2, 3)`;
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it('checks the declared type when authoring a fixture with a missing instance', () => {
+    const file = 'test-missing-external-scene.tscn';
+    const read = (path) =>
+      readFileSync(path, 'utf8').replace(
+        /^\[node name="ExternalNode".*$/m,
+        '$&\nposition = Vector3(1, 2, 3)'
+      );
+    checkFixtureTransforms([{ file }], readFileSync, { authoring: true });
+    expect(() => checkFixtureTransforms([{ file }], read, { authoring: true })).toThrow(
+      `${file}:7 ExternalNode (Node3D) uses nonstored position`
+    );
+  });
+
   it('reports the referring heading when a local instance file is missing', () => {
     const file = 'test-missing-external-scene.tscn';
     expect(() => checkFixtureTransforms([{ file }])).toThrow(
