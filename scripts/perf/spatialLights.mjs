@@ -165,6 +165,43 @@ function bindSurfaces(spatialFrameOf, SCENE_BINDINGS, writeBindings) {
   });
 }
 
+function packLightRows(TemplateBlock, dense) {
+  const block = new TemplateBlock(
+    'lighting',
+    [
+      { name: 'rows', type: 'vec4', arraySize: lightCount },
+      { name: 'energy', type: 'float' },
+    ],
+    () => undefined
+  );
+  const rows = block.writers.get('lighting.rows').array;
+  const energy = block.writers.get('lighting.energy');
+  for (let i = 0; i < lightCount; i++) rows[i] = new THREE.Vector4(i, 1, 2, 3);
+  const digest = createHash('sha256');
+  return measure(
+    dense ? 'pack every light row' : 'pack one scalar beside light rows',
+    (frame) => {
+      let checksum = 0;
+      for (let draw = 0; draw < surfaceCount; draw++) {
+        const value = (frame * surfaceCount + draw) / surfaceCount;
+        energy.value = value;
+        if (dense) for (let i = 0; i < lightCount; i++) rows[i].set(value + i, value, 1 - value, 2 * value);
+        const packed = block.words();
+        checksum += packed.words[lightCount * 4] ^ packed.words[0];
+      }
+      return checksum;
+    },
+    () => ({
+      sample() {
+        digest.update(block.words().words);
+      },
+      summary() {
+        return { packedSha256: digest.digest('hex') };
+      },
+    })
+  );
+}
+
 function retainShadows(ViewportShadowAtlas) {
   const atlas = new ViewportShadowAtlas();
   const lights = new Set(Array.from({ length: lightCount }, () => new THREE.PointLight()));
@@ -190,11 +227,15 @@ async function runCpu(root) {
     const { writeBindings } = await server.ssrLoadModule(
       '/packages/textscene-core/src/shaders/uniforms/bindingTable.ts'
     );
+    const { TemplateBlock } = await server.ssrLoadModule(
+      '/packages/textscene-core/src/shaders/template/templateBlock.ts'
+    );
     const { ViewportShadowAtlas } = await server.ssrLoadModule(
       '/packages/textscene-core/src/shaders/shadows/positional/viewportShadowAtlas.ts'
     );
     const results = record(pairing, showSceneElements);
     results.push(bindSurfaces(spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings));
+    results.push(packLightRows(TemplateBlock, false), packLightRows(TemplateBlock, true));
     results.push(retainShadows(ViewportShadowAtlas));
     return {
       node: process.version,

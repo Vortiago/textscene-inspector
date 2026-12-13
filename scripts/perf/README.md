@@ -17,7 +17,12 @@ scenario stays the same. Repeat the pair in reverse order to spot load or warm-u
 The report records the CPU, Node version, source directory, resolution, light and surface
 counts, warm-up and sample counts. It measures light pairing for plain and mixed lights,
 cluster updates on an unchanged view, energy edits, camera movement, scene uniform binding and
-shadow retention. A checkout that prepares light pairs once per render gets a separate row.
+shadow retention. It also compares packing one changed scalar beside 64 light rows with changing
+every component of every row. Each sample packs 256 draws. `packedSha256` covers the entire block
+after the final draw of every sample. The hash runs outside the timer. Compare both the checksum
+and hash before using the times. These CPU timings exclude the WebGL upload.
+
+A checkout that prepares light pairs once per render gets a separate row.
 That path must agree with the direct call for every surface.
 
 Compare the checksums and final row hashes before comparing the median and p90 times.
@@ -64,3 +69,20 @@ The editor's Performance panel, `pnpm perf:record <fixture.tscn>` and `textscene
 these counts per frame while timing runs. `pnpm test:perf` checks work budgets.
 `pnpm test:vscode:csp` exercises disk changes in the extension under its actual Content Security
 Policy.
+
+## Keep a frame recording
+
+```sh
+pnpm ref:ours unit-spatial-shader-omni-spot.tscn --gpu-time 120 --report /tmp/preview.json
+pnpm ref:godot scenes/fixtures/unit-spatial-shader-omni-spot.tscn --width 955 --height 756 --gpu-time 120
+```
+
+These commands time the same view on the host GPU. Match the canvas size and camera in both.
+For a changed scene, give both commands the same `--set` arguments. Repeat each pair and keep
+each report. Compare pixels separately with `pnpm ref:diff`.
+
+The preview JSON includes the browser version, capture options and the full
+`textscene.profile()` result. Compare `recording.timings.uniformBufferBytesPerFrame` and
+`uniformBufferUploadsPerFrame` alongside the draw count, CPU time, GPU spread and step times.
+If no GPU timer result arrives, the command still fails and the report retains the other
+measurements. A missing GPU time is `null`.
