@@ -68,6 +68,7 @@ Install a `.vsix` with **Extensions: Install from VSIX…**.
 | `pnpm test:visual` | Golden images, exact pixel match |
 | `pnpm test:visual:update` | Rewrite the golden images |
 | `pnpm test:visual:measure <logs>` | Refresh the scene seconds that balance the CI shards, from `gh run view --log` output |
+| `pnpm perf:record <fixture.tscn>` | Print a Performance panel run or [sample JavaScript allocations](scripts/perf/allocations.md) with `--allocations` |
 | `pnpm test:perf` | Work budgets: each budget scene's draw calls and render step runs per frame, against `scripts/perf/budgets.json` |
 | `pnpm test:perf:update` | Rewrite the work budgets from a run |
 | `pnpm perf:lights` | [Measure spatial lighting work](scripts/perf/README.md) on the CPU or replay live edits with `--webgl` |
