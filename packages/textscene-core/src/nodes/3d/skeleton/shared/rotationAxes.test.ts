@@ -5,7 +5,6 @@ import {
   projectedAngle,
   axisVector,
   basisVectorFromBoneAxis,
-  projectionVector,
   secondaryRotationAxis,
 } from './rotationAxes';
 
@@ -23,15 +22,12 @@ describe('look-at axes', () => {
   it('returns zero for unknown axis values', () => {
     expect(axisVector(3)).toEqual({ x: 0, y: 0, z: 0 });
     expect(basisVectorFromBoneAxis(IDENTITY_BASIS, -1)).toEqual({ x: 0, y: 0, z: 0 });
-    expect(projectionVector({ x: 1, y: 2, z: 3 }, -1)).toEqual({ x: 0, y: 0 });
   });
-  it('swaps projection coordinates for each local plane', () => {
-    const v = { x: 1, y: 2, z: 3 };
-    expect([0, 1, 2].map((axis) => projectionVector(v, axis))).toEqual([
-      { x: 3, y: 2 },
-      { x: 1, y: 3 },
-      { x: 2, y: 1 },
-    ]);
+  it('measures a signed turn in each local plane', () => {
+    const target = { x: 1, y: 2, z: 3 };
+    expect(projectedAngle(IDENTITY_BASIS, 4, target, 0)).toBeCloseTo(-Math.atan2(2, 3));
+    expect(projectedAngle(IDENTITY_BASIS, 4, target, 1)).toBeCloseTo(Math.atan2(1, 3));
+    expect(projectedAngle(IDENTITY_BASIS, 0, target, 2)).toBeCloseTo(Math.atan2(2, 1));
   });
   it('selects the first missing component of the summed axes, even for opposing axes', () => {
     expect(secondaryRotationAxis(3, 2)).toBe(0);
