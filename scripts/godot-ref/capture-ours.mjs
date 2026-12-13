@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { gpuTimeFramesAt, parseCall, parseSet, probePixels, vec3 } from './run.mjs';
+import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } from './run.mjs';
 import { formatOursGpuTime } from './oursGpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
@@ -80,9 +80,7 @@ export function parseArgs(argv) {
         ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
         break;
       case '--report':
-        if (args.report || !argv[i + 1] || argv[i + 1].startsWith('--'))
-          throw new Error('--report needs one path for the timing report');
-        args.report = argv[++i];
+        args.report = reportPath(args.report, argv[++i]);
         break;
       case '--probe': {
         const raw = argv[++i];

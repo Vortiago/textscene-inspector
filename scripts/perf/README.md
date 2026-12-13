@@ -119,7 +119,7 @@ Policy.
 
 ```sh
 pnpm ref:ours unit-spatial-shader-omni-spot.tscn --gpu-time 120 --report /tmp/preview.json
-pnpm ref:godot scenes/fixtures/unit-spatial-shader-omni-spot.tscn --width 955 --height 756 --gpu-time 120
+pnpm ref:godot scenes/fixtures/unit-spatial-shader-omni-spot.tscn --width 955 --height 756 --gpu-time 120 --report /tmp/engine.json
 ```
 
 These commands time the same view on the host GPU. Match the canvas size and camera in both.
@@ -131,3 +131,27 @@ The preview JSON includes the browser version, capture options and the full
 `uniformBufferUploadsPerFrame` alongside the draw count, CPU time, GPU spread and step times.
 If no GPU timer result arrives, the command still fails and the report retains the other
 measurements. A missing GPU time is `null`.
+
+## Count the work behind a frame
+
+```sh
+pnpm ref:godot scenes/fixtures/unit-directional-shadow-splits.tscn --report /tmp/splits.json
+pnpm ref:godot scenes/fixtures/unit-line2d.tscn --report /tmp/canvas.json
+```
+
+`ref:godot --report` reads the captured viewport on the frame that supplied the image.
+It works on the software reference driver. With `--gpu-time`, the same file includes
+the timing window that follows the capture. Check the renderer method, driver, adapter,
+engine version and viewport size when comparing runs.
+
+`renderer.viewport` keeps Godot's visible, shadow and canvas object, primitive and draw
+counts separate. The canvas can be a nested viewport, so the size is its texture size
+before the harness crops the image. In Godot 4.6.3, Forward+ reports 3D shadow draws under
+`shadow`. Compatibility counts them under `visible` while keeping their primitives under
+`shadow`. Add visible and shadow object counts to compare the same 3D view to the preview's
+`objectsPerFrame`. Use `visible.primitives` for its `primitivesPerFrame`.
+
+For a live edit, `perf:lights --webgl` includes those two preview counters and
+`shadowDrawCallsPerFrame` in each step. This last number covers the 3D Shadows pass across
+the whole frame, including any other views. The 2D shadow atlas has its own step.
+Compare like cameras on a single viewport before attributing a difference to culling.

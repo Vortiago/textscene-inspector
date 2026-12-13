@@ -83,12 +83,25 @@ async function measure(page, baseUrl, { fixture, edits }, frames) {
     const uniformBufferBytes = Math.round(timings.uniformBufferBytesPerFrame * frames);
     if (!Number.isFinite(uniformBufferUploads) || !Number.isFinite(uniformBufferBytes))
       throw new Error('expected the uniform buffer upload counters');
+    const { objectsPerFrame, primitivesPerFrame } = recording;
+    if (
+      !Number.isFinite(objectsPerFrame) ||
+      !Number.isFinite(primitivesPerFrame) ||
+      !Array.isArray(timings.steps)
+    )
+      throw new Error('expected the viewport counters and measured steps');
+    const shadows = timings.steps.find(({ step }) => step === 'Shadows');
+    const shadowDrawCallsPerFrame = shadows ? shadows.drawCallsPerFrame : 0;
+    if (!Number.isFinite(shadowDrawCallsPerFrame)) throw new Error('expected the shadow draw count');
     device = recordedDevice;
     results.push({
       edit,
       restore,
       readback,
       drawCallsPerFrame,
+      shadowDrawCallsPerFrame,
+      objectsPerFrame,
+      primitivesPerFrame,
       programs,
       uploads,
       uploadedTexels,

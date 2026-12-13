@@ -64,7 +64,7 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
 
   async function render(previews) {
     const out = join(await scratchDir(), 'shot.png');
-    await renderReference({
+    const { renderer } = await renderReference({
       scene,
       out,
       width: 400,
@@ -74,6 +74,11 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
       lookAt: [0, 0.8, 0],
     });
     expect(existsSync(out)).toBe(true);
+    expect(renderer.viewport.size).toEqual([400, 300]);
+    expect(renderer.viewport.visible).toMatchObject({ objects: 2, drawCalls: 2 });
+    expect(renderer.viewport.visible.primitives).toBeGreaterThan(0);
+    if (previews) expect(renderer.viewport.shadow.drawCalls).toBeGreaterThan(0);
+    else expect(renderer.viewport.shadow.drawCalls).toBe(0);
     const [sky, ground] = probePixels(await readFile(out), [SKY, GROUND]);
     return { sky: sky.rgb, ground: ground.rgb };
   }
@@ -297,11 +302,14 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
    */
   it('renders a 2D scene as the project viewport, cleared to the clear colour', async () => {
     const out = join(await scratchDir(), 'canvas.png');
-    const { mode } = await renderReference({
+    const { mode, renderer } = await renderReference({
       scene: join(REPO_ROOT, 'scenes/fixtures/unit-line2d.tscn'),
       out,
     });
     expect(mode).toBe('2d');
+    expect(renderer.viewport.canvas.drawCalls).toBeGreaterThan(0);
+    expect(renderer.viewport.visible.objects).toBe(0);
+    expect(renderer.viewport.shadow.drawCalls).toBe(0);
     const buffer = await readFile(out);
     const png = PNG.sync.read(buffer);
     expect([png.width, png.height]).toEqual([CANVAS_2D_CAPTURE.width, CANVAS_2D_CAPTURE.height]);

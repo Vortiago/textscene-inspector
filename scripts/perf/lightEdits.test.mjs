@@ -67,12 +67,18 @@ function previewOfLight() {
   const profile = vi.fn(async () => [
     {
       timings: {
+        steps: [
+          { step: '2D shadow atlas', drawCallsPerFrame: 3 },
+          { step: 'Shadows', drawCallsPerFrame: 1.5 },
+        ],
         uploadsPerFrame: 0.5,
         uploadedTexelsPerFrame: 8,
         uniformBufferUploadsPerFrame: 1.25,
         uniformBufferBytesPerFrame: 60,
       },
-      drawCallsPerFrame: 1,
+      drawCallsPerFrame: 6.5,
+      objectsPerFrame: 3.5,
+      primitivesPerFrame: 24,
       programs: 2,
     },
   ]);
@@ -104,6 +110,13 @@ describe('recordLightEdits', () => {
       [1, 2, 32],
     ]);
     expect(results[2].sha256).toBe(results[0].sha256);
+    for (const row of results)
+      expect(row).toMatchObject({
+        drawCallsPerFrame: 6.5,
+        shadowDrawCallsPerFrame: 1.5,
+        objectsPerFrame: 3.5,
+        primitivesPerFrame: 24,
+      });
     expect(results.map(({ readback }) => readback)).toEqual([
       null,
       { original: 1, value: 2 },
@@ -142,6 +155,18 @@ describe('recordLightEdits', () => {
     const { profile } = previewOfLight();
     profile.mockResolvedValueOnce([{ timings: { uploadsPerFrame: 0, uploadedTexelsPerFrame: 0 } }]);
     await expect(recordLightEdits(args, 4)).rejects.toThrow('expected the uniform buffer upload counters');
+  });
+
+  it('records zero for an idle shadow pass and rejects a missing counter on a measured one', async () => {
+    const { profile } = previewOfLight();
+    const [recording] = await profile();
+    recording.timings.steps = [];
+    profile.mockResolvedValueOnce([recording]);
+    const { results } = await recordLightEdits(args, 4);
+    expect(results[0].shadowDrawCallsPerFrame).toBe(0);
+    recording.timings.steps = [{ step: 'Shadows' }];
+    profile.mockResolvedValueOnce([recording]);
+    await expect(recordLightEdits(args, 4)).rejects.toThrow('expected the shadow draw count');
   });
 
   it('refuses results from more than one timed canvas', async () => {

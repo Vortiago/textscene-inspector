@@ -329,6 +329,27 @@ describe('--call', () => {
 });
 
 describe('parseArgs', () => {
+  it('can save the captured viewport counters on software and timed renders', () => {
+    const args = ['a.tscn', '--report', 'counts.json'];
+    expect(parseArgs(args)).toMatchObject({ report: 'counts.json', gpuTimeFrames: 0 });
+    expect(parseArgs([...args, '--gpu-time', '60'])).toMatchObject({
+      report: 'counts.json',
+      gpuTimeFrames: 60,
+    });
+    expect(parseArgs(['a.tscn']).report).toBeNull();
+  });
+
+  it.each([
+    ['--report'],
+    ['--report', '--no-previews'],
+    ['--report', 'first.json', '--report', 'second.json'],
+    ['--report', './a.tscn'],
+    ['--out', 'a.png', '--report', './a.png'],
+    ['--emit-bounds', '--out', 'a.png', '--report', 'a.bounds.json'],
+  ])('refuses a missing, repeated or overlapping report target in %s', (...args) => {
+    expect(() => parseArgs(['a.tscn', ...args])).toThrow(/--report/);
+  });
+
   it('takes the scene as the sole positional argument', () => {
     expect(parseArgs(['scenes/fixtures/unit-plane-mesh.tscn']).scene).toBe(
       'scenes/fixtures/unit-plane-mesh.tscn'
@@ -1174,11 +1195,16 @@ describe('a renderer fallback', () => {
     expect(renderingMethodFallbackMessage('forward_plus', null)).toBeNull();
   });
 
-  it('writes the report from the bootstrap, after the pause', () => {
+  it('reads counters from the captured viewport after the pause and before any timing frames', () => {
     const script = bootstrap({ rendererOut: '/tmp/r.json' });
     expect(script).toContain('const RENDERER_OUT := "/tmp/r.json"');
     expect(script).toContain('RenderingServer.get_current_rendering_method()');
-    expect(script.indexOf('_write_renderer()\n')).toBeGreaterThan(script.indexOf('get_tree().paused = true'));
+    const read = script.indexOf('_write_renderer(source)\n');
+    expect(read).toBeGreaterThan(script.indexOf('get_tree().paused = true'));
+    expect(read).toBeGreaterThan(script.indexOf('func _viewport_image(source: Viewport)'));
+    expect(read).toBeLessThan(script.indexOf('var image := source.get_texture().get_image()'));
+    for (const kind of ['VISIBLE', 'SHADOW', 'CANVAS'])
+      expect(script).toContain('_render_info(source, Viewport.RENDER_INFO_TYPE_' + kind + ')');
   });
 
   it('reports the device that drew the frame', () => {

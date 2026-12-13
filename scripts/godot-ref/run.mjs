@@ -406,10 +406,17 @@ export function vec3(flag, raw) {
   return parts;
 }
 
+/** One destination for the measurement, separate from the scene and image it describes. */
+export function reportPath(previous, next) {
+  if (previous || !next || next.startsWith('--')) throw new Error('--report needs one output path');
+  return next;
+}
+
 export function parseArgs(argv) {
   const args = {
     scene: null,
     out: null,
+    report: null,
     width: null,
     height: null,
     previews: true,
@@ -445,6 +452,9 @@ export function parseArgs(argv) {
     switch (arg) {
       case '--out':
         args.out = argv[++i];
+        break;
+      case '--report':
+        args.report = reportPath(args.report, argv[++i]);
         break;
       case '--width':
         args.width = positiveNumber('--width', argv[++i]);
@@ -533,6 +543,13 @@ export function parseArgs(argv) {
   }
   if (args.mode === IN_GAME_MODE) refuseIgnoredByInGame(given);
   if (args.gpuTimeFrames > 0) refuseUntimed(args);
+  if (args.scene && args.report) {
+    const out = args.out ?? defaultOutPath(args);
+    const targets = [args.scene, out];
+    if (args.emitBounds) targets.push(out.replace(/\.png$/, '.bounds.json'));
+    if (targets.some((path) => resolve(path) === resolve(args.report)))
+      throw new Error('--report must be separate from the scene, image and bounds');
+  }
 
   return args;
 }
@@ -943,7 +960,6 @@ func _ready() -> void:
 	# The game is paused too: time stays 0, so a player that starts on ready shows its first frame.
 	if PREVIEWS or IN_GAME:
 		get_tree().paused = true
-	_write_renderer()
 	var target: Node = load(SCENE_PATH).instantiate()
 	# Before ANY add_child: entering the tree is what fires _ready.
 	if PREVIEWS or IN_GAME:
@@ -1029,6 +1045,7 @@ func _save_project_rect(source: Viewport) -> void:
 # screen converts them to sRGB (renderer_compositor_rd.cpp:98). Converted as floats, since
 # Image.linear_to_srgb only reads 8-bit images and would round before it converts.
 func _viewport_image(source: Viewport) -> Image:
+	_write_renderer(source)
 	var image := source.get_texture().get_image()
 	if source.use_hdr_2d:
 		_linear_to_srgb_in_place(image)
@@ -1476,18 +1493,33 @@ func _environment_in_effect(source: Viewport) -> Environment:
 
 # The method, driver and device that drew this frame, which the caller compares
 # with the ones it asked for: a fallback renders without failing.
-func _write_renderer() -> void:
+func _write_renderer(source: Viewport) -> void:
 	if RENDERER_OUT == "":
 		return
 	var file := FileAccess.open(RENDERER_OUT, FileAccess.WRITE)
 	if file == null:
 		return
 	file.store_string(JSON.stringify({
+		"version": Engine.get_version_info().string,
 		"method": RenderingServer.get_current_rendering_method(),
 		"driver": RenderingServer.get_current_rendering_driver_name(),
 		"adapter": RenderingServer.get_video_adapter_name(),
+		"viewport": {
+			"size": [source.get_texture().get_width(), source.get_texture().get_height()],
+			"visible": _render_info(source, Viewport.RENDER_INFO_TYPE_VISIBLE),
+			"shadow": _render_info(source, Viewport.RENDER_INFO_TYPE_SHADOW),
+			"canvas": _render_info(source, Viewport.RENDER_INFO_TYPE_CANVAS),
+		},
 	}))
 	file.close()
+
+# Preserve each backend's counters. GLES3 includes shadow draws in the visible draw count.
+func _render_info(source: Viewport, kind: Viewport.RenderInfoType) -> Dictionary:
+	return {
+		"objects": source.get_render_info(kind, Viewport.RENDER_INFO_OBJECTS_IN_FRAME),
+		"primitives": source.get_render_info(kind, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
+		"drawCalls": source.get_render_info(kind, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
+	}
 
 func _write_mode(kind: String) -> void:
 	if MODE_OUT == "":
@@ -2071,7 +2103,7 @@ async function renderInto(
   const resized =
     gpuTime && gpuTimeSizeMessage(gpuTime.device.size, timedSize(rendered, { width, height, canvas2DSize }));
   if (resized) await refuse(resized);
-  return { workDir: work, out: resolve(out), mode: rendered, warnings, gpuTime };
+  return { workDir: work, out: resolve(out), mode: rendered, warnings, gpuTime, renderer: rendererReport };
 }
 
 /** A recording that does not parse is refused, naming a stall, which can leave it half-written. */
@@ -2142,6 +2174,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.scene) {
     console.error('usage: pnpm ref:godot <scene.tscn> [--out png] [--camera x,y,z]');
+    console.error('       [--report file.json]  (capture options, viewport counters and any GPU timing)');
     console.error(
       '       [--look-at x,y,z] [--probe x,y] [--patch n] [--no-previews] [--width n] [--height n]'
     );
@@ -2188,7 +2221,20 @@ async function main() {
   const out = args.out ?? defaultOutPath(args);
   await mkdir(dirname(out), { recursive: true });
   const boundsOut = args.emitBounds ? out.replace(/\.png$/, '.bounds.json') : null;
-  const { out: written, mode, warnings, gpuTime } = await renderReference({ ...args, out, boundsOut });
+  const { report, ...capture } = args;
+  const {
+    out: written,
+    mode,
+    warnings,
+    gpuTime,
+    renderer,
+  } = await renderReference({ ...capture, out, boundsOut });
+  if (report) {
+    if (!renderer?.viewport) throw new Error('--report needs the captured viewport counters');
+    const result = { capture, image: written, mode, warnings, renderer, gpuTime };
+    await mkdir(dirname(resolve(report)), { recursive: true });
+    await writeFile(resolve(report), JSON.stringify(result, null, 2) + '\n');
+  }
   for (const warning of warnings) console.warn(warning);
   console.log(`Rendered ${written}${mode ? ` (${mode})` : ''}`);
   if (gpuTime) console.log(formatGpuTime(gpuTime));
