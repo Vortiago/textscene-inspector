@@ -5,6 +5,7 @@ import type { ParsedResource } from '../parser/parsedResource.js';
 import type { TscnScene } from '../parser/types.js';
 import type { ResourceReference, VariantValue } from '../godot/variant/variantValue.js';
 import type { Scene } from './openScene.js';
+import type { SceneWrites } from './sceneWrites.js';
 import type { WalkedFiles } from '../resources/sceneFiles/sceneFileWalk.js';
 
 /** A node of the Live scene tree as the scene reads it: its own instance overrides and writes laid on. */
@@ -22,6 +23,8 @@ export interface SceneTreeNode {
   sortedProperty(property: string): VariantValue | undefined;
   /** The value a live pass lays over the stored one, a RemoteTransform target's pose, else undefined. */
   placedProperty(property: string): VariantValue | undefined;
+  /** The paths a 3D move or a new relay target can place through RemoteTransform3D. */
+  remoteTargets(writes: SceneWrites, newPath?: string): readonly string[];
   /** The first declaring material's instance default, including when the node is hidden. */
   instanceShaderDefault(name: string): Promise<VariantValue | undefined>;
   /** The values to keep when a setter replaces a material on the same node. */

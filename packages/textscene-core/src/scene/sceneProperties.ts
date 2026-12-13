@@ -16,15 +16,28 @@ import type { ListedReads } from './listed/listedProperties.js';
 import type { ContainerVisibility, SceneTreeNode } from './sceneRuntime.js';
 import { WriteStore, type SceneWrites } from './sceneWrites.js';
 import { sceneValueOf, valueOfSceneValue, type SceneValue } from './variant.js';
+import { parentPathOf } from '../utils/nodePath.js';
 
 /** The id prefix of a file `scene.load` gave, which no Godot-written id starts with. */
 const LOADED_ID_PREFIX = 'textscene_load_';
 
-/** Node3D's derived setters write the `transform` that places a child brush (csg_shape.cpp:478). */
-function placesChildBrush(property: string): boolean {
-  if (property === 'visible' || property === 'operation' || property === 'transform') return true;
+function changesTransform(property: string): boolean {
+  if (property === 'transform') return true;
   const derived = findDerivedProperty('Node3D', property);
   return derived?.declaredBy === 'Node3D' && derived.hasSetter;
+}
+
+/** Node3D's derived setters write the `transform` that places a child brush (csg_shape.cpp:478). */
+function placesChildBrush(property: string): boolean {
+  return property === 'visible' || property === 'operation' || changesTransform(property);
+}
+
+function movesRelay(node: SceneTreeNode, property: string): boolean {
+  if (node.type === 'RemoteTransform3D') {
+    if (property === 'remote_path' || property === 'use_global_coordinates' || property.startsWith('update_'))
+      return true;
+  } else if (!node.childNames.length || !descendsFromClass(node.type, 'Node3D')) return false;
+  return property === 'top_level' || changesTransform(property);
 }
 
 function changesMaterials(type: string, property: string): boolean {
@@ -150,14 +163,44 @@ export class SceneProperties {
   beforeMaterialWrite(
     livePath: string,
     node: SceneTreeNode,
+    property: string,
+    value: SceneValue
+  ): Promise<PreviousDefaults[]> | undefined {
+    if (property.startsWith(INSTANCE_SHADER_PREFIX)) return;
+    const direct = changesMaterials(node.type, property);
+    const targets = movesRelay(node, property)
+      ? node.remoteTargets(
+          this.writes(),
+          property === 'remote_path' ? varToStr(valueOfSceneValue(value)) : undefined
+        )
+      : undefined;
+    if (!direct && !targets?.length) return;
+    const roots = new Map<string, SceneTreeNode>();
+    if (direct) this.addMaterialOwner(roots, livePath, node, property);
+    for (const path of targets ?? []) {
+      const target = this.treeNode(path);
+      if (target && descendsFromClass(target.type, 'CSGShape3D'))
+        this.addMaterialOwner(roots, path, target, 'transform');
+    }
+    if (!roots.size) return;
+    return Promise.all(
+      Array.from(roots, async ([path, owner]) => {
+        const previous = this.writes().size ? (this.writtenTreeNode(path) ?? owner) : owner;
+        return { path, node: owner, values: await previous.instanceShaderDefaults() };
+      })
+    );
+  }
+
+  /** A child hands its brush to the first CSG root (csg_shape.cpp:852-858). */
+  private addMaterialOwner(
+    roots: Map<string, SceneTreeNode>,
+    livePath: string,
+    node: SceneTreeNode,
     property: string
-  ): Promise<PreviousDefaults> | undefined {
-    if (!changesMaterials(node.type, property)) return;
+  ): void {
     let path = livePath;
     if (descendsFromClass(node.type, 'CSGShape3D')) {
-      // A child hands its brush to the first CSG root (csg_shape.cpp:852-858).
-      while (path.includes('/')) {
-        const up = path.slice(0, path.lastIndexOf('/'));
+      for (let up = parentPathOf(path); up !== null; up = parentPathOf(up)) {
         const parent = this.treeNode(up);
         if (!parent || !descendsFromClass(parent.type, 'CSGShape3D')) break;
         path = up;
@@ -165,8 +208,7 @@ export class SceneProperties {
       }
       if (path === livePath && placesChildBrush(property)) return;
     }
-    const previous = this.writes().size ? (this.writtenTreeNode(path) ?? node) : node;
-    return previous.instanceShaderDefaults().then((values) => ({ path, node, values }));
+    roots.set(path, node);
   }
 
   /** Whether Godot reports the write valid. A write it drops leaves the writes as they were. */
@@ -176,7 +218,7 @@ export class SceneProperties {
     node: SceneTreeNode,
     property: string,
     value: SceneValue,
-    previous?: PreviousDefaults
+    snapshots?: readonly PreviousDefaults[]
   ): boolean {
     const variant = valueOfSceneValue(value);
     const derived = this.derivedAt(access, livePath, node);
@@ -191,18 +233,20 @@ export class SceneProperties {
     // A setter that refuses the value writes nothing, so the writes and their views stay as they were.
     if (outcome.writes.length === 0) return outcome.isValid;
     const texts = outcome.writes.map(([stored, written]) => [stored, this.textOf(written)] as const);
-    if (previous) {
-      let defaults = this.instanceDefaults.get(previous.path);
-      if (!defaults) this.instanceDefaults.set(previous.path, (defaults = new Map()));
-      for (const [name, value] of previous.values) defaults.set(name, value);
-      const stored =
-        previous.path === livePath ? reads.stored : this.stored(access, previous.path, previous.node);
-      const keep = previous.path === livePath ? texts : [];
-      for (const [name, value] of defaults) {
-        const key = INSTANCE_SHADER_PREFIX + name;
-        if (stored(key).type === T.NIL) keep.push([key, this.textOf(value)]);
+    if (snapshots) {
+      for (const previous of snapshots) {
+        let defaults = this.instanceDefaults.get(previous.path);
+        if (!defaults) this.instanceDefaults.set(previous.path, (defaults = new Map()));
+        for (const [name, value] of previous.values) defaults.set(name, value);
+        const stored =
+          previous.path === livePath ? reads.stored : this.stored(access, previous.path, previous.node);
+        const keep = previous.path === livePath ? texts : [];
+        for (const [name, value] of defaults) {
+          const key = INSTANCE_SHADER_PREFIX + name;
+          if (stored(key).type === T.NIL) keep.push([key, this.textOf(value)]);
+        }
+        if (previous.path !== livePath && keep.length) this.store.write('host', previous.path, keep);
       }
-      if (previous.path !== livePath && keep.length) this.store.write('host', previous.path, keep);
     }
     this.store.write('host', livePath, texts);
     // A derived setter keeps its own cache: only a write of the stored property itself resets it.

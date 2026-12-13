@@ -43,6 +43,7 @@ import { isCamera2DType, isCamera3DType } from './cameraNodeTypes.js';
 import { perObject } from '@textscene/utils/perObject';
 import type { ContainerWrite } from '../core/childVisibility.js';
 import { nodeRegistry } from '../core/NodeRegistry.js';
+import { remoteTargetsOf } from '../nodes/shared/remotetransform/remoteTargets.js';
 import { sortableChildCount, writtenSlotOf } from './canvasItemPass/writtenVisibility.js';
 import { liveTreeOf, type LiveLink, type LiveTree } from './liveSceneTree.js';
 import { nodePathUniquePaths } from './nodePathUniqueNames.js';
@@ -198,6 +199,7 @@ function treeNodeOf(
     sortedProperty: (property) =>
       nodeRegistry.sortedProperties(node.type)?.(node, sortableChildCount(tree, link.step))[property],
     placedProperty: (property) => placed(link, property),
+    remoteTargets: (writes, newPath) => remoteTargetsOf(tree, link, writes, newPath),
     instanceShaderDefault: async (name) =>
       drawnInstanceDefault(root.graph, link.path, name) ?? (await instanceShaderDefaults(name)).get(name),
     instanceShaderDefaults,
