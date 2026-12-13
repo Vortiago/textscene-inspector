@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { directionalShadowUserData } from './declaration.js';
+import { directionalShadowDeclaration } from './godotShadowDeclaration.js';
+import {
+  fitSceneDirectionalShadows,
+  releaseSceneLights,
+  sceneSplitsHold,
+} from './fitSceneDirectionalShadows.js';
+import { sceneLights } from './lightLists.js';
+import { splitSunOf } from './splitSun.js';
+
+function perspective() {
+  const view = new THREE.PerspectiveCamera(75, 4 / 3, 0.05, 4000);
+  view.position.z = 6;
+  return view;
+}
+
+// The camera, opaque meshes and light of the renderer consumer's counted scene.
+function counted() {
+  const scene = new THREE.Scene();
+  const sun = new THREE.DirectionalLight();
+  sun.castShadow = true;
+  sun.rotation.x = -Math.PI / 4;
+  sun.position.set(0, 3, 0);
+  sun.target.position.set(0, 2, -1);
+  const box = new THREE.Mesh(new THREE.BoxGeometry());
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.5));
+  sphere.position.x = 2;
+  const behind = new THREE.Mesh(box.geometry);
+  behind.position.z = 20;
+  scene.add(sun, sun.target, box, sphere, behind);
+  function fit(camera: THREE.Camera, mode: number, angle = 0, tighter = true) {
+    sun.userData = directionalShadowUserData(
+      directionalShadowDeclaration(
+        {
+          shadow_enabled: true,
+          directional_shadow_mode: mode,
+          light_angular_distance: angle,
+        },
+        'forward_plus'
+      )
+    );
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    fitSceneDirectionalShadows(scene, camera, sceneLights(scene), tighter);
+    return splitSunOf(sun)!.shadow;
+  }
+  return { scene, sun, box, sphere, behind, fit };
+}
+
+function draws(shadow: NonNullable<ReturnType<typeof splitSunOf>>['shadow'], mesh: THREE.Mesh) {
+  let count = 0;
+  for (let i = 0; i < 4; i++) if (mesh.intersectsFrustum(shadow.getFrustum(i))) count++;
+  return count;
+}
+
+describe("Godot's directional caster planes", () => {
+  it('excludes a box touching the outer plane and follows its next pose', () => {
+    const { scene, box, fit } = counted();
+    const camera = new THREE.OrthographicCamera(-4, 4, 3, -3, 0.05, 4000);
+    camera.position.z = 6;
+    box.position.x = 4.5;
+    expect(draws(fit(camera, 2), box)).toBe(0);
+    box.position.x = 4.49;
+    expect(draws(fit(camera, 2), box)).toBe(1);
+    releaseSceneLights(scene);
+  });
+
+  it('widens the slice for angular distance without keeping the object behind the camera', () => {
+    const { scene, box, behind, fit } = counted();
+    const view = perspective();
+    const soft = fit(view, 2, 12);
+    expect(draws(soft, box)).toBe(4);
+    expect(draws(soft, behind)).toBe(0);
+    expect(draws(fit(view, 2, 12, false), behind)).toBe(4);
+    expect(draws(fit(view, 2, 12, true), behind)).toBe(0);
+    expect(draws(fit(view, 2), box)).toBe(3);
+    releaseSceneLights(scene);
+  });
+
+  it.each([
+    [0, 1],
+    [1, 2],
+    [2, 3],
+  ])('matches the opaque draws of shadow mode %i before and during the pass', (mode, total) => {
+    const { scene, sun, box, sphere, behind, fit } = counted();
+    const shadow = fit(perspective(), mode);
+    const check = () => {
+      expect(draws(shadow, box)).toBe(total);
+      expect(draws(shadow, sphere)).toBe(total);
+      expect(draws(shadow, behind)).toBe(0);
+      expect(sceneSplitsHold(scene, new THREE.Box3().setFromObject(behind))).toBe(false);
+    };
+    check();
+    shadow.updateMatrices(sun);
+    check();
+    releaseSceneLights(scene);
+  });
+
+  it('recomputes the drawn splits when a live camera turns and changes projection', () => {
+    const { scene, box, behind, fit } = counted();
+    const view = perspective();
+    const first = fit(view, 2);
+    view.rotateY(Math.PI);
+    const turned = fit(view, 2);
+    expect(turned).toBe(first);
+    expect(draws(turned, box)).toBe(0);
+    expect(draws(turned, behind)).toBe(4);
+    const ortho = new THREE.OrthographicCamera(-4, 4, 3, -3, 0.05, 4000);
+    ortho.position.z = 6;
+    const straight = fit(ortho, 2);
+    expect(draws(straight, box)).toBe(1);
+    expect(draws(straight, behind)).toBe(0);
+    expect(draws(fit(perspective(), 0), box)).toBe(1);
+    releaseSceneLights(scene);
+  });
+});

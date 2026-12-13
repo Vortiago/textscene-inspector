@@ -13,6 +13,7 @@ import { fitSceneDirectionalShadows } from './fitSceneDirectionalShadows';
 import { sceneLights } from './lightLists';
 import { cameraSliceCorners } from './fitDirectionalShadowBox.testkit';
 import { splitSunOf } from './splitSun';
+import { cameraFrustum } from '../../pipeline/cameraFrustum.js';
 import {
   DIRECTIONAL_SHADOW_MAX_SPLITS,
   directionalShadowSplitAtlasRect,
@@ -290,7 +291,7 @@ describe('DirectionalSplitShadow.updateMatrices', () => {
     // three's shadow pass asks each caster through `intersectsObject` (r187 `Mesh.js:236`).
     const shadow = fittedShadow(viewingCamera(), 2);
     const caster = new THREE.Mesh(new THREE.BoxGeometry());
-    const bounds = vi.spyOn(caster.geometry, 'computeBoundingSphere');
+    const bounds = vi.spyOn(caster.geometry, 'computeBoundingBox');
     expect(shadow.getFrustum(3).intersectsObject(caster)).toBe(false);
     expect(shadow.getFrustum(1).intersectsObject(caster)).toBe(true);
     expect(bounds).toHaveBeenCalledOnce();
@@ -408,7 +409,7 @@ function oneSplitAboutOrigin(): DirectionalSplitShadow {
   Object.assign(camera, { left: -1, right: 1, top: 1, bottom: -1, near: -1, far: 1 });
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
-  shadow.placeSplitFrusta();
+  shadow.placeSplitFrusta([cameraFrustum(camera, new THREE.Frustum())]);
   return shadow;
 }
 
@@ -420,7 +421,7 @@ function cubeAt(centre: number): THREE.Box3 {
 }
 
 describe('DirectionalSplitShadow.placeSplitFrusta', () => {
-  it("places each drawn split's frustum from its camera", () => {
+  it("places each drawn split's caster planes", () => {
     const shadow = oneSplitAboutOrigin();
     expect(shadow.getFrustum(0).intersectsBox(cubeAt(0))).toBe(true);
     expect(shadow.getFrustum(0).intersectsBox(cubeAt(5))).toBe(false);
@@ -430,7 +431,7 @@ describe('DirectionalSplitShadow.placeSplitFrusta', () => {
     const shadow = oneSplitAboutOrigin();
     shadow.getCamera(0).position.set(5, 5, 5);
     shadow.getCamera(0).updateMatrixWorld();
-    shadow.placeSplitFrusta();
+    shadow.placeSplitFrusta([cameraFrustum(shadow.getCamera(0), new THREE.Frustum())]);
     expect(shadow.getFrustum(0).intersectsBox(cubeAt(5))).toBe(true);
   });
 

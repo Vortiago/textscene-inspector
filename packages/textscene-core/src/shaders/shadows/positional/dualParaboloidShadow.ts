@@ -12,7 +12,7 @@ import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasS
 import { readLightPose } from './lightPose.js';
 import { positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { ParaboloidCamera } from './paraboloidCamera.js';
-import { CasterVolume } from './casterVolume.js';
+import { CasterVolume } from '../casterVolume.js';
 
 type Pass = (typeof DUAL_PARABOLOID_PASSES)[number];
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { snapped } from '../../../godot/math/math.js';
 import {
+  DIRECTIONAL_SHADOW_CASTER_CULL_REACH,
   directionalShadowSlice,
   directionalShadowSnapStep,
   directionalShadowTexelSize,
@@ -109,8 +110,8 @@ export class DirectionalShadowBoxFitter {
    * A box over a depth range of the view, or null for no finite box, as a non-invertible camera gives.
    * @perFrame
    */
-  fit(depths: DirectionalShadowSlice): DirectionalShadowBox | null {
-    return fitBox(this.input, this.axes, depths);
+  fit(depths: DirectionalShadowSlice, casters?: THREE.Frustum): DirectionalShadowBox | null {
+    return fitBox(this.input, this.axes, depths, casters);
   }
 }
 
@@ -118,7 +119,8 @@ export class DirectionalShadowBoxFitter {
 function fitBox(
   input: DirectionalShadowFitInput,
   axes: LightAxes,
-  depths: DirectionalShadowSlice
+  depths: DirectionalShadowSlice,
+  casters?: THREE.Frustum
 ): DirectionalShadowBox | null {
   const { camera, declaration, shadowMapSize } = input;
   const { center: centre, radius } = paddedSphere(
@@ -132,7 +134,9 @@ function fitBox(
   // `renderer_scene_cull.cpp:2284`, `:2327`
   const zFar = centreZ - radius;
   const zNear = centreZ + radius + declaration.pancakeSize;
-  const halfWidth = radius + softShadowExpand(declaration.softShadowAngle, zNear - zFar);
+  const expansion = softShadowExpand(declaration.softShadowAngle, zNear - zFar);
+  if (casters) fitCasterPlanes(casters, axes, scratchCorners, expansion);
+  const halfWidth = radius + expansion;
   const step = directionalShadowSnapStep(halfWidth, shadowMapSize);
   const xMin = snapped(centreX - halfWidth, step);
   const xMax = snapped(centreX + halfWidth, step);
@@ -155,6 +159,45 @@ function fitBox(
     zRange: zNear - zFar,
   };
   return isFiniteBox(box) ? box : null;
+}
+
+/**
+ * Godot culls to the slice's extrema along the light axes, before padding or snapping the camera.
+ * Only the sides widen for soft shadows (renderer_scene_cull.cpp:2233-2260,2289-2323).
+ * @perFrame
+ */
+function fitCasterPlanes(
+  target: THREE.Frustum,
+  axes: LightAxes,
+  corners: THREE.Vector3[],
+  expand: number
+): void {
+  let minX = Infinity,
+    minY = Infinity,
+    minZ = Infinity;
+  let maxX = -Infinity,
+    maxY = -Infinity,
+    maxZ = -Infinity;
+  for (let i = 0; i < corners.length; i++) {
+    const corner = corners[i]!;
+    const x = axes.x.dot(corner);
+    const y = axes.y.dot(corner);
+    const z = axes.z.dot(corner);
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    minZ = Math.min(minZ, z);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+    maxZ = Math.max(maxZ, z);
+  }
+  // three's frustum normals point inwards. Godot's point outwards.
+  const planes = target.planes;
+  planes[0]!.set(axes.x, maxX + expand).normal.negate();
+  planes[1]!.set(axes.x, expand - minX);
+  planes[2]!.set(axes.y, maxY + expand).normal.negate();
+  planes[3]!.set(axes.y, expand - minY);
+  planes[4]!.set(axes.z, maxZ + DIRECTIONAL_SHADOW_CASTER_CULL_REACH).normal.negate();
+  planes[5]!.set(axes.z, -minZ);
 }
 
 /** Field by field, so the check builds no array on every render. */

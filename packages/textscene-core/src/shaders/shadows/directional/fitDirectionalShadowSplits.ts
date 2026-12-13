@@ -1,3 +1,4 @@
+import type { Frustum } from 'three';
 import {
   blendsSplits,
   directionalShadowBlendStart,
@@ -49,7 +50,8 @@ export interface DirectionalShadowSplits {
  * @perFrame
  */
 export function fitDirectionalShadowSplits(
-  input: DirectionalShadowSplitFitInput
+  input: DirectionalShadowSplitFitInput,
+  casterPlanes?: readonly Frustum[]
 ): DirectionalShadowSplits | null {
   const { declaration } = input;
   const { splitCount } = declaration;
@@ -66,7 +68,7 @@ export function fitDirectionalShadowSplits(
 
   const boxes: DirectionalShadowBox[] = [];
   for (let split = 0; split < splitCount; split++) {
-    const box = fitter.fit(directionalShadowSplitRange(distances, split, blends));
+    const box = fitter.fit(directionalShadowSplitRange(distances, split, blends), casterPlanes?.[split]);
     if (!box) return null;
     boxes.push(box);
   }

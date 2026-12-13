@@ -20,6 +20,8 @@ import { observeSceneCamera, observeSceneRenderEnd } from './sceneRenderCamera.j
 import { useByValue } from './hooks/useByValue.js';
 import { sameData } from '../utils/sameData.js';
 import { useRootViewportDescription } from './viewportRender/useRootViewportDescription.js';
+import { useProjectSettings } from './contexts/ProjectSettingsContext.js';
+import { projectTighterShadowCasterCulling } from '../parser/projectSettingsParser.js';
 import { areAtlasesUpdatedPerFrame, updateTextureAtlases } from './textureAtlas/updateTextureAtlases.js';
 import { drawsDirectionalSoftShadows, setSunSoftShadowAngles } from './directionalShadow/sunSoftShadow.js';
 import {
@@ -42,10 +44,11 @@ function prepareSceneLights(
   camera: THREE.Camera,
   positionalAtlas: ViewportShadowAtlas,
   tickMsec: number,
-  maxTextureSize: number
+  maxTextureSize: number,
+  tighterCasterCulling: boolean
 ): void {
   const lights = sceneLights(scene);
-  fitGodotShadows(scene, camera, positionalAtlas, tickMsec, lights);
+  fitGodotShadows(scene, camera, positionalAtlas, tickMsec, lights, tighterCasterCulling);
   // The atlases hold the projector rects the translated surfaces read.
   if (!areAtlasesUpdatedPerFrame()) updateTextureAtlases(maxTextureSize);
   const shadedLights = sceneLights(scene);
@@ -59,6 +62,7 @@ function prepareSceneLights(
 export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalShadowAtlasSettings): void {
   const getState = useThree((state) => state.get);
   const settings = useByValue(atlas, sameData);
+  const tighterCasterCulling = projectTighterShadowCasterCulling(useProjectSettings().settings);
   // The first draw after a commit can already choose a program from the lights it pairs.
   useLayoutEffect(() => {
     if (!scene) return undefined;
@@ -69,7 +73,8 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
         camera,
         renderUnderWay()?.shadowAtlas ?? ownAtlas,
         performance.now(),
-        getState().gl.capabilities.maxTextureSize
+        getState().gl.capabilities.maxTextureSize,
+        tighterCasterCulling
       );
       beginSunRender(scene);
     });
@@ -83,7 +88,7 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
       releaseScenePositionalLights(scene);
       ownAtlas.dispose();
     };
-  }, [scene, settings, getState]);
+  }, [scene, settings, getState, tighterCasterCulling]);
 }
 
 /** Mounted once per 3D canvas, for the canvas's own scene. */

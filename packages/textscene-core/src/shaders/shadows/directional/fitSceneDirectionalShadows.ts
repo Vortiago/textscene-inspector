@@ -7,7 +7,10 @@
 
 import * as THREE from 'three';
 import { truncate } from '@textscene/utils/truncate';
-import type { DirectionalShadowAtlasRect } from '../../../godot/rendering/lights/directionalShadow.js';
+import {
+  DIRECTIONAL_SHADOW_MAX_SPLITS,
+  type DirectionalShadowAtlasRect,
+} from '../../../godot/rendering/lights/directionalShadow.js';
 import type { DirectionalShadowDeclaration } from './declaration.js';
 import { dropLight, isDropped, restoreDroppedLight } from './droppedLight.js';
 import { isViewingCamera, type DirectionalShadowBox, type ViewingCamera } from './fitDirectionalShadowBox.js';
@@ -28,6 +31,8 @@ import {
   type SplitSunLight,
 } from './splitSun.js';
 import { NO_SHADOW_FADE } from './splitShadow.js';
+import { ShadowView } from './casterPlanes.js';
+import { DEFAULT_TIGHTER_SHADOW_CASTER_CULLING } from '../../../godot/rendering/lights/shadowCasterCull.js';
 
 /** A declared light and its share of Godot's directional shadow atlas for this render. */
 interface SharingLight {
@@ -76,7 +81,8 @@ export function sceneSplitsHold(scene: THREE.Object3D, box: THREE.Box3): boolean
 export function fitSceneDirectionalShadows(
   scene: THREE.Object3D,
   camera: THREE.Camera,
-  lights: readonly SceneLight[]
+  lights: readonly SceneLight[],
+  tighterCasterCulling = DEFAULT_TIGHTER_SHADOW_CASTER_CULLING
 ): void {
   const lastSuns = fittedSuns.get(scene);
   fittedSuns.set(scene, NO_SUNS);
@@ -84,7 +90,9 @@ export function fitSceneDirectionalShadows(
   const declared = declaredDirectionalLights(lights);
   if (declared.length === 0) return;
   const lists = directionalLightLists(declared);
-  for (let index = 0; index < declared.length; index++) fitDeclaredLight(declared[index]!, lists, camera);
+  const view = tighterCasterCulling && lists.shares.size ? scratchView.set(camera) : null;
+  for (let index = 0; index < declared.length; index++)
+    fitDeclaredLight(declared[index]!, lists, camera, view);
   fittedSuns.set(scene, sunsOf(declared, lastSuns));
 }
 
@@ -121,7 +129,8 @@ export function releaseSceneLights(scene: THREE.Object3D): void {
 function fitDeclaredLight(
   { light, declaration, isVisible }: DeclaredDirectionalLight,
   lists: DirectionalLightLists,
-  camera: ViewingCamera
+  camera: ViewingCamera,
+  view: ShadowView | null
 ): void {
   if (isVisible && !lists.drawn.has(light)) {
     dropLight(light);
@@ -135,7 +144,7 @@ function fitDeclaredLight(
   }
   // Godot's PCF kernel spans `soft_shadow_scale` atlas texels (`scene_forward_clustered.glsl:2443`).
   light.shadow.radius = declaration.filterRadius;
-  fitSplitLight({ light, declaration, lightRect }, camera);
+  fitSplitLight({ light, declaration, lightRect }, camera, view);
   const sun = splitSunOf(light);
   if (sun) sun.shadow.isDrawnFirst = lists.first === light;
 }
@@ -149,6 +158,12 @@ const scratchPlacement: LightPlacement = {
   targetPosition: new THREE.Vector3(),
   up: new THREE.Vector3(),
 };
+
+/** Valid through one light's fit. A failed fit must leave the previous planes and cameras together. */
+const scratchCasters = Array.from({ length: DIRECTIONAL_SHADOW_MAX_SPLITS }, () => new THREE.Frustum());
+
+/** The current camera, held only through this pass over its lights. */
+const scratchView = new ShadowView();
 
 /** @perFrame */
 function placementOf(light: THREE.DirectionalLight): LightPlacement {
@@ -165,16 +180,23 @@ function placementOf(light: THREE.DirectionalLight): LightPlacement {
  * fade goes to the sun.
  * @perFrame
  */
-function fitSplitLight({ light, declaration, lightRect }: SharingLight, camera: ViewingCamera): void {
+function fitSplitLight(
+  { light, declaration, lightRect }: SharingLight,
+  camera: ViewingCamera,
+  view: ShadowView | null
+): void {
   const placement = placementOf(light);
-  const splits = fitDirectionalShadowSplits({
-    camera,
-    lightPosition: placement.lightPosition,
-    targetPosition: placement.targetPosition,
-    up: placement.up,
-    declaration,
-    lightRect,
-  });
+  const splits = fitDirectionalShadowSplits(
+    {
+      camera,
+      lightPosition: placement.lightPosition,
+      targetPosition: placement.targetPosition,
+      up: placement.up,
+      declaration,
+      lightRect,
+    },
+    scratchCasters
+  );
   if (!splits) {
     // A sun from an earlier fit keeps its splits, unfaded.
     const sun = splitSunOf(light);
@@ -186,6 +208,7 @@ function fitSplitLight({ light, declaration, lightRect }: SharingLight, camera: 
   sun.shadow.setSplits(declaration.splitCount, lightRect);
   sun.shadow.flattensNearCasters = declaration.flattensNearCasters;
   sun.shadow.casterBias = declaration.casterBias;
+  sun.shadow.casterCull.set(view, placement.lightPosition, placement.targetPosition);
   applySplits(sun, placement, splits);
 }
 
@@ -207,7 +230,7 @@ function applySplits(sun: SplitSunLight, placement: LightPlacement, splits: Dire
   sun.shadow.godotRangeBegins.fromArray(splits.godotRangeBegins);
   sun.shadow.zRanges.fromArray(splits.zRanges);
   sun.shadow.fade = splits.fade;
-  sun.shadow.placeSplitFrusta();
+  sun.shadow.placeSplitFrusta(scratchCasters);
 }
 
 /** @perFrame */

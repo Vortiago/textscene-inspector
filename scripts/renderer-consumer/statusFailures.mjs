@@ -13,19 +13,9 @@ const UNDRAWN = [
 /** Godot 4.6.3's editor monitor on the counted scene, from `Viewport.get_render_info` in Compatibility. */
 const GODOT_PLAIN = { objects: 3, primitives: 4248, hasTimings: false };
 
-/** Godot draws fewer shadow casters per split than the view does, so the check asks only that they count. */
-function shadowFailures(plain, shadowed) {
-  if (!plain || !shadowed)
-    return [
-      `status().frame of the counted scene: expected two windows, got ${JSON.stringify(plain)} and ${JSON.stringify(shadowed)}`,
-    ];
-  return [
-    ...equalityFailure('primitives of the counted scene with shadows', plain.primitives, shadowed.primitives),
-    ...(shadowed.objects > plain.objects
-      ? []
-      : [`objects with shadows: expected more than the ${plain.objects} without, got ${shadowed.objects}`]),
-  ];
-}
+// The box and sphere each cast in three of the four splits, or once in the single split.
+const GODOT_SPLITS = { ...GODOT_PLAIN, objects: 9 };
+const GODOT_SINGLE = { ...GODOT_PLAIN, objects: 5 };
 
 /** @param {import('./app/statusChecks').StatusCheckResults} results */
 export function statusFailures({
@@ -54,7 +44,7 @@ export function statusFailures({
     ...equalityFailure('onStatusChange calls of an idle view that measures its frames', 0, idleCalls),
     ...(fps !== null && fps > 0 ? [] : [`status().frame: expected an FPS over 0, got ${fps}`]),
     ...equalityFailure('status().frame of the counted scene', GODOT_PLAIN, plain),
-    ...shadowFailures(plain, shadowed),
-    ...shadowFailures(plain, oneSplit),
+    ...equalityFailure('counted scene with four shadow splits', GODOT_SPLITS, shadowed),
+    ...equalityFailure('counted scene with one shadow split', GODOT_SINGLE, oneSplit),
   ].map((failure) => `status: ${failure}`);
 }

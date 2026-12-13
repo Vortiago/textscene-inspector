@@ -7,14 +7,13 @@
 
 import * as THREE from 'three';
 import {
-  DIRECTIONAL_SHADOW_CASTER_CULL_REACH,
   DIRECTIONAL_SHADOW_MAX_SPLITS,
   DIRECTIONAL_SHADOW_SIZE_DEFAULT,
   directionalShadowSplitAtlasRect,
   type DirectionalShadowAtlasRect,
   type DirectionalShadowFade,
 } from '../../../godot/rendering/lights/directionalShadow.js';
-import { cameraFrustum } from '../../pipeline/cameraFrustum';
+import { DirectionalCasterCull, DirectionalCasterVolume } from './casterPlanes.js';
 import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasShadow.js';
 import { holdDirectionalShadowAtlas, releaseDirectionalShadowAtlas } from './shadowAtlas.js';
 
@@ -24,9 +23,6 @@ import { holdDirectionalShadowAtlas, releaseDirectionalShadowAtlas } from './sha
  * slots past its last split undrawn.
  */
 const SPLIT_SLOTS = DIRECTIONAL_SHADOW_MAX_SPLITS;
-
-/** Index of the near plane in a frustum three builds (r187 `Frustum.js:112-124`). */
-const NEAR_PLANE = 5;
 
 /** A plane that every point lies behind. */
 const nowhere = () => new THREE.Plane(new THREE.Vector3(1, 0, 0), -Infinity);
@@ -104,6 +100,7 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
   /** One camera per slot. The fitter places each drawn one before every render. */
   private readonly splitCameras: THREE.OrthographicCamera[] = [];
   private readonly splitMatrices: THREE.Matrix4[] = [];
+  readonly casterCull = new DirectionalCasterCull();
   private readonly splitFrustums: THREE.Frustum[] = [];
   private readonly undrawn = new UndrawnFrustum();
 
@@ -130,7 +127,7 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     for (let slot = 0; slot < SPLIT_SLOTS; slot++) {
       this.splitCameras.push(new THREE.OrthographicCamera());
       this.splitMatrices.push(new THREE.Matrix4());
-      this.splitFrustums.push(new THREE.Frustum());
+      this.splitFrustums.push(new DirectionalCasterVolume(this.casterCull));
       this._viewports.push(new THREE.Vector4());
       this._cascadeData.push(new THREE.Vector4(0, 0, 0, 0));
     }
@@ -199,14 +196,10 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     return slot < this.splitCount ? this.splitFrustums[slot]! : this.undrawn;
   }
 
-  /**
-   * Sets each drawn split's frustum from its camera, as the shadow pass will
-   * (r187 `LightShadow.js:237-238`). The fitter calls this once it places the cameras, so a cull that
-   * runs before the shadow pass reads this render's splits.
-   */
-  placeSplitFrusta(): void {
+  /** Each sun keeps the fitter's caster planes for both visibility and the shadow draw. */
+  placeSplitFrusta(casters: readonly THREE.Frustum[]): void {
     for (let slot = 0; slot < this.splitCount; slot++) {
-      reachTowardsLight(cameraFrustum(this.splitCameras[slot]!, this.splitFrustums[slot]!));
+      this.splitFrustums[slot]!.copy(casters[slot]!);
     }
   }
 
@@ -244,12 +237,11 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     this.map = null;
   }
 
-  /** three's own matrix and frustum update for one slot, with the slot's rectangle of the atlas. */
+  /** three writes its padded camera frustum to its own scratch, leaving the caster planes intact. */
   private updateSplitMatrix(slot: number): void {
     const camera = this.splitCameras[slot]!;
     this.followDepthConvention(camera);
-    this._updateMatrix(camera, this.splitMatrices[slot]!, this.splitFrustums[slot]!, this._viewports[slot]!);
-    reachTowardsLight(this.splitFrustums[slot]!);
+    this._updateMatrix(camera, this.splitMatrices[slot]!, this._frustum, this._viewports[slot]!);
   }
 
   /**
@@ -262,9 +254,4 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     (camera as unknown as { _reversedDepth: boolean })._reversedDepth = reversedDepth;
     camera.updateProjectionMatrix();
   }
-}
-
-/** Moves the near plane of a split's frustum towards the light, so the cull keeps far casters. */
-function reachTowardsLight(frustum: THREE.Frustum): void {
-  frustum.planes[NEAR_PLANE]!.constant += DIRECTIONAL_SHADOW_CASTER_CULL_REACH;
 }
