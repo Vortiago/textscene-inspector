@@ -1,27 +1,31 @@
 #!/usr/bin/env node
 
+import { writeFile } from 'node:fs/promises';
 import { recordPerformanceRun } from '../e2e/performanceRunScenario.mjs';
 import { launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { previewPort, withPreviewBrowser } from '../visual/previewServer.mjs';
-
-function parseArgs(argv) {
-  const [fixture, ...rest] = argv;
-  if (!fixture || fixture.startsWith('--')) throw new Error('expected a fixture of fixtures.ts first');
-  if (rest.length > 0) throw new Error(`expected only the fixture, got ${rest.join(' ')}`);
-  return { fixture };
-}
+import { recordAllocations } from './frameAllocations.mjs';
+import { recordOptions } from './recordOptions.mjs';
 
 async function main() {
   let run;
   try {
-    run = parseArgs(process.argv.slice(2));
+    run = recordOptions(process.argv.slice(2));
   } catch (error) {
-    console.error(`${error.message}\nUsage: pnpm perf:record <fixture.tscn>`);
+    console.error(error.message);
+    console.error('Usage: pnpm perf:record <fixture.tscn> [--allocations [--frames N] [--out report.json]]');
     process.exit(2);
   }
-  const { issueUrl, reason } = await withPreviewBrowser(
-    { ...previewPort('perfRecord'), launchBrowser: launchHostVulkanBrowser },
-    (browser, baseUrl) => recordPerformanceRun(browser, baseUrl, run)
+  const preview = { ...previewPort('perfRecord'), launchBrowser: launchHostVulkanBrowser };
+  if (run.allocations) {
+    const report = await withPreviewBrowser(preview, (browser, url) => recordAllocations(browser, url, run));
+    const json = JSON.stringify(report, null, 2);
+    if (run.out) await writeFile(run.out, json + '\n');
+    console.log(json);
+    return;
+  }
+  const { issueUrl, reason } = await withPreviewBrowser(preview, (browser, url) =>
+    recordPerformanceRun(browser, url, run)
   );
   if (!issueUrl) throw new Error(`expected a recorded run of ${run.fixture}, got "${reason}"`);
   console.log(new URL(issueUrl).searchParams.get('body'));

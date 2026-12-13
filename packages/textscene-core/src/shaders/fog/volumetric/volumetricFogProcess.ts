@@ -27,7 +27,7 @@ import { writeBindings } from '../../uniforms/bindingTable.js';
 import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
 import { createFirstOpaqueSentinel, type OpaqueSentinel } from '../../pipeline/opaqueSentinel.js';
 import type { SkyVolumetricFog } from '../../sky/skyBindings.js';
-import { spatialFrameOf, type SpatialFrame, type SpatialScene } from '../../spatial/spatialBindings.js';
+import type { SpatialScene } from '../../spatial/spatialBindings.js';
 import { showSceneElements } from '../../spatial/sceneElements.js';
 import { bindRadianceLayers } from '../../spatial/sceneSky.js';
 import { bindDirectionalShadowAtlas, DIRECTIONAL_LIGHT_BINDINGS } from '../../spatial/directionalLights.js';
@@ -236,11 +236,11 @@ export class VolumetricFogProcess {
     const { scene, environment } = frame;
     const grid = volumetricFogGrid(scene, project);
     this.fitTo(grid);
-    const spatial = spatialFrameOf(scene, false);
+    scene.camera.updateWorldMatrix(true, false);
     const density = fogProcessDispatch(renderer, 'density').dispatch.draws;
-    const cluster = this.bindScene(density, spatial);
+    const cluster = this.bindScene(density, scene);
     const projection = fogProjection(scene.camera);
-    this.writeParams(spatial, environment, grid, cluster, projection);
+    this.writeParams(scene, environment, grid, cluster, projection);
     this.addVolumes(renderer, frame, grid, projection);
     this.process(renderer, grid, environment, project);
     this.previousCamera ??= new THREE.Matrix4();
@@ -268,7 +268,7 @@ export class VolumetricFogProcess {
    * Points the density pass at the scene's lights, shadow atlases and sky, and answers its cluster.
    * @perFrame
    */
-  private bindScene(draws: readonly ComputeDraw[], frame: SpatialFrame): Cluster {
+  private bindScene(draws: readonly ComputeDraw[], frame: SpatialScene): Cluster {
     let cluster!: Cluster;
     for (let index = 0; index < draws.length; index++) {
       const draw = draws[index]!;
@@ -283,7 +283,7 @@ export class VolumetricFogProcess {
 
   /** `fog.cpp:1045-1131`. @perFrame */
   private writeParams(
-    { camera, width, height, sky, directionalLights }: SpatialFrame,
+    { camera, width, height, sky, directionalLights }: SpatialScene,
     environment: VolumetricFogEnvironment,
     { width: gridWidth, height: gridHeight, depth }: VolumetricFogGrid,
     cluster: Cluster,

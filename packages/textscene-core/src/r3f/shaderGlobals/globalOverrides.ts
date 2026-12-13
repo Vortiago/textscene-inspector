@@ -6,7 +6,7 @@ import {
 import { resourceRef } from '../../godot/variant/resourceRef';
 import { textToVariant } from '../../godot/variant/reader/variantReader';
 import type { Variant } from '../../godot/variant/value/variant';
-import { projectSettingReference } from '../../resources/reading';
+import { projectFileReference } from '../../resources/reading';
 import type { ShaderTextureReference } from '../../resources/materials/shadermaterial/types';
 import type { GlobalParameterValue } from '../../shaders/uniforms/globalParameters';
 import type { GlobalOverrides } from '../../shaders/uniforms/projectGlobals';
@@ -43,7 +43,7 @@ export function globalTextures(
 /** The project's file of each texture global: an empty path names none (`material_storage.cpp:1817`). */
 export const projectGlobalTextures = (globals: readonly GlobalShaderParameter[]): ShaderTextures =>
   globalTextures(globals, ({ value }) =>
-    value.type === 'STRING' && value.value !== '' ? projectSettingReference(value.value) : undefined
+    value.type === 'STRING' && value.value !== '' ? projectFileReference(value.value) : undefined
   );
 
 /** A global's texture from a loaded sampler value: a global holds one texture, never an array. */

@@ -5,6 +5,7 @@
  */
 
 import { SOFT_LOW_QUALITY_RADIUS } from './softShadowScale.js';
+import { LightBounds } from './lightBounds.js';
 
 /** The near plane Godot renders an omni or spot shadow from (`renderer_scene_cull.cpp:2442`, `:2531`). */
 const SHADOW_Z_NEAR = 0.025;
@@ -52,12 +53,6 @@ export function positionalSoftShadow(lightSize: number, shadowBlur: number): Pos
   return { size: 0, scale: shadowBlur * SOFT_LOW_QUALITY_RADIUS };
 }
 
-/** The box a light's volume fills in its own space, its corners at `min` and `max`. */
-interface LightBounds {
-  min: readonly [number, number, number];
-  max: readonly [number, number, number];
-}
-
 /**
  * The box the cull tests against the camera frustum to decide whether a light takes part in the
  * render (`light_storage.cpp:428-455`, `renderer_scene_cull.cpp:2853-2856`): a cube of the range
@@ -66,12 +61,16 @@ interface LightBounds {
  * `deg_to_rad` (`light_storage.cpp:435`), and is null for an omni light.
  * @perFrame
  */
-export function positionalLightBounds(range: number, spotAngle: number | null): LightBounds {
+export function positionalLightBounds(
+  range: number,
+  spotAngle: number | null,
+  target = new LightBounds()
+): LightBounds {
   if (spotAngle === null || spotAngle > Math.PI * 0.5) {
-    return { min: [-range, -range, -range], max: [range, range, range] };
+    return target.set(range, range, -range, range);
   }
   const size = Math.sin(spotAngle) * range;
-  return { min: [-size, -size, -range], max: [size, size, 0] };
+  return target.set(size, size, -range, 0);
 }
 
 /** The first paraboloid looks down the light's -Z, and the second down its +Z (`cube_to_dp.glsl`). */

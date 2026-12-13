@@ -192,7 +192,8 @@ function readAncestors(mesh: THREE.Object3D, out: FrameNumbers): void {
  */
 function readGeometry(geometry: THREE.BufferGeometry, out: FrameNumbers): boolean {
   // Morph targets weigh in through the mesh's influences, which no version follows.
-  if (Object.keys(geometry.morphAttributes).length > 0) return false;
+  for (const name in geometry.morphAttributes)
+    if (Object.hasOwn(geometry.morphAttributes, name)) return false;
   const { drawRange, index, groups } = geometry;
   out.add(drawRange.start).add(drawRange.count);
   readBoundingSphere(geometry, out);

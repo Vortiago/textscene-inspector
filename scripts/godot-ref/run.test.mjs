@@ -16,6 +16,7 @@ import {
   CANVAS_2D_CAPTURE,
   CANVAS_CAPTURE,
   FIT_ON_OPEN_2D_STORAGE_KEY,
+  SETTLE_INITIAL_MS,
   SHELL_CHROME,
 } from '../visual/preview/appContract.mjs';
 import {
@@ -193,6 +194,39 @@ describe('bootstrapScript — the random generator is seeded', () => {
     const gd = bootstrap({ previews: true });
     expect(gd).toMatch(/\n\tseed\(\d+\)\n/);
     expect(gd.indexOf('\tseed(')).toBeLessThan(gd.indexOf('load(SCENE_PATH)'));
+  });
+});
+
+describe('renderReference live resize', () => {
+  const scene = join(REPO_ROOT, 'scenes/fixtures/unit-plane-mesh.tscn');
+  const out = '/tmp/never.png';
+  const priorSizes = [{ width: 800, height: 600 }];
+
+  it('lets both views pass the shadow atlas reallocation interval before a resize', () => {
+    expect(SETTLE_INITIAL_MS).toBeGreaterThan(500);
+    expect(RENDER_QUIET_MSEC).toBeGreaterThan(500);
+    const script = bootstrap({ resizeTo: priorSizes });
+    expect(script).toContain('for size in RESIZES:\n\t\tawait _converge(get_viewport(), last_frame)');
+    expect(script).toContain('last_frame = Engine.get_process_frames() + NEVER_SETTLES_CAPTURE_FRAME');
+    expect(script).toContain('Time.get_ticks_msec() - quiet_since >= RENDER_QUIET_MSEC');
+  });
+
+  it('budgets the full frame limit for each stage of a round trip', () => {
+    const argv = renderArgv('/tmp/test', { resizes: 2 });
+    expect(Number(argv[argv.indexOf('--quit-after') + 1])).toBeGreaterThan(3 * NEVER_SETTLES_CAPTURE_FRAME);
+  });
+
+  it('rejects the resize for a 2D canvas', async () => {
+    await expect(renderReference({ scene, out, mode: '2d', priorSizes })).rejects.toThrow(/3D view/);
+  });
+
+  it('checks the opening, intermediate and final sizes', async () => {
+    const render = (options) => renderReference({ scene, out, mode: '3d', priorSizes, ...options });
+    await expect(render({ width: 0 })).rejects.toThrow(/positive integer/);
+    await expect(render({ priorSizes: [{ height: 1 }] })).rejects.toThrow(/positive integer/);
+    await expect(render({ priorSizes: [...priorSizes, { width: 1, height: '5' }] })).rejects.toThrow(
+      /positive integer/
+    );
   });
 });
 
@@ -858,8 +892,10 @@ describe('an expired engine pass is reaped as a process group', () => {
     const plan = godotSpawnPlan(['--path', '/tmp/work'], { display: true, firstServer: 108 });
     const n = plan.argv.indexOf('-n');
     expect(plan.argv[n + 1]).toBe('108');
-    expect(n).toBeGreaterThan(plan.argv.indexOf('-a'));
-    expect(n).toBeLessThan(plan.argv.indexOf('godot'));
+    // Fedora's xvfb-run chooses a free number when it reads -a. A later -n cancels that choice.
+    expect(n).toBeGreaterThan(plan.argv.indexOf('xvfb-run'));
+    expect(n).toBeLessThan(plan.argv.indexOf('-a'));
+    expect(plan.argv.indexOf('-a')).toBeLessThan(plan.argv.indexOf('godot'));
   });
 
   it('still runs the headless import arm, which has no wrapper to orphan', () => {
@@ -1021,7 +1057,9 @@ describe('the render wait fits inside the render pass', () => {
     // Process frames count from 0, so the last wait frame is one less than the frames drawn.
     expect(NEVER_SETTLES_CAPTURE_FRAME).toBe(CONVERGENCE_FRAMES + RENDER_WAIT_MAX_FRAMES - 1);
     const wait = bootstrap().split('func _await_rendered')[1].split('\nfunc ')[0];
-    expect(wait).toMatch(/while Engine\.get_process_frames\(\) < NEVER_SETTLES_CAPTURE_FRAME:/);
+    expect(bootstrap()).toContain('var last_frame := NEVER_SETTLES_CAPTURE_FRAME');
+    expect(bootstrap()).toContain('last_frame: int = NEVER_SETTLES_CAPTURE_FRAME');
+    expect(wait).toContain('while Engine.get_process_frames() < last_frame:');
   });
 
   it('waits for frame history in the effective environment with --no-previews', () => {
@@ -1041,7 +1079,7 @@ describe('the render wait fits inside the render pass', () => {
     const lastJitter = script.split('func _await_last_fog_jitter')[1].split('\nfunc ')[0];
 
     expect(converge).toMatch(
-      /if await _await_rendered\(source\):\n\t\tawait _await_last_fog_jitter\(source\)/
+      /if await _await_rendered\(source, last_frame\):\n\t\tawait _await_last_fog_jitter\(source\)/
     );
     expect(lastJitter).toContain('if not _has_fog_history(source):\n\t\treturn');
     expect(lastJitter).toContain(
@@ -1052,7 +1090,7 @@ describe('the render wait fits inside the render pass', () => {
   it('keeps a scene that never settles on the harness frame, with no wait for the last jitter', () => {
     const wait = bootstrap().split('func _await_rendered')[1].split('\nfunc ')[0];
 
-    expect(wait).toMatch(/^\(source: Viewport\) -> bool:/);
+    expect(wait).toMatch(/^\(source: Viewport, last_frame: int\) -> bool:/);
     expect(wait).toMatch(/RENDER_QUIET_MSEC:\n\t\t\treturn true/);
     expect(wait).toMatch(/captured as it stands"\)\n\treturn false/);
   });

@@ -21,7 +21,14 @@ const RECORDING = {
     storedDepthRead: 'sampled',
     features: { floatLinear: true, floatRender: true, norm16: true, probeByte: 128 },
   },
-  timings: { gpuMs: null, hasGpuTimer: false, uploadsPerFrame: 0, sceneRendersPerFrame: 0, steps: [] },
+  timings: {
+    gpuMs: null,
+    hasGpuTimer: false,
+    uploadsPerFrame: 0,
+    uploadedTexelsPerFrame: 0,
+    sceneRendersPerFrame: 0,
+    steps: [],
+  },
 } satisfies FrameRecording;
 
 function runOf(views: FrameRecording[]): Run {

@@ -6,7 +6,7 @@
  */
 
 import { parseShaderFile, parseTresFile, type ParsedResource } from '../../parser/parsedResource';
-import { GODOT_SHADER_EXTENSION } from '../../godot/project/resourceFormats';
+import { shaderFileClass } from '../../godot/project/resourceFormats';
 import { fileExtension } from '../fileExtension';
 import type { ResourceSnapshot } from './read';
 import { snapshotOver } from './snapshot';
@@ -28,7 +28,8 @@ export function staticSnapshot(
 
 function parseFile(path: string, text: string | undefined): ParsedResource | null {
   if (text === undefined) return null;
-  if (fileExtension(path) === GODOT_SHADER_EXTENSION) return parseShaderFile(text);
+  const shader = shaderFileClass(fileExtension(path));
+  if (shader) return parseShaderFile(text, shader);
   try {
     return parseTresFile(text);
   } catch {

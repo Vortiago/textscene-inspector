@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ClusterElement } from '../../godot/rendering/clusterElement.js';
 import type { DecalSource } from './decalOrder.js';
 import type { PositionalLight } from './positionalLights.js';
+import type { ReflectionProbes } from './reflectionProbes.js';
 import type { ShownDecals } from './decals.js';
-import type { SpatialFrame } from './spatialBindings.js';
+import type { SpatialScene } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
 vi.mock('./cluster/cluster.js', async (importOriginal) => {
@@ -20,7 +22,7 @@ const BARE_SPATIAL = {
   textures: new Map(),
 } as unknown as TranspiledSpatial;
 
-function frameOf(overrides: Partial<SpatialFrame> = {}): SpatialFrame {
+function frameOf(overrides: Partial<SpatialScene> = {}): SpatialScene {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
   camera.updateMatrixWorld();
   return {
@@ -32,9 +34,6 @@ function frameOf(overrides: Partial<SpatialFrame> = {}): SpatialFrame {
     hasEnvironment: false,
     emissiveExposure: 1,
     directionalLights: [],
-    projection: camera.projectionMatrix,
-    inverseProjection: camera.projectionMatrixInverse,
-    isAlphaPass: false,
     ...overrides,
   };
 }
@@ -64,6 +63,30 @@ function decalsAt(...depths: number[]): ShownDecals {
   return { sources: depths.map(decalAt), atlas: new THREE.Texture(), linearAtlas: new THREE.Texture() };
 }
 
+function probeAt(z: number, size: number): ReflectionProbes {
+  return {
+    probes: [
+      {
+        transform: new THREE.Matrix4().makeTranslation(1, 0, z),
+        size: new THREE.Vector3(size, size, size),
+        originOffset: new THREE.Vector3(),
+        intensity: 1,
+        blendDistance: 1,
+        ambientMode: 0,
+        ambient: new THREE.Color(),
+        cullMask: 0xfffff,
+        isInterior: false,
+        boxProjection: true,
+        atlasLayer: 0,
+        capturedExposure: 1,
+      },
+    ],
+    atlas: new THREE.Texture(),
+    borderSize: 1,
+    renderExposure: null,
+  };
+}
+
 function omniScaledBy(scale: number): PositionalLight {
   return {
     isSpot: false,
@@ -87,8 +110,9 @@ async function freshElements() {
   vi.resetModules();
   const { buildCluster } = await import('./cluster/cluster.js');
   const { bindSceneElements } = await import('./sceneElements.js');
-  const bind = (frame: SpatialFrame) => bindSceneElements(BARE_SPATIAL, frame);
-  return { bind, clustersBuilt: () => vi.mocked(buildCluster).mock.calls.length };
+  const bind = (frame: SpatialScene) => bindSceneElements(BARE_SPATIAL, frame);
+  const builds = vi.mocked(buildCluster).mock.calls;
+  return { bind, clustersBuilt: () => builds.length, boxes: () => builds.at(-1)![1] };
 }
 
 beforeEach(() => {
@@ -96,6 +120,52 @@ beforeEach(() => {
 });
 
 describe('bindSceneElements', () => {
+  it('reuses the ordered boxes across camera moves', async () => {
+    const { bind, boxes } = await freshElements();
+    const frame = frameOf({
+      positionalLights: [omniScaledBy(1)],
+      reflectionProbes: probeAt(-5, 4),
+      decals: decalsAt(-6),
+    });
+    bind(frame);
+    const before = boxes();
+    const probe = before[1];
+
+    frame.camera.matrixWorld.makeTranslation(1, 0, 0);
+    bind(frame);
+
+    expect(boxes()).toBe(before);
+    expect(boxes()[1]).toBe(probe);
+    expect(boxes().map((box) => box.type)).toEqual([
+      ClusterElement.OMNI_LIGHT,
+      ClusterElement.REFLECTION_PROBE,
+      ClusterElement.DECAL,
+    ]);
+  });
+
+  it('updates a probe box when the new render moves and resizes the probe', async () => {
+    const { bind, boxes } = await freshElements();
+    bind(frameOf({ reflectionProbes: probeAt(-5, 4) }));
+    const before = boxes()[0]!;
+    const moved = probeAt(-8, 6);
+
+    bind(frameOf({ reflectionProbes: moved }));
+
+    expect(boxes()[0]).toBe(before);
+    expect(before.halfSize.toArray()).toEqual([3, 3, 3]);
+    expect(before.transform).toEqual(moved.probes[0]!.transform);
+    expect(before.transform).not.toBe(moved.probes[0]!.transform);
+  });
+
+  it('drops stale boxes when the last probe and decal leave', async () => {
+    const { bind, boxes } = await freshElements();
+    bind(frameOf({ reflectionProbes: probeAt(-5, 4), decals: decalsAt(-6) }));
+
+    bind(frameOf({ positionalLights: [omniScaledBy(1)] }));
+
+    expect(boxes().map((box) => box.type)).toEqual([ClusterElement.OMNI_LIGHT]);
+  });
+
   it('keeps the cluster of an empty scene when its camera moves', async () => {
     const { bind, clustersBuilt } = await freshElements();
     bind(frameOf());
@@ -139,6 +209,17 @@ describe('bindSceneElements', () => {
     expect(clustersBuilt() - before).toBe(0);
   });
 
+  it('rebuilds for a projection edit even when the old and new scales round to one float', async () => {
+    const { bind, clustersBuilt } = await freshElements();
+    const frame = frameOf({ positionalLights: [omniScaledBy(1)] });
+    bind(frame);
+    const before = clustersBuilt();
+    frame.camera.zoom += 1e-10;
+    frame.camera.updateProjectionMatrix();
+    bind(frame);
+    expect(clustersBuilt() - before).toBe(1);
+  });
+
   it('rebuilds the cluster when a decal moves', async () => {
     const { bind, clustersBuilt } = await freshElements();
     bind(frameOf({ decals: decalsAt(-8) }));
@@ -166,6 +247,34 @@ describe('bindSceneElements', () => {
 
     bind(frameOf());
 
+    expect(clustersBuilt() - before).toBe(1);
+  });
+
+  it('uploads edited light rows without rebuilding their unchanged coverage', async () => {
+    const { bind, clustersBuilt } = await freshElements();
+    const { FrameRows } = await import('../template/frameRows.js');
+    const writes = vi.spyOn(FrameRows.prototype, 'write');
+    try {
+      const light = omniScaledBy(1);
+      bind(frameOf({ positionalLights: [light] }));
+      const before = clustersBuilt();
+      const initial = writes.mock.calls.find(([name]) => name === 'omni_lights')![1].slice();
+      writes.mockClear();
+      bind(frameOf({ positionalLights: [{ ...light, energy: 2, color: new THREE.Color(1, 0, 0) }] }));
+      expect(clustersBuilt()).toBe(before);
+      expect(writes.mock.calls.map(([name]) => name)).toEqual(['omni_lights']);
+      expect(writes.mock.calls[0]![1]).not.toEqual(initial);
+    } finally {
+      writes.mockRestore();
+    }
+  });
+
+  it('moves an unchanged sphere between the omni and wide spot tile lists', async () => {
+    const { bind, clustersBuilt } = await freshElements();
+    const light = omniScaledBy(1);
+    bind(frameOf({ positionalLights: [light] }));
+    const before = clustersBuilt();
+    bind(frameOf({ positionalLights: [{ ...light, isSpot: true, spotAngle: 75 }] }));
     expect(clustersBuilt() - before).toBe(1);
   });
 

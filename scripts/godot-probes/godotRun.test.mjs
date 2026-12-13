@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { inChunksAtOnce, inChunksOfAtMost, projectGodot } from './godotRun.mjs';
+import { inChunksAtOnce, inChunksOfAtMost, probeDisplay, projectGodot } from './godotRun.mjs';
+
+describe('probeDisplay', () => {
+  it('keeps simultaneous starts apart across a run of occupied X displays', () => {
+    const occupied = (id) => id >= 99 && id < 150;
+    const ids = Array.from({ length: 64 }, (_, slot) => probeDisplay(slot, occupied));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.every((id) => !occupied(id))).toBe(true);
+  });
+
+  it('can reuse a slot after the earlier server has released it', () => {
+    const free = () => false;
+    expect(probeDisplay(0, free)).toBe(100);
+    expect(probeDisplay(1, free)).toBe(108);
+    expect(probeDisplay(64, free)).toBe(100);
+  });
+});
 
 describe('inChunksAtOnce', () => {
   it.each(Array.from({ length: 40 }, (_, length) => length + 1))(

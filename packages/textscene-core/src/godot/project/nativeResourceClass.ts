@@ -1,8 +1,8 @@
+import { shaderFileClass } from './resourceFormats.js';
+
 const CLASS_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
   ['.scn', 'PackedScene'], // packed_scene.h:246
   ['.tscn', 'PackedScene'], // resource_format_text.cpp:1514
-  ['.gdshader', 'Shader'], // `shader.cpp:344`
-  ['.gdshaderinc', 'ShaderInclude'], // `shader_include.cpp:123`
   ['.ctex', 'CompressedTexture2D'], // `compressed_texture.cpp:488`
   ['.ctex3d', 'CompressedTexture3D'], // `compressed_texture.cpp:672`
   ['.ctexarray', 'CompressedTexture2DArray'], // `compressed_texture.cpp:886`
@@ -24,7 +24,7 @@ const CLASS_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
 
 /** @canonical The resource class a native file loader recognizes by extension. */
 export function nativeResourceClass(extension: string | null): string | undefined {
-  return extension === null ? undefined : CLASS_BY_EXTENSION.get(extension);
+  return extension === null ? undefined : (shaderFileClass(extension) ?? CLASS_BY_EXTENSION.get(extension));
 }
 
 // resource_importer.cpp:501-524 selects the first highest-priority importer recognizing the file.

@@ -189,6 +189,44 @@ describe('sceneSuns', () => {
     expect(onlyLight(scene).shadow).toBeUndefined();
   });
 
+  it('refills the same shadow slots after a new fit and a declaration edit', () => {
+    const scene = new THREE.Scene();
+    const light = shadowedSun(scene);
+    const { shadow } = attachSplitSun(light);
+    const first = onlyLight(scene).shadow!;
+    const previousEnds = first.splitEnds;
+    const previousDepth = first.depthBiases;
+    shadow._cascadeData[1]!.set(40, 0, 2, 0);
+    shadow.zRanges.set(4, 8, 12, 16);
+    shadow.depthBiases.set(1, 2, 3, 4);
+    shadow.godotRangeBegins.set(2, 4, 6, 8);
+    shadow.intensity = 0.6;
+    Object.assign(light.userData, directionalShadowUserData({ ...SHADOW, transmittanceBias: 0.5 }));
+
+    const next = onlyLight(scene).shadow!;
+
+    expect(next).toBe(first);
+    expect(next.splitEnds).toBe(previousEnds);
+    expect(next.depthBiases).toBe(previousDepth);
+    expect(next.opacity).toBe(0.6);
+    expect(next.splitEnds[1]).toBe(40);
+    expect(next.normalBiases[1]).toBe(2);
+    expect(next.depthBiases).toEqual([1, 2, 3, 4]);
+    expect(next.rangeBegins).toEqual([2, 4, 6, 8]);
+    expect(next.zRanges).toEqual([4, 8, 12, 16]);
+    expect(next.transmittanceBiases).toEqual([2, 4, 6, 8]);
+  });
+
+  it('keeps split values separate for two shadowed suns', () => {
+    const scene = new THREE.Scene();
+    attachSplitSun(shadowedSun(scene)).shadow.depthBiases.x = 3;
+    attachSplitSun(shadowedSun(scene)).shadow.depthBiases.x = 7;
+
+    const lights = publishedSuns(scene);
+
+    expect(lights.map((light) => light.shadow?.depthBiases[0])).toEqual([3, 7]);
+  });
+
   it('reads the soft shadow angle the light pass gated for the render, as the classic path does', () => {
     const scene = new THREE.Scene();
     const split = attachSplitSun(shadowedSun(scene));

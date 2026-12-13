@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mapPool } from '../compare-docs/godotLinks/pool.mjs';
@@ -14,11 +14,18 @@ const OUTPUT_CHARACTERS_AT_MOST = 256 * 1024 * 1024;
 /** A run compiles on one core, so 4 runs take 8 s against 29 s for 1,822 probes. */
 export const RUNS_AT_ONCE = availableParallelism();
 
-/** Runs start apart so two never race for one display. Written only by `spawnGodot`, wraps after 64. */
+/** Written only by spawnGodot. Display slots rotate after 64 starts. */
 let runsStarted = 0;
 const FIRST_SERVER = 100;
 const SERVERS_APART = 8;
 const SERVER_SLOTS = 64;
+
+/** Skip an occupied slot by a full rotation so parallel searches keep their spacing. */
+export function probeDisplay(index, occupied) {
+  let number = FIRST_SERVER + (index % SERVER_SLOTS) * SERVERS_APART;
+  while (occupied(number)) number += SERVER_SLOTS * SERVERS_APART;
+  return number;
+}
 
 /** Frames a main script draws before it reads its viewports: the first frames compile the pipelines. */
 export const FRAMES_BEFORE_READ = 4;
@@ -59,7 +66,8 @@ script = ExtResource("1")
  */
 export async function runGodotScript(mainScript, files, options = {}) {
   const { status, stdout, stderr } = await runGodotScriptToExit(mainScript, files, options);
-  if (status !== 0) throw new Error(`godot exited with ${status}:\n${stderr}`);
+  // Some xvfb-run versions redirect Godot's errors to standard output with the probe results.
+  if (status !== 0) throw new Error(`godot exited with ${status}:\n${stderr.trim() || stdout.slice(-4096)}`);
   return stdout;
 }
 
@@ -91,7 +99,7 @@ function writeProject(files, settings) {
 
 /** `error` for a run that did not start, did not exit in time, or printed more than a run may. */
 function spawnGodot(directory, extra) {
-  const firstServer = FIRST_SERVER + (runsStarted++ % SERVER_SLOTS) * SERVERS_APART;
+  const firstServer = probeDisplay(runsStarted++, (id) => existsSync(`/tmp/.X${id}-lock`));
   const plan = godotSpawnPlan(['--path', directory, ...extra], { display: true, firstServer });
   return new Promise((resolve) => {
     // Its own process group, so a stop reaches `xvfb-run`, Godot and Xvfb, not only `timeout`.

@@ -4,7 +4,7 @@ import {
   type FunctionTimesOptions,
   type ProfilerTrace,
 } from './functionTimes.js';
-import type { SourceMap } from './sourceMap.js';
+import { readSourceMaps } from './profileSources.js';
 
 /** Function times, or why the browser gave none. */
 export type FunctionProfile = FunctionTimes | { unavailableReason: string };
@@ -73,42 +73,4 @@ function messageOf(error: unknown): string {
 
 function unavailable(unavailableReason: string): FunctionSampling {
   return { end: () => Promise.resolve({ unavailableReason }), cancel: () => {} };
-}
-
-/** The source map beside each of the page's own scripts, as the web build writes them. */
-async function readSourceMaps(scripts: readonly string[]): Promise<Map<string, SourceMap>> {
-  const maps = new Map<string, SourceMap>();
-  await Promise.all(
-    scripts.map(async (script) => {
-      const mapUrl = mapUrlOf(script);
-      const map = mapUrl && (await readSourceMap(mapUrl));
-      if (map) maps.set(script, map);
-    })
-  );
-  return maps;
-}
-
-/** The map beside a built script of the page's own site, or null for a page, a module or another site. */
-function mapUrlOf(script: string): string | null {
-  const url = new URL(script, globalThis.location?.href);
-  const isOwnBuiltScript = url.origin === globalThis.location?.origin && url.pathname.endsWith('.js');
-  return isOwnBuiltScript ? `${url.origin}${url.pathname}.map` : null;
-}
-
-async function readSourceMap(mapUrl: string): Promise<SourceMap | null> {
-  try {
-    const response = await fetch(mapUrl);
-    return response.ok ? sourceMapOf(await response.json()) : null;
-  } catch {
-    // A script without a map keeps its minified names, which the issue still places.
-    return null;
-  }
-}
-
-/** `json` as a source map, or null for JSON that is not one, such as a site's page for a missing file. */
-function sourceMapOf(json: unknown): SourceMap | null {
-  const map = json as Partial<SourceMap> | null;
-  const isSourceMap =
-    typeof map?.mappings === 'string' && Array.isArray(map.sources) && Array.isArray(map.names);
-  return isSourceMap ? (map as SourceMap) : null;
 }

@@ -45,6 +45,31 @@ describe('the cluster buffer of a view', () => {
     expect(cluster.words.every((word) => word === 0)).toBe(true);
   });
 
+  it('reuses matching storage and clears all marks when the last light disappears', () => {
+    const first = buildCluster(VIEW, [box(ClusterElement.OMNI_LIGHT, 0, 0, -8)]);
+    expect(first.words.some(Boolean)).toBe(true);
+    const empty = buildCluster(VIEW, [], undefined, first.words);
+    expect(empty.words).toBe(first.words);
+    expect(empty.words.some(Boolean)).toBe(false);
+  });
+
+  it('allocates on resize and keeps standalone results independent', () => {
+    const first = buildCluster(VIEW, []);
+    const next = buildCluster(VIEW, []);
+    expect(next.words).not.toBe(first.words);
+    const larger = buildCluster({ ...VIEW, height: 256 }, [], undefined, first.words);
+    expect(larger.words.length).toBe(first.words.length * 2);
+  });
+
+  it('keeps the first and last indices of a sparse depth slice across bit words', () => {
+    const offscreen = box(ClusterElement.DECAL, 50, 0, -8);
+    const visible = box(ClusterElement.DECAL, 0, 0, -8);
+    const boxes = Array<ClusterBox>(65).fill(offscreen);
+    boxes[3] = boxes[31] = boxes[64] = visible;
+    const cluster = buildCluster(VIEW, boxes);
+    expect(sliceAt(cluster, ClusterElement.DECAL, 1, 1, 7)).toBe(3 | (65 << 16));
+  });
+
   it('marks a box ahead of the camera in the tiles it covers and no other', () => {
     // Half size 1 at depth 8 under a 90 degree view spans 1/8 of each half: 48 to 80 px.
     const cluster = buildCluster(VIEW, [box(ClusterElement.DECAL, 0, 0, -8)]);

@@ -50,13 +50,13 @@ describe('checkWorkerArm', () => {
   });
 });
 
-/** A settle control whose three captures settled, with `delayed` fields over the held arm. */
-function settleControl(delayed) {
+/** A settle control with overrides for the two captures that hold back the worker. */
+function settleControl(delayed, unwaited = {}) {
   const frame = Buffer.from('frame');
   return {
     baseline: { buffer: frame },
     delayed: { buffer: frame, workers: 1, replies: 1, ...delayed },
-    unwaited: { buffer: Buffer.from('placeholder') },
+    unwaited: { buffer: Buffer.from('placeholder'), workers: 1, replies: 0, ...unwaited },
   };
 }
 
@@ -74,5 +74,31 @@ describe('checkSettleControl', () => {
       '[texture settle] the delayed capture settled before the held build replied: it cannot have ' +
         'waited for the texture',
     ]);
+  });
+
+  it('rejects a missing control image even if the delayed capture matches (error case)', () => {
+    const gate = fakeGate();
+    checkSettleControl(gate, settleControl({}, { buffer: null, reason: 'frames kept changing' }));
+    expect(gate.failures).toEqual([
+      '[texture settle] with the wait off, the capture never settled: frames kept changing',
+    ]);
+  });
+
+  it.each([{ workers: 0 }, { replies: 1 }])(
+    'requires a job still in progress in the control image with %o (edge case)',
+    (probe) => {
+      const gate = fakeGate();
+      checkSettleControl(gate, settleControl({}, probe));
+      expect(gate.failures).toEqual([
+        '[texture settle] with the wait off, expected a capture while the worker was still building',
+      ]);
+    }
+  );
+
+  it('still rejects a control image identical to the fully loaded scene (error case)', () => {
+    const gate = fakeGate();
+    checkSettleControl(gate, settleControl({}, { buffer: Buffer.from('frame') }));
+    expect(gate.failures).toHaveLength(1);
+    expect(gate.failures[0]).toContain('still matches the baseline');
   });
 });

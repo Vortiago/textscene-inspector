@@ -9,10 +9,7 @@ import { resourceRef } from '../godot/variant/resourceRef.js';
 import { isAbsolutePath, simplifyPath, simplifyResPath } from '../godot/string/string.js';
 import type { ResourceProvider } from './ResourceProvider.js';
 import { extResourcePathIn, RES_SCHEME } from './resPath.js';
-import {
-  GODOT_SHADER_EXTENSION,
-  GODOT_TEXT_RESOURCE_FILE_EXTENSION,
-} from '../godot/project/resourceFormats.js';
+import { shaderFileClass, GODOT_TEXT_RESOURCE_FILE_EXTENSION } from '../godot/project/resourceFormats.js';
 import { resourceSliceRegistry } from './sliceRegistration.js';
 import { fileExtension } from './fileExtension.js';
 import { firstWith, lastWith } from '../utils/keyedLookup.js';
@@ -87,11 +84,7 @@ export function resolveExtResourcePath(
   return entry ? pathOfDeclaration(entry, origin) : null;
 }
 
-/**
- * The file an external reference loads as a ParsedResource: a resource file or a `.gdshader`.
- * Null for any other reference, such as an image: no slice routes it to the `resource` bus, so a
- * request for one would wait forever.
- */
+/** Images have no parse on the resource bus. Waiting for one would never finish. */
 export function parsedResourcePath(
   ref: string | null | undefined,
   externalResources: readonly TscnExternalResource[]
@@ -100,9 +93,9 @@ export function parsedResourcePath(
   return path && loadsAsParsedResource(path) ? path : null;
 }
 
-/** Whether the file at `path` loads as a ParsedResource: a resource file or a `.gdshader`. */
+/** Whether the file at `path` loads as a ParsedResource: a resource file, shader or shader include. */
 export function loadsAsParsedResource(path: string): boolean {
-  return isResourceFilePath(path) || fileExtension(path) === GODOT_SHADER_EXTENSION;
+  return isResourceFilePath(path) || shaderFileClass(fileExtension(path)) !== undefined;
 }
 
 /**

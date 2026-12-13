@@ -194,8 +194,8 @@ export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: Sp
   writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(SUN_BINDINGS, spatial.uniforms, frame);
   writeBindings(SHADOW_BINDINGS, spatial.uniforms, frame);
-  writeBindings(COMPATIBILITY_FOG_BINDINGS, spatial.uniforms, frame);
-  writeBindings(COMPATIBILITY_SKY_BINDINGS, spatial.uniforms, frame);
+  writeBindings(COMPATIBILITY_FOG_BINDINGS, spatial.uniforms, scene);
+  writeBindings(COMPATIBILITY_SKY_BINDINGS, spatial.uniforms, scene);
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
   bindRadianceMap(spatial.textures, scene);
   bindBackBuffers(spatial, scene.backBuffers);

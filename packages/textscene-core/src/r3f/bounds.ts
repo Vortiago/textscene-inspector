@@ -35,6 +35,7 @@ interface BoundsBearing extends THREE.Object3D {
  */
 export function computeWorldBoundingBox(
   object: THREE.Object3D,
+  // eslint-disable-next-line frame/no-garbage -- callers on the frame path supply their own target.
   target: THREE.Box3 = new THREE.Box3(),
   /** A descendant whose whole subtree is left out, such as another item's geometry. */
   skipsSubtree?: (descendant: THREE.Object3D) => boolean

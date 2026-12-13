@@ -4,6 +4,7 @@ import { tokenize } from '../language/tokenizer.js';
 import { compileMaterial, linkTemplateStage, ownTemplateStage, templateVariant } from './link.js';
 import { MODE_TABLES } from './modeTables.generated.js';
 import { printTemplateStage } from './printTemplate.js';
+import { generalDefinesOf } from './generalDefines.js';
 import { DEFAULT_SKY } from '../sky/defaultSky.testkit';
 
 const materialOf = (source: string) => parse(tokenize(source, 'user.gdshader'));
@@ -167,6 +168,52 @@ describe('compileMaterial varyings', () => {
 });
 
 describe('linkTemplateStage', () => {
+  it('shares the expanded template while linking the current material into its slots', () => {
+    const stageOf = (value: number) => {
+      const source = `shader_type sky;\nvoid sky() { COLOR = vec3(${value}.0); }\n`;
+      return linkTemplateStage(
+        'environment/sky.glsl',
+        'fragment',
+        '',
+        compileMaterial(materialOf(source), MODE_TABLES.sky!)
+      );
+    };
+    const first = stageOf(2);
+    const changed = stageOf(3);
+    expect(changed.directives).toBe(first.directives);
+    expect(printTemplateStage(changed)).toContain('color = vec3(3.0, 3.0, 3.0)');
+    expect(printTemplateStage(first)).toContain('color = vec3(2.0, 2.0, 2.0)');
+  });
+
+  it('keeps interleaved variants of the same stage separate and reuses them', () => {
+    const compiled = compileMaterial(materialOf(DEFAULT_SKY), MODE_TABLES.sky!);
+    const stage = (variant: string) =>
+      linkTemplateStage('environment/sky.glsl', 'fragment', variant, compiled);
+    const first = stage('');
+    const second = stage('#define TEST_SHADOW\n');
+    expect(second.directives).not.toBe(first.directives);
+    expect(stage('').directives).toBe(first.directives);
+    expect(stage('#define TEST_SHADOW\n').directives).toBe(second.directives);
+  });
+
+  it('expands a template again after a define, a uniform or a code section changes', () => {
+    const compiled = compileMaterial(materialOf(DEFAULT_SKY), MODE_TABLES.sky!);
+    const stageOf = (material = compiled, variant = '', general?: string) =>
+      linkTemplateStage('environment/sky.glsl', 'fragment', variant, material, general);
+    const first = stageOf();
+    expect(stageOf({ ...compiled, hasUniforms: !compiled.hasUniforms }).directives).not.toBe(
+      first.directives
+    );
+    expect(stageOf({ ...compiled, code: new Map() }).directives).not.toBe(stageOf().directives);
+    expect(stageOf({ ...compiled, custom: ['#define TEST_EDIT\n'] }).directives).not.toBe(
+      stageOf().directives
+    );
+    expect(stageOf(compiled, '#define TEST_VARIANT\n').directives).not.toBe(stageOf().directives);
+    expect(
+      stageOf(compiled, '', generalDefinesOf('environment/sky.glsl') + '#define TEST_GENERAL\n').directives
+    ).not.toBe(stageOf().directives);
+  });
+
   it("puts the material's stage function in the template's code slot", () => {
     expect(skyFragment(DEFAULT_SKY)).toMatch(/\{\n\t*\{\n\t*\(color = vec3\(0\.0[^\n]*\);\n\t*\}\n\t*\}/);
   });

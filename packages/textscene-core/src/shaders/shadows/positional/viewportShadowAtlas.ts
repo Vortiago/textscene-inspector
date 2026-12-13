@@ -22,16 +22,19 @@ export type PositionalLight = THREE.PointLight | THREE.SpotLight | AreaShadowLig
 /** The cube three renders an omni light's shadow into. */
 type ShadowMap = NonNullable<THREE.LightShadow['map']>;
 
+/** While this viewport is bound, the light's shadow holds its cube directly. */
+interface ViewportCube {
+  parked: ShadowMap | null;
+  retained: boolean;
+}
+
 /** Written only by `ViewportShadowAtlas.bindShadow`. Cleared for a shadow when its atlas is disposed. */
 // eslint-disable-next-line no-restricted-syntax -- ViewportShadowAtlas.bindShadow writes an entry from outside, and dispose deletes it
 const boundAtlas = new WeakMap<THREE.LightShadow, ViewportShadowAtlas>();
 
 export class ViewportShadowAtlas {
   private readonly slots: PositionalShadowAtlas<PositionalLight>;
-  /** The cubes this viewport's lights rendered last, kept while another viewport renders them. */
-  private readonly parkedMaps = new Map<THREE.LightShadow, ShadowMap>();
-  /** The shadows whose cube is this viewport's now. */
-  private readonly boundShadows = new Set<THREE.LightShadow>();
+  private readonly cubes = new Map<THREE.LightShadow, ViewportCube>();
   private isHoldingTexture = false;
 
   /** The root viewport's atlas at the project defaults when `settings` is left out. */
@@ -60,13 +63,17 @@ export class ViewportShadowAtlas {
   bindShadow(shadow: THREE.LightShadow): void {
     const current = boundAtlas.get(shadow);
     if (current === this) return;
+    let cube = this.cubes.get(shadow);
+    if (!cube) this.cubes.set(shadow, (cube = { parked: null, retained: false }));
     if (current) {
-      current.park(shadow);
-      shadow.map = this.parkedMaps.get(shadow) ?? null;
-      this.parkedMaps.delete(shadow);
+      current.cubes.get(shadow)!.parked = shadow.map;
+      shadow.map = cube.parked;
+    } else if (cube.parked && cube.parked !== shadow.map) {
+      // No viewport holds this shadow now, so this one adopts the map the light still holds.
+      cube.parked.dispose();
     }
+    cube.parked = null;
     boundAtlas.set(shadow, this);
-    this.boundShadows.add(shadow);
   }
 
   /**
@@ -77,14 +84,9 @@ export class ViewportShadowAtlas {
     for (const owner of this.slots.ownersHoldingSlots()) {
       if (!lights.has(owner)) this.slots.release(owner);
     }
-    for (const [shadow, map] of this.parkedMaps) {
-      if (isShadowOfAny(lights, shadow)) continue;
-      map.dispose();
-      this.parkedMaps.delete(shadow);
-    }
-    for (const shadow of this.boundShadows) {
-      if (!isShadowOfAny(lights, shadow)) this.unbind(shadow);
-    }
+    if (!this.cubes.size) return;
+    lights.forEach(this.markCube, this);
+    this.cubes.forEach(this.releaseUnmarked, this);
   }
 
   /**
@@ -92,39 +94,26 @@ export class ViewportShadowAtlas {
    * the next viewport adopts it.
    */
   dispose(): void {
-    for (const map of this.parkedMaps.values()) map.dispose();
-    this.parkedMaps.clear();
-    for (const shadow of this.boundShadows) this.unbind(shadow);
+    this.cubes.forEach(this.release, this);
     releasePositionalShadowAtlas(this);
     this.isHoldingTexture = false;
   }
 
-  private park(shadow: THREE.LightShadow): void {
-    if (shadow.map) this.parkedMaps.set(shadow, shadow.map);
-    this.unbind(shadow);
+  /** @perFrame */
+  private markCube(light: PositionalLight): void {
+    const cube = this.cubes.get(light.shadow);
+    if (cube) cube.retained = true;
   }
 
-  private unbind(shadow: THREE.LightShadow): void {
-    this.boundShadows.delete(shadow);
+  /** @perFrame */
+  private releaseUnmarked(cube: ViewportCube, shadow: THREE.LightShadow): void {
+    if (cube.retained) cube.retained = false;
+    else this.release(cube, shadow);
+  }
+
+  private release(cube: ViewportCube, shadow: THREE.LightShadow): void {
+    this.cubes.delete(shadow);
     if (boundAtlas.get(shadow) === this) boundAtlas.delete(shadow);
+    cube.parked?.dispose();
   }
-}
-
-/**
- * A loop, not a set of the shadows: the fit retains on every render.
- * @perFrame
- */
-function isShadowOfAny(lights: ReadonlySet<PositionalLight>, shadow: THREE.LightShadow): boolean {
-  shadowSearch.shadow = shadow;
-  shadowSearch.isFound = false;
-  lights.forEach(findShadow, shadowSearch);
-  return shadowSearch.isFound;
-}
-
-/** Written only by `isShadowOfAny`. A set has no early exit, so each light is checked. */
-const shadowSearch = { shadow: null as THREE.LightShadow | null, isFound: false };
-
-/** @perFrame */
-function findShadow(this: typeof shadowSearch, light: PositionalLight): void {
-  if (light.shadow === this.shadow) this.isFound = true;
 }

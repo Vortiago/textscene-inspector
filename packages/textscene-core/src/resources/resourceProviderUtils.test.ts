@@ -5,8 +5,20 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { fileStamp, isBinaryResourceType, resourceContent } from './resourceProviderUtils';
+import {
+  fileStamp,
+  isBinaryResourceType,
+  resourceContent,
+  LOADED_FILE_EXTENSIONS,
+  PROVIDED_FILE_EXTENSIONS,
+} from './resourceProviderUtils';
 import { resourceSliceRegistry } from './sliceRegistration';
+
+it('watches and offers a shader include as text', () => {
+  expect(LOADED_FILE_EXTENSIONS).toContain('.gdshaderinc');
+  expect(PROVIDED_FILE_EXTENSIONS).toContain('.gdshaderinc');
+  expect(isBinaryResourceType('ShaderInclude', 'res://shaders/palette.gdshaderinc')).toBe(false);
+});
 
 /** The binary type names a provider must fetch as bytes. */
 const BINARY_TYPES = [

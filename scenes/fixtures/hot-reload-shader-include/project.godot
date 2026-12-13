@@ -1,0 +1,9 @@
+config_version=5
+
+[application]
+config/name="Shader includes"
+run/main_scene="res://hot-reload-shader-include.tscn"
+
+[display]
+window/size/viewport_width=640
+window/size/viewport_height=360

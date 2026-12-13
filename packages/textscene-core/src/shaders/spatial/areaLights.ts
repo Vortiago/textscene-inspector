@@ -4,22 +4,12 @@ import { placeholderOf } from '../template/placeholderTextures.js';
 import { PackedSpecialisation1Bit } from '../../godot/rendering/sceneSpecialisation.js';
 import type { Specialisation } from '../template/specialisation.js';
 import { PACKED_1 } from './multiMesh.js';
-import type { PositionalLight } from './positionalLights.js';
 
 /** What an area light reads beside its row: the area light atlas and Godot's LTC tables. */
 export interface AreaLightTextures {
   readonly atlas: THREE.Texture;
   readonly lut1: THREE.Texture;
   readonly lut2: THREE.Texture;
-}
-
-/**
- * True when a light of `lights` is an area light.
- * @perFrame
- */
-export function hasAreaLight(lights: readonly PositionalLight[]): boolean {
-  for (let index = 0; index < lights.length; index++) if (lights[index]!.area) return true;
-  return false;
 }
 
 /**

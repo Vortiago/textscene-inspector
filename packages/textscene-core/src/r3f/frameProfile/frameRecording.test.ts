@@ -110,6 +110,38 @@ describe('recorded render resources', () => {
 });
 
 describe('recordFrames', () => {
+  it('counts uploads after a request between frames, including a resource commit before the first frame', async () => {
+    const renderer = cpuOnlyRenderer();
+    const gl = renderer.getContext();
+    gl.texSubImage2D = () => {};
+    const profile = timed(renderer);
+    const upload = () => gl.texSubImage2D(0, 0, 0, 0, 4, 2, 0, 0, new Uint8Array(32));
+    upload();
+    const first = recordFrames({ frames: 2 });
+    upload();
+    runFrames(profile, 0, 1);
+    const second = recordFrames({ frames: 2 });
+    upload();
+    runFrames(profile, 1, 1);
+    upload();
+    runFrames(profile, 2, 1);
+    expect((await first)[0]!.timings).toMatchObject({ uploadsPerFrame: 1, uploadedTexelsPerFrame: 8 });
+    expect((await second)[0]!.timings).toMatchObject({ uploadsPerFrame: 1, uploadedTexelsPerFrame: 8 });
+  });
+
+  it('excludes the rest of the current frame when a recording starts during a draw', async () => {
+    const renderer = cpuOnlyRenderer();
+    const gl = renderer.getContext();
+    gl.texSubImage2D = () => {};
+    const profile = timed(renderer);
+    profile.beginFrame(0);
+    const result = recordFrames({ frames: 2 });
+    gl.texSubImage2D(0, 0, 0, 0, 4, 2, 0, 0, new Uint8Array(32));
+    profile.endFrame();
+    runFrames(profile, 1, 2);
+    expect((await result)[0]!.timings).toMatchObject({ uploadsPerFrame: 0, uploadedTexelsPerFrame: 0 });
+  });
+
   it('rejects while no view has Performance on (error case)', async () => {
     started.push(startFrameCount(cpuOnlyRenderer(), () => {}));
     await expect(recordFrames()).rejects.toThrow('expected a view with Performance on');

@@ -7,7 +7,10 @@ import { sunSlotOf } from './directionalPasses.js';
 import { uprightProjection } from '../../pipeline/godotRows.js';
 
 /** A scene as one Compatibility draw reads it: its projection and the slot of each sun. */
-export interface CompatibilityFrame extends SpatialScene {
+export interface CompatibilityFrame extends Pick<
+  SpatialScene,
+  'camera' | 'width' | 'height' | 'time' | 'hasEnvironment' | 'ambientLight' | 'sky' | 'emissiveExposure'
+> {
   readonly projection: THREE.Matrix4;
   /** Each slot's sun: the base pass's from the start, the shadowed ones from the end. */
   readonly sunSlots: readonly (DirectionalLight | undefined)[];
@@ -63,12 +66,19 @@ export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
     sunSlots[slot] = sun;
     viewDirections[slot]!.copy(sun.direction).applyMatrix3(viewBasis).normalize();
   }
-  // Object.create, not a spread: the frame reads the scene through its prototype, with no copy of its fields.
-  return Object.assign(Object.create(scene) as SpatialScene, {
+  return {
+    camera: scene.camera,
+    width: scene.width,
+    height: scene.height,
+    time: scene.time,
+    hasEnvironment: scene.hasEnvironment,
+    ambientLight: scene.ambientLight,
+    sky: scene.sky,
+    emissiveExposure: scene.emissiveExposure,
     projection,
     sunSlots,
     viewDirections,
     baseSunCount,
     shadowedSuns: shadowedSunsOf(scene.directionalLights),
-  });
+  };
 }

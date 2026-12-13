@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
 import { buildCluster } from './cluster/cluster.js';
 import {
   pairedLightsOf,
+  RenderLightPairs,
   positionalLightWords,
   type PositionalLight,
   type PositionalShadow,
@@ -46,6 +47,44 @@ function rowOf(words: Uint32Array, index: number) {
 const f = Math.fround;
 
 describe('the rows of omni and spot lights', () => {
+  it('reuses storage while clearing optional fields and checking coverage separately from colour', () => {
+    const light = lightAt(2, 1, -4);
+    const projected = {
+      ...light,
+      shadow: shadowOf({ paraboloidStep: [1, 0] }),
+      projectorRect: new THREE.Vector4(0, 0, 1, 1),
+    };
+    const held = positionalLightWords([projected], AT_ORIGIN);
+    const words = held.omni;
+    const box = held.boxes[0];
+    const edited = positionalLightWords([light], AT_ORIGIN, held);
+    expect(edited.omni).toBe(words);
+    expect(edited.boxes[0]).toBe(box);
+    expect(edited.omni).toEqual(positionalLightWords([light], AT_ORIGIN).omni);
+    expect(edited.coverageChanged).toBe(false);
+    light.transform.makeScale(2, 1, 1);
+    expect(positionalLightWords([light], AT_ORIGIN, held).coverageChanged).toBe(true);
+  });
+
+  it('matches a fresh pack across reordered lights, changed shapes, camera moves and removal', () => {
+    const omni = lightAt(1, 0, -5);
+    const spot = lightAt(0, 0, -2, { isSpot: true, spotAngle: 15 });
+    const wide = { ...spot, spotAngle: 75 };
+    const area = areaLightAt(-2);
+    const held = positionalLightWords([], AT_ORIGIN);
+    for (const lights of [[omni, spot], [spot, omni], [wide], [area], [omni], [spot], [], [wide, area]]) {
+      for (const camera of [AT_ORIGIN, new THREE.Matrix4().makeRotationY(0.5)]) {
+        const packed = positionalLightWords(lights, camera, held);
+        const fresh = positionalLightWords(lights, camera);
+        expect(packed.boxes).toEqual(fresh.boxes);
+        expect(packed.omni).toEqual(fresh.omni);
+        expect(packed.spot).toEqual(fresh.spot);
+        expect(packed.area).toEqual(fresh.area);
+        expect(positionalLightWords(lights, camera, held).coverageChanged).toBe(false);
+      }
+    }
+  });
+
   it("holds 56 words per light, as std430 lays out 4.7.2's LightData", () => {
     const { omni } = positionalLightWords([lightAt(0, 0, -4), lightAt(0, 0, -6)], AT_ORIGIN);
     expect(omni.length).toBe(2 * LIGHT_WORDS);
@@ -307,6 +346,34 @@ describe('the lights an instance pairs with', () => {
       new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5)
     );
 
+  it('measures only a light that can still add a flag on this layer', () => {
+    const box = unitBoxAt(0, 0, 0);
+    const plain = lightAt(0, 0, 0);
+    const soft = lightAt(0, 0, 0, { size: 1 });
+    const projector = lightAt(0, 0, 0, { projectorRect: new THREE.Vector4(0, 0, 1, 1) });
+    const masked = { ...projector, cullMask: 2 };
+    const measure = vi.spyOn(THREE.Box3.prototype, 'applyMatrix4');
+    try {
+      expect(pairedLightsOf([plain, soft, soft, masked, projector], box, 1)).toEqual({
+        hasProjector: true,
+        hasSoftShadows: true,
+      });
+      expect(measure).toHaveBeenCalledTimes(2);
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
+  it('reads edits to a transform and keeps previous pairing results independent', () => {
+    const light = lightAt(0, 0, 0, { size: 1, projectorRect: new THREE.Vector4(0, 0, 1, 1) });
+    const lights = [light];
+    const box = unitBoxAt(0, 0, 0);
+    const first = pairedLightsOf(lights, box, 1);
+    light.transform.makeTranslation(100, 0, 0);
+    expect(pairedLightsOf(lights, box, 1)).toEqual({ hasProjector: false, hasSoftShadows: false });
+    expect(first).toEqual({ hasProjector: true, hasSoftShadows: true });
+  });
+
   it('pairs an instance in front of an area light, its sides widened by its range', () => {
     const light = areaLightAt(0, { range: 2 });
     expect(pairsWithLight(light, unitBoxAt(2.5, 0, -1), 1)).toBe(true);
@@ -332,5 +399,70 @@ describe('the lights an instance pairs with', () => {
   it('pairs a spot light wider than 90 degrees behind it too', () => {
     const spot = lightAt(0, 0, 0, { isSpot: true, spotAngle: 100, range: 4 });
     expect(pairsWithLight(spot, unitBoxAt(0, 0, 1), 1)).toBe(true);
+  });
+});
+
+describe('RenderLightPairs', () => {
+  const box = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
+  it('binds atlas textures for the whole render even when an instance pairs with no lights', () => {
+    const pairs = new RenderLightPairs();
+    const rows = [
+      areaLightAt(2, { cullMask: 0 }),
+      lightAt(0, 0, -4, {
+        cullMask: 0,
+        shadow: shadowOf({ paraboloidStep: [1, 0] }),
+        projectorRect: new THREE.Vector4(0, 0, 1, 1),
+      }),
+    ];
+    pairs.update(rows);
+    expect(pairs.rows).toBe(rows);
+    expect(pairs.hasLayer(1)).toBe(false);
+    expect([pairs.hasShadow, pairs.hasProjector, pairs.hasAreaLight]).toEqual([true, true, true]);
+    pairs.update([lightAt(0, 0, -4)]);
+    expect([pairs.hasShadow, pairs.hasProjector, pairs.hasAreaLight]).toEqual([false, false, false]);
+  });
+
+  it('measures a qualifying light once across draws and skips irrelevant layers', () => {
+    const pairs = new RenderLightPairs();
+    const light = lightAt(0, 0, 0, { size: 1, cullMask: 4 });
+    const measure = vi.spyOn(THREE.Box3.prototype, 'applyMatrix4');
+    try {
+      pairs.update([light, lightAt(0, 0, 0)]);
+      expect(pairs.hasLayer(1)).toBe(false);
+      expect(pairs.hasLayer(4)).toBe(true);
+      expect(pairs.forBox(box, 4).hasSoftShadows).toBe(true);
+      expect(pairs.forBox(box, 1).hasSoftShadows).toBe(false);
+      expect(measure).toHaveBeenCalledTimes(1);
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
+  it('matches direct pairing after moves, type and mask edits, and removal', () => {
+    const pairs = new RenderLightPairs();
+    const projectorRect = new THREE.Vector4(0, 0, 1, 1);
+    const spot = lightAt(0, 0, 4, { isSpot: true, spotAngle: 45, size: 1 });
+    const area = areaLightAt(2, { projectorRect, cullMask: 2 });
+    const moved = lightAt(20, 0, 4, { size: 1 });
+    for (const lights of [
+      [spot, area],
+      [moved, area],
+      [{ ...spot, cullMask: 2, projectorRect }],
+      [],
+      [area, spot],
+    ]) {
+      pairs.update(lights);
+      for (const layers of [0, 1, 2, 3]) {
+        expect(pairs.forBox(box, layers)).toEqual(pairedLightsOf(lights, box, layers));
+      }
+    }
+  });
+
+  it('drops every candidate when a new render has no lights', () => {
+    const pairs = new RenderLightPairs();
+    pairs.update([lightAt(0, 0, 0, { size: 1 })]);
+    pairs.update([]);
+    expect(pairs.hasLayer(1)).toBe(false);
+    expect(pairs.forBox(box, 1)).toEqual({ hasProjector: false, hasSoftShadows: false });
   });
 });

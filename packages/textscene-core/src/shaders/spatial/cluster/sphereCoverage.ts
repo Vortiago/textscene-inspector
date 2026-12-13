@@ -1,14 +1,42 @@
 import * as THREE from 'three';
 import type { TileCoverage, TiledView } from './tileColumns.js';
-import { maxOf } from '../../../godot/math/extremes.js';
 
 /** Per tile: the axis and half angle of the cone round its corner rays, or its rectangle when orthogonal. */
 const COLUMN_WORDS = 4;
 
-/** The column round each tile of `view`, read by `sphereCoverage`. */
-export function sphereColumns(view: TiledView): Float64Array {
+// The cones are in view space. A pan, orbit or moving light leaves them unchanged.
+export class SphereColumns {
+  private readonly inverse = new THREE.Matrix4();
+  private width = 0;
+  private height = 0;
+  private size = 0;
+  private isPerspective = false;
+  private columns?: Float64Array;
+
+  forView(view: TiledView): Float64Array {
+    const { camera, width, height, size } = view;
+    const isPerspective = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
+    if (
+      this.columns &&
+      this.width === width &&
+      this.height === height &&
+      this.size === size &&
+      this.isPerspective === isPerspective &&
+      this.inverse.equals(camera.projectionMatrixInverse)
+    )
+      return this.columns;
+    this.columns = sphereColumns(view, isPerspective);
+    this.width = width;
+    this.height = height;
+    this.size = size;
+    this.isPerspective = isPerspective;
+    this.inverse.copy(camera.projectionMatrixInverse);
+    return this.columns;
+  }
+}
+
+function sphereColumns(view: TiledView, isPerspective: boolean): Float64Array {
   const { camera, tiles, rows } = view;
-  const isPerspective = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
   const corners = Array.from({ length: (tiles + 1) * (rows + 1) }, (_, at) => {
     const x = (((at % (tiles + 1)) * view.size) / view.width) * 2 - 1;
     const y = 1 - ((Math.floor(at / (tiles + 1)) * view.size) / view.height) * 2;
@@ -20,17 +48,21 @@ export function sphereColumns(view: TiledView): Float64Array {
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < tiles; x++) {
       const at = x + (tiles + 1) * y;
-      const four = [corners[at]!, corners[at + 1]!, corners[at + tiles + 1]!, corners[at + tiles + 2]!];
+      const a = corners[at]!;
+      const b = corners[at + 1]!;
+      const c = corners[at + tiles + 1]!;
+      const d = corners[at + tiles + 2]!;
       const word = (x + tiles * y) * COLUMN_WORDS;
       if (!isPerspective) {
-        columns.set([four[0]!.x, four[3]!.x, four[3]!.y, four[0]!.y], word);
+        columns[word] = a.x;
+        columns[word + 1] = d.x;
+        columns[word + 2] = d.y;
+        columns[word + 3] = a.y;
         continue;
       }
-      axis.set(0, 0, 0);
-      for (const corner of four) axis.add(corner);
-      axis.normalize();
-      const spread = maxOf(four.map((corner) => axis.angleTo(corner)));
-      columns.set([axis.x, axis.y, axis.z, spread], word);
+      axis.set(0, 0, 0).add(a).add(b).add(c).add(d).normalize();
+      axis.toArray(columns, word);
+      columns[word + 3] = Math.max(axis.angleTo(a), axis.angleTo(b), axis.angleTo(c), axis.angleTo(d));
     }
   return columns;
 }

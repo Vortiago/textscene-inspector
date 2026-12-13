@@ -36,9 +36,9 @@ export function useSpatialSurface(inputs: SurfaceBuildInputs): SpatialSurface | 
   const { gl, translator, shader, resource, options, isShareable } = inputs;
   const key = useMemo(() => {
     if (!translator || !isShareable) return null;
-    const { decoders, ...rendererOptions } = translator.options;
-    const owners = [gl, resource, decoders, translator.globals ?? NO_GLOBALS];
-    return { owners, text: JSON.stringify([rendererOptions, translator.sampling, options]) };
+    // A new include revision changes the kept options. JSON cannot distinguish two include readers.
+    const owners = [gl, resource, translator.options, translator.globals ?? NO_GLOBALS];
+    return { owners, text: JSON.stringify([translator.sampling, options]) };
   }, [gl, translator, resource, options, isShareable]);
   const surface = useMemo(() => {
     if (!translator || !shader) return null;

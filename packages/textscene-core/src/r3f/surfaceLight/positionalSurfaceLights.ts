@@ -1,6 +1,11 @@
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { radToDeg } from '../../godot/math/math.js';
-import type { AreaLightShape, PositionalLight } from '../../shaders/spatial/positionalLights.js';
+import {
+  RenderLightPairs,
+  type AreaLightShape,
+  type PositionalLight,
+} from '../../shaders/spatial/positionalLights.js';
 import { AREA_LIGHT_3D_DEFAULTS, LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
 import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -92,10 +97,10 @@ function areaLightOf(light: THREE.RectAreaLight): PositionalLight {
   return row;
 }
 
-/** Written by `publishScenePositionalLights`, cleared by `releaseScenePositionalLights`. */
+// Publish sets lights, scenePositionalLights sets rows, sceneLightPairs sets pairs. Release clears all.
 const publishedOf = perObject((_scene: THREE.Scene) => ({
-  lights: [] as readonly SurfaceLight[],
-  /** Built at the first draw of the render, after its shadow pass places each slot. */
+  lights: [] as SurfaceLight[],
+  pairs: new RenderLightPairs(),
   rows: null as readonly PositionalLight[] | null,
 }));
 
@@ -104,22 +109,30 @@ const publishedOf = perObject((_scene: THREE.Scene) => ({
  * @perFrame
  */
 export function publishScenePositionalLights(scene: THREE.Scene, lights: readonly SceneLight[]): void {
-  const shown: SurfaceLight[] = [];
+  const published = publishedOf(scene);
+  let count = 0;
   for (let index = 0; index < lights.length; index++) {
     const { light, isVisible } = lights[index]!;
-    if (isVisible && isSurfaceLight(light)) shown.push(light);
+    if (isVisible && isSurfaceLight(light)) published.lights[count++] = light;
   }
-  Object.assign(publishedOf(scene), { lights: shown, rows: null });
+  truncate(published.lights, count);
+  published.rows = null;
 }
 
 /**
- * The omni, spot and area lights of the render of `scene` under way: a new array for each render.
+ * Each render gets new rows on its first draw, after the shadow pass has placed every slot.
  * @perFrame
  */
 export function scenePositionalLights(scene: THREE.Scene): readonly PositionalLight[] {
   const published = publishedOf(scene);
-  published.rows ??= positionalLightsOf(published.lights);
-  return published.rows;
+  return (published.rows ??= positionalLightsOf(published.lights));
+}
+
+/** @perFrame */
+export function sceneLightPairs(scene: THREE.Scene): RenderLightPairs {
+  const published = publishedOf(scene);
+  if (published.pairs.rows !== published.rows) published.pairs.update(scenePositionalLights(scene));
+  return published.pairs;
 }
 
 /** @perFrame */
@@ -134,5 +147,8 @@ function positionalLightsOf(lights: readonly SurfaceLight[]): PositionalLight[] 
 
 /** Clears the lights of `scene` when its light pass stops. */
 export function releaseScenePositionalLights(scene: THREE.Scene): void {
-  Object.assign(publishedOf(scene), { lights: [], rows: null });
+  const published = publishedOf(scene);
+  published.lights = [];
+  published.pairs.update([]);
+  published.rows = published.pairs.rows;
 }

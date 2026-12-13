@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { CMP_EPSILON, isZeroApprox } from '../../../godot/math/math.js';
+import { uprightProjection } from '../../pipeline/godotRows.js';
 import type { ViewingCamera } from '../directional/fitDirectionalShadowBox.js';
 
 /**
@@ -19,6 +20,7 @@ const scratchEye = new THREE.Vector3();
 const scratchBack = new THREE.Vector3();
 const scratchForward = new THREE.Vector3();
 const scratchCoplanar = new THREE.Vector3();
+const scratchProjection = new THREE.Matrix4();
 const scratchSegment = new THREE.Vector3();
 const scratchNearPlane = new THREE.Plane();
 
@@ -117,7 +119,7 @@ function intersectSegment(
  * `columns[c][r]` is `elements[c * 4 + r]`.
  */
 function viewportHalfExtentSum(camera: ViewingCamera): number {
-  const m = camera.projectionMatrix.elements;
+  const m = uprightProjection(camera, scratchProjection).elements;
   const w = -camera.near * m[11]! + m[15]!;
   return w / m[0]! + w / m[5]!;
 }

@@ -11,6 +11,7 @@ import {
   TEXTURE_WORK_STATUS_TESTID,
   TEXTURE_WORK_WAIT_MS,
 } from '../visual/previewServer.mjs';
+import { LOADING_SCREEN_TESTID } from '../visual/preview/appContract.mjs';
 import { launchGpuCompositedBrowser } from '../showcase/browser.mjs';
 import { openFixture } from './openFixture.mjs';
 import {
@@ -50,9 +51,9 @@ function openProbedFixture(browser, baseUrl, fixture, initScripts) {
 }
 
 async function captureSettled(browser, baseUrl, { delayWorker, waitForTextureWork }) {
-  // The toolbar floats over the canvas, and its rounded corners rasterise one step apart
-  // between runs, so the captures compare the scene only, as the goldens do.
-  const initScripts = [[installStyle, paintedOutChromeCss({ canvas2D: false })]];
+  // Hide the spinner without detaching the loading status so its animation cannot delay the early frame.
+  const hideScreen = `[data-testid="${LOADING_SCREEN_TESTID}"] { visibility: hidden !important }`;
+  const initScripts = [[installStyle, paintedOutChromeCss({ canvas2D: false }) + hideScreen]];
   if (delayWorker) initScripts.push([installWorkerDelay, WORKER_DELAY_MS]);
   const { context, page, canvas } = await openProbedFixture(browser, baseUrl, DELAY_FIXTURE, initScripts);
   const startedAt = Date.now();
@@ -167,6 +168,16 @@ export function checkSettleControl(gate, { baseline, delayed, unwaited }) {
       delayed.buffer.equals(baseline.buffer),
       '[texture settle] the delayed capture differs from the baseline: the harness settled on a ' +
         'frame without the texture'
+    );
+  }
+  gate.check(
+    !!unwaited.buffer,
+    `[texture settle] with the wait off, the capture never settled: ${unwaited.reason}`
+  );
+  if (unwaited.buffer) {
+    gate.check(
+      unwaited.workers > 0 && unwaited.replies === 0,
+      '[texture settle] with the wait off, expected a capture while the worker was still building'
     );
   }
   if (baseline.buffer && unwaited.buffer) {

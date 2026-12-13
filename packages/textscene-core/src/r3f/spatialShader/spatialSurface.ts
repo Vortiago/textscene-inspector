@@ -36,14 +36,12 @@ import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
 import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
 import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
-import { scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.js';
-import { hasAreaLight } from '../../shaders/spatial/areaLights.js';
+import { sceneLightPairs, scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.js';
 import { shownAreaLightTextures } from '../areaLight/areaLightTextures.js';
 import {
   positionalShadowAtlasColour,
   positionalShadowAtlasDepth,
 } from '../../shaders/shadows/positional/shadowAtlasTarget.js';
-import { pairedLightsOf, type PositionalLight } from '../../shaders/spatial/positionalLights.js';
 import type { EverySpecialisedField, PairedLights } from '../../shaders/spatial/packedSpecialisation.js';
 import {
   directionalShadowAtlasColour,
@@ -221,7 +219,7 @@ function specialiseColourDraw(state: SurfaceDrawState, drawn: SpatialDraw, scene
   state.drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
   state.usesLightmap = scene.drawsLightmap === true;
   state.screenSpaceEffects = scene.screenSpaceEffects;
-  state.pairedLights = pairedLightsOfObject(scene.positionalLights ?? [], drawn.object);
+  state.pairedLights = pairedLightsOfObject(drawn);
   state.drawsAreaLights = scene.areaLightTextures !== undefined;
   state.holdsDecals = scene.holdsDecals === true;
   specialiseSurface(state);
@@ -255,12 +253,6 @@ function hasShadow(lights: readonly { readonly shadow?: unknown }[]): boolean {
   return false;
 }
 
-/** True when a light of `lights` projects a texture. */
-function hasProjector(lights: readonly PositionalLight[]): boolean {
-  for (let index = 0; index < lights.length; index++) if (lights[index]!.projectorRect) return true;
-  return false;
-}
-
 /**
  * What the colour pass reads from the frame `state.gl` draws for `drawn`.
  * @perFrame
@@ -279,6 +271,7 @@ function sceneOf(
   const drawnGi = drawnGiOf(draw);
   const lightmaps = lightmapsOf(scene);
   const positionalLights = scenePositionalLights(scene);
+  const pairs = sceneLightPairs(scene);
   const drawn: Writable<SpatialScene> = {
     camera: camera as SpatialScene['camera'],
     mainCamera,
@@ -314,15 +307,15 @@ function sceneOf(
       colour: directionalShadowAtlasColour(),
     };
   }
-  if (hasShadow(positionalLights)) {
+  if (pairs.hasShadow) {
     drawn.positionalShadowAtlas = {
       depth: positionalShadowAtlasDepth(),
       colour: positionalShadowAtlasColour(),
     };
   }
   if (backBuffers) drawn.backBuffers = backBuffers;
-  if (hasProjector(positionalLights)) drawn.lightProjectorAtlas = lightProjectorAtlasView(projectorFilter);
-  const areaLightTextures = hasAreaLight(positionalLights) && shownAreaLightTextures(gl);
+  if (pairs.hasProjector) drawn.lightProjectorAtlas = lightProjectorAtlasView(projectorFilter);
+  const areaLightTextures = pairs.hasAreaLight && shownAreaLightTextures(gl);
   if (areaLightTextures) drawn.areaLightTextures = areaLightTextures;
   if (drawnGi?.textures) drawn.drawnLightmap = drawnGi.textures;
   return drawn;
@@ -341,10 +334,12 @@ const EVERYWHERE = new THREE.Box3(
  * The lights the instance `object` pairs with, by the world box of all it draws and its render layers.
  * @perFrame
  */
-function pairedLightsOfObject(lights: readonly PositionalLight[], object: THREE.Object3D): PairedLights {
-  if (!(object as Partial<THREE.Mesh>).geometry) return pairedLightsOf(lights, worldBox.makeEmpty(), 0);
+function pairedLightsOfObject({ scene, object }: SpatialDraw): PairedLights | undefined {
+  const pairs = sceneLightPairs(scene);
+  const layers = visualLayersOf(object);
+  if (!pairs.hasLayer(layers) || !(object as Partial<THREE.Mesh>).geometry) return undefined;
   const drawn = drawnWorldBox(object, worldBox) ?? EVERYWHERE;
-  return pairedLightsOf(lights, drawn, visualLayersOf(object));
+  return pairs.forBox(drawn, layers);
 }
 
 /** The warning for a surface that draws its fallback, named for the kind of its source. */

@@ -61,7 +61,10 @@ export class TemplateBlock {
     this.node.wordsOf = wordsOf;
   }
 
-  /** The words of the members' current values, at a new version when one changed. */
+  /**
+   * The words of the members' current values, at a new version when one changed.
+   * @perFrame
+   */
   words(): BlockWords {
     let isChanged = false;
     for (let index = 0; index < this.leaves.length; index++)
@@ -133,39 +136,44 @@ function valueWriter(type: string): (words: BlockWords, word: number, value: unk
     throw new Error(`expected a 32-bit value type in a block, got ${type}`);
   const { scalar, columns, rows } = shape;
   const columnWords = columns === 1 ? 0 : columnStride(rows, PACKING) / 4;
-  return (words, word, value) => {
-    const lanes = lanesOf(value, columns, rows);
-    const view = scalar === 'float' ? words.floats : words.ints;
+  return /** @perFrame */ (words, word, value) => {
+    readLanes(value, columns, rows, scalar === 'bool');
     let isChanged = false;
     for (let column = 0; column < columns; column++)
       for (let row = 0; row < rows; row++) {
         const index = word + column * columnWords + row;
         // By bits, not `Math.fround` and `Object.is`: 6x faster on a float, and -0 and NaN compare exactly.
         const was = words.words[index];
-        const lane = lanes[column * rows + row] ?? 0;
-        view[index] = scalar === 'bool' ? (lane ? 1 : 0) : lane;
+        const lane = LANES[column * rows + row]!;
+        if (scalar === 'float') words.floats[index] = lane;
+        else words.ints[index] = scalar === 'bool' ? (lane ? 1 : 0) : lane;
         isChanged ||= words.words[index] !== was;
       }
     return isChanged;
   };
 }
 
-/** Scratch of `lanesOf`: a lane read back from a call is a heap number, one in a typed array is not. */
+// readLanes overwrites the active lanes. A single typed source keeps V8 from boxing each component.
 const LANES = new Float64Array(16);
-const NO_LANES: ArrayLike<number> = [];
 
-/**
- * The lanes of a number, a bool, a vector, a colour, a matrix or a flat array, in place where it can.
- * @perFrame
- */
-function lanesOf(value: unknown, columns: number, rows: number): ArrayLike<number> {
-  if (typeof value === 'number') return scalarLanes(value);
-  if (typeof value === 'boolean') return scalarLanes(value ? 1 : 0);
-  if (value === undefined || value === null) return NO_LANES;
-  if (Array.isArray(value) || ArrayBuffer.isView(value)) return value as ArrayLike<number>;
+/** @perFrame */
+function readLanes(value: unknown, columns: number, rows: number, isBoolean: boolean): void {
+  const count = columns * rows;
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    LANES[0] = Number(value);
+    if (count > 1) LANES.fill(0, 1, count);
+    return;
+  }
+  if (value === undefined || value === null) {
+    LANES.fill(0, 0, count);
+    return;
+  }
+  if (Array.isArray(value) || ArrayBuffer.isView(value))
+    return readFlat(value as ArrayLike<number>, count, isBoolean);
   const { elements } = value as { elements?: ArrayLike<number> };
-  if (elements) return elements.length === columns * rows ? elements : matrixLanes(elements, columns, rows);
-  LANES.fill(0);
+  if (elements)
+    return columns === 1 ? readFlat(elements, count, isBoolean) : readMatrix(elements, columns, rows);
+  LANES.fill(0, 0, count);
   if (typeof (value as { toArray?: unknown }).toArray === 'function')
     (value as { toArray(array: Float64Array, offset: number): unknown }).toArray(LANES, 0);
   else {
@@ -175,24 +183,35 @@ function lanesOf(value: unknown, columns: number, rows: number): ArrayLike<numbe
     LANES[2] = z ?? 0;
     LANES[3] = w ?? 0;
   }
-  return LANES;
 }
 
 /** @perFrame */
-function scalarLanes(lane: number): ArrayLike<number> {
-  LANES.fill(0);
-  LANES[0] = lane;
-  return LANES;
+function readFlat(source: ArrayLike<number>, count: number, isBoolean: boolean): void {
+  // Test the original value before the typed store coerces it to a number.
+  if (isBoolean) {
+    for (let index = 0; index < count; index++) LANES[index] = source[index] ? 1 : 0;
+  } else {
+    for (let index = 0; index < count; index++) LANES[index] = source[index] ?? 0;
+  }
 }
 
-/** The upper-left `columns` x `rows` of a square matrix of another size. */
-function matrixLanes(elements: ArrayLike<number>, columns: number, rows: number): ArrayLike<number> {
-  LANES.fill(0);
-  const sourceRows = Math.round(Math.sqrt(elements.length));
-  for (let column = 0; column < columns; column++)
-    for (let row = 0; row < rows; row++)
-      LANES[column * rows + row] = elements[column * sourceRows + row] ?? 0;
-  return LANES;
+/**
+ * Copy the upper left of a square source, padding with zeros. Flat lists follow the member's order.
+ * @perFrame
+ */
+function readMatrix(elements: ArrayLike<number>, columns: number, rows: number): void {
+  const count = columns * rows;
+  if (elements.length === count) {
+    // Keep this numeric read apart from readFlat's mixed arrays. V8 boxed matrix lanes at the shared site.
+    for (let index = 0; index < count; index++) LANES[index] = elements[index] ?? 0;
+    return;
+  }
+  const side = Math.sqrt(elements.length);
+  if (!Number.isInteger(side)) return readFlat(elements, count, false);
+  LANES.fill(0, 0, count);
+  for (let column = 0; column < Math.min(side, columns); column++)
+    for (let row = 0; row < Math.min(side, rows); row++)
+      LANES[column * rows + row] = elements[column * side + row] ?? 0;
 }
 
 /** `value` with each struct and array a uniform view, and one element for each constant index. */
