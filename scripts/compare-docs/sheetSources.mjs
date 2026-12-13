@@ -6,7 +6,6 @@
 
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { NODES_ROOT } from '../new-node-slice/paths.mjs';
 
@@ -110,49 +109,6 @@ export function findImage(basename, side) {
     if (existsSync(file)) return file;
   }
   return null;
-}
-
-const SCENES_DIR = join(REPO_ROOT, 'scenes');
-let sceneIndex = null;
-
-/**
- * Resolves a `fixture:` value to an absolute path, or `null`. A value with `/`
- * resolves only under `scenes/` or a flattened corpus root: `scenes/` repeats
- * basenames such as `game.tscn`, so the basename index serves bare names only.
- */
-export function findScene(fixture) {
-  const direct = join(SCENES_DIR, fixture);
-  if (existsSync(direct)) return direct;
-  // A fixture project (`touch-screen-button/unit-touch-screen-button.tscn`) keeps its folder in the id.
-  const inFixtures = join(SCENES_DIR, 'fixtures', fixture);
-  if (existsSync(inFixtures)) return inFixtures;
-  if (fixture.includes('/')) {
-    // copy-fixtures flattens these roots onto public/fixtures, so an id keeps
-    // its res:// subpath (`decorations/candle.tscn`). This undoes it for Godot.
-    // Two roots with one subpath would already collide in copy-fixtures.
-    for (const root of FLATTENED_CORPUS_ROOTS) {
-      const inCorpus = join(SCENES_DIR, root, fixture);
-      if (existsSync(inCorpus)) return inCorpus;
-    }
-    return null;
-  }
-
-  // A bare name is a unit fixture first (checked above); only then a corpus scene elsewhere in
-  // the tree. Order matters when a basename occurs twice.
-  if (!sceneIndex) {
-    sceneIndex = new Map();
-    const walk = (dir) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const full = join(dir, entry.name);
-        if (entry.isDirectory()) walk(full);
-        else if (entry.name.endsWith('.tscn') && !sceneIndex.has(entry.name)) {
-          sceneIndex.set(entry.name, full);
-        }
-      }
-    };
-    if (existsSync(SCENES_DIR)) walk(SCENES_DIR);
-  }
-  return sceneIndex.get(fixture.split('/').pop()) ?? null;
 }
 
 /**

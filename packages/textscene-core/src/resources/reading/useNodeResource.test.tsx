@@ -6,6 +6,7 @@
 import { act, render } from '@testing-library/react';
 import { SceneResourcesProvider, type SceneResources } from '../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../ResourceLoaderContext';
+import { createPendingProbe } from '../testing/pendingProbe';
 import type { ResourceLoader } from '../ResourceLoader';
 import type { Read, ResourceKind } from './read';
 import type { Named } from './reading.testkit';
@@ -28,9 +29,11 @@ const SETTLE_TICKS = 5;
 
 function hookHost(loader: ResourceLoader): SnapshotHostHarness {
   const runs: Read<Named>[] = [];
+  const { Probe, pending } = createPendingProbe();
   const onRender = (read: Read<Named>) => runs.push(read);
   const tree = (reference: string, scene: SceneResources, kind: ResourceKind<Named>) => (
     <ResourceLoaderProvider loader={loader}>
+      <Probe />
       <SceneResourcesProvider {...scene}>
         <Reader reference={reference} kind={kind} onRender={onRender} />
       </SceneResourcesProvider>
@@ -45,6 +48,7 @@ function hookHost(loader: ResourceLoader): SnapshotHostHarness {
       });
     },
     runs: () => runs,
+    pending,
     async settle() {
       for (let tick = 0; tick < SETTLE_TICKS; tick++) {
         await act(() => new Promise<void>((resolve) => setTimeout(resolve)));

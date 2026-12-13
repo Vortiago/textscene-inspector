@@ -7,7 +7,7 @@
  * screenshot each get their own, whatever order they render in.
  */
 
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { releaseSceneLights } from '../shaders/shadows/directional/fitSceneDirectionalShadows.js';
@@ -59,7 +59,8 @@ function prepareSceneLights(
 export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalShadowAtlasSettings): void {
   const getState = useThree((state) => state.get);
   const settings = useByValue(atlas, sameData);
-  useEffect(() => {
+  // The first draw after a commit can already choose a program from the lights it pairs.
+  useLayoutEffect(() => {
     if (!scene) return undefined;
     const ownAtlas = new ViewportShadowAtlas(settings);
     const stopObserving = observeSceneCamera(scene, (camera) => {

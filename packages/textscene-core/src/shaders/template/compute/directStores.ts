@@ -2,6 +2,7 @@ import { rootName, writtenTargets } from '../../language/assignment.js';
 import { block, declaration, flow, ifStatement, operator, variable } from '../../language/lowering/nodes.js';
 import type { BlockNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
 import {
+  someIn,
   everyExpression,
   everyStatement,
   statementBlocks,
@@ -156,7 +157,7 @@ function isWrittenBefore(name: string, { main, store }: StoreReading): boolean {
   const before = at < 0 || isInLoop(main.body, store) ? statements : statements.slice(0, at);
   return before.some((statement) =>
     statementExpressions(statement).some((value) =>
-      [...everyExpression(value)].some((part) =>
+      someIn(everyExpression(value), (part) =>
         writtenTargets(part).some((target) => rootName(target) === name)
       )
     )
@@ -179,7 +180,7 @@ const declaresOwn = (block: BlockNode, name: string) =>
   );
 
 const holds = (statement: Statement, part: Expression) =>
-  statementExpressions(statement).some((value) => [...everyExpression(value)].includes(part));
+  statementExpressions(statement).some((value) => someIn(everyExpression(value), (node) => node === part));
 
 function isInLoop(block: BlockNode, part: Expression, isLooped = false): boolean {
   return block.statements.some((statement) => {
@@ -197,7 +198,7 @@ function isUniform(value: Expression, main: FunctionNode): boolean {
   const own = new Set([...main.arguments.map(({ name }) => name), ...declaredNames(main)]);
   const isShared = (name: string) =>
     !own.has(name) && (!name.startsWith('gl_') || DISPATCH_BUILT_INS.has(name));
-  return [...everyExpression(value)].every((part) => part.kind !== 'variable' || isShared(part.name));
+  return !someIn(everyExpression(value), (part) => part.kind === 'variable' && !isShared(part.name));
 }
 
 function declaredNames(main: FunctionNode): string[] {

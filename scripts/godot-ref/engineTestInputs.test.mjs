@@ -110,21 +110,21 @@ describe('importClosure', () => {
 });
 
 describe('wasEngineTestInput', () => {
-  const sceneNames = new Set(['unit-line2d.tscn']);
+  const scenePaths = new Set(['scenes/fixtures/unit-line2d.tscn']);
 
   it('takes a removed file of the harness, which the tests may have read', () => {
-    expect(wasEngineTestInput('scripts/godot-ref/lavapipe.mjs', sceneNames)).toBe(true);
-    expect(wasEngineTestInput('scripts/godot-ref/scenes/preview-lighting.tscn', sceneNames)).toBe(true);
+    expect(wasEngineTestInput('scripts/godot-ref/lavapipe.mjs', scenePaths)).toBe(true);
+    expect(wasEngineTestInput('scripts/godot-ref/scenes/preview-lighting.tscn', scenePaths)).toBe(true);
   });
 
   it('takes a removed scene the tests still name', () => {
-    expect(wasEngineTestInput('scenes/fixtures/unit-line2d.tscn', sceneNames)).toBe(true);
+    expect(wasEngineTestInput('scenes/fixtures/unit-line2d.tscn', scenePaths)).toBe(true);
   });
 
   it('leaves out a removed document, another scene and a file elsewhere (edge case)', () => {
-    expect(wasEngineTestInput('scripts/godot-ref/render-wait.md', sceneNames)).toBe(false);
-    expect(wasEngineTestInput('scenes/fixtures/unit-other.tscn', sceneNames)).toBe(false);
-    expect(wasEngineTestInput('scripts/visual/run.mjs', sceneNames)).toBe(false);
+    expect(wasEngineTestInput('scripts/godot-ref/render-wait.md', scenePaths)).toBe(false);
+    expect(wasEngineTestInput('scenes/fixtures/unit-other.tscn', scenePaths)).toBe(false);
+    expect(wasEngineTestInput('scripts/visual/run.mjs', scenePaths)).toBe(false);
   });
 });
 
@@ -144,6 +144,45 @@ describe('isEngineTestInput', () => {
     expect(isEngineTestInput('scenes/fixtures/subviewport-snap-off/unit-subviewport-snap-off.tscn')).toBe(
       true
     );
+  });
+
+  it('tracks the modifier measurements, ribbon scenes and solver changes', () => {
+    const skeleton = 'packages/textscene-core/src/nodes/3d/skeleton';
+    expect(isEngineTestInput(skeleton + '/shared/testing/modifierPoses.ts')).toBe(true);
+    expect(isEngineTestInput(skeleton + '/twoboneik3d/solve.ts')).toBe(true);
+    expect(isEngineTestInput(skeleton + '3d/skeletonPose.ts')).toBe(true);
+    expect(isEngineTestInput('scenes/fixtures/unit-two-bone-ik-3d-ribbon.tscn')).toBe(true);
+    expect(isEngineTestInput('scenes/fixtures/unit-aim-modifier-3d-ribbon.tscn')).toBe(true);
+  });
+
+  it.each(['skeletonModifier', 'copyTransformModifier3d', 'boneConstraint3d'])(
+    'tracks the Godot scene helper %s used by the pose modifiers',
+    (helper) => {
+      expect(isEngineTestInput(`packages/textscene-core/src/godot/scene/${helper}.ts`)).toBe(true);
+    }
+  );
+
+  it.each([
+    'nodes/3d/skeleton/converttransformmodifier3d/parser.ts',
+    'nodes/3d/skeleton/aimmodifier3d/aimModifier.ts',
+    'godot/math/vector3Axis.ts',
+    'godot/classdb/indexedKey.ts',
+    'r3f/liveSceneTree.ts',
+    'r3f/liveGlobalTransform.ts',
+    'r3f/nodeTreeTransforms.ts',
+    'nodes/3d/skeleton3d/poseModifier.ts',
+  ])('tracks pose dependency %s', (file) => {
+    expect(isEngineTestInput('packages/textscene-core/src/' + file)).toBe(true);
+  });
+
+  it.each([
+    'packages/textscene-core/src/nodes/3d/skeleton/twoboneik3d/solve.test.ts',
+    'packages/textscene-core/src/nodes/3d/skeleton/aimmodifier3d/linter.ts',
+    'packages/textscene-core/src/nodes/3d/camera3d/parser.ts',
+    'scenes/removed/main.tscn',
+    'scenes/removed/__ref_main.tscn',
+  ])('leaves out unrelated changes and scratch scene names in %s', (file) => {
+    expect(isEngineTestInput(file)).toBe(false);
   });
 
   it('takes the project file of a rendered fixture', () => {

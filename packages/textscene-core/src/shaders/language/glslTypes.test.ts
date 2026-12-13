@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { int, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { generatedFragmentShader } from '../generatedShader.testkit.js';
+import { parsedShader } from './parseShader.js';
+import { withGlslTypes } from './glslTypes.js';
 import { transpileShadingLanguage } from './transpile.js';
+
+it('keeps a shader whose declared types agree with GLSL', () => {
+  const shader = parsedShader('shader_type spatial; void fragment() { ALBEDO = vec3(TIME); }').tree;
+  expect(withGlslTypes(shader)).toBe(shader);
+});
 
 const sized = (body: string) => `uniform samplerCubeArray s;\n${body}`;
 
