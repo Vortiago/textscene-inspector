@@ -19,10 +19,8 @@ import { resolveProjectRoot } from '../godot-ref/projectRoot.mjs';
 import { findScene } from './findScene.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
-const FIXTURE_ROOT = join(REPO_ROOT, 'scenes', 'fixtures') + sep;
-
-function instanceFile(path, ref, resources) {
-  const root = resolveProjectRoot(path);
+function instanceFile(path, ref, resources, repoRoot) {
+  const root = resolveProjectRoot(path, repoRoot);
   const origin = RES_SCHEME + relative(root, path).split(sep).join('/');
   const address = resolveExtResourcePath(ref, resources, origin);
   const child = address && resolveResPath(root, address);
@@ -56,7 +54,12 @@ function reportUnstoredPose(errors, file, { node, line }, type) {
   }
 }
 
-export function checkFixtureTransforms(scenes, read = readFileSync) {
+export function checkFixtureTransforms(
+  scenes,
+  read = readFileSync,
+  { repoRoot = REPO_ROOT, authoring = false } = {}
+) {
+  const fixtureRoot = join(repoRoot, 'scenes', 'fixtures') + sep;
   const parser = new TscnParserCore();
   const errors = [];
   const typesByScene = new Map();
@@ -70,7 +73,7 @@ export function checkFixtureTransforms(scenes, read = readFileSync) {
       types = isGltfPath(path) ? gltfTypes(path, read) : sceneTypes(path);
     } catch (cause) {
       if (cause.code !== 'ENOENT') throw cause;
-      throw new Error(`[visual] ${reference} references missing scene ${relative(FIXTURE_ROOT, path)}`, {
+      throw new Error(`[visual] ${reference} references missing scene ${relative(fixtureRoot, path)}`, {
         cause,
       });
     }
@@ -79,15 +82,17 @@ export function checkFixtureTransforms(scenes, read = readFileSync) {
   }
 
   function sceneTypes(path) {
-    const file = relative(FIXTURE_ROOT, path).split(sep).join('/');
+    const file = relative(fixtureRoot, path).split(sep).join('/');
     const { origins, scene, seating } = parser.parse(read(path, 'utf8'), createRawNode);
     const types = new Map();
     for (const origin of origins) {
       const { node, line } = origin;
       const at = seating.pathOf.get(seating.seated.get(node));
       if (node.instance) {
-        const child = instanceFile(path, node.instance, scene.externalResources);
-        if (!child?.startsWith(FIXTURE_ROOT)) continue;
+        const child = instanceFile(path, node.instance, scene.externalResources, repoRoot);
+        if (!child?.startsWith(fixtureRoot)) continue;
+        // Missing resources are intentional in some lint fixtures. Captures require a complete scene.
+        if (authoring && !existsSync(child)) continue;
         const inherited = nodeTypesOf(child, `${file}:${line} ${node.name}`);
         if (at === undefined) continue;
         for (const [key, type] of inherited) types.set(pathUnder(at, key), type);
@@ -100,10 +105,10 @@ export function checkFixtureTransforms(scenes, read = readFileSync) {
   }
 
   for (const { file } of scenes) {
-    const path = findScene(file);
+    const path = findScene(file, repoRoot);
     if (!path) throw new Error(`[visual] Missing fixture ${file}`);
     // Vendored projects also have goldens, but their scene files are upstream inputs.
-    if (path.startsWith(FIXTURE_ROOT)) nodeTypesOf(path, file);
+    if (path.startsWith(fixtureRoot)) nodeTypesOf(path, file);
   }
   if (errors.length) throw new Error(`[visual] Invalid fixture transforms\n${errors.join('\n')}`);
 }

@@ -9,6 +9,7 @@ import { parseArgs } from '../godot-ref/capture-ours.mjs';
 import { isDeclaredCameraPath, namedPaths } from '../godot-ref/ourCamera.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { readRasteriser } from '../showcase/browser.mjs';
+import { checkCaptureFixtures } from './checkCaptureFixtures.mjs';
 import { compareImages } from './imageDelta.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -147,6 +148,7 @@ async function capture(dir, argv) {
     throw new Error(`Expected a new directory outside both checkouts, got ${output}`);
   }
   const revision = cleanRevision();
+  await checkCaptureFixtures([{ file: argv[0] }], root);
   // Load the target revision's harness so even a checkout predating this command can supply the picture.
   const load = (file) => import(pathToFileURL(join(root, 'scripts', file)).href);
   const harness = await load('godot-ref/capture-ours.mjs');
