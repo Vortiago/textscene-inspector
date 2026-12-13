@@ -166,8 +166,7 @@ function fitBox(
 }
 
 /**
- * Godot culls to the slice's extrema along the light axes, before padding or snapping the camera.
- * Only the sides widen for soft shadows (renderer_scene_cull.cpp:2233-2260,2289-2323).
+ * Take the extrema before padding or snapping the camera (renderer_scene_cull.cpp:2233-2260,2289-2323).
  * @perFrame
  */
 function fitCasterPlanes(

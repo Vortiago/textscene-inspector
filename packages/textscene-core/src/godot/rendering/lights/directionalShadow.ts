@@ -28,9 +28,7 @@ export const DIRECTIONAL_SHADOW_ATLAS_DEPTH_BITS = 16;
 export const DIRECTIONAL_SHADOW_CASTER_CULL_REACH = 1e6;
 
 /**
- * RendererSceneCull rebuilds a centred split at the camera's aspect and horizontal field of view
- * (renderer_scene_cull.cpp:2190-2201). The half-width in the offset camera's clip coordinates is
- * the slope to that new right edge times the projection scale (projection.cpp:879-890).
+ * Centred half-width in offset clip space (renderer_scene_cull.cpp:2190-2201, projection.cpp:879-890).
  * @perFrame
  */
 export function centredSplitExtent(scale: number, offset: number): number {

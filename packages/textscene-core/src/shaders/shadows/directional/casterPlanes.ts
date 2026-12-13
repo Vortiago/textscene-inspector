@@ -23,8 +23,7 @@ const third = new THREE.Vector3();
 const basis: MutableBasis = [0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 /**
- * Light3D disables scale (light_3d.cpp:497) before the culler normalizes its Z column
- * (rendering_light_culler.cpp:109-110). At a parallel edge a single bit can change the facing test.
+ * Scale removal can tip a parallel edge in real_t (light_3d.cpp:497, rendering_light_culler.cpp:109-110).
  * @perFrame
  */
 function faceLight(axes: LightAxes): void {

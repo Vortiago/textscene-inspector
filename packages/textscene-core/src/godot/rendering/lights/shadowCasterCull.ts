@@ -4,11 +4,7 @@ export const DEFAULT_TIGHTER_SHADOW_CASTER_CULLING = true;
 /** RenderingLightCuller::MAX_CULL_PLANES (rendering_light_culler.h). */
 export const MAX_SHADOW_CULL_PLANES = 17;
 
-/**
- * RenderingLightCuller::Data::LUT_entries (rendering_light_culler.cpp:569-638). An index bit
- * marks a back-facing plane in near, far, left, top, right, bottom order. The entries wind along
- * silhouette edges. Corners 0..3 are far, 4..7 near, each left top, left bottom, right top, right bottom.
- */
+/** Silhouette corners by mask of back-facing planes (rendering_light_culler.cpp:569-638). */
 export const SHADOW_SILHOUETTES: readonly (readonly number[])[] = [
   [],
   [7, 6, 4, 5],
@@ -77,8 +73,7 @@ export const SHADOW_SILHOUETTES: readonly (readonly number[])[] = [
 ];
 
 /**
- * RenderingLightCuller::_is_colinear_tri rejects tiny and nearly flat triangles by side length
- * (rendering_light_culler.h:168-195). This matters even for long edges at the far clip distance.
+ * Very long edges can also give a nearly flat triangle (rendering_light_culler.h:168-195).
  * @perFrame
  */
 export function skipsShadowEdge(a: number, b: number, c: number): boolean {

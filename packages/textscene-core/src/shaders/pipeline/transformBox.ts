@@ -15,8 +15,7 @@ function extreme(
 }
 
 /**
- * Each world axis takes one endpoint per local axis (transform_3d.h:209-231).
- * Sum products in three's order so a box touching a cull plane stays on the same side.
+ * Keep three's sum order at plane boundaries when selecting endpoints (transform_3d.h:209-231).
  * @canonical Transform a three Box3 in place by a world matrix
  * @perFrame
  */
