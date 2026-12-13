@@ -14,6 +14,7 @@ import { generalDefinesOf } from './generalDefines.js';
 import { globalUniformText, instanceUniformText } from './globalUniformText.js';
 import { godotId, GodotIds } from './godotIds.js';
 import type { ModeTable } from './modeTable.js';
+import { RecentSyntax } from '../recentSyntax.js';
 import { parseTemplateStage } from './parseTemplate.js';
 import { preprocess, type Preprocessed } from './preprocess.js';
 import { splitStages, type StageName } from './stages.js';
@@ -125,16 +126,41 @@ export function linkTemplateStage(
   return parseTemplateStage(stage, preprocessed, material);
 }
 
-// Keep one token stream per stage. Material code enters only when the parser fills the slots.
-const lastExpansion = new Map<StageName, { key: string; text: Preprocessed }>();
+interface Expansion {
+  readonly file: string;
+  readonly stage: StageName;
+  readonly defines: VariantDefines;
+  readonly text: Preprocessed;
+}
+
+/** Written only by expandedTemplate. Drop the least recent past three vertex and fragment pairs. */
+const expansions = new RecentSyntax<Expansion>(6);
 
 function expandedTemplate(file: string, stage: StageName, defines: VariantDefines): Preprocessed {
-  const key = JSON.stringify([file, defines]);
-  const previous = lastExpansion.get(stage);
-  if (previous?.key === key) return previous.text;
-  const text = preprocess(linesOf(file, stage, defines));
-  lastExpansion.set(stage, { key, text });
-  return text;
+  const expansion = expansions.read(
+    (entry) => entry.file === file && entry.stage === stage && sameDefines(entry.defines, defines),
+    () => ({
+      file,
+      stage,
+      defines: { ...defines, custom: [...defines.custom] },
+      text: preprocess(linesOf(file, stage, defines)),
+    })
+  );
+  return expansion.text;
+}
+
+function sameDefines(a: VariantDefines, b: VariantDefines): boolean {
+  return (
+    a.general === b.general &&
+    a.variant === b.variant &&
+    a.hasUniforms === b.hasUniforms &&
+    sameStrings(a.custom, b.custom) &&
+    sameStrings(a.codeSections, b.codeSections)
+  );
+}
+
+function sameStrings(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((text, index) => text === b[index]);
 }
 
 /** A template's own stages hold no material, so no slot takes code. */

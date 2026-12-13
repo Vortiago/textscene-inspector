@@ -57,26 +57,30 @@ function summary(times) {
   return { medianMs: ms(0.5), p90Ms: ms(0.9) };
 }
 
+export const measureSharedEdit = (input, material) => measureBatch(input, material, 1);
+export const measureDistinctEdits = (input, material) => measureBatch(input, material, MATERIALS);
+
 /** Time construction only. Validate each new binding before releasing the batch. */
-export async function measureShader({ kind, edit }, { prepare, dispose, bands }, distinct) {
+async function measureBatch({ kind, edit }, { prepare, dispose, bands }, editCount) {
   const samples = [];
   const hash = createHash('sha256');
   const held = new Array(MATERIALS);
   let parsedTrees = 0;
   for (let batch = 0; batch < WARMUP + SAMPLES; batch++) {
     const first = 1 + batch * MATERIALS;
-    const inputs = Array.from({ length: distinct ? MATERIALS : 1 }, (_, i) => edit(first + i));
+    const edits = Array.from({ length: editCount }, (_, i) => edit(first + i));
+    const inputs = Array.from({ length: MATERIALS }, (_, i) => edits[i % editCount]);
     try {
       const start = performance.now();
       for (let i = 0; i < MATERIALS; i++) {
-        const { source, options } = inputs[distinct ? i : 0];
+        const { source, options } = inputs[i];
         held[i] = prepare(source, options);
       }
       if (batch >= WARMUP) samples.push(performance.now() - start);
       if (batch >= WARMUP && held[0].tree) parsedTrees += new Set(held.map((result) => result.tree)).size;
       for (let i = 0; i < MATERIALS; i++) {
         const value = bands(held[i]);
-        strictEqual(value, distinct ? first + i : first);
+        strictEqual(value, first + (i % editCount));
         hash.update(`${value}\n`);
       }
     } finally {
@@ -88,7 +92,7 @@ export async function measureShader({ kind, edit }, { prepare, dispose, bands },
   }
   return {
     kind,
-    distinct,
+    distinct: editCount > 1,
     ...(parsedTrees && { treesPerBatch: parsedTrees / SAMPLES }),
     ...summary(samples),
     defaultsSha256: hash.digest('hex'),

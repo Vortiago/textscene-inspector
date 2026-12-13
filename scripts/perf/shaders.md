@@ -18,7 +18,7 @@ keeping the main file unchanged. Each batch uses new values.
 
 - With `distinct: false`, the 16 materials share one edit. With `distinct: true`, each has a
   different edit. Both cases check all 16 uniform defaults and release the materials.
-- `parse` times preprocessing, tokenization and parsing. `treesPerBatch` counts distinct syntax
+- `parse` times preprocessing, tokenisation and parsing. `treesPerBatch` counts distinct syntax
   trees returned in a batch. It exposes repeated work even when timing is noisy.
 - `material` times the shader package's material setup, including parsing. Spatial setup builds
   the colour stages. Canvas setup defers the draw variant until a draw requests it.

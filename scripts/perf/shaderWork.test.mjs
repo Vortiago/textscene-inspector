@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { parsedShader } from '../../packages/textscene-core/src/shaders/language/parseShader.ts';
-import { MATERIALS, measureShader, shaderInputs, SAMPLES, WARMUP } from './shaderWork.mjs';
+import {
+  MATERIALS,
+  measureSharedEdit,
+  measureDistinctEdits,
+  shaderInputs,
+  SAMPLES,
+  WARMUP,
+} from './shaderWork.mjs';
 
 const weave = readFileSync(
   new URL('../../scenes/fixtures/hot-reload-light-shader/weave.gdshader', import.meta.url),
@@ -29,15 +36,15 @@ describe('shaderInputs', () => {
   });
 });
 
-describe('measureShader', () => {
+describe('shader edit measurements', () => {
   const edit = (bands) => ({ source: bands });
   const input = { kind: 'test', edit };
   const build = { prepare: (bands) => ({ bands }), bands: (item) => item.bands };
 
   it('releases all materials and checks each default in both workloads', async () => {
     const dispose = vi.fn();
-    const shared = await measureShader(input, { ...build, dispose }, false);
-    const distinct = await measureShader(input, { ...build, dispose }, true);
+    const shared = await measureSharedEdit(input, { ...build, dispose });
+    const distinct = await measureDistinctEdits(input, { ...build, dispose });
     expect(dispose).toHaveBeenCalledTimes(2 * (WARMUP + SAMPLES) * MATERIALS);
     expect(shared.defaultsSha256).not.toBe(distinct.defaultsSha256);
     expect(shared.medianMs).toBeLessThanOrEqual(shared.p90Ms);
@@ -46,7 +53,7 @@ describe('measureShader', () => {
   it('refuses a stale binding even if its shader text never changed', async () => {
     const dispose = vi.fn();
     const stale = { ...build, bands: () => 1, dispose };
-    await expect(measureShader(input, stale, false)).rejects.toThrow();
+    await expect(measureSharedEdit(input, stale)).rejects.toThrow();
     expect(dispose).toHaveBeenCalledTimes(2 * MATERIALS);
   });
 
@@ -58,7 +65,7 @@ describe('measureShader', () => {
       .mockImplementation(() => {
         throw new Error('cannot translate');
       });
-    await expect(measureShader(input, { ...build, prepare, dispose }, true)).rejects.toThrow(
+    await expect(measureDistinctEdits(input, { ...build, prepare, dispose })).rejects.toThrow(
       'cannot translate'
     );
     expect(dispose).toHaveBeenCalledTimes(1);

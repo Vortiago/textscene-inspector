@@ -185,6 +185,17 @@ describe('linkTemplateStage', () => {
     expect(printTemplateStage(first)).toContain('color = vec3(2.0, 2.0, 2.0)');
   });
 
+  it('keeps interleaved variants of the same stage separate and reuses them', () => {
+    const compiled = compileMaterial(materialOf(DEFAULT_SKY), MODE_TABLES.sky!);
+    const stage = (variant: string) =>
+      linkTemplateStage('environment/sky.glsl', 'fragment', variant, compiled);
+    const first = stage('');
+    const second = stage('#define TEST_SHADOW\n');
+    expect(second.directives).not.toBe(first.directives);
+    expect(stage('').directives).toBe(first.directives);
+    expect(stage('#define TEST_SHADOW\n').directives).toBe(second.directives);
+  });
+
   it('expands a template again after a define, a uniform or a code section changes', () => {
     const compiled = compileMaterial(materialOf(DEFAULT_SKY), MODE_TABLES.sky!);
     const stageOf = (material = compiled, variant = '', general?: string) =>

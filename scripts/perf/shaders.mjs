@@ -5,7 +5,14 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { findRepoRoot, REPO_ROOT } from '../repoRoot.mjs';
 import { sourceServer } from '../sourceServer.mjs';
-import { MATERIALS, measureShader, SAMPLES, shaderInputs, WARMUP } from './shaderWork.mjs';
+import {
+  MATERIALS,
+  measureDistinctEdits,
+  measureSharedEdit,
+  SAMPLES,
+  shaderInputs,
+  WARMUP,
+} from './shaderWork.mjs';
 
 const { values } = parseArgs({ options: { source: { type: 'string' }, out: { type: 'string' } } });
 const root = resolve(values.source ?? REPO_ROOT);
@@ -39,10 +46,10 @@ try {
   const bands = (material) => material.parameters.get('bands').declaration.defaultValue[0];
   const results = [];
   for (const input of shaderInputs(weave)) {
-    for (const distinct of [false, true]) {
+    for (const measure of [measureSharedEdit, measureDistinctEdits]) {
       const build = { ...entries[input.kind], bands };
-      results.push({ phase: 'parse', ...(await measureShader(input, parse, distinct)) });
-      results.push({ phase: 'material', ...(await measureShader(input, build, distinct)) });
+      results.push({ phase: 'parse', ...(await measure(input, parse)) });
+      results.push({ phase: 'material', ...(await measure(input, build)) });
     }
   }
   const report = {

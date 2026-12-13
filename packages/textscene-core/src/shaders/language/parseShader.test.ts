@@ -40,14 +40,26 @@ describe('parsedShader', () => {
     expect(parsedShader(source, options).tree.uniforms[0]!.defaultValue).toEqual([7]);
   });
 
-  it('keeps file positions and the renderer and context limits of the current request', () => {
-    const source = SPATIAL + 'varying vec4 v[20];';
-    const options = { file: 'a.gdshader', renderingMethod: 'gl_compatibility', glVaryings: 20 };
-    expect(parsedShader(source, options).tree.headPosition?.file).toBe('a.gdshader');
-    const other = { ...options, file: 'b.gdshader' };
-    expect(parsedShader(source, other).tree.headPosition?.file).toBe('b.gdshader');
-    expect(() => parsedShader(source, { ...other, glVaryings: 19 })).toThrow(/Too many varyings/);
-    expect(() => parsedShader(source, { ...other, renderingMethod: 'forward_plus' })).toThrow(
+  it('keeps the source position of each file when two files hold the same code', () => {
+    const a = { file: 'a.gdshader' };
+    const b = { file: 'b.gdshader' };
+    const first = parsedShader(SPATIAL, a).tree;
+    expect(first.headPosition?.file).toBe(a.file);
+    expect(parsedShader(SPATIAL, b).tree.headPosition?.file).toBe(b.file);
+    expect(parsedShader(SPATIAL, a).tree).toBe(first);
+  });
+
+  const varying = SPATIAL + 'varying vec4 v[20];';
+  const compatible = { renderingMethod: 'gl_compatibility', glVaryings: 20 } as const;
+
+  it('rechecks the varying limit of a different context', () => {
+    parsedShader(varying, compatible);
+    expect(() => parsedShader(varying, { ...compatible, glVaryings: 19 })).toThrow(/Too many varyings/);
+  });
+
+  it('rechecks the shader under a different renderer', () => {
+    parsedShader(varying, compatible);
+    expect(() => parsedShader(varying, { ...compatible, renderingMethod: 'forward_plus' })).toThrow(
       /Too many varyings/
     );
   });
@@ -57,13 +69,19 @@ describe('parsedShader', () => {
     expect([code, tree.shaderType]).toEqual(['\nshader_type  spatial ;', 'spatial']);
   });
 
-  it('releases old edits and skips retaining a large parse', () => {
+  it('keeps a frequently read shader while releasing old edits', () => {
+    const hot = parsedShader(SPATIAL);
+
     const source = SPATIAL + 'uniform int revision = 1;';
     const first = parsedShader(source);
     for (let version = 2; version <= 20; version++) {
       parsedShader(SPATIAL + `uniform int revision = ${version};`);
+      expect(parsedShader(SPATIAL).tree).toBe(hot.tree);
     }
     expect(parsedShader(source).tree).not.toBe(first.tree);
+  });
+
+  it('skips retaining a large parse', () => {
     const large = SPATIAL + '\n'.repeat(20_000) + 'uniform int revision = 1;';
     expect(parsedShader(large).tree).not.toBe(parsedShader(large).tree);
   });

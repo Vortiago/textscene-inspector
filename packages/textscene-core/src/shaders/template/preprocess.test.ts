@@ -22,6 +22,18 @@ describe('preprocess', () => {
     expect(tokensOf('#define F(x) x\nF + 1')).toBe('F + 1');
   });
 
+  it('keeps a slot usable when a previous material failed inside a macro', () => {
+    const { tokens } = preprocess([
+      ...linesOf('#define ONE(x) x\n#define BAD ONE(1, 2) + 3'),
+      { file: 't.glsl', line: 3, slot: { kind: 'CODE', name: 'FRAGMENT' } },
+    ]);
+    const macros = tokens[0]!.macros!;
+    const compile = () => preprocess(linesOf('BAD'), macros);
+    expect(compile).toThrow(/Too many args/);
+    expect(compile).toThrow(/Too many args/);
+    expect(preprocess(linesOf('ONE(7)'), macros).tokens.map((token) => token.text)).toEqual(['7']);
+  });
+
   it('expands no macro inside its own expansion', () => {
     expect(tokensOf('#define A A + 1\nA')).toBe('A + 1');
   });

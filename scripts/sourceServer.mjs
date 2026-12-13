@@ -2,7 +2,7 @@ import { createServer } from 'vite';
 import { REPO_ROOT } from './repoRoot.mjs';
 
 /**
- * `ssrLoadModule` loads a source file by its repository path. The caller closes it.
+ * `ssrLoadModule` loads a source file by its path under `root`. The caller closes it.
  *
  * @canonical Load TypeScript sources into a Node script
  */
