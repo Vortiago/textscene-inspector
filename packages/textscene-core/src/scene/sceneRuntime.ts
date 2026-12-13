@@ -25,6 +25,8 @@ export interface SceneTreeNode {
   placedProperty(property: string): VariantValue | undefined;
   /** The paths a 3D move or a new relay target can place through RemoteTransform3D. */
   remoteTargets(writes: SceneWrites, newPath?: string): readonly string[];
+  /** Paths of descendants that take the material of this CanvasItem. */
+  inheritingCanvasItems(): Promise<readonly string[]>;
   /** The first declaring material's instance default, including when the node is hidden. */
   instanceShaderDefault(name: string): Promise<VariantValue | undefined>;
   /** The values to keep when a setter replaces a material on the same node. */

@@ -24,7 +24,7 @@ import { parsedShader } from '../../shaders/language/parseShader.js';
 import { ShadingLanguageError } from '../../shaders/language/shadingLanguageError.js';
 import type { RenderingMethod } from '../../shaders/preprocessor/renderingMethod.js';
 import { instanceUniformDefault } from '../../shaders/uniforms/instanceUniforms.js';
-import { canvasItemFieldsOf } from '../canvasItemPass/canvasItemFields.js';
+import { canvasItemFieldsOf, inheritsCanvasMaterial } from '../canvasItemPass/canvasItemFields.js';
 import type { LiveLink, LiveStep, LiveTree } from '../liveSceneTree.js';
 import { liveNodePatches } from '../liveNodePatches.js';
 import { liveScenePassResults } from '../liveScenePass.js';
@@ -42,9 +42,8 @@ interface DeclarationScene {
 /** renderer_canvas_cull.cpp:2526-2546 */
 function canvasMaterial(step: LiveStep, ancestors: readonly LiveLink[]): ScopedReference {
   for (let i = ancestors.length - 1; i >= 0; i--) {
-    const fields = canvasItemFieldsOf(step.node);
     const parent = ancestors[i]!.step;
-    if (!fields?.usesParentMaterial || fields.isTopLevel || !canvasItemFieldsOf(parent.node)) break;
+    if (!inheritsCanvasMaterial(step.node) || !canvasItemFieldsOf(parent.node)) break;
     step = parent;
   }
   return nodeReference(step.node.rawProperties['material'], step.scope);
