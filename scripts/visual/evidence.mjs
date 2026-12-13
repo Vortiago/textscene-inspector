@@ -110,6 +110,48 @@ export function evidenceSettings(argv, options, resolvedPath, sceneText) {
   };
 }
 
+function validFreeCamera(view) {
+  return (
+    Array.isArray(view?.transform) &&
+    view.transform.length === 12 &&
+    view.transform.every(Number.isFinite) &&
+    Number.isFinite(view.fov)
+  );
+}
+
+function injectedCamera(sceneText, text) {
+  // The target writes a rounded Transform3D and supplies its own default FOV.
+  const source = sceneText.trimEnd();
+  const appended = text.slice(source.length);
+  const values = /^transform = Transform3D\(([^)]+)\)$/m.exec(appended)?.[1].split(',');
+  const transform = values?.map((value) => (value.trim() ? Number(value) : NaN));
+  const fov = Number(/^fov = (\S+)$/m.exec(appended)?.[1]);
+  if (!text.startsWith(source) || !validFreeCamera({ transform, fov })) {
+    throw new Error('Expected an injected free camera transform and FOV');
+  }
+  return { transform, fov };
+}
+
+export async function captureWithCamera(browser, url, sceneText, capture) {
+  // Observe what the target actually serves, including harnesses that predate evidence capture.
+  const responses = [];
+  const observe = (context) =>
+    context.on('response', (response) => {
+      if (response.url() === url) responses.push(response.text().catch(() => null));
+    });
+  browser.on('context', observe);
+  try {
+    const bytes = await capture();
+    const [text, ...others] = await Promise.all(responses);
+    if (!text || others.some((other) => other !== text)) {
+      throw new Error(`Expected a consistent free camera response for ${url}`);
+    }
+    return { bytes, freeCamera: injectedCamera(sceneText, text) };
+  } finally {
+    browser.off('context', observe);
+  }
+}
+
 function imageInfo(bytes) {
   const { width, height } = PNG.sync.read(bytes);
   return { width, height, sha256: sha256(bytes) };
@@ -163,18 +205,22 @@ async function capture(dir, argv) {
   await withParitySession(async (browser, url) => {
     const dist = join(root, 'apps/textscene-web/dist');
     const fixture = readFileSync(join(dist, 'fixtures', options.fixture));
-    const sceneText = options.sceneCamera ? fixture.toString() : undefined;
+    const sceneText = options.sceneCamera || options.camera ? fixture.toString() : undefined;
     const resolvedPath = options.sceneCamera ? sceneCameraPath(sceneText, options.sceneCamera) : null;
     const inputs = evidenceSettings(argv, options, resolvedPath, sceneText);
     if (options.camera) options.lookAt = inputs.camera.lookAt;
     const fixtureSha256 = sha256(fixture);
-    const bytes = await captureOursIn(browser, url, options);
+    const take = () => captureOursIn(browser, url, options);
+    const { bytes, ...camera } = options.camera
+      ? await captureWithCamera(browser, new URL(`/fixtures/${options.fixture}`, url).href, sceneText, take)
+      : { bytes: await take() };
     const manifest = {
       revision,
       buildSha256: buildHash(dist),
       fixtureSha256,
       argv,
       ...inputs,
+      ...camera,
       viewport,
       chromium: browser.version(),
       ...(await driverInfo(browser)),
@@ -192,7 +238,8 @@ function readCapture(dir) {
   const manifest = JSON.parse(readFileSync(join(dir, 'capture.json'), 'utf8'));
   const bytes = readFileSync(join(dir, 'capture.png'));
   const { revision, buildSha256, argv, image, state, ...common } = manifest;
-  const { fixtureSha256, chromium, renderer, glRenderer, driverVersion, viewport, ...view } = common;
+  const { fixtureSha256, chromium, renderer, glRenderer, driverVersion, viewport, freeCamera, ...view } =
+    common;
   function check(field, value, valid, expected) {
     if (!valid) throw new Error(`${dir}: expected ${field} ${expected}, got ${JSON.stringify(value)}`);
   }
@@ -211,6 +258,11 @@ function readCapture(dir) {
     check(field, value, typeof value === 'string' && value.trim(), 'to be a nonempty string');
   }
   const settings = evidenceSettings(argv, parseArgs(argv), view.camera?.sceneCamera);
+  if (settings.camera.position) {
+    check('freeCamera', freeCamera, validFreeCamera(freeCamera), 'to contain a transform and FOV');
+  } else {
+    check('freeCamera', freeCamera, freeCamera === undefined, 'to be absent');
+  }
   const recorded = { ...view, state };
   for (const field of new Set([...Object.keys(settings), ...Object.keys(recorded)])) {
     check(
