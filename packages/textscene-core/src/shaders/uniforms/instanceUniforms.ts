@@ -5,11 +5,9 @@ import { structOf } from '../../godot/variant/value/mathLayout.js';
 import { variant, type Variant, type VariantTypeName } from '../../godot/variant/value/variant.js';
 import type { Scalar, UniformNode, ValueType } from '../language/shaderTree.js';
 import { shapeOf } from '../language/types.js';
-import { TEXEL_WORDS } from '../template/rowStore.js';
 import { defaultGlobalShaderUniforms, type GlobalShaderUniforms } from './globalShaderUniforms.js';
 import { MAX_INSTANCE_UNIFORM_INDICES } from '../../godot/rendering/globalShaderBuffer.js';
 import { valueLanes } from './uniformLanes.js';
-import { laneBits } from './uniformNodes.js';
 import type { InstanceSlots } from './instanceSlots.js';
 
 /** One `instance` uniform of an instance's materials: `InstanceUniforms::Item` (`instance_uniforms.h`). */
@@ -95,9 +93,7 @@ export class InstanceUniforms implements InstanceSlots {
     // Instances always use linear colour in this renderer (`material_storage.cpp:1918`).
     const lanes = valueLanes(type, 0, value, true);
     const { scalar } = shapeOf(type)!;
-    const words = this.storage.words;
-    lanes.forEach((lane, at) => (words[slot * TEXEL_WORDS + at] = laneBits(scalar, lane)));
-    this.storage.markDirty(slot, 1);
+    this.storage.write(slot, scalar, lanes);
   }
 }
 

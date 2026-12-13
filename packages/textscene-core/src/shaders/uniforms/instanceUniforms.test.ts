@@ -26,6 +26,22 @@ function finished(storage: GlobalShaderUniforms, uniforms: string, values: Recor
 }
 
 describe('InstanceUniforms', () => {
+  it('keeps the version on a replay and touches only a changed slot, including a signed zero', () => {
+    const storage = new GlobalShaderUniforms();
+    const instance = finished(storage, 'instance uniform int steps = -3; instance uniform float strength;');
+    const renderer = {};
+    const before = storage.uploaded(renderer).version;
+    instance.set('steps', int(-3));
+    instance.materialsFinish();
+    expect(storage.uploaded(renderer).version).toBe(before);
+    instance.set('strength', real(-0));
+    instance.materialsFinish();
+    const texture = storage.uploaded(renderer);
+    expect(slotFloats(storage, instance.location + 1)[0]).toBe(-0);
+    expect(texture.version).toBe(before + 1);
+    expect(texture.updateRanges).toEqual([{ start: 4, count: 4 }]);
+  });
+
   it('allocates, given no buffer, in the buffer a context reads before a project binds one', () => {
     const instance = new InstanceUniforms();
     instance.materialsStart();
