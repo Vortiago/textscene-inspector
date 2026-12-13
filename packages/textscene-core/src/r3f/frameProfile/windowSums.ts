@@ -84,7 +84,7 @@ function timingsOf(sums: WindowSums, hasGpuTimer: boolean): FrameTimings {
   };
 }
 
-/** Adds `amount` to the sum at `key`. */
+/** @perFrame */
 export function add<K>(sums: Map<K, number>, key: K, amount: number): void {
   sums.set(key, (sums.get(key) ?? 0) + amount);
 }
