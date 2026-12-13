@@ -1,5 +1,5 @@
 import { perObject } from '@textscene/utils/perObject';
-import { isWriteOperator, writes } from '../assignment.js';
+import { isWriteOperator, writtenTargets } from '../assignment.js';
 import type {
   CallNode,
   DeclarationNode,
@@ -15,14 +15,22 @@ import { assign, declaration, flow, flowBody, ifStatement, not, variable } from 
 import { rewriteFunction } from './rewrite.js';
 
 export function lowerSideEffects(definition: FunctionNode, names: FreshNames): FunctionNode {
-  return rewriteFunction(definition, (statement) => new Hoist(names).statement(statement));
+  // A module-wide cache makes GC process every expression across many shader edits at once.
+  const isHoisted = perObject(
+    (part: Expression): boolean =>
+      writtenTargets(part).length > 0 || isArraySelect(part) || subExpressions(part).some(isHoisted)
+  );
+  return rewriteFunction(definition, (statement) => new Hoist(names, isHoisted).statement(statement));
 }
 
 /** The statements one statement's writes become, gathered in GLSL's order of evaluation. */
 class Hoist {
   private readonly statements: Statement[] = [];
 
-  constructor(private readonly names: FreshNames) {}
+  constructor(
+    private readonly names: FreshNames,
+    private readonly isHoisted: (part: Expression) => boolean
+  ) {}
 
   /** `statement` after the statements its writes need, or `statement` alone when nothing moves. */
   statement(statement: Statement): Statement | readonly Statement[] {
@@ -48,7 +56,7 @@ class Hoist {
 
   /** One declaration for each name, so a value that writes runs after the names before it. */
   private declaration(declaration: DeclarationNode): Statement | readonly Statement[] {
-    if (!declaration.declarators.some((declarator) => declarator.value && isHoisted(declarator.value)))
+    if (!declaration.declarators.some((declarator) => declarator.value && this.isHoisted(declarator.value)))
       return declaration;
     for (const declarator of declaration.declarators) {
       const value = declarator.value && this.expression(declarator.value);
@@ -59,11 +67,11 @@ class Hoist {
 
   /** `expression` with each write it holds ordered by the statements gathered before it. */
   private expression(expression: Expression): Expression {
-    if (!isHoisted(expression)) return expression;
+    if (!this.isHoisted(expression)) return expression;
     if (expression.kind === 'whole assign')
       return {
         ...expression,
-        target: this.place(expression.target, isHoisted(expression.value)),
+        target: this.place(expression.target, this.isHoisted(expression.value)),
         value: this.expression(expression.value),
       };
     if (expression.kind !== 'operator') return this.inOrder(expression);
@@ -81,7 +89,7 @@ class Hoist {
     const isWritingPlaces = call.qualifiers.filter((qualifier) => qualifier !== 'in').length > 1;
     let keptBefore = 0;
     for (const [at, operand] of call.operands.entries()) {
-      if (isHoisted(operand)) {
+      if (this.isHoisted(operand)) {
         for (let index = keptBefore; index < operands.length; index++) {
           const isPlace = call.qualifiers[index] !== 'in';
           operands[index] = isPlace ? this.place(operands[index]!, true) : this.kept(operands[index]!);
@@ -100,7 +108,7 @@ class Hoist {
     const parts: Expression[] = [];
     let keptBefore = 0;
     for (const part of subExpressions(expression)) {
-      if (isHoisted(part)) {
+      if (this.isHoisted(part)) {
         for (let index = keptBefore; index < parts.length; index++) parts[index] = this.kept(parts[index]!);
         keptBefore = parts.length;
       }
@@ -112,14 +120,14 @@ class Hoist {
   /** `a = b`, `a op= b` and the steps: the place's indices first, then `b`. */
   private assigned(expression: OperatorNode): Expression {
     const [target, ...rest] = expression.operands as [Expression, ...Expression[]];
-    const place = this.place(target, rest.some(isHoisted));
+    const place = this.place(target, rest.some(this.isHoisted));
     return { ...expression, operands: [place, ...rest.map((part) => this.expression(part))] };
   }
 
   /** Outermost first. Every index when `isValueWriting`, since GLSL reads the place before the value. */
   private place(target: Expression, isValueWriting: boolean): Expression {
     const index = (part: Expression) =>
-      isValueWriting || isHoisted(part) ? this.kept(this.expression(part)) : part;
+      isValueWriting || this.isHoisted(part) ? this.kept(this.expression(part)) : part;
     if (target.kind === 'array element')
       return { ...target, array: this.place(target.array, isValueWriting), index: index(target.index) };
     if (target.kind === 'operator' && target.op === 'OP_INDEX') {
@@ -135,7 +143,8 @@ class Hoist {
   private selected(expression: OperatorNode): Expression {
     const [condition, then, otherwise] = expression.operands as [Expression, Expression, Expression];
     const test = this.expression(condition);
-    const isValueSelect = !isHoisted(then) && !isHoisted(otherwise) && arraySizeOf(expression) === 0;
+    const isValueSelect =
+      !this.isHoisted(then) && !this.isHoisted(otherwise) && arraySizeOf(expression) === 0;
     if (isValueSelect)
       return { ...expression, operands: [test, this.expression(then), this.expression(otherwise)] };
     const result = this.declared(expression, undefined);
@@ -148,7 +157,7 @@ class Hoist {
   private shortCircuit(expression: OperatorNode): Expression {
     const [first, second] = expression.operands as [Expression, Expression];
     const test = this.expression(first);
-    if (!isHoisted(second)) return { ...expression, operands: [test, second] };
+    if (!this.isHoisted(second)) return { ...expression, operands: [test, second] };
     const result = this.declared(expression, test);
     const runsSecond = expression.op === 'OP_AND' ? result : not(result);
     this.statements.push(ifStatement(runsSecond, this.assignedIn(result, second), expression.position));
@@ -157,7 +166,7 @@ class Hoist {
 
   /** The statements that write `part` into `result`, its own writes ordered first. */
   private assignedIn(result: VariableNode, part: Expression): Statement[] {
-    const inner = new Hoist(this.names);
+    const inner = new Hoist(this.names, this.isHoisted);
     const value = inner.expression(part);
     return [...inner.statements, assign(result, value)];
   }
@@ -176,12 +185,6 @@ class Hoist {
     return variable(name, type, position, arraySize);
   }
 }
-
-/** Whether `expression` writes, or selects between arrays, which TSL has no select of. */
-const isHoisted = perObject(
-  (expression: Expression): boolean =>
-    writes(expression) || isArraySelect(expression) || subExpressions(expression).some(isHoisted)
-);
 
 const isArraySelect = (expression: Expression) =>
   expression.kind === 'operator' && expression.op === 'OP_SELECT_IF' && arraySizeOf(expression) > 0;
