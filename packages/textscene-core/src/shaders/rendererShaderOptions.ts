@@ -15,7 +15,7 @@ export interface RendererShaderOptions {
   readonly canvasLights?: number;
 }
 
-/** The renderer's options and the decoders a shader's `#if` may decompress with. */
+/** The renderer, decoders, shader file and include reader for one compile. */
 export interface ProjectShaderOptions
   extends RendererShaderOptions, Pick<PreprocessOptions, 'file' | 'readInclude'> {
   readonly decoders: ShaderDecoders;

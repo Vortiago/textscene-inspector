@@ -14,10 +14,10 @@ const loadShaderDecoders = memoisedImport(async (): Promise<ShaderDecoders> => {
 });
 
 /** The decoders once loaded, `{}` for a text that needs none or a failed import, and null while they load. */
-export function useShaderDecoders(code: string | null, includeDecodes = false): ShaderDecoders | null {
+export function useShaderDecoders(code: string | null, needsIncludeDecoders = false): ShaderDecoders | null {
   const state = useLazyModuleState(
     loadShaderDecoders,
-    includeDecodes || (code !== null && mayDecompress(code))
+    needsIncludeDecoders || (code !== null && mayDecompress(code))
   );
   if (state === null || state === 'failed') return NO_DECODERS;
   return state === 'loading' ? null : state.module;

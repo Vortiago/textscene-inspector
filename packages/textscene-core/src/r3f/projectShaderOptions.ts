@@ -18,8 +18,8 @@ export function useProjectShaderOptions(shader: ShaderText | null): ProjectShade
   // An include requires both characters. The preprocessor decides which directives run.
   const mayInclude = code !== null && code.includes('#') && code.includes('"');
   const reader = useLazyModuleState(loadIncludes, mayInclude);
-  const [includeDecodes, requestDecoders] = useState(false);
-  const decoders = useShaderDecoders(code, mayInclude && includeDecodes);
+  const [needsIncludeDecoders, requestDecoders] = useState(false);
+  const decoders = useShaderDecoders(code, mayInclude && needsIncludeDecoders);
   const gl = useThree((state) => state.gl);
   const { settings } = useProjectSettings();
   const renderingMethod = projectRenderingMethod(settings);
@@ -32,9 +32,9 @@ export function useProjectShaderOptions(shader: ShaderText | null): ProjectShade
     (snapshot: ResourceSnapshot) => {
       if (!base || reader === 'loading') return null;
       if (!source || !reader || reader === 'failed') return base;
-      return reader.module.readShaderIncludes(snapshot, source, base, includeDecodes);
+      return reader.module.readShaderIncludes(snapshot, source, base, needsIncludeDecoders);
     },
-    [base, source, reader, includeDecodes]
+    [base, source, reader, needsIncludeDecoders]
   );
   const options = useSnapshotHost(read, mayInclude);
   if (options !== 'needs-decoders') return options;

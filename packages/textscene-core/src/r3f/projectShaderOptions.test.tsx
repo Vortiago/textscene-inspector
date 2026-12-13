@@ -58,6 +58,15 @@ function version(options: ProjectShaderOptions | null) {
 }
 
 describe('useProjectShaderOptions', () => {
+  it('keeps the compile options across a parameter edit', async () => {
+    const { result, rerender, loads } = renderShader({ [OUTER]: wave, [INNER]: colours(7) });
+    await waitFor(() => expect(version(result.current)).toBe(7));
+    const first = result.current;
+    rerender({ ...SHADER, parameters: { speed: '2.0' } });
+    expect(result.current).toBe(first);
+    expect(loads).toEqual([OUTER, INNER]);
+  });
+
   it('watches only the active files, including an edit back to the first value and a missing file', async () => {
     const { result, loads, edit } = renderShader({ [OUTER]: wave, [INNER]: colours(1) });
     await waitFor(() => expect(version(result.current)).toBe(1));

@@ -6,7 +6,7 @@
  */
 
 import type { SceneResources } from '../../r3f/SceneResourcesContext';
-import { parseResourceReference, resolveExtResourcePath } from '../SubResourceResolver';
+import { findSubResource, parseResourceReference, resolveExtResourcePath } from '../SubResourceResolver';
 import { subResourcePath } from '../subResourcePath';
 
 export interface ScopedReference {
@@ -71,9 +71,10 @@ export function referenceKey(reference: ScopedReference): string {
   );
 }
 
-/** The address an error names: a path, `path::id` in another file, or the reference for the scene's own. */
+/** Godot sets a sub-resource's path before its code (resource_format_text.cpp:632, shader.cpp:94-103). */
 export function referenceAddress(reference: ScopedReference): string {
-  const isScenesOwn =
-    reference.origin === undefined && parseResourceReference(reference.ref ?? '')?.type === 'SubResource';
-  return isScenesOwn ? reference.ref! : referenceKey(reference);
+  const parsed = parseResourceReference(reference.ref ?? '');
+  if (reference.origin !== undefined || parsed?.type !== 'SubResource') return referenceKey(reference);
+  const owner = findSubResource(reference.resources.internalResources, parsed.id)?.sourceFile;
+  return owner ? subResourcePath(owner, parsed.id) : reference.ref!;
 }

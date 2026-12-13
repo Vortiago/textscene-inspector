@@ -267,7 +267,7 @@ export class TscnParser {
    * have been converted from raw snake_case strings to the strongly-typed
    * shape declared by the relevant node-type module.
    */
-  parse(content: string): TscnScene {
+  parse(content: string, sourceFile?: string): TscnScene {
     // Resolve the type when the node opens: its parser decides whether to keep repeated setters.
     let registration: NodeTypeRegistration | null = null;
     const observer = observeOverrideWrites((heading) => {
@@ -281,7 +281,8 @@ export class TscnParser {
     const { scene, origins, seating } = this.core.parse(
       content,
       (heading, properties) => parseNodeWithRegistry(heading, properties, registration),
-      observer
+      observer,
+      sourceFile
     );
     warnOrphanedNodes(origins, seating);
     return scene;

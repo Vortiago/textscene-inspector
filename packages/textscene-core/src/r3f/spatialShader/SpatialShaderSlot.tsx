@@ -211,7 +211,7 @@ export function HiddenSurface({ attach, swap }: SurfaceMount) {
   return <meshBasicMaterial visible={false} attach={hiddenAttach} />;
 }
 
-/** What its surfaces warn once for, the text decoders read, and whether Godot writes it. */
+/** What its surfaces warn once for, the authored shader and whether Godot generates it. */
 function sourceOf(source: SurfaceShaderSource) {
   if ('shader' in source) return { material: source.shader, authored: source.shader, isGenerated: false };
   if ('baseMaterial' in source) return { material: source.baseMaterial, authored: null, isGenerated: true };

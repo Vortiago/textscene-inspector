@@ -18,9 +18,9 @@ interface Revision {
   readonly options: ProjectShaderOptions;
 }
 
-/** Hold only the current answers for a live shader and renderer. Its surfaces share a compile. */
-const revisionOf = perObject((_shader: ShaderText) =>
-  perObject((_base: ProjectShaderOptions): { current?: Revision } => ({}))
+/** Each read replaces its shader file's revision. Releasing the first include releases the table. */
+const revisionsOf = perObject((_first: ShaderInclude) =>
+  perObject((_base: ProjectShaderOptions) => new Map<string, Revision>())
 );
 
 /** Let the real preprocessor select the files, including directives in active nested branches. */
@@ -51,16 +51,15 @@ export function readShaderIncludes(
   });
   if (needsDecoders) return 'needs-decoders';
   if (pending) return null;
-  const revision = revisionOf(shader)(base);
-  if (!files.size) {
-    delete revision.current;
-    return base;
-  }
-  const last = revision.current;
+  const first = files.values().next().value;
+  if (!first) return base;
+  // A new ShaderText can carry different uniform values while reading the same files.
+  const revisions = revisionsOf(first)(base);
+  const last = revisions.get(file);
   if (last && sameFiles(files, last.files)) return last.options;
   // A compile must see these exact answers, even after the host starts a new snapshot.
   const options = { ...base, file, readInclude: (path: string) => files.get(path) };
-  revision.current = { files, options };
+  revisions.set(file, { files, options });
   return options;
 }
 

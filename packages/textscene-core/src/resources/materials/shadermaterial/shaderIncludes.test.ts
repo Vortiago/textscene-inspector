@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { parseTscnContent } from '../../../scene/parseScene.js';
+import { nodeReference } from '../../reading/index.js';
+import { PARTICLES_SHADER_MATERIAL } from './particlesKind.js';
 import { parsedShader } from '../../../shaders/language/parseShader.js';
 import type { ProjectShaderOptions } from '../../../shaders/rendererShaderOptions.js';
 import { staticSnapshot } from '../../reading/staticSnapshot.testkit.js';
@@ -27,6 +30,41 @@ describe('readShaderIncludes', () => {
     expect(first).not.toBe(BASE);
     expect(readShaderIncludes(snapshot, shader, BASE, false)).toBe(first);
     expect(readShaderIncludes(staticSnapshot({ [PATH]: CODE + ' ' }), shader, BASE, false)).not.toBe(first);
+  });
+
+  it('keeps the same options when a second material sets different uniforms', () => {
+    const snapshot = staticSnapshot({ [PATH]: CODE });
+    const shader = shaderAt('res://patterns/m.gdshader');
+    const first = readShaderIncludes(snapshot, shader, BASE, false);
+    const second = { ...shader, parameters: { shade: '0.875' } };
+    expect(readShaderIncludes(snapshot, second, BASE, false)).toBe(first);
+  });
+
+  it('keeps independent reads when two shader files use the same include', () => {
+    const snapshot = staticSnapshot({ [PATH]: CODE });
+    const shader = shaderAt('res://patterns/m.gdshader');
+    const other = shaderAt('res://patterns/new.gdshader');
+    const first = readShaderIncludes(snapshot, shader, BASE, false);
+    expect(readShaderIncludes(snapshot, other, BASE, false)).not.toBe(first);
+    expect(readShaderIncludes(snapshot, { ...shader }, BASE, false)).toBe(first);
+  });
+
+  it('uses the folder of the scene that declared a built-in shader', () => {
+    const path = 'res://patterns/room.tscn';
+    const scene = [
+      '[gd_scene format=3]',
+      '[sub_resource type="Shader" id="shader"]',
+      'code = "shader_type particles;\\n#include \\"shade.gdshaderinc\\"\\n"',
+      '[sub_resource type="ShaderMaterial" id="material"]',
+      'shader = SubResource("shader")',
+      '[node name="Room" type="Node"]',
+    ].join('\n');
+    const tables = parseTscnContent(scene, path).sceneGraph!.scenes.get(path)!;
+    const reference = nodeReference('SubResource("material")', tables);
+    const shader = staticSnapshot({}).read(reference, PARTICLES_SHADER_MATERIAL).value!;
+    expect(shader.file).toBe(path + '::shader');
+    const { tree } = read(shader, { [PATH]: CODE, 'res://shade.gdshaderinc': 'uniform float wrong;' });
+    expect(tree.uniforms[0]?.name).toBe('shade');
   });
 
   it.each(['res://patterns/m.gdshader', 'res://patterns/m.tres::Body'])(
