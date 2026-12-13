@@ -23,6 +23,7 @@ import {
   basisOrthonormalize,
   basisOrthonormalized,
   basisSetColumn,
+  basisXformInvVector,
   IDENTITY_BASIS,
   type MutableBasis,
 } from './basis.js';
@@ -374,5 +375,27 @@ describe('basisOfMatrix4', () => {
 
   it('leaves the translation out', () => {
     expect(basisOfMatrix4(new THREE.Matrix4().makeTranslation(5, 6, 7))).toEqual(IDENTITY);
+  });
+});
+
+describe('basisXformInvVector', () => {
+  it('transposes the basis without undoing scale', () => {
+    expect(basisXformInvVector([0, 2, 0, -3, 0, 0, 0, 0, 4], { x: 1, y: 2, z: 3 })).toEqual({
+      x: -6,
+      y: 2,
+      z: 12,
+    });
+  });
+  it('rounds the first sum to float32 before cancellation', () => {
+    const basis: BasisComponents = [16777216, 0, 0, 1, 1, 0, -16777216, 0, 1];
+    expect(basisXformInvVector(basis, { x: 1, y: 1, z: 1 }).x).toBe(0);
+  });
+  it('keeps a negative zero when all three column products have it', () => {
+    const basis: BasisComponents = [-1, 0, 0, -1, 1, 0, -1, 0, 1];
+    expect(basisXformInvVector(basis, { x: 0, y: 0, z: 0 }).x).toBe(-0);
+  });
+  it('propagates a non-finite component within its column', () => {
+    const basis: BasisComponents = [NaN, 0, 0, 0, 1, 0, 0, 0, 1];
+    expect(basisXformInvVector(basis, { x: 1, y: 2, z: 3 })).toEqual({ x: NaN, y: 2, z: 3 });
   });
 });

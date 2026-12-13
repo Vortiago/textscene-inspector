@@ -48,6 +48,16 @@ export function basisColumn(n: BasisComponents, index: number): Triple {
   return [n[index]!, n[index + 3]!, n[index + 6]!];
 }
 
+// basis.h:343-348
+/** @canonical Transform a direction by the transpose of a Basis */
+export function basisXformInvVector(n: BasisComponents, { x, y, z }: Readonly<Vector3>): Vector3 {
+  return {
+    x: vector3DotComponents(n[0], n[3], n[6], x, y, z),
+    y: vector3DotComponents(n[1], n[4], n[7], x, y, z),
+    z: vector3DotComponents(n[2], n[5], n[8], x, y, z),
+  };
+}
+
 /** A basis a loop writes in place, as Godot's own methods do. */
 export type MutableBasis = [number, number, number, number, number, number, number, number, number];
 

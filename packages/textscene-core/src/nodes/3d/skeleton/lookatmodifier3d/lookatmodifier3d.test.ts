@@ -26,36 +26,57 @@ function modifier(overrides: Record<string, string> = {}) {
 }
 
 describe('LookAtModifier3D registration', () => {
-  it('runs the edit through the skeleton pass and keeps the transform for children', () => {
+  it('registers the LookAt parser', () => {
     expect(nodeRegistry.getRegistration('LookAtModifier3D')!.parser).toBe(parseLookAtModifier3D);
+  });
+  it('keeps the Node3D transform for children', () => {
     expect(nodeComponentRegistry.get('LookAtModifier3D')).toBe(Node3D);
+  });
+  it('draws no geometry of its own', () => {
     expect(nodeComponentRegistry.renderIntentOf('LookAtModifier3D')).toBe('transform-only');
+  });
+  it('participates in the scene pass', () => {
     expect(nodeComponentRegistry.scenePassTypeNames().has('LookAtModifier3D')).toBe(true);
+  });
+  it('registers the pose reader', () => {
     expect(nodeComponentRegistry.poseModifierOf('LookAtModifier3D')).toBe(readLookAtModifier);
   });
   it('declares active target paths and omits unused origins', () => {
     expect(readLookAtModifier.nodeTargets!(modifier())).toEqual(['../../Target', '../../Origin']);
     expect(readLookAtModifier.nodeTargets!(modifier({ origin_from: '1' }))).toEqual(['../../Target']);
+    expect(readLookAtModifier.nodeTargets!(modifier({ active: 'false' }))).toEqual([]);
+  });
+  it('returns no edit when inactive', () => {
     const inactive = modifier({ active: 'false' });
-    expect(readLookAtModifier.nodeTargets!(inactive)).toEqual([]);
     expect(readLookAtModifier(inactive, { skeletonGlobal, nodeGlobal: vi.fn() })).toBeNull();
   });
-  it('samples the target before the optional origin, then blends just the rotation once', () => {
+  it('samples the target before the optional origin when the edit runs', () => {
     const nodeGlobal = vi.fn((path: string) => (path === '../../Target' ? target : null));
     const edit = readLookAtModifier(modifier({ influence: '0.5' }), { skeletonGlobal, nodeGlobal })!;
     expect(nodeGlobal).not.toHaveBeenCalled();
+    edit.edit(new BonePoses([newBone('root')], false));
+    expect(nodeGlobal.mock.calls).toEqual([['../../Target'], ['../../Origin']]);
+  });
+  it('blends just the rotation once', () => {
+    const nodeGlobal = (path: string) => (path === '../../Target' ? target : null);
+    const edit = readLookAtModifier(modifier({ influence: '0.5' }), { skeletonGlobal, nodeGlobal })!;
     const bone = { ...newBone('root'), position: { x: 2, y: 3, z: 4 }, scale: { x: 1, y: 2, z: 3 } };
     const poses = poseUnder(new BonePoses([bone], false), [edit]);
-    expect(nodeGlobal.mock.calls).toEqual([['../../Target'], ['../../Origin']]);
     expect(poses.poseRotation(0).y).toBeCloseTo(Math.sin(Math.PI / 8), 5);
     expect(poses.posePosition(0)).toEqual(bone.position);
     expect(poses.poseScale(0)).toEqual(bone.scale);
   });
-  it('uses an index without a name and falls back to self for a missing origin bone', () => {
+  it('selects a bone by index when the name is empty', () => {
+    const edit = readLookAtModifier(modifier({ bone_name: '""', bone: '0', origin_from: '0' }), {
+      skeletonGlobal,
+      nodeGlobal: () => target,
+    })!;
+    const poses = poseUnder(new BonePoses([newBone('root')], false), [edit]);
+    expect(poses.poseRotation(0).y).toBeCloseTo(Math.SQRT1_2, 5);
+  });
+  it('falls back to self for a missing origin bone', () => {
     const edit = readLookAtModifier(
       modifier({
-        bone_name: '""',
-        bone: '0',
         origin_from: '1',
         origin_bone_name: '"missing"',
         origin_bone: '0',

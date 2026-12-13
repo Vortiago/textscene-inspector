@@ -128,44 +128,149 @@ duration = 0.000001
 duration = 2.0`);
     expect(scene.nodes[0]!.properties).toMatchObject({ duration: 2, transitionStarted: false });
   });
-  it('starts a transition only when an instance changes the held target', () => {
+  describe('instance overrides', () => {
     const base = parsedNode(
       { name: 'Mod', type: 'LookAtModifier3D' },
       { target_node: 'NodePath("../../Old")', duration: '0.5' }
     );
-    const same = layerRawOverride(base, base, { target_node: 'NodePath("../../Old")' });
-    expect(same.properties).toMatchObject({ transitionStarted: false });
-    const changed = layerRawOverride(base, base, { target_node: 'NodePath("../../Missing")' });
-    expect(changed.properties).toMatchObject({
-      targetNode: '../../Missing',
-      duration: 0.5,
-      transitionStarted: true,
+    const changeTarget = () => ({
+      ...base,
+      ...layerRawOverride(base, base, { target_node: 'NodePath("../../Missing")' }),
     });
-    const instance = { ...base, ...changed };
-    const kept = layerRawOverride(instance, instance, { origin_safe_margin: '0.2' });
-    expect(kept.properties).toMatchObject({ transitionStarted: true });
-    const reset = new TscnParser().parse(`[gd_scene format=3]
+
+    it('ignores the held target written again', () => {
+      const same = layerRawOverride(base, base, { target_node: 'NodePath("../../Old")' });
+      expect(same.properties).toMatchObject({ transitionStarted: false });
+    });
+    it('starts a transition when the target changes', () => {
+      expect(changeTarget().properties).toMatchObject({
+        targetNode: '../../Missing',
+        duration: 0.5,
+        transitionStarted: true,
+      });
+    });
+    it('keeps the pending transition through an unrelated override', () => {
+      const instance = changeTarget();
+      const kept = layerRawOverride(instance, instance, { origin_safe_margin: '0.2' });
+      expect(kept.properties).toMatchObject({ transitionStarted: true });
+    });
+    it('cancels the transition when an override resets and restores the duration', () => {
+      const instance = changeTarget();
+      const reset = new TscnParser().parse(`[gd_scene format=3]
 [node name="Mod" type="LookAtModifier3D"]
 duration = 0.0
 duration = 0.5`).nodes[0]!;
-    expect(layerRawOverride(instance, instance, reset.rawProperties).properties).toMatchObject({
-      duration: 0.5,
-      transitionStarted: false,
+      expect(layerRawOverride(instance, instance, reset.rawProperties).properties).toMatchObject({
+        duration: 0.5,
+        transitionStarted: false,
+      });
     });
   });
-  it('retains values outside hints and falls back on malformed literals', () => {
+  it('casts quoted floats before applying target and limit setters', () => {
+    expect(
+      parse({
+        duration: '"0.5"',
+        target_node: 'NodePath("../../Target")',
+        origin_safe_margin: '"0.15"',
+        primary_limit_angle: '"0.25"',
+        primary_damp_threshold: '"0.2"',
+        secondary_negative_limit_angle: '"1.5"',
+        secondary_positive_damp_threshold: '"0.4"',
+      })
+    ).toMatchObject({
+      duration: 0.5,
+      transitionStarted: true,
+      originSafeMargin: Math.fround(0.15),
+      primary: { limitAngle: 0.25, dampThreshold: Math.fround(0.2) },
+      secondary: { negativeLimitAngle: 1.5, positiveDampThreshold: Math.fround(0.4) },
+    });
+  });
+  it('keeps the held duration when an override cannot be parsed', () => {
+    const base = parsedNode({ name: 'Mod', type: 'LookAtModifier3D' }, { duration: '0.5' });
+    expect(layerRawOverride(base, base, { duration: 'float(' }).properties).toMatchObject({ duration: 0.5 });
+  });
+  it.each([
+    ['Vector2(1, 2)', { x: 1, y: 2, z: 0 }],
+    ['Vector2i(7, 8)', { x: 7, y: 8, z: 0 }],
+    ['Vector4i(3, 4, 5, 6)', { x: 3, y: 4, z: 5 }],
+  ])('casts %s to a Vector3 origin offset', (origin_offset, expected) => {
+    expect(parse({ origin_offset }).originOffset).toEqual(expected);
+  });
+  it('uses different casts for bone names and node paths', () => {
+    expect(
+      parse({
+        bone_name: 'NodePath("bone")',
+        origin_bone_name: '42',
+        target_node: '&"../A"',
+        origin_external_node: '"../B"',
+      })
+    ).toMatchObject({
+      boneName: 'bone',
+      originBoneName: '42',
+      targetNode: '',
+      originExternalNode: '../B',
+    });
+  });
+  it('passes numeric strings through integer setters', () => {
+    expect(
+      parse({
+        bone: '"2"',
+        forward_axis: '"3"',
+        primary_rotation_axis: '"2"',
+        origin_from: '"1"',
+        origin_bone: '"4"',
+        transition_type: '"6"',
+        ease_type: '"3"',
+      })
+    ).toMatchObject({
+      bone: 2,
+      forwardAxis: 3,
+      primaryRotationAxis: 2,
+      originFrom: 1,
+      originBone: 4,
+      transitionType: 6,
+      easeType: 3,
+    });
+  });
+  it('uses string emptiness for boolean setters', () => {
+    expect(
+      parse({
+        relative: '"false"',
+        use_secondary_rotation: '""',
+        use_angle_limitation: '"false"',
+        symmetry_limitation: '""',
+      })
+    ).toMatchObject({
+      relative: true,
+      useSecondaryRotation: false,
+      useAngleLimitation: true,
+      symmetryLimitation: false,
+    });
+  });
+  it('retains values outside the inspector hints', () => {
     expect(
       parse({
         primary_limit_angle: '7',
         primary_rotation_axis: '8',
-        origin_offset: 'Vector3(',
-        target_node: 'NodePath(',
+        forward_axis: '9',
+        origin_from: '7',
+        transition_type: '13',
+        ease_type: '5',
       })
     ).toMatchObject({
       primary: { limitAngle: 7 },
       primaryRotationAxis: 8,
+      forwardAxis: 9,
+      originFrom: 7,
+      transitionType: 13,
+      easeType: 5,
+    });
+  });
+  it('falls back on malformed literals', () => {
+    expect(parse({ origin_offset: 'Vector3(', target_node: 'NodePath(', bone: 'int(' })).toMatchObject({
       originOffset: { x: 0, y: 0, z: 0 },
       targetNode: '',
+      bone: -1,
     });
   });
 });

@@ -96,6 +96,17 @@ describe('asinf and acosf', () => {
   });
 });
 
-it('distinguishes the signs of zeros and ordinary numbers', () => {
-  expect([-1, -0, 0, 1].map(hasSignBit)).toEqual([true, true, false, false]);
+describe('hasSignBit', () => {
+  it('reads the sign of a nonzero number', () => {
+    expect(hasSignBit(-1)).toBe(true);
+    expect(hasSignBit(1)).toBe(false);
+  });
+  it('distinguishes the signs of zeros', () => {
+    expect(hasSignBit(-0)).toBe(true);
+    expect(hasSignBit(0)).toBe(false);
+  });
+  it('retains the sign of an overflow', () => {
+    expect(hasSignBit(-Infinity)).toBe(true);
+    expect(hasSignBit(Infinity)).toBe(false);
+  });
 });

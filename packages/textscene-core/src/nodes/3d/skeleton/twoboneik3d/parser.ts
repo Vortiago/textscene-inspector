@@ -6,16 +6,13 @@ import {
   fileInt32Argument,
 } from '../../../../godot/variant/variantParser';
 import type { ParsedHeading } from '../../../../parser/utils';
-import { castVariant } from '../../../../godot/variant/variantCast';
-import { VARIANT_TYPE } from '../../../../godot/variant/variantType';
-import { readVariant } from '../../../../godot/variant/strToVar';
-import { SECTION_READING } from '../../../../godot/variant/tagReader';
 import { boolOr } from '../../../../parser/valueParsers';
 import { parseSkeletonModifier3D } from '../skeletonmodifier3d/parser';
 import {
   readModifierSettings,
   nodePathLeaf,
   stringLeaf,
+  vector3Leaf,
   type SettingLeafSetter,
 } from '../shared/modifierSettings';
 import type { TwoBoneSetting, TwoBoneIK3DProperties } from './types';
@@ -66,12 +63,7 @@ const LEAVES: Readonly<Record<string, SettingLeafSetter<TwoBoneSetting>>> = {
   pole_direction_vector: (setting, value) => {
     // two_bone_ik_3d.cpp:444-450
     if (setting.poleDirection !== SecondaryDirection.CUSTOM) return;
-    const parsed = readVariant(value, SECTION_READING);
-    if ('error' in parsed) return;
-    const vector = castVariant(parsed.value, VARIANT_TYPE.VECTOR3);
-    if (vector.type !== VARIANT_TYPE.VECTOR3) return;
-    const [x, y, z] = vector.value;
-    setting.poleDirectionVector = { x: x!, y: y!, z: z! };
+    setting.poleDirectionVector = vector3Leaf(value, setting.poleDirectionVector);
   },
   end_bone_name: (setting, value) => {
     setting.endBoneName = stringLeaf(value);

@@ -10,6 +10,7 @@ export interface AxisLimits {
   negativeDampThreshold: number;
 }
 
+// Axis, origin and tween setters accept integers outside their enum hints. Keep the authored values.
 export interface LookAtModifier3DProperties extends SkeletonModifier3DProperties {
   targetNode: string;
   boneName: string;

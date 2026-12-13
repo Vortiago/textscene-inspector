@@ -1,4 +1,8 @@
-import { basisGetRotationQuaternion, basisOrthonormalized } from '../../../../godot/math/basis.js';
+import {
+  basisGetRotationQuaternion,
+  basisOrthonormalized,
+  basisXformInvVector,
+} from '../../../../godot/math/basis.js';
 import { clamp, isZeroApprox } from '../../../../godot/math/math.js';
 import { QUATERNION_IDENTITY } from '../../../../godot/math/quaternion.js';
 import { storedReal as f, storedVector3 } from '../../../../godot/math/real.js';
@@ -20,12 +24,7 @@ import { axisFromBoneAxis, OriginFrom } from '../../../../godot/scene/skeletonMo
 import type { ModifierWorld, PoseModifierReader } from '../../skeleton3d/poseModifier.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import { boneOf } from '../shared/boneOf.js';
-import {
-  axisVector,
-  basisXformInverse,
-  projectedAngle,
-  secondaryRotationAxis,
-} from '../shared/rotationAxes.js';
+import { axisVector, projectedAngle, secondaryRotationAxis } from '../shared/rotationAxes.js';
 import type { AxisLimits, LookAtModifier3DProperties } from './types.js';
 
 // look_at_modifier_3d.cpp:697-714
@@ -133,10 +132,10 @@ function editPose(props: LookAtModifier3DProperties, poses: BonePoses, world: Mo
       props.originOffset
     );
     const delta = vector3Sub(storedVector3(target.origin), origin);
-    const forward = vector3Unit(basisXformInverse(basisOrthonormalized(basisOfTransform3D(space)), delta));
+    const forward = vector3Unit(basisXformInvVector(basisOrthonormalized(basisOfTransform3D(space)), delta));
     const abs = { x: Math.abs(forward.x), y: Math.abs(forward.y), z: Math.abs(forward.z) };
     if (!vector3IsEqualApprox(abs, axisVector(props.primaryRotationAxis))) {
-      const local = basisXformInverse(basisOfTransform3D(rest), forward);
+      const local = basisXformInvVector(basisOfTransform3D(rest), forward);
       transition ||= startsTransition(local, props);
       destination = basisGetRotationQuaternion(basisOfTransform3D(lookAtWithAxes(rest, forward, props)));
     }

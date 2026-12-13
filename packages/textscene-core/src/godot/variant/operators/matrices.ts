@@ -1,5 +1,5 @@
 import type { Aabb } from '../../math/aabb.js';
-import { basisInvert, type BasisComponents } from '../../math/basis.js';
+import { basisInvert, basisXformInvVector, type BasisComponents } from '../../math/basis.js';
 import { basisXform } from '../../math/basisFloat.js';
 import type { Plane } from '../../math/plane.js';
 import { quaternionIsNormalized, type Quaternion } from '../../math/quaternion.js';
@@ -87,15 +87,6 @@ export function transform2DXformInvRect(t: Transform2DColumns, rect: Rect2): Rec
   ].map((corner) => transform2DXformInv(t, corner));
   const first = ends[0]!;
   return ends.slice(1).reduce(expandRect, { x: first.x, y: first.y, w: 0, h: 0 });
-}
-
-// The column sums of basis.h:343, which xform_inv and the matrix product (tdotx/y/z) share.
-function columnDot(n: BasisComponents, column: number, v: V3): number {
-  return f(f(f(n[column]! * v.x) + f(n[3 + column]! * v.y)) + f(n[6 + column]! * v.z));
-}
-
-export function basisXformInvVector(n: BasisComponents, v: V3): V3 {
-  return { x: columnDot(n, 0, v), y: columnDot(n, 1, v), z: columnDot(n, 2, v) };
 }
 
 export function scaleBasis(n: BasisComponents, s: number): BasisComponents {

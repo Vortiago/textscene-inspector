@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3 uid="uid://unitlookatmodifier3dribbon"]
 
 ; The one variable: LookAtModifier3D turns the negative Y axis of b2 toward Target.
-; The bare skinned ribbon and the copy modifier goldens never aim a bone at a node.
+; Only this ribbon runs LookAtModifier3D, tested in lookatmodifier3d.test.ts and modifierPoses.engine.test.mjs.
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_red"]
 shading_mode = 0

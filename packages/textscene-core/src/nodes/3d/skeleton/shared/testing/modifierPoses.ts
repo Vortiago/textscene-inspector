@@ -128,6 +128,16 @@ export const modifierPoses = [
     b3
   ),
   lookAt('duration', { b2: identity }, ['duration = 0.5']),
+  lookAt('quoted duration', { b2: identity }, ['duration = "0.5"']),
+  lookAt('overflowing duration', { b2: identity }, ['duration = 1e39']),
+  lookAt('modifier as target', { b2: identity }, [], { target_node: 'target_node = NodePath(".")' }),
+  lookAt('modifier as origin', { b2: [0, 0, -0.5257311, 0.8506508] }, [
+    'origin_from = 2',
+    'origin_external_node = NodePath(".")',
+  ]),
+  lookAt('missing child before parent step', { b2: turned }, [], {
+    target_node: 'target_node = NodePath("Missing/..")',
+  }),
   lookAt('missing target', { b2: turned }, [], missingTarget),
   lookAt('parallel to primary axis', { b2: turned }, [], onAxis),
   lookAt('primary alone', { b2: [0, 0, 0.3605967, 0.9327219] }, ['use_secondary_rotation = false'], offPlane),

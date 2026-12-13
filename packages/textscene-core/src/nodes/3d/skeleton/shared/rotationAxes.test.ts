@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IDENTITY_BASIS } from '../../../../godot/math/basis';
-import {
-  basisXformInverse,
-  projectedAngle,
-  axisVector,
-  basisVectorFromBoneAxis,
-  secondaryRotationAxis,
-} from './rotationAxes';
+import { projectedAngle, axisVector, basisVectorFromBoneAxis, secondaryRotationAxis } from './rotationAxes';
 
 describe('look-at axes', () => {
   it.each([
@@ -34,13 +28,6 @@ describe('look-at axes', () => {
     expect(secondaryRotationAxis(5, 0)).toBe(1);
     expect(secondaryRotationAxis(0, 1)).toBe(2);
     expect(secondaryRotationAxis(1, 0)).toBe(0);
-  });
-  it('transposes the basis without undoing scale', () => {
-    expect(basisXformInverse([0, 2, 0, -3, 0, 0, 0, 0, 4], { x: 1, y: 2, z: 3 })).toEqual({
-      x: -6,
-      y: 2,
-      z: 12,
-    });
   });
   it('measures the signed turn in the chosen plane and drops the orthogonal component', () => {
     expect(projectedAngle(IDENTITY_BASIS, 4, { x: 2, y: 5, z: 0 }, 1)).toBeCloseTo(Math.PI / 2);
