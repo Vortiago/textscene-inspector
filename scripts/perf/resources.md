@@ -13,7 +13,7 @@ pnpm perf:resources sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin
 pnpm perf:resources dungeon.tscn --out /tmp/dungeon.json
 ```
 
-The command launches Chromium on the host Vulkan driver, waits for the canvas to settle and
+The command launches Chromium on the host Vulkan driver, waits for scene and texture loads and
 prints JSON. Both output paths are optional and relative to the repository root. The image shows
 the panel expanded. The JSON holds every row, even those outside the visible area. Each view
 includes the graphics device, pixel ratio and canvas dimensions. Match these, the browser version

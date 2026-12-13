@@ -6,7 +6,7 @@ export const PERFORMANCE_RUN_FIXTURE = 'unit-box-mesh.tscn';
 const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/new';
 
 /** Two recordings of 120 frames each, at the few frames a second of a software GPU on CI. */
-const RECORD_TIMEOUT_MS = 90_000;
+export const RECORD_TIMEOUT_MS = 90_000;
 
 /** The gate checks the panel's flow, not the frame: a smaller canvas keeps a software GPU's frame short. */
 const GATE_VIEWPORT = { width: 800, height: 600 };

@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { shootCanvas } from '../e2e/openFixture.mjs';
+import { sceneStillLoading } from '../visual/previewServer.mjs';
 import { openTimedFixture } from '../e2e/performanceRunScenario.mjs';
 import { resourceOptions, resourceReport } from './resources.mjs';
 
-vi.mock('../e2e/openFixture.mjs', () => ({ shootCanvas: vi.fn() }));
-vi.mock('../e2e/performanceRunScenario.mjs', () => ({ openTimedFixture: vi.fn() }));
+vi.mock('../visual/previewServer.mjs', async (original) => ({
+  ...(await original()),
+  sceneStillLoading: vi.fn(),
+}));
+vi.mock('../e2e/performanceRunScenario.mjs', () => ({
+  openTimedFixture: vi.fn(),
+  RECORD_TIMEOUT_MS: 90_000,
+}));
 
 describe('resourceOptions', () => {
   it('keeps one nested fixture and the two optional output paths', () => {
@@ -61,10 +67,33 @@ describe('resourceReport', () => {
 
     const report = await resourceReport(browser, 'url', { fixture });
 
-    expect(shootCanvas).toHaveBeenCalledWith(page, fixture);
+    expect(sceneStillLoading).toHaveBeenCalledWith(page);
+    expect(sceneStillLoading).toHaveBeenCalledBefore(profile);
     expect(report).toEqual({ browser: 'test', fixture, views: [view, view] });
     expect(summary.click).not.toHaveBeenCalled();
     expect(context.close).toHaveBeenCalledOnce();
+  });
+
+  it('waits for load and texture statuses even while frame timings change', async () => {
+    const { context } = preview();
+    sceneStillLoading.mockResolvedValue('texture uploads pending');
+    await expect(resourceReport(browser, 'url', { fixture })).rejects.toThrow('texture uploads pending');
+    expect(profile).not.toHaveBeenCalled();
+    expect(context.close).toHaveBeenCalledOnce();
+  });
+
+  it('stops waiting for a renderer that no longer delivers frames', async () => {
+    vi.useFakeTimers();
+    try {
+      const { context } = preview();
+      profile.mockReturnValue(new Promise(() => {}));
+      const failed = expect(resourceReport(browser, 'url', { fixture })).rejects.toThrow('Timed out');
+      await vi.advanceTimersByTimeAsync(90_000);
+      await failed;
+      expect(context.close).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('opens the tables before taking an optional image', async () => {

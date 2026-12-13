@@ -2,11 +2,16 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { shootCanvas } from '../e2e/openFixture.mjs';
-import { openTimedFixture } from '../e2e/performanceRunScenario.mjs';
+import { openTimedFixture, RECORD_TIMEOUT_MS } from '../e2e/performanceRunScenario.mjs';
 import { launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { PERFORMANCE_TESTIDS } from '../visual/preview/appContract.mjs';
-import { errorReport, loggedErrors, previewPort, withPreviewBrowser } from '../visual/previewServer.mjs';
+import {
+  errorReport,
+  loggedErrors,
+  previewPort,
+  sceneStillLoading,
+  withPreviewBrowser,
+} from '../visual/previewServer.mjs';
 
 export function resourceOptions(args) {
   const { values, positionals } = parseArgs({
@@ -21,18 +26,33 @@ export function resourceOptions(args) {
   return { fixture: positionals[0], ...values };
 }
 
-/** A resource snapshot only needs the shortest recording, after the image has settled. */
-export async function resourceReport(browser, baseUrl, options) {
-  const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, options);
+// A stopped renderer may never resolve the recording. Keep the deadline outside the page.
+async function profiledViews(page) {
+  let timer;
   try {
-    await shootCanvas(page, options.fixture);
-    const overlay = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
-    const summary = overlay.locator('summary');
-    await summary.waitFor();
-    const views = await page.evaluate(async () => {
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Timed out recording render resources')), RECORD_TIMEOUT_MS);
+    });
+    const result = page.evaluate(async () => {
       const recordings = await globalThis.textscene.profile({ frames: 2 });
       return recordings.map(({ device, programs, resources }) => ({ device, programs, resources }));
     });
+    return await Promise.race([result, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Wait for scene and texture loads. A live timing overlay can change on every frame. */
+export async function resourceReport(browser, baseUrl, options) {
+  const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, options);
+  try {
+    const overlay = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
+    const summary = overlay.locator('summary');
+    await summary.waitFor();
+    const loading = await sceneStillLoading(page);
+    if (loading) throw new Error(`[${options.fixture}] ${loading}`);
+    const views = await profiledViews(page);
     if (!views.length || views.some((view) => !view.resources)) throw new Error('missing resource profile');
     if (options.panel) {
       await summary.click();
