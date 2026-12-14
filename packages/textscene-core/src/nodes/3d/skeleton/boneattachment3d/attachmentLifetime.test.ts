@@ -6,7 +6,7 @@ import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { liveTreeOf } from '../../../../r3f/liveSceneTree';
 import { contextOver, runPass, liveTreeOfText, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
 import { bindMeshesToSkeletons } from '../../skeleton3d/skeletonBindings';
-import { attachmentClips, attachmentsForClip, playbackFrames } from './attachmentPlayback';
+import { attachmentClips, playbackFrames } from './attachmentPlayback';
 import { seatBoneAttachments } from './boneAttachmentSeats';
 
 it('releases a closed host while another instance of its driven PackedScene remains open', async () => {
@@ -45,7 +45,7 @@ it('releases a closed host while another instance of its driven PackedScene rema
     },
   });
   const play = (tree: ReturnType<typeof host>) => {
-    const clip = project(attachmentsForClip(runPass(playbackFrames, tree), new Set([path])));
+    const clip = project(playbackFrames(tree, treeSnapshot(tree), new Set([path])));
     clip.sample(0.1, new Map(), false);
     return clip;
   };
@@ -77,7 +77,7 @@ remote_path = NodePath("../../../Holder")
   );
   const old = (() => {
     const snapshot = treeSnapshot(tree);
-    expect(playbackFrames(tree, snapshot).size).toBeGreaterThan(0);
+    expect(playbackFrames(tree, snapshot).frames.size).toBeGreaterThan(0);
     return new WeakRef(snapshot);
   })();
   const open = treeSnapshot(tree);

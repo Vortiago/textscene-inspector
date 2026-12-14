@@ -1,12 +1,18 @@
 import { it, expect } from 'vitest';
-import { poseTree, glbPoseNodes, displayPath } from './glbPoseTree';
-import { afterLayoutWalk, rigScene, skeletonGlb } from './glbPoseTree.testkit';
+import { posePaths, poseTree, glbPoseNodes, displayPath } from './glbPoseTree';
+import {
+  attachedRig,
+  renamedAttachmentGlb,
+  afterLayoutWalk,
+  rigScene,
+  skeletonGlb,
+} from './glbPoseTree.testkit';
 import { liveNodePatches } from '../../liveNodePatches';
 import { runPass, treeSnapshot } from '../../liveSceneTree.testkit';
 import {
   attachmentClips,
-  attachmentsForClip,
   playbackFrames,
+  samePlayback,
   mixerPlacementInputs,
 } from '../../../nodes/3d/skeleton/boneattachment3d/attachmentPlayback';
 import type { BoneTransport } from '../../../nodes/3d/skeleton3d/poseSample';
@@ -37,14 +43,14 @@ override_pose = true
 bone_idx = 0`);
   const rig = 'Root/Model/Rig';
   const roots = new Set([rig]);
-  const frames = attachmentsForClip(playbackFrames(tree, treeSnapshot(tree), roots, []), roots);
-  expect(frames.size).toBe(1);
+  const playback = playbackFrames(tree, treeSnapshot(tree), roots, []);
+  expect(playback.frames.size).toBe(1);
   const clip = attachmentClips({
     name: 'Turn',
     sample(_, out) {
       out.set(rig, new Map([['Pivot', { position: [{ x: 4, y: 0, z: 0 }] }]]));
     },
-  })(frames);
+  })(playback);
   const out = new Map<string, BoneTransport>();
   clip.sample(0.1, out, false);
   const rider = runPass(seatBoneAttachments, tree).get(rig + '/Flag')!;
@@ -63,9 +69,9 @@ external_skeleton = NodePath("../Model/Skeleton3D/Rig")`);
   const rig = 'Root/Model/Rig';
   const roots = new Set([rig]);
   const tracks = [rig];
-  const frames = attachmentsForClip(playbackFrames(tree, treeSnapshot(tree), roots, tracks), roots);
-  expect(frames.size).toBe(1);
-  const placement = mixerPlacementInputs(frames, tracks);
+  const playback = playbackFrames(tree, treeSnapshot(tree), roots, tracks);
+  expect(playback.frames.size).toBe(1);
+  const placement = mixerPlacementInputs(playback, tracks);
   expect(placement?.paths.has(rig)).toBe(true);
   const clip = attachmentClips(
     {
@@ -81,7 +87,7 @@ external_skeleton = NodePath("../Model/Skeleton3D/Rig")`);
       },
       present: () => undefined,
     }
-  )(frames, placement);
+  )(playback, placement);
   const out = new Map<string, BoneTransport>();
   clip.sample(0.1, out, false);
   const rider = runPass(seatBoneAttachments, tree).get('Root/Flag')!;
@@ -107,6 +113,11 @@ it('translates through an attached GLB and preserves unknown paths', async () =>
   expect(poseTree(projected)).toBe(projected);
   const path = 'Root/Model/Skeleton3D/Inner/Skeleton3D/Holder/Flag';
   expect(displayPath(projected, path)).toBe('Root/Model/Inner/Holder/Flag');
+  const paths = posePaths(tree);
+  expect(posePaths(projected)).toBe(paths);
+  expect(paths.toFrame('Root/Model/Inner/Holder/Flag')).toBe(path);
+  expect(paths.toFrame('Root/Model/Inner/Missing')).toBe('Root/Model/Inner/Missing');
+  expect(paths.toDisplay(path + '/Missing')).toBe(path + '/Missing');
   expect(displayPath(projected, path + '/Missing')).toBe(path + '/Missing');
   expect(displayPath(tree, path)).toBe(path);
 });
@@ -134,4 +145,45 @@ it('projects a replacement GLB after a layout walk', async () => {
   const glb = await skeletonGlb();
   const next = new LiveTree(tree.roots, { ...tree.ctx, glbCache: { getCached: () => glb } });
   expect(poseTree(next).at(path)!.step.node).not.toBe(before);
+});
+
+it('publishes only the current display key after a renamed attachment changes joint', async () => {
+  const { tree } = await rigScene(attachedRig, await renamedAttachmentGlb('Hip'));
+  const replacement = await renamedAttachmentGlb('Wrist');
+  const next = new LiveTree(tree.roots, { ...tree.ctx, glbCache: { getCached: () => replacement } });
+  const imported = 'Root/Model/Armature/Skeleton3D/Sword/Rig';
+  let key = '';
+  const bind = attachmentClips({
+    name: 'Turn',
+    sample(time, out) {
+      out.set(key, new Map([['Pivot', { position: [{ x: 8 * time, y: 0, z: 0 }] }]]));
+    },
+  });
+  for (const [current, joint] of [
+    [tree, 'Hip'],
+    [next, 'Wrist'],
+  ] as const) {
+    key = 'Root/Model/Armature/' + joint + '/Sword/Rig';
+    const paths = posePaths(current);
+    expect(paths.toDisplay(imported)).toBe(key);
+    expect(paths.toFrame(key)).toBe(imported);
+    const seats = runPass(seatBoneAttachments, current);
+    const seat = seats.get(key + '/Flag')!;
+    expect(seat.posePath).toBe(key);
+    expect(seat).toBe(seats.get(imported + '/Flag'));
+    const selection = playbackFrames(current, treeSnapshot(current), new Set([key]));
+    expect(selection.paths).toBe(paths);
+    expect(samePlayback(selection, playbackFrames(current, treeSnapshot(current), new Set([key])))).toBe(
+      true
+    );
+    const clip = bind(selection);
+    for (const time of [0.25, 0.75, 0.125]) {
+      const updates = new Map<string, BoneTransport>();
+      clip.sample(time, updates, time === 0.125);
+      expect([...updates.keys()]).toEqual([key]);
+      const value = updates.get(key);
+      if (!value || !('drawn' in value)) throw new Error('Missing pose');
+      expect(seat.localUnder(value).origin.x).toBe(8 * time);
+    }
+  }
 });
