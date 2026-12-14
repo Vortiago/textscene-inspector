@@ -11,7 +11,8 @@ const width = 1920;
 const height = 1080;
 const lightCount = 64; // Eight rows of eight lights span two 32-bit masks.
 const surfaceCount = 256; // A 16 by 16 grid gives each light several overlapping draws.
-const warmup = 20; // Repeat each camera and lighting phase before starting the timer.
+const options = parseLightOptions(process.argv.slice(2));
+const warmup = options.warmup ?? 20; // Repeat each camera and lighting phase before starting the timer.
 const samples = 80; // Eight observations in the upper tenth for the p90 measurement.
 const spatial = '/packages/textscene-core/src/shaders/spatial/';
 
@@ -38,7 +39,7 @@ function workload(name, step, observe) {
 }
 
 function warm(step) {
-  for (let i = 0; i < warmup; i++) step(i);
+  for (let i = 0; i < warmup; i++) step(i % samples);
 }
 
 function checksumOf(checksum, value) {
@@ -200,7 +201,7 @@ function recordCameraRows(uniforms) {
         digest.update(matrix);
       }
       for (const entry of perView) {
-        matrix.set(entry.value[0].elements);
+        matrix.set((entry.array ?? entry.value)[0].elements);
         digest.update(matrix);
       }
       viewport.value.toArray(vectors, 0);
@@ -228,7 +229,7 @@ function sceneWithCamera(THREE) {
   };
 }
 
-function bindViews(THREE, name, uniforms, bind) {
+function bindViews(THREE, name, uniforms, bind, perView = 1) {
   const scene = sceneWithCamera(THREE);
   const second = sceneWithCamera(THREE);
   second.width = 1280;
@@ -250,7 +251,7 @@ function bindViews(THREE, name, uniforms, bind) {
     let checksum = 0;
     for (let index = 0; index < surfaceCount; index++) {
       // Reverse the order each frame so both cameras reach the digest outside the timer.
-      const view = alternate && (index + frame) % 2 ? second : scene;
+      const view = alternate && (Math.floor(index / perView) + frame) % 2 ? second : scene;
       const inverse = bind(view, index);
       checksum = Math.imul(checksum, 31) + Math.round(inverse.elements[0] * 1000);
     }
@@ -259,7 +260,11 @@ function bindViews(THREE, name, uniforms, bind) {
   const observe = () => recordCameraRows(uniforms);
   return [
     workload(name, (frame) => step(frame, false), observe),
-    workload(name + ' alternating cameras', (frame) => step(frame, true), observe),
+    workload(
+      name + (perView === 1 ? ' alternating cameras' : ' across two views'),
+      (frame) => step(frame, true),
+      observe
+    ),
   ];
 }
 
@@ -272,21 +277,31 @@ function bindSurfaces(THREE, spatialFrameOf, SCENE_BINDINGS, writeBindings) {
   });
 }
 
-function* bindCompatibility(
+function* bindProgram(
   THREE,
   { transpileSpatial, disposeSpatial },
-  { specialiseSpatial, writeSpatialBindings }
+  { specialiseSpatial, writeSpatialBindings },
+  renderingMethod
 ) {
   const shader = transpileSpatial('shader_type spatial; void fragment() { ALBEDO = vec3(0.5); }', {
-    renderingMethod: 'gl_compatibility',
+    renderingMethod,
   });
   try {
     specialiseSpatial(shader, { drawsDirectionalSoftShadows: false, directionalLights: [] });
     const inverse = shader.uniforms.get('scene_data_block.data.inv_projection_matrix');
-    yield* bindViews(THREE, 'bind Compatibility scene per surface', shader.uniforms, (scene) => {
-      writeSpatialBindings(shader, scene);
-      return inverse.value;
-    });
+    const name = renderingMethod === 'gl_compatibility' ? 'Compatibility' : 'Forward+';
+    // The Forward+ cluster belongs to a view, so bind each viewport's draws together.
+    const perView = renderingMethod === 'forward_plus' ? surfaceCount / 2 : 1;
+    yield* bindViews(
+      THREE,
+      `bind ${name} scene per surface`,
+      shader.uniforms,
+      (scene) => {
+        writeSpatialBindings(shader, scene);
+        return inverse.value;
+      },
+      perView
+    );
   } finally {
     disposeSpatial(shader);
   }
@@ -456,12 +471,13 @@ async function runCpu(root, { shadows, godot, eachCaster, shadowDraws, allocatio
     function* workloads() {
       yield* lighting(THREE, pairing, showSceneElements);
       yield* bindSurfaces(THREE, spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings);
-      yield* bindCompatibility(THREE, compiler, bindings);
+      yield* bindProgram(THREE, compiler, bindings, 'gl_compatibility');
       yield packLightRows(THREE, TemplateBlock, false);
       yield packLightRows(THREE, TemplateBlock, true);
       yield packMaterialInputs(THREE, TemplateBlock);
       yield* retainShadows(THREE, ViewportShadowAtlas);
       yield accessors(methods.findPortedAccessor);
+      yield* bindProgram(THREE, compiler, bindings, 'forward_plus');
     }
 
     const results = [];
@@ -493,7 +509,6 @@ async function runCpu(root, { shadows, godot, eachCaster, shadowDraws, allocatio
   }
 }
 
-const options = parseLightOptions(process.argv.slice(2));
 const { output, root, webgl, frames, godot } = options;
 let report;
 if (webgl) {

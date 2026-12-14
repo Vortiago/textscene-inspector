@@ -21,13 +21,21 @@ It measures light pairing for plain and mixed lights,
 cluster updates on an unchanged view, energy edits, camera movement, scene uniform binding and
 shadow retention. The camera rows move and zoom one camera, resize the viewport at a fixed aspect ratio and
 change one ambient component between samples. They then bind 256
-surfaces. Each method runs once with that camera and once switching to a second camera on
-every other draw. The Forward+ rows write the scene table. The Compatibility rows bind
-a lit spatial shader. Compare each row to itself across checkouts. `cameraSha256` covers the
+surfaces. Each method runs once with that camera and once with two cameras.
+The scene uniform rows write the Forward+ scene table alone. The Forward+ and Compatibility
+program rows run the full binding path on the same lit spatial shader. The table and
+Compatibility rows alternate cameras on every draw. Forward+ draws 128 surfaces in each
+viewport to measure the cluster change once per view.
+Compare each row to itself across checkouts. `cameraSha256` covers the
 projection, view, both inverse matrices, per-view projection lists and the main camera's
 inverse view when bound. It also covers viewport size, screen pixel size and ambient colour with energy.
 In the alternating case the last draw changes cameras each sample. Both views
 contribute to the digest.
+
+Use `--warmup 160` on both CPU runs to replay two full 80-step cycles before timing. The
+default is 20 steps. Inspect `ms` in order to see whether an early change in runtime speed
+still affects the sample. Allocation sampling uses the same warmup. `perf:compare` requires
+matching warmup counts.
 
 The host row resolves the getter and setter of 256 properties per sample. It rotates through
 two camera controls, two light settings and two user-defined instance parameters. It measures
