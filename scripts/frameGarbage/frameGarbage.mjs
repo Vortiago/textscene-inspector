@@ -92,14 +92,18 @@ export function functionOf(variable) {
   return null;
 }
 
-/** Each variable `fn` reads, in the closures built inside it too, since those run with it. */
-export function variablesReadBy(fn, scopeManager) {
-  const variables = [];
+/** Include closures built in the frame, since they run with it. */
+function visitReads(fn, scopeManager, read) {
   const visit = (scope) => {
-    scope.references.forEach((reference) => reference.resolved && variables.push(reference.resolved));
+    scope.references.forEach((reference) => reference.resolved && read(reference));
     scope.childScopes.forEach(visit);
   };
   visit(scopeManager.acquire(fn));
+}
+
+export function variablesReadBy(fn, scopeManager) {
+  const variables = [];
+  visitReads(fn, scopeManager, (reference) => variables.push(reference.resolved));
   return variables;
 }
 
@@ -110,6 +114,45 @@ function returnedBy(fn) {
   return last?.type === 'ReturnStatement' ? last.argument : null;
 }
 
+function constValue(variable) {
+  const binding = variable?.defs[0];
+  return binding?.type === 'Variable' &&
+    binding.parent.kind === 'const' &&
+    binding.node.id.type === 'Identifier'
+    ? binding.node.init
+    : null;
+}
+
+// A perObject factory runs once per owner, but the method called on its result runs on every draw.
+function cachedMethod({ identifier, resolved }, sourceCode) {
+  const parent = identifier.parent;
+  const owner = parent.type === 'CallExpression' && parent.callee === identifier ? parent : identifier;
+  const member = owner.parent;
+  if (member.type !== 'MemberExpression' || member.object !== owner || member.parent.callee !== member)
+    return null;
+  const key = member.computed ? member.property.value : member.property.name;
+  if (typeof key !== 'string') return null;
+  const call = owner === identifier ? constValue(resolved) : owner;
+  if (call?.type !== 'CallExpression' || call.callee.type !== 'Identifier') return null;
+  const factory = constValue(findVariable(sourceCode, call.callee));
+  if (factory?.type !== 'CallExpression' || factory.callee.type !== 'Identifier') return null;
+  const imported = findVariable(sourceCode, factory.callee)?.defs[0];
+  if (
+    imported?.type !== 'ImportBinding' ||
+    imported.parent.source.value !== '@textscene/utils/perObject' ||
+    imported.node.imported?.name !== 'perObject'
+  )
+    return null;
+  const made = returnedBy(functionIn(factory.arguments[0]));
+  if (made?.type !== 'NewExpression' || made.callee.type !== 'Identifier') return null;
+  const declaring = findVariable(sourceCode, made.callee)?.defs[0]?.node;
+  if (declaring?.type !== 'ClassDeclaration') return null;
+  const method = declaring.body.body.find(
+    (part) => !part.static && (part.computed ? part.key?.value : part.key?.name) === key
+  );
+  return functionIn(method?.value);
+}
+
 /** A frame hook can receive a method of a local object, including one made by a memoised factory. */
 function hookFunction(value, sourceCode) {
   if (value?.type === 'Identifier') return functionOf(findVariable(sourceCode, value));
@@ -118,14 +161,7 @@ function hookFunction(value, sourceCode) {
   if (typeof key !== 'string') return null;
   let owner = value.object;
   if (owner.type === 'Identifier') {
-    const binding = findVariable(sourceCode, owner)?.defs[0];
-    if (
-      binding?.type !== 'Variable' ||
-      binding.parent.kind !== 'const' ||
-      binding.node.id.type !== 'Identifier'
-    )
-      return null;
-    owner = binding.node.init;
+    owner = constValue(findVariable(sourceCode, owner));
   }
   if (owner?.type === 'CallExpression' && nameOf(owner.callee) === 'useMemo')
     owner = returnedBy(functionIn(owner.arguments[0]));
@@ -151,7 +187,10 @@ export function perFrameFunctions(sourceCode, hookValues) {
   const reach = (fn) => {
     if (!fn || perFrame.has(fn) || isColdTagged(fn, sourceCode)) return;
     perFrame.add(fn);
-    variablesReadBy(fn, scopeManager).forEach((variable) => reach(functionOf(variable)));
+    visitReads(fn, scopeManager, (reference) => {
+      reach(functionOf(reference.resolved));
+      reach(cachedMethod(reference, sourceCode));
+    });
   };
   hookValues.forEach((value) => reach(hookFunction(value, sourceCode)));
   return perFrame;

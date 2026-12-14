@@ -18,6 +18,20 @@ const reportedOn = (...lines) =>
   linter.verify(lines.join('\n'), CONFIG, 'sample.ts').map((message) => message.messageId ?? message.message);
 
 describe('the per-frame GPU wait rule', () => {
+  it('finds waits in cached renderer helpers without including unrelated methods', () => {
+    expect(
+      reportedOn(
+        "import { perObject } from '@textscene/utils/perObject';",
+        'class State {',
+        '  draw(gl) { gl.finish(); }',
+        '  inspect(gl) { gl.getError(); }',
+        '}',
+        'const cache = perObject(() => new State());',
+        'useFrame(() => { const state = cache(gl); state.draw(gl); });'
+      )
+    ).toEqual(['gpuWait']);
+  });
+
   it('catches a synchronous target read even through the renderer wrapper', () => {
     expect(
       reportedOn(

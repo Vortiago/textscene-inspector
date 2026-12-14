@@ -62,6 +62,48 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ]);
   });
 
+  it('follows calls on a class cached per renderer, both direct and through a local name', () => {
+    expect(
+      reportedOn(
+        "import { perObject as byOwner } from '@textscene/utils/perObject';",
+        'class Units {',
+        '  begin() { this.targets.length = 0; }',
+        '  finish() { this.textures.length = 0; }',
+        '  dispose() { this.unused.length = 0; }',
+        '}',
+        'const unitsOf = byOwner((gl) => new Units(gl));',
+        PER_FRAME,
+        'function draw(gl) {',
+        '  unitsOf(gl).begin();',
+        '  const units = unitsOf(gl);',
+        "  units['finish']();",
+        '}',
+        'function teardown(gl) { unitsOf(gl).dispose(); }'
+      )
+    ).toEqual(['lengthWrite', 'lengthWrite']);
+  });
+
+  it('accepts retaining capacity, cold methods, shadowed names and unrelated factories', () => {
+    expect(
+      reportedOn(
+        "import { perObject } from '@textscene/utils/perObject';",
+        "import { perObject as other } from './cache';",
+        'class Units {',
+        '  begin() { truncate(this.targets, 0); }',
+        '  /** @notPerFrame a new target needs storage */',
+        '  grow() { this.targets.length = 0; }',
+        '  teardown() { this.targets.length = 0; }',
+        '}',
+        'const unitsOf = perObject(() => new Units());',
+        'const unrelated = other(() => new Units());',
+        PER_FRAME,
+        'function draw(gl, key) { unitsOf(gl).begin(); unitsOf(gl).grow(); unitsOf(gl)[key](); unrelated(gl).teardown(); }',
+        PER_FRAME,
+        'function tick(unitsOf, gl) { unitsOf(gl).teardown(); }'
+      )
+    ).toEqual([]);
+  });
+
   it('refuses a spread', () => {
     expect(reportedOn(PER_FRAME, 'function draw(list) { return [...list]; }')).toEqual(['spread']);
   });
