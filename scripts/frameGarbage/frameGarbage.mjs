@@ -520,6 +520,10 @@ function bindingMatrixClone(node) {
   const matrix = node.callee.object;
   if (node.arguments.length || matrix.type !== 'MemberExpression' || !CAMERA_MATRICES.has(nameOf(matrix)))
     return false;
+  return bindingValue(node);
+}
+
+function bindingValue(node) {
   const fn = node.parent.type === 'ReturnStatement' ? node.parent.parent.parent : node.parent;
   if (!isFunction(fn) || returnedBy(fn) !== node) return false;
   const field = fn.parent;
@@ -531,7 +535,10 @@ function bindingMatrixClone(node) {
 const GARBAGE_SYNTAX = {
   ForOfStatement: () => 'forOf',
   ArrayPattern: () => 'arrayPattern',
-  ArrayExpression: arrayGarbage,
+  ArrayExpression: (node, sourceCode) =>
+    node.elements.length === 1 && node.elements[0]?.type === 'MemberExpression' && bindingValue(node)
+      ? 'bindingList'
+      : arrayGarbage(node, sourceCode),
   AssignmentExpression: (node) =>
     nameOf(node.left) === 'length' && node.left.type === 'MemberExpression' ? 'lengthWrite' : null,
   SpreadElement: () => 'spread',
@@ -540,7 +547,10 @@ const GARBAGE_SYNTAX = {
     const name = threeConstructor(node.callee, sourceCode);
     if (BOUNDS.has(name)) return 'newBounds';
     if ((name === 'Matrix3' || name === 'Matrix4') && localBinding(node)) return 'newMatrix';
-    if (MATH_VALUES.has(name) && localTemporary(node, sourceCode)) return 'newMathValue';
+    if (MATH_VALUES.has(name)) {
+      if (bindingValue(node)) return 'bindingVector';
+      if (localTemporary(node, sourceCode)) return 'newMathValue';
+    }
     return bufferAllocation(node, sourceCode);
   },
   CallExpression: (node, sourceCode) => {
@@ -624,6 +634,10 @@ const noGarbage = {
         'Scheduling a timer each frame allocates work for the event loop. Keep one timer on the owner and track the last update.',
       recreatedList:
         'Clearing the map drops its lists every frame. Keep each list while its key is active and refill it with the current items.',
+      bindingVector:
+        'Building a vector in a binding allocates on every surface. Retain it until an input component changes.',
+      bindingList:
+        'Wrapping the same uniform in a new array allocates on every surface. Retain the list with its entry.',
       bindingMatrixClone:
         'Cloning a camera matrix in a binding allocates on every surface. Use matrixResult to retain a snapshot until a component changes.',
       missingTarget:

@@ -3,7 +3,12 @@ import type { ShaderQuality } from './packedSpecialisation.js';
 import type { NodeFrame, TextureNode, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
-import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
+import {
+  SCENE_BINDINGS,
+  beforeEachDraw,
+  specialiseSpatial,
+  writeSpatialBindings,
+} from './spatialBindings.js';
 import { spatialFrameOf } from './spatialFrame.js';
 import { compatibilityFrame } from './compatibility/compatibilityFrame.js';
 import { renderInGodotRows } from '../pipeline/godotRows.js';
@@ -84,6 +89,46 @@ describe('a draw of a live camera', () => {
         expect(frame.camera).toBe(base.camera);
       }
     }
+  });
+
+  it('keeps scene vectors and projection lists through other draws and rereads live values', () => {
+    const camera = new THREE.PerspectiveCamera();
+    const scene = {
+      ...sceneOf(camera),
+      shadowViewport: new THREE.Vector2(640, 320),
+      shadowScreen: new THREE.Vector2(800, 400),
+    };
+    const read = (name: string) => {
+      const binding = SCENE_BINDINGS.find((entry) => entry.uniform === 'scene_data_block.data.' + name)!;
+      return binding.value(spatialFrameOf(scene, false));
+    };
+    const viewport = read('viewport_size') as THREE.Vector2;
+    const pixel = read('screen_pixel_size') as THREE.Vector2;
+    const ambient = read('ambient_light_color_energy') as THREE.Vector4;
+    const view = read('projection_matrix_view') as THREE.Matrix4[];
+    const inverse = read('inv_projection_matrix_view') as THREE.Matrix4[];
+    const other = spatialFrameOf(sceneOf(new THREE.PerspectiveCamera(64)), true);
+    for (const binding of SCENE_BINDINGS) binding.value(other);
+    expect(read('viewport_size')).toBe(viewport);
+    expect(read('screen_pixel_size')).toBe(pixel);
+    expect(read('ambient_light_color_energy')).toBe(ambient);
+    expect(read('projection_matrix_view')).toBe(view);
+    expect(read('inv_projection_matrix_view')).toBe(inverse);
+    scene.shadowScreen.set(128, 256);
+    scene.shadowViewport.set(-0, 32);
+    scene.ambientLight.setRGB(0.2, 0.45, 0.1);
+    camera.zoom = 1.5;
+    camera.updateProjectionMatrix();
+    expect(read('viewport_size')).toEqual(new THREE.Vector2(-0, 32));
+    expect(read('screen_pixel_size')).toEqual(new THREE.Vector2(1 / 128, 1 / 256));
+    expect(read('ambient_light_color_energy')).toEqual(new THREE.Vector4(0.2, 0.45, 0.1, 1));
+    expect(read('projection_matrix_view')).not.toEqual(view);
+    expect(read('inv_projection_matrix_view')).not.toEqual(inverse);
+    expect(viewport.toArray()).toEqual([640, 320]);
+    expect(pixel.toArray()).toEqual([1 / 800, 1 / 400]);
+    expect(ambient.toArray()).toEqual([1, 1, 1, 1]);
+    scene.shadowViewport.x = 0;
+    expect((read('viewport_size') as THREE.Vector2).x).toBe(0);
   });
 
   it('updates the Compatibility lens and its inverse together after a view offset or zoom', () => {

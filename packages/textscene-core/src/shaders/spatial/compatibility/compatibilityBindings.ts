@@ -235,19 +235,19 @@ const UNCOMPRESSED_SURFACE: readonly Binding<undefined>[] = [
   {
     uniform: 'compressed_aabb_position',
     godot: 'rasterizer_scene_gles3.cpp:3740',
-    /** @perFrame */
+    /** @notPerFrame assigned once by bindCompatibilityDraws while building the material */
     value: () => new THREE.Vector3(0, 0, 0),
   },
   {
     uniform: 'compressed_aabb_size',
     godot: 'rasterizer_scene_gles3.cpp:3741',
-    /** @perFrame */
+    /** @notPerFrame assigned once by bindCompatibilityDraws while building the material */
     value: () => new THREE.Vector3(1, 1, 1),
   },
   {
     uniform: 'uv_scale',
     godot: 'rasterizer_scene_gles3.cpp:3742',
-    /** @perFrame */
+    /** @notPerFrame assigned once by bindCompatibilityDraws while building the material */
     value: () => new THREE.Vector4(0, 0, 0, 0),
   },
 ];

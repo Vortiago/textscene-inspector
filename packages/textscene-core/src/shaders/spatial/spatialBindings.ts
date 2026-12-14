@@ -1,5 +1,6 @@
 import { bindAreaLightTextures, specialiseAreaLights, type AreaLightTextures } from './areaLights.js';
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import type { NodeFrame } from 'three/webgpu';
 import { spatialFrameOf, type SpatialFrame } from './spatialFrame.js';
 import { matrixResult } from '../pipeline/matrixResult.js';
@@ -158,6 +159,43 @@ function usesRoughnessLimiter(frame: SpatialFrame): boolean {
   return !frame.isAlphaPass && roughnessLimiterOf(frame).isEnabled;
 }
 
+// A projection already has a distinct lifetime for each version of a camera's lens.
+const projectionListOf = perObject((matrix: THREE.Matrix4) => [matrix]);
+
+function sizeReader() {
+  const heldBy = perObject<THREE.Camera, { value?: THREE.Vector2 }>(() => ({}));
+  return /** @perFrame */ (camera: THREE.Camera, x: number, y: number) => {
+    const held = heldBy(camera);
+    const last = held.value;
+    if (last && Object.is(last.x, x) && Object.is(last.y, y)) return last;
+    held.value = new THREE.Vector2(x, y);
+    return held.value;
+  };
+}
+
+// A material can still hold any prior value when another draw changes the viewport or environment.
+const viewportOf = sizeReader();
+const pixelOf = sizeReader();
+const ambientOf = perObject<THREE.Camera, { value?: THREE.Vector4 }>(() => ({}));
+
+/** @perFrame */
+function ambientValue({ camera, ambientLight, sky }: SpatialFrame): THREE.Vector4 {
+  const { r, g, b } = ambientLight;
+  const energy = sky?.energyMultiplier ?? 1;
+  const held = ambientOf(camera);
+  const last = held.value;
+  if (
+    last &&
+    Object.is(last.x, r) &&
+    Object.is(last.y, g) &&
+    Object.is(last.z, b) &&
+    Object.is(last.w, energy)
+  )
+    return last;
+  held.value = new THREE.Vector4(r, g, b, energy);
+  return held.value;
+}
+
 /** The template's `scene_data.viewport_size`, which an emulated point's size is measured in. */
 export const VIEWPORT_SIZE = `${SCENE_DATA}.viewport_size`;
 
@@ -191,13 +229,13 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.projection_matrix_view`,
     godot: 'render_scene_data_rd.cpp:100-101',
     /** @perFrame */
-    value: (frame) => [frame.projection],
+    value: (frame) => projectionListOf(frame.projection),
   },
   {
     uniform: `${SCENE_DATA}.inv_projection_matrix_view`,
     godot: 'render_scene_data_rd.cpp:102',
     /** @perFrame */
-    value: (frame) => [frame.inverseProjection],
+    value: (frame) => projectionListOf(frame.inverseProjection),
   },
   {
     uniform: `${SCENE_DATA}.main_cam_inv_view_matrix`,
@@ -233,15 +271,15 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: VIEWPORT_SIZE,
     godot: 'render_scene_data_rd.cpp:130-131',
     /** @perFrame */
-    value: ({ shadowViewport, width, height }) =>
-      new THREE.Vector2(shadowViewport?.x ?? width, shadowViewport?.y ?? height),
+    value: ({ camera, shadowViewport, width, height }) =>
+      viewportOf(camera, shadowViewport?.x ?? width, shadowViewport?.y ?? height),
   },
   {
     uniform: `${SCENE_DATA}.screen_pixel_size`,
     godot: 'render_scene_data_rd.cpp:133-135',
     /** @perFrame */
-    value: ({ shadowScreen, width, height }) =>
-      new THREE.Vector2(1 / (shadowScreen?.x ?? width), 1 / (shadowScreen?.y ?? height)),
+    value: ({ camera, shadowScreen, width, height }) =>
+      pixelOf(camera, 1 / (shadowScreen?.x ?? width), 1 / (shadowScreen?.y ?? height)),
   },
   /** @perFrame */
   { uniform: `${SCENE_DATA}.time`, godot: 'render_scene_data_rd.cpp:149', value: (scene) => scene.time },
@@ -274,9 +312,7 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.ambient_light_color_energy`,
     godot: 'render_scene_data_rd.cpp:165-185, 229-233',
     // The alpha is the background energy, which every read of the sky takes (`:167`).
-    /** @perFrame */
-    value: ({ ambientLight, sky }) =>
-      new THREE.Vector4(ambientLight.r, ambientLight.g, ambientLight.b, sky?.energyMultiplier ?? 1),
+    value: ambientValue,
   },
   {
     uniform: `${SCENE_DATA}.emissive_exposure_normalization`,

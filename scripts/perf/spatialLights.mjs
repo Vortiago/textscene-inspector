@@ -184,7 +184,13 @@ function* lighting(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElement
 function recordCameraRows(uniforms) {
   const names = ['projection_matrix', 'inv_projection_matrix', 'view_matrix', 'inv_view_matrix'];
   if (uniforms.has('scene_data_block.data.main_cam_inv_view_matrix')) names.push('main_cam_inv_view_matrix');
-  const entries = names.map((name) => uniforms.get('scene_data_block.data.' + name));
+  const read = (name) => uniforms.get('scene_data_block.data.' + name);
+  const entries = names.map(read);
+  const perView = ['projection_matrix_view', 'inv_projection_matrix_view'].map(read).filter(Boolean);
+  const viewport = read('viewport_size');
+  const pixel = read('screen_pixel_size');
+  const ambient = read('ambient_light_color_energy');
+  const vectors = new Float64Array(8);
   const digest = createHash('sha256');
   const matrix = new Float64Array(16);
   return {
@@ -193,6 +199,14 @@ function recordCameraRows(uniforms) {
         matrix.set(entry.value.elements);
         digest.update(matrix);
       }
+      for (const entry of perView) {
+        matrix.set(entry.value[0].elements);
+        digest.update(matrix);
+      }
+      viewport.value.toArray(vectors, 0);
+      pixel.value.toArray(vectors, 2);
+      ambient.value.toArray(vectors, 4);
+      digest.update(vectors);
     },
     summary() {
       return { cameraSha256: digest.digest('hex') };
@@ -217,6 +231,9 @@ function sceneWithCamera(THREE) {
 function bindViews(THREE, name, uniforms, bind) {
   const scene = sceneWithCamera(THREE);
   const second = sceneWithCamera(THREE);
+  second.width = 1280;
+  second.height = 720;
+  second.ambientLight.setRGB(0.75, 0.5, 0);
   second.camera.position.z = 3;
   second.camera.rotation.y = -0.4;
   second.camera.fov = 83;
@@ -226,6 +243,9 @@ function bindViews(THREE, name, uniforms, bind) {
     camera.position.x = frame / samples;
     camera.zoom = 1 + frame / samples;
     camera.updateProjectionMatrix();
+    scene.width = width - 16 * (frame % 8);
+    scene.height = height - 9 * (frame % 8);
+    scene.ambientLight.r = frame / samples;
     scene.time = second.time = frame / 60;
     let checksum = 0;
     for (let index = 0; index < surfaceCount; index++) {

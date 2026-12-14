@@ -54,6 +54,30 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     );
   });
 
+  it('catches a fresh vector or singleton array returned for every surface of a binding', () => {
+    const direct = (get) =>
+      reportedOn(
+        "import * as THREE from 'three';",
+        `const bindings = [{ uniform: 'size', godot: 'source', ${PER_FRAME} value: ${get} }];`
+      );
+    expect(direct('({ width, height }) => new THREE.Vector2(width, height)')).toEqual(['bindingVector']);
+    expect(direct('frame => { return new THREE.Vector4(frame.r, frame.g, frame.b, 1); }')).toEqual([
+      'bindingVector',
+    ]);
+    expect(direct('frame => [frame.projection]')).toEqual(['bindingList']);
+    expect(direct('frame => retained(frame.camera, frame.width, frame.height)')).toEqual([]);
+    expect(direct('frame => listOf(frame.projection)')).toEqual([]);
+    expect(direct('frame => new Local.Vector2(frame.width, frame.height)')).toEqual([]);
+    expect(
+      reportedOn(
+        "import { Vector2 } from 'three';",
+        PER_FRAME,
+        'function snapshot(size) { return new Vector2(size.x, size.y); }'
+      )
+    ).toEqual([]);
+    expect(reportedOn(PER_FRAME, 'function snapshot(frame) { return [frame.view]; }')).toEqual([]);
+  });
+
   it('refuses for...of', () => {
     expect(reportedOn(PER_FRAME, 'function draw(set) { for (const item of set) item(); }')).toEqual([
       'forOf',
