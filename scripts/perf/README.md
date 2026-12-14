@@ -23,8 +23,9 @@ shadow retention. The camera rows move and zoom one camera between samples, then
 surfaces. Each method runs once with that camera and once switching to a second camera on
 every other draw. The Forward+ rows write the scene table. The Compatibility rows bind
 a lit spatial shader. Compare each row to itself across checkouts. `cameraSha256` covers the
-projection, view and both inverse matrices after every sample. In the alternating case the
-last draw changes cameras each sample. Both views contribute to the digest.
+projection, view, both inverse matrices and the main camera's inverse view when bound.
+In the alternating case the last draw changes cameras each sample. Both views
+contribute to the digest.
 
 The host row resolves the getter and setter of 256 properties per sample. It rotates through
 two camera controls, two light settings and two user-defined instance parameters. It measures
@@ -54,6 +55,18 @@ Each row keeps the samples in order (`ms`), the longest step (`maxMs`) and their
 `replacedClusterBytes` sums the sizes of new cluster word arrays seen across the measured
 frames. A reused array contributes zero even when its contents change. This measures one
 source of allocation. The times cover the individual CPU operations and cannot predict FPS.
+
+Use `--allocations` on both sides to sample temporary objects as well. The CPU workloads
+run again after timing, with fresh input state and the same warmup and step order.
+Each batch checksum must match its timed run. The sampler includes garbage collected
+during the run and excludes the output hashes. `bytesPerBatch` estimates JavaScript
+heap allocation. A zero at one site means V8 sampled nothing there.
+
+```sh
+pnpm perf:lights --allocations --source ../original --out /tmp/heap-before.json
+pnpm perf:lights --allocations --out /tmp/heap-after.json
+pnpm perf:compare /tmp/heap-before.json /tmp/heap-after.json
+```
 
 ## Directional shadow casters
 

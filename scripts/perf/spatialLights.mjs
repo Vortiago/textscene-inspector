@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import { sourceServer } from '../sourceServer.mjs';
 import { batchTimes } from './batchTimes.mjs';
+import { sampleBatches, samplingInterval } from './batchAllocations.mjs';
 import { parseLightOptions } from './lightOptions.mjs';
 
 const width = 1920;
@@ -32,8 +33,20 @@ function lightAt(THREE, index) {
   };
 }
 
-function measure(name, step, observe) {
+function workload(name, step, observe) {
+  return { name, step, observe };
+}
+
+function warm(step) {
   for (let i = 0; i < warmup; i++) step(i);
+}
+
+function checksumOf(checksum, value) {
+  return (Math.imul(checksum, 31) + value) >>> 0;
+}
+
+function measure(name, step, observe) {
+  warm(step);
   const times = [];
   let checksum = 0;
   const observation = observe?.();
@@ -42,13 +55,14 @@ function measure(name, step, observe) {
     const value = step(i);
     times.push(performance.now() - start);
     observation?.sample();
-    checksum = (Math.imul(checksum, 31) + value) >>> 0;
+    checksum = checksumOf(checksum, value);
   }
   const timings = batchTimes(times.map((time) => Number(time.toFixed(4))));
   return { name, ...timings, checksum, ...observation?.summary() };
 }
 
-function record(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) {
+/** Consume each workload before advancing. The next one can change the same lights or camera. */
+function* lighting(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) {
   const lights = Array.from({ length: lightCount }, (_, index) => lightAt(THREE, index));
   const surfaces = Array.from({ length: surfaceCount }, (_, i) =>
     new THREE.Box3().setFromCenterAndSize(
@@ -65,18 +79,18 @@ function record(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) 
     }
     return score;
   }
-  const results = [measure('pair plain lights', () => pair())];
+  yield workload('pair plain lights', () => pair());
   for (let i = 0; i < lights.length; i += 4) {
     lights[i].size = 0.2;
     lights[i + 1].projectorRect = new THREE.Vector4(0, 0, 1, 1);
   }
-  results.push(measure('pair mixed lights', () => pair()));
+  yield workload('pair mixed lights', () => pair());
   // A comparison checkout may only have the package entry point.
   if (RenderLightPairs) {
     const pairs = new RenderLightPairs();
     pairs.update(lights);
     for (const box of surfaces) deepStrictEqual(pairs.forBox(box, 1), pairedLightsOf(lights, box, 1));
-    results.push(measure('pair mixed lights per render', () => pair(pairs)));
+    yield workload('pair mixed lights per render', () => pair(pairs));
   }
   const camera = new THREE.PerspectiveCamera(60, width / height, 0.05, 100);
   let texture;
@@ -115,52 +129,46 @@ function record(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) 
     cluster = showSceneElements(buffers, { camera, width, height, positionalLights: lights.slice() });
     return cluster.words[Math.floor(cluster.height / 2) * (cluster.typeSize / cluster.height)];
   }
-  results.push(measure('unchanged light values', draw, observe));
-  results.push(
-    measure(
-      'animate energy',
-      (i) => {
-        lights[0].energy = 1 + (i % 10) * 0.1;
-        return draw();
-      },
-      observe
-    )
+  yield workload('unchanged light values', draw, observe);
+  yield workload(
+    'animate energy',
+    (i) => {
+      lights[0].energy = 1 + (i % 10) * 0.1;
+      return draw();
+    },
+    observe
   );
-  results.push(
-    measure(
-      'pan camera',
-      (i) => {
-        camera.position.x = i / samples;
-        camera.updateMatrixWorld();
-        return draw();
-      },
-      observe
-    )
+  yield workload(
+    'pan camera',
+    (i) => {
+      camera.position.x = i / samples;
+      camera.updateMatrixWorld();
+      return draw();
+    },
+    observe
   );
   camera.position.x = 0;
   camera.updateMatrixWorld();
-  results.push(
-    measure(
-      'move and resize lights',
-      (i) => {
-        for (let j = 0; j < lights.length; j++) {
-          const light = lights[j];
-          const angle = ((i + j) / samples) * Math.PI * 2;
-          const depth = Math.floor(j / 8) * 3 + 1;
-          light.transform.makeRotationY(angle).setPosition((j % 8) * 3 - 10, 1, 5 * Math.sin(angle) - depth);
-          light.range = 3 + Math.cos(angle);
-          light.spotAngle = 45 + 25 * Math.sin(angle);
-        }
-        return draw();
-      },
-      observe
-    )
+  yield workload(
+    'move and resize lights',
+    (i) => {
+      for (let j = 0; j < lights.length; j++) {
+        const light = lights[j];
+        const angle = ((i + j) / samples) * Math.PI * 2;
+        const depth = Math.floor(j / 8) * 3 + 1;
+        light.transform.makeRotationY(angle).setPosition((j % 8) * 3 - 10, 1, 5 * Math.sin(angle) - depth);
+        light.range = 3 + Math.cos(angle);
+        light.spotAngle = 45 + 25 * Math.sin(angle);
+      }
+      return draw();
+    },
+    observe
   );
-  return results;
 }
 
 function recordCameraRows(uniforms) {
   const names = ['projection_matrix', 'inv_projection_matrix', 'view_matrix', 'inv_view_matrix'];
+  if (uniforms.has('scene_data_block.data.main_cam_inv_view_matrix')) names.push('main_cam_inv_view_matrix');
   const entries = names.map((name) => uniforms.get('scene_data_block.data.' + name));
   const digest = createHash('sha256');
   const matrix = new Float64Array(16);
@@ -215,8 +223,8 @@ function bindViews(THREE, name, uniforms, bind) {
   }
   const observe = () => recordCameraRows(uniforms);
   return [
-    measure(name, (frame) => step(frame, false), observe),
-    measure(name + ' alternating cameras', (frame) => step(frame, true), observe),
+    workload(name, (frame) => step(frame, false), observe),
+    workload(name + ' alternating cameras', (frame) => step(frame, true), observe),
   ];
 }
 
@@ -229,7 +237,7 @@ function bindSurfaces(THREE, spatialFrameOf, SCENE_BINDINGS, writeBindings) {
   });
 }
 
-function bindCompatibility(
+function* bindCompatibility(
   THREE,
   { transpileSpatial, disposeSpatial },
   { specialiseSpatial, writeSpatialBindings }
@@ -240,7 +248,7 @@ function bindCompatibility(
   try {
     specialiseSpatial(shader, { drawsDirectionalSoftShadows: false, directionalLights: [] });
     const inverse = shader.uniforms.get('scene_data_block.data.inv_projection_matrix');
-    return bindViews(THREE, 'bind Compatibility scene per surface', shader.uniforms, (scene) => {
+    yield* bindViews(THREE, 'bind Compatibility scene per surface', shader.uniforms, (scene) => {
       writeSpatialBindings(shader, scene);
       return inverse.value;
     });
@@ -273,7 +281,7 @@ function packLightRows(THREE, TemplateBlock, dense) {
   const rows = block.writers.get('lighting.rows').array;
   const energy = block.writers.get('lighting.energy');
   for (let i = 0; i < lightCount; i++) rows[i] = new THREE.Vector4(i, 1, 2, 3);
-  return measure(
+  return workload(
     dense ? 'pack every light row' : 'pack one scalar beside light rows',
     (frame) => {
       let checksum = 0;
@@ -312,7 +320,7 @@ function packMaterialInputs(THREE, TemplateBlock) {
       return [name, array];
     })
   );
-  return measure(
+  return workload(
     'pack mixed material inputs',
     (frame) => {
       let checksum = 0;
@@ -344,7 +352,7 @@ function accessors(find) {
     ['MeshInstance3D', 'instance_shader_parameters/strength'],
     ['ColorRect', 'instance_shader_parameters/user_color'],
   ];
-  return measure('resolve host property methods', (frame) => {
+  return workload('resolve host property methods', (frame) => {
     let checksum = 0;
     for (let index = 0; index < surfaceCount; index++) {
       const [type, property] = edits[(frame + index) % edits.length];
@@ -357,12 +365,12 @@ function accessors(find) {
   });
 }
 
-function retainShadows(THREE, ViewportShadowAtlas) {
+function* retainShadows(THREE, ViewportShadowAtlas) {
   const atlas = new ViewportShadowAtlas();
   const lights = new Set(Array.from({ length: lightCount }, () => new THREE.PointLight()));
   for (const light of lights) atlas.bindShadow(light.shadow);
   try {
-    return measure('retain shadow maps', () => {
+    yield workload('retain shadow maps', () => {
       atlas.retain(lights);
       return lights.size;
     });
@@ -371,7 +379,7 @@ function retainShadows(THREE, ViewportShadowAtlas) {
   }
 }
 
-async function runCpu(root, { shadows, godot, eachCaster, shadowDraws }) {
+async function runCpu(root, { shadows, godot, eachCaster, shadowDraws, allocations }) {
   const server = await sourceServer(root);
   try {
     // The source loader and Node can hold different three.js constructors even at the same revision.
@@ -408,17 +416,37 @@ async function runCpu(root, { shadows, godot, eachCaster, shadowDraws }) {
     const { ViewportShadowAtlas } = await server.ssrLoadModule(
       '/packages/textscene-core/src/shaders/shadows/positional/viewportShadowAtlas.ts'
     );
-    const results = record(THREE, pairing, showSceneElements);
-    results.push(...bindSurfaces(THREE, spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings));
     const compiler = await server.ssrLoadModule(spatial + 'transpileSpatial.ts');
-    results.push(...bindCompatibility(THREE, compiler, bindings));
-    results.push(packLightRows(THREE, TemplateBlock, false), packLightRows(THREE, TemplateBlock, true));
-    results.push(packMaterialInputs(THREE, TemplateBlock));
-    results.push(retainShadows(THREE, ViewportShadowAtlas));
     const methods = await server.ssrLoadModule('/packages/textscene-core/src/scene/nodeMethods.ts');
-    results.push(accessors(methods.findPortedAccessor));
+    function* workloads() {
+      yield* lighting(THREE, pairing, showSceneElements);
+      yield* bindSurfaces(THREE, spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings);
+      yield* bindCompatibility(THREE, compiler, bindings);
+      yield packLightRows(THREE, TemplateBlock, false);
+      yield packLightRows(THREE, TemplateBlock, true);
+      yield packMaterialInputs(THREE, TemplateBlock);
+      yield* retainShadows(THREE, ViewportShadowAtlas);
+      yield accessors(methods.findPortedAccessor);
+    }
+
+    const results = [];
+    for (const { name, step, observe } of workloads()) results.push(measure(name, step, observe));
+    if (allocations) {
+      let index = 0;
+      for (const { name, step } of workloads()) {
+        const result = results[index++];
+        warm(step);
+        let checksum = 0;
+        result.allocations = await sampleBatches((frame) => {
+          checksum = checksumOf(checksum, step(frame));
+        }, samples);
+        if (result.name !== name || result.checksum !== checksum)
+          throw new Error(`Allocation run differs from the timed batch for ${name}`);
+      }
+    }
     return {
       ...setup,
+      ...(allocations && { samplingInterval }),
       width,
       height,
       lightCount,

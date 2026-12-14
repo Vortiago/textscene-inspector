@@ -19,6 +19,17 @@ describe('parseLightOptions', () => {
     }
   });
 
+  it('keeps heap sampling separate from both WebGL and the shadow harness', () => {
+    expect(parseLightOptions(['--source', REPO_ROOT, '--allocations', '--out', 'cpu.json'])).toEqual({
+      root: REPO_ROOT,
+      output: 'cpu.json',
+      allocations: true,
+    });
+    expect(() => parseLightOptions(['--webgl', '--allocations'])).toThrow('--allocations');
+    expect(() => parseLightOptions(['--allocations', '--shadows'])).toThrow('--allocations');
+    expect(() => parseLightOptions(['--allocations', '--allocations'])).toThrow();
+  });
+
   it('compares the selected shadow implementation to the engine on request', () => {
     const branch = ['--source', REPO_ROOT];
     expect(parseLightOptions(['--shadows', ...branch])).toEqual({

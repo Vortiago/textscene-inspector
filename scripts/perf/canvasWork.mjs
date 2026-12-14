@@ -4,10 +4,9 @@ import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 import { batchTimes } from './batchTimes.mjs';
 import { canvasLayout, canvasSpans } from './canvasLayout.mjs';
 import { canvasShadows } from './canvasShadows.mjs';
-import { allocationRows, allocationSites } from './heapProfile.mjs';
+import { sampleBatches, samplingInterval } from './batchAllocations.mjs';
 
 const phases = 8;
-const samplingInterval = 2048;
 const white = { r: 1, g: 1, b: 1, a: 1 };
 const axes = [1, 0, 0, 0, 0, 1, 0, 0];
 const shape = {
@@ -215,33 +214,6 @@ function snapshot(hash, children, batchRecordsOf) {
   }
 }
 
-async function sample(step, samples) {
-  const { Session } = await import('node:inspector/promises');
-  const session = new Session();
-  session.connect();
-  try {
-    await session.post('HeapProfiler.startSampling', {
-      samplingInterval,
-      includeObjectsCollectedByMajorGC: true,
-      includeObjectsCollectedByMinorGC: true,
-    });
-    for (let i = 0; i < samples; i++) step(i);
-    const { profile } = await session.post('HeapProfiler.stopSampling');
-    const rows = allocationRows(
-      allocationSites(profile),
-      ({ functionName, url }) => (url ? { functionName, file: url.split('/').at(-1) } : { functionName }),
-      samples
-    );
-    return {
-      samples: profile.samples.length,
-      bytesPerBatch: rows.bytesPerFrame,
-      sites: rows.sites.map(({ bytesPerFrame, ...site }) => ({ ...site, bytesPerBatch: bytesPerFrame })),
-    };
-  } finally {
-    session.disconnect();
-  }
-}
-
 /** New pixel view per capture, with the backing store sized and filled before measurement. */
 export function canvasReadback(reverse, { width, height }) {
   const pixels = new Uint8Array(width * height * 4);
@@ -357,7 +329,8 @@ export async function measureCanvas(server, { samples, allocations, workloads = 
       results.push(measureSteps(step, record, spec.name, warmup, samples));
     }
     if (allocations) {
-      for (const [index, step] of steps.entries()) results[index].allocations = await sample(step, samples);
+      for (const [index, step] of steps.entries())
+        results[index].allocations = await sampleBatches(step, samples);
     }
     return {
       threeRevision: THREE.REVISION,
