@@ -5,7 +5,9 @@
  * the GLB's own node names.
  */
 import { useIsUnownedSubtree } from '../../contexts/UnownedSubtreeContext.js';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { usePhysicalLightUnits } from '../../contexts/ProjectSettingsContext';
+import { applyPhysicalLightUnits } from '../../../resources/formats/glb/importedLights';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { NodeComponentProps } from '../../NodeComponentRegistry';
 import { useGlb } from '../../../resources/useGlb';
@@ -22,7 +24,12 @@ import { glbNodeLinks } from './glbNodeLinks';
 import { useAnimatedGlbVisibility } from './useAnimatedGlbVisibility';
 import { useUniqueNamePaths } from '../../useUniqueNames';
 import { useInstancingNodeTransform } from './instancingNodeTransform';
-import { applyGlbNodeOverrides, hiddenGlbFramePaths, hiddenGlbObjects } from './glbNodeOverrides';
+import {
+  glbLightOverrides,
+  applyGlbNodeOverrides,
+  hiddenGlbFramePaths,
+  hiddenGlbObjects,
+} from './glbNodeOverrides';
 import { flattenGlbObjects, GLB_ANIMATION_PLAYER_NAME, type GlbObjectEntry } from './glbHierarchy';
 import {
   usePlayerTransport,
@@ -71,6 +78,12 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   // One flattening of the clone, shared by selection, visibility, overrides and material slots.
   const entries = object ? flattenGlbObjects(object) : NO_ENTRIES;
 
+  const physical = usePhysicalLightUnits();
+  useLayoutEffect(() => {
+    if (!physical || !object) return;
+    const writes = glbLightOverrides(object, entries, root.rawProperties, overrides);
+    return applyPhysicalLightUnits(writes);
+  }, [object, entries, physical, root.rawProperties, overrides]);
   const worldRoot = useWorldRoot();
   const seats = useLiveScenePass(glbFrameSeats, object && importedBoneTables(object) ? root.path : null);
   // The clone is per consumer and stable, so re-applying on a change of its inputs is enough.

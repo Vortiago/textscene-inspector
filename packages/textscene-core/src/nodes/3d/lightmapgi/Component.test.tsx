@@ -1,7 +1,7 @@
 /** <LightmapGI> hands its baked data to the scene's lightmaps, which light the nodes it names. */
 
 import { describe, expect, it } from 'vitest';
-import { PRACTICAL_DOF_DEFAULTS } from '../../../godot/rendering/environment/depthOfField';
+import { decodeCameraAttributes } from '../../../resources/cameraattributes/decode';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { TscnParser } from '../../../parser/TscnParser';
@@ -48,15 +48,14 @@ const bakedAt = (exposure: number) =>
   `probe_data = {\n"bounds": AABB(0, 0, 0, 0, 0, 0), "points": PackedVector3Array(), "tetrahedra": PackedInt32Array(), ` +
   `"bsp": PackedInt32Array(), "sh": PackedColorArray(), "interior": false, "baked_exposure": ${exposure}\n}\n`;
 
-function PublishedExposure({ multiplier }: { multiplier: number }) {
+function PublishedExposure({ multiplier, physical }: { multiplier: number; physical?: boolean }) {
   usePublishCameraAttributes({
     status: 'resolved',
-    attributes: {
-      frustum: null,
-      exposureMultiplier: multiplier,
-      autoExposure: null,
-      dofBlur: PRACTICAL_DOF_DEFAULTS,
-    },
+    attributes: decodeCameraAttributes(
+      'CameraAttributesPractical',
+      { exposure_multiplier: String(multiplier) },
+      physical
+    ),
   });
   return null;
 }
@@ -68,11 +67,19 @@ interface Bake {
   lightmapLines?: string;
   /** The `exposure_multiplier` of the world's camera attributes, or none. */
   exposureMultiplier?: number;
+  physical?: boolean;
   /** The exposure the bake ran at, in the data's `probe_data`. */
   bakedExposure?: number;
 }
 
-async function mount({ atlas, shadowmask, lightmapLines = '', exposureMultiplier, bakedExposure }: Bake) {
+async function mount({
+  atlas,
+  shadowmask,
+  lightmapLines = '',
+  exposureMultiplier,
+  bakedExposure,
+  physical,
+}: Bake) {
   const fake = createFakeResourceLoader();
   if (atlas) fake.textureArrays.seed(ATLAS_PATH, atlas);
   if (shadowmask) fake.textureArrays.seed(SHADOWMASK_PATH, shadowmask);
@@ -83,7 +90,9 @@ async function mount({ atlas, shadowmask, lightmapLines = '', exposureMultiplier
   const renderer = await ReactThreeTestRenderer.create(
     <SceneStack loader={fake.loader} scene={parsed}>
       <WorldEnvironmentScope world="root">
-        {exposureMultiplier !== undefined && <PublishedExposure multiplier={exposureMultiplier} />}
+        {exposureMultiplier !== undefined && (
+          <PublishedExposure multiplier={exposureMultiplier} physical={physical} />
+        )}
         <NodeTree node={parsed.nodes[0]!} path="Root" />
       </WorldEnvironmentScope>
     </SceneStack>
@@ -104,6 +113,17 @@ describe('<LightmapGI> exposure', () => {
     fireSceneRender(scene, CAMERA);
     return lightmaps.assignmentFor('Root/Floor')?.lightmap.exposureScale;
   }
+
+  it('reads a physical bake at the normalized camera exposure over the baked exposure once', async () => {
+    expect(
+      await exposureScaleInRender({
+        atlas: oneLayer(),
+        exposureMultiplier: 2,
+        physical: true,
+        bakedExposure: 0.25,
+      })
+    ).toBeCloseTo(200 / 3072007 / 0.25, 10);
+  });
 
   it('reads the atlas at the world exposure over the exposure the bake ran at', async () => {
     expect(await exposureScaleInRender({ atlas: oneLayer(), exposureMultiplier: 2, bakedExposure: 4 })).toBe(

@@ -86,7 +86,10 @@ const SLOT_GATES: Readonly<Record<TextureSlot, string | null>> = {
   subsurf_scatter_texture: 'subsurf_scatter_enabled',
 };
 
-export function decodeStandardMaterial3D(properties: Record<string, string>): StandardMaterial3DData {
+export function decodeStandardMaterial3D(
+  properties: Record<string, string>,
+  physical = false
+): StandardMaterial3DData {
   const albedo = parseColorOrUndefined(properties['albedo_color']);
   // Godot stores sRGB and its `source_color` uniform converts to linear before the
   // shader, as three's `color` expects. Not clamped: `albedo_color` has no range hint,
@@ -98,7 +101,10 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
   const emission = emissionScalars(
     parseColorOrUndefined(properties['emission']),
     floatOr(properties['emission_energy_multiplier'], 1, CONTEXT),
-    emissionEnabled
+    emissionEnabled,
+    physical
+      ? floatOr(properties.emission_intensity, BASE_MATERIAL_3D_DEFAULTS.emissionIntensity, CONTEXT)
+      : undefined
   );
 
   // Godot's flag-gated features. An omitted scalar is the constructor's default, as

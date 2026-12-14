@@ -5,6 +5,7 @@
  * from it, so surfaces the sun does not reach go black.
  */
 
+import { usePhysicalLightUnits } from '../../../r3f/contexts/ProjectSettingsContext';
 import { useMemo } from 'react';
 import { createEnvironmentSettings } from '../../../resources/environment/build';
 import { ENVIRONMENT } from '../../../resources/environment/kind';
@@ -33,13 +34,14 @@ export function useEnvironmentOf(reference: ScopedReference | null): Environment
   const skyRead = useReferencedResource(environment?.sky ?? null, SKY);
   const sky = skyRead.value ?? null;
 
+  const physical = usePhysicalLightUnits();
   const clearColor = useProjectClearColorSrgb();
   // Apart from the sky, so a sky `.tres` that loads later keeps `settings`, and with it the
   // compositor's effect.
   const properties = environment?.properties;
   const settings = useMemo(
-    () => (properties ? createEnvironmentSettings(properties, clearColor) : null),
-    [properties, clearColor]
+    () => (properties ? createEnvironmentSettings(properties, clearColor, physical) : null),
+    [properties, clearColor, physical]
   );
 
   const glowMap = useGlowMap(settings, environment?.glowMap ?? null);

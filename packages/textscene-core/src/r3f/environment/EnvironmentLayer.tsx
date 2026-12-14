@@ -90,7 +90,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
       {hasFog && showsBackgroundColor(settings.background.mode) && (
         <FogOnlySky
           color={settings.background.color}
-          energyMultiplier={settings.background.energyMultiplier}
+          energyMultiplier={settings.background.energyMultiplier * (settings.background.intensity ?? 1)}
           ignoresExposure={settings.background.ignoresExposure === true}
           isClearColor={settings.background.mode === BackgroundMode.BG_CLEAR_COLOR}
           rotation={settings.skyRotation}
@@ -108,6 +108,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
         <AtHolder path={holderPath}>
           <SkyLayer
             sky={sky}
+            intensity={settings.background.intensity}
             asBackground={showsSky}
             energyMultiplier={settings.background.energyMultiplier}
             rotation={settings.skyRotation}

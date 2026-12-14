@@ -46,6 +46,12 @@ With `auto_exposure_enabled`, the tone-map pass and the glow's bright pass divid
 
 The luminance steps from the last frame's towards this frame's at `auto_exposure_speed`, as Godot's does. A WorldEnvironment's `camera_attributes` also carries the depth of field, which the Camera3D sheet describes.
 
-## Known limitations
+## Physical light units
 
-- **Not drawn** Physical light units have no effect.
+With `rendering/lights_and_shadows/use_physical_light_units` enabled, each viewport scales `exposure_multiplier` by its camera’s normalization. CameraAttributesPhysical divides by aperture squared × shutter speed × (100 / sensitivity) × 1.2. CameraAttributesPractical multiplies by sensitivity / 3,072,007. A render without attributes applies no exposure correction, so raw sunlight can saturate the frame.
+
+In a physical project the editor’s preview environment supplies default CameraAttributesPractical. When the preview yields to a WorldEnvironment, its attributes go away too, even if that WorldEnvironment has none.
+
+Imported GLB lights take their energy from glTF intensity. In physical mode they also read the scene’s overrides for energy, colour, temperature and intensity. The last write to `light_intensity_lux` or `light_intensity_lumens` sets the same value.
+
+Volumetric fog scatters the exposed light times `light_volumetric_fog_energy`. Existing lightmaps read at the normalized exposure divided by `baked_exposure` when camera attributes apply. Lightmap baking, VoxelGI and SDFGI remain outside this coverage.

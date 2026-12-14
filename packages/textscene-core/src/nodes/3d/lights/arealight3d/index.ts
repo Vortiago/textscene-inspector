@@ -5,6 +5,7 @@ import { parseAreaLight3D } from './parser';
 
 const areaLight3DRegistration: NodeTypeRegistration = {
   typeName: 'AreaLight3D',
+  readsRepeatedWrites: true,
   parser: parseAreaLight3D,
 };
 

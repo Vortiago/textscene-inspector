@@ -7,6 +7,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  projectUsesPhysicalLightUnits,
   projectThemeScale,
   projectViewportSize,
   projectDefaultFontHinting,
@@ -118,4 +119,8 @@ export function ProjectSettingsProvider({ children }: ProjectSettingsProviderPro
 /** The active scene's project settings. Safe without a provider. */
 export function useProjectSettings(): ProjectSettingsValue {
   return useContext(ProjectSettingsContext);
+}
+
+export function usePhysicalLightUnits(): boolean {
+  return projectUsesPhysicalLightUnits(useProjectSettings().settings);
 }

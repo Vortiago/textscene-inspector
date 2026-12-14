@@ -8,6 +8,8 @@ renders_as: THREE scene.environment / background / tone mapping / fog
 
 The resource a `WorldEnvironment` holds: background and sky, ambient light, tone mapping, glow, colour adjustments, depth fog, volumetric fog and screen-space reflections. The editor injects a preview Environment on a scene that declares none (ADR-0025). Each section drives one feature from its own fixture.
 
+In a project with physical light units enabled, `background_intensity` (30,000 nits by default) multiplies `background_energy_multiplier` for the colour background and sky. Sky ambient light and reflections also read the sky at the viewport’s exposure times the intensity over the baked exposure. Flat ambient light keeps its own energy.
+
 ## Background sky
 
 <!-- compare: image=unit-sky-procedural status=done fixture=unit-sky-procedural.tscn -->

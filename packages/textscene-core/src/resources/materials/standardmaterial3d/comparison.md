@@ -8,6 +8,8 @@ renders_as: a THREE.MeshStandardMaterial / MeshPhysicalMaterial
 
 Godot's default 3D surface. The scalar PBR base maps onto `MeshStandardMaterial`, and clearcoat, rim, anisotropy or refraction upgrade it to `MeshPhysicalMaterial`. Each section drives one feature from its own fixture.
 
+In a project with physical light units enabled, `emission_intensity` (1,000 nits by default) multiplies `emission_energy_multiplier` for the emission colour and texture. Each viewport applies its own exposure to the result.
+
 ## Metallic / roughness
 
 <!-- compare: image=unit-material-metallic status=done fixture=unit-material-metallic.tscn -->
@@ -25,8 +27,6 @@ Godot reads a roughness map and a metallic map from the channel that `roughness_
 <!-- compare: image=unit-material-emissive status=done fixture=unit-material-emissive.tscn -->
 
 An emissive sphere at `emission_energy = 2.0` glows cyan in both, and the preview environment blooms it. `emission_operator` is honoured, including MULTIPLY with no texture, which emits nothing. `emission_on_uv2` samples the mesh's UV2. The `glb-lightmap-uv2` golden draws it through a GLB's unwrapped UV2. The `primitive-mesh-uv2` golden draws it through the UV2 that each ported primitive builds under `add_uv2`.
-
-- **Approximated** `emission_intensity` is ignored. `emission_energy_multiplier` alone drives the strength.
 
 ## Emission texture
 

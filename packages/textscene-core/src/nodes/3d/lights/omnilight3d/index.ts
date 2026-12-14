@@ -5,6 +5,7 @@ import { parseOmniLight3D } from './parser';
 
 const omniLight3DRegistration: NodeTypeRegistration = {
   typeName: 'OmniLight3D',
+  readsRepeatedWrites: true,
   parser: parseOmniLight3D,
 };
 

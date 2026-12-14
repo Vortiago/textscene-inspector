@@ -12,11 +12,12 @@ import type { AuthoredSky } from '../../resources/sky/types';
 import { decodeSky } from '../../resources/sky/decode';
 import { skyMaterialText } from '../../resources/sky/skyMaterialText';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
+import { withProject } from '../testing/ProjectFixture';
 import { SkyLayer } from './SkyLayer';
 import { ownEnvironmentChanges, ShownEnvironment, useOwnEnvironment } from '../environment/sceneEnvironment';
 import { skyLightUserData } from './skyLight';
 import { observeSceneCamera } from '../sceneRenderCamera';
-import { skyEnergies, skyRotation } from './skyRadiance';
+import { renderedSky, skyEnergies, skyRotation } from './skyRadiance';
 import { REFLECTION_SLOT, shownValues, skyLayersSlot } from './skyRadiance.testkit';
 import { boundHandle, recordTextures, RendererProbe, withRenderTargets } from '../../testing/recordingWebGL';
 import { MAX_ROUGHNESS_LOD, skyOctmapLayout } from '../../godot/rendering/environment/skyReflection';
@@ -506,6 +507,7 @@ function Exposure({ multiplier }: { multiplier: number }) {
     status: 'resolved',
     attributes: {
       frustum: null,
+      exposureNormalization: 1,
       exposureMultiplier: multiplier,
       autoExposure: null,
       dofBlur: PRACTICAL_DOF_DEFAULTS,
@@ -600,6 +602,29 @@ describe('SkyLayer under an exposure', () => {
         fireSceneRender(scene, camera);
         return read();
       });
+
+    it('scales IBL by nits at each camera and leaves a render without attributes unscaled', async () => {
+      built.next = skyEnvironment();
+      const { scene } = await mount(exposed(0.25, sky({ energyMultiplier: 2, intensity: 8 })));
+      fireSceneRender(scene, camera);
+      expect(drawnBackgroundIntensity(scene)).toBe(4);
+      expect(renderedSky()?.energyMultiplier).toBe(2);
+      expect(renderedSky()?.iblExposure).toBe(2);
+      expect(drawnAt(scene, 0.5, () => renderedSky()?.iblExposure)).toBe(4);
+      expect(drawnAt(scene, null, () => renderedSky()?.iblExposure)).toBe(1);
+    });
+
+    it('divides GLES3 IBL exposure by the brightness already baked into the cube', async () => {
+      const Project = withProject('[rendering]\nrenderer/rendering_method="gl_compatibility"\n');
+      built.next = skyEnvironment();
+      const { scene } = await mount(
+        <Project>{exposed(0.25, sky({ energyMultiplier: 2, intensity: 8 }))}</Project>
+      );
+      fireSceneRender(scene, camera);
+      expect(renderedSky()?.energies[0]).toBe(4);
+      expect(renderedSky()?.iblExposure).toBe(0.5);
+      expect(drawnAt(scene, null, () => renderedSky()?.iblExposure)).toBe(1);
+    });
 
     it('reads the radiance the view baked at that exposure, and its own in its next render', async () => {
       built.next = skyEnvironment();

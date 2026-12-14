@@ -21,6 +21,7 @@ export interface SceneSky extends RadianceLayers {
   readonly worldToSky: THREE.Matrix3;
   /** `background_energy_multiplier`. */
   readonly energyMultiplier: number;
+  readonly iblExposure?: number;
   /** The sky's share of the ambient light, 0 when the ambient source takes none of it. */
   readonly ambientContribution: number;
   /** Whether the ambient source is the sky: the flag at any share (`render_scene_data_rd.cpp:189`). */
@@ -124,6 +125,6 @@ export const SCENE_SKY_BINDINGS: readonly Binding<SpatialScene>[] = [
   {
     uniform: `${SCENE_DATA}.IBL_exposure_normalization`,
     godot: 'render_scene_data_rd.cpp:240-246, 255',
-    value: ({ sky, emissiveExposure }) => (sky ? emissiveExposure : 1),
+    value: ({ sky, emissiveExposure }) => (sky ? (sky.iblExposure ?? emissiveExposure) : 1),
   },
 ];

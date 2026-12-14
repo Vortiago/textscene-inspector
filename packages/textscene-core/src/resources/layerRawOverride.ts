@@ -10,6 +10,7 @@ import {
   headingLine,
   keepHeadingLine,
   mapPropertyWrites,
+  overlayPropertyWrites,
 } from '../parser/overridePropertyWrites.js';
 import type { TscnNode } from '../parser/types.js';
 import type { ParsedHeading } from '../parser/utils.js';
@@ -32,9 +33,11 @@ export function layerRawOverride(
   const written = mapPropertyWrites(overrideRaw, (key, value) =>
     resolveDeprecatedProperty(base.type, key, value)
   );
-  const rawProperties = { ...canonicalisePropertyBag(base.type, base.rawProperties), ...written };
+  const { parser, readsRepeatedWrites } = parserRegistrationOf(base.type);
+  const held = canonicalisePropertyBag(base.type, base.rawProperties);
+  // A spread alone leaves a rewritten key in its old position among aliases.
+  const rawProperties = readsRepeatedWrites ? overlayPropertyWrites(held, written) : { ...held, ...written };
   keepHeadingLine(seat.rawProperties, rawProperties);
-  const { parser } = parserRegistrationOf(base.type);
   return {
     rawProperties,
     properties: parser(headingOf(seat, base.type), rawProperties, {

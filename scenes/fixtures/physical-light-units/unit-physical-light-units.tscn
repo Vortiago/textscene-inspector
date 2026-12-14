@@ -1,0 +1,57 @@
+[gd_scene format=3]
+
+; The one variable: physical light units. Only this golden enables them in project.godot.
+; Camera sensitivity and shutter (cameraattributes/decode.test.ts) expose the sun and omni
+; (Component.light-props.test.tsx), warm tint (light.test.ts), background (environment/build.test.ts)
+; and emissive sphere (emission.test.ts) together.
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 1
+background_color = Color(0.5, 0.5, 0.5, 1)
+background_intensity = 7500.0
+ambient_light_source = 2
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_energy = 0.2
+
+[sub_resource type="CameraAttributesPhysical" id="Camera_1"]
+exposure_sensitivity = 200.0
+exposure_shutter_speed = 50.0
+
+[sub_resource type="StandardMaterial3D" id="Floor_1"]
+albedo_color = Color(0.8, 0.8, 0.8, 1)
+roughness = 1.0
+
+[sub_resource type="PlaneMesh" id="Plane_1"]
+material = SubResource("Floor_1")
+size = Vector2(20, 20)
+
+[sub_resource type="StandardMaterial3D" id="Glow_1"]
+albedo_color = Color(0, 0, 0, 1)
+emission_enabled = true
+emission = Color(1, 0.5, 0, 1)
+emission_intensity = 20000.0
+
+[sub_resource type="SphereMesh" id="Sphere_1"]
+material = SubResource("Glow_1")
+
+[node name="Physical" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+camera_attributes = SubResource("Camera_1")
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("Plane_1")
+
+[node name="Sphere" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.5, 0)
+mesh = SubResource("Sphere_1")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.8660254037844386, 0, -0.8660254037844386, 0.5, 0, 5, 0)
+light_intensity_lux = 20000.0
+light_temperature = 3000.0
+
+[node name="Omni" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1, 0)
+light_intensity_lumens = 50000.0

@@ -9,7 +9,8 @@ import type * as THREE from 'three';
 import type { OmniLight3DProperties } from './types';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../../r3f/nodeTransform';
-import { parseColorToHex } from '../../../../utils/colorParser';
+import { usePhysicalLightUnits } from '../../../../r3f/contexts/ProjectSettingsContext';
+import { lightColor } from '../shared/lightStrength';
 import { omniShadowBias } from '../../../../shaders/shadows/shadowBias';
 import { omniLight3DAabb } from '../../../../godot/scene/light';
 import { NodeAabb } from '../../../../r3f/components/NodeAabb';
@@ -25,10 +26,17 @@ export function OmniLight3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as OmniLight3DProperties;
   const lightRef = useRef<THREE.PointLight | null>(null);
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
-  const color = parseColorToHex(properties.light_color);
+  const physical = usePhysicalLightUnits();
+  const color = useMemo(() => lightColor(properties, physical), [properties, physical]);
   const { distance, shadowNear, shadowFar } = positionalLightRange(properties.omni_range);
   const projector = useOmniProjector(properties.light_projector);
-  const { intensity, shadowOpacity, userData } = usePositionalLight(lightRef, properties, projector);
+  const { intensity, shadowOpacity, userData } = usePositionalLight(
+    'OmniLight3D',
+    physical,
+    lightRef,
+    properties,
+    projector
+  );
   const aabb = useMemo(() => omniLight3DAabb(properties.omni_range), [properties.omni_range]);
   const drawsLight = useDrawsEditorOnly(properties.editor_only);
   useCubeShadowCopy(properties);

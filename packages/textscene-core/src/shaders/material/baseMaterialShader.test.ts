@@ -56,6 +56,23 @@ describe('baseMaterialSurface', () => {
     expect(parameters.roughness).toEqual(real(0.25));
   });
 
+  it.each(['StandardMaterial3D', 'ORMMaterial3D'] as const)(
+    'uses unitless emission by default and nits on request for %s',
+    (type) => {
+      const properties = {
+        emission_enabled: 'true',
+        emission_energy_multiplier: '1.5',
+        emission_intensity: '200',
+      };
+      const ordinary = baseMaterialSurface(type, properties, NO_TEXTURES);
+      const physical = baseMaterialSurface(type, properties, NO_TEXTURES, true);
+
+      expect(ordinary.parameters.emission_energy).toEqual(real(1.5));
+      expect(physical.parameters.emission_energy).toEqual(real(300));
+      expect(physical.code).toBe(ordinary.code);
+    }
+  );
+
   it('names each texture by its sampler parameter', () => {
     const albedo = { name: 'albedo' };
 

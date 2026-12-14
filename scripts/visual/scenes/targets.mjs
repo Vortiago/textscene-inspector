@@ -239,6 +239,8 @@ export const TILE_AND_TARGET_SCENES = [
   // its tone curve leaves the root's LINEAR box untouched.
   { name: 'sub-viewport-own-world-glow', file: 'unit-sub-viewport-own-world-glow.tscn' },
   { name: 'sub-viewport-own-world-tonemap', file: 'unit-sub-viewport-own-world-tonemap.tscn' },
+  // The one variable: physical light units in project.godot.
+  { name: 'physical-light-units', file: 'physical-light-units/unit-physical-light-units.tscn' },
   // MSAA, each from the setting that turns it on: the root viewport's msaa_3d and msaa_2d, from a
   // Fixture project's project.godot, and a SubViewport's own msaa_3d and msaa_2d. The headers state
   // why no other golden shows them.

@@ -35,15 +35,20 @@ function whiteFor(properties: EnvironmentProperties): number {
  */
 export function createEnvironmentSettings(
   properties: EnvironmentProperties,
-  clearColor: Rgba
+  clearColor: Rgba,
+  physical = false
 ): EnvironmentSettings {
+  // Flat ambient takes only the multiplier (render_scene_data_rd.cpp:167-180).
+  const intensity = physical ? properties.background_intensity : 1;
+  const energy = properties.background_energy_multiplier * intensity;
   const backgroundColor =
     properties.background_mode === BackgroundMode.BG_CLEAR_COLOR ? clearColor : properties.background_color;
   return {
     background: {
       mode: properties.background_mode,
-      color: scaledRgb(backgroundColor, properties.background_energy_multiplier),
+      color: scaledRgb(backgroundColor, energy),
       energyMultiplier: properties.background_energy_multiplier,
+      ...(physical && { intensity }),
       canvasMaxLayer: properties.background_canvas_max_layer,
     },
     ...ambientFor(properties, backgroundColor),

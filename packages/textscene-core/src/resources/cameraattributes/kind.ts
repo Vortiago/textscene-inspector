@@ -9,8 +9,17 @@ import type { ResourceKind } from '../reading';
 import { decodeCameraAttributes } from './decode';
 import type { CameraAttributes } from './types';
 
-export const CAMERA_ATTRIBUTES: ResourceKind<CameraAttributes> = {
+const CAMERA_ATTRIBUTES: ResourceKind<CameraAttributes> = {
   name: 'CameraAttributes',
   accepts: (type) => CAMERA_ATTRIBUTES_TYPES.includes(type),
   decode: ({ type, properties }) => decodeCameraAttributes(type, properties),
 };
+
+const PHYSICAL_CAMERA_ATTRIBUTES: ResourceKind<CameraAttributes> = {
+  ...CAMERA_ATTRIBUTES,
+  decode: ({ type, properties }) => decodeCameraAttributes(type, properties, true),
+};
+
+export function cameraAttributesKind(physical: boolean): ResourceKind<CameraAttributes> {
+  return physical ? PHYSICAL_CAMERA_ATTRIBUTES : CAMERA_ATTRIBUTES;
+}

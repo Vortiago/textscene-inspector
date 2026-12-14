@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sRGBChannelToLinear as linear } from '../../../utils/colorSpace';
+import { decodeStandardMaterial3D } from './decode';
 import { emissionScalars } from './emission';
 
 describe('emissionScalars', () => {
@@ -59,4 +60,14 @@ describe('emissionScalars', () => {
     expect(emissionScalars(undefined, -5).emissionEnergy).toBe(0);
     expect(emissionScalars(undefined, 3, false).emissionEnergy).toBe(0);
   });
+});
+
+it('uses nits only in a physical project', () => {
+  const properties = { emission_enabled: 'true', emission_energy_multiplier: '2', emission_intensity: '320' };
+  expect(decodeStandardMaterial3D(properties, true).emission.emissiveIntensity).toBe(640);
+  expect(decodeStandardMaterial3D(properties, false).emission.emissiveIntensity).toBe(2);
+  expect(decodeStandardMaterial3D({ emission_enabled: 'true' }, true).emission.emissiveIntensity).toBe(1000);
+  expect(
+    decodeStandardMaterial3D({ ...properties, emission_intensity: '0' }, true).emission.emissiveIntensity
+  ).toBe(0);
 });

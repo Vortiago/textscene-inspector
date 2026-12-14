@@ -10,6 +10,7 @@ export const CAMERA_ATTRIBUTES_DEFAULTS = {
   focalLength: 35,
   focusDistance: 10,
   aperture: 16,
+  shutterSpeed: 100,
   near: 0.05,
   far: 4000,
   exposureMultiplier: 1,
@@ -39,4 +40,13 @@ const SENSOR_HEIGHT_MM = 24;
 // camera_attributes.cpp:382-386
 export function physicalFrustumFov(focalLength: number): number {
   return radToDeg(2 * Math.atan(SENSOR_HEIGHT_MM / (2 * focalLength)));
+}
+
+// camera_attributes.cpp:225-227,421-424
+export function exposureNormalization(
+  sensitivity: number,
+  physical?: { aperture: number; shutterSpeed: number }
+): number {
+  if (!physical) return sensitivity / 3072007;
+  return 1 / (physical.aperture ** 2 * physical.shutterSpeed * (100 / sensitivity) * 1.2);
 }

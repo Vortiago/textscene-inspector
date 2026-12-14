@@ -6,6 +6,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { withProject } from '../testing/ProjectFixture';
+import { useOptionalExposureFactor } from './worldExposure';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { CanvasWorkspaceProvider } from '../contexts/CanvasWorkspaceContext';
 import { TreeOrderProvider, type TreeOrder } from '../contexts/TreeOrderContext';
@@ -127,6 +129,36 @@ function compositorCount(renderer: Renderer): number {
 }
 
 describe('<WorldEnvironmentScope world="root">', () => {
+  it('withdraws Practical attributes when the physical preview yields to an authored world or is hidden', async () => {
+    const Project = withProject('[rendering]\nlights_and_shadows/use_physical_light_units=true\n');
+    let exposure: number | null = null;
+    function ReadExposure() {
+      exposure = useOptionalExposureFactor();
+      return null;
+    }
+    const view = (authored: boolean, show = true) => (
+      <Project>
+        {inRoot(
+          <>
+            <ReadExposure />
+            {authored && <Publisher resolution={resolved('authored')} />}
+          </>,
+          show,
+          false
+        )}
+      </Project>
+    );
+    const renderer = await ReactThreeTestRenderer.create(view(false));
+    expect(exposure).toBe(100 / 3072007);
+    await renderer.update(view(true));
+    expect(exposure).toBeNull();
+    await renderer.update(view(false));
+    expect(exposure).toBe(100 / 3072007);
+    await renderer.update(view(false, false));
+    expect(exposure).toBeNull();
+    await renderer.unmount();
+  });
+
   it('draws the preview environment for a world with no WorldEnvironment', async () => {
     expect(mountedLayers(await ReactThreeTestRenderer.create(inRoot(null)))).toEqual(['PreviewEnvironment']);
   });

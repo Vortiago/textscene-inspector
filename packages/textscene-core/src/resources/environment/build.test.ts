@@ -371,3 +371,21 @@ describe('AgX white end to end — select, then floor', () => {
     expect(resolvedWhite(ToneMapper.AGX, floored.toneMapping.white)).toBe(2);
   });
 });
+
+it('scales a colour background by nits while the flat ambient keeps the multiplier', () => {
+  const props = base({
+    background_color: { r: 0.5, g: 0, b: 0, a: 1 },
+    background_energy_multiplier: 2,
+    background_intensity: 500,
+  });
+  const settings = createEnvironmentSettings(props, DEFAULT_CLEAR_COLOR, true);
+  expect(settings.background.color.r).toBe(500);
+  expect(settings.background.intensity).toBe(500);
+  expect(settings.ambient?.energy).toBe(2);
+  expect(createEnvironmentSettings(props, DEFAULT_CLEAR_COLOR, false).background.color.r).toBe(1);
+  expect(createEnvironmentSettings(base(), DEFAULT_CLEAR_COLOR, true).background.intensity).toBe(30000);
+  expect(
+    createEnvironmentSettings(base({ background_intensity: 0 }), DEFAULT_CLEAR_COLOR, true).background
+      .intensity
+  ).toBe(0);
+});

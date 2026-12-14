@@ -46,16 +46,21 @@ export interface BaseMaterialSurface<Texture> {
   readonly textures: Readonly<Record<string, Texture>>;
 }
 
-/** The shader of a `materialClass` whose file writes `properties`, with `textures` by property. */
+/**
+ * The shader of a `materialClass` whose file writes `properties`, with `textures` by property.
+ * @param physical Pass true for Godot's `use_physical_light_units` to multiply emission energy by
+ * `emission_intensity` in nits. Omit it or pass false for unitless emission. Camera exposure is separate.
+ */
 export function baseMaterialSurface<Texture>(
   materialClass: MaterialClass,
   properties: Readonly<Record<string, string>>,
-  textures: Readonly<Record<string, Texture>>
+  textures: Readonly<Record<string, Texture>>,
+  physical = false
 ): BaseMaterialSurface<Texture> {
   const state = materialStateOf(materialClass, materialSettingsOf(properties));
   return {
     code: shaderTextOf(state.key),
-    parameters: materialParameters(state),
+    parameters: materialParameters(state, physical),
     textures: texturesByParameter(textures),
   };
 }

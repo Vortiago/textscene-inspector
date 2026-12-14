@@ -5,7 +5,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { PRACTICAL_DOF_DEFAULTS } from '../../../../godot/rendering/environment/depthOfField';
+import { decodeCameraAttributes } from '../../../../resources/cameraattributes/decode';
+import { withProject } from '../../../../r3f/testing/ProjectFixture';
+import { FogLightRows, FOG_LIGHT_TEXELS, FogLightTexel } from '../../../../r3f/fog/fogLights';
+import { texelOfRow } from '../../../../r3f/rowTexture/rowTexture.testkit';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -64,15 +67,14 @@ const area = (properties: Record<string, unknown> = {}) =>
     ...properties,
   });
 
-function Exposure({ multiplier }: { multiplier: number }) {
+function Exposure({ multiplier, physical }: { multiplier: number; physical?: boolean }) {
   const resolution: CameraAttributesResolution = {
     status: 'resolved',
-    attributes: {
-      frustum: null,
-      exposureMultiplier: multiplier,
-      autoExposure: null,
-      dofBlur: PRACTICAL_DOF_DEFAULTS,
-    },
+    attributes: decodeCameraAttributes(
+      'CameraAttributesPractical',
+      { exposure_multiplier: String(multiplier) },
+      physical
+    ),
   };
   usePublishCameraAttributes(resolution);
   return null;
@@ -171,4 +173,57 @@ describe('Light3D energy under an exposure', () => {
     expect(light.intensity).toBeCloseTo(LIGHT_INTENSITY_SCALE, 10);
     await renderer.unmount();
   });
+});
+
+const Project = withProject('[rendering]\nlights_and_shadows/use_physical_light_units=true\n');
+
+it.each([true, false])(
+  'converts area lumens before rectangle normalization (%s) and exposure',
+  async (normalize) => {
+    const panel = area({
+      area_size: { x: 2, y: 3 },
+      area_normalize_energy: normalize,
+      light_energy: 2,
+      light_intensity: 12000,
+      light_temperature: 3000,
+    });
+    const renderer = await ReactThreeTestRenderer.create(
+      <Project>{inWorld(0.25, <AreaLight3D node={panel} />)}</Project>
+    );
+    const scene = renderer.scene.instance as THREE.Scene;
+    const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
+    const intensity = (2 * 12000) / (2 * Math.PI) / (normalize ? 6 : 1);
+    expect(light.intensity).toBe(intensity);
+    expect(light.color.g).toBeCloseTo(
+      new THREE.Color().setRGB(0, 0.7202296257, 0, THREE.SRGBColorSpace).g,
+      6
+    );
+    fireSceneRender(scene, CAMERA);
+    expect(light.intensity).toBe(intensity * 0.25);
+    fireSceneRenderEnd(scene, CAMERA);
+    await renderer.unmount();
+  }
+);
+
+it('scatters physical sunlight at normalized camera exposure once in the volumetric fog buffer', async () => {
+  const renderer = await ReactThreeTestRenderer.create(
+    <Project>
+      <WorldEnvironmentScope world="subViewport">
+        <Exposure multiplier={2} physical />
+        <DirectionalLight3D
+          node={directional({ light_energy: 0.75, light_intensity: 40000, light_volumetric_fog_energy: 0.5 })}
+        />
+      </WorldEnvironmentScope>
+    </Project>
+  );
+  const scene = renderer.scene.instance as THREE.Scene;
+  const light = instanceAs<THREE.DirectionalLight>(renderer.scene.findByType('DirectionalLight'));
+  const rows = new FogLightRows();
+  fireSceneRender(scene, CAMERA);
+  rows.pack([light], CAMERA);
+  const color = texelOfRow(FOG_LIGHT_TEXELS)(rows, 0, FogLightTexel.COLOR);
+  expect(color[0]).toBeCloseTo(light.color.r * 40000 * 0.75 * (200 / 3072007) * 0.5, 6);
+  fireSceneRenderEnd(scene, CAMERA);
+  expect(light.intensity).toBe(30000);
+  await renderer.unmount();
 });

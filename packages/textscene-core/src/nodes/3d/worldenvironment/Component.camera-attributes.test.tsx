@@ -1,5 +1,6 @@
 /** A WorldEnvironment publishes its CameraAttributes beside its Environment, each chosen apart. */
 
+import { withProject } from '../../../r3f/testing/ProjectFixture';
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { WorldEnvironment } from './Component';
@@ -64,4 +65,26 @@ describe('WorldEnvironment camera_attributes', () => {
       ])
     ).toBe(1);
   });
+});
+
+it('normalizes the world after the project loads and clears exposure when attributes are removed', async () => {
+  const Project = withProject('[rendering]\nlights_and_shadows/use_physical_light_units=true\n');
+  const world = (ref?: string) => (
+    <Project>
+      <SceneResourcesProvider
+        internalResources={[subResource('CameraAttributesPhysical', 'Cam', { exposure_multiplier: '3' })]}
+      >
+        <WorldEnvironmentScope world="subViewport">
+          <WorldEnvironment node={makeNode({ camera_attributes: ref })} />
+          <ExposureReader />
+        </WorldEnvironmentScope>
+      </SceneResourcesProvider>
+    </Project>
+  );
+  const renderer = await ReactThreeTestRenderer.create(world('SubResource("Cam")'));
+  const read = () => renderer.scene.find((object) => object.props.name === 'Reader').props.userData.factor;
+  expect(read()).toBe(3 / 30720);
+  await renderer.update(world());
+  expect(read()).toBe(1);
+  await renderer.unmount();
 });

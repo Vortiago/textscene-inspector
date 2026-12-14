@@ -3,6 +3,7 @@
  * so a dim light still has a bright icon (`light_3d_gizmo_plugin.cpp:150-155`).
  */
 
+import { correlatedLightColor } from '../../../../godot/scene/light';
 import { colorHue, colorSaturation, hsvToRgb } from '../../../../godot/math/color';
 import type { Rgba } from '../../../../godot/math/math';
 import type { TscnNode } from '../../../../parser/types';
@@ -10,9 +11,10 @@ import { parseColor } from '../../../../utils/colorParser';
 import type { Node3DProperties } from '../../../base/node3d/types';
 import type { BaseLightProperties } from './types';
 
-// The correlated colour is white unless physical light units are on, and this renderer does not
-// apply it to the light either (`light_3d.cpp:257-262`), so the tint is the light colour alone.
-export function lightIconModulate(light: TscnNode): Rgba {
-  const color = parseColor((light.properties as Node3DProperties & BaseLightProperties).light_color);
+// light_3d_gizmo_plugin.cpp:150-155
+export function lightIconModulate(light: TscnNode, physical = false): Rgba {
+  const properties = light.properties as Node3DProperties & BaseLightProperties;
+  const base = parseColor(properties.light_color);
+  const color = physical ? correlatedLightColor(base, properties.light_temperature) : base;
   return hsvToRgb(colorHue(color), colorSaturation(color), 1);
 }

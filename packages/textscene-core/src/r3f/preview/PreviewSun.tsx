@@ -5,12 +5,13 @@
 
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { lightIntensity } from '../../nodes/3d/lights/shared/lightStrength';
+import { LIGHT_3D_DEFAULTS } from '../../godot/scene/light';
+import { lightColor, lightIntensity } from '../../nodes/3d/lights/shared/lightStrength';
 import { DirectionalShadowMode } from '../../godot/rendering/lights/directionalShadow';
 import { directionalShadowUserData } from '../../shaders/shadows/directional/declaration';
 import { skyLightUserData } from '../sky/skyLight';
 import { directionalShadowDeclaration } from '../../shaders/shadows/directional/godotShadowDeclaration';
-import { useProjectSettings } from '../contexts/ProjectSettingsContext';
+import { useProjectSettings, usePhysicalLightUnits } from '../contexts/ProjectSettingsContext';
 import { projectRenderingMethod } from '../../parser/projectSettingsParser';
 import type { RenderingMethod } from '../../shaders/preprocessor/renderingMethod';
 import {
@@ -45,12 +46,6 @@ function previewSunShadow(renderingMethod: RenderingMethod) {
   );
 }
 
-/** The sun draws a point disc in the sky at its own energy, as a DirectionalLight3D of energy 1 does. */
-const PREVIEW_SUN_SKY = skyLightUserData({ drawsInSky: true, energy: PREVIEW_SUN_ENERGY, size: 0 });
-
-/** The preview sun's intensity, which each render scales by its exposure as it scales every light. */
-const PREVIEW_SUN_INTENSITY = lightIntensity({ light_energy: PREVIEW_SUN_ENERGY, light_negative: false });
-
 /**
  * Godot's preview sun: a white, energy-1.0 DirectionalLight3D with shadows on.
  * It declares its shadow as an authored `<DirectionalLight3D>` does, and the same fitter fits it.
@@ -58,9 +53,19 @@ const PREVIEW_SUN_INTENSITY = lightIntensity({ light_energy: PREVIEW_SUN_ENERGY,
  */
 export function PreviewSun() {
   const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
+  const physical = usePhysicalLightUnits();
+  const intensity = lightIntensity({ light_energy: PREVIEW_SUN_ENERGY }, 'DirectionalLight3D', physical);
+  const color = useMemo(
+    () => (physical ? lightColor({ light_color: LIGHT_3D_DEFAULTS.color }, true) : PREVIEW_SUN_COLOR),
+    [physical]
+  );
+  const skyEnergy = physical ? intensity : PREVIEW_SUN_ENERGY;
   const userData = useMemo(
-    () => ({ ...previewSunShadow(renderingMethod), ...PREVIEW_SUN_SKY }),
-    [renderingMethod]
+    () => ({
+      ...previewSunShadow(renderingMethod),
+      ...skyLightUserData({ drawsInSky: true, energy: skyEnergy, size: 0 }),
+    }),
+    [renderingMethod, skyEnergy]
   );
   const target = useMemo(() => new THREE.Object3D(), []);
   // A tuple, not a Vector3: R3F assigns an object-valued `position` straight
@@ -83,8 +88,8 @@ export function PreviewSun() {
         position={position}
         rotation={rotation}
         target={target}
-        color={PREVIEW_SUN_COLOR}
-        intensity={PREVIEW_SUN_INTENSITY}
+        color={color}
+        intensity={intensity}
         castShadow
         userData={userData}
       />

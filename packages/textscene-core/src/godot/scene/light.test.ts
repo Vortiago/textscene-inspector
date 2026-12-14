@@ -5,6 +5,7 @@ import {
   LIGHT_3D_BAKE_MODE_NAMES,
   LIGHT_3D_DEFAULTS,
   DIRECTIONAL_LIGHT_3D_AABB,
+  lightColorFromTemperature,
   omniLight3DAabb,
   spotLight3DAabb,
   OMNI_LIGHT_3D_SHADOW_MODE_NAMES,
@@ -19,6 +20,8 @@ describe('LIGHT_3D_DEFAULTS', () => {
     expect(LIGHT_3D_DEFAULTS).toEqual({
       color: 'Color(1, 1, 1, 1)',
       energy: 1,
+      intensityLumens: 1000,
+      temperature: 6500,
       volumetricFogEnergy: 1,
       specular: 0.5,
       range: 5,
@@ -45,6 +48,7 @@ describe('DIRECTIONAL_LIGHT_3D_DEFAULTS', () => {
     // `light_3d.cpp:600-608`.
     expect(DIRECTIONAL_LIGHT_3D_DEFAULTS).toEqual({
       ...LIGHT_3D_DEFAULTS,
+      intensityLux: 100000,
       shadowMaxDistance: 100,
       shadowFadeStart: 0.8,
       shadowNormalBias: 2,
@@ -131,4 +135,17 @@ describe('Light3D::get_aabb (light_3d.cpp:157-179)', () => {
   it('stays a cone at exactly 90 degrees', () => {
     expect(spotLight3DAabb(4, 90).size.z).toBe(4);
   });
+});
+
+// Light3D.get_correlated_color() in Godot 4.6.3 (light_3d.cpp:228-255).
+it.each([
+  [1000, 1, 0.090723291, 0],
+  [3000, 1, 0.7202296257, 0.427508831],
+  [6500, 1, 0.9739950895, 0.9966036677],
+  [15000, 0.7077332735, 0.7862796187, 1],
+])('matches the engine tint at %i K', (temperature, r, g, b) => {
+  const tint = lightColorFromTemperature(temperature);
+  expect(tint.r).toBeCloseTo(r, 6);
+  expect(tint.g).toBeCloseTo(g, 6);
+  expect(tint.b).toBeCloseTo(b, 6);
 });

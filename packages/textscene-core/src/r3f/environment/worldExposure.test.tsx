@@ -25,6 +25,7 @@ import { ViewportWorld } from '../testing/ViewportWorld';
 import { ViewportDescriptionProvider } from '../viewportRender/viewportDescriptionContext';
 import { gameViewportDescription } from '../viewportRender/viewportDescription';
 import { CurrentCameras, type CurrentCameraPaths } from '../testing/CurrentCameras';
+import { decodeCameraAttributes } from '../../resources/cameraattributes/decode';
 import type { AutoExposure } from '../../resources/cameraattributes/types';
 import {
   useAutoExposure,
@@ -52,7 +53,13 @@ type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 function attributes(exposureMultiplier: number): CameraAttributesResolution {
   return {
     status: 'resolved',
-    attributes: { frustum: null, exposureMultiplier, autoExposure: null, dofBlur: PRACTICAL_DOF_DEFAULTS },
+    attributes: {
+      frustum: null,
+      exposureNormalization: 1,
+      exposureMultiplier,
+      autoExposure: null,
+      dofBlur: PRACTICAL_DOF_DEFAULTS,
+    },
   };
 }
 
@@ -503,7 +510,13 @@ const AUTO_EXPOSURE: AutoExposure = { scale: 0.4, minLuminance: 0, maxLuminance:
 function withAutoExposure(autoExposure: AutoExposure | null): CameraAttributesResolution {
   return {
     status: 'resolved',
-    attributes: { frustum: null, exposureMultiplier: 1, autoExposure, dofBlur: PRACTICAL_DOF_DEFAULTS },
+    attributes: {
+      frustum: null,
+      exposureNormalization: 1,
+      exposureMultiplier: 1,
+      autoExposure,
+      dofBlur: PRACTICAL_DOF_DEFAULTS,
+    },
   };
 }
 
@@ -690,4 +703,25 @@ describe('usePublishCameraAttributes', () => {
       ReactThreeTestRenderer.create(<Publishing cameraAttributes={NO_RESOLUTION} env={NO_RESOLUTION} />)
     ).rejects.toThrow(/expected a world environment scope/);
   });
+});
+
+it('normalizes a shared SubViewport by its own camera', async () => {
+  const attributes = decodeCameraAttributes(
+    'CameraAttributesPhysical',
+    { exposure_multiplier: '2', exposure_aperture: '8' },
+    true
+  );
+  const r = await ReactThreeTestRenderer.create(
+    passIn(
+      <CameraAt
+        order={[2]}
+        path="Root/View/Camera3D"
+        viewport="Root/View"
+        cameraAttributes={{ status: 'resolved', attributes }}
+      />
+    )
+  );
+  expect(readPass(r).factor).toBe(2 / 7680);
+  expect(read(r).factor).toBe(3);
+  await r.unmount();
 });

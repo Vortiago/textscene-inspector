@@ -8,6 +8,7 @@ import {
   projectRoughnessLimiter,
   projectSceneShading,
   projectUsesLightmapBicubicFilter,
+  projectUsesPhysicalLightUnits,
 } from '../../parser/projectSettingsParser';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
 import { memoisedImport } from '../../resources/memoisedImport';
@@ -79,8 +80,9 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   const { material, authored, isGenerated } = sourceOf(source);
   const translator = useShaderTranslator(loadSpatialSurface, authored, LOAD_FAILURE);
   const module = translator?.module ?? null;
-  const shader = useMemo(() => module?.surfaceShaderOf(source) ?? null, [module, source]);
   const { settings } = useProjectSettings();
+  const physical = projectUsesPhysicalLightUnits(settings);
+  const shader = useMemo(() => module?.surfaceShaderOf(source, physical) ?? null, [module, source, physical]);
   // Keyed on the values, not `settings`: an edit to another setting must not transpile the shader again.
   const { isEnabled, amount, limit } = projectRoughnessLimiter(settings);
   const roughnessLimiter = useMemo(() => ({ isEnabled, amount, limit }), [isEnabled, amount, limit]);
@@ -116,7 +118,7 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
     gl,
     translator,
     shader,
-    resource: material,
+    resource: physical && shader ? shader : material,
     options: surfaceOptions,
     // Each draw writes its own instance uniform row (`forwardTemplate.ts`), so instances share a material.
     isShareable: values === undefined && lightmap === null,

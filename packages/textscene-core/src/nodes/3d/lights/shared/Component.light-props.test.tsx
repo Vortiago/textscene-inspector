@@ -1,3 +1,4 @@
+import { withProject } from '../../../../r3f/testing/ProjectFixture';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer, { type ReactThreeTest } from '@react-three/test-renderer';
@@ -365,4 +366,34 @@ describe('Lights: light_bake_mode, which a lightmapped surface reads', () => {
     const r = await ReactThreeTestRenderer.create(<OmniLight3D node={omniNode()} />);
     expect(bakeModeOf(r.scene.findByType('PointLight'))).toBe(LIGHT_3D_DEFAULTS.bakeMode);
   });
+});
+
+it('updates lux, sky energy, colour and lumens when a project loads and a light changes', async () => {
+  const Project = withProject('[rendering]\nlights_and_shadows/use_physical_light_units=true\n');
+  const lights = (lux: number) => (
+    <Project>
+      <DirectionalLight3D
+        node={dirNode({ light_color: 'Color(1,0.5,0,1)', light_intensity: lux, light_temperature: 3000 })}
+      />
+      <OmniLight3D node={omniNode({ light_intensity: 50000 })} />
+      <SpotLight3D node={spotNode({ light_intensity: 42 })} />
+    </Project>
+  );
+  const r = await ReactThreeTestRenderer.create(lights(20000));
+  const sun = instanceAs<THREE.DirectionalLight>(r.scene.findByType('DirectionalLight'));
+  expect(sun.intensity).toBe(20000);
+  expect(skyLightEnergy(sun)).toBe(20000);
+  expect(sun.color.g).toBeCloseTo(
+    0.21404114 * new THREE.Color().setRGB(0, 0.7202296257, 0, THREE.SRGBColorSpace).g,
+    6
+  );
+  expect(sun.color.b).toBe(0);
+  expect(instanceAs<THREE.PointLight>(r.scene.findByType('PointLight')).intensity).toBe(
+    50000 / (4 * Math.PI)
+  );
+  expect(instanceAs<THREE.SpotLight>(r.scene.findByType('SpotLight')).intensity).toBe(42 / Math.PI);
+  await r.update(lights(0));
+  expect(sun.intensity).toBe(0);
+  expect(skyLightEnergy(sun)).toBe(0);
+  await r.unmount();
 });

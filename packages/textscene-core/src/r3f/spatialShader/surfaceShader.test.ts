@@ -91,3 +91,23 @@ describe('surfaceShaderOf', () => {
     expect(surfaceShaderOf({ defaultMaterial: text }).generatedFor).toBe('default material');
   });
 });
+
+it.each(['StandardMaterial3D', 'ORMMaterial3D'] as const)(
+  'keeps %s emission parameters separate by project without changing shader text',
+  (materialClass) => {
+    const source = {
+      baseMaterial: {
+        materialClass,
+        address: null,
+        properties: { emission_enabled: 'true', emission_energy_multiplier: '2', emission_intensity: '420' },
+        resources: {},
+      },
+    };
+    const ordinary = surfaceShaderOf(source);
+    const physical = surfaceShaderOf(source, true);
+    expect(physical.code).toBe(ordinary.code);
+    expect(physical.parametersWith({}, new Map()).emission_energy).toEqual(real(840));
+    expect(ordinary.parametersWith({}, new Map()).emission_energy).toEqual(real(2));
+    expect(surfaceShaderOf(source, true)).toBe(physical);
+  }
+);

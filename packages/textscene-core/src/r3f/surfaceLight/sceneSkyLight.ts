@@ -30,6 +30,7 @@ function lightOf(sky: ShownSky): SceneSky {
     borderSize: radiance.borderSize,
     worldToSky: new THREE.Matrix3().fromArray(skyRotation),
     energyMultiplier: sky.energyMultiplier,
+    iblExposure: sky.iblExposure,
     ambientContribution: sky.contribution,
     isAmbientSource: sky.isAmbientSource,
     isReflected: sky.isReflected,

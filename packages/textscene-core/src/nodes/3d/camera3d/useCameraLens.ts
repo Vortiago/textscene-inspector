@@ -4,7 +4,8 @@ import { Camera3DKeepAspect } from '../../../godot/scene/camera3d';
 import { readVariant } from '../../../godot/variant/strToVar';
 import { VARIANT_TYPE } from '../../../godot/variant/variantType';
 import { literalPathOf } from '../../../resources/SubResourceResolver';
-import { CAMERA_ATTRIBUTES } from '../../../resources/cameraattributes/kind';
+import { usePhysicalLightUnits } from '../../../r3f/contexts/ProjectSettingsContext';
+import { cameraAttributesKind } from '../../../resources/cameraattributes/kind';
 import type { CameraFrustum } from '../../../resources/cameraattributes/types';
 import { cameraAttributesResolution } from '../../../r3f/environment/useResolvedCameraAttributes';
 import type { CameraLens } from '../../../r3f/viewportRender/projectionFit';
@@ -20,8 +21,8 @@ function attributesReference(raw: string | undefined): string | undefined {
   return path ? literalPathOf(path) : raw;
 }
 
-function readLens(assignment: CameraLensAssignment, read: NodeRead) {
-  const current = read(attributesReference(assignment.attributes), CAMERA_ATTRIBUTES);
+function readLens(assignment: CameraLensAssignment, read: NodeRead, physical: boolean) {
+  const current = read(attributesReference(assignment.attributes), cameraAttributesKind(physical));
   let frustum = current.value?.frustum;
   let seen: Set<string | undefined> | undefined;
   let fovWritten = false;
@@ -39,7 +40,7 @@ function readLens(assignment: CameraLensAssignment, read: NodeRead) {
     assignment = assignment.previousLens;
     frustum = seen.has(assignment.attributes)
       ? null
-      : read(attributesReference(assignment.attributes), CAMERA_ATTRIBUTES).value?.frustum;
+      : read(attributesReference(assignment.attributes), cameraAttributesKind(physical)).value?.frustum;
     seen.add(assignment.attributes);
   }
   return {
@@ -60,10 +61,11 @@ export function useCameraLens(properties: Camera3DProperties) {
     projection,
     keep_aspect: keepAspect,
   } = properties;
+  const physical = usePhysicalLightUnits();
   const resolved = useSnapshotRead(
     useCallback(
-      (read) => readLens({ attributes, writtenAfterAttributes, previousLens }, read),
-      [attributes, writtenAfterAttributes, previousLens]
+      (read) => readLens({ attributes, writtenAfterAttributes, previousLens }, read, physical),
+      [attributes, writtenAfterAttributes, previousLens, physical]
     )
   );
   const fov = resolved.fov ?? properties.fov;

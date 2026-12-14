@@ -1,5 +1,6 @@
 /** Parsing shared by the light nodes. */
 
+import { lastIntensityName } from './intensity.js';
 import type { BaseLightProperties, BaseLightWithNormalBias, PositionalLightProperties } from './types';
 import {
   floatOr,
@@ -12,16 +13,29 @@ import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
 import { parseVisualLayers } from '../../visualinstance3d/parser';
 import { LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
 
+/** A scene light starts at energy 1, an imported light at its glTF intensity. */
+export function parseLightStrength(properties: Readonly<Record<string, string>>, defaultEnergy: number) {
+  const intensity =
+    lastIntensityName(properties) === 'light_intensity_lux'
+      ? properties.light_intensity_lux
+      : properties.light_intensity_lumens;
+  return {
+    light_cull_mask: parseOptionalInt(properties.light_cull_mask, 'uint32') ?? LIGHT_3D_DEFAULTS.cullMask,
+    light_color: properties.light_color || LIGHT_3D_DEFAULTS.color,
+    light_temperature: parseOptionalFloat(properties.light_temperature),
+    light_intensity: parseOptionalFloat(intensity),
+    light_energy: floatOr(properties.light_energy, defaultEnergy, 'light_energy'),
+    light_negative: parseOptionalBool(properties.light_negative),
+  };
+}
+
 /** The colour, energy and shadow properties every light type shares. */
 function parseBaseLightProperties(properties: Record<string, string>): BaseLightProperties {
   return {
+    ...parseLightStrength(properties, LIGHT_3D_DEFAULTS.energy),
     layers: parseVisualLayers(properties),
     editor_only: boolSlotValue(properties.editor_only) === true,
-    light_color: properties.light_color || LIGHT_3D_DEFAULTS.color,
-    light_energy: floatOr(properties.light_energy, LIGHT_3D_DEFAULTS.energy, 'light_energy'),
-    light_cull_mask: parseOptionalInt(properties.light_cull_mask, 'uint32') ?? LIGHT_3D_DEFAULTS.cullMask,
     light_bake_mode: intOr(properties.light_bake_mode, LIGHT_3D_DEFAULTS.bakeMode, 'light_bake_mode'),
-    light_negative: parseOptionalBool(properties.light_negative),
     light_specular: parseOptionalFloat(properties.light_specular),
     light_volumetric_fog_energy: parseOptionalFloat(properties.light_volumetric_fog_energy),
     shadow_enabled: boolSlotValue(properties.shadow_enabled) === true,
