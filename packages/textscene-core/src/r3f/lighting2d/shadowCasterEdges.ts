@@ -188,7 +188,7 @@ export function edgeCastsShadow(
   return true;
 }
 
-const RECT_AXES: readonly Vector2[] = [
+export const RECT_AXES: readonly Vector2[] = [
   { x: 1, y: 0 },
   { x: 0, y: 1 },
 ];

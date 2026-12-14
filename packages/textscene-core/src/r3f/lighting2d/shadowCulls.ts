@@ -3,7 +3,7 @@ import type { Rect2 } from '../../godot/math/rect2.js';
 import type { ShadowedLight } from './lightRows.js';
 import { truncate } from '@textscene/utils/truncate';
 import type { Vector2 } from '../../godot/math/vector.js';
-import { convexMeets, edgeNormalsInto, lightRectTest, type Quad2 } from './shadowCasterEdges.js';
+import { convexMeets, edgeNormalsInto, RECT_AXES, type Quad2 } from './shadowCasterEdges.js';
 
 /** An occluder of one render, with its mask and its bounds in viewport pixels for the culls. */
 export interface FrameOccluder extends ShadowOccluder {
@@ -11,17 +11,29 @@ export interface FrameOccluder extends ShadowOccluder {
   readonly bounds: Quad2;
 }
 
-/** The occluders a point light draws: its mask and its rect (`renderer_canvas_render_rd.cpp:1056`). */
-export function pointOccluders(
+const pointRect = new Float64Array(8);
+
+/** The light's mask and texture rect select the occluders (`renderer_canvas_render_rd.cpp:1056`). @perFrame */
+export function pointOccludersInto(
+  out: number[],
   light: Extract<ShadowedLight, { kind: 'point' }>,
   occluders: readonly FrameOccluder[]
 ): number[] {
   const mask = light.term.shadow.itemCullMask;
-  const [min, , max] = light.rect;
-  const meetsRect = lightRectTest({ minX: min.x, minY: min.y, maxX: max.x, maxY: max.y });
-  return occluders.flatMap((occluder, index) =>
-    (occluder.lightMask & mask) !== 0 && meetsRect(occluder.bounds) ? [index] : []
-  );
+  const min = light.rect[0];
+  const max = light.rect[2];
+  pointRect[0] = pointRect[6] = min.x;
+  pointRect[1] = pointRect[3] = min.y;
+  pointRect[2] = pointRect[4] = max.x;
+  pointRect[5] = pointRect[7] = max.y;
+  let count = 0;
+  for (let i = 0; i < occluders.length; i++) {
+    const occluder = occluders[i]!;
+    if ((occluder.lightMask & mask) !== 0 && convexMeets(pointRect, RECT_AXES, occluder.bounds))
+      out[count++] = i;
+  }
+  truncate(out, count);
+  return out;
 }
 
 /** Rewritten by each `directionalOccludersInto`, which reads them before it returns. */

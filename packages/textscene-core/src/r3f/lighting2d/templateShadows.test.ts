@@ -65,6 +65,111 @@ describe('TemplateShadows', () => {
     expect(drawPositional).toHaveBeenCalledTimes(2);
   });
 
+  it('checks a retained caster when the object, parent, camera, mask or visibility changes', () => {
+    const shadows = shadowsDrawn();
+    const lights = lightsOf(pointAt(5));
+    const caster = casterOf();
+    const parent = new THREE.Group();
+    parent.add(caster.object);
+    const camera = new THREE.OrthographicCamera(-50, 50, 50, -50);
+    const view = { ...VIEW, camera };
+    const render = () => shadows.draw(GL, view, lights, [caster], 256);
+    for (const change of [
+      () => {},
+      () => (caster.object.position.x = 21),
+      () => (parent.rotation.z = 0.5),
+      () => {
+        camera.position.x = 19;
+        camera.updateMatrixWorld();
+      },
+      () => (caster.occluderLightMask = 2),
+      () => (caster.cullMode = 1),
+      () => (parent.visible = false),
+      () => (parent.visible = true),
+      () => (view.size = { width: 40, height: 40 }),
+    ]) {
+      const before = drawPositional.mock.calls.length;
+      change();
+      render();
+      render();
+      expect(drawPositional).toHaveBeenCalledTimes(before + 1);
+    }
+  });
+
+  it('updates bounds before culling, including a caster moved while hidden', () => {
+    const shadows = shadowsDrawn();
+    const lights = lightsOf({
+      kind: 'point',
+      onScreen: { ...SHADOW.matrix, tx: 50, ty: 50 },
+      radius: 10,
+      term: TERM,
+      rect: [
+        { x: 45, y: 45 },
+        { x: 55, y: 45 },
+        { x: 55, y: 55 },
+        { x: 45, y: 55 },
+      ],
+    });
+    const caster = casterOf();
+    const camera = new THREE.OrthographicCamera(-50, 50, 50, -50);
+    const view = { ...VIEW, camera };
+    const selected = () => {
+      shadows.draw(GL, view, lights, [caster], 256);
+      return drawPositional.mock.calls.at(-1)?.[4];
+    };
+    expect(selected()).toEqual([0]);
+    caster.object.visible = false;
+    expect(selected()).toEqual([]);
+    caster.object.position.x = 15;
+    caster.object.visible = true;
+    expect(selected()).toEqual([]);
+    caster.object.position.x = 0;
+    expect(selected()).toEqual([0]);
+  });
+
+  it('tracks ordered geometry replacements and shorter and longer visible lists', () => {
+    const shadows = shadowsDrawn();
+    const lights = lightsOf(pointAt(5));
+    const a = casterOf();
+    const b = casterOf();
+    const c = casterOf();
+    for (const casters of [[a, b], [b, a], [b], [b, c], [b, c]]) shadows.draw(GL, VIEW, lights, casters, 256);
+    expect(drawPositional).toHaveBeenCalledTimes(4);
+  });
+
+  it('retries the old light placement after an interrupted draw changed the same texture', () => {
+    const shadows = shadowsDrawn();
+    const first = lightsOf(pointAt(5));
+    shadows.draw(GL, VIEW, first, [], 256);
+    drawPositional.mockImplementationOnce(() => {
+      throw new Error('interrupted');
+    });
+    expect(() => shadows.draw(GL, VIEW, lightsOf(pointAt(6)), [], 256)).toThrow('interrupted');
+    shadows.draw(GL, VIEW, first, [], 256);
+    expect(drawPositional).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps values of the last draw when a light reuses the same objects', () => {
+    const shadows = shadowsDrawn();
+    const position = { a: 1, b: 0, c: 0, d: 1, tx: 4, ty: 0 };
+    const color = { ...TERM.shadow.color };
+    const shadow = { ...TERM.shadow, color };
+    const lamp = { ...pointAt(5), onScreen: position, term: { ...TERM, shadow } } as ShadowedLight;
+    const lights = lightsOf(lamp);
+    for (const change of [
+      () => {},
+      () => (position.tx += 1e-8),
+      () => (color.r = 0.375),
+      () => (shadow.filterSmooth = 1.5),
+      () => (shadow.itemCullMask = 3),
+    ]) {
+      change();
+      shadows.draw(GL, VIEW, lights, [], 256);
+      shadows.draw(GL, VIEW, lights, [], 256);
+    }
+    expect(drawPositional).toHaveBeenCalledTimes(5);
+  });
+
   it('draws nothing while no lit draw reads the pass', () => {
     const shadows = new TemplateShadows();
     shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);

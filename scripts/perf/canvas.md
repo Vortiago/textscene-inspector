@@ -10,7 +10,7 @@ pnpm perf:compare /tmp/canvas-before.json /tmp/canvas-after.json
 ```
 
 Pass `--case` once per workload to focus the run. The accepted names are
-`rect`, `group`, `resize`, `atlas`, `mixed`, `hdr`, `single`, `siblings`, `nested` and `spans`,
+`rect`, `group`, `resize`, `atlas`, `mixed`, `hdr`, `single`, `siblings`, `nested`, `spans`, `shadows` and `shadowEdits`,
 in table order.
 For instance, use `--case resize` on both revisions to isolate texture
 rebinding. An older renderer may fail the size check. Record that failure
@@ -37,6 +37,14 @@ It uses a 64 KiB uniform block limit. It issues no WebGL commands.
 | Sibling canvas groups | 4,096 items under 128 disjoint windows | 1 |
 | Nested canvas groups | 4,096 items under 32 runs, four windows deep | 1 |
 | Clipped canvas spans | 4,096 items in 128 branches, one span per branch | 128 |
+| Unchanged canvas shadow atlas | 8 point lights and 512 rotated casters | 16 |
+| Canvas shadow caster motion | The same lights with one caster moved each frame | 4 |
+
+The shadow cases time the renderer's CPU work up to the atlas draws. A stand-in
+atlas records the selected casters in order for each light, plus the changed
+placement at each redraw. The benchmark checks the redraw count and hashes
+the submissions and positions for every edit in a sample. Compare GPU
+timings and actual shadow pixels separately with the live preview and Godot.
 
 The three group cases measure which item boxes each group collects. Each of
 eight phases changes draw keys, visibility and box identities. A direct scan

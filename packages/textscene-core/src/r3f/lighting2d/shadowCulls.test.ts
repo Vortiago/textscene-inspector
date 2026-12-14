@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { DirectionalLightTerm, LightShadowTerm, PointLightTerm } from './CanvasLight2D';
 import type { ShadowedLight } from './lightRows';
-import type { Quad2 } from './shadowCasterEdges';
+import { lightRectTest, type Quad2 } from './shadowCasterEdges';
 import type { ShadowOccluder } from '../../shaders/canvas/canvasShadowAtlas';
-import { directionalOccludersInto, pointOccluders, type FrameOccluder } from './shadowCulls';
+import { directionalOccludersInto, pointOccludersInto, type FrameOccluder } from './shadowCulls';
 
 const SHADOW: LightShadowTerm = {
   enabled: true,
@@ -49,14 +49,56 @@ function directional(
   };
 }
 
-describe('pointOccluders', () => {
+describe('pointOccludersInto', () => {
+  it('rewrites the same ordered list through overlapping, disjoint and empty inputs', () => {
+    const out = [99];
+    const touching = occluder(box(10, 1, 11, 9));
+    const outside = occluder(box(10.00001, 1, 14, 9));
+    const flat = occluder(box(9, 8, 9, 8));
+    expect(pointOccludersInto(out, point, [touching, outside, flat])).toBe(out);
+    expect(out).toEqual([0, 2]);
+    expect(pointOccludersInto(out, point, [outside])).toEqual([]);
+    expect(pointOccludersInto(out, point, [flat, touching])).toEqual([0, 1]);
+    expect(pointOccludersInto(out, point, [])).toEqual([]);
+  });
+
+  it('agrees with the point shadow map on skewed, mirrored and invalid bounds', () => {
+    const occluders = Array.from({ length: 128 }, (_, i) => {
+      const x = (i % 16) * 1.25 - 5;
+      const y = Math.floor(i / 16) * 2.5 - 4;
+      const a = Math.sin(i) * 2;
+      const b = Math.cos(i) * 3;
+      const c = i % 2 ? 2 : -2;
+      return occluder(
+        [
+          { x, y },
+          { x: x + a, y: y + b },
+          { x: x + a + c, y: y + b + 1 },
+          { x: x + c, y: y + 1 },
+        ],
+        (i % 3) + 1
+      );
+    });
+    occluders.push(occluder(box(NaN, 0, 9, 9)), occluder(box(1, -Infinity, 3, 7)));
+    const out: number[] = [];
+    for (const minX of [-10.33, 0, 2, 9.9375, 30]) {
+      const light = { ...point, rect: box(minX, 0, 10, 10) };
+      const inRect = lightRectTest({ minX, minY: 0, maxX: 10, maxY: 10 });
+      const expected: number[] = [];
+      occluders.forEach(({ bounds, lightMask }, index) => {
+        if ((lightMask & SHADOW.itemCullMask) !== 0 && inRect(bounds)) expected.push(index);
+      });
+      expect(pointOccludersInto(out, light, occluders)).toEqual(expected);
+    }
+  });
+
   it("takes the occluders whose mask meets the shadow mask and whose bounds meet the light's rect", () => {
     const occluders = [
       occluder(box(5, 5, 6, 6)),
       occluder(box(5, 5, 6, 6), 0b10),
       occluder(box(20, 20, 30, 30)),
     ];
-    expect(pointOccluders(point, occluders)).toEqual([0]);
+    expect(pointOccludersInto([], point, occluders)).toEqual([0]);
   });
 });
 
