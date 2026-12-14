@@ -109,6 +109,9 @@ shadow pass are under `webgl.recording.timings.steps`.
 
 ## Compare CPU reports
 
+For browser heap samples, see [Compare several builds](allocations.md#compare-several-builds).
+For individual WebGL transfers during opening, see [Measure texture uploads](textureUploads.md).
+
 Use the same version of the benchmark for both checkouts. Supply each pair in before, after
 order even if you ran it in reverse. Use an odd number of pairs to get one middle run.
 
@@ -117,7 +120,7 @@ pnpm perf:compare /tmp/lights-before.json /tmp/lights-after.json
 pnpm perf:compare before1.json after1.json before2.json after2.json before3.json after3.json --out result.json
 ```
 
-The command accepts CPU reports from `perf:lights`, [`perf:shaders`](shaders.md) or
+The command accepts CPU reports from `perf:lights`, `perf:canvas`, [`perf:shaders`](shaders.md) or
 [`perf:templates`](templates.md). It checks the Node version, CPU, workload, sample counts,
 case names, checksums and output hashes across the runs. Compare profiled runs separately.
 If the set of cases changed, repeat the runs with the same cases on both sides.
@@ -175,6 +178,136 @@ these counts per frame while timing runs. `pnpm test:perf` checks work budgets.
 `pnpm test:vscode:csp` exercises disk changes in the extension under its actual Content Security
 Policy.
 
+## Time saved edits in VS Code
+
+```sh
+pnpm test:vscode:csp
+cp scripts/vscode/output/csp-gate/edits.json /tmp/edits-before.json
+```
+
+Run the same check on the next build and save the file under a new name. The driver changes
+files on disk in a disposable project. Its report lists the mesh, scene, shader, instance
+parameter and nested include edits in order. The mesh sequence changes, restores and repeats
+one saved material colour in the same preview. The individual launch reports and images sit
+beside it. A later run replaces the files in that folder.
+
+Check `passed` first. Each save must deliver an update, change the image and reach a stable,
+ready preview. The gate checks for those events without enforcing a latency threshold.
+`freshDiffPixels` counts pixels that differ from a cold open of the saved files. It is
+`null` when there was no comparison, including the missing include. The report records the
+hashes of the extension host script and webview bundle, editor build, browser, Node version,
+processor and canvas size. Each edit includes SHA-256 hashes of the canvas data URLs before
+and after the change and of the bytes written. The contents hash is null for a removal.
+Keep the machine, layout and background work the same across runs. Compare repeated runs
+of the same edit.
+
+```sh
+pnpm perf:compare /tmp/edits-before.json /tmp/edits-after.json --out /tmp/compared-edits.json
+```
+
+Supply more before and after pairs in that order. The tool reports each bound separately,
+computes medians across runs and keeps the individual numbers. The order of the edits,
+environment, image sizes and hashes must agree. Both script hashes appear under `coverage`.
+Keep one build for all control runs and one for all changed runs. The two builds can differ.
+Overlapping bounds leave the direction of a small timing change uncertain.
+
+The driver timestamps the webview messages directly. Waiting for the canvas pixels to settle
+adds no polling delay to these intervals. Times are in milliseconds.
+
+- `writeMs` measures the driver's synchronous file write or removal.
+- `writeToMessage` starts just before that write and ends when the webview receives the first
+  scene or dependency notification. It includes the watcher, host and message delivery.
+- `messageToReadyMs` runs from that notification to the preview reporting a rendered view
+  with its resources loaded. Another update or a pending signal invalidates an earlier ready
+  time. `sceneUpdates` and `resourceUpdates` count the two kinds of notification.
+- `writeToReady` covers the whole interval. For both intervals starting at the write, the
+  driver reports `minMs` and `maxMs`. It marks the webview clock just before the write and
+  bounds the gap by the round trip that set the mark. Missing signals leave the corresponding
+  fields `null`.
+
+Compare `resourceUpdates` to `updatedFiles` to spot repeated notifications for the same
+dependency. From the first notification until the canvas settles, the driver counts
+`resourceRequests` and the distinct `requestedFiles`. A request for a path already
+invalidated during that edit also counts toward `changedFileRequests`. These are messages
+to the extension. Paths stay in the webview. `updateSpanMs` is the time between the first
+and last notification. `updatesWhileLoading` counts notifications for a file while the
+webview still awaits at least one response for it.
+
+### Replay your own saves
+
+Use `pnpm perf:edits` to try a scene and its dependencies outside the fixed CI set. Each
+step writes an existing file in a temporary copy of a project. The same preview stays
+open for all the saves. A separate launch then renders each cumulative state and must
+match the saved frame pixel for pixel. Pick edits that visibly change a deterministic
+scene. A running animation or a save that leaves the image unchanged can fail the check.
+
+For example, from the repository root, change and restore a nested shader include.
+
+```sh
+pnpm --filter textscene-inspector build
+run=$(mktemp -d)
+cp -R scenes/fixtures/hot-reload-shader-include "$run/project"
+sed 's/vec3(0.0, 0.0, 1.0)/vec3(1.0, 0.0, 0.0)/' \
+  "$run/project/shaders/patterns/palette.gdshaderinc" > "$run/red.gdshaderinc"
+cat > "$run/plan.json" <<'JSON'
+{
+  "project": "project",
+  "scene": "hot-reload-shader-include.tscn",
+  "edits": [
+    {
+      "label": "red",
+      "file": "shaders/patterns/palette.gdshaderinc",
+      "from": "red.gdshaderinc"
+    },
+    {
+      "label": "restore",
+      "file": "shaders/patterns/palette.gdshaderinc",
+      "from": "project/shaders/patterns/palette.gdshaderinc"
+    }
+  ]
+}
+JSON
+pnpm perf:edits "$run/plan.json" --out "$run/before"
+```
+
+Resolve `project` and each replacement `from` relative to the plan. Resolve `scene` and
+the files receiving the writes relative to the project. Replacement files can be binary,
+including PNGs. Choose a unique label for every edit. The driver copies regular files and
+directories, skips `.git` and `.vscode`, and rejects symbolic links inside the project.
+Choose a new output directory outside the project. The editor uses port 9520 and one
+additional port per edit. Use `--port` to change the starting port.
+
+Build the new revision, then run the same plan in the same shell.
+
+```sh
+pnpm --filter textscene-inspector build
+pnpm perf:edits "$run/plan.json" --out "$run/after"
+pnpm perf:compare "$run/before/edits.json" "$run/after/edits.json" --out "$run/comparison.json"
+```
+
+The report includes `replaySha256` for the initial project contents, scene path and ordered
+file targets. The comparison also checks the edited bytes and canvas hashes. Each output
+directory contains the live and fresh screenshots and the editor logs.
+
+## Record the image comparison
+
+```sh
+pnpm ref:diff unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25 --views --report /tmp/parity.json --table /tmp/parity.md
+```
+
+The JSON keeps the requested scenes, ordered edits and capture options. Each rendered
+view records its canvas and camera, the browser version, Godot's actual renderer and
+engine version, warnings and both frame sizes. Compare the `rgbaSha256` values for
+the same view and dimensions across builds. These hash decoded RGBA pixels, so PNG
+compression and metadata can differ. The separate `openingSha256` in a GPU recording
+hashes the original PNG bytes.
+
+The `peak` field shows the first pixel with the largest channel difference, in
+row order from the top left. `expected` holds Godot's RGBA and `actual` the preview's.
+Equal frames have a null peak. Fresh-frame checks, size mismatches and failed captures
+keep their own rows. Include `--keep` to inspect the images. Each scene opens a fresh
+page in an isolated browser context, including when the sweep reuses the browser.
+
 ## Keep a frame recording
 
 ```sh
@@ -191,6 +324,99 @@ The preview JSON includes the browser version, capture options and the full
 `uniformBufferUploadsPerFrame` alongside the draw count, CPU time, GPU spread and step times.
 If no GPU timer result arrives, the command still fails and the report retains the other
 measurements. A missing GPU time is `null`.
+
+`recording.timings.gpuBusyShare` divides the mean GPU time of the samples that arrived by
+the mean frame interval. The Performance panel and run report show the same share as a
+percentage. For example, 4 ms of GPU commands in a 16 ms interval gives 25%. At low shares
+the GPU may have time to lower its clock, so a change in milliseconds alone can mislead.
+This ratio measures the preview's commands. It cannot tell you the GPU frequency or how busy
+other applications are. Delayed samples can put the ratio above 100%. The share stays
+`null` without GPU results or a positive frame interval.
+
+### Compare two builds under sustained load
+
+With Performance on, run `await textscene.profile({ frames: 240, saturate: true })`
+after the first GPU timing window appears. Each active view chooses enough draws
+to fill twice the measured display interval at the current mean GPU time, up to
+64 frames per tick. Each frame runs the current scene, subscribers and render
+passes. The last tick stops at the requested frame count. Extra draws can slow
+the page. Keep the view visible and its frame loop running.
+
+Read `framesPerDisplayFrame` and repeat the **same count** on both builds.
+For example, `saturate: 8` draws eight frames per tick. This also works before a
+timing window is available. The count must be a whole number from 2 through 64.
+Overlapping recordings on a view must use the same count. Automatic mode joins
+an active saturated recording at its count.
+
+```sh
+pnpm ref:ours sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin.tscn --gpu-time 240 --saturate --report /tmp/pick.json
+pnpm ref:ours sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin.tscn --gpu-time 240 --saturate 4 --report /tmp/twin.json
+pnpm perf:lights --shadows --godot --webgl --host-gpu --saturate 4 --frames 240 --out /tmp/shadows.json
+```
+
+The commands take 120 ordinary frames to choose a count when `--saturate` has no
+argument. Both fixed and automatic runs then warm up for one second at the chosen
+count. The recording excludes these draws. Godot's timing run stays unchanged.
+Compare both modes separately. The `mode` field is `display` by default or
+`saturated` for extra frames. `displayTicks` counts the ticks used for the
+measured `frames`. `warmupFrames` counts draws before measurement at the
+selected load. `warmupMs` gives their time budget.
+
+To reproduce a timing run with software rendering, pass `--lavapipe` to
+`ref:ours --gpu-time`. It uses the same Chromium and Vulkan driver as the
+Godot image comparisons. The default timing run still uses the host GPU.
+`--canvas WIDTHxHEIGHT` specifies the drawing area in pixels, excluding the
+editor panels. A timing run fails if the recording has a different size.
+The `--2d` stage sets its own viewport and cannot take this option.
+
+```sh
+pnpm ref:ours unit-polygon2d.tscn --canvas 95x216 --gpu-time 240 --lavapipe --report /tmp/display.json
+pnpm ref:ours unit-polygon2d.tscn --canvas 95x216 --gpu-time 240 --lavapipe --saturate --report /tmp/burst.json
+```
+
+The two modes draw the same scene in a 420 × 260 window. Check
+`recording.openingSha256` and the sample counts before comparing
+`recording.timings.gpuBusyShare`. A software driver runs on the CPU. Record
+the CPU affinity and any `LP_NUM_THREADS` setting with the results. A busy
+share from this test measures that workload on that machine.
+
+In saturated mode, FPS measures rendering throughput. Only the final frame of a
+tick can reach the screen. Use enough frames for several complete ticks. A short
+run may finish before the GPU returns a sample. Check the busy share even for a
+saturated recording. This mode cannot guarantee a particular GPU clock.
+
+Add `--draws` to `pnpm ref:ours --gpu-time` to include each draw and framebuffer
+clear in the JSON report. This adds a timer query per command. Run both builds
+again without that flag to measure the whole frame with less overhead.
+
+Use the same command on both builds with a separate `--report` file for each run.
+Alternate the execution order, then list each pair with its baseline first.
+
+```sh
+pnpm perf:compare old1.json new1.json old2.json new2.json --out twin-comparison.json
+```
+
+The comparison checks the opening PNG hash, capture options, browser, GPU, canvas,
+warmup, recording mode and row names. The preview port may differ. The hash uses
+the image taken before profiling. It cannot verify later frames or establish Godot
+parity. Compare the same scene with `pnpm ref:diff` separately. For each report,
+check the sample counts and busy share before interpreting a change in milliseconds.
+Each step and optional draw reports its mean GPU time and calls per frame. A draw
+row names the step, object and material. Reports without matching rows or with no
+GPU samples cannot be compared.
+
+`recording.timings.gpuSamples` counts the recorded frames whose GPU queries completed
+in time. Ordinary recordings report at the last draw. A saturated recording returns to
+normal drawing immediately, then collects outstanding results for up to two seconds.
+It includes only work from its own measured frames. The warm-up, later scene changes
+and collection time stay outside its totals.
+
+With a timer, `gpuSamples`, `gpuPending` and `gpuDropped` add up to the frame count.
+Pending frames still have queries in flight when the report is ready. A dropped
+frame lost its queries, had no usable query or exceeded a queue limit. The profiler
+keeps ordinary samples for ten display ticks. A measured burst can keep up to 256
+frames and 16,384 queries in flight. If results are missing, try fewer draws per tick
+or repeat without per-draw timing. Without a timer the three counts stay at zero.
 
 ## Count the work behind a frame
 

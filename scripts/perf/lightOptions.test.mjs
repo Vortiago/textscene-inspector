@@ -57,6 +57,16 @@ describe('parseLightOptions', () => {
     expect(parseLightOptions([...mode, '--webgl'])).toMatchObject({
       shadowDraws: { frames: 8, hostGpu: false },
     });
+    expect(
+      parseLightOptions([...mode, '--webgl', '--host-gpu', '--saturate', '--frames', '80'])
+    ).toMatchObject({
+      shadowDraws: { frames: 80, hostGpu: true, saturate: true },
+    });
+    expect(
+      parseLightOptions([...mode, '--webgl', '--host-gpu', '--saturate', '8', '--frames', '96'])
+    ).toMatchObject({
+      shadowDraws: { frames: 96, hostGpu: true, saturate: 8 },
+    });
     expect(parseLightOptions([...mode, '--each-caster', '--webgl', '--host-gpu', '--frames', '37'])).toEqual({
       output: null,
       root: REPO_ROOT,
@@ -81,6 +91,7 @@ describe('parseLightOptions', () => {
     ['--shadows', '--godot', '--each-caster', '--each-caster'],
     ['--shadows', '--webgl'],
     ['--shadows', '--godot', '--host-gpu'],
+    ['--shadows', '--godot', '--webgl', '--saturate'],
     ['--shadows', '--godot', '--webgl', '--frames', '1'],
     ['--shadows', '--godot', '--webgl', '--source', REPO_ROOT],
     ['--shadows', '--godot', '--webgl', 'scene.tscn'],

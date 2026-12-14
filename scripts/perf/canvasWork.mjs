@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
+import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 import { batchTimes } from './batchTimes.mjs';
-import { canvasLayout } from './canvasLayout.mjs';
+import { canvasLayout, canvasSpans } from './canvasLayout.mjs';
+import { canvasShadows } from './canvasShadows.mjs';
 import { allocationRows, allocationSites } from './heapProfile.mjs';
 
 const phases = 8;
@@ -90,6 +92,16 @@ const cases = {
   single: { name: 'one group of canvas items', runs: 1, depth: 1, items: 256 },
   siblings: { name: 'sibling canvas groups', runs: 128, depth: 1, items: 4096 },
   nested: { name: 'nested canvas groups', runs: 32, depth: 4, items: 4096 },
+  spans: { name: 'clipped canvas spans', spans: 128, items: 4096 },
+  shadows: { name: 'unchanged canvas shadow atlas', lights: 8, casters: 512, updates: 16, edits: false },
+  shadowEdits: {
+    name: 'canvas shadow caster motion and submission',
+    lights: 8,
+    casters: 512,
+    updates: 4,
+    edits: true,
+  },
+  readback: { name: 'canvas readback row order', ...CANVAS_CAPTURE, updates: 1, readback: true },
 };
 
 /** Exercise the same group placement on revisions with and without a reusable command list. */
@@ -206,6 +218,26 @@ async function sample(step, samples) {
   }
 }
 
+/** New pixel view per capture, with the backing store sized and filled before measurement. */
+export function canvasReadback(reverse, { width, height }) {
+  const pixels = new Uint8Array(width * height * 4);
+  for (let i = 0; i < pixels.length; i++) pixels[i] = (i * 13 + (i >>> 13)) & 255;
+  const last = (height - 1) * width * 4;
+  let phase;
+  function step(index) {
+    phase = index & 255;
+    pixels[0] = phase;
+    pixels[last] = 255 - phase;
+    reverse(new Uint8Array(pixels.buffer), width, height);
+  }
+  function snapshot(hash) {
+    if (pixels[0] !== 255 - phase || pixels[last] !== phase) throw new Error('Expected reversed canvas rows');
+    hash.update(pixels);
+    return pixels[last];
+  }
+  return { step, snapshot };
+}
+
 function measureSteps(step, record, name, warmup, samples) {
   for (let i = 0; i < warmup; i++) step(i);
   const packed = createHash('sha256');
@@ -250,9 +282,27 @@ export async function measureCanvas(server, { samples, allocations, workloads = 
   const steps = [];
   try {
     for (const spec of workloads) {
-      if (spec.runs) {
+      if (spec.readback) {
+        const { reverseRowsInPlace } = await load('utils/reversedRows.ts');
+        const { step, snapshot: record } = canvasReadback(reverseRowsInPlace, spec);
+        steps.push(step);
+        results.push(measureSteps(step, record, spec.name, warmup, samples));
+        continue;
+      }
+      if (spec.casters) {
+        const { TemplateShadows } = await load('r3f/lighting2d/templateShadows.ts');
+        const { CanvasShadowAtlas } = await load('shaders/canvas/canvasShadowAtlas.ts');
+        const pass = canvasShadows(THREE, TemplateShadows, CanvasShadowAtlas, spec);
+        draws.push(pass);
+        steps.push(pass.step);
+        results.push(measureSteps(pass.step, pass.snapshot, spec.name, warmup, samples));
+        continue;
+      }
+      if (spec.runs || spec.spans) {
         const scene = await load('r3f/canvasGroup/keyedScene.ts');
-        const { step, snapshot: record } = canvasLayout(THREE, scene, spec, phases);
+        const { step, snapshot: record } = spec.spans
+          ? canvasSpans(THREE, scene, await load('r3f/canvasKeyWindow.ts'), spec, phases)
+          : canvasLayout(THREE, scene, spec, phases);
         steps.push(step);
         results.push(measureSteps(step, record, spec.name, warmup, samples));
         continue;

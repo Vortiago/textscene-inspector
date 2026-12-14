@@ -149,6 +149,11 @@ const SCREEN_TEXTURE_BOUND: ReadonlySet<BackBufferHint> = new Set(['hint_screen_
 
 /** The material of `source`, a shader of `shader_type canvas_item`, preprocessed with `options`. */
 export function transpileCanvasItem(source: string, options: CanvasItemOptions = {}): TranspiledCanvasItem {
+  return buildCanvasItem(source, options).item;
+}
+
+/** The renderer can link the exact stages a draw will ask for while its images arrive. */
+export function buildCanvasItem(source: string, options: CanvasItemOptions) {
   const parsed = parsedShader(source, options);
   const file = options.file ?? '';
   // Godot keeps an sRGB and a linear uniform set (`renderer_canvas_render_rd.cpp:1703-1704`).
@@ -183,13 +188,19 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
     if (!draw) held.set(variant, (draw = canvasDraw(item, { variant, rows, lights }, screen)));
     return draw;
   };
-  return {
+  const result: TranspiledCanvasItem = {
     parameters: program.parameters,
     bindScreenTexture: (texture) => screenTextures.forEach((binding) => binding.bindTexture(texture)),
     screenRead,
     usesSdf: callsSdf(parsed.tree),
     draw: (variant) => drawIn(draws, variant),
     untexturedDraw: (variant) => drawIn(untexturedDraws, variant),
+  };
+  return {
+    item: result,
+    prepare(variant: CanvasVariant, stage: 'vertex' | 'fragment'): void {
+      program.linked(stage, CANVAS_VARIANT_DEFINES[variant]);
+    },
   };
 }
 

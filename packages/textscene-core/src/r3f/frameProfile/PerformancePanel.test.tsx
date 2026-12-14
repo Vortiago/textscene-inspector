@@ -15,6 +15,8 @@ const COUNTS: FrameStats = {
 
 const TIMINGS: FrameTimings = {
   gpuMs: 8.125,
+  gpuBusyShare: 8.125 / COUNTS.frameMs,
+  gpuSamples: 28,
   hasGpuTimer: true,
   uploadsPerFrame: 1.5,
   uploadedTexelsPerFrame: 122880,
@@ -44,7 +46,7 @@ describe('PerformancePanel', () => {
     expect(screen.getByTestId('performance-fps').textContent).toBe('60 FPS');
     expect(screen.getByTestId('performance-frame').textContent).toBe('16.68 ms');
     expect(screen.getByTestId('performance-cpu').textContent).toBe('CPU 3.46 ms');
-    expect(screen.getByTestId('performance-gpu').textContent).toBe('GPU 8.13 ms');
+    expect(screen.getByTestId('performance-gpu').textContent).toBe('GPU 8.13 ms (49% of frame)');
     expect(screen.getByTestId('performance-draws').textContent).toBe('42.5 draws');
   });
 
@@ -96,14 +98,20 @@ describe('PerformancePanel', () => {
 
   it('says the GPU time is unavailable when the context has no timer query', () => {
     render(
-      <PerformancePanel stats={{ ...COUNTS, timings: { ...TIMINGS, gpuMs: null, hasGpuTimer: false } }} />
+      <PerformancePanel
+        stats={{ ...COUNTS, timings: { ...TIMINGS, gpuMs: null, gpuBusyShare: null, hasGpuTimer: false } }}
+      />
     );
     expect(screen.getByTestId('performance-gpu').textContent).toBe('GPU n/a');
   });
 
   it('shows a dash for a GPU time whose result has not arrived', () => {
     const steps = TIMINGS.steps.map((s) => ({ ...s, gpuMs: null }));
-    render(<PerformancePanel stats={{ ...COUNTS, timings: { ...TIMINGS, gpuMs: null, steps } }} />);
+    render(
+      <PerformancePanel
+        stats={{ ...COUNTS, timings: { ...TIMINGS, gpuMs: null, gpuBusyShare: null, steps } }}
+      />
+    );
     expect(screen.getByTestId('performance-gpu').textContent).toBe('GPU –');
     expect(rowCells('Fog')).toEqual(['0.25', '–', '0.5', '1']);
   });

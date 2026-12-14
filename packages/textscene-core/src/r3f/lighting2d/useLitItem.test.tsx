@@ -237,6 +237,32 @@ describe('useLitSurface reads its light list', () => {
 });
 
 describe('useLitSurface with a normal map', () => {
+  it('tracks the pending shader map without binding mesh views and lets the template take over', () => {
+    const { wrapper, registerItem } = lighting(list(apartLights()));
+    const { result, rerender } = renderHook(
+      ({ normal, drawn, unshaded }) => {
+        const material = unshaded ? canvasItemMaterial(CanvasItemMaterialLightMode.UNSHADED) : null;
+        const item = useLitItem({ zFinal: 0, material, lightMask: 1 });
+        useSurfaceLighting(item, null, drawn, normal);
+        return item;
+      },
+      { wrapper, initialProps: { normal: true, drawn: true, unshaded: false } }
+    );
+    expect(registerItem).toHaveBeenLastCalledWith(PLACEMENT, 'apart');
+    expect(result.current.surfaceBinds.size).toBe(0);
+    const release = result.current.claims.claim();
+    registerItem.mockClear();
+    rerender({ normal: false, drawn: true, unshaded: false });
+    expect(registerItem).not.toHaveBeenCalled();
+    release();
+    expect(registerItem).toHaveBeenLastCalledWith(PLACEMENT, 'plain');
+    registerItem.mockClear();
+    rerender({ normal: true, drawn: false, unshaded: false });
+    expect(registerItem).not.toHaveBeenCalled();
+    rerender({ normal: true, drawn: true, unshaded: true });
+    expect(registerItem).toHaveBeenLastCalledWith(PLACEMENT, 'plain');
+  });
+
   it('declares a normal-mapped item, which reads each light apart', () => {
     const { wrapper, registerItem } = lighting(list());
     renderHook(() => useLitSurface({ zFinal: 0, material: null, lightMask: 1, surface: surface() }), {

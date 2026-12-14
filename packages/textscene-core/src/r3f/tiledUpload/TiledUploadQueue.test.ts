@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { TiledUploadQueue, type UploadRenderer } from './TiledUploadQueue';
 import { mipChain, type MipLevel } from '../../resources/processing/mipChain';
+import { SAMPLE_BACKING } from '../../shaders/uniforms/changingBacking';
 
 interface Copy {
   destination: THREE.Texture;
@@ -129,7 +130,7 @@ describe('TiledUploadQueue', () => {
     expect(copies).toHaveLength(4);
   });
 
-  it('copies no more bands than the pacer allows, and says how many it copied', () => {
+  it('copies no more full bands than the pacer allows, and says how many it copied', () => {
     const { renderer, copies, now } = fakeRenderer();
     const pacer = fakePacer(2);
     const queue = new TiledUploadQueue(renderer, now, pacer);
@@ -149,6 +150,37 @@ describe('TiledUploadQueue', () => {
 
     expect(queue.tick(1000)).toBe(0);
     expect(copies).toHaveLength(0);
+  });
+
+  it('packs the small mip levels together and leaves the next full band for another frame', async () => {
+    const { renderer, copies, now } = fakeRenderer();
+    const pacer = fakePacer(3);
+    const queue = new TiledUploadQueue(renderer, now, pacer);
+    const first = withUploadedChain(dataTexture(1024, 1024));
+    const uploaded = queue.enqueue(first);
+    const second = dataTexture(2048, 512);
+    queue.enqueue(second);
+
+    expect(queue.tick(1000)).toBe(12);
+    expect(copies.at(-1)?.destination).toBe(first);
+    expect(copies.at(-1)).toMatchObject({ level: 10, fromRow: 0, toRow: 1 });
+    expect(await uploaded.done).toBe(true);
+    expect(pacer.issued).toEqual([3]);
+    expect(queue.tick(1000)).toBe(2);
+    expect(copies.at(-1)?.destination).toBe(second);
+    expect(pacer.issued).toEqual([3, 2]);
+  });
+
+  it('stops for the main thread budget even when the next mip level would fit', () => {
+    const { renderer, now } = fakeRenderer(1);
+    const pacer = fakePacer(1);
+    const queue = new TiledUploadQueue(renderer, now, pacer);
+    queue.enqueue(withUploadedChain(dataTexture(1024, 1024)));
+    expect(queue.tick(100)).toBe(1);
+    expect(queue.tick(100)).toBe(1);
+    expect(queue.tick(3)).toBe(3);
+    expect(queue.tick(100)).toBe(7);
+    expect(pacer.issued).toEqual([1, 1, 1, 1]);
   });
 
   it('tells the pacer how many bands each frame copied', () => {
@@ -400,6 +432,21 @@ describe('TiledUploadQueue.needsTiling', () => {
 
   it('leaves a texture of one band or less to three', () => {
     expect(queue.needsTiling(dataTexture(4096, 128))).toBe(false);
+  });
+
+  it('never sends layers or a volume through the 2D row writer', () => {
+    const pixels = new Uint8Array(1024 * 513 * 2 * 4);
+    const volume = new THREE.Data3DTexture(pixels, 1024, 513, 2);
+    const array = new THREE.DataArrayTexture(pixels, 1024, 513, 2);
+    for (const texture of [volume, array]) {
+      texture.format = THREE.RGBAFormat;
+      expect(queue.needsTiling(texture)).toBe(false);
+    }
+  });
+
+  it('lets a changing sampler upload each backing in its own slot', () => {
+    const proxy = Object.assign(dataTexture(4096, 129), { [SAMPLE_BACKING]: () => {} });
+    expect(queue.needsTiling(proxy)).toBe(false);
   });
 
   it('leaves a texture that is not 8-bit RGBA to three', () => {

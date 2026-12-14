@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { warn } from '@textscene/utils/logger';
 import { warnOnce } from '../../utils/warnOnce';
 import {
+  defaultSamplers,
   skyDraws,
   transpileParsedSky,
   type SkyPass,
@@ -12,7 +13,9 @@ import { unDrawnMessage } from '../../shaders/fault/shaderRefusal';
 import { perObject } from '@textscene/utils/perObject';
 import { canvasShaderTime } from '../../r3f/shaderTime/canvasShaderTime';
 import { LRUCache } from '../LRUCache';
-import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';
+import { GODOT_SAMPLING, type ProjectSampling } from '../../shaders/uniforms/samplerState';
+import { SAMPLER_DEFAULTS } from '../../shaders/uniforms/samplerTextures';
+import { holdSamplerViews, type SamplerValue } from '../../shaders/uniforms/samplerUniform';
 import { changingTexturesOf } from '../../shaders/uniforms/changingBacking';
 import { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 import type { BoundNodeMaterial } from '../../shaders/uniforms/boundMaterial';
@@ -39,6 +42,27 @@ import { globalParametersOf } from '../../shaders/uniforms/projectGlobals';
 export function readShaderSky(material: ShaderSkyText, options: ProjectShaderOptions): ShaderSkyProperties {
   const compile = skyCompileOf(material.code, options);
   return { ...material, usage: skyUsage('parsed' in compile ? compile.parsed.tree : null) };
+}
+
+/** Compatibility also draws a radiance cube whose samplers read colours without conversion. */
+export function holdSkySamplerViews(
+  material: ShaderSkyProperties,
+  options: ProjectShaderOptions,
+  sampling: ProjectSampling,
+  values: Readonly<Record<string, SamplerValue>>,
+  tiled: readonly THREE.Texture[]
+) {
+  const compile = skyCompileOf(material.code, options);
+  const declarations = 'parsed' in compile ? compile.parsed.tree.uniforms : [];
+  const linear = {
+    defaults: SAMPLER_DEFAULTS.sky!,
+    sampling: defaultSamplers(sampling),
+    usesLinearColors: true,
+  };
+  const contexts = [linear];
+  if (rendererOf(options.renderingMethod ?? 'forward_plus') === 'gl_compatibility')
+    contexts.push({ ...linear, usesLinearColors: false });
+  return holdSamplerViews(declarations, values, tiled, contexts);
 }
 
 /** Null for a headless renderer, a lost context or a refused float target: the caller draws no sky. */

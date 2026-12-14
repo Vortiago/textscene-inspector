@@ -13,6 +13,11 @@ const RECORDING = {
   primitivesPerFrame: 0,
   programs: 4,
   frames: 120,
+  mode: 'display',
+  displayTicks: 120,
+  framesPerDisplayFrame: 1,
+  warmupFrames: 0,
+  warmupMs: 0,
   gpuSpread: null,
   device: {
     gpu: 'Test GPU',
@@ -23,6 +28,10 @@ const RECORDING = {
   },
   timings: {
     gpuMs: null,
+    gpuBusyShare: null,
+    gpuSamples: 0,
+    gpuPending: 0,
+    gpuDropped: 0,
     hasGpuTimer: false,
     uploadsPerFrame: 0,
     uploadedTexelsPerFrame: 0,

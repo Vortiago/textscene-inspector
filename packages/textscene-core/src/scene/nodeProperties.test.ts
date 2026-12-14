@@ -111,6 +111,34 @@ describe('get of a property nobody wrote', () => {
   });
 });
 
+describe('a point light texture scale', () => {
+  const source = `[gd_scene format=3]
+
+[node name="Light" type="PointLight2D"]
+texture_scale = 0.0
+
+[node name="Polygon" type="Polygon2D" parent="."]
+texture_scale = Vector2(0, 1)
+`;
+
+  it('applies the setter on load, on live calls and after the file changes', async () => {
+    const scene = openScene({ source, provider });
+    const light = scene.getNode('.');
+    expect(await light.get('texture_scale')).toBe(Math.fround(1e-5));
+    expect(await light.set('texture_scale', -0.5)).toBe(true);
+    expect(await light.call('get_texture_scale')).toBe(-0.5);
+    expect(await light.call('set_texture_scale', -0)).toBeNull();
+    expect(await light.get('texture_scale')).toBe(Math.fround(1e-5));
+    scene.setSource(source.replace('scale = 0.0', 'scale = 1e-7'));
+    expect(await scene.getNode('.').get('texture_scale')).toBe(Math.fround(1e-7));
+  });
+
+  it('leaves a Polygon2D texture scale as a vector', async () => {
+    const polygon = openScene({ source, provider }).getNode('Polygon');
+    expect(await polygon.get('texture_scale')).toEqual(variant('Vector2(0, 1)'));
+  });
+});
+
 describe('a setter that writes more than its own property', () => {
   it('moves the opposite anchor along with an anchor moved past it', async () => {
     const hud = sceneOfNodes().getNode('Hud');

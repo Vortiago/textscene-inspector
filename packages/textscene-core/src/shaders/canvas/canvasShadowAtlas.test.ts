@@ -5,6 +5,7 @@ import { MAX_LIGHTS_PER_RENDER } from '../../godot/rendering/rendering.js';
 import { storedReal as f } from '../../godot/math/real.js';
 import { occluderGeometry } from './canvasOcclusion.js';
 import { CanvasShadowAtlas, type ShadowOccluder } from './canvasShadowAtlas.js';
+import { RowBlock } from '../template/rowBlock.js';
 
 const IDENTITY = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 const OUTSIDE_TARGET = new THREE.WebGLRenderTarget(1, 1);
@@ -36,6 +37,34 @@ const occluder = (): ShadowOccluder => ({
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('CanvasShadowAtlas.setOccluders', () => {
+  it('reuses the word view across edits and replaces it when the buffer grows', () => {
+    const atlas = new CanvasShadowAtlas(256);
+    const write = vi.spyOn(RowBlock.prototype, 'write');
+    const transform = { ...IDENTITY, tx: 10 };
+    const first = { ...occluder(), onScreen: transform };
+    const second = { ...occluder(), onScreen: { ...IDENTITY, ty: -3 } };
+    const lastUpload = () => write.mock.calls.at(-1)![0];
+    atlas.setOccluders([first]);
+    const initial = lastUpload();
+    expect(new Float32Array(initial.buffer)[3]).toBe(10);
+    transform.tx = -5;
+    atlas.setOccluders([first]);
+    expect(lastUpload()).toBe(initial);
+    expect(new Float32Array(initial.buffer)[3]).toBe(-5);
+    atlas.setOccluders([second, first]);
+    const grown = lastUpload();
+    expect(grown.buffer).not.toBe(initial.buffer);
+    expect(new Float32Array(grown.buffer)[7]).toBe(-3);
+    expect(new Float32Array(grown.buffer)[11]).toBe(-5);
+    atlas.setOccluders([]);
+    atlas.setOccluders([first]);
+    expect(lastUpload()).toBe(grown);
+    expect(new Float32Array(grown.buffer)[3]).toBe(-5);
+    atlas.dispose();
+  });
+});
 
 describe('CanvasShadowAtlas.drawing', () => {
   it('gives the renderer back its target and settings after the draws', () => {

@@ -48,6 +48,11 @@ export interface CanvasTextureState {
 /** The project's default canvas texture filter and repeat (`project_settings.cpp:1833-1834`). */
 export const GODOT_CANVAS_TEXTURE_STATE: CanvasTextureState = { filter: 'linear', repeat: 'disabled' };
 
+/** The normal and specular maps always read raw texels, including on a linear target. */
+export function canvasMapState(state: CanvasTextureState): CanvasTextureState {
+  return state.usesLinearColors ? { ...state, usesLinearColors: false } : state;
+}
+
 const REPEAT_WORDS: Readonly<Record<CanvasTextureRepeat, string>> = {
   disabled: 'repeat_disable',
   enabled: 'repeat_enable',
@@ -161,7 +166,7 @@ export class CanvasTextureBinding {
     maps: CanvasMaps = DEFAULT_CANVAS_MAPS,
     lightAtlas: THREE.Texture | null = null
   ): TexelSize | undefined {
-    const raw = state.usesLinearColors ? { ...state, usesLinearColors: false } : state;
+    const raw = canvasMapState(state);
     const color = texture ? this.copiesOf(state).copyOf(texture) : this.white;
     // The sampler also follows the source on upload. The rect needs the new texel size before that draw.
     if (texture) followSource(color);
@@ -213,10 +218,7 @@ export class CanvasTextureBinding {
     const key = stateKey(state);
     const held = this.copies.get(key);
     if (held) return held;
-    const copies = new TextureCopies(
-      copiesKey(this.sampling, state),
-      stateConfiguration(state, this.sampling)
-    );
+    const copies = canvasTextureCopies(this.sampling, state);
     this.copies.set(key, copies);
     return copies;
   }
@@ -264,3 +266,8 @@ function stateConfiguration(
 /** What a copy read through `state`'s sampler is shared by: every binding of one key binds one copy. */
 const copiesKey = (sampling: ProjectSampling, state: CanvasTextureState) =>
   `canvas ${samplingKey(sampling)} ${stateKey(state)}`;
+
+/** A binding and an upload in progress hold the same configured copy for a given source. */
+export function canvasTextureCopies(sampling: ProjectSampling, state: CanvasTextureState): TextureCopies {
+  return new TextureCopies(copiesKey(sampling, state), stateConfiguration(state, sampling));
+}

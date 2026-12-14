@@ -1,6 +1,6 @@
 interface Shared<T> {
   readonly built: T;
-  holders: number;
+  dispose(): void;
 }
 
 type Owners = readonly object[];
@@ -10,34 +10,26 @@ type Owners = readonly object[];
  * @canonical Share one translated material between the surfaces of one material resource
  */
 export class SharedBuilds<T> {
-  /** Written only by `get` and `hold`: an entry goes when its last holder lets go. */
+  /** Entries live from the first build until its last holder releases it. */
   private readonly roots = new WeakMap<object, unknown>();
 
   constructor(private readonly dispose: (built: T) => void) {}
 
-  /** The build for `owners` and `options`, built by `build` when there is none. */
-  get(owners: Owners, options: string, build: () => T): T {
-    const shared = this.buildsOf(owners);
-    let entry = shared.get(options);
-    if (!entry) {
-      entry = { built: build(), holders: 0 };
-      shared.set(options, entry);
-    }
-    return entry.built;
-  }
-
-  // A hold after the last release puts the build back: StrictMode runs a cleanup, then the effect again.
-  /** Counts one holder of `built`, the build `get` gave, and returns its release, which disposes the last. */
-  hold(owners: Owners, options: string, built: T): () => void {
-    const shared = this.buildsOf(owners);
-    const entry = shared.get(options) ?? { built, holders: 0 };
-    shared.set(options, entry);
-    entry.holders++;
-    return () => {
-      if (--entry.holders > 0) return;
-      shared.delete(options);
-      this.dispose(entry.built);
+  /** One disposable per build. A null owner list gives a surface its own build. */
+  get(owners: Owners | null, options: string, build: () => T): Shared<T> {
+    const shared = owners ? this.buildsOf(owners) : null;
+    const known = shared?.get(options);
+    if (known) return known;
+    const built = build();
+    const entry = {
+      built,
+      dispose: () => {
+        shared?.delete(options);
+        this.dispose(built);
+      },
     };
+    shared?.set(options, entry);
+    return entry;
   }
 
   private buildsOf(owners: Owners): Map<string, Shared<T>> {

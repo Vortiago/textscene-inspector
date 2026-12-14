@@ -3,7 +3,7 @@ import type { Node, TextureNode } from 'three/webgpu';
 import type { ArrayValue, Value } from '../language/emitValue.js';
 import { SamplerChoice } from '../language/textureCalls.js';
 import type { UniformNode } from '../language/shaderTree.js';
-import { textureKindOf, type TextureKind } from '../language/types.js';
+import { isSamplerType, textureKindOf, type TextureKind } from '../language/types.js';
 import type { ParameterValue, TranspiledUniform } from './transpiledUniform.js';
 import { sharedDefaultTexture } from './defaultTextures.js';
 import { samplerNodeOf } from './samplerNodes.js';
@@ -43,6 +43,43 @@ function texturesOf(value: ParameterValue | undefined): SamplerValue | null | un
 
 const isDrawableWith = (chosen: readonly (Texture | DefaultTexture)[]) => !chosen.includes('none');
 
+function samplerCopies(declaration: UniformNode, context: SamplerContext) {
+  const settings = samplerSettings(declaration, context.defaults);
+  const isSrgb = context.usesLinearColors && declaration.usesColor;
+  const key = `sampler ${samplingKey(context.sampling)} ${settings.filter} ${settings.repeat} ${isSrgb}`;
+  const copies = new TextureCopies(key, (copy, source) => {
+    applySamplerState(copy, source, settings, context.sampling);
+    copy.colorSpace = copyColorSpace(copy, source, isSrgb);
+  });
+  return { copies, settings };
+}
+
+/** @canonical Hold the sampler views a pass will bind so they can upload before the first draw. */
+export function holdSamplerViews(
+  declarations: readonly UniformNode[],
+  values: Readonly<Record<string, SamplerValue>>,
+  tiled: readonly Texture[],
+  contexts: readonly SamplerContext[]
+) {
+  const holders: TextureCopies[] = [];
+  const views = new Set<Texture>();
+  const requested = new Set(tiled);
+  for (const declaration of declarations) {
+    if (!isSamplerType(declaration.type)) continue;
+    const chosen = samplerTextures<Texture>(declaration, values[declaration.name]);
+    const sources = chosen.filter(
+      (source): source is Texture => typeof source !== 'string' && requested.has(source)
+    );
+    if (!sources.length) continue;
+    for (const context of contexts) {
+      const { copies } = samplerCopies(declaration, context);
+      holders.push(copies);
+      for (const source of sources) views.add(copies.copyOf(source));
+    }
+  }
+  return { textures: [...views], release: () => holders.forEach((holder) => holder.release([])) };
+}
+
 /** A sampler uniform: one texture node per element, each reading a copy with the shader's sampler. */
 export class SamplerBinding implements TranspiledUniform {
   private readonly nodes: TextureNode[];
@@ -56,13 +93,8 @@ export class SamplerBinding implements TranspiledUniform {
     context: SamplerContext
   ) {
     this.kind = textureKindOf(declaration.type);
-    const settings = samplerSettings(declaration, context.defaults);
-    const isSrgb = context.usesLinearColors && declaration.usesColor;
-    const key = `sampler ${samplingKey(context.sampling)} ${settings.filter} ${settings.repeat} ${isSrgb}`;
-    this.copies = new TextureCopies(key, (copy, source) => {
-      applySamplerState(copy, source, settings, context.sampling);
-      copy.colorSpace = copyColorSpace(copy, source, isSrgb);
-    });
+    const { copies, settings } = samplerCopies(declaration, context);
+    this.copies = copies;
     const placeholder = this.textureOf('white');
     this.nodes = Array.from({ length: Math.max(1, declaration.arraySize ?? 0) }, () =>
       samplerNodeOf(this.kind, placeholder)

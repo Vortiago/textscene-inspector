@@ -109,7 +109,512 @@ describe('recorded render resources', () => {
   });
 });
 
+describe('saturated recordings', () => {
+  function view(advance: (time: number) => void, canAdvance = () => true) {
+    const clock = manualClock();
+    const renderer = cpuOnlyRenderer();
+    const profile = startFrameCount(renderer, () => {}, clock.now, {
+      canAdvance,
+      advance(time) {
+        advance(time);
+        clock.advance(2);
+        renderer.info.render.calls++;
+      },
+    });
+    profile.startTimings();
+    started.push(profile);
+    return {
+      profile,
+      clock,
+      tick() {
+        profile.beginFrame(clock.now());
+        clock.advance(2);
+        renderer.info.render.calls++;
+        profile.endFrame();
+      },
+    };
+  }
+
+  it.each([1, 0, -1, 2.5, NaN, Infinity, 'false', null])(
+    'rejects a bad count of %s before drawing',
+    async (saturate) => {
+      view(vi.fn());
+      await expect(recordFrames({ saturate: saturate as number })).rejects.toThrow('got ' + String(saturate));
+    }
+  );
+
+  it('requires a measured GPU time for an automatic count and suggests a fixed one', async () => {
+    view(vi.fn());
+    await expect(recordFrames({ saturate: true })).rejects.toThrow('saturate: 8');
+  });
+
+  it('uses the mean GPU time and display interval of each view, with a cap for cheap frames', async () => {
+    function sample(cost: number) {
+      const gpu = timerContext();
+      const clock = manualClock();
+      const draw = () => gpu.advanceGpu(cost);
+      const profile = startFrameCount(gpu.renderer, () => {}, clock.now, {
+        canAdvance: () => true,
+        advance: draw,
+      });
+      profile.startTimings();
+      started.push(profile);
+      return async (ms = 20) => {
+        gpu.resolve();
+        profile.beginFrame(clock.now());
+        draw();
+        profile.endFrame();
+        await Promise.resolve();
+        clock.advance(ms);
+      };
+    }
+    const front = sample(5);
+    const back = sample(0.01);
+    for (let i = 0; i < 26; i++) {
+      await front();
+      await back();
+    }
+    const result = recordFrames({ frames: 80, saturate: true });
+    for (let i = 0; i < 61; i++) {
+      await front();
+      await back();
+    }
+    const [a, b] = await result;
+    expect(a).toMatchObject({
+      framesPerDisplayFrame: 8,
+      frameMs: 2.5,
+      displayTicks: 10,
+      warmupFrames: 400,
+      timings: { gpuBusyShare: 2 },
+    });
+    expect(b).toMatchObject({ framesPerDisplayFrame: 64, displayTicks: 2 });
+    // The latest half-second includes the warm-up. Its 20 ms display interval still selects eight.
+    const again = recordFrames({ frames: 8, saturate: true });
+    for (let i = 0; i < 52; i++) {
+      await front();
+      await back();
+    }
+    expect((await again)[0]?.framesPerDisplayFrame).toBe(8);
+  });
+
+  it('joins the same count and rejects other counts even during warm-up', async () => {
+    const live = view(vi.fn());
+    const first = recordFrames({ frames: 6, saturate: 3 });
+    live.tick();
+    await Promise.resolve();
+    await expect(recordFrames({ saturate: 8 })).rejects.toThrow(/3.*8/);
+    const joined = recordFrames({ frames: 5, saturate: true });
+    live.tick();
+    await Promise.resolve();
+    live.clock.advance(1000);
+    for (let i = 0; i < 3; i++) {
+      live.tick();
+      await Promise.resolve();
+    }
+    expect((await first)[0]).toMatchObject({ frames: 6, framesPerDisplayFrame: 3, displayTicks: 2 });
+    expect((await joined)[0]).toMatchObject({ frames: 5, framesPerDisplayFrame: 3, displayTicks: 2 });
+  });
+
+  it('draws four live frames per tick and stops partway through the last tick', async () => {
+    const times: number[] = [];
+    const lamp = view((time) => times.push(time));
+    const recording = recordFrames({ frames: 6, saturate: 4 });
+    lamp.tick();
+    await Promise.resolve();
+    lamp.clock.advance(992);
+    for (let i = 0; i < 6; i++) {
+      lamp.tick();
+      await Promise.resolve();
+      lamp.clock.advance(8);
+    }
+    const [report] = await recording;
+    expect(times).toEqual([2, 4, 6, 1002, 1004, 1006, 1018]);
+    expect(report).toMatchObject({
+      mode: 'saturated',
+      frames: 6,
+      displayTicks: 2,
+      framesPerDisplayFrame: 4,
+      warmupFrames: 4,
+      frameMs: 4,
+      drawCallsPerFrame: 1,
+      timings: { gpuSamples: 0, gpuBusyShare: null, gpuPending: 0, gpuDropped: 0 },
+    });
+    const normal = recordFrames({ frames: 2 });
+    lamp.tick();
+    lamp.clock.advance(18);
+    lamp.tick();
+    expect((await normal)[0]).toMatchObject({
+      mode: 'display',
+      displayTicks: 2,
+      frameMs: 20,
+      framesPerDisplayFrame: 1,
+      warmupFrames: 0,
+    });
+    expect(times).toHaveLength(7);
+  });
+
+  it('advances each timed view only after both have closed the display frame', async () => {
+    const calls: string[] = [];
+    const first = view(() => calls.push('first'));
+    const second = view(() => calls.push('second'));
+    const result = recordFrames({ frames: 3, saturate: 3 });
+    first.tick();
+    second.tick();
+    expect(calls).toEqual([]);
+    await Promise.resolve();
+    expect(calls).toEqual(['first', 'first', 'second', 'second']);
+    calls.length = 0;
+    first.clock.advance(1000);
+    second.clock.advance(1000);
+    first.tick();
+    second.tick();
+    const reports = await result;
+    expect(calls).toEqual(['first', 'first', 'second', 'second']);
+    expect(reports.map((report) => report.displayTicks)).toEqual([1, 1]);
+  });
+
+  it('uses the current scene and the extra frame clock for each GPU sample', async () => {
+    const gpu = timerContext();
+    const clock = manualClock();
+    let next = 1;
+    const render = () => {
+      gpu.advanceGpu(next++);
+      clock.advance(3);
+    };
+    const profile = startFrameCount(gpu.renderer, () => {}, clock.now, {
+      canAdvance: () => true,
+      advance: render,
+    });
+    profile.startTimings();
+    started.push(profile);
+    const report = recordFrames({ frames: 5, saturate: 4 });
+    profile.beginFrame(0);
+    render();
+    profile.endFrame();
+    await Promise.resolve();
+    clock.advance(1000);
+    next = 1;
+    profile.beginFrame(0);
+    render();
+    profile.endFrame();
+    await Promise.resolve();
+    gpu.resolve();
+    profile.beginFrame(10);
+    render();
+    profile.endFrame();
+    expect(next).toBe(6);
+    gpu.resolve();
+    profile.beginFrame(clock.now());
+    profile.endFrame();
+    const [measured] = await report;
+    expect(measured).toMatchObject({ frameMs: 3, displayTicks: 2, timings: { gpuSamples: 5, gpuMs: 3 } });
+    expect(measured!.timings.gpuBusyShare).toBeCloseTo(1);
+  });
+
+  it('checks every view before it schedules any work', async () => {
+    const draw = vi.fn();
+    const first = view(draw);
+    const inactive = view(draw, () => false);
+    await expect(recordFrames({ frames: 2, saturate: 4 })).rejects.toThrow('active frame loop');
+    inactive.profile.stop();
+    const normal = recordFrames({ frames: 2 });
+    first.tick();
+    first.tick();
+    await normal;
+    expect(draw).not.toHaveBeenCalled();
+  });
+
+  it('attributes late queries to the display ticks they used', async () => {
+    const gpu = timerContext();
+    const clock = manualClock();
+    const draw = () => {
+      gpu.advanceGpu(1);
+      clock.advance(2);
+    };
+    const profile = startFrameCount(gpu.renderer, () => {}, clock.now, {
+      canAdvance: () => true,
+      advance: draw,
+    });
+    profile.startTimings();
+    started.push(profile);
+    runFrames(profile, 0, 1, draw);
+    const recorded = recordFrames({ frames: 64, saturate: 16 });
+    profile.beginFrame(clock.now());
+    draw();
+    profile.endFrame();
+    await Promise.resolve();
+    clock.advance(1000);
+    for (let i = 0; i < 4; i++) {
+      if (i === 3) gpu.resolve();
+      profile.beginFrame(clock.now());
+      draw();
+      profile.endFrame();
+      await Promise.resolve();
+    }
+    gpu.resolve();
+    runFrames(profile, 10, 1, draw);
+    const [view] = await recorded;
+    expect(view!.timings).toMatchObject({ gpuSamples: 64, gpuPending: 0, gpuDropped: 0, gpuMs: 1 });
+  });
+
+  async function submittedBurst() {
+    const gpu = timerContext();
+    const clock = manualClock();
+    const draw = vi.fn(() => {
+      gpu.advanceGpu(5);
+      clock.advance(1);
+    });
+    const profile = startFrameCount(gpu.renderer, () => {}, clock.now, {
+      canAdvance: () => true,
+      advance: draw,
+    });
+    profile.startTimings();
+    started.push(profile);
+    const report = recordFrames({ frames: 120, saturate: 4 });
+    for (let i = 0; i <= 30; i++) {
+      profile.beginFrame(clock.now());
+      draw();
+      profile.endFrame();
+      await Promise.resolve();
+      clock.advance(i === 0 ? 1000 : 12);
+    }
+    return { gpu, draw, profile, report };
+  }
+
+  it('starts extra draws only on the next tick for requests from a frame subscriber', async () => {
+    const draw = vi.fn();
+    const live = view(draw);
+    live.profile.beginFrame(0);
+    const result = recordFrames({ frames: 2, saturate: 2 });
+    live.profile.endFrame();
+    await Promise.resolve();
+    expect(draw).not.toHaveBeenCalled();
+    live.tick();
+    await Promise.resolve();
+    expect(draw).toHaveBeenCalledTimes(1);
+    live.clock.advance(1000);
+    live.tick();
+    expect((await result)[0]).toMatchObject({ frames: 2, warmupFrames: 2, displayTicks: 1 });
+  });
+
+  it('returns to display speed while the GPU finishes and isolates the next recording', async () => {
+    const { gpu, draw, profile, report } = await submittedBurst();
+    expect(draw).toHaveBeenCalledTimes(124);
+    const normal = recordFrames({ frames: 2 });
+    runFrames(profile, 100, 1, () => gpu.advanceGpu(20));
+    gpu.resolve();
+    runFrames(profile, 101, 1, () => gpu.advanceGpu(25));
+    expect((await normal)[0]?.timings).toMatchObject({ gpuMs: 20, gpuSamples: 1, gpuPending: 1 });
+    expect((await report)[0]).toMatchObject({
+      frames: 120,
+      displayTicks: 30,
+      warmupFrames: 4,
+      frameMs: 4,
+      timings: { gpuSamples: 120, gpuPending: 0, gpuDropped: 0, gpuMs: 5, gpuBusyShare: 1.25 },
+    });
+    expect(draw).toHaveBeenCalledTimes(124);
+  });
+
+  it('keeps per-draw results in the measured frames while another recording starts', async () => {
+    const gpu = timerContext();
+    const { renderer } = gpu;
+    let cost = 3;
+    renderer.renderBufferDirect = () => gpu.advanceGpu(cost);
+    const clock = manualClock();
+    const lamp = named(new THREE.Mesh(), 'Lamp');
+    const material = new THREE.MeshBasicMaterial();
+    const render = () => draw(renderer, lamp, material);
+    const profile = startFrameCount(renderer, () => {}, clock.now, {
+      canAdvance: () => true,
+      advance: render,
+    });
+    profile.startTimings();
+    started.push(profile);
+    const burst = recordFrames({ frames: 4, saturate: 4, draws: true });
+    for (let i = 0; i < 2; i++) {
+      profile.beginFrame(clock.now());
+      render();
+      profile.endFrame();
+      await Promise.resolve();
+      clock.advance(1000);
+    }
+    cost = 30;
+    const normal = recordFrames({ frames: 2, draws: true });
+    runFrames(profile, 200, 1, render);
+    gpu.resolve();
+    runFrames(profile, 201, 1, render);
+    expect((await normal)[0]?.draws?.[0]).toMatchObject({ gpuMs: 30, callsPerFrame: 1 });
+    const [report] = await burst;
+    expect(report?.draws?.[0]).toMatchObject({ gpuMs: 3, callsPerFrame: 1 });
+    expect(report?.timings.gpuSamples).toBe(4);
+  });
+
+  it('returns outstanding counts when the GPU does not deliver the last results', async () => {
+    vi.useFakeTimers();
+    try {
+      const { report } = await submittedBurst();
+      vi.advanceTimersByTime(2500);
+      expect((await report)[0]?.timings).toMatchObject({
+        gpuSamples: 0,
+        gpuPending: 120,
+        gpuDropped: 0,
+        gpuMs: null,
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('releases a pending report when Performance stops', async () => {
+    const { profile, report } = await submittedBurst();
+    profile.stopTimings();
+    await expect(report).rejects.toThrow('Performance turned off');
+  });
+
+  it('counts disjoint results as discarded even after reaching the requested count', async () => {
+    const { gpu, profile, report } = await submittedBurst();
+    gpu.state.isDisjoint = true;
+    runFrames(profile, 100, 1);
+    expect((await report)[0]?.timings).toMatchObject({ gpuSamples: 0, gpuPending: 0, gpuDropped: 120 });
+  });
+
+  it('excludes earlier submissions when counting late and discarded results', async () => {
+    const gpu = timerContext();
+    const profile = timed(gpu.renderer);
+    runFrames(profile, 0, 3);
+    const recorded = recordFrames({ frames: 12 });
+    runFrames(profile, 3, 12);
+    const [view] = await recorded;
+    expect(view!.timings).toMatchObject({ gpuSamples: 0, gpuPending: 10, gpuDropped: 2 });
+  });
+
+  it('refuses a request without a driver', async () => {
+    timed(cpuOnlyRenderer());
+    await expect(recordFrames({ saturate: true })).rejects.toThrow('active frame loop');
+  });
+
+  it('keeps a display recording out of extra frames, including before its first tick', async () => {
+    const live = view(vi.fn());
+    const normal = recordFrames({ frames: 2 });
+    await expect(recordFrames({ saturate: 4 })).rejects.toThrow('cannot mix');
+    live.tick();
+    await expect(recordFrames({ saturate: 4 })).rejects.toThrow('cannot mix');
+    live.tick();
+    await normal;
+    const extra = recordFrames({ frames: 2, saturate: 4 });
+    await expect(recordFrames()).rejects.toThrow('cannot mix');
+    live.tick();
+    await Promise.resolve();
+    live.clock.advance(1000);
+    live.tick();
+    await extra;
+  });
+
+  it('cancels a queued burst when the profile stops', async () => {
+    const draw = vi.fn();
+    const live = view(draw);
+    const result = recordFrames({ frames: 4, saturate: 4 });
+    live.tick();
+    live.profile.stop();
+    await expect(result).rejects.toThrow('the view closed its profile');
+    expect(draw).not.toHaveBeenCalled();
+  });
+
+  it('stops between extra frames when the view is hidden', async () => {
+    let active = true;
+    const draw = vi.fn(() => {
+      active = false;
+    });
+    const live = view(draw, () => active);
+    const result = recordFrames({ frames: 8, saturate: 4 });
+    live.tick();
+    await expect(result).rejects.toThrow('got 0: the view stopped drawing');
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes a throwing last frame and leaves the next display recording usable', async () => {
+    const draw = vi.fn(() => {
+      throw new Error('lost scene');
+    });
+    const live = view(draw);
+    const result = recordFrames({ frames: 2, saturate: 2 });
+    live.tick();
+    await expect(result).rejects.toThrow('lost scene');
+    const normal = recordFrames({ frames: 2 });
+    live.tick();
+    live.tick();
+    expect((await normal)[0]?.displayTicks).toBe(2);
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('recordFrames', () => {
+  it('assigns late GPU frames to the recordings that drew them, including a shared draw', async () => {
+    const { gpu, renderer } = drawingRenderer(0);
+    const profile = timed(renderer);
+    const object = named(new THREE.Mesh(), 'Floor');
+    const material = new THREE.MeshBasicMaterial();
+    let cost = 8;
+    renderer.renderBufferDirect = () => gpu.advanceGpu(cost);
+    const first = recordFrames({ frames: 5, draws: true });
+    runFrames(profile, 0, 2, () => draw(renderer, object, material));
+    const second = recordFrames({ frames: 3, draws: true });
+    cost = 2;
+    for (let i = 2; i < 5; i++) {
+      runFrames(profile, i, 1, () => draw(renderer, object, material));
+      gpu.resolve();
+    }
+    const [earlier] = await first;
+    const [later] = await second;
+    expect(earlier!.timings.gpuMs).toBe(5);
+    expect(later!.timings.gpuMs).toBe(2);
+    expect(earlier!.timings.gpuSamples).toBe(4);
+    expect(later!.timings.gpuSamples).toBe(2);
+    expect(later!.timings.steps).toMatchObject([{ step: 'Other', gpuMs: 2 }]);
+    expect(later!.gpuSpread).toEqual(steady(2));
+    expect(later!.draws).toMatchObject([{ object: 'Floor', gpuMs: 2, gpuSpread: steady(2) }]);
+  });
+
+  it('leaves GPU time unknown when only results from a previous run arrived (edge case)', async () => {
+    const gpu = timerContext();
+    const profile = timed(gpu.renderer);
+    runFrames(profile, 0, 1, () => gpu.advanceGpu(25));
+    const result = recordFrames({ frames: 2 });
+    profile.beginFrame(FRAME_INTERVAL_MS);
+    // The new frame's last query opens after the old results arrive.
+    withFrameStep(gpu.renderer, 'Scene draw', () => gpu.resolve());
+    profile.endFrame();
+    runFrames(profile, 2, 1);
+    const [view] = await result;
+    expect(view!.timings.gpuMs).toBeNull();
+    expect(view!.timings.gpuBusyShare).toBeNull();
+    expect(view!.timings.gpuSamples).toBe(0);
+    expect(view!.gpuSpread).toBeNull();
+  });
+
+  it('compares the mean of the arrived GPU samples to the frame interval', async () => {
+    const gpu = timerContext();
+    const profile = timed(gpu.renderer);
+    const recorded = recordFrames({ frames: 4 });
+    for (const [index, ms] of [2, 2, 14, 30].entries()) {
+      profile.beginFrame(index * FRAME_INTERVAL_MS);
+      gpu.advanceGpu(ms);
+      profile.endFrame();
+      gpu.resolve();
+    }
+    const [view] = await recorded;
+    expect(view!.gpuSpread?.medianMs).toBe(2);
+    expect(view!.timings.gpuBusyShare).toBe(6 / FRAME_INTERVAL_MS);
+  });
+
+  it('leaves the GPU share unknown without a timer (edge case)', async () => {
+    const profile = timed(cpuOnlyRenderer());
+    const recorded = recordFrames({ frames: 2 });
+    runFrames(profile, 0, 2);
+    expect((await recorded)[0]!.timings.gpuBusyShare).toBeNull();
+  });
+
   it('includes uniform uploads after a request between frames and excludes an open draw', async () => {
     const renderer = cpuOnlyRenderer();
     const gl = Object.assign(renderer.getContext(), { UNIFORM_BUFFER: 0x8a11, bufferSubData: vi.fn() });
@@ -289,6 +794,30 @@ describe('recordFrames', () => {
     const [recording] = await recorded;
     expect(recording!.frames).toBe(6);
     expect(recording!.draws![0]!.gpuMs).toBe(2);
+  });
+
+  it('keeps one watchdog through a burst and checks the most recent frame before it times out', async () => {
+    vi.useFakeTimers();
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      const profile = timed(cpuOnlyRenderer());
+      const recorded = recordFrames({ frames: 10 });
+      const count = () => timers.mock.calls.filter(([, ms]) => ms === 5000).length;
+      runFrames(profile, 0, 4);
+      const initial = count();
+      vi.advanceTimersByTime(3000);
+      runFrames(profile, 4, 2);
+      vi.advanceTimersByTime(4999);
+      const pending = vi.getTimerCount();
+      vi.advanceTimersByTime(1);
+      await expect(recorded).rejects.toThrow('got 6: no frame in');
+      expect(initial).toBe(1);
+      expect(pending).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      timers.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('rejects a recording once its view stops drawing, as a hidden view does (error case)', async () => {
@@ -699,8 +1228,8 @@ describe('addDrawGpuTime', () => {
 
   it('adds the time to each recording that times draws', () => {
     const recording = new Recording({ frames: 2, draws: true });
-    addDrawGpuTime([recording], source, 5);
-    addDrawGpuTime([recording], source, 3);
+    addDrawGpuTime([recording], source, 5, 1);
+    addDrawGpuTime([recording], source, 3, 1);
     close(recording);
 
     expect(recording.drawGpuNs.get(source)).toBe(8);
@@ -708,7 +1237,7 @@ describe('addDrawGpuTime', () => {
 
   it('leaves a recording that does not time draws without draw times (edge case)', () => {
     const recording = new Recording({ frames: 2 });
-    addDrawGpuTime([recording], source, 5);
+    addDrawGpuTime([recording], source, 5, 1);
     close(recording);
 
     expect(recording.drawGpuNs.size).toBe(0);

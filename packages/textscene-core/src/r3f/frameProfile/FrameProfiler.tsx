@@ -19,7 +19,14 @@ export function FrameProfiler(): null {
 
   useEffect(() => {
     if (!store) return undefined;
-    const profile = startFrameCount(gl, store.frameMeasured);
+    const profile = startFrameCount(gl, store.frameMeasured, undefined, {
+      canAdvance() {
+        const state = get();
+        return state.internal.active && state.frameloop === 'always' && !gl.xr.isPresenting;
+      },
+      // The root's own advance runs all its subscribers. Global effects would reopen every other view.
+      advance: (timestamp) => get().advance(timestamp, false),
+    });
     setProfile(profile);
     // Global effects bracket every root's subscribers and renders in R3F's loop.
     const stopBeginning = addEffect((timestamp) => profile.beginFrame(timestamp));

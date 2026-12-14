@@ -3,7 +3,7 @@ import type { StageView } from '../../world2D/stageView.js';
 import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2.js';
 import { VARIANT_TYPE as T } from '../../../godot/variant/variantType.js';
 import { liveNodePathOf } from '../../../scene/nodePathWalk.js';
-import { valueOfSceneValue, variantOf, type SceneValue } from '../../../scene/variant.js';
+import { componentSnapshots, valueOfSceneValue, type SceneValue } from '../../../scene/variant.js';
 import type { EditorCameraBacking } from './editorCameras.js';
 
 /** The canvas point at the centre of a Camera2D's view, and its magnification. */
@@ -113,9 +113,11 @@ export function editorCamera2D(stage: Camera2DStage): EditorCameraBacking {
   };
 }
 
+const vector2Snapshot = componentSnapshots(T.VECTOR2);
+
 /** @perFrame */
 function vector2({ x, y }: { x: number; y: number }): SceneValue {
-  return variantOf({ type: T.VECTOR2, value: [x, y] });
+  return vector2Snapshot([x, y]);
 }
 
 function vector2Of(value: SceneValue): { x: number; y: number } | null {

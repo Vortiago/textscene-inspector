@@ -139,10 +139,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const frame = frameCount > 0 ? Math.min(Math.max(rawFrame, 0), frameCount - 1) : 0;
   const frameRef = currentAnim?.frames[frame] ?? null;
 
-  // A frame's ids are scoped to its SpriteFrames' home, so the frame resolves
-  // in those tables: the scene's, or the .tres's. `useCanvasMeshTexture` clones each frame texture
-  // with the item's sampler and disposes the clone once it no longer draws, so playback leaks no GPU
-  // texture.
+  // Each frame resolves in the scene or .tres that owns the SpriteFrames.
   const texture = useCanvasMeshTexture(props, {
     reference: useFrameReference(resolved, frameRef),
     spriteFrame: WHOLE_FRAME,

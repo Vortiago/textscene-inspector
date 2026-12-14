@@ -2,6 +2,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { batchTimes } from './batchTimes.mjs';
+import { uploadBytes } from './uploadBytes.mjs';
+import { LONG_TASK_LIMIT_MS, longTasksAfterFirstReply } from '../e2e/textureWorkProbe.mjs';
 
 function timings({ ms, collections, allocations }, samples, label) {
   if (!Array.isArray(ms) || ms.length !== samples || ms.some((t) => !Number.isFinite(t) || t < 0))
@@ -83,15 +85,365 @@ function run(report) {
   return { setup, rows };
 }
 
+function isCount(n) {
+  return Number.isSafeInteger(n) && n >= 0;
+}
+
+function hasViewSize(size) {
+  return isCount(size?.width) && isCount(size.height) && size.width > 0 && size.height > 0;
+}
+
+function requirePreview({ fixture, browser, device, viewport, canvas }, sha256, problem) {
+  if (
+    typeof fixture !== 'string' ||
+    !fixture ||
+    typeof browser !== 'string' ||
+    !browser ||
+    typeof device?.renderer !== 'string' ||
+    !device.renderer ||
+    !hasViewSize(viewport) ||
+    !hasViewSize(canvas) ||
+    typeof sha256 !== 'string' ||
+    !/^[\da-f]{64}$/.test(sha256)
+  )
+    throw problem('expected a fixture, browser, device, viewport, canvas and opening PNG hash');
+}
+
+// A disk image can have no worker. Compare the worker window only when every recording has one.
+function compareReplyWindows(reports, runs) {
+  const windows = reports.map(({ textureWork, uploads }, i) => {
+    const { replyTimes, statusAttached, statusDetached } = textureWork;
+    if ([replyTimes, statusAttached, statusDetached].every((times) => times === undefined)) return null;
+    for (const times of [replyTimes, statusAttached, statusDetached]) {
+      if (!Array.isArray(times) || times.some((t) => !Number.isFinite(t) || t < 0))
+        throw new Error(`Invalid texture upload report ${i + 1}: invalid worker timestamps`);
+    }
+    const tasks = longTasksAfterFirstReply(textureWork, LONG_TASK_LIMIT_MS);
+    if (!tasks) return null;
+    const firstReply = Math.min(...replyTimes);
+    const detached = Math.max(...statusDetached);
+    const afterReplyMs = detached - firstReply;
+    if (afterReplyMs < 0) return null;
+    // Binding a different sampler at the first draw can upload the same image after the status clears.
+    let afterStatusBytes = 0;
+    let lastUploadAfterReplyMs = 0;
+    let longestTaskAfterStatusMs = 0;
+    for (const { atMs, ms, bytes } of uploads) {
+      if (atMs >= detached) afterStatusBytes += bytes;
+      lastUploadAfterReplyMs = Math.max(lastUploadAfterReplyMs, atMs + ms - firstReply);
+    }
+    for (const { startTime, duration } of textureWork.longTasks) {
+      if (startTime >= detached && duration > LONG_TASK_LIMIT_MS)
+        longestTaskAfterStatusMs = Math.max(longestTaskAfterStatusMs, duration);
+    }
+    return {
+      afterReplyMs,
+      longTasksAfterReply: tasks.length,
+      longestTaskAfterReplyMs: Math.max(0, ...tasks.map((task) => task.duration)),
+      afterStatusBytes,
+      lastUploadAfterReplyMs,
+      longestTaskAfterStatusMs,
+    };
+  });
+  if (windows.includes(null)) return;
+  runs.forEach((run, i) => Object.assign(run.rows.get(run.setup.fixture).metrics, windows[i]));
+}
+
+function uploadRun(report, index) {
+  const { uploads, textureWork, knownBytes, largestBytes, unknownCalls, sha256, ...setup } = report ?? {};
+  const problem = (reason) => new Error(`Invalid texture upload report ${index + 1}: ${reason}`);
+  requirePreview(setup, sha256, problem);
+  const timed = (n) => Number.isFinite(n) && n >= 0;
+  if (
+    !Array.isArray(uploads) ||
+    !uploads.length ||
+    uploads.some((call) => !isCount(call?.bytes) || !timed(call.ms) || !timed(call.atMs))
+  )
+    throw problem('expected timed calls with known byte counts');
+  const bytes = uploadBytes(uploads);
+  if (
+    !isCount(knownBytes) ||
+    knownBytes !== bytes.knownBytes ||
+    largestBytes !== bytes.largestBytes ||
+    unknownCalls !== 0
+  )
+    throw problem('byte totals do not match the individual transfers');
+  const tasks = textureWork?.longTasks;
+  if (!Array.isArray(tasks) || tasks.some((task) => !timed(task?.duration) || !timed(task.startTime)))
+    throw problem('missing or invalid long task records');
+  const metrics = {
+    calls: uploads.length,
+    knownBytes,
+    largestBytes,
+    callTimeMs: 0,
+    longestCallMs: 0,
+    longTasks: tasks.length,
+    longTaskTimeMs: 0,
+    longestTaskMs: 0,
+  };
+  for (const { ms } of uploads) {
+    metrics.callTimeMs += ms;
+    metrics.longestCallMs = Math.max(metrics.longestCallMs, ms);
+  }
+  for (const { duration } of tasks) {
+    metrics.longTaskTimeMs += duration;
+    metrics.longestTaskMs = Math.max(metrics.longestTaskMs, duration);
+  }
+  const rows = new Map([[setup.fixture, { output: sha256, metrics }]]);
+  return { setup, sha256, rows };
+}
+
+function frameAllocationRun(report, index) {
+  const { frames, boundaryFrames, samples, bytes, bytesPerFrame, sites, sha256, ...setup } = report ?? {};
+  const { requestedFrames, warmup, samplingIntervalBytes } = setup;
+  const problem = (reason) => new Error(`Invalid frame allocation report ${index + 1}: ${reason}`);
+  requirePreview(setup, sha256, problem);
+  if (
+    !isCount(warmup) ||
+    !isCount(requestedFrames) ||
+    !requestedFrames ||
+    !isCount(samplingIntervalBytes) ||
+    !samplingIntervalBytes
+  )
+    throw problem('expected warmup, requested frames and sampling interval');
+  if (!isCount(frames) || frames < requestedFrames || !isCount(boundaryFrames) || !isCount(samples))
+    throw problem('expected all requested frames, a boundary count and a sample count');
+  if (!isCount(bytes) || bytesPerFrame !== bytes / frames || !Array.isArray(sites))
+    throw problem('expected total bytes, bytes per recorded frame and allocation sites');
+
+  // A small source change can move every line below it. Report both builds at file granularity.
+  const byFile = new Map();
+  let total = 0;
+  for (const site of sites) {
+    if (
+      typeof site?.source !== 'string' ||
+      !site.source ||
+      !isCount(site.bytes) ||
+      site.bytesPerFrame !== site.bytes / frames
+    )
+      throw problem('expected a source and matching byte counts for each allocation site');
+    const file = site.source.replace(/:\d+(?::\d+)?$/, '');
+    byFile.set(file, (byFile.get(file) ?? 0) + site.bytes);
+    total += site.bytes;
+  }
+  if (total !== bytes) throw problem(`expected ${bytes} bytes across sites, got ${total}`);
+  return { setup, sha256, byFile, bytesPerFrame, coverage: { frames, boundaryFrames, samples } };
+}
+
+function allocationRuns(reports) {
+  const runs = reports.map(frameAllocationRun);
+  const files = new Set(runs.flatMap(({ byFile }) => [...byFile.keys()]));
+  return runs.map(({ setup, sha256, bytesPerFrame, byFile, coverage }) => {
+    const rows = new Map([[setup.fixture, { output: sha256, metrics: { bytesPerFrame } }]]);
+    for (const file of files) {
+      const sampled = byFile.get(file) ?? 0;
+      rows.set(`Source ${file}`, { output: sha256, metrics: { bytesPerFrame: sampled / coverage.frames } });
+    }
+    return { setup, rows, coverage, sha256 };
+  });
+}
+
+/** A host GPU report of one settled capture. Only the preview server port may change between runs. */
+function gpuRun(report, index) {
+  const { recording, capture, browser } = report ?? {};
+  const {
+    device,
+    frames,
+    mode,
+    displayTicks,
+    warmupFrames,
+    openingSha256: sha256,
+    gpuSpread,
+    timings,
+    frameMs,
+    draws,
+  } = recording ?? {};
+  const problem = (reason) => new Error(`Invalid GPU recording ${index + 1}: ${reason}`);
+  const positive = (value) => isCount(value) && value > 0;
+  const named = (value) => typeof value === 'string' && value.length > 0;
+  if (
+    !named(browser) ||
+    !named(capture?.fixture) ||
+    !named(device?.gpu) ||
+    !hasViewSize(device.canvas) ||
+    !URL.canParse(device.url) ||
+    !/^[\da-f]{64}$/.test(sha256 ?? '')
+  )
+    throw problem('expected the browser, scene, named GPU, canvas, URL and opening PNG hash');
+  if (
+    !positive(frames) ||
+    frames !== capture.gpuTimeFrames ||
+    !isCount(warmupFrames) ||
+    !positive(displayTicks) ||
+    (capture.saturate
+      ? mode !== 'saturated' || displayTicks >= frames
+      : mode !== 'display' || displayTicks !== frames) ||
+    (capture.draws ? !Array.isArray(draws) : draws !== undefined)
+  )
+    throw problem('expected the requested frame count, display ticks and recording mode');
+
+  const { gpuSamples, gpuPending, gpuDropped, gpuBusyShare, gpuMs, steps } = timings ?? {};
+  if (
+    !timings?.hasGpuTimer ||
+    !gpuSpread ||
+    !positive(gpuSamples) ||
+    !isCount(gpuPending) ||
+    !isCount(gpuDropped) ||
+    gpuSamples + gpuPending + gpuDropped !== frames ||
+    !Array.isArray(steps) ||
+    !steps.length
+  )
+    throw problem('expected GPU results and counts covering all recorded frames');
+
+  const rows = new Map();
+  const add = (label, metrics) => {
+    if (rows.has(label)) throw problem(`repeated row ${label}`);
+    if (Object.values(metrics).some((value) => !Number.isFinite(value) || value < 0))
+      throw problem(`missing or negative measurement for ${label}`);
+    rows.set(label, { output: sha256, metrics });
+  };
+  const { lowMs, medianMs, highMs } = gpuSpread;
+  add('GPU frame', { lowMs, medianMs, highMs, gpuMs, frameMs, gpuBusyShare });
+  if (lowMs > medianMs || medianMs > highMs || !frameMs || gpuBusyShare !== gpuMs / frameMs)
+    throw problem('inconsistent frame spread or busy share');
+  for (const s of steps) {
+    if (!named(s?.step)) throw problem('unnamed step');
+    add(`Step ${s.step}`, { gpuMs: s.gpuMs, drawCallsPerFrame: s.drawCallsPerFrame });
+  }
+  for (const d of draws ?? []) {
+    const key = [d?.step, d?.object, d?.material];
+    if (!key.every((value) => typeof value === 'string')) throw problem('invalid draw label');
+    add(`Draw ${JSON.stringify(key)}`, { gpuMs: d.gpuMs, callsPerFrame: d.callsPerFrame });
+  }
+  const url = new URL(device.url);
+  url.port = '';
+  const setup = { browser, capture, device: { ...device, url: url.href }, mode, displayTicks };
+  const coverage = { gpuSamples, gpuPending, gpuDropped };
+  const { framesPerDisplayFrame: count, warmupMs, calibrationFrames } = recording;
+  // Match the warm-up budget in its own units. A faster build fits more draws into a timed warm-up.
+  if (count === undefined && warmupMs === undefined && calibrationFrames === undefined) {
+    setup.warmupFrames = warmupFrames;
+  } else {
+    if (
+      !positive(count) ||
+      Math.ceil(frames / count) !== displayTicks ||
+      (typeof capture.saturate === 'number' && count !== capture.saturate) ||
+      !isCount(calibrationFrames) ||
+      (mode === 'saturated'
+        ? !positive(warmupMs) || !warmupFrames || warmupFrames % count !== 0
+        : warmupMs !== 0 || warmupFrames !== 0 || count !== 1)
+    )
+      throw problem('expected the selected frames per tick and warm-up budget');
+    Object.assign(setup, { framesPerDisplayFrame: count, warmupMs, calibrationFrames });
+    coverage.warmupFrames = warmupFrames;
+  }
+  return { setup, rows, sha256, coverage };
+}
+
+const editCounts = [
+  'sceneUpdates',
+  'resourceUpdates',
+  'updatedFiles',
+  'resourceRequests',
+  'requestedFiles',
+  'changedFileRequests',
+  'updatesWhileLoading',
+];
+
+function editMetrics(timing, problem) {
+  const { writeMs, writeToMessage, messageToReadyMs, writeToReady, updateSpanMs } = timing ?? {};
+  const elapsed = (ms) => Number.isFinite(ms) && ms >= 0;
+  const bounded = (time) => elapsed(time?.minMs) && elapsed(time.maxMs) && time.minMs <= time.maxMs;
+  if (
+    !elapsed(writeMs) ||
+    !elapsed(messageToReadyMs) ||
+    !elapsed(updateSpanMs) ||
+    updateSpanMs > messageToReadyMs ||
+    !bounded(writeToMessage) ||
+    !bounded(writeToReady)
+  )
+    throw problem('missing or invalid edit times');
+  if (
+    !editCounts.every((key) => isCount(timing[key])) ||
+    (!timing.sceneUpdates && !timing.resourceUpdates) ||
+    timing.updatedFiles > timing.resourceUpdates ||
+    timing.updatesWhileLoading > timing.resourceUpdates ||
+    timing.requestedFiles > timing.resourceRequests ||
+    timing.changedFileRequests > timing.resourceRequests
+  )
+    throw problem('inconsistent notifications or requests');
+  return {
+    writeMs,
+    writeToMessageMinMs: writeToMessage.minMs,
+    writeToMessageMaxMs: writeToMessage.maxMs,
+    updateSpanMs,
+    messageToReadyMs,
+    writeToReadyMinMs: writeToReady.minMs,
+    writeToReadyMaxMs: writeToReady.maxMs,
+    ...Object.fromEntries(editCounts.map((key) => [key, timing[key]])),
+  };
+}
+
+function editRun(report, index) {
+  const { passed, cpu, node, browser, vscodeBuild, bundleSha256, extensionSha256, replaySha256, edits } =
+    report ?? {};
+  const problem = (reason) => new Error(`Invalid VS Code report ${index + 1}: ${reason}`);
+  const digest = (s) => typeof s === 'string' && /^[\da-f]{64}$/.test(s);
+  if (
+    passed !== true ||
+    ![cpu, node, browser, vscodeBuild].every((s) => typeof s === 'string' && s) ||
+    !digest(bundleSha256) ||
+    (extensionSha256 !== undefined && !digest(extensionSha256)) ||
+    (replaySha256 !== undefined && !digest(replaySha256)) ||
+    !Array.isArray(edits) ||
+    !edits.length
+  )
+    throw problem('expected a passing gate with editor, host, bundle and edits');
+
+  const setup = { cpu, node, browser, vscodeBuild, replaySha256, edits: [] };
+  const rows = new Map();
+  for (const edit of edits) {
+    const { label, sha256, freshDiffPixels, stable, changed, captureState } = edit ?? {};
+    if (rows.has(label)) throw problem(`duplicate edit ${label}`);
+    if (
+      typeof label !== 'string' ||
+      !label ||
+      !hasViewSize(edit) ||
+      changed !== true ||
+      stable !== true ||
+      captureState !== 'ready' ||
+      !digest(sha256?.before) ||
+      !digest(sha256.after) ||
+      sha256.before === sha256.after ||
+      (sha256.contents === null
+        ? freshDiffPixels !== null
+        : !digest(sha256.contents) || freshDiffPixels !== 0)
+    )
+      throw problem(`missing input or unverified image for ${label}`);
+    setup.edits.push({ label, width: edit.width, height: edit.height });
+    rows.set(label, { output: sha256, metrics: editMetrics(edit.timing, problem) });
+  }
+  const coverage = extensionSha256 ? { bundleSha256, extensionSha256 } : { bundleSha256 };
+  return { setup, rows, coverage };
+}
+
 /** Each pair has a control first. Summarise runs independently to keep one slow process visible. */
 export function compareReports(reports) {
   if (!reports.length || reports.length % 2) throw new Error('Expected one or more before/after pairs');
-  const runs = reports.map(run);
+  const allocations = reports.some((report) => report?.samplingIntervalBytes !== undefined);
+  const gpu = reports.some((report) => report?.recording !== undefined);
+  const edits = reports.some((report) => report?.vscodeBuild !== undefined);
+  const uploads = reports.some((report) => report?.uploads !== undefined);
+  const read = gpu ? gpuRun : edits ? editRun : uploads ? uploadRun : run;
+  const runs = allocations ? allocationRuns(reports) : reports.map(read);
+  if (read === uploadRun && !allocations) compareReplyWindows(reports, runs);
   const { setup, rows } = runs[0];
   const results = [];
   for (const [index, other] of runs.entries()) {
     if (!isDeepStrictEqual(setup, other.setup))
       throw new Error(`Report ${index + 1} used a different environment or workload`);
+    if (edits && !isDeepStrictEqual(runs[index % 2].coverage, other.coverage))
+      throw new Error(`Report ${index + 1} used a different extension or webview build on the same side`);
     if (rows.size !== other.rows.size) throw new Error(`Report ${index + 1} has different cases`);
   }
   for (const [label, { output, metrics }] of rows) {
@@ -115,7 +467,10 @@ export function compareReports(reports) {
       results.push({ label, metric: key, before, after, percent, series });
     }
   }
-  return { setup, pairs: runs.length / 2, results };
+  const result = { setup, pairs: runs.length / 2, results };
+  if (allocations || gpu || uploads) result.sha256 = runs[0].sha256;
+  if (allocations || gpu || edits) result.coverage = runs.map(({ coverage }) => coverage);
+  return result;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -124,6 +479,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     positionals.map(async (path) => JSON.parse(await readFile(path, 'utf8')))
   );
   const result = compareReports(reports);
+  if (result.coverage?.[0]?.gpuSamples !== undefined) console.table(result.coverage);
   if (values.out)
     await writeFile(values.out, JSON.stringify({ files: positionals, ...result }, null, 2) + '\n');
   console.table(

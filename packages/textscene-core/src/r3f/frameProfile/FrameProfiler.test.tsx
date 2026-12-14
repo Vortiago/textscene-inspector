@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { addEffect, useFrame } from '@react-three/fiber';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { RendererProbe } from '../../testing/recordingWebGL';
 import { ViewStatusProvider } from '../viewStatus/ViewStatusContext';
 import { createViewStatusStore } from '../viewStatus/viewStatus';
 import { FrameProfiler, useSceneRenderCount } from './FrameProfiler';
+import { recordFrames } from './frameProfile';
 import type { FrameStats } from './frameStats';
 import { FRAME_INTERVAL_MS, FRAMES_PER_WINDOW, startFrameProfile, timingsOf } from './frameProfile.testkit';
 import { r3fStateProbe } from '../testing/R3FStateProbe';
@@ -37,6 +39,58 @@ async function profiledCanvas(showPerformance: boolean) {
 }
 
 describe('FrameProfiler', () => {
+  it('runs the live view subscribers again without reopening global display effects', async () => {
+    const { Probe, state } = r3fStateProbe();
+    const values: number[] = [];
+    let value = 4;
+    function Read() {
+      useFrame(() => {
+        values.push(value++);
+      });
+      return null;
+    }
+    const root = await ReactThreeTestRenderer.create(
+      <ViewShowProvider show={{ performance: true }}>
+        <ViewStatusProvider store={createViewStatusStore()}>
+          <FrameProfiler />
+          <Read />
+          <Probe />
+        </ViewStatusProvider>
+      </ViewShowProvider>
+    );
+    let ticks = 0;
+    const stop = addEffect(() => {
+      ticks++;
+    });
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    try {
+      await expect(recordFrames({ frames: 2, saturate: true })).rejects.toThrow('active frame loop');
+      // The test renderer sets the loop to never. Advance one visible tick by hand.
+      state().frameloop = 'always';
+      state().advance(0);
+      const result = recordFrames({ frames: 4, saturate: 4 });
+      state().advance(16);
+      await Promise.resolve();
+      expect(values).toEqual([4, 5, 6, 7, 8]);
+      clock.mockReturnValue(1050);
+      state().advance(1050);
+      expect((await result)[0]).toMatchObject({
+        frames: 4,
+        warmupFrames: 4,
+        mode: 'saturated',
+        displayTicks: 1,
+      });
+      state().advance(1066);
+      expect(values).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+      expect(ticks).toBe(4);
+    } finally {
+      clock.mockRestore();
+      state().frameloop = 'never';
+      stop();
+      await root.unmount();
+    }
+  });
+
   it('clears the published window once it unmounts, so the overlay shows no stale numbers', async () => {
     const { store, unmount } = await profiledCanvas(true);
     await unmount();

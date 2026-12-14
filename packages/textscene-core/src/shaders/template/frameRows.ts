@@ -7,6 +7,7 @@ import { ROW_WORDS, TEXEL_WORDS, RowStore, type RowRegion } from './rowStore.js'
 export class FrameRows {
   private readonly store = new RowStore();
   private readonly regions: ReadonlyMap<string, RowRegion>;
+  private readonly ordered: readonly (readonly [string, RowRegion])[];
   private readonly dirty = { first: 0, end: 0 };
   private readonly changes: FrameChanges = {
     texture: this.store.texture,
@@ -18,6 +19,7 @@ export class FrameRows {
   /** `names` are every buffer a program holds apart as `frame`: an unwritten one reads one row of zeros. */
   constructor(names: Iterable<string>) {
     this.regions = new Map([...names].map((name) => [name, this.store.region()]));
+    this.ordered = [...this.regions];
     // A normal three upload consumed every pending write, even when a program skipped its draw hook.
     this.texture.onUpdate = () => {
       this.changes.count = 0;
@@ -59,11 +61,14 @@ export class FrameRows {
     range.count = limit - start;
   }
 
-  /** Points each frame buffer of `buffers` at its rows in this texture. */
+  /** @perFrame */
   show(buffers: ReadonlyMap<string, RowBlock>): void {
+    const { ordered } = this;
     // Placed first: placing a block lays out its store again, which resets the rows of blocks read before it.
-    for (const name of this.regions.keys()) buffers.get(name)?.place();
-    for (const [name, region] of this.regions)
-      buffers.get(name)?.readFrom(this.texture, region.firstRow, this.changes);
+    for (let i = 0; i < ordered.length; i++) buffers.get(ordered[i]![0])?.place();
+    for (let i = 0; i < ordered.length; i++) {
+      const entry = ordered[i]!;
+      buffers.get(entry[0])?.readFrom(this.texture, entry[1].firstRow, this.changes);
+    }
   }
 }

@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { readImagePixels, type ImagePixels } from './imagePixels';
 import { imageSize, svgRasterDimension } from './imageSize';
+import { readLargePng } from './readLargePng';
+import { bandRows } from '../../processing/textureBands';
 import { fixAlphaEdges } from '../../processing/fixAlphaEdges';
 import type { MipLevel } from '../../processing/mipChain';
 import { limitRoughness } from '../../processing/roughnessLimit';
@@ -74,18 +76,19 @@ export async function createTextureFromBuffer(
   // per path and shared, and Godot gives it two opposite defaults:
   // `BaseMaterial3D` tiles (`FLAG_USE_TEXTURE_REPEAT`) and a `CanvasItem`
   // clamps. Each consumer states its own at bind time (ADR-0044).
-  return importDecodedImage(texture, imported);
+  const size = mimeType === 'image/png' ? imageSize(texture.image) : undefined;
+  const base = size && size.height > bandRows(size.width) ? await readLargePng(data, size) : undefined;
+  return importDecodedImage(texture, imported, base);
 }
 
-/**
- * A decoded image as Godot's texture importer stores it: the texel passes its sidecar asks for, its
- * mip chain, and the format a colour slot reads it through. The caller hands over `texture`: it
- * gets it back when nothing rewrites a byte, and it is disposed otherwise.
- */
-export function importDecodedImage(texture: THREE.Texture, imported: ImageImport): THREE.Texture {
-  const stored = imported.options.mipmaps
-    ? withMipChain(texture, imported)
-    : withoutMipChain(texture, imported);
+/** An optional base holds the decoder's own writable bytes, in the image's row order. */
+export function importDecodedImage(
+  texture: THREE.Texture,
+  imported: ImageImport,
+  base?: MipLevel
+): THREE.Texture {
+  const stored = processTexels(texture, imported, base);
+  if (!imported.options.mipmaps) dropMipChain(stored.texture);
   if (imported.source === null) return stored.texture;
   const format = textureImportFormat(imported.source, imported.options, () => isTranslucent(stored));
   return recordGodotFormat(stored.texture, format);
@@ -131,32 +134,29 @@ function renormalizesChain({ source, options }: ImageImport): boolean {
   return options.normalMap && !isGreyscaleSource(source);
 }
 
-/** The texels passed, then the compression's channels, with no mip chain to sample. */
-function withoutMipChain(texture: THREE.Texture, imported: ImageImport): PassedTexture {
-  const passes = [...texelPassesFor(imported), ...compressionPassesFor(imported.options)];
-  const stored = applyTexelPasses(texture, passes);
-  dropMipChain(stored.texture);
-  return stored;
-}
-
-/**
- * The texels passed, then the mip chain Godot's importer builds from them on the CPU
- * (`resource_importer_texture.cpp:401-412`), then the compression's channels per level. A texture
- * whose pixels cannot be read keeps the GPU's chain, which averages an sRGB image in linear space.
- */
-function withMipChain(texture: THREE.Texture, imported: ImageImport): PassedTexture {
-  const pixels = readImagePixels(texture.image);
+/** resource_importer_texture.cpp:401-418 */
+function processTexels(texture: THREE.Texture, imported: ImageImport, decoded?: MipLevel): PassedTexture {
+  const passes = texelPassesFor(imported);
+  const compression = compressionPassesFor(imported.options);
+  const { mipmaps } = imported.options;
+  if (!decoded && !mipmaps && !passes.length && !compression.length) return { texture, texels: undefined };
+  const pixels = decoded ?? readImagePixels(texture.image);
   if (!pixels) return { texture, texels: undefined };
+
   const { width, height } = pixels;
-  const base = { data: writableTexels(pixels, texture), width, height };
-  for (const pass of texelPassesFor(imported)) pass(base.data, width, height);
-  const levels = textureMipChain(texture, base, renormalizesChain(imported));
-  limitChainRoughness(levels, imported);
-  const compressionPasses = compressionPassesFor(imported.options);
+  const data = decoded?.data ?? writableTexels(pixels, texture);
+  let changed = false;
+  for (const pass of passes) changed = pass(data, width, height) || changed;
+  const base = { data, width, height };
+  const levels = mipmaps ? textureMipChain(texture, base, renormalizesChain(imported)) : [base];
+  if (mipmaps) limitChainRoughness(levels, imported);
   for (const level of levels) {
-    for (const pass of compressionPasses) pass(level.data, level.width, level.height);
+    for (const pass of compression) changed = pass(level.data, level.width, level.height) || changed;
   }
-  return { texture: replacedByTexels(texture, levels), texels: base.data };
+  // Keep a large readback for tiled upload even when the passes left every byte unchanged.
+  const keepRows = height > bandRows(width) && !(texture as THREE.DataTexture).isDataTexture;
+  const stored = changed || mipmaps || keepRows ? replacedByTexels(texture, levels) : texture;
+  return { texture: stored, texels: data };
 }
 
 /**
@@ -222,26 +222,6 @@ async function decodeImage(
   } finally {
     URL.revokeObjectURL(blobUrl);
   }
-}
-
-/**
- * Runs `passes` on a decoded texture's bytes. It returns the same texture when no pass changes a
- * byte, and otherwise a `DataTexture` of the rewritten bytes, since a decoded image cannot be
- * edited in place.
- */
-function applyTexelPasses(texture: THREE.Texture, passes: TexelPass[]): PassedTexture {
-  if (passes.length === 0) return { texture, texels: undefined };
-  const pixels = readImagePixels(texture.image);
-  if (!pixels) return { texture, texels: undefined };
-
-  const data = writableTexels(pixels, texture);
-  let changed = false;
-  for (const pass of passes) changed = pass(data, pixels.width, pixels.height) || changed;
-  if (!changed) return { texture, texels: data };
-  return {
-    texture: replacedByTexels(texture, [{ data, width: pixels.width, height: pixels.height }]),
-    texels: data,
-  };
 }
 
 /**

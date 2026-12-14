@@ -159,7 +159,8 @@ export function CanvasItem2D({
             material={material}
             lightMask={state.lightMask}
             zFinal={zFinal}
-            surface={surface}
+            surface={shaded ? null : surface}
+            hasShaderNormal={Boolean(shaded?.canvasTexture?.slot.normalTexture)}
             isDrawn={isDrawn}
           >
             {(pixelMaterial) => {
@@ -221,7 +222,8 @@ export function CanvasItem2D({
           )}
           {gizmo}
         </OwnCanvasModulateProvider>
-        {canvasTexture?.slot.normalTexture && (
+        {/* A shader slot binds the whole maps itself. Only the mesh material samples these views. */}
+        {!shaded && isDrawn !== false && canvasTexture?.slot.normalTexture && (
           <CanvasItemSurfaceSource
             slot={canvasTexture.slot}
             sampler={canvasTexture.sampler}

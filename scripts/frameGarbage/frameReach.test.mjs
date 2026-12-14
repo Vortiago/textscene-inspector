@@ -13,6 +13,16 @@ function untaggedIn(modules) {
 const DRAW = '/** @perFrame */\nexport function draw(set) { step(set); }';
 
 describe('the per-frame reach across modules', () => {
+  it('finds a call inside the member passed to a frame hook', () => {
+    expect(
+      untaggedIn({
+        'src/view.ts':
+          "import { update } from './update.js'; const owner = { run() { update(); } }; useFrame(owner.run);",
+        'src/update.ts': 'export function update() {}',
+      })
+    ).toEqual(['src/update.ts:1 update, called each frame from src/view.ts']);
+  });
+
   it('names a function of another module that a per-frame function calls', () => {
     const modules = {
       'src/draw.ts': `import { step } from './step.js';\n${DRAW}`,

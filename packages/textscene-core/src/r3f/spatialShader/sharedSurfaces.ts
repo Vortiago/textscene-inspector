@@ -1,10 +1,11 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { ProjectShaderOptions } from '../../shaders/rendererShaderOptions';
 import type { ShaderTranslator } from '../shaderTranslator/useShaderTranslator';
 import type { SpatialSurface, SurfaceOptions } from './spatialSurface';
 import type { SurfaceShader } from './surfaceShader';
+import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { SharedBuilds } from './sharedBuilds';
 
 type SurfaceModule = typeof import('./spatialSurface');
@@ -34,14 +35,11 @@ const buildsOf = perObject(
 /** The surface `inputs` build, shared with every surface of the same resource and options while it mounts. */
 export function useSpatialSurface(inputs: SurfaceBuildInputs): SpatialSurface | null {
   const { gl, translator, shader, resource, options, isShareable } = inputs;
-  const key = useMemo(() => {
-    if (!translator || !isShareable) return null;
-    // A new include revision changes the kept options. JSON cannot distinguish two include readers.
-    const owners = [gl, resource, translator.options, translator.globals ?? NO_GLOBALS];
-    return { owners, text: JSON.stringify([translator.sampling, options]) };
-  }, [gl, translator, resource, options, isShareable]);
   const surface = useMemo(() => {
     if (!translator || !shader) return null;
+    // Each include revision owns new options. JSON cannot distinguish two include readers.
+    const owners = isShareable ? [gl, resource, translator.options, translator.globals ?? NO_GLOBALS] : null;
+    const text = owners ? JSON.stringify([translator.sampling, options]) : '';
     const build = () =>
       translator.module.spatialSurfaceOf(gl, shader, {
         ...translator.options,
@@ -49,15 +47,9 @@ export function useSpatialSurface(inputs: SurfaceBuildInputs): SpatialSurface | 
         globals: translator.globals,
         ...options,
       });
-    return key ? buildsOf(translator.module).get(key.owners, key.text, build) : build();
-  }, [gl, translator, shader, options, key]);
-  const module = translator?.module ?? null;
-  useEffect(() => {
-    if (!module || !surface) return;
-    if (key) return buildsOf(module).hold(key.owners, key.text, surface);
-    return () => {
-      if ('spatial' in surface) module.disposeSpatial(surface.spatial);
-    };
-  }, [module, surface, key]);
-  return surface;
+    return buildsOf(translator.module).get(owners, text, build);
+  }, [gl, translator, shader, options, resource, isShareable]);
+  // Disposal detaches the material's specialisation readers, so an effect replay must keep the build.
+  useDisposeOnRelease(surface);
+  return surface?.built ?? null;
 }

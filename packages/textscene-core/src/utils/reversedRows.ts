@@ -3,6 +3,7 @@
  * previewer, as UV v = 0 reads it, and a decoded image and Godot's `Image` run top-down.
  */
 
+import { perObject } from '@textscene/utils/perObject';
 import { emptyLike, type Pixels, type PlainPixelsOf } from './emptyLike';
 
 /**
@@ -24,22 +25,43 @@ export function reversedRows<Source extends Pixels>(
   return reversed;
 }
 
+/** Read floats as bits so even signalling NaNs survive a swap. */
+const floatWords = perObject(
+  (rgba: Float32Array) => new Uint32Array(rgba.buffer, rgba.byteOffset, rgba.length),
+  { stamp: (rgba) => rgba.length }
+);
+
+/** Only reverseRowsInPlace writes this row, reading it back before returning. */
+let firstRow = new Uint32Array(0);
+
 /**
- * Reverses the rows of `rgba` where they lie, through one row of scratch: no second buffer.
+ * Save the first row once. Its space holds each interior pair's top row during the two copies.
  *
  * @canonical Row order of RGBA pixels
  * @perFrame
  */
 export function reverseRowsInPlace(rgba: Pixels, width: number, height: number): void {
-  const rowTexels = width * 4;
-  const scratch = emptyLike(rgba, rowTexels);
-  for (let top = 0, bottom = height - 1; top < bottom; top++, bottom--) {
-    const topRow = rgba.subarray(top * rowTexels, (top + 1) * rowTexels);
-    const bottomRow = rgba.subarray(bottom * rowTexels, (bottom + 1) * rowTexels);
-    scratch.set(topRow);
-    topRow.set(bottomRow);
-    bottomRow.set(scratch);
+  const stride = width * 4;
+  if (
+    !Number.isSafeInteger(width) ||
+    width < 0 ||
+    !Number.isSafeInteger(height) ||
+    height < 0 ||
+    stride * height > rgba.length
+  )
+    throw new RangeError('Expected complete RGBA rows');
+  if (height < 2 || stride === 0) return;
+  const data = rgba instanceof Float32Array ? floatWords(rgba) : rgba;
+  if (firstRow.length < stride) firstRow = new Uint32Array(stride);
+  for (let i = 0; i < stride; i++) firstRow[i] = data[i]!;
+  const last = (height - 1) * stride;
+  for (let top = stride, bottom = last - stride; top < bottom; top += stride, bottom -= stride) {
+    data.copyWithin(0, top, top + stride);
+    data.copyWithin(top, bottom, bottom + stride);
+    data.copyWithin(bottom, 0, stride);
   }
+  data.copyWithin(0, last, last + stride);
+  for (let i = 0; i < stride; i++) data[last + i] = firstRow[i]!;
 }
 
 /**

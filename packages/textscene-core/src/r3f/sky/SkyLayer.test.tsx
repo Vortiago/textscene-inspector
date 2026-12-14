@@ -29,6 +29,7 @@ import { noteRealTimeProbes } from '../reflectionProbe/realTimeCaptures';
 import { SkyBackdrop } from './skyBackground';
 import { noteLiveTargetDrawn } from '../liveTargets';
 import { publishedCanvasTarget } from '../liveTargets.testkit';
+import { fakeTiledUploads } from '../tiledUpload/fakeTiledUploads.testkit';
 
 const bakes = vi.hoisted((): SkyEnvironmentInput[] => []);
 /** What the next bake returns on its renderer: null, as a headless renderer gives, unless a test sets it. */
@@ -1251,6 +1252,79 @@ function OwnEnvironment() {
   useOwnEnvironment(ENVIRONMENT);
   return null;
 }
+
+describe('<SkyLayer> over a tiled sampler', () => {
+  const panorama = () => new THREE.DataTexture(new Uint8Array(32), 4, 2);
+
+  it('uploads the actual filtered view and waits for all its rows before baking', async () => {
+    const source = panorama();
+    loaded.textures = { source_panorama: source };
+    const { pending, wrapper: Uploads } = fakeTiledUploads();
+    const mounted = await mount(
+      <Uploads>
+        <ShownSkyLayer sky={panoramaSky} rotation={NO_ROTATION} />
+      </Uploads>
+    );
+    expect(bakes).toHaveLength(0);
+    expect(pending).toHaveLength(1);
+    const view = pending[0]!.texture;
+    expect(view).not.toBe(source);
+    expect(view.image).toBe(source.image);
+    expect(view.magFilter).toBe(THREE.LinearFilter);
+    await ReactThreeTestRenderer.act(async () => {
+      pending[0]!.finish(true);
+    });
+    expect(lastBake()?.textures?.source_panorama).toBe(source);
+    await mounted.advanceFrames(2);
+    expect(pending).toHaveLength(1);
+  });
+
+  it('cancels a replaced upload and bakes only the edited source', async () => {
+    loaded.textures = { source_panorama: panorama() };
+    const { pending, wrapper: Uploads } = fakeTiledUploads();
+    const render = () => (
+      <Uploads>
+        <ShownSkyLayer sky={panoramaSky} rotation={NO_ROTATION} />
+      </Uploads>
+    );
+    const mounted = await mount(render());
+    expect(pending).toHaveLength(1);
+    const disposed = vi.fn();
+    pending[0]!.texture.addEventListener('dispose', disposed);
+    const changed = panorama();
+    loaded.textures = { source_panorama: changed };
+    await mounted.update(render());
+    expect(pending[0]!.cancelled).toBe(true);
+    expect(disposed).toHaveBeenCalledOnce();
+    expect(pending).toHaveLength(2);
+    expect(pending[1]!.texture.image).toBe(changed.image);
+    await ReactThreeTestRenderer.act(async () => {
+      pending[0]!.finish(true);
+    });
+    expect(bakes).toHaveLength(0);
+    await ReactThreeTestRenderer.act(async () => {
+      pending[1]!.finish(true);
+    });
+    expect(bakes).toHaveLength(1);
+    expect(lastBake()?.textures?.source_panorama).toBe(changed);
+    await mounted.update(null);
+    expect(pending[1]!.cancelled).toBe(true);
+  });
+
+  it('keeps a small texture on the direct path', async () => {
+    const source = panorama();
+    source.name = 'small';
+    loaded.textures = { source_panorama: source };
+    const { pending, wrapper: Uploads } = fakeTiledUploads();
+    await mount(
+      <Uploads>
+        <ShownSkyLayer sky={panoramaSky} rotation={NO_ROTATION} />
+      </Uploads>
+    );
+    expect(pending).toHaveLength(0);
+    expect(lastBake()?.textures?.source_panorama).toBe(source);
+  });
+});
 
 describe('<SkyLayer> over a live texture', () => {
   it('bakes nothing until the pass has drawn the target', async () => {

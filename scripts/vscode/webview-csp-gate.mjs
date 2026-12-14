@@ -1,15 +1,29 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { assertExtensionBuilt, driveScene, REPO_ROOT, resolveVscodeBinary } from './driveScene.mjs';
+import {
+  assertExtensionBuilt,
+  captureEditorBuild,
+  driveScene,
+  REPO_ROOT,
+  resolveVscodeBinary,
+} from './driveScene.mjs';
 import { blankSceneText, hideSceneNode } from './sceneText.mjs';
 import { withSurfaceAlbedo } from './meshEdit.mjs';
 import { diffMask, meanColourUnderMask, missingPlaceholderPixels } from './pixels.mjs';
 import { checkInk } from '../e2e/canvasChecks.mjs';
 import { installTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
 import { TEXTURE_WORK_STATUS_TESTID } from '../visual/preview/appContract.mjs';
-import { describeFailedRequests } from '../visual/preview/pageDiagnostics.mjs';
+import {
+  GateResults,
+  brief,
+  checkEdit,
+  checkHotReload,
+  checkRun,
+  editCaptureOptions,
+  editorRecording,
+} from './editChecks.mjs';
 
 /**
  * The Control fixture whose only ink is text. The preview CSP (`webviewHtml.ts`)
@@ -210,7 +224,7 @@ function prepareScenes() {
     withoutText,
     noise,
     hotReload,
-    meshEdit,
+    meshEdits: [meshEdit, { file: mesh, contents: meshSource }, meshEdit],
     cloth,
     energyEdit,
     shaderEdits,
@@ -223,123 +237,6 @@ function prepareScenes() {
     ribbon,
     includeEdits,
   };
-}
-
-class GateFailures {
-  constructor() {
-    this.failures = [];
-  }
-
-  check(condition, message) {
-    if (!condition) this.failures.push(message);
-  }
-
-  get ok() {
-    return this.failures.length === 0;
-  }
-}
-
-/**
- * A blocked `data:` image quotes the whole base64 payload back in its violation
- * message, several hundred kilobytes of it, which buries every other failure.
- */
-function brief(value, limit = 200) {
-  const text = typeof value === 'string' ? value : JSON.stringify(value);
-  return text.length > limit ? `${text.slice(0, limit)}… (+${text.length - limit} chars)` : text;
-}
-
-/** A failed request with its url cut by `brief`, so a long url leaves room for the rest of the line. */
-function briefUrl(request) {
-  return { ...request, url: brief(request.url) };
-}
-
-/** Assertions every run must satisfy, whatever the scene paints. */
-function checkRun(gate, label, report) {
-  const where = `[${label}]`;
-
-  // Separated from the ink assertions on purpose: a failed WebGL context also
-  // reads back zero ink, and "GL never came up" must not look like "no glyphs".
-  gate.check(report.openedVia, `${where} the preview command never opened a panel`);
-  gate.check(
-    report.sizedCanvas === true,
-    `${where} the webview never produced a sized canvas — WebGL context creation failed, ` +
-      'so the readback below says nothing about text'
-  );
-  gate.check(
-    report.captureState === 'ready',
-    `${where} the preview never reported its capture ready, last state: ${report.captureState}`
-  );
-  gate.check(
-    report.canvasStable === true,
-    `${where} the canvas never settled: two consecutive readbacks were still different`
-  );
-  gate.check(
-    !report.canvasReadback?.error,
-    `${where} canvas readback failed: ${report.canvasReadback?.error}`
-  );
-
-  const webview = report.webview;
-  gate.check(
-    webview.cspViolations.length === 0,
-    `${where} ${webview.cspViolations.length} CSP violation(s) inside the preview: ` +
-      webview.cspViolations
-        .slice(0, 3)
-        .map((entry) => brief(entry.text ?? entry))
-        .join(' | ')
-  );
-  gate.check(
-    webview.failedRequests.length === 0,
-    `${where} failed request(s) from the preview: ${describeFailedRequests(webview.failedRequests.map(briefUrl))}`
-  );
-  gate.check(
-    webview.consoleErrors.length === 0,
-    `${where} ${webview.consoleErrors.length} console error(s) from the preview: ` +
-      webview.consoleErrors
-        .slice(0, 3)
-        .map((entry) => brief(entry.text))
-        .join(' | ')
-  );
-  gate.check(
-    webview.offendingHosts.length === 0,
-    `${where} the preview talked to ${webview.offendingHosts.join(', ')} — it must load ` +
-      "everything from VS Code's local resource origin and the bundle itself"
-  );
-}
-
-function checkEdit(gate, label, edit) {
-  gate.check(edit?.changed === true, `[${label}] the canvas never changed after the disk edit`);
-  gate.check(
-    edit?.captureState === 'ready',
-    `[${label}] the preview never reported its capture ready after the edit, last state: ${edit?.captureState}`
-  );
-  gate.check(edit?.stable === true, `[${label}] the canvas never settled after the edit`);
-}
-
-function checkHotReload(gate, label, hotReload, fresh, edit = hotReload.edit) {
-  checkEdit(gate, label, edit);
-  if (!edit?.canvasPath || !hotReload.canvasPath || !fresh.canvasPath) {
-    gate.check(false, `[${label}] no before, edited or fresh canvas to compare`);
-    return;
-  }
-  const freshPng = readFileSync(fresh.canvasPath);
-  let diff;
-  let before;
-  try {
-    diff = diffMask(readFileSync(edit.canvasPath), freshPng, 0);
-    before = diffMask(readFileSync(hotReload.canvasPath), freshPng, 0);
-  } catch (error) {
-    gate.check(false, `[${label}] ${error.message}`);
-    return;
-  }
-  gate.check(
-    before.diffPixels > 0,
-    `[${label}] the initial canvas matches the fresh edit. The scene never drew or the edit changes nothing`
-  );
-  gate.check(
-    diff.diffPixels === 0,
-    `[${label}] the hot-reloaded canvas differs from a cold render of the edit in ${diff.diffPixels} ` +
-      `pixel(s), within ${JSON.stringify(diff.bbox)}`
-  );
 }
 
 /**
@@ -417,17 +314,14 @@ async function main() {
   assertExtensionBuilt();
 
   const binary = await resolveVscodeBinary();
-  const bundle = path.join(REPO_ROOT, 'apps/textscene-vscode/dist/webview/webview.js');
-  // A build between the two runs gives them different code, which the pair
-  // cannot survive, so the bundle's mtime must stay unchanged.
-  const bundleStamp = statSync(bundle).mtimeMs;
+  const build = captureEditorBuild();
   const {
     workspace,
     withText,
     withoutText,
     noise,
     hotReload,
-    meshEdit,
+    meshEdits,
     cloth,
     energyEdit,
     shaderEdits,
@@ -462,7 +356,7 @@ async function main() {
     // The edit run recolours the mesh on disk mid-run. The fresh run, after it, opens
     // the edited scene cold. The two canvases must match exactly: the edit changes no
     // bounds, so the camera fit agrees, and a reload that drew anything else differs.
-    { label: 'hot-reload', scene: hotReload, edit: meshEdit },
+    { label: 'hot-reload', scene: hotReload, edit: meshEdits },
     { label: 'hot-reload-fresh', scene: hotReload },
     { label: 'energy-edit', scene: cloth, edit: energyEdit },
     // The cold render of the light edit is also the starting frame for the shader edit.
@@ -492,28 +386,8 @@ async function main() {
       outDir: path.join(OUT_ROOT, run.label),
       binary,
       port: BASE_PORT + index,
-      // The canvas settles on a signal (two identical readbacks), so no fixed
-      // wait. The CLI's layout palette commands are skipped: each is a fuzzy
-      // match that could invoke something else, and readback ink does not depend
-      // on the editor width.
-      settle: 0,
-      preserveBuffer: true,
-      prepareLayout: false,
-      split: true,
-      // Widening the editor area by settings rather than by palette commands:
-      // the profile is throwaway, so this lands before the first paint and
-      // costs no keystrokes. A wider canvas rasterises the labels larger,
-      // which keeps the ink count clear of its floor.
-      settings: {
-        'workbench.secondarySideBar.defaultVisibility': 'hidden',
-        'workbench.activityBar.location': 'hidden',
-        'workbench.statusBar.visible': false,
-        ...run.settings,
-      },
-      // Kept for failure triage: CI uploads them.
-      screenshots: true,
+      ...editCaptureOptions(run.settings),
       headed: opts.headed,
-      keepOpen: 0,
       evalFile: run.evalFile,
       initScripts: run.initScripts,
       edit: run.edit,
@@ -522,12 +396,10 @@ async function main() {
     });
   }
 
-  const gate = new GateFailures();
+  const gate = new GateResults();
   gate.check(
-    statSync(bundle).mtimeMs === bundleStamp,
-    'the webview bundle was rebuilt while the gate was running — the two scenes were ' +
-      'captured from different code, so their difference is not attributable to text. ' +
-      'Something else built this package concurrently (pnpm validate?); re-run alone.'
+    build.unchanged(),
+    'The extension or webview was rebuilt during the gate. Re-run without a concurrent build.'
   );
   for (const run of runs) checkRun(gate, run.label, reports[run.label]);
 
@@ -566,7 +438,11 @@ async function main() {
       `canvas, floor is ${NOISE_INK_FLOOR}: the noise texture did not draw`
   );
 
-  checkHotReload(gate, 'hot-reload', reports['hot-reload'], reports['hot-reload-fresh']);
+  const meshRun = reports['hot-reload'];
+  const [recoloured, original, again] = meshRun.edits ?? [];
+  checkHotReload(gate, 'hot-reload', meshRun, reports['hot-reload-fresh'], recoloured);
+  checkHotReload(gate, 'mesh-restore', recoloured ?? {}, meshRun, original);
+  checkHotReload(gate, 'mesh-repeat', original ?? {}, reports['hot-reload-fresh'], again);
   checkHotReload(gate, 'energy-edit', reports['energy-edit'], reports['shader-edit']);
   const [shader, instance, reset] = reports['shader-edit'].edits ?? [];
   checkHotReload(gate, 'shader-edit', reports['shader-edit'], reports['shader-fresh'], shader);
@@ -596,7 +472,7 @@ async function main() {
     `  noise         ${noiseInk.width}x${noiseInk.height}  ink=${noiseInk.inkPixels}` +
       `  workers=${textureWork?.workers}  replies=${textureWork?.replies}`
   );
-  const editedInk = reports['hot-reload'].edit?.canvasReadback;
+  const editedInk = recoloured?.canvasReadback;
   console.log(
     `  hot-reload    ink before=${reports['hot-reload'].canvasReadback.inkPixels}` +
       `  after=${editedInk?.inkPixels}  fresh=${reports['hot-reload-fresh'].canvasReadback.inkPixels}`
@@ -617,6 +493,10 @@ async function main() {
     );
   }
 
+  const editReport = path.join(OUT_ROOT, 'edits.json');
+  const recording = editorRecording(gate, { binary, browser: reports['hot-reload'].browser, build });
+  writeFileSync(editReport, JSON.stringify(recording, null, 2) + '\n');
+  console.log(`[gate] disk edit timings and fresh render comparisons in ${editReport}`);
   if (!gate.ok) {
     console.error('\n[gate] FAILED');
     for (const failure of gate.failures) console.error(`  - ${failure}`);

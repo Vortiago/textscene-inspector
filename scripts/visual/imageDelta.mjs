@@ -25,9 +25,12 @@ const DIFF_FULL_DELTA = 32;
  * `overDelta` also counts the pixels that moved by more than that step and bounds them, as `over`:
  * a mean hides ten strong pixels, and a maximum hides whether one pixel or a region is that far.
  */
-export function compareImages(expectedBuffer, actualBuffer, { diff = false, overDelta } = {}) {
-  const expected = PNG.sync.read(expectedBuffer);
-  const actual = PNG.sync.read(actualBuffer);
+export function compareImages(expectedBuffer, actualBuffer, options) {
+  return compareImageData(PNG.sync.read(expectedBuffer), PNG.sync.read(actualBuffer), options);
+}
+
+/** @canonical Compare decoded RGBA pixels for the parity sweep and the visual gate. */
+export function compareImageData(expected, actual, { diff = false, overDelta, peak = false } = {}) {
   if (expected.width !== actual.width || expected.height !== actual.height) {
     return {
       sizeMismatch: {
@@ -42,6 +45,7 @@ export function compareImages(expectedBuffer, actualBuffer, { diff = false, over
   const diffImage = diff ? new PNG({ width, height }) : null;
   let changedPixels = 0;
   let maxChannelDelta = 0;
+  let peakOffset = 0;
   let channelErrorSum = 0;
   const over = overDelta === undefined ? undefined : { pixels: 0, bounds: null };
 
@@ -54,7 +58,10 @@ export function compareImages(expectedBuffer, actualBuffer, { diff = false, over
     }
     if (pixelDelta > 0) {
       changedPixels++;
-      if (maxChannelDelta < pixelDelta) maxChannelDelta = pixelDelta;
+      if (maxChannelDelta < pixelDelta) {
+        maxChannelDelta = pixelDelta;
+        peakOffset = i;
+      }
     }
     if (over && pixelDelta > overDelta) countOver(over, (i / 4) % width, Math.floor(i / 4 / width));
     if (diffImage) writeDiffPixel(diffImage.data, expected.data, i, pixelDelta);
@@ -71,6 +78,16 @@ export function compareImages(expectedBuffer, actualBuffer, { diff = false, over
     // The largest single-channel excursion, alpha included, so a capture that turned partly
     // transparent is reported.
     maxChannelDelta,
+    ...(peak && {
+      peak: maxChannelDelta
+        ? {
+            x: (peakOffset / 4) % width,
+            y: Math.floor(peakOffset / 4 / width),
+            expected: Array.from(expected.data.subarray(peakOffset, peakOffset + 4)),
+            actual: Array.from(actual.data.subarray(peakOffset, peakOffset + 4)),
+          }
+        : null,
+    }),
     // Mean |Δ| per colour channel, the statistic of Godot-parity arbitration. It leaves out alpha:
     // the captures are opaque, and an identical channel would hide a quarter of the colour error.
     meanChannelError: pixels === 0 ? 0 : channelErrorSum / (pixels * 3),

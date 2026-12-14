@@ -1,12 +1,8 @@
-/**
- * Drives the real VS Code with the TextScene extension loaded, over CDP, and
- * reports what the preview webview painted. Two callers: `drive-vscode.mjs`,
- * the CLI, and `webview-csp-gate.mjs`, the automated gate.
- */
 /* global document, addEventListener */
 // Those globals appear only inside `evaluate`/`addInitScript` callbacks, which
 // are serialised and run in the browser, never in this Node process.
 import { execSync, spawn } from 'node:child_process';
+import { hash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -14,6 +10,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -30,6 +27,7 @@ import {
   CAPTURE_STATE_OF_MESSAGE,
   forgetCaptureState,
   installCaptureStateProbe,
+  readEditTiming,
   waitForCaptureSettled,
 } from './captureState.mjs';
 import {
@@ -132,7 +130,9 @@ export async function resolveVscodeBinary(options = {}) {
 }
 
 /** The built artifacts `--extensionDevelopmentPath` loads. */
-export const REQUIRED_BUILD_OUTPUTS = ['dist/extension.js', 'dist/webview/webview.js'];
+const HOST_OUTPUT = 'dist/extension.js';
+const WEBVIEW_OUTPUT = 'dist/webview/webview.js';
+export const REQUIRED_BUILD_OUTPUTS = [HOST_OUTPUT, WEBVIEW_OUTPUT];
 
 export function assertExtensionBuilt() {
   for (const built of REQUIRED_BUILD_OUTPUTS) {
@@ -140,6 +140,24 @@ export function assertExtensionBuilt() {
       throw new Error(`Missing ${built}. Run \`pnpm --filter textscene-inspector build\` first.`);
     }
   }
+}
+
+/** @canonical Identify the desktop extension and webview code used throughout a VS Code recording. */
+export function captureEditorBuild(directory = EXTENSION_DIR) {
+  const snapshot = (file) => {
+    const output = path.join(directory, file);
+    const stamp = statSync(output).mtimeMs;
+    const digest = () => hash('sha256', readFileSync(output));
+    const sha256 = digest();
+    return { sha256, unchanged: () => statSync(output).mtimeMs === stamp && digest() === sha256 };
+  };
+  const host = snapshot(HOST_OUTPUT);
+  const webview = snapshot(WEBVIEW_OUTPUT);
+  return {
+    extensionSha256: host.sha256,
+    bundleSha256: webview.sha256,
+    unchanged: () => host.unchanged() && webview.unchanged(),
+  };
 }
 
 /** Seeds a throwaway user-data dir with the shared first-run settings. */
@@ -674,9 +692,12 @@ export async function driveScene(options) {
 
 /** Wait for a change, a new capture signal and stable pixels before the next disk edit. */
 async function applyEdit(frame, edit, baseline, canvasPath, emit) {
+  const beforeMark = performance.now();
   await forgetCaptureState(frame);
+  const startWrite = performance.now();
   if (edit.contents === null) rmSync(edit.file);
   else writeFileSync(edit.file, edit.contents);
+  const writeMs = performance.now() - startWrite;
   emit(`edited ${path.basename(edit.file)}`);
   const changed = await waitForCanvasChange(frame, baseline, EDIT_POLL);
   emit(`canvas ${changed ? 'changed' : 'NEVER changed'} after the edit`);
@@ -689,6 +710,12 @@ async function applyEdit(frame, edit, baseline, canvasPath, emit) {
     changed,
     captureState,
     stable: settled.stable,
+    timing: await readEditTiming(frame, startWrite - beforeMark, writeMs),
+    sha256: {
+      before: baseline ? hash('sha256', baseline) : null,
+      contents: edit.contents === null ? null : hash('sha256', edit.contents),
+      after: canvasReadback ? hash('sha256', settled.dataUrl) : null,
+    },
     ...(canvasReadback && { canvasPath, canvasReadback }),
   };
 }

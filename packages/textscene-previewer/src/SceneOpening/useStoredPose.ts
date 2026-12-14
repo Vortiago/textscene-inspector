@@ -1,8 +1,8 @@
 import { useEffect, type RefObject } from 'react';
 import type { CanvasView } from '@textscene/renderer';
 import { warnOfCameraFailure } from '@textscene/utils/logger';
-import { readPose } from './cameraPose.js';
-import { writeEditorPose, type EditorCameraType, type EditorPose, type ProjectScene } from './editorPoses.js';
+import { poseForStorage, readPose, type CapturedPose } from './cameraPose.js';
+import { writeEditorPose, type EditorCameraType, type ProjectScene } from './editorPoses.js';
 import { hasLanded, type Openings } from './openings.js';
 
 /** The quiet after the last move that stores the pose: a drag, a wheel or a flight sends a stream. */
@@ -20,12 +20,18 @@ export function useStoredPose(
     if (!storedScene || !camera) return undefined;
     const type = camera.type as EditorCameraType;
     let isCancelled = false;
-    let unstored: EditorPose | null = null;
+    let unstored: CapturedPose | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const store = () => {
       clearTimeout(timer);
-      if (unstored) writeEditorPose(storedScene, type, unstored);
+      if (!unstored) return;
+      const pose = unstored;
       unstored = null;
+      try {
+        writeEditorPose(storedScene, type, poseForStorage(pose));
+      } catch (error) {
+        warnOfCameraFailure(error);
+      }
     };
     // Read at each move, not after the quiet: a new scene's opening may move the camera before then.
     const hearMove = () => {

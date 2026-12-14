@@ -33,6 +33,10 @@ function preview({ boundary = 0, inside = 0, available = Infinity } = {}) {
     detach: vi.fn(),
   };
   const page = {
+    evaluate: vi.fn(async (_fn, args) => {
+      events.push(args.gesture.target);
+      return true;
+    }),
     viewportSize: () => ({ width: 1280, height: 800 }),
     url: () => 'http://localhost/',
     evaluateHandle: async (init) => {
@@ -63,6 +67,30 @@ afterEach(() => {
 });
 
 describe('recordAllocations', () => {
+  it('starts the requested input after the opening capture and before the warmup', async () => {
+    const { events, page } = preview();
+    const report = await recordAllocations(browser, 'http://localhost', {
+      ...options,
+      gesture: 'freelook-3d',
+    });
+    expect(shootCanvas).toHaveBeenCalledBefore(page.evaluate);
+    expect(events[0]).toBe('canvas');
+    expect(events[1]).toBe('tick');
+    const { gesture } = page.evaluate.mock.calls[0][1];
+    expect(report.gesture).toEqual({ name: 'freelook-3d', ...gesture });
+    expect(report.gesture.keys).toEqual(['KeyW', 'KeyS']);
+  });
+
+  it('refuses to sample a missing gesture target as an idle scene', async () => {
+    const { context, page, session } = preview();
+    page.evaluate.mockResolvedValueOnce(false);
+    await expect(
+      recordAllocations(browser, 'http://localhost', { ...options, gesture: 'pan-2d' })
+    ).rejects.toThrow(/expected .* to drive pan-2d/);
+    expect(session.send).not.toHaveBeenCalled();
+    expect(context.close).toHaveBeenCalledOnce();
+  });
+
   it('samples only the requested frames after the warmup', async () => {
     const { events } = preview();
     const result = await recordAllocations(browser, 'http://localhost', options);

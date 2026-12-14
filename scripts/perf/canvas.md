@@ -10,7 +10,7 @@ pnpm perf:compare /tmp/canvas-before.json /tmp/canvas-after.json
 ```
 
 Pass `--case` once per workload to focus the run. The accepted names are
-`rect`, `group`, `resize`, `atlas`, `mixed`, `hdr`, `single`, `siblings` and `nested`,
+`rect`, `group`, `resize`, `atlas`, `mixed`, `hdr`, `single`, `siblings`, `nested`, `spans`, `shadows`, `shadowEdits` and `readback`,
 in table order.
 For instance, use `--case resize` on both revisions to isolate texture
 rebinding. An older renderer may fail the size check. Record that failure
@@ -36,12 +36,33 @@ It uses a 64 KiB uniform block limit. It issues no WebGL commands.
 | One group of canvas items | 256 items in one window | 1 |
 | Sibling canvas groups | 4,096 items under 128 disjoint windows | 1 |
 | Nested canvas groups | 4,096 items under 32 runs, four windows deep | 1 |
+| Clipped canvas spans | 4,096 items in 128 branches, one span per branch | 128 |
+| Unchanged canvas shadow atlas | 8 point lights and 512 rotated casters | 16 |
+| Canvas shadow caster motion | The same lights with one caster moved each frame | 4 |
+| Canvas readback row order | One RGBA8 image at the default canvas size | 1 |
 
-The last three cases measure which item boxes each group collects. Each of
+The readback case times reversing the pixel rows for capture. It gives each
+capture a fresh view onto a prefilled buffer. The check hashes all bytes after
+each reversal. GPU readback and PNG encoding are outside this measurement.
+
+The shadow cases time the renderer's visibility checks, atlas updates, transform
+packing and shader uniform writes. A stand-in WebGL renderer counts submissions.
+The benchmark checks the redraw count and verifies that each selected caster
+draws in all four quadrants. It hashes the ordered caster indices for each light
+and the changed position at every redraw in a sample. Compare GPU
+timings and actual shadow pixels separately with the live preview and Godot.
+
+The three group cases measure which item boxes each group collects. Each of
 eight phases changes draw keys, visibility and box identities. A direct scan
 checks the contents and order of every list before timing. The digest includes
 group lengths and ordered box identities on every timed frame. The measurement
 excludes the scene walk, fitting and drawing.
+
+The `spans` case times filtering and restoring the tree for each draw and walking
+the remaining visible branches. It starts from the keys of an already measured
+scene. Each phase changes which items the span admits. The preflight checks
+draw order, item visibility and camera layers. The digest covers the keys of
+the leaves seen by the camera in each timed sample.
 
 Each case has 32 warmups and 80 timed samples by default. Use `--samples`
 to select a different count of at least eight. On a rebind the script checks the

@@ -734,8 +734,16 @@ A view's state from its scene's attach until its first settled frame, with the p
 _Avoid_: "splash screen" for the previewer's screen (Godot's splash is the project setting it draws).
 
 **Frame recording** (`recordFrames`):
-The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. A recording can draw its frames without one part, such as `without: 'shadows'` for the 2D shadow atlas and its sampling, so the difference in frame time is that part's cost. A page opened with `?without=shadows` draws every frame without it, for a device with no console. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`.
-_Avoid_: "benchmark" (it measures the frames the view draws anyway).
+The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. A recording can draw its frames without one part, such as `without: 'shadows'` for the 2D shadow atlas and its sampling, so the difference in frame time is that part's cost. A page opened with `?without=shadows` draws every frame without it, for a device with no console. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`. Each recording gives the **busy share** when measurable and the number of frames per display frame. Request a **saturated recording** to draw extra frames.
+_Avoid_: "trace" (the recording summarizes the frames).
+
+**Busy share**:
+The mean time the GPU spent on a view's frame divided by the mean interval between frames. A low share can indicate time for the GPU to idle.
+_Avoid_: "GPU utilization" (the share covers only the view's own commands).
+
+**Saturated recording**:
+A **frame recording** that draws several frames of the live view per display frame to reduce GPU idle time. A display frame is one opportunity for the browser to update the screen.
+_Avoid_: "uncapped FPS" (the view draws a chosen count for each display frame).
 
 **Performance run**:
 A **frame recording** of each view with Performance on, then a second one that times each draw, sent as a GitHub issue. Over the first recording the browser's sampling profiler also times each JavaScript function, named through the build's source maps. The Performance panel's Record run button records it, and its Send to GitHub link opens the filled-in issue, so a phone sends one without a console.

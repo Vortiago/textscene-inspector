@@ -6,8 +6,36 @@ describe('recordOptions', () => {
     expect(recordOptions(['a.tscn'])).toEqual({ fixture: 'a.tscn' });
   });
 
+  it('records texture submissions from the start of loading without a steady frame sample', () => {
+    expect(recordOptions(['a.tscn', '--uploads', '--out', 'load.json'])).toEqual({
+      fixture: 'a.tscn',
+      uploads: true,
+      out: 'load.json',
+    });
+    expect(() => recordOptions(['a.tscn', '--uploads', '--allocations'])).toThrow();
+    expect(() => recordOptions(['a.tscn', '--uploads', '--frames', '60'])).toThrow();
+    expect(() => recordOptions(['a.tscn', '--uploads', '--out', ''])).toThrow();
+  });
+
+  it('samples CPU stacks only when requested for an upload recording', () => {
+    expect(recordOptions(['a.tscn', '--uploads', '--cpu'])).toMatchObject({ uploads: true, cpu: true });
+    expect(recordOptions(['a.tscn', '--uploads']).cpu).toBeUndefined();
+    expect(() => recordOptions(['a.tscn', '--cpu'])).toThrow(/--uploads/);
+    expect(() => recordOptions(['a.tscn', '--allocations', '--cpu'])).toThrow(/--uploads/);
+  });
+
   it('uses the panel window by default for an allocation sample', () => {
     expect(recordOptions(['a.tscn', '--allocations'])).toMatchObject({ allocations: true, frames: 120 });
+  });
+
+  it('selects an editor gesture only for frame allocations', () => {
+    const args = ['a.tscn', '--gesture', 'freelook-3d'];
+    expect(recordOptions([...args, '--allocations']).gesture).toBe('freelook-3d');
+    expect(() => recordOptions(args)).toThrow(/--allocations/);
+    expect(() => recordOptions([...args, '--uploads'])).toThrow(/--allocations/);
+    for (const name of ['', 'orbit', 'constructor']) {
+      expect(() => recordOptions(['a.tscn', '--allocations', '--gesture', name])).toThrow(/expected one of/);
+    }
   });
 
   it('reads the requested frame count and report path', () => {
