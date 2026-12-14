@@ -6,6 +6,17 @@ describe('recordOptions', () => {
     expect(recordOptions(['a.tscn'])).toEqual({ fixture: 'a.tscn' });
   });
 
+  it('records texture submissions from the start of loading without a steady frame sample', () => {
+    expect(recordOptions(['a.tscn', '--uploads', '--out', 'load.json'])).toEqual({
+      fixture: 'a.tscn',
+      uploads: true,
+      out: 'load.json',
+    });
+    expect(() => recordOptions(['a.tscn', '--uploads', '--allocations'])).toThrow();
+    expect(() => recordOptions(['a.tscn', '--uploads', '--frames', '60'])).toThrow();
+    expect(() => recordOptions(['a.tscn', '--uploads', '--out', ''])).toThrow();
+  });
+
   it('uses the panel window by default for an allocation sample', () => {
     expect(recordOptions(['a.tscn', '--allocations'])).toMatchObject({ allocations: true, frames: 120 });
   });

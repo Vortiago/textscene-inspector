@@ -13,14 +13,20 @@ export function recordOptions(argv) {
     args,
     options: {
       allocations: { type: 'boolean' },
+      uploads: { type: 'boolean' },
       frames: { type: 'string' },
       out: { type: 'string' },
     },
   });
-  if (!values.allocations) throw new Error('expected --allocations with --frames or --out');
+  if (values.out === '') throw new Error('--out needs a report path');
+  if (values.uploads) {
+    if (values.allocations || values.frames !== undefined)
+      throw new Error('--uploads records the load separately from --allocations and --frames');
+    return { fixture, uploads: true, out: values.out };
+  }
+  if (!values.allocations) throw new Error('expected --allocations with --frames or --uploads for the load');
   const frames = Number(values.frames ?? DEFAULT_FRAMES);
   if (!Number.isSafeInteger(frames) || frames < MIN_FRAMES)
     throw new Error(`--frames needs an integer of at least ${MIN_FRAMES}`);
-  if (values.out === '') throw new Error('--out needs a report path');
   return { fixture, allocations: true, frames, out: values.out };
 }

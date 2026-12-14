@@ -110,6 +110,7 @@ shadow pass are under `webgl.recording.timings.steps`.
 ## Compare CPU reports
 
 For browser heap samples, see [Compare several builds](allocations.md#compare-several-builds).
+For individual WebGL transfers during opening, see [Measure texture uploads](textureUploads.md).
 
 Use the same version of the benchmark for both checkouts. Supply each pair in before, after
 order even if you ran it in reverse. Use an odd number of pairs to get one middle run.
