@@ -4,6 +4,12 @@ import { allTiles, type TileCoverage, type TiledView } from './tileColumns.js';
 /** Per tile: the axis and half angle of the cone round its corner rays, or its rectangle when orthogonal. */
 const COLUMN_WORDS = 4;
 
+/** Cosine from three's Vector3.angleTo, including its right angle for a zero vector. */
+function cosine(axis: THREE.Vector3, lengthSq: number, corner: THREE.Vector3): number {
+  const denominator = Math.sqrt(lengthSq * corner.lengthSq());
+  return denominator === 0 ? 0 : axis.dot(corner) / denominator;
+}
+
 // The cones are in view space. A pan, orbit or moving light leaves them unchanged.
 export class SphereColumns {
   private readonly corners: THREE.Vector3[] = [];
@@ -75,7 +81,15 @@ export class SphereColumns {
         const c = corners[row + x]!;
         axis.set(0, 0, 0).add(a).add(b).add(c).add(d).normalize();
         axis.toArray(columns, word);
-        columns[word + 3] = Math.max(axis.angleTo(a), axis.angleTo(b), axis.angleTo(c), axis.angleTo(d));
+        // The widest angle has the smallest cosine. Clamp and take acos once for the tile.
+        const lengthSq = axis.lengthSq();
+        const least = Math.min(
+          cosine(axis, lengthSq, a),
+          cosine(axis, lengthSq, b),
+          cosine(axis, lengthSq, c),
+          cosine(axis, lengthSq, d)
+        );
+        columns[word + 3] = Math.acos(Math.min(1, Math.max(-1, least)));
       }
     }
   }
@@ -113,9 +127,9 @@ export class SphereCoverage {
     const word = (x + tiles * y) * COLUMN_WORDS;
     const gapX = Math.max(columns[word]! - centre.x, centre.x - columns[word + 1]!, 0);
     const gapY = Math.max(columns[word + 2]! - centre.y, centre.y - columns[word + 3]!, 0);
-    // Along a tile row or column the gap has just one component.
-    if (gapX === 0) return gapY <= this.radius;
-    if (gapY === 0) return gapX <= this.radius;
+    // The exact distance lies between the larger gap and their sum. Keep hypot at the boundary.
+    if (gapX > this.radius || gapY > this.radius) return false;
+    if (gapX + gapY < this.radius) return true;
     return Math.hypot(gapX, gapY) <= this.radius;
   };
 

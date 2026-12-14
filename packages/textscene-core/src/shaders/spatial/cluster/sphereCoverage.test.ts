@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { SphereColumns } from './sphereCoverage.js';
+import { SphereColumns, SphereCoverage } from './sphereCoverage.js';
 
 function view() {
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 100);
@@ -53,6 +53,36 @@ describe('SphereColumns', () => {
     expect(columns.forView(current)).toEqual(new SphereColumns().forView(current));
   });
 
+  it('uses the widest of the four corner angles after each change of lens', () => {
+    const columns = new SphereColumns();
+    const current = view();
+    const { camera, width, height, size, rows, tiles } = current;
+    const axis = new THREE.Vector3();
+    const ray = (x: number, y: number) =>
+      new THREE.Vector3(((x * size) / width) * 2 - 1, 1 - ((y * size) / height) * 2, -1)
+        .applyMatrix4(camera.projectionMatrixInverse)
+        .normalize();
+    for (const fov of [10, 70, 121, 175]) {
+      camera.fov = fov;
+      camera.setViewOffset(246, 198, 63, 15, width, height);
+      const actual = columns.forView(current);
+      for (let y = 0; y < rows; y++)
+        for (let x = 0; x < tiles; x++) {
+          const rays = [ray(x, y), ray(x + 1, y), ray(x, y + 1), ray(x + 1, y + 1)];
+          axis.set(0, 0, 0);
+          for (const corner of rays) axis.add(corner);
+          axis.normalize();
+          const at = (y * tiles + x) * 4;
+          expect([...actual.subarray(at, at + 4)]).toEqual([
+            axis.x,
+            axis.y,
+            axis.z,
+            Math.max(...rays.map((corner) => axis.angleTo(corner))),
+          ]);
+        }
+    }
+  });
+
   it('distinguishes orthographic rectangles from perspective cones even with equal inverse matrices', () => {
     const columns = new SphereColumns();
     const current = view();
@@ -62,5 +92,23 @@ describe('SphereColumns', () => {
     const orthogonal = { ...current, camera };
     expect(columns.forView(orthogonal)).not.toEqual(initial);
     expect(columns.forView(current)).toEqual(initial);
+  });
+});
+
+describe('orthographic tile rectangles', () => {
+  it('keeps a sphere tangent to the corner and rejects a smaller sphere or a missed axis', () => {
+    const coverage = new SphereCoverage();
+    const orthogonal = { ...view(), camera: new THREE.OrthographicCamera(), tiles: 1, rows: 1 };
+    const rectangle = new Float64Array([0, 1, 0, 1]);
+    const pose = new THREE.Matrix4();
+    const touches = (x: number, y: number, radius: number) =>
+      coverage.sphere(pose.makeTranslation(x, y, -10), radius, orthogonal, rectangle)(0, 0);
+    expect(touches(-3, -4, 5)).toBe(true);
+    expect(touches(-3, -4, 4.999999999999999)).toBe(false);
+    expect(touches(0, 6, 5)).toBe(true);
+    expect(touches(0, 6.01, 5)).toBe(false);
+    expect(touches(3, 2, 5)).toBe(true);
+    expect(touches(0.5, 0.5, 0)).toBe(true);
+    expect(touches(6.01, 0.5, 5)).toBe(false);
   });
 });
