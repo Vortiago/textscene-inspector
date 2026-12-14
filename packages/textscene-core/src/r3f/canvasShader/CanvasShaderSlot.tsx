@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math';
@@ -25,6 +25,8 @@ import { DEFAULT_SHADER } from './defaultShaders';
 import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { useCanvasShaderMaps } from './useCanvasShaderMaps';
+import { useTiledUploads } from '../tiledUpload/useTiledUploads';
+import { TiledUploadContext } from '../tiledUpload/TiledUploadContext';
 import type { CanvasItemTexture } from '../canvasItemTexture';
 import { ScreenReader, useCanvasScreen, useScreenReader } from '../canvasBackBuffer/canvasScreen';
 import { useCanvasLighting2D } from '../lighting2d/lightPassContext';
@@ -137,11 +139,6 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     draw?.setFirstOrder(firstOrder);
     invalidate();
   }, [draw, firstOrder, invalidate]);
-  const drawnTexture = texture && topDownTexture(texture);
-  useLayoutEffect(() => {
-    draw?.setSource(drawnTexture, commands);
-    invalidate();
-  }, [draw, drawnTexture, commands, invalidate]);
   useLayoutEffect(() => {
     draw?.setColors({ finalModulate, canvasModulate });
     invalidate();
@@ -180,15 +177,45 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     invalidate();
   }, [module, item, shader.parameters, textures, invalidate]);
 
+  const drawnTexture = texture && topDownTexture(texture);
+  const queue = useContext(TiledUploadContext);
+  // A save can replace one sheet while the same draw keeps reading its other samplers.
+  const slot = useMemo(() => {
+    if (!draw || !queue) return null;
+    const inputs = [maps.normal, maps.specular, ...Object.values(textures).flat()];
+    const otherMaps = inputs.filter((input): input is THREE.Texture => !!input && queue.needsTiling(input));
+    return { draw, queue, otherMaps, id: Symbol() };
+  }, [draw, maps, textures, queue]);
+  const upload = useMemo(() => {
+    if (!slot) return null;
+    const diffuse = drawnTexture && slot.queue.needsTiling(drawnTexture) ? drawnTexture : null;
+    if (!diffuse && !slot.otherMaps.length) return null;
+    const sources = diffuse ? [diffuse, ...slot.otherMaps] : slot.otherMaps;
+    const holdViews = (tiled: readonly THREE.Texture[]) =>
+      slot.draw.holdViews(diffuse && tiled.includes(diffuse) ? diffuse : null);
+    return { sources, holdViews };
+  }, [slot, drawnTexture]);
+  const isUploaded = useTiledUploads(upload?.sources ?? NO_SOURCES, upload?.holdViews);
+  // Keep the last complete sheet only on the same draw, with the same maps, uniforms and GPU.
+  const shown = useRef<symbol | null>(null);
+  useLayoutEffect(() => {
+    if (!isUploaded || !draw) return;
+    draw.setSource(drawnTexture, commands);
+    shown.current = slot?.id ?? null;
+    invalidate();
+  }, [draw, drawnTexture, commands, invalidate, slot, isUploaded]);
+
   if (refusal && shader !== DEFAULT_SHADER) return <CanvasShaderSlot {...props} shader={DEFAULT_SHADER} />;
   if (!draw) return null;
   return (
     <>
-      <primitive object={draw.object} />
+      {(isUploaded || shown.current === slot?.id) && <primitive object={draw.object} />}
       {textureSlots}
     </>
   );
 }
+
+const NO_SOURCES: readonly THREE.Texture[] = [];
 
 /** The first of the command lists given since the layout last changed. */
 function useCommandLayout(commands: readonly CanvasShaderCommand[]): readonly CanvasShaderCommand[] {

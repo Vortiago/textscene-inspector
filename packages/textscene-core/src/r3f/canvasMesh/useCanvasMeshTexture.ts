@@ -11,8 +11,7 @@ import type { Node2DProperties } from '../../nodes/base/node2d/types';
 import type { ScopedReference } from '../../resources/reading';
 import type { ImageSize } from '../../resources/formats/image/imagePixels';
 import { useCanvasItemTexture, type CanvasItemTexture } from '../canvasItemTexture';
-import { useWindowedCanvas2DTexture } from '../canvas2DTextureDecode';
-import { useAnimatedPixelRect } from '../useTextureView';
+import type { Rect2 } from '../../godot/math/rect2';
 import { frameRectPx, type SpriteFrameProps } from '../spriteFrame';
 import type { UvWindow } from '../uvWindow';
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
@@ -44,8 +43,9 @@ export interface CanvasMeshTexture {
   /** The reported size, for a drawer that builds UVs or a quad from it. Undefined unless 'ready'. */
   readonly size: ImageSize | undefined;
   readonly [DRAWN_TEXTURE]: {
-    /** The view the material samples. Null unless 'ready'. */
-    view: THREE.Texture | null;
+    /** The UV window and animated image region used only by the mesh material. */
+    window: UvWindow | null;
+    pixelRect: Rect2 | undefined;
     /** The CanvasTexture whose maps light the item. */
     canvasTexture: CanvasItemTexture | undefined;
     /** The whole texture, unwindowed, which a canvas_item shader samples. Null unless 'ready'. */
@@ -77,13 +77,10 @@ export function useCanvasMeshTexture(
     () => windowOf?.({ source, size, hasNoImage: hasNoImage ?? false }) ?? null,
     [windowOf, source, size, hasNoImage]
   );
-  const view = useWindowedCanvas2DTexture(source, sampler, window);
   const pixelRect = useMemo(() => spriteFrame && size && frameRectPx(size, spriteFrame), [size, spriteFrame]);
-  useAnimatedPixelRect(view, pixelRect);
   const state = textureState({
     missing,
     isCyclic,
-    hasView: view !== null,
     isArriving,
     hasSource: source !== null,
   });
@@ -92,13 +89,14 @@ export function useCanvasMeshTexture(
       state,
       size: state === 'ready' ? size : undefined,
       [DRAWN_TEXTURE]: {
-        view: state === 'ready' ? view : null,
+        window,
+        pixelRect,
         canvasTexture,
         source: state === 'ready' ? source : null,
         sampler,
         atlasCell,
       },
     }),
-    [state, size, view, canvasTexture, source, sampler, atlasCell]
+    [state, size, window, pixelRect, canvasTexture, source, sampler, atlasCell]
   );
 }

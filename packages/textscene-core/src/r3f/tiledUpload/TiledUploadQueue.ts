@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three';
+import { hasChangingBacking } from '../../shaders/uniforms/changingBacking';
 import { GpuResidency, residencyKey } from './gpuResidency';
 import type { MipLevel } from '../../resources/processing/mipChain';
 import { bandRows } from '../../resources/processing/textureBands';
@@ -74,6 +75,8 @@ export class TiledUploadQueue {
 
   /** Whether three's own whole upload would carry more than one band. */
   needsTiling(texture: THREE.Texture): boolean {
+    // The row writer binds TEXTURE_2D. A changing sampler queues its individual frames itself.
+    if (!(texture as THREE.DataTexture).isDataTexture || hasChangingBacking(texture)) return false;
     const image = texture.image as { data?: unknown; width?: number; height?: number } | null;
     if (!image || !(image.data instanceof Uint8Array)) return false;
     if (texture.format !== THREE.RGBAFormat || texture.type !== THREE.UnsignedByteType) return false;

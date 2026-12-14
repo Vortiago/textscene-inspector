@@ -44,6 +44,7 @@ import {
 } from '../../shaders/canvas/canvasRect';
 import {
   CanvasTextureBinding,
+  canvasTextureCopies,
   DEFAULT_CANVAS_MAPS,
   type CanvasMaps,
   type CanvasTextureState,
@@ -80,6 +81,7 @@ import { joinBatches } from './batching/canvasBatching';
 import { CANVAS_DATA_INSTANCE_NAME } from '../../godot/rendering/canvasRenderer';
 import { hasChangingBacking } from '../../shaders/uniforms/changingBacking';
 import type { ImageSize } from '../../resources/formats/image/imagePixels';
+import { boundSamplerTextures } from '../../shaders/uniforms/samplerUniform';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
@@ -168,6 +170,11 @@ export interface ItemLighting {
 /** A translated item's draw: its three object, and the record writer the frame runs before the draw. */
 export interface CanvasShaderDraw {
   readonly object: THREE.Object3D;
+  /** Hold the next diffuse view beside the normal, specular and shader samplers already bound. */
+  readonly holdViews: (diffuse: THREE.Texture | null) => {
+    textures: readonly THREE.Texture[];
+    release(): void;
+  };
   /** Binds `texture` (Godot's white default for null) and draws `commands` with the last colours. */
   readonly setSource: (texture: THREE.Texture | null, commands: readonly CanvasShaderCommand[]) => void;
   /** Draws `commands`, of the layout's shape, over the texture bound last. */
@@ -335,6 +342,19 @@ export function canvasShaderDraw(
   };
   return {
     object,
+    holdViews: (diffuse) => {
+      const textures = new Set(boundSamplerTextures(item.parameters));
+      const textured = variants.find((variant) => !variant.isUntextured);
+      const copies = diffuse && textured && canvasTextureCopies(bound.sampling, bound.textureState);
+      if (textured) {
+        // A batch still reads the previous diffuse during a save. Only the other maps are current.
+        const [, normal, specular] = textured.binding.boundTextures;
+        if (normal) textures.add(normal);
+        if (specular) textures.add(specular);
+        if (copies && diffuse) textures.add(copies.copyOf(diffuse));
+      }
+      return { textures: [...textures], release: () => copies?.release([]) };
+    },
     setSource: (texture, commands) => {
       source = texture ?? undefined;
       bindSource();

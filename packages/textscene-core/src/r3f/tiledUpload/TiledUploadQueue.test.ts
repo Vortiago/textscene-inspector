@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { TiledUploadQueue, type UploadRenderer } from './TiledUploadQueue';
 import { mipChain, type MipLevel } from '../../resources/processing/mipChain';
+import { SAMPLE_BACKING } from '../../shaders/uniforms/changingBacking';
 
 interface Copy {
   destination: THREE.Texture;
@@ -400,6 +401,21 @@ describe('TiledUploadQueue.needsTiling', () => {
 
   it('leaves a texture of one band or less to three', () => {
     expect(queue.needsTiling(dataTexture(4096, 128))).toBe(false);
+  });
+
+  it('never sends layers or a volume through the 2D row writer', () => {
+    const pixels = new Uint8Array(1024 * 513 * 2 * 4);
+    const volume = new THREE.Data3DTexture(pixels, 1024, 513, 2);
+    const array = new THREE.DataArrayTexture(pixels, 1024, 513, 2);
+    for (const texture of [volume, array]) {
+      texture.format = THREE.RGBAFormat;
+      expect(queue.needsTiling(texture)).toBe(false);
+    }
+  });
+
+  it('lets a changing sampler upload each backing in its own slot', () => {
+    const proxy = Object.assign(dataTexture(4096, 129), { [SAMPLE_BACKING]: () => {} });
+    expect(queue.needsTiling(proxy)).toBe(false);
   });
 
   it('leaves a texture that is not 8-bit RGBA to three', () => {

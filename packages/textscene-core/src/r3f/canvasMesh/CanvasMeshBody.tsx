@@ -14,6 +14,8 @@ import { geometryPrimitive } from '../../resources/meshes/godotSurface';
 import { drawnTag } from '../meshes/meshContent';
 import { useArrayColorOf, type CanvasItemTint } from '../canvasItemModulate';
 import { CanvasItem2D } from '../components/CanvasItem2D';
+import { useWindowedCanvas2DTexture } from '../canvas2DTextureDecode';
+import { useAnimatedPixelRect } from '../useTextureView';
 import type { CanvasItemPixelMaterial } from '../components/LitCanvasItemPixels';
 import { MissingResourcePlaceholder } from '../components/MissingResourcePlaceholder';
 import { CanvasSurfaceMaterial, type CanvasSurfaceMaterialProps } from './CanvasSurfaceMaterial';
@@ -78,7 +80,7 @@ export function CanvasMeshBody<Input>({
   hasUndrawnCommands,
   children,
 }: CanvasMeshBodyProps<Input>) {
-  const { view, canvasTexture, source, sampler, atlasCell } = texture[DRAWN_TEXTURE];
+  const { canvasTexture, source, sampler, atlasCell } = texture[DRAWN_TEXTURE];
   const untextured = useMemo(() => untexturedOf(surfaces), [surfaces]);
   // A texture that is not here yet draws nothing, whatever the item draws with no image.
   const isArriving = texture.state === 'arriving';
@@ -109,11 +111,14 @@ export function CanvasMeshBody<Input>({
       body={({ tint, material, pixelMaterial }) => {
         if (isCyclic) return <MissingResourcePlaceholder shape="plane" name={node.name} />;
         if (!isDrawn) return null;
-        const look = { map: view, tint, pixelMaterial };
-        return isMaterialSurfaces(drawn) ? (
-          <SurfacesOfMaterial surfaces={drawn} material={material} {...look} />
-        ) : (
-          <SurfaceMeshes surfaces={drawn} {...look} />
+        return (
+          <SurfaceDraw
+            texture={texture}
+            surfaces={drawn}
+            material={material}
+            tint={tint}
+            pixelMaterial={pixelMaterial}
+          />
         );
       }}
     >
@@ -126,6 +131,28 @@ interface DrawnSurfaces {
   map: THREE.Texture | null;
   tint: CanvasItemTint;
   pixelMaterial: CanvasItemPixelMaterial;
+}
+
+/** Only a mounted mesh needs a windowed view. The shader slot uploads its own sampler copies. */
+function SurfaceDraw<Input>({
+  texture,
+  surfaces,
+  material,
+  ...drawn
+}: Omit<DrawnSurfaces, 'map'> & {
+  texture: CanvasMeshTexture;
+  surfaces: readonly CanvasSurface[] | MaterialSurfaces<Input>;
+  material: CanvasItemMaterialProperties | null;
+}) {
+  const { source, sampler, window, pixelRect } = texture[DRAWN_TEXTURE];
+  const map = useWindowedCanvas2DTexture(source, sampler, window);
+  useAnimatedPixelRect(map, pixelRect);
+  if (source && !map) return null;
+  return isMaterialSurfaces(surfaces) ? (
+    <SurfacesOfMaterial surfaces={surfaces} material={material} map={map} {...drawn} />
+  ) : (
+    <SurfaceMeshes surfaces={surfaces} map={map} {...drawn} />
+  );
 }
 
 function isMaterialSurfaces<Input>(

@@ -23,7 +23,8 @@ export function useTiledUploads(textures: readonly THREE.Texture[], holdViews?: 
   useEffect(() => {
     if (!job) return undefined;
     const held = job.holdViews?.(job.tiled);
-    const uploads = (held?.textures ?? job.tiled).map((texture) => job.queue.enqueue(texture));
+    const sampled = held ? held.textures.filter((texture) => job.queue.needsTiling(texture)) : job.tiled;
+    const uploads = sampled.map((texture) => job.queue.enqueue(texture));
     const endWork = job.work?.begin();
     let current = true;
     void Promise.all(uploads.map((upload) => upload.done)).then((results) => {

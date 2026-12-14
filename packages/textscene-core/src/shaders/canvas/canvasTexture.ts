@@ -213,10 +213,7 @@ export class CanvasTextureBinding {
     const key = stateKey(state);
     const held = this.copies.get(key);
     if (held) return held;
-    const copies = new TextureCopies(
-      copiesKey(this.sampling, state),
-      stateConfiguration(state, this.sampling)
-    );
+    const copies = canvasTextureCopies(this.sampling, state);
     this.copies.set(key, copies);
     return copies;
   }
@@ -264,3 +261,8 @@ function stateConfiguration(
 /** What a copy read through `state`'s sampler is shared by: every binding of one key binds one copy. */
 const copiesKey = (sampling: ProjectSampling, state: CanvasTextureState) =>
   `canvas ${samplingKey(sampling)} ${stateKey(state)}`;
+
+/** A binding and an upload in progress hold the same configured copy for a given source. */
+export function canvasTextureCopies(sampling: ProjectSampling, state: CanvasTextureState): TextureCopies {
+  return new TextureCopies(copiesKey(sampling, state), stateConfiguration(state, sampling));
+}

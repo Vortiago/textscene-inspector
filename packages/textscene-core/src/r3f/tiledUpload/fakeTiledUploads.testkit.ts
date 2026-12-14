@@ -35,5 +35,5 @@ export function fakeTiledUploads() {
   };
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(TiledUploadContext.Provider, { value: queue }, children);
-  return { pending, wrapper };
+  return { pending, wrapper, queue };
 }

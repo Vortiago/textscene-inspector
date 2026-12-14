@@ -13,6 +13,7 @@ import {
   SHEET_REF,
 } from '../../../r3f/tiledUpload/tiledSheet.testkit';
 import { onlySlot } from '../../../r3f/canvasShader/slotProps.testkit';
+import { CanvasTextureBinding } from '../../../shaders/canvas/canvasTexture';
 
 vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
   (await import('../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
@@ -32,6 +33,27 @@ function spriteAt(frame: number) {
 }
 
 describe('Sprite2D over a sheet that uploads in bands', () => {
+  it('fills the sampled canvas view once without a second upload for the unused mesh view', async () => {
+    const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
+    try {
+      const sprite = await mountSheetSprite(spriteAt);
+      for (let frame = 0; frame < 2 * SHEET_BANDS; frame++) {
+        await sprite.tick();
+        await sprite.showFrame(frame % HFRAMES);
+      }
+      const views = bind.mock.contexts.flatMap((binding) =>
+        binding instanceof CanvasTextureBinding ? binding.boundTextures : []
+      );
+      const sampled = views.find((view) => (view.image as { width: number }).width === SHEET_WIDTH);
+      expect(sampled).toBeDefined();
+      const storage = sprite.gpu.storageOf(sampled!);
+      expect(storage?.writesPerRow.every((count) => count === 1)).toBe(true);
+      expect(sprite.gpu.rowsCopied()).toBe(SHEET_HEIGHT);
+    } finally {
+      bind.mockRestore();
+    }
+  });
+
   it('draws the sheet while its frame changes every frame', async () => {
     const sprite = await mountSheetSprite(spriteAt);
     for (let frameIndex = 1; frameIndex <= SHEET_BANDS; frameIndex += 1) {
@@ -41,16 +63,6 @@ describe('Sprite2D over a sheet that uploads in bands', () => {
     await sprite.tick();
 
     expect(onlySlot().texture).not.toBeNull();
-  });
-
-  it('copies each row of the sheet once across frame changes', async () => {
-    const sprite = await mountSheetSprite(spriteAt);
-    for (let frameIndex = 1; frameIndex <= SHEET_BANDS * 2; frameIndex += 1) {
-      await sprite.tick();
-      await sprite.showFrame(frameIndex % HFRAMES);
-    }
-
-    expect(sprite.gpu.rowsCopied()).toBe(SHEET_HEIGHT);
   });
 
   it("shows the new frame's window over the uploaded sheet, with no copy", async () => {
