@@ -8,7 +8,8 @@ import type * as THREE from 'three';
 import type { SpotLight3DProperties } from './types';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { transformFromNode3DProperties } from '../../../../r3f/nodeTransform';
-import { parseColorToHex } from '../../../../utils/colorParser';
+import { usePhysicalLightUnits } from '../../../../r3f/contexts/ProjectSettingsContext';
+import { lightColor } from '../shared/lightStrength';
 import { godotConePenumbra } from '../../../../r3f/godotLightAttenuation';
 import { degToRad } from '../../../../godot/math/math.js';
 import { spotShadowBias } from '../../../../shaders/shadows/shadowBias';
@@ -23,7 +24,8 @@ export function SpotLight3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as SpotLight3DProperties;
   const lightRef = useRef<THREE.SpotLight | null>(null);
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
-  const color = parseColorToHex(properties.light_color);
+  const physical = usePhysicalLightUnits();
+  const color = useMemo(() => lightColor(properties, physical), [properties, physical]);
   const { distance, shadowNear, shadowFar } = positionalLightRange(properties.spot_range);
   const angleRadians = degToRad(properties.spot_angle);
   const aabb = useMemo(
@@ -35,6 +37,8 @@ export function SpotLight3D({ node, children }: NodeComponentProps) {
   const penumbra = godotConePenumbra(angleRadians, properties.spot_angle_attenuation);
   const projector = useSpotProjector(properties.light_projector);
   const { intensity, shadowOpacity, userData } = usePositionalLight(
+    'SpotLight3D',
+    physical,
     lightRef,
     properties,
     projector,

@@ -9,6 +9,8 @@ renders_as: a THREE.RectAreaLight shaded as Godot 4.7.2's area light
 
 Godot's rectangular area lamp, which lights the side its local -Z faces. The previewer draws Godot 4.7.2's area light: `light_energy` spread over `area_size`, faded by `area_range` and `area_attenuation`, with `light_specular` on the highlight. `area_texture` colours the light. It shades each material in its `diffuse_mode` and `specular_mode`, and a clearcoat dims the light beneath it. With `distance_fade_enabled`, the light fades by Godot's smoothstep over the distance from the rendering camera. In volumetric fog, it scatters `light_volumetric_fog_energy` times its light into the medium, under its shadow. The reference images come from Godot 4.7.2, as Godot 4.6.3 emits no light from the node. With `editor_only`, it lights the editor views and gives no light in the In-game mode, as Godot's game does (`light_3d.cpp:287-288`).
 
+With `rendering/lights_and_shadows/use_physical_light_units` enabled, `light_temperature` (6,500 K by default) tints `light_color` in linear space. Godot 4.7.2 spreads `light_intensity_lumens` (1,000 lumens by default) over 2π steradians and scales it by `light_energy`. The same rectangle normalization and camera exposure then apply.
+
 ## Energy over the rectangle
 <!-- compare: image=unit-area-light-normalize status=done fixture=unit-area-light-normalize.tscn -->
 

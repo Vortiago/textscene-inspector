@@ -5,7 +5,8 @@
 
 import { enumNamesByValue } from '../classdb/enumNames.js';
 import { cubeAabb, type Aabb } from '../math/aabb.js';
-import { degToRad } from '../math/math.js';
+import { linearToSrgb, srgbToLinear } from '../math/color.js';
+import { degToRad, clamp, type Rgba } from '../math/math.js';
 import { DirectionalLightSkyMode } from '../rendering/lights/directionalLightSkyMode.js';
 import { DirectionalShadowMode } from '../rendering/lights/directionalShadow.js';
 
@@ -19,6 +20,8 @@ const BakeMode = {
 /** `Light3D(LightType)` (`scene/3d/light_3d.cpp:468-491`) and its field initialisers (`light_3d.h:79-85`). */
 export const LIGHT_3D_DEFAULTS = {
   color: 'Color(1, 1, 1, 1)', // :468
+  intensityLumens: 1000, // light_3d.cpp:495
+  temperature: 6500, // light_3d.cpp:496
   energy: 1, // :473
   volumetricFogEnergy: 1, // :475
   specular: 0.5, // :476
@@ -50,6 +53,7 @@ export const DIRECTIONAL_LIGHT_3D_DEFAULTS = {
   shadowFadeStart: 0.8, // :601
   /** In texels of the shadow map. */
   shadowNormalBias: 2, // :603
+  intensityLux: 100000, // light_3d.cpp:604
   specular: 1, // :605
   shadowMode: DirectionalShadowMode.PARALLEL_4_SPLITS, // :606
   blendSplits: false, // :607
@@ -61,6 +65,11 @@ export const SPOT_LIGHT_3D_DEFAULTS = {
   ...LIGHT_3D_DEFAULTS,
   shadowBias: 0.03,
 } as const;
+
+// Both names bind the same PARAM_INTENSITY setter (light_3d.cpp:385-386).
+export function isIntensityProperty(name: string): boolean {
+  return name === 'light_intensity_lux' || name === 'light_intensity_lumens';
+}
 
 /** `AreaLight3D()` (4.7.2 `scene/3d/light_3d.cpp:746-750`). Godot 4.6.3 has no AreaLight3D. */
 export const AREA_LIGHT_3D_DEFAULTS = {
@@ -101,4 +110,43 @@ export function spotLight3DAabb(range: number, spotAngleDegrees: number): Aabb {
   if (angle > Math.PI / 2) return omniLight3DAabb(range);
   const side = Math.sin(angle) * range;
   return { position: { x: -side, y: -side, z: -range }, size: { x: 2 * side, y: 2 * side, z: range } };
+}
+
+// light_3d.cpp:228-255
+export function lightColorFromTemperature(kelvin: number): Rgba {
+  const f = Math.fround;
+  const t = f(kelvin);
+  const squared = f(t * t);
+  const polynomial = (a: number, b: number, c: number) => f(f(f(a) + f(f(b) * t)) + f(f(c) * squared));
+  const u = f(
+    polynomial(0.860117757, 1.54118254e-4, 1.28641212e-7) / polynomial(1, 8.42420235e-4, 7.08145163e-7)
+  );
+  const v = f(
+    polynomial(0.317398726, 4.22806245e-5, 4.20481691e-8) / polynomial(1, -2.89741816e-5, 1.61456053e-7)
+  );
+  const d = f(1 / f(f(2 * u - 8 * v) + 4));
+  const x = f(f(3 * u) * d);
+  const y = f(2 * v * d);
+  const a = f(1 / Math.max(y, 1e-5));
+  const X = f(x * a);
+  const Z = f(f(f(1 - x) - y) * a);
+  const channel = (cx: number, cy: number, cz: number) => f(f(f(f(cx) * X) + f(cy)) + f(f(cz) * Z));
+  const r = channel(3.2404542, -1.5371385, -0.4985314);
+  const g = channel(-0.969266, 1.8760108, 0.041556);
+  const b = channel(0.0556434, -0.2040259, 1.0572252);
+  const peak = Math.max(1e-5, r, g, b);
+  const encode = (value: number) => linearToSrgb(clamp(f(value / peak), 0, 1));
+  return { r: encode(r), g: encode(g), b: encode(b), a: 1 };
+}
+
+// light_3d.cpp:257-268
+export function correlatedLightColor(color: Rgba, kelvin: number = LIGHT_3D_DEFAULTS.temperature): Rgba {
+  const tint = lightColorFromTemperature(kelvin);
+  const channel = (a: number, b: number) => linearToSrgb(Math.fround(srgbToLinear(a) * srgbToLinear(b)));
+  return {
+    r: channel(color.r, tint.r),
+    g: channel(color.g, tint.g),
+    b: channel(color.b, tint.b),
+    a: color.a,
+  };
 }

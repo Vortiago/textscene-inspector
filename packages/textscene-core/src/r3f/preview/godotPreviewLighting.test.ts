@@ -130,3 +130,8 @@ describe('preview environment — tone mapping', () => {
     });
   });
 });
+
+it('separates the default physical sky from a unitless preview', () => {
+  expect(previewEnvironment(true).settings.background.intensity).toBe(30000);
+  expect(previewEnvironment(false).settings.background.intensity).toBeUndefined();
+});

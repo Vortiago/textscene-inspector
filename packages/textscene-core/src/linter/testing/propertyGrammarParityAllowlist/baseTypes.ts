@@ -7,16 +7,7 @@
 import type { AsymmetryEntry } from './types.js';
 
 /** Light3D validators the shared parser never reads: indirect energy and fine shadow tuning. */
-const LIGHT3D_LINTER_ONLY_KEYS = [
-  'light_indirect_energy',
-  'shadow_reverse_cull_face',
-  // The physical-light-units trio, dead unless the project setting
-  // `rendering/lights_and_shadows/use_physical_light_units` is on, which a
-  // `.tscn` cannot carry. Light3D's `_validate_property` hides them too.
-  'light_intensity_lumens',
-  'light_intensity_lux',
-  'light_temperature',
-] as const;
+const LIGHT3D_LINTER_ONLY_KEYS = ['light_indirect_energy', 'shadow_reverse_cull_face'] as const;
 
 /** Light3D keys that change a frozen frame and that the shared parser helpers do not read yet. */
 const LIGHT3D_RENDER_GAP_KEYS = [
@@ -183,7 +174,7 @@ export const baseTypeAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     linterOnly: LIGHT3D_LINTER_ONLY_KEYS,
     renderGap: LIGHT3D_RENDER_GAP_KEYS,
     reason:
-      'Light3D base validators live in 3d/lights/shared/linterParser.ts and reach every concrete light via the base-walk, so one entry here covers all four leaves. Bake/cull-mask, fine shadow tuning and the physical-light-units trio are runtime-only; the projector, the two soft-shadow sizes, the caster mask and the distance-fade group do change the frame and are simply unimplemented.',
+      'Light3D base validators live in 3d/lights/shared/linterParser.ts and reach every concrete light via the base-walk, so one entry here covers all four leaves. The shared parser leaves indirect energy and reversed shadow culling unread.',
   },
 
   Node2D: {

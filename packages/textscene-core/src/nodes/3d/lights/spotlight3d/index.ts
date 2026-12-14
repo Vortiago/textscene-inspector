@@ -5,6 +5,7 @@ import { parseSpotLight3D } from './parser';
 
 const spotLight3DRegistration: NodeTypeRegistration = {
   typeName: 'SpotLight3D',
+  readsRepeatedWrites: true,
   parser: parseSpotLight3D,
 };
 

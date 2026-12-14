@@ -57,7 +57,13 @@ describe('useResolvedCameraAttributes', () => {
     ]);
     expect(seen).toEqual({
       status: 'resolved',
-      attributes: { exposureMultiplier: 2, autoExposure: null, frustum: null, dofBlur: noDofBlur },
+      attributes: {
+        exposureNormalization: 1,
+        exposureMultiplier: 2,
+        autoExposure: null,
+        frustum: null,
+        dofBlur: noDofBlur,
+      },
     });
   });
 
@@ -71,6 +77,7 @@ describe('useResolvedCameraAttributes', () => {
     expect(seen).toEqual({
       status: 'resolved',
       attributes: {
+        exposureNormalization: 1,
         exposureMultiplier: 1,
         autoExposure: null,
         frustum: physicalFrustum,
@@ -86,6 +93,7 @@ describe('useResolvedCameraAttributes', () => {
     expect(seen).toEqual({
       status: 'resolved',
       attributes: {
+        exposureNormalization: 1,
         exposureMultiplier: 2,
         autoExposure: null,
         frustum: physicalFrustum,
@@ -103,7 +111,13 @@ describe('useResolvedCameraAttributes', () => {
     );
     expect(seen).toEqual({
       status: 'resolved',
-      attributes: { exposureMultiplier: 3, autoExposure: null, frustum: null, dofBlur: noDofBlur },
+      attributes: {
+        exposureNormalization: 1,
+        exposureMultiplier: 3,
+        autoExposure: null,
+        frustum: null,
+        dofBlur: noDofBlur,
+      },
     });
   });
 

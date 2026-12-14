@@ -67,7 +67,7 @@ function PublishedAttributes({
 }) {
   usePublishCameraAttributes({
     status: 'resolved',
-    attributes: { frustum: null, exposureMultiplier: 1, autoExposure, dofBlur },
+    attributes: { frustum: null, exposureNormalization: 1, exposureMultiplier: 1, autoExposure, dofBlur },
   });
   return null;
 }

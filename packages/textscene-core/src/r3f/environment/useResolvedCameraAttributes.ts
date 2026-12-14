@@ -4,7 +4,8 @@
  */
 
 import { useMemo } from 'react';
-import { CAMERA_ATTRIBUTES } from '../../resources/cameraattributes/kind';
+import { usePhysicalLightUnits } from '../contexts/ProjectSettingsContext';
+import { cameraAttributesKind } from '../../resources/cameraattributes/kind';
 import { useNodeResource } from '../../resources/reading';
 import type { Read } from '../../resources/reading';
 import type { CameraAttributes } from '../../resources/cameraattributes/types';
@@ -15,7 +16,7 @@ import { NO_RESOLUTION, PENDING_RESOLUTION } from './worldGroup';
 export function useResolvedCameraAttributes(
   cameraAttributesRef: string | undefined
 ): CameraAttributesResolution {
-  const read = useNodeResource(cameraAttributesRef, CAMERA_ATTRIBUTES);
+  const read = useNodeResource(cameraAttributesRef, cameraAttributesKind(usePhysicalLightUnits()));
   return useMemo(() => cameraAttributesResolution(read), [read]);
 }
 

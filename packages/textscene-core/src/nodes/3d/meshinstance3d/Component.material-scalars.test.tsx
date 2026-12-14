@@ -11,6 +11,7 @@ import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import type { TscnNode } from '../../../parser/types';
 import type { MeshInstance3DProperties } from './types';
 import { albedoRgb, shaderTextOf, uniformLanes, uniformScalar } from '../testing/surfaceUniforms';
+import { withProject } from '../../../r3f/testing/ProjectFixture';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { findMesh } from '../testing/reactThreeTestInstance';
 import { subResource } from '../../../testing/subResource';
@@ -162,4 +163,36 @@ describe('StandardMaterial3D scalars (assertions 18–31)', () => {
     });
     expect(mat.side).toBe(THREE.DoubleSide);
   });
+});
+
+it('refreshes the physical emission uniform after an intensity or multiplier edit', async () => {
+  const Project = withProject('[rendering]\nlights_and_shadows/use_physical_light_units=true\n');
+  const node = makeNode({ materialOverride: 'SubResource("Mat")' });
+  const surface = (nits: number, multiplier: number) => (
+    <Project>
+      <SceneResourcesProvider
+        internalResources={[
+          subResource('BoxMesh', 'Box_1', {}),
+          subResource('StandardMaterial3D', 'Mat', {
+            emission_enabled: 'true',
+            emission_intensity: String(nits),
+            emission_energy_multiplier: String(multiplier),
+          }),
+        ]}
+      >
+        <MeshInstance3D node={node} />
+      </SceneResourcesProvider>
+    </Project>
+  );
+  const renderer = await ReactThreeTestRenderer.create(surface(40, 2));
+  const energy = async () => {
+    await settleLoads();
+    return uniformScalar(findMesh(renderer.scene).material as THREE.Material, 'emission_energy');
+  };
+  expect(await energy()).toBe(80);
+  await renderer.update(surface(0, 2));
+  expect(await energy()).toBe(0);
+  await renderer.update(surface(40, 3));
+  expect(await energy()).toBe(120);
+  await renderer.unmount();
 });

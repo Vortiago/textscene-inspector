@@ -1,0 +1,11 @@
+config_version=5
+
+[application]
+
+config/name="Physical light units"
+run/main_scene="res://unit-physical-light-units.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+lights_and_shadows/use_physical_light_units=true

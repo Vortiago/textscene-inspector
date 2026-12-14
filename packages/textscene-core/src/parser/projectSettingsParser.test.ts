@@ -30,6 +30,7 @@ import {
   projectTracesHalfSizeReflections,
   projectGlowUsesBicubicUpscale,
   projectDofBokeh,
+  projectUsesPhysicalLightUnits,
   projectUsesLightmapBicubicFilter,
   projectProbeCaptureUpdateSpeed,
   projectMsaaModes,
@@ -1333,5 +1334,22 @@ describe('projectSdfSettings', () => {
   it("is 120% and 50% with no project or setting, Godot's defaults (`scene_tree.cpp:2145-2147`)", () => {
     expect(projectSdfSettings(null)).toEqual({ oversize: 1, scale: 1 });
     expect(projectSdfSettings({})).toEqual({ oversize: 1, scale: 1 });
+  });
+});
+
+describe('projectUsesPhysicalLightUnits', () => {
+  it.each([
+    ['true', true],
+    ['false', false],
+    ['invalid', false],
+  ] as const)('reads %s', (value, expected) => {
+    const settings = parseProjectSettings(
+      `config_version=5\n[rendering]\nlights_and_shadows/use_physical_light_units=${value}\n`
+    );
+    expect(projectUsesPhysicalLightUnits(settings)).toBe(expected);
+  });
+  it('defaults to off without a key or a project', () => {
+    expect(projectUsesPhysicalLightUnits({})).toBe(false);
+    expect(projectUsesPhysicalLightUnits(null)).toBe(false);
   });
 });

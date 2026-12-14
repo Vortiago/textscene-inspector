@@ -30,12 +30,14 @@ interface PositionalLight {
 
 /** The light in `lightRef` as `properties` and its held `projector` set it, with its distance fade. */
 export function usePositionalLight(
+  type: 'OmniLight3D' | 'SpotLight3D',
+  physical: boolean,
   lightRef: RefObject<THREE.PointLight | THREE.SpotLight | null>,
   properties: PositionalLightProperties & { omni_shadow_mode?: number },
   projector: THREE.Texture | null,
   spotAngleAttenuation?: number
 ): PositionalLight {
-  const intensity = lightIntensity(properties);
+  const intensity = lightIntensity(properties, type, physical);
   const shadowOpacity = lightShadowOpacity(properties);
   useLightDistanceFade(lightRef, properties, { intensity, shadowOpacity });
   const shadowUserData = usePositionalShadowUserData(properties);

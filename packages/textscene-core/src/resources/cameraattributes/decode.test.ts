@@ -245,3 +245,18 @@ describe('decodeCameraAttributes — the depth of field', () => {
     expect(decodeCameraAttributes(PHYSICAL, { dof_blur_amount: '1' }).dofBlur.amount).toBeLessThan(0.01);
   });
 });
+
+describe('physical exposure', () => {
+  it('uses aperture, shutter speed and sensitivity', () => {
+    expect(decodeCameraAttributes(PHYSICAL, {}, true).exposureNormalization).toBe(1 / 30720);
+    const data = { exposure_aperture: '8', exposure_shutter_speed: '50', exposure_sensitivity: '200' };
+    expect(decodeCameraAttributes(PHYSICAL, data, true).exposureNormalization).toBe(1 / 1920);
+    expect(decodeCameraAttributes(PHYSICAL, data, false).exposureNormalization).toBe(1);
+  });
+  it('normalizes Practical by sensitivity alone', () => {
+    expect(
+      decodeCameraAttributes(PRACTICAL, { exposure_sensitivity: '200' }, true).exposureNormalization
+    ).toBe(200 / 3072007);
+    expect(decodeCameraAttributes(PRACTICAL, {}, false).exposureNormalization).toBe(1);
+  });
+});

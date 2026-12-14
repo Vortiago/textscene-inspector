@@ -32,6 +32,7 @@ export const BASE_MATERIAL_3D_DEFAULTS = {
   textureFilter: TextureFilter.LINEAR_WITH_MIPMAPS,
   albedo: [1, 1, 1, 1], // :3940
   emission: [0, 0, 0, 1], // :3944, `Color(0, 0, 0)`
+  emissionIntensity: 1000, // material.h:545
   emissionEnergyMultiplier: 1, // :3945
   subsurfaceScatteringStrength: 0, // :3953
   backlight: [0, 0, 0, 1], // :3954
@@ -88,3 +89,8 @@ export const BASE_MATERIAL_3D_TEXTURE_PARAMETERS: Readonly<Record<string, string
   detail_normal: 'texture_detail_normal',
   orm_texture: 'texture_orm',
 };
+
+// material.cpp:2196-2204
+export function emissionEnergy(multiplier: number, intensity: number, physical: boolean): number {
+  return physical ? multiplier * intensity : multiplier;
+}

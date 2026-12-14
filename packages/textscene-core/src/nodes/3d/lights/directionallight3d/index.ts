@@ -5,6 +5,7 @@ import { parseDirectionalLight3D } from './parser';
 
 const directionalLight3DRegistration: NodeTypeRegistration = {
   typeName: 'DirectionalLight3D',
+  readsRepeatedWrites: true,
   parser: parseDirectionalLight3D,
 };
 

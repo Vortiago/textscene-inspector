@@ -114,6 +114,7 @@ export interface SkyOnSurfaces {
   readonly energies: readonly number[];
   /** `background_energy_multiplier`, which every read of the sky on a surface takes. */
   readonly energyMultiplier: number;
+  readonly iblExposure?: number;
 }
 
 /** The sky a render's surfaces read, its layers with how the surfaces take them. */

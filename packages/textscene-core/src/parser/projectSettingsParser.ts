@@ -370,6 +370,11 @@ export function projectUsesLightmapBicubicFilter(settings: ProjectSettings | nul
   );
 }
 
+// rendering_server.cpp:3702
+export function projectUsesPhysicalLightUnits(settings: ProjectSettings | null): boolean {
+  return boolSlotValue(settings?.['rendering/lights_and_shadows/use_physical_light_units']) ?? false;
+}
+
 const DOF_SETTING = 'rendering/camera/depth_of_field/depth_of_field_';
 
 /** The project's bokeh for every depth of field, or Godot's default for an absent or malformed value. */

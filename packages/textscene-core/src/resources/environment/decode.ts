@@ -15,6 +15,7 @@ import { FogMode } from '../../godot/rendering/environment/depthFog.js';
 import { SSAO_ENVIRONMENT_DEFAULTS } from '../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
 import { SSIL_ENVIRONMENT_DEFAULTS } from '../../godot/rendering/environment/screenSpaceIndirectLighting.js';
 import {
+  BACKGROUND_INTENSITY_DEFAULT,
   depthFogDensityDefault,
   depthFogRange,
   GLOW_BLEND_MODE_DEFAULT,
@@ -54,6 +55,11 @@ export function decodeEnvironment(properties: Record<string, string>): Environme
       'background_canvas_max_layer'
     ),
     background_color: colorOr(properties.background_color, { r: 0, g: 0, b: 0, a: 1 }),
+    background_intensity: floatOr(
+      properties.background_intensity,
+      BACKGROUND_INTENSITY_DEFAULT,
+      'background_intensity'
+    ),
     background_energy_multiplier: floatOr(
       properties.background_energy_multiplier,
       1.0,

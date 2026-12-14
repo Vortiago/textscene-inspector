@@ -3,8 +3,14 @@
  * energy, sign, shadow opacity, `light_specular` and `light_volumetric_fog_energy`.
  */
 
-import { DIRECTIONAL_LIGHT_3D_DEFAULTS, LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
+import {
+  correlatedLightColor,
+  DIRECTIONAL_LIGHT_3D_DEFAULTS,
+  LIGHT_3D_DEFAULTS,
+} from '../../../../godot/scene/light';
 import { LIGHT_INTENSITY_SCALE } from '../../../../r3f/lightConstants';
+import { parseColor, parseColorToHex } from '../../../../utils/colorParser';
+import { godotColorToLinear } from '../../../../r3f/godotColor';
 import type { BaseLightProperties } from './types';
 
 /** `light_energy` with the sign of `light_negative`, as Godot's light buffer holds it (`light_storage.cpp:646`). */
@@ -21,9 +27,29 @@ export function signedLightEnergy(
  * @canonical A light's intensity
  */
 export function lightIntensity(
-  properties: Pick<BaseLightProperties, 'light_energy' | 'light_negative'>
+  properties: Pick<BaseLightProperties, 'light_energy' | 'light_negative' | 'light_intensity'>,
+  type?: 'DirectionalLight3D' | 'OmniLight3D' | 'SpotLight3D' | 'AreaLight3D',
+  physical = false
 ): number {
-  return signedLightEnergy(properties) * LIGHT_INTENSITY_SCALE;
+  const energy = signedLightEnergy(properties);
+  // Only unitless energy cancels Lambert's 1/π (light_storage.cpp:647-658,867-885).
+  if (!physical || !type) return energy * LIGHT_INTENSITY_SCALE;
+  if (type === 'DirectionalLight3D')
+    return energy * (properties.light_intensity ?? DIRECTIONAL_LIGHT_3D_DEFAULTS.intensityLux);
+  // The rectangular emitter radiates into a hemisphere (4.7.2 light_storage.cpp:1038).
+  const solidAngle = type === 'OmniLight3D' ? 4 * Math.PI : type === 'AreaLight3D' ? 2 * Math.PI : Math.PI;
+  return (energy * (properties.light_intensity ?? LIGHT_3D_DEFAULTS.intensityLumens)) / solidAngle;
+}
+
+// The renderer reads the combined sRGB colour back in linear space (light_3d.cpp:264-266).
+export function lightColor(
+  properties: Pick<BaseLightProperties, 'light_color' | 'light_temperature'>,
+  physical: boolean
+) {
+  if (!physical) return parseColorToHex(properties.light_color);
+  return godotColorToLinear(
+    correlatedLightColor(parseColor(properties.light_color), properties.light_temperature)
+  );
 }
 
 /**

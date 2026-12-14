@@ -14,10 +14,12 @@ import { NoEnvironmentLayer } from './NoEnvironmentLayer';
 import { WorldScatteringLayer } from '../screenSpaceEffects/WorldScatteringLayer';
 import { Compositor } from './Compositor';
 import { useDraws3D } from './draws3D';
+import { usePhysicalLightUnits } from '../contexts/ProjectSettingsContext';
 import { previewEnvironment, type PreviewToggles } from '../preview/godotPreviewLighting';
 import { PreviewSun } from '../preview/PreviewSun';
 import { usePreviewYield } from '../preview/usePreviewYield';
 import {
+  usePublishCameraAttributes,
   SharedWorldExposureScope,
   WorldAttributesExposure,
   WorldCamerasScope,
@@ -37,6 +39,7 @@ import { useSceneBackBuffers } from '../backBuffers/SceneBackBuffers';
 import { CanvasWorldContext, type CanvasWorld } from './canvasWorldScene';
 import { identityKey } from '../../utils/identityKey';
 import { useOwnEnvironment } from './sceneEnvironment';
+import { decodeCameraAttributes } from '../../resources/cameraattributes/decode';
 import { useFallbackEnvironment } from './fallbackEnvironment';
 
 /** A resolved Environment: what its layer draws, and the glow map its tonemap pass scales by. */
@@ -168,6 +171,7 @@ function RootEnvironment({ children }: { children: ReactNode }) {
         <RootEnvironmentLayer authored={authored} />
         <DrawnEnvironments shown={shown} own={own} />
         {children}
+        {world === physicalResolution && <PhysicalPreviewAttributes />}
         {preview?.sun && <PreviewSun />}
       </PassToneMapProvider>
     </WorldOwnEnvironmentContext.Provider>
@@ -178,18 +182,36 @@ function RootEnvironment({ children }: { children: ReactNode }) {
 function useRootWorldEnvironment(preview: PreviewToggles | null): EnvironmentResolution | null {
   const chosen = environments.useChosen();
   const { fallbackEnvironment } = useViewportDescription();
+  const physical = usePhysicalLightUnits();
   const isPreviewHeld = !chosen && (preview === null || preview.environment);
   // The preview draws in place of the fallback, so its file is not loaded.
   const fallback = useFallbackEnvironment(isPreviewHeld ? null : fallbackEnvironment);
-  if (isPreviewHeld) return preview ? previewResolution() : PENDING_RESOLUTION;
+  if (isPreviewHeld) return preview ? previewResolution(physical) : PENDING_RESOLUTION;
   if (!chosen) return fallback;
   return chosen.status === 'none' ? fallback : chosen;
 }
 
+// Node3DEditor adds Practical attributes to the preview WorldEnvironment in physical
+// projects (node_3d_editor_plugin.cpp:10384). They yield with it, independently of the sun.
+function PhysicalPreviewAttributes() {
+  usePublishCameraAttributes(
+    useMemo(
+      () => ({
+        status: 'resolved' as const,
+        attributes: decodeCameraAttributes('CameraAttributesPractical', {}, true),
+      }),
+      []
+    )
+  );
+  return null;
+}
+
 /** Written only by `previewResolution`, on the first preview. Never cleared: the preview never changes. */
+let physicalResolution: EnvironmentResolution | undefined;
 let builtPreviewResolution: EnvironmentResolution | undefined;
 
-function previewResolution(): EnvironmentResolution {
+function previewResolution(physical: boolean): EnvironmentResolution {
+  if (physical) return (physicalResolution ??= { status: 'resolved', environment: previewEnvironment(true) });
   return (builtPreviewResolution ??= { status: 'resolved', environment: previewEnvironment() });
 }
 

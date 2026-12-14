@@ -1,3 +1,4 @@
+import { AREA_LIGHT_3D_DEFAULTS, isIntensityProperty } from '../scene/light.js';
 import { findInClassChain } from './classBaseTypes.js';
 import {
   DERIVED_NODE_PROPERTIES,
@@ -10,6 +11,9 @@ import {
 export function nodeDefaultText(className: string, property: string): string | undefined {
   const own = NODE_DEFAULT_OVERRIDES[className];
   if (own && Object.hasOwn(own, property)) return own[property];
+  // AreaLight3D postdates the capture, whose Light3D row uses a directional light's defaults.
+  if (className === 'AreaLight3D' && isIntensityProperty(property))
+    return `${AREA_LIGHT_3D_DEFAULTS.intensityLumens}.0`;
   return findInClassChain(className, (type) => {
     const declared = NODE_DEFAULTS[type];
     return declared && Object.hasOwn(declared, property) ? declared[property] : undefined;

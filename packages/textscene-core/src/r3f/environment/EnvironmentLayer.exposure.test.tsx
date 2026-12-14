@@ -40,6 +40,7 @@ function Exposure({ multiplier }: { multiplier: number }) {
     status: 'resolved',
     attributes: {
       frustum: null,
+      exposureNormalization: 1,
       exposureMultiplier: multiplier,
       autoExposure: null,
       dofBlur: PRACTICAL_DOF_DEFAULTS,

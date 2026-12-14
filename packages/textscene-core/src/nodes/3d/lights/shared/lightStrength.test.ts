@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   directionalLightSpecularAmount,
   lightShadowOpacity,
+  lightIntensity,
   positionalLightSpecularAmount,
   signedLightEnergy,
 } from './lightStrength';
@@ -60,4 +61,18 @@ describe('directionalLightSpecularAmount', () => {
   it('keeps a specular past the hint range (edge case)', () => {
     expect(directionalLightSpecularAmount({ light_specular: 20 })).toBe(20);
   });
+});
+
+it.each([
+  ['DirectionalLight3D', 100000, 50000],
+  ['OmniLight3D', 1000 / (4 * Math.PI), 50000 / (4 * Math.PI)],
+  ['AreaLight3D', 1000 / (2 * Math.PI), 50000 / (2 * Math.PI)],
+  ['SpotLight3D', 1000 / Math.PI, 50000 / Math.PI],
+] as const)('scales %s before exposure', (type, defaults, authored) => {
+  const light = { light_energy: 2, light_intensity: 50000 };
+  expect(lightIntensity(light, type, false)).toBe(2 * Math.PI);
+  expect(lightIntensity({ light_energy: 1 }, type, true)).toBe(defaults);
+  expect(lightIntensity({ ...light, light_negative: true }, type, true)).toBe(-2 * authored);
+  expect(lightIntensity({ ...light, light_energy: 0 }, type, true)).toBe(0);
+  expect(lightIntensity({ ...light, light_intensity: 0 }, type, true)).toBe(0);
 });

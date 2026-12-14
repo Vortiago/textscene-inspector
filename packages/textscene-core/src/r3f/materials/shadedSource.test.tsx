@@ -67,9 +67,12 @@ describe('the shader a mesh surface draws', () => {
 
     await renderSlot(inlineSource(RESOURCES[0]!, RESOURCES));
 
-    expect(surfaceShaderOf).toHaveBeenCalledWith({
-      baseMaterial: expect.objectContaining({ properties: { albedo_color: 'Color(1, 0, 0, 1)' } }),
-    });
+    expect(surfaceShaderOf).toHaveBeenCalledWith(
+      {
+        baseMaterial: expect.objectContaining({ properties: { albedo_color: 'Color(1, 0, 0, 1)' } }),
+      },
+      false
+    );
   });
 
   it('draws an ORMMaterial3D through its shader', async () => {
@@ -77,14 +80,17 @@ describe('the shader a mesh surface draws', () => {
 
     await renderSlot(inlineSource(RESOURCES[1]!, RESOURCES));
 
-    expect(surfaceShaderOf).toHaveBeenCalledWith({
-      baseMaterial: {
-        materialClass: 'ORMMaterial3D',
-        address: null,
-        properties: { roughness: '0.5' },
-        resources: {},
+    expect(surfaceShaderOf).toHaveBeenCalledWith(
+      {
+        baseMaterial: {
+          materialClass: 'ORMMaterial3D',
+          address: null,
+          properties: { roughness: '0.5' },
+          resources: {},
+        },
       },
-    });
+      false
+    );
   });
 
   it("draws Godot's default material through its default shader", async () => {
@@ -92,9 +98,12 @@ describe('the shader a mesh surface draws', () => {
 
     await renderSlot(undefined);
 
-    expect(surfaceShaderOf).toHaveBeenCalledWith({
-      defaultMaterial: expect.objectContaining({ code: expect.stringContaining('ALBEDO = vec3(0.6);') }),
-    });
+    expect(surfaceShaderOf).toHaveBeenCalledWith(
+      {
+        defaultMaterial: expect.objectContaining({ code: expect.stringContaining('ALBEDO = vec3(0.6);') }),
+      },
+      false
+    );
   });
 
   describe("the hold on a generated shader's textures", () => {

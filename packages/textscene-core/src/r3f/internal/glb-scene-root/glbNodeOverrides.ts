@@ -1,3 +1,5 @@
+import { overlayPropertyWrites } from '../../../parser/overridePropertyWrites.js';
+import { isLight } from '../../../shaders/shadows/isLight.js';
 import * as THREE from 'three';
 import type { TscnNode } from '../../../parser/types';
 import type { LiveNode } from '../../../resources/liveNode';
@@ -127,6 +129,29 @@ export function splitAttachedChildren(
     attached: attached.map(({ node, parentPath }) => ({ ...node, glbTargetRelPath: parentPath })),
     rest,
   };
+}
+
+/** Each imported light and its property writes in scene order, reapplied from the clone on edits. */
+export function glbLightOverrides(
+  root: THREE.Object3D,
+  entries: readonly GlbObjectEntry[],
+  rootProperties: Readonly<Record<string, string>>,
+  overrides: readonly TscnNode[]
+): ReadonlyMap<THREE.Light, Readonly<Record<string, string>>> {
+  const writes = new Map<THREE.Light, Readonly<Record<string, string>>>();
+  if (isLight(root)) writes.set(root, rootProperties);
+  for (const { object } of entries) {
+    if (isLight(object)) writes.set(object, {});
+  }
+  if (!writes.size) return writes;
+  for (const override of overrides) {
+    if (!isApplicableGlbOverride(override) || findGlbFrame(entries, glbOverridePath(override))) continue;
+    const target = resolveGlbOverrideTarget(root, entries, override);
+    if (!target || !isLight(target)) continue;
+    const held = writes.get(target);
+    if (held) writes.set(target, overlayPropertyWrites(held, override.rawProperties));
+  }
+  return writes;
 }
 
 /**

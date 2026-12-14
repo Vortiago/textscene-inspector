@@ -87,6 +87,7 @@ interface SkyLayerProps {
    * the bake holds it, and each surface reads the radiance at it again, whatever the ambient source.
    */
   energyMultiplier?: number;
+  intensity?: number;
   /**
    * `ambient_light_sky_contribution`: the sky's share of the ambient, 0 when the ambient
    * comes from elsewhere.
@@ -119,6 +120,7 @@ const cameraOrigin = new THREE.Vector3();
 export function SkyLayer({
   sky: authoredSky,
   energyMultiplier = 1,
+  intensity,
   contribution = 1,
   isAmbientSource = true,
   reflects = true,
@@ -200,7 +202,7 @@ export function SkyLayer({
       globalTextures,
       buildEnvironment: transpiler.buildShaderSkyEnvironment,
       asBackground,
-      energyMultiplier,
+      energyMultiplier: energyMultiplier * (intensity ?? 1),
       rotation: skyRotation,
       ...(isCompatibility && {
         toneMapping: { mode: toneMode, exposure: toneExposure, white: toneWhite, agxContrast },
@@ -226,7 +228,7 @@ export function SkyLayer({
     /** @perFrame */
     const renderAt = (drawn: number): SkyRender => ({
       exposure: drawn,
-      brightness: energyMultiplier * drawn,
+      brightness: energyMultiplier * (intensity ?? 1) * drawn,
     });
     const frameReads = sky.material.usage;
     const isFrameRead = frameReads.time || frameReads.position;
@@ -266,8 +268,8 @@ export function SkyLayer({
       noteEnvironmentChange(scene, environment);
     };
     // The first view of a frame replays the ALWAYS faces ours skipped, at the world's exposure.
-    const showForRender = (drawn: number, camera: THREE.Camera) => {
-      const render = renderAt(drawn);
+    const showForRender = (drawn: number | null, camera: THREE.Camera) => {
+      const render = renderAt(drawn ?? 1);
       const capture = renderUnderWay()?.probeCapture;
       if (capture?.isInterior) return;
       if (capture?.isRealTime && takeRealTimeCaptureRender(scene)) stepRadiance(render);
@@ -286,15 +288,16 @@ export function SkyLayer({
         isReflected: reflectsRef.current,
         energies: radiance.drawn.energies,
         energyMultiplier,
+        ...(intensity !== undefined && {
+          iblExposure: skyExposure(drawn, intensity, isCompatibility, radiance.drawn.energies[0] ?? 1),
+        }),
       });
     };
     const stopRegistering = registerEnvironmentPart(scene, environment, () => {
       const previousEnvironment = scene.environment;
       const previousIntensity = scene.environmentIntensity;
       scene.environment = ENVIRONMENT_SWITCH;
-      const stopShowingRadiance = followSceneExposure(scene, (drawn, camera) =>
-        showForRender(drawn ?? 1, camera)
-      );
+      const stopShowingRadiance = followSceneExposure(scene, (drawn, camera) => showForRender(drawn, camera));
       const stopHidingRadiance = observeSceneRenderEnd(scene, hideShownSky);
       const stopShowingBackground = asBackground ? showSkyBackground(scene) : undefined;
       scene.environmentIntensity = renderAt(exposure).brightness;
@@ -318,6 +321,7 @@ export function SkyLayer({
     sky,
     fogScattersSun,
     energyMultiplier,
+    intensity,
     exposure,
     textures,
     shaderOptions,
@@ -465,4 +469,14 @@ function shaderTexturesOf(material: ShaderSkyProperties | null): ShaderTextures 
  */
 function radianceStateOf(update: SkyRadianceUpdate, energies: readonly number[]): string {
   return `${energies.join()}|${update.processingLayer}|${update.isDirty}|${update.baked?.exposure}`;
+}
+
+// Forward+ bakes unit luminance (sky.cpp:1356), GLES3 bakes brightness (rasterizer_scene_gles3.cpp:1024).
+function skyExposure(
+  drawn: number | null,
+  intensity: number,
+  compatibility: boolean,
+  brightness: number
+): number {
+  return drawn === null ? 1 : (drawn * intensity) / (compatibility ? Math.max(0.001, brightness) : 1);
 }

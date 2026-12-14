@@ -16,7 +16,7 @@ export function parseDirectionalLight3D(
   return {
     ...node3dProps,
     ...baseLightProps,
-    light_angular_distance: parseOptionalFloat(properties.light_angular_distance),
+    ...parseDirectionalSky(properties),
     shadow_transmittance_bias: parseOptionalFloat(properties.shadow_transmittance_bias),
     directional_shadow_mode: parseOptionalInt(properties.directional_shadow_mode),
     directional_shadow_split_1: parseOptionalFloat(properties.directional_shadow_split_1),
@@ -26,6 +26,12 @@ export function parseDirectionalLight3D(
     directional_shadow_max_distance: parseOptionalFloat(properties.directional_shadow_max_distance),
     directional_shadow_pancake_size: parseOptionalFloat(properties.directional_shadow_pancake_size),
     directional_shadow_fade_start: parseOptionalFloat(properties.directional_shadow_fade_start),
+  };
+}
+
+export function parseDirectionalSky(properties: Readonly<Record<string, string>>) {
+  return {
     sky_mode: parseOptionalInt(properties.sky_mode),
+    light_angular_distance: parseOptionalFloat(properties.light_angular_distance),
   };
 }

@@ -56,17 +56,20 @@ export interface SurfaceShader {
 }
 
 const shaderMaterialSurfaceOf = perObject(shaderMaterialSurface);
-const baseMaterial3DSurfaceOf = perObject(baseMaterial3DSurface);
+const baseMaterial3DSurfaceOf = perObject((base: BaseMaterialProperties) =>
+  baseMaterial3DSurface(base, false)
+);
+const physicalSurfaceOf = perObject((base: BaseMaterialProperties) => baseMaterial3DSurface(base, true));
 const defaultMaterialSurfaceOf = perObject((text: ShaderText): SurfaceShader => ({
   ...shaderMaterialSurface(text),
   generatedFor: 'default material',
 }));
 
 /** The shader `source` draws, its parameters read once for the surfaces that share one material. */
-export function surfaceShaderOf(source: SurfaceShaderSource): SurfaceShader {
+export function surfaceShaderOf(source: SurfaceShaderSource, physical = false): SurfaceShader {
   if ('shader' in source) return shaderMaterialSurfaceOf(source.shader);
   if ('defaultMaterial' in source) return defaultMaterialSurfaceOf(source.defaultMaterial);
-  return baseMaterial3DSurfaceOf(source.baseMaterial);
+  return physical ? physicalSurfaceOf(source.baseMaterial) : baseMaterial3DSurfaceOf(source.baseMaterial);
 }
 
 function shaderMaterialSurface({ code, file, parameters, textures }: ShaderText): SurfaceShader {
@@ -80,13 +83,11 @@ function shaderMaterialSurface({ code, file, parameters, textures }: ShaderText)
   };
 }
 
-function baseMaterial3DSurface({
-  materialClass,
-  address,
-  properties,
-  resources,
-}: BaseMaterialProperties): SurfaceShader {
-  const { code, parameters, textures } = baseMaterialSurface(materialClass, properties, resources);
+function baseMaterial3DSurface(
+  { materialClass, address, properties, resources }: BaseMaterialProperties,
+  physical: boolean
+): SurfaceShader {
+  const { code, parameters, textures } = baseMaterialSurface(materialClass, properties, resources, physical);
   return {
     code,
     file: address ?? materialClass,

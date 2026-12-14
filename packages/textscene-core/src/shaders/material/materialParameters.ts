@@ -3,6 +3,7 @@ import { clamp, cMax } from '../../godot/math/math.js';
 import { TextureChannel, textureChannelMask } from '../../godot/rendering/materials/textureChannel.js';
 import {
   BASE_MATERIAL_3D_DEFAULTS as D,
+  emissionEnergy,
   PROXIMITY_FADE_DISTANCE_MIN,
   TRIPLANAR_SHARPNESS_RANGE,
 } from '../../godot/scene/baseMaterial3D.js';
@@ -25,6 +26,7 @@ const DEFAULTS: Readonly<Record<string, MaterialValue>> = {
   metallic: D.metallic,
   emission: D.emission,
   emission_energy_multiplier: D.emissionEnergyMultiplier,
+  emission_intensity: D.emissionIntensity,
   normal_scale: D.normalScale,
   rim: D.rim,
   rim_tint: D.rimTint,
@@ -105,7 +107,6 @@ const SAME_NAME = [
 const RENAMED: readonly (readonly [string, string])[] = Object.entries({
   albedo: 'albedo_color',
   specular: 'metallic_specular',
-  emission_energy: 'emission_energy_multiplier',
   anisotropy_ratio: 'anisotropy',
   subsurface_scattering_strength: 'subsurf_scatter_strength',
   transmittance_color: 'subsurf_scatter_transmittance_color',
@@ -165,9 +166,14 @@ const valueOf = (state: MaterialState, name: string): MaterialValue => state.val
  * The Variant Godot's setters give each parameter but the textures, which `textureParameterOf` names.
  * @canonical Fill a BaseMaterial3D shader's parameters from the material's properties.
  */
-export function materialParameters(state: MaterialState): Record<string, Variant> {
+export function materialParameters(state: MaterialState, physical = false): Record<string, Variant> {
   const values: Record<string, MaterialValue> = {};
   for (const [parameter, property] of COPIED) values[parameter] = valueOf(state, property);
+  values.emission_energy = emissionEnergy(
+    Number(valueOf(state, 'emission_energy_multiplier')),
+    Number(valueOf(state, 'emission_intensity')),
+    physical
+  );
   values.metallic_texture_channel = maskOf(state, 'metallic_texture_channel');
   values.ao_texture_channel = maskOf(state, 'ao_texture_channel');
   values.refraction_texture_channel = maskOf(state, 'refraction_texture_channel');

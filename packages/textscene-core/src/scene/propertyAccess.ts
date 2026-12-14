@@ -7,6 +7,8 @@ import { withLoadedParamRanges } from '../nodes/shared/cpuparticles/params.js';
 import { PROPERTY_HINT } from '../godot/classdb/propertyHint.js';
 import { resourceTypeHint } from '../godot/classdb/resourceTypeHint.js';
 import { strToVar, type VariantReading } from '../godot/variant/strToVar.js';
+import { isIntensityProperty } from '../godot/scene/light.js';
+import { lastIntensityName } from '../nodes/3d/lights/shared/intensity.js';
 import { pointLightTextureScale } from '../godot/scene/light2d.js';
 import { castVariant, canConvertStrict } from '../godot/variant/variantCast.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
@@ -61,6 +63,9 @@ export function storedValueOf({
   // One parse per property for each call: a setter such as `global_position` reads one many times.
   const values = new Map<string, VariantValue>();
   const valueOf = (property: string): VariantValue => {
+    if (isIntensityProperty(property) && descendsFromClass(className, 'Light3D')) {
+      property = lastIntensityName(written) ?? lastIntensityName(node.rawProperties) ?? property;
+    }
     const isWritten = Object.hasOwn(written, property);
     const placed = isWritten ? undefined : placedProperty(property);
     if (placed) return placed;

@@ -11,6 +11,8 @@ renders_as: a THREE.DirectionalLight
 
 A sun-like light that lights every surface from one direction, down the node's local -Z. The previewer draws a `THREE.DirectionalLight` with Godot's shadow, fitted to the camera in one, two or four splits. Each shadow draws into its share of one atlas texture and fades out at `directional_shadow_max_distance`. Every lit surface samples that one texture, as in Godot, so eight shadowed lights take one texture unit. Its highlight scales by `light_specular`, as Godot's does. With `editor_only`, it lights the editor views and gives no light in the In-game mode, as Godot's game does (`light_3d.cpp:287-288`).
 
+With `rendering/lights_and_shadows/use_physical_light_units` enabled, `light_temperature` (6,500 K by default) tints `light_color` in linear space. The sun lights surfaces and the sky at `light_energy` times `light_intensity_lux` (100,000 lux by default).
+
 ## Linting
 
 <!-- lint:begin DirectionalLight3D -->

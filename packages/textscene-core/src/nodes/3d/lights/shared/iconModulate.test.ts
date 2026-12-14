@@ -40,3 +40,9 @@ describe('lightIconModulate', () => {
     expect(lightIconModulate(light('Color(1, 0, 0, 0.2)')).a).toBe(1);
   });
 });
+
+it('tints the icon only under physical light units', () => {
+  const node = light('Color(1,1,1,1)');
+  expect(lightIconModulate(node, true).g).toBeCloseTo(0.97399509, 6);
+  expect(lightIconModulate(node, false).g).toBe(1);
+});

@@ -83,8 +83,8 @@ const row = new Float32Array(ROW_LENGTH);
 
 /**
  * The rows of every visible light the fog scatters, rewritten in place by each `pack`. three's
- * `intensity` is already Godot's `light_energy * PI` with its sign, its distance fade and the
- * render's exposure (`lightConstants.ts`, `sceneExposure.ts`), and its colour is linear, as in
+ * `intensity` is already Godot’s signed light strength with its distance fade and the
+ * render's exposure (`lightStrength.ts`, `sceneExposure.ts`), and its colour is linear, as in
  * Godot's buffer.
  */
 export class FogLightRows extends RowBuffer {

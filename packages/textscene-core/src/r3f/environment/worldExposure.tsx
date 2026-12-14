@@ -124,7 +124,7 @@ export function WorldAttributesExposure({ children }: { children: ReactNode }) {
  * draws it, and each pass draws at its own (`ViewportPassAttributes`).
  */
 export function SharedWorldExposureScope({ children }: { children: ReactNode }) {
-  const factor = attributesOf(cameraAttributes.useChosen())?.exposureMultiplier ?? null;
+  const factor = exposureFactor(attributesOf(cameraAttributes.useChosen()));
   useSceneExposure(factor, factor);
   return <WorldAttributesExposure>{children}</WorldAttributesExposure>;
 }
@@ -152,10 +152,7 @@ function RenderCameraProvider({ children }: { children: ReactNode }) {
   );
   const worldAttributes = cameraAttributes.useChosen();
   const attributes = drawnAttributes(renderCamera, worldAttributes);
-  useSceneExposure(
-    attributes?.exposureMultiplier ?? null,
-    attributesOf(worldAttributes)?.exposureMultiplier ?? null
-  );
+  useSceneExposure(exposureFactor(attributes), exposureFactor(attributesOf(worldAttributes)));
   return (
     <RenderCameraEnvironmentContext.Provider value={renderCamera?.environment ?? null}>
       <CameraAttributesContext.Provider value={attributes}>{children}</CameraAttributesContext.Provider>
@@ -226,7 +223,7 @@ export function usePassCameraEnvironment(): EnvironmentResolution | null {
  * @canonical The exposure factor of a world
  */
 export function useOptionalExposureFactor(): number | null {
-  return useContext(CameraAttributesContext)?.exposureMultiplier ?? null;
+  return exposureFactor(useContext(CameraAttributesContext));
 }
 
 /**
@@ -250,4 +247,9 @@ export function useAutoExposure(): AutoExposure | null {
 export function useDofBlur(): DofBlur | null {
   const blur = useContext(CameraAttributesContext)?.dofBlur;
   return blur && usesDof(blur) ? blur : null;
+}
+
+// camera_attributes_storage.cpp:133-138
+function exposureFactor(attributes: CameraAttributes | null): number | null {
+  return attributes && attributes.exposureMultiplier * attributes.exposureNormalization;
 }

@@ -84,18 +84,20 @@ function previewHorizonColor(): Rgba {
  * tonemap pass (`toneMapPass.ts`). Built once: the root's layer and a pass that draws it read one
  * object, so the pass publishes it once. The preview environment and its sky hold no references.
  */
-export function previewEnvironment(): EnvironmentAndSky {
-  return (builtPreviewEnvironment ??= buildPreviewEnvironment());
+export function previewEnvironment(physical = false): EnvironmentAndSky {
+  if (physical) return (physicalPreview ??= buildPreviewEnvironment(true));
+  return (builtPreviewEnvironment ??= buildPreviewEnvironment(false));
 }
 
 /** Written only by `previewEnvironment`. Never cleared, since the preview never changes. */
+let physicalPreview: EnvironmentAndSky | undefined;
 let builtPreviewEnvironment: EnvironmentAndSky | undefined;
 
 interface EnvironmentAndSky extends ResolvedEnvironment {
   sky: AuthoredSky;
 }
 
-function buildPreviewEnvironment(): EnvironmentAndSky {
+function buildPreviewEnvironment(physical: boolean): EnvironmentAndSky {
   const settings = createEnvironmentSettings(
     decodeEnvironment({
       background_mode: String(BackgroundMode.BG_SKY),
@@ -105,7 +107,8 @@ function buildPreviewEnvironment(): EnvironmentAndSky {
       glow_enabled: 'true',
     }),
     // BG_SKY draws no clear colour.
-    DEFAULT_CLEAR_COLOR
+    DEFAULT_CLEAR_COLOR,
+    physical
   );
 
   const horizon = previewHorizonColor();

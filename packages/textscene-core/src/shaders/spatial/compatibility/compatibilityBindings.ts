@@ -128,9 +128,9 @@ const SCENE_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
   },
   {
     uniform: `${SCENE_DATA}.IBL_exposure_normalization`,
-    godot: 'rasterizer_scene_gles3.cpp:1626',
+    godot: 'rasterizer_scene_gles3.cpp:1630-1635',
     /** @perFrame */
-    value: () => 1,
+    value: ({ sky }) => sky?.iblExposure ?? 1,
   },
   // The previewer's frame applies the exposure, as Godot's post pass does for a frame it tone maps.
   /** @perFrame */

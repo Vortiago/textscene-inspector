@@ -10,8 +10,8 @@ import { visualLayersUserData } from '../../../../r3f/visualLayers';
 import type { AreaLight3DProperties } from './types';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../../r3f/nodeTransform';
-import { parseColorToHex } from '../../../../utils/colorParser';
-import { lightFogEnergy, lightIntensity, lightShadowOpacity } from '../shared/lightStrength';
+import { usePhysicalLightUnits } from '../../../../r3f/contexts/ProjectSettingsContext';
+import { lightColor, lightFogEnergy, lightIntensity, lightShadowOpacity } from '../shared/lightStrength';
 import { useLightDistanceFade } from '../shared/lightDistanceFade';
 import { lightBakeModeUserData } from '../../../../r3f/lightBakeMode/lightBakeMode';
 import { areaLightUserData } from '../../../../r3f/areaLight/areaLightFalloff';
@@ -35,14 +35,14 @@ import { lightSizeUserData } from '../../../../r3f/lightSize/lightSize';
 import { surfaceLightUserData } from '../../../../r3f/surfaceLight/surfaceLight';
 
 /**
- * Godot's colour scale: `energy * PI`, negated for a negative light, divided by the rectangle's area
+ * Godot's signed light strength divided by the rectangle's area
  * when the light normalises its energy (4.7.2: `light_storage.cpp:1003`, `:1046`, `:1050`,
  * `:1094-1100`). Each render scales it by its exposure (`sceneExposure.ts`).
  */
-function areaLightIntensity(properties: AreaLight3DProperties): number {
+function areaLightIntensity(properties: AreaLight3DProperties, physical: boolean): number {
   const { x: width, y: height } = properties.area_size;
   const area = width * height;
-  const intensity = lightIntensity(properties);
+  const intensity = lightIntensity(properties, 'AreaLight3D', physical);
   return properties.area_normalize_energy && area > 0 ? intensity / area : intensity;
 }
 
@@ -115,7 +115,9 @@ export function AreaLight3D({ node, children }: NodeComponentProps) {
   const lightRef = useRef<AreaShadowLight | null>(null);
   const shadow = useMemo(() => new AtlasAreaShadow(), []);
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
-  const intensity = areaLightIntensity(properties);
+  const physical = usePhysicalLightUnits();
+  const color = useMemo(() => lightColor(properties, physical), [properties, physical]);
+  const intensity = areaLightIntensity(properties, physical);
   const shadowOpacity = lightShadowOpacity(properties);
   useLightDistanceFade(lightRef, properties, { intensity, shadowOpacity });
   const userData = useAreaLightUserData(properties);
@@ -127,7 +129,7 @@ export function AreaLight3D({ node, children }: NodeComponentProps) {
       <rectAreaLight
         ref={lightRef}
         visible={isLtcLoadSettled && drawsLight}
-        color={parseColorToHex(properties.light_color)}
+        color={color}
         intensity={intensity}
         width={properties.area_size.x}
         height={properties.area_size.y}

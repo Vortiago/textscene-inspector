@@ -77,3 +77,6 @@ export function depthFogRange(authored: { begin?: number; end?: number }): { beg
 
 /** The blend a scene stores no `glow_blend_mode` for (`scene/resources/environment.h:172`). */
 export const GLOW_BLEND_MODE_DEFAULT = GlowBlendMode.SCREEN;
+
+// environment.h:103
+export const BACKGROUND_INTENSITY_DEFAULT = 30000;

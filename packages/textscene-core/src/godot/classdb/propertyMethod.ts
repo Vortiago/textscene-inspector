@@ -1,4 +1,4 @@
-import { findInClassChain } from './classBaseTypes.js';
+import { classBaseChain, findInClassChain } from './classBaseTypes.js';
 import { findClassProperty } from './classProperty.js';
 import { findDerivedProperty } from './nodeDefault.js';
 import { PROPERTY_METHODS, type PropertyMethodsRow } from './propertyMethods.generated.js';
@@ -40,7 +40,19 @@ function namedMethodOf(type: string, method: string): PropertyMethod | undefined
   const [first] = rows;
   if (!first) return undefined;
   const role = first[1] === method ? 'setter' : 'getter';
-  return { role, properties: new Map(rows.map(([name, , , index]) => [index ?? null, name])) };
+  const properties = new Map(rows.map(([name, , , index]) => [index ?? null, name]));
+  // A subclass can add indices to an inherited method. SpotLight3D binds its cone
+  // to set_param, for example, while Light3D still supplies PARAM_INTENSITY.
+  if (!properties.has(null)) {
+    for (const base of classBaseChain(type)) {
+      for (const row of PROPERTY_METHODS[base] ?? []) {
+        const [name, , , index] = row;
+        if (row[COLUMN[role]] === method && index !== undefined && !properties.has(index))
+          properties.set(index, name);
+      }
+    }
+  }
+  return { role, properties };
 }
 
 /** `set_<name>` or `get_<name>` of a property `type` declares under those names. */

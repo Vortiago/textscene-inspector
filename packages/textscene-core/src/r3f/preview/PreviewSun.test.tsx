@@ -3,6 +3,8 @@
  * go through the real parser and the whole `<TscnSceneContents>` tree mounts, since the question is
  * how many lights the scene ends up with.
  */
+import { withProject } from '../testing/ProjectFixture';
+import { PreviewSun } from './PreviewSun';
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
@@ -184,4 +186,18 @@ describe('preview sun pose', () => {
     const godotY = new THREE.Vector3(0, 1, 0).applyEuler(previewSunRotation());
     expect(sunY.distanceTo(godotY)).toBeLessThan(1e-9);
   });
+});
+
+it('uses the physical default sun in a project with units enabled', async () => {
+  const Project = withProject('[rendering]\nlights_and_shadows/use_physical_light_units=true\n');
+  const renderer = await ReactThreeTestRenderer.create(
+    <Project>
+      <PreviewSun />
+    </Project>
+  );
+  const sun = renderer.scene.findByType('DirectionalLight').instance as THREE.DirectionalLight;
+  expect(sun.intensity).toBe(100000);
+  expect(skyLightEnergy(sun)).toBe(100000);
+  expect(sun.color.g).toBeLessThan(1);
+  await renderer.unmount();
 });

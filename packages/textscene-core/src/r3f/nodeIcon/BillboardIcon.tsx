@@ -4,6 +4,7 @@
  * click on it selects its node, since the delegated pointer root resolves the hit to the node group.
  */
 
+import { usePhysicalLightUnits } from '../contexts/ProjectSettingsContext';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -39,7 +40,8 @@ export function BillboardIcon({ node, registration }: BillboardIconProps) {
   const { icon } = registration;
   const meshRef = useRef<THREE.Mesh>(null);
   // Under the gate, so a node with the Gizmos toggle off never parses its light colour.
-  const modulate = useMemo(() => registration.modulate?.(node), [registration, node]);
+  const physical = usePhysicalLightUnits();
+  const modulate = useMemo(() => registration.modulate?.(node, physical), [registration, node, physical]);
   const { color, opacity } = useMemo(
     () => iconAppearance(look.variant, look.isInstantiated, modulate),
     [look.variant, look.isInstantiated, modulate]

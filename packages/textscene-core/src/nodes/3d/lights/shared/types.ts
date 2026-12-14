@@ -12,6 +12,9 @@ export interface BaseLightProperties {
   light_color: string;
 
   light_energy: number;
+  light_temperature?: number;
+  /** PARAM_INTENSITY, in lux for the sun and lumens for local lights. */
+  light_intensity?: number;
 
   /** The render layers of the instances the light lights. */
   light_cull_mask: number;

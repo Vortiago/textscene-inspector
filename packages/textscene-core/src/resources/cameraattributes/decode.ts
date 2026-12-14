@@ -1,4 +1,8 @@
-import { CAMERA_ATTRIBUTES_DEFAULTS, physicalFrustumFov } from '../../godot/scene/cameraAttributes';
+import {
+  CAMERA_ATTRIBUTES_DEFAULTS,
+  exposureNormalization,
+  physicalFrustumFov,
+} from '../../godot/scene/cameraAttributes';
 import { boolOr, drawableFileReal, floatOr } from '../../parser/valueParsers';
 import {
   physicalDofBlur,
@@ -7,7 +11,11 @@ import {
 } from '../../godot/rendering/environment/depthOfField';
 import type { AutoExposure, CameraAttributes } from './types';
 
-export function decodeCameraAttributes(type: string, data: Record<string, string>): CameraAttributes {
+export function decodeCameraAttributes(
+  type: string,
+  data: Record<string, string>,
+  usesPhysicalLightUnits = false
+): CameraAttributes {
   return {
     frustum:
       type === 'CameraAttributesPhysical'
@@ -29,6 +37,21 @@ export function decodeCameraAttributes(type: string, data: Record<string, string
             far: floatOr(data.frustum_far, CAMERA_ATTRIBUTES_DEFAULTS.far, 'frustum_far', drawableFileReal),
           }
         : null,
+    exposureNormalization: usesPhysicalLightUnits
+      ? exposureNormalization(
+          readFloat(data, 'exposure_sensitivity', CAMERA_ATTRIBUTES_DEFAULTS.exposureSensitivity),
+          type === 'CameraAttributesPhysical'
+            ? {
+                aperture: readFloat(data, 'exposure_aperture', CAMERA_ATTRIBUTES_DEFAULTS.aperture),
+                shutterSpeed: readFloat(
+                  data,
+                  'exposure_shutter_speed',
+                  CAMERA_ATTRIBUTES_DEFAULTS.shutterSpeed
+                ),
+              }
+            : undefined
+        )
+      : 1,
     exposureMultiplier: readFloat(data, 'exposure_multiplier', CAMERA_ATTRIBUTES_DEFAULTS.exposureMultiplier),
     autoExposure: decodeAutoExposure(type, data),
     dofBlur: type === 'CameraAttributesPhysical' ? decodePhysicalDofBlur(data) : decodePracticalDofBlur(data),
