@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installUploadProbe, recordUploads } from './textureUploads.mjs';
+import { installTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
+import { TEXTURE_WORK_STATUS_TESTID } from '../visual/previewServer.mjs';
 import { openFixture, shootCanvas } from '../e2e/openFixture.mjs';
 
 vi.mock('../e2e/openFixture.mjs', () => ({ openFixture: vi.fn(), shootCanvas: vi.fn() }));
@@ -127,7 +129,10 @@ describe('texture upload recording', () => {
     const browser = { version: () => '159' };
     const context = { close: vi.fn() };
     const page = {
-      evaluate: vi.fn(async () => [{ bytes: 12 }, { bytes: 8 }, { bytes: null }]),
+      evaluate: vi.fn(async () => ({
+        uploads: [{ bytes: 12 }, { bytes: 8 }, { bytes: null }],
+        textureWork: { longTasks: [{ startTime: 81, duration: 57 }] },
+      })),
       viewportSize: () => ({ width: 400, height: 300 }),
     };
     const canvas = { evaluate: async (fn) => fn({ width: 20, height: 10 }) };
@@ -135,7 +140,10 @@ describe('texture upload recording', () => {
     openFixture.mockResolvedValue({ context, page, canvas, diagnostics });
     shootCanvas.mockResolvedValue(Buffer.from('opening'));
     const report = await recordUploads(browser, 'http://localhost', { fixture: 'a.tscn' });
-    expect(openFixture.mock.calls.at(-1)[2].initScripts).toEqual([[installUploadProbe]]);
+    expect(openFixture.mock.calls.at(-1)[2].initScripts).toEqual([
+      [installUploadProbe],
+      [installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID],
+    ]);
     expect(report).toMatchObject({
       fixture: 'a.tscn',
       browser: '159',
@@ -143,6 +151,7 @@ describe('texture upload recording', () => {
       knownBytes: 20,
       largestBytes: 12,
       unknownCalls: 1,
+      textureWork: { longTasks: [{ startTime: 81, duration: 57 }] },
     });
     expect(report.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(report.uploads).toHaveLength(3);

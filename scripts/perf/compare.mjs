@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { batchTimes } from './batchTimes.mjs';
+import { uploadBytes } from './uploadBytes.mjs';
 
 function timings({ ms, collections, allocations }, samples, label) {
   if (!Array.isArray(ms) || ms.length !== samples || ms.some((t) => !Number.isFinite(t) || t < 0))
@@ -91,11 +92,7 @@ function hasViewSize(size) {
   return isCount(size?.width) && isCount(size.height) && size.width > 0 && size.height > 0;
 }
 
-function frameAllocationRun(report, index) {
-  const { frames, boundaryFrames, samples, bytes, bytesPerFrame, sites, sha256, ...setup } = report ?? {};
-  const { fixture, browser, device, requestedFrames, warmup, samplingIntervalBytes, viewport, canvas } =
-    setup;
-  const problem = (reason) => new Error(`Invalid frame allocation report ${index + 1}: ${reason}`);
+function requirePreview({ fixture, browser, device, viewport, canvas }, sha256, problem) {
   if (
     typeof fixture !== 'string' ||
     !fixture ||
@@ -109,6 +106,57 @@ function frameAllocationRun(report, index) {
     !/^[\da-f]{64}$/.test(sha256)
   )
     throw problem('expected a fixture, browser, device, viewport, canvas and opening PNG hash');
+}
+
+function uploadRun(report, index) {
+  const { uploads, textureWork, knownBytes, largestBytes, unknownCalls, sha256, ...setup } = report ?? {};
+  const problem = (reason) => new Error(`Invalid texture upload report ${index + 1}: ${reason}`);
+  requirePreview(setup, sha256, problem);
+  const timed = (n) => Number.isFinite(n) && n >= 0;
+  if (
+    !Array.isArray(uploads) ||
+    !uploads.length ||
+    uploads.some((call) => !isCount(call?.bytes) || !timed(call.ms) || !timed(call.atMs))
+  )
+    throw problem('expected timed calls with known byte counts');
+  const bytes = uploadBytes(uploads);
+  if (
+    !isCount(knownBytes) ||
+    knownBytes !== bytes.knownBytes ||
+    largestBytes !== bytes.largestBytes ||
+    unknownCalls !== 0
+  )
+    throw problem('byte totals do not match the individual transfers');
+  const tasks = textureWork?.longTasks;
+  if (!Array.isArray(tasks) || tasks.some((task) => !timed(task?.duration) || !timed(task.startTime)))
+    throw problem('missing or invalid long task records');
+  const metrics = {
+    calls: uploads.length,
+    knownBytes,
+    largestBytes,
+    callTimeMs: 0,
+    longestCallMs: 0,
+    longTasks: tasks.length,
+    longTaskTimeMs: 0,
+    longestTaskMs: 0,
+  };
+  for (const { ms } of uploads) {
+    metrics.callTimeMs += ms;
+    metrics.longestCallMs = Math.max(metrics.longestCallMs, ms);
+  }
+  for (const { duration } of tasks) {
+    metrics.longTaskTimeMs += duration;
+    metrics.longestTaskMs = Math.max(metrics.longestTaskMs, duration);
+  }
+  const rows = new Map([[setup.fixture, { output: sha256, metrics }]]);
+  return { setup, sha256, rows };
+}
+
+function frameAllocationRun(report, index) {
+  const { frames, boundaryFrames, samples, bytes, bytesPerFrame, sites, sha256, ...setup } = report ?? {};
+  const { requestedFrames, warmup, samplingIntervalBytes } = setup;
+  const problem = (reason) => new Error(`Invalid frame allocation report ${index + 1}: ${reason}`);
+  requirePreview(setup, sha256, problem);
   if (
     !isCount(warmup) ||
     !isCount(requestedFrames) ||
@@ -340,7 +388,9 @@ export function compareReports(reports) {
   const allocations = reports.some((report) => report?.samplingIntervalBytes !== undefined);
   const gpu = reports.some((report) => report?.recording !== undefined);
   const edits = reports.some((report) => report?.vscodeBuild !== undefined);
-  const runs = allocations ? allocationRuns(reports) : reports.map(gpu ? gpuRun : edits ? editRun : run);
+  const uploads = reports.some((report) => report?.uploads !== undefined);
+  const read = gpu ? gpuRun : edits ? editRun : uploads ? uploadRun : run;
+  const runs = allocations ? allocationRuns(reports) : reports.map(read);
   const { setup, rows } = runs[0];
   const results = [];
   for (const [index, other] of runs.entries()) {
@@ -370,7 +420,7 @@ export function compareReports(reports) {
     }
   }
   const result = { setup, pairs: runs.length / 2, results };
-  if (allocations || gpu) result.sha256 = runs[0].sha256;
+  if (allocations || gpu || uploads) result.sha256 = runs[0].sha256;
   if (allocations || gpu || edits) result.coverage = runs.map(({ coverage }) => coverage);
   return result;
 }

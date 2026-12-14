@@ -43,3 +43,24 @@ Compare the fixture, browser, device, viewport, canvas and opening PNG hash befo
 comparing calls across builds. Use `pnpm ref:diff <fixture.tscn> --views` for the Godot
 and fresh-camera checks. For transfers during a live shader edit use the
 [GPU recording](README.md#keep-a-frame-recording).
+
+## Compare two versions
+
+Alternate the two builds on the same machine and GPU. Save a report for each run.
+Supply the control first in each pair, regardless of which build ran first.
+
+```sh
+pnpm perf:compare before1.json after1.json before2.json after2.json --out /tmp/uploads.json
+```
+
+The comparison checks the preview settings, image hash and byte totals. An unpriced
+call makes the payload comparison incomplete, so the command rejects it. It reports
+medians for the number, total time and longest duration of the WebGL calls, the total
+known bytes and the largest payload. The raw samples remain in `series`.
+
+The same page records long tasks from navigation through the opening capture in
+`textureWork.longTasks`. The comparison gives their count, total time and worst
+duration separately. A long task can include setup, parsing, image processing,
+shader compilation or screenshot work. Use its start and duration with each
+submission's `atMs` to check which calls ran during it. A smaller peak upload can
+span more frames, even when it leaves the editor responsive between bands.

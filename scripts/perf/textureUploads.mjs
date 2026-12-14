@@ -1,4 +1,7 @@
 import { recordPreview } from './recordPreview.mjs';
+import { installTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
+import { TEXTURE_WORK_STATUS_TESTID } from '../visual/previewServer.mjs';
+import { uploadBytes } from './uploadBytes.mjs';
 
 /** Installed before navigation. The sampling code runs in the browser with no imports. */
 export function installUploadProbe() {
@@ -116,20 +119,15 @@ export function installUploadProbe() {
 }
 
 export async function recordUploads(browser, baseUrl, { fixture }) {
-  const options = { fixture, label: 'texture uploads', initScripts: [[installUploadProbe]] };
+  const initScripts = [[installUploadProbe], [installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID]];
+  const options = { fixture, label: 'texture uploads', initScripts };
   return recordPreview(browser, baseUrl, options, async ({ page }) => {
-    const uploads = await page.evaluate(() => globalThis.__textsceneUploads);
+    const { uploads, textureWork } = await page.evaluate(() => ({
+      uploads: globalThis.__textsceneUploads,
+      textureWork: globalThis.__textureWorkProbe,
+    }));
     if (!uploads) throw new Error('Texture upload recording requires WebGL 2');
-    let knownBytes = 0;
-    let largestBytes = 0;
-    let unknownCalls = 0;
-    for (const { bytes } of uploads) {
-      if (bytes === null) unknownCalls++;
-      else {
-        knownBytes += bytes;
-        largestBytes = Math.max(largestBytes, bytes);
-      }
-    }
-    return { knownBytes, largestBytes, unknownCalls, uploads };
+    if (!textureWork) throw new Error('Texture work probe was unavailable');
+    return { ...uploadBytes(uploads), uploads, textureWork };
   });
 }
