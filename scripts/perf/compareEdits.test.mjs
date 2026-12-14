@@ -71,6 +71,14 @@ describe('VS Code disk edits in perf:compare', () => {
     );
   });
 
+  it('requires the same staged project, scene and edit targets for local replays', () => {
+    const live = { ...report(save()), replaySha256: sha(6) };
+    expect(compareReports([live, live]).pairs).toBe(1);
+    expect(() => compareReports([live, report(save())])).toThrow(/workload/);
+    expect(() => compareReports([live, { ...live, replaySha256: sha(7) }])).toThrow(/workload/);
+    expect(() => compareReports([{ ...live, replaySha256: '' }, live])).toThrow(/Invalid VS Code/);
+  });
+
   it.each(['before', 'contents', 'after'])('checks the %s digest', (key) => {
     const edit = save();
     edit.sha256[key] = sha(6);

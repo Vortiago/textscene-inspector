@@ -231,6 +231,62 @@ to the extension. Paths stay in the webview. `updateSpanMs` is the time between 
 and last notification. `updatesWhileLoading` counts notifications for a file while the
 webview still awaits at least one response for it.
 
+### Replay your own saves
+
+Use `pnpm perf:edits` to try a scene and its dependencies outside the fixed CI set. Each
+step writes an existing file in a temporary copy of a project. The same preview stays
+open for all the saves. A separate launch then renders each cumulative state and must
+match the saved frame pixel for pixel. Pick edits that visibly change a deterministic
+scene. A running animation or a save that leaves the image unchanged can fail the check.
+
+For example, from the repository root, change and restore a nested shader include.
+
+```sh
+pnpm --filter textscene-inspector build
+run=$(mktemp -d)
+cp -R scenes/fixtures/hot-reload-shader-include "$run/project"
+sed 's/vec3(0.0, 0.0, 1.0)/vec3(1.0, 0.0, 0.0)/' \
+  "$run/project/shaders/patterns/palette.gdshaderinc" > "$run/red.gdshaderinc"
+cat > "$run/plan.json" <<'JSON'
+{
+  "project": "project",
+  "scene": "hot-reload-shader-include.tscn",
+  "edits": [
+    {
+      "label": "red",
+      "file": "shaders/patterns/palette.gdshaderinc",
+      "from": "red.gdshaderinc"
+    },
+    {
+      "label": "restore",
+      "file": "shaders/patterns/palette.gdshaderinc",
+      "from": "project/shaders/patterns/palette.gdshaderinc"
+    }
+  ]
+}
+JSON
+pnpm perf:edits "$run/plan.json" --out "$run/before"
+```
+
+Resolve `project` and each replacement `from` relative to the plan. Resolve `scene` and
+the files receiving the writes relative to the project. Replacement files can be binary,
+including PNGs. Choose a unique label for every edit. The driver copies regular files and
+directories, skips `.git` and `.vscode`, and rejects symbolic links inside the project.
+Choose a new output directory outside the project. The editor uses port 9520 and one
+additional port per edit. Use `--port` to change the starting port.
+
+Build the new revision, then run the same plan in the same shell.
+
+```sh
+pnpm --filter textscene-inspector build
+pnpm perf:edits "$run/plan.json" --out "$run/after"
+pnpm perf:compare "$run/before/edits.json" "$run/after/edits.json" --out "$run/comparison.json"
+```
+
+The report includes `replaySha256` for the initial project contents, scene path and ordered
+file targets. The comparison also checks the edited bytes and canvas hashes. Each output
+directory contains the live and fresh screenshots and the editor logs.
+
 ## Record the image comparison
 
 ```sh

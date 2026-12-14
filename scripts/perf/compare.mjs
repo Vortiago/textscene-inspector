@@ -344,19 +344,20 @@ function editMetrics(timing, problem) {
 }
 
 function editRun(report, index) {
-  const { passed, cpu, node, browser, vscodeBuild, bundleSha256, edits } = report ?? {};
+  const { passed, cpu, node, browser, vscodeBuild, bundleSha256, replaySha256, edits } = report ?? {};
   const problem = (reason) => new Error(`Invalid VS Code report ${index + 1}: ${reason}`);
   const digest = (s) => typeof s === 'string' && /^[\da-f]{64}$/.test(s);
   if (
     passed !== true ||
     ![cpu, node, browser, vscodeBuild].every((s) => typeof s === 'string' && s) ||
     !digest(bundleSha256) ||
+    (replaySha256 !== undefined && !digest(replaySha256)) ||
     !Array.isArray(edits) ||
     !edits.length
   )
     throw problem('expected a passing gate with editor, host, bundle and edits');
 
-  const setup = { cpu, node, browser, vscodeBuild, edits: [] };
+  const setup = { cpu, node, browser, vscodeBuild, replaySha256, edits: [] };
   const rows = new Map();
   for (const edit of edits) {
     const { label, sha256, freshDiffPixels, stable, changed, captureState } = edit ?? {};
