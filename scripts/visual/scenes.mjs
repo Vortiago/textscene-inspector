@@ -34,9 +34,9 @@ const in2dMode = (scenes) => scenes.map((scene) => ({ mode: '2d', ...scene }));
  *   the tree does not list
  * @property {number} [animationTime] the seconds to seek the AnimationPlayer `select` names to
  * @property {'sampled' | 'float' | 'fetched'} [storedDepthRead] force a lit surface's read of the sun's stored depth
- * @property {({ path: string, property: string, text: string } | { path: string, method: string, args: string[] })[]} [hostCalls]
- *   host writes and calls through the open scene, each value a Variant text or `Resource("res://…")`,
- *   applied in order before the settle
+ * @property {({ path: string, property: string, text: string }
+ *   | { path: string, method: string, args: string[] } | { settle: true })[]} [hostCalls]
+ *   Ordered writes and calls use Variant text or `Resource("res://…")`. A settle waits for the preceding edits.
  */
 
 /** The options an entry may set. The capture reads no other, so `scenes.test.mjs` refuses one. */

@@ -20,8 +20,8 @@ const PASSING = {
   idleCalls: 0,
   fps: 30,
   plain: { objects: 3, primitives: 4248, hasTimings: false },
-  shadowed: { objects: 19, primitives: 4248, hasTimings: false },
-  oneSplit: { objects: 7, primitives: 4248, hasTimings: false },
+  shadowed: { objects: 9, primitives: 4248, hasTimings: false },
+  oneSplit: { objects: 5, primitives: 4248, hasTimings: false },
 };
 
 describe('statusFailures', () => {
@@ -73,9 +73,18 @@ describe('statusFailures', () => {
     expect(statusFailures({ ...PASSING, plain: { ...PASSING.plain, hasTimings: true } })).toHaveLength(1);
   });
 
-  it('names shadow draws that the objects leave out', () => {
-    expect(statusFailures({ ...PASSING, shadowed: { ...PASSING.shadowed, objects: 3 } })).toEqual([
-      'status: objects with shadows: expected more than the 3 without, got 3',
-    ]);
+  it.each([3, 15])('rejects missing or extra casters in four splits (%i objects)', (objects) => {
+    expect(statusFailures({ ...PASSING, shadowed: { ...PASSING.shadowed, objects } })[0]).toMatch(
+      /^status: counted scene with four shadow splits: expected/
+    );
+  });
+
+  it('rejects an extra caster or missing measurement in the single split', () => {
+    const extra = { ...PASSING.oneSplit, objects: 6 };
+    for (const oneSplit of [extra, null]) {
+      expect(statusFailures({ ...PASSING, oneSplit })[0]).toMatch(
+        /^status: counted scene with one shadow split: expected/
+      );
+    }
   });
 });

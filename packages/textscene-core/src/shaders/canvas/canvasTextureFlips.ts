@@ -28,10 +28,10 @@ const isStoredBottomUp = (texture: THREE.Texture) =>
 /** The flip word of the textures a batch binds. */
 export function flipWordOf(bound: FlippedTextures): number {
   let word = 0;
-  FLIPPED_TEXTURES.forEach((name, index) => {
-    const texture = bound[name];
+  for (let index = 0; index < FLIPPED_TEXTURES.length; index++) {
+    const texture = bound[FLIPPED_TEXTURES[index]!];
     if (texture && isStoredBottomUp(texture)) word |= 1 << index;
-  });
+  }
   return word;
 }
 

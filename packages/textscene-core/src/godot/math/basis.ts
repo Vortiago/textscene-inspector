@@ -71,7 +71,10 @@ export function basisColumnInto(out: Vector3, n: BasisComponents, index: number)
   return vector3Set(out, n[index]!, n[index + 3]!, n[index + 6]!);
 }
 
-/** `Basis::set_column(index, v)`: writes `v` into column `index` of `n`. */
+/**
+ * `Basis::set_column(index, v)` writes `v` into column `index` of `n`.
+ * @perFrame
+ */
 export function basisSetColumn(n: MutableBasis, index: number, v: Vector3): void {
   n[index] = v.x;
   n[index + 3] = v.y;
@@ -103,6 +106,7 @@ const unitColumn: Vector3 = { x: 0, y: 0, z: 0 };
 /**
  * `Basis::orthonormalize` (`basis.cpp:56-72`) in place: Gram-Schmidt over the columns, which drops
  * the scale and the shear. Each column reads the ones already written, as Godot's does.
+ * @perFrame
  */
 export function basisOrthonormalize(n: MutableBasis): MutableBasis {
   writeUnitColumn(n, 0, n[0], n[3], n[6]);

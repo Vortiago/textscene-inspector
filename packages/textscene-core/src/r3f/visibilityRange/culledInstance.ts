@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import { transformBox } from '../../shaders/pipeline/transformBox.js';
 import { geometryFade } from '../../godot/rendering/fadeAlpha';
 import { hasSurface, type Aabb } from '../../godot/math/aabb';
 import {
@@ -39,6 +40,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   resolvedBase: boolean | undefined;
   transparency = 0;
   customAabb: Aabb | null = null;
+  private extraCullMargin = 0;
   placement = UNPLACED;
   private readonly surfaces = new Set<FadedSurface>();
 
@@ -53,6 +55,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     this.range = properties.visibilityRange;
     this.transparency = properties.transparency;
     this.customAabb = properties.customAabb;
+    this.extraCullMargin = properties.extraCullMargin;
   }
 
   /**
@@ -68,8 +71,10 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   /** A base whose box has a surface (`renderer_scene_cull.cpp:1675-1681`), on a node visible in the tree. */
   get isIndexed(): boolean {
     if (!this.hasGeometryBase || !this.placement.isVisibleInTree()) return false;
-    if (this.customAabb) return hasSurface(this.customAabb.size);
-    return this.placement.ownAabb(ownBox) && hasSurface(ownBox.getSize(ownSize));
+    if (this.customAabb) return this.extraCullMargin > 0 || hasSurface(this.customAabb.size);
+    return (
+      this.placement.ownAabb(ownBox) && (this.extraCullMargin > 0 || hasSurface(ownBox.getSize(ownSize)))
+    );
   }
 
   worldBox(target: THREE.Box3): void {
@@ -77,8 +82,13 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     if (this.customAabb) copyAabb(target, this.customAabb);
     // An instance without a box is never indexed: an empty box leaves no stale scratch behind.
     else if (!this.placement.ownAabb(target)) target.makeEmpty();
-    this.placement.nodeMatrixWorld(nodeMatrix);
-    target.applyMatrix4(nodeMatrix);
+    if (!this.placement.nodeMatrixWorld(nodeMatrix)) {
+      target.makeEmpty();
+      return;
+    }
+    // RendererSceneCull::_update_instance_aabb grows the local bounds (renderer_scene_cull.cpp:2046).
+    if (this.extraCullMargin) target.expandByScalar(this.extraCullMargin);
+    transformBox(target, nodeMatrix);
   }
 
   nodeMatrixWorld(target: THREE.Matrix4): boolean {

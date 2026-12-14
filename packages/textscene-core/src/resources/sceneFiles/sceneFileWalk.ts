@@ -179,12 +179,18 @@ export function createSceneFileWalk(loader: ResourceLoader, onChange: () => void
     return { path, type, state, owners, reason, addresses };
   }
 
-  function stateOf(path: string, { isReading, addresses }: Entry): Pick<SceneFile, 'state' | 'reason'> {
+  function stateOf(
+    path: string,
+    { isReading, isListed, addresses }: Entry
+  ): Pick<SceneFile, 'state' | 'reason'> {
     const found = outcome(path);
     if (found === undefined || isReading) return { state: 'loading', reason: null };
     // Null: the host could not read a file that exists, which `loadOutcome` counts as no failure.
     if (found?.isFailed)
       return { state: 'missing', reason: { chain: found.chain, cause: found.cause, addresses: [] } };
+    // The outcome can precede the parse or the glTF's remaps. Either can still add files to the walk.
+    if (isListed && (pinnedModels.has(path) || pinnedParses.has(path)))
+      return { state: 'loading', reason: null };
     if (addresses.length === 0) return { state: 'loaded', reason: null };
     const text = textFile(path);
     if (text === undefined) return { state: 'loading', reason: null };

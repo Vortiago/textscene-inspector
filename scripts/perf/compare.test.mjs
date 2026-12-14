@@ -14,6 +14,21 @@ const shader = (change = {}) => ({
 });
 
 describe('compareReports', () => {
+  it('pairs sampled allocation counts only when both sides measured the case', () => {
+    const allocated = (bytesPerBatch) => light({ allocations: { bytesPerBatch } });
+    const result = compareReports([allocated(1024), allocated(256)]);
+    expect(result.results.find((row) => row.metric === 'bytesPerBatch')).toMatchObject({
+      before: 1024,
+      after: 256,
+      percent: -75,
+    });
+    expect(() => compareReports([light(), allocated(0)])).toThrow(/Mixed profiled/);
+    expect(() => compareReports([allocated(0), light()])).toThrow(/Mixed profiled/);
+    for (const value of [NaN, -1, '16', undefined]) {
+      expect(() => compareReports([allocated(1), allocated(value)])).toThrow(/allocation/);
+    }
+  });
+
   it('pairs cases by name and takes the median per statistic across runs, retaining stalls', () => {
     const revised = light({ ms: [2, 6] });
     revised.results.reverse();
@@ -81,6 +96,9 @@ describe('compareReports', () => {
     );
     expect(() => compareReports([light(), light({ checksum: 9 })])).toThrow('differs for camera');
     expect(() => compareReports([light(), light({ cameraSha256: 'other' })])).toThrow('differs for camera');
+    expect(() => compareReports([light({ casterSha256: 'left' }), light({ casterSha256: 'right' })])).toThrow(
+      'differs for camera'
+    );
     expect(() => compareReports([light(), light({ name: 'renamed' })])).toThrow('differs for camera');
   });
 

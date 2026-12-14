@@ -15,6 +15,8 @@ export interface GeometryInstance3DProperties extends VisualInstance3DProperties
   visibilityRange: VisibilityRange;
   /** `custom_aabb`, which replaces a mesh's own box. Null for none, which an all-zero box also means. */
   customAabb: Aabb | null;
+  /** `extra_cull_margin` grows the local box, including a custom one, before the node transform. */
+  extraCullMargin: number;
   /** The raw `material_override` reference, which draws every surface in place of its own material. */
   materialOverride: string | undefined;
   /** The raw `material_overlay` reference, which draws every surface a second time. */
@@ -34,6 +36,7 @@ export const GEOMETRY_INSTANCE_DEFAULTS: Readonly<
     | 'castShadow'
     | 'visibilityRange'
     | 'customAabb'
+    | 'extraCullMargin'
     | 'materialOverride'
     | 'materialOverlay'
     | 'instanceShaderParameters'
@@ -45,6 +48,7 @@ export const GEOMETRY_INSTANCE_DEFAULTS: Readonly<
   castShadow: ShadowCastingSetting.ON,
   visibilityRange: NO_VISIBILITY_RANGE,
   customAabb: null,
+  extraCullMargin: 0,
   materialOverride: undefined,
   materialOverlay: undefined,
   instanceShaderParameters: {},

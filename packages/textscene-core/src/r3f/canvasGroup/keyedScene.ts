@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { canvasKeyOf, type KeyedObjects } from '../canvasKeyWindow';
 import { isNodeIcon } from '../editorHelpers';
 import { isDrawable } from '../../shaders/pipeline/drawable';
-import { collects, type CanvasGroupWindow } from './groupWindow';
+import { byWindowStart, collects, windowIndexAt, type CanvasGroupWindow } from './groupWindow';
 import { worldBox } from './groupRegion';
 import type { CanvasGroupEntry } from './groupEntries';
 import { truncate } from '@textscene/utils/truncate';
@@ -166,22 +166,69 @@ function visit(
   }
 }
 
+interface GroupWindowBoxes {
+  readonly window: CanvasGroupWindow;
+  readonly items: THREE.Box3[];
+}
+
+/** Each row has disjoint windows in paint order. A key can belong to one group per row. */
+export interface GroupBounds {
+  readonly rows: readonly (readonly GroupWindowBoxes[])[];
+  readonly drawn: ReadonlyMap<CanvasGroupEntry, THREE.Box3[]>;
+}
+
 /**
- * A node icon sizes itself to the editor camera, so no bounds include it.
- * @perFrame
+ * An enclosing group and its children use separate rows so both collect a child's boxes.
+ * @notPerFrame built by `buildNesting` when the active groups change
  */
-export function drawnBoxes(
-  into: Map<CanvasGroupEntry, THREE.Box3[]>,
-  { keys, boxes }: KeyedScene,
-  groups: readonly CanvasGroupEntry[]
-): void {
-  into.clear();
-  for (let i = 0; i < groups.length; i++) into.set(groups[i]!, []);
+export function newGroupBounds(groups: readonly CanvasGroupEntry[]): GroupBounds {
+  const drawn = new Map<CanvasGroupEntry, THREE.Box3[]>();
+  const rows: GroupWindowBoxes[][] = [];
+  for (const group of [...groups].sort(byWindowStart)) {
+    const { window } = group;
+    const items: THREE.Box3[] = [];
+    drawn.set(group, items);
+    let row = rows.find((entries) => entries[entries.length - 1]!.window.to <= window.from);
+    if (!row) {
+      row = [];
+      rows.push(row);
+    }
+    row.push({ window, items });
+  }
+  return { rows, drawn };
+}
+
+/** @perFrame */
+function fillSingleWindow({ window, items }: GroupWindowBoxes, { keys, boxes }: KeyedScene): void {
+  let count = 0;
   for (let i = 0; i < boxes.length; i++) {
     const box = boxes[i];
-    if (!box) continue;
-    for (let group = 0; group < groups.length; group++) {
-      if (collects(groups[group]!.window, keys[i]!)) into.get(groups[group]!)!.push(box);
+    if (box && collects(window, keys[i]!)) items[count++] = box;
+  }
+  truncate(items, count);
+}
+
+/**
+ * Refill each list in scene order, dropping both old items and the rects added by `fitGroups`.
+ * @perFrame
+ */
+export function drawnBoxes({ rows }: GroupBounds, keyed: KeyedScene): void {
+  const { keys, boxes } = keyed;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    if (row.length === 1) {
+      fillSingleWindow(row[0]!, keyed);
+      continue;
+    }
+    for (let j = 0; j < row.length; j++) truncate(row[j]!.items, 0);
+    for (let j = 0; j < boxes.length; j++) {
+      const box = boxes[j];
+      if (!box) continue;
+      const key = keys[j]!;
+      const at = windowIndexAt(row, key);
+      if (at < 0) continue;
+      const { window, items } = row[at]!;
+      if (collects(window, key)) items.push(box);
     }
   }
 }

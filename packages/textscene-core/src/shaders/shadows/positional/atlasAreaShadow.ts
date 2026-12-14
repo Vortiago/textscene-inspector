@@ -9,7 +9,7 @@ import { LightBounds } from '../../../godot/rendering/lights/lightBounds.js';
 import type { PositionalShadowSlot } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
 import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasShadow.js';
 import { readLightPose, viewToLightPose } from './lightPose.js';
-import { CasterVolume } from './casterVolume.js';
+import { CasterVolume } from '../casterVolume.js';
 import { drawIntoAtlasSlot, positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { readIntensityThroughSlot, type ParaboloidShadow } from './slotOpacity.js';
 import { ParaboloidCamera } from './paraboloidCamera.js';

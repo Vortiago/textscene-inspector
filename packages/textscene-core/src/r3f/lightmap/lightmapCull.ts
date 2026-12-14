@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { transformBox } from '../../shaders/pipeline/transformBox';
 import { hasSurface } from '../../godot/math/aabb';
 import { copyAabb } from '../visibilityRange/placements';
 import { visibleInTree } from '../visibleInTree';
@@ -12,5 +13,5 @@ export function isIndexedLightmap({ bounds, object }: LightmapInstance): boolean
 /** Writes the LightmapGI's bounds in world space into `target`. */
 export function worldBoundsOf({ bounds, object }: LightmapInstance, target: THREE.Box3): THREE.Box3 {
   copyAabb(target, bounds);
-  return target.applyMatrix4(object.matrixWorld);
+  return transformBox(target, object.matrixWorld);
 }

@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import { transformBox } from '../../shaders/pipeline/transformBox';
 import { drawableLocalBox, type Drawable } from '../../shaders/pipeline/drawable';
 import { perObject } from '@textscene/utils/perObject';
 import { CANVAS_ITEM_GROUP_MODE_DEFAULT_CLEAR_MARGIN } from '../../godot/rendering/rendering.js';
@@ -32,7 +33,7 @@ const worldBoxOf = perObject((_object: Drawable) => new THREE.Box3());
  */
 export function worldBox(object: Drawable): THREE.Box3 | null {
   const local = drawableLocalBox(object);
-  return local.isEmpty() ? null : worldBoxOf(object).copy(local).applyMatrix4(object.matrixWorld);
+  return local.isEmpty() ? null : transformBox(worldBoxOf(object).copy(local), object.matrixWorld);
 }
 
 const corner = new THREE.Vector3();

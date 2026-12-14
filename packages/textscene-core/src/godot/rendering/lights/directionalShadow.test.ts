@@ -3,6 +3,7 @@ import {
   DirectionalShadowMode,
   MAX_DIRECTIONAL_LIGHTS,
   blendsSplits,
+  centredSplitExtent,
   directionalShadowBlendStart,
   directionalShadowFade,
   directionalLightsDrawn,
@@ -21,6 +22,21 @@ import {
   texelPaddedRadius,
 } from './directionalShadow.js';
 import { DirectionalLightSkyMode } from './directionalLightSkyMode.js';
+
+describe('centredSplitExtent', () => {
+  it('keeps the full half-width of a centred projection', () => {
+    expect(centredSplitExtent(2, 0)).toBe(1);
+  });
+
+  // Projection.get_fov() on these two frusta gives 45 degrees in Godot 4.6.3.
+  it.each([1, -1])('recentres the clip range at offset %i', (offset) => {
+    expect(centredSplitExtent(2, offset)).toBeCloseTo(0.8284271247461901, 12);
+  });
+
+  it('handles an optical axis outside the frustum (edge case)', () => {
+    expect(centredSplitExtent(2, 1.25)).toBeCloseTo(0.7525761352708752, 6);
+  });
+});
 
 describe('directionalShadowSlice', () => {
   it('pulls the far end in to the shadow max distance for a perspective camera', () => {

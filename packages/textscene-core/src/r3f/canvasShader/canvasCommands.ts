@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import type { Rgba } from '../../godot/math/math';
 import { rect2Intersection, type Rect2 } from '../../godot/math/rect2';
 import { bottomUpV } from '../../godot/math/uv';
@@ -26,7 +27,11 @@ import {
   type CanvasInstances,
 } from '../../shaders/canvas/canvasMultiMesh';
 import { vertexStageBones } from '../../shaders/spatial/meshAttributes';
-import { textureRectRegion } from '../../shaders/canvas/canvasRect';
+import {
+  textureRectRegion,
+  textureRectRegionInto,
+  type MutableCanvasRectCommand,
+} from '../../shaders/canvas/canvasRect';
 import { customArrayAttribute } from '../../shaders/template/surfaceAttributes';
 import { setGeometryBoxBound } from '../bounds';
 import { transform2DFromThreeMatrix } from '../node2dTransform';
@@ -96,36 +101,68 @@ const corner = new THREE.Vector3();
 /**
  * Bounds `object` by the item rect of `commands`, which a canvas group's region reads.
  * @canonical Bound a canvas shader batch by its item rect
- * @notPerFrame each new batch creates its bounds once, then updates them through boundAgain
+ * @notPerFrame a batch creates bounds once. Rects update via writeRectRun, meshes via boundAgain.
  */
 export function boundByItem(
   object: THREE.Object3D & { geometry: THREE.BufferGeometry },
-  commands: readonly CanvasShaderCommand[]
+  commands: readonly CanvasShaderCommand[],
+  regions?: readonly MutableCanvasRectCommand[]
 ): void {
   setGeometryBoxBound(object, true);
   object.geometry.boundingBox = new THREE.Box3();
   object.geometry.boundingSphere = new THREE.Sphere();
   object.frustumCulled = true;
-  boundAgain(object.geometry, commands);
+  if (regions) return writeRectRun(object.geometry, regions, commands, 0);
+  const { boundingBox, boundingSphere } = object.geometry;
+  for (let i = 0; i < commands.length; i++) growItemBox(boundingBox, commands[i]!);
+  boundingBox.getBoundingSphere(boundingSphere);
 }
 
 /**
- * Writes the item rect of `commands` to the box and the sphere `boundByItem` gave `geometry`.
+ * A mesh batch draws one command. Its instances can move while its arrays stay the same.
  * @perFrame
  */
-export function boundAgain(geometry: THREE.BufferGeometry, commands: readonly CanvasShaderCommand[]): void {
-  itemBox(geometry.boundingBox!, commands).getBoundingSphere(geometry.boundingSphere!);
+export function boundAgain(geometry: THREE.BufferGeometry, command: CanvasShaderCommand): void {
+  const box = geometry.boundingBox!.makeEmpty();
+  growItemBox(box, command);
+  box.getBoundingSphere(geometry.boundingSphere!);
 }
 
 /**
- * Writes the item rect of `commands` to `box`, which the caller owns.
+ * The batch and its bounds read the same region after Godot has applied flips and the transpose.
  * @perFrame
  */
-function itemBox(box: THREE.Box3, commands: readonly CanvasShaderCommand[]): THREE.Box3 {
-  box.makeEmpty();
-  for (let i = 0; i < commands.length; i++) growItemBox(box, commands[i]!);
-  return box;
+export function writeRectRun(
+  geometry: THREE.BufferGeometry,
+  regions: readonly MutableCanvasRectCommand[],
+  commands: readonly CanvasShaderCommand[],
+  first: number
+): void {
+  const box = geometry.boundingBox!.makeEmpty();
+  for (let i = 0; i < regions.length; i++) {
+    const command = commands[first + i];
+    if (command?.kind !== 'rect')
+      throw new Error(
+        `expected a rect at command ${first + i} of the batch layout, got ${command?.kind ?? 'no command'}`
+      );
+    const { region, modulate } = command;
+    const written = textureRectRegionInto(regions[i]!, region.rect, region.source, modulate, region);
+    growByRect(box, written.rect);
+  }
+  box.getBoundingSphere(geometry.boundingSphere!);
 }
+
+/** Godot stores a flip at its position and a transpose with swapped size (renderer_canvas_cull.cpp:1638). */
+function growByRect(box: THREE.Box3, { x, y, w, h }: Rect2): void {
+  box.expandByPoint(corner.set(x, -y, 0));
+  box.expandByPoint(corner.set(x + w, -(y + h), 0));
+}
+
+/** The view follows writes to this slice of the instance buffer, including writes made in place. */
+const instanceFloats = perObject(
+  (words: Uint32Array) => new Float32Array(words.buffer, words.byteOffset, words.length),
+  { stamp: (words) => words.length }
+);
 
 /**
  * Grows `box` by `command` as `Item::get_rect` does (`renderer_canvas_render.cpp:59-86`), with three's y.
@@ -133,11 +170,8 @@ function itemBox(box: THREE.Box3, commands: readonly CanvasShaderCommand[]): THR
  */
 function growItemBox(box: THREE.Box3, command: CanvasShaderCommand): void {
   if (command.kind === 'rect') {
-    const { rect, source, transpose } = command.region;
-    // Godot stores a flip at its position and a transpose with swapped size (renderer_canvas_cull.cpp:1638).
-    const { x, y, w, h } = textureRectRegion(rect, source, command.modulate, { transpose }).rect;
-    box.expandByPoint(corner.set(x, -y, 0));
-    box.expandByPoint(corner.set(x + w, -(y + h), 0));
+    const { rect, source } = command.region;
+    growByRect(box, textureRectRegion(rect, source, command.modulate, command.region).rect);
     return;
   }
   const { transform = TRANSFORM2D_IDENTITY } = command;
@@ -151,7 +185,7 @@ function growItemBox(box: THREE.Box3, command: CanvasShaderCommand): void {
   if (rect.isEmpty()) return;
   const { min, max } = rect;
   const { count, words } = command.instances;
-  const floats = new Float32Array(words.buffer, words.byteOffset, words.length);
+  const floats = instanceFloats(words);
   const stride = floats.length / count;
   for (let instance = 0; instance < count; instance++) {
     const placed = instanceTransformInto(instancePlacement, floats, instance * stride);

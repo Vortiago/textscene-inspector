@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { transformBox } from '../pipeline/transformBox.js';
 import { truncate } from '@textscene/utils/truncate';
 import { CMP_EPSILON, degToRad } from '../../godot/math/math.js';
 import { compatibilityDepthCorrection } from '../../godot/math/projection.js';
@@ -368,7 +369,7 @@ function lightBox(light: PositionalLight, target: THREE.Box3): THREE.Box3 {
     : positionalLightBounds(light.range, light.isSpot ? degToRad(light.spotAngle) : null, localBounds);
   target.min.fromArray(min);
   target.max.fromArray(max);
-  return target.applyMatrix4(light.transform);
+  return transformBox(target, light.transform);
 }
 
 /** @notPerFrame the pool grows only for a new high count of pairing lights */

@@ -1,0 +1,45 @@
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="Initial"]
+code = "shader_type canvas_item;
+render_mode unshaded;
+instance uniform float phase = 0.375;
+void fragment() {
+    COLOR = vec4(1.0, phase, 0.0, 1.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Warm"]
+shader = SubResource("Initial")
+
+[sub_resource type="Shader" id="Replacement"]
+code = "shader_type canvas_item;
+render_mode unshaded;
+instance uniform float phase = 0.875;
+void fragment() {
+    float high = step(0.5, phase);
+    COLOR = vec4(0.0, 1.0 - high, high, 1.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Cold"]
+shader = SubResource("Replacement")
+
+[node name="Root" type="Node2D"]
+material = SubResource("Warm")
+
+[node name="Immediate" type="Node2D" parent="."]
+material = SubResource("Cold")
+use_parent_material = true
+
+[node name="Tile" type="Polygon2D" parent="Immediate"]
+use_parent_material = true
+polygon = PackedVector2Array(10, 10, 90, 10, 90, 90, 10, 90)
+
+[node name="Settled" type="Node2D" parent="."]
+material = SubResource("Cold")
+use_parent_material = true
+
+[node name="Tile" type="Polygon2D" parent="Settled"]
+use_parent_material = true
+polygon = PackedVector2Array(110, 10, 190, 10, 190, 90, 110, 90)

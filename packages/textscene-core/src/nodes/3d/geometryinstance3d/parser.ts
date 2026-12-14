@@ -23,6 +23,11 @@ export function parseGeometryInstance3D(
     castShadow: parseOptionalInt(properties.cast_shadow) ?? GEOMETRY_INSTANCE_DEFAULTS.castShadow,
     visibilityRange: parseVisibilityRange(properties),
     customAabb: parseNonEmptyAabb(properties.custom_aabb, 'custom_aabb'),
+    // Negative margins are refused by set_extra_cull_margin (visual_instance_3d.cpp:376).
+    extraCullMargin: Math.max(
+      0,
+      parseOptionalFloat(properties.extra_cull_margin) ?? GEOMETRY_INSTANCE_DEFAULTS.extraCullMargin
+    ),
     materialOverride: heldResource(properties.material_override),
     materialOverlay: heldResource(properties.material_overlay),
     instanceShaderParameters: instanceShaderParameters(properties, geometryInstanceProperty),

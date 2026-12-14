@@ -64,7 +64,7 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
 
   async function render(previews) {
     const out = join(await scratchDir(), 'shot.png');
-    await renderReference({
+    const { renderer } = await renderReference({
       scene,
       out,
       width: 400,
@@ -74,6 +74,11 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
       lookAt: [0, 0.8, 0],
     });
     expect(existsSync(out)).toBe(true);
+    expect(renderer.viewport.size).toEqual([400, 300]);
+    expect(renderer.viewport.visible).toMatchObject({ objects: 2, drawCalls: 2 });
+    expect(renderer.viewport.visible.primitives).toBeGreaterThan(0);
+    if (previews) expect(renderer.viewport.shadow.drawCalls).toBeGreaterThan(0);
+    else expect(renderer.viewport.shadow.drawCalls).toBe(0);
     const [sky, ground] = probePixels(await readFile(out), [SKY, GROUND]);
     return { sky: sky.rgb, ground: ground.rgb };
   }
@@ -297,11 +302,14 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
    */
   it('renders a 2D scene as the project viewport, cleared to the clear colour', async () => {
     const out = join(await scratchDir(), 'canvas.png');
-    const { mode } = await renderReference({
+    const { mode, renderer } = await renderReference({
       scene: join(REPO_ROOT, 'scenes/fixtures/unit-line2d.tscn'),
       out,
     });
     expect(mode).toBe('2d');
+    expect(renderer.viewport.canvas.drawCalls).toBeGreaterThan(0);
+    expect(renderer.viewport.visible.objects).toBe(0);
+    expect(renderer.viewport.shadow.drawCalls).toBe(0);
     const buffer = await readFile(out);
     const png = PNG.sync.read(buffer);
     expect([png.width, png.height]).toEqual([CANVAS_2D_CAPTURE.width, CANVAS_2D_CAPTURE.height]);
@@ -313,6 +321,32 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     // The fixture's white line runs through the upper left, far brighter than the background.
     const [line] = probePixels(buffer, [[150, 150]], { patch: 21 });
     expect(Math.min(...line.rgb)).toBeGreaterThan(150);
+  });
+
+  it('lets a host edit run after the inherited instance slot has been allocated', async () => {
+    const out = join(await scratchDir(), 'tiles.png');
+    const change = (path) => ({ path, property: 'use_parent_material', text: 'false' });
+    const reset = (path) => ({ path, property: 'instance_shader_parameters/phase', text: 'null' });
+    await renderReference({
+      scene: join(import.meta.dirname, 'scenes', 'settled-instance.tscn'),
+      out,
+      mode: '2d',
+      hostCalls: [
+        change('Immediate'),
+        { settle: true },
+        change('Settled'),
+        { settle: true },
+        reset('Immediate/Tile'),
+        reset('Settled/Tile'),
+      ],
+    });
+    // A child retains its slot when its parent's material changes (renderer_canvas_cull.cpp:2526-2546).
+    const [early, late] = probePixels(await readFile(out), [
+      [50, 50],
+      [150, 50],
+    ]);
+    expect(early.rgb).toEqual([0, 0, 255]);
+    expect(late.rgb).toEqual([0, 255, 0]);
   });
 
   /**

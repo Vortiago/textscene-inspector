@@ -50,6 +50,63 @@ Each row keeps the samples in order (`ms`), the longest step (`maxMs`) and their
 frames. A reused array contributes zero even when its contents change. This measures one
 source of allocation. The times cover the individual CPU operations and cannot predict FPS.
 
+## Directional shadow casters
+
+```sh
+pnpm perf:lights --shadows --source ../original --out /tmp/shadows-before.json
+pnpm perf:lights --shadows --out /tmp/shadows-after.json
+pnpm perf:lights --shadows --godot --out /tmp/shadows-engine.json
+pnpm perf:lights --shadows --godot --each-caster --out /tmp/shadows-individual.json
+pnpm perf:lights --shadows --godot --webgl --out /tmp/shadows-webgl.json
+pnpm perf:lights --shadows --godot --webgl --host-gpu --frames 60 --out /tmp/shadows-host.json
+```
+
+One sun lights 1,024 boxes. Each sample changes the view, light direction and one box.
+The four views cover a perspective camera, a soft sun, an orthogonal camera and an
+offset frustum. Each row measures one, two or four splits. The timer covers pose changes,
+the scene light list, the fits and the four walks through the meshes that test the
+shadow frusta. It excludes WebGL and the engine reference run.
+
+`shadowObjects` counts accepted mesh and split pairs in each view. A surface in two splits
+counts twice. `casterSha256` covers the split mask for every mesh in every measured frame.
+The comparison tool rejects a change of those masks, even if the total stays the same.
+
+`--godot` writes the same transforms and lens to temporary scenes and renders each one
+through the real reference harness. This needs the tools used by `pnpm test:godot-ref`.
+The report retains Godot's counters per view and the difference in shadow objects
+(preview minus engine). Godot can batch many objects into one draw. The command fails
+on different counts after writing the report. Use `ref:diff --views` for live camera
+changes and resizes in an existing scene.
+
+Add `--each-caster` to catch two meshes trading places with the same total. For each
+view the engine first draws the whole scene, then enables one caster at a time. This
+extra pass uses the host Vulkan driver and draws over 24,000 frames. The report records
+the adapter, the engine count for each box as a digit in `casters.counts`, and every
+mismatch by zero-based box index in `casters.differences`. Each digit counts how many
+splits drew that box. Godot's viewport counter does not identify which splits they were.
+The individual sum must match the full scene on the reference driver. The command fails
+if any box differs, even if totals agree.
+
+With `--webgl`, the browser loads the exact generated project and scene that Godot
+renders, each through its Camera3D. Each of the twelve views gets its own browser
+context. No files are added to the catalog. Run this command in the checkout to
+measure, as `--source` selects only the implementation of the CPU test.
+
+Each `reference` entry now also has a `webgl` row. It includes the scene and PNG
+hashes, the settled frame recording, and `gap`, WebGL shadow draws minus Godot
+shadow objects. Each box has one surface and a draw in each split that accepts it.
+A nonzero gap fails the command. Inspect `pixels.meanChannelError`, `pixels.maxChannelDelta`
+and `pixels.over` for the count and bounds of pixels more than 2/255 from Godot on
+any channel. Equal draw counts alone cannot establish pixel parity. Compare images
+on the same backend and check the scene hashes before comparing runs.
+
+The default captures use software Vulkan. `--host-gpu` requests host Vulkan on
+both sides and adds Godot's `gpuTime` alongside the WebGL recording. Check
+`renderer.adapter` and `webgl.recording.device.gpu` for the drivers actually used.
+`--frames` sets the sample count, eight by default. Use longer windows and alternate
+checkout order on an idle machine for timing comparisons. The timings of the WebGL
+shadow pass are under `webgl.recording.timings.steps`.
+
 ## Compare CPU reports
 
 Use the same version of the benchmark for both checkouts. Supply each pair in before, after
@@ -78,13 +135,16 @@ pnpm perf:lights --out /tmp/light-edits.json --webgl
 pnpm perf:lights --webgl unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25
 pnpm perf:lights --webgl unit-spatial-shader-instance-uniforms.tscn --set Warm:instance_shader_parameters/strength=0.84
 pnpm perf:lights --webgl unit-canvas-shader-instance-uniforms.tscn --set Warm:instance_shader_parameters/strength=0.84
+pnpm perf:lights --webgl unit-directional-shadow-splits.tscn --set Sun:directional_shadow_mode=0 --set-same-pixels Bar2:extra_cull_margin=1.0
 pnpm ref:diff unit-spatial-shader-omni-spot.tscn --set ProjectorSpot:light_energy=0.25 --views --keep
 ```
 
 The first command changes energy, spot angle, light size, cull mask and visibility in a single
 preview. The second takes a catalog scene and one or more `--set path:property=value` arguments.
 Use the same scene paths and Godot Variant text as `ref:diff`. For a nested fixture, pass its
-path starting at `scenes/`. Keep the view stationary and pick edits that visibly change it.
+path starting at `scenes/`. Keep the view stationary. For `--set` the pixels must change.
+Use `--set-same-pixels` for inputs such as cull margins that can change the work while
+leaving the image unchanged. This requires a different property value and identical pixels.
 Each edit starts from the opening state. The runner reads the original property, profiles a
 write and a restore separately, and requires an exact return to the opening pixels and property value.
 Each edit row includes `readback.original` and `readback.value`, the host values before the edit
@@ -119,7 +179,7 @@ Policy.
 
 ```sh
 pnpm ref:ours unit-spatial-shader-omni-spot.tscn --gpu-time 120 --report /tmp/preview.json
-pnpm ref:godot scenes/fixtures/unit-spatial-shader-omni-spot.tscn --width 955 --height 756 --gpu-time 120
+pnpm ref:godot scenes/fixtures/unit-spatial-shader-omni-spot.tscn --width 955 --height 756 --gpu-time 120 --report /tmp/engine.json
 ```
 
 These commands time the same view on the host GPU. Match the canvas size and camera in both.
@@ -131,3 +191,27 @@ The preview JSON includes the browser version, capture options and the full
 `uniformBufferUploadsPerFrame` alongside the draw count, CPU time, GPU spread and step times.
 If no GPU timer result arrives, the command still fails and the report retains the other
 measurements. A missing GPU time is `null`.
+
+## Count the work behind a frame
+
+```sh
+pnpm ref:godot scenes/fixtures/unit-directional-shadow-splits.tscn --report /tmp/splits.json
+pnpm ref:godot scenes/fixtures/unit-line2d.tscn --report /tmp/canvas.json
+```
+
+`ref:godot --report` reads the captured viewport on the frame that supplied the image.
+It works on the software reference driver. With `--gpu-time`, the same file includes
+the timing window that follows the capture. Check the renderer method, driver, adapter,
+engine version and viewport size when comparing runs.
+
+`renderer.viewport` keeps Godot's visible, shadow and canvas object, primitive and draw
+counts separate. The canvas can be a nested viewport, so the size is its texture size
+before the harness crops the image. In Godot 4.6.3, Forward+ reports 3D shadow draws under
+`shadow`. Compatibility counts them under `visible` while keeping their primitives under
+`shadow`. Add visible and shadow object counts to compare the same 3D view to the preview's
+`objectsPerFrame`. Use `visible.primitives` for its `primitivesPerFrame`.
+
+For a live edit, `perf:lights --webgl` includes those two preview counters and
+`shadowDrawCallsPerFrame` in each step. This last number covers the 3D Shadows pass across
+the whole frame, including any other views. The 2D shadow atlas has its own step.
+Compare like cameras on a single viewport before attributing a difference to culling.

@@ -149,6 +149,12 @@ export function rootCollector(sourceCode) {
 const BOUNDS = new Set(['Box2', 'Box3', 'Sphere', 'Frustum']);
 
 function threeConstructor(callee, sourceCode) {
+  if (callee.type === 'TSQualifiedName') {
+    return threeConstructor(
+      { type: 'MemberExpression', object: callee.left, property: callee.right },
+      sourceCode
+    );
+  }
   const member = callee.type === 'MemberExpression';
   const local = member ? callee.object : callee;
   if (local.type !== 'Identifier') return null;
@@ -159,8 +165,61 @@ function threeConstructor(callee, sourceCode) {
   return callee.computed ? callee.property.value : callee.property.name;
 }
 
+function makesBox(node, sourceCode) {
+  return node?.type === 'NewExpression' && threeConstructor(node.callee, sourceCode) === 'Box3';
+}
+
+// Only follow methods that return the same box. getCenter, for instance, returns a vector.
+const RETURNS_BOX = new Set(['copy', 'set', 'expandByScalar', 'expandByPoint', 'union', 'makeEmpty']);
+
+/** Recognise declared boxes, including scratch kept by perObject, without guessing from a name. */
+function boxReceiver(node, sourceCode) {
+  if (node.type === 'TSNonNullExpression') return boxReceiver(node.expression, sourceCode);
+  if (node.type === 'CallExpression') {
+    if (node.callee.type === 'MemberExpression' && RETURNS_BOX.has(nameOf(node.callee)))
+      return boxReceiver(node.callee.object, sourceCode);
+    if (node.callee.type !== 'Identifier') return false;
+    const init = findVariable(sourceCode, node.callee)?.defs[0]?.node.init;
+    if (init?.type !== 'CallExpression' || init.callee.type !== 'Identifier') return false;
+    const factory = findVariable(sourceCode, init.callee)?.defs[0];
+    return (
+      factory?.parent?.source?.value === '@textscene/utils/perObject' &&
+      factory.node.imported?.name === 'perObject' &&
+      makesBox(init.arguments[0]?.body, sourceCode)
+    );
+  }
+  if (node.type !== 'Identifier') return makesBox(node, sourceCode);
+  const binding = findVariable(sourceCode, node)?.defs[0];
+  const type = binding?.name.typeAnnotation?.typeAnnotation;
+  if (type?.type === 'TSTypeReference') return threeConstructor(type.typeName, sourceCode) === 'Box3';
+  return (
+    binding?.type === 'Variable' && binding.parent.kind === 'const' && makesBox(binding.node.init, sourceCode)
+  );
+}
+
+const useBoxTransform = {
+  meta: {
+    type: 'problem',
+    messages: {
+      corners:
+        'Box3.applyMatrix4 transforms eight corners per instance. Use transformBox from shaders/pipeline/transformBox.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee.type !== 'MemberExpression') return;
+        if ((callee.computed ? callee.property.value : callee.property.name) !== 'applyMatrix4') return;
+        if (boxReceiver(callee.object, context.sourceCode)) context.report({ node, messageId: 'corners' });
+      },
+    };
+  },
+};
+
 // Follow a chain such as new Matrix4().lookAt(...).setPosition(...) into a temporary binding.
-function localMatrix(node) {
+function localBinding(node) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'VariableDeclarator') return parent.init === value;
@@ -174,6 +233,81 @@ function localMatrix(node) {
 }
 
 const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
+const BUFFER_VIEW =
+  /^(?:DataView|(?:Uint8Clamped|(?:Int|Uint)(?:8|16|32)|Big(?:Int|Uint)64|Float(?:16|32|64))Array)$/;
+
+function localView(node, sourceCode) {
+  const { callee } = node;
+  if (callee.type !== 'Identifier' || !BUFFER_VIEW.test(callee.name)) return false;
+  if (findVariable(sourceCode, callee)?.defs.length || !localBinding(node)) return false;
+  let buffer = node.arguments[0];
+  while (buffer?.type === 'TSAsExpression' || buffer?.type === 'TSNonNullExpression')
+    buffer = buffer.expression;
+  return (
+    buffer?.type === 'MemberExpression' &&
+    (buffer.computed ? buffer.property.value : buffer.property.name) === 'buffer'
+  );
+}
+
+function sameReceiver(a, b, sourceCode) {
+  if (a.type !== b.type) return false;
+  if (a.type === 'ThisExpression') return true;
+  if (a.type === 'Identifier')
+    return a.name === b.name && findVariable(sourceCode, a) === findVariable(sourceCode, b);
+  return (
+    a.type === 'MemberExpression' &&
+    !a.computed &&
+    !b.computed &&
+    nameOf(a) === nameOf(b) &&
+    sameReceiver(a.object, b.object, sourceCode)
+  );
+}
+
+// Look for an unconditional clear before the write, including one outside its loop.
+function clearedBefore(call, sourceCode) {
+  if (call.callee.type !== 'MemberExpression' || call.callee.computed) return false;
+  for (let child = call; child.parent && !isFunction(child.parent); child = child.parent) {
+    if (child.parent.type !== 'BlockStatement') continue;
+    for (const statement of child.parent.body) {
+      if (statement === child) break;
+      const expression = statement.expression;
+      if (expression?.type !== 'CallExpression' || expression.arguments.length !== 0) continue;
+      const { callee } = expression;
+      if (
+        callee.type === 'MemberExpression' &&
+        !callee.computed &&
+        nameOf(callee) === 'clear' &&
+        sameReceiver(callee.object, call.callee.object, sourceCode)
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
+// When the call returns a value it may own the array, as in copyInto([], input).
+function arrayGarbage(node, sourceCode) {
+  for (let value = node; value.parent; value = value.parent) {
+    const parent = value.parent;
+    if (parent.type === 'CallExpression') {
+      if (!parent.arguments.includes(value)) return null;
+      const name = nameOf(parent.callee);
+      if (name === 'set') {
+        if (parent.arguments[0] === value) return 'temporaryArray';
+        return parent.arguments[1] === value && clearedBefore(parent, sourceCode) ? 'recreatedList' : null;
+      }
+      if (name === 'push' || name === 'unshift' || name === 'splice') return null;
+      const call = parent.parent.type === 'ChainExpression' ? parent.parent : parent;
+      return call.parent.type === 'ExpressionStatement' ? 'temporaryArray' : null;
+    }
+    if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
+    if (parent.type === 'LogicalExpression' && parent.right === value) continue;
+    if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
+    if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') continue;
+    return null;
+  }
+  return null;
+}
 
 function makesList(callee, name, sourceCode) {
   if (callee.object.type !== 'Identifier' || callee.computed) return false;
@@ -216,6 +350,7 @@ const CALL_GARBAGE = Object.assign(
 const GARBAGE_SYNTAX = {
   ForOfStatement: () => 'forOf',
   ArrayPattern: () => 'arrayPattern',
+  ArrayExpression: arrayGarbage,
   AssignmentExpression: (node) =>
     nameOf(node.left) === 'length' && node.left.type === 'MemberExpression' ? 'lengthWrite' : null,
   SpreadElement: () => 'spread',
@@ -223,7 +358,8 @@ const GARBAGE_SYNTAX = {
     if (COLLECTIONS.has(nameOf(node.callee))) return 'newCollection';
     const name = threeConstructor(node.callee, sourceCode);
     if (BOUNDS.has(name)) return 'newBounds';
-    if ((name === 'Matrix3' || name === 'Matrix4') && localMatrix(node)) return 'newMatrix';
+    if ((name === 'Matrix3' || name === 'Matrix4') && localBinding(node)) return 'newMatrix';
+    if (localView(node, sourceCode)) return 'newBufferView';
     return null;
   },
   CallExpression: (node, sourceCode) => {
@@ -232,7 +368,6 @@ const GARBAGE_SYNTAX = {
     if (name === 'toArray' && !node.callee.computed && node.arguments.length === 0) return 'missingTarget';
     if (makesList(node.callee, name, sourceCode)) return 'arrayCopy';
     if (name === 'create' && usesDrawPrototype(node, sourceCode)) return 'newPrototype';
-    if (name === 'set' && node.arguments[0]?.type === 'ArrayExpression') return 'temporaryArray';
     return CALL_GARBAGE[name];
   },
 };
@@ -279,13 +414,17 @@ const noGarbage = {
         'A bounding volume also allocates its vectors or planes. Reuse an owned target and reset it before each measurement.',
       newMatrix:
         'A local three matrix allocates its elements each draw. Reuse owned scratch or replace a retained result when its inputs change.',
+      newBufferView:
+        'Each view over an existing buffer allocates a wrapper. Reuse the view for the same storage, byte offset and length.',
       newPrototype:
         'A different prototype for every draw makes property reads expensive. Pass the input directly or read its fields into a fixed shape.',
       newCollection:
         'A new collection each frame is garbage. Keep one at module level or on the owner, and clear it.',
       bind: 'bind builds a function each frame. Bind once where the owner is made, or pass the receiver as an argument.',
       temporaryArray:
-        'Passing an array literal to set allocates a temporary each time. Write into the destination by index or use toArray(target, offset).',
+        'An array argument allocates on each draw. Reuse storage owned by the caller, or write into the destination by index.',
+      recreatedList:
+        'Clearing the map drops its lists every frame. Keep each list while its key is active and refill it with the current items.',
       missingTarget:
         'Calling toArray() without a target can allocate a new array per draw. Pass the target and offset or write the fields directly.',
       arrayCopy: 'This call returns a new array each frame. Loop by index and write into a kept array.',
@@ -325,5 +464,5 @@ export const frameGarbagePlugin = {
     name: 'frame',
     version: fileVersion(import.meta.url),
   },
-  rules: { 'no-garbage': noGarbage },
+  rules: { 'no-garbage': noGarbage, 'use-box-transform': useBoxTransform },
 };

@@ -1,7 +1,7 @@
 import { perObject } from '@textscene/utils/perObject';
 import * as THREE from 'three';
-import { srgbToLinearColor } from '../../godot/math/color.js';
-import { multiplyColor, type Rgba } from '../../godot/math/math.js';
+import { srgbToLinearColorInto } from '../../godot/math/color.js';
+import { multiplyColorInto, type Rgba } from '../../godot/math/math.js';
 import type { Transform2DColumns } from '../../godot/math/transform2d.js';
 import { CANVAS_INSTANCE_DATA_BYTES } from '../../godot/rendering/canvasRenderer.js';
 
@@ -43,12 +43,22 @@ export interface InstanceRecord {
  * @perFrame
  */
 export function instanceRecord(item: CanvasItemDraw): InstanceRecord {
+  const record = emptyRecord();
+  setItem(record, item);
+  return record;
+}
+
+function emptyRecord(): InstanceRecord {
   const bytes = new ArrayBuffer(CANVAS_INSTANCE_DATA_BYTES);
   const floats = new Float32Array(bytes);
   const words = new Uint32Array(bytes);
-  floats.set(worldOf(item.transform), WORLD);
-  words[INSTANCE_UNIFORMS_OFS] = instanceUniformsWord(item);
   return { bytes, floats, words };
+}
+
+/** @perFrame */
+function setItem(record: InstanceRecord, item: CanvasItemDraw): void {
+  writeWorld(record.floats, WORLD, item.transform);
+  record.words[INSTANCE_UNIFORMS_OFS] = instanceUniformsWord(item);
 }
 
 /**
@@ -60,8 +70,13 @@ export function instanceUniformsWord({ instanceUniformsLocation = -1 }: CanvasIt
 }
 
 /** `_update_transform_2d_to_mat2x3` (`renderer_canvas_render_rd.cpp:76`): the axes, then the origin. */
-function worldOf({ a, b, c, d, tx, ty }: Transform2DColumns): number[] {
-  return [a, b, c, d, tx, ty];
+function writeWorld(lanes: Float32Array, offset: number, { a, b, c, d, tx, ty }: Transform2DColumns): void {
+  lanes[offset] = a;
+  lanes[offset + 1] = b;
+  lanes[offset + 2] = c;
+  lanes[offset + 3] = d;
+  lanes[offset + 4] = tx;
+  lanes[offset + 5] = ty;
 }
 
 /**
@@ -71,12 +86,12 @@ function worldOf({ a, b, c, d, tx, ty }: Transform2DColumns): number[] {
 export function writeBatchWorld(
   geometry: THREE.BufferGeometry,
   index: number,
-  { a, b, c, d, tx, ty }: Transform2DColumns
+  transform: Transform2DColumns
 ): void {
+  const { a, b, c, d, tx, ty } = transform;
   const { floats } = batchRecordsOf(geometry);
   const lanes = floats.array as Float32Array;
   const offset = index * floats.stride + WORLD;
-  // Lane by lane, not through `worldOf`: this runs for each shaded item each frame.
   if (
     lanes[offset] === Math.fround(a) &&
     lanes[offset + 1] === Math.fround(b) &&
@@ -86,14 +101,12 @@ export function writeBatchWorld(
     lanes[offset + 5] === Math.fround(ty)
   )
     return;
-  lanes[offset] = a;
-  lanes[offset + 1] = b;
-  lanes[offset + 2] = c;
-  lanes[offset + 3] = d;
-  lanes[offset + 4] = tx;
-  lanes[offset + 5] = ty;
+  writeWorld(lanes, offset, transform);
   floats.needsUpdate = true;
 }
+
+/** A command borrows its geometry's staging record only for the synchronous batch write. */
+const stagingRecord = perObject((_geometry: THREE.BufferGeometry) => emptyRecord());
 
 /**
  * Writes a batch's first `count` records through one record of `item` that `write` fills, then uploads.
@@ -109,7 +122,9 @@ export function writeBatchRecords<A>(
   const { floats, words } = batchRecordsOf(geometry);
   const floatLanes = floats.stride;
   const wordLanes = RECORD_LANES - floatLanes;
-  const record = instanceRecord(item);
+  const record = stagingRecord(geometry);
+  record.words.fill(0);
+  setItem(record, item);
   const floatArray = floats.array as Float32Array;
   const wordArray = words.array as Uint32Array;
   // Lane by lane, not through `subarray` views: this runs for each changed item each frame.
@@ -140,8 +155,16 @@ function writeRecordInto(
  * @perFrame
  */
 export function modulated(color: Rgba, item: CanvasItemDraw): Rgba {
-  const product = multiplyColor(color, item.finalModulate);
-  return item.usesLinearColors ? srgbToLinearColor(product) : product;
+  return modulatedInto({ r: 0, g: 0, b: 0, a: 0 }, color, item);
+}
+
+/**
+ * Writes the colour of the current command into storage owned by the batch.
+ * @perFrame
+ */
+export function modulatedInto(out: Rgba, color: Rgba, item: CanvasItemDraw): Rgba {
+  multiplyColorInto(out, color, item.finalModulate);
+  return item.usesLinearColors ? srgbToLinearColorInto(out, out) : out;
 }
 
 /** The vertex attributes of a record, eight vec4 in a row: `attrib_A` to `attrib_H`. */
@@ -183,7 +206,8 @@ export function batchGeometryLike(like: THREE.BufferGeometry, count: number): TH
   return zeroBatchGeometry(count, floatAttributes, Array.from(like.index!.array));
 }
 
-function zeroBatchGeometry(
+/** Allocates empty storage for a batch whose writer supplies its records after the layout is known. */
+export function zeroBatchGeometry(
   count: number,
   floatAttributes: number,
   indices: readonly number[]

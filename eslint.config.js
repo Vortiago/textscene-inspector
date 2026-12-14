@@ -615,6 +615,13 @@ export default [
     },
   },
 
+  // The renderer transforms whole batches of bounds both on load and per frame.
+  {
+    files: ['packages/textscene-core/src/{r3f,shaders}/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
+    rules: { 'frame/use-box-transform': 'error' },
+  },
+
   // The extension and the web previewer read a project through `vscode.workspace.fs` or fetch,
   // never through Node's disk provider, which a vscode.dev or browser bundle cannot load.
   {

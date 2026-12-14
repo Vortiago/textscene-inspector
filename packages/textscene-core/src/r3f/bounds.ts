@@ -5,6 +5,7 @@
  * selects by the mesh AABB, not the live pose.
  */
 import * as THREE from 'three';
+import { transformBox } from '../shaders/pipeline/transformBox';
 import { godotMatrixWorld } from '../resources/formats/glb/skinnedMeshSpace';
 import { hasSurface, type Aabb } from '../godot/math/aabb';
 import { copyAabb } from './visibilityRange/placements';
@@ -146,7 +147,7 @@ export function frameBoxOf(object: THREE.Object3D, target: THREE.Box3): THREE.Bo
 /** Writes `aabb`, in the space of `object`, to `target` as a world box. */
 function worldBoxOf(object: THREE.Object3D, aabb: Aabb, target: THREE.Box3): THREE.Box3 {
   copyAabb(target, aabb);
-  return target.applyMatrix4(object.matrixWorld);
+  return transformBox(target, object.matrixWorld);
 }
 
 function unionExplicitBox(object: THREE.Object3D, aabb: Aabb, target: THREE.Box3): void {
@@ -172,7 +173,7 @@ function unionOwnBox(object: THREE.Object3D, target: THREE.Box3): void {
  */
 export function drawnWorldBox(object: THREE.Object3D, target: THREE.Box3): THREE.Box3 | null {
   const box = drawnLocalBox(object);
-  return box ? target.copy(box).applyMatrix4(godotMatrixWorld(object, _matrix)) : null;
+  return box ? transformBox(target.copy(box), godotMatrixWorld(object, _matrix)) : null;
 }
 
 /**
