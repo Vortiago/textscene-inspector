@@ -2,7 +2,7 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { openTimedFixture, RECORD_TIMEOUT_MS } from '../e2e/performanceRunScenario.mjs';
+import { openTimedFixture, RECORD_TIMEOUT_MS, resourceSummary } from '../e2e/performanceRunScenario.mjs';
 import { launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { PERFORMANCE_TESTIDS } from '../visual/preview/appContract.mjs';
 import {
@@ -48,7 +48,7 @@ export async function resourceReport(browser, baseUrl, options) {
   const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, options);
   try {
     const overlay = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
-    const summary = overlay.locator('summary');
+    const summary = resourceSummary(overlay);
     await summary.waitFor();
     const loading = await sceneStillLoading(page);
     if (loading) throw new Error(`[${options.fixture}] ${loading}`);

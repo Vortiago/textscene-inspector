@@ -7,9 +7,9 @@ vi.mock('../visual/previewServer.mjs', async (original) => ({
   ...(await original()),
   sceneStillLoading: vi.fn(),
 }));
-vi.mock('../e2e/performanceRunScenario.mjs', () => ({
+vi.mock('../e2e/performanceRunScenario.mjs', async (original) => ({
+  ...(await original()),
   openTimedFixture: vi.fn(),
-  RECORD_TIMEOUT_MS: 90_000,
 }));
 
 describe('resourceOptions', () => {
@@ -39,7 +39,16 @@ const diagnostics = { consoleErrors: [], pageErrors: [], failedRequests: [] };
 function preview() {
   const context = { close: vi.fn() };
   const summary = { waitFor: vi.fn(), click: vi.fn() };
-  const overlay = { locator: () => summary, getByText: () => ({ waitFor: vi.fn() }) };
+  const overlay = {
+    locator: (selector, options) => {
+      const headings = ['Submitted geometry per frame', 'Targets ~105.7 MiB · 15 shader builds'];
+      const matches = headings.filter((text) => !options?.hasText || options.hasText.test(text));
+      if (selector !== 'summary' || matches.length !== 1 || matches[0] !== headings[1])
+        throw new Error('expected the render target summary alone');
+      return summary;
+    },
+    getByText: () => ({ waitFor: vi.fn() }),
+  };
   const page = {
     evaluate: (read) => read(),
     getByTestId: () => overlay,
@@ -72,6 +81,15 @@ describe('resourceReport', () => {
     expect(report).toEqual({ browser: 'test', fixture, views: [view, view] });
     expect(summary.click).not.toHaveBeenCalled();
     expect(context.close).toHaveBeenCalledOnce();
+  });
+
+  it('opens only the resource inventory for a panel screenshot when geometry is available', async () => {
+    const { page, summary } = preview();
+    profile.mockResolvedValue([{ resources }]);
+    await resourceReport(browser, 'url', { fixture, panel: 'resources.png' });
+    expect(summary.click).toHaveBeenCalledOnce();
+    expect(summary.click).toHaveBeenCalledBefore(page.screenshot);
+    expect(page.screenshot).toHaveBeenCalledWith({ path: 'resources.png' });
   });
 
   it('waits for load and texture statuses even while frame timings change', async () => {
