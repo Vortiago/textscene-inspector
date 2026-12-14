@@ -19,6 +19,7 @@ export const LONG_TASK_LIMIT_MS = 50;
  * module survives `Function.prototype.toString` serialisation.
  */
 export function installTextureWorkProbe(statusTestId) {
+  const counts = () => ({ sent: 0, sendFailures: 0, replies: 0, errorReplies: 0 });
   const probe = {
     longTasks: [],
     statusAttached: [],
@@ -26,6 +27,11 @@ export function installTextureWorkProbe(statusTestId) {
     workers: 0,
     replies: 0,
     replyTimes: [],
+    jobs: {
+      'noise-texture-2d': counts(),
+      'noise-texture-3d': counts(),
+      'padded-atlas': counts(),
+    },
   };
   window.__textureWorkProbe = probe;
 
@@ -35,17 +41,61 @@ export function installTextureWorkProbe(statusTestId) {
     }
   }).observe({ type: 'longtask', buffered: true });
 
+  function requestOf(data) {
+    if (data === null || typeof data !== 'object') return;
+    try {
+      // Read only the runner's data properties, without invoking getters on unrelated messages.
+      const id = Object.getOwnPropertyDescriptor(data, 'id')?.value;
+      const job = Object.getOwnPropertyDescriptor(data, 'job')?.value;
+      if (Number.isSafeInteger(id) && typeof job === 'string' && Object.hasOwn(probe.jobs, job))
+        return { id, counts: probe.jobs[job] };
+    } catch {
+      // A proxy can refuse inspection. Leave the native send to report any error.
+    }
+  }
+
   const NativeWorker = window.Worker;
   window.Worker = class ProbedWorker extends NativeWorker {
+    #pending = new Map();
+
     constructor(...args) {
       super(...args);
       probe.workers += 1;
-      // A reply that carries levels is a job the worker ran, not only one it was sent.
-      this.addEventListener('message', (event) => {
-        if (!event.data?.output?.levels) return;
+      this.addEventListener('error', () => this.#pending.clear());
+      this.addEventListener('message', ({ data }) => {
+        const job = this.#pending.get(data?.id);
+        if (!job) return;
+        if (data.ok === false && Object.hasOwn(data, 'error')) {
+          this.#pending.delete(data.id);
+          job.errorReplies += 1;
+          return;
+        }
+        if (data.ok !== true || !Object.hasOwn(data, 'output')) return;
+        this.#pending.delete(data.id);
+        job.replies += 1;
         probe.replies += 1;
         probe.replyTimes.push(performance.now());
       });
+    }
+
+    postMessage(...args) {
+      const request = requestOf(args[0]);
+      if (!request) return super.postMessage(...args);
+      let result;
+      try {
+        result = super.postMessage(...args);
+      } catch (error) {
+        request.counts.sendFailures += 1;
+        throw error;
+      }
+      request.counts.sent += 1;
+      this.#pending.set(request.id, request.counts);
+      return result;
+    }
+
+    terminate(...args) {
+      this.#pending.clear();
+      return super.terminate(...args);
     }
   };
 
@@ -104,8 +154,8 @@ export function installReplyStall(stallMs) {
   window.Worker = class StallingWorker extends ProbedWorker {
     constructor(...args) {
       super(...args);
-      this.addEventListener('message', (event) => {
-        if (stalled || !event.data?.output?.levels) return;
+      this.addEventListener('message', () => {
+        if (stalled || !window.__textureWorkProbe.replies) return;
         stalled = true;
         const until = performance.now() + stallMs;
         while (performance.now() < until) {

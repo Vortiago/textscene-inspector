@@ -7,11 +7,14 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import {
+  levelHashes,
   NOISE_PIXEL_CASES,
+  PINNED_LEVEL_HASHES,
   PINNED_PIXEL_HASHES,
 } from '../resources/textures/noisetexture2d/pixelCases.testkit';
 import { FakeWorker } from './fakeWorker.testkit';
 import { WORKER_JOBS } from './jobs';
+import * as jobTable from './loadWorkerJobs';
 import { WorkerJobRunner } from './WorkerJobRunner';
 
 const [firstCase, secondCase] = NOISE_PIXEL_CASES;
@@ -84,6 +87,116 @@ describe('WorkerJobRunner through a worker', () => {
     run.mockRestore();
 
     await expect(result).rejects.toBeInstanceOf(RangeError);
+  });
+});
+
+describe('WorkerJobRunner after a synchronous send failure', () => {
+  function failFirstSend() {
+    const worker = new FakeWorker();
+    let markAttempt!: () => void;
+    const attempted = new Promise<void>((resolve) => {
+      markAttempt = resolve;
+    });
+    const send = vi.spyOn(worker, 'postMessage').mockImplementationOnce(() => {
+      markAttempt();
+      throw new DOMException('could not clone input', 'DataCloneError');
+    });
+    const runner = new WorkerJobRunner({ createWorker: () => worker });
+    return { runner, worker, send, attempted };
+  }
+
+  it('builds the failed job in-thread and sends the next queued job through the same worker', async () => {
+    const { runner, worker, send } = failFirstSend();
+    const first = runner.run('noise-texture-2d', firstCase);
+    const second = runner.run('noise-texture-2d', secondCase);
+
+    expect(levelHashes((await first).levels)).toEqual(PINNED_LEVEL_HASHES[firstCase.name]);
+    await settle();
+    expect(send.mock.calls).toEqual([
+      [{ id: 1, job: 'noise-texture-2d', input: firstCase }],
+      [{ id: 2, job: 'noise-texture-2d', input: secondCase }],
+    ]);
+    expect(worker.terminated).toBe(false);
+    worker.respond();
+    expect(levelHashes((await second).levels)).toEqual(PINNED_LEVEL_HASHES[secondCase.name]);
+  });
+
+  it('rejects a failed in-thread build and still advances the queue', async () => {
+    const { runner, worker } = failFirstSend();
+    const error = new RangeError('noise size 0');
+    const run = vi.spyOn(WORKER_JOBS['noise-texture-2d'], 'run').mockImplementationOnce(() => {
+      throw error;
+    });
+    onTestFinished(() => run.mockRestore());
+    const first = runner.run('noise-texture-2d', firstCase);
+    const second = runner.run('noise-texture-2d', secondCase);
+
+    await expect(first).rejects.toBe(error);
+    await settle();
+    expect(run).toHaveBeenCalledOnce();
+    worker.respond();
+    expect(levelHashes((await second).levels)).toEqual(PINNED_LEVEL_HASHES[secondCase.name]);
+  });
+
+  it('ignores a stale reply and avoids a second fallback if the worker also fails', async () => {
+    const { runner, worker, attempted } = failFirstSend();
+    const load = vi.spyOn(jobTable, 'loadWorkerJobs');
+    onTestFinished(() => load.mockRestore());
+    const result = runner.run('noise-texture-2d', firstCase);
+    await attempted;
+    worker.held.push({ id: 1, job: 'noise-texture-2d', input: secondCase });
+    worker.respond();
+    worker.fail('worker script refused');
+
+    expect(levelHashes((await result).levels)).toEqual(PINNED_LEVEL_HASHES[firstCase.name]);
+    await settle();
+    expect(load).toHaveBeenCalledOnce();
+    expect(worker.terminated).toBe(true);
+  });
+
+  it.each(['before it starts', 'as the jobs load'])(
+    'skips a fallback aborted %s and keeps the worker',
+    async (when) => {
+      const { runner, worker, attempted } = failFirstSend();
+      const run = vi.spyOn(WORKER_JOBS['noise-texture-2d'], 'run');
+      onTestFinished(() => run.mockRestore());
+      const controller = new AbortController();
+      const first = runner.run('noise-texture-2d', firstCase, controller.signal);
+      const second = runner.run('noise-texture-2d', secondCase);
+      await attempted;
+      if (when === 'before it starts') controller.abort();
+      else {
+        const load = vi.spyOn(jobTable, 'loadWorkerJobs').mockImplementationOnce(async () => {
+          controller.abort();
+          return WORKER_JOBS;
+        });
+        onTestFinished(() => load.mockRestore());
+      }
+
+      await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+      await settle();
+      expect(run).not.toHaveBeenCalled();
+      expect(worker.terminated).toBe(false);
+      worker.respond();
+      expect(levelHashes((await second).levels)).toEqual(PINNED_LEVEL_HASHES[secondCase.name]);
+    }
+  );
+
+  it('disposes the worker and cancels both the pending fallback and the queued job', async () => {
+    const { runner, worker, send, attempted } = failFirstSend();
+    const run = vi.spyOn(WORKER_JOBS['noise-texture-2d'], 'run');
+    onTestFinished(() => run.mockRestore());
+    const first = runner.run('noise-texture-2d', firstCase);
+    const second = runner.run('noise-texture-2d', secondCase);
+    await attempted;
+    runner.dispose();
+
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(second).rejects.toMatchObject({ name: 'AbortError' });
+    await settle();
+    expect(run).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledOnce();
+    expect(worker.terminated).toBe(true);
   });
 });
 

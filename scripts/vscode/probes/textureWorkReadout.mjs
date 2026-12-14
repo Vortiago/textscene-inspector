@@ -6,5 +6,5 @@
 // `window` exists only in the webview frame, where `frame.evaluate` runs this.
 export default function textureWorkReadout() {
   const probe = window.__textureWorkProbe;
-  return probe ? { workers: probe.workers, replies: probe.replies } : null;
+  return probe ? { workers: probe.workers, replies: probe.replies, jobs: probe.jobs } : null;
 }

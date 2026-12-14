@@ -152,6 +152,9 @@ function compareReplyWindows(reports, runs) {
     };
   });
   if (windows.includes(null)) return;
+  // Older probes timed only 2D noise. Different job sets can start the clock on different replies.
+  const kinds = reports.map(({ textureWork }) => Object.keys(textureWork.jobs ?? {}).sort());
+  if (!kinds.every((names) => isDeepStrictEqual(names, kinds[0]))) return;
   runs.forEach((run, i) => Object.assign(run.rows.get(run.setup.fixture).metrics, windows[i]));
 }
 

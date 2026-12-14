@@ -44,6 +44,44 @@ comparing calls across builds. Use `pnpm ref:diff <fixture.tscn> --views` for th
 and fresh-camera checks. For transfers during a live shader edit use the
 [GPU recording](README.md#keep-a-frame-recording).
 
+## Check which texture jobs reached a worker
+
+Record the runtime tile atlas and a large noise field. Inspect the two reports separately.
+
+```sh
+pnpm perf:record unit-canvas-shader-tile-runtime-atlas.tscn --uploads --out /tmp/atlas.json
+pnpm perf:record unit-noisetexture2d-4096-seamless.tscn --uploads --out /tmp/field.json
+node --input-type=module -e '
+  import { readFileSync } from "node:fs"
+  for (const path of process.argv.slice(1)) {
+    const { textureWork } = JSON.parse(readFileSync(path, "utf8"))
+    const { workers, replies, replyTimes, jobs } = textureWork
+    console.log(path, { workers, replies, replyTimes })
+    console.table(jobs)
+  }
+' /tmp/atlas.json /tmp/field.json
+```
+
+`textureWork.workers` counts all workers the page started. `textureWork.jobs` has one row
+each for `noise-texture-2d`, `noise-texture-3d` and `padded-atlas`. The probe matches
+each reply to a request by worker and ID. It retains no input or pixel data.
+
+- `sent` counts calls to `postMessage` that returned successfully.
+- `sendFailures` counts calls that threw. The runner can still build that image in-thread.
+- `replies` counts successful builds returned by the worker.
+- `errorReplies` counts replies in which the worker reported a job error.
+
+A single successful atlas build gives `sent = 1` and `replies = 1` in the `padded-atlas` row.
+A failed send gives `sendFailures = 1` and zero in the other three columns. A cancelled job
+can have a send without a reply. A small first build can have no worker traffic at all.
+For example, `unit-fog-volume-density-noise-tres.tscn` uses a 32³ noise field. A 64³
+field exceeds the 65,536-texel threshold for building a first image in-thread (ADR-0104).
+
+`textureWork.replies` sums successful replies across all three rows. Only these replies
+add a page timestamp in milliseconds to `textureWork.replyTimes`. To exercise all three
+kinds alongside failed sends and error replies, run
+`pnpm test:unit scripts/e2e/textureWorkProbe.worker.test.mjs`.
+
 ## Compare two versions
 
 Alternate the two builds on the same machine and GPU. Save a report for each run.
@@ -65,8 +103,11 @@ shader compilation or screenshot work. Use its start and duration with each
 submission's `atMs` to check which calls ran during it. A smaller peak upload can
 span more frames, even when it leaves the editor responsive between bands.
 
-When every run has both a worker reply and a complete texture work window, the comparison
-also gives the time from the first reply to the last status removal (`afterReplyMs`).
+When every run has a successful reply and a complete texture work window, the comparison
+also gives the time from the first success to the last status removal (`afterReplyMs`).
+The probes must observe the same job kinds. Older reports without `textureWork.jobs`
+timed only 2D noise. Mixing them with current reports omits the window metrics while
+preserving upload and whole-page long-task comparisons.
 `longTasksAfterReply` and `longestTaskAfterReplyMs` use the same rule as the web gate.
 They include the task that receives the first reply if it ends after the reply. A gap
 between two texture jobs is still part of that window.

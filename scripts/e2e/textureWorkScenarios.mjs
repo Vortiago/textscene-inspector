@@ -60,7 +60,13 @@ async function captureSettled(browser, baseUrl, { delayWorker, waitForTextureWor
   const settledMs = Date.now() - startedAt;
   const probe = await page.evaluate(() => window.__textureWorkProbe);
   await context.close();
-  return { buffer, reason, settledMs, workers: probe.workers, replies: probe.replies };
+  return {
+    buffer,
+    reason,
+    settledMs,
+    workers: probe.workers,
+    replies: probe.jobs['noise-texture-2d'].replies,
+  };
 }
 
 /**
@@ -201,8 +207,8 @@ export function checkWorkerArm(gate, label, arm, { inkOf, inkFloor }) {
     `[${label}] the texture work status never came and went, or no worker replied: nothing was measured`
   );
   gate.check(
-    arm.probe.replies > 0,
-    `[${label}] no job worker answered: the build did not run off the main thread`
+    arm.probe.jobs['noise-texture-2d'].replies > 0,
+    `[${label}] no worker returned a NoiseTexture2D image`
   );
   if (during !== null) {
     gate.check(
