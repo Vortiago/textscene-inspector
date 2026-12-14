@@ -40,8 +40,27 @@ VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.x86_64.json \
   charged for its callees. The panel's source maps name the original file and line when available.
   A `core/dist` location refers to the built JavaScript. Look in the same module under
   `packages/textscene-core/src` for the TypeScript.
+- Each site's `callers` splits its bytes by immediate caller, largest share first. Each
+  entry holds the caller's `frame` and the bytes allocated in the site through that caller.
+  A null frame means the sampled site was the root. These bytes already count towards the
+  site's total. The split helps trace a shared helper or a native sort back to its users.
+  A V8 optimization can change which callers appear in the samples.
 - `samples` counts the observations. Chromium varies the distance between samples around 2,048
   allocated bytes. Expect small sites to move between runs, especially for short recordings.
+
+Print the three leading callers per site. Divide their bytes by the same frame count.
+
+```sh
+node --input-type=module -e '
+  import { readFileSync } from "node:fs"
+  const { frames, sites } = JSON.parse(readFileSync(process.argv[1], "utf8"))
+  for (const site of sites.slice(0, 10)) {
+    console.log(site.name, site.source, Math.round(site.bytesPerFrame))
+    for (const { frame, bytes } of site.callers.slice(0, 3)) {
+      console.log("  from", frame?.name ?? "(root)", frame?.source ?? "", Math.round(bytes / frames))
+    }
+  }' /tmp/dungeon.json
+```
 
 Run both revisions on the same machine with the same browser, device, viewport and frame count.
 Compare the opening PNG hash (`sha256`) and canvas dimensions first. Repeat the run and compare
