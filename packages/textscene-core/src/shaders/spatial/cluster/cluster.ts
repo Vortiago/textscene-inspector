@@ -19,6 +19,9 @@ const columns = new SphereColumns();
 // Each tile test runs synchronously inside mark. A returned cluster owns none of this scratch.
 const spheres = new SphereCoverage();
 const outlines = new OutlineCoverage();
+const countByType = new Array<number>(ELEMENT_TYPES);
+const toView = new THREE.Matrix4();
+const extent: BoxExtent = { minX: 0, maxX: 0, minY: 0, maxY: 0, fromSlice: 0, toSlice: 0 };
 
 /** `add_box`'s transform and half size (`cluster_builder_rd.h:346`), or the box around a light's volume. */
 export interface ClusterBox {
@@ -87,7 +90,10 @@ export class ClusterWords {
   }
 }
 
-/** WebGL 2 has no `atomicOr` (`cluster_render.glsl`), so this marks a superset of Godot's tiles. */
+/**
+ * WebGL 2 has no `atomicOr` (`cluster_render.glsl`), so this marks a superset of Godot's tiles.
+ * @perFrame
+ */
 export function buildCluster(
   { camera, width: pixelsAcross, height: pixelsDown }: ClusterView,
   boxes: readonly ClusterBox[],
@@ -115,9 +121,7 @@ export function buildCluster(
   };
   if (!boxes.length) return cluster;
   const view = { camera: uprightCamera(camera), width: pixelsAcross, height: pixelsDown };
-  const countByType = new Array<number>(ELEMENT_TYPES).fill(0);
-  const toView = new THREE.Matrix4();
-  const extent: BoxExtent = { minX: 0, maxX: 0, minY: 0, maxY: 0, fromSlice: 0, toSlice: 0 };
+  countByType.fill(0);
   const tiled = {
     camera: view.camera,
     width: view.width,
