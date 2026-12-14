@@ -322,19 +322,21 @@ function bindListBuffers(
 export function useSurfaceLighting(
   item: LitItem,
   surface: CanvasItemSurface | null,
-  isDrawn: boolean
+  isDrawn: boolean,
+  hasShaderNormal = false
 ): CanvasItemLightingProps {
   const { reads, lightMode, plain, plainProps } = item;
   const { lists } = useCanvasLighting2D();
   const { isLinear: isLinearCanvas } = useCanvasColorSpace();
-  const readsNormals = surface !== null && lightMode !== CanvasItemMaterialLightMode.UNSHADED;
+  const readsNormals =
+    (surface !== null || hasShaderNormal) && lightMode !== CanvasItemMaterialLightMode.UNSHADED;
   const lightOnly = lightMode === CanvasItemMaterialLightMode.LIGHT_ONLY;
   const read: LitItemRead = readsNormals ? 'apart' : lightOnly ? 'lightOnly' : 'plain';
   useRegisterLitItem(reads, isDrawn ? read : null, item.claims);
 
   // A normal map scales each light by its own normal term, so it shades the lights the list keeps
   // apart.
-  const apart = read === 'apart' ? (lists.get(reads.id)?.apart ?? null) : null;
+  const apart = surface && readsNormals ? (lists.get(reads.id)?.apart ?? null) : null;
   const shaded = useNormalMappedUniforms(plain, apart, surface);
   // A surface that reads no light apart binds none, so another item's list renders it nothing.
   const capacity = useApartBind(item, readsNormals ? shaded : null, surface, apart);

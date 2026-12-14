@@ -159,7 +159,8 @@ export function CanvasItem2D({
             material={material}
             lightMask={state.lightMask}
             zFinal={zFinal}
-            surface={surface}
+            surface={shaded ? null : surface}
+            hasShaderNormal={Boolean(shaded?.canvasTexture?.slot.normalTexture)}
             isDrawn={isDrawn}
           >
             {(pixelMaterial) => {
