@@ -64,13 +64,10 @@ const NO_GI_BUFFERS: TemplateEdit = {
   edited: 'if (false) {',
 };
 
-const DECAL_BLOCK =
-  '\t{\n\n\t\tuint cluster_decal_offset = cluster_offset + implementation_data.cluster_type_size * 2;';
-
-// scene_forward_mobile.glsl:1479
+/** Folds the decal loop as Godot's mobile `sc_decals` does (`scene_forward_mobile.glsl:1479`). */
 const DECALS_WHEN_DRAWN: TemplateEdit = {
-  godot: DECAL_BLOCK,
-  edited: DECAL_BLOCK.replace('{', 'if (sc_draws_decals) {'),
+  godot: '\t{\n\n\t\tuint cluster_decal_offset =',
+  edited: '\tif (sc_draws_decals) {\n\n\t\tuint cluster_decal_offset =',
 };
 
 /** The constant `DECALS_WHEN_DRAWN` reads, on a line Godot has so every later line keeps its number. */
