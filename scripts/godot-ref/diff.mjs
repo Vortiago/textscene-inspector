@@ -168,17 +168,16 @@ function pathWithinScenes(scenePath) {
   return relative.slice('scenes/'.length);
 }
 
-/**
- * The difference between two PNG buffers, plus the diff image: per channel and
- * unweighted, as the golden gate measures (`../visual/imageDelta.mjs`), not a
- * perceptual YIQ distance, which scores 0 for a flat luminance shift.
- */
-export function comparePngs(godotBuffer, oursBuffer) {
-  return compareFrames(PNG.sync.read(godotBuffer), PNG.sync.read(oursBuffer));
+/** The golden gate's channel deltas. Reports keep a pixel hash in place of the diff image. */
+export function comparePngs(godotBuffer, oursBuffer, { report = false } = {}) {
+  const preview = PNG.sync.read(oursBuffer);
+  const result = compareFrames(PNG.sync.read(godotBuffer), preview, { diff: !report });
+  if (report && !result.sizeMismatch) result.preview = frameIdentity(preview);
+  return result;
 }
 
-function compareFrames(reference, preview, peak = false) {
-  const result = compareImageData(reference, preview, { diff: true, overDelta: RESIDUE_MAX_DELTA, peak });
+function compareFrames(reference, preview, { peak = false, diff = true } = {}) {
+  const result = compareImageData(reference, preview, { diff, overDelta: RESIDUE_MAX_DELTA, peak });
   if (result.sizeMismatch) {
     const { expected, actual } = result.sizeMismatch;
     return {
@@ -274,7 +273,7 @@ export async function diffOne(
 
   const preview = PNG.sync.read(oursBuffer);
   // A sweep keeps its rows until the end. Release the full-resolution image after this comparison.
-  const { diff, ...result } = compareFrames(reference, preview, Boolean(report));
+  const { diff, ...result } = compareFrames(reference, preview, { peak: Boolean(report) });
   if (result.changedPixels > 0) {
     result.diffPath = join(outDir, `${label}.diff.png`);
     await writeFile(result.diffPath, PNG.sync.write(diff));

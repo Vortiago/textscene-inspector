@@ -6,7 +6,7 @@ import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } f
 import { formatOursGpuTime, saturationArg } from './oursGpuTime.mjs';
 import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
-import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
+import { freeCameraPath, recordedView, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
 import { launchGodotComparisonBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { CANVAS_CAPTURE, windowForCanvas } from '../visual/preview/appContract.mjs';
 import {
@@ -274,6 +274,7 @@ async function withSettledScene(
     canvas2DFrame = null,
     stageFitsFrame = false,
     camera = null,
+    recordedCamera = null,
     lookAt = null,
     sceneCamera = null,
     showCollisions = false,
@@ -296,7 +297,12 @@ async function withSettledScene(
   });
   try {
     const page = await context.newPage();
-    const cameraPath = await cameraPathOf(page, baseUrl, fixture, { camera, lookAt, sceneCamera });
+    const cameraPath = await cameraPathOf(page, baseUrl, fixture, {
+      camera,
+      lookAt,
+      sceneCamera,
+      recordedCamera,
+    });
     const { target, reason: targetReason } = await openScene(page, baseUrl, fixture, {
       canvas2D,
       camera: cameraPath,
@@ -317,9 +323,19 @@ async function withSettledScene(
  * The camera to open the scene through, or undefined for the editor orbit. `--camera` overrides
  * every other choice, as in `ref:godot`.
  */
-async function cameraPathOf(page, baseUrl, fixture, { camera, lookAt, sceneCamera }) {
+async function cameraPathOf(page, baseUrl, fixture, { camera, lookAt, sceneCamera, recordedCamera }) {
   const url = fixtureFileUrl(baseUrl, fixture);
-  if (camera) return addFreeCamera(page, url, { camera, lookAt: lookAt ?? undefined });
+  if (recordedCamera || camera) {
+    const source = await fixtureText(page, url);
+    const { path, text } = recordedCamera
+      ? recordedView(source, recordedCamera)
+      : {
+          path: freeCameraPath(source),
+          text: withFreeCamera(source, { camera, lookAt: lookAt ?? undefined }),
+        };
+    if (text) await page.route(url, (route) => route.fulfill({ body: text }));
+    return path;
+  }
   if (sceneCamera) return sceneCameraPath(await fixtureText(page, url), sceneCamera) ?? undefined;
   return undefined;
 }
@@ -330,13 +346,6 @@ function fixtureFileUrl(baseUrl, fixture) {
 
 async function fixtureText(page, url) {
   return (await page.request.get(url)).text();
-}
-
-/** Serves the fixture at `url` with a Camera3D at the pose, and answers the path to open the scene through. */
-async function addFreeCamera(page, url, pose) {
-  const sceneText = await fixtureText(page, url);
-  await page.route(url, (route) => route.fulfill({ body: withFreeCamera(sceneText, pose) }));
-  return freeCameraPath(sceneText);
 }
 
 async function main() {

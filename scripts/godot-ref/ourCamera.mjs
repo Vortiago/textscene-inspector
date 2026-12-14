@@ -5,6 +5,7 @@
  */
 
 import { EDITOR_FOV } from './run.mjs';
+import { floatLanes } from './viewManifest.mjs';
 
 /** The node name the capture opens the scene through. */
 export const OUR_CAMERA_NAME = 'RefCamera';
@@ -100,6 +101,61 @@ function isCameraPath(nodes, path) {
   const node = nodes.find((candidate) => candidate.path === path);
   if (node) return node.type === 'Camera3D' || node.isInstance;
   return nodes.some(({ path: at, isInstance }) => isInstance && (at === '' || path.startsWith(`${at}/`)));
+}
+
+const decimal = (value) => (Object.is(value, -0) ? '-0.0' : String(value));
+
+/** Godot stores columns. Transform3D text spells the rows and must round trip every float32 lane. */
+function poseText(bits) {
+  const columns = floatLanes(bits, 12, 'transform');
+  const rows = [0, 3, 6, 1, 4, 7, 2, 5, 8, 9, 10, 11].map((i) => decimal(columns[i]));
+  return `Transform3D(${rows.join(', ')})`;
+}
+
+function cameraProperties(camera) {
+  const [fov, size, near, far, x, y, h, v] = floatLanes(camera.lens, 8, 'camera.lens').map(decimal);
+  return {
+    // The free camera's parent is the identity. Its global basis already lost scale (camera_3d.cpp:865).
+    transform: poseText(camera.local),
+    keep_aspect: String(camera.keepAspect),
+    fov,
+    size,
+    near,
+    far,
+    frustum_offset: `Vector2(${x}, ${y})`,
+    h_offset: h,
+    v_offset: v,
+    projection: String(camera.projection),
+  };
+}
+
+/** Keep an authored camera's environment, culling and attributes. Only an editor view needs a new node. */
+export function recordedView(sceneText, camera) {
+  const nodes = sceneNodes(sceneText);
+  const root = rootName(nodes);
+  if (camera.path !== null)
+    return { path: previewerPath(root, camera.path === '.' ? '' : camera.path), text: null };
+  let name = OUR_CAMERA_NAME;
+  for (let i = 2; nodes.some(({ path }) => path === name); i++) name = OUR_CAMERA_NAME + i;
+  const values = Object.entries(cameraProperties(camera)).map(([key, text]) => `${key} = ${text}`);
+  const text = `${sceneText.trimEnd()}\n\n[node name="${name}" type="Camera3D" parent="."]\ntop_level = true\n${values.join('\n')}\ncurrent = true\n`;
+  return { path: previewerPath(root, name), text };
+}
+
+/** Build writes from pose values. Saved host operations can contain arbitrary calls. */
+export function recordedWrites({ camera, nodes }) {
+  const writes = nodes
+    .filter(({ path }) => path !== camera.path)
+    .map(({ path, local }) => ({
+      path,
+      property: 'transform',
+      text: poseText(local),
+    }));
+  if (camera.path !== null) {
+    for (const [property, text] of Object.entries(cameraProperties(camera)))
+      writes.push({ path: camera.path, property, text });
+  }
+  return writes;
 }
 
 /** A top-level Camera3D at the pose and fov of `ref:godot`, which sets its `global_position`. */
