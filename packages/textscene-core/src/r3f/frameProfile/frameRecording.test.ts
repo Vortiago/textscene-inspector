@@ -638,7 +638,15 @@ describe('recordFrames', () => {
     expect(later!.timings.gpuMs).toBe(2);
     expect(earlier!.timings.gpuSamples).toBe(4);
     expect(later!.timings.gpuSamples).toBe(2);
-    expect(later!.timings.steps).toMatchObject([{ step: 'Other', gpuMs: 2 }]);
+    expect(earlier!.timings.steps[0]?.gpuSpread).toEqual({
+      lowMs: 2,
+      medianMs: 8,
+      highMs: 8,
+      slowFrameMeanMs: 8,
+    });
+    expect(later!.timings.steps).toMatchObject([
+      { step: 'Other', gpuMs: 2, gpuSpread: { ...steady(2), slowFrameMeanMs: 2 } },
+    ]);
     expect(later!.gpuSpread).toEqual(steady(2));
     expect(later!.draws).toMatchObject([{ object: 'Floor', gpuMs: 2, gpuSpread: steady(2) }]);
   });
@@ -1153,6 +1161,31 @@ describe('recordFrames with draws', () => {
 });
 
 describe('the spread of a recording', () => {
+  it('groups repeated steps by frame and measures each on the same slow frames, including ties', async () => {
+    const { gpu, renderer } = drawingRenderer(0);
+    const profile = timed(renderer);
+    const recorded = recordFrames({ frames: 10, waitForGpu: true });
+    const shadowMs = [0, 4, 0, 5, 0, 3, 0, 0, 2, 1];
+    const otherMs = [1, 2, 3, 4, 5, 6, 7, 13, 11, 12];
+    let frame = 0;
+    runFrames(profile, 0, 12, () => {
+      gpu.resolve();
+      const shadows = shadowMs[frame] ?? 80;
+      for (let i = 0; i < 2; i++) {
+        if (shadows) withFrameStep(renderer, 'Shadows', () => gpu.advanceGpu(shadows / 2));
+        gpu.advanceGpu((otherMs[frame] ?? 60) / 2);
+      }
+      frame++;
+    });
+    const [report] = await recorded;
+    expect(report!.timings.gpuSamples).toBe(10);
+    expect(report!.gpuSpread?.highMs).toBe(13);
+    expect(report!.timings.steps).toMatchObject([
+      { step: 'Shadows', gpuMs: 1.5, gpuSpread: { lowMs: 0, medianMs: 1, highMs: 4, slowFrameMeanMs: 1 } },
+      { step: 'Other', gpuSpread: { lowMs: 2, medianMs: 6, highMs: 12, slowFrameMeanMs: 12 } },
+    ]);
+  });
+
   it("gives each draw's 10th and 90th percentile over the frames, so a paste shows its noise", async () => {
     const { gpu, renderer } = drawingRenderer(0);
     const profile = timed(renderer);
@@ -1181,6 +1214,7 @@ describe('recordFrames with draws and no timer query', () => {
       draw(renderer, named(new THREE.Mesh(), 'Floor'), new THREE.MeshBasicMaterial())
     );
     const [recording] = await recorded;
+    expect(recording!.timings.steps).toMatchObject([{ step: 'Other', gpuMs: null, gpuSpread: null }]);
     expect(recording!.draws).toEqual([
       {
         step: 'Other',

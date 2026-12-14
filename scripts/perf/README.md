@@ -363,6 +363,18 @@ The recording stores these as `trianglesPerFrame`, `linesPerFrame` and
 `pnpm perf:compare` include the same values. Compare two recordings with geometry
 counts or two without them.
 
+The `gpuSpread` of a recorded step includes its 10th percentile, median and 90th
+percentile in milliseconds. One sample covers all segments of the step in a
+completed GPU frame. A frame that skips the step contributes zero. A pending
+or dropped frame contributes no sample.
+
+To see which steps cost the most on slow frames, compare `slowFrameMeanMs`
+across steps. It averages each step's cost on the same frames, those at or above
+the **whole frame's** 90th percentile GPU time, including ties. These means add
+up to the mean GPU time of those frames. Each step's own 90th percentile can
+come from a different frame. The recording uses the existing GPU queries.
+`pnpm perf:compare` accepts two reports with step spreads or two without them.
+
 `recording.timings.gpuBusyShare` divides the mean GPU time of the samples that arrived by
 the mean frame interval. The Performance panel and run report show the same share as a
 percentage. For example, 4 ms of GPU commands in a 16 ms interval gives 25%. At low shares

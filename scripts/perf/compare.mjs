@@ -352,10 +352,17 @@ function gpuRun(report, index) {
     throw problem('inconsistent frame spread or busy share');
   const geometry = ['trianglesPerFrame', 'linesPerFrame', 'pointsPerFrame'];
   const recordedGeometry = steps.some((s) => geometry.some((key) => s?.[key] !== undefined));
+  const recordedSpreads = steps.some((s) => s?.gpuSpread !== undefined);
   for (const s of steps) {
     if (!named(s?.step)) throw problem('unnamed step');
     const step = { gpuMs: s.gpuMs, drawCallsPerFrame: s.drawCallsPerFrame };
     if (recordedGeometry) for (const key of geometry) step[key] = s[key];
+    if (recordedSpreads) {
+      const spread = s.gpuSpread;
+      if (!spread || spread.lowMs > spread.medianMs || spread.medianMs > spread.highMs)
+        throw problem(`missing or inconsistent GPU spread for ${s.step}`);
+      for (const key of ['lowMs', 'medianMs', 'highMs', 'slowFrameMeanMs']) step[key] = spread[key];
+    }
     if (s.cpuMs !== undefined) step.cpuMs = s.cpuMs;
     add(`Step ${s.step}`, step);
   }
@@ -516,20 +523,19 @@ export function compareReports(reports) {
     if (rows.size !== other.rows.size) throw new Error(`Report ${index + 1} has different cases`);
   }
   for (const [label, { output, metrics }] of rows) {
+    const keys = Object.keys(metrics);
     const values = runs.map(({ rows }, index) => {
       const row = rows.get(label);
       if (!row || !isDeepStrictEqual(row.output, output))
         throw new Error(`Report ${index + 1} differs for ${label}`);
       if (
-        'gcTotalMs' in metrics !== 'gcTotalMs' in row.metrics ||
-        'pointsPerFrame' in metrics !== 'pointsPerFrame' in row.metrics ||
-        'cpuMs' in metrics !== 'cpuMs' in row.metrics ||
-        'bytesPerBatch' in metrics !== 'bytesPerBatch' in row.metrics
+        keys.length !== Object.keys(row.metrics).length ||
+        keys.some((key) => !Object.hasOwn(row.metrics, key))
       )
         throw new Error('Mixed profiled and unprofiled runs');
       return row.metrics;
     });
-    for (const key of Object.keys(metrics)) {
+    for (const key of keys) {
       const series = values.map((item) => item[key]);
       const median = (side) => batchTimes(series.filter((_, index) => index % 2 === side)).medianMs;
       const before = median(0);
