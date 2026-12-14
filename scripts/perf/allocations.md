@@ -7,6 +7,7 @@ Add `--allocations` for a separate Chromium heap sample with the panel off.
 pnpm perf:record dungeon.tscn
 pnpm perf:record dungeon.tscn --allocations --out /tmp/dungeon.json
 pnpm perf:record unit-spatial-shader-omni-spot.tscn --allocations --frames 240 --out /tmp/lights.json
+pnpm perf:record unit-depth-fog.tscn --allocations --gesture pan-3d --frames 240 --out /tmp/pan.json
 ```
 
 The recorder opens a fresh page, waits for a steady image and warms up for 30 animation frames.
@@ -15,6 +16,13 @@ because profiler startup and shutdown can overlap frame boundaries. A relative o
 starts at the repository root, the working directory of `pnpm perf:record`. The profile includes
 objects collected during the recording by both minor and major garbage collection. Sampling excludes
 the initial load, the screenshot and the source map lookups.
+
+To measure camera movement, add `--gesture` with `pan-2d`, `pan-2d-cross`, `zoom-2d`,
+`orbit-3d`, `pan-3d`, `zoom-3d` or `freelook-3d`. The same driver as `pnpm test:perf`
+starts after the opening capture, before the warmup, and sends input each animation frame.
+The heap sample includes the input events. The opening hash checks the initial view only.
+The report records the gesture name, target, step and inputs so `perf:compare` can reject a
+different movement pattern. Use `pnpm ref:diff <fixture.tscn> --views` to check camera images.
 
 The recorder checks progress every 30 seconds and fails if the browser has delivered no frames
 since the last check. On a machine with several GPUs you can pin the Vulkan device for a pair of

@@ -27,21 +27,28 @@ export const CAMERA_GESTURES = {
   'freelook-3d': { target: 'canvas', step: 1, button: 2, moves: true, keys: ['KeyW', 'KeyS'] },
 };
 
-/** One step there and back each frame keeps each window's mean steady. Null, or why it cannot start. */
-export async function startCameraGesture(page, name) {
-  const gesture = CAMERA_GESTURES[name];
-  if (!gesture) {
+/** @canonical Look up a named editor camera gesture for the browser performance drivers. */
+export function cameraGesture(name) {
+  if (!Object.hasOwn(CAMERA_GESTURES, name)) {
     throw new Error(`expected one of ${Object.keys(CAMERA_GESTURES).join(', ')}, got "${name}"`);
   }
-  const selector = gesture.target === 'stage' ? `[data-testid="${CANVAS_2D_TESTIDS.stage}"]` : 'canvas';
-  const isStarted = await page.evaluate(driveEachFrame, { gesture, selector });
+  return CAMERA_GESTURES[name];
+}
+
+/** One step there and back each frame keeps each window's mean steady. Null, or why it cannot start. */
+export async function startCameraGesture(page, name) {
+  const gesture = cameraGesture(name);
+  const stage = `[data-testid="${CANVAS_2D_TESTIDS.stage}"]`;
+  const selector = gesture.target === 'stage' ? stage : 'canvas';
+  const isStarted = await page.evaluate(driveEachFrame, { gesture, selector, stage });
   return isStarted ? null : `expected ${selector} to drive ${name}, found none`;
 }
 
 /** Runs in the page. */
-function driveEachFrame({ gesture, selector }) {
+function driveEachFrame({ gesture, selector, stage }) {
   const target = document.querySelector(selector);
   if (!target) return false;
+  if (gesture.target === 'canvas' && target.closest(stage)) return false;
   const { left, top, width, height } = target.getBoundingClientRect();
   const x = left + width / 2;
   const y = top + height / 2;

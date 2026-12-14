@@ -1,4 +1,5 @@
 import { recordPreview } from './recordPreview.mjs';
+import { cameraGesture, startCameraGesture } from './cameraGestures.mjs';
 import { allocationReport } from './heapProfile.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
 
@@ -67,11 +68,16 @@ async function sample(context, page, requested) {
   }
 }
 
-export async function recordAllocations(browser, baseUrl, { fixture, frames: requestedFrames }) {
+export async function recordAllocations(browser, baseUrl, { fixture, frames: requestedFrames, gesture }) {
   const options = { fixture, label: 'frame allocations' };
   return recordPreview(browser, baseUrl, options, async ({ context, page }) => {
+    if (gesture !== undefined) {
+      const reason = await startCameraGesture(page, gesture);
+      if (reason) throw new Error(reason);
+    }
     const { profile, frames, boundaryFrames } = await sample(context, page, requestedFrames);
     return {
+      ...(gesture === undefined ? {} : { gesture: { name: gesture, ...cameraGesture(gesture) } }),
       warmup: STEADY_FRAMES,
       requestedFrames,
       frames,

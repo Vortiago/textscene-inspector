@@ -38,6 +38,16 @@ const after = allocation(
 );
 
 describe('compareReports on frame allocation samples', () => {
+  it('keeps idle views, camera gestures and different step sizes apart', () => {
+    const gesture = { name: 'orbit-3d', step: 1, button: 1 };
+    const moving = { ...before, gesture };
+    expect(compareReports([moving, { ...after, gesture }]).pairs).toBe(1);
+    expect(() => compareReports([moving, after])).toThrow(/workload/);
+    expect(() => compareReports([moving, { ...after, gesture: { ...gesture, step: 2 } }])).toThrow(
+      /workload/
+    );
+  });
+
   it('compares bytes per actual frame, keeping protocol boundaries and grouping shifted lines by file', () => {
     const result = compareReports([before, after]);
     expect(result.pairs).toBe(1);

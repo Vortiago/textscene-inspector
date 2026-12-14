@@ -21,6 +21,16 @@ describe('recordOptions', () => {
     expect(recordOptions(['a.tscn', '--allocations'])).toMatchObject({ allocations: true, frames: 120 });
   });
 
+  it('selects an editor gesture only for frame allocations', () => {
+    const args = ['a.tscn', '--gesture', 'freelook-3d'];
+    expect(recordOptions([...args, '--allocations']).gesture).toBe('freelook-3d');
+    expect(() => recordOptions(args)).toThrow(/--allocations/);
+    expect(() => recordOptions([...args, '--uploads'])).toThrow(/--allocations/);
+    for (const name of ['', 'orbit', 'constructor']) {
+      expect(() => recordOptions(['a.tscn', '--allocations', '--gesture', name])).toThrow(/expected one of/);
+    }
+  });
+
   it('reads the requested frame count and report path', () => {
     expect(recordOptions(['a.tscn', '--allocations', '--out', 'result.json', '--frames', '80'])).toEqual({
       fixture: 'a.tscn',

@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { cameraGesture } from './cameraGestures.mjs';
 
 // Two seconds at 60 Hz, the same target as the Performance panel.
 const DEFAULT_FRAMES = 120;
@@ -15,10 +16,15 @@ export function recordOptions(argv) {
       allocations: { type: 'boolean' },
       uploads: { type: 'boolean' },
       frames: { type: 'string' },
+      gesture: { type: 'string' },
       out: { type: 'string' },
     },
   });
   if (values.out === '') throw new Error('--out needs a report path');
+  if (values.gesture !== undefined) {
+    if (!values.allocations || values.uploads) throw new Error('--gesture needs --allocations');
+    cameraGesture(values.gesture);
+  }
   if (values.uploads) {
     if (values.allocations || values.frames !== undefined)
       throw new Error('--uploads records the load separately from --allocations and --frames');
@@ -28,5 +34,5 @@ export function recordOptions(argv) {
   const frames = Number(values.frames ?? DEFAULT_FRAMES);
   if (!Number.isSafeInteger(frames) || frames < MIN_FRAMES)
     throw new Error(`--frames needs an integer of at least ${MIN_FRAMES}`);
-  return { fixture, allocations: true, frames, out: values.out };
+  return { fixture, allocations: true, frames, gesture: values.gesture, out: values.out };
 }

@@ -15,7 +15,7 @@ async function main() {
   } catch (error) {
     console.error(error.message);
     console.error(
-      'Usage: pnpm perf:record <fixture.tscn> [--uploads | --allocations [--frames N]] [--out report.json]'
+      'Usage: pnpm perf:record <fixture.tscn> [--uploads | --allocations [--frames N] [--gesture name]] [--out report.json]'
     );
     process.exit(2);
   }
