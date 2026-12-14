@@ -159,6 +159,8 @@ describe('@textscene/renderer tarball', () => {
     expect(notices).toContain('packages/textscene-core/src/godot/math/color.ts');
     expect(notices).toContain('## FastNoiseLite');
     expect(notices).toContain('## Open Sans font');
+    expect(notices).toContain('## Godot shader templates');
+    expect(notices).toContain('NVIDIA FXAA 3.11 by TIMOTHY LOTTES');
     expect(notices).not.toContain('## Godot demo projects');
   });
 });

@@ -55,11 +55,26 @@ describe('templateText', () => {
     }
   );
 
+  it('gates just the decal block and keeps the line of its offset calculation', () => {
+    const file = 'forward_clustered/scene_forward_clustered.glsl';
+    const text = templateText(file)!;
+    const offset = (code: string) =>
+      code.split('\n').findIndex((line) => line.includes('uint cluster_decal_offset'));
+    expect(text.match(/if \(sc_draws_decals\)/g)).toHaveLength(1);
+    expect(text).toContain('if (sc_draws_decals) {\n\n\t\tuint cluster_decal_offset');
+    expect(offset(text)).toBe(offset(TEMPLATE_FILES[file]!));
+  });
+
   it("reads 4.7.2's area lights after the spot lights, ahead of the decals and the probes in the cluster", () => {
     const text = templateText('forward_clustered/scene_forward_clustered.glsl')!;
     const at = (part: string) => text.indexOf(part);
 
+    expect(at('light_process_spot(light_index')).toBeGreaterThan(0);
     expect(at('light_process_spot(light_index')).toBeLessThan(at('light_process_area(light_index'));
+    expect(callsOf(text, 'light_process_area')).toBe(1);
+    expect(text.slice(at('light_process_area(light_index'))).toContain(
+      '\t}\n#endif\n#endif\n\n#ifdef USE_SHADOW_TO_OPACITY'
+    );
     expect(text).toContain(
       'cluster_decal_offset = cluster_offset + implementation_data.cluster_type_size * 3;'
     );
@@ -75,7 +90,7 @@ describe('templateText', () => {
     expect(templateText('area_light_process_inc.glsl')).toContain('void light_process_area(');
   });
 
-  it('reads a template no edit touches as Godot wrote it', () => {
+  it('reads a template with no edits as bundled', () => {
     expect(templateText('canvas_occlusion.glsl')).toBe(TEMPLATE_FILES['canvas_occlusion.glsl']);
   });
 });

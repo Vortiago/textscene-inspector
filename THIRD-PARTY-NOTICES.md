@@ -409,9 +409,10 @@ Licensed under the same Godot Engine MIT licence below.
 
 ### Bundled renderer templates
 
-`packages/textscene-core/src/shaders/template/templateFiles.generated.ts` holds unmodified copies of
-Godot 4.6.3's renderer templates, the files under `servers/rendering/renderer_rd/shaders/`, so the
-shader package links a user's shader into the template Godot links it into. The repository holds no
+`packages/textscene-core/src/shaders/template/templateFiles.generated.ts` holds Godot 4.6.3's renderer
+templates from `servers/rendering/renderer_rd/shaders/` and `drivers/gles3/shaders/`. The generator
+removes comments and keeps Godot's line numbers. The notices from those comments appear below under
+“Activision fast filter coefficients” and “Godot shader templates”. The repository holds no
 copy: `scripts/godot-templates/templateFiles.mjs` renders the file, `scripts/godot-templates/install.mjs`
 writes it at install from Godot's source, or on Cloudflare Pages from Godot's GitHub tree at the
 release tag, and the shader package's bundle carries it.
@@ -707,9 +708,9 @@ and ambient light ARE that table's output.
 levels 0 to 5 of `high_quality_coeffs`, the table that `fast_filter_high_quality` selects.
 Godot vendors both tables as `thirdparty/misc/cubemap_coeffs.h`.
 It is by Activision Publishing and is licensed MIT, separately from Godot's own MIT licence above.
-Godot's `octmap_downsampler.glsl` and `octmap_filter.glsl` carry the same Activision notice.
-`packages/textscene-core/src/shaders/template/templateFiles.generated.ts` holds those two templates
-unmodified, with the notice.
+The same notice applies to Godot's `effects/octmap_downsampler.glsl`, `effects/octmap_downsampler_raster.glsl`,
+`effects/octmap_filter.glsl` and `effects/octmap_filter_raster.glsl` in
+`packages/textscene-core/src/shaders/template/templateFiles.generated.ts`.
 
 ```
 Copyright 2016 Activision Publishing, Inc.
@@ -732,6 +733,217 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## Godot shader templates
+
+`packages/textscene-core/src/shaders/template/templateFiles.generated.ts` bundles the following
+third-party code in Godot 4.6.3's shaders. Paths starting with `gles3/` refer to
+`drivers/gles3/shaders/`. The other paths refer to `servers/rendering/renderer_rd/shaders/`.
+The Activision notice above also applies to the octahedral map filters.
+
+### Subpixel Morphological Antialiasing (SMAA)
+
+`effects/smaa_blending.glsl`, `effects/smaa_edge_detection.glsl` and `effects/smaa_weight_calculation.glsl`
+share this notice.
+
+```
+Copyright (C) 2013 Jorge Jimenez (jorge@iryoku.com)
+Copyright (C) 2013 Jose I. Echevarria (joseignacioechevarria@gmail.com)
+Copyright (C) 2013 Belen Masia (bmasia@unizar.es)
+Copyright (C) 2013 Fernando Navarro (fernandn@microsoft.com)
+Copyright (C) 2013 Diego Gutierrez (diegog@unizar.es)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to
+do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software. As clarification, there
+is no requirement that the copyright notice and permission be included in
+binary distributions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### AMD particle sorting
+
+`effects/sort.glsl` credits the [GPUParticles11 shaders](https://github.com/GPUOpen-LibrariesAndSDKs/GPUParticles11/blob/master/gpuparticles11/src/Shaders).
+
+```
+Copyright (c) 2016 Advanced Micro Devices, Inc. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### Intel ASSAO and related screen-space effects
+
+`effects/ss_effects_downsample.glsl`, `effects/ssao.glsl`, `effects/ssao_blur.glsl`,
+`effects/ssao_importance_map.glsl`, `effects/ssao_interleave.glsl`, `effects/ssil.glsl`,
+`effects/ssil_blur.glsl`, `effects/ssil_importance_map.glsl` and `effects/ssil_interleave.glsl`
+credit filip.strugar@intel.com for the original and clayjohn for the conversion to Vulkan, Godot and SSIL.
+
+```
+Copyright (c) 2016, Intel Corporation
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
+THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Temporal anti-aliasing
+
+`effects/taa_resolve.glsl` is based on
+[Spartan Engine's TAA implementation](https://github.com/PanosK92/SpartanEngine/blob/a8338d0609b85dc32f3732a5c27fb4463816a3b9/Data/shaders/temporal_antialiasing.hlsl).
+The shader credits Panos Karabelas, Joan Fons for the Vulkan and Godot port and Jakub Brzyski for dynamic variance.
+Its history sampling uses TheRealMJP's
+[Catmull-Rom filter](https://gist.github.com/TheRealMJP/c83b8c0f46b63f3a88a5986f4fa982b1)
+under [this licence](https://gist.github.com/TheRealMJP/bc503b0b87b643d3505d41eab8b332ae).
+Its history clipping is based on [Temporal Reprojection Anti-Aliasing](https://github.com/playdeadgames/temporal).
+
+```
+Copyright(c) 2016-2022 Panos Karabelas
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and / or sell
+copies of the Software, and to permit persons to whom the Software is furnished
+to do so, subject to the following conditions :
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### Tone mapping and FXAA 3.11
+
+`effects/tonemap.glsl`, `effects/tonemap_mobile.glsl` and `gles3/tonemap_inc.glsl` adapt
+[TheRealMJP's BakingLab ACES shader](https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl)
+under the MIT licence. Godot also credits the
+[allenwp tone mapping curve](https://allenwp.com/blog/2025/05/29/allenwp-tonemapping-curve/) and
+[EaryChow's AgX implementation](https://github.com/EaryChow/AgX_LUT_Gen/blob/main/AgXBasesRGB.py).
+
+`effects/tonemap.glsl` and `effects/tonemap_mobile.glsl` include Timothy Lottes' NVIDIA FXAA 3.11
+as ported from [Simon Rodriguez's Rendu shader](https://github.com/kosua20/Rendu/blob/master/resources/common/shaders/screens/fxaa.frag).
+
+```
+MIT License
+
+Copyright (c) 2017 Simon Rodriguez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+```
+Nvidia Original FXAA 3.11 License
+----------------------------------------------------------------------------------
+File:        es3-kepler\FXAA/FXAA3_11.h
+SDK Version: v3.00
+Email:       gameworks@nvidia.com
+Site:        http://developer.nvidia.com/
+
+Copyright (c) 2014-2015, NVIDIA CORPORATION. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+ * Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+ * Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+ * Neither the name of NVIDIA CORPORATION nor the names of its
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS ``AS IS'' AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+----------------------------------------------------------------------------------
+
+                   NVIDIA FXAA 3.11 by TIMOTHY LOTTES
+
+----------------------------------------------------------------------------------
+```
+
+### Additional shader credits
+
+- `gles3/s4ao_inc.glsl`, `gles3/s4ao_mega_inc.glsl` and `gles3/s4ao_micro_inc.glsl` credit Jonathan Dummer (O1S) for S4AO (Stupid Simple Screen Space Ambient Occlusion).
+- `gles3/effects/glow.glsl` credits Marius Bjørge's “Bandwidth-Efficient Rendering” (SIGGRAPH 2015) for dual filtering.
+- The RGB dither comes from Iestyn's Portal 2 X360 dither, via [Alex Vlachos' VR presentation](https://alex.vlachos.com/graphics/Alex_Vlachos_Advanced_VR_Rendering_GDC2015.pdf) and [Shadertoy MslGR8](https://www.shadertoy.com/view/MslGR8).
+- `effects/blur_raster.glsl` credits [Shadertoy mdsyDf](https://www.shadertoy.com/view/mdsyDf) and [Jorge Jimenez's post-processing presentation](http://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare).
+- `effects/bokeh_dof.glsl` and `effects/bokeh_dof_raster.glsl` credit [Shadertoy Xd3GDl](https://www.shadertoy.com/view/Xd3GDl) and [Tuxedo Labs' single-pass bokeh](https://tuxedolabs.blogspot.com/2018/05/bokeh-depth-of-field-in-single-pass.html).
+- `effects/motion_vectors.glsl` credits [Shadertoy 3tdSDj](https://www.shadertoy.com/view/3tdSDj) for the distance to a line segment.
+- `effects/screen_space_reflection.glsl` cites [FidelityFX SSSR](https://github.com/GPUOpen-Effects/FidelityFX-SSSR/blob/master/ffx-sssr/ffx_sssr.h) for hit validation.
+- `oct_inc.glsl` credits [Timothy Lottes' octahedron code](https://gpuopen.com/learn/fetching-from-cubes-and-octahedrons/) and [Stubbesaurus](https://twitter.com/Stubbesaurus/status/937994790553227264).
+- `forward_clustered/integrate_dfg.glsl` credits [Filament](https://github.com/google/filament/blob/main/libs/ibl/src/CubemapIBL.cpp#L856-L874) for the cloth BRDF, Estevez and Kulla (2017) and Neubelt and Pettineo (2013).
+- `forward_clustered/scene_forward_clustered.glsl` credits Christopher Oat and Pedro V. Sander's [Ambient Aperture Lighting](https://advances.realtimerendering.com/s2006/Chapter8-Ambient_Aperture_Lighting.pdf).
+- `scene_forward_lights_inc.glsl` credits [Earl Hammon, Jr.](https://www.gdcvault.com/play/1024478/PBR-Diffuse-Lighting-for-GGX) and [Filament](https://google.github.io/filament/Filament.html#lighting/occlusion/specularocclusion).
 
 ---
 

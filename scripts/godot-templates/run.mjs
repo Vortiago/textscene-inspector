@@ -35,16 +35,17 @@ ${tables.join('\n')}
 function main() {
   const godotDir = godotSourceDir(process.argv);
   const version = godotVersion(readFileSync(join(godotDir, 'version.py'), 'utf8'));
-  const committed = [
+  const outputs = [
     [join(OUT_DIR, 'modeTables.generated.ts'), renderModeTables(godotDir, version)],
     [CHECKSUMS_PATH, renderChecksums(godotDir)],
+    [TEMPLATE_FILES_PATH, renderTemplateFiles(godotDir)],
   ];
   const options = { tool: 'godot-templates' };
   if (process.argv.includes('--check')) {
-    checkGenerated(committed, { ...options, command: 'pnpm godot:templates' });
+    checkGenerated(outputs, { ...options, command: 'pnpm godot:templates' });
     return;
   }
-  writeGenerated([...committed, [TEMPLATE_FILES_PATH, renderTemplateFiles(godotDir)]], options);
+  writeGenerated(outputs, options);
 }
 
 // `pathToFileURL`, not a `file://` template: on Windows `process.argv[1]` is a `C:\...` path.

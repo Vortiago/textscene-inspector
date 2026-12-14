@@ -1,30 +1,59 @@
+import { deepStrictEqual } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   glslFiles,
   RD_TEMPLATE_DIR,
+  templatePaths,
   WAITS_FOR_FSR,
 } from '../../../../scripts/godot-templates/templateFiles.mjs';
 import { coveringSets, definedNames, isMaterialName, testedNames, variantText } from './defineSets.mjs';
 
-// RenderingDevice compiles only its own templates, so a GLES3 one is left out.
-/** Each file with stages, the files only stages include, and the files that wait for third-party code. */
-export function templateFiles(godotDir, { splitStages }) {
+// The scanner sees every branch before preprocessing. A block comment can span empty lines.
+function stageTokens(stages, scanLines) {
+  return Object.entries(stages).map(([stage, lines]) => [
+    stage,
+    scanLines(lines)
+      .filter(({ kind }, i, tokens) => kind !== 'newline' || (i > 0 && tokens[i - 1].kind !== 'newline'))
+      .map(({ kind, text, space, position }) => [
+        kind,
+        text,
+        space,
+        position.file,
+        position.line,
+        kind === 'newline' ? undefined : position.column,
+      ]),
+  ]);
+}
+
+export function templateFiles(godotDir, { splitStages, scanLines, TEMPLATE_FILES }) {
+  const raw = Object.fromEntries(
+    templatePaths(godotDir).map(({ path, key }) => [key, readFileSync(join(godotDir, path), 'utf8')])
+  );
+  deepStrictEqual(Object.keys(TEMPLATE_FILES), Object.keys(raw));
+  for (const [key, source] of Object.entries(raw)) {
+    deepStrictEqual(TEMPLATE_FILES[key].match(/\r\n?|\n/g), source.match(/\r\n?|\n/g), key);
+    const tokens = (files) => {
+      const stages = splitStages(key, (path) => files[path]);
+      if (Object.keys(stages).length) return stageTokens(stages, scanLines);
+      // A file with no stage markers is checked as an include.
+      const included = splitStages('<root>', (path) =>
+        path === '<root>' ? `#[compute]\n#include "${key}"` : files[path]
+      );
+      return stageTokens(included, scanLines);
+    };
+    deepStrictEqual(tokens(TEMPLATE_FILES), tokens(raw), key);
+  }
+
+  // RenderingDevice compiles only its own templates.
   const dir = join(godotDir, RD_TEMPLATE_DIR);
-  const read = (path) => {
-    try {
-      return readFileSync(join(dir, path), 'utf8');
-    } catch {
-      return undefined; // splitStages names a missing include itself.
-    }
-  };
   const templates = [];
   const includes = [];
   const waiting = [];
   for (const file of glslFiles(dir)) {
     if (WAITS_FOR_FSR.test(file)) waiting.push(file);
     else {
-      const stages = splitStages(file, read);
+      const stages = splitStages(file, (path) => raw[path]);
       if (Object.keys(stages).length === 0) includes.push(file);
       else templates.push({ file, stages });
     }
@@ -41,6 +70,7 @@ const isGodotDisabled = (text, head) =>
 export class StageVariants {
   constructor(file, stage, lines, modules) {
     Object.assign(this, { file, stage, lines, modules });
+    this.bundled = modules.splitStages(file, (path) => modules.TEMPLATE_FILES[path])[stage];
     this.general = modules.generalDefinesOf(file);
     this.names = testedNames(lines, definedNames(this.general));
     /** Written only by `decidedBranches`. */
@@ -103,13 +133,14 @@ export class StageVariants {
     const original = variant.map((line) => (line.slot ? '' : line.text)).join('\n');
     const entry = { stages: this, set, original, branches: new Set(this.takenBranches(set)) };
     try {
-      return { ...entry, printed: printTemplateStage(parseTemplateStage(this.stage, preprocess(variant))) };
+      const bundled = this.variantOf(set, this.bundled);
+      return { ...entry, printed: printTemplateStage(parseTemplateStage(this.stage, preprocess(bundled))) };
     } catch (error) {
       return { ...entry, refusal: error.message };
     }
   }
 
-  variantOf(set) {
+  variantOf(set, lines = this.lines) {
     const defines = {
       general: this.general,
       variant: variantText(set),
@@ -117,7 +148,7 @@ export class StageVariants {
       hasUniforms: false,
       codeSections: [],
     };
-    return this.modules.variantLines(this.lines, defines);
+    return this.modules.variantLines(lines, defines);
   }
 
   /** Leaves out a branch on what a material holds, which the link takes, and Godot's disabled code. */
