@@ -251,12 +251,96 @@ function gpuRun(report, index) {
   return { setup, rows, sha256, coverage };
 }
 
+const editCounts = [
+  'sceneUpdates',
+  'resourceUpdates',
+  'updatedFiles',
+  'resourceRequests',
+  'requestedFiles',
+  'changedFileRequests',
+  'updatesWhileLoading',
+];
+
+function editMetrics(timing, problem) {
+  const { writeMs, writeToMessage, messageToReadyMs, writeToReady, updateSpanMs } = timing ?? {};
+  const elapsed = (ms) => Number.isFinite(ms) && ms >= 0;
+  const bounded = (time) => elapsed(time?.minMs) && elapsed(time.maxMs) && time.minMs <= time.maxMs;
+  if (
+    !elapsed(writeMs) ||
+    !elapsed(messageToReadyMs) ||
+    !elapsed(updateSpanMs) ||
+    updateSpanMs > messageToReadyMs ||
+    !bounded(writeToMessage) ||
+    !bounded(writeToReady)
+  )
+    throw problem('missing or invalid edit times');
+  if (
+    !editCounts.every((key) => isCount(timing[key])) ||
+    (!timing.sceneUpdates && !timing.resourceUpdates) ||
+    timing.updatedFiles > timing.resourceUpdates ||
+    timing.updatesWhileLoading > timing.resourceUpdates ||
+    timing.requestedFiles > timing.resourceRequests ||
+    timing.changedFileRequests > timing.resourceRequests
+  )
+    throw problem('inconsistent notifications or requests');
+  return {
+    writeMs,
+    writeToMessageMinMs: writeToMessage.minMs,
+    writeToMessageMaxMs: writeToMessage.maxMs,
+    updateSpanMs,
+    messageToReadyMs,
+    writeToReadyMinMs: writeToReady.minMs,
+    writeToReadyMaxMs: writeToReady.maxMs,
+    ...Object.fromEntries(editCounts.map((key) => [key, timing[key]])),
+  };
+}
+
+function editRun(report, index) {
+  const { passed, cpu, node, browser, vscodeBuild, bundleSha256, edits } = report ?? {};
+  const problem = (reason) => new Error(`Invalid VS Code report ${index + 1}: ${reason}`);
+  const digest = (s) => typeof s === 'string' && /^[\da-f]{64}$/.test(s);
+  if (
+    passed !== true ||
+    ![cpu, node, browser, vscodeBuild].every((s) => typeof s === 'string' && s) ||
+    !digest(bundleSha256) ||
+    !Array.isArray(edits) ||
+    !edits.length
+  )
+    throw problem('expected a passing gate with editor, host, bundle and edits');
+
+  const setup = { cpu, node, browser, vscodeBuild, edits: [] };
+  const rows = new Map();
+  for (const edit of edits) {
+    const { label, sha256, freshDiffPixels, stable, changed, captureState } = edit ?? {};
+    if (rows.has(label)) throw problem(`duplicate edit ${label}`);
+    if (
+      typeof label !== 'string' ||
+      !label ||
+      !hasViewSize(edit) ||
+      changed !== true ||
+      stable !== true ||
+      captureState !== 'ready' ||
+      !digest(sha256?.before) ||
+      !digest(sha256.after) ||
+      sha256.before === sha256.after ||
+      (sha256.contents === null
+        ? freshDiffPixels !== null
+        : !digest(sha256.contents) || freshDiffPixels !== 0)
+    )
+      throw problem(`missing input or unverified image for ${label}`);
+    setup.edits.push({ label, width: edit.width, height: edit.height });
+    rows.set(label, { output: sha256, metrics: editMetrics(edit.timing, problem) });
+  }
+  return { setup, rows, coverage: { bundleSha256 } };
+}
+
 /** Each pair has a control first. Summarise runs independently to keep one slow process visible. */
 export function compareReports(reports) {
   if (!reports.length || reports.length % 2) throw new Error('Expected one or more before/after pairs');
   const allocations = reports.some((report) => report?.samplingIntervalBytes !== undefined);
   const gpu = reports.some((report) => report?.recording !== undefined);
-  const runs = allocations ? allocationRuns(reports) : reports.map(gpu ? gpuRun : run);
+  const edits = reports.some((report) => report?.vscodeBuild !== undefined);
+  const runs = allocations ? allocationRuns(reports) : reports.map(gpu ? gpuRun : edits ? editRun : run);
   const { setup, rows } = runs[0];
   const results = [];
   for (const [index, other] of runs.entries()) {
@@ -286,10 +370,8 @@ export function compareReports(reports) {
     }
   }
   const result = { setup, pairs: runs.length / 2, results };
-  if (allocations || gpu) {
-    result.sha256 = runs[0].sha256;
-    result.coverage = runs.map(({ coverage }) => coverage);
-  }
+  if (allocations || gpu) result.sha256 = runs[0].sha256;
+  if (allocations || gpu || edits) result.coverage = runs.map(({ coverage }) => coverage);
   return result;
 }
 

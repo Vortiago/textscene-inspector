@@ -7,6 +7,7 @@ import {
   CAPTURE_STATE_OF_MESSAGE,
   forgetCaptureState,
   installCaptureStateProbe,
+  readEditTiming,
   waitForCaptureSettled,
 } from './captureState.mjs';
 import { frameReading } from './frameReading.testkit.mjs';
@@ -28,7 +29,7 @@ describe('installCaptureStateProbe', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('records the latest capture state the webview posts, and still posts it to the host', () => {
-    vi.stubGlobal('window', {});
+    vi.stubGlobal('window', new EventTarget());
     installCaptureStateProbe(CAPTURE_STATE_OF_MESSAGE);
     const postMessage = vi.fn();
     window.acquireVsCodeApi = () => ({ postMessage, getState: () => null });
@@ -42,7 +43,7 @@ describe('installCaptureStateProbe', () => {
   });
 
   it('records nothing for a message that is no capture state (edge case)', () => {
-    vi.stubGlobal('window', {});
+    vi.stubGlobal('window', new EventTarget());
     installCaptureStateProbe(CAPTURE_STATE_OF_MESSAGE);
     window.acquireVsCodeApi = () => ({ postMessage: () => {} });
 
@@ -52,7 +53,7 @@ describe('installCaptureStateProbe', () => {
   });
 
   it('records nothing for a type that names an inherited member (edge case)', () => {
-    vi.stubGlobal('window', {});
+    vi.stubGlobal('window', new EventTarget());
     installCaptureStateProbe(CAPTURE_STATE_OF_MESSAGE);
     window.acquireVsCodeApi = () => ({ postMessage: () => {} });
 
@@ -62,7 +63,7 @@ describe('installCaptureStateProbe', () => {
   });
 
   it('passes on the error of an API that refuses a second acquisition (error path)', () => {
-    vi.stubGlobal('window', {});
+    vi.stubGlobal('window', new EventTarget());
     installCaptureStateProbe(CAPTURE_STATE_OF_MESSAGE);
     window.acquireVsCodeApi = () => {
       throw new Error('An instance of the VS Code API has already been acquired');
@@ -79,7 +80,7 @@ describe('forgetCaptureState', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('clears the recorded state, so a wait reads only what the preview posts next', async () => {
-    vi.stubGlobal('window', { __previewCaptureState: 'ready' });
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { __previewCaptureState: 'ready' }));
 
     await forgetCaptureState(frameRunning);
 
@@ -87,7 +88,7 @@ describe('forgetCaptureState', () => {
   });
 
   it('leaves a state that was never recorded cleared (edge case)', async () => {
-    vi.stubGlobal('window', {});
+    vi.stubGlobal('window', new EventTarget());
 
     await forgetCaptureState(frameRunning);
 
@@ -98,6 +99,165 @@ describe('forgetCaptureState', () => {
     const detached = { evaluate: async () => Promise.reject(new Error('frame detached')) };
 
     await expect(forgetCaptureState(detached)).rejects.toThrow('frame detached');
+  });
+});
+
+describe('disk edit timing', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function preview() {
+    let time = 100;
+    vi.stubGlobal('window', new EventTarget());
+    vi.spyOn(performance, 'now').mockImplementation(() => time);
+    installCaptureStateProbe(CAPTURE_STATE_OF_MESSAGE);
+    window.acquireVsCodeApi = () => ({ postMessage: vi.fn() });
+    const api = window.acquireVsCodeApi();
+    return {
+      receive(type, at, path = 'res://mesh.tres', requestId = '1') {
+        time = at;
+        window.dispatchEvent(new MessageEvent('message', { data: { type, path, requestId } }));
+      },
+      post(type, at, path = 'res://mesh.tres', requestId = '1') {
+        time = at;
+        api.postMessage({ type, path, requestId });
+      },
+    };
+  }
+
+  it('counts a request sent synchronously by the first dependency change', async () => {
+    const { receive, post } = preview();
+    window.addEventListener('message', () => post('loadResource', 106));
+    await forgetCaptureState(frameRunning);
+    receive('resourceChanged', 103);
+    const timing = await readEditTiming(frameRunning, 1, 1);
+    expect(timing.resourceRequests).toBe(1);
+    expect(timing.changedFileRequests).toBe(1);
+    expect(timing.writeToMessage.maxMs).toBe(3);
+  });
+
+  it('observes the replacement document once even across consecutive saves', async () => {
+    const { receive } = preview();
+    const installedDocument = new EventTarget();
+    window.addEventListener = installedDocument.addEventListener.bind(installedDocument);
+    window.dispatchEvent = installedDocument.dispatchEvent.bind(installedDocument);
+    await forgetCaptureState(frameRunning);
+    await forgetCaptureState(frameRunning);
+    receive('loadTscn', 132);
+    expect((await readEditTiming(frameRunning, 1, 1)).sceneUpdates).toBe(1);
+  });
+
+  it('separates a scene update from the time its preview takes to become ready', async () => {
+    const { receive, post } = preview();
+    await forgetCaptureState(frameRunning);
+    receive('loadTscn', 123);
+    post('previewCapturePending', 128);
+    post('previewCaptureReady', 154);
+    post('previewCaptureReady', 300);
+    expect(await readEditTiming(frameRunning, 4, 1)).toEqual({
+      sceneUpdates: 1,
+      resourceUpdates: 0,
+      updatedFiles: 0,
+      resourceRequests: 0,
+      requestedFiles: 0,
+      changedFileRequests: 0,
+      updatesWhileLoading: 0,
+      updateSpanMs: 0,
+      writeMs: 1,
+      writeToMessage: { minMs: 19, maxMs: 23 },
+      messageToReadyMs: 31,
+      writeToReady: { minMs: 50, maxMs: 54 },
+    });
+  });
+
+  it('counts notifications and uses the settled ready signal after the last dependency change', async () => {
+    const { receive, post } = preview();
+    await forgetCaptureState(frameRunning);
+    post('loadResource', 100);
+    receive('resourceChanged', 101);
+    post('loadResource', 102);
+    post('previewCaptureReady', 111);
+    receive('resourceChanged', 120);
+    post('loadResource', 122, 'res://material.tres');
+    post('loadResource', 128);
+    post('previewCaptureReady', 135);
+    post('previewCapturePending', 136);
+    post('previewCaptureReady', 140);
+    expect(await readEditTiming(frameRunning, 3, 0.5)).toEqual({
+      sceneUpdates: 0,
+      resourceUpdates: 2,
+      updatedFiles: 1,
+      resourceRequests: 3,
+      requestedFiles: 2,
+      changedFileRequests: 2,
+      updatesWhileLoading: 1,
+      updateSpanMs: 19,
+      writeMs: 0.5,
+      writeToMessage: { minMs: 0, maxMs: 1 },
+      messageToReadyMs: 39,
+      writeToReady: { minMs: 37, maxMs: 40 },
+    });
+  });
+
+  it('tracks a request until its matching success or failure, even with two loads of one path', async () => {
+    const { receive, post } = preview();
+    await forgetCaptureState(frameRunning);
+    receive('resourceChanged', 101);
+    post('loadResource', 102);
+    post('loadResource', 103, 'res://mesh.tres', '2');
+    receive('resourceLoaded', 104);
+    receive('resourceChanged', 106, 'res://light.tres');
+    receive('resourceChanged', 109);
+    receive('resourceLoadError', 110, undefined, '2');
+    receive('resourceChanged', 112);
+    post('previewCaptureReady', 115);
+    const timing = await readEditTiming(frameRunning, 1, 1);
+    expect(timing.updatesWhileLoading).toBe(1);
+    expect(timing.updateSpanMs).toBe(11);
+    expect(JSON.stringify(timing)).not.toContain('res://');
+  });
+
+  it('starts each edit empty and ignores stale or unrelated messages', async () => {
+    const { receive, post } = preview();
+    await forgetCaptureState(frameRunning);
+    receive('loadTscn', 110);
+    post('previewCaptureReady', 120);
+    await forgetCaptureState(frameRunning);
+    receive('resourceLoaded', 121);
+    post('previewCaptureReady', 123);
+    expect(await readEditTiming(frameRunning, 2, 1)).toEqual({
+      sceneUpdates: 0,
+      resourceUpdates: 0,
+      updatedFiles: 0,
+      resourceRequests: 0,
+      requestedFiles: 0,
+      changedFileRequests: 0,
+      updatesWhileLoading: 0,
+      updateSpanMs: null,
+      writeMs: 1,
+      writeToMessage: null,
+      messageToReadyMs: null,
+      writeToReady: null,
+    });
+  });
+
+  it('leaves readiness unavailable after a failed render or a later update', async () => {
+    const { receive, post } = preview();
+    await forgetCaptureState(frameRunning);
+    receive('resourceChanged', 110);
+    post('previewCaptureReady', 115);
+    post('previewCaptureUnavailable', 120);
+    expect((await readEditTiming(frameRunning, 2, 1)).writeToReady).toBeNull();
+    post('previewCaptureReady', 123);
+    receive('loadTscn', 130);
+    expect((await readEditTiming(frameRunning, 2, 1)).messageToReadyMs).toBeNull();
+  });
+
+  it('leaves no timing if the document was replaced', async () => {
+    preview();
+    expect(await readEditTiming(frameRunning, 1, 1)).toBeNull();
   });
 });
 

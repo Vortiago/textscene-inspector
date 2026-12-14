@@ -177,6 +177,59 @@ these counts per frame while timing runs. `pnpm test:perf` checks work budgets.
 `pnpm test:vscode:csp` exercises disk changes in the extension under its actual Content Security
 Policy.
 
+## Time saved edits in VS Code
+
+```sh
+pnpm test:vscode:csp
+cp scripts/vscode/output/csp-gate/edits.json /tmp/edits-before.json
+```
+
+Run the same check on the next build and save the file under a new name. The driver changes
+files on disk in a disposable project. Its report lists the mesh, scene, shader, instance
+parameter and nested include edits in order. The mesh sequence changes, restores and repeats
+one saved material colour in the same preview. The individual launch reports and images sit
+beside it. A later run replaces the files in that folder.
+
+Check `passed` first. Each save must deliver an update, change the image and reach a stable,
+ready preview. The gate checks for those events without enforcing a latency threshold.
+`freshDiffPixels` counts pixels that differ from a cold open of the saved files. It is
+`null` when there was no comparison, including the missing include. The report records the
+webview bundle hash, editor build, browser, Node version, processor and canvas size. Each edit
+includes SHA-256 hashes of the canvas data URLs before and after the change and of the bytes
+written. The contents hash is null for a removal. Keep the machine, layout and background work
+the same across runs. Compare repeated runs of the same edit.
+
+```sh
+pnpm perf:compare /tmp/edits-before.json /tmp/edits-after.json --out /tmp/compared-edits.json
+```
+
+Supply more before and after pairs in that order. The tool reports each bound separately,
+computes medians across runs and keeps the individual numbers. The order of the edits,
+environment, image sizes and hashes must agree. Bundle hashes can differ and appear under
+`coverage`. Overlapping bounds leave the direction of a small timing change uncertain.
+
+The driver timestamps the webview messages directly. Waiting for the canvas pixels to settle
+adds no polling delay to these intervals. Times are in milliseconds.
+
+- `writeMs` measures the driver's synchronous file write or removal.
+- `writeToMessage` starts just before that write and ends when the webview receives the first
+  scene or dependency notification. It includes the watcher, host and message delivery.
+- `messageToReadyMs` runs from that notification to the preview reporting a rendered view
+  with its resources loaded. Another update or a pending signal invalidates an earlier ready
+  time. `sceneUpdates` and `resourceUpdates` count the two kinds of notification.
+- `writeToReady` covers the whole interval. For both intervals starting at the write, the
+  driver reports `minMs` and `maxMs`. It marks the webview clock just before the write and
+  bounds the gap by the round trip that set the mark. Missing signals leave the corresponding
+  fields `null`.
+
+Compare `resourceUpdates` to `updatedFiles` to spot repeated notifications for the same
+dependency. From the first notification until the canvas settles, the driver counts
+`resourceRequests` and the distinct `requestedFiles`. A request for a path already
+invalidated during that edit also counts toward `changedFileRequests`. These are messages
+to the extension. Paths stay in the webview. `updateSpanMs` is the time between the first
+and last notification. `updatesWhileLoading` counts notifications for a file while the
+webview still awaits at least one response for it.
+
 ## Record the image comparison
 
 ```sh

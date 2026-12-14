@@ -33,12 +33,48 @@ export function installCaptureStateProbe(stateOfMessage) {
     set(acquire) {
       acquireWrapped = () => {
         const api = acquire();
+        // The provider can request the file synchronously in its own message listener.
+        window.__observePreviewUpdate = ({ data }) => {
+          const edit = window.__previewEdit;
+          if (!edit) return;
+          if (data?.type === 'resourceLoaded' || data?.type === 'resourceLoadError') {
+            edit.files.pending.delete(data.requestId);
+            return;
+          }
+          if (data?.type === 'loadTscn') edit.sceneUpdates++;
+          else if (data?.type === 'resourceChanged') {
+            edit.resourceUpdates++;
+            edit.files.updated.add(data.path);
+            for (const path of edit.files.pending.values()) {
+              if (path !== data.path) continue;
+              edit.updatesWhileLoading++;
+              break;
+            }
+          } else return;
+          const now = performance.now();
+          edit.received ??= now;
+          edit.updateSpanMs = now - edit.received;
+          edit.ready = null;
+        };
+        window.addEventListener('message', window.__observePreviewUpdate, true);
         return Object.freeze({
           ...api,
           postMessage(message, transfer) {
+            const edit = window.__previewEdit;
+            if (edit && edit.received !== null && message?.type === 'loadResource') {
+              edit.resourceRequests++;
+              edit.files.requested.add(message.path);
+              edit.files.pending.set(message.requestId, message.path);
+              if (edit.files.updated.has(message.path)) edit.changedFileRequests++;
+            }
             // `hasOwn`, not a bare lookup: a type such as `constructor` names an inherited member.
             if (Object.hasOwn(stateOfMessage, message?.type ?? '')) {
-              window.__previewCaptureState = stateOfMessage[message.type];
+              const state = stateOfMessage[message.type];
+              window.__previewCaptureState = state;
+              if (edit && edit.received !== null) {
+                if (state === 'ready') edit.ready ??= performance.now();
+                else edit.ready = null;
+              }
             }
             return api.postMessage(message, transfer);
           },
@@ -52,7 +88,46 @@ export function installCaptureStateProbe(stateOfMessage) {
 export async function forgetCaptureState(frame) {
   await frame.evaluate(() => {
     window.__previewCaptureState = null;
+    // Restore the same listener if VS Code replaced the document after installing the probe.
+    if (window.__observePreviewUpdate) {
+      window.addEventListener('message', window.__observePreviewUpdate, true);
+    }
+    window.__previewEdit = {
+      sceneUpdates: 0,
+      resourceUpdates: 0,
+      resourceRequests: 0,
+      changedFileRequests: 0,
+      updatesWhileLoading: 0,
+      updateSpanMs: null,
+      files: { pending: new Map(), updated: new Set(), requested: new Set() },
+      received: null,
+      ready: null,
+      start: performance.now(),
+    };
   });
+}
+
+/** The round trip bounds the gap from the webview mark to the file write on the driver's clock. */
+export async function readEditTiming(frame, roundTripMs, writeMs) {
+  const edit = await frame.evaluate(() => {
+    if (!window.__previewEdit) return null;
+    const { files, ...events } = window.__previewEdit;
+    return { ...events, updatedFiles: files.updated.size, requestedFiles: files.requested.size };
+  });
+  if (!edit) return null;
+  const { start, received, ready, ...counts } = edit;
+  function fromWrite(time) {
+    if (time === null) return null;
+    const maxMs = time - start;
+    return { minMs: Math.max(0, maxMs - roundTripMs), maxMs };
+  }
+  return {
+    ...counts,
+    writeMs,
+    writeToMessage: fromWrite(received),
+    messageToReadyMs: ready === null ? null : ready - received,
+    writeToReady: fromWrite(ready),
+  };
 }
 
 /** `unavailable` means the viewport crashed, so waiting longer for `ready` only spends the timeout. */

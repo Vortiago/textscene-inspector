@@ -7,6 +7,7 @@
 // Those globals appear only inside `evaluate`/`addInitScript` callbacks, which
 // are serialised and run in the browser, never in this Node process.
 import { execSync, spawn } from 'node:child_process';
+import { hash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -30,6 +31,7 @@ import {
   CAPTURE_STATE_OF_MESSAGE,
   forgetCaptureState,
   installCaptureStateProbe,
+  readEditTiming,
   waitForCaptureSettled,
 } from './captureState.mjs';
 import {
@@ -674,9 +676,12 @@ export async function driveScene(options) {
 
 /** Wait for a change, a new capture signal and stable pixels before the next disk edit. */
 async function applyEdit(frame, edit, baseline, canvasPath, emit) {
+  const beforeMark = performance.now();
   await forgetCaptureState(frame);
+  const startWrite = performance.now();
   if (edit.contents === null) rmSync(edit.file);
   else writeFileSync(edit.file, edit.contents);
+  const writeMs = performance.now() - startWrite;
   emit(`edited ${path.basename(edit.file)}`);
   const changed = await waitForCanvasChange(frame, baseline, EDIT_POLL);
   emit(`canvas ${changed ? 'changed' : 'NEVER changed'} after the edit`);
@@ -689,6 +694,12 @@ async function applyEdit(frame, edit, baseline, canvasPath, emit) {
     changed,
     captureState,
     stable: settled.stable,
+    timing: await readEditTiming(frame, startWrite - beforeMark, writeMs),
+    sha256: {
+      before: baseline ? hash('sha256', baseline) : null,
+      contents: edit.contents === null ? null : hash('sha256', edit.contents),
+      after: canvasReadback ? hash('sha256', settled.dataUrl) : null,
+    },
     ...(canvasReadback && { canvasPath, canvasReadback }),
   };
 }

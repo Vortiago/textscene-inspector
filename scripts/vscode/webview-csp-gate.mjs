@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
+import { hash } from 'node:crypto';
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpus } from 'node:os';
 import path from 'node:path';
 import { assertExtensionBuilt, driveScene, REPO_ROOT, resolveVscodeBinary } from './driveScene.mjs';
 import { blankSceneText, hideSceneNode } from './sceneText.mjs';
@@ -210,7 +212,7 @@ function prepareScenes() {
     withoutText,
     noise,
     hotReload,
-    meshEdit,
+    meshEdits: [meshEdit, { file: mesh, contents: meshSource }, meshEdit],
     cloth,
     energyEdit,
     shaderEdits,
@@ -225,9 +227,10 @@ function prepareScenes() {
   };
 }
 
-class GateFailures {
+class GateResults {
   constructor() {
     this.failures = [];
+    this.edits = [];
   }
 
   check(condition, message) {
@@ -313,10 +316,27 @@ function checkEdit(gate, label, edit) {
     `[${label}] the preview never reported its capture ready after the edit, last state: ${edit?.captureState}`
   );
   gate.check(edit?.stable === true, `[${label}] the canvas never settled after the edit`);
+  gate.check(
+    Number.isFinite(edit?.timing?.messageToReadyMs),
+    `[${label}] missing a scene or resource notification followed by a ready preview`
+  );
+  const record = {
+    label,
+    changed: edit?.changed ?? false,
+    stable: edit?.stable ?? false,
+    captureState: edit?.captureState ?? null,
+    width: edit?.canvasReadback?.width ?? null,
+    height: edit?.canvasReadback?.height ?? null,
+    sha256: edit?.sha256 ?? null,
+    timing: edit?.timing ?? null,
+    freshDiffPixels: null,
+  };
+  gate.edits.push(record);
+  return record;
 }
 
 function checkHotReload(gate, label, hotReload, fresh, edit = hotReload.edit) {
-  checkEdit(gate, label, edit);
+  const record = checkEdit(gate, label, edit);
   if (!edit?.canvasPath || !hotReload.canvasPath || !fresh.canvasPath) {
     gate.check(false, `[${label}] no before, edited or fresh canvas to compare`);
     return;
@@ -331,6 +351,7 @@ function checkHotReload(gate, label, hotReload, fresh, edit = hotReload.edit) {
     gate.check(false, `[${label}] ${error.message}`);
     return;
   }
+  record.freshDiffPixels = diff.diffPixels;
   gate.check(
     before.diffPixels > 0,
     `[${label}] the initial canvas matches the fresh edit. The scene never drew or the edit changes nothing`
@@ -421,13 +442,14 @@ async function main() {
   // A build between the two runs gives them different code, which the pair
   // cannot survive, so the bundle's mtime must stay unchanged.
   const bundleStamp = statSync(bundle).mtimeMs;
+  const bundleSha256 = hash('sha256', readFileSync(bundle));
   const {
     workspace,
     withText,
     withoutText,
     noise,
     hotReload,
-    meshEdit,
+    meshEdits,
     cloth,
     energyEdit,
     shaderEdits,
@@ -462,7 +484,7 @@ async function main() {
     // The edit run recolours the mesh on disk mid-run. The fresh run, after it, opens
     // the edited scene cold. The two canvases must match exactly: the edit changes no
     // bounds, so the camera fit agrees, and a reload that drew anything else differs.
-    { label: 'hot-reload', scene: hotReload, edit: meshEdit },
+    { label: 'hot-reload', scene: hotReload, edit: meshEdits },
     { label: 'hot-reload-fresh', scene: hotReload },
     { label: 'energy-edit', scene: cloth, edit: energyEdit },
     // The cold render of the light edit is also the starting frame for the shader edit.
@@ -522,7 +544,7 @@ async function main() {
     });
   }
 
-  const gate = new GateFailures();
+  const gate = new GateResults();
   gate.check(
     statSync(bundle).mtimeMs === bundleStamp,
     'the webview bundle was rebuilt while the gate was running — the two scenes were ' +
@@ -566,7 +588,11 @@ async function main() {
       `canvas, floor is ${NOISE_INK_FLOOR}: the noise texture did not draw`
   );
 
-  checkHotReload(gate, 'hot-reload', reports['hot-reload'], reports['hot-reload-fresh']);
+  const meshRun = reports['hot-reload'];
+  const [recoloured, original, again] = meshRun.edits ?? [];
+  checkHotReload(gate, 'hot-reload', meshRun, reports['hot-reload-fresh'], recoloured);
+  checkHotReload(gate, 'mesh-restore', recoloured ?? {}, meshRun, original);
+  checkHotReload(gate, 'mesh-repeat', original ?? {}, reports['hot-reload-fresh'], again);
   checkHotReload(gate, 'energy-edit', reports['energy-edit'], reports['shader-edit']);
   const [shader, instance, reset] = reports['shader-edit'].edits ?? [];
   checkHotReload(gate, 'shader-edit', reports['shader-edit'], reports['shader-fresh'], shader);
@@ -596,7 +622,7 @@ async function main() {
     `  noise         ${noiseInk.width}x${noiseInk.height}  ink=${noiseInk.inkPixels}` +
       `  workers=${textureWork?.workers}  replies=${textureWork?.replies}`
   );
-  const editedInk = reports['hot-reload'].edit?.canvasReadback;
+  const editedInk = recoloured?.canvasReadback;
   console.log(
     `  hot-reload    ink before=${reports['hot-reload'].canvasReadback.inkPixels}` +
       `  after=${editedInk?.inkPixels}  fresh=${reports['hot-reload-fresh'].canvasReadback.inkPixels}`
@@ -617,6 +643,18 @@ async function main() {
     );
   }
 
+  const editReport = path.join(OUT_ROOT, 'edits.json');
+  const recording = {
+    passed: gate.ok,
+    vscodeBuild: path.basename(path.dirname(binary)),
+    node: process.version,
+    cpu: cpus()[0]?.model,
+    browser: reports['hot-reload'].browser,
+    bundleSha256,
+    edits: gate.edits,
+  };
+  writeFileSync(editReport, JSON.stringify(recording, null, 2) + '\n');
+  console.log(`[gate] disk edit timings and fresh render comparisons in ${editReport}`);
   if (!gate.ok) {
     console.error('\n[gate] FAILED');
     for (const failure of gate.failures) console.error(`  - ${failure}`);
