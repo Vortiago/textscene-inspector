@@ -24,9 +24,36 @@ const TIMINGS: FrameTimings = {
   uniformBufferBytesPerFrame: 6144,
   sceneRendersPerFrame: 0.5,
   steps: [
-    { step: 'Shadows', cpuMs: 0.5, gpuMs: 4.25, runsPerFrame: 2, drawCallsPerFrame: 12 },
-    { step: 'Fog', cpuMs: 0.25, gpuMs: 3, runsPerFrame: 1, drawCallsPerFrame: 0.5 },
-    { step: 'Other', cpuMs: 2.706, gpuMs: 0.875, runsPerFrame: 1, drawCallsPerFrame: 30 },
+    {
+      step: 'Shadows',
+      cpuMs: 0.5,
+      gpuMs: 4.25,
+      runsPerFrame: 2,
+      drawCallsPerFrame: 12,
+      trianglesPerFrame: 1432.5,
+      linesPerFrame: 0,
+      pointsPerFrame: 0,
+    },
+    {
+      step: 'Fog',
+      cpuMs: 0.25,
+      gpuMs: 3,
+      runsPerFrame: 1,
+      drawCallsPerFrame: 0.5,
+      trianglesPerFrame: 1,
+      linesPerFrame: 0,
+      pointsPerFrame: 2048,
+    },
+    {
+      step: 'Other',
+      cpuMs: 2.706,
+      gpuMs: 0.875,
+      runsPerFrame: 1,
+      drawCallsPerFrame: 30,
+      trianglesPerFrame: 0,
+      linesPerFrame: 15,
+      pointsPerFrame: 33,
+    },
   ],
 };
 
@@ -34,7 +61,8 @@ const STATS: FrameStats = { ...COUNTS, timings: TIMINGS };
 
 /** The text of each cell of the step table's row for `step`. */
 function rowCells(step: string): string[] {
-  const row = screen.getByRole('row', { name: new RegExp(`^${step}`) });
+  const table = screen.getByRole('table', { name: 'Time and draws by step' });
+  const row = within(table).getByRole('row', { name: new RegExp(`^${step}`) });
   return within(row)
     .getAllByRole('cell')
     .map((cell) => cell.textContent ?? '');
@@ -53,6 +81,16 @@ describe('PerformancePanel', () => {
   it("shows the objects and primitives per frame, as Godot's editor monitor names them", () => {
     render(<PerformancePanel stats={STATS} />);
     expect(screen.getByTestId('performance-objects').textContent).toBe('9 objects');
+    expect(screen.getByTestId('performance-primitives').textContent).toBe('4248.5 primitives');
+  });
+
+  it('shows submitted geometry separately from the scene primitive count', () => {
+    render(<PerformancePanel stats={STATS} />);
+    screen.getByText('Submitted geometry per frame').click();
+    const table = screen.getByRole('table', { name: 'Submitted geometry by step' });
+    expect(within(table).getByRole('row', { name: 'Shadows 1432.5 0 0' })).toBeTruthy();
+    expect(within(table).getByRole('row', { name: 'Fog 1 0 2048' })).toBeTruthy();
+    expect(within(table).getByRole('row', { name: 'Other 0 15 33' })).toBeTruthy();
     expect(screen.getByTestId('performance-primitives').textContent).toBe('4248.5 primitives');
   });
 

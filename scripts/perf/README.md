@@ -353,6 +353,16 @@ The preview JSON includes the browser version, capture options and the full
 If no GPU timer result arrives, the command still fails and the report retains the other
 measurements. A missing GPU time is `null`.
 
+Open **Submitted geometry per frame** in the Performance panel to see the triangles,
+lines and points issued by each step. The counts come from three.js draw statistics
+and include instances, repeated draws and internal passes. A full-screen copy can
+cost one draw whether it submits millions of points or one triangle. The scene's
+primitive count follows Godot's editor monitor and excludes internal passes.
+The recording stores these as `trianglesPerFrame`, `linesPerFrame` and
+`pointsPerFrame` on each entry of `recording.timings.steps`. The run report and
+`pnpm perf:compare` include the same values. Compare two recordings with geometry
+counts or two without them.
+
 `recording.timings.gpuBusyShare` divides the mean GPU time of the samples that arrived by
 the mean frame interval. The Performance panel and run report show the same share as a
 percentage. For example, 4 ms of GPU commands in a 16 ms interval gives 25%. At low shares

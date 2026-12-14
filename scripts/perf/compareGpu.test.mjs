@@ -101,6 +101,37 @@ describe('CPU frames in GPU reports', () => {
 });
 
 describe('GPU recordings in perf:compare', () => {
+  it('distinguishes one point per pixel from a single triangle at the same draw count', () => {
+    const before = profile(8);
+    const after = profile(3);
+    Object.assign(before.recording.timings.steps[0], {
+      trianglesPerFrame: 0,
+      linesPerFrame: 0,
+      pointsPerFrame: 2174080,
+    });
+    Object.assign(after.recording.timings.steps[0], {
+      trianglesPerFrame: 1,
+      linesPerFrame: 0,
+      pointsPerFrame: 0,
+    });
+    const { results } = compareReports([before, after]);
+    expect(results).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          label: 'Step Shadows',
+          metric: 'pointsPerFrame',
+          before: 2174080,
+          after: 0,
+        }),
+        expect.objectContaining({ label: 'Step Shadows', metric: 'trianglesPerFrame', before: 0, after: 1 }),
+        expect.objectContaining({ label: 'Step Shadows', metric: 'linesPerFrame', before: 0, after: 0 }),
+      ])
+    );
+    expect(() => compareReports([profile(7), after])).toThrow('Mixed profiled');
+    delete after.recording.timings.steps[0].linesPerFrame;
+    expect(() => compareReports([before, after])).toThrow('missing or negative');
+  });
+
   it('compares matched runs across local ports and keeps the sample counts and draw data', () => {
     const right = profile(10);
     right.recording.device.url = 'http://localhost:4527/?fixture=level.tscn';

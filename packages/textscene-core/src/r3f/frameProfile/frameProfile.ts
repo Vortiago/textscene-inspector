@@ -262,7 +262,7 @@ class Profile implements FrameProfile {
   /** The step whose own time runs now, and the clock reading and draw count it started at. */
   private current: StepKey = 'Other';
   private segmentStart = 0;
-  private segmentDrawCalls = 0;
+  private readonly segmentStartDraws = { calls: 0, triangles: 0, lines: 0, points: 0 };
   /** Written only by `startTimings` and `stopTimings`. */
   private gpu: GpuTimer<Segment> | null = null;
   private stopCountingUploads: (() => void) | null = null;
@@ -321,7 +321,7 @@ class Profile implements FrameProfile {
     this.renderer.info.reset();
     this.current = 'Other';
     this.segmentStart = this.frameStart;
-    this.segmentDrawCalls = 0;
+    if (this.isTimed) this.startDrawCount();
     this.gpu?.switchTo(STEP_SEGMENTS.get('Other')!);
   }
 
@@ -384,7 +384,7 @@ class Profile implements FrameProfile {
   /** @perFrame */
   runStep<A>(step: RenderStep, draw: (arg: A) => void, arg: A): void {
     if (!this.isFrameOpen) return draw(arg);
-    if (this.isTimed) for (let i = 0; i <= this.recordings.length; i++) add(this.sumsAt(i).stepRuns, step, 1);
+    if (this.isTimed) for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).workOf(step).runs++;
     const outer = this.current;
     this.switchTo(step);
     try {
@@ -439,7 +439,7 @@ class Profile implements FrameProfile {
     this.isTimed = true;
     this.resources = new RenderResources(this.renderer, this.now);
     this.segmentStart = this.now();
-    this.segmentDrawCalls = this.renderer.info.render.calls;
+    this.startDrawCount();
     const context = this.renderer.getContext() as WebGL2RenderingContext;
     this.gpu = GpuTimer.create(context);
     const stopTextures = countTextureUploads(context, this.onUpload(addTextureUpload));
@@ -620,6 +620,16 @@ class Profile implements FrameProfile {
     this.gpu?.switchTo(STEP_SEGMENTS.get(next)!);
   }
 
+  /** @perFrame */
+  private startDrawCount(): void {
+    const prior = this.segmentStartDraws;
+    const render = this.renderer.info.render;
+    prior.calls = render.calls;
+    prior.triangles = render.triangles;
+    prior.lines = render.lines;
+    prior.points = render.points;
+  }
+
   // Untimed, the steps only switch: `innermostStep` still reads them, and no sum grows.
   /** @perFrame */
   private endSegment(): void {
@@ -627,14 +637,17 @@ class Profile implements FrameProfile {
     const time = this.now();
     const cpuMs = time - this.segmentStart;
     this.segmentStart = time;
-    const drawCalls = this.renderer.info.render.calls;
-    const segmentDrawCalls = drawCalls - this.segmentDrawCalls;
-    this.segmentDrawCalls = drawCalls;
+    const render = this.renderer.info.render;
+    const prior = this.segmentStartDraws;
     for (let i = 0; i <= this.recordings.length; i++) {
-      const sums = this.sumsAt(i);
-      add(sums.stepCpuMs, this.current, cpuMs);
-      add(sums.stepDrawCalls, this.current, segmentDrawCalls);
+      const work = this.sumsAt(i).workOf(this.current);
+      work.cpuMs += cpuMs;
+      work.calls += render.calls - prior.calls;
+      work.triangles += render.triangles - prior.triangles;
+      work.lines += render.lines - prior.lines;
+      work.points += render.points - prior.points;
     }
+    this.startDrawCount();
   }
 
   private readonly addGpuTime = ({ step, draw }: Segment, ns: number, frame: number): void => {

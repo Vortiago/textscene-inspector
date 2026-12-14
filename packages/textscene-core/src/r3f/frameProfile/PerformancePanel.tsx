@@ -67,13 +67,44 @@ function WindowStats({ stats, loadMs }: { stats: FrameStats; loadMs: number | nu
       </div>
       {stats.resources && <ResourcePanel resources={stats.resources} />}
       {stats.timings && <StepTable steps={stats.timings.steps} />}
+      {stats.timings && <GeometryTable steps={stats.timings.steps} />}
     </>
+  );
+}
+
+function GeometryTable({ steps }: { steps: FrameTimings['steps'] }) {
+  return (
+    <details className={styles.resources}>
+      <summary>Submitted geometry per frame</summary>
+      <table className={styles.steps} aria-label="Submitted geometry by step">
+        <thead>
+          <tr>
+            <th scope="col">Step</th>
+            <th scope="col">Triangles</th>
+            <th scope="col">Lines</th>
+            <th scope="col">Points</th>
+          </tr>
+        </thead>
+        <tbody>
+          {steps.map(({ step, trianglesPerFrame, linesPerFrame, pointsPerFrame }) =>
+            trianglesPerFrame || linesPerFrame || pointsPerFrame ? (
+              <tr key={step}>
+                <th scope="row">{step}</th>
+                <td>{formatCount(trianglesPerFrame)}</td>
+                <td>{formatCount(linesPerFrame)}</td>
+                <td>{formatCount(pointsPerFrame)}</td>
+              </tr>
+            ) : null
+          )}
+        </tbody>
+      </table>
+    </details>
   );
 }
 
 function StepTable({ steps }: { steps: FrameTimings['steps'] }) {
   return (
-    <table className={styles.steps}>
+    <table className={styles.steps} aria-label="Time and draws by step">
       <thead>
         <tr>
           <th scope="col">Step</th>

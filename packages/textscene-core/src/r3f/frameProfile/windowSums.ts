@@ -10,6 +10,16 @@ const STEP_KEYS: readonly StepKey[] = [...RENDER_STEPS, 'Other'];
 
 export const NS_PER_MS = 1e6;
 
+/** One entry per active step per window, shared by all its timed segments. */
+class StepWork {
+  runs = 0;
+  cpuMs = 0;
+  calls = 0;
+  triangles = 0;
+  lines = 0;
+  points = 0;
+}
+
 /** One run's sums: a published window's, reset each time it publishes, or a recording's. */
 export class WindowSums {
   frames = 0;
@@ -24,12 +34,20 @@ export class WindowSums {
   uniformBufferUploads = 0;
   uniformBufferBytes = 0;
   sceneRenders = 0;
-  readonly stepCpuMs = new Map<StepKey, number>();
-  readonly stepRuns = new Map<StepKey, number>();
-  readonly stepDrawCalls = new Map<StepKey, number>();
+  readonly stepWork = new Map<StepKey, StepWork>();
   gpuFrames = 0;
   gpuNs = 0;
   readonly stepGpuNs = new Map<StepKey, number>();
+
+  /** @perFrame */
+  workOf(step: StepKey): StepWork {
+    let work = this.stepWork.get(step);
+    if (!work) {
+      work = new StepWork();
+      this.stepWork.set(step, work);
+    }
+    return work;
+  }
 
   /** A GPU time per frame from `ns`, or null while no frame's GPU result has arrived in the run. */
   gpuMsPerFrame(ns: number): number | null {
@@ -58,18 +76,22 @@ export function statsOf(
 }
 
 function timingsOf(sums: WindowSums, hasGpuTimer: boolean, frameMs: number): FrameTimings {
-  const { frames, gpuNs, uploads, sceneRenders, stepCpuMs, stepRuns, stepDrawCalls, stepGpuNs } = sums;
+  const { frames, gpuNs, uploads, sceneRenders, stepWork, stepGpuNs } = sums;
   const steps: StepStats[] = [];
   for (const step of STEP_KEYS) {
-    const runs = step === 'Other' ? frames : (stepRuns.get(step) ?? 0);
+    const work = stepWork.get(step);
+    const runs = step === 'Other' ? frames : (work?.runs ?? 0);
     // A GPU result arrives frames late, so a step that did not run keeps its row: rows sum to the GPU time.
     if (runs === 0 && !stepGpuNs.has(step)) continue;
     steps.push({
       step,
-      cpuMs: (stepCpuMs.get(step) ?? 0) / frames,
+      cpuMs: (work?.cpuMs ?? 0) / frames,
       gpuMs: sums.gpuMsPerFrame(stepGpuNs.get(step) ?? 0),
       runsPerFrame: runs / frames,
-      drawCallsPerFrame: (stepDrawCalls.get(step) ?? 0) / frames,
+      drawCallsPerFrame: (work?.calls ?? 0) / frames,
+      trianglesPerFrame: (work?.triangles ?? 0) / frames,
+      linesPerFrame: (work?.lines ?? 0) / frames,
+      pointsPerFrame: (work?.points ?? 0) / frames,
     });
   }
   const gpuMs = sums.gpuMsPerFrame(gpuNs);

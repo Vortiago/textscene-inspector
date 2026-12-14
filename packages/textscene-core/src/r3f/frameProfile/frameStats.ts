@@ -46,6 +46,10 @@ export interface StepStats {
   runsPerFrame: number;
   /** The step's own draw calls per frame, without those of the steps nested in it. */
   drawCallsPerFrame: number;
+  /** WebGL primitives submitted by this step, including internal passes and instances. */
+  trianglesPerFrame: number;
+  linesPerFrame: number;
+  pointsPerFrame: number;
 }
 
 export interface FrameStats {

@@ -350,9 +350,12 @@ function gpuRun(report, index) {
   add('GPU frame', { lowMs, medianMs, highMs, gpuMs, frameMs, gpuBusyShare });
   if (lowMs > medianMs || medianMs > highMs || !frameMs || gpuBusyShare !== gpuMs / frameMs)
     throw problem('inconsistent frame spread or busy share');
+  const geometry = ['trianglesPerFrame', 'linesPerFrame', 'pointsPerFrame'];
+  const recordedGeometry = steps.some((s) => geometry.some((key) => s?.[key] !== undefined));
   for (const s of steps) {
     if (!named(s?.step)) throw problem('unnamed step');
     const step = { gpuMs: s.gpuMs, drawCallsPerFrame: s.drawCallsPerFrame };
+    if (recordedGeometry) for (const key of geometry) step[key] = s[key];
     if (s.cpuMs !== undefined) step.cpuMs = s.cpuMs;
     add(`Step ${s.step}`, step);
   }
@@ -519,6 +522,7 @@ export function compareReports(reports) {
         throw new Error(`Report ${index + 1} differs for ${label}`);
       if (
         'gcTotalMs' in metrics !== 'gcTotalMs' in row.metrics ||
+        'pointsPerFrame' in metrics !== 'pointsPerFrame' in row.metrics ||
         'cpuMs' in metrics !== 'cpuMs' in row.metrics ||
         'bytesPerBatch' in metrics !== 'bytesPerBatch' in row.metrics
       )
