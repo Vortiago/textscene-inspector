@@ -77,7 +77,7 @@ export function checkPerformanceRun(gate, { issueUrl, reason, diagnostics }) {
   );
   gate.check(title.startsWith('Performance run: '), `[performance run] expected a run title, got "${title}"`);
   gate.check(
-    body.includes('| Step | CPU ms | GPU ms | Draws | Runs |') &&
+    body.includes('| Step | CPU ms | GPU ms | Draws | Runs | Triangles | Lines | Points |') &&
       body.includes('| Draw step | Object | Material |'),
     `[performance run] expected the step and draw tables in the issue body, got "${body.slice(0, 200)}"`
   );

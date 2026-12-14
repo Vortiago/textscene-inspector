@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { PerformancePanel } from './PerformancePanel';
+import { PERFORMANCE_TESTIDS } from './performanceTestIds';
 import type { FrameStats, FrameTimings } from './frameStats';
 
 const COUNTS: FrameStats = {
@@ -62,6 +63,7 @@ const STATS: FrameStats = { ...COUNTS, timings: TIMINGS };
 /** The text of each cell of the step table's row for `step`. */
 function rowCells(step: string): string[] {
   const table = screen.getByRole('table', { name: 'Time and draws by step' });
+  expect(screen.getByTestId(PERFORMANCE_TESTIDS.steps)).toBe(table);
   const row = within(table).getByRole('row', { name: new RegExp(`^${step}`) });
   return within(row)
     .getAllByRole('cell')
@@ -88,6 +90,7 @@ describe('PerformancePanel', () => {
     render(<PerformancePanel stats={STATS} />);
     screen.getByText('Submitted geometry per frame').click();
     const table = screen.getByRole('table', { name: 'Submitted geometry by step' });
+    expect(screen.getByTestId(PERFORMANCE_TESTIDS.geometry)).toBe(table);
     expect(within(table).getByRole('row', { name: 'Shadows 1432.5 0 0' })).toBeTruthy();
     expect(within(table).getByRole('row', { name: 'Fog 1 0 2048' })).toBeTruthy();
     expect(within(table).getByRole('row', { name: 'Other 0 15 33' })).toBeTruthy();

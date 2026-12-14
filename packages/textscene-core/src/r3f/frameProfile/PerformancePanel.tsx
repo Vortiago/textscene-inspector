@@ -76,7 +76,11 @@ function GeometryTable({ steps }: { steps: FrameTimings['steps'] }) {
   return (
     <details className={styles.resources}>
       <summary>Submitted geometry per frame</summary>
-      <table className={styles.steps} aria-label="Submitted geometry by step">
+      <table
+        className={styles.steps}
+        aria-label="Submitted geometry by step"
+        data-testid={PERFORMANCE_TESTIDS.geometry}
+      >
         <thead>
           <tr>
             <th scope="col">Step</th>
@@ -104,7 +108,11 @@ function GeometryTable({ steps }: { steps: FrameTimings['steps'] }) {
 
 function StepTable({ steps }: { steps: FrameTimings['steps'] }) {
   return (
-    <table className={styles.steps} aria-label="Time and draws by step">
+    <table
+      className={styles.steps}
+      aria-label="Time and draws by step"
+      data-testid={PERFORMANCE_TESTIDS.steps}
+    >
       <thead>
         <tr>
           <th scope="col">Step</th>

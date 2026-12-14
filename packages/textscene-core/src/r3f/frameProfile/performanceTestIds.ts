@@ -5,6 +5,8 @@
  */
 export const PERFORMANCE_TESTIDS = {
   overlay: 'performance-overlay',
+  steps: 'performance-step-timings',
+  geometry: 'performance-step-geometry',
   frameMs: 'performance-frame',
   drawCalls: 'performance-draws',
   sceneRenders: 'performance-scene-renders',

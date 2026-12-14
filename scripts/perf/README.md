@@ -388,6 +388,12 @@ The recording stores these as `trianglesPerFrame`, `linesPerFrame` and
 `pnpm perf:compare` include the same values. Compare two recordings with geometry
 counts or two without them.
 
+The work budgets in `scripts/perf/scenes.mjs` can list `pointSteps` where points
+must stay within a measured limit. The comparison treats an absent limit as zero.
+Run `pnpm test:perf --scene demo-3d-platformer` to check the depth copy and
+`pnpm test:perf --scene ssil` to check the previous frame. A copy that goes
+back to one point per pixel can still use a single draw.
+
 `recording.timings.gpuBusyShare` divides the mean GPU time of the samples that arrived by
 the mean frame interval. The Performance panel and run report show the same share as a
 percentage. For example, 4 ms of GPU commands in a 16 ms interval gives 25%. At low shares
