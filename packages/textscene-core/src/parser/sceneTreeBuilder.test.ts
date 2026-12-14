@@ -226,6 +226,110 @@ describe('seatScene', () => {
       expect(root!.children[0]!.children).toEqual([]);
     });
 
+    describe('a parent named by an override heading', () => {
+      const inst = node('Inst', '.', { instance: 'ExtResource("1")' });
+      const override = (name: string, parent: string) =>
+        node(name, parent, { type: 'Node', overridesExistingNode: true });
+      const torso = override('Torso', 'Inst');
+      const seats = (parent: TscnNode) =>
+        parent.children.map(({ name, instanceSubPath }) => [name, instanceSubPath]);
+
+      it('seats the child beside the override and keeps the full path for later headings', () => {
+        const hat = node('Hat', 'Inst/Torso', { rawProperties: { unique_name_in_owner: 'true' } });
+        const heads = [node('Root'), inst, torso, hat, node('Pin', 'Inst/Torso/Hat')];
+        const { seated, roots, resolve, ownership } = seatScene(originsOf(heads));
+        const placed = seated.get(hat)!;
+
+        expect(seats(seated.get(inst)!)).toEqual([
+          ['Torso', undefined],
+          ['Hat', 'Torso'],
+        ]);
+        expect(seated.get(torso)!.children).toEqual([]);
+        expect(seatedParents(roots).has(placed)).toBe(false);
+        expect(seats(placed)).toEqual([['Pin', undefined]]);
+        expect(resolve('Inst/Torso/Hat')).toEqual({ status: 'found', node: placed });
+        expect(ownership.claims.get('%Hat')).toEqual({
+          node: placed,
+          path: 'Root/Inst/Hat',
+          livePath: 'Root/Inst/Torso/Hat',
+        });
+        expect(ownership.insideInstances.get('Root/Inst/Torso')).toEqual({
+          isAdded: false,
+          isRootOwned: false,
+        });
+        expect(ownership.insideInstances.get('Root/Inst/Torso/Hat')).toEqual({
+          isAdded: true,
+          isRootOwned: true,
+        });
+      });
+
+      it('keeps the whole chain of overrides in the sub-path', () => {
+        const [root] = build([
+          node('Root'),
+          inst,
+          torso,
+          override('Arm', 'Inst/Torso'),
+          node('Hat', 'Inst/Torso/Arm'),
+        ]);
+        expect(seats(root!.children[0]!)).toEqual([
+          ['Torso', undefined],
+          ['Arm', 'Torso'],
+          ['Hat', 'Torso/Arm'],
+        ]);
+      });
+
+      it('anchors at an inherited root', () => {
+        const [root] = build([
+          node('Root', undefined, { instance: inst.instance }),
+          override('Mid', '.'),
+          node('Leaf', 'Mid'),
+        ]);
+        expect(seats(root!)).toEqual([
+          ['Mid', undefined],
+          ['Leaf', 'Mid'],
+        ]);
+      });
+
+      it('anchors at the nearest nested instance', () => {
+        const inner = node('Inst2', 'Inst', { instance: 'ExtResource("2")' });
+        const { seated } = seatScene(
+          originsOf([node('Root'), inst, inner, override('T', 'Inst/Inst2'), node('H', 'Inst/Inst2/T')])
+        );
+        expect(seats(seated.get(inner)!)).toEqual([
+          ['T', undefined],
+          ['H', 'T'],
+        ]);
+      });
+
+      it('uses the child heading order and records its parent trail fallback', () => {
+        const heads = [node('Root'), inst, torso, node('Other', 'Inst'), node('Hat', 'Inst/Torso')];
+        const { seated } = seatScene(withOrigin(originsOf(heads, { Other: 7 }), 4, { idTrail: [7] }));
+        expect(seats(seated.get(inst)!)).toEqual([
+          ['Torso', undefined],
+          ['Other', undefined],
+          ['Hat', 'Torso'],
+        ]);
+        expect(seated.get(heads[4]!)!.parentTrailFallback).toEqual({ path: 'Inst/Other' });
+      });
+
+      it('keeps the child below an override seated by a trail inside instance content', () => {
+        const cap = {
+          ...override('Cap', 'Gone'),
+          owner: '.',
+          rawProperties: { unique_name_in_owner: 'true' },
+        };
+        const heads = [node('Root'), inst, cap, node('Hat', '%Cap')];
+        const { seated } = seatScene(withOrigin(originsOf(heads, { Inst: 7 }), 2, { idTrail: [7, 3] }));
+        expect(seated.get(cap)!.parentContentTrail).toEqual([3]);
+        expect(seats(seated.get(cap)!)).toEqual([['Hat', undefined]]);
+      });
+
+      it('keeps the child below a type-less heading with no enclosing instance', () => {
+        const [root] = build([node('Root'), override('Mid', '.'), node('Leaf', 'Mid')]);
+        expect(seats(root!.children[0]!)).toEqual([['Leaf', undefined]]);
+      });
+    });
+
     it('descends through an override heading standing between the instance and the path', () => {
       // Godot's shape for editable children: `Inside` overrides a node the base scene
       // declares, with no `type=`, and its children live in that scene. Read as an

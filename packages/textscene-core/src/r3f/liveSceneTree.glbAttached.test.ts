@@ -132,17 +132,9 @@ describe('a property override of an instanced GLB, in the live tree', () => {
       'Rig/AnimationPlayer',
     ]);
   });
-});
 
-describe('nodes below a property override of an instanced GLB, in the live tree', () => {
   it('sit where Godot adds them: below the GLB node the override chain names', () => {
-    const override = (name: string, children: TscnNode[]): TscnNode => ({
-      ...makeNode(name, 'Node'),
-      overridesExistingNode: true,
-      children,
-    });
-    const marker = makeNode('Marker', 'Marker3D');
-    const nested = [override('Skeleton', [override('Torso', [marker])])];
+    const nested = [override('Skeleton'), override('Torso', 'Skeleton'), typed('Marker', 'Skeleton/Torso')];
 
     expect(pathsBelowRig(nested, () => true)).toEqual([
       'Rig',
