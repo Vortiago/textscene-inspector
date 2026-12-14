@@ -12,7 +12,7 @@ import { groupsOf, imageOf } from '../dispatchShapes.js';
 import { drawGodotDepth } from '../godotDepth.js';
 import type { ReflectionBuffers } from './reflectionBuffers.js';
 import { drawSeparableFilter } from './separableFilter.js';
-import { noteEffectStage } from '../effectStages.js';
+import { effectStageReader } from '../effectStageReader.js';
 
 /** The frame one reflection reads, as WebGL drew it, and the camera and settings it traces with. */
 export interface ReflectionInputs {
@@ -72,10 +72,11 @@ export function generateReflection(
  * @perFrame
  */
 function noteStages(gl: THREE.WebGLRenderer, buffers: ReflectionBuffers): void {
+  const noteEffectStage = effectStageReader();
+  if (!noteEffectStage) return;
   if (buffers.frameDepth) noteEffectStage(gl, 'frame depth', buffers.frameDepth);
   if (buffers.normalRoughness) noteEffectStage(gl, 'half normal roughness', buffers.normalRoughness);
-  for (let mip = 0; mip < buffers.hizLevels.length; mip++)
-    noteEffectStage(gl, 'hiz', buffers.hizLevels[mip]!);
+  noteEffectStage(gl, 'hiz', buffers.hizLevels);
   noteEffectStage(gl, 'trace', buffers.colorLevels[0]!);
   noteEffectStage(gl, 'mip level', buffers.mipLevel);
   if (buffers.final) noteEffectStage(gl, 'resolve', buffers.final);

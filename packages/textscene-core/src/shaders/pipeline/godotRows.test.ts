@@ -105,6 +105,32 @@ describe('uprightCamera', () => {
     expect(uprightCamera(camera)).toBe(camera);
   });
 
+  it('retains the upright lens across pose edits and replaces it for a changed projection', () => {
+    const camera = perspective();
+    const other = perspective();
+    function read(view: THREE.PerspectiveCamera) {
+      let seen: THREE.PerspectiveCamera | undefined;
+      const gl = { render: () => (seen = uprightCamera(view)) } as unknown as THREE.WebGLRenderer;
+      renderInGodotRows(gl, new THREE.Scene(), view);
+      return seen!;
+    }
+    const first = read(camera);
+    const original = first.projectionMatrix.clone();
+    expect(read(other)).not.toBe(first);
+    camera.position.set(1, -2, 3);
+    camera.updateMatrixWorld();
+    const moved = read(camera);
+    expect(moved === first).toBe(true);
+    expect(moved.matrixWorld).toBe(camera.matrixWorld);
+    camera.setViewOffset(999, 723, 25, 43, 317, 257);
+    const edited = read(camera);
+    expect(edited).not.toBe(first);
+    expect(edited.projectionMatrix).toEqual(camera.projectionMatrix);
+    expect(edited.projectionMatrixInverse).toEqual(camera.projectionMatrix.clone().invert());
+    expect(first.projectionMatrix).toEqual(original);
+    expect(read(camera) === edited).toBe(true);
+  });
+
   it('answers a stand-in with the upright projection and its inverse inside a render in Godot rows', () => {
     const camera = perspective();
     const upright = camera.projectionMatrix.clone();

@@ -4,13 +4,15 @@ import { writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import { sourceServer } from '../sourceServer.mjs';
 import { batchTimes } from './batchTimes.mjs';
+import { sampleBatches, samplingInterval } from './batchAllocations.mjs';
 import { parseLightOptions } from './lightOptions.mjs';
 
 const width = 1920;
 const height = 1080;
 const lightCount = 64; // Eight rows of eight lights span two 32-bit masks.
 const surfaceCount = 256; // A 16 by 16 grid gives each light several overlapping draws.
-const warmup = 20; // Repeat each camera and lighting phase before starting the timer.
+const options = parseLightOptions(process.argv.slice(2));
+const warmup = options.warmup ?? 20; // Repeat each camera and lighting phase before starting the timer.
 const samples = 80; // Eight observations in the upper tenth for the p90 measurement.
 const spatial = '/packages/textscene-core/src/shaders/spatial/';
 
@@ -32,8 +34,20 @@ function lightAt(THREE, index) {
   };
 }
 
+function workload(name, step, observe) {
+  return { name, step, observe };
+}
+
+function warm(step) {
+  for (let i = 0; i < warmup; i++) step(i % samples);
+}
+
+function checksumOf(checksum, value) {
+  return (Math.imul(checksum, 31) + value) >>> 0;
+}
+
 function measure(name, step, observe) {
-  for (let i = 0; i < warmup; i++) step(i);
+  warm(step);
   const times = [];
   let checksum = 0;
   const observation = observe?.();
@@ -42,13 +56,14 @@ function measure(name, step, observe) {
     const value = step(i);
     times.push(performance.now() - start);
     observation?.sample();
-    checksum = (Math.imul(checksum, 31) + value) >>> 0;
+    checksum = checksumOf(checksum, value);
   }
   const timings = batchTimes(times.map((time) => Number(time.toFixed(4))));
   return { name, ...timings, checksum, ...observation?.summary() };
 }
 
-function record(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) {
+/** Consume each workload before advancing. The next one can change the same lights or camera. */
+function* lighting(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) {
   const lights = Array.from({ length: lightCount }, (_, index) => lightAt(THREE, index));
   const surfaces = Array.from({ length: surfaceCount }, (_, i) =>
     new THREE.Box3().setFromCenterAndSize(
@@ -65,18 +80,18 @@ function record(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) 
     }
     return score;
   }
-  const results = [measure('pair plain lights', () => pair())];
+  yield workload('pair plain lights', () => pair());
   for (let i = 0; i < lights.length; i += 4) {
     lights[i].size = 0.2;
     lights[i + 1].projectorRect = new THREE.Vector4(0, 0, 1, 1);
   }
-  results.push(measure('pair mixed lights', () => pair()));
+  yield workload('pair mixed lights', () => pair());
   // A comparison checkout may only have the package entry point.
   if (RenderLightPairs) {
     const pairs = new RenderLightPairs();
     pairs.update(lights);
     for (const box of surfaces) deepStrictEqual(pairs.forBox(box, 1), pairedLightsOf(lights, box, 1));
-    results.push(measure('pair mixed lights per render', () => pair(pairs)));
+    yield workload('pair mixed lights per render', () => pair(pairs));
   }
   const camera = new THREE.PerspectiveCamera(60, width / height, 0.05, 100);
   let texture;
@@ -93,53 +108,107 @@ function record(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) 
     ],
   ]);
   function observe() {
-    let last = cluster.words;
+    let last = cluster.words.buffer;
     let allocatedBytes = 0;
+    const tiles = createHash('sha256');
     return {
       sample() {
-        if (cluster.words !== last) allocatedBytes += cluster.words.byteLength;
-        last = cluster.words;
+        const storage = cluster.words.buffer;
+        if (storage !== last) allocatedBytes += storage.byteLength;
+        last = storage;
+        tiles.update(cluster.words);
       },
       summary() {
         return {
           replacedClusterBytes: allocatedBytes,
+          clusterSha256: tiles.digest('hex'),
           finalRowsSha256: createHash('sha256').update(texture.image.data).digest('hex'),
         };
       },
     };
   }
-  function draw() {
-    cluster = showSceneElements(buffers, { camera, width, height, positionalLights: lights.slice() });
+  function draw(view = camera, w = width, h = height, active = lights) {
+    cluster = showSceneElements(buffers, {
+      camera: view,
+      width: w,
+      height: h,
+      positionalLights: active.slice(),
+    });
     return cluster.words[Math.floor(cluster.height / 2) * (cluster.typeSize / cluster.height)];
   }
-  results.push(measure('unchanged light values', draw, observe));
-  results.push(
-    measure(
-      'animate energy',
-      (i) => {
-        lights[0].energy = 1 + (i % 10) * 0.1;
-        return draw();
-      },
-      observe
-    )
+  yield workload('unchanged light values', () => draw(), observe);
+  yield workload(
+    'animate energy',
+    (i) => {
+      lights[0].energy = 1 + (i % 10) * 0.1;
+      return draw();
+    },
+    observe
   );
-  results.push(
-    measure(
-      'pan camera',
-      (i) => {
-        camera.position.x = i / samples;
-        camera.updateMatrixWorld();
-        return draw();
-      },
-      observe
-    )
+  yield workload(
+    'pan camera',
+    (i) => {
+      camera.position.x = i / samples;
+      camera.updateMatrixWorld();
+      return draw();
+    },
+    observe
   );
-  return results;
+  camera.position.x = 0;
+  camera.updateMatrixWorld();
+  yield workload(
+    'move and resize lights',
+    (i) => {
+      for (let j = 0; j < lights.length; j++) {
+        const light = lights[j];
+        const angle = ((i + j) / samples) * Math.PI * 2;
+        const depth = Math.floor(j / 8) * 3 + 1;
+        light.transform.makeRotationY(angle).setPosition((j % 8) * 3 - 10, 1, 5 * Math.sin(angle) - depth);
+        light.range = 3 + Math.cos(angle);
+        light.spotAngle = 45 + 25 * Math.sin(angle);
+      }
+      return draw();
+    },
+    observe
+  );
+  const parallel = new THREE.OrthographicCamera(-16, 16, 9, -9, 0.05, 100);
+  for (let i = 0; i < lights.length; i += 8) {
+    lights[i].isSpot = false;
+    lights[i].area = { size: new THREE.Vector2(2, 1 + i / 16) };
+  }
+  yield workload(
+    'zoom and switch projection',
+    (i) => {
+      const view = i % 20 < 10 ? camera : parallel;
+      view.zoom = 0.75 + (i % 10) / 8;
+      view.setViewOffset(width + 16, height + 16, i % 16, 15 - (i % 16), width, height);
+      return draw(view);
+    },
+    observe
+  );
+  const small = new THREE.PerspectiveCamera(55, 1280 / 720, 0.05, 100);
+  small.position.x = 2;
+  small.updateMatrixWorld();
+  camera.clearViewOffset();
+  for (const active of [lights, []]) {
+    yield workload(
+      active.length ? 'alternate lit viewports' : 'alternate empty viewports',
+      (i) => (i % 2 ? draw(small, 1280, 720, active) : draw(camera, width, height, active)),
+      observe
+    );
+  }
 }
 
 function recordCameraRows(uniforms) {
   const names = ['projection_matrix', 'inv_projection_matrix', 'view_matrix', 'inv_view_matrix'];
-  const entries = names.map((name) => uniforms.get('scene_data_block.data.' + name));
+  if (uniforms.has('scene_data_block.data.main_cam_inv_view_matrix')) names.push('main_cam_inv_view_matrix');
+  const read = (name) => uniforms.get('scene_data_block.data.' + name);
+  const entries = names.map(read);
+  const perView = ['projection_matrix_view', 'inv_projection_matrix_view'].map(read).filter(Boolean);
+  const viewport = read('viewport_size');
+  const pixel = read('screen_pixel_size');
+  const ambient = read('ambient_light_color_energy');
+  const vectors = new Float64Array(8);
   const digest = createHash('sha256');
   const matrix = new Float64Array(16);
   return {
@@ -148,6 +217,14 @@ function recordCameraRows(uniforms) {
         matrix.set(entry.value.elements);
         digest.update(matrix);
       }
+      for (const entry of perView) {
+        matrix.set((entry.array ?? entry.value)[0].elements);
+        digest.update(matrix);
+      }
+      viewport.value.toArray(vectors, 0);
+      pixel.value.toArray(vectors, 2);
+      ambient.value.toArray(vectors, 4);
+      digest.update(vectors);
     },
     summary() {
       return { cameraSha256: digest.digest('hex') };
@@ -169,9 +246,12 @@ function sceneWithCamera(THREE) {
   };
 }
 
-function bindViews(THREE, name, uniforms, bind) {
+function bindViews(THREE, name, uniforms, bind, perView = 1) {
   const scene = sceneWithCamera(THREE);
   const second = sceneWithCamera(THREE);
+  second.width = 1280;
+  second.height = 720;
+  second.ambientLight.setRGB(0.75, 0.5, 0);
   second.camera.position.z = 3;
   second.camera.rotation.y = -0.4;
   second.camera.fov = 83;
@@ -181,11 +261,14 @@ function bindViews(THREE, name, uniforms, bind) {
     camera.position.x = frame / samples;
     camera.zoom = 1 + frame / samples;
     camera.updateProjectionMatrix();
+    scene.width = width - 16 * (frame % 8);
+    scene.height = height - 9 * (frame % 8);
+    scene.ambientLight.r = frame / samples;
     scene.time = second.time = frame / 60;
     let checksum = 0;
     for (let index = 0; index < surfaceCount; index++) {
       // Reverse the order each frame so both cameras reach the digest outside the timer.
-      const view = alternate && (index + frame) % 2 ? second : scene;
+      const view = alternate && (Math.floor(index / perView) + frame) % 2 ? second : scene;
       const inverse = bind(view, index);
       checksum = Math.imul(checksum, 31) + Math.round(inverse.elements[0] * 1000);
     }
@@ -193,8 +276,12 @@ function bindViews(THREE, name, uniforms, bind) {
   }
   const observe = () => recordCameraRows(uniforms);
   return [
-    measure(name, (frame) => step(frame, false), observe),
-    measure(name + ' alternating cameras', (frame) => step(frame, true), observe),
+    workload(name, (frame) => step(frame, false), observe),
+    workload(
+      name + (perView === 1 ? ' alternating cameras' : ' across two views'),
+      (frame) => step(frame, true),
+      observe
+    ),
   ];
 }
 
@@ -207,21 +294,31 @@ function bindSurfaces(THREE, spatialFrameOf, SCENE_BINDINGS, writeBindings) {
   });
 }
 
-function bindCompatibility(
+function* bindProgram(
   THREE,
   { transpileSpatial, disposeSpatial },
-  { specialiseSpatial, writeSpatialBindings }
+  { specialiseSpatial, writeSpatialBindings },
+  renderingMethod
 ) {
   const shader = transpileSpatial('shader_type spatial; void fragment() { ALBEDO = vec3(0.5); }', {
-    renderingMethod: 'gl_compatibility',
+    renderingMethod,
   });
   try {
     specialiseSpatial(shader, { drawsDirectionalSoftShadows: false, directionalLights: [] });
     const inverse = shader.uniforms.get('scene_data_block.data.inv_projection_matrix');
-    return bindViews(THREE, 'bind Compatibility scene per surface', shader.uniforms, (scene) => {
-      writeSpatialBindings(shader, scene);
-      return inverse.value;
-    });
+    const name = renderingMethod === 'gl_compatibility' ? 'Compatibility' : 'Forward+';
+    // The Forward+ cluster belongs to a view, so bind each viewport's draws together.
+    const perView = renderingMethod === 'forward_plus' ? surfaceCount / 2 : 1;
+    yield* bindViews(
+      THREE,
+      `bind ${name} scene per surface`,
+      shader.uniforms,
+      (scene) => {
+        writeSpatialBindings(shader, scene);
+        return inverse.value;
+      },
+      perView
+    );
   } finally {
     disposeSpatial(shader);
   }
@@ -251,7 +348,7 @@ function packLightRows(THREE, TemplateBlock, dense) {
   const rows = block.writers.get('lighting.rows').array;
   const energy = block.writers.get('lighting.energy');
   for (let i = 0; i < lightCount; i++) rows[i] = new THREE.Vector4(i, 1, 2, 3);
-  return measure(
+  return workload(
     dense ? 'pack every light row' : 'pack one scalar beside light rows',
     (frame) => {
       let checksum = 0;
@@ -290,7 +387,7 @@ function packMaterialInputs(THREE, TemplateBlock) {
       return [name, array];
     })
   );
-  return measure(
+  return workload(
     'pack mixed material inputs',
     (frame) => {
       let checksum = 0;
@@ -322,7 +419,7 @@ function accessors(find) {
     ['MeshInstance3D', 'instance_shader_parameters/strength'],
     ['ColorRect', 'instance_shader_parameters/user_color'],
   ];
-  return measure('resolve host property methods', (frame) => {
+  return workload('resolve host property methods', (frame) => {
     let checksum = 0;
     for (let index = 0; index < surfaceCount; index++) {
       const [type, property] = edits[(frame + index) % edits.length];
@@ -335,12 +432,12 @@ function accessors(find) {
   });
 }
 
-function retainShadows(THREE, ViewportShadowAtlas) {
+function* retainShadows(THREE, ViewportShadowAtlas) {
   const atlas = new ViewportShadowAtlas();
   const lights = new Set(Array.from({ length: lightCount }, () => new THREE.PointLight()));
   for (const light of lights) atlas.bindShadow(light.shadow);
   try {
-    return measure('retain shadow maps', () => {
+    yield workload('retain shadow maps', () => {
       atlas.retain(lights);
       return lights.size;
     });
@@ -349,7 +446,7 @@ function retainShadows(THREE, ViewportShadowAtlas) {
   }
 }
 
-async function runCpu(root, { shadows, godot, eachCaster, shadowDraws }) {
+async function runCpu(root, { shadows, godot, eachCaster, shadowDraws, allocations }) {
   const server = await sourceServer(root);
   try {
     // The source loader and Node can hold different three.js constructors even at the same revision.
@@ -386,17 +483,38 @@ async function runCpu(root, { shadows, godot, eachCaster, shadowDraws }) {
     const { ViewportShadowAtlas } = await server.ssrLoadModule(
       '/packages/textscene-core/src/shaders/shadows/positional/viewportShadowAtlas.ts'
     );
-    const results = record(THREE, pairing, showSceneElements);
-    results.push(...bindSurfaces(THREE, spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings));
     const compiler = await server.ssrLoadModule(spatial + 'transpileSpatial.ts');
-    results.push(...bindCompatibility(THREE, compiler, bindings));
-    results.push(packLightRows(THREE, TemplateBlock, false), packLightRows(THREE, TemplateBlock, true));
-    results.push(packMaterialInputs(THREE, TemplateBlock));
-    results.push(retainShadows(THREE, ViewportShadowAtlas));
     const methods = await server.ssrLoadModule('/packages/textscene-core/src/scene/nodeMethods.ts');
-    results.push(accessors(methods.findPortedAccessor));
+    function* workloads() {
+      yield* lighting(THREE, pairing, showSceneElements);
+      yield* bindSurfaces(THREE, spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings);
+      yield* bindProgram(THREE, compiler, bindings, 'gl_compatibility');
+      yield packLightRows(THREE, TemplateBlock, false);
+      yield packLightRows(THREE, TemplateBlock, true);
+      yield packMaterialInputs(THREE, TemplateBlock);
+      yield* retainShadows(THREE, ViewportShadowAtlas);
+      yield accessors(methods.findPortedAccessor);
+      yield* bindProgram(THREE, compiler, bindings, 'forward_plus');
+    }
+
+    const results = [];
+    for (const { name, step, observe } of workloads()) results.push(measure(name, step, observe));
+    if (allocations) {
+      let index = 0;
+      for (const { name, step } of workloads()) {
+        const result = results[index++];
+        warm(step);
+        let checksum = 0;
+        result.allocations = await sampleBatches((frame) => {
+          checksum = checksumOf(checksum, step(frame));
+        }, samples);
+        if (result.name !== name || result.checksum !== checksum)
+          throw new Error(`Allocation run differs from the timed batch for ${name}`);
+      }
+    }
     return {
       ...setup,
+      ...(allocations && { samplingInterval }),
       width,
       height,
       lightCount,
@@ -408,7 +526,6 @@ async function runCpu(root, { shadows, godot, eachCaster, shadowDraws }) {
   }
 }
 
-const options = parseLightOptions(process.argv.slice(2));
 const { output, root, webgl, frames, godot } = options;
 let report;
 if (webgl) {

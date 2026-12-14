@@ -23,6 +23,19 @@ function frameCount(args) {
 export function parseLightOptions(argv) {
   const args = [...argv];
   const output = take(args, '--out');
+  const warmupArg = take(args, '--warmup');
+  const warmup = Number(warmupArg);
+  if (warmupArg !== null) {
+    if (args.includes('--webgl') || args.includes('--shadows'))
+      throw new Error('--warmup applies to CPU light workloads only');
+    if (!Number.isSafeInteger(warmup) || warmup <= 0) throw new Error('--warmup needs a positive integer');
+  }
+  const allocations = args.includes('--allocations');
+  if (allocations) {
+    if (args.includes('--webgl') || args.includes('--shadows'))
+      throw new Error('--allocations samples CPU light workloads only');
+    args.splice(args.indexOf('--allocations'), 1);
+  }
   if (args[0] === '--webgl') {
     const frames = frameCount(args);
     return { output, frames, webgl: args.slice(1) };
@@ -50,10 +63,11 @@ export function parseLightOptions(argv) {
   }
   if (args.length)
     throw new Error(
-      'Usage: pnpm perf:lights [--out <report.json>] [[--source <checkout>] [--shadows [--godot [--each-caster] [--webgl [--host-gpu [--saturate [count]]] [--frames <n>]]]] | --webgl [--frames <n>] [<scene> (--set | --set-same-pixels) <path>:<property>=<value> ...]]'
+      'Usage: pnpm perf:lights [--out <report.json>] [[--source <checkout>] [[--allocations] [--warmup <n>] | --shadows [--godot [--each-caster] [--webgl [--host-gpu [--saturate [count]]] [--frames <n>]]]] | --webgl [--frames <n>] [<scene> (--set | --set-same-pixels) <path>:<property>=<value> ...]]'
     );
   const root = source ? resolve(source) : REPO_ROOT;
   if (findRepoRoot(root) !== root) throw new Error(`Expected a checkout root at ${root}`);
   if (shadowDraws) return { output, root, shadows, godot, eachCaster, shadowDraws };
-  return shadows ? { output, root, shadows, godot, eachCaster } : { output, root };
+  if (shadows) return { output, root, shadows, godot, eachCaster };
+  return { output, root, ...(allocations && { allocations }), ...(warmupArg !== null && { warmup }) };
 }

@@ -4,6 +4,7 @@ import { preprocess } from '../preprocess.js';
 import { printTemplateStage } from '../printTemplate.js';
 import { variantLines } from '../variant.js';
 import { computePasses } from './computePasses.js';
+import { withHeldMembers } from './heldMembers.js';
 import { ownTemplateStage } from '../link.js';
 
 const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
@@ -24,6 +25,15 @@ function stageOf(main: string, globals = '') {
 const mainText = (stage: ReturnType<typeof stageOf>) => printTemplateStage(stage).split('void main()')[1]!;
 
 describe('computePasses', () => {
+  it('uses a direct depth copy only when the pass rules out a vertical flip', () => {
+    const stage = ownTemplateStage('effects/copy.glsl', 'compute', '#define MODE_SIMPLE_COPY_DEPTH\n');
+    const kind = (flags: number) =>
+      computePasses(withHeldMembers(stage, new Map([['params.flags', flags]])))[0]!.target.kind;
+    expect(kind(0)).toBe('image');
+    expect(kind(1 << 5)).toBe('scatter');
+    expect(computePasses(stage)[0]!.target.kind).toBe('scatter');
+  });
+
   it('draws one pass into each image the stage stores into', () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\nimageStore(first, ivec2(id), vec4(1.0));\nimageStore(second, ivec2(id), vec4(2.0));'

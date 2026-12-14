@@ -92,14 +92,18 @@ export function functionOf(variable) {
   return null;
 }
 
-/** Each variable `fn` reads, in the closures built inside it too, since those run with it. */
-export function variablesReadBy(fn, scopeManager) {
-  const variables = [];
+/** Include closures built in the frame, since they run with it. */
+function visitReads(fn, scopeManager, read) {
   const visit = (scope) => {
-    scope.references.forEach((reference) => reference.resolved && variables.push(reference.resolved));
+    scope.references.forEach((reference) => reference.resolved && read(reference));
     scope.childScopes.forEach(visit);
   };
   visit(scopeManager.acquire(fn));
+}
+
+export function variablesReadBy(fn, scopeManager) {
+  const variables = [];
+  visitReads(fn, scopeManager, (reference) => variables.push(reference.resolved));
   return variables;
 }
 
@@ -110,6 +114,45 @@ function returnedBy(fn) {
   return last?.type === 'ReturnStatement' ? last.argument : null;
 }
 
+function constValue(variable) {
+  const binding = variable?.defs[0];
+  return binding?.type === 'Variable' &&
+    binding.parent.kind === 'const' &&
+    binding.node.id.type === 'Identifier'
+    ? binding.node.init
+    : null;
+}
+
+// A perObject factory runs once per owner, but the method called on its result runs on every draw.
+function cachedMethod({ identifier, resolved }, sourceCode) {
+  const parent = identifier.parent;
+  const owner = parent.type === 'CallExpression' && parent.callee === identifier ? parent : identifier;
+  const member = owner.parent;
+  if (member.type !== 'MemberExpression' || member.object !== owner || member.parent.callee !== member)
+    return null;
+  const key = member.computed ? member.property.value : member.property.name;
+  if (typeof key !== 'string') return null;
+  const call = owner === identifier ? constValue(resolved) : owner;
+  if (call?.type !== 'CallExpression' || call.callee.type !== 'Identifier') return null;
+  const factory = constValue(findVariable(sourceCode, call.callee));
+  if (factory?.type !== 'CallExpression' || factory.callee.type !== 'Identifier') return null;
+  const imported = findVariable(sourceCode, factory.callee)?.defs[0];
+  if (
+    imported?.type !== 'ImportBinding' ||
+    imported.parent.source.value !== '@textscene/utils/perObject' ||
+    imported.node.imported?.name !== 'perObject'
+  )
+    return null;
+  const made = returnedBy(functionIn(factory.arguments[0]));
+  if (made?.type !== 'NewExpression' || made.callee.type !== 'Identifier') return null;
+  const declaring = findVariable(sourceCode, made.callee)?.defs[0]?.node;
+  if (declaring?.type !== 'ClassDeclaration') return null;
+  const method = declaring.body.body.find(
+    (part) => !part.static && (part.computed ? part.key?.value : part.key?.name) === key
+  );
+  return functionIn(method?.value);
+}
+
 /** A frame hook can receive a method of a local object, including one made by a memoised factory. */
 function hookFunction(value, sourceCode) {
   if (value?.type === 'Identifier') return functionOf(findVariable(sourceCode, value));
@@ -118,14 +161,7 @@ function hookFunction(value, sourceCode) {
   if (typeof key !== 'string') return null;
   let owner = value.object;
   if (owner.type === 'Identifier') {
-    const binding = findVariable(sourceCode, owner)?.defs[0];
-    if (
-      binding?.type !== 'Variable' ||
-      binding.parent.kind !== 'const' ||
-      binding.node.id.type !== 'Identifier'
-    )
-      return null;
-    owner = binding.node.init;
+    owner = constValue(findVariable(sourceCode, owner));
   }
   if (owner?.type === 'CallExpression' && nameOf(owner.callee) === 'useMemo')
     owner = returnedBy(functionIn(owner.arguments[0]));
@@ -151,7 +187,10 @@ export function perFrameFunctions(sourceCode, hookValues) {
   const reach = (fn) => {
     if (!fn || perFrame.has(fn) || isColdTagged(fn, sourceCode)) return;
     perFrame.add(fn);
-    variablesReadBy(fn, scopeManager).forEach((variable) => reach(functionOf(variable)));
+    visitReads(fn, scopeManager, (reference) => {
+      reach(functionOf(reference.resolved));
+      reach(cachedMethod(reference, sourceCode));
+    });
   };
   hookValues.forEach((value) => reach(hookFunction(value, sourceCode)));
   return perFrame;
@@ -345,6 +384,24 @@ function sameReceiver(a, b, sourceCode) {
   );
 }
 
+// A bounded cache can track recency without generating a stream of deleted entries in its map.
+function reinsertedKey(call, sourceCode) {
+  const statement = call.parent;
+  if (statement.type !== 'ExpressionStatement' || statement.parent.type !== 'BlockStatement') return false;
+  const { body } = statement.parent;
+  const prior = body[body.indexOf(statement) - 1]?.expression;
+  return (
+    prior?.type === 'CallExpression' &&
+    prior.callee.type === 'MemberExpression' &&
+    !prior.callee.computed &&
+    nameOf(prior.callee) === 'delete' &&
+    prior.arguments.length === 1 &&
+    call.arguments.length > 0 &&
+    sameReceiver(prior.callee.object, call.callee.object, sourceCode) &&
+    sameReceiver(prior.arguments[0], call.arguments[0], sourceCode)
+  );
+}
+
 // Look for an unconditional clear before the write, including one outside its loop.
 function clearedBefore(call, sourceCode) {
   if (call.callee.type !== 'MemberExpression' || call.callee.computed) return false;
@@ -469,10 +526,37 @@ const CALL_GARBAGE = Object.assign(
   }
 );
 
+const CAMERA_MATRICES = new Set([
+  'matrixWorld',
+  'matrixWorldInverse',
+  'projectionMatrix',
+  'projectionMatrixInverse',
+]);
+
+// A binding reads the same camera for many surfaces. A returned scene snapshot can have a different lifetime.
+function bindingMatrixClone(node) {
+  const matrix = node.callee.object;
+  if (node.arguments.length || matrix.type !== 'MemberExpression' || !CAMERA_MATRICES.has(nameOf(matrix)))
+    return false;
+  return bindingValue(node);
+}
+
+function bindingValue(node) {
+  const fn = node.parent.type === 'ReturnStatement' ? node.parent.parent.parent : node.parent;
+  if (!isFunction(fn) || returnedBy(fn) !== node) return false;
+  const field = fn.parent;
+  if (field.type !== 'Property' || nameOf(field) !== 'value') return false;
+  const fields = field.parent.properties;
+  return fields.some((f) => nameOf(f) === 'uniform') && fields.some((f) => nameOf(f) === 'godot');
+}
+
 const GARBAGE_SYNTAX = {
   ForOfStatement: () => 'forOf',
   ArrayPattern: () => 'arrayPattern',
-  ArrayExpression: arrayGarbage,
+  ArrayExpression: (node, sourceCode) =>
+    node.elements.length === 1 && node.elements[0]?.type === 'MemberExpression' && bindingValue(node)
+      ? 'bindingList'
+      : arrayGarbage(node, sourceCode),
   AssignmentExpression: (node) =>
     nameOf(node.left) === 'length' && node.left.type === 'MemberExpression' ? 'lengthWrite' : null,
   SpreadElement: () => 'spread',
@@ -481,7 +565,10 @@ const GARBAGE_SYNTAX = {
     const name = threeConstructor(node.callee, sourceCode);
     if (BOUNDS.has(name)) return 'newBounds';
     if ((name === 'Matrix3' || name === 'Matrix4') && localBinding(node)) return 'newMatrix';
-    if (MATH_VALUES.has(name) && localTemporary(node, sourceCode)) return 'newMathValue';
+    if (MATH_VALUES.has(name)) {
+      if (bindingValue(node)) return 'bindingVector';
+      if (localTemporary(node, sourceCode)) return 'newMathValue';
+    }
     return bufferAllocation(node, sourceCode);
   },
   CallExpression: (node, sourceCode) => {
@@ -489,6 +576,8 @@ const GARBAGE_SYNTAX = {
     if (node.callee.type !== 'MemberExpression') return null;
     const name = nameOf(node.callee);
     const method = node.callee.computed ? node.callee.property.value : name;
+    if (method === 'clone' && bindingMatrixClone(node)) return 'bindingMatrixClone';
+    if ((method === 'set' || method === 'add') && reinsertedKey(node, sourceCode)) return 'reinsertedKey';
     if (method === 'subarray' && temporaryView(node, sourceCode)) return 'newBufferView';
     if (
       (method === 'from' || method === 'of') &&
@@ -562,8 +651,16 @@ const noGarbage = {
         'A local list filled with push allocates each draw. Reuse scratch storage and release the entries after the draw.',
       frameTimer:
         'Scheduling a timer each frame allocates work for the event loop. Keep one timer on the owner and track the last update.',
+      reinsertedKey:
+        'Deleting and immediately reinserting the same key can rebuild the table during draws. Keep recency separately from lookup.',
       recreatedList:
         'Clearing the map drops its lists every frame. Keep each list while its key is active and refill it with the current items.',
+      bindingVector:
+        'Building a vector in a binding allocates on every surface. Retain it until an input component changes.',
+      bindingList:
+        'Wrapping the same uniform in a new array allocates on every surface. Retain the list with its entry.',
+      bindingMatrixClone:
+        'Cloning a camera matrix in a binding allocates on every surface. Use matrixResult to retain a snapshot until a component changes.',
       missingTarget:
         'Calling toArray() without a target can allocate a new array per draw. Pass the target and offset or write the fields directly.',
       arrayCopy: 'This call returns a new array each frame. Loop by index and write into a kept array.',

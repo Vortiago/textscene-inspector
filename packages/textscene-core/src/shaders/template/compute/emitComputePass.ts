@@ -65,6 +65,14 @@ export interface ComputeDraw {
   readonly dispatch?: (extent: readonly [number, number, number]) => void;
 }
 
+/** Identify the same compute mode in a recording whether it uses a tiled or a single draw. */
+export function namedComputeDraw(draw: ComputeDraw, path: string, defines: string, index = 0): ComputeDraw {
+  const modes = [...defines.matchAll(/#define (\w+)/g)].map(([, name]) => name).join(' ');
+  draw.mesh.name = path;
+  draw.mesh.material.name = `${modes} pass ${index + 1}`.trimStart();
+  return draw;
+}
+
 /** A pass's own nodes read every texture: the caller gives none. */
 const NO_TEXTURES: ReadonlyMap<string, TextureNode> = new Map();
 

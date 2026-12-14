@@ -68,7 +68,18 @@ describe('statsOf', () => {
       uniformBufferUploadsPerFrame: 0,
       uniformBufferBytesPerFrame: 0,
       sceneRendersPerFrame: 0,
-      steps: [{ step: 'Other', cpuMs: 0, gpuMs: null, runsPerFrame: 1, drawCallsPerFrame: 0 }],
+      steps: [
+        {
+          step: 'Other',
+          cpuMs: 0,
+          gpuMs: null,
+          runsPerFrame: 1,
+          drawCallsPerFrame: 0,
+          trianglesPerFrame: 0,
+          linesPerFrame: 0,
+          pointsPerFrame: 0,
+        },
+      ],
     });
   });
 });

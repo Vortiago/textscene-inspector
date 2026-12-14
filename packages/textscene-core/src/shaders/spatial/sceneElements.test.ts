@@ -250,6 +250,58 @@ describe('bindSceneElements', () => {
     expect(clustersBuilt() - before).toBe(1);
   });
 
+  it('reuses storage across two views, clearing even marks outside the smaller view', async () => {
+    await freshElements();
+    const { showSceneElements } = await import('./sceneElements.js');
+    const { buildCluster } = await import('./cluster/cluster.js');
+    const buffers = new Map();
+    const large = frameOf({
+      width: 513,
+      height: 289,
+      positionalLights: [omniScaledBy(1)],
+      decals: decalsAt(-8),
+    });
+    const small = frameOf({ width: 97, height: 65, positionalLights: [omniScaledBy(0.25)] });
+    const full = showSceneElements(buffers, large).words;
+    const initial = full.slice();
+    const part = showSceneElements(buffers, small).words;
+    const clipped = part.slice();
+    expect(initial.subarray(clipped.length).some(Boolean)).toBe(true);
+    expect(clipped.some(Boolean)).toBe(true);
+    expect(part.buffer === full.buffer).toBe(true);
+    const empty = frameOf({ width: 65, height: 33 });
+    expect(showSceneElements(buffers, empty).words.some(Boolean)).toBe(false);
+    const cleared = showSceneElements(buffers, frameOf({ width: large.width, height: large.height }));
+    expect(cleared.words.every((word) => word === 0)).toBe(true);
+    expect(cleared.typeSize).toBe(buildCluster(large, []).typeSize);
+    for (const frame of [large, small, large, small]) {
+      const current = showSceneElements(buffers, frame);
+      const wide = frame === large;
+      expect(current.words === (wide ? full : part)).toBe(true);
+      expect(current.words).toEqual(wide ? initial : clipped);
+    }
+  });
+
+  it('keeps empty rows through size changes and reserves more space when a viewport grows', async () => {
+    await freshElements();
+    const { showSceneElements } = await import('./sceneElements.js');
+    const { FrameRows } = await import('../template/frameRows.js');
+    const writes = vi.spyOn(FrameRows.prototype, 'write');
+    try {
+      const draw = (width: number, height: number) =>
+        showSceneElements(new Map(), frameOf({ width, height }));
+      const large = draw(319, 237);
+      const part = draw(127, 61);
+      expect([part.width, part.height]).toEqual([4, 2]);
+      expect(draw(237, 319).typeSize).toBe(large.typeSize);
+      expect(draw(319, 237).words === large.words).toBe(true);
+      expect(draw(641, 478).words.length).toBeGreaterThan(large.words.length);
+      expect(writes.mock.calls.filter(([name]) => name === 'cluster_buffer')).toHaveLength(2);
+    } finally {
+      writes.mockRestore();
+    }
+  });
+
   it('uploads edited light rows without rebuilding their unchanged coverage', async () => {
     const { bind, clustersBuilt } = await freshElements();
     const { FrameRows } = await import('../template/frameRows.js');

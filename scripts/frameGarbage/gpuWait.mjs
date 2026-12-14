@@ -12,6 +12,7 @@ const GPU_WAITS = new Set([
   'getError',
   'finish',
   'readPixels',
+  'readRenderTargetPixels',
   'getBufferSubData',
   'clientWaitSync',
   'checkFramebufferStatus',
@@ -23,8 +24,11 @@ const GPU_WAITS = new Set([
   'getAttribLocation',
 ]);
 
-const calledName = (callee) =>
-  callee.type === 'MemberExpression' && callee.property.type === 'Identifier' ? callee.property.name : null;
+function calledName(callee) {
+  if (callee.type !== 'MemberExpression') return null;
+  if (!callee.computed) return callee.property.name;
+  return callee.property.type === 'Literal' ? callee.property.value : null;
+}
 
 /** Reports each GPU wait in `fn`. A function built inside it is a root of its own or runs once. */
 function reportWaitsIn(fn, context) {

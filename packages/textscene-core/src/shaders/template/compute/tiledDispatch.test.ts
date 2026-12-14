@@ -1,0 +1,116 @@
+import * as THREE from 'three';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { copyTexels } from '../../pipeline/copyTexels.js';
+import { drawComputeReading, type PassValues } from './drawCompute.js';
+import type { ComputeDraw } from './emitComputePass.js';
+import { TiledDispatch } from './tiledDispatch.js';
+
+vi.mock('./drawCompute.js', () => ({ drawComputeReading: vi.fn() }));
+vi.mock('../../pipeline/copyTexels.js', () => ({ copyTexels: vi.fn() }));
+
+function renderer() {
+  return {
+    autoClear: true,
+    getRenderTarget: () => null,
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    setRenderTarget() {},
+  } as unknown as THREE.WebGLRenderer;
+}
+
+function pass(target: object): ComputeDraw {
+  return {
+    groupSize: [2, 2, 1],
+    target,
+    textures: new Map([
+      ['compute_shared_a', { value: new THREE.Texture() }],
+      ['compute_shared_b', { value: new THREE.Texture() }],
+    ]),
+  } as unknown as ComputeDraw;
+}
+
+function write(name: string, phase: number): ComputeDraw {
+  return pass({ kind: 'tile', phase, ordinal: 0, array: { name, length: 4, elementType: 'float' } });
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+describe('the lifetime of shared tile images', () => {
+  it('shares writes in one phase, reads the previous phase and starts each dispatch empty', () => {
+    const gl = renderer();
+    const draws = [
+      write('a', 0),
+      write('a', 0),
+      write('b', 0),
+      write('a', 1),
+      write('a', 2),
+      pass({ kind: 'image', name: 'image' }),
+    ];
+    const dispatch = new TiledDispatch(draws);
+    const target = new THREE.WebGLRenderTarget(8, 8);
+    const seen: { a: unknown; b: unknown; into: THREE.Texture }[] = [];
+    vi.mocked(drawComputeReading).mockImplementation((_gl, _draw, sources, output) => {
+      const shared = sources[1]!;
+      seen.push({ a: shared.compute_shared_a, b: shared.compute_shared_b, into: output!.texture });
+    });
+    const image = { target, size: [8, 8] as const };
+    for (const count of [4, 3, 4]) {
+      seen.length = 0;
+      vi.mocked(copyTexels).mockClear();
+      dispatch.run(gl, [count, count, 1], {}, image);
+      const first = seen[0]!.into;
+      const second = seen[3]!.into;
+      const b = seen[2]!.into;
+      const empty = seen[0]!.a;
+      expect(empty).toBeInstanceOf(THREE.DataTexture);
+      expect(seen[1]!.into).toBe(first);
+      expect(seen[2]!.a).toBe(empty);
+      expect(seen[2]!.b).toBe(empty);
+      expect(second).not.toBe(first);
+      expect(seen[3]!.a).toBe(first);
+      expect(seen[3]!.b).toBe(b);
+      expect(seen[4]!.a).toBe(second);
+      expect(seen[4]!.into).toBe(first);
+      expect(seen[5]!.a).toBe(first);
+      expect(seen[5]!.b).toBe(b);
+      expect(seen[5]!.into).toBe(target.texture);
+      expect(first.image).toMatchObject({ width: 2 * count });
+      expect(vi.mocked(copyTexels).mock.calls.map((call) => call[1])).toEqual([first, second]);
+    }
+    dispatch.dispose();
+    target.dispose();
+  });
+
+  it.each([true, false])(
+    'drops caller inputs after errors and successful runs, layered %s',
+    (isEachLayer) => {
+      const gl = renderer();
+      const dispatch = new TiledDispatch([write('a', 0), pass({ kind: 'image', name: 'out', isEachLayer })]);
+      const image = { target: new THREE.WebGLRenderTarget(4, 4), size: [4, 4] as const };
+      const bindings: (readonly PassValues[])[] = [];
+      let fail = true;
+      let inputs = { colour: new THREE.Texture() };
+      vi.mocked(drawComputeReading).mockImplementation((_gl, _draw, sources, output) => {
+        bindings.push(sources);
+        expect(sources[0]).toBe(inputs);
+        if (output !== image.target) {
+          expect(sources[1]!.compute_shared_a).toBeInstanceOf(THREE.DataTexture);
+        } else if (fail) throw new Error('failed image pass');
+      });
+      const run = () => dispatch.run(gl, [2, 2, 1], inputs, image);
+      expect(run).toThrow('failed image pass');
+      expect(gl.autoClear).toBe(true);
+      expect(bindings).toHaveLength(2);
+      for (const sources of bindings) expect(sources[0]).not.toBe(inputs);
+      fail = false;
+      inputs = { colour: new THREE.Texture() };
+      run();
+      expect(bindings).toHaveLength(4);
+      for (const sources of bindings) expect(sources[0]).not.toBe(inputs);
+      dispatch.dispose();
+      image.target.dispose();
+    }
+  );
+});

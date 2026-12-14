@@ -13,7 +13,7 @@ function matches(current: readonly number[], previous: Float64Array): boolean {
  * @canonical Reuse the last value computed from a matrix's components for each live camera
  */
 export function matrixResult<M extends Matrix, T>(
-  compute: (source: M) => T
+  compute: (source: M, camera: THREE.Camera) => T
 ): (camera: THREE.Camera, source: M) => T {
   const stateFor = perObject((_camera: THREE.Camera) => ({
     elements: new Float64Array(16),
@@ -24,7 +24,7 @@ export function matrixResult<M extends Matrix, T>(
     const state = stateFor(camera);
     const next = source.elements;
     if (state.size === next.length && matches(next, state.elements)) return state.result!;
-    const updated = compute(source);
+    const updated = compute(source, camera);
     state.elements.set(next);
     state.size = next.length;
     state.result = updated;

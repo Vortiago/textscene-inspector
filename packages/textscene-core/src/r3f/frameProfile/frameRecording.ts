@@ -1,5 +1,12 @@
 import type * as THREE from 'three';
-import type { DrawSource, DrawStats, FrameRecording, GpuSpread, StepKey } from './frameStats.js';
+import type {
+  DrawSource,
+  DrawStats,
+  FrameRecording,
+  GpuSpread,
+  StepGpuSpread,
+  StepKey,
+} from './frameStats.js';
 import type { RecordedDevice } from './recordedDevice.js';
 import type { ResourceStats } from './resources/renderResources.js';
 import { add, NS_PER_MS, statsOf, WindowSums } from './windowSums.js';
@@ -45,6 +52,7 @@ export class Recording {
   readonly drawCalls = new Map<DrawSource, number>();
   /** Each GPU frame's time, and each draw source's time in the frames that drew it, in ns. */
   private readonly frameGpuNs: number[] = [];
+  private readonly stepTotals = new Map<StepKey, number[]>();
   private readonly drawFrameGpuNs = new Map<DrawSource, number[]>();
   /** GPU frames that timed draws: a frame drawn while no recording timed draws carries none. */
   private drawTimedGpuFrames = 0;
@@ -154,8 +162,19 @@ export class Recording {
     this.onGpuReady?.();
   }
 
-  /** Adds one GPU frame: its whole time, and each draw source's time in it. */
+  // All segments of a frame arrive together. Save one running total even if the step ran several times.
+  private readonly saveStepTotal = (ns: number, step: StepKey): void => {
+    let totals = this.stepTotals.get(step);
+    if (!totals) {
+      totals = [];
+      this.stepTotals.set(step, totals);
+    }
+    totals[this.sums.gpuFrames] = ns;
+  };
+
+  /** Adds one GPU frame after its last segment has arrived. */
   addGpuFrame(frameNs: number, drawNs: ReadonlyMap<DrawSource, number>): void {
+    this.sums.stepGpuNs.forEach(this.saveStepTotal);
     this.sums.gpuFrames++;
     this.frameGpuNs.push(frameNs);
     if (!this.timesDraws || drawNs.size === 0) return;
@@ -181,6 +200,12 @@ export class Recording {
       this.sums.intervalMs = this.lastDisplayTime - this.firstDisplayTime;
     }
     const stats = statsOf(this.sums, programs, { hasGpuTimer });
+    const gpuSpread = spreadOf(this.frameGpuNs);
+    for (const step of stats.timings!.steps) {
+      step.gpuSpread = gpuSpread
+        ? stepSpread(this.stepTotals.get(step.step), this.frameGpuNs, gpuSpread.highMs)
+        : null;
+    }
     this.resolve({
       ...stats,
       resources,
@@ -189,7 +214,7 @@ export class Recording {
         gpuPending,
         gpuDropped: hasGpuTimer ? this.sums.frames - this.sums.gpuFrames - gpuPending : 0,
       },
-      gpuSpread: spreadOf(this.frameGpuNs),
+      gpuSpread,
       ...(this.cpuFrames && { cpuFrames: this.cpuFrames }),
       frames: this.sums.frames,
       mode: this.framesPerDisplayFrame > 1 ? 'saturated' : 'display',
@@ -231,6 +256,28 @@ export class Recording {
 /** The spread of `ns` in ms, or null for no frames. */
 function spreadOf(ns: readonly number[]): GpuSpread | null {
   return spreadOfMs(ns.map((value) => value / NS_PER_MS));
+}
+
+// A step's own slowest frames can differ from the frames that cost the most overall.
+function stepSpread(
+  totals: readonly number[] | undefined,
+  frames: readonly number[],
+  highMs: number
+): StepGpuSpread {
+  let prior = 0;
+  let slowNs = 0;
+  let count = 0;
+  const times = frames.map((ns, index) => {
+    const total = totals?.[index] ?? 0;
+    const elapsed = total - prior;
+    prior = total;
+    if (ns / NS_PER_MS >= highMs) {
+      slowNs += elapsed;
+      count++;
+    }
+    return elapsed / NS_PER_MS;
+  });
+  return { ...spreadOfMs(times)!, slowFrameMeanMs: slowNs / NS_PER_MS / count };
 }
 
 /** The name of a cleared target whose texture has none, such as an omni light's cube. */

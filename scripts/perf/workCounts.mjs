@@ -1,10 +1,15 @@
 /** Cells: step, CPU ms, GPU ms, draws, runs. A row with no runs holds only a late GPU result, so it goes. */
-export function parseWorkCounts({ drawCalls, sceneRenders, programs, rows }) {
+export function parseWorkCounts({ drawCalls, sceneRenders, programs, rows, geometry }, pointSteps = []) {
   const steps = {};
   for (const [step, , , stepDrawCalls, runsText] of rows) {
     const runs = parseCount(runsText, `${step} runs`);
     if (runs === 0) continue;
-    steps[step] = { drawCalls: parseCount(stepDrawCalls, `${step} draws`), runs };
+    const calls = parseCount(stepDrawCalls, `${step} draws`);
+    steps[step] = { drawCalls: calls, runs };
+    if (calls && pointSteps.includes(step)) {
+      const row = geometry?.find(([label]) => label === step);
+      steps[step].points = parseCount(row?.[3], `${step} points`);
+    }
   }
   return {
     drawCalls: parseCount(drawCalls, 'draws total'),
@@ -54,9 +59,10 @@ function labelledCounts({ drawCalls, sceneRenders, programs, reactCommits, steps
     ['programs', programs ?? 0],
     ['React commits', reactCommits ?? 0],
   ]);
-  for (const [step, { drawCalls: stepDrawCalls, runs }] of Object.entries(steps ?? {})) {
+  for (const [step, { drawCalls: stepDrawCalls, runs, points }] of Object.entries(steps ?? {})) {
     counts.set(`${step} draw calls`, stepDrawCalls);
     counts.set(`${step} runs`, runs);
+    if (points !== undefined) counts.set(`${step} points`, points);
   }
   return counts;
 }

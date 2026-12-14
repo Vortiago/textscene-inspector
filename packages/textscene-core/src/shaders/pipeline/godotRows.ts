@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matrixResult } from './matrixResult.js';
 
 /**
  * GL row 0 holds the top row, as Vulkan's does, so multisampled edges cover Godot's sample locations.
@@ -107,11 +108,19 @@ export function uprightProjection(camera: THREE.Camera, out: THREE.Matrix4): THR
   return out;
 }
 
-/** `camera`, or a stand-in with its upright projection, for code that counts rows from the top through it. */
+/**
+ * `camera`, or a stand-in with its upright projection, for code that counts rows from the top through it.
+ * @perFrame
+ */
 export function uprightCamera<C extends THREE.Camera>(camera: C): C {
   if (!drawsGodotRows(camera)) return camera;
-  const upright = Object.create(camera) as C;
+  return uprightOf(camera, camera.projectionMatrix) as C;
+}
+
+// Only the lens is different. The camera remains the source of the live pose and clipping planes.
+const uprightOf = matrixResult((_projection: THREE.Matrix4, camera) => {
+  const upright = Object.create(camera) as THREE.Camera;
   upright.projectionMatrix = uprightProjection(camera, new THREE.Matrix4());
   upright.projectionMatrixInverse = upright.projectionMatrix.clone().invert();
   return upright;
-}
+});

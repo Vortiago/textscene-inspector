@@ -19,12 +19,23 @@ light and surface counts, warm-up and sample counts. The script loads cameras, v
 lights through the same source loader as the renderer in the selected checkout.
 It measures light pairing for plain and mixed lights,
 cluster updates on an unchanged view, energy edits, camera movement, scene uniform binding and
-shadow retention. The camera rows move and zoom one camera between samples, then bind 256
-surfaces. Each method runs once with that camera and once switching to a second camera on
-every other draw. The Forward+ rows write the scene table. The Compatibility rows bind
-a lit spatial shader. Compare each row to itself across checkouts. `cameraSha256` covers the
-projection, view and both inverse matrices after every sample. In the alternating case the
-last draw changes cameras each sample. Both views contribute to the digest.
+shadow retention. The camera rows move and zoom one camera, resize the viewport at a fixed aspect ratio and
+change one ambient component between samples. They then bind 256
+surfaces. Each method runs once with that camera and once with two cameras.
+The scene uniform rows write the Forward+ scene table alone. The Forward+ and Compatibility
+program rows run the full binding path on the same lit spatial shader. The table and
+Compatibility rows alternate cameras on every draw. Forward+ draws 128 surfaces in each
+viewport to measure the cluster change once per view.
+Compare each row to itself across checkouts. `cameraSha256` covers the
+projection, view, both inverse matrices, per-view projection lists and the main camera's
+inverse view when bound. It also covers viewport size, screen pixel size and ambient colour with energy.
+In the alternating case the last draw changes cameras each sample. Both views
+contribute to the digest.
+
+Use `--warmup 160` on both CPU runs to replay two full 80-step cycles before timing. The
+default is 20 steps. Inspect `ms` in order to see whether an early change in runtime speed
+still affects the sample. Allocation sampling uses the same warmup. `perf:compare` requires
+matching warmup counts.
 
 The host row resolves the getter and setter of 256 properties per sample. It rotates through
 two camera controls, two light settings and two user-defined instance parameters. It measures
@@ -45,10 +56,32 @@ A checkout that prepares light pairs once per render gets a separate row.
 That path must agree with the direct call for every surface.
 
 Compare the checksums and final row hashes before comparing the median and p90 times.
+The `move and resize lights` row rotates 64 lights and moves some through the camera plane
+while varying their ranges and spot angles. The `zoom and switch projection` row replaces
+eight of those lights with area lights so the cluster sees boxes, cones and spheres together.
+It changes zoom and view offset each draw, switching between perspective and orthographic
+every ten draws. `clusterSha256` covers every tile mask and depth slice
+in order after each measured draw, outside the timer. `perf:compare` checks this digest
+as well as the final texture, so even a stale tile that recovers by the last sample fails.
+Record both checkouts with the same script using `--source`.
 Each row keeps the samples in order (`ms`), the longest step (`maxMs`) and their sum (`totalMs`).
-`replacedClusterBytes` sums the sizes of new cluster word arrays seen across the measured
-frames. A reused array contributes zero even when its contents change. This measures one
+The two viewport rows alternate between 1920 × 1080 and 1280 × 720, first with mixed
+lights and then with no local elements. `replacedClusterBytes` sums the size of each new
+backing buffer when it replaces the previous one. A different view of the same storage
+contributes zero. The digest still reads the full active word range. This measures one
 source of allocation. The times cover the individual CPU operations and cannot predict FPS.
+
+Use `--allocations` on both sides to sample temporary objects as well. The CPU workloads
+run again after timing, with fresh input state and the same warmup and step order.
+Each batch checksum must match its timed run. The sampler includes garbage collected
+during the run and excludes the output hashes. `bytesPerBatch` estimates JavaScript
+heap allocation. A zero at one site means V8 sampled nothing there.
+
+```sh
+pnpm perf:lights --allocations --source ../original --out /tmp/heap-before.json
+pnpm perf:lights --allocations --out /tmp/heap-after.json
+pnpm perf:compare /tmp/heap-before.json /tmp/heap-after.json
+```
 
 ## Directional shadow casters
 
@@ -128,8 +161,12 @@ If the set of cases changed, repeat the runs with the same cases on both sides.
 Each row compares the median of a statistic across runs. For example, `maxMs` compares the
 median of each side's slowest batches. The median uses the lower middle value for an even
 count. A positive percentage means the time increased. A zero control has no percentage.
-The JSON keeps every run's value in input order, including isolated stalls. Checksums cover
-the measured data. Use `ref:diff` against Godot for the image comparison.
+For multiple pairs the table also shows how often the value was lower, equal or higher
+within each pair. `medianDelta` is the median of after minus before in the original units.
+For example, two faster runs and one slower one show `2/0/1`. A mixed result warrants
+another run under similar load. The JSON keeps every value in input order and the
+`paired` summary. Checksums cover the measured data. Use `ref:diff` against Godot for
+the image comparison.
 
 ## Replay edits in the browser
 
@@ -336,6 +373,39 @@ Equal frames have a null peak. Fresh-frame checks, size mismatches and failed ca
 keep their own rows. Include `--keep` to inspect the images. Each scene opens a fresh
 page in an isolated browser context, including when the sweep reuses the browser.
 
+## Inspect frame copies and screen-space reflections
+
+Capture the preview's intermediate render targets separately from timings. A readback waits
+for the GPU. The same scene and camera can be used in each command.
+
+```sh
+pnpm ref:ours unit-environment-ssr.tscn --canvas 319x237 --effect-stages /tmp/reflections
+pnpm ref:ours unit-spatial-shader-back-buffers.tscn --canvas 319x237 --effect-stages /tmp/copies
+pnpm ref:ours unit-environment-ssil.tscn --canvas 319x237 --effect-stages /tmp/indirect
+pnpm ref:ours unit-environment-ssr.tscn --canvas 319x237 --gpu-time 120 --report /tmp/ssr.json
+node -p "require('/tmp/reflections/stages.json').map(s => [s.name, s.width, s.height, s.sha256])"
+```
+
+Use a fresh directory per run. Each stage capture records the last result for each
+name, level and size during two frames after settling. It uses the comparison browser.
+The timing command runs on the host GPU. Compare each with another run of the same
+command on the same driver.
+
+The targets come from TextScene. A spatial shader reading the screen or depth exposes
+`screen copy` or `depth copy`. Screen captures read the stored mip levels. Reflections
+and indirect lighting expose `last frame`, the colour saved for the next frame.
+Reflections also expose the depth pyramid, trace, mip selection and any resolve.
+Level numbers start at zero. Use `pnpm ref:diff` to compare the final image to Godot.
+
+For each entry in `stages.json`, compare the SHA-256 of the raw `.bin` file.
+The file holds tightly packed top-first texels in the host byte order, with one
+red channel or four RGBA channels. Earlier captures could include trailing zeroes
+and padding on one-channel targets. Recapture both sides before comparing.
+The PNG is an opaque preview. RGB keeps the stored colour space and clips to the
+display range. A single channel appears in grayscale with its positive maximum
+at white. The index gives the source value of white. Magenta marks non-finite
+colour samples. The raw file keeps HDR and alpha.
+
 ## Keep a frame recording
 
 ```sh
@@ -352,6 +422,34 @@ The preview JSON includes the browser version, capture options and the full
 `uniformBufferUploadsPerFrame` alongside the draw count, CPU time, GPU spread and step times.
 If no GPU timer result arrives, the command still fails and the report retains the other
 measurements. A missing GPU time is `null`.
+
+Open **Submitted geometry per frame** in the Performance panel to see the triangles,
+lines and points issued by each step. The counts come from three.js draw statistics
+and include instances, repeated draws and internal passes. A full-screen copy can
+cost one draw whether it submits millions of points or one triangle. The scene's
+primitive count follows Godot's editor monitor and excludes internal passes.
+The recording stores these as `trianglesPerFrame`, `linesPerFrame` and
+`pointsPerFrame` on each entry of `recording.timings.steps`. The run report and
+`pnpm perf:compare` include the same values. Compare two recordings with geometry
+counts or two without them.
+
+The work budgets in `scripts/perf/scenes.mjs` can list `pointSteps` where points
+must stay within a measured limit. The comparison treats an absent limit as zero.
+Run `pnpm test:perf --scene demo-3d-platformer` to check the depth copy and
+`pnpm test:perf --scene ssil` to check the previous frame. A copy that goes
+back to one point per pixel can still use a single draw.
+
+The `gpuSpread` of a recorded step includes its 10th percentile, median and 90th
+percentile in milliseconds. One sample covers all segments of the step in a
+completed GPU frame. A frame that skips the step contributes zero. A pending
+or dropped frame contributes no sample.
+
+To see which steps cost the most on slow frames, compare `slowFrameMeanMs`
+across steps. It averages each step's cost on the same frames, those at or above
+the **whole frame's** 90th percentile GPU time, including ties. These means add
+up to the mean GPU time of those frames. Each step's own 90th percentile can
+come from a different frame. The recording uses the existing GPU queries.
+`pnpm perf:compare` accepts two reports with step spreads or two without them.
 
 `recording.timings.gpuBusyShare` divides the mean GPU time of the samples that arrived by
 the mean frame interval. The Performance panel and run report show the same share as a
@@ -457,6 +555,16 @@ a pair or disabled for both.
 
 Use the same command on both builds with a separate `--report` file for each run.
 Alternate the execution order, then list each pair with its baseline first.
+
+On hosts with CPU counters, `ref:ours --gpu-time` takes two readings outside the
+render loop, just before and after profiling the settled page. `recording.host`
+covers the whole interval, including calibration, warm-up and the wait for GPU
+results. `perf:compare` checks the machine and available processor counts and
+shows each run's host activity beside the sample counts. `hostBusyPercent` is
+the share of logical processor time in use across the system. On Linux with
+pressure counters, `hostPressurePercent` is the share of wall time with at least
+one task waiting for CPU time. Both include unrelated processes. Check large
+differences in these numbers before attributing a frame-time change to a pass.
 
 ```sh
 pnpm perf:compare old1.json new1.json old2.json new2.json --out twin-comparison.json

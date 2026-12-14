@@ -150,7 +150,11 @@ async function measureScene({ page, diagnostics }, baseUrl, scene) {
     if (noTarget) return { work: null, reason: noTarget };
   }
   const sweeps = Boolean(scene.gesture && CAMERA_GESTURES[scene.gesture].stepsEachWay);
-  const { work, reason: unsteady } = await steadyWork(page, sweeps ? renderCountsOf : (counts) => counts);
+  const { work, reason: unsteady } = await steadyWork(
+    page,
+    sweeps ? renderCountsOf : (counts) => counts,
+    scene.pointSteps
+  );
   if (loggedErrors(diagnostics).length > 0) {
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
@@ -194,7 +198,7 @@ async function startWritesEachFrame(page, { parent, count, dimension = 3 }) {
 }
 
 /** The scene's work once the `budgeted` counts hold steady, or a reason they never did. */
-async function steadyWork(page, budgeted) {
+async function steadyWork(page, budgeted, pointSteps) {
   const steady = new SteadyWork();
   let lastWindow = '';
   let lastWindowAt = Date.now();
@@ -206,7 +210,7 @@ async function steadyWork(page, budgeted) {
     const frames = (Date.now() - lastWindowAt) / Number.parseFloat(snapshot.frameMs);
     lastWindow = window;
     lastWindowAt = Date.now();
-    const work = steady.observe(budgeted(parseWorkCounts(snapshot)), frames);
+    const work = steady.observe(budgeted(parseWorkCounts(snapshot, pointSteps)), frames);
     if (work) {
       console.log(`[perf]   ${work.sceneRenders} scene renders/frame, frame interval ${snapshot.frameMs}`);
       console.log(`[perf]   ${work.programs} programs, ${snapshot.load}`);
@@ -227,17 +231,20 @@ function stepCpuTimes(rows) {
 
 /** Reads the overlay's text, since the capture paints the overlay out. */
 function readOverlay(page) {
-  return page.evaluate(({ overlay, frameMs, drawCalls, sceneRenders, programs, loadMs }) => {
+  return page.evaluate(({ overlay, frameMs, drawCalls, sceneRenders, programs, loadMs, steps, geometry }) => {
     const panel = document.querySelector(`[data-testid="${overlay}"]`);
+    const rowsOf = (id) =>
+      [...(panel?.querySelectorAll(`[data-testid="${id}"] tbody tr`) ?? [])].map((row) =>
+        [...row.children].map((cell) => cell.textContent ?? '')
+      );
     return {
       frameMs: panel?.querySelector(`[data-testid="${frameMs}"]`)?.textContent ?? '',
       drawCalls: panel?.querySelector(`[data-testid="${drawCalls}"]`)?.textContent ?? '',
       sceneRenders: panel?.querySelector(`[data-testid="${sceneRenders}"]`)?.textContent ?? '',
       programs: panel?.querySelector(`[data-testid="${programs}"]`)?.textContent ?? '',
       load: panel?.querySelector(`[data-testid="${loadMs}"]`)?.textContent ?? '',
-      rows: [...(panel?.querySelectorAll('tbody tr') ?? [])].map((row) =>
-        [...row.children].map((cell) => cell.textContent ?? '')
-      ),
+      rows: rowsOf(steps),
+      geometry: rowsOf(geometry),
     };
   }, PERFORMANCE_TESTIDS);
 }
