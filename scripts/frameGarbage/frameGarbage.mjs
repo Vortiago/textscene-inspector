@@ -147,6 +147,7 @@ export function rootCollector(sourceCode) {
 }
 
 const BOUNDS = new Set(['Box2', 'Box3', 'Sphere', 'Frustum']);
+const MATH_VALUES = new Set(['Vector2', 'Vector3', 'Vector4', 'Color', 'Quaternion', 'Euler']);
 
 function threeConstructor(callee, sourceCode) {
   if (callee.type === 'TSQualifiedName') {
@@ -218,18 +219,41 @@ const useBoxTransform = {
   },
 };
 
-// Follow a chain such as new Matrix4().lookAt(...).setPosition(...) into a temporary binding.
+// Follow chained methods and alternate values to the variable they initialise.
 function localBinding(node) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
-    if (parent.type === 'VariableDeclarator') return parent.init === value;
+    if (parent.type === 'VariableDeclarator') return parent.init === value ? parent.id : null;
     if (parent.type === 'MemberExpression' && parent.object === value) continue;
     if (parent.type === 'CallExpression' && parent.callee === value) continue;
+    if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
+    if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
+    if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') continue;
+    return null;
+  }
+  return null;
+}
+
+// A caller can keep a returned vector or rotation across frames, even as a field of a snapshot.
+function retainedMathValue({ identifier, init }) {
+  if (init) return false;
+  for (let value = identifier; value.parent; value = value.parent) {
+    const parent = value.parent;
+    if (parent.type === 'ReturnStatement' || parent.type === 'ArrayExpression') return true;
+    if (parent.type === 'Property' && parent.value === value) return true;
+    if (parent.type === 'AssignmentExpression' && parent.right === value) return true;
     if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
     if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
     return false;
   }
   return false;
+}
+
+function localMathValue(node, sourceCode) {
+  const binding = localBinding(node);
+  if (!binding) return false;
+  if (binding.type !== 'Identifier') return true;
+  return !findVariable(sourceCode, binding)?.references.some(retainedMathValue);
 }
 
 const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
@@ -404,6 +428,7 @@ const GARBAGE_SYNTAX = {
     const name = threeConstructor(node.callee, sourceCode);
     if (BOUNDS.has(name)) return 'newBounds';
     if ((name === 'Matrix3' || name === 'Matrix4') && localBinding(node)) return 'newMatrix';
+    if (MATH_VALUES.has(name) && localMathValue(node, sourceCode)) return 'newMathValue';
     if (constructedView(node, sourceCode)) return 'newBufferView';
     return null;
   },
@@ -462,6 +487,8 @@ const noGarbage = {
         'A bounding volume also allocates its vectors or planes. Reuse an owned target and reset it before each measurement.',
       newMatrix:
         'A local three matrix allocates its elements each draw. Reuse owned scratch or replace a retained result when its inputs change.',
+      newMathValue:
+        'A temporary three.js math object allocates on each draw. Reuse an owned target and overwrite every component before reading it.',
       newBufferView:
         'Each view over an existing buffer allocates a wrapper. Reuse the view for the same storage, byte offset and length.',
       newPrototype:

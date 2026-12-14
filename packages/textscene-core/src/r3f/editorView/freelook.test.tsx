@@ -194,6 +194,32 @@ describe('held freelook', () => {
     expect((await travelInOneFrame(mounted)).length()).toBeCloseTo(FREELOOK_BASE_SPEED * FRAME_SECONDS, 9);
   });
 
+  it('releases the last alias even with repeats and another direction still held', async () => {
+    const mounted = await mountFreelook();
+    holdRightButton(mounted.element);
+    keyDown('KeyD');
+    keyDown('KeyW');
+    keyDown('KeyW');
+    keyDown('ArrowUp');
+    keyUp('ArrowUp');
+    const single = FREELOOK_BASE_SPEED * FRAME_SECONDS;
+    expect((await travelInOneFrame(mounted)).length()).toBeCloseTo(single * Math.SQRT2, 9);
+    keyUp('KeyW');
+    expect((await travelInOneFrame(mounted)).length()).toBeCloseTo(single, 9);
+    keyUp('KeyD');
+    expect((await travelInOneFrame(mounted)).length()).toBe(0);
+  });
+
+  it('forgets directions and modifiers when the canvas drops all keys', async () => {
+    const mounted = await mountFreelook();
+    const flight = mounted.controls.freelook;
+    holdRightButton(mounted.element);
+    keyDown('KeyW', { shiftKey: true });
+    flight.releaseKeys();
+    flight.pressKey('KeyD');
+    expect((await travelInOneFrame(mounted)).length()).toBeCloseTo(FREELOOK_BASE_SPEED * FRAME_SECONDS, 9);
+  });
+
   it.each([['ctrlKey'], ['metaKey']])(
     'leaves a flight key under %s to the browser, and does not fly on it',
     async (modifier) => {

@@ -129,6 +129,65 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(['newMatrix', 'newMatrix', 'newMatrix']);
   });
 
+  it('finds local three.js vectors, colours and rotations, including chained calls', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        "import { Color as Tint, Vector2 as UV } from 'three';",
+        PER_FRAME,
+        'function draw(point, angle, input) {',
+        '  const uv = new UV().set(2, 3);',
+        '  const position = new T.Vector3().copy(point).normalize();',
+        '  const clip = input ? new T.Vector4() : null;',
+        '  const tint = new Tint().setRGB(0, 1, 0);',
+        '  const rotation = new T.Quaternion().setFromEuler(angle);',
+        "  const euler = new T['Euler']();",
+        '}'
+      )
+    ).toEqual(Array(6).fill('newMathValue'));
+  });
+
+  it('allows owned targets, returned values and constructors outside three.js', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        "import { Color } from './palette';",
+        'const axis = new T.Vector3();',
+        PER_FRAME,
+        'function draw(owner, point) {',
+        '  owner.start ??= new T.Vector3();',
+        '  const tint = new Color();',
+        '  const position = axis.copy(point).normalize();',
+        '  return new T.Vector3(position.x, position.y, position.z);',
+        '}',
+        PER_FRAME,
+        'function other(T) { const axis = new T.Vector3(); }'
+      )
+    ).toEqual([]);
+  });
+
+  it('distinguishes a retained vector from the scratch used to produce it', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function project(owner, camera) {',
+        '  const axis = new T.Vector3(0, 0, 1);',
+        '  const basis = new T.Quaternion().copy(camera.quaternion);',
+        '  owner.rotation = basis;',
+        '  const target = new T.Vector3().add(axis);',
+        '  return camera.visible ? target : null;',
+        '}',
+        PER_FRAME,
+        'function snapshot() {',
+        '  const rotation = new T.Euler();',
+        '  const offset = new T.Vector3();',
+        '  return { rotation, distance: offset.length() };',
+        '}'
+      )
+    ).toEqual(['newMathValue', 'newMathValue']);
+  });
+
   it('keeps matrices created for an owner and ignores unrelated names', () => {
     expect(
       reportedOn(
