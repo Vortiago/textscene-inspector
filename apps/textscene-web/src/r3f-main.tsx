@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { TscnPreviewShell, useMissingRowCount } from '@textscene/previewer';
+import { LoadingIndicator, TscnPreviewShell, useMissingRowCount } from '@textscene/previewer';
 import type { ResourceProvider, Scene } from '@textscene/renderer';
 import { exposeScene } from './sceneConsole';
 import { fixtures } from './fixturesAll';
@@ -297,6 +297,7 @@ export function R3FApp() {
           <TscnPreviewShell
             panelId={`web-${fixtureFile || uploadedTscnName || 'empty'}`}
             scene={scene}
+            sceneFile={sceneFile ?? undefined}
             // An upload belongs to no project, so it stores no editor pose.
             project={renderedFixtureFile ? `fixtures:${resourceRoot}` : undefined}
             onResourceUpload={handleResourceUpload}
@@ -324,13 +325,8 @@ export function R3FApp() {
           />
         )}
         {isFetchingFixture ? (
-          <div
-            data-testid={FIXTURE_LOADING_TESTID}
-            role="status"
-            aria-live="polite"
-            className={styles.fixtureLoading}
-          >
-            Loading scene…
+          <div data-testid={FIXTURE_LOADING_TESTID} className={styles.fixtureLoading}>
+            <LoadingIndicator file={fixtureFile} stage="Fetching scene" />
           </div>
         ) : (
           showUnrenderableNotice && (

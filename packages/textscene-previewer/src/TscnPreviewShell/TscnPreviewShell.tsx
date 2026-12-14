@@ -63,6 +63,7 @@ function isFiniteNumber(value: unknown): value is number {
 export function TscnPreviewShell({
   panelId,
   scene,
+  sceneFile,
   project,
   onNodeReveal,
   onOpenSubScene,
@@ -188,7 +189,14 @@ export function TscnPreviewShell({
                             />
                           )}
                         </PreviewErrorBoundary>
-                        {hasScene && !viewportError && <HeardLoadingScreen heard={heard} scene={scene} />}
+                        {hasScene && !viewportError && (
+                          <HeardLoadingScreen
+                            heard={heard}
+                            scene={scene}
+                            file={sceneFile}
+                            updating={settle.status === 'pending' && !!settle.updating && !error}
+                          />
+                        )}
                       </main>
 
                       {dockCollapsed ? (
@@ -265,8 +273,19 @@ function useCanMountView(scene: Scene, isParsed: boolean): boolean {
 }
 
 /** Its own component, so a heard report renders the screen alone. */
-function HeardLoadingScreen({ heard, scene }: { heard: HeardStatusStore; scene: Scene }) {
-  return <LoadingScreen status={useHeardSelection(heard, (status) => status)} scene={scene} />;
+function HeardLoadingScreen({
+  heard,
+  scene,
+  file,
+  updating,
+}: {
+  heard: HeardStatusStore;
+  scene: Scene;
+  file?: string;
+  updating: boolean;
+}) {
+  const status = useHeardSelection(heard, (report) => report);
+  return <LoadingScreen status={status} scene={scene} file={file} updating={updating} />;
 }
 
 /** Its own component, so a change of the heard counts renders the chips alone. */

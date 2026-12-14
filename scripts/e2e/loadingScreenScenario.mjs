@@ -30,6 +30,15 @@ export function checkLoadingScreen(gate, { seen, isAttached, diagnostics }) {
     seen.image !== null,
     `[loading screen] splash image: expected res://splash.png drawn while loading, got none`
   );
+  if (seen.wasShown) {
+    const indicator = seen.indicator;
+    gate.check(
+      indicator?.centered &&
+        indicator.belowCenter &&
+        indicator.file === LOADING_SCREEN_FIXTURE.split('/').at(-1),
+      `[loading screen] expected the scene name centered below the splash, got ${JSON.stringify(indicator)}`
+    );
+  }
   gate.check(!isAttached, '[loading screen] after the first whole frame: expected gone, got still shown');
   checkDiagnostics(gate, '[loading screen]', diagnostics);
 }

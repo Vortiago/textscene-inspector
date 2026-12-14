@@ -7,6 +7,8 @@ export interface TscnPreviewShellProps {
   panelId: string;
   /** The scene `openScene` gave. The host owns it: it sets the text and disposes it. */
   scene: Scene;
+  /** A pasted or untitled scene has a renderer path but no file name to show while loading. */
+  sceneFile?: string;
   /** Keeps each project's editor poses apart (editor_paths.cpp:87). Without it the shell stores none. */
   project?: string;
   /** Fired when a row is double-clicked, with its live path and name, so the host can jump to the source. */

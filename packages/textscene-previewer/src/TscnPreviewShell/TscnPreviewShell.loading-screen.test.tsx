@@ -40,12 +40,13 @@ const SCENE = `[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n`;
 
 describe('<TextShell> loading screen', () => {
   it('covers the viewport in the splash colour until the first whole frame', () => {
-    render(<TextShell panelId="loading-screen" content={SCENE} />);
+    render(<TextShell panelId="loading-screen" content={SCENE} sceneFile="res://studio/stage.tscn" />);
     act(() => reportStatus!(status(null)));
 
     const screenOverlay = screen.getByTestId('loading-screen');
     expect(screenOverlay.closest('main')).not.toBeNull();
     expect(screenOverlay.style.backgroundColor).toBe('rgba(0, 128, 255, 1)');
+    expect(screenOverlay.textContent).toContain('stage.tscn');
 
     act(() => reportStatus!(status(120)));
     expect(screen.queryByTestId('loading-screen')).toBeNull();
