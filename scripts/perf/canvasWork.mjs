@@ -89,6 +89,15 @@ const cases = {
   atlas: { name: 'animated atlas', rects: 1024, groups: 0, updates: 1 },
   mixed: { name: 'rects, meshes and MultiMeshes', rects: 4, groups: 32, updates: 4 },
   hdr: { name: 'mixed commands in HDR 2D', rects: 4, groups: 32, updates: 4, usesLinearColors: true },
+  heldBatch: {
+    name: 'hold an item transform after a change',
+    rects: 4096,
+    groups: 0,
+    updates: 16,
+    motion: 'once',
+  },
+  movingBatch: { name: 'move a rectangle batch', rects: 4096, groups: 0, updates: 16, motion: 'each' },
+  movingItem: { name: 'move a single rectangle', rects: 1, groups: 0, updates: 512, motion: 'each' },
   single: { name: 'one group of canvas items', runs: 1, depth: 1, items: 256 },
   siblings: { name: 'sibling canvas groups', runs: 128, depth: 1, items: 4096 },
   nested: { name: 'nested canvas groups', runs: 32, depth: 4, items: 4096 },
@@ -132,6 +141,21 @@ export function canvasRebind(draw, texture, frames, commands, updates) {
       texture.image = frames[phase % frames.length];
       texture.needsUpdate = true;
       draw.setSource(texture, commands[phase]);
+    }
+  };
+}
+
+/** Move the item without replacing its commands. Each sample ends in a different pose. */
+export function canvasMotion(draw, { updates, motion }) {
+  const { position, scale } = draw.object;
+  return (index) => {
+    for (let i = 0; i < updates; i++) {
+      if (i === 0 || motion === 'each') {
+        const phase = (index + i) % phases;
+        position.set(phase + 0.25, 3 * phase - 0.5, 0);
+        scale.x = phase & 1 ? -1 : 1;
+      }
+      draw.writeRecords();
     }
   };
 }
@@ -313,13 +337,15 @@ export async function measureCanvas(server, { samples, allocations, workloads = 
       draws.push(draw);
       draw.setSource(spec.fit ? null : spec.rebind ? animated : texture, commands[0]);
       draw.setColors({ finalModulate: { r: 0.75, g: 0.03, b: 1.125, a: 0.875 }, canvasModulate: white });
-      const step = spec.fit
-        ? groupFit(THREE, group, draw, spec.updates)
-        : spec.rebind
-          ? canvasRebind(draw, animated, frames, commands, spec.updates)
-          : (i) => {
-              for (let j = 0; j < spec.updates; j++) draw.setCommands(commands[(i + j) % phases]);
-            };
+      const step = spec.motion
+        ? canvasMotion(draw, spec)
+        : spec.fit
+          ? groupFit(THREE, group, draw, spec.updates)
+          : spec.rebind
+            ? canvasRebind(draw, animated, frames, commands, spec.updates)
+            : (i) => {
+                for (let j = 0; j < spec.updates; j++) draw.setCommands(commands[(i + j) % phases]);
+              };
       steps.push(step);
       const children = draw.object.children;
       if (!children.length) throw new Error('No canvas batches');

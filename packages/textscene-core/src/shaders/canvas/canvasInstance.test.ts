@@ -78,6 +78,36 @@ describe('writeBatchWorld', () => {
     expect(buffer.version).toBe(version + 1);
   });
 
+  it('updates every record once and skips repeated writes at float precision', () => {
+    const geometry = batch();
+    const { floats, words } = batchRecordsOf(geometry);
+    const first = floats.version;
+    const flags = words.version;
+    writeBatchWorld(geometry, 'all', MOVED);
+    writeBatchWorld(geometry, 'all', { ...MOVED, tx: MOVED.tx + 1e-9 });
+    expect(floats.version).toBe(first + 1);
+    expect(words.version).toBe(flags);
+    expect(worldOfRecord(geometry, 0)).toEqual([0, 1, -1, 0, 12, 7]);
+    expect(worldOfRecord(geometry, 1)).toEqual(worldOfRecord(geometry, 0));
+  });
+
+  it('checks the rest of the batch again after a partial write even if the first world matches', () => {
+    const geometry = batch();
+    const { floats } = batchRecordsOf(geometry);
+    const initial = floats.version;
+    writeBatchWorld(geometry, 'all', IDENTITY);
+    expect(floats.version).toBe(initial);
+    writeBatchWorld(geometry, 1, MOVED);
+    writeBatchWorld(geometry, 'all', IDENTITY);
+    expect(worldOfRecord(geometry, 1)).toEqual([1, 0, 0, 1, 0, 0]);
+    expect(floats.version).toBe(initial + 2);
+
+    writeBatchRecords(geometry, { transform: MOVED, finalModulate: { r: 1, g: 1, b: 1, a: 1 } }, 1, () => {});
+    writeBatchWorld(geometry, 'all', MOVED);
+    expect(worldOfRecord(geometry, 1)).toEqual([0, 1, -1, 0, 12, 7]);
+    expect(floats.version).toBe(initial + 4);
+  });
+
   it('uploads nothing for the world the record holds', () => {
     const geometry = batch();
     const buffer = (geometry.getAttribute('attrib_A') as THREE.InterleavedBufferAttribute).data;
