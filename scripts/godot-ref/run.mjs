@@ -37,6 +37,7 @@ import {
 import { resolveProjectRoot } from './projectRoot.mjs';
 import { prepareCapture, validateCaptureOptions } from './viewCapture.mjs';
 import { VIEW_PROBE } from './viewProbe.mjs';
+import { restoreScript } from './viewRestore.mjs';
 
 /**
  * The frame `capture-ours.mjs` produces, so a probe coordinate addresses the same surface point
@@ -912,6 +913,9 @@ export function bootstrapScript({
   const checkKind = viewCapture
     ? '\tif kind != "3d":\n\t\t_capture_error("expected a 3D scene")\n\t\tget_tree().quit(1)\n\t\treturn\n'
     : '';
+  const restore = viewCapture?.restore;
+  const restoreNodes = restore ? '\tif not _restore_nodes(target):\n\t\treturn\n' : '';
+  const restoreCamera = restore ? '\tif not _restore_camera(get_viewport()):\n\t\treturn\n' : '';
   const beforeWait = viewCapture ? '\tif not _begin_capture(get_viewport()):\n\t\treturn\n' : '';
   const afterSave = viewCapture
     ? `\t_finish_capture(get_viewport(), target, [${viewCapture.nodes.map(gdString).join(', ')}], ${gdString(viewCapture.out)})\n`
@@ -955,7 +959,7 @@ const HOST_CALLS := [
 ${hostCalls.map((call) => `\t${hostCallRow(call)},`).join('\n')}
 ]
 const CONVERGENCE_FRAMES := ${CONVERGENCE_FRAMES}
-${gpuTimeScript({ frames: gpuTimeFrames, out: gpuTimeOut })}${viewCapture ? VIEW_PROBE : ''}
+${gpuTimeScript({ frames: gpuTimeFrames, out: gpuTimeOut })}${viewCapture ? VIEW_PROBE : ''}${restore ? restoreScript(restore, gdString) : ''}
 
 # Set by a refusal inside the render, so the ONE quit() below carries a non-zero
 # exit code. A mid-walk quit() would be reset to 0 by that same call.
@@ -1047,7 +1051,7 @@ func _render_3d(target: Node) -> void:
 	_advance_particles(target)
 	add_child(target)
 	await _apply_host_calls(target)
-	if PREVIEWS:
+${restoreNodes}	if PREVIEWS:
 		_freeze_game_logic(target)
 		_hide_2d()
 		_apply_preview_lighting(target)
@@ -1055,7 +1059,7 @@ func _render_3d(target: Node) -> void:
 	if not _build_csg(target):
 		return
 	_place_camera(target)
-${beforeWait}	for size in RESIZES:
+${restoreCamera}${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
 		get_window().size = size
 	await _converge(get_viewport())
@@ -1904,6 +1908,7 @@ export async function renderReference({
   gpuTimeFrames = 0,
   captureDir = null,
   captureNodes = [],
+  restore = null,
 }) {
   const scenePath = resolve(scene);
   if (!existsSync(scenePath)) throw new Error(`No such scene: ${scenePath}`);
@@ -1952,6 +1957,8 @@ export async function renderReference({
     priorSizes,
   };
   validateCaptureOptions(captureOptions);
+  if (restore && (!captureDir || hostCalls.length))
+    throw new Error('Restoring a view requires a fresh capture without host operations');
   const work = await mkdtemp(join(tmpdir(), 'godot-ref-'));
   try {
     const viewCapture =
@@ -1963,6 +1970,7 @@ export async function renderReference({
         out,
         captureDir,
         captureNodes,
+        restore,
         settings: { width, height, view, hostCalls, particles, debugCollisions, renderingDriver },
       }));
     return await renderInto(work, {
