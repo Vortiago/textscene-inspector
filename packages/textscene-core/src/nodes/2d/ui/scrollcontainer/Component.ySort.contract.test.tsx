@@ -10,6 +10,7 @@ import { ControlCanvasLayer } from '../../../../r3f/controls/native/ControlCanva
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
 import { TscnParser } from '../../../../parser/TscnParser';
 import { DispatchedScene } from '../../../../r3f/testing/DispatchedScene';
+import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import { createSceneGraphFromTscnScene } from '../../../../core/SceneGraph.testkit';
 import { compareKeys, paintKey } from '../../../../r3f/testing/paintOrder';
 
@@ -68,6 +69,7 @@ async function paintKeysOf(tscn: string, names: readonly string[]): Promise<Reco
     />
   );
   mounted.push(renderer);
+  await settleLoads();
   await renderer.advanceFrames(2, 0.016);
   const keys: Record<string, PaintKey> = {};
   renderer.scene.children[0]!.instance.parent!.traverse((object: THREE.Object3D) => {
