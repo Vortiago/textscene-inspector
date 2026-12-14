@@ -7,6 +7,53 @@ milliseconds. If the scene never settles, the harness warns and saves the pictur
 frame `NEVER_SETTLES_CAPTURE_FRAME`, counted from the frame the scene enters. That capture is the
 harness frame, which the previewer's `HARNESS_CAPTURE` names.
 
+## Save a Forward+ view
+
+Use stock Godot 4.6.3 with Vulkan and the usual comparison driver. Give each capture an
+empty directory outside the source project. A repeated `--capture-node` selects another
+Node3D relative to the scene root. Use `.` for the root itself.
+
+```sh
+pnpm ref:godot scenes/fixtures/unit-directional-light-3d.tscn --width 320 --height 240 \
+  --set 'Marker:position=Vector3(1.25,-0.5,0)' --capture-node Marker --capture-dir /tmp/sun-view
+node --input-type=module <<'JS'
+import { readCapture } from './scripts/godot-ref/viewCapture.mjs';
+import { floatLanes } from './scripts/godot-ref/viewManifest.mjs';
+const { manifest, png, scenePath } = await readCapture('/tmp/sun-view');
+const marker = manifest.nodes.find(node => node.path === 'Marker');
+console.log(floatLanes(marker.global, 12, 'Marker.global').slice(-3));
+console.log(manifest.draw.ordinal, manifest.draw.completed, manifest.draw.callbacks);
+JS
+```
+
+The first line prints `[ 1.25, -0.5, 0 ]`. The next printed `157 157 1` on lavapipe.
+The count can vary. The first two numbers must match, and there must be exactly one
+root callback in that draw. A passive `POST_TRANSPARENT` effect matches the root render
+target. It copies values while the callback owns them. The draw signals bound a single
+slot protected by a mutex. The normal image save and the slot read happen after the
+same final draw, including any wait for fog jitter. The capture adds no draw.
+
+The directory contains the usual PNG as `reference.png` and a version 1 `manifest.json`.
+`readCapture` checks the PNG checksum and size, schema, draw, engine identity and source files.
+The fixture root is relative to the checkout. For an external scene supply its location as
+`readCapture(dir, { scene })`. The harness hashes all files staged from the source project
+before import except the generated `.godot/` cache. This includes shader includes, binary
+resources, import settings and files whose dependencies cannot be read from scene text.
+Any file addition, edit or removal under that root calls for recapture.
+
+The manifest records the ordered host operations and camera selection under `settings`.
+Transform and projection values are little-endian float32 bytes in hexadecimal, preserving
+signed zero. Each transform holds the X, Y and Z basis columns followed by the origin in
+Godot scene units. Each projection holds the X, Y, Z and W columns. `camera.rawProjection`
+comes from Camera3D. `draw.correctedProjection` already includes the renderer's depth
+correction and jitter. Use the raw camera values for a camera input. `camera.lens` stores
+FOV in degrees, size, near, far, the two frustum offsets and the horizontal and vertical
+camera offsets, in order. The viewport, internal resolution and target sizes are in pixels.
+
+Capture supports a static mono root 3D preview. It refuses an existing camera or world
+compositor, renderer fallback, a moving or unsettled view and ambiguous callbacks.
+Use a separate `--gpu-time` run to measure frame costs on the host GPU.
+
 ## Editing a settled scene
 
 In `pnpm ref:diff`, `--settle` waits for the preceding scene changes to render on both sides.
