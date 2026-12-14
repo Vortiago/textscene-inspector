@@ -35,6 +35,8 @@ import {
   parseGpuTime,
 } from './gpuTime.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
+import { prepareCapture, validateCaptureOptions } from './viewCapture.mjs';
+import { VIEW_PROBE } from './viewProbe.mjs';
 
 /**
  * The frame `capture-ours.mjs` produces, so a probe coordinate addresses the same surface point
@@ -407,8 +409,8 @@ export function vec3(flag, raw) {
 }
 
 /** One destination for the measurement, separate from the scene and image it describes. */
-export function reportPath(previous, next) {
-  if (previous || !next || next.startsWith('--')) throw new Error('--report needs one output path');
+export function reportPath(previous, next, flag = '--report') {
+  if (previous || !next || next.startsWith('--')) throw new Error(`${flag} needs one output path`);
   return next;
 }
 
@@ -456,6 +458,15 @@ export function parseArgs(argv) {
       case '--report':
         args.report = reportPath(args.report, argv[++i]);
         break;
+      case '--capture-dir':
+        args.captureDir = reportPath(args.captureDir, argv[++i], arg);
+        break;
+      case '--capture-node': {
+        const path = argv[++i];
+        if (!path || path.startsWith('--')) throw new Error('--capture-node needs a Node3D path');
+        (args.captureNodes ??= []).push(path);
+        break;
+      }
       case '--width':
         args.width = positiveNumber('--width', argv[++i]);
         break;
@@ -545,6 +556,7 @@ export function parseArgs(argv) {
     }
   }
   if (args.mode === IN_GAME_MODE) refuseIgnoredByInGame(given);
+  validateCaptureOptions(args);
   if (args.gpuTimeFrames > 0) refuseUntimed(args);
   if (args.scene && args.report) {
     const out = args.out ?? defaultOutPath(args);
@@ -879,6 +891,7 @@ export function bootstrapScript({
   gpuTimeFrames = 0,
   gpuTimeOut = '',
   resizeTo = [],
+  viewCapture = null,
 }) {
   if (simSeconds !== 0) {
     throw new Error(
@@ -896,6 +909,15 @@ export function bootstrapScript({
   }
   const rootWindow = mode === ROOT_WINDOW_MODE;
   const inGame = mode === IN_GAME_MODE;
+  const checkKind = viewCapture
+    ? '\tif kind != "3d":\n\t\t_capture_error("expected a 3D scene")\n\t\tget_tree().quit(1)\n\t\treturn\n'
+    : '';
+  const beforeWait = viewCapture ? '\tif not _begin_capture(get_viewport()):\n\t\treturn\n' : '';
+  const afterSave = viewCapture
+    ? `\t_finish_capture(get_viewport(), target, [${viewCapture.nodes.map(gdString).join(', ')}], ${gdString(viewCapture.out)})\n`
+    : gpuTimeFrames > 0
+      ? '\tawait _record_gpu_time(get_viewport())\n'
+      : '';
   return `extends Node3D
 
 const SCENE_PATH := ${gdString(scenePath)}
@@ -933,7 +955,7 @@ const HOST_CALLS := [
 ${hostCalls.map((call) => `\t${hostCallRow(call)},`).join('\n')}
 ]
 const CONVERGENCE_FRAMES := ${CONVERGENCE_FRAMES}
-${gpuTimeScript({ frames: gpuTimeFrames, out: gpuTimeOut })}
+${gpuTimeScript({ frames: gpuTimeFrames, out: gpuTimeOut })}${viewCapture ? VIEW_PROBE : ''}
 
 # Set by a refusal inside the render, so the ONE quit() below carries a non-zero
 # exit code. A mid-walk quit() would be reset to 0 by that same call.
@@ -974,7 +996,7 @@ func _ready() -> void:
 	# 2D arms draw the SAME rectangle and so report the same "2d": which viewport
 	# composed it is the harness's business, not the pairing's.
 	_write_mode(kind)
-	# A 2D emitter's first draw steps by the frame's delta (cpu_particles_2d.cpp:742-761), its frozen pose by zero.
+${checkKind}	# A 2D emitter's first draw steps by the frame's delta (cpu_particles_2d.cpp:742-761), its frozen pose by zero.
 	if kind == "2d" and (PARTICLES_PROCESS > 0.0 or PARTICLES_SETTLE):
 		Engine.time_scale = 0.0
 	match kind:
@@ -1033,12 +1055,12 @@ func _render_3d(target: Node) -> void:
 	if not _build_csg(target):
 		return
 	_place_camera(target)
-	for size in RESIZES:
+${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
 		get_window().size = size
 	await _converge(get_viewport())
 	_save_capture(get_viewport())
-${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(get_viewport())\n' : ''}	_write_bounds(target)
+${afterSave}	_write_bounds(target)
 
 func _save_capture(source: Viewport) -> void:
 	_viewport_image(source).save_png(OUT)
@@ -1387,7 +1409,7 @@ func _converge(source: Viewport) -> void:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	await _await_reflection_probe_captures(source)
-	if await _await_rendered(source, _capture_frame):
+${viewCapture ? '\t_settled = await _await_rendered(source, _capture_frame)\n\tif _settled:' : '\tif await _await_rendered(source, _capture_frame):'}
 		await _await_last_fog_jitter(source)
 	# A resize or a host edit gets a new wait even if the preceding picture used every frame.
 	_capture_frame = Engine.get_process_frames() + NEVER_SETTLES_CAPTURE_FRAME
@@ -1880,6 +1902,8 @@ export async function renderReference({
   hostCalls = [],
   keepWork = false,
   gpuTimeFrames = 0,
+  captureDir = null,
+  captureNodes = [],
 }) {
   const scenePath = resolve(scene);
   if (!existsSync(scenePath)) throw new Error(`No such scene: ${scenePath}`);
@@ -1916,12 +1940,36 @@ export async function renderReference({
   }
 
   const root = resolveProjectRoot(scenePath);
+  const view = { camera, lookAt, frame, sceneCamera, sceneCameraPath, fov, fovExplicit };
+  const captureOptions = {
+    captureDir,
+    captureNodes,
+    out,
+    mode,
+    previews,
+    renderingDriver,
+    gpuTimeFrames,
+    priorSizes,
+  };
+  validateCaptureOptions(captureOptions);
   const work = await mkdtemp(join(tmpdir(), 'godot-ref-'));
   try {
+    const viewCapture =
+      captureDir &&
+      (await prepareCapture({
+        work,
+        root,
+        scenePath,
+        out,
+        captureDir,
+        captureNodes,
+        settings: { width, height, view, hostCalls, particles, debugCollisions, renderingDriver },
+      }));
     return await renderInto(work, {
       root,
       scenePath,
       out,
+      viewCapture,
       priorSizes,
       width,
       height,
@@ -1954,6 +2002,7 @@ async function renderInto(
     root,
     scenePath,
     out,
+    viewCapture,
     priorSizes,
     width,
     height,
@@ -1990,6 +2039,8 @@ async function renderInto(
     : null;
   const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(sourceIni, renderingDriver));
   if (untimed) throw new Error(untimed);
+  if (viewCapture && requestedRenderingMethod(sourceIni, renderingDriver) !== 'forward_plus')
+    throw new Error('--capture-dir requires Forward+ on Vulkan');
   const layout2DSize = projectViewportSizeFromIni(sourceIni);
   const canvas2DSize = canvas2DSizeFor({ onHostGpu, rootWindow, inGame, askedSize, layout: layout2DSize });
   const unrootable = onHostGpu && rootWindow && rootWindowTimedSizeMessage(canvas2DSize, layout2DSize);
@@ -1998,6 +2049,7 @@ async function renderInto(
   const stage = async () => {
     await rm(work, { recursive: true, force: true });
     await cp(root, work, { recursive: true, dereference: true });
+    if (viewCapture) await viewCapture.recordInputs(work);
     await writeFile(
       join(work, 'project.godot'),
       projectConfig(sourceIni, {
@@ -2017,6 +2069,7 @@ async function renderInto(
       join(work, '__ref_bootstrap.gd'),
       bootstrapScript({
         scenePath: resPath,
+        viewCapture,
         resizeTo: priorSizes?.length ? [...priorSizes.slice(1), { width, height }] : [],
         previews,
         camera,
@@ -2117,6 +2170,14 @@ async function renderInto(
   const resized =
     gpuTime && gpuTimeSizeMessage(gpuTime.device.size, timedSize(rendered, { width, height, canvas2DSize }));
   if (resized) await refuse(resized);
+  if (viewCapture) {
+    try {
+      if (render.status !== 0) throw new Error(`Forward+ capture failed\n${render.stdout}\n${render.stderr}`);
+      await viewCapture.save(rendererReport, rendered);
+    } catch (error) {
+      await refuse(error.message);
+    }
+  }
   return { workDir: work, out: resolve(out), mode: rendered, warnings, gpuTime, renderer: rendererReport };
 }
 
@@ -2190,6 +2251,9 @@ async function main() {
     console.error('usage: pnpm ref:godot <scene.tscn> [--out png] [--camera x,y,z]');
     console.error('       [--report file.json]  (capture options, viewport counters and any GPU timing)');
     console.error(
+      '       [--capture-dir dir] [--capture-node path]  (settled Forward+ view, repeat for each Node3D)'
+    );
+    console.error(
       '       [--look-at x,y,z] [--probe x,y] [--patch n] [--no-previews] [--width n] [--height n]'
     );
     console.error(
@@ -2252,6 +2316,7 @@ async function main() {
   }
   for (const warning of warnings) console.warn(warning);
   console.log(`Rendered ${written}${mode ? ` (${mode})` : ''}`);
+  if (args.captureDir) console.log(`Captured Forward+ view in ${resolve(args.captureDir)}`);
   if (gpuTime) console.log(formatGpuTime(gpuTime));
   if (boundsOut && existsSync(boundsOut)) console.log(`Bounds ${boundsOut}`);
 
