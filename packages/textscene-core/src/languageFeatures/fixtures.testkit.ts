@@ -69,3 +69,13 @@ export const INSTANCED_TREE = [
   '[connection signal="a" from="." to="Inst/Sub/X" method="_a"]',
   '',
 ].join('\n');
+
+export const OVERRIDE_TREE = [
+  '[node name="Root" type="Node3D"]',
+  '[node name="Inst" parent="." instance=ExtResource("1")]',
+  '[node name="Early" type="Node3D" parent="Inst/Torso"]',
+  '[node name="Torso" parent="Inst"]',
+  '[node name="Hat" type="Node3D" parent="Inst/Torso"]',
+  '[node name="Arm" parent="Inst/Torso"]',
+  '[node name="Hand" type="Node3D" parent="Inst/Torso/Arm"]',
+].join('\n');

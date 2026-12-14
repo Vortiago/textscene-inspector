@@ -120,12 +120,7 @@ export interface RawNode {
   // `resolveControlLayout`, `nodes/2d/ui/shared/range.ts`'s `resolveRangeValue`)
   // assumes Godot's editor save order unless this is `true`.
   rawPropertiesOrderReliable?: boolean;
-  /**
-   * Set when the authored `parent` path descends into instanced content (a `.tscn` or
-   * `.glb`) this file does not declare: the path below the nearest enclosing instance,
-   * which holds the node in the tree. Never the empty string. `parent` keeps the
-   * authored path, so the linter and `mergeInstanceRoot` still read what the file said.
-   */
+  /** Path below the nearest instance when the parent is in its content, even under an override. */
   instanceSubPath?: string;
   /**
    * The name the heading wrote, set only on a tree node the builder re-rooted: its `name`

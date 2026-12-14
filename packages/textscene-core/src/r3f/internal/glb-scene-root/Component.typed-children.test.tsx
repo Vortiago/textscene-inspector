@@ -291,16 +291,11 @@ describe('GLBSceneRoot — a typed node addressed into the GLB', () => {
   });
 
   it('applies an override written below another override, and mounts a typed node below it', async () => {
-    const nested = {
-      ...override('Skeleton', '', {}),
-      children: [
-        {
-          ...override('Torso', '', { transform: translated(0, 5, 0) }),
-          children: [{ ...typedMesh('Marker', ''), instanceSubPath: undefined }],
-        },
-      ],
-    };
-    const renderer = await render([nested]);
+    const renderer = await render([
+      override('Skeleton', '', {}),
+      override('Torso', 'Skeleton', { transform: translated(0, 5, 0) }),
+      typedMesh('Marker', 'Skeleton/Torso'),
+    ]);
 
     expect(glbObject(renderer, 'Torso').position.y).toBeCloseTo(5, 5);
     expect(hasAncestor(onlyMesh(renderer), glbObject(renderer, 'Torso'))).toBe(true);

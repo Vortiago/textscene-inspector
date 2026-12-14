@@ -245,11 +245,14 @@ describe('graftInstanceChildren', () => {
   });
 
   it('keeps a host node seated under an override, in the outer scope', () => {
-    // The host's parser seats `[node name="Body" parent="Inst/Sprite2D/Pivot"]` under the override.
-    const body = node('Body', { type: 'Sprite2D', rawProperties: { texture: 'ExtResource("1")' } });
-    const override = { ...pivotOverride({ visible: 'false' }), children: [body] };
+    const body = node('Body', {
+      instanceSubPath: 'Pivot',
+      type: 'Sprite2D',
+      rawProperties: { texture: 'ExtResource("1")' },
+    });
+    const override = node('Pivot', { overridesExistingNode: true, rawProperties: { visible: 'false' } });
 
-    const pivot = graft(subScene(), [override], { scopes: { outer, content: inner } })[0]!.children[0]!;
+    const pivot = graft([node('Pivot')], [override, body], { scopes: { outer, content: inner } })[0]!;
 
     expect(pivot.children.map((c) => c.name)).toEqual(['Body']);
     expect(texturePath(pivot.children[0]!, scopeOf(pivot, inner))).toBe('res://outer.png');
@@ -470,11 +473,26 @@ describe('graftInstanceChildren', () => {
     const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const override = node('Body', { instanceSubPath: 'NoSuch', overridesExistingNode: true });
 
-    const result = graftResult(subScene(), [override]);
+    const child = node('Hat', { instanceSubPath: 'NoSuch/Body' });
+    const result = graftResult(subScene(), [override, child]);
 
     expect(result.children.map((c) => c.name)).toEqual(['Sprite2D', 'Body']);
-    expect(result.escaped).toEqual([]);
+    expect(result.children[1]!.children).toEqual([]);
+    expect(escapes(result)).toEqual([['Hat', null]]);
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('NoSuch'));
+    warnSpy.mockRestore();
+  });
+
+  it('does not seat a child on an unmatched override appended below a real node', () => {
+    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const override = node('Missing', { instanceSubPath: 'Sprite2D', overridesExistingNode: true });
+    const child = node('Hat', { instanceSubPath: 'Sprite2D/Missing' });
+
+    const result = graftResult(subScene(), [override, child]);
+
+    expect(result.children[0]!.children.map((c) => c.name)).toEqual(['Pivot', 'Missing']);
+    expect(escapes(result)).toEqual([['Hat', null]]);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Missing'));
     warnSpy.mockRestore();
   });
 

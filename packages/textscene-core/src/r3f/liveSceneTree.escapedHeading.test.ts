@@ -141,6 +141,16 @@ describe('a host heading whose plain name the instance lacks', () => {
     expect(livePathsOver(cap, SCENES)).toContain('Main/Player_Missing#Cap');
   });
 
+  it('re-roots a child even when the host overrides the missing node', () => {
+    const cap = playerHost(`[node name="Missing" parent="Player"]
+
+[node name="Cap" type="Node3D" parent="Player/Missing"]`);
+
+    expect(livePathsOver(cap, SCENES).filter((path) => path.endsWith('Cap'))).toEqual([
+      'Main/Player_Missing#Cap',
+    ]);
+  });
+
   it('re-roots from inside a nested instance too', () => {
     const hat = playerHost('[node name="Hat" type="Node3D" parent="Player/Inner/Missing"]');
 
