@@ -541,6 +541,16 @@ a pair or disabled for both.
 Use the same command on both builds with a separate `--report` file for each run.
 Alternate the execution order, then list each pair with its baseline first.
 
+On hosts with CPU counters, `ref:ours --gpu-time` takes two readings outside the
+render loop, just before and after profiling the settled page. `recording.host`
+covers the whole interval, including calibration, warm-up and the wait for GPU
+results. `perf:compare` checks the machine and available processor counts and
+shows each run's host activity beside the sample counts. `hostBusyPercent` is
+the share of logical processor time in use across the system. On Linux with
+pressure counters, `hostPressurePercent` is the share of wall time with at least
+one task waiting for CPU time. Both include unrelated processes. Check large
+differences in these numbers before attributing a frame-time change to a pass.
+
 ```sh
 pnpm perf:compare old1.json new1.json old2.json new2.json --out twin-comparison.json
 ```

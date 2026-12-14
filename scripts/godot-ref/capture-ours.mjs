@@ -6,6 +6,7 @@ import { writeEffectStages } from './effectStages.mjs';
 import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } from './run.mjs';
 import { formatOursGpuTime, saturationArg } from './oursGpuTime.mjs';
 import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
+import { hostActivity, hostCounters } from '../perf/hostActivity.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, recordedView, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
 import { launchGodotComparisonBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
@@ -171,9 +172,11 @@ export function captureOursIn(browser, baseUrl, capture) {
 
 /** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
 export function timeOursIn(browser, baseUrl, capture, frames) {
-  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, (page, opening) =>
-    profileCanvas(page, frames, capture, opening)
-  );
+  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page, opening) => {
+    const before = hostCounters();
+    const recording = await profileCanvas(page, frames, capture, opening);
+    return { ...recording, host: hostActivity(before, hostCounters()) };
+  });
 }
 
 /**

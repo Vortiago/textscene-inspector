@@ -52,6 +52,29 @@ function sampled(duration = 2) {
   return report;
 }
 
+describe('host activity in GPU reports', () => {
+  const recorded = (extra) => {
+    const report = profile(8);
+    report.recording.host = { processors: 8, available: 4, busyPercent: 10, wallMs: 2500, ...extra };
+    return report;
+  };
+
+  it('keeps host load with each run even when a platform has no pressure counter', () => {
+    const result = compareReports([recorded({}), recorded({ busyPercent: 89, pressurePercent: 32 })]);
+    expect(result.setup.host).toEqual({ processors: 8, available: 4 });
+    expect(result.coverage[0]).toMatchObject({ hostBusyPercent: 10, hostWallMs: 2500 });
+    expect(result.coverage[0]).not.toHaveProperty('hostPressurePercent');
+    expect(result.coverage[1]).toMatchObject({ hostBusyPercent: 89, hostPressurePercent: 32 });
+  });
+
+  it('rejects different processor counts and malformed host intervals', () => {
+    for (const change of [{ processors: 4 }, { available: 1 }])
+      expect(() => compareReports([recorded({}), recorded(change)])).toThrow(/environment/);
+    for (const change of [{ busyPercent: 101 }, { pressurePercent: -5 }, { wallMs: 0 }])
+      expect(() => compareReports([recorded({}), recorded(change)])).toThrow(/host CPU/);
+  });
+});
+
 describe('CPU frames in GPU reports', () => {
   it('compares the CPU spread including frames too short for a sample', () => {
     const before = sampled();

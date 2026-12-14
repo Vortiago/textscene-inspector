@@ -381,6 +381,23 @@ function gpuRun(report, index) {
   url.port = '';
   const setup = { browser, capture, device: { ...device, url: url.href }, mode, displayTicks };
   const coverage = { gpuSamples, gpuPending, gpuDropped };
+  if (recording.host !== undefined) {
+    const { processors, available, wallMs, busyPercent, pressurePercent } = recording.host ?? {};
+    const percent = (n) => Number.isFinite(n) && n >= 0 && n <= 100;
+    if (
+      !positive(processors) ||
+      !positive(available) ||
+      !Number.isFinite(wallMs) ||
+      wallMs <= 0 ||
+      !percent(busyPercent) ||
+      (pressurePercent !== undefined && !percent(pressurePercent))
+    )
+      throw problem('invalid host CPU activity');
+    setup.host = { processors, available };
+    coverage.hostWallMs = wallMs;
+    coverage.hostBusyPercent = busyPercent;
+    if (pressurePercent !== undefined) coverage.hostPressurePercent = pressurePercent;
+  }
   if (capture.cpu) add('CPU frame', frameCpuMetrics(recording, problem, setup, coverage));
   else if (recording.cpuProfile) throw problem('unexpected CPU samples');
   else if (recording.cpuMs !== undefined) add('CPU frame', { cpuMs: recording.cpuMs });
