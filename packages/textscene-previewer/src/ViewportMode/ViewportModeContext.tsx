@@ -1,6 +1,13 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { isBoolean, readPersisted } from '@textscene/utils/usePersistedState';
 import { DEFAULT_SHOW, withShown, type ViewShow } from '@textscene/utils/viewShow';
+import {
+  QUALITY_STORAGE_KEY,
+  isQualityPreference,
+  legacyQuality,
+  viewQuality,
+  type QualityPreference,
+} from './quality.js';
 import type { ViewportMode } from '@textscene/renderer';
 
 /**
@@ -35,6 +42,7 @@ export function isPersistedShowKey(key: string): key is PersistedShowKey {
 export interface PersistedViewport {
   mode: ViewportMode;
   show: Partial<ViewShow>;
+  quality?: QualityPreference;
   frameOnOpen: boolean;
   fitOnOpen2D: boolean;
 }
@@ -55,6 +63,11 @@ const DEFAULT_VIEWPORT: PersistedViewport = {
 export function readPersistedViewport(): PersistedViewport {
   return {
     mode: readPersisted(VIEWPORT_MODE_STORAGE_KEY, DEFAULT_VIEWPORT.mode, isViewportMode),
+    quality: readPersisted<QualityPreference | undefined>(
+      QUALITY_STORAGE_KEY,
+      undefined,
+      isQualityPreference
+    ),
     show: Object.fromEntries(
       Object.entries(SHOW_STORAGE_KEYS).map(([key, storageKey]) => [
         key,
@@ -71,8 +84,10 @@ interface ViewportModeValue {
   mode: ViewportMode;
   setMode: (mode: ViewportMode) => void;
   show: ViewShow;
+  quality: QualityPreference;
+  setQuality: (choice: QualityPreference) => void;
   /** Changes only the keys given. */
-  setShow: (show: Partial<ViewShow>) => void;
+  setShow: (show: Partial<Omit<ViewShow, 'fog'>>) => void;
   /** Frame the scene to the viewport on load, instead of Godot's fixed orbit. */
   frameOnOpen: boolean;
   setFrameOnOpen: (frame: boolean) => void;
@@ -82,6 +97,8 @@ const DEFAULT_VALUE: ViewportModeValue = {
   mode: DEFAULT_VIEWPORT.mode,
   show: DEFAULT_SHOW,
   frameOnOpen: DEFAULT_VIEWPORT.frameOnOpen,
+  quality: legacyQuality(DEFAULT_SHOW.fog),
+  setQuality: () => {},
   setMode: () => {},
   setShow: () => {},
   setFrameOnOpen: () => {},
@@ -95,6 +112,7 @@ export interface ViewportModeProviderProps {
   initialMode?: ViewportMode;
   /** A key left out has its default. */
   initialShow?: Partial<ViewShow>;
+  initialQuality?: QualityPreference;
   initialFrameOnOpen?: boolean;
 }
 
@@ -102,21 +120,27 @@ export function ViewportModeProvider({
   children,
   initialMode = DEFAULT_VIEWPORT.mode,
   initialShow,
+  initialQuality,
   initialFrameOnOpen = DEFAULT_VIEWPORT.frameOnOpen,
 }: ViewportModeProviderProps) {
   const [mode, setMode] = useState<ViewportMode>(initialMode);
   const [show, setWholeShow] = useState(() => withShown(DEFAULT_SHOW, initialShow));
+  const [choice, setQuality] = useState(initialQuality);
+  // The old Display preference hid fog in the editor alone, until the first explicit quality choice.
+  const quality = choice ?? legacyQuality(mode === 'in-game' || show.fog);
   const [frameOnOpen, setFrameOnOpen] = useState(initialFrameOnOpen);
   const value = useMemo<ViewportModeValue>(
     () => ({
       mode,
       setMode,
-      show,
+      show: { ...show, fog: viewQuality(quality).fog },
+      quality,
+      setQuality,
       setShow: (given) => setWholeShow((current) => withShown(current, given)),
       frameOnOpen,
       setFrameOnOpen,
     }),
-    [mode, show, frameOnOpen]
+    [mode, show, quality, frameOnOpen]
   );
   return <ViewportModeContext.Provider value={value}>{children}</ViewportModeContext.Provider>;
 }

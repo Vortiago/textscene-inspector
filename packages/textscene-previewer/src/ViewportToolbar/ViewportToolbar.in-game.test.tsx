@@ -13,7 +13,6 @@ const NO_EFFECT_IN_GAME = [
   'Navigation',
   'Frame on open',
   'Grid',
-  'Fog',
   'Preview Sun',
   'Preview Sky',
 ];

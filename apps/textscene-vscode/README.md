@@ -17,6 +17,7 @@ Each `.tscn` file can have its own preview. The preview resolves `res://` paths 
 - Double-click a node in the tree to jump to its line in the source.
 - Click **Copy node path** beside the Inspector's **Path** to copy the node's path from the scene root, as Godot's **Copy Node Path** writes it. The root copies as `.`.
 - Use the **3D/2D** switch for Control and Node2D scenes.
+- Choose **Preview quality** (**Quality** in a narrow tab) to lower resolution or disable effects locally. Click **↺** to restore the scene settings. **Display → Performance** shows frame times.
 - A mesh whose texture is missing renders magenta. The **Resources** tab lists the missing path.
 - Save the scene or a dependency inside the workspace to hot-reload the preview in place. For a dependency outside the workspace, refocus VS Code and reopen the preview to load the current bytes.
 

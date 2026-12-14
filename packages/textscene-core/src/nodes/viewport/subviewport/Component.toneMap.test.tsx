@@ -99,7 +99,8 @@ ${glowingEnvironment('ViewportEnvironment', 'Viewport')}`;
  */
 async function mount(
   source: string,
-  workspace: '2d' | '3d' = '3d'
+  workspace: '2d' | '3d' = '3d',
+  glow = true
 ): Promise<() => Promise<THREE.WebGLRenderTarget[]>> {
   const parsed = new TscnParser().parse(source);
   const captured: { current: THREE.WebGLRenderer | null } = { current: null };
@@ -111,7 +112,7 @@ async function mount(
       source={source}
       workspace={workspace}
     >
-      <ViewShowProvider show={{ previewEnvironment: false }}>
+      <ViewShowProvider show={{ previewEnvironment: false }} quality={{ glow }}>
         <ViewportPassStack captured={captured}>
           <WorldScope>
             <NodeDispatcher nodes={parsed.nodes} />
@@ -174,6 +175,18 @@ describe('<SubViewport> tonemap pass', () => {
     const nextFrameTargets = await mount(scene({ ownWorld: false, rootGlows: true, viewportGlows: false }));
 
     await waitFor(async () => expect(await namesOf(nextFrameTargets())).toContain(GLOW_TARGET));
+  });
+
+  it('skips glow across the root, shared and own worlds when the view disables it', async () => {
+    const source = scene({ ownWorld: true, rootGlows: true, viewportGlows: true, witness: true });
+    const nextFrameTargets = await mount(source, '3d', false);
+    await waitFor(async () => {
+      const frame = await namesOf(nextFrameTargets());
+      expect(frame).toContain('Viewport::target');
+      expect(frame).toContain('Witness::target');
+      expect(frame).toContain('Canvas::world');
+      expect(frame).not.toContain(GLOW_TARGET);
+    });
   });
 
   it('runs no glow chain for an own world with no Environment', async () => {

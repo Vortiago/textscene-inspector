@@ -1,3 +1,4 @@
+import { DEFAULT_QUALITY } from '@textscene/utils/viewShow';
 import { describe, expect, it } from 'vitest';
 import type { DrawStats, FrameRecording } from '../frameStats';
 import type { FunctionProfile } from '../functionTimes/sampleFunctions';
@@ -92,6 +93,12 @@ describe('runIssueUrl', () => {
   it("opens a new issue of the project's repository", () => {
     const url = new URL(urlOf([RECORDING]));
     expect(`${url.origin}${url.pathname}`).toBe('https://github.com/Vortiago/textscene-inspector/issues/new');
+  });
+
+  it('reports the active overrides for each view', () => {
+    const quality = { ...DEFAULT_QUALITY, renderScale: 0.75, shadows: false, ssr: false };
+    const device = { ...RECORDING.device, quality };
+    expect(issueOf(urlOf([{ ...RECORDING, device }])).body).toContain('75% scale, disabled: shadows, ssr');
   });
 
   it('titles the run with its GPU and frame rate', () => {

@@ -10,7 +10,15 @@ import { ViewStatusProvider } from './viewStatus/ViewStatusContext.js';
 import { createViewStatusStore } from './viewStatus/viewStatus.js';
 import { viewAnswers, type ViewAnswers } from './viewStatus/viewAnswers.js';
 import type { ViewStatus } from './viewStatus/viewStatus.js';
-import { assertShow, DEFAULT_SHOW, withShown, type ViewShow } from '@textscene/utils/viewShow';
+import {
+  assertShow,
+  DEFAULT_QUALITY,
+  withQuality,
+  type ViewQuality,
+  DEFAULT_SHOW,
+  withShown,
+  type ViewShow,
+} from '@textscene/utils/viewShow';
 import {
   createEditorCameras,
   withEditorView,
@@ -31,13 +39,14 @@ export interface ViewOptions {
   onSelect?: ((node: NodeHandle | null) => void) | null;
   /** The editor helpers the 3D and 2D modes draw. In-game draws none but `performance`. */
   show?: Partial<ViewShow>;
+  quality?: Partial<ViewQuality>;
   /** Called on each change of `status()` but for its frame numbers. `null` stops the calls. */
   onStatusChange?: ((status: ViewStatus) => void) | null;
 }
 
 /** The options a view holds: `mode`, `visible`, `camera` and `show` always, the callbacks once given. */
-type MountedOptions = Omit<ViewOptions, 'show'> &
-  Required<Pick<ViewOptions, 'mode' | 'visible' | 'camera'>> & { show: ViewShow };
+type MountedOptions = Omit<ViewOptions, 'show' | 'quality'> &
+  Required<Pick<ViewOptions, 'mode' | 'visible' | 'camera'>> & { show: ViewShow; quality: ViewQuality };
 
 /** What `update` takes: the options, and `scene`, which the view draws in its stage instead. */
 export interface ViewUpdate extends ViewOptions {
@@ -52,7 +61,13 @@ export interface View extends ViewAnswers, EditorViewAnswers {
   dispose(): void;
 }
 
-const DEFAULT_OPTIONS: MountedOptions = { mode: 'in-game', visible: true, camera: null, show: DEFAULT_SHOW };
+const DEFAULT_OPTIONS: MountedOptions = {
+  mode: 'in-game',
+  visible: true,
+  camera: null,
+  show: DEFAULT_SHOW,
+  quality: DEFAULT_QUALITY,
+};
 
 export function mountScene(element: HTMLElement, mounted: Scene, options: ViewOptions = {}): View {
   /** Written only by `update`: the scene the stage draws. */
@@ -122,6 +137,7 @@ function withGiven(options: MountedOptions, given: ViewOptions): MountedOptions 
     selected: given.selected === undefined ? options.selected : given.selected,
     onSelect: given.onSelect === undefined ? options.onSelect : given.onSelect,
     onStatusChange: given.onStatusChange === undefined ? options.onStatusChange : given.onStatusChange,
+    quality: withQuality(options.quality, given.quality),
     show: withShown(options.show, given.show),
   };
 }

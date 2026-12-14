@@ -4,6 +4,7 @@
  * light per frame.
  */
 
+import { useViewQuality } from '../viewShow/ViewShowContext';
 import {
   createContext,
   useCallback,
@@ -91,6 +92,7 @@ export function ShadowCasterStage({
   registry: ShadowCasterRegistry;
   children: ReactNode;
 }) {
+  const { shadows } = useViewQuality();
   const [casters, setCasters] = useState<readonly WorldShadowCaster[]>(NO_CASTERS);
   // What the context already holds. Comparing against state inside the setter
   // would make the sample itself part of an updater React may replay.
@@ -99,12 +101,12 @@ export function ShadowCasterStage({
 
   const sample = useCallback(() => {
     // Inputs first: a still scene stops here, before the flatten allocates per occluder.
-    if (!motion.changed(registry)) return;
+    if (!shadows || !motion.changed(registry)) return;
     const next = worldShadowCasters(registry);
     if (sameWorldCasters(published.current, next)) return;
     published.current = next;
     setCasters(next);
-  }, [registry, motion]);
+  }, [registry, motion, shadows]);
 
   // An occluder registers in a passive effect, so the version it bumps is what
   // brings this component back for the layout pass that can finally see it.
@@ -118,7 +120,9 @@ export function ShadowCasterStage({
 
   return (
     <ShadowCasterProvider registry={registry}>
-      <WorldShadowCasterContext.Provider value={casters}>{children}</WorldShadowCasterContext.Provider>
+      <WorldShadowCasterContext.Provider value={shadows ? casters : NO_CASTERS}>
+        {children}
+      </WorldShadowCasterContext.Provider>
     </ShadowCasterProvider>
   );
 }

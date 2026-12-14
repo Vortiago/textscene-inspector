@@ -412,6 +412,7 @@
   /* Leave the viewport help pill and its gap below the recording controls. */
   --tsi-performance-bottom: 3rem;
   anchor-scope: --tsi-viewport-toolbar;
+  container-type: size;
   flex: 1;
   position: relative;
   min-width: 0;

@@ -88,6 +88,8 @@ export class GodotToneMapper {
 
   /** Draws the next frame with `options`. A uniform-only change compiles nothing. */
   setOptions(options: ToneMapperOptions): void {
+    // A restored auto exposure must measure the edited scene afresh, even with the same camera.
+    if (this.options?.autoExposure && !options.autoExposure) this.chain.restartAdaptation();
     this.options = options;
     this.settings = postProcessSettingsOf(options, this.glowMap);
   }

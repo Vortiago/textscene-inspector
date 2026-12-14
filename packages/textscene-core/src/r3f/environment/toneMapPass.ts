@@ -8,6 +8,7 @@ import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
 import { createPassTarget } from './passTarget';
 import { isAnyStencilMaterialLive } from '../../shaders/pipeline/stencilState';
 import { useGodotToneMapper } from './useGodotToneMapper';
+import { useViewQuality } from '../viewShow/ViewShowContext';
 import { usePassToneMap } from './passToneMap';
 import { renderInGodotRows } from '../../shaders/pipeline/godotRows';
 
@@ -49,8 +50,7 @@ export interface ToneMapPassOptions {
 
 /**
  * The world buffer and the tonemap pass of one viewport, tonemapped with the Environment and the
- * auto exposure its pass draws with (`usePassToneMap`). Glow runs on the Environment's flag alone, as Godot's
- * glow chain runs (`renderer_scene_render_rd.cpp:575`, `:686`).
+ * auto exposure its pass draws with (`usePassToneMap`).
  *
  * @canonical Godot's tonemap pass of a viewport
  */
@@ -58,20 +58,25 @@ export function useToneMapPass(options: ToneMapPassOptions): ToneMapPass {
   const { target, msaaMode, width, height, transparentBackground, usesDebanding, usesFxaa, name } = options;
   const passToneMap = usePassToneMap();
   const { settings } = passToneMap;
-  const glow = useMemo(() => settings && glowParamsFor(settings), [settings]);
+  const quality = useViewQuality();
+  const dofBlur = quality.dof && !transparentBackground ? passToneMap.dofBlur : null;
+  const glow = useMemo(
+    () => (quality.glow && settings ? glowParamsFor(settings) : null),
+    [quality.glow, settings]
+  );
   const toneMapper = useGodotToneMapper({
     glow,
     adjustments: settings?.adjustments ?? null,
     toneMapping: settings?.toneMapping ?? NO_ENVIRONMENT_TONE_MAPPING,
-    autoExposure: passToneMap.autoExposure,
-    dofBlur: passToneMap.dofBlur,
+    autoExposure: quality.autoExposure ? passToneMap.autoExposure : null,
+    dofBlur,
     transparentBackground,
     usesDebanding,
     usesFxaa,
-    glowMap: passToneMap.glowMap,
+    glowMap: glow ? passToneMap.glowMap : null,
     colorCorrection: passToneMap.colorCorrection,
   });
-  const worldBuffer = useWorldBuffer(msaaMode, width, height, name, passToneMap.dofBlur !== null);
+  const worldBuffer = useWorldBuffer(msaaMode, width, height, name, dofBlur !== null);
   const gl = useThree((state) => state.gl);
   return useMemo(() => {
     let sceneToRender: THREE.Scene;

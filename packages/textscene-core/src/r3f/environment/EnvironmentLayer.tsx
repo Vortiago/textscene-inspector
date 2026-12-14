@@ -16,7 +16,7 @@ import type { EnvironmentSettings } from '../../resources/environment/types';
 import type { AuthoredSky } from '../../resources/sky/types';
 import { godotColorToLinear } from '../godotColor';
 import { useDraws3D } from './draws3D';
-import { useViewShow } from '../viewShow/ViewShowContext';
+import { useViewQuality, useViewShow } from '../viewShow/ViewShowContext';
 import { SkyLayer } from '../sky/SkyLayer';
 import { NodePathProvider } from '../contexts/NodePathContext';
 import { FogLayer } from '../fog/FogLayer';
@@ -76,7 +76,11 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   const skyAmbient = settings.skyAmbient;
   const reflectsSky = settings.skyReflection;
   const draws3D = useDraws3D();
-  const { fog: showFog } = useViewShow();
+  const quality = useViewQuality();
+  const showFog = useViewShow().fog && quality.fog;
+  const ssao = quality.ssao ? settings.ssao : null;
+  const ssil = quality.ssil ? settings.ssil : null;
+  const ssr = quality.ssr ? settings.ssr : null;
   // One value decides the fog programs, the fogged colour background and the fog passes.
   const hasFog = draws3D && showFog && (!!settings.fog || !!settings.volumetricFog);
   const scatters = useScatters();
@@ -96,13 +100,8 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
           rotation={settings.skyRotation}
         />
       )}
-      {draws3D && (settings.ssr || settings.ssao || settings.ssil || scatters) && (
-        <ScreenSpaceEffectsLayer
-          ssr={settings.ssr}
-          ssao={settings.ssao}
-          ssil={settings.ssil}
-          environment={environment}
-        />
+      {draws3D && (ssr || ssao || ssil || scatters) && (
+        <ScreenSpaceEffectsLayer ssr={ssr} ssao={ssao} ssil={ssil} environment={environment} />
       )}
       {sky && (showsSky || skyAmbient || reflectsSky) && (
         <AtHolder path={holderPath}>
@@ -115,7 +114,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
             contribution={skyAmbient ? skyAmbient.contribution : 0}
             isAmbientSource={skyAmbient?.isAmbientSource ?? false}
             reflects={reflectsSky}
-            fogScattersSun={(settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN}
+            fogScattersSun={hasFog && (settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN}
             toneMapping={settings.toneMapping}
           />
         </AtHolder>

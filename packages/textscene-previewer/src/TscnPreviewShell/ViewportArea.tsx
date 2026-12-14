@@ -1,3 +1,4 @@
+import { viewQuality } from '../ViewportMode/quality.js';
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
 import {
   TscnCanvas,
@@ -33,7 +34,7 @@ export const ViewportArea = memo(function ViewportArea({
   viewRef,
   onStatusChange,
 }: ViewportAreaProps) {
-  const { mode, show } = useViewportMode();
+  const { mode, show, quality } = useViewportMode();
   const camera = useViewCamera();
   const selection = usePreviewSelection();
   const outlined = useOutlinedNode();
@@ -44,6 +45,7 @@ export const ViewportArea = memo(function ViewportArea({
         visible={visible}
         mode={mode}
         show={show}
+        quality={viewQuality(quality)}
         className={show.performance ? styles.profiledStage : undefined}
         camera={camera}
         selected={outlined}

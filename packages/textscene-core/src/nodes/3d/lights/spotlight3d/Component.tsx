@@ -3,6 +3,7 @@
  * shows the angle, range and aim without relying on the illumination.
  */
 
+import { useViewQuality } from '../../../../r3f/viewShow/ViewShowContext';
 import { useMemo, useRef } from 'react';
 import type * as THREE from 'three';
 import type { SpotLight3DProperties } from './types';
@@ -24,6 +25,7 @@ export function SpotLight3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as SpotLight3DProperties;
   const lightRef = useRef<THREE.SpotLight | null>(null);
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
+  const { shadows } = useViewQuality();
   const physical = usePhysicalLightUnits();
   const color = useMemo(() => lightColor(properties, physical), [properties, physical]);
   const { distance, shadowNear, shadowFar } = positionalLightRange(properties.spot_range);
@@ -63,7 +65,7 @@ export function SpotLight3D({ node, children }: NodeComponentProps) {
             angle={angleRadians}
             penumbra={penumbra}
             decay={decay}
-            castShadow={properties.shadow_enabled}
+            castShadow={shadows && properties.shadow_enabled}
             shadow-intensity={shadowOpacity}
             userData={userData}
             shadow-camera-near={shadowNear}

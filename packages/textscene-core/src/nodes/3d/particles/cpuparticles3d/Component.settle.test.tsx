@@ -2,6 +2,7 @@
  * When <CPUParticles3D> runs its settle, and from which transform: once on mount, from Godot's float
  * global transform.
  */
+import { ViewShowProvider } from '../../../../r3f/viewShow/ViewShowContext';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadParticleEmitter } from './emitterModule';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -26,6 +27,29 @@ const MOVED = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)';
 beforeAll(loadParticleEmitter);
 
 describe('<CPUParticles3D> settle', () => {
+  it('skips simulation while disabled, preserves children and restores the edited amount', async () => {
+    const view = (particles: boolean, amount: string) => (
+      <ViewShowProvider quality={{ particles }}>
+        <SceneResourcesProvider internalResources={[BOX]} externalResources={[]}>
+          <CPUParticles3D node={emitterNode({ ...ROW_OF_FOUR, amount })}>
+            <group name="Child" />
+          </CPUParticles3D>
+        </SceneResourcesProvider>
+      </ViewShowProvider>
+    );
+    vi.mocked(settleParticles).mockClear();
+    const renderer = await ReactThreeTestRenderer.create(view(false, '4'));
+    const child = renderer.scene.findByProps({ name: 'Child' }).instance;
+    await renderer.update(view(false, '7'));
+    expect(settleParticles).not.toHaveBeenCalled();
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+    await renderer.update(view(true, '7'));
+    expect(vi.mocked(settleParticles).mock.lastCall![0].sim.amount).toBe(7);
+    expect(renderer.scene.findByProps({ name: 'Child' }).instance).toBe(child);
+    await renderer.update(view(false, '7'));
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+  });
+
   it.each(['true', 'false'])('settles once on mount, local_coords = %s', async (localCoords) => {
     vi.mocked(settleParticles).mockClear();
     await ReactThreeTestRenderer.create(

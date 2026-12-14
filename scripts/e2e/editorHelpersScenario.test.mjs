@@ -22,6 +22,7 @@ function passingRun() {
       diagnostics: CLEAN_LOAD,
     },
     fog: {
+      quality: { unchanged: true, scaled: true, hidden: true, restored: true },
       pixels: { Fog: 463392 },
       performance: PANEL_ON_THEN_OFF,
       yielded: ['Preview Sky'],
@@ -47,6 +48,12 @@ describe('checkEditorHelpers', () => {
     expect(failuresOf(run)).toEqual([
       `[Editor helpers] Gizmos on ${HELPERS_FIXTURE} changed 0 px, expected over ${HELPER_PIXELS}`,
     ]);
+  });
+
+  it.each(['unchanged', 'scaled', 'hidden', 'restored'])('checks the quality round trip for %s', (key) => {
+    const run = passingRun();
+    run.fog.quality[key] = false;
+    expect(failuresOf(run)).toEqual([expect.stringContaining('[Preview quality]')]);
   });
 
   it('fails a Fog toggle that leaves the fog', () => {

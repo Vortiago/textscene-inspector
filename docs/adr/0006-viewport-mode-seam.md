@@ -102,3 +102,15 @@ every drawer through `ViewShowContext`. No drawer reads `ViewportModeContext`.
 - Frame on open is not a key of `show`: it changes where the editor camera starts, not what the
   view draws, and Godot has no such option. It stays the shell's: `useFrameOnOpen` calls `focus` on
   the view's `editorCamera` (ADR-0091).
+
+## Amendment: preview quality belongs to each view
+
+A scene can be open in two views at different resolutions. Each view takes a `quality` option
+alongside `show`. A switch allows the scene's effect or suppresses it. Only the shared preview
+shell knows the presets and persists an explicit choice. The renderer keeps the scene and its
+resources live and applies the switches where each pass requests its inputs.
+
+The editor scales the drawing buffer while keeping the CSS dimensions for layout and picking.
+In-game scales the fitted root target, so the project window keeps its logical coordinates.
+An In-game capture still uses the full project size. Quality applies in every mode. A legacy
+`show.fog` preference affects the editor alone until the user chooses a quality setting.

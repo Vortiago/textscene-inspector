@@ -36,9 +36,10 @@ export function rootWindowStretch({ targetSize, size2dOverride }: RootWindow): n
 }
 
 /** The target at the size the pane draws it, when smaller (ADR-0087). A hidden pane keeps it. */
-export function fittedTargetSize(window: RootWindow, paneScale: number): Vector2 {
+export function fittedTargetSize(window: RootWindow, paneScale: number, renderScale = 1): Vector2 {
   // A window that minifies its target keeps Godot's ratio: only the pane, or a magnification, shrinks it.
-  const scale = paneScale * Math.max(1, windowPixelsPerTargetPixel(window));
+  const fit = paneScale * Math.max(1, windowPixelsPerTargetPixel(window));
+  const scale = (fit > 0 ? Math.min(1, fit) : 1) * renderScale;
   if (!(scale > 0) || scale >= 1) return window.targetSize;
   const { targetSize } = window;
   return { x: shrunkExtent(targetSize.x, scale), y: shrunkExtent(targetSize.y, scale) };

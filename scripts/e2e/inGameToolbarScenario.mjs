@@ -15,7 +15,7 @@ export const EXPECTED_NOTES = [
   'No Camera3D is current, so the 3D world does not draw.',
 ];
 
-/** The toggles the running game overrides, in the menu's order. Only Performance stays live. */
+/** The toggles the running game overrides, in the menu's order. Performance and Fog stay live. */
 export const NO_EFFECT_IN_GAME = [
   'Gizmos',
   'Collisions',
@@ -23,7 +23,6 @@ export const NO_EFFECT_IN_GAME = [
   'Navigation',
   'Frame on open',
   'Grid',
-  'Fog',
   'Preview Sun',
   'Preview Sky',
 ];

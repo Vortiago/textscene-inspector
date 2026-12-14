@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { addAfterEffect, addEffect, useThree } from '@react-three/fiber';
-import { useViewShow } from '../viewShow/ViewShowContext.js';
+import { useViewQuality, useViewShow } from '../viewShow/ViewShowContext.js';
 import { countSceneRender, startFrameCount, type FrameProfile } from './frameProfile.js';
 import { useViewStatusStore } from '../viewStatus/ViewStatusContext.js';
 import { timeSceneDraws } from './sceneDrawStep.js';
@@ -8,7 +8,8 @@ import { useCanvasWorkspace } from '../contexts/CanvasWorkspaceContext.js';
 
 /** Mounted once in each top-level `<Canvas>`. Only `show.performance` times the steps: a GPU query each. */
 export function FrameProfiler(): null {
-  const isTimed = useViewShow().performance;
+  const { performance: isTimed, fog } = useViewShow();
+  const quality = useViewQuality();
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const get = useThree((state) => state.get);
@@ -41,6 +42,10 @@ export function FrameProfiler(): null {
       store.frameMeasured(null);
     };
   }, [gl, scene, get, store, countsSurfaces]);
+
+  useLayoutEffect(() => {
+    profile?.setQuality({ ...quality, fog: quality.fog && fog });
+  }, [profile, quality, fog]);
 
   // The count keeps running, so a switch of `show.performance` leaves `status().frame` in place.
   useEffect(() => {

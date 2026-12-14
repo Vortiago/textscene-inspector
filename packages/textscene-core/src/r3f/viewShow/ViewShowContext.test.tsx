@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { act, render, renderHook } from '@testing-library/react';
 import { memo, useState, type ReactNode } from 'react';
 import { RunningGameScope } from '../contexts/EditorHintContext';
-import { ViewShowProvider, useShowGizmos, useViewShow } from './ViewShowContext';
+import { ViewShowProvider, useViewQuality, useShowGizmos, useViewShow } from './ViewShowContext';
 import type { ViewShow } from '@textscene/utils/viewShow';
 
 /** Every helper on, and labels and fog off. */
@@ -135,5 +135,19 @@ describe('useShowGizmos', () => {
     const afterMount = reads;
     act(() => rerender());
     expect(reads).toBe(afterMount);
+  });
+});
+
+describe('view quality', () => {
+  it('applies in-game without restoring editor helpers', () => {
+    const { result } = renderHook(() => [useViewQuality(), useViewShow()], {
+      wrapper: ({ children }) => (
+        <ViewShowProvider quality={{ fog: false, renderScale: 0.5 }}>
+          <RunningGameScope>{children}</RunningGameScope>
+        </ViewShowProvider>
+      ),
+    });
+    expect(result.current[0]).toMatchObject({ renderScale: 0.5, fog: false, shadows: true });
+    expect(result.current[1]).toMatchObject({ grid: false, gizmos: false, fog: true });
   });
 });
