@@ -36,6 +36,11 @@ function screenQuad(): THREE.Mesh {
   return quad;
 }
 
+// cubemap_filter.cpp:137
+function generateRawMipmaps(context: WebGL2RenderingContext): void {
+  context.generateMipmap(context.TEXTURE_CUBE_MAP);
+}
+
 /** A sky's GLES3 radiance: a raw cube of its faces, filtered mip by mip (rasterizer_scene_gles3.cpp:913). */
 export class CubeRadiance implements RadianceInPlace {
   private readonly raw: THREE.WebGLCubeRenderTarget;
@@ -56,10 +61,19 @@ export class CubeRadiance implements RadianceInPlace {
     energy: number
   ) {
     this.mipmaps = radianceCubeMipmaps(size);
-    this.raw = withMipLevels(new THREE.WebGLCubeRenderTarget(size, CUBE_OPTIONS), this.mipmaps);
+    // Only mip 0 receives draws. Attaching the generated levels creates six unused framebuffers per mip.
+    this.raw = new THREE.WebGLCubeRenderTarget(size, CUBE_OPTIONS);
     this.radiance = withMipLevels(new THREE.WebGLCubeRenderTarget(size, CUBE_OPTIONS), this.mipmaps);
     this.scene.add(sky.mesh);
     try {
+      // Keep target allocation out of the interval between generating the mips and sampling them.
+      drawOffscreen(gl, () => {
+        gl.initRenderTarget(this.radiance);
+        gl.initRenderTarget(this.raw);
+        this.withRawCube((context) =>
+          context.texParameteri(context.TEXTURE_CUBE_MAP, context.TEXTURE_MAX_LEVEL, this.mipmaps - 1)
+        );
+      });
       this.bakeAgain(VECTOR3_ZERO, energy);
     } catch (error) {
       this.dispose();
@@ -86,7 +100,7 @@ export class CubeRadiance implements RadianceInPlace {
   filterLayer(layer: number): void {
     if (layer >= this.mipmaps) return;
     const pass = layer === 0 ? this.copy : this.filter;
-    if (layer === 0) this.generateRawMipmaps();
+    if (layer === 0) this.withRawCube(generateRawMipmaps);
     else this.writeSamples(layer);
     pass.uniforms.source_cube!.value = this.raw.texture;
     // three's viewport is the target's, which a mip below the first overflows.
@@ -129,12 +143,14 @@ export class CubeRadiance implements RadianceInPlace {
     });
   }
 
-  /** `glGenerateMipmap` of the raw cube up to its last mip (`cubemap_filter.cpp:137`). */
-  private generateRawMipmaps(): void {
-    const context = this.gl.getContext();
+  private withRawCube(apply: (context: WebGL2RenderingContext) => void): void {
+    const context = this.gl.getContext() as WebGL2RenderingContext;
     this.gl.state.bindTexture(context.TEXTURE_CUBE_MAP, handleOf(this.gl, this.raw.texture).__webglTexture!);
-    context.generateMipmap(context.TEXTURE_CUBE_MAP);
-    this.gl.state.unbindTexture();
+    try {
+      apply(context);
+    } finally {
+      this.gl.state.unbindTexture();
+    }
   }
 
   private writeSamples(layer: number): void {

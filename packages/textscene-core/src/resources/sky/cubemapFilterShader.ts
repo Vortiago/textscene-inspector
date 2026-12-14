@@ -100,6 +100,7 @@ void main() {
 /** `mode_copy` or `mode_default` of the filter, which reads `source_cube` at `face_id`. */
 export function cubemapFilterMaterial(isCopy: boolean): THREE.RawShaderMaterial {
   return new THREE.RawShaderMaterial({
+    name: isCopy ? 'CubemapCopy' : 'CubemapFilter',
     glslVersion: THREE.GLSL3,
     defines: isCopy ? { MODE_DIRECT_WRITE: '' } : { MAX_SAMPLE_COUNT: COMPATIBILITY_GGX_SAMPLES },
     uniforms: {
