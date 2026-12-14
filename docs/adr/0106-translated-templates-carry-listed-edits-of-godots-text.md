@@ -16,6 +16,19 @@ The translator reads Godot's RD shader templates unchanged (`templateFiles.gener
 - An edit must keep Godot's arithmetic. The PCF loop adds `shadow_pixel_size * float(tap)` from `-reach` to `reach` in Godot's order, and divides by `2 * reach + 1`.
 - An edit is for a driver cost that Godot's text causes. A behaviour difference is a translator fault, not an edit.
 
+### Transparent canvas pixels
+
+The built-in 2D lighting loop changes only RGB. For mix, add and subtract, the blend state
+multiplies source RGB by source alpha. At exactly zero alpha the loop therefore has no effect
+on the destination. The template tests alpha after the fragment shader and canvas modulation.
+The fragment still reaches blending, and changing a texture or a uniform takes effect on the
+next draw.
+
+The test depends on the draw's blend factors. It excludes `light_only`, which changes alpha,
+and a user's `light()`, which may read derivatives across neighbouring fragments. The shadow
+atlas has one level. Sampling it at level zero keeps the read independent of derivatives when
+neighbours take different branches.
+
 ## Consequences
 
 - The dungeon's translated frame on SwiftShader falls from 2,233 ms to 1,633 ms, with the same pixels.

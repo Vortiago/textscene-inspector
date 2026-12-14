@@ -115,9 +115,25 @@ const LIGHTS_FROM_PARAMS: readonly TemplateEdit[] = [
   },
 ];
 
+/** Light blending only writes RGB. Keep custom light code and its derivatives in their original lanes. */
+const ALPHA_WEIGHTED_RGB: TemplateEdit = {
+  godot: '\tif (sc_use_lighting()) {',
+  edited: `#if defined(SOURCE_ALPHA_WEIGHTS_RGB) && !defined(LIGHT_CODE_USED) && !defined(MODE_LIGHT_ONLY)
+	if (sc_use_lighting() && color.a != 0.0) {
+#else
+	if (sc_use_lighting()) {
+#endif`,
+};
+
+/** The atlas has one level. An explicit read needs no derivatives across the lighting branch. */
+const SHADOW_BASE_LEVEL: TemplateEdit = {
+  godot: 'texture(sampler2D(shadow_atlas_texture, shadow_sampler), unit_p.xy).r',
+  edited: 'textureLod(sampler2D(shadow_atlas_texture, shadow_sampler), unit_p.xy, 0.0).r',
+};
+
 /** The edits that keep Godot's 4.6.3 pixels on WebGL 2. */
 const PORT_EDITS: Readonly<Record<string, readonly TemplateEdit[]>> = {
-  'canvas.glsl': [PCF_TAPS_AS_LOOP, ...LIGHTS_FROM_PARAMS],
+  'canvas.glsl': [PCF_TAPS_AS_LOOP, ...LIGHTS_FROM_PARAMS, ALPHA_WEIGHTED_RGB, SHADOW_BASE_LEVEL],
   'canvas_uniforms_inc.glsl': [DRAW_LIGHTS_IN_PARAMS],
   'scene_forward_lights_inc.glsl': [PROJECTOR_SAMPLE],
   'forward_clustered/scene_forward_clustered.glsl': [NO_GI_BUFFERS, DECALS_WHEN_DRAWN],

@@ -10,7 +10,8 @@ pnpm perf:compare /tmp/canvas-before.json /tmp/canvas-after.json
 ```
 
 Pass `--case` once per workload to focus the run. The accepted names are
-`rect`, `group`, `resize`, `atlas`, `mixed`, `hdr`, `single`, `siblings`, `nested`, `spans`, `shadows`, `shadowEdits` and `readback`,
+`rect`, `group`, `resize`, `atlas`, `mixed`, `hdr`, `heldBatch`, `movingBatch`, `movingItem`,
+`single`, `siblings`, `nested`, `spans`, `shadows`, `shadowEdits` and `readback`,
 in table order.
 For instance, use `--case resize` on both revisions to isolate texture
 rebinding. An older renderer may fail the size check. Record that failure
@@ -33,6 +34,9 @@ It uses a 64 KiB uniform block limit. It issues no WebGL commands.
 | Animated atlas | 1,024 rectangles in one run | 1 |
 | Rects, meshes and MultiMeshes | 32 groups of four rectangles, one eight-instance MultiMesh and one mesh | 4 |
 | Mixed commands in HDR 2D | The same groups with linear colours | 4 |
+| Hold an item transform after a change | 4,096 rectangles, one move and 15 unchanged frames | 16 |
+| Move a rectangle batch | 4,096 rectangles, a new transform on each frame | 16 |
+| Move a single rectangle | One rectangle, a new transform on each frame | 512 |
 | One group of canvas items | 256 items in one window | 1 |
 | Sibling canvas groups | 4,096 items under 128 disjoint windows | 1 |
 | Nested canvas groups | 4,096 items under 32 runs, four windows deep | 1 |
@@ -40,6 +44,11 @@ It uses a 64 KiB uniform block limit. It issues no WebGL commands.
 | Unchanged canvas shadow atlas | 8 point lights and 512 rotated casters | 16 |
 | Canvas shadow caster motion | The same lights with one caster moved each frame | 4 |
 | Canvas readback row order | One RGBA8 image at the default canvas size | 1 |
+
+The motion cases reuse the item and its commands. Each update calls the
+renderer's `writeRecords`, including its check of the current world transform.
+Movement changes the position and mirrors the item. The hash covers every
+record at the end of each timed sample, including the final transform.
 
 The readback case times reversing the pixel rows for capture. It gives each
 capture a fresh view onto a prefilled buffer. The check hashes all bytes after

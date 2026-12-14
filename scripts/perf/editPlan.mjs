@@ -49,14 +49,26 @@ export async function editPlan(manifest, workspace, output) {
   const tree = await stageProject(project, workspace);
   const scene = fileIn(workspace, plan.scene);
   const seen = new Set();
-  const changes = plan.edits.map(({ label, file, from }) => {
+  const changes = plan.edits.map(({ label, file, from, before = [] }) => {
     if (typeof label !== 'string' || !label.trim() || seen.has(label))
       throw new Error('Each edit needs a distinct nonempty label');
     seen.add(label);
+    if (!Array.isArray(before)) throw new Error('Expected a list of writes before the final save');
+    const writes = before.map((entry) => {
+      const { from, waitMs = 0 } = entry ?? {};
+      if (typeof from !== 'string' || !Number.isInteger(waitMs) || waitMs < 0 || waitMs > 2_147_483_647)
+        throw new Error('Each preceding save needs a file and a valid delay in milliseconds');
+      return { contents: readFileSync(path.resolve(base, from)), waitMs };
+    });
     const contents = readFileSync(path.resolve(base, from));
-    return { label, file: fileIn(workspace, file), contents };
+    return { label, file: fileIn(workspace, file), contents, before: writes };
   });
-  const targets = plan.edits.map(({ file }) => file);
+  const targets = plan.edits.map(({ file }, i) => {
+    const { before } = changes[i];
+    return before.length
+      ? [file, before.map(({ contents, waitMs }) => [hash('sha256', contents), waitMs])]
+      : file;
+  });
   const replaySha256 = hash('sha256', JSON.stringify([tree, plan.scene, targets]));
   return { scene, changes, replaySha256 };
 }

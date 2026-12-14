@@ -3,12 +3,111 @@
  * instanced sub-scene, sidecar, font, `project.godot`) leaves the main `.tscn` unchanged, so the panel posts
  * `resourceChanged` and the webview re-fetches only that resource.
  */
-import { describe, expect, it, type Mock } from 'vitest';
+import { describe, expect, it, type Mock, vi } from 'vitest';
 import * as vscode from 'vscode';
-import { openPreviewPanel, openReadyPreviewPanel } from './previewPanel.testkit';
+import { openPreviewPanel, openReadyPreviewPanel, settle } from './previewPanel.testkit';
 import { createMockUri, createMockFileData, type MockWebview } from './test-setup';
 
 const MINIMAL_TSCN = '[gd_scene format=3]\n[node name="Root" type="Node3D"]';
+
+async function watchedTextures() {
+  const opened = await openReadyPreviewPanel(MINIMAL_TSCN);
+  (vscode.workspace.getWorkspaceFolder as Mock).mockReturnValue({ uri: createMockUri('/workspace') });
+  for (const name of ['wood', 'glass']) {
+    opened.triggerMessage({
+      type: 'loadResource',
+      path: `res://textures/${name}.png`,
+      resourceType: 'Texture2D',
+      requestId: name,
+    });
+  }
+  await settle();
+  return {
+    ...opened,
+    wood: createMockUri('/workspace/textures/wood.png'),
+    glass: createMockUri('/workspace/textures/glass.png'),
+    paths: () => resourceChangedCalls(opened.webview).map((message) => (message as { path: string }).path),
+  };
+}
+
+describe('watcher notifications before a refresh', () => {
+  it('groups a repeated path once while keeping the other paths and the next change', async () => {
+    const { panel, paths, wood, glass } = await watchedTextures();
+    const first = panel.handleDependencyChange(wood);
+    const second = panel.handleDependencyChange(glass);
+    const duplicate = panel.handleDependencyChange(wood);
+    expect(paths()).toEqual([]);
+    await Promise.all([first, second, duplicate]);
+    expect(paths()).toEqual(['res://textures/wood.png', 'res://textures/glass.png']);
+    await panel.handleDependencyChange(wood);
+    expect(paths()).toEqual([
+      'res://textures/wood.png',
+      'res://textures/glass.png',
+      'res://textures/wood.png',
+    ]);
+  });
+
+  it('delivers a second edit even when a read started by the first is still in progress', async () => {
+    const { panel, triggerMessage, paths, wood } = await watchedTextures();
+    await panel.handleDependencyChange(wood);
+    let release!: (data: Uint8Array) => void;
+    const pending = new Promise<Uint8Array>((resolve) => (release = resolve));
+    (vscode.workspace.fs.readFile as Mock).mockReturnValueOnce(pending);
+    triggerMessage({
+      type: 'loadResource',
+      path: 'res://textures/wood.png',
+      resourceType: 'Texture2D',
+      requestId: 'old',
+    });
+    await settle();
+    try {
+      expect(vscode.workspace.fs.readFile).toHaveLastReturnedWith(pending);
+      await panel.handleDependencyChange(wood);
+      expect(paths()).toEqual(['res://textures/wood.png', 'res://textures/wood.png']);
+    } finally {
+      release(new Uint8Array(1));
+      await settle();
+    }
+  });
+
+  it.each(['created', 'deleted'] as const)(
+    'sends %s at once, superseding only the same path',
+    async (change) => {
+      const { panel, paths, wood, glass } = await watchedTextures();
+      const first = panel.handleDependencyChange(glass);
+      const second = panel.handleDependencyChange(wood);
+      await panel.handleDependencyChange(wood, change);
+      expect(paths()).toEqual(['res://textures/wood.png']);
+      await Promise.all([first, second]);
+      expect(paths()).toEqual(['res://textures/wood.png', 'res://textures/glass.png']);
+    }
+  );
+
+  it('keeps the first dispatch deadline even if more events arrive', async () => {
+    const { panel, wood, paths } = await watchedTextures();
+    vi.useFakeTimers();
+    try {
+      const first = panel.handleDependencyChange(wood);
+      await vi.advanceTimersByTimeAsync(5);
+      const second = panel.handleDependencyChange(wood);
+      await vi.advanceTimersByTimeAsync(3);
+      expect(paths()).toEqual(['res://textures/wood.png']);
+      await Promise.all([first, second]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['dispose', 'move', 'reload'])('drops queued notices for the old view on %s', async (action) => {
+    const { panel, triggerMessage, paths, wood } = await watchedTextures();
+    const pending = panel.handleDependencyChange(wood);
+    if (action === 'dispose') panel.dispose();
+    if (action === 'move') panel.update(createMockUri('/workspace/other.tscn'));
+    if (action === 'reload') triggerMessage({ type: 'webviewReady' });
+    await pending;
+    expect(paths()).toEqual([]);
+  });
+});
 
 function resourceChangedCalls(webview: MockWebview): unknown[] {
   return webview.postMessage.mock.calls

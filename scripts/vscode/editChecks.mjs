@@ -79,6 +79,13 @@ export function checkRun(gate, label, report) {
 }
 
 export function checkEdit(gate, label, edit) {
+  const lastWrite = edit?.timing?.writeOffsetsMs?.at(-1);
+  if (lastWrite !== undefined) {
+    gate.check(
+      edit.timing.writeToReady?.maxMs >= lastWrite,
+      `[${label}] the preview never reported ready after the last write`
+    );
+  }
   gate.check(edit?.changed === true, `[${label}] the canvas never changed after the disk edit`);
   gate.check(
     edit?.captureState === 'ready',

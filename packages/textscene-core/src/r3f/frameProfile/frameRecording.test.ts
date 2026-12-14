@@ -109,6 +109,25 @@ describe('recorded render resources', () => {
   });
 });
 
+describe('CPU frame times', () => {
+  it('uses the measured CPU clock only for the recordings that request samples', async () => {
+    const clock = manualClock();
+    const profile = timed(cpuOnlyRenderer(), clock.now);
+    const tracked = recordFrames({ frames: 2, cpuFrames: true });
+    const regular = recordFrames({ frames: 2 });
+    clock.advance(100);
+    runFrames(profile, 0, 1, () => clock.advance(3));
+    clock.advance(12);
+    runFrames(profile, 1, 1, () => clock.advance(2));
+    runFrames(profile, 2, 1, () => clock.advance(9));
+    expect((await tracked)[0]).toMatchObject({
+      cpuMs: 2.5,
+      cpuFrames: { startMs: [100, 115], durationMs: [3, 2] },
+    });
+    expect((await regular)[0]).not.toHaveProperty('cpuFrames');
+  });
+});
+
 describe('saturated recordings', () => {
   function view(advance: (time: number) => void, canAdvance = () => true) {
     const clock = manualClock();
@@ -218,7 +237,7 @@ describe('saturated recordings', () => {
   it('draws four live frames per tick and stops partway through the last tick', async () => {
     const times: number[] = [];
     const lamp = view((time) => times.push(time));
-    const recording = recordFrames({ frames: 6, saturate: 4 });
+    const recording = recordFrames({ frames: 6, saturate: 4, cpuFrames: true });
     lamp.tick();
     await Promise.resolve();
     lamp.clock.advance(992);
@@ -236,6 +255,7 @@ describe('saturated recordings', () => {
       framesPerDisplayFrame: 4,
       warmupFrames: 4,
       frameMs: 4,
+      cpuFrames: { startMs: [1000, 1002, 1004, 1006, 1016, 1018], durationMs: [2, 2, 2, 2, 2, 2] },
       drawCallsPerFrame: 1,
       timings: { gpuSamples: 0, gpuBusyShare: null, gpuPending: 0, gpuDropped: 0 },
     });
@@ -483,10 +503,57 @@ describe('saturated recordings', () => {
     const gpu = timerContext();
     const profile = timed(gpu.renderer);
     runFrames(profile, 0, 3);
-    const recorded = recordFrames({ frames: 12 });
-    runFrames(profile, 3, 12);
+    const recorded = recordFrames({ frames: 258 });
+    runFrames(profile, 3, 258);
     const [view] = await recorded;
-    expect(view!.timings).toMatchObject({ gpuSamples: 0, gpuPending: 10, gpuDropped: 2 });
+    expect(view!.timings).toMatchObject({ gpuSamples: 0, gpuPending: 256, gpuDropped: 2 });
+  });
+
+  it('collects late display samples without extending the measured interval or delaying a peer', async () => {
+    const gpu = timerContext();
+    const profile = timed(gpu.renderer);
+    runFrames(profile, 0, 2, () => gpu.advanceGpu(30));
+    const waiting = recordFrames({ frames: 40, waitForGpu: true });
+    const immediate = recordFrames({ frames: 40 });
+    runFrames(profile, 2, 40, () => gpu.advanceGpu(3));
+    expect((await immediate)[0]?.timings).toMatchObject({ gpuSamples: 0, gpuPending: 40, gpuDropped: 0 });
+    runFrames(profile, 42, 18, () => gpu.advanceGpu(81));
+    gpu.resolve();
+    runFrames(profile, 60, 1);
+    expect((await waiting)[0]).toMatchObject({
+      frames: 40,
+      displayTicks: 40,
+      frameMs: FRAME_INTERVAL_MS,
+      timings: { gpuSamples: 40, gpuPending: 0, gpuDropped: 0, gpuMs: 3 },
+    });
+  });
+
+  it('counts delayed samples as dropped when the context is lost after the last draw', async () => {
+    const gpu = timerContext();
+    const profile = timed(gpu.renderer);
+    const waiting = recordFrames({ frames: 15, waitForGpu: true });
+    runFrames(profile, 0, 15);
+    gpu.loseContext();
+    runFrames(profile, 15, 1);
+    expect((await waiting)[0]?.timings).toMatchObject({ gpuSamples: 0, gpuPending: 0, gpuDropped: 15 });
+  });
+
+  it('returns the measured pending count at the deadline even if later frames are still queued', async () => {
+    vi.useFakeTimers();
+    try {
+      const gpu = timerContext();
+      const profile = timed(gpu.renderer);
+      const recording = recordFrames({ frames: 18, waitForGpu: true });
+      runFrames(profile, 0, 18);
+      vi.advanceTimersByTime(4000);
+      expect(vi.getTimerCount()).toBe(1);
+      runFrames(profile, 18, 10);
+      vi.advanceTimersByTime(6000);
+      expect((await recording)[0]?.timings).toMatchObject({ gpuSamples: 0, gpuPending: 18, gpuDropped: 0 });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refuses a request without a driver', async () => {
@@ -915,6 +982,23 @@ describe('recordFramesThenDraws', () => {
     expect(over.calls).toEqual(['start', 'end 1']);
     runFrames(profile, 2, 2);
     expect((await recorded).overFrames).toBe('ended');
+  });
+
+  it('ends CPU sampling on time and reports how many samples arrived for the separate draw pass', async () => {
+    const gpu = timerContext();
+    const profile = timed(gpu.renderer);
+    const over = overFrames();
+    const recorded = recordFramesThenDraws(16, over.start);
+    runFrames(profile, 0, 16, () => gpu.advanceGpu(2));
+    await nextTask();
+    expect(over.calls).toEqual(['start', 'end 1']);
+    runFrames(profile, 16, 16, () => gpu.advanceGpu(6));
+    gpu.resolve();
+    runFrames(profile, 32, 1);
+    expect((await recorded).views[0]).toMatchObject({
+      timings: { gpuSamples: 0, gpuPending: 16, gpuDropped: 0 },
+      drawCoverage: { hasGpuTimer: true, gpuSamples: 16, gpuPending: 0, gpuDropped: 0 },
+    });
   });
 
   it('starts nothing while no view has Performance on (error case)', async () => {

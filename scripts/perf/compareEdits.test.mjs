@@ -54,6 +54,25 @@ describe('VS Code disk edits in perf:compare', () => {
     expect(metric('changedFileRequests')).toEqual([2, 1]);
   });
 
+  it('uses the last actual write offset for consecutive edits, including overlapping bounds', () => {
+    const trace = (offsets) => {
+      const step = save();
+      step.timing.writeOffsetsMs = offsets;
+      return report(step);
+    };
+    const a = trace([0, 15]);
+    const { results } = compareReports([a, trace([0, 32])]);
+    const series = (name) => results.find((row) => row.metric === name).series;
+    expect(series('writeSpanMs')).toEqual([15, 32]);
+    expect(series('lastWriteToReadyMinMs')).toEqual([16, 0]);
+    expect(series('lastWriteToReadyMaxMs')).toEqual([18, 1]);
+    expect(() => compareReports([a, trace([0, 0, 15])])).toThrow(/workload/);
+    expect(() => compareReports([a, report(save())])).toThrow(/workload/);
+    for (const offsets of [null, [0], [1, 1], [0, -1], [0, 15, 5], [0, NaN], [0, 34]]) {
+      expect(() => compareReports([a, trace(offsets)])).toThrow(/consecutive write/);
+    }
+  });
+
   it('keeps a file removal without a fresh comparison distinct from a save', () => {
     const missing = save();
     missing.label = 'include-missing';

@@ -80,29 +80,38 @@ function writeWorld(lanes: Float32Array, offset: number, { a, b, c, d, tx, ty }:
 }
 
 /**
- * Writes `transform` as record `index`'s world, and uploads the floats only when they change.
+ * A run of rectangles belongs to one item. A partial write can give its records different worlds.
  * @perFrame
  */
 export function writeBatchWorld(
   geometry: THREE.BufferGeometry,
-  index: number,
+  index: number | 'all',
   transform: Transform2DColumns
 ): void {
-  const { a, b, c, d, tx, ty } = transform;
-  const { floats } = batchRecordsOf(geometry);
+  const records = batchRecordsOf(geometry);
+  const { floats } = records;
   const lanes = floats.array as Float32Array;
-  const offset = index * floats.stride + WORLD;
-  if (
+  let first = index === 'all' ? 0 : index;
+  const end = index === 'all' ? floats.count : index + 1;
+  // A full write proves all worlds equal until another writer changes the buffer version.
+  const check = index === 'all' && records.sameWorldAt === floats.version && end > 0 ? 1 : end;
+  while (first < check && holdsWorld(lanes, first * floats.stride + WORLD, transform)) first++;
+  if (first < check) {
+    for (let row = first; row < end; row++) writeWorld(lanes, row * floats.stride + WORLD, transform);
+    floats.needsUpdate = true;
+  }
+  if (index === 'all') records.sameWorldAt = floats.version;
+}
+
+function holdsWorld(lanes: Float32Array, offset: number, { a, b, c, d, tx, ty }: Transform2DColumns) {
+  return (
     lanes[offset] === Math.fround(a) &&
     lanes[offset + 1] === Math.fround(b) &&
     lanes[offset + 2] === Math.fround(c) &&
     lanes[offset + 3] === Math.fround(d) &&
     lanes[offset + 4] === Math.fround(tx) &&
     lanes[offset + 5] === Math.fround(ty)
-  )
-    return;
-  writeWorld(lanes, offset, transform);
-  floats.needsUpdate = true;
+  );
 }
 
 /** A command borrows its geometry's staging record only for the synchronous batch write. */
@@ -175,6 +184,7 @@ const RECORD_LANES = CANVAS_INSTANCE_DATA_BYTES / 4;
 export interface BatchRecords {
   readonly floats: THREE.InterleavedBuffer;
   readonly words: THREE.InterleavedBuffer;
+  sameWorldAt?: number;
 }
 
 /** A batch geometry keeps its buffers for its life, so its records build once. */

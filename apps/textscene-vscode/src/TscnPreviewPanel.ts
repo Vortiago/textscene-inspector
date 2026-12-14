@@ -24,6 +24,9 @@ export type { WebviewMessageHandlers } from './webviewDispatch';
 /** What a watcher saw happen to a file. */
 export type FileChange = 'changed' | 'created' | 'deleted' | 'created-or-deleted';
 
+// One short window from the first event, even if the writer never stops saving.
+const WATCHER_BATCH_MS = 8;
+
 export class TscnPreviewPanel {
   public static readonly viewType = 'tscnPreview';
 
@@ -58,6 +61,8 @@ export class TscnPreviewPanel {
 
   // The provider records served paths so edits can refresh the resources the webview is using.
   private _resourceProvider: VSCodeResourceProvider | null = null;
+  private readonly _changedPaths = new Set<string>();
+  private _changeBatch: Promise<void> | undefined;
 
   private readonly _captures = new PreviewCaptureQueue({
     postRequest: (requestId) => this._postMessageToWebview({ type: 'capturePreview', requestId }),
@@ -111,6 +116,7 @@ export class TscnPreviewPanel {
 
     const handlers: WebviewMessageHandlers = {
       webviewReady: (_msg) => {
+        this._changedPaths.clear();
         this._webviewReady = true;
         this._hasReloadedDocument = false;
         this._captures.webviewLoaded();
@@ -176,6 +182,7 @@ export class TscnPreviewPanel {
     // disposed`. `_handleLoadResource`'s catch re-posts and throws out of its
     // `void`ed call as an unhandled rejection.
     this._disposed = true;
+    this._changedPaths.clear();
     this._captures.close();
     this._onDidDispose.fire();
 
@@ -200,6 +207,7 @@ export class TscnPreviewPanel {
     // keeps it: the webview's cache re-requests no unchanged path, so clearing the
     // served-resources map drops live entries and reopens the relevance gate.
     if (resource.toString() !== this._currentResource.toString()) {
+      this._changedPaths.clear();
       this._resourceProvider = null;
     }
     this._currentResource = resource;
@@ -249,7 +257,8 @@ export class TscnPreviewPanel {
     if (!provider) {
       return;
     }
-    if (isProjectFile(fileUri)) {
+    const project = isProjectFile(fileUri);
+    if (project) {
       const moved = await provider.hasResRootMoved();
       if (moved) this._reloadUnderMovedRoot(provider);
       await this._loadTscnContent(this._currentResource, this._documentText);
@@ -258,9 +267,21 @@ export class TscnPreviewPanel {
     // A file that appeared or went away edits a folder listing, even one never read as a resource. An edit cannot.
     const resPath =
       provider.getServedResPath(fileUri) ?? (change === 'changed' ? null : await provider.resPathOf(fileUri));
-    if (resPath) {
+    if (!resPath) return;
+    if (change !== 'changed' || project) {
       this.invalidateResource(resPath);
+      return;
     }
+    this._changedPaths.add(resPath);
+    this._changeBatch ??= this._flushChanges();
+    return this._changeBatch;
+  }
+
+  // Group duplicate watcher events only until we ask the preview to read the latest bytes.
+  private async _flushChanges(): Promise<void> {
+    await new Promise<void>((resolve) => setTimeout(resolve, WATCHER_BATCH_MS));
+    this._changeBatch = undefined;
+    for (const path of this._changedPaths) this.invalidateResource(path);
   }
 
   /**
@@ -274,6 +295,7 @@ export class TscnPreviewPanel {
       return;
     }
     this._resourceProvider = null;
+    this._changedPaths.clear();
     for (const resPath of provider.getServedResPaths()) {
       this.invalidateResource(resPath);
     }
@@ -284,6 +306,7 @@ export class TscnPreviewPanel {
    * before the handshake, since the webview then loads everything fresh on mount.
    */
   public invalidateResource(resPath: string): void {
+    this._changedPaths.delete(resPath);
     if (!this._webviewReady) {
       return;
     }

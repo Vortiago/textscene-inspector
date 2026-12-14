@@ -127,14 +127,15 @@ function stepTable(steps: readonly StepStats[]): string[] {
 
 function drawsPart(recording: FrameRecording, draws: readonly DrawStats[], shown: number): string[] {
   const frames = `A second recording of ${recording.frames} frames`;
-  if (!recording.timings.hasGpuTimer) {
+  if (!(recording.drawCoverage ?? recording.timings).hasGpuTimer) {
     return [
       `${frames} counted each draw's calls, as this browser offers no GPU timer.`,
       '',
       ...callTable(draws, shown),
     ];
   }
-  return [`${frames} timed each draw.`, '', ...drawTable(draws, shown)];
+  const coverage = recording.drawCoverage ? ` (${gpuCounts(recording.drawCoverage)})` : '';
+  return [`${frames} timed each draw${coverage}.`, '', ...drawTable(draws, shown)];
 }
 
 /** The first `shown` of `draws`, slowest first, and a count of the rest. */
@@ -179,14 +180,20 @@ function tableCell(name: string): string {
   return name.split('|').join('\\|').split(/\r?\n/).join(' ');
 }
 
-function gpuTotalText(
-  { hasGpuTimer, gpuMs, gpuBusyShare, gpuSamples, gpuPending, gpuDropped }: FrameRecording['timings'],
-  spread: GpuSpread | null
-): string {
+function gpuTotalText(timings: FrameRecording['timings'], spread: GpuSpread | null): string {
+  const { hasGpuTimer, gpuMs, gpuBusyShare } = timings;
   if (!hasGpuTimer) return 'GPU n/a: this browser offers no GPU timer';
   const share = gpuBusyShare === null ? '' : `, ${formatGpuShare(gpuBusyShare)} of frame interval`;
+  return `GPU ${formatPendingMs(gpuMs)} ms${spreadText(spread)}${share}, ${gpuCounts(timings)}`;
+}
+
+function gpuCounts({
+  gpuSamples,
+  gpuPending,
+  gpuDropped,
+}: NonNullable<FrameRecording['drawCoverage']>): string {
   const samples = gpuSamples === 1 ? '1 GPU sample' : `${gpuSamples} GPU samples`;
-  return `GPU ${formatPendingMs(gpuMs)} ms${spreadText(spread)}${share}, ${samples}, ${gpuPending} pending, ${gpuDropped} dropped`;
+  return `${samples}, ${gpuPending} pending, ${gpuDropped} dropped`;
 }
 
 function storedDepthText({ storedDepthRead, features }: RecordedDevice): string {

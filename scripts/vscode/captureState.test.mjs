@@ -262,6 +262,24 @@ describe('disk edit timing', () => {
 });
 
 describe('waitForCaptureSettled', () => {
+  it('waits past a ready message from an earlier version in a series of saves', async () => {
+    const edit = { start: 10, ready: 45 };
+    vi.stubGlobal('window', { __previewCaptureState: 'ready', __previewEdit: edit });
+    try {
+      const responses = [45, null, 60];
+      const frame = {
+        evaluate: async (read, lastWrite) => {
+          edit.ready = responses.shift();
+          return read(lastWrite);
+        },
+      };
+      expect(await waitForCaptureSettled(frame, QUICK, 50)).toBe('ready');
+      expect(responses).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('waits through pending until the preview reports ready', async () => {
     const frame = frameReading(['pending', 'pending', 'ready']);
 
