@@ -47,7 +47,10 @@ That path must agree with the direct call for every surface.
 
 Compare the checksums and final row hashes before comparing the median and p90 times.
 The `move and resize lights` row rotates 64 lights and moves some through the camera plane
-while varying their ranges and spot angles. `clusterSha256` covers every tile mask and depth slice
+while varying their ranges and spot angles. The `zoom and switch projection` row replaces
+eight of those lights with area lights so the cluster sees boxes, cones and spheres together.
+It changes zoom and view offset each draw, switching between perspective and orthographic
+every ten draws. `clusterSha256` covers every tile mask and depth slice
 in order after each measured draw, outside the timer. `perf:compare` checks this digest
 as well as the final texture, so even a stale tile that recovers by the last sample fails.
 Record both checkouts with the same script using `--source`.

@@ -125,11 +125,11 @@ function* lighting(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElement
       },
     };
   }
-  function draw() {
-    cluster = showSceneElements(buffers, { camera, width, height, positionalLights: lights.slice() });
+  function draw(view = camera) {
+    cluster = showSceneElements(buffers, { camera: view, width, height, positionalLights: lights.slice() });
     return cluster.words[Math.floor(cluster.height / 2) * (cluster.typeSize / cluster.height)];
   }
-  yield workload('unchanged light values', draw, observe);
+  yield workload('unchanged light values', () => draw(), observe);
   yield workload(
     'animate energy',
     (i) => {
@@ -161,6 +161,21 @@ function* lighting(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElement
         light.spotAngle = 45 + 25 * Math.sin(angle);
       }
       return draw();
+    },
+    observe
+  );
+  const parallel = new THREE.OrthographicCamera(-16, 16, 9, -9, 0.05, 100);
+  for (let i = 0; i < lights.length; i += 8) {
+    lights[i].isSpot = false;
+    lights[i].area = { size: new THREE.Vector2(2, 1 + i / 16) };
+  }
+  yield workload(
+    'zoom and switch projection',
+    (i) => {
+      const view = i % 20 < 10 ? camera : parallel;
+      view.zoom = 0.75 + (i % 10) / 8;
+      view.setViewOffset(width + 16, height + 16, i % 16, 15 - (i % 16), width, height);
+      return draw(view);
     },
     observe
   );

@@ -1,31 +1,119 @@
 import * as THREE from 'three';
-import type { ClusterShape, TileCoverage, TiledView } from './tileColumns.js';
+import { allTiles, type TileCoverage, type TiledView } from './tileColumns.js';
 import { CLUSTER_CONE_SIDES } from '../../../godot/rendering/clusterElement.js';
 
 /** The rim points overfit the cone as Godot's cone mesh does. */
 const RIM_OVERFIT = 1 / Math.cos(Math.PI / CLUSTER_CONE_SIDES);
+const RIM = Array.from({ length: CLUSTER_CONE_SIDES }, (_, index) => {
+  const angle = (index / CLUSTER_CONE_SIDES) * Math.PI * 2;
+  return new THREE.Vector2(Math.cos(angle), Math.sin(angle));
+});
+const CAPACITY = Math.max(8, CLUSTER_CONE_SIDES + 1);
+const EDGE_WORDS = 4;
 
-const point = new THREE.Vector3();
+function turn(o: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2): number {
+  return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+}
 
-/** A box or a cone against each tile: whether no edge of its screen hull has the whole tile outside. */
-export function outlineCoverage(
-  shape: Exclude<ClusterShape, 'sphere'>,
-  toView: THREE.Matrix4,
-  half: THREE.Vector3,
-  view: TiledView
-): TileCoverage {
-  const hull = screenHull(volumePoints(shape, toView, half), view);
-  if (!hull) return () => true;
-  const edges = new Float64Array(hull.length * 4);
-  hull.forEach(([ax, ay], index) => {
-    const [bx, by] = hull[(index + 1) % hull.length]!;
-    edges.set([ax, ay, bx - ax, by - ay], index * 4);
-  });
-  const halfTile = view.size / 2;
-  return (x, y) => {
-    const centreX = (x + 0.5) * view.size;
-    const centreY = (y + 0.5) * view.size;
-    for (let edge = 0; edge < edges.length; edge += 4) {
+/** Scratch for one screen hull. Mark the element before preparing the next one. */
+export class OutlineCoverage {
+  private readonly corner = new THREE.Vector3();
+  private readonly projected = new THREE.Vector3();
+  private readonly sorted = Array.from({ length: CAPACITY }, () => new THREE.Vector2());
+  private readonly hull = new Array<THREE.Vector2>(CAPACITY * 2);
+  private readonly edges = new Float64Array(CAPACITY * 2 * EDGE_WORDS);
+  private used = 0;
+  private size = 0;
+
+  /**
+   * The extent calculation has already placed the box's corners in view space.
+   * @perFrame
+   */
+  box(corners: readonly THREE.Vector3[], view: TiledView): TileCoverage {
+    for (let i = 0; i < corners.length; i++) {
+      if (!this.insert(corners[i]!, view, i)) return allTiles;
+    }
+    return this.outline(corners.length, view.size);
+  }
+
+  /** @perFrame */
+  cone(toView: THREE.Matrix4, half: THREE.Vector3, view: TiledView): TileCoverage {
+    const { corner } = this;
+    corner.set(0, 0, half.z).applyMatrix4(toView);
+    if (!this.insert(corner, view, 0)) return allTiles;
+    const rim = half.x * RIM_OVERFIT;
+    for (let i = 0; i < RIM.length; i++) {
+      const direction = RIM[i]!;
+      corner.set(direction.x * rim, direction.y * rim, -half.z).applyMatrix4(toView);
+      if (!this.insert(corner, view, i + 1)) return allTiles;
+    }
+    return this.outline(RIM.length + 1, view.size);
+  }
+
+  /**
+   * Keep the projected prefix sorted by x then y. A corner past the near plane needs the whole extent.
+   * @perFrame
+   */
+  private insert(corner: THREE.Vector3, view: TiledView, count: number): boolean {
+    const { camera, width, height } = view;
+    if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera && -corner.z < camera.near) return false;
+    const { projected, sorted } = this;
+    projected.copy(corner).applyMatrix4(camera.projectionMatrix);
+    const next = sorted[count]!.set((projected.x * 0.5 + 0.5) * width, (0.5 - projected.y * 0.5) * height);
+    let at = count;
+    while (at > 0) {
+      const previous = sorted[at - 1]!;
+      if ((previous.x - next.x || previous.y - next.y) <= 0) break;
+      sorted[at--] = previous;
+    }
+    sorted[at] = next;
+    return true;
+  }
+
+  /**
+   * Andrew's monotone chain. The other chain supplies the last point of this one.
+   * @perFrame
+   */
+  private chain(start: number, step: number, count: number, offset: number): number {
+    const { sorted, hull } = this;
+    let end = offset;
+    for (let i = 0; i < count; i++) {
+      const next = sorted[start + i * step]!;
+      while (end >= offset + 2 && turn(hull[end - 2]!, hull[end - 1]!, next) <= 0) end--;
+      hull[end++] = next;
+    }
+    return end - 1;
+  }
+
+  /** @perFrame */
+  private outline(count: number, size: number): TileCoverage {
+    const { edges, hull } = this;
+    const split = this.chain(0, 1, count, 0);
+    const length = this.chain(count - 1, -1, count, split);
+    for (let i = 0; i < length; i++) {
+      const a = hull[i]!;
+      const b = hull[(i + 1) % length]!;
+      const at = i * EDGE_WORDS;
+      edges[at] = a.x;
+      edges[at + 1] = a.y;
+      edges[at + 2] = b.x - a.x;
+      edges[at + 3] = b.y - a.y;
+    }
+    this.used = length * EDGE_WORDS;
+    this.size = size;
+    return this.covers;
+  }
+
+  /**
+   * Each hull edge has the hull on its left. Reject tiles wholly to its right.
+   * @perFrame
+   */
+  private readonly covers: TileCoverage = (x, y) => {
+    const { edges, used, size } = this;
+    const halfTile = size / 2;
+    const centreX = (x + 0.5) * size;
+    const centreY = (y + 0.5) * size;
+    for (let edge = 0; edge < used; edge += EDGE_WORDS) {
       const ax = edges[edge]!;
       const ay = edges[edge + 1]!;
       const dx = edges[edge + 2]!;
@@ -35,52 +123,4 @@ export function outlineCoverage(
     }
     return true;
   };
-}
-
-/** A box's corners, or a cone's apex and the overfit rim of its base, in view space. */
-function volumePoints(shape: Exclude<ClusterShape, 'sphere'>, toView: THREE.Matrix4, half: THREE.Vector3) {
-  if (shape === 'box') {
-    return [0, 1, 2, 3, 4, 5, 6, 7].map((corner) =>
-      new THREE.Vector3(
-        corner & 1 ? half.x : -half.x,
-        corner & 2 ? half.y : -half.y,
-        corner & 4 ? half.z : -half.z
-      ).applyMatrix4(toView)
-    );
-  }
-  const rim = half.x * RIM_OVERFIT;
-  return [
-    new THREE.Vector3(0, 0, half.z).applyMatrix4(toView),
-    ...Array.from({ length: CLUSTER_CONE_SIDES }, (_, index) => {
-      const angle = (index / CLUSTER_CONE_SIDES) * Math.PI * 2;
-      return new THREE.Vector3(Math.cos(angle) * rim, Math.sin(angle) * rim, -half.z).applyMatrix4(toView);
-    }),
-  ];
-}
-
-/** The convex hull of `points` on the screen in pixels, or none when one reaches the camera plane. */
-function screenHull(points: THREE.Vector3[], view: TiledView): [number, number][] | null {
-  const isPerspective = (view.camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
-  if (isPerspective && points.some((corner) => -corner.z < view.camera.near)) return null;
-  const projected = points.map((corner): [number, number] => {
-    point.copy(corner).applyMatrix4(view.camera.projectionMatrix);
-    return [(point.x * 0.5 + 0.5) * view.width, (0.5 - point.y * 0.5) * view.height];
-  });
-  return convexHull(projected);
-}
-
-/** Andrew's monotone chain: each edge has the hull on its left, as `outlineCoverage` reads it. */
-function convexHull(points: [number, number][]): [number, number][] {
-  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const turn = (o: number[], a: number[], b: number[]) =>
-    (a[0]! - o[0]!) * (b[1]! - o[1]!) - (a[1]! - o[1]!) * (b[0]! - o[0]!);
-  const chain = (ordered: [number, number][]) => {
-    const hull: [number, number][] = [];
-    for (const next of ordered) {
-      while (hull.length >= 2 && turn(hull.at(-2)!, hull.at(-1)!, next) <= 0) hull.pop();
-      hull.push(next);
-    }
-    return hull.slice(0, -1);
-  };
-  return [...chain(sorted), ...chain([...sorted].reverse())];
 }

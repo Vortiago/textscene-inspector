@@ -4,8 +4,9 @@ import {
   CLUSTER_SIZE_SHIFT,
   CLUSTER_Z_SLICES,
 } from '../../../godot/rendering/clusterElement.js';
-import { SphereColumns } from './sphereCoverage.js';
-import { tileCoverage, type ClusterShape } from './tileColumns.js';
+import { OutlineCoverage } from './outlineCoverage.js';
+import { SphereColumns, SphereCoverage } from './sphereCoverage.js';
+import type { ClusterShape } from './tileColumns.js';
 import { MAX_CLUSTERED_ELEMENTS_DEFAULT } from '../../../godot/rendering/forwardLimits.js';
 import { uprightCamera } from '../../pipeline/godotRows.js';
 
@@ -15,6 +16,9 @@ const CLUSTER_SIZE = 1 << CLUSTER_SIZE_SHIFT;
 
 // buildCluster replaces the last view's columns when the projection or tile layout changes.
 const columns = new SphereColumns();
+// Each tile test runs synchronously inside mark. A returned cluster owns none of this scratch.
+const spheres = new SphereCoverage();
+const outlines = new OutlineCoverage();
 
 /** `add_box`'s transform and half size (`cluster_builder_rd.h:346`), or the box around a light's volume. */
 export interface ClusterBox {
@@ -91,14 +95,19 @@ export function buildCluster(
     rows: height,
   };
   let held: Float64Array | undefined;
-  const sphereColumnsOnce = () => (held ??= columns.forView(tiled));
-  for (const box of boxes) {
+  for (let i = 0; i < boxes.length; i++) {
+    const box = boxes[i]!;
     const index = countByType[box.type]!;
     if (index === maxElements) continue;
     countByType[box.type] = index + 1;
     toView.multiplyMatrices(view.camera.matrixWorldInverse, box.transform);
     if (!boxExtent(view, toView, box.halfSize, extent)) continue;
-    const covers = tileCoverage(box.shape ?? 'box', toView, box.halfSize, tiled, sphereColumnsOnce);
+    const covers =
+      box.shape === 'sphere'
+        ? spheres.sphere(toView, box.halfSize.x, tiled, (held ??= columns.forView(tiled)))
+        : box.shape === 'cone'
+          ? outlines.cone(toView, box.halfSize, tiled)
+          : outlines.box(corners, tiled);
     mark(cluster, box.type, index, extent, covers);
   }
   return cluster;

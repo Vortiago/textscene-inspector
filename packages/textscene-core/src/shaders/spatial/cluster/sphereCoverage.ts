@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { TileCoverage, TiledView } from './tileColumns.js';
+import { allTiles, type TileCoverage, type TiledView } from './tileColumns.js';
 
 /** Per tile: the axis and half angle of the cone round its corner rays, or its rectangle when orthogonal. */
 const COLUMN_WORDS = 4;
@@ -67,30 +67,46 @@ function sphereColumns(view: TiledView, isPerspective: boolean): Float64Array {
   return columns;
 }
 
-/** A sphere against each tile's cone or rectangle: four planes would keep it past a tile's corner. */
-export function sphereCoverage(
-  toView: THREE.Matrix4,
-  half: number,
-  view: TiledView,
-  columns: Float64Array
-): TileCoverage {
-  const centre = new THREE.Vector3().setFromMatrixPosition(toView);
-  const radius = half * new THREE.Vector3().setFromMatrixColumn(toView, 0).length();
-  if (!(view.camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
-    return (x, y) => {
-      const word = (x + view.tiles * y) * COLUMN_WORDS;
-      const gapX = Math.max(columns[word]! - centre.x, centre.x - columns[word + 1]!, 0);
-      const gapY = Math.max(columns[word + 2]! - centre.y, centre.y - columns[word + 3]!, 0);
-      return Math.hypot(gapX, gapY) <= radius;
-    };
+/** Scratch for one light. The columns outlive a change of pose but belong to a single projection. */
+export class SphereCoverage {
+  private readonly centre = new THREE.Vector3();
+  private readonly axis = new THREE.Vector3();
+  private columns: Float64Array = new Float64Array();
+  private tiles = 0;
+  private radius = 0;
+  private angularRadius = 0;
+
+  /**
+   * Mark the light before measuring the next one.
+   * @perFrame
+   */
+  sphere(toView: THREE.Matrix4, half: number, view: TiledView, columns: Float64Array): TileCoverage {
+    this.columns = columns;
+    this.tiles = view.tiles;
+    this.centre.setFromMatrixPosition(toView);
+    this.radius = half * this.axis.setFromMatrixColumn(toView, 0).length();
+    if (!(view.camera as THREE.PerspectiveCamera).isPerspectiveCamera) return this.rectangle;
+    const distance = this.centre.length();
+    if (distance <= this.radius) return allTiles;
+    this.angularRadius = Math.asin(this.radius / distance);
+    this.centre.divideScalar(distance);
+    return this.cone;
   }
-  const distance = centre.length();
-  if (distance <= radius) return () => true;
-  const angularRadius = Math.asin(radius / distance);
-  centre.divideScalar(distance);
-  return (x, y) => {
-    const word = (x + view.tiles * y) * COLUMN_WORDS;
+
+  /** @perFrame */
+  private readonly rectangle: TileCoverage = (x, y) => {
+    const { columns, centre, tiles } = this;
+    const word = (x + tiles * y) * COLUMN_WORDS;
+    const gapX = Math.max(columns[word]! - centre.x, centre.x - columns[word + 1]!, 0);
+    const gapY = Math.max(columns[word + 2]! - centre.y, centre.y - columns[word + 3]!, 0);
+    return Math.hypot(gapX, gapY) <= this.radius;
+  };
+
+  /** @perFrame */
+  private readonly cone: TileCoverage = (x, y) => {
+    const { columns, centre, tiles } = this;
+    const word = (x + tiles * y) * COLUMN_WORDS;
     const cosine = columns[word]! * centre.x + columns[word + 1]! * centre.y + columns[word + 2]! * centre.z;
-    return Math.acos(Math.min(Math.max(cosine, -1), 1)) - angularRadius <= columns[word + 3]!;
+    return Math.acos(Math.min(Math.max(cosine, -1), 1)) - this.angularRadius <= columns[word + 3]!;
   };
 }

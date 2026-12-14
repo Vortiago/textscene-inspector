@@ -130,6 +130,39 @@ describe('the cluster buffer of a view', () => {
     expect(moved.words).toEqual(buildCluster(VIEW, boxes).words);
   });
 
+  it('replaces near-plane, cone, sphere and box coverage across projections and in-place edits', () => {
+    const kind = ClusterElement.SPOT_LIGHT;
+    const close = { ...box(kind, 0, 0, -1, 3), shape: 'sphere' as const };
+    const thin = box(kind, 0, 0, -8);
+    thin.halfSize.set(6, 0.3, 0.1);
+    thin.transform.multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 4));
+    const cone = { ...box(kind, 0, 0, -8, 3), shape: 'cone' as const };
+    cone.transform.multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
+    const sphere = { ...box(kind, 0, 0, -8, 3), shape: 'sphere' as const };
+    const near = { ...box(kind, 0, 0, -1, 2), shape: 'cone' as const };
+    const point = box(kind, 2, 1, -8, 0);
+    const items = [close, sphere, cone, thin, near, point, sphere, thin, cone];
+    const perspective = camera();
+    const orthographic = new THREE.OrthographicCamera(-6, 6, 6, -6, 0.05, 32);
+    let storage: Uint32Array | undefined;
+    for (const lens of [perspective, orthographic, perspective]) {
+      const view = { camera: lens, width: 156, height: 129 };
+      const individual = items.map((item) => buildCluster(view, [item]));
+      const batch = buildCluster(view, items, undefined, storage);
+      if (storage) expect(batch.words).toBe(storage);
+      storage = batch.words;
+      for (let y = 0; y < batch.height; y++)
+        for (let x = 0; x < batch.width; x++) {
+          const bits = individual.reduce((mask, one, i) => mask | (bitsAt(one, kind, x, y) << i), 0);
+          expect(bitsAt(batch, kind, x, y)).toBe(bits);
+        }
+      items.reverse();
+      cone.transform.setPosition(1, -1, -5);
+      sphere.halfSize.setScalar(1.5);
+      lens.setViewOffset(180, 144, 18, 7, view.width, view.height);
+    }
+  });
+
   it('marks every tile from the first slice for a box that holds the camera', () => {
     const cluster = buildCluster(VIEW, [box(ClusterElement.DECAL, 0, 0, -1, 4)]);
 
