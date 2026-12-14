@@ -16,4 +16,5 @@ export interface TiledView {
 /** Whether an element reaches tile `x`, `y`. */
 export type TileCoverage = (x: number, y: number) => boolean;
 
+/** @perFrame */
 export const allTiles: TileCoverage = () => true;
