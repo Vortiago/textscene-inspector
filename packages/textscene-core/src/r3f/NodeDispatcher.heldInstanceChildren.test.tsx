@@ -27,19 +27,13 @@ const BOX_MESH = { id: 'Box', type: 'BoxMesh', data: {} };
 const mesh = (name: string): TscnNode =>
   parsedNode({ name, type: 'MeshInstance3D' }, { mesh: 'SubResource("Box")' });
 
-/** `[node name="Torso" parent="."]` with a mesh written below it, as the scene tree builder nests it. */
-function overrideWithChild(): TscnNode {
-  return {
-    ...parsedNode({ name: 'Torso', type: 'Node3D' }, {}),
-    type: '',
-    overridesExistingNode: true,
-    children: [mesh('Hat')],
-  };
-}
-
 const rig: TscnNode = {
   ...parsedNode({ name: 'Rig', type: 'Node', instance: 'ExtResource("rig")' }, {}),
-  children: [overrideWithChild(), mesh('Direct')],
+  children: [
+    { ...parsedNode({ name: 'Torso', type: 'Node' }, {}), overridesExistingNode: true },
+    { ...mesh('Hat'), instanceSubPath: 'Torso' },
+    mesh('Direct'),
+  ],
 };
 
 /** The names of the nodes the render mounts a mesh for, in the order found. */

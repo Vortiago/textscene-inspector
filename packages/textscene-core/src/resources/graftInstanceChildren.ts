@@ -210,7 +210,8 @@ export function graftAt(
   siblingScope: SceneScope
 ): LiveNode[] | null {
   const [head, ...rest] = segments;
-  const index = siblings.findIndex((n) => n.name === head);
+  // An unmatched override remains visible but cannot be a parent (packed_scene.cpp:306-310).
+  const index = siblings.findIndex((n) => n.name === head && !n.overridesExistingNode);
   if (index === -1) return null;
 
   const target = siblings[index]!;
@@ -309,11 +310,7 @@ function foldOverride(
   return copy;
 }
 
-/**
- * `siblings` with each of `children` attached. The host's parser seats a node whose
- * `parent=` names an override under that override, so it arrives as the override's child,
- * written in `childScope`.
- */
+/** Only trail seats and malformed overrides below plain nodes can still carry children. */
 function attachAll(
   siblings: readonly LiveNode[],
   children: readonly LiveNode[],

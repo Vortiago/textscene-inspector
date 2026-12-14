@@ -67,7 +67,6 @@ import {
   WorldRoot,
 } from './parentSpaceScope.js';
 import { GlbInstanceProvider } from './internal/glb-scene-root/GlbInstanceContext.js';
-import { liftedWithoutOverrides } from './internal/glb-scene-root/glbNodeOverrides.js';
 import { glbHostChildrenInOrder } from './internal/glb-scene-root/glbHierarchy.js';
 import { useGlb } from '../resources/useGlb.js';
 import { GlbRootNode } from './internal/glb-scene-root/GlbRootNode.js';
@@ -232,24 +231,9 @@ function withoutDeepChildren(node: TscnNode): TscnNode {
   return withoutChildrenWhere(node, (child) => !!child.instanceSubPath);
 }
 
-/**
- * The node without its property overrides and what is written below them. Where the instanced
- * scene is unknown or missing, nothing takes an override, so it draws nothing: Godot skips a node
- * it cannot find (`packed_scene.cpp:310`).
- */
-function withoutOverrideSubtrees(node: TscnNode): TscnNode {
-  return withoutChildrenWhere(node, (child) => child.overridesExistingNode === true);
-}
-
-/**
- * The node without its property overrides, `[node name="Torso" parent="."]`, and with the nodes
- * written below them lifted to the instance. Godot takes the existing node by name and adds none
- * (`packed_scene.cpp:280-283`), so an override of an instanced GLB's object draws no node:
- * `GlbInstanceProvider` hands it to the GLB, which applies it.
- */
+/** An override adds no node (packed_scene.cpp:280-283). */
 function withoutPropertyOverrides(node: TscnNode): TscnNode {
-  if (!node.children.some((child) => child.overridesExistingNode)) return node;
-  return { ...node, children: liftedWithoutOverrides(node.children) };
+  return withoutChildrenWhere(node, (child) => child.overridesExistingNode === true);
 }
 
 interface PlainNodeProps extends DispatchedNodeProps {
@@ -460,7 +444,7 @@ function InstancedNode({ node, path }: DispatchedNodeProps): ReactNode {
     return { ...stripped, children: glbHostChildrenInOrder(objects, stripped.children) };
   }, [node, glbPath, glb.value, loader]);
   // What the node draws while its instanced scene is unknown or missing. Memoized like `shallow`.
-  const held = useMemo(() => withoutDeepChildren(withoutOverrideSubtrees(node)), [node]);
+  const held = useMemo(() => withoutDeepChildren(withoutPropertyOverrides(node)), [node]);
   const order = useTreeOrder();
   const groupOrders = useMemo(() => childOrders(order, 2), [order]);
   // Unresolvable ref, cycle, refused scene or failed load: keep the node visible with a magenta

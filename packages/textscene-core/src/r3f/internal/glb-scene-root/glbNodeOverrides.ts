@@ -17,7 +17,6 @@ import {
   renderedBlendShapeWeight,
 } from '../../../godot/rendering/meshBlendShapes';
 import { joinPath } from '../../../utils/nodePath';
-import { perObject } from '@textscene/utils/perObject';
 import { flattenGlbObjects, glbObjectName, type GlbObjectEntry } from './glbHierarchy.js';
 import { applyGlbFrameOverride, applyGlbSkeletonOverrides } from './glbFrameOverrides.js';
 import { writeNodeTransform } from './glbNodeTransform.js';
@@ -54,38 +53,6 @@ export function resolveGlbOverrideTarget(
  */
 export function isApplicableGlbOverride(override: TscnNode): boolean {
   return !override.instanceSubPath || override.overridesExistingNode === true;
-}
-
-/**
- * `children` with each node written below a property override lifted to the instance, as the
- * node its parent path names, which is how Godot adds it. The scene tree builder nests such a node
- * below the override heading that its parent path passes through, where only the instance
- * itself can reach the GLB. Every reader of a GLB instance's children asks through here.
- */
-export function liftOverrideChildren(children: readonly LiveNode[]): readonly LiveNode[] {
-  return children.some((child) => child.overridesExistingNode) ? liftedTopLevel(children) : children;
-}
-
-/** Built once for each list, so each reader asking about one list gets one answer. */
-const liftedTopLevel = perObject((children: readonly LiveNode[]) => liftBelow(children, undefined));
-
-/**
- * `anchor` is the sub-path of the override the children are written below, undefined at the top.
- * A node below an override has no sub-path of its own, and an empty one means the same.
- */
-function liftBelow(children: readonly LiveNode[], anchor: string | undefined): LiveNode[] {
-  return children.flatMap((child) => {
-    const placed =
-      anchor === undefined || child.instanceSubPath ? child : { ...child, instanceSubPath: anchor };
-    if (!placed.overridesExistingNode || placed.children.length === 0) return [placed];
-    const below = liftBelow(placed.children, joinPath(placed.instanceSubPath ?? '', placed.name));
-    return [{ ...placed, children: [] }, ...below];
-  });
-}
-
-/** {@link liftOverrideChildren}, with the override nodes themselves dropped: Godot adds none. */
-export function liftedWithoutOverrides(children: readonly LiveNode[]): LiveNode[] {
-  return liftOverrideChildren(children).filter((child) => !child.overridesExistingNode);
 }
 
 /**
@@ -150,7 +117,7 @@ export function splitAttachedChildren(
   root: THREE.Object3D,
   children: readonly LiveNode[]
 ): { attached: LiveNode[]; rest: LiveNode[] } {
-  const nodes = liftedWithoutOverrides(children);
+  const nodes = children.filter((child) => !child.overridesExistingNode);
   if (nodes.every(isApplicableGlbOverride)) return { attached: [], rest: nodes };
   const entries = flattenGlbObjects(root);
   const { attached, rest } = resolveGlbAttachments(entries, nodes);

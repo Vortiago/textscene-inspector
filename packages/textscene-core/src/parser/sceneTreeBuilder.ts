@@ -264,22 +264,23 @@ function seatBelowParent<N extends SceneNode<N>>(
   resolveOwner: OwnerResolver
 ): boolean {
   const parentNode = tables.byPath.get(parentPath);
-  if (parentNode) {
-    const seat = seatCopy(tables, node, resolveOwner);
-    // An instance's own nodes are not in this list, so an `index=` below one is no place in it.
-    if (parentNode.instance) parentNode.children.push(seat);
-    else insertAtIndex(parentNode.children, seat);
-    register(tables, parentPath, seat, parentNode);
-    return true;
+  // An override names instanced content without adding a parent (packed_scene.cpp:280-283).
+  if (!parentNode || (parentNode.overridesExistingNode && !tables.contentSeats.has(parentNode))) {
+    const anchor = findInstanceAnchor(parentPath, tables);
+    if (anchor) {
+      const seat = seatCopy(tables, node, resolveOwner);
+      seat.instanceSubPath = anchor.subPath;
+      anchor.node.children.push(seat);
+      register(tables, anchor.foldedParentPath, seat, anchor.node);
+      return true;
+    }
   }
-  // A path into instanced content names nodes in the sub-scene or GLB, so the
-  // nearest enclosing instance anchors it and the content matches the rest.
-  const anchor = findInstanceAnchor(parentPath, tables);
-  if (!anchor) return false;
+  if (!parentNode) return false;
   const seat = seatCopy(tables, node, resolveOwner);
-  seat.instanceSubPath = anchor.subPath;
-  anchor.node.children.push(seat);
-  register(tables, anchor.foldedParentPath, seat, anchor.node);
+  // An instance's own nodes are not in this list, so an `index=` below one is no place in it.
+  if (parentNode.instance) parentNode.children.push(seat);
+  else insertAtIndex(parentNode.children, seat);
+  register(tables, parentPath, seat, parentNode);
   return true;
 }
 
@@ -916,8 +917,6 @@ function findInstanceAnchor<N extends RawNode>(
   if (!parentPath) return null;
 
   const segments = parentPath.split('/');
-  // Start one short of the full path: had the whole thing resolved, ordinary
-  // placement would already have used it.
   for (let depth = segments.length - 1; depth >= 0; depth--) {
     const candidate = tables.byPath.get(segments.slice(0, depth).join('/'));
     if (candidate?.instance) {
@@ -966,12 +965,7 @@ export function isReRooted(seat: RawNode): boolean {
   return seat.authoredName !== undefined;
 }
 
-/**
- * The seated node each seated copy sits under because its `parent=` names it, or its
- * `parent_id_path=` landed it there. A re-rooted copy has none, since its path vanished, and a copy
- * seated below an instance for a path into that instance has none, since no heading of this file is
- * the node the path names.
- */
+/** A path into instance content has no parent heading here, even where an override names it. */
 export function seatedParents<N extends SceneNode<N>>(roots: readonly N[]): Map<N, N> {
   const parents = new Map<N, N>();
   const pending = [...roots];
