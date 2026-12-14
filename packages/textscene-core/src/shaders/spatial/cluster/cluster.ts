@@ -61,28 +61,60 @@ interface BoxExtent {
   toSlice: number;
 }
 
+/** The frame replaces its cluster on every view. Keep one buffer and two shorter views of it. */
+export class ClusterWords {
+  private full = new Uint32Array(0);
+  private recent = this.full;
+  private previous = this.full;
+  private marked = 0;
+
+  /**
+   * Clear the full extent that could contain marks, including the tail a smaller view cannot see.
+   * @perFrame
+   */
+  take(count: number, hasBoxes: boolean): Uint32Array {
+    if (count > this.full.length) {
+      this.full = new Uint32Array(count);
+      this.recent = this.previous = this.full;
+    } else if (this.marked) this.full.fill(0, 0, this.marked);
+    this.marked = hasBoxes ? count : 0;
+    if (count === this.full.length) return this.full;
+    if (count === this.recent.length) return this.recent;
+    const older = this.previous;
+    this.previous = this.recent;
+    this.recent = older.length === count ? older : this.full.subarray(0, count);
+    return this.recent;
+  }
+}
+
 /** WebGL 2 has no `atomicOr` (`cluster_render.glsl`), so this marks a superset of Godot's tiles. */
 export function buildCluster(
   { camera, width: pixelsAcross, height: pixelsDown }: ClusterView,
   boxes: readonly ClusterBox[],
   maxElements = MAX_CLUSTERED_ELEMENTS_DEFAULT,
-  reuse?: Uint32Array
+  reuse?: Uint32Array | ClusterWords
 ): Cluster {
   // Tiles count rows from the top, as Godot's `gl_FragCoord` does in any render.
-  const view = { camera: uprightCamera(camera), width: pixelsAcross, height: pixelsDown };
-  const width = tilesAcross(view.width);
-  const height = tilesAcross(view.height);
+  const width = tilesAcross(pixelsAcross);
+  const height = tilesAcross(pixelsDown);
   const maxElementsDiv32 = maxElements / 32;
   const tileWords = maxElementsDiv32 + CLUSTER_Z_SLICES;
   const wordCount = width * height * ELEMENT_TYPES * tileWords;
   const cluster: Cluster = {
-    words: reuse?.length === wordCount ? reuse.fill(0) : new Uint32Array(wordCount),
+    words:
+      reuse instanceof ClusterWords
+        ? reuse.take(wordCount, boxes.length > 0)
+        : reuse?.length === wordCount
+          ? reuse.fill(0)
+          : new Uint32Array(wordCount),
     shift: CLUSTER_SIZE_SHIFT,
     width,
     height,
     typeSize: width * height * tileWords,
     maxElementsDiv32,
   };
+  if (!boxes.length) return cluster;
+  const view = { camera: uprightCamera(camera), width: pixelsAcross, height: pixelsDown };
   const countByType = new Array<number>(ELEMENT_TYPES).fill(0);
   const toView = new THREE.Matrix4();
   const extent: BoxExtent = { minX: 0, maxX: 0, minY: 0, maxY: 0, fromSlice: 0, toSlice: 0 };

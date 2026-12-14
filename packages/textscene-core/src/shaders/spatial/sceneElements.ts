@@ -9,7 +9,7 @@ import { skyLayersTextureNode } from '../sky/radianceTextureNode.js';
 import type { BuffersApart } from '../template/templateBuffers.js';
 import type { RowBlock } from '../template/rowBlock.js';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
-import { buildCluster, tilesAcross, type Cluster, type ClusterBox } from './cluster/cluster.js';
+import { buildCluster, ClusterWords, tilesAcross, type Cluster, type ClusterBox } from './cluster/cluster.js';
 import { DecalBuffer, type ShownDecals } from './decals.js';
 import { bindLightmapTextures, lightmapWords, type LightmapSource } from './lightmaps.js';
 import { reflectionWords, type ReflectionProbe, type ReflectionProbes } from './reflectionProbes.js';
@@ -90,6 +90,7 @@ class ElementFrame {
   /** Whether `cluster` marks any box. */
   private hasBoxes = false;
   private readonly decals = new DecalBuffer();
+  private readonly storage = new ClusterWords();
   cluster: Cluster;
   private readonly key: ElementKey = {
     view: new THREE.Matrix4(),
@@ -104,7 +105,12 @@ class ElementFrame {
   };
 
   constructor() {
-    this.cluster = buildCluster({ camera: new THREE.PerspectiveCamera(), width: 1, height: 1 }, []);
+    this.cluster = buildCluster(
+      { camera: new THREE.PerspectiveCamera(), width: 1, height: 1 },
+      [],
+      undefined,
+      this.storage
+    );
     this.rows.write('cluster_buffer', this.cluster.words);
   }
 
@@ -151,8 +157,11 @@ class ElementFrame {
     const boxes = this.clusterBoxes(probes);
     // A cluster of no box is all zeros for any view of the same tiles.
     if (boxes.length > 0 || this.hasBoxes || !this.holdsTiles(frame)) {
-      this.cluster = buildCluster(frame, boxes, undefined, this.cluster.words);
-      this.rows.write('cluster_buffer', this.cluster.words);
+      const previous = this.cluster.words.buffer;
+      this.cluster = buildCluster(frame, boxes, undefined, this.storage);
+      // RowStore keeps the largest region. Empty views within it already read zeros at every offset.
+      if (boxes.length || this.hasBoxes || this.cluster.words.buffer !== previous)
+        this.rows.write('cluster_buffer', this.cluster.words);
       this.hasBoxes = boxes.length > 0;
     }
     this.rows.write(
