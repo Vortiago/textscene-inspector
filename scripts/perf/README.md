@@ -289,6 +289,34 @@ The report includes `replaySha256` for the initial project contents, scene path 
 file targets. The comparison also checks the edited bytes and canvas hashes. Each output
 directory contains the live and fresh screenshots and the editor logs.
 
+### Consecutive saves to the same file
+
+Give a step a `before` array to write one or more intermediate versions without
+waiting for the editor to settle. Each entry uses a replacement file relative
+to the plan and optionally waits `waitMs` milliseconds after writing it. For
+example, use this step in a plan to save three versions of one texture.
+
+```json
+{
+  "label": "two quick changes and a resize",
+  "file": "art/wall.png",
+  "before": [{ "from": "yellow.png" }, { "from": "green.png", "waitMs": 40 }],
+  "from": "large.png"
+}
+```
+
+Choose a final image that differs from the previous step and all intermediate
+versions. The preview may combine notifications. Only the settled result of the
+last save must match a fresh launch. The replay hash includes the intermediate
+bytes, their order and the requested delays.
+
+`writeMs` sums the synchronous writes. The driver starts the usual intervals at
+the first write and records the actual start offsets in `timing.writeOffsetsMs`.
+`perf:compare` reports the elapsed time between the first and last starts as
+`writeSpanMs` and subtracts it from the ready bounds for `lastWriteToReadyMinMs`
+and `lastWriteToReadyMaxMs`. A zero lower bound means the gap can be smaller
+than the uncertainty in the two clocks.
+
 ## Record the image comparison
 
 ```sh

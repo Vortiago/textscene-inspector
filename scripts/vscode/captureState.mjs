@@ -134,11 +134,19 @@ export async function readEditTiming(frame, roundTripMs, writeMs) {
 const SETTLED_STATES = new Set(['ready', 'unavailable']);
 
 /** Waits until the preview reports `ready` or `unavailable`, and returns the last state it posted. */
-export async function waitForCaptureSettled(frame, { timeoutMs, intervalMs }) {
+export async function waitForCaptureSettled(frame, { timeoutMs, intervalMs }, lastWriteMs) {
   const deadline = Date.now() + timeoutMs;
   let state = null;
   while (Date.now() < deadline) {
-    state = await frame.evaluate(() => window.__previewCaptureState ?? null).catch(() => state);
+    state = await frame
+      .evaluate((lastWrite) => {
+        const current = window.__previewCaptureState ?? null;
+        if (current !== 'ready' || lastWrite === undefined) return current;
+        // A ready message from an earlier save can still be visible before the next notification.
+        const edit = window.__previewEdit;
+        return edit?.ready != null && edit.ready - edit.start >= lastWrite ? current : 'pending';
+      }, lastWriteMs)
+      .catch(() => state);
     if (SETTLED_STATES.has(state)) return state;
     await sleep(intervalMs);
   }

@@ -372,8 +372,24 @@ function editMetrics(timing, problem) {
     timing.changedFileRequests > timing.resourceRequests
   )
     throw problem('inconsistent notifications or requests');
+  const offsets = timing.writeOffsetsMs;
+  if (
+    offsets !== undefined &&
+    (!Array.isArray(offsets) ||
+      offsets.length < 2 ||
+      offsets[0] !== 0 ||
+      offsets.some((ms, i) => !elapsed(ms) || (i > 0 && ms < offsets[i - 1])) ||
+      offsets.at(-1) > writeToReady.maxMs)
+  )
+    throw problem('invalid consecutive write times');
+  const span = offsets?.at(-1);
   return {
     writeMs,
+    ...(span !== undefined && {
+      writeSpanMs: span,
+      lastWriteToReadyMinMs: Math.max(0, writeToReady.minMs - span),
+      lastWriteToReadyMaxMs: writeToReady.maxMs - span,
+    }),
     writeToMessageMinMs: writeToMessage.minMs,
     writeToMessageMaxMs: writeToMessage.maxMs,
     updateSpanMs,
@@ -420,8 +436,9 @@ function editRun(report, index) {
         : !digest(sha256.contents) || freshDiffPixels !== 0)
     )
       throw problem(`missing input or unverified image for ${label}`);
-    setup.edits.push({ label, width: edit.width, height: edit.height });
     rows.set(label, { output: sha256, metrics: editMetrics(edit.timing, problem) });
+    const writes = edit.timing.writeOffsetsMs?.length ?? 1;
+    setup.edits.push({ label, width: edit.width, height: edit.height, writes });
   }
   const coverage = extensionSha256 ? { bundleSha256, extensionSha256 } : { bundleSha256 };
   return { setup, rows, coverage };

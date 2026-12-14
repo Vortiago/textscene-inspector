@@ -402,7 +402,8 @@ async function waitForSizedCanvas(frame, timeoutMs) {
 }
 
 /**
- * @typedef {{ file: string, contents: string | null }} DiskEdit Null removes a staged fixture file.
+ * @typedef {{ contents: Uint8Array, waitMs: number }} EarlierSave
+ * @typedef {{ file: string, contents: string | Uint8Array | null, before?: EarlierSave[] }} DiskEdit
  */
 
 /**
@@ -690,27 +691,47 @@ export async function driveScene(options) {
   return report;
 }
 
+/** @canonical Write one staged file through all saves without waiting for a render between them. */
+export async function writeDiskEdit(edit) {
+  let startWrite;
+  let writeMs = 0;
+  const starts = [];
+  function write(contents) {
+    const start = performance.now();
+    if (contents === null) rmSync(edit.file);
+    else writeFileSync(edit.file, contents);
+    writeMs += performance.now() - start;
+    startWrite ??= start;
+    starts.push(start - startWrite);
+  }
+  for (const save of edit.before ?? []) {
+    write(save.contents);
+    if (save.waitMs) await sleep(save.waitMs);
+  }
+  write(edit.contents);
+  return { startWrite, writeMs, writeOffsetsMs: starts.length > 1 ? starts : undefined };
+}
+
 /** Wait for a change, a new capture signal and stable pixels before the next disk edit. */
 async function applyEdit(frame, edit, baseline, canvasPath, emit) {
   const beforeMark = performance.now();
   await forgetCaptureState(frame);
-  const startWrite = performance.now();
-  if (edit.contents === null) rmSync(edit.file);
-  else writeFileSync(edit.file, edit.contents);
-  const writeMs = performance.now() - startWrite;
+  const { startWrite, writeMs, writeOffsetsMs } = await writeDiskEdit(edit);
   emit(`edited ${path.basename(edit.file)}`);
   const changed = await waitForCanvasChange(frame, baseline, EDIT_POLL);
   emit(`canvas ${changed ? 'changed' : 'NEVER changed'} after the edit`);
-  const captureState = await waitForCaptureSettled(frame, SETTLE_POLL);
+  const captureState = await waitForCaptureSettled(frame, SETTLE_POLL, writeOffsetsMs?.at(-1));
   emit(`capture state ${captureState ?? 'never posted'} after the edit`);
   const settled = await stabilizeCanvas(frame, SETTLE_POLL);
   const canvasReadback = writeCanvasPng(settled.dataUrl, canvasPath);
+  const timing = await readEditTiming(frame, startWrite - beforeMark, writeMs);
+  if (timing && writeOffsetsMs) timing.writeOffsetsMs = writeOffsetsMs;
   return {
     dataUrl: settled.dataUrl,
     changed,
     captureState,
     stable: settled.stable,
-    timing: await readEditTiming(frame, startWrite - beforeMark, writeMs),
+    timing,
     sha256: {
       before: baseline ? hash('sha256', baseline) : null,
       contents: edit.contents === null ? null : hash('sha256', edit.contents),
