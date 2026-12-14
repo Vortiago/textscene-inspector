@@ -27,12 +27,24 @@ export function LoadingScreen({
   status,
   scene,
   file,
+  updating,
 }: {
   status: ViewStatus | null;
   scene: Scene;
   file?: string;
+  updating?: boolean;
 }) {
-  if (status && !status.loading) return null;
+  if (status && !status.loading) {
+    // The header already announces pending work to screen readers.
+    return updating ? (
+      <div className={styles.updateCorner} aria-hidden="true">
+        <span className={styles.updateBadge}>
+          Updating preview…
+          <span className={styles.activity} />
+        </span>
+      </div>
+    ) : null;
+  }
   // Until the project file loads its splash is unknown, so the screen keeps the viewport's own colour.
   const splash = status?.loading?.splash;
   const pending = status ? pendingText(status.pending) : 'Preparing preview';

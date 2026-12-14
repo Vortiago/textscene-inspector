@@ -190,7 +190,12 @@ export function TscnPreviewShell({
                           )}
                         </PreviewErrorBoundary>
                         {hasScene && !viewportError && (
-                          <HeardLoadingScreen heard={heard} scene={scene} file={sceneFile} />
+                          <HeardLoadingScreen
+                            heard={heard}
+                            scene={scene}
+                            file={sceneFile}
+                            updating={settle.status === 'pending' && !!settle.updating && !error}
+                          />
                         )}
                       </main>
 
@@ -272,12 +277,15 @@ function HeardLoadingScreen({
   heard,
   scene,
   file,
+  updating,
 }: {
   heard: HeardStatusStore;
   scene: Scene;
   file?: string;
+  updating: boolean;
 }) {
-  return <LoadingScreen status={useHeardSelection(heard, (status) => status)} scene={scene} file={file} />;
+  const status = useHeardSelection(heard, (report) => report);
+  return <LoadingScreen status={status} scene={scene} file={file} updating={updating} />;
 }
 
 /** Its own component, so a change of the heard counts renders the chips alone. */
