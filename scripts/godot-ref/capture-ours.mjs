@@ -360,7 +360,7 @@ async function main() {
       '       [--gpu-time [frames] [--lavapipe] [--saturate [count]] [--draws] [--cpu] [--report file.json]]'
     );
     console.error(
-      '       [--effect-stages <dir>]   screen-space reflection buffers as raw bytes and PNGs, separately from timings'
+      '       [--effect-stages <dir>]   screen, depth, previous frame and reflection targets as raw bytes and PNGs'
     );
     process.exit(2);
   }

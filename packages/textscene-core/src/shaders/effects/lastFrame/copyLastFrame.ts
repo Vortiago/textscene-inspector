@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { COPY_FLAG_SANITIZE_INF_NAN } from '../../../godot/rendering/copyEffects.js';
 import { effectDispatch } from '../effectDispatch.js';
+import { effectStageReader } from '../effectStageReader.js';
 import { groupsOf, imageOf } from '../dispatchShapes.js';
 import type { LastFrameBuffers } from './lastFrameBuffers.js';
 
@@ -37,6 +38,7 @@ export function copyLastFrame(
     COPIES.level(gl).run(gl, groupsOf(level), copyValues(source.texture, level, 0), imageOf(level));
     source = level;
   }
+  effectStageReader()?.(gl, 'last frame', buffers.levels);
 }
 
 /** `CopyPushConstant` for a copy of `source` into the whole of `dest`. */
