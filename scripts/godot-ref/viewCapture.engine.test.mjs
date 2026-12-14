@@ -6,9 +6,10 @@ import { REPO_ROOT } from '../repoRoot.mjs';
 import { renderReference, ENGINE_KILL_AFTER_S, ENGINE_TIMEOUT_S } from './run.mjs';
 import { readCapture } from './viewCapture.mjs';
 import { floatLanes } from './viewManifest.mjs';
+import { restoreReference } from './replay.mjs';
 
-const timeout = 4 * (ENGINE_TIMEOUT_S + ENGINE_KILL_AFTER_S) * 1000;
-const marker = join(REPO_ROOT, 'scenes/fixtures/unit-directional-light-3d.tscn');
+const timeout = 8 * (ENGINE_TIMEOUT_S + ENGINE_KILL_AFTER_S) * 1000;
+const markerScene = join(REPO_ROOT, 'scenes/fixtures/unit-directional-light-3d.tscn');
 
 async function scratch(onTestFinished) {
   const dir = await mkdtemp(join(tmpdir(), 'view-capture-'));
@@ -26,7 +27,7 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
       const dir = await scratch(onTestFinished);
       const captureDir = join(dir, 'capture');
       const options = {
-        scene: marker,
+        scene: markerScene,
         width,
         height,
         camera,
@@ -42,7 +43,7 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
       });
 
       const { manifest, png, scenePath } = await readCapture(captureDir);
-      expect(scenePath).toBe(marker);
+      expect(scenePath).toBe(markerScene);
       expect(png.equals(await readFile(out))).toBe(true);
       expect(png.equals(await readFile(join(dir, 'probe.png')))).toBe(true);
       expect(manifest.settings.hostCalls).toEqual(options.hostCalls);
@@ -59,8 +60,52 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
       expect(manifest.camera.adjusted).toBe(manifest.draw.camera);
       expect(manifest.camera.rawProjection).not.toBe(manifest.draw.correctedProjection);
       if (camera) expect(floatLanes(manifest.draw.camera, 12, 'camera').slice(-3)).toEqual(camera);
+
+      // Only the pose can reproduce the picture. The setter is absent, and the recorded call must stay inert.
+      manifest.settings.hostCalls = [{ path: 'Marker', method: 'hide', args: [] }];
+      const saved = { manifest, png, scenePath };
+      const result = await restoreReference(saved);
+      expect(result.error).toBeUndefined();
+      expect(result.godot.changedPixels).toBe(0);
+      if (camera) return;
+      const marker = manifest.nodes[0];
+      const moved = Buffer.from(marker.local, 'hex');
+      moved.writeFloatLE(-1.25, 9 * 4);
+      marker.local = marker.global = moved.toString('hex');
+      const different = await restoreReference(saved);
+      expect(different.error).toContain('pixels');
+      expect(different.godot.changedPixels).toBeGreaterThan(0);
+      expect((await readCapture(captureDir)).manifest.settings.hostCalls).toEqual(options.hostCalls);
     }
   );
+
+  it('replays the full basis of an authored camera, including roll and camera offsets', async ({
+    onTestFinished,
+  }) => {
+    const dir = await scratch(onTestFinished);
+    const captureDir = join(dir, 'view');
+    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-camera3d.tscn');
+    await renderReference({
+      scene,
+      out: join(dir, 'ordinary.png'),
+      width: 401,
+      height: 271,
+      captureDir,
+      captureNodes: ['BlueBox'],
+      sceneCamera: true,
+      sceneCameraPath: 'MainCamera',
+      hostCalls: [
+        { path: 'MainCamera', property: 'rotation', text: 'Vector3(-0.2,0,0.26)' },
+        { path: 'MainCamera', property: 'v_offset', text: '0.125' },
+      ],
+    });
+    const saved = await readCapture(captureDir);
+    expect(saved.manifest.camera.path).toBe('MainCamera');
+    expect(saved.manifest.camera.global).not.toBe(saved.manifest.camera.adjusted);
+    const result = await restoreReference(saved);
+    expect(result.error).toBeUndefined();
+    expect(result.godot.changedPixels).toBe(0);
+  });
 
   it('refuses a missing node without leaving a valid-looking capture', async ({ onTestFinished }) => {
     const dir = await scratch(onTestFinished);
