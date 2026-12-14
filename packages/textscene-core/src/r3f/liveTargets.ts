@@ -143,9 +143,8 @@ export function unrenderedTexel(texture: THREE.Texture): readonly [number, numbe
 }
 
 /**
- * The bytes Godot's image of a live target holds now, bottom row first, read back from its
- * renderer. Undefined for a texture no renderer publishes. A GPU readback, so only a rebuild that copies the target reads it.
- * @perFrame
+ * Current bytes bottom row first, or undefined for a texture no renderer publishes.
+ * @notPerFrame Only an atlas repack reads the current texels of a published target.
  */
 export function liveTargetPixels(texture: THREE.Texture): ImagePixels | undefined {
   const { renderer, publishers, isTransparent } = liveTargetOf(texture);
