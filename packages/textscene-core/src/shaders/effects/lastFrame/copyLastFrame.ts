@@ -6,6 +6,7 @@
  */
 
 import type * as THREE from 'three';
+import { effectStageReader } from '../effectStageReader.js';
 import { drawMipmap, drawWholeFrame } from '../imageCopy.js';
 import type { LastFrameBuffers } from './lastFrameBuffers.js';
 
@@ -21,4 +22,5 @@ export function copyLastFrame(
   if (width === base.width && height === base.height) drawWholeFrame(gl, frame, base);
   else drawMipmap(gl, frame, base);
   for (let i = 1; i < levels.length; i++) drawMipmap(gl, levels[i - 1]!.texture, levels[i]!);
+  effectStageReader()?.(gl, 'last frame', levels);
 }

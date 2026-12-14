@@ -101,6 +101,43 @@ describe('CPU frames in GPU reports', () => {
 });
 
 describe('GPU recordings in perf:compare', () => {
+  it('distinguishes a step’s high percentile from its cost in the slow frames of the whole view', () => {
+    const before = profile(8);
+    const after = profile(6);
+    before.recording.timings.steps[0].gpuSpread = {
+      lowMs: 1,
+      medianMs: 3,
+      highMs: 7,
+      slowFrameMeanMs: 2,
+    };
+    after.recording.timings.steps[0].gpuSpread = {
+      lowMs: 0,
+      medianMs: 2,
+      highMs: 5,
+      slowFrameMeanMs: 3,
+    };
+    const { results } = compareReports([before, after]);
+    expect(results.filter((row) => row.label === 'Step Shadows')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ metric: 'lowMs', before: 1, after: 0 }),
+        expect.objectContaining({ metric: 'medianMs', before: 3, after: 2 }),
+        expect.objectContaining({ metric: 'highMs', before: 7, after: 5 }),
+        expect.objectContaining({ metric: 'slowFrameMeanMs', before: 2, after: 3 }),
+      ])
+    );
+    expect(() => compareReports([profile(8), after])).toThrow('Mixed profiled');
+    expect(() => compareReports([before, profile(6)])).toThrow('Mixed profiled');
+    const step = after.recording.timings.steps[0];
+    step.gpuSpread.highMs = 1;
+    expect(() => compareReports([before, after])).toThrow(/spread/);
+    step.gpuSpread.highMs = 5;
+    delete step.gpuSpread.slowFrameMeanMs;
+    expect(() => compareReports([before, after])).toThrow(/measurement/);
+    after.recording.timings.steps.push({ step: 'Other', gpuMs: 1, drawCallsPerFrame: 1 });
+    step.gpuSpread.slowFrameMeanMs = 3;
+    expect(() => compareReports([before, after])).toThrow(/spread/);
+  });
+
   it('distinguishes one point per pixel from a single triangle at the same draw count', () => {
     const before = profile(8);
     const after = profile(3);

@@ -3,7 +3,8 @@ import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { drawDepthCopy, drawMipmap } from '../effects/imageCopy.js';
 import type { BackBufferTextures } from './spatialBindings.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
-import { withMipLevels } from '../pipeline/mipLevels.js';
+import { levelSize, withMipLevels } from '../pipeline/mipLevels.js';
+import { effectStageReader } from '../effects/effectStageReader.js';
 import {
   createFirstOpaqueSentinel,
   createLastOpaqueSentinel,
@@ -113,9 +114,6 @@ const isSameShape = (a: CopyShape, b: CopyShape) =>
   a.depth.type === b.depth.type &&
   a.depth.format === b.depth.format;
 
-/** A target as big as level `level` of a `width` by `height` texture. */
-const levelSize = (size: number, level: number) => Math.max(size >> level, 1);
-
 const STORED_NEAREST = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false };
 
 const DEPTH_VALUES = { ...STORED_NEAREST, type: THREE.FloatType, format: THREE.RedFormat };
@@ -187,6 +185,7 @@ class FrameCopies {
       this.clampedScreen.copy(renderer, scratch.texture, { level: index + 1 });
       previous = scratch;
     });
+    effectStageReader()?.(renderer, 'screen copy', this.screen);
   }
 
   /** three's depth, which a read takes as Godot's (`renderer_scene_render_rd.cpp:415-433`). */
@@ -194,6 +193,7 @@ class FrameCopies {
     blit(renderer, source.framebuffer, this.depth, renderer.getContext().DEPTH_BUFFER_BIT);
     drawDepthCopy(renderer, this.depth.depthTexture!, this.depthValues);
     this.clampedDepth.copy(renderer);
+    effectStageReader()?.(renderer, 'depth copy', this.depthValues);
   }
 
   /** Frees both twins in a frame that copies neither buffer. */

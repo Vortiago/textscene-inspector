@@ -336,21 +336,29 @@ Equal frames have a null peak. Fresh-frame checks, size mismatches and failed ca
 keep their own rows. Include `--keep` to inspect the images. Each scene opens a fresh
 page in an isolated browser context, including when the sweep reuses the browser.
 
-## Inspect screen-space reflections
+## Inspect frame copies and screen-space reflections
 
-Capture the preview's reflection targets separately from timings. A readback waits
+Capture the preview's intermediate render targets separately from timings. A readback waits
 for the GPU. The same scene and camera can be used in each command.
 
 ```sh
 pnpm ref:ours unit-environment-ssr.tscn --canvas 319x237 --effect-stages /tmp/reflections
+pnpm ref:ours unit-spatial-shader-back-buffers.tscn --canvas 319x237 --effect-stages /tmp/copies
+pnpm ref:ours unit-environment-ssil.tscn --canvas 319x237 --effect-stages /tmp/indirect
 pnpm ref:ours unit-environment-ssr.tscn --canvas 319x237 --gpu-time 120 --report /tmp/ssr.json
 node -p "require('/tmp/reflections/stages.json').map(s => [s.name, s.width, s.height, s.sha256])"
 ```
 
-Use a fresh directory per run. The first command records the last result for each
-stage and size during two frames after settling. It uses the comparison browser.
-The second times the host GPU. Compare each with another run of the same command
-on the same driver. The stage dump applies to TextScene's reflection passes only.
+Use a fresh directory per run. Each stage capture records the last result for each
+name, level and size during two frames after settling. It uses the comparison browser.
+The timing command runs on the host GPU. Compare each with another run of the same
+command on the same driver.
+
+The targets come from TextScene. A spatial shader reading the screen or depth exposes
+`screen copy` or `depth copy`. Screen captures read the stored mip levels. Reflections
+and indirect lighting expose `last frame`, the colour saved for the next frame.
+Reflections also expose the depth pyramid, trace, mip selection and any resolve.
+Level numbers start at zero. Use `pnpm ref:diff` to compare the final image to Godot.
 
 For each entry in `stages.json`, compare the SHA-256 of the raw `.bin` file.
 The file holds tightly packed top-first texels in the host byte order, with one
@@ -393,6 +401,18 @@ must stay within a measured limit. The comparison treats an absent limit as zero
 Run `pnpm test:perf --scene demo-3d-platformer` to check the depth copy and
 `pnpm test:perf --scene ssil` to check the previous frame. A copy that goes
 back to one point per pixel can still use a single draw.
+
+The `gpuSpread` of a recorded step includes its 10th percentile, median and 90th
+percentile in milliseconds. One sample covers all segments of the step in a
+completed GPU frame. A frame that skips the step contributes zero. A pending
+or dropped frame contributes no sample.
+
+To see which steps cost the most on slow frames, compare `slowFrameMeanMs`
+across steps. It averages each step's cost on the same frames, those at or above
+the **whole frame's** 90th percentile GPU time, including ties. These means add
+up to the mean GPU time of those frames. Each step's own 90th percentile can
+come from a different frame. The recording uses the existing GPU queries.
+`pnpm perf:compare` accepts two reports with step spreads or two without them.
 
 `recording.timings.gpuBusyShare` divides the mean GPU time of the samples that arrived by
 the mean frame interval. The Performance panel and run report show the same share as a

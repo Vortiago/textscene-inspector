@@ -42,6 +42,8 @@ export interface StepStats {
   cpuMs: number;
   /** The step's own GPU time per frame, or null while no GPU result has arrived. */
   gpuMs: number | null;
+  /** Only recordings group each step's segments by completed frame. */
+  gpuSpread?: StepGpuSpread | null;
   /** How many times the step ran per frame. */
   runsPerFrame: number;
   /** The step's own draw calls per frame, without those of the steps nested in it. */
@@ -112,6 +114,11 @@ export interface GpuSpread {
   medianMs: number;
   lowMs: number;
   highMs: number;
+}
+
+export interface StepGpuSpread extends GpuSpread {
+  /** Mean cost of this step in frames at or above the whole recording's 90th percentile GPU time. */
+  slowFrameMeanMs: number;
 }
 
 export interface DrawStats extends DrawSource {

@@ -48,13 +48,17 @@ export function frameSourceOf(renderer: THREE.WebGLRenderer): FrameSource {
  * The framebuffer three draws `target` through, as `WebGLRenderer.setRenderTarget` picks it.
  * @perFrame
  */
-function framebufferOf(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): WebGLFramebuffer {
+export function framebufferOf(
+  renderer: THREE.WebGLRenderer,
+  target: THREE.WebGLRenderTarget,
+  level?: number
+): WebGLFramebuffer {
   const framebuffers = renderer.properties.get(target) as TargetFramebuffers;
   const drawn = framebuffers.__webglFramebuffer;
   const face = (target as THREE.WebGLCubeRenderTarget).isWebGLCubeRenderTarget
     ? (drawn as readonly Framebuffers[])[renderer.getActiveCubeFace()]!
     : (framebuffers.__webglMultisampledFramebuffer ?? drawn);
-  return isLevelled(face) ? face[renderer.getActiveMipmapLevel()]! : face;
+  return isLevelled(face) ? face[level ?? renderer.getActiveMipmapLevel()]! : face;
 }
 
 const isLevelled = (framebuffers: Framebuffers): framebuffers is readonly WebGLFramebuffer[] =>
