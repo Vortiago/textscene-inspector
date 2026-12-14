@@ -508,6 +508,26 @@ const CALL_GARBAGE = Object.assign(
   }
 );
 
+const CAMERA_MATRICES = new Set([
+  'matrixWorld',
+  'matrixWorldInverse',
+  'projectionMatrix',
+  'projectionMatrixInverse',
+]);
+
+// A binding reads the same camera for many surfaces. A returned scene snapshot can have a different lifetime.
+function bindingMatrixClone(node) {
+  const matrix = node.callee.object;
+  if (node.arguments.length || matrix.type !== 'MemberExpression' || !CAMERA_MATRICES.has(nameOf(matrix)))
+    return false;
+  const fn = node.parent.type === 'ReturnStatement' ? node.parent.parent.parent : node.parent;
+  if (!isFunction(fn) || returnedBy(fn) !== node) return false;
+  const field = fn.parent;
+  if (field.type !== 'Property' || nameOf(field) !== 'value') return false;
+  const fields = field.parent.properties;
+  return fields.some((f) => nameOf(f) === 'uniform') && fields.some((f) => nameOf(f) === 'godot');
+}
+
 const GARBAGE_SYNTAX = {
   ForOfStatement: () => 'forOf',
   ArrayPattern: () => 'arrayPattern',
@@ -528,6 +548,7 @@ const GARBAGE_SYNTAX = {
     if (node.callee.type !== 'MemberExpression') return null;
     const name = nameOf(node.callee);
     const method = node.callee.computed ? node.callee.property.value : name;
+    if (method === 'clone' && bindingMatrixClone(node)) return 'bindingMatrixClone';
     if (method === 'subarray' && temporaryView(node, sourceCode)) return 'newBufferView';
     if (
       (method === 'from' || method === 'of') &&
@@ -603,6 +624,8 @@ const noGarbage = {
         'Scheduling a timer each frame allocates work for the event loop. Keep one timer on the owner and track the last update.',
       recreatedList:
         'Clearing the map drops its lists every frame. Keep each list while its key is active and refill it with the current items.',
+      bindingMatrixClone:
+        'Cloning a camera matrix in a binding allocates on every surface. Use matrixResult to retain a snapshot until a component changes.',
       missingTarget:
         'Calling toArray() without a target can allocate a new array per draw. Pass the target and offset or write the fields directly.',
       arrayCopy: 'This call returns a new array each frame. Loop by index and write into a kept array.',

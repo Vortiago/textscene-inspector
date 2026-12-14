@@ -203,7 +203,10 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.main_cam_inv_view_matrix`,
     godot: 'render_scene_data_rd.cpp:110',
     /** @perFrame */
-    value: ({ mainCamera, camera }) => (mainCamera ?? camera).matrixWorld.clone(),
+    value: ({ mainCamera, camera }) => {
+      const main = mainCamera ?? camera;
+      return mainInverseOf(main, main.matrixWorld);
+    },
   },
   {
     uniform: `${SCENE_DATA}.z_far`,
@@ -406,3 +409,4 @@ function columnsOf(source: THREE.Matrix4): THREE.Matrix4 {
 
 const inverseViewOf = matrixResult(columnsOf);
 const viewOf = matrixResult(columnsOf);
+const mainInverseOf = matrixResult((source: THREE.Matrix4) => source.clone());

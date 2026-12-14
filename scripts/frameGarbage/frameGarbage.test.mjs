@@ -38,6 +38,22 @@ function reportedOnJsx(...lines) {
 const PER_FRAME = '/** @perFrame */';
 
 describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
+  it('catches repeated matrix snapshots in uniform bindings and allows retained scene snapshots', () => {
+    const binding = (get) =>
+      `const table = [{ uniform: "camera", godot: "source", ${PER_FRAME} value: ${get} }];`;
+    expect(
+      reportedOn(binding('({ mainCamera, camera }) => (mainCamera ?? camera).matrixWorld.clone()'))
+    ).toEqual(['bindingMatrixClone']);
+    expect(reportedOn(binding('frame => { return frame.camera.projectionMatrixInverse.clone(); }'))).toEqual([
+      'bindingMatrixClone',
+    ]);
+    expect(reportedOn(binding('({ camera }) => matrixOf(camera, camera.matrixWorld)'))).toEqual([]);
+    expect(reportedOn(binding('frame => frame.colour.clone()'))).toEqual([]);
+    expect(reportedOn(PER_FRAME, 'function snapshot(light) { return light.matrixWorld.clone(); }')).toEqual(
+      []
+    );
+  });
+
   it('refuses for...of', () => {
     expect(reportedOn(PER_FRAME, 'function draw(set) { for (const item of set) item(); }')).toEqual([
       'forOf',

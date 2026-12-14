@@ -134,17 +134,25 @@ describe('a draw of a live camera', () => {
     writeSpatialBindings(spatial, scene);
     const first = view('view_matrix');
     const firstInverse = view('inv_view_matrix');
+    const firstMain = view('main_cam_inv_view_matrix');
+    const savedMain = camera.matrixWorld.clone();
+    expect(firstMain).toEqual(savedMain);
+    expect(firstMain).not.toBe(camera.matrixWorld);
     const saved = columns(camera.matrixWorldInverse);
     writeSpatialBindings(spatial, sceneOf(new THREE.PerspectiveCamera()));
     expect(view('view_matrix')).not.toEqual(first);
     writeSpatialBindings(spatial, scene);
     expect(view('view_matrix')).toBe(first);
     expect(view('inv_view_matrix')).toBe(firstInverse);
+    expect(view('main_cam_inv_view_matrix')).toBe(firstMain);
     expect(first.elements).toEqual(saved);
     expect(view('inv_view_matrix').elements).toEqual(columns(camera.matrixWorld));
     camera.position.x = -6;
     writeSpatialBindings(spatial, scene);
     expect(view('view_matrix')).not.toBe(first);
+    expect(view('main_cam_inv_view_matrix')).not.toBe(firstMain);
+    expect(view('main_cam_inv_view_matrix')).toEqual(camera.matrixWorld);
+    expect(firstMain).toEqual(savedMain);
     expect(view('view_matrix').elements).toEqual(columns(camera.matrixWorldInverse));
     expect(view('inv_view_matrix').elements).toEqual(columns(camera.matrixWorld));
     expect(first.elements).toEqual(saved);
@@ -720,6 +728,12 @@ describe('the scene of a shadow draw', () => {
     expect((value('main_cam_inv_view_matrix') as THREE.Matrix4).toArray()).toEqual(
       mainCamera.matrixWorld.toArray()
     );
+    const first = value('main_cam_inv_view_matrix') as THREE.Matrix4;
+    const draw = () => written({ shadowCast: SUN, mainCamera }).value('main_cam_inv_view_matrix');
+    expect(draw()).toBe(first);
+    mainCamera.matrixWorld.elements[12] = -8;
+    expect(draw()).toEqual(mainCamera.matrixWorld);
+    expect(first.elements[12]).toBe(4);
   });
 
   it('writes the paraboloid side, 0 outside a paraboloid', () => {
