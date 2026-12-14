@@ -7,6 +7,7 @@
  */
 import { useMemo, type ReactNode } from 'react';
 import type * as THREE from 'three';
+import { bakedBoneScale } from '../../../resources/formats/glb/godotNodes';
 import type { LiveNode } from '../../../resources/liveNode';
 import { joinPath, pathUnder } from '../../../utils/nodePath';
 import { InstancedScenePathsProvider } from '../../contexts/InstancedScenePathsContext';
@@ -28,6 +29,7 @@ interface AttachedChild {
   /** The path the tree shows the node at, and its object registers under: below its GLB parent's. */
   path: string;
   target: THREE.Object3D;
+  scale: number;
   order: TreeOrder;
   /** The visibility parent the target passes on (`node_3d.cpp:1307-1318`), or null for none. */
   visibilityParent: string | null;
@@ -50,8 +52,8 @@ export function GlbAttachedChildren({ entries, links, root }: GlbAttachedChildre
     () => attachedChildren(entries, links, root, rootOrder),
     [entries, links, root, rootOrder]
   );
-  return attached.map(({ node, path, target, order, visibilityParent }) => (
-    <AttachedToObject key={path} target={target}>
+  return attached.map(({ node, path, target, scale, order, visibilityParent }) => (
+    <AttachedToObject key={path} target={target} scale={scale}>
       <ParentTypeProvider value={GLB_OBJECT_TYPE}>
         <VisibilityParentProvider value={visibilityParent}>
           <TreeOrderProvider order={order}>
@@ -86,6 +88,8 @@ function attachedChildren(
     node,
     path: joinPath(pathUnder(rootPath, parentPath), node.name),
     target: host,
+    // A scene child uses scene units. Only a root skeleton sits above the baked subtree.
+    scale: target === GLB_ROOT_INDEX ? 1 : 1 / bakedBoneScale(entries[target]!.root),
     order: orders.get(node)!,
     visibilityParent: target === GLB_ROOT_INDEX ? root.visibilityParent : links[target]!.place.parentPath,
   }));

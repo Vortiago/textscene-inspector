@@ -12,6 +12,10 @@ import { useGlb } from '../../../resources/useGlb';
 import { MissingResourcePlaceholder } from '../../components/MissingResourcePlaceholder';
 import { useGlbRoot } from './GlbInstanceContext';
 import { GlbMeshInstances } from './GlbMeshInstances';
+import { useLiveScenePass } from '../../liveScenePass';
+import { useWorldRoot } from '../../parentSpaceScope';
+import { glbFrameSeats } from './glbFrameSeats';
+import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
 import { prepareGlbJoints } from './glbBonePoses';
 import { frameMembers } from './glbFrameOverrides';
 import { glbNodeLinks } from './glbNodeLinks';
@@ -67,10 +71,12 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   // One flattening of the clone, shared by selection, visibility, overrides and material slots.
   const entries = object ? flattenGlbObjects(object) : NO_ENTRIES;
 
+  const worldRoot = useWorldRoot();
+  const seats = useLiveScenePass(glbFrameSeats, object && importedBoneTables(object) ? root.path : null);
   // The clone is per consumer and stable, so re-applying on a change of its inputs is enough.
   useMemo(() => {
-    if (object) applyGlbNodeOverrides(object, overrides, entries, root.rawProperties);
-  }, [object, overrides, entries, root.rawProperties]);
+    if (object) applyGlbNodeOverrides(object, overrides, entries, root.rawProperties, seats, worldRoot);
+  }, [object, overrides, entries, root.rawProperties, seats, worldRoot]);
 
   useInstancingNodeTransform(object, root.rawProperties);
   const uniquePaths = useUniqueNamePaths(root.path);
