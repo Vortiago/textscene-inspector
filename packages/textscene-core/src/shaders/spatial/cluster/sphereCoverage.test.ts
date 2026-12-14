@@ -18,23 +18,45 @@ describe('SphereColumns', () => {
     expect(columns.forView(moved)).toBe(first);
   });
 
-  it('reads an in-place projection edit and a resize within one tile count', () => {
+  it('reuses its output for lens changes, including resizes within one tile count', () => {
     const columns = new SphereColumns();
     const current = view();
-    const initial = columns.forView(current);
+    const stored = columns.forView(current);
+    const initial = stored.slice();
     current.camera.setViewOffset(256, 256, 2, 1, 127, 128);
     const shifted = columns.forView(current);
+    expect(shifted).toBe(stored);
     expect(shifted).not.toEqual(initial);
     expect(shifted).toEqual(new SphereColumns().forView(current));
+    const beforeResize = shifted.slice();
     current.width++;
-    expect(columns.forView(current)).not.toEqual(shifted);
+    const resized = columns.forView(current);
+    expect(resized).toBe(stored);
+    expect(resized).not.toEqual(beforeResize);
+    expect(resized).toEqual(new SphereColumns().forView(current));
+  });
+
+  it('rewrites the rows across different strides with the same number of tiles, then grows', () => {
+    const columns = new SphereColumns();
+    const current = view();
+    const stored = columns.forView(current);
+    const wide = { ...current, width: 255, height: 63, tiles: 8, rows: 2 };
+    expect(columns.forView(wide)).toBe(stored);
+    expect(stored).toEqual(new SphereColumns().forView(wide));
+    const tall = { ...current, width: 64, height: 241, tiles: 2, rows: 8 };
+    expect(columns.forView(tall)).toBe(stored);
+    expect(stored).toEqual(new SphereColumns().forView(tall));
+    const bigger = { ...current, width: 289, height: 305, tiles: 10, rows: 10 };
+    const grown = columns.forView(bigger);
+    expect(grown).not.toBe(stored);
+    expect(grown).toEqual(new SphereColumns().forView(bigger));
     expect(columns.forView(current)).toEqual(new SphereColumns().forView(current));
   });
 
   it('distinguishes orthographic rectangles from perspective cones even with equal inverse matrices', () => {
     const columns = new SphereColumns();
     const current = view();
-    const initial = columns.forView(current);
+    const initial = columns.forView(current).slice();
     const camera = new THREE.OrthographicCamera();
     camera.projectionMatrixInverse.copy(current.camera.projectionMatrixInverse);
     const orthogonal = { ...current, camera };

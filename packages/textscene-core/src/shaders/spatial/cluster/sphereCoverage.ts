@@ -6,6 +6,8 @@ const COLUMN_WORDS = 4;
 
 // The cones are in view space. A pan, orbit or moving light leaves them unchanged.
 export class SphereColumns {
+  private readonly corners: THREE.Vector3[] = [];
+  private readonly axis = new THREE.Vector3();
   private readonly inverse = new THREE.Matrix4();
   private width = 0;
   private height = 0;
@@ -13,8 +15,12 @@ export class SphereColumns {
   private isPerspective = false;
   private columns?: Float64Array;
 
+  /**
+   * Borrow the columns until the next projection or tile change.
+   * @perFrame
+   */
   forView(view: TiledView): Float64Array {
-    const { camera, width, height, size } = view;
+    const { camera, width, height, size, tiles, rows } = view;
     const isPerspective = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
     if (
       this.columns &&
@@ -25,7 +31,9 @@ export class SphereColumns {
       this.inverse.equals(camera.projectionMatrixInverse)
     )
       return this.columns;
-    this.columns = sphereColumns(view, isPerspective);
+    const words = tiles * rows * COLUMN_WORDS;
+    if (this.columns?.length !== words) this.columns = new Float64Array(words);
+    this.write(view, isPerspective, this.columns);
     this.width = width;
     this.height = height;
     this.size = size;
@@ -33,38 +41,44 @@ export class SphereColumns {
     this.inverse.copy(camera.projectionMatrixInverse);
     return this.columns;
   }
-}
 
-function sphereColumns(view: TiledView, isPerspective: boolean): Float64Array {
-  const { camera, tiles, rows } = view;
-  const corners = Array.from({ length: (tiles + 1) * (rows + 1) }, (_, at) => {
-    const x = (((at % (tiles + 1)) * view.size) / view.width) * 2 - 1;
-    const y = 1 - ((Math.floor(at / (tiles + 1)) * view.size) / view.height) * 2;
-    const point = new THREE.Vector3(x, y, -1).applyMatrix4(camera.projectionMatrixInverse);
-    return isPerspective ? point.normalize() : point;
-  });
-  const columns = new Float64Array(tiles * rows * COLUMN_WORDS);
-  const axis = new THREE.Vector3();
-  for (let y = 0; y < rows; y++)
-    for (let x = 0; x < tiles; x++) {
-      const at = x + (tiles + 1) * y;
-      const a = corners[at]!;
-      const b = corners[at + 1]!;
-      const c = corners[at + tiles + 1]!;
-      const d = corners[at + tiles + 2]!;
-      const word = (x + tiles * y) * COLUMN_WORDS;
-      if (!isPerspective) {
-        columns[word] = a.x;
-        columns[word + 1] = d.x;
-        columns[word + 2] = d.y;
-        columns[word + 3] = a.y;
-        continue;
+  /**
+   * Keep the previous row of corner rays while projecting the next one.
+   * @perFrame
+   */
+  private write(view: TiledView, isPerspective: boolean, columns: Float64Array): void {
+    const { camera, tiles, rows, size, width, height } = view;
+    const { corners, axis } = this;
+    const stride = tiles + 1;
+    for (let y = 0; y <= rows; y++) {
+      const row = (y & 1) * stride;
+      const previous = stride - row;
+      const vertical = 1 - ((y * size) / height) * 2;
+      for (let x = 0; x <= tiles; x++) {
+        const point = (corners[row + x] ??= new THREE.Vector3());
+        point.set(((x * size) / width) * 2 - 1, vertical, -1).applyMatrix4(camera.projectionMatrixInverse);
+        if (isPerspective) point.normalize();
       }
-      axis.set(0, 0, 0).add(a).add(b).add(c).add(d).normalize();
-      axis.toArray(columns, word);
-      columns[word + 3] = Math.max(axis.angleTo(a), axis.angleTo(b), axis.angleTo(c), axis.angleTo(d));
+      if (y === 0) continue;
+      for (let x = 0; x < tiles; x++) {
+        const a = corners[previous + x]!;
+        const d = corners[row + x + 1]!;
+        const word = (x + tiles * (y - 1)) * COLUMN_WORDS;
+        if (!isPerspective) {
+          columns[word] = a.x;
+          columns[word + 1] = d.x;
+          columns[word + 2] = d.y;
+          columns[word + 3] = a.y;
+          continue;
+        }
+        const b = corners[previous + x + 1]!;
+        const c = corners[row + x]!;
+        axis.set(0, 0, 0).add(a).add(b).add(c).add(d).normalize();
+        axis.toArray(columns, word);
+        columns[word + 3] = Math.max(axis.angleTo(a), axis.angleTo(b), axis.angleTo(c), axis.angleTo(d));
+      }
     }
-  return columns;
+  }
 }
 
 /** Scratch for one light. The columns outlive a change of pose but belong to a single projection. */
@@ -99,6 +113,9 @@ export class SphereCoverage {
     const word = (x + tiles * y) * COLUMN_WORDS;
     const gapX = Math.max(columns[word]! - centre.x, centre.x - columns[word + 1]!, 0);
     const gapY = Math.max(columns[word + 2]! - centre.y, centre.y - columns[word + 3]!, 0);
+    // Along a tile row or column the gap has just one component.
+    if (gapX === 0) return gapY <= this.radius;
+    if (gapY === 0) return gapX <= this.radius;
     return Math.hypot(gapX, gapY) <= this.radius;
   };
 
