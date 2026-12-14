@@ -40,6 +40,13 @@ NO_LAYERS.format = THREE.RGBAFormat;
 NO_LAYERS.type = THREE.FloatType;
 NO_LAYERS.needsUpdate = true;
 
+const EMPTY_VALUES: PassValues = {};
+
+interface TileVersions {
+  current: THREE.Texture | undefined;
+  next: THREE.WebGLRenderTarget | undefined;
+}
+
 /** One compute stage's draws with a tile per group, run as Godot's one dispatch. Written only by `run`. */
 export class TiledDispatch {
   private readonly tiles = new TilePairs();
@@ -50,19 +57,24 @@ export class TiledDispatch {
   /** Each draw's shared inputs, rewritten by each run: a draw reads the same names every run. */
   private readonly sharedInputs = new Map<ComputeDraw, SharedInputs>();
   private readonly workGroups = { gl_NumWorkGroups: this.groups };
-  /** Each array's latest tile, and the tiles this phase writes. Cleared at each run's start. */
-  private readonly current = new Map<string, THREE.Texture>();
-  private readonly next = new Map<string, THREE.WebGLRenderTarget>();
+  /** A phase reads the prior version, even after another draw in the same phase has written. */
+  private readonly versions = new Map<string, TileVersions>();
+  /** Only the arrays written this phase change at its barrier. The slots belong to this dispatch. */
+  private readonly written: TileVersions[] = [];
   /** What each draw binds, in order: the template's values, the shared inputs and the placing. */
   private readonly sources: PassValues[] = [{}, {}, {}];
   /** What a draw per layer binds: the template's values, the shared inputs, its placing and its layer. */
   private readonly layerSources: PassValues[] = [{}, {}, {}, { [COMPUTE_LAYER]: 0 }];
   /** The run `runPhases` draws. Written only by `run`. */
-  private gl!: THREE.WebGLRenderer;
-  private runGroups!: readonly [number, number, number];
-  private runImages!: StoredImages;
+  private runGroups: readonly [number, number, number] | undefined;
+  private runImages: StoredImages | undefined;
 
-  constructor(readonly draws: readonly ComputeDraw[]) {}
+  constructor(readonly draws: readonly ComputeDraw[]) {
+    for (const { target } of draws) {
+      if (target.kind === 'tile' && !this.versions.has(target.array.name))
+        this.versions.set(target.array.name, { current: undefined, next: undefined });
+    }
+  }
 
   /**
    * Runs the dispatch of `groups` with the template's inputs `values`, storing into `images`.
@@ -74,35 +86,46 @@ export class TiledDispatch {
     values: PassValues,
     images: StoredImages
   ): void {
-    this.gl = gl;
     this.runGroups = groups;
     this.sources[0] = values;
     this.runImages = images;
-    // The passes of a phase draw into the same tile, so no draw may clear it.
-    drawOffscreen(gl, this.runPhases);
+    try {
+      // The passes of a phase draw into the same tile, so no draw may clear it.
+      drawOffscreen(gl, this.runPhases, gl);
+    } finally {
+      this.versions.forEach(resetTile);
+      this.runGroups = undefined;
+      this.runImages = undefined;
+      this.sources[0] = EMPTY_VALUES;
+      this.layerSources[0] = EMPTY_VALUES;
+    }
   }
 
   /** @perFrame */
-  private readonly runPhases = (): void => {
-    const { gl, runGroups: groups, current, next, draws } = this;
-    current.clear();
-    next.clear();
+  private readonly runPhases = (gl: THREE.WebGLRenderer): void => {
+    const { versions, written, draws } = this;
+    const groups = this.runGroups!;
+    let writeCount = 0;
     let phase = -1;
     for (let index = 0; index < draws.length; index++) {
       const draw = draws[index]!;
       const target = draw.target;
-      if (target.kind !== 'tile' || target.phase !== phase) {
-        next.forEach(keepWritten, current);
-        next.clear();
+      if (writeCount && (target.kind !== 'tile' || target.phase !== phase)) {
+        for (let i = 0; i < writeCount; i++) keepWritten(written[i]!);
+        writeCount = 0;
       }
       if (target.kind === 'tile' && target.fill === 'writer' && target.writers) this.updateTable(draw);
-      this.sources[1] = this.sharedOf(draw, current);
+      this.sources[1] = this.sharedOf(draw);
       if (target.kind === 'tile') {
         phase = target.phase;
-        const tile = next.get(target.array.name) ?? this.nextTile(gl, draw, groups);
-        this.drawTile(gl, draw, groups, tile);
+        const tile = versions.get(target.array.name)!;
+        if (!tile.next) {
+          tile.next = this.nextTile(gl, draw, groups, tile.current);
+          written[writeCount++] = tile;
+        }
+        this.drawTile(gl, draw, groups, tile.next);
       } else if (target.kind === 'scatter') this.drawScatter(gl, draw, groups);
-      else this.drawImage(gl, draw, groups, imageNamed(this.runImages, imageNameOf(target)));
+      else this.drawImage(gl, draw, groups, imageNamed(this.runImages!, imageNameOf(target)));
     }
   };
 
@@ -120,7 +143,7 @@ export class TiledDispatch {
    * Each array's latest tile, each writer table and an entry fill's table, for each texture of the draw.
    * @perFrame
    */
-  private sharedOf(draw: ComputeDraw, current: ReadonlyMap<string, THREE.Texture>): PassValues {
+  private sharedOf(draw: ComputeDraw): PassValues {
     let inputs = this.sharedInputs.get(draw);
     if (!inputs) {
       inputs = { reads: sharedReadsOf(draw), values: {} };
@@ -131,7 +154,8 @@ export class TiledDispatch {
       const { name, array, isLayered } = reads[index]!;
       const table = this.tables.get(name);
       if (table) values[name] = table;
-      if (array !== undefined) values[name] = current.get(array) ?? (isLayered ? NO_LAYERS : NO_TILE);
+      if (array !== undefined)
+        values[name] = this.versions.get(array)?.current ?? (isLayered ? NO_LAYERS : NO_TILE);
     }
     const entryTable = this.entryTable(draw);
     if (entryTable) values[ENTRY_WRITERS] = entryTable;
@@ -160,15 +184,14 @@ export class TiledDispatch {
   private nextTile(
     gl: THREE.WebGLRenderer,
     draw: ComputeDraw,
-    groups: readonly [number, number, number]
+    groups: readonly [number, number, number],
+    before: THREE.Texture | undefined
   ): THREE.WebGLRenderTarget {
     const { array } = draw.target as TileTarget;
     const pair = this.tiles.pairFor(array.name, tileExtent(draw, groups), writerLayersOf(draw), tileTarget);
-    const before = this.current.get(array.name);
     const tile = pair[0].texture === before ? pair[1] : pair[0];
     // A writer or entry fill draws every entry, so only a point fill keeps the entries before it.
     if (before && !(draw.target as TileTarget).fill) copyTexels(gl, before, tile);
-    this.next.set(array.name, tile);
     return tile;
   }
 
@@ -235,7 +258,7 @@ export class TiledDispatch {
     sources[0] = this.sources[0]!;
     sources[1] = this.sources[1]!;
     for (let index = 0; index < images.length; index++) {
-      const { target, size, layer = 0, mip = 0 } = imageNamed(this.runImages, images[index]);
+      const { target, size, layer = 0, mip = 0 } = imageNamed(this.runImages!, images[index]);
       draw.dispatch!(invocationsOf(draw, groups));
       sources[2] = scatterAtlasOf(size[0], size[1], index, images.length);
       this.drawLayers(gl, draw, target, layer, isLayered ? target.depth : 1, mip);
@@ -385,15 +408,19 @@ function atlasOf(width: number, height: number): PassValues {
 }
 
 /**
- * Moves an array's tile from the phase that wrote it to the ones after, for `Map.forEach`.
+ * Makes the tile written in one phase visible to later phases.
  * @perFrame
  */
-function keepWritten(
-  this: Map<string, THREE.Texture>,
-  written: THREE.WebGLRenderTarget,
-  array: string
-): void {
-  this.set(array, written.texture);
+function keepWritten(tile: TileVersions): void {
+  if (!tile.next) return;
+  tile.current = tile.next.texture;
+  tile.next = undefined;
+}
+
+/** @perFrame */
+function resetTile(tile: TileVersions): void {
+  tile.current = undefined;
+  tile.next = undefined;
 }
 
 /** Each image count's atlas, made once: the drawn image fills it and the others hold no texel. */
