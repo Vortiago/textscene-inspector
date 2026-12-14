@@ -62,6 +62,18 @@ describe('pointOccludersInto', () => {
     expect(pointOccludersInto(out, point, [])).toEqual([]);
   });
 
+  it('keeps a turned corner on a reversed light rect and drops a near miss inside its world box', () => {
+    const corner = (x: number) =>
+      occluder([
+        { x, y: 10 },
+        { x: x - 1, y: 11 },
+        { x, y: 12 },
+        { x: x + 1, y: 11 },
+      ]);
+    const light = { ...point, rect: box(10, 10, 0, 0) };
+    expect(pointOccludersInto([], light, [corner(10 + 1e-8), corner(10)])).toEqual([1]);
+  });
+
   it('agrees with the point shadow map on skewed, mirrored and invalid bounds', () => {
     const occluders = Array.from({ length: 128 }, (_, i) => {
       const x = (i % 16) * 1.25 - 5;
@@ -81,7 +93,7 @@ describe('pointOccludersInto', () => {
     });
     occluders.push(occluder(box(NaN, 0, 9, 9)), occluder(box(1, -Infinity, 3, 7)));
     const out: number[] = [];
-    for (const minX of [-10.33, 0, 2, 9.9375, 30]) {
+    for (const minX of [-10.33, 0, 2, 9.9375, 30, Infinity, NaN]) {
       const light = { ...point, rect: box(minX, 0, 10, 10) };
       const inRect = lightRectTest({ minX, minY: 0, maxX: 10, maxY: 10 });
       const expected: number[] = [];

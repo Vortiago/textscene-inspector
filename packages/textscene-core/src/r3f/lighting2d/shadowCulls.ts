@@ -3,7 +3,7 @@ import type { Rect2 } from '../../godot/math/rect2.js';
 import type { ShadowedLight } from './lightRows.js';
 import { truncate } from '@textscene/utils/truncate';
 import type { Vector2 } from '../../godot/math/vector.js';
-import { convexMeets, edgeNormalsInto, RECT_AXES, type Quad2 } from './shadowCasterEdges.js';
+import { convexMeets, edgeNormalsInto, meetsCasterAxes, RECT_AXES, type Quad2 } from './shadowCasterEdges.js';
 
 /** An occluder of one render, with its mask and its bounds in viewport pixels for the culls. */
 export interface FrameOccluder extends ShadowOccluder {
@@ -20,17 +20,41 @@ export function pointOccludersInto(
   occluders: readonly FrameOccluder[]
 ): number[] {
   const mask = light.term.shadow.itemCullMask;
-  const min = light.rect[0];
-  const max = light.rect[2];
-  pointRect[0] = pointRect[6] = min.x;
-  pointRect[1] = pointRect[3] = min.y;
-  pointRect[2] = pointRect[4] = max.x;
-  pointRect[5] = pointRect[7] = max.y;
+  const first = light.rect[0];
+  const opposite = light.rect[2];
+  pointRect[0] = pointRect[6] = first.x;
+  pointRect[1] = pointRect[3] = first.y;
+  pointRect[2] = pointRect[4] = opposite.x;
+  pointRect[5] = pointRect[7] = opposite.y;
+  // Project the light onto its two fixed axes once, even when its corners run backwards.
+  const left = Math.min(first.x, opposite.x);
+  const top = Math.min(first.y, opposite.y);
+  const right = Math.max(first.x, opposite.x);
+  const bottom = Math.max(first.y, opposite.y);
+  const finite =
+    Number.isFinite(left) && Number.isFinite(right) && Number.isFinite(top) && Number.isFinite(bottom);
   let count = 0;
   for (let i = 0; i < occluders.length; i++) {
     const occluder = occluders[i]!;
-    if ((occluder.lightMask & mask) !== 0 && convexMeets(pointRect, RECT_AXES, occluder.bounds))
-      out[count++] = i;
+    if ((occluder.lightMask & mask) === 0) continue;
+    const bounds = occluder.bounds;
+    // A non-finite corner can drop out of a projection. Keep the general comparison in that case.
+    if (!finite) {
+      if (convexMeets(pointRect, RECT_AXES, bounds)) out[count++] = i;
+      continue;
+    }
+    const a = bounds[0];
+    const b = bounds[1];
+    const c = bounds[2];
+    const d = bounds[3];
+    if (
+      Math.max(a.x, b.x, c.x, d.x) < left ||
+      Math.min(a.x, b.x, c.x, d.x) > right ||
+      Math.max(a.y, b.y, c.y, d.y) < top ||
+      Math.min(a.y, b.y, c.y, d.y) > bottom
+    )
+      continue;
+    if (meetsCasterAxes(pointRect, bounds)) out[count++] = i;
   }
   truncate(out, count);
   return out;
