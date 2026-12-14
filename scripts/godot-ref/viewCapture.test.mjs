@@ -178,8 +178,14 @@ describe('a saved Forward+ view', () => {
     ]);
     await expect(prepareCapture(options)).rejects.toThrow('empty');
     const include = join(options.root, 'lighting.gdshaderinc');
+    const restore = await prepareCapture({
+      ...options,
+      captureDir: join(options.work, 'fresh'),
+      restore: manifest,
+    });
     await writeFile(include, 'const float x = 0.2;');
     await expect(read()).rejects.toThrow('lighting.gdshaderinc');
+    await expect(restore.recordInputs(options.root)).rejects.toThrow('lighting.gdshaderinc');
     await writeFile(include, 'const float x = 0.1;');
     await writeFile(join(options.captureDir, 'reference.png'), 'not a PNG');
     await expect(read()).rejects.toThrow('checksum');
@@ -212,10 +218,12 @@ describe('a saved Forward+ view', () => {
     const { manifest } = await read();
     for (const [field, value] of [
       ['version', 2],
+      ['engine.version', '4.5.3-stable (official)'],
       ['engine.driver', 'opengl3'],
       ['engine.revision', 'unknown'],
       ['fixture.scene', '../scene.tscn'],
       ['convention.corrected', 'raw'],
+      ['convention.projection', 'Godot rows X,Y,Z,W'],
       ['nodes.0.local', '00'],
       ['nodes.0.path', 'Wrong'],
       ['camera.rawProjection', null],

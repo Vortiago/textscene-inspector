@@ -173,3 +173,38 @@ export function displayPath(tree: LiveTree, path: string) {
   const link = tree.projectStep === projectFrames && tree.at(path);
   return link ? displayPaths(tree)(link) : path;
 }
+
+const identityPath = (path: string) => path;
+const unchanged = {
+  toDisplay: identityPath,
+  toFrame: identityPath,
+  toFrames: (paths: readonly string[]) => paths,
+};
+
+// Build the reverse index only for clips. A live pass can ask for a single display path.
+const indexedPaths = perObject((tree: LiveTree) => {
+  const display = new Map<string, string>();
+  const imported = new Map<string, string>();
+  tree.fold<void, void>(undefined, ({ path }, _, descend) => {
+    const visible = displayPath(tree, path);
+    if (visible !== path) {
+      display.set(path, visible);
+      imported.set(visible, path);
+    }
+    descend();
+  });
+  if (!display.size) return unchanged;
+  const toFrame = (path: string) => imported.get(path) ?? path;
+  return {
+    toDisplay: (path: string) => display.get(path) ?? path,
+    toFrame,
+    toFrames: (paths: readonly string[]) => paths.map(toFrame),
+  };
+});
+
+/** @canonical Translate between imported frame paths and display paths for animation playback */
+export function posePaths(tree?: LiveTree) {
+  if (!tree) return unchanged;
+  const frames = poseTree(tree);
+  return frames.projectStep === projectFrames ? indexedPaths(frames) : unchanged;
+}

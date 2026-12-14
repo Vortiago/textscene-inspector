@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
+import { liveTreeOfText, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
 import type { BoneTransport } from '../../skeleton3d/poseSample';
-import { attachmentsForClip, attachmentClips, playbackFrames } from './attachmentPlayback';
+import { attachmentClips, playbackFrames } from './attachmentPlayback';
 import '../copytransformmodifier3d/index.r3f';
 
 const start = '[gd_scene format=3]\n[node name="Root" type="Node3D"]\n';
@@ -33,8 +33,8 @@ settings/0/relative = false
 `;
 
 function projected(scene: string, channels: readonly (readonly [string, number])[]) {
-  const frames = runPass(playbackFrames, liveTreeOfText(start + scene));
-  const plan = attachmentsForClip(frames, new Set(channels.map(([name]) => 'Root/' + name)));
+  const tree = liveTreeOfText(start + scene);
+  const plan = playbackFrames(tree, treeSnapshot(tree), new Set(channels.map(([name]) => 'Root/' + name)));
   const clip = attachmentClips({
     name: 'move',
     sample(_time, out) {
@@ -57,7 +57,7 @@ function projected(scene: string, channels: readonly (readonly [string, number])
     if (!value || !('drawn' in value)) throw new Error('Missing posed rig ' + name);
     return value;
   };
-  return { out, forRig, advance, frames };
+  return { out, forRig, advance, frames: plan.frames };
 }
 
 describe('a clip carrying an external bone driver', () => {
@@ -88,16 +88,16 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
         'res://base.tscn': base,
         'res://middle.tscn': retarget('base', 'B'),
       });
-      const all = runPass(playbackFrames, tree);
       const path = 'Root/' + target;
       let key = path;
       const roots = new Set([path, ...sources.map((name) => 'Root/' + name)]);
+      const all = playbackFrames(tree, treeSnapshot(tree), roots);
       const clip = attachmentClips({
         name: 'move',
         sample(_t, out) {
           out.set(key, new Map([['b0', { position: [{ x: 7, y: 0, z: 0 }] }]]));
         },
-      })(attachmentsForClip(all, roots));
+      })(all);
       const out = new Map<string, BoneTransport>();
       let time = 0;
       const drive = (name: string) => {
@@ -113,7 +113,7 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
         expect(drive(target)).toBe(target === 'A' ? 1 : 7);
         expect(drive(source)).toBe(1);
       }
-      expect(all.get(path)!.drawn.globalPose(0).origin.x).toBe(1);
+      expect(all.frames.get(path)!.drawn.globalPose(0).origin.x).toBe(1);
     }
   );
 
@@ -126,8 +126,8 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
       );
     const passive = rig('A') + follower('Seat', 'A') + follower('Tip', 'A', 1) + aCopy;
     const other = b + writer('Static', '.', '../B', 1);
-    const frames = runPass(playbackFrames, liveTreeOfText(start + passive + other));
-    const plan = attachmentsForClip(frames, new Set(['Root/A']));
+    const tree = liveTreeOfText(start + passive + other);
+    const plan = playbackFrames(tree, treeSnapshot(tree), new Set(['Root/A']));
     const played = (x: number) => {
       const clip = attachmentClips({
         name: 'move',
@@ -198,9 +198,8 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
     });
     const out = new Map<string, BoneTransport>();
     const from = (text: string) => {
-      const clip = project(
-        attachmentsForClip(runPass(playbackFrames, liveTreeOfText(text)), new Set(['Root/A']))
-      );
+      const tree = liveTreeOfText(text);
+      const clip = project(playbackFrames(tree, treeSnapshot(tree), new Set(['Root/A'])));
       out.clear();
       clip.sample(0.1, out, false);
       return () => clip.advanceHeld?.((path, pose) => out.set(path, pose));

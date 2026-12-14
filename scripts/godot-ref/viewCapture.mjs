@@ -57,6 +57,15 @@ async function projectInputs(root) {
   return inputs;
 }
 
+function checkInputs(expected, actual) {
+  if (isDeepStrictEqual(expected, actual)) return;
+  const held = new Map(expected.map((input) => [input.path, input.sha256]));
+  const changed = actual.find((input) => held.get(input.path) !== input.sha256);
+  const seen = new Set(actual.map((input) => input.path));
+  const path = changed?.path ?? expected.find((input) => !seen.has(input.path))?.path;
+  throw new Error(`Capture input changed at ${path}, recapture the view`);
+}
+
 function checkImage(png, manifest) {
   if (hash(png) !== manifest.image.sha256) throw new Error('reference.png checksum differs from manifest');
   const { width, height } = PNG.sync.read(png);
@@ -73,7 +82,16 @@ async function measure(path) {
 }
 
 /** The files emitted by one invocation. Only the manifest commits the completed capture. */
-export async function prepareCapture({ work, root, scenePath, out, captureDir, captureNodes, settings }) {
+export async function prepareCapture({
+  work,
+  root,
+  scenePath,
+  out,
+  captureDir,
+  captureNodes,
+  settings,
+  restore,
+}) {
   const dir = resolve(captureDir);
   if (!outside(portable(root, dir)) || !outside(portable(root, out)))
     throw new Error('Keep --capture-dir and --out outside the source project to preserve the inputs');
@@ -86,8 +104,11 @@ export async function prepareCapture({ work, root, scenePath, out, captureDir, c
   return {
     out: file,
     nodes: captureNodes,
+    restore,
     async recordInputs(staged) {
       inputs = await projectInputs(staged);
+      // An edit can land between reading the capture and copying the project.
+      if (restore) checkInputs(restore.inputs, inputs);
     },
     async save(renderer, mode) {
       if (mode !== '3d' || !renderer?.viewport) throw new Error('Expected a rendered 3D root viewport');
@@ -132,13 +153,6 @@ export async function readCapture(dir, { repoRoot = REPO_ROOT, scene } = {}) {
     (fixture.root !== null && portable(repoRoot, root) !== fixture.root)
   )
     throw new Error('Capture fixture path changed, recapture the view');
-  const actual = await projectInputs(root);
-  if (!isDeepStrictEqual(manifest.inputs, actual)) {
-    const held = new Map(manifest.inputs.map((input) => [input.path, input.sha256]));
-    const changed = actual.find((input) => held.get(input.path) !== input.sha256);
-    const seen = new Set(actual.map((input) => input.path));
-    const path = changed?.path ?? manifest.inputs.find((input) => !seen.has(input.path))?.path;
-    throw new Error(`Capture input changed at ${path}, recapture the view`);
-  }
+  checkInputs(manifest.inputs, await projectInputs(root));
   return { manifest, png, scenePath };
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { identityTransform3D } from '../../../../godot/math/transform3d';
-import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
+import { liveTreeOfText, runPass, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
 import { NO_PATCHES } from '../../../../r3f/nodePatch';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { posedSkeletonOf } from '../../skeleton3d/skeletonBindings';
-import { attachmentsForClip, playbackFrames, attachmentClips } from './attachmentPlayback';
+import { playbackFrames, attachmentClips } from './attachmentPlayback';
 import type { BoneSample } from '../../skeleton3d/poseSample';
 import { seatBoneAttachments } from './boneAttachmentSeats';
 import '../copytransformmodifier3d/index.r3f';
@@ -82,7 +82,7 @@ describe('skeleton updates after the entry flush', () => {
       const copies = [0, 1, 2].map(copyRider).join('');
       const tree = liveTreeOfText(rigWith(4) + copies + driver('Driver', 'Rig', 0, 3));
       const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);
-      const plan = attachmentsForClip(runPass(playbackFrames, tree), new Set(['Root/Rig']));
+      const plan = playbackFrames(tree, treeSnapshot(tree), new Set(['Root/Rig']));
       const play = () => {
         const clip = attachmentClips({
           name: 'move',

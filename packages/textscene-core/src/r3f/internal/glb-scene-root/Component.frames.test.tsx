@@ -17,12 +17,14 @@ import { SceneStack } from '../../testing/SceneStack';
 import { visibleInTree } from '../../visibleInTree';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
+import { attachedRig, renamedAttachmentGlb } from './glbPoseTree.testkit';
 import { worldPosition } from './glbGraph.testkit';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { settleLoads } from '../../testing/settleLoads';
+import { mountWithPlayer, play, pauseAt, stop, sceneRoot } from '../../testing/animationPlayback';
 
 import '../../nodes/index';
 import '../../../nodes/node/index';
@@ -310,4 +312,51 @@ bone_idx = ${index}`,
       await renderer.unmount();
     }
   );
+});
+
+it('moves a child under a renamed imported attachment when playing, seeking and rewinding after a reload', async () => {
+  const glb = await renamedAttachmentGlb('Hip');
+  const { renderer, fake } = await mountWithPlayer(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[sub_resource type="Animation" id="Move"]
+length = 1.0
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Model/Armature/Hip/Sword/Rig:Pivot")
+tracks/0/keys = PackedFloat32Array(0,1,0,0,0,1,1,8,0,0)
+[sub_resource type="AnimationLibrary" id="Library"]
+_data = {&"move": SubResource("Move")}
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+${attachedRig}
+[node name="Player" type="AnimationPlayer" parent="."]
+libraries = {&"": SubResource("Library")}`,
+    'Root/Player',
+    { seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+  );
+  await settleLoads();
+  const advance = (delta = 0) => ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, delta));
+  const marker = () => {
+    const root = sceneRoot(renderer);
+    root.updateMatrixWorld(true);
+    return worldPosition(root, 'Marker');
+  };
+  expect.soft(marker()).toEqual([4, 0, 0]);
+  await play();
+  await advance(0.25);
+  expect.soft(marker()).toEqual([6, 0, 0]);
+  const replacement = await renamedAttachmentGlb('Hip', 2);
+  await ReactThreeTestRenderer.act(async () => fake.glbMeshes._resolve(GLB_PATH, replacement));
+  await settleLoads();
+  await advance();
+  expect.soft(marker()).toEqual([8, 0, 0]);
+  await pauseAt(0.75);
+  await advance();
+  expect.soft(marker()).toEqual([12, 0, 0]);
+  await pauseAt(0.125);
+  await advance();
+  expect.soft(marker()).toEqual([7, 0, 0]);
+  await stop();
+  await advance();
+  expect.soft(marker()).toEqual([6, 0, 0]);
 });

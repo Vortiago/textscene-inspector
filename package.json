@@ -77,6 +77,7 @@
     "perf:canvas": "node scripts/perf/canvas.mjs",
     "perf:compare": "node scripts/perf/compare.mjs",
     "ref:godot": "node scripts/godot-ref/run.mjs",
+    "ref:replay": "node scripts/godot-ref/replay.mjs",
     "ref:ours": "node scripts/godot-ref/capture-ours.mjs",
     "ref:diff": "node scripts/godot-ref/diff.mjs",
     "showcase:regen": "node scripts/showcase/regenerate.mjs",

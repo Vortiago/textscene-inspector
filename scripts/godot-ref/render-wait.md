@@ -54,6 +54,54 @@ Capture supports a static mono root 3D preview. It refuses an existing camera or
 compositor, renderer fallback, a moving or unsettled view and ambiguous callbacks.
 Use a separate `--gpu-time` run to measure frame costs on the host GPU.
 
+## Replay a saved Forward+ view
+
+For the capture above, run this from the same checkout or another checkout with
+the same project inputs and Godot 4.6.3 installation.
+
+```sh
+pnpm ref:replay /tmp/sun-view
+```
+
+The command reads the original directory without writing to it. A new Godot process
+applies the saved local transforms and the camera's pose and lens before the normal
+render wait. It checks the evaluated poses, both projections and the viewport, then
+compares every pixel with the saved PNG. If those checks pass, the comparison browser
+opens the same scene through the measured camera and applies the selected transforms.
+
+The last line is JSON. To record a successful run, including its decoded RGBA hashes,
+keep that line after checking the exit status.
+
+```sh
+pnpm -s ref:replay /tmp/sun-view > /tmp/replay.log && tail -n 1 /tmp/replay.log > /tmp/replay.json
+node -p 'const r = require("/tmp/replay.json"); [r.godot, r.textScene].map(v => [v.changedPixels, v.mean, v.max, v.over2])'
+```
+
+The moved Marker at 320 × 240 on lavapipe gave the following rows.
+
+```text
+[ [ 0, 0, 0, 0 ], [ 7666, 0.035659722222222225, 1, 0 ] ]
+```
+
+Each row compares one image to the saved Godot PNG. The columns count pixels with
+any changed channel, give the mean absolute RGB channel error and maximum RGBA
+channel error in steps of 1/255, then count pixels over 2/255. The first row must
+be exact. The second row measures TextScene and has the same interpretation as
+`pnpm ref:diff`. A difference in that row alone leaves the exit status at zero.
+
+A changed file, corrupt image, incompatible version or unreproducible reference exits
+nonzero. For example, a difference at `nodes[0].global` can mean a parent moved.
+Capture the parent as well as the child and repeat. Check `camera.rawProjection`
+before investigating `draw.correctedProjection`. Only the latter includes the
+renderer correction. A fresh draw has its own ordinal and target ID.
+
+The fixture must be available to the web previewer under `scenes/`. The measured
+camera includes roll and offsets. A scene camera keeps its authored attributes
+and environment. The command never executes the recorded host calls or replays
+their text. Changes beyond camera values and selected Node3D transforms, such
+as a material edit, need to be present in the original fixture. The still view
+cannot reproduce arbitrary game state.
+
 ## Editing a settled scene
 
 In `pnpm ref:diff`, `--settle` waits for the preceding scene changes to render on both sides.
