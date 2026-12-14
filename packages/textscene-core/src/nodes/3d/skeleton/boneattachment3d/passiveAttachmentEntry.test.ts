@@ -9,12 +9,7 @@ import { bindMeshesToSkeletons } from '../../skeleton3d/skeletonBindings';
 import '../copytransformmodifier3d/index.r3f';
 import { seatBoneAttachments } from './boneAttachmentSeats';
 import { attachmentBindings } from './attachmentBindings';
-import {
-  attachmentClips,
-  attachmentsForClip,
-  mixerPlacementInputs,
-  playbackFrames,
-} from './attachmentPlayback';
+import { attachmentClips, mixerPlacementInputs, playbackFrames } from './attachmentPlayback';
 import type { BoneTransport } from '../../skeleton3d/poseSample';
 
 const root = `[gd_scene format=3]
@@ -156,7 +151,7 @@ function riderPositions(
   path = 'Root/A/Seat'
 ) {
   const seat = runPass(seatBoneAttachments, tree).get(path)!;
-  const frames = attachmentsForClip(runPass(playbackFrames, tree), new Set(tracks.map((n) => 'Root/' + n)));
+  const playback = playbackFrames(tree, treeSnapshot(tree), new Set(tracks.map((n) => 'Root/' + n)));
   const clip = attachmentClips({
     name: 'move',
     sample(time, out) {
@@ -165,7 +160,7 @@ function riderPositions(
         out.set('Root/' + name, new Map([['b0', { position: [{ x, y: 0, z: 0 }] }]]));
       }
     },
-  })(frames);
+  })(playback);
   return [0.1, 0.3].map((time) => {
     const out = new Map<string, BoneTransport>();
     clip.sample(time, out, false);
@@ -214,7 +209,7 @@ bone_idx = 0
 `
   ).join('');
   const tree = liveTreeOfText(staleInstance + unrelated, { 'res://stale-base.tscn': staleBase });
-  expect([...runPass(playbackFrames, tree).keys()].sort()).toEqual(['Root/A', 'Root/B']);
+  expect([...playbackFrames(tree, treeSnapshot(tree)).frames.keys()].sort()).toEqual(['Root/A', 'Root/B']);
 });
 
 const observer = (
@@ -339,9 +334,9 @@ it('samples only the tracked external space after a follower and a rig have boun
   const rig = 'Track/Follow/Rig';
   const follow = 'Track/Follow';
   const tracks = [follow];
-  expect(playbackFrames(tree, snapshot).size).toBe(0);
-  const frames = playbackFrames(tree, snapshot, new Set([rig]), tracks);
-  expect([...frames.keys()]).toEqual([rig]);
+  expect(playbackFrames(tree, snapshot).frames.size).toBe(0);
+  const playback = playbackFrames(tree, snapshot, new Set([rig]), tracks);
+  expect([...playback.frames.keys()]).toEqual([rig]);
   let x = 5;
   const read = vi.fn((_path: string, base: Transform3D) => ({
     ...base,
@@ -355,7 +350,7 @@ it('samples only the tracked external space after a follower and a rig have boun
       },
     },
     { read, present: () => undefined }
-  )(frames, mixerPlacementInputs(frames, tracks));
+  )(playback, mixerPlacementInputs(playback, tracks));
   const out = new Map<string, BoneTransport>();
   clip.sample(0, out, false);
   const lookup = vi.spyOn(tree, 'at');
