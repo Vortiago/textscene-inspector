@@ -65,8 +65,10 @@ in order after each measured draw, outside the timer. `perf:compare` checks this
 as well as the final texture, so even a stale tile that recovers by the last sample fails.
 Record both checkouts with the same script using `--source`.
 Each row keeps the samples in order (`ms`), the longest step (`maxMs`) and their sum (`totalMs`).
-`replacedClusterBytes` sums the sizes of new cluster word arrays seen across the measured
-frames. A reused array contributes zero even when its contents change. This measures one
+The two viewport rows alternate between 1920 × 1080 and 1280 × 720, first with mixed
+lights and then with no local elements. `replacedClusterBytes` sums the size of each new
+backing buffer when it replaces the previous one. A different view of the same storage
+contributes zero. The digest still reads the full active word range. This measures one
 source of allocation. The times cover the individual CPU operations and cannot predict FPS.
 
 Use `--allocations` on both sides to sample temporary objects as well. The CPU workloads

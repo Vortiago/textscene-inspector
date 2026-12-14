@@ -108,14 +108,15 @@ function* lighting(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElement
     ],
   ]);
   function observe() {
-    let last = cluster.words;
+    let last = cluster.words.buffer;
     let allocatedBytes = 0;
     const tiles = createHash('sha256');
     return {
       sample() {
-        if (cluster.words !== last) allocatedBytes += cluster.words.byteLength;
-        last = cluster.words;
-        tiles.update(last);
+        const storage = cluster.words.buffer;
+        if (storage !== last) allocatedBytes += storage.byteLength;
+        last = storage;
+        tiles.update(cluster.words);
       },
       summary() {
         return {
@@ -126,8 +127,13 @@ function* lighting(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElement
       },
     };
   }
-  function draw(view = camera) {
-    cluster = showSceneElements(buffers, { camera: view, width, height, positionalLights: lights.slice() });
+  function draw(view = camera, w = width, h = height, active = lights) {
+    cluster = showSceneElements(buffers, {
+      camera: view,
+      width: w,
+      height: h,
+      positionalLights: active.slice(),
+    });
     return cluster.words[Math.floor(cluster.height / 2) * (cluster.typeSize / cluster.height)];
   }
   yield workload('unchanged light values', () => draw(), observe);
@@ -180,6 +186,17 @@ function* lighting(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElement
     },
     observe
   );
+  const small = new THREE.PerspectiveCamera(55, 1280 / 720, 0.05, 100);
+  small.position.x = 2;
+  small.updateMatrixWorld();
+  camera.clearViewOffset();
+  for (const active of [lights, []]) {
+    yield workload(
+      active.length ? 'alternate lit viewports' : 'alternate empty viewports',
+      (i) => (i % 2 ? draw(small, 1280, 720, active) : draw(camera, width, height, active)),
+      observe
+    );
+  }
 }
 
 function recordCameraRows(uniforms) {
