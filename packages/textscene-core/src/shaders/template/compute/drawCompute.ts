@@ -24,11 +24,12 @@ export function drawCompute(
   mip = 0
 ): void {
   assertReads(draw, values);
+  const start = bound;
   try {
-    bindPresent(draw, values);
+    bindPresent(draw, values, start);
     drawPassMesh(gl, draw.mesh, target, layer, mip);
   } finally {
-    restorePlaceholders();
+    restorePlaceholders(start);
   }
 }
 
@@ -44,32 +45,50 @@ export function drawComputeReading(
   layer = 0,
   mip = 0
 ): void {
+  const start = bound;
   try {
-    for (let index = 0; index < sources.length; index++) bindPresent(draw, sources[index]!);
+    for (let index = 0; index < sources.length; index++) bindPresent(draw, sources[index]!, start);
     drawPassMesh(gl, draw.mesh, target, layer, mip);
   } finally {
-    restorePlaceholders();
+    restorePlaceholders(start);
   }
 }
 
-/** The placeholder each texture binding held before `bindPresent`. Emptied after each draw. */
-const unbound = new Map<{ value: unknown }, unknown>();
+type Slot = { value: unknown };
+
+interface SavedTexture {
+  slot: Slot | undefined;
+  value: unknown;
+}
+
+// A draw owns the suffix it pushes. Nested passes can bind the same texture slot independently.
+const saved: SavedTexture[] = [];
+let bound = 0;
 
 /**
- * The pass outlives the bake, so it goes back to its own placeholders and holds no bake's textures.
+ * Several input groups can write the same texture. Save its first value once for this pass.
  * @perFrame
  */
-function restorePlaceholders(): void {
-  unbound.forEach(restorePlaceholder);
-  unbound.clear();
+function rememberTexture(slot: Slot, start: number): void {
+  for (let i = start; i < bound; i++) if (saved[i]!.slot === slot) return;
+  const value = slot.value;
+  const entry = (saved[bound++] ??= { slot: undefined, value: undefined });
+  entry.slot = slot;
+  entry.value = value;
 }
 
 /** @perFrame */
-function restorePlaceholder(placeholder: unknown, binding: { value: unknown }): void {
-  binding.value = placeholder;
+function restorePlaceholders(start: number): void {
+  while (bound > start) {
+    const entry = saved[--bound]!;
+    const { slot, value } = entry;
+    entry.slot = undefined;
+    entry.value = undefined;
+    slot!.value = value;
+  }
 }
 
-type Binding = { value: unknown } | { array: unknown[] };
+type Binding = Slot | { array: unknown[] };
 
 /** @perFrame */
 function assertReads(draw: TemplatePass, values: PassValues): void {
@@ -80,25 +99,25 @@ function assertReads(draw: TemplatePass, values: PassValues): void {
 }
 
 /**
- * Sets each of `values` the pass reads on its binding, and records the placeholder it held in `unbound`.
+ * Sets each of `values` the pass reads on its binding, and saves its first texture value.
  * @perFrame
  */
-function bindPresent(draw: TemplatePass, values: PassValues): void {
+function bindPresent(draw: TemplatePass, values: PassValues, start: number): void {
   for (const name in values) {
     const binding = draw.textures.get(name) ?? draw.uniforms.get(name);
-    if (binding) bind(draw, name, binding as Binding, values[name]);
+    if (binding) bind(draw, name, binding as Binding, values[name], start);
   }
 }
 
 /** @perFrame */
-function bind(draw: TemplatePass, name: string, binding: Binding, value: unknown): void {
+function bind(draw: TemplatePass, name: string, binding: Binding, value: unknown, start: number): void {
   if ('array' in binding && Array.isArray(value)) {
     for (let index = 0; index < value.length; index++) binding.array[index] = value[index];
     return;
   }
   if (!('value' in binding))
     throw new Error(`expected a uniform or texture of the lowered pass, got ${name}`);
-  if (draw.textures.has(name) && !unbound.has(binding)) unbound.set(binding, binding.value);
+  if (draw.textures.has(name)) rememberTexture(binding, start);
   binding.value = value;
 }
 
@@ -126,12 +145,21 @@ export function drawPassMesh(
 ): void {
   if (!hasNodesHandler(gl))
     throw new Error('expected a nodes handler on the renderer before a node pass draws');
+  const { gl: previous, mesh: priorMesh, target: priorTarget, layer: priorLayer, mip: priorMip } = pass;
   pass.gl = gl;
   pass.mesh = mesh;
   pass.target = target;
   pass.layer = layer;
   pass.mip = mip;
-  withMipViewport(target, mip, renderPass);
+  try {
+    withMipViewport(target, mip, renderPass);
+  } finally {
+    pass.gl = previous;
+    pass.mesh = priorMesh;
+    pass.target = priorTarget;
+    pass.layer = priorLayer;
+    pass.mip = priorMip;
+  }
 }
 
 /** @perFrame */
@@ -149,21 +177,18 @@ function renderThroughThree(): void {
   pass.gl!.render(pass.mesh!, CAMERA);
 }
 
-/** The target's full viewport while `withMipViewport` draws a level. */
-const fullViewport = new THREE.Vector4();
-
 /**
  * Runs `draw` with `target`'s viewport at `mip`'s size: three keeps the target's full one for any level.
  * @perFrame
  */
 function withMipViewport(target: THREE.WebGLRenderTarget | null, mip: number, draw: () => void): void {
   if (!target || mip === 0) return draw();
-  const full = fullViewport.copy(target.viewport);
+  const { x, y, z, w } = target.viewport;
   target.viewport.set(0, 0, Math.max(1, target.width >> mip), Math.max(1, target.height >> mip));
   try {
     draw();
   } finally {
-    target.viewport.copy(full);
+    target.viewport.set(x, y, z, w);
   }
 }
 
