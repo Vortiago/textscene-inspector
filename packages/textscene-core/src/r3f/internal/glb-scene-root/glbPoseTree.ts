@@ -28,7 +28,7 @@ import { LiveTree, type LiveLink, type LiveStep } from '../../liveSceneTree';
 import { matrixToTransform3D } from '../../nodeTreeTransforms';
 import { flattenGlbObjects } from './glbHierarchy';
 import { indexGlbPaths } from './glbPathLookup';
-import { glbOverridePath, liftOverrideChildren, splitAttachedChildren } from './glbNodeOverrides';
+import { glbOverridePath, splitAttachedChildren } from './glbNodeOverrides';
 
 function local(object: THREE.Object3D) {
   return matrixToTransform3D(new THREE.Matrix4().compose(object.position, object.quaternion, object.scale));
@@ -105,7 +105,7 @@ export function glbPoseNodes(
   const { attached, rest } = splitAttachedChildren(root, children);
   for (const child of attached) insertAtIndex(ensure(child.instanceSubPath!).children, child);
   for (const child of rest) insertAtIndex(roots, child);
-  for (const child of liftOverrideChildren(children)) {
+  for (const child of children) {
     if (!child.overridesExistingNode) continue;
     const path = glbOverridePath(child);
     const node = imported.get(path);

@@ -10,7 +10,6 @@ import type { LiveNode } from '../../../resources/liveNode';
 import type { ResourceResult } from '../../../resources/useResource';
 import { parseNode3D } from '../../../nodes/base/node3d/parser';
 import { useUniqueNamePaths } from '../../useUniqueNames';
-import { liftOverrideChildren } from './glbNodeOverrides';
 import { visibilityParentOf } from '../../../godot/scene/visibilityParent';
 import { useVisibilityParent } from '../../visibilityRange/VisibilityParentContext';
 import { useInstancedScenePaths } from '../../contexts/InstancedScenePathsContext';
@@ -77,7 +76,7 @@ export function GlbInstanceProvider({ node, path, glb, children }: GlbInstancePr
   const instance = useMemo(
     () => ({
       rawProperties: node.rawProperties,
-      overrides: liftOverrideChildren(node.children),
+      overrides: node.children,
       visibilityParent,
       hostScenePaths,
       glb,

@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { LanguageDocument } from './document';
-import { INSTANCED_TREE, NODE_TREE_HEAD } from './fixtures.testkit';
+import { INSTANCED_TREE, NODE_TREE_HEAD, OVERRIDE_TREE } from './fixtures.testkit';
 import { definitionRangeAt, nodeDeclarationRange, resPathAt, resPathOccurrences } from './navigation';
 
 const SCENE = `[gd_scene format=3]
@@ -383,5 +383,20 @@ describe('definitionRangeAt of a node path to a re-rooted node', () => {
     trailed[0] = '[node name="Root" type="Node3D" unique_id=7]';
     trailed[1] = '[node name="Orphan" type="Node3D" parent="Gone" parent_id_path=PackedInt32Array(7)]';
     expect(headingLineOfPath(trailed, 3, 'Gone#Orphan')).toBeUndefined();
+  });
+});
+
+describe('definitionRangeAt of a parent under an override', () => {
+  const document = new LanguageDocument(OVERRIDE_TREE);
+  const parentLine = (line: number): number | undefined =>
+    definitionRangeAt(document, { line, character: document.lines[line]!.indexOf('Inst/') })?.start.line;
+
+  it('finds the explicit override even when nested', () => {
+    expect(parentLine(4)).toBe(3);
+    expect(parentLine(6)).toBe(5);
+  });
+
+  it('ignores an override declared after the reference', () => {
+    expect(parentLine(2)).toBeUndefined();
   });
 });
