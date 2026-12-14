@@ -22,8 +22,13 @@ describe('ref:ours --gpu-time', () => {
     }
   );
 
-  it('refuses an explicit size where the 2D stage sets the viewport', () => {
-    expect(() => parseArgs(['a.tscn', '--canvas', '1x1', '--2d', '--gpu-time'])).toThrow('--2d');
+  it('matches a timed 2D stage to the requested size while preserving its project layout', () => {
+    const args = parseArgs(['a.tscn', '--canvas', '1470x1263', '--2d', '--gpu-time']);
+    expect(args.canvas2D).toBe(true);
+    expect(args.canvas2DFrame).toEqual({ width: 1470, height: 1263 });
+    expect(args.stageFitsFrame).toBe(true);
+    expect(parseArgs(['a.tscn', '--2d', '--gpu-time'])).not.toHaveProperty('stageFitsFrame');
+    expect(() => parseArgs(['a.tscn', '--canvas', '1x1', '--2d'])).toThrow('--gpu-time');
   });
 
   it('allows extra frames only for a GPU timing run', () => {

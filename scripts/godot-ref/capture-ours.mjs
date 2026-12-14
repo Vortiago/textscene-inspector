@@ -126,7 +126,12 @@ export function parseArgs(argv) {
   if (!args.fixture) throw new Error('a fixture filename is required');
   if (args.report && !args.gpuTimeFrames) throw new Error('--report needs --gpu-time');
   if (args.lavapipe && !args.gpuTimeFrames) throw new Error('--lavapipe needs --gpu-time');
-  if (args.canvas && args.canvas2D) throw new Error('--2d sets the viewport and cannot take --canvas');
+  if (args.canvas && args.canvas2D) {
+    if (!args.gpuTimeFrames) throw new Error('--2d with --canvas needs --gpu-time');
+    // Size the stage, keeping the project rect at the origin as in the timed Godot viewport.
+    args.canvas2DFrame = args.canvas;
+    args.stageFitsFrame = true;
+  }
   if (args.saturate && !args.gpuTimeFrames) throw new Error('--saturate needs --gpu-time');
   if (args.draws && !args.gpuTimeFrames) throw new Error('--draws needs --gpu-time');
   if (args.lookAt && !args.camera) throw new Error('--look-at needs --camera');

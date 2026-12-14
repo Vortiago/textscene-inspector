@@ -395,7 +395,21 @@ To reproduce a timing run with software rendering, pass `--lavapipe` to
 Godot image comparisons. The default timing run still uses the host GPU.
 `--canvas WIDTHxHEIGHT` specifies the drawing area in pixels, excluding the
 editor panels. A timing run fails if the recording has a different size.
-The `--2d` stage sets its own viewport and cannot take this option.
+For the usual editor framing, pass `--canvas` alone. For a 2D comparison with
+Godot, add `--2d` to open the project at zoom 1 with the origin at the top
+left. The stage must fit the project rectangle. The project keeps its layout
+size even on a larger stage. The opening hash covers that project rectangle.
+Use the same dimensions for the timed viewport in Godot.
+
+```sh
+pnpm ref:ours dungeon.tscn --2d --canvas 1470x1263 --gpu-time 120 --report /tmp/dungeon-stage.json
+pnpm ref:godot scenes/isometric/dungeon.tscn --mode 2d --width 1470 --height 1263 --gpu-time 120 --report /tmp/dungeon-engine.json
+pnpm ref:diff scenes/isometric/dungeon.tscn --particles settle --views
+```
+
+Without `--canvas`, `--2d` retains the default comparison stage. Use `--canvas`
+with `--2d` only when timing. The normal screenshot command takes the project
+rectangle at its original dimensions.
 
 ```sh
 pnpm ref:ours unit-polygon2d.tscn --canvas 95x216 --gpu-time 240 --lavapipe --report /tmp/display.json
