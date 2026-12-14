@@ -1,3 +1,4 @@
+export { LoadingIndicator } from './LoadingScreen/LoadingIndicator.js';
 export { useMissingRowCount } from './MissingResourcesPanel/resourceRows.js';
 export { TscnPreviewShell } from './TscnPreviewShell/TscnPreviewShell.js';
 export { PENDING_CAPTURE, type PreviewCaptureState } from './TscnPreviewShell/previewCaptureState.js';

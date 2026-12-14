@@ -216,6 +216,7 @@ describe('<TextShell> capture state', () => {
 
     await userEvent.click(screen.getByRole('button', { name: '2D' }));
     expect(latest(states)).toEqual({ status: 'pending' });
+    expect(screen.queryByText('Updating preview…')).toBeNull();
     await settleLatestView();
     const state = latest(states);
 
@@ -290,6 +291,7 @@ describe('<TextShell> capture state', () => {
 
 describe('<TextShell> scene load status', () => {
   const sceneLoadStatus = () => screen.queryByTestId(SCENE_LOAD_STATUS_TESTID);
+  const updateBadge = () => screen.queryByText('Updating preview…');
 
   it('shows "Loading scene…" in the top bar until the view settles', async () => {
     arrangeViews();
@@ -297,20 +299,57 @@ describe('<TextShell> scene load status', () => {
     const status = sceneLoadStatus();
     expect(status?.textContent).toBe('Loading scene…');
     expect(status?.closest('header')).not.toBeNull();
+    expect(updateBadge()).toBeNull();
 
     await settleLatestView();
 
     expect(sceneLoadStatus()).toBeNull();
   });
 
-  it('shows again after a scene change the view has not settled on', async () => {
+  it('keeps one corner indicator across edits until the latest text settles', async () => {
     arrangeViews();
     const { showScene } = renderShell();
     await settleLatestView();
+    const canvas = screen.getByTestId('canvas-stub');
 
     await act(async () => showScene(OTHER_SCENE_3D));
 
     expect(sceneLoadStatus()).not.toBeNull();
+    const badge = screen.getByText('Updating preview…');
+    expect(badge.closest('main')).not.toBeNull();
+    expect(screen.queryByTestId('loading-screen')).toBeNull();
+    act(() => drawFrame({ textures: 1 }));
+    await act(async () => showScene(SCENE_3D));
+    expect(updateBadge()).toBe(badge);
+    expect(screen.getByTestId('canvas-stub')).toBe(canvas);
+
+    await settleLatestView();
+    expect(updateBadge()).toBeNull();
+  });
+
+  it('clears the corner indicator when an edit fails', async () => {
+    arrangeViews();
+    const { showScene } = renderShell();
+    await settleLatestView();
+    await act(async () => showScene(OTHER_SCENE_3D));
+    expect(updateBadge()).not.toBeNull();
+
+    await act(async () => latestView().fail(new Error('Missing node')));
+
+    expect(updateBadge()).toBeNull();
+  });
+
+  it('leaves a parse error visible without a pending update', async () => {
+    arrangeViews();
+    const { showScene } = renderShell();
+    await settleLatestView();
+    await act(async () => showScene(OTHER_SCENE_3D));
+    expect(updateBadge()).not.toBeNull();
+
+    await act(async () => showScene('[invalid scene'));
+
+    expect(screen.getByRole('alert').textContent).toContain('Parse error');
+    expect(updateBadge()).toBeNull();
   });
 
   it('shows "Loading scene…" again while the settled view loads a font, and leaves once it lands', async () => {
@@ -320,6 +359,7 @@ describe('<TextShell> scene load status', () => {
 
     act(() => drawFrame({ fonts: 1 }));
     expect(sceneLoadStatus()?.textContent).toBe('Loading scene…');
+    expect(updateBadge()).toBeNull();
     act(() => drawFrame(NO_WORK));
     await settleLatestView();
 

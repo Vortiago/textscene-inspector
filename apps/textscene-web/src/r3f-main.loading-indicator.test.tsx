@@ -7,6 +7,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 
 import { R3FApp } from './r3f-main';
 import { FIXTURE_LOADING_TESTID } from './fixtureLoadingTestId';
+import { DEFAULT_FIXTURE } from './sceneSelection';
 
 const STUB_TSCN = `[gd_scene load_steps=1 format=3]
 
@@ -50,6 +51,9 @@ describe('#221 fixture-fetch loading indicator', () => {
     await waitFor(() => {
       expect(screen.queryByTestId(FIXTURE_LOADING_TESTID)).toBeTruthy();
     });
+    const indicator = screen.getByTestId(FIXTURE_LOADING_TESTID);
+    expect(indicator.textContent).toContain(DEFAULT_FIXTURE.split('/').at(-1));
+    expect(indicator.textContent).toContain('Fetching scene');
     expect(screen.queryByText('StubRoot')).toBeNull();
 
     text.resolve(STUB_TSCN);

@@ -120,12 +120,14 @@ async function previewFailures(page) {
 
 /** The loading screen showed in the project's splash colour while the scene loaded, and left once it drew. */
 async function loadingScreenFailures(frame) {
-  const { wasShown, color } = await readLoadingScreenSeen(frame);
+  const { wasShown, color, indicator } = await readLoadingScreenSeen(frame);
   if (!wasShown) return ['expected the loading screen while the scene loaded, got none'];
   if (color !== DEFAULT_SPLASH_COLOR)
     return [
       `expected the loading screen in ${DEFAULT_SPLASH_COLOR} while loading, got ${color ?? 'no splash'}`,
     ];
+  if (!indicator?.centered || indicator.belowCenter || indicator.file !== SCENE)
+    return [`expected ${SCENE} at the centre of the loading screen, got ${JSON.stringify(indicator)}`];
   if (await loadingScreenShown(frame)) return ['expected the loading screen gone once the preview drew'];
   return [];
 }
