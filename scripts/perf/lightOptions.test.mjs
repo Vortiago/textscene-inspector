@@ -19,6 +19,29 @@ describe('parseLightOptions', () => {
     }
   });
 
+  it('compares the selected shadow implementation to the engine on request', () => {
+    const branch = ['--source', REPO_ROOT];
+    expect(parseLightOptions(['--shadows', ...branch])).toEqual({
+      output: null,
+      root: REPO_ROOT,
+      shadows: true,
+      godot: false,
+      eachCaster: false,
+    });
+    expect(parseLightOptions([...branch, '--shadows', '--godot', '--out', 'counts.json'])).toEqual({
+      output: 'counts.json',
+      root: REPO_ROOT,
+      shadows: true,
+      godot: true,
+      eachCaster: false,
+    });
+    expect(parseLightOptions(['--shadows', '--godot', '--each-caster'])).toMatchObject({
+      shadows: true,
+      godot: true,
+      eachCaster: true,
+    });
+  });
+
   it('leaves scene writes in order across the output and frame count', () => {
     const edits = ['fixture.tscn', '--set', 'Lamp:visible=false'];
     expect(parseLightOptions(['--webgl', ...edits, '--out', 'w.json', '--frames', '24'])).toEqual({
@@ -29,6 +52,21 @@ describe('parseLightOptions', () => {
     expect(parseLightOptions(['--webgl'])).toEqual({ output: null, frames: 8, webgl: [] });
   });
 
+  it('keeps a WebGL replay of the generated Godot scenes separate from file edits', () => {
+    const mode = ['--shadows', '--godot'];
+    expect(parseLightOptions([...mode, '--webgl'])).toMatchObject({
+      shadowDraws: { frames: 8, hostGpu: false },
+    });
+    expect(parseLightOptions([...mode, '--each-caster', '--webgl', '--host-gpu', '--frames', '37'])).toEqual({
+      output: null,
+      root: REPO_ROOT,
+      shadows: true,
+      godot: true,
+      eachCaster: true,
+      shadowDraws: { frames: 37, hostGpu: true },
+    });
+  });
+
   it.each([
     ['--out'],
     ['--out', '--webgl'],
@@ -36,6 +74,16 @@ describe('parseLightOptions', () => {
     ['--source'],
     ['--source', join(REPO_ROOT, 'scripts')],
     ['--unknown'],
+    ['--godot'],
+    ['--shadows', '--shadows'],
+    ['--shadows', '--godot', '--godot'],
+    ['--shadows', '--each-caster'],
+    ['--shadows', '--godot', '--each-caster', '--each-caster'],
+    ['--shadows', '--webgl'],
+    ['--shadows', '--godot', '--host-gpu'],
+    ['--shadows', '--godot', '--webgl', '--frames', '1'],
+    ['--shadows', '--godot', '--webgl', '--source', REPO_ROOT],
+    ['--shadows', '--godot', '--webgl', 'scene.tscn'],
     ['--webgl', '--frames', '1'],
     ['--webgl', '--frames', '2.5'],
     ['--frames', '2'],

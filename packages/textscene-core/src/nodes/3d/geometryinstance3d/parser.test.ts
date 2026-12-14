@@ -26,6 +26,15 @@ describe('parseGeometryInstance3D', () => {
     expect(parseGeometryInstance3D(HEADING, properties).instanceShaderParameters).toEqual({ speed: '2.0' });
   });
 
+  it.each([
+    ['1.75', 1.75],
+    ['-1', 0],
+    ['abc', 0],
+    ['20000.0', 20000],
+  ])('reads extra_cull_margin %s as Godot does', (text, expected) => {
+    expect(parseGeometryInstance3D(HEADING, { extra_cull_margin: text }).extraCullMargin).toBe(expected);
+  });
+
   it('reads transparency', () => {
     expect(parseGeometryInstance3D(HEADING, { transparency: '0.25' }).transparency).toBe(0.25);
   });

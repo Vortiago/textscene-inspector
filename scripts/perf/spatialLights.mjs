@@ -349,11 +349,29 @@ function retainShadows(THREE, ViewportShadowAtlas) {
   }
 }
 
-async function runCpu(root) {
+async function runCpu(root, { shadows, godot, eachCaster, shadowDraws }) {
   const server = await sourceServer(root);
   try {
     // The source loader and Node can hold different three.js constructors even at the same revision.
     const THREE = await server.ssrLoadModule('three');
+    const setup = {
+      node: process.version,
+      threeRevision: THREE.REVISION,
+      root,
+      cpu: cpus()[0]?.model,
+      warmup,
+      samples,
+    };
+    if (shadows) {
+      const { measureShadows } = await import('./directionalShadows.mjs');
+      let check;
+      if (godot) {
+        const { checkShadowCounts } = await import('./shadowReference.mjs');
+        check = (scene, results, width, height) =>
+          checkShadowCounts(scene, results, width, height, eachCaster, shadowDraws);
+      }
+      return { ...setup, ...(await measureShadows(server, THREE, measure, check)) };
+    }
     const pairing = await server.ssrLoadModule(spatial + 'positionalLights.ts');
     const { showSceneElements } = await server.ssrLoadModule(spatial + 'sceneElements.ts');
     const bindings = await server.ssrLoadModule(spatial + 'spatialBindings.ts');
@@ -378,16 +396,11 @@ async function runCpu(root) {
     const methods = await server.ssrLoadModule('/packages/textscene-core/src/scene/nodeMethods.ts');
     results.push(accessors(methods.findPortedAccessor));
     return {
-      node: process.version,
-      threeRevision: THREE.REVISION,
-      root,
-      cpu: cpus()[0]?.model,
+      ...setup,
       width,
       height,
       lightCount,
       surfaceCount,
-      warmup,
-      samples,
       results,
     };
   } finally {
@@ -395,13 +408,23 @@ async function runCpu(root) {
   }
 }
 
-const { output, root, webgl, frames } = parseLightOptions(process.argv.slice(2));
+const options = parseLightOptions(process.argv.slice(2));
+const { output, root, webgl, frames, godot } = options;
 let report;
 if (webgl) {
   const { recordLightEdits } = await import('./lightEdits.mjs');
   report = await recordLightEdits(webgl, frames);
-} else report = await runCpu(root);
+} else report = await runCpu(root, options);
 
 const json = JSON.stringify(report, null, 2);
 if (output) await writeFile(output, `${json}\n`);
 else console.log(json);
+if (
+  godot &&
+  report.results.some((row) =>
+    row.reference.some((r) => r.gap !== 0 || r.casters?.differences.length || (r.webgl && r.webgl.gap !== 0))
+  )
+) {
+  console.error('Directional caster counts differ from Godot. Inspect the reference rows in the report.');
+  process.exitCode = 1;
+}

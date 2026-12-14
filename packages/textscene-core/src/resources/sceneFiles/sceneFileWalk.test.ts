@@ -10,7 +10,7 @@ const MATERIAL = 'res://blue.tres';
 /** A processor that loads nothing, so each request stays in flight. */
 function pendingProcessor() {
   return {
-    getCached: () => undefined,
+    getCached: vi.fn<() => unknown>(),
     isLoading: () => false,
     pin: vi.fn(),
     unpin: vi.fn(),
@@ -35,6 +35,44 @@ const readOf = (path: string, type: string): WalkInput => ({
 });
 
 describe('createSceneFileWalk', () => {
+  it.each([
+    ['glb', 'glbMeshes', GLB, 'PackedScene'],
+    ['resource', 'resources', MATERIAL, 'Material'],
+    ['scene', 'scenes', 'res://child.tscn', 'PackedScene'],
+  ] as const)(
+    'keeps %s loading until its own dependencies are known, including after a change',
+    (bus, processor, path, type) => {
+      const { loader, walk } = pendingLoader();
+      const input = readOf(path, type);
+      const reader = loader[processor];
+      const state = () => walk.files(input).files[0]?.state;
+      loader.loadOutcomes.getCached.mockReturnValue({ isFailed: false });
+
+      expect(state()).toBe('loading');
+      const pending = walk.files(input);
+      expect(walk.files(input)).toBe(pending);
+      expect(reader.request).toHaveBeenCalledTimes(1);
+      reader.getCached.mockReturnValue(null);
+      loader.eventBus.emit(bus, 'loaded', path);
+      expect(state()).toBe('loaded');
+      expect(reader.unpin).toHaveBeenCalledWith(path);
+
+      reader.getCached.mockReturnValue(undefined);
+      loader.eventBus.emit(bus, 'invalidated', path);
+      expect(state()).toBe('loading');
+      expect(reader.request).toHaveBeenCalledTimes(2);
+      walk.dispose();
+      expect(reader.unpin).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it('reports a missing model as soon as its failure is known', () => {
+    const { loader, walk } = pendingLoader();
+    loader.loadOutcomes.getCached.mockReturnValue({ isFailed: true, chain: [GLB], cause: 'missing' });
+    expect(walk.files(readOf(GLB, 'PackedScene')).files[0]?.state).toBe('missing');
+    walk.dispose();
+  });
+
   it.each<[string, ResourceType, keyof ReturnType<typeof pendingLoader>['loader'], string, string]>([
     ['a glTF', 'glb', 'glbMeshes', GLB, 'PackedScene'],
     ['a text resource', 'resource', 'resources', MATERIAL, 'Material'],

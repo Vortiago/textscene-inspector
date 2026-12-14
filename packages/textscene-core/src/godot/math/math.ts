@@ -125,7 +125,10 @@ export function multiplyColor(a: Rgba, b: Rgba): Rgba {
   return multiplyColorInto({ r: 0, g: 0, b: 0, a: 0 }, a, b);
 }
 
-/** {@link multiplyColor} written into `out`, for a loop that allocates nothing. `out` may be `a` or `b`. */
+/**
+ * {@link multiplyColor} written into `out`, which may be `a` or `b`.
+ * @perFrame
+ */
 export function multiplyColorInto(out: Rgba, a: Rgba, b: Rgba): Rgba {
   out.r = f(a.r * b.r);
   out.g = f(a.g * b.g);

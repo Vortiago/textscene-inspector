@@ -86,12 +86,33 @@ material's program and uploads its uniforms again, since the lights' state versi
 6. The far side of each box sits one radius past its centre. The near side sits one radius plus
    `directional_shadow_pancake_size` towards the light (`:2284`, `:2327`). The cull reaches 1e6
    units further towards the light (`:2322`). For a positive pancake size the depth draw flattens a
-   caster past the near side onto it (`scene_forward_clustered.glsl:679-682`), so it casts in every
-   split. For a pancake size of 0 the near side clips it, as Godot's does.
+   caster past the near side onto it (`scene_forward_clustered.glsl:679-682`) in each split that
+   selects the caster. For a pancake size of 0 the near side clips it, as Godot's does.
 7. The shadow fades out across the far end of the last split, from
    `directional_shadow_fade_start` of its far depth to that depth (`light_storage.cpp:752-754`).
    Past it nothing is shadowed (`scene_forward_clustered.glsl:2491`), although the boxes reach
    further.
+
+## Selecting the casters
+
+The split's six planes come from the extrema of its eight corners along the light axes,
+before the square around the sphere grows and snaps to the texture grid. A soft shadow
+widens the sides for the blocker search (`renderer_scene_cull.cpp:2233-2260,2289-2323`).
+A box touching a split from outside fails the strict plane test (`renderer_scene_cull.h:210-225`).
+For a camera with a frustum offset, Godot centres the split using the lens's field of view.
+
+The project setting `rendering/lights_and_shadows/tighter_shadow_caster_culling` defaults
+to true. Each sun then also tests against the viewing frustum extended towards that light
+(`rendering_light_culler.cpp:231-314`). This test keeps the lens offset and admits boundary
+contact. The planes and silhouette corners follow the camera even when the render target
+turns clip Y. With the setting off only the split planes apply.
+
+The surface draw hooks give the shadow pass access to the whole node's world box.
+`custom_aabb` replaces the mesh box and `extra_cull_margin` grows it in local space before
+the world transform. All surfaces of that instance share the selection for the duration
+of one light's split draws. Each `updateMatrices` starts a new pass, even with an unchanged
+camera. A moved node or a mesh, bounds or light edit is measured again on the next draw.
+Until the node is placed, each surface uses its own current bounds.
 
 ## The fade
 
@@ -285,22 +306,21 @@ To count a program's units, call `getActiveUniform` on each uniform of a linked 
 
 ## Cost
 
-Measured on a synthetic scene of 1,000 shadow-casting boxes on a ground plane, at 955 × 756,
-in the headless Chromium and SwiftShader of the visual harness:
+Run [`pnpm perf:lights --shadows --godot`](../../../../../../scripts/perf/README.md#directional-shadow-casters)
+to reproduce the selections below. Each camera sees the same field of 1,024 opaque boxes
+with one box and the sun moving. A box drawn by several splits contributes once per split.
+Godot can batch many of those objects into one draw call.
 
-| Mode            | Draw calls per frame | Fit per render |
-| --------------- | -------------------- | -------------- |
-| 0 (one split)   | 1,458                | 23 to 32 µs    |
-| 1 (two splits)  | 1,503                | 25 to 38 µs    |
-| 2 (four splits) | 2,579                | 26 to 30 µs    |
+| Splits | Front | Soft sun | Orthogonal | Offset frustum |
+| -----: | ----: | -------: | ---------: | -------------: |
+|      1 |   938 |      746 |        359 |            198 |
+|      2 |   970 |      811 |        359 |            233 |
+|      4 |  1818 |     1820 |        359 |            353 |
 
-The shadow pass culls casters against each split's box, so a split draws only the casters in
-its own box, as Godot's does. The extra draw calls are the casters that fall in more than one
-split's box. A slot past the last split culls every caster three tests against a frustum, so one
-split draws as many calls as three's own directional shadow. A caster with `frustumCulled` off
-skips that test (r187 `WebGLShadowMap.js:528`), so it draws into every slot, and into an undrawn one
-at no size. The fit costs microseconds in every mode, far below the draw. Most of it is the one
-walk of the scene that finds the lights.
+The CPU timer covers the moving scene, fit and four frustum walks. Use the WebGL
+report for actual draw calls. A slot past the last split rejects every caster three tests
+against a frustum. A caster with `frustumCulled` off skips that test
+(r187 `WebGLShadowMap.js:528`), so it draws into every slot, including unused slots at zero size.
 
 The atlas is one 4096 target, as three builds a shadow map: an RG colour attachment of two bytes
 that holds the depth again for the soft shadow, beside a 16-bit depth texture, so it takes about

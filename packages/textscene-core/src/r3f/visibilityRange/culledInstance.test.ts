@@ -1,13 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { CulledInstance } from './culledInstance';
-import { UNPLACED, type InstancePlacement } from './placements';
+import { livePlacement, UNPLACED, type InstancePlacement } from './placements';
 import {
   GEOMETRY_INSTANCE_DEFAULTS,
   type GeometryInstance3DProperties,
 } from '../../nodes/3d/geometryinstance3d/types';
 import { NO_VISIBILITY_RANGE } from '../../godot/rendering/visibilityRange';
 import { EMPTY_AABB, type Aabb } from '../../godot/math/aabb';
+import { applyShadowCasting, rangedShadowCastingEffects } from '../shadowCasting';
+import { DirectionalCasterCull } from '../../shaders/shadows/directional/casterPlanes';
+import { DirectionalSplitShadow } from '../../shaders/shadows/directional/splitShadow';
 
 const UNIT_BOX: Aabb = { position: { x: -0.5, y: -0.5, z: -0.5 }, size: { x: 1, y: 1, z: 1 } };
 const PLACE = { path: 'Root/Box', parentPath: null, order: [0] };
@@ -60,6 +63,105 @@ describe('CulledInstance.isPlaced', () => {
 });
 
 describe('CulledInstance.worldBox', () => {
+  it('uses the whole node bounds across surfaces and live changes to custom_aabb and extra_cull_margin', () => {
+    const instance = instanceWith(placedAt(new THREE.Vector3(2, 0, 0), UNIT_BOX));
+    const shadow = rangedShadowCastingEffects(1, instance);
+    const face = new THREE.Mesh(new THREE.BoxGeometry());
+    const pass = new THREE.Mesh(face.geometry);
+    applyShadowCasting(face, shadow);
+    applyShadowCasting(pass, shadow);
+    const cull = new DirectionalCasterCull();
+    const volume = cull.splits[0]!;
+    volume.setFromProjectionMatrix(new THREE.Matrix4());
+    const results = () => {
+      cull.beginPass(4);
+      return [face.intersectsFrustum(volume), pass.intersectsFrustum(volume)];
+    };
+    expect(results()).toEqual([false, false]);
+    instance.update(PLACE, properties({ extraCullMargin: 1 }));
+    expect(results()).toEqual([true, true]);
+    instance.update(
+      PLACE,
+      properties({ customAabb: { position: { x: -3, y: 0, z: 0 }, size: UNIT_BOX.size } })
+    );
+    expect(results()).toEqual([true, true]);
+    instance.update(PLACE, properties());
+    expect(results()).toEqual([false, false]);
+    instance.placement = UNPLACED;
+    expect(results()).toEqual([true, true]);
+    pass.position.x = 5;
+    pass.updateMatrixWorld();
+    expect(results()).toEqual([true, false]);
+  });
+
+  it('measures the node once for all splits, afresh for each light, pose and mesh edit', () => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry());
+    const ref = { current: mesh };
+    const instance = instanceWith(livePlacement(ref, ref));
+    const measure = vi.spyOn(instance, 'worldBox');
+    const shadow = rangedShadowCastingEffects(1, instance);
+    const other = new THREE.Mesh(mesh.geometry);
+    applyShadowCasting(mesh, shadow);
+    applyShadowCasting(other, shadow);
+    const sun = new THREE.DirectionalLight();
+    const first = new DirectionalSplitShadow();
+    const second = new DirectionalSplitShadow();
+    const volumes = [0, 2, 4, 6].map((x) =>
+      new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().makeTranslation(-x, 0, 0))
+    );
+    first.placeSplitFrusta(volumes);
+    second.placeSplitFrusta(volumes.slice().reverse());
+    const selected = (light: DirectionalSplitShadow) => {
+      light.updateMatrices(sun);
+      return volumes.map((_, slot) => {
+        const frustum = light.getFrustum(slot);
+        const hit = mesh.intersectsFrustum(frustum);
+        expect(other.intersectsFrustum(frustum)).toBe(hit);
+        return hit;
+      });
+    };
+    try {
+      expect(selected(first)).toEqual([true, false, false, false]);
+      expect(selected(second)).toEqual([false, false, false, true]);
+      mesh.position.x = 4;
+      mesh.updateMatrixWorld();
+      expect(selected(first)).toEqual([false, false, true, false]);
+      mesh.geometry = new THREE.BoxGeometry(4, 1, 1);
+      expect(selected(first)).toEqual([false, true, true, true]);
+      expect(measure).toHaveBeenCalledTimes(4);
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  });
+
+  it('grows a custom box in local space and releases it after live edits', () => {
+    const placement = placedAt(new THREE.Vector3(), UNIT_BOX);
+    const instance = instanceWith({
+      ...placement,
+      nodeMatrixWorld: (target) => {
+        target.makeScale(3, 2, 1);
+        return true;
+      },
+    });
+    const box = new THREE.Box3();
+    instance.update(PLACE, properties({ customAabb: UNIT_BOX, extraCullMargin: 1.5 }));
+    instance.worldBox(box);
+    expect(box.max.toArray()).toEqual([6, 4, 2]);
+    instance.update(PLACE, properties());
+    instance.worldBox(box);
+    expect(box.max.toArray()).toEqual([1.5, 1, 0.5]);
+  });
+
+  it('indexes a point with a positive margin but keeps a missing box empty', () => {
+    const instance = instanceWith(placedAt(new THREE.Vector3(), EMPTY_AABB), { extraCullMargin: 1 });
+    expect(instance.isIndexed).toBe(true);
+    instance.placement = UNPLACED;
+    const box = new THREE.Box3();
+    instance.worldBox(box);
+    expect(box.isEmpty()).toBe(true);
+  });
+
   it('moves its own box by the node pose', () => {
     const box = new THREE.Box3();
     instanceWith(placedAt(new THREE.Vector3(3, 0, 0), UNIT_BOX)).worldBox(box);

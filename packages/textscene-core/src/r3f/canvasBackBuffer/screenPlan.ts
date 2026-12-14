@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { transformBox } from '../../shaders/pipeline/transformBox';
 import { OVER_EVERY_LAYER } from '../canvasKeyWindow';
 import { canvasKeyBound } from '../canvasPaintOrder';
 import { collects, windowIndexAt } from '../canvasGroup/groupWindow';
@@ -106,7 +107,7 @@ function isInView(object: THREE.Object3D): boolean {
 function isRectInView(object: THREE.Object3D): boolean {
   const rect = (object as THREE.Mesh).geometry?.boundingBox;
   if (!rect) return true;
-  return view.intersectsBox(placedRect.copy(rect).applyMatrix4(object.matrixWorld));
+  return view.intersectsBox(transformBox(placedRect.copy(rect), object.matrixWorld));
 }
 
 /** @perFrame */

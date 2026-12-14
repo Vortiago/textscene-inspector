@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { castsShadowOf } from '../shaders/pipeline/castsShadow';
 import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
+import { setCasterBounds, type CasterBounds } from '../shaders/shadows/casterVolume';
 import { restoreSkippedDraw, skipDraw } from '../shaders/pipeline/skippedDraw';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
@@ -28,7 +29,7 @@ export interface CastRule {
 }
 
 /** What the draw hooks read of the geometry instance a surface belongs to, at draw time. */
-export interface DrawnInstance {
+export interface DrawnInstance extends CasterBounds {
   /**
    * Whether the instance passes its visibility-range cull for the render in progress. The scene
    * cull writes it before each render.
@@ -77,7 +78,7 @@ export const skipColourDraw: CastRule['colourDraw'] = (renderer, geometry) => {
  * @notPerFrame an instance builds its hooks once
  */
 export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): SurfaceDrawHooks {
-  return {
+  const hooks: SurfaceDrawHooks = {
     onBeforeRender(renderer, _scene, _camera, geometry) {
       if (!instance.isVisible) {
         skipDraw(renderer, geometry);
@@ -114,4 +115,6 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     },
     onAfterShadow: restoreSkippedDraw,
   };
+  setCasterBounds(hooks.onBeforeShadow, instance);
+  return hooks;
 }

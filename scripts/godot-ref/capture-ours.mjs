@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { gpuTimeFramesAt, parseCall, parseSet, probePixels, vec3 } from './run.mjs';
+import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } from './run.mjs';
 import { formatOursGpuTime } from './oursGpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
@@ -12,7 +12,7 @@ import {
   openScene,
   previewPort,
   showDisplayOverlay,
-  settleCanvas,
+  settledFrame,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
 
@@ -66,6 +66,9 @@ export function parseArgs(argv) {
         args.sceneCamera = argv[i + 1] && !String(argv[i + 1]).startsWith('--') ? argv[++i] : true;
         break;
       // As `ref:godot --set` and `--call`: the same write or call before the capture, in order.
+      case '--settle':
+        args.hostCalls.push({ settle: true });
+        break;
       case '--set':
         args.hostCalls.push(parseSet(argv[++i]));
         break;
@@ -80,9 +83,7 @@ export function parseArgs(argv) {
         ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
         break;
       case '--report':
-        if (args.report || !argv[i + 1] || argv[i + 1].startsWith('--'))
-          throw new Error('--report needs one path for the timing report');
-        args.report = argv[++i];
+        args.report = reportPath(args.report, argv[++i]);
         break;
       case '--probe': {
         const raw = argv[++i];
@@ -121,7 +122,7 @@ export function withParitySession(work) {
 }
 
 /** A preview and a browser on the host GPU, the one `ref:godot --gpu-time` times Godot on. */
-function withHostGpuSession(work) {
+export function withHostGpuSession(work) {
   return withPreviewBrowser({ ...previewPort('parity'), launchBrowser: launchHostVulkanBrowser }, work);
 }
 
@@ -227,12 +228,10 @@ async function withSettledScene(
       onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
     });
     if (!target) throw new Error(targetReason);
-    await applySceneWrites(page, hostCalls);
+    await applySceneWrites(page, hostCalls, () => settledFrame(page, target));
     const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
     if (collisionsReason) throw new Error(collisionsReason);
-    const { buffer, reason } = await settleCanvas(page, target);
-    if (!buffer) throw new Error(reason);
-    return await read(page, buffer);
+    return await read(page, await settledFrame(page, target));
   } finally {
     await context.close();
   }
@@ -277,7 +276,7 @@ async function main() {
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
     console.error(
-      '       [--scene-camera [path]] [--set path:property=text] [--gpu-time [frames] [--report file.json]]'
+      '       [--scene-camera [path]] [--settle] [--set path:property=text] [--gpu-time [frames] [--report file.json]]'
     );
     console.error(
       '       [--effect-stages <dir>]   each target of the screen-space reflection, raw, into <dir>'

@@ -1,0 +1,67 @@
+# Canvas shader updates
+
+Run from the checkout that has the benchmark. Install dependencies in both
+checkouts. Use the same Node version and keep the machine idle during a comparison.
+
+```sh
+pnpm perf:canvas --source ../original --allocations --out /tmp/canvas-before.json
+pnpm perf:canvas --allocations --out /tmp/canvas-after.json
+pnpm perf:compare /tmp/canvas-before.json /tmp/canvas-after.json
+```
+
+Pass `--case` once per workload to focus the run. The accepted names are
+`rect`, `group`, `resize`, `atlas`, `mixed`, `hdr`, `single`, `siblings` and `nested`,
+in table order.
+For instance, use `--case resize` on both revisions to isolate texture
+rebinding. An older renderer may fail the size check. Record that failure
+separately and compare the remaining cases by name. The report records
+the selected workloads and `perf:compare` requires both runs to agree.
+
+The script compiles a CanvasItem shader and builds the renderer's actual draw
+batches once. Each of the first six cases times calls to
+`setCommands` or `setSource`. An animated item
+can change its source, size, flip, clip, transpose and modulate while keeping
+the same batch layout. The MultiMesh cases change the packed transforms.
+The script runs on the CPU up to the point at which the draw is ready to upload.
+It uses a 64 KiB uniform block limit. It issues no WebGL commands.
+
+| Case | Commands in the item | Updates per sample |
+| --- | --- | ---: |
+| One moving rect | One rectangle | 256 |
+| Refit a canvas group | One untextured rectangle fitted to a moving box on a scaled item | 256 |
+| Rebind a resized texture | One texture alternates between 64 × 32 and 128 × 64 on the same object | 256 |
+| Animated atlas | 1,024 rectangles in one run | 1 |
+| Rects, meshes and MultiMeshes | 32 groups of four rectangles, one eight-instance MultiMesh and one mesh | 4 |
+| Mixed commands in HDR 2D | The same groups with linear colours | 4 |
+| One group of canvas items | 256 items in one window | 1 |
+| Sibling canvas groups | 4,096 items under 128 disjoint windows | 1 |
+| Nested canvas groups | 4,096 items under 32 runs, four windows deep | 1 |
+
+The last three cases measure which item boxes each group collects. Each of
+eight phases changes draw keys, visibility and box identities. A direct scan
+checks the contents and order of every list before timing. The digest includes
+group lengths and ordered box identities on every timed frame. The measurement
+excludes the scene walk, fitting and drawing.
+
+Each case has 32 warmups and 80 timed samples by default. Use `--samples`
+to select a different count of at least eight. On a rebind the script checks the
+shader's texel size against the current image and includes it in the hash.
+Eight phases rotate through the
+sample positions. After each timed sample the script hashes each quad batch's
+float and integer draw buffers, each mesh's transform, colour and instance
+offset, every MultiMesh word and the box and sphere of every batch.
+`perf:compare` rejects different outputs or workloads. Repeat in alternating
+order and give it the before and after files in pairs. A single run is sensitive
+to background activity and JavaScript optimization.
+
+`--allocations` replays each case separately after all the timers stop.
+The V8 sampling interval is 2,048 bytes. It includes objects reclaimed by both
+minor and major garbage collections. `bytesPerBatch` estimates the heap bytes
+allocated for one sample of the row, including all its updates. It can miss
+rare allocations. A zero indicates no observed allocations. The per-function
+breakdown can include runtime work and functions inlined by V8.
+The estimate excludes the backing memory of external buffers and GPU resources.
+
+Use `pnpm ref:diff` with Godot and `pnpm test:vscode:csp` for image and file
+change checks. The CPU digests detect changes to the renderer's inputs to the
+GPU. They cannot establish what arrives at the screen.

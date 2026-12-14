@@ -206,8 +206,8 @@ describe('renderReference live resize', () => {
     expect(SETTLE_INITIAL_MS).toBeGreaterThan(500);
     expect(RENDER_QUIET_MSEC).toBeGreaterThan(500);
     const script = bootstrap({ resizeTo: priorSizes });
-    expect(script).toContain('for size in RESIZES:\n\t\tawait _converge(get_viewport(), last_frame)');
-    expect(script).toContain('last_frame = Engine.get_process_frames() + NEVER_SETTLES_CAPTURE_FRAME');
+    expect(script).toContain('for size in RESIZES:\n\t\tawait _converge(get_viewport())');
+    expect(script).toContain('_capture_frame = Engine.get_process_frames() + NEVER_SETTLES_CAPTURE_FRAME');
     expect(script).toContain('Time.get_ticks_msec() - quiet_since >= RENDER_QUIET_MSEC');
   });
 
@@ -297,6 +297,32 @@ describe('--set', () => {
 });
 
 describe('--call', () => {
+  it('waits for a frame before the first edit and between later writes when requested', () => {
+    const { hostCalls } = parseArgs([
+      'a.tscn',
+      '--settle',
+      '--call',
+      'A:make_current',
+      '--settle',
+      '--set',
+      'B:current=true',
+    ]);
+    expect(hostCalls.map((call) => call.method ?? call.property ?? call.settle)).toEqual([
+      true,
+      'make_current',
+      true,
+      'current',
+    ]);
+    const script = bootstrap({ hostCalls });
+    expect(script.match(/\["settle"\]/g)).toHaveLength(2);
+    expect(script.match(/await _apply_host_calls\(target\)/g)).toHaveLength(4);
+    expect(script).toContain('await _converge(target.get_viewport())');
+    expect(script).toContain('_capture_frame = Engine.get_process_frames() + NEVER_SETTLES_CAPTURE_FRAME');
+    const argv = renderArgv('/tmp/test', { resizes: 1, hostCalls });
+    expect(Number(argv[argv.indexOf('--quit-after') + 1])).toBeGreaterThan(4 * NEVER_SETTLES_CAPTURE_FRAME);
+    expect(argv).toEqual(renderArgv('/tmp/test', { resizes: 3 }));
+  });
+
   it('reads the node path and the method of a call with no arguments', () => {
     expect(parseCall('Cameras/B:make_current')).toEqual({
       path: 'Cameras/B',
@@ -329,6 +355,27 @@ describe('--call', () => {
 });
 
 describe('parseArgs', () => {
+  it('can save the captured viewport counters on software and timed renders', () => {
+    const args = ['a.tscn', '--report', 'counts.json'];
+    expect(parseArgs(args)).toMatchObject({ report: 'counts.json', gpuTimeFrames: 0 });
+    expect(parseArgs([...args, '--gpu-time', '60'])).toMatchObject({
+      report: 'counts.json',
+      gpuTimeFrames: 60,
+    });
+    expect(parseArgs(['a.tscn']).report).toBeNull();
+  });
+
+  it.each([
+    ['--report'],
+    ['--report', '--no-previews'],
+    ['--report', 'first.json', '--report', 'second.json'],
+    ['--report', './a.tscn'],
+    ['--out', 'a.png', '--report', './a.png'],
+    ['--emit-bounds', '--out', 'a.png', '--report', 'a.bounds.json'],
+  ])('refuses a missing, repeated or overlapping report target in %s', (...args) => {
+    expect(() => parseArgs(['a.tscn', ...args])).toThrow(/--report/);
+  });
+
   it('takes the scene as the sole positional argument', () => {
     expect(parseArgs(['scenes/fixtures/unit-plane-mesh.tscn']).scene).toBe(
       'scenes/fixtures/unit-plane-mesh.tscn'
@@ -1057,8 +1104,8 @@ describe('the render wait fits inside the render pass', () => {
     // Process frames count from 0, so the last wait frame is one less than the frames drawn.
     expect(NEVER_SETTLES_CAPTURE_FRAME).toBe(CONVERGENCE_FRAMES + RENDER_WAIT_MAX_FRAMES - 1);
     const wait = bootstrap().split('func _await_rendered')[1].split('\nfunc ')[0];
-    expect(bootstrap()).toContain('var last_frame := NEVER_SETTLES_CAPTURE_FRAME');
-    expect(bootstrap()).toContain('last_frame: int = NEVER_SETTLES_CAPTURE_FRAME');
+    expect(bootstrap()).toContain('var _capture_frame := NEVER_SETTLES_CAPTURE_FRAME');
+    expect(bootstrap()).toContain('if await _await_rendered(source, _capture_frame):');
     expect(wait).toContain('while Engine.get_process_frames() < last_frame:');
   });
 
@@ -1079,7 +1126,7 @@ describe('the render wait fits inside the render pass', () => {
     const lastJitter = script.split('func _await_last_fog_jitter')[1].split('\nfunc ')[0];
 
     expect(converge).toMatch(
-      /if await _await_rendered\(source, last_frame\):\n\t\tawait _await_last_fog_jitter\(source\)/
+      /if await _await_rendered\(source, _capture_frame\):\n\t\tawait _await_last_fog_jitter\(source\)/
     );
     expect(lastJitter).toContain('if not _has_fog_history(source):\n\t\treturn');
     expect(lastJitter).toContain(
@@ -1174,11 +1221,16 @@ describe('a renderer fallback', () => {
     expect(renderingMethodFallbackMessage('forward_plus', null)).toBeNull();
   });
 
-  it('writes the report from the bootstrap, after the pause', () => {
+  it('reads counters from the captured viewport after the pause and before any timing frames', () => {
     const script = bootstrap({ rendererOut: '/tmp/r.json' });
     expect(script).toContain('const RENDERER_OUT := "/tmp/r.json"');
     expect(script).toContain('RenderingServer.get_current_rendering_method()');
-    expect(script.indexOf('_write_renderer()\n')).toBeGreaterThan(script.indexOf('get_tree().paused = true'));
+    const read = script.indexOf('_write_renderer(source)\n');
+    expect(read).toBeGreaterThan(script.indexOf('get_tree().paused = true'));
+    expect(read).toBeGreaterThan(script.indexOf('func _viewport_image(source: Viewport)'));
+    expect(read).toBeLessThan(script.indexOf('var image := source.get_texture().get_image()'));
+    for (const kind of ['VISIBLE', 'SHADOW', 'CANVAS'])
+      expect(script).toContain('_render_info(source, Viewport.RENDER_INFO_TYPE_' + kind + ')');
   });
 
   it('reports the device that drew the frame', () => {

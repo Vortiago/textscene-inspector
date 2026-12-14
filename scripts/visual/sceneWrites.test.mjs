@@ -18,6 +18,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('live render boundaries', () => {
+  it('can settle the initial frame and each group of edits independently', async () => {
+    const { node } = host();
+    const rendered = [];
+    const settle = async () => {
+      rendered.push(node.set.mock.calls.length);
+    };
+    const frame = { settle: true };
+    await applySceneWrites(page, [frame, write, write, frame, write, frame], settle);
+    expect(rendered).toEqual([0, 2, 3]);
+  });
+  it('stops before the next write if the previous frame failed to render', async () => {
+    const { node } = host();
+    await expect(
+      applySceneWrites(page, [{ settle: true }, write], async () => {
+        throw new Error('timeout');
+      })
+    ).rejects.toThrow('timeout');
+    expect(node.set).not.toHaveBeenCalled();
+  });
+});
+
 describe('prepareSceneWrite', () => {
   it('loads the same resource as a reference write without mutating the node', async () => {
     const { node, scene, variant } = host();

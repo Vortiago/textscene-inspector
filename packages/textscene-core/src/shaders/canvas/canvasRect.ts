@@ -1,11 +1,14 @@
 import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math.js';
-import type { Rect2 } from '../../godot/math/rect2.js';
+import { rect2SetInto, type Rect2 } from '../../godot/math/rect2.js';
 import {
   type CanvasItemDraw,
   FLAGS,
   instanceBatchGeometry,
   instanceRecord,
+  modulatedInto,
+  zeroBatchGeometry,
+  WHITE,
   modulated,
   type InstanceRecord,
 } from './canvasInstance.js';
@@ -34,6 +37,19 @@ export interface CanvasRectCommand {
   readonly flags: number;
 }
 
+/** A region the batch owns, with separate storage for both rects. */
+export type MutableCanvasRectCommand = { -readonly [K in keyof CanvasRectCommand]: CanvasRectCommand[K] };
+
+interface RegionOptions {
+  readonly transpose?: boolean;
+  readonly clipUv?: boolean;
+}
+
+/** Rect storage for one command. Both rects belong to the caller even when the inputs alias. */
+export function mutableCanvasRect(): MutableCanvasRectCommand {
+  return { rect: { x: 0, y: 0, w: 0, h: 0 }, source: { x: 0, y: 0, w: 0, h: 0 }, modulate: WHITE, flags: 0 };
+}
+
 /**
  * `canvas_item_add_texture_rect_region` (`renderer_canvas_cull.cpp:1624`): a negative size flips.
  * @perFrame
@@ -42,8 +58,22 @@ export function textureRectRegion(
   rect: Rect2,
   source: Rect2,
   modulate: Rgba,
-  { transpose = false, clipUv = false } = {}
+  options?: RegionOptions
 ): CanvasRectCommand {
+  return textureRectRegionInto(mutableCanvasRect(), rect, source, modulate, options);
+}
+
+/**
+ * Writes a texture region into the batch's record, recalculating both flips and all flags on every edit.
+ * @perFrame
+ */
+export function textureRectRegionInto(
+  out: MutableCanvasRectCommand,
+  rect: Rect2,
+  source: Rect2,
+  modulate: Rgba,
+  options?: RegionOptions
+): MutableCanvasRectCommand {
   let flags: number = CANVAS_RECT.REGION;
   let { w, h } = rect;
   let sourceW = source.w;
@@ -64,19 +94,18 @@ export function textureRectRegion(
     flags ^= CANVAS_RECT.FLIP_V;
     sourceH = -sourceH;
   }
-  if (transpose) {
+  if (options?.transpose) {
     flags |= CANVAS_RECT.TRANSPOSE;
     const width = w;
     w = h;
     h = width;
   }
-  if (clipUv) flags |= CANVAS_RECT.CLIP_UV;
-  return {
-    rect: { x: rect.x, y: rect.y, w, h },
-    source: { x: source.x, y: source.y, w: sourceW, h: sourceH },
-    modulate,
-    flags,
-  };
+  if (options?.clipUv) flags |= CANVAS_RECT.CLIP_UV;
+  rect2SetInto(out.rect, rect.x, rect.y, w, h);
+  rect2SetInto(out.source, source.x, source.y, sourceW, sourceH);
+  out.modulate = modulate;
+  out.flags = flags;
+  return out;
 }
 
 /** `InstanceData` of `command` with no light (`renderer_canvas_render_rd.cpp:2406-2531`). */
@@ -99,9 +128,10 @@ export function writeRectInstance(
   { floats, words }: InstanceRecord,
   command: CanvasRectCommand,
   item: CanvasItemDraw,
-  texelSize: TexelSize | undefined
+  texelSize: TexelSize | undefined,
+  modulation: Rgba = { r: 0, g: 0, b: 0, a: 0 }
 ): void {
-  const { r, g, b, a } = modulated(command.modulate, item);
+  const { r, g, b, a } = modulatedInto(modulation, command.modulate, item);
   writeLanes(floats, CANVAS_RECT_MODULATION, r, g, b, a);
   writeDestRect(floats, command.rect);
   writeSourceRect(floats, command, texelSize);
@@ -155,6 +185,11 @@ function instanceFlags(flags: number): number {
  */
 export function quadBatchGeometry(records: readonly ArrayBuffer[]): THREE.InstancedBufferGeometry {
   return instanceBatchGeometry(records, CANVAS_QUAD_FLOAT_ATTRIBUTES, CANVAS_QUAD_INDICES);
+}
+
+/** The same quad layout when all the records start empty. */
+export function emptyQuadBatchGeometry(count: number): THREE.InstancedBufferGeometry {
+  return zeroBatchGeometry(count, CANVAS_QUAD_FLOAT_ATTRIBUTES, CANVAS_QUAD_INDICES);
 }
 
 /** The nine-patch of `CanvasItem.draw_style_box` and `NinePatchRect`: `Item::CommandNinePatch`. */

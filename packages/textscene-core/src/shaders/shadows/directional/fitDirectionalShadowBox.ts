@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { snapped } from '../../../godot/math/math.js';
 import {
+  DIRECTIONAL_SHADOW_CASTER_CULL_REACH,
+  centredSplitExtent,
   directionalShadowSlice,
   directionalShadowSnapStep,
   directionalShadowTexelSize,
@@ -57,10 +59,10 @@ export interface DirectionalShadowBox {
 }
 
 /** The light's axes, as three's `lookAt` builds them. +Z points back towards the light. */
-interface LightAxes {
-  x: THREE.Vector3;
-  y: THREE.Vector3;
-  z: THREE.Vector3;
+export class LightAxes {
+  readonly x = new THREE.Vector3();
+  readonly y = new THREE.Vector3();
+  readonly z = new THREE.Vector3();
 }
 
 const NDC_CORNERS: readonly (readonly [number, number])[] = [
@@ -98,19 +100,22 @@ export function viewSlice(
 
 /** Fits each split's box on the light's axes. */
 export class DirectionalShadowBoxFitter {
-  private readonly axes: LightAxes;
-
   /** @perFrame */
-  constructor(private readonly input: DirectionalShadowFitInput) {
-    this.axes = lightAxes(input.lightPosition, input.targetPosition, input.up);
+  constructor(
+    private readonly input: DirectionalShadowFitInput,
+    private readonly axes = new LightAxes()
+  ) {
+    // Match three's LightShadow.updateMatrices, including its choice of roll.
+    scratchBasis.lookAt(input.lightPosition, input.targetPosition, input.up);
+    scratchBasis.extractBasis(axes.x, axes.y, axes.z);
   }
 
   /**
    * A box over a depth range of the view, or null for no finite box, as a non-invertible camera gives.
    * @perFrame
    */
-  fit(depths: DirectionalShadowSlice): DirectionalShadowBox | null {
-    return fitBox(this.input, this.axes, depths);
+  fit(depths: DirectionalShadowSlice, casters?: THREE.Frustum): DirectionalShadowBox | null {
+    return fitBox(this.input, this.axes, depths, casters);
   }
 }
 
@@ -118,7 +123,8 @@ export class DirectionalShadowBoxFitter {
 function fitBox(
   input: DirectionalShadowFitInput,
   axes: LightAxes,
-  depths: DirectionalShadowSlice
+  depths: DirectionalShadowSlice,
+  casters?: THREE.Frustum
 ): DirectionalShadowBox | null {
   const { camera, declaration, shadowMapSize } = input;
   const { center: centre, radius } = paddedSphere(
@@ -132,7 +138,9 @@ function fitBox(
   // `renderer_scene_cull.cpp:2284`, `:2327`
   const zFar = centreZ - radius;
   const zNear = centreZ + radius + declaration.pancakeSize;
-  const halfWidth = radius + softShadowExpand(declaration.softShadowAngle, zNear - zFar);
+  const expansion = softShadowExpand(declaration.softShadowAngle, zNear - zFar);
+  if (casters) fitCasterPlanes(casters, axes, scratchCorners, expansion);
+  const halfWidth = radius + expansion;
   const step = directionalShadowSnapStep(halfWidth, shadowMapSize);
   const xMin = snapped(centreX - halfWidth, step);
   const xMax = snapped(centreX + halfWidth, step);
@@ -155,6 +163,44 @@ function fitBox(
     zRange: zNear - zFar,
   };
   return isFiniteBox(box) ? box : null;
+}
+
+/**
+ * Take the extrema before padding or snapping the camera (renderer_scene_cull.cpp:2233-2260,2289-2323).
+ * @perFrame
+ */
+function fitCasterPlanes(
+  target: THREE.Frustum,
+  axes: LightAxes,
+  corners: THREE.Vector3[],
+  expand: number
+): void {
+  let minX = Infinity,
+    minY = Infinity,
+    minZ = Infinity;
+  let maxX = -Infinity,
+    maxY = -Infinity,
+    maxZ = -Infinity;
+  for (let i = 0; i < corners.length; i++) {
+    const corner = corners[i]!;
+    const x = axes.x.dot(corner);
+    const y = axes.y.dot(corner);
+    const z = axes.z.dot(corner);
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    minZ = Math.min(minZ, z);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+    maxZ = Math.max(maxZ, z);
+  }
+  // three's frustum normals point inwards. Godot's point outwards.
+  const planes = target.planes;
+  planes[0]!.set(axes.x, maxX + expand).normal.negate();
+  planes[1]!.set(axes.x, expand - minX);
+  planes[2]!.set(axes.y, maxY + expand).normal.negate();
+  planes[3]!.set(axes.y, expand - minY);
+  planes[4]!.set(axes.z, maxZ + DIRECTIONAL_SHADOW_CASTER_CULL_REACH).normal.negate();
+  planes[5]!.set(axes.z, -minZ);
 }
 
 /** Field by field, so the check builds no array on every render. */
@@ -193,9 +239,15 @@ function writeCameraSliceCorners(
   farDepth: number,
   corners: THREE.Vector3[]
 ): THREE.Vector3[] {
+  // Undo the lens offset only for the split. The tighter light cull takes the actual viewing frustum.
+  const m = camera.projectionMatrix.elements;
+  const orthogonal = m[11] === 0;
+  const extent = orthogonal ? 1 : centredSplitExtent(m[0]!, m[8]!);
+  const centreX = orthogonal ? m[12]! : -m[8]!;
+  const centreY = orthogonal ? m[13]! : -m[9]!;
   for (let ray = 0; ray < NDC_CORNERS.length; ray++) {
-    const x = NDC_CORNERS[ray]![0];
-    const y = NDC_CORNERS[ray]![1];
+    const x = centreX + NDC_CORNERS[ray]![0] * extent;
+    const y = centreY + NDC_CORNERS[ray]![1] * extent;
     scratchOnNearPlane.set(x, y, -1).applyMatrix4(camera.projectionMatrixInverse);
     scratchOnFarPlane.set(x, y, 1).applyMatrix4(camera.projectionMatrixInverse);
     writeCornerAtDepth(camera, nearDepth, corners[2 * ray]!);
@@ -228,19 +280,4 @@ function pointAtDepth(
 ): THREE.Vector3 {
   const t = (-depth - a.z) / (b.z - a.z);
   return target.copy(a).lerp(b, t);
-}
-
-/**
- * Built by `Matrix4.lookAt` as three's `LightShadow.updateMatrices` does, so the box matches three's.
- * @perFrame
- */
-function lightAxes(
-  lightPosition: THREE.Vector3,
-  targetPosition: THREE.Vector3,
-  up: THREE.Vector3
-): LightAxes {
-  const axes: LightAxes = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
-  scratchBasis.lookAt(lightPosition, targetPosition, up);
-  scratchBasis.extractBasis(axes.x, axes.y, axes.z);
-  return axes;
 }

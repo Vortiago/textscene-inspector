@@ -11,6 +11,7 @@ import {
   splitTopLevel,
 } from '../godot/string/string.js';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
+import { DEFAULT_TIGHTER_SHADOW_CASTER_CULLING } from '../godot/rendering/lights/shadowCasterCull.js';
 import {
   DEFAULT_FAST_FILTER_QUALITY,
   type FastFilterQuality,
@@ -312,6 +313,14 @@ export function projectSdfSettings(settings: ProjectSettings | null): SdfSetting
  */
 export function projectShadowAtlasSize(settings: ProjectSettings | null): number {
   return canvasShadowAtlasSize(parseOptionalInt(settings?.['rendering/2d/shadow_atlas/size']));
+}
+
+/** The camera and light test before the directional split tests (renderer_scene_cull.cpp:3136). */
+export function projectTighterShadowCasterCulling(settings: ProjectSettings | null): boolean {
+  return (
+    boolSlotValue(settings?.['rendering/lights_and_shadows/tighter_shadow_caster_culling']) ??
+    DEFAULT_TIGHTER_SHADOW_CASTER_CULLING
+  );
 }
 
 const POSITIONAL_SHADOW_SETTING = 'rendering/lights_and_shadows/positional_shadow/';

@@ -406,10 +406,17 @@ export function vec3(flag, raw) {
   return parts;
 }
 
+/** One destination for the measurement, separate from the scene and image it describes. */
+export function reportPath(previous, next) {
+  if (previous || !next || next.startsWith('--')) throw new Error('--report needs one output path');
+  return next;
+}
+
 export function parseArgs(argv) {
   const args = {
     scene: null,
     out: null,
+    report: null,
     width: null,
     height: null,
     previews: true,
@@ -445,6 +452,9 @@ export function parseArgs(argv) {
     switch (arg) {
       case '--out':
         args.out = argv[++i];
+        break;
+      case '--report':
+        args.report = reportPath(args.report, argv[++i]);
         break;
       case '--width':
         args.width = positiveNumber('--width', argv[++i]);
@@ -518,6 +528,9 @@ export function parseArgs(argv) {
       case '--rendering-driver':
         args.renderingDriver = oneOf('--rendering-driver', DRIVER_NAMES, argv[++i]);
         break;
+      case '--settle':
+        args.hostCalls.push({ settle: true });
+        break;
       case '--set':
         // A host's write through the scene: the same `set` before the capture.
         args.hostCalls.push(parseSet(argv[++i]));
@@ -533,6 +546,13 @@ export function parseArgs(argv) {
   }
   if (args.mode === IN_GAME_MODE) refuseIgnoredByInGame(given);
   if (args.gpuTimeFrames > 0) refuseUntimed(args);
+  if (args.scene && args.report) {
+    const out = args.out ?? defaultOutPath(args);
+    const targets = [args.scene, out];
+    if (args.emitBounds) targets.push(out.replace(/\.png$/, '.bounds.json'));
+    if (targets.some((path) => resolve(path) === resolve(args.report)))
+      throw new Error('--report must be separate from the scene, image and bounds');
+  }
 
   return args;
 }
@@ -821,8 +841,9 @@ export function harnessWarnings(output) {
   return output.split('\n').filter((line) => line.startsWith(HARNESS_WARNING_PREFIX));
 }
 
-/** One HOST_CALLS row of GDScript for a `--set` or a `--call`. */
+/** One HOST_CALLS row for a write, a call or a wait for the preceding changes to render. */
 function hostCallRow(call) {
+  if (call.settle) return '["settle"]';
   if ('property' in call)
     return `["set", ${gdString(call.path)}, ${gdString(call.property)}, ${gdString(call.text)}]`;
   return `["call", ${gdString(call.path)}, ${gdString(call.method)}, [${call.args.map(gdString).join(', ')}]]`;
@@ -907,8 +928,7 @@ const FOG_HISTORY_MAX_CYCLES := ${FOG_HISTORY_MAX_CYCLES}
 const RENDER_QUIET_FRAMES := ${RENDER_QUIET_FRAMES}
 const RENDER_QUIET_MSEC := ${RENDER_QUIET_MSEC}
 const NEVER_SETTLES_CAPTURE_FRAME := ${NEVER_SETTLES_CAPTURE_FRAME}
-# Each --set and --call in order: the kind, the node path from the scene's root node, the property
-# or the method, and the str_to_var text of the value or of each argument.
+# Host operations in order. Only --set and --call carry a path, a name and Variant arguments.
 const HOST_CALLS := [
 ${hostCalls.map((call) => `\t${hostCallRow(call)},`).join('\n')}
 ]
@@ -918,6 +938,7 @@ ${gpuTimeScript({ frames: gpuTimeFrames, out: gpuTimeOut })}
 # Set by a refusal inside the render, so the ONE quit() below carries a non-zero
 # exit code. A mid-walk quit() would be reset to 0 by that same call.
 var _refused := false
+var _capture_frame := NEVER_SETTLES_CAPTURE_FRAME
 
 func _ready() -> void:
 	# A fixed seed, because a GPUParticles3D without use_fixed_seed takes its seed from
@@ -943,7 +964,6 @@ func _ready() -> void:
 	# The game is paused too: time stays 0, so a player that starts on ready shows its first frame.
 	if PREVIEWS or IN_GAME:
 		get_tree().paused = true
-	_write_renderer()
 	var target: Node = load(SCENE_PATH).instantiate()
 	# Before ANY add_child: entering the tree is what fires _ready.
 	if PREVIEWS or IN_GAME:
@@ -972,6 +992,11 @@ func _ready() -> void:
 # A host's writes and calls, as the scene's set and call give them, in the order given.
 func _apply_host_calls(target: Node) -> void:
 	for entry in HOST_CALLS:
+		if entry[0] == "settle":
+			if PREVIEWS:
+				_freeze_game_logic(target)
+			await _converge(target.get_viewport())
+			continue
 		var node := target.get_node_or_null(NodePath(entry[1]))
 		if node == null:
 			printerr("--", entry[0], " names no node: ", entry[1])
@@ -999,7 +1024,7 @@ func _render_3d(target: Node) -> void:
 	# the paused tree runs no internal process to spend it later.
 	_advance_particles(target)
 	add_child(target)
-	_apply_host_calls(target)
+	await _apply_host_calls(target)
 	if PREVIEWS:
 		_freeze_game_logic(target)
 		_hide_2d()
@@ -1008,12 +1033,10 @@ func _render_3d(target: Node) -> void:
 	if not _build_csg(target):
 		return
 	_place_camera(target)
-	var last_frame := NEVER_SETTLES_CAPTURE_FRAME
 	for size in RESIZES:
-		await _converge(get_viewport(), last_frame)
+		await _converge(get_viewport())
 		get_window().size = size
-		last_frame = Engine.get_process_frames() + NEVER_SETTLES_CAPTURE_FRAME
-	await _converge(get_viewport(), last_frame)
+	await _converge(get_viewport())
 	_save_capture(get_viewport())
 ${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(get_viewport())\n' : ''}	_write_bounds(target)
 
@@ -1029,6 +1052,7 @@ func _save_project_rect(source: Viewport) -> void:
 # screen converts them to sRGB (renderer_compositor_rd.cpp:98). Converted as floats, since
 # Image.linear_to_srgb only reads 8-bit images and would round before it converts.
 func _viewport_image(source: Viewport) -> Image:
+	_write_renderer(source)
 	var image := source.get_texture().get_image()
 	if source.use_hdr_2d:
 		_linear_to_srgb_in_place(image)
@@ -1074,7 +1098,7 @@ func _render_2d(target: Node) -> void:
 		_disable_2d_cameras(target)
 	vp.add_child(target)
 	_advance_particles(target)
-	_apply_host_calls(target)
+	await _apply_host_calls(target)
 	if PREVIEWS:
 		_freeze_game_logic(target)
 	await _converge(vp)
@@ -1106,7 +1130,7 @@ func _render_2d_root(target: Node) -> void:
 	await get_tree().process_frame
 	get_tree().root.add_child(target)
 	_advance_particles(target)
-	_apply_host_calls(target)
+	await _apply_host_calls(target)
 	if PREVIEWS:
 		_freeze_game_logic(target)
 	await _converge(get_tree().root)
@@ -1254,7 +1278,7 @@ func _render_in_game(target: Node) -> void:
 	await get_tree().process_frame
 	_advance_particles(target)
 	get_tree().root.add_child(target)
-	_apply_host_calls(target)
+	await _apply_host_calls(target)
 	_run_skeleton_stacks(target)
 	await _converge(get_tree().root)
 	_save_window_capture(get_tree().root)
@@ -1358,13 +1382,15 @@ func _take_preview_seed(emitter: Node) -> void:
 # ends a scene that never settles at NEVER_SETTLES_CAPTURE_FRAME, whatever this
 # count is. Our side reaches the same standstill by screenshots until two are
 # byte-identical.
-func _converge(source: Viewport, last_frame: int = NEVER_SETTLES_CAPTURE_FRAME) -> void:
+func _converge(source: Viewport) -> void:
 	for _i in CONVERGENCE_FRAMES:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	await _await_reflection_probe_captures(source)
-	if await _await_rendered(source, last_frame):
+	if await _await_rendered(source, _capture_frame):
 		await _await_last_fog_jitter(source)
+	# A resize or a host edit gets a new wait even if the preceding picture used every frame.
+	_capture_frame = Engine.get_process_frames() + NEVER_SETTLES_CAPTURE_FRAME
 
 # An UPDATE_ONCE ReflectionProbe renders its faces in one frame, then filters one
 # roughness layer per frame: at most roughness_layers frames in all on Forward+
@@ -1476,18 +1502,33 @@ func _environment_in_effect(source: Viewport) -> Environment:
 
 # The method, driver and device that drew this frame, which the caller compares
 # with the ones it asked for: a fallback renders without failing.
-func _write_renderer() -> void:
+func _write_renderer(source: Viewport) -> void:
 	if RENDERER_OUT == "":
 		return
 	var file := FileAccess.open(RENDERER_OUT, FileAccess.WRITE)
 	if file == null:
 		return
 	file.store_string(JSON.stringify({
+		"version": Engine.get_version_info().string,
 		"method": RenderingServer.get_current_rendering_method(),
 		"driver": RenderingServer.get_current_rendering_driver_name(),
 		"adapter": RenderingServer.get_video_adapter_name(),
+		"viewport": {
+			"size": [source.get_texture().get_width(), source.get_texture().get_height()],
+			"visible": _render_info(source, Viewport.RENDER_INFO_TYPE_VISIBLE),
+			"shadow": _render_info(source, Viewport.RENDER_INFO_TYPE_SHADOW),
+			"canvas": _render_info(source, Viewport.RENDER_INFO_TYPE_CANVAS),
+		},
 	}))
 	file.close()
+
+# Preserve each backend's counters. GLES3 includes shadow draws in the visible draw count.
+func _render_info(source: Viewport, kind: Viewport.RenderInfoType) -> Dictionary:
+	return {
+		"objects": source.get_render_info(kind, Viewport.RENDER_INFO_OBJECTS_IN_FRAME),
+		"primitives": source.get_render_info(kind, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
+		"drawCalls": source.get_render_info(kind, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
+	}
 
 func _write_mode(kind: String) -> void:
 	if MODE_OUT == "":
@@ -1679,8 +1720,9 @@ script = ExtResource("1")
  */
 export function renderArgv(
   work,
-  { renderingDriver = null, debugCollisions = false, gpuTimeFrames = 0, resizes = 0 } = {}
+  { renderingDriver = null, debugCollisions = false, gpuTimeFrames = 0, resizes = 0, hostCalls = [] } = {}
 ) {
+  const waits = hostCalls.filter((call) => call.settle).length;
   const timedFrames = gpuTimeFrames > 0 ? GPU_TIME_WARMUP_FRAMES + gpuTimeFrames : 0;
   const argv = [
     '--path',
@@ -1688,7 +1730,7 @@ export function renderArgv(
     '--fixed-fps',
     String(REFERENCE_FIXED_FPS),
     '--quit-after',
-    String(RENDER_QUIT_AFTER_FRAMES * (1 + resizes) + timedFrames),
+    String(RENDER_QUIT_AFTER_FRAMES * (1 + resizes + waits) + timedFrames),
   ];
   if (debugCollisions) argv.push('--debug-collisions');
   if (timedFrames > 0) argv.push(...GPU_TIME_ARGV);
@@ -1785,7 +1827,8 @@ function stallReason(result) {
     : `failed: ${result.error.message}`;
 }
 
-function runGodot(args, { display, screen = null, onHostGpu = false }) {
+/** Run one engine pass with the reference harness's display, driver and timeout handling. */
+export function runGodot(args, { display, screen = null, onHostGpu = false }) {
   const plan = godotSpawnPlan(args, {
     display,
     screen,
@@ -2012,11 +2055,14 @@ async function renderInto(
   });
 
   const resizes = priorSizes?.length ?? 0;
-  const render = runGodot(renderArgv(work, { renderingDriver, debugCollisions, gpuTimeFrames, resizes }), {
-    display: true,
-    onHostGpu,
-    screen: rootWindow ? canvas2DSize : inGame ? windowSize : null,
-  });
+  const render = runGodot(
+    renderArgv(work, { renderingDriver, debugCollisions, gpuTimeFrames, resizes, hostCalls }),
+    {
+      display: true,
+      onHostGpu,
+      screen: rootWindow ? canvas2DSize : inGame ? windowSize : null,
+    }
+  );
   if (!existsSync(resolve(out))) {
     // A bare "produced no image" with an empty stderr would hide the spawn error, and an expiry's
     // exit code would read as a crash.
@@ -2071,7 +2117,7 @@ async function renderInto(
   const resized =
     gpuTime && gpuTimeSizeMessage(gpuTime.device.size, timedSize(rendered, { width, height, canvas2DSize }));
   if (resized) await refuse(resized);
-  return { workDir: work, out: resolve(out), mode: rendered, warnings, gpuTime };
+  return { workDir: work, out: resolve(out), mode: rendered, warnings, gpuTime, renderer: rendererReport };
 }
 
 /** A recording that does not parse is refused, naming a stall, which can leave it half-written. */
@@ -2142,6 +2188,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.scene) {
     console.error('usage: pnpm ref:godot <scene.tscn> [--out png] [--camera x,y,z]');
+    console.error('       [--report file.json]  (capture options, viewport counters and any GPU timing)');
     console.error(
       '       [--look-at x,y,z] [--probe x,y] [--patch n] [--no-previews] [--width n] [--height n]'
     );
@@ -2162,6 +2209,7 @@ async function main() {
         'takes none of --scene-camera, --no-previews, --camera, --look-at, --frame, --fov, ' +
         '--emit-bounds, --width, --height)'
     );
+    console.error('       [--settle]  (wait for a rendered scene here, before the next edit)');
     console.error(
       '       [--set path:property=text]  (before the capture, get_node(path).set(property, ' +
         'str_to_var(text)) from the scene root; repeatable)'
@@ -2188,7 +2236,20 @@ async function main() {
   const out = args.out ?? defaultOutPath(args);
   await mkdir(dirname(out), { recursive: true });
   const boundsOut = args.emitBounds ? out.replace(/\.png$/, '.bounds.json') : null;
-  const { out: written, mode, warnings, gpuTime } = await renderReference({ ...args, out, boundsOut });
+  const { report, ...capture } = args;
+  const {
+    out: written,
+    mode,
+    warnings,
+    gpuTime,
+    renderer,
+  } = await renderReference({ ...capture, out, boundsOut });
+  if (report) {
+    if (!renderer?.viewport) throw new Error('--report needs the captured viewport counters');
+    const result = { capture, image: written, mode, warnings, renderer, gpuTime };
+    await mkdir(dirname(resolve(report)), { recursive: true });
+    await writeFile(resolve(report), JSON.stringify(result, null, 2) + '\n');
+  }
   for (const warning of warnings) console.warn(warning);
   console.log(`Rendered ${written}${mode ? ` (${mode})` : ''}`);
   if (gpuTime) console.log(formatGpuTime(gpuTime));

@@ -13,6 +13,7 @@ import {
   projectTimeRolloverSeconds,
   projectSdfSettings,
   projectShadowAtlasSize,
+  projectTighterShadowCasterCulling,
   DEFAULT_THEME_SCALE,
   declaredAutoloads,
   enabledEditorPlugins,
@@ -498,6 +499,16 @@ describe('projectPrimitiveMeshTexelSize', () => {
   it('takes a size at or below zero as 0.2, as every PrimitiveMesh does (edge case)', () => {
     expect(projectPrimitiveMeshTexelSize({ [KEY]: '0' })).toBe(0.2);
     expect(projectPrimitiveMeshTexelSize({ [KEY]: '-1' })).toBe(0.2);
+  });
+});
+
+describe('projectTighterShadowCasterCulling', () => {
+  const key = 'rendering/lights_and_shadows/tighter_shadow_caster_culling';
+  it('uses the project flag and keeps the engine default without one', () => {
+    expect(projectTighterShadowCasterCulling(null)).toBe(true);
+    expect(projectTighterShadowCasterCulling({})).toBe(true);
+    expect(projectTighterShadowCasterCulling({ [key]: 'true' })).toBe(true);
+    expect(projectTighterShadowCasterCulling({ [key]: 'false' })).toBe(false);
   });
 });
 

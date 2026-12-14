@@ -7,6 +7,24 @@ milliseconds. If the scene never settles, the harness warns and saves the pictur
 frame `NEVER_SETTLES_CAPTURE_FRAME`, counted from the frame the scene enters. That capture is the
 harness frame, which the previewer's `HARNESS_CAPTURE` names.
 
+## Editing a settled scene
+
+In `pnpm ref:diff`, `--settle` waits for the preceding scene changes to render on both sides.
+Place it first to edit after the initial load, or between writes to let deferred work finish.
+Godot can keep an instance uniform's previous default across a material change once the
+renderer has assigned its slot. A write during scene construction can miss that state.
+
+```sh
+pnpm ref:diff unit-canvas-shader-instance-uniforms.tscn --settle \
+  --set Warm:instance_shader_parameters/strength=0.84 --settle \
+  --set Warm:instance_shader_parameters/strength=null --keep
+```
+
+Each explicit wait starts a fresh frame budget for the next stage. The reference sets up
+the final 3D view after the writes. Only the final picture enters the comparison.
+Without the flag, adjacent writes still run together. The same ordered operations are
+available in a visual scene's `hostCalls` array with `{ settle: true }`.
+
 ## What is pending
 
 **Pipeline compilation.** Godot compiles a material's pipeline in the background and draws the

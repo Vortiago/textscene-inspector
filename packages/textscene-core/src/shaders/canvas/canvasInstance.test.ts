@@ -4,6 +4,7 @@ import {
   FLAGS,
   batchRecordsOf,
   instanceRecord,
+  modulatedInto,
   writeBatchRecords,
   writeBatchWorld,
 } from './canvasInstance.js';
@@ -21,6 +22,31 @@ const worldOfRecord = (geometry: THREE.InstancedBufferGeometry, index: number) =
   const buffer = (geometry.getAttribute('attrib_A') as THREE.InterleavedBufferAttribute).data;
   return [...buffer.array.slice(index * buffer.stride, index * buffer.stride + 6)];
 };
+
+describe('modulatedInto', () => {
+  const item = { transform: IDENTITY, finalModulate: { r: 0.5, g: 1, b: 2, a: 0.5 } };
+  const tint = Object.freeze({ r: 1, g: 0.5, b: 0.25, a: 0.5 });
+
+  it('writes the product of command and item, including alpha, into the supplied storage', () => {
+    const out = { ...tint };
+    expect(modulatedInto(out, tint, item)).toBe(out);
+    expect(out).toEqual({ r: 0.5, g: 0.5, b: 0.5, a: 0.25 });
+  });
+
+  it('converts the product to linear after modulation in an HDR canvas', () => {
+    const out = { ...tint };
+    modulatedInto(out, out, { ...item, usesLinearColors: true });
+    const half = 0.21404114365577698;
+    expect(out).toEqual({ r: half, g: half, b: half, a: 0.25 });
+  });
+
+  it('overwrites all channels after a colour edit even for a transparent item (edge case)', () => {
+    const out = { ...tint };
+    modulatedInto(out, tint, item);
+    modulatedInto(out, tint, { ...item, finalModulate: { r: 0, g: -1, b: 1, a: 0 } });
+    expect(out).toEqual({ r: 0, g: -0.5, b: 0.25, a: 0 });
+  });
+});
 
 describe('batchRecordsOf', () => {
   it('hands the same records of a geometry each time, so a frame builds none', () => {
@@ -92,5 +118,26 @@ describe('writeBatchRecords', () => {
     writeBatchRecords(geometry, { transform: IDENTITY, finalModulate: WHITE }, 2, () => {});
 
     expect(buffers.map(({ version }) => version)).toEqual(versions.map((version) => version + 1));
+  });
+
+  it('clears unused lanes and the instance offset before reusing the same staging record', () => {
+    const geometry = batch();
+    const start = { transform: MOVED, finalModulate: WHITE, instanceUniformsLocation: 92 };
+    const end = { transform: IDENTITY, finalModulate: WHITE };
+    const borrowed: ArrayBuffer[] = [];
+    writeBatchRecords(geometry, start, 1, (record) => {
+      borrowed.push(record.bytes);
+      record.floats[12] = 11;
+      record.words[FLAGS] = 0xffffffff;
+      record.words[31] = 0x7fc00000;
+    });
+    const fresh = instanceRecord(end);
+    writeBatchRecords(geometry, end, 1, (record) => {
+      expect(record.bytes).toBe(borrowed[0]);
+      expect(record.words).toEqual(fresh.words);
+      expect(record.bytes).not.toBe(fresh.bytes);
+    });
+    expect(worldOfRecord(geometry, 0)).toEqual([1, 0, 0, 1, 0, 0]);
+    geometry.dispose();
   });
 });

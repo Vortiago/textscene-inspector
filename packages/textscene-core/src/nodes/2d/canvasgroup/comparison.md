@@ -65,6 +65,13 @@ A ShaderMaterial on the group replaces the group shader. Its `hint_screen_textur
 the group buffer, so the shader sees the children over transparent black and draws over the whole
 fitted rect. The read takes the uniform's filter and repeat hints, as the `canvas-group-shader-hints` golden shows.
 
+## Sibling groups
+
+<!-- compare: image=unit-canvas-group-siblings status=done fixture=unit-canvas-group-siblings.tscn -->
+
+Each group reads its own buffer even when adjacent groups use the same shader. Both pairs of
+squares show blue over red at half opacity in the overlap.
+
 ## Nested group
 
 <!-- compare: image=unit-canvas-group-nested status=done fixture=unit-canvas-group-nested.tscn -->

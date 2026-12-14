@@ -20,13 +20,15 @@ function useNoticedRevision(scene: Scene | undefined): number {
   const store = useMemo(() => {
     let noticed = scene?.revision() ?? 0;
     return {
-      subscribe: (listener: () => void) =>
-        scene
-          ? scene.subscribe(() => {
-              noticed = scene.revision();
-              listener();
-            })
-          : subscribeToNothing(),
+      subscribe: (listener: () => void) => {
+        if (!scene) return subscribeToNothing();
+        // React rechecks the snapshot after subscribing. An edit during mount may be the last notice.
+        noticed = scene.revision();
+        return scene.subscribe(() => {
+          noticed = scene.revision();
+          listener();
+        });
+      },
       read: () => noticed,
     };
   }, [scene]);

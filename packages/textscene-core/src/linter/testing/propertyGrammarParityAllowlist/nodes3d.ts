@@ -331,7 +331,6 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     linterOnly: [
       'gi_lightmap_texel_scale',
       'lod_bias',
-      'extra_cull_margin',
       'ignore_occlusion_culling',
       'sorting_offset',
       'sorting_use_aabb_center',

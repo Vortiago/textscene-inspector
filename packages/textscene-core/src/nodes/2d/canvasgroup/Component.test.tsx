@@ -33,10 +33,10 @@ vi.mock('../../../r3f/canvasGroup/groupRectCommand', async (importActual) => {
   const actual = await importActual<typeof import('../../../r3f/canvasGroup/groupRectCommand')>();
   return {
     ...actual,
-    groupRectCommand: (...args: Parameters<typeof actual.groupRectCommand>) => {
-      const command = actual.groupRectCommand(...args);
-      placedRects.push(command);
-      return command;
+    fitGroupRectInto: (...args: Parameters<typeof actual.fitGroupRectInto>) => {
+      const commands = actual.fitGroupRectInto(...args);
+      placedRects.push(commands[0]);
+      return commands;
     },
   };
 });

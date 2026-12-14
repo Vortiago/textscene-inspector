@@ -6,6 +6,7 @@
 
 import { useLayoutEffect } from 'react';
 import * as THREE from 'three';
+import { transformBox } from '../../shaders/pipeline/transformBox';
 
 /** The attribute that holds each place's matrix, the name three's instanced programs read. */
 const INSTANCE_MATRIX_ATTRIBUTE = 'instanceMatrix';
@@ -90,7 +91,7 @@ export function instancesBounds(
   if (!source.boundingBox) source.computeBoundingBox();
   const boundingBox = new THREE.Box3();
   const placed = new THREE.Box3();
-  for (const matrix of matrices) boundingBox.union(placed.copy(source.boundingBox!).applyMatrix4(matrix));
+  for (const matrix of matrices) boundingBox.union(transformBox(placed.copy(source.boundingBox!), matrix));
   return { boundingBox, boundingSphere: boundingBox.getBoundingSphere(new THREE.Sphere()) };
 }
 

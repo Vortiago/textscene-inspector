@@ -14,6 +14,7 @@ import {
   showDisplayOverlay,
   FIT_QUIESCENCE_MS,
   settleCanvas,
+  settledFrame,
 } from '../previewServer.mjs';
 import { pausePlayer, seekPlayer } from './seekAnimation.mjs';
 import { applySceneWrites, selectThroughConsole } from '../sceneWrites.mjs';
@@ -68,7 +69,9 @@ export async function captureScene(pageState, baseUrl, scene) {
   if (!canvas) return { buffer: null, reason: withFailedRequests(canvasReason, diagnostics) };
 
   try {
-    await applySceneWrites(page, scene.hostCalls);
+    await applySceneWrites(page, scene.hostCalls, () =>
+      settledFrame(page, canvas, { screenshotTimeout: scene.settleTimeout })
+    );
   } catch (error) {
     return { buffer: null, reason: withFailedRequests(`scene writes: ${error.message}`, diagnostics) };
   }

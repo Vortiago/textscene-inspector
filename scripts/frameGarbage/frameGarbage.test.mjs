@@ -156,6 +156,82 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(['temporaryArray']);
   });
 
+  it('finds a temporary array at any argument position, including a typed or conditional source', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(batch, command, texture, held) {',
+        '  batch.setCommands([command]);',
+        '  batch.setSource(texture, [command] as const);',
+        '  drawMesh(texture, held ?? []);',
+        '  batch?.setCommands(texture ? held : [command] satisfies Command[]);',
+        '}'
+      )
+    ).toEqual(Array(4).fill('temporaryArray'));
+  });
+
+  it('allows a retained command list and a literal created when its owner is built', () => {
+    expect(
+      reportedOn(
+        'function makeDraw(batch, texture, command) {',
+        '  const commands = [command];',
+        '  useFrame(() => batch.setSource(texture, commands));',
+        '  batch.setCommands([command]);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('allows arrays stored in a collection or passed as the returned destination', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function build(items, map, key, source) {',
+        '  items.push([key, source]);',
+        '  map.set(key, [source]);',
+        '  return copyInto([], source);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('catches rebuilding the item lists after a clear in the same frame', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function collect(groups, items, bounds, key) {',
+        '  items.clear();',
+        '  for (let i = 0; i < groups.length; i++) items.set(groups[i], []);',
+        '  bounds.byGroup.clear();',
+        '  if (key) { bounds.byGroup.set(key, [key] as const); }',
+        '}'
+      )
+    ).toEqual(['recreatedList', 'recreatedList']);
+  });
+
+  it('leaves retained lists alone across receivers, scopes and conditional clears', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function collect(a, b, items, key, kept) {',
+        '  items.clear();',
+        '  items.set(key, kept);',
+        '  a.byGroup.clear();',
+        '  b.byGroup.set(key, []);',
+        '  if (key) { const items = b; items.set(key, []); }',
+        '  if (key) a.other.clear();',
+        '  a.other.set(key, []);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('recognises set with a typed literal even if its caller returns the result', () => {
+    expect(reportedOn(PER_FRAME, 'function draw(words) { return words.set([1, 2] as const); }')).toEqual([
+      'temporaryArray',
+    ]);
+  });
+
   it('requires a destination for toArray inside a draw', () => {
     expect(reportedOn(PER_FRAME, 'function draw(v, target) { v.toArray(); v.toArray(target, 2); }')).toEqual([
       'missingTarget',
@@ -196,6 +272,36 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
 
   it('refuses a bind', () => {
     expect(reportedOn(PER_FRAME, 'function draw(pass) { return pass.render.bind(pass); }')).toEqual(['bind']);
+  });
+
+  it('flags local views over existing bytes, including offset and typed buffer arguments', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(words) {',
+        '  const a = new Float32Array(words.buffer, words.byteOffset, words.length);',
+        "  const b = new DataView(words['buffer'] as ArrayBuffer);",
+        '  const c = words.length ? new Uint32Array(words.buffer!) : null;',
+        '}'
+      )
+    ).toEqual(['newBufferView', 'newBufferView', 'newBufferView']);
+  });
+
+  it('permits retained views, unrelated names and local storage built without a buffer view', () => {
+    expect(
+      reportedOn(
+        'const a = new Uint32Array(input.buffer);',
+        PER_FRAME,
+        'function draw(owner, input, DataView) {',
+        '  owner.words ??= new Uint32Array(input.buffer);',
+        '  const custom = new DataView(input.buffer);',
+        '  const other = new TupleArray(input.buffer);',
+        '  const initial = new Float32Array(4);',
+        '  const copy = new Float32Array(input);',
+        '  return new Int16Array(input.buffer);',
+        '}'
+      )
+    ).toEqual([]);
   });
 
   it('accepts a new value type and a typed array', () => {
@@ -371,10 +477,73 @@ describe('the per-frame garbage rule, at the draw hooks and frame callbacks', ()
   });
 });
 
+describe('the renderer box transform rule', () => {
+  const checked = (...lines) =>
+    linter
+      .verify(
+        lines.join('\n'),
+        [
+          {
+            ...CONFIG[0],
+            rules: { 'frame/use-box-transform': 'error' },
+          },
+        ],
+        'sample.ts'
+      )
+      .map((message) => message.messageId ?? message.message);
+
+  it('recognises imported boxes through copy chains, aliases and typed arguments', () => {
+    expect(
+      checked(
+        "import * as T from 'three';",
+        "import { Box3 as Bounds } from 'three';",
+        'const box = new T.Box3();',
+        'box.copy(source).expandByScalar(margin).applyMatrix4(matrix);',
+        'function draw(box: T.Box3, other: Bounds) {',
+        '  box.applyMatrix4(matrix);',
+        "  other.copy(box)['applyMatrix4'](matrix);",
+        '}',
+        'new Bounds().applyMatrix4(matrix);'
+      )
+    ).toEqual(['corners', 'corners', 'corners', 'corners']);
+  });
+
+  it('recognises a box kept per object', () => {
+    expect(
+      checked(
+        "import { perObject } from '@textscene/utils/perObject';",
+        "import { Box3 } from 'three';",
+        'const scratch = perObject(() => new Box3());',
+        'scratch(mesh).copy(source).applyMatrix4(world);'
+      )
+    ).toEqual(['corners']);
+  });
+
+  it('leaves vectors, unrelated classes and shadowed identifiers alone', () => {
+    expect(
+      checked(
+        "import { Box3 as Bounds, Vector3 } from 'three';",
+        "import { Box3 } from './other';",
+        'const box = new Bounds();',
+        'box.getCenter(v).applyMatrix4(matrix);',
+        'new Vector3().copy(v).applyMatrix4(matrix);',
+        'new Box3().applyMatrix4(matrix);',
+        'function other(box, Bounds) { box.applyMatrix4(m); new Bounds().applyMatrix4(m); }',
+        'transformBox(box, matrix);'
+      )
+    ).toEqual([]);
+  });
+});
+
 describe('the repo config', () => {
   it('applies the rule to core sources', async () => {
     const eslint = new ESLint({ cwd: findRepoRoot() });
     const config = await eslint.calculateConfigForFile('packages/textscene-core/src/r3f/sample.ts');
     expect(config.rules?.['frame/no-garbage']?.[0]).toBe(2);
+    expect(config.rules?.['frame/use-box-transform']?.[0]).toBe(2);
+    const shader = await eslint.calculateConfigForFile('packages/textscene-core/src/shaders/example.ts');
+    expect(shader.rules?.['frame/use-box-transform']?.[0]).toBe(2);
+    const godot = await eslint.calculateConfigForFile('packages/textscene-core/src/godot/example.ts');
+    expect(godot.rules?.['frame/use-box-transform']).toBeUndefined();
   });
 });

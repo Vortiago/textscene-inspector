@@ -3,11 +3,21 @@
 /** How long a write waits for its node, which a sub-scene holds once it loads. */
 const NODE_WAIT_MS = 10000;
 
-/** Applies each `{ path, property, text }` write and `{ path, method, args }` call in order. */
-export async function applySceneWrites(page, hostCalls = []) {
+/** Keep adjacent writes in one evaluation. Only an explicit settle waits for an intermediate frame. */
+export async function applySceneWrites(page, hostCalls = [], settle) {
   if (hostCalls.length === 0) return;
   await page.waitForFunction(() => window.textscene !== undefined);
-  await page.evaluate(writeInPage, { calls: hostCalls, waitMs: NODE_WAIT_MS });
+  let first = 0;
+  for (let i = 0; i <= hostCalls.length; i++) {
+    if (i < hostCalls.length && !hostCalls[i].settle) continue;
+    if (i > first)
+      await page.evaluate(writeInPage, { calls: hostCalls.slice(first, i), waitMs: NODE_WAIT_MS });
+    if (i < hostCalls.length) {
+      if (!settle) throw new Error('Expected a canvas to settle before the next edit');
+      await settle();
+    }
+    first = i + 1;
+  }
 }
 
 /** Resolve the node and value before profiling a write. The caller disposes the returned handle. */

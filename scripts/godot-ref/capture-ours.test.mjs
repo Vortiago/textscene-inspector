@@ -3,6 +3,18 @@ import { onlyRecording, parseArgs } from './capture-ours.mjs';
 import { GPU_TIME_DEFAULT_FRAMES } from './gpuTime.mjs';
 
 describe('ref:ours --gpu-time', () => {
+  it('keeps settle points between edits', () => {
+    const { hostCalls } = parseArgs([
+      'a.tscn',
+      '--set',
+      'A:visible=true',
+      '--settle',
+      '--set',
+      'A:visible=false',
+    ]);
+    expect(hostCalls.map((c) => c.text ?? c.settle)).toEqual(['true', true, 'false']);
+  });
+
   it('records the default frames when no count follows the flag, as ref:godot does', () => {
     expect(parseArgs(['a.tscn', '--2d', '--gpu-time']).gpuTimeFrames).toBe(GPU_TIME_DEFAULT_FRAMES);
   });
