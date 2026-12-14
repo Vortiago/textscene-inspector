@@ -139,6 +139,10 @@ export interface FrameRecording extends FrameStats {
   };
   /** The whole frame's GPU time, or null while no GPU result has arrived. */
   gpuSpread: GpuSpread | null;
+  /** Optional performance.now() starts and durations for matching CPU samples to measured frames. */
+  cpuFrames?: { startMs: readonly number[]; durationMs: readonly number[] };
   /** Present when the recording timed each draw, slowest first. Each draw costs its own GPU query. */
   draws?: readonly DrawStats[];
+  /** A run can measure draw calls in a second recording with its own late and missing results. */
+  drawCoverage?: Pick<FrameRecording['timings'], 'hasGpuTimer' | 'gpuSamples' | 'gpuPending' | 'gpuDropped'>;
 }

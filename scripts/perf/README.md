@@ -289,6 +289,34 @@ The report includes `replaySha256` for the initial project contents, scene path 
 file targets. The comparison also checks the edited bytes and canvas hashes. Each output
 directory contains the live and fresh screenshots and the editor logs.
 
+### Consecutive saves to the same file
+
+Give a step a `before` array to write one or more intermediate versions without
+waiting for the editor to settle. Each entry uses a replacement file relative
+to the plan and optionally waits `waitMs` milliseconds after writing it. For
+example, use this step in a plan to save three versions of one texture.
+
+```json
+{
+  "label": "two quick changes and a resize",
+  "file": "art/wall.png",
+  "before": [{ "from": "yellow.png" }, { "from": "green.png", "waitMs": 40 }],
+  "from": "large.png"
+}
+```
+
+Choose a final image that differs from the previous step and all intermediate
+versions. The preview may combine notifications. Only the settled result of the
+last save must match a fresh launch. The replay hash includes the intermediate
+bytes, their order and the requested delays.
+
+`writeMs` sums the synchronous writes. The driver starts the usual intervals at
+the first write and records the actual start offsets in `timing.writeOffsetsMs`.
+`perf:compare` reports the elapsed time between the first and last starts as
+`writeSpanMs` and subtracts it from the ready bounds for `lastWriteToReadyMinMs`
+and `lastWriteToReadyMaxMs`. A zero lower bound means the gap can be smaller
+than the uncertainty in the two clocks.
+
 ## Record the image comparison
 
 ```sh
@@ -367,7 +395,21 @@ To reproduce a timing run with software rendering, pass `--lavapipe` to
 Godot image comparisons. The default timing run still uses the host GPU.
 `--canvas WIDTHxHEIGHT` specifies the drawing area in pixels, excluding the
 editor panels. A timing run fails if the recording has a different size.
-The `--2d` stage sets its own viewport and cannot take this option.
+For the usual editor framing, pass `--canvas` alone. For a 2D comparison with
+Godot, add `--2d` to open the project at zoom 1 with the origin at the top
+left. The stage must fit the project rectangle. The project keeps its layout
+size even on a larger stage. The opening hash covers that project rectangle.
+Use the same dimensions for the timed viewport in Godot.
+
+```sh
+pnpm ref:ours dungeon.tscn --2d --canvas 1470x1263 --gpu-time 120 --report /tmp/dungeon-stage.json
+pnpm ref:godot scenes/isometric/dungeon.tscn --mode 2d --width 1470 --height 1263 --gpu-time 120 --report /tmp/dungeon-engine.json
+pnpm ref:diff scenes/isometric/dungeon.tscn --particles settle --views
+```
+
+Without `--canvas`, `--2d` retains the default comparison stage. Use `--canvas`
+with `--2d` only when timing. The normal screenshot command takes the project
+rectangle at its original dimensions.
 
 ```sh
 pnpm ref:ours unit-polygon2d.tscn --canvas 95x216 --gpu-time 240 --lavapipe --report /tmp/display.json
@@ -389,6 +431,30 @@ Add `--draws` to `pnpm ref:ours --gpu-time` to include each draw and framebuffer
 clear in the JSON report. This adds a timer query per command. Run both builds
 again without that flag to measure the whole frame with less overhead.
 
+Add `--cpu` to find functions that run during slow frames. For example, record
+the dungeon at its project zoom inside a larger canvas.
+
+```sh
+pnpm ref:ours dungeon.tscn --2d --canvas 1470x1263 --gpu-time 120 --cpu --report /tmp/cpu.json
+```
+
+The command prints the median and 90th percentile CPU frame times and ranks
+functions by sample count. The JSON keeps `recording.cpuProfile.frames` in draw
+order. Each entry has a `startTime` and `duration` in milliseconds and a list of
+`cpu.sites`. `self` counts samples inside a function. `total` counts samples with
+that function anywhere on the stack, once per sample even during recursion.
+
+The sampler requests one sample per millisecond. A fast frame can have zero
+samples and still contributes its full measured duration. Warm-up, time between
+frames and waiting for late GPU queries do not count. In saturated runs, each
+extra frame has its own interval. Only the renderer's CPU work is timed here.
+Capture without `--cpu` as well to check the sampler's effect on frame time.
+
+`perf:compare` reports mean CPU time per frame and per step on ordinary recordings too. With `--cpu` it
+also checks the sampling interval and frame coverage and compares the median,
+90th percentile and longest CPU frame. Keep sampling enabled for both sides of
+a pair or disabled for both.
+
 Use the same command on both builds with a separate `--report` file for each run.
 Alternate the execution order, then list each pair with its baseline first.
 
@@ -406,15 +472,21 @@ row names the step, object and material. Reports without matching rows or with n
 GPU samples cannot be compared.
 
 `recording.timings.gpuSamples` counts the recorded frames whose GPU queries completed
-in time. Ordinary recordings report at the last draw. A saturated recording returns to
-normal drawing immediately, then collects outstanding results for up to two seconds.
-It includes only work from its own measured frames. The warm-up, later scene changes
-and collection time stay outside its totals.
+in time. `ref:ours --gpu-time` uses `textscene.profile({ waitForGpu: true })`. After
+the last draw the view continues to render normally while the report waits for
+outstanding results for up to ten seconds. The driver can return several seconds
+of work at once. Only queries from measured frames count. Warm-up, later edits
+and collection time stay outside the totals.
+
+Without that option a display recording returns at the last draw and a saturated
+recording waits up to two seconds. The editor ends function sampling at the last
+measured frame. Its separate draw recording waits for GPU results and reports its
+own sample counts in the issue so each table shows its coverage.
 
 With a timer, `gpuSamples`, `gpuPending` and `gpuDropped` add up to the frame count.
 Pending frames still have queries in flight when the report is ready. A dropped
 frame lost its queries, had no usable query or exceeded a queue limit. The profiler
-keeps ordinary samples for ten display ticks. A measured burst can keep up to 256
+keeps overlay samples for ten display ticks. An explicit recording can keep up to 256
 frames and 16,384 queries in flight. If results are missing, try fewer draws per tick
 or repeat without per-draw timing. Without a timer the three counts stay at zero.
 

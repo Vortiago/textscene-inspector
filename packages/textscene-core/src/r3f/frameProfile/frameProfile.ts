@@ -195,9 +195,13 @@ export async function recordFramesThenDraws<T>(
     throw error;
   }
   const overFramesResult = await overFrames.end(views);
-  const drawn = await recordViews(timed, { frames, draws: true });
+  const drawn = await recordViews(timed, { frames, draws: true, waitForGpu: true });
   return {
-    views: views.map((view, index) => ({ ...view, draws: drawn[index]!.draws })),
+    views: views.map((view, index) => {
+      const { draws, timings } = drawn[index]!;
+      const { hasGpuTimer, gpuSamples, gpuPending, gpuDropped } = timings;
+      return { ...view, draws, drawCoverage: { hasGpuTimer, gpuSamples, gpuPending, gpuDropped } };
+    }),
     overFrames: overFramesResult,
   };
 }
@@ -325,7 +329,7 @@ class Profile implements FrameProfile {
   endFrame(): void {
     if (!this.isFrameOpen) return;
     this.endSegment();
-    this.gpu?.endFrame(this.frameNumber, !this.drawingExtraFrame, activeCount(this.recordings) > 1);
+    this.gpu?.endFrame(this.frameNumber, !this.drawingExtraFrame, this.recordings.length > 0);
     this.current = 'Other';
     this.isViewDrawOpen = false;
     this.isFrameOpen = false;
@@ -333,7 +337,13 @@ class Profile implements FrameProfile {
     const drawCalls = this.renderer.info.render.calls;
     for (let i = 0; i <= this.recordings.length; i++) {
       const sums = this.sumsAt(i);
-      if (i) this.recordings[i - 1]!.markFrame(!this.drawingExtraFrame, this.lastTimestamp!);
+      if (i)
+        this.recordings[i - 1]!.markFrame(
+          !this.drawingExtraFrame,
+          this.lastTimestamp!,
+          this.frameStart,
+          cpuMs
+        );
       sums.frames += 1;
       sums.cpuMs += cpuMs;
       sums.drawCalls += drawCalls;
@@ -568,7 +578,7 @@ class Profile implements FrameProfile {
     const gpu = this.gpu;
     for (const recording of completed) {
       const pending = gpu?.pendingSince(recording.firstFrame) ?? 0;
-      if (gpu && pending && recording.framesPerDisplayFrame > 1) {
+      if (gpu && pending && recording.gpuWaitMs > 0) {
         recording.waitForGpu(() => {
           const left = gpu.pendingSince(recording.firstFrame, recording.lastFrame);
           recording.finish(true, device, programs, resources, left);

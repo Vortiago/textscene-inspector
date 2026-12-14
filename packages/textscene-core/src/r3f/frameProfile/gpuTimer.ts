@@ -14,7 +14,7 @@ interface TimerQueryExtension {
 // A burst submits several frames before the browser can deliver any of their results.
 const MAX_PENDING_TICKS = 10;
 
-// A saturated run can queue more than ten ticks of work. Limit both frames and per-draw queries.
+// Even one draw per tick can outpace the driver. Limit both measured frames and per-draw queries.
 const MAX_CAPTURE_FRAMES = 256;
 const MAX_CAPTURE_QUERIES = 16_384;
 
@@ -88,7 +88,7 @@ export class GpuTimer<K> {
     return frame;
   }
 
-  /** Later frames can be in flight while a saturated recording waits for its final samples. */
+  /** Later frames can be in flight while a recording waits for its final samples. */
   pendingSince(firstFrame: number, lastFrame = Infinity): number {
     let count = 0;
     for (let i = this.pending.length - 1; i >= 0 && this.pending[i]!.number >= firstFrame; i--) {

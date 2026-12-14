@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { canvasCommands, canvasOptions, canvasReadback, canvasRebind } from './canvasWork.mjs';
+import { canvasCommands, canvasMotion, canvasOptions, canvasReadback, canvasRebind } from './canvasWork.mjs';
 import { reverseRowsInPlace } from '../../packages/textscene-core/src/utils/reversedRows.ts';
 
 it('checks row order for each readback, including reused image storage', () => {
@@ -36,6 +36,36 @@ it('changes the image and commands without changing texture identity', () => {
     [2, 'c'],
     [8, 'd'],
   ]);
+});
+
+it.each(['heldBatch', 'movingBatch', 'movingItem'])('checks the pose on every write of %s', (name) => {
+  const [spec] = canvasOptions(['--case', name]).workloads;
+  const written = [];
+  const pose = {
+    scale: {},
+    position: {
+      set(x, y) {
+        this.x = x;
+        this.y = y;
+      },
+    },
+  };
+  const draw = {
+    object: pose,
+    writeRecords: () => written.push([pose.position.x, pose.position.y, pose.scale.x]),
+  };
+  const step = canvasMotion(draw, spec);
+  step(7);
+  step(0);
+  expect(written).toHaveLength(2 * spec.updates);
+  expect(written[0]).toEqual([7.25, 20.5, -1]);
+  expect(written[spec.updates]).toEqual([0.25, -0.5, 1]);
+  if (name === 'heldBatch') {
+    expect(written.slice(0, spec.updates).every((row) => row[0] === 7.25)).toBe(true);
+  } else {
+    expect(written[1]).toEqual([0.25, -0.5, 1]);
+    expect(written.at(-1)).toEqual([7.25, 20.5, -1]);
+  }
 });
 
 describe('canvasOptions', () => {

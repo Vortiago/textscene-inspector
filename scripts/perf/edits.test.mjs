@@ -12,7 +12,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { captureEditorBuild, REQUIRED_BUILD_OUTPUTS } from '../vscode/driveScene.mjs';
+import { captureEditorBuild, REQUIRED_BUILD_OUTPUTS, writeDiskEdit } from '../vscode/driveScene.mjs';
+import { checkEdit, GateResults } from '../vscode/editChecks.mjs';
 import { replayEdits } from './edits.mjs';
 
 const file = 'textures/ink.png';
@@ -121,6 +122,35 @@ describe('a saved edit replay', () => {
     expect((await run({ output: output + '3' })).replaySha256).not.toBe(initial.replaySha256);
   });
 
+  it('keeps each earlier save in order and records its bytes and requested gap in the replay hash', async () => {
+    const { run, drive } = player();
+    const before = [{ from: 'moved.tscn' }, { from: 'original/' + file, waitMs: 25 }];
+    plan([{ ...edits[0], before }]);
+    const first = await run();
+    expect(drive.mock.calls[0][0].edit[0].before).toEqual([
+      { contents: Buffer.from('B'), waitMs: 0 },
+      { contents: Buffer.from([1, 0, 255]), waitMs: 25 },
+    ]);
+    expect((await run({ output: output + '2' })).replaySha256).toBe(first.replaySha256);
+    before[1].waitMs = 10;
+    plan([{ ...edits[0], before }]);
+    const shifted = await run({ output: output + '3' });
+    expect(shifted.replaySha256).not.toBe(first.replaySha256);
+    writeFileSync(path.join(root, 'moved.tscn'), 'C');
+    expect((await run({ output: output + '4' })).replaySha256).not.toBe(shifted.replaySha256);
+  });
+
+  it.each(
+    [null, 'file', [null], [{}], ...[-1, 0.1, 2 ** 31].map((waitMs) => [{ from: 'blue.png', waitMs }])].map(
+      (before) => ({ before })
+    )
+  )('rejects invalid sequences before opening the editor, case %#', async ({ before }) => {
+    const { run, drive } = player();
+    plan([{ ...edits[0], before }]);
+    await expect(run()).rejects.toThrow(/list of writes|preceding save/);
+    expect(drive).not.toHaveBeenCalled();
+  });
+
   it('refuses duplicate labels, non-project targets, links and existing output before a launch', async () => {
     const { run, drive } = player();
     plan([edits[0], edits[0]]);
@@ -174,5 +204,45 @@ describe('a saved edit replay', () => {
     ).rejects.toThrow(/launch failed/);
     expect(existsSync(scratch)).toBe(false);
     expect(existsSync(project)).toBe(true);
+  });
+});
+
+describe('consecutive disk writes', () => {
+  it('can read the intermediate files while the driver waits for each next write', async () => {
+    vi.useFakeTimers();
+    try {
+      const target = path.join(project, file);
+      const before = [
+        { contents: Buffer.from([2]), waitMs: 25 },
+        { contents: Buffer.from([3]), waitMs: 5 },
+      ];
+      const pending = writeDiskEdit({ file: target, contents: Buffer.from([4]), before });
+      expect(readFileSync(target)).toEqual(Buffer.from([2]));
+      await vi.advanceTimersByTimeAsync(25);
+      expect(readFileSync(target)).toEqual(Buffer.from([3]));
+      await vi.advanceTimersByTimeAsync(5);
+      expect(await pending).toMatchObject({ writeMs: 0, writeOffsetsMs: [0, 25, 30] });
+      expect(readFileSync(target)).toEqual(Buffer.from([4]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('supports a single removal and propagates a failed write', async () => {
+    const target = path.join(project, file);
+    const timing = await writeDiskEdit({ file: target, contents: null });
+    expect(timing.writeOffsetsMs).toBeUndefined();
+    expect(existsSync(target)).toBe(false);
+    await expect(writeDiskEdit({ file: project, contents: 'x' })).rejects.toThrow();
+  });
+
+  it('rejects an early ready signal even when the image changed', () => {
+    const gate = new GateResults();
+    const edit = { changed: true, stable: true, captureState: 'ready' };
+    const timing = { writeOffsetsMs: [0, 75], writeToReady: { maxMs: 80 }, messageToReadyMs: 8 };
+    checkEdit(gate, 'current', { ...edit, timing });
+    expect(gate.ok).toBe(true);
+    checkEdit(gate, 'stale', { ...edit, timing: { ...timing, writeToReady: { maxMs: 45 } } });
+    expect(gate.failures).toEqual(['[stale] the preview never reported ready after the last write']);
   });
 });

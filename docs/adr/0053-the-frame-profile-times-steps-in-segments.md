@@ -41,9 +41,17 @@ window.
 - A saturated recording draws several whole frames of the live view on each display tick, including
   all frame subscribers. A fixed count keeps two runs comparable. An automatic count aims for two
   display intervals of GPU work using the latest window. A one-second warm-up runs at that count.
-  Each query belongs to the frame that issued it. A measured burst can outrun the normal query
-  window. Bound its queue by both frame and query count. Resume ordinary rendering after the
-  last draw and collect only that recording's results for up to two seconds.
+  Resume ordinary rendering after the last draw and collect outstanding results for up to
+  two seconds by default.
+- Each query belongs to the frame that issued it. Even at one frame per display tick a slow
+  driver can outrun the overlay's ten-tick query window. Bound all explicit recordings by both
+  frame and query count. The capture command and the editor's separate draw pass request
+  `waitForGpu` to collect late results for up to ten seconds, without blocking the view. The
+  editor ends its CPU sample at the last measured frame. It reports coverage for both passes.
+- A recording can request `cpuFrames` to retain each measured frame's start and duration on the
+  `performance.now()` clock. They use the same boundaries as the CPU mean, including each
+  extra draw in a saturated run. The CLI matches DevTools samples to these intervals. Ordinary
+  recordings and the live overlay keep no timing arrays for this purpose.
 - The shadow pass times its maps as Shadows wherever it runs, inside a sub-viewport pass or a
   probe capture too, since a shadow map costs the same there. A pass that draws no map times
   nothing. The shadow-map readers time as Fog, and a render a reader makes counts in Fog, so the

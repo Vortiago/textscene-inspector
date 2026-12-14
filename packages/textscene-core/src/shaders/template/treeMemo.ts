@@ -2,7 +2,7 @@ import type { StageName } from './stages.js';
 import type { TemplateStageNode } from './templateTree.js';
 
 /** Raise it with each change that gives a text another tree, so no stored tree outlives its transpiler. */
-export const TRANSPILER_VERSION = 3;
+export const TRANSPILER_VERSION = 4;
 
 /** Everything a linked stage's tree depends on. */
 export interface TreeKey {

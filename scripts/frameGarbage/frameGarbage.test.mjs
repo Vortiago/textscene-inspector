@@ -434,17 +434,41 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual([]);
   });
 
-  it('permits retained views, unrelated names and local storage built without a buffer view', () => {
+  it('flags temporary typed arrays and buffers even without an explicit .buffer', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(input, upload, target) {',
+        '  const initial = new Float32Array(4);',
+        '  const copy = new Float32Array(input);',
+        '  const bytes = input ? new ArrayBuffer(64) : null;',
+        '  const view = new DataView(bytes);',
+        '  const shared = new SharedArrayBuffer(32);',
+        '  upload?.write(new Uint8ClampedArray(input));',
+        '  target.set(Uint16Array.from(input));',
+        "  const preset = BigInt64Array['of'](1n);",
+        '  const pair = Float16Array.of(0, 1);',
+        '}'
+      )
+    ).toEqual(['newStorage', 'newStorage', 'newStorage', 'newBufferView', ...Array(5).fill('newStorage')]);
+  });
+
+  it('permits retained views, stored values and unrelated names', () => {
     expect(
       reportedOn(
         'const a = new Uint32Array(input.buffer);',
         PER_FRAME,
-        'function draw(owner, input, DataView) {',
+        'function draw(owner, input, DataView, ArrayBuffer, Uint8Array) {',
         '  owner.words ??= new Uint32Array(input.buffer);',
         '  const custom = new DataView(input.buffer);',
         '  const other = new TupleArray(input.buffer);',
-        '  const initial = new Float32Array(4);',
-        '  const copy = new Float32Array(input);',
+        '  const customStorage = new ArrayBuffer(16);',
+        '  const own = Uint8Array.from(input);',
+        '  const ownCopy = new Uint8Array(input);',
+        '  const next = Float32Array.from(input);',
+        '  owner.vertices = next;',
+        '  owner.bytes ??= new SharedArrayBuffer(16);',
+        '  owner.set(input, new Float64Array(8));',
         '  return new Int16Array(input.buffer);',
         '}'
       )
@@ -452,6 +476,9 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
   });
 
   it('accepts a new value type and a typed array', () => {
+    expect(
+      reportedOn(PER_FRAME, 'function draw() { const data = new Float32Array(8); return { data }; }')
+    ).toEqual([]);
     expect(reportedOn(PER_FRAME, 'function draw() { return [new Vector3(), new Float32Array(4)]; }')).toEqual(
       []
     );

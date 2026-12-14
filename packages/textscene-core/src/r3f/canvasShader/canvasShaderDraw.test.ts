@@ -408,6 +408,34 @@ describe('canvasShaderDraw', () => {
     ]);
   });
 
+  it('marks a whole run once per move, including a restore after a colour edit', () => {
+    const draw = drawOf(Array.from({ length: 128 }, () => RECT_COMMAND));
+    const batch = draw.object.children[0] as THREE.Mesh;
+    const { data } = batch.geometry.getAttribute('attrib_A') as THREE.InterleavedBufferAttribute;
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    const start = data.version;
+    draw.object.position.set(5, 7, 0);
+    draw.object.scale.x = -1;
+    draw.writeRecords();
+    draw.writeRecords();
+    expect(data.version).toBe(start + 1);
+    for (let i = 0; i < 128; i++) {
+      expect(rectWorldLanes(batch, i)[0]).toBe(-1);
+      expect(rectWorldLanes(batch, i).slice(4)).toEqual([5, -7]);
+    }
+    draw.setColors({ finalModulate: { ...WHITE, a: 0.5 }, canvasModulate: WHITE });
+    const edited = data.version;
+    draw.writeRecords();
+    expect(data.version).toBe(edited);
+    draw.object.position.set(0, 0, 0);
+    draw.object.scale.x = 1;
+    draw.writeRecords();
+    expect(data.version).toBe(edited + 1);
+    expect(rectWorldLanes(batch, 127)).toEqual(rectWorldLanes(batch, 0));
+    expect(rectWorldLanes(batch, 127)[4]).toBe(0);
+    draw.dispose();
+  });
+
   it("writes the item's position as the world of a mesh when writeRecords runs", () => {
     const draw = drawOf([meshCommand()]);
     draw.object.position.set(5, 7, 0);

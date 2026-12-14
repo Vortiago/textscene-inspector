@@ -125,6 +125,13 @@ describe('runIssueUrl', () => {
     expect(body).toContain('A second recording of 120 frames timed each draw');
   });
 
+  it('reports missing draw samples independently of the frame timing window', () => {
+    const drawCoverage = { hasGpuTimer: true, gpuSamples: 1, gpuPending: 110, gpuDropped: 9 };
+    const { body } = issueOf(urlOf([{ ...RECORDING, drawCoverage, draws: [draw('Floor', 4.5)] }]));
+    expect(body).toContain('117 GPU samples, 2 pending, 1 dropped');
+    expect(body).toContain('timed each draw (1 GPU sample, 110 pending, 9 dropped)');
+  });
+
   it('leaves out the fastest draws that do not fit a URL, and counts them (edge case)', () => {
     const draws = Array.from({ length: 400 }, (_, index) => draw(`Tile${index}`, 400 - index));
     const url = urlOf([{ ...RECORDING, draws }]);

@@ -272,8 +272,8 @@ function localBinding(node) {
   return null;
 }
 
-// A caller can keep a returned vector or rotation across frames, even as a field of a snapshot.
-function retainedMathValue({ identifier, init }) {
+// A caller can keep a returned value across frames, even as a field of a snapshot.
+function retainedValue({ identifier, init }) {
   if (init) return false;
   for (let value = identifier; value.parent; value = value.parent) {
     const parent = value.parent;
@@ -287,32 +287,47 @@ function retainedMathValue({ identifier, init }) {
   return false;
 }
 
-function localMathValue(node, sourceCode) {
+function localTemporary(node, sourceCode) {
   const binding = localBinding(node);
   if (!binding) return false;
   if (binding.type !== 'Identifier') return true;
-  return !findVariable(sourceCode, binding)?.references.some(retainedMathValue);
+  return !findVariable(sourceCode, binding)?.references.some(retainedValue);
 }
 
 const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
 const BUFFER_VIEW =
   /^(?:DataView|(?:Uint8Clamped|(?:Int|Uint)(?:8|16|32)|Big(?:Int|Uint)64|Float(?:16|32|64))Array)$/;
 
-function temporaryView(node, sourceCode) {
+function temporaryView(node, sourceCode, binding = localBinding) {
   const value = node.parent.type === 'ChainExpression' ? node.parent : node;
-  return localBinding(value) || argumentGarbage(value, sourceCode) === 'temporaryArray';
+  return binding(value, sourceCode) || argumentGarbage(value, sourceCode) === 'temporaryArray';
 }
 
-function constructedView(node, sourceCode) {
+function bufferAllocation(node, sourceCode) {
   const { callee } = node;
-  if (callee.type !== 'Identifier' || !BUFFER_VIEW.test(callee.name)) return false;
-  if (findVariable(sourceCode, callee)?.defs.length || !temporaryView(node, sourceCode)) return false;
+  if (callee.type !== 'Identifier') return null;
+  const storage = callee.name === 'ArrayBuffer' || callee.name === 'SharedArrayBuffer';
+  if (!storage && !BUFFER_VIEW.test(callee.name)) return null;
+  if (findVariable(sourceCode, callee)?.defs.length) return null;
   let buffer = node.arguments[0];
   while (buffer?.type === 'TSAsExpression' || buffer?.type === 'TSNonNullExpression')
     buffer = buffer.expression;
-  return (
+  if (
     buffer?.type === 'MemberExpression' &&
-    (buffer.computed ? buffer.property.value : buffer.property.name) === 'buffer'
+    (buffer.computed ? buffer.property.value : buffer.property.name) === 'buffer' &&
+    !storage
+  )
+    return temporaryView(node, sourceCode) ? 'newBufferView' : null;
+  if (!temporaryView(node, sourceCode, localTemporary)) return null;
+  return callee.name === 'DataView' ? 'newBufferView' : 'newStorage';
+}
+
+function typedArrayFactory(receiver, sourceCode) {
+  return (
+    receiver.type === 'Identifier' &&
+    receiver.name !== 'DataView' &&
+    BUFFER_VIEW.test(receiver.name) &&
+    !findVariable(sourceCode, receiver)?.defs.length
   );
 }
 
@@ -466,9 +481,8 @@ const GARBAGE_SYNTAX = {
     const name = threeConstructor(node.callee, sourceCode);
     if (BOUNDS.has(name)) return 'newBounds';
     if ((name === 'Matrix3' || name === 'Matrix4') && localBinding(node)) return 'newMatrix';
-    if (MATH_VALUES.has(name) && localMathValue(node, sourceCode)) return 'newMathValue';
-    if (constructedView(node, sourceCode)) return 'newBufferView';
-    return null;
+    if (MATH_VALUES.has(name) && localTemporary(node, sourceCode)) return 'newMathValue';
+    return bufferAllocation(node, sourceCode);
   },
   CallExpression: (node, sourceCode) => {
     if (schedulesTimer(node.callee, sourceCode)) return 'frameTimer';
@@ -476,6 +490,12 @@ const GARBAGE_SYNTAX = {
     const name = nameOf(node.callee);
     const method = node.callee.computed ? node.callee.property.value : name;
     if (method === 'subarray' && temporaryView(node, sourceCode)) return 'newBufferView';
+    if (
+      (method === 'from' || method === 'of') &&
+      typedArrayFactory(node.callee.object, sourceCode) &&
+      temporaryView(node, sourceCode, localTemporary)
+    )
+      return 'newStorage';
     if (name === 'toArray' && !node.callee.computed && node.arguments.length === 0) return 'missingTarget';
     if (makesList(node.callee, name, sourceCode)) return 'arrayCopy';
     if (name === 'create' && usesDrawPrototype(node, sourceCode)) return 'newPrototype';
@@ -529,6 +549,8 @@ const noGarbage = {
         'A temporary three.js math object allocates on each draw. Reuse an owned target and overwrite every component before reading it.',
       newBufferView:
         'Each view over an existing buffer allocates a wrapper. Reuse the view for the same storage, byte offset and length.',
+      newStorage:
+        'A temporary typed array or buffer allocates on each draw. Reuse owned storage and overwrite the active range.',
       newPrototype:
         'A different prototype for every draw makes property reads expensive. Pass the input directly or read its fields into a fixed shape.',
       newCollection:

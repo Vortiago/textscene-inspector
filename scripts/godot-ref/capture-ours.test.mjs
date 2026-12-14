@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { onlyRecording, parseArgs, profileCanvas } from './capture-ours.mjs';
 import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
+import { formatFrameCpu } from '../perf/frameCpu.mjs';
 
 describe('ref:ours --gpu-time', () => {
   it('can repeat a run on the comparison driver at a known canvas size', () => {
@@ -22,8 +23,13 @@ describe('ref:ours --gpu-time', () => {
     }
   );
 
-  it('refuses an explicit size where the 2D stage sets the viewport', () => {
-    expect(() => parseArgs(['a.tscn', '--canvas', '1x1', '--2d', '--gpu-time'])).toThrow('--2d');
+  it('matches a timed 2D stage to the requested size while preserving its project layout', () => {
+    const args = parseArgs(['a.tscn', '--canvas', '1470x1263', '--2d', '--gpu-time']);
+    expect(args.canvas2D).toBe(true);
+    expect(args.canvas2DFrame).toEqual({ width: 1470, height: 1263 });
+    expect(args.stageFitsFrame).toBe(true);
+    expect(parseArgs(['a.tscn', '--2d', '--gpu-time'])).not.toHaveProperty('stageFitsFrame');
+    expect(() => parseArgs(['a.tscn', '--canvas', '1x1', '--2d'])).toThrow('--gpu-time');
   });
 
   it('allows extra frames only for a GPU timing run', () => {
@@ -32,6 +38,12 @@ describe('ref:ours --gpu-time', () => {
       saturate: true,
     });
     expect(() => parseArgs(['a.tscn', '--saturate'])).toThrow('--saturate needs --gpu-time');
+  });
+
+  it('enables CPU samples only on request for a timing run', () => {
+    expect(parseArgs(['a.tscn', '--gpu-time', '--cpu'])).toMatchObject({ cpu: true });
+    expect(parseArgs(['a.tscn', '--gpu-time'])).not.toHaveProperty('cpu');
+    expect(() => parseArgs(['a.tscn', '--cpu'])).toThrow('--cpu needs --gpu-time');
   });
 
   it('accepts an explicit number of frames per display tick on either side of the scene', () => {
@@ -136,6 +148,55 @@ describe('ref:ours --gpu-time', () => {
 });
 
 describe('profileCanvas', () => {
+  function cpuSession() {
+    const profile = {
+      startTime: 1000000,
+      endTime: 1100000,
+      nodes: [{ id: 1, callFrame: { functionName: 'draw', url: '', lineNumber: 0, columnNumber: 0 } }],
+      samples: [1, 1, 1, 1, 1, 1],
+      timeDeltas: [2000, 9000, 1000, 3000, 6000, 9000],
+    };
+    const session = {
+      send: vi.fn(async (name) => {
+        if (name === 'Profiler.stop') return { profile };
+        if (name === 'Performance.getMetrics') return { metrics: [{ name: 'NavigationStart', value: 1 }] };
+      }),
+      detach: vi.fn(),
+    };
+    return {
+      session,
+      context: () => ({ newCDPSession: async () => session }),
+      url: () => 'http://localhost/',
+    };
+  }
+
+  it('counts only samples within the measured frames and aggregates call sites', async () => {
+    const sample = cpuSession();
+    const evaluate = vi.fn(async () => [{ frames: 2, cpuFrames: { startMs: [10, 20], durationMs: [4, 2] } }]);
+    const result = await profileCanvas({ ...sample, evaluate }, 2, { cpu: true });
+    expect(evaluate.mock.calls[0][1].options).toMatchObject({ frames: 2, cpuFrames: true });
+    expect(result).not.toHaveProperty('cpuFrames');
+    expect(result.cpuProfile.frames.map((f) => f.cpu.samples)).toEqual([2, 1]);
+    expect(formatFrameCpu(result.cpuProfile)).toContain('3 / 3   draw (browser)');
+    expect(sample.session.detach).toHaveBeenCalledOnce();
+  });
+
+  it('releases the sampler on an interrupted recording or missing frame times', async () => {
+    for (const evaluate of [
+      async () => {
+        throw new Error('stopped recording');
+      },
+      async () => [{ frames: 2 }],
+    ]) {
+      const sample = cpuSession();
+      await expect(profileCanvas({ ...sample, evaluate }, 2, { cpu: true })).rejects.toThrow(
+        /stopped recording|Expected CPU times/
+      );
+      expect(sample.session.send).toHaveBeenLastCalledWith('Profiler.stop');
+      expect(sample.session.detach).toHaveBeenCalledOnce();
+    }
+  });
+
   const page = { evaluate: (run, options) => run(options) };
 
   async function record(replies, options, opening) {
@@ -155,7 +216,7 @@ describe('profileCanvas', () => {
 
   it('leaves a regular profile at one request', async () => {
     const one = { frames: 80, mode: 'display', displayTicks: 80 };
-    expect(await record([[one]])).toEqual({ result: one, calls: [{ frames: 80 }] });
+    expect(await record([[one]])).toEqual({ result: one, calls: [{ frames: 80, waitForGpu: true }] });
   });
 
   it('checks the recorded canvas against the requested size', async () => {
@@ -191,7 +252,10 @@ describe('profileCanvas', () => {
       await record([[{ mode: 'display', frames: GPU_TIME_WARMUP_FRAMES }], [one]], { saturate: true })
     ).toEqual({
       result: one,
-      calls: [{ frames: GPU_TIME_WARMUP_FRAMES }, { frames: 80, saturate: true }],
+      calls: [
+        { frames: GPU_TIME_WARMUP_FRAMES, waitForGpu: true },
+        { frames: 80, waitForGpu: true, saturate: true },
+      ],
     });
   });
 
@@ -199,7 +263,7 @@ describe('profileCanvas', () => {
     const one = { frames: 80, mode: 'saturated', displayTicks: 10, framesPerDisplayFrame: 8 };
     expect(await record([[one]], { saturate: 8 })).toEqual({
       result: one,
-      calls: [{ frames: 80, saturate: 8 }],
+      calls: [{ frames: 80, waitForGpu: true, saturate: 8 }],
     });
     await expect(record([[one]], { saturate: 4 })).rejects.toThrow('expected 4 frames per display tick');
   });
@@ -209,8 +273,8 @@ describe('profileCanvas', () => {
     const run = await record([[{}], [one]], { draws: true, saturate: true });
     expect(run.result).toBe(one);
     expect(run.calls).toEqual([
-      { frames: GPU_TIME_WARMUP_FRAMES },
-      { frames: 80, draws: true, saturate: true },
+      { frames: GPU_TIME_WARMUP_FRAMES, waitForGpu: true },
+      { frames: 80, waitForGpu: true, draws: true, saturate: true },
     ]);
   });
 

@@ -24,6 +24,36 @@ const tasks = [
 ];
 
 describe('CPU samples during long tasks', () => {
+  it('assigns adjacent frames and late samples to the right interval, including the left edge only', () => {
+    const unordered = { ...profile(), timeDeltas: [10000, 10000, -1000, 1000, 10000] };
+    const frames = [
+      { startTime: 10, duration: 10 },
+      { startTime: 20, duration: 10 },
+    ];
+    expect(samplesDuringTasks(unordered, 1000000, frames, label).map((r) => r.samples)).toEqual([2, 2]);
+    expect(samplesDuringTasks(unordered, 1000000, frames.toReversed(), label).map((r) => r.samples)).toEqual([
+      2, 2,
+    ]);
+    expect(samplesDuringTasks(unordered, 1000000, [], label)).toEqual([]);
+  });
+
+  it.each(['Profiler.start', 'Profiler.stop', 'Performance.getMetrics'])(
+    'detaches when %s rejects',
+    async (bad) => {
+      const session = {
+        send: vi.fn(async (command) => {
+          if (command === bad) throw new Error(bad);
+          return { profile: profile() };
+        }),
+        detach: vi.fn(),
+      };
+      const page = { context: () => ({ newCDPSession: async () => session }) };
+      const attempt = async () => (await startTaskProfile(page))(tasks);
+      await expect(attempt()).rejects.toThrow(bad);
+      expect(session.detach).toHaveBeenCalledOnce();
+    }
+  );
+
   it('aligns ticks to navigation and counts both ends of a call without double-counting recursion', () => {
     const [first, second] = samplesDuringTasks(profile(), 1005000, tasks, label);
     expect(first).toEqual({

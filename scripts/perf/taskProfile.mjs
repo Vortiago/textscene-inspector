@@ -30,10 +30,18 @@ export function samplesDuringTasks(
     ticks: 0,
     sites: new Map(),
   }));
+  // Frame and long-task ranges usually arrive in time order. A late sample can have a negative delta.
+  const ordered = windows.every((w, i) => !i || w.start >= windows[i - 1].end);
+  let next = 0;
   let time = startTime - navigationStart;
   for (let i = 0; i < samples.length; i++) {
     time += timeDeltas[i];
-    const task = windows.find((w) => w.start <= time && time < w.end);
+    let task;
+    if (ordered) {
+      while (next && time < windows[next - 1].end) next--;
+      while (next < windows.length && time >= windows[next].end) next++;
+      if (windows[next]?.start <= time) task = windows[next];
+    } else task = windows.find((w) => w.start <= time && time < w.end);
     if (!task) continue;
     task.ticks++;
     // Count one appearance per stack, including recursive callers.
@@ -60,14 +68,24 @@ export function samplesDuringTasks(
 
 export async function startTaskProfile(page) {
   const session = await page.context().newCDPSession(page);
-  await session.send('Performance.enable');
-  await session.send('Profiler.enable');
-  await session.send('Profiler.setSamplingInterval', { interval: CPU_INTERVAL_US });
-  await session.send('Profiler.start');
-  return async (tasks) => {
-    const { profile } = await session.send('Profiler.stop');
-    const { metrics } = await session.send('Performance.getMetrics');
+  try {
+    await session.send('Performance.enable');
+    await session.send('Profiler.enable');
+    await session.send('Profiler.setSamplingInterval', { interval: CPU_INTERVAL_US });
+    await session.send('Profiler.start');
+  } catch (error) {
     await session.detach();
+    throw error;
+  }
+  return async (tasks) => {
+    let profile, metrics;
+    try {
+      ({ profile } = await session.send('Profiler.stop'));
+      if (!tasks) return;
+      ({ metrics } = await session.send('Performance.getMetrics'));
+    } finally {
+      await session.detach();
+    }
     const start = metrics.find((m) => m.name === 'NavigationStart')?.value * 1e6;
     const urls = profile.nodes.map((node) => node.callFrame.url);
     const labelOf = await profileLabels(urls, page.url());

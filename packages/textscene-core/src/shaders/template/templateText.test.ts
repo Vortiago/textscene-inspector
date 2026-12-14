@@ -5,6 +5,13 @@ import { TEMPLATE_FILES } from './templateFiles.generated';
 const callsOf = (text: string, name: string) => text.split(`${name}(`).length - 1;
 
 describe('templateText', () => {
+  it('reads the shadow depth at level zero when adjacent pixels take different lighting paths', () => {
+    const text = templateText('canvas.glsl')!;
+    const shadow = 'sampler2D(shadow_atlas_texture, shadow_sampler), unit_p.xy';
+    expect(text).toContain(`textureLod(${shadow}, 0.0).r`);
+    expect(text).not.toContain(`texture(${shadow})`);
+  });
+
   it("reads canvas.glsl's PCF5 and PCF13 taps as one call in a loop", () => {
     const text = templateText('canvas.glsl')!;
 

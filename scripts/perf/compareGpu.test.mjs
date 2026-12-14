@@ -32,6 +32,74 @@ const profile = (ms, clears = 1) => ({
   },
 });
 
+function sampled(duration = 2) {
+  const report = profile(5);
+  const { recording } = report;
+  report.capture.cpu = true;
+  recording.cpuMs = duration;
+  recording.cpuProfile = {
+    intervalUs: 1000,
+    window: { startTime: 0, endTime: 1200 },
+    frames: Array.from({ length: recording.frames }, (_, i) => ({
+      startTime: 10 * i,
+      duration,
+      cpu:
+        i % 2
+          ? { samples: 1, sites: [{ name: 'draw', source: 'view.ts:1', self: 1, total: 1 }] }
+          : { samples: 0, sites: [] },
+    })),
+  };
+  return report;
+}
+
+describe('CPU frames in GPU reports', () => {
+  it('compares the CPU spread including frames too short for a sample', () => {
+    const before = sampled();
+    const frames = before.recording.cpuProfile.frames;
+    frames[0].duration = 0;
+    frames[1].duration = 4;
+    const result = compareReports([before, sampled(1)]);
+    expect(result.coverage[0]).toMatchObject({ cpuSamples: 60, sampledFrames: 60 });
+    expect(result.results.filter((r) => r.label === 'CPU frame')).toMatchObject([
+      { metric: 'cpuMs', before: 2, after: 1 },
+      { metric: 'medianMs', before: 2, after: 1 },
+      { metric: 'p90Ms', before: 2, after: 1 },
+      { metric: 'maxMs', before: 4, after: 1 },
+    ]);
+  });
+
+  it.each([
+    (r) => r.frames.pop(),
+    (r) => (r.frames[0].duration = 3),
+    (r) => (r.frames[1].startTime = 1),
+    (r) => (r.frames[1].cpu.samples = 2),
+    (r) => (r.frames[1].cpu.sites[0].total = 0),
+    (r) => (r.window.endTime = 1000),
+    (r) => (r.intervalUs = 500),
+  ])('rejects incomplete or differently sampled runs', (change) => {
+    const after = sampled();
+    change(after.recording.cpuProfile);
+    expect(() => compareReports([sampled(), after])).toThrow(/CPU|different environment/);
+  });
+
+  it('keeps the CPU mean for runs without sampling and refuses to mix the modes', () => {
+    const before = profile(3);
+    before.recording.cpuMs = 2;
+    const after = profile(3);
+    after.recording.cpuMs = 1;
+    before.recording.timings.steps[0].cpuMs = 1.4;
+    expect(() => compareReports([before, after])).toThrow(/Mixed profiled/);
+    after.recording.timings.steps[0].cpuMs = 0.3;
+    expect(compareReports([before, after]).results).toContainEqual(
+      expect.objectContaining({ label: 'Step Shadows', metric: 'cpuMs', before: 1.4, after: 0.3 })
+    );
+    expect(compareReports([before, after]).results).toContainEqual(
+      expect.objectContaining({ label: 'CPU frame', metric: 'cpuMs', before: 2, after: 1 })
+    );
+    expect(() => compareReports([before, sampled()])).toThrow(/different environment/);
+  });
+});
+
 describe('GPU recordings in perf:compare', () => {
   it('compares matched runs across local ports and keeps the sample counts and draw data', () => {
     const right = profile(10);

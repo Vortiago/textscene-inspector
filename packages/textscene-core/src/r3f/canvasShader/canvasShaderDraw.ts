@@ -530,9 +530,7 @@ function rectBatch(variant: BoundVariant, layout: readonly RectCommand[], join: 
       writeBatchRecords(geometry, item, records.regions.length, writeRectRecord, records);
     },
     /** @perFrame */
-    writeWorld: (world) => {
-      for (let index = 0; index < count; index++) writeBatchWorld(geometry, index, world);
-    },
+    writeWorld: (world) => writeBatchWorld(geometry, 'all', world),
     handOver: () => NOTHING_TO_TAKE_BACK,
     dispose: () => {
       leave();
