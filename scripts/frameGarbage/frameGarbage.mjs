@@ -103,6 +103,47 @@ export function variablesReadBy(fn, scopeManager) {
   return variables;
 }
 
+function returnedBy(fn) {
+  if (!fn?.body || fn.async || fn.generator) return null;
+  if (fn.body.type !== 'BlockStatement') return fn.body;
+  const last = fn.body.body.at(-1);
+  return last?.type === 'ReturnStatement' ? last.argument : null;
+}
+
+/** A frame hook can receive a method of a local object, including one made by a memoised factory. */
+function hookFunction(value, sourceCode) {
+  if (value?.type === 'Identifier') return functionOf(findVariable(sourceCode, value));
+  if (value?.type !== 'MemberExpression') return functionIn(value);
+  const key = value.computed ? value.property.value : value.property.name;
+  if (typeof key !== 'string') return null;
+  let owner = value.object;
+  if (owner.type === 'Identifier') {
+    const binding = findVariable(sourceCode, owner)?.defs[0];
+    if (
+      binding?.type !== 'Variable' ||
+      binding.parent.kind !== 'const' ||
+      binding.node.id.type !== 'Identifier'
+    )
+      return null;
+    owner = binding.node.init;
+  }
+  if (owner?.type === 'CallExpression' && nameOf(owner.callee) === 'useMemo')
+    owner = returnedBy(functionIn(owner.arguments[0]));
+  if (owner?.type === 'CallExpression' && owner.callee.type === 'Identifier')
+    owner = returnedBy(functionOf(findVariable(sourceCode, owner.callee)));
+  if (owner?.type !== 'ObjectExpression') return null;
+  for (let index = owner.properties.length - 1; index >= 0; index--) {
+    const part = owner.properties[index];
+    if (part.type === 'SpreadElement' || (part.computed && part.key.type !== 'Literal')) return null;
+    if ((part.key.name ?? part.key.value) !== key) continue;
+    if (part.kind !== 'init') return null;
+    return part.value.type === 'Identifier'
+      ? functionOf(findVariable(sourceCode, part.value))
+      : functionIn(part.value);
+  }
+  return null;
+}
+
 /** Those tagged `@perFrame` or given to a hook, and every module function they call or hand on. */
 export function perFrameFunctions(sourceCode, hookValues) {
   const { scopeManager } = sourceCode;
@@ -112,10 +153,7 @@ export function perFrameFunctions(sourceCode, hookValues) {
     perFrame.add(fn);
     variablesReadBy(fn, scopeManager).forEach((variable) => reach(functionOf(variable)));
   };
-  hookValues.forEach((value) => {
-    if (isFunction(value)) reach(value);
-    else if (value?.type === 'Identifier') reach(functionOf(findVariable(sourceCode, value)));
-  });
+  hookValues.forEach((value) => reach(hookFunction(value, sourceCode)));
   return perFrame;
 }
 

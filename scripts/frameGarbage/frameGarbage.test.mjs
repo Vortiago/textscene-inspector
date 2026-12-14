@@ -470,6 +470,40 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     expect(reportedOn(...code)).toEqual([]);
   });
 
+  it('checks only the method handed to a frame hook by a local factory', () => {
+    expect(
+      reportedOn(
+        'function make(queue) { return { advance() { setTimeout(queue.tick, 1); }, dispose() { new Map(); } }; }',
+        'const work = useMemo(() => make(queue), [queue]);',
+        'useFrame(work.advance);'
+      )
+    ).toEqual(['frameTimer']);
+  });
+
+  it('follows named callbacks, inline members and static property keys', () => {
+    expect(
+      reportedOn(
+        'const each = () => new Set();',
+        'const controls = { each, stop() { new Map(); } };',
+        "useFrame(controls['each']);",
+        'useFrame(({ paint() { return [...values]; } }).paint);'
+      )
+    ).toEqual(['newCollection', 'spread']);
+  });
+
+  it('leaves a shadowed, computed, replaced or unknown member alone', () => {
+    expect(
+      reportedOn(
+        'const a = { step() { new Map(); }, ...overrides };',
+        'const b = { step() { new Map(); }, [key]: noOp };',
+        'const c = { step() { new Map(); } };',
+        'let d = { step() { new Map(); } };',
+        'function useIt(c) { useFrame(c.step); }',
+        'useFrame(a.step); useFrame(b.step); useFrame(c[key]); useFrame(d.step);'
+      )
+    ).toEqual([]);
+  });
+
   it('accepts a tagged arrow and a tagged method', () => {
     const code = [
       PER_FRAME,

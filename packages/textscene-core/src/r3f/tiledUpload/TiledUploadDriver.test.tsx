@@ -26,17 +26,18 @@ async function uploadInProgress() {
     </TiledUploadDriver>
   );
   const texture = new THREE.DataTexture(new Uint8Array(4096 * 384 * 4), 4096, 384);
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+  const started = vi.spyOn(globalThis, 'setInterval');
   const upload = queue.enqueue(texture);
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   const tick = vi.spyOn(TiledUploadQueue.prototype, 'tick');
   const allowance = vi.spyOn(GpuPacer.prototype, 'allowance').mockReturnValue(1);
   await renderer.advanceFrames(1, 16);
-  return { renderer, upload, tick, allowance };
+  return { renderer, upload, tick, allowance, started };
 }
 
 describe('TiledUploadDriver', () => {
   it('rechecks the fence once in the time left over from this frame', async () => {
-    const { renderer, upload, tick, allowance } = await uploadInProgress();
+    const { renderer, upload, tick, allowance, started } = await uploadInProgress();
     expect(tick.mock.calls).toEqual([[8]]);
     vi.advanceTimersByTime(4);
     expect(tick.mock.calls).toEqual([[8], [4]]);
@@ -45,6 +46,8 @@ describe('TiledUploadDriver', () => {
     expect(tick).toHaveBeenCalledTimes(2);
     await renderer.advanceFrames(1, 16);
     expect(await upload.done).toBe(true);
+    expect(started).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
     vi.runAllTimers();
     expect(tick).toHaveBeenCalledTimes(3);
     await renderer.unmount();
@@ -58,6 +61,7 @@ describe('TiledUploadDriver', () => {
     allowance.mockReturnValue(1);
     await renderer.advanceFrames(1, 16);
     await renderer.unmount();
+    expect(vi.getTimerCount()).toBe(0);
     vi.runAllTimers();
     expect(tick).toHaveBeenCalledTimes(3);
     expect(await upload.done).toBe(false);
@@ -67,6 +71,15 @@ describe('TiledUploadDriver', () => {
     const { renderer, tick } = await uploadInProgress();
     vi.spyOn(performance, 'now').mockReturnValue(9);
     vi.advanceTimersByTime(4);
+    expect(tick).toHaveBeenCalledTimes(1);
+    await renderer.unmount();
+  });
+
+  it('stops retrying a cancelled upload even if no frame is drawn', async () => {
+    const { renderer, upload, tick } = await uploadInProgress();
+    upload.cancel();
+    vi.advanceTimersByTime(8);
+    expect(vi.getTimerCount()).toBe(0);
     expect(tick).toHaveBeenCalledTimes(1);
     await renderer.unmount();
   });

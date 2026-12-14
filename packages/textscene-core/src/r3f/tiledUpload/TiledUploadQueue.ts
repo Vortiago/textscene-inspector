@@ -69,7 +69,8 @@ export class TiledUploadQueue {
   constructor(
     private readonly renderer: UploadRenderer,
     private readonly now: () => number = () => performance.now(),
-    private readonly pacer: UploadPacer = UNPACED
+    private readonly pacer: UploadPacer = UNPACED,
+    private readonly onStart?: () => void
   ) {}
 
   dispose(): void {
@@ -112,6 +113,7 @@ export class TiledUploadQueue {
     this.initWithoutData(texture);
     const entry: QueuedUpload = { texture, key, level: 0, nextRow: 0, waiters: [] };
     this.queue.push(entry);
+    if (this.queue.length === 1) this.onStart?.();
     return entry;
   }
 
