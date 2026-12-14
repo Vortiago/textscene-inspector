@@ -49,9 +49,6 @@ export interface ToneMapPassOptions {
 }
 
 /**
- * The world buffer and the tonemap pass of one viewport, tonemapped with the Environment and the
- * auto exposure its pass draws with (`usePassToneMap`).
- *
  * @canonical Godot's tonemap pass of a viewport
  */
 export function useToneMapPass(options: ToneMapPassOptions): ToneMapPass {
