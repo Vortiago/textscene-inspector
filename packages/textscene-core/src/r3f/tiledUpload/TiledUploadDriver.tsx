@@ -20,6 +20,33 @@ import { useDisposeOnRelease } from '../useDisposeOnRelease';
  */
 const FRAME_UPLOAD_BUDGET_MS = 8;
 
+// The GPU may finish a window before the next frame. Spend only what remains of this frame's budget.
+function frameUploads(queue: TiledUploadQueue) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let deadline = 0;
+  const cancel = () => {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const resume = () => {
+    timer = undefined;
+    const left = deadline - performance.now();
+    if (left >= 1) queue.tick(left);
+  };
+  return {
+    advance() {
+      cancel();
+      if (queue.hasPending) deadline = performance.now() + FRAME_UPLOAD_BUDGET_MS;
+      if (!queue.tick(FRAME_UPLOAD_BUDGET_MS) || !queue.hasPending) return;
+      const left = deadline - performance.now();
+      // Leave at least a millisecond for the GPU and a millisecond for the next writes.
+      if (left >= 2) timer = setTimeout(resume, left / 2);
+    },
+    dispose: cancel,
+  };
+}
+
 export function TiledUploadDriver({ children }: { children: ReactNode }) {
   const renderer = useThree((state) => state.gl);
   const generation = useContextRestores(renderer);
@@ -34,6 +61,8 @@ export function TiledUploadDriver({ children }: { children: ReactNode }) {
   );
   useDisposeOnRelease(pacer);
   useDisposeOnRelease(queue);
-  useFrame(() => queue.tick(FRAME_UPLOAD_BUDGET_MS));
+  const frames = useMemo(() => frameUploads(queue), [queue]);
+  useDisposeOnRelease(frames);
+  useFrame(frames.advance);
   return <TiledUploadContext.Provider value={queue}>{children}</TiledUploadContext.Provider>;
 }

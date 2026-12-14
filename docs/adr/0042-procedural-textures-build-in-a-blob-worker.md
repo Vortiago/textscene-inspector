@@ -59,7 +59,20 @@ three's `copyTextureToTexture` reads the unpack state once, so each band is inst
 `texSubImage2D` over its own rows, with the unpack state set through three's cache. The
 bands still occupy memory shared with the GPU process until the GPU consumes them, and a
 write blocked for 190–280 ms at 8 MiB outstanding. So at most 6 MiB is on its way at
-once, measured with a fence per frame.
+once. Each group of writes gets a fence. The queue counts the bytes of all its levels,
+then rounds up once to a multiple of 2 MiB. Several small mip levels can share one band.
+If time remains after a group of writes, the driver schedules one more check halfway
+through the remaining budget. A delayed callback skips the check when less than 1 ms
+remains. A full window prevents further writes until a fence passes or the existing
+stall recovery releases it. Each new frame cancels the previous frame's check.
+
+**The canvas can link its shader while rows arrive.** A slot holds the sampler views
+the draw will bind, including its raw normal and specular maps. It can start filling
+them before it creates the draw. The first vertex and fragment links run in separate
+tasks for the variants the commands request. An edit cancels pending work for the old
+shader or layout. Changing frames on the same sheet keeps the draw and the upload.
+During a sheet replacement the previous complete sheet stays visible as long as the
+draw and other samplers still match.
 
 **A material slot binds a stand-in while its map arrives.** three bakes each slot's
 presence into the program, so a map that lands in an empty slot relinks the material:

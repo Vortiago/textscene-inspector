@@ -62,6 +62,10 @@ export class TiledUploadQueue {
   private retired = false;
   private readonly residency = new GpuResidency();
 
+  get hasPending(): boolean {
+    return this.queue.length > 0;
+  }
+
   constructor(
     private readonly renderer: UploadRenderer,
     private readonly now: () => number = () => performance.now(),

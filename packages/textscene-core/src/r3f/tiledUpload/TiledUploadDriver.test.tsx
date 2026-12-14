@@ -1,8 +1,3 @@
-/**
- * One driver per `<Canvas>`: it gives the canvas's consumers a queue over that
- * canvas's renderer, and advances the queue once per frame within its budget, at
- * the pace the GPU keeps up with.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from '@testing-library/react';
 import { RendererProbe } from '../../testing/recordingWebGL';
@@ -15,10 +10,67 @@ import { TiledUploadQueue } from './TiledUploadQueue';
 import { GpuPacer } from './gpuPacer';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
+async function uploadInProgress() {
+  let queue!: TiledUploads;
+  function Probe(): null {
+    queue = useContext(TiledUploadContext)!;
+    return null;
+  }
+  const renderer = await ReactThreeTestRenderer.create(
+    <TiledUploadDriver>
+      <Probe />
+    </TiledUploadDriver>
+  );
+  const texture = new THREE.DataTexture(new Uint8Array(4096 * 384 * 4), 4096, 384);
+  const upload = queue.enqueue(texture);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const tick = vi.spyOn(TiledUploadQueue.prototype, 'tick');
+  const allowance = vi.spyOn(GpuPacer.prototype, 'allowance').mockReturnValue(1);
+  await renderer.advanceFrames(1, 16);
+  return { renderer, upload, tick, allowance };
+}
+
 describe('TiledUploadDriver', () => {
+  it('rechecks the fence once in the time left over from this frame', async () => {
+    const { renderer, upload, tick, allowance } = await uploadInProgress();
+    expect(tick.mock.calls).toEqual([[8]]);
+    vi.advanceTimersByTime(4);
+    expect(tick.mock.calls).toEqual([[8], [4]]);
+    expect(allowance).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(12);
+    expect(tick).toHaveBeenCalledTimes(2);
+    await renderer.advanceFrames(1, 16);
+    expect(await upload.done).toBe(true);
+    vi.runAllTimers();
+    expect(tick).toHaveBeenCalledTimes(3);
+    await renderer.unmount();
+  });
+
+  it('leaves a full window alone and cancels the pending timer on release', async () => {
+    const { renderer, upload, tick, allowance } = await uploadInProgress();
+    allowance.mockReturnValue(0);
+    vi.advanceTimersByTime(4);
+    expect(tick).toHaveLastReturnedWith(0);
+    allowance.mockReturnValue(1);
+    await renderer.advanceFrames(1, 16);
+    await renderer.unmount();
+    vi.runAllTimers();
+    expect(tick).toHaveBeenCalledTimes(3);
+    expect(await upload.done).toBe(false);
+  });
+
+  it('skips a callback delayed beyond the upload deadline', async () => {
+    const { renderer, tick } = await uploadInProgress();
+    vi.spyOn(performance, 'now').mockReturnValue(9);
+    vi.advanceTimersByTime(4);
+    expect(tick).toHaveBeenCalledTimes(1);
+    await renderer.unmount();
+  });
+
   it('gives the canvas a tiled upload queue', async () => {
     const seen: (TiledUploads | null)[] = [];
     function Probe(): null {
@@ -34,7 +86,7 @@ describe('TiledUploadDriver', () => {
     expect(seen.at(-1)).toBeInstanceOf(TiledUploadQueue);
   });
 
-  it('advances the queue once per frame, within the frame budget', async () => {
+  it('checks an empty queue once per frame, within the frame budget', async () => {
     const tick = vi.spyOn(TiledUploadQueue.prototype, 'tick');
     const renderer = await ReactThreeTestRenderer.create(<TiledUploadDriver>{null}</TiledUploadDriver>);
     tick.mockClear();
@@ -58,8 +110,7 @@ describe('TiledUploadDriver', () => {
       </TiledUploadDriver>
     );
     // One band more than the window, so the second frame still has rows to ask for.
-    // The pacer keeps 4 bands of 128 rows on their way to the GPU at once.
-    const rows = 128 * (4 + 1);
+    const rows = 128 * (3 + 1);
     queue!.enqueue(new THREE.DataTexture(new Uint8Array(4096 * rows * 4), 4096, rows));
     await renderer.advanceFrames(2, 16);
 

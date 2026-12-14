@@ -1,26 +1,13 @@
-/**
- * Paces the tiled upload to the GPU. A band's write returns on the main thread long
- * before the GPU has consumed it, and the bytes wait in memory shared with the GPU
- * process until it does. Under SwiftShader the GPU of a 3D scene runs about a second
- * behind, so a budget of main-thread time alone would put the whole texture in that
- * memory within a few frames, and a later call would block until the GPU freed some.
- * So at most a window of bands is on its way at once: each frame's bands sit behind a
- * fence and leave the window once the GPU has passed it.
- *
- * A fence the GPU is slow to signal must not stop the upload for good: a window that
- * has neither drained nor taken a band for `STALL_MS` gives up on its oldest frame.
- */
-
-/** A marker behind the commands issued so far. `isDone` never waits for the GPU. */
 export interface GpuFence {
+  /** Poll without waiting for the GPU. */
   isDone(): boolean;
   /** Frees the marker, passed or not. A disposed fence reads as done. */
   dispose(): void;
 }
 
-/** What the tiled upload asks before a frame's bands, and tells once it has written them. */
+/** One fence accounts for the staging memory of every band written in a single turn. */
 export interface UploadPacer {
-  /** How many bands of staging space this frame may use. */
+  /** How many bands of staging space this turn may use. */
   allowance(): number;
   /** The staging space used, rounded up to whole bands once per fence. */
   markIssued(bands: number): void;
@@ -43,14 +30,14 @@ const IN_FLIGHT_BANDS = 3;
  */
 const STALL_MS = 500;
 
-interface IssuedFrame {
+interface IssuedGroup {
   fence: GpuFence;
   bands: number;
 }
 
 export class GpuPacer implements UploadPacer {
   /** Oldest first. Written by `markIssued`, trimmed by `allowance` as fences pass. */
-  private readonly inFlight: IssuedFrame[] = [];
+  private readonly inFlight: IssuedGroup[] = [];
 
   /** When the window last drained or took a band, in `now` milliseconds. */
   private lastProgressAt = 0;
@@ -63,7 +50,7 @@ export class GpuPacer implements UploadPacer {
   allowance(): number {
     this.dropPassed();
     if (this.isStalled()) this.expireOldest();
-    const onTheirWay = this.inFlight.reduce((sum, frame) => sum + frame.bands, 0);
+    const onTheirWay = this.inFlight.reduce((sum, group) => sum + group.bands, 0);
     return Math.max(0, IN_FLIGHT_BANDS - onTheirWay);
   }
 
@@ -81,13 +68,13 @@ export class GpuPacer implements UploadPacer {
     return this.inFlight.length > 0 && this.now() - this.lastProgressAt >= STALL_MS;
   }
 
-  /** Gives up on the oldest frame's fence, so the window stays bounded however long the GPU stalls. */
+  /** Give up on the oldest fence so a stuck GPU cannot block the queue indefinitely. */
   private expireOldest(): void {
     this.release(1);
     this.lastProgressAt = this.now();
   }
 
-  /** The GPU runs commands in order, so a passed fence has passed every earlier one too. */
+  /** The GPU runs commands in order, so a passed fence has passed every earlier group too. */
   private dropPassed(): void {
     for (let index = this.inFlight.length - 1; index >= 0; index--) {
       if (!this.inFlight[index]!.fence.isDone()) continue;
@@ -97,7 +84,7 @@ export class GpuPacer implements UploadPacer {
     }
   }
 
-  /** Frees the oldest `count` frames' fences and forgets them. */
+  /** Release the oldest fences first, in submission order. */
   private release(count: number): void {
     for (const { fence } of this.inFlight.splice(0, count)) fence.dispose();
   }

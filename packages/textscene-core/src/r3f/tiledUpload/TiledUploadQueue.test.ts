@@ -162,7 +162,8 @@ describe('TiledUploadQueue', () => {
     queue.enqueue(second);
 
     expect(queue.tick(1000)).toBe(12);
-    expect(copies.at(-1)).toMatchObject({ destination: first, level: 10, fromRow: 0, toRow: 1 });
+    expect(copies.at(-1)?.destination).toBe(first);
+    expect(copies.at(-1)).toMatchObject({ level: 10, fromRow: 0, toRow: 1 });
     expect(await uploaded.done).toBe(true);
     expect(pacer.issued).toEqual([3]);
     expect(queue.tick(1000)).toBe(2);
