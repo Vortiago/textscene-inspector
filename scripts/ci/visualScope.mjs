@@ -29,7 +29,8 @@ export const NON_RENDERING_PATHS = [
   /^packages\/textscene-core\/src\/linter\//,
   /^packages\/textscene-core\/src\/.+\/(linter|linterParser|index\.linter)\.ts$/,
   // Scripts the harness never imports: it imports visual/, godot-ref/, showcase/, perf/, corpusRoots.mjs.
-  /^scripts\/(githooks|vendor|compare-docs|coverage-report|new-node-slice|vscode|e2e|ci)\//,
+  /^scripts\/githooks\/(check|lintFixtures|prePush|pushedRanges|runChecks)\.mjs$/,
+  /^scripts\/(vendor|compare-docs|coverage-report|new-node-slice|vscode|e2e|ci)\//,
   /^scripts\/(coverage-report|new-node-slice|check-bundle-size|check-public-site)\.mjs$/,
 ];
 

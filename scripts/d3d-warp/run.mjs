@@ -75,14 +75,16 @@ async function drawScene(browser, baseUrl, scene) {
     page.on('pageerror', (error) => lines.push(`pageerror: ${error}`));
     page.on('crash', () => lines.push('Context Lost: the page crashed'));
     const { target, reason } = await openScene(page, baseUrl, scene.file);
-    if (!target) return [reason];
-    const loading = await sceneStillLoading(page);
-    if (loading) lines.push(`not drawn: ${loading}`);
-    else await page.waitForTimeout(DRAW_MS);
+    if (!target) lines.push(`not drawn: ${reason}`);
+    else {
+      const loading = await sceneStillLoading(page);
+      if (loading) lines.push(`not drawn: ${loading}`);
+      else await page.waitForTimeout(DRAW_MS);
+    }
   } finally {
     await context.close();
   }
-  return [...driverFaults(lines), ...lines.filter((line) => /^(error|pageerror|not drawn):/.test(line))];
+  return driverFaults(lines);
 }
 
 await main();

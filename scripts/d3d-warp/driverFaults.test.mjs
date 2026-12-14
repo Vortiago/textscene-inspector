@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { driverFaults } from './driverFaults.mjs';
 
 describe('driverFaults', () => {
+  it('reports the shader error and context loss once each in console order', () => {
+    const lines = [
+      'error: WebGLProgram: Shader Error 0 - VALIDATE_STATUS false',
+      'warning: WebGL: CONTEXT_LOST_WEBGL: loseContext: context lost',
+      'error: THREE.WebGLRenderer: Context Lost.',
+      'pageerror: draw failed',
+      'not drawn: no canvas',
+    ];
+    expect(driverFaults(lines)).toEqual(lines);
+  });
+
   it('keeps a lost context, which a GPU process crash leaves', () => {
     expect(driverFaults(['THREE.WebGLRenderer: Context Lost.'])).toEqual([
       'THREE.WebGLRenderer: Context Lost.',

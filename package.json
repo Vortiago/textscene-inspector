@@ -63,6 +63,7 @@
     "check:public-site": "node scripts/check-public-site.mjs",
     "new:node": "node scripts/new-node-slice.mjs",
     "playwright:install": "playwright install chromium",
+    "check:goldens": "node scripts/visual/goldenHeaders.mjs",
     "test:visual": "node scripts/visual/run.mjs",
     "test:visual:update": "node scripts/visual/run.mjs --update",
     "test:visual:measure": "node scripts/visual/shards/measure.mjs",

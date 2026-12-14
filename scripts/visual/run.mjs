@@ -14,6 +14,7 @@
 
 import { resolve } from 'node:path';
 import { checkCaptureFixtures } from './checkCaptureFixtures.mjs';
+import { checkLocalGoldenHeaders } from './goldenHeaders.mjs';
 import { previewPort, withPreviewBrowser } from './previewServer.mjs';
 import { BASELINE_DIR } from './baselinePath.mjs';
 import { parseArgs, selectScenes, summarize } from './run/cli.mjs';
@@ -24,6 +25,7 @@ import { compareToBaseline, writeBaseline, writeFailureArtifacts } from './run/b
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const scenes = selectScenes(opts);
+  checkLocalGoldenHeaders(scenes);
   await checkCaptureFixtures(scenes);
   const results = [];
   await withPreviewBrowser(previewPort('visual'), async (browser, baseUrl) => {

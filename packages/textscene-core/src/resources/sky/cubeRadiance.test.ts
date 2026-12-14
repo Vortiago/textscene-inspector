@@ -26,6 +26,10 @@ async function recordedRadiance() {
   const { renderer } = await testRenderer();
   installNodesHandler(renderer, 'linear');
   const sky = transpileCubemapSky(parsedShader('shader_type sky;\nvoid sky() { COLOR = EYEDIR; }', {}), '');
+  const context = renderer.getContext() as WebGL2RenderingContext;
+  const framebuffers = vi.spyOn(context, 'createFramebuffer');
+  const parameters = vi.spyOn(context, 'texParameteri');
+  const generate = vi.spyOn(context, 'generateMipmap');
   const radiance = new CubeRadiance(renderer, sky, SIZE, ENVIRONMENT_DEFAULT_TONE_MAPPING, [], 1);
   const drawn: DrawnFace[] = [];
   const setTarget = renderer.setRenderTarget.bind(renderer);
@@ -33,7 +37,7 @@ async function recordedRadiance() {
     drawn.push({ target, face, mip, width: target?.viewport.z ?? 0 });
     setTarget(target, face, mip);
   });
-  return { radiance, drawn, renderer };
+  return { radiance, drawn, renderer, context, framebuffers, parameters, generate };
 }
 
 /** The faces drawn into the radiance cube, as `face@mip`. */
@@ -50,6 +54,36 @@ describe('CubeRadiance', () => {
   it('holds a cube of the mips Godot allocates, as rasterizer_scene_gles3.cpp:622 counts them', async () => {
     const { radiance } = await recordedRadiance();
     expect(radiance.cube.mipmaps).toHaveLength(MIPMAPS);
+    radiance.dispose();
+  });
+
+  it('allocates only the six drawn raw faces and finishes allocating before generating mips', async () => {
+    const { radiance, context, framebuffers, parameters, generate } = await recordedRadiance();
+    expect(framebuffers).toHaveBeenCalledTimes(6 + 6 * MIPMAPS);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(framebuffers.mock.invocationCallOrder.at(-1)).toBeLessThan(generate.mock.invocationCallOrder[0]!);
+    expect(
+      parameters.mock.calls
+        .filter(([target, key]) => target === context.TEXTURE_CUBE_MAP && key === context.TEXTURE_MAX_LEVEL)
+        .map(([, , value]) => value)
+    ).toEqual([MIPMAPS - 1, MIPMAPS - 1]);
+    radiance.dispose();
+  });
+
+  it('unbinds the raw cube and restores the active target when mip generation throws', async () => {
+    const { renderer, radiance, generate } = await recordedRadiance();
+    const target = new THREE.WebGLCubeRenderTarget(SIZE);
+    renderer.setRenderTarget(target, 3);
+    const unbind = vi.spyOn(renderer.state, 'unbindTexture');
+    generate.mockImplementationOnce(() => {
+      throw new Error('context lost');
+    });
+    expect(() => radiance.bakeFirstLayerAgain(ORIGIN, 1)).toThrow('context lost');
+    expect(unbind.mock.invocationCallOrder.at(-1)).toBeGreaterThan(generate.mock.invocationCallOrder.at(-1)!);
+    expect(renderer.getRenderTarget()).toBe(target);
+    expect(renderer.getActiveCubeFace()).toBe(3);
+    renderer.setRenderTarget(null);
+    target.dispose();
     radiance.dispose();
   });
 
