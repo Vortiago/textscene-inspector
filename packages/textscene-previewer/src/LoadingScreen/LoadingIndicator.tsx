@@ -3,9 +3,10 @@ import styles from './LoadingScreen.module.css';
 interface LoadingIndicatorProps {
   file?: string;
   stage: string;
+  slowHint?: string;
 }
 
-export function LoadingIndicator({ file, stage }: LoadingIndicatorProps) {
+export function LoadingIndicator({ file, stage, slowHint }: LoadingIndicatorProps) {
   const name = file?.split(/[\\/]/).at(-1);
   return (
     <div className={styles.indicator}>
@@ -22,6 +23,8 @@ export function LoadingIndicator({ file, stage }: LoadingIndicatorProps) {
             </bdi>
           )}
           <span className={styles.stage}>{stage}</span>
+          <span className={styles.activity} aria-hidden="true" />
+          {slowHint && <span className={styles.slowHint}>{slowHint}</span>}
         </div>
       </div>
     </div>

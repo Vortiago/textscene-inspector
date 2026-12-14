@@ -89,7 +89,7 @@ describe('<LoadingScreen>', () => {
     const image = await screen.findByRole('img', { name: 'Boot splash' });
     fireEvent.error(image);
     expect(image.hidden).toBe(true);
-    expect(screen.getByRole('status').textContent).toBe('Drawing the first frame');
+    expect(screen.getByRole('status').textContent).toContain('Drawing the first frame');
   });
 
   it('counts the files still loading', () => {
@@ -106,7 +106,18 @@ describe('<LoadingScreen>', () => {
   it('says it draws the first frame once no file loads', () => {
     render(<LoadingScreen status={statusLoading(SPLASH)} scene={scene} />);
 
-    expect(loadingScreen()?.textContent).toBe('Drawing the first frame');
+    expect(screen.getByText('Drawing the first frame')).toBeDefined();
+    expect(screen.getByText('Compiling shaders can take a while on first load.')).toBeDefined();
+  });
+
+  it('explains software rendering only while waiting for the first frame on a software device', () => {
+    const software = { ...statusLoading(SPLASH), isSoftwareRendering: true };
+    const { rerender } = render(<LoadingScreen status={software} scene={scene} />);
+    expect(screen.getByText(/with software rendering/)).toBeDefined();
+    rerender(<LoadingScreen status={{ ...software, pending: { ...NO_WORK, resources: 1 } }} scene={scene} />);
+    expect(screen.queryByText(/Compiling shaders/)).toBeNull();
+    rerender(<LoadingScreen status={{ ...software, loading: null }} scene={scene} />);
+    expect(loadingScreen()).toBeNull();
   });
 
   it('identifies worker texture work even when no file is in flight', () => {

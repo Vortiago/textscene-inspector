@@ -63,6 +63,7 @@
 }
 
 .progress {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -148,6 +149,64 @@
   font-variant-numeric: tabular-nums;
 }
 
+.slowHint {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: var(--tsi-space-3);
+  width: max-content;
+  max-width: min(86cqw, 26rem);
+  font-size: var(--tsi-font-md);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+/* More files can appear as others load. The light moves both ways to avoid suggesting a percentage. */
+@media (prefers-reduced-motion: no-preference) {
+  .activity {
+    display: block;
+    width: clamp(10rem, 22cqw, 15rem);
+    max-width: 100%;
+    margin: var(--tsi-space-3) auto 0;
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: color-mix(in srgb, currentColor 18%, transparent);
+  }
+
+  .activity::before {
+    content: '';
+    display: block;
+    width: calc(100% / 3);
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #2979f8, #67e2ff, #2979f8);
+    animation: sweep 1s ease-in-out infinite alternate;
+  }
+
+  /* JS timers can wait behind the very shader compile this hint explains. */
+  .slowHint {
+    animation: explain 3.2s linear both;
+  }
+}
+
+@keyframes sweep {
+  to {
+    transform: translateX(200%);
+  }
+}
+
+@keyframes explain {
+  0%,
+  94% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
 /* The picture or a transparent project colour can put anything behind the text. */
 .loadingScreen[data-translucent] > :is(.indicator:only-child, .image[hidden] + .indicator) .caption,
 .image:not([hidden]) + .indicator .progress {
@@ -181,6 +240,24 @@
   font-size: var(--tsi-font-md);
 }
 
+.image:not([hidden]) + .indicator .activity {
+  position: absolute;
+  inset: auto var(--tsi-space-3) 2px;
+  width: auto;
+  height: 3px;
+  margin: 0;
+}
+
+.loadingScreen[data-translucent] .slowHint,
+.image:not([hidden]) + .indicator .slowHint {
+  max-width: min(72cqw, 24rem);
+  padding: var(--tsi-space-1) var(--tsi-space-2);
+  color: white;
+  background: #121b2b;
+  border-radius: var(--tsi-radius-md);
+  margin-top: var(--tsi-space-1);
+}
+
 .image:not([hidden]) + .indicator .cube {
   width: clamp(1.75rem, 7cqh, 2.25rem);
 }
@@ -192,6 +269,10 @@
 @container (height < 28rem) {
   .image:not([hidden]) + .indicator .progress {
     padding: var(--tsi-space-1) var(--tsi-space-3);
+  }
+
+  .image:not([hidden]) + .indicator .slowHint {
+    display: none;
   }
 }
 
@@ -216,6 +297,10 @@
   }
 
   .cube::before {
+    display: none;
+  }
+
+  .slowHint {
     display: none;
   }
 }

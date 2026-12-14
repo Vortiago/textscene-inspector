@@ -16,9 +16,11 @@ A view draws nothing until its scene's first load has settled (ADR-0119). On a l
 - The previewer's `LoadingScreen` covers the viewport in the splash colour and image. It stays below the viewport toolbar. A capture waits for it to leave.
 - The loading indicator shows the file name when known and the work still pending. As one file can name others, the count can grow. A percentage would need a total the view does not yet know. The indicator sits in the centre of the viewport, or lower when the project has artwork at the centre. The web previewer uses the same indicator while fetching the scene file.
 - A view's first drawn frame draws every object, in view or not (`uncullEveryObject`), then culls again. That frame compiles each program a camera move would, in the render state the passes draw with, before the screen leaves. On `demos/3d/platformer/game.tscn` an orbit compiled 9 programs after the screen left, and now 1. A `compileAsync` of the scene ahead of the draw built 17 programs no pass used, because its render state is not the passes'.
-- The compile holds the main thread, so CSS transforms animate the layers of the previewer's cube on the compositor. The cube stays still when the user prefers reduced motion.
+- Shader compilation can hold the main thread for several seconds. The cube and moving light use CSS transforms so the compositor can animate them during that wait. Where there is room, an explanation appears after three seconds on the first frame. It mentions software rendering only when the view detects it. With reduced motion, the indicator stays still and the explanation appears immediately.
 
 ## Consequences
+
+![The loading indicator while the first frame draws in software](../screenshots/web/preview-loading.gif)
 
 - The person sees the project's splash from the click until the whole scene draws, in the web previewer and in VS Code.
 - An empty `boot_splash/image` leaves the project colour and the loading indicator. The previewer omits Godot's own logo.

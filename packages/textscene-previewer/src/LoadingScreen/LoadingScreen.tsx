@@ -35,6 +35,10 @@ export function LoadingScreen({
   if (status && !status.loading) return null;
   // Until the project file loads its splash is unknown, so the screen keeps the viewport's own colour.
   const splash = status?.loading?.splash;
+  const pending = status ? pendingText(status.pending) : 'Preparing preview';
+  const firstFrameHint = status?.isSoftwareRendering
+    ? 'Compiling shaders can take longer with software rendering.'
+    : 'Compiling shaders can take a while on first load.';
   return (
     <div
       className={styles.loadingScreen}
@@ -43,15 +47,19 @@ export function LoadingScreen({
       data-testid={LOADING_SCREEN_TESTID}
     >
       {splash?.image && <SplashImage splash={splash} path={splash.image} scene={scene} />}
-      <LoadingIndicator file={file} stage={status ? progressText(status.pending) : 'Preparing preview'} />
+      <LoadingIndicator
+        file={file}
+        stage={pending ?? 'Drawing the first frame'}
+        slowHint={pending === null ? firstFrameHint : undefined}
+      />
     </div>
   );
 }
 
-/** The files still loading, or the first frame once none is: it compiles the scene's shaders. */
-function progressText({ resources, textures, fonts, modules }: ViewStatus['pending']): string {
+/** Zero pending files can still leave the entire first draw, including shader compilation. */
+function pendingText({ resources, textures, fonts, modules }: ViewStatus['pending']): string | null {
   const files = resources + textures + fonts + modules;
-  if (files === 0) return 'Drawing the first frame';
+  if (files === 0) return null;
   if (files === textures) return `Preparing ${textures} ${textures === 1 ? 'texture' : 'textures'}`;
   if (files === fonts) return `Loading ${fonts} ${fonts === 1 ? 'font' : 'fonts'}`;
   return `Loading ${files} ${files === 1 ? 'file' : 'files'}`;
