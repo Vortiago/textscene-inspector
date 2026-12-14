@@ -195,10 +195,11 @@ Check `passed` first. Each save must deliver an update, change the image and rea
 ready preview. The gate checks for those events without enforcing a latency threshold.
 `freshDiffPixels` counts pixels that differ from a cold open of the saved files. It is
 `null` when there was no comparison, including the missing include. The report records the
-webview bundle hash, editor build, browser, Node version, processor and canvas size. Each edit
-includes SHA-256 hashes of the canvas data URLs before and after the change and of the bytes
-written. The contents hash is null for a removal. Keep the machine, layout and background work
-the same across runs. Compare repeated runs of the same edit.
+hashes of the extension host script and webview bundle, editor build, browser, Node version,
+processor and canvas size. Each edit includes SHA-256 hashes of the canvas data URLs before
+and after the change and of the bytes written. The contents hash is null for a removal.
+Keep the machine, layout and background work the same across runs. Compare repeated runs
+of the same edit.
 
 ```sh
 pnpm perf:compare /tmp/edits-before.json /tmp/edits-after.json --out /tmp/compared-edits.json
@@ -206,8 +207,9 @@ pnpm perf:compare /tmp/edits-before.json /tmp/edits-after.json --out /tmp/compar
 
 Supply more before and after pairs in that order. The tool reports each bound separately,
 computes medians across runs and keeps the individual numbers. The order of the edits,
-environment, image sizes and hashes must agree. Bundle hashes can differ and appear under
-`coverage`. Overlapping bounds leave the direction of a small timing change uncertain.
+environment, image sizes and hashes must agree. Both script hashes appear under `coverage`.
+Keep one build for all control runs and one for all changed runs. The two builds can differ.
+Overlapping bounds leave the direction of a small timing change uncertain.
 
 The driver timestamps the webview messages directly. Waiting for the canvas pixels to settle
 adds no polling delay to these intervals. Times are in milliseconds.

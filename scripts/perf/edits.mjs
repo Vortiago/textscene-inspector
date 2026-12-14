@@ -6,8 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
   assertExtensionBuilt,
+  captureEditorBuild,
   driveScene,
-  EXTENSION_DIR,
   resolveVscodeBinary,
 } from '../vscode/driveScene.mjs';
 import {
@@ -19,10 +19,6 @@ import {
 } from '../vscode/editChecks.mjs';
 import { editPlan } from './editPlan.mjs';
 
-function bundle() {
-  return hash('sha256', readFileSync(path.join(EXTENSION_DIR, 'dist/webview/webview.js')));
-}
-
 /** Apply an ordered sequence in one webview, then compare each step with a new editor process. */
 export async function replayEdits({
   manifest,
@@ -30,7 +26,7 @@ export async function replayEdits({
   port,
   binary,
   drive = driveScene,
-  readBundle = bundle,
+  build = captureEditorBuild(),
 }) {
   const folder = path.join(realpathSync(path.dirname(output)), path.basename(output));
   const workspace = mkdtempSync(path.join(realpathSync(tmpdir()), 'textscene-replay-'));
@@ -40,7 +36,6 @@ export async function replayEdits({
       throw new Error('Choose a starting port with room for the live and fresh launches');
     mkdirSync(folder);
     const gate = new GateResults();
-    const bundleSha256 = readBundle();
     let launch = 0;
     async function capture(edit) {
       const name = edit ? 'live' : 'fresh-' + launch;
@@ -57,7 +52,7 @@ export async function replayEdits({
         log: (message) => console.log(`[edits:${name}] ${message}`),
       });
       checkRun(gate, name, report);
-      gate.check(readBundle() === bundleSha256, 'The extension bundle changed during the recording');
+      gate.check(build.unchanged(), 'The extension or webview bundle changed during the recording');
       return report;
     }
     const originals = new Map();
@@ -75,7 +70,7 @@ export async function replayEdits({
       checkHotReload(gate, label, previous, fresh, edit);
       previous = edit ?? {};
     }
-    const report = editorRecording(gate, { binary, browser: live.browser, bundleSha256 });
+    const report = editorRecording(gate, { binary, browser: live.browser, build });
     const recording = { ...report, replaySha256, failures: gate.failures };
     const destination = path.join(folder, 'edits.json');
     writeFileSync(destination, JSON.stringify(recording, null, 2) + '\n');

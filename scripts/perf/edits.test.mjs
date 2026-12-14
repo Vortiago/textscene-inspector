@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { captureEditorBuild, REQUIRED_BUILD_OUTPUTS } from '../vscode/driveScene.mjs';
 import { replayEdits } from './edits.mjs';
 
 const file = 'textures/ink.png';
@@ -40,6 +41,10 @@ beforeEach(() => {
   writeFileSync(path.join(project, file), Buffer.from([1, 0, 255]));
   writeFileSync(path.join(root, 'blue.png'), Buffer.from([2, 0, 254]));
   writeFileSync(path.join(root, 'moved.tscn'), 'B');
+  for (const file of REQUIRED_BUILD_OUTPUTS) {
+    mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+    writeFileSync(path.join(root, file), file);
+  }
   plan();
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -86,7 +91,7 @@ function player() {
       port: 9500,
       binary: '/example/build/code',
       drive,
-      readBundle: () => 'a'.repeat(64),
+      build: captureEditorBuild(root),
       ...extra,
     });
   return { run, drive, draws };
@@ -97,6 +102,8 @@ describe('a saved edit replay', () => {
     const { run, drive, draws } = player();
     const result = await run();
     expect(result.passed).toBe(true);
+    expect(result.extensionSha256).toBe(hash('sha256', 'dist/extension.js'));
+    expect(result.bundleSha256).toBe(hash('sha256', 'dist/webview/webview.js'));
     expect(result.edits.map((e) => [e.label, e.freshDiffPixels])).toEqual(edits.map((e) => [e.label, 0]));
     expect(draws).toEqual(['A1', 'A2', 'B2', 'B1', 'A2', 'B2', 'B1']);
     expect(drive.mock.calls.map(([args]) => args.port)).toEqual([9500, 9501, 9502, 9503]);
@@ -144,10 +151,14 @@ describe('a saved edit replay', () => {
     expect(report.edits[1].freshDiffPixels).toBe(1);
   });
 
-  it('checks that the same prepared bundle served every launch', async () => {
-    const { run } = player();
-    const readBundle = vi.fn().mockReturnValueOnce('before').mockReturnValue('rebuilt');
-    await expect(run({ readBundle })).rejects.toThrow(/bundle changed/);
+  it.each(REQUIRED_BUILD_OUTPUTS)('checks that every launch used the same %s', async (file) => {
+    const { run, drive } = player();
+    const rebuild = (args) => {
+      const result = drive(args);
+      if (!args.edit) writeFileSync(path.join(root, file), 'rebuilt');
+      return result;
+    };
+    await expect(run({ drive: rebuild })).rejects.toThrow(/bundle changed/);
   });
 
   it('cleans up a partial replay if the editor throws', async () => {

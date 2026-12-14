@@ -150,14 +150,15 @@ export function editCaptureOptions(settings) {
   };
 }
 
-export function editorRecording(gate, { binary, browser, bundleSha256 }) {
+export function editorRecording(gate, { binary, browser, build }) {
   return {
     passed: gate.ok,
     vscodeBuild: path.basename(path.dirname(binary)),
     node: process.version,
     cpu: cpus()[0]?.model,
     browser,
-    bundleSha256,
+    extensionSha256: build.extensionSha256,
+    bundleSha256: build.bundleSha256,
     edits: gate.edits,
   };
 }

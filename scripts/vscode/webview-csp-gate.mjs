@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { hash } from 'node:crypto';
-import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { assertExtensionBuilt, driveScene, REPO_ROOT, resolveVscodeBinary } from './driveScene.mjs';
+import {
+  assertExtensionBuilt,
+  captureEditorBuild,
+  driveScene,
+  REPO_ROOT,
+  resolveVscodeBinary,
+} from './driveScene.mjs';
 import { blankSceneText, hideSceneNode } from './sceneText.mjs';
 import { withSurfaceAlbedo } from './meshEdit.mjs';
 import { diffMask, meanColourUnderMask, missingPlaceholderPixels } from './pixels.mjs';
@@ -309,11 +314,7 @@ async function main() {
   assertExtensionBuilt();
 
   const binary = await resolveVscodeBinary();
-  const bundle = path.join(REPO_ROOT, 'apps/textscene-vscode/dist/webview/webview.js');
-  // A build between the two runs gives them different code, which the pair
-  // cannot survive, so the bundle's mtime must stay unchanged.
-  const bundleStamp = statSync(bundle).mtimeMs;
-  const bundleSha256 = hash('sha256', readFileSync(bundle));
+  const build = captureEditorBuild();
   const {
     workspace,
     withText,
@@ -397,10 +398,8 @@ async function main() {
 
   const gate = new GateResults();
   gate.check(
-    statSync(bundle).mtimeMs === bundleStamp,
-    'the webview bundle was rebuilt while the gate was running — the two scenes were ' +
-      'captured from different code, so their difference is not attributable to text. ' +
-      'Something else built this package concurrently (pnpm validate?); re-run alone.'
+    build.unchanged(),
+    'The extension or webview was rebuilt during the gate. Re-run without a concurrent build.'
   );
   for (const run of runs) checkRun(gate, run.label, reports[run.label]);
 
@@ -495,7 +494,7 @@ async function main() {
   }
 
   const editReport = path.join(OUT_ROOT, 'edits.json');
-  const recording = editorRecording(gate, { binary, browser: reports['hot-reload'].browser, bundleSha256 });
+  const recording = editorRecording(gate, { binary, browser: reports['hot-reload'].browser, build });
   writeFileSync(editReport, JSON.stringify(recording, null, 2) + '\n');
   console.log(`[gate] disk edit timings and fresh render comparisons in ${editReport}`);
   if (!gate.ok) {

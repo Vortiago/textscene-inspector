@@ -71,6 +71,17 @@ describe('VS Code disk edits in perf:compare', () => {
     );
   });
 
+  it('tracks host-only changes and refuses different builds within either side of a comparison', () => {
+    const before = { ...report(save()), extensionSha256: sha(6) };
+    const after = { ...before, extensionSha256: sha(7) };
+    const { coverage } = compareReports([before, after, before, after]);
+    expect(coverage.map((run) => run.extensionSha256)).toEqual([sha(6), sha(7), sha(6), sha(7)]);
+    expect(() => compareReports([before, after, after, after])).toThrow(/Report 3.*build/);
+    const other = { ...after, bundleSha256: sha(8) };
+    expect(() => compareReports([before, after, before, other])).toThrow(/Report 4.*build/);
+    expect(() => compareReports([before, { ...after, extensionSha256: '' }])).toThrow(/Invalid VS Code/);
+  });
+
   it('requires the same staged project, scene and edit targets for local replays', () => {
     const live = { ...report(save()), replaySha256: sha(6) };
     expect(compareReports([live, live]).pairs).toBe(1);

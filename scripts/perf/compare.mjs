@@ -344,13 +344,15 @@ function editMetrics(timing, problem) {
 }
 
 function editRun(report, index) {
-  const { passed, cpu, node, browser, vscodeBuild, bundleSha256, replaySha256, edits } = report ?? {};
+  const { passed, cpu, node, browser, vscodeBuild, bundleSha256, extensionSha256, replaySha256, edits } =
+    report ?? {};
   const problem = (reason) => new Error(`Invalid VS Code report ${index + 1}: ${reason}`);
   const digest = (s) => typeof s === 'string' && /^[\da-f]{64}$/.test(s);
   if (
     passed !== true ||
     ![cpu, node, browser, vscodeBuild].every((s) => typeof s === 'string' && s) ||
     !digest(bundleSha256) ||
+    (extensionSha256 !== undefined && !digest(extensionSha256)) ||
     (replaySha256 !== undefined && !digest(replaySha256)) ||
     !Array.isArray(edits) ||
     !edits.length
@@ -380,7 +382,8 @@ function editRun(report, index) {
     setup.edits.push({ label, width: edit.width, height: edit.height });
     rows.set(label, { output: sha256, metrics: editMetrics(edit.timing, problem) });
   }
-  return { setup, rows, coverage: { bundleSha256 } };
+  const coverage = extensionSha256 ? { bundleSha256, extensionSha256 } : { bundleSha256 };
+  return { setup, rows, coverage };
 }
 
 /** Each pair has a control first. Summarise runs independently to keep one slow process visible. */
@@ -397,6 +400,8 @@ export function compareReports(reports) {
   for (const [index, other] of runs.entries()) {
     if (!isDeepStrictEqual(setup, other.setup))
       throw new Error(`Report ${index + 1} used a different environment or workload`);
+    if (edits && !isDeepStrictEqual(runs[index % 2].coverage, other.coverage))
+      throw new Error(`Report ${index + 1} used a different extension or webview build on the same side`);
     if (rows.size !== other.rows.size) throw new Error(`Report ${index + 1} has different cases`);
   }
   for (const [label, { output, metrics }] of rows) {
