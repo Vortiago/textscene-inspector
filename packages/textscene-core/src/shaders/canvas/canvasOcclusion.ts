@@ -111,7 +111,7 @@ function stepped(position: Node, step: ClipStep): Node {
 
 type Uniforms = OcclusionDraw['uniforms'];
 
-/** The push constant `name` of a `canvas_occlusion.glsl` draw. */
+/** The push constant `name` of a `canvas_occlusion.glsl` draw. @perFrame */
 export function uniformOf<T>(uniforms: Uniforms, name: string): { value: T } {
   const uniform = uniforms.get(name);
   if (!uniform || !('value' in uniform))
@@ -122,7 +122,7 @@ export function uniformOf<T>(uniforms: Uniforms, name: string): { value: T } {
 /** `mat2x4` scratch for `setMat2x4`, held as the zero-padded `mat4` of `withSquareMatrices`. */
 const mat2x4Words = new Float32Array(16);
 
-/** Writes `transform` into the `mat2x4` push constant `name`. */
+/** Writes `transform` into the `mat2x4` push constant `name`. @perFrame */
 export function setMat2x4(uniforms: Uniforms, name: string, transform: Transform2DColumns): void {
   writeMat2x4(mat2x4Words, 0, transform);
   uniformOf<THREE.Matrix4>(uniforms, name).value.fromArray(mat2x4Words);

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math';
@@ -7,6 +7,7 @@ import { TEXTURE_FILTER_WORDS } from '../../godot/rendering/materials/textureFil
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import type { CanvasTextureRepeat, CanvasTextureState } from '../../shaders/canvas/canvasTexture';
 import { useCanvasColorSpace } from '../canvasColorSpace';
+import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import { useCanvasModulate } from '../canvasModulate';
 import { useRecordWriter } from '../world2D/canvasFrameSequence';
@@ -22,8 +23,11 @@ import { sameCommandLayout, type CanvasShaderCommand } from './canvasCommands';
 import type { CanvasShaderDraw } from './canvasShaderDraw';
 import { DEFAULT_SHADER } from './defaultShaders';
 import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
+import { useCanvasLinks } from './useCanvasLinks';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { useCanvasShaderMaps } from './useCanvasShaderMaps';
+import { useTiledUploads } from '../tiledUpload/useTiledUploads';
+import { TiledUploadContext } from '../tiledUpload/TiledUploadContext';
 import type { CanvasItemTexture } from '../canvasItemTexture';
 import { ScreenReader, useCanvasScreen, useScreenReader } from '../canvasBackBuffer/canvasScreen';
 import { useCanvasLighting2D } from '../lighting2d/lightPassContext';
@@ -87,10 +91,9 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   );
   const shaded = compiled && 'item' in compiled ? compiled : null;
   const item = shaded?.item ?? null;
+  useDisposeOnRelease(shaded);
   useEffect(() => {
-    if (!item) return;
-    module!.warnOnTranslatorFault(shader, item);
-    return () => module!.disposeCanvasShader(item);
+    if (item) module!.warnOnTranslatorFault(shader, item);
   }, [module, shader, item]);
   const refusal = compiled && 'refusal' in compiled ? compiled.refusal : null;
   useShaderRefusalWarning(shader, refusal);
@@ -116,14 +119,48 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   // A new frame of an animation keeps its draw: only a new layout builds new batches.
   const layout = useCommandLayout(commands);
   const { sdf } = useCanvasLighting2D();
-  const draw = useMemo(
+  const plan = useMemo(
     () =>
-      item &&
-      sampling &&
-      module!.canvasShaderDraw(gl, item, { maps, textureState, sampling, material: shader, sdf }, layout),
+      module && item && sampling
+        ? { module, gl, item, bound: { maps, textureState, sampling, material: shader, sdf }, layout }
+        : null,
     [module, gl, item, maps, textureState, sampling, shader, sdf, layout]
   );
-  useEffect(() => (draw ? draw.dispose : undefined), [draw]);
+  const samplers = shaded?.samplers ?? null;
+  const [textures, textureSlots] = useShaderTextures(
+    useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader.textures])
+  );
+  const drawnTexture = texture && topDownTexture(texture);
+  const queue = useContext(TiledUploadContext);
+  // A save can replace one sheet while the same draw keeps reading its other samplers.
+  const slot = useMemo(() => {
+    if (!plan || !queue) return null;
+    const inputs = [maps.normal, maps.specular, ...Object.values(textures).flat()];
+    const otherMaps = inputs.filter((input): input is THREE.Texture => !!input && queue.needsTiling(input));
+    return { plan, queue, otherMaps, id: Symbol() };
+  }, [plan, maps, textures, queue]);
+  const upload = useMemo(() => {
+    if (!slot) return null;
+    const diffuse = drawnTexture && slot.queue.needsTiling(drawnTexture) ? drawnTexture : null;
+    if (!diffuse && !slot.otherMaps.length) return null;
+    const sources = diffuse ? [diffuse, ...slot.otherMaps] : slot.otherMaps;
+    const { module, item, bound, layout } = slot.plan;
+    const holdViews = (tiled: readonly THREE.Texture[]) =>
+      module.holdCanvasViews(item, bound, layout, diffuse, tiled);
+    return { sources, holdViews };
+  }, [slot, drawnTexture]);
+  const isUploaded = useTiledUploads(upload?.sources ?? NO_SOURCES, upload?.holdViews);
+  const tiled = upload !== null;
+  const links = useMemo(
+    () => (tiled && module && shaded ? module.canvasLinkSteps(shaded, layout) : null),
+    [module, shaded, tiled, layout]
+  );
+  const linked = useCanvasLinks(links);
+  const draw = useMemo(
+    () => (linked && plan ? plan.module.canvasShaderDraw(plan.gl, plan.item, plan.bound, plan.layout) : null),
+    [linked, plan]
+  );
+  useDisposeOnRelease(draw);
   useLayoutEffect(() => {
     if (!drawRef || !draw) return;
     drawRef.current = draw;
@@ -137,11 +174,6 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     draw?.setFirstOrder(firstOrder);
     invalidate();
   }, [draw, firstOrder, invalidate]);
-  const drawnTexture = texture && topDownTexture(texture);
-  useLayoutEffect(() => {
-    draw?.setSource(drawnTexture, commands);
-    invalidate();
-  }, [draw, drawnTexture, commands, invalidate]);
   useLayoutEffect(() => {
     draw?.setColors({ finalModulate, canvasModulate });
     invalidate();
@@ -170,25 +202,32 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   }, [module, sdf, item, draw, invalidate]);
   useScreenReader(draw?.object ?? null, reader);
 
-  const samplers = shaded?.samplers ?? null;
-  const [textures, textureSlots] = useShaderTextures(
-    useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader.textures])
-  );
   useLayoutEffect(() => {
     if (!item) return;
     module!.setMaterialParameters(item.parameters, shader.parameters, textures);
     invalidate();
   }, [module, item, shader.parameters, textures, invalidate]);
 
+  // Keep the last complete sheet only on the same draw, with the same maps, uniforms and GPU.
+  const shown = useRef<symbol | null>(null);
+  useLayoutEffect(() => {
+    if (!isUploaded || !draw) return;
+    draw.setSource(drawnTexture, commands);
+    shown.current = slot?.id ?? null;
+    invalidate();
+  }, [draw, drawnTexture, commands, invalidate, slot, isUploaded]);
+
   if (refusal && shader !== DEFAULT_SHADER) return <CanvasShaderSlot {...props} shader={DEFAULT_SHADER} />;
-  if (!draw) return null;
+  if (!draw) return textureSlots;
   return (
     <>
-      <primitive object={draw.object} />
+      {(isUploaded || shown.current === slot?.id) && <primitive object={draw.object} />}
       {textureSlots}
     </>
   );
 }
+
+const NO_SOURCES: readonly THREE.Texture[] = [];
 
 /** The first of the command lists given since the layout last changed. */
 function useCommandLayout(commands: readonly CanvasShaderCommand[]): readonly CanvasShaderCommand[] {

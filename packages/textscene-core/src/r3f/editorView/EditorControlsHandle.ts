@@ -140,8 +140,8 @@ export class EditorControlsHandle extends THREE.EventDispatcher {
   applyCursor(cursor: EditorCursor): void {
     this.target.copy(cursor.target);
     if (cursor.distance > DEGENERATE_DISTANCE) {
-      this.camera.position.copy(cursorCameraPosition(cursor));
-      this.camera.quaternion.copy(cursorQuaternion(cursor));
+      cursorCameraPosition(cursor, this.camera.position);
+      cursorQuaternion(cursor, this.camera.quaternion);
     }
     this.applyProjection(cursor);
     this.camera.updateMatrixWorld();
@@ -156,7 +156,7 @@ export class EditorControlsHandle extends THREE.EventDispatcher {
   update(): void {
     const cursor = this.cursor();
     if (cursor.distance > DEGENERATE_DISTANCE) {
-      this.camera.quaternion.copy(cursorQuaternion(cursor));
+      cursorQuaternion(cursor, this.camera.quaternion);
     }
     this.applyProjection(cursor);
     this.camera.updateMatrixWorld();

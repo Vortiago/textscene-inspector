@@ -6,8 +6,11 @@ import { DEFAULT_CANVAS_MAPS, GODOT_CANVAS_TEXTURE_STATE } from '../../shaders/c
 import { canvasInstances } from '../../shaders/canvas/canvasMultiMesh';
 import { batchRecordsOf } from '../../shaders/canvas/canvasInstance';
 import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';
+import { holdUntilReleased } from '../useDisposeOnRelease';
 import {
   canvasShaderOf,
+  canvasLinkSteps,
+  holdCanvasViews,
   disposeCanvasShader,
   canvasShaderDraw,
   warnOnTranslatorFault,
@@ -117,8 +120,70 @@ function rectWorldLanes(batch: THREE.Object3D, index = 0): number[] {
 afterEach(() => vi.restoreAllMocks());
 
 describe('canvasShaderOf', () => {
+  it('links each requested variant once per stage before emitting the draw', () => {
+    const shader = canvasShaderOf(shaderOf(VALID), {});
+    if ('refusal' in shader) throw new Error(shader.refusal);
+    const prepare = vi.spyOn(shader, 'prepare');
+    const commands = [RECT_COMMAND, meshCommand('points'), meshCommand(), RECT_COMMAND];
+    const steps = canvasLinkSteps(shader, commands);
+    expect(prepare).not.toHaveBeenCalled();
+    for (const step of steps) step();
+    expect(prepare.mock.calls).toEqual([
+      ['quad', 'vertex'],
+      ['quad', 'fragment'],
+      ['attributes_points', 'vertex'],
+      ['attributes_points', 'fragment'],
+      ['attributes', 'vertex'],
+      ['attributes', 'fragment'],
+    ]);
+    const draw = drawOf(commands, shader.item);
+    expect(canvasLinkSteps(shader, commands)).toHaveLength(0);
+    draw.dispose();
+    shader.dispose();
+  });
+
+  it('holds the same raw maps and sRGB diffuse for upload as for drawing on a linear target', () => {
+    const bound = {
+      maps: { ...DEFAULT_CANVAS_MAPS, normal: TEXTURE, specular: TEXTURE },
+      textureState: { ...GODOT_CANVAS_TEXTURE_STATE, usesLinearColors: true },
+      sampling: GODOT_SAMPLING,
+      sdf: NO_SDF,
+    };
+    const item = itemOf();
+    const commands = [RECT_COMMAND];
+    const held = holdCanvasViews(item, bound, commands, TEXTURE, [TEXTURE]);
+    expect(held.textures).toHaveLength(2);
+    const draw = canvasShaderDraw(gl, item, bound, commands);
+    draw.setSource(TEXTURE, commands);
+    const { textures } = item.draw('quad');
+    expect(textures.get('color_texture')!.value).toBe(held.textures[0]);
+    expect(textures.get('normal_texture')!.value).toBe(held.textures[1]);
+    expect(textures.get('specular_texture')!.value).toBe(held.textures[1]);
+    held.release();
+    draw.dispose();
+    disposeCanvasShader(item);
+  });
+
   it('gives the item of a valid canvas_item shader', () => {
     expect(canvasShaderOf(shaderOf(VALID), {})).toHaveProperty('item');
+  });
+
+  it('keeps the shader and geometry through a replay and releases each once', async () => {
+    const shader = canvasShaderOf(shaderOf(VALID), {});
+    if ('refusal' in shader) throw new Error(shader.refusal);
+    const draw = drawOf([RECT_COMMAND], shader.item);
+    const material = vi.fn();
+    const geometry = vi.fn();
+    shader.item.draw('quad').material.addEventListener('dispose', material);
+    (draw.object.children[0] as THREE.Mesh).geometry.addEventListener('dispose', geometry);
+    const hold = () => [holdUntilReleased(shader), holdUntilReleased(draw)];
+    for (const release of hold()) release();
+    const replay = hold();
+    await Promise.resolve();
+    expect([material.mock.calls.length, geometry.mock.calls.length]).toEqual([0, 0]);
+    for (const release of replay) release();
+    await Promise.resolve();
+    expect([material.mock.calls.length, geometry.mock.calls.length]).toEqual([1, 1]);
   });
 
   it('refuses a shader Godot does not compile, with a [material] message', () => {
@@ -517,7 +582,7 @@ describe('disposeCanvasShader', () => {
     added.mockRestore();
   });
 
-  it('disposes the variants again on a second call, as a StrictMode effect makes it', () => {
+  it('keeps every variant listed for a second explicit disposal', () => {
     const item = itemOf();
     drawOf([RECT_COMMAND], item);
     const disposed = vi.fn();

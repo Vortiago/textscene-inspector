@@ -139,6 +139,12 @@ describe('PointLight2D linterParser validators', () => {
     expect(lintErrors(withScale('0.0'))).toBe(1);
   });
 
+  it('errors on underflow to zero but only warns below the hint minimum', () => {
+    expect(lintErrors(withScale('1e-50'))).toBe(1);
+    expect(lintErrors(withScale('1e-7'))).toBe(0);
+    expect(lintWarnings(withScale('1e-7'))).toBe(1);
+  });
+
   it('only WARNS on a negative texture_scale, which Godot keeps unclamped', () => {
     // The setter special-cases exactly 0 and nothing else, so a negative value
     // reaches the engine intact and only the hint (light_2d.cpp:479) excludes it.

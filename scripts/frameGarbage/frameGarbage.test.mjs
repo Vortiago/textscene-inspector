@@ -129,6 +129,65 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(['newMatrix', 'newMatrix', 'newMatrix']);
   });
 
+  it('finds local three.js vectors, colours and rotations, including chained calls', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        "import { Color as Tint, Vector2 as UV } from 'three';",
+        PER_FRAME,
+        'function draw(point, angle, input) {',
+        '  const uv = new UV().set(2, 3);',
+        '  const position = new T.Vector3().copy(point).normalize();',
+        '  const clip = input ? new T.Vector4() : null;',
+        '  const tint = new Tint().setRGB(0, 1, 0);',
+        '  const rotation = new T.Quaternion().setFromEuler(angle);',
+        "  const euler = new T['Euler']();",
+        '}'
+      )
+    ).toEqual(Array(6).fill('newMathValue'));
+  });
+
+  it('allows owned targets, returned values and constructors outside three.js', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        "import { Color } from './palette';",
+        'const axis = new T.Vector3();',
+        PER_FRAME,
+        'function draw(owner, point) {',
+        '  owner.start ??= new T.Vector3();',
+        '  const tint = new Color();',
+        '  const position = axis.copy(point).normalize();',
+        '  return new T.Vector3(position.x, position.y, position.z);',
+        '}',
+        PER_FRAME,
+        'function other(T) { const axis = new T.Vector3(); }'
+      )
+    ).toEqual([]);
+  });
+
+  it('distinguishes a retained vector from the scratch used to produce it', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function project(owner, camera) {',
+        '  const axis = new T.Vector3(0, 0, 1);',
+        '  const basis = new T.Quaternion().copy(camera.quaternion);',
+        '  owner.rotation = basis;',
+        '  const target = new T.Vector3().add(axis);',
+        '  return camera.visible ? target : null;',
+        '}',
+        PER_FRAME,
+        'function snapshot() {',
+        '  const rotation = new T.Euler();',
+        '  const offset = new T.Vector3();',
+        '  return { rotation, distance: offset.length() };',
+        '}'
+      )
+    ).toEqual(['newMathValue', 'newMathValue']);
+  });
+
   it('keeps matrices created for an owner and ignores unrelated names', () => {
     expect(
       reportedOn(
@@ -190,6 +249,40 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
         '  items.push([key, source]);',
         '  map.set(key, [source]);',
         '  return copyInto([], source);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('catches local lists pushed and read by index on each draw', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function filter(object) {',
+        '  const hidden: object[] = [];',
+        '  if (object.visible) hidden.push(object);',
+        '  for (let i = 0; i < hidden.length; i++) hidden[i]!.visible = true;',
+        '  const ids = [] as number[];',
+        '  ids.push(object.id);',
+        '  return ids[0];',
+        '}'
+      )
+    ).toEqual(['localList', 'localList']);
+  });
+
+  it('leaves shared, returned, stored and passed lists alone', () => {
+    expect(
+      reportedOn(
+        'const kept: number[] = [];',
+        PER_FRAME,
+        'function collect(view) {',
+        '  kept.push(1);',
+        '  const sent = []; sent.push(2); send(sent);',
+        '  const stored = []; stored.push(3); view.list = stored;',
+        '  const saved = []; saved.push(4); view.saved = saved.sort();',
+        '  const returned = []; returned.push(5);',
+        '  { const returned = []; returned.push(6); view.inner = returned; }',
+        '  return returned;',
         '}'
       )
     ).toEqual([]);
@@ -260,6 +353,29 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     expect(reportedOn(PER_FRAME, `function draw(a) { return a.${method}(); }`)).toEqual(['arrayCopy']);
   });
 
+  it.each(['setTimeout', 'window.setTimeout', 'globalThis.setInterval', "self['setTimeout']"])(
+    'catches a new timer per draw through %s',
+    (schedule) => {
+      expect(reportedOn(PER_FRAME, `function draw() { ${schedule}(update, 10); }`)).toEqual(['frameTimer']);
+    }
+  );
+
+  it('leaves owner schedules, unknown computed keys and shadowed globals alone', () => {
+    expect(
+      reportedOn(
+        'const timer = setTimeout(flush, 5);',
+        PER_FRAME,
+        'function draw(setTimeout, window, key, work) {',
+        '  setTimeout(flush);',
+        '  window.setTimeout(flush);',
+        '  globalThis[key](flush);',
+        '  work.setInterval(5);',
+        '  clearTimeout(timer);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
   it('refuses an array copy', () => {
     expect(reportedOn(PER_FRAME, 'function draw(list) { return list.slice(1); }')).toEqual(['arrayCopy']);
   });
@@ -285,6 +401,37 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
         '}'
       )
     ).toEqual(['newBufferView', 'newBufferView', 'newBufferView']);
+  });
+
+  it('catches temporary views passed directly to uploads and local subarray views', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(upload, input, target) {',
+        '  upload?.write(new Uint32Array(input.buffer));',
+        '  const first = input.subarray(0, 8);',
+        '  const second = input?.subarray(8);',
+        "  target.set(input['subarray'](0, 4));",
+        '  upload(input.subarray(0, 4) as Uint8Array);',
+        '}'
+      )
+    ).toEqual(Array(5).fill('newBufferView'));
+  });
+
+  it('keeps retained views and unrelated methods outside the temporary view check', () => {
+    expect(
+      reportedOn(
+        'const first = input.subarray(0, 4);',
+        PER_FRAME,
+        'function draw(cache, data, subarray, key) {',
+        '  cache.first ??= data.subarray(0, 1);',
+        '  cache.set(key, data.subarray(2));',
+        '  const custom = data[subarray](data);',
+        '  const own = subarray(data);',
+        '  return data.subarray(4);',
+        '}'
+      )
+    ).toEqual([]);
   });
 
   it('permits retained views, unrelated names and local storage built without a buffer view', () => {
@@ -321,6 +468,40 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
       '}',
     ];
     expect(reportedOn(...code)).toEqual([]);
+  });
+
+  it('checks only the method handed to a frame hook by a local factory', () => {
+    expect(
+      reportedOn(
+        'function make(queue) { return { advance() { setTimeout(queue.tick, 1); }, dispose() { new Map(); } }; }',
+        'const work = useMemo(() => make(queue), [queue]);',
+        'useFrame(work.advance);'
+      )
+    ).toEqual(['frameTimer']);
+  });
+
+  it('follows named callbacks, inline members and static property keys', () => {
+    expect(
+      reportedOn(
+        'const each = () => new Set();',
+        'const controls = { each, stop() { new Map(); } };',
+        "useFrame(controls['each']);",
+        'useFrame(({ paint() { return [...values]; } }).paint);'
+      )
+    ).toEqual(['newCollection', 'spread']);
+  });
+
+  it('leaves a shadowed, computed, replaced or unknown member alone', () => {
+    expect(
+      reportedOn(
+        'const a = { step() { new Map(); }, ...overrides };',
+        'const b = { step() { new Map(); }, [key]: noOp };',
+        'const c = { step() { new Map(); } };',
+        'let d = { step() { new Map(); } };',
+        'function useIt(c) { useFrame(c.step); }',
+        'useFrame(a.step); useFrame(b.step); useFrame(c[key]); useFrame(d.step);'
+      )
+    ).toEqual([]);
   });
 
   it('accepts a tagged arrow and a tagged method', () => {

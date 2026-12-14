@@ -7,8 +7,10 @@
  */
 
 import * as THREE from 'three';
+import { hasChangingBacking } from '../../shaders/uniforms/changingBacking';
 import { GpuResidency, residencyKey } from './gpuResidency';
 import { RGBA_BYTES, type MipLevel } from '../../resources/processing/mipChain';
+import { BAND_BYTES, bandRows } from '../../resources/processing/textureBands';
 import { UNPACED, type UploadPacer } from './gpuPacer';
 
 /** What the queue asks of the GPU, so a test can stand in for it (`webglUploadRenderer.ts`). */
@@ -36,17 +38,6 @@ export interface TiledUpload {
   cancel(): void;
 }
 
-/**
- * Bytes a band carries. A 2 MiB band, 128 rows of a 4096-wide texture, took 1.5–5 ms
- * in headless Chromium, so a frame fits several within its budget.
- */
-const BAND_BYTES = 2 * 1024 * 1024;
-
-/** Rows per band for a texture `width` pixels wide, at least one. */
-function bandRows(width: number): number {
-  return Math.max(1, Math.floor(BAND_BYTES / (width * RGBA_BYTES)));
-}
-
 /** One consumer waiting on an upload. */
 interface Waiter {
   texture: THREE.Texture;
@@ -71,10 +62,15 @@ export class TiledUploadQueue {
   private retired = false;
   private readonly residency = new GpuResidency();
 
+  get hasPending(): boolean {
+    return this.queue.length > 0;
+  }
+
   constructor(
     private readonly renderer: UploadRenderer,
     private readonly now: () => number = () => performance.now(),
-    private readonly pacer: UploadPacer = UNPACED
+    private readonly pacer: UploadPacer = UNPACED,
+    private readonly onStart?: () => void
   ) {}
 
   dispose(): void {
@@ -84,6 +80,8 @@ export class TiledUploadQueue {
 
   /** Whether three's own whole upload would carry more than one band. */
   needsTiling(texture: THREE.Texture): boolean {
+    // The row writer binds TEXTURE_2D. A changing sampler queues its individual frames itself.
+    if (!(texture as THREE.DataTexture).isDataTexture || hasChangingBacking(texture)) return false;
     const image = texture.image as { data?: unknown; width?: number; height?: number } | null;
     if (!image || !(image.data instanceof Uint8Array)) return false;
     if (texture.format !== THREE.RGBAFormat || texture.type !== THREE.UnsignedByteType) return false;
@@ -115,6 +113,7 @@ export class TiledUploadQueue {
     this.initWithoutData(texture);
     const entry: QueuedUpload = { texture, key, level: 0, nextRow: 0, waiters: [] };
     this.queue.push(entry);
+    if (this.queue.length === 1) this.onStart?.();
     return entry;
   }
 
@@ -153,26 +152,30 @@ export class TiledUploadQueue {
       this.dispose();
       return 0;
     }
-    const allowance = this.pacer.allowance();
+    const allowance = this.pacer.allowance() * BAND_BYTES;
     const startedAt = this.now();
     let copied = 0;
-    while (copied < allowance) {
+    let bytes = 0;
+    while (bytes < allowance) {
       const entry = this.queue[0];
       if (!entry) break;
-      this.copyBand(entry);
+      const { width, height } = levelImage(entry.texture, entry.level);
+      const toRow = Math.min(height, entry.nextRow + bandRows(width));
+      const size = (toRow - entry.nextRow) * width * RGBA_BYTES;
+      if (copied > 0 && bytes + size > allowance) break;
+      this.copyBand(entry, toRow, height);
+      bytes += size;
       copied++;
       if (this.now() - startedAt >= budgetMs) break;
     }
-    if (copied > 0) this.pacer.markIssued(copied);
+    // All levels issued behind this fence share the staging space, down to the last 1 × 1.
+    if (copied > 0) this.pacer.markIssued(Math.max(1, Math.ceil(bytes / BAND_BYTES)));
     return copied;
   }
 
-  private copyBand(entry: QueuedUpload): void {
+  private copyBand(entry: QueuedUpload, toRow: number, height: number): void {
     const { texture, level } = entry;
-    const { width, height } = levelImage(texture, level);
-    const fromRow = entry.nextRow;
-    const toRow = Math.min(height, fromRow + bandRows(width));
-    this.renderer.writeRows(texture, { level, fromRow, toRow });
+    this.renderer.writeRows(texture, { level, fromRow: entry.nextRow, toRow });
     entry.nextRow = toRow;
     if (toRow < height) return;
     if (level + 1 < levelCount(texture)) {

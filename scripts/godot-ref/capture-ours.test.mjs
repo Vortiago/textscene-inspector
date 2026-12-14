@@ -1,8 +1,60 @@
-import { describe, expect, it } from 'vitest';
-import { onlyRecording, parseArgs } from './capture-ours.mjs';
-import { GPU_TIME_DEFAULT_FRAMES } from './gpuTime.mjs';
+import { describe, expect, it, vi } from 'vitest';
+import { onlyRecording, parseArgs, profileCanvas } from './capture-ours.mjs';
+import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 
 describe('ref:ours --gpu-time', () => {
+  it('can repeat a run on the comparison driver at a known canvas size', () => {
+    const args = parseArgs(['--canvas', '95x216', 'a.tscn', '--gpu-time', '240', '--lavapipe']);
+    expect(args).toMatchObject({
+      fixture: 'a.tscn',
+      canvas: { width: 95, height: 216 },
+      gpuTimeFrames: 240,
+      lavapipe: true,
+    });
+    expect(parseArgs(['a.tscn', '--gpu-time'])).not.toHaveProperty('lavapipe');
+    expect(() => parseArgs(['a.tscn', '--lavapipe'])).toThrow('--lavapipe needs --gpu-time');
+  });
+
+  it.each([undefined, '0x720', '20x-1', '80x2.4', '20x20x2', '999999999999999999x1'])(
+    'rejects an invalid canvas size of %s',
+    (size) => {
+      expect(() => parseArgs(['a.tscn', '--gpu-time', '--canvas', size])).toThrow('--canvas');
+    }
+  );
+
+  it('refuses an explicit size where the 2D stage sets the viewport', () => {
+    expect(() => parseArgs(['a.tscn', '--canvas', '1x1', '--2d', '--gpu-time'])).toThrow('--2d');
+  });
+
+  it('allows extra frames only for a GPU timing run', () => {
+    expect(parseArgs(['a.tscn', '--saturate', '--gpu-time', '24'])).toMatchObject({
+      gpuTimeFrames: 24,
+      saturate: true,
+    });
+    expect(() => parseArgs(['a.tscn', '--saturate'])).toThrow('--saturate needs --gpu-time');
+  });
+
+  it('accepts an explicit number of frames per display tick on either side of the scene', () => {
+    for (const args of [
+      ['a.tscn', '--saturate', '12'],
+      ['--saturate', '12', 'a.tscn'],
+    ]) {
+      expect(parseArgs([...args, '--gpu-time'])).toMatchObject({ fixture: 'a.tscn', saturate: 12 });
+    }
+  });
+
+  it.each(['1', '-1', '2.5', '0', '65', 'NaN'])('rejects an invalid burst of %s', (value) => {
+    expect(() => parseArgs(['a.tscn', '--saturate', value, '--gpu-time'])).toThrow('--saturate');
+  });
+
+  it('keeps per-draw queries optional and specific to timing runs', () => {
+    expect(parseArgs(['a.tscn', '--gpu-time', '--draws', '--saturate'])).toMatchObject({
+      draws: true,
+      saturate: true,
+    });
+    expect(() => parseArgs(['a.tscn', '--draws'])).toThrow('--draws needs --gpu-time');
+  });
+
   it('keeps settle points between edits', () => {
     const { hostCalls } = parseArgs([
       'a.tscn',
@@ -61,11 +113,11 @@ describe('ref:ours --gpu-time', () => {
     expect(parseArgs(['a.tscn']).gpuTimeFrames).toBe(0);
   });
 
-  it('refuses --probe and --out, since the picture comes from the host GPU (error case)', () => {
-    const refusal =
-      '--gpu-time cannot take --probe or --out: the picture comes from the host GPU, not lavapipe.';
+  it('keeps pixel probes and image captures separate from the timing run', () => {
+    const refusal = '--gpu-time cannot take --probe or --out';
     expect(() => parseArgs(['a.tscn', '--gpu-time', '--probe', '1,2'])).toThrow(refusal);
     expect(() => parseArgs(['a.tscn', '--gpu-time', '--out', 'a.png'])).toThrow(refusal);
+    expect(() => parseArgs(['a.tscn', '--gpu-time', '--lavapipe', '--out', 'a.png'])).toThrow(refusal);
   });
 
   it('takes the one recording a page with one timed canvas returns', () => {
@@ -80,5 +132,93 @@ describe('ref:ours --gpu-time', () => {
     expect(() => parseArgs(['a.tscn', '--gpu-time', '1.5'])).toThrow(
       '--gpu-time needs a whole number, got "1.5"'
     );
+  });
+});
+
+describe('profileCanvas', () => {
+  const page = { evaluate: (run, options) => run(options) };
+
+  async function record(replies, options, opening) {
+    const calls = [];
+    vi.stubGlobal('textscene', {
+      profile: async (options) => {
+        calls.push(options);
+        return replies.shift();
+      },
+    });
+    try {
+      return { result: await profileCanvas(page, 80, options, opening), calls };
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  it('leaves a regular profile at one request', async () => {
+    const one = { frames: 80, mode: 'display', displayTicks: 80 };
+    expect(await record([[one]])).toEqual({ result: one, calls: [{ frames: 80 }] });
+  });
+
+  it('checks the recorded canvas against the requested size', async () => {
+    const canvas = { width: 95, height: 216 };
+    const one = { device: { canvas: { ...canvas, pixelRatio: 1 } } };
+    expect((await record([[one]], { canvas })).result).toEqual(one);
+    await expect(record([[one]], { canvas: { width: 96, height: 216 } })).rejects.toThrow('96x216');
+    await expect(record([[one]], { canvas: { width: 95, height: 215 } })).rejects.toThrow('95x215');
+    await expect(record([[{}]], { canvas })).rejects.toThrow('95x216');
+  });
+
+  it.each([false, true])(
+    'keeps the opening image hash and warmup with the timings (saturated %s)',
+    async (saturate) => {
+      const one = {
+        frames: 80,
+        mode: saturate ? 'saturated' : 'display',
+        displayTicks: saturate ? 20 : 80,
+        warmupFrames: saturate ? 480 : 0,
+      };
+      const { result } = await record(saturate ? [[{}], [one]] : [[one]], { saturate }, Buffer.from('abc'));
+      expect(result).toEqual({
+        ...one,
+        calibrationFrames: saturate ? GPU_TIME_WARMUP_FRAMES : 0,
+        openingSha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+      });
+    }
+  );
+
+  it('measures at display speed before picking an automatic count', async () => {
+    const one = { frames: 80, mode: 'saturated', displayTicks: 20 };
+    expect(
+      await record([[{ mode: 'display', frames: GPU_TIME_WARMUP_FRAMES }], [one]], { saturate: true })
+    ).toEqual({
+      result: one,
+      calls: [{ frames: GPU_TIME_WARMUP_FRAMES }, { frames: 80, saturate: true }],
+    });
+  });
+
+  it('passes an explicit count through without a calibration run', async () => {
+    const one = { frames: 80, mode: 'saturated', displayTicks: 10, framesPerDisplayFrame: 8 };
+    expect(await record([[one]], { saturate: 8 })).toEqual({
+      result: one,
+      calls: [{ frames: 80, saturate: 8 }],
+    });
+    await expect(record([[one]], { saturate: 4 })).rejects.toThrow('expected 4 frames per display tick');
+  });
+
+  it('times individual draws in the report when requested', async () => {
+    const one = { mode: 'saturated', displayTicks: 20, frames: 80, draws: [] };
+    const run = await record([[{}], [one]], { draws: true, saturate: true });
+    expect(run.result).toBe(one);
+    expect(run.calls).toEqual([
+      { frames: GPU_TIME_WARMUP_FRAMES },
+      { frames: 80, draws: true, saturate: true },
+    ]);
+  });
+
+  it('refuses a capture from a preview that ignores the extra frames', async () => {
+    await expect(record([[{}], [{ mode: 'display' }]], { saturate: true })).rejects.toThrow('saturated');
+  });
+
+  it('refuses a capture with no timed view', async () => {
+    await expect(record([[]])).rejects.toThrow('one timed canvas');
   });
 });

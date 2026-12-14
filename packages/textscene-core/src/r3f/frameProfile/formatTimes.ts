@@ -19,6 +19,11 @@ export function formatCount(perFrame: number): string {
   return String(Number(perFrame.toFixed(1)));
 }
 
+/** @canonical the share of the frame interval spent on GPU commands in the panel and run report */
+export function formatGpuShare(share: number): string {
+  return `${Math.round(share * 100)}%`;
+}
+
 /** @canonical a byte count as the Performance panel and a run's issue print it */
 export function formatBytes(bytes: number | null): string {
   if (bytes === null) return 'unknown';

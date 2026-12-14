@@ -66,6 +66,21 @@ function cursorDirection(cursor: EditorCursor): THREE.Vector3 {
 }
 
 describe('cursorFromCamera / cursorCameraPosition', () => {
+  it('writes the camera destinations without changing snapshots from another viewport', () => {
+    const first = panCursor(cursorAt(0.4, -1.2), 10, 27);
+    const eye = cursorCameraPosition(first);
+    const rotation = cursorQuaternion(first);
+    const retained = [first.target.clone(), eye.clone(), rotation.clone()];
+
+    const next = freelookCursor(cursorAt(-0.8, 2.4, 20, new THREE.Vector3(3, -4, 5)), 12, 5);
+    const camera = new THREE.PerspectiveCamera();
+    expect(cursorCameraPosition(next, camera.position)).toBe(camera.position);
+    expect(cursorQuaternion(next, camera.quaternion)).toBe(camera.quaternion);
+    expect(camera.position).toEqual(cursorCameraPosition(next));
+    expect(camera.quaternion.equals(cursorQuaternion(next))).toBe(true);
+    expect([first.target, eye, rotation]).toEqual(retained);
+  });
+
   it('recovers Godot’s opening cursor from the camera the canvas opens with', () => {
     const cursor = editorCursor();
     const [x, y, z] = editorCameraPosition();
@@ -297,6 +312,16 @@ describe('scaleFreelookSpeed', () => {
 
 describe('freelookMoveCursor', () => {
   const HELD = { forward: true } as const;
+
+  it('resets each axis between a diagonal, a cancellation and a single-key move', () => {
+    const cursor = cursorAt(0, 0, 4, new THREE.Vector3(1, -2, 3));
+    const diagonal = freelookMoveCursor(cursor, { forward: true, right: true, up: true }, 5, 0.2);
+    expect(freelookMoveCursor(cursor, { left: true, right: true }, 5, 0.2)).toBe(cursor);
+    const down = freelookMoveCursor(cursor, { down: true }, 5, 0.2);
+    expect(down.target.toArray()).toEqual([1, -3, 3]);
+    expect(diagonal.target.toArray()).toEqual([2, -1, 2]);
+    expect(cursor.target.toArray()).toEqual([1, -2, 3]);
+  });
 
   it('flies along the view direction at Godot’s base speed', () => {
     const cursor = cursorAt(0, 0, 4);

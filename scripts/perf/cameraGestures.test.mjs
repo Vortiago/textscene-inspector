@@ -1,10 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
 
 /** A page whose in-page script answers `isStarted`, as the driver does once it finds its element. */
 const pageAnswering = (isStarted) => ({ evaluate: async () => isStarted });
 
 describe('startCameraGesture', () => {
+  it('keeps a 3D drag off the canvas of a 2D stage', async () => {
+    const closest = vi.fn(() => ({}));
+    vi.stubGlobal('document', { querySelector: () => ({ closest }) });
+    try {
+      const page = { evaluate: (run, args) => run(args) };
+      expect(await startCameraGesture(page, 'pan-3d')).toMatch(/expected canvas/);
+      expect(closest).toHaveBeenCalledWith('[data-testid="canvas-2d-stage"]');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('starts a gesture whose element is on the page', async () => {
     expect(await startCameraGesture(pageAnswering(true), 'pan-2d')).toBeNull();
   });

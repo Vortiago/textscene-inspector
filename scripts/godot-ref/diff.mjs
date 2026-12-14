@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join, relative as relativePath, resolve, sep } from 'node:path';
 import { PNG } from 'pngjs';
 import { tableLines } from '../compare-docs/markdownTable.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { compareImages } from '../visual/imageDelta.mjs';
+import { assertWebBuildFresh } from '../visual/preview/webBuild.mjs';
+import { compareImageData } from '../visual/imageDelta.mjs';
 import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 import {
   IN_GAME_MODE,
@@ -16,9 +18,10 @@ import {
   parseCall,
   parseSet,
   renderReference,
+  reportPath,
   ROOT_WINDOW_MODE,
 } from './run.mjs';
-import { captureOurs } from './capture-ours.mjs';
+import { captureOurs, captureOursIn, withParitySession } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
 import { diffViews } from './views.mjs';
 
@@ -36,7 +39,7 @@ const FLATTENED_ROOTS = ['fixtures', ...FLATTENED_CORPUS_ROOTS].map((root) => `$
 
 function usage() {
   console.error(
-    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--particles <seconds>|settle] [--mode in-game] [--set path:property=text] [--stored-depth-read sampled|float|fetched] [--table <file.md>] [--views]\n' +
+    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--particles <seconds>|settle] [--mode in-game] [--set path:property=text] [--stored-depth-read sampled|float|fetched] [--table <file.md>] [--report <file.json>] [--views]\n' +
       '\n' +
       '  <fixture.tscn>   fixture filename as listed in apps/textscene-web/src/fixtures.ts,\n' +
       '                   or a path to a .tscn under scenes/\n' +
@@ -52,6 +55,7 @@ function usage() {
       '  --set p:prop=v   on both sides, get_node(p).set(prop, str_to_var(v)) before the capture\n' +
       "  --stored-depth-read sampled|float|fetched  force our side's read of the sun's stored depth\n" +
       '  --table <file>   also write the results as a Markdown table, one row per view or check\n' +
+      '  --report <file>  record the inputs, renderer, pixel hashes and results for each view as JSON\n' +
       '  --views          a 3D scene at several sizes and camera angles. Then the frame after an\n' +
       '                   orbit (3D) or a pan, zoom and Fit (2D), and after a live resize, against\n' +
       '                   a fresh frame (any pixel fails). --keep also replays any mismatched 3D\n' +
@@ -71,6 +75,7 @@ export function parseArgs(argv) {
     storedDepthRead: null,
     mode: null,
     table: null,
+    report: null,
     hostCalls: [],
     views: false,
   };
@@ -81,6 +86,8 @@ export function parseArgs(argv) {
       if (!Number.isFinite(args.maxMean)) {
         throw new Error(`--max-mean needs a number, got "${argv[i]}"`);
       }
+    } else if (arg === '--report') {
+      args.report = reportPath(args.report, argv[++i]);
     } else if (arg === '--table') {
       args.table = argv[++i];
       if (!args.table || args.table.startsWith('--')) {
@@ -104,6 +111,9 @@ export function parseArgs(argv) {
     else if (arg === '--views') args.views = true;
     else if (arg.startsWith('--')) throw new Error(`unknown flag: ${arg}`);
     else args.fixtures.push(arg);
+  }
+  if (args.report && args.table && resolve(args.report) === resolve(args.table)) {
+    throw new Error('--report and --table need different paths');
   }
   if (args.collisions && args.mode === IN_GAME_MODE) {
     throw new Error(`--collisions cannot take --mode ${IN_GAME_MODE}: our In-game mode draws no debug hint`);
@@ -164,7 +174,11 @@ function pathWithinScenes(scenePath) {
  * perceptual YIQ distance, which scores 0 for a flat luminance shift.
  */
 export function comparePngs(godotBuffer, oursBuffer) {
-  const result = compareImages(godotBuffer, oursBuffer, { diff: true, overDelta: RESIDUE_MAX_DELTA });
+  return compareFrames(PNG.sync.read(godotBuffer), PNG.sync.read(oursBuffer));
+}
+
+function compareFrames(reference, preview, peak = false) {
+  const result = compareImageData(reference, preview, { diff: true, overDelta: RESIDUE_MAX_DELTA, peak });
   if (result.sizeMismatch) {
     const { expected, actual } = result.sizeMismatch;
     return {
@@ -173,6 +187,10 @@ export function comparePngs(godotBuffer, oursBuffer) {
     };
   }
   return result;
+}
+
+function frameIdentity({ width, height, data }) {
+  return { width, height, rgbaSha256: createHash('sha256').update(data).digest('hex') };
 }
 
 export async function keepMismatch(label, { check, fresh, live, diff }, outDir = OUT_DIR) {
@@ -192,6 +210,7 @@ export async function diffOne(
   {
     frame,
     keep,
+    report,
     collisions = false,
     particles = PARTICLES_PROCESS_DEFAULT,
     mode: pickedMode = null,
@@ -224,6 +243,8 @@ export async function diffOne(
   const {
     out: godotOut,
     mode,
+    renderer,
+    warnings,
     rootWindow,
   } = await renderAs(pickedMode ?? 'auto').catch((error) => {
     if (!error?.rootOnlyDrift) throw error;
@@ -251,32 +272,67 @@ export async function diffOne(
   });
   if (keep) await writeFile(join(outDir, `${label}.ours.png`), oursBuffer);
 
-  const result = comparePngs(godotBuffer, oursBuffer);
-  if (result.sizeMismatch) return { label, mode, ...result };
-
+  const preview = PNG.sync.read(oursBuffer);
+  // A sweep keeps its rows until the end. Release the full-resolution image after this comparison.
+  const { diff, ...result } = compareFrames(reference, preview, Boolean(report));
   if (result.changedPixels > 0) {
-    const diffPath = join(outDir, `${label}.diff.png`);
-    await writeFile(diffPath, PNG.sync.write(result.diff));
-    result.diffPath = diffPath;
+    result.diffPath = join(outDir, `${label}.diff.png`);
+    await writeFile(result.diffPath, PNG.sync.write(diff));
+  }
+  if (report) {
+    Object.assign(result, {
+      fixture: fixtureName,
+      renderer,
+      warnings,
+      rootWindow,
+      canvas,
+      priorSizes,
+      camera,
+      godot: frameIdentity(reference),
+      preview: frameIdentity(preview),
+    });
   }
   return { label, mode, ...result };
 }
 
-/**
- * Every scene in the sweep, reported as it lands. An unrenderable scene is a
- * `failed` row, not a throw, so the scenes behind it are still measured.
- */
-export async function diffAll(targets, args, deps = {}) {
+/** Keep a failed scene in the report so a sweep can measure the remaining scenes. */
+async function diffTarget(target, args, deps) {
+  try {
+    return args.views ? await diffViews(target, args, deps) : [await diffOne(target, args, deps)];
+  } catch (error) {
+    return [{ label: target.label, failed: error.message.split('\n')[0] }];
+  }
+}
+
+/** Each capture has its own context. A browser crash only ends the current scene's session. */
+export async function diffAll(targets, args, { session = withParitySession, checkBuild, ...deps } = {}) {
   const results = [];
-  for (const target of targets) {
-    let rows;
-    try {
-      rows = args.views ? await diffViews(target, args, deps) : [await diffOne(target, args, deps)];
-    } catch (error) {
-      rows = [{ label: target.label, failed: error.message.split('\n')[0] }];
-    }
-    results.push(...rows);
-    for (const row of rows) console.log(formatResult(row));
+  let index = 0;
+  while (index < targets.length) {
+    await session(async (browser, baseUrl) => {
+      const run = {
+        session: (work) => work(browser, baseUrl),
+        capture: (capture) => captureOursIn(browser, baseUrl, capture),
+        ...deps,
+      };
+      do {
+        checkBuild?.();
+        const rows = await diffTarget(targets[index++], args, run);
+        for (const row of rows) {
+          if (args.report) row.browser = browser.version();
+          console.log(formatResult(row));
+          results.push(row);
+        }
+      } while (index < targets.length && browser.isConnected());
+    });
+  }
+  if (args.report) {
+    const capture = { ...args, report: undefined, table: undefined, keep: undefined };
+    const rows = results.map((row) => ({ ...row, diffPath: undefined }));
+    await writeFile(
+      resolve(args.report),
+      JSON.stringify({ capture, overDelta: RESIDUE_MAX_DELTA, rows }, null, 2) + '\n'
+    );
   }
   return results;
 }
@@ -350,8 +406,9 @@ async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   // Before the sweep: a table that cannot be written must not cost the renders of every scene.
   if (args.table) await mkdir(dirname(resolve(args.table)), { recursive: true });
+  if (args.report) await mkdir(dirname(resolve(args.report)), { recursive: true });
 
-  const results = await diffAll(args.fixtures.map(resolveFixture), args);
+  const results = await diffAll(args.fixtures.map(resolveFixture), args, { checkBuild: assertWebBuildFresh });
   if (args.table) await writeFile(args.table, residueTable(results));
 
   // No number is worse than a large one, and a stale frame is a defect: without --max-mean only those exit 1.

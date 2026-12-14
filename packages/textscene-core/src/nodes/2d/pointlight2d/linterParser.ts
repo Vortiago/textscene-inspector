@@ -1,6 +1,7 @@
 /** PointLight2D strict validators. */
 
 import { scalarSlotValue } from '../../../godot/variant/variantBool.js';
+import { storedReal } from '../../../godot/math/real.js';
 // Registration happens on import, so a test that loads only this slice
 // resolves an inherited key only when this line imports the ancestor. Light2D's
 // own properties live on that tier, which carries the hop to Node2D.
@@ -30,11 +31,11 @@ const textureScaleValidator: PropertyValidator = (key, value, line) => {
       'INVALID_TEXTURE_SCALE_FORMAT'
     );
   }
-  if (parsed === 0) {
+  if (storedReal(parsed) === 0) {
     return propertyError(
       key,
       line,
-      "Property 'texture_scale' of 0 is replaced with CMP_EPSILON by set_texture_scale (light_2d.cpp:444), so the value in the file is not the one the engine uses",
+      "Property 'texture_scale' stores as zero. Godot replaces it with CMP_EPSILON (light_2d.cpp:444)",
       'INVALID_TEXTURE_SCALE_VALUE'
     );
   }

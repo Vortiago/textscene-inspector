@@ -8,6 +8,10 @@ import * as THREE from 'three';
 
 const DEFAULT_CAMERA_LAYER = 0;
 
+// A nested draw appends only its own changes. Popping releases the objects even when drawing throws.
+const rejected: THREE.Object3D[] = [];
+const hidden: THREE.Object3D[] = [];
+
 /** Marks an object whose subtree draws over every canvas layer, as the copy of the world does. */
 export const OVER_EVERY_LAYER = 'overEveryLayer';
 
@@ -36,22 +40,25 @@ export function drawCanvasKeys<T, A>(
   draw: (arg: A) => T,
   arg?: A
 ): T {
-  const rejected: THREE.Object3D[] = [];
-  rejectKeysOutside(scene, 0, inWindow, rejected);
-  return drawThenRestore(rejected, draw, arg as A);
+  const start = rejected.length;
+  try {
+    rejectKeysOutside(scene, 0, inWindow);
+    return draw(arg as A);
+  } finally {
+    restoreLayers(start);
+  }
 }
 
 /** @perFrame */
 function rejectKeysOutside(
   object: THREE.Object3D,
   inherited: number,
-  inWindow: (key: number) => boolean,
-  rejected: THREE.Object3D[]
+  inWindow: (key: number) => boolean
 ): void {
   const key = canvasKeyOf(object, inherited);
-  rejectUnless(object, inWindow(key), rejected);
+  rejectUnless(object, inWindow(key));
   for (let child = 0; child < object.children.length; child++)
-    rejectKeysOutside(object.children[child]!, key, inWindow, rejected);
+    rejectKeysOutside(object.children[child]!, key, inWindow);
 }
 
 /** The objects of a scene in walk order, each with its key and the keys its subtree holds. */
@@ -85,30 +92,31 @@ export function drawKeyedObjects<T, A>(
   step: { from: number; to: number; admits: (key: number) => boolean },
   draw: (arg: A) => T,
   arg?: A,
-  { start = 0, end = objects.length } = {}
+  range?: { readonly start?: number; readonly end?: number }
 ): T {
   const { from, to } = step;
-  const rejected: THREE.Object3D[] = [];
-  const hidden: THREE.Object3D[] = [];
-  for (let i = start; i < end;) {
-    const object = objects[i]!;
-    if (maxKeys[i]! < from || !isBefore(minKeys[i]!, to)) {
-      if (object.visible) {
-        object.visible = false;
-        hidden.push(object);
-      }
-      i = ends[i]!;
-      continue;
-    }
-    const key = keys[i]!;
-    rejectUnless(object, key >= from && isBefore(key, to) && step.admits(key), rejected);
-    i++;
-  }
+  const layersStart = rejected.length;
+  const hiddenStart = hidden.length;
+  const end = range?.end ?? objects.length;
   try {
+    for (let i = range?.start ?? 0; i < end;) {
+      const object = objects[i]!;
+      if (maxKeys[i]! < from || !isBefore(minKeys[i]!, to)) {
+        if (object.visible) {
+          object.visible = false;
+          hidden.push(object);
+        }
+        i = ends[i]!;
+        continue;
+      }
+      const key = keys[i]!;
+      rejectUnless(object, key >= from && isBefore(key, to) && step.admits(key));
+      i++;
+    }
     return draw(arg as A);
   } finally {
-    for (let i = 0; i < rejected.length; i++) rejected[i]!.layers.enable(DEFAULT_CAMERA_LAYER);
-    for (let i = 0; i < hidden.length; i++) hidden[i]!.visible = true;
+    restoreLayers(layersStart);
+    while (hidden.length > hiddenStart) hidden.pop()!.visible = true;
   }
 }
 
@@ -116,17 +124,13 @@ export function drawKeyedObjects<T, A>(
  * Takes `object` off the default camera layer unless `isInWindow`, and lists it in `rejected`.
  * @perFrame
  */
-function rejectUnless(object: THREE.Object3D, isInWindow: boolean, rejected: THREE.Object3D[]): void {
+function rejectUnless(object: THREE.Object3D, isInWindow: boolean): void {
   if (isInWindow || !object.layers.isEnabled(DEFAULT_CAMERA_LAYER)) return;
   object.layers.disable(DEFAULT_CAMERA_LAYER);
   rejected.push(object);
 }
 
 /** @perFrame */
-function drawThenRestore<T, A>(rejected: readonly THREE.Object3D[], draw: (arg: A) => T, arg: A): T {
-  try {
-    return draw(arg);
-  } finally {
-    for (let i = 0; i < rejected.length; i++) rejected[i]!.layers.enable(DEFAULT_CAMERA_LAYER);
-  }
+function restoreLayers(start: number): void {
+  while (rejected.length > start) rejected.pop()!.layers.enable(DEFAULT_CAMERA_LAYER);
 }

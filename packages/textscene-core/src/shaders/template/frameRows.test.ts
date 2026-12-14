@@ -327,6 +327,23 @@ describe('FrameRows uploads', () => {
 });
 
 describe('FrameRows.show', () => {
+  it('looks up replacement program blocks and reads their current rows after a resize', () => {
+    const rows = new FrameRows(['first', 'second']);
+    const initial = emptyBlock();
+    const firstRead = vi.spyOn(initial, 'readFrom');
+    const blocks = new Map([['second', initial]]);
+    rows.show(blocks);
+    expect(firstRowOf(initial)).toBe(1);
+    const replacement = emptyBlock();
+    blocks.set('second', replacement);
+    rows.write('first', new Uint32Array(ROW_WORDS * 2 + 1));
+    rows.show(blocks);
+    expect(firstRowOf(replacement)).toBe(3);
+    blocks.clear();
+    rows.show(blocks);
+    expect(firstRead).toHaveBeenCalledOnce();
+  });
+
   it("points each block at the rows of its buffer in the frame's texture", () => {
     const rows = new FrameRows(['first', 'second']);
     const [first, second] = [emptyBlock(), emptyBlock()];

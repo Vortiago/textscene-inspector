@@ -10,13 +10,32 @@ import {
   clearLightBits,
   itemLightBitsInto,
   mutableItemLightBits,
+  lightTextureRectInto,
   lightShadowRow,
   NO_ITEM_LIGHTS,
   pointLightRow,
+  placedPointLightRow,
   type PointLightPlacement,
   type ShadowAtlasRead,
   writeDrawLights,
+  writeMat2x4,
 } from './canvasLights';
+
+describe('writeMat2x4', () => {
+  it('overwrites padding, rounds to float and leaves neighbouring matrices intact', () => {
+    const floats = new Float32Array(10).fill(99);
+    writeMat2x4(floats, 1, { a: 1, b: -0, c: 0.7, d: 4, tx: 0.3, ty: -1 });
+    expect([...floats]).toEqual([99, 1, Math.fround(0.7), 0, Math.fround(0.3), -0, 4, 0, -1, 99]);
+  });
+
+  it('rejects a truncated write before touching any lane', () => {
+    const floats = new Float32Array(8).fill(99);
+    for (const offset of [-1, 1]) {
+      expect(() => writeMat2x4(floats, offset, TRANSFORM2D_IDENTITY)).toThrow(RangeError);
+      expect(floats.every((lane) => lane === 99)).toBe(true);
+    }
+  });
+});
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
 
@@ -39,6 +58,39 @@ const LIGHT: PointLightPlacement = {
   atlasRect: { x: 0.25, y: 0.5, w: 0.125, h: 0.0625 },
   shadow: null,
 };
+
+describe('lightTextureRectInto', () => {
+  it('writes a centred and scaled rectangle with the offset in texture pixels', () => {
+    const out = { a: 0, b: 9, c: 1, d: 0, tx: 10, ty: 32 };
+    expect(lightTextureRectInto(out, LIGHT.textureSize, LIGHT.textureScale, LIGHT.textureOffset)).toBe(out);
+    expect(out).toEqual({ a: 128, b: 0, c: 0, d: 64, tx: -54, ty: -32 });
+  });
+
+  it('uses the next texture size and offset even when an axis collapses (edge case)', () => {
+    const out = translated(3, 4);
+    lightTextureRectInto(out, LIGHT.textureSize, 2, LIGHT.textureOffset);
+    lightTextureRectInto(out, { width: 0, height: 6 }, 0.5, { x: 1, y: -1 });
+    expect(out).toEqual({ a: 0, b: 0, c: 0, d: 3, tx: 1, ty: -2.5 });
+  });
+});
+
+describe('placedPointLightRow', () => {
+  it('reads the rotated texture placement separately from the light origin', () => {
+    const rotated = { a: 0, b: 2, c: -4, d: 0, tx: 8, ty: -1 };
+    const row = placedPointLightRow(LIGHT, rotated);
+    expect(row.position).toEqual({ x: 100, y: 50 });
+    expect(transform2DXform(row.textureMatrix, { x: 4, y: 1 })).toEqual({ x: 1, y: 1 });
+  });
+
+  it('keeps a singular placement intact when the next frame rewrites the scratch transform', () => {
+    const shape = { a: 0, b: 0, c: 0, d: 4, tx: 1, ty: 2 };
+    const before = { ...shape };
+    const row = placedPointLightRow(LIGHT, shape);
+    lightTextureRectInto(shape, LIGHT.textureSize, 2, LIGHT.textureOffset);
+    expect(row.textureMatrix).toEqual(before);
+    expect(placedPointLightRow(LIGHT, shape).textureMatrix).not.toEqual(before);
+  });
+});
 
 describe('pointLightRow', () => {
   it("maps the light texture's scaled, offset rect to 0 to 1", () => {

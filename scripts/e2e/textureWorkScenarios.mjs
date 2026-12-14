@@ -19,6 +19,7 @@ import {
   installTextureWorkProbe,
   installWorkerBlock,
   installWorkerDelay,
+  LONG_TASK_LIMIT_MS,
   longTasksAfterFirstReply,
   longTasksDuringTextureWork,
   runAgainIfStalled,
@@ -37,8 +38,6 @@ export const LARGE_TRES_FIXTURE = 'unit-noisetexture2d-4096-tres.tscn';
 
 /** How long the delayed arm holds the build back: far past the settle gate's first shot at 1.2 s. */
 const WORKER_DELAY_MS = 6000;
-/** The Long Tasks API's own threshold, and the limit for a responsive tab. */
-const LONG_TASK_LIMIT_MS = 50;
 /** The stall control's block in the reply task: well past the limit, well short of a timeout. */
 const REPLY_STALL_MS = 120;
 

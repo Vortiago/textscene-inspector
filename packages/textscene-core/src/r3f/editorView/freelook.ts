@@ -57,7 +57,7 @@ export class Freelook {
   private isHeld = false;
   /** By key code, not direction: W and the up arrow fly one way, and one can lift while the other holds. */
   private readonly heldKeyCodes = new Set<string>();
-  private modifiers: FreelookModifiers = { shiftKey: false, altKey: false };
+  private keys: FreelookKeys = {};
   private readonly store = createExternalStore<FreelookState>({
     isToggled: false,
     isAvailable: true,
@@ -103,19 +103,32 @@ export class Freelook {
 
   /** Returns whether `code` is a flight key, so the caller can keep it from the page. */
   pressKey(code: string): boolean {
-    const isFlightKey = freelookDirectionOf(code) !== undefined;
-    if (isFlightKey) this.heldKeyCodes.add(code);
-    return isFlightKey;
+    const direction = freelookDirectionOf(code);
+    if (!direction) return false;
+    this.heldKeyCodes.add(code);
+    this.keys[direction] = true;
+    return true;
   }
 
   releaseKey(code: string): void {
-    this.heldKeyCodes.delete(code);
+    if (!this.heldKeyCodes.delete(code)) return;
+    const direction = freelookDirectionOf(code)!;
+    if (this.heldKeyCodes.size) {
+      for (const other of this.heldKeyCodes) {
+        if (freelookDirectionOf(other) === direction) return;
+      }
+    }
+    this.keys[direction] = false;
   }
 
   /** A key that is down when focus leaves sends no keyup, so the caller drops every key then. */
   releaseKeys(): void {
-    this.heldKeyCodes.clear();
-    this.modifiers = { shiftKey: false, altKey: false };
+    if (this.heldKeyCodes.size) {
+      this.heldKeyCodes.clear();
+      this.keys = {};
+    }
+    this.keys.sprint = false;
+    this.keys.slow = false;
   }
 
   /**
@@ -123,7 +136,8 @@ export class Freelook {
    * starts sends none.
    */
   readModifiers({ shiftKey, altKey }: FreelookModifiers): void {
-    this.modifiers = { shiftKey, altKey };
+    this.keys.sprint = shiftKey;
+    this.keys.slow = altKey;
   }
 
   /** `scale_freelook_speed`: one wheel event, with the clip planes that bound the speed. */
@@ -138,15 +152,10 @@ export class Freelook {
     });
   }
 
-  /** One frame of flight. Returns `cursor` itself when it is not flying. */
+  /** @perFrame One frame of flight. The active directions change on key events. */
   fly(cursor: EditorCursor, deltaSeconds: number): EditorCursor {
     if (!this.isFlying) return cursor;
-    const keys: FreelookKeys = { sprint: this.modifiers.shiftKey, slow: this.modifiers.altKey };
-    for (const code of this.heldKeyCodes) {
-      const direction = freelookDirectionOf(code);
-      if (direction) keys[direction] = true;
-    }
-    return freelookMoveCursor(cursor, keys, this.getState().speed, deltaSeconds);
+    return freelookMoveCursor(cursor, this.keys, this.getState().speed, deltaSeconds);
   }
 
   private releaseKeysWhenOff(): void {

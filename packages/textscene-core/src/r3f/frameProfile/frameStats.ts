@@ -71,6 +71,10 @@ export interface FrameStats {
 export interface FrameTimings {
   /** The mean GPU time of the frame's commands, or null while no GPU result has arrived. */
   gpuMs: number | null;
+  /** Mean GPU time divided by the mean frame interval. Late results can give a ratio above one. */
+  gpuBusyShare: number | null;
+  /** Number of complete GPU frames behind the time and share. Queries can arrive after the recording ends. */
+  gpuSamples: number;
   /** False when the context offers no timer query, so every GPU time stays null. */
   hasGpuTimer: boolean;
   /** The mean texture uploads of the frame: each `texImage` and `texSubImage` call of the context. */
@@ -117,8 +121,22 @@ export interface DrawStats extends DrawSource {
 /** What a recording of one canvas answers: the overlay's numbers, averaged over its own frames. */
 export interface FrameRecording extends FrameStats {
   frames: number;
+  /** Saturated recordings include extra frames between display ticks. */
+  mode: 'display' | 'saturated';
+  displayTicks: number;
+  /** Requested draws per tick, including the regular draw. The last tick can be partial. */
+  framesPerDisplayFrame: number;
+  /** Draws at the same load before measurement began, excluded from all frame totals. */
+  warmupFrames: number;
+  /** Minimum warm-up duration. The timed frames start at the next display tick. */
+  warmupMs: number;
   device: RecordedDevice;
-  timings: FrameTimings;
+  timings: FrameTimings & {
+    /** Recorded frames with queries still in flight when the report was completed. */
+    gpuPending: number;
+    /** Frames without usable queries on a context with timer support. */
+    gpuDropped: number;
+  };
   /** The whole frame's GPU time, or null while no GPU result has arrived. */
   gpuSpread: GpuSpread | null;
   /** Present when the recording timed each draw, slowest first. Each draw costs its own GPU query. */

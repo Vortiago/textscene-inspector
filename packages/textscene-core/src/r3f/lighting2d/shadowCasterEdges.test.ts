@@ -119,6 +119,29 @@ describe('convexMeets', () => {
     expect(convexBoundsTest(diamond, axes)(bounds)).toBe(false);
   });
 
+  it('agrees with the shadow map across an oblique sweep and moving skewed casters', () => {
+    const sweep = new Float64Array([0, 0, -3, 4, 4, 0, 1, 4, 4, 2, 1, 6, 0, 2, -3, 6]);
+    const normals = [
+      { x: 1, y: 0 },
+      { x: 0, y: 1 },
+      { x: 4, y: 3 },
+    ];
+    const inSweep = convexBoundsTest(sweep, normals);
+    for (let i = 0; i < 96; i++) {
+      const x = (i % 12) - 5;
+      const y = Math.floor(i / 12) - 1;
+      const dx = Math.sin(i);
+      const dy = Math.cos(i);
+      const bounds: Quad2 = [
+        { x, y },
+        { x: x + dx, y: y + dy },
+        { x: x + dx - 1, y: y + dy + 2 },
+        { x: x - 1, y: y + 2 },
+      ];
+      expect(convexMeets(sweep, normals, bounds)).toBe(inSweep(bounds));
+    }
+  });
+
   it('meets nothing with bounds that are not finite (edge case)', () => {
     expect(convexMeets(diamond, axes, quad(0.8, 0.8, Infinity, 1.2))).toBe(false);
   });

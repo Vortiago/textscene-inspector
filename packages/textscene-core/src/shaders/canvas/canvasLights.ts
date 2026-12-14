@@ -7,8 +7,10 @@ import {
 import type { Rgba } from '../../godot/math/math.js';
 import {
   multiplyTransform2D,
+  mutableTransform2D,
   transform2DAffineInverse,
   transform2DXform,
+  type MutableTransform2D,
   type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
 import { normalizedVector2, type Vector2 } from '../../godot/math/vector.js';
@@ -109,26 +111,48 @@ function axisScale({ a, b, c, d }: Transform2DColumns): number {
   return (Math.hypot(a, b) + Math.hypot(c, d)) * 0.5;
 }
 
-/** Maps `Rect2(-tsize / 2 + texture_offset, tsize)` onto 0 to 1 (`renderer_viewport.cpp:452-476`). */
-function textureRectTransform({ textureSize, textureScale, textureOffset }: PointLightPlacement) {
+/**
+ * Maps the unit square to the light's texture rect (`renderer_viewport.cpp:452-476`).
+ * @perFrame
+ */
+export function lightTextureRectInto(
+  out: MutableTransform2D,
+  textureSize: PointLightPlacement['textureSize'],
+  textureScale: number,
+  textureOffset: Vector2
+): MutableTransform2D {
   const width = textureSize.width * textureScale;
   const height = textureSize.height * textureScale;
-  return {
-    a: width,
-    b: 0,
-    c: 0,
-    d: height,
-    tx: -width / 2 + textureOffset.x,
-    ty: -height / 2 + textureOffset.y,
-  };
+  out.a = width;
+  out.b = 0;
+  out.c = 0;
+  out.d = height;
+  out.tx = -width / 2 + textureOffset.x;
+  out.ty = -height / 2 + textureOffset.y;
+  return out;
 }
 
 /** A PointLight2D's row (`renderer_canvas_render_rd.cpp:612-656`). */
 export function pointLightRow(light: PointLightPlacement): CanvasLightRow {
-  const { global, onScreen, canvasTransform } = light;
-  const shaderTransform = multiplyTransform2D(onScreen, textureRectTransform(light));
+  const rect = lightTextureRectInto(
+    mutableTransform2D(),
+    light.textureSize,
+    light.textureScale,
+    light.textureOffset
+  );
+  return placedPointLightRow(light, multiplyTransform2D(light.onScreen, rect));
+}
+
+/** A light whose texture transform the viewport already computed to cull it (`renderer_viewport.cpp:470`). */
+export function placedPointLightRow(
+  light: Light2DValues & Pick<PointLightPlacement, 'global' | 'canvasTransform' | 'atlasRect'>,
+  shaderTransform: Transform2DColumns
+): CanvasLightRow {
+  const { global, canvasTransform } = light;
+  // A singular inverse returns its input. Keep this row independent of the viewport's next placement.
+  const inverse = transform2DAffineInverse(shaderTransform);
   return {
-    textureMatrix: transform2DAffineInverse(shaderTransform),
+    textureMatrix: inverse === shaderTransform ? { ...inverse } : inverse,
     color: energyColor(light),
     flags: lightFlags(light),
     height: light.height * axisScale(canvasTransform),
@@ -168,13 +192,23 @@ const SHADOW_ZFAR_INV = 26;
 const SHADOW_Y_OFS = 27;
 const ATLAS_RECT = 28;
 
-/** `_update_transform_2d_to_mat2x4` (`renderer_canvas_render_rd.cpp:64`): each row with its origin. */
+/** Each row ends with its origin (`renderer_canvas_render_rd.cpp:64`). @perFrame */
 export function writeMat2x4(
   floats: Float32Array,
   offset: number,
   { a, b, c, d, tx, ty }: Transform2DColumns
 ): void {
-  floats.set([a, c, 0, tx, b, d, 0, ty], offset);
+  // Preserve TypedArray.set's offset conversion and reject partial writes.
+  const start = Math.trunc(offset) || 0;
+  if (start < 0 || start + 8 > floats.length) throw new RangeError('The light matrix needs eight lanes');
+  floats[start] = a;
+  floats[start + 1] = c;
+  floats[start + 2] = 0;
+  floats[start + 3] = tx;
+  floats[start + 4] = b;
+  floats[start + 5] = d;
+  floats[start + 6] = 0;
+  floats[start + 7] = ty;
 }
 
 /** `rows` as `light_array` holds them, at most `MAX_LIGHTS_PER_RENDER`. */

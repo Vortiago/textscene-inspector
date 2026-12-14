@@ -229,6 +229,7 @@ export function affineInverseTransform2DInto(
  * `Transform2D::affine_inverse` (`transform_2d.cpp:48-66`): `MATH_CHECKS` keeps a singular `t` as it is.
  *
  * @canonical A Transform2D inverse in float32 with the engine's singular answer
+ * @perFrame
  */
 export function transform2DAffineInverse(t: Transform2DColumns): Transform2DColumns {
   const det = transform2DDeterminant(t);
@@ -432,7 +433,7 @@ export function transform2DHasZeroSkew(t: Transform2DColumns): boolean {
   return isZeroApprox(normalizedDot);
 }
 
-/** Whether two transforms place a point identically, field for field. */
+/** Whether two transforms place a point identically, field for field. @perFrame */
 export function equalTransform2D(p: Transform2DColumns, q: Transform2DColumns): boolean {
   return p.a === q.a && p.b === q.b && p.c === q.c && p.d === q.d && p.tx === q.tx && p.ty === q.ty;
 }

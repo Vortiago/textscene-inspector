@@ -11,6 +11,9 @@
 /** How often the wait for the status reads the probe. */
 const STATE_POLL_MS = 100;
 
+/** The Long Tasks API's threshold and the web gate's limit for work after a reply. */
+export const LONG_TASK_LIMIT_MS = 50;
+
 /**
  * Installed before the app's scripts run. Self-contained, since no closure over this
  * module survives `Function.prototype.toString` serialisation.

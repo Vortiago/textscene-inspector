@@ -5,6 +5,7 @@ import { recordPerformanceRun } from '../e2e/performanceRunScenario.mjs';
 import { launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { previewPort, withPreviewBrowser } from '../visual/previewServer.mjs';
 import { recordAllocations } from './frameAllocations.mjs';
+import { recordUploads } from './textureUploads.mjs';
 import { recordOptions } from './recordOptions.mjs';
 
 async function main() {
@@ -13,12 +14,15 @@ async function main() {
     run = recordOptions(process.argv.slice(2));
   } catch (error) {
     console.error(error.message);
-    console.error('Usage: pnpm perf:record <fixture.tscn> [--allocations [--frames N] [--out report.json]]');
+    console.error(
+      'Usage: pnpm perf:record <fixture.tscn> [--uploads [--cpu] | --allocations [--frames N] [--gesture name]] [--out report.json]'
+    );
     process.exit(2);
   }
   const preview = { ...previewPort('perfRecord'), launchBrowser: launchHostVulkanBrowser };
-  if (run.allocations) {
-    const report = await withPreviewBrowser(preview, (browser, url) => recordAllocations(browser, url, run));
+  if (run.allocations || run.uploads) {
+    const record = run.uploads ? recordUploads : recordAllocations;
+    const report = await withPreviewBrowser(preview, (browser, url) => record(browser, url, run));
     const json = JSON.stringify(report, null, 2);
     if (run.out) await writeFile(run.out, json + '\n');
     console.log(json);

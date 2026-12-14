@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { onlyRecording, withHostGpuSession, withParitySession } from '../godot-ref/capture-ours.mjs';
+import { profileCanvas, withHostGpuSession, withParitySession } from '../godot-ref/capture-ours.mjs';
 import { sceneCameraPath } from '../godot-ref/ourCamera.mjs';
 import { compareImages } from '../visual/imageDelta.mjs';
 import {
@@ -38,7 +38,7 @@ export function compareShadowDraws({ recording, source, expected, actual, object
 }
 
 /** A generated project in one page, using the same subscene URLs as an unlisted demo. */
-async function capture(browser, baseUrl, frames, { source, project, out, objects, canvas }) {
+async function capture(browser, baseUrl, { frames, saturate }, { source, project, out, objects, canvas }) {
   const path = sceneCameraPath(source, camera);
   if (!path) throw new Error('Missing generated shadow camera');
   const context = await createCaptureContext(browser, {
@@ -61,9 +61,7 @@ async function capture(browser, baseUrl, frames, { source, project, out, objects
     if (!target) throw new Error(reason);
     const settled = await settleCanvas(page, target);
     if (!settled.buffer) throw new Error(settled.reason);
-    const recording = onlyRecording(
-      await page.evaluate((count) => globalThis.textscene.profile({ frames: count }), frames)
-    );
+    const recording = await profileCanvas(page, frames, { saturate });
     if (loggedErrors(diagnostics).length) throw new Error(errorReport(diagnostics));
     return compareShadowDraws({
       recording,
@@ -78,12 +76,13 @@ async function capture(browser, baseUrl, frames, { source, project, out, objects
   }
 }
 
-export function withShadowDraws({ frames, hostGpu }, check) {
+export function withShadowDraws(options, check) {
+  const { frames, hostGpu } = options;
   const session = hostGpu ? withHostGpuSession : withParitySession;
   return session((browser, baseUrl) =>
     check({
       reference: { sceneCamera: true, sceneCameraPath: camera, gpuTimeFrames: hostGpu ? frames : 0 },
-      capture: (view) => capture(browser, baseUrl, frames, view),
+      capture: (view) => capture(browser, baseUrl, options, view),
     })
   );
 }

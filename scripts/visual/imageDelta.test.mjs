@@ -34,6 +34,23 @@ function buffer(png) {
   return PNG.sync.write(png);
 }
 
+describe('peak pixel in a parity report', () => {
+  it('keeps the first largest change with its coordinates and both colors, including alpha', () => {
+    const a = solidPng(3, 2, [7, 8, 9, 255]);
+    const b = solidPng(3, 2, [7, 8, 9, 255]);
+    b.data[0] = 22;
+    b.data[19] = 127;
+    b.data[23] = 127;
+    expect(compareImages(buffer(a), buffer(b), { peak: true })).toMatchObject({
+      changedPixels: 3,
+      maxChannelDelta: 128,
+      peak: { x: 1, y: 1, expected: [7, 8, 9, 255], actual: [7, 8, 9, 127] },
+    });
+    expect(compareImages(buffer(a), buffer(b))).not.toHaveProperty('peak');
+    expect(compareImages(buffer(a), buffer(a), { peak: true }).peak).toBeNull();
+  });
+});
+
 describe('compareImages', () => {
   it('reports nothing changed for two identical frames', () => {
     const png = solidPng(4, 4, [93, 99, 110, 255]);

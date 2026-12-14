@@ -7,6 +7,7 @@ Add `--allocations` for a separate Chromium heap sample with the panel off.
 pnpm perf:record dungeon.tscn
 pnpm perf:record dungeon.tscn --allocations --out /tmp/dungeon.json
 pnpm perf:record unit-spatial-shader-omni-spot.tscn --allocations --frames 240 --out /tmp/lights.json
+pnpm perf:record unit-depth-fog.tscn --allocations --gesture pan-3d --frames 240 --out /tmp/pan.json
 ```
 
 The recorder opens a fresh page, waits for a steady image and warms up for 30 animation frames.
@@ -15,6 +16,13 @@ because profiler startup and shutdown can overlap frame boundaries. A relative o
 starts at the repository root, the working directory of `pnpm perf:record`. The profile includes
 objects collected during the recording by both minor and major garbage collection. Sampling excludes
 the initial load, the screenshot and the source map lookups.
+
+To measure camera movement, add `--gesture` with `pan-2d`, `pan-2d-cross`, `zoom-2d`,
+`orbit-3d`, `pan-3d`, `zoom-3d` or `freelook-3d`. The same driver as `pnpm test:perf`
+starts after the opening capture, before the warmup, and sends input each animation frame.
+The heap sample includes the input events. The opening hash checks the initial view only.
+The report records the gesture name, target, step and inputs so `perf:compare` can reject a
+different movement pattern. Use `pnpm ref:diff <fixture.tscn> --views` to check camera images.
 
 The recorder checks progress every 30 seconds and fails if the browser has delivered no frames
 since the last check. On a machine with several GPUs you can pin the Vulkan device for a pair of
@@ -40,13 +48,52 @@ VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.x86_64.json \
   charged for its callees. The panel's source maps name the original file and line when available.
   A `core/dist` location refers to the built JavaScript. Look in the same module under
   `packages/textscene-core/src` for the TypeScript.
+- Each site's `callers` splits its bytes by immediate caller, largest share first. Each
+  entry holds the caller's `frame` and the bytes allocated in the site through that caller.
+  A null frame means the sampled site was the root. These bytes already count towards the
+  site's total. The split helps trace a shared helper or a native sort back to its users.
+  A V8 optimization can change which callers appear in the samples.
 - `samples` counts the observations. Chromium varies the distance between samples around 2,048
   allocated bytes. Expect small sites to move between runs, especially for short recordings.
+
+Print the three leading callers per site. Divide their bytes by the same frame count.
+
+```sh
+node --input-type=module -e '
+  import { readFileSync } from "node:fs"
+  const { frames, sites } = JSON.parse(readFileSync(process.argv[1], "utf8"))
+  for (const site of sites.slice(0, 10)) {
+    console.log(site.name, site.source, Math.round(site.bytesPerFrame))
+    for (const { frame, bytes } of site.callers.slice(0, 3)) {
+      console.log("  from", frame?.name ?? "(root)", frame?.source ?? "", Math.round(bytes / frames))
+    }
+  }' /tmp/dungeon.json
+```
 
 Run both revisions on the same machine with the same browser, device, viewport and frame count.
 Compare the opening PNG hash (`sha256`) and canvas dimensions first. Repeat the run and compare
 the range of estimates. A site can move into its caller when V8 inlines it. Check the total and
 the related functions together. Use `pnpm ref:diff <fixture.tscn> --views` to check Godot parity.
+
+## Compare several builds
+
+Run the recorder on both checkouts. Alternate the order you run the builds. Supply each pair
+to `perf:compare` with the original first and the change second.
+
+```sh
+pnpm perf:compare before1.json after1.json before2.json after2.json before3.json after3.json --out compared.json
+```
+
+The command checks the scene name, opening PNG hash, browser, device, viewport and canvas.
+Use the same warmup, requested frame count and sampling interval on both sides. The number
+of frames inside the profiler calls can vary. Each run uses its own measured count. The
+`coverage` array keeps the frame, boundary and sample counts in input order.
+
+The first row gives the median bytes per frame across runs on each side. The remaining rows
+group samples by source file, ignoring line and column numbers that move with edits. Zero
+means the profiler sampled no allocations there. A renamed file can appear under two names.
+Check the original `sites` arrays for individual functions and compare the image to Godot
+separately.
 
 ## Check the graphics device separately
 

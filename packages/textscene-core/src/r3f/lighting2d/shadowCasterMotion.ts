@@ -5,6 +5,7 @@
  * as `useShadowLightPose` does for a light.
  */
 
+import { sameLightInputs } from './lightKey.js';
 import type { ShadowCaster, ShadowCasterRegistry } from './shadowCasterRegistry';
 import { visibleInTree } from '../visibleInTree';
 
@@ -39,7 +40,7 @@ export function createCasterMotionWatch(): CasterMotionWatch {
 
       // One version is one snapshot, so an unmoved version also means an unchanged count.
       const version = registry.version();
-      if (version === seenVersion && sameLeading(seen, reading, size)) return false;
+      if (version === seenVersion && sameLightInputs(seen, reading, size)) return false;
 
       if (seen.length < size) seen = new Float64Array(size);
       for (let i = 0; i < size; i += 1) seen[i] = reading[i]!;
@@ -64,12 +65,4 @@ function readCasterInputs(casters: readonly ShadowCaster[], out: Float64Array): 
     out[at] = 1;
     for (let j = 0; j < 16; j += 1) out[at + 1 + j] = elements[j]!;
   }
-}
-
-/** `!==`, as `sameWorldCasters` compares: a NaN input reads as moved every time. */
-function sameLeading(a: Float64Array, b: Float64Array, size: number): boolean {
-  for (let i = 0; i < size; i += 1) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
 }

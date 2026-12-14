@@ -1,7 +1,8 @@
+import { perObject } from '@textscene/utils/perObject';
 import { readVariant } from '../godot/variant/strToVar.js';
 import { varToStr } from '../godot/variant/varToStr.js';
 import { VARIANT_TYPE as T, variantTypeName } from '../godot/variant/variantType.js';
-import { componentsOf, type VariantValue } from '../godot/variant/variantValue.js';
+import { componentsOf, type ComponentType, type VariantValue } from '../godot/variant/variantValue.js';
 import { variantValueOfPrimitive } from '../godot/variant/primitiveValue.js';
 
 /** A Godot value of any type, as a `.tscn` file spells it. */
@@ -17,7 +18,7 @@ export interface Variant {
 /** What `set` takes and `get` answers: a boolean, a number or a string, else a Variant. */
 export type SceneValue = boolean | number | string | Variant;
 
-/** Written only by {@link variantOf}: the value each Variant holds, so a write reads it once. */
+/** A Variant keeps the value it was made from so a write reads it once. */
 // eslint-disable-next-line no-restricted-syntax -- the value makes the key here, so no build from the key exists
 const values = new WeakMap<Variant, VariantValue>();
 
@@ -34,6 +35,28 @@ export function variantOf(value: VariantValue): Variant {
     : Object.freeze({ type, text });
   values.set(made, value);
   return made;
+}
+
+/** @notPerFrame The reader and its text accessor are made once per component type. */
+export function componentSnapshots(type: ComponentType): (numbers: readonly number[]) => Variant {
+  const name = variantTypeName(type)!;
+  const textOf = perObject<readonly number[], string>((value) => varToStr({ type, value }));
+  const text = {
+    enumerable: true,
+    get(this: Variant) {
+      return textOf(this.components!);
+    },
+  };
+
+  /** @perFrame Capture the numbers on every move and format only the snapshots a caller reads. */
+  function snapshot(numbers: readonly number[]): Variant {
+    const components = frozenCopy(numbers);
+    const made = { type: name, text: '', components };
+    Object.defineProperty(made, 'text', text);
+    values.set(made, { type, value: components });
+    return Object.freeze(made);
+  }
+  return snapshot;
 }
 
 function frozenCopy(numbers: readonly number[]): readonly number[] {

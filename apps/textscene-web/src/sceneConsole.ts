@@ -8,7 +8,7 @@ export interface SceneConsole {
   readonly variant: typeof variant;
   /** Selects a node, or none for null, as a click does. A capture script selects a node the tree hides. */
   readonly select: (node: NodeHandle | null) => void;
-  /** `await textscene.profile({ frames: 120, draws: true })`: the Performance overlay's numbers as JSON. */
+  /** `await textscene.profile({ frames: 240, saturate: true })` draws extra frames for GPU timing. */
   readonly profile: typeof recordFrames;
   /** `const end = await textscene.effectStages()`, frames, `end()`: the last frame's effect targets. */
   readonly effectStages: () => Promise<ReturnType<typeof readEffectStages>>;

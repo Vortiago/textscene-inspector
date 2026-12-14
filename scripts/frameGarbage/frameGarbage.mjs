@@ -103,6 +103,47 @@ export function variablesReadBy(fn, scopeManager) {
   return variables;
 }
 
+function returnedBy(fn) {
+  if (!fn?.body || fn.async || fn.generator) return null;
+  if (fn.body.type !== 'BlockStatement') return fn.body;
+  const last = fn.body.body.at(-1);
+  return last?.type === 'ReturnStatement' ? last.argument : null;
+}
+
+/** A frame hook can receive a method of a local object, including one made by a memoised factory. */
+function hookFunction(value, sourceCode) {
+  if (value?.type === 'Identifier') return functionOf(findVariable(sourceCode, value));
+  if (value?.type !== 'MemberExpression') return functionIn(value);
+  const key = value.computed ? value.property.value : value.property.name;
+  if (typeof key !== 'string') return null;
+  let owner = value.object;
+  if (owner.type === 'Identifier') {
+    const binding = findVariable(sourceCode, owner)?.defs[0];
+    if (
+      binding?.type !== 'Variable' ||
+      binding.parent.kind !== 'const' ||
+      binding.node.id.type !== 'Identifier'
+    )
+      return null;
+    owner = binding.node.init;
+  }
+  if (owner?.type === 'CallExpression' && nameOf(owner.callee) === 'useMemo')
+    owner = returnedBy(functionIn(owner.arguments[0]));
+  if (owner?.type === 'CallExpression' && owner.callee.type === 'Identifier')
+    owner = returnedBy(functionOf(findVariable(sourceCode, owner.callee)));
+  if (owner?.type !== 'ObjectExpression') return null;
+  for (let index = owner.properties.length - 1; index >= 0; index--) {
+    const part = owner.properties[index];
+    if (part.type === 'SpreadElement' || (part.computed && part.key.type !== 'Literal')) return null;
+    if ((part.key.name ?? part.key.value) !== key) continue;
+    if (part.kind !== 'init') return null;
+    return part.value.type === 'Identifier'
+      ? functionOf(findVariable(sourceCode, part.value))
+      : functionIn(part.value);
+  }
+  return null;
+}
+
 /** Those tagged `@perFrame` or given to a hook, and every module function they call or hand on. */
 export function perFrameFunctions(sourceCode, hookValues) {
   const { scopeManager } = sourceCode;
@@ -112,10 +153,7 @@ export function perFrameFunctions(sourceCode, hookValues) {
     perFrame.add(fn);
     variablesReadBy(fn, scopeManager).forEach((variable) => reach(functionOf(variable)));
   };
-  hookValues.forEach((value) => {
-    if (isFunction(value)) reach(value);
-    else if (value?.type === 'Identifier') reach(functionOf(findVariable(sourceCode, value)));
-  });
+  hookValues.forEach((value) => reach(hookFunction(value, sourceCode)));
   return perFrame;
 }
 
@@ -147,6 +185,7 @@ export function rootCollector(sourceCode) {
 }
 
 const BOUNDS = new Set(['Box2', 'Box3', 'Sphere', 'Frustum']);
+const MATH_VALUES = new Set(['Vector2', 'Vector3', 'Vector4', 'Color', 'Quaternion', 'Euler']);
 
 function threeConstructor(callee, sourceCode) {
   if (callee.type === 'TSQualifiedName') {
@@ -218,13 +257,29 @@ const useBoxTransform = {
   },
 };
 
-// Follow a chain such as new Matrix4().lookAt(...).setPosition(...) into a temporary binding.
+// Follow chained methods and alternate values to the variable they initialise.
 function localBinding(node) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
-    if (parent.type === 'VariableDeclarator') return parent.init === value;
+    if (parent.type === 'VariableDeclarator') return parent.init === value ? parent.id : null;
     if (parent.type === 'MemberExpression' && parent.object === value) continue;
     if (parent.type === 'CallExpression' && parent.callee === value) continue;
+    if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
+    if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
+    if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') continue;
+    return null;
+  }
+  return null;
+}
+
+// A caller can keep a returned vector or rotation across frames, even as a field of a snapshot.
+function retainedMathValue({ identifier, init }) {
+  if (init) return false;
+  for (let value = identifier; value.parent; value = value.parent) {
+    const parent = value.parent;
+    if (parent.type === 'ReturnStatement' || parent.type === 'ArrayExpression') return true;
+    if (parent.type === 'Property' && parent.value === value) return true;
+    if (parent.type === 'AssignmentExpression' && parent.right === value) return true;
     if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
     if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
     return false;
@@ -232,14 +287,26 @@ function localBinding(node) {
   return false;
 }
 
+function localMathValue(node, sourceCode) {
+  const binding = localBinding(node);
+  if (!binding) return false;
+  if (binding.type !== 'Identifier') return true;
+  return !findVariable(sourceCode, binding)?.references.some(retainedMathValue);
+}
+
 const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
 const BUFFER_VIEW =
   /^(?:DataView|(?:Uint8Clamped|(?:Int|Uint)(?:8|16|32)|Big(?:Int|Uint)64|Float(?:16|32|64))Array)$/;
 
-function localView(node, sourceCode) {
+function temporaryView(node, sourceCode) {
+  const value = node.parent.type === 'ChainExpression' ? node.parent : node;
+  return localBinding(value) || argumentGarbage(value, sourceCode) === 'temporaryArray';
+}
+
+function constructedView(node, sourceCode) {
   const { callee } = node;
   if (callee.type !== 'Identifier' || !BUFFER_VIEW.test(callee.name)) return false;
-  if (findVariable(sourceCode, callee)?.defs.length || !localBinding(node)) return false;
+  if (findVariable(sourceCode, callee)?.defs.length || !temporaryView(node, sourceCode)) return false;
   let buffer = node.arguments[0];
   while (buffer?.type === 'TSAsExpression' || buffer?.type === 'TSNonNullExpression')
     buffer = buffer.expression;
@@ -285,8 +352,37 @@ function clearedBefore(call, sourceCode) {
   return false;
 }
 
-// When the call returns a value it may own the array, as in copyInto([], input).
+// A local list that only receives pushes and is read by index never hands its storage to the caller.
+function isLocalList(array, sourceCode) {
+  if (array.elements.length !== 0) return false;
+  let value = array;
+  while (value.parent.type === 'TSAsExpression' || value.parent.type === 'TSSatisfiesExpression')
+    value = value.parent;
+  const declaration = value.parent;
+  if (declaration.type !== 'VariableDeclarator' || declaration.init !== value) return false;
+  if (declaration.id.type !== 'Identifier' || declaration.parent.kind !== 'const') return false;
+  const variable = findVariable(sourceCode, declaration.id);
+  if (!variable) return false;
+  let pushed = false;
+  for (const ref of variable.references) {
+    if (ref.init) continue;
+    if (ref.from.variableScope !== variable.scope.variableScope) return false;
+    const member = ref.identifier.parent;
+    if (member.type !== 'MemberExpression' || member.object !== ref.identifier) return false;
+    const call = member.parent.type === 'CallExpression' && member.parent.callee === member;
+    if (!call && (member.computed || nameOf(member) === 'length')) continue;
+    if (!call || member.computed || nameOf(member) !== 'push') return false;
+    pushed = true;
+  }
+  return pushed;
+}
+
 function arrayGarbage(node, sourceCode) {
+  return isLocalList(node, sourceCode) ? 'localList' : argumentGarbage(node, sourceCode);
+}
+
+// When the call returns a value it may own the array, as in copyInto([], input).
+function argumentGarbage(node, sourceCode) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'CallExpression') {
@@ -307,6 +403,17 @@ function arrayGarbage(node, sourceCode) {
     return null;
   }
   return null;
+}
+
+function schedulesTimer(callee, sourceCode) {
+  if (callee.type !== 'Identifier' && callee.type !== 'MemberExpression') return false;
+  const name = callee.computed ? callee.property.value : nameOf(callee);
+  if (name !== 'setTimeout' && name !== 'setInterval') return false;
+  if (callee.type === 'Identifier') return !findVariable(sourceCode, callee)?.defs.length;
+  const receiver = callee.object;
+  if (receiver.type !== 'Identifier') return false;
+  if (receiver.name !== 'window' && receiver.name !== 'globalThis' && receiver.name !== 'self') return false;
+  return !findVariable(sourceCode, receiver)?.defs.length;
 }
 
 function makesList(callee, name, sourceCode) {
@@ -359,12 +466,16 @@ const GARBAGE_SYNTAX = {
     const name = threeConstructor(node.callee, sourceCode);
     if (BOUNDS.has(name)) return 'newBounds';
     if ((name === 'Matrix3' || name === 'Matrix4') && localBinding(node)) return 'newMatrix';
-    if (localView(node, sourceCode)) return 'newBufferView';
+    if (MATH_VALUES.has(name) && localMathValue(node, sourceCode)) return 'newMathValue';
+    if (constructedView(node, sourceCode)) return 'newBufferView';
     return null;
   },
   CallExpression: (node, sourceCode) => {
+    if (schedulesTimer(node.callee, sourceCode)) return 'frameTimer';
     if (node.callee.type !== 'MemberExpression') return null;
     const name = nameOf(node.callee);
+    const method = node.callee.computed ? node.callee.property.value : name;
+    if (method === 'subarray' && temporaryView(node, sourceCode)) return 'newBufferView';
     if (name === 'toArray' && !node.callee.computed && node.arguments.length === 0) return 'missingTarget';
     if (makesList(node.callee, name, sourceCode)) return 'arrayCopy';
     if (name === 'create' && usesDrawPrototype(node, sourceCode)) return 'newPrototype';
@@ -414,6 +525,8 @@ const noGarbage = {
         'A bounding volume also allocates its vectors or planes. Reuse an owned target and reset it before each measurement.',
       newMatrix:
         'A local three matrix allocates its elements each draw. Reuse owned scratch or replace a retained result when its inputs change.',
+      newMathValue:
+        'A temporary three.js math object allocates on each draw. Reuse an owned target and overwrite every component before reading it.',
       newBufferView:
         'Each view over an existing buffer allocates a wrapper. Reuse the view for the same storage, byte offset and length.',
       newPrototype:
@@ -423,6 +536,10 @@ const noGarbage = {
       bind: 'bind builds a function each frame. Bind once where the owner is made, or pass the receiver as an argument.',
       temporaryArray:
         'An array argument allocates on each draw. Reuse storage owned by the caller, or write into the destination by index.',
+      localList:
+        'A local list filled with push allocates each draw. Reuse scratch storage and release the entries after the draw.',
+      frameTimer:
+        'Scheduling a timer each frame allocates work for the event loop. Keep one timer on the owner and track the last update.',
       recreatedList:
         'Clearing the map drops its lists every frame. Keep each list while its key is active and refill it with the current items.',
       missingTarget:

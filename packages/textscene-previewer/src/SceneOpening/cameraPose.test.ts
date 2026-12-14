@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { variant, type SceneValue } from '@textscene/renderer';
 import { fakeEditorCameras } from '../testing/editorCameras.testkit';
-import { fixedPose2D, readPose, writePose } from './cameraPose';
+import { fixedPose2D, poseForStorage, readPose, writePose } from './cameraPose';
 
 function bound3D(values: Record<string, SceneValue>) {
   const cameras = fakeEditorCameras();
@@ -23,13 +23,32 @@ describe('readPose', () => {
     const transform = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)';
     const { camera } = bound3D({ projection: 0, distance: 4, transform: variant(transform) });
 
-    expect(await readPose(camera)).toEqual({ projection: 0, distance: 4, transform });
+    expect(poseForStorage(await readPose(camera))).toEqual({ projection: 0, distance: 4, transform });
+  });
+
+  it('captures the move before the next write and waits until storage to read the text', async () => {
+    let reads = 0;
+    const initial = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)';
+    const { camera } = bound3D({
+      transform: {
+        type: 'Transform3D',
+        get text() {
+          reads++;
+          return initial;
+        },
+      },
+    });
+    const captured = await readPose(camera);
+    await camera.set('transform', variant('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 8, 9)'));
+    expect(reads).toBe(0);
+    expect(poseForStorage(captured)).toEqual({ transform: initial });
+    expect(reads).toBe(1);
   });
 
   it('leaves out a member the camera does not give', async () => {
     const { camera } = bound3D({ projection: 1 });
 
-    expect(await readPose(camera)).toEqual({ projection: 1 });
+    expect(poseForStorage(await readPose(camera))).toEqual({ projection: 1 });
   });
 });
 

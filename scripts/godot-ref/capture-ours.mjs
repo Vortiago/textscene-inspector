@@ -1,8 +1,10 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } from './run.mjs';
-import { formatOursGpuTime } from './oursGpuTime.mjs';
+import { formatOursGpuTime, saturationArg } from './oursGpuTime.mjs';
+import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
 import { launchGodotComparisonBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
@@ -15,6 +17,15 @@ import {
   settledFrame,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
+
+function canvasSize(value) {
+  const match = /^(\d+)x(\d+)$/.exec(value);
+  const width = Number(match?.[1]);
+  const height = Number(match?.[2]);
+  if (!Number.isSafeInteger(width) || width < 1 || !Number.isSafeInteger(height) || height < 1)
+    throw new Error('--canvas needs WIDTHxHEIGHT in whole positive pixels');
+  return { width, height };
+}
 
 export function parseArgs(argv) {
   const args = {
@@ -82,6 +93,19 @@ export function parseArgs(argv) {
       case '--gpu-time':
         ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
         break;
+      case '--canvas':
+        args.canvas = canvasSize(argv[++i]);
+        break;
+      case '--lavapipe':
+        args.lavapipe = true;
+        break;
+      case '--saturate':
+        args.saturate = saturationArg(argv[i + 1]);
+        if (args.saturate !== true) i++;
+        break;
+      case '--draws':
+        args.draws = true;
+        break;
       case '--report':
         args.report = reportPath(args.report, argv[++i]);
         break;
@@ -101,13 +125,15 @@ export function parseArgs(argv) {
   }
   if (!args.fixture) throw new Error('a fixture filename is required');
   if (args.report && !args.gpuTimeFrames) throw new Error('--report needs --gpu-time');
+  if (args.lavapipe && !args.gpuTimeFrames) throw new Error('--lavapipe needs --gpu-time');
+  if (args.canvas && args.canvas2D) throw new Error('--2d sets the viewport and cannot take --canvas');
+  if (args.saturate && !args.gpuTimeFrames) throw new Error('--saturate needs --gpu-time');
+  if (args.draws && !args.gpuTimeFrames) throw new Error('--draws needs --gpu-time');
   if (args.lookAt && !args.camera) throw new Error('--look-at needs --camera');
   // `ref:godot --2d --scene-camera` keeps the scene's Camera2D, which the previewer never looks through.
   if (args.canvas2D && args.sceneCamera) throw new Error('--scene-camera needs a 3D capture, not --2d');
   if (args.gpuTimeFrames > 0 && (args.probes.length > 0 || args.out)) {
-    throw new Error(
-      '--gpu-time cannot take --probe or --out: the picture comes from the host GPU, not lavapipe.'
-    );
+    throw new Error('--gpu-time cannot take --probe or --out');
   }
   return args;
 }
@@ -133,9 +159,42 @@ export function captureOursIn(browser, baseUrl, capture) {
 
 /** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
 export function timeOursIn(browser, baseUrl, capture, frames) {
-  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page) =>
-    onlyRecording(await page.evaluate((count) => globalThis.textscene.profile({ frames: count }), frames))
+  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, (page, opening) =>
+    profileCanvas(page, frames, capture, opening)
   );
+}
+
+/**
+ * Automatic mode needs a published timing window to choose a count before the warm-up.
+ * @canonical Record GPU timings on one settled preview canvas
+ */
+export async function profileCanvas(page, frames, { saturate, draws, canvas } = {}, opening) {
+  const calibrationFrames = saturate === true ? GPU_TIME_WARMUP_FRAMES : 0;
+  const options = { frames };
+  if (saturate) options.saturate = saturate;
+  if (draws) options.draws = true;
+  const views = await page.evaluate(
+    async ({ options, calibrationFrames }) => {
+      if (calibrationFrames) await globalThis.textscene.profile({ frames: calibrationFrames });
+      return globalThis.textscene.profile(options);
+    },
+    { options, calibrationFrames }
+  );
+  const recording = onlyRecording(views);
+  const actual = recording.device?.canvas;
+  if (canvas && (actual?.width !== canvas.width || actual?.height !== canvas.height)) {
+    const measured = actual ? `${actual.width}x${actual.height}` : 'no size';
+    throw new Error(`expected a ${canvas.width}x${canvas.height} canvas, recorded ${measured}`);
+  }
+  if (saturate && (recording.mode !== 'saturated' || !(recording.displayTicks < recording.frames))) {
+    throw new Error('expected a saturated recording with multiple frames per display tick');
+  }
+  if (typeof saturate === 'number' && recording.framesPerDisplayFrame !== saturate) {
+    throw new Error(`expected ${saturate} frames per display tick, got ${recording.framesPerDisplayFrame}`);
+  }
+  if (!opening) return recording;
+  const openingSha256 = createHash('sha256').update(opening).digest('hex');
+  return { ...recording, calibrationFrames, openingSha256 };
 }
 
 /** Each effect stage of the settled capture after two frames with Performance on, read one at a time. */
@@ -276,7 +335,10 @@ async function main() {
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
     console.error(
-      '       [--scene-camera [path]] [--settle] [--set path:property=text] [--gpu-time [frames] [--report file.json]]'
+      '       [--scene-camera [path]] [--settle] [--set path:property=text] [--canvas WIDTHxHEIGHT]'
+    );
+    console.error(
+      '       [--gpu-time [frames] [--lavapipe] [--saturate [count]] [--draws] [--report file.json]]'
     );
     console.error(
       '       [--effect-stages <dir>]   each target of the screen-space reflection, raw, into <dir>'
@@ -286,7 +348,8 @@ async function main() {
 
   if (args.gpuTimeFrames > 0) {
     const { report, ...capture } = args;
-    const result = await withHostGpuSession(async (browser, baseUrl) => ({
+    const withSession = args.lavapipe ? withParitySession : withHostGpuSession;
+    const result = await withSession(async (browser, baseUrl) => ({
       browser: browser.version(),
       capture,
       recording: await timeOursIn(browser, baseUrl, capture, capture.gpuTimeFrames),

@@ -1,4 +1,4 @@
-import { variant, type NodeHandle } from '@textscene/renderer';
+import { variant, type NodeHandle, type SceneValue } from '@textscene/renderer';
 import type { EditorCameraType, EditorPose } from './editorPoses.js';
 
 /** Write order: a transform moves the camera a projection picks at its distance, a position keeps a zoom. */
@@ -8,15 +8,21 @@ const POSE_MEMBERS: Record<EditorCameraType, readonly string[]> = {
   Camera2D: ['zoom', 'position'],
 };
 
-/**
- * Reads every member at once, so a write that follows the read finds none of them read yet.
- * @perFrame
- */
-export async function readPose(camera: NodeHandle): Promise<EditorPose> {
+export interface CapturedPose {
+  readonly members: readonly string[];
+  readonly values: readonly (SceneValue | null)[];
+}
+
+/** @perFrame Read all members before another scene can move the same camera. */
+export async function readPose(camera: NodeHandle): Promise<CapturedPose> {
   const members = POSE_MEMBERS[camera.type as EditorCameraType];
   const reads: ReturnType<NodeHandle['get']>[] = [];
   for (let i = 0; i < members.length; i++) reads.push(camera.get(members[i]!));
-  const values = await Promise.all(reads);
+  return { members, values: await Promise.all(reads) };
+}
+
+/** Only the pose being saved needs its vectors and transform as Godot text. */
+export function poseForStorage({ members, values }: CapturedPose): EditorPose {
   const pose: EditorPose = {};
   for (let i = 0; i < members.length; i++) {
     const value = values[i];

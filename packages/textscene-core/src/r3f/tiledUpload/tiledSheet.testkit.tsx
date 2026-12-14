@@ -4,10 +4,11 @@
  * the frames: each `tick` is one frame of `TiledUploadDriver`, one band long.
  */
 import { act, type ReactElement } from 'react';
-import { expect, vi } from 'vitest';
+import { expect, onTestFinished, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneResourcesProvider } from '../SceneResourcesContext';
+import type { TscnInternalResource } from '../../parser/types';
 import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import { TiledUploadContext } from './TiledUploadContext';
@@ -37,7 +38,10 @@ function sheet(): THREE.DataTexture {
 }
 
 /** Mounts `spriteAt(0)`, and shows `spriteAt(frame)` on each `showFrame`. */
-export async function mountSheetSprite(spriteAt: (frame: number) => ReactElement) {
+export async function mountSheetSprite(
+  spriteAt: (frame: number) => ReactElement,
+  internalResources: TscnInternalResource[] = []
+) {
   const gpu = fakeWebGLTextures();
   const queue = new TiledUploadQueue(gpu.renderer, () => 0);
   const fake = createFakeResourceLoader();
@@ -46,7 +50,7 @@ export async function mountSheetSprite(spriteAt: (frame: number) => ReactElement
     <TiledUploadContext.Provider value={queue}>
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider
-          internalResources={[]}
+          internalResources={internalResources}
           externalResources={[{ id: 'sheet', type: 'Texture2D', path: SHEET_PATH }]}
         >
           {spriteAt(frame)}
@@ -55,6 +59,9 @@ export async function mountSheetSprite(spriteAt: (frame: number) => ReactElement
     </TiledUploadContext.Provider>
   );
   const renderer = await ReactThreeTestRenderer.create(tree(0));
+  onTestFinished(async () => {
+    await renderer.unmount();
+  });
   // The translator loads first, then the sampled copy queues its upload.
   await vi.waitFor(() => expect(gpu.allocated()).toBeGreaterThan(0), { timeout: TRANSLATOR_LOAD_TIMEOUT_MS });
   return {

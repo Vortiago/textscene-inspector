@@ -109,9 +109,10 @@ function usePixelMaterial(
   item: LitItem,
   blendMode: CanvasItemMaterialProperties['blendMode'],
   surface: CanvasItemSurface | null,
-  isDrawn: boolean
+  isDrawn: boolean,
+  hasShaderNormal: boolean
 ): CanvasItemPixelMaterial {
-  const lighting = useSurfaceLighting(item, surface, isDrawn);
+  const lighting = useSurfaceLighting(item, surface, isDrawn, hasShaderNormal);
   const clipMask = useClipMask();
   return useMemo(
     () => ({
@@ -147,6 +148,8 @@ export function LitCanvasItem({ material, lightMask, zFinal, children }: LitCanv
 interface LitCanvasItemPixelsProps extends Omit<LitCanvasItemProps, 'children'> {
   /** The normal and specular maps of the item's pixels, or null to light them flat. */
   surface?: CanvasItemSurface | null;
+  /** Until a template claims the draw, its normal map still selects the light list. */
+  hasShaderNormal?: boolean;
   /** Whether the item draws any pixels. One that draws none declares no light read. */
   isDrawn?: boolean;
   /** A render prop for a mesh that merges the pixel material itself, else leaves read the context. */
@@ -159,11 +162,12 @@ export function LitCanvasItemPixels({
   lightMask,
   zFinal,
   surface = null,
+  hasShaderNormal = false,
   isDrawn = true,
   children,
 }: LitCanvasItemPixelsProps) {
   const item = useLitItem({ material, lightMask, zFinal });
-  const pixelMaterial = usePixelMaterial(item, blendModeOf(material), surface, isDrawn);
+  const pixelMaterial = usePixelMaterial(item, blendModeOf(material), surface, isDrawn, hasShaderNormal);
   return (
     <object3D ref={item.geometryRef} userData={LIT_ITEM_USER_DATA}>
       <ItemZFinalContext.Provider value={zFinal}>

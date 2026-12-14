@@ -16,6 +16,7 @@ import {
   type ImageImport,
 } from './textureProcessing';
 import { readImagePixels } from './imagePixels';
+import * as png from './readLargePng';
 import { sourceColorSpace } from '../../textures/sourceColorSpace.testkit';
 import type { ImageSourceFormat } from '../../../godot/import/imageSourceFormat';
 import {
@@ -206,6 +207,45 @@ describe('createTextureFromBuffer', () => {
         [7, 7, 7, 0],
       ]);
       expect(bytesOf(fixed).slice(20, 24)).toEqual([7, 7, 7, 0]);
+    });
+  });
+
+  describe('large decoded images', () => {
+    const width = 1024;
+    const height = 513;
+    const image = () => ({ width, height, data: new Uint8Array(width * height * 4).fill(255) });
+    afterEach(() => {
+      fakeLoader.image = null;
+      vi.restoreAllMocks();
+    });
+
+    it('keeps the readback for tiling when the alpha pass leaves the image unchanged', async () => {
+      const readback = image();
+      fakeLoader.image = image();
+      vi.mocked(readImagePixels).mockReturnValueOnce(readback);
+      const result = await createTextureFromBuffer(data, 'image/png', imported('RGBA8'));
+      expect(result).toBeInstanceOf(THREE.DataTexture);
+      expect((result as THREE.DataTexture).image.data).toBe(readback.data);
+      expect(result.flipY).toBe(true);
+      expect(result.generateMipmaps).toBe(false);
+    });
+
+    it.each([false, true])('imports native PNG bytes once with mipmaps %s', async (mipmaps) => {
+      const base = image();
+      base.data.set([10, 20, 30, 128]);
+      fakeLoader.image = image();
+      vi.spyOn(png, 'readLargePng').mockResolvedValueOnce(base);
+      vi.mocked(readImagePixels).mockClear();
+      const result = await createTextureFromBuffer(
+        data,
+        'image/png',
+        imported('RGBA8', { mipmaps, invertNormalY: true })
+      );
+      expect(readImagePixels).not.toHaveBeenCalled();
+      expect(result).toBeInstanceOf(THREE.DataTexture);
+      expect((result as THREE.DataTexture).image.data).toBe(base.data);
+      expect(base.data.slice(0, 4)).toEqual(Uint8Array.of(10, 235, 30, 128));
+      expect(result.mipmaps.length > 0).toBe(mipmaps);
     });
   });
 

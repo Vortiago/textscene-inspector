@@ -129,6 +129,16 @@ export interface FreelookKeys {
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 
+// Only synchronous intermediates. The camera owns its outputs and each saved cursor keeps its target.
+const yaw = new THREE.Quaternion();
+const pitch = new THREE.Quaternion();
+const viewRotation = new THREE.Quaternion();
+const eyeOffset = new THREE.Vector3();
+const oldEye = new THREE.Vector3();
+const newEye = new THREE.Vector3();
+const flightAxis = new THREE.Vector3();
+const flightDirection = new THREE.Vector3();
+
 function clampPitch(xRot: number): number {
   return THREE.MathUtils.clamp(xRot, -X_ROT_LIMIT, X_ROT_LIMIT);
 }
@@ -139,26 +149,16 @@ function clampPitch(xRot: number): number {
  * bottom view snaps.
  * @perFrame
  */
-export function cursorQuaternion(cursor: EditorCursor): THREE.Quaternion {
-  return new THREE.Quaternion()
-    .setFromAxisAngle(AXIS_Y, -cursor.yRot)
-    .multiply(new THREE.Quaternion().setFromAxisAngle(AXIS_X, -cursor.xRot));
+export function cursorQuaternion(cursor: EditorCursor, result = new THREE.Quaternion()): THREE.Quaternion {
+  yaw.setFromAxisAngle(AXIS_Y, -cursor.yRot);
+  pitch.setFromAxisAngle(AXIS_X, -cursor.xRot);
+  return result.multiplyQuaternions(yaw, pitch);
 }
 
-/**
- * The unit vector from the focus point towards the eye.
- * @perFrame
- */
-function cursorDirection(cursor: EditorCursor): THREE.Vector3 {
-  return new THREE.Vector3(0, 0, 1).applyAxisAngle(AXIS_X, -cursor.xRot).applyAxisAngle(AXIS_Y, -cursor.yRot);
-}
-
-/**
- * Where `to_camera_transform` puts the eye for this cursor.
- * @perFrame
- */
-export function cursorCameraPosition(cursor: EditorCursor): THREE.Vector3 {
-  return cursorDirection(cursor).multiplyScalar(cursor.distance).add(cursor.target);
+/** @perFrame Where `to_camera_transform` puts the eye for this cursor. */
+export function cursorCameraPosition(cursor: EditorCursor, eye = new THREE.Vector3()): THREE.Vector3 {
+  eyeOffset.set(0, 0, 1).applyAxisAngle(AXIS_X, -cursor.xRot).applyAxisAngle(AXIS_Y, -cursor.yRot);
+  return eye.addVectors(eyeOffset.multiplyScalar(cursor.distance), cursor.target);
 }
 
 /**
@@ -169,7 +169,7 @@ export function cursorCameraPosition(cursor: EditorCursor): THREE.Vector3 {
  * @perFrame
  */
 export function cursorFromCamera(position: THREE.Vector3, target: THREE.Vector3): EditorCursor {
-  const offset = position.clone().sub(target);
+  const offset = eyeOffset.subVectors(position, target);
   const distance = offset.length();
   if (distance < DEGENERATE_DISTANCE) {
     return { target: target.clone(), xRot: 0, yRot: 0, distance: 0 };
@@ -213,9 +213,9 @@ export function panCursor(cursor: EditorCursor, dx: number, dy: number): EditorC
  * way screen-y runs.
  */
 export function slideCursorInViewPlane(cursor: EditorCursor, right: number, up: number): EditorCursor {
-  const translation = new THREE.Vector3(right, up, 0).applyQuaternion(cursorQuaternion(cursor));
+  const rotation = cursorQuaternion(cursor, viewRotation);
   return {
-    target: cursor.target.clone().add(translation),
+    target: cursor.target.clone().set(right, up, 0).applyQuaternion(rotation).add(cursor.target),
     xRot: cursor.xRot,
     yRot: cursor.yRot,
     distance: cursor.distance,
@@ -303,7 +303,7 @@ export function freelookCursor(cursor: EditorCursor, dx: number, dy: number): Ed
     yRot: cursor.yRot + dx * radiansPerPixel,
     distance: cursor.distance,
   };
-  const eyeDrift = cursorCameraPosition(cursor).sub(cursorCameraPosition(rotated));
+  const eyeDrift = cursorCameraPosition(cursor, oldEye).sub(cursorCameraPosition(rotated, newEye));
   return {
     target: rotated.target.clone().add(eyeDrift),
     xRot: rotated.xRot,
@@ -312,29 +312,30 @@ export function freelookCursor(cursor: EditorCursor, dx: number, dy: number): Ed
   };
 }
 
-/**
- * `_update_freelook`, camera-relative scheme: W/S run along the view direction with its pitch,
- * A/D along the camera's right, Q/E along its up. The direction is a sum of unit axes and not
- * normalised, since Godot's diagonals are faster. Shift and Alt both held multiply, as in Godot.
- */
+/** @perFrame Godot's camera-relative flight adds unit axes so diagonals are faster. */
 export function freelookMoveCursor(
   cursor: EditorCursor,
   keys: FreelookKeys,
   unitsPerSecond: number,
   deltaSeconds: number
 ): EditorCursor {
-  const basis = cursorQuaternion(cursor);
-  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(basis);
-  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(basis);
-  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(basis);
-
-  const direction = new THREE.Vector3();
-  if (keys.forward) direction.add(forward);
-  if (keys.back) direction.sub(forward);
-  if (keys.right) direction.add(right);
-  if (keys.left) direction.sub(right);
-  if (keys.up) direction.add(up);
-  if (keys.down) direction.sub(up);
+  const basis = cursorQuaternion(cursor, viewRotation);
+  const direction = flightDirection.set(0, 0, 0);
+  if (keys.forward || keys.back) {
+    const forward = flightAxis.set(0, 0, -1).applyQuaternion(basis);
+    if (keys.forward) direction.add(forward);
+    if (keys.back) direction.sub(forward);
+  }
+  if (keys.right || keys.left) {
+    const right = flightAxis.set(1, 0, 0).applyQuaternion(basis);
+    if (keys.right) direction.add(right);
+    if (keys.left) direction.sub(right);
+  }
+  if (keys.up || keys.down) {
+    const up = flightAxis.set(0, 1, 0).applyQuaternion(basis);
+    if (keys.up) direction.add(up);
+    if (keys.down) direction.sub(up);
+  }
   if (direction.lengthSq() === 0) return cursor;
 
   const speed =
@@ -342,7 +343,12 @@ export function freelookMoveCursor(
     (keys.sprint ? FREELOOK_SPRINT_MULTIPLIER : 1) *
     (keys.slow ? FREELOOK_SLOW_MULTIPLIER : 1);
   const motion = direction.multiplyScalar(speed * deltaSeconds);
-  return { ...cursor, target: cursor.target.clone().add(motion) };
+  return {
+    target: cursor.target.clone().add(motion),
+    xRot: cursor.xRot,
+    yRot: cursor.yRot,
+    distance: cursor.distance,
+  };
 }
 
 /** Point the eye at one of the six axis-aligned faces, keeping focus and radius. */

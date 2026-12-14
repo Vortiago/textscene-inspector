@@ -43,7 +43,9 @@ import {
   type MutableCanvasRectCommand,
 } from '../../shaders/canvas/canvasRect';
 import {
+  canvasMapState,
   CanvasTextureBinding,
+  canvasTextureCopies,
   DEFAULT_CANVAS_MAPS,
   type CanvasMaps,
   type CanvasTextureState,
@@ -80,6 +82,7 @@ import { joinBatches } from './batching/canvasBatching';
 import { CANVAS_DATA_INSTANCE_NAME } from '../../godot/rendering/canvasRenderer';
 import { hasChangingBacking } from '../../shaders/uniforms/changingBacking';
 import type { ImageSize } from '../../resources/formats/image/imagePixels';
+import { boundSamplerTextures } from '../../shaders/uniforms/samplerUniform';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
@@ -89,14 +92,15 @@ export { globalParametersOf } from '../../shaders/uniforms/projectGlobals';
 export const newCanvasSdf = (): CanvasSdf => new CanvasSdf();
 
 /** A canvas_item shader transpiled for one item, or why the item draws Godot's default canvas shader. */
-export type CanvasShader = Extract<CanvasCompile, { readonly item: unknown }> | { readonly refusal: string };
+export type CanvasShader =
+  (Extract<CanvasCompile, { readonly item: unknown }> & { dispose(): void }) | { readonly refusal: string };
 
 /** The material of `shader` for an item of a previewer 2D frame, whose GL row 0 is Godot's top row. */
 export function canvasShaderOf(shader: ShaderText, options: CanvasItemOptions): CanvasShader {
   const compile = compileCanvas(shader.code, { ...options, file: shader.file, rows: 'godot' });
   if ('item' in compile) {
     releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
-    return compile;
+    return { ...compile, dispose: () => disposeCanvasShader(compile.item) };
   }
   return { refusal: `[material] ${unDrawnMessage(compile, 'canvas_item', 'canvas shader')}` };
 }
@@ -116,7 +120,7 @@ function listedDraw(item: TranspiledCanvasItem, draw: CanvasDraw): CanvasDraw {
   return draw;
 }
 
-/** Frees what `item`'s draws hold. The draws stay listed: StrictMode reruns the effect with this item. */
+/** Frees the materials and parameters of every variant this item drew. */
 export function disposeCanvasShader(item: TranspiledCanvasItem): void {
   for (const draw of drawnOf(item).draws) draw.material.dispose();
   for (const parameter of item.parameters.values()) parameter.dispose?.();
@@ -207,6 +211,51 @@ interface BoundVariant {
 
 /** The bound draw of a variant: the item's texture, or Godot's white one for an untextured command. */
 type VariantOf = (variant: CanvasVariant, isUntextured?: boolean) => BoundVariant;
+
+/** Separate the cold stage links while a sheet uploads. A source swap keeps its existing draws. */
+export function canvasLinkSteps(
+  shader: Extract<CanvasShader, { item: unknown }>,
+  layout: readonly CanvasShaderCommand[]
+): readonly (() => void)[] {
+  if (drawnOf(shader.item).draws.size) return [];
+  const variants = new Set<CanvasVariant>();
+  for (const command of layout)
+    variants.add(command.kind === 'rect' ? 'quad' : attributesVariant(command.arrays.primitive));
+  return [...variants].flatMap((variant) => [
+    () => shader.prepare(variant, 'vertex'),
+    () => shader.prepare(variant, 'fragment'),
+  ]);
+}
+
+/** Hold the same views the draw will bind, even when its stages are still linking. */
+export function holdCanvasViews(
+  item: TranspiledCanvasItem,
+  { maps, sampling, textureState }: ItemSampling,
+  layout: readonly CanvasShaderCommand[],
+  diffuse: THREE.Texture | null,
+  tiled: readonly THREE.Texture[]
+) {
+  const textures = new Set(boundSamplerTextures(item.parameters));
+  const textured = layout.some((command) => command.kind === 'rect' || !command.isUntextured);
+  const color =
+    textured && diffuse && tiled.includes(diffuse) ? canvasTextureCopies(sampling, textureState) : null;
+  if (color && diffuse) textures.add(color.copyOf(diffuse));
+  const raw =
+    textured && (maps.normal || maps.specular)
+      ? canvasTextureCopies(sampling, canvasMapState(textureState))
+      : null;
+  if (raw) {
+    for (const map of [maps.normal, maps.specular])
+      if (map && tiled.includes(map)) textures.add(raw.copyOf(map));
+  }
+  return {
+    textures: [...textures],
+    release() {
+      color?.release([]);
+      raw?.release([]);
+    },
+  };
+}
 
 /**
  * An item's draw through Godot's canvas template, with the batches of `layout`.

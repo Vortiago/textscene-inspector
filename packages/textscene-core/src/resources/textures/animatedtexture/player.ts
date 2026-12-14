@@ -4,7 +4,7 @@ import {
   stepAnimatedTexture,
   type AnimatedTextureState,
 } from '../../../godot/scene/animatedTexture.js';
-import { imageSize, type ImageSize } from '../../formats/image/imagePixels.js';
+import { imageSize, imageSizeInto, type ImageSize } from '../../formats/image/imageSize.js';
 import { texture2DPlaceholder } from '../texture2DPlaceholder.js';
 import type { AnimatedTextureSource } from '../texture2d/types.js';
 import type { TextureDrawOptions } from '../textureView.js';
@@ -187,7 +187,16 @@ export class AnimatedTexturePlayer {
 
   /** The size of the RID shown now, which a reader of the frozen atlas copy still takes. */
   get ridSize(): ImageSize {
-    return imageSize(this.shown.image) ?? { width: 1, height: 1 };
+    return this.ridSizeInto({ width: 1, height: 1 });
+  }
+
+  /** The current frame's RID size in caller-owned storage, including the placeholder before load. */
+  ridSizeInto(out: ImageSize): ImageSize {
+    if (!imageSizeInto(out, this.shown.image)) {
+      out.width = 1;
+      out.height = 1;
+    }
+    return out;
   }
 
   onRidSize(read: (size: ImageSize) => void): () => void {

@@ -11,7 +11,10 @@ import { installNodesHandler } from '../../shaders/nodesHandler';
 import { TranslatorFault } from '../../shaders/fault/translatorFault';
 import type { BoundNodeMaterial } from '../../shaders/uniforms/boundMaterial';
 import { ShaderSkyBackground } from '../../r3f/sky/shaderSkyBackground';
-import { buildShaderSkyEnvironment, readShaderSky, shaderSkyRefusal } from './shaderSky';
+import { buildShaderSkyEnvironment, holdSkySamplerViews, readShaderSky, shaderSkyRefusal } from './shaderSky';
+import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';
+import { boundSamplerTextures } from '../../shaders/uniforms/samplerUniform';
+import { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 import { decodeSky } from './decode';
 import { skyMaterialText } from './skyMaterialText';
 import type { ShaderSkyProperties, Sky } from './types';
@@ -120,6 +123,71 @@ describe('shaderSkyRefusal', () => {
     expect(shaderSkyRefusal(material, { decoders: {} })).toBe(
       "The previewer failed to translate this sky shader, and draws Godot's default sky: TypeError: a parser defect"
     );
+  });
+});
+
+describe('tiled sky sampler views', () => {
+  const code = `shader_type sky;
+    uniform sampler2D tiles[3] : source_color, filter_nearest;
+    uniform sampler2D plain : filter_linear, repeat_disable;
+    void sky() {
+      COLOR = texture(tiles[0], SKY_COORDS).rgb + texture(plain, SKY_COORDS).rgb;
+    }`;
+  const options = { decoders: {} };
+
+  it('holds the same views the background and octmap bind for sampler arrays and a second filter', () => {
+    const large = new THREE.DataTexture(new Uint8Array(32), 4, 2);
+    const small = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    const values = { tiles: [large, null, small], plain: large };
+    const held = holdSkySamplerViews(shaderMaterial(code), options, GODOT_SAMPLING, values, [large]);
+    expect(held.textures).toHaveLength(2);
+    const [nearest, linear] = held.textures;
+    expect(nearest!.magFilter).toBe(THREE.NearestFilter);
+    expect(nearest!.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(linear!.magFilter).toBe(THREE.LinearFilter);
+    expect(linear!.wrapS).toBe(THREE.ClampToEdgeWrapping);
+    const freed = vi.fn();
+    nearest!.addEventListener('dispose', freed);
+    const passes = (['background', 'octmap'] as const).map((pass) => {
+      const sky = transpileSky.transpileSky(code, { pass });
+      setMaterialParameters(sky.parameters, {}, values);
+      const bound = boundSamplerTextures(sky.parameters);
+      expect(bound[0]).toBe(nearest);
+      expect(bound[1]).toBe(nearest);
+      expect(bound[2]!.image).toBe(small.image);
+      expect(bound[3]).toBe(linear);
+      return sky;
+    });
+    held.release();
+    expect(freed).not.toHaveBeenCalled();
+    passes.forEach(transpileSky.disposeSky);
+    expect(freed).toHaveBeenCalledOnce();
+  });
+
+  it('uploads a separate non-sRGB view for the compatibility cube and deduplicates shared views', () => {
+    const source = new THREE.DataTexture(new Uint8Array(32), 4, 2);
+    const values = { tiles: [source, source, source], plain: source };
+    const held = holdSkySamplerViews(
+      shaderMaterial(code),
+      { ...options, renderingMethod: 'gl_compatibility' },
+      GODOT_SAMPLING,
+      values,
+      [source]
+    );
+    expect(held.textures.map((v) => [v.magFilter, v.colorSpace])).toEqual([
+      [THREE.NearestFilter, THREE.SRGBColorSpace],
+      [THREE.NearestFilter, THREE.NoColorSpace],
+      [THREE.LinearFilter, THREE.NoColorSpace],
+    ]);
+    held.release();
+  });
+
+  it('holds no views for a shader that uses the default sky after a compile refusal', () => {
+    const source = new THREE.DataTexture();
+    const invalid = shaderMaterial('shader_type sky; uniform sampler2D source; void sky() { COLOR = 1.0; }');
+    const held = holdSkySamplerViews(invalid, options, GODOT_SAMPLING, { source }, [source]);
+    expect(held.textures).toHaveLength(0);
+    held.release();
   });
 });
 

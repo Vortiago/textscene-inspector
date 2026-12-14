@@ -1,13 +1,22 @@
 import type { ReactNode } from 'react';
 import type { FrameStats, FrameTimings } from './frameStats.js';
-import { formatCount, formatBytes, formatPendingMs, formatMs, PENDING } from './formatTimes.js';
+import {
+  formatCount,
+  formatBytes,
+  formatGpuShare,
+  formatPendingMs,
+  formatMs,
+  PENDING,
+} from './formatTimes.js';
 import { PERFORMANCE_TESTIDS } from './performanceTestIds.js';
 import { ResourcePanel } from './resources/ResourcePanel.js';
 import styles from './PerformancePanel.module.css';
 
-function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings): string {
+function gpuTotalText({ hasGpuTimer, gpuMs, gpuBusyShare }: FrameTimings): string {
   if (!hasGpuTimer) return 'GPU n/a';
-  return gpuMs === null ? `GPU ${PENDING}` : `GPU ${formatMs(gpuMs)} ms`;
+  if (gpuMs === null) return `GPU ${PENDING}`;
+  const share = gpuBusyShare === null ? '' : ` (${formatGpuShare(gpuBusyShare)} of frame)`;
+  return `GPU ${formatMs(gpuMs)} ms${share}`;
 }
 
 interface PerformancePanelProps {
