@@ -27,7 +27,7 @@ interface DocumentSeating {
   readonly tree: readonly SeatedSection[];
   /** The root-relative path of each seated heading with a name. Built on the first read: the outline never reads it. */
   paths(): ReadonlyMap<DocumentSection, string>;
-  /** The heading each seated heading sits under (`seatedParents`). Built on the first read: the outline never reads it. */
+  /** The outline needs only the tree, so parent references are built on the first navigation request. */
   parents(): ReadonlyMap<DocumentSection, DocumentSection>;
 }
 
@@ -68,7 +68,7 @@ function seat(document: LanguageDocument): DocumentSeating {
       (paths ??= new Map([...seating.pathOf].map(([node, path]) => [sectionByNode.get(node)!, path]))),
     parents: () =>
       (parents ??= new Map(
-        [...seatedParents(seating.roots)].map(([child, parent]) => [
+        [...seatedParents(seating.roots), ...seating.overrideParents].map(([child, parent]) => [
           sectionByNode.get(child)!,
           sectionByNode.get(parent)!,
         ])
@@ -95,10 +95,7 @@ export function nodeSectionOfPath(document: LanguageDocument, path: string): Doc
   return sectionOf(seating, seating.seating.resolve(path));
 }
 
-/**
- * The `[node]` heading that `heading` sits under, as its `parent=` names it or its `parent_id_path=`
- * lands it. Undefined where the path vanished, names a heading built later, or enters an instance.
- */
+/** A parent reference can name an explicit override even when the outline seats both headings together. */
 export function nodeSectionOfParent(
   document: LanguageDocument,
   heading: DocumentSection
