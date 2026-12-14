@@ -337,7 +337,13 @@ class Profile implements FrameProfile {
     const drawCalls = this.renderer.info.render.calls;
     for (let i = 0; i <= this.recordings.length; i++) {
       const sums = this.sumsAt(i);
-      if (i) this.recordings[i - 1]!.markFrame(!this.drawingExtraFrame, this.lastTimestamp!);
+      if (i)
+        this.recordings[i - 1]!.markFrame(
+          !this.drawingExtraFrame,
+          this.lastTimestamp!,
+          this.frameStart,
+          cpuMs
+        );
       sums.frames += 1;
       sums.cpuMs += cpuMs;
       sums.drawCalls += drawCalls;

@@ -109,6 +109,25 @@ describe('recorded render resources', () => {
   });
 });
 
+describe('CPU frame times', () => {
+  it('uses the measured CPU clock only for the recordings that request samples', async () => {
+    const clock = manualClock();
+    const profile = timed(cpuOnlyRenderer(), clock.now);
+    const tracked = recordFrames({ frames: 2, cpuFrames: true });
+    const regular = recordFrames({ frames: 2 });
+    clock.advance(100);
+    runFrames(profile, 0, 1, () => clock.advance(3));
+    clock.advance(12);
+    runFrames(profile, 1, 1, () => clock.advance(2));
+    runFrames(profile, 2, 1, () => clock.advance(9));
+    expect((await tracked)[0]).toMatchObject({
+      cpuMs: 2.5,
+      cpuFrames: { startMs: [100, 115], durationMs: [3, 2] },
+    });
+    expect((await regular)[0]).not.toHaveProperty('cpuFrames');
+  });
+});
+
 describe('saturated recordings', () => {
   function view(advance: (time: number) => void, canAdvance = () => true) {
     const clock = manualClock();
@@ -218,7 +237,7 @@ describe('saturated recordings', () => {
   it('draws four live frames per tick and stops partway through the last tick', async () => {
     const times: number[] = [];
     const lamp = view((time) => times.push(time));
-    const recording = recordFrames({ frames: 6, saturate: 4 });
+    const recording = recordFrames({ frames: 6, saturate: 4, cpuFrames: true });
     lamp.tick();
     await Promise.resolve();
     lamp.clock.advance(992);
@@ -236,6 +255,7 @@ describe('saturated recordings', () => {
       framesPerDisplayFrame: 4,
       warmupFrames: 4,
       frameMs: 4,
+      cpuFrames: { startMs: [1000, 1002, 1004, 1006, 1016, 1018], durationMs: [2, 2, 2, 2, 2, 2] },
       drawCallsPerFrame: 1,
       timings: { gpuSamples: 0, gpuBusyShare: null, gpuPending: 0, gpuDropped: 0 },
     });

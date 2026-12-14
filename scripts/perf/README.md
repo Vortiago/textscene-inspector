@@ -431,6 +431,30 @@ Add `--draws` to `pnpm ref:ours --gpu-time` to include each draw and framebuffer
 clear in the JSON report. This adds a timer query per command. Run both builds
 again without that flag to measure the whole frame with less overhead.
 
+Add `--cpu` to find functions that run during slow frames. For example, record
+the dungeon at its project zoom inside a larger canvas.
+
+```sh
+pnpm ref:ours dungeon.tscn --2d --canvas 1470x1263 --gpu-time 120 --cpu --report /tmp/cpu.json
+```
+
+The command prints the median and 90th percentile CPU frame times and ranks
+functions by sample count. The JSON keeps `recording.cpuProfile.frames` in draw
+order. Each entry has a `startTime` and `duration` in milliseconds and a list of
+`cpu.sites`. `self` counts samples inside a function. `total` counts samples with
+that function anywhere on the stack, once per sample even during recursion.
+
+The sampler requests one sample per millisecond. A fast frame can have zero
+samples and still contributes its full measured duration. Warm-up, time between
+frames and waiting for late GPU queries do not count. In saturated runs, each
+extra frame has its own interval. Only the renderer's CPU work is timed here.
+Capture without `--cpu` as well to check the sampler's effect on frame time.
+
+`perf:compare` reports mean CPU time per frame and per step on ordinary recordings too. With `--cpu` it
+also checks the sampling interval and frame coverage and compares the median,
+90th percentile and longest CPU frame. Keep sampling enabled for both sides of
+a pair or disabled for both.
+
 Use the same command on both builds with a separate `--report` file for each run.
 Alternate the execution order, then list each pair with its baseline first.
 

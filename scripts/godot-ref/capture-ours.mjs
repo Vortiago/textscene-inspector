@@ -106,6 +106,9 @@ export function parseArgs(argv) {
       case '--draws':
         args.draws = true;
         break;
+      case '--cpu':
+        args.cpu = true;
+        break;
       case '--report':
         args.report = reportPath(args.report, argv[++i]);
         break;
@@ -134,6 +137,7 @@ export function parseArgs(argv) {
   }
   if (args.saturate && !args.gpuTimeFrames) throw new Error('--saturate needs --gpu-time');
   if (args.draws && !args.gpuTimeFrames) throw new Error('--draws needs --gpu-time');
+  if (args.cpu && !args.gpuTimeFrames) throw new Error('--cpu needs --gpu-time');
   if (args.lookAt && !args.camera) throw new Error('--look-at needs --camera');
   // `ref:godot --2d --scene-camera` keeps the scene's Camera2D, which the previewer never looks through.
   if (args.canvas2D && args.sceneCamera) throw new Error('--scene-camera needs a 3D capture, not --2d');
@@ -173,11 +177,18 @@ export function timeOursIn(browser, baseUrl, capture, frames) {
  * Automatic mode needs a published timing window to choose a count before the warm-up.
  * @canonical Record GPU timings on one settled preview canvas
  */
-export async function profileCanvas(page, frames, { saturate, draws, canvas } = {}, opening) {
+export async function profileCanvas(page, frames, capture = {}, opening) {
+  if (!capture.cpu) return recordCanvas(page, frames, capture, opening);
+  const { profileFrameCpu } = await import('../perf/frameCpu.mjs');
+  return profileFrameCpu(page, () => recordCanvas(page, frames, capture, opening));
+}
+
+async function recordCanvas(page, frames, { saturate, draws, canvas, cpu }, opening) {
   const calibrationFrames = saturate === true ? GPU_TIME_WARMUP_FRAMES : 0;
   const options = { frames, waitForGpu: true };
   if (saturate) options.saturate = saturate;
   if (draws) options.draws = true;
+  if (cpu) options.cpuFrames = true;
   const views = await page.evaluate(
     async ({ options, calibrationFrames }) => {
       if (calibrationFrames)
@@ -344,7 +355,7 @@ async function main() {
       '       [--scene-camera [path]] [--settle] [--set path:property=text] [--canvas WIDTHxHEIGHT]'
     );
     console.error(
-      '       [--gpu-time [frames] [--lavapipe] [--saturate [count]] [--draws] [--report file.json]]'
+      '       [--gpu-time [frames] [--lavapipe] [--saturate [count]] [--draws] [--cpu] [--report file.json]]'
     );
     console.error(
       '       [--effect-stages <dir>]   each target of the screen-space reflection, raw, into <dir>'
@@ -365,6 +376,10 @@ async function main() {
       const path = resolve(report);
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, JSON.stringify(result, null, 2) + '\n');
+    }
+    if (result.recording.cpuProfile) {
+      const { formatFrameCpu } = await import('../perf/frameCpu.mjs');
+      console.log(formatFrameCpu(result.recording.cpuProfile));
     }
     console.log(formatOursGpuTime(result.recording));
     return;

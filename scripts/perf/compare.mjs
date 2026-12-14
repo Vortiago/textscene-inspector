@@ -243,6 +243,50 @@ function allocationRuns(reports) {
   });
 }
 
+function frameCpuMetrics({ cpuProfile, cpuMs, frames }, problem, setup, coverage) {
+  const { frames: ranges, window, intervalUs } = cpuProfile ?? {};
+  if (
+    !isCount(intervalUs) ||
+    !intervalUs ||
+    !Array.isArray(ranges) ||
+    ranges.length !== frames ||
+    !Number.isFinite(window?.startTime) ||
+    !Number.isFinite(window?.endTime)
+  )
+    throw problem('expected CPU sampling interval, clock and every frame');
+  let end = window.startTime;
+  let samples = 0;
+  let sampled = 0;
+  for (const { startTime, duration, cpu } of ranges) {
+    if (
+      !Number.isFinite(startTime) ||
+      startTime < end ||
+      !Number.isFinite(duration) ||
+      duration < 0 ||
+      startTime + duration > window.endTime
+    )
+      throw problem('overlapping CPU frames or incomplete profiler coverage');
+    if (
+      !isCount(cpu?.samples) ||
+      !Array.isArray(cpu.sites) ||
+      cpu.sites.some(
+        (s) => !isCount(s.self) || !isCount(s.total) || s.self > s.total || s.total > cpu.samples
+      ) ||
+      cpu.sites.reduce((sum, site) => sum + site.self, 0) !== cpu.samples
+    )
+      throw problem('inconsistent CPU samples');
+    end = startTime + duration;
+    samples += cpu.samples;
+    if (cpu.samples) sampled++;
+  }
+  const { medianMs, p90Ms, maxMs, totalMs } = batchTimes(ranges.map((r) => r.duration));
+  if (totalMs / frames !== cpuMs) throw problem('CPU durations differ from the measured mean');
+  setup.cpuIntervalUs = intervalUs;
+  coverage.cpuSamples = samples;
+  coverage.sampledFrames = sampled;
+  return { cpuMs, medianMs, p90Ms, maxMs };
+}
+
 /** A host GPU report of one settled capture. Only the preview server port may change between runs. */
 function gpuRun(report, index) {
   const { recording, capture, browser } = report ?? {};
@@ -308,7 +352,9 @@ function gpuRun(report, index) {
     throw problem('inconsistent frame spread or busy share');
   for (const s of steps) {
     if (!named(s?.step)) throw problem('unnamed step');
-    add(`Step ${s.step}`, { gpuMs: s.gpuMs, drawCallsPerFrame: s.drawCallsPerFrame });
+    const step = { gpuMs: s.gpuMs, drawCallsPerFrame: s.drawCallsPerFrame };
+    if (s.cpuMs !== undefined) step.cpuMs = s.cpuMs;
+    add(`Step ${s.step}`, step);
   }
   for (const d of draws ?? []) {
     const key = [d?.step, d?.object, d?.material];
@@ -319,6 +365,9 @@ function gpuRun(report, index) {
   url.port = '';
   const setup = { browser, capture, device: { ...device, url: url.href }, mode, displayTicks };
   const coverage = { gpuSamples, gpuPending, gpuDropped };
+  if (capture.cpu) add('CPU frame', frameCpuMetrics(recording, problem, setup, coverage));
+  else if (recording.cpuProfile) throw problem('unexpected CPU samples');
+  else if (recording.cpuMs !== undefined) add('CPU frame', { cpuMs: recording.cpuMs });
   const { framesPerDisplayFrame: count, warmupMs, calibrationFrames } = recording;
   // Match the warm-up budget in its own units. A faster build fits more draws into a timed warm-up.
   if (count === undefined && warmupMs === undefined && calibrationFrames === undefined) {
@@ -470,6 +519,7 @@ export function compareReports(reports) {
         throw new Error(`Report ${index + 1} differs for ${label}`);
       if (
         'gcTotalMs' in metrics !== 'gcTotalMs' in row.metrics ||
+        'cpuMs' in metrics !== 'cpuMs' in row.metrics ||
         'bytesPerBatch' in metrics !== 'bytesPerBatch' in row.metrics
       )
         throw new Error('Mixed profiled and unprofiled runs');

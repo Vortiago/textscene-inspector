@@ -14,6 +14,8 @@ export interface RecordOptions {
   saturate?: boolean | number;
   /** Collect delayed results after the last measured frame. A saturated run always does this. */
   waitForGpu?: boolean;
+  /** Record when each frame ran on the CPU, excluding warm-up and waits for GPU results. */
+  cpuFrames?: boolean;
   /** Times each draw call and each clear on the GPU too, at the cost of a query each. False by default. */
   draws?: boolean;
   /** A part each frame of the recording draws without, so the frame time shows that part's cost. */
@@ -53,6 +55,7 @@ export class Recording {
   private warmupStart: number | null = null;
   private firstDisplayTime = 0;
   private lastDisplayTime = 0;
+  private readonly cpuFrames?: { startMs: number[]; durationMs: number[] };
   warmupFrames = 0;
   /** The profile counts only ticks driven by the display here. */
   displayTicks = 0;
@@ -66,7 +69,7 @@ export class Recording {
   private reject!: (error: Error) => void;
 
   constructor(
-    { frames = DEFAULT_FRAMES, draws = false, without, waitForGpu = false }: RecordOptions,
+    { frames = DEFAULT_FRAMES, draws = false, without, waitForGpu = false, cpuFrames }: RecordOptions,
     readonly framesPerDisplayFrame = 1,
     public firstFrame = 0
   ) {
@@ -80,6 +83,7 @@ export class Recording {
     }
     this.frames = frames;
     this.timesDraws = draws;
+    if (cpuFrames) this.cpuFrames = { startMs: [], durationMs: [] };
     this.gpuWaitMs = waitForGpu ? GPU_WAIT_MS : framesPerDisplayFrame > 1 ? SATURATED_WAIT_MS : 0;
     this.without = without ?? null;
     this.result = new Promise((resolve, reject) => {
@@ -107,7 +111,11 @@ export class Recording {
    * Measure elapsed time even if the view's animation clock stops.
    * @perFrame
    */
-  markFrame(displayTick: boolean, timestamp: number): void {
+  markFrame(displayTick: boolean, timestamp: number, startMs: number, cpuMs: number): void {
+    if (this.cpuFrames) {
+      this.cpuFrames.startMs.push(startMs);
+      this.cpuFrames.durationMs.push(cpuMs);
+    }
     if (displayTick) {
       if (!this.displayTicks) this.firstDisplayTime = timestamp;
       this.lastDisplayTime = timestamp;
@@ -182,6 +190,7 @@ export class Recording {
         gpuDropped: hasGpuTimer ? this.sums.frames - this.sums.gpuFrames - gpuPending : 0,
       },
       gpuSpread: spreadOf(this.frameGpuNs),
+      ...(this.cpuFrames && { cpuFrames: this.cpuFrames }),
       frames: this.sums.frames,
       mode: this.framesPerDisplayFrame > 1 ? 'saturated' : 'display',
       framesPerDisplayFrame: this.framesPerDisplayFrame,
