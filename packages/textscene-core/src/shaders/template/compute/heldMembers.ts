@@ -1,30 +1,59 @@
+import { toInt32, toUint32 } from '../../../godot/variant/intWidth.js';
 import { boolean } from '../../language/lowering/nodes.js';
-import type { BlockNode, Expression, Statement } from '../../language/shaderTree.js';
+import type { BlockNode, Expression, Scalar, Statement } from '../../language/shaderTree.js';
 import { writtenTargets } from '../../language/assignment.js';
-import { someIn, everyExpression, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
+import { someIn, everyExpression, isCall, mapScoped } from '../../language/treeWalk.js';
+import { constantScalar } from '../constantValue.js';
 import type { TemplateStageNode } from '../templateTree.js';
+import { scalar } from './computeCalls.js';
 
 /** A pass holds no statement that a run with the held values never reaches. */
 export function withHeldMembers(
   stage: TemplateStageNode,
-  held: ReadonlyMap<string, boolean>
+  held: ReadonlyMap<string, Scalar>
 ): TemplateStageNode {
-  const declarations = stage.declarations.map((part) =>
-    part.kind === 'function'
-      ? { ...part, body: reachable(withExpressionsMapped(part.body, (read) => folded(read, held))) }
-      : part
-  );
+  const declarations = stage.declarations.map((part) => {
+    if (part.kind !== 'function') return part;
+    const parameters = part.arguments.map(({ name }) => name);
+    const body = mapScoped(part.body, parameters, (read, hidden) => folded(read, held, hidden));
+    return { ...part, body: reachable(body) };
+  });
   return { ...stage, declarations };
 }
 
-/** A held member as its constant, and `!`, `&&` and `||` over a constant as the value they reduce to. */
-function folded(expression: Expression, held: ReadonlyMap<string, boolean>): Expression {
-  if (expression.kind === 'field' && expression.owner.kind === 'variable') {
-    const value = held.get(`${expression.owner.name}.${expression.name}`);
-    return value === undefined ? expression : boolean(value, expression.position);
+/** Only the pass's fixed inputs can rule out a store before the lowering chooses its draw. */
+function folded(
+  expression: Expression,
+  held: ReadonlyMap<string, Scalar>,
+  hidden: ReadonlySet<string>
+): Expression {
+  if (
+    expression.kind === 'field' &&
+    expression.owner.kind === 'variable' &&
+    !hidden.has(expression.owner.name)
+  ) {
+    const key = `${expression.owner.name}.${expression.name}`;
+    const value = held.get(key);
+    if (value === undefined) return expression;
+    const { type, position } = expression;
+    if (type === 'bool' && typeof value === 'boolean') return boolean(value, position);
+    if (
+      typeof value === 'number' &&
+      ((type === 'uint' && toUint32(value) === value) || (type === 'int' && toInt32(value) === value))
+    )
+      return scalar(type, value, position);
+    throw new Error(`expected a ${type} scalar for ${key}, got ${value}`);
   }
   if (expression.kind !== 'operator') return expression;
   const [first, second] = expression.operands as [Expression, Expression | undefined];
+  if (
+    expression.op === 'OP_CONSTRUCT' &&
+    expression.type === 'bool' &&
+    (first.type === 'uint' || first.type === 'int')
+  ) {
+    const value = constantScalar(expression, () => undefined);
+    if (typeof value === 'boolean') return boolean(value, expression.position);
+  }
   if (expression.op === 'OP_NOT' && isConstant(first)) return boolean(!first.values[0], expression.position);
   if (expression.op !== 'OP_AND' && expression.op !== 'OP_OR') return expression;
   const decides = expression.op === 'OP_OR';

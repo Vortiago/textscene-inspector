@@ -1,9 +1,6 @@
 import * as THREE from 'three';
 import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
-import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
-import { drawCompute } from '../template/compute/drawCompute.js';
-import type { ComputeDraw } from '../template/compute/emitComputePass.js';
-import { onlyPassFor } from '../template/compute/onlyPassFor.js';
+import { drawDepthCopy, drawMipmap } from '../effects/imageCopy.js';
 import type { BackBufferTextures } from './spatialBindings.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { withMipLevels } from '../pipeline/mipLevels.js';
@@ -27,7 +24,6 @@ import { ClampedTwin } from './clampedTwin.js';
 import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { drawsTransmissionPass } from '../pipeline/transmissionPass.js';
 import { bufferDepthFormat, frameDepthFormatOf, type DepthFormat } from '../pipeline/frameDepthFormat.js';
-import { COPY_EFFECTS_GROUP_SIZE } from '../../godot/rendering/copyEffects.js';
 import { backBufferLevelCount } from '../../godot/rendering/textureStorage.js';
 import { blit, blitFlipped, frameSourceOf, type FrameSource } from '../pipeline/frameBlit.js';
 import { drawsGodotRows } from '../pipeline/godotRows.js';
@@ -222,59 +218,6 @@ class FrameCopies {
     this.clampedScreen.dispose();
     this.clampedDepth.dispose();
   }
-}
-
-/** The mipmap pass of `effects/copy.glsl`. */
-const mipmapPassOf = onlyPassFor('effects/copy.glsl', '#define MODE_MIPMAP\n');
-
-/** The depth pass of `effects/copy.glsl`. */
-const depthCopyPassOf = onlyPassFor('effects/copy.glsl', '#define MODE_SIMPLE_COPY_DEPTH\n');
-
-/** Copies `depth` into `target` (`copy_effects.cpp:495-530`). */
-function drawDepthCopy(
-  renderer: THREE.WebGLRenderer,
-  depth: THREE.Texture,
-  target: THREE.WebGLRenderTarget
-): void {
-  dispatchCopy(renderer, depthCopyPassOf(renderer), depth, target);
-}
-
-const groupsOver = (size: number) => Math.ceil(size / COPY_EFFECTS_GROUP_SIZE);
-
-/** Draws the level after `source` into `target` (`copy_effects.cpp:950-982`). */
-function drawMipmap(
-  renderer: THREE.WebGLRenderer,
-  source: THREE.Texture,
-  target: THREE.WebGLRenderTarget
-): void {
-  dispatchCopy(renderer, mipmapPassOf(renderer), source, target);
-}
-
-/** Scratch for one copy's size, section and groups, overwritten by the next. */
-const copySize = new THREE.Vector2();
-const copySection = new THREE.Vector4();
-const copyGroups = new THREE.Vector3();
-const COPY_ORIGIN = new THREE.Vector2(0, 0);
-
-/** Runs `draw` over the whole of `target`, reading `source`: a fragment per texel, or a point. */
-function dispatchCopy(
-  renderer: THREE.WebGLRenderer,
-  draw: ComputeDraw,
-  source: THREE.Texture,
-  target: THREE.WebGLRenderTarget
-): void {
-  copySize.set(target.width, target.height);
-  copySection.set(0, 0, target.width, target.height);
-  copyGroups.set(groupsOver(target.width), groupsOver(target.height), 1);
-  const values = { source_color: source, 'params.section': copySection };
-  if (!draw.dispatch) return drawCompute(renderer, draw, { ...values, gl_NumWorkGroups: copyGroups }, target);
-  draw.dispatch([copyGroups.x * COPY_EFFECTS_GROUP_SIZE, copyGroups.y * COPY_EFFECTS_GROUP_SIZE, 1]);
-  const atlas = {
-    [computeOriginName(0)]: COPY_ORIGIN,
-    [computeSizeName(0)]: copySize,
-    [COMPUTE_ATLAS_SIZE]: copySize,
-  };
-  drawCompute(renderer, draw, { ...values, ...atlas }, target);
 }
 
 /** What one set of back buffers keeps between its two sentinels, and the pass in progress. */
