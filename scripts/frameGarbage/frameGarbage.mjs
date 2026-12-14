@@ -384,6 +384,24 @@ function sameReceiver(a, b, sourceCode) {
   );
 }
 
+// A bounded cache can track recency without generating a stream of deleted entries in its map.
+function reinsertedKey(call, sourceCode) {
+  const statement = call.parent;
+  if (statement.type !== 'ExpressionStatement' || statement.parent.type !== 'BlockStatement') return false;
+  const { body } = statement.parent;
+  const prior = body[body.indexOf(statement) - 1]?.expression;
+  return (
+    prior?.type === 'CallExpression' &&
+    prior.callee.type === 'MemberExpression' &&
+    !prior.callee.computed &&
+    nameOf(prior.callee) === 'delete' &&
+    prior.arguments.length === 1 &&
+    call.arguments.length > 0 &&
+    sameReceiver(prior.callee.object, call.callee.object, sourceCode) &&
+    sameReceiver(prior.arguments[0], call.arguments[0], sourceCode)
+  );
+}
+
 // Look for an unconditional clear before the write, including one outside its loop.
 function clearedBefore(call, sourceCode) {
   if (call.callee.type !== 'MemberExpression' || call.callee.computed) return false;
@@ -559,6 +577,7 @@ const GARBAGE_SYNTAX = {
     const name = nameOf(node.callee);
     const method = node.callee.computed ? node.callee.property.value : name;
     if (method === 'clone' && bindingMatrixClone(node)) return 'bindingMatrixClone';
+    if ((method === 'set' || method === 'add') && reinsertedKey(node, sourceCode)) return 'reinsertedKey';
     if (method === 'subarray' && temporaryView(node, sourceCode)) return 'newBufferView';
     if (
       (method === 'from' || method === 'of') &&
@@ -632,6 +651,8 @@ const noGarbage = {
         'A local list filled with push allocates each draw. Reuse scratch storage and release the entries after the draw.',
       frameTimer:
         'Scheduling a timer each frame allocates work for the event loop. Keep one timer on the owner and track the last update.',
+      reinsertedKey:
+        'Deleting and immediately reinserting the same key can rebuild the table during draws. Keep recency separately from lookup.',
       recreatedList:
         'Clearing the map drops its lists every frame. Keep each list while its key is active and refill it with the current items.',
       bindingVector:

@@ -370,6 +370,39 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual([]);
   });
 
+  it('catches delete and reinsert on the same key to refresh draw order', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function read(cache, key, value) {',
+        '  cache.delete(key);',
+        '  cache.set(key, value);',
+        '  this.drawn.delete(value.id);',
+        '  this.drawn.add(value.id);',
+        '}'
+      )
+    ).toEqual(['reinsertedKey', 'reinsertedKey']);
+  });
+
+  it('leaves eviction, transfers between caches and guarded replacements alone', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function read(a, b, first, key, value) {',
+        '  a.delete(first);',
+        '  a.set(key, value);',
+        '  a.delete(key);',
+        '  b.set(key, value);',
+        '  if (value) b.delete(key);',
+        '  b.set(key, value);',
+        '  a.delete(key);',
+        '  key = first;',
+        '  a.set(key, value);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
   it('catches rebuilding the item lists after a clear in the same frame', () => {
     expect(
       reportedOn(
