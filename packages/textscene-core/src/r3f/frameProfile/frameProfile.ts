@@ -4,6 +4,8 @@
  * is one map lookup and records nothing.
  */
 
+import { sameData } from '../../utils/sameData.js';
+import type { ViewQuality } from '@textscene/utils/viewShow';
 import type * as THREE from 'three';
 import { truncate } from '@textscene/utils/truncate';
 import { GpuTimer } from './gpuTimer.js';
@@ -143,6 +145,7 @@ function start(renderer: THREE.WebGLRenderer, create: () => Profile): Profile {
 
 /** A running profile. Its starter marks each frame and stops it. */
 export interface FrameProfile {
+  setQuality(quality: ViewQuality): void;
   /** Opens a frame at `timestamp`, the animation frame's time. */
   beginFrame(timestamp: number): void;
   /** Closes the frame, with every step still open in it. */
@@ -198,7 +201,8 @@ export async function recordFramesThenDraws<T>(
   const drawn = await recordViews(timed, { frames, draws: true, waitForGpu: true });
   return {
     views: views.map((view, index) => {
-      const { draws, timings } = drawn[index]!;
+      const { draws, timings, device } = drawn[index]!;
+      if (!sameData(view.device.quality, device.quality)) throw new Error('Preview quality changed');
       const { hasGpuTimer, gpuSamples, gpuPending, gpuDropped } = timings;
       return { ...view, draws, drawCoverage: { hasGpuTimer, gpuSamples, gpuPending, gpuDropped } };
     }),
@@ -234,6 +238,7 @@ function timesDraws(recording: Recording): boolean {
 }
 
 class Profile implements FrameProfile {
+  private quality?: ViewQuality;
   private extraFramesQueued = false;
   private drawingExtraFrame = false;
   private sums = new WindowSums();
@@ -463,6 +468,11 @@ class Profile implements FrameProfile {
     };
   }
 
+  setQuality(quality: ViewQuality): void {
+    if (this.quality && !sameData(this.quality, quality)) this.failRecordings('Preview quality changed');
+    this.quality = quality;
+  }
+
   stopTimings(): void {
     this.failRecordings('Performance turned off');
     this.resources?.stop();
@@ -573,6 +583,7 @@ class Profile implements FrameProfile {
     this.recordings = this.recordings.filter((recording) => !recording.isComplete());
     this.gpuName ??= glRendererName(this.renderer.getContext() as WebGL2RenderingContext);
     const device = recordedDevice(this.renderer, this.gpuName);
+    if (this.quality) device.quality = this.quality;
     const resources = this.resources?.snapshot();
     const programs = this.programs();
     const gpu = this.gpu;

@@ -5,6 +5,7 @@
  * as Godot's `_update_internal` returns early, but the node still positions children.
  */
 
+import { useViewQuality } from '../../../r3f/viewShow/ViewShowContext';
 import { useMemo, useState } from 'react';
 import type * as THREE from 'three';
 import type { Transform2DColumns } from '../../../godot/math/transform2d';
@@ -59,23 +60,24 @@ interface ParticleInput {
 export function CPUParticles2D({ node, children }: NodeComponentProps) {
   const props = node.properties as CPUParticles2DProperties;
   const scope = useSceneResources();
+  const emitting = useViewQuality().particles && props.emitting;
   // The body loads no maps while the emitter is not emitting, since it draws no surface.
   const reference = useNodeReference(props.texture, scope);
-  const texture = useCanvasMeshTexture(props, { reference });
+  const texture = useCanvasMeshTexture(props, { reference: emitting ? reference : null });
   // A callback ref, not useRef: the emission transform is sampled once the anchor has a world matrix.
   const [anchor, setAnchor] = useState<THREE.Group | null>(null);
-  const pose = useFrozenPose(node, anchor);
+  const pose = useFrozenPose(node, anchor, emitting);
   const size = texture.size;
   const surfaces = useMemo(
     () =>
-      props.emitting
+      emitting
         ? {
             input: { pose, size },
             useSurfaces: useParticleSurfaces,
             shadedCommands: () => particleCommands({ pose, size }),
           }
         : null,
-    [props.emitting, pose, size]
+    [emitting, pose, size]
   );
   // Godot draws a texture that fails to load as none: its loader leaves the property null, and the
   // multimesh draws with white (`cpu_particles_2d.cpp:1288-1291`).
@@ -89,12 +91,12 @@ export function CPUParticles2D({ node, children }: NodeComponentProps) {
 }
 
 /** The pose of an emitting emitter, null until it exists, sampled where `anchor` sits. */
-function useFrozenPose(node: TscnNode, anchor: THREE.Object3D | null): PlacedPose | null {
+function useFrozenPose(node: TscnNode, anchor: THREE.Object3D | null, emitting: boolean): PlacedPose | null {
   const props = node.properties as CPUParticles2DProperties;
   // An emitter that is not emitting draws nothing, so it samples no transform and reads no curve.
-  const emissionTransform = useEmissionTransform(props.emitting ? anchor : null, props.local_coords, node);
+  const emissionTransform = useEmissionTransform(emitting ? anchor : null, props.local_coords, node);
   const { curves, scaleCurves, colorRamp, colorInitialRamp } = useParticleResources(
-    props.emitting
+    emitting
       ? {
           params: props.params,
           scaleCurves: { x: props.scale_curve_x, y: props.scale_curve_y },
@@ -103,7 +105,7 @@ function useFrozenPose(node: TscnNode, anchor: THREE.Object3D | null): PlacedPos
         }
       : NO_RESOURCES
   );
-  const simulate = moduleOf(useLazyModuleState(loadSimulate, props.emitting));
+  const simulate = moduleOf(useLazyModuleState(loadSimulate, emitting));
   return useMemo(() => {
     if (!simulate) return null;
     const input = { props, curves, scaleCurves, colorRamp, colorInitialRamp, emissionTransform };

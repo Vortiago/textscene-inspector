@@ -42,6 +42,7 @@ const PUBLIC_TYPE_EXPORTS = [
   'ViewLoading',
   'ViewOptions',
   'ViewUpdate',
+  'ViewQuality',
   'ViewShow',
   'ViewStatus',
   'ViewportMode',

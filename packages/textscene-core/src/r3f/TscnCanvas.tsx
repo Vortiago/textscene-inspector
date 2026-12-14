@@ -14,7 +14,7 @@ import { TscnSceneProvider } from './TscnSceneProvider.js';
 import type { Scene } from '../scene/openScene.js';
 import type { ViewportMode } from './viewportMode.js';
 import { ViewShowProvider } from './viewShow/ViewShowContext.js';
-import type { ViewShow } from '@textscene/utils/viewShow';
+import { RUNNING_GAME_SHOW, type ViewShow, type ViewQuality } from '@textscene/utils/viewShow';
 import { ViewportActionsProvider } from './contexts/ViewportActionsContext.js';
 import { HostSelection, type HostSelectionProps } from './hostSelection/HostSelection.js';
 import { useViewStatusStore, ViewStatusScope } from './viewStatus/ViewStatusContext.js';
@@ -41,6 +41,7 @@ export interface TscnCanvasProps extends Omit<HostSelectionProps, 'children'> {
   camera?: string | null;
   /** The editor helpers the 3D and 2D modes draw. A key left out has its default. */
   show?: Partial<ViewShow>;
+  quality?: Partial<ViewQuality>;
   /** The class of the element the view fills. */
   className?: string;
   /** As `mountScene`'s `onStatusChange`. */
@@ -57,6 +58,7 @@ export function TscnCanvas({
   selected,
   onSelect,
   show,
+  quality,
   className,
   onStatusChange,
   ref,
@@ -65,6 +67,7 @@ export function TscnCanvas({
     <View
       visible={visible}
       show={show}
+      quality={quality}
       mode={mode}
       camera={camera}
       className={className}
@@ -83,7 +86,7 @@ export function TscnCanvas({
 
 type ViewProps = Pick<
   TscnCanvasProps,
-  'visible' | 'show' | 'mode' | 'camera' | 'className' | 'onStatusChange'
+  'visible' | 'quality' | 'show' | 'mode' | 'camera' | 'className' | 'onStatusChange'
 > & {
   viewRef?: Ref<CanvasView>;
 };
@@ -92,6 +95,7 @@ type ViewProps = Pick<
 const View = memo(function View({
   visible,
   show,
+  quality,
   mode = '3D',
   camera,
   className,
@@ -100,7 +104,10 @@ const View = memo(function View({
 }: ViewProps) {
   return (
     <PreviewVisibilityProvider isVisible={visible}>
-      <ViewShowProvider show={show}>
+      <ViewShowProvider
+        show={mode === 'in-game' ? { ...show, ...RUNNING_GAME_SHOW } : show}
+        quality={quality}
+      >
         <ViewStatusScope>
           <EditorCamerasScope>
             <ViewportActionsProvider>{stageOf({ mode, camera, className })}</ViewportActionsProvider>

@@ -301,6 +301,29 @@ describe('<Compositor> on the root canvas', () => {
   });
 });
 
+describe('<Compositor> preview quality', () => {
+  it.each([
+    { glow: false, autoExposure: false, dof: false },
+    { glow: true, autoExposure: false, dof: false },
+    { glow: false, autoExposure: true, dof: false },
+    { glow: false, autoExposure: false, dof: true },
+  ])('draws only requested passes for %o', async (quality) => {
+    const { nextFrame, renderer } = await mount({
+      settings: environmentSettingsOf({ glow_enabled: 'true' }),
+      autoExposure: AUTO_EXPOSURE,
+      dofBlur: { ...PRACTICAL_DOF_DEFAULTS, farEnabled: true },
+      Wrapper: ({ children }) => <ViewShowProvider quality={quality}>{children}</ViewShowProvider>,
+    });
+    const draws = await toneMappedFrame(nextFrame);
+    const targets = namesOf(draws);
+    expect(targets.includes(GLOW_TARGET)).toBe(quality.glow);
+    expect(targets.includes(LUMINANCE_TARGET)).toBe(quality.autoExposure);
+    expect(targets.includes('PostProcess::dof blurred')).toBe(quality.dof);
+    expect(Boolean(draws[0]?.bound?.depthTexture)).toBe(quality.dof);
+    await renderer.unmount();
+  });
+});
+
 describe('<Compositor> glow', () => {
   it('runs the glow chain when the Environment enables glow, with nothing emissive in the scene', async () => {
     const { nextFrame } = await mount({ settings: environmentSettingsOf({ glow_enabled: 'true' }) });

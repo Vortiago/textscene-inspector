@@ -1,3 +1,4 @@
+import { ViewShowProvider } from '../../../r3f/viewShow/ViewShowContext';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadSimulate } from './simulateModule';
 import * as THREE from 'three';
@@ -120,6 +121,31 @@ describe('<CPUParticles2D>', () => {
       { internalResources: [UNSET_VIEWPORT_TEXTURE] }
     );
     expect(quadSize()).toEqual([0, 0]);
+  });
+
+  it('skips an emitting node and its texture while particles are off', async () => {
+    const fake = createFakeResourceLoader();
+    const view = (particles: boolean) => (
+      <ViewShowProvider quality={{ particles }}>
+        <CanvasWorkspaceProvider workspace="2d">
+          <ResourceLoaderProvider loader={fake.loader}>
+            <SceneResourcesProvider
+              internalResources={[]}
+              externalResources={[{ id: '1', type: 'Texture2D', path: TEX }]}
+            >
+              <CPUParticles2D node={node()} />
+            </SceneResourcesProvider>
+          </ResourceLoaderProvider>
+        </CanvasWorkspaceProvider>
+      </ViewShowProvider>
+    );
+    fake.textures.seed(TEX, new THREE.DataTexture(new Uint8Array(4), 1, 1));
+    const renderer = await ReactThreeTestRenderer.create(view(false));
+    expect(mountedSlots()).toHaveLength(0);
+    expect(fake.textures.pinCounts.get(TEX) ?? 0).toBe(0);
+    await renderer.update(view(true));
+    expect(mountedSlots()).toHaveLength(1);
+    expect(fake.textures.pinCounts.get(TEX)).toBeGreaterThan(0);
   });
 
   it('draws nothing when `emitting = false` (error path for the six dormant emitters)', async () => {

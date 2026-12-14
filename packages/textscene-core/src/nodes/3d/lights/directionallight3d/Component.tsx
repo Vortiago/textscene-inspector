@@ -4,6 +4,7 @@
  * `sky_mode` (`r3f/directionalShadow/directionalShadow.md`).
  */
 
+import { useViewQuality } from '../../../../r3f/viewShow/ViewShowContext';
 import { useMemo, useRef } from 'react';
 import { visualLayersUserData } from '../../../../r3f/visualLayers';
 import * as THREE from 'three';
@@ -33,13 +34,18 @@ export function DirectionalLight3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as DirectionalLight3DProperties;
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
+  const { shadows } = useViewQuality();
   const physical = usePhysicalLightUnits();
   const color = useMemo(() => lightColor(properties, physical), [properties, physical]);
   const lighting = useMemo(() => directionalLighting(properties, physical), [properties, physical]);
   const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
   const shadow = useMemo(
-    () => directionalShadowDeclaration(properties, renderingMethod),
-    [properties, renderingMethod]
+    () =>
+      directionalShadowDeclaration(
+        shadows ? properties : { ...properties, shadow_enabled: false },
+        renderingMethod
+      ),
+    [properties, renderingMethod, shadows]
   );
   const fogEnergy = lightFogEnergy(properties);
   const specularAmount = directionalLightSpecularAmount(properties);

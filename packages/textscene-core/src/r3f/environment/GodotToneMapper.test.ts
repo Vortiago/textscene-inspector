@@ -148,6 +148,18 @@ describe('GodotToneMapper.render', () => {
     return frame;
   }
 
+  it('resets luminance history across a break in auto exposure', () => {
+    const { chain } = recordingChain();
+    const autoExposure = { scale: 1, minLuminance: 0, maxLuminance: 1, speed: 1 };
+    const options = optionsWith({}, { autoExposure });
+    const toneMapper = toneMapperOf(chain, options, null);
+    toneMapper.setOptions({ ...options, glow: null });
+    expect(chain.restartAdaptation).not.toHaveBeenCalled();
+    toneMapper.setOptions({ ...options, autoExposure: null });
+    toneMapper.setOptions(options);
+    expect(chain.restartAdaptation).toHaveBeenCalledTimes(1);
+  });
+
   it('sets the luminance outright on each frame of a loading view and the first after it', () => {
     const { chain } = recordingChain();
     const work = createViewWork();

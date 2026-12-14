@@ -12,6 +12,7 @@ import type {
   EnvironmentResolution,
   ResolvedEnvironment,
 } from '../../../r3f/environment/WorldEnvironmentScope';
+import { ViewShowProvider } from '../../../r3f/viewShow/ViewShowContext';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
@@ -137,6 +138,40 @@ describe('useResolvedEnvironment — references held in an external .tres', () =
     );
     expect(resolved).not.toBeNull();
     expect(resolved!.settings).toBeTruthy();
+  });
+
+  it('leaves glow maps unloaded while disabled and reads the edited reference on restore', async () => {
+    const fake = createFakeResourceLoader();
+    const requests: string[] = [];
+    fake.textures.setRequestImpl((path) => requests.push(path));
+    function Probe() {
+      useResolvedEnvironment('SubResource("Environment_1")');
+      return null;
+    }
+    const view = (glow: boolean, path: string) => (
+      <ViewShowProvider quality={{ glow }}>
+        <ResourceLoaderProvider loader={fake.loader}>
+          <SceneResourcesProvider
+            internalResources={[
+              {
+                id: 'Environment_1',
+                type: 'Environment',
+                data: { glow_enabled: 'true', glow_map: 'ExtResource("1_map")' },
+              },
+            ]}
+            externalResources={[{ id: '1_map', type: 'Texture2D', path }]}
+          >
+            <Probe />
+          </SceneResourcesProvider>
+        </ResourceLoaderProvider>
+      </ViewShowProvider>
+    );
+    const renderer = await ReactThreeTestRenderer.create(view(false, 'res://first.png'));
+    await renderer.update(view(false, 'res://edited.png'));
+    expect(requests).toEqual([]);
+    await renderer.update(view(true, 'res://edited.png'));
+    expect(requests).toEqual(['res://edited.png']);
+    await renderer.unmount();
   });
 
   it('resolves a glow_map sub-resource in the Environment .tres pools', async () => {

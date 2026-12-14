@@ -1,3 +1,4 @@
+import { DEFAULT_QUALITY } from '@textscene/utils/viewShow';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
@@ -71,6 +72,22 @@ function named<T extends THREE.Object3D | THREE.Material>(thing: T, name: string
   thing.name = name;
   return thing;
 }
+
+describe('recorded quality', () => {
+  it('rejects mixed settings and lets the next run record the new settings', async () => {
+    const profile = timed(cpuOnlyRenderer());
+    profile.setQuality(DEFAULT_QUALITY);
+    const first = recordFrames({ frames: 2 });
+    runFrames(profile, 0, 1);
+    const quality = { ...DEFAULT_QUALITY, shadows: false };
+    profile.setQuality(quality);
+    await expect(first).rejects.toThrow('Preview quality changed');
+    const next = recordFrames({ frames: 2 });
+    profile.setQuality({ ...quality });
+    runFrames(profile, 1, 2);
+    expect((await next)[0]!.device.quality).toEqual(quality);
+  });
+});
 
 describe('recorded render resources', () => {
   it('observes only timed resources and follows a resize without changing the previous report', async () => {

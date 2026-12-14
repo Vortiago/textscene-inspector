@@ -9,7 +9,7 @@ import type { ViewShow } from '@textscene/utils/viewShow';
 // A happy-dom render creates no WebGL context.
 vi.mock('@react-three/fiber', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@react-three/fiber')>()),
-  Canvas: () => <canvas />,
+  Canvas: ({ dpr }: { dpr: number }) => <canvas data-dpr={dpr} />,
 }));
 
 const NO_FILES: ResourceProvider = { loadResource: async () => null };
@@ -86,6 +86,22 @@ describe('the show option of a mounted view', () => {
     expect(() => view.update({ show: { gizmos: 'false' as unknown as boolean } })).toThrow(
       'expected show.gizmos to be a boolean, got "false"'
     );
+    view.dispose();
+  });
+});
+
+describe('quality updates', () => {
+  it('keeps scale across effect updates and rejects an invalid scale without changing the view', async () => {
+    const view = await act(async () => sceneView({ mode: '3D', quality: { renderScale: 0.5 } }));
+    const canvas = document.querySelector('canvas')!;
+    const full = Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
+    expect(canvas.dataset.dpr).toBe(String(full / 2));
+    await act(async () => view.update({ quality: { shadows: false } }));
+    expect(() => view.update({ quality: { renderScale: 0 } })).toThrow('quality.renderScale');
+    expect(canvas.dataset.dpr).toBe(String(full / 2));
+    await act(async () => view.update({ quality: { renderScale: 1 } }));
+    expect(canvas.dataset.dpr).toBe(String(full));
+    expect(document.querySelector('canvas')).toBe(canvas);
     view.dispose();
   });
 });

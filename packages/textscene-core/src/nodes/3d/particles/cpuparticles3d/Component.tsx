@@ -3,13 +3,14 @@
  * its box and emission-shape gizmos.
  */
 
+import { useViewQuality } from '../../../../r3f/viewShow/ViewShowContext';
 import { useRef } from 'react';
 import type * as THREE from 'three';
 import { EMPTY_AABB } from '../../../../godot/math/aabb';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { PluginGizmo, SelectedOnly } from '../../../../r3f/gizmo/PluginGizmo';
 import { FramePoint } from '../../../../r3f/components/NodeAabb';
-import { useLazyModule } from '../../../../resources/useLazyModule';
+import { moduleOf, useLazyModuleState } from '../../../../resources/useLazyModule';
 import { Node3D } from '../../../base/node3d/Component';
 import { useEmissionTransform } from '../../../shared/particles3d/useEmissionTransform';
 import { CPUParticlesBoxGizmo, EmissionShapeGizmo } from '../gizmo/ParticleGizmos';
@@ -19,7 +20,8 @@ import type { CPUParticles3DProperties } from './types';
 export function CPUParticles3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as CPUParticles3DProperties;
   const nodeRef = useRef<THREE.Group | null>(null);
-  const emitter = useLazyModule(loadParticleEmitter);
+  const { particles } = useViewQuality();
+  const emitter = moduleOf(useLazyModuleState(loadParticleEmitter, particles));
   const emissionTransform = useEmissionTransform(nodeRef, node);
 
   return (

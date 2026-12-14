@@ -50,7 +50,7 @@ describe('FrameProfiler', () => {
       return null;
     }
     const root = await ReactThreeTestRenderer.create(
-      <ViewShowProvider show={{ performance: true }}>
+      <ViewShowProvider show={{ performance: true, fog: false }} quality={{ renderScale: 0.5 }}>
         <ViewStatusProvider store={createViewStatusStore()}>
           <FrameProfiler />
           <Read />
@@ -77,6 +77,7 @@ describe('FrameProfiler', () => {
       expect((await result)[0]).toMatchObject({
         frames: 4,
         warmupFrames: 4,
+        device: { quality: { renderScale: 0.5, fog: false, particles: true } },
         mode: 'saturated',
         displayTicks: 1,
       });

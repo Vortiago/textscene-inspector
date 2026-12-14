@@ -1,3 +1,4 @@
+import { useViewQuality } from '../../../../r3f/viewShow/ViewShowContext';
 import { useMemo, useState } from 'react';
 import { transform3DFromTransform2D } from '../../../../godot/math/transform3d';
 import type * as THREE from 'three';
@@ -21,11 +22,14 @@ import type { GPUParticles2DProperties } from './types';
 export function GPUParticles2D({ node, children }: NodeComponentProps) {
   const props = node.properties as GPUParticles2DProperties;
   const scope = useSceneResources();
-  const texture = useCanvasMeshTexture(props, { reference: useNodeReference(props.texture, scope) });
-  const builtIn = useNodeResource(props.processMaterial, PARTICLE_PROCESS_MATERIAL);
-  const shader = useNodeResource(props.processMaterial, PARTICLES_SHADER_MATERIAL);
+  const { particles } = useViewQuality();
+  const reference = useNodeReference(props.texture, scope);
+  const texture = useCanvasMeshTexture(props, { reference: particles ? reference : null });
+  const processMaterial = particles ? props.processMaterial : undefined;
+  const builtIn = useNodeResource(processMaterial, PARTICLE_PROCESS_MATERIAL);
+  const shader = useNodeResource(processMaterial, PARTICLES_SHADER_MATERIAL);
   const process = useMemo(() => processMaterialOf(builtIn, shader), [builtIn, shader]);
-  const emitter = moduleOf(useLazyModuleState(loadParticleEmitter, process !== null));
+  const emitter = moduleOf(useLazyModuleState(loadParticleEmitter, particles && process !== null));
   // A callback ref, not useRef: the emission transform is sampled once the anchor has a world matrix.
   const [anchor, setAnchor] = useState<THREE.Group | null>(null);
   const canvasTransform = useCanvasTransform(anchor, node);
@@ -62,7 +66,7 @@ export function GPUParticles2D({ node, children }: NodeComponentProps) {
       texture={texture}
       withoutTexture="white"
       surfaces={surfaces}
-      hasUndrawnCommands
+      hasUndrawnCommands={particles}
     >
       {/* The emitter's own place in its canvas, which the emission transform samples. */}
       <CanvasItemGroup ref={setAnchor} name={`${node.name}_Emitter`} />

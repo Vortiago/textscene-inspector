@@ -5,6 +5,7 @@
  * from it, so surfaces the sun does not reach go black.
  */
 
+import { useViewQuality } from '../../../r3f/viewShow/ViewShowContext';
 import { usePhysicalLightUnits } from '../../../r3f/contexts/ProjectSettingsContext';
 import { useMemo } from 'react';
 import { createEnvironmentSettings } from '../../../resources/environment/build';
@@ -44,7 +45,7 @@ export function useEnvironmentOf(reference: ScopedReference | null): Environment
     [properties, clearColor, physical]
   );
 
-  const glowMap = useGlowMap(settings, environment?.glowMap ?? null);
+  const glowMap = useGlowMap(useViewQuality().glow ? settings : null, environment?.glowMap ?? null);
   const colorCorrection = useColorCorrection(settings, environment?.colorCorrection ?? null);
   const holderPath = useNodePath();
 

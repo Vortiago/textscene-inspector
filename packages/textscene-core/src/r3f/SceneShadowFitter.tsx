@@ -10,7 +10,11 @@
 import { useLayoutEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { releaseSceneLights } from '../shaders/shadows/directional/fitSceneDirectionalShadows.js';
+import { useViewQuality } from './viewShow/ViewShowContext.js';
+import {
+  fitSceneDirectionalShadows,
+  releaseSceneLights,
+} from '../shaders/shadows/directional/fitSceneDirectionalShadows.js';
 import { fitGodotShadows } from '../shaders/shadows/fitGodotShadows.js';
 import { sceneLights } from '../shaders/shadows/directional/lightLists.js';
 import { ViewportShadowAtlas } from '../shaders/shadows/positional/viewportShadowAtlas.js';
@@ -42,18 +46,22 @@ import {
 function prepareSceneLights(
   scene: THREE.Scene,
   camera: THREE.Camera,
-  positionalAtlas: ViewportShadowAtlas,
+  positionalAtlas: ViewportShadowAtlas | null,
   tickMsec: number,
   maxTextureSize: number,
   tighterCasterCulling: boolean
 ): void {
-  const lights = sceneLights(scene);
-  fitGodotShadows(scene, camera, positionalAtlas, tickMsec, lights, tighterCasterCulling);
+  let shadedLights = sceneLights(scene);
+  if (positionalAtlas) {
+    fitGodotShadows(scene, camera, positionalAtlas, tickMsec, shadedLights, tighterCasterCulling);
+    shadedLights = sceneLights(scene);
+    setSunSoftShadowAngles(shadedLights, drawsDirectionalSoftShadows(shadedLights, camera));
+  } else {
+    // Godot still caps the visible directional lights when none casts a shadow.
+    fitSceneDirectionalShadows(scene, camera, shadedLights, tighterCasterCulling);
+  }
   // The atlases hold the projector rects the translated surfaces read.
   if (!areAtlasesUpdatedPerFrame()) updateTextureAtlases(maxTextureSize);
-  const shadedLights = sceneLights(scene);
-  const drawsSoftShadows = drawsDirectionalSoftShadows(shadedLights, camera);
-  setSunSoftShadowAngles(shadedLights, drawsSoftShadows);
   publishSceneSuns(scene, shadedLights);
   publishScenePositionalLights(scene, shadedLights);
 }
@@ -61,17 +69,18 @@ function prepareSceneLights(
 /** The light pass before each render of `scene`, in `atlas` outside a viewport pass. Null runs nothing. */
 export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalShadowAtlasSettings): void {
   const getState = useThree((state) => state.get);
+  const { shadows } = useViewQuality();
   const settings = useByValue(atlas, sameData);
   const tighterCasterCulling = projectTighterShadowCasterCulling(useProjectSettings().settings);
   // The first draw after a commit can already choose a program from the lights it pairs.
   useLayoutEffect(() => {
     if (!scene) return undefined;
-    const ownAtlas = new ViewportShadowAtlas(settings);
+    const ownAtlas = shadows ? new ViewportShadowAtlas(settings) : null;
     const stopObserving = observeSceneCamera(scene, (camera) => {
       prepareSceneLights(
         scene,
         camera,
-        renderUnderWay()?.shadowAtlas ?? ownAtlas,
+        ownAtlas ? (renderUnderWay()?.shadowAtlas ?? ownAtlas) : null,
         performance.now(),
         getState().gl.capabilities.maxTextureSize,
         tighterCasterCulling
@@ -86,9 +95,9 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
       releaseSceneLights(scene);
       releaseSceneSuns(scene);
       releaseScenePositionalLights(scene);
-      ownAtlas.dispose();
+      ownAtlas?.dispose();
     };
-  }, [scene, settings, getState, tighterCasterCulling]);
+  }, [scene, settings, getState, tighterCasterCulling, shadows]);
 }
 
 /** Mounted once per 3D canvas, for the canvas's own scene. */

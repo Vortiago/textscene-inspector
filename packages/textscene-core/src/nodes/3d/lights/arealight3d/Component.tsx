@@ -5,6 +5,7 @@
  * through the positional shadow atlas (`AtlasAreaShadow`). It shows once Godot's LTC tables load.
  */
 
+import { useViewQuality } from '../../../../r3f/viewShow/ViewShowContext';
 import { useMemo, useRef } from 'react';
 import { visualLayersUserData } from '../../../../r3f/visualLayers';
 import type { AreaLight3DProperties } from './types';
@@ -111,6 +112,7 @@ export function AreaLight3D({ node, children }: NodeComponentProps) {
   const lightRef = useRef<AreaShadowLight | null>(null);
   const shadow = useMemo(() => new AtlasAreaShadow(), []);
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
+  const { shadows } = useViewQuality();
   const physical = usePhysicalLightUnits();
   const color = useMemo(() => lightColor(properties, physical), [properties, physical]);
   const intensity = areaLightIntensity(properties, physical);
@@ -129,7 +131,7 @@ export function AreaLight3D({ node, children }: NodeComponentProps) {
         intensity={intensity}
         width={properties.area_size.x}
         height={properties.area_size.y}
-        castShadow={properties.shadow_enabled}
+        castShadow={shadows && properties.shadow_enabled}
         userData={userData}
       >
         <primitive

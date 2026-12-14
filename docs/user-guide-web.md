@@ -117,6 +117,20 @@ The page fits a phone screen. The layout also applies to a narrow VS Code previe
 - The Source pane is closed on a first visit. Tap **Source** to open it over the preview.
 - One finger orbits the 3D view, two fingers pan, and a pinch zooms. Tap a node to select it.
 
+## Preview quality
+
+Open **Preview quality** on the viewport toolbar (**Quality** on a narrow screen).
+Choose **Balanced** for 75% resolution without indirect lighting (SSIL), screen-space reflections or depth of field.
+Choose **Performance** for 50% resolution with every listed effect off. User shaders still draw.
+
+Change the scale or any checkbox to switch to **Custom**. A checked effect follows the scene.
+The **Fog** switch also controls volumetric fog and stays in sync with **Display → Fog**.
+Use **Display → Performance** to see frame times and record a run with its quality settings.
+
+The preview remembers your choice locally when storage is available. It never changes project files.
+Click **↺** to restore **Scene defaults**, including any edits made while an effect was off.
+Select **Custom** again to return to your own settings.
+
 ## Other tools
 
 - **Timeline:** select an AnimationPlayer, AnimationTree or AnimatedSprite2D to play, pause and scrub it.
