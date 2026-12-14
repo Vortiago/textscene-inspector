@@ -45,6 +45,11 @@ A checkout that prepares light pairs once per render gets a separate row.
 That path must agree with the direct call for every surface.
 
 Compare the checksums and final row hashes before comparing the median and p90 times.
+The `move and resize lights` row rotates 64 lights and moves some through the camera plane
+while varying their ranges and spot angles. `clusterSha256` covers every tile mask and depth slice
+in order after each measured draw, outside the timer. `perf:compare` checks this digest
+as well as the final texture, so even a stale tile that recovers by the last sample fails.
+Record both checkouts with the same script using `--source`.
 Each row keeps the samples in order (`ms`), the longest step (`maxMs`) and their sum (`totalMs`).
 `replacedClusterBytes` sums the sizes of new cluster word arrays seen across the measured
 frames. A reused array contributes zero even when its contents change. This measures one
@@ -128,8 +133,12 @@ If the set of cases changed, repeat the runs with the same cases on both sides.
 Each row compares the median of a statistic across runs. For example, `maxMs` compares the
 median of each side's slowest batches. The median uses the lower middle value for an even
 count. A positive percentage means the time increased. A zero control has no percentage.
-The JSON keeps every run's value in input order, including isolated stalls. Checksums cover
-the measured data. Use `ref:diff` against Godot for the image comparison.
+For multiple pairs the table also shows how often the value was lower, equal or higher
+within each pair. `medianDelta` is the median of after minus before in the original units.
+For example, two faster runs and one slower one show `2/0/1`. A mixed result warrants
+another run under similar load. The JSON keeps every value in input order and the
+`paired` summary. Checksums cover the measured data. Use `ref:diff` against Godot for
+the image comparison.
 
 ## Replay edits in the browser
 

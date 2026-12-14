@@ -14,6 +14,22 @@ const shader = (change = {}) => ({
 });
 
 describe('compareReports', () => {
+  it('compares cluster storage only when the entire light sequence matches', () => {
+    const row = (bytes, digest = 'sequence') =>
+      light({ clusterSha256: digest, finalRowsSha256: 'same', replacedClusterBytes: bytes });
+    const result = compareReports([row(2048), row(0)]);
+    expect(result.results.find((entry) => entry.metric === 'replacedClusterBytes')).toMatchObject({
+      before: 2048,
+      after: 0,
+      percent: -100,
+    });
+    expect(() => compareReports([row(0), row(0, 'stale words during edit')])).toThrow('differs for camera');
+    expect(() => compareReports([row(0), light({ finalRowsSha256: 'same' })])).toThrow();
+    expect(() => compareReports([row(0), row(undefined)])).toThrow(/Mixed profiled/);
+    for (const bytes of [NaN, -1, 2.5, '8'])
+      expect(() => compareReports([row(0), row(bytes)])).toThrow(/cluster/i);
+  });
+
   it('pairs sampled allocation counts only when both sides measured the case', () => {
     const allocated = (bytesPerBatch) => light({ allocations: { bytesPerBatch } });
     const result = compareReports([allocated(1024), allocated(256)]);
@@ -57,6 +73,22 @@ describe('compareReports', () => {
 
   it('reports no percentage when the control time is zero', () => {
     expect(compareReports([light({ ms: [0, 0] }), light()]).results[0].percent).toBeNull();
+  });
+
+  it('distinguishes the median change within pairs from comparing the two medians', () => {
+    const run = (t) => light({ ms: [t, t] });
+    const result = compareReports([run(8), run(6), run(1), run(20), run(10), run(7)]);
+    expect(result.results[0]).toMatchObject({
+      before: 8,
+      after: 7,
+      paired: { lower: 2, equal: 0, higher: 1, medianDelta: -2 },
+    });
+    expect(result.results.find((r) => r.label === 'light').paired).toEqual({
+      lower: 0,
+      equal: 3,
+      higher: 0,
+      medianDelta: 0,
+    });
   });
 
   it('compares V8 pauses within profiled shader runs only', () => {

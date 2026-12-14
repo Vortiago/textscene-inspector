@@ -95,14 +95,17 @@ function record(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) 
   function observe() {
     let last = cluster.words;
     let allocatedBytes = 0;
+    const tiles = createHash('sha256');
     return {
       sample() {
         if (cluster.words !== last) allocatedBytes += cluster.words.byteLength;
         last = cluster.words;
+        tiles.update(last);
       },
       summary() {
         return {
           replacedClusterBytes: allocatedBytes,
+          clusterSha256: tiles.digest('hex'),
           finalRowsSha256: createHash('sha256').update(texture.image.data).digest('hex'),
         };
       },
@@ -129,6 +132,25 @@ function record(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) 
       (i) => {
         camera.position.x = i / samples;
         camera.updateMatrixWorld();
+        return draw();
+      },
+      observe
+    )
+  );
+  camera.position.x = 0;
+  camera.updateMatrixWorld();
+  results.push(
+    measure(
+      'move and resize lights',
+      (i) => {
+        for (let j = 0; j < lights.length; j++) {
+          const light = lights[j];
+          const angle = ((i + j) / samples) * Math.PI * 2;
+          const depth = Math.floor(j / 8) * 3 + 1;
+          light.transform.makeRotationY(angle).setPosition((j % 8) * 3 - 10, 1, 5 * Math.sin(angle) - depth);
+          light.range = 3 + Math.cos(angle);
+          light.spotAngle = 45 + 25 * Math.sin(angle);
+        }
         return draw();
       },
       observe

@@ -81,6 +81,7 @@ export function buildCluster(
   };
   const countByType = new Array<number>(ELEMENT_TYPES).fill(0);
   const toView = new THREE.Matrix4();
+  const extent: BoxExtent = { minX: 0, maxX: 0, minY: 0, maxY: 0, fromSlice: 0, toSlice: 0 };
   const tiled = {
     camera: view.camera,
     width: view.width,
@@ -96,8 +97,7 @@ export function buildCluster(
     if (index === maxElements) continue;
     countByType[box.type] = index + 1;
     toView.multiplyMatrices(view.camera.matrixWorldInverse, box.transform);
-    const extent = boxExtent(view, toView, box.halfSize);
-    if (!extent) continue;
+    if (!boxExtent(view, toView, box.halfSize, extent)) continue;
     const covers = tileCoverage(box.shape ?? 'box', toView, box.halfSize, tiled, sphereColumnsOnce);
     mark(cluster, box.type, index, extent, covers);
   }
@@ -114,58 +114,62 @@ function rasterNear(camera: ClusterView['camera']): number {
   return (camera as THREE.PerspectiveCamera).isPerspectiveCamera ? 0.0001 : camera.near;
 }
 
-const CORNER_SIGNS = [-1, 1];
-
 /** Scratch for one box's corners in view space, overwritten by the next box. */
 const corners = Array.from({ length: 8 }, () => new THREE.Vector3());
 const projected = new THREE.Vector3();
 const crossing = new THREE.Vector3();
 
-/** The box's screen rectangle past the raster's near plane, and its slices, or nothing off the screen. */
-function boxExtent(view: ClusterView, toView: THREE.Matrix4, half: THREE.Vector3): BoxExtent | null {
-  let corner = 0;
-  for (const x of CORNER_SIGNS)
-    for (const y of CORNER_SIGNS)
-      for (const z of CORNER_SIGNS)
-        corners[corner++]!.set(x * half.x, y * half.y, z * half.z).applyMatrix4(toView);
+function includePoint(view: ClusterView, extent: BoxExtent, point: THREE.Vector3): void {
+  projected.copy(point).applyMatrix4(view.camera.projectionMatrix);
+  const x = (projected.x * 0.5 + 0.5) * view.width;
+  const y = (0.5 - projected.y * 0.5) * view.height;
+  extent.minX = Math.min(extent.minX, x);
+  extent.maxX = Math.max(extent.maxX, x);
+  extent.minY = Math.min(extent.minY, y);
+  extent.maxY = Math.max(extent.maxY, y);
+}
+
+/**
+ * The rectangle and depth slices past the raster's near plane for one clustered element.
+ * @perFrame
+ */
+function boxExtent(
+  view: ClusterView,
+  toView: THREE.Matrix4,
+  half: THREE.Vector3,
+  extent: BoxExtent
+): boolean {
   const { camera } = view;
   const near = rasterNear(camera);
-  const extent: BoxExtent = {
-    minX: Infinity,
-    maxX: -Infinity,
-    minY: Infinity,
-    maxY: -Infinity,
-    fromSlice: 0,
-    toSlice: 0,
-  };
-  const include = (point: THREE.Vector3) => {
-    projected.copy(point).applyMatrix4(camera.projectionMatrix);
-    const x = (projected.x * 0.5 + 0.5) * view.width;
-    const y = (0.5 - projected.y * 0.5) * view.height;
-    extent.minX = Math.min(extent.minX, x);
-    extent.maxX = Math.max(extent.maxX, x);
-    extent.minY = Math.min(extent.minY, y);
-    extent.maxY = Math.max(extent.maxY, y);
-  };
+  extent.minX = Infinity;
+  extent.maxX = -Infinity;
+  extent.minY = Infinity;
+  extent.maxY = -Infinity;
   let nearest = Infinity;
   let farthest = -Infinity;
-  for (const point of corners) {
+  for (let i = 0; i < corners.length; i++) {
+    const point = corners[i]!;
+    point.set(i & 4 ? half.x : -half.x, i & 2 ? half.y : -half.y, i & 1 ? half.z : -half.z);
+    point.applyMatrix4(toView);
     const depth = -point.z;
     nearest = Math.min(nearest, depth);
     farthest = Math.max(farthest, depth);
-    if (depth >= near) include(point);
+    if (depth >= near) includePoint(view, extent, point);
   }
-  for (const [from, to] of BOX_EDGES) {
-    const a = corners[from]!;
-    const b = corners[to]!;
-    if (-a.z < near === -b.z < near) continue;
-    include(crossing.lerpVectors(a, b, (-near - a.z) / (b.z - a.z)));
+  if (nearest < near && farthest >= near) {
+    for (let i = 0; i < BOX_EDGES.length; i++) {
+      const edge = BOX_EDGES[i]!;
+      const a = corners[edge[0]]!;
+      const b = corners[edge[1]]!;
+      if (-a.z < near === -b.z < near) continue;
+      includePoint(view, extent, crossing.lerpVectors(a, b, (-near - a.z) / (b.z - a.z)));
+    }
   }
   if (extent.maxX < 0 || extent.minX >= view.width || extent.maxY < 0 || extent.minY >= view.height)
-    return null;
+    return false;
   extent.fromSlice = touchesNear(camera, toView, half, nearest) ? 0 : sliceOf(nearest, camera.far);
   extent.toSlice = farthest > camera.far ? CLUSTER_Z_SLICES : sliceOf(farthest, camera.far) + 1;
-  return extent;
+  return true;
 }
 
 /** Each edge of the box as two corner indices: corners differ in one sign bit. */

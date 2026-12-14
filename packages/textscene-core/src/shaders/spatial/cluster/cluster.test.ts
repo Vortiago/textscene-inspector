@@ -110,6 +110,26 @@ describe('the cluster buffer of a view', () => {
     expect(cluster.words.every((word) => word === 0)).toBe(true);
   });
 
+  it('keeps clipped, hidden and disjoint boxes separate after a move in the same word array', () => {
+    const kind = ClusterElement.DECAL;
+    const near = box(kind, 0, 0, 0, 2);
+    const hidden = box(kind, 0, 0, 4);
+    const right = box(kind, 6, 6, -8, 0.25);
+    const boxes = [near, hidden, right];
+    const { words } = buildCluster(VIEW, boxes);
+    near.transform.makeTranslation(0, 0, 9);
+    hidden.transform.makeTranslation(-6, -6, -8);
+    const moved = buildCluster(VIEW, boxes, undefined, words);
+
+    expect(moved.words).toBe(words);
+    expect(bitsAt(moved, kind, 0, 3)).toBe(0b010);
+    expect(bitsAt(moved, kind, 3, 0)).toBe(0b100);
+    expect(bitsAt(moved, kind, 1, 1)).toBe(0);
+    expect(sliceAt(moved, kind, 3, 0, 0)).toBe(0);
+    expect(sliceAt(moved, kind, 3, 0, 8)).toBe(2 | (3 << 16));
+    expect(moved.words).toEqual(buildCluster(VIEW, boxes).words);
+  });
+
   it('marks every tile from the first slice for a box that holds the camera', () => {
     const cluster = buildCluster(VIEW, [box(ClusterElement.DECAL, 0, 0, -1, 4)]);
 
