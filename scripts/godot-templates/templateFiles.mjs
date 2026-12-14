@@ -56,8 +56,7 @@ export function templatePaths(godotDir) {
 }
 
 export function stripTemplateComments(text, path) {
-  // Quoted include paths can contain comment delimiters.
-  // The slash after a multiplication operator can start a comment.
+  // Comment markers in quoted paths are literal, and a comment can follow multiplication directly.
   const parts = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/.*|\/\*.*?(?:\*\/|$)|\*\/(?![*/])|["']/gs;
   const lines = text.split(/(\r\n?|\n)/);
   let blockLine = 0;
