@@ -43,6 +43,7 @@ import {
   type MutableCanvasRectCommand,
 } from '../../shaders/canvas/canvasRect';
 import {
+  canvasMapState,
   CanvasTextureBinding,
   canvasTextureCopies,
   DEFAULT_CANVAS_MAPS,
@@ -170,11 +171,6 @@ export interface ItemLighting {
 /** A translated item's draw: its three object, and the record writer the frame runs before the draw. */
 export interface CanvasShaderDraw {
   readonly object: THREE.Object3D;
-  /** Hold the next diffuse view beside the normal, specular and shader samplers already bound. */
-  readonly holdViews: (diffuse: THREE.Texture | null) => {
-    textures: readonly THREE.Texture[];
-    release(): void;
-  };
   /** Binds `texture` (Godot's white default for null) and draws `commands` with the last colours. */
   readonly setSource: (texture: THREE.Texture | null, commands: readonly CanvasShaderCommand[]) => void;
   /** Draws `commands`, of the layout's shape, over the texture bound last. */
@@ -215,6 +211,51 @@ interface BoundVariant {
 
 /** The bound draw of a variant: the item's texture, or Godot's white one for an untextured command. */
 type VariantOf = (variant: CanvasVariant, isUntextured?: boolean) => BoundVariant;
+
+/** Separate the cold stage links while a sheet uploads. A source swap keeps its existing draws. */
+export function canvasLinkSteps(
+  shader: Extract<CanvasShader, { item: unknown }>,
+  layout: readonly CanvasShaderCommand[]
+): readonly (() => void)[] {
+  if (drawnOf(shader.item).draws.size) return [];
+  const variants = new Set<CanvasVariant>();
+  for (const command of layout)
+    variants.add(command.kind === 'rect' ? 'quad' : attributesVariant(command.arrays.primitive));
+  return [...variants].flatMap((variant) => [
+    () => shader.prepare(variant, 'vertex'),
+    () => shader.prepare(variant, 'fragment'),
+  ]);
+}
+
+/** Hold the same views the draw will bind, even when its stages are still linking. */
+export function holdCanvasViews(
+  item: TranspiledCanvasItem,
+  { maps, sampling, textureState }: ItemSampling,
+  layout: readonly CanvasShaderCommand[],
+  diffuse: THREE.Texture | null,
+  tiled: readonly THREE.Texture[]
+) {
+  const textures = new Set(boundSamplerTextures(item.parameters));
+  const textured = layout.some((command) => command.kind === 'rect' || !command.isUntextured);
+  const color =
+    textured && diffuse && tiled.includes(diffuse) ? canvasTextureCopies(sampling, textureState) : null;
+  if (color && diffuse) textures.add(color.copyOf(diffuse));
+  const raw =
+    textured && (maps.normal || maps.specular)
+      ? canvasTextureCopies(sampling, canvasMapState(textureState))
+      : null;
+  if (raw) {
+    for (const map of [maps.normal, maps.specular])
+      if (map && tiled.includes(map)) textures.add(raw.copyOf(map));
+  }
+  return {
+    textures: [...textures],
+    release() {
+      color?.release([]);
+      raw?.release([]);
+    },
+  };
+}
 
 /**
  * An item's draw through Godot's canvas template, with the batches of `layout`.
@@ -342,19 +383,6 @@ export function canvasShaderDraw(
   };
   return {
     object,
-    holdViews: (diffuse) => {
-      const textures = new Set(boundSamplerTextures(item.parameters));
-      const textured = variants.find((variant) => !variant.isUntextured);
-      const copies = diffuse && textured && canvasTextureCopies(bound.sampling, bound.textureState);
-      if (textured) {
-        // A batch still reads the previous diffuse during a save. Only the other maps are current.
-        const [, normal, specular] = textured.binding.boundTextures;
-        if (normal) textures.add(normal);
-        if (specular) textures.add(specular);
-        if (copies && diffuse) textures.add(copies.copyOf(diffuse));
-      }
-      return { textures: [...textures], release: () => copies?.release([]) };
-    },
     setSource: (texture, commands) => {
       source = texture ?? undefined;
       bindSource();

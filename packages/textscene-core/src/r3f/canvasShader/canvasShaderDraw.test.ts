@@ -9,6 +9,8 @@ import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';
 import { holdUntilReleased } from '../useDisposeOnRelease';
 import {
   canvasShaderOf,
+  canvasLinkSteps,
+  holdCanvasViews,
   disposeCanvasShader,
   canvasShaderDraw,
   warnOnTranslatorFault,
@@ -118,6 +120,50 @@ function rectWorldLanes(batch: THREE.Object3D, index = 0): number[] {
 afterEach(() => vi.restoreAllMocks());
 
 describe('canvasShaderOf', () => {
+  it('links each requested variant once per stage before emitting the draw', () => {
+    const shader = canvasShaderOf(shaderOf(VALID), {});
+    if ('refusal' in shader) throw new Error(shader.refusal);
+    const prepare = vi.spyOn(shader, 'prepare');
+    const commands = [RECT_COMMAND, meshCommand('points'), meshCommand(), RECT_COMMAND];
+    const steps = canvasLinkSteps(shader, commands);
+    expect(prepare).not.toHaveBeenCalled();
+    for (const step of steps) step();
+    expect(prepare.mock.calls).toEqual([
+      ['quad', 'vertex'],
+      ['quad', 'fragment'],
+      ['attributes_points', 'vertex'],
+      ['attributes_points', 'fragment'],
+      ['attributes', 'vertex'],
+      ['attributes', 'fragment'],
+    ]);
+    const draw = drawOf(commands, shader.item);
+    expect(canvasLinkSteps(shader, commands)).toHaveLength(0);
+    draw.dispose();
+    shader.dispose();
+  });
+
+  it('holds the same raw maps and sRGB diffuse for upload as for drawing on a linear target', () => {
+    const bound = {
+      maps: { ...DEFAULT_CANVAS_MAPS, normal: TEXTURE, specular: TEXTURE },
+      textureState: { ...GODOT_CANVAS_TEXTURE_STATE, usesLinearColors: true },
+      sampling: GODOT_SAMPLING,
+      sdf: NO_SDF,
+    };
+    const item = itemOf();
+    const commands = [RECT_COMMAND];
+    const held = holdCanvasViews(item, bound, commands, TEXTURE, [TEXTURE]);
+    expect(held.textures).toHaveLength(2);
+    const draw = canvasShaderDraw(gl, item, bound, commands);
+    draw.setSource(TEXTURE, commands);
+    const { textures } = item.draw('quad');
+    expect(textures.get('color_texture')!.value).toBe(held.textures[0]);
+    expect(textures.get('normal_texture')!.value).toBe(held.textures[1]);
+    expect(textures.get('specular_texture')!.value).toBe(held.textures[1]);
+    held.release();
+    draw.dispose();
+    disposeCanvasShader(item);
+  });
+
   it('gives the item of a valid canvas_item shader', () => {
     expect(canvasShaderOf(shaderOf(VALID), {})).toHaveProperty('item');
   });
