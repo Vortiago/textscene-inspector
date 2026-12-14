@@ -29,9 +29,13 @@ function casterOf(): ShadowCaster {
   return { edges, cullMode: 0, occluderLightMask: 1, object: new THREE.Object3D(), sdf: null };
 }
 
-function lightsOf(light: ShadowedLight): ReadonlyMap<number, CanvasLightDeclaration> {
-  const rowSource = { shadowedLight: () => light } as unknown as CanvasLightDeclaration['rowSource'];
-  return new Map([[0, { rowSource } as CanvasLightDeclaration]]);
+function lightsOf(...lights: ShadowedLight[]): ReadonlyMap<number, CanvasLightDeclaration> {
+  const declarations = new Map<number, CanvasLightDeclaration>();
+  lights.forEach((light, ordinal) => {
+    const rowSource = { shadowedLight: () => light } as unknown as CanvasLightDeclaration['rowSource'];
+    declarations.set(ordinal, { rowSource } as CanvasLightDeclaration);
+  });
+  return declarations;
 }
 
 describe('TemplateShadows', () => {
@@ -168,6 +172,31 @@ describe('TemplateShadows', () => {
       shadows.draw(GL, VIEW, lights, [], 256);
     }
     expect(drawPositional).toHaveBeenCalledTimes(5);
+  });
+
+  it('tracks additions, removals and a change of light kind in reused shadow slots', () => {
+    const directional = vi.spyOn(CanvasShadowAtlas.prototype, 'drawDirectional').mockReturnValue(SHADOW);
+    const shadows = shadowsDrawn();
+    const lamp = pointAt(0);
+    const sun: ShadowedLight = {
+      kind: 'directional',
+      onScreen: lamp.onScreen,
+      term: { ...TERM, kind: 'directional', maxDistance: 10 },
+    };
+    const draw = (...lights: ShadowedLight[]) => {
+      const list = lightsOf(...lights);
+      shadows.draw(GL, VIEW, list, [], 256);
+      shadows.draw(GL, VIEW, list, [], 256);
+    };
+    draw(lamp);
+    draw(sun);
+    draw(sun, lamp);
+    expect(shadows.rowOf(1)).not.toBeNull();
+    draw(sun);
+    expect(shadows.rowOf(1)).toBeNull();
+    draw(sun, lamp);
+    expect(drawPositional).toHaveBeenCalledTimes(3);
+    expect(directional).toHaveBeenCalledTimes(4);
   });
 
   it('draws nothing while no lit draw reads the pass', () => {

@@ -16,6 +16,7 @@ import {
   type Light2DValues,
   type LightShadowRow,
 } from '../../shaders/canvas/canvasLights.js';
+import { sameLightInputs, writeLightTransform } from './lightKey.js';
 import type { TemplateShadows } from './templateShadows.js';
 import { decalAtlasRect, holdDecalTexture, releaseDecalTexture } from '../../nodes/3d/decal/decalAtlas.js';
 import {
@@ -134,7 +135,8 @@ class LightTermRow implements OwnedLightRow {
     onScreenInto(this.onScreen, view, origin);
     if (term.kind === 'point' && !this.meetsClip(term, view)) return null;
     this.writeKey(origin, term, view);
-    const isSameRow = this.rowTerm === term && this.rowShadow === shadow && sameKey(this.key, this.rowKey);
+    const isSameRow =
+      this.rowTerm === term && this.rowShadow === shadow && sameLightInputs(this.key, this.rowKey, KEY_WORDS);
     if (this.row && isSameRow) return this.row;
     this.rowKey.set(this.key);
     this.rowTerm = term;
@@ -184,9 +186,9 @@ class LightTermRow implements OwnedLightRow {
   private writeKey(origin: THREE.Object3D, term: LightTerm, view: CanvasLightView): void {
     const global = term.kind === 'point' ? canvasTransformInto(this.global, origin) : this.global;
     const atlas = term.kind === 'point' ? (decalAtlasRect(term.cookie) ?? null) : null;
-    writeTransform(this.key, 0, term.kind === 'point' ? this.lightShape : this.onScreen);
-    writeTransform(this.key, 6, global);
-    writeTransform(this.key, 12, view.canvasTransform);
+    writeLightTransform(this.key, 0, term.kind === 'point' ? this.lightShape : this.onScreen);
+    writeLightTransform(this.key, 6, global);
+    writeLightTransform(this.key, 12, view.canvasTransform);
     this.key[18] = atlas?.x ?? 0;
     this.key[19] = atlas?.y ?? 0;
     this.key[20] = atlas?.width ?? 0;
@@ -239,21 +241,6 @@ function cookieSizeInto(out: ImageSize, { cookie, animated }: PointLightTerm): I
   out.width = image?.width ?? 1;
   out.height = image?.height ?? 1;
   return out;
-}
-
-function writeTransform(key: Float64Array, at: number, { a, b, c, d, tx, ty }: Transform2DColumns): void {
-  key[at] = a;
-  key[at + 1] = b;
-  key[at + 2] = c;
-  key[at + 3] = d;
-  key[at + 4] = tx;
-  key[at + 5] = ty;
-}
-
-/** @perFrame */
-function sameKey(a: Float64Array, b: Float64Array): boolean {
-  for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
-  return true;
 }
 
 // It holds a point light's texture in the light atlas while it lights (`renderer_canvas_cull.cpp:2134`).

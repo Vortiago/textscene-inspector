@@ -5,7 +5,6 @@ import {
   mutableTransform2D,
   transform2DXformInto,
   type MutableTransform2D,
-  type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
 import type { Rect2 } from '../../godot/math/rect2.js';
 import type { Vector2 } from '../../godot/math/vector.js';
@@ -25,6 +24,7 @@ import { pointBounds } from '../editRect/pointBounds.js';
 import { clipRectInto, onScreenInto, type TargetView } from '../canvasShader/targetView.js';
 import { visibleInTree } from '../visibleInTree.js';
 import type { CanvasLightDeclaration } from './itemLightList.js';
+import { sameLightInputs, writeLightTransform } from './lightKey.js';
 import type { ShadowedLight } from './lightRows.js';
 import type { ShadowCaster } from './shadowCasterRegistry.js';
 import { directionalOccludersInto, pointOccludersInto, type FrameOccluder } from './shadowCulls.js';
@@ -292,70 +292,64 @@ function drawAtlas(
   return shadows;
 }
 
+/** Size, clip and count. Each point light adds nine values, a transform and four corners. */
+const HEADER_WORDS = 6;
+const MAX_LIGHT_WORDS = 9 + 6 + 8;
+
 /** Lights reuse their objects across edits. Compare each live scalar with the last draw. */
 class LightKey {
-  private readonly numbers: number[] = [];
-  private at = 0;
-  private changed = false;
+  private previous = new Float64Array(0);
+  private next = new Float64Array(0);
+  private usedWords = 0;
 
   /** @perFrame */
   update(size: number, clip: Rect2, shadowed: readonly ShadowedEntry[]): boolean {
-    this.at = 0;
-    this.changed = false;
-    this.put(size);
-    this.put(clip.x);
-    this.put(clip.y);
-    this.put(clip.w);
-    this.put(clip.h);
-    this.put(shadowed.length);
+    const words = HEADER_WORDS + shadowed.length * MAX_LIGHT_WORDS;
+    if (this.next.length < words) this.grow(Math.max(words, this.next.length * 2));
+    const next = this.next;
+    let at = 0;
+    next[at++] = size;
+    next[at++] = clip.x;
+    next[at++] = clip.y;
+    next[at++] = clip.w;
+    next[at++] = clip.h;
+    next[at++] = shadowed.length;
     for (let i = 0; i < shadowed.length; i++) {
       const { ordinal, light } = shadowed[i]!;
       const { shadow } = light.term;
-      this.put(ordinal);
-      this.put(light.kind === 'point' ? 1 : 0);
-      this.put(light.kind === 'point' ? light.radius : light.term.maxDistance);
-      this.put(shadow.itemCullMask);
-      this.put(shadow.filterSmooth);
-      this.putColour(shadow.color);
-      this.putTransform(light.onScreen);
+      next[at++] = ordinal;
+      next[at++] = light.kind === 'point' ? 1 : 0;
+      next[at++] = light.kind === 'point' ? light.radius : light.term.maxDistance;
+      next[at++] = shadow.itemCullMask;
+      next[at++] = shadow.filterSmooth;
+      const color = shadow.color;
+      next[at++] = color.r;
+      next[at++] = color.g;
+      next[at++] = color.b;
+      next[at++] = color.a;
+      writeLightTransform(next, at, light.onScreen);
+      at += 6;
       // A changed texture_offset alone can move the culling rect.
       if (light.kind === 'point') {
         for (let j = 0; j < light.rect.length; j++) {
           const point = light.rect[j]!;
-          this.put(point.x);
-          this.put(point.y);
+          next[at++] = point.x;
+          next[at++] = point.y;
         }
       }
     }
-    if (this.at !== this.numbers.length) {
-      truncate(this.numbers, this.at);
-      return true;
-    }
-    return this.changed;
+    if (this.usedWords === at && sameLightInputs(this.previous, next, at)) return false;
+    this.usedWords = at;
+    this.next = this.previous;
+    this.previous = next;
+    return true;
   }
 
-  private put(value: number): void {
-    const i = this.at++;
-    if (this.numbers[i] !== value) {
-      this.numbers[i] = value;
-      this.changed = true;
-    }
-  }
-
-  private putColour({ r, g, b, a }: LightShadowRow['color']): void {
-    this.put(r);
-    this.put(g);
-    this.put(b);
-    this.put(a);
-  }
-
-  private putTransform({ a, b, c, d, tx, ty }: Transform2DColumns): void {
-    this.put(a);
-    this.put(b);
-    this.put(c);
-    this.put(d);
-    this.put(tx);
-    this.put(ty);
+  /** @notPerFrame Only a larger set of shadowed lights grows the buffers. */
+  private grow(words: number): void {
+    this.next = new Float64Array(words);
+    this.previous = new Float64Array(words);
+    this.usedWords = 0;
   }
 }
 
