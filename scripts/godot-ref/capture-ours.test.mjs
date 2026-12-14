@@ -3,6 +3,29 @@ import { onlyRecording, parseArgs, profileCanvas } from './capture-ours.mjs';
 import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 
 describe('ref:ours --gpu-time', () => {
+  it('can repeat a run on the comparison driver at a known canvas size', () => {
+    const args = parseArgs(['--canvas', '95x216', 'a.tscn', '--gpu-time', '240', '--lavapipe']);
+    expect(args).toMatchObject({
+      fixture: 'a.tscn',
+      canvas: { width: 95, height: 216 },
+      gpuTimeFrames: 240,
+      lavapipe: true,
+    });
+    expect(parseArgs(['a.tscn', '--gpu-time'])).not.toHaveProperty('lavapipe');
+    expect(() => parseArgs(['a.tscn', '--lavapipe'])).toThrow('--lavapipe needs --gpu-time');
+  });
+
+  it.each([undefined, '0x720', '20x-1', '80x2.4', '20x20x2', '999999999999999999x1'])(
+    'rejects an invalid canvas size of %s',
+    (size) => {
+      expect(() => parseArgs(['a.tscn', '--gpu-time', '--canvas', size])).toThrow('--canvas');
+    }
+  );
+
+  it('refuses an explicit size where the 2D stage sets the viewport', () => {
+    expect(() => parseArgs(['a.tscn', '--canvas', '1x1', '--2d', '--gpu-time'])).toThrow('--2d');
+  });
+
   it('allows extra frames only for a GPU timing run', () => {
     expect(parseArgs(['a.tscn', '--saturate', '--gpu-time', '24'])).toMatchObject({
       gpuTimeFrames: 24,
@@ -90,11 +113,11 @@ describe('ref:ours --gpu-time', () => {
     expect(parseArgs(['a.tscn']).gpuTimeFrames).toBe(0);
   });
 
-  it('refuses --probe and --out, since the picture comes from the host GPU (error case)', () => {
-    const refusal =
-      '--gpu-time cannot take --probe or --out: the picture comes from the host GPU, not lavapipe.';
+  it('keeps pixel probes and image captures separate from the timing run', () => {
+    const refusal = '--gpu-time cannot take --probe or --out';
     expect(() => parseArgs(['a.tscn', '--gpu-time', '--probe', '1,2'])).toThrow(refusal);
     expect(() => parseArgs(['a.tscn', '--gpu-time', '--out', 'a.png'])).toThrow(refusal);
+    expect(() => parseArgs(['a.tscn', '--gpu-time', '--lavapipe', '--out', 'a.png'])).toThrow(refusal);
   });
 
   it('takes the one recording a page with one timed canvas returns', () => {
@@ -133,6 +156,15 @@ describe('profileCanvas', () => {
   it('leaves a regular profile at one request', async () => {
     const one = { frames: 80, mode: 'display', displayTicks: 80 };
     expect(await record([[one]])).toEqual({ result: one, calls: [{ frames: 80 }] });
+  });
+
+  it('checks the recorded canvas against the requested size', async () => {
+    const canvas = { width: 95, height: 216 };
+    const one = { device: { canvas: { ...canvas, pixelRatio: 1 } } };
+    expect((await record([[one]], { canvas })).result).toEqual(one);
+    await expect(record([[one]], { canvas: { width: 96, height: 216 } })).rejects.toThrow('96x216');
+    await expect(record([[one]], { canvas: { width: 95, height: 215 } })).rejects.toThrow('95x215');
+    await expect(record([[{}]], { canvas })).rejects.toThrow('95x216');
   });
 
   it.each([false, true])(

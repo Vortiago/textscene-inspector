@@ -13,7 +13,7 @@ export interface FrameOccluder extends ShadowOccluder {
 
 const pointRect = new Float64Array(8);
 
-/** The light's mask and texture rect select the occluders (`renderer_canvas_render_rd.cpp:1056`). @perFrame */
+/** The mask and texture rect select the occluders (`renderer_canvas_render_rd.cpp:1056`). @perFrame */
 export function pointOccludersInto(
   out: number[],
   light: Extract<ShadowedLight, { kind: 'point' }>,

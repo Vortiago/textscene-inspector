@@ -250,6 +250,24 @@ Compare both modes separately. The `mode` field is `display` by default or
 measured `frames`. `warmupFrames` counts draws before measurement at the
 selected load. `warmupMs` gives their time budget.
 
+To reproduce a timing run with software rendering, pass `--lavapipe` to
+`ref:ours --gpu-time`. It uses the same Chromium and Vulkan driver as the
+Godot image comparisons. The default timing run still uses the host GPU.
+`--canvas WIDTHxHEIGHT` specifies the drawing area in pixels, excluding the
+editor panels. A timing run fails if the recording has a different size.
+The `--2d` stage sets its own viewport and cannot take this option.
+
+```sh
+pnpm ref:ours unit-polygon2d.tscn --canvas 95x216 --gpu-time 240 --lavapipe --report /tmp/display.json
+pnpm ref:ours unit-polygon2d.tscn --canvas 95x216 --gpu-time 240 --lavapipe --saturate --report /tmp/burst.json
+```
+
+The two modes draw the same scene in a 420 × 260 window. Check
+`recording.openingSha256` and the sample counts before comparing
+`recording.timings.gpuBusyShare`. A software driver runs on the CPU. Record
+the CPU affinity and any `LP_NUM_THREADS` setting with the results. A busy
+share from this test measures that workload on that machine.
+
 In saturated mode, FPS measures rendering throughput. Only the final frame of a
 tick can reach the screen. Use enough frames for several complete ticks. A short
 run may finish before the GPU returns a sample. Check the busy share even for a
