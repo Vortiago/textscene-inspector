@@ -221,7 +221,8 @@ export function CanvasItem2D({
           )}
           {gizmo}
         </OwnCanvasModulateProvider>
-        {canvasTexture?.slot.normalTexture && (
+        {/* A shader slot binds the whole maps itself. Only the mesh material samples these views. */}
+        {!shaded && isDrawn !== false && canvasTexture?.slot.normalTexture && (
           <CanvasItemSurfaceSource
             slot={canvasTexture.slot}
             sampler={canvasTexture.sampler}

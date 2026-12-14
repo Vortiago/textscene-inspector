@@ -12,7 +12,7 @@ import {
   SHEET_HEIGHT,
   SHEET_REF,
 } from '../../../r3f/tiledUpload/tiledSheet.testkit';
-import { onlySlot } from '../../../r3f/canvasShader/slotProps.testkit';
+import { onlySlot, settleSlots } from '../../../r3f/canvasShader/slotProps.testkit';
 import { CanvasTextureBinding } from '../../../shaders/canvas/canvasTexture';
 
 vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
@@ -22,10 +22,10 @@ vi.mock('../../../r3f/canvasShader/CanvasShaderSlot', async () =>
 const HFRAMES = 4;
 const SHEET_WIDTH = 4096;
 
-function spriteAt(frame: number) {
+function spriteAt(frame: number, texture = SHEET_REF) {
   const heading = { type: 'node', attributes: { type: 'Sprite2D', name: 'S' } };
   const properties = parseSprite2D(heading, {
-    texture: SHEET_REF,
+    texture,
     hframes: String(HFRAMES),
     frame: String(frame),
   });
@@ -33,6 +33,23 @@ function spriteAt(frame: number) {
 }
 
 describe('Sprite2D over a sheet that uploads in bands', () => {
+  it('uses one copy for a shared diffuse, normal and specular map with the same sampler', async () => {
+    const sprite = await mountSheetSprite(
+      (frame) => spriteAt(frame, 'SubResource("Canvas")'),
+      [
+        {
+          id: 'Canvas',
+          type: 'CanvasTexture',
+          data: { diffuse_texture: SHEET_REF, normal_texture: SHEET_REF, specular_texture: SHEET_REF },
+        },
+      ]
+    );
+    await settleSlots();
+    for (let frame = 0; frame < SHEET_BANDS * 3; frame++) await sprite.tick();
+    expect(onlySlot().canvasTexture?.slot.normalTexture).toBeTruthy();
+    expect(sprite.gpu.rowsCopied()).toBe(SHEET_HEIGHT);
+  });
+
   it('fills the sampled canvas view once without a second upload for the unused mesh view', async () => {
     const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
     try {

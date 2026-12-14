@@ -13,7 +13,7 @@ export function useTiledUploads(textures: readonly THREE.Texture[], holdViews?: 
   const queue = useContext(TiledUploadContext);
   const work = useViewWork()?.textures;
   const job = useMemo(() => {
-    if (!queue) return null;
+    if (!queue || !textures.length) return null;
     const tiled = textures.filter((texture) => queue.needsTiling(texture));
     return tiled.length ? { id: Symbol(), queue, tiled, holdViews, work } : null;
   }, [queue, textures, holdViews, work]);
@@ -33,9 +33,12 @@ export function useTiledUploads(textures: readonly THREE.Texture[], holdViews?: 
     });
     return () => {
       current = false;
-      uploads.forEach((upload) => upload.cancel());
-      held?.release();
-      endWork?.();
+      // Let the next sampler set join unchanged uploads before the old holders leave.
+      queueMicrotask(() => {
+        uploads.forEach((upload) => upload.cancel());
+        held?.release();
+        endWork?.();
+      });
     };
   }, [job]);
 
