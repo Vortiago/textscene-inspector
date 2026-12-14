@@ -8,7 +8,8 @@
 
 import * as THREE from 'three';
 import { GpuResidency, residencyKey } from './gpuResidency';
-import { RGBA_BYTES, type MipLevel } from '../../resources/processing/mipChain';
+import type { MipLevel } from '../../resources/processing/mipChain';
+import { bandRows } from '../../resources/processing/textureBands';
 import { UNPACED, type UploadPacer } from './gpuPacer';
 
 /** What the queue asks of the GPU, so a test can stand in for it (`webglUploadRenderer.ts`). */
@@ -34,17 +35,6 @@ export interface TiledUpload {
   /** True once every row is on the GPU; false when the upload was cancelled first. */
   done: Promise<boolean>;
   cancel(): void;
-}
-
-/**
- * Bytes a band carries. A 2 MiB band, 128 rows of a 4096-wide texture, took 1.5–5 ms
- * in headless Chromium, so a frame fits several within its budget.
- */
-const BAND_BYTES = 2 * 1024 * 1024;
-
-/** Rows per band for a texture `width` pixels wide, at least one. */
-function bandRows(width: number): number {
-  return Math.max(1, Math.floor(BAND_BYTES / (width * RGBA_BYTES)));
 }
 
 /** One consumer waiting on an upload. */
