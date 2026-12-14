@@ -15,12 +15,14 @@ export function recordOptions(argv) {
     options: {
       allocations: { type: 'boolean' },
       uploads: { type: 'boolean' },
+      cpu: { type: 'boolean' },
       frames: { type: 'string' },
       gesture: { type: 'string' },
       out: { type: 'string' },
     },
   });
   if (values.out === '') throw new Error('--out needs a report path');
+  if (values.cpu && !values.uploads) throw new Error('--cpu needs --uploads');
   if (values.gesture !== undefined) {
     if (!values.allocations || values.uploads) throw new Error('--gesture needs --allocations');
     cameraGesture(values.gesture);
@@ -28,7 +30,7 @@ export function recordOptions(argv) {
   if (values.uploads) {
     if (values.allocations || values.frames !== undefined)
       throw new Error('--uploads records the load separately from --allocations and --frames');
-    return { fixture, uploads: true, out: values.out };
+    return { fixture, uploads: true, cpu: values.cpu, out: values.out };
   }
   if (!values.allocations) throw new Error('expected --allocations with --frames or --uploads for the load');
   const frames = Number(values.frames ?? DEFAULT_FRAMES);

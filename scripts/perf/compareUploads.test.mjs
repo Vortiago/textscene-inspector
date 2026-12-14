@@ -19,6 +19,41 @@ function run(calls, duration = 0) {
 }
 
 describe('texture upload comparison', () => {
+  it('uses the web gate window from the first reply through the final detach', () => {
+    const before = run([[4, 1]]);
+    const after = run([[4, 1]]);
+    const status = { statusAttached: [1, 180], statusDetached: [150, 320], replyTimes: [100] };
+    Object.assign(before.textureWork, status, {
+      longTasks: [
+        { startTime: 10, duration: 60 },
+        { startTime: 90, duration: 75 },
+        { startTime: 165, duration: 51 },
+        { startTime: 250, duration: 50 },
+        { startTime: 320, duration: 120 },
+      ],
+    });
+    Object.assign(after.textureWork, status, { replyTimes: [180] });
+    const result = compareReports([before, after]);
+    expect(result.results.slice(-3)).toMatchObject([
+      { metric: 'afterReplyMs', before: 220, after: 140 },
+      { metric: 'longTasksAfterReply', before: 2, after: 0 },
+      { metric: 'longestTaskAfterReplyMs', before: 75, after: 0 },
+    ]);
+    after.textureWork.replyTimes = [];
+    expect(compareReports([before, after]).results.some((r) => r.metric === 'afterReplyMs')).toBe(false);
+    after.textureWork.replyTimes = [-30];
+    expect(() => compareReports([before, after])).toThrow(/worker timestamps/);
+  });
+
+  it('keeps CPU sampling out of unprofiled comparisons', () => {
+    const runA = run([[8, 2]]);
+    const sampled = { ...runA, cpuIntervalUs: 1000 };
+    expect(() => compareReports([runA, sampled])).toThrow(/different environment/);
+    expect(() => compareReports([sampled, { ...sampled, cpuIntervalUs: 500 }])).toThrow(
+      /different environment/
+    );
+  });
+
   it('separates transfer sizes and call durations from page long tasks', () => {
     const whole = run([[12, 64]], 80);
     const bands = run([

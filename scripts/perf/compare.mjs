@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { batchTimes } from './batchTimes.mjs';
 import { uploadBytes } from './uploadBytes.mjs';
+import { LONG_TASK_LIMIT_MS, longTasksAfterFirstReply } from '../e2e/textureWorkProbe.mjs';
 
 function timings({ ms, collections, allocations }, samples, label) {
   if (!Array.isArray(ms) || ms.length !== samples || ms.some((t) => !Number.isFinite(t) || t < 0))
@@ -106,6 +107,29 @@ function requirePreview({ fixture, browser, device, viewport, canvas }, sha256, 
     !/^[\da-f]{64}$/.test(sha256)
   )
     throw problem('expected a fixture, browser, device, viewport, canvas and opening PNG hash');
+}
+
+// A disk image can have no worker. Compare the worker window only when every recording has one.
+function compareReplyWindows(reports, runs) {
+  const windows = reports.map(({ textureWork }, i) => {
+    const { replyTimes, statusAttached, statusDetached } = textureWork;
+    if ([replyTimes, statusAttached, statusDetached].every((times) => times === undefined)) return null;
+    for (const times of [replyTimes, statusAttached, statusDetached]) {
+      if (!Array.isArray(times) || times.some((t) => !Number.isFinite(t) || t < 0))
+        throw new Error(`Invalid texture upload report ${i + 1}: invalid worker timestamps`);
+    }
+    const tasks = longTasksAfterFirstReply(textureWork, LONG_TASK_LIMIT_MS);
+    if (!tasks) return null;
+    const afterReplyMs = Math.max(...statusDetached) - Math.min(...replyTimes);
+    if (afterReplyMs < 0) return null;
+    return {
+      afterReplyMs,
+      longTasksAfterReply: tasks.length,
+      longestTaskAfterReplyMs: Math.max(0, ...tasks.map((task) => task.duration)),
+    };
+  });
+  if (windows.includes(null)) return;
+  runs.forEach((run, i) => Object.assign(run.rows.get(run.setup.fixture).metrics, windows[i]));
 }
 
 function uploadRun(report, index) {
@@ -395,6 +419,7 @@ export function compareReports(reports) {
   const uploads = reports.some((report) => report?.uploads !== undefined);
   const read = gpu ? gpuRun : edits ? editRun : uploads ? uploadRun : run;
   const runs = allocations ? allocationRuns(reports) : reports.map(read);
+  if (read === uploadRun && !allocations) compareReplyWindows(reports, runs);
   const { setup, rows } = runs[0];
   const results = [];
   for (const [index, other] of runs.entries()) {

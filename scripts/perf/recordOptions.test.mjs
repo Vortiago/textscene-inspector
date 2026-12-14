@@ -17,6 +17,13 @@ describe('recordOptions', () => {
     expect(() => recordOptions(['a.tscn', '--uploads', '--out', ''])).toThrow();
   });
 
+  it('samples CPU stacks only when requested for an upload recording', () => {
+    expect(recordOptions(['a.tscn', '--uploads', '--cpu'])).toMatchObject({ uploads: true, cpu: true });
+    expect(recordOptions(['a.tscn', '--uploads']).cpu).toBeUndefined();
+    expect(() => recordOptions(['a.tscn', '--cpu'])).toThrow(/--uploads/);
+    expect(() => recordOptions(['a.tscn', '--allocations', '--cpu'])).toThrow(/--uploads/);
+  });
+
   it('uses the panel window by default for an allocation sample', () => {
     expect(recordOptions(['a.tscn', '--allocations'])).toMatchObject({ allocations: true, frames: 120 });
   });

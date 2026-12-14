@@ -2,6 +2,7 @@ import { recordPreview } from './recordPreview.mjs';
 import { installTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
 import { TEXTURE_WORK_STATUS_TESTID } from '../visual/previewServer.mjs';
 import { uploadBytes } from './uploadBytes.mjs';
+import { CPU_INTERVAL_US, startTaskProfile } from './taskProfile.mjs';
 
 /** Installed before navigation. The sampling code runs in the browser with no imports. */
 export function installUploadProbe() {
@@ -118,9 +119,14 @@ export function installUploadProbe() {
   }
 }
 
-export async function recordUploads(browser, baseUrl, { fixture }) {
+export async function recordUploads(browser, baseUrl, { fixture, cpu }) {
   const initScripts = [[installUploadProbe], [installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID]];
   const options = { fixture, label: 'texture uploads', initScripts };
+  let finish;
+  if (cpu)
+    options.beforeNavigation = async (page) => {
+      finish = await startTaskProfile(page);
+    };
   return recordPreview(browser, baseUrl, options, async ({ page }) => {
     const { uploads, textureWork } = await page.evaluate(() => ({
       uploads: globalThis.__textsceneUploads,
@@ -128,6 +134,11 @@ export async function recordUploads(browser, baseUrl, { fixture }) {
     }));
     if (!uploads) throw new Error('Texture upload recording requires WebGL 2');
     if (!textureWork) throw new Error('Texture work probe was unavailable');
-    return { ...uploadBytes(uploads), uploads, textureWork };
+    const report = { ...uploadBytes(uploads), uploads, textureWork };
+    if (cpu) {
+      Object.assign(textureWork, await finish(textureWork.longTasks));
+      report.cpuIntervalUs = CPU_INTERVAL_US;
+    }
+    return report;
   });
 }

@@ -1,6 +1,4 @@
-import { sourceServer } from '../sourceServer.mjs';
-
-const SOURCES = '/packages/textscene-core/src/r3f/frameProfile/functionTimes/profileSources.ts';
+import { profileLabels } from './profileLabels.mjs';
 
 // Each node reports its own estimated bytes. Its children account for the allocations of callees.
 export function allocationSites(profile) {
@@ -45,23 +43,6 @@ export function allocationRows(sites, labelOf, frames) {
 export async function allocationReport(profile, frames, pageUrl) {
   const sites = allocationSites(profile);
   const urls = sites.flatMap(({ callFrame, caller }) => [callFrame.url, caller?.url]);
-  const resources = [...new Set(urls.filter(Boolean))];
-  const server = await sourceServer();
-  try {
-    const { readSourceMaps, profileFrameLabel } = await server.ssrLoadModule(SOURCES);
-    const maps = await readSourceMaps(resources, new URL(pageUrl));
-    const labelOf = ({ functionName, url, lineNumber, columnNumber }) => {
-      // DevTools positions start at zero. The panel reads one-based samples.
-      const frame = {
-        name: functionName,
-        resourceId: url ? resources.indexOf(url) : undefined,
-        line: lineNumber + 1,
-        column: columnNumber + 1,
-      };
-      return profileFrameLabel(frame, resources, maps);
-    };
-    return { samples: profile.samples.length, ...allocationRows(sites, labelOf, frames) };
-  } finally {
-    await server.close();
-  }
+  const labelOf = await profileLabels(urls, pageUrl);
+  return { samples: profile.samples.length, ...allocationRows(sites, labelOf, frames) };
 }

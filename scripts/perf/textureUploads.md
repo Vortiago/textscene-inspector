@@ -64,3 +64,34 @@ duration separately. A long task can include setup, parsing, image processing,
 shader compilation or screenshot work. Use its start and duration with each
 submission's `atMs` to check which calls ran during it. A smaller peak upload can
 span more frames, even when it leaves the editor responsive between bands.
+
+When every run has both a worker reply and a complete texture work window, the comparison
+also gives the time from the first reply to the last status removal (`afterReplyMs`).
+`longTasksAfterReply` and `longestTaskAfterReplyMs` use the same rule as the web gate.
+They include the task that receives the first reply if it ends after the reply. A gap
+between two texture jobs is still part of that window.
+
+## Find what ran during a long task
+
+Add `--cpu` to sample the page's main thread during loading. It adds profiling overhead.
+Use ordinary `--uploads` recordings to check timings. The comparison requires the same
+sampling setting on both sides.
+
+```sh
+pnpm perf:record unit-noisetexture2d-4096-seamless.tscn --uploads --cpu --out /tmp/work.json
+node --input-type=module -e '
+  import { readFileSync } from "node:fs"
+  const { textureWork } = JSON.parse(readFileSync(process.argv[1], "utf8"))
+  for (const task of textureWork.longTasks) {
+    console.log(task.startTime, task.duration, task.cpu.samples)
+    console.table(task.cpu.sites.sort((a,b) => b.total - a.total).slice(0,16))
+  }
+' /tmp/work.json
+```
+
+The report gives the requested interval in microseconds (`cpuIntervalUs`) and the recorded
+range in page milliseconds (`textureWork.cpuWindow`). Chromium may switch processes at
+navigation. Early tasks can fall outside that range. A task with zero samples has no CPU
+attribution. Each site's `self` counts samples at that frame and `total` counts samples with
+that frame anywhere on the stack, once per sample. Parent and child totals overlap.
+These counts do not measure time on workers or the GPU.
