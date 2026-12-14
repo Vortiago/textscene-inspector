@@ -553,12 +553,8 @@
   position: absolute;
   inset: 0;
   z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   background: var(--tsi-bg-canvas);
-  color: var(--tsi-fg-muted);
-  font-size: var(--tsi-font-md);
+  color: #fff;
 }
 
 /* ── Drag-and-drop hint ──────────────────────────────────────────────── */

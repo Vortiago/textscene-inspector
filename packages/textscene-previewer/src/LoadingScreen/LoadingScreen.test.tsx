@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { openScene, type BootSplash, type ViewStatus } from '@textscene/renderer';
 import { LoadingScreen } from './LoadingScreen';
 
@@ -37,10 +37,39 @@ describe('<LoadingScreen>', () => {
     expect(loadingScreen()?.style.backgroundColor).toBe('rgba(0, 128, 255, 1)');
   });
 
-  it('covers the view before the view first reports', () => {
+  it.each([
+    [{ r: 1, g: 1, b: 1, a: 1 }, 'black'],
+    [{ r: 0.14, g: 0.14, b: 0.14, a: 1 }, 'white'],
+    [{ r: 0, g: 1, b: 0, a: 1 }, 'black'],
+    [{ r: 0, g: 0, b: 1, a: 1 }, 'white'],
+  ] as const)('keeps the label legible against the project colour %j', (color, ink) => {
+    render(<LoadingScreen status={statusLoading({ ...SPLASH, color })} scene={scene} />);
+    expect(loadingScreen()?.style.color).toBe(ink);
+  });
+
+  it('names the stage before the view first reports, even for an unnamed scene', () => {
     render(<LoadingScreen status={null} scene={scene} />);
 
-    expect(loadingScreen()).not.toBeNull();
+    expect(screen.getByRole('status', { name: 'Loading scene' }).textContent).toBe('Preparing preview');
+  });
+
+  it('keeps the file name in place as new work arrives, then removes the screen on settle', () => {
+    const file = 'res://levels/city/市場 & stations.tscn';
+    const open = (status: ViewStatus | null) => <LoadingScreen scene={scene} file={file} status={status} />;
+    const { rerender } = render(open(null));
+    const name = screen.getByText('市場 & stations.tscn');
+    expect(loadingScreen()?.textContent).not.toContain('levels');
+    for (const [count, message] of [
+      [1, 'Loading 1 file'],
+      [4, 'Loading 4 files'],
+      [0, 'Drawing the first frame'],
+    ] as const) {
+      rerender(open(statusLoading(SPLASH, { ...NO_WORK, resources: count })));
+      expect(loadingScreen()?.contains(name)).toBe(true);
+      expect(loadingScreen()?.textContent).toContain(message);
+    }
+    rerender(open(statusLoading(null)));
+    expect(loadingScreen()).toBeNull();
   });
 
   it('leaves once the view has loaded', () => {
@@ -53,6 +82,14 @@ describe('<LoadingScreen>', () => {
     render(<LoadingScreen status={statusLoading({ ...SPLASH, image: 'res://splash.png' })} scene={scene} />);
 
     await waitFor(() => expect(screen.getByRole('img', { name: 'Boot splash' })).toBeDefined());
+  });
+
+  it('keeps the status when the splash bytes cannot be decoded', async () => {
+    render(<LoadingScreen status={statusLoading({ ...SPLASH, image: 'res://splash.png' })} scene={scene} />);
+    const image = await screen.findByRole('img', { name: 'Boot splash' });
+    fireEvent.error(image);
+    expect(image.hidden).toBe(true);
+    expect(screen.getByRole('status').textContent).toBe('Drawing the first frame');
   });
 
   it('counts the files still loading', () => {
@@ -70,6 +107,17 @@ describe('<LoadingScreen>', () => {
     render(<LoadingScreen status={statusLoading(SPLASH)} scene={scene} />);
 
     expect(loadingScreen()?.textContent).toBe('Drawing the first frame');
+  });
+
+  it('identifies worker texture work even when no file is in flight', () => {
+    render(<LoadingScreen status={statusLoading(SPLASH, { ...NO_WORK, textures: 1 })} scene={scene} />);
+
+    expect(loadingScreen()?.textContent).toBe('Preparing 1 texture');
+  });
+
+  it('names pending fonts separately when only fonts remain', () => {
+    render(<LoadingScreen status={statusLoading(SPLASH, { ...NO_WORK, fonts: 2 })} scene={scene} />);
+    expect(loadingScreen()?.textContent).toBe('Loading 2 fonts');
   });
 
   it('shows no image for a path the files lack (edge case)', async () => {

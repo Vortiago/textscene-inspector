@@ -56,7 +56,9 @@ interface WebviewAppProps {
 }
 
 function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
-  const [scene, setScene] = useState(firstScene);
+  const [{ scene, sceneFile }, setDocument] = useState<{ scene: Scene; sceneFile?: string }>({
+    scene: firstScene,
+  });
   const [looseFiles] = useState(() => {
     const { provider } = firstScene;
     return {
@@ -115,7 +117,7 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
             provider,
             rootScenePath: scenePath ?? undefined,
           });
-          setScene(sceneRef.current);
+          setDocument({ scene: sceneRef.current, sceneFile: scenePath ?? undefined });
         }
         // A capture before the shell reports on a new scene or text would show the scene before.
         if (isNewScene || message.content !== contentRef.current) {
@@ -160,6 +162,7 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
     <TscnPreviewShell
       panelId={panelId}
       scene={scene}
+      sceneFile={sceneFile}
       project={project ?? undefined}
       onNodeReveal={handleNodeReveal}
       onCopyNodePath={handleCopyNodePath}

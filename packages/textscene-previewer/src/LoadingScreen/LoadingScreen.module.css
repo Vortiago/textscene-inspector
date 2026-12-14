@@ -3,11 +3,9 @@
   position: absolute;
   inset: 0;
   z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: hidden;
   background: var(--tsi-bg-canvas);
+  color: #fff;
 }
 
 .image {
@@ -52,37 +50,178 @@
   image-rendering: pixelated;
 }
 
-/* Light on a shadow, so it reads on any splash colour. */
-.progress {
+/* Also fills the web previewer's file fetch overlay, before there is a renderer view. */
+.indicator {
   position: absolute;
-  bottom: var(--tsi-space-4);
-  right: var(--tsi-space-4);
+  inset: 0;
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: size;
+  overflow: hidden;
+  font-family: var(--tsi-font-ui);
+}
+
+.progress {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--tsi-space-2);
-  color: #e0e0e0;
-  font-size: 12px;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 80%);
+  gap: clamp(1.5rem, 4.5cqh, 2.75rem);
+  max-width: min(90cqw, 34rem);
 }
 
-/* A transform animation runs on the compositor, so it turns while a shader compile holds the main thread. */
-.spinner {
-  width: 20px;
-  height: 20px;
-  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
-  border-top-color: currentColor;
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
+.cube {
+  position: relative;
+  flex: none;
+  width: clamp(4rem, 11cqmin, 7rem);
+  aspect-ratio: 1;
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+/* An isometric grid under the cube fades into the project's own colour. */
+.cube::before {
+  content: '';
+  position: absolute;
+  inset: 18% -180% -48%;
+  background:
+    repeating-linear-gradient(30deg, #86bfff42 0 1px, transparent 1px 20px),
+    repeating-linear-gradient(-30deg, #86bfff42 0 1px, transparent 1px 20px),
+    radial-gradient(ellipse, #2780ff4d, transparent 65%);
+  mask-image: radial-gradient(ellipse, black 12%, transparent 69%);
+}
+
+.cube svg {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  color: #2366d7;
+}
+
+.cube svg:nth-child(2) {
+  bottom: 17%;
+  color: #2695ef;
+  --lift: -18%;
+}
+
+.cube svg:last-child {
+  bottom: 34%;
+  color: #38bdf8;
+  --lift: -36%;
+}
+
+/* The transform keeps moving on the compositor while the first draw compiles shaders. */
+@media (prefers-reduced-motion: no-preference) {
+  .cube svg:not(:first-child) {
+    animation: lift 1.2s ease-in-out infinite alternate;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
+@keyframes lift {
+  from {
+    transform: translateY(var(--lift));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.caption {
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+}
+
+.name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(1.125rem, 1rem + 0.5cqw, 1.625rem);
+  font-weight: 600;
+  line-height: 1.3;
+  margin-bottom: var(--tsi-space-2);
+}
+
+.stage {
+  display: block;
+  font-size: clamp(0.875rem, 0.8rem + 0.25cqw, 1.0625rem);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The picture or a transparent project colour can put anything behind the text. */
+.loadingScreen[data-translucent] > :is(.indicator:only-child, .image[hidden] + .indicator) .caption,
+.image:not([hidden]) + .indicator .progress {
+  padding: var(--tsi-space-3) var(--tsi-space-4);
+  box-sizing: border-box;
+  border: 1px solid #ffffff30;
+  border-radius: 0.75rem;
+  color: white;
+  background: #121b2b;
+  box-shadow: 0 4px 18px #0003;
+}
+
+/* Keep the centre of an authored splash clear. */
+.image:not([hidden]) + .indicator .progress {
+  flex-direction: row;
+  gap: var(--tsi-space-4);
+  align-self: end;
+  margin-bottom: max(0.5rem, 30cqh - 6.75rem);
+}
+
+.image:not([hidden]) + .indicator .caption {
+  text-align: start;
+}
+
+.image:not([hidden]) + .indicator .name {
+  margin-bottom: 2px;
+  font-size: var(--tsi-font-lg);
+}
+
+.image:not([hidden]) + .indicator .stage {
+  font-size: var(--tsi-font-md);
+}
+
+.image:not([hidden]) + .indicator .cube {
+  width: clamp(1.75rem, 7cqh, 2.25rem);
+}
+
+.image:not([hidden]) + .indicator .cube::before {
+  display: none;
+}
+
+@container (height < 28rem) {
+  .image:not([hidden]) + .indicator .progress {
+    padding: var(--tsi-space-1) var(--tsi-space-3);
+  }
+}
+
+@container (height < 20rem) {
+  .progress {
+    margin-top: 3rem;
+    gap: var(--tsi-space-4);
+  }
+
+  .cube {
+    width: 2.5rem;
+  }
+}
+
+@container (height < 15rem) {
+  .progress {
+    flex-direction: row;
+  }
+
+  .caption {
+    text-align: start;
+  }
+
+  .cube::before {
+    display: none;
+  }
+}
+
+@container (height < 10rem) or ((height < 15rem) and (width < 11rem)) {
+  .cube {
+    display: none;
   }
 }

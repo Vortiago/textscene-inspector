@@ -3,7 +3,12 @@ import { CLEAN_LOAD, fakeGate } from './gate.testkit.mjs';
 import { checkLoadingScreen } from './loadingScreenScenario.mjs';
 
 const SHOWN = {
-  seen: { wasShown: true, color: 'rgb(0, 128, 255)', image: 256 },
+  seen: {
+    wasShown: true,
+    color: 'rgb(0, 128, 255)',
+    image: 256,
+    indicator: { file: 'unit-boot-splash.tscn', centered: true, belowCenter: true },
+  },
   isAttached: false,
   diagnostics: CLEAN_LOAD,
 };
@@ -30,4 +35,12 @@ describe('checkLoadingScreen', () => {
   it('fails a screen still shown after the first whole frame', () => {
     expect(failuresOf({ isAttached: true })).toHaveLength(1);
   });
+
+  it.each([{ centered: false }, { belowCenter: false }, { file: 'old.tscn' }])(
+    'fails a misplaced status or stale file name %j',
+    (change) => {
+      const indicator = { ...SHOWN.seen.indicator, ...change };
+      expect(failuresOf({ seen: { ...SHOWN.seen, indicator } })).toHaveLength(1);
+    }
+  );
 });
