@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
+import { bakedLocal, glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
 import { applyNodeTransform, decomposeForR3F } from '../../nodeTransform';
 import { declaredPoses } from '../../animation/declaredPose';
 import { identityTransform3D } from '../../../godot/math/transform3d';
@@ -75,4 +75,19 @@ describe('glbPose', () => {
     expect(target.position.toArray()).toEqual([4, 5, 6]);
     expect(target.updateMatrix).toBe(THREE.Object3D.prototype.updateMatrix);
   });
+});
+
+describe('bakedLocal', () => {
+  const local = { ...identityTransform3D(), origin: { x: 6, y: 0, z: 0 } };
+  it('keeps a top-level offset in scene units and scales its basis', () => {
+    const result = bakedLocal(local, true, 2);
+    expect(result.basis_x.x).toBe(2);
+    expect(result.origin).toEqual(local.origin);
+  });
+  it('round trips nested offsets without changing the basis', () => {
+    const result = bakedLocal(local, false, 2);
+    expect(result.origin.x).toBe(3);
+    expect(bakedLocal(result, false, 0.5)).toEqual(local);
+  });
+  it('reuses the local for a unit bake', () => expect(bakedLocal(local, false, 1)).toBe(local));
 });

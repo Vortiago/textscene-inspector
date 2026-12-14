@@ -18,13 +18,15 @@ import {
 } from '../../../godot/rendering/meshBlendShapes';
 import { joinPath } from '../../../utils/nodePath';
 import { flattenGlbObjects, glbObjectName, type GlbObjectEntry } from './glbHierarchy.js';
+import type { GlbFrameSeats } from './glbFrameSeats';
 import { applyGlbFrameOverride, applyGlbSkeletonOverrides } from './glbFrameOverrides.js';
-import { writeNodeTransform } from './glbNodeTransform.js';
+import { bakedBoneScale } from '../../../resources/formats/glb/godotNodes';
+import { bakedLocal, writeNodeTransform } from './glbNodeTransform.js';
 import { findGlbFrame, findGlbNode, findGlbTarget, matchGlbNode } from './glbPathLookup.js';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 
 /** The Godot path below the GLB root of the node an override names. */
-function glbOverridePath(override: TscnNode): string {
+export function glbOverridePath(override: TscnNode): string {
   return joinPath(override.instanceSubPath ?? '', override.name);
 }
 
@@ -135,12 +137,12 @@ export function applyGlbNodeOverrides(
   root: THREE.Object3D,
   overrides: readonly TscnNode[],
   entries: readonly GlbObjectEntry[] = flattenGlbObjects(root),
-  rootProperties?: Readonly<Record<string, string>>
+  rootProperties?: Readonly<Record<string, string>>,
+  scene?: GlbFrameSeats,
+  worldRoot: THREE.Object3D | null = null
 ): Set<string> {
   // A transform on a bone's content composes onto its pose, in either heading order.
-  applyGlbSkeletonOverrides(root, entries, overrides, (node) =>
-    isApplicableGlbOverride(node) ? glbOverridePath(node) : undefined
-  );
+  applyGlbSkeletonOverrides(root, entries, overrides, scene, worldRoot);
   resetAuthoredBlendShapes(root);
   const rootMesh = rootProperties && blendShapeMeshInstance(root);
   if (rootProperties && rootMesh) writeBlendShapes(root, rootMesh, blendShapeWeights(rootProperties));
@@ -172,7 +174,8 @@ function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], o
   if (weights) writeBlendShapes(root, blendShapeMeshInstance(target), weights);
   if (!transform) return false;
 
-  writeNodeTransform(target, decomposeForR3F(transform));
+  const bake = target === root ? 1 : bakedBoneScale(root);
+  writeNodeTransform(target, decomposeForR3F(bakedLocal(transform, !override.instanceSubPath, bake)));
   return true;
 }
 

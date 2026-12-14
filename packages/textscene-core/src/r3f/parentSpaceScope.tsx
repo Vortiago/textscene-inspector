@@ -9,6 +9,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { extend } from '@react-three/fiber';
 import * as THREE from 'three';
+import { SpaceAnchoredObject } from './SpaceAnchoredObject';
 import type { TscnNode } from '../parser/types.js';
 import { spaceFamilyOf, type SpaceFamily } from '../godot/scene/parentSpace.js';
 import { isTopLevelItem } from './canvasPaintOrder.js';
@@ -19,7 +20,7 @@ const WorldRootContext = createContext<THREE.Object3D | null>(null);
 WorldRootContext.displayName = 'WorldRootContext';
 
 /** The object the viewport's scene tree hangs from, or `null` outside a dispatcher. */
-function useWorldRoot(): THREE.Object3D | null {
+export function useWorldRoot(): THREE.Object3D | null {
   return useContext(WorldRootContext);
 }
 
@@ -85,7 +86,15 @@ export function ParentSpaceScope({ node, children }: { node: TscnNode; children:
  * function `attach` on every mount and reorder, and its cleanup on removal. An `object3D`, not a
  * group, so no canvas key resets. The key remounts it into a new target.
  */
-export function AttachedToObject({ target, children }: { target: THREE.Object3D; children: ReactNode }) {
+export function AttachedToObject({
+  target,
+  scale = 1,
+  children,
+}: {
+  target: THREE.Object3D;
+  scale?: number;
+  children: ReactNode;
+}) {
   // Stable per target: R3F detaches and attaches again when the function changes.
   const attachToTarget = useCallback(
     (_parent: unknown, self: THREE.Object3D) => {
@@ -95,38 +104,10 @@ export function AttachedToObject({ target, children }: { target: THREE.Object3D;
     [target]
   );
   return (
-    <object3D key={target.uuid} attach={attachToTarget}>
+    <object3D key={target.uuid} attach={attachToTarget} scale={scale}>
       {children}
     </object3D>
   );
-}
-
-/**
- * An object whose world matrix composes from `space`, not from its parent, as a `top_level`
- * Node3D's does (`node_3d.cpp:656-660`). It stays in its parent's subtree, where visibility still
- * reaches it (`:1132-1143`). `space` is the world root, which three updates first.
- */
-class SpaceAnchoredObject extends THREE.Object3D {
-  constructor(private readonly space: THREE.Object3D) {
-    super();
-  }
-
-  override updateMatrixWorld(_force?: boolean): void {
-    this.composeFromSpace();
-    this.matrixWorldNeedsUpdate = false;
-    for (const child of this.children) child.updateMatrixWorld(true);
-  }
-
-  override updateWorldMatrix(updateParents: boolean, updateChildren: boolean): void {
-    if (updateParents) this.space.updateWorldMatrix(true, false);
-    this.composeFromSpace();
-    if (updateChildren) for (const child of this.children) child.updateWorldMatrix(false, true);
-  }
-
-  private composeFromSpace(): void {
-    if (this.matrixAutoUpdate) this.updateMatrix();
-    this.matrixWorld.multiplyMatrices(this.space.matrixWorld, this.matrix);
-  }
 }
 
 /** An element, not a `<primitive>`: R3F builds it from `args`, so it takes children like any group. */
