@@ -58,6 +58,12 @@ full suite, the builds, the packaging and the area tests on each pull request. W
 CI job fails, fix the cause.
 
 - Every package that ships tests defines `type-check:tests`.
+- Before pushing, check past review findings in the area you changed. Check the whole diff
+  for other instances of each confirmed problem.
+- Turn repeated review findings and measured performance regressions into checks. Extend an
+  existing check first. When ESLint can distinguish the pattern, test that the rule flags the
+  original code and accepts the fix and a similar valid use. Test runtime behaviour directly,
+  including extra work per frame. For judgement calls, record a short example in the relevant guide.
 - Run `pnpm lint:fixtures scenes/fixtures/<file.tscn>` as soon as you create or edit a fixture,
   before building or capturing it. Use a stored `transform = Transform3D(...)` for Node3D poses.
 - A negative `edge-*` fixture must error. `fixtureLint.test.ts` checks it.

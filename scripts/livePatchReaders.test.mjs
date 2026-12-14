@@ -95,6 +95,10 @@ const NEEDS_NO_OVERLAY = new Map([
     'r3f/canvasItemPass/writtenVisibility.ts',
     'Reads the type and `top_level` of each child and the container properties that pick its pages, which no pass patches.',
   ],
+  [
+    'r3f/internal/glb-scene-root/glbPoseTree.ts',
+    'Builds the imported frames and their initial poses before attachment and relay writes.',
+  ],
   ['r3f/liveSceneTree.ts', 'Builds the tree that the patches are keyed by.'],
   ['r3f/uniqueNameOwner.ts', 'Reads the `%Name` tables, which no pass patches.'],
   ['r3f/useLiveSceneTree.ts', 'The hooks that hand out the tree and its nodes.'],

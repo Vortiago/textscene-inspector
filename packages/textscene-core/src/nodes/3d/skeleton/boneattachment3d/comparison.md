@@ -23,6 +23,11 @@ The previewer seats the node on the bone pose over the live scene tree, after th
 the bone poses a clip writes. The scene API reads the seated local transform unless a relay writes it.
 An unbound attachment keeps its own transform.
 
+The same setters apply to an attachment imported from a GLB. It starts on its imported bone,
+so an invalid name leaves it at the import pose. An attachment added by the scene can ride
+a bone of the imported Skeleton3D by name or index. A driver writes to the same bone table
+that poses the skinned mesh.
+
 An external attachment can bind before its skeleton enters the tree. Each skeleton signals after
 its children enter. A listener uses its skeleton's position when it receives the signal
 (`bone_attachment_3d.cpp:299-311`, `skeleton_3d.cpp:296-301,347`). A modifier that copies a node
@@ -80,5 +85,3 @@ substitution.
 ## Known limitations
 
 - Riders can differ when Godot continues processing a modifier chain on a skeleton configured to run while paused ([#2234](https://github.com/Vortiago/textscene-inspector/issues/2234)).
-
-- **Not drawn** A scene override of `bone_name`, `bone_idx`, `override_pose` or `use_external_skeleton` on a `BoneAttachment3D` in an instanced GLB is ignored with a warning, where Godot reads it.

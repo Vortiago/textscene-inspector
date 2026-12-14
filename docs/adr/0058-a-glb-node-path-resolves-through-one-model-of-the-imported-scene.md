@@ -29,8 +29,10 @@ binds nothing.
   for the matrix of its node, never `matrixWorld`.
 - An imported Skeleton3D uses the importer's bone order. The previewer applies the same setters
   as for a Skeleton3D in the scene. Each GLB instance gets its own local bone poses.
-- The previewer warns once per ignored property on each frame. These properties are `motion_scale`
-  and the drive properties of a BoneAttachment3D.
+- The attachment pass reads the imported frames at their Godot paths. It applies the same setters
+  to an imported BoneAttachment3D as to a scene attachment, starting at its imported bone pose.
+  The display tree keeps its object paths.
+- The previewer warns once per skeleton for an ignored `motion_scale`.
 - Rejected: a fuzzy match that falls back when the exact path fails. It gives the wrong answer
   silently, and it needs a second model to explain a miss.
 
