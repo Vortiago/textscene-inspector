@@ -170,12 +170,13 @@ export function timeOursIn(browser, baseUrl, capture, frames) {
  */
 export async function profileCanvas(page, frames, { saturate, draws, canvas } = {}, opening) {
   const calibrationFrames = saturate === true ? GPU_TIME_WARMUP_FRAMES : 0;
-  const options = { frames };
+  const options = { frames, waitForGpu: true };
   if (saturate) options.saturate = saturate;
   if (draws) options.draws = true;
   const views = await page.evaluate(
     async ({ options, calibrationFrames }) => {
-      if (calibrationFrames) await globalThis.textscene.profile({ frames: calibrationFrames });
+      if (calibrationFrames)
+        await globalThis.textscene.profile({ frames: calibrationFrames, waitForGpu: true });
       return globalThis.textscene.profile(options);
     },
     { options, calibrationFrames }

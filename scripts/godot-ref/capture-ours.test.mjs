@@ -155,7 +155,7 @@ describe('profileCanvas', () => {
 
   it('leaves a regular profile at one request', async () => {
     const one = { frames: 80, mode: 'display', displayTicks: 80 };
-    expect(await record([[one]])).toEqual({ result: one, calls: [{ frames: 80 }] });
+    expect(await record([[one]])).toEqual({ result: one, calls: [{ frames: 80, waitForGpu: true }] });
   });
 
   it('checks the recorded canvas against the requested size', async () => {
@@ -191,7 +191,10 @@ describe('profileCanvas', () => {
       await record([[{ mode: 'display', frames: GPU_TIME_WARMUP_FRAMES }], [one]], { saturate: true })
     ).toEqual({
       result: one,
-      calls: [{ frames: GPU_TIME_WARMUP_FRAMES }, { frames: 80, saturate: true }],
+      calls: [
+        { frames: GPU_TIME_WARMUP_FRAMES, waitForGpu: true },
+        { frames: 80, waitForGpu: true, saturate: true },
+      ],
     });
   });
 
@@ -199,7 +202,7 @@ describe('profileCanvas', () => {
     const one = { frames: 80, mode: 'saturated', displayTicks: 10, framesPerDisplayFrame: 8 };
     expect(await record([[one]], { saturate: 8 })).toEqual({
       result: one,
-      calls: [{ frames: 80, saturate: 8 }],
+      calls: [{ frames: 80, waitForGpu: true, saturate: 8 }],
     });
     await expect(record([[one]], { saturate: 4 })).rejects.toThrow('expected 4 frames per display tick');
   });
@@ -209,8 +212,8 @@ describe('profileCanvas', () => {
     const run = await record([[{}], [one]], { draws: true, saturate: true });
     expect(run.result).toBe(one);
     expect(run.calls).toEqual([
-      { frames: GPU_TIME_WARMUP_FRAMES },
-      { frames: 80, draws: true, saturate: true },
+      { frames: GPU_TIME_WARMUP_FRAMES, waitForGpu: true },
+      { frames: 80, waitForGpu: true, draws: true, saturate: true },
     ]);
   });
 

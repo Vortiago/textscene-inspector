@@ -12,6 +12,8 @@ export interface RecordOptions {
   frames?: number;
   /** Extra draws can slow the page. True uses the GPU timing, a fixed count repeats the load. */
   saturate?: boolean | number;
+  /** Collect delayed results after the last measured frame. A saturated run always does this. */
+  waitForGpu?: boolean;
   /** Times each draw call and each clear on the GPU too, at the cost of a query each. False by default. */
   draws?: boolean;
   /** A part each frame of the recording draws without, so the frame time shows that part's cost. */
@@ -30,8 +32,9 @@ const DEFAULT_FRAMES = 120;
 /** A recording with no frame for this long fails: a hidden view or a background tab draws none. */
 const STALLED_RECORDING_MS = 5000;
 
-// Resolve with the remaining queries marked pending if the driver or view stops making progress.
-const GPU_WAIT_MS = 2000;
+// Slow drivers can deliver an entire run in one group, seconds after the last measured draw.
+const GPU_WAIT_MS = 10_000;
+const SATURATED_WAIT_MS = 2000;
 
 /** The frames and draw sums of one recording, which a profile fills and finishes. */
 export class Recording {
@@ -54,6 +57,7 @@ export class Recording {
   /** The profile counts only ticks driven by the display here. */
   displayTicks = 0;
   readonly timesDraws: boolean;
+  readonly gpuWaitMs: number;
   readonly without: DrawnPart | null;
   readonly result: Promise<FrameRecording>;
   /** Written only by `finish` and `fail`: the profile drops a settled recording at the next frame. */
@@ -62,7 +66,7 @@ export class Recording {
   private reject!: (error: Error) => void;
 
   constructor(
-    { frames = DEFAULT_FRAMES, draws = false, without }: RecordOptions,
+    { frames = DEFAULT_FRAMES, draws = false, without, waitForGpu = false }: RecordOptions,
     readonly framesPerDisplayFrame = 1,
     public firstFrame = 0
   ) {
@@ -76,6 +80,7 @@ export class Recording {
     }
     this.frames = frames;
     this.timesDraws = draws;
+    this.gpuWaitMs = waitForGpu ? GPU_WAIT_MS : framesPerDisplayFrame > 1 ? SATURATED_WAIT_MS : 0;
     this.without = without ?? null;
     this.result = new Promise((resolve, reject) => {
       this.resolve = resolve;
@@ -130,11 +135,11 @@ export class Recording {
     return !this.isSettled && frame >= this.firstFrame && frame <= this.lastFrame;
   }
 
-  /** A burst can submit all its frames before the driver returns the first sample. */
+  /** A recording can submit all its frames before the driver returns the first sample. */
   waitForGpu(finish: () => void): void {
     clearTimeout(this.stallTimer);
     this.onGpuReady = finish;
-    this.stallTimer = setTimeout(finish, GPU_WAIT_MS);
+    this.stallTimer = setTimeout(finish, this.gpuWaitMs);
   }
 
   gpuReady(): void {

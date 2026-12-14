@@ -406,15 +406,21 @@ row names the step, object and material. Reports without matching rows or with n
 GPU samples cannot be compared.
 
 `recording.timings.gpuSamples` counts the recorded frames whose GPU queries completed
-in time. Ordinary recordings report at the last draw. A saturated recording returns to
-normal drawing immediately, then collects outstanding results for up to two seconds.
-It includes only work from its own measured frames. The warm-up, later scene changes
-and collection time stay outside its totals.
+in time. `ref:ours --gpu-time` uses `textscene.profile({ waitForGpu: true })`. After
+the last draw the view continues to render normally while the report waits for
+outstanding results for up to ten seconds. The driver can return several seconds
+of work at once. Only queries from measured frames count. Warm-up, later edits
+and collection time stay outside the totals.
+
+Without that option a display recording returns at the last draw and a saturated
+recording waits up to two seconds. The editor ends function sampling at the last
+measured frame. Its separate draw recording waits for GPU results and reports its
+own sample counts in the issue so each table shows its coverage.
 
 With a timer, `gpuSamples`, `gpuPending` and `gpuDropped` add up to the frame count.
 Pending frames still have queries in flight when the report is ready. A dropped
 frame lost its queries, had no usable query or exceeded a queue limit. The profiler
-keeps ordinary samples for ten display ticks. A measured burst can keep up to 256
+keeps overlay samples for ten display ticks. An explicit recording can keep up to 256
 frames and 16,384 queries in flight. If results are missing, try fewer draws per tick
 or repeat without per-draw timing. Without a timer the three counts stay at zero.
 
