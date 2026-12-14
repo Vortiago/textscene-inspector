@@ -33,13 +33,12 @@ import {
 import { useAnimatedValueRegistry } from '../../../r3f/contexts/AnimatedValueContext';
 import { useBoneTransport } from '../../../r3f/contexts/AnimatedBonePosesContext';
 import {
-  attachmentsForClip,
+  samePlayback,
   attachmentClips,
   playbackFrames,
   mixerPlacementInputs,
 } from '../../3d/skeleton/boneattachment3d/attachmentPlayback.js';
 import type { ResourceSnapshot } from '../../../resources/reading';
-import { sameEntries } from '../../../utils/sameEntries.js';
 import { usePushedWrites } from '../../../r3f/animation/usePushedWrites';
 import { sameElements } from '../../../utils/sameElements';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
@@ -214,12 +213,9 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     if (!isPlaying || !selectedClip?.bones.length) return null;
     const targets = new Set(selectedClip.bones.map((bone) => bone.skeletonPath));
     return ({ roots, ctx }: SharedLiveTree, snapshot: ResourceSnapshot) =>
-      attachmentsForClip(
-        playbackFrames(liveTreeOf(roots, ctx), snapshot, targets, trackedTransforms),
-        targets
-      );
+      playbackFrames(liveTreeOf(roots, ctx), snapshot, targets, trackedTransforms);
   }, [isPlaying, selectedClip, trackedTransforms]);
-  const frames = useLiveTreeSelection(selectFrames, sameEntries);
+  const frames = useLiveTreeSelection(selectFrames, samePlayback);
   const mixerTargets = useMemo(mixerRelayTargets, []);
   const placement = useMemo(
     () => mixerPlacementInputs(frames, trackedTransforms),

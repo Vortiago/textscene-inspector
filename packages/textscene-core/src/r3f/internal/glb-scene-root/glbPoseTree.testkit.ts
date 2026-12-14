@@ -1,9 +1,10 @@
 import { fileBytes } from '@textscene/dev-kit';
 import { join } from 'node:path';
-import { fixturesDir } from '../../../parser/testing/parserKit';
+import { fixturesDir, translated } from '../../../parser/testing/parserKit';
 import { TscnParser } from '../../../parser/TscnParser';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
-import { AS_BONES } from '../../../resources/formats/glb/testing/noSidecar';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
+import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
 import { LiveTree, liveTreeOf } from '../../liveSceneTree';
 import { contextOver } from '../../liveSceneTree.testkit';
@@ -30,3 +31,30 @@ export function afterLayoutWalk(tree: LiveTree) {
   new LiveTree(tree.roots, { ...tree.ctx, glbCache: undefined }).at('Root/Model');
   return new LiveTree(tree.roots, tree.ctx);
 }
+
+export const renamedAttachmentGlb = (name: string, x = 0) =>
+  createGLBMesh(
+    nodesGlb(
+      [
+        { name: 'Armature', children: [1, 2] },
+        { name, translation: [x, 0, 0], children: [3] },
+        { name: 'Body', mesh: 0, skin: 0 },
+        { name: 'Sword', mesh: 0 },
+      ],
+      { skins: [{ joints: [1] }] }
+    ),
+    { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, namingVersion: 1 } }
+  );
+
+export const attachedRig = `[node name="Rig" type="Skeleton3D" parent="Model/Armature/Skeleton3D/Sword"]
+transform = ${translated(3, 0, 0)}
+bones/0/name = "Pivot"
+bones/1/name = "Other"
+[node name="Drive" type="BoneAttachment3D" parent="Model/Armature/Skeleton3D/Sword/Rig"]
+bone_idx = 1
+override_pose = true
+[node name="Flag" type="BoneAttachment3D" parent="Model/Armature/Skeleton3D/Sword/Rig"]
+bone_idx = 0
+[node name="Marker" type="Node3D" parent="Model/Armature/Skeleton3D/Sword/Rig/Flag"]
+transform = ${translated(1, 0, 0)}
+`;
