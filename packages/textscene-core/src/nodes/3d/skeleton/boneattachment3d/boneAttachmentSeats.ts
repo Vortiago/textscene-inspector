@@ -9,6 +9,7 @@
  * THREE object in the pass, as the pose model is.
  */
 
+import { displayPath, poseTree } from '../../../../r3f/internal/glb-scene-root/glbPoseTree';
 import { externalBoneSeat, seatParent } from './attachmentSeatSpace.js';
 import type { Node3DProperties } from '../../../base/node3d/types.js';
 import { sameData } from '../../../../utils/sameData.js';
@@ -57,6 +58,7 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
   const seats = new Map<string, PlacedSeat>();
   const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
   const attachments = sceneAttachments(tree, snapshot);
+  tree = poseTree(tree);
   const placed = new Map(attachments.updates?.seats);
   for (const [path, patch] of patches) placed.set(path, patch);
   const globals = new Map<string, Transform3D>();
@@ -80,7 +82,13 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
       seatOf(link, tree, patches, placed, globalAt, parentInverseAt, seats, attachments);
     descend();
   });
-  return seats.size ? keptSeats(tree, seats, attachments) : seats;
+  if (!seats.size) return seats;
+  keptSeats(tree, seats, attachments);
+  for (const [path, seat] of [...seats]) {
+    const display = displayPath(tree, path);
+    if (display !== path) seats.set(display, seat);
+  }
+  return seats;
 };
 
 const keepSeat = keptPerLivePath<PlacedSeat>(
@@ -100,10 +108,12 @@ function keptSeats(
   attachments: ReturnType<typeof attachmentBindings>
 ): Map<string, PlacedSeat> {
   const frames = attachments.updates?.frames;
-  for (const [path, seat] of seats) {
+  for (const [path, seat] of [...seats]) {
     const node = tree.at(path)?.step.node;
     if (!node) continue;
-    seats.set(path, keepSeat(frames?.get(seat.posePath) ?? node, path, seat));
+    const binding = attachments.bindings.get(path)!;
+    const framePath = binding.signalPath ?? binding.skeleton?.path ?? seat.posePath;
+    seats.set(path, keepSeat(frames?.get(framePath) ?? node, path, seat));
   }
   return seats;
 }
@@ -142,7 +152,7 @@ function seatOf(
     }
     return;
   }
-  const posePath = binding.signalPath ?? skeleton.path;
+  const posePath = displayPath(tree, binding.signalPath ?? skeleton.path);
   if (!binding.external) {
     // `set_transform(bone_global_pose)` (:311): the pose is the local transform, and the parent
     // that carries it is the skeleton the seat came off.

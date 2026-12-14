@@ -6,6 +6,7 @@
  * patches, which also move a mesh that draws behind its node to where Godot draws it.
  */
 
+import { displayPath, poseTree } from './internal/glb-scene-root/glbPoseTree';
 import { useMemo } from 'react';
 import type { TscnNode } from '../parser/types.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
@@ -69,7 +70,7 @@ function keptPatches(
   patches: Map<string, NodePatch>
 ): NodePatches {
   for (const [path, patch] of patches) {
-    const node = tree.at(path)?.step.node;
+    const node = (tree.at(path) ?? poseTree(tree).at(path))?.step.node;
     if (!node) continue;
     const previous = previousPatches(node);
     const kept = previous.get(path);
@@ -127,10 +128,21 @@ function sharesAttachmentTransforms(tree: LiveTree): boolean {
   return touches;
 }
 
+// Attachment readers use importer paths while dispatchers use display paths.
+function withDisplayPaths(tree: LiveTree, patches: NodePatches): NodePatches {
+  let both: Map<string, NodePatch> | undefined;
+  for (const [path, patch] of patches) {
+    const display = displayPath(tree, path);
+    if (display !== path) (both ??= new Map(patches)).set(display, patch);
+  }
+  return both ?? patches;
+}
+
 /** The RemoteTransform pass over `tree`, run once for both passes below, over the bones the stacks solve. */
 const relayPoses: LiveTreeDerivation<
   RelayPoses & { targets?: Set<string>; attachments(): ReturnType<typeof attachmentBindings> }
 > = (tree, snapshot) => {
+  tree = poseTree(tree);
   // Asked at most once: a tree with no relay that reads a pose solves no stack, and each ask
   // re-checks every read of the stacks.
   let files: ResourceSnapshot | undefined = snapshot;
@@ -156,9 +168,11 @@ const relayPoses: LiveTreeDerivation<
   const seats = attachments?.updates?.affectedSeats;
   const placed = seats?.size ? (locals.size ? mergedPatches(locals, seats) : seats) : locals;
   return {
-    placed,
-    drawn: poses.drawn,
-    targets: mixed?.updates?.relayPaths,
+    placed: withDisplayPaths(tree, placed),
+    drawn: withDisplayPaths(tree, poses.drawn),
+    targets:
+      mixed?.updates?.relayPaths &&
+      new Set([...mixed.updates.relayPaths].map((path) => displayPath(tree, path))),
     attachments: () =>
       attachments ?? attachmentBindings(tree, locals, inventory.hasAttachment ? followers : NO_PATCHES),
   };

@@ -11,6 +11,7 @@ import {
   replaceGlbObject,
   shareBoneTables,
   importedBoneTables,
+  importedRigScene,
   godotBoneRest,
   godotFrames,
   godotNodeName,
@@ -249,5 +250,26 @@ describe('localParts', () => {
       quaternion: [0, 0, 0, 1],
       scale: [1, 1, 1],
     });
+  });
+});
+
+describe('importedRigScene', () => {
+  it('keeps importer paths with no corresponding Three node', async () => {
+    const root = await createGLBMesh(RIG_GLB, NO_SIDECAR);
+    expect(importedRigScene(root)?.map((node) => node.path)).toContain('Armature/Skeleton3D/Hip');
+  });
+  it('shares the imported hierarchy across a bake and clone', async () => {
+    const root = await createGLBMesh(RIG_GLB, NO_SIDECAR);
+    const before = importedRigScene(root);
+    bakeBoneTables(root, 2);
+    expect(importedRigScene(cloneWithMaterials(root))).toBe(before);
+  });
+  it('retains the bake without projecting an unrigged GLB', async () => {
+    const root = await createGLBMesh(nodesGlb([{ name: 'Box', mesh: 0 }]), NO_SIDECAR);
+    bakeBoneTables(root, 2);
+    const copy = cloneWithMaterials(root);
+    expect(bakedBoneScale(copy)).toBe(2);
+    expect(importedBoneTables(copy)).toBeUndefined();
+    expect(importedRigScene(copy)).toBeUndefined();
   });
 });
