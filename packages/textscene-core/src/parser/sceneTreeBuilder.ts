@@ -78,6 +78,8 @@ export interface SceneSeating<N extends RawNode> extends SeatedPaths<N> {
   readonly roots: N[];
   /** Heading node to its copy in `roots`. A heading absent here is unreachable from the root. */
   readonly seated: ReadonlyMap<N, N>;
+  /** Navigation needs the override that the parent walk found before a later heading can replace it. */
+  readonly overrideParents: ReadonlyMap<N, N>;
   /** The root-relative path of each seated copy with a name, a copy a later sibling of its name replaced included. */
   readonly pathOf: ReadonlyMap<N, string>;
 }
@@ -146,6 +148,7 @@ function noScene<N extends RawNode>(): SeatingWithFallbacks<N> {
   return {
     roots: [],
     seated: new Map(),
+    overrideParents: new Map(),
     pathOf: new Map(),
     resolve: () => MISSING,
     ownership: emptyOwnership(),
@@ -206,6 +209,7 @@ function seatHeadings<N extends SceneNode<N>>(
   return {
     roots: [tables.root],
     seated: tables.seated,
+    overrideParents: tables.overrideParents,
     pathOf: dropContentSeatPaths(tables),
     resolve: seatedResolver(tables),
     ownership: tables.ownership,
@@ -270,6 +274,7 @@ function seatBelowParent<N extends SceneNode<N>>(
     if (anchor) {
       const seat = seatCopy(tables, node, resolveOwner);
       seat.instanceSubPath = anchor.subPath;
+      if (parentNode) tables.overrideParents.set(seat, parentNode);
       anchor.node.children.push(seat);
       register(tables, anchor.foldedParentPath, seat, anchor.node);
       return true;
@@ -485,6 +490,7 @@ interface SeatingTables<N> {
   readonly root: N;
   /** Written only by `seatCopy`: each heading's node to its copy. */
   readonly seated: Map<N, N>;
+  readonly overrideParents: Map<N, N>;
   /** The headings whose `owner=` walk a reader that sees the instance found a node for, or undefined in a parse. */
   readonly ownersFound: ReadonlySet<RawNode> | undefined;
   /** Written only by `claimOnFallback`, in file order. */
@@ -531,6 +537,7 @@ function newTables<N extends SceneNode<N>>(
   return {
     root,
     seated: new Map([[rootNode, root]]),
+    overrideParents: new Map(),
     ownersFound,
     rootFallbacks: [],
     undecidedKeys: new Set(),

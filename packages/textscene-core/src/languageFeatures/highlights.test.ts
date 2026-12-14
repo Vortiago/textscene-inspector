@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LanguageDocument } from './document';
-import { INSTANCED_TREE, LINE, NODE_TREE_HEAD, SCENE } from './fixtures.testkit';
+import { INSTANCED_TREE, LINE, NODE_TREE_HEAD, OVERRIDE_TREE, SCENE } from './fixtures.testkit';
 import { documentHighlights } from './highlights';
 
 describe('documentHighlights', () => {
@@ -141,4 +141,13 @@ describe('documentHighlights of a node under an instanced scene', () => {
 
     expect(lines).toEqual([6, 8, 10]);
   });
+});
+
+it('marks only the parent paths that resolved to the override at their heading', () => {
+  const document = new LanguageDocument(OVERRIDE_TREE);
+  const highlights = documentHighlights(document, {
+    line: 3,
+    character: document.lines[3]!.indexOf('Torso'),
+  });
+  expect(highlights.map(({ range }) => range.start.line)).toEqual([3, 4, 5]);
 });
