@@ -71,6 +71,19 @@ also gives the time from the first reply to the last status removal (`afterReply
 They include the task that receives the first reply if it ends after the reply. A gap
 between two texture jobs is still part of that window.
 
+Check what ran after the status cleared too. The first draw can bind a different
+view of a texture, so the same pixels can reach WebGL again after the last detach.
+
+- `afterStatusBytes` counts all payloads whose calls started at or after the final detach.
+- `lastUploadAfterReplyMs` measures from the first worker reply to the last recorded
+  upload's return, or zero if all calls finished before the reply.
+- `longestTaskAfterStatusMs` is the longest task over the gate's 50 ms threshold
+  starting at or after the final detach, or zero when none qualifies.
+
+These totals include unrelated uploads and tasks through the settled capture.
+Use the per-call context, texture ID and dimensions to identify repeated submissions.
+The timing ends at the WebGL call's return. The GPU can still be drawing.
+
 ## Find what ran during a long task
 
 Add `--cpu` to sample the page's main thread during loading. It adds profiling overhead.

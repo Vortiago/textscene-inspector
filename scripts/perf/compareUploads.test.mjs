@@ -34,15 +34,43 @@ describe('texture upload comparison', () => {
     });
     Object.assign(after.textureWork, status, { replyTimes: [180] });
     const result = compareReports([before, after]);
-    expect(result.results.slice(-3)).toMatchObject([
+    expect(result.results.slice(-6)).toMatchObject([
       { metric: 'afterReplyMs', before: 220, after: 140 },
       { metric: 'longTasksAfterReply', before: 2, after: 0 },
       { metric: 'longestTaskAfterReplyMs', before: 75, after: 0 },
+      { metric: 'afterStatusBytes', before: 0, after: 0 },
+      { metric: 'lastUploadAfterReplyMs', before: 0, after: 0 },
+      { metric: 'longestTaskAfterStatusMs', before: 120, after: 0 },
     ]);
     after.textureWork.replyTimes = [];
     expect(compareReports([before, after]).results.some((r) => r.metric === 'afterReplyMs')).toBe(false);
     after.textureWork.replyTimes = [-30];
     expect(() => compareReports([before, after])).toThrow(/worker timestamps/);
+  });
+
+  it('counts late payloads from the final detach and times the last call through its return', () => {
+    const before = run([
+      [8, 2],
+      [4, 1],
+      [16, 75],
+      [4, 2],
+    ]);
+    const after = run([
+      [8, 2],
+      [4, 1],
+      [4, 1],
+    ]);
+    const status = { statusAttached: [1, 145], statusDetached: [80, 200], replyTimes: [105, 40] };
+    Object.assign(before.textureWork, status);
+    Object.assign(after.textureWork, status, { statusDetached: [80, 220] });
+    const { results } = compareReports([before, after]);
+    expect(results.slice(-3)).toMatchObject([
+      { metric: 'afterStatusBytes', before: 20, after: 0 },
+      { metric: 'lastUploadAfterReplyMs', before: 262, after: 161 },
+      { metric: 'longestTaskAfterStatusMs', before: 0, after: 0 },
+    ]);
+    after.textureWork.statusDetached.pop();
+    expect(compareReports([before, after]).results.some((r) => r.metric === 'afterStatusBytes')).toBe(false);
   });
 
   it('keeps CPU sampling out of unprofiled comparisons', () => {

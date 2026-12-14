@@ -111,7 +111,7 @@ function requirePreview({ fixture, browser, device, viewport, canvas }, sha256, 
 
 // A disk image can have no worker. Compare the worker window only when every recording has one.
 function compareReplyWindows(reports, runs) {
-  const windows = reports.map(({ textureWork }, i) => {
+  const windows = reports.map(({ textureWork, uploads }, i) => {
     const { replyTimes, statusAttached, statusDetached } = textureWork;
     if ([replyTimes, statusAttached, statusDetached].every((times) => times === undefined)) return null;
     for (const times of [replyTimes, statusAttached, statusDetached]) {
@@ -120,12 +120,29 @@ function compareReplyWindows(reports, runs) {
     }
     const tasks = longTasksAfterFirstReply(textureWork, LONG_TASK_LIMIT_MS);
     if (!tasks) return null;
-    const afterReplyMs = Math.max(...statusDetached) - Math.min(...replyTimes);
+    const firstReply = Math.min(...replyTimes);
+    const detached = Math.max(...statusDetached);
+    const afterReplyMs = detached - firstReply;
     if (afterReplyMs < 0) return null;
+    // Binding a different sampler at the first draw can upload the same image after the status clears.
+    let afterStatusBytes = 0;
+    let lastUploadAfterReplyMs = 0;
+    let longestTaskAfterStatusMs = 0;
+    for (const { atMs, ms, bytes } of uploads) {
+      if (atMs >= detached) afterStatusBytes += bytes;
+      lastUploadAfterReplyMs = Math.max(lastUploadAfterReplyMs, atMs + ms - firstReply);
+    }
+    for (const { startTime, duration } of textureWork.longTasks) {
+      if (startTime >= detached && duration > LONG_TASK_LIMIT_MS)
+        longestTaskAfterStatusMs = Math.max(longestTaskAfterStatusMs, duration);
+    }
     return {
       afterReplyMs,
       longTasksAfterReply: tasks.length,
       longestTaskAfterReplyMs: Math.max(0, ...tasks.map((task) => task.duration)),
+      afterStatusBytes,
+      lastUploadAfterReplyMs,
+      longestTaskAfterStatusMs,
     };
   });
   if (windows.includes(null)) return;
