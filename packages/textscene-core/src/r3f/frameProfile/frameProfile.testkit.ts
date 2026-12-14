@@ -29,9 +29,14 @@ export function manualClock(): { now: () => number; advance: (ms: number) => voi
 export function profiledRendererMembers() {
   const info = {
     autoReset: true,
-    render: { calls: 0 },
+    render: { calls: 0, triangles: 0, lines: 0, points: 0 },
     programs: [] as unknown[],
-    reset: () => (info.render.calls = 0),
+    reset: () => {
+      info.render.calls = 0;
+      info.render.triangles = 0;
+      info.render.lines = 0;
+      info.render.points = 0;
+    },
   };
   const list = { opaque: [], transmissive: [], transparent: [] } as unknown as THREE.WebGLRenderList;
   const context = { getExtension: () => null, getParameter: () => null, getSupportedExtensions: () => [] };

@@ -142,6 +142,46 @@ describe('replayPass', () => {
     expect(calls).toEqual(['nodes', 'begin', 'state', 'use', 'set 2', 'draw', 'end']);
   });
 
+  it('starts at unit zero after a sampler edit, including a frame with no textures', () => {
+    const mesh = passMesh();
+    const base = texture('frame', 0);
+    const lut = texture('lookup', 1);
+    let active = [base, lut];
+    const { renderer, calls } = drawnOnce(mesh, {
+      setValue: (_calls, units) => {
+        for (const source of active) units.setTexture2D(source, units.allocateTextureUnit());
+      },
+    });
+    replayPass(renderer, mesh);
+    active = [];
+    replayPass(renderer, mesh);
+    base.version++;
+    active = [base];
+    replayPass(renderer, mesh);
+    expect(calls.filter((v) => /^(bind|upload)/.test(v))).toEqual([
+      'upload lookup',
+      'bind frame 0',
+      'bind lookup 1',
+      'upload frame',
+      'bind frame 0',
+    ]);
+  });
+
+  it('drops partial bindings after a failed uniform update', () => {
+    const mesh = passMesh();
+    let failing = true;
+    const { renderer, calls } = drawnOnce(mesh, {
+      setValue: (_calls, units) => {
+        units.setTexture2D(texture(failing ? 'aborted' : 'new', 0), units.allocateTextureUnit());
+        if (failing) throw new Error('uniform failed');
+      },
+    });
+    expect(() => replayPass(renderer, mesh)).toThrow('uniform failed');
+    failing = false;
+    expect(replayPass(renderer, mesh)).toBe(true);
+    expect(calls.filter((v) => v.startsWith('bind'))).toEqual(['bind new 0']);
+  });
+
   it("makes three's next draw upload its uniforms again after a replay, once", () => {
     const mesh = passMesh();
     const { renderer, calls } = drawnOnce(mesh);

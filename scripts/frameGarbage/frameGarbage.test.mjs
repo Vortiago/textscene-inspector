@@ -38,6 +38,46 @@ function reportedOnJsx(...lines) {
 const PER_FRAME = '/** @perFrame */';
 
 describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
+  it('catches repeated matrix snapshots in uniform bindings and allows retained scene snapshots', () => {
+    const binding = (get) =>
+      `const table = [{ uniform: "camera", godot: "source", ${PER_FRAME} value: ${get} }];`;
+    expect(
+      reportedOn(binding('({ mainCamera, camera }) => (mainCamera ?? camera).matrixWorld.clone()'))
+    ).toEqual(['bindingMatrixClone']);
+    expect(reportedOn(binding('frame => { return frame.camera.projectionMatrixInverse.clone(); }'))).toEqual([
+      'bindingMatrixClone',
+    ]);
+    expect(reportedOn(binding('({ camera }) => matrixOf(camera, camera.matrixWorld)'))).toEqual([]);
+    expect(reportedOn(binding('frame => frame.colour.clone()'))).toEqual([]);
+    expect(reportedOn(PER_FRAME, 'function snapshot(light) { return light.matrixWorld.clone(); }')).toEqual(
+      []
+    );
+  });
+
+  it('catches a fresh vector or singleton array returned for every surface of a binding', () => {
+    const direct = (get) =>
+      reportedOn(
+        "import * as THREE from 'three';",
+        `const bindings = [{ uniform: 'size', godot: 'source', ${PER_FRAME} value: ${get} }];`
+      );
+    expect(direct('({ width, height }) => new THREE.Vector2(width, height)')).toEqual(['bindingVector']);
+    expect(direct('frame => { return new THREE.Vector4(frame.r, frame.g, frame.b, 1); }')).toEqual([
+      'bindingVector',
+    ]);
+    expect(direct('frame => [frame.projection]')).toEqual(['bindingList']);
+    expect(direct('frame => retained(frame.camera, frame.width, frame.height)')).toEqual([]);
+    expect(direct('frame => listOf(frame.projection)')).toEqual([]);
+    expect(direct('frame => new Local.Vector2(frame.width, frame.height)')).toEqual([]);
+    expect(
+      reportedOn(
+        "import { Vector2 } from 'three';",
+        PER_FRAME,
+        'function snapshot(size) { return new Vector2(size.x, size.y); }'
+      )
+    ).toEqual([]);
+    expect(reportedOn(PER_FRAME, 'function snapshot(frame) { return [frame.view]; }')).toEqual([]);
+  });
+
   it('refuses for...of', () => {
     expect(reportedOn(PER_FRAME, 'function draw(set) { for (const item of set) item(); }')).toEqual([
       'forOf',
@@ -60,6 +100,48 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     expect(reportedOn(PER_FRAME, 'function draw(list, count) { list.length = count; }')).toEqual([
       'lengthWrite',
     ]);
+  });
+
+  it('follows calls on a class cached per renderer, both direct and through a local name', () => {
+    expect(
+      reportedOn(
+        "import { perObject as byOwner } from '@textscene/utils/perObject';",
+        'class Units {',
+        '  begin() { this.targets.length = 0; }',
+        '  finish() { this.textures.length = 0; }',
+        '  dispose() { this.unused.length = 0; }',
+        '}',
+        'const unitsOf = byOwner((gl) => new Units(gl));',
+        PER_FRAME,
+        'function draw(gl) {',
+        '  unitsOf(gl).begin();',
+        '  const units = unitsOf(gl);',
+        "  units['finish']();",
+        '}',
+        'function teardown(gl) { unitsOf(gl).dispose(); }'
+      )
+    ).toEqual(['lengthWrite', 'lengthWrite']);
+  });
+
+  it('accepts retaining capacity, cold methods, shadowed names and unrelated factories', () => {
+    expect(
+      reportedOn(
+        "import { perObject } from '@textscene/utils/perObject';",
+        "import { perObject as other } from './cache';",
+        'class Units {',
+        '  begin() { truncate(this.targets, 0); }',
+        '  /** @notPerFrame a new target needs storage */',
+        '  grow() { this.targets.length = 0; }',
+        '  teardown() { this.targets.length = 0; }',
+        '}',
+        'const unitsOf = perObject(() => new Units());',
+        'const unrelated = other(() => new Units());',
+        PER_FRAME,
+        'function draw(gl, key) { unitsOf(gl).begin(); unitsOf(gl).grow(); unitsOf(gl)[key](); unrelated(gl).teardown(); }',
+        PER_FRAME,
+        'function tick(unitsOf, gl) { unitsOf(gl).teardown(); }'
+      )
+    ).toEqual([]);
   });
 
   it('refuses a spread', () => {
@@ -283,6 +365,39 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
         '  const returned = []; returned.push(5);',
         '  { const returned = []; returned.push(6); view.inner = returned; }',
         '  return returned;',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('catches delete and reinsert on the same key to refresh draw order', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function read(cache, key, value) {',
+        '  cache.delete(key);',
+        '  cache.set(key, value);',
+        '  this.drawn.delete(value.id);',
+        '  this.drawn.add(value.id);',
+        '}'
+      )
+    ).toEqual(['reinsertedKey', 'reinsertedKey']);
+  });
+
+  it('leaves eviction, transfers between caches and guarded replacements alone', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function read(a, b, first, key, value) {',
+        '  a.delete(first);',
+        '  a.set(key, value);',
+        '  a.delete(key);',
+        '  b.set(key, value);',
+        '  if (value) b.delete(key);',
+        '  b.set(key, value);',
+        '  a.delete(key);',
+        '  key = first;',
+        '  a.set(key, value);',
         '}'
       )
     ).toEqual([]);

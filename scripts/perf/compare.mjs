@@ -5,11 +5,16 @@ import { batchTimes } from './batchTimes.mjs';
 import { uploadBytes } from './uploadBytes.mjs';
 import { LONG_TASK_LIMIT_MS, longTasksAfterFirstReply } from '../e2e/textureWorkProbe.mjs';
 
-function timings({ ms, collections, allocations }, samples, label) {
+function timings({ ms, collections, allocations, replacedClusterBytes }, samples, label) {
   if (!Array.isArray(ms) || ms.length !== samples || ms.some((t) => !Number.isFinite(t) || t < 0))
     throw new Error(`Invalid or missing samples for ${label}`);
   const { medianMs, p90Ms, maxMs, totalMs } = batchTimes(ms);
   const metrics = { medianMs, p90Ms, maxMs, totalMs };
+  if (replacedClusterBytes !== undefined) {
+    if (!Number.isSafeInteger(replacedClusterBytes) || replacedClusterBytes < 0)
+      throw new Error(`Invalid cluster allocation count for ${label}`);
+    metrics.replacedClusterBytes = replacedClusterBytes;
+  }
   if (allocations !== undefined) {
     if (!Number.isFinite(allocations?.bytesPerBatch) || allocations.bytesPerBatch < 0)
       throw new Error(`Invalid allocation count for ${label}`);
@@ -46,6 +51,7 @@ function cases({ results, times, programs, samples }) {
       defaultsSha256,
       checksum,
       finalRowsSha256,
+      clusterSha256,
       packedSha256,
       cameraSha256,
       casterSha256,
@@ -53,7 +59,7 @@ function cases({ results, times, programs, samples }) {
     if (name && Number.isSafeInteger(checksum))
       return {
         label: name,
-        output: { checksum, finalRowsSha256, packedSha256, cameraSha256, casterSha256 },
+        output: { checksum, finalRowsSha256, clusterSha256, packedSha256, cameraSha256, casterSha256 },
         measure,
       };
     if (!phase || !kind || typeof distinct !== 'boolean' || !defaultsSha256)
@@ -350,9 +356,19 @@ function gpuRun(report, index) {
   add('GPU frame', { lowMs, medianMs, highMs, gpuMs, frameMs, gpuBusyShare });
   if (lowMs > medianMs || medianMs > highMs || !frameMs || gpuBusyShare !== gpuMs / frameMs)
     throw problem('inconsistent frame spread or busy share');
+  const geometry = ['trianglesPerFrame', 'linesPerFrame', 'pointsPerFrame'];
+  const recordedGeometry = steps.some((s) => geometry.some((key) => s?.[key] !== undefined));
+  const recordedSpreads = steps.some((s) => s?.gpuSpread !== undefined);
   for (const s of steps) {
     if (!named(s?.step)) throw problem('unnamed step');
     const step = { gpuMs: s.gpuMs, drawCallsPerFrame: s.drawCallsPerFrame };
+    if (recordedGeometry) for (const key of geometry) step[key] = s[key];
+    if (recordedSpreads) {
+      const spread = s.gpuSpread;
+      if (!spread || spread.lowMs > spread.medianMs || spread.medianMs > spread.highMs)
+        throw problem(`missing or inconsistent GPU spread for ${s.step}`);
+      for (const key of ['lowMs', 'medianMs', 'highMs', 'slowFrameMeanMs']) step[key] = spread[key];
+    }
     if (s.cpuMs !== undefined) step.cpuMs = s.cpuMs;
     add(`Step ${s.step}`, step);
   }
@@ -365,6 +381,23 @@ function gpuRun(report, index) {
   url.port = '';
   const setup = { browser, capture, device: { ...device, url: url.href }, mode, displayTicks };
   const coverage = { gpuSamples, gpuPending, gpuDropped };
+  if (recording.host !== undefined) {
+    const { processors, available, wallMs, busyPercent, pressurePercent } = recording.host ?? {};
+    const percent = (n) => Number.isFinite(n) && n >= 0 && n <= 100;
+    if (
+      !positive(processors) ||
+      !positive(available) ||
+      !Number.isFinite(wallMs) ||
+      wallMs <= 0 ||
+      !percent(busyPercent) ||
+      (pressurePercent !== undefined && !percent(pressurePercent))
+    )
+      throw problem('invalid host CPU activity');
+    setup.host = { processors, available };
+    coverage.hostWallMs = wallMs;
+    coverage.hostBusyPercent = busyPercent;
+    if (pressurePercent !== undefined) coverage.hostPressurePercent = pressurePercent;
+  }
   if (capture.cpu) add('CPU frame', frameCpuMetrics(recording, problem, setup, coverage));
   else if (recording.cpuProfile) throw problem('unexpected CPU samples');
   else if (recording.cpuMs !== undefined) add('CPU frame', { cpuMs: recording.cpuMs });
@@ -493,6 +526,25 @@ function editRun(report, index) {
   return { setup, rows, coverage };
 }
 
+/** Count changes within each control and candidate pair before combining the runs. */
+function pairedChanges(series) {
+  const changes = [];
+  let lower = 0;
+  let higher = 0;
+  for (let i = 0; i < series.length; i += 2) {
+    const delta = series[i + 1] - series[i];
+    changes.push(delta);
+    if (delta < 0) lower++;
+    if (delta > 0) higher++;
+  }
+  return {
+    lower,
+    equal: changes.length - lower - higher,
+    higher,
+    medianDelta: batchTimes(changes).medianMs,
+  };
+}
+
 /** Each pair has a control first. Summarise runs independently to keep one slow process visible. */
 export function compareReports(reports) {
   if (!reports.length || reports.length % 2) throw new Error('Expected one or more before/after pairs');
@@ -513,25 +565,25 @@ export function compareReports(reports) {
     if (rows.size !== other.rows.size) throw new Error(`Report ${index + 1} has different cases`);
   }
   for (const [label, { output, metrics }] of rows) {
+    const keys = Object.keys(metrics);
     const values = runs.map(({ rows }, index) => {
       const row = rows.get(label);
       if (!row || !isDeepStrictEqual(row.output, output))
         throw new Error(`Report ${index + 1} differs for ${label}`);
       if (
-        'gcTotalMs' in metrics !== 'gcTotalMs' in row.metrics ||
-        'cpuMs' in metrics !== 'cpuMs' in row.metrics ||
-        'bytesPerBatch' in metrics !== 'bytesPerBatch' in row.metrics
+        keys.length !== Object.keys(row.metrics).length ||
+        keys.some((key) => !Object.hasOwn(row.metrics, key))
       )
         throw new Error('Mixed profiled and unprofiled runs');
       return row.metrics;
     });
-    for (const key of Object.keys(metrics)) {
+    for (const key of keys) {
       const series = values.map((item) => item[key]);
       const median = (side) => batchTimes(series.filter((_, index) => index % 2 === side)).medianMs;
       const before = median(0);
       const after = median(1);
       const percent = before ? (100 * (after - before)) / before : null;
-      results.push({ label, metric: key, before, after, percent, series });
+      results.push({ label, metric: key, before, after, percent, series, paired: pairedChanges(series) });
     }
   }
   const result = { setup, pairs: runs.length / 2, results };
@@ -550,12 +602,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (values.out)
     await writeFile(values.out, JSON.stringify({ files: positionals, ...result }, null, 2) + '\n');
   console.table(
-    result.results.map(({ label, metric, before, after, percent }) => ({
+    result.results.map(({ label, metric, before, after, percent, paired }) => ({
       label,
       metric,
       before: +before.toFixed(4),
       after: +after.toFixed(4),
       percent: percent?.toFixed(1) ?? 'n/a',
+      ...(result.pairs > 1 && {
+        medianDelta: +paired.medianDelta.toFixed(4),
+        'lower/equal/higher': `${paired.lower}/${paired.equal}/${paired.higher}`,
+      }),
     }))
   );
 }

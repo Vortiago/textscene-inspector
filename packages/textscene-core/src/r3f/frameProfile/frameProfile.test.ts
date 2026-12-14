@@ -126,6 +126,29 @@ describe('startFrameProfile', () => {
     });
   });
 
+  it('counts submitted geometry once in the innermost step, including renderer passes', () => {
+    const { renderer, window } = cpuOnly();
+    const render = renderer.info.render;
+    const stats = window(() => {
+      render.lines += 9;
+      withFrameStep(renderer, 'Scene draw', () => {
+        render.triangles += 6;
+        withFrameStep(renderer, 'Back buffer copy', () => {
+          render.points += 176 * 8 * 130 * 8;
+          render.triangles += 1;
+        });
+        render.points += 7;
+        render.triangles += 8;
+      });
+    });
+    expect(timingsOf(stats).steps).toMatchObject([
+      { step: 'Scene draw', trianglesPerFrame: 14, linesPerFrame: 0, pointsPerFrame: 7 },
+      { step: 'Back buffer copy', trianglesPerFrame: 1, linesPerFrame: 0, pointsPerFrame: 176 * 8 * 130 * 8 },
+      { step: 'Other', trianglesPerFrame: 0, linesPerFrame: 9, pointsPerFrame: 0 },
+    ]);
+    expect(stats.primitivesPerFrame).toBe(0);
+  });
+
   it("counts each step's own draw calls per frame, and the frame's", () => {
     const { renderer, window } = cpuOnly();
     const stats = window(() => {

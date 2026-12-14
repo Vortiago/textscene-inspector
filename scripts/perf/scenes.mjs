@@ -4,7 +4,7 @@ const DUNGEON_ZOOM_NOTCHES = 12;
 /**
  * @type {Array<{ name: string, file: string, inGameFrame?: { width: number, height: number },
  *   writesEachFrame?: { parent: string, count: number, dimension?: 2 | 3 }, zoomNotches?: number,
- *   gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES }>}
+ *   pointSteps?: string[], gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES }>}
  */
 export const BUDGET_SCENES = [
   { name: 'depth-fog', file: 'unit-depth-fog.tscn' },
@@ -24,17 +24,19 @@ export const BUDGET_SCENES = [
   { name: 'ssao', file: 'unit-environment-ssao.tscn' },
   { name: 'ssao-high', file: 'ssao-high/unit-environment-ssao-high.tscn' },
   { name: 'ssao-ultra', file: 'ssao-ultra/unit-environment-ssao-ultra.tscn' },
-  { name: 'ssil', file: 'unit-environment-ssil.tscn' },
-  { name: 'ssr', file: 'unit-environment-ssr.tscn' },
+  // Copying the previous frame or the depth can submit one point per pixel without changing the draws.
+  { name: 'ssil', file: 'unit-environment-ssil.tscn', pointSteps: ['Scene draw'] },
+  { name: 'ssr', file: 'unit-environment-ssr.tscn', pointSteps: ['Back buffer copy'] },
   { name: 'omni-spot-lights', file: 'perf-spatial-shader-omni-spot.tscn' },
   // Shaders that read no shadow, fog or screen buffer: a pass that runs for one of those fails here.
   { name: 'spatial-shader-unshaded', file: 'unit-spatial-shader-unshaded.tscn' },
   { name: 'spatial-shader-lit', file: 'unit-spatial-shader-lit-sun-light.tscn' },
   { name: 'pointlight2d', file: 'unit-pointlight2d-blend.tscn' },
   { name: 'modulate-200-sprites', file: 'perf-modulate-200-sprites.tscn' },
-  { name: 'demo-3d-platformer', file: 'demos/3d/platformer/game.tscn' },
+  { name: 'demo-3d-platformer', file: 'demos/3d/platformer/game.tscn', pointSteps: ['Back buffer copy'] },
   {
     name: 'demo-3d-platformer-write-each-frame',
+    pointSteps: ['Back buffer copy'],
     file: 'demos/3d/platformer/game.tscn',
     writesEachFrame: { parent: 'Coins', count: 1 },
   },

@@ -19,6 +19,37 @@ describe('parseLightOptions', () => {
     }
   });
 
+  it('accepts a longer warmup for CPU measurements with or without allocation sampling', () => {
+    expect(parseLightOptions(['--warmup', '160'])).toEqual({ output: null, root: REPO_ROOT, warmup: 160 });
+    expect(parseLightOptions(['--allocations', '--warmup', '100', '--source', REPO_ROOT])).toEqual({
+      output: null,
+      root: REPO_ROOT,
+      allocations: true,
+      warmup: 100,
+    });
+    for (const args of [
+      ['--warmup'],
+      ['--warmup', '1.5'],
+      ['--warmup', '-1'],
+      ['--warmup', '0'],
+      ['--warmup', '3', '--warmup', '4'],
+      ['--webgl', '--warmup', '2'],
+      ['--warmup', '2', '--shadows'],
+    ])
+      expect(() => parseLightOptions(args)).toThrow('--warmup');
+  });
+
+  it('keeps heap sampling separate from both WebGL and the shadow harness', () => {
+    expect(parseLightOptions(['--source', REPO_ROOT, '--allocations', '--out', 'cpu.json'])).toEqual({
+      root: REPO_ROOT,
+      output: 'cpu.json',
+      allocations: true,
+    });
+    expect(() => parseLightOptions(['--webgl', '--allocations'])).toThrow('--allocations');
+    expect(() => parseLightOptions(['--allocations', '--shadows'])).toThrow('--allocations');
+    expect(() => parseLightOptions(['--allocations', '--allocations'])).toThrow();
+  });
+
   it('compares the selected shadow implementation to the engine on request', () => {
     const branch = ['--source', REPO_ROOT];
     expect(parseLightOptions(['--shadows', ...branch])).toEqual({

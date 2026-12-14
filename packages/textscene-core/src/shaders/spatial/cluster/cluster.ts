@@ -4,8 +4,9 @@ import {
   CLUSTER_SIZE_SHIFT,
   CLUSTER_Z_SLICES,
 } from '../../../godot/rendering/clusterElement.js';
-import { SphereColumns } from './sphereCoverage.js';
-import { tileCoverage, type ClusterShape } from './tileColumns.js';
+import { OutlineCoverage } from './outlineCoverage.js';
+import { SphereColumns, SphereCoverage } from './sphereCoverage.js';
+import type { ClusterShape } from './tileColumns.js';
 import { MAX_CLUSTERED_ELEMENTS_DEFAULT } from '../../../godot/rendering/forwardLimits.js';
 import { uprightCamera } from '../../pipeline/godotRows.js';
 
@@ -15,6 +16,12 @@ const CLUSTER_SIZE = 1 << CLUSTER_SIZE_SHIFT;
 
 // buildCluster replaces the last view's columns when the projection or tile layout changes.
 const columns = new SphereColumns();
+// Each tile test runs synchronously inside mark. A returned cluster owns none of this scratch.
+const spheres = new SphereCoverage();
+const outlines = new OutlineCoverage();
+const countByType = new Array<number>(ELEMENT_TYPES);
+const toView = new THREE.Matrix4();
+const extent: BoxExtent = { minX: 0, maxX: 0, minY: 0, maxY: 0, fromSlice: 0, toSlice: 0 };
 
 /** `add_box`'s transform and half size (`cluster_builder_rd.h:346`), or the box around a light's volume. */
 export interface ClusterBox {
@@ -57,30 +64,64 @@ interface BoxExtent {
   toSlice: number;
 }
 
-/** WebGL 2 has no `atomicOr` (`cluster_render.glsl`), so this marks a superset of Godot's tiles. */
+/** The frame replaces its cluster on every view. Keep one buffer and two shorter views of it. */
+export class ClusterWords {
+  private full = new Uint32Array(0);
+  private recent = this.full;
+  private previous = this.full;
+  private marked = 0;
+
+  /**
+   * Clear the full extent that could contain marks, including the tail a smaller view cannot see.
+   * @perFrame
+   */
+  take(count: number, hasBoxes: boolean): Uint32Array {
+    if (count > this.full.length) {
+      this.full = new Uint32Array(count);
+      this.recent = this.previous = this.full;
+    } else if (this.marked) this.full.fill(0, 0, this.marked);
+    this.marked = hasBoxes ? count : 0;
+    if (count === this.full.length) return this.full;
+    if (count === this.recent.length) return this.recent;
+    const older = this.previous;
+    this.previous = this.recent;
+    this.recent = older.length === count ? older : this.full.subarray(0, count);
+    return this.recent;
+  }
+}
+
+/**
+ * WebGL 2 has no `atomicOr` (`cluster_render.glsl`), so this marks a superset of Godot's tiles.
+ * @perFrame
+ */
 export function buildCluster(
   { camera, width: pixelsAcross, height: pixelsDown }: ClusterView,
   boxes: readonly ClusterBox[],
   maxElements = MAX_CLUSTERED_ELEMENTS_DEFAULT,
-  reuse?: Uint32Array
+  reuse?: Uint32Array | ClusterWords
 ): Cluster {
   // Tiles count rows from the top, as Godot's `gl_FragCoord` does in any render.
-  const view = { camera: uprightCamera(camera), width: pixelsAcross, height: pixelsDown };
-  const width = tilesAcross(view.width);
-  const height = tilesAcross(view.height);
+  const width = tilesAcross(pixelsAcross);
+  const height = tilesAcross(pixelsDown);
   const maxElementsDiv32 = maxElements / 32;
   const tileWords = maxElementsDiv32 + CLUSTER_Z_SLICES;
   const wordCount = width * height * ELEMENT_TYPES * tileWords;
   const cluster: Cluster = {
-    words: reuse?.length === wordCount ? reuse.fill(0) : new Uint32Array(wordCount),
+    words:
+      reuse instanceof ClusterWords
+        ? reuse.take(wordCount, boxes.length > 0)
+        : reuse?.length === wordCount
+          ? reuse.fill(0)
+          : new Uint32Array(wordCount),
     shift: CLUSTER_SIZE_SHIFT,
     width,
     height,
     typeSize: width * height * tileWords,
     maxElementsDiv32,
   };
-  const countByType = new Array<number>(ELEMENT_TYPES).fill(0);
-  const toView = new THREE.Matrix4();
+  if (!boxes.length) return cluster;
+  const view = { camera: uprightCamera(camera), width: pixelsAcross, height: pixelsDown };
+  countByType.fill(0);
   const tiled = {
     camera: view.camera,
     width: view.width,
@@ -90,15 +131,19 @@ export function buildCluster(
     rows: height,
   };
   let held: Float64Array | undefined;
-  const sphereColumnsOnce = () => (held ??= columns.forView(tiled));
-  for (const box of boxes) {
+  for (let i = 0; i < boxes.length; i++) {
+    const box = boxes[i]!;
     const index = countByType[box.type]!;
     if (index === maxElements) continue;
     countByType[box.type] = index + 1;
     toView.multiplyMatrices(view.camera.matrixWorldInverse, box.transform);
-    const extent = boxExtent(view, toView, box.halfSize);
-    if (!extent) continue;
-    const covers = tileCoverage(box.shape ?? 'box', toView, box.halfSize, tiled, sphereColumnsOnce);
+    if (!boxExtent(view, toView, box.halfSize, extent)) continue;
+    const covers =
+      box.shape === 'sphere'
+        ? spheres.sphere(toView, box.halfSize.x, tiled, (held ??= columns.forView(tiled)))
+        : box.shape === 'cone'
+          ? outlines.cone(toView, box.halfSize, tiled)
+          : outlines.box(corners, tiled);
     mark(cluster, box.type, index, extent, covers);
   }
   return cluster;
@@ -114,58 +159,62 @@ function rasterNear(camera: ClusterView['camera']): number {
   return (camera as THREE.PerspectiveCamera).isPerspectiveCamera ? 0.0001 : camera.near;
 }
 
-const CORNER_SIGNS = [-1, 1];
-
 /** Scratch for one box's corners in view space, overwritten by the next box. */
 const corners = Array.from({ length: 8 }, () => new THREE.Vector3());
 const projected = new THREE.Vector3();
 const crossing = new THREE.Vector3();
 
-/** The box's screen rectangle past the raster's near plane, and its slices, or nothing off the screen. */
-function boxExtent(view: ClusterView, toView: THREE.Matrix4, half: THREE.Vector3): BoxExtent | null {
-  let corner = 0;
-  for (const x of CORNER_SIGNS)
-    for (const y of CORNER_SIGNS)
-      for (const z of CORNER_SIGNS)
-        corners[corner++]!.set(x * half.x, y * half.y, z * half.z).applyMatrix4(toView);
+function includePoint(view: ClusterView, extent: BoxExtent, point: THREE.Vector3): void {
+  projected.copy(point).applyMatrix4(view.camera.projectionMatrix);
+  const x = (projected.x * 0.5 + 0.5) * view.width;
+  const y = (0.5 - projected.y * 0.5) * view.height;
+  extent.minX = Math.min(extent.minX, x);
+  extent.maxX = Math.max(extent.maxX, x);
+  extent.minY = Math.min(extent.minY, y);
+  extent.maxY = Math.max(extent.maxY, y);
+}
+
+/**
+ * The rectangle and depth slices past the raster's near plane for one clustered element.
+ * @perFrame
+ */
+function boxExtent(
+  view: ClusterView,
+  toView: THREE.Matrix4,
+  half: THREE.Vector3,
+  extent: BoxExtent
+): boolean {
   const { camera } = view;
   const near = rasterNear(camera);
-  const extent: BoxExtent = {
-    minX: Infinity,
-    maxX: -Infinity,
-    minY: Infinity,
-    maxY: -Infinity,
-    fromSlice: 0,
-    toSlice: 0,
-  };
-  const include = (point: THREE.Vector3) => {
-    projected.copy(point).applyMatrix4(camera.projectionMatrix);
-    const x = (projected.x * 0.5 + 0.5) * view.width;
-    const y = (0.5 - projected.y * 0.5) * view.height;
-    extent.minX = Math.min(extent.minX, x);
-    extent.maxX = Math.max(extent.maxX, x);
-    extent.minY = Math.min(extent.minY, y);
-    extent.maxY = Math.max(extent.maxY, y);
-  };
+  extent.minX = Infinity;
+  extent.maxX = -Infinity;
+  extent.minY = Infinity;
+  extent.maxY = -Infinity;
   let nearest = Infinity;
   let farthest = -Infinity;
-  for (const point of corners) {
+  for (let i = 0; i < corners.length; i++) {
+    const point = corners[i]!;
+    point.set(i & 4 ? half.x : -half.x, i & 2 ? half.y : -half.y, i & 1 ? half.z : -half.z);
+    point.applyMatrix4(toView);
     const depth = -point.z;
     nearest = Math.min(nearest, depth);
     farthest = Math.max(farthest, depth);
-    if (depth >= near) include(point);
+    if (depth >= near) includePoint(view, extent, point);
   }
-  for (const [from, to] of BOX_EDGES) {
-    const a = corners[from]!;
-    const b = corners[to]!;
-    if (-a.z < near === -b.z < near) continue;
-    include(crossing.lerpVectors(a, b, (-near - a.z) / (b.z - a.z)));
+  if (nearest < near && farthest >= near) {
+    for (let i = 0; i < BOX_EDGES.length; i++) {
+      const edge = BOX_EDGES[i]!;
+      const a = corners[edge[0]]!;
+      const b = corners[edge[1]]!;
+      if (-a.z < near === -b.z < near) continue;
+      includePoint(view, extent, crossing.lerpVectors(a, b, (-near - a.z) / (b.z - a.z)));
+    }
   }
   if (extent.maxX < 0 || extent.minX >= view.width || extent.maxY < 0 || extent.minY >= view.height)
-    return null;
+    return false;
   extent.fromSlice = touchesNear(camera, toView, half, nearest) ? 0 : sliceOf(nearest, camera.far);
   extent.toSlice = farthest > camera.far ? CLUSTER_Z_SLICES : sliceOf(farthest, camera.far) + 1;
-  return extent;
+  return true;
 }
 
 /** Each edge of the box as two corner indices: corners differ in one sign bit. */

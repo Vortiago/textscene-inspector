@@ -20,6 +20,38 @@ const WORK = {
 };
 
 describe('parseWorkCounts', () => {
+  it('catches a return to one point per pixel at the same draw count', () => {
+    const step = 'Back buffer copy';
+    const read = (points) =>
+      parseWorkCounts(
+        {
+          ...SNAPSHOT,
+          rows: [[step, '0.1', '2.1', '1', '1']],
+          geometry: [
+            ['Scene draw', '3000', '0', '12'],
+            [step, '1', '0', points],
+          ],
+        },
+        [step]
+      );
+    const current = read('0');
+    expect(current.steps[step]).toEqual({ drawCalls: 1, runs: 1, points: 0 });
+    expect(compareToBudget(read('2174080'), current).overruns).toEqual([
+      'Back buffer copy points: 2174080, budget 0',
+    ]);
+    expect(
+      compareToBudget(read('2174080'), { ...current, steps: { [step]: { drawCalls: 1, runs: 1 } } }).overruns
+    ).toHaveLength(1);
+  });
+
+  it('requires selected geometry rows for active draws and ignores unrelated points', () => {
+    const snapshot = { ...SNAPSHOT, geometry: [['Other', '2', '0', '500']] };
+    expect(() => parseWorkCounts(snapshot, ['Shadows'])).toThrow('Shadows points');
+    expect(parseWorkCounts(snapshot)).toEqual(WORK);
+    const idle = { ...SNAPSHOT, rows: [['Scene draw', '0', '0', '0', '1']] };
+    expect(parseWorkCounts(idle, ['Scene draw']).steps['Scene draw']).toEqual({ drawCalls: 0, runs: 1 });
+  });
+
   it("reads the frame's draw calls and each step's draw calls and runs", () => {
     expect(parseWorkCounts(SNAPSHOT)).toEqual(WORK);
   });

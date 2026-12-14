@@ -30,11 +30,7 @@ export function readImagePixels(image: unknown): ImagePixels | undefined {
   return gl ? readPixelsThroughGl(gl, image) : undefined;
 }
 
-/**
- * The RGBA8 bytes `renderer` holds in `target`, bottom row first as GL stores them, read back
- * unconverted: an sRGB storage gives its encoded bytes.
- * @perFrame
- */
+/** The target's stored RGBA8 bytes, bottom row first. An sRGB target gives its encoded bytes. */
 export function readRenderTargetPixels(
   renderer: THREE.WebGLRenderer,
   target: THREE.WebGLRenderTarget

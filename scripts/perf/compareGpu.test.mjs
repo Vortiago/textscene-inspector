@@ -52,6 +52,29 @@ function sampled(duration = 2) {
   return report;
 }
 
+describe('host activity in GPU reports', () => {
+  const recorded = (extra) => {
+    const report = profile(8);
+    report.recording.host = { processors: 8, available: 4, busyPercent: 10, wallMs: 2500, ...extra };
+    return report;
+  };
+
+  it('keeps host load with each run even when a platform has no pressure counter', () => {
+    const result = compareReports([recorded({}), recorded({ busyPercent: 89, pressurePercent: 32 })]);
+    expect(result.setup.host).toEqual({ processors: 8, available: 4 });
+    expect(result.coverage[0]).toMatchObject({ hostBusyPercent: 10, hostWallMs: 2500 });
+    expect(result.coverage[0]).not.toHaveProperty('hostPressurePercent');
+    expect(result.coverage[1]).toMatchObject({ hostBusyPercent: 89, hostPressurePercent: 32 });
+  });
+
+  it('rejects different processor counts and malformed host intervals', () => {
+    for (const change of [{ processors: 4 }, { available: 1 }])
+      expect(() => compareReports([recorded({}), recorded(change)])).toThrow(/environment/);
+    for (const change of [{ busyPercent: 101 }, { pressurePercent: -5 }, { wallMs: 0 }])
+      expect(() => compareReports([recorded({}), recorded(change)])).toThrow(/host CPU/);
+  });
+});
+
 describe('CPU frames in GPU reports', () => {
   it('compares the CPU spread including frames too short for a sample', () => {
     const before = sampled();
@@ -101,6 +124,74 @@ describe('CPU frames in GPU reports', () => {
 });
 
 describe('GPU recordings in perf:compare', () => {
+  it('distinguishes a step’s high percentile from its cost in the slow frames of the whole view', () => {
+    const before = profile(8);
+    const after = profile(6);
+    before.recording.timings.steps[0].gpuSpread = {
+      lowMs: 1,
+      medianMs: 3,
+      highMs: 7,
+      slowFrameMeanMs: 2,
+    };
+    after.recording.timings.steps[0].gpuSpread = {
+      lowMs: 0,
+      medianMs: 2,
+      highMs: 5,
+      slowFrameMeanMs: 3,
+    };
+    const { results } = compareReports([before, after]);
+    expect(results.filter((row) => row.label === 'Step Shadows')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ metric: 'lowMs', before: 1, after: 0 }),
+        expect.objectContaining({ metric: 'medianMs', before: 3, after: 2 }),
+        expect.objectContaining({ metric: 'highMs', before: 7, after: 5 }),
+        expect.objectContaining({ metric: 'slowFrameMeanMs', before: 2, after: 3 }),
+      ])
+    );
+    expect(() => compareReports([profile(8), after])).toThrow('Mixed profiled');
+    expect(() => compareReports([before, profile(6)])).toThrow('Mixed profiled');
+    const step = after.recording.timings.steps[0];
+    step.gpuSpread.highMs = 1;
+    expect(() => compareReports([before, after])).toThrow(/spread/);
+    step.gpuSpread.highMs = 5;
+    delete step.gpuSpread.slowFrameMeanMs;
+    expect(() => compareReports([before, after])).toThrow(/measurement/);
+    after.recording.timings.steps.push({ step: 'Other', gpuMs: 1, drawCallsPerFrame: 1 });
+    step.gpuSpread.slowFrameMeanMs = 3;
+    expect(() => compareReports([before, after])).toThrow(/spread/);
+  });
+
+  it('distinguishes one point per pixel from a single triangle at the same draw count', () => {
+    const before = profile(8);
+    const after = profile(3);
+    Object.assign(before.recording.timings.steps[0], {
+      trianglesPerFrame: 0,
+      linesPerFrame: 0,
+      pointsPerFrame: 2174080,
+    });
+    Object.assign(after.recording.timings.steps[0], {
+      trianglesPerFrame: 1,
+      linesPerFrame: 0,
+      pointsPerFrame: 0,
+    });
+    const { results } = compareReports([before, after]);
+    expect(results).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          label: 'Step Shadows',
+          metric: 'pointsPerFrame',
+          before: 2174080,
+          after: 0,
+        }),
+        expect.objectContaining({ label: 'Step Shadows', metric: 'trianglesPerFrame', before: 0, after: 1 }),
+        expect.objectContaining({ label: 'Step Shadows', metric: 'linesPerFrame', before: 0, after: 0 }),
+      ])
+    );
+    expect(() => compareReports([profile(7), after])).toThrow('Mixed profiled');
+    delete after.recording.timings.steps[0].linesPerFrame;
+    expect(() => compareReports([before, after])).toThrow('missing or negative');
+  });
+
   it('compares matched runs across local ports and keeps the sample counts and draw data', () => {
     const right = profile(10);
     right.recording.device.url = 'http://localhost:4527/?fixture=level.tscn';

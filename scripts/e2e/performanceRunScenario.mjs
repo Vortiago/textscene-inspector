@@ -47,11 +47,16 @@ export async function recordPerformanceRun(browser, baseUrl, options) {
   }
 }
 
+/** The other disclosure in the performance panel shows submitted geometry. */
+export function resourceSummary(panel) {
+  return panel.locator('summary', { hasText: /^Targets\b/ });
+}
+
 /** The issue link the panel offers after a recorded run, or the reason it shows instead. */
 async function recordedIssue(page, expandResources) {
   const panel = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
   if (expandResources) {
-    await panel.locator('summary').click();
+    await resourceSummary(panel).click();
     await panel.getByRole('region', { name: 'Render resources' }).waitFor();
   }
   await panel.getByRole('button', { name: 'Record run' }).click();
@@ -77,7 +82,7 @@ export function checkPerformanceRun(gate, { issueUrl, reason, diagnostics }) {
   );
   gate.check(title.startsWith('Performance run: '), `[performance run] expected a run title, got "${title}"`);
   gate.check(
-    body.includes('| Step | CPU ms | GPU ms | Draws | Runs |') &&
+    body.includes('| Step | CPU ms | GPU ms | Draws | Runs | Triangles | Lines | Points |') &&
       body.includes('| Draw step | Object | Material |'),
     `[performance run] expected the step and draw tables in the issue body, got "${body.slice(0, 200)}"`
   );

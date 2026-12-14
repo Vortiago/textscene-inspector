@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Node } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
+import { truncate } from '@textscene/utils/truncate';
 import { nodesHandlerOf } from './nodeObject.js';
 import { areReplayable, bindGroups, type UniformGroup } from './passUniformGroups.js';
 
@@ -80,18 +81,19 @@ export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boo
   if (drawn.__version !== material.version) return false;
   const hooks = replayHooksOf(renderer);
   const { brackets } = hooks;
+  const binder = binderFor(renderer);
   hooks.hasReplayed = true;
   brackets?.beginDraw(mesh, material);
   try {
     // A pass has no winding to flip and no clipping planes (r187 `WebGLRenderer.js:1208`).
     renderer.state.setMaterial(material, false, 0);
     renderer.state.useProgram(program.program);
-    const binder = binderFor(renderer).begin();
     upload(gl, drawn.uniformsList, drawn.uniforms, binder);
     binder.bindAll();
     bindGroups(renderer, gl, groups, program.program);
     gl.drawArrays(gl.TRIANGLES, 0, PASS_VERTICES);
   } finally {
+    binder.clear();
     brackets?.end();
   }
   renderer.info.render.calls += 1;
@@ -155,11 +157,10 @@ class TextureBinder implements TextureUnits {
     this.gl = renderer.getContext() as WebGL2RenderingContext;
   }
 
-  begin(): this {
-    this.targets.length = 0;
-    this.textures.length = 0;
+  clear(): void {
+    truncate(this.targets, 0);
+    truncate(this.textures, 0);
     this.nextUnit = 0;
-    return this;
   }
 
   allocateTextureUnit(): number {

@@ -5,6 +5,9 @@
 
 import type * as THREE from 'three';
 
+/** @canonical Width or height of a render target mip level */
+export const levelSize = (size: number, level: number) => Math.max(size >> level, 1);
+
 /**
  * `target` with `levels` mips, each half the one before. A render target reads only the count
  * (three r187 `WebGLTextures.js:2122-2130`), which the type of `Texture.mipmaps` does not name, and

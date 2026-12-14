@@ -116,11 +116,11 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
 
 function stepTable(steps: readonly StepStats[]): string[] {
   return [
-    '| Step | CPU ms | GPU ms | Draws | Runs |',
-    '|---|--:|--:|--:|--:|',
+    '| Step | CPU ms | GPU ms | Draws | Runs | Triangles | Lines | Points |',
+    '|---|--:|--:|--:|--:|--:|--:|--:|',
     ...steps.map(
       (step) =>
-        `| ${step.step} | ${formatMs(step.cpuMs)} | ${formatPendingMs(step.gpuMs)} | ${formatCount(step.drawCallsPerFrame)} | ${formatCount(step.runsPerFrame)} |`
+        `| ${step.step} | ${formatMs(step.cpuMs)} | ${formatPendingMs(step.gpuMs)} | ${formatCount(step.drawCallsPerFrame)} | ${formatCount(step.runsPerFrame)} | ${formatCount(step.trianglesPerFrame)} | ${formatCount(step.linesPerFrame)} | ${formatCount(step.pointsPerFrame)} |`
     ),
   ];
 }

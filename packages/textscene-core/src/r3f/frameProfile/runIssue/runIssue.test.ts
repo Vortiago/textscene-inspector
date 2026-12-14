@@ -41,8 +41,26 @@ const RECORDING: FrameRecording = {
     uniformBufferBytesPerFrame: 6144,
     sceneRendersPerFrame: 0,
     steps: [
-      { step: '2D lights', cpuMs: 0.5, gpuMs: 100.25, runsPerFrame: 1, drawCallsPerFrame: 146 },
-      { step: 'Other', cpuMs: 2.956, gpuMs: null, runsPerFrame: 1, drawCallsPerFrame: 66 },
+      {
+        step: '2D lights',
+        cpuMs: 0.5,
+        gpuMs: 100.25,
+        runsPerFrame: 1,
+        drawCallsPerFrame: 146,
+        trianglesPerFrame: 492,
+        linesPerFrame: 2,
+        pointsPerFrame: 16000,
+      },
+      {
+        step: 'Other',
+        cpuMs: 2.956,
+        gpuMs: null,
+        runsPerFrame: 1,
+        drawCallsPerFrame: 66,
+        trianglesPerFrame: 1.5,
+        linesPerFrame: 0,
+        pointsPerFrame: 0,
+      },
     ],
   },
 };
@@ -111,8 +129,8 @@ describe('runIssueUrl', () => {
 
   it("lists each step's CPU time, GPU time, draws and runs in a table", () => {
     const { body } = issueOf(urlOf([RECORDING]));
-    expect(body).toContain('| 2D lights | 0.50 | 100.25 | 146 | 1 |');
-    expect(body).toContain('| Other | 2.96 | – | 66 | 1 |');
+    expect(body).toContain('| 2D lights | 0.50 | 100.25 | 146 | 1 | 492 | 2 | 16000 |');
+    expect(body).toContain('| Other | 2.96 | – | 66 | 1 | 1.5 | 0 | 0 |');
   });
 
   it('lists each draw with its step, object, material, GPU spread and calls', () => {
