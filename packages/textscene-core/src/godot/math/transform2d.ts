@@ -229,6 +229,7 @@ export function affineInverseTransform2DInto(
  * `Transform2D::affine_inverse` (`transform_2d.cpp:48-66`): `MATH_CHECKS` keeps a singular `t` as it is.
  *
  * @canonical A Transform2D inverse in float32 with the engine's singular answer
+ * @perFrame
  */
 export function transform2DAffineInverse(t: Transform2DColumns): Transform2DColumns {
   const det = transform2DDeterminant(t);

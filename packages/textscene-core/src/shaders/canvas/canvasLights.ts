@@ -192,13 +192,23 @@ const SHADOW_ZFAR_INV = 26;
 const SHADOW_Y_OFS = 27;
 const ATLAS_RECT = 28;
 
-/** `_update_transform_2d_to_mat2x4` (`renderer_canvas_render_rd.cpp:64`): each row with its origin. */
+/** Each row ends with its origin (`renderer_canvas_render_rd.cpp:64`). @perFrame */
 export function writeMat2x4(
   floats: Float32Array,
   offset: number,
   { a, b, c, d, tx, ty }: Transform2DColumns
 ): void {
-  floats.set([a, c, 0, tx, b, d, 0, ty], offset);
+  // Preserve TypedArray.set's offset conversion and reject partial writes.
+  const start = Math.trunc(offset) || 0;
+  if (start < 0 || start + 8 > floats.length) throw new RangeError('The light matrix needs eight lanes');
+  floats[start] = a;
+  floats[start + 1] = c;
+  floats[start + 2] = 0;
+  floats[start + 3] = tx;
+  floats[start + 4] = b;
+  floats[start + 5] = d;
+  floats[start + 6] = 0;
+  floats[start + 7] = ty;
 }
 
 /** `rows` as `light_array` holds them, at most `MAX_LIGHTS_PER_RENDER`. */

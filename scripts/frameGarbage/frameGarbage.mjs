@@ -236,10 +236,15 @@ const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
 const BUFFER_VIEW =
   /^(?:DataView|(?:Uint8Clamped|(?:Int|Uint)(?:8|16|32)|Big(?:Int|Uint)64|Float(?:16|32|64))Array)$/;
 
-function localView(node, sourceCode) {
+function temporaryView(node, sourceCode) {
+  const value = node.parent.type === 'ChainExpression' ? node.parent : node;
+  return localBinding(value) || argumentGarbage(value, sourceCode) === 'temporaryArray';
+}
+
+function constructedView(node, sourceCode) {
   const { callee } = node;
   if (callee.type !== 'Identifier' || !BUFFER_VIEW.test(callee.name)) return false;
-  if (findVariable(sourceCode, callee)?.defs.length || !localBinding(node)) return false;
+  if (findVariable(sourceCode, callee)?.defs.length || !temporaryView(node, sourceCode)) return false;
   let buffer = node.arguments[0];
   while (buffer?.type === 'TSAsExpression' || buffer?.type === 'TSNonNullExpression')
     buffer = buffer.expression;
@@ -310,9 +315,12 @@ function isLocalList(array, sourceCode) {
   return pushed;
 }
 
-// When the call returns a value it may own the array, as in copyInto([], input).
 function arrayGarbage(node, sourceCode) {
-  if (isLocalList(node, sourceCode)) return 'localList';
+  return isLocalList(node, sourceCode) ? 'localList' : argumentGarbage(node, sourceCode);
+}
+
+// When the call returns a value it may own the array, as in copyInto([], input).
+function argumentGarbage(node, sourceCode) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'CallExpression') {
@@ -396,13 +404,15 @@ const GARBAGE_SYNTAX = {
     const name = threeConstructor(node.callee, sourceCode);
     if (BOUNDS.has(name)) return 'newBounds';
     if ((name === 'Matrix3' || name === 'Matrix4') && localBinding(node)) return 'newMatrix';
-    if (localView(node, sourceCode)) return 'newBufferView';
+    if (constructedView(node, sourceCode)) return 'newBufferView';
     return null;
   },
   CallExpression: (node, sourceCode) => {
     if (schedulesTimer(node.callee, sourceCode)) return 'frameTimer';
     if (node.callee.type !== 'MemberExpression') return null;
     const name = nameOf(node.callee);
+    const method = node.callee.computed ? node.callee.property.value : name;
+    if (method === 'subarray' && temporaryView(node, sourceCode)) return 'newBufferView';
     if (name === 'toArray' && !node.callee.computed && node.arguments.length === 0) return 'missingTarget';
     if (makesList(node.callee, name, sourceCode)) return 'arrayCopy';
     if (name === 'create' && usesDrawPrototype(node, sourceCode)) return 'newPrototype';

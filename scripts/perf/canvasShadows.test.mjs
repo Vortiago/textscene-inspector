@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 import { TemplateShadows } from '../../packages/textscene-core/src/r3f/lighting2d/templateShadows.ts';
+import { CanvasShadowAtlas } from '../../packages/textscene-core/src/shaders/canvas/canvasShadowAtlas.ts';
 import { canvasShadows } from './canvasShadows.mjs';
 import { canvasOptions } from './canvasWork.mjs';
 
 function submissions(spec) {
-  const pass = canvasShadows(THREE, TemplateShadows, spec);
+  const pass = canvasShadows(THREE, TemplateShadows, CanvasShadowAtlas, spec);
   try {
     return Array.from({ length: 3 }, (_, frame) => {
       const hash = createHash('sha256');
@@ -34,10 +35,26 @@ it('refuses a stale shadow atlas even when every row still exists', () => {
       if (!this.rowOf(0)) super.draw(...args);
     }
   }
-  const pass = canvasShadows(THREE, Frozen, spec);
+  const pass = canvasShadows(THREE, Frozen, CanvasShadowAtlas, spec);
   try {
     pass.step(1);
     expect(() => pass.snapshot(createHash('sha256'))).toThrow('redraw count');
+  } finally {
+    pass.dispose();
+  }
+});
+
+it('rejects missing quadrant draws even when all selected caster indices match', () => {
+  const [spec] = canvasOptions(['--case', 'shadowEdits']).workloads;
+  class Skipped extends CanvasShadowAtlas {
+    drawPositional(gl, index, light, casters, selected) {
+      return super.drawPositional(gl, index, light, casters, selected.slice(1));
+    }
+  }
+  const pass = canvasShadows(THREE, TemplateShadows, Skipped, spec);
+  try {
+    pass.step(1);
+    expect(() => pass.snapshot(createHash('sha256'))).toThrow('each quadrant');
   } finally {
     pass.dispose();
   }

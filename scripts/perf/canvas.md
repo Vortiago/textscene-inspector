@@ -10,7 +10,7 @@ pnpm perf:compare /tmp/canvas-before.json /tmp/canvas-after.json
 ```
 
 Pass `--case` once per workload to focus the run. The accepted names are
-`rect`, `group`, `resize`, `atlas`, `mixed`, `hdr`, `single`, `siblings`, `nested`, `spans`, `shadows` and `shadowEdits`,
+`rect`, `group`, `resize`, `atlas`, `mixed`, `hdr`, `single`, `siblings`, `nested`, `spans`, `shadows`, `shadowEdits` and `readback`,
 in table order.
 For instance, use `--case resize` on both revisions to isolate texture
 rebinding. An older renderer may fail the size check. Record that failure
@@ -39,11 +39,17 @@ It uses a 64 KiB uniform block limit. It issues no WebGL commands.
 | Clipped canvas spans | 4,096 items in 128 branches, one span per branch | 128 |
 | Unchanged canvas shadow atlas | 8 point lights and 512 rotated casters | 16 |
 | Canvas shadow caster motion | The same lights with one caster moved each frame | 4 |
+| Canvas readback row order | One RGBA8 image at the default canvas size | 1 |
 
-The shadow cases time the renderer's CPU work up to the atlas draws. A stand-in
-atlas records the selected casters in order for each light, plus the changed
-placement at each redraw. The benchmark checks the redraw count and hashes
-the submissions and positions for every edit in a sample. Compare GPU
+The readback case times reversing the pixel rows for capture. It gives each
+capture a fresh view onto a prefilled buffer. The check hashes all bytes after
+each reversal. GPU readback and PNG encoding are outside this measurement.
+
+The shadow cases time the renderer's visibility checks, atlas updates, transform
+packing and shader uniform writes. A stand-in WebGL renderer counts submissions.
+The benchmark checks the redraw count and verifies that each selected caster
+draws in all four quadrants. It hashes the ordered caster indices for each light
+and the changed position at every redraw in a sample. Compare GPU
 timings and actual shadow pixels separately with the live preview and Godot.
 
 The three group cases measure which item boxes each group collects. Each of

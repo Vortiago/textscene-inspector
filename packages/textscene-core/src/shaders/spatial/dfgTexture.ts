@@ -26,7 +26,10 @@ export function dfgTexture(): THREE.DataTexture {
   return table;
 }
 
-/** Rows from roughness 1 down, as Godot stores them and `prefiltered_dfg` reads them at `1 - lod`. */
+/**
+ * Rows from roughness 1 down, as Godot stores them and `prefiltered_dfg` reads them at `1 - lod`.
+ * @notPerFrame Only the first texture request builds the shared table.
+ */
 function godotRows(byRoughness: Uint16Array): Uint16Array {
   const rowLength = DFG_SIZE * 2;
   const rows = new Uint16Array(byRoughness.length);

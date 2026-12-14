@@ -344,6 +344,37 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(['newBufferView', 'newBufferView', 'newBufferView']);
   });
 
+  it('catches temporary views passed directly to uploads and local subarray views', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(upload, input, target) {',
+        '  upload?.write(new Uint32Array(input.buffer));',
+        '  const first = input.subarray(0, 8);',
+        '  const second = input?.subarray(8);',
+        "  target.set(input['subarray'](0, 4));",
+        '  upload(input.subarray(0, 4) as Uint8Array);',
+        '}'
+      )
+    ).toEqual(Array(5).fill('newBufferView'));
+  });
+
+  it('keeps retained views and unrelated methods outside the temporary view check', () => {
+    expect(
+      reportedOn(
+        'const first = input.subarray(0, 4);',
+        PER_FRAME,
+        'function draw(cache, data, subarray, key) {',
+        '  cache.first ??= data.subarray(0, 1);',
+        '  cache.set(key, data.subarray(2));',
+        '  const custom = data[subarray](data);',
+        '  const own = subarray(data);',
+        '  return data.subarray(4);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
   it('permits retained views, unrelated names and local storage built without a buffer view', () => {
     expect(
       reportedOn(

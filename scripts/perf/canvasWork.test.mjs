@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { canvasCommands, canvasOptions, canvasRebind } from './canvasWork.mjs';
+import { createHash } from 'node:crypto';
+import { canvasCommands, canvasOptions, canvasReadback, canvasRebind } from './canvasWork.mjs';
+import { reverseRowsInPlace } from '../../packages/textscene-core/src/utils/reversedRows.ts';
+
+it('checks row order for each readback, including reused image storage', () => {
+  const spec = { width: 3, height: 5 };
+  const hash = createHash('sha256');
+  const rows = canvasReadback(reverseRowsInPlace, spec);
+  for (const index of [0, 255, 256, 7]) {
+    rows.step(index);
+    expect(rows.snapshot(hash)).toBe(index & 255);
+  }
+  const skipped = canvasReadback(() => {}, spec);
+  skipped.step(2);
+  expect(() => skipped.snapshot(hash)).toThrow('reversed canvas rows');
+});
 
 it('changes the image and commands without changing texture identity', () => {
   const frames = [{ width: 2 }, { width: 8 }];

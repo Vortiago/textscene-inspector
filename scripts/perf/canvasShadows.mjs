@@ -24,13 +24,31 @@ function caster(THREE, index) {
   return { object, edges, cullMode: index % 3, occluderLightMask: 1 + (index % 3), sdf: null };
 }
 
-/** Record the ordered submissions at the WebGL boundary. The renderer computes visibility and placement. */
-export function canvasShadows(THREE, TemplateShadows, { lights, casters, updates, edits }) {
+/** Run the live renderer and shader packing. Count submissions where the driver would draw the quads. */
+export function canvasShadows(
+  THREE,
+  TemplateShadows,
+  CanvasShadowAtlas,
+  { lights, casters, updates, edits }
+) {
   const view = {
     camera: new THREE.OrthographicCamera(-320, 320, 180, -180),
     size: { width: 640, height: 360 },
   };
-  const gl = { extensions: { has: () => true } };
+  let submissions = 0;
+  const context = { COLOR: 0, DEPTH: 1, clearBufferfv() {} };
+  const gl = {
+    extensions: { has: () => true },
+    getRenderTarget: () => null,
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    setRenderTarget() {},
+    getContext: () => context,
+    state: { buffers: { color: { setMask() {} }, depth: { setMask() {} } } },
+    render() {
+      submissions++;
+    },
+  };
   const pass = new TemplateShadows();
   const sources = new Map(Array.from({ length: lights }, (_, i) => [i, lamp(i)]));
   const objects = Array.from({ length: casters }, (_, i) => caster(THREE, i));
@@ -38,33 +56,31 @@ export function canvasShadows(THREE, TemplateShadows, { lights, casters, updates
   const placements = new Float64Array(edits ? updates : 1);
   let moved = 0;
   let redraws = 0;
-  const atlas = {
-    size: 1024,
-    texture: new THREE.Texture(),
-    drawing(_gl, work) {
+  class MeasuredAtlas extends CanvasShadowAtlas {
+    drawing(renderer, work) {
       redraws++;
-      work();
-    },
+      super.drawing(renderer, work);
+    }
     setOccluders(occluders) {
       placements[redraws - 1] = occluders[moved].onScreen.tx;
-    },
-    drawPositional(_gl, index, light, _occluders, selected) {
+      super.setOccluders(occluders);
+    }
+    drawPositional(renderer, index, light, occluders, selected) {
       let digest = 0;
-      for (const at of selected) digest = (Math.imul(digest, 31) + at + 1) >>> 0;
+      for (let i = 0; i < selected.length; i++) digest = (Math.imul(digest, 31) + selected[i] + 1) >>> 0;
       const offset = 2 * ((redraws - 1) * lights + index);
       words[offset] = selected.length;
       words[offset + 1] = digest;
-      return { matrix: light.onScreen, yOffset: index, zFar: light.radius };
-    },
-    dispose() {
-      this.texture.dispose();
-    },
-  };
+      return super.drawPositional(renderer, index, light, occluders, selected);
+    }
+  }
+  const atlas = new MeasuredAtlas(1024);
   pass.addLitDraw({}, { createAtlas: () => atlas, occluderGeometry: () => new THREE.BufferGeometry() });
   const draw = () => pass.draw(gl, view, sources, objects, atlas.size);
   draw();
   function step(phase) {
     redraws = 0;
+    submissions = 0;
     for (let i = 0; i < updates; i++) {
       if (edits) {
         // Step across rows and columns, visiting all 512 casters before the sequence repeats.
@@ -84,6 +100,8 @@ export function canvasShadows(THREE, TemplateShadows, { lights, casters, updates
         throw new Error('Expected a partially shadowed light');
       count += words[i];
     }
+    if (submissions !== (edits ? count * 4 : 0))
+      throw new Error('Expected each quadrant to draw every selected caster');
     hash.update(words);
     hash.update(placements);
     return count;

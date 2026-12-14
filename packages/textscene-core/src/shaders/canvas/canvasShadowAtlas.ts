@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { MAX_LIGHTS_PER_RENDER } from '../../godot/rendering/rendering.js';
 import {
   multiplyTransform2D,
+  multiplyTransform2DInto,
+  mutableTransform2D,
   transform2DAffineInverse,
   type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
@@ -63,6 +65,8 @@ const QUADRANT_ROTATIONS = [
 /** Rows per light: the atlas holds `MAX_LIGHTS_PER_RENDER * 2` (`:976`). */
 const ROWS_PER_LIGHT = 2;
 const ATLAS_ROWS = MAX_LIGHTS_PER_RENDER * ROWS_PER_LIGHT;
+const CLEAR_DEPTH = new Float32Array([1]);
+const DIRECTIONAL_AXIS = [0, 1] as const;
 
 /** `_update_shadow_atlas`, with Godot's row 0 at GL row 0 so a lit draw reads it as stored. */
 export class CanvasShadowAtlas {
@@ -73,6 +77,9 @@ export class CanvasShadowAtlas {
   private readonly camera = new THREE.Camera();
   /** Written only by `setOccluders`; it grows to the most occluders a render has held. */
   private transformWords = new Float32Array(8);
+  private transformBits = new Uint32Array(this.transformWords.buffer);
+  private readonly lightSpace = mutableTransform2D();
+  private readonly clearColour = new Float32Array(4);
 
   constructor(readonly size: number) {
     this.target = new THREE.WebGLRenderTarget(size, ATLAS_ROWS, {
@@ -100,30 +107,34 @@ export class CanvasShadowAtlas {
   drawing(gl: THREE.WebGLRenderer, work: () => void): void {
     const { autoClear, toneMapping, outputColorSpace } = gl;
     const target = gl.getRenderTarget();
-    const [face, mip] = [gl.getActiveCubeFace(), gl.getActiveMipmapLevel()];
-    Object.assign(gl, {
-      autoClear: false,
-      toneMapping: THREE.NoToneMapping,
-      outputColorSpace: THREE.LinearSRGBColorSpace,
-    });
+    const face = gl.getActiveCubeFace();
+    const mip = gl.getActiveMipmapLevel();
+    gl.autoClear = false;
+    gl.toneMapping = THREE.NoToneMapping;
+    gl.outputColorSpace = THREE.LinearSRGBColorSpace;
     try {
       work();
     } finally {
-      Object.assign(gl, { autoClear, toneMapping, outputColorSpace });
+      gl.autoClear = autoClear;
+      gl.toneMapping = toneMapping;
+      gl.outputColorSpace = outputColorSpace;
       gl.setRenderTarget(target, face, mip);
     }
   }
 
-  /** Writes `occluder_transforms`: each occluder's `xform_cache`, read at its index (`:1067-1083`). */
+  /** Each occluder's `xform_cache`, read at its index (`:1067-1083`). @perFrame */
   setOccluders(occluders: readonly ShadowOccluder[]): void {
-    if (this.transformWords.length < occluders.length * 8)
+    if (this.transformWords.length < occluders.length * 8) {
       this.transformWords = new Float32Array(occluders.length * 8);
+      this.transformBits = new Uint32Array(this.transformWords.buffer);
+    }
     const words = this.transformWords;
-    occluders.forEach(({ onScreen }, index) => writeMat2x4(words, index * 8, onScreen));
-    this.positional.transforms?.write(new Uint32Array(words.buffer));
+    for (let index = 0; index < occluders.length; index++)
+      writeMat2x4(words, index * 8, occluders[index]!.onScreen);
+    this.positional.transforms?.write(this.transformBits);
   }
 
-  /** `light_update_shadow` of the occluders at `drawn` of the last set (`:1027-1130`). */
+  /** `light_update_shadow` of the occluders at `drawn` of the last set (`:1027-1130`). @perFrame */
   drawPositional(
     gl: THREE.WebGLRenderer,
     index: number,
@@ -140,15 +151,16 @@ export class CanvasShadowAtlas {
     setNumber(constants, 'constants.z_far', far);
     setNumber(constants, 'constants.z_near', near);
     const quadrant = Math.floor(this.size / 4);
-    QUADRANT_DIRECTIONS.forEach(([x, y], side) => {
+    for (let side = 0; side < QUADRANT_DIRECTIONS.length; side++) {
       this.setViewport(gl, quadrant * side, index, quadrant);
-      setVector(constants, 'constants.direction', [x, y]);
+      setVector(constants, 'constants.direction', QUADRANT_DIRECTIONS[side]!);
       setVector(constants, 'constants.rotation', QUADRANT_ROTATIONS[side]!);
-      for (const at of drawn) {
+      for (let i = 0; i < drawn.length; i++) {
+        const at = drawn[i]!;
         setNumber(constants, 'constants.pad', at);
         this.drawOccluder(gl, this.positional, occluders[at]!);
       }
-    });
+    }
     return { matrix: lightXform, zFar: far, yOffset: yOffsetOf(index) };
   }
 
@@ -166,10 +178,12 @@ export class CanvasShadowAtlas {
     (constants.get('constants.projection') as unknown as { value: THREE.Matrix4 }).value.fromArray(
       directionalProjection(halfSize, distance)
     );
-    setVector(constants, 'constants.direction', [0, 1]);
+    setVector(constants, 'constants.direction', DIRECTIONAL_AXIS);
     setNumber(constants, 'constants.z_far', distance);
-    for (const occluder of occluders) {
-      setMat2x4(constants, 'constants.modelview', multiplyTransform2D(toLight, occluder.onScreen));
+    for (let i = 0; i < occluders.length; i++) {
+      const occluder = occluders[i]!;
+      multiplyTransform2DInto(this.lightSpace, toLight, occluder.onScreen);
+      setMat2x4(constants, 'constants.modelview', this.lightSpace);
       this.drawOccluder(gl, this.directional, occluder);
     }
     const toShadow = { a: f(1 / -f(halfSize * 2)), b: 0, c: 0, d: 1, tx: 0.5, ty: 0 };
@@ -191,8 +205,10 @@ export class CanvasShadowAtlas {
     const context = gl.getContext() as WebGL2RenderingContext;
     gl.state.buffers.color.setMask(true);
     gl.state.buffers.depth.setMask(true);
-    context.clearBufferfv(context.COLOR, 0, [clear, clear, clear, 1]);
-    context.clearBufferfv(context.DEPTH, 0, [1]);
+    this.clearColour.fill(clear, 0, 3);
+    this.clearColour[3] = 1;
+    context.clearBufferfv(context.COLOR, 0, this.clearColour);
+    context.clearBufferfv(context.DEPTH, 0, CLEAR_DEPTH);
   }
 
   private setViewport(gl: THREE.WebGLRenderer, x: number, index: number, width: number): void {

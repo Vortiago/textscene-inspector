@@ -18,7 +18,24 @@ import {
   type PointLightPlacement,
   type ShadowAtlasRead,
   writeDrawLights,
+  writeMat2x4,
 } from './canvasLights';
+
+describe('writeMat2x4', () => {
+  it('overwrites padding, rounds to float and leaves neighbouring matrices intact', () => {
+    const floats = new Float32Array(10).fill(99);
+    writeMat2x4(floats, 1, { a: 1, b: -0, c: 0.7, d: 4, tx: 0.3, ty: -1 });
+    expect([...floats]).toEqual([99, 1, Math.fround(0.7), 0, Math.fround(0.3), -0, 4, 0, -1, 99]);
+  });
+
+  it('rejects a truncated write before touching any lane', () => {
+    const floats = new Float32Array(8).fill(99);
+    for (const offset of [-1, 1]) {
+      expect(() => writeMat2x4(floats, offset, TRANSFORM2D_IDENTITY)).toThrow(RangeError);
+      expect(floats.every((lane) => lane === 99)).toBe(true);
+    }
+  });
+});
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
 

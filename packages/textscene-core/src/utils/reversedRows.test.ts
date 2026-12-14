@@ -56,6 +56,64 @@ describe('isBottomUp', () => {
 });
 
 describe('reverseRowsInPlace', () => {
+  it('rejects a missing row or fractional dimensions without overwriting any pixels', () => {
+    const rgba = Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8);
+    for (const [width, height] of [
+      [1, 3],
+      [0.5, 4],
+      [-1, 2],
+      [1, 1.5],
+    ] as const)
+      expect(() => reverseRowsInPlace(rgba, width, height)).toThrow(RangeError);
+    expect([...rgba]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('keeps each row whole across odd, even and empty images of every supported storage kind', () => {
+    for (const View of [Uint8Array, Uint8ClampedArray, Uint16Array, Float32Array]) {
+      for (const height of [0, 1, 2, 3, 4, 5, 6, 7, 8, 17]) {
+        const image = new View(20 * height);
+        for (let i = 0; i < image.length; i++) image[i] = (i + 41) % 251;
+        const expected = reversedRows(image, 5, height);
+        reverseRowsInPlace(image, 5, height);
+        expect([...image]).toEqual([...expected]);
+      }
+    }
+  });
+
+  it('swaps a subview with no aligned word at its start and keeps the bytes outside it', () => {
+    for (const View of [Uint8Array, Uint8ClampedArray, Uint16Array]) {
+      const all = new View(26);
+      for (let i = 0; i < all.length; i++) all[i] = i;
+      const sub = all.subarray(1, 25);
+      const expected = reversedRows(sub, 2, 3);
+      reverseRowsInPlace(sub, 2, 3);
+      expect([...all]).toEqual([0, ...expected, 25]);
+      sub[0] = 200;
+      reverseRowsInPlace(sub, 2, 3);
+      expect(sub[16]).toBe(200);
+    }
+  });
+
+  it('preserves every float bit, including signalling NaNs and negative zero in an offset image', () => {
+    const bits = Uint32Array.of(9, 0x7f800001, 0x80000000, 0xdeadbeef, 0, 1, 2, 3, 4, 10);
+    const rgba = new Float32Array(bits.buffer, 4, 8);
+    const initial = [...bits];
+    reverseRowsInPlace(rgba, 1, 2);
+    expect([...bits]).toEqual([9, 1, 2, 3, 4, 0x7f800001, 0x80000000, 0xdeadbeef, 0, 10]);
+    reverseRowsInPlace(rgba, 1, 2);
+    expect([...bits]).toEqual(initial);
+  });
+
+  it('reads the latest aligned pixels when the same backing store is reused at another size', () => {
+    const image = Uint8Array.from({ length: 48 }, (_, i) => i);
+    for (const width of [4, 2, 1]) {
+      image[0] = width + 71;
+      const expected = reversedRows(image, width, 12 / width);
+      reverseRowsInPlace(image, width, 12 / width);
+      expect(image).toEqual(expected);
+    }
+  });
+
   it('gives the rows reversedRows gives, in the same array (odd row count)', () => {
     const rgba = Uint8Array.of(1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3);
     const expected = reversedRows(rgba, 1, 3);
