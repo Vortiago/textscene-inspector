@@ -81,12 +81,7 @@ const viewToShadow = new THREE.Matrix4();
 const slotRectScratch = new THREE.Vector4();
 const row = new Float32Array(ROW_LENGTH);
 
-/**
- * The rows of every visible light the fog scatters, rewritten in place by each `pack`. three's
- * `intensity` is already Godot’s signed light strength with its distance fade and the
- * render's exposure (`lightStrength.ts`, `sceneExposure.ts`), and its colour is linear, as in
- * Godot's buffer.
- */
+/** Fog reads linear colour and signed intensity with distance fade and exposure already applied. */
 export class FogLightRows extends RowBuffer {
   /** Whether a row's shadow reads the directional atlas, and whether one reads the positional atlas. */
   readsDirectionalAtlas = false;

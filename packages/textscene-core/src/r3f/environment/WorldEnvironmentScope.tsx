@@ -191,8 +191,7 @@ function useRootWorldEnvironment(preview: PreviewToggles | null): EnvironmentRes
   return chosen.status === 'none' ? fallback : chosen;
 }
 
-// Node3DEditor adds Practical attributes to the preview WorldEnvironment in physical
-// projects (node_3d_editor_plugin.cpp:10384). They yield with it, independently of the sun.
+// Practical attributes follow the preview environment even without a sun (node_3d_editor_plugin.cpp:10384).
 function PhysicalPreviewAttributes() {
   usePublishCameraAttributes(
     useMemo(

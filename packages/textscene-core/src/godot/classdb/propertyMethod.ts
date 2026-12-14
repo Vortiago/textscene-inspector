@@ -41,8 +41,7 @@ function namedMethodOf(type: string, method: string): PropertyMethod | undefined
   if (!first) return undefined;
   const role = first[1] === method ? 'setter' : 'getter';
   const properties = new Map(rows.map(([name, , , index]) => [index ?? null, name]));
-  // A subclass can add indices to an inherited method. SpotLight3D binds its cone
-  // to set_param, for example, while Light3D still supplies PARAM_INTENSITY.
+  // Subclasses can add set_param indices while inheriting others, such as Light3D.PARAM_INTENSITY.
   if (!properties.has(null)) {
     for (const base of classBaseChain(type)) {
       for (const row of PROPERTY_METHODS[base] ?? []) {
