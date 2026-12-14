@@ -4,7 +4,7 @@ import { frameSceneBounds } from '../frameSceneBounds.js';
 import { matrixToTransform3D, transform3DToMatrix } from '../../nodeTreeTransforms.js';
 import { resolveFrameTarget } from '../../resolveFrameTarget.js';
 import { liveNodePathOf } from '../../../scene/nodePathWalk.js';
-import { variantOf, valueOfSceneValue, type SceneValue } from '../../../scene/variant.js';
+import { componentSnapshots, valueOfSceneValue, type SceneValue } from '../../../scene/variant.js';
 import { VARIANT_TYPE as T } from '../../../godot/variant/variantType.js';
 import { basisOfTransform3D, transform3DOf } from '../../../godot/math/transform3d.js';
 import { acceptsCameraFov, Camera3DProjectionType } from '../../../godot/scene/camera3d.js';
@@ -12,6 +12,9 @@ import type { BasisComponents } from '../../../godot/math/basis.js';
 import * as THREE from 'three';
 import type { EditorCameraBacking } from './editorCameras.js';
 import * as logger from '@textscene/utils/logger';
+
+const vector3 = componentSnapshots(T.VECTOR3);
+const transform3D = componentSnapshots(T.TRANSFORM3D);
 
 /** What the camera node reads of the canvas around the handle. */
 export interface Camera3DCanvas {
@@ -37,7 +40,7 @@ export function editorCamera3D(canvas: Camera3DCanvas): EditorCameraBacking {
         case 'transform':
           return transformOf(handle.camera);
         case 'position':
-          return variantOf({ type: T.VECTOR3, value: handle.camera.position.toArray() });
+          return vector3(handle.camera.position.toArray());
         case 'fov':
           return handle.fovDegrees();
         case 'near':
@@ -153,7 +156,7 @@ function transformOf(camera: THREE.Camera): SceneValue {
   const value: number[] = [];
   for (let i = 0; i < 9; i++) value.push(basis[i]!);
   value.push(x, y, z);
-  return variantOf({ type: T.TRANSFORM3D, value });
+  return transform3D(value);
 }
 
 /** Keeps the orbit distance: the cursor orbits a point ahead of the camera (node_3d_editor_plugin.h:412). */

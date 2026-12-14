@@ -120,6 +120,8 @@ async function mount({
 }
 
 beforeEach(() => {
+  // Cleanup of the previous view can flush a pending pose after its last assertion.
+  window.localStorage.clear();
   vi.useFakeTimers();
 });
 
@@ -166,6 +168,31 @@ describe('SceneOpening', () => {
     await wait(STORE_DELAY_MS - 1);
 
     expect(readEditorPoses(STORED_LEVEL)).toEqual({});
+  });
+
+  it('formats only the last transform of a drag even if the scene changes before storage', async () => {
+    const { camera3D, move, open } = await mount();
+    const earlier = vi.fn(() => 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 8, 9)');
+    camera3D.values.set('transform', {
+      type: 'Transform3D',
+      get text() {
+        return earlier();
+      },
+    });
+    await move('Camera3D', { projection: 0, distance: 6 });
+    const formatted = vi.fn(() => LEFT_3D.transform);
+    camera3D.values.set('transform', {
+      type: 'Transform3D',
+      get text() {
+        return formatted();
+      },
+    });
+    await move('Camera3D', { distance: 7 });
+    expect(formatted).not.toHaveBeenCalled();
+    await open(MENU);
+    expect(earlier).not.toHaveBeenCalled();
+    expect(formatted).toHaveBeenCalledOnce();
+    expect(readEditorPoses(STORED_LEVEL).Camera3D).toEqual({ ...LEFT_3D, projection: 0, distance: 7 });
   });
 
   it('stores the pose of a move the user leaves the scene within the quiet of', async () => {
