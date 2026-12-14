@@ -1,7 +1,7 @@
 import { RGBA_BYTES } from './mipChain';
 
 /** A 2 MiB upload fits the frame budget on headless Chromium (ADR-0042). */
-const BAND_BYTES = 2 * 1024 * 1024;
+export const BAND_BYTES = 2 * 1024 * 1024;
 
 /** @canonical Rows per band for a texture `width` pixels wide, at least one. */
 export function bandRows(width: number): number {

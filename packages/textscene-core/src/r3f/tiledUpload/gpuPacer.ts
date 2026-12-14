@@ -20,9 +20,9 @@ export interface GpuFence {
 
 /** What the tiled upload asks before a frame's bands, and tells once it has written them. */
 export interface UploadPacer {
-  /** The bands this frame may write. */
+  /** How many bands of staging space this frame may use. */
   allowance(): number;
-  /** This frame wrote `bands` bands. */
+  /** The staging space used, rounded up to whole bands once per fence. */
   markIssued(bands: number): void;
 }
 

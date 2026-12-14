@@ -9,8 +9,8 @@
 import * as THREE from 'three';
 import { hasChangingBacking } from '../../shaders/uniforms/changingBacking';
 import { GpuResidency, residencyKey } from './gpuResidency';
-import type { MipLevel } from '../../resources/processing/mipChain';
-import { bandRows } from '../../resources/processing/textureBands';
+import { RGBA_BYTES, type MipLevel } from '../../resources/processing/mipChain';
+import { BAND_BYTES, bandRows } from '../../resources/processing/textureBands';
 import { UNPACED, type UploadPacer } from './gpuPacer';
 
 /** What the queue asks of the GPU, so a test can stand in for it (`webglUploadRenderer.ts`). */
@@ -146,26 +146,30 @@ export class TiledUploadQueue {
       this.dispose();
       return 0;
     }
-    const allowance = this.pacer.allowance();
+    const allowance = this.pacer.allowance() * BAND_BYTES;
     const startedAt = this.now();
     let copied = 0;
-    while (copied < allowance) {
+    let bytes = 0;
+    while (bytes < allowance) {
       const entry = this.queue[0];
       if (!entry) break;
-      this.copyBand(entry);
+      const { width, height } = levelImage(entry.texture, entry.level);
+      const toRow = Math.min(height, entry.nextRow + bandRows(width));
+      const size = (toRow - entry.nextRow) * width * RGBA_BYTES;
+      if (copied > 0 && bytes + size > allowance) break;
+      this.copyBand(entry, toRow, height);
+      bytes += size;
       copied++;
       if (this.now() - startedAt >= budgetMs) break;
     }
-    if (copied > 0) this.pacer.markIssued(copied);
+    // All levels issued behind this fence share the staging space, down to the last 1 × 1.
+    if (copied > 0) this.pacer.markIssued(Math.max(1, Math.ceil(bytes / BAND_BYTES)));
     return copied;
   }
 
-  private copyBand(entry: QueuedUpload): void {
+  private copyBand(entry: QueuedUpload, toRow: number, height: number): void {
     const { texture, level } = entry;
-    const { width, height } = levelImage(texture, level);
-    const fromRow = entry.nextRow;
-    const toRow = Math.min(height, fromRow + bandRows(width));
-    this.renderer.writeRows(texture, { level, fromRow, toRow });
+    this.renderer.writeRows(texture, { level, fromRow: entry.nextRow, toRow });
     entry.nextRow = toRow;
     if (toRow < height) return;
     if (level + 1 < levelCount(texture)) {
