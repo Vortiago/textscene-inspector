@@ -18,6 +18,31 @@ const reportedOn = (...lines) =>
   linter.verify(lines.join('\n'), CONFIG, 'sample.ts').map((message) => message.messageId ?? message.message);
 
 describe('the per-frame GPU wait rule', () => {
+  it('catches a synchronous target read even through the renderer wrapper', () => {
+    expect(
+      reportedOn(
+        'function capture(gl) { gl.readRenderTargetPixels(target, 0, 0, w, h, pixels); }',
+        'useFrame(({gl}) => capture(gl));'
+      )
+    ).toEqual(['gpuWait']);
+    expect(
+      reportedOn("useFrame(({gl}) => gl['readRenderTargetPixels'](target, 0, 0, w, h, pixels));")
+    ).toEqual(['gpuWait']);
+  });
+
+  it('allows asynchronous and explicitly requested reads outside the render loop', () => {
+    expect(
+      reportedOn(
+        'useFrame(({gl}) => void gl.readRenderTargetPixelsAsync(target, 0, 0, w, h, pixels));',
+        'function snapshot(gl) { gl.readRenderTargetPixels(target, 0, 0, w, h, pixels); }'
+      )
+    ).toEqual([]);
+  });
+
+  it('does not treat a dynamic key as a literal method name', () => {
+    expect(reportedOn('useFrame(({gl}) => gl[readPixels](target));')).toEqual([]);
+  });
+
   it('refuses a getParameter in a function tagged @perFrame', () => {
     expect(reportedOn('/** @perFrame */', 'function f(gl) { return gl.getParameter(gl.RENDERER); }')).toEqual(
       ['gpuWait']

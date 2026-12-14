@@ -5,38 +5,58 @@ export interface EffectStage {
   readonly name: string;
   readonly width: number;
   readonly height: number;
+  readonly channels: 1 | 4;
   readonly type: 'float' | 'half' | 'byte';
   readonly texels: Float32Array | Uint16Array | Uint8Array;
 }
 
-/** Written by `readEffectStages` and `noteEffectStage`: each stage's last texels. Null while no read runs. */
-let noted: Map<string, EffectStage> | null = null;
+type Reader = (gl: THREE.WebGLRenderer, name: string, target: THREE.WebGLRenderTarget) => void;
+let active: Reader | null = null;
+
+/**
+ * Only an explicit diagnostic request installs the synchronous readback.
+ * @perFrame
+ */
+export function effectStageReader(): Reader | null {
+  return active;
+}
 
 /** Starts a debug read of each effect target. The answer ends it with the last frame's stages. */
 export function readEffectStages(): () => EffectStage[] {
   const stages = new Map<string, EffectStage>();
-  noted = stages;
+  const read: Reader = (gl, name, target) => {
+    const { width, height, texture } = target;
+    const type = typeOf(texture.type);
+    const channels = texture.format === THREE.RedFormat ? 1 : 4;
+    const key = `${name} ${width}x${height}`;
+    let stage = stages.get(key);
+    if (!stage || stage.channels !== channels || stage.type !== type) {
+      const texels = texelsOf(type, width * height * channels);
+      stage = { name, width, height, channels, type, texels };
+      stages.set(key, stage);
+    }
+    readTarget(gl, target, stage);
+  };
+  active = read;
   return () => {
-    if (noted === stages) noted = null;
+    if (active === read) active = null;
     return [...stages.values()];
   };
 }
 
-/**
- * Reads `target` as stage `name` while a read runs, else returns at once.
- * @perFrame
- */
-export function noteEffectStage(
-  gl: THREE.WebGLRenderer,
-  name: string,
-  target: THREE.WebGLRenderTarget
-): void {
-  if (!noted) return;
-  const { width, height } = target;
-  const type = typeOf(target.texture.type);
-  const texels = texelsOf(type, width * height * 4);
-  gl.readRenderTargetPixels(target, 0, 0, width, height, texels);
-  noted.set(`${name} ${width}x${height}`, { name, width, height, type, texels });
+/** A single-channel row can end between words. Keep the binary file tightly packed at any size. */
+function readTarget(gl: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, stage: EffectStage): void {
+  const { width, height, texels } = stage;
+  if ((width * stage.channels * texels.BYTES_PER_ELEMENT) % 8 === 0)
+    return gl.readRenderTargetPixels(target, 0, 0, width, height, texels);
+  const { PACK_ALIGNMENT } = gl.getContext();
+  const alignment = gl.state.getParameter(PACK_ALIGNMENT) as number;
+  gl.state.pixelStorei(PACK_ALIGNMENT, 1);
+  try {
+    gl.readRenderTargetPixels(target, 0, 0, width, height, texels);
+  } finally {
+    gl.state.pixelStorei(PACK_ALIGNMENT, alignment);
+  }
 }
 
 function typeOf(textureType: THREE.TextureDataType): EffectStage['type'] {

@@ -3,6 +3,30 @@ import { onlyRecording, parseArgs, profileCanvas } from './capture-ours.mjs';
 import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { formatFrameCpu } from '../perf/frameCpu.mjs';
 
+describe('ref:ours --effect-stages', () => {
+  it('accepts one directory and the same view as a separate timing run', () => {
+    expect(
+      parseArgs(['fixture.tscn', '--effect-stages', 'stages', '--canvas', '319x237', '--frame'])
+    ).toMatchObject({
+      effectStages: 'stages',
+      canvas: { width: 319, height: 237 },
+      frame: true,
+      gpuTimeFrames: 0,
+    });
+  });
+
+  it.each([
+    [],
+    ['--frame'],
+    ['out', '--effect-stages', 'other'],
+    ['out', '--gpu-time'],
+    ['out', '--out', 'test.png'],
+    ['out', '--probe', '2,6'],
+  ])('rejects ignored options and missing output paths, extra args %s', (...extra) => {
+    expect(() => parseArgs(['fixture.tscn', '--effect-stages', ...extra])).toThrow('--effect-stages');
+  });
+});
+
 describe('ref:ours --gpu-time', () => {
   it('can repeat a run on the comparison driver at a known canvas size', () => {
     const args = parseArgs(['--canvas', '95x216', 'a.tscn', '--gpu-time', '240', '--lavapipe']);
