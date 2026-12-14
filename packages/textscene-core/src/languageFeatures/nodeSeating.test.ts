@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { LanguageDocument } from './document';
 import { nodeSectionOfPath, seatedNodeTree } from './nodeSeating';
-import { INSTANCED_TREE, NODE_TREE_HEAD } from './fixtures.testkit';
+import { INSTANCED_TREE, NODE_TREE_HEAD, OVERRIDE_TREE } from './fixtures.testkit';
 
 const NESTED = new LanguageDocument(NODE_TREE_HEAD.join('\n'));
 
@@ -56,4 +56,15 @@ describe('seatedNodeTree', () => {
   it('is empty for a document with no node heading', () => {
     expect(seatedNodeTree(new LanguageDocument('[gd_scene format=3]\n'))).toEqual([]);
   });
+});
+
+it('keeps children beside override headings in the outline', () => {
+  const [root] = seatedNodeTree(new LanguageDocument(OVERRIDE_TREE));
+  expect(root!.children[0]!.children.map(({ section }) => section.attributes.name)).toEqual([
+    'Early',
+    'Torso',
+    'Hat',
+    'Arm',
+    'Hand',
+  ]);
 });
