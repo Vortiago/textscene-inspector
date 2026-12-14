@@ -10,7 +10,8 @@
  * (`render_forward_clustered.cpp:1993`, `render_scene_data_rd.cpp:169`, `:241-246`, `sky.cpp:1086`).
  */
 
-import { useGlobalTexturesKey } from '../shaderGlobals/useGlobalTexturesKey';
+import { globalTextureOf, useGlobalTexturesKey } from '../shaderGlobals/useGlobalTexturesKey';
+import { useTiledUploads } from '../tiledUpload/useTiledUploads';
 import { useShaderGlobals } from '../shaderGlobals/ShaderGlobalsScope';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -74,7 +75,6 @@ import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import { projectFastFilterQuality, projectSampling } from '../../parser/projectSettingsParser';
 import { isLiveTarget, liveTargetDrawCount } from '../liveTargets';
 import type { Vector3 } from '../../godot/math/vector';
-import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
 import { withFrameStep } from '../frameProfile/frameProfile';
 import { changingTexturesOf } from '../../shaders/uniforms/changingBacking';
 import { ShownBackings } from './shownBackings';
@@ -153,19 +153,37 @@ export function SkyLayer({
   const [textures, textureSlots] = useShaderTextures(
     useMemo(() => shaderTexturesOf(skyMaterial), [skyMaterial])
   );
-  const areTexturesDrawn = useAreLiveTexturesDrawn(textures);
   useShaderSkyErrorReport(sky?.material ?? null, transpiler, shaderOptions);
   const { settings } = useProjectSettings();
   const sampling = useMemo(() => projectSampling(settings), [settings]);
   const fastFilterQuality = projectFastFilterQuality(settings);
   const globals = useShaderGlobals();
   const globalTextures = useGlobalTexturesKey(globals, skyMaterial?.usage.globalSamplers ?? NO_NAMES);
+  const upload = useMemo(() => {
+    if (!skyMaterial || !shaderOptions || !transpiler) return null;
+    const values = { ...textures };
+    for (const name of skyMaterial.usage.globalSamplers) {
+      const source = globals && globalTextureOf(globals, name);
+      if (source) values[name] = source;
+      else delete values[name];
+    }
+    const sources = Object.values(values)
+      .flat()
+      .filter((texture): texture is THREE.Texture => !!texture);
+    const holdViews = (tiled: readonly THREE.Texture[]) =>
+      transpiler.holdSkySamplerViews(skyMaterial, shaderOptions, sampling, values, tiled);
+    return { sources, holdViews };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the global store changes in place.
+  }, [skyMaterial, shaderOptions, transpiler, sampling, textures, globals, globalTextures]);
+  const sources = upload?.sources ?? NO_SOURCES;
+  const areTexturesDrawn = useAreLiveTexturesDrawn(sources);
+  const areTexturesUploaded = useTiledUploads(sources, upload?.holdViews);
 
   useEffect(() => {
     // A bake before the first frame reads the lights would bake again unseen, at the cost of a whole bake.
     if (!areLightsRead || !lightsRead.current) return undefined;
     // A bake samples each texture once, so it waits for the pass to draw a live target.
-    if (!areTexturesDrawn) return undefined;
+    if (!areTexturesDrawn || !areTexturesUploaded) return undefined;
     // A sky waits for the transpiler, the nodes handler, and its parse options with their decoders.
     if (!sky || !shaderOptions || !transpiler || !isTranslatorReady) return undefined;
 
@@ -310,6 +328,7 @@ export function SkyLayer({
     transpiler,
     isTranslatorReady,
     areTexturesDrawn,
+    areTexturesUploaded,
     asBackground,
     areLightsRead,
     lightsRead,
@@ -328,13 +347,12 @@ export function SkyLayer({
 }
 
 const NO_TEXTURES_DRAWN: ReadonlySet<THREE.Texture> = new Set();
+const NO_SOURCES: readonly THREE.Texture[] = [];
 const NO_NAMES: readonly string[] = [];
 
 /** A bake samples a live target once, so it waits for the target's first draw. */
-function useAreLiveTexturesDrawn(textures: Readonly<Record<string, SamplerValue>>): boolean {
-  const liveTextures = Object.values(textures)
-    .flat()
-    .filter((texture): texture is THREE.Texture => !!texture && isLiveTarget(texture));
+function useAreLiveTexturesDrawn(textures: readonly THREE.Texture[]): boolean {
+  const liveTextures = useMemo(() => textures.filter((texture) => isLiveTarget(texture)), [textures]);
   const [drawnTextures, setDrawnTextures] = useFrameState<ReadonlySet<THREE.Texture>>(NO_TEXTURES_DRAWN);
   const isDrawn = liveTextures.every((texture) => drawnTextures.has(texture));
   useFrame(() => {

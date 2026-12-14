@@ -18,7 +18,8 @@ const VIEW_HOOK = 'packages/textscene-core/src/r3f/useTextureView.ts';
 const BY_HAND = /\b(?:\w*[Tt]exture|decoded)\.clone\(\)|\b(?:textureView|ownedTextureView)\(/;
 
 describe('texture views a component draws', () => {
-  const offending = walkSources([path.join(SRC, 'nodes'), path.join(SRC, 'r3f')], isProductionSource)
+  const roots = ['nodes', 'r3f', 'resources/sky', 'shaders/sky'].map((dir) => path.join(SRC, dir));
+  const offending = walkSources(roots, isProductionSource)
     .filter(({ source }) => offendingLines(source, BY_HAND).length > 0)
     .map(({ file }) => repoPath(file));
 

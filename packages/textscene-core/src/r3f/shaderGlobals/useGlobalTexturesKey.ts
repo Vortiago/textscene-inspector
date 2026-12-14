@@ -6,14 +6,14 @@ import { identityKey } from '../../utils/identityKey';
 const isTexture = (value: unknown): value is Texture =>
   (value as Partial<Texture> | null)?.isTexture === true;
 
-/** The texture `name` reads: the override's, else the project's (`material_storage.cpp:895-925`). */
-function textureOf(state: ShaderGlobalsState, name: string): Texture | null {
+/** @canonical Resolve a global sampler override before its project default (material_storage.cpp:895-925). */
+export function globalTextureOf(state: ShaderGlobalsState, name: string): Texture | null {
   const override = state.overrides.get(name);
   return isTexture(override) ? override : (state.textures.get(name) ?? null);
 }
 
 const textureKey = (state: ShaderGlobalsState, name: string): string => {
-  const texture = textureOf(state, name);
+  const texture = globalTextureOf(state, name);
   return texture ? `${identityKey(texture)}` : '';
 };
 
