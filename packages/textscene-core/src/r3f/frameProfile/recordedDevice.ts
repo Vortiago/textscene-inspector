@@ -1,3 +1,4 @@
+import type { ViewQuality } from '@textscene/utils/viewShow';
 import type * as THREE from 'three';
 import type { StoredDepthRead } from '../../shaders/spatial/shadowAtlasDepth.js';
 import { storedDepthRead } from '../../shaders/shadows/directional/pageStoredDepthRead.js';
@@ -17,6 +18,7 @@ export interface StoredDepthFeatures {
 
 /** The page and GPU a frame recording ran on, so one paste explains its own cost. */
 export interface RecordedDevice {
+  quality?: ViewQuality;
   /** The GPU the browser names, or null when it names none. */
   gpu: string | null;
   url: string;

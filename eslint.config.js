@@ -75,6 +75,7 @@ export const RENDERER_ENTRY_NAMES = [
   'ViewLoading',
   'ViewOptions',
   'ViewUpdate',
+  'ViewQuality',
   'ViewShow',
   'ViewStatus',
   'ViewportMode',

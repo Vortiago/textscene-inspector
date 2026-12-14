@@ -4,6 +4,7 @@
  * array per frame rebuilds every map 60 times a second.
  */
 
+import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -72,6 +73,30 @@ async function frames(renderer: Awaited<ReturnType<typeof mountStage>>['renderer
 }
 
 describe('ShadowCasterStage', () => {
+  it('keeps the registry for SDF but skips flattening until shadows are restored', async () => {
+    const object = new THREE.Group();
+    const { edges, reads } = countedEdges([0, 0, 10, 0]);
+    const registry = createShadowCasterRegistry();
+    const seen: (readonly WorldShadowCaster[])[] = [];
+    const view = (shadows: boolean) => (
+      <ViewShowProvider quality={{ shadows }}>
+        <CanvasFrameDriver>
+          <ShadowCasterStage registry={registry}>
+            <Probe object={object} seen={seen} edges={edges} />
+          </ShadowCasterStage>
+        </CanvasFrameDriver>
+      </ViewShowProvider>
+    );
+    const renderer = await ReactThreeTestRenderer.create(view(false));
+    object.position.x = 25;
+    await frames(renderer);
+    expect(registry.casters()).toHaveLength(1);
+    expect(seen.at(-1)).toHaveLength(0);
+    expect(reads()).toBe(0);
+    await renderer.update(view(true));
+    expect(Array.from(seen.at(-1)![0]!.segments)).toEqual([25, 0, 35, 0]);
+  });
+
   it('publishes the world flatten during mount, before any frame runs', async () => {
     // A still capture barely advances the loop, so waiting for a frame leaves the first one
     // shadowless. The local matrices are committed by layout time, which is all

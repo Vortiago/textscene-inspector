@@ -130,6 +130,15 @@ describe('planChecks', () => {
     ]);
   });
 
+  it('compares the renderer exports with the ESLint guard when either changes', () => {
+    const entry = 'packages/textscene-core/src/r3f/renderer.ts';
+    const guard = 'scripts/eslintRendererEntry.test.mjs';
+    expect(plan([entry])).toContain(`${EXPORT_SCAN} ${guard}`);
+    expect(plan(['eslint.config.js'])).toEqual([...TOOLCHAIN_GATE, `pnpm exec vitest run ${guard}`]);
+    expect(plan([entry, 'eslint.config.js']).at(-1)).toBe(`${EXPORT_SCAN} ${guard}`);
+    expect(plan(['packages/textscene-core/src/r3f/ySort.ts'])).toContain(EXPORT_SCAN);
+  });
+
   it('runs the static checks over the whole repository when the toolchain changes', () => {
     for (const path of [
       'package.json',
@@ -137,7 +146,6 @@ describe('planChecks', () => {
       'pnpm-lock.yaml',
       'githooks/pre-push',
       'packages/textscene-core/tsconfig.tests.json',
-      'eslint.config.js',
       'prettier.config.mjs',
       '.prettierignore',
       'lint-staged.config.mjs',

@@ -11,6 +11,8 @@ import type { CanvasView, Scene, ViewShow, ViewportMode } from '@textscene/rende
 import { writePersisted } from '@textscene/utils/usePersistedState';
 import { NOTHING_YIELDED, previewYieldOf, type ScenePreviewYield } from '@textscene/core/godot';
 import { useSceneRead } from '@textscene/utils/sceneRead';
+import { QualityMenu } from './QualityMenu.js';
+import { QUALITY_STORAGE_KEY, viewQuality, type QualityPreference } from '../ViewportMode/quality.js';
 import { DisplayMenu, type DisplayToggle } from './DisplayMenu.js';
 import { warnOfCameraFailure } from '@textscene/utils/logger';
 import { useHeardFreelook } from '../TscnPreviewShell/previewViewStatus.js';
@@ -60,7 +62,7 @@ function buildDisplayToggles(state: DisplayToggleState): readonly DisplayToggle[
       checked: show[key],
       onChange: (on: boolean) => state.setShowKey(key, on),
     };
-    return Object.hasOwn(RUNNING_GAME_SHOW, key) ? editorOnly(toggle) : toggle;
+    return key !== 'fog' && Object.hasOwn(RUNNING_GAME_SHOW, key) ? editorOnly(toggle) : toggle;
   };
   // Disabled and unchecked once the scene supplies its own (ADR-0025), and disabled while that is unknown.
   const ofPreview = (
@@ -144,7 +146,8 @@ export interface ViewportToolbarProps {
 }
 
 export function ViewportToolbar({ view, scene, hasScene }: ViewportToolbarProps) {
-  const { mode, setMode, show, setShow, frameOnOpen, setFrameOnOpen } = useViewportMode();
+  const { mode, setMode, show, setShow, quality, setQuality, frameOnOpen, setFrameOnOpen } =
+    useViewportMode();
   // Both: the view's camera follows a mode switch one render after the toolbar does.
   const camera = mode === '3D' && view?.editorCamera?.type === 'Camera3D' ? view.editorCamera : null;
   const freelook = useHeardFreelook();
@@ -172,7 +175,16 @@ export function ViewportToolbar({ view, scene, hasScene }: ViewportToolbarProps)
   // WorkspaceAutoSelect, must not overwrite the stored preference.
   const handleModeClick = persisting(setMode, VIEWPORT_MODE_STORAGE_KEY);
   const handleFrameOnOpenChange = persisting(setFrameOnOpen, FRAME_ON_OPEN_STORAGE_KEY);
+  const handleQualityChange = (choice: QualityPreference) => {
+    setQuality(choice);
+    writePersisted(QUALITY_STORAGE_KEY, choice);
+    writePersisted(SHOW_STORAGE_KEYS.fog, viewQuality(choice).fog);
+  };
   const handleShowChange = (key: keyof ViewShow, on: boolean) => {
+    if (key === 'fog') {
+      handleQualityChange({ preset: 'Custom', custom: { ...viewQuality(quality), fog: on } });
+      return;
+    }
     setShow({ [key]: on });
     if (isPersistedShowKey(key)) writePersisted(SHOW_STORAGE_KEYS[key], on);
   };
@@ -243,6 +255,7 @@ export function ViewportToolbar({ view, scene, hasScene }: ViewportToolbarProps)
           </button>
         ))}
       </div>
+      <QualityMenu choice={quality} onChange={handleQualityChange} />
       <DisplayMenu toggles={displayToggles} />
     </div>
   );

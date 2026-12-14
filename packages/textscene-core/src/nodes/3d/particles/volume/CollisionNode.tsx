@@ -1,3 +1,4 @@
+import { useViewQuality } from '../../../../r3f/viewShow/ViewShowContext';
 import { useMemo, useRef } from 'react';
 import type * as THREE from 'three';
 import type { Aabb } from '../../../../godot/math/aabb';
@@ -36,12 +37,8 @@ const NO_TEXTURE = (): THREE.Texture | null => null;
 /** A collision or attractor node: it draws only Godot's gizmo, and acts on every emitter it pairs with. */
 export function collisionNode<P extends CollisionCull>(kind: CollisionNodeKind<P>) {
   const useTexture = kind.useTexture ?? NO_TEXTURE;
-  return function CollisionNode({ node, children }: NodeComponentProps) {
-    const properties = node.properties as P;
-    const ref = useRef<THREE.Group | null>(null);
-    const transform = useCollisionPlacement(ref, node);
+  function Collision({ properties, transform }: { properties: P; transform: Transform3D | null }) {
     const texture = useTexture(properties, transform);
-    const aabb = useMemo(() => kind.aabbOf(properties), [properties]);
     const collision = useMemo(() => {
       if (!transform) return null;
       const instance = kind.instanceOf(properties, transform, texture);
@@ -52,9 +49,19 @@ export function collisionNode<P extends CollisionCull>(kind: CollisionNodeKind<P
       };
     }, [properties, transform, texture]);
     useSceneParticleCollision(collision);
+    return null;
+  }
+
+  return function CollisionNode({ node, children }: NodeComponentProps) {
+    const properties = node.properties as P;
+    const ref = useRef<THREE.Group | null>(null);
+    const transform = useCollisionPlacement(ref, node);
+    const aabb = useMemo(() => kind.aabbOf(properties), [properties]);
+    const { particles } = useViewQuality();
     return (
       <Node3D node={node} ref={ref}>
         <NodeAabb aabb={aabb} />
+        {particles && <Collision properties={properties} transform={transform} />}
         <PluginGizmo drawnFor="every-node">{kind.gizmoOf(properties)}</PluginGizmo>
         {children}
       </Node3D>

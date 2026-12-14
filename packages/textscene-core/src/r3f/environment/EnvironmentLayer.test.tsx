@@ -4,6 +4,13 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { EnvironmentLayer } from './EnvironmentLayer';
 import { environmentSettingsOf } from '../../resources/environment/testing/environmentSettings';
+import type { ViewQuality } from '@textscene/utils/viewShow';
+import * as lazy from '../../resources/useLazyModule';
+import { loadDepthDraw } from '../screenSpaceEffects/depthDraw';
+import { loadLastFrameDraw } from '../screenSpaceEffects/lastFrameDraw';
+import { loadReflectionDraw } from '../screenSpaceReflection/reflectionDraw';
+import { loadOcclusionDraw } from '../screenSpaceAmbientOcclusion/occlusionDraw';
+import { loadIndirectLightDraw } from '../screenSpaceIndirectLighting/indirectLightDraw';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState';
 import { ViewStatusProvider } from '../viewStatus/ViewStatusContext';
@@ -28,11 +35,12 @@ const SCATTERS_NOTHING = { 'rendering/environment/subsurface_scattering/subsurfa
 /** `showFog` is the viewport's Fog toggle. */
 interface MountOptions {
   showFog?: boolean;
+  quality?: Partial<ViewQuality>;
 }
 
-function layer(properties: Record<string, string>, { showFog = true }: MountOptions) {
+function layer(properties: Record<string, string>, { showFog = true, quality = {} }: MountOptions) {
   return (
-    <ViewShowProvider show={{ fog: showFog }}>
+    <ViewShowProvider show={{ fog: showFog }} quality={quality}>
       <EnvironmentLayer settings={environmentSettingsOf(properties)} sky={null} />
     </ViewShowProvider>
   );
@@ -74,6 +82,19 @@ describe('<EnvironmentLayer> fog', () => {
     expect(scene.fog).toBeNull();
   });
 
+  it('restores the edited fog settings when quality returns to scene defaults', async () => {
+    const hidden = { quality: { fog: false } };
+    const renderer = await ReactThreeTestRenderer.create(layer({ fog_enabled: 'true' }, hidden));
+    const scene = renderer.scene.instance as THREE.Scene;
+    expect(scene.fog).toBeNull();
+    const edited = { fog_enabled: 'false', volumetric_fog_enabled: 'true' };
+    await renderer.update(layer(edited, hidden));
+    expect(scene.fog).toBeNull();
+    await renderer.update(layer(edited, {}));
+    expect(scene.fog).not.toBeNull();
+    await renderer.unmount();
+  });
+
   it('draws no fog for an Environment without one (edge case)', async () => {
     const { scene } = await mountLayer({});
     expect(scene.fog).toBeNull();
@@ -90,7 +111,30 @@ describe('<EnvironmentLayer> screen-space effects', () => {
 
   afterEach(() => {
     project.settings = null;
+    vi.restoreAllMocks();
   });
+
+  it.each([
+    { ssao: true, ssil: false, ssr: false, depth: true, lastFrame: false },
+    { ssao: false, ssil: false, ssr: true, depth: false, lastFrame: true },
+    { ssao: false, ssil: true, ssr: false, depth: true, lastFrame: true },
+    { ssao: false, ssil: false, ssr: false, depth: false, lastFrame: false },
+  ])(
+    'requests only the shared inputs needed for $ssao SSAO, $ssil SSIL and $ssr SSR',
+    async ({ ssao, ssil, ssr, depth, lastFrame }) => {
+      const loads = vi.spyOn(lazy, 'useLazyModuleState');
+      const { unmount } = await mountLayer(
+        { ssao_enabled: 'true', ssil_enabled: 'true', ssr_enabled: 'true' },
+        { quality: { ssao, ssil, ssr } }
+      );
+      expect(loads).toHaveBeenCalledWith(loadOcclusionDraw, ssao);
+      expect(loads).toHaveBeenCalledWith(loadIndirectLightDraw, ssil);
+      expect(loads).toHaveBeenCalledWith(loadReflectionDraw, ssr);
+      expect(loads).toHaveBeenCalledWith(loadDepthDraw, depth);
+      expect(loads).toHaveBeenCalledWith(loadLastFrameDraw, lastFrame);
+      await unmount();
+    }
+  );
 
   it('mounts no pass for an Environment without either, so no surface reads one', async () => {
     project.settings = SCATTERS_NOTHING;

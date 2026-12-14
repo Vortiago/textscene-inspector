@@ -3,6 +3,7 @@
  * node hands it the light's term and imports nothing else of `r3f/lighting2d/`.
  */
 
+import { useViewQuality } from '../viewShow/ViewShowContext';
 import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math';
 import type { Vector2 } from '../../godot/math/vector';
@@ -63,5 +64,7 @@ export type LightTerm = PointLightTerm | DirectionalLightTerm;
  * canvas. It renders inside the light node's `CanvasItem2D` body, so it takes the node's transform.
  */
 export function CanvasLight2D({ term }: { term: LightTerm }) {
+  const { shadows } = useViewQuality();
+  if (!shadows && term.shadow.enabled) term = { ...term, shadow: { ...term.shadow, enabled: false } };
   return term.kind === 'point' ? <PointLightQuads term={term} /> : <DirectionalLightQuads term={term} />;
 }

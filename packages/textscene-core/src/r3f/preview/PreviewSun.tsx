@@ -3,6 +3,7 @@
  * DirectionalLight3D of its own (ADR-0025, `WorldEnvironmentScope.tsx`).
  */
 
+import { useViewQuality } from '../viewShow/ViewShowContext';
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { LIGHT_3D_DEFAULTS } from '../../godot/scene/light';
@@ -33,11 +34,11 @@ const PREVIEW_SUN_DISTANCE = 30;
  * The preview sun's declaration: an authored DirectionalLight3D's, with the editor's max distance
  * (`node_3d_editor_plugin.cpp:9476`), its shadow on (`:10382`) and four splits (`:10383`).
  */
-function previewSunShadow(renderingMethod: RenderingMethod) {
+function previewSunShadow(renderingMethod: RenderingMethod, shadows: boolean) {
   return directionalShadowUserData(
     directionalShadowDeclaration(
       {
-        shadow_enabled: true,
+        shadow_enabled: shadows,
         directional_shadow_mode: DirectionalShadowMode.PARALLEL_4_SPLITS,
         directional_shadow_max_distance: PREVIEW_SUN_SHADOW_MAX_DISTANCE,
       },
@@ -53,6 +54,7 @@ function previewSunShadow(renderingMethod: RenderingMethod) {
  */
 export function PreviewSun() {
   const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
+  const { shadows } = useViewQuality();
   const physical = usePhysicalLightUnits();
   const intensity = lightIntensity({ light_energy: PREVIEW_SUN_ENERGY }, 'DirectionalLight3D', physical);
   const color = useMemo(
@@ -62,10 +64,10 @@ export function PreviewSun() {
   const skyEnergy = physical ? intensity : PREVIEW_SUN_ENERGY;
   const userData = useMemo(
     () => ({
-      ...previewSunShadow(renderingMethod),
+      ...previewSunShadow(renderingMethod, shadows),
       ...skyLightUserData({ drawsInSky: true, energy: skyEnergy, size: 0 }),
     }),
-    [renderingMethod, skyEnergy]
+    [renderingMethod, skyEnergy, shadows]
   );
   const target = useMemo(() => new THREE.Object3D(), []);
   // A tuple, not a Vector3: R3F assigns an object-valued `position` straight
@@ -90,7 +92,7 @@ export function PreviewSun() {
         target={target}
         color={color}
         intensity={intensity}
-        castShadow
+        castShadow={shadows}
         userData={userData}
       />
     </>

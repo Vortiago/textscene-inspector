@@ -1,3 +1,4 @@
+import { usePreviewDpr } from '../viewShow/ViewShowContext.js';
 import { Canvas } from '@react-three/fiber';
 import { lazy, Suspense } from 'react';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
@@ -50,6 +51,7 @@ export function Editor2DStage({ className }: { className?: string }) {
 
 /** The 3D mode's stage: the scene through the editor camera, with Godot's navigation and keys. */
 export function EditorCanvas({ className, camera }: { className?: string; camera?: string | null }) {
+  const dpr = usePreviewDpr();
   const frameloop = usePreviewFrameloop();
   return (
     <StageRoot className={className}>
@@ -59,6 +61,7 @@ export function EditorCanvas({ className, camera }: { className?: string; camera
           {...CANVAS_RENDERER_PROPS}
           camera={{ position: editorCameraPosition(), ...editorCameraProjection() }}
           gl={CANVAS_RENDERER_GL}
+          dpr={dpr}
           frameloop={frameloop}
         >
           <LookThroughProvider>

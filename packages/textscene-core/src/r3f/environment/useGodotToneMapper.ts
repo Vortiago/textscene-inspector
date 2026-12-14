@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { memoisedImport } from '../../resources/memoisedImport';
@@ -59,9 +59,8 @@ export function useGodotToneMapper(inputs: ToneMapperInputs): GodotToneMapper | 
   const projectSettings = useProjectSettings().settings;
   const usesBicubicGlowUpscale = projectGlowUsesBicubicUpscale(projectSettings);
   const dof = useMemo(
-    () =>
-      dofBlur && !transparentBackground ? { blur: dofBlur, bokeh: projectDofBokeh(projectSettings) } : null,
-    [dofBlur, transparentBackground, projectSettings]
+    () => (dofBlur ? { blur: dofBlur, bokeh: projectDofBokeh(projectSettings) } : null),
+    [dofBlur, projectSettings]
   );
 
   const gl = useThree((state) => state.gl);
@@ -111,11 +110,12 @@ export function useGodotToneMapper(inputs: ToneMapperInputs): GodotToneMapper | 
     invalidate();
   }, [toneMapper, options, invalidate]);
   // A uniform, not a rebuild: the map's arrival changes no shader.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!toneMapper) return;
     if (glowMap) toneMapper.setGlowMap(glowMap);
     else toneMapper.clearGlowMap();
-  }, [toneMapper, glowMap]);
+    invalidate();
+  }, [toneMapper, glowMap, invalidate]);
   return toneMapper || null;
 }
 

@@ -73,6 +73,53 @@ function firstSplitLeft(light: THREE.DirectionalLight): number | null {
 }
 
 describe('<SceneShadowFitter> directional fit in the scene contents', () => {
+  it.each(['', '\n[node name="Sun" type="DirectionalLight3D" parent="."]\nshadow_enabled = true\n'])(
+    'keeps lighting and drops every shadow draw until the view restores it (%s)',
+    async (sun) => {
+      const source = scene(`${sun}
+[node name="Spot" type="SpotLight3D" parent="."]
+shadow_enabled = true
+spot_range = 100.0
+[node name="Omni" type="OmniLight3D" parent="."]
+shadow_enabled = true
+omni_range = 100.0
+[node name="Area" type="AreaLight3D" parent="."]
+shadow_enabled = true
+[node name="Unshadowed" type="SpotLight3D" parent="."]
+`);
+      const model = openScene({ source, provider: { loadResource: async () => null } });
+      const view = (shadows: boolean) => (
+        <TscnSceneProvider scene={model}>
+          <ViewShowProvider show={{ previewSun: true, previewEnvironment: false }} quality={{ shadows }}>
+            <TscnSceneContents />
+          </ViewShowProvider>
+        </TscnSceneProvider>
+      );
+      const renderer = await ReactThreeTestRenderer.create(view(true));
+      await settleLoads();
+      const directional = onlyDirectionalLight(renderer);
+      const [spot, unshadowed] = renderer.scene.findAllByType('SpotLight').map((node) => node.instance);
+      const omni = renderer.scene.findByType('PointLight').instance;
+      const area = renderer.scene.findByType('RectAreaLight').instance;
+      const casters = [directional, spot!, omni, area];
+      renderThrough(renderer, cameraAt(0));
+      expect(splitSunOf(directional)).not.toBeNull();
+      await renderer.update(view(false));
+      renderThrough(renderer, cameraAt(0));
+      expect(splitSunOf(directional)).toBeNull();
+      expect(casters.every((light) => !light.castShadow)).toBe(true);
+      const suns = sceneSuns(renderer.scene.instance as THREE.Scene);
+      expect(suns).toHaveLength(1);
+      expect(suns[0]!.shadow).toBeUndefined();
+      await renderer.update(view(true));
+      renderThrough(renderer, cameraAt(0));
+      expect(splitSunOf(directional)).not.toBeNull();
+      expect(casters.every((light) => light.castShadow)).toBe(true);
+      expect(unshadowed!.castShadow).toBe(false);
+      await renderer.unmount();
+    }
+  );
+
   it('fits the preview sun in four splits before a render', async () => {
     const renderer = await renderScene(scene('\n[node name="Cube" type="MeshInstance3D" parent="."]\n'));
     renderThrough(renderer, cameraAt(0));

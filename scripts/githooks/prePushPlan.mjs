@@ -133,10 +133,14 @@ export function planChecks({
   const all = [...changed, ...deleted];
   const besideChanged = changed.filter((path) => TESTABLE.test(path)).flatMap(testsBeside);
   const exportScan = all.some((path) => CORE_SOURCE.test(path)) ? [TEST_ONLY_EXPORT_SCAN] : [];
+  const rendererEntryTest =
+    all.includes('packages/textscene-core/src/r3f/renderer.ts') || all.includes('eslint.config.js')
+      ? ['scripts/eslintRendererEntry.test.mjs']
+      : [];
   const webBuildTest = all.some((path) => WEB_BUILD_FRESHNESS_IMPORTS.has(path))
     ? ['scripts/visual/preview/webBuild.test.mjs']
     : [];
-  const tests = [...new Set([...besideChanged, ...exportScan, ...webBuildTest])].filter(
+  const tests = [...new Set([...besideChanged, ...exportScan, ...rendererEntryTest, ...webBuildTest])].filter(
     (path) => !EXTENSION_HOST_SUITE.test(path) && !ENGINE_TEST_FILE.test(path)
   );
   const runTests = tests.length > 0 ? [['pnpm', 'exec', 'vitest', 'run', ...tests]] : [];

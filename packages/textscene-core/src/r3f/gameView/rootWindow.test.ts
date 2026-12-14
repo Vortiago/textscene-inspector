@@ -76,6 +76,11 @@ describe('rootWindow', () => {
 describe('fittedTargetSize', () => {
   const stretched = rootWindow(project([800, 800], { mode: 'canvas_items' }));
 
+  it('scales after fitting the pane, including when the pane is larger than the project', () => {
+    expect(fittedTargetSize(stretched, 2, 0.5)).toEqual({ x: 400, y: 225 });
+    expect(fittedTargetSize(stretched, 0.5, 0.5)).toEqual({ x: 200, y: 113 });
+  });
+
   it('keeps the target of a window the pane shows at full size or larger', () => {
     expect(fittedTargetSize(stretched, 1)).toBe(stretched.targetSize);
     expect(fittedTargetSize(stretched, 2.5)).toBe(stretched.targetSize);

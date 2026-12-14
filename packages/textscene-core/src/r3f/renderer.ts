@@ -18,6 +18,6 @@ export type { ViewFreelook, ViewLoading, ViewStatus } from './viewStatus/viewSta
 export type { BootSplash } from '../parser/projectBootSplash.js';
 export type { UndrawnNode } from './viewStatus/undrawnNodes.js';
 export type { ViewportMode } from './viewportMode.js';
-export type { ViewShow } from '@textscene/utils/viewShow';
+export type { ViewShow, ViewQuality } from '@textscene/utils/viewShow';
 export { TscnCanvas, type CanvasView } from './TscnCanvas.js';
 export type { ResourceProvider } from '../resources/ResourceProvider.js';

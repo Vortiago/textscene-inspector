@@ -123,6 +123,7 @@ export function TscnPreviewShell({
       <ViewportModeProvider
         initialMode={initialViewportMode ?? initialViewport.mode}
         initialShow={initialViewport.show}
+        initialQuality={initialViewport.quality}
         initialFrameOnOpen={initialViewport.frameOnOpen}
       >
         <PreviewCameraProvider scene={scene} initialCamera={initialPreviewedCameraPath}>

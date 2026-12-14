@@ -373,7 +373,7 @@ changes.
 
 ### Mount the view with no React code
 
-`mountScene(element, scene, { mode, visible, camera, show })` mounts the view in a page element, for a page with
+`mountScene(element, scene, { mode, visible, camera, show, quality })` mounts the view in a page element, for a page with
 no React code of its own. React stays a peer dependency. `mode` is the mode of `TscnCanvas`, and
 here it is `'in-game'` by default. The page changes the scene through the same `scene`, as a React app does.
 
@@ -618,9 +618,20 @@ view.update({ show: { grid: true, collisions: true } });
 | `fog`                | `true`  | The Environment's depth and volumetric fog                                    | none, Godot always draws it       |
 | `performance`        | `false` | A panel over the view with the frame numbers and the time of each render step | View Frame Time                   |
 
-The In-game mode draws as the game does: no helper, every Label3D and the fog, whatever `show`
+At default quality, In-game draws every Label3D and the scene fog without editor helpers, whatever `show`
 holds. Only `performance` works there too. `<TscnCanvas show={{ grid: true }} />` does the same in
 React, where a key left out has its default.
+
+`quality` applies in all modes. Set `renderScale` to a fraction above zero through 1 to reduce the
+drawing resolution without resizing the viewport. In-game captures keep the full project size.
+Set any of `shadows`, `fog`, `ssao`, `ssil`, `ssr`, `glow`, `dof`, `autoExposure` and `particles`
+to false to skip it. True follows the scene and respects the editor's `show.fog` switch.
+A partial update keeps the other choices. Each view starts at full scale with every switch true.
+
+```ts
+view.update({ quality: { renderScale: 0.5, shadows: false } });
+view.update({ quality: { renderScale: 1, shadows: true } });
+```
 
 A key `show` does not have, or a value that is not a boolean, throws from `mountScene` and `update`.
 
@@ -719,7 +730,7 @@ The package exports these names.
   throws on a first text that does not parse. A later such text draws nothing, and the view keeps
   its editor camera until a text parses again.
 - `CanvasView` (a type): what the `ref` of `TscnCanvas` gives.
-- `ViewportMode`, `ViewShow` and `ViewFreelook` (types): the `mode` and `show` options, and the
+- `ViewportMode`, `ViewQuality`, `ViewShow` and `ViewFreelook` (types): the `mode`, `quality` and `show` options, and the
   `freelook` of `ViewStatus`.
 - `UndrawnNode` (a type): an entry of the `undrawn` list of `ViewStatus`.
 - `ResourceProvider` (a type): `loadResource(path, type?)` returns the file as a string or an

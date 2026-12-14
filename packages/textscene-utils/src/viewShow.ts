@@ -61,3 +61,48 @@ export function assertShow(show: Partial<ViewShow>): void {
     }
   }
 }
+
+export interface ViewQuality {
+  renderScale: number;
+  shadows: boolean;
+  fog: boolean;
+  ssao: boolean;
+  ssil: boolean;
+  ssr: boolean;
+  glow: boolean;
+  dof: boolean;
+  autoExposure: boolean;
+  particles: boolean;
+}
+
+export const DEFAULT_QUALITY: ViewQuality = {
+  renderScale: 1,
+  shadows: true,
+  fog: true,
+  ssao: true,
+  ssil: true,
+  ssr: true,
+  glow: true,
+  dof: true,
+  autoExposure: true,
+  particles: true,
+};
+
+export function withQuality(base: ViewQuality, changes?: Partial<ViewQuality>): ViewQuality {
+  if (!changes) return base;
+  const result = { ...base };
+  for (const [key, value] of Object.entries(changes)) {
+    if (!Object.hasOwn(base, key)) throw new Error(`expected a key of quality, got "${key}"`);
+    if (value === undefined) continue;
+    if (key === 'renderScale') {
+      if (typeof value !== 'number' || !(value > 0 && value <= 1)) {
+        throw new Error('expected quality.renderScale in (0, 1]');
+      }
+      result.renderScale = value;
+    } else {
+      if (typeof value !== 'boolean') throw new Error(`expected quality.${key} to be a boolean`);
+      result[key as Exclude<keyof ViewQuality, 'renderScale'>] = value;
+    }
+  }
+  return result;
+}

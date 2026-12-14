@@ -3,6 +3,7 @@
  * wireframe-sphere helper follows the light.
  */
 
+import { useViewQuality } from '../../../../r3f/viewShow/ViewShowContext';
 import { useMemo, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
@@ -26,6 +27,7 @@ export function OmniLight3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as OmniLight3DProperties;
   const lightRef = useRef<THREE.PointLight | null>(null);
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
+  const castsShadow = useViewQuality().shadows && properties.shadow_enabled;
   const physical = usePhysicalLightUnits();
   const color = useMemo(() => lightColor(properties, physical), [properties, physical]);
   const { distance, shadowNear, shadowFar } = positionalLightRange(properties.omni_range);
@@ -39,7 +41,7 @@ export function OmniLight3D({ node, children }: NodeComponentProps) {
   );
   const aabb = useMemo(() => omniLight3DAabb(properties.omni_range), [properties.omni_range]);
   const drawsLight = useDrawsEditorOnly(properties.editor_only);
-  useCubeShadowCopy(properties);
+  useCubeShadowCopy(castsShadow, properties.omni_shadow_mode);
 
   return (
     <group name={node.name} {...node3dGroupSpread(transform)}>
@@ -51,7 +53,7 @@ export function OmniLight3D({ node, children }: NodeComponentProps) {
         intensity={intensity}
         distance={distance}
         decay={properties.omni_attenuation}
-        castShadow={properties.shadow_enabled}
+        castShadow={castsShadow}
         shadow-intensity={shadowOpacity}
         userData={userData}
         shadow-camera-near={shadowNear}
@@ -65,10 +67,10 @@ export function OmniLight3D({ node, children }: NodeComponentProps) {
 }
 
 /** A cube shadow reaches the atlas through a node material's copy, so its renderer loads the handler. */
-function useCubeShadowCopy(properties: OmniLight3DProperties): void {
+function useCubeShadowCopy(enabled: boolean, mode: OmniLight3DProperties['omni_shadow_mode']): void {
   const gl = useThree((state) => state.gl);
-  const isCube = (properties.omni_shadow_mode ?? OmniShadowMode.CUBE) === OmniShadowMode.CUBE;
-  const handler = useNodesHandler(gl, Boolean(properties.shadow_enabled) && isCube);
+  const isCube = (mode ?? OmniShadowMode.CUBE) === OmniShadowMode.CUBE;
+  const handler = useNodesHandler(gl, enabled && isCube);
   if (handler === 'failed')
     warnOnce(
       gl,

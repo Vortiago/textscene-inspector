@@ -1,7 +1,9 @@
+import { useViewQuality } from '../../../../r3f/viewShow/ViewShowContext';
 import { useMemo, useRef } from 'react';
 import type * as THREE from 'three';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { FramePoint } from '../../../../r3f/components/NodeAabb';
+import { useGizmoDrawn } from '../../../../r3f/hooks/useGizmoState';
 import { PluginGizmo } from '../../../../r3f/gizmo/PluginGizmo';
 import { boxPlacement } from '../../../../r3f/visibilityRange/placements';
 import { useGeometryInstance } from '../../../../r3f/visibilityRange/geometryInstance';
@@ -20,11 +22,19 @@ export function GPUParticles3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as GPUParticles3DProperties;
   const nodeRef = useRef<THREE.Group | null>(null);
   const emissionTransform = useEmissionTransform(nodeRef, node);
-  const builtIn = useNodeResource(properties.processMaterial, PARTICLE_PROCESS_MATERIAL);
-  const shader = useNodeResource(properties.processMaterial, PARTICLES_SHADER_MATERIAL);
+  const { particles } = useViewQuality();
+  const drawsShape = useGizmoDrawn('selected-only');
+  const builtIn = useNodeResource(
+    particles || drawsShape ? properties.processMaterial : undefined,
+    PARTICLE_PROCESS_MATERIAL
+  );
+  const shader = useNodeResource(
+    particles ? properties.processMaterial : undefined,
+    PARTICLES_SHADER_MATERIAL
+  );
   const process = useMemo(() => processMaterialOf(builtIn, shader), [builtIn, shader]);
   const material = process && 'builtIn' in process ? process.builtIn : null;
-  const emitter = moduleOf(useLazyModuleState(loadParticleEmitter, process !== null));
+  const emitter = moduleOf(useLazyModuleState(loadParticleEmitter, particles && process !== null));
   // The instance culls by `visibility_aabb` (`particles_storage.cpp:691-696`).
   const placement = useMemo(
     () => boxPlacement(nodeRef, properties.visibilityAabb),

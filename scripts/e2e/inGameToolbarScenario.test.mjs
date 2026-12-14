@@ -9,13 +9,19 @@ import {
   NOTES_FIXTURE,
 } from './inGameToolbarScenario.mjs';
 
-const LABELS = [...NO_EFFECT_IN_GAME.slice(0, 4), 'Performance', ...NO_EFFECT_IN_GAME.slice(4)];
+const LABELS = [
+  ...NO_EFFECT_IN_GAME.slice(0, 4),
+  'Performance',
+  ...NO_EFFECT_IN_GAME.slice(4, 6),
+  'Fog',
+  ...NO_EFFECT_IN_GAME.slice(6),
+];
 
 function toggles(isInGame) {
   return LABELS.map((label) => ({
     label,
     checked: label === 'Grid',
-    disabled: isInGame && label !== 'Performance',
+    disabled: isInGame && label !== 'Performance' && label !== 'Fog',
   }));
 }
 

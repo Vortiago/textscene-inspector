@@ -100,6 +100,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
     `## View ${view}: ${recording.fps.toFixed(1)} FPS`,
     '',
     `- Page: ${device.url}`,
+    ...qualityLines(device),
     `- GPU: ${device.gpu ?? 'unnamed'}, ${width}×${height} at pixel ratio ${pixelRatio}`,
     `- ${formatMs(recording.frameMs)} ms a frame over ${recording.frames} frames, CPU ${formatMs(recording.cpuMs)} ms`,
     `- ${gpuTotalText(timings, recording.gpuSpread)}`,
@@ -211,4 +212,12 @@ function yesNo(isPresent: boolean): string {
 function spreadText(spread: GpuSpread | null): string {
   if (!spread) return '';
   return ` (median ${formatMs(spread.medianMs)}, 10th ${formatMs(spread.lowMs)}, 90th ${formatMs(spread.highMs)})`;
+}
+
+function qualityLines({ quality }: RecordedDevice): string[] {
+  if (!quality) return [];
+  const off = Object.entries(quality)
+    .filter(([, value]) => value === false)
+    .map(([key]) => key);
+  return [`- Preview quality: ${quality.renderScale * 100}% scale, disabled: ${off.join(', ') || 'none'}`];
 }
