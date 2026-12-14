@@ -73,6 +73,14 @@ export const CANVAS_VARIANT_DEFINES: Readonly<Record<CanvasVariant, string>> = {
 const writesPointSize = (variant: CanvasVariant) =>
   CANVAS_VARIANT_DEFINES[variant].includes('USE_POINT_SIZE');
 
+/** Only these blends multiply every source RGB channel by the final source alpha. */
+function drawDefines(variant: CanvasVariant, blend: MaterialBlendState): string {
+  const defines = CANVAS_VARIANT_DEFINES[variant];
+  if (blend.blending === THREE.NormalBlending || blend.blendSrc === THREE.SrcAlphaFactor)
+    return defines + '#define SOURCE_ALPHA_WEIGHTS_RGB\n';
+  return defines;
+}
+
 /** One template for every variant: the defines key each stage in the memo, which lives with the page. */
 const CANVAS: ProgramTemplate = {
   shaderType: 'canvas_item',
@@ -199,7 +207,7 @@ export function buildCanvasItem(source: string, options: CanvasItemOptions) {
   return {
     item: result,
     prepare(variant: CanvasVariant, stage: 'vertex' | 'fragment'): void {
-      program.linked(stage, CANVAS_VARIANT_DEFINES[variant]);
+      program.linked(stage, drawDefines(variant, item.blend));
     },
   };
 }
@@ -292,6 +300,7 @@ function canvasDraw(
   screen: Pick<CanvasDraw, 'screenInTarget' | 'screenTexture'>
 ): CanvasDraw {
   const emulatesPoints = usesPointSize && writesPointSize(target.variant);
+  const defines = drawDefines(target.variant, blend);
   // Every lit draw of a canvas layer binds one `light_array` buffer, uploaded once a render.
   const resources = programResources({
     buffersApart: { uniformBlocks: new Map([['light_array', target.lights]]) },
@@ -317,7 +326,7 @@ function canvasDraw(
   material.stageWith(() => {
     Object.assign(
       material,
-      stages({ ...program, resources }, target.rows, {
+      stages({ ...program, resources }, target.rows, defines, {
         variant: target.variant,
         points: emulatesPoints ? devicePoints() : null,
         usesPointSize,
@@ -380,11 +389,10 @@ function codeKeyOf(
   };
 }
 
-function stages(program: LinkedProgram, rows: TargetRows, pointSizeUse: PointSizeUse) {
+function stages(program: LinkedProgram, rows: TargetRows, defines: string, pointSizeUse: PointSizeUse) {
   const { linked, resources, parameterValues } = program;
   const { variant, points, viewportInTarget } = pointSizeUse;
   const viewport = viewportInTarget as unknown as Vec4;
-  const defines = CANVAS_VARIANT_DEFINES[variant];
   const vertexStage = linked('vertex', defines);
   const vulkanClip = varyingProperty('vec4', 'godot_clip_position') as unknown as Vec4;
   const position = { name: 'gl_Position', type: 'vec4', beside: pointSizeWrites(pointSizeUse) };

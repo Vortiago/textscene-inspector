@@ -26,6 +26,25 @@ describe('transpileCanvasItem', () => {
     );
   });
 
+  it.each([
+    ['', true],
+    ['render_mode blend_mix;', true],
+    ['render_mode blend_add;', true],
+    ['render_mode blend_sub;', true],
+    ['render_mode blend_mul;', false],
+    ['render_mode blend_premul_alpha;', false],
+    ['render_mode blend_disabled;', false],
+    ['render_mode light_only;', false],
+    ['render_mode unshaded;', false],
+    ['void light() { LIGHT.rgb = vec3(dFdx(UV.x)); }', false],
+  ] as const)('guards built-in RGB lighting only when zero alpha hides it with "%s"', (code, expected) => {
+    const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER + code + '\n').draw('quad');
+    specialiseCanvasDraw(draw, { useLighting: true });
+    const { fragment } = generatedMaterialProgram(draw.material);
+    const guards = fragment.split('\n').filter((line) => /\.[aw] != 0\.0/.test(line));
+    expect(guards).toHaveLength(expected ? 1 : 0);
+  });
+
   it('samples the light atlas and the shadow atlas once the draw is lit', () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
     const unlit = samplersOf(generatedMaterialProgram(draw.material).fragment);
