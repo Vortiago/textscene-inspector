@@ -133,6 +133,8 @@ describe('isEngineTestInput', () => {
     expect(isEngineTestInput('scripts/godot-ref/run.engine.test.mjs')).toBe(true);
     expect(isEngineTestInput('scripts/godot-ref/run.mjs')).toBe(true);
     expect(isEngineTestInput('scripts/godot-ref/engineTools.mjs')).toBe(true);
+    expect(isEngineTestInput('scripts/godotVersion.mjs')).toBe(true);
+    expect(isEngineTestInput('scripts/godot-templates/templateChecksums.generated.json')).toBe(false);
     expect(isEngineTestInput('scripts/godot-ref/vitest.config.ts')).toBe(true);
     expect(isEngineTestInput('vitest.shared.ts')).toBe(true);
     expect(isEngineTestInput('scripts/visual/preview/appContract.mjs')).toBe(true);

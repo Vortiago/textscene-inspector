@@ -2,8 +2,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pushedRanges } from './pushedRanges.mjs';
+import { gitEnvironmentFor } from '../vendor-git.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
 const CHECK_COMMENTS = join(REPO_ROOT, 'scripts/comments/check-comments.mjs');
@@ -17,7 +18,14 @@ const repos = [];
 function repository() {
   const dir = mkdtempSync(join(tmpdir(), 'pushed-ranges-'));
   repos.push(dir);
-  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
+  const env = { ...gitEnvironmentFor(dir), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  delete env.GIT_CONFIG_PARAMETERS;
+  delete env.GIT_CONFIG_COUNT;
+  const git = (...args) =>
+    execFileSync('git', ['-C', dir, '-c', 'core.hooksPath=/dev/null', ...args], {
+      encoding: 'utf8',
+      env,
+    }).trim();
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 'test@example.invalid');
   git('config', 'user.name', 'test');
@@ -32,7 +40,7 @@ function repository() {
   const commentsStatus = (stdin) => {
     const [{ bases, head }] = pushedRanges(stdin, git).pushed;
     const args = [CHECK_COMMENTS, ...bases.flatMap((base) => ['--base', base]), '--head', head];
-    return spawnSync('node', args, { cwd: dir, encoding: 'utf8' }).status;
+    return spawnSync('node', args, { cwd: dir, encoding: 'utf8', env }).status;
   };
   return { dir, git, commit, commentsStatus };
 }
@@ -61,6 +69,32 @@ afterEach(() => {
 });
 
 describe('pushedRanges', () => {
+  it('does not inherit global or command-scoped hook commands even when hooksPath is disabled', () => {
+    const config = join(repository().dir, 'global');
+    writeFileSync(config, '[hook "reject"]\n  event = commit-msg\n  command = exit 1\n');
+    vi.stubEnv('GIT_CONFIG_GLOBAL', config);
+    vi.stubEnv('GIT_CONFIG_PARAMETERS', "'hook.param.command=exit 1'");
+    vi.stubEnv('GIT_CONFIG_COUNT', '1');
+    vi.stubEnv('GIT_CONFIG_KEY_0', 'hook.count.command');
+    vi.stubEnv('GIT_CONFIG_VALUE_0', 'exit 1');
+    try {
+      const { git, commit } = repository();
+      expect(git('config', '--list')).not.toMatch(/^hook\.(reject|param|count)\.command=/m);
+      expect(commit('base.ts')).toBe(git('rev-parse', 'HEAD'));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('ignores a configured rejecting hook only inside the temporary Git commands', () => {
+    const { dir, git, commit } = repository();
+    const hooks = join(dir, '.git');
+    writeFileSync(join(hooks, 'pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    git('config', 'core.hooksPath', hooks);
+    expect(commit('base.ts')).toBe(git('rev-parse', 'HEAD'));
+    expect(git('config', '--local', 'core.hooksPath')).toBe(hooks);
+  });
+
   it('checks a branch that merged main against its pushed tip and against where it left main', () => {
     const { git, pushedTip, mainTip, localTip } = branchThatMergedMain();
 

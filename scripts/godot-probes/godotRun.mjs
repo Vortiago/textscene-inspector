@@ -4,9 +4,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mapPool } from '../compare-docs/godotLinks/pool.mjs';
 import { godotSpawnPlan } from '../godot-ref/run.mjs';
-
-/** The only Godot release the probes and showcases compare with: the transpiler follows its source. */
-const GODOT_VERSION = '4.6.3';
+import { GODOT_VERSION } from '../godotVersion.mjs';
 
 /** A verdict run on twenty thousand shaders prints about 600 characters of standard error per refusal. */
 const OUTPUT_CHARACTERS_AT_MOST = 256 * 1024 * 1024;

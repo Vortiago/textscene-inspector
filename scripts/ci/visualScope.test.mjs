@@ -20,6 +20,7 @@ describe('needsVisualRun', () => {
         '.github/workflows/labeler.yml',
         '.github/labeler.yml',
         'scripts/compare-docs/build-gallery.mjs',
+        'scripts/githooks/prePush.mjs',
       ])
     ).toBe(false);
   });
@@ -38,6 +39,8 @@ describe('needsVisualRun', () => {
     expect(needsVisualRun(['scenes/fixtures/unit-plane-mesh.tscn'])).toBe(true);
     expect(needsVisualRun(['scripts/godot-ref/run.mjs'])).toBe(true);
     expect(needsVisualRun(['scripts/corpusRoots.mjs'])).toBe(true);
+    expect(needsVisualRun(['scripts/githooks/changes.mjs'])).toBe(true);
+    expect(needsVisualRun(['scripts/githooks/negativeFixtures.mjs'])).toBe(true);
   });
 
   it('runs for a change to ci.yml, which defines the run itself', () => {
