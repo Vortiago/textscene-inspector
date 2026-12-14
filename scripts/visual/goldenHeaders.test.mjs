@@ -1,7 +1,9 @@
+import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { fixtureCheckout } from './fixtureCheckout.testkit.mjs';
-import { goldenHeaderErrors } from './goldenHeaders.mjs';
+import { git, mergeBaseWithMain } from '../githooks/changes.mjs';
+import { checkGoldenHeaders, checkLocalGoldenHeaders, goldenHeaderErrors } from './goldenHeaders.mjs';
 
 function check(header, names = ['first', 'second'], file = 'unit-box-mesh.tscn') {
   const checkout = fixtureCheckout('', file);
@@ -36,4 +38,35 @@ it('requires a header reference even when a node mentions a tracked test', () =>
 it('leaves unchanged registrations and intentional errors alone', () => {
   expect(check('', ['first'])).toEqual([]);
   expect(check('', ['second'], 'edge-invalid-transform.tscn')).toEqual([]);
+});
+
+vi.mock('../githooks/changes.mjs', () => ({
+  git: vi.fn(() => {
+    throw new Error('Git unavailable');
+  }),
+  mergeBaseWithMain: vi.fn(),
+}));
+
+it('captures in CI and from an artifact without invoking Git', () => {
+  vi.clearAllMocks();
+  const { root } = fixtureCheckout('');
+  checkLocalGoldenHeaders([], root, 'false');
+  writeFileSync(join(root, '.git'), '');
+  checkLocalGoldenHeaders([], root, 'true');
+  expect(mergeBaseWithMain).not.toHaveBeenCalled();
+  expect(git).not.toHaveBeenCalled();
+  expect(() => checkLocalGoldenHeaders([], root, 'false')).toThrow('Git unavailable');
+});
+
+it('checks the first parent explicitly in static CI, propagating Git failures', () => {
+  expect(() => checkGoldenHeaders([], 'HEAD^1')).toThrow('Git unavailable');
+  expect(git).toHaveBeenLastCalledWith(
+    'ls-tree',
+    '-r',
+    '--name-only',
+    'HEAD^1',
+    '--',
+    'scripts/visual/baselines'
+  );
+  expect(() => checkGoldenHeaders([], '--help')).toThrow('Expected a base revision');
 });

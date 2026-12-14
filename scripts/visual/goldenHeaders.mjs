@@ -43,9 +43,16 @@ export function goldenHeaderErrors(scenes, existing, tracked, root = REPO_ROOT) 
   return errors;
 }
 
+// CI checks all registrations in the static job. Capture artifacts can lack Git history entirely.
+export function checkLocalGoldenHeaders(scenes, root = REPO_ROOT, ci = process.env.CI) {
+  if (ci === 'true' || !existsSync(join(root, '.git'))) return;
+  checkGoldenHeaders(scenes);
+}
+
 export function checkGoldenHeaders(scenes, base = mergeBaseWithMain('HEAD') ?? 'HEAD') {
+  if (base.startsWith('-')) throw new Error('Expected a base revision, got ' + base);
   // scenes.test.mjs enforces one baseline per registration, even when several share one fixture.
-  const previous = git('ls-tree', '-r', '--name-only', '--end-of-options', base, '--', BASELINE_DIR);
+  const previous = git('ls-tree', '-r', '--name-only', base, '--', BASELINE_DIR);
   const existing = new Set(previous.split('\n').map(goldenNameOf));
   if (scenes.every(({ name }) => existing.has(name))) return;
   const tracked = git('ls-files', '-z', '--', '*.test.*', '*.spec.*')
