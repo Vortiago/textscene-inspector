@@ -98,9 +98,15 @@ function checkCallsEmitted(pass: ComputePass): void {
 /** The functions `main` reaches, every overload of a called name among them: the emitter emits no other. */
 function reachedFunctions(pass: ComputePass): FunctionNode[] {
   const functions = pass.stage.declarations.filter((declaration) => declaration.kind === 'function');
+  const overloads = new Map<string, FunctionNode[]>();
+  for (const declaration of functions) {
+    const named = overloads.get(declaration.name);
+    if (named) named.push(declaration);
+    else overloads.set(declaration.name, [declaration]);
+  }
   const reached = new Set(['main']);
   for (const name of reached)
-    for (const declaration of functions.filter((each) => each.name === name))
+    for (const declaration of overloads.get(name) ?? [])
       for (const expression of everyExpressionIn(declaration.body))
         if (isCall(expression) && expression.row.id === 'OP_CALL') reached.add(expression.function);
   return functions.filter((declaration) => reached.has(declaration.name));

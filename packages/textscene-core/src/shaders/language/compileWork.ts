@@ -1,7 +1,7 @@
 import { ShadingLanguageError, type SourcePosition } from './shadingLanguageError.js';
 
-/** The steps one compile may take: 76 times the largest of Godot's own compute templates (54,915). */
-const COMPILE_WORK_AT_MOST = 2 ** 22;
+/** The steps one compile may take: 19 times the largest of Godot's own compute templates (54,915). */
+const COMPILE_WORK_AT_MOST = 2 ** 20;
 
 /** Thrown when a compile takes more steps than `COMPILE_WORK_AT_MOST`. */
 export class CompileWorkError extends ShadingLanguageError {

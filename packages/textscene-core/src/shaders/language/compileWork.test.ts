@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CompileWorkError, spendCompileWork, withCompileWork } from './compileWork.js';
 
 /** The steps a compile may take, as compileWork.ts sets them. */
-const STEPS_AT_MOST = 4_194_304;
+const STEPS_AT_MOST = 1_048_576;
 
 const AT = { file: 'work.glsl', line: 3, column: 1 };
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { compileComputeStage } from './compileCompute.js';
+import { compileCompute, compileComputeStage } from './compileCompute.js';
 
 /** The steps a compile may take, as `compileWork.ts` sets them. */
-const STEPS_AT_MOST = 4_194_304;
+const STEPS_AT_MOST = 1_048_576;
 
 const compiled = (declarations: readonly string[], body = '') =>
   compileComputeStage({
@@ -58,6 +58,22 @@ describe('a stage whose compile passes the compile work', () => {
     expect(refusal).toMatchObject({
       kind: 'unsupported',
       message: expect.stringContaining(`compile work: expected at most ${STEPS_AT_MOST} steps`),
+    });
+  });
+
+  it('is refused for a file of more lines than the budget, before its lines are read', () => {
+    const text = `#[compute]\n${'\n'.repeat(STEPS_AT_MOST)}`;
+    expect(compileCompute({ path: 'lines.glsl', text }).refusal).toMatchObject({
+      kind: 'unsupported',
+      message: expect.stringContaining('compile work'),
+    });
+  });
+
+  it('is refused for a raw stage of more lines than the budget', () => {
+    const text = '\n'.repeat(STEPS_AT_MOST);
+    expect(compileComputeStage({ path: 'lines.glsl', text }).refusal).toMatchObject({
+      kind: 'unsupported',
+      message: expect.stringContaining('compile work'),
     });
   });
 });

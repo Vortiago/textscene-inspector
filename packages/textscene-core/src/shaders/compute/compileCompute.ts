@@ -1,4 +1,4 @@
-import { CompileWorkError, withCompileWork } from '../language/compileWork.js';
+import { CompileWorkError, spendCompileWork, withCompileWork } from '../language/compileWork.js';
 import { ShadingLanguageError, type SourcePosition } from '../language/shadingLanguageError.js';
 import { parseTemplateStage } from '../template/parseTemplate.js';
 import { preprocess } from '../template/preprocess.js';
@@ -31,19 +31,38 @@ export interface ComputeStageSource {
 
 /** A user's `.glsl` compute file, read under Godot's file rules, then its stage compiled. */
 export function compileCompute(source: ComputeSource): ComputeCompilation {
-  let lines: StageLine[];
-  try {
-    lines = computeStageLines(source);
-  } catch (error) {
-    return { refusal: diagnosticOf(error, []) };
-  }
-  return compiledStage(source.path, lines);
+  return withCompileWork(() => {
+    let lines: StageLine[];
+    try {
+      spendLines(source);
+      lines = computeStageLines(source);
+    } catch (error) {
+      return { refusal: diagnosticOf(error, []) };
+    }
+    return compiledStage(source.path, lines);
+  });
 }
 
 /** A raw compute stage, with no file sections, includes or versions. */
 export function compileComputeStage(source: ComputeStageSource): ComputeCompilation {
-  const lines = source.text.split('\n').map((text, index) => ({ text, file: source.path, line: index + 1 }));
-  return compiledStage(source.path, lines);
+  return withCompileWork(() => {
+    try {
+      spendLines(source);
+    } catch (error) {
+      return { refusal: diagnosticOf(error, []) };
+    }
+    const lines = source.text
+      .split('\n')
+      .map((text, index) => ({ text, file: source.path, line: index + 1 }));
+    return compiledStage(source.path, lines);
+  });
+}
+
+/** Counted before the split, which makes an object per line. */
+function spendLines(source: ComputeStageSource): void {
+  let lines = 1;
+  for (let at = source.text.indexOf('\n'); at >= 0; at = source.text.indexOf('\n', at + 1)) lines++;
+  spendCompileWork(lines, { file: source.path, line: 1, column: 1 });
 }
 
 function compiledStage(path: string, lines: readonly StageLine[]): ComputeCompilation {

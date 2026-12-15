@@ -67,6 +67,17 @@ float next() { n++; return float(n); }
     });
   });
 
+  it('leaves a program whose stores at distinct offsets pass the compile work to the CPU path', () => {
+    const stores = Array.from(
+      { length: 2000 },
+      (_, index) => `  imageStore(dest, texel + ivec2(${index}, 0), vec4(1.0));\n`
+    ).join('');
+    const body = `  ivec2 texel = ivec2(gl_GlobalInvocationID.xy);\n${stores}`;
+    expect(webgl2Plan(programOf(IMAGES, body))).toEqual({
+      reason: expect.stringContaining('compile work'),
+    });
+  });
+
   describe('an image that an invocation loads', () => {
     const COUNTER = 'layout(set = 0, binding = 0, r32f) uniform image2D img;\n';
 
