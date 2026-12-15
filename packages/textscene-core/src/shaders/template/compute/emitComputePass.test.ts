@@ -38,6 +38,14 @@ describe('emitComputePass', () => {
     expect(groups.value.toArray()).toEqual([65535, 65535, 65535]);
   });
 
+  it('draws a scatter pass from gl_VertexID, holding no vertex buffer that grows with the dispatch', () => {
+    const stage = ownTemplateStage('effects/copy.glsl', 'compute', '#define MODE_SIMPLE_COPY_DEPTH\n');
+    const draw = emitComputePass(computePasses(stage)[0]!);
+    draw.dispatch!([65535 * 1024, 1, 1]);
+    expect(draw.mesh.geometry.getAttribute('position')).toBeUndefined();
+    expect(draw.mesh.geometry.drawRange.count).toBe(65535 * 1024);
+  });
+
   it('discards a fragment whose invocation stores nothing', () => {
     expect(downsampler().shader).toContain('discard');
   });

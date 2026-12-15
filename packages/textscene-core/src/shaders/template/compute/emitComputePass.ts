@@ -286,7 +286,7 @@ function emitScatterPass(
   const perPoint = soleLocalOf(pass) === undefined ? 1 : pass.groupSize.reduce((a, b) => a * b);
   const dispatchTo = ([x, y, z]: readonly [number, number, number]) => {
     (dispatch.value as THREE.Vector3).set(x, y, z);
-    pointsFor(mesh.geometry, (x * y * z) / perPoint);
+    mesh.geometry.setDrawRange(0, (x * y * z) / perPoint);
   };
   return {
     mesh,
@@ -342,17 +342,7 @@ function dispatchId(dispatch: UniformNode<THREE.Vector3>): Node {
   return uvec3(across, down, index.div(extent.x.mul(extent.y))) as unknown as Node;
 }
 
-/** Sets `count` points to draw, growing the attribute three counts them by only past its length. */
-function pointsFor(geometry: THREE.BufferGeometry, count: number): void {
-  const held = geometry.getAttribute('position');
-  if (!held || held.count < count) {
-    geometry.dispose();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-  }
-  geometry.setDrawRange(0, count);
-}
-
-/** Points the dispatch sizes, each at `place` with the colour `value`. */
+/** Points the dispatch sizes, placed from gl_VertexID alone: no vertex buffer grows with the dispatch. */
 function pointsOf(place: Node, value: Node): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
   const geometry = new THREE.BufferGeometry();
   const material = new BoundNodeMaterial();
