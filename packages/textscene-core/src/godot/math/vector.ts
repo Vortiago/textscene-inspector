@@ -47,6 +47,7 @@ export function vector2LengthSquared({ x, y }: Vector2): number {
  * `Vector2::length` (`core/math/vector2.cpp:44-46`) in `real_t` float.
  *
  * @canonical A Vector2 length in float32
+ * @perFrame
  */
 export function vector2Length({ x, y }: Vector2): number {
   return f(Math.sqrt(vector2LengthSquared({ x, y })));

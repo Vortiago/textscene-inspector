@@ -113,3 +113,18 @@ export function quaternionXformInverse(rotation: Quaternion, point: Vector3): Ve
   const uuv = vector3CrossInto({ x: 0, y: 0, z: 0 }, inverse, uv);
   return vector3Add(point, vector3Scaled(vector3Add(vector3Scaled(uv, inverse.w), uuv), 2));
 }
+
+// animation.cpp:5700-5707
+/** @canonical Interpolate a rotation by the turn from its rest */
+export function interpolateViaRest(
+  from: Quaternion,
+  to: Quaternion,
+  weight: number,
+  rest: Quaternion,
+  restInverse = quaternionInverse(rest)
+): Quaternion {
+  if (!quaternionIsNormalized(from) || !quaternionIsNormalized(to) || !quaternionIsNormalized(rest))
+    return QUATERNION_IDENTITY;
+  const turn = quaternionSlerp(QUATERNION_IDENTITY, quaternionMultiply(restInverse, to), weight);
+  return normalizedQuaternion(quaternionMultiply(from, turn));
+}

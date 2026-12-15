@@ -44,6 +44,7 @@ export function fposmodf(x: number, y: number): number {
  * `Math::is_equal_approx` for a float: a tolerance of `CMP_EPSILON` scaled by `a`, and at least it.
  *
  * @canonical A float32 is_equal_approx
+ * @perFrame
  */
 export function isEqualApproxf(a: number, b: number): boolean {
   if (a === b) return true;
@@ -73,7 +74,10 @@ export const asinf = (x: number): number =>
  */
 export const acosf = (x: number): number => (x < -1 ? f(Math.PI) : x > 1 ? 0 : acosReal(x));
 
-/** @canonical The sign bit of a number, including negative zero */
+/**
+ * @canonical The sign bit of a number, including negative zero
+ * @perFrame
+ */
 export function hasSignBit(value: number): boolean {
   return value < 0 || Object.is(value, -0);
 }
