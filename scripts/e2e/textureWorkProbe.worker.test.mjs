@@ -20,9 +20,8 @@ function install({ stall = false } = {}) {
   }
   let time = 100;
   const now = vi.fn(() => ++time);
-  const window = { Worker: NativeWorker };
   const context = {
-    window,
+    Worker: NativeWorker,
     performance: { now },
     PerformanceObserver: class {
       observe() {}
@@ -31,7 +30,7 @@ function install({ stall = false } = {}) {
   };
   runInNewContext(`(${installTextureWorkProbe})('texture-work-status')`, context);
   if (stall) runInNewContext(`(${installReplyStall})(3)`, context);
-  return { Worker: window.Worker, probe: window.__textureWorkProbe, send, stop, now };
+  return { Worker: context.Worker, probe: context.__textureWorkProbe, send, stop, now };
 }
 
 const success = (id, output) => ({ id, ok: true, output });

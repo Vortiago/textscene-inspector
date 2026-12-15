@@ -2,7 +2,6 @@ import { findCanvas, gotoFixture, settleCanvas } from '../visual/previewServer.m
 import {
   formatMatrix,
   installViewMatrixProbe,
-  VIEW_PROBE_PARAMS,
   matricesClose,
   matricesEqual,
   readViewProbe,
@@ -22,7 +21,7 @@ const MATRIX_TOLERANCE = 1e-5;
 const PAN_TOLERANCE_PX = 1e-6;
 
 async function openSettled(page, baseUrl, fixture) {
-  await gotoFixture(page, baseUrl, fixture, undefined, VIEW_PROBE_PARAMS);
+  await gotoFixture(page, baseUrl, fixture);
   const { canvas, reason } = await findCanvas(page);
   if (reason) throw new Error(`[reopen] ${fixture}: ${reason}`);
   await settleCanvas(page, canvas);
@@ -37,7 +36,7 @@ export async function runReopenScenario(browser, baseUrl) {
     fixture: FIXTURE_3D,
     label: 'reopen',
     initScripts: [[installViewMatrixProbe, undefined]],
-    params: VIEW_PROBE_PARAMS,
+    workerScripts: [[installViewMatrixProbe, undefined]],
   });
   await settleCanvas(page, canvas);
   const opened3D = await viewMatrixOf(page);

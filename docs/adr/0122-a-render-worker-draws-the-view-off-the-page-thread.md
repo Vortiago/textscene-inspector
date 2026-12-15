@@ -27,13 +27,25 @@ page's own canvas.**
   listeners and its pending requests.
 - **The scene crosses as commands.** The page's scene stays the one the host writes. The worker
   opens its own copy with no source and applies each scene command in the page's order: a new
-  source, a `NodeHandle.set` or a call. A file change counts as a command too. Files cross through the page's provider: reads, stamps,
-  listings and watches. A synchronous `resolveDeclaredPath` cannot cross, so the worker starts
-  with the resolver the page's provider uses.
+  source, a `NodeHandle.set` or a call. A file change counts as a command too, and so does a change
+  to what the view draws: its options, its size, the 2D view and an editor camera pose. The worker
+  commits new options at once, so an input that follows reads them. Files cross through the page's
+  provider: reads, stamps, listings and watches. The page's loader follows the same files with no
+  job worker, so the Resources tab lists what the page's walk reads. A synchronous
+  `resolveDeclaredPath` cannot cross, so the worker starts with the resolver the page's provider
+  uses.
+- **The animation transport crosses.** The page's Animation panel owns the transport. The page sends
+  its state to the worker when more than the playhead changes, and that counts as a command. The
+  worker's players register, play, seek and report their time back through the channel, at most
+  once in `REPORT_THROTTLE_MS` as on the page.
 - **The status correlates.** Each report names the stage it came from and how many commands the
   worker had applied. A report from a replaced stage, or from before the last command, settles
   nothing. So a late reply never clears the update indicator, outlines no stale node and fulfils
   no new capture. The first-load hold and the loading screen read the same status.
+- **Settled means shown.** An `OffscreenCanvas` frame reaches the page only after the GPU runs it.
+  So the worker holds a settled report until a fence after the next drawn frame passes. The
+  loading screen then leaves on the frame it covered. The stage carries a status element until
+  then, which a capture waits for, as it reads the canvas from the screen.
 - **The page owns the browser's defaults.** The page hears the canvas, its window and its document,
   takes each default action the stage takes (wheel scroll, the context menu, a press that starts a
   navigation, the view keys, the freelook toggle) and forwards the event as data. The worker's
@@ -61,7 +73,8 @@ page's own canvas.**
   chunk keeps a preload. The worker loads the In-game view on demand, as the page does. The entry
   starts the worker before it imports the app, so the two load their chunks at the same time.
 - **Recording reaches the worker.** `textscene.profile()`, `effectStages()` and Record run record
-  the worker's views through the channel.
+  the worker's views through the channel. Chrome gives a worker no JS Self-Profiling API, so a run
+  in the worker says so in place of the function table, and `?renderThread=page` records one.
 - **The fallback is the page's thread.** A worker that does not start, a canvas that does not
   transfer, a worker with no WebGL2 context and a worker that throws each log the reason and mount
   the page's canvas. `?renderThread=page` in the web previewer draws on the page, so a measurement
@@ -72,3 +85,24 @@ page's own canvas.**
 - The page answers input while the worker compiles and draws.
 - The 2D chrome shows a view one message after the person moves it, together with the world.
 - A lazy chunk the worker also reaches loads its imports after it, not in parallel, on the page too.
+- A run recorded in the worker has no function table.
+- A gate probe for the worker runs in the worker. The gate starts each page worker from a script
+  that runs the probe first, since Playwright reaches a worker only after it starts.
+- The browser composites a transferred canvas differently from a page canvas: a screenshot of the
+  same scene differs by 1/255 over part of the frame and more at edges. `captureImage` reads the same
+  bytes on both paths, so a gate compares a worker's screenshot only with another worker's.
+
+## Measurements
+
+Five runs each, medians, SwiftShader in the cloud container (`scripts/perf/responsiveness`).
+
+| Scene | Path | First frame | Main thread blocked during load |
+| --- | --- | --- | --- |
+| lit fixture | page (main) | 2,410 ms | 1,181 ms |
+| lit fixture | worker | 2,290 ms | 91 ms |
+| platformer | page (main) | 2,538 ms | 1,184 ms |
+| platformer | worker | 2,412 ms | 121 ms |
+
+After the load, input latency is 16 ms on both paths. A shader include edit (`perf:edits`) shows
+in 131 ms on the page and 132 ms in the worker. A 6 MB PNG edit shows in about 800 ms on the page
+and about 850 ms in the worker.

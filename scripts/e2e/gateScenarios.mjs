@@ -104,22 +104,26 @@ const INK_FLOOR_LARGE_TEXTURE = 20000;
 /** The Long Tasks API reports only tasks over 50 ms, so 0 means it saw none in the window. */
 const longest = (tasks) => Math.max(0, ...(tasks ?? []).map((task) => task.duration));
 
-function checkLongTasks(gate, { withWorker, fromTres, blocked, stalled }) {
+function checkLongTasks(gate, { withWorker, fromTres, inRenderWorker, blocked, stalled }) {
   const largeTexture = { inkOf: inkStats, inkFloor: INK_FLOOR_LARGE_TEXTURE };
   // The status clears only after the banded upload, so a cleared status and a reply prove off-thread work.
   checkWorkerArm(gate, 'long tasks', withWorker, largeTexture);
   checkWorkerArm(gate, 'long tasks, .tres material', fromTres, largeTexture);
+  checkWorkerArm(gate, 'long tasks, render worker', inRenderWorker, largeTexture);
   checkBlockedControl(gate, blocked);
   checkStalledControl(gate, stalled);
   checkDiagnostics(gate, '[long tasks]', withWorker.diagnostics);
   checkDiagnostics(gate, '[long tasks, .tres material]', fromTres.diagnostics);
+  checkDiagnostics(gate, '[long tasks, render worker]', inRenderWorker.diagnostics);
 }
 
-const measureLongTasks = ({ withWorker, fromTres, blocked, stalled }) =>
+const measureLongTasks = ({ withWorker, fromTres, inRenderWorker, blocked, stalled }) =>
   `long tasks in the texture window  worker after the reply: replies=${withWorker.probe.replies} ` +
   `longest=${longest(longTasksAfterFirstReply(withWorker.probe, 0))}ms | ` +
   `.tres material after the reply: replies=${fromTres.probe.replies} ` +
   `longest=${longest(longTasksAfterFirstReply(fromTres.probe, 0))}ms | ` +
+  `render worker after the reply: replies=${inRenderWorker.probe.replies} ` +
+  `longest=${longest(longTasksAfterFirstReply(inRenderWorker.probe, 0))}ms | ` +
   `blocked: longest=${longest(longTasksDuringTextureWork(blocked.probe, 0))}ms | ` +
   `stalled after the reply: longest=${longest(longTasksAfterFirstReply(stalled.probe, 0))}ms`;
 
@@ -280,17 +284,18 @@ export const SCENARIOS = [
   {
     name: 'texture settle',
     title: `texture settle control: ${DELAY_FIXTURE}`,
-    seconds: 16,
+    seconds: 23,
     run: runSettleControl,
     check: checkSettleControl,
-    measure: ({ baseline, delayed, unwaited }) =>
+    measure: ({ baseline, delayed, unwaited, inWorker }) =>
       `texture settle  baseline=${baseline.settledMs}ms delayed=${delayed.settledMs}ms ` +
+      `render worker baseline=${inWorker.baseline.settledMs}ms delayed=${inWorker.delayed.settledMs}ms ` +
       `unwaited=${unwaited.settledMs}ms workers=${delayed.workers} replies=${delayed.replies}`,
   },
   {
     name: 'long tasks',
-    title: `long tasks: ${LARGE_FIXTURE} with the worker, blocked and stalled, and ${LARGE_TRES_FIXTURE}`,
-    seconds: 101,
+    title: `long tasks: ${LARGE_FIXTURE} with the worker, in a render worker, blocked and stalled, and ${LARGE_TRES_FIXTURE}`,
+    seconds: 125,
     run: (_browser, baseUrl) => runLongTaskArms(baseUrl),
     check: checkLongTasks,
     measure: measureLongTasks,

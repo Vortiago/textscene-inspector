@@ -17,6 +17,7 @@ import { createRenderThread, type RenderThread, type RenderWorkerHandle } from '
 import type { WorkerViewOptions } from './renderThreadMessages.js';
 import { TransferredCanvas } from './TransferredCanvas.js';
 import { PageStage2D } from './PageStage2D.js';
+import { useOuterAnimationTransport } from '../contexts/AnimationTransportContext.js';
 import { useFollowedSceneFiles } from '../sceneResourcePipeline.js';
 import { SelectedPathScope } from '../contexts/SelectionContext.js';
 import { liveNodePathOf } from '../../scene/nodePathWalk.js';
@@ -48,6 +49,8 @@ export function RenderThreadCanvas({
   useEffect(() => thread?.showScene(scene), [thread, scene]);
   useSelectionFrom(thread, scene, onSelect);
   useFollowedSceneFiles(scene);
+  const transport = useOuterAnimationTransport();
+  useEffect(() => thread?.showTransport(transport), [thread, transport]);
   const options = useMemo<WorkerViewOptions>(
     () => ({
       visible,

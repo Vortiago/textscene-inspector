@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import * as THREE from 'three';
 import {
   addAfterEffect,
@@ -28,6 +28,12 @@ import { FreelookProvider, useFreelookState } from '../editorView/FreelookContex
 import { createEditorCameras } from '../editorView/editorCamera/editorCameras.js';
 import { EditorCamerasProvider } from '../editorView/editorCamera/EditorCamerasContext.js';
 import { StageElementProvider } from '../hooks/useStageElement.js';
+import { workerTransport } from './animationTransportRelay.js';
+import {
+  ProvidedAnimationTransport,
+  type AnimationTransport,
+} from '../contexts/AnimationTransportContext.js';
+import type { ExternalStore } from '@textscene/utils/externalStore';
 import { relayEditorCameras } from './editorCameraRelay.js';
 import { serveFrameRecording } from './frameRecorderRelay.js';
 import { decodeImagesOnPage } from '../../resources/formats/image/pageImageDecoder.js';
@@ -102,6 +108,7 @@ export function serveRenderWorker(
   extend(THREE as never);
   const channel = createPortChannel(endpoint);
   const cameras = relayEditorCameras(channel, createEditorCameras(), () => countChange());
+  const transport = workerTransport(channel, () => countChange());
   serveFrameRecording(channel);
   decodeImagesOnPage((url, scale) => channel.request<ImagePixels>('decodeImage', [url, scale]));
   drawSvgGlyphsOnPage((xml, box, placement) => channel.request('drawSvgGlyph', [xml, box, placement]));
@@ -237,28 +244,30 @@ export function serveRenderWorker(
     const { root, store, mode, options, input } = stage;
     root.render(
       <EditorCamerasProvider cameras={cameras}>
-        <StageElementProvider element={input.element}>
-          <TscnSceneProvider scene={scene}>
-            <HostSelection
-              selected={selectedHandle(scene, options.selected)}
-              onSelect={
-                options.hasOnSelect ? (node) => channel.send('select', node?.path ?? null) : undefined
-              }
-            >
-              <ViewStatusProvider store={store}>
-                <ViewScope
-                  visible={options.visible}
-                  show={options.show}
-                  quality={options.quality}
-                  mode={mode}
-                >
-                  <LoopFollower mode={mode} />
-                  {contentsOf(stage, channel)}
-                </ViewScope>
-              </ViewStatusProvider>
-            </HostSelection>
-          </TscnSceneProvider>
-        </StageElementProvider>
+        <PageTransport transport={transport}>
+          <StageElementProvider element={input.element}>
+            <TscnSceneProvider scene={scene}>
+              <HostSelection
+                selected={selectedHandle(scene, options.selected)}
+                onSelect={
+                  options.hasOnSelect ? (node) => channel.send('select', node?.path ?? null) : undefined
+                }
+              >
+                <ViewStatusProvider store={store}>
+                  <ViewScope
+                    visible={options.visible}
+                    show={options.show}
+                    quality={options.quality}
+                    mode={mode}
+                  >
+                    <LoopFollower mode={mode} />
+                    {contentsOf(stage, channel)}
+                  </ViewScope>
+                </ViewStatusProvider>
+              </HostSelection>
+            </TscnSceneProvider>
+          </StageElementProvider>
+        </PageTransport>
       </EditorCamerasProvider>
     );
   }
@@ -269,6 +278,22 @@ export function serveRenderWorker(
     stage.root.unmount();
     stage = null;
   }
+}
+
+/** The page's transport drives the view's players, where the page has one. */
+function PageTransport({
+  transport,
+  children,
+}: {
+  transport: ExternalStore<AnimationTransport | null>;
+  children: ReactNode;
+}) {
+  const shown = useSyncExternalStore(transport.subscribe, transport.get);
+  return shown ? (
+    <ProvidedAnimationTransport transport={shown}>{children}</ProvidedAnimationTransport>
+  ) : (
+    children
+  );
 }
 
 /** As each mode's `<Canvas>` props: the 2D world draws over the chrome, and only 3D takes a pointer. */

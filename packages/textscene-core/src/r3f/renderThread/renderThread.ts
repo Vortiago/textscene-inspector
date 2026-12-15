@@ -1,3 +1,5 @@
+import type { AnimationTransport } from '../contexts/AnimationTransportContext.js';
+import { servePageTransport } from './animationTransportRelay.js';
 import type { Scene } from '../../scene/openScene.js';
 import { watchSceneCommands } from '../../scene/sceneCommands.js';
 import type { RgbaImage } from '../../utils/encodePng.js';
@@ -63,6 +65,8 @@ export interface RenderThread {
   onViewportSize2D(listener: (size: ProjectViewportSize) => void): void;
   /** Where the worker's 2D world places each node, for the page's focus keys. */
   reads2D: World2DReads;
+  /** The page's animation transport, which drives the worker's players, or null with none. */
+  showTransport(transport: AnimationTransport | null): void;
   /** The worker failed: the page draws the view itself from then on. */
   onFailure(listener: (reason: string) => void): void;
   dispose(): void;
@@ -81,6 +85,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     channel.send(name, payload);
   };
   const stopRecording = recordWorkerFrames(channel);
+  const transport = servePageTransport(channel, () => remote.commandSent());
   channel.on('status', (report: WorkerStatusReport) => remote.reported(report));
   channel.serve('decodeImage', decodeOnPage, (pixels) => [
     (pixels as ImagePixels).data.buffer as ArrayBuffer,
@@ -129,6 +134,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     followCameras: (cameras) => followWorkerCameras(channel, cameras, () => remote.commandSent()),
     onFreelook: (listener) => channel.on('freelook', listener),
     showView2D: (view) => sendChange('view2D', view),
+    showTransport: (shown) => transport.show(shown),
     onDrawnView2D: (listener) => channel.on('drawnView2D', listener),
     onViewportSize2D: (listener) => channel.on('viewportSize2D', listener),
     reads2D: {

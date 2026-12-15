@@ -5,8 +5,7 @@
  * `context.addInitScript`, as `cameraProbe.mjs` does, so no production file carries a hook.
  */
 
-/* global window, document, MutationObserver */
-// These globals exist only in the browser the init scripts are serialised into.
+/* global document, MutationObserver */
 
 /** How often the wait for the status reads the probe. */
 const STATE_POLL_MS = 100;
@@ -21,6 +20,7 @@ export const LONG_TASK_LIMIT_MS = 50;
 export function installTextureWorkProbe(statusTestId) {
   const counts = () => ({ sent: 0, sendFailures: 0, replies: 0, errorReplies: 0 });
   const probe = {
+    timeOrigin: performance.timeOrigin,
     longTasks: [],
     statusAttached: [],
     statusDetached: [],
@@ -33,13 +33,15 @@ export function installTextureWorkProbe(statusTestId) {
       'padded-atlas': counts(),
     },
   };
-  window.__textureWorkProbe = probe;
+  globalThis.__textureWorkProbe = probe;
 
-  new PerformanceObserver((list) => {
-    for (const entry of list.getEntries()) {
-      probe.longTasks.push({ startTime: entry.startTime, duration: entry.duration });
-    }
-  }).observe({ type: 'longtask', buffered: true });
+  // A worker runs no long task the page waits on, and its job workers are the render worker's.
+  if (globalThis.document)
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        probe.longTasks.push({ startTime: entry.startTime, duration: entry.duration });
+      }
+    }).observe({ type: 'longtask', buffered: true });
 
   function requestOf(data) {
     if (data === null || typeof data !== 'object') return;
@@ -54,8 +56,8 @@ export function installTextureWorkProbe(statusTestId) {
     }
   }
 
-  const NativeWorker = window.Worker;
-  window.Worker = class ProbedWorker extends NativeWorker {
+  const NativeWorker = globalThis.Worker;
+  globalThis.Worker = class ProbedWorker extends NativeWorker {
     #pending = new Map();
 
     constructor(...args) {
@@ -127,15 +129,16 @@ export function installTextureWorkProbe(statusTestId) {
       }
     }).observe(document.documentElement, { childList: true, subtree: true });
   };
+  if (!globalThis.document) return;
   if (document.documentElement) observe();
   else document.addEventListener('DOMContentLoaded', observe);
 }
 
 /** Holds the first job message a worker is sent for `delayMs`, as a slow build would. */
 export function installWorkerDelay(delayMs) {
-  const post = window.Worker.prototype.postMessage;
+  const post = globalThis.Worker.prototype.postMessage;
   let delayed = false;
-  window.Worker.prototype.postMessage = function delayedPostMessage(...args) {
+  globalThis.Worker.prototype.postMessage = function delayedPostMessage(...args) {
     if (delayed) return post.apply(this, args);
     delayed = true;
     setTimeout(() => post.apply(this, args), delayMs);
@@ -149,13 +152,13 @@ export function installWorkerDelay(delayMs) {
  * has seen the reply first.
  */
 export function installReplyStall(stallMs) {
-  const ProbedWorker = window.Worker;
+  const ProbedWorker = globalThis.Worker;
   let stalled = false;
-  window.Worker = class StallingWorker extends ProbedWorker {
+  globalThis.Worker = class StallingWorker extends ProbedWorker {
     constructor(...args) {
       super(...args);
       this.addEventListener('message', () => {
-        if (stalled || !window.__textureWorkProbe.replies) return;
+        if (stalled || !globalThis.__textureWorkProbe.replies) return;
         stalled = true;
         const until = performance.now() + stallMs;
         while (performance.now() < until) {
@@ -168,7 +171,7 @@ export function installReplyStall(stallMs) {
 
 /** Refuses every worker, as a CSP without `worker-src` would, so jobs fall back in-thread. */
 export function installWorkerBlock() {
-  window.Worker = class BlockedWorker {
+  globalThis.Worker = class BlockedWorker {
     constructor() {
       throw new Error('worker blocked by the long-task control');
     }
@@ -187,12 +190,40 @@ export function describeTextureWorkState({ isShowing, probe }) {
   return `${counts}, and ${isShowing ? 'it still shows' : 'it is gone'} (${seen})`;
 }
 
+/** The page's probe with the workers' job counts, their reply times moved onto the page's clock. */
+export function withWorkerJobs(pageProbe, workerProbes) {
+  const jobs = structuredClone(pageProbe.jobs);
+  for (const [job, counts] of Object.entries(jobs)) {
+    for (const key of Object.keys(counts)) {
+      counts[key] = workerProbes.reduce((sum, probe) => sum + probe.jobs[job][key], 0);
+    }
+  }
+  const sum = (key) => workerProbes.reduce((total, probe) => total + probe[key], 0);
+  const replyTimes = workerProbes.flatMap((probe) =>
+    probe.replyTimes.map((time) => time + probe.timeOrigin - pageProbe.timeOrigin)
+  );
+  return { ...pageProbe, workers: sum('workers'), replies: sum('replies'), replyTimes, jobs };
+}
+
+/** The page's probe, with the render worker's job counts when a render worker draws the view. */
+export async function readTextureWorkProbe(page) {
+  const pageProbe = await page.evaluate(() => globalThis.__textureWorkProbe);
+  // A job worker that has ended can no longer be read, and its probe counted nothing of its own.
+  const inWorkers = await Promise.all(
+    page
+      .workers()
+      .map((worker) => worker.evaluate(() => globalThis.__textureWorkProbe).catch(() => undefined))
+  );
+  const workerProbes = inWorkers.filter((probe) => probe !== undefined);
+  return workerProbes.length > 0 ? withWorkerJobs(pageProbe, workerProbes) : pageProbe;
+}
+
 /** The page's probe and whether the status shows, or the reason it cannot be read (a closed page). */
 async function readTextureWorkState(page, statusTestId) {
   try {
     const state = await page.evaluate(
       (testId) => ({
-        probe: window.__textureWorkProbe,
+        probe: globalThis.__textureWorkProbe,
         isShowing: document.querySelector(`[data-testid="${testId}"]`) !== null,
       }),
       statusTestId
@@ -214,7 +245,7 @@ export async function waitForTextureWorkToClear(page, { statusTestId, timeoutMs,
   try {
     await page.waitForFunction(
       () => {
-        const { statusAttached, statusDetached } = window.__textureWorkProbe;
+        const { statusAttached, statusDetached } = globalThis.__textureWorkProbe;
         return statusAttached.length > 0 && statusDetached.length === statusAttached.length;
       },
       undefined,

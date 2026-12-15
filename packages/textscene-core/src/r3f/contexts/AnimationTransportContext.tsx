@@ -70,7 +70,7 @@ export interface AnimationTransport {
 }
 
 /** 10 Hz reads as smooth for a scrubber without a re-render of every consumer each frame. */
-const REPORT_THROTTLE_MS = 100;
+export const REPORT_THROTTLE_MS = 100;
 
 const RESET_CLIP = 'RESET';
 
@@ -123,6 +123,25 @@ export function usePlayerTransport(playerPath: string | null, isManual = false):
 export function useIsActivePath(path: string | null): boolean {
   const { activePath } = usePlayerTransport(path);
   return path !== null && activePath === path;
+}
+
+/** The transport a provider above gives, or null with none. */
+export function useOuterAnimationTransport(): AnimationTransport | null {
+  const transport = useContext(AnimationTransportContext);
+  return transport === NO_OP ? null : transport;
+}
+
+/** Gives the view `transport`, as a render worker gives its view the page's. */
+export function ProvidedAnimationTransport({
+  transport,
+  children,
+}: {
+  transport: AnimationTransport;
+  children: ReactNode;
+}) {
+  return (
+    <AnimationTransportContext.Provider value={transport}>{children}</AnimationTransportContext.Provider>
+  );
 }
 
 /** The view's transport: the one a provider above gives, so the previewer's Animation tab drives it. */

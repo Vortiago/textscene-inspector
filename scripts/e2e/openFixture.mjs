@@ -9,16 +9,26 @@ import {
 } from '../visual/previewServer.mjs';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 
-/** Installs each init script before the first navigation, so a probe sees the first paint. */
+/** Runs the init scripts before the first navigation, and the worker scripts first in each page worker. */
 export async function openFixture(
   browser,
   baseUrl,
-  { fixture, label, initScripts = [], viewport = VIEWPORT, documentHeaders, params = {}, beforeNavigation }
+  {
+    fixture,
+    label,
+    initScripts = [],
+    workerScripts = [],
+    viewport = VIEWPORT,
+    documentHeaders,
+    params = {},
+    beforeNavigation,
+  }
 ) {
   const context = await browser.newContext({ viewport });
   await recordLoadTimingWhenOn(context, process.env);
   if (documentHeaders) await addDocumentHeaders(context, documentHeaders);
   for (const [script, argument] of initScripts) await context.addInitScript(script, argument);
+  if (workerScripts.length > 0) await context.addInitScript(runFirstInWorkers, workerScripts.map(callSource));
   const page = await context.newPage();
   const diagnostics = attachDiagnostics(page);
   try {
@@ -31,6 +41,26 @@ export async function openFixture(
     await context.close();
     throw error;
   }
+}
+
+const callSource = ([script, argument]) => `(${script})(${JSON.stringify(argument)});`;
+
+/** Runs `sources` first in each page worker: Playwright evaluates in a worker only once it has started. */
+function runFirstInWorkers(sources) {
+  const scriptUrl = (text) => URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+  const first = scriptUrl(sources.join('\n'));
+  const NativeWorker = globalThis.Worker;
+  globalThis.Worker = class PrefixedWorker extends NativeWorker {
+    constructor(url, options) {
+      const own = JSON.stringify(new URL(url, globalThis.location.href).href);
+      // Static imports, not `await import`: a module worker drops messages until its module has run.
+      const load =
+        options?.type === 'module'
+          ? `import ${JSON.stringify(first)};\nimport ${own};`
+          : `importScripts(${JSON.stringify(first)}, ${own});`;
+      super(scriptUrl(load), options);
+    }
+  };
 }
 
 /** The settled canvas of `page` as a PNG buffer. Throws, tagged with `label`, when none settles. */

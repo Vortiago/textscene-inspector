@@ -22,12 +22,10 @@ import {
   LONG_TASK_LIMIT_MS,
   longTasksAfterFirstReply,
   longTasksDuringTextureWork,
+  readTextureWorkProbe,
   runAgainIfStalled,
   waitForTextureWorkToClear,
 } from './textureWorkProbe.mjs';
-
-/* global window */
-// `window` exists only in the browser that runs the `page.evaluate` calls.
 
 /** The 1024x1024 noise golden's scene: too large to build at once (ADR-0104), so the worker builds it. */
 export const DELAY_FIXTURE = 'unit-noisetexture2d-tiled.tscn';
@@ -41,26 +39,37 @@ const WORKER_DELAY_MS = 6000;
 /** The stall control's block in the reply task: well past the limit, well short of a timeout. */
 const REPLY_STALL_MS = 120;
 
-function openProbedFixture(browser, baseUrl, fixture, initScripts) {
+const PROBE = [installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID];
+
+/** With `workerScripts`, a render worker draws and the probe runs there too. Without them, the page draws. */
+function openProbedFixture(browser, baseUrl, fixture, { initScripts = [], workerScripts }) {
   return openFixture(browser, baseUrl, {
     fixture,
     label: 'texture',
-    // The probes wrap the page's Worker, and a render worker starts its texture workers out of their reach.
-    params: { renderThread: 'page' },
-    initScripts: [[installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID], ...initScripts],
+    params: workerScripts ? {} : { renderThread: 'page' },
+    initScripts: [PROBE, ...initScripts],
+    workerScripts: workerScripts && [PROBE, ...workerScripts],
   });
 }
 
-async function captureSettled(browser, baseUrl, { delayWorker, waitForTextureWork }) {
+const DELAY = [installWorkerDelay, WORKER_DELAY_MS];
+
+/** `isDelayed` holds the first job back in `thread`, the page or the render worker, which starts the jobs. */
+async function captureSettled(browser, baseUrl, { thread, isDelayed, waitForTextureWork }) {
   // Hide the spinner without detaching the loading status so its animation cannot delay the early frame.
   const hideScreen = `[data-testid="${LOADING_SCREEN_TESTID}"] { visibility: hidden !important }`;
   const initScripts = [[installStyle, paintedOutChromeCss({ canvas2D: false }) + hideScreen]];
-  if (delayWorker) initScripts.push([installWorkerDelay, WORKER_DELAY_MS]);
-  const { context, page, canvas } = await openProbedFixture(browser, baseUrl, DELAY_FIXTURE, initScripts);
+  const delays = isDelayed ? [DELAY] : [];
+  const workerScripts = thread === 'renderWorker' ? delays : undefined;
+  if (!workerScripts) initScripts.push(...delays);
+  const { context, page, canvas } = await openProbedFixture(browser, baseUrl, DELAY_FIXTURE, {
+    initScripts,
+    workerScripts,
+  });
   const startedAt = Date.now();
   const { buffer, reason } = await settleCanvas(page, canvas, { waitForTextureWork });
   const settledMs = Date.now() - startedAt;
-  const probe = await page.evaluate(() => window.__textureWorkProbe);
+  const probe = await readTextureWorkProbe(page);
   await context.close();
   return {
     buffer,
@@ -71,15 +80,19 @@ async function captureSettled(browser, baseUrl, { delayWorker, waitForTextureWor
   };
 }
 
-/**
- * Three captures of one scene: as it loads, with its build held back for
- * `WORKER_DELAY_MS`, and held back again with the settle wait turned off.
- */
+// A worker's frame is compared only with its own: the browser composites a transferred canvas differently.
 export async function runSettleControl(browser, baseUrl) {
-  const baseline = await captureSettled(browser, baseUrl, { delayWorker: false, waitForTextureWork: true });
-  const delayed = await captureSettled(browser, baseUrl, { delayWorker: true, waitForTextureWork: true });
-  const unwaited = await captureSettled(browser, baseUrl, { delayWorker: true, waitForTextureWork: false });
-  return { baseline, delayed, unwaited };
+  const capture = (thread, isDelayed, waitForTextureWork = true) =>
+    captureSettled(browser, baseUrl, { thread, isDelayed, waitForTextureWork });
+  return {
+    baseline: await capture('page', false),
+    delayed: await capture('page', true),
+    unwaited: await capture('page', true, false),
+    inWorker: {
+      baseline: await capture('renderWorker', false),
+      delayed: await capture('renderWorker', true),
+    },
+  };
 }
 
 /**
@@ -93,15 +106,16 @@ export async function runSettleControl(browser, baseUrl) {
 export async function runLongTaskArms(baseUrl) {
   const browser = await launchGpuCompositedBrowser();
   try {
-    const withWorker = await runWorkerArm(browser, baseUrl, LARGE_FIXTURE);
-    const fromTres = await runWorkerArm(browser, baseUrl, LARGE_TRES_FIXTURE);
-    const blocked = await runLongTaskScenario(browser, baseUrl, LARGE_FIXTURE, [
-      [installWorkerBlock, undefined],
-    ]);
-    const stalled = await runLongTaskScenario(browser, baseUrl, LARGE_FIXTURE, [
-      [installReplyStall, REPLY_STALL_MS],
-    ]);
-    return { withWorker, fromTres, blocked, stalled };
+    const withWorker = await runWorkerArm(browser, baseUrl, LARGE_FIXTURE, {});
+    const fromTres = await runWorkerArm(browser, baseUrl, LARGE_TRES_FIXTURE, {});
+    const inRenderWorker = await runWorkerArm(browser, baseUrl, LARGE_FIXTURE, { workerScripts: [] });
+    const blocked = await runLongTaskScenario(browser, baseUrl, LARGE_FIXTURE, {
+      initScripts: [[installWorkerBlock, undefined]],
+    });
+    const stalled = await runLongTaskScenario(browser, baseUrl, LARGE_FIXTURE, {
+      initScripts: [[installReplyStall, REPLY_STALL_MS]],
+    });
+    return { withWorker, fromTres, inRenderWorker, blocked, stalled };
   } finally {
     await browser.close();
   }
@@ -115,10 +129,10 @@ function tasksAfterReply({ probe }) {
  * A shared runner under load adds 50 to 100 ms tasks after the reply to any scene, so a
  * stall fails the arm only when a second run stalls too. Both runs' tasks are logged.
  */
-async function runWorkerArm(browser, baseUrl, fixture) {
+async function runWorkerArm(browser, baseUrl, fixture, scripts) {
   let firstRunTasks = [];
   const arm = await runAgainIfStalled(
-    () => runLongTaskScenario(browser, baseUrl, fixture, []),
+    () => runLongTaskScenario(browser, baseUrl, fixture, scripts),
     (first) => {
       firstRunTasks = tasksAfterReply(first);
       return firstRunTasks.length > 0;
@@ -133,30 +147,22 @@ async function runWorkerArm(browser, baseUrl, fixture) {
   return arm;
 }
 
-/**
- * Opens a 4096x4096 scene with `initScripts` after the probe, and records the page's
- * long tasks until the texture work status has come and gone.
- */
-async function runLongTaskScenario(browser, baseUrl, fixture, initScripts) {
-  const { context, page, canvas, diagnostics } = await openProbedFixture(
-    browser,
-    baseUrl,
-    fixture,
-    initScripts
-  );
+/** Records the page's long tasks until the texture work status has come and gone. */
+async function runLongTaskScenario(browser, baseUrl, fixture, scripts) {
+  const { context, page, canvas, diagnostics } = await openProbedFixture(browser, baseUrl, fixture, scripts);
   await waitForTextureWorkToClear(page, {
     statusTestId: TEXTURE_WORK_STATUS_TESTID,
     timeoutMs: TEXTURE_WORK_WAIT_MS,
     diagnostics,
   });
   const settled = await settleCanvas(page, canvas);
-  const probe = await page.evaluate(() => window.__textureWorkProbe);
+  const probe = await readTextureWorkProbe(page);
   await context.close();
   return { probe, settled, diagnostics };
 }
 
 /** The settle control's claims, as `gate.check` calls. */
-export function checkSettleControl(gate, { baseline, delayed, unwaited }) {
+export function checkSettleControl(gate, { baseline, delayed, unwaited, inWorker }) {
   gate.check(!!baseline.buffer, `[texture settle] the baseline capture never settled: ${baseline.reason}`);
   gate.check(!!delayed.buffer, `[texture settle] the delayed capture never settled: ${delayed.reason}`);
   gate.check(
@@ -177,6 +183,7 @@ export function checkSettleControl(gate, { baseline, delayed, unwaited }) {
         'frame without the texture'
     );
   }
+  checkDelayedInWorker(gate, inWorker);
   gate.check(
     !!unwaited.buffer,
     `[texture settle] with the wait off, the capture never settled: ${unwaited.reason}`
@@ -192,6 +199,21 @@ export function checkSettleControl(gate, { baseline, delayed, unwaited }) {
       !unwaited.buffer.equals(baseline.buffer),
       '[texture settle] with the wait off, the delayed capture still matches the baseline: the ' +
         'delay is not visible, so the waited capture proves nothing'
+    );
+  }
+}
+
+/** The capture held back in the render worker waited for the texture, as the page's did. */
+function checkDelayedInWorker(gate, { baseline, delayed }) {
+  const label = '[texture settle, render worker]';
+  gate.check(!!baseline.buffer, `${label} the baseline capture never settled: ${baseline.reason}`);
+  gate.check(!!delayed.buffer, `${label} the delayed capture never settled: ${delayed.reason}`);
+  gate.check(delayed.workers > 0, `${label} the render worker started no job worker the probe saw`);
+  gate.check(delayed.replies > 0, `${label} the capture settled before the held build replied`);
+  if (baseline.buffer && delayed.buffer) {
+    gate.check(
+      delayed.buffer.equals(baseline.buffer),
+      `${label} the delayed capture differs from the baseline: it settled on a frame without the texture`
     );
   }
 }
