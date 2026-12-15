@@ -795,6 +795,146 @@
           "hex": "000000be0000003f0000903f0000e03f00f08345000000bf0000003e0000403f0000b03f00f08345000060bf000080be0000c03e0000803f00f083450000d03f000020bf000000000000203f00f083450000a03f000080bf0000c0be0000803e00f083450000603f0000c03f000040bf000000be00f083450000003f0000903f0000e03f000000bf00f083450000003e0000403f0000b03f000060bf00f08345"
         }
       }
+    },
+    "a row-major std430 block of mat2, mat2x3 and mat3x2 beside a column-major member": {
+      "hash": "d67c2cd712236e48c5dad8814470d9c36a85bd31303efc7da1324af8bf1d1968",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000d4420000c8420000d642000080400000ca420000c0400000cc42000000410000ce420000204100003041000040410000504100006041000070410000804100008841000090410000d0420000a0410000a8410000b0410000b8410000c0410000c8410000d2420000d8410000e0410000e8410000f0410000f84100000042"
+        },
+        "0:1": {
+          "hex": "00004040000000400000c040000010410000204100009841000090410000c8410000e84100002041"
+        }
+      }
+    },
+    "a default row-major buffer layout before a block with no order of its own": {
+      "hash": "0c06f3966f40079f5be68e410c7e23c46479ad39d331eb126dfd7a0ef1bef7a5",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f0000484300004040000080400000a0400000c0400000e040000000410000104100002041000030410000404100005041000060410000704100008041"
+        },
+        "0:1": {
+          "hex": "0000803f000000400000404000008040"
+        },
+        "0:2": {
+          "hex": "000040400000204100000040"
+        }
+      }
+    },
+    "a std430 block with member offset and align": {
+      "hash": "6b6dc54ae9359e7aae1751a90e20efd3681be1d7f5ec845cf189ef2ddae5a14d",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000000000400000000000000000000000000000404000000000000080400000a040000000000000000000000000000000000000c0400000e0400000004100001041000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    "a std140 block with member offset and align": {
+      "hash": "8bec4ca24bec1657bc598274647e392269b8505205078f499513628cfa865c9a",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000404000000000000000000000000000008040000000000000000000000000000000000000000000000000000000000000a040000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    "a std430 block with an align of its own": {
+      "hash": "d52cac8112e387f1515586f70e0c7db54793ebe929e5ea1a90eca8774e782db4",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000000000400000000000000000000000000000404000008040000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    "an offset on a block": {
+      "hash": "ceb1f3a66bb982a08200836078a4ba5732fc4c581f148273ffaad45044efa17a",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'offset' : only applies to block members, not blocks \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a member offset that is no multiple of its alignment": {
+      "hash": "802aa90aefa7ae4a82771b5fd144d858cf582f0d1c2b98e8dedcdf999c8c1ccd",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'offset' : must be a multiple of the member's alignment (layout offset = 6 | member alignment = 4)\nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "an align that is no power of 2": {
+      "hash": "e0321acd9c803043b74f465b526c4923816d4a6e79956c2cac1958bb7e7e5b18",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:3: 'align' : must be a power of 2 \nERROR: 0:3: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a local size of 0": {
+      "hash": "dd80ab88e4a9430bcbd77862b79e338403bde0dd60f972e7ec53976bda361d64",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:2: 'local_size_x' : must be at least 1 \nERROR: 0:2: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "a local size of 2048": {
+      "hash": "b37a48aa0e0039410f37e33f4c4a1f21e7c60cf0242950edb68a055092cb54df",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:2: 'local_size' : too large; see gl_MaxComputeWorkGroupSize \nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "an inout argument with a dynamic index": {
+      "hash": "5a912e24e1cced5bd80c26b51d078243269b179bbee5b8cc399b26d676c813ee",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000304100000040000040400000803f"
+        }
+      }
+    },
+    "a write into a column of a local matrix": {
+      "hash": "e82593ba24a52dc297e028a5000c193fa889939361809e984fc938535f90fdd6",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803f000000000000000000000000000000400000a04000000000000000000000803f0000e0400000000000000000000000000000000000000000000000000000804000000000"
+        }
+      }
+    },
+    "a matrix of a runtime scalar that is not square": {
+      "hash": "71c39f8175753fb59a1357e4d1a569a109d66ff53c353ff11770f5db6098d136",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "00004040000000000000000000004040000000000000000000000000000000000000404000000000000000000000000000000000000040400000000000000000"
+        },
+        "0:1": {
+          "hex": "00004040"
+        }
+      }
     }
   }
 }

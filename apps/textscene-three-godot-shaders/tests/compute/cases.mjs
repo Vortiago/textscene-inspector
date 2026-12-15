@@ -1,6 +1,7 @@
 import { SHADER, WORD_BYTES, zeroBuffer } from './caseResources.mjs';
 import { IMAGE_CASES } from './imageCases.mjs';
 import { LANGUAGE_CASES } from './languageCases.mjs';
+import { LAYOUT_CASES } from './layoutCases.mjs';
 import { RESOURCE_CASES } from './resourceCases.mjs';
 
 /** The issue's ordered workload: lanes swap through shared memory after a barrier. */
@@ -144,4 +145,5 @@ export const COMPUTE_CASES = [
   ...LANGUAGE_CASES,
   ...IMAGE_CASES,
   ...RESOURCE_CASES,
+  ...LAYOUT_CASES,
 ];
