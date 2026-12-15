@@ -7,6 +7,7 @@ export const RENDER_THREAD_PARAM = 'renderThread';
 /** The worker factory the view starts, or null where the page draws the view itself. */
 export function renderWorkerFor(search: string): (() => RenderWorkerHandle) | null {
   if (new URLSearchParams(search).get(RENDER_THREAD_PARAM) === 'page') return null;
-  if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return null;
+  if (typeof Worker === 'undefined' || !('transferControlToOffscreen' in HTMLCanvasElement.prototype))
+    return null;
   return () => new Worker(RENDER_WORKER_URL, { type: 'module' });
 }

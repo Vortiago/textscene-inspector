@@ -60,6 +60,8 @@ export const RENDERER_ENTRY_NAMES = [
   'CanvasView',
   'EditorCameraNode',
   'NodeHandle',
+  'RenderWorkerHandle',
+  'RenderWorkerOptions',
   'ResourceProvider',
   'Scene',
   'SceneFailure',
@@ -81,6 +83,7 @@ export const RENDERER_ENTRY_NAMES = [
   'ViewportMode',
   'mountScene',
   'openScene',
+  'serveRenderWorker',
   'variant',
 ];
 const RENDERER_ENTRY_MESSAGE =
