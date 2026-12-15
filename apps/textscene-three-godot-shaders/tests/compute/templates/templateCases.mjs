@@ -30,7 +30,7 @@ export function templateVariants(templateFiles) {
 }
 
 const dimensionOf = (type = '') =>
-  type.endsWith('3D') ? '3d' : type.endsWith('2DArray') ? '2d array' : '2d';
+  type.endsWith('3D') ? '3d' : /2D(MS)?Array$/.test(type) ? '2d array' : '2d';
 
 /** A format for a resource that names none, from its type: unsigned, signed or float channels. */
 const unnamedFormat = (type = '') =>
@@ -40,7 +40,7 @@ const unnamedFormat = (type = '') =>
       ? 'DATA_FORMAT_R32G32B32A32_SINT'
       : 'DATA_FORMAT_R32G32B32A32_SFLOAT';
 
-const isMultisample = (type = '') => type.endsWith('2DMS');
+const isMultisample = (type = '') => /2DMS(Array)?$/.test(type);
 
 function imageResource(resource) {
   const dimension = dimensionOf(resource.type);

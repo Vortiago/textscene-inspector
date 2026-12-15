@@ -104,4 +104,60 @@ describe('a multisample texture on the CPU path', () => {
     });
     expect(values[0]).toBe(8);
   });
+
+  describe('as layers', () => {
+    /** 2x1 texels, 2 layers, 2 samples: the values 1 to 8 in layer, texel and sample order. */
+    const layers: ComputeImage = {
+      width: 2,
+      height: 1,
+      depth: 2,
+      format: FORMAT,
+      samples: 2,
+      bytes: new Float32Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer,
+    };
+    const ARRAY = 'layout(set = 0, binding = 0) uniform sampler2DMSArray source;';
+
+    it('reads the sample of a texel in a layer', () => {
+      const { values } = run(
+        ARRAY,
+        `result.values[0] = texelFetch(source, ivec3(0, 0, 0), 1).r;
+  result.values[1] = texelFetch(source, ivec3(1, 0, 0), 0).r;
+  result.values[2] = texelFetch(source, ivec3(0, 0, 1), 1).r;
+  result.values[3] = texelFetch(source, ivec3(1, 0, 1), 1).r;`,
+        layers
+      );
+      expect(values).toEqual([2, 3, 6, 8]);
+    });
+
+    it('reads zero and counts an access for a layer past the last', () => {
+      const { values, invalidAccesses } = run(
+        ARRAY,
+        'result.values[0] = texelFetch(source, ivec3(0, 0, 2), 0).r;',
+        layers
+      );
+      expect([values[0], invalidAccesses]).toEqual([0, 1]);
+    });
+
+    it('reports the size with the layer count, and the sample count', () => {
+      const { values } = run(
+        ARRAY,
+        `ivec3 size = textureSize(source);
+  result.values[0] = float(size.x);
+  result.values[1] = float(size.y);
+  result.values[2] = float(size.z);
+  result.values[3] = float(textureSamples(source));`,
+        layers
+      );
+      expect(values).toEqual([2, 1, 2, 2]);
+    });
+
+    it('reads an unsigned layered texture apart from its sampler', () => {
+      const { values } = run(
+        'layout(set = 0, binding = 0) uniform utexture2DMSArray source;',
+        'result.values[0] = float(texelFetch(source, ivec3(1, 0, 1), 0).r);',
+        { ...layers, format: 'DATA_FORMAT_R32_UINT', bytes: new Uint32Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer }
+      );
+      expect(values[0]).toBe(7);
+    });
+  });
 });

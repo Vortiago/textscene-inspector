@@ -35,6 +35,16 @@ describe('builtInOverloads', () => {
     expect(resolvedOverload(builtInOverloads('textureSize'), ['utexture2DMS'])?.returns).toBe('ivec2');
   });
 
+  it('gives the multisample array reads, over each texel type', () => {
+    const fetch = builtInOverloads('texelFetch');
+    expect(resolvedOverload(fetch, ['usampler2DMSArray', 'ivec3', 'int'])?.returns).toBe('uvec4');
+    expect(resolvedOverload(fetch, ['texture2DMSArray', 'ivec3', 'int'])?.returns).toBe('vec4');
+    expect(resolvedOverload(builtInOverloads('textureSize'), ['isampler2DMSArray'])?.returns).toBe('ivec3');
+    expect(resolvedOverload(builtInOverloads('textureSize'), ['texture2DMSArray'])?.returns).toBe('ivec3');
+    expect(resolvedOverload(builtInOverloads('textureSamples'), ['sampler2DMSArray'])?.returns).toBe('int');
+    expect(resolvedOverload(builtInOverloads('textureSamples'), ['utexture2DMSArray'])?.returns).toBe('int');
+  });
+
   it('leaves out halfBitsToInt16 on three lanes, which glslang misspells', () => {
     const rows = builtInOverloads('halfBitsToInt16');
     expect(rows.map((row) => row.args?.[0])).toEqual(['float16_t', 'f16vec2', 'f16vec4']);

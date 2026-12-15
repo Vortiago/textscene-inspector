@@ -199,4 +199,32 @@ void main() {
       pathWithGpu: 'cpu workers',
     }
   ),
+  imageCase(
+    'multisample array texture: every sample of each layer of a 2-layer, 4-sample texture, its size and samples',
+    `layout(local_size_x = 2, local_size_y = 2, local_size_z = 2) in;
+layout(set = 0, binding = 0, std430) buffer Results { float values[]; } result;
+layout(set = 0, binding = 1) uniform sampler2DMSArray source;
+void main() {
+  ivec3 texel = ivec3(gl_LocalInvocationID);
+  uint at = gl_LocalInvocationIndex * 5u;
+  for (int sampleIndex = 0; sampleIndex < 4; sampleIndex++)
+    result.values[at + uint(sampleIndex)] = texelFetch(source, texel, sampleIndex).g;
+  ivec3 size = textureSize(source);
+  result.values[at + 4u] = float(textureSamples(source) * 1000 + size.x * 100 + size.y * 10 + size.z);
+}
+`,
+    {
+      groups: [1, 1, 1],
+      resources: [
+        zeroBuffer(0, 0, 8 * 5 * 4),
+        {
+          ...image(1, FLOAT4, 2, 2, patternFloats(2 * 2 * 2 * 4 * 4), 'sampled texture'),
+          depth: 2,
+          dimension: '2d array',
+          samples: 4,
+        },
+      ],
+      pathWithGpu: 'cpu workers',
+    }
+  ),
 ];

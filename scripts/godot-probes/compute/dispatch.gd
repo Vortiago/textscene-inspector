@@ -21,7 +21,7 @@ void main() {
 # gl_SampleID makes the draw run once per sample; the case's words lie texel by texel, samples in turn.
 const FILL_FRAGMENT := """#version 450
 layout(set = 0, binding = 0, std430) readonly buffer Words { uint words[]; } source;
-layout(push_constant, std430) uniform Params { int width; int samples; int pad0; int pad1; } params;
+layout(push_constant, std430) uniform Params { int width; int samples; int height; int layer; } params;
 #ifndef DEPTH
 layout(location = 0) out COLOUR colour;
 #endif
@@ -29,7 +29,8 @@ uint word(uint first, uint channel) {
 	return channel < CHANNELS ? source.words[first + channel] : 0u;
 }
 void main() {
-	uint texel = uint(gl_FragCoord.y) * uint(params.width) + uint(gl_FragCoord.x);
+	uint row = uint(params.layer * params.height) + uint(gl_FragCoord.y);
+	uint texel = row * uint(params.width) + uint(gl_FragCoord.x);
 	uint first = (texel * uint(params.samples) + uint(gl_SampleID)) * CHANNELS;
 #ifdef DEPTH
 	gl_FragDepth = uintBitsToFloat(word(first, 0u));
@@ -236,6 +237,12 @@ func create_multisample_texture(resource: Dictionary, bytes: PackedByteArray) ->
 	return texture
 
 
+func layer_slice(texture: RID, layer: int) -> RID:
+	return rd.texture_create_shared_from_slice(
+		RDTextureView.new(), texture, layer, 0, 1, RenderingDevice.TEXTURE_SLICE_2D
+	)
+
+
 # Vulkan uploads into single-sample images only, so a draw writes each word of `bytes` into its sample.
 func fill_by_draw(resource: Dictionary, texture: RID, bytes: PackedByteArray) -> void:
 	var pattern := RegEx.create_from_string("^DATA_FORMAT_(?:D32|((?:[RGBA]32)+))_(SFLOAT|UINT|SINT)$")
@@ -259,7 +266,13 @@ func fill_by_draw(resource: Dictionary, texture: RID, bytes: PackedByteArray) ->
 		quit(1)
 		return
 	var shader := rd.shader_create_from_spirv(spirv)
-	var framebuffer := rd.framebuffer_create([texture])
+	var layers := int(resource.get("depth", 1)) if resource.get("dimension", "2d") == "2d array" else 1
+	var slices: Array[RID] = []
+	var framebuffers: Array[RID] = []
+	for layer in layers:
+		var slice := texture if layers == 1 else layer_slice(texture, layer)
+		slices.append(slice)
+		framebuffers.append(rd.framebuffer_create([slice]))
 	var multisample := RDPipelineMultisampleState.new()
 	multisample.sample_count = SAMPLE_COUNTS[int(resource.samples)]
 	multisample.enable_sample_shading = true
@@ -274,7 +287,7 @@ func fill_by_draw(resource: Dictionary, texture: RID, bytes: PackedByteArray) ->
 		blend.attachments = [RDPipelineColorBlendStateAttachment.new()]
 	var pipeline := rd.render_pipeline_create(
 		shader,
-		rd.framebuffer_get_format(framebuffer),
+		rd.framebuffer_get_format(framebuffers[0]),
 		RenderingDevice.INVALID_ID,
 		RenderingDevice.RENDER_PRIMITIVE_TRIANGLES,
 		RDPipelineRasterizationState.new(),
@@ -288,17 +301,22 @@ func fill_by_draw(resource: Dictionary, texture: RID, bytes: PackedByteArray) ->
 	words_uniform.binding = 0
 	words_uniform.add_id(words)
 	var words_set := rd.uniform_set_create([words_uniform], shader, 0)
-	var parameters := PackedInt32Array([int(resource.width), int(resource.samples), 0, 0]).to_byte_array()
-	var list := rd.draw_list_begin(framebuffer, RenderingDevice.DRAW_CLEAR_ALL, [Color()])
-	rd.draw_list_bind_render_pipeline(list, pipeline)
-	rd.draw_list_bind_uniform_set(list, words_set, 0)
-	rd.draw_list_set_push_constant(list, parameters, parameters.size())
-	rd.draw_list_draw(list, false, 1, 3)
-	rd.draw_list_end()
+	for layer in layers:
+		var parameter_words := [int(resource.width), int(resource.samples), int(resource.height), layer]
+		var parameters := PackedInt32Array(parameter_words).to_byte_array()
+		var list := rd.draw_list_begin(framebuffers[layer], RenderingDevice.DRAW_CLEAR_ALL, [Color()])
+		rd.draw_list_bind_render_pipeline(list, pipeline)
+		rd.draw_list_bind_uniform_set(list, words_set, 0)
+		rd.draw_list_set_push_constant(list, parameters, parameters.size())
+		rd.draw_list_draw(list, false, 1, 3)
+		rd.draw_list_end()
 	rd.submit()
 	rd.sync()
-	for rid in [words_set, words, pipeline, framebuffer, shader]:
+	for rid in [words_set, words, pipeline, shader] + framebuffers:
 		rd.free_rid(rid)
+	if layers > 1:
+		for slice in slices:
+			rd.free_rid(slice)
 
 
 # One uniform set for each descriptor set the resources name, by its index.

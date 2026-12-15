@@ -122,6 +122,24 @@ void main() {}
     );
   });
 
+  it('counts the layers of a multisample array in the bytes', () => {
+    const layered = compiled(`#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform sampler2DMSArray source;
+void main() {}
+`);
+    const image = { width: 2, height: 2, depth: 3, format: 'DATA_FORMAT_R32_SFLOAT', samples: 4 };
+    const bindings = (byteLength: number) => [
+      { set: 0, binding: 0, image: { ...image, bytes: new ArrayBuffer(byteLength) } },
+    ];
+    expect(() =>
+      checkDispatch(layered, { groups: [1, 1, 1], bindings: bindings(2 * 2 * 3 * 4 * 4) })
+    ).not.toThrow();
+    expect(() => checkDispatch(layered, { groups: [1, 1, 1], bindings: bindings(2 * 2 * 4 * 4) })).toThrow(
+      'expected at least 192 bytes of texels, found 64'
+    );
+  });
+
   it.each([0, 1.5, 3, 128])('refuses %s samples, which Godot has no sample count for', (samples) => {
     expect(() => checkDispatch(program(), dispatchOf(1024, samples))).toThrow(
       `expected 1, 2, 4, 8, 16, 32 or 64 samples, found ${samples}`

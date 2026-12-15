@@ -44,6 +44,14 @@ describe('webgl2Plan', () => {
     });
   });
 
+  it('leaves a program that reads a multisample array texture to the CPU path', () => {
+    const declarations = IMAGES.replace('sampler2D source', 'sampler2DMSArray source');
+    const body = '  imageStore(dest, ivec2(0), texelFetch(source, ivec3(0), 1));\n';
+    expect(webgl2Plan(programOf(declarations, body))).toEqual({
+      reason: 'source (set 0, binding 1) is a sampler2DMSArray, which WebGL2 cannot read in a pass',
+    });
+  });
+
   it('leaves a program with a push constant block to the CPU path', () => {
     const params = 'layout(push_constant, std430) uniform Params { float scale; } params;\n';
     const plan = webgl2Plan(programOf(IMAGES + params, STORE));
