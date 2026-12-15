@@ -4,9 +4,19 @@ import { computeLoadedName } from '../../template/compute/loadedImages.js';
 import { TiledDispatch, type StoredImage } from '../../template/compute/tiledDispatch.js';
 import type { ComputeProgram, ComputeResource } from '../computeProgram.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName } from '../cpu/images.js';
-import type { ComputeBinding, ComputeDispatch, ComputeImage, ComputeResult } from '../dispatchCompute.js';
+import {
+  bindingsByKey,
+  boundImage,
+  groupCountOf,
+  invocationsOf,
+  keyOf,
+  type ComputeBinding,
+  type ComputeDispatch,
+  type ComputeImage,
+  type ComputeResult,
+} from '../dispatchCompute.js';
 import { installNodesHandler } from '../../nodesHandler.js';
-import { webgl2Plan } from './webgl2Plan.js';
+import { messageOf, webgl2Plan } from './webgl2Plan.js';
 
 /** A GPU path the runner may pick: why it cannot run a program, or its run of one dispatch. */
 export interface ComputeGpu {
@@ -25,16 +35,6 @@ function floatTexels(image: ComputeImage): Float32Array {
     for (let x = 0; x < image.width; x++) texels.set(bound.load(x, y, 0), (y * image.width + x) * CHANNELS);
   return texels;
 }
-
-const boundImage = (image: ComputeImage) =>
-  new BoundImage(
-    image.bytes.slice(0),
-    formatOfName(image.format)!,
-    image.width,
-    image.height,
-    1,
-    image.sampler
-  );
 
 const WRAPS = {
   clamp: THREE.ClampToEdgeWrapping,
@@ -107,10 +107,6 @@ function withShaderErrors(renderer: THREE.WebGLRenderer, draw: () => void): void
   if (log !== undefined) throw new Error(`a WebGL2 program fails to link: ${log}`);
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-const keyOf = ({ set, binding }: { set: number; binding: number }) => `${set}:${binding}`;
-
 /** Runs programs the existing WebGL2 passes represent whole, on `renderer`, reading each image back. */
 export class Webgl2Compute implements ComputeGpu {
   /** Each program's plan, made once: its dispatch, or why it has none. */
@@ -136,7 +132,7 @@ export class Webgl2Compute implements ComputeGpu {
     const plan = this.plans(program);
     if ('reason' in plan) throw new Error(`expected a program the WebGL2 path runs, found: ${plan.reason}`);
     const tiled = plan.dispatch;
-    const byKey = new Map(dispatch.bindings.map((binding) => [keyOf(binding), binding]));
+    const byKey = bindingsByKey(dispatch);
     const imageOf = (resource: ComputeResource) => byKey.get(keyOf(resource))!.image!;
     const stored = new Set(
       tiled.draws.flatMap((draw) => (draw.target.kind === 'image' ? [draw.target.name] : []))
@@ -173,8 +169,8 @@ export class Webgl2Compute implements ComputeGpu {
           image: { ...given.image!, bytes: readBack(this.renderer, target.target, given.image!) },
         };
       });
-      const groups = dispatch.groups[0] * dispatch.groups[1] * dispatch.groups[2];
-      const invocations = groups * program.workgroupSize.reduce((product, size) => product * size, 1);
+      const groups = groupCountOf(dispatch);
+      const invocations = invocationsOf(program.workgroupSize, groups);
       return {
         bindings,
         path: 'webgl2',

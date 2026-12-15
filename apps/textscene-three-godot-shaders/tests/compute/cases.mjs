@@ -1,9 +1,7 @@
-import { zeroBuffer } from './caseResources.mjs';
+import { SHADER, WORD_BYTES, zeroBuffer } from './caseResources.mjs';
 import { IMAGE_CASES } from './imageCases.mjs';
 import { LANGUAGE_CASES } from './languageCases.mjs';
 import { RESOURCE_CASES } from './resourceCases.mjs';
-
-const WORD_BYTES = 4;
 
 /** The issue's ordered workload: lanes swap through shared memory after a barrier. */
 export const orderedLanes = ({ lanes = 'lanes', step = '3u + 1u' } = {}) => `#[compute]
@@ -68,8 +66,6 @@ void main() {
   imageStore(target, texel, uvec4(uint(texel.x) * 1000u + uint(texel.y) * 7u + gl_LocalInvocationIndex));
 }
 `;
-
-const SHADER = 'shader.glsl';
 
 /** Each case's text after one edit of the ticket shader. */
 const editedTicket = (edit) => ({ files: { [SHADER]: edit(ticket()) }, shader: SHADER, resources: [] });

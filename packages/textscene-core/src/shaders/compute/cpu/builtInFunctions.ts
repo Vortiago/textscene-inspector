@@ -1,5 +1,7 @@
 import type { GlslScalar } from '../../template/glslTypes.js';
-import { floatToHalf, halfToFloat, roundEven, storedLane, type Lane, type Value } from './lanes.js';
+import { halfToFloat } from '../../../godot/math/halfFloat.js';
+import { roundEven } from '../../language/glslangCalls.js';
+import { floatToHalf, storedLane, type Lane, type Value } from './lanes.js';
 import { eachLane, eachLanePair, shapeOf } from './operators.js';
 
 /** A built-in function on its evaluated arguments. */

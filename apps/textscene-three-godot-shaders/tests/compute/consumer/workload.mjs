@@ -1,10 +1,10 @@
 import { orderedLanes } from '../cases.mjs';
+import { WORD_BYTES } from '../caseResources.mjs';
 
 /** The issue's ordered workload as a raw stage, with no file marker. */
 export const ORDERED_LANES = orderedLanes().replace('#[compute]\n', '');
 
 const LANES_PER_GROUP = 8;
-const WORD_BYTES = 4;
 
 /** The issue's three sizes, each with the SHA-256 Godot 4.6.3 gives its ordered output on llvmpipe. */
 export const ORDERED_SIZES = [

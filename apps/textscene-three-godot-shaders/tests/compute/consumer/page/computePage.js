@@ -25,18 +25,11 @@ globalThis.runComputeCase = (spec, isGpu) => {
 
 const sha256 = async (buffer) => hexOfBytes(await crypto.subtle.digest('SHA-256', buffer));
 
-/** Times a new runner's first dispatch, which starts its workers, then `samples` after `warmups`. */
-globalThis.timeComputeDispatch = async ({ text, groups, bytes, workers, warmups, samples }) => {
-  const { program, refusal } = compileComputeStage({ path: 'benchmark.glsl', text });
-  if (!program) throw new Error(refusal.message);
-  const timed = new ComputeRunner({ createWorker: startComputeWorker, workers });
-  const dispatch = {
-    groups: [groups, 1, 1],
-    bindings: [{ set: 0, binding: 0, buffer: new ArrayBuffer(bytes) }],
-  };
+/** Times a runner's first dispatch, which starts its workers, then `samples` after `warmups`. */
+async function timeDispatch(runner, program, dispatch, bytesOf, { warmups, samples }) {
   const run = async () => {
     const started = performance.now();
-    const result = await timed.dispatch(program, dispatch);
+    const result = await runner.dispatch(program, dispatch);
     return { ms: performance.now() - started, result };
   };
   try {
@@ -47,7 +40,7 @@ globalThis.timeComputeDispatch = async ({ text, groups, bytes, workers, warmups,
     for (let index = 0; index < samples; index++) {
       const { ms: sample, result } = await run();
       ms.push(sample);
-      hashes.add(await sha256(result.bindings[0].buffer));
+      hashes.add(await sha256(bytesOf(result.bindings[0])));
     }
     return {
       startupMs: first.ms,
@@ -57,8 +50,20 @@ globalThis.timeComputeDispatch = async ({ text, groups, bytes, workers, warmups,
       reason: first.result.reason,
     };
   } finally {
-    timed.release();
+    runner.release();
   }
+}
+
+/** Times a dispatch of `text` over a zeroed buffer of `bytes`, split over `workers`. */
+globalThis.timeComputeDispatch = async ({ text, groups, bytes, workers, warmups, samples }) => {
+  const { program, refusal } = compileComputeStage({ path: 'benchmark.glsl', text });
+  if (!program) throw new Error(refusal.message);
+  const runner = new ComputeRunner({ createWorker: startComputeWorker, workers });
+  const dispatch = {
+    groups: [groups, 1, 1],
+    bindings: [{ set: 0, binding: 0, buffer: new ArrayBuffer(bytes) }],
+  };
+  return timeDispatch(runner, program, dispatch, (binding) => binding.buffer, { warmups, samples });
 };
 
 /** Times a dispatch of `text` over a zeroed rgba32f image of `side` texels a side, on workers or WebGL2. */
@@ -68,7 +73,7 @@ globalThis.timeImageDispatch = async ({ text, side, isGpu, warmups, samples }) =
   const gpu = isGpu
     ? new Webgl2Compute(new WebGLRenderer({ canvas: document.createElement('canvas') }))
     : undefined;
-  const timed = new ComputeRunner({ createWorker: startComputeWorker, gpu });
+  const runner = new ComputeRunner({ createWorker: startComputeWorker, gpu });
   const image = {
     width: side,
     height: side,
@@ -76,31 +81,7 @@ globalThis.timeImageDispatch = async ({ text, side, isGpu, warmups, samples }) =
     bytes: new ArrayBuffer(side * side * 16),
   };
   const dispatch = { groups: [side / 8, side / 8, 1], bindings: [{ set: 0, binding: 0, image }] };
-  const run = async () => {
-    const started = performance.now();
-    const result = await timed.dispatch(program, dispatch);
-    return { ms: performance.now() - started, result };
-  };
-  try {
-    const first = await run();
-    for (let index = 0; index < warmups; index++) await run();
-    const ms = [];
-    const hashes = new Set();
-    for (let index = 0; index < samples; index++) {
-      const { ms: sample, result } = await run();
-      ms.push(sample);
-      hashes.add(await sha256(result.bindings[0].image.bytes));
-    }
-    return {
-      startupMs: first.ms,
-      ms,
-      hashes: [...hashes],
-      path: first.result.path,
-      reason: first.result.reason,
-    };
-  } finally {
-    timed.release();
-  }
+  return timeDispatch(runner, program, dispatch, (binding) => binding.image.bytes, { warmups, samples });
 };
 
 /** The live scenarios on workers, then with WebGL2 offered. */

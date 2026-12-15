@@ -1,6 +1,4 @@
-import { image, patternFloats, zeroBuffer } from './caseResources.mjs';
-
-const SHADER = 'shader.glsl';
+import { image, patternFloats, SHADER, zeroBuffer } from './caseResources.mjs';
 
 const FLOAT4 = 'DATA_FORMAT_R32G32B32A32_SFLOAT';
 

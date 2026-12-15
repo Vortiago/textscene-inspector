@@ -1,4 +1,4 @@
-import { blockLayout, type BlockPacking } from '../../template/blockLayout.js';
+import { blockLayout, columnStride, elementStride, type BlockPacking } from '../../template/blockLayout.js';
 import { elementOf, glslShapeOf, type GlslScalar } from '../../template/glslTypes.js';
 import { convertedLane, type Value } from './lanes.js';
 import type { StructOf } from './values.js';
@@ -29,15 +29,6 @@ export interface PlacedType {
 
 const LANE_BYTES = 4;
 
-/** The vec4 alignment std140 rounds a matrix column up to (GLSL 4.60, 7.6.2.2, rule 4). */
-const STD140_COLUMN_ALIGNMENT = 16;
-
-/** A column of `rows` lanes aligns to 2 or 4 lanes (rules 2 and 3), and std140 rounds it to a vec4. */
-function columnStride(rows: number, packing: BlockPacking): number {
-  const alignment = (rows === 1 ? 1 : rows === 2 ? 2 : 4) * LANE_BYTES;
-  return packing === 'std140' ? Math.max(alignment, STD140_COLUMN_ALIGNMENT) : alignment;
-}
-
 /** The memory type of `type`, an element of it when `arraySize` is given, as `packing` lays it out. */
 function memoryType(
   type: string,
@@ -46,15 +37,10 @@ function memoryType(
   structOf: StructOf
 ): MemoryType {
   if (arraySize !== undefined) {
-    const { members } = blockLayout(
-      [{ name: '', type, arraySize: Math.max(arraySize, 1) }],
-      packing,
-      structOf
-    );
     return {
       kind: 'array',
       element: memoryType(type, undefined, packing, structOf),
-      stride: members[0]!.stride,
+      stride: elementStride(type, packing, structOf),
       length: arraySize,
     };
   }

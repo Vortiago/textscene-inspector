@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import type { Expression } from '../language/shaderTree.js';
 import { everyExpressionIn, isCall, someIn } from '../language/treeWalk.js';
 import type { ComputeProgram } from './computeProgram.js';
@@ -12,7 +13,7 @@ function rootOf(expression: Expression): Expression {
 }
 
 /** Whether an atomic can return another group's write; without one, groups meet only in unordered races. */
-export function hasCrossGroupAtomics(program: ComputeProgram): boolean {
+const hasCrossGroupAtomicsIn = (program: ComputeProgram): boolean => {
   const shared = new Set(
     program.stage.declarations.flatMap((declaration) =>
       declaration.kind === 'global' && declaration.qualifiers.words.includes('shared')
@@ -29,4 +30,7 @@ export function hasCrossGroupAtomics(program: ComputeProgram): boolean {
         return !(root.kind === 'variable' && shared.has(root.name));
       })
   );
-}
+};
+
+/** Cached for each program: the runner asks twice for each dispatch. */
+export const hasCrossGroupAtomics = perObject(hasCrossGroupAtomicsIn);

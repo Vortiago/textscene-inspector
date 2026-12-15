@@ -1,4 +1,5 @@
 import type { GlslScalar } from '../../template/glslTypes.js';
+import { halfToFloat } from '../../../godot/math/halfFloat.js';
 
 /** A lane of a value: a 32-bit number for the numeric scalars, a boolean for `bool`. */
 export type Lane = number | boolean;
@@ -38,15 +39,6 @@ function roundedShift(value: number, shift: number): number {
   const rest = value & ((1 << shift) - 1);
   const half = 1 << (shift - 1);
   return rest > half || (rest === half && (kept & 1) === 1) ? kept + 1 : kept;
-}
-
-export function halfToFloat(bits: number): number {
-  const sign = bits & 0x8000 ? -1 : 1;
-  const exponent = (bits >>> 10) & 0x1f;
-  const mantissa = bits & 0x3ff;
-  if (exponent === 0) return sign * mantissa * 2 ** -24;
-  if (exponent === 0x1f) return mantissa ? NaN : sign * Infinity;
-  return sign * (1 + mantissa / 1024) * 2 ** (exponent - 15);
 }
 
 /** A number as a lane of `scalar` holds it: rounded to 32 or 16 bits, or wrapped to 32 bits. */
@@ -142,12 +134,4 @@ export function arithmeticLane(op: string, scalar: GlslScalar): Arithmetic | und
     return operation && ((a, b) => storedLane(scalar, operation(a, b)));
   }
   return (scalar === 'int' ? INT_ARITHMETIC : UINT_ARITHMETIC)[op];
-}
-
-/** `round` may pick either way at .5; Vulkan devices round to even, as `roundEven` must. */
-export function roundEven(a: number): number {
-  const floor = Math.floor(a);
-  const rest = a - floor;
-  if (rest !== 0.5) return Math.round(a);
-  return floor % 2 === 0 ? floor : floor + 1;
 }

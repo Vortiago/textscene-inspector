@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
  * @typedef {{ name: string, matches: boolean, mismatch?: Mismatch }} Comparison
  */
 
-const WORD_BYTES = 4;
+import { WORD_BYTES } from './caseResources.mjs';
 
 const wordsOf = (hex) => Array.from(new Uint32Array(new Uint8Array(Buffer.from(hex, 'hex')).buffer));
 

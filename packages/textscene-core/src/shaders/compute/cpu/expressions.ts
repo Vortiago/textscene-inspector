@@ -1,5 +1,6 @@
 import type { CallNode, Expression, OperatorNode } from '../../language/shaderTree.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
+import { swizzleLanes } from '../../language/swizzle.js';
 import { glslShapeOf } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { compileBuiltInCall, isBarrier } from './calls.js';
@@ -115,7 +116,7 @@ export class ExpressionCompiler implements PlaceContext {
   private temporaryRead(node: Expression): Evaluate {
     if (node.kind === 'member') {
       const owner = this.expression(node.owner);
-      const lanes = [...node.name].map((letter) => 'xyzwrgbastpq'.indexOf(letter) % 4);
+      const lanes = swizzleLanes(node);
       if (lanes.length === 1) return (frame) => (owner(frame) as Value[])[lanes[0]!]!;
       return (frame) => {
         const value = owner(frame) as Value[];

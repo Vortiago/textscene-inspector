@@ -1,6 +1,4 @@
-import { floatsHex, image, patternBytes, patternFloats } from './caseResources.mjs';
-
-const SHADER = 'shader.glsl';
+import { floatsHex, image, patternBytes, patternFloats, SHADER } from './caseResources.mjs';
 
 /** One image program, its images and one dispatch; `pathWithGpu` is the path picked with WebGL2 offered. */
 function imageCase(name, body, { groups, resources, compare, pathWithGpu = 'webgl2' }) {

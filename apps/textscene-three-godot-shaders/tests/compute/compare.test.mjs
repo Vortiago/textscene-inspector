@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { wordsHex } from './caseResources.mjs';
 import { compareCase, compareCases } from './compare.mjs';
 
 const ORDERED = { name: 'ordered', resources: [], dispatches: [] };
 const TICKET = { name: 'ticket', resources: [], dispatches: [], compare: { '0:1': 'multiset' } };
 
-const words = (...values) => Buffer.from(new Uint8Array(new Uint32Array(values).buffer)).toString('hex');
+const words = (...values) => wordsHex(values);
 const accepted = (outputs) => ({ verdict: { kind: 'accepted' }, outputs });
 const answer = (outputs) => ({ hash: 'h', verdict: { kind: 'accepted' }, outputs });
 

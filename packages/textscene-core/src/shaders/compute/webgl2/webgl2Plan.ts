@@ -3,7 +3,9 @@ import { emitComputePass, type ComputeDraw } from '../../template/compute/emitCo
 import type { ComputeProgram } from '../computeProgram.js';
 import { formatOfName } from '../cpu/images.js';
 import { hasCrossGroupAtomics } from '../groupIndependence.js';
-import { everyExpressionIn, isCall, someIn } from '../../language/treeWalk.js';
+import { everyExpressionIn, isCall } from '../../language/treeWalk.js';
+
+export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The draws that run a program, or why the existing WebGL2 lowering cannot run all of it. */
 export type Webgl2Plan = { readonly draws: readonly ComputeDraw[] } | { readonly reason: string };
@@ -22,16 +24,10 @@ const UNEMITTED_CALLS = new Set(['imageSize', 'imageSamples']);
 
 /** The first call in `program` the WebGL2 passes do not emit, or nothing. */
 function unemittedCall(program: ComputeProgram): string | undefined {
-  let found: string | undefined;
-  program.stage.declarations.some(
-    (declaration) =>
-      declaration.kind === 'function' &&
-      someIn(everyExpressionIn(declaration.body), (node) => {
-        if (isCall(node) && UNEMITTED_CALLS.has(node.function)) found = node.function;
-        return found !== undefined;
-      })
+  const calls = program.stage.declarations.flatMap((declaration) =>
+    declaration.kind === 'function' ? [...everyExpressionIn(declaration.body)].filter(isCall) : []
   );
-  return found;
+  return calls.find((call) => UNEMITTED_CALLS.has(call.function))?.function;
 }
 
 /** Why the program needs the CPU path, from what it declares, or nothing. */
@@ -66,9 +62,7 @@ export function webgl2Plan(program: ComputeProgram): Webgl2Plan {
   try {
     passes = computePasses(program.stage);
   } catch (error) {
-    return {
-      reason: `the WebGL2 lowering refuses it: ${error instanceof Error ? error.message : String(error)}`,
-    };
+    return { reason: `the WebGL2 lowering refuses it: ${messageOf(error)}` };
   }
   const undrawn = passes.find((pass) => !DRAWN_TARGETS.has(pass.target.kind));
   if (undrawn) return { reason: `a ${undrawn.target.kind} pass, which the WebGL2 path does not read back` };
@@ -82,5 +76,3 @@ export function webgl2Plan(program: ComputeProgram): Webgl2Plan {
     return { reason: `the WebGL2 passes cannot emit it: ${messageOf(error)}` };
   }
 }
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

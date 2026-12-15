@@ -1,7 +1,4 @@
-import { floatsHex, wordsHex, zeroBuffer } from './caseResources.mjs';
-
-const SHADER = 'shader.glsl';
-const WORD_BYTES = 4;
+import { floatsHex, SHADER, WORD_BYTES, wordsHex, zeroBuffer } from './caseResources.mjs';
 
 /** A compute file of `body` after the marker and the version. */
 const computeFile = (body) => `#[compute]\n#version 450\n${body}`;

@@ -1,11 +1,11 @@
+import { FLOAT_LANES, hexOf, patternBytes } from '../caseResources.mjs';
+
 /** Small values a template reads as sizes, counts, indices and colours, so its loops end and reads land. */
 const floatAt = (index) => ((index * 7) % 16) / 16 + 1 / 16;
 const intAt = (index) => (index % 8) + 1;
 const boolAt = (index) => index % 2;
 
 const LANE_BYTES = 4;
-
-const hexOf = (bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('hex');
 
 /** Writes every lane `type` places from `offset` into `view`, counting lanes in `counter`. */
 function fill(view, type, offset, counter) {
@@ -55,7 +55,7 @@ export function filledImage(format, texels) {
   const channels = channelsOf(format);
   if (!channels || channels.bits === 8 || !channels.bits) {
     const size = channels ? channels.count : LANE_BYTES;
-    return hexOf(Uint8Array.from({ length: texels * size }, (_, index) => (index * 37 + 11) & 255));
+    return patternBytes(texels * size);
   }
   const length = texels * channels.count;
   const isFloat = channels.encoding === 'SFLOAT' || channels.encoding === 'UFLOAT';
@@ -74,16 +74,13 @@ const allLanes = (type) =>
       ? allLanes(type.element)
       : [type.kind === 'matrix' ? 'float' : type.scalar];
 
-/** Device maths: a float within 2^-11 or a few ULPs, a rounded channel within a step, an integer exact. */
-const FLOATS = { ulps: 16, absolute: 2 ** -11 };
-
 /** How a resource's bytes after the dispatch compare with Godot's. */
 export function tolerance(resource, caseResource) {
   if (resource.layout)
-    return allLanes(resource.layout).every((scalar) => scalar === 'float') ? FLOATS : 'exact';
+    return allLanes(resource.layout).every((scalar) => scalar === 'float') ? FLOAT_LANES : 'exact';
   const channels = channelsOf(caseResource.format);
   if (!channels) return 'exact';
   if (channels.encoding.endsWith('NORM')) return { steps: 1, bytes: channels.bits === 16 ? 2 : 1 };
-  if (channels.encoding.endsWith('FLOAT')) return channels.bits === 16 ? { steps: 1, bytes: 2 } : FLOATS;
+  if (channels.encoding.endsWith('FLOAT')) return channels.bits === 16 ? { steps: 1, bytes: 2 } : FLOAT_LANES;
   return 'exact';
 }

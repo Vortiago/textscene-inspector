@@ -1,4 +1,5 @@
-import type { Expression } from '../../language/shaderTree.js';
+import type { Expression, MemberNode } from '../../language/shaderTree.js';
+import { swizzleLanes } from '../../language/swizzle.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { glslShapeOf } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
@@ -46,8 +47,8 @@ interface MemoryPlace {
 interface StoragePlace {
   readonly kind: 'storage';
   readonly container: (frame: Frame) => Value[];
-  /** The index within the container, or nothing when it is out of range. */
-  readonly key: (frame: Frame) => number | undefined;
+  /** The index within `container`, found after it, or nothing when it is out of range. */
+  readonly key: (frame: Frame, container: Value[]) => number | undefined;
 }
 
 interface LanesPlace {
@@ -114,7 +115,7 @@ function locatedOf(node: Expression, context: PlaceContext): Located | undefined
     case 'array element':
       return elementOf(node.array, node.index, node.position, context);
     case 'member':
-      return swizzleOf(node.owner, node.name, context);
+      return swizzleOf(node, context);
     case 'operator':
       return node.op === 'OP_INDEX'
         ? elementOf(node.operands[0]!, node.operands[1]!, node.position, context)
@@ -143,25 +144,10 @@ function fieldOf(
   return { kind: 'storage', container: (frame) => read(frame) as Value[], key: () => index };
 }
 
-const LANE_LETTERS: Readonly<Record<string, number>> = {
-  x: 0,
-  y: 1,
-  z: 2,
-  w: 3,
-  r: 0,
-  g: 1,
-  b: 2,
-  a: 3,
-  s: 0,
-  t: 1,
-  p: 2,
-  q: 3,
-};
-
-function swizzleOf(owner: Expression, letters: string, context: PlaceContext): Located | undefined {
-  const located = locatedOf(owner, context);
+function swizzleOf(member: MemberNode, context: PlaceContext): Located | undefined {
+  const located = locatedOf(member.owner, context);
   if (!located) return undefined;
-  const lanes = [...letters].map((letter) => LANE_LETTERS[letter]!);
+  const lanes = swizzleLanes(member);
   if (located.kind === 'memory') {
     const scalar = (located.type as MemoryType & { kind: 'lanes' }).scalar;
     if (lanes.length === 1)
@@ -208,10 +194,9 @@ function elementOf(
   return {
     kind: 'storage',
     container,
-    key: (frame) => {
+    key: (frame, values) => {
       const at = index(frame);
-      const length = (container(frame) as Value[]).length;
-      return at >= 0 && at < length ? at : outOfRange(frame, position);
+      return at >= 0 && at < values.length ? at : outOfRange(frame, position);
     },
   };
 }
@@ -235,8 +220,8 @@ function memoryElement(
       ...located,
       type: element,
       address: (frame) => {
-        const at = index(frame);
         const base = located.address(frame);
+        const at = index(frame);
         const length =
           type.length ?? Math.floor((frame.run.memories[located.resource]!.byteLength - base) / stride);
         return at >= 0 && at < length ? base + at * stride : (outOfRange(frame, position), -1);
@@ -248,9 +233,10 @@ function memoryElement(
       ...located,
       type: { kind: 'lanes', scalar: 'float', lanes: type.rows },
       address: (frame) => {
+        const base = located.address(frame);
         const at = index(frame);
         return at >= 0 && at < type.columns
-          ? located.address(frame) + at * type.columnStride
+          ? base + at * type.columnStride
           : (outOfRange(frame, position), -1);
       },
     };
@@ -259,10 +245,9 @@ function memoryElement(
     ...located,
     type: { kind: 'lanes', scalar: (type as MemoryType & { kind: 'lanes' }).scalar, lanes: 1 },
     address: (frame) => {
+      const base = located.address(frame);
       const at = index(frame);
-      return at >= 0 && at < lanes
-        ? located.address(frame) + at * LANE_BYTES
-        : (outOfRange(frame, position), -1);
+      return at >= 0 && at < lanes ? base + at * LANE_BYTES : (outOfRange(frame, position), -1);
     },
   };
 }
@@ -271,13 +256,14 @@ function memoryElement(
 function valueOf(located: StoragePlace | LanesPlace): Evaluate {
   if (located.kind === 'lanes')
     return (frame) => {
-      const lanes = located.lanes(frame);
       const container = located.container(frame);
+      const lanes = located.lanes(frame);
       return lanes ? lanes.map((lane) => container[lane]!) : [];
     };
   return (frame) => {
-    const key = located.key(frame);
-    return key === undefined ? [] : located.container(frame)[key]!;
+    const container = located.container(frame);
+    const key = located.key(frame, container);
+    return key === undefined ? [] : container[key]!;
   };
 }
 
@@ -292,9 +278,9 @@ function placeFrom(located: Located, node: Expression, structOf: StructOf): Plac
   if (located.kind === 'lanes') {
     const read = valueOf(located);
     const write = (frame: Frame, value: Value) => {
+      const container = located.container(frame);
       const lanes = located.lanes(frame);
       if (!lanes) return;
-      const container = located.container(frame);
       lanes.forEach((lane, index) => (container[lane] = (value as Value[])[index]!));
     };
     return {
@@ -308,18 +294,20 @@ function placeFrom(located: Located, node: Expression, structOf: StructOf): Plac
     };
   }
   const read: Evaluate = (frame) => {
-    const key = located.key(frame);
-    return key === undefined ? zero() : located.container(frame)[key]!;
+    const container = located.container(frame);
+    const key = located.key(frame, container);
+    return key === undefined ? zero() : container[key]!;
   };
   return {
     read,
     write(frame, value) {
-      const key = located.key(frame);
-      if (key !== undefined) located.container(frame)[key] = cloned(value);
+      const container = located.container(frame);
+      const key = located.key(frame, container);
+      if (key !== undefined) container[key] = cloned(value);
     },
     locate(frame) {
-      const key = located.key(frame);
       const container = located.container(frame);
+      const key = located.key(frame, container);
       return refOf(
         () => (key === undefined ? zero() : container[key]!),
         (value) => {

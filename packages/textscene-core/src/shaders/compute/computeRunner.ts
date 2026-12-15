@@ -4,16 +4,21 @@ import { groupBatches, mergedBytes } from './batches.js';
 import type { ComputeProgram } from './computeProgram.js';
 import type { GroupRange } from './cpu/runDispatch.js';
 import {
+  bindingsByKey,
   checkDispatch,
   dispatchCompute,
   groupCountOf,
+  invocationsOf,
+  keyOf,
   type ComputeBinding,
   type ComputeDispatch,
   type ComputeResult,
   type GroupsResult,
+  withBindingBytes,
 } from './dispatchCompute.js';
 import { hasCrossGroupAtomics } from './groupIndependence.js';
 import type { ComputeGpu } from './webgl2/webgl2Compute.js';
+import { messageOf } from './webgl2/webgl2Plan.js';
 import { receivedError, type ComputeReply, type ComputeRequest } from './worker/computeProtocol.js';
 
 /** The part of a `Worker` the runner uses, so a test can stand in for one. */
@@ -168,7 +173,7 @@ export class ComputeRunner {
       try {
         return await this.gpu.run(program, dispatch);
       } catch (error) {
-        gpuReason = `its run failed: ${error instanceof Error ? error.message : String(error)}`;
+        gpuReason = `its run failed: ${messageOf(error)}`;
       }
     }
     const result = await this.onCpu(program, dispatch, signal);
@@ -212,7 +217,7 @@ export class ComputeRunner {
   private rangesOf(program: ComputeProgram, dispatch: ComputeDispatch): GroupRange[] {
     const groups = groupCountOf(dispatch);
     if (hasCrossGroupAtomics(program)) return [{ first: 0, end: groups }];
-    const invocations = groups * program.workgroupSize.reduce((product, size) => product * size, 1);
+    const invocations = invocationsOf(program.workgroupSize, groups);
     const batches = Math.min(this.workerCount, Math.ceil(invocations / INVOCATIONS_PER_BATCH_AT_LEAST));
     return groupBatches(groups, batches);
   }
@@ -266,41 +271,16 @@ function reasonOf(program: ComputeProgram, batches: number): string {
 /** The batches' writes merged in group order, and their costs summed. */
 function mergedResult(dispatch: ComputeDispatch, parts: readonly GroupsResult[]): GroupsResult {
   if (parts.length === 1) return parts[0]!;
+  const byKey = bindingsByKey(dispatch);
   const bindings = parts[0]!.bindings.map((first, index): ComputeBinding => {
-    const given = dispatch.bindings.find(
-      (binding) => binding.set === first.set && binding.binding === first.binding
-    )!;
+    const given = byKey.get(keyOf(first))!;
     const written = parts.map((part) => part.bindings[index]!);
-    if (given.sampler) return given;
-    if (given.images)
-      return {
-        ...first,
-        images: given.images.map((image, element) => ({
-          ...first.images![element]!,
-          bytes: mergedBytes(
-            image.bytes,
-            written.map((part) => part.images![element]!.bytes)
-          ),
-        })),
-      };
-    if (given.buffer)
-      return {
-        ...first,
-        buffer: mergedBytes(
-          given.buffer,
-          written.map((part) => part.buffer!)
-        ),
-      };
-    return {
-      ...first,
-      image: {
-        ...first.image!,
-        bytes: mergedBytes(
-          given.image!.bytes,
-          written.map((part) => part.image!.bytes)
-        ),
-      },
-    };
+    return withBindingBytes(given, first, (original, element) =>
+      mergedBytes(
+        original,
+        written.map((part) => part.images?.[element]?.bytes ?? part.image?.bytes ?? part.buffer!)
+      )
+    );
   });
   const firstInvalidAccess = parts.find((part) => part.firstInvalidAccess)?.firstInvalidAccess;
   const trace = parts.find((part) => part.trace)?.trace;

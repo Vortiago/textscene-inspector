@@ -2,7 +2,7 @@ import { compileCompute, type ComputeDiagnostic } from './compileCompute.js';
 import type { ComputeSource } from './computeFile.js';
 import type { ComputeProgram } from './computeProgram.js';
 import type { ComputeRunner } from './computeRunner.js';
-import type { ComputeBinding, ComputeDispatch, ComputeResult } from './dispatchCompute.js';
+import { keyOf, type ComputeBinding, type ComputeDispatch, type ComputeResult } from './dispatchCompute.js';
 
 /** One state of a live compute file: its source, and the dispatches to run in order on it. */
 export interface ComputeRevision {
@@ -29,8 +29,6 @@ interface CompiledSource {
   readonly includes: ReadonlyMap<string, string | undefined>;
   readonly program: ComputeProgram;
 }
-
-const keyOf = (binding: ComputeBinding) => `${binding.set}:${binding.binding}`;
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
 

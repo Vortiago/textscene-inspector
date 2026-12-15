@@ -55,7 +55,7 @@ const FLOAT_LANE_CALLS: Readonly<Record<string, FloatLane>> = {
 };
 
 /** `EOpRoundEven`: a half goes to the even neighbour. */
-function roundEven(x: number): number {
+export function roundEven(x: number): number {
   const floor = Math.floor(x);
   const isEven = floor / 2 === Math.floor(floor / 2);
   return isEven ? Math.ceil(x - 0.5) : Math.floor(x + 0.5);

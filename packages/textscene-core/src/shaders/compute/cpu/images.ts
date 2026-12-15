@@ -1,4 +1,6 @@
-import { floatToHalf, halfToFloat, roundEven } from './lanes.js';
+import { halfToFloat } from '../../../godot/math/halfFloat.js';
+import { roundEven } from '../../language/glslangCalls.js';
+import { floatToHalf } from './lanes.js';
 
 /** How a texel's channels lie in bytes. */
 type Encoding = 'float' | 'half' | 'uint' | 'sint' | 'unorm' | 'snorm';

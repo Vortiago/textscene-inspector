@@ -88,9 +88,8 @@ async function imageRows(page, side) {
       samples,
     });
     timing.hashes.forEach((hash) => hashes.add(hash));
-    const name = `image ${side}x${side}, ${timing.path}`;
     rows.push({
-      name,
+      name: `image ${side}x${side}, ${timing.path}`,
       checksum: checksumOf(timing.hashes[0]),
       ms: timing.ms,
       path: timing.path,

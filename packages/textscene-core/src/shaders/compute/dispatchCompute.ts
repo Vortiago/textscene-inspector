@@ -4,8 +4,7 @@ import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { roundUp } from '../template/blockLayout.js';
 import type { ComputeProgram, ComputeResource } from './computeProgram.js';
 import { CompiledProgram, type SpecializationValues } from './cpu/compiledProgram.js';
-import type { RunState } from './cpu/frame.js';
-import type { ComputeTraceEntry, ComputeTraceTarget } from './cpu/frame.js';
+import type { ComputeTraceEntry, ComputeTraceTarget, RunState } from './cpu/frame.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName, type SamplerSettings } from './cpu/images.js';
 import { BoundMemory } from './cpu/memory.js';
 import { runGroups, type GroupRange } from './cpu/runDispatch.js';
@@ -99,7 +98,7 @@ function compiledFor(
   return compiled;
 }
 
-const keyOf = ({ set, binding }: { set: number; binding: number }) => `${set}:${binding}`;
+export const keyOf = ({ set, binding }: { set: number; binding: number }) => `${set}:${binding}`;
 
 function bindingProblem(resource: ComputeResource, binding: ComputeBinding | undefined): string | undefined {
   const where = `set ${resource.set}, binding ${resource.binding} (${resource.name})`;
@@ -171,7 +170,7 @@ function boundState(
   return { memories: [...memories, new BoundMemory(pushBytes)], images, samplers };
 }
 
-const boundImage = (image: ComputeImage) =>
+export const boundImage = (image: ComputeImage) =>
   new BoundImage(
     image.bytes.slice(0),
     formatOfName(image.format)!,
@@ -220,11 +219,34 @@ export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch
   if (problems.length > 0) throw new ComputeDispatchError(problems);
 }
 
-const bindingsByKey = (dispatch: ComputeDispatch) =>
+export const bindingsByKey = (dispatch: ComputeDispatch) =>
   new Map(dispatch.bindings.map((binding) => [keyOf(binding), binding]));
 
 export const groupCountOf = (dispatch: ComputeDispatch) =>
   dispatch.groups[0] * dispatch.groups[1] * dispatch.groups[2];
+
+/** The invocations of `groups` workgroups of `workgroupSize`. */
+export const invocationsOf = (workgroupSize: readonly number[], groups: number) =>
+  groups * workgroupSize.reduce((product, size) => product * size, 1);
+
+/** `base` with each byte array of `given` replaced by `bytesAt(original, element)`; a sampler stands. */
+export function withBindingBytes(
+  given: ComputeBinding,
+  base: ComputeBinding,
+  bytesAt: (original: ArrayBuffer, element: number) => ArrayBuffer
+): ComputeBinding {
+  if (given.sampler) return given;
+  if (given.images)
+    return {
+      ...base,
+      images: given.images.map((image, element) => ({
+        ...base.images![element]!,
+        bytes: bytesAt(image.bytes, element),
+      })),
+    };
+  if (given.buffer) return { ...base, buffer: bytesAt(given.buffer, 0) };
+  return { ...base, image: { ...base.image!, bytes: bytesAt(given.image!.bytes, 0) } };
+}
 
 /** What the workgroups of one range wrote and what they cost, every count the CPU path keeps given. */
 export interface GroupsResult extends Omit<ComputeResult, 'path' | 'reason'> {
@@ -258,22 +280,14 @@ export function dispatchGroups(
     if (keys.indexOf(keys[index]!) !== index) return [];
     const given = byKey.get(keyOf(resource))!;
     const bound = images[index];
-    if (given.sampler) return [given];
-    if (given.images)
-      return [
-        {
-          ...given,
-          images: given.images.map((image, element) => ({ ...image, bytes: bound![element]!.bytes })),
-        },
-      ];
     return [
-      bound
-        ? { ...given, image: { ...given.image!, bytes: bound[0]!.bytes } }
-        : { ...given, buffer: memories[index]!.bytes.slice(0, given.buffer!.byteLength) },
+      withBindingBytes(given, given, (original, element) =>
+        bound ? bound[element]!.bytes : memories[index]!.bytes.slice(0, original.byteLength)
+      ),
     ];
   });
   const groups = range.end - range.first;
-  const invocations = groups * compiled.workgroupSize.reduce((product, size) => product * size, 1);
+  const invocations = invocationsOf(compiled.workgroupSize, groups);
   return {
     bindings,
     statistics: { groups, invocations, steps: run.steps },

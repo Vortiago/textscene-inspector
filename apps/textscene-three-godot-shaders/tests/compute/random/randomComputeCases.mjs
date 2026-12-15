@@ -7,19 +7,10 @@ import {
   readArgument,
   resultLane,
 } from '../../../../../scripts/godot-probes/probeShader.mjs';
+import { FLOAT_LANES, WORD_BYTES, wordsHex } from '../caseResources.mjs';
 import { RANDOM_PROGRAMS } from '../../random/randomSet.mjs';
 
 const SHADER = 'random.glsl';
-
-const WORD_BYTES = 4;
-
-/** Vulkan's precision for the float built-ins: a few units in the last place, or 2^-11 near zero. */
-const FLOAT_LANES = { ulps: 16, absolute: 2 ** -11 };
-
-const wordsHex = (hexWords) =>
-  Buffer.from(
-    new Uint8Array(new Uint32Array(hexWords.map((text) => Number.parseInt(text, 16))).buffer)
-  ).toString('hex');
 
 /** The probe's `probe` function as a compute program: one invocation per input row, each lane's bits out. */
 function computeText(program) {
@@ -58,7 +49,7 @@ export function randomComputeCase(program) {
     set: 0,
     binding: index + 1,
     type: 'storage buffer',
-    bytes: wordsHex(bits),
+    bytes: wordsHex(bits.map((text) => Number.parseInt(text, 16))),
   }));
   return {
     name: `random ${program.name}`,
