@@ -1,4 +1,5 @@
 import { perObject } from '@textscene/utils/perObject';
+import { TEXTURE_SAMPLE_COUNTS } from '../../godot/rendering/msaa.js';
 import { VULKAN_BUFFER_ALIGNMENT } from '../../godot/rendering/vulkanDriver.js';
 import { isMultisampleType } from '../language/types.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
@@ -132,11 +133,8 @@ function imagesProblem(
   return undefined;
 }
 
-/** The sample counts of Godot's `TextureSamples`, 1 to 64 (rendering_device.cpp:946). */
-const SAMPLE_COUNTS = [1, 2, 4, 8, 16, 32, 64];
-
 function sampleCountProblem(resource: ComputeResource, where: string, samples: number): string | undefined {
-  if (!SAMPLE_COUNTS.includes(samples))
+  if (!TEXTURE_SAMPLE_COUNTS.includes(samples))
     return `${where}: expected 1, 2, 4, 8, 16, 32 or 64 samples, found ${samples}`;
   if (samples > 1 && !isMultisampleType(resource.type ?? ''))
     return `${where}: expected 1 sample for a ${resource.type}, found ${samples}`;
