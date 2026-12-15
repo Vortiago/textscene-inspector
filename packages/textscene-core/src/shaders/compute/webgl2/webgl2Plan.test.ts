@@ -246,10 +246,4 @@ describe('dispatchReason', () => {
       'dest is stored by 2 invocations along z, of which a pass per texel runs the first'
     );
   });
-
-  it('leaves a dispatch of more invocations than a draw may run to the CPU path', () => {
-    expect(dispatchReason(draws, program, { groups: [1024, 1024, 1], bindings: [] })).toMatch(
-      /^its 67108864 invocations pass the 16777216 a draw runs without an abort$/
-    );
-  });
 });

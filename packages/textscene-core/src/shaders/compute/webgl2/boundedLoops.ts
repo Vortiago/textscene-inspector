@@ -133,3 +133,6 @@ export function unboundedLoopOf(program: ComputeProgram): ControlFlowNode | unde
   for (const name of walk.functionNames()) walk.functionTrips(name);
   return walk.found;
 }
+
+/** The loop trips an invocation of `main` runs, once `unboundedLoopOf` finds no loop past the bound. */
+export const mainTrips = (program: ComputeProgram): number => new LoopTrips(program).functionTrips('main');

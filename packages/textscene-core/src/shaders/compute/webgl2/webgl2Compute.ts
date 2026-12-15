@@ -6,7 +6,8 @@ import { TiledDispatch, type StoredImage } from '../../template/compute/tiledDis
 import { bindingsBySlot } from '../bindingSlots.js';
 import { workgroupSizeOf, type ComputeProgram, type ComputeResource } from '../computeProgram.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName } from '../cpu/images.js';
-import { groupCountOf, invocationCount, type ComputeResult } from '../dispatchCompute.js';
+import { DEFAULT_STEP_LIMIT, groupCountOf, invocationCount, type ComputeResult } from '../dispatchCompute.js';
+import { DrawStepLimitError, invocationSteps, stepBudget } from './drawSteps.js';
 import type { ComputeBinding, ComputeDispatch, ComputeImage } from '../dispatchTypes.js';
 import { installNodesHandler } from '../../nodesHandler.js';
 import { dispatchReason, messageOf, webgl2Plan } from './webgl2Plan.js';
@@ -133,7 +134,8 @@ export class Webgl2Compute implements ComputeGpu {
   /** Each program's plan, made once: its dispatch, or why it has none. */
   private readonly plans = perObject((program: ComputeProgram) => {
     const plan = webgl2Plan(program);
-    return 'reason' in plan ? plan : { dispatch: new TiledDispatch(plan.draws), draws: plan.draws };
+    if ('reason' in plan) return plan;
+    return { dispatch: new TiledDispatch(plan.draws), draws: plan.draws, steps: invocationSteps(program) };
   });
 
   /** Why each program whose run failed cannot run here, so a later dispatch does not try again. */
@@ -212,10 +214,15 @@ export class Webgl2Compute implements ComputeGpu {
     );
     const targets = new Map<string, StoredImage>();
     const values = this.uploadImages(program, imageOf, stored, targets);
+    const spend = stepBudget(dispatch.stepLimit ?? DEFAULT_STEP_LIMIT, plan.steps);
     try {
-      withShaderErrors(this.renderer, () => tiled.run(this.renderer, dispatch.groups, values, targets));
+      withShaderErrors(this.renderer, () =>
+        tiled.run(this.renderer, dispatch.groups, values, targets, spend)
+      );
     } catch (error) {
-      this.failures.set(program, `its run failed: ${messageOf(error)}`);
+      // A smaller dispatch of the program stays within its budget, so only a failed draw marks it.
+      if (!(error instanceof DrawStepLimitError))
+        this.failures.set(program, `its run failed: ${messageOf(error)}`);
       throw error;
     }
     const bindings = program.resources.map((resource): ComputeBinding => {

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { copyTexels } from '../../pipeline/copyTexels.js';
 import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
 import { perObject } from '@textscene/utils/perObject';
-import { drawComputeReading, type PassValues } from './drawCompute.js';
+import type { PassValues } from './drawCompute.js';
+import { drawInChunks, type DrawSpend } from './chunkedDraws.js';
 import type { ComputeTarget, ScatterTarget } from './computePasses.js';
 import type { ComputeDraw } from './emitComputePass.js';
 import { tileSize, type TileTarget } from './groupTiles.js';
@@ -77,6 +78,7 @@ export class TiledDispatch {
   /** The run `runPhases` draws. Written only by `run`. */
   private runGroups: readonly [number, number, number] | undefined;
   private runImages: StoredImages | undefined;
+  private runSpend: DrawSpend | undefined;
 
   constructor(readonly draws: readonly ComputeDraw[]) {
     for (const { target } of draws) {
@@ -86,16 +88,18 @@ export class TiledDispatch {
   }
 
   /**
-   * Runs the dispatch of `groups` with the template's inputs `values`, storing into `images`.
+   * Runs the dispatch of `groups` with the inputs `values`, storing into `images`; `spend` may stop it.
    * @perFrame
    */
   run(
     gl: THREE.WebGLRenderer,
     groups: readonly [number, number, number],
     values: PassValues,
-    images: StoredImages
+    images: StoredImages,
+    spend?: DrawSpend
   ): void {
     this.runGroups = groups;
+    this.runSpend = spend;
     this.sources[0] = values;
     this.runImages = images;
     try {
@@ -105,6 +109,7 @@ export class TiledDispatch {
       this.versions.forEach(resetTile);
       this.runGroups = undefined;
       this.runImages = undefined;
+      this.runSpend = undefined;
       this.sources[0] = EMPTY_VALUES;
       this.layerSources[0] = EMPTY_VALUES;
     }
@@ -215,7 +220,7 @@ export class TiledDispatch {
     const layers = writerLayersOf(draw);
     // A writer fill draws a colour into each layer of its tile.
     const drawn = layers === undefined ? tile : layeredTarget(gl, tile, 0, layerIndices(layers));
-    drawComputeReading(gl, draw, this.sources, drawn);
+    drawInChunks(gl, draw, this.sources, drawn, 0, 0, this.runSpend);
   }
 
   /** @perFrame */
@@ -230,10 +235,10 @@ export class TiledDispatch {
     if (stored?.isEachLayer) return this.drawEachLayer(gl, draw, target, mip);
     if (stored?.layers) {
       const layers = layeredTarget(gl, target, mip, layersFrom(stored.layers, layer));
-      return drawComputeReading(gl, draw, this.sources, layers);
+      return drawInChunks(gl, draw, this.sources, layers, 0, 0, this.runSpend);
     }
     // A pass of one constant layer of an `image2DArray` draws that layer of the image's layers.
-    drawComputeReading(gl, draw, this.sources, target, layer + (stored?.layer ?? 0), mip);
+    drawInChunks(gl, draw, this.sources, target, layer + (stored?.layer ?? 0), mip, this.runSpend);
   }
 
   /**
@@ -290,7 +295,7 @@ export class TiledDispatch {
     const layerValue = sources[3] as Record<string, number>;
     for (let drawn = 0; drawn < count; drawn++) {
       layerValue[COMPUTE_LAYER] = drawn;
-      drawComputeReading(gl, draw, sources, target, first + drawn, mip);
+      drawInChunks(gl, draw, sources, target, first + drawn, mip, this.runSpend);
     }
   }
 

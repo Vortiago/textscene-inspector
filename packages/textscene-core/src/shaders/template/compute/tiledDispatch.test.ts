@@ -22,6 +22,7 @@ function pass(target: object): ComputeDraw {
   return {
     groupSize: [2, 2, 1],
     target,
+    mesh: new THREE.Mesh(),
     textures: new Map([
       ['compute_shared_a', { value: new THREE.Texture() }],
       ['compute_shared_b', { value: new THREE.Texture() }],
