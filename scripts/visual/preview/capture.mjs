@@ -79,9 +79,9 @@ export async function openScene(
   page,
   baseUrl,
   fixture,
-  { canvas2D = false, camera, storedDepthRead, onSlow } = {}
+  { canvas2D = false, camera, storedDepthRead, renderThread, onSlow } = {}
 ) {
-  await gotoFixture(page, baseUrl, fixture, onSlow, { camera, storedDepthRead });
+  await gotoFixture(page, baseUrl, fixture, onSlow, { camera, storedDepthRead, renderThread });
   return findCaptureTarget(page, { canvas2D });
 }
 

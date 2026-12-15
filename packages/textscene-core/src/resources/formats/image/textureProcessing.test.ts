@@ -1,10 +1,3 @@
-/**
- * Texture processing helpers. happy-dom fires neither `load` nor `error` on an image, so
- * a partial mock of `three` fakes `TextureLoader`, and the tests pin the contract: the
- * blob's MIME type, sRGB on success, the "Failed to decode texture" rejection, and
- * blob-URL revocation on both paths.
- */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
@@ -40,6 +33,7 @@ const fakeLoader = vi.hoisted(() => ({
   image: null as { data: Uint8Array; width: number; height: number } | null,
   lastUrl: undefined as string | undefined,
   lastManager: undefined as unknown,
+  lastBlobType: undefined as string | undefined,
 }));
 
 vi.mock('three', async (importOriginal) => {
@@ -67,6 +61,18 @@ vi.mock('three', async (importOriginal) => {
 
   return { ...actual, TextureLoader: FakeTextureLoader };
 });
+
+const SVG = 'image/svg+xml';
+
+/** happy-dom decodes no image: a raster image decodes here, to the loader's image or failure. */
+async function fakeCreateImageBitmap(blob: Blob): Promise<unknown> {
+  fakeLoader.lastBlobType = blob.type;
+  if (fakeLoader.mode === 'error') throw new Error('decode failed');
+  return fakeLoader.image ?? undefined;
+}
+
+beforeEach(() => vi.stubGlobal('createImageBitmap', vi.fn(fakeCreateImageBitmap)));
+afterEach(() => vi.unstubAllGlobals());
 
 vi.mock('./imagePixels', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./imagePixels')>();
@@ -266,20 +272,23 @@ describe('createTextureFromBuffer', () => {
     expect(texture.wrapT).toBe(THREE.ClampToEdgeWrapping);
   });
 
-  it('wraps the buffer in a blob with the given MIME type and loads it via blob URL', async () => {
+  it('decodes a raster image from a blob of its bytes, with its MIME type', async () => {
     await createTextureFromBuffer(data, 'image/webp', imported('RGBA8'));
 
-    expect(createSpy).toHaveBeenCalledTimes(1);
-    const blob = createSpy.mock.calls[0]![0] as Blob;
-    expect(blob.type).toBe('image/webp');
-    expect(blob.size).toBe(4);
+    expect(fakeLoader.lastBlobType).toBe('image/webp');
+    expect(createSpy).not.toHaveBeenCalled();
+  });
 
-    const blobUrl = createSpy.mock.results[0]!.value as string;
-    expect(fakeLoader.lastUrl).toBe(blobUrl);
+  it('loads an SVG through a blob URL of its bytes', async () => {
+    await createTextureFromBuffer(data, SVG, imported(null));
+
+    const blob = createSpy.mock.calls[0]![0] as Blob;
+    expect([blob.type, blob.size]).toEqual([SVG, 4]);
+    expect(fakeLoader.lastUrl).toBe(createSpy.mock.results[0]!.value);
   });
 
   it('revokes the blob URL after a successful load', async () => {
-    await createTextureFromBuffer(data, 'image/png', imported('RGBA8'));
+    await createTextureFromBuffer(data, SVG, imported(null));
     const blobUrl = createSpy.mock.results[0]!.value as string;
     expect(revokeSpy).toHaveBeenCalledWith(blobUrl);
   });
@@ -293,19 +302,19 @@ describe('createTextureFromBuffer', () => {
 
   it('revokes the blob URL even when decoding fails', async () => {
     fakeLoader.mode = 'error';
-    await createTextureFromBuffer(data, 'image/png', imported('RGBA8')).catch(() => undefined);
+    await createTextureFromBuffer(data, SVG, imported(null)).catch(() => undefined);
     const blobUrl = createSpy.mock.results[0]!.value as string;
     expect(revokeSpy).toHaveBeenCalledWith(blobUrl);
   });
 
   it('forwards the optional LoadingManager to the TextureLoader', async () => {
     const manager = new THREE.LoadingManager();
-    await createTextureFromBuffer(data, 'image/png', imported('RGBA8'), manager);
+    await createTextureFromBuffer(data, SVG, imported(null), manager);
     expect(fakeLoader.lastManager).toBe(manager);
   });
 
   it('constructs the TextureLoader without a manager when none is given', async () => {
-    await createTextureFromBuffer(data, 'image/png', imported('RGBA8'));
+    await createTextureFromBuffer(data, SVG, imported(null));
     expect(fakeLoader.lastManager).toBeUndefined();
   });
 });
@@ -733,6 +742,15 @@ describe('createTextureFromBuffer in a render worker', () => {
       ImageBitmapOptions,
     ];
     expect(blob.type).toBe('image/png');
+    expect(options).toMatchObject({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  });
+
+  it('decodes a raster image as the same unconverted bitmap on the page', async () => {
+    vi.stubGlobal('HTMLImageElement', class {});
+
+    await createTextureFromBuffer(bytes, 'image/png', imported('RGBA8'));
+
+    const [, options] = vi.mocked(createImageBitmap).mock.calls[0]! as unknown as [Blob, ImageBitmapOptions];
     expect(options).toMatchObject({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   });
 

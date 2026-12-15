@@ -9,6 +9,7 @@
  *   pnpm test:perf                  # compare every budget scene against budgets.json
  *   pnpm test:perf:update           # rewrite budgets.json from this run, then review and commit it
  *   node scripts/perf/run.mjs --scene glow
+ *   node scripts/perf/run.mjs --scene glow --render-thread page   # the page fallback
  */
 
 /* global document, window, requestAnimationFrame */
@@ -43,7 +44,7 @@ const MAX_STEADY_WAIT_MS = 180000;
 const REACT_COMMIT_WINDOW_MS = 1000;
 
 async function main() {
-  const { update, scene: only, shard } = parseArgs(process.argv.slice(2));
+  const { update, scene: only, shard, renderThread } = parseArgs(process.argv.slice(2));
   const listed = shard ? shardScenes(shard) : BUDGET_SCENES;
   const scenes = only ? listed.filter((s) => s.name === only) : listed;
   if (scenes.length === 0) {
@@ -58,7 +59,7 @@ async function main() {
   await withPreviewBrowser(previewPort('perf'), async (browser, baseUrl) => {
     const pages = new ProfiledPages(browser);
     for (const scene of scenes) {
-      const { work, reason } = await measureScene(await pages.for(scene), baseUrl, scene);
+      const { work, reason } = await measureScene(await pages.for(scene), baseUrl, scene, renderThread);
       if (work) measured[scene.name] = work;
       else unmeasured.push(`${scene.name}: ${reason}`);
       console.log(`[perf] ${scene.name} ${work ? workSummary(work) : 'not measured'}`);
@@ -85,16 +86,25 @@ function shardScenes(shard) {
   }
 }
 
-/** Parses `--update`, `--scene <name>` and `--shard <k/n>`. Anything else is a usage error (exit 2). */
+/**
+ * Parses `--update`, `--scene <name>`, `--shard <k/n>` and `--render-thread page`, which draws on the
+ * page as a host without a render worker does. Anything else is a usage error (exit 2).
+ */
 function parseArgs(argv) {
-  const opts = { update: false, scene: null, shard: null };
+  const opts = { update: false, scene: null, shard: null, renderThread: undefined };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--update') opts.update = true;
+    else if (argv[i] === '--render-thread') opts.renderThread = renderThreadArgument(argv[++i]);
     else if (argv[i] === '--scene') opts.scene = argv[++i] || fail('--scene needs a scene name', 2);
     else if (argv[i] === '--shard') opts.shard = argv[++i] || fail('--shard needs k/n', 2);
     else fail(`unknown argument: ${argv[i]}`, 2);
   }
   return opts;
+}
+
+function renderThreadArgument(value) {
+  if (value === 'page') return value;
+  return fail(`--render-thread takes page, got ${value ?? 'nothing'}`, 2);
 }
 
 /** Profiled pages: the editor's serves 2D and 3D scenes, and an In-game scene needs one of its window. */
@@ -132,9 +142,10 @@ class ProfiledPages {
  * end the wait: an animated scene does the same work each frame, and a frame of a large world under
  * software GL outlasts a screenshot's timeout.
  */
-async function measureScene({ page, diagnostics }, baseUrl, scene) {
+async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread) {
   clearDiagnostics(diagnostics);
   const { target, reason } = await openScene(page, baseUrl, scene.file, {
+    renderThread,
     onSlow: (ms) => console.log(`[perf]   ${scene.name}: no network idle within ${ms}ms`),
   });
   if (!target) return { work: null, reason };

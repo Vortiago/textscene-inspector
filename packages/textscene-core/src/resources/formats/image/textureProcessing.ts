@@ -216,14 +216,15 @@ export async function decodeImagePixels(
   return pixels;
 }
 
-/** Decodes image bytes through an image element, or as a bitmap where there is none. */
+/** A raster image as an unconverted bitmap, and an SVG through an image element where there is one. */
 async function decodeImage(
   data: ArrayBuffer,
   mimeType: string,
   manager?: THREE.LoadingManager
 ): Promise<THREE.Texture> {
   const blob = new Blob([data], { type: mimeType });
-  if (!globalThis.HTMLImageElement) return decodeBitmap(blob);
+  // An image element uploads through the browser's colour conversion, which Godot's importer has none of.
+  if (mimeType !== SVG_MIME_TYPE || !globalThis.HTMLImageElement) return decodeBitmap(blob);
   const blobUrl = URL.createObjectURL(blob);
   try {
     const loader = new THREE.TextureLoader(manager);
@@ -237,7 +238,7 @@ async function decodeImage(
   }
 }
 
-/** A render worker has no image element. The readback reads unpremultiplied, unconverted bytes. */
+/** The readback reads unpremultiplied, unconverted bytes. */
 async function decodeBitmap(blob: Blob): Promise<THREE.Texture> {
   try {
     const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
