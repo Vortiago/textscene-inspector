@@ -44,16 +44,25 @@ function useNodeAt(scene: Scene | undefined, path: string | null): NodeHandle | 
   return useSyncExternalStore(subscribe, () => (scene && path !== null ? scene.getNodeOrNull(path) : null));
 }
 
-/** The path the effect last saw, and whether a node at it has left the scene since. */
+/** The scene and path the effect last saw, and whether a node at it has left that scene since. */
 interface Watched {
+  scene: Scene | undefined;
   camera: string | null;
   hadNode: boolean;
   hasLeft: boolean;
 }
 
 /** Godot keeps a left camera's preview off, also when a node comes back (node_3d_editor_plugin.cpp:4372). */
-function noteLeave(watched: Watched, camera: string | null, node: NodeHandle | null): boolean {
-  if (watched.camera !== camera) Object.assign(watched, { camera, hadNode: false, hasLeft: false });
+function noteLeave(
+  watched: Watched,
+  scene: Scene | undefined,
+  camera: string | null,
+  node: NodeHandle | null
+): boolean {
+  // Another scene is no leave: its tree starts empty and brings the camera with its text.
+  if (watched.scene !== scene || watched.camera !== camera) {
+    Object.assign(watched, { scene, camera, hadNode: false, hasLeft: false });
+  }
   if (node) watched.hadNode = true;
   else if (watched.hadNode) watched.hasLeft = true;
   return watched.hasLeft;
@@ -61,11 +70,12 @@ function noteLeave(watched: Watched, camera: string | null, node: NodeHandle | n
 
 /** Godot's Preview check box: null keeps the editor camera's pose (node_3d_editor_plugin.cpp:4491). */
 export function ViewCamera({ camera }: { camera: string | null }): null {
-  const node = useNodeAt(useOptionalHierarchy()?.scene, camera);
+  const scene = useOptionalHierarchy()?.scene;
+  const node = useNodeAt(scene, camera);
   const livePath = node && isCamera3DType(node.type) ? livePathOf(node.path) : null;
   // The tree holds a node before its camera mounts, and a preview of an unmounted camera ends at once.
   const mounted = useSceneCamera(livePath);
-  const watched = useRef<Watched>({ camera, hadNode: false, hasLeft: false });
+  const watched = useRef<Watched>({ scene, camera, hadNode: false, hasLeft: false });
   const actions = useOptionalViewportActions();
   const previewCamera = actions?.previewCamera;
   const endCameraPreview = actions?.endCameraPreview;
@@ -75,14 +85,14 @@ export function ViewCamera({ camera }: { camera: string | null }): null {
     if (camera === null) return endCameraPreview?.();
     const problem = notACamera(camera, node);
     if (problem) logger.error(problem.message);
-    const hasLeft = noteLeave(watched.current, camera, node);
+    const hasLeft = noteLeave(watched.current, scene, camera, node);
     if (!livePath || hasLeft) return endCameraPreview?.();
     // A named camera holds the view pending until a frame draws through it, mounted or not yet.
     if (lookThrough) lookThrough.current = { path: camera, camera: mounted };
     // Any other case ends the old preview, so the view never draws a camera it no longer names.
     if (mounted) previewCamera?.(livePath);
     else endCameraPreview?.();
-  }, [camera, node, livePath, mounted, previewCamera, endCameraPreview, lookThrough]);
+  }, [scene, camera, node, livePath, mounted, previewCamera, endCameraPreview, lookThrough]);
   useEffect(
     () => () => {
       if (lookThrough) lookThrough.current = NO_LOOK;
