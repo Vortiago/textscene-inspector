@@ -566,6 +566,13 @@ void main() {
     }
   ),
   programCase(
+    'frexp and ldexp on halves with 16 and 32-bit exponents, and an out argument the exponent converts to',
+    `#extension GL_EXT_shader_explicit_arithmetic_types : require\nlayout(local_size_x = 1) in;\n${RESULTS}layout(set = 0, binding = 1, std430) buffer In { float value; } inputs;\nvoid main() {\n  float16_t value = float16_t(inputs.value);\n  int exponent;\n  i16vec2 exponents;\n  uint unsignedExponent;\n  float16_t fraction = frexp(value, exponent);\n  f16vec2 fractions = frexp(f16vec2(value, -value * float16_t(8.0)), exponents);\n  float wide = frexp(inputs.value * 64.0, unsignedExponent);\n  result.values[0] = uint(exponent);\n  result.values[1] = packFloat2x16(f16vec2(fraction, fractions.y));\n  result.values[2] = uint(int(exponents.y));\n  result.values[3] = unsignedExponent;\n  result.values[4] = floatBitsToUint(wide);\n  result.values[5] = packFloat2x16(f16vec2(ldexp(value, 3), ldexp(value, int16_t(-2))));\n  result.values[6] = floatBitsToUint(ldexp(inputs.value, int16_t(4)));\n}\n`,
+    {
+      resources: [...outWords(7), { set: 0, binding: 1, type: 'storage buffer', bytes: floatsHex([5.5]) }],
+    }
+  ),
+  programCase(
     'floats out of the int and uint range, infinities and NaN converted to int and uint',
     `layout(local_size_x = 9) in;\n${RESULTS}layout(set = 0, binding = 1, std430) buffer In { float values[]; } inputs;\nvoid main() {\n  uint i = gl_LocalInvocationID.x;\n  result.values[i] = uint(int(inputs.values[i]));\n  result.values[i + 9u] = uint(inputs.values[i]);\n}\n`,
     {

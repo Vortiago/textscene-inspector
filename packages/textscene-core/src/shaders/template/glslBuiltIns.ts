@@ -190,6 +190,13 @@ function integerDeclarations(types: string[], isSigned: boolean): string[] {
 const casts = (name: string, from: string[], to: string[], missing: number[] = []) =>
   from.flatMap((type, index) => (missing.includes(index) ? [] : [`${to[index]} ${name}(${type})`]));
 
+/** `frexp` and `ldexp` on halves, with an exponent of each lane count of `exponents`. */
+const exponentDeclarations = (exponents: string[]) =>
+  HALVES.flatMap((type, index) => [
+    `${type} frexp(${type}, ${exponents[index]})`,
+    `${type} ldexp(${type}, ${exponents[index]})`,
+  ]);
+
 /** The 16-bit integer functions that `GL_EXT_shader_explicit_arithmetic_types` adds (Initialize.cpp:3896). */
 function sixteenBitDeclarations(): string[] {
   return [
@@ -212,6 +219,8 @@ function sixteenBitDeclarations(): string[] {
     'uint pack32(u16vec2)',
     'i16vec2 unpack16(int)',
     'u16vec2 unpack16(uint)',
+    ...exponentDeclarations(typesOfLanes('int', 'ivec')),
+    ...exponentDeclarations(INT16S),
   ];
 }
 

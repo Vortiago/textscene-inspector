@@ -52,4 +52,15 @@ describe('webgl2Plan', () => {
     const plan = webgl2Plan(programOf(IMAGES + helper, STORE));
     expect(plan).toMatchObject({ draws: [{ target: { kind: 'image', name: 'dest' } }] });
   });
+
+  it('plans a program that builds, folds, multiplies and transposes non-square matrices', () => {
+    const body = `  mat2x3 a = mat2x3(2.0) + mat2x3(1.0, 2.0, 3.0, 4.0, 5.0, 6.0);
+  mat3x2 b = transpose(a) / 3.0;
+  mat3x2 c = matrixCompMult(b, mat3x2(1.0)) - b;
+  mat4x2 d = outerProduct(vec2(1.0), vec4(2.0));
+  vec3 picked = a * vec2(1.0) + vec3(c * vec3(1.0), 1.0) + vec3((d * vec4(1.0)).xy, float(a == a));
+  imageStore(dest, ivec2(gl_GlobalInvocationID.xy), vec4(picked, (b * a)[1].y));
+`;
+    expect(webgl2Plan(programOf(IMAGES, body))).toMatchObject({ draws: [{ target: { kind: 'image' } }] });
+  });
 });

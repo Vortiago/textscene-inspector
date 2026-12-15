@@ -420,6 +420,13 @@ release tag, and the shader package's bundle carries it.
 templates read, generated from the renderer's C++ (`environment/sky.cpp` and the other shader
 types). `scripts/godot-templates/run.mjs` writes it. Both files carry the Godot notice, and they are
 Godot Engine files under the same MIT licence below.
+`apps/textscene-three-godot-shaders/tests/compute/templates/fsrTemplateFiles.generated.mjs` holds the
+FSR templates that the bundled file leaves out and the `thirdparty/amd-fsr/` and `thirdparty/amd-fsr2/`
+files they include, without comments. Only the compute inventory's tests read it, and no package
+carries it. `scripts/godot-templates/install.mjs` writes it beside the bundled file. The templates are
+Godot Engine files under the MIT licence below. The AMD files are AMD FidelityFX Super Resolution 1 and 2:
+Copyright (c) 2021-2023 Advanced Micro Devices, Inc., and Copyright (c) 2014 Michal Drobot for the float
+approximations in `ffx_a.h`, each under the MIT licence.
 `packages/textscene-core/src/shaders/template/areaLightTemplate.ts` holds Godot 4.7.2's area light
 shader code (`area_lights_inc.glsl`, the area light parts of `scene_forward_lights_inc.glsl` and the
 area loop of `forward_clustered/scene_forward_clustered.glsl`), which the 4.6.3 templates do not have.

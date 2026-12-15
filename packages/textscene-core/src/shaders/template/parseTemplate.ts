@@ -54,6 +54,7 @@ import type {
   TemplateDeclaration,
   TemplateStageNode,
 } from './templateTree.js';
+import { unportedRefusal } from './unportedGlsl.js';
 
 /** With `material` in the slots, or the slots kept for a template read on its own. */
 export function parseTemplateStage(
@@ -251,7 +252,10 @@ class TemplateParser implements TemplateScope {
     const token = this.tokens.identifier();
     if (isTypeKeyword(token.text)) return canonicalType(token.text);
     if (this.structs.has(token.text)) return token.text;
-    return this.tokens.fail(`expected a type, found ${token.text}`, token.position);
+    return this.tokens.fail(
+      unportedRefusal(token.text) ?? `expected a type, found ${token.text}`,
+      token.position
+    );
   }
 
   private isTypeStart(): boolean {

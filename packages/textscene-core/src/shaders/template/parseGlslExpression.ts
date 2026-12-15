@@ -10,6 +10,7 @@ import type {
   Scalar,
   StructMember,
 } from '../language/shaderTree.js';
+import { OUT_ARGUMENTS, READ_PLACES } from '../language/outArguments.js';
 import { swizzled } from '../language/swizzle.js';
 import { arraySizeOf, RUNTIME_SIZED, typeName } from '../language/treeWalk.js';
 import {
@@ -33,6 +34,7 @@ import {
 import { constantScalar } from './constantValue.js';
 import { builtInOverloads, constructorRow, namedRow, operatorRow, resolvedOverload } from './glslRows.js';
 import type { PpToken } from './ppScanner.js';
+import { unportedRefusal } from './unportedGlsl.js';
 import type { TemplateCursor } from './templateCursor.js';
 
 export { RUNTIME_SIZED };
@@ -434,7 +436,8 @@ export class GlslExpressionParser {
     if (isTypeKeyword(token.text)) return this.construction(token);
     if (this.tokens.peekText() === '(') return this.call(token);
     const found = this.scope.variable(token.text);
-    if (!found) this.tokens.fail(`undeclared identifier: ${token.text}`, token.position);
+    if (!found)
+      this.tokens.fail(unportedRefusal(token.text) ?? `undeclared identifier: ${token.text}`, token.position);
     return {
       kind: 'variable',
       type: found.type,
@@ -545,16 +548,21 @@ export class GlslExpressionParser {
     }
     const user = this.scope.functionsNamed(name.text);
     if (user.length > 0) return this.userCall(name, user, args);
+    const written = writtenArguments(name.text);
     const row = resolvedOverload(
       builtInOverloads(name.text),
-      args.map((arg) => arg.type)
+      args.map((arg) => arg.type),
+      written
     );
     if (!row)
       this.tokens.fail(
-        `no matching overloaded function found: ${name.text}(${args.map((arg) => arg.type).join(', ')})`,
+        unportedRefusal(name.text) ??
+          `no matching overloaded function found: ${name.text}(${args.map((arg) => arg.type).join(', ')})`,
         name.position
       );
-    const operands = args.map((arg, index) => this.converted(arg, row.args![index]!));
+    const operands = args.map((arg, index) =>
+      written.includes(index) ? arg : this.converted(arg, row.args![index]!)
+    );
     return builtInCall(name.text, row, operands, name.position);
   }
 
@@ -759,3 +767,7 @@ function sixteenBitSwizzle(owner: Expression, letters: string, shape: GlslShape)
   if (typeof swizzle === 'string') return swizzle;
   return { ...swizzle, owner, type: withScalar({ ...shape, rows: letters.length }, shape.scalar) };
 }
+
+/** The arguments a built-in writes: Godot also checks `ldexp`'s exponent as a place, but GLSL reads it. */
+const writtenArguments = (name: string): readonly number[] =>
+  (OUT_ARGUMENTS[name] ?? []).filter((index) => !READ_PLACES[name]?.includes(index));

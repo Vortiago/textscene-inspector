@@ -106,4 +106,38 @@ void main() {
       compare: { '0:0': FEW_ULPS },
     }
   ),
+  imageCase(
+    'non-square matrices: constructors, folded constants, products, transpose and component-wise maths',
+    `layout(local_size_x = 4, local_size_y = 4) in;
+layout(set = 0, binding = 0, rgba32f) uniform restrict writeonly image2D results;
+layout(set = 0, binding = 1) uniform sampler2D source;
+const mat2x3 FOLDED = mat2x3(2.0) + mat2x3(1.0, 2.0, 3.0, 4.0, 5.0, 6.0);
+void main() {
+  ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+  vec4 s = texelFetch(source, texel, 0);
+  mat2x3 a = mat2x3(s.xyz, s.wzy) + 0.5;
+  mat3x2 b = transpose(a) / (s.x + 2.0);
+  mat3x4 c = mat3x4(s, s.yzwx, vec4(s.z));
+  a[1] = a[1] * 2.0 - FOLDED[0];
+  b += 1.0;
+  mat3x2 d = matrixCompMult(b, mat3x2(s.x)) - b;
+  mat4x2 e = outerProduct(s.xy, s);
+  vec3 picked;
+  int lane = texel.x & 3;
+  if (lane == 0) picked = a * vec2(s.w, 1.5) + vec3(b * vec3(0.25, s.y, 1.0), 1.0);
+  else if (lane == 1) picked = (c * vec3(1.0, -s.z, 0.5)).xyz + vec4(1.0, 2.0, 3.0, s.x) * c;
+  else if (lane == 2) picked = vec3((a * b)[1].xy, (b * a)[0].x) + vec3(d[2], 1.0) * float(a == a);
+  else picked = vec3((e * s).xy, (vec2(1.0, -1.0) * e).w) + vec3(mat2x3(s.x) * vec2(1.0));
+  imageStore(results, texel, vec4(picked, (b * a)[1].y));
+}
+`,
+    {
+      groups: [2, 2, 1],
+      resources: [
+        image(0, 'DATA_FORMAT_R32G32B32A32_SFLOAT', 8, 8, '00'.repeat(8 * 8 * 16)),
+        image(1, 'DATA_FORMAT_R32G32B32A32_SFLOAT', 8, 8, patternFloats(8 * 8 * 4), 'sampled texture'),
+      ],
+      compare: { '0:0': FEW_ULPS },
+    }
+  ),
 ];
