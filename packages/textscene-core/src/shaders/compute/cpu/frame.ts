@@ -84,7 +84,7 @@ export function step(frame: Frame, position: SourcePosition): void {
 const TRACE_LANES_AT_MOST = 2 ** 22;
 
 /** Thrown when a trace would hold more lanes than `TRACE_LANES_AT_MOST`. */
-export class TraceLimitError extends Error {
+class TraceLimitError extends Error {
   constructor(position: SourcePosition) {
     super(`${position.file}:${position.line}: the trace would hold more than ${TRACE_LANES_AT_MOST} values`);
     this.name = 'TraceLimitError';
