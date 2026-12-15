@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CLEAN_LOAD, fakeGate } from './gate.testkit.mjs';
-import { checkClickTravel } from './clickTravelScenario.mjs';
+import { checkClickTravel, measureClickTravel } from './clickTravelScenario.mjs';
 import { LOCKED_PICK, OPEN_PICK } from './instanceClickScenario.mjs';
 
 const CENTRES = { left: { x: 1, y: 1 }, right: { x: 8, y: 2 } };
 const PASSING = {
+  emptySpot: { x: 12, y: 12 },
   onBox: [OPEN_PICK],
   onNothing: [],
   onOtherBox: [LOCKED_PICK],
@@ -28,6 +29,12 @@ describe('checkClickTravel', () => {
   it('fails a click on nothing within the click travel that keeps the selection', () => {
     expect(failuresOf({ onNothing: [OPEN_PICK] })).toEqual([
       `[click travel] a click on nothing that moves 8 px selects [${OPEN_PICK}], expected []`,
+    ]);
+  });
+
+  it('fails a run that found no corner free of overlays', () => {
+    expect(failuresOf({ emptySpot: null })).toEqual([
+      '[click travel] an overlay covers every corner of the canvas, so no click on nothing was made',
     ]);
   });
 
@@ -67,5 +74,17 @@ describe('checkClickTravel', () => {
     expect(failuresOf({ centres: null })).toEqual([
       '[click travel] the view draws no red box, so no click was made',
     ]);
+  });
+});
+
+describe('measureClickTravel', () => {
+  it('names the corner the click on nothing pressed', () => {
+    expect(measureClickTravel(PASSING)).toContain('nothing at (12, 12) | box: [');
+  });
+
+  it('names a run that found no corner free of overlays', () => {
+    expect(measureClickTravel({ emptySpot: null })).toBe(
+      'click travel  no corner free of overlays, so no click was made'
+    );
   });
 });
