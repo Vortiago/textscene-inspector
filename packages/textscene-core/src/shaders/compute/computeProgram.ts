@@ -1,9 +1,12 @@
-import { PUSH_CONSTANT_ALIGNMENT } from '../../godot/rendering/vulkanDriver.js';
+import {
+  GLSLANG_WORKGROUP_SIZE_AT_MOST,
+  PUSH_CONSTANT_ALIGNMENT,
+} from '../../godot/rendering/vulkanDriver.js';
 import { everyExpressionIn, isCall } from '../language/treeWalk.js';
-import type { ConstantNode, Expression, StructNode } from '../language/shaderTree.js';
+import type { StructNode } from '../language/shaderTree.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { isImageType, isSamplerType, isTextureType } from '../language/types.js';
-import { roundUp, type BlockPacking } from '../template/blockLayout.js';
+import { roundUp } from '../template/blockLayout.js';
 import type {
   GlobalNode,
   GlobalQualifiers,
@@ -11,9 +14,12 @@ import type {
   TemplateDeclaration,
   TemplateStageNode,
 } from '../template/templateTree.js';
+import { blockLayoutOf, defaultsAfter, NO_DEFAULTS, type StorageDefaults } from './blockQualifiers.js';
 import { ComputeRefusal } from './computeRefusal.js';
+import { hasLayout, layoutNumber } from './layoutQualifiers.js';
 import { formatOfQualifier, isFormatQualifier } from './cpu/images.js';
-import { byteSize, structType, type MemoryType } from './cpu/memory.js';
+import { convertedLane } from './cpu/lanes.js';
+import { byteSize, type MemoryType } from './cpu/memory.js';
 
 export type ComputeResourceKind =
   'storage buffer' | 'uniform buffer' | 'image' | 'sampled texture' | 'texture' | 'sampler';
@@ -67,27 +73,22 @@ export interface ComputeProgram {
 
 const LOCAL_SIZES = ['local_size_x', 'local_size_y', 'local_size_z'];
 
-const layoutValue = (qualifiers: GlobalQualifiers, name: string): Expression | undefined =>
-  qualifiers.layout.find((entry) => entry.name === name)?.value;
-
-const hasLayout = (qualifiers: GlobalQualifiers, name: string): boolean =>
-  qualifiers.layout.some((entry) => entry.name === name);
-
-/** A layout value is a constant expression the parser folds; a specialisation constant there is not. */
-function layoutNumber(
-  qualifiers: GlobalQualifiers,
+/** `size` of an axis, or nothing when the layout gives none; glslang refuses 0 and a size past its limit. */
+function checkedLocalSize(
   name: string,
+  axis: number,
+  size: number | undefined,
   position: SourcePosition
 ): number | undefined {
-  const value = layoutValue(qualifiers, name);
-  if (value === undefined) return undefined;
-  if (value.kind !== 'constant')
+  if (size === undefined) return undefined;
+  if (size === 0) throw new ComputeRefusal('compile error', `'${name}' : must be at least 1`, position);
+  if (size > GLSLANG_WORKGROUP_SIZE_AT_MOST[axis]!)
     throw new ComputeRefusal(
-      'unsupported',
-      `expected a constant for layout ${name}, found an expression`,
+      'compile error',
+      "'local_size' : too large; see gl_MaxComputeWorkGroupSize",
       position
     );
-  return Number((value as ConstantNode).values[0]);
+  return size;
 }
 
 /** The layout identifiers glslang reads in a compute stage, besides the image formats (GLSL 4.60, 4.4). */
@@ -149,19 +150,26 @@ export function computeProgram(path: string, stage: TemplateStageNode): ComputeP
   const workgroupSizeIds: (number | undefined)[] = [undefined, undefined, undefined];
   let pushConstant: ComputeProgram['pushConstant'];
   const specializationConstants: SpecializationConstant[] = [];
+  let defaults: StorageDefaults = NO_DEFAULTS;
   for (const declaration of stage.declarations) {
+    if (declaration.kind === 'default layout') defaults = defaultsAfter(declaration, defaults);
     if (declaration.kind === 'default layout' && declaration.qualifiers.words.includes('in')) {
       LOCAL_SIZES.forEach((name, axis) => {
         workgroupSize[axis] =
-          layoutNumber(declaration.qualifiers, name, declaration.position) ?? workgroupSize[axis]!;
+          checkedLocalSize(
+            name,
+            axis,
+            layoutNumber(declaration.qualifiers, name, declaration.position),
+            declaration.position
+          ) ?? workgroupSize[axis]!;
         workgroupSizeIds[axis] =
           layoutNumber(declaration.qualifiers, `${name}_id`, declaration.position) ?? workgroupSizeIds[axis];
       });
     } else if (declaration.kind === 'interface block') {
       if (hasLayout(declaration.qualifiers, 'push_constant')) {
-        const layout = blockLayoutOf(declaration, 'std430', structOf);
+        const layout = blockLayoutOf(declaration, defaults.uniform, 'std430', structOf);
         pushConstant = { layout, bytes: roundUp(byteSize(layout), PUSH_CONSTANT_ALIGNMENT) };
-      } else resources.push(blockResource(declaration, structOf));
+      } else resources.push(blockResource(declaration, defaults, structOf));
     } else if (declaration.kind === 'global') {
       const opaque = opaqueResource(declaration);
       if (opaque) resources.push(opaque);
@@ -196,33 +204,6 @@ export function structsOf(stage: TemplateStageNode): (type: string) => StructNod
   return (type) => structs.get(type);
 }
 
-function blockLayoutOf(
-  block: InterfaceBlockNode,
-  fallback: BlockPacking,
-  structOf: (type: string) => StructNode | undefined
-): MemoryType & { kind: 'struct' } {
-  if (block.arraySize !== undefined)
-    throw new ComputeRefusal(
-      'unsupported',
-      `expected one block ${block.blockName}, found an array of blocks`,
-      block.position
-    );
-  const packing: BlockPacking = hasLayout(block.qualifiers, 'std140')
-    ? 'std140'
-    : hasLayout(block.qualifiers, 'std430')
-      ? 'std430'
-      : fallback;
-  const members = block.members.filter((member) => member.kind === 'block member');
-  for (const member of members)
-    if (member.qualifiers.layout.length > 0)
-      throw new ComputeRefusal(
-        'unsupported',
-        `expected no layout on block member ${member.name}`,
-        member.position
-      );
-  return structType(members, packing, structOf);
-}
-
 function accessOf(words: readonly string[]): ComputeAccess {
   if (words.includes('readonly')) return 'read';
   return words.includes('writeonly') ? 'write' : 'read write';
@@ -235,6 +216,7 @@ const bindingOf = (qualifiers: GlobalQualifiers, position: SourcePosition) => ({
 
 function blockResource(
   block: InterfaceBlockNode,
+  defaults: StorageDefaults,
   structOf: (type: string) => StructNode | undefined
 ): ComputeResource {
   const isStorage = block.qualifiers.words.includes('buffer');
@@ -245,7 +227,12 @@ function blockResource(
       block.position
     );
   // A uniform block defaults to std140 and a storage block to std430 in Vulkan GLSL.
-  const layout = blockLayoutOf(block, isStorage ? 'std430' : 'std140', structOf);
+  const layout = blockLayoutOf(
+    block,
+    isStorage ? defaults.buffer : defaults.uniform,
+    isStorage ? 'std430' : 'std140',
+    structOf
+  );
   return {
     ...bindingOf(block.qualifiers, block.position),
     kind: isStorage ? 'storage buffer' : 'uniform buffer',
@@ -328,6 +315,10 @@ export function specialisedWorkgroupSize(
   return program.workgroupSize.map((size, axis) => {
     const id = program.workgroupSizeIds[axis];
     const value = id === undefined ? undefined : valueOf(id);
-    return value === undefined ? size : Number(value);
+    return value === undefined ? size : specialisedSize(value);
   }) as [number, number, number];
 }
+
+/** A specialisation value as the `uint` a size takes: a negative `int` wraps to a size no device runs. */
+const specialisedSize = (value: number | boolean) =>
+  convertedLane(typeof value === 'boolean' ? 'bool' : 'int', 'uint', value) as number;

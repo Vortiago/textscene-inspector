@@ -71,6 +71,8 @@ interface Pending {
 class WorkerSlot {
   readonly programs: number[] = [];
   readonly pending = new Map<number, Pending>();
+  /** Whether the worker has answered once: an error before that is a worker that failed to load. */
+  hasReplied = false;
 
   constructor(
     readonly worker: ComputeWorker,
@@ -115,6 +117,7 @@ class WorkerSlot {
   }
 
   private onReply(reply: ComputeReply): void {
+    this.hasReplied = true;
     const pending = this.pending.get(reply.job);
     if (!pending) return;
     this.pending.delete(reply.job);
@@ -249,11 +252,11 @@ export class ComputeRunner {
     return slot;
   }
 
-  /** A worker that fails to load raises `error` and never answers. */
+  /** A worker that fails to load raises `error` and never answers; one that has answered fails its job. */
   private onWorkerError(slot: WorkerSlot, message: string): void {
     const index = this.slots.indexOf(slot);
     if (index === -1) return;
-    this.fallBack(message);
+    if (!slot.hasReplied) this.fallBack(message);
     this.stop(index, new Error(message));
   }
 

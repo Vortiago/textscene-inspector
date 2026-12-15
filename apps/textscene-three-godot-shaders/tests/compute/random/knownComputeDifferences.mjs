@@ -46,6 +46,4 @@ export const KNOWN_COMPUTE_DIFFERENCES = {
   'random random-1847-1260': SPECIALS,
   'random random-1847-1265': SPECIALS,
   'random random-1847-1393': INTEGER_LANE,
-  'random random-1847-function-33': INTEGER_LANE,
-  'random random-1847-function-96': INTEGER_LANE,
 };

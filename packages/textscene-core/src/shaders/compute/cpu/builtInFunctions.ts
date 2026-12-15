@@ -228,7 +228,7 @@ function geometric(name: string, shapes: readonly GlslShape[]): BuiltIn | undefi
     case 'isinf':
       return mapLanes(isScalars[0]!, (lane: number) => lane === Infinity || lane === -Infinity);
     case 'dot':
-      return dot;
+      return (a, b) => round(dot(a, b));
     case 'length':
       return (a) => round(Math.sqrt(dot(a, a)));
     case 'distance': {
@@ -274,18 +274,18 @@ function geometric(name: string, shapes: readonly GlslShape[]): BuiltIn | undefi
         )(i, n);
       };
     default:
-      return matrixFunction(name, isScalars);
+      return matrixFunction(name, isScalars, round);
   }
 }
 
-function matrixFunction(name: string, isScalars: readonly boolean[]): BuiltIn | undefined {
+function matrixFunction(name: string, isScalars: readonly boolean[], round: Unary): BuiltIn | undefined {
   switch (name) {
     case 'matrixCompMult':
-      return mapLanePairs(isScalars[0]!, isScalars[1]!, (x: number, y: number) => Math.fround(x * y));
+      return mapLanePairs(isScalars[0]!, isScalars[1]!, (x: number, y: number) => round(x * y));
     case 'determinant':
-      return (m) => Math.fround(determinant(m as number[]));
+      return (m) => round(determinant(m as number[]));
     case 'inverse':
-      return (m) => inverse(m as number[]);
+      return (m) => inverse(m as number[]).map(round);
     default:
       return undefined;
   }
@@ -366,7 +366,7 @@ function inverse(matrix: readonly number[]): number[] {
   for (let column = 0; column < size; column++)
     for (let row = 0; row < size; row++) {
       const sign = (column + row) % 2 === 0 ? 1 : -1;
-      out[column * size + row] = Math.fround((sign * minorDeterminant(matrix, size, row, column)) / whole);
+      out[column * size + row] = (sign * minorDeterminant(matrix, size, row, column)) / whole;
     }
   return out;
 }
@@ -419,8 +419,7 @@ function bitwise(name: string, shapes: readonly GlslShape[], type: string): Buil
     case 'transpose':
       return (m) => transposed(m as number[], shapeOf(type).rows);
     case 'outerProduct':
-      return (c, r) =>
-        (r as number[]).flatMap((right) => (c as number[]).map((left) => Math.fround(left * right)));
+      return (c, r) => (r as number[]).flatMap((right) => (c as number[]).map((left) => round(left * right)));
     default:
       return undefined;
   }

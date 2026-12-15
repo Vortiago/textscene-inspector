@@ -1,10 +1,14 @@
 import { perObject } from '@textscene/utils/perObject';
 import { TEXTURE_SAMPLE_COUNTS } from '../../godot/rendering/msaa.js';
-import { VULKAN_BUFFER_ALIGNMENT } from '../../godot/rendering/vulkanDriver.js';
+import {
+  VULKAN_BUFFER_ALIGNMENT,
+  VULKAN_WORKGROUP_INVOCATIONS_AT_MOST,
+  VULKAN_WORKGROUP_SIZE_AT_MOST,
+} from '../../godot/rendering/vulkanDriver.js';
 import { isMultisampleType } from '../language/types.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { roundUp } from '../template/blockLayout.js';
-import type { ComputeProgram, ComputeResource } from './computeProgram.js';
+import { specialisedWorkgroupSize, type ComputeProgram, type ComputeResource } from './computeProgram.js';
 import { CompiledProgram, type SpecializationValues } from './cpu/compiledProgram.js';
 import type { ComputeTraceEntry, ComputeTraceTarget, RunState } from './cpu/frame.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName, type SamplerSettings } from './cpu/images.js';
@@ -201,14 +205,20 @@ function boundState(
     return memory;
   });
   const samplers = program.resources.map((resource) => byKey.get(keyOf(resource))?.sampler);
+  // Two declarations at one binding bind one image, as they alias one buffer above.
+  const imagesByBinding = new Map<string, BoundImage[] | undefined>();
   const images = program.resources.map((resource) => {
-    const binding = byKey.get(keyOf(resource));
+    const key = keyOf(resource);
+    if (imagesByBinding.has(key)) return imagesByBinding.get(key);
+    const binding = byKey.get(key);
     const given = binding?.images ?? (binding?.image ? [binding.image] : undefined);
-    return given?.map((image) => {
-      const bound = boundImageOver(image, isOwned(image.bytes) ? image.bytes : image.bytes.slice(0));
-      if (recordsWrites) bound.recordWrites();
-      return bound;
+    const bound = given?.map((image) => {
+      const each = boundImageOver(image, isOwned(image.bytes) ? image.bytes : image.bytes.slice(0));
+      if (recordsWrites) each.recordWrites();
+      return each;
     });
+    imagesByBinding.set(key, bound);
+    return bound;
   });
   const pushBytes = dispatch.pushConstant?.slice(0) ?? new ArrayBuffer(0);
   return { memories: [...memories, new BoundMemory(pushBytes)], images, samplers };
@@ -239,6 +249,28 @@ function groupProblems(groups: ComputeDispatch['groups']): string[] {
   });
 }
 
+/** A workgroup of no invocation, or of more than a device runs, fails pipeline creation. */
+function workgroupSizeProblems(program: ComputeProgram, dispatch: ComputeDispatch): string[] {
+  const size = specialisedWorkgroupSize(
+    program,
+    (id) => dispatch.specialization?.find((constant) => constant.id === id)?.value
+  );
+  const axes = size.flatMap((count, axis) => {
+    const name = `local_size_${'xyz'[axis]}`;
+    if (count < 1) return [`expected 1 or more invocations in ${name}, found ${count}`];
+    if (count > VULKAN_WORKGROUP_SIZE_AT_MOST)
+      return [`expected at most ${VULKAN_WORKGROUP_SIZE_AT_MOST} invocations in ${name}, found ${count}`];
+    return [];
+  });
+  if (axes.length > 0) return axes;
+  const invocations = size.reduce((product, count) => product * count, 1);
+  return invocations > VULKAN_WORKGROUP_INVOCATIONS_AT_MOST
+    ? [
+        `expected at most ${VULKAN_WORKGROUP_INVOCATIONS_AT_MOST} invocations in a workgroup, found ${invocations}`,
+      ]
+    : [];
+}
+
 /** Godot refuses a push constant of another size than the pipeline's, or none (rendering_device.cpp:5509). */
 function pushConstantProblems(program: ComputeProgram, pushConstant: ArrayBuffer | undefined): string[] {
   const required = program.pushConstant?.bytes;
@@ -258,6 +290,7 @@ export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch
   const byKey = bindingsByKey(dispatch);
   const problems = [
     ...groupProblems(dispatch.groups),
+    ...workgroupSizeProblems(program, dispatch),
     ...pushConstantProblems(program, dispatch.pushConstant),
     ...program.resources.flatMap((resource) => bindingProblem(resource, byKey.get(keyOf(resource))) ?? []),
   ];

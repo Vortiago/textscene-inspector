@@ -8,7 +8,14 @@ import { construction } from './constructors.js';
 import type { Frame } from './frame.js';
 import { convertedLane, type Value } from './lanes.js';
 import { binaryOperation, stepped, unaryOperation } from './operators.js';
-import { placeOf, runtimeArrayLength, type Evaluate, type Place, type PlaceContext } from './places.js';
+import {
+  placeOf,
+  runtimeArrayLength,
+  type BoundPlace,
+  type Evaluate,
+  type Place,
+  type PlaceContext,
+} from './places.js';
 import type { CompiledFunction, OpaqueArguments, ProgramContext } from './compiledProgram.js';
 import { Scope, type Binding } from './scope.js';
 import { cloned } from './values.js';
@@ -16,6 +23,17 @@ import { cloned } from './values.js';
 const unsupported = (reason: string, position: SourcePosition): never => {
   throw new ComputeRefusal('unsupported', reason, position);
 };
+
+/** The values one call passes, and the write of its `out` and `inout` parameters back once it returns. */
+export interface BoundCall {
+  readonly args: Value[];
+  writeBack(callee: Frame): void;
+}
+
+type ArgumentSource =
+  | { kind: 'opaque' }
+  | { kind: 'in'; value: Evaluate }
+  | { kind: 'out' | 'inout'; place: Place; slot: number };
 
 /** Compiles the expressions of one function body against its scope and its local slots. */
 export class ExpressionCompiler implements PlaceContext {
@@ -277,11 +295,12 @@ export class ExpressionCompiler implements PlaceContext {
   /** `in` arguments copy in, `out` and `inout` copy back once the call returns (GLSL 4.60, 6.1.1). */
   userCall(node: CallNode): Evaluate {
     const target = this.calleeOf(node)!;
-    const { args, writeBack } = this.callArguments(node);
+    const bind = this.callArguments(node);
     return (frame) => {
-      const callee = target.enter(frame, args(frame));
+      const { args, writeBack } = bind(frame);
+      const callee = target.enter(frame, args);
       target.run(callee);
-      writeBack(frame, callee);
+      writeBack(callee);
       return callee.returned ?? 0;
     };
   }
@@ -300,27 +319,35 @@ export class ExpressionCompiler implements PlaceContext {
   }
 
   /** The values a call passes, and how it writes `out` parameters back to the caller's places. */
-  callArguments(node: CallNode): {
-    args: (frame: Frame) => Value[];
-    writeBack: (frame: Frame, callee: Frame) => void;
-  } {
+  callArguments(node: CallNode): (frame: Frame) => BoundCall {
     const target = this.calleeOf(node)!;
     const opaque = this.opaqueArguments(node);
-    const parts = node.operands.map((operand, index): Evaluate | undefined => {
-      if (opaque[index] !== undefined) return () => 0;
-      return node.qualifiers[index] === 'out' ? undefined : this.owned(operand);
-    });
-    const outputs = node.operands.flatMap((operand, index) =>
-      node.qualifiers[index] === 'in'
-        ? []
-        : [{ place: this.place(operand), slot: target.parameterSlots[index]! }]
-    );
     const zeros = target.parameterZeros;
-    return {
-      args: (frame) => parts.map((part, index) => (part ? part(frame) : cloned(zeros[index]!))),
-      writeBack: (frame, callee) => {
-        for (const { place, slot } of outputs) place.write(frame, callee.locals[slot]!);
-      },
+    const arguments_ = node.operands.map((operand, index): ArgumentSource => {
+      if (opaque[index] !== undefined) return { kind: 'opaque' };
+      const qualifier = node.qualifiers[index];
+      if (qualifier === 'in') return { kind: 'in', value: this.owned(operand) };
+      return {
+        kind: qualifier === 'out' ? 'out' : 'inout',
+        place: this.place(operand),
+        slot: target.parameterSlots[index]!,
+      };
+    });
+    return (frame) => {
+      const bound: { place: BoundPlace; slot: number }[] = [];
+      const args = arguments_.map((argument, index) => {
+        if (argument.kind === 'opaque') return 0;
+        if (argument.kind === 'in') return argument.value(frame);
+        const place = argument.place.bind(frame);
+        bound.push({ place, slot: argument.slot });
+        return argument.kind === 'out' ? cloned(zeros[index]!) : cloned(place.read());
+      });
+      return {
+        args,
+        writeBack(callee) {
+          for (const { place, slot } of bound) place.write(callee.locals[slot]!);
+        },
+      };
     };
   }
 

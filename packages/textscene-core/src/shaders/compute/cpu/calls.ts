@@ -256,8 +256,11 @@ function imageAtomic(node: CallNode, update: Atomic, compiler: ExpressionCompile
 
 function textureCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
   const image = imageOperand(node.operands[0]!, compiler);
-  if (node.function === 'textureSize')
-    return imageSize(node.operands[0]!.type.replace('sampler', 'image'), image);
+  if (node.function === 'textureSize') {
+    const size = imageSize(node.operands[0]!.type.replace('sampler', 'image'), image);
+    const lod = unusedOperand(node.operands[1], compiler);
+    return (frame) => (lod(frame), size(frame));
+  }
   if (node.function === 'textureSamples') return (frame) => image(frame).samples;
   if (node.function === 'texelFetch')
     return isMultisampleType(node.operands[0]!.type)
@@ -273,11 +276,19 @@ function textureCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
         storedLane(scalar, lane)
       );
   }
+  const lodOrBias = unusedOperand(node.operands[2], compiler);
   const offset = node.function === 'textureLodOffset' ? compiler.expression(node.operands[3]!) : () => [];
-  return (frame) =>
-    sampled(image(frame), coordinate(frame), isLayered, offset(frame) as number[]).map((lane) =>
-      storedLane(scalar, lane)
-    );
+  return (frame) => {
+    const bound = image(frame);
+    const at = coordinate(frame);
+    lodOrBias(frame);
+    return sampled(bound, at, isLayered, offset(frame) as number[]).map((lane) => storedLane(scalar, lane));
+  };
+}
+
+/** An operand a host's single mip level makes no use of, still run for its side effects. */
+function unusedOperand(operand: Expression | undefined, compiler: ExpressionCompiler): Evaluate {
+  return operand ? compiler.expression(operand) : () => 0;
 }
 
 /** A sample past the texture's count reads zero, as a texel past its edge does. */
@@ -309,7 +320,7 @@ function texelFetch(
   return (frame) => {
     const bound = image(frame);
     // A host binds the first mip level only; a read of another level has no texels.
-    if ((lod(frame) as number) > 0) return outside(frame, node, [0, 0, 0, 0]);
+    if ((lod(frame) as number) !== 0) return outside(frame, node, [0, 0, 0, 0]);
     const [x, y, z] = texelOf(coordinate(frame));
     if (!bound.contains(x, y, z)) return outside(frame, node, [0, 0, 0, 0]);
     return bound.load(x, y, z).map((lane) => storedLane(scalar, lane));

@@ -31,7 +31,9 @@ function constructor(type: string, operandTypes: readonly string[]): (operands: 
     if (target.columns > 1 && isOneLane)
       return ([value]) => {
         const lane = convert(lanesOf(value!)[0]!, source);
-        return Array.from({ length: count }, (_, index) => (index % (target.rows + 1) === 0 ? lane : 0));
+        return Array.from({ length: count }, (_, index) =>
+          Math.floor(index / target.rows) === index % target.rows ? lane : 0
+        );
       };
     if (isOneLane && count > 1)
       return ([value]) => Array<Lane>(count).fill(convert(lanesOf(value!)[0]!, source));

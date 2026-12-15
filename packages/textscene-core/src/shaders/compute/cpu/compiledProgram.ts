@@ -119,11 +119,12 @@ export class CompiledProgram implements ProgramContext {
 
   steppedCall(node: CallNode, compiler: ExpressionCompiler): Steps {
     const target = compiler.calleeOf(node)!;
-    const { args, writeBack } = compiler.callArguments(node);
+    const bind = compiler.callArguments(node);
     return function* (frame) {
-      const callee = target.enter(frame, args(frame));
+      const { args, writeBack } = bind(frame);
+      const callee = target.enter(frame, args);
       yield* target.steps(callee);
-      writeBack(frame, callee);
+      writeBack(callee);
       return FLOW.Next;
     };
   }

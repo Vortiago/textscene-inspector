@@ -66,9 +66,18 @@ const dispatchOf = (groups: number, bytes: number, stepLimit?: number): ComputeD
   ...(stepLimit ? { stepLimit } : {}),
 });
 
+type FakeWorker = ComputeWorker & {
+  requests: ComputeRequest[];
+  isTerminated: boolean;
+  /** A silent worker takes requests and never answers. */
+  isSilent: boolean;
+  raiseError(message: string): void;
+};
+
 /** A worker that answers in a later task, with its messages cloned as `postMessage` clones them. */
-function fakeWorker(): ComputeWorker & { requests: ComputeRequest[]; isTerminated: boolean } {
+function fakeWorker(): FakeWorker {
   const listeners: ((event: { data?: unknown }) => void)[] = [];
+  const errorListeners: ((event: { message?: string }) => void)[] = [];
   let onRequest: (event: { data: ComputeRequest }) => void = () => undefined;
   installComputeWorker({
     addEventListener: (_type, listener) => {
@@ -84,11 +93,15 @@ function fakeWorker(): ComputeWorker & { requests: ComputeRequest[]; isTerminate
   const worker = {
     requests: [] as ComputeRequest[],
     isTerminated: false,
-    addEventListener: (type: string, listener: (event: { data?: unknown }) => void) => {
+    isSilent: false,
+    addEventListener: (type: string, listener: (event: { data?: unknown; message?: string }) => void) => {
       if (type === 'message') listeners.push(listener);
+      else errorListeners.push(listener);
     },
+    raiseError: (message: string) => errorListeners.forEach((listener) => listener({ message })),
     postMessage: (request: ComputeRequest) => {
       worker.requests.push(request);
+      if (worker.isSilent) return;
       const copy = structuredClone(request);
       setTimeout(() => onRequest({ data: copy }));
     },
@@ -267,5 +280,42 @@ describe('ComputeRunner', () => {
 
     expect(result.path).toBe('cpu');
     expect(words(result.bindings[0]!.buffer)[0]).toBe(0 * 257 + 7 * 3 + 1);
+  });
+
+  it('runs in this thread when a worker raises an error before it answers', async () => {
+    const worker = fakeWorker();
+    worker.isSilent = true;
+    const runner = new ComputeRunner({ createWorker: () => worker });
+
+    const run = runner.dispatch(programOf(LANES), dispatchOf(1, 32));
+    await vi.waitFor(() => expect(worker.requests).toHaveLength(2));
+    worker.raiseError('the script failed to load');
+
+    const result = await run;
+    expect(result.reason).toContain('ran in this thread');
+    expect(words(result.bindings[0]!.buffer)[0]).toBe(7 * 3 + 1);
+  });
+
+  it('rejects the job of a worker that raises an error after it answered, and runs it nowhere else', async () => {
+    const workers: FakeWorker[] = [];
+    const runner = new ComputeRunner({
+      createWorker: () => workers[workers.push(fakeWorker()) - 1]!,
+      workers: 1,
+    });
+    const program = programOf(LANES);
+    await runner.dispatch(program, dispatchOf(1, 32));
+
+    workers[0]!.isSilent = true;
+    const run = runner.dispatch(program, dispatchOf(1, 32));
+    run.catch(() => undefined);
+    await vi.waitFor(() =>
+      expect(workers[0]!.requests.filter(({ kind }) => kind === 'dispatch')).toHaveLength(2)
+    );
+    workers[0]!.raiseError('out of memory');
+
+    await expect(run).rejects.toThrow('out of memory');
+    const next = await runner.dispatch(program, dispatchOf(1, 32));
+    expect(next.path).toBe('cpu workers');
+    expect(workers).toHaveLength(2);
   });
 });

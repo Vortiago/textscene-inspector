@@ -7,6 +7,7 @@ function resultsOf(body: string): number[] {
   const text = `#version 450
 layout(local_size_x = 1) in;
 layout(set = 0, binding = 0, std430) buffer Results { uint values[4]; } result;
+layout(set = 0, binding = 1, std430) buffer Vectors { uvec4 v; } vectors;
 void main() {
 ${body}
 }
@@ -15,7 +16,10 @@ ${body}
   if (!program) throw new Error(refusal.message);
   const { bindings } = dispatchCompute(program, {
     groups: [1, 1, 1],
-    bindings: [{ set: 0, binding: 0, buffer: new ArrayBuffer(16) }],
+    bindings: [
+      { set: 0, binding: 0, buffer: new ArrayBuffer(16) },
+      { set: 0, binding: 1, buffer: new Uint32Array([1, 2, 3, 4]).buffer },
+    ],
   });
   return [...new Uint32Array((bindings[0] as { buffer: ArrayBuffer }).buffer)];
 }
@@ -38,5 +42,22 @@ describe('a place inside an indexed owner', () => {
   result.values[0] = pairs[i++][1];
   result.values[1] = uint(i);`);
     expect(values.slice(0, 2)).toEqual([4, 1]);
+  });
+});
+
+describe('a swizzle of a swizzle of a buffer vector', () => {
+  it('reads the lane of the inner swizzle that the outer names', () => {
+    const values = resultsOf(`
+  result.values[0] = vectors.v.zy.x;
+  result.values[1] = vectors.v.wzy.z;`);
+    expect(values.slice(0, 2)).toEqual([3, 2]);
+  });
+
+  it('writes the lane of the inner swizzle that the outer names', () => {
+    const values = resultsOf(`
+  vectors.v.zy.x = 9u;
+  result.values[0] = vectors.v.z;
+  result.values[1] = vectors.v.y;`);
+    expect(values.slice(0, 2)).toEqual([9, 2]);
   });
 });

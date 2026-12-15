@@ -107,7 +107,8 @@ const COMPARISONS: Readonly<Record<string, (a: number, b: number) => boolean>> =
 export function binaryOperation(op: string, leftType: string, rightType: string): Binary | undefined {
   const left = glslShapeOf(leftType);
   const right = glslShapeOf(rightType);
-  if (op === 'OP_EQUAL' || op === 'OP_NOT_EQUAL') return equality(op === 'OP_EQUAL', left, right);
+  if (op === 'OP_EQUAL') return equalValues;
+  if (op === 'OP_NOT_EQUAL') return (a, b) => !equalValues(a, b);
   if (op === 'OP_XOR') return (a, b) => a !== b;
   const comparison = COMPARISONS[op];
   if (comparison) return comparison as Binary;
@@ -122,13 +123,6 @@ export function binaryOperation(op: string, leftType: string, rightType: string)
   const lane = arithmeticLane(op, left.scalar);
   if (!lane) return undefined;
   return mapLanePairs(isScalarShape(left), isScalarShape(right), lane);
-}
-
-/** `==` or `!=`: two scalars compare directly, any other value lane by lane, member by member. */
-function equality(isEqual: boolean, left: GlslShape | undefined, right: GlslShape | undefined): Binary {
-  if (left && right && isScalarShape(left) && isScalarShape(right))
-    return isEqual ? (a, b) => a === b : (a, b) => a !== b;
-  return isEqual ? equalValues : (a, b) => !equalValues(a, b);
 }
 
 /** The operation of a unary operator on an operand of `type`. */

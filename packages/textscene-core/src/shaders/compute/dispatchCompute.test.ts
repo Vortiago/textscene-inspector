@@ -178,3 +178,28 @@ void main() { result.value = 7u; result.value += source.value; }
     expect(new Uint32Array(bindings[0]!.buffer!)[0]).toBe(7);
   });
 });
+
+describe('two images declared at one binding', () => {
+  it('share the bytes, so a store through either one survives', () => {
+    const { program, refusal } = compileComputeStage({
+      path: 'shader.glsl',
+      text: `#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, r32ui) uniform uimage2D first;
+layout(set = 0, binding = 0, r32ui) uniform uimage2D second;
+void main() {
+  imageStore(first, ivec2(0, 0), uvec4(2u));
+  imageStore(second, ivec2(1, 0), uvec4(9u));
+}
+`,
+    });
+    if (!program) throw new Error(refusal.message);
+    const image = { width: 2, height: 1, format: 'DATA_FORMAT_R32_UINT', bytes: new ArrayBuffer(8) };
+    const { bindings } = dispatchGroups(
+      program,
+      { groups: [1, 1, 1], bindings: [{ set: 0, binding: 0, image }] },
+      { first: 0, end: 1 }
+    );
+    expect([...new Uint32Array(bindings[0]!.image!.bytes)]).toEqual([2, 9]);
+  });
+});

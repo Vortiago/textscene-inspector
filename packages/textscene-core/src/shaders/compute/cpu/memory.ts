@@ -1,16 +1,33 @@
-import { blockLayout, columnStride, elementStride, type BlockPacking } from '../../template/blockLayout.js';
+import {
+  blockLayout,
+  columnStride,
+  elementStride,
+  type BlockPacking,
+  type MatrixOrder,
+  type OrderedMember,
+} from '../../template/blockLayout.js';
 import { elementOf, glslShapeOf, isSixteenBit, type GlslScalar } from '../../template/glslTypes.js';
 import { convertedLane, type Value } from './lanes.js';
 import type { StructOf } from './values.js';
 
 /** How a value lies in a buffer: its lanes, members or elements at their byte offsets. */
 export type MemoryType =
-  | { readonly kind: 'lanes'; readonly scalar: GlslScalar; readonly lanes: number }
+  | {
+      readonly kind: 'lanes';
+      readonly scalar: GlslScalar;
+      readonly lanes: number;
+      /** The bytes between two lanes: a column of a row-major matrix is spread over its rows. */
+      readonly laneStride?: number;
+    }
   | {
       readonly kind: 'matrix';
       readonly columns: number;
       readonly rows: number;
+      /** The bytes between the same lane of two columns. */
       readonly columnStride: number;
+      /** The bytes between the same lane of two rows. */
+      readonly rowStride: number;
+      readonly isRowMajor: boolean;
     }
   | { readonly kind: 'struct'; readonly members: readonly PlacedType[]; readonly size: number }
   | {
@@ -29,55 +46,68 @@ export interface PlacedType {
 
 const LANE_BYTES = 4;
 
+/** The bytes between two lanes of a vector in memory. */
+export const laneStrideOf = (type: MemoryType & { kind: 'lanes' }) => type.laneStride ?? LANE_BYTES;
+
 /** The memory type of `type`, an element of it when `arraySize` is given, as `packing` lays it out. */
 function memoryType(
   type: string,
   arraySize: number | undefined,
   packing: BlockPacking,
-  structOf: StructOf
+  structOf: StructOf,
+  order: MatrixOrder
 ): MemoryType {
   if (arraySize !== undefined) {
     return {
       kind: 'array',
-      element: memoryType(type, undefined, packing, structOf),
-      stride: elementStride(type, packing, structOf),
+      element: memoryType(type, undefined, packing, structOf, order),
+      stride: elementStride(type, packing, structOf, order),
       length: arraySize,
     };
   }
   const element = elementOf(type);
-  if (element.arraySize !== undefined) return memoryType(element.type, element.arraySize, packing, structOf);
+  if (element.arraySize !== undefined)
+    return memoryType(element.type, element.arraySize, packing, structOf, order);
   const struct = structOf(type);
-  if (struct) return structType(struct.members, packing, structOf);
+  if (struct) return structType(struct.members, packing, structOf, order);
   const shape = glslShapeOf(type);
   if (!shape || isSixteenBit(shape.scalar))
     throw new Error(`expected a 32-bit value type or a struct in memory, got ${type}`);
   if (shape.columns === 1) return { kind: 'lanes', scalar: shape.scalar, lanes: shape.rows };
+  const isRowMajor = order === 'row_major';
+  const vectorStride = columnStride(isRowMajor ? shape.columns : shape.rows, packing);
   return {
     kind: 'matrix',
     columns: shape.columns,
     rows: shape.rows,
-    columnStride: columnStride(shape.rows, packing),
+    columnStride: isRowMajor ? LANE_BYTES : vectorStride,
+    rowStride: isRowMajor ? vectorStride : LANE_BYTES,
+    isRowMajor,
   };
 }
 
 /** A block's members; a runtime-sized last member is laid out as one element and given no length. */
 export function structType(
-  members: readonly { name: string; type: string; arraySize?: number | null; isRuntimeSized?: boolean }[],
+  members: readonly (OrderedMember & { arraySize?: number | null; isRuntimeSized?: boolean })[],
   packing: BlockPacking,
-  structOf: StructOf
+  structOf: StructOf,
+  order: MatrixOrder = 'column_major'
 ): MemoryType & { kind: 'struct' } {
   const sized = members.map((member) => ({
     name: member.name,
     type: member.type,
+    ...(member.matrixOrder ? { matrixOrder: member.matrixOrder } : {}),
+    ...(member.offset === undefined ? {} : { offset: member.offset }),
+    ...(member.align === undefined ? {} : { align: member.align }),
     ...(member.isRuntimeSized
       ? { arraySize: 1 }
       : member.arraySize == null
         ? {}
         : { arraySize: member.arraySize }),
   }));
-  const layout = blockLayout(sized, packing, structOf);
+  const layout = blockLayout(sized, packing, structOf, order);
   const placed = layout.members.map((member, index): PlacedType => {
-    const type = memoryType(member.type, member.arraySize, packing, structOf);
+    const type = memoryType(member.type, member.arraySize, packing, structOf, member.matrixOrder ?? order);
     const runtime =
       members[index]!.isRuntimeSized && type.kind === 'array' ? { ...type, length: undefined } : type;
     return { name: member.name, offset: member.offset, type: runtime };
@@ -89,9 +119,9 @@ export function structType(
 export function byteSize(type: MemoryType): number {
   switch (type.kind) {
     case 'lanes':
-      return type.lanes * LANE_BYTES;
+      return (type.lanes - 1) * laneStrideOf(type) + LANE_BYTES;
     case 'matrix':
-      return type.columns * type.columnStride;
+      return type.isRowMajor ? type.rows * type.rowStride : type.columns * type.columnStride;
     case 'struct':
       return type.size;
     default:
@@ -149,13 +179,13 @@ export class BoundMemory {
       case 'lanes':
         return type.lanes === 1
           ? this.loadLane(offset, type.scalar)
-          : this.loadLanes(offset, type.scalar, type.lanes);
+          : this.loadLanes(offset, type, type.lanes);
       case 'matrix': {
         const lanes = new Array<number>(type.columns * type.rows);
         for (let column = 0; column < type.columns; column++)
           for (let row = 0; row < type.rows; row++)
             lanes[column * type.rows + row] = this.loadLane(
-              offset + column * type.columnStride + row * LANE_BYTES,
+              offset + column * type.columnStride + row * type.rowStride,
               'float'
             ) as number;
         return lanes;
@@ -175,13 +205,13 @@ export class BoundMemory {
         if (type.lanes === 1) this.storeLane(offset, type.scalar, value as number);
         else
           (value as Value[]).forEach((lane, index) =>
-            this.storeLane(offset + index * LANE_BYTES, type.scalar, lane as number)
+            this.storeLane(offset + index * laneStrideOf(type), type.scalar, lane as number)
           );
         return;
       case 'matrix':
         (value as number[]).forEach((lane, index) =>
           this.storeLane(
-            offset + Math.floor(index / type.rows) * type.columnStride + (index % type.rows) * LANE_BYTES,
+            offset + Math.floor(index / type.rows) * type.columnStride + (index % type.rows) * type.rowStride,
             'float',
             lane
           )
@@ -204,10 +234,11 @@ export class BoundMemory {
     return type.length ?? Math.max(0, Math.floor((this.bytes.byteLength - offset) / type.stride));
   }
 
-  private loadLanes(offset: number, scalar: GlslScalar, count: number): Value[] {
+  private loadLanes(offset: number, type: MemoryType & { kind: 'lanes' }, count: number): Value[] {
     const lanes = new Array<Value>(count);
+    const stride = laneStrideOf(type);
     for (let index = 0; index < count; index++)
-      lanes[index] = this.loadLane(offset + index * LANE_BYTES, scalar);
+      lanes[index] = this.loadLane(offset + index * stride, type.scalar);
     return lanes;
   }
 }
