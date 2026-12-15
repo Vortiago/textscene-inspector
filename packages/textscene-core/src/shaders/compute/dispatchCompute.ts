@@ -166,6 +166,7 @@ export function dispatchGroups(
     steps: 0,
     stepLimit: dispatch.stepLimit ?? DEFAULT_STEP_LIMIT,
     invalidAccesses: 0,
+    traceLanes: 0,
     ...(dispatch.trace ? { traceTarget: dispatch.trace } : {}),
   };
   runGroups(compiled, run, range);

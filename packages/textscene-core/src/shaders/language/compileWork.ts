@@ -35,3 +35,14 @@ export function spendCompileWork(steps: number, position: SourcePosition): void 
   spent += steps;
   if (spent > COMPILE_WORK_AT_MOST) throw new CompileWorkError(spent, position);
 }
+
+/** The lines of `text`, counted without the object a line that a split makes. */
+export function lineCountOf(text: string): number {
+  let lines = 1;
+  for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) lines++;
+  return lines;
+}
+
+/** Counts the lines of `text` against the running budget, before a caller splits it. */
+export const spendLinesOf = (text: string, position: SourcePosition): void =>
+  spendCompileWork(lineCountOf(text), position);

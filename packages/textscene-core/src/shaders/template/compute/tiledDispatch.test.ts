@@ -140,6 +140,22 @@ describe('the batches of a dispatch', () => {
     expect(tiles.batchRows([3, 50, 1], 64)).toBe(32);
   });
 
+  it('finds the footprint once for a dispatch of unchanged size, as each frame runs it', () => {
+    const sized = new TiledDispatch([write('a', 0)]);
+    const footprintOf = vi.spyOn(sized, 'footprintOf');
+    sized.batchRows([3, 50, 1], 64);
+    const found = footprintOf.mock.calls.length;
+    sized.batchRows([3, 50, 1], 64);
+    expect(footprintOf).toHaveBeenCalledTimes(found);
+  });
+
+  it('finds no footprint for a dispatch with no shared array', () => {
+    const imageOnly = new TiledDispatch([pass({ kind: 'image', name: 'i' })]);
+    const footprintOf = vi.spyOn(imageOnly, 'footprintOf');
+    expect(imageOnly.batchRows([3, 50, 1], 64)).toBeUndefined();
+    expect(footprintOf).not.toHaveBeenCalled();
+  });
+
   it('refuses a batch where a draw writes each layer of an image', () => {
     const layered = new TiledDispatch([write('a', 0), pass({ kind: 'image', name: 'i', isEachLayer: true })]);
     expect(layered.batchRows([3, 50, 1], 64)).toBe(0);

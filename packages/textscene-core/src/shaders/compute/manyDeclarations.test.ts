@@ -33,6 +33,24 @@ describe('a stage whose compile passes the compile work', () => {
     });
   });
 
+  it('is refused for an include of more lines than the budget, before its lines are split', () => {
+    const text = '#[compute]\n#include "lines.glsl"\n';
+    const readInclude = () => '\n'.repeat(STEPS_AT_MOST);
+    expect(compileCompute({ path: 'include.glsl', text, readInclude }).refusal).toMatchObject({
+      kind: 'unsupported',
+      message: expect.stringContaining('compile work'),
+    });
+  });
+
+  it('is refused for version defines whose lines pass the budget, before they are split', () => {
+    const lines = 'VERSION_DEFINES\n'.repeat(64);
+    const text = `#[versions]\nmany = "${'\\n'.repeat(STEPS_AT_MOST / 32)}";\n#[compute]\n${lines}`;
+    expect(compileCompute({ path: 'versions.glsl', text, version: 'many' }).refusal).toMatchObject({
+      kind: 'unsupported',
+      message: expect.stringContaining('compile work'),
+    });
+  });
+
   it('is refused for a raw stage of more lines than the budget', () => {
     const text = '\n'.repeat(STEPS_AT_MOST);
     expect(compileComputeStage({ path: 'lines.glsl', text }).refusal).toMatchObject({

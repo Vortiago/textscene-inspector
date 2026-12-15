@@ -47,11 +47,15 @@ export function fakeWebGL2Context({
   };
 }
 
+/** The canvas mock reports no `MAX_TEXTURE_SIZE`; a compute dispatch sizes its tiles against a real one. */
+const DEVICE_TEXTURE_SIDE = 4096;
+
 /** A test-renderer `gl` factory whose renderer answers `context`, or its own when null. */
 export function rendererOver(context: object | null) {
   return (defaults: THREE.WebGLRendererParameters): THREE.WebGLRenderer => {
     const gl = new THREE.WebGLRenderer(defaults);
     if (context) gl.getContext = () => context as WebGL2RenderingContext;
+    gl.capabilities.maxTextureSize ||= DEVICE_TEXTURE_SIDE;
     return gl;
   };
 }

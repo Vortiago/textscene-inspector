@@ -3,6 +3,8 @@ import { getBaseDir, isAbsolutePath, pathJoin, simplifyPath } from '../../godot/
 import { BUILT_IN_SHADER_INCLUDES } from '../../godot/rendering/shaderIncludes.js';
 import { TEMPLATE_FILES } from '../template/templateFiles.generated.js';
 import type { StageLine } from '../template/stages.js';
+import { lineCountOf, spendCompileWork, spendLinesOf } from '../language/compileWork.js';
+import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { ComputeRefusal } from './computeRefusal.js';
 
 /** A user's compute file: its path, its text, and how it reads a file it includes. */
@@ -110,7 +112,7 @@ function fileParts(source: ComputeSource): FileParts {
     const included = includedText(stripped, source, index + 1);
     stageCharacters += included.text.length;
     checkStageCharacters(stageCharacters, 'the includes of this stage', position);
-    stage.push(...linesOf(included));
+    for (const includedLine of linesOf(included, position)) stage.push(includedLine);
   }
   return { versions, stageLines };
 }
@@ -175,7 +177,8 @@ function includedText(stripped: string, source: ComputeSource, line: number): In
 }
 
 /** The lines an `#include` adds, framed by the empty lines Godot adds around the text (`:132`). */
-function linesOf({ text, file }: IncludedText): StageLine[] {
+function linesOf({ text, file }: IncludedText, position: SourcePosition): StageLine[] {
+  spendLinesOf(text, position);
   const included = `\n${text}\n`.split('\n').slice(0, -1);
   return included.map((lineText, index) => ({ text: lineText, file, line: index }));
 }
@@ -190,9 +193,16 @@ const VERSION_DEFINES = 'VERSION_DEFINES';
 function withVersionDefines(lines: readonly StageLine[], defines: string): StageLine[] {
   const added = defines.length - VERSION_DEFINES.length;
   let characters = 0;
-  for (const { text } of lines) characters += text.length + (text.split(VERSION_DEFINES).length - 1) * added;
-  if (lines.length)
-    checkStageCharacters(characters, 'the version defines of this stage', at(lines[0]!.file, 1));
+  let replaced = 0;
+  for (const { text } of lines) {
+    const count = text.split(VERSION_DEFINES).length - 1;
+    characters += text.length + count * added;
+    replaced += count;
+  }
+  if (!lines.length) return [];
+  const position = at(lines[0]!.file, 1);
+  checkStageCharacters(characters, 'the version defines of this stage', position);
+  spendCompileWork(replaced * lineCountOf(defines), position);
   return lines.flatMap((line) =>
     line.text.includes(VERSION_DEFINES)
       ? line.text

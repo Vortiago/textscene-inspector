@@ -61,3 +61,25 @@ describe('compute trace', () => {
     expect(linesOf(result.trace)).toEqual([5, 6, 9]);
   });
 });
+
+describe('the values a trace holds', () => {
+  const HELD = `#version 450
+layout(local_size_x = 1) in;
+void main() {
+  for (int pass = 0; pass < 64; pass++) {
+    uint held[500000];
+  }
+}
+`;
+
+  it('stops a trace that would hold more values than its budget', () => {
+    const { program: held, refusal } = compileComputeStage({ path: 'held.glsl', text: HELD });
+    if (!held) throw new Error(refusal.message);
+    const dispatch = {
+      groups: [1, 1, 1] as const,
+      bindings: [],
+      trace: { group: [0, 0, 0] as const, lane: 0 },
+    };
+    expect(() => dispatchCompute(held, dispatch)).toThrow('the trace would hold more than 4194304 values');
+  });
+});

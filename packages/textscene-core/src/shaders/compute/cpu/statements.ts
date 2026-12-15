@@ -3,7 +3,7 @@ import type { ConstantNode, ControlFlowNode, DeclarationNode, Statement } from '
 import { ComputeRefusal } from '../computeRefusal.js';
 import { isBarrier } from './calls.js';
 import type { ExpressionCompiler } from './expressions.js';
-import { step, type ComputeTraceEntry, type Frame } from './frame.js';
+import { record, step, type Frame } from './frame.js';
 import type { Value } from './lanes.js';
 import type { Evaluate } from './places.js';
 import { cloned, zeroValue } from './values.js';
@@ -58,14 +58,14 @@ export class StatementCompiler {
     if (part.steps)
       return {
         steps: (frame) => {
-          frame.invocation.trace?.push({ position });
+          record(frame, position);
           return part.steps(frame);
         },
       };
     const { run } = part;
     return {
       run: (frame) => {
-        frame.invocation.trace?.push({ position });
+        record(frame, position);
         return run(frame);
       },
     };
@@ -96,7 +96,7 @@ export class StatementCompiler {
     const evaluate = this.compiler.expression(statement as never);
     if (this.isTraced)
       return (frame) => {
-        traced(frame.invocation.trace, statement.position, evaluate(frame));
+        record(frame, statement.position, evaluate(frame));
         return FLOW.Next;
       };
     return (frame) => {
@@ -138,7 +138,7 @@ export class StatementCompiler {
       if (!this.isTraced) return store;
       return (frame: Frame) => {
         store(frame);
-        traced(frame.invocation.trace, node.position, frame.locals[slot]!);
+        record(frame, node.position, frame.locals[slot]!);
       };
     });
     if (stores.length === 1) {
@@ -350,10 +350,6 @@ function updatesOf(updates: readonly Evaluate[]): (frame: Frame) => void {
 /** A declaration or an expression statement, which the trace records with the value it computes. */
 const isValueStatement = (statement: Statement) =>
   statement.kind !== 'control flow' && statement.kind !== 'slot';
-
-function traced(trace: ComputeTraceEntry[] | undefined, position: Statement['position'], value: Value) {
-  trace?.push({ position, value: cloned(value) });
-}
 
 /** A statement that never waits, run as one step of a generator. */
 function plainSteps(run: Execute): Steps {

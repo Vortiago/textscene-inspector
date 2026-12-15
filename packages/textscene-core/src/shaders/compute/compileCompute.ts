@@ -1,4 +1,4 @@
-import { CompileWorkError, spendCompileWork, withCompileWork } from '../language/compileWork.js';
+import { CompileWorkError, spendLinesOf, withCompileWork } from '../language/compileWork.js';
 import { ShadingLanguageError, type SourcePosition } from '../language/shadingLanguageError.js';
 import { parseTemplateStage } from '../template/parseTemplate.js';
 import { preprocess } from '../template/preprocess.js';
@@ -58,12 +58,8 @@ export function compileComputeStage(source: ComputeStageSource): ComputeCompilat
   });
 }
 
-/** Counted before the split, which makes an object per line. */
-function spendLines(source: ComputeStageSource): void {
-  let lines = 1;
-  for (let at = source.text.indexOf('\n'); at >= 0; at = source.text.indexOf('\n', at + 1)) lines++;
-  spendCompileWork(lines, { file: source.path, line: 1, column: 1 });
-}
+const spendLines = (source: ComputeStageSource) =>
+  spendLinesOf(source.text, { file: source.path, line: 1, column: 1 });
 
 function compiledStage(path: string, lines: readonly StageLine[]): ComputeCompilation {
   return withCompileWork(() => compiledWithin(path, lines));

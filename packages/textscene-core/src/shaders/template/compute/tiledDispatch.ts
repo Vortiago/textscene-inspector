@@ -111,6 +111,12 @@ export class TiledDispatch {
   private runSpend: DrawSpend | undefined;
 
   private readonly isBatchable: boolean;
+  /** The batch rows `batchRows` last found, kept so a dispatch of unchanged size finds no footprint again. */
+  private readonly sizedRows: { groups: number[]; sideAtMost: number; rows: number | undefined } = {
+    groups: [0, 0, 0],
+    sideAtMost: 0,
+    rows: undefined,
+  };
 
   constructor(readonly draws: readonly ComputeDraw[]) {
     this.isBatchable = draws.every(({ target }) => canBatch(target));
@@ -156,8 +162,17 @@ export class TiledDispatch {
    * @perFrame
    */
   batchRows(groups: readonly [number, number, number], sideAtMost: number): number | undefined {
+    if (this.versions.size === 0) return undefined;
+    const sized = this.sizedRows;
+    if (sized.groups[0] === groups[0] && sized.groups[1] === groups[1] && sized.groups[2] === groups[2])
+      if (sized.sideAtMost === sideAtMost) return sized.rows;
     const rows = batchRowsOf(this.footprintOf, groups, sideAtMost);
-    return rows === undefined || this.isBatchable ? rows : 0;
+    sized.groups[0] = groups[0];
+    sized.groups[1] = groups[1];
+    sized.groups[2] = groups[2];
+    sized.sideAtMost = sideAtMost;
+    sized.rows = rows === undefined || this.isBatchable ? rows : 0;
+    return sized.rows;
   }
 
   /** @perFrame */
@@ -446,7 +461,7 @@ export class TiledDispatch {
 
   /**
    * What the tile pairs of a dispatch of `groups` hold.
-   * @notPerFrame a footprint is found once a run, and once for a row of groups where it batches
+   * @notPerFrame found once for each size of a dispatch, which `batchRows` keeps
    */
   readonly footprintOf = (groups: readonly [number, number, number]): TileFootprint => {
     const counted = new Set<string>();
