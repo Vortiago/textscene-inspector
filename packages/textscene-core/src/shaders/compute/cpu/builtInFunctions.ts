@@ -71,7 +71,8 @@ const clamp = (x: number, low: number, high: number) => minNum(maxNum(x, low), h
 const BINARY: Readonly<Record<string, (a: number, b: number) => number>> = {
   pow: (a, b) => a ** b,
   atan: Math.atan2,
-  mod: (a, b) => a - b * Math.floor(a / b),
+  // Each step rounds to a float, as the device runs `OpFMod`: a double remainder differs at large quotients.
+  mod: (a, b) => Math.fround(a - Math.fround(b * Math.floor(Math.fround(a / b)))),
   min: minNum,
   max: maxNum,
   step: (edge, x) => (x < edge ? 0 : 1),
@@ -135,10 +136,10 @@ const findMSB = (scalar: GlslScalar) => (value: number) => {
 };
 
 const PACKS: Readonly<Record<string, BuiltIn>> = {
-  packUnorm2x16: ([v]) => packed(lanes(v!), 16, (x) => Math.round(Math.min(Math.max(x, 0), 1) * 65535)),
-  packSnorm2x16: ([v]) => packed(lanes(v!), 16, (x) => Math.round(Math.min(Math.max(x, -1), 1) * 32767)),
-  packUnorm4x8: ([v]) => packed(lanes(v!), 8, (x) => Math.round(Math.min(Math.max(x, 0), 1) * 255)),
-  packSnorm4x8: ([v]) => packed(lanes(v!), 8, (x) => Math.round(Math.min(Math.max(x, -1), 1) * 127)),
+  packUnorm2x16: ([v]) => packed(lanes(v!), 16, (x) => Math.round(clamp(x, 0, 1) * 65535)),
+  packSnorm2x16: ([v]) => packed(lanes(v!), 16, (x) => Math.round(clamp(x, -1, 1) * 32767)),
+  packUnorm4x8: ([v]) => packed(lanes(v!), 8, (x) => Math.round(clamp(x, 0, 1) * 255)),
+  packSnorm4x8: ([v]) => packed(lanes(v!), 8, (x) => Math.round(clamp(x, -1, 1) * 127)),
   packHalf2x16: ([v]) => packed(lanes(v!), 16, floatToHalf),
   unpackUnorm2x16: ([v]) => unpacked(v as number, 16, (bits) => bits / 65535),
   unpackSnorm2x16: ([v]) => unpacked(v as number, 16, (bits) => Math.max(((bits << 16) >> 16) / 32767, -1)),

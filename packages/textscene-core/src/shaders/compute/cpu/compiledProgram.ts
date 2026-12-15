@@ -1,4 +1,5 @@
 import type { CallNode, FunctionNode, Statement } from '../../language/shaderTree.js';
+import { asWritten, GlslangFolding } from '../../language/glslangFolding.js';
 import { everyExpressionIn, isCall, someIn } from '../../language/treeWalk.js';
 import { glslShapeOf } from '../../template/glslTypes.js';
 import type { GlobalNode, InterfaceBlockNode } from '../../template/templateTree.js';
@@ -38,6 +39,8 @@ const calleeKey = (name: string, opaque: OpaqueArguments) =>
 /** What expressions and statements need from the program around them. */
 export interface ProgramContext {
   readonly structOf: StructOf;
+  /** glslang's folds of constant expressions, which reach the device as constants. */
+  readonly folding: GlslangFolding;
   /** `name` compiled for the resource each opaque argument names; nothing for a built-in. */
   functionNamed(name: string, opaque?: OpaqueArguments): CompiledFunction | undefined;
   /** Whether the function waits at a barrier, directly or in a function it calls. */
@@ -67,6 +70,7 @@ export type SpecializationValues = ReadonlyMap<number, number | boolean>;
 /** A program compiled for one set of specialisation values: its entry, its memory and its workgroup. */
 export class CompiledProgram implements ProgramContext {
   readonly structOf: StructOf;
+  readonly folding = new GlslangFolding(asWritten);
   readonly workgroupSize: readonly [number, number, number];
   /** The shared variables a workgroup starts with. */
   readonly sharedZeros: Value[] = [];

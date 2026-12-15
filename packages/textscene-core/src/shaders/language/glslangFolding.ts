@@ -35,13 +35,17 @@ export class GlslangFolding {
   }
 
   private fold(expression: Expression): Lanes | undefined {
+    // A template's non-square matrix has no shape here, so it stays a value of the device.
+    if (!shapeOf(expression.type)) return undefined;
     switch (expression.kind) {
       case 'constant':
         return shapeOf(expression.type)!.scalar === 'float'
           ? expression.values.map((value) => this.readFloat(value as number))
           : expression.values;
-      case 'array length':
-        return [arraySizeOf(expression.array)];
+      case 'array length': {
+        const size = arraySizeOf(expression.array);
+        return Number.isFinite(size) ? [size] : undefined;
+      }
       case 'member': {
         const owner = this.lanesOf(expression.owner);
         return owner && swizzleLanes(expression).map((lane) => owner[lane]!);

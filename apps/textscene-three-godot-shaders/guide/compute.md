@@ -63,6 +63,9 @@ Godot's answers come from Vulkan over llvmpipe. The CPU path follows that device
 
 - `min`, `max` and `clamp` with a NaN operand give the other operand (IEEE minNum).
 - A NaN stored into a normalised image stores the top of the range.
+- Integer division by zero gives 0 for an `int` and all ones for a `uint`. A remainder by zero gives all ones. `%` takes the divisor's sign, as `OpSMod` does.
+- A float out of an integer's range saturates, and NaN converts to 0.
+- glslang folds an expression of constants in double precision before the device sees it. The CPU path folds the same expressions with the transpiler's port of glslang's folding.
 - A workgroup runs its invocations in turn between barriers. A program whose invocations read what other invocations of the same dispatch write, with no barrier, has no defined order. Godot can give another answer.
 
 ## A live file
@@ -93,6 +96,7 @@ The package's browser test edits a source, an include, a buffer and a dispatch s
 - `tests/compute/godotCompute.test.mjs` runs each case on the CPU in Node against that answer.
 - `pnpm test:shaders:compute` packs the package and runs each case in Chromium, on the workers and with WebGL2 offered, then the live scenarios.
 - `tests/compute/templates/` runs each compute template of Godot's renderers and writes [compute-templates.md](compute-templates.md).
+- `tests/compute/random/` runs the transpiler's 1,529 random programs (see [testing.md](testing.md)) as compute dispatches, one invocation per input row. 1,455 match Godot. Each of the other 74 has its cause in `knownComputeDifferences.mjs`, found by reducing the program against Godot. Record the answers again with `pnpm godot:compute <cases> <answers>`, where both paths are under `apps/textscene-three-godot-shaders/tests/compute/random/`: `randomComputeCases.mjs` and `godot-random-answers.json`.
 
 ## Cost
 

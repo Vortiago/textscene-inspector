@@ -42,6 +42,11 @@ export class ExpressionCompiler implements PlaceContext {
   }
 
   expression(node: Expression): Evaluate {
+    const folded = isFoldable(node) ? this.program.folding.lanesOf(node) : undefined;
+    if (folded) {
+      const value = foldedValue(node.type, folded);
+      return () => value;
+    }
     switch (node.kind) {
       case 'constant': {
         const value = constantValue(node.type, node.values);
@@ -314,6 +319,14 @@ function constantValue(type: string, values: readonly (number | boolean)[]): Val
   const shape = glslShapeOf(type);
   const lanes = values.map((value) => (shape ? convertedLane(shape.scalar, shape.scalar, value) : value));
   return lanes.length === 1 ? lanes[0]! : lanes;
+}
+
+const isFoldable = (node: Expression) => node.kind === 'operator' || node.kind === 'member';
+
+/** glslang sizes a folded `==` as its operands, so the lanes past the result's own are dropped. */
+function foldedValue(type: string, lanes: readonly (number | boolean)[]): Value {
+  const shape = glslShapeOf(type);
+  return constantValue(type, shape ? lanes.slice(0, shape.columns * shape.rows) : lanes);
 }
 
 function builtInVariable(name: string, position: SourcePosition): Evaluate {
