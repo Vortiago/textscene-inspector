@@ -1,7 +1,9 @@
-import { matrixName } from '../template/glslTypes.js';
-
 /** A Godot type name, `float` or `ivec3`. */
 export type ValueType = string;
+
+/** `mat3` for a square matrix and `mat3x4` for another, `f16mat` in place of `mat` for half floats. */
+export const matrixName = (columns: number, rows: number, prefix = 'mat'): string =>
+  columns === rows ? `${prefix}${columns}` : `${prefix}${columns}x${rows}`;
 
 export type ScalarKind = 'bool' | 'int' | 'uint' | 'float';
 

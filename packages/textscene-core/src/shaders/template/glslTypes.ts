@@ -1,3 +1,5 @@
+import { matrixName } from '../language/types.js';
+
 export type GlslScalar = 'bool' | 'int' | 'uint' | 'float' | 'float16' | 'int16' | 'uint16';
 
 /** A value type: a scalar, a vector (one column) or a matrix. */
@@ -37,10 +39,6 @@ export const isScalarShape = (shape: GlslShape): boolean => shape.columns === 1 
 
 /** Whether `shape` is a matrix, not a scalar or a vector. */
 export const isMatrixShape = (shape: GlslShape): boolean => shape.columns > 1;
-
-/** `mat3` for a square matrix and `mat3x4` for another, `f16mat` in place of `mat` for half floats. */
-export const matrixName = (columns: number, rows: number, prefix = 'mat'): string =>
-  columns === rows ? `${prefix}${columns}` : `${prefix}${columns}x${rows}`;
 
 /** The name of a value type: `float`, `uvec3`, `mat3`, `mat3x4`, `f16vec2`, `u16vec3`. */
 export function shapeName(shape: GlslShape): string {
