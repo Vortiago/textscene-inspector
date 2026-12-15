@@ -38,8 +38,12 @@ function unemittedCall(program: ComputeProgram): string | undefined {
 function declaredReason(program: ComputeProgram): string | undefined {
   for (const resource of program.resources) {
     const where = `${resource.name} (set ${resource.set}, binding ${resource.binding})`;
+    if (resource.count !== undefined)
+      return `${where} is an array of ${resource.type}, which the WebGL2 passes do not bind`;
     if (resource.kind === 'storage buffer' || resource.kind === 'uniform buffer')
       return `${where} is a buffer, whose bytes only the CPU path lays out`;
+    if (resource.kind === 'image' && !resource.format)
+      return `${where} takes the bound image's format, which the plan made before a dispatch does not know`;
     if (resource.kind === 'image' && !isFloatImage(resource.format))
       return `${where} holds ${resource.format}, an integer format the WebGL2 path does not draw`;
     if (resource.type && !/^(image|sampler)2D$/.test(resource.type))

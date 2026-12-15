@@ -53,15 +53,23 @@ function bufferResource(resource) {
   return { bytes: filledLayout(layout, byteLength) };
 }
 
-function caseResource(resource) {
+/** A linear clamped sampler, so a template's filtered reads differ from its fetches. */
+const SAMPLER = { filter: 'linear', repeat: 'clamp' };
+
+function resourceOf(resource) {
+  if (resource.kind === 'sampler') return { sampler: SAMPLER };
+  if (resource.count !== undefined)
+    return { elements: Array.from({ length: resource.count }, () => imageResource(resource)) };
   const isBuffer = resource.kind === 'storage buffer' || resource.kind === 'uniform buffer';
-  return {
-    set: resource.set,
-    binding: resource.binding,
-    type: resource.kind,
-    ...(isBuffer ? bufferResource(resource) : imageResource(resource)),
-  };
+  return isBuffer ? bufferResource(resource) : imageResource(resource);
 }
+
+const caseResource = (resource) => ({
+  set: resource.set,
+  binding: resource.binding,
+  type: resource.kind,
+  ...resourceOf(resource),
+});
 
 const keyOf = ({ set, binding }) => `${set}:${binding}`;
 

@@ -7,13 +7,15 @@ import type {
   GlobalNode,
   GlobalQualifiers,
   InterfaceBlockNode,
+  TemplateDeclaration,
   TemplateStageNode,
 } from '../template/templateTree.js';
 import { ComputeRefusal } from './computeRefusal.js';
 import { formatOfQualifier, isFormatQualifier } from './cpu/images.js';
 import { byteSize, structType, type MemoryType } from './cpu/memory.js';
 
-export type ComputeResourceKind = 'storage buffer' | 'uniform buffer' | 'image' | 'sampled texture';
+export type ComputeResourceKind =
+  'storage buffer' | 'uniform buffer' | 'image' | 'sampled texture' | 'texture' | 'sampler';
 
 /** Whether the shader reads a resource, writes it, or both, from its `readonly` and `writeonly` words. */
 export type ComputeAccess = 'read' | 'write' | 'read write';
@@ -30,8 +32,10 @@ export interface ComputeResource {
   readonly layout?: MemoryType & { kind: 'struct' };
   /** The bytes a buffer needs at the least: its fixed members, with no element of a runtime array. */
   readonly minimumBytes?: number;
-  /** An image's format, as Godot's `DataFormat` names it: `DATA_FORMAT_R32_UINT`. */
+  /** Godot's `DataFormat` name of an image's format; nothing for a writeonly image, which takes the bound one's. */
   readonly format?: string;
+  /** The elements of an array of images or textures, which bind one image each. */
+  readonly count?: number;
   /** The image or texture type, `uimage2D` or `sampler2D`. */
   readonly type?: string;
   readonly position: SourcePosition;
@@ -85,8 +89,43 @@ function layoutNumber(
   return Number((value as ConstantNode).values[0]);
 }
 
+/** The layout identifiers glslang reads in a compute stage, besides the image formats (GLSL 4.60, 4.4). */
+const LAYOUT_IDENTIFIERS = new Set([
+  ...LOCAL_SIZES.flatMap((name) => [name, `${name}_id`]),
+  'shared',
+  'packed',
+  'std140',
+  'std430',
+  'row_major',
+  'column_major',
+  'binding',
+  'offset',
+  'align',
+  'set',
+  'push_constant',
+  'constant_id',
+  'location',
+  'component',
+  'index',
+]);
+
+/** glslang refuses a layout identifier it does not know, such as a template's unreplaced placeholder. */
+function checkLayoutIdentifiers(declaration: TemplateDeclaration): void {
+  if (!('qualifiers' in declaration) || !declaration.qualifiers.layout) return;
+  const unknown = declaration.qualifiers.layout.find(
+    ({ name }) => !LAYOUT_IDENTIFIERS.has(name) && !isFormatQualifier(name)
+  );
+  if (unknown)
+    throw new ComputeRefusal(
+      'compile error',
+      `'${unknown.name}' : unrecognized layout identifier, or qualifier requires assignment (e.g., binding = 4)`,
+      declaration.position
+    );
+}
+
 /** The program `stage` describes: its resources, workgroup size and specialisation constants. */
 export function computeProgram(path: string, stage: TemplateStageNode): ComputeProgram {
+  stage.declarations.forEach(checkLayoutIdentifiers);
   const structOf = structsOf(stage);
   const resources: ComputeResource[] = [];
   const workgroupSize: [number, number, number] = [1, 1, 1];
@@ -204,26 +243,44 @@ function opaqueResource(global: GlobalNode): ComputeResource | undefined {
   const { type, qualifiers, position } = global;
   const isImage = isImageType(type);
   if (!isImage && !isSamplerType(type) && !isTextureType(type)) return undefined;
-  if (global.declarators.length !== 1 || global.declarators[0]!.arraySize !== undefined)
-    throw new ComputeRefusal('unsupported', `expected one ${type}, found an array or a list`, position);
-  if (!isImage && !/^[iu]?sampler(1D|2D|3D|2DArray)$/.test(type))
+  if (global.declarators.length !== 1)
+    throw new ComputeRefusal('unsupported', `expected one ${type} in a declaration, found a list`, position);
+  const { name, arraySize } = global.declarators[0]!;
+  const common = {
+    ...bindingOf(qualifiers, position),
+    name,
+    type,
+    position,
+    ...(arraySize === undefined ? {} : { count: arraySize }),
+  };
+  if (arraySize !== undefined && type === 'sampler')
+    throw new ComputeRefusal('unsupported', `expected one sampler, found an array of them`, position);
+  if (type === 'sampler') return { ...common, kind: 'sampler', access: 'read' };
+  if (!isImage && !/^[iu]?(sampler|texture)(1D|2D|3D|2DArray)$/.test(type))
     throw new ComputeRefusal(
       'unsupported',
-      `expected a combined sampler of 1, 2 or 3 dimensions, found ${type}`,
+      `expected a texture or a combined sampler of 1, 2 or 3 dimensions, found ${type}`,
       position
     );
-  const name = global.declarators[0]!.name;
-  const common = { ...bindingOf(qualifiers, position), name, type, position };
+  if (isTextureType(type)) return { ...common, kind: 'texture', access: 'read' };
   if (!isImage) return { ...common, kind: 'sampled texture', access: 'read' };
   const qualifier = qualifiers.layout.find((entry) => isFormatQualifier(entry.name))?.name;
-  const format = qualifier === undefined ? undefined : formatOfQualifier(qualifier);
+  const access = accessOf(qualifiers.words);
+  if (qualifier === undefined && access === 'write') return { ...common, kind: 'image', access };
+  if (qualifier === undefined)
+    throw new ComputeRefusal(
+      'compile error',
+      "'image variables not declared 'writeonly' and without a format layout qualifier' : not supported for this version or the enabled extensions",
+      position
+    );
+  const format = formatOfQualifier(qualifier);
   if (!format)
     throw new ComputeRefusal(
       'unsupported',
-      `expected an image format this port stores, found ${qualifier ?? 'none'} on ${name}`,
+      `expected an image format this port stores, found ${qualifier} on ${name}`,
       position
     );
-  return { ...common, kind: 'image', access: accessOf(qualifiers.words), format: format.name };
+  return { ...common, kind: 'image', access, format: format.name };
 }
 
 function specializationConstant(global: GlobalNode, id: number): SpecializationConstant {

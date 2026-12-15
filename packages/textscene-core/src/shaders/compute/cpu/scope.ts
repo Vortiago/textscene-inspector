@@ -10,6 +10,7 @@ export type Binding =
   /** A buffer member or block; the push constant block is the memory after the program's resources. */
   | { readonly kind: 'memory'; readonly resource: number; readonly offset: number; readonly type: MemoryType }
   | { readonly kind: 'image'; readonly resource: number }
+  | { readonly kind: 'sampler'; readonly resource: number }
   | { readonly kind: 'built-in'; readonly name: string };
 
 /** A block of names; a name not here is looked up in the enclosing block. */

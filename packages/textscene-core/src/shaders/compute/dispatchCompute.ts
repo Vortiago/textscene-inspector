@@ -27,6 +27,10 @@ export interface ComputeBinding {
   readonly binding: number;
   readonly buffer?: ArrayBuffer;
   readonly image?: ComputeImage;
+  /** One image per element of an array of images or textures. */
+  readonly images?: readonly ComputeImage[];
+  /** A `sampler` resource's settings, which a texture read through `sampler2D(texture, sampler)` takes. */
+  readonly sampler?: SamplerSettings;
 }
 
 export interface SpecializationValue {
@@ -94,15 +98,37 @@ const keyOf = ({ set, binding }: { set: number; binding: number }) => `${set}:${
 function bindingProblem(resource: ComputeResource, binding: ComputeBinding | undefined): string | undefined {
   const where = `set ${resource.set}, binding ${resource.binding} (${resource.name})`;
   if (!binding) return `${where}: no ${resource.kind} bound`;
+  if (resource.kind === 'sampler') return binding.sampler ? undefined : `${where}: expected sampler settings`;
   const isBuffer = resource.kind === 'storage buffer' || resource.kind === 'uniform buffer';
   if (isBuffer && !binding.buffer) return `${where}: expected a buffer, found an image`;
   if (isBuffer && binding.buffer!.byteLength < resource.minimumBytes!)
     return `${where}: expected at least ${resource.minimumBytes} bytes, found ${binding.buffer!.byteLength}`;
-  if (!isBuffer && !binding.image) return `${where}: expected an image, found a buffer`;
-  if (!isBuffer && !formatOfName(binding.image!.format))
-    return `${where}: expected an image format this port reads, found ${binding.image!.format}`;
-  if (resource.kind === 'image' && binding.image!.format !== resource.format)
-    return `${where}: expected ${resource.format}, found ${binding.image!.format}`;
+  if (isBuffer) return undefined;
+  if (resource.count !== undefined) return imagesProblem(resource, where, binding.images);
+  if (!binding.image) return `${where}: expected an image, found ${binding.images ? 'an array' : 'a buffer'}`;
+  return imageProblem(resource, where, binding.image);
+}
+
+/** Godot binds an array of images or textures only with one image per element (uniform_set_create). */
+function imagesProblem(
+  resource: ComputeResource,
+  where: string,
+  images: readonly ComputeImage[] | undefined
+): string | undefined {
+  if (!images || images.length !== resource.count)
+    return `${where}: expected ${resource.count} images, found ${images?.length ?? 'none'}`;
+  for (const image of images) {
+    const problem = imageProblem(resource, where, image);
+    if (problem) return problem;
+  }
+  return undefined;
+}
+
+function imageProblem(resource: ComputeResource, where: string, image: ComputeImage): string | undefined {
+  if (!formatOfName(image.format))
+    return `${where}: expected an image format this port reads, found ${image.format}`;
+  if (resource.kind === 'image' && resource.format && image.format !== resource.format)
+    return `${where}: expected ${resource.format}, found ${image.format}`;
   return undefined;
 }
 
@@ -129,21 +155,25 @@ function boundState(
     byBinding.set(key, memory);
     return memory;
   });
+  const samplers = program.resources.map((resource) => byKey.get(keyOf(resource))?.sampler);
   const images = program.resources.map((resource) => {
-    const image = byKey.get(keyOf(resource))?.image;
-    if (!image) return undefined;
-    return new BoundImage(
-      image.bytes.slice(0),
-      formatOfName(image.format)!,
-      image.width,
-      image.height,
-      image.depth ?? 1,
-      image.sampler ?? DEFAULT_SAMPLER
-    );
+    const binding = byKey.get(keyOf(resource));
+    const given = binding?.images ?? (binding?.image ? [binding.image] : undefined);
+    return given?.map(boundImage);
   });
   const pushBytes = dispatch.pushConstant?.slice(0) ?? new ArrayBuffer(0);
-  return { memories: [...memories, new BoundMemory(pushBytes)], images };
+  return { memories: [...memories, new BoundMemory(pushBytes)], images, samplers };
 }
+
+const boundImage = (image: ComputeImage) =>
+  new BoundImage(
+    image.bytes.slice(0),
+    formatOfName(image.format)!,
+    image.width,
+    image.height,
+    image.depth ?? 1,
+    image.sampler ?? DEFAULT_SAMPLER
+  );
 
 /** The workgroup count each axis may reach on every Vulkan device: `maxComputeWorkGroupCount`'s least. */
 const GROUPS_PER_AXIS_AT_MOST = 65_535;
@@ -204,10 +234,11 @@ export function dispatchGroups(
 ): GroupsResult {
   const byKey = bindingsByKey(dispatch);
   const compiled = compiledFor(program, dispatch.specialization);
-  const { memories, images } = boundState(program, dispatch, byKey);
+  const { memories, images, samplers } = boundState(program, dispatch, byKey);
   const run: RunState = {
     memories,
     images,
+    samplers,
     groupCount: dispatch.groups,
     workgroupSize: compiled.workgroupSize,
     steps: 0,
@@ -219,10 +250,18 @@ export function dispatchGroups(
   const bindings = program.resources.flatMap((resource, index): ComputeBinding[] => {
     if (keys.indexOf(keys[index]!) !== index) return [];
     const given = byKey.get(keyOf(resource))!;
-    const image = images[index];
+    const bound = images[index];
+    if (given.sampler) return [given];
+    if (given.images)
+      return [
+        {
+          ...given,
+          images: given.images.map((image, element) => ({ ...image, bytes: bound![element]!.bytes })),
+        },
+      ];
     return [
-      image
-        ? { ...given, image: { ...given.image!, bytes: image.bytes } }
+      bound
+        ? { ...given, image: { ...given.image!, bytes: bound[0]!.bytes } }
         : { ...given, buffer: memories[index]!.bytes.slice(0, given.buffer!.byteLength) },
     ];
   });

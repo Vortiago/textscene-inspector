@@ -8,7 +8,7 @@ import type { Frame } from './frame.js';
 import { convertedLane, type Value } from './lanes.js';
 import { binaryOperation, stepped, unaryOperation } from './operators.js';
 import { placeOf, runtimeArrayLength, type Evaluate, type Place, type PlaceContext } from './places.js';
-import type { ProgramContext } from './compiledProgram.js';
+import type { CompiledFunction, OpaqueArguments, ProgramContext } from './compiledProgram.js';
 import { Scope, type Binding } from './scope.js';
 import { cloned } from './values.js';
 
@@ -242,7 +242,7 @@ export class ExpressionCompiler implements PlaceContext {
         `expected ${node.function}() as a statement in the shader's control flow`,
         node.position
       );
-    const user = this.program.functionNamed(node.function);
+    const user = this.calleeOf(node);
     if (user) {
       if (this.program.hasBarrier(node.function))
         return unsupported(
@@ -256,7 +256,7 @@ export class ExpressionCompiler implements PlaceContext {
 
   /** `in` arguments copy in, `out` and `inout` copy back once the call returns (GLSL 4.60, 6.1.1). */
   userCall(node: CallNode): Evaluate {
-    const target = this.program.functionNamed(node.function)!;
+    const target = this.calleeOf(node)!;
     const { args, writeBack } = this.callArguments(node);
     return (frame) => {
       const callee = target.enter(frame, args(frame));
@@ -266,15 +266,30 @@ export class ExpressionCompiler implements PlaceContext {
     };
   }
 
+  /** The user function `node` calls, compiled for its opaque arguments, or nothing for a built-in. */
+  calleeOf(node: CallNode): CompiledFunction | undefined {
+    return this.program.functionNamed(node.function, this.opaqueArguments(node));
+  }
+
+  private opaqueArguments(node: CallNode): OpaqueArguments {
+    return node.operands.map((operand) => {
+      if (operand.kind !== 'variable') return undefined;
+      const binding = this.scope.lookup(operand.name);
+      return binding?.kind === 'image' || binding?.kind === 'sampler' ? binding : undefined;
+    });
+  }
+
   /** The values a call passes, and how it writes `out` parameters back to the caller's places. */
   callArguments(node: CallNode): {
     args: (frame: Frame) => Value[];
     writeBack: (frame: Frame, callee: Frame) => void;
   } {
-    const target = this.program.functionNamed(node.function)!;
-    const parts = node.operands.map((operand, index) =>
-      node.qualifiers[index] === 'out' ? undefined : this.expression(operand)
-    );
+    const target = this.calleeOf(node)!;
+    const opaque = this.opaqueArguments(node);
+    const parts = node.operands.map((operand, index): Evaluate | undefined => {
+      if (opaque[index] !== undefined) return () => 0;
+      return node.qualifiers[index] === 'out' ? undefined : this.expression(operand);
+    });
     const outputs = node.operands.flatMap((operand, index) =>
       node.qualifiers[index] === 'in'
         ? []

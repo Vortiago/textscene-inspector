@@ -1,4 +1,4 @@
-import { floatsHex } from './caseResources.mjs';
+import { floatsHex, image, patternBytes, patternFloats } from './caseResources.mjs';
 
 const SHADER = 'shader.glsl';
 
@@ -14,23 +14,6 @@ function imageCase(name, body, { groups, resources, compare, pathWithGpu = 'webg
     compare,
   };
 }
-
-const image = (binding, format, width, height, bytes, type = 'image') => ({
-  set: 0,
-  binding,
-  type,
-  format,
-  width,
-  height,
-  bytes,
-});
-
-/** Bytes that differ from texel to texel and channel to channel, so a misplaced texel shows. */
-const patternBytes = (count) =>
-  Buffer.from(Array.from({ length: count }, (_, index) => (index * 37 + 11) & 255)).toString('hex');
-
-const patternFloats = (count) =>
-  floatsHex(Array.from({ length: count }, (_, index) => ((index * 7) % 23) / 8 - 1));
 
 /** 8-bit and half-float channels may round either way on a device; floats by a few ULPs. */
 const ROUNDED = { steps: 1 };

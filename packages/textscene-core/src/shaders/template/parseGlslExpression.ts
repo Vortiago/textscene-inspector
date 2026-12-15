@@ -161,6 +161,14 @@ export class GlslExpressionParser {
     return this.conditional();
   }
 
+  /** A layout value: a constant integer expression, folded to its constant where it folds (section 4.4). */
+  layoutValue(): Expression {
+    const expression = this.constantInteger();
+    const value = constantScalar(expression, (name) => this.scope.variable(name)?.values);
+    if (typeof value !== 'number') return expression;
+    return { kind: 'constant', type: expression.type, values: [value], position: expression.position };
+  }
+
   /** An array size: a constant integer expression greater than zero (section 4.1.9). */
   arraySize(): number {
     const expression = this.constantInteger();
@@ -438,7 +446,10 @@ export class GlslExpressionParser {
     if (this.tokens.accept('[')) {
       const size = this.tokens.peekText() === ']' ? undefined : this.arraySize();
       this.tokens.expect(']');
-      const elements = this.argumentList().map((element) => this.converted(element, type));
+      const elementType = type + this.innerArraySizes();
+      const elements = this.argumentList().map((element) =>
+        elementType === type ? this.converted(element, type) : this.sameArray(element, elementType)
+      );
       if (size !== undefined && size !== elements.length)
         this.tokens.fail(
           `array constructor of ${type}[${size}] takes ${size} elements, found ${elements.length}`,
@@ -446,7 +457,7 @@ export class GlslExpressionParser {
         );
       return {
         kind: 'array construct',
-        type,
+        type: elementType,
         arraySize: elements.length,
         elements,
         position: typeToken.position,
@@ -466,6 +477,26 @@ export class GlslExpressionParser {
       args.map((arg) => arg.type)
     );
     return { kind: 'operator', type, op: 'OP_CONSTRUCT', row, operands: args, position: typeToken.position };
+  }
+
+  /** `value`, an array of `type`: an array converts to no other type (GLSL 4.60, 4.1.10). */
+  private sameArray(value: Expression, type: string): Expression {
+    const size = 'arraySize' in value ? value.arraySize : undefined;
+    const valueType =
+      size === undefined ? value.type : value.type.replace(/^[^[]+/, (base) => `${base}[${size}]`);
+    if (valueType !== type)
+      this.tokens.fail(`cannot convert from '${valueType}' to '${type}'`, value.position);
+    return value;
+  }
+
+  /** The `[m]` after an array constructor's outer size: its elements are arrays of that size. */
+  private innerArraySizes(): string {
+    let sizes = '';
+    while (this.tokens.accept('[')) {
+      sizes += `[${this.arraySize()}]`;
+      this.tokens.expect(']');
+    }
+    return sizes;
   }
 
   private argumentList(): Expression[] {

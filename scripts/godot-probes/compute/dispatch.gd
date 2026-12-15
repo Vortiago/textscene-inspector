@@ -7,6 +7,8 @@ const STORAGE_BUFFER := "storage buffer"
 const UNIFORM_BUFFER := "uniform buffer"
 const IMAGE := "image"
 const SAMPLED_TEXTURE := "sampled texture"
+const TEXTURE := "texture"
+const SAMPLER := "sampler"
 
 var rd: RenderingDevice
 
@@ -56,11 +58,14 @@ func run_case(spec: Dictionary) -> Dictionary:
 	var outputs := {}
 	for index in spec.resources.size():
 		var resource: Dictionary = spec.resources[index]
-		outputs[key_of(resource)] = read_back(resource, resources[index]).hex_encode()
+		if resource.type == SAMPLER:
+			continue
+		outputs[key_of(resource)] = read_back_elements(resource, resources[index]).hex_encode()
 	for set_rid in sets.values():
 		rd.free_rid(set_rid)
-	for rid in resources:
-		rd.free_rid(rid)
+	for rids in resources:
+		for rid in rids:
+			rd.free_rid(rid)
 	rd.free_rid(pipeline)
 	rd.free_rid(shader)
 	return {"name": spec.name, "verdict": {"kind": "accepted"}, "outputs": outputs}
@@ -100,18 +105,39 @@ func specialization(constants: Array) -> Array[RDPipelineSpecializationConstant]
 	return out
 
 
-func create_resources(specs: Array) -> Array[RID]:
-	var out: Array[RID] = []
-	for resource in specs:
-		var bytes: PackedByteArray = resource.bytes.hex_decode()
-		match resource.type:
-			STORAGE_BUFFER:
-				out.append(rd.storage_buffer_create(bytes.size(), bytes))
-			UNIFORM_BUFFER:
-				out.append(rd.uniform_buffer_create(bytes.size(), bytes))
-			IMAGE, SAMPLED_TEXTURE:
-				out.append(rd.texture_create(texture_format(resource), RDTextureView.new(), layers_of(resource, bytes)))
+# An array resource's elements, each with the resource's set, binding and type; else the resource alone.
+func elements_of(resource: Dictionary) -> Array:
+	if not resource.has("elements"):
+		return [resource]
+	var out := []
+	for element in resource.elements:
+		var merged: Dictionary = resource.duplicate()
+		merged.merge(element, true)
+		out.append(merged)
 	return out
+
+
+# One list of RIDs per resource: an array resource binds one per element.
+func create_resources(specs: Array) -> Array:
+	var out := []
+	for resource in specs:
+		var rids: Array[RID] = []
+		for element in elements_of(resource):
+			rids.append(create_resource(element))
+		out.append(rids)
+	return out
+
+
+func create_resource(resource: Dictionary) -> RID:
+	var bytes: PackedByteArray = resource.get("bytes", "").hex_decode()
+	match resource.type:
+		STORAGE_BUFFER:
+			return rd.storage_buffer_create(bytes.size(), bytes)
+		UNIFORM_BUFFER:
+			return rd.uniform_buffer_create(bytes.size(), bytes)
+		SAMPLER:
+			return rd.sampler_create(sampler_state(resource.get("sampler", {})))
+	return rd.texture_create(texture_format(resource), RDTextureView.new(), layers_of(resource, bytes))
 
 
 func texture_format(resource: Dictionary) -> RDTextureFormat:
@@ -137,7 +163,7 @@ func texture_format(resource: Dictionary) -> RDTextureFormat:
 
 
 # One uniform set for each descriptor set the resources name, by its index.
-func uniform_sets(specs: Array, resources: Array[RID], shader: RID) -> Dictionary:
+func uniform_sets(specs: Array, resources: Array, shader: RID) -> Dictionary:
 	var by_set := {}
 	for index in specs.size():
 		var resource: Dictionary = specs[index]
@@ -151,7 +177,7 @@ func uniform_sets(specs: Array, resources: Array[RID], shader: RID) -> Dictionar
 	return sets
 
 
-func uniform_of(resource: Dictionary, rid: RID) -> RDUniform:
+func uniform_of(resource: Dictionary, rids: Array[RID]) -> RDUniform:
 	var uniform := RDUniform.new()
 	uniform.binding = int(resource.binding)
 	match resource.type:
@@ -163,8 +189,17 @@ func uniform_of(resource: Dictionary, rid: RID) -> RDUniform:
 			uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
 		SAMPLED_TEXTURE:
 			uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
-			uniform.add_id(rd.sampler_create(RDSamplerState.new()))
-	uniform.add_id(rid)
+			# Each element takes a sampler and then its texture.
+			for rid in rids:
+				uniform.add_id(rd.sampler_create(sampler_state(resource.get("sampler", {}))))
+				uniform.add_id(rid)
+			return uniform
+		TEXTURE:
+			uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_TEXTURE
+		SAMPLER:
+			uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER
+	for rid in rids:
+		uniform.add_id(rid)
 	return uniform
 
 
@@ -180,8 +215,34 @@ func layers_of(resource: Dictionary, bytes: PackedByteArray) -> Array[PackedByte
 	return out
 
 
+# The case's sampler settings, as the port's SamplerSettings name them; Godot's defaults where none.
+func sampler_state(settings: Dictionary) -> RDSamplerState:
+	var state := RDSamplerState.new()
+	if settings.get("filter", "nearest") == "linear":
+		state.mag_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
+		state.min_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
+	var repeat: int = {
+		"clamp": RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE,
+		"repeat": RenderingDevice.SAMPLER_REPEAT_MODE_REPEAT,
+		"mirror": RenderingDevice.SAMPLER_REPEAT_MODE_MIRRORED_REPEAT,
+	}[settings.get("repeat", "clamp")]
+	state.repeat_u = repeat
+	state.repeat_v = repeat
+	state.repeat_w = repeat
+	return state
+
+
+# Every element's bytes, one after another.
+func read_back_elements(resource: Dictionary, rids: Array) -> PackedByteArray:
+	var elements := elements_of(resource)
+	var out := PackedByteArray()
+	for element in elements.size():
+		out.append_array(read_back(elements[element], rids[element]))
+	return out
+
+
 func read_back(resource: Dictionary, rid: RID) -> PackedByteArray:
-	if resource.type != IMAGE and resource.type != SAMPLED_TEXTURE:
+	if resource.type != IMAGE and resource.type != SAMPLED_TEXTURE and resource.type != TEXTURE:
 		return rd.buffer_get_data(rid)
 	if resource.get("dimension", "2d") != "2d array":
 		return rd.texture_get_data(rid, 0)

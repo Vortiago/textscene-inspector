@@ -1,5 +1,6 @@
-import type { CallNode, Expression } from '../../language/shaderTree.js';
+import type { CallNode, Expression, OperatorNode } from '../../language/shaderTree.js';
 import { ComputeRefusal } from '../computeRefusal.js';
+import { isOpaqueType } from '../../template/glslTypes.js';
 import { BUILT_IN_OUTPUTS, builtIn, builtInWithOutputs } from './builtInFunctions.js';
 import type { ExpressionCompiler } from './expressions.js';
 import { invalidAccess, type Frame } from './frame.js';
@@ -7,7 +8,7 @@ import type { BoundImage } from './images.js';
 import { storedLane, type Value } from './lanes.js';
 import { shapeOf } from './operators.js';
 import type { Evaluate } from './places.js';
-import { sampled } from './sampling.js';
+import { gathered, sampled } from './sampling.js';
 
 /** The calls that make a workgroup wait: the statement compiler steps every invocation to them. */
 export const isBarrier = (name: string): boolean => name === 'barrier';
@@ -39,6 +40,15 @@ const ATOMICS: Readonly<Record<string, Atomic>> = {
 const atomicName = (name: string) =>
   /^(?:(image)Atomic|atomic)(Add|Min|Max|And|Or|Xor|Exchange|CompSwap)$/.exec(name);
 
+const TEXTURE_FUNCTIONS = new Set([
+  'texture',
+  'textureLod',
+  'textureLodOffset',
+  'textureGather',
+  'texelFetch',
+  'textureSize',
+]);
+
 /** A call of a built-in function, an atomic, an image or a texture function. */
 export function compileBuiltInCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
   const { function: name, operands, position } = node;
@@ -49,7 +59,14 @@ export function compileBuiltInCall(node: CallNode, compiler: ExpressionCompiler)
       ? imageAtomic(node, ATOMICS[atomic[2]!]!, compiler)
       : memoryAtomic(node, ATOMICS[atomic[2]!]!, compiler);
   if (name === 'imageLoad' || name === 'imageStore' || name === 'imageSize') return imageCall(node, compiler);
-  if (/^(texture|texelFetch|textureLod|textureSize)$/.test(name)) return textureCall(node, compiler);
+  if (TEXTURE_FUNCTIONS.has(name)) return textureCall(node, compiler);
+  const opaque = operands.find((operand) => isOpaqueType(operand.type));
+  if (opaque)
+    throw new ComputeRefusal(
+      'unsupported',
+      `expected a texture or image function this port runs, found ${name}(${opaque.type}, ...)`,
+      position
+    );
   const argTypes = operands.map((operand) => operand.type);
   const withOutputs = builtInWithOutputs(name, argTypes);
   if (withOutputs) return outputCall(node, withOutputs, compiler);
@@ -96,17 +113,42 @@ function memoryAtomic(node: CallNode, update: Atomic, compiler: ExpressionCompil
 
 /** The bound image an image or texture function reads, from its first argument. */
 function imageOperand(operand: Expression, compiler: ExpressionCompiler): (frame: Frame) => BoundImage {
-  if (operand.kind !== 'variable')
-    throw new ComputeRefusal('unsupported', 'expected an image or a texture variable', operand.position);
-  const binding = compiler.binding(operand.name, operand.position);
-  if (binding.kind !== 'image')
+  if (!isCombinedSampler(operand)) return boundImageOf(operand, compiler);
+  const texture = boundImageOf(operand.operands[0]!, compiler);
+  const sampler = resourceOf(operand.operands[1]!, 'sampler', compiler);
+  return (frame) => texture(frame).sampledWith(frame.run.samplers[sampler]!);
+}
+
+/** An image or texture variable, or an element of an array of them; an element past the end is empty. */
+function boundImageOf(operand: Expression, compiler: ExpressionCompiler): (frame: Frame) => BoundImage {
+  if (operand.kind !== 'array element') {
+    const resource = resourceOf(operand, 'image', compiler);
+    return (frame) => frame.run.images[resource]![0]!;
+  }
+  const resource = resourceOf(operand.array, 'image', compiler);
+  const index = compiler.expression(operand.index);
+  return (frame) => {
+    const elements = frame.run.images[resource]!;
+    const element = elements[index(frame) as number];
+    if (element) return element;
+    invalidAccess(frame, operand.position);
+    return elements[0]!.empty;
+  };
+}
+
+/** `sampler2D(texture, sampler)`: a texture and a sampler bound apart, read as one. */
+const isCombinedSampler = (operand: Expression): operand is OperatorNode =>
+  operand.kind === 'operator' && operand.op === 'OP_CONSTRUCT' && operand.operands.length === 2;
+
+function resourceOf(operand: Expression, kind: 'image' | 'sampler', compiler: ExpressionCompiler): number {
+  const binding = operand.kind === 'variable' ? compiler.binding(operand.name, operand.position) : undefined;
+  if (binding?.kind !== kind)
     throw new ComputeRefusal(
       'unsupported',
-      `expected ${operand.name} to be a bound image or texture`,
+      `expected a bound ${kind === 'image' ? 'image or texture' : 'sampler'} variable`,
       operand.position
     );
-  const { resource } = binding;
-  return (frame) => frame.run.images[resource]!;
+  return binding.resource;
 }
 
 /** `int`, `ivec2` or `ivec3` coordinates as x, y and z; a layer or a cube face is z. */
@@ -177,16 +219,36 @@ function textureCall(node: CallNode, compiler: ExpressionCompiler): Evaluate {
   const image = imageOperand(node.operands[0]!, compiler);
   if (node.function === 'textureSize')
     return imageSize(node.operands[0]!.type.replace('sampler', 'image'), image);
+  if (node.function === 'texelFetch') return texelFetch(node, image, compiler);
   const coordinate = compiler.expression(node.operands[1]!);
   const { scalar } = shapeOf(node.type);
-  const isFetch = node.function === 'texelFetch';
   const isLayered = node.operands[0]!.type.endsWith('Array');
-  const lod = node.function === 'texture' ? undefined : compiler.expression(node.operands[2]!);
+  if (node.function === 'textureGather') {
+    const component = node.operands[2] ? compiler.expression(node.operands[2]) : () => 0;
+    return (frame) =>
+      gathered(image(frame), coordinate(frame), isLayered, component(frame) as number).map((lane) =>
+        storedLane(scalar, lane)
+      );
+  }
+  const offset = node.function === 'textureLodOffset' ? compiler.expression(node.operands[3]!) : () => [];
+  return (frame) =>
+    sampled(image(frame), coordinate(frame), isLayered, offset(frame) as number[]).map((lane) =>
+      storedLane(scalar, lane)
+    );
+}
+
+function texelFetch(
+  node: CallNode,
+  image: (frame: Frame) => BoundImage,
+  compiler: ExpressionCompiler
+): Evaluate {
+  const coordinate = compiler.expression(node.operands[1]!);
+  const lod = compiler.expression(node.operands[2]!);
+  const { scalar } = shapeOf(node.type);
   return (frame) => {
     const bound = image(frame);
     // A host binds the first mip level only; a read of another level has no texels.
-    if (lod && (lod(frame) as number) > 0 && isFetch) return outside(frame, node, [0, 0, 0, 0]);
-    if (!isFetch) return sampled(bound, coordinate(frame), isLayered).map((lane) => storedLane(scalar, lane));
+    if ((lod(frame) as number) > 0) return outside(frame, node, [0, 0, 0, 0]);
     const [x, y, z] = texelOf(coordinate(frame));
     if (!bound.contains(x, y, z)) return outside(frame, node, [0, 0, 0, 0]);
     return bound.load(x, y, z).map((lane) => storedLane(scalar, lane));

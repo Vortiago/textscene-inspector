@@ -97,6 +97,24 @@ export class BoundImage {
     this.view = new DataView(bytes);
   }
 
+  /** An image of no texels in this one's format, which an element index past an array's end reads. */
+  get empty(): BoundImage {
+    return new BoundImage(new ArrayBuffer(0), this.format, 0, 0, 0, this.sampler);
+  }
+
+  /** Written only by `sampledWith`: this image's bytes read through each sampler a program pairs it with. */
+  private readonly samplings = new Map<SamplerSettings, BoundImage>();
+
+  /** This image's texels read through `sampler`, as `sampler2D(texture, sampler)` reads them. */
+  sampledWith(sampler: SamplerSettings): BoundImage {
+    const found = this.samplings.get(sampler);
+    if (found) return found;
+    const { bytes, format, width, height, depth } = this;
+    const sampled = new BoundImage(bytes, format, width, height, depth, sampler);
+    this.samplings.set(sampler, sampled);
+    return sampled;
+  }
+
   /** Whether the texel lies inside the image; one outside reads zero and writes nothing. */
   contains(x: number, y: number, z: number): boolean {
     return x >= 0 && y >= 0 && z >= 0 && x < this.width && y < this.height && z < this.depth;

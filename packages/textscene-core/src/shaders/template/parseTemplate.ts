@@ -237,7 +237,7 @@ class TemplateParser implements TemplateScope {
     const entries: LayoutEntry[] = [];
     for (;;) {
       const name = this.tokens.identifier().text;
-      if (this.tokens.accept('=')) entries.push({ name, value: this.expressions.constantInteger() });
+      if (this.tokens.accept('=')) entries.push({ name, value: this.expressions.layoutValue() });
       else entries.push({ name });
       if (this.tokens.accept(')')) return entries;
       this.tokens.expect(',');

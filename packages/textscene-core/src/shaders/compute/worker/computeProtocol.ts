@@ -49,5 +49,7 @@ export function receivedError(sent: SentError): Error {
 
 /** The buffers a reply hands over instead of copying. */
 export function repliedBuffers(output: GroupsResult): ArrayBuffer[] {
-  return output.bindings.map((binding) => binding.buffer ?? binding.image!.bytes);
+  return output.bindings.flatMap(
+    (binding) => binding.buffer ?? binding.image?.bytes ?? binding.images?.map((image) => image.bytes) ?? []
+  );
 }

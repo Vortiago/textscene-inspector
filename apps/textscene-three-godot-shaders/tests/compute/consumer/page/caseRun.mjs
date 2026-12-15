@@ -16,13 +16,29 @@ function compiled(api, spec) {
   });
 }
 
+const IMAGE_TYPES = new Set(['image', 'sampled texture', 'texture']);
+
+const imageOf = ({ width, height, depth, format, bytes, sampler }) => ({
+  width,
+  height,
+  depth,
+  format,
+  bytes: bytesOfHex(bytes),
+  sampler,
+});
+
 function bindingOf(resource) {
-  const bytes = bytesOfHex(resource.bytes);
-  if (resource.type !== 'image' && resource.type !== 'sampled texture')
-    return { set: resource.set, binding: resource.binding, buffer: bytes };
-  const { width, height, depth, format } = resource;
-  return { set: resource.set, binding: resource.binding, image: { width, height, depth, format, bytes } };
+  const { set, binding } = resource;
+  if (resource.type === 'sampler') return { set, binding, sampler: resource.sampler };
+  if (resource.elements) return { set, binding, images: resource.elements.map(imageOf) };
+  if (!IMAGE_TYPES.has(resource.type)) return { set, binding, buffer: bytesOfHex(resource.bytes) };
+  return { set, binding, image: imageOf(resource) };
 }
+
+const hexOfBinding = (binding) =>
+  binding.images
+    ? binding.images.map((image) => hexOfBytes(image.bytes)).join('')
+    : hexOfBytes(binding.buffer ?? binding.image.bytes);
 
 /** The case's verdict, each resource's bytes after its dispatches, and each dispatch's path and reason. */
 export async function runCaseWith(api, spec, dispatch) {
@@ -49,7 +65,7 @@ export async function runCaseWith(api, spec, dispatch) {
     reasons.push(result.reason);
   }
   const outputs = Object.fromEntries(
-    bindings.map((binding) => [keyOf(binding), hexOfBytes(binding.buffer ?? binding.image.bytes)])
+    bindings.flatMap((binding) => (binding.sampler ? [] : [[keyOf(binding), hexOfBinding(binding)]]))
   );
   return { verdict: { kind: 'accepted' }, outputs, paths, reasons };
 }

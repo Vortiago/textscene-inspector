@@ -269,6 +269,18 @@ function mergedResult(dispatch: ComputeDispatch, parts: readonly GroupsResult[])
       (binding) => binding.set === first.set && binding.binding === first.binding
     )!;
     const written = parts.map((part) => part.bindings[index]!);
+    if (given.sampler) return given;
+    if (given.images)
+      return {
+        ...first,
+        images: given.images.map((image, element) => ({
+          ...first.images![element]!,
+          bytes: mergedBytes(
+            image.bytes,
+            written.map((part) => part.images![element]!.bytes)
+          ),
+        })),
+      };
     if (given.buffer)
       return {
         ...first,

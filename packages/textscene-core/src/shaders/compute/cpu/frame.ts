@@ -1,5 +1,5 @@
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
-import type { BoundImage } from './images.js';
+import type { BoundImage, SamplerSettings } from './images.js';
 import type { Value } from './lanes.js';
 import type { BoundMemory } from './memory.js';
 
@@ -16,7 +16,9 @@ export interface Invocation {
 /** What one dispatch holds: its resources, its counts and its budget. */
 export interface RunState {
   readonly memories: readonly (BoundMemory | undefined)[];
-  readonly images: readonly (BoundImage | undefined)[];
+  /** Each resource's images: one, or one per element of an array of images or textures. */
+  readonly images: readonly (readonly BoundImage[] | undefined)[];
+  readonly samplers: readonly (SamplerSettings | undefined)[];
   readonly groupCount: readonly number[];
   readonly workgroupSize: readonly number[];
   /** Loop passes and calls so far, against `stepLimit`. */

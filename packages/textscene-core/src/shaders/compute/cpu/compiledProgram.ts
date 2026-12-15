@@ -9,7 +9,7 @@ import { ExpressionCompiler } from './expressions.js';
 import { step, type Frame, type Invocation, type RunState } from './frame.js';
 import { convertedLane, type Value } from './lanes.js';
 import type { Evaluate } from './places.js';
-import { Scope } from './scope.js';
+import { Scope, type Binding } from './scope.js';
 import { Flow, StatementCompiler, type Execute, type Steps } from './statements.js';
 import { cloned, zeroValue, type StructOf } from './values.js';
 
@@ -23,10 +23,23 @@ export interface CompiledFunction {
   steps(frame: Frame): Generator<void, Flow>;
 }
 
+/** A resource a name stands for that a function takes as an argument: an image, a texture or a sampler. */
+export type OpaqueBinding = Extract<Binding, { kind: 'image' | 'sampler' }>;
+
+/** The resource each argument names, or nothing for a value. */
+export type OpaqueArguments = readonly (OpaqueBinding | undefined)[];
+
+/** One compilation of a function per set of opaque arguments, as GLSL passes no opaque value. */
+const calleeKey = (name: string, opaque: OpaqueArguments) =>
+  opaque.some((binding) => binding !== undefined)
+    ? `${name}(${opaque.map((binding) => binding?.resource ?? '').join(',')})`
+    : name;
+
 /** What expressions and statements need from the program around them. */
 export interface ProgramContext {
   readonly structOf: StructOf;
-  functionNamed(name: string): CompiledFunction | undefined;
+  /** `name` compiled for the resource each opaque argument names; nothing for a built-in. */
+  functionNamed(name: string, opaque?: OpaqueArguments): CompiledFunction | undefined;
   /** Whether the function waits at a barrier, directly or in a function it calls. */
   hasBarrier(name: string): boolean;
   /** A call statement of a function that waits. */
@@ -90,11 +103,12 @@ export class CompiledProgram implements ProgramContext {
     this.mainWaits = this.waiting.has('main');
   }
 
-  functionNamed(name: string): CompiledFunction | undefined {
-    const compiled = this.functions.get(name);
+  functionNamed(name: string, opaque: OpaqueArguments = []): CompiledFunction | undefined {
+    const key = calleeKey(name, opaque);
+    const compiled = this.functions.get(key);
     if (compiled) return compiled;
     const node = this.functionNodes.get(name);
-    return node && this.compileFunction(node);
+    return node && this.compileFunction(node, key, opaque);
   }
 
   hasBarrier(name: string): boolean {
@@ -102,7 +116,7 @@ export class CompiledProgram implements ProgramContext {
   }
 
   steppedCall(node: CallNode, compiler: ExpressionCompiler): Steps {
-    const target = this.functionNamed(node.function)!;
+    const target = compiler.calleeOf(node)!;
     const { args, writeBack } = compiler.callArguments(node);
     return function* (frame) {
       const callee = target.enter(frame, args(frame));
@@ -184,7 +198,7 @@ export class CompiledProgram implements ProgramContext {
       const { name, arraySize, value } = declarator;
       if (words.includes('uniform')) {
         this.scope.declare(name, {
-          kind: 'image',
+          kind: global.type === 'sampler' ? 'sampler' : 'image',
           resource: this.resourceOf(name, global.qualifiers, resourceIndex),
         });
       } else if (words.includes('shared')) {
@@ -248,16 +262,16 @@ export class CompiledProgram implements ProgramContext {
       (node) => isCall(node) && (isBarrier(node.function) || this.waiting.has(node.function))
     );
 
-  private compileFunction(node: FunctionNode): CompiledFunction {
+  private compileFunction(node: FunctionNode, key: string, opaque: OpaqueArguments): CompiledFunction {
     const slots = { count: 0 };
     const compiler = new ExpressionCompiler(this, this.scope.child(), slots);
-    const parameterSlots = node.arguments.map((argument) => {
+    const parameterSlots = node.arguments.map((argument, index) => {
       const slot = slots.count++;
-      compiler.scope.declare(argument.name, { kind: 'local', slot });
+      compiler.scope.declare(argument.name, opaque[index] ?? { kind: 'local', slot });
       return slot;
     });
-    const parameterZeros = node.arguments.map((argument) =>
-      zeroValue(argument.type, argument.arraySize, this.structOf)
+    const parameterZeros = node.arguments.map((argument, index) =>
+      opaque[index] === undefined ? zeroValue(argument.type, argument.arraySize, this.structOf) : 0
     );
     const statements = new StatementCompiler(compiler, this.waits);
     const isWaiting = this.waiting.has(node.name);
@@ -274,7 +288,7 @@ export class CompiledProgram implements ProgramContext {
       run: (frame) => void compiled.run!(frame),
       steps: (frame) => compiled.steps!(frame),
     };
-    this.functions.set(node.name, fn);
+    this.functions.set(key, fn);
     if (isWaiting) compiled.steps = statements.steppedBlock(node.body.statements);
     else compiled.run = statements.block(node.body.statements);
     return fn;

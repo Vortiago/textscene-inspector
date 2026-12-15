@@ -477,4 +477,29 @@ void main() {
     `layout(local_size_x = 1) in;\n${RESULTS}layout(set = 0, binding = 0, std430) buffer Other { uint more[]; } other;\nvoid main() { result.values[0] = 1u; other.more[1] = result.values[0] + 2u; }\n`,
     { resources: outWords(2) }
   ),
+  programCase(
+    'arrays of arrays: a shared tile transposed after a barrier, and a local table',
+    `layout(local_size_x = 4, local_size_y = 4) in;
+${RESULTS}shared uvec2 tile[4][4];
+void main() {
+  uvec2 id = gl_LocalInvocationID.xy;
+  tile[id.y][id.x] = id * uvec2(3u, 5u);
+  barrier();
+  uint table[2][3] = uint[2][3](uint[3](1u, 2u, 3u), uint[3](4u, 5u, 6u));
+  uvec2 other = tile[id.x][id.y];
+  result.values[gl_LocalInvocationIndex] = other.x * 100u + other.y + table[id.x % 2u][id.y % 3u] * 1000u;
+}
+`,
+    { resources: outWords(16) }
+  ),
+  programCase(
+    'an unknown layout identifier on an image',
+    `layout(local_size_x = 1) in;\nlayout(made_up_format, set = 0, binding = 0) uniform restrict writeonly image2D dest;\nvoid main() { imageStore(dest, ivec2(0), vec4(1.0)); }\n`,
+    { resources: [] }
+  ),
+  programCase(
+    'a group size from a constant expression and a const',
+    `#define HALF (16 / 2)\nconst uint ROWS = 2u;\nlayout(local_size_x = HALF * 2 / 4, local_size_y = ROWS) in;\n${RESULTS}void main() { result.values[gl_LocalInvocationIndex] = gl_LocalInvocationID.x * 10u + gl_LocalInvocationID.y; }\n`,
+    { resources: outWords(8) }
+  ),
 ];

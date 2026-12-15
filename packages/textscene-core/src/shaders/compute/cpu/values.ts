@@ -1,5 +1,5 @@
 import type { StructNode } from '../../language/shaderTree.js';
-import { glslShapeOf } from '../../template/glslTypes.js';
+import { elementOf, glslShapeOf } from '../../template/glslTypes.js';
 import type { Value } from './lanes.js';
 
 /** The structs a program declares by name, a block's type among them. */
@@ -14,6 +14,8 @@ export function cloned(value: Value): Value {
 export function zeroValue(type: string, arraySize: number | undefined, structOf: StructOf): Value {
   if (arraySize !== undefined)
     return Array.from({ length: arraySize }, () => zeroValue(type, undefined, structOf));
+  const element = elementOf(type);
+  if (element.arraySize !== undefined) return zeroValue(element.type, element.arraySize, structOf);
   const struct = structOf(type);
   if (struct) return struct.members.map((member) => zeroValue(member.type, member.arraySize, structOf));
   const shape = glslShapeOf(type);
