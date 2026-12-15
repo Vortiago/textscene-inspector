@@ -52,5 +52,10 @@ export function fixtureFileToRes(file: string, resourceRoot: string): string {
  */
 export function fixtureUrlForRes(url: string, resourceRoot: string): string {
   if (!url.startsWith('res://')) return url;
-  return `/fixtures/${resToFixtureFile(url, resourceRoot)}`;
+  return fixtureFileUrl(resToFixtureFile(url, resourceRoot));
+}
+
+/** @canonical The mirror URL of a literal fixture filename, including the corpus root */
+export function fixtureFileUrl(file: string): string {
+  return '/fixtures/' + file.split('/').map(encodeURIComponent).join('/');
 }

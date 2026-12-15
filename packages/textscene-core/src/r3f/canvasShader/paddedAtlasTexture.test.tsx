@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as imagePixels from '../../resources/formats/image/imagePixels';
 import { imageSize } from '../../resources/formats/image/imagePixels';
 import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
+import { decodeAtlasTexture } from '../../resources/textures/atlastexture/decode';
+import { resolveAtlasTexture } from '../../resources/textures/atlastexture/resolveAtlasTexture';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
 import { createPendingProbe } from '../../resources/testing/pendingProbe';
 import { ResourceLoader } from '../../resources/ResourceLoader';
@@ -13,6 +15,9 @@ import { inThreadJobRunner } from '../../workers/WorkerJobRunner';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { ErrorBoundary } from '@textscene/utils/ErrorBoundary';
 import { useRuntimeAtlasTexture, type RuntimeAtlas } from './paddedAtlasTexture';
+import { JobRecorder, type JobView } from '../frameProfile/jobRecorder';
+import { noiseSheet } from '../frameProfile/jobRecorder.testkit';
+import { HierarchyProvider } from '../contexts/HierarchyContext';
 
 const SOURCE: AtlasSourceModel = {
   texture: null,
@@ -28,6 +33,20 @@ function textureOf(): THREE.DataTexture {
 }
 
 const slotOf = (texture: THREE.Texture) => ({ texture });
+
+function mountRecorded(jobs: JobView, texture: THREE.Texture) {
+  const value = { sceneGraph: null, panelId: 'atlas', jobs };
+  return renderHook((source: THREE.Texture) => useRuntimeAtlasTexture(slotOf(source), SOURCE), {
+    initialProps: texture,
+    wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
+  });
+}
+
+function submit(jobs: JobView, texture: THREE.Texture) {
+  const data = (texture as THREE.DataTexture).image.data!;
+  const now = performance.now();
+  return jobs.upload(data.buffer, data.byteLength, now, now)!;
+}
 
 /** The release disposes in a microtask, so a test waits one out. */
 const flushMicrotasks = () => Promise.resolve();
@@ -50,6 +69,198 @@ afterEach(() => {
 });
 
 describe('useRuntimeAtlasTexture', () => {
+  it.each([false, true])(
+    'links the sampled padded output to the noise sheet with crop = %s',
+    async (crop) => {
+      let revision = 2;
+      const recorder = new JobRecorder(() => revision);
+      const left = recorder.view();
+      const right = recorder.view();
+      const { sheet, drop } = noiseSheet(left);
+      const releaseRight = right.hold(sheet)!;
+      const source = crop
+        ? resolveAtlasTexture(decodeAtlasTexture({ region: 'Rect2(1, 1, 2, 2)' }), sheet)!.texture
+        : sheet;
+      const first = mountRecorded(left, source);
+      const second = mountRecorded(right, source);
+      await waitFor(() => expect(first.result.current).toBeInstanceOf(THREE.DataTexture));
+      expect(second.result.current).toBe(first.result.current);
+      const built = textureIn(first.result);
+      const padded = submit(left, built);
+      left.begin(2);
+      left.sample(padded);
+      left.begin(3);
+      left.drawn(revision);
+      expect(recorder.snapshot().jobs[0]!.deliveries.every((use) => use.firstFrame === null)).toBe(true);
+      drop();
+      await flushMicrotasks();
+      revision++;
+      const again = left.hold(sheet)!;
+      left.begin(4);
+      left.sample(padded);
+      const report = left.frameSnapshot(true);
+      left.drawn(revision);
+      await flushMicrotasks();
+      expect(report.jobs).toEqual(recorder.snapshot().jobs);
+      expect(report.jobs[0]!.deliveries).toMatchObject([
+        { view: left.id, firstFrame: null, staleMs: expect.any(Number) },
+        { view: right.id, firstFrame: null, staleMs: null },
+        {
+          view: left.id,
+          firstFrame: 4,
+          frameRevision: 3,
+          frameJob: report.jobs[1]!.id,
+          frameSource: 'padded-atlas',
+          uploads: 0,
+        },
+      ]);
+      expect(report.jobs[1]!.deliveries).toMatchObject([
+        { view: left.id, firstFrame: 4, uploads: 1 },
+        { view: right.id, firstFrame: null, uploads: 0 },
+      ]);
+      expect(report.summary).toMatchObject({ uploads: 1, uploadBytes: crop ? 64 : 256, discarded: 0 });
+      expect(report.uploads).toMatchObject([{ job: report.jobs[1]!.id }]);
+      again();
+      releaseRight();
+      first.unmount();
+      second.unmount();
+    }
+  );
+
+  it.each(['before', 'after', 'earlier frame'])('prefers direct sampling %s padding', async (order) => {
+    const jobs = new JobRecorder(() => 1).view();
+    const { sheet, drop } = noiseSheet(jobs);
+    const hook = mountRecorded(jobs, sheet);
+    await waitFor(() => expect(hook.result.current).toBeInstanceOf(THREE.DataTexture));
+    const direct = submit(jobs, sheet);
+    const padded = submit(jobs, textureIn(hook.result));
+    jobs.begin(1);
+    if (order !== 'after') jobs.sample(direct);
+    if (order === 'earlier frame') {
+      jobs.drawn(1);
+      jobs.begin(2);
+    }
+    jobs.sample(padded);
+    if (order === 'after') jobs.sample(direct);
+    jobs.drawn(1);
+    expect(direct.firstFrame).toBe(1);
+    expect(direct.frameSource).toBeUndefined();
+    expect(direct.frameJob).toBeUndefined();
+    expect(padded.firstFrame).toBe(order === 'earlier frame' ? 2 : 1);
+    expect(jobs.recorder.snapshot().summary).toMatchObject({ uploads: 2, uploadBytes: 320 });
+    drop();
+    hook.unmount();
+  });
+
+  it('skips aborted and replaced sheets while the padded holder changes', async () => {
+    const jobs = new JobRecorder(() => 1).view();
+    const first = noiseSheet(jobs);
+    const aborted = mountRecorded(jobs, first.sheet);
+    aborted.unmount();
+    await flushMicrotasks();
+    const hook = mountRecorded(jobs, first.sheet);
+    await waitFor(() => expect(hook.result.current).toBeInstanceOf(THREE.DataTexture));
+    const old = submit(jobs, textureIn(hook.result));
+    const next = noiseSheet(jobs);
+    hook.rerender(next.sheet);
+    await waitFor(() => expect(hook.result.current).toBeInstanceOf(THREE.DataTexture));
+    const fresh = submit(jobs, textureIn(hook.result));
+    jobs.begin(3);
+    jobs.sample(old);
+    jobs.sample(fresh);
+    jobs.drawn(1);
+    const report = jobs.recorder.snapshot();
+    expect(report.jobs).toHaveLength(4);
+    expect(report.jobs.map((job) => job.deliveries[0]!.firstFrame)).toEqual([null, null, 3, 3]);
+    expect(report.jobs[2]!.deliveries[0]!.frameJob).toBe(report.jobs[3]!.id);
+    first.drop();
+    next.drop();
+    hook.unmount();
+  });
+
+  it.each([0, 1])('keeps the matching request when atlas slot %i leaves after delivery', async (removed) => {
+    const texture = textureOf();
+    let revision = 4;
+    const recorder = new JobRecorder(() => revision);
+    const jobs = recorder.view();
+    const value = { sceneGraph: null, panelId: 'atlas', jobs };
+    const mount = () =>
+      renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE), {
+        wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
+      });
+    const first = mount();
+    revision++;
+    const second = mount();
+    await waitFor(() => expect(second.result.current).toBeInstanceOf(THREE.DataTexture));
+    const built = textureIn(first.result) as THREE.DataTexture;
+    expect(second.result.current).toBe(built);
+    const slots = [first, second];
+    slots[removed]!.unmount();
+    await flushMicrotasks();
+    const now = performance.now();
+    const owner = jobs.upload(built.image.data!.buffer, 64, now, now)!;
+    expect(owner.index).toBe(1 - removed);
+    expect(recorder.snapshot().summary).toMatchObject({ jobs: 1, stale: 1, discarded: 0, uploads: 1 });
+    slots[1 - removed]!.unmount();
+    await flushMicrotasks();
+    expect(recorder.snapshot().summary).toMatchObject({ stale: 2, discarded: 1 });
+  });
+
+  it('starts a fresh recording without bringing a settled atlas from the previous one', async () => {
+    const texture = textureOf();
+    const first = new JobRecorder(() => 1);
+    let value = { sceneGraph: null, panelId: 'atlas', jobs: first.view() };
+    const hook = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE), {
+      wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
+    });
+    await waitFor(() => expect(hook.result.current).toBeInstanceOf(THREE.DataTexture));
+    expect(first.snapshot().summary.jobs).toBe(1);
+    const cached = hook.result.current;
+    const next = new JobRecorder(() => 1);
+    value = { ...value, jobs: next.view() };
+    hook.rerender();
+    await act(flushMicrotasks);
+    expect(hook.result.current).toBe(cached);
+    expect(next.snapshot().jobs).toEqual([]);
+    texture.needsUpdate = true;
+    hook.rerender();
+    await waitFor(() => expect(hook.result.current).not.toBe(cached));
+    expect(next.snapshot().summary).toMatchObject({ jobs: 1, stale: 0 });
+  });
+
+  it('keeps the atlas request time and revision across delayed readback in two sharing views', async () => {
+    const texture = textureOf();
+    let tick = 3,
+      revision = 7;
+    const recorder = new JobRecorder(() => revision, { now: () => tick, timeOrigin: performance.timeOrigin });
+    const mount = () => {
+      const value = { sceneGraph: null, panelId: 'atlas', jobs: recorder.view() };
+      return renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE), {
+        wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
+      });
+    };
+    const left = mount();
+    tick = 4;
+    revision = 8;
+    const right = mount();
+    tick = 12;
+    await vi.waitFor(() => expect(right.result.current).toBeInstanceOf(THREE.DataTexture));
+    expect(left.result.current).toBe(right.result.current);
+    expect(recorder.snapshot().jobs).toMatchObject([
+      {
+        kind: 'padded-atlas',
+        inputBytes: 16,
+        queuedMs: 12,
+        appliedMs: 12,
+        outputBytes: 64,
+        deliveries: [
+          { revision: 7, requestedMs: 3, deliveredMs: 12 },
+          { revision: 8, requestedMs: 4, deliveredMs: 12 },
+        ],
+      },
+    ]);
+  });
+
   it('reads no pixels in the render that asks for the padded copy', () => {
     const read = vi.spyOn(imagePixels, 'readImagePixels');
 

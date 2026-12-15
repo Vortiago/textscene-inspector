@@ -9,6 +9,7 @@ import { warn } from '@textscene/utils/logger';
 import type { WorkerJob, WorkerJobInput, WorkerJobName, WorkerJobOutput } from './jobs';
 import { fromJobError, type WorkerJobReply, type WorkerJobRequest } from './protocol';
 import { loadWorkerJobs } from './loadWorkerJobs';
+import type { JobTrace } from './jobTrace';
 
 /** The part of a `Worker` the runner uses, so a test can stand in for one. */
 export interface JobWorker {
@@ -32,6 +33,7 @@ interface QueuedJob {
   reject: (error: unknown) => void;
   onAbort: () => void;
   settled: boolean;
+  trace?: JobTrace;
   inThread?: boolean;
   /** Set while the job waits for its in-thread turn. */
   timer?: ReturnType<typeof setTimeout>;
@@ -51,6 +53,7 @@ export class WorkerJobRunner {
   private readonly queue: QueuedJob[] = [];
   private running: QueuedJob | null = null;
   private nextId = 1;
+  private sent?: WeakMap<JobWorker, Map<number, WeakRef<JobTrace>>>;
   /** Set by `release`, cleared by `retain`. While set, the worker stops once its queue drains. */
   private isReleased = false;
 
@@ -62,10 +65,13 @@ export class WorkerJobRunner {
   run<Name extends WorkerJobName>(
     name: Name,
     input: WorkerJobInput<Name>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    trace?: JobTrace
   ): Promise<WorkerJobOutput<Name>> {
     return new Promise((resolve, reject) => {
+      if (trace) trace.record.queueDepth = this.queue.length + Number(!!this.running);
       if (signal?.aborted) {
+        trace?.finish('cancelled');
         reject(abortError());
         return;
       }
@@ -73,6 +79,7 @@ export class WorkerJobRunner {
         id: this.nextId++,
         name,
         input,
+        trace,
         signal,
         resolve: resolve as (output: unknown) => void,
         reject,
@@ -116,6 +123,7 @@ export class WorkerJobRunner {
     // A worker error can arrive while a failed send is already falling back.
     if (job.settled || job.inThread) return;
     job.inThread = true;
+    job.trace?.start('in-thread', Number(!!this.liveWorker));
     // A later task, not now: the caller's render finishes first, and an abort
     // before the task runs skips the work.
     job.timer = setTimeout(() => {
@@ -130,33 +138,54 @@ export class WorkerJobRunner {
       const jobs = await loadWorkerJobs();
       // An abort while the jobs loaded settled the job already.
       if (job.settled) return;
+      job.trace?.execute();
       output = (jobs[job.name] as WorkerJob<unknown, unknown>).run(job.input);
     } catch (error) {
+      if (!job.settled) job.trace?.finish('failed');
       if (!job.settled) this.finish(job, () => job.reject(error));
       return;
     }
+    job.trace?.finish('success', output);
     this.finish(job, () => job.resolve(output));
   }
 
   private async runInWorker(job: QueuedJob): Promise<void> {
     let worker: JobWorker;
+    job.trace?.start('worker', 1);
     try {
       worker = await this.acquireWorker();
     } catch (error) {
       // An aborted job's worker was stopped on purpose, which is no reason to fall back.
       if (job.settled) return;
+      job.trace?.retry('start-failed');
       this.fallBack(error);
       this.runInThread(job);
       return;
     }
     if (job.settled || job.inThread) return;
     try {
-      worker.postMessage({ id: job.id, job: job.name, input: job.input });
+      const message: WorkerJobRequest = { id: job.id, job: job.name, input: job.input };
+      if (job.trace) {
+        message.measure = true;
+        this.remember(worker, job.id, job.trace);
+        job.trace.post();
+      }
+      worker.postMessage(message);
     } catch (error) {
+      if (job.settled || job.inThread) return;
       // One input can fail to clone even when the worker is healthy.
+      job.trace?.retry('send-failed');
       this.runInThread(job);
       warn(`[WorkerJobRunner] Could not send ${job.name}, running it on the main thread`, error);
     }
+  }
+
+  private remember(worker: JobWorker, id: number, trace: JobTrace): void {
+    this.sent ??= new WeakMap();
+    let traces = this.sent.get(worker);
+    if (!traces) this.sent.set(worker, (traces = new Map()));
+    if (traces.size >= 512) traces.delete(traces.keys().next().value!);
+    traces.set(id, new WeakRef(trace));
   }
 
   private acquireWorker(): Promise<JobWorker> {
@@ -184,7 +213,17 @@ export class WorkerJobRunner {
   private onReply(worker: JobWorker, data: unknown): void {
     const job = this.running;
     const reply = data as WorkerJobReply;
-    if (worker !== this.liveWorker || !job || job.inThread || job.id !== reply.id) return;
+    if (typeof reply?.ok !== 'boolean') return;
+    if (worker !== this.liveWorker || !job || job.inThread || job.id !== reply.id) {
+      const trace = this.sent?.get(worker)?.get(reply.id)?.deref();
+      if (trace) trace.record.staleReplies++;
+      return;
+    }
+    job.trace?.finish(
+      reply.ok ? 'success' : 'failed',
+      reply.ok ? reply.output : undefined,
+      reply.measurement
+    );
     if (reply.ok) this.finish(job, () => job.resolve(reply.output));
     else this.finish(job, () => job.reject(fromJobError(reply.error)));
   }
@@ -194,7 +233,10 @@ export class WorkerJobRunner {
     if (worker !== this.liveWorker) return;
     this.stopWorker();
     this.fallBack(message ?? 'worker error');
-    if (this.running) this.runInThread(this.running);
+    if (this.running && !this.running.inThread) {
+      this.running.trace?.retry('worker-error');
+      this.runInThread(this.running);
+    }
   }
 
   private fallBack(reason: unknown): void {
@@ -205,6 +247,7 @@ export class WorkerJobRunner {
 
   private abort(job: QueuedJob): void {
     if (job.settled) return;
+    job.trace?.finish('cancelled');
     const queued = this.queue.indexOf(job);
     if (queued >= 0) this.queue.splice(queued, 1);
     if (job === this.running) {

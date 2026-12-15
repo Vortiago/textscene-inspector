@@ -69,6 +69,14 @@ import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
 import type { TextureFilterState } from '../../resources/textures/godotTextureFilter.js';
 import { drawnGiOf } from '../lightmap/drawnGi.js';
 import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
+import { jobUploadsOf } from '../frameProfile/frameProfile.js';
+import { boundSceneElements } from '../../shaders/spatial/sceneElements.js';
+import { BakeMode } from '../../godot/scene/light.js';
+import { MAX_CLUSTERED_ELEMENTS_DEFAULT } from '../../godot/rendering/forwardLimits.js';
+import { transformBox } from '../../shaders/pipeline/transformBox.js';
+import { decalExtents } from '../../shaders/spatial/decalOrder.js';
+import { lightBox } from '../../shaders/spatial/positionalLights.js';
+import { texturePropertiesOf } from '../../shaders/uniforms/textureProperties.js';
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
 export { boundSamplerTextures } from '../../shaders/uniforms/samplerUniform.js';
@@ -187,6 +195,19 @@ function specialiseSurface(state: SurfaceDrawState): void {
   specialiseSpatial(state.spatial, render);
 }
 
+// Importing these from the optional recorder splits the surface code across extra first-paint requests.
+export const surfaceAtlasInputs = {
+  elements: boundSceneElements,
+  layers: visualLayersOf,
+  bounds: pairingBox,
+  properties: texturePropertiesOf,
+  lightBox,
+  decalExtents,
+  transformBox,
+  staticBake: BakeMode.STATIC,
+  lightLimit: MAX_CLUSTERED_ELEMENTS_DEFAULT,
+};
+
 /**
  * Writes the scene of one draw of the surface, and picks the colour draw's program.
  * @perFrame
@@ -201,6 +222,15 @@ function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
   // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
   if (!isSurfaceDraw) return;
   specialiseColourDraw(state, drawn, scene);
+  if (scene.decals || scene.lightProjectorAtlas || scene.areaLightTextures)
+    jobUploadsOf(state.gl)?.surface(
+      state.gl,
+      drawn,
+      scene,
+      spatial.textures,
+      surfaceAtlasInputs,
+      state.pairedLights
+    );
   followWithAddedPasses(drawn.object, spatial);
 }
 
@@ -270,7 +300,7 @@ function sceneOf(
   const backBuffers = sceneBackBuffers(scene);
   const drawnGi = drawnGiOf(draw);
   const lightmaps = lightmapsOf(scene);
-  const positionalLights = scenePositionalLights(scene);
+  const positionalLights = scenePositionalLights(scene, gl);
   const pairs = sceneLightPairs(scene);
   const drawn: Writable<SpatialScene> = {
     camera: camera as SpatialScene['camera'],
@@ -330,6 +360,12 @@ const EVERYWHERE = new THREE.Box3(
   new THREE.Vector3(Infinity, Infinity, Infinity)
 );
 
+/** @perFrame */
+function pairingBox(object: THREE.Object3D): THREE.Box3 | undefined {
+  if (!(object as Partial<THREE.Mesh>).geometry) return undefined;
+  return drawnWorldBox(object, worldBox) ?? EVERYWHERE;
+}
+
 /**
  * The lights the instance `object` pairs with, by the world box of all it draws and its render layers.
  * @perFrame
@@ -337,9 +373,9 @@ const EVERYWHERE = new THREE.Box3(
 function pairedLightsOfObject({ scene, object }: SpatialDraw): PairedLights | undefined {
   const pairs = sceneLightPairs(scene);
   const layers = visualLayersOf(object);
-  if (!pairs.hasLayer(layers) || !(object as Partial<THREE.Mesh>).geometry) return undefined;
-  const drawn = drawnWorldBox(object, worldBox) ?? EVERYWHERE;
-  return pairs.forBox(drawn, layers);
+  if (!pairs.hasLayer(layers)) return undefined;
+  const drawn = pairingBox(object);
+  return drawn && pairs.forBox(drawn, layers);
 }
 
 /** The warning for a surface that draws its fallback, named for the kind of its source. */

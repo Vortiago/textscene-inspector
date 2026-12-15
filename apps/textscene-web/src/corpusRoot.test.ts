@@ -94,10 +94,22 @@ describe('fixtureUrlForRes', () => {
     expect(fixtureUrlForRes('res://tileset/tiles.png', '')).toBe('/fixtures/tileset/tiles.png');
   });
 
-  it('does NOT decode percent-encoding (raw parser paths have real separators)', () => {
+  it('keeps a literal percent-encoded-looking filename distinct from a directory separator', () => {
     expect(fixtureUrlForRes('res://town/textures%2Fgrass.webp', 'demos/3d/truck_town')).toBe(
-      '/fixtures/demos/3d/truck_town/town/textures%2Fgrass.webp'
+      '/fixtures/demos/3d/truck_town/town/textures%252Fgrass.webp'
     );
+  });
+
+  it.each([
+    ['100%.tres', '100%25.tres'],
+    ['20%20roughness.tres', '20%2520roughness.tres'],
+    ['20 roughness.tres', '20%20roughness.tres'],
+    ['a+b #å.tres', 'a%2Bb%20%23%C3%A5.tres'],
+  ])('encodes each segment of %s once while keeping the raw identity', (name, encoded) => {
+    const path = 'res://mønster/' + name;
+    const root = 'games/t #';
+    expect(fixtureUrlForRes(path, root)).toBe('/fixtures/games/t%20%23/m%C3%B8nster/' + encoded);
+    expect(fixtureFileToRes(resToFixtureFile(path, root), root)).toBe(path);
   });
 
   it('passes non-res URLs through untouched', () => {

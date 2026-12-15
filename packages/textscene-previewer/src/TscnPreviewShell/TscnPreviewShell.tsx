@@ -52,12 +52,43 @@ import type { CanvasView, Scene } from '@textscene/renderer';
 import type { TscnPreviewShellProps } from './previewShellProps.js';
 import { useResourceRows } from '../MissingResourcesPanel/resourceRows.js';
 import styles from './TscnPreviewShell.module.css';
+import { warn } from '@textscene/utils/logger';
 
 export type { TscnPreviewShellProps } from './previewShellProps.js';
 
 // A persisted value of an unexpected shape falls back to the hook's default.
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
+}
+
+function recordOnOpen(): boolean {
+  try {
+    const raw = window.sessionStorage.getItem('tsi.recordJobs');
+    if (raw === null) return false;
+    const parsed: unknown = JSON.parse(raw);
+    return isBoolean(parsed) && parsed;
+  } catch {
+    return false;
+  }
+}
+
+function useJobRecording(scene: Scene): boolean {
+  const [enabled] = useState(recordOnOpen);
+  const [prepared, setPrepared] = useState<Scene | null>(null);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let live = true;
+    scene
+      .recordJobs()
+      .catch((error) => warn('[Performance] Job recording unavailable', error))
+      .finally(() => {
+        if (live) setPrepared(scene);
+      });
+    return () => {
+      live = false;
+    };
+  }, [scene, enabled]);
+  return !enabled || prepared === scene;
 }
 
 export function TscnPreviewShell({
@@ -80,7 +111,8 @@ export function TscnPreviewShell({
 }: TscnPreviewShellProps) {
   const { sceneGraph, error } = useSyncExternalStore(scene.subscribe, scene.parse);
   const hasScene = sceneGraph !== null;
-  const canMountView = useCanMountView(scene, error === null);
+  const ready = useJobRecording(scene);
+  const canMountView = useCanMountView(scene, error === null) && ready;
   const resourceRows = useResourceRows(scene);
   const [viewportError, setViewportError] = useState<Error | null>(null);
   const [view, setView] = useState<CanvasView | null>(null);

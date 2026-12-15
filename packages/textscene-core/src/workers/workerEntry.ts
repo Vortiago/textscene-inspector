@@ -21,11 +21,33 @@ export function installWorkerJobs(scope: WorkerJobScope): void {
     }
     // The registry's per-job types meet the untyped message here, once.
     const entry = WORKER_JOBS[job] as WorkerJob<unknown, unknown>;
+    const measurement = request.measure
+      ? {
+          timeOrigin: performance.timeOrigin,
+          startMs: performance.now(),
+          executionMs: 0,
+          transferredBytes: 0,
+        }
+      : null;
     try {
       const output = entry.run(input);
-      scope.postMessage({ id, ok: true, output }, entry.transfer(output));
+      if (measurement) measurement.executionMs = performance.now() - measurement.startMs;
+      const transfer = entry.transfer(output);
+      const reply: WorkerJobReply = { id, ok: true, output };
+      if (measurement) {
+        for (const buffer of transfer)
+          if (buffer instanceof ArrayBuffer) measurement.transferredBytes += buffer.byteLength;
+        reply.measurement = measurement;
+      }
+      scope.postMessage(reply, transfer);
     } catch (error) {
-      scope.postMessage({ id, ok: false, error: toJobError(error) }, []);
+      const reply: WorkerJobReply = { id, ok: false, error: toJobError(error) };
+      if (measurement) {
+        measurement.executionMs = performance.now() - measurement.startMs;
+        measurement.transferredBytes = 0;
+        reply.measurement = measurement;
+      }
+      scope.postMessage(reply, []);
     }
   });
 }

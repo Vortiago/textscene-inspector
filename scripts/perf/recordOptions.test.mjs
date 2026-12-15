@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { recordOptions } from './recordOptions.mjs';
 
 describe('recordOptions', () => {
+  it('opts into jobs and optional transfer events only for a cold upload recording', () => {
+    const open = ['a.tscn', '--uploads', '--jobs'];
+    expect(recordOptions(open).mode).toBe('jobs');
+    expect(recordOptions([...open, '--job-events']).mode).toBe('events');
+    expect(() => recordOptions(['a.tscn', '--jobs'])).toThrow(/--uploads/);
+    expect(() => recordOptions(['a.tscn', '--uploads', '--job-events'])).toThrow(/--jobs/);
+  });
+
   it('leaves a panel recording unchanged', () => {
     expect(recordOptions(['a.tscn'])).toEqual({ fixture: 'a.tscn' });
   });

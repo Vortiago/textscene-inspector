@@ -12,6 +12,36 @@ const sceneOf = (rootName: string) => `[gd_scene format=3]
 `;
 
 describe('openScene', () => {
+  it('distinguishes disabled recording from an empty scene and resets only the selected scene', async () => {
+    const left = openScene({ source: sceneOf('A'), provider });
+    const right = openScene({ source: sceneOf('B'), provider });
+    expect(left.jobs()).toBeNull();
+    await left.recordJobs();
+    expect(left.jobs()).toMatchObject({
+      version: 1,
+      revision: left.revision(),
+      jobs: [],
+      summary: { jobs: 0 },
+    });
+    expect(left.jobs()?.uploads).toBeUndefined();
+    expect(right.jobs()).toBeNull();
+    left.setSource(sceneOf('C'));
+    expect(left.jobs(true)).toMatchObject({ revision: left.revision(), uploads: [] });
+    await left.recordJobs(false);
+    expect(left.jobs()).toBeNull();
+  });
+
+  it('ignores a pending start after stop or disposal and refuses a disposed scene', async () => {
+    const scene = openScene({ source: sceneOf('A'), provider });
+    await Promise.all([scene.recordJobs(), scene.recordJobs(false)]);
+    expect(scene.jobs()).toBeNull();
+    const start = scene.recordJobs();
+    scene.dispose();
+    await start;
+    expect(scene.jobs()).toBeNull();
+    await expect(scene.recordJobs()).rejects.toThrow(/disposed/);
+  });
+
   it('parses the text into the scene graph of its root scene', () => {
     const scene = openScene({ source: sceneOf('Main'), provider, rootScenePath: 'res://main.tscn' });
     const { sceneGraph } = scene.parse();

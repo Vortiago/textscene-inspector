@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import { cameraGesture } from './cameraGestures.mjs';
+import { jobFlags, recordingMode } from './jobRecording.mjs';
 
 // Two seconds at 60 Hz, the same target as the Performance panel.
 const DEFAULT_FRAMES = 120;
@@ -13,6 +14,7 @@ export function recordOptions(argv) {
   const { values } = parseArgs({
     args,
     options: {
+      ...jobFlags,
       allocations: { type: 'boolean' },
       uploads: { type: 'boolean' },
       cpu: { type: 'boolean' },
@@ -22,6 +24,8 @@ export function recordOptions(argv) {
     },
   });
   if (values.out === '') throw new Error('--out needs a report path');
+  const mode = recordingMode(values);
+  if (values.jobs && !values.uploads) throw new Error('--jobs requires --uploads');
   if (values.cpu && !values.uploads) throw new Error('--cpu needs --uploads');
   if (values.gesture !== undefined) {
     if (!values.allocations || values.uploads) throw new Error('--gesture needs --allocations');
@@ -30,7 +34,7 @@ export function recordOptions(argv) {
   if (values.uploads) {
     if (values.allocations || values.frames !== undefined)
       throw new Error('--uploads records the load separately from --allocations and --frames');
-    return { fixture, uploads: true, cpu: values.cpu, out: values.out };
+    return { fixture, uploads: true, cpu: values.cpu, out: values.out, ...(values.jobs && { mode }) };
   }
   if (!values.allocations) throw new Error('expected --allocations with --frames or --uploads for the load');
   const frames = Number(values.frames ?? DEFAULT_FRAMES);

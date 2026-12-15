@@ -10,19 +10,23 @@ import { once } from 'node:events';
 import { onHarnessExit } from './onHarnessExit.mjs';
 import { REPO_ROOT } from './paths.mjs';
 
+/** @canonical Check for a free capture port without connecting to an existing server */
+export function isPortFree(port) {
+  return new Promise((resolve) => {
+    const probe = createServer();
+    probe.once('error', () => resolve(false));
+    probe.once('listening', () => probe.close(() => resolve(true)));
+    probe.listen({ port, host: '0.0.0.0', exclusive: true });
+  });
+}
+
 /**
  * Refuses to capture from another process's server. `--strictPort` makes our detached spawn
  * (`stdio: 'ignore'`) fail silently on an occupied port, and `waitForServer` accepts any 200, so a
  * leftover or a concurrent worktree's server would answer and every capture would show its build.
  */
 export async function assertPortFree(port, envVarName = 'VISUAL_PORT') {
-  const free = await new Promise((resolve) => {
-    const probe = createServer();
-    probe.once('error', () => resolve(false));
-    probe.once('listening', () => probe.close(() => resolve(true)));
-    probe.listen(port, '0.0.0.0');
-  });
-  if (!free) {
+  if (!(await isPortFree(port))) {
     console.error(
       `\n[preview] port ${port} is already in use by another process — refusing to capture ` +
         `against an unverified server (it may be a leftover preview from a previous run, or a ` +

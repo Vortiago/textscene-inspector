@@ -3,6 +3,7 @@ import { installTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
 import { TEXTURE_WORK_STATUS_TESTID } from '../visual/previewServer.mjs';
 import { uploadBytes } from './uploadBytes.mjs';
 import { CPU_INTERVAL_US, startTaskProfile } from './taskProfile.mjs';
+import { enableJobRecording, readJobSample, webBuild, observeWebInputs } from './jobRecording.mjs';
 
 /** Installed before navigation. The sampling code runs in the browser with no imports. */
 export function installUploadProbe() {
@@ -119,14 +120,16 @@ export function installUploadProbe() {
   }
 }
 
-export async function recordUploads(browser, baseUrl, { fixture, cpu }) {
+export async function recordUploads(browser, baseUrl, { fixture, cpu, mode }) {
   const initScripts = [[installUploadProbe], [installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID]];
+  if (mode && mode !== 'off') initScripts.push([enableJobRecording]);
   const options = { fixture, label: 'texture uploads', initScripts };
   let finish;
-  if (cpu)
-    options.beforeNavigation = async (page) => {
-      finish = await startTaskProfile(page);
-    };
+  let workload;
+  options.beforeNavigation = async (page) => {
+    if (mode) workload = observeWebInputs(page);
+    if (cpu) finish = await startTaskProfile(page);
+  };
   return recordPreview(browser, baseUrl, options, async ({ page }) => {
     const { uploads, textureWork } = await page.evaluate(() => ({
       uploads: globalThis.__textsceneUploads,
@@ -138,6 +141,17 @@ export async function recordUploads(browser, baseUrl, { fixture, cpu }) {
     if (cpu) {
       Object.assign(textureWork, await finish(textureWork.longTasks));
       report.cpuIntervalUs = CPU_INTERVAL_US;
+    }
+    if (mode) {
+      const sample = await page.evaluate(readJobSample, mode);
+      report.profile = {
+        version: 1,
+        mode,
+        host: 'web',
+        ...webBuild(),
+        workloadSha256: await workload(),
+        sample,
+      };
     }
     return report;
   });

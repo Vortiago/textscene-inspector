@@ -4,6 +4,7 @@ import { paddedAtlasLayout, paddedAtlasSize, type AtlasPixels } from '../../reso
 import { imageSize } from '../../resources/formats/image/imagePixels';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
 import type { Texture2DResult } from '../../resources/useTexture2D';
+import { applyTexture } from '../../resources/textures/texelOrigin';
 import { usePendingWhile } from '../../resources/usePendingWhile';
 import { useResourceLoader } from '../../resources/ResourceLoaderContext';
 import { vector2Equals } from '../../godot/math/vector';
@@ -12,6 +13,9 @@ import { inThreadJobRunner, type WorkerJobRunner } from '../../workers/WorkerJob
 import { usePaddedAtlasStandIn } from '../paddedAtlasStandIn';
 import { holdUntilReleased, isHeld, useDisposeOnRelease } from '../useDisposeOnRelease';
 import { holdOwnFormatImage } from '../textureAtlas/godotImage';
+import { useOptionalHierarchy } from '../contexts/HierarchyContext';
+import type { JobInterest } from '../frameProfile/jobRecorder';
+import type { JobTrace } from '../../workers/jobTrace';
 
 type JobRunner = Pick<WorkerJobRunner, 'run'>;
 
@@ -23,6 +27,8 @@ const UNREADABLE = 'unreadable';
 
 /** One padded copy of one version of a texture, which its last holder's release disposes. */
 interface PaddedCopy {
+  waiting?: Set<JobInterest>;
+  trace?: JobTrace;
   readonly texture: THREE.Texture;
   readonly source: AtlasSourceModel;
   readonly version: number;
@@ -56,6 +62,7 @@ export function useRuntimeAtlasTexture(
 
 /** The padded copy every run of `source` shares, built as a worker job, the last one shown until it lands. */
 function usePaddedCopy(texture: THREE.Texture | null, source: AtlasSourceModel): RuntimeAtlas {
+  const view = useOptionalHierarchy()?.jobs;
   const runner = useResourceLoader()?.jobRunner ?? inThreadJobRunner;
   const [, landed] = useReducer((count: number) => count + 1, 0);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -68,8 +75,17 @@ function usePaddedCopy(texture: THREE.Texture | null, source: AtlasSourceModel):
     if (!texture) return undefined;
     let current = true;
     const { copy, release } = joinPaddedCopy(texture, source, runner);
+    const interest = view?.interest();
+    if (interest) {
+      if (copy.trace) interest.start(copy.trace);
+      else (copy.waiting ??= new Set()).add(interest);
+    }
     copy.settled.then(
-      () => current && landed(),
+      (built) => {
+        if (!current) return;
+        if (built !== UNREADABLE) interest?.delivered(built, lastShown);
+        landed();
+      },
       (error: unknown) => {
         if (!current) return;
         if (isAbort(error)) rejoin();
@@ -78,9 +94,13 @@ function usePaddedCopy(texture: THREE.Texture | null, source: AtlasSourceModel):
     );
     return () => {
       current = false;
+      if (interest) {
+        copy.waiting?.delete(interest);
+        interest.release();
+      }
       release();
     };
-  }, [texture, version, source, runner, rejoins]);
+  }, [texture, version, source, runner, rejoins, view]);
   const wanted = texture ? paddedCopiesOf(texture).get(source) : undefined;
   const isBuilt = wanted?.version === version && wanted?.built !== undefined;
   /** Written after each commit: the copy the run showed, held until the next one shows. */
@@ -96,6 +116,8 @@ function usePaddedCopy(texture: THREE.Texture | null, source: AtlasSourceModel):
   });
   // Held until a later commit shows another copy, so its texture is never disposed in view.
   useDisposeOnRelease(shown);
+  const built = shown?.built;
+  useEffect(() => (built && built !== UNREADABLE ? view?.hold(built, lastShown) : undefined), [view, built]);
   const isBuilding = texture !== null && !isBuilt;
   usePendingWhile(isBuilding);
   usePendingWhile(isBuilding, 'textures');
@@ -145,13 +167,12 @@ function joinPaddedCopy(
   const held = copies.get(source);
   if (held?.version === texture.version) return { copy: held, release: holdUntilReleased(held) };
   const controller = new AbortController();
-  const settled = buildPaddedCopy(texture, source, runner, controller.signal);
   const copy: PaddedCopy = {
     texture,
     source,
     version: texture.version,
     built: undefined,
-    settled,
+    settled: buildPaddedCopy(texture, source, runner, controller.signal, () => copy),
     dispose: () => {
       dropPaddedCopy(copy);
       controller.abort();
@@ -159,7 +180,7 @@ function joinPaddedCopy(
     },
   };
   // Registered before any holder's, so a holder that hears the build land reads `built`.
-  settled.then(
+  copy.settled.then(
     (built) => keepBuiltCopy(copy, built),
     () => dropPaddedCopy(copy)
   );
@@ -188,7 +209,8 @@ async function buildPaddedCopy(
   texture: THREE.Texture,
   source: AtlasSourceModel,
   runner: JobRunner,
-  signal: AbortSignal
+  signal: AbortSignal,
+  current: () => PaddedCopy
 ): Promise<THREE.Texture | typeof UNREADABLE> {
   // A task, not a microtask: a copy released in the commit's task aborts first and reads nothing.
   await new Promise((resume) => setTimeout(resume));
@@ -196,12 +218,16 @@ async function buildPaddedCopy(
   const { image, release } = holdOwnFormatImage(texture);
   try {
     if (!image) return UNREADABLE;
-    const padded = await runner.run(
-      'padded-atlas',
-      { pixels: image, layout: paddedAtlasLayout(source) },
-      signal
-    );
-    return paddedTexture(padded, texture);
+    const input = { pixels: image, layout: paddedAtlasLayout(source) };
+    const copy = current();
+    const trace = copy.waiting?.values().next().value?.view.create('padded-atlas', input, texture);
+    if (copy.waiting) {
+      copy.trace = trace;
+      for (const interest of copy.waiting) interest.start(trace);
+      copy.waiting = undefined;
+    }
+    const padded = await runner.run('padded-atlas', input, signal, trace);
+    return trace ? applyTexture(trace, () => paddedTexture(padded, texture)) : paddedTexture(padded, texture);
   } finally {
     release();
   }

@@ -25,10 +25,71 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  sessionStorage.removeItem('tsi.recordJobs');
   delete window.textscene;
 });
 
 describe('<R3FApp> scene console', () => {
+  it.each(['true', ' true '])('records an empty opening when this tab opts in with %j', async (value) => {
+    sessionStorage.setItem('tsi.recordJobs', value);
+    render(<R3FApp />);
+    await waitFor(() => expect(window.textscene?.scene.jobs()).toMatchObject({ version: 1, jobs: [] }));
+  });
+
+  it.each(['false', 'tru', '"true"', '1', '[true]'])('opens with recording off for %j', async (value) => {
+    sessionStorage.setItem('tsi.recordJobs', value);
+    render(<R3FApp />);
+    await screen.findByText('Level');
+    expect(window.textscene?.scene.jobs()).toBeNull();
+  });
+
+  it('opens with recording off if session storage refuses access', async () => {
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => {
+        throw new DOMException('Disabled');
+      },
+    });
+    render(<R3FApp />);
+    await waitFor(() => expect(window.textscene?.scene.jobs()).toBeNull());
+  });
+
+  it('replaces and clears a nested dependency, notifying its consumers on each upload', async () => {
+    const app = render(<R3FApp />);
+    await waitFor(() => expect(screen.queryByText('Level')).toBeTruthy());
+    const { scene, uploadResource } = window.textscene!;
+    const path = 'res://assets/nested/field.tres';
+    const listener = vi.fn();
+    const stop = scene.provider.watch!(listener);
+    for (const value of ['one', 'two']) {
+      act(() => uploadResource(path, new File([value], 'field.tres')));
+      expect(await scene.provider.loadResource(path, 'Resource')).toBe(value);
+    }
+    act(() => uploadResource(path, null));
+    expect(listener.mock.calls).toEqual([[path], [path], [path]]);
+    stop();
+    app.unmount();
+    expect(window.textscene).toBeUndefined();
+    expect(() => uploadResource(path, null)).toThrow(/active scene/);
+  });
+
+  it('refuses a scene replacement, noncanonical or escaping path, and non-File uploads', async () => {
+    render(<R3FApp />);
+    await waitFor(() => expect(screen.queryByText('Level')).toBeTruthy());
+    const { scene, uploadResource } = window.textscene!;
+    for (const path of [
+      scene.rootScenePath,
+      'res://',
+      'res://../p',
+      'res://folder/../p',
+      'file://outside',
+      'res://a\0b',
+    ]) {
+      expect(() => uploadResource(path, null)).toThrow(/dependency/);
+    }
+    expect(() => uploadResource('res://a.tres', new Blob([]) as File)).toThrow(/File/);
+  });
+
   it('puts the scene it shows on window.textscene, under the fixture’s res:// path', async () => {
     render(<R3FApp />);
     await waitFor(() => expect(screen.queryByText('Level')).toBeTruthy());

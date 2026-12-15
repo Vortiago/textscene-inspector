@@ -108,7 +108,7 @@ export async function forgetCaptureState(frame) {
 }
 
 /** The round trip bounds the gap from the webview mark to the file write on the driver's clock. */
-export async function readEditTiming(frame, roundTripMs, writeMs) {
+export async function readEditTiming(frame, roundTripMs, writeMs, includeMark = false) {
   const edit = await frame.evaluate(() => {
     if (!window.__previewEdit) return null;
     const { files, ...events } = window.__previewEdit;
@@ -123,6 +123,7 @@ export async function readEditTiming(frame, roundTripMs, writeMs) {
   }
   return {
     ...counts,
+    ...(includeMark && { startMs: start, roundTripMs }),
     writeMs,
     writeToMessage: fromWrite(received),
     messageToReadyMs: ready === null ? null : ready - received,

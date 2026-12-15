@@ -294,6 +294,48 @@ const view = mountScene(element, scene, {
 });
 ```
 
+## Record procedural jobs
+
+Call `await scene.recordJobs()` before mounting a view to include the first builds of
+NoiseTexture2D, NoiseTexture3D and padded tile atlases. You can also start while a view
+is mounted to trace its next edits. The scene records work across its views. A shared
+build has one job. Its deliveries identify the requesting view and revision. If a view
+abandons a request before drawing and later asks for the cached result, it gets a new
+delivery index. The discarded count covers this scene only. Other scenes can still use
+the shared build.
+
+```ts
+await scene.recordJobs();
+const view = mountScene(element, scene);
+await view.settled;
+const report = scene.jobs(true);
+console.table(report?.jobs);
+await scene.recordJobs(false);
+```
+
+`scene.jobs()` returns a version 1 snapshot with `summary`, `jobs`, `revision`, `timeOrigin`,
+`startMs`, `endMs` and `overflow`. Pass `true` for per-upload events. While `show.performance`
+is on, `view.status().frame?.jobs` holds the latest window's snapshot. Each delivery can
+give its first sampled frame and time on the page clock. A null time means no measurement.
+Frame times describe submitted draws and WebGL timings cover the CPU calls.
+If requests share a draw in one view, `uploadDelivery` points to the delivery index that supplied
+the texture. A view can also draw a texture still resident from a stale request. The new request
+gets its first frame and links back to the original upload. Each upload counts once. An AtlasTexture
+crop reports the bytes submitted for the crop and its mip levels against the sheet's job.
+When a TileSetAtlasSource uses a padded noise sheet or crop, the sheet's
+`frameSource: "padded-atlas"` and `frameJob` identify the padded job that owns the upload.
+The input also gets the first frame of that draw. Shared atlas draws can also give a
+NoiseTexture2D a first frame with zero direct uploads. The source is `light-atlas` for
+PointLight2D, `decal-atlas` for a Decal map, `projector-atlas` for an OmniLight3D or
+SpotLight3D projector, and `area-light-atlas` for an AreaLight3D texture. A direct draw
+in that frame takes precedence. Shared atlas bytes stay out of the individual job totals.
+
+Recording is off by default and `scene.jobs()` then returns `null`. A new start clears the
+previous report. Stop with `await scene.recordJobs(false)` after taking the snapshot.
+A positive `overflow` indicates dropped records. See the
+[job recording guide](https://github.com/Vortiago/textscene-inspector/blob/main/scripts/perf/jobs.md)
+for the limits and the meaning of each stage.
+
 ## Know which files are missing
 
 `scene.files()` gives one entry for each `res://` file the scene loads, sorted by path:
@@ -663,7 +705,8 @@ The package exports these names.
   the new text. `setSource(null)` clears the source. `revision()` changes when new text, a write
   or a load changes what a view draws. `files()` gives the files it loads and the state of
   each, see "Know which files are missing". `getNode`, `getNodeOrNull`, `load` and `observe`
-  are in "Change the scene from your code". `dispose()` closes it.
+  are in "Change the scene from your code". See "Record procedural jobs" for `recordJobs`
+  and `jobs`. `dispose()` closes the scene.
 - `NodeHandle` (a type): a node of a scene, which `getNode` gives. Its `call` is in "Set the
   camera".
 - `variant(text)`: a value of any Godot type, as a `.tscn` file spells it. It throws for a text

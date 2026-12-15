@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { warn } from '@textscene/utils/logger';
 import type { FrameStats, FrameTimings } from './frameStats.js';
 import {
   formatCount,
@@ -9,8 +10,29 @@ import {
   PENDING,
 } from './formatTimes.js';
 import { PERFORMANCE_TESTIDS } from './performanceTestIds.js';
-import { ResourcePanel } from './resources/ResourcePanel.js';
 import styles from './PerformancePanel.module.css';
+
+/** @canonical keep the scene and totals visible if an optional Performance section cannot load */
+export function lazyPerformanceSection<P extends object>(
+  name: string,
+  load: () => Promise<ComponentType<P>>
+) {
+  return lazy(async () => {
+    try {
+      return { default: await load() };
+    } catch (error) {
+      warn(`[Performance] ${name} unavailable`, error);
+      return { default: () => <span role="alert">{name} unavailable</span> };
+    }
+  });
+}
+
+const JobPanel = lazyPerformanceSection('Procedural jobs', () =>
+  import('./JobPanel.js').then((m) => m.default)
+);
+const ResourcePanel = lazyPerformanceSection('Render resources', () =>
+  import('./resources/ResourcePanel.js').then((m) => m.ResourcePanel)
+);
 
 function gpuTotalText({ hasGpuTimer, gpuMs, gpuBusyShare }: FrameTimings): string {
   if (!hasGpuTimer) return 'GPU n/a';
@@ -30,45 +52,50 @@ interface PerformancePanelProps {
 export function PerformancePanel({ stats, loadMs = null, controls }: PerformancePanelProps) {
   return (
     <div className={styles.panel} data-testid={PERFORMANCE_TESTIDS.overlay}>
-      {stats ? <WindowStats stats={stats} loadMs={loadMs} /> : 'Measuring…'}
+      {stats ? <WindowTotals stats={stats} loadMs={loadMs} /> : 'Measuring…'}
+      <Suspense fallback={null}>
+        <JobPanel report={stats?.jobs} />
+      </Suspense>
+      {stats?.resources && (
+        <Suspense fallback={null}>
+          <ResourcePanel resources={stats.resources} />
+        </Suspense>
+      )}
+      {stats?.timings && <StepTable steps={stats.timings.steps} />}
+      {stats?.timings && <GeometryTable steps={stats.timings.steps} />}
       {stats && controls}
     </div>
   );
 }
 
-function WindowStats({ stats, loadMs }: { stats: FrameStats; loadMs: number | null }) {
+function WindowTotals({ stats, loadMs }: { stats: FrameStats; loadMs: number | null }) {
   return (
-    <>
-      <div className={styles.totals}>
-        <strong data-testid="performance-fps">{Math.round(stats.fps)} FPS</strong>
-        <span data-testid={PERFORMANCE_TESTIDS.frameMs}>{formatMs(stats.frameMs)} ms</span>
-        <span data-testid="performance-cpu">CPU {formatMs(stats.cpuMs)} ms</span>
-        {stats.timings && <span data-testid="performance-gpu">{gpuTotalText(stats.timings)}</span>}
-        {stats.timings && (
-          <span data-testid={PERFORMANCE_TESTIDS.sceneRenders}>
-            {formatCount(stats.timings.sceneRendersPerFrame)} scene renders
-          </span>
-        )}
-        <span data-testid={PERFORMANCE_TESTIDS.drawCalls}>{formatCount(stats.drawCallsPerFrame)} draws</span>
-        <span data-testid="performance-objects">{formatCount(stats.objectsPerFrame)} objects</span>
-        <span data-testid="performance-primitives">{formatCount(stats.primitivesPerFrame)} primitives</span>
-        <span data-testid={PERFORMANCE_TESTIDS.programs}>{stats.programs} programs</span>
-        <span data-testid={PERFORMANCE_TESTIDS.loadMs}>
-          Load {loadMs === null ? PENDING : `${formatMs(loadMs)} ms`}
+    <div className={styles.totals}>
+      <strong data-testid="performance-fps">{Math.round(stats.fps)} FPS</strong>
+      <span data-testid={PERFORMANCE_TESTIDS.frameMs}>{formatMs(stats.frameMs)} ms</span>
+      <span data-testid="performance-cpu">CPU {formatMs(stats.cpuMs)} ms</span>
+      {stats.timings && <span data-testid="performance-gpu">{gpuTotalText(stats.timings)}</span>}
+      {stats.timings && (
+        <span data-testid={PERFORMANCE_TESTIDS.sceneRenders}>
+          {formatCount(stats.timings.sceneRendersPerFrame)} scene renders
         </span>
-        {stats.timings && (
-          <>
-            <span>{formatCount(stats.timings.uploadsPerFrame)} texture uploads</span>
-            <span>{formatCount(stats.timings.uploadedTexelsPerFrame)} texels</span>
-            <span>{formatCount(stats.timings.uniformBufferUploadsPerFrame)} uniform buffer uploads</span>
-            <span>{formatBytes(stats.timings.uniformBufferBytesPerFrame)} uniform data</span>
-          </>
-        )}
-      </div>
-      {stats.resources && <ResourcePanel resources={stats.resources} />}
-      {stats.timings && <StepTable steps={stats.timings.steps} />}
-      {stats.timings && <GeometryTable steps={stats.timings.steps} />}
-    </>
+      )}
+      <span data-testid={PERFORMANCE_TESTIDS.drawCalls}>{formatCount(stats.drawCallsPerFrame)} draws</span>
+      <span data-testid="performance-objects">{formatCount(stats.objectsPerFrame)} objects</span>
+      <span data-testid="performance-primitives">{formatCount(stats.primitivesPerFrame)} primitives</span>
+      <span data-testid={PERFORMANCE_TESTIDS.programs}>{stats.programs} programs</span>
+      <span data-testid={PERFORMANCE_TESTIDS.loadMs}>
+        Load {loadMs === null ? PENDING : `${formatMs(loadMs)} ms`}
+      </span>
+      {stats.timings && (
+        <>
+          <span>{formatCount(stats.timings.uploadsPerFrame)} texture uploads</span>
+          <span>{formatCount(stats.timings.uploadedTexelsPerFrame)} texels</span>
+          <span>{formatCount(stats.timings.uniformBufferUploadsPerFrame)} uniform buffer uploads</span>
+          <span>{formatBytes(stats.timings.uniformBufferBytesPerFrame)} uniform data</span>
+        </>
+      )}
+    </div>
   );
 }
 

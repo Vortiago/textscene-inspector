@@ -13,6 +13,7 @@ import {
   unpinProceduralTexture,
 } from './textures/proceduralTextureCache.js';
 import { releasedOnUnmount } from '../r3f/sharedTexture.js';
+import { useOptionalHierarchy } from '../r3f/contexts/HierarchyContext.js';
 
 // The cache outlives every canvas, so a canvas that unmounts frees its textures from each renderer.
 releasedOnUnmount({ dispose: releaseProceduralTextures });
@@ -38,6 +39,7 @@ interface Shown {
  * keeps `lookup` in a memo on the decoded value it came from.
  */
 export function useProceduralTexture(lookup: ProceduralTextureLookup | null): ProceduralSlot {
+  const view = useOptionalHierarchy()?.jobs;
   // A build that finished after `lookup` read the cache. Scoped to that lookup: a new read of
   // the cache answers for itself, and an entry evicted since is never shown.
   const [landed, setLanded] = useState<Landed | null>(null);
@@ -56,7 +58,7 @@ export function useProceduralTexture(lookup: ProceduralTextureLookup | null): Pr
   const jobs = moduleOf(jobsState);
   if (unbuilt && buildNow && jobs) {
     // A state update in render: React renders again before it commits, so the first commit shows it.
-    const texture = buildNow(jobs);
+    const texture = buildNow(jobs, view);
     if (texture) setLanded({ lookup: unbuilt, texture });
     else setFailedKeys((keys) => withKey(keys, unbuilt.key));
   }
@@ -66,18 +68,22 @@ export function useProceduralTexture(lookup: ProceduralTextureLookup | null): Pr
   useEffect(() => {
     lastShown.current = shown;
   });
+  const texture = shown?.texture;
+  useEffect(() => (texture ? view?.hold(texture, lastShown) : undefined), [view, texture]);
 
   const runner = useResourceLoader()?.jobRunner ?? inThreadJobRunner;
   useEffect(() => {
     if (!build) return undefined;
     let current = true;
-    const handle = build.start(runner);
+    const handle = build.start(runner, view);
     handle.settled.then(
       (texture) => {
         if (!current) return;
         // Null while this effect still holds the build means it could not be allocated.
-        if (texture) setLanded({ lookup: build, texture });
-        else setFailedKeys((keys) => withKey(keys, build.key));
+        if (texture) {
+          handle.interest?.delivered(texture, lastShown);
+          setLanded({ lookup: build, texture });
+        } else setFailedKeys((keys) => withKey(keys, build.key));
       },
       (error: unknown) => {
         if (current) setBuildError({ error });
@@ -87,7 +93,7 @@ export function useProceduralTexture(lookup: ProceduralTextureLookup | null): Pr
       current = false;
       handle.release();
     };
-  }, [build, runner]);
+  }, [build, runner, view]);
 
   usePendingWhile(build !== null);
   // Ends in the commit that shows the texture, where its upload begins, so the count never reads zero.

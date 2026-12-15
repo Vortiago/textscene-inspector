@@ -110,10 +110,10 @@ function readsAsBytes({ format, type }: THREE.Texture): boolean {
  */
 export function readableTextures(
   textures: readonly THREE.Texture[]
-): { texture: THREE.Texture; image: GodotImage }[] {
+): { texture: THREE.Texture; source: THREE.Texture; image: GodotImage }[] {
   return textures.flatMap((texture) => {
     const source = texture instanceof AnimatedTextureProxy ? (texture.pixelsForAtlas ?? texture) : texture;
     const image = isLiveTarget(source) ? readLiveTargetImage(source) : godotImage(source);
-    return image ? [{ texture, image }] : [];
+    return image ? [{ texture, source, image }] : [];
   });
 }

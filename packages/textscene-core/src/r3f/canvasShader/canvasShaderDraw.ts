@@ -692,6 +692,6 @@ function lightDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, lighting: ItemLigh
   held.isHooked = true;
   bindCanvasLightsEachDraw(draw, (frame) => {
     const lit = held.current;
-    return lit && canvasLightsOf(gl, itemFrameOf(frame), lit.rows, lit.layer);
+    return lit && canvasLightsOf(gl, itemFrameOf(frame), lit.rows, lit.layer, draw);
   });
 }

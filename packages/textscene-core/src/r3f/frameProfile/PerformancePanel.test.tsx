@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { HierarchyProvider } from '../contexts/HierarchyContext';
+import { JobRecorder } from './jobRecorder';
+import { openScene } from '../../scene/openScene';
 import { PerformancePanel } from './PerformancePanel';
 import { PERFORMANCE_TESTIDS } from './performanceTestIds';
 import type { FrameStats, FrameTimings } from './frameStats';
@@ -71,6 +74,92 @@ function rowCells(step: string): string[] {
 }
 
 describe('PerformancePanel', () => {
+  it('keeps the disclosure open while starting and stopping restart the window', async () => {
+    const scene = openScene({ source: '', provider: { loadResource: vi.fn() } });
+    const jobs = new JobRecorder(() => 1).view();
+    const panel = (enabled: boolean, stats: FrameStats | null) => (
+      <HierarchyProvider
+        value={{ scene, sceneGraph: null, panelId: 'switch', jobs: enabled ? jobs : undefined }}
+      >
+        <PerformancePanel stats={stats} />
+      </HierarchyProvider>
+    );
+    const { rerender } = render(panel(false, STATS));
+    const summary = await screen.findByText('Procedural jobs · off');
+    fireEvent.click(summary);
+    fireEvent.click(screen.getByRole('button', { name: 'Record future jobs' }));
+    await waitFor(() => expect(scene.jobs()).not.toBeNull());
+    rerender(panel(true, null));
+    rerender(panel(true, { ...STATS, jobs: scene.jobs()! }));
+    expect(screen.getByText('Procedural jobs (0)').closest('details')?.open).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop and clear' }));
+    await waitFor(() => expect(scene.jobs()).toBeNull());
+    rerender(panel(false, null));
+    rerender(panel(false, STATS));
+    expect(screen.getByText('Procedural jobs · off').closest('details')?.open).toBe(true);
+  });
+
+  it('labels the total and per-job byte figures and separates lost wall time from missing work', async () => {
+    let tick = 0;
+    const recorder = new JobRecorder(() => 8, { timeOrigin: 900, now: () => tick });
+    const jobs = recorder.view();
+    const trace = jobs.create('padded-atlas', { pixels: { data: new Uint8Array(2048) } })!;
+    const delivery = recorder.request(trace, jobs.id, 8, 0)!;
+    trace.start('worker', 1);
+    trace.post();
+    tick = 5;
+    trace.finish(
+      'success',
+      { data: new Uint8Array(4096) },
+      { timeOrigin: 900, startMs: 1, executionMs: 3, transferredBytes: 4096 }
+    );
+    trace.apply(() => {
+      tick = 7;
+    });
+    delivery.deliveredMs = 7;
+    recorder.upload(trace.record.id, delivery, 4096, 10, 11);
+    jobs.begin(9);
+    jobs.sample(delivery);
+    tick = 15;
+    jobs.drawn(8);
+    const cancelled = jobs.create('noise-texture-2d', {})!;
+    cancelled.start('worker', 1);
+    tick = 18;
+    cancelled.finish('cancelled');
+    const scene = openScene({ source: '', provider: { loadResource: vi.fn() } });
+    const stop = vi.spyOn(scene, 'recordJobs');
+    render(
+      <HierarchyProvider value={{ scene, sceneGraph: null, panelId: 'one', jobs }}>
+        <PerformancePanel stats={{ ...STATS, jobs: recorder.snapshot() }} />
+      </HierarchyProvider>
+    );
+    fireEvent.click(await screen.findByText('Procedural jobs (2)'));
+    expect(screen.getByText('Job uploads total 4.0 KiB')).toBeTruthy();
+    expect(screen.getByText('Copied in 2.0 KiB')).toBeTruthy();
+    expect(screen.getByText('Transferred out 4.0 KiB')).toBeTruthy();
+    expect(screen.getByText('1 upload · 4.0 KiB · CPU 1.00 ms')).toBeTruthy();
+    expect(screen.getByText(/frame 9/)).toBeTruthy();
+    expect(screen.getByText('Request to frame 15.00 ms')).toBeTruthy();
+    expect(screen.getByText('1 discarded in this scene · 3.00 ms in flight')).toBeTruthy();
+    expect(screen.getByText('Discarded work unknown · 1 unmeasured attempt')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop and clear' }));
+    await waitFor(() => expect(stop).toHaveBeenCalledWith(false));
+  });
+
+  it('offers opt-in and surfaces a failed start without displaying an empty success', async () => {
+    const scene = openScene({ source: '', provider: { loadResource: vi.fn() } });
+    scene.dispose();
+    render(
+      <HierarchyProvider value={{ scene, sceneGraph: null, panelId: 'two' }}>
+        <PerformancePanel stats={STATS} />
+      </HierarchyProvider>
+    );
+    fireEvent.click(await screen.findByText('Procedural jobs · off'));
+    fireEvent.click(screen.getByRole('button', { name: 'Record future jobs' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/recording/);
+    expect(screen.queryByText('Procedural jobs (0)')).toBeNull();
+  });
+
   it('shows the frame rate, the frame interval, the CPU and GPU time and the draw calls per frame', () => {
     render(<PerformancePanel stats={STATS} />);
     expect(screen.getByTestId('performance-fps').textContent).toBe('60 FPS');

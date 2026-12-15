@@ -9,8 +9,11 @@ import type * as THREE from 'three';
 import type { WorkerJobRunner } from '../../workers/WorkerJobRunner';
 import type { WorkerJob, WorkerJobInput, WorkerJobName, WorkerJobOutput } from '../../workers/jobs';
 import type { WorkerJobTable } from '../../workers/loadWorkerJobs';
+import type { JobTrace } from '../../workers/jobTrace';
+import type { JobInterest, JobView } from '../../r3f/frameProfile/jobRecorder';
 import { unlessAllocationFails } from './pixelAllocation';
 import { allocationLabel } from './rasterizedTexture';
+import { applyTexture } from './texelOrigin';
 import {
   cachedProceduralTexture,
   cacheProceduralTexture,
@@ -40,6 +43,7 @@ export interface ProceduralBuildPlan<Name extends WorkerJobName = WorkerJobName>
 
 /** A holder's share of a build. Release it when the texture is no longer wanted. */
 interface ProceduralBuildHandle {
+  interest?: JobInterest;
   /** The built texture, or null when the build was aborted or could not be allocated. */
   settled: Promise<THREE.Texture | null>;
   release(): void;
@@ -50,12 +54,13 @@ export type ProceduralTextureLookup =
   | {
       status: 'pending';
       key: string;
-      start(runner: JobRunner): ProceduralBuildHandle;
+      start(runner: JobRunner, view?: JobView): ProceduralBuildHandle;
       /** Null for a plan too large to build at once. The texture is null when allocation fails. */
-      buildNow: ((jobs: WorkerJobTable) => THREE.Texture | null) | null;
+      buildNow: ((jobs: WorkerJobTable, view?: JobView) => THREE.Texture | null) | null;
     };
 
 interface Build {
+  trace?: JobTrace;
   holders: number;
   settled: Promise<THREE.Texture | null>;
   controller: AbortController;
@@ -95,8 +100,8 @@ export function proceduralBuild(
   return {
     status: 'pending',
     key,
-    start: (runner) => joinDerived(key, plan, label, runner),
-    buildNow: plan.buildsAtOnce ? (jobs) => buildNow(key, plan, label, jobs) : null,
+    start: (runner, view) => joinDerived(key, plan, label, runner, view),
+    buildNow: plan.buildsAtOnce ? (jobs, view) => buildNow(key, plan, label, jobs, view) : null,
   };
 }
 
@@ -105,7 +110,8 @@ function buildNow(
   key: string,
   plan: ProceduralBuildPlan,
   label: string,
-  jobs: WorkerJobTable
+  jobs: WorkerJobTable,
+  view?: JobView
 ): THREE.Texture | null {
   const cached = cachedProceduralTexture(key);
   if (cached) return cached;
@@ -113,7 +119,22 @@ function buildNow(
     cachedProceduralTexture(plan.contentKey) ??
     unlessAllocationFails(label, () => {
       const job = jobs[plan.job] as WorkerJob<WorkerJobInput<WorkerJobName>, WorkerJobOutput<WorkerJobName>>;
-      const texture = plan.wrap(job.run(plan.input));
+      const interest = view?.interest();
+      const trace = view?.create(plan.job, plan.input);
+      // React can commit in a later task. Only the committed slot holds this synchronous result.
+      const request = interest?.request(trace);
+      trace?.start('sync', 0);
+      trace?.execute();
+      let output: WorkerJobOutput<WorkerJobName>;
+      try {
+        output = job.run(plan.input);
+      } catch (error) {
+        trace?.finish('failed');
+        throw error;
+      }
+      trace?.finish('success', output);
+      const texture = trace ? applyTexture(trace, () => plan.wrap(output)) : plan.wrap(output);
+      if (request) view?.delivered(texture, trace, request);
       cacheProceduralTexture(plan.contentKey, texture);
       return texture;
     });
@@ -128,9 +149,10 @@ function joinDerived(
   key: string,
   plan: ProceduralBuildPlan,
   label: string,
-  runner: JobRunner
+  runner: JobRunner,
+  view?: JobView
 ): ProceduralBuildHandle {
-  const handle = joinBuild(plan.contentKey, plan, label, runner);
+  const handle = joinBuild(plan.contentKey, plan, label, runner, view);
   const { derived } = plan;
   if (!derived) return handle;
   const derivedTexture = (built: THREE.Texture | null) =>
@@ -153,21 +175,26 @@ function joinBuild(
   key: string,
   plan: ProceduralBuildPlan,
   label: string,
-  runner: JobRunner
+  runner: JobRunner,
+  view?: JobView
 ): ProceduralBuildHandle {
   const inFlight = builds.get(key);
   // A build can land between a holder's lookup and its start. A second run would
   // repeat the work and replace the cached texture that other holders draw.
   const landed = inFlight ? undefined : cachedProceduralTexture(key);
   if (landed) return { settled: Promise.resolve(landed), release: () => {} };
-  const build = inFlight ?? startBuild(key, plan, label, runner);
+  const interest = view?.interest();
+  const build = inFlight ?? startBuild(key, plan, label, runner, view);
+  interest?.start(build.trace);
   build.holders += 1;
   let released = false;
   return {
+    interest,
     settled: build.settled,
     release: () => {
       if (released) return;
       released = true;
+      interest?.release();
       build.holders -= 1;
       // A microtask, not now: StrictMode and a re-render release and take a build
       // again in one task, and that must not cancel it.
@@ -180,11 +207,18 @@ function joinBuild(
   };
 }
 
-function startBuild(key: string, plan: ProceduralBuildPlan, label: string, runner: JobRunner): Build {
+function startBuild(
+  key: string,
+  plan: ProceduralBuildPlan,
+  label: string,
+  runner: JobRunner,
+  view?: JobView
+): Build {
   const controller = new AbortController();
-  const settled = runner.run(plan.job, plan.input, controller.signal).then(
+  const trace = view?.create(plan.job, plan.input);
+  const settled = runner.run(plan.job, plan.input, controller.signal, trace).then(
     (output) => {
-      const texture = plan.wrap(output);
+      const texture = trace ? applyTexture(trace, () => plan.wrap(output)) : plan.wrap(output);
       cacheProceduralTexture(key, texture);
       return texture;
     },
@@ -195,7 +229,7 @@ function startBuild(key: string, plan: ProceduralBuildPlan, label: string, runne
       });
     }
   );
-  const build: Build = { holders: 0, settled, controller };
+  const build: Build = { holders: 0, settled, controller, trace };
   builds.set(key, build);
   const finish = () => {
     if (builds.get(key) === build) builds.delete(key);

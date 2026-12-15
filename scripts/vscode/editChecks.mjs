@@ -113,6 +113,11 @@ export function checkEdit(gate, label, edit) {
 
 export function checkHotReload(gate, label, hotReload, fresh, edit = hotReload.edit) {
   const record = checkEdit(gate, label, edit);
+  checkEditPixels(gate, label, hotReload, fresh, edit, record);
+}
+
+/** @canonical verify an edit changed pixels and matches a fresh render in the same host */
+export function checkEditPixels(gate, label, hotReload, fresh, edit, record) {
   if (!edit?.canvasPath || !hotReload.canvasPath || !fresh.canvasPath) {
     gate.check(false, `[${label}] no before, edited or fresh canvas to compare`);
     return;
