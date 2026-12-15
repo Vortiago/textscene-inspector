@@ -12,10 +12,7 @@ function wrapped(index: number, size: number, repeat: BoundImage['sampler']['rep
   return Math.min(Math.max(index, 0), size - 1);
 }
 
-/**
- * A filtered read of the first mip level at normalised `coordinate`. Devices weigh linear filtering
- * with 8 fractional bits at the least, so a linear read can differ from a device in its last bits.
- */
+/** A read of mip 0; devices weigh linear filtering with as few as 8 bits, so last bits can differ. */
 export function sampled(image: BoundImage, coordinate: Value, isLayered: boolean): number[] {
   const all = Array.isArray(coordinate) ? (coordinate as number[]) : [coordinate as number];
   // An array texture's last lane picks a layer, unnormalised and rounded (Vulkan 1.3, 16.6.2).

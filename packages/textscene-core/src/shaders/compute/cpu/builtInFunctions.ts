@@ -154,7 +154,7 @@ function unpacked(word: number, width: number, decode: Unary): number[] {
   );
 }
 
-/** The built-in `name` on arguments of `argTypes` returning `type`, or nothing for one this port does not run. */
+/** The built-in `name` on `argTypes`, or nothing for one this port does not run. */
 export function builtIn(name: string, argTypes: readonly string[], type: string): BuiltIn | undefined {
   const scalar = argTypes[0] === undefined ? 'float' : shapeOf(argTypes[0]).scalar;
   const round = (value: number) => storedLane(scalar, value);

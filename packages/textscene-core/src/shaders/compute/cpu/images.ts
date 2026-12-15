@@ -74,7 +74,7 @@ export const isFormatQualifier = (word: string): boolean =>
 /** The format of a Godot `DataFormat` name, or nothing for one this port does not hold. */
 export const formatOfName = (name: string): ImageFormat | undefined => FORMATS_BY_NAME.get(name);
 
-/** Wrap and filter of a sampled texture, `RDSamplerState`'s defaults where a host gives none (`rendering_device_commons.h:520`). */
+/** Wrap and filter of a sampled texture; RDSamplerState's defaults (rendering_device_commons.h:520). */
 export interface SamplerSettings {
   readonly filter: 'nearest' | 'linear';
   readonly repeat: 'clamp' | 'repeat' | 'mirror';
@@ -175,7 +175,7 @@ export class BoundImage {
   }
 }
 
-/** A float multiply, then ties to even: Vulkan allows either tie, and the recorded Godot answers round to even. */
+/** A float multiply, then ties to even: Vulkan allows either tie. */
 const scaled = (value: number, max: number) => roundEven(Math.fround(value * max));
 const unormMax = (bytes: number) => 2 ** (8 * bytes) - 1;
 const snormMax = (bytes: number) => 2 ** (8 * bytes - 1) - 1;

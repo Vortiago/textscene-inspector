@@ -1,7 +1,3 @@
-/**
- * Compares a compute run with Godot's recorded answer: the verdict, then each resource's bytes,
- * in order or as a multiset where invocation order decides the order Godot writes.
- */
 import { createHash } from 'node:crypto';
 
 /**
@@ -59,10 +55,7 @@ function floatsMismatch(resource, expected, found, { ulps = 0, absolute = 0 }) {
   return { kind: 'floats', resource, offset: index * WORD_BYTES, expected: want, found: got };
 }
 
-/**
- * A device may round a channel's tie, its decode or a half float either way: each channel within `steps`.
- * Channels are `bytes` wide, and a half float of one sign orders as its bits do.
- */
+/** Devices round a channel's tie, decode or half float either way; same-sign halves order as bits. */
 function channelsMismatch(resource, expected, found, { steps, bytes = 1 }) {
   const channelsOf = (buffer) =>
     bytes === 2 ? new Uint16Array(new Uint8Array(buffer).buffer) : new Uint8Array(buffer);

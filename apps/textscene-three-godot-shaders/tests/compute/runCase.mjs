@@ -1,4 +1,3 @@
-/** Runs a compute case through the package's compile and CPU dispatch, as the record keeps a run. */
 import {
   compileCompute,
   compileComputeStage,

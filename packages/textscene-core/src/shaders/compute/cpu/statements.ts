@@ -6,7 +6,7 @@ import { step, type Frame } from './frame.js';
 import type { Value } from './lanes.js';
 import { cloned, zeroValue } from './values.js';
 
-/** How a statement ends: on to the next, out of a loop or switch, to a loop's next pass, or out of the function. */
+/** How a statement ends: next, out of a loop or switch, a loop's next pass, or out of the function. */
 export const enum Flow {
   Next,
   Break,

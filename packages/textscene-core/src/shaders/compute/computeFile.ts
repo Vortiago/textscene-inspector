@@ -173,7 +173,7 @@ function includedLines(stripped: string, source: ComputeSource, line: number): S
   return included.map((lineText, index) => ({ text: lineText, file, line: index }));
 }
 
-/** A relative include is relative to the folder of the file that includes it (`resource_importer_shader_file.cpp:80`). */
+/** A relative include starts from its includer's folder (resource_importer_shader_file.cpp:80). */
 function includePath(from: string, path: string): string {
   if (path.startsWith('/') || path.includes('://')) return path;
   const folder = from.includes('/') ? from.slice(0, from.lastIndexOf('/') + 1) : '';

@@ -140,7 +140,7 @@ function boundState(program: ComputeProgram, dispatch: ComputeDispatch, byKey: M
   return { memories: [...memories, new BoundMemory(pushBytes)], images };
 }
 
-/** Runs `dispatch` on the CPU, every workgroup in this thread. Throws `ComputeDispatchError` for a binding problem. */
+/** Runs every workgroup on the CPU in this thread; throws `ComputeDispatchError` for a binding problem. */
 export function dispatchCompute(program: ComputeProgram, dispatch: ComputeDispatch): ComputeResult {
   const byKey = new Map(dispatch.bindings.map((binding) => [keyOf(binding), binding]));
   const problems = program.resources.flatMap(

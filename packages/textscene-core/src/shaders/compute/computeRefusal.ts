@@ -1,9 +1,6 @@
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 
-/**
- * Why a compute program cannot run: Godot refuses its file or its stage; Godot accepts it and this
- * port does not run the construct at `position` yet; or this port failed where it should not.
- */
+/** Godot refuses the file or stage; this port runs no such construct yet; or this port failed. */
 export type ComputeRefusalKind = 'file error' | 'compile error' | 'unsupported' | 'internal fault';
 
 export class ComputeRefusal extends Error {

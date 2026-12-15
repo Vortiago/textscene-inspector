@@ -1,5 +1,3 @@
-/** The bytes a compute case binds, as the hex its JSON keeps. */
-
 const STORAGE_BUFFER = 'storage buffer';
 
 /** A writable buffer of `byteCount` zero bytes at `set` and `binding`. */

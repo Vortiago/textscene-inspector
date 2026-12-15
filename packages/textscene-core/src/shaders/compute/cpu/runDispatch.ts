@@ -40,10 +40,7 @@ function invocationsOf(program: CompiledProgram, groupId: readonly number[]): In
   return invocations;
 }
 
-/**
- * Without a barrier each invocation runs to its end in turn. With one, every invocation runs to the
- * barrier before any passes it, which is all a barrier promises (GLSL 4.60, 8.16).
- */
+/** Every invocation reaches a barrier before any passes it, all a barrier promises (GLSL 4.60, 8.16). */
 function runGroup(program: CompiledProgram, run: RunState, groupId: readonly number[]): void {
   const shared = program.sharedZeros.map(cloned) as Value[];
   const frames = invocationsOf(program, groupId).map((invocation): Frame => {

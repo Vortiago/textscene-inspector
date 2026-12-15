@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * Records Godot's verdict and output bytes for each compute case: `pnpm godot:compute [cases.mjs] [out.json]`.
- * A case module exports `COMPUTE_CASES`; the default is the package's own set.
- */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

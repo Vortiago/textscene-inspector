@@ -1,8 +1,3 @@
-/**
- * The compute cases Godot records and our compute dispatch replays: each case names its files, the
- * resources it binds, the dispatches it runs and how each output compares. A case is plain JSON.
- */
-
 import { zeroBuffer } from './caseResources.mjs';
 import { LANGUAGE_CASES } from './languageCases.mjs';
 

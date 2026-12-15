@@ -1,7 +1,3 @@
-/**
- * Compute cases that cover the language a user's compute file may use: functions, structs, control
- * flow, matrices, integer and float built-ins, push and specialisation constants, images and textures.
- */
 import { floatsHex, wordsHex, zeroBuffer } from './caseResources.mjs';
 
 const SHADER = 'shader.glsl';
@@ -32,7 +28,7 @@ const FLOAT_RESULTS = 'layout(set = 0, binding = 0, std430) buffer Results { flo
 /** A division or an inverse differs by a few units in the last place from one device's maths to another's. */
 const FEW_ULPS = { ulps: 4 };
 
-/** Vulkan's precision rules let `sin`, `cos` and `atan` err far more than a few ULPs: `sin` and `cos` by 2^-11. */
+/** Vulkan's precision rules let `sin` and `cos` err by 2^-11, and `atan` by far more than a few ULPs. */
 const TRANSCENDENTAL = { '0:0': { ...FEW_ULPS, absolute: 2 ** -11 } };
 
 export const LANGUAGE_CASES = [

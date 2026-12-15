@@ -71,7 +71,7 @@ const COMPARISONS: Readonly<Record<string, (a: number, b: number) => boolean>> =
   OP_GREATER_EQUAL: (a, b) => a >= b,
 };
 
-/** The operation of a binary operator on operands of `leftType` and `rightType`, or nothing for one it does not hold. */
+/** The operation of `op` on `leftType` and `rightType`, or nothing for one it does not hold. */
 export function binaryOperation(op: string, leftType: string, rightType: string): Binary | undefined {
   if (op === 'OP_EQUAL') return (a, b) => equalValues(a, b);
   if (op === 'OP_NOT_EQUAL') return (a, b) => !equalValues(a, b);
