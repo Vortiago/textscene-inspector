@@ -9,10 +9,11 @@
 // so a visibility test against it answers for the wrong element.
 const SIDE_BAR = '[id="workbench.parts.sidebar"]';
 const STATUS_BAR = '[id="workbench.parts.statusbar"]';
-const EDITOR_PART = '[id="workbench.parts.editor"]';
+export const EDITOR_PART = '[id="workbench.parts.editor"]';
 
 import { sleep } from './platform.mjs';
 import { OUT } from './paths.mjs';
+import { isSizedCanvas } from '../../../vscode/canvasSize.mjs';
 
 /** The workbench page of a CDP-connected dev-host, focused and (optionally) logging. */
 export async function workbenchPage(browser) {
@@ -80,8 +81,11 @@ async function openFile(page, relPath) {
 
 const closeAllEditors = (page) => palette(page, 'View: Close All Editors');
 const openPreview = (page) => palette(page, 'TextScene: Open Preview to the Side');
-/** Drop the raw .tscn source so the webview fills the editor area. */
-const soloPreview = (page) => palette(page, 'View: Close Editors in Other Groups');
+/** The preview's tab first: "Close Editors in Other Groups" acts on the active group. */
+async function soloPreview(page, file) {
+  await previewTab(page, file).click({ timeout: 5000 });
+  await palette(page, 'View: Close Editors in Other Groups');
+}
 
 /**
  * Gives the preview group `fraction` of the editor area by dragging the sash, as a reader would.
@@ -111,8 +115,8 @@ async function widenPreview(page, fraction) {
 async function closeTab(page, label) {
   const tab = page.locator(`.tab:has(.label-name:text-is("${label}"))`).first();
   await tab.waitFor({ state: 'visible', timeout: 10000 });
-  await tab.hover();
-  await tab.locator('.codicon-close').first().click();
+  // A middle click, not the close button: the button shows only under a hover the click can lose.
+  await tab.click({ button: 'middle' });
   await sleep(800);
 }
 
@@ -128,6 +132,11 @@ async function setSideBar(page, visible) {
   if (shown === visible) return;
   await palette(page, 'View: Toggle Primary Side Bar Visibility');
   await sleep(700); // part relayout
+}
+
+/** Clicks a tab of the preview's dock by its exact label, since a loose match also hits toolbar buttons. */
+export async function openTab(frame, label) {
+  await frame.locator(`[role="tab"]:text-is("${label}")`).click();
 }
 
 /** Every frame currently carrying the previewer's React root. */
@@ -185,23 +194,29 @@ export async function selectNode(frame, nodePath) {
   await sleep(900); // details panel repaint
 }
 
-/** Poll the preview frames until one of them has a painted canvas. */
-async function waitForCanvas(page, timeoutMs = 30000) {
+/** A source closed before its preview paints takes the preview with it, so each close waits for this. */
+async function waitForCanvas(page, count = 1, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    for (const frame of await previewFrames(page)) {
-      const painted = await frame
-        .evaluate(() => {
-          const c = document.querySelector('canvas');
-          return Boolean(c) && c.width > 50 && c.height > 50;
-        })
-        .catch(() => false);
-      if (painted) return true;
-    }
+    const canvases = await Promise.all(page.frames().map(previewCanvasSize));
+    if (canvases.filter((size) => size && isSizedCanvas(size)).length >= count) return true;
     await sleep(500);
   }
   return false;
 }
+
+/** The size of a preview frame's canvas, or null for a frame with none, another frame or a detached one. */
+function previewCanvasSize(frame) {
+  return frame
+    .evaluate(() => {
+      const canvas = document.getElementById('r3f-root') && document.querySelector('canvas');
+      return canvas ? { width: canvas.width, height: canvas.height } : null;
+    })
+    .catch(() => null);
+}
+
+const previewTab = (page, file) =>
+  page.locator(`.tab:has(.label-name:text-is("Preview: ${file.split('/').pop()}"))`).first();
 
 /**
  * Open a scene's preview and leave the editor area in the requested shape.
@@ -215,8 +230,6 @@ export async function openScenePreview(page, file, { split = false, sideBar = tr
   await closeAllEditors(page);
   await openFile(page, file);
   await openPreview(page);
-  await sleep(1500);
-  if (!split) await soloPreview(page);
   let painted = await waitForCanvas(page);
   if (!painted) {
     // Cold-start race: on the FIRST .tscn the extension may still be
@@ -225,12 +238,21 @@ export async function openScenePreview(page, file, { split = false, sideBar = tr
     console.log('[vscode]   no canvas yet — retrying preview after activation…');
     await openFile(page, file);
     await openPreview(page);
-    await sleep(1500);
-    if (!split) await soloPreview(page);
+    painted = await waitForCanvas(page);
+  }
+  if (painted && !split) {
+    await soloPreview(page, file);
     painted = await waitForCanvas(page);
   }
   if (previewShare) await widenPreview(page, previewShare);
   return painted;
+}
+
+/** Opens a scene's source alone, with no preview and no side bar, for a shot of an editor feature. */
+export async function openSource(page, file) {
+  await setSideBar(page, false);
+  await closeAllEditors(page);
+  await openFile(page, file);
 }
 
 /**
@@ -245,16 +267,17 @@ export async function twoPreviews(page, leftFile, rightFile) {
   // Explorer's width is the difference between a readable tree and a cramped one.
   await setSideBar(page, false);
   await closeAllEditors(page);
-  for (const file of [leftFile, rightFile]) {
+  for (const [i, file] of [leftFile, rightFile].entries()) {
     await openFile(page, file);
     await openPreview(page);
-    await sleep(1500);
+    await waitForCanvas(page, i + 1);
     // Close the source by NAME, not by "the active editor": the preview it just
     // opened is what the workbench considers active, and closing that would
     // leave the .tscn text in the shot instead of the panel.
     await closeTab(page, file);
   }
-  const painted = await waitForCanvas(page);
+  // Again after the last close, which can still take a preview with it.
+  const painted = await waitForCanvas(page, 2);
   await expandAllTrees(page);
   return painted;
 }

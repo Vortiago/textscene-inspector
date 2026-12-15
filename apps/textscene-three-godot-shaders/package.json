@@ -46,7 +46,7 @@
     "url": "git+https://github.com/Vortiago/textscene-inspector.git",
     "directory": "apps/textscene-three-godot-shaders"
   },
-  "homepage": "https://github.com/Vortiago/textscene-inspector#readme",
+  "homepage": "https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-three-godot-shaders#readme",
   "bugs": {
     "url": "https://github.com/Vortiago/textscene-inspector/issues"
   },

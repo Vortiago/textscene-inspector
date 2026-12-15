@@ -293,7 +293,7 @@ export default [
       '**/.tmp/',
       '.spike/',
       // Vendored third-party source (minified); linted upstream, not here.
-      'scripts/compare-docs/vendor/',
+      'scripts/gif/gifenc.mjs',
       // The consumer app is copied into a temporary project, which type-checks and builds it.
       'scripts/renderer-consumer/app/',
     ],

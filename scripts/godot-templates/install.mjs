@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { writeGenerated } from '../generatedFile.mjs';
 import { foundGodotSourceDir } from '../godotSource.mjs';
-import { CHECKSUMS_PATH, downloadTemplateTree, sha256 } from './templateDownload.mjs';
+import { sha256 } from '../download.mjs';
+import { CHECKSUMS_PATH, downloadTemplateTree } from './templateDownload.mjs';
 import {
   renderTemplateFiles,
   renderTemplateModule,

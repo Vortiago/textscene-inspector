@@ -59,7 +59,7 @@
     "url": "git+https://github.com/Vortiago/textscene-inspector.git",
     "directory": "apps/textscene-lsp"
   },
-  "homepage": "https://github.com/Vortiago/textscene-inspector#readme",
+  "homepage": "https://github.com/Vortiago/textscene-inspector/tree/main/apps/textscene-lsp#readme",
   "bugs": {
     "url": "https://github.com/Vortiago/textscene-inspector/issues"
   },

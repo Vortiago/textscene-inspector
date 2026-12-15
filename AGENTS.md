@@ -20,7 +20,7 @@ free of React and THREE. The shader package is free of React.
 - GLOSSARY.md: the domain terms. Use them exactly.
 - docs/adr/: decisions. Respect them in the areas they govern.
 - docs/agents/: the issue tracker and the domain docs.
-- README.md, REFERENCES.md, RELEASING.md, REVIEW.md: scripts, doc links, releases, review bar.
+- docs/development.md, REFERENCES.md, RELEASING.md, REVIEW.md: scripts, doc links, releases, review bar.
 
 ## Issues
 

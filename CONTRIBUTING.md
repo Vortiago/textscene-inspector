@@ -2,7 +2,7 @@
 
 ## Set up
 
-Follow [Build from source](README.md#build-from-source). `pnpm install` also enables the hooks in `githooks/` ([githooks/README.md](githooks/README.md)).
+Follow [Build from source](docs/development.md#build-from-source). `pnpm install` also enables the hooks in `githooks/` ([githooks/README.md](githooks/README.md)).
 
 ## Pick the work
 

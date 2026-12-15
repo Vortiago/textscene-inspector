@@ -6,7 +6,7 @@
 
 # Vendored: the Godot demo projects and third-party code.
 scenes/
-scripts/compare-docs/vendor/
+scripts/gif/gifenc.mjs
 
 # Generated: each generator's `--check` compares its output byte for byte.
 *.generated.ts

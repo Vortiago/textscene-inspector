@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { templateFilesSource, upgradeTemplateFiles } from './install.mjs';
-import { sha256 } from './templateDownload.mjs';
+import { sha256 } from '../download.mjs';
 import { renderTemplateModule } from './templateFiles.mjs';
 
 describe('templateFilesSource', () => {

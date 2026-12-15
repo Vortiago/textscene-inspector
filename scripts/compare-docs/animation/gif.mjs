@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
-import { GIFEncoder, applyPalette, quantize } from '../vendor/gifenc.mjs';
+import { encodeGif } from '../../gif/encodeGif.mjs';
 import { FPS } from './clip.mjs';
 
 /**
@@ -26,16 +26,8 @@ export async function cropFrames(framesDir, { x, y, w, h }) {
   }
 }
 
-export async function encodeGif(framesDir, outPath) {
+export async function writeFramesGif(framesDir, outPath) {
   const files = (await readdir(framesDir)).filter((f) => /^frame_\d+\.png$/.test(f)).sort();
-  const gif = GIFEncoder();
-  for (const f of files) {
-    const png = PNG.sync.read(readFileSync(join(framesDir, f)));
-    const rgba = new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.length);
-    const palette = quantize(rgba, 256);
-    const index = applyPalette(rgba, palette);
-    gif.writeFrame(index, png.width, png.height, { palette, delay: Math.round(1000 / FPS) });
-  }
-  gif.finish();
-  writeFileSync(outPath, Buffer.from(gif.bytes()));
+  const frames = files.map((f) => PNG.sync.read(readFileSync(join(framesDir, f))));
+  writeFileSync(outPath, encodeGif(frames, FPS));
 }
