@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
-import { checkDispatch, ComputeDispatchError, dispatchGroups } from './dispatchCompute.js';
+import { checkDispatch, ComputeDispatchError } from './checkDispatch.js';
+import { dispatchGroups } from './dispatchCompute.js';
 
 const PARAMS = `#version 450
 layout(local_size_x = 1) in;
@@ -154,7 +155,7 @@ layout(local_size_x_id = 0) in;
 layout(local_size_y = 4) in;
 void main() {}
 `);
-    expect(program.workgroupSizeIds[0]).toBe(0);
+    expect(program.workgroup[0].id).toBe(0);
   });
 });
 

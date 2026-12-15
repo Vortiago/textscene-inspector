@@ -1,5 +1,6 @@
 import type { GlslScalar } from '../../template/glslTypes.js';
-import { halfToFloat } from '../../../godot/math/halfFloat.js';
+import { halfToFloat, roundToHalf } from '../../../godot/math/halfFloat.js';
+import { toInt16, toInt32, toUint16, toUint32 } from '../../../godot/variant/intWidth.js';
 
 /** A lane of a value: a 32-bit number for the numeric scalars, a boolean for `bool`. */
 export type Lane = number | boolean;
@@ -7,45 +8,12 @@ export type Lane = number | boolean;
 /** A lane, or the lanes of a vector or column-major matrix, a struct's members, or an array. */
 export type Value = Lane | Value[];
 
-const HALF_BUFFER = new DataView(new ArrayBuffer(4));
-
 /** The nearest 16-bit float, ties to even, as a number: `f16vec` lanes keep this precision. */
 function halfRound(value: number): number {
-  return halfToFloat(floatToHalf(value));
-}
-
-/** The IEEE half bits of `value`, rounded to nearest even. */
-export function floatToHalf(value: number): number {
-  HALF_BUFFER.setFloat32(0, value);
-  const bits = HALF_BUFFER.getUint32(0);
-  const sign = (bits >>> 16) & 0x8000;
-  const exponent = (bits >>> 23) & 0xff;
-  const mantissa = bits & 0x7fffff;
-  if (exponent === 0xff) return sign | 0x7c00 | (mantissa ? 0x200 : 0);
-  const halfExponent = exponent - 127 + 15;
-  if (halfExponent >= 0x1f) return sign | 0x7c00;
-  if (halfExponent <= 0) {
-    if (halfExponent < -10) return sign;
-    const full = mantissa | 0x800000;
-    const shift = 14 - halfExponent;
-    return sign | roundedShift(full, shift);
-  }
-  return sign | ((halfExponent << 10) + roundedShift(mantissa, 13));
-}
-
-/** `value >> shift`, rounded to nearest even; a carry into the exponent is the right result. */
-function roundedShift(value: number, shift: number): number {
-  const kept = value >>> shift;
-  const rest = value & ((1 << shift) - 1);
-  const half = 1 << (shift - 1);
-  return rest > half || (rest === half && (kept & 1) === 1) ? kept + 1 : kept;
+  return halfToFloat(roundToHalf(value));
 }
 
 const toFloat = (value: number) => Math.fround(value);
-const toInt = (value: number) => value | 0;
-const toUint = (value: number) => value >>> 0;
-const toInt16 = (value: number) => (value << 16) >> 16;
-const toUint16 = (value: number) => value & 0xffff;
 
 /** The rounding of a number to a lane of `scalar`: to 32 or 16 bits, or wrapped to 16 or 32 bits. */
 export function laneStorer(scalar: GlslScalar): (value: number) => number {
@@ -55,13 +23,13 @@ export function laneStorer(scalar: GlslScalar): (value: number) => number {
     case 'float16':
       return halfRound;
     case 'int':
-      return toInt;
+      return toInt32;
     case 'int16':
       return toInt16;
     case 'uint16':
       return toUint16;
     default:
-      return toUint;
+      return toUint32;
   }
 }
 
@@ -70,7 +38,7 @@ export const isSignedInteger = (scalar: GlslScalar): boolean => scalar === 'int'
 
 /** The bits of an integer lane: a negative 16-bit lane is held sign-extended, so its upper bits are cut. */
 export const laneBits = (scalar: GlslScalar, lane: number): number =>
-  scalar === 'int16' || scalar === 'uint16' ? lane & 0xffff : lane;
+  scalar === 'int16' || scalar === 'uint16' ? toUint16(lane) : lane;
 
 /** A number as a lane of `scalar` holds it. */
 export const storedLane = (scalar: GlslScalar, value: number): number => laneStorer(scalar)(value);

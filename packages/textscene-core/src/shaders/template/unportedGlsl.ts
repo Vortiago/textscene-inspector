@@ -50,6 +50,9 @@ const FEATURE_OF: ReadonlyMap<string, string> = new Map(
   FEATURES.flatMap(([feature, names]) => names.map((name) => [name, feature] as const))
 );
 
+/** Every name a feature the port does not run owns. */
+export const UNPORTED_NAMES: readonly string[] = [...FEATURE_OF.keys()];
+
 /** The refusal for `name` when it belongs to a feature the port does not run, or nothing. */
 export function unportedRefusal(name: string): string | undefined {
   const feature = FEATURE_OF.get(name);

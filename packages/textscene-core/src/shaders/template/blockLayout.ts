@@ -41,7 +41,8 @@ export interface Layout {
   readonly size: number;
 }
 
-type StructOf = (type: string) => StructNode | undefined;
+/** The structs a program declares by name, a block's type among them. */
+export type StructOf = (type: string) => StructNode | undefined;
 
 /** A vec4's alignment: std140 rounds an array element and a struct up to it (rule 4 and rule 9). */
 const VEC4_ALIGNMENT = 16;

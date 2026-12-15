@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { computeStageLines } from './computeFile.js';
+
+const textOf = (source: Parameters<typeof computeStageLines>[0]) =>
+  computeStageLines(source)
+    .map((line) => line.text)
+    .join('\n');
+
+describe('a version text', () => {
+  it('decodes a C escape the way Godot does, one pair after another', () => {
+    const text = `#[versions]
+a = "x\\\\ny\\nz";
+#[compute]
+#version 450
+VERSION_DEFINES
+`;
+    expect(textOf({ path: 'res://shader.glsl', text, version: 'a' })).toContain('x\\\ny\nz');
+  });
+});
+
+describe('an include path', () => {
+  const shader = (path: string) => `#[compute]
+#version 450
+#include "${path}"
+`;
+  const readInclude = (requested: string) => (requested === 'res://common.glsl' ? '// found' : undefined);
+
+  it('starts from the folder of the includer', () => {
+    const source = { path: 'res://shaders/main.glsl', text: shader('../common.glsl'), readInclude };
+    expect(textOf(source)).toContain('// found');
+  });
+
+  it('leaves a parent step that has no folder to remove, as Godot does', () => {
+    const source = { path: 'main.glsl', text: shader('../common.glsl'), readInclude: (path: string) => path };
+    expect(textOf(source)).toContain('../common.glsl');
+  });
+});

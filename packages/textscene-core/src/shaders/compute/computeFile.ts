@@ -1,3 +1,5 @@
+import { cUnescape } from '../../godot/string/escapes.js';
+import { getBaseDir, isAbsolutePath, pathJoin, simplifyPath } from '../../godot/string/string.js';
 import { BUILT_IN_SHADER_INCLUDES } from '../../godot/rendering/shaderIncludes.js';
 import { TEMPLATE_FILES } from '../template/templateFiles.generated.js';
 import type { StageLine } from '../template/stages.js';
@@ -128,25 +130,8 @@ function readVersion(text: string, versions: Map<string, string>, position: Retu
       `Version text must be quoted using "", instead found '${value}'.`,
       position
     );
-  versions.set(name, `\n${unescapeC(value.slice(1, -1))}\n\n`);
+  versions.set(name, `\n${cUnescape(value.slice(1, -1))}\n\n`);
 }
-
-const C_ESCAPES: Readonly<Record<string, string>> = {
-  n: '\n',
-  t: '\t',
-  r: '\r',
-  '"': '"',
-  "'": "'",
-  '\\': '\\',
-  a: '\x07',
-  b: '\b',
-  f: '\f',
-  v: '\v',
-};
-
-/** `String::c_unescape`: the escapes of a C string literal. */
-const unescapeC = (text: string) =>
-  text.replace(/\\(.)/g, (whole, letter: string) => C_ESCAPES[letter] ?? whole);
 
 /** The lines an `#include` adds, framed by the empty lines Godot adds around the text (`:132`). */
 function includedLines(stripped: string, source: ComputeSource, line: number): StageLine[] {
@@ -168,20 +153,8 @@ function includedLines(stripped: string, source: ComputeSource, line: number): S
 }
 
 /** A relative include starts from its includer's folder (resource_importer_shader_file.cpp:80). */
-function includePath(from: string, path: string): string {
-  if (path.startsWith('/') || path.includes('://')) return path;
-  const folder = from.includes('/') ? from.slice(0, from.lastIndexOf('/') + 1) : '';
-  return normalised(`${folder}${path}`);
-}
-
-function normalised(path: string): string {
-  const parts: string[] = [];
-  for (const part of path.split('/')) {
-    if (part === '..') parts.pop();
-    else if (part !== '.') parts.push(part);
-  }
-  return parts.join('/');
-}
+const includePath = (from: string, path: string): string =>
+  isAbsolutePath(path) ? path : simplifyPath(pathJoin(getBaseDir(from), path));
 
 /** `VERSION_DEFINES` replaced as text, each added line placed where the word was. */
 function withVersionDefines(lines: readonly StageLine[], defines: string): StageLine[] {

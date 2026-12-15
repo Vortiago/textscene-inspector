@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { glslShapeOf, isSixteenBit } from './glslTypes.js';
+import { glslShapeOf, isScalarShape, isSixteenBit, laneCountOf } from './glslTypes.js';
 
 /** The value a uniform of `type` holds before the caller writes one: zero, as an unwritten GPU buffer. */
 export function initialValue(type: string): unknown {
@@ -7,12 +7,12 @@ export function initialValue(type: string): unknown {
   if (!shape || isSixteenBit(shape.scalar))
     throw new Error(`expected a uniform of a value type the emitter writes, got ${type}`);
   const zero = shape.scalar === 'bool' ? false : 0;
-  if (shape.columns === 1 && shape.rows === 1) return zero;
+  if (isScalarShape(shape)) return zero;
   if (shape.columns === 1) return VECTORS[shape.rows]!();
   const matrix = MATRICES[shape.columns];
   if (!matrix || shape.rows !== shape.columns)
     throw new Error(`expected a square matrix uniform of 2 to 4 columns, got ${type}`);
-  return matrix().fromArray(new Array(shape.columns * shape.rows).fill(0));
+  return matrix().fromArray(new Array(laneCountOf(shape)).fill(0));
 }
 
 /** The three.js vector of each component count, which three binds as a vector of the uniform's type. */

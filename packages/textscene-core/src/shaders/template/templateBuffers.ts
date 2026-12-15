@@ -7,6 +7,7 @@ import type { BlockMember } from './blockReader.js';
 import { globalShaderUniformsOf } from '../uniforms/globalShaderUniforms.js';
 import { FrameRowStore, RowStore } from './rowStore.js';
 import { RowBlock } from './rowBlock.js';
+import { lastLayoutOf } from './layoutEntries.js';
 import type { InterfaceBlockNode } from './templateTree.js';
 import { UniformBufferBlock } from './uniformBufferBlock.js';
 
@@ -91,9 +92,9 @@ export class TemplateBuffers {
 
 /** A buffer block's packing: Godot names std430 or std140 on each. */
 function packingOf(block: InterfaceBlockNode): BlockPacking {
-  const named = block.qualifiers.layout.find((entry) => entry.name === 'std430' || entry.name === 'std140');
+  const named = lastLayoutOf(block.qualifiers, ['std430', 'std140']);
   if (!named) throw new Error(`expected std430 or std140 on buffer ${block.blockName}, found neither`);
-  return named.name as BlockPacking;
+  return named;
 }
 
 // The frame's renderer proxies the WebGLRenderer (WebGLNodesHandler.js:211): the context keys the buffer.

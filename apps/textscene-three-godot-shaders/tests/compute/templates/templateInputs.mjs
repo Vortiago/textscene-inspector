@@ -1,8 +1,11 @@
 import { FLOAT_LANES, hexOf, patternBytes } from '../caseResources.mjs';
 
-/** Small values a template reads as sizes, counts, indices and colours, so its loops end and reads land. */
-const floatAt = (index) => ((index * 7) % 16) / 16 + 1 / 16;
-const intAt = (index) => (index % 8) + 1;
+/** Small values keep a template's loops ending and reads landing; a normalised one stays below half. */
+const FILL = { floatStride: 7, floatSteps: 16, intValues: 8, normStride: 4099, normMask: 0x7fff };
+
+const floatAt = (index) =>
+  ((index * FILL.floatStride) % FILL.floatSteps) / FILL.floatSteps + 1 / FILL.floatSteps;
+const intAt = (index) => (index % FILL.intValues) + 1;
 const boolAt = (index) => index % 2;
 
 const LANE_BYTES = 4;
@@ -60,7 +63,8 @@ export function filledImage(format, texels) {
   const length = texels * channels.count;
   const isFloat = channels.encoding === 'SFLOAT' || channels.encoding === 'UFLOAT';
   const isNormal = channels.encoding.endsWith('NORM');
-  const value = (index) => (isFloat ? floatAt(index) : isNormal ? (index * 4099) & 0x7fff : intAt(index));
+  const value = (index) =>
+    isFloat ? floatAt(index) : isNormal ? (index * FILL.normStride) & FILL.normMask : intAt(index);
   const Array16 = isFloat ? Float16Array : Uint16Array;
   const Array32 = isFloat ? Float32Array : Uint32Array;
   const ArrayOf = channels.bits === 16 ? Array16 : Array32;

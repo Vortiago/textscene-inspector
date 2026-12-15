@@ -1,23 +1,21 @@
 import { warn } from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { groupBatches, mergedBytes } from './batches.js';
-import { specialisedWorkgroupSize, type ComputeProgram } from './computeProgram.js';
+import { bindingsBySlot } from './bindingSlots.js';
+import { checkDispatch } from './checkDispatch.js';
+import { workgroupSizeOf, type ComputeProgram } from './computeProgram.js';
 import type { GroupRange } from './cpu/runDispatch.js';
 import { StepLimitError } from './cpu/frame.js';
 import {
-  bindingsByKey,
-  checkDispatch,
   DEFAULT_STEP_LIMIT,
-  dispatchCompute,
+  dispatchChecked,
   groupCountOf,
-  invocationsOf,
-  keyOf,
-  type ComputeBinding,
-  type ComputeDispatch,
+  invocationCount,
   type ComputeResult,
   type GroupsResult,
   withBindingBytes,
 } from './dispatchCompute.js';
+import type { ComputeBinding, ComputeDispatch } from './dispatchTypes.js';
 import { hasCrossGroupAtomics } from './groupIndependence.js';
 import type { ComputeGpu } from './webgl2/webgl2Compute.js';
 import { messageOf } from './webgl2/webgl2Plan.js';
@@ -206,7 +204,7 @@ export class ComputeRunner {
         )
       );
       return {
-        ...mergedResult(dispatch, parts),
+        ...mergedResult(program, dispatch, parts),
         path: 'cpu workers',
         reason: reasonOf(program, ranges.length),
       };
@@ -221,18 +219,14 @@ export class ComputeRunner {
   }
 
   private inThread(program: ComputeProgram, dispatch: ComputeDispatch): ComputeResult {
-    const result = dispatchCompute(program, dispatch);
+    const result = dispatchChecked(program, dispatch);
     return this.createWorker ? { ...result, reason: NO_WORKER_REASON } : result;
   }
 
   private rangesOf(program: ComputeProgram, dispatch: ComputeDispatch): GroupRange[] {
     const groups = groupCountOf(dispatch);
     if (hasCrossGroupAtomics(program)) return [{ first: 0, end: groups }];
-    const workgroupSize = specialisedWorkgroupSize(
-      program,
-      (id) => dispatch.specialization?.find((constant) => constant.id === id)?.value
-    );
-    const invocations = invocationsOf(workgroupSize, groups);
+    const invocations = invocationCount(workgroupSizeOf(program, dispatch), groups);
     const batches = Math.min(this.workerCount, Math.ceil(invocations / INVOCATIONS_PER_BATCH_AT_LEAST));
     return groupBatches(groups, batches);
   }
@@ -284,23 +278,28 @@ function reasonOf(program: ComputeProgram, batches: number): string {
 }
 
 /** The batches' writes merged in group order, and their costs summed; throws past the step limit in all. */
-function mergedResult(dispatch: ComputeDispatch, parts: readonly GroupsResult[]): GroupsResult {
+function mergedResult(
+  program: ComputeProgram,
+  dispatch: ComputeDispatch,
+  parts: readonly GroupsResult[]
+): GroupsResult {
   if (parts.length === 1) return parts[0]!;
   const steps = sum(parts, (part) => part.statistics.steps);
   const stepLimit = dispatch.stepLimit ?? DEFAULT_STEP_LIMIT;
   if (steps > stepLimit) throw stepLimitError(parts, stepLimit);
-  const byKey = bindingsByKey(dispatch);
-  const bindings = parts[0]!.bindings.map((first, index): ComputeBinding => {
-    const given = byKey.get(keyOf(first))!;
-    return withBindingBytes(given, first, (original, element) =>
-      mergedBytes(
-        original,
-        parts.map((part) => {
-          const written = part.bindings[index]!;
-          const bytes = written.images?.[element]?.bytes ?? written.image?.bytes ?? written.buffer!;
-          return { bytes, written: part.writes![index]![element]! };
-        })
-      )
+  const given = bindingsBySlot(program.slots, dispatch);
+  const bindings = parts[0]!.bindings.map((first, slot): ComputeBinding => {
+    return withBindingBytes(
+      given[slot]!,
+      (_original, element) =>
+        mergedBytes(
+          parts.map((part) => {
+            const written = part.bindings[slot]!;
+            const bytes = written.images?.[element]?.bytes ?? written.image?.bytes ?? written.buffer!;
+            return { bytes, written: part.writes![slot]![element] };
+          })
+        ),
+      first
     );
   });
   const firstInvalidAccess = parts.find((part) => part.firstInvalidAccess)?.firstInvalidAccess;

@@ -1,10 +1,15 @@
-import { MisplacedMemberError, type BlockPacking, type MatrixOrder } from '../template/blockLayout.js';
+import {
+  MisplacedMemberError,
+  type BlockPacking,
+  type MatrixOrder,
+  type StructOf,
+} from '../template/blockLayout.js';
 import type { DefaultLayoutNode, GlobalQualifiers, InterfaceBlockNode } from '../template/templateTree.js';
-import type { StructNode } from '../language/shaderTree.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { ComputeRefusal } from './computeRefusal.js';
 import { structType, type MemoryType } from './cpu/memory.js';
-import { hasLayout, lastLayoutOf, layoutNumber } from './layoutQualifiers.js';
+import { hasLayout, lastLayoutOf } from '../template/layoutEntries.js';
+import { layoutNumber } from './layoutQualifiers.js';
 
 /** The packing and the matrix order that a default layout gives the blocks declared after it. */
 export interface BlockDefaults {
@@ -23,8 +28,6 @@ export const NO_DEFAULTS: StorageDefaults = { uniform: {}, buffer: {} };
 const PACKINGS = ['std140', 'std430'] as const;
 const MATRIX_ORDERS = ['row_major', 'column_major'] as const;
 const BLOCK_MEMBER_LAYOUTS: readonly string[] = [...MATRIX_ORDERS, 'offset', 'align'];
-
-type Structs = (type: string) => StructNode | undefined;
 
 const refuse = (message: string, position: SourcePosition): never => {
   throw new ComputeRefusal('compile error', message, position);
@@ -65,7 +68,7 @@ export function blockLayoutOf(
   block: InterfaceBlockNode,
   defaults: BlockDefaults,
   fallbackPacking: BlockPacking,
-  structOf: Structs
+  structOf: StructOf
 ): MemoryType & { kind: 'struct' } {
   const { qualifiers, position } = block;
   if (block.arraySize !== undefined)

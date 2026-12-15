@@ -52,6 +52,51 @@ describe('webgl2Plan', () => {
     });
   });
 
+  describe('an image that an invocation loads', () => {
+    const COUNTER = 'layout(set = 0, binding = 0, r32f) uniform image2D img;\n';
+
+    it('leaves a program that loads an image after it stores to it to the CPU path', () => {
+      const body = `  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  imageStore(img, p, vec4(2.0));
+  memoryBarrierImage();
+  vec4 v = imageLoad(img, p);
+  imageStore(img, p, v + vec4(1.0));
+`;
+      expect(webgl2Plan(programOf(COUNTER, body))).toEqual({
+        reason:
+          'img is loaded after a store to it in one invocation, which a WebGL2 pass reads from before the dispatch',
+      });
+    });
+
+    it('leaves a program that stores to an image in a loop that loads it to the CPU path', () => {
+      const body = `  for (int i = 0; i < 2; i++) {
+    vec4 v = imageLoad(img, ivec2(gl_GlobalInvocationID.xy));
+    imageStore(img, ivec2(gl_GlobalInvocationID.xy), v + vec4(1.0));
+  }
+`;
+      expect(webgl2Plan(programOf(COUNTER, body))).toMatchObject({
+        reason: expect.stringContaining('img is loaded after'),
+      });
+    });
+
+    it('leaves a program that loads the image in a helper after a store to the CPU path', () => {
+      const helper = 'vec4 read(ivec2 p) { return imageLoad(img, p); }\n';
+      const body = `  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  imageStore(img, p, vec4(2.0));
+  imageStore(img, p, read(p));
+`;
+      expect(webgl2Plan(programOf(COUNTER + helper, body))).toMatchObject({
+        reason: expect.stringContaining('img is loaded after'),
+      });
+    });
+
+    it('plans a program that loads each texel before it stores to it', () => {
+      const body =
+        '  ivec2 p = ivec2(gl_GlobalInvocationID.xy);\n  imageStore(img, p, imageLoad(img, p) + vec4(1.0));\n';
+      expect(webgl2Plan(programOf(COUNTER, body))).toMatchObject({ draws: [{ target: { kind: 'image' } }] });
+    });
+  });
+
   it('leaves a program with a push constant block to the CPU path', () => {
     const params = 'layout(push_constant, std430) uniform Params { float scale; } params;\n';
     const plan = webgl2Plan(programOf(IMAGES + params, STORE));

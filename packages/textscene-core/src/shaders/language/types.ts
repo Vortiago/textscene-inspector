@@ -1,3 +1,5 @@
+import { matrixName } from '../template/glslTypes.js';
+
 /** A Godot type name, `float` or `ivec3`. */
 export type ValueType = string;
 
@@ -28,8 +30,7 @@ function shapes(): Map<ValueType, TypeShape> {
   }
   for (const columns of [2, 3, 4])
     for (const rows of [2, 3, 4]) {
-      const name = columns === rows ? `mat${columns}` : `mat${columns}x${rows}`;
-      entries.push([name, { scalar: 'float', lanes: columns * rows, columns, rows }]);
+      entries.push([matrixName(columns, rows), { scalar: 'float', lanes: columns * rows, columns, rows }]);
     }
   return new Map(entries);
 }
@@ -51,8 +52,49 @@ export const isTextureType = (type: string): boolean => /^[iu]?texture[A-Z0-9]/.
 /** Whether `type` is a storage image: `image2D`, `uimage3D`. */
 export const isImageType = (type: string): boolean => /^[iu]?image[A-Z0-9]/.test(type);
 
+/** What the name of a sampler, texture or image type says: `uimage2DArray`, `sampler2DMS`, `samplerCube`. */
+export interface OpaqueTypeInfo {
+  readonly kind: 'sampler' | 'texture' | 'image';
+  /** The texture shape: `1D`, `2D`, `3D`, `Cube`, `2DRect` or `Buffer`. */
+  readonly texture: string;
+  /** The lanes of its size query: one for each axis, a layer count as the last. */
+  readonly dimensions: number;
+  readonly isArrayed: boolean;
+  readonly isMultisample: boolean;
+  /** The scalar of a texel: `float`, or `int` and `uint` for an `i` and a `u` prefix. */
+  readonly scalar: 'float' | 'int' | 'uint';
+}
+
+const OPAQUE_TYPE = /^([iu]?)(sampler|texture|image)(1D|2D|3D|Cube|2DRect|Buffer)(MS)?(Array)?(?:Shadow)?$/;
+
+const TEXEL_SCALARS = { '': 'float', i: 'int', u: 'uint' } as const;
+
+const SIZE_AXES: Readonly<Record<string, number>> = {
+  '1D': 1,
+  Buffer: 1,
+  '2D': 2,
+  '2DRect': 2,
+  Cube: 2,
+  '3D': 3,
+};
+
+/** The properties of a sampler, texture or image type, or nothing for any other type. */
+export function opaqueTypeInfo(type: ValueType): OpaqueTypeInfo | undefined {
+  const match = OPAQUE_TYPE.exec(type);
+  if (!match) return undefined;
+  const [, prefix, kind, texture, multisample, array] = match;
+  return {
+    kind: kind as OpaqueTypeInfo['kind'],
+    texture: texture!,
+    dimensions: SIZE_AXES[texture!]! + (array ? 1 : 0),
+    isArrayed: array !== undefined,
+    isMultisample: multisample !== undefined,
+    scalar: TEXEL_SCALARS[prefix as keyof typeof TEXEL_SCALARS],
+  };
+}
+
 /** Whether `type` reads a multisample texture: `sampler2DMS`, `texture2DMSArray`. */
-export const isMultisampleType = (type: string): boolean => /2DMS(Array)?$/.test(type);
+export const isMultisampleType = (type: ValueType): boolean => opaqueTypeInfo(type)?.isMultisample === true;
 
 /** The texture kind a sampler type reads: 2D, a cube, 3D, 2D layers, or cubes as layers. */
 export type TextureKind = 'flat' | 'cube' | 'volume' | 'layers' | 'cubes';

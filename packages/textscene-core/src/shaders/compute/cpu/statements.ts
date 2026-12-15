@@ -4,6 +4,7 @@ import { isBarrier } from './calls.js';
 import type { ExpressionCompiler } from './expressions.js';
 import { step, type ComputeTraceEntry, type Frame } from './frame.js';
 import type { Value } from './lanes.js';
+import type { Evaluate } from './places.js';
 import { cloned, zeroValue } from './values.js';
 
 /** How a statement ends: next, out of a loop or switch, a loop's next pass, or out of the function. */
@@ -137,6 +138,13 @@ export class StatementCompiler {
         traced(frame.invocation.trace, node.position, frame.locals[slot]!);
       };
     });
+    if (stores.length === 1) {
+      const [only] = stores;
+      return (frame) => {
+        only!(frame);
+        return FLOW.Next;
+      };
+    }
     return (frame) => {
       for (const store of stores) store(frame);
       return FLOW.Next;
@@ -185,11 +193,11 @@ export class StatementCompiler {
         run: (frame) => (condition(frame) ? runThen(frame) : runOtherwise ? runOtherwise(frame) : FLOW.Next),
       };
     }
-    const [stepsThen, stepsOtherwise] = [stepsOf(then), otherwise && stepsOf(otherwise)];
     return {
       steps: function* (frame) {
-        if (condition(frame)) return yield* stepsThen(frame);
-        return stepsOtherwise ? yield* stepsOtherwise(frame) : FLOW.Next;
+        const chosen = condition(frame) ? then : otherwise;
+        if (!chosen) return FLOW.Next;
+        return chosen.steps ? yield* chosen.steps(frame) : chosen.run(frame);
       },
     };
   }
@@ -198,7 +206,6 @@ export class StatementCompiler {
   private loop(node: ControlFlowNode): Part {
     const { expressions, blocks, position } = node;
     const isFor = node.flow === 'FLOW_OP_FOR';
-    const isDo = node.flow === 'FLOW_OP_DO';
     const init = isFor
       ? sequence(blocks[0]!.statements.map((statement) => this.statement(statement)))
       : undefined;
@@ -211,21 +218,19 @@ export class StatementCompiler {
       ? blocks[2]!.statements.map((statement) => this.compiler.expression(statement as never))
       : [];
     const body = this.block((isFor ? blocks[3]! : blocks[0]!).statements);
-    const isOver = (frame: Frame, first: boolean) => !(isDo && first) && !condition(frame);
-    const next = (frame: Frame) => {
-      for (const update of updates) update(frame);
-    };
+    const next = updatesOf(updates);
+    // A `do` runs its body once before it tests the condition.
+    const isDo = node.flow === 'FLOW_OP_DO';
     if (!body.steps) {
       const runBody = body.run!;
       return {
         run: (frame) => {
           runInit?.(frame);
-          for (let first = true; ; first = false) {
-            if (isOver(frame, first)) return FLOW.Next;
+          for (let isFirst = isDo; ; isFirst = false) {
+            if (!isFirst && !condition(frame)) return FLOW.Next;
             step(frame, position);
-            const flow = runBody(frame);
-            if (flow === FLOW.Break) return FLOW.Next;
-            if (flow === FLOW.Return) return flow;
+            const exit = loopExit(runBody(frame));
+            if (exit !== FLOW.Continue) return exit;
             next(frame);
           }
         },
@@ -235,12 +240,11 @@ export class StatementCompiler {
     return {
       steps: function* (frame) {
         runInit?.(frame);
-        for (let first = true; ; first = false) {
-          if (isOver(frame, first)) return FLOW.Next;
+        for (let isFirst = isDo; ; isFirst = false) {
+          if (!isFirst && !condition(frame)) return FLOW.Next;
           step(frame, position);
-          const flow = yield* stepsBody(frame);
-          if (flow === FLOW.Break) return FLOW.Next;
-          if (flow === FLOW.Return) return flow;
+          const exit = loopExit(yield* stepsBody(frame));
+          if (exit !== FLOW.Continue) return exit;
           next(frame);
         }
       },
@@ -273,13 +277,13 @@ export class StatementCompiler {
         },
       };
     }
-    const steps = bodies.map(stepsOf);
     return {
       steps: function* (frame) {
         const first = firstOf(frame);
         if (first === -1) return FLOW.Next;
-        for (let index = first; index < steps.length; index++) {
-          const flow = yield* steps[index]!(frame);
+        for (let index = first; index < bodies.length; index++) {
+          const body = bodies[index]!;
+          const flow = body.steps ? yield* body.steps(frame) : body.run(frame);
           if (flow === FLOW.Break) return FLOW.Next;
           if (flow !== FLOW.Next) return flow;
         }
@@ -289,7 +293,7 @@ export class StatementCompiler {
   }
 }
 
-/** Statements run in order until one ends otherwise than `Next`. */
+/** Statements run in order until one ends otherwise than `Next`; only a part that waits is a generator. */
 function sequence(parts: readonly Part[]): Part {
   if (parts.every((part) => !part.steps)) {
     const runs = parts.map((part) => part.run!);
@@ -303,15 +307,28 @@ function sequence(parts: readonly Part[]): Part {
       },
     };
   }
-  const steps = parts.map(stepsOf);
   return {
     steps: function* (frame) {
-      for (const run of steps) {
-        const flow = yield* run(frame);
+      for (const part of parts) {
+        const flow = part.steps ? yield* part.steps(frame) : part.run(frame);
         if (flow !== FLOW.Next) return flow;
       }
       return FLOW.Next;
     },
+  };
+}
+
+/** What a loop does once its body ends: `Continue` goes on, any other flow leaves the loop. */
+function loopExit(flow: Flow): Flow {
+  if (flow === FLOW.Break) return FLOW.Next;
+  return flow === FLOW.Return ? flow : FLOW.Continue;
+}
+
+/** The updates of a `for` run in order; one update, the common case, runs without a loop. */
+function updatesOf(updates: readonly Evaluate[]): (frame: Frame) => void {
+  if (updates.length === 1) return updates[0]! as (frame: Frame) => void;
+  return (frame) => {
+    for (const update of updates) update(frame);
   };
 }
 

@@ -5,7 +5,7 @@ import { glslShapeOf } from './glslTypes.js';
 import { lanesOf, padded } from './squareBuilders.js';
 import { squareOperator } from './squareOperator.js';
 import { zeroPadded } from './squarePadding.js';
-import { isMatrix, isVector, nonSquareShape, sideOf, squareType } from './squareShapes.js';
+import { isMatrixType, isVector, nonSquareShape, sideOf, squareType } from './squareShapes.js';
 
 /** A sum, difference, product or quotient where an operand or the result is a non-square matrix. */
 export function squareArithmetic(original: OperatorNode, parts: OperatorNode): Expression {
@@ -18,7 +18,7 @@ export function squareArithmetic(original: OperatorNode, parts: OperatorNode): E
       return squareVectorProduct(parts, 1, sideOf(leftShape), leftShape.rows);
     if (rightShape && isVector(left.type))
       return squareVectorProduct(parts, 0, sideOf(rightShape), rightShape.columns);
-    if ((leftShape || rightShape) && isMatrix(left.type) && isMatrix(right.type))
+    if ((leftShape || rightShape) && isMatrixType(left.type) && isMatrixType(right.type))
       return squareMatrixProduct(original, parts);
   }
   const squared = squareOperator(original, parts);
@@ -32,7 +32,7 @@ export const binaryOf = (op: string): string => op.replace('OP_ASSIGN_', 'OP_');
 /** Two matrices add to zeros where both have them: any other component-wise operation can fill them. */
 export function isSumOfMatrices(node: OperatorNode): boolean {
   const op = binaryOf(node.op);
-  return (op === 'OP_ADD' || op === 'OP_SUB') && node.operands.every((operand) => isMatrix(operand.type));
+  return (op === 'OP_ADD' || op === 'OP_SUB') && node.operands.every((operand) => isMatrixType(operand.type));
 }
 
 /** A product of squares, padded again when non-square: an infinite element times a padding zero is NaN. */

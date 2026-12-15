@@ -6,6 +6,7 @@ import { LANE_COUNT } from '../../../../scripts/godot-probes/probeShader.mjs';
 import { WRITES_OPERAND, operatorOf } from '../operators/operatorText.mjs';
 import { FLOAT_VALUES } from '../probes/inputs.mjs';
 import { isAnswerable } from './answerable.mjs';
+import { callClassesOf } from './callClasses.mjs';
 import { PROBES } from '../probes/probes.mjs';
 import { programSource, rowsOf } from './programTree.mjs';
 import { seededRandom } from './seededRandom.mjs';
@@ -182,6 +183,7 @@ export class ProgramWriter {
     return {
       name,
       rows: rowsOf(tree),
+      callClasses: callClassesOf(tree),
       source: programSource(program),
       inputs: this.inputs(parameters),
       ...program,

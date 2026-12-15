@@ -4,8 +4,8 @@ import type { MemoryType } from './memory.js';
 /** What a name stands for where the code reads it. */
 export type Binding =
   | { readonly kind: 'local'; readonly slot: number }
-  | { readonly kind: 'global'; readonly index: number }
-  | { readonly kind: 'shared'; readonly index: number }
+  | { readonly kind: 'global'; readonly slot: number }
+  | { readonly kind: 'shared'; readonly slot: number }
   | { readonly kind: 'constant'; readonly value: Value }
   /** A buffer member or block; the push constant block is the memory after the program's resources. */
   | { readonly kind: 'memory'; readonly resource: number; readonly offset: number; readonly type: MemoryType }

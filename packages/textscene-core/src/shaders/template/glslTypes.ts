@@ -29,14 +29,25 @@ const SCALAR_NAME: Readonly<Record<GlslScalar, string>> = {
   uint16: 'uint16_t',
 };
 
+/** The lanes of a value of `shape`, a matrix's columns one after the other. */
+export const laneCountOf = (shape: GlslShape): number => shape.columns * shape.rows;
+
+/** Whether a value of `shape` is one lane. */
+export const isScalarShape = (shape: GlslShape): boolean => shape.columns === 1 && shape.rows === 1;
+
+/** Whether `shape` is a matrix, not a scalar or a vector. */
+export const isMatrixShape = (shape: GlslShape): boolean => shape.columns > 1;
+
+/** `mat3` for a square matrix and `mat3x4` for another, `f16mat` in place of `mat` for half floats. */
+export const matrixName = (columns: number, rows: number, prefix = 'mat'): string =>
+  columns === rows ? `${prefix}${columns}` : `${prefix}${columns}x${rows}`;
+
 /** The name of a value type: `float`, `uvec3`, `mat3`, `mat3x4`, `f16vec2`, `u16vec3`. */
 export function shapeName(shape: GlslShape): string {
   if (shape.columns === 1)
     return shape.rows === 1 ? SCALAR_NAME[shape.scalar] : `${VECTOR_PREFIX[shape.scalar]}${shape.rows}`;
   const prefix = shape.scalar === 'float16' ? 'f16mat' : 'mat';
-  return shape.columns === shape.rows
-    ? `${prefix}${shape.columns}`
-    : `${prefix}${shape.columns}x${shape.rows}`;
+  return matrixName(shape.columns, shape.rows, prefix);
 }
 
 function valueShapes(): Map<string, GlslShape> {
@@ -129,7 +140,7 @@ export function convertsImplicitly(from: string, to: string): boolean {
   const source = SHAPES.get(from);
   const target = SHAPES.get(to);
   if (!source || !target || source.columns !== target.columns || source.rows !== target.rows) return false;
-  if (source.columns > 1 && source.scalar !== 'float16') return false;
+  if (isMatrixShape(source) && source.scalar !== 'float16') return false;
   return CONVERSIONS[source.scalar]?.includes(target.scalar) ?? false;
 }
 
@@ -180,12 +191,14 @@ export function baseTypeOf(type: string): string {
 export function lengthOf(type: string): number {
   const shape = SHAPES.get(type);
   if (!shape) return 0;
-  return shape.columns > 1 ? shape.columns : shape.rows;
+  return isMatrixShape(shape) ? shape.columns : shape.rows;
 }
 
 /** The type of part `index` of an initialiser list of a vector or a matrix: a scalar or a column. */
 export function initialiserPart(type: string, index: number): SizedType | undefined {
   const shape = SHAPES.get(type);
   if (!shape || index >= lengthOf(type)) return undefined;
-  return { type: shapeName({ scalar: shape.scalar, columns: 1, rows: shape.columns > 1 ? shape.rows : 1 }) };
+  return {
+    type: shapeName({ scalar: shape.scalar, columns: 1, rows: isMatrixShape(shape) ? shape.rows : 1 }),
+  };
 }

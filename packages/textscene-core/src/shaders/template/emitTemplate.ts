@@ -32,6 +32,7 @@ import { TemplateUniforms } from './templateUniforms.js';
 import { samplerNodeOf } from '../uniforms/samplerNodes.js';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from './templateTree.js';
+import { hasLayout } from './layoutEntries.js';
 import { perObject } from '@textscene/utils/perObject';
 
 /** Each `in` global, built-in and material uniform a stage reads, and each varying the next stage reads. */
@@ -296,8 +297,7 @@ function uniformGlobals(
 
 /** Godot's pipeline sets each draw's specialisation constants, so a binding writes them. */
 const isSpecialisationConstant = (global: GlobalNode) =>
-  global.qualifiers.words.includes('const') &&
-  global.qualifiers.layout.some(({ name }) => name === 'constant_id');
+  global.qualifiers.words.includes('const') && hasLayout(global.qualifiers, 'constant_id');
 
 /** A `const` array a computed index may read, so `main` holds it in a variable: `halton_map`. */
 const isConstantArray = (global: GlobalNode) =>

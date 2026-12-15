@@ -2,18 +2,11 @@ import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { computeLoadedName } from '../../template/compute/loadedImages.js';
 import { TiledDispatch, type StoredImage } from '../../template/compute/tiledDispatch.js';
-import type { ComputeProgram, ComputeResource } from '../computeProgram.js';
+import { bindingsBySlot } from '../bindingSlots.js';
+import { workgroupSizeOf, type ComputeProgram, type ComputeResource } from '../computeProgram.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName } from '../cpu/images.js';
-import {
-  bindingsByKey,
-  groupCountOf,
-  invocationsOf,
-  keyOf,
-  type ComputeBinding,
-  type ComputeDispatch,
-  type ComputeImage,
-  type ComputeResult,
-} from '../dispatchCompute.js';
+import { groupCountOf, invocationCount, type ComputeResult } from '../dispatchCompute.js';
+import type { ComputeBinding, ComputeDispatch, ComputeImage } from '../dispatchTypes.js';
 import { installNodesHandler } from '../../nodesHandler.js';
 import { messageOf, webgl2Plan } from './webgl2Plan.js';
 
@@ -208,8 +201,8 @@ export class Webgl2Compute implements ComputeGpu {
     const plan = this.plans(program);
     if ('reason' in plan) throw new Error(`expected a program the WebGL2 path runs, found: ${plan.reason}`);
     const tiled = plan.dispatch;
-    const byKey = bindingsByKey(dispatch);
-    const imageOf = (resource: ComputeResource) => byKey.get(keyOf(resource))!.image!;
+    const given = bindingsBySlot(program.slots, dispatch);
+    const imageOf = (resource: ComputeResource) => given[resource.slot]!.image!;
     const stored = new Set(
       tiled.draws.flatMap((draw) => (draw.target.kind === 'image' ? [draw.target.name] : []))
     );
@@ -222,16 +215,16 @@ export class Webgl2Compute implements ComputeGpu {
       throw error;
     }
     const bindings = program.resources.map((resource): ComputeBinding => {
-      const given = byKey.get(keyOf(resource))!;
+      const bound = given[resource.slot]!;
       const target = targets.get(resource.name);
-      if (!target) return given;
+      if (!target) return bound;
       return {
-        ...given,
-        image: { ...given.image!, bytes: readBack(this.renderer, target.target, given.image!) },
+        ...bound,
+        image: { ...bound.image!, bytes: readBack(this.renderer, target.target, bound.image!) },
       };
     });
     const groups = groupCountOf(dispatch);
-    const invocations = invocationsOf(program.workgroupSize, groups);
+    const invocations = invocationCount(workgroupSizeOf(program, dispatch), groups);
     return {
       bindings,
       path: 'webgl2',

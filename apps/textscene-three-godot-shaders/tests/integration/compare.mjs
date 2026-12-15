@@ -1,20 +1,8 @@
-import { lanesAgree, returnsFloat } from '../../../../scripts/godot-probes/laneAgreement.mjs';
+import { lanesAgree, returnsFloat, ulpDistance } from '../../../../scripts/godot-probes/laneAgreement.mjs';
 import { hex } from '../../../../scripts/godot-probes/record.mjs';
 
 /** Whether `probe` returns floats, whose NaN lanes agree whatever their bits. */
 export const isFloatResult = (probe) => returnsFloat(probe.source);
-
-/** The distance in units in the last place between two floats' bits, or Infinity across signs. */
-export function ulpDistance(a, b) {
-  if (a === b) return 0;
-  const signA = a >>> 31;
-  const signB = b >>> 31;
-  const magnitudeA = a & 0x7fffffff;
-  const magnitudeB = b & 0x7fffffff;
-  if (magnitudeA === 0 && magnitudeB === 0) return Infinity;
-  if (signA !== signB) return Infinity;
-  return Math.abs(magnitudeA - magnitudeB);
-}
 
 /** The transpiler's refusal of an expression that ends Godot as Godot evaluates it. */
 const ABORT_REFUSAL = /aborts on this expression/;

@@ -1,21 +1,20 @@
-import { computePasses, type ComputePass } from '../../template/compute/computePasses.js';
+import { computePasses, type ComputePass, type ComputeTarget } from '../../template/compute/computePasses.js';
 import {
   emitComputePass,
   UnemittedCallError,
   type ComputeDraw,
 } from '../../template/compute/emitComputePass.js';
+import { canDrawResource, canReadBackTarget } from '../../template/compute/tiledDispatch.js';
 import { isMultisampleType } from '../../language/types.js';
 import type { ComputeProgram } from '../computeProgram.js';
 import { formatOfName } from '../cpu/images.js';
 import { hasCrossGroupAtomics } from '../groupIndependence.js';
+import { imageLoadedAfterStore } from './loadedAfterStore.js';
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The draws that run a program, or why the existing WebGL2 lowering cannot run all of it. */
 export type Webgl2Plan = { readonly draws: readonly ComputeDraw[] } | { readonly reason: string };
-
-/** Targets the WebGL2 path draws and reads back: a fragment per texel, or a group's shared tile. */
-const DRAWN_TARGETS = new Set(['image', 'tile', 'shared']);
 
 /** A float or normalised channel survives a float target; an integer one needs the CPU path's bytes. */
 const isFloatImage = (format: string | undefined) => {
@@ -37,15 +36,24 @@ function declaredReason(program: ComputeProgram): string | undefined {
       return `${where} holds ${resource.format}, an integer format the WebGL2 path does not draw`;
     if (resource.type && isMultisampleType(resource.type))
       return `${where} is a ${resource.type}, which WebGL2 cannot read in a pass`;
-    if (resource.type && !/^(image|sampler)2D$/.test(resource.type))
+    if (resource.type && !canDrawResource(resource.type))
       return `${where} is a ${resource.type}; the WebGL2 path binds float 2D images only`;
   }
   if (program.pushConstant) return 'a push constant block, which the WebGL2 path does not bind';
   if (program.specializationConstants.length > 0)
     return 'specialisation constants, which the WebGL2 path does not set';
   if (hasCrossGroupAtomics(program)) return 'an atomic whose returned value a draw cannot give';
+  const reloaded = imageLoadedAfterStore(program);
+  if (reloaded !== undefined)
+    return `${reloaded} is loaded after a store to it in one invocation, which a WebGL2 pass reads from before the dispatch`;
   return undefined;
 }
+
+/** Why the WebGL2 path cannot read `target` back. */
+const unreadReason = (target: ComputeTarget) =>
+  target.kind === 'image'
+    ? 'a layered image pass, which the WebGL2 path does not read back'
+    : `a ${target.kind} pass, which the WebGL2 path does not read back`;
 
 /** Plans `program` on the existing WebGL2 passes only when they run every part of it. */
 export function webgl2Plan(program: ComputeProgram): Webgl2Plan {
@@ -57,12 +65,8 @@ export function webgl2Plan(program: ComputeProgram): Webgl2Plan {
   } catch (error) {
     return { reason: `the WebGL2 lowering refuses it: ${messageOf(error)}` };
   }
-  const undrawn = passes.find((pass) => !DRAWN_TARGETS.has(pass.target.kind));
-  if (undrawn) return { reason: `a ${undrawn.target.kind} pass, which the WebGL2 path does not read back` };
-  const layered = passes.find(
-    (pass) => pass.target.kind === 'image' && (pass.target.layer ?? pass.target.layers)
-  );
-  if (layered) return { reason: 'a layered image pass, which the WebGL2 path does not read back' };
+  const unread = passes.find((pass) => !canReadBackTarget(pass.target));
+  if (unread) return { reason: unreadReason(unread.target) };
   try {
     return { draws: passes.map((pass) => emitComputePass(pass)) };
   } catch (error) {

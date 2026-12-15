@@ -22,6 +22,14 @@ const modesOf = (text) => [...new Set(Array.from(text.matchAll(/\bMODE_\w+/g), (
 /** The template with one mode defined through a `#[versions]` section, as a user's file would. */
 const withMode = (text, mode) => (mode ? `#[versions]\n${VERSION} = "#define ${mode}\\n";\n${text}` : text);
 
+/** Mismatches with a cause the port does not own, by template file and mode. */
+const KNOWN_CAUSES = {
+  'environment/voxel_gi.glsl': {
+    MODE_UPDATE_MIPMAPS:
+      'order: the filled child indices name cells other invocations write in the same dispatch',
+  },
+};
+
 /** Godot's RenderingDevice compute templates, each with no mode and with each of its modes. */
 export function templateVariants(templateFiles) {
   return Object.entries(templateFiles)
@@ -110,6 +118,7 @@ export function templateCases(api, templateFiles) {
       files,
       shader: key,
       version: mode ? VERSION : undefined,
+      knownCause: KNOWN_CAUSES[key]?.[mode],
     };
     const { program } = compilation;
     if (!program) return { ...named, compileOnly: true, resources: [], dispatches: [] };

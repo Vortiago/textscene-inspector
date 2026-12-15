@@ -14,13 +14,19 @@ const TSL_NAMES: Readonly<Record<string, string>> = {
 const tslMember = (name: string) => (TSL as Record<string, unknown>)[TSL_NAMES[name] ?? name];
 
 /** Whether three/tsl has a function for the GLSL function `name`. */
-export const isTslFunction = (name: string): boolean => typeof tslMember(name) === 'function';
+const isTslFunction = (name: string): boolean => typeof tslMember(name) === 'function';
 
 /** three/tsl's function `name`, which takes any node of a GLSL type. */
 function tslFunction(name: string): (...operands: Node[]) => Node {
   if (!isTslFunction(name)) throw new Error(`expected a three/tsl function ${name}, found none`);
   return tslMember(name) as (...operands: Node[]) => Node;
 }
+
+/** Whether `builtInCall` has a node for `name`: a texture call, a composite or a three/tsl function. */
+export const canEmitBuiltIn = (name: string, row: InstructionRow): boolean =>
+  isTextureFunction(name) ||
+  isTslFunction(name) ||
+  (row.args !== undefined && compositeOf(name, row.args) !== undefined);
 
 /** The node of the call of `row`, the built-in `name`, over `operands`, a node for each argument. */
 export function builtInCall(name: string, row: InstructionRow, operands: readonly Node[]): Node {

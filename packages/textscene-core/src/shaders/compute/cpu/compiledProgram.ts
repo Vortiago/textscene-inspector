@@ -2,15 +2,17 @@ import type { CallNode, FunctionNode, Statement } from '../../language/shaderTre
 import { asWritten, GlslangFolding } from '../../language/glslangFolding.js';
 import { everyExpressionIn, isCall, someIn } from '../../language/treeWalk.js';
 import { glslShapeOf } from '../../template/glslTypes.js';
-import type { GlobalNode, InterfaceBlockNode } from '../../template/templateTree.js';
+import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from '../../template/templateTree.js';
 import { ComputeRefusal } from '../computeRefusal.js';
+import { hasLayout } from '../../template/layoutEntries.js';
 import { specialisedWorkgroupSize, structsOf, type ComputeProgram } from '../computeProgram.js';
 import { isBarrier } from './calls.js';
 import { ExpressionCompiler } from './expressions.js';
-import { step, type Frame, type Invocation, type RunState } from './frame.js';
+import { step, type Frame } from './frame.js';
 import { convertedLane, type Value } from './lanes.js';
-import type { Evaluate } from './places.js';
+import type { BoundPlace, Evaluate } from './places.js';
 import { Scope, type Binding } from './scope.js';
+import { specialisedStage } from './specialisedStage.js';
 import { FLOW, StatementCompiler, stepsOf, type Flow, type Execute, type Steps } from './statements.js';
 import { cloned, zeroValue, type StructOf } from './values.js';
 
@@ -19,7 +21,12 @@ export interface CompiledFunction {
   readonly parameterSlots: readonly number[];
   /** What an `out` parameter holds before the function writes it: GLSL leaves it undefined. */
   readonly parameterZeros: readonly Value[];
-  enter(caller: Frame, args: readonly Value[]): Frame;
+  /** The locals of one call, which the caller fills at `parameterSlots`. */
+  newLocals(): Value[];
+  /** Counts the call against the step budget, and gives the callee's frame over `locals`. */
+  enter(caller: Frame, locals: Value[]): Frame;
+  /** Counts the call alone, for a frame that serves each call of the function in turn. */
+  count(caller: Frame): void;
   run(frame: Frame): void;
   steps(frame: Frame): Generator<void, Flow>;
 }
@@ -70,6 +77,7 @@ export type SpecializationValues = ReadonlyMap<number, number | boolean>;
 /** A program compiled for one set of specialisation values: its entry, its memory and its workgroup. */
 export class CompiledProgram implements ProgramContext {
   readonly structOf: StructOf;
+  private readonly stage: TemplateStageNode;
   readonly folding = new GlslangFolding(asWritten);
   readonly workgroupSize: readonly [number, number, number];
   /** The shared variables a workgroup starts with. */
@@ -89,7 +97,8 @@ export class CompiledProgram implements ProgramContext {
     /** Compiles statements that record into the traced invocation's trace. */
     private readonly isTraced = false
   ) {
-    this.structOf = structsOf(program.stage);
+    this.stage = specialisedStage(program, specialization);
+    this.structOf = structsOf(this.stage);
     for (const name of COMPUTE_BUILT_INS) this.scope.declare(name, { kind: 'built-in', name });
     this.workgroupSize = specialisedWorkgroupSize(program, (id) => specialization.get(id));
     this.declareStage();
@@ -119,42 +128,34 @@ export class CompiledProgram implements ProgramContext {
 
   steppedCall(node: CallNode, compiler: ExpressionCompiler): Steps {
     const target = compiler.calleeOf(node)!;
-    const bind = compiler.callArguments(node);
+    const args = compiler.callArguments(node);
     return function* (frame) {
-      const { args, writeBack } = bind(frame);
-      const callee = target.enter(frame, args);
+      const bound: BoundPlace[] = [];
+      const callee = target.enter(frame, args.locals(frame, bound));
       yield* target.steps(callee);
-      writeBack(callee);
+      args.writeBack(callee, bound);
       return FLOW.Next;
     };
   }
 
   /** Each invocation's private globals, their initialisers run in the invocation (GLSL 4.60, 4.3). */
-  initialGlobals(invocation: Invocation, shared: Value[], run: RunState): void {
-    if (this.globalInits.length === 0) return;
-    const frame: Frame = { locals: [], invocation, shared, run };
+  initialGlobals(frame: Frame): void {
     for (const { index, value, zero } of this.globalInits)
-      invocation.globals[index] = value ? value(frame) : cloned(zero);
+      frame.invocation.globals[index] = value ? value(frame) : cloned(zero);
   }
 
   private declareStage(): void {
-    const resourceIndex = new Map(
-      this.program.resources.map((resource, index) => [
-        `${resource.set}:${resource.binding}:${resource.name}`,
-        index,
-      ])
-    );
     const compiler = new ExpressionCompiler(this, this.scope, { count: 0 });
-    for (const declaration of this.program.stage.declarations) {
+    for (const declaration of this.stage.declarations) {
       switch (declaration.kind) {
         case 'function':
           this.functionNodes.set(declaration.name, declaration);
           break;
         case 'interface block':
-          this.declareBlock(declaration, resourceIndex);
+          this.declareBlock(declaration);
           break;
         case 'global':
-          this.declareGlobal(declaration, compiler, resourceIndex);
+          this.declareGlobal(declaration, compiler);
           break;
         default:
           break;
@@ -162,25 +163,16 @@ export class CompiledProgram implements ProgramContext {
     }
   }
 
-  private resourceOf(
-    name: string,
-    qualifiers: GlobalNode['qualifiers'],
-    resourceIndex: Map<string, number>
-  ): number {
-    const number = (key: string) => {
-      const value = qualifiers.layout.find((entry) => entry.name === key)?.value;
-      return value?.kind === 'constant' ? Number(value.values[0]) : 0;
-    };
-    return resourceIndex.get(`${number('set')}:${number('binding')}:${name}`)!;
+  /** The index of the program's resource that the declaration `name` makes. */
+  private resourceOf(name: string): number {
+    return this.program.resources.find((resource) => resource.name === name)!.index;
   }
 
-  private declareBlock(block: InterfaceBlockNode, resourceIndex: Map<string, number>): void {
-    const isPushConstant = block.qualifiers.layout.some((entry) => entry.name === 'push_constant');
+  private declareBlock(block: InterfaceBlockNode): void {
+    const isPushConstant = hasLayout(block.qualifiers, 'push_constant');
     const name = block.instanceName ?? block.blockName;
     // The push constant block is the memory after the program's resources.
-    const resource = isPushConstant
-      ? this.program.resources.length
-      : this.resourceOf(name, block.qualifiers, resourceIndex);
+    const resource = isPushConstant ? this.program.resources.length : this.resourceOf(name);
     const layout = isPushConstant
       ? this.program.pushConstant!.layout
       : this.program.resources[resource]!.layout!;
@@ -192,26 +184,22 @@ export class CompiledProgram implements ProgramContext {
       this.scope.declare(member.name, { kind: 'memory', resource, offset: member.offset, type: member.type });
   }
 
-  private declareGlobal(
-    global: GlobalNode,
-    compiler: ExpressionCompiler,
-    resourceIndex: Map<string, number>
-  ): void {
+  private declareGlobal(global: GlobalNode, compiler: ExpressionCompiler): void {
     const { words } = global.qualifiers;
     for (const declarator of global.declarators) {
       const { name, arraySize, value } = declarator;
       if (words.includes('uniform')) {
         this.scope.declare(name, {
           kind: global.type === 'sampler' ? 'sampler' : 'image',
-          resource: this.resourceOf(name, global.qualifiers, resourceIndex),
+          resource: this.resourceOf(name),
         });
       } else if (words.includes('shared')) {
-        this.scope.declare(name, { kind: 'shared', index: this.sharedZeros.length });
+        this.scope.declare(name, { kind: 'shared', slot: this.sharedZeros.length });
         this.sharedZeros.push(zeroValue(global.type, arraySize, this.structOf));
       } else if (words.includes('const')) {
         this.scope.declare(name, {
           kind: 'constant',
-          value: this.constantOf(global, value && compiler.expression(value)),
+          value: this.constantOf(global, name, value && compiler.expression(value)),
         });
       } else {
         const index = this.globalCount++;
@@ -220,15 +208,14 @@ export class CompiledProgram implements ProgramContext {
           value: value && compiler.owned(value),
           zero: zeroValue(global.type, arraySize, this.structOf),
         });
-        this.scope.declare(name, { kind: 'global', index });
+        this.scope.declare(name, { kind: 'global', slot: index });
       }
     }
   }
 
   /** A `const` global's value, a specialisation constant's from the dispatch where it gives one. */
-  private constantOf(global: GlobalNode, value: Evaluate | undefined): Value {
-    const idEntry = global.qualifiers.layout.find((entry) => entry.name === 'constant_id')?.value;
-    const id = idEntry?.kind === 'constant' ? Number(idEntry.values[0]) : undefined;
+  private constantOf(global: GlobalNode, name: string, value: Evaluate | undefined): Value {
+    const id = this.program.specializationConstants.find((constant) => constant.name === name)?.id;
     const given = id === undefined ? undefined : this.specialization.get(id);
     const shape = glslShapeOf(global.type);
     if (given !== undefined && shape)
@@ -283,13 +270,12 @@ export class CompiledProgram implements ProgramContext {
     const fn: CompiledFunction = {
       parameterSlots,
       parameterZeros,
-      enter: (caller, args) => {
+      newLocals: () => new Array<Value>(slots.count),
+      enter: (caller, locals) => {
         step(caller, node.position);
-        const locals = new Array<Value>(slots.count);
-        for (let index = 0; index < parameterSlots.length; index++)
-          locals[parameterSlots[index]!] = args[index]!;
         return { locals, invocation: caller.invocation, shared: caller.shared, run: caller.run };
       },
+      count: (caller) => step(caller, node.position),
       run: (frame) => void compiled.run!(frame),
       steps: (frame) => compiled.steps!(frame),
     };

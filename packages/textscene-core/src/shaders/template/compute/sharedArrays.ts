@@ -1,6 +1,6 @@
 import { variable } from '../../language/lowering/nodes.js';
 import { swizzled } from '../../language/swizzle.js';
-import { writtenTargets } from '../../language/assignment.js';
+import { rootName, writtenTargets } from '../../language/assignment.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { BlockNode, Expression, Statement } from '../../language/shaderTree.js';
 import {
@@ -220,7 +220,7 @@ function groupTainted(body: BlockNode): Set<string> {
           if (isTaintedBranch || (value && reads(value))) mark(name);
       for (const expression of statementExpressions(statement))
         for (const target of writtenTargets(expression))
-          if (isTaintedBranch || reads(expression)) mark(rootOf(target));
+          if (isTaintedBranch || reads(expression)) mark(rootName(target));
       const isBranchTainted =
         isTaintedBranch || (statement.kind === 'control flow' && statement.expressions.some(reads));
       for (const nested of statementBlocks(statement)) changed = walk(nested, isBranchTainted) || changed;
@@ -229,11 +229,4 @@ function groupTainted(body: BlockNode): Set<string> {
   };
   while (walk(body, false));
   return tainted;
-}
-
-function rootOf(target: Expression): string {
-  if (target.kind === 'variable') return target.name;
-  if (target.kind === 'member' || target.kind === 'field') return rootOf(target.owner);
-  if (target.kind === 'array element') return rootOf(target.array);
-  throw new Error(`expected a place to write, got ${target.kind}`);
 }

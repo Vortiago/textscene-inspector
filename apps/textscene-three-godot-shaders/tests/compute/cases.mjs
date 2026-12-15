@@ -71,7 +71,7 @@ void main() {
 /** Each case's text after one edit of the ticket shader. */
 const editedTicket = (edit) => ({ files: { [SHADER]: edit(ticket()) }, shader: SHADER, resources: [] });
 
-export const COMPUTE_CASES = [
+const CASES = [
   ...[16, 1024, 16384].map((groups) =>
     orderedCase(`ordered lanes, ${groups} groups`, groups, orderedLanes())
   ),
@@ -147,3 +147,6 @@ export const COMPUTE_CASES = [
   ...RESOURCE_CASES,
   ...LAYOUT_CASES,
 ];
+
+/** Every case carries the path picked with WebGL2 offered: the workers, unless an image case says WebGL2. */
+export const COMPUTE_CASES = CASES.map((spec) => ({ expectedPath: 'cpu workers', ...spec }));

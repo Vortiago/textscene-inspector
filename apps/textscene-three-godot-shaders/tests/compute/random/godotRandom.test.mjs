@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { caseHash } from '../../../../../scripts/godot-probes/compute/record.mjs';
 import { compareCases } from '../compare.mjs';
 import { runCase } from '../runCase.mjs';
-import { KNOWN_COMPUTE_DIFFERENCES } from './knownComputeDifferences.mjs';
+import { isKnownComputeDifference } from './knownComputeDifferences.mjs';
 import { COMPUTE_CASES } from './randomComputeCases.mjs';
 
 const ANSWERS = JSON.parse(readFileSync(new URL('./godot-random-answers.json', import.meta.url), 'utf8'));
 
 const comparisons = await compareCases(COMPUTE_CASES, ANSWERS, runCase, caseHash);
-const isKnown = (comparison) => comparison.name in KNOWN_COMPUTE_DIFFERENCES;
+const isKnown = (comparison) => isKnownComputeDifference(comparison.name);
 
 describe("the shading language's random programs as compute dispatches, against Godot", () => {
   it.each(comparisons.filter((comparison) => !isKnown(comparison)).map((c) => [c.name, c]))(

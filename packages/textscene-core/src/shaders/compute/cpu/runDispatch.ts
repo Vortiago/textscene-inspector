@@ -31,6 +31,7 @@ function traceOf(run: RunState, groupId: readonly number[]) {
   return run.trace;
 }
 
+/** The invocations that wait together, each with its own ids and globals. */
 function invocationsOf(program: CompiledProgram, run: RunState, groupId: readonly number[]): Invocation[] {
   const [sizeX, sizeY, sizeZ] = program.workgroupSize;
   const [baseX, baseY, baseZ] = [groupId[0]! * sizeX!, groupId[1]! * sizeY!, groupId[2]! * sizeZ!];
@@ -52,18 +53,50 @@ function invocationsOf(program: CompiledProgram, run: RunState, groupId: readonl
   return invocations;
 }
 
-/** Every invocation reaches a barrier before any passes it, all a barrier promises (GLSL 4.60, 8.16). */
 function runGroup(program: CompiledProgram, run: RunState, groupId: readonly number[]): void {
   const shared = program.sharedZeros.map(cloned) as Value[];
+  if (program.mainWaits || run.traceTarget) runTogether(program, run, groupId, shared);
+  else runInTurn(program, run, groupId, shared);
+}
+
+/** Every invocation reaches a barrier before any passes it, all a barrier promises (GLSL 4.60, 8.16). */
+function runTogether(program: CompiledProgram, run: RunState, groupId: readonly number[], shared: Value[]) {
   const frames = invocationsOf(program, run, groupId).map((invocation): Frame => {
-    program.initialGlobals(invocation, shared, run);
-    return program.main.enter({ locals: [], invocation, shared, run }, []);
+    const frame: Frame = { locals: program.main.newLocals(), invocation, shared, run };
+    program.initialGlobals(frame);
+    program.main.count(frame);
+    return frame;
   });
   if (!program.mainWaits) {
     for (const frame of frames) program.main.run(frame);
     return;
   }
   runToBarriers(frames.map((frame) => program.main.steps(frame)));
+}
+
+/** One frame serves every invocation in turn: each declaration and initialiser writes its slot first. */
+function runInTurn(program: CompiledProgram, run: RunState, groupId: readonly number[], shared: Value[]) {
+  const [sizeX, sizeY, sizeZ] = program.workgroupSize as [number, number, number];
+  const base = [groupId[0]! * sizeX, groupId[1]! * sizeY, groupId[2]! * sizeZ];
+  const localId = [0, 0, 0];
+  const globalId = [0, 0, 0];
+  const invocation: Invocation = { localId, groupId, globalId, localIndex: 0, globals: [] };
+  const frame: Frame = { locals: program.main.newLocals(), invocation, shared, run };
+  for (let z = 0; z < sizeZ; z++)
+    for (let y = 0; y < sizeY; y++)
+      for (let x = 0; x < sizeX; x++) {
+        localId[0] = x;
+        localId[1] = y;
+        localId[2] = z;
+        globalId[0] = base[0]! + x;
+        globalId[1] = base[1]! + y;
+        globalId[2] = base[2]! + z;
+        invocation.localIndex = (z * sizeY + y) * sizeX + x;
+        frame.returned = undefined;
+        program.initialGlobals(frame);
+        program.main.count(frame);
+        program.main.run(frame);
+      }
 }
 
 /** Steps every live invocation to its next barrier, round by round, and drops each one that finishes. */

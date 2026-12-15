@@ -39,6 +39,9 @@ export function arraySizeOf(expression: Expression): number {
 /** The element count of an array of no size: the last member of a `buffer` block. */
 export const RUNTIME_SIZED = Number.POSITIVE_INFINITY;
 
+/** Whether the expression is an array value. */
+export const hasArraySize = (expression: Expression): boolean => arraySizeOf(expression) > 0;
+
 /** The element count of an array the shader sizes, or nothing for one value and for an array of no size. */
 export function fixedArraySizeOf(expression: Expression): number | undefined {
   const size = arraySizeOf(expression);

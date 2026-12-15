@@ -1,19 +1,18 @@
-import type { GlslShape } from '../../template/glslTypes.js';
+import { isMatrixShape, laneCountOf, type GlslShape } from '../../template/glslTypes.js';
 import { convertedLane, type Lane, type Value } from './lanes.js';
 import { shapeOf } from './operators.js';
 import type { Evaluate } from './places.js';
 
 const lanesOf = (value: Value): Lane[] => (Array.isArray(value) ? (value as Lane[]) : [value]);
 
-const laneCount = (shape: GlslShape) => shape.columns * shape.rows;
-
 /** A matrix from a matrix: the shared lanes kept, the rest from the identity (GLSL 4.60, 5.4.2). */
 function resizedMatrix(from: GlslShape, to: GlslShape, value: Value): Value {
-  const source = value as number[];
-  return Array.from({ length: laneCount(to) }, (_, lane) => {
+  const source = value as Lane[];
+  return Array.from({ length: laneCountOf(to) }, (_, lane) => {
     const column = Math.floor(lane / to.rows);
     const row = lane % to.rows;
-    if (column < from.columns && row < from.rows) return source[column * from.rows + row]!;
+    if (column < from.columns && row < from.rows)
+      return convertedLane(from.scalar, to.scalar, source[column * from.rows + row]!);
     return column === row ? 1 : 0;
   });
 }
@@ -23,12 +22,13 @@ function constructor(type: string, operandTypes: readonly string[]): (operands: 
   const target = shapeOf(type);
   const sources = operandTypes.map(shapeOf);
   const convert = (lane: Lane, from: GlslShape) => convertedLane(from.scalar, target.scalar, lane);
-  const count = laneCount(target);
+  const count = laneCountOf(target);
   if (sources.length === 1) {
     const source = sources[0]!;
-    const isOneLane = laneCount(source) === 1;
-    if (target.columns > 1 && source.columns > 1) return ([value]) => resizedMatrix(source, target, value!);
-    if (target.columns > 1 && isOneLane)
+    const isOneLane = laneCountOf(source) === 1;
+    if (isMatrixShape(target) && isMatrixShape(source))
+      return ([value]) => resizedMatrix(source, target, value!);
+    if (isMatrixShape(target) && isOneLane)
       return ([value]) => {
         const lane = convert(lanesOf(value!)[0]!, source);
         return Array.from({ length: count }, (_, index) =>
@@ -56,10 +56,10 @@ export function construction(
 ): Evaluate {
   const target = shapeOf(type);
   const isDirect =
-    operandTypes.length === laneCount(target) &&
+    operandTypes.length === laneCountOf(target) &&
     operandTypes.every((operandType) => {
       const source = shapeOf(operandType);
-      return laneCount(source) === 1 && source.scalar === target.scalar;
+      return laneCountOf(source) === 1 && source.scalar === target.scalar;
     });
   if (!isDirect) {
     const build = constructor(type, operandTypes);

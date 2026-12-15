@@ -12,7 +12,7 @@ import {
   zero,
 } from './squareBuilders.js';
 import { squareOperator } from './squareOperator.js';
-import { isMatrix, nonSquareShape, sideOf, squareType } from './squareShapes.js';
+import { isMatrixType, nonSquareShape, sideOf, squareType } from './squareShapes.js';
 
 /** The lanes of a constant of a non-square type, laid out as the lanes of its square. */
 export function squareConstant(value: ConstantNode): ConstantNode {
@@ -35,7 +35,7 @@ export function squareConstruction(original: OperatorNode, parts: OperatorNode):
   const side = sideOf(shape);
   const operands = parts.operands;
   const columns =
-    operands.length === 1 && !isMatrix(operands[0]!.type)
+    operands.length === 1 && !isMatrixType(operands[0]!.type)
       ? diagonalColumns(operands[0]!, shape)
       : filledColumns(operands, shape);
   const zeroColumn = vectorOf(side, [zero(original)]);
@@ -82,7 +82,7 @@ function filledColumns(operands: readonly Expression[], shape: GlslShape): Expre
 /** A matrix built from one matrix, where either is non-square. */
 function isMatrixCast(original: OperatorNode): boolean {
   const [source, ...rest] = original.operands;
-  if (!source || rest.length > 0 || !isMatrix(source.type)) return false;
+  if (!source || rest.length > 0 || !isMatrixType(source.type)) return false;
   return nonSquareShape(original.type) !== undefined || nonSquareShape(source.type) !== undefined;
 }
 

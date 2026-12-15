@@ -1,11 +1,12 @@
 import type { Expression, MemberNode } from '../../language/shaderTree.js';
 import { swizzleLanes } from '../../language/swizzle.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
-import { glslShapeOf } from '../../template/glslTypes.js';
+import { arraySizeOf, hasArraySize } from '../../language/treeWalk.js';
+import { glslShapeOf, isMatrixShape, type GlslShape } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { invalidAccess, type Frame } from './frame.js';
 import type { Value } from './lanes.js';
-import { byteSize, laneStrideOf, type MemoryType } from './memory.js';
+import { byteSize, LANE_BYTES, laneStrideOf, readerOf, writerOf, type MemoryType } from './memory.js';
 import type { Binding } from './scope.js';
 import { cloned, zeroValue, type StructOf } from './values.js';
 
@@ -16,8 +17,6 @@ export type Evaluate = (frame: Frame) => Value;
 export interface Place {
   read: Evaluate;
   write(frame: Frame, value: Value): void;
-  /** Stores what `update` makes of the value, indices evaluated once; `update` returns a new value. */
-  modify(frame: Frame, update: (old: Value, frame: Frame) => Value): Value;
   /** The place found once: a later `read` or `write` evaluates no index again. */
   bind(frame: Frame): BoundPlace;
 }
@@ -41,9 +40,11 @@ interface MemoryPlace {
   readonly resource: number;
   /** The address, or NO_ADDRESS once an index is out of range. */
   readonly address: (frame: Frame) => number;
+  /** The address when no index on the way to it is dynamic. */
+  readonly fixed: number | undefined;
   readonly type: MemoryType;
   /** The lanes of a vector a swizzle names, each `type` wide. */
-  readonly swizzle?: readonly number[];
+  readonly swizzle: readonly number[] | undefined;
 }
 
 /** A place in JS storage: the array that holds the value, and the index or lanes of it there. */
@@ -63,122 +64,207 @@ interface LanesPlace {
 
 type Located = MemoryPlace | StoragePlace | LanesPlace;
 
-const LANE_BYTES = 4;
-
 const NO_ADDRESS = -1;
 
+const isAddress = (address: number) => address >= 0;
+
 /** `address` moved on by `bytes`, or still no address: a place past an invalid index stays invalid. */
-const shifted = (address: number, bytes: number) => (address < 0 ? NO_ADDRESS : address + bytes);
+const shifted = (address: number, bytes: number) => (isAddress(address) ? address + bytes : NO_ADDRESS);
 
 /** The place `node` names, or nothing for an expression that is no place. */
 export function placeOf(node: Expression, context: PlaceContext): Place | undefined {
-  const located = locatedOf(node, context);
+  const located = new LocatedCompiler(context, false).located(node);
   return located && placeFrom(located, node, context.structOf);
+}
+
+/** A part of a value no place holds, as `f()[1]` or `(a + b).x`: the whole value, then the part. */
+export function temporaryRead(node: Expression, context: PlaceContext): Evaluate {
+  if (node.kind === 'member') {
+    const owner = context.expression(node.owner);
+    const lanes = swizzleLanes(node);
+    if (lanes.length === 1) return (frame) => (owner(frame) as Value[])[lanes[0]!]!;
+    return (frame) => {
+      const value = owner(frame) as Value[];
+      return lanes.map((lane) => value[lane]!);
+    };
+  }
+  if (node.kind === 'field') {
+    const owner = context.expression(node.owner);
+    const index = context.structOf(node.owner.type)!.members.findIndex((member) => member.name === node.name);
+    return (frame) => (owner(frame) as Value[])[index]!;
+  }
+  const located = new LocatedCompiler(context, true).located(node);
+  if (!located)
+    throw new ComputeRefusal(
+      'unsupported',
+      `expected a readable expression, found ${node.kind}`,
+      node.position
+    );
+  return placeFrom(located, node, context.structOf).read;
 }
 
 /** The element count of a runtime-sized array in a buffer, which the buffer's byte length decides. */
 export function runtimeArrayLength(node: Expression, context: PlaceContext): Evaluate | undefined {
-  const located = locatedOf(node, context);
+  const located = new LocatedCompiler(context, false).located(node);
   if (located?.kind !== 'memory' || located.type.kind !== 'array') return undefined;
   const { resource, address, type } = located;
   return (frame) => {
     const base = address(frame);
-    if (base < 0) return 0;
-    return (
-      type.length ?? Math.max(0, Math.floor((frame.run.memories[resource]!.byteLength - base) / type.stride))
-    );
+    return isAddress(base) ? frame.run.memories[resource]!.lengthOf(base, type) : 0;
   };
 }
 
-function storageOf(binding: Binding): ((frame: Frame) => Value[]) | undefined {
+function storageOf(binding: Binding): StoragePlace | undefined {
   switch (binding.kind) {
     case 'local':
-      return (frame) => frame.locals;
+      return storageAt((frame) => frame.locals, binding.slot);
     case 'global':
-      return (frame) => frame.invocation.globals;
+      return storageAt((frame) => frame.invocation.globals, binding.slot);
     case 'shared':
-      return (frame) => frame.shared;
+      return storageAt((frame) => frame.shared, binding.slot);
     default:
       return undefined;
   }
 }
 
-function locatedOf(node: Expression, context: PlaceContext): Located | undefined {
-  switch (node.kind) {
-    case 'variable': {
-      const binding = context.binding(node.name, node.position);
-      if (binding.kind === 'memory')
-        return {
-          kind: 'memory',
-          resource: binding.resource,
-          address: () => binding.offset,
-          type: binding.type,
-        };
-      const container = storageOf(binding);
-      if (!container) return undefined;
-      const slot = binding.kind === 'local' ? binding.slot : (binding as { index: number }).index;
-      return { kind: 'storage', container, key: () => slot };
+const storageAt = (container: (frame: Frame) => Value[], slot: number): StoragePlace => ({
+  kind: 'storage',
+  container,
+  key: () => slot,
+});
+
+const lanesTypeOf = (type: MemoryType): MemoryType & { kind: 'lanes' } => {
+  if (type.kind !== 'lanes') throw new Error(`expected a vector in memory, got a ${type.kind}`);
+  return type;
+};
+
+/** The shape of the matrix `owner` is, when an index into it reads a column and not an array element. */
+function matrixShapeOf(owner: Expression): GlslShape | undefined {
+  const shape = glslShapeOf(owner.type);
+  return shape && isMatrixShape(shape) && !hasArraySize(owner) ? shape : undefined;
+}
+
+/** The lanes of each column of a matrix, found once so a column place allocates none. */
+function columnLanes({ columns, rows }: GlslShape): (readonly number[])[] {
+  return Array.from({ length: columns }, (_, column) =>
+    Array.from({ length: rows }, (_, row) => column * rows + row)
+  );
+}
+
+/** Compiles the node of a place to where it lies. A temporary owner stands as a place of its own value. */
+class LocatedCompiler {
+  constructor(
+    private readonly context: PlaceContext,
+    private readonly allowsTemporaries: boolean
+  ) {}
+
+  located(node: Expression): Located | undefined {
+    switch (node.kind) {
+      case 'variable':
+        return this.variable(node.name, node.position);
+      case 'field':
+        return this.field(node.owner, node.name, node.position);
+      case 'array element':
+        return this.element(node.array, node.index, node.position);
+      case 'member':
+        return this.swizzle(node);
+      case 'operator':
+        return node.op === 'OP_INDEX'
+          ? this.element(node.operands[0]!, node.operands[1]!, node.position)
+          : undefined;
+      default:
+        return undefined;
     }
-    case 'field':
-      return fieldOf(node.owner, node.name, node.position, context);
-    case 'array element':
-      return elementOf(node.array, node.index, node.position, context);
-    case 'member':
-      return swizzleOf(node, context);
-    case 'operator':
-      return node.op === 'OP_INDEX'
-        ? elementOf(node.operands[0]!, node.operands[1]!, node.position, context)
-        : undefined;
-    default:
-      return undefined;
   }
-}
 
-function fieldOf(
-  owner: Expression,
-  name: string,
-  position: SourcePosition,
-  context: PlaceContext
-): Located | undefined {
-  const located = locatedOf(owner, context);
-  if (!located) return undefined;
-  if (located.kind === 'memory') {
-    if (located.type.kind !== 'struct')
-      throw new ComputeRefusal('unsupported', `expected a struct in memory for .${name}`, position);
-    const member = located.type.members.find((entry) => entry.name === name)!;
+  private owner(node: Expression): Located | undefined {
+    const located = this.located(node);
+    if (located || !this.allowsTemporaries) return located;
+    const evaluate = this.context.expression(node);
+    return storageAt((frame) => [evaluate(frame)], 0);
+  }
+
+  private variable(name: string, position: SourcePosition): Located | undefined {
+    const binding = this.context.binding(name, position);
+    if (binding.kind !== 'memory') return storageOf(binding);
+    const { offset } = binding;
     return {
-      ...located,
-      address: (frame) => shifted(located.address(frame), member.offset),
-      type: member.type,
+      kind: 'memory',
+      resource: binding.resource,
+      address: () => offset,
+      fixed: offset,
+      type: binding.type,
+      swizzle: undefined,
     };
   }
-  const index = context.structOf(owner.type)!.members.findIndex((member) => member.name === name);
-  const read = valueOf(located);
-  return { kind: 'storage', container: (frame) => read(frame) as Value[], key: () => index };
+
+  private field(owner: Expression, name: string, position: SourcePosition): Located | undefined {
+    const located = this.owner(owner);
+    if (!located) return undefined;
+    if (located.kind === 'memory') {
+      if (located.type.kind !== 'struct')
+        throw new ComputeRefusal('unsupported', `expected a struct in memory for .${name}`, position);
+      const member = located.type.members.find((entry) => entry.name === name)!;
+      return atOffset(located, member.offset, member.type, undefined);
+    }
+    const index = this.context.structOf(owner.type)!.members.findIndex((member) => member.name === name);
+    const read = valueOf(located);
+    return storageAt((frame) => read(frame) as Value[], index);
+  }
+
+  private swizzle(member: MemberNode): Located | undefined {
+    const located = this.owner(member.owner);
+    if (!located) return undefined;
+    const lanes = swizzleLanes(member);
+    if (located.kind === 'memory') {
+      const vector = lanesTypeOf(located.type);
+      const named = located.swizzle ? lanes.map((lane) => located.swizzle![lane]!) : lanes;
+      const type: MemoryType = { ...vector, lanes: 1 };
+      if (named.length === 1) return atOffset(located, named[0]! * laneStrideOf(vector), type, undefined);
+      return { ...located, type, swizzle: named };
+    }
+    if (located.kind === 'lanes') return swizzleOfLanes(located, lanes);
+    const read = valueOf(located);
+    const container = (frame: Frame) => read(frame) as Value[];
+    if (lanes.length === 1) return storageAt(container, lanes[0]!);
+    return { kind: 'lanes', container, lanes: () => lanes };
+  }
+
+  /** An index out of range reads zero and writes nothing, and the run records it. */
+  private element(owner: Expression, indexNode: Expression, position: SourcePosition): Located | undefined {
+    const located = this.owner(owner);
+    if (!located) return undefined;
+    const index = this.context.expression(indexNode) as (frame: Frame) => number;
+    if (located.kind === 'memory') return memoryElement(located, index, position);
+    if (located.kind === 'lanes') return elementOfLanes(located, index, position);
+    const read = valueOf(located);
+    const container = (frame: Frame) => read(frame) as Value[];
+    const matrix = matrixShapeOf(owner);
+    if (matrix) return columnOf(container, matrix, index, position);
+    return {
+      kind: 'storage',
+      container,
+      key: (frame, values) => {
+        const at = index(frame);
+        return at >= 0 && at < values.length ? at : outOfRange(frame, position);
+      },
+    };
+  }
 }
 
-function swizzleOf(member: MemberNode, context: PlaceContext): Located | undefined {
-  const located = locatedOf(member.owner, context);
-  if (!located) return undefined;
-  const lanes = swizzleLanes(member);
-  if (located.kind === 'memory') {
-    const vector = located.type as MemoryType & { kind: 'lanes' };
-    const named = located.swizzle ? lanes.map((lane) => located.swizzle![lane]!) : lanes;
-    const type: MemoryType = { ...vector, lanes: 1 };
-    if (named.length === 1)
-      return {
-        ...located,
-        address: (frame) => shifted(located.address(frame), named[0]! * laneStrideOf(vector)),
-        type,
-        swizzle: undefined,
-      };
-    return { ...located, type, swizzle: named };
+/** `located` moved on by `bytes` to a value of `type`; a constant address stays constant. */
+function atOffset(
+  located: MemoryPlace,
+  bytes: number,
+  type: MemoryType,
+  swizzle: readonly number[] | undefined
+): MemoryPlace {
+  if (located.fixed !== undefined) {
+    const fixed = located.fixed + bytes;
+    return { ...located, address: () => fixed, fixed, type, swizzle };
   }
-  if (located.kind === 'lanes') return swizzleOfLanes(located, lanes);
-  const read = valueOf(located);
-  const container = (frame: Frame) => read(frame) as Value[];
-  if (lanes.length === 1) return { kind: 'storage', container, key: () => lanes[0]! };
-  return { kind: 'lanes', container, lanes: () => lanes };
+  const { address } = located;
+  return { ...located, address: (frame) => shifted(address(frame), bytes), type, swizzle };
 }
 
 /** Lanes of lanes, as `m[1].y`: found in the owner's container, which a write must reach. */
@@ -195,55 +281,41 @@ function swizzleOfLanes(owner: LanesPlace, lanes: readonly number[]): Located {
   };
 }
 
-/** An index out of range reads zero and writes nothing, and the run records it. */
-function elementOf(
-  owner: Expression,
-  indexNode: Expression,
-  position: SourcePosition,
-  context: PlaceContext
-): Located | undefined {
-  const located = locatedOf(owner, context);
-  if (!located) return undefined;
-  const index = context.expression(indexNode) as (frame: Frame) => number;
-  const shape = glslShapeOf(owner.type);
-  const isComposite = hasArraySize(owner) || !shape;
-  if (located.kind === 'memory') return memoryElement(located, index, position);
-  if (located.kind === 'lanes')
-    return {
-      kind: 'storage',
-      container: located.container,
-      key: (frame) => {
-        const at = index(frame);
-        const outer = located.lanes(frame);
-        if (!outer) return undefined;
-        return at >= 0 && at < outer.length ? outer[at] : outOfRange(frame, position);
-      },
-    };
-  const read = valueOf(located);
-  const container = (frame: Frame) => read(frame) as Value[];
-  if (!isComposite && shape!.columns > 1) {
-    const rows = shape!.rows;
-    return {
-      kind: 'lanes',
-      container,
-      lanes: (frame) => {
-        const column = index(frame);
-        if (column < 0 || column >= shape!.columns) return outOfRange(frame, position);
-        return Array.from({ length: rows }, (_, row) => column * rows + row);
-      },
-    };
-  }
+/** A lane of lanes, as `m[1][i]` or `v.yx[i]`: the index counts within the owner's lanes. */
+function elementOfLanes(
+  owner: LanesPlace,
+  index: (frame: Frame) => number,
+  position: SourcePosition
+): Located {
   return {
     kind: 'storage',
-    container,
-    key: (frame, values) => {
+    container: owner.container,
+    key: (frame) => {
       const at = index(frame);
-      return at >= 0 && at < values.length ? at : outOfRange(frame, position);
+      const outer = owner.lanes(frame);
+      if (!outer) return undefined;
+      return at >= 0 && at < outer.length ? outer[at] : outOfRange(frame, position);
     },
   };
 }
 
-const hasArraySize = (node: Expression) => 'arraySize' in node && node.arraySize !== undefined;
+/** A column of a matrix held in JS storage, as lanes of the matrix. */
+function columnOf(
+  container: (frame: Frame) => Value[],
+  matrix: GlslShape,
+  index: (frame: Frame) => number,
+  position: SourcePosition
+): Located {
+  const columns = columnLanes(matrix);
+  return {
+    kind: 'lanes',
+    container,
+    lanes: (frame) => {
+      const column = index(frame);
+      return column >= 0 && column < columns.length ? columns[column] : outOfRange(frame, position);
+    },
+  };
+}
 
 function outOfRange(frame: Frame, position: SourcePosition): undefined {
   invalidAccess(frame, position);
@@ -254,34 +326,70 @@ function memoryElement(
   located: MemoryPlace,
   index: (frame: Frame) => number,
   position: SourcePosition
-): Located {
+): MemoryPlace {
   const { type } = located;
-  const element = (count: (frame: Frame, base: number) => number, stride: number) => (frame: Frame) => {
-    const base = located.address(frame);
-    const at = index(frame);
-    if (base < 0) return NO_ADDRESS;
-    if (at >= 0 && at < count(frame, base)) return base + at * stride;
-    outOfRange(frame, position);
-    return NO_ADDRESS;
-  };
   if (type.kind === 'array') {
-    const { stride } = type;
-    const length = (frame: Frame, base: number) =>
-      type.length ?? Math.floor((frame.run.memories[located.resource]!.byteLength - base) / stride);
-    return { ...located, type: type.element, address: element(length, stride) };
+    const { stride, length } = type;
+    const count =
+      length ??
+      ((frame: Frame, base: number) =>
+        Math.floor((frame.run.memories[located.resource]!.byteLength - base) / stride));
+    return indexed(located, index, position, count, stride, type.element, undefined);
   }
-  if (type.kind === 'matrix')
-    return {
-      ...located,
-      type: { kind: 'lanes', scalar: 'float', lanes: type.rows, laneStride: type.rowStride },
-      address: element(() => type.columns, type.columnStride),
+  if (type.kind === 'matrix') {
+    const column: MemoryType = {
+      kind: 'lanes',
+      scalar: 'float',
+      lanes: type.rows,
+      laneStride: type.rowStride,
     };
-  const vector = type as MemoryType & { kind: 'lanes' };
-  return {
-    ...located,
-    type: { ...vector, lanes: 1 },
-    address: element(() => vector.lanes, laneStrideOf(vector)),
-  };
+    return indexed(located, index, position, type.columns, type.columnStride, column, undefined);
+  }
+  const vector = lanesTypeOf(type);
+  const { swizzle } = located;
+  const lane: MemoryType = { ...vector, lanes: 1 };
+  return indexed(
+    located,
+    index,
+    position,
+    swizzle?.length ?? vector.lanes,
+    laneStrideOf(vector),
+    lane,
+    swizzle
+  );
+}
+
+/** The element `index` names, of `count` that lie `stride` apart, or of the `lanes` a swizzle names. */
+function indexed(
+  located: MemoryPlace,
+  index: (frame: Frame) => number,
+  position: SourcePosition,
+  count: number | ((frame: Frame, base: number) => number),
+  stride: number,
+  type: MemoryType,
+  lanes: readonly number[] | undefined
+): MemoryPlace {
+  const { address } = located;
+  const place = (base: number, at: number) => base + (lanes ? lanes[at]! : at) * stride;
+  const resolved =
+    typeof count === 'number'
+      ? (frame: Frame) => {
+          const base = address(frame);
+          const at = index(frame);
+          if (!isAddress(base)) return NO_ADDRESS;
+          if (at >= 0 && at < count) return place(base, at);
+          outOfRange(frame, position);
+          return NO_ADDRESS;
+        }
+      : (frame: Frame) => {
+          const base = address(frame);
+          const at = index(frame);
+          if (!isAddress(base)) return NO_ADDRESS;
+          if (at >= 0 && at < count(frame, base)) return place(base, at);
+          outOfRange(frame, position);
+          return NO_ADDRESS;
+        };
+  return { ...located, address: resolved, fixed: undefined, type, swizzle: undefined };
 }
 
 /** The stored value of a JS place, without a copy: the caller reads into it or writes a part of it. */
@@ -299,128 +407,182 @@ function valueOf(located: StoragePlace | LanesPlace): Evaluate {
   };
 }
 
-function placeFrom(located: Located, node: Expression, structOf: StructOf): Place {
-  const zero = () =>
-    zeroValue(
-      node.type,
-      hasArraySize(node) ? (node as { arraySize: number }).arraySize : undefined,
-      structOf
-    );
-  if (located.kind === 'memory') return memoryPlace(located, zero, node.position);
-  if (located.kind === 'lanes') {
-    const read = valueOf(located);
-    return {
-      read,
-      write(frame, value) {
-        const container = located.container(frame);
-        const lanes = located.lanes(frame);
-        if (lanes) writeLanes(container, lanes, value as Value[]);
-      },
-      modify(frame, update) {
-        const container = located.container(frame);
-        const lanes = located.lanes(frame);
-        if (!lanes) return update([], frame);
-        const result = update(
-          lanes.map((lane) => container[lane]!),
-          frame
-        );
-        writeLanes(container, lanes, result as Value[]);
-        return result;
-      },
-      bind(frame) {
-        const container = located.container(frame);
-        const lanes = located.lanes(frame);
-        return {
-          read: () => (lanes ? lanes.map((lane) => container[lane]!) : []),
-          write(value) {
-            if (lanes) writeLanes(container, lanes, value as Value[]);
-          },
-        };
-      },
-    };
-  }
-  const read: Evaluate = (frame) => {
-    const container = located.container(frame);
-    const key = located.key(frame, container);
-    return key === undefined ? zero() : container[key]!;
-  };
+/** Found once, a place reads and writes the same way whether the caller binds it or not. */
+function placeOver<Slot extends BoundPlace>(
+  locate: (frame: Frame, slot: Slot) => void,
+  make: () => Slot
+): Place {
+  // A scratch slot serves the unbound read and write: each uses it before any other code runs.
+  const scratch = make();
   return {
-    read,
-    write(frame, value) {
-      const container = located.container(frame);
-      const key = located.key(frame, container);
-      if (key !== undefined) container[key] = cloned(value);
+    read: (frame) => {
+      locate(frame, scratch);
+      return scratch.read();
     },
-    modify(frame, update) {
-      const container = located.container(frame);
-      const key = located.key(frame, container);
-      if (key === undefined) return update(zero(), frame);
-      const result = update(container[key]!, frame);
-      container[key] = result;
-      return result;
+    write: (frame, value) => {
+      locate(frame, scratch);
+      scratch.write(value);
     },
-    bind(frame) {
-      const container = located.container(frame);
-      const key = located.key(frame, container);
-      return {
-        read: () => (key === undefined ? zero() : container[key]!),
-        write(value) {
-          if (key !== undefined) container[key] = cloned(value);
-        },
-      };
+    bind: (frame) => {
+      const slot = make();
+      locate(frame, slot);
+      return slot;
     },
   };
 }
 
-function writeLanes(container: Value[], lanes: readonly number[], values: readonly Value[]): void {
-  for (let index = 0; index < lanes.length; index++) container[lanes[index]!] = values[index]!;
+class StorageSlot implements BoundPlace {
+  container: Value[] = [];
+  key: number | undefined;
+
+  constructor(private readonly zero: () => Value) {}
+
+  read(): Value {
+    return this.key === undefined ? this.zero() : this.container[this.key]!;
+  }
+
+  write(value: Value): void {
+    if (this.key !== undefined) this.container[this.key] = cloned(value);
+  }
+}
+
+class LanesSlot implements BoundPlace {
+  container: Value[] = [];
+  lanes: readonly number[] | undefined;
+
+  read(): Value {
+    const { container, lanes } = this;
+    if (!lanes) return [];
+    const out = new Array<Value>(lanes.length);
+    for (let index = 0; index < lanes.length; index++) out[index] = container[lanes[index]!]!;
+    return out;
+  }
+
+  write(value: Value): void {
+    const { container, lanes } = this;
+    if (!lanes) return;
+    for (let index = 0; index < lanes.length; index++) container[lanes[index]!] = (value as Value[])[index]!;
+  }
+}
+
+/** How a value of one memory place is read and written at an address, counting what lies outside. */
+interface MemoryAccess {
+  read(frame: Frame, address: number): Value;
+  write(frame: Frame, address: number, value: Value): void;
+}
+
+class MemorySlot implements BoundPlace {
+  frame!: Frame;
+  address = NO_ADDRESS;
+
+  constructor(private readonly access: MemoryAccess) {}
+
+  read(): Value {
+    return this.access.read(this.frame, this.address);
+  }
+
+  write(value: Value): void {
+    this.access.write(this.frame, this.address, value);
+  }
+}
+
+/** A value of `located.type` as a whole: one range check, then the reader or writer of its type. */
+function wholeAccess(located: MemoryPlace, zero: () => Value, position: SourcePosition): MemoryAccess {
+  const { resource, type } = located;
+  const size = byteSize(type);
+  const read = readerOf(type);
+  const write = writerOf(type);
+  return {
+    read(frame, address) {
+      if (!isAddress(address)) return zero();
+      const memory = frame.run.memories[resource]!;
+      if (memory.fits(address, size)) return read(memory, address);
+      invalidAccess(frame, position);
+      return zero();
+    },
+    write(frame, address, value) {
+      if (!isAddress(address)) return;
+      const memory = frame.run.memories[resource]!;
+      if (memory.fits(address, size)) write(memory, address, value);
+      else invalidAccess(frame, position);
+    },
+  };
+}
+
+/** The lanes a swizzle names: each is checked alone, as one lane may lie in the buffer and another not. */
+function swizzledAccess(
+  located: MemoryPlace,
+  swizzle: readonly number[],
+  position: SourcePosition
+): MemoryAccess {
+  const { resource, type } = located;
+  const stride = type.kind === 'lanes' ? laneStrideOf(type) : LANE_BYTES;
+  const read = readerOf(type);
+  const write = writerOf(type);
+  const zeroLane = type.kind === 'lanes' && type.scalar === 'bool' ? false : 0;
+  return {
+    read(frame, address) {
+      const out = new Array<Value>(swizzle.length);
+      const memory = isAddress(address) ? frame.run.memories[resource]! : undefined;
+      for (let index = 0; index < swizzle.length; index++) {
+        const at = address + swizzle[index]! * stride;
+        if (memory?.fits(at, LANE_BYTES)) out[index] = read(memory, at);
+        else {
+          if (memory) invalidAccess(frame, position);
+          out[index] = zeroLane;
+        }
+      }
+      return out;
+    },
+    write(frame, address, value) {
+      if (!isAddress(address)) return;
+      const memory = frame.run.memories[resource]!;
+      for (let index = 0; index < swizzle.length; index++) {
+        const at = address + swizzle[index]! * stride;
+        if (memory.fits(at, LANE_BYTES)) write(memory, at, (value as Value[])[index]!);
+        else invalidAccess(frame, position);
+      }
+    },
+  };
 }
 
 function memoryPlace(located: MemoryPlace, zero: () => Value, position: SourcePosition): Place {
-  const { resource, type, swizzle } = located;
-  const size = byteSize(type);
-  const laneStride = type.kind === 'lanes' ? laneStrideOf(type) : LANE_BYTES;
-  const at = (frame: Frame, address: number) => {
-    const memory = frame.run.memories[resource]!;
-    return memory.fits(address, size) ? memory : outOfRange(frame, position);
-  };
-  const load = (frame: Frame, address: number): Value => {
-    if (address < 0) return zero();
-    if (swizzle)
-      return swizzle.map(
-        (lane) => at(frame, address + lane * laneStride)?.load(address + lane * laneStride, type) ?? 0
-      ) as Value;
-    return at(frame, address)?.load(address, type) ?? zero();
-  };
-  const store = (frame: Frame, address: number, value: Value) => {
-    if (address < 0) return;
-    if (swizzle) {
-      swizzle.forEach((lane, index) =>
-        at(frame, address + lane * laneStride)?.store(
-          address + lane * laneStride,
-          type,
-          (value as Value[])[index]!
-        )
-      );
-      return;
-    }
-    at(frame, address)?.store(address, type, value);
-  };
-  return {
-    read: (frame) => load(frame, located.address(frame)),
-    write: (frame, value) => store(frame, located.address(frame), value),
-    modify(frame, update) {
-      const address = located.address(frame);
-      const result = update(load(frame, address), frame);
-      store(frame, address, result);
-      return result;
+  const access = located.swizzle
+    ? swizzledAccess(located, located.swizzle, position)
+    : wholeAccess(located, zero, position);
+  const { fixed, address } = located;
+  const locate =
+    fixed === undefined
+      ? (frame: Frame, slot: MemorySlot) => {
+          slot.frame = frame;
+          slot.address = address(frame);
+        }
+      : (frame: Frame, slot: MemorySlot) => {
+          slot.frame = frame;
+          slot.address = fixed;
+        };
+  return placeOver(locate, () => new MemorySlot(access));
+}
+
+function placeFrom(located: Located, node: Expression, structOf: StructOf): Place {
+  const size = arraySizeOf(node);
+  const zero = () => zeroValue(node.type, size > 0 ? size : undefined, structOf);
+  if (located.kind === 'memory') return memoryPlace(located, zero, node.position);
+  if (located.kind === 'lanes')
+    return placeOver(
+      (frame, slot: LanesSlot) => {
+        const container = located.container(frame);
+        slot.lanes = located.lanes(frame);
+        slot.container = container;
+      },
+      () => new LanesSlot()
+    );
+  return placeOver(
+    (frame, slot: StorageSlot) => {
+      const container = located.container(frame);
+      slot.key = located.key(frame, container);
+      slot.container = container;
     },
-    bind(frame) {
-      const address = located.address(frame);
-      return {
-        read: () => load(frame, address),
-        write: (value) => store(frame, address, value),
-      };
-    },
-  };
+    () => new StorageSlot(zero)
+  );
 }

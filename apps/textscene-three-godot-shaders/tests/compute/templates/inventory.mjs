@@ -3,18 +3,12 @@ const STAGES = ['parsed', 'validated', 'executed', 'matched'];
 /** The first line of a message, cut to fit a table cell, with no character that breaks a row. */
 const cellOf = (text = '') => text.split('\n')[0].replaceAll('|', '\\|').slice(0, 140);
 
-/** Mismatches with a cause the port does not own, read from the template source. */
-const KNOWN_CAUSES = {
-  'template environment/voxel_gi.glsl MODE_UPDATE_MIPMAPS':
-    'order: the filled child indices name cells other invocations write in the same dispatch',
-};
-
 function noteOf(spec, run, comparison) {
   if (run.error) return `dispatch failed: ${run.error}`;
   if (run.verdict.kind !== 'accepted') return `${run.verdict.kind}: ${run.verdict.message}`;
   const mismatch = comparison?.mismatch;
   if (!mismatch) return '';
-  if (KNOWN_CAUSES[spec.name]) return KNOWN_CAUSES[spec.name];
+  if (spec.knownCause) return spec.knownCause;
   const where = mismatch.resource ? ` at ${mismatch.resource}, byte ${mismatch.offset ?? 0}` : '';
   return `${mismatch.kind}${where}: Godot ${mismatch.expected}, port ${mismatch.found}`;
 }

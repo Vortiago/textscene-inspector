@@ -47,6 +47,15 @@ interface TileVersions {
   next: THREE.WebGLRenderTarget | undefined;
 }
 
+/** Whether a draw binds a resource of GLSL type `type`: a 2D image as a target, a 2D sampler as a texture. */
+export const canDrawResource = (type: string): boolean => /^(image|sampler)2D$/.test(type);
+
+/** Whether `run` reads the target back as a result: a texel image of one layer, a tile or a shared array. */
+export const canReadBackTarget = (target: ComputeTarget): boolean =>
+  target.kind === 'tile' ||
+  target.kind === 'shared' ||
+  (target.kind === 'image' && !(target.layer ?? target.layers));
+
 /** One compute stage's draws with a tile per group, run as Godot's one dispatch. Written only by `run`. */
 export class TiledDispatch {
   private readonly tiles = new TilePairs();

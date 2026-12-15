@@ -60,10 +60,11 @@ import { unportedRefusal } from './unportedGlsl.js';
 export function parseTemplateStage(
   stage: StageName,
   preprocessed: Preprocessed,
-  material?: CompiledMaterial
+  material?: CompiledMaterial,
+  specialisation?: ReadonlyMap<number, Scalar>
 ): TemplateStageNode {
   const tokens = new TemplateCursor(preprocessed.tokens);
-  const declarations = new TemplateParser(stage, tokens, material).declarations();
+  const declarations = new TemplateParser(stage, tokens, material, specialisation).declarations();
   return { kind: 'template stage', stage, directives: preprocessed.directives, declarations };
 }
 
@@ -133,7 +134,9 @@ class TemplateParser implements TemplateScope {
   constructor(
     private readonly stage: StageName,
     private readonly tokens: TemplateCursor,
-    private readonly material?: CompiledMaterial
+    private readonly material?: CompiledMaterial,
+    /** Replaces the default of each `constant_id` constant, by id, before an array size reads it. */
+    private readonly specialisation?: ReadonlyMap<number, Scalar>
   ) {
     for (const [name, variable] of Object.entries(STAGE_VARIABLES[stage]))
       this.globals.variables.set(name, variable);
@@ -360,16 +363,26 @@ class TemplateParser implements TemplateScope {
     const flags = {
       isConst: qualifiers.words.includes('const'),
       isReadOnly: isReadOnlyStorage(qualifiers),
+      specialised: this.specialisedValue(qualifiers),
     };
     const { type, declarators } = this.declarators(base, typeSizes, flags, this.globals);
     return { kind: 'global', qualifiers, type, declarators, position };
+  }
+
+  private specialisedValue(qualifiers: GlobalQualifiers): Scalar | undefined {
+    const id = qualifiers.layout.find((entry) => entry.name === 'constant_id')?.value;
+    return id?.kind === 'constant' ? this.specialisation?.get(Number(id.values[0])) : undefined;
   }
 
   /** The names of one declaration of `base` up to its `;`, each set in `scope`. */
   private declarators(
     base: string,
     typeSizes: readonly number[],
-    { isConst, isReadOnly }: { readonly isConst: boolean; readonly isReadOnly: boolean },
+    {
+      isConst,
+      isReadOnly,
+      specialised,
+    }: { readonly isConst: boolean; readonly isReadOnly: boolean; readonly specialised?: Scalar },
     scope: Scope
   ): { type: string; declarators: GlobalDeclarator[] } {
     const declarators: GlobalDeclarator[] = [];
@@ -381,7 +394,12 @@ class TemplateParser implements TemplateScope {
       const size = declared.arraySize;
       const value = this.tokens.accept('=') ? this.initialiser(declared) : undefined;
       const arraySize = size === RUNTIME_SIZED && value ? arraySizeOf(value) || undefined : size;
-      const values = isConst && value ? constantLanes(value, this.constantLanes) : undefined;
+      const values =
+        specialised === undefined
+          ? isConst && value
+            ? constantLanes(value, this.constantLanes)
+            : undefined
+          : [specialised];
       scope.variables.set(name.text, {
         type,
         ...(arraySize !== undefined ? { arraySize } : {}),

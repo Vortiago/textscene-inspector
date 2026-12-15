@@ -8,7 +8,7 @@ import {
   resultLane,
 } from '../../../../../scripts/godot-probes/probeShader.mjs';
 import { WORD_BYTES, wordsHex } from '../caseResources.mjs';
-import { callClassTolerance, hasFloatLanes } from './callClassTolerance.mjs';
+import { floatLaneTolerance, hasFloatLanes, integerLaneTolerance } from './callClassTolerance.mjs';
 import { RANDOM_PROGRAMS } from '../../random/randomSet.mjs';
 
 const SHADER = 'random.glsl';
@@ -36,6 +36,11 @@ void main() {
 `;
 }
 
+const laneTolerance = (program) =>
+  hasFloatLanes(program.source)
+    ? floatLaneTolerance(program.callClasses)
+    : integerLaneTolerance(program.callClasses);
+
 /** One random program of the shading language transpiler's tests, run as a compute dispatch. */
 export function randomComputeCase(program) {
   const { returns } = probeSignature(program.source);
@@ -58,7 +63,7 @@ export function randomComputeCase(program) {
     shader: SHADER,
     resources: [results, ...inputs],
     dispatches: [{ groups: [rows, 1, 1] }],
-    ...(hasFloatLanes(program.source) ? { compare: { '0:0': callClassTolerance(program.source) } } : {}),
+    compare: { '0:0': laneTolerance(program) },
   };
 }
 

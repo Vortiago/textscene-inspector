@@ -2,7 +2,9 @@ import { compileCompute, type ComputeDiagnostic } from './compileCompute.js';
 import type { ComputeSource } from './computeFile.js';
 import type { ComputeProgram } from './computeProgram.js';
 import type { ComputeRunner } from './computeRunner.js';
-import { keyOf, type ComputeBinding, type ComputeDispatch, type ComputeResult } from './dispatchCompute.js';
+import { keyOf } from './bindingSlots.js';
+import type { ComputeResult } from './dispatchCompute.js';
+import type { ComputeBinding, ComputeDispatch } from './dispatchTypes.js';
 
 /** One state of a live compute file: its source, and the dispatches to run in order on it. */
 export interface ComputeRevision {
@@ -116,5 +118,5 @@ function isSameSource(known: CompiledSource, source: ComputeSource): boolean {
 
 /** The session's resources at the program's bindings, as one dispatch binds them. */
 function boundOf(program: ComputeProgram, resources: ReadonlyMap<string, ComputeBinding>): ComputeBinding[] {
-  return program.resources.flatMap((resource) => resources.get(keyOf(resource)) ?? []);
+  return program.slots.flatMap((slot) => resources.get(keyOf(slot)) ?? []);
 }

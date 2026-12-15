@@ -6,18 +6,6 @@ import { ComputeRefusal } from './computeRefusal.js';
 const layoutValue = (qualifiers: GlobalQualifiers, name: string): Expression | undefined =>
   qualifiers.layout.find((entry) => entry.name === name)?.value;
 
-export const hasLayout = (qualifiers: GlobalQualifiers, name: string): boolean =>
-  qualifiers.layout.some((entry) => entry.name === name);
-
-/** The last of `names` that the layout holds: glslang lets the last of two rival qualifiers win. */
-export function lastLayoutOf<Name extends string>(
-  qualifiers: GlobalQualifiers,
-  names: readonly Name[]
-): Name | undefined {
-  const matching = qualifiers.layout.filter(({ name }) => (names as readonly string[]).includes(name));
-  return matching.at(-1)?.name as Name | undefined;
-}
-
 /** A layout value is a constant expression the parser folds; a specialisation constant there is not. */
 export function layoutNumber(
   qualifiers: GlobalQualifiers,

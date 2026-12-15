@@ -20,7 +20,8 @@ export interface Invocation {
   readonly globalId: readonly number[];
   readonly localId: readonly number[];
   readonly groupId: readonly number[];
-  readonly localIndex: number;
+  /** Written by `runInTurn` as one invocation serves the whole workgroup in turn. */
+  localIndex: number;
   /** The private globals: GLSL gives each invocation its own copy. */
   readonly globals: Value[];
   /** Set on the traced invocation alone. */

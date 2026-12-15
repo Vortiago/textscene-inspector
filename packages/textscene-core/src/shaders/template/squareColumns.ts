@@ -11,7 +11,8 @@ export function isShortColumn(expression: Expression): expression is OperatorNod
 
 /** A column of a short matrix reads as its rows, without the zero lanes of its square. */
 export function squareIndex(original: OperatorNode, parts: OperatorNode): Expression {
-  const shape = nonSquareShape(original.operands[0]!.type);
-  if (!shape || shape.rows >= shape.columns) return { ...parts, type: original.type };
+  const { type, operands } = original;
+  if (!isShortColumn(original)) return { ...parts, type };
+  const shape = nonSquareShape(operands[0]!.type)!;
   return lanesOf({ ...parts, type: `vec${shape.columns}` }, shape.rows);
 }

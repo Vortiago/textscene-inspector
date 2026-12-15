@@ -114,6 +114,30 @@ function subgroupDeclarations(): string[] {
 }
 
 const ATOMIC_OPERATIONS = ['Add', 'Min', 'Max', 'And', 'Or', 'Xor', 'Exchange'];
+
+/** The atomic that compares: it takes a second value, so its declaration differs from the others. */
+const COMPARING_ATOMIC = 'CompSwap';
+
+/** One atomic function: the operation it makes, on an image or on memory. */
+export interface AtomicOperation {
+  readonly isImage: boolean;
+  /** The name without its prefix: `Add` for `atomicAdd` and `imageAtomicAdd`. */
+  readonly operation: string;
+}
+
+const ATOMIC_FUNCTIONS = new Map<string, AtomicOperation>(
+  [...ATOMIC_OPERATIONS, COMPARING_ATOMIC].flatMap((operation) => [
+    [`atomic${operation}`, { isImage: false, operation }],
+    [`imageAtomic${operation}`, { isImage: true, operation }],
+  ])
+);
+
+/**
+ * The atomic operation a function name is, or nothing for any other name.
+ *
+ * @canonical The operation of an atomic memory or image function name
+ */
+export const atomicOperationOf = (name: string): AtomicOperation | undefined => ATOMIC_FUNCTIONS.get(name);
 const IMAGE_COORDINATES = { image2D: 'ivec2', image3D: 'ivec3', image2DArray: 'ivec3' };
 
 /** Sections 8.11 and 8.12: the atomic memory and image functions over `int` and `uint`. */
@@ -123,12 +147,12 @@ function atomicDeclarations(): string[] {
     const images = Object.entries(IMAGE_COORDINATES);
     return [
       ...ATOMIC_OPERATIONS.map((operation) => `${scalar} atomic${operation}(${scalar}, ${scalar})`),
-      `${scalar} atomicCompSwap(${scalar}, ${scalar}, ${scalar})`,
+      `${scalar} atomic${COMPARING_ATOMIC}(${scalar}, ${scalar}, ${scalar})`,
       ...images.flatMap(([image, coordinate]) => [
         ...ATOMIC_OPERATIONS.map(
           (operation) => `${scalar} imageAtomic${operation}(${prefix}${image}, ${coordinate}, ${scalar})`
         ),
-        `${scalar} imageAtomicCompSwap(${prefix}${image}, ${coordinate}, ${scalar}, ${scalar})`,
+        `${scalar} imageAtomic${COMPARING_ATOMIC}(${prefix}${image}, ${coordinate}, ${scalar}, ${scalar})`,
       ]),
     ];
   });

@@ -22,8 +22,7 @@ describe('groupBatches', () => {
 
 describe('mergedBytes', () => {
   it('takes each byte a batch stored, the later batch last', () => {
-    const original = bytes(1, 1, 1, 1);
-    const merged = mergedBytes(original, [
+    const merged = mergedBytes([
       { bytes: bytes(2, 1, 5, 1), written: bytes(1, 0, 1, 0) },
       { bytes: bytes(1, 3, 6, 1), written: bytes(0, 1, 1, 0) },
     ]);
@@ -31,17 +30,26 @@ describe('mergedBytes', () => {
   });
 
   it('takes a later store of the original value over an earlier change', () => {
-    const original = bytes(0);
-    const merged = mergedBytes(original, [
+    const merged = mergedBytes([
       { bytes: bytes(5), written: bytes(1) },
       { bytes: bytes(0), written: bytes(1) },
     ]);
     expect([...new Uint8Array(merged)]).toEqual([0]);
   });
 
-  it('leaves the original as it was', () => {
-    const original = bytes(1, 1);
-    mergedBytes(original, [{ bytes: bytes(2, 2), written: bytes(1, 1) }]);
-    expect([...new Uint8Array(original)]).toEqual([1, 1]);
+  it('merges a mask that is not a whole number of words', () => {
+    const merged = mergedBytes([
+      { bytes: bytes(0, 0, 0, 0, 0, 0), written: bytes(0, 0, 0, 0, 0, 0) },
+      { bytes: bytes(0, 0, 0, 0, 7, 8), written: bytes(0, 0, 0, 0, 1, 1) },
+    ]);
+    expect([...new Uint8Array(merged)]).toEqual([0, 0, 0, 0, 7, 8]);
+  });
+
+  it('keeps the first batch for a binding the program never stores to', () => {
+    const merged = mergedBytes([
+      { bytes: bytes(4, 4), written: undefined },
+      { bytes: bytes(4, 4), written: undefined },
+    ]);
+    expect([...new Uint8Array(merged)]).toEqual([4, 4]);
   });
 });

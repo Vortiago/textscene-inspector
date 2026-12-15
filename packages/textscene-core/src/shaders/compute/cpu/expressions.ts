@@ -1,7 +1,8 @@
 import type { CallNode, Expression, OperatorNode } from '../../language/shaderTree.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
-import { swizzleLanes } from '../../language/swizzle.js';
-import { glslShapeOf } from '../../template/glslTypes.js';
+import { producesFreshValue } from '../../language/operators.js';
+import { fixedArraySizeOf, hasArraySize } from '../../language/treeWalk.js';
+import { glslShapeOf, laneCountOf } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { compileBuiltInCall, isBarrier } from './calls.js';
 import { construction } from './constructors.js';
@@ -11,6 +12,7 @@ import { binaryOperation, stepped, unaryOperation } from './operators.js';
 import {
   placeOf,
   runtimeArrayLength,
+  temporaryRead,
   type BoundPlace,
   type Evaluate,
   type Place,
@@ -24,16 +26,18 @@ const unsupported = (reason: string, position: SourcePosition): never => {
   throw new ComputeRefusal('unsupported', reason, position);
 };
 
-/** The values one call passes, and the write of its `out` and `inout` parameters back once it returns. */
-export interface BoundCall {
-  readonly args: Value[];
-  writeBack(callee: Frame): void;
+/** The callee's locals of one call with its parameters in them, and the write of `out` and `inout` back. */
+export interface CallArguments {
+  readonly hasOutputs: boolean;
+  /** Evaluates the arguments in order; `bound` collects the places of the `out` and `inout` ones. */
+  locals(frame: Frame, bound: BoundPlace[]): Value[];
+  writeBack(callee: Frame, bound: readonly BoundPlace[]): void;
 }
 
-type ArgumentSource =
-  | { kind: 'opaque' }
-  | { kind: 'in'; value: Evaluate }
-  | { kind: 'out' | 'inout'; place: Place; slot: number };
+type ArgumentFill = (frame: Frame, locals: Value[], bound: BoundPlace[]) => void;
+
+/** Passed where a call has no `out` argument and so collects no place. */
+const NO_BOUND_PLACES: BoundPlace[] = [];
 
 /** Compiles the expressions of one function body against its scope and its local slots. */
 export class ExpressionCompiler implements PlaceContext {
@@ -71,8 +75,7 @@ export class ExpressionCompiler implements PlaceContext {
   private isFreshTemporary(node: Expression): boolean {
     if (this.foldedLanes(node)) return false;
     if (node.kind === 'array construct') return true;
-    if (node.kind !== 'operator') return false;
-    return !SHARING_OPERATORS.test(node.op);
+    return node.kind === 'operator' && producesFreshValue(node.op);
   }
 
   private foldedLanes(node: Expression) {
@@ -123,12 +126,12 @@ export class ExpressionCompiler implements PlaceContext {
         return (frame) => frame.locals[slot]!;
       }
       case 'global': {
-        const { index } = binding;
-        return (frame) => frame.invocation.globals[index]!;
+        const { slot } = binding;
+        return (frame) => frame.invocation.globals[slot]!;
       }
       case 'shared': {
-        const { index } = binding;
-        return (frame) => frame.shared[index]!;
+        const { slot } = binding;
+        return (frame) => frame.shared[slot]!;
       }
       case 'constant': {
         const { value } = binding;
@@ -145,54 +148,14 @@ export class ExpressionCompiler implements PlaceContext {
 
   private placeRead(node: Expression): Evaluate {
     const place = placeOf(node, this);
-    if (place) return place.read;
-    return this.temporaryRead(node);
-  }
-
-  /** A part of a value no place holds, as `f()[1]` or `(a + b).x`: the whole value, then the part. */
-  private temporaryRead(node: Expression): Evaluate {
-    if (node.kind === 'member') {
-      const owner = this.expression(node.owner);
-      const lanes = swizzleLanes(node);
-      if (lanes.length === 1) return (frame) => (owner(frame) as Value[])[lanes[0]!]!;
-      return (frame) => {
-        const value = owner(frame) as Value[];
-        return lanes.map((lane) => value[lane]!);
-      };
-    }
-    if (node.kind === 'field') {
-      const owner = this.expression(node.owner);
-      const { name } = node;
-      const index = this.structOf(node.owner.type)!.members.findIndex((member) => member.name === name);
-      return (frame) => (owner(frame) as Value[])[index]!;
-    }
-    if (node.kind === 'array element' || (node.kind === 'operator' && node.op === 'OP_INDEX')) {
-      const [ownerNode, indexNode] =
-        node.kind === 'array element' ? [node.array, node.index] : [node.operands[0]!, node.operands[1]!];
-      const owner = this.expression(ownerNode);
-      const index = this.expression(indexNode);
-      const shape = glslShapeOf(ownerNode.type);
-      const rows =
-        shape && shape.columns > 1 && !('arraySize' in ownerNode && ownerNode.arraySize !== undefined)
-          ? shape.rows
-          : 0;
-      return (frame) => {
-        const value = owner(frame) as Value[];
-        const at = index(frame) as number;
-        if (rows > 0) return value.slice(at * rows, at * rows + rows);
-        return value[at] ?? 0;
-      };
-    }
-    return unsupported(`expected a readable expression, found ${node.kind}`, node.position);
+    return place ? place.read : temporaryRead(node, this);
   }
 
   private arrayLength(array: Expression): Evaluate {
     const inBuffer = runtimeArrayLength(array, this);
     if (inBuffer) return inBuffer;
-    if ('arraySize' in array && typeof array.arraySize === 'number') {
-      const length = array.arraySize;
-      return () => length;
-    }
+    const length = fixedArraySizeOf(array);
+    if (length !== undefined) return () => length;
     const owner = this.expression(array);
     return (frame) => (owner(frame) as Value[]).length;
   }
@@ -257,20 +220,24 @@ export class ExpressionCompiler implements PlaceContext {
     if (!binary) return unsupported(`expected an operator this port runs, found ${node.op}`, node.position);
     const target = this.place(targetNode!);
     const value = this.expression(valueNode!);
-    const update = (old: Value, frame: Frame) => binary(old, value(frame));
-    return (frame) => target.modify(frame, update);
+    return (frame) => {
+      const bound = target.bind(frame);
+      const result = binary(bound.read(), value(frame));
+      bound.write(result);
+      return result;
+    };
   }
 
   private increment(node: OperatorNode): Evaluate {
     const next = stepped(node.type, node.op.endsWith('INCREMENT') ? 1 : -1);
     const target = this.place(node.operands[0]!);
-    if (!node.op.startsWith('OP_POST_')) return (frame) => target.modify(frame, next);
-    // Written by `update` and read once `modify` returns: `next` runs no user code in between.
-    let before: Value = 0;
-    const update = (old: Value) => ((before = old), next(old));
+    const givesOld = node.op.startsWith('OP_POST_');
     return (frame) => {
-      target.modify(frame, update);
-      return before;
+      const bound = target.bind(frame);
+      const old = bound.read();
+      const result = next(old);
+      bound.write(result);
+      return givesOld ? old : result;
     };
   }
 
@@ -295,12 +262,18 @@ export class ExpressionCompiler implements PlaceContext {
   /** `in` arguments copy in, `out` and `inout` copy back once the call returns (GLSL 4.60, 6.1.1). */
   userCall(node: CallNode): Evaluate {
     const target = this.calleeOf(node)!;
-    const bind = this.callArguments(node);
+    const args = this.callArguments(node);
+    if (!args.hasOutputs)
+      return (frame) => {
+        const callee = target.enter(frame, args.locals(frame, NO_BOUND_PLACES));
+        target.run(callee);
+        return callee.returned ?? 0;
+      };
     return (frame) => {
-      const { args, writeBack } = bind(frame);
-      const callee = target.enter(frame, args);
+      const bound: BoundPlace[] = [];
+      const callee = target.enter(frame, args.locals(frame, bound));
       target.run(callee);
-      writeBack(callee);
+      args.writeBack(callee, bound);
       return callee.returned ?? 0;
     };
   }
@@ -319,35 +292,40 @@ export class ExpressionCompiler implements PlaceContext {
   }
 
   /** The values a call passes, and how it writes `out` parameters back to the caller's places. */
-  callArguments(node: CallNode): (frame: Frame) => BoundCall {
+  callArguments(node: CallNode): CallArguments {
     const target = this.calleeOf(node)!;
     const opaque = this.opaqueArguments(node);
-    const zeros = target.parameterZeros;
-    const arguments_ = node.operands.map((operand, index): ArgumentSource => {
-      if (opaque[index] !== undefined) return { kind: 'opaque' };
+    const fills: ArgumentFill[] = [];
+    const outputs: { slot: number }[] = [];
+    node.operands.forEach((operand, index) => {
+      if (opaque[index] !== undefined) return;
+      const slot = target.parameterSlots[index]!;
       const qualifier = node.qualifiers[index];
-      if (qualifier === 'in') return { kind: 'in', value: this.owned(operand) };
-      return {
-        kind: qualifier === 'out' ? 'out' : 'inout',
-        place: this.place(operand),
-        slot: target.parameterSlots[index]!,
-      };
-    });
-    return (frame) => {
-      const bound: { place: BoundPlace; slot: number }[] = [];
-      const args = arguments_.map((argument, index) => {
-        if (argument.kind === 'opaque') return 0;
-        if (argument.kind === 'in') return argument.value(frame);
-        const place = argument.place.bind(frame);
-        bound.push({ place, slot: argument.slot });
-        return argument.kind === 'out' ? cloned(zeros[index]!) : cloned(place.read());
+      if (qualifier === 'in') {
+        const value = this.owned(operand);
+        fills.push((frame, locals) => void (locals[slot] = value(frame)));
+        return;
+      }
+      const place = this.place(operand);
+      const initial = qualifier === 'out' ? target.parameterZeros[index]! : undefined;
+      outputs.push({ slot });
+      fills.push((frame, locals, bound) => {
+        const found = place.bind(frame);
+        bound.push(found);
+        locals[slot] = cloned(initial ?? found.read());
       });
-      return {
-        args,
-        writeBack(callee) {
-          for (const { place, slot } of bound) place.write(callee.locals[slot]!);
-        },
-      };
+    });
+    return {
+      hasOutputs: outputs.length > 0,
+      locals(frame, bound) {
+        const locals = target.newLocals();
+        for (const fill of fills) fill(frame, locals, bound);
+        return locals;
+      },
+      writeBack(callee, bound) {
+        for (let index = 0; index < outputs.length; index++)
+          bound[index]!.write(callee.locals[outputs[index]!.slot]!);
+      },
     };
   }
 
@@ -363,14 +341,11 @@ function constantValue(type: string, values: readonly (number | boolean)[]): Val
   return lanes.length === 1 ? lanes[0]! : lanes;
 }
 
-/** The operators whose result is a value a place or an operand holds; every other one builds a new value. */
-const SHARING_OPERATORS = /^OP_(INDEX|SELECT_IF|ASSIGN(_\w+)?|(POST_)?(IN|DE)CREMENT)$/;
-
 /** Whether a value of the node's type is an array of lanes, members or elements, not one lane. */
 function needsCopy(node: Expression): boolean {
-  if ('arraySize' in node && node.arraySize !== undefined) return true;
+  if (hasArraySize(node)) return true;
   const shape = glslShapeOf(node.type);
-  return !shape || shape.columns * shape.rows > 1;
+  return !shape || laneCountOf(shape) > 1;
 }
 
 const isFoldable = (node: Expression) => node.kind === 'operator' || node.kind === 'member';
@@ -378,7 +353,7 @@ const isFoldable = (node: Expression) => node.kind === 'operator' || node.kind =
 /** glslang sizes a folded `==` as its operands, so the lanes past the result's own are dropped. */
 function foldedValue(type: string, lanes: readonly (number | boolean)[]): Value {
   const shape = glslShapeOf(type);
-  return constantValue(type, shape ? lanes.slice(0, shape.columns * shape.rows) : lanes);
+  return constantValue(type, shape ? lanes.slice(0, laneCountOf(shape)) : lanes);
 }
 
 function builtInVariable(name: string, position: SourcePosition): Evaluate {

@@ -14,13 +14,10 @@ import {
   vertexIndex,
 } from 'three/tsl';
 import type { Node, TextureNode, UniformNode } from 'three/webgpu';
-import { compositeOf } from '../../language/builtInComposites.js';
-import { isTslFunction } from '../../language/emitBuiltIn.js';
+import { canEmitBuiltIn } from '../../language/emitBuiltIn.js';
 import type { Value } from '../../language/emitValue.js';
-import { isTextureFunction } from '../../language/textureCalls.js';
 import type { FunctionNode } from '../../language/shaderTree.js';
 import { everyExpressionIn, isCall } from '../../language/treeWalk.js';
-import type { InstructionRow } from '../../language/instructionTable.generated.js';
 import { readAsStored } from '../../language/readAsStored.js';
 import { BoundNodeMaterial } from '../../uniforms/boundMaterial.js';
 import {
@@ -79,12 +76,6 @@ export function namedComputeDraw(draw: ComputeDraw, path: string, defines: strin
   return draw;
 }
 
-/** Whether the emitter has a node for a built-in: a texture call, a composite or a three/tsl function. */
-const isCallEmitted = (name: string, row: InstructionRow) =>
-  isTextureFunction(name) ||
-  isTslFunction(name) ||
-  (row.args !== undefined && compositeOf(name, row.args) !== undefined);
-
 /** A call the emitter has no node for, which a draw of the program would only fail to link. */
 export class UnemittedCallError extends Error {
   constructor(readonly call: string) {
@@ -99,7 +90,7 @@ function checkCallsEmitted(pass: ComputePass): void {
       if (
         isCall(expression) &&
         expression.row.id !== 'OP_CALL' &&
-        !isCallEmitted(expression.function, expression.row)
+        !canEmitBuiltIn(expression.function, expression.row)
       )
         throw new UnemittedCallError(expression.function);
 }

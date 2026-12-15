@@ -88,6 +88,35 @@ describe('compareCase', () => {
     expect(result.matches).toBe(true);
   });
 
+  it('fails a NaN against a number', () => {
+    const result = compareCase(
+      FLOATS,
+      answer({ '0:0': { hex: floats(1) } }),
+      accepted({ '0:0': floats(NaN) })
+    );
+    expect(result.mismatch).toMatchObject({ kind: 'floats', offset: 0 });
+  });
+
+  it('accepts a NaN against a number where the entry allows it', () => {
+    const NAN_ALLOWED = { ...FLOATS, compare: { '0:0': { ulps: 2, nanAgainstNumber: true } } };
+    const result = compareCase(
+      NAN_ALLOWED,
+      answer({ '0:0': { hex: floats(NaN) } }),
+      accepted({ '0:0': floats(1) })
+    );
+    expect(result.matches).toBe(true);
+  });
+
+  it('accepts any words of an unbounded output', () => {
+    const UNBOUNDED = { name: 'unbounded', resources: [], dispatches: [], compare: { '0:0': 'unbounded' } };
+    const result = compareCase(
+      UNBOUNDED,
+      answer({ '0:0': { hex: words(0) } }),
+      accepted({ '0:0': words(1) })
+    );
+    expect(result.matches).toBe(true);
+  });
+
   const CHANNELS = { name: 'channels', resources: [], dispatches: [], compare: { '0:0': { steps: 1 } } };
 
   it('accepts a byte channel one step away', () => {

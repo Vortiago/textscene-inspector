@@ -5,7 +5,6 @@ import { caseHash } from '../../../../../scripts/godot-probes/compute/record.mjs
 import { launchGpuCompositedBrowser } from '../../../../../scripts/showcase/browser.mjs';
 import { withConsumerPage, writeJobSummary } from '../../consumer.mjs';
 import { COMPUTE_CASES } from '../cases.mjs';
-import { IMAGE_CASES } from '../imageCases.mjs';
 import { compareCases } from '../compare.mjs';
 import { ORDERED_LANES, ORDERED_SIZES } from './workload.mjs';
 
@@ -13,11 +12,10 @@ const ANSWERS = JSON.parse(readFileSync(new URL('../godot-compute-answers.json',
 
 /** Every dispatch runs where its path says: on the workers, or as WebGL2 draws for an image case. */
 function pathFailures(runs) {
-  return runs.flatMap(({ name, paths, reasons, isGpu }) => {
-    const imageSpec = IMAGE_CASES.find((spec) => spec.name === name);
-    const expected = isGpu && imageSpec ? imageSpec.pathWithGpu : 'cpu workers';
+  return runs.flatMap(({ spec, paths, reasons, isGpu }) => {
+    const expected = isGpu ? spec.expectedPath : 'cpu workers';
     return paths.flatMap((path, index) =>
-      path === expected ? [] : [`${name}: ran on ${path}, not ${expected}, as ${reasons[index]}`]
+      path === expected ? [] : [`${spec.name}: ran on ${path}, not ${expected}, as ${reasons[index]}`]
     );
   });
 }
@@ -31,7 +29,7 @@ async function comparedRuns(page, runs) {
         ([caseSpec, gpu]) => globalThis.runComputeCase(caseSpec, gpu),
         [spec, isGpu]
       );
-      runs.push({ name: spec.name, paths: result.paths, reasons: result.reasons, isGpu });
+      runs.push({ spec, paths: result.paths, reasons: result.reasons, isGpu });
       return result;
     };
     const compared = await compareCases(COMPUTE_CASES, ANSWERS, run, caseHash);

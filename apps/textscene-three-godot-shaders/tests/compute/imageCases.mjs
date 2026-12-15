@@ -1,10 +1,10 @@
 import { floatsHex, image, patternBytes, patternFloats, SHADER, zeroBuffer } from './caseResources.mjs';
 
-/** One image program, its images and one dispatch; `pathWithGpu` is the path picked with WebGL2 offered. */
-function imageCase(name, body, { groups, resources, compare, pathWithGpu = 'webgl2' }) {
+/** One image program, its images and one dispatch; `expectedPath` is the path picked with WebGL2 offered. */
+function imageCase(name, body, { groups, resources, compare, expectedPath = 'webgl2' }) {
   return {
     name,
-    pathWithGpu,
+    expectedPath,
     files: { [SHADER]: `#[compute]\n#version 450\n${body}` },
     shader: SHADER,
     resources,
@@ -66,7 +66,7 @@ void main() {
       groups: [2, 2, 1],
       resources: [image(0, 'DATA_FORMAT_R16G16B16A16_SFLOAT', 12, 10, '00'.repeat(12 * 10 * 8))],
       compare: { '0:0': HALF_ROUNDED },
-      pathWithGpu: 'cpu workers',
+      expectedPath: 'cpu workers',
     }
   ),
   imageCase(
@@ -163,7 +163,7 @@ void main() {
         zeroBuffer(0, 0, 16 * 6 * 4),
         { ...image(1, FLOAT4, 4, 4, patternFloats(4 * 4 * 4 * 4), 'sampled texture'), samples: 4 },
       ],
-      pathWithGpu: 'cpu workers',
+      expectedPath: 'cpu workers',
     }
   ),
   imageCase(
@@ -196,7 +196,7 @@ void main() {
           samples: 4,
         },
       ],
-      pathWithGpu: 'cpu workers',
+      expectedPath: 'cpu workers',
     }
   ),
   imageCase(
@@ -224,7 +224,7 @@ void main() {
           samples: 4,
         },
       ],
-      pathWithGpu: 'cpu workers',
+      expectedPath: 'cpu workers',
     }
   ),
 ];

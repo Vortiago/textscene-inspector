@@ -135,7 +135,7 @@ func _ready() -> void:
 	get_tree().quit()
 `;
 
-/** The hex SHA-256 of a text, as a material case holds it. */
+/** The hex SHA-256 of a text or of bytes. */
 export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 /** Each case's text from `output`, by its id. Throws when the run did not end or a text is missing. */

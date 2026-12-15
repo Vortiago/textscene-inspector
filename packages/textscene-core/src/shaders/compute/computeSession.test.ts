@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ComputeSource } from './computeFile.js';
 import { ComputeRunner } from './computeRunner.js';
 import { ComputeSession, type ComputeRevision } from './computeSession.js';
-import type { ComputeDispatch } from './dispatchCompute.js';
+import type { ComputeDispatch } from './dispatchTypes.js';
 
 const COUNTER = `#[compute]
 #version 450

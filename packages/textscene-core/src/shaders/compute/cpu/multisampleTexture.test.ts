@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from '../compileCompute.js';
-import { dispatchCompute, type ComputeImage } from '../dispatchCompute.js';
+import { dispatchCompute } from '../dispatchCompute.js';
+import type { ComputeImage } from '../dispatchTypes.js';
 
 const FORMAT = 'DATA_FORMAT_R32_SFLOAT';
 

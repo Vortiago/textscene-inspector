@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
-import { checkDispatch, ComputeDispatchError } from './dispatchCompute.js';
+import { checkDispatch, ComputeDispatchError } from './checkDispatch.js';
 
 const stageOf = (layout: string) => `#version 450
 layout(${layout}) in;

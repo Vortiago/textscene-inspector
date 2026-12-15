@@ -1,4 +1,10 @@
-import { glslShapeOf, type GlslShape } from '../../template/glslTypes.js';
+import {
+  glslShapeOf,
+  isMatrixShape,
+  isScalarShape,
+  laneCountOf,
+  type GlslShape,
+} from '../../template/glslTypes.js';
 import { arithmeticLane, laneStorer, type Lane, type Value } from './lanes.js';
 import { equalValues } from './values.js';
 
@@ -55,11 +61,6 @@ export const shapeOf = (type: string): GlslShape => {
   return shape;
 };
 
-const isMatrix = (shape: GlslShape) => shape.columns > 1;
-
-/** Whether a value of `shape` is one lane, held bare and not in an array. */
-export const isScalarShape = (shape: GlslShape) => shape.columns * shape.rows === 1;
-
 /** Column-major lane `row` of `column` in a matrix of `rows` rows. */
 const at = (matrix: readonly number[], rows: number, column: number, row: number) =>
   matrix[column * rows + row]!;
@@ -67,7 +68,7 @@ const at = (matrix: readonly number[], rows: number, column: number, row: number
 /** The linear-algebra product of GLSL's `*` when either side is a matrix (GLSL 4.60, 5.10). */
 function matrixProduct(left: GlslShape, right: GlslShape): Binary {
   const round = laneStorer(left.scalar);
-  if (isMatrix(left) && isMatrix(right))
+  if (isMatrixShape(left) && isMatrixShape(right))
     return (a, b) =>
       Array.from({ length: right.columns * left.rows }, (_, lane) => {
         const column = Math.floor(lane / left.rows);
@@ -79,7 +80,7 @@ function matrixProduct(left: GlslShape, right: GlslShape): Binary {
           );
         return sum;
       });
-  if (isMatrix(left))
+  if (isMatrixShape(left))
     return (a, b) =>
       Array.from({ length: left.rows }, (_, row) => {
         let sum = 0;
@@ -115,9 +116,9 @@ export function binaryOperation(op: string, leftType: string, rightType: string)
   if (!left || !right) return undefined;
   if (
     op === 'OP_MUL' &&
-    (isMatrix(left) || isMatrix(right)) &&
-    left.columns * left.rows > 1 &&
-    right.columns * right.rows > 1
+    (isMatrixShape(left) || isMatrixShape(right)) &&
+    laneCountOf(left) > 1 &&
+    laneCountOf(right) > 1
   )
     return matrixProduct(left, right);
   const lane = arithmeticLane(op, left.scalar);

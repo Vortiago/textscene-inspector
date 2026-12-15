@@ -1,6 +1,6 @@
-import { halfToFloat } from '../../../godot/math/halfFloat.js';
+import { halfToFloat, roundToHalf } from '../../../godot/math/halfFloat.js';
+import { toUint16, toUint32, toUint8 } from '../../../godot/variant/intWidth.js';
 import { roundEven } from '../../language/glslangCalls.js';
-import { floatToHalf } from './lanes.js';
 
 /** How a texel's channels lie in bytes. */
 type Encoding = 'float' | 'half' | 'uint' | 'sint' | 'unorm' | 'snorm';
@@ -112,9 +112,13 @@ export class BoundImage {
     this.written = new Uint8Array(this.bytes.byteLength);
   }
 
+  /** Written only by `empty`: the image of no texels, built on the first read past an array's end. */
+  private emptyImage: BoundImage | undefined;
+
   /** An image of no texels in this one's format, which an element index past an array's end reads. */
   get empty(): BoundImage {
-    return new BoundImage(new ArrayBuffer(0), this.format, 0, 0, 0, this.sampler, this.samples);
+    this.emptyImage ??= new BoundImage(new ArrayBuffer(0), this.format, 0, 0, 0, this.sampler, this.samples);
+    return this.emptyImage;
   }
 
   /** Written only by `sampledWith`: this image's bytes read through each sampler a program pairs it with. */
@@ -203,7 +207,7 @@ export class BoundImage {
         view.setFloat32(offset, value, true);
         return;
       case 'half':
-        view.setUint16(offset, floatToHalf(value), true);
+        view.setUint16(offset, roundToHalf(value), true);
         return;
       case 'uint':
       case 'sint':
@@ -228,7 +232,7 @@ const clamp = (value: number, low: number, high: number) =>
 
 /** An integer channel keeps the low bits of the value, as a narrowing store does. */
 function writeInteger(view: DataView, offset: number, bytes: number, value: number): void {
-  if (bytes === 4) view.setUint32(offset, value >>> 0, true);
-  else if (bytes === 2) view.setUint16(offset, value & 0xffff, true);
-  else view.setUint8(offset, value & 0xff);
+  if (bytes === 4) view.setUint32(offset, toUint32(value), true);
+  else if (bytes === 2) view.setUint16(offset, toUint16(value), true);
+  else view.setUint8(offset, toUint8(value));
 }

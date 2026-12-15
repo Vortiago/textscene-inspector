@@ -27,6 +27,9 @@ import {
   arrayOf,
   elementOf,
   isSameType,
+  isMatrixShape,
+  isScalarShape,
+  laneCountOf,
   lengthOf,
   type GlslShape,
   type SizedType,
@@ -250,7 +253,7 @@ export class GlslExpressionParser {
       if (
         !isIntegerScalar(a.scalar) ||
         !isIntegerScalar(b.scalar) ||
-        a.columns > 1 ||
+        isMatrixShape(a) ||
         (b.rows > 1 && b.rows !== a.rows)
       )
         fail();
@@ -351,12 +354,10 @@ export class GlslExpressionParser {
       };
     }
     const shape = glslShapeOf(owner.type);
-    if (!shape || (shape.columns === 1 && shape.rows === 1))
-      this.tokens.fail(`'${owner.type}' cannot be indexed`, open.position);
-    const type =
-      shape.columns > 1
-        ? shapeName({ scalar: shape.scalar, columns: 1, rows: shape.rows })
-        : shapeName({ ...shape, rows: 1 });
+    if (!shape || isScalarShape(shape)) this.tokens.fail(`'${owner.type}' cannot be indexed`, open.position);
+    const type = isMatrixShape(shape)
+      ? shapeName({ scalar: shape.scalar, columns: 1, rows: shape.rows })
+      : shapeName({ ...shape, rows: 1 });
     return {
       kind: 'operator',
       type,
@@ -674,15 +675,14 @@ function negated(constant: ConstantNode, token: PpToken): ConstantNode {
 
 /** The shape of an arithmetic result over operands of one scalar kind, or nothing for none. */
 function resultShape(op: string, a: GlslShape, b: GlslShape): Omit<GlslShape, 'scalar'> | undefined {
-  const isScalar = (shape: GlslShape) => shape.columns === 1 && shape.rows === 1;
-  if (op === 'OP_MUL' && (a.columns > 1 || b.columns > 1) && !isScalar(a) && !isScalar(b)) {
-    if (a.columns > 1 && b.columns > 1)
+  if (op === 'OP_MUL' && (isMatrixShape(a) || isMatrixShape(b)) && !isScalarShape(a) && !isScalarShape(b)) {
+    if (isMatrixShape(a) && isMatrixShape(b))
       return a.columns === b.rows ? { columns: b.columns, rows: a.rows } : undefined;
-    if (a.columns > 1) return a.columns === b.rows ? { columns: 1, rows: a.rows } : undefined;
+    if (isMatrixShape(a)) return a.columns === b.rows ? { columns: 1, rows: a.rows } : undefined;
     return a.rows === b.rows ? { columns: 1, rows: b.columns } : undefined;
   }
-  if (isScalar(a)) return b;
-  if (isScalar(b)) return a;
+  if (isScalarShape(a)) return b;
+  if (isScalarShape(b)) return a;
   return a.columns === b.columns && a.rows === b.rows ? a : undefined;
 }
 
@@ -693,12 +693,12 @@ function constructs(type: string, args: readonly string[]): boolean {
   const shapes = args.map(glslShapeOf);
   if (shapes.some((shape) => !shape) || shapes.length === 0) return false;
   if (shapes.length === 1) return true;
-  const needed = target.columns * target.rows;
+  const needed = laneCountOf(target);
   let total = 0;
   for (const [index, shape] of shapes.entries()) {
     if (total >= needed) return false;
-    if (target.columns > 1 && shape!.columns > 1) return false;
-    total += shape!.columns * shape!.rows;
+    if (isMatrixShape(target) && isMatrixShape(shape!)) return false;
+    total += laneCountOf(shape!);
     if (index === shapes.length - 1) return total >= needed;
   }
   return false;

@@ -2,7 +2,9 @@ import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { ComputeProgram } from '../computeProgram.js';
 import { StepLimitError } from '../cpu/frame.js';
 import type { GroupRange } from '../cpu/runDispatch.js';
-import { ComputeDispatchError, type ComputeDispatch, type GroupsResult } from '../dispatchCompute.js';
+import { ComputeDispatchError } from '../checkDispatch.js';
+import type { GroupsResult } from '../dispatchCompute.js';
+import type { ComputeDispatch } from '../dispatchTypes.js';
 
 /** A worker keeps each program it is sent under its id, so a dispatch sends only what changes. */
 export type ComputeRequest =
@@ -53,5 +55,5 @@ export function repliedBuffers(output: GroupsResult): ArrayBuffer[] {
   const bytes = output.bindings.flatMap(
     (binding) => binding.buffer ?? binding.image?.bytes ?? binding.images?.map((image) => image.bytes) ?? []
   );
-  return [...new Set([...bytes, ...(output.writes?.flat() ?? [])])];
+  return [...new Set([...bytes, ...(output.writes?.flat().filter((mask) => mask !== undefined) ?? [])])];
 }

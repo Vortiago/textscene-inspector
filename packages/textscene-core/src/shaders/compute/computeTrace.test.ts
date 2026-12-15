@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
 import { ComputeRunner } from './computeRunner.js';
-import { dispatchCompute, type ComputeDispatch } from './dispatchCompute.js';
+import { dispatchCompute } from './dispatchCompute.js';
+import type { ComputeDispatch } from './dispatchTypes.js';
 import type { ComputeGpu } from './webgl2/webgl2Compute.js';
 
 const BRANCHY = `#version 450

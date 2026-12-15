@@ -7,7 +7,7 @@ import {
   type OrderedMember,
 } from '../../template/blockLayout.js';
 import { elementOf, glslShapeOf, isSixteenBit, type GlslScalar } from '../../template/glslTypes.js';
-import { convertedLane, type Value } from './lanes.js';
+import type { Value } from './lanes.js';
 import type { StructOf } from './values.js';
 
 /** How a value lies in a buffer: its lanes, members or elements at their byte offsets. */
@@ -27,7 +27,6 @@ export type MemoryType =
       readonly columnStride: number;
       /** The bytes between the same lane of two rows. */
       readonly rowStride: number;
-      readonly isRowMajor: boolean;
     }
   | { readonly kind: 'struct'; readonly members: readonly PlacedType[]; readonly size: number }
   | {
@@ -44,7 +43,8 @@ export interface PlacedType {
   readonly type: MemoryType;
 }
 
-const LANE_BYTES = 4;
+/** The bytes of one 32-bit lane. */
+export const LANE_BYTES = 4;
 
 /** The bytes between two lanes of a vector in memory. */
 export const laneStrideOf = (type: MemoryType & { kind: 'lanes' }) => type.laneStride ?? LANE_BYTES;
@@ -82,7 +82,6 @@ function memoryType(
     rows: shape.rows,
     columnStride: isRowMajor ? LANE_BYTES : vectorStride,
     rowStride: isRowMajor ? vectorStride : LANE_BYTES,
-    isRowMajor,
   };
 }
 
@@ -121,7 +120,9 @@ export function byteSize(type: MemoryType): number {
     case 'lanes':
       return (type.lanes - 1) * laneStrideOf(type) + LANE_BYTES;
     case 'matrix':
-      return type.isRowMajor ? type.rows * type.rowStride : type.columns * type.columnStride;
+      return type.rowStride > type.columnStride
+        ? type.rows * type.rowStride
+        : type.columns * type.columnStride;
     case 'struct':
       return type.size;
     default:
@@ -147,86 +148,9 @@ export class BoundMemory {
     this.written = new Uint8Array(this.bytes.byteLength);
   }
 
-  /** A lane out of range reads zero and writes nothing, as robust buffer access does. */
+  /** A value out of range reads zero and writes nothing, as robust buffer access does. */
   fits(offset: number, size: number): boolean {
     return offset >= 0 && offset + size <= this.bytes.byteLength;
-  }
-
-  loadLane(offset: number, scalar: GlslScalar): number | boolean {
-    if (!this.fits(offset, LANE_BYTES)) return scalar === 'bool' ? false : 0;
-    switch (scalar) {
-      case 'float':
-        return this.view.getFloat32(offset, true);
-      case 'int':
-        return this.view.getInt32(offset, true);
-      case 'bool':
-        return this.view.getUint32(offset, true) !== 0;
-      default:
-        return this.view.getUint32(offset, true);
-    }
-  }
-
-  storeLane(offset: number, scalar: GlslScalar, value: number | boolean): void {
-    if (!this.fits(offset, LANE_BYTES)) return;
-    this.written?.fill(1, offset, offset + LANE_BYTES);
-    if (scalar === 'float') this.view.setFloat32(offset, value as number, true);
-    else if (scalar === 'int') this.view.setInt32(offset, value as number, true);
-    else this.view.setUint32(offset, convertedLane(scalar, 'uint', value) as number, true);
-  }
-
-  load(offset: number, type: MemoryType): Value {
-    switch (type.kind) {
-      case 'lanes':
-        return type.lanes === 1
-          ? this.loadLane(offset, type.scalar)
-          : this.loadLanes(offset, type, type.lanes);
-      case 'matrix': {
-        const lanes = new Array<number>(type.columns * type.rows);
-        for (let column = 0; column < type.columns; column++)
-          for (let row = 0; row < type.rows; row++)
-            lanes[column * type.rows + row] = this.loadLane(
-              offset + column * type.columnStride + row * type.rowStride,
-              'float'
-            ) as number;
-        return lanes;
-      }
-      case 'struct':
-        return type.members.map((member) => this.load(offset + member.offset, member.type));
-      default:
-        return Array.from({ length: this.lengthOf(offset, type) }, (_, index) =>
-          this.load(offset + index * type.stride, type.element)
-        );
-    }
-  }
-
-  store(offset: number, type: MemoryType, value: Value): void {
-    switch (type.kind) {
-      case 'lanes':
-        if (type.lanes === 1) this.storeLane(offset, type.scalar, value as number);
-        else
-          (value as Value[]).forEach((lane, index) =>
-            this.storeLane(offset + index * laneStrideOf(type), type.scalar, lane as number)
-          );
-        return;
-      case 'matrix':
-        (value as number[]).forEach((lane, index) =>
-          this.storeLane(
-            offset + Math.floor(index / type.rows) * type.columnStride + (index % type.rows) * type.rowStride,
-            'float',
-            lane
-          )
-        );
-        return;
-      case 'struct':
-        type.members.forEach((member, index) =>
-          this.store(offset + member.offset, member.type, (value as Value[])[index]!)
-        );
-        return;
-      default:
-        (value as Value[]).forEach((element, index) =>
-          this.store(offset + index * type.stride, type.element, element)
-        );
-    }
   }
 
   /** A runtime-sized array holds the whole elements that fit after `offset`. */
@@ -234,11 +158,139 @@ export class BoundMemory {
     return type.length ?? Math.max(0, Math.floor((this.bytes.byteLength - offset) / type.stride));
   }
 
-  private loadLanes(offset: number, type: MemoryType & { kind: 'lanes' }, count: number): Value[] {
-    const lanes = new Array<Value>(count);
-    const stride = laneStrideOf(type);
-    for (let index = 0; index < count; index++)
-      lanes[index] = this.loadLane(offset + index * stride, type.scalar);
-    return lanes;
+  /** Marks the lane at `offset` as written. */
+  markLane(offset: number): void {
+    const { written } = this;
+    if (!written) return;
+    written[offset] = written[offset + 1] = written[offset + 2] = written[offset + 3] = 1;
+  }
+}
+
+/** Reads the value of one type at an offset the caller has checked to lie inside the buffer. */
+export type MemoryReader = (memory: BoundMemory, offset: number) => Value;
+
+/** Writes the value of one type at an offset the caller has checked to lie inside the buffer. */
+export type MemoryWriter = (memory: BoundMemory, offset: number, value: Value) => void;
+
+type LaneReader = (view: DataView, offset: number) => number | boolean;
+type LaneWriter = (view: DataView, offset: number, value: number | boolean) => void;
+
+const LANE_READERS: Readonly<Partial<Record<GlslScalar, LaneReader>>> = {
+  float: (view, offset) => view.getFloat32(offset, true),
+  int: (view, offset) => view.getInt32(offset, true),
+  bool: (view, offset) => view.getUint32(offset, true) !== 0,
+};
+
+const readUint: LaneReader = (view, offset) => view.getUint32(offset, true);
+
+const LANE_WRITERS: Readonly<Partial<Record<GlslScalar, LaneWriter>>> = {
+  float: (view, offset, value) => view.setFloat32(offset, value as number, true),
+  int: (view, offset, value) => view.setInt32(offset, value as number, true),
+  bool: (view, offset, value) => view.setUint32(offset, value ? 1 : 0, true),
+};
+
+const writeUint: LaneWriter = (view, offset, value) => view.setUint32(offset, value as number, true);
+
+/** The reader of a value of `type`, built once so a read branches on the type no more. */
+export function readerOf(type: MemoryType): MemoryReader {
+  switch (type.kind) {
+    case 'lanes': {
+      const read = LANE_READERS[type.scalar] ?? readUint;
+      const { lanes } = type;
+      const stride = laneStrideOf(type);
+      if (lanes === 1) return (memory, offset) => read(memory.view, offset);
+      return (memory, offset) => {
+        const out = new Array<Value>(lanes);
+        for (let index = 0; index < lanes; index++) out[index] = read(memory.view, offset + index * stride);
+        return out;
+      };
+    }
+    case 'matrix': {
+      const { columns, rows, columnStride, rowStride } = type;
+      return (memory, offset) => {
+        const out = new Array<number>(columns * rows);
+        for (let column = 0; column < columns; column++)
+          for (let row = 0; row < rows; row++)
+            out[column * rows + row] = memory.view.getFloat32(
+              offset + column * columnStride + row * rowStride,
+              true
+            );
+        return out;
+      };
+    }
+    case 'struct': {
+      const members = type.members.map((member) => ({ offset: member.offset, read: readerOf(member.type) }));
+      return (memory, offset) => {
+        const out = new Array<Value>(members.length);
+        for (let index = 0; index < members.length; index++) {
+          const member = members[index]!;
+          out[index] = member.read(memory, offset + member.offset);
+        }
+        return out;
+      };
+    }
+    default: {
+      const readElement = readerOf(type.element);
+      const { stride } = type;
+      return (memory, offset) => {
+        const length = memory.lengthOf(offset, type);
+        const out = new Array<Value>(length);
+        for (let index = 0; index < length; index++)
+          out[index] = readElement(memory, offset + index * stride);
+        return out;
+      };
+    }
+  }
+}
+
+/** The writer of a value of `type`, built once; it marks each lane it writes. */
+export function writerOf(type: MemoryType): MemoryWriter {
+  switch (type.kind) {
+    case 'lanes': {
+      const write = LANE_WRITERS[type.scalar] ?? writeUint;
+      const { lanes } = type;
+      const stride = laneStrideOf(type);
+      if (lanes === 1)
+        return (memory, offset, value) => {
+          write(memory.view, offset, value as number);
+          memory.markLane(offset);
+        };
+      return (memory, offset, value) => {
+        for (let index = 0; index < lanes; index++) {
+          write(memory.view, offset + index * stride, (value as number[])[index]!);
+          memory.markLane(offset + index * stride);
+        }
+      };
+    }
+    case 'matrix': {
+      const { columns, rows, columnStride, rowStride } = type;
+      return (memory, offset, value) => {
+        for (let column = 0; column < columns; column++)
+          for (let row = 0; row < rows; row++) {
+            const at = offset + column * columnStride + row * rowStride;
+            memory.view.setFloat32(at, (value as number[])[column * rows + row]!, true);
+            memory.markLane(at);
+          }
+      };
+    }
+    case 'struct': {
+      const members = type.members.map((member) => ({ offset: member.offset, write: writerOf(member.type) }));
+      return (memory, offset, value) => {
+        for (let index = 0; index < members.length; index++) {
+          const member = members[index]!;
+          member.write(memory, offset + member.offset, (value as Value[])[index]!);
+        }
+      };
+    }
+    default: {
+      const writeElement = writerOf(type.element);
+      const { stride } = type;
+      return (memory, offset, value) => {
+        const elements = value as Value[];
+        const count = Math.min(elements.length, memory.lengthOf(offset, type));
+        for (let index = 0; index < count; index++)
+          writeElement(memory, offset + index * stride, elements[index]!);
+      };
+    }
   }
 }

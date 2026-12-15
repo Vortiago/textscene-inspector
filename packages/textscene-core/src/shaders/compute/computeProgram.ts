@@ -2,21 +2,26 @@ import {
   GLSLANG_WORKGROUP_SIZE_AT_MOST,
   PUSH_CONSTANT_ALIGNMENT,
 } from '../../godot/rendering/vulkanDriver.js';
-import { everyExpressionIn, isCall } from '../language/treeWalk.js';
+import { FRAGMENT_ONLY_FUNCTIONS } from '../language/instructionTable.generated.js';
 import type { StructNode } from '../language/shaderTree.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
-import { isImageType, isSamplerType, isTextureType } from '../language/types.js';
-import { roundUp } from '../template/blockLayout.js';
+import { everyExpressionIn, isCall } from '../language/treeWalk.js';
+import { isImageType, isSamplerType, isTextureType, opaqueTypeInfo } from '../language/types.js';
+import { roundUp, type StructOf } from '../template/blockLayout.js';
 import type {
+  DefaultLayoutNode,
   GlobalNode,
   GlobalQualifiers,
   InterfaceBlockNode,
   TemplateDeclaration,
   TemplateStageNode,
 } from '../template/templateTree.js';
+import { numberedResources, type BindingSlot } from './bindingSlots.js';
 import { blockLayoutOf, defaultsAfter, NO_DEFAULTS, type StorageDefaults } from './blockQualifiers.js';
 import { ComputeRefusal } from './computeRefusal.js';
-import { hasLayout, layoutNumber } from './layoutQualifiers.js';
+import type { ComputeDispatch, SpecializationValue } from './dispatchTypes.js';
+import { hasLayout } from '../template/layoutEntries.js';
+import { layoutNumber } from './layoutQualifiers.js';
 import { formatOfQualifier, isFormatQualifier } from './cpu/images.js';
 import { convertedLane } from './cpu/lanes.js';
 import { byteSize, type MemoryType } from './cpu/memory.js';
@@ -29,6 +34,10 @@ export type ComputeAccess = 'read' | 'write' | 'read write';
 
 /** A descriptor the program binds: what a caller must give at `set` and `binding` before a dispatch. */
 export interface ComputeResource {
+  /** Its place in `ComputeProgram.resources`. */
+  readonly index: number;
+  /** Its place in `ComputeProgram.slots`: declarations at one set and binding share one. */
+  readonly slot: number;
   readonly set: number;
   readonly binding: number;
   readonly kind: ComputeResourceKind;
@@ -56,14 +65,22 @@ export interface SpecializationConstant {
   readonly defaultValue: number | boolean;
 }
 
+/** One axis of the workgroup: `local_size_x`, which is 1 where the shader names none, and its `_id`. */
+export interface WorkgroupAxis {
+  readonly size: number;
+  /** The specialisation constant that sets the size. */
+  readonly id: number | undefined;
+}
+
+type Workgroup = readonly [WorkgroupAxis, WorkgroupAxis, WorkgroupAxis];
+
 /** A user's compute shader, compiled: what it binds, its workgroup and its typed stage. */
 export interface ComputeProgram {
   readonly path: string;
-  /** `local_size_x`, `_y` and `_z`; one is 1 where the shader names none. */
-  readonly workgroupSize: readonly [number, number, number];
-  /** The specialisation constant that sets each of the three sizes, `local_size_x_id`. */
-  readonly workgroupSizeIds: readonly (number | undefined)[];
+  readonly workgroup: Workgroup;
   readonly resources: readonly ComputeResource[];
+  /** The distinct set and binding pairs of `resources`, in order of first declaration. */
+  readonly slots: readonly BindingSlot[];
   /** The bytes of the push constant block, or nothing for a program without one. */
   readonly pushConstant?: { readonly layout: MemoryType & { kind: 'struct' }; readonly bytes: number };
   readonly specializationConstants: readonly SpecializationConstant[];
@@ -92,7 +109,7 @@ function checkedLocalSize(
 }
 
 /** The layout identifiers glslang reads in a compute stage, besides the image formats (GLSL 4.60, 4.4). */
-const LAYOUT_IDENTIFIERS = new Set([
+export const LAYOUT_IDENTIFIERS: ReadonlySet<string> = new Set([
   ...LOCAL_SIZES.flatMap((name) => [name, `${name}_id`]),
   'shared',
   'packed',
@@ -126,13 +143,13 @@ function checkLayoutIdentifiers(declaration: TemplateDeclaration): void {
 }
 
 /** glslang gives a compute stage the derivatives only with `GL_NV_compute_shader_derivatives`. */
-const DERIVATIVE = /^(dFdx|dFdy|fwidth)(Fine|Coarse)?$/;
+const DERIVATIVES: readonly string[] = FRAGMENT_ONLY_FUNCTIONS;
 
 /** glslang refuses a derivative in any function, called or not. */
 function checkDerivatives(declaration: TemplateDeclaration): void {
   if (declaration.kind !== 'function') return;
   for (const node of everyExpressionIn(declaration.body))
-    if (isCall(node) && DERIVATIVE.test(node.function))
+    if (isCall(node) && DERIVATIVES.includes(node.function))
       throw new ComputeRefusal(
         'compile error',
         `'${node.function}' : required extension not requested: GL_NV_compute_shader_derivatives`,
@@ -145,51 +162,82 @@ export function computeProgram(path: string, stage: TemplateStageNode): ComputeP
   stage.declarations.forEach(checkLayoutIdentifiers);
   stage.declarations.forEach(checkDerivatives);
   const structOf = structsOf(stage);
-  const resources: ComputeResource[] = [];
-  const workgroupSize: [number, number, number] = [1, 1, 1];
-  const workgroupSizeIds: (number | undefined)[] = [undefined, undefined, undefined];
+  const drafts: ResourceDraft[] = [];
+  let workgroup: Workgroup = [NO_SIZE, NO_SIZE, NO_SIZE];
   let pushConstant: ComputeProgram['pushConstant'];
   const specializationConstants: SpecializationConstant[] = [];
   let defaults: StorageDefaults = NO_DEFAULTS;
   for (const declaration of stage.declarations) {
-    if (declaration.kind === 'default layout') defaults = defaultsAfter(declaration, defaults);
-    if (declaration.kind === 'default layout' && declaration.qualifiers.words.includes('in')) {
-      LOCAL_SIZES.forEach((name, axis) => {
-        workgroupSize[axis] =
-          checkedLocalSize(
-            name,
-            axis,
-            layoutNumber(declaration.qualifiers, name, declaration.position),
-            declaration.position
-          ) ?? workgroupSize[axis]!;
-        workgroupSizeIds[axis] =
-          layoutNumber(declaration.qualifiers, `${name}_id`, declaration.position) ?? workgroupSizeIds[axis];
-      });
-    } else if (declaration.kind === 'interface block') {
-      if (hasLayout(declaration.qualifiers, 'push_constant')) {
-        const layout = blockLayoutOf(declaration, defaults.uniform, 'std430', structOf);
-        pushConstant = { layout, bytes: roundUp(byteSize(layout), PUSH_CONSTANT_ALIGNMENT) };
-      } else resources.push(blockResource(declaration, defaults, structOf));
-    } else if (declaration.kind === 'global') {
-      const opaque = opaqueResource(declaration);
-      if (opaque) resources.push(opaque);
-      const id = layoutNumber(declaration.qualifiers, 'constant_id', declaration.position);
-      if (id !== undefined) specializationConstants.push(specializationConstant(declaration, id));
+    switch (declaration.kind) {
+      case 'default layout':
+        defaults = defaultsAfter(declaration, defaults);
+        if (declaration.qualifiers.words.includes('in'))
+          workgroup = readWorkgroupLayout(declaration, workgroup);
+        break;
+      case 'interface block':
+        if (hasLayout(declaration.qualifiers, 'push_constant'))
+          pushConstant = readPushConstant(declaration, defaults, structOf);
+        else drafts.push(readBlock(declaration, defaults, structOf));
+        break;
+      case 'global':
+        readGlobal(declaration, drafts, specializationConstants);
+        break;
+      default:
+        break;
     }
   }
+  const { resources, slots } = numberedResources(drafts);
   return {
     path,
-    workgroupSize,
-    workgroupSizeIds,
+    workgroup,
     resources,
+    slots,
     ...(pushConstant ? { pushConstant } : {}),
     specializationConstants,
     stage,
   };
 }
 
+type ResourceDraft = Omit<ComputeResource, 'index' | 'slot'>;
+
+const NO_SIZE: WorkgroupAxis = { size: 1, id: undefined };
+
+/** The workgroup once a `layout(local_size_*) in;` declaration changes the axes it names. */
+function readWorkgroupLayout({ qualifiers, position }: DefaultLayoutNode, before: Workgroup): Workgroup {
+  return before.map((axis, index) => {
+    const name = LOCAL_SIZES[index]!;
+    return {
+      size: checkedLocalSize(name, index, layoutNumber(qualifiers, name, position), position) ?? axis.size,
+      id: layoutNumber(qualifiers, `${name}_id`, position) ?? axis.id,
+    };
+  }) as unknown as Workgroup;
+}
+
+function readPushConstant(
+  block: InterfaceBlockNode,
+  defaults: StorageDefaults,
+  structOf: StructOf
+): NonNullable<ComputeProgram['pushConstant']> {
+  const layout = blockLayoutOf(block, defaults.uniform, 'std430', structOf);
+  return { layout, bytes: roundUp(byteSize(layout), PUSH_CONSTANT_ALIGNMENT) };
+}
+
+/** A global's resource, if it is an opaque one, and its specialisation constant, if it has an id. */
+function readGlobal(
+  declaration: GlobalNode,
+  resources: ResourceDraft[],
+  constants: SpecializationConstant[]
+): void {
+  const opaque = opaqueResource(declaration);
+  if (opaque) resources.push(opaque);
+  const id = layoutNumber(declaration.qualifiers, 'constant_id', declaration.position);
+  if (id !== undefined)
+    for (const declarator of declaration.declarators)
+      constants.push(specializationConstant(declaration, declarator, id));
+}
+
 /** Every struct by name, each interface block's type among them. */
-export function structsOf(stage: TemplateStageNode): (type: string) => StructNode | undefined {
+export function structsOf(stage: TemplateStageNode): StructOf {
   const structs = new Map<string, StructNode>();
   for (const declaration of stage.declarations) {
     if (declaration.kind === 'struct') structs.set(declaration.name, declaration);
@@ -214,11 +262,7 @@ const bindingOf = (qualifiers: GlobalQualifiers, position: SourcePosition) => ({
   binding: layoutNumber(qualifiers, 'binding', position) ?? 0,
 });
 
-function blockResource(
-  block: InterfaceBlockNode,
-  defaults: StorageDefaults,
-  structOf: (type: string) => StructNode | undefined
-): ComputeResource {
+function readBlock(block: InterfaceBlockNode, defaults: StorageDefaults, structOf: StructOf): ResourceDraft {
   const isStorage = block.qualifiers.words.includes('buffer');
   if (!isStorage && !block.qualifiers.words.includes('uniform'))
     throw new ComputeRefusal(
@@ -251,13 +295,23 @@ function fixedBytes(layout: MemoryType & { kind: 'struct' }): number {
   return isRuntimeSized ? last.offset : byteSize(layout);
 }
 
-function opaqueResource(global: GlobalNode): ComputeResource | undefined {
+/** The dimensions glslang reads a sampled texture in: `texture2DArray` and `sampler2DMS` among them. */
+function isSampledTextureSupported(type: string): boolean {
+  const info = opaqueTypeInfo(type);
+  if (!info || type.endsWith('Shadow')) return false;
+  if (info.texture === '2D') return true;
+  return ['1D', '3D'].includes(info.texture) && !info.isArrayed && !info.isMultisample;
+}
+
+function opaqueResource(global: GlobalNode): ResourceDraft | undefined {
   const { type, qualifiers, position } = global;
   const isImage = isImageType(type);
   if (!isImage && !isSamplerType(type) && !isTextureType(type)) return undefined;
   if (global.declarators.length !== 1)
     throw new ComputeRefusal('unsupported', `expected one ${type} in a declaration, found a list`, position);
   const { name, arraySize } = global.declarators[0]!;
+  if (arraySize !== undefined && type === 'sampler')
+    throw new ComputeRefusal('unsupported', `expected one sampler, found an array of them`, position);
   const common = {
     ...bindingOf(qualifiers, position),
     name,
@@ -265,17 +319,22 @@ function opaqueResource(global: GlobalNode): ComputeResource | undefined {
     position,
     ...(arraySize === undefined ? {} : { count: arraySize }),
   };
-  if (arraySize !== undefined && type === 'sampler')
-    throw new ComputeRefusal('unsupported', `expected one sampler, found an array of them`, position);
   if (type === 'sampler') return { ...common, kind: 'sampler', access: 'read' };
-  if (!isImage && !/^[iu]?(sampler|texture)(1D|2D|3D|2DArray|2DMS|2DMSArray)$/.test(type))
+  if (isImage) return imageResource(common, qualifiers);
+  if (!isSampledTextureSupported(type))
     throw new ComputeRefusal(
       'unsupported',
       `expected a texture or a combined sampler of 1D, 2D, 3D, 2DArray, 2DMS or 2DMSArray, found ${type}`,
       position
     );
-  if (isTextureType(type)) return { ...common, kind: 'texture', access: 'read' };
-  if (!isImage) return { ...common, kind: 'sampled texture', access: 'read' };
+  return { ...common, kind: isTextureType(type) ? 'texture' : 'sampled texture', access: 'read' };
+}
+
+/** A storage image: it names its format, unless it is `writeonly`, which takes the bound image's. */
+function imageResource(
+  common: Pick<ResourceDraft, 'set' | 'binding' | 'name' | 'type' | 'position' | 'count'>,
+  qualifiers: GlobalQualifiers
+): ResourceDraft {
   const qualifier = qualifiers.layout.find((entry) => isFormatQualifier(entry.name))?.name;
   const access = accessOf(qualifiers.words);
   if (qualifier === undefined && access === 'write') return { ...common, kind: 'image', access };
@@ -283,20 +342,23 @@ function opaqueResource(global: GlobalNode): ComputeResource | undefined {
     throw new ComputeRefusal(
       'compile error',
       "'image variables not declared 'writeonly' and without a format layout qualifier' : not supported for this version or the enabled extensions",
-      position
+      common.position
     );
   const format = formatOfQualifier(qualifier);
   if (!format)
     throw new ComputeRefusal(
       'unsupported',
-      `expected an image format this port stores, found ${qualifier} on ${name}`,
-      position
+      `expected an image format this port stores, found ${qualifier} on ${common.name}`,
+      common.position
     );
   return { ...common, kind: 'image', access, format: format.name };
 }
 
-function specializationConstant(global: GlobalNode, id: number): SpecializationConstant {
-  const declarator = global.declarators[0]!;
+function specializationConstant(
+  global: GlobalNode,
+  declarator: GlobalNode['declarators'][number],
+  id: number
+): SpecializationConstant {
   const value = declarator.value;
   if (value?.kind !== 'constant')
     throw new ComputeRefusal(
@@ -312,11 +374,24 @@ export function specialisedWorkgroupSize(
   program: ComputeProgram,
   valueOf: (id: number) => number | boolean | undefined
 ): [number, number, number] {
-  return program.workgroupSize.map((size, axis) => {
-    const id = program.workgroupSizeIds[axis];
+  return program.workgroup.map(({ size, id }) => {
     const value = id === undefined ? undefined : valueOf(id);
     return value === undefined ? size : specialisedSize(value);
   }) as [number, number, number];
+}
+
+/** The values a dispatch gives its specialisation constants, by id; the last of two for one id wins. */
+export const specializationValuesOf = (
+  given: readonly SpecializationValue[] = []
+): ReadonlyMap<number, number | boolean> => new Map(given.map(({ id, value }) => [id, value]));
+
+/** The workgroup size `dispatch` runs with. */
+export function workgroupSizeOf(
+  program: ComputeProgram,
+  dispatch: Pick<ComputeDispatch, 'specialization'>
+): [number, number, number] {
+  const values = specializationValuesOf(dispatch.specialization);
+  return specialisedWorkgroupSize(program, (id) => values.get(id));
 }
 
 /** A specialisation value as the `uint` a size takes: a negative `int` wraps to a size no device runs. */

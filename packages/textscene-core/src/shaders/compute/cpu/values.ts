@@ -1,5 +1,5 @@
 import type { StructNode } from '../../language/shaderTree.js';
-import { elementOf, glslShapeOf } from '../../template/glslTypes.js';
+import { elementOf, glslShapeOf, laneCountOf } from '../../template/glslTypes.js';
 import type { Value } from './lanes.js';
 
 /** The structs a program declares by name, a block's type among them. */
@@ -27,12 +27,14 @@ export function zeroValue(type: string, arraySize: number | undefined, structOf:
   const shape = glslShapeOf(type);
   if (!shape) throw new Error(`expected a value type or a struct, got ${type}`);
   const zero = shape.scalar === 'bool' ? false : 0;
-  const lanes = shape.columns * shape.rows;
+  const lanes = laneCountOf(shape);
   return lanes === 1 ? zero : Array<Value>(lanes).fill(zero);
 }
 
 /** `==` of two values of one type: every lane, member and element equal. */
 export function equalValues(a: Value, b: Value): boolean {
   if (!Array.isArray(a) || !Array.isArray(b)) return a === b;
-  return a.length === b.length && a.every((lane, index) => equalValues(lane, b[index]!));
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index++) if (!equalValues(a[index]!, b[index]!)) return false;
+  return true;
 }

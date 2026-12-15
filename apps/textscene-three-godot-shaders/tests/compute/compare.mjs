@@ -1,4 +1,7 @@
-import { createHash } from 'node:crypto';
+import { isNaNBits, ulpDistanceThroughZero } from '../../../../scripts/godot-probes/laneAgreement.mjs';
+import { sha256 } from '../../../../scripts/godot-probes/materialTexts.mjs';
+import { floatOfBits } from '../probes/inputs.mjs';
+import { WORD_BYTES } from './caseResources.mjs';
 
 /**
  * @typedef {{ kind: string, message?: string }} Verdict
@@ -8,8 +11,6 @@ import { createHash } from 'node:crypto';
  * @typedef {{ kind: string, resource?: string, offset?: number, expected?: unknown, found?: unknown }} Mismatch
  * @typedef {{ name: string, matches: boolean, mismatch?: Mismatch }} Comparison
  */
-
-import { WORD_BYTES } from './caseResources.mjs';
 
 const wordsOf = (hex) => Array.from(new Uint32Array(new Uint8Array(Buffer.from(hex, 'hex')).buffer));
 
@@ -35,23 +36,17 @@ function multisetMismatch(resource, expected, found) {
   return { kind: 'multiset', resource, expected: want[index], found: got[index] };
 }
 
-/** A float's bits as an integer that orders the way the floats do, so a difference counts ULPs. */
-function orderedBits(word) {
-  return word & 0x80000000 ? -(word & 0x7fffffff) : word;
-}
-
-const floatOf = (word) => new Float32Array(new Uint32Array([word]).buffer)[0];
-
-/** A device's maths may differ by `ulps` units in the last place or by `absolute`; NaN matches only NaN. */
-function floatsMismatch(resource, expected, found, { ulps = 0, absolute = 0 }) {
+/** Within `ulps` or `absolute` of Godot's float; a NaN meets a number only where `nanAgainstNumber`. */
+function floatsMismatch(resource, expected, found, { ulps = 0, absolute = 0, nanAgainstNumber = false }) {
   const index = expected.findIndex((word, at) => {
-    const [want, got] = [floatOf(word), floatOf(found[at])];
-    if (Number.isNaN(want) || Number.isNaN(got)) return Number.isNaN(want) !== Number.isNaN(got);
+    const [want, got] = [floatOfBits(word), floatOfBits(found[at])];
+    if (isNaNBits(word) || isNaNBits(found[at]))
+      return !nanAgainstNumber && isNaNBits(word) !== isNaNBits(found[at]);
     if (Math.abs(want - got) <= absolute) return false;
-    return Math.abs(orderedBits(word) - orderedBits(found[at])) > ulps;
+    return ulpDistanceThroughZero(word, found[at]) > ulps;
   });
   if (index === -1) return undefined;
-  const [want, got] = [floatOf(expected[index]), floatOf(found[index])];
+  const [want, got] = [floatOfBits(expected[index]), floatOfBits(found[index])];
   return { kind: 'floats', resource, offset: index * WORD_BYTES, expected: want, found: got };
 }
 
@@ -72,11 +67,12 @@ function outputMismatch(resource, recorded, hex, order) {
   if (hex.length / 2 !== byteLength)
     return { kind: 'length', resource, expected: byteLength, found: hex.length / 2 };
   if (!('hex' in recorded)) {
-    const found = createHash('sha256').update(Buffer.from(hex, 'hex')).digest('hex');
+    const found = sha256(Buffer.from(hex, 'hex'));
     return found === recorded.sha256
       ? undefined
       : { kind: 'hash', resource, expected: recorded.sha256, found };
   }
+  if (order === 'unbounded') return undefined;
   if (typeof order === 'object' && 'steps' in order)
     return channelsMismatch(resource, Buffer.from(recorded.hex, 'hex'), Buffer.from(hex, 'hex'), order);
   if (typeof order === 'object') return floatsMismatch(resource, wordsOf(recorded.hex), wordsOf(hex), order);
@@ -86,7 +82,7 @@ function outputMismatch(resource, recorded, hex, order) {
 
 /**
  * Godot's answer against one run of `spec`.
- * @param {{ name: string, compare?: Record<string, 'exact' | 'multiset' | { ulps?: number, absolute?: number } | { steps: number, bytes?: 1 | 2 }> }} spec
+ * @param {{ name: string, compare?: Record<string, 'exact' | 'multiset' | 'unbounded' | { ulps?: number, absolute?: number, nanAgainstNumber?: boolean } | { steps: number, bytes?: 1 | 2 }> }} spec
  * @param {Answer} answer
  * @param {Run} run
  * @returns {Comparison}

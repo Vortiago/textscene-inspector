@@ -6,6 +6,7 @@ import { computeStageLines, type ComputeSource } from './computeFile.js';
 import { computeProgram, type ComputeProgram } from './computeProgram.js';
 import { ComputeRefusal, type ComputeRefusalKind } from './computeRefusal.js';
 import { CompiledProgram } from './cpu/compiledProgram.js';
+import type { SpecialisableProgram } from './cpu/specialisedStage.js';
 
 /** Why a compute file or stage does not compile, at a place in the file and in the stage glslang reads. */
 export interface ComputeDiagnostic {
@@ -46,7 +47,11 @@ export function compileComputeStage(source: ComputeStageSource): ComputeCompilat
 
 function compiledStage(path: string, lines: readonly StageLine[]): ComputeCompilation {
   try {
-    const program = computeProgram(path, parseTemplateStage('compute', preprocess(lines)));
+    const preprocessed = preprocess(lines);
+    const program: SpecialisableProgram = {
+      ...computeProgram(path, parseTemplateStage('compute', preprocessed)),
+      preprocessed,
+    };
     // A first compilation finds what the CPU dispatch does not run, before a caller binds anything.
     new CompiledProgram(program, new Map());
     return { program };

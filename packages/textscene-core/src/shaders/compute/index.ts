@@ -14,17 +14,14 @@ export {
   type ComputeDiagnostic,
   type ComputeStageSource,
 } from './compileCompute.js';
+export { ComputeDispatchError } from './checkDispatch.js';
 export {
-  ComputeDispatchError,
   DEFAULT_STEP_LIMIT,
   dispatchCompute,
   type ComputePath,
-  type ComputeBinding,
-  type ComputeDispatch,
-  type ComputeImage,
   type ComputeResult,
-  type SpecializationValue,
 } from './dispatchCompute.js';
+export type { ComputeBinding, ComputeDispatch, ComputeImage, SpecializationValue } from './dispatchTypes.js';
 export {
   ComputeRunner,
   type ComputeRunnerOptions,

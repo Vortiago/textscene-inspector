@@ -1,4 +1,4 @@
-import { glslShapeOf, shapeName, type GlslShape } from './glslTypes.js';
+import { glslShapeOf, isMatrixShape, shapeName, type GlslShape } from './glslTypes.js';
 
 /** The side of the square that holds a matrix of this shape. */
 export const sideOf = (shape: GlslShape): number => Math.max(shape.columns, shape.rows);
@@ -6,7 +6,7 @@ export const sideOf = (shape: GlslShape): number => Math.max(shape.columns, shap
 /** The shape of a matrix with more or fewer columns than rows, or nothing for any other type. */
 export function nonSquareShape(type: string): GlslShape | undefined {
   const shape = glslShapeOf(type);
-  return shape && shape.columns > 1 && shape.columns !== shape.rows ? shape : undefined;
+  return shape && isMatrixShape(shape) && shape.columns !== shape.rows ? shape : undefined;
 }
 
 /** The square type a non-square matrix type is held as, or `type` itself. */
@@ -17,7 +17,10 @@ export function squareType(type: string): string {
   return shapeName({ ...shape, columns: side, rows: side });
 }
 
-export const isMatrix = (type: string): boolean => (glslShapeOf(type)?.columns ?? 1) > 1;
+export const isMatrixType = (type: string): boolean => {
+  const shape = glslShapeOf(type);
+  return shape !== undefined && isMatrixShape(shape);
+};
 
 export const isVector = (type: string): boolean => {
   const shape = glslShapeOf(type);
