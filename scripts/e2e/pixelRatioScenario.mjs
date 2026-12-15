@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
-import { findCanvas, gotoFixture, settleCanvas } from '../visual/previewServer.mjs';
+import { settleCanvas } from '../visual/previewServer.mjs';
+import { openFixture } from './openFixture.mjs';
 
 // A phone's ratio is 3 or more. The preview clamps it to 2, so 2 tells a dropped ratio from a kept one.
 const DEVICE_SCALE_FACTOR = 2;
@@ -14,12 +15,13 @@ export async function runPixelRatioScenario(browser, baseUrl, fixture) {
 }
 
 async function capturedSize(browser, baseUrl, fixture, params) {
-  const context = await browser.newContext({ deviceScaleFactor: DEVICE_SCALE_FACTOR });
+  const { context, page, canvas } = await openFixture(browser, baseUrl, {
+    fixture,
+    label: 'pixel ratio',
+    deviceScaleFactor: DEVICE_SCALE_FACTOR,
+    params,
+  });
   try {
-    const page = await context.newPage();
-    await gotoFixture(page, baseUrl, fixture, undefined, params);
-    const { canvas, reason } = await findCanvas(page);
-    if (reason) throw new Error(`[pixel ratio] ${reason}`);
     await settleCanvas(page, canvas);
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Screenshot' }).click();

@@ -6,6 +6,7 @@ import {
 } from '../contexts/AnimationTransportContext.js';
 import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
 import type { PortChannel } from './portChannel.js';
+import { sameElements } from '../../utils/sameElements.js';
 
 /** What the worker's view reads of the page's transport. Its calls cross back as messages. */
 type TransportState = Pick<
@@ -148,6 +149,6 @@ function isEcho(sent: TransportState | null, next: TransportState | null): boole
 }
 
 function isSameValue(a: unknown, b: unknown): boolean {
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => v === b[i]);
+  if (Array.isArray(a) && Array.isArray(b)) return sameElements(a, b);
   return Object.is(a, b);
 }

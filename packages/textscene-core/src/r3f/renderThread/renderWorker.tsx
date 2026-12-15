@@ -17,8 +17,8 @@ import type { NodeHandle } from '../../scene/nodeHandle.js';
 import type { ResourceProvider } from '../../resources/ResourceProvider.js';
 import { CANVAS_RENDERER_GL, CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
 import { usePreviewFrameloop } from '../contexts/PreviewVisibilityContext.js';
-import { deviceDpr, previewDprOf, usePreviewDpr } from '../viewShow/ViewShowContext.js';
-import { DEFAULT_QUALITY, withQuality } from '@textscene/utils/viewShow';
+import { deviceDpr, previewDprOf, useViewQuality } from '../viewShow/ViewShowContext.js';
+import { DEFAULT_QUALITY, withQuality, type ViewQuality } from '@textscene/utils/viewShow';
 import { TscnSceneProvider } from '../TscnSceneProvider.js';
 import { HostSelection } from '../hostSelection/HostSelection.js';
 import { ViewScope } from '../ViewScope.js';
@@ -316,9 +316,15 @@ function PageTransport({
 
 /** The pixel ratio the stage's `<Canvas>` draws at on the page. */
 function stageDprOf({ mode, options }: MountedStage): number {
-  return mode === 'in-game' ? deviceDpr() : previewDprOf(withQuality(DEFAULT_QUALITY, options.quality));
+  return dprOf(mode, withQuality(DEFAULT_QUALITY, options.quality));
 }
 
+/** The game view's `<Canvas>` takes R3F's default `dpr`, the device's clamped to [1, 2]. */
+function dprOf(mode: StageMount['mode'], quality: ViewQuality): number {
+  return mode === 'in-game' ? deviceDpr() : previewDprOf(quality);
+}
+
+/** As each mode's `<Canvas>` props: the 2D world draws over the chrome, and only 3D takes a pointer. */
 function canvasOptionsOf({ mode, camera, world2D, input }: MountedStage) {
   if (mode === '3D') return { gl: CANVAS_RENDERER_GL, camera, events: eventsOn(input.element) };
   if (mode === '2D') return { gl: { ...CANVAS_RENDERER_GL, alpha: true }, camera: world2D.camera };
@@ -368,9 +374,7 @@ function eventsOn(element: HTMLElement) {
 /** The root follows the view's visibility and pixel ratio, as a stage's `<Canvas>` props do. */
 function LoopFollower({ mode }: { mode: StageMount['mode'] }) {
   const frameloop = usePreviewFrameloop();
-  const previewDpr = usePreviewDpr();
-  // The game view's `<Canvas>` takes R3F's default `dpr`, the device's clamped to [1, 2].
-  const dpr = mode === 'in-game' ? deviceDpr() : previewDpr;
+  const dpr = dprOf(mode, useViewQuality());
   const { setFrameloop, setDpr } = useThree();
   useLayoutEffect(() => setFrameloop(frameloop), [frameloop, setFrameloop]);
   useLayoutEffect(() => setDpr(dpr), [dpr, setDpr]);

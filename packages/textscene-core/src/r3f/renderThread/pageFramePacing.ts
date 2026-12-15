@@ -11,6 +11,8 @@ export interface PacedFrames extends AnimationFrames {
 /** One worker frame a page frame: a worker's own frames follow neither the display's rate nor idle pages. */
 export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void): PacedFrames {
   let waiting = new Map<number, FrameRequestCallback>();
+  /** Swapped with `waiting` each run, so a frame allocates no map. */
+  let spare = new Map<number, FrameRequestCallback>();
   let lastId = 0;
   let hasPageFrame = false;
   let isAsking = false;
@@ -32,8 +34,10 @@ export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void)
     isScheduled = false;
     hasPageFrame = false;
     const due = waiting;
-    waiting = new Map();
+    waiting = spare;
     for (const callback of due.values()) callback(time);
+    due.clear();
+    spare = due;
     schedule();
   }
 
@@ -61,12 +65,13 @@ export interface PageFrames {
 /** One page frame answers every ask made before it. */
 export function servePageFrames(page: AnimationFrames, sendFrame: () => void): PageFrames {
   let requested: number | null = null;
+  const answer = () => {
+    requested = null;
+    sendFrame();
+  };
   return {
     ask() {
-      requested ??= page.requestAnimationFrame(() => {
-        requested = null;
-        sendFrame();
-      });
+      requested ??= page.requestAnimationFrame(answer);
     },
     stop() {
       if (requested !== null) page.cancelAnimationFrame(requested);

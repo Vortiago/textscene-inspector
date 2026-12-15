@@ -20,12 +20,13 @@ export async function openFixture(
     initScripts = [],
     workerScripts = [],
     viewport = VIEWPORT,
+    deviceScaleFactor,
     documentHeaders,
     params = {},
     beforeNavigation,
   }
 ) {
-  const context = await browser.newContext({ viewport });
+  const context = await browser.newContext({ viewport, deviceScaleFactor });
   await recordLoadTimingWhenOn(context, process.env);
   if (documentHeaders) await addDocumentHeaders(context, documentHeaders);
   for (const [script, argument] of initScripts) await context.addInitScript(script, argument);
