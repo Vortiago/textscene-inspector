@@ -15,6 +15,8 @@ export default defineConfig({
     chunkGraph(isPublicSite ? PUBLIC_SITE_EDITION : DEV_SITE_EDITION),
   ],
   resolve: { alias: WORKSPACE_RENDERER_ALIAS },
+  // The render worker reads the job worker's source too.
+  worker: { format: 'es', plugins: () => [textureWorkerSource()] },
   // Relative asset URLs: GitHub Pages serves the public edition under /<repo>/, not at
   // the root. The dev edition keeps `/`, as its `/fixtures/` fetches are root-absolute too.
   base: isPublicSite ? './' : '/',

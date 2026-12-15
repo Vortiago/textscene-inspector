@@ -1,0 +1,186 @@
+/**
+ * The worker half of a view drawn off the page's thread: it opens its own copy of the page's scene,
+ * applies the page's scene commands in order, and draws the stage on the canvas the page transferred.
+ */
+
+import { useLayoutEffect, type ReactNode } from 'react';
+import * as THREE from 'three';
+import { createRoot, extend, useThree, type ReconcilerRoot } from '@react-three/fiber';
+import * as logger from '@textscene/utils/logger';
+import { openScene, type Scene } from '../../scene/openScene.js';
+import { applySceneCommand, type SceneCommand } from '../../scene/sceneCommands.js';
+import type { NodeHandle } from '../../scene/nodeHandle.js';
+import type { ResourceProvider } from '../../resources/ResourceProvider.js';
+import { CANVAS_RENDERER_GL, CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
+import { usePreviewFrameloop } from '../contexts/PreviewVisibilityContext.js';
+import { usePreviewDpr } from '../viewShow/ViewShowContext.js';
+import { TscnSceneProvider } from '../TscnSceneProvider.js';
+import { HostSelection } from '../hostSelection/HostSelection.js';
+import { ViewScope } from '../ViewScope.js';
+import { ViewStatusProvider } from '../viewStatus/ViewStatusContext.js';
+import { createViewStatusStore, type ViewStatusStore } from '../viewStatus/viewStatus.js';
+import { GameCanvasContents } from '../gameView/GameView.js';
+import { createPortChannel, type MessageEndpoint } from './portChannel.js';
+import { remoteProvider } from './remoteProvider.js';
+import type { StageMount, StageSize, WorkerViewOptions, WorkerSceneOpen } from './renderThreadMessages.js';
+
+export interface RenderWorkerOptions {
+  /** As the page's provider resolves a declared path: a synchronous call cannot cross threads. */
+  resolveDeclaredPath?: ResourceProvider['resolveDeclaredPath'];
+}
+
+/** What the worker draws now. Written only by the `mount` and `dispose` messages. */
+interface MountedStage {
+  view: number;
+  canvas: OffscreenCanvas;
+  root: ReconcilerRoot<OffscreenCanvas>;
+  store: ViewStatusStore;
+  stopReporting: () => void;
+  mode: StageMount['mode'];
+  options: WorkerViewOptions;
+}
+
+export function serveRenderWorker(
+  endpoint: MessageEndpoint,
+  { resolveDeclaredPath }: RenderWorkerOptions = {}
+) {
+  extend(THREE as never);
+  const channel = createPortChannel(endpoint);
+  let scene: Scene | null = null;
+  let stage: MountedStage | null = null;
+  let applied = 0;
+  /** Each command waits on the one before, so a scene's writes land in the page's order. */
+  let applying: Promise<void> = Promise.resolve();
+
+  function report(): void {
+    if (!stage) return;
+    channel.send('status', { view: stage.view, commands: applied, status: stage.store.status() });
+  }
+
+  channel.on('scene', ({ rootScenePath, reach }: WorkerSceneOpen) => {
+    scene?.dispose();
+    scene = openScene({
+      source: null,
+      rootScenePath,
+      provider: remoteProvider(channel, reach, resolveDeclaredPath),
+    });
+    render();
+  });
+
+  channel.on('command', (command: SceneCommand) => {
+    const target = scene;
+    applying = applying.then(async () => {
+      if (target) await applySceneCommand(target, command);
+      applied++;
+      report();
+    });
+  });
+
+  channel.on('mount', (mount: StageMount) => {
+    unmountStage();
+    const store = createViewStatusStore();
+    const root = createRoot(mount.canvas);
+    stage = {
+      view: mount.view,
+      canvas: mount.canvas,
+      root,
+      store,
+      stopReporting: store.subscribe(report),
+      mode: mount.mode,
+      options: mount.options,
+    };
+    resize(mount.size);
+    render();
+    report();
+  });
+
+  channel.on('options', (options: WorkerViewOptions) => {
+    if (!stage) return;
+    stage.options = options;
+    render();
+  });
+
+  channel.on('resize', (size: StageSize) => resize(size));
+
+  channel.on('dispose', () => {
+    unmountStage();
+    scene?.dispose();
+    scene = null;
+    channel.close();
+  });
+
+  channel.serve(
+    'capture',
+    () => {
+      if (!stage) throw new Error('expected a mounted stage to capture, got none');
+      return stage.store.captureImage();
+    },
+    (image) => [(image as { data: Uint8Array }).data.buffer as ArrayBuffer]
+  );
+
+  function resize({ width, height, devicePixelRatio }: StageSize): void {
+    if (!stage) return;
+    // A worker has no `devicePixelRatio`: the page's stands in for it, as `usePreviewDpr` reads it.
+    (globalThis as { devicePixelRatio?: number }).devicePixelRatio = devicePixelRatio;
+    void stage.root.configure({
+      ...CANVAS_RENDERER_PROPS,
+      gl: CANVAS_RENDERER_GL,
+      size: { width, height, top: 0, left: 0 },
+      events: undefined,
+    });
+  }
+
+  function render(): void {
+    // The page's stage mounts in a layout effect, before the effect that sends its scene.
+    if (!stage || !scene) return;
+    const { root, store, mode, options } = stage;
+    root.render(
+      <TscnSceneProvider scene={scene}>
+        <HostSelection
+          selected={selectedHandle(scene, options.selected)}
+          onSelect={options.hasOnSelect ? (node) => channel.send('select', node?.path ?? null) : undefined}
+        >
+          <ViewStatusProvider store={store}>
+            <ViewScope visible={options.visible} show={options.show} quality={options.quality} mode={mode}>
+              <LoopFollower mode={mode} />
+              {contentsOf(mode)}
+            </ViewScope>
+          </ViewStatusProvider>
+        </HostSelection>
+      </TscnSceneProvider>
+    );
+  }
+
+  function unmountStage(): void {
+    if (!stage) return;
+    stage.stopReporting();
+    stage.root.unmount();
+    stage = null;
+  }
+}
+
+/** The page names the outlined node by its path, as a handle of this worker's scene cannot cross. */
+function selectedHandle(scene: Scene, selected: string | null | undefined): NodeHandle | null | undefined {
+  if (selected === undefined || selected === null) return selected;
+  const handle = scene.getNodeOrNull(selected);
+  if (!handle)
+    logger.warn(`[renderWorker] the page outlines ${selected}, which this scene does not hold yet`);
+  return handle;
+}
+
+function contentsOf(mode: StageMount['mode']): ReactNode {
+  if (mode === 'in-game') return <GameCanvasContents />;
+  throw new Error(`expected a stage the render worker draws, got ${mode}`);
+}
+
+/** The root follows the view's visibility and pixel ratio, as a stage's `<Canvas>` props do. */
+function LoopFollower({ mode }: { mode: StageMount['mode'] }) {
+  const frameloop = usePreviewFrameloop();
+  const previewDpr = usePreviewDpr();
+  // The game view's `<Canvas>` takes R3F's default `dpr`, the device's clamped to [1, 2].
+  const dpr = mode === 'in-game' ? Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1)) : previewDpr;
+  const { setFrameloop, setDpr } = useThree();
+  useLayoutEffect(() => setFrameloop(frameloop), [frameloop, setFrameloop]);
+  useLayoutEffect(() => setDpr(dpr), [dpr, setDpr]);
+  return null;
+}

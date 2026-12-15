@@ -1,7 +1,7 @@
 import type { Scene } from '../../scene/openScene.js';
 import { encodePng } from '../../utils/encodePng.js';
 import { assertLoadedCamera } from '../viewCamera.js';
-import type { ViewSettled, ViewStatus, ViewStatusStore } from './viewStatus.js';
+import type { ViewSettled, ViewStatus, ViewStatusSource } from './viewStatus.js';
 
 /** What a view answers of its frames, in every mode: `mountScene` and a `TscnCanvas` ref give it. */
 export interface ViewAnswers {
@@ -17,7 +17,7 @@ export interface ViewAnswers {
 interface AnsweringView {
   /** The scene the view draws now. */
   scene(): Scene;
-  store: ViewStatusStore;
+  store: ViewStatusSource;
   /** Aborts with the reason the view will never settle. */
   ending: AbortSignal;
   /** The Camera3D the 3D mode looks through now, or null. */

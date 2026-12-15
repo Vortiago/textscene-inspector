@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { useViewShow } from '../viewShow/ViewShowContext.js';
-import { useViewStatusStore } from '../viewStatus/ViewStatusContext.js';
+import { useViewStatusSource } from '../viewStatus/ViewStatusContext.js';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { PerformancePanel } from './PerformancePanel.js';
 import { RunSender } from './runIssue/RunSender.js';
@@ -14,7 +14,7 @@ export function PerformanceOverlay() {
 const RUN_SENDER = <RunSender record={recordRun} />;
 
 function MeasuredPanel() {
-  const store = useViewStatusStore();
+  const store = useViewStatusSource();
   const subscribe = store?.subscribe ?? subscribeToNothing;
   const stats = useSyncExternalStore(subscribe, () => store?.status().frame ?? null);
   const loadMs = useSyncExternalStore(subscribe, () => store?.status().loadMs ?? null);

@@ -79,6 +79,9 @@ export interface DrawnFrame {
   facts: ViewSettled;
 }
 
+/** What `viewAnswers` and a status listener read of a view, wherever it draws. */
+export type ViewStatusSource = Pick<ViewStatusStore, 'status' | 'subscribe' | 'whenSettled' | 'captureImage'>;
+
 export interface ViewStatusStore {
   /** One object while nothing in it changes, so a reader compares identities. */
   status(): ViewStatus;

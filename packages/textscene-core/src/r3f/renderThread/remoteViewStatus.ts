@@ -9,11 +9,8 @@ import {
   EMPTY_VIEW_STATUS,
   type ViewSettled,
   type ViewStatus,
-  type ViewStatusStore,
+  type ViewStatusSource,
 } from '../viewStatus/viewStatus.js';
-
-/** What `viewAnswers` and a status listener read of a view, wherever it draws. */
-export type ViewStatusSource = Pick<ViewStatusStore, 'status' | 'subscribe' | 'whenSettled' | 'captureImage'>;
 
 export interface WorkerStatusReport {
   /** The view the worker drew, as `viewReplaced` numbered it. */

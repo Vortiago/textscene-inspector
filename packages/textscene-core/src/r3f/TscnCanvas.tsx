@@ -1,32 +1,20 @@
-import {
-  lazy,
-  useCallback,
-  Suspense,
-  useImperativeHandle,
-  useLayoutEffect,
-  memo,
-  useRef,
-  type Ref,
-} from 'react';
-import { useOptionalHierarchy } from './contexts/HierarchyContext.js';
-import { PreviewVisibilityProvider } from './contexts/PreviewVisibilityContext.js';
+import * as logger from '@textscene/utils/logger';
+import { lazy, useState, Suspense, memo, type Ref } from 'react';
 import { TscnSceneProvider } from './TscnSceneProvider.js';
 import type { Scene } from '../scene/openScene.js';
 import type { ViewportMode } from './viewportMode.js';
-import { ViewShowProvider } from './viewShow/ViewShowContext.js';
-import { RUNNING_GAME_SHOW, type ViewShow, type ViewQuality } from '@textscene/utils/viewShow';
-import { ViewportActionsProvider } from './contexts/ViewportActionsContext.js';
+import type { ViewShow, ViewQuality } from '@textscene/utils/viewShow';
 import { HostSelection, type HostSelectionProps } from './hostSelection/HostSelection.js';
-import { useViewStatusStore, ViewStatusScope } from './viewStatus/ViewStatusContext.js';
-import { viewAnswers, type ViewAnswers } from './viewStatus/viewAnswers.js';
 import { StatusChangeReporter } from './viewStatus/StatusChangeReporter.js';
 import type { ViewStatus } from './viewStatus/viewStatus.js';
-import { withEditorView, type EditorViewAnswers } from './editorView/editorCamera/editorCameras.js';
-import { EditorCamerasScope, useEditorCameras } from './editorView/editorCamera/EditorCamerasContext.js';
+import { ViewScope } from './ViewScope.js';
+import { RenderThreadCanvas } from './renderThread/RenderThreadCanvas.js';
+import type { RenderWorkerHandle } from './renderThread/renderThread.js';
 import { Editor2DStage, EditorCanvas } from './editorView/EditorStages.js';
 
-/** What a `TscnCanvas` ref gives: the answers of `mountScene`'s view but `update` and `dispose`. */
-export type CanvasView = ViewAnswers & EditorViewAnswers;
+import { ViewRef, type CanvasView } from './ViewRef.js';
+
+export type { CanvasView };
 
 const GameView = lazy(() => import('./gameView/GameView.js').then((m) => ({ default: m.GameView })));
 
@@ -48,9 +36,24 @@ export interface TscnCanvasProps extends Omit<HostSelectionProps, 'children'> {
   onStatusChange?: ((status: ViewStatus) => void) | null;
   /** The view's answers, as `mountScene` gives them. Props change the view. */
   ref?: Ref<CanvasView>;
+  /**
+   * Starts a worker that draws the view off the page's thread, read once at mount. Without it, or
+   * once the worker fails, the page draws the view itself.
+   */
+  renderWorker?: (() => RenderWorkerHandle) | null;
 }
 
-export function TscnCanvas({
+export function TscnCanvas({ renderWorker, ...props }: TscnCanvasProps) {
+  const [failure, setFailure] = useState<string | null>(null);
+  if (!renderWorker || failure !== null) return <PageThreadCanvas {...props} />;
+  const fail = (reason: string) => {
+    logger.warn(`[TscnCanvas] the page draws the view itself: ${reason}`);
+    setFailure(reason);
+  };
+  return <RenderThreadCanvas {...props} renderWorker={renderWorker} onFailure={fail} />;
+}
+
+function PageThreadCanvas({
   scene,
   mode = '3D',
   visible,
@@ -62,9 +65,10 @@ export function TscnCanvas({
   className,
   onStatusChange,
   ref,
-}: TscnCanvasProps) {
+}: Omit<TscnCanvasProps, 'renderWorker'>) {
   const view = (
     <View
+      scene={scene}
       visible={visible}
       show={show}
       quality={quality}
@@ -86,13 +90,14 @@ export function TscnCanvas({
 
 type ViewProps = Pick<
   TscnCanvasProps,
-  'visible' | 'quality' | 'show' | 'mode' | 'camera' | 'className' | 'onStatusChange'
+  'scene' | 'visible' | 'quality' | 'show' | 'mode' | 'camera' | 'className' | 'onStatusChange'
 > & {
   viewRef?: Ref<CanvasView>;
 };
 
 // A memo: the previewer gives a new `selected` per hovered row, which renders the selection alone.
 const View = memo(function View({
+  scene,
   visible,
   show,
   quality,
@@ -103,63 +108,13 @@ const View = memo(function View({
   onStatusChange,
 }: ViewProps) {
   return (
-    <PreviewVisibilityProvider isVisible={visible}>
-      <ViewShowProvider
-        show={mode === 'in-game' ? { ...show, ...RUNNING_GAME_SHOW } : show}
-        quality={quality}
-      >
-        <ViewStatusScope>
-          <EditorCamerasScope>
-            <ViewportActionsProvider>{stageOf({ mode, camera, className })}</ViewportActionsProvider>
-            {viewRef && <ViewRef viewRef={viewRef} mode={mode} camera={camera} />}
-            {onStatusChange && <StatusChangeReporter onStatusChange={onStatusChange} />}
-          </EditorCamerasScope>
-        </ViewStatusScope>
-      </ViewShowProvider>
-    </PreviewVisibilityProvider>
+    <ViewScope visible={visible} show={show} quality={quality} mode={mode}>
+      {stageOf({ mode, camera, className })}
+      {viewRef && <ViewRef viewRef={viewRef} mode={mode} camera={camera} scene={scene} />}
+      {onStatusChange && <StatusChangeReporter onStatusChange={onStatusChange} />}
+    </ViewScope>
   );
 });
-
-/** Hands the ref the answers of the view below the same scene. They end when the view unmounts. */
-function ViewRef({ viewRef, mode, camera }: { viewRef: Ref<CanvasView> } & ViewRefLook) {
-  const scene = useOptionalHierarchy()?.scene;
-  const store = useViewStatusStore();
-  const cameras = useEditorCameras();
-  const ending = useRef<AbortController | null>(null);
-  const lookedThrough = useLookedThrough({ mode, camera });
-  // A layout effect before the handle, so each mount's controller exists when the handle is built.
-  useLayoutEffect(() => {
-    const controller = new AbortController();
-    ending.current = controller;
-    return () => controller.abort(new Error('expected the view to settle before its unmount'));
-  }, []);
-  useImperativeHandle(viewRef, () => {
-    if (!scene || !store) throw new Error('expected a TscnCanvas with a scene, got none');
-    if (!cameras) throw new Error('expected a TscnCanvas with editor cameras, got none');
-    if (!ending.current) throw new Error('expected the view to mount before its ref, got no mount');
-    // A new handle per mode, so a holder renders again with the camera the mode draws through.
-    const drawn = () => mode;
-    return withEditorView(
-      viewAnswers({ scene: () => scene, store, ending: ending.current.signal, lookedThrough }),
-      cameras,
-      drawn
-    );
-  }, [scene, store, cameras, lookedThrough, mode]);
-  return null;
-}
-
-type ViewRefLook = Required<Pick<TscnCanvasProps, 'mode'>> & Pick<TscnCanvasProps, 'camera'>;
-
-/** An undefined `camera` keeps the look, as `update` does, so `settled` still checks that Camera3D. */
-function useLookedThrough({ mode, camera }: ViewRefLook): () => string | null {
-  const keptCamera = useRef<string | null>(null);
-  const isLooking3D = useRef(false);
-  useLayoutEffect(() => {
-    if (camera !== undefined) keptCamera.current = camera;
-    isLooking3D.current = mode === '3D';
-  }, [mode, camera]);
-  return useCallback(() => (isLooking3D.current ? keptCamera.current : null), []);
-}
 
 function stageOf({ mode, camera, className }: Pick<TscnCanvasProps, 'mode' | 'camera' | 'className'>) {
   if (mode === 'in-game') return <GameStage className={className} />;

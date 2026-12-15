@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 import { LoadingIndicator, TscnPreviewShell, useMissingRowCount } from '@textscene/previewer';
 import type { ResourceProvider, Scene } from '@textscene/renderer';
 import { exposeScene } from './sceneConsole';
+import { renderWorkerFor } from './renderThread';
 import { fixtures } from './fixturesAll';
 import { corpusRootFor, resToFixtureFile, fixtureFileToRes } from './corpusRoot';
 import { WebResourceProvider } from './providers/WebResourceProvider';
@@ -34,6 +35,9 @@ import { FIXTURE_LOADING_TESTID } from './fixtureLoadingTestId';
 import { warn } from '@textscene/utils/logger';
 import { Toolbar } from './R3FToolbar';
 import styles from './r3f-main.module.css';
+
+/** Read once: the page's choice of thread holds for its life. */
+const RENDER_WORKER = renderWorkerFor(location.search);
 
 /** The site mirrors exactly the scenes it lists, so an empty catalog means no mirror. */
 const HAS_FIXTURES_MIRROR = fixtures.length > 0;
@@ -309,6 +313,7 @@ export function R3FApp() {
             onOpenSubScene={HAS_FIXTURES_MIRROR ? handleOpenSubScene : undefined}
             initialPreviewedCameraPath={initialPreviewedCameraPath}
             isVisible={isPageVisible}
+            renderWorker={RENDER_WORKER}
             toolbar={
               <Toolbar
                 fixtureFile={fixtureFile}
