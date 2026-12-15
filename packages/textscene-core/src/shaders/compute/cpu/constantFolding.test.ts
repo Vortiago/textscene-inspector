@@ -36,3 +36,16 @@ void main() {
     expect(values.slice(0, 2)).toEqual([2, 1]);
   });
 });
+
+describe('an assignment read as a value', () => {
+  it('gives the value assigned, not the target the write changed', () => {
+    const values = floatResultsOf(`
+void main() {
+  vec2 v = vec2(float(gl_GlobalInvocationID.x) + 1.0, 2.0);
+  vec2 copy = (v.yx = v);
+  result.values[0] = copy.x;
+  result.values[1] = copy.y;
+}`);
+    expect(values.slice(0, 2)).toEqual([1, 2]);
+  });
+});

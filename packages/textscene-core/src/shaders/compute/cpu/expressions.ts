@@ -192,7 +192,7 @@ export class ExpressionCompiler implements PlaceContext {
     if (op === 'OP_AND' || op === 'OP_OR') return this.logical(op, operands);
     if (op === 'OP_ASSIGN') {
       const target = this.place(operands[0]!);
-      const value = this.expression(operands[1]!);
+      const value = this.owned(operands[1]!);
       return (frame) => {
         const result = value(frame);
         target.write(frame, result);
