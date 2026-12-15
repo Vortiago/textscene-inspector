@@ -212,6 +212,7 @@ export async function decodeImagePixels(
   const texture = await decodeImage(data, mimeType, manager);
   const pixels = readImagePixels(texture.image);
   texture.dispose();
+  if (isUnflippable(texture.image)) (texture.image as ImageBitmap).close();
   if (!pixels) throw new Error(`Failed to read the pixels of a decoded ${mimeType} image`);
   return pixels;
 }

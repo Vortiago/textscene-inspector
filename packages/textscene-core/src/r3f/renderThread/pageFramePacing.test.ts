@@ -75,6 +75,23 @@ describe('pacePageFrames', () => {
     expect(askForFrame).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a later frame’s requests for the frame after, once a callback has thrown', () => {
+    const worker = manualFrames();
+    const paced = pacePageFrames(worker, () => {});
+    paced.requestAnimationFrame(() => {
+      throw new Error('a frame failed');
+    });
+    paced.pageFrame();
+    expect(() => worker.run(1)).toThrow('a frame failed');
+    const again = vi.fn(() => paced.requestAnimationFrame(again));
+
+    paced.requestAnimationFrame(again);
+    paced.pageFrame();
+    worker.run(2);
+
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
   it('runs no cancelled callback', () => {
     const worker = manualFrames();
     const paced = pacePageFrames(worker, () => {});

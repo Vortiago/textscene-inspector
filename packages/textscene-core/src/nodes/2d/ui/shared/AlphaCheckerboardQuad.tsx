@@ -48,12 +48,11 @@ export function AlphaCheckerboardQuad({
     // A themed icon's own size sets the repeat. The vendored size at the theme scale stands in
     // while it loads (no `.image` yet) or when nothing themed it.
     const vendoredSide = scaledIconSize(MINI_CHECKERBOARD_SIZE, themeScale);
-    const tileSize = {
-      x: (texture.image as { width?: number } | undefined)?.width || vendoredSide,
-      y: (texture.image as { height?: number } | undefined)?.height || vendoredSide,
-    };
+    const image = texture.image as { width?: number; height?: number } | undefined;
+    const tileSize = { x: image?.width || vendoredSide, y: image?.height || vendoredSide };
     applyUvWindow(texture, regionUvWindow({ x: 0, y: 0, w: width, h: height }, tileSize));
-    texture.needsUpdate = true;
+    // A pending worker icon is 0x0, which WebGL cannot allocate. Its answer uploads it with these wraps.
+    if (image?.width && image.height) texture.needsUpdate = true;
     return texture;
   }, [texture, width, height, themeScale]);
 

@@ -9,7 +9,6 @@
  *   pnpm test:perf                  # compare every budget scene against budgets.json
  *   pnpm test:perf:update           # rewrite budgets.json from this run, then review and commit it
  *   node scripts/perf/run.mjs --scene glow
- *   node scripts/perf/run.mjs --scene glow --render-thread page   # the page fallback
  */
 
 /* global document, window, requestAnimationFrame */
@@ -47,6 +46,8 @@ async function main() {
   const { update, scene: only, shard, renderThread } = parseArgs(process.argv.slice(2));
   const listed = shard ? shardScenes(shard) : BUDGET_SCENES;
   const scenes = only ? listed.filter((s) => s.name === only) : listed;
+  if (update && renderThread)
+    fail("--update writes the render worker's budgets, so it takes no --render-thread", 2);
   if (scenes.length === 0) {
     fail(
       `no budget scene named "${only}" in shard ${shard ?? '1/1'}. Known: ${listed.map((s) => s.name).join(', ')}`,
@@ -86,10 +87,7 @@ function shardScenes(shard) {
   }
 }
 
-/**
- * Parses `--update`, `--scene <name>`, `--shard <k/n>` and `--render-thread page`, which draws on the
- * page as a host without a render worker does. Anything else is a usage error (exit 2).
- */
+/** Parses `--update`, `--scene`, `--shard` and `--render-thread page`. Anything else exits 2. */
 function parseArgs(argv) {
   const opts = { update: false, scene: null, shard: null, renderThread: undefined };
   for (let i = 0; i < argv.length; i++) {

@@ -35,9 +35,13 @@ export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void)
     hasPageFrame = false;
     const due = waiting;
     waiting = spare;
-    for (const callback of due.values()) callback(time);
-    due.clear();
-    spare = due;
+    try {
+      for (const callback of due.values()) callback(time);
+    } finally {
+      // Even after a throw: a `spare` left as `waiting` makes the next run iterate the map it fills.
+      due.clear();
+      spare = due;
+    }
     schedule();
   }
 

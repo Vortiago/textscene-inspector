@@ -319,7 +319,7 @@ function stageDprOf({ mode, options }: MountedStage): number {
   return dprOf(mode, withQuality(DEFAULT_QUALITY, options.quality));
 }
 
-/** The game view's `<Canvas>` takes R3F's default `dpr`, the device's clamped to [1, 2]. */
+/** The preview's ratio at the view's quality; the game view takes R3F's default, the device's in [1, 2]. */
 function dprOf(mode: StageMount['mode'], quality: ViewQuality): number {
   return mode === 'in-game' ? deviceDpr() : previewDprOf(quality);
 }
