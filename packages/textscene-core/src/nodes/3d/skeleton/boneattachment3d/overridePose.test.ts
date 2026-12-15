@@ -1,3 +1,4 @@
+import { animatedPose } from '../../testing/animatedPose.testkit';
 import { describe, expect, it } from 'vitest';
 import { identityTransform3D } from '../../../../godot/math/transform3d';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
@@ -61,7 +62,7 @@ describe('a BoneAttachment3D that writes its pose', () => {
 
   it('starts a clip with the written bones and restores them when it stops', () => {
     const skeleton = posed(ribbon);
-    const clip = new Map([['b3', { position: [{ x: 0, y: 1, z: 0 }] }]]);
+    const clip = animatedPose('b3', { position: { x: 0, y: 1, z: 0 } });
     expect(skeleton.globalPoseUnder(5, clip).origin).toEqual(position(0.3, 0.5));
     expect(skeleton.globalPose(5).origin).toEqual(position(0.3, -0.7));
   });

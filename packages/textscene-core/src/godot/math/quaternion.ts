@@ -70,6 +70,13 @@ export function quaternionIsNormalized(q: Quaternion): boolean {
   return isUnitWithinEpsilon(lengthSquared);
 }
 
+// quaternion.cpp:36-40
+/** @canonical Shortest angle between two quaternion rotations */
+export function quaternionAngleTo(from: Quaternion, to: Quaternion): number {
+  const d = quaternionDot(from, to);
+  return acosf(f(f(d * d) * 2 - 1));
+}
+
 /** `Quaternion::slerp` (quaternion.cpp:101): MATH_CHECKS, on in the editor, gives `Quaternion()` off unit. */
 export function quaternionSlerp(from: Quaternion, to: Quaternion, weight: number): Quaternion {
   if (!quaternionIsNormalized(from) || !quaternionIsNormalized(to)) return QUATERNION_IDENTITY;

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { quaternionArc } from '../variant/construct/rotations.js';
 import {
   normalizedQuaternion,
+  quaternionAngleTo,
+  QUATERNION_IDENTITY,
   quaternionFromAxisAngle,
   quaternionInverse,
   quaternionLength,
@@ -138,5 +140,17 @@ describe('quaternionLength', () => {
 
   it('rounds a tiny projected rotation to unit length in float32', () => {
     expect(quaternionLength({ x: 0, y: 0, z: 0.0001, w: 1 })).toBe(1);
+  });
+});
+
+describe('quaternionAngleTo', () => {
+  it('returns the shorter arc in radians', () => {
+    expect(quaternionAngleTo(QUATERNION_IDENTITY, TURN_ABOUT_Z)).toBeCloseTo(0.5, 6);
+  });
+  it('treats opposite signs as the same rotation', () => {
+    expect(quaternionAngleTo(QUATERNION_IDENTITY, { ...QUATERNION_IDENTITY, w: -1 })).toBe(0);
+  });
+  it('clamps a dot product above one', () => {
+    expect(quaternionAngleTo(QUATERNION_IDENTITY, { ...QUATERNION_IDENTITY, w: 1.00001 })).toBe(0);
   });
 });

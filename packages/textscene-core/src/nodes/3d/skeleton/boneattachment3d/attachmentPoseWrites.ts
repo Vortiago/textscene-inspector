@@ -29,7 +29,7 @@ import type { SampledSkeleton } from '../../skeleton3d/poseSample.js';
 import { sameData } from '../../../../utils/sameData.js';
 import { externalBoneSeat, seatParent } from './attachmentSeatSpace.js';
 import type { Node3DProperties } from '../../../base/node3d/types.js';
-import { applyModifiers, type AnimatedPose, type BonePoses } from '../../skeleton3d/skeletonPose.js';
+import { type ModifierPlayback, type AnimatedPose, type BonePoses } from '../../skeleton3d/skeletonPose.js';
 import {
   boneTrackModifier,
   modifierNodesOf,
@@ -76,6 +76,8 @@ export interface AttachmentFrame {
   sample(
     persistent: BonePoses,
     active: Map<string, NodePatch>,
+    played: ModifierPlayback,
+    step?: AnimatedPose['step'],
     readOther?: ReadOther,
     writeOther?: WriteOther,
     mixerMovesSkeleton?: boolean
@@ -511,7 +513,7 @@ export function writeAttachmentPoses(
         boneTrackModifier(rig.link, raw, rig.link.step.node).edit(persistent);
         return persistent;
       },
-      sample(persistent, active, readOther = filePoseOf, writeOther, mixerMovesSkeleton) {
+      sample(persistent, active, played, step, readOther = filePoseOf, writeOther, mixerMovesSkeleton) {
         const poses = persistent.copy();
         const sampled = layeredPatches(placed, active);
         const modifiers =
@@ -519,7 +521,7 @@ export function writeAttachmentPoses(
           ((this.followsMixerOrder || mixerMovesSkeleton) && this.modifiers.skeletonGlobal)
             ? modifiersOf(rig.link, tree, sampled, nodes)
             : this.modifiers;
-        applyModifiers(poses, modifiers.edits);
+        played.apply(poses, modifiers.edits, step);
         if (poses.didWrite) {
           dispatch(
             rig.connections,
