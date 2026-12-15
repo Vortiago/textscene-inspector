@@ -336,7 +336,7 @@ chains/0/end_bone = 0
   const action = new AnimationMixer(new Object3D()).clipAction(new AnimationClip('turn', 1, []));
   const actions = { current: new Map([['turn', action]]) };
   function Driver({ clip, paused }: { clip: PushedClip<BoneTransport>; paused: boolean }) {
-    usePushedWrites(store, clip, paused ? 'paused' : 'playing', actions, 1);
+    usePushedWrites(store, clip, paused ? 'paused' : 'playing', actions);
     return null;
   }
   const clip = select(scene);

@@ -43,6 +43,8 @@ export interface AnimationTransport {
    * Animation tab, instanced players included.
    */
   hasPlayer: boolean;
+  /** A running game drives the playhead independently of the skeleton's process clock. */
+  isRuntime?: boolean;
   playState: PlayState;
   /** Playhead position in seconds. */
   time: number;

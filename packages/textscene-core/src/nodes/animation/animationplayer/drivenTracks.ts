@@ -10,6 +10,7 @@ import { sampleCrossedBackward, sampleTupleTrack } from '../../../godot/scene/an
 import type { GodotAnimation } from './animationResolver';
 import type { PushedClip } from '../../../r3f/animation/usePushedWrites';
 import { animatedValueKey } from '../../../r3f/contexts/AnimatedValueContext';
+import type { ModifierPlayback } from '../../3d/skeleton3d/skeletonPose';
 import type { BoneTransport } from '../../3d/skeleton3d/poseSample';
 import { boneTracksOf, sampleBonePoses, type BoneTrack, type BoneTrackSource } from './boneTracks';
 import type { GodotTrack } from './trackParser';
@@ -135,8 +136,9 @@ export function valuesPushedBy(clip: DrivenClip): PushedClip<readonly number[]> 
 
 /** The bone tracks of `clip` as a clip for the bone pose registry. */
 export function bonesPushedBy(clip: DrivenClip): PushedClip<BoneTransport> {
+  const playback = new Map<string, ModifierPlayback>();
   return {
     name: clip.name,
-    sample: (time, out, _back, step) => sampleBonePoses(clip.bones, time, out, step),
+    sample: (time, out, _back, step) => sampleBonePoses(clip.bones, time, out, step, playback),
   };
 }

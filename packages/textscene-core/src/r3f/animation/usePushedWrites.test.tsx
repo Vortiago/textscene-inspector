@@ -38,6 +38,7 @@ function Harness(props: {
   isPlaying: boolean;
   paused?: boolean;
   timeScale?: number;
+  seeks?: number;
   actions: Map<string, THREE.AnimationAction>;
 }) {
   const actionsRef = useRef(props.actions);
@@ -47,7 +48,7 @@ function Harness(props: {
     props.clip,
     !props.isPlaying ? 'stopped' : props.paused ? 'paused' : 'playing',
     actionsRef,
-    props.timeScale ?? 1
+    { playbackSpeed: props.timeScale ?? 1, seeks: props.seeks ?? 0 }
   );
   return null;
 }
@@ -128,6 +129,24 @@ describe('usePushedWrites', () => {
     await renderer.advanceFrames(1, 0.016);
 
     expect([seen('a'), seen('c')]).toEqual([null, 7]);
+  });
+
+  it('keeps the elapsed step across a natural loop', async () => {
+    const actions = actionsFor('clip');
+    const action = actions.get('clip')!;
+    action.setLoop(THREE.LoopRepeat, Infinity);
+    const sample = vi.fn();
+    const renderer = await ReactThreeTestRenderer.create(
+      <Harness store={newPushStore<number>()} clip={{ name: 'clip', sample }} isPlaying actions={actions} />
+    );
+    action.getMixer().update(0.9);
+    await renderer.advanceFrames(1, 0.9);
+    action.getMixer().update(0.2);
+    await renderer.advanceFrames(1, 0.2);
+    expect(sample).toHaveBeenLastCalledWith(expect.closeTo(0.1), expect.any(Map), false, {
+      delta: 0.2,
+      restarts: false,
+    });
   });
 
   it('samples the return pass of a ping-pong at the clip time, and says the pass runs back', async () => {
@@ -252,7 +271,7 @@ it('scales only elapsed frames and restarts on a scrub, release or switch', asyn
   const actions = actionsFor('clip');
   const sample = vi.fn();
   const clip = { name: 'clip', sample };
-  const view = (isPlaying: boolean, paused = false, selected = clip) => (
+  const view = (isPlaying: boolean, paused = false, selected = clip, seeks = 0) => (
     <Harness
       store={store}
       clip={selected}
@@ -260,6 +279,7 @@ it('scales only elapsed frames and restarts on a scrub, release or switch', asyn
       paused={paused}
       actions={actions}
       timeScale={2}
+      seeks={seeks}
     />
   );
   const renderer = await ReactThreeTestRenderer.create(view(true));
@@ -272,6 +292,7 @@ it('scales only elapsed frames and restarts on a scrub, release or switch', asyn
   await renderer.update(view(true, true));
   await advance(0.1);
   expect(sample).toHaveBeenCalledTimes(2);
+  await renderer.update(view(true, true, clip, 1));
   await advance(0.5);
   await renderer.update(view(false));
   await renderer.update(view(true));

@@ -88,6 +88,7 @@ export function modifiersOf(
       },
     });
     modifiers.nodes.push(step.node);
+    if (edit?.play) edit.source = { path: modifierPath, properties: step.node.properties };
     if (edit) modifiers.edits.push(edit);
   }
   return modifiers;

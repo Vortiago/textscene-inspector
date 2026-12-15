@@ -33,7 +33,6 @@ import {
   automaticSkinMatrices,
   BonePoses,
   poseUnder,
-  ModifierPlayback,
   type AnimatedPose,
   type PoseModifier,
   type SkinBinding,
@@ -213,30 +212,24 @@ function makePosed(
   // A file read between two readers of the same sample must leave that sample intact.
   const file =
     frame?.drawn ?? (fileModifiers.edits.length ? poseUnder(poses.copy(), fileModifiers.edits) : poses);
-  let played: ModifierPlayback | undefined;
   let preparedFor: AnimatedPose | null = null;
   let animated: BonePoses | undefined;
   let sample: SampledSkeleton | undefined;
   const prepare = (pose: BoneSample | null): BonePoses => {
-    if (pose && 'drawn' in pose) return pose.drawn;
+    if (!pose) return file;
+    if ('drawn' in pose) return pose.drawn;
     if (pose !== preparedFor) {
       preparedFor = pose;
-      if (!pose) {
-        sample = undefined;
-        played = undefined;
+      if (frame) {
+        sample = frame.sample(frame.applyTracks(pose), new Map(), pose.playback, pose.step);
       } else {
-        played ??= new ModifierPlayback();
-        if (frame) {
-          sample = frame.sample(frame.applyTracks(pose), new Map(), played, pose.step);
-        } else {
-          animated ??= file === poses ? poses.copy() : poses;
-          animated.reset();
-          boneTrackModifier(skeleton, pose, poses).edit(animated);
-          played.apply(animated, modifiers.edits, pose.step);
-        }
+        animated ??= file === poses ? poses.copy() : poses;
+        animated.reset();
+        boneTrackModifier(skeleton, pose, poses).edit(animated);
+        pose.playback.apply(animated, modifiers.edits, pose.step);
       }
     }
-    return pose ? (sample?.drawn ?? animated!) : file;
+    return sample?.drawn ?? animated!;
   };
   return {
     findBone: (name) => poses.findBone(name),

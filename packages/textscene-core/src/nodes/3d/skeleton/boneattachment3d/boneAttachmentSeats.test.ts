@@ -7,6 +7,7 @@
  * composes, within 1e-5.
  */
 
+import { ModifierPlayback } from '../../skeleton3d/skeletonPose';
 import { animatedPose } from '../../testing/animatedPose.testkit';
 import '../limitangularvelocitymodifier3d/index.r3f';
 import { quaternionFromAxisAngle } from '../../../../godot/math/quaternion';
@@ -437,8 +438,9 @@ remote_path = NodePath("../Mark")
   expect(seat.localUnder(animatedPose('b', { position: { x: 2, y: 0, z: 0 } })).origin.x).toBe(19);
 });
 
-it('shares a limited rotation across readers, even around file reads, until release', () => {
-  const main = parse(`[gd_scene format=3]
+describe('a skin-only skeleton with a limited rotation', () => {
+  function rig() {
+    const main = parse(`[gd_scene format=3]
 [node name="Root" type="Node3D"]
 [node name="Rig" type="Skeleton3D" parent="."]
 bones/0/name = "root"
@@ -448,24 +450,46 @@ chain_count = 1
 chains/0/root_bone = 0
 chains/0/end_bone = 0
 `);
-  const tree = liveTreeOf(main.nodes, contextOver(main, {}));
-  const posed = posedSkeletonOf(tree.at('Root/Rig')!, tree, placedIn(tree));
-  const sample = (angle: number, restarts = false) =>
-    animatedPose(
-      'root',
-      { rotation: quaternionFromAxisAngle({ x: 0, y: 0, z: 1 }, angle) },
-      { delta: restarts ? 0 : 0.2, restarts }
-    );
-  const { skin } = posed;
-  skin.matricesUnder(sample(0, true));
-  const next = sample(1);
-  expect(skin.matricesUnder(next)[0]!.basis_y.x).toBeCloseTo(Math.sin(0.2), 5);
-  expect(posed.globalPose(0).basis_y.x).toBe(0);
-  const bound = skin.withSkin([{ bone: 0, name: '', pose: identityTransform3D() }]);
-  expect(bound.matrices[0]!.basis_y.x).toBe(0);
-  expect(posed.globalPoseUnder(0, next).basis_y.x).toBeCloseTo(Math.sin(0.2), 5);
-  expect(bound.matricesUnder(next)[0]!.basis_y.x).toBeCloseTo(Math.sin(0.2), 5);
-  expect(skin.matricesUnder(sample(1))[0]!.basis_y.x).toBeCloseTo(Math.sin(0.4), 5);
-  expect(skin.matricesUnder(null)).toBe(skin.matrices);
-  expect(posed.globalPoseUnder(0, sample(1)).basis_y.x).toBeCloseTo(Math.sin(1), 5);
+    const tree = liveTreeOf(main.nodes, contextOver(main, {}));
+    return posedSkeletonOf(tree.at('Root/Rig')!, tree, placedIn(tree));
+  }
+  function clip() {
+    const playback = new ModifierPlayback();
+    return (angle: number, restarts = false) =>
+      animatedPose(
+        'root',
+        { rotation: quaternionFromAxisAngle({ x: 0, y: 0, z: 1 }, angle) },
+        { delta: restarts ? 0 : 0.2, restarts },
+        playback
+      );
+  }
+
+  it('keeps the history when reading the same sample on a rebuilt skeleton', () => {
+    const sample = clip();
+    const first = rig();
+    first.skin.matricesUnder(sample(0, true));
+    const next = sample(1);
+    expect(first.skin.matricesUnder(next)[0]!.basis_y.x).toBeCloseTo(Math.sin(0.2), 5);
+    const refreshed = rig();
+    expect(refreshed.skin.matricesUnder(next)[0]!.basis_y.x).toBeCloseTo(Math.sin(0.2), 5);
+    expect(refreshed.skin.matricesUnder(sample(1))[0]!.basis_y.x).toBeCloseTo(Math.sin(0.4), 5);
+  });
+
+  it('shares a limited rotation across readers, even around null pose reads', () => {
+    const sample = clip();
+    const posed = rig();
+    const { skin } = posed;
+    skin.matricesUnder(sample(0, true));
+    const next = sample(1);
+    expect(skin.matricesUnder(next)[0]!.basis_y.x).toBeCloseTo(Math.sin(0.2), 5);
+    expect(posed.globalPoseUnder(0, null).basis_y.x).toBe(0);
+    expect(skin.matricesUnder(null)).toBe(skin.matrices);
+    const bound = skin.withSkin([{ bone: 0, name: '', pose: identityTransform3D() }]);
+    expect(bound.matrices[0]!.basis_y.x).toBe(0);
+    expect(posed.globalPoseUnder(0, next).basis_y.x).toBeCloseTo(Math.sin(0.2), 5);
+    expect(bound.matricesUnder(next)[0]!.basis_y.x).toBeCloseTo(Math.sin(0.2), 5);
+    expect(skin.matricesUnder(sample(1))[0]!.basis_y.x).toBeCloseTo(Math.sin(0.4), 5);
+    expect(skin.matricesUnder(null)).toBe(skin.matrices);
+    expect(posed.globalPoseUnder(0, sample(1, true)).basis_y.x).toBeCloseTo(Math.sin(1), 5);
+  });
 });

@@ -122,6 +122,7 @@ export function useRuntimeTransport(
     if (!playback || playback.animation === '' || path === null) return null;
     return {
       activePath: path,
+      isRuntime: true,
       setActivePath: IGNORED,
       clips: [],
       selectedClip: playback.animation,

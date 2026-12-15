@@ -9,7 +9,7 @@ import { storedReal } from '../../../godot/math/real.js';
 import type { Vector3 } from '../../../godot/math/vector.js';
 import { sampleQuaternionTrack, sampleVector3Track } from '../../../godot/scene/animationTrackSampler.js';
 import type { BoneTransport } from '../../3d/skeleton3d/poseSample';
-import type { AnimatedPose, BonePose } from '../../3d/skeleton3d/skeletonPose';
+import { ModifierPlayback, type AnimatedPose, type BonePose } from '../../3d/skeleton3d/skeletonPose';
 import type { GodotAnimation } from './animationResolver';
 import type { GodotTrack } from './trackParser';
 import { componentsOf, sampleSetupOf, trackKeyOf } from './trackSampling';
@@ -97,8 +97,10 @@ export function sampleBonePoses(
   tracks: readonly BoneTrack[],
   time: number,
   out: Map<string, BoneTransport>,
-  step: AnimatedPose['step']
+  step: AnimatedPose['step'],
+  playback: Map<string, ModifierPlayback>
 ): void {
+  if (step.restarts) playback.clear();
   for (const track of tracks) {
     const { scratch, gathered } = track;
     scratch.position = gatherAt(track.positions, time, gathered.position);
@@ -109,7 +111,12 @@ export function sampleBonePoses(
     let bones = pose?.bones as Map<string, BonePose> | undefined;
     if (!bones) {
       bones = new Map<string, BonePose>();
-      out.set(track.skeletonPath, { bones, step });
+      let played = playback.get(track.skeletonPath);
+      if (!played) {
+        played = new ModifierPlayback();
+        playback.set(track.skeletonPath, played);
+      }
+      out.set(track.skeletonPath, { bones, step, playback: played });
     }
     bones.set(track.bone, scratch);
   }

@@ -659,9 +659,7 @@ describe('BonePoses.localPose', () => {
   });
 });
 
-it('keeps played edits through a still read and resets them on a restart', () => {
-  const poses = new BonePoses([newBone('b0')], false);
-  const playback = new ModifierPlayback();
+describe('ModifierPlayback', () => {
   const modifier: PoseModifier = {
     influence: 1,
     edit(pose) {
@@ -675,14 +673,71 @@ it('keeps played edits through a still read and resets them on a restart', () =>
       };
     },
   };
-  const sample = (restarts = false) => {
+
+  function setup() {
+    const poses = new BonePoses([newBone('b0')], false);
+    const playback = new ModifierPlayback();
+    const sample = (edits: PoseModifier[] = [modifier], restarts = false) => {
+      poses.reset();
+      playback.apply(poses, edits, { delta: restarts ? 0 : 0.25, restarts });
+      return poses.posePosition(0).x;
+    };
+    return { poses, playback, sample };
+  }
+
+  it('accumulates the elapsed steps', () => {
+    const { sample } = setup();
+    expect(sample()).toBe(0.25);
+    expect(sample()).toBe(0.5);
+  });
+
+  it('leaves playback intact across a file pose read', () => {
+    const { poses, sample } = setup();
+    sample();
+    expect(poseUnder(poses, [modifier]).posePosition(0).x).toBe(42);
+    expect(sample()).toBe(0.5);
+  });
+
+  it('starts a new edit on restart', () => {
+    const { sample } = setup();
+    sample();
+    expect(sample([modifier], true)).toBe(0);
+  });
+
+  it('holds the played edit without a step', () => {
+    const { poses, playback, sample } = setup();
+    sample();
     poses.reset();
-    playback.apply(poses, [modifier], { delta: restarts ? 0 : 0.25, restarts });
-    return poses.posePosition(0).x;
-  };
-  expect(sample(true)).toBe(0);
-  expect(sample()).toBe(0.25);
-  expect(poseUnder(poses, [modifier]).posePosition(0).x).toBe(42);
-  expect(sample()).toBe(0.5);
-  expect(sample(true)).toBe(0);
+    playback.apply(poses, [modifier]);
+    expect(poses.posePosition(0).x).toBe(0.25);
+  });
+
+  it('runs the stateless edit without a first step', () => {
+    const { poses, playback } = setup();
+    playback.apply(poses, [modifier]);
+    expect(poses.posePosition(0).x).toBe(42);
+  });
+
+  it('keeps a played edit when a preceding modifier becomes active', () => {
+    const { sample } = setup();
+    sample();
+    const edit = { influence: 1, edit: modifier.edit };
+    expect(sample([edit, modifier])).toBe(0.5);
+  });
+
+  it('follows each modifier path when refreshed edits change order', () => {
+    const { sample } = setup();
+    const at = (path: string, speed = 1) => ({ ...modifier, source: { path, properties: { speed } } });
+    sample([at('Limit')]);
+    expect(sample([at('New'), at('Limit')])).toBe(0.5);
+    expect(sample([at('Limit'), at('New')])).toBe(0.5);
+    expect(sample([at('Limit', 2)])).toBe(0.25);
+  });
+
+  it('drops a disabled edit and creates a fresh one when it returns', () => {
+    const { sample } = setup();
+    sample();
+    sample([]);
+    expect(sample()).toBe(0.25);
+  });
 });

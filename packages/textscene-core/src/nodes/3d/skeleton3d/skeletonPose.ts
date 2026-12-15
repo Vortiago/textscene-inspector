@@ -76,6 +76,8 @@ export interface SkinBinding {
 export interface AnimatedPose {
   bones: ReadonlyMap<string, BonePose>;
   step: PlaybackStep;
+  /** The clip owns this skeleton's history across rebuilt skin bindings. */
+  playback: ModifierPlayback;
 }
 
 /**
@@ -175,14 +177,44 @@ export function applyModifiers(poses: BonePoses, modifiers: readonly PoseModifie
 
 type PlayedEdit = ReturnType<NonNullable<PoseModifier['play']>>;
 
+interface PlayedModifier {
+  edit: PlayedEdit;
+  properties: unknown;
+  seen: number;
+}
+
 /** @canonical Run a skeleton's modifiers with state local to one play */
 export class ModifierPlayback {
-  private edits?: (PlayedEdit | undefined)[];
+  /** Written by apply for active played edits. A new play or a changed rig clears them. */
+  private edits = new Map<string | PoseModifier, PlayedModifier>();
+  private rig?: SkeletonRig;
+  private lastStep?: PlaybackStep;
+  private pass = 0;
 
   apply(poses: BonePoses, modifiers: readonly PoseModifier[], step?: PlaybackStep): void {
-    if (step && (!this.edits || step.restarts)) this.edits = modifiers.map((modifier) => modifier.play?.());
-    // Spatial reads can refresh the stateless edits while the same clip plays.
-    for (let i = 0; i < modifiers.length; i++) runModifier(poses, modifiers[i]!, this.edits?.[i], step);
+    // Multiple bindings may rebuild around the same paused sample. Spend its delta only once.
+    const elapsed = step === this.lastStep ? undefined : step;
+    if (step) this.lastStep = step;
+    if (elapsed?.restarts || (this.rig && !sameData(this.rig.bones, poses.rig.bones))) this.edits.clear();
+    this.pass++;
+    for (const modifier of modifiers) {
+      if (!modifier.play) {
+        runModifier(poses, modifier);
+        continue;
+      }
+      this.rig = poses.rig;
+      const key = modifier.source?.path ?? modifier;
+      const properties = modifier.source?.properties;
+      let played = this.edits.get(key);
+      if (played && !sameData(played.properties, properties)) played = undefined;
+      if (!played && step) {
+        played = { edit: modifier.play(), properties, seen: this.pass };
+        this.edits.set(key, played);
+      }
+      if (played) played.seen = this.pass;
+      runModifier(poses, modifier, played?.edit, elapsed);
+    }
+    for (const [key, played] of this.edits) if (played.seen !== this.pass) this.edits.delete(key);
   }
 }
 
@@ -254,6 +286,8 @@ export interface PoseModifier {
   /** `SkeletonModifier3D::influence`. Below one, the edit is blended back toward the old pose. */
   influence: number;
   edit: (poses: BonePoses) => void;
+  /** A live modifier can be read anew as its neighbours move or the scene refreshes. */
+  source?: { path: string; properties: unknown };
   /** A played edit returns true while it still needs time to reach a held pose. */
   play?: () => (poses: BonePoses, delta: number) => boolean | void;
 }

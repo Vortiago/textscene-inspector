@@ -76,7 +76,7 @@ describe('sampleBonePoses', () => {
   const step = { delta: 0.25, restarts: false };
   const posesOf = (time: number, ...tracks: GodotTrack[]) => {
     const poses = new Map<string, AnimatedPose>();
-    sampleBonePoses(boneTracksOf(sources(...tracks), ANIMATION), time, poses, step);
+    sampleBonePoses(boneTracksOf(sources(...tracks), ANIMATION), time, poses, step, new Map());
     return poses;
   };
 
@@ -127,9 +127,11 @@ describe('sampleBonePoses', () => {
     const first = new Map<string, AnimatedPose>();
     const second = new Map<string, AnimatedPose>();
 
-    sampleBonePoses(tracks, 0, first, step);
+    const playback = new Map<string, AnimatedPose['playback']>();
+    sampleBonePoses(tracks, 0, first, step, playback);
     const firstPose = first.get(SKELETON)!.bones.get('b1');
-    sampleBonePoses(tracks, 1, second, step);
+    sampleBonePoses(tracks, 1, second, step, playback);
+    expect(second.get(SKELETON)!.playback).toBe(first.get(SKELETON)!.playback);
 
     expect(second.get(SKELETON)).not.toBe(first.get(SKELETON));
     expect(second.get(SKELETON)!.bones.get('b1')).toBe(firstPose);

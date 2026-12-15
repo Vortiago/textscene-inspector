@@ -5,7 +5,7 @@
 
 import { Fragment } from 'react';
 import { AnimationDriverProvider } from '../contexts/AnimationDriverContext';
-import { afterEach } from 'vitest';
+import { afterEach, onTestFinished } from 'vitest';
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { DispatchedScene } from './DispatchedScene';
@@ -24,6 +24,11 @@ import {
 import { TscnParser } from '../../parser/TscnParser';
 import { createSceneGraphFromTscnScene } from '../../core/SceneGraph.testkit';
 
+import { openScene } from '../../scene/openScene';
+import { HierarchyProvider } from '../contexts/HierarchyContext';
+import { SceneStack } from './SceneStack';
+import { NodeDispatcher } from '../NodeDispatcher';
+import { RuntimePlaybackScope } from '../animation/runtimeTransport';
 import '../nodes/index';
 
 const mounted: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>[] = [];
@@ -132,6 +137,14 @@ export async function selectClip(name: string): Promise<void> {
   await ReactThreeTestRenderer.act(async () => transport.selectClip(name));
 }
 
+export async function pause(): Promise<void> {
+  await ReactThreeTestRenderer.act(async () => transport.pause());
+}
+
+export async function seek(time: number): Promise<void> {
+  await ReactThreeTestRenderer.act(async () => transport.seek(time));
+}
+
 export async function pauseAt(time: number): Promise<void> {
   await ReactThreeTestRenderer.act(async () => {
     transport.pause();
@@ -165,4 +178,38 @@ export function objectAt(root: THREE.Object3D, ...names: string[]): THREE.Object
   for (const name of names) object = object?.getObjectByName(name);
   if (!object) throw new Error(`nothing at ${names.join('/')}`);
   return object;
+}
+
+/** @canonical Mount players driven by scene calls with the runtime transport. */
+export async function mountRuntimePlayers(source: string) {
+  const scene = openScene({
+    source,
+    rootScenePath: 'res://main.tscn',
+    provider: { loadResource: async () => null },
+  });
+  const graph = scene.written()!;
+  const parsed = graph.scenes.get(graph.rootScene)!;
+  const { loader } = createFakeResourceLoader();
+  const renderer = await ReactThreeTestRenderer.create(
+    <HierarchyProvider value={{ scene, sceneGraph: graph, panelId: 'p' }}>
+      <RuntimePlaybackScope>
+        <AnimatedBonePosesProvider>
+          <SceneStack loader={loader} scene={parsed} workspace="3d">
+            <NodeDispatcher nodes={parsed.nodes} />
+          </SceneStack>
+        </AnimatedBonePosesProvider>
+      </RuntimePlaybackScope>
+    </HierarchyProvider>
+  );
+  onTestFinished(async () => {
+    await renderer.unmount();
+    scene.dispose();
+  });
+  const root = sceneRoot(renderer);
+  async function call(player: string, method: string, ...args: (string | number)[]) {
+    await ReactThreeTestRenderer.act(async () => {
+      await scene.getNode(player).call(method, ...args);
+    });
+  }
+  return { root, call, renderer };
 }

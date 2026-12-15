@@ -6,6 +6,7 @@ import { NO_PATCHES } from '../../../../r3f/nodePatch';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { posedSkeletonOf } from '../../skeleton3d/skeletonBindings';
 import { playbackFrames, attachmentClips } from './attachmentPlayback';
+import { ModifierPlayback } from '../../skeleton3d/skeletonPose';
 import type { BoneSample } from '../../skeleton3d/poseSample';
 import { seatBoneAttachments } from './boneAttachmentSeats';
 import '../copytransformmodifier3d/index.r3f';
@@ -256,7 +257,11 @@ ${setting}
       const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);
       expect(poses.globalPose(2).origin.x).toBeCloseTo(0.3, 5);
       expect(
-        poses.globalPoseUnder(2, { bones: new Map(), step: { delta: 0, restarts: true } }).origin.x
+        poses.globalPoseUnder(2, {
+          bones: new Map(),
+          playback: new ModifierPlayback(),
+          step: { delta: 0, restarts: true },
+        }).origin.x
       ).toBeCloseTo(playingX, 5);
     }
   );

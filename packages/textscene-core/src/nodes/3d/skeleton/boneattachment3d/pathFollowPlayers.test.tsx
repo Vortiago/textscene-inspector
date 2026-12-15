@@ -1,17 +1,10 @@
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { Vector3 } from 'three';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AnimatedBonePosesProvider } from '../../../../r3f/contexts/AnimatedBonePosesContext';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
-import { openScene } from '../../../../scene/openScene';
-import { HierarchyProvider } from '../../../../r3f/contexts/HierarchyContext';
-import { SceneStack } from '../../../../r3f/testing/SceneStack';
-import { NodeDispatcher } from '../../../../r3f/NodeDispatcher';
-import { RuntimePlaybackScope } from '../../../../r3f/animation/runtimeTransport';
-import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
-import { sceneRoot, objectAt } from '../../../../r3f/testing/animationPlayback';
+import { mountRuntimePlayers, objectAt } from '../../../../r3f/testing/animationPlayback';
 import { settleLoads } from '../../../../r3f/testing/settleLoads';
 
 function player(name: string, type: string, key: string) {
@@ -33,34 +26,9 @@ libraries = {&"": SubResource("Lib${name}")}
 }
 
 async function mountPlayers(source: string) {
-  const scene = openScene({
-    source,
-    rootScenePath: 'res://main.tscn',
-    provider: { loadResource: async () => null },
-  });
-  const graph = scene.written()!;
-  const parsed = graph.scenes.get(graph.rootScene)!;
-  const { loader } = createFakeResourceLoader();
-  const renderer = await ReactThreeTestRenderer.create(
-    <HierarchyProvider value={{ scene, sceneGraph: graph, panelId: 'p' }}>
-      <RuntimePlaybackScope>
-        <AnimatedBonePosesProvider>
-          <SceneStack loader={loader} scene={parsed} workspace="3d">
-            <NodeDispatcher nodes={parsed.nodes} />
-          </SceneStack>
-        </AnimatedBonePosesProvider>
-      </RuntimePlaybackScope>
-    </HierarchyProvider>
-  );
-  onTestFinished(async () => {
-    await renderer.unmount();
-    scene.dispose();
-  });
-  const root = sceneRoot(renderer);
+  const { root, call: invoke, renderer } = await mountRuntimePlayers(source);
   async function call(player: string, method: string, ...args: (string | number)[]) {
-    await ReactThreeTestRenderer.act(async () => {
-      await scene.getNode(player).call(method, ...args);
-    });
+    await invoke(player, method, ...args);
     for (let frame = 0; frame < 3; frame++) {
       await settleLoads();
       await ReactThreeTestRenderer.act(async () => {
