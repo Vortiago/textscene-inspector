@@ -1,4 +1,6 @@
+import { spendCompileWork } from '../../language/compileWork.js';
 import type { BlockNode, CallNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
+import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { isCall, statementBlocks, statementExpressions, subExpressions } from '../../language/treeWalk.js';
 import type { ComputeProgram } from '../computeProgram.js';
 
@@ -23,8 +25,9 @@ class Accesses {
   readonly loaded = new Set<string>();
   readonly reloaded = new Set<string>();
 
-  /** This run followed by `next`. */
-  then(next: Accesses): void {
+  /** This run followed by `next`, whose images count against the compile work. */
+  then(next: Accesses, position: SourcePosition): void {
+    spendCompileWork(next.stored.size + 2 * next.loaded.size + next.reloaded.size, position);
     for (const image of next.reloaded) this.reloaded.add(image);
     for (const image of next.loaded) if (this.stored.has(image)) this.reloaded.add(image);
     for (const image of next.stored) this.stored.add(image);
@@ -59,13 +62,14 @@ class AccessSummaries {
     const accesses = new Accesses();
     // Set before the walk, so a call back into it, which GLSL forbids, reads nothing.
     this.summaries.set(name, accesses);
-    for (const definition of this.byName.get(name) ?? []) accesses.then(this.ofBlock(definition.body));
+    for (const definition of this.byName.get(name) ?? [])
+      accesses.then(this.ofBlock(definition.body), definition.position);
     return accesses;
   }
 
   private ofBlock(block: BlockNode): Accesses {
     const accesses = new Accesses();
-    for (const statement of block.statements) accesses.then(this.ofStatement(statement));
+    for (const statement of block.statements) accesses.then(this.ofStatement(statement), statement.position);
     return accesses;
   }
 
@@ -73,18 +77,18 @@ class AccessSummaries {
   private ofStatement(statement: Statement): Accesses {
     const once = new Accesses();
     for (const expression of statementExpressions(statement)) this.ofExpression(expression, once);
-    for (const block of statementBlocks(statement)) once.then(this.ofBlock(block));
+    for (const block of statementBlocks(statement)) once.then(this.ofBlock(block), statement.position);
     if (statement.kind !== 'control flow' || !LOOPS.has(statement.flow)) return once;
     const twice = new Accesses();
-    twice.then(once);
-    twice.then(once);
+    twice.then(once, statement.position);
+    twice.then(once, statement.position);
     return twice;
   }
 
   private ofExpression(expression: Expression, into: Accesses): void {
     for (const part of subExpressions(expression)) this.ofExpression(part, into);
     if (!isCall(expression)) return;
-    if (expression.row.id === 'OP_CALL') into.then(this.ofFunction(expression.function));
+    if (expression.row.id === 'OP_CALL') into.then(this.ofFunction(expression.function), expression.position);
     const access = accessOf(expression);
     if (access) into.add(access);
   }

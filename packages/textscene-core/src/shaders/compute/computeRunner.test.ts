@@ -147,6 +147,20 @@ describe('ComputeRunner', () => {
     expect(workers).toHaveLength(1);
   });
 
+  it('runs a program of many tokens on one worker, so no batch copies it again', async () => {
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    const runner = new ComputeRunner({
+      createWorker: () => workers[workers.push(fakeWorker()) - 1]!,
+      workers: 4,
+    });
+    const constants = Array.from({ length: 30_000 }, (_, index) => `const float c${index} = 0.0;`).join('\n');
+    const program = programOf(LANES.replace('void main()', `${constants}\nvoid main()`));
+
+    await runner.dispatch(program, dispatchOf(2048, 2048 * 8 * 4));
+
+    expect(workers).toHaveLength(1);
+  });
+
   it('runs a program whose atomic orders groups on one worker', async () => {
     const workers: ReturnType<typeof fakeWorker>[] = [];
     const runner = new ComputeRunner({

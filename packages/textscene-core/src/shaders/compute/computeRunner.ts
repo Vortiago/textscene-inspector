@@ -4,6 +4,7 @@ import { bindingsBySlot } from './bindingSlots.js';
 import { checkDispatch } from './checkDispatch.js';
 import { workgroupSizeOf, type ComputeProgram } from './computeProgram.js';
 import type { GroupRange } from './cpu/runDispatch.js';
+import type { SpecialisableProgram } from './cpu/specialisedStage.js';
 import { StepLimitError } from './cpu/frame.js';
 import {
   DEFAULT_STEP_LIMIT,
@@ -54,6 +55,9 @@ const INVOCATIONS_PER_BATCH_AT_LEAST = 4_096;
 
 /** The binding bytes the batches of one dispatch copy in all: each batch copies each binding and a mask. */
 const BATCH_BYTES_AT_MOST = 2 ** 26;
+
+/** Each worker keeps its own copy of a program, so one of more tokens than this goes to one worker. */
+const COPIED_PROGRAM_TOKENS_AT_MOST = 2 ** 17;
 
 /** A worker keeps this many programs; an older one is forgotten. */
 const PROGRAMS_PER_WORKER = 8;
@@ -228,7 +232,8 @@ export class ComputeRunner {
     const batches = Math.min(
       this.workerCount,
       Math.ceil(invocations / INVOCATIONS_PER_BATCH_AT_LEAST),
-      Math.max(1, Math.floor(BATCH_BYTES_AT_MOST / bindingBytesOf(dispatch)))
+      Math.max(1, Math.floor(BATCH_BYTES_AT_MOST / bindingBytesOf(dispatch))),
+      tokensOf(program) > COPIED_PROGRAM_TOKENS_AT_MOST ? 1 : this.workerCount
     );
     return groupBatches(groups, batches);
   }
@@ -263,6 +268,8 @@ export class ComputeRunner {
   }
 }
 
+const tokensOf = (program: SpecialisableProgram): number => program.preprocessed?.tokens.length ?? 0;
+
 function bindingBytesOf({ bindings }: ComputeDispatch): number {
   let bytes = 0;
   for (const { buffer, image, images } of bindings) {
@@ -276,7 +283,7 @@ function reasonOf(program: ComputeProgram, batches: number): string {
   if (hasCrossGroupAtomics(program))
     return 'an atomic on a buffer or an image can order workgroups, so one worker ran them all';
   return batches === 1
-    ? 'too few invocations to split, or bindings too large to copy to more workers, so one worker ran every workgroup'
+    ? 'too few invocations to split, or bindings or a program too large to copy to more workers, so one worker ran every workgroup'
     : `no atomic on a buffer or an image, so ${batches} workers ran the workgroups in batches`;
 }
 

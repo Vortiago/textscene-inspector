@@ -99,3 +99,26 @@ describe('a WebGL2 plan of a switch of twice the falling labels', () => {
     expect(planStepsOf(2000) / planStepsOf(1000)).toBeLessThan(LINEAR_RATIO_AT_MOST);
   });
 });
+
+/** The steps the WebGL2 plan spends on `calls` calls of a helper that loads `images` images. */
+function mergeStepsOf(images: number, calls: number): number {
+  const declarations = numbered(
+    images,
+    (index) => `layout(set = 0, binding = ${index}, r32f) uniform image2D i${index};`
+  );
+  const loads = numbered(images, (index) => `imageLoad(i${index}, ivec2(0)).x`).join(' + ');
+  const { program, refusal } = compileComputeStage({
+    path: 'merges.glsl',
+    text: `#version 450\nlayout(local_size_x = 1) in;\n${declarations.join('\n')}\nfloat h() { return ${loads}; }\nvoid main() {\nfloat x = 0.0;\n${'x += h();\n'.repeat(calls)}imageStore(i1, ivec2(0), vec4(x));\n}\n`,
+  });
+  if (!program) throw new Error(refusal.message);
+  work.steps = 0;
+  webgl2Plan(program);
+  return work.steps;
+}
+
+describe('a WebGL2 plan of many calls of a helper that loads many images', () => {
+  it('spends a step for each image each call merges', () => {
+    expect(mergeStepsOf(200, 400) - mergeStepsOf(200, 200)).toBeGreaterThanOrEqual(200 * 200);
+  });
+});
