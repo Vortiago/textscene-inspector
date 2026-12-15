@@ -20,8 +20,8 @@ function bindingOf(resource) {
   const bytes = bytesOfHex(resource.bytes);
   if (resource.type !== 'image' && resource.type !== 'sampled texture')
     return { set: resource.set, binding: resource.binding, buffer: bytes };
-  const { width, height, format } = resource;
-  return { set: resource.set, binding: resource.binding, image: { width, height, format, bytes } };
+  const { width, height, depth, format } = resource;
+  return { set: resource.set, binding: resource.binding, image: { width, height, depth, format, bytes } };
 }
 
 /** The case's verdict, each resource's bytes after its dispatches, and each dispatch's path and reason. */

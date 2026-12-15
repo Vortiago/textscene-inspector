@@ -1,6 +1,7 @@
 import { perObject } from '@textscene/utils/perObject';
 import { VULKAN_BUFFER_ALIGNMENT } from '../../godot/rendering/vulkanDriver.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
+import { roundUp } from '../template/blockLayout.js';
 import type { ComputeProgram, ComputeResource } from './computeProgram.js';
 import { CompiledProgram, type SpecializationValues } from './cpu/compiledProgram.js';
 import type { RunState } from './cpu/frame.js';
@@ -107,9 +108,7 @@ function bindingProblem(resource: ComputeResource, binding: ComputeBinding | und
 
 /** Godot rounds a buffer's size up, so a runtime-sized array's `length()` counts the padding too. */
 function alignedCopy(buffer: ArrayBuffer): ArrayBuffer {
-  const aligned = new ArrayBuffer(
-    Math.ceil(buffer.byteLength / VULKAN_BUFFER_ALIGNMENT) * VULKAN_BUFFER_ALIGNMENT
-  );
+  const aligned = new ArrayBuffer(roundUp(buffer.byteLength, VULKAN_BUFFER_ALIGNMENT));
   new Uint8Array(aligned).set(new Uint8Array(buffer));
   return aligned;
 }
@@ -142,9 +141,7 @@ function boundState(
       image.sampler ?? DEFAULT_SAMPLER
     );
   });
-  const pushBytes = new ArrayBuffer(program.pushConstant?.bytes ?? 0);
-  if (dispatch.pushConstant)
-    new Uint8Array(pushBytes).set(new Uint8Array(dispatch.pushConstant).subarray(0, pushBytes.byteLength));
+  const pushBytes = dispatch.pushConstant?.slice(0) ?? new ArrayBuffer(0);
   return { memories: [...memories, new BoundMemory(pushBytes)], images };
 }
 
@@ -162,11 +159,26 @@ function groupProblems(groups: ComputeDispatch['groups']): string[] {
   });
 }
 
+/** Godot refuses a push constant of another size than the pipeline's, or none (rendering_device.cpp:5509). */
+function pushConstantProblems(program: ComputeProgram, pushConstant: ArrayBuffer | undefined): string[] {
+  const required = program.pushConstant?.bytes;
+  if (required === undefined) return [];
+  if (!pushConstant)
+    return [
+      "The shader in this pipeline requires a push constant to be set before drawing, but it's not present.",
+    ];
+  if (pushConstant.byteLength === required) return [];
+  return [
+    `This compute pipeline requires (${required}) bytes of push constant data, supplied: (${pushConstant.byteLength})`,
+  ];
+}
+
 /** Throws `ComputeDispatchError` for a bad group count, or a missing, short or mismatched binding. */
 export function checkDispatch(program: ComputeProgram, dispatch: ComputeDispatch): void {
   const byKey = bindingsByKey(dispatch);
   const problems = [
     ...groupProblems(dispatch.groups),
+    ...pushConstantProblems(program, dispatch.pushConstant),
     ...program.resources.flatMap((resource) => bindingProblem(resource, byKey.get(keyOf(resource))) ?? []),
   ];
   if (problems.length > 0) throw new ComputeDispatchError(problems);

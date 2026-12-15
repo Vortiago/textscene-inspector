@@ -26,6 +26,13 @@ export function recordedOutput(hex) {
   return { byteLength, sha256: sha256(Buffer.from(hex, 'hex')) };
 }
 
+/** Godot's error lines without the stage source it prints after them, which would fill the record. */
+export function briefVerdict({ kind, message }) {
+  if (message === undefined) return { kind };
+  const source = message.indexOf("\nStage '");
+  return { kind, message: (source === -1 ? message : message.slice(0, source)).trimEnd() };
+}
+
 /** The hash of every file a case reads, so a stale answer shows. */
 export const caseHash = (spec) =>
   sha256(
@@ -93,6 +100,7 @@ function writeProject(cases) {
       resources: spec.resources,
       dispatches: spec.dispatches,
       specialization: spec.specialization,
+      compileOnly: spec.compileOnly,
     };
     return spec.shader === undefined ? dispatched : { ...dispatched, shader: `${folder}/${spec.shader}` };
   });
@@ -114,7 +122,7 @@ export function recordComputeCases(cases) {
         const recorded = Object.fromEntries(
           Object.entries(outputs).map(([key, hex]) => [key, recordedOutput(hex)])
         );
-        return [spec.name, { hash: caseHash(spec), verdict, outputs: recorded }];
+        return [spec.name, { hash: caseHash(spec), verdict: briefVerdict(verdict), outputs: recorded }];
       })
     );
     return { godot: GODOT_VERSION, device, cases: answers };

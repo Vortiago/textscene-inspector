@@ -1,7 +1,8 @@
+import { PUSH_CONSTANT_ALIGNMENT } from '../../godot/rendering/vulkanDriver.js';
 import type { ConstantNode, Expression, StructNode } from '../language/shaderTree.js';
 import type { SourcePosition } from '../language/shadingLanguageError.js';
 import { isImageType, isSamplerType, isTextureType } from '../language/types.js';
-import type { BlockPacking } from '../template/blockLayout.js';
+import { roundUp, type BlockPacking } from '../template/blockLayout.js';
 import type {
   GlobalNode,
   GlobalQualifiers,
@@ -102,7 +103,7 @@ export function computeProgram(path: string, stage: TemplateStageNode): ComputeP
     } else if (declaration.kind === 'interface block') {
       if (hasLayout(declaration.qualifiers, 'push_constant')) {
         const layout = blockLayoutOf(declaration, 'std430', structOf);
-        pushConstant = { layout, bytes: byteSize(layout) };
+        pushConstant = { layout, bytes: roundUp(byteSize(layout), PUSH_CONSTANT_ALIGNMENT) };
       } else resources.push(blockResource(declaration, structOf));
     } else if (declaration.kind === 'global') {
       const opaque = opaqueResource(declaration);

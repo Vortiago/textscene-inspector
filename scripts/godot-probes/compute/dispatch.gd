@@ -36,6 +36,9 @@ func run_case(spec: Dictionary) -> Dictionary:
 	if not pipeline.is_valid():
 		rd.free_rid(shader)
 		return {"name": spec.name, "verdict": {"kind": "pipeline error", "message": "compute_pipeline_create failed"}}
+	if spec.get("compileOnly", false):
+		rd.free_rid(shader)
+		return {"name": spec.name, "verdict": {"kind": "accepted"}}
 	var resources := create_resources(spec.resources)
 	var sets := uniform_sets(spec.resources, resources, shader)
 	for step in spec.dispatches:
@@ -107,7 +110,7 @@ func create_resources(specs: Array) -> Array[RID]:
 			UNIFORM_BUFFER:
 				out.append(rd.uniform_buffer_create(bytes.size(), bytes))
 			IMAGE, SAMPLED_TEXTURE:
-				out.append(rd.texture_create(texture_format(resource), RDTextureView.new(), [bytes]))
+				out.append(rd.texture_create(texture_format(resource), RDTextureView.new(), layers_of(resource, bytes)))
 	return out
 
 
@@ -116,6 +119,14 @@ func texture_format(resource: Dictionary) -> RDTextureFormat:
 	format.format = RenderingDevice[resource.format]
 	format.width = int(resource.width)
 	format.height = int(resource.height)
+	var depth := int(resource.get("depth", 1))
+	match resource.get("dimension", "2d"):
+		"3d":
+			format.texture_type = RenderingDevice.TEXTURE_TYPE_3D
+			format.depth = depth
+		"2d array":
+			format.texture_type = RenderingDevice.TEXTURE_TYPE_2D_ARRAY
+			format.array_layers = depth
 	format.usage_bits = (
 		RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
 		| RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
@@ -157,10 +168,27 @@ func uniform_of(resource: Dictionary, rid: RID) -> RDUniform:
 	return uniform
 
 
+# A layered texture takes one byte array per layer; a 3D texture takes its slices in one.
+func layers_of(resource: Dictionary, bytes: PackedByteArray) -> Array[PackedByteArray]:
+	if resource.get("dimension", "2d") != "2d array":
+		return [bytes]
+	var layers := int(resource.depth)
+	var layer_bytes := bytes.size() / layers
+	var out: Array[PackedByteArray] = []
+	for layer in layers:
+		out.append(bytes.slice(layer * layer_bytes, (layer + 1) * layer_bytes))
+	return out
+
+
 func read_back(resource: Dictionary, rid: RID) -> PackedByteArray:
-	if resource.type == IMAGE or resource.type == SAMPLED_TEXTURE:
+	if resource.type != IMAGE and resource.type != SAMPLED_TEXTURE:
+		return rd.buffer_get_data(rid)
+	if resource.get("dimension", "2d") != "2d array":
 		return rd.texture_get_data(rid, 0)
-	return rd.buffer_get_data(rid)
+	var out := PackedByteArray()
+	for layer in int(resource.depth):
+		out.append_array(rd.texture_get_data(rid, layer))
+	return out
 
 
 func key_of(resource: Dictionary) -> String:
