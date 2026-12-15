@@ -18,6 +18,7 @@ import type { PlaybackState } from './playback/scenePlayback.js';
 import type { ScenePropertyState } from './loadPropertyAccess.js';
 import { createSceneRuntime, type SceneRuntime, type SceneTree } from './sceneRuntime.js';
 import { variantOf, type Variant } from './variant.js';
+import { keepSceneCommands, SceneCommandLog } from './sceneCommands.js';
 
 export { DEFAULT_ROOT_SCENE_PATH };
 
@@ -169,9 +170,11 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     parseSubResourcePath(path).subResourceId === undefined
       ? loadedResourceType(provider, path)
       : (subResource(path)?.type ?? null);
-  const nodes = new SceneNodes({ graph, tree, resourceClass, resource }, properties, (path) =>
-    listeners.written(path)
-  );
+  const commands = new SceneCommandLog(source);
+  const nodes = new SceneNodes({ graph, tree, resourceClass, resource }, properties, {
+    written: (path) => listeners.written(path),
+    commands,
+  });
   const listeners = new SceneListeners((path) => nodes.getNodeOrNull(path)?.path ?? null);
 
   const scene: Scene = {
@@ -188,6 +191,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
       parsed = null;
       fileGraph = null;
       nodes.clear();
+      commands.textChanged(next);
       listeners.textChanged();
     },
     subscribe: (listener) => listeners.subscribe(listener),
@@ -229,5 +233,6 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     return sceneRuntime;
   }
 
+  keepSceneCommands(scene, commands);
   return scene;
 }
