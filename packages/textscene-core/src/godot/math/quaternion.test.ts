@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { quaternionArc } from '../variant/construct/rotations.js';
 import {
+  interpolateViaRest,
   normalizedQuaternion,
   quaternionAngleTo,
   QUATERNION_IDENTITY,
@@ -152,5 +153,32 @@ describe('quaternionAngleTo', () => {
   });
   it('clamps a dot product above one', () => {
     expect(quaternionAngleTo(QUATERNION_IDENTITY, { ...QUATERNION_IDENTITY, w: 1.00001 })).toBe(0);
+  });
+});
+
+describe('interpolateViaRest', () => {
+  it('applies a fraction of the turn relative to a rotated rest', () => {
+    const to = quaternionMultiply(TURN_ABOUT_X, TURN_ABOUT_Z);
+    expectQuaternion(
+      interpolateViaRest(QUATERNION_IDENTITY, to, 0.5, TURN_ABOUT_X),
+      0,
+      0,
+      0.12467473,
+      0.99219767
+    );
+  });
+  it('keeps the starting rotation at zero weight', () => {
+    expectQuaternion(
+      interpolateViaRest(TURN_ABOUT_Z, TURN_ABOUT_X, 0, QUATERNION_IDENTITY),
+      0,
+      0,
+      0.24740396,
+      0.9689124
+    );
+  });
+  it('returns identity for a non-unit rest', () => {
+    expect(interpolateViaRest(TURN_ABOUT_Z, TURN_ABOUT_X, 1, { ...QUATERNION_IDENTITY, w: 2 })).toEqual(
+      QUATERNION_IDENTITY
+    );
   });
 });
