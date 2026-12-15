@@ -4,25 +4,58 @@ import {
   vscodeTestVersion,
 } from '../../apps/textscene-vscode/src/test/integration/integrationLaunch.ts';
 
-const retryableStatuses = new Set([408, 429, 500, 502, 503, 504]);
-const retryDelays = [250, 500];
+const retryableStatuses = new Set([408, 500, 502, 503, 504]);
+const retryableCodes = new Set([
+  'ETIMEDOUT',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'EAI_AGAIN',
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'EPIPE',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+  'UND_ERR_SOCKET',
+]);
+const attemptDelaysMs = [0, 250, 500];
+// A 15s deadline leaves room for three attempts and backoff within one minute of CI time.
+const attemptTimeoutMs = 15_000;
+
+function isTransient(error) {
+  if (error?.name === 'TimeoutError') return true;
+  if (!(error instanceof TypeError)) return false;
+  const { cause } = error;
+  return (
+    retryableCodes.has(cause?.code) ||
+    (cause instanceof AggregateError && cause.errors.some((failure) => retryableCodes.has(failure?.code)))
+  );
+}
 
 async function stableReleases() {
-  for (let attempt = 0; ; attempt++) {
-    const delay = retryDelays[attempt];
+  for (const [index, delay] of attemptDelaysMs.entries()) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    const lastAttempt = index + 1 === attemptDelaysMs.length;
+    let response;
     try {
-      const response = await fetch('https://update.code.visualstudio.com/api/releases/stable?released=true', {
-        signal: AbortSignal.timeout(15_000),
+      response = await fetch('https://update.code.visualstudio.com/api/releases/stable?released=true', {
+        signal: AbortSignal.timeout(attemptTimeoutMs),
       });
       if (response.ok) return await response.json();
-      await response.body?.cancel().catch(() => {});
-      if (delay === undefined || !retryableStatuses.has(response.status)) {
-        throw new Error(`Could not resolve stable VS Code: HTTP ${response.status}`);
-      }
     } catch (error) {
-      if (delay === undefined || !(error instanceof TypeError || error.name === 'TimeoutError')) throw error;
+      if (!isTransient(error)) throw error;
+      if (lastAttempt) {
+        throw new Error(`Could not resolve stable VS Code after ${attemptDelaysMs.length} attempts`, {
+          cause: error,
+        });
+      }
+      continue;
     }
-    await new Promise((resolve) => setTimeout(resolve, delay));
+    // The HTTP status decides the outcome even if discarding the unused body fails.
+    await response.body?.cancel().catch(() => {});
+    if (lastAttempt || !retryableStatuses.has(response.status)) {
+      throw new Error(`Could not resolve stable VS Code: HTTP ${response.status}`);
+    }
   }
 }
 
