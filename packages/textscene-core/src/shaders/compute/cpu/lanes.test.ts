@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { arithmeticLane, convertedLane, storedLane } from './lanes.js';
+import { arithmeticLane, convertedLane } from './lanes.js';
 
 describe('a 16-bit integer lane', () => {
   it('wraps a number to the low 16 bits, signed for int16', () => {
-    expect(storedLane('uint16', 65536 + 5)).toBe(5);
-    expect(storedLane('uint16', -1)).toBe(65535);
-    expect(storedLane('int16', 32768)).toBe(-32768);
-    expect(storedLane('int16', -32769)).toBe(32767);
+    expect(convertedLane('int', 'uint16', 65536 + 5)).toBe(5);
+    expect(convertedLane('int', 'uint16', -1)).toBe(65535);
+    expect(convertedLane('int', 'int16', 32768)).toBe(-32768);
+    expect(convertedLane('int', 'int16', -32769)).toBe(32767);
   });
 
   it('wraps the result of an operation', () => {

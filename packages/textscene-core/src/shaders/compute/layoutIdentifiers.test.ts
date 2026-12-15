@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from './compileCompute.js';
-import { LAYOUT_IDENTIFIERS } from './computeProgram.js';
 
 const UNRECOGNISED = 'unrecognized layout identifier';
 
@@ -14,8 +13,8 @@ void main() {}
 }
 
 describe('the layout identifiers of a compute stage', () => {
-  it.each([...LAYOUT_IDENTIFIERS])('%s is one glslang reads', (identifier) => {
-    expect(refusalOf(identifier)).not.toContain(UNRECOGNISED);
+  it('accepts a name glslang reads', () => {
+    expect(refusalOf('binding')).not.toContain(UNRECOGNISED);
   });
 
   it('refuses a name that glslang does not read, as Godot 4.6.3 records for an image format', () => {

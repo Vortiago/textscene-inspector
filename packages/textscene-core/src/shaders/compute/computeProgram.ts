@@ -109,7 +109,7 @@ function checkedLocalSize(
 }
 
 /** The layout identifiers glslang reads in a compute stage, besides the image formats (GLSL 4.60, 4.4). */
-export const LAYOUT_IDENTIFIERS: ReadonlySet<string> = new Set([
+const LAYOUT_IDENTIFIERS: ReadonlySet<string> = new Set([
   ...LOCAL_SIZES.flatMap((name) => [name, `${name}_id`]),
   'shared',
   'packed',

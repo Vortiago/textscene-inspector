@@ -41,7 +41,7 @@ export const laneBits = (scalar: GlslScalar, lane: number): number =>
   scalar === 'int16' || scalar === 'uint16' ? toUint16(lane) : lane;
 
 /** A number as a lane of `scalar` holds it. */
-export const storedLane = (scalar: GlslScalar, value: number): number => laneStorer(scalar)(value);
+const storedLane = (scalar: GlslScalar, value: number): number => laneStorer(scalar)(value);
 
 const isFloat = (scalar: GlslScalar) => scalar === 'float' || scalar === 'float16';
 
