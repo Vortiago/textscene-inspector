@@ -1,21 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createRenderThread, type RenderWorkerHandle } from './renderThread';
+import { createRenderThread } from './renderThread';
+import { fakeRenderWorker } from './renderThread.testkit';
 import { pageEnvironment } from '../../utils/pageEnvironment';
-
-function recordingWorker(): RenderWorkerHandle & { posted: unknown[] } {
-  const posted: unknown[] = [];
-  return {
-    posted,
-    postMessage: (message) => posted.push(message),
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    terminate: () => {},
-  };
-}
 
 describe('createRenderThread', () => {
   it('sends the worker the page’s environment before anything else', () => {
-    const worker = recordingWorker();
+    const worker = fakeRenderWorker();
 
     createRenderThread(worker);
 
@@ -23,7 +13,7 @@ describe('createRenderThread', () => {
   });
 
   it('asks the worker’s 2D world where a node stands, by its live path', () => {
-    const worker = recordingWorker();
+    const worker = fakeRenderWorker();
     const thread = createRenderThread(worker);
 
     void thread.reads2D.rectOf('Main/Sprite');
@@ -36,7 +26,7 @@ describe('createRenderThread', () => {
   });
 
   it('sends the worker each view the page’s 2D chrome moves to', () => {
-    const worker = recordingWorker();
+    const worker = fakeRenderWorker();
     const thread = createRenderThread(worker);
 
     thread.showView2D({ pan: { x: 3, y: 4 }, zoom: 2 });
@@ -46,5 +36,31 @@ describe('createRenderThread', () => {
       name: 'view2D',
       payload: { pan: { x: 3, y: 4 }, zoom: 2 },
     });
+  });
+
+  it('hands the page the view when the worker reports a failure, such as no WebGL2 context', () => {
+    const worker = fakeRenderWorker();
+    const thread = createRenderThread(worker);
+    const reasons: string[] = [];
+    thread.onFailure((reason) => reasons.push(reason));
+
+    worker.emit({ kind: 'event', name: 'failure', payload: 'Error creating WebGL context.' });
+
+    expect(reasons).toEqual(['the render worker failed: Error creating WebGL context.']);
+  });
+
+  it('hands the page the view when the canvas cannot transfer', () => {
+    const thread = createRenderThread(fakeRenderWorker());
+    const reasons: string[] = [];
+    thread.onFailure((reason) => reasons.push(reason));
+    const canvas = {
+      transferControlToOffscreen: () => {
+        throw new Error('the canvas has a context');
+      },
+    } as unknown as HTMLCanvasElement;
+
+    thread.mountStage(canvas, '3D', { hasOnSelect: false }, { width: 1, height: 1, devicePixelRatio: 1 });
+
+    expect(reasons).toEqual(['the page could not transfer the canvas: Error: the canvas has a context']);
   });
 });

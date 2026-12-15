@@ -73,7 +73,12 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   channel.serve('decodeImage', decodeOnPage, (pixels) => [
     (pixels as ImagePixels).data.buffer as ArrayBuffer,
   ]);
-  worker.addEventListener('error', (event) => failed(`the render worker failed: ${event.message}`));
+  worker.addEventListener('error', (event) => {
+    // The page handles it: the browser reports no uncaught error for it then.
+    event.preventDefault();
+    failed(`the render worker failed: ${event.message}`);
+  });
+  channel.on('failure', (reason: string) => failed(`the render worker failed: ${reason}`));
 
   return {
     status: remote.source,
@@ -89,7 +94,13 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     },
     mountStage(canvas, mode, options, size) {
       const view = remote.viewReplaced();
-      const offscreen = canvas.transferControlToOffscreen();
+      let offscreen: OffscreenCanvas;
+      try {
+        offscreen = canvas.transferControlToOffscreen();
+      } catch (error) {
+        failed(`the page could not transfer the canvas: ${String(error)}`);
+        return;
+      }
       channel.send('mount', { view, canvas: offscreen, mode, options, size }, [offscreen]);
     },
     update: (options) => channel.send('options', options),

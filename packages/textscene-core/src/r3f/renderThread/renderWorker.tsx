@@ -156,11 +156,14 @@ export function serveRenderWorker(
     // A worker has no `devicePixelRatio`: the page's stands in for it, as `usePreviewDpr` reads it.
     (globalThis as { devicePixelRatio?: number }).devicePixelRatio = devicePixelRatio;
     stage.input.resize(width, height);
-    void stage.root.configure({
-      ...CANVAS_RENDERER_PROPS,
-      ...canvasOptionsOf(stage),
-      size: { width, height, top: 0, left: 0 },
-    });
+    stage.root
+      .configure({
+        ...CANVAS_RENDERER_PROPS,
+        ...canvasOptionsOf(stage),
+        size: { width, height, top: 0, left: 0 },
+      })
+      // A worker with no WebGL2 context, for one: the page then draws the view itself.
+      .catch((error: unknown) => channel.send('failure', String(error)));
   }
 
   function render(): void {

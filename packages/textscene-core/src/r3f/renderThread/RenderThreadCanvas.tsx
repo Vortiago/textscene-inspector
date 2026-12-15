@@ -108,7 +108,14 @@ function useRenderThread(renderWorker: () => RenderWorkerHandle, onFailure: (rea
   // `renderWorker` is read once: a new function from each host render must not start a new worker.
   const start = useRef(renderWorker);
   useEffect(() => {
-    const started = createRenderThread(start.current());
+    let worker: RenderWorkerHandle;
+    try {
+      worker = start.current();
+    } catch (error) {
+      latestFailure.current(`the render worker did not start: ${String(error)}`);
+      return undefined;
+    }
+    const started = createRenderThread(worker);
     started.onFailure((reason) => latestFailure.current(reason));
     setThread({ thread: started, id: ++lastThreadId });
     return () => started.dispose();

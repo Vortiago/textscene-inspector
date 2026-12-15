@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import * as logger from '@textscene/utils/logger';
+import { TscnCanvas } from './TscnCanvas';
+import { openScene } from '../scene/openScene';
+import { fakeRenderWorker } from './renderThread/renderThread.testkit';
+
+vi.mock('@react-three/fiber', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@react-three/fiber')>()),
+  Canvas: () => <div data-testid="page-canvas" />,
+}));
+
+const SCENE = `[gd_scene format=3]
+
+[node name="Root" type="Node3D"]
+`;
+
+const openRoot = () => openScene({ source: SCENE, provider: { loadResource: async () => null } });
+
+const canvasPrototype = HTMLCanvasElement.prototype as { transferControlToOffscreen?: () => unknown };
+
+/** happy-dom's canvas transfers nothing: this one hands the worker a stand-in. */
+function transferableCanvases(): void {
+  canvasPrototype.transferControlToOffscreen = () => ({});
+}
+
+afterEach(() => {
+  delete canvasPrototype.transferControlToOffscreen;
+  vi.restoreAllMocks();
+});
+
+describe('<TscnCanvas renderWorker>', () => {
+  it('draws on the page when the worker does not start', () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
+    render(
+      <TscnCanvas
+        scene={openRoot()}
+        renderWorker={() => {
+          throw new Error('refused by the content security policy');
+        }}
+      />
+    );
+
+    expect(screen.queryByTestId('page-canvas')).not.toBeNull();
+  });
+
+  it('draws on the page when the worker cannot draw, such as with no WebGL2 context', () => {
+    transferableCanvases();
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const worker = fakeRenderWorker();
+    render(<TscnCanvas scene={openRoot()} renderWorker={() => worker} />);
+    expect(document.querySelector('canvas[data-render-thread]')).not.toBeNull();
+
+    act(() => worker.emit({ kind: 'event', name: 'failure', payload: 'Error creating WebGL context.' }));
+
+    expect(screen.queryByTestId('page-canvas')).not.toBeNull();
+    expect(worker.isTerminated).toBe(true);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Error creating WebGL context.'));
+  });
+
+  it('ends the worker when the view unmounts', () => {
+    transferableCanvases();
+    const worker = fakeRenderWorker();
+    const { unmount } = render(<TscnCanvas scene={openRoot()} renderWorker={() => worker} />);
+
+    unmount();
+
+    expect(worker.isTerminated).toBe(true);
+  });
+});
