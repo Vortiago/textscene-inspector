@@ -89,9 +89,14 @@ function spliceCalls(main: FunctionNode, spliced: ReadonlyMap<string, FunctionNo
   return new Splicer(main, spliced).spliced();
 }
 
+/** The statements main may hold once calls are spliced: a call tree that doubles per level passes it. */
+const SPLICED_STATEMENTS_AT_MOST = 2 ** 16;
+
 /** Splices the calls of one `main`: each statement is rebuilt once, however many calls it makes. */
 class Splicer {
   private readonly names: FreshNames;
+  private readonly statementCounts = new Map<FunctionNode, number>();
+  private splicedStatements = 0;
 
   constructor(
     private readonly main: FunctionNode,
@@ -145,6 +150,7 @@ class Splicer {
     if (definition.returnType === 'void')
       throw new Error(`expected the void call of ${definition.rname} as a statement`);
     const at = rebuilt.position;
+    this.count(definition);
     const renamed = withFreshLocals(definition, this.names);
     const result = variable(this.names.next(definition.rname), definition.returnType, at);
     before.push(
@@ -157,11 +163,26 @@ class Splicer {
 
   private voidSplice(call: CallNode, operands: readonly Expression[]): Statement[] {
     const definition = this.functions.get(call.function)!;
+    this.count(definition);
     const renamed = withFreshLocals(definition, this.names);
     return [
       ...parametersOf(renamed, definition, operands, call.position),
       ...this.spliceAll(bodyWithoutReturn(renamed, definition)),
     ];
+  }
+
+  /** Counts the statements a splice of `definition` adds, and refuses the splice that passes the limit. */
+  private count(definition: FunctionNode): void {
+    let added = this.statementCounts.get(definition);
+    if (added === undefined) {
+      added = [...everyStatement(definition.body)].length;
+      this.statementCounts.set(definition, added);
+    }
+    this.splicedStatements += added;
+    if (this.splicedStatements > SPLICED_STATEMENTS_AT_MOST)
+      throw new Error(
+        `expected at most ${SPLICED_STATEMENTS_AT_MOST} spliced statements in main, found ${this.splicedStatements}`
+      );
   }
 
   /** A spliced body's statements, with the calls they make spliced too. */

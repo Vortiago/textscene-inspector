@@ -59,6 +59,17 @@ describe('withGroupCallsInlined', () => {
     expect(text).not.toMatch(/read\(/);
   });
 
+  it('refuses calls whose splices pass the statements main can hold, before it builds them', () => {
+    const chain = Array.from(
+      { length: 20 },
+      (_, index) => `void f${19 - index}() {\nf${20 - index}();\nf${20 - index}();\n}\n`
+    ).join('');
+    const last = 'void f20() {\nimageStore(dest, ivec2(0), vec4(1.0));\n}\n';
+    expect(() => mainText(`${last}${chain}void main() {\nf0();\n}`)).toThrow(
+      'expected at most 65536 spliced statements in main'
+    );
+  });
+
   it('refuses a call with an early return, which a splice cannot end', () => {
     expect(() =>
       mainText('void put(int i) {\nif (i > 0) {\nreturn;\n}\ncache[i] = 1.0;\n}\nvoid main() {\nput(1);\n}')

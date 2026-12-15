@@ -25,7 +25,6 @@ import {
   canonicalType,
   elementOf,
   initialiserPart,
-  isSameType,
   isTypeKeyword,
   type SizedType,
 } from './glslTypes.js';
@@ -130,6 +129,8 @@ class TemplateParser implements TemplateScope {
   private scope: Scope;
   private readonly structs = new Map<string, readonly StructMember[]>();
   private readonly functions = new Map<string, TemplateFunction[]>();
+  /** Each overload's name by its signature: the name and the type and array size of each parameter. */
+  private readonly overloadNames = new Map<string, string>();
   private readonly expressions: GlslExpressionParser;
   private readonly indexCheck: IndexCheck;
 
@@ -467,27 +468,9 @@ class TemplateParser implements TemplateScope {
     if (returns.arraySize === RUNTIME_SIZED) this.tokens.fail('array size required', position);
     const rname = this.tokens.identifier().text;
     const args = this.parameterList();
-    const overloads = this.functions.get(rname) ?? [];
-    const sameArguments = overloads.find(
-      (overload) =>
-        overload.parameters.length === args.length &&
-        overload.parameters.every((parameter, index) => isSameType(parameter, args[index]!))
-    );
-    const name = sameArguments?.name ?? (overloads.length === 0 ? rname : `${rname}@${overloads.length + 1}`);
-    if (!sameArguments)
-      this.functions.set(rname, [
-        ...overloads,
-        {
-          name,
-          rname,
-          returns,
-          parameters: args.map(({ type, qualifier, arraySize }) => ({
-            type,
-            qualifier,
-            ...(arraySize !== undefined ? { arraySize } : {}),
-          })),
-        },
-      ]);
+    const signature = `${rname}(${args.map((arg) => `${arg.type}[${arg.arraySize ?? 0}]`).join(',')})`;
+    const name = this.overloadNames.get(signature) ?? this.declaredOverload(rname, returns, args);
+    this.overloadNames.set(signature, name);
     const header = {
       name,
       rname,
@@ -500,6 +483,24 @@ class TemplateParser implements TemplateScope {
     const body = this.functionBody(args);
     const definition: FunctionNode = { kind: 'function', ...header, body };
     return definition;
+  }
+
+  /** Adds a new overload of `rname`, named for its place among them. */
+  private declaredOverload(rname: string, returns: SizedType, args: readonly Argument[]): string {
+    const overloads = this.functions.get(rname) ?? [];
+    const name = overloads.length === 0 ? rname : `${rname}@${overloads.length + 1}`;
+    overloads.push({
+      name,
+      rname,
+      returns,
+      parameters: args.map(({ type, qualifier, arraySize }) => ({
+        type,
+        qualifier,
+        ...(arraySize !== undefined ? { arraySize } : {}),
+      })),
+    });
+    this.functions.set(rname, overloads);
+    return name;
   }
 
   private parameterList(): Argument[] {
