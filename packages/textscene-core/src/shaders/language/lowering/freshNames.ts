@@ -3,6 +3,8 @@ import { everyExpression, everyStatement, statementExpressions } from '../treeWa
 
 export class FreshNames {
   private readonly taken = new Set<string>();
+  /** The index each base's search resumes at: every lower index is taken. */
+  private readonly nextIndex = new Map<string, number>();
 
   constructor(definition: FunctionNode) {
     for (const argument of definition.arguments) this.taken.add(argument.name);
@@ -17,10 +19,11 @@ export class FreshNames {
 
   /** `lowered_<base>_<n>` for the first `n` no name of the function takes. */
   next(base: string): string {
-    for (let index = 1; ; index++) {
+    for (let index = this.nextIndex.get(base) ?? 1; ; index++) {
       const name = `lowered_${base}_${index}`;
       if (this.taken.has(name)) continue;
       this.taken.add(name);
+      this.nextIndex.set(base, index + 1);
       return name;
     }
   }

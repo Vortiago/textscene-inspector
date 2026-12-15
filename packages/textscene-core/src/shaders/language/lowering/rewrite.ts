@@ -7,7 +7,7 @@ export function rewriteFunction(definition: FunctionNode, rewrite: StatementRewr
   return { ...definition, body: rewriteBlock(definition.body, rewrite) };
 }
 
-function rewriteBlock(block: BlockNode, rewrite: StatementRewrite): BlockNode {
+export function rewriteBlock(block: BlockNode, rewrite: StatementRewrite): BlockNode {
   return {
     ...block,
     statements: block.statements.flatMap((statement) => rewrite(withBlocksRewritten(statement, rewrite))),

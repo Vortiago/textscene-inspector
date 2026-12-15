@@ -390,6 +390,25 @@ describe('computePasses', () => {
     ]);
   });
 
+  it('finds the group in a value it reaches through assignments written in reverse order', () => {
+    const count = 4000;
+    const declared = Array.from({ length: count + 1 }, (_, index) => `float a${index} = 0.0;`);
+    const chain = Array.from({ length: count }, (_, index) => `a${count - index} = a${count - index - 1};`);
+    const stage = stageOf(
+      [
+        'uvec2 id = gl_GlobalInvocationID.xy;',
+        ...declared,
+        ...chain,
+        'a0 = float(id.x);',
+        `cache[gl_LocalInvocationIndex] = vec4(a${count});`,
+        'barrier();',
+        'imageStore(first, ivec2(id), cache[0]);',
+      ].join('\n'),
+      'shared vec4 cache[64];'
+    );
+    expect(computePasses(stage)[0]!.target).toMatchObject({ kind: 'tile', fill: 'writer' });
+  });
+
   it('fills a tile in one pass, a fragment per invocation keeping each of its writes in a colour of its own', () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\ncache[gl_LocalInvocationIndex] = vec4(float(id.x));\ncache[gl_LocalInvocationIndex + 64u] = vec4(1.0);\nbarrier();\nimageStore(first, ivec2(id), cache[0]);',

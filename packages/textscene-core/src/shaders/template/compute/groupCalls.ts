@@ -1,14 +1,15 @@
 import { FreshNames } from '../../language/lowering/freshNames.js';
 import { assign, declaration, variable } from '../../language/lowering/nodes.js';
-import { rewriteFunction } from '../../language/lowering/rewrite.js';
+import { rewriteBlock, rewriteFunction, type StatementRewrite } from '../../language/lowering/rewrite.js';
 import type { BlockNode, CallNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
+import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import {
-  someIn,
   everyExpression,
   everyStatement,
   isCall,
   isReturn,
   statementExpressions,
+  subExpressions,
   withSubExpressions,
 } from '../../language/treeWalk.js';
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
@@ -83,69 +84,123 @@ function callersOf(callers: Map<string, string[]>, callee: string): string[] {
   return created;
 }
 
+/** `main` with every spliced call replaced by its body, in the order the calls run. */
 function spliceCalls(main: FunctionNode, spliced: ReadonlyMap<string, FunctionNode>): FunctionNode {
-  const names = new FreshNames(main);
-  let current = main;
-  for (;;) {
-    let isSpliced = false;
-    current = rewriteFunction(current, (statement) => {
-      const call = innermostCall(statement, spliced);
-      if (!call) return statement;
-      isSpliced = true;
-      return splicedStatements(statement, call, spliced.get(call.function)!, names);
-    });
-    if (!isSpliced) return current;
+  return new Splicer(main, spliced).spliced();
+}
+
+/** Splices the calls of one `main`: each statement is rebuilt once, however many calls it makes. */
+class Splicer {
+  private readonly names: FreshNames;
+
+  constructor(
+    private readonly main: FunctionNode,
+    private readonly functions: ReadonlyMap<string, FunctionNode>
+  ) {
+    this.names = new FreshNames(main);
+  }
+
+  spliced(): FunctionNode {
+    return rewriteFunction(this.main, this.splice);
+  }
+
+  private readonly splice: StatementRewrite = (statement) => {
+    const first = this.firstCall(statement);
+    if (!first) return statement;
+    if (statement.kind === 'control flow')
+      throw new Error(
+        `expected the call of ${first.rname} at line ${first.position.line} outside a condition, to splice it into main`
+      );
+    const before: Statement[] = [];
+    if (statement === first && this.functions.get(first.function)!.returnType === 'void') {
+      const operands = first.operands.map((operand) => this.lifted(operand, before));
+      return [...before, ...this.voidSplice(first, operands)];
+    }
+    const rebuilt = withStatementExpressions(statement, (expression) => this.lifted(expression, before));
+    return [...before, rebuilt];
+  };
+
+  /** The first call of a spliced function after its operands, which therefore call none. */
+  private firstCall(statement: Statement): CallNode | undefined {
+    for (const expression of statementExpressions(statement)) {
+      const call = this.firstAfterOperands(expression);
+      if (call) return call;
+    }
+    return undefined;
+  }
+
+  private firstAfterOperands(expression: Expression): CallNode | undefined {
+    for (const part of subExpressions(expression)) {
+      const call = this.firstAfterOperands(part);
+      if (call) return call;
+    }
+    return isCall(expression) && this.functions.has(expression.function) ? expression : undefined;
+  }
+
+  /** `expression` reading each spliced call's result from a local, the calls' bodies added to `before`. */
+  private lifted(expression: Expression, before: Statement[]): Expression {
+    const rebuilt = withSubExpressions(expression, (part) => this.lifted(part, before));
+    if (!isCall(rebuilt) || !this.functions.has(rebuilt.function)) return rebuilt;
+    const definition = this.functions.get(rebuilt.function)!;
+    if (definition.returnType === 'void')
+      throw new Error(`expected the void call of ${definition.rname} as a statement`);
+    const at = rebuilt.position;
+    const renamed = withFreshLocals(definition, this.names);
+    const result = variable(this.names.next(definition.rname), definition.returnType, at);
+    before.push(
+      declaration(result.name, result.type, undefined, at),
+      ...parametersOf(renamed, definition, rebuilt.operands, at),
+      ...this.spliceAll(bodyWithoutReturn(renamed, definition, (value) => assign(result, value)))
+    );
+    return result;
+  }
+
+  private voidSplice(call: CallNode, operands: readonly Expression[]): Statement[] {
+    const definition = this.functions.get(call.function)!;
+    const renamed = withFreshLocals(definition, this.names);
+    return [
+      ...parametersOf(renamed, definition, operands, call.position),
+      ...this.spliceAll(bodyWithoutReturn(renamed, definition)),
+    ];
+  }
+
+  /** A spliced body's statements, with the calls they make spliced too. */
+  private spliceAll(statements: Statement[]): readonly Statement[] {
+    return rewriteBlock({ ...this.main.body, statements }, this.splice).statements;
   }
 }
 
-/** A call in `statement` of a spliced function whose operands call none. */
-function innermostCall(
-  statement: Statement,
-  spliced: ReadonlyMap<string, FunctionNode>
-): CallNode | undefined {
-  const calls = statementExpressions(statement)
-    .flatMap((expression) => [...everyExpression(expression)])
-    .filter((part): part is CallNode => isCall(part) && spliced.has(part.function));
-  return calls.find((call) =>
-    call.operands.every((operand) => !calls.some((other) => contains(operand, other)))
-  );
-}
-
-const contains = (expression: Expression, part: Expression) =>
-  someIn(everyExpression(expression), (node) => node === part);
-
-/** The statements `statement` becomes: the call's body, then `statement` reading the call's result. */
-function splicedStatements(
-  statement: Statement,
-  call: CallNode,
+/** The locals that take a spliced call's operands, one for each parameter of `renamed`. */
+function parametersOf(
+  renamed: FunctionNode,
   definition: FunctionNode,
-  names: FreshNames
+  operands: readonly Expression[],
+  at: SourcePosition
 ): Statement[] {
-  if (statement.kind === 'control flow')
-    throw new Error(
-      `expected the call of ${definition.rname} at line ${call.position.line} outside a condition, to splice it into main`
-    );
-  const renamed = withFreshLocals(definition, names);
-  const at = call.position;
-  const parameters = renamed.arguments.map(({ name, type, qualifier }, index) => {
+  return renamed.arguments.map(({ name, type, qualifier }, index) => {
     if (qualifier !== 'in')
       throw new Error(
         `expected only in parameters of ${definition.rname}, to splice it, found ${qualifier} ${name}`
       );
-    return declaration(name, type, call.operands[index], at);
+    return declaration(name, type, operands[index], at);
   });
-  if (definition.returnType === 'void') {
-    if (statement !== call) throw new Error(`expected the void call of ${definition.rname} as a statement`);
-    return [...parameters, ...bodyWithoutReturn(renamed, definition)];
-  }
-  const result = variable(names.next(definition.rname), definition.returnType, at);
-  const body = bodyWithoutReturn(renamed, definition, (value) => assign(result, value));
-  return [
-    declaration(result.name, result.type, undefined, at),
-    ...parameters,
-    ...body,
-    withCallRead(statement, call, result),
-  ];
+}
+
+/** `statement` with each expression it holds, outside its blocks, replaced by `map` of it. */
+function withStatementExpressions(
+  statement: Statement,
+  map: (expression: Expression) => Expression
+): Statement {
+  if (statement.kind === 'declaration')
+    return {
+      ...statement,
+      declarators: statement.declarators.map((part) =>
+        part.value ? { ...part, value: map(part.value) } : part
+      ),
+    };
+  if (statement.kind === 'block' || statement.kind === 'slot' || statement.kind === 'control flow')
+    return statement;
+  return map(statement);
 }
 
 /** The body's statements, its last return set through `keep`. Any other return cannot end a splice. */
@@ -225,22 +280,4 @@ function renamedReads(expression: Expression, scope: ReadonlyMap<string, string>
   return renamed.kind === 'variable' && scope.has(renamed.name)
     ? { ...renamed, name: scope.get(renamed.name)! }
     : renamed;
-}
-
-/** `statement` with `call` read from `result`. */
-function withCallRead(statement: Statement, call: CallNode, result: Expression): Statement {
-  const replace = (expression: Expression): Expression =>
-    expression === call ? result : withSubExpressions(expression, replace);
-  if (statement.kind === 'declaration')
-    return {
-      ...statement,
-      declarators: statement.declarators.map((part) =>
-        part.value ? { ...part, value: replace(part.value) } : part
-      ),
-    };
-  if (statement.kind === 'block' || statement.kind === 'slot' || statement.kind === 'control flow')
-    throw new Error(
-      `expected an expression or a declaration to read ${call.rname}, found a ${statement.kind}`
-    );
-  return replace(statement);
 }

@@ -51,6 +51,14 @@ describe('withGroupCallsInlined', () => {
     expect(text).toContain('half_of(1.0)');
   });
 
+  it('splices many calls in one statement in a time that grows with the calls, not their square', () => {
+    const calls = Array.from({ length: 3000 }, (_, index) => `read(${index % 4})`).join(' + ');
+    const text = mainText(
+      `float read(int i) {\nreturn cache[i];\n}\nvoid main() {\nimageStore(dest, ivec2(0), vec4(${calls}));\n}`
+    );
+    expect(text).not.toMatch(/read\(/);
+  });
+
   it('refuses a call with an early return, which a splice cannot end', () => {
     expect(() =>
       mainText('void put(int i) {\nif (i > 0) {\nreturn;\n}\ncache[i] = 1.0;\n}\nvoid main() {\nput(1);\n}')
