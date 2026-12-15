@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileComputeStage } from '../compileCompute.js';
-import { webgl2Plan } from './webgl2Plan.js';
+import { dispatchReason, webgl2Plan } from './webgl2Plan.js';
 
 function programOf(declarations: string, body: string) {
   const text = `#version 450\nlayout(local_size_x = 8, local_size_y = 8) in;\n${declarations}void main() {\n${body}}\n`;
@@ -105,6 +105,21 @@ float next() { n++; return float(n); }
       });
     });
 
+    it('reads many calls and nested loops in a time that grows with the program, not with its paths', () => {
+      const helpers = Array.from({ length: 4000 }, (_, index) => `void h${index}() {}\n`).join('');
+      const calls = Array.from({ length: 4000 }, (_, index) => `  h${index}();\n`).join('');
+      const depth = 22;
+      const loops = Array.from(
+        { length: depth },
+        (_, index) => `for (int i${index} = 0; i${index} < 1; i${index}++) {\n`
+      );
+      const body = `  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+${calls}${loops.join('')}  imageStore(img, p, imageLoad(source, p));
+${'}\n'.repeat(depth)}`;
+      const source = 'layout(set = 0, binding = 1, r32f) uniform readonly image2D source;\n';
+      expect(webgl2Plan(programOf(COUNTER + source + helpers, body))).toMatchObject({ draws: [{}] });
+    });
+
     it('plans a program that loads each texel before it stores to it', () => {
       const body =
         '  ivec2 p = ivec2(gl_GlobalInvocationID.xy);\n  imageStore(img, p, imageLoad(img, p) + vec4(1.0));\n';
@@ -203,5 +218,21 @@ layout(set = 0, binding = 0, r32f) uniform image2D b;
     ])('leaves %s to the CPU path', (_, body) => {
       expect(loopedBody(body)).toEqual(UNBOUNDED);
     });
+  });
+});
+
+describe('dispatchReason', () => {
+  const program = programOf(IMAGES, STORE);
+  const plan = webgl2Plan(program);
+  const draws = 'draws' in plan ? plan.draws : [];
+
+  it('runs an image pass whose dispatch is one invocation deep', () => {
+    expect(dispatchReason(draws, program, { groups: [4, 4, 1], bindings: [] })).toBeUndefined();
+  });
+
+  it('leaves an image pass whose dispatch runs invocations along z to the CPU path', () => {
+    expect(dispatchReason(draws, program, { groups: [4, 4, 2], bindings: [] })).toBe(
+      'dest is stored by 2 invocations along z, of which a pass per texel runs the first'
+    );
   });
 });

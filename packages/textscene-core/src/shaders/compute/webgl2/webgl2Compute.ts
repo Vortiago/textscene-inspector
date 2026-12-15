@@ -9,12 +9,12 @@ import { BoundImage, DEFAULT_SAMPLER, formatOfName } from '../cpu/images.js';
 import { groupCountOf, invocationCount, type ComputeResult } from '../dispatchCompute.js';
 import type { ComputeBinding, ComputeDispatch, ComputeImage } from '../dispatchTypes.js';
 import { installNodesHandler } from '../../nodesHandler.js';
-import { messageOf, webgl2Plan } from './webgl2Plan.js';
+import { dispatchReason, messageOf, webgl2Plan } from './webgl2Plan.js';
 
 /** A GPU path the runner may pick: why it cannot run a program, or its run of one dispatch. */
 export interface ComputeGpu {
-  /** Nothing when the path runs every part of `program`. */
-  reasonAgainst(program: ComputeProgram): string | undefined;
+  /** Nothing when the path runs every part of `program` for `dispatch`. */
+  reasonAgainst(program: ComputeProgram, dispatch: ComputeDispatch): string | undefined;
   run(program: ComputeProgram, dispatch: ComputeDispatch): Promise<ComputeResult>;
   /** Frees what the path keeps between dispatches. */
   release?(): void;
@@ -147,9 +147,10 @@ export class Webgl2Compute implements ComputeGpu {
     installNodesHandler(renderer, 'linear');
   }
 
-  reasonAgainst(program: ComputeProgram): string | undefined {
+  reasonAgainst(program: ComputeProgram, dispatch: ComputeDispatch): string | undefined {
     const plan = this.plans(program);
-    return 'reason' in plan ? plan.reason : this.failures.get(program);
+    if ('reason' in plan) return plan.reason;
+    return dispatchReason(plan.draws, program, dispatch) ?? this.failures.get(program);
   }
 
   /** Disposes every texture, target and draw this keeps; a later dispatch builds them again. */

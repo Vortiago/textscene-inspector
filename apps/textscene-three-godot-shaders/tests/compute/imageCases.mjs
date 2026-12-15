@@ -269,4 +269,19 @@ void main() {
       expectedPath: 'cpu workers',
     }
   ),
+  imageCase(
+    'image depth: a 2D store by the invocations at z 1 only',
+    `layout(local_size_x = 2, local_size_y = 2, local_size_z = 2) in;
+layout(set = 0, binding = 0, r32f) uniform restrict writeonly image2D dest;
+void main() {
+  if (gl_LocalInvocationID.z == 1u) imageStore(dest, ivec2(gl_GlobalInvocationID.xy), vec4(5.0));
+}
+`,
+    {
+      groups: [1, 1, 1],
+      resources: [image(0, 'DATA_FORMAT_R32_SFLOAT', 2, 2, floatsHex([0, 0, 0, 0]))],
+      compare: { '0:0': FEW_ULPS },
+      expectedPath: 'cpu workers',
+    }
+  ),
 ];

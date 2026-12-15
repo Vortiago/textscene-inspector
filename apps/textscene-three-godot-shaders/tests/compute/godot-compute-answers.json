@@ -3197,6 +3197,17 @@
           "hex": "0000803f"
         }
       }
+    },
+    "image depth: a 2D store by the invocations at z 1 only": {
+      "hash": "9d07ec6d358de8e4f1adb0f99284549e9a2b807ea2dc267e6519964bd51316e1",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000a0400000a0400000a0400000a040"
+        }
+      }
     }
   }
 }

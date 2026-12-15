@@ -1,4 +1,4 @@
-import type { CallNode, Expression, BlockNode, FunctionNode, Statement } from '../../language/shaderTree.js';
+import type { BlockNode, CallNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
 import { isCall, statementBlocks, statementExpressions, subExpressions } from '../../language/treeWalk.js';
 import type { ComputeProgram } from '../computeProgram.js';
 
@@ -17,49 +17,84 @@ function accessOf(call: CallNode): ImageAccess | undefined {
   return call.function === 'imageStore' ? { image: image.name, isStore: true } : undefined;
 }
 
-/** The image accesses of the functions `main` runs, in the order one invocation could run them. */
-class AccessWalk {
-  private readonly active = new Set<string>();
+/** What a run of code does to images: the images it stores, loads, and loads after storing, in order. */
+class Accesses {
+  readonly stored = new Set<string>();
+  readonly loaded = new Set<string>();
+  readonly reloaded = new Set<string>();
 
-  constructor(private readonly functions: readonly FunctionNode[]) {}
-
-  *ofFunction(name: string): Generator<ImageAccess> {
-    if (this.active.has(name)) return;
-    this.active.add(name);
-    for (const declaration of this.functions.filter((each) => each.name === name))
-      yield* this.ofBlock(declaration.body);
-    this.active.delete(name);
+  /** This run followed by `next`. */
+  then(next: Accesses): void {
+    for (const image of next.reloaded) this.reloaded.add(image);
+    for (const image of next.loaded) if (this.stored.has(image)) this.reloaded.add(image);
+    for (const image of next.stored) this.stored.add(image);
+    for (const image of next.loaded) this.loaded.add(image);
   }
 
-  private *ofBlock(block: BlockNode): Generator<ImageAccess> {
-    for (const statement of block.statements) yield* this.ofStatement(statement);
+  add({ image, isStore }: ImageAccess): void {
+    if (isStore) this.stored.add(image);
+    else {
+      if (this.stored.has(image)) this.reloaded.add(image);
+      this.loaded.add(image);
+    }
   }
+}
 
-  // A loop runs twice, so a load that opens it follows the store that ends it.
-  private *ofStatement(statement: Statement): Generator<ImageAccess> {
-    const passes = statement.kind === 'control flow' && LOOPS.has(statement.flow) ? 2 : 1;
-    for (let pass = 0; pass < passes; pass++) {
-      for (const expression of statementExpressions(statement)) yield* this.ofExpression(expression);
-      for (const block of statementBlocks(statement)) yield* this.ofBlock(block);
+/** The accesses of each function `main` runs, each function read once however often it is called. */
+class AccessSummaries {
+  private readonly byName = new Map<string, FunctionNode[]>();
+  private readonly summaries = new Map<string, Accesses>();
+
+  constructor(functions: readonly FunctionNode[]) {
+    for (const definition of functions) {
+      const known = this.byName.get(definition.name);
+      if (known) known.push(definition);
+      else this.byName.set(definition.name, [definition]);
     }
   }
 
-  private *ofExpression(expression: Expression): Generator<ImageAccess> {
-    for (const part of subExpressions(expression)) yield* this.ofExpression(part);
+  ofFunction(name: string): Accesses {
+    const known = this.summaries.get(name);
+    if (known) return known;
+    const accesses = new Accesses();
+    // Set before the walk, so a call back into it, which GLSL forbids, reads nothing.
+    this.summaries.set(name, accesses);
+    for (const definition of this.byName.get(name) ?? []) accesses.then(this.ofBlock(definition.body));
+    return accesses;
+  }
+
+  private ofBlock(block: BlockNode): Accesses {
+    const accesses = new Accesses();
+    for (const statement of block.statements) accesses.then(this.ofStatement(statement));
+    return accesses;
+  }
+
+  // A loop runs twice, so a load that opens it follows the store that ends it.
+  private ofStatement(statement: Statement): Accesses {
+    const once = new Accesses();
+    for (const expression of statementExpressions(statement)) this.ofExpression(expression, once);
+    for (const block of statementBlocks(statement)) once.then(this.ofBlock(block));
+    if (statement.kind !== 'control flow' || !LOOPS.has(statement.flow)) return once;
+    const twice = new Accesses();
+    twice.then(once);
+    twice.then(once);
+    return twice;
+  }
+
+  private ofExpression(expression: Expression, into: Accesses): void {
+    for (const part of subExpressions(expression)) this.ofExpression(part, into);
     if (!isCall(expression)) return;
-    if (expression.row.id === 'OP_CALL') yield* this.ofFunction(expression.function);
+    if (expression.row.id === 'OP_CALL') into.then(this.ofFunction(expression.function));
     const access = accessOf(expression);
-    if (access) yield access;
+    if (access) into.add(access);
   }
 }
 
 /** The first image an invocation may load after storing to it; the branches of an `if` run in turn. */
 export function imageLoadedAfterStore(program: ComputeProgram): string | undefined {
-  const functions = program.stage.declarations.filter((declaration) => declaration.kind === 'function');
-  const stored = new Set<string>();
-  for (const { image, isStore } of new AccessWalk(functions).ofFunction('main')) {
-    if (isStore) stored.add(image);
-    else if (stored.has(image)) return image;
-  }
-  return undefined;
+  const functions = program.stage.declarations.filter(
+    (declaration): declaration is FunctionNode => declaration.kind === 'function'
+  );
+  const [first] = new AccessSummaries(functions).ofFunction('main').reloaded;
+  return first;
 }

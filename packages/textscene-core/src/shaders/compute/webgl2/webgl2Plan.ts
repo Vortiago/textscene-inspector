@@ -6,7 +6,8 @@ import {
 } from '../../template/compute/emitComputePass.js';
 import { canDrawResource, canReadBackTarget } from '../../template/compute/tiledDispatch.js';
 import { isMultisampleType } from '../../language/types.js';
-import type { ComputeProgram } from '../computeProgram.js';
+import { workgroupSizeOf, type ComputeProgram } from '../computeProgram.js';
+import type { ComputeDispatch } from '../dispatchTypes.js';
 import { formatOfName } from '../cpu/images.js';
 import { hasCrossGroupAtomics } from '../groupIndependence.js';
 import { DRAW_TRIPS_AT_MOST, unboundedLoopOf } from './boundedLoops.js';
@@ -96,4 +97,18 @@ export function webgl2Plan(program: ComputeProgram): Webgl2Plan {
     if (error instanceof UnemittedCallError) return { reason: error.message };
     return { reason: `the WebGL2 passes cannot emit it: ${messageOf(error)}` };
   }
+}
+
+/** Why `draws` cannot run `dispatch`: a direct image pass runs only the invocations at z 0. */
+export function dispatchReason(
+  draws: readonly ComputeDraw[],
+  program: ComputeProgram,
+  dispatch: ComputeDispatch
+): string | undefined {
+  const depth = dispatch.groups[2] * workgroupSizeOf(program, dispatch)[2];
+  if (depth <= 1) return undefined;
+  const direct = draws.find((draw) => draw.target.kind === 'image' && !draw.target.isEachLayer)?.target;
+  return direct?.kind === 'image'
+    ? `${direct.name} is stored by ${depth} invocations along z, of which a pass per texel runs the first`
+    : undefined;
 }

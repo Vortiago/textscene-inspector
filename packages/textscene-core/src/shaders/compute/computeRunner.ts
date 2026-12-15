@@ -174,7 +174,7 @@ export class ComputeRunner {
   ): Promise<ComputeResult> {
     if (signal?.aborted) throw abortError();
     checkDispatch(program, dispatch);
-    let gpuReason = this.gpu && dispatch.trace ? TRACE_REASON : this.gpu?.reasonAgainst(program);
+    let gpuReason = this.gpu && dispatch.trace ? TRACE_REASON : this.gpu?.reasonAgainst(program, dispatch);
     if (this.gpu && gpuReason === undefined) {
       try {
         return await this.gpu.run(program, dispatch);
