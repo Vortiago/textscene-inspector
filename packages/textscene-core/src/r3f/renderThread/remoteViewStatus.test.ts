@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { EMPTY_VIEW_STATUS, type ViewStatus } from '../viewStatus/viewStatus';
+import { createRemoteViewStatus } from './remoteViewStatus';
+
+const FACTS = { scriptedNodeCount: 0, hasCurrentCamera: true };
+const settledStatus: ViewStatus = { ...EMPTY_VIEW_STATUS, settled: FACTS, loading: null, loadMs: 120 };
+const IMAGE = { width: 1, height: 1, data: new Uint8Array(4) };
+
+function remote() {
+  return createRemoteViewStatus({ capture: async () => IMAGE });
+}
+
+describe('createRemoteViewStatus', () => {
+  it('reports nothing before the worker reports', () => {
+    expect(remote().source.status()).toBe(EMPTY_VIEW_STATUS);
+  });
+
+  it('settles on a report that has applied every command the page sent', () => {
+    const status = remote();
+    const view = status.viewReplaced();
+    status.commandSent();
+    status.reported({ view, commands: 1, status: settledStatus });
+    expect(status.source.status().settled).toEqual(FACTS);
+  });
+
+  it('keeps pending when the worker settled before the latest command', () => {
+    const status = remote();
+    const view = status.viewReplaced();
+    status.commandSent();
+    status.commandSent();
+    status.reported({ view, commands: 1, status: settledStatus });
+    expect(status.source.status().settled).toBeNull();
+  });
+
+  it('ignores a late report of a replaced view', () => {
+    const status = remote();
+    const old = status.viewReplaced();
+    status.viewReplaced();
+    status.reported({ view: old, commands: 0, status: settledStatus });
+    expect(status.source.status()).toBe(EMPTY_VIEW_STATUS);
+  });
+
+  it('resolves a wait once a report settles every command', async () => {
+    const status = remote();
+    const view = status.viewReplaced();
+    status.commandSent();
+    const settled = status.source.whenSettled();
+    status.reported({ view, commands: 0, status: settledStatus });
+    status.reported({ view, commands: 1, status: settledStatus });
+    await expect(settled).resolves.toEqual(FACTS);
+  });
+
+  it('rejects a wait once its signal aborts', async () => {
+    const status = remote();
+    const ending = new AbortController();
+    const settled = status.source.whenSettled(ending.signal);
+    ending.abort(new Error('expected the view to settle before its dispose'));
+    await expect(settled).rejects.toThrow('expected the view to settle before its dispose');
+  });
+
+  it('refuses a capture before the view settles', async () => {
+    const status = remote();
+    status.viewReplaced();
+    await expect(status.source.captureImage()).rejects.toThrow(
+      'expected a settled view, got a change the render worker has not drawn'
+    );
+  });
+
+  it('captures through the worker once the view settles', async () => {
+    const status = remote();
+    const view = status.viewReplaced();
+    status.reported({ view, commands: 0, status: settledStatus });
+    await expect(status.source.captureImage()).resolves.toBe(IMAGE);
+  });
+
+  it('tells each subscriber of a new report', () => {
+    const status = remote();
+    const view = status.viewReplaced();
+    let heard = 0;
+    status.source.subscribe(() => heard++);
+    status.reported({ view, commands: 0, status: settledStatus });
+    expect(heard).toBe(1);
+  });
+});
