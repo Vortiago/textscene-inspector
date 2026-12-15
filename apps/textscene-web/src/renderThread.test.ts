@@ -1,0 +1,38 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startRenderWorker } from './renderThread';
+
+class FakeWorker {
+  static started: FakeWorker[] = [];
+  constructor() {
+    FakeWorker.started.push(this);
+  }
+}
+
+describe('startRenderWorker', () => {
+  beforeEach(() => {
+    FakeWorker.started = [];
+    vi.stubGlobal('Worker', FakeWorker);
+    HTMLCanvasElement.prototype.transferControlToOffscreen = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (HTMLCanvasElement.prototype as Partial<HTMLCanvasElement>).transferControlToOffscreen;
+  });
+
+  it('starts the first worker at once, so it loads while the page does', () => {
+    startRenderWorker('');
+    expect(FakeWorker.started).toHaveLength(1);
+  });
+
+  it('hands the started worker to the first view, and a new one to the next', () => {
+    const startWorker = startRenderWorker('')!;
+    expect(startWorker()).toBe(FakeWorker.started[0]);
+    expect(startWorker()).toBe(FakeWorker.started[1]);
+  });
+
+  it('starts none where the page draws the view itself', () => {
+    expect(startRenderWorker('?renderThread=page')).toBeNull();
+    expect(FakeWorker.started).toHaveLength(0);
+  });
+});

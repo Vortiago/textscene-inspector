@@ -12,7 +12,7 @@ import { flushSync } from 'react-dom';
 import { LoadingIndicator, TscnPreviewShell, useMissingRowCount } from '@textscene/previewer';
 import type { ResourceProvider, Scene } from '@textscene/renderer';
 import { exposeScene } from './sceneConsole';
-import { renderWorkerFor } from './renderThread';
+import type { RenderWorkerStart } from './renderThread';
 import { fixtures } from './fixturesAll';
 import { corpusRootFor, resToFixtureFile, fixtureFileToRes } from './corpusRoot';
 import { WebResourceProvider } from './providers/WebResourceProvider';
@@ -36,9 +36,6 @@ import { warn } from '@textscene/utils/logger';
 import { Toolbar } from './R3FToolbar';
 import styles from './r3f-main.module.css';
 
-/** Read once: the page's choice of thread holds for its life. */
-const RENDER_WORKER = renderWorkerFor(location.search);
-
 /** The site mirrors exactly the scenes it lists, so an empty catalog means no mirror. */
 const HAS_FIXTURES_MIRROR = fixtures.length > 0;
 
@@ -60,7 +57,8 @@ async function copyToClipboard(text: string): Promise<void> {
   }
 }
 
-export function R3FApp() {
+/** `renderWorker`: the view draws in the worker it starts, or on the page where it is null. */
+export function R3FApp({ renderWorker = null }: { renderWorker?: RenderWorkerStart | null }) {
   const { sourcePane, toggleVisible: toggleSourcePane, onSplitterMouseDown } = useSourcePane();
 
   // The display name of a .tscn the user loaded from disk, which the toolbar shows while
@@ -313,7 +311,7 @@ export function R3FApp() {
             onOpenSubScene={HAS_FIXTURES_MIRROR ? handleOpenSubScene : undefined}
             initialPreviewedCameraPath={initialPreviewedCameraPath}
             isVisible={isPageVisible}
-            renderWorker={RENDER_WORKER}
+            renderWorker={renderWorker}
             toolbar={
               <Toolbar
                 fixtureFile={fixtureFile}
@@ -346,12 +344,12 @@ export function R3FApp() {
   );
 }
 
-export function mountR3F(container: HTMLElement): void {
+export function mountR3F(container: HTMLElement, renderWorker: RenderWorkerStart | null): void {
   container.innerHTML = '';
 
   createRoot(container).render(
     <StrictMode>
-      <R3FApp />
+      <R3FApp renderWorker={renderWorker} />
     </StrictMode>
   );
 }

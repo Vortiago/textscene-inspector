@@ -58,7 +58,8 @@ page's own canvas.**
 - **The web previewer shares its chunks.** The worker is a second entry of the page's own build, so
   the browser downloads each chunk once. Vite's preload helper reads `document`, so a chunk the
   worker reaches preloads nothing, the page links one stylesheet, and the build fails when a worker
-  chunk keeps a preload. The worker loads the In-game view on demand, as the page does.
+  chunk keeps a preload. The worker loads the In-game view on demand, as the page does. The entry
+  starts the worker before it imports the app, so the two load their chunks at the same time.
 - **Recording reaches the worker.** `textscene.profile()`, `effectStages()` and Record run record
   the worker's views through the channel.
 - **The fallback is the page's thread.** A worker that does not start, a canvas that does not
