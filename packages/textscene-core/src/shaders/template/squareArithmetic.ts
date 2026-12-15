@@ -32,7 +32,7 @@ export function isSumOfMatrices(node: OperatorNode): boolean {
 }
 
 /** `matrix` with its zero padding set again: a zero row in each column, and zero columns after them. */
-export function zeroPadded(matrix: Expression, shape: GlslShape): Expression {
+function zeroPadded(matrix: Expression, shape: GlslShape): Expression {
   repeatable(matrix);
   const side = sideOf(shape);
   const columns = Array.from({ length: shape.columns }, (_, column) =>
