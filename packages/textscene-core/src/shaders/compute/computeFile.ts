@@ -1,3 +1,4 @@
+import { BUILT_IN_SHADER_INCLUDES } from '../../godot/rendering/shaderIncludes.js';
 import { TEMPLATE_FILES } from '../template/templateFiles.generated.js';
 import type { StageLine } from '../template/stages.js';
 import { ComputeRefusal } from './computeRefusal.js';
@@ -11,13 +12,6 @@ export interface ComputeSource {
   /** The name of a `#[versions]` entry. A file without that section has one version, `''`. */
   readonly version?: string;
 }
-
-/** The files `ShaderIncludeDB` serves before the project's (`renderer_scene_render_rd.cpp:1684`). */
-const BUILT_IN_INCLUDES: Readonly<Record<string, string>> = {
-  'godot/decal_data_inc.glsl': 'decal_data_inc.glsl',
-  'godot/light_data_inc.glsl': 'light_data_inc.glsl',
-  'godot/scene_data_inc.glsl': 'scene_data_inc.glsl',
-};
 
 const STAGES = ['vertex', 'fragment', 'tesselation_control', 'tesselation_evaluation', 'compute'];
 
@@ -165,7 +159,7 @@ function includedLines(stripped: string, source: ComputeSource, line: number): S
       position
     );
   const path = quoted.slice(1, -1).trim();
-  const builtIn = BUILT_IN_INCLUDES[path];
+  const builtIn = BUILT_IN_SHADER_INCLUDES[path];
   const text = builtIn ? TEMPLATE_FILES[builtIn] : source.readInclude?.(includePath(source.path, path));
   if (!text) throw new ComputeRefusal('file error', `#include failed for file '${path}'.`, position);
   const included = `\n${text}\n`.split('\n').slice(0, -1);

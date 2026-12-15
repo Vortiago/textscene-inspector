@@ -91,7 +91,7 @@
     "perf:shaders": "node scripts/perf/shaders.mjs",
     "test:shaders:e2e": "node apps/textscene-three-godot-shaders/tests/e2e/run.mjs",
     "perf:templates": "node scripts/perf/templates.mjs",
-    "perf:compute": "node scripts/perf/compute.mjs",
+    "perf:compute": "node apps/textscene-three-godot-shaders/scripts/perfCompute.mjs",
     "test:shaders:templates": "node apps/textscene-three-godot-shaders/tests/templates/run.mjs",
     "shaders:corpus": "node apps/textscene-three-godot-shaders/tests/corpus/collect/collect.mjs",
     "test:shaders:random": "node apps/textscene-three-godot-shaders/tests/random/run.mjs",

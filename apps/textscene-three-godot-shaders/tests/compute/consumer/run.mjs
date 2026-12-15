@@ -1,15 +1,13 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
 import { caseHash } from '../../../../../scripts/godot-probes/compute/record.mjs';
+import { launchGpuCompositedBrowser } from '../../../../../scripts/showcase/browser.mjs';
 import { withConsumerPage, writeJobSummary } from '../../consumer.mjs';
 import { COMPUTE_CASES } from '../cases.mjs';
 import { IMAGE_CASES } from '../imageCases.mjs';
 import { compareCases } from '../compare.mjs';
 import { ORDERED_LANES, ORDERED_SIZES } from './workload.mjs';
-
-const SWIFTSHADER_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
 const ANSWERS = JSON.parse(readFileSync(new URL('../godot-compute-answers.json', import.meta.url), 'utf8'));
 
@@ -69,7 +67,7 @@ async function main() {
       module: 'computePage.js',
       harness: 'shaderCompute',
       // SwiftShader ships with Chromium, so the WebGL2 path runs on any host; lavapipe is not needed here.
-      launch: () => chromium.launch({ args: SWIFTSHADER_ARGS }),
+      launch: launchGpuCompositedBrowser,
     },
     async (page) => {
       return {

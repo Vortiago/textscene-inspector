@@ -7,12 +7,8 @@ import type { Value } from './lanes.js';
 import { cloned, zeroValue } from './values.js';
 
 /** How a statement ends: next, out of a loop or switch, a loop's next pass, or out of the function. */
-export const enum Flow {
-  Next,
-  Break,
-  Continue,
-  Return,
-}
+export const FLOW = { Next: 0, Break: 1, Continue: 2, Return: 3 } as const;
+export type Flow = (typeof FLOW)[keyof typeof FLOW];
 
 /** A statement that runs to its end without waiting. */
 export type Execute = (frame: Frame) => Flow;
@@ -39,9 +35,9 @@ export class StatementCompiler {
       return (frame) => {
         for (const run of compiled) {
           const flow = run(frame);
-          if (flow !== Flow.Next) return flow;
+          if (flow !== FLOW.Next) return flow;
         }
-        return Flow.Next;
+        return FLOW.Next;
       };
     } finally {
       this.compiler = outer;
@@ -58,9 +54,9 @@ export class StatementCompiler {
       return function* (frame) {
         for (const run of compiled) {
           const flow = yield* run(frame);
-          if (flow !== Flow.Next) return flow;
+          if (flow !== FLOW.Next) return flow;
         }
-        return Flow.Next;
+        return FLOW.Next;
       };
     } finally {
       this.compiler = outer;
@@ -107,11 +103,11 @@ export class StatementCompiler {
         if (this.isTraced)
           return (frame) => {
             traced(frame.invocation.trace, statement.position, evaluate(frame));
-            return Flow.Next;
+            return FLOW.Next;
           };
         return (frame) => {
           evaluate(frame);
-          return Flow.Next;
+          return FLOW.Next;
         };
       }
     }
@@ -136,7 +132,7 @@ export class StatementCompiler {
     });
     return (frame) => {
       for (const store of stores) store(frame);
-      return Flow.Next;
+      return FLOW.Next;
     };
   }
 
@@ -146,19 +142,19 @@ export class StatementCompiler {
       case 'FLOW_OP_IF': {
         const condition = this.compiler.expression(expressions[0]!);
         const [then, otherwise] = blocks.map((block) => this.block(block.statements));
-        return (frame) => (condition(frame) ? then!(frame) : otherwise ? otherwise(frame) : Flow.Next);
+        return (frame) => (condition(frame) ? then!(frame) : otherwise ? otherwise(frame) : FLOW.Next);
       }
       case 'FLOW_OP_RETURN': {
         const value = expressions[0] && this.compiler.expression(expressions[0]);
         return (frame) => {
           if (value) frame.returned = cloned(value(frame));
-          return Flow.Return;
+          return FLOW.Return;
         };
       }
       case 'FLOW_OP_BREAK':
-        return () => Flow.Break;
+        return () => FLOW.Break;
       case 'FLOW_OP_CONTINUE':
-        return () => Flow.Continue;
+        return () => FLOW.Continue;
       case 'FLOW_OP_SWITCH':
         return this.switchStatement(node);
       case 'FLOW_OP_FOR':
@@ -183,11 +179,11 @@ export class StatementCompiler {
       return (frame) => {
         init(frame);
         for (let first = true; ; first = false) {
-          if (!(isDo && first) && !condition(frame)) return Flow.Next;
+          if (!(isDo && first) && !condition(frame)) return FLOW.Next;
           step(frame, node.position);
           const flow = body!(frame);
-          if (flow === Flow.Break) return Flow.Next;
-          if (flow === Flow.Return) return flow;
+          if (flow === FLOW.Break) return FLOW.Next;
+          if (flow === FLOW.Return) return flow;
           next(frame);
         }
       };
@@ -200,7 +196,7 @@ export class StatementCompiler {
   private loopParts(node: ControlFlowNode, isStepped = false) {
     const { expressions, blocks } = node;
     const isFor = node.flow === 'FLOW_OP_FOR';
-    const init = isFor ? this.sameScope(blocks[0]!.statements) : () => Flow.Next;
+    const init = isFor ? this.sameScope(blocks[0]!.statements) : () => FLOW.Next;
     const conditionNode = isFor ? blocks[1]!.statements.at(-1) : expressions[0];
     const condition = conditionNode ? this.compiler.expression(conditionNode as never) : () => true;
     const bodyBlock = isFor ? blocks[3]! : blocks[0]!;
@@ -225,7 +221,7 @@ export class StatementCompiler {
     const compiled = statements.map((statement) => this.statement(statement));
     return (frame) => {
       for (const run of compiled) run(frame);
-      return Flow.Next;
+      return FLOW.Next;
     };
   }
 
@@ -241,13 +237,13 @@ export class StatementCompiler {
     const fallback = labels.findIndex((label) => label.flow === 'FLOW_OP_DEFAULT');
     return (frame) => {
       const first = entry.get(selector(frame)) ?? fallback;
-      if (first === -1) return Flow.Next;
+      if (first === -1) return FLOW.Next;
       for (let index = first; index < bodies.length; index++) {
         const flow = bodies[index]!(frame);
-        if (flow === Flow.Break) return Flow.Next;
-        if (flow !== Flow.Next) return flow;
+        if (flow === FLOW.Break) return FLOW.Next;
+        if (flow !== FLOW.Next) return flow;
       }
-      return Flow.Next;
+      return FLOW.Next;
     };
   }
 
@@ -259,7 +255,7 @@ export class StatementCompiler {
       if (isBarrier(call.function))
         return function* () {
           yield;
-          return Flow.Next;
+          return FLOW.Next;
         };
       return this.compiler.program.steppedCall(call as never, this.compiler);
     }
@@ -268,7 +264,7 @@ export class StatementCompiler {
       const [then, otherwise] = statement.blocks.map((block) => this.steppedBlock(block.statements));
       return function* (frame) {
         if (condition(frame)) return yield* then!(frame);
-        return otherwise ? yield* otherwise(frame) : Flow.Next;
+        return otherwise ? yield* otherwise(frame) : FLOW.Next;
       };
     }
     if (statement.kind === 'control flow' && /^FLOW_OP_(FOR|WHILE|DO)$/.test(statement.flow))
@@ -288,11 +284,11 @@ export class StatementCompiler {
       return function* (frame) {
         init(frame);
         for (let first = true; ; first = false) {
-          if (!(isDo && first) && !condition(frame)) return Flow.Next;
+          if (!(isDo && first) && !condition(frame)) return FLOW.Next;
           step(frame, node.position);
           const flow = yield* steppedBody!(frame);
-          if (flow === Flow.Break) return Flow.Next;
-          if (flow === Flow.Return) return flow;
+          if (flow === FLOW.Break) return FLOW.Next;
+          if (flow === FLOW.Return) return flow;
           next(frame);
         }
       };

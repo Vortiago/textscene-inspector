@@ -11,7 +11,7 @@ import { step, type Frame, type Invocation, type RunState } from './frame.js';
 import { convertedLane, type Value } from './lanes.js';
 import type { Evaluate } from './places.js';
 import { Scope, type Binding } from './scope.js';
-import { Flow, StatementCompiler, type Execute, type Steps } from './statements.js';
+import { FLOW, StatementCompiler, type Flow, type Execute, type Steps } from './statements.js';
 import { cloned, zeroValue, type StructOf } from './values.js';
 
 /** A user function, compiled: how a call enters it and runs its body. */
@@ -128,7 +128,7 @@ export class CompiledProgram implements ProgramContext {
       const callee = target.enter(frame, args(frame));
       yield* target.steps(callee);
       writeBack(frame, callee);
-      return Flow.Next;
+      return FLOW.Next;
     };
   }
 

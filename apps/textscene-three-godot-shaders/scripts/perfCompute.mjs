@@ -3,16 +3,16 @@ import { writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { chromium } from 'playwright';
-import { REPO_ROOT } from '../repoRoot.mjs';
-import { withConsumerPage } from '../../apps/textscene-three-godot-shaders/tests/consumer.mjs';
+import { REPO_ROOT } from '../../../scripts/repoRoot.mjs';
+import { batchTimes } from '../../../scripts/perf/batchTimes.mjs';
+import { launchGpuCompositedBrowser } from '../../../scripts/showcase/browser.mjs';
+import { withConsumerPage } from '../tests/consumer.mjs';
 import {
   IMAGE_GRID,
   IMAGE_SIDES,
   ORDERED_LANES,
   ORDERED_SIZES,
-} from '../../apps/textscene-three-godot-shaders/tests/compute/consumer/workload.mjs';
-import { batchTimes } from './batchTimes.mjs';
+} from '../tests/compute/consumer/workload.mjs';
 
 const PAGE_DIR = join(REPO_ROOT, 'apps/textscene-three-godot-shaders/tests/compute/consumer/page');
 
@@ -105,7 +105,7 @@ async function imageRows(page, side) {
 }
 
 const report = await withConsumerPage(
-  { pageDir: PAGE_DIR, module: 'computePage.js', harness: 'perfCompute', launch: () => chromium.launch() },
+  { pageDir: PAGE_DIR, module: 'computePage.js', harness: 'perfCompute', launch: launchGpuCompositedBrowser },
   async (page) => {
     const results = [];
     for (const workers of WORKER_COUNTS) {
