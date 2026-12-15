@@ -148,6 +148,12 @@ layout(set = 0, binding = 0, r32f) uniform image2D b;
 
     const loopedBody = (body: string) => webgl2Plan(programOf(IMAGES, body));
 
+    it('leaves a loop whose calls loop too, past what a draw takes, to the CPU path', () => {
+      const helper = `${IMAGES}void fill() {\nfor (int j = 0; j < 300; j++) {\n${STORE}}\n}\n`;
+      const plan = webgl2Plan(programOf(helper, 'for (int i = 0; i < 300; i++) {\n  fill();\n}\n'));
+      expect(plan).toEqual({ reason: expect.stringContaining('a loop at line 12 that no constant bounds') });
+    });
+
     it.each([
       ['a while', `while (texelFetch(source, ivec2(0), 0).x > 0.5) {\n${STORE}}\n`],
       ['a do', `do {\n${STORE}} while (texelFetch(source, ivec2(0), 0).x > 0.5);\n`],
@@ -165,6 +171,11 @@ layout(set = 0, binding = 0, r32f) uniform image2D b;
       [
         'a for whose float step can round to nothing',
         `for (float x = 0.0; x < 1.0; x += 1e-30) {\n${STORE}}\n`,
+      ],
+      ['a for of more trips than a draw takes', `for (int i = 0; i < 2147483646; i++) {\n${STORE}}\n`],
+      [
+        'nested fors whose trips multiply past what a draw takes',
+        `for (int i = 0; i < 300; i++) {\nfor (int j = 0; j < 300; j++) {\n${STORE}}\n}\n`,
       ],
       ['a for whose body writes its counter', `for (int i = 0; i < 4; i++) {\n${STORE}  i = 0;\n}\n`],
     ])('leaves %s to the CPU path', (_, body) => {

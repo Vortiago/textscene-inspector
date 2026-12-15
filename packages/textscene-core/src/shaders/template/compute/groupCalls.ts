@@ -39,30 +39,48 @@ function groupFunctions(
         : []
     )
   );
+  const byName = new Map(functions.map((definition) => [definition.name, definition]));
+  const callers = new Map<string, string[]>();
+  const pending: string[] = [];
+  for (const definition of functions)
+    if (definition.name !== 'main' && reachesDirectly(definition, shared, callers))
+      pending.push(definition.name);
+  // One walk back along the call edges, so a chain of n helpers costs n steps, not n passes.
   const group = new Map<string, FunctionNode>();
-  const reaches = (definition: FunctionNode) =>
-    someIn(
-      everyStatement(definition.body),
-      (statement) =>
-        isStore(statement) ||
-        statementExpressions(statement).some((expression) =>
-          someIn(
-            everyExpression(expression),
-            (part) =>
-              (part.kind === 'variable' && shared.has(part.name)) ||
-              (isCall(part) && (BARRIER_CALLS.has(part.function) || group.has(part.function)))
-          )
-        )
-    );
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const definition of functions)
-      if (definition.name !== 'main' && !group.has(definition.name) && reaches(definition)) {
-        group.set(definition.name, definition);
-        grew = true;
-      }
+  while (pending.length) {
+    const name = pending.pop()!;
+    if (group.has(name)) continue;
+    group.set(name, byName.get(name)!);
+    pending.push(...(callers.get(name) ?? []));
   }
   return group;
+}
+
+/** Whether `definition` stores, waits or reads shared memory; records each call it makes in `callers`. */
+function reachesDirectly(
+  definition: FunctionNode,
+  shared: ReadonlySet<string>,
+  callers: Map<string, string[]>
+): boolean {
+  let isDirect = false;
+  for (const statement of everyStatement(definition.body)) {
+    if (isStore(statement)) isDirect = true;
+    for (const expression of statementExpressions(statement))
+      for (const part of everyExpression(expression)) {
+        if (part.kind === 'variable' && shared.has(part.name)) isDirect = true;
+        else if (isCall(part) && BARRIER_CALLS.has(part.function)) isDirect = true;
+        else if (isCall(part)) callersOf(callers, part.function).push(definition.name);
+      }
+  }
+  return isDirect;
+}
+
+function callersOf(callers: Map<string, string[]>, callee: string): string[] {
+  const found = callers.get(callee);
+  if (found) return found;
+  const created: string[] = [];
+  callers.set(callee, created);
+  return created;
 }
 
 function spliceCalls(main: FunctionNode, spliced: ReadonlyMap<string, FunctionNode>): FunctionNode {

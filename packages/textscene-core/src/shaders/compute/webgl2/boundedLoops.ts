@@ -1,6 +1,12 @@
 import { writtenNames } from '../../language/assignment.js';
-import type { BlockNode, ControlFlowNode, Expression, Statement } from '../../language/shaderTree.js';
-import { everyStatement } from '../../language/treeWalk.js';
+import type {
+  BlockNode,
+  ControlFlowNode,
+  Expression,
+  FunctionNode,
+  Statement,
+} from '../../language/shaderTree.js';
+import { everyExpression, isCall, statementBlocks, statementExpressions } from '../../language/treeWalk.js';
 import type { ComputeProgram } from '../computeProgram.js';
 
 /** The comparisons that end a loop whose counter steps towards the constant: `+1` for `<`, `-1` for `>`. */
@@ -10,8 +16,6 @@ const TOWARDS: Readonly<Record<string, 1 | -1>> = {
   OP_GREATER: -1,
   OP_GREATER_EQUAL: -1,
 };
-
-const isConstant = (expression: Expression | undefined) => expression?.kind === 'constant';
 
 const isCounter = (expression: Expression | undefined, counter: string) =>
   expression?.kind === 'variable' && expression.name === counter;
@@ -42,37 +46,86 @@ function endsWithoutWrap(type: string, bound: number, step: number): boolean {
   return step > 0 ? bound + step <= range[1] : bound + step >= range[0];
 }
 
-/** A `for` in the form of GLSL ES 1.00 appendix A, section 4, whose integer counter moves to its bound. */
-function isBoundedFor(loop: ControlFlowNode): boolean {
+/** The trips of a `for` in the form of GLSL ES 1.00 appendix A, section 4, or nothing for another loop. */
+function tripsOf(loop: ControlFlowNode): number | undefined {
+  if (loop.flow !== 'FLOW_OP_FOR') return undefined;
   const [init, conditions, updates, body] = loop.blocks as readonly BlockNode[];
   const declaration = init?.statements[0];
-  if (init?.statements.length !== 1 || declaration?.kind !== 'declaration') return false;
+  if (init?.statements.length !== 1 || declaration?.kind !== 'declaration') return undefined;
   const [declarator, ...others] = declaration.declarators;
-  if (!declarator || others.length > 0 || !isConstant(declarator.value)) return false;
+  const start = declarator?.value;
+  if (!declarator || others.length > 0 || start?.kind !== 'constant') return undefined;
   const counter = declarator.name;
-  if (conditions?.statements.length !== 1 || updates?.statements.length !== 1) return false;
+  if (conditions?.statements.length !== 1 || updates?.statements.length !== 1) return undefined;
   const condition = conditions.statements[0] as Expression;
   const step = stepOf(updates.statements[0] as Expression, counter);
-  if (condition.kind !== 'operator' || step === undefined) return false;
+  if (condition.kind !== 'operator' || step === undefined) return undefined;
   const [compared, bound] = condition.operands;
-  if (!isCounter(compared, counter) || bound?.kind !== 'constant') return false;
-  if (TOWARDS[condition.op] !== Math.sign(step)) return false;
-  if (!endsWithoutWrap(String(declaration.type), Number(bound.values[0]), step)) return false;
-  return !writtenNames(body!).has(counter);
+  if (!isCounter(compared, counter) || bound?.kind !== 'constant') return undefined;
+  if (TOWARDS[condition.op] !== Math.sign(step)) return undefined;
+  const end = Number(bound.values[0]);
+  if (!endsWithoutWrap(String(declaration.type), end, step) || writtenNames(body!).has(counter))
+    return undefined;
+  const isInclusive = condition.op === 'OP_LESS_EQUAL' || condition.op === 'OP_GREATER_EQUAL';
+  const span = (end - Number(start.values[0])) / step;
+  return Math.max(0, isInclusive ? Math.floor(span) + 1 : Math.ceil(span));
 }
 
-const isUnboundedLoop = (statement: Statement): boolean =>
-  statement.kind === 'control flow' &&
-  (statement.flow === 'FLOW_OP_WHILE' ||
-    statement.flow === 'FLOW_OP_DO' ||
-    (statement.flow === 'FLOW_OP_FOR' && !isBoundedFor(statement)));
+/** A draw has no step limit or abort: a program past this many loop trips per invocation runs on the CPU. */
+export const DRAW_TRIPS_AT_MOST = 2 ** 16;
 
-/** The first loop of `program` that no constant bounds, which a draw could run without end. */
-export function unboundedLoopOf(program: ComputeProgram): ControlFlowNode | undefined {
-  for (const declaration of program.stage.declarations) {
-    if (declaration.kind !== 'function') continue;
-    for (const statement of everyStatement(declaration.body))
-      if (isUnboundedLoop(statement)) return statement as ControlFlowNode;
+/** Finds the loop whose trips, times those of the loops and calls around it, pass `DRAW_TRIPS_AT_MOST`. */
+class LoopTrips {
+  private readonly costs = new Map<string, number>();
+  private readonly functions: ReadonlyMap<string, FunctionNode>;
+  /** Written by `statementTrips` at the first loop past the limit. */
+  found: ControlFlowNode | undefined;
+
+  constructor(program: ComputeProgram) {
+    const functions = program.stage.declarations.filter(
+      (part): part is FunctionNode => part.kind === 'function'
+    );
+    this.functions = new Map(functions.map((definition) => [definition.name, definition]));
   }
-  return undefined;
+
+  functionNames(): Iterable<string> {
+    return this.functions.keys();
+  }
+
+  /** GLSL has no recursion, so each function's trips are found once from its callees'. */
+  functionTrips(name: string): number {
+    const known = this.costs.get(name);
+    if (known !== undefined) return known;
+    const definition = this.functions.get(name);
+    const trips = definition ? this.blockTrips(definition.body) : 1;
+    this.costs.set(name, trips);
+    return trips;
+  }
+
+  private blockTrips(block: BlockNode): number {
+    let most = 1;
+    for (const statement of block.statements) most = Math.max(most, this.statementTrips(statement));
+    return most;
+  }
+
+  private statementTrips(statement: Statement): number {
+    let most = 1;
+    for (const expression of statementExpressions(statement))
+      for (const part of everyExpression(expression))
+        if (isCall(part)) most = Math.max(most, this.functionTrips(part.function));
+    for (const block of statementBlocks(statement)) most = Math.max(most, this.blockTrips(block));
+    if (statement.kind !== 'control flow' || !LOOPS.has(statement.flow)) return most;
+    const trips = (tripsOf(statement) ?? Number.POSITIVE_INFINITY) * most;
+    if (trips > DRAW_TRIPS_AT_MOST) this.found ??= statement;
+    return trips;
+  }
+}
+
+const LOOPS: ReadonlySet<string> = new Set(['FLOW_OP_FOR', 'FLOW_OP_WHILE', 'FLOW_OP_DO']);
+
+/** The first loop of `program` that no constant bounds within `DRAW_TRIPS_AT_MOST` trips an invocation. */
+export function unboundedLoopOf(program: ComputeProgram): ControlFlowNode | undefined {
+  const walk = new LoopTrips(program);
+  for (const name of walk.functionNames()) walk.functionTrips(name);
+  return walk.found;
 }

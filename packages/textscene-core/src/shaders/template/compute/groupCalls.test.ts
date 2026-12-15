@@ -56,4 +56,12 @@ describe('withGroupCallsInlined', () => {
       mainText('void put(int i) {\nif (i > 0) {\nreturn;\n}\ncache[i] = 1.0;\n}\nvoid main() {\nput(1);\n}')
     ).toThrow('expected put to return only at its end, to splice it into main, found a return at line 5');
   });
+
+  it('splices a chain of calls whose last stores, though each is declared before the one it calls', () => {
+    const text = mainText(
+      'void a();\nvoid b();\nvoid a() {\nb();\n}\nvoid b() {\nimageStore(dest, ivec2(0), vec4(1.0));\n}\nvoid main() {\na();\n}'
+    );
+    expect(text).toContain('imageStore(dest, ivec2(0), vec4(1.0));');
+    expect(text).not.toMatch(/\b[ab]\(\)/);
+  });
 });
