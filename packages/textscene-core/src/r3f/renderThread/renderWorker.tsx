@@ -23,6 +23,7 @@ import { StageElementProvider } from '../hooks/useStageElement.js';
 import { relayEditorCameras } from './editorCameraRelay.js';
 import { serveFrameRecording } from './frameRecorderRelay.js';
 import { decodeImagesOnPage } from '../../resources/formats/image/pageImageDecoder.js';
+import { drawSvgGlyphsOnPage } from '../controls/native/text/svg/browserSvgPicture.js';
 import { servePageEnvironment, type PageEnvironment } from '../../utils/pageEnvironment.js';
 import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { createStageElement, type StageElement } from './stageElement.js';
@@ -67,6 +68,7 @@ export function serveRenderWorker(
   const cameras = relayEditorCameras(channel, createEditorCameras());
   serveFrameRecording(channel);
   decodeImagesOnPage((url, scale) => channel.request<ImagePixels>('decodeImage', [url, scale]));
+  drawSvgGlyphsOnPage((xml, box, placement) => channel.request('drawSvgGlyph', [xml, box, placement]));
   let scene: Scene | null = null;
   let stage: MountedStage | null = null;
   let applied = 0;
@@ -84,7 +86,7 @@ export function serveRenderWorker(
     scene = openScene({
       source: null,
       rootScenePath,
-      provider: remoteProvider(channel, reach, resolveDeclaredPath),
+      provider: remoteProvider(channel, reach, resolveDeclaredPath, countFileChange),
     });
     render();
   });
@@ -93,10 +95,19 @@ export function serveRenderWorker(
     const target = scene;
     applying = applying.then(async () => {
       if (target) await applySceneCommand(target, command);
-      applied++;
-      report();
+      markApplied();
     });
   });
+
+  /** A file change counts as a command, in the page's order: the page counts both as it sends them. */
+  function countFileChange(): void {
+    applying = applying.then(markApplied);
+  }
+
+  function markApplied(): void {
+    applied++;
+    report();
+  }
 
   channel.on('mount', (mount: StageMount) => {
     unmountStage();
@@ -137,6 +148,7 @@ export function serveRenderWorker(
     unmountStage();
     cameras.end(new Error('expected a view, got one the page disposed'));
     decodeImagesOnPage(null);
+    drawSvgGlyphsOnPage(null);
     scene?.dispose();
     scene = null;
     channel.close();

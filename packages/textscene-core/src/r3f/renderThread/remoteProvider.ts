@@ -7,6 +7,8 @@ export interface ProviderReach {
   canListFiles: boolean;
   canListDirectory: boolean;
   canWatch: boolean;
+  /** The worker resolves a declared path itself, with the resolver it started with. */
+  resolvesDeclaredPaths: boolean;
 }
 
 export function providerReach(provider: ResourceProvider): ProviderReach {
@@ -15,30 +17,46 @@ export function providerReach(provider: ResourceProvider): ProviderReach {
     canListFiles: provider.listFiles !== undefined,
     canListDirectory: provider.listDirectory !== undefined,
     canWatch: provider.watch !== undefined,
+    resolvesDeclaredPaths: provider.resolveDeclaredPath !== undefined,
   };
 }
 
-/** Answers the worker's reads from `provider`. Returns the end, which stops watching the host's files. */
-export function serveProvider(channel: PortChannel, provider: ResourceProvider): () => void {
+/** Answers the worker's reads, and hands `onChange` each file change first. Returns the end of both. */
+export function serveProvider(
+  channel: PortChannel,
+  provider: ResourceProvider,
+  onChange: () => void = () => {}
+): () => void {
   channel.serve('loadResource', (path: string, type?: string, maxBytes?: number) =>
     provider.loadResource(path, type, maxBytes)
   );
   channel.serve('stamp', (path: string) => provider.stamp?.(path) ?? null);
   channel.serve('listFiles', (extension: string) => provider.listFiles?.(extension) ?? null);
   channel.serve('listDirectory', (folder: string) => provider.listDirectory?.(folder) ?? null);
-  return provider.watch?.((path) => channel.send('fileChanged', path)) ?? (() => {});
+  return (
+    provider.watch?.((path) => {
+      onChange();
+      channel.send('fileChanged', path);
+    }) ?? (() => {})
+  );
 }
 
-/** `resolveDeclaredPath` is synchronous, so the worker brings its own. */
+/** The worker brings its own sync `resolveDeclaredPath`. `onChanged` hears a change after the watchers. */
 export function remoteProvider(
   channel: PortChannel,
   reach: ProviderReach,
-  resolveDeclaredPath?: ResourceProvider['resolveDeclaredPath']
+  resolveDeclaredPath?: ResourceProvider['resolveDeclaredPath'],
+  onChanged: () => void = () => {}
 ): ResourceProvider {
   const watchers = new Set<(path: string) => void>();
-  channel.on('fileChanged', (path: string) => watchers.forEach((watcher) => watcher(path)));
+  channel.on('fileChanged', (path: string) => {
+    watchers.forEach((watcher) => watcher(path));
+    onChanged();
+  });
+  if (reach.resolvesDeclaredPaths && !resolveDeclaredPath)
+    throw new Error('expected the worker to resolve declared paths as the page does, got no resolver');
   return {
-    ...(resolveDeclaredPath && { resolveDeclaredPath }),
+    ...(reach.resolvesDeclaredPaths && { resolveDeclaredPath }),
     loadResource: (path, type, maxBytes) => channel.request('loadResource', [path, type, maxBytes]),
     ...(reach.canStamp && { stamp: (path: string) => channel.request<string | null>('stamp', [path]) }),
     ...(reach.canListFiles && {

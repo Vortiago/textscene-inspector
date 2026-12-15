@@ -18,14 +18,15 @@ const SCENE = `[gd_scene format=3]
 const openRoot = () => openScene({ source: SCENE, provider: { loadResource: async () => null } });
 
 const canvasPrototype = HTMLCanvasElement.prototype as { transferControlToOffscreen?: () => unknown };
+const transfer = Object.getOwnPropertyDescriptor(canvasPrototype, 'transferControlToOffscreen');
 
-/** happy-dom's canvas transfers nothing: this one hands the worker a stand-in. */
+/** happy-dom's canvas transfers no context a worker draws: this one hands the worker a stand-in. */
 function transferableCanvases(): void {
   canvasPrototype.transferControlToOffscreen = () => ({});
 }
 
 afterEach(() => {
-  delete canvasPrototype.transferControlToOffscreen;
+  if (transfer) Object.defineProperty(canvasPrototype, 'transferControlToOffscreen', transfer);
   vi.restoreAllMocks();
 });
 

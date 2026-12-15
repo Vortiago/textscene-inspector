@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
 import { channelPair } from './portChannel.testkit';
 import { providerReach, remoteProvider, serveProvider } from './remoteProvider';
@@ -9,6 +9,14 @@ function across(hosted: ResourceProvider) {
   const stopServing = serveProvider(host, hosted);
   return { provider: remoteProvider(worker, providerReach(hosted)), stopServing };
 }
+
+const NO_REACH = {
+  canStamp: false,
+  canListFiles: false,
+  canListDirectory: false,
+  canWatch: false,
+  resolvesDeclaredPaths: false,
+};
 
 const files: Record<string, string | ArrayBuffer> = {
   'res://a.tres': '[gd_resource type="Resource" format=3]',
@@ -78,5 +86,57 @@ describe('remoteProvider', () => {
     });
     stopServing();
     expect(isWatching).toBe(false);
+  });
+
+  it('resolves a declared path with the worker’s resolver where the page’s provider resolves one', () => {
+    const { page: host, worker } = channelPair();
+    const hosted: ResourceProvider = { loadResource: async () => null, resolveDeclaredPath: () => 'page' };
+    serveProvider(host, hosted);
+
+    const provider = remoteProvider(worker, providerReach(hosted), (file, relative) => `${file}|${relative}`);
+
+    expect(provider.resolveDeclaredPath!('res://a.tscn', 'b.png')).toBe('res://a.tscn|b.png');
+  });
+
+  it('resolves no declared path where the page’s provider resolves none', () => {
+    const { provider } = across({ loadResource: async () => null });
+
+    expect(provider.resolveDeclaredPath).toBeUndefined();
+  });
+
+  it('refuses a page provider that resolves declared paths when the worker has no resolver', () => {
+    const { worker } = channelPair();
+    const reach = providerReach({ loadResource: async () => null, resolveDeclaredPath: () => '' });
+
+    expect(() => remoteProvider(worker, reach)).toThrow(
+      'expected the worker to resolve declared paths as the page does, got no resolver'
+    );
+  });
+
+  it('counts each file change the page forwards, after the worker’s watchers heard it', async () => {
+    let notify: (path: string) => void = () => {};
+    const { page: host, worker } = channelPair();
+    const order: string[] = [];
+    serveProvider(
+      host,
+      {
+        loadResource: async () => null,
+        watch: (listener) => {
+          notify = listener;
+          return () => {};
+        },
+      },
+      () => order.push('page counts')
+    );
+    const provider = remoteProvider(worker, { ...NO_REACH, canWatch: true }, undefined, () =>
+      order.push('worker counts')
+    );
+    provider.watch!((path) => order.push(`watcher heard ${path}`));
+
+    notify('res://shader.gdshader');
+
+    await vi.waitFor(() =>
+      expect(order).toEqual(['page counts', 'watcher heard res://shader.gdshader', 'worker counts'])
+    );
   });
 });

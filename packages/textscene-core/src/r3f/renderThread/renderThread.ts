@@ -15,6 +15,9 @@ import type { FreelookState } from '../editorView/freelook.js';
 import { followWorkerCameras } from './editorCameraRelay.js';
 import { recordWorkerFrames } from './frameRecorderRelay.js';
 import { decodeOnPage } from '../../resources/formats/image/pageImageDecoder.js';
+import { browserSvgDraw } from '../controls/native/text/svg/browserSvgPicture.js';
+import type { ContentBox } from '../controls/native/text/svg/contentBox/contentBox.js';
+import type { SvgGlyphPlacement } from '../controls/native/text/svg/svgGlyphPlacement.js';
 import type { ImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { pageEnvironment } from '../../utils/pageEnvironment.js';
 import type { StageView } from '../world2D/stageView.js';
@@ -54,6 +57,8 @@ export interface RenderThread {
   onFreelook(listener: (state: FreelookState | null) => void): void;
   /** The 2D world's view, which the page's chrome pans and zooms. */
   showView2D(view: StageView): void;
+  /** Each 2D view the worker drew, which the page's chrome shows so the two move together. */
+  onDrawnView2D(listener: (view: StageView) => void): void;
   /** The project's viewport size, as the worker's 2D world resolves it. */
   onViewportSize2D(listener: (size: ProjectViewportSize) => void): void;
   /** Where the worker's 2D world places each node, for the page's focus keys. */
@@ -75,6 +80,12 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   channel.serve('decodeImage', decodeOnPage, (pixels) => [
     (pixels as ImagePixels).data.buffer as ArrayBuffer,
   ]);
+  const svgDraw = browserSvgDraw();
+  channel.serve(
+    'drawSvgGlyph',
+    (xml: string, box: ContentBox, placement: SvgGlyphPlacement) => svgDraw?.(xml, box, placement) ?? null,
+    (texels) => (texels ? [(texels as Uint8ClampedArray).buffer as ArrayBuffer] : [])
+  );
   worker.addEventListener('error', (event) => {
     // The page handles it: the browser reports no uncaught error for it then.
     event.preventDefault();
@@ -88,7 +99,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
       stopCommands();
       stopServing();
       channel.send('scene', { rootScenePath: scene.rootScenePath, reach: providerReach(scene.provider) });
-      stopServing = serveProvider(channel, scene.provider);
+      stopServing = serveProvider(channel, scene.provider, () => remote.commandSent());
       stopCommands = watchSceneCommands(scene, (command) => {
         remote.commandSent();
         channel.send('command', command);
@@ -113,6 +124,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
     followCameras: (cameras) => followWorkerCameras(channel, cameras),
     onFreelook: (listener) => channel.on('freelook', listener),
     showView2D: (view) => channel.send('view2D', view),
+    onDrawnView2D: (listener) => channel.on('drawnView2D', listener),
     onViewportSize2D: (listener) => channel.on('viewportSize2D', listener),
     reads2D: {
       rectOf: (livePath) => channel.request('rectOf2D', [livePath]),
