@@ -63,6 +63,14 @@ void main() {
   });
 });
 
+describe('the steps of straight-line statements', () => {
+  it('counts each statement a block runs', () => {
+    const statements = Array.from({ length: 2000 }, () => '  x = x + 1u;').join('\n');
+    const run = dispatched(`void main() {\n  uint x = 0u;\n${statements}\n}`, [100, 1, 1]);
+    expect(run).toThrow(StepLimitError);
+  });
+});
+
 describe('the steps of a buffer read', () => {
   it('counts the lanes a read of a whole buffer array walks', () => {
     const lanes = 20000;

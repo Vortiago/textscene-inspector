@@ -42,7 +42,7 @@ The result holds:
 
 - `bindings`: what the dispatch wrote, as new `ArrayBuffer`s. The caller's bytes stay as they were.
 - `path` and `reason`: where the dispatch ran, and why.
-- `statistics`: workgroups, invocations, and steps on the CPU: loop passes, calls and the lanes of large copies and comparisons.
+- `statistics`: workgroups, invocations, and steps on the CPU: statements, loop passes, calls and the lanes of large copies and comparisons.
 - `invalidAccesses` and `firstInvalidAccess`: indexes out of range, which read zero and write nothing.
 
 `runner.dispatch(program, dispatch, { signal })` stops at an aborted signal: its workers end, and the promise rejects with an `AbortError`. `runner.release()` ends every worker.

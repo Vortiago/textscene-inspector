@@ -38,7 +38,7 @@ export interface RunState {
   readonly samplers: readonly (SamplerSettings | undefined)[];
   readonly groupCount: readonly number[];
   readonly workgroupSize: readonly number[];
-  /** Loop passes, calls and the lanes of large copies and comparisons so far, against `stepLimit`. */
+  /** Statements, loop passes, calls and the lanes of large copies and comparisons, against `stepLimit`. */
   steps: number;
   readonly stepLimit: number;
   /** Where the last step was taken: a split dispatch over its limit in all reports it. */
@@ -70,7 +70,7 @@ export class StepLimitError extends Error {
     readonly position: SourcePosition
   ) {
     super(
-      `${position.file}:${position.line}: the dispatch ran more than ${limit} steps: loop passes, calls and copied or compared lanes`
+      `${position.file}:${position.line}: the dispatch ran more than ${limit} steps: statements, loop passes, calls and copied or compared lanes`
     );
     this.name = 'StepLimitError';
   }

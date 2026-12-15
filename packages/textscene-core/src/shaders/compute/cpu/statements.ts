@@ -1,9 +1,10 @@
 import { spendCompileWork } from '../../language/compileWork.js';
 import type { ConstantNode, ControlFlowNode, DeclarationNode, Statement } from '../../language/shaderTree.js';
+import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { isBarrier } from './calls.js';
 import type { ExpressionCompiler } from './expressions.js';
-import { record, step, zeroCopierOf, type Frame } from './frame.js';
+import { record, spendSteps, step, zeroCopierOf, type Frame } from './frame.js';
 import type { Value } from './lanes.js';
 import type { Evaluate } from './places.js';
 import { walkStepsOf } from './valueBudget.js';
@@ -38,7 +39,8 @@ export class StatementCompiler {
   ) {}
 
   block(statements: readonly Statement[]): Part {
-    return this.inChildScope(() => sequence(statements.map((statement) => this.statement(statement))));
+    const part = this.inChildScope(() => sequence(statements.map((statement) => this.statement(statement))));
+    return statements.length === 0 ? part : metered(part, statements.length, statements[0]!.position);
   }
 
   private inChildScope<T>(compile: () => T): T {
@@ -322,6 +324,26 @@ function sequence(parts: readonly Part[]): Part {
         if (flow !== FLOW.Next) return flow;
       }
       return FLOW.Next;
+    },
+  };
+}
+
+/** The part, which spends a step for each statement of its block before it runs them. */
+function metered(part: Part, statements: number, position: SourcePosition): Part {
+  if (part.run) {
+    const { run } = part;
+    return {
+      run: (frame) => {
+        spendSteps(frame.run, statements, position);
+        return run(frame);
+      },
+    };
+  }
+  const { steps } = part;
+  return {
+    steps: function* (frame) {
+      spendSteps(frame.run, statements, position);
+      return yield* steps(frame);
     },
   };
 }

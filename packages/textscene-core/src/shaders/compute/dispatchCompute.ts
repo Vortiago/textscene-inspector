@@ -20,7 +20,7 @@ export interface ComputeResult {
   readonly path: ComputePath;
   /** Why this path ran. */
   readonly reason: string;
-  /** `steps` counts loop passes, calls and copied or compared lanes; the WebGL2 path counts none. */
+  /** `steps` counts statements, loop passes, calls and copied or compared lanes; WebGL2 counts none. */
   readonly statistics: { readonly groups: number; readonly invocations: number; readonly steps?: number };
   /** Accesses out of range, which read zero and write nothing; the WebGL2 path counts none. */
   readonly invalidAccesses?: number;
