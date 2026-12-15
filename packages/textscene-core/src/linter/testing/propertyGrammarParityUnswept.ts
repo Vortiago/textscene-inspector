@@ -41,7 +41,6 @@ export const UNSWEPT_SLICES: readonly string[] = [
   '3d/skeleton/fabrik3d',
   '3d/skeleton/iterateik3d',
   '3d/skeleton/jacobianik3d',
-  '3d/skeleton/limitangularvelocitymodifier3d',
   '3d/skeleton/modifierbonetarget3d',
   '3d/skeleton/physicalbonesimulator3d',
   '3d/skeleton/retargetmodifier3d',

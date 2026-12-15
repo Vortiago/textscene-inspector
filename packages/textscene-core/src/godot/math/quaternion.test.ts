@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { quaternionArc } from '../variant/construct/rotations.js';
 import {
+  interpolateViaRest,
   normalizedQuaternion,
+  quaternionAngleTo,
+  QUATERNION_IDENTITY,
   quaternionFromAxisAngle,
   quaternionInverse,
   quaternionLength,
@@ -138,5 +141,44 @@ describe('quaternionLength', () => {
 
   it('rounds a tiny projected rotation to unit length in float32', () => {
     expect(quaternionLength({ x: 0, y: 0, z: 0.0001, w: 1 })).toBe(1);
+  });
+});
+
+describe('quaternionAngleTo', () => {
+  it('returns the shorter arc in radians', () => {
+    expect(quaternionAngleTo(QUATERNION_IDENTITY, TURN_ABOUT_Z)).toBeCloseTo(0.5, 6);
+  });
+  it('treats opposite signs as the same rotation', () => {
+    expect(quaternionAngleTo(QUATERNION_IDENTITY, { ...QUATERNION_IDENTITY, w: -1 })).toBe(0);
+  });
+  it('clamps a dot product above one', () => {
+    expect(quaternionAngleTo(QUATERNION_IDENTITY, { ...QUATERNION_IDENTITY, w: 1.00001 })).toBe(0);
+  });
+});
+
+describe('interpolateViaRest', () => {
+  it('applies a fraction of the turn relative to a rotated rest', () => {
+    const to = quaternionMultiply(TURN_ABOUT_X, TURN_ABOUT_Z);
+    expectQuaternion(
+      interpolateViaRest(QUATERNION_IDENTITY, to, 0.5, TURN_ABOUT_X),
+      0,
+      0,
+      0.12467473,
+      0.99219767
+    );
+  });
+  it('keeps the starting rotation at zero weight', () => {
+    expectQuaternion(
+      interpolateViaRest(TURN_ABOUT_Z, TURN_ABOUT_X, 0, QUATERNION_IDENTITY),
+      0,
+      0,
+      0.24740396,
+      0.9689124
+    );
+  });
+  it('returns identity for a non-unit rest', () => {
+    expect(interpolateViaRest(TURN_ABOUT_Z, TURN_ABOUT_X, 1, { ...QUATERNION_IDENTITY, w: 2 })).toEqual(
+      QUATERNION_IDENTITY
+    );
   });
 });

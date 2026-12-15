@@ -62,6 +62,12 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     reason: 'readConstraintSettings routes the flat and nested leaves through the ordered property writes.',
   },
 
+  LimitAngularVelocityModifier3D: {
+    linterOnly: ['chain_count', 'chains/#/*', 'joints/#/*'],
+    reason:
+      'applyModifierWrites reads chain_count and chains in file order. The joint list is derived and read-only.',
+  },
+
   CopyTransformModifier3D: {
     linterOnly: ['setting_count', 'settings/#/*'],
     reason:

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { animatedPose } from '../../testing/animatedPose.testkit';
 import { collectGarbage } from '../../../../utils/collectGarbage.testkit';
 import { expect, it } from 'vitest';
 import { TscnParser } from '../../../../parser/TscnParser';
@@ -41,12 +42,12 @@ it('releases a closed host while another instance of its driven PackedScene rema
   const project = attachmentClips({
     name: 'held',
     sample(_t, out) {
-      out.set(path, new Map([['b0', { position: [{ x: 1, y: 0, z: 0 }] }]]));
+      out.set(path, animatedPose('b0', { position: { x: 1, y: 0, z: 0 } }));
     },
   });
   const play = (tree: ReturnType<typeof host>) => {
     const clip = project(playbackFrames(tree, treeSnapshot(tree), new Set([path])));
-    clip.sample(0.1, new Map(), false);
+    clip.sample(0.1, new Map(), false, { delta: 0.1, restarts: false });
     return clip;
   };
   const old = (() => {

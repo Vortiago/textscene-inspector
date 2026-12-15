@@ -1,3 +1,4 @@
+import { animatedPose } from '../../../nodes/3d/testing/animatedPose.testkit';
 import { it, expect } from 'vitest';
 import { posePaths, poseTree, glbPoseNodes, displayPath } from './glbPoseTree';
 import {
@@ -48,11 +49,11 @@ bone_idx = 0`);
   const clip = attachmentClips({
     name: 'Turn',
     sample(_, out) {
-      out.set(rig, new Map([['Pivot', { position: [{ x: 4, y: 0, z: 0 }] }]]));
+      out.set(rig, animatedPose('Pivot', { position: { x: 4, y: 0, z: 0 } }));
     },
   })(playback);
   const out = new Map<string, BoneTransport>();
-  clip.sample(0.1, out, false);
+  clip.sample(0.1, out, false, { delta: 0.1, restarts: false });
   const rider = runPass(seatBoneAttachments, tree).get(rig + '/Flag')!;
   const sample = out.get(rider.posePath);
   if (!sample || !('drawn' in sample)) throw new Error('Missing sample');
@@ -77,7 +78,7 @@ external_skeleton = NodePath("../Model/Skeleton3D/Rig")`);
     {
       name: 'Turn',
       sample(_, out) {
-        out.set(rig, new Map([['Pivot', { position: [{ x: 4, y: 0, z: 0 }] }]]));
+        out.set(rig, animatedPose('Pivot', { position: { x: 4, y: 0, z: 0 } }));
       },
     },
     {
@@ -89,7 +90,7 @@ external_skeleton = NodePath("../Model/Skeleton3D/Rig")`);
     }
   )(playback, placement);
   const out = new Map<string, BoneTransport>();
-  clip.sample(0.1, out, false);
+  clip.sample(0.1, out, false, { delta: 0.1, restarts: false });
   const rider = runPass(seatBoneAttachments, tree).get('Root/Flag')!;
   const sample = out.get(rider.posePath);
   if (!sample || !('drawn' in sample)) throw new Error('Missing sample');
@@ -156,7 +157,7 @@ it('publishes only the current display key after a renamed attachment changes jo
   const bind = attachmentClips({
     name: 'Turn',
     sample(time, out) {
-      out.set(key, new Map([['Pivot', { position: [{ x: 8 * time, y: 0, z: 0 }] }]]));
+      out.set(key, animatedPose('Pivot', { position: { x: 8 * time, y: 0, z: 0 } }));
     },
   });
   for (const [current, joint] of [
@@ -179,7 +180,7 @@ it('publishes only the current display key after a renamed attachment changes jo
     const clip = bind(selection);
     for (const time of [0.25, 0.75, 0.125]) {
       const updates = new Map<string, BoneTransport>();
-      clip.sample(time, updates, time === 0.125);
+      clip.sample(time, updates, time === 0.125, { delta: 0.1, restarts: false });
       expect([...updates.keys()]).toEqual([key]);
       const value = updates.get(key);
       if (!value || !('drawn' in value)) throw new Error('Missing pose');
