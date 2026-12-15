@@ -76,6 +76,12 @@ export async function captureScene(pageState, baseUrl, scene) {
     return { buffer: null, reason: withFailedRequests(`scene writes: ${error.message}`, diagnostics) };
   }
 
+  // The first settle fits the camera (useFrameOnOpen): a gizmo shown before it would widen the fit.
+  if (scene.navigation || scene.collisions || scene.select || scene.consoleSelect) {
+    const opened = await settleCanvas(page, canvas, { screenshotTimeout: scene.settleTimeout });
+    if (!opened.buffer) return { ...opened, reason: withFailedRequests(opened.reason, diagnostics) };
+  }
+
   if (scene.navigation) {
     // The navmesh overlay defaults on, but is set explicitly, so the baseline rests on no default.
     const reason = await showDisplayOverlay(page, 'Navigation');
