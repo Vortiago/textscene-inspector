@@ -154,6 +154,48 @@ describe('ComputeRunner', () => {
     await expect(run).rejects.toMatchObject({ name: 'ComputeDispatchError' });
   });
 
+  it('gives a program the GPU path runs whole to it', async () => {
+    const program = programOf(LANES);
+    const gpuResult = {
+      ...dispatchCompute(program, dispatchOf(1, 32)),
+      path: 'webgl2' as const,
+      reason: 'drawn',
+    };
+    const gpu = { reasonAgainst: () => undefined, run: vi.fn(async () => gpuResult) };
+    const runner = new ComputeRunner({ gpu });
+
+    const result = await runner.dispatch(program, dispatchOf(1, 32));
+
+    expect(result.path).toBe('webgl2');
+    expect(gpu.run).toHaveBeenCalledOnce();
+  });
+
+  it('runs a program the GPU path cannot run whole on the CPU, saying why', async () => {
+    const gpu = { reasonAgainst: () => 'a buffer', run: vi.fn() };
+    const runner = new ComputeRunner({ gpu });
+
+    const result = await runner.dispatch(programOf(LANES), dispatchOf(1, 32));
+
+    expect(result.path).toBe('cpu');
+    expect(result.reason).toContain('not WebGL2: a buffer');
+    expect(gpu.run).not.toHaveBeenCalled();
+  });
+
+  it('runs a program on the CPU when its GPU run fails, saying how it failed', async () => {
+    const gpu = {
+      reasonAgainst: () => undefined,
+      run: vi.fn(async () => {
+        throw new Error('a shader error');
+      }),
+    };
+    const runner = new ComputeRunner({ gpu });
+
+    const result = await runner.dispatch(programOf(LANES), dispatchOf(1, 32));
+
+    expect(result.path).toBe('cpu');
+    expect(result.reason).toContain('not WebGL2: its run failed: a shader error');
+  });
+
   it('runs in this thread when no worker starts', async () => {
     const runner = new ComputeRunner({
       createWorker: () => {

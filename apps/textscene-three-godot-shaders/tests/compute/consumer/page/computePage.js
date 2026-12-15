@@ -1,17 +1,25 @@
+import { WebGLRenderer } from 'three';
 import {
   compileCompute,
   compileComputeStage,
   ComputeRunner,
   startComputeWorker,
+  Webgl2Compute,
 } from '@textscene/three-godot-shaders';
 import { runCaseWith, hexOfBytes } from './caseRun.mjs';
 
 const api = { compileCompute, compileComputeStage };
-const runner = new ComputeRunner({ createWorker: startComputeWorker });
+const onWorkers = new ComputeRunner({ createWorker: startComputeWorker });
+const withGpu = new ComputeRunner({
+  createWorker: startComputeWorker,
+  gpu: new Webgl2Compute(new WebGLRenderer({ canvas: document.createElement('canvas') })),
+});
 
-/** A recorded case, each dispatch run on the package's compute workers. */
-globalThis.runComputeCase = (spec) =>
-  runCaseWith(api, spec, (program, dispatch) => runner.dispatch(program, dispatch));
+/** A recorded case on the package's compute workers, or as WebGL2 draws where they run the program whole. */
+globalThis.runComputeCase = (spec, isGpu) => {
+  const runner = isGpu ? withGpu : onWorkers;
+  return runCaseWith(api, spec, (program, dispatch) => runner.dispatch(program, dispatch));
+};
 
 const sha256 = async (buffer) => hexOfBytes(await crypto.subtle.digest('SHA-256', buffer));
 

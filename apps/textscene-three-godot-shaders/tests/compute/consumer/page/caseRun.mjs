@@ -24,7 +24,7 @@ function bindingOf(resource) {
   return { set: resource.set, binding: resource.binding, image: { width, height, format, bytes } };
 }
 
-/** The case's verdict, each resource's bytes after its dispatches, and the path `dispatch` took for each. */
+/** The case's verdict, each resource's bytes after its dispatches, and each dispatch's path and reason. */
 export async function runCaseWith(api, spec, dispatch) {
   const compilation = compiled(api, spec);
   if (compilation.refusal)
@@ -32,9 +32,11 @@ export async function runCaseWith(api, spec, dispatch) {
       verdict: { kind: compilation.refusal.kind, message: compilation.refusal.message },
       outputs: {},
       paths: [],
+      reasons: [],
     };
   let bindings = spec.resources.map(bindingOf);
   const paths = [];
+  const reasons = [];
   for (const step of spec.dispatches) {
     const result = await dispatch(compilation.program, {
       groups: step.groups,
@@ -44,9 +46,10 @@ export async function runCaseWith(api, spec, dispatch) {
     });
     bindings = result.bindings;
     paths.push(result.path);
+    reasons.push(result.reason);
   }
   const outputs = Object.fromEntries(
     bindings.map((binding) => [keyOf(binding), hexOfBytes(binding.buffer ?? binding.image.bytes)])
   );
-  return { verdict: { kind: 'accepted' }, outputs, paths };
+  return { verdict: { kind: 'accepted' }, outputs, paths, reasons };
 }

@@ -43,8 +43,8 @@ export interface ComputeDispatch {
   readonly stepLimit?: number;
 }
 
-/** Where a dispatch ran: in the calling thread, or split over workers. */
-export type ComputePath = 'cpu' | 'cpu workers';
+/** Where a dispatch ran: on the CPU in the calling thread or over workers, or as WebGL2 draws. */
+export type ComputePath = 'cpu' | 'cpu workers' | 'webgl2';
 
 /** What a dispatch wrote and what it cost. The caller's buffers are left as they were. */
 export interface ComputeResult {
@@ -52,9 +52,10 @@ export interface ComputeResult {
   readonly path: ComputePath;
   /** Why this path ran. */
   readonly reason: string;
-  readonly statistics: { readonly groups: number; readonly invocations: number; readonly steps: number };
-  /** Reads and writes outside a buffer, an image or an array: each read zero and wrote nothing. */
-  readonly invalidAccesses: number;
+  /** `steps` counts loop passes and calls; the WebGL2 path counts none. */
+  readonly statistics: { readonly groups: number; readonly invocations: number; readonly steps?: number };
+  /** Accesses out of range, which read zero and write nothing; the WebGL2 path counts none. */
+  readonly invalidAccesses?: number;
   readonly firstInvalidAccess?: SourcePosition;
 }
 
@@ -177,8 +178,11 @@ const bindingsByKey = (dispatch: ComputeDispatch) =>
 export const groupCountOf = (dispatch: ComputeDispatch) =>
   dispatch.groups[0] * dispatch.groups[1] * dispatch.groups[2];
 
-/** What the workgroups of one range wrote and what they cost. */
-export type GroupsResult = Omit<ComputeResult, 'path' | 'reason'>;
+/** What the workgroups of one range wrote and what they cost, every count the CPU path keeps given. */
+export interface GroupsResult extends Omit<ComputeResult, 'path' | 'reason'> {
+  readonly statistics: { readonly groups: number; readonly invocations: number; readonly steps: number };
+  readonly invalidAccesses: number;
+}
 
 /** Runs the workgroups of `range` on the CPU in this thread, over copies of the bound bytes. */
 export function dispatchGroups(

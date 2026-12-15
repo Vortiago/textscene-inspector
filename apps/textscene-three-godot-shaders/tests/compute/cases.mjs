@@ -1,4 +1,5 @@
 import { zeroBuffer } from './caseResources.mjs';
+import { IMAGE_CASES } from './imageCases.mjs';
 import { LANGUAGE_CASES } from './languageCases.mjs';
 
 const WORD_BYTES = 4;
@@ -144,4 +145,5 @@ export const COMPUTE_CASES = [
     dispatches: [],
   },
   ...LANGUAGE_CASES,
+  ...IMAGE_CASES,
 ];

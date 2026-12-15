@@ -107,6 +107,7 @@ export {
   dispatchCompute,
   startComputeWorker,
   StepLimitError,
+  Webgl2Compute,
 } from '@textscene/core/shaders';
 export type {
   ComputeAccess,
@@ -114,6 +115,7 @@ export type {
   ComputeCompilation,
   ComputeDiagnostic,
   ComputeDispatch,
+  ComputeGpu,
   ComputeImage,
   ComputePath,
   ComputeProgram,

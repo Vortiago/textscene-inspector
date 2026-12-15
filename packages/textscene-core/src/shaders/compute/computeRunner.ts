@@ -13,6 +13,7 @@ import {
   type GroupsResult,
 } from './dispatchCompute.js';
 import { hasCrossGroupAtomics } from './groupIndependence.js';
+import type { ComputeGpu } from './webgl2/webgl2Compute.js';
 import { receivedError, type ComputeReply, type ComputeRequest } from './worker/computeProtocol.js';
 
 /** The part of a `Worker` the runner uses, so a test can stand in for one. */
@@ -30,6 +31,8 @@ export type CreateComputeWorker = () => ComputeWorker;
 
 export interface ComputeRunnerOptions {
   readonly createWorker?: CreateComputeWorker;
+  /** A GPU path, which runs each program it represents whole; the CPU path runs the rest. */
+  readonly gpu?: ComputeGpu;
   /** The most workers one dispatch splits over. */
   readonly workers?: number;
 }
@@ -118,6 +121,7 @@ const abortError = () => new DOMException('The compute dispatch was aborted', 'A
 /** Runs CPU dispatches in turn over a pool of workers, split by workgroup unless an atomic orders groups. */
 export class ComputeRunner {
   private readonly createWorker: CreateComputeWorker | undefined;
+  private readonly gpu: ComputeGpu | undefined;
   private readonly workerCount: number;
   /** Started on demand; a slot is cleared by an abort, a worker error and `release`. */
   private readonly slots: (WorkerSlot | undefined)[] = [];
@@ -129,6 +133,7 @@ export class ComputeRunner {
 
   constructor(options: ComputeRunnerOptions = {}) {
     this.createWorker = options.createWorker;
+    this.gpu = options.gpu;
     this.workerCount = Math.max(1, options.workers ?? DEFAULT_WORKERS);
     this.isInThread = !options.createWorker;
   }
@@ -156,6 +161,25 @@ export class ComputeRunner {
   ): Promise<ComputeResult> {
     if (signal?.aborted) throw abortError();
     checkDispatch(program, dispatch);
+    let gpuReason = this.gpu?.reasonAgainst(program);
+    if (this.gpu && gpuReason === undefined) {
+      try {
+        return await this.gpu.run(program, dispatch);
+      } catch (error) {
+        gpuReason = `its run failed: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    }
+    const result = await this.onCpu(program, dispatch, signal);
+    return gpuReason === undefined
+      ? result
+      : { ...result, reason: `${result.reason}; not WebGL2: ${gpuReason}` };
+  }
+
+  private async onCpu(
+    program: ComputeProgram,
+    dispatch: ComputeDispatch,
+    signal: AbortSignal | undefined
+  ): Promise<ComputeResult> {
     if (this.isInThread) return this.inThread(program, dispatch);
     const ranges = this.rangesOf(program, dispatch);
     const onAbort = () => ranges.forEach((_, index) => this.stop(index, abortError()));
