@@ -107,15 +107,27 @@ function applied(run: BuiltIn, args: readonly Evaluate[]): Evaluate {
 function outputCall(node: CallNode, run: BuiltInWithOutputs, compiler: ExpressionCompiler): Evaluate {
   const inCount = node.operands.length - BUILT_IN_OUTPUTS[node.function]!;
   const [first, second] = node.operands.slice(0, inCount).map((operand) => compiler.expression(operand));
-  const outs = node.operands.slice(inCount).map((operand) => compiler.place(operand));
+  const outs = node.operands.slice(inCount).map((operand) => outputWriter(operand, compiler));
   const results = second
     ? (frame: Frame) => run(first!(frame), second(frame))
     : (frame: Frame) => (run as (a: Value) => readonly Value[])(first!(frame));
   return (frame) => {
     const values = results(frame);
-    for (let index = 0; index < outs.length; index++) outs[index]!.write(frame, values[index + 1]!);
+    for (let index = 0; index < outs.length; index++) outs[index]!(frame, values[index + 1]!);
     return values[0]!;
   };
+}
+
+/** An out argument takes the value in its own type: `frexp` into a `uint` stores the exponent's bits. */
+function outputWriter(
+  operand: Expression,
+  compiler: ExpressionCompiler
+): (frame: Frame, value: Value) => void {
+  const place = compiler.place(operand);
+  const store = laneStorer(shapeOf(operand.type).scalar);
+  const converted = (value: Value): Value =>
+    Array.isArray(value) ? value.map(converted) : store(value as number);
+  return (frame, value) => place.write(frame, converted(value));
 }
 
 /** Each invocation runs alone between waits, so a read and a write of one place are one atomic step. */

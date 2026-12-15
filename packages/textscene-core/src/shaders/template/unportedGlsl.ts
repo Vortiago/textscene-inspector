@@ -1,4 +1,4 @@
-const lanes = (scalar: string, prefix: string) => [scalar, ...[2, 3, 4].map((count) => `${prefix}${count}`)];
+import { typesOfLanes } from './glslBuiltIns.js';
 
 const matrices = (prefix: string) =>
   [2, 3, 4].flatMap((columns) => [
@@ -11,8 +11,8 @@ const FEATURES: readonly (readonly [string, readonly string[]])[] = [
   [
     '64-bit integers',
     [
-      ...lanes('int64_t', 'i64vec'),
-      ...lanes('uint64_t', 'u64vec'),
+      ...typesOfLanes('int64_t', 'i64vec'),
+      ...typesOfLanes('uint64_t', 'u64vec'),
       'pack64',
       'unpack32',
       'packInt2x32',
@@ -32,15 +32,18 @@ const FEATURES: readonly (readonly [string, readonly string[]])[] = [
   [
     'double precision floats',
     [
-      ...lanes('double', 'dvec'),
-      ...lanes('float64_t', 'f64vec'),
+      ...typesOfLanes('double', 'dvec'),
+      ...typesOfLanes('float64_t', 'f64vec'),
       ...matrices('dmat'),
       ...matrices('f64mat'),
       'packDouble2x32',
       'unpackDouble2x32',
     ],
   ],
-  ['8-bit integers', [...lanes('int8_t', 'i8vec'), ...lanes('uint8_t', 'u8vec'), 'pack16', 'unpack8']],
+  [
+    '8-bit integers',
+    [...typesOfLanes('int8_t', 'i8vec'), ...typesOfLanes('uint8_t', 'u8vec'), 'pack16', 'unpack8'],
+  ],
 ];
 
 const FEATURE_OF: ReadonlyMap<string, string> = new Map(

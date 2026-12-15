@@ -1,9 +1,10 @@
 import { maxOf } from '../../godot/math/extremes.js';
 import type { Expression, OperatorNode } from '../language/shaderTree.js';
 import { constructorRow, operatorRow } from './glslRows.js';
-import { glslShapeOf, type GlslShape } from './glslTypes.js';
-import { columnOf, lanesOf, matrixOf, padded, repeatable, vectorOf, zero } from './squareBuilders.js';
+import { glslShapeOf } from './glslTypes.js';
+import { lanesOf, padded } from './squareBuilders.js';
 import { squareOperator } from './squareOperator.js';
+import { zeroPadded } from './squarePadding.js';
 import { isMatrix, isVector, nonSquareShape, sideOf, squareType } from './squareShapes.js';
 
 /** A sum, difference, product or quotient where an operand or the result is a non-square matrix. */
@@ -25,25 +26,23 @@ export function squareArithmetic(original: OperatorNode, parts: OperatorNode): E
   return shape && !isSumOfMatrices(original) ? zeroPadded(squared, shape) : squared;
 }
 
+/** The operator a compound assignment applies: `OP_ADD` for `OP_ASSIGN_ADD`. */
+export const binaryOf = (op: string): string => op.replace('OP_ASSIGN_', 'OP_');
+
 /** Two matrices add to zeros where both have them: any other component-wise operation can fill them. */
 export function isSumOfMatrices(node: OperatorNode): boolean {
-  const op = node.op.replace('OP_ASSIGN_', 'OP_');
+  const op = binaryOf(node.op);
   return (op === 'OP_ADD' || op === 'OP_SUB') && node.operands.every((operand) => isMatrix(operand.type));
 }
 
-/** `matrix` with its zero padding set again: a zero row in each column, and zero columns after them. */
-function zeroPadded(matrix: Expression, shape: GlslShape): Expression {
-  repeatable(matrix);
-  const side = sideOf(shape);
-  const columns = Array.from({ length: shape.columns }, (_, column) =>
-    padded(lanesOf(columnOf(matrix, column), shape.rows), side)
-  );
-  const zeroColumn = vectorOf(side, [zero(matrix)]);
-  return matrixOf(side, [...columns, ...Array.from({ length: side - shape.columns }, () => zeroColumn)]);
+/** A product of squares, padded again when non-square: an infinite element times a padding zero is NaN. */
+function squareMatrixProduct(original: OperatorNode, parts: OperatorNode): Expression {
+  const product = squareProduct(original, parts);
+  const shape = nonSquareShape(original.type);
+  return shape ? zeroPadded(product, shape) : product;
 }
 
-/** Two padded squares multiply to a square of their size, whose upper-left corner is a smaller result. */
-function squareMatrixProduct(original: OperatorNode, parts: OperatorNode): Expression {
+function squareProduct(original: OperatorNode, parts: OperatorNode): Expression {
   const side = maxOf(parts.operands.map((operand) => glslShapeOf(operand.type)!.columns));
   const square = `mat${side}`;
   const operands = parts.operands.map((operand) => withSide(operand, side));

@@ -152,7 +152,7 @@ function nonSquareMatrixDeclarations(): string[] {
 }
 
 /** A scalar, then its vectors of two to four lanes: `int16_t`, `i16vec2`, `i16vec3`, `i16vec4`. */
-const typesOfLanes = (scalar: string, prefix: string) => [
+export const typesOfLanes = (scalar: string, prefix: string): string[] => [
   scalar,
   ...[2, 3, 4].map((lanes) => `${prefix}${lanes}`),
 ];

@@ -10,7 +10,7 @@ import type {
   Scalar,
   StructMember,
 } from '../language/shaderTree.js';
-import { OUT_ARGUMENTS, READ_PLACES } from '../language/outArguments.js';
+import { writtenArguments } from '../language/outArguments.js';
 import { swizzled } from '../language/swizzle.js';
 import { arraySizeOf, RUNTIME_SIZED, typeName } from '../language/treeWalk.js';
 import {
@@ -767,7 +767,3 @@ function sixteenBitSwizzle(owner: Expression, letters: string, shape: GlslShape)
   if (typeof swizzle === 'string') return swizzle;
   return { ...swizzle, owner, type: withScalar({ ...shape, rows: letters.length }, shape.scalar) };
 }
-
-/** The arguments a built-in writes: Godot also checks `ldexp`'s exponent as a place, but GLSL reads it. */
-const writtenArguments = (name: string): readonly number[] =>
-  (OUT_ARGUMENTS[name] ?? []).filter((index) => !READ_PLACES[name]?.includes(index));

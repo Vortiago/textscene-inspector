@@ -1,4 +1,4 @@
-import { OUT_ARGUMENTS } from '../language/outArguments.js';
+import { writtenArguments } from '../language/outArguments.js';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import type { ConstantNode, Expression, OperatorNode } from '../language/shaderTree.js';
 import { swizzled } from '../language/swizzle.js';
@@ -79,7 +79,7 @@ function writes(node: Expression): boolean {
   if (!isCall(node)) return false;
   return (
     node.row.id === 'OP_CALL' ||
-    Object.hasOwn(OUT_ARGUMENTS, node.function) ||
+    writtenArguments(node.function).length > 0 ||
     /^(atomic|imageAtomic|imageStore)/.test(node.function)
   );
 }

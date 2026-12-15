@@ -2,13 +2,11 @@ import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import type { Expression, OperatorNode } from '../language/shaderTree.js';
 import { operatorRow } from './glslRows.js';
 import { glslShapeOf } from './glslTypes.js';
-import { isSumOfMatrices, squareArithmetic } from './squareArithmetic.js';
+import { binaryOf, isSumOfMatrices, squareArithmetic } from './squareArithmetic.js';
 import { lanesOf, padded, repeatable } from './squareBuilders.js';
 import { isShortColumn } from './squareColumns.js';
 import { squareOperator } from './squareOperator.js';
 import { nonSquareShape } from './squareShapes.js';
-
-const binaryOf = (op: string) => op.replace('OP_ASSIGN_', 'OP_');
 
 /** An assignment where its target or its value is a non-square matrix, or a column of one. */
 export function squareAssignment(original: OperatorNode, parts: OperatorNode): Expression {

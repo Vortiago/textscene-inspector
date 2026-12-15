@@ -13,12 +13,13 @@ import { squareCall } from './squareCalls.js';
 import { isShortColumn, squareIndex } from './squareColumns.js';
 import { squareConstant, squareConstruction } from './squareConstruction.js';
 import { squareOperator } from './squareOperator.js';
+import { withPaddingFunctions } from './squarePadding.js';
 import { nonSquareShape, sideOf, squareType } from './squareShapes.js';
 import type { TemplateDeclaration, TemplateStageNode } from './templateTree.js';
 
 /** TSL has no `mat3x4`: a zero-padded square keeps its zeros through each product, sum and transpose. */
 export function withSquareMatrices(stage: TemplateStageNode): TemplateStageNode {
-  return { ...stage, declarations: stage.declarations.map(squareDeclaration) };
+  return { ...stage, declarations: withPaddingFunctions(stage.declarations.map(squareDeclaration)) };
 }
 
 function squareDeclaration(declaration: TemplateDeclaration): TemplateDeclaration {

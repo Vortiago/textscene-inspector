@@ -73,13 +73,14 @@ export async function installTemplateFiles(argv) {
   const source = templateFilesSource({ godotDir, generated });
   if (source === 'source') return writeFrom(godotDir);
   if (source === 'github') return writeFromGitHub();
-  if (!godotDir && !existsSync(FSR_TEMPLATE_FILES_PATH)) return writeFromGitHub();
+  // A tree installed before the FSR module has no FSR file, and the cached module cannot give one.
+  if (!existsSync(FSR_TEMPLATE_FILES_PATH)) return writeFromGitHub();
   if (source === 'upgrade') {
     const upgraded = upgradeTemplateFiles(generated, JSON.parse(readFileSync(CHECKSUMS_PATH, 'utf8')));
     if (!upgraded) return writeFromGitHub();
     return writeGenerated([[TEMPLATE_FILES_PATH, upgraded]], { tool: TOOL });
   }
-  console.log(`[${TOOL}] kept the file a job downloaded, as no Godot source is here.`);
+  console.log(`[${TOOL}] kept the files a job downloaded, as no Godot source is here.`);
 }
 
 // `pathToFileURL`, not a `file://` template: on Windows `process.argv[1]` is a `C:\...` path.

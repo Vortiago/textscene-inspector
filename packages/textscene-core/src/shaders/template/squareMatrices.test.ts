@@ -145,13 +145,19 @@ describe('withSquareMatrices', () => {
     'zeroes the padding of %s, which it can make non-zero',
     (expression) => {
       const printed = inMain(`mat2x3 m;\nfloat s;\nmat2x3 r = ${expression};`);
-      expect(printed).toMatch(/mat3 r = mat3\(.*\[0\].*\[1\].*, vec3\(0\.0\)\);/);
+      expect(printed).toContain(`mat3 r = textscene_squarePadded2x3((${expression}));`);
     }
   );
 
-  it('zeroes the padding row of each column of a mat3x2 quotient', () => {
+  it('zeroes the padding row of each column of a mat3x2 in its padding function', () => {
     expect(inMain('mat3x2 m;\nfloat s;\nmat3x2 r = m / s;')).toContain(
-      'mat3 r = mat3(vec3((m / s)[0].xy, 0.0), vec3((m / s)[1].xy, 0.0), vec3((m / s)[2].xy, 0.0));'
+      'mat3 textscene_squarePadded3x2(in mat3 m) {\n\treturn mat3(vec3((m[0]).xy, 0.0), vec3((m[1]).xy, 0.0), vec3((m[2]).xy, 0.0));'
+    );
+  });
+
+  it('pads a chain of operations once for each, not once for each column', () => {
+    expect(inMain('mat4x3 m;\nmat4x3 r = ((m * 2.0) * 3.0) * 4.0;')).toContain(
+      'mat4 r = textscene_squarePadded4x3((textscene_squarePadded4x3((textscene_squarePadded4x3((m * 2.0)) * 3.0)) * 4.0));'
     );
   });
 
@@ -170,19 +176,23 @@ describe('withSquareMatrices', () => {
     ['m /= m', 'm / m'],
   ])('assigns %s with its padding zeroed again', (statement, value) => {
     const printed = inMain(`mat2x3 m;\nfloat s;\n${statement};`);
-    expect(printed).toContain(`(m = mat3((${value})[0], (${value})[1], vec3(0.0)));`);
+    expect(printed).toContain(`(m = textscene_squarePadded2x3((${value})));`);
   });
 
   it('leaves a compound sum of two matrices as it is', () => {
     expect(inMain('mat2x3 m;\nm += m;')).toContain('(m += m);');
   });
 
-  it('multiplies a mat2x3 by a mat2 as two mat3', () => {
-    expect(inMain('mat2x3 m;\nmat2 n;\nmat2x3 r = m * n;')).toContain('mat3 r = (m * mat3(n));');
+  it('multiplies a mat2x3 by a mat2 as two mat3, and pads the product, which an infinity can fill', () => {
+    expect(inMain('mat2x3 m;\nmat2 n;\nmat2x3 r = m * n;')).toContain(
+      'mat3 r = textscene_squarePadded2x3((m * mat3(n)));'
+    );
   });
 
   it('assigns a product into a mat2x3 as the product of two mat3', () => {
-    expect(inMain('mat2x3 m;\nmat2 n;\nm *= n;')).toContain('(m = (m * mat3(n)));');
+    expect(inMain('mat2x3 m;\nmat2 n;\nm *= n;')).toContain(
+      '(m = textscene_squarePadded2x3((m * mat3(n))));'
+    );
   });
 
   it('refuses an increment of a non-square matrix, whose zeros it would break', () => {
@@ -212,6 +222,12 @@ describe('withSquareMatrices', () => {
     expect(() =>
       squared('float next() {\n\treturn 1.0;\n}\nvoid main() {\n\tmat2x3 m = mat2x3(next());\n}')
     ).toThrow('evaluates next() more than once');
+  });
+
+  it('repeats a call of ldexp, which only reads its exponent', () => {
+    expect(inMain('int e;\nfloat x;\nmat2x3 m = mat2x3(ldexp(x, e));')).toContain(
+      'mat3 m = mat3(vec3(ldexp(x, e), 0.0, 0.0), vec3(0.0, ldexp(x, e), 0.0), vec3(0.0));'
+    );
   });
 
   it('refuses a compound assignment whose target index writes', () => {

@@ -10,7 +10,7 @@ export function squareCall(original: OperatorNode, parts: OperatorNode): Express
   const call = parts as CallNode;
   if (original.row.id === 'OP_CALL') return { ...call, type: squareType(call.type) };
   if (!mentionsNonSquare(original)) return call;
-  if (call.function !== 'outerProduct') return withOverload(call, call.operands);
+  if (call.function !== 'outerProduct') return withOverload(call);
   return outerProductColumns(call, nonSquareShape(original.type)!);
 }
 
@@ -34,9 +34,9 @@ function outerProductColumns(call: CallNode, shape: GlslShape): Expression {
   return matrixOf(side, [...columns, ...Array.from({ length: side - shape.columns }, () => zeroColumn)]);
 }
 
-function withOverload(call: CallNode, operands: readonly Expression[]): Expression {
-  const types = operands.map((operand) => operand.type);
+function withOverload(call: CallNode): Expression {
+  const types = call.operands.map((operand) => operand.type);
   const row = resolvedOverload(builtInOverloads(call.function), types);
   if (!row) throw new Error(`expected a GLSL overload ${call.function}(${types.join(', ')}), found none`);
-  return { ...call, operands, row, type: row.returns! };
+  return { ...call, row, type: row.returns! };
 }

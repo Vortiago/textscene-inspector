@@ -154,3 +154,13 @@ describe('16-bit bit functions', () => {
     expect(words.slice(0, 2)).toEqual([30, 20]);
   });
 });
+
+describe('an out argument of another type', () => {
+  it('stores a negative frexp exponent in a uint as its bits', () => {
+    expect(first('uint e; frexp(0.25, e); result.values[0] = e / 2u;')).toBe(0x7fffffff);
+  });
+
+  it('stores a negative frexp exponent in a uint16_t within its 16 bits', () => {
+    expect(first('uint16_t e; frexp(float16_t(0.25), e); result.values[0] = uint(e);')).toBe(0xffff);
+  });
+});
