@@ -4,7 +4,7 @@ import { swizzleLanes } from '../../language/swizzle.js';
 import { glslShapeOf } from '../../template/glslTypes.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { compileBuiltInCall, isBarrier } from './calls.js';
-import { constructor } from './constructors.js';
+import { construction } from './constructors.js';
 import type { Frame } from './frame.js';
 import { convertedLane, type Value } from './lanes.js';
 import { binaryOperation, stepped, unaryOperation } from './operators.js';
@@ -42,8 +42,27 @@ export class ExpressionCompiler implements PlaceContext {
     return place;
   }
 
+  /** `expression`, for a result the caller keeps: a copy, unless the value is a fresh temporary. */
+  owned(node: Expression): Evaluate {
+    const evaluate = this.expression(node);
+    if (!needsCopy(node) || this.isFreshTemporary(node)) return evaluate;
+    return (frame) => cloned(evaluate(frame));
+  }
+
+  /** Whether the value is built anew on each evaluation, so nothing else holds it. */
+  private isFreshTemporary(node: Expression): boolean {
+    if (this.foldedLanes(node)) return false;
+    if (node.kind === 'array construct') return true;
+    if (node.kind !== 'operator') return false;
+    return !SHARING_OPERATORS.test(node.op);
+  }
+
+  private foldedLanes(node: Expression) {
+    return isFoldable(node) ? this.program.folding.lanesOf(node) : undefined;
+  }
+
   expression(node: Expression): Evaluate {
-    const folded = isFoldable(node) ? this.program.folding.lanesOf(node) : undefined;
+    const folded = this.foldedLanes(node);
     if (folded) {
       const value = foldedValue(node.type, folded);
       return () => value;
@@ -56,8 +75,8 @@ export class ExpressionCompiler implements PlaceContext {
       case 'variable':
         return this.variable(node);
       case 'array construct': {
-        const elements = node.elements.map((element) => this.expression(element));
-        return (frame) => elements.map((element) => cloned(element(frame)));
+        const elements = node.elements.map((element) => this.owned(element));
+        return (frame) => elements.map((element) => element(frame));
       }
       case 'array length':
         return this.arrayLength(node.array);
@@ -165,16 +184,15 @@ export class ExpressionCompiler implements PlaceContext {
     if (op === 'OP_CALL') return this.call(node as CallNode);
     if (op === 'OP_EMPTY') return () => 0;
     if (op === 'OP_CONSTRUCT') {
-      const build = constructor(
+      return construction(
         node.type,
-        operands.map((operand) => operand.type)
+        operands.map((operand) => operand.type),
+        operands.map((operand) => this.expression(operand))
       );
-      const parts = operands.map((operand) => this.expression(operand));
-      return (frame) => build(parts.map((part) => part(frame)));
     }
     if (op === 'OP_STRUCT') {
-      const parts = operands.map((operand) => this.expression(operand));
-      return (frame) => parts.map((part) => cloned(part(frame)));
+      const parts = operands.map((operand) => this.owned(operand));
+      return (frame) => parts.map((part) => part(frame));
     }
     if (op === 'OP_INDEX') return this.placeRead(node);
     if (op === 'OP_SELECT_IF') {
@@ -221,24 +239,20 @@ export class ExpressionCompiler implements PlaceContext {
     if (!binary) return unsupported(`expected an operator this port runs, found ${node.op}`, node.position);
     const target = this.place(targetNode!);
     const value = this.expression(valueNode!);
-    return (frame) => {
-      const ref = target.locate(frame);
-      const result = binary(ref.get(), value(frame));
-      ref.set(result);
-      return result;
-    };
+    const update = (old: Value, frame: Frame) => binary(old, value(frame));
+    return (frame) => target.modify(frame, update);
   }
 
   private increment(node: OperatorNode): Evaluate {
-    const isPost = node.op.startsWith('OP_POST_');
     const next = stepped(node.type, node.op.endsWith('INCREMENT') ? 1 : -1);
     const target = this.place(node.operands[0]!);
+    if (!node.op.startsWith('OP_POST_')) return (frame) => target.modify(frame, next);
+    // Written by `update` and read once `modify` returns: `next` runs no user code in between.
+    let before: Value = 0;
+    const update = (old: Value) => ((before = old), next(old));
     return (frame) => {
-      const ref = target.locate(frame);
-      const before = cloned(ref.get());
-      const after = next(before);
-      ref.set(after);
-      return isPost ? before : after;
+      target.modify(frame, update);
+      return before;
     };
   }
 
@@ -294,7 +308,7 @@ export class ExpressionCompiler implements PlaceContext {
     const opaque = this.opaqueArguments(node);
     const parts = node.operands.map((operand, index): Evaluate | undefined => {
       if (opaque[index] !== undefined) return () => 0;
-      return node.qualifiers[index] === 'out' ? undefined : this.expression(operand);
+      return node.qualifiers[index] === 'out' ? undefined : this.owned(operand);
     });
     const outputs = node.operands.flatMap((operand, index) =>
       node.qualifiers[index] === 'in'
@@ -303,7 +317,7 @@ export class ExpressionCompiler implements PlaceContext {
     );
     const zeros = target.parameterZeros;
     return {
-      args: (frame) => parts.map((part, index) => (part ? cloned(part(frame)) : cloned(zeros[index]!))),
+      args: (frame) => parts.map((part, index) => (part ? part(frame) : cloned(zeros[index]!))),
       writeBack: (frame, callee) => {
         for (const { place, slot } of outputs) place.write(frame, callee.locals[slot]!);
       },
@@ -320,6 +334,16 @@ function constantValue(type: string, values: readonly (number | boolean)[]): Val
   const shape = glslShapeOf(type);
   const lanes = values.map((value) => (shape ? convertedLane(shape.scalar, shape.scalar, value) : value));
   return lanes.length === 1 ? lanes[0]! : lanes;
+}
+
+/** The operators whose result is a value a place or an operand holds; every other one builds a new value. */
+const SHARING_OPERATORS = /^OP_(INDEX|SELECT_IF|ASSIGN(_\w+)?|(POST_)?(IN|DE)CREMENT)$/;
+
+/** Whether a value of the node's type is an array of lanes, members or elements, not one lane. */
+function needsCopy(node: Expression): boolean {
+  if ('arraySize' in node && node.arraySize !== undefined) return true;
+  const shape = glslShapeOf(node.type);
+  return !shape || shape.columns * shape.rows > 1;
 }
 
 const isFoldable = (node: Expression) => node.kind === 'operator' || node.kind === 'member';

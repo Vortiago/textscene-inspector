@@ -33,19 +33,20 @@ function traceOf(run: RunState, groupId: readonly number[]) {
 
 function invocationsOf(program: CompiledProgram, run: RunState, groupId: readonly number[]): Invocation[] {
   const [sizeX, sizeY, sizeZ] = program.workgroupSize;
+  const [baseX, baseY, baseZ] = [groupId[0]! * sizeX!, groupId[1]! * sizeY!, groupId[2]! * sizeZ!];
   const trace = traceOf(run, groupId);
   const invocations: Invocation[] = [];
-  for (let z = 0; z < sizeZ; z++)
-    for (let y = 0; y < sizeY; y++)
-      for (let x = 0; x < sizeX; x++) {
-        const localId = [x, y, z];
+  for (let z = 0; z < sizeZ!; z++)
+    for (let y = 0; y < sizeY!; y++)
+      for (let x = 0; x < sizeX!; x++) {
+        const localIndex = invocations.length;
         invocations.push({
-          localId,
+          localId: [x, y, z],
           groupId,
-          globalId: localId.map((id, axis) => groupId[axis]! * program.workgroupSize[axis]! + id),
-          localIndex: invocations.length,
+          globalId: [baseX + x, baseY + y, baseZ + z],
+          localIndex,
           globals: [],
-          ...(trace && run.traceTarget!.lane === invocations.length ? { trace } : {}),
+          trace: trace && run.traceTarget!.lane === localIndex ? trace : undefined,
         });
       }
   return invocations;
@@ -62,6 +63,18 @@ function runGroup(program: CompiledProgram, run: RunState, groupId: readonly num
     for (const frame of frames) program.main.run(frame);
     return;
   }
-  let waiting = frames.map((frame) => program.main.steps(frame));
-  while (waiting.length > 0) waiting = waiting.filter((steps) => !steps.next().done);
+  runToBarriers(frames.map((frame) => program.main.steps(frame)));
+}
+
+/** Steps every live invocation to its next barrier, round by round, and drops each one that finishes. */
+function runToBarriers(invocations: Iterator<unknown>[]): void {
+  let live = invocations.length;
+  while (live > 0) {
+    let kept = 0;
+    for (let index = 0; index < live; index++) {
+      const steps = invocations[index]!;
+      if (!steps.next().done) invocations[kept++] = steps;
+    }
+    live = kept;
+  }
 }

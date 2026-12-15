@@ -14,13 +14,19 @@ export function groupBatches(total: number, count: number): GroupRange[] {
   return ranges;
 }
 
-/** The bytes each batch changed, over `original`; a later batch wins, as one run in group order would. */
-export function mergedBytes(original: ArrayBuffer, parts: readonly ArrayBuffer[]): ArrayBuffer {
-  const before = new Uint8Array(original);
-  const merged = before.slice();
+/** A batch's bytes, and a mask that is 1 on each byte it stored to. */
+export interface BatchBytes {
+  readonly bytes: ArrayBuffer;
+  readonly written: ArrayBuffer;
+}
+
+/** The bytes each batch stored over `original`; a later batch wins, as one run in group order would. */
+export function mergedBytes(original: ArrayBuffer, parts: readonly BatchBytes[]): ArrayBuffer {
+  const merged = new Uint8Array(original).slice();
   for (const part of parts) {
-    const after = new Uint8Array(part);
-    for (let at = 0; at < merged.length; at++) if (after[at] !== before[at]) merged[at] = after[at]!;
+    const after = new Uint8Array(part.bytes);
+    const written = new Uint8Array(part.written);
+    for (let at = 0; at < merged.length; at++) if (written[at]) merged[at] = after[at]!;
   }
   return merged.buffer;
 }

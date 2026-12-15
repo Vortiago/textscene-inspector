@@ -1,11 +1,13 @@
 import { warn } from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { groupBatches, mergedBytes } from './batches.js';
-import type { ComputeProgram } from './computeProgram.js';
+import { specialisedWorkgroupSize, type ComputeProgram } from './computeProgram.js';
 import type { GroupRange } from './cpu/runDispatch.js';
+import { StepLimitError } from './cpu/frame.js';
 import {
   bindingsByKey,
   checkDispatch,
+  DEFAULT_STEP_LIMIT,
   dispatchCompute,
   groupCountOf,
   invocationsOf,
@@ -82,12 +84,14 @@ class WorkerSlot {
     program: ComputeProgram,
     dispatch: ComputeDispatch,
     range: GroupRange,
-    job: number
+    job: number,
+    recordsWrites: boolean
   ): Promise<GroupsResult> {
     this.load(program);
     return new Promise((resolve, reject) => {
       this.pending.set(job, { resolve, reject });
-      this.worker.postMessage({ kind: 'dispatch', job, program: programIdOf(program), dispatch, range });
+      const id = programIdOf(program);
+      this.worker.postMessage({ kind: 'dispatch', job, program: id, dispatch, range, recordsWrites });
     });
   }
 
@@ -156,9 +160,10 @@ export class ComputeRunner {
     return run;
   }
 
-  /** Stops every worker; a later dispatch starts them again. */
+  /** Stops every worker and frees what the GPU path keeps; a later dispatch starts them again. */
   release(): void {
     this.slots.forEach((_, index) => this.stop(index, abortError()));
+    this.gpu?.release?.();
   }
 
   private async runNow(
@@ -193,7 +198,9 @@ export class ComputeRunner {
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const parts = await Promise.all(
-        ranges.map((range, index) => this.slotAt(index).run(program, dispatch, range, this.nextJob++))
+        ranges.map((range, index) =>
+          this.slotAt(index).run(program, dispatch, range, this.nextJob++, ranges.length > 1)
+        )
       );
       return {
         ...mergedResult(dispatch, parts),
@@ -218,7 +225,11 @@ export class ComputeRunner {
   private rangesOf(program: ComputeProgram, dispatch: ComputeDispatch): GroupRange[] {
     const groups = groupCountOf(dispatch);
     if (hasCrossGroupAtomics(program)) return [{ first: 0, end: groups }];
-    const invocations = invocationsOf(program.workgroupSize, groups);
+    const workgroupSize = specialisedWorkgroupSize(
+      program,
+      (id) => dispatch.specialization?.find((constant) => constant.id === id)?.value
+    );
+    const invocations = invocationsOf(workgroupSize, groups);
     const batches = Math.min(this.workerCount, Math.ceil(invocations / INVOCATIONS_PER_BATCH_AT_LEAST));
     return groupBatches(groups, batches);
   }
@@ -269,17 +280,26 @@ function reasonOf(program: ComputeProgram, batches: number): string {
     : `no atomic on a buffer or an image, so ${batches} workers ran the workgroups in batches`;
 }
 
-/** The batches' writes merged in group order, and their costs summed. */
+/** The batches' writes merged in group order, and their costs summed; throws past the step limit in all. */
 function mergedResult(dispatch: ComputeDispatch, parts: readonly GroupsResult[]): GroupsResult {
   if (parts.length === 1) return parts[0]!;
+  const steps = sum(parts, (part) => part.statistics.steps);
+  const stepLimit = dispatch.stepLimit ?? DEFAULT_STEP_LIMIT;
+  if (steps > stepLimit) {
+    const lastStep = parts.map((part) => part.lastStep).filter((position) => position !== undefined);
+    throw new StepLimitError(stepLimit, lastStep.at(-1)!);
+  }
   const byKey = bindingsByKey(dispatch);
   const bindings = parts[0]!.bindings.map((first, index): ComputeBinding => {
     const given = byKey.get(keyOf(first))!;
-    const written = parts.map((part) => part.bindings[index]!);
     return withBindingBytes(given, first, (original, element) =>
       mergedBytes(
         original,
-        written.map((part) => part.images?.[element]?.bytes ?? part.image?.bytes ?? part.buffer!)
+        parts.map((part) => {
+          const written = part.bindings[index]!;
+          const bytes = written.images?.[element]?.bytes ?? written.image?.bytes ?? written.buffer!;
+          return { bytes, written: part.writes![index]![element]! };
+        })
       )
     );
   });
@@ -290,7 +310,7 @@ function mergedResult(dispatch: ComputeDispatch, parts: readonly GroupsResult[])
     statistics: {
       groups: sum(parts, (part) => part.statistics.groups),
       invocations: sum(parts, (part) => part.statistics.invocations),
-      steps: sum(parts, (part) => part.statistics.steps),
+      steps,
     },
     invalidAccesses: sum(parts, (part) => part.invalidAccesses),
     ...(firstInvalidAccess ? { firstInvalidAccess } : {}),

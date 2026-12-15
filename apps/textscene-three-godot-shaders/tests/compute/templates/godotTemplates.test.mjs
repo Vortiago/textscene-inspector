@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import * as compute from '../../../../../packages/textscene-core/src/shaders/compute/index.ts';
-import { TEMPLATE_FILES } from '../../../../../packages/textscene-core/src/shaders/template/templateFiles.generated.ts';
 import { caseHash } from '../../../../../scripts/godot-probes/compute/record.mjs';
 import { runCaseWith } from '../consumer/page/caseRun.mjs';
 import { compareCase } from '../compare.mjs';
 import { inventoryPage, inventoryRow } from './inventory.mjs';
+import { INVENTORY_FILES } from './inventoryFiles.mjs';
 import { templateCases } from './templateCases.mjs';
 
 const ANSWERS = JSON.parse(readFileSync(new URL('./godot-template-answers.json', import.meta.url), 'utf8'));
@@ -22,7 +22,7 @@ async function runOf(spec) {
 }
 
 const rows = [];
-for (const spec of templateCases(compute, TEMPLATE_FILES)) {
+for (const spec of templateCases(compute, INVENTORY_FILES)) {
   const answer = ANSWERS.cases[spec.name];
   if (answer?.hash !== caseHash(spec)) {
     rows.push({ name: spec.name, stale: true });

@@ -1,11 +1,17 @@
 import type { CallNode, Expression, OperatorNode } from '../../language/shaderTree.js';
 import { ComputeRefusal } from '../computeRefusal.js';
 import { isOpaqueType } from '../../template/glslTypes.js';
-import { BUILT_IN_OUTPUTS, builtIn, builtInWithOutputs } from './builtInFunctions.js';
+import {
+  BUILT_IN_OUTPUTS,
+  builtIn,
+  builtInWithOutputs,
+  type BuiltIn,
+  type BuiltInWithOutputs,
+} from './builtInFunctions.js';
 import type { ExpressionCompiler } from './expressions.js';
 import { invalidAccess, type Frame } from './frame.js';
 import type { BoundImage } from './images.js';
-import { storedLane, type Value } from './lanes.js';
+import { laneStorer, storedLane, type Value } from './lanes.js';
 import { shapeOf } from './operators.js';
 import type { Evaluate } from './places.js';
 import { gathered, sampled } from './sampling.js';
@@ -77,22 +83,38 @@ export function compileBuiltInCall(node: CallNode, compiler: ExpressionCompiler)
       `expected a built-in this port runs, found ${name}(${argTypes.join(', ')})`,
       position
     );
-  const args = operands.map((operand) => compiler.expression(operand));
-  return (frame) => run(args.map((arg) => arg(frame)));
+  return applied(
+    run,
+    operands.map((operand) => compiler.expression(operand))
+  );
 }
 
-function outputCall(
-  node: CallNode,
-  run: (args: readonly Value[]) => readonly Value[],
-  compiler: ExpressionCompiler
-): Evaluate {
+/** The built-in on its arguments, one closure for each count so a call builds no argument list. */
+function applied(run: BuiltIn, args: readonly Evaluate[]): Evaluate {
+  const [a, b, c, d] = args;
+  switch (args.length) {
+    case 1:
+      return (frame) => (run as (a: Value) => Value)(a!(frame));
+    case 2:
+      return (frame) => (run as (a: Value, b: Value) => Value)(a!(frame), b!(frame));
+    case 3:
+      return (frame) => (run as (a: Value, b: Value, c: Value) => Value)(a!(frame), b!(frame), c!(frame));
+    default:
+      return (frame) => run(a!(frame), b!(frame), c!(frame), d!(frame));
+  }
+}
+
+function outputCall(node: CallNode, run: BuiltInWithOutputs, compiler: ExpressionCompiler): Evaluate {
   const inCount = node.operands.length - BUILT_IN_OUTPUTS[node.function]!;
-  const ins = node.operands.slice(0, inCount).map((operand) => compiler.expression(operand));
+  const [first, second] = node.operands.slice(0, inCount).map((operand) => compiler.expression(operand));
   const outs = node.operands.slice(inCount).map((operand) => compiler.place(operand));
+  const results = second
+    ? (frame: Frame) => run(first!(frame), second(frame))
+    : (frame: Frame) => (run as (a: Value) => readonly Value[])(first!(frame));
   return (frame) => {
-    const [result, ...written] = run(ins.map((arg) => arg(frame)));
-    outs.forEach((place, index) => place.write(frame, written[index]!));
-    return result!;
+    const values = results(frame);
+    for (let index = 0; index < outs.length; index++) outs[index]!.write(frame, values[index + 1]!);
+    return values[0]!;
   };
 }
 
@@ -100,13 +122,16 @@ function outputCall(
 function memoryAtomic(node: CallNode, update: Atomic, compiler: ExpressionCompiler): Evaluate {
   const [target, ...rest] = node.operands;
   const place = compiler.place(target!);
-  const values = rest.map((operand) => compiler.expression(operand));
-  const { scalar } = shapeOf(node.type);
+  const [operand, extra] = rest.map((value) => compiler.expression(value));
+  const round = laneStorer(shapeOf(node.type).scalar);
+  // Written by `apply` and read once `modify` returns: the operands run no atomic of this call.
+  let old = 0;
+  const apply = (current: Value, frame: Frame) => {
+    old = current as number;
+    return round(update(old, operand!(frame) as number, extra?.(frame) as number));
+  };
   return (frame) => {
-    const ref = place.locate(frame);
-    const old = ref.get() as number;
-    const [operand, extra] = values.map((value) => value(frame) as number);
-    ref.set(storedLane(scalar, update(old, operand!, extra!)));
+    place.modify(frame, apply);
     return old;
   };
 }

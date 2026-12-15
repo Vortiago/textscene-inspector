@@ -11,7 +11,7 @@ import type {
   StructMember,
 } from '../language/shaderTree.js';
 import { swizzled } from '../language/swizzle.js';
-import { arraySizeOf } from '../language/treeWalk.js';
+import { arraySizeOf, RUNTIME_SIZED, typeName } from '../language/treeWalk.js';
 import {
   glslShapeOf,
   isTypeKeyword,
@@ -21,7 +21,9 @@ import {
   canonicalType,
   convertsImplicitly,
   isOpaqueType,
+  arrayOf,
   elementOf,
+  isSameType,
   lengthOf,
   type GlslShape,
   type SizedType,
@@ -31,8 +33,7 @@ import { builtInOverloads, constructorRow, namedRow, operatorRow, resolvedOverlo
 import type { PpToken } from './ppScanner.js';
 import type { TemplateCursor } from './templateCursor.js';
 
-/** The element count of an array of no size: the last member of a `buffer` block. */
-export const RUNTIME_SIZED = Number.POSITIVE_INFINITY;
+export { RUNTIME_SIZED };
 
 /** What a name stands for: its type, its array size, and whether a write to it is refused. */
 export interface TemplateVariable {
@@ -50,8 +51,7 @@ export interface TemplateFunction {
   /** The name the tree holds: `f`, or `f@2` for the second overload. */
   readonly name: string;
   readonly rname: string;
-  readonly returnType: string;
-  readonly returnArraySize?: number;
+  readonly returns: SizedType;
   readonly parameters: readonly {
     readonly type: string;
     readonly qualifier: Qualifier;
@@ -443,26 +443,7 @@ export class GlslExpressionParser {
   /** `vec3(a, b)`, `sampler2D(t, s)`, or an array constructor `float[](a, b)` (section 5.4). */
   private construction(typeToken: PpToken): Expression {
     const type = canonicalType(typeToken.text);
-    if (this.tokens.accept('[')) {
-      const size = this.tokens.peekText() === ']' ? undefined : this.arraySize();
-      this.tokens.expect(']');
-      const elementType = type + this.innerArraySizes();
-      const elements = this.argumentList().map((element) =>
-        elementType === type ? this.converted(element, type) : this.sameArray(element, elementType)
-      );
-      if (size !== undefined && size !== elements.length)
-        this.tokens.fail(
-          `array constructor of ${type}[${size}] takes ${size} elements, found ${elements.length}`,
-          typeToken.position
-        );
-      return {
-        kind: 'array construct',
-        type: elementType,
-        arraySize: elements.length,
-        elements,
-        position: typeToken.position,
-      };
-    }
+    if (this.tokens.peekText() === '[') return this.arrayConstruction(type, typeToken.position);
     const args = this.argumentList();
     if (
       !isOpaqueType(type) &&
@@ -479,21 +460,46 @@ export class GlslExpressionParser {
     return { kind: 'operator', type, op: 'OP_CONSTRUCT', row, operands: args, position: typeToken.position };
   }
 
-  /** `value`, an array of `type`: an array converts to no other type (GLSL 4.60, 4.1.10). */
-  private sameArray(value: Expression, type: string): Expression {
-    const size = 'arraySize' in value ? value.arraySize : undefined;
-    const valueType =
-      size === undefined ? value.type : value.type.replace(/^[^[]+/, (base) => `${base}[${size}]`);
-    if (valueType !== type)
-      this.tokens.fail(`cannot convert from '${valueType}' to '${type}'`, value.position);
+  /** `float[](a, b)` or `float[2][3](a, b)`: the elements are arrays of the sizes after the first. */
+  private arrayConstruction(base: string, position: SourcePosition): Expression {
+    const [size = RUNTIME_SIZED, ...innerSizes] = this.arraySizes();
+    if (innerSizes.includes(RUNTIME_SIZED)) this.tokens.fail('array size required', position);
+    const element = arrayOf(base, innerSizes);
+    const elements = this.argumentList().map((argument) =>
+      element.arraySize === undefined ? this.converted(argument, base) : this.sameArray(argument, element)
+    );
+    if (size !== RUNTIME_SIZED && size !== elements.length) {
+      const declared = typeName(arrayOf(base, [size, ...innerSizes]).type, size);
+      this.tokens.fail(
+        `array constructor of ${declared} takes ${size} elements, found ${elements.length}`,
+        position
+      );
+    }
+    return {
+      kind: 'array construct',
+      type: arrayOf(base, [elements.length, ...innerSizes]).type,
+      arraySize: elements.length,
+      elements,
+      position,
+    };
+  }
+
+  /** `value`, an array of `element`: an array converts to no other type (GLSL 4.60, 4.1.10). */
+  private sameArray(value: Expression, element: SizedType): Expression {
+    const valueType = { type: value.type, arraySize: arraySizeOf(value) };
+    if (!isSameType(valueType, element))
+      this.tokens.fail(
+        `cannot convert from '${typeName(valueType.type, valueType.arraySize)}' to '${typeName(element.type, element.arraySize ?? 0)}'`,
+        value.position
+      );
     return value;
   }
 
-  /** The `[m]` after an array constructor's outer size: its elements are arrays of that size. */
-  private innerArraySizes(): string {
-    let sizes = '';
+  /** The sizes of `[n][m]`, outermost first, with `RUNTIME_SIZED` for `[]`. */
+  arraySizes(): number[] {
+    const sizes: number[] = [];
     while (this.tokens.accept('[')) {
-      sizes += `[${this.arraySize()}]`;
+      sizes.push(this.tokens.peekText() === ']' ? RUNTIME_SIZED : this.arraySize());
       this.tokens.expect(']');
     }
     return sizes;
@@ -572,8 +578,8 @@ export class GlslExpressionParser {
       function: chosen.name,
       rname: chosen.rname,
       qualifiers: chosen.parameters.map((parameter) => parameter.qualifier),
-      type: chosen.returnType,
-      ...(chosen.returnArraySize ? { arraySize: chosen.returnArraySize } : {}),
+      type: chosen.returns.type,
+      ...(chosen.returns.arraySize !== undefined ? { arraySize: chosen.returns.arraySize } : {}),
       operands: args.map((arg, index) => this.converted(arg, chosen.parameters[index]!.type)),
       position: name.position,
     };

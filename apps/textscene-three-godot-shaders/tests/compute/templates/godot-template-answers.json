@@ -370,6 +370,99 @@
         }
       }
     },
+    "template effects/fsr2/fsr2_accumulate_pass.glsl": {
+      "hash": "4759eb5d1d0fa45012d538dd330a460a63a44c16b24b3cd7937ea7e64695f444",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:73: '#include' : Could not process include directive for header name: ffx_fsr2_callbacks_glsl.h\nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "template effects/fsr2/fsr2_autogen_reactive_pass.glsl": {
+      "hash": "36bb06fed15e0d5c3c37db87a2fedaa9338361903a92775a25336ae44e3263b4",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:47: '#include' : Could not process include directive for header name: ffx_fsr2_callbacks_glsl.h\nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "template effects/fsr2/fsr2_compute_luminance_pyramid_pass.glsl": {
+      "hash": "5781ac3dcf600581dc8296437d0faf3c966b955383da86aa37c708f7ee784578",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:41: '#include' : Could not process include directive for header name: ffx_fsr2_callbacks_glsl.h\nERROR: 0:42: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "template effects/fsr2/fsr2_depth_clip_pass.glsl": {
+      "hash": "853dd884a4e9d8afe6b029c4cbcdab025865cfd0422ada5fc81741025a139605",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:58: '#include' : Could not process include directive for header name: ffx_fsr2_callbacks_glsl.h\nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "template effects/fsr2/fsr2_lock_pass.glsl": {
+      "hash": "23cc9ea12c424157882892bb2c9653abcf1b4afe09c6eb21f260024ae50fd99b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:38: '#include' : Could not process include directive for header name: ffx_fsr2_callbacks_glsl.h\nERROR: 0:39: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "template effects/fsr2/fsr2_rcas_pass.glsl": {
+      "hash": "d2ee45f9e28a9db5742d706fb20b441bda58078da5aa36b5e9b3171b5487183b",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:41: '#include' : Could not process include directive for header name: ffx_fsr2_callbacks_glsl.h\nERROR: 0:42: '' : compilation terminated \nERROR: 2 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "template effects/fsr2/fsr2_reconstruct_previous_depth_pass.glsl": {
+      "hash": "79c24c58765e028393aa2c367e57e7f0e2e6f2315fdb3c02c830ac1732f48639",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:57: '#include' : Could not process include directive for header name: ffx_fsr2_callbacks_glsl.h\nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "template effects/fsr2/fsr2_tcr_autogen_pass.glsl": {
+      "hash": "d09274d711d6371aae60100d17eca8edd9441ed22baf9c3c09929901656dd3b7",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:61: '#include' : Could not process include directive for header name: ffx_fsr2_callbacks_glsl.h\nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "template effects/fsr_upscale.glsl": {
+      "hash": "26f4150cc1cdaf84cf3c7c5088f2f23dd14c6ab6cd6eba86375a34e36d741451",
+      "verdict": {
+        "kind": "compile error",
+        "message": "Failed parse:\nERROR: 0:2719: '' :  syntax error, unexpected IDENTIFIER\nERROR: 1 compilation errors.  No code generated."
+      },
+      "outputs": {}
+    },
+    "template effects/fsr_upscale.glsl MODE_FSR_UPSCALE_NORMAL": {
+      "hash": "42e02b9c34c6125e93ea00d5d8585ebd2d85db2f8e3d0c92499a4323b19edaa7",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {}
+    },
+    "template effects/fsr_upscale.glsl MODE_FSR_UPSCALE_FALLBACK": {
+      "hash": "e42ab6aca4c45a8fd376ed552638176a5d2fbcad2afb92713121396a70e411a4",
+      "verdict": {
+        "kind": "accepted"
+      },
+      "outputs": {
+        "0:0": {
+          "hex": "0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f0000803d0000003f0000703f0000c03e0000503f0000803e0000303f0000003e0000103f0000803f0000e03e0000603f0000a03e0000403f0000403e0000203f"
+        },
+        "1:0": {
+          "hex": "002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039002c0038803b0036803a0034803900308038003c0037003b0035003a00320039"
+        }
+      }
+    },
     "template effects/luminance_reduce.glsl": {
       "hash": "2eb2744b0c565b9cb0fda5d6f3f8cb5f6dca4d0cf0c2352f410e2fde264607f2",
       "verdict": {

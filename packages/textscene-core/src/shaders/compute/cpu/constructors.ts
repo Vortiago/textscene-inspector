@@ -1,6 +1,7 @@
 import type { GlslShape } from '../../template/glslTypes.js';
 import { convertedLane, type Lane, type Value } from './lanes.js';
 import { shapeOf } from './operators.js';
+import type { Evaluate } from './places.js';
 
 const lanesOf = (value: Value): Lane[] => (Array.isArray(value) ? (value as Lane[]) : [value]);
 
@@ -46,4 +47,36 @@ export function constructor(
     });
     return count === 1 ? lanes[0]! : lanes;
   };
+}
+
+/** The evaluation of `type` built from `parts`: each part is an operand of the type in `operandTypes`. */
+export function construction(
+  type: string,
+  operandTypes: readonly string[],
+  parts: readonly Evaluate[]
+): Evaluate {
+  const target = shapeOf(type);
+  const isDirect =
+    operandTypes.length === laneCount(target) &&
+    operandTypes.every((operandType) => {
+      const source = shapeOf(operandType);
+      return laneCount(source) === 1 && source.scalar === target.scalar;
+    });
+  if (!isDirect) {
+    const build = constructor(type, operandTypes);
+    return (frame) => build(parts.map((part) => part(frame)));
+  }
+  const [a, b, c, d] = parts;
+  switch (parts.length) {
+    case 1:
+      return a!;
+    case 2:
+      return (frame) => [a!(frame), b!(frame)];
+    case 3:
+      return (frame) => [a!(frame), b!(frame), c!(frame)];
+    case 4:
+      return (frame) => [a!(frame), b!(frame), c!(frame), d!(frame)];
+    default:
+      return (frame) => parts.map((part) => part(frame));
+  }
 }

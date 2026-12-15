@@ -1,14 +1,15 @@
-import type { GlslScalar } from '../../template/glslTypes.js';
+import type { GlslScalar, GlslShape } from '../../template/glslTypes.js';
 import { halfToFloat } from '../../../godot/math/halfFloat.js';
+import { degToRad, radToDeg } from '../../../godot/math/math.js';
 import { roundEven } from '../../language/glslangCalls.js';
-import { floatToHalf, storedLane, type Lane, type Value } from './lanes.js';
-import { eachLane, eachLanePair, shapeOf } from './operators.js';
+import { floatToHalf, laneStorer, type Lane, type Value } from './lanes.js';
+import { isScalarShape, mapLanePairs, mapLanes, shapeOf } from './operators.js';
 
-/** A built-in function on its evaluated arguments. */
-export type BuiltIn = (args: readonly Value[]) => Value;
+/** A built-in on its evaluated arguments, one parameter each. It returns a new value, never an argument. */
+export type BuiltIn = (a: Value, b: Value, c: Value, d: Value) => Value;
 
 /** A built-in with `out` parameters: its result, then each `out` value in order. */
-export type BuiltInWithOutputs = (args: readonly Value[]) => readonly Value[];
+export type BuiltInWithOutputs = (a: Value, b: Value) => readonly Value[];
 
 type Unary = (a: number) => number;
 type Ternary = (a: number, b: number, c: number) => number;
@@ -18,20 +19,30 @@ const BITS = new DataView(new ArrayBuffer(4));
 const floatBits = (value: number) => (BITS.setFloat32(0, value), BITS.getUint32(0));
 const bitsFloat = (bits: number) => (BITS.setUint32(0, bits >>> 0), BITS.getFloat32(0));
 
-function eachLaneTriple(a: Value, b: Value, c: Value, fn: (a: Lane, b: Lane, c: Lane) => Lane): Value {
-  const width = [a, b, c].find(Array.isArray)?.length;
-  if (width === undefined) return fn(a as Lane, b as Lane, c as Lane);
-  const laneOf = (value: Value, index: number) => (Array.isArray(value) ? value[index] : value) as Lane;
-  return Array.from({ length: width }, (_, index) =>
-    fn(laneOf(a, index), laneOf(b, index), laneOf(c, index))
-  );
+/** `fn` on matching lanes of three operands; a scalar operand stands for each lane of the others. */
+function mapLaneTriples<In extends Lane, Out extends Lane>(
+  isScalars: readonly boolean[],
+  fn: (a: In, b: In, c: In) => Out
+): BuiltIn {
+  const [isScalarA, isScalarB, isScalarC] = isScalars;
+  if (isScalarA && isScalarB && isScalarC) return fn as unknown as BuiltIn;
+  const widest = isScalarA ? (isScalarB ? 2 : 1) : 0;
+  return (a, b, c) => {
+    const width = ((widest === 0 ? a : widest === 1 ? b : c) as Lane[]).length;
+    const out = new Array<Out>(width);
+    for (let index = 0; index < width; index++)
+      out[index] = fn(
+        (isScalarA ? a : (a as Lane[])[index]) as In,
+        (isScalarB ? b : (b as Lane[])[index]) as In,
+        (isScalarC ? c : (c as Lane[])[index]) as In
+      );
+    return out;
+  };
 }
 
-const lanes = (value: Value) => (Array.isArray(value) ? (value as number[]) : [value as number]);
-
 const UNARY_FLOAT: Readonly<Record<string, Unary>> = {
-  radians: (a) => (a * Math.PI) / 180,
-  degrees: (a) => (a * 180) / Math.PI,
+  radians: degToRad,
+  degrees: radToDeg,
   sin: Math.sin,
   cos: Math.cos,
   tan: Math.tan,
@@ -100,8 +111,16 @@ const RELATIONAL: Readonly<Record<string, (a: Lane, b: Lane) => boolean>> = {
   notEqual: (a, b) => a !== b,
 };
 
-const dot = (a: Value, b: Value) =>
-  lanes(a).reduce((sum, lane, index) => Math.fround(sum + Math.fround(lane * lanes(b)[index]!)), 0);
+const lanesOf = (value: Value) => (Array.isArray(value) ? (value as number[]) : [value as number]);
+
+function dot(a: Value, b: Value): number {
+  const left = lanesOf(a);
+  const right = lanesOf(b);
+  let sum = 0;
+  for (let index = 0; index < left.length; index++)
+    sum = Math.fround(sum + Math.fround(left[index]! * right[index]!));
+  return sum;
+}
 
 /** `bitfieldExtract`: the sign of an `int` field extends from its top bit. */
 function bitfieldExtract(scalar: GlslScalar): Ternary {
@@ -132,22 +151,27 @@ const bitCount = (value: number) => {
 
 const findLSB = (value: number) => (value === 0 ? -1 : 31 - Math.clz32(value & -value));
 /** For a negative `int`, the highest clear bit (GLSL 4.60, 8.8). */
-const findMSB = (scalar: GlslScalar) => (value: number) => {
-  const bits = scalar === 'int' && value < 0 ? ~value : value;
-  return bits === 0 ? -1 : 31 - Math.clz32(bits);
+const findMSB = (scalar: GlslScalar): Unary => {
+  const isSigned = scalar === 'int';
+  return (value) => {
+    const bits = isSigned && value < 0 ? ~value : value;
+    return bits === 0 ? -1 : 31 - Math.clz32(bits);
+  };
 };
 
 const PACKS: Readonly<Record<string, BuiltIn>> = {
-  packUnorm2x16: ([v]) => packed(lanes(v!), 16, (x) => Math.round(clamp(x, 0, 1) * 65535)),
-  packSnorm2x16: ([v]) => packed(lanes(v!), 16, (x) => Math.round(clamp(x, -1, 1) * 32767)),
-  packUnorm4x8: ([v]) => packed(lanes(v!), 8, (x) => Math.round(clamp(x, 0, 1) * 255)),
-  packSnorm4x8: ([v]) => packed(lanes(v!), 8, (x) => Math.round(clamp(x, -1, 1) * 127)),
-  packHalf2x16: ([v]) => packed(lanes(v!), 16, floatToHalf),
-  unpackUnorm2x16: ([v]) => unpacked(v as number, 16, (bits) => bits / 65535),
-  unpackSnorm2x16: ([v]) => unpacked(v as number, 16, (bits) => Math.max(((bits << 16) >> 16) / 32767, -1)),
-  unpackUnorm4x8: ([v]) => unpacked(v as number, 8, (bits) => bits / 255),
-  unpackSnorm4x8: ([v]) => unpacked(v as number, 8, (bits) => Math.max(((bits << 24) >> 24) / 127, -1)),
-  unpackHalf2x16: ([v]) => unpacked(v as number, 16, halfToFloat),
+  packUnorm2x16: (v) => packed(v as number[], 16, (x) => Math.round(clamp(x, 0, 1) * 65535)),
+  packSnorm2x16: (v) => packed(v as number[], 16, (x) => Math.round(clamp(x, -1, 1) * 32767)),
+  packUnorm4x8: (v) => packed(v as number[], 8, (x) => Math.round(clamp(x, 0, 1) * 255)),
+  packSnorm4x8: (v) => packed(v as number[], 8, (x) => Math.round(clamp(x, -1, 1) * 127)),
+  packHalf2x16: (v) => packed(v as number[], 16, floatToHalf),
+  unpackUnorm2x16: (v) => unpacked(v as number, 16, (bits) => bits / 65535),
+  unpackSnorm2x16: (v) => unpacked(v as number, 16, (bits) => Math.max(((bits << 16) >> 16) / 32767, -1)),
+  unpackUnorm4x8: (v) => unpacked(v as number, 8, (bits) => bits / 255),
+  unpackSnorm4x8: (v) => unpacked(v as number, 8, (bits) => Math.max(((bits << 24) >> 24) / 127, -1)),
+  unpackHalf2x16: (v) => unpacked(v as number, 16, halfToFloat),
+  packFloat2x16: (v) => packed(v as number[], 16, floatToHalf),
+  unpackFloat2x16: (v) => unpacked(v as number, 16, halfToFloat),
 };
 
 function packed(values: readonly number[], width: number, encode: Unary): number {
@@ -164,153 +188,217 @@ function unpacked(word: number, width: number, decode: Unary): number[] {
 
 /** The built-in `name` on `argTypes`, or nothing for one this port does not run. */
 export function builtIn(name: string, argTypes: readonly string[], type: string): BuiltIn | undefined {
-  const scalar = argTypes[0] === undefined ? 'float' : shapeOf(argTypes[0]).scalar;
-  const round = (value: number) => storedLane(scalar, value);
+  const shapes = argTypes.map(shapeOf);
+  const scalar = shapes[0]?.scalar ?? 'float';
+  const round = laneStorer(scalar);
+  const isScalars = shapes.map(isScalarShape);
   const unary = UNARY_FLOAT[name] ?? signed(name, scalar);
-  if (unary && argTypes.length === 1) return ([a]) => eachLane(a!, (lane) => round(unary(lane as number)));
+  if (unary && argTypes.length === 1) return mapLanes(isScalars[0]!, (lane: number) => round(unary(lane)));
   const binary = BINARY[name];
   if (binary && argTypes.length === 2)
-    return ([a, b]) => eachLanePair(a!, b!, (x, y) => round(binary(x as number, y as number)));
-  if (name === 'mix' && argTypes[2] && shapeOf(argTypes[2]).scalar === 'bool')
-    return ([x, y, a]) => eachLaneTriple(x!, y!, a!, (left, right, select) => (select ? right : left));
+    return mapLanePairs(isScalars[0]!, isScalars[1]!, (x: number, y: number) => round(binary(x, y)));
+  if (name === 'mix' && shapes[2]?.scalar === 'bool')
+    return mapLaneTriples(isScalars, (left: Lane, right: Lane, select: Lane) => (select ? right : left));
   const ternary = TERNARY[name];
   if (ternary && argTypes.length === 3)
-    return ([a, b, c]) =>
-      eachLaneTriple(a!, b!, c!, (x, y, z) => round(ternary(x as number, y as number, z as number)));
+    return mapLaneTriples(isScalars, (x: number, y: number, z: number) => round(ternary(x, y, z)));
   const relational = RELATIONAL[name];
-  if (relational) return ([a, b]) => eachLanePair(a!, b!, relational);
-  return geometric(name, scalar) ?? bitwise(name, scalar, type) ?? PACKS[name];
+  if (relational) return mapLanePairs(isScalars[0]!, isScalars[1]!, relational);
+  return geometric(name, shapes) ?? bitwise(name, shapes, type) ?? PACKS[name];
 }
 
-function geometric(name: string, scalar: GlslScalar): BuiltIn | undefined {
-  const round = (value: number) => storedLane(scalar, value);
+function geometric(name: string, shapes: readonly GlslShape[]): BuiltIn | undefined {
+  const round = laneStorer(shapes[0]?.scalar ?? 'float');
+  const isScalars = shapes.map(isScalarShape);
   switch (name) {
     case 'any':
-      return ([v]) => (v as boolean[]).some(Boolean);
+      return (v) => (v as boolean[]).some(Boolean);
     case 'all':
-      return ([v]) => (v as boolean[]).every(Boolean);
+      return (v) => (v as boolean[]).every(Boolean);
     case 'not':
-      return ([v]) => (v as boolean[]).map((lane) => !lane);
+      return (v) => (v as boolean[]).map((lane) => !lane);
     case 'isnan':
-      return ([v]) => eachLane(v!, (lane) => Number.isNaN(lane));
+      return mapLanes(isScalars[0]!, (lane: number) => Number.isNaN(lane));
     case 'isinf':
-      return ([v]) => eachLane(v!, (lane) => lane === Infinity || lane === -Infinity);
+      return mapLanes(isScalars[0]!, (lane: number) => lane === Infinity || lane === -Infinity);
     case 'dot':
-      return ([a, b]) => dot(a!, b!);
+      return dot;
     case 'length':
-      return ([a]) => round(Math.sqrt(dot(a!, a!)));
-    case 'distance':
-      return ([a, b]) => {
-        const difference = eachLanePair(a!, b!, (x, y) => round((x as number) - (y as number)));
+      return (a) => round(Math.sqrt(dot(a, a)));
+    case 'distance': {
+      const subtract = mapLanePairs(isScalars[0]!, isScalars[1]!, (x: number, y: number) => round(x - y));
+      return (a, b) => {
+        const difference = subtract(a, b);
         return round(Math.sqrt(dot(difference, difference)));
       };
+    }
     case 'normalize':
-      return ([a]) => {
-        const length = Math.sqrt(dot(a!, a!));
-        return eachLane(a!, (lane) => round((lane as number) / length));
+      return (a) => {
+        const length = Math.sqrt(dot(a, a));
+        return mapLanes(isScalars[0]!, (lane: number) => round(lane / length))(a);
       };
     case 'cross':
-      return ([a, b]) => {
-        const [x1, y1, z1] = lanes(a!);
-        const [x2, y2, z2] = lanes(b!);
+      return (a, b) => {
+        const [x1, y1, z1] = a as number[];
+        const [x2, y2, z2] = b as number[];
         return [round(y1! * z2! - y2! * z1!), round(z1! * x2! - z2! * x1!), round(x1! * y2! - x2! * y1!)];
       };
-    case 'faceforward':
-      return ([n, i, reference]) =>
-        dot(reference!, i!) < 0 ? n! : eachLane(n!, (lane) => round(-(lane as number)));
+    case 'faceforward': {
+      const negate = mapLanes(isScalars[0]!, (lane: number) => round(-lane));
+      const copy = mapLanes(isScalars[0]!, (lane: number) => lane);
+      return (n, i, reference) => (dot(reference, i) < 0 ? copy(n) : negate(n));
+    }
     case 'reflect':
-      return ([i, n]) => {
-        const scale = round(2 * dot(n!, i!));
-        return eachLanePair(i!, n!, (x, y) => round((x as number) - scale * (y as number)));
+      return (i, n) => {
+        const scale = round(2 * dot(n, i));
+        return mapLanePairs(isScalars[0]!, isScalars[1]!, (x: number, y: number) => round(x - scale * y))(
+          i,
+          n
+        );
       };
     case 'refract':
-      return ([i, n, eta]) => {
-        const cosine = dot(n!, i!);
+      return (i, n, eta) => {
+        const cosine = dot(n, i);
         const ratio = eta as number;
         const k = 1 - ratio * ratio * (1 - cosine * cosine);
-        if (k < 0) return eachLane(i!, () => 0);
+        if (k < 0) return mapLanes(isScalars[0]!, () => 0)(i);
         const scale = ratio * cosine + Math.sqrt(k);
-        return eachLanePair(i!, n!, (x, y) => round(ratio * (x as number) - scale * (y as number)));
+        return mapLanePairs(isScalars[0]!, isScalars[1]!, (x: number, y: number) =>
+          round(ratio * x - scale * y)
+        )(i, n);
       };
     default:
-      return matrixFunction(name);
+      return matrixFunction(name, isScalars);
   }
 }
 
-function matrixFunction(name: string): BuiltIn | undefined {
+function matrixFunction(name: string, isScalars: readonly boolean[]): BuiltIn | undefined {
   switch (name) {
     case 'matrixCompMult':
-      return ([a, b]) => eachLanePair(a!, b!, (x, y) => Math.fround((x as number) * (y as number)));
+      return mapLanePairs(isScalars[0]!, isScalars[1]!, (x: number, y: number) => Math.fround(x * y));
     case 'determinant':
-      return ([m]) => Math.fround(determinant(lanes(m!)));
+      return (m) => Math.fround(determinant(m as number[]));
     case 'inverse':
-      return ([m]) => inverse(lanes(m!)).map(Math.fround);
+      return (m) => inverse(m as number[]);
     default:
       return undefined;
   }
 }
 
+/** The indices of a square matrix of `size` that a minor keeps once `removed` goes: the rest, in order. */
+const KEPT: readonly (readonly (readonly number[])[])[] = [
+  [],
+  [],
+  [[1], [0]],
+  [
+    [1, 2],
+    [0, 2],
+    [0, 1],
+  ],
+  [
+    [1, 2, 3],
+    [0, 2, 3],
+    [0, 1, 3],
+    [0, 1, 2],
+  ],
+];
+
+/** The lane of `column` and `row` in a column-major matrix of `size` rows. */
+const entry = (matrix: readonly number[], size: number, column: number, row: number) =>
+  matrix[column * size + row]!;
+
+/** The determinant of the 2x2 of `columns` and `rows`. */
+const determinant2 = (
+  matrix: readonly number[],
+  size: number,
+  columns: readonly number[],
+  rows: readonly number[]
+) =>
+  entry(matrix, size, columns[0]!, rows[0]!) * entry(matrix, size, columns[1]!, rows[1]!) -
+  entry(matrix, size, columns[1]!, rows[0]!) * entry(matrix, size, columns[0]!, rows[1]!);
+
+/** The determinant of the 3x3 of `columns` and `rows`, expanded along its first row. */
+function determinant3(
+  matrix: readonly number[],
+  size: number,
+  columns: readonly number[],
+  rows: readonly number[]
+): number {
+  const rest = rows.slice(1);
+  const [first, second, third] = columns as [number, number, number];
+  return (
+    entry(matrix, size, first, rows[0]!) * determinant2(matrix, size, [second, third], rest) -
+    entry(matrix, size, second, rows[0]!) * determinant2(matrix, size, [first, third], rest) +
+    entry(matrix, size, third, rows[0]!) * determinant2(matrix, size, [first, second], rest)
+  );
+}
+
+/** The determinant of the matrix without its `column` and `row`. */
+function minorDeterminant(matrix: readonly number[], size: number, column: number, row: number): number {
+  const columns = KEPT[size]![column]!;
+  const rows = KEPT[size]![row]!;
+  if (size === 2) return entry(matrix, size, columns[0]!, rows[0]!);
+  return size === 3 ? determinant2(matrix, size, columns, rows) : determinant3(matrix, size, columns, rows);
+}
+
 /** A square matrix's size from its lane count: 4, 9 or 16 lanes. */
 const sizeOf = (matrix: readonly number[]) => Math.round(Math.sqrt(matrix.length));
 
-function minor(matrix: readonly number[], size: number, column: number, row: number): number[] {
-  const out: number[] = [];
-  for (let c = 0; c < size; c++)
-    for (let r = 0; r < size; r++) if (c !== column && r !== row) out.push(matrix[c * size + r]!);
-  return out;
-}
-
 function determinant(matrix: readonly number[]): number {
   const size = sizeOf(matrix);
-  if (size === 1) return matrix[0]!;
+  if (size === 2) return matrix[0]! * matrix[3]! - matrix[2]! * matrix[1]!;
   let sum = 0;
   for (let column = 0; column < size; column++)
-    sum += (column % 2 === 0 ? 1 : -1) * matrix[column * size]! * determinant(minor(matrix, size, column, 0));
+    sum += (column % 2 === 0 ? 1 : -1) * matrix[column * size]! * minorDeterminant(matrix, size, column, 0);
   return sum;
 }
 
 function inverse(matrix: readonly number[]): number[] {
   const size = sizeOf(matrix);
   const whole = determinant(matrix);
-  return Array.from({ length: matrix.length }, (_, lane) => {
-    const column = Math.floor(lane / size);
-    const row = lane % size;
-    const sign = (column + row) % 2 === 0 ? 1 : -1;
-    return (sign * determinant(minor(matrix, size, row, column))) / whole;
-  });
+  const out = new Array<number>(matrix.length);
+  for (let column = 0; column < size; column++)
+    for (let row = 0; row < size; row++) {
+      const sign = (column + row) % 2 === 0 ? 1 : -1;
+      out[column * size + row] = Math.fround((sign * minorDeterminant(matrix, size, row, column)) / whole);
+    }
+  return out;
 }
 
-function bitwise(name: string, scalar: GlslScalar, type: string): BuiltIn | undefined {
+function bitwise(name: string, shapes: readonly GlslShape[], type: string): BuiltIn | undefined {
+  const scalar = shapes[0]?.scalar ?? 'float';
+  const round = laneStorer(scalar);
+  const isScalars = shapes.map(isScalarShape);
   switch (name) {
     case 'floatBitsToUint':
-      return ([v]) => eachLane(v!, (lane) => floatBits(lane as number));
+      return mapLanes(isScalars[0]!, floatBits);
     case 'floatBitsToInt':
-      return ([v]) => eachLane(v!, (lane) => floatBits(lane as number) | 0);
+      return mapLanes(isScalars[0]!, (lane: number) => floatBits(lane) | 0);
     case 'uintBitsToFloat':
     case 'intBitsToFloat':
-      return ([v]) => eachLane(v!, (lane) => bitsFloat(lane as number));
+      return mapLanes(isScalars[0]!, bitsFloat);
     case 'bitCount':
-      return ([v]) => eachLane(v!, (lane) => bitCount(lane as number));
+      return mapLanes(isScalars[0]!, bitCount);
     case 'findLSB':
-      return ([v]) => eachLane(v!, (lane) => findLSB(lane as number));
+      return mapLanes(isScalars[0]!, findLSB);
     case 'findMSB':
-      return ([v]) => eachLane(v!, (lane) => findMSB(scalar)(lane as number));
+      return mapLanes(isScalars[0]!, findMSB(scalar));
     case 'bitfieldReverse':
-      return ([v]) => eachLane(v!, (lane) => storedLane(scalar, bitfieldReverse(lane as number)));
+      return mapLanes(isScalars[0]!, (lane: number) => round(bitfieldReverse(lane)));
     case 'bitfieldExtract': {
       const extract = bitfieldExtract(scalar);
-      return ([v, offset, bits]) =>
-        eachLane(v!, (lane) => extract(lane as number, offset as number, bits as number));
+      return mapLaneTriples([isScalars[0]!, true, true], extract);
     }
     case 'bitfieldInsert':
-      return ([base, insert, offset, bits]) =>
-        eachLanePair(base!, insert!, (a, b) =>
-          storedLane(scalar, bitfieldInsert(a as number, b as number, offset as number, bits as number))
-        );
+      return (base, insert, offset, bits) =>
+        mapLanePairs(isScalars[0]!, isScalars[1]!, (a: number, b: number) =>
+          round(bitfieldInsert(a, b, offset as number, bits as number))
+        )(base, insert);
     case 'transpose':
-      return ([m]) => transposed(lanes(m!), shapeOf(type).rows);
+      return (m) => transposed(m as number[], shapeOf(type).rows);
     case 'outerProduct':
-      return ([c, r]) => lanes(r!).flatMap((right) => lanes(c!).map((left) => Math.fround(left * right)));
+      return (c, r) =>
+        (r as number[]).flatMap((right) => (c as number[]).map((left) => Math.fround(left * right)));
     default:
       return undefined;
   }
@@ -341,47 +429,59 @@ export function builtInWithOutputs(
   name: string,
   argTypes: readonly string[]
 ): BuiltInWithOutputs | undefined {
-  const scalar = argTypes[0] ? shapeOf(argTypes[0]).scalar : 'float';
+  const shapes = argTypes.map(shapeOf);
+  const scalar = shapes[0]?.scalar ?? 'float';
+  const round = laneStorer(scalar);
+  const isScalars = shapes.map(isScalarShape);
+  const [isFirstScalar, isSecondScalar] = isScalars as [boolean, boolean];
   switch (name) {
-    case 'modf':
-      return ([x]) => {
-        const whole = eachLane(x!, (lane) => Math.trunc(lane as number));
-        return [eachLanePair(x!, whole, (a, b) => Math.fround((a as number) - (b as number))), whole];
+    case 'modf': {
+      const truncate = mapLanes(isFirstScalar, Math.trunc);
+      const fraction = mapLanePairs(isFirstScalar, isFirstScalar, (a: number, b: number) =>
+        Math.fround(a - b)
+      );
+      return (x) => {
+        const whole = truncate(x);
+        return [fraction(x, whole), whole];
       };
-    case 'frexp':
-      return ([x]) => {
-        const exponent = eachLane(x!, (lane) => frexpExponent(lane as number));
-        return [
-          eachLanePair(x!, exponent, (a, e) => Math.fround((a as number) / 2 ** (e as number))),
-          exponent,
-        ];
+    }
+    case 'frexp': {
+      const exponentOf = mapLanes(isFirstScalar, frexpExponent);
+      const fraction = mapLanePairs(isFirstScalar, isFirstScalar, (a: number, e: number) =>
+        Math.fround(a / 2 ** e)
+      );
+      return (x) => {
+        const exponent = exponentOf(x);
+        return [fraction(x, exponent), exponent];
       };
-    case 'uaddCarry':
-      return ([a, b]) => {
-        const sum = eachLanePair(a!, b!, (x, y) => (x as number) + (y as number));
-        return [
-          eachLane(sum, (lane) => (lane as number) >>> 0),
-          eachLane(sum, (lane) => ((lane as number) > 0xffffffff ? 1 : 0)),
-        ];
+    }
+    case 'uaddCarry': {
+      const add = mapLanePairs(isFirstScalar, isSecondScalar, (x: number, y: number) => x + y);
+      const isShared = isFirstScalar && isSecondScalar;
+      const wrap = mapLanes(isShared, (lane: number) => lane >>> 0);
+      const carry = mapLanes(isShared, (lane: number) => (lane > 0xffffffff ? 1 : 0));
+      return (a, b) => {
+        const sum = add(a, b);
+        return [wrap(sum), carry(sum)];
       };
-    case 'usubBorrow':
-      return ([a, b]) => [
-        eachLanePair(a!, b!, (x, y) => ((x as number) - (y as number)) >>> 0),
-        eachLanePair(a!, b!, (x, y) => ((x as number) < (y as number) ? 1 : 0)),
-      ];
+    }
+    case 'usubBorrow': {
+      const subtract = mapLanePairs(isFirstScalar, isSecondScalar, (x: number, y: number) => (x - y) >>> 0);
+      const borrow = mapLanePairs(isFirstScalar, isSecondScalar, (x: number, y: number) => (x < y ? 1 : 0));
+      return (a, b) => [subtract(a, b), borrow(a, b)];
+    }
     case 'umulExtended':
-    case 'imulExtended':
-      return ([a, b]) => {
-        const wide = (x: Lane, y: Lane) =>
-          scalar === 'int'
-            ? BigInt(x as number) * BigInt(y as number)
-            : BigInt((x as number) >>> 0) * BigInt((y as number) >>> 0);
-        const high = eachLanePair(a!, b!, (x, y) =>
-          storedLane(scalar, Number(BigInt.asIntN(32, wide(x, y) >> 32n)))
-        );
-        const low = eachLanePair(a!, b!, (x, y) => storedLane(scalar, Number(BigInt.asIntN(32, wide(x, y)))));
-        return [0, high, low];
-      };
+    case 'imulExtended': {
+      const wide = (x: number, y: number) =>
+        scalar === 'int' ? BigInt(x) * BigInt(y) : BigInt(x >>> 0) * BigInt(y >>> 0);
+      const high = mapLanePairs(isFirstScalar, isSecondScalar, (x: number, y: number) =>
+        round(Number(BigInt.asIntN(32, wide(x, y) >> 32n)))
+      );
+      const low = mapLanePairs(isFirstScalar, isSecondScalar, (x: number, y: number) =>
+        round(Number(BigInt.asIntN(32, wide(x, y))))
+      );
+      return (a, b) => [0, high(a, b), low(a, b)];
+    }
     default:
       return undefined;
   }

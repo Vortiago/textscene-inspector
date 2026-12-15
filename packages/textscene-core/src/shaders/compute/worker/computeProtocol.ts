@@ -14,6 +14,7 @@ export type ComputeRequest =
       readonly program: number;
       readonly dispatch: ComputeDispatch;
       readonly range: GroupRange;
+      readonly recordsWrites: boolean;
     };
 
 /** An error as it crosses to the page: what it takes to raise the same error there. */
@@ -49,7 +50,8 @@ export function receivedError(sent: SentError): Error {
 
 /** The buffers a reply hands over instead of copying. */
 export function repliedBuffers(output: GroupsResult): ArrayBuffer[] {
-  return output.bindings.flatMap(
+  const bytes = output.bindings.flatMap(
     (binding) => binding.buffer ?? binding.image?.bytes ?? binding.images?.map((image) => image.bytes) ?? []
   );
+  return [...new Set([...bytes, ...(output.writes?.flat() ?? [])])];
 }

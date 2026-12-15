@@ -102,6 +102,8 @@ export function byteSize(type: MemoryType): number {
 /** A buffer the dispatch reads and writes, little-endian as every Vulkan device Godot runs on. */
 export class BoundMemory {
   readonly view: DataView;
+  /** Set by `recordWrites`: a byte is 1 once a store reaches it. */
+  written: Uint8Array | undefined;
 
   constructor(readonly bytes: ArrayBuffer) {
     this.view = new DataView(bytes);
@@ -109,6 +111,10 @@ export class BoundMemory {
 
   get byteLength(): number {
     return this.bytes.byteLength;
+  }
+
+  recordWrites(): void {
+    this.written = new Uint8Array(this.bytes.byteLength);
   }
 
   /** A lane out of range reads zero and writes nothing, as robust buffer access does. */
@@ -132,6 +138,7 @@ export class BoundMemory {
 
   storeLane(offset: number, scalar: GlslScalar, value: number | boolean): void {
     if (!this.fits(offset, LANE_BYTES)) return;
+    this.written?.fill(1, offset, offset + LANE_BYTES);
     if (scalar === 'float') this.view.setFloat32(offset, value as number, true);
     else if (scalar === 'int') this.view.setInt32(offset, value as number, true);
     else this.view.setUint32(offset, convertedLane(scalar, 'uint', value) as number, true);
@@ -143,10 +150,16 @@ export class BoundMemory {
         return type.lanes === 1
           ? this.loadLane(offset, type.scalar)
           : this.loadLanes(offset, type.scalar, type.lanes);
-      case 'matrix':
-        return Array.from({ length: type.columns }, (_, column) =>
-          this.loadLanes(offset + column * type.columnStride, 'float', type.rows)
-        ).flat();
+      case 'matrix': {
+        const lanes = new Array<number>(type.columns * type.rows);
+        for (let column = 0; column < type.columns; column++)
+          for (let row = 0; row < type.rows; row++)
+            lanes[column * type.rows + row] = this.loadLane(
+              offset + column * type.columnStride + row * LANE_BYTES,
+              'float'
+            ) as number;
+        return lanes;
+      }
       case 'struct':
         return type.members.map((member) => this.load(offset + member.offset, member.type));
       default:
@@ -191,7 +204,10 @@ export class BoundMemory {
     return type.length ?? Math.max(0, Math.floor((this.bytes.byteLength - offset) / type.stride));
   }
 
-  private loadLanes(offset: number, scalar: GlslScalar, lanes: number): Value[] {
-    return Array.from({ length: lanes }, (_, index) => this.loadLane(offset + index * LANE_BYTES, scalar));
+  private loadLanes(offset: number, scalar: GlslScalar, count: number): Value[] {
+    const lanes = new Array<Value>(count);
+    for (let index = 0; index < count; index++)
+      lanes[index] = this.loadLane(offset + index * LANE_BYTES, scalar);
+    return lanes;
   }
 }

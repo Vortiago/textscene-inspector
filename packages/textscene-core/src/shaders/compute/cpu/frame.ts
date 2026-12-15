@@ -38,6 +38,8 @@ export interface RunState {
   /** Loop passes and calls so far, against `stepLimit`. */
   steps: number;
   readonly stepLimit: number;
+  /** Where the last step was taken: a split dispatch over its limit in all reports it. */
+  lastStep?: SourcePosition;
   /** The first out-of-range read or write of a value array, by its position in the source. */
   firstInvalidAccess?: SourcePosition;
   invalidAccesses: number;
@@ -69,6 +71,7 @@ export class StepLimitError extends Error {
 
 /** Counts one loop pass or call, and stops a dispatch that runs past its budget. */
 export function step(frame: Frame, position: SourcePosition): void {
+  frame.run.lastStep = position;
   if (++frame.run.steps > frame.run.stepLimit) throw new StepLimitError(frame.run.stepLimit, position);
 }
 

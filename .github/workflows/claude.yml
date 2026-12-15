@@ -135,7 +135,8 @@ jobs:
         run: |
           git clone --quiet --filter=blob:none --sparse --depth 1 --branch 4.6.3-stable \
             -c advice.detachedHead=false https://github.com/godotengine/godot.git godot-4.6.3
-          git -C godot-4.6.3 sparse-checkout set scene doc/classes modules servers core editor drivers
+          git -C godot-4.6.3 sparse-checkout set scene doc/classes modules servers core editor drivers \
+            thirdparty/amd-fsr thirdparty/amd-fsr2
           git clone --quiet --filter=blob:none --sparse --depth 1 --branch 4.7.2-stable \
             -c advice.detachedHead=false https://github.com/godotengine/godot.git godot-4.7.2
           git -C godot-4.7.2 sparse-checkout set scene modules servers core

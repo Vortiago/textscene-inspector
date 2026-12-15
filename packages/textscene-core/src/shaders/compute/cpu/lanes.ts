@@ -41,19 +41,26 @@ function roundedShift(value: number, shift: number): number {
   return rest > half || (rest === half && (kept & 1) === 1) ? kept + 1 : kept;
 }
 
-/** A number as a lane of `scalar` holds it: rounded to 32 or 16 bits, or wrapped to 32 bits. */
-export function storedLane(scalar: GlslScalar, value: number): number {
+const toFloat = (value: number) => Math.fround(value);
+const toInt = (value: number) => value | 0;
+const toUint = (value: number) => value >>> 0;
+
+/** The rounding of a number to a lane of `scalar`: to 32 or 16 bits, or wrapped to 32 bits. */
+export function laneStorer(scalar: GlslScalar): (value: number) => number {
   switch (scalar) {
     case 'float':
-      return Math.fround(value);
+      return toFloat;
     case 'float16':
-      return halfRound(value);
+      return halfRound;
     case 'int':
-      return value | 0;
+      return toInt;
     default:
-      return value >>> 0;
+      return toUint;
   }
 }
+
+/** A number as a lane of `scalar` holds it. */
+export const storedLane = (scalar: GlslScalar, value: number): number => laneStorer(scalar)(value);
 
 const isFloat = (scalar: GlslScalar) => scalar === 'float' || scalar === 'float16';
 
@@ -95,10 +102,17 @@ const INT_MODULO: Arithmetic = (a, b) => {
 const UINT_MODULO: Arithmetic = (a, b) => (b === 0 ? 0xffffffff : a % b);
 
 const FLOAT_ARITHMETIC: Readonly<Record<string, Arithmetic>> = {
-  OP_ADD: (a, b) => a + b,
-  OP_SUB: (a, b) => a - b,
-  OP_MUL: (a, b) => a * b,
-  OP_DIV: (a, b) => a / b,
+  OP_ADD: (a, b) => Math.fround(a + b),
+  OP_SUB: (a, b) => Math.fround(a - b),
+  OP_MUL: (a, b) => Math.fround(a * b),
+  OP_DIV: (a, b) => Math.fround(a / b),
+};
+
+const HALF_ARITHMETIC: Readonly<Record<string, Arithmetic>> = {
+  OP_ADD: (a, b) => halfRound(a + b),
+  OP_SUB: (a, b) => halfRound(a - b),
+  OP_MUL: (a, b) => halfRound(a * b),
+  OP_DIV: (a, b) => halfRound(a / b),
 };
 
 const INT_ARITHMETIC: Readonly<Record<string, Arithmetic>> = {
@@ -129,9 +143,7 @@ const UINT_ARITHMETIC: Readonly<Record<string, Arithmetic>> = {
 
 /** The lane operation of `op` on lanes of `scalar`, its result stored as that scalar holds it. */
 export function arithmeticLane(op: string, scalar: GlslScalar): Arithmetic | undefined {
-  if (isFloat(scalar)) {
-    const operation = FLOAT_ARITHMETIC[op];
-    return operation && ((a, b) => storedLane(scalar, operation(a, b)));
-  }
+  if (scalar === 'float') return FLOAT_ARITHMETIC[op];
+  if (scalar === 'float16') return HALF_ARITHMETIC[op];
   return (scalar === 'int' ? INT_ARITHMETIC : UINT_ARITHMETIC)[op];
 }

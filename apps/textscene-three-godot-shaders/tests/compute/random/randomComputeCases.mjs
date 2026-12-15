@@ -7,7 +7,8 @@ import {
   readArgument,
   resultLane,
 } from '../../../../../scripts/godot-probes/probeShader.mjs';
-import { FLOAT_LANES, WORD_BYTES, wordsHex } from '../caseResources.mjs';
+import { WORD_BYTES, wordsHex } from '../caseResources.mjs';
+import { callClassTolerance, hasFloatLanes } from './callClassTolerance.mjs';
 import { RANDOM_PROGRAMS } from '../../random/randomSet.mjs';
 
 const SHADER = 'random.glsl';
@@ -57,7 +58,7 @@ export function randomComputeCase(program) {
     shader: SHADER,
     resources: [results, ...inputs],
     dispatches: [{ groups: [rows, 1, 1] }],
-    ...(PROBE_TYPES[returns].scalar === 'float' ? { compare: { '0:0': FLOAT_LANES } } : {}),
+    ...(hasFloatLanes(program.source) ? { compare: { '0:0': callClassTolerance(program.source) } } : {}),
   };
 }
 

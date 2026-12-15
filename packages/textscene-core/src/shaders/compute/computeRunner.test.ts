@@ -32,6 +32,28 @@ layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
 void main() { for (;;) result.values[0] += 1u; }
 `;
 
+const LAST_WRITE_RESTORES = `#version 450
+layout(local_size_x = 8) in;
+layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
+void main() {
+  if (gl_LocalInvocationID.x != 0u) return;
+  if (gl_WorkGroupID.x == 0u) result.values[0] = 5u;
+  if (gl_WorkGroupID.x == gl_NumWorkGroups.x - 1u) result.values[0] = 0u;
+}
+`;
+
+const STEPS_PER_LANE = `#version 450
+layout(local_size_x = 8) in;
+layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
+void main() { for (uint pass = 0u; pass < 4u; pass++) result.values[gl_GlobalInvocationID.x] += 1u; }
+`;
+
+const SPECIALISED = `#version 450
+layout(local_size_x_id = 0) in;
+layout(set = 0, binding = 0, std430) buffer Results { uint values[]; } result;
+void main() { result.values[gl_GlobalInvocationID.x] = 1u; }
+`;
+
 function programOf(text: string) {
   const { program, refusal } = compileComputeStage({ path: 'shader.glsl', text });
   if (!program) throw new Error(refusal.message);
@@ -138,6 +160,38 @@ describe('ComputeRunner', () => {
     expect(worker.isTerminated).toBe(true);
   });
 
+  it("keeps a later batch's write of the original value, as one run in group order does", async () => {
+    const runner = new ComputeRunner({ createWorker: fakeWorker, workers: 4 });
+    const program = programOf(LAST_WRITE_RESTORES);
+    const dispatch = dispatchOf(2048, 4);
+
+    const result = await runner.dispatch(program, dispatch);
+
+    expect(result.reason).toContain('4 workers');
+    expect(words(result.bindings[0]!.buffer)).toEqual([0]);
+  });
+
+  it('rejects a split dispatch that runs past its step limit in all, as one run does', async () => {
+    const runner = new ComputeRunner({ createWorker: fakeWorker, workers: 4 });
+    const program = programOf(STEPS_PER_LANE);
+    const invocations = 2048 * 8;
+    const dispatch = dispatchOf(2048, invocations * 4, invocations * 2);
+
+    expect(() => dispatchCompute(program, dispatch)).toThrow('loop passes and calls');
+    await expect(runner.dispatch(program, dispatch)).rejects.toMatchObject({ name: 'StepLimitError' });
+  });
+
+  it('splits by the workgroup size the specialisation gives', async () => {
+    const runner = new ComputeRunner({ createWorker: fakeWorker, workers: 4 });
+    const program = programOf(SPECIALISED);
+    const dispatch = { ...dispatchOf(64, 64 * 256 * 4), specialization: [{ id: 0, value: 256 }] };
+
+    const result = await runner.dispatch(program, dispatch);
+
+    expect(result.statistics.invocations).toBe(64 * 256);
+    expect(result.reason).toContain('4 workers');
+  });
+
   it('rejects a runaway loop with the step limit the worker hit', async () => {
     const runner = new ComputeRunner({ createWorker: fakeWorker, workers: 1 });
 
@@ -152,6 +206,12 @@ describe('ComputeRunner', () => {
     const run = runner.dispatch(programOf(LANES), { groups: [1, 1, 1], bindings: [] });
 
     await expect(run).rejects.toMatchObject({ name: 'ComputeDispatchError' });
+  });
+
+  it('frees what the GPU path keeps when it is released', () => {
+    const gpu = { reasonAgainst: () => undefined, run: vi.fn(), release: vi.fn() };
+    new ComputeRunner({ gpu }).release();
+    expect(gpu.release).toHaveBeenCalledOnce();
   });
 
   it('gives a program the GPU path runs whole to it', async () => {

@@ -319,3 +319,15 @@ function specializationConstant(global: GlobalNode, id: number): SpecializationC
     );
   return { id, name: declarator.name, type: global.type, defaultValue: value.values[0]! };
 }
+
+/** The workgroup size once each `local_size_*_id` takes its specialisation constant's value, if given. */
+export function specialisedWorkgroupSize(
+  program: ComputeProgram,
+  valueOf: (id: number) => number | boolean | undefined
+): [number, number, number] {
+  return program.workgroupSize.map((size, axis) => {
+    const id = program.workgroupSizeIds[axis];
+    const value = id === undefined ? undefined : valueOf(id);
+    return value === undefined ? size : Number(value);
+  }) as [number, number, number];
+}

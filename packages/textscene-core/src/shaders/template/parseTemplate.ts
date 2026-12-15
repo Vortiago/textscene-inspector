@@ -25,6 +25,7 @@ import {
   canonicalType,
   elementOf,
   initialiserPart,
+  isSameType,
   isTypeKeyword,
   type SizedType,
 } from './glslTypes.js';
@@ -191,7 +192,7 @@ class TemplateParser implements TemplateScope {
     if (qualifiers.words.includes('invariant') && !this.isTypeStart())
       return [this.invariant(qualifiers, position)];
     const type = this.typeName();
-    const typeSizes = this.arraySizes();
+    const typeSizes = this.expressions.arraySizes();
     if (this.tokens.peek()?.kind === 'identifier' && this.tokens.peekText(1) === '(')
       return [this.functionDeclaration(arrayOf(type, typeSizes), position)];
     return [this.global(qualifiers, type, position, typeSizes)];
@@ -286,7 +287,7 @@ class TemplateParser implements TemplateScope {
       if (this.tokens.accept('}')) return members;
       const qualifiers = this.qualifiers();
       const base = this.typeName();
-      const typeSizes = this.arraySizes();
+      const typeSizes = this.expressions.arraySizes();
       for (;;) {
         const name = this.tokens.identifier();
         const { type, arraySize } = this.declared(base, typeSizes);
@@ -305,23 +306,9 @@ class TemplateParser implements TemplateScope {
     }
   }
 
-  /** The sizes of `[n][m]`, outermost first, with `RUNTIME_SIZED` for `[]`. */
-  private arraySizes(): number[] {
-    const sizes: number[] = [];
-    while (this.tokens.accept('[')) {
-      sizes.push(this.tokens.peekText() === ']' ? RUNTIME_SIZED : this.arraySize());
-      this.tokens.expect(']');
-    }
-    return sizes;
-  }
-
   /** The type of a name of `base` with the sizes after the name, then `typeSizes` after the type. */
   private declared(base: string, typeSizes: readonly number[] = []): SizedType {
-    return arrayOf(base, [...this.arraySizes(), ...typeSizes]);
-  }
-
-  private arraySize(): number {
-    return this.expressions.arraySize();
+    return arrayOf(base, [...this.expressions.arraySizes(), ...typeSizes]);
   }
 
   private interfaceBlock(qualifiers: GlobalQualifiers, position: SourcePosition): InterfaceBlockNode {
@@ -364,7 +351,7 @@ class TemplateParser implements TemplateScope {
     qualifiers: GlobalQualifiers,
     base: string,
     position: SourcePosition,
-    typeSizes = this.arraySizes()
+    typeSizes = this.expressions.arraySizes()
   ): TemplateDeclaration {
     const flags = {
       isConst: qualifiers.words.includes('const'),
@@ -443,18 +430,14 @@ class TemplateParser implements TemplateScope {
   }
 
   private functionDeclaration(returns: SizedType, position: SourcePosition): TemplateDeclaration {
-    const { type: returnType, arraySize: returnArraySize } = returns;
+    if (returns.arraySize === RUNTIME_SIZED) this.tokens.fail('array size required', position);
     const rname = this.tokens.identifier().text;
     const args = this.parameterList();
     const overloads = this.functions.get(rname) ?? [];
     const sameArguments = overloads.find(
       (overload) =>
         overload.parameters.length === args.length &&
-        overload.parameters.every(
-          (parameter, index) =>
-            parameter.type === args[index]!.type &&
-            (parameter.arraySize ?? 0) === (args[index]!.arraySize ?? 0)
-        )
+        overload.parameters.every((parameter, index) => isSameType(parameter, args[index]!))
     );
     const name = sameArguments?.name ?? (overloads.length === 0 ? rname : `${rname}@${overloads.length + 1}`);
     if (!sameArguments)
@@ -463,8 +446,7 @@ class TemplateParser implements TemplateScope {
         {
           name,
           rname,
-          returnType,
-          ...(returnArraySize !== undefined ? { returnArraySize } : {}),
+          returns,
           parameters: args.map(({ type, qualifier, arraySize }) => ({
             type,
             qualifier,
@@ -475,8 +457,8 @@ class TemplateParser implements TemplateScope {
     const header = {
       name,
       rname,
-      returnType,
-      ...(returnArraySize !== undefined ? { returnArraySize } : {}),
+      returnType: returns.type,
+      ...(returns.arraySize !== undefined ? { returnArraySize: returns.arraySize } : {}),
       arguments: args,
       position,
     };
@@ -498,7 +480,7 @@ class TemplateParser implements TemplateScope {
     for (;;) {
       const qualifiers = this.qualifiers();
       const base = this.typeName();
-      const typeSizes = this.arraySizes();
+      const typeSizes = this.expressions.arraySizes();
       const nameToken = this.tokens.peek()?.kind === 'identifier' ? this.tokens.next() : undefined;
       const { type, arraySize } = this.declared(base, typeSizes);
       const qualifier: Qualifier =
@@ -746,7 +728,7 @@ class TemplateParser implements TemplateScope {
     const base = this.typeName();
     const { type, declarators } = this.declarators(
       base,
-      this.arraySizes(),
+      this.expressions.arraySizes(),
       { isConst, isReadOnly: false },
       this.scope
     );

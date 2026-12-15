@@ -1,9 +1,12 @@
 import { computePasses, type ComputePass } from '../../template/compute/computePasses.js';
-import { emitComputePass, type ComputeDraw } from '../../template/compute/emitComputePass.js';
+import {
+  emitComputePass,
+  UnemittedCallError,
+  type ComputeDraw,
+} from '../../template/compute/emitComputePass.js';
 import type { ComputeProgram } from '../computeProgram.js';
 import { formatOfName } from '../cpu/images.js';
 import { hasCrossGroupAtomics } from '../groupIndependence.js';
-import { everyExpressionIn, isCall } from '../../language/treeWalk.js';
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -18,17 +21,6 @@ const isFloatImage = (format: string | undefined) => {
   const encoding = format && formatOfName(format)?.encoding;
   return encoding === 'float' || encoding === 'half' || encoding === 'unorm';
 };
-
-/** Built-ins no Godot compute template calls, so the WebGL2 passes have no emitter for them. */
-const UNEMITTED_CALLS = new Set(['imageSize', 'imageSamples']);
-
-/** The first call in `program` the WebGL2 passes do not emit, or nothing. */
-function unemittedCall(program: ComputeProgram): string | undefined {
-  const calls = program.stage.declarations.flatMap((declaration) =>
-    declaration.kind === 'function' ? [...everyExpressionIn(declaration.body)].filter(isCall) : []
-  );
-  return calls.find((call) => UNEMITTED_CALLS.has(call.function))?.function;
-}
 
 /** Why the program needs the CPU path, from what it declares, or nothing. */
 function declaredReason(program: ComputeProgram): string | undefined {
@@ -49,8 +41,6 @@ function declaredReason(program: ComputeProgram): string | undefined {
   if (program.specializationConstants.length > 0)
     return 'specialisation constants, which the WebGL2 path does not set';
   if (hasCrossGroupAtomics(program)) return 'an atomic whose returned value a draw cannot give';
-  const unemitted = unemittedCall(program);
-  if (unemitted) return `a call to ${unemitted}, which the WebGL2 passes do not emit`;
   return undefined;
 }
 
@@ -73,6 +63,7 @@ export function webgl2Plan(program: ComputeProgram): Webgl2Plan {
   try {
     return { draws: passes.map((pass) => emitComputePass(pass)) };
   } catch (error) {
+    if (error instanceof UnemittedCallError) return { reason: error.message };
     return { reason: `the WebGL2 passes cannot emit it: ${messageOf(error)}` };
   }
 }

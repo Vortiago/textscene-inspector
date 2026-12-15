@@ -33,7 +33,11 @@ function replyTo(
       error: { name: 'Error', message: `expected program ${request.program} on the worker, found none` },
     };
   try {
-    return { job: request.job, ok: true, output: dispatchGroups(program, request.dispatch, request.range) };
+    const output = dispatchGroups(program, request.dispatch, request.range, {
+      ownsBytes: true,
+      recordsWrites: request.recordsWrites,
+    });
+    return { job: request.job, ok: true, output };
   } catch (error) {
     return { job: request.job, ok: false, error: sentError(error) };
   }

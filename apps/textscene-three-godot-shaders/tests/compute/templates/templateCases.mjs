@@ -73,7 +73,11 @@ const caseResource = (resource) => ({
 
 const keyOf = ({ set, binding }) => `${set}:${binding}`;
 
-/** The template's file and every file it includes, by its key. */
+/** The module's key for an include path: a `thirdparty/` include starts at Godot's tree root. */
+const keyOfInclude = (path) =>
+  path.includes('thirdparty/') ? path.slice(path.indexOf('thirdparty/')) : path;
+
+/** The template's file and every file it includes, each by the path its includer reads it at. */
 function filesOf(api, templateFiles, key, text) {
   const files = { [key]: text };
   const compilation = api.compileCompute({
@@ -81,7 +85,7 @@ function filesOf(api, templateFiles, key, text) {
     text,
     version: text.startsWith('#[versions]') ? VERSION : undefined,
     readInclude: (path) => {
-      const included = templateFiles[path];
+      const included = templateFiles[keyOfInclude(path)];
       if (included !== undefined) files[path] = included;
       return included;
     },

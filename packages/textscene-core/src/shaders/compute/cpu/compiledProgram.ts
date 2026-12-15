@@ -4,14 +4,14 @@ import { everyExpressionIn, isCall, someIn } from '../../language/treeWalk.js';
 import { glslShapeOf } from '../../template/glslTypes.js';
 import type { GlobalNode, InterfaceBlockNode } from '../../template/templateTree.js';
 import { ComputeRefusal } from '../computeRefusal.js';
-import { structsOf, type ComputeProgram } from '../computeProgram.js';
+import { specialisedWorkgroupSize, structsOf, type ComputeProgram } from '../computeProgram.js';
 import { isBarrier } from './calls.js';
 import { ExpressionCompiler } from './expressions.js';
 import { step, type Frame, type Invocation, type RunState } from './frame.js';
 import { convertedLane, type Value } from './lanes.js';
 import type { Evaluate } from './places.js';
 import { Scope, type Binding } from './scope.js';
-import { FLOW, StatementCompiler, type Flow, type Execute, type Steps } from './statements.js';
+import { FLOW, StatementCompiler, stepsOf, type Flow, type Execute, type Steps } from './statements.js';
 import { cloned, zeroValue, type StructOf } from './values.js';
 
 /** A user function, compiled: how a call enters it and runs its body. */
@@ -91,11 +91,7 @@ export class CompiledProgram implements ProgramContext {
   ) {
     this.structOf = structsOf(program.stage);
     for (const name of COMPUTE_BUILT_INS) this.scope.declare(name, { kind: 'built-in', name });
-    this.workgroupSize = program.workgroupSize.map((size, axis) => {
-      const id = program.workgroupSizeIds[axis];
-      const value = id === undefined ? undefined : specialization.get(id);
-      return value === undefined ? size : Number(value);
-    }) as [number, number, number];
+    this.workgroupSize = specialisedWorkgroupSize(program, (id) => specialization.get(id));
     this.declareStage();
     this.findWaitingFunctions();
     const main = this.functionNodes.get('main');
@@ -134,9 +130,10 @@ export class CompiledProgram implements ProgramContext {
 
   /** Each invocation's private globals, their initialisers run in the invocation (GLSL 4.60, 4.3). */
   initialGlobals(invocation: Invocation, shared: Value[], run: RunState): void {
+    if (this.globalInits.length === 0) return;
     const frame: Frame = { locals: [], invocation, shared, run };
     for (const { index, value, zero } of this.globalInits)
-      invocation.globals[index] = value ? cloned(value(frame)) : cloned(zero);
+      invocation.globals[index] = value ? value(frame) : cloned(zero);
   }
 
   private declareStage(): void {
@@ -219,7 +216,7 @@ export class CompiledProgram implements ProgramContext {
         const index = this.globalCount++;
         this.globalInits.push({
           index,
-          value: value && compiler.expression(value),
+          value: value && compiler.owned(value),
           zero: zeroValue(global.type, arraySize, this.structOf),
         });
         this.scope.declare(name, { kind: 'global', index });
@@ -288,15 +285,17 @@ export class CompiledProgram implements ProgramContext {
       enter: (caller, args) => {
         step(caller, node.position);
         const locals = new Array<Value>(slots.count);
-        parameterSlots.forEach((slot, index) => (locals[slot] = args[index]!));
+        for (let index = 0; index < parameterSlots.length; index++)
+          locals[parameterSlots[index]!] = args[index]!;
         return { locals, invocation: caller.invocation, shared: caller.shared, run: caller.run };
       },
       run: (frame) => void compiled.run!(frame),
       steps: (frame) => compiled.steps!(frame),
     };
     this.functions.set(key, fn);
-    if (isWaiting) compiled.steps = statements.steppedBlock(node.body.statements);
-    else compiled.run = statements.block(node.body.statements);
+    const body = statements.block(node.body.statements);
+    if (isWaiting) compiled.steps = stepsOf(body);
+    else compiled.run = body.run;
     return fn;
   }
 }

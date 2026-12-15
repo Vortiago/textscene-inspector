@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import * as TSL from 'three/tsl';
 import {
   int,
   ivec3,
@@ -14,7 +15,11 @@ import {
   vertexIndex,
 } from 'three/tsl';
 import type { Node, TextureNode, UniformNode } from 'three/webgpu';
+import { compositeOf } from '../../language/builtInComposites.js';
 import type { Value } from '../../language/emitValue.js';
+import { isTextureFunction } from '../../language/textureCalls.js';
+import { everyExpressionIn, isCall } from '../../language/treeWalk.js';
+import type { InstructionRow } from '../../language/instructionTable.generated.js';
 import { readAsStored } from '../../language/readAsStored.js';
 import { BoundNodeMaterial } from '../../uniforms/boundMaterial.js';
 import {
@@ -73,6 +78,40 @@ export function namedComputeDraw(draw: ComputeDraw, path: string, defines: strin
   return draw;
 }
 
+/** three/tsl's exports by lower-case name, which finds `inverseSqrt` for GLSL's `inversesqrt`. */
+const TSL_FUNCTIONS = new Set(
+  Object.entries(TSL)
+    .filter(([, member]) => typeof member === 'function')
+    .map(([name]) => name.toLowerCase())
+);
+
+/** Whether the emitter has a node for a built-in: a texture call, a composite or a three/tsl function. */
+const isCallEmitted = (name: string, row: InstructionRow) =>
+  isTextureFunction(name) ||
+  TSL_FUNCTIONS.has(name.toLowerCase()) ||
+  (row.args !== undefined && compositeOf(name, row.args) !== undefined);
+
+/** A call the emitter has no node for, which a draw of the program would only fail to link. */
+export class UnemittedCallError extends Error {
+  constructor(readonly call: string) {
+    super(`a call to ${call}, which the WebGL2 passes do not emit`);
+  }
+}
+
+/** Throws `UnemittedCallError` for the first built-in `pass` calls the emitter has no node for. */
+function checkCallsEmitted(pass: ComputePass): void {
+  for (const declaration of pass.stage.declarations) {
+    if (declaration.kind !== 'function') continue;
+    for (const expression of everyExpressionIn(declaration.body))
+      if (
+        isCall(expression) &&
+        expression.row.id !== 'OP_CALL' &&
+        !isCallEmitted(expression.function, expression.row)
+      )
+        throw new UnemittedCallError(expression.function);
+  }
+}
+
 /** A pass's own nodes read every texture: the caller gives none. */
 const NO_TEXTURES: ReadonlyMap<string, TextureNode> = new Map();
 
@@ -83,6 +122,7 @@ export function emitComputePass(
   buffersApart: BuffersApart = {},
   textures: ReadonlyMap<string, TextureNode> = NO_TEXTURES
 ): ComputeDraw {
+  checkCallsEmitted(pass);
   const target = pass.target;
   if (target.kind === 'scatter' || target.kind === 'element' || (target.kind === 'tile' && !target.fill))
     return emitScatterPass(pass, pointTargetOf(target, buffersApart), inputs);

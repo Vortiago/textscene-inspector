@@ -7,7 +7,13 @@ export type StructOf = (type: string) => StructNode | undefined;
 
 /** A deep copy: a store keeps its own lanes, so a later write to one place leaves the other. */
 export function cloned(value: Value): Value {
-  return Array.isArray(value) ? value.map(cloned) : value;
+  if (!Array.isArray(value)) return value;
+  const copy = value.slice();
+  for (let index = 0; index < copy.length; index++) {
+    const part = copy[index]!;
+    if (Array.isArray(part)) copy[index] = cloned(part);
+  }
+  return copy;
 }
 
 /** Shared and private memory start at zero; GLSL leaves them undefined, and a zero is one defined answer. */

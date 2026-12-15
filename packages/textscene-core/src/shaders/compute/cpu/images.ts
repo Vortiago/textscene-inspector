@@ -99,6 +99,13 @@ export class BoundImage {
     this.view = new DataView(bytes);
   }
 
+  /** Set by `recordWrites`: a byte is 1 once a store reaches it. */
+  written: Uint8Array | undefined;
+
+  recordWrites(): void {
+    this.written = new Uint8Array(this.bytes.byteLength);
+  }
+
   /** An image of no texels in this one's format, which an element index past an array's end reads. */
   get empty(): BoundImage {
     return new BoundImage(new ArrayBuffer(0), this.format, 0, 0, 0, this.sampler);
@@ -125,14 +132,22 @@ export class BoundImage {
   /** The channels of a texel as numbers, the format's missing channels as GLSL fills them: 0, 0, 1. */
   load(x: number, y: number, z: number): number[] {
     const out = [0, 0, 0, 1];
-    const offset = this.offsetOf(x, y, z);
-    for (let channel = 0; channel < this.format.channels; channel++)
-      out[channel] = this.readChannel(offset + channel * this.format.channelBytes);
+    this.loadInto(x, y, z, out, 0);
     return out;
+  }
+
+  /** `load` into `out` from `at`, for a caller that reads many texels into one array. */
+  loadInto(x: number, y: number, z: number, out: number[] | Float32Array, at: number): void {
+    const offset = this.offsetOf(x, y, z);
+    const { channels, channelBytes } = this.format;
+    for (let channel = 0; channel < 4; channel++)
+      out[at + channel] =
+        channel < channels ? this.readChannel(offset + channel * channelBytes) : channel === 3 ? 1 : 0;
   }
 
   store(x: number, y: number, z: number, channels: readonly number[]): void {
     const offset = this.offsetOf(x, y, z);
+    this.written?.fill(1, offset, offset + this.format.channels * this.format.channelBytes);
     for (let channel = 0; channel < this.format.channels; channel++)
       this.writeChannel(offset + channel * this.format.channelBytes, channels[channel]!);
   }

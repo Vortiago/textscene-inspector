@@ -135,6 +135,10 @@ export interface SizedType {
   readonly arraySize?: number;
 }
 
+/** Whether two types are one: the same element type and the same outermost array size, none for a value. */
+export const isSameType = (a: SizedType, b: SizedType): boolean =>
+  a.type === b.type && (a.arraySize ?? 0) === (b.arraySize ?? 0);
+
 /** Outermost first, inner sizes in the element type: `vec4 a[7][5]` is 7 of `vec4[5]`. */
 export function arrayOf(type: string, sizes: readonly number[]): SizedType {
   const [outer, ...inner] = sizes;

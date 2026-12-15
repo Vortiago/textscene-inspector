@@ -142,17 +142,29 @@ function imageProblem(resource: ComputeResource, where: string, image: ComputeIm
 }
 
 /** Godot rounds a buffer's size up, so a runtime-sized array's `length()` counts the padding too. */
+const aligned = (buffer: ArrayBuffer) =>
+  buffer.byteLength % VULKAN_BUFFER_ALIGNMENT === 0 ? buffer : alignedCopy(buffer);
+
 function alignedCopy(buffer: ArrayBuffer): ArrayBuffer {
   const aligned = new ArrayBuffer(roundUp(buffer.byteLength, VULKAN_BUFFER_ALIGNMENT));
   new Uint8Array(aligned).set(new Uint8Array(buffer));
   return aligned;
 }
 
-/** Copies of the bound bytes, so the dispatch writes its own and leaves the caller's. */
+/** How one batch of a dispatch binds and reports its bytes. */
+export interface BatchOptions {
+  /** The dispatch is this batch's own clone, as a worker receives it, so its bytes need no copy. */
+  readonly ownsBytes?: boolean;
+  /** Report which bytes the batch stored, so batches merge as one run in group order. */
+  readonly recordsWrites?: boolean;
+}
+
+/** The bound bytes, copied unless the batch owns them, so the dispatch leaves the caller's. */
 function boundState(
   program: ComputeProgram,
   dispatch: ComputeDispatch,
-  byKey: ReadonlyMap<string, ComputeBinding>
+  byKey: ReadonlyMap<string, ComputeBinding>,
+  { ownsBytes = false, recordsWrites = false }: BatchOptions
 ) {
   const byBinding = new Map<string, BoundMemory>();
   const memories = program.resources.map((resource) => {
@@ -160,7 +172,8 @@ function boundState(
     const buffer = byKey.get(key)?.buffer;
     if (!buffer) return undefined;
     // Two blocks at one binding alias one buffer, as Godot's shader compiler accepts.
-    const memory = byBinding.get(key) ?? new BoundMemory(alignedCopy(buffer));
+    const memory = byBinding.get(key) ?? new BoundMemory(ownsBytes ? aligned(buffer) : alignedCopy(buffer));
+    if (recordsWrites && !memory.written) memory.recordWrites();
     byBinding.set(key, memory);
     return memory;
   });
@@ -168,15 +181,21 @@ function boundState(
   const images = program.resources.map((resource) => {
     const binding = byKey.get(keyOf(resource));
     const given = binding?.images ?? (binding?.image ? [binding.image] : undefined);
-    return given?.map(boundImage);
+    return given?.map((image) => {
+      const bound = boundImageOver(image, ownsBytes ? image.bytes : image.bytes.slice(0));
+      if (recordsWrites) bound.recordWrites();
+      return bound;
+    });
   });
   const pushBytes = dispatch.pushConstant?.slice(0) ?? new ArrayBuffer(0);
   return { memories: [...memories, new BoundMemory(pushBytes)], images, samplers };
 }
 
-export const boundImage = (image: ComputeImage) =>
+export const boundImage = (image: ComputeImage) => boundImageOver(image, image.bytes.slice(0));
+
+const boundImageOver = (image: ComputeImage, bytes: ArrayBuffer) =>
   new BoundImage(
-    image.bytes.slice(0),
+    bytes,
     formatOfName(image.format)!,
     image.width,
     image.height,
@@ -256,17 +275,21 @@ export function withBindingBytes(
 export interface GroupsResult extends Omit<ComputeResult, 'path' | 'reason'> {
   readonly statistics: { readonly groups: number; readonly invocations: number; readonly steps: number };
   readonly invalidAccesses: number;
+  /** Per binding and element, the mask of bytes stored, when the batch records writes. */
+  readonly writes?: readonly (readonly ArrayBuffer[])[];
+  readonly lastStep?: SourcePosition;
 }
 
 /** Runs the workgroups of `range` on the CPU in this thread, over copies of the bound bytes. */
 export function dispatchGroups(
   program: ComputeProgram,
   dispatch: ComputeDispatch,
-  range: GroupRange
+  range: GroupRange,
+  options: BatchOptions = {}
 ): GroupsResult {
   const byKey = bindingsByKey(dispatch);
   const compiled = compiledFor(program, dispatch.specialization, dispatch.trace !== undefined);
-  const { memories, images, samplers } = boundState(program, dispatch, byKey);
+  const { memories, images, samplers } = boundState(program, dispatch, byKey, options);
   const run: RunState = {
     memories,
     images,
@@ -280,13 +303,19 @@ export function dispatchGroups(
   };
   runGroups(compiled, run, range);
   const keys = program.resources.map(keyOf);
+  const written = program.resources.flatMap((_, index) => {
+    if (keys.indexOf(keys[index]!) !== index) return [];
+    const memory = memories[index];
+    const bound = images[index] ?? (memory ? [memory] : []);
+    return [bound.map((each) => each.written?.buffer)];
+  });
   const bindings = program.resources.flatMap((resource, index): ComputeBinding[] => {
     if (keys.indexOf(keys[index]!) !== index) return [];
     const given = byKey.get(keyOf(resource))!;
     const bound = images[index];
     return [
       withBindingBytes(given, given, (original, element) =>
-        bound ? bound[element]!.bytes : memories[index]!.bytes.slice(0, original.byteLength)
+        bound ? bound[element]!.bytes : trimmed(memories[index]!.bytes, original.byteLength)
       ),
     ];
   });
@@ -296,10 +325,16 @@ export function dispatchGroups(
     bindings,
     statistics: { groups, invocations, steps: run.steps },
     invalidAccesses: run.invalidAccesses,
+    ...(options.recordsWrites ? { writes: written as ArrayBuffer[][] } : {}),
+    ...(run.lastStep ? { lastStep: run.lastStep } : {}),
     ...(run.firstInvalidAccess ? { firstInvalidAccess: run.firstInvalidAccess } : {}),
     ...(run.trace ? { trace: run.trace } : {}),
   };
 }
+
+/** The bytes the caller bound, without the alignment padding, copied only when there is padding. */
+const trimmed = (bytes: ArrayBuffer, byteLength: number) =>
+  bytes.byteLength === byteLength ? bytes : bytes.slice(0, byteLength);
 
 /** Why a dispatch ran on the CPU in this thread. */
 const IN_THREAD_REASON = 'the host gave no worker, so the CPU dispatch runs in this thread';

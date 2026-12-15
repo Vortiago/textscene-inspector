@@ -6,7 +6,6 @@ import type { ComputeProgram, ComputeResource } from '../computeProgram.js';
 import { BoundImage, DEFAULT_SAMPLER, formatOfName } from '../cpu/images.js';
 import {
   bindingsByKey,
-  boundImage,
   groupCountOf,
   invocationsOf,
   keyOf,
@@ -23,17 +22,28 @@ export interface ComputeGpu {
   /** Nothing when the path runs every part of `program`. */
   reasonAgainst(program: ComputeProgram): string | undefined;
   run(program: ComputeProgram, dispatch: ComputeDispatch): Promise<ComputeResult>;
+  /** Frees what the path keeps between dispatches. */
+  release?(): void;
 }
 
 const CHANNELS = 4;
 
-/** Each texel as four floats, as a float target holds it. */
-function floatTexels(image: ComputeImage): Float32Array {
-  const bound = boundImage(image);
-  const texels = new Float32Array(image.width * image.height * CHANNELS);
+/** A bound image's bytes read as they are: the caller reads them and never stores, so no copy is made. */
+const readOnlyImage = (image: ComputeImage) =>
+  new BoundImage(
+    image.bytes,
+    formatOfName(image.format)!,
+    image.width,
+    image.height,
+    image.depth ?? 1,
+    image.sampler ?? DEFAULT_SAMPLER
+  );
+
+/** Writes each texel of `image` as four floats, as a float target holds it, into `texels`. */
+function writeFloatTexels(image: ComputeImage, texels: Float32Array): void {
+  const bound = readOnlyImage(image);
   for (let y = 0; y < image.height; y++)
-    for (let x = 0; x < image.width; x++) texels.set(bound.load(x, y, 0), (y * image.width + x) * CHANNELS);
-  return texels;
+    for (let x = 0; x < image.width; x++) bound.loadInto(x, y, 0, texels, (y * image.width + x) * CHANNELS);
 }
 
 const WRAPS = {
@@ -42,28 +52,40 @@ const WRAPS = {
   mirror: THREE.MirroredRepeatWrapping,
 } as const;
 
-function inputTexture(image: ComputeImage): THREE.DataTexture {
+/** The GPU side of one program's image: its input texture, and its target where the program stores it. */
+interface ImageResources {
+  readonly texture: THREE.DataTexture;
+  readonly target: THREE.WebGLRenderTarget | undefined;
+}
+
+/** The texture and target of an image of `width` by `height`, built once and then filled by each dispatch. */
+function createResources(image: ComputeImage, isStored: boolean, renderer: THREE.WebGLRenderer) {
   const texture = new THREE.DataTexture(
-    floatTexels(image),
+    new Float32Array(image.width * image.height * CHANNELS),
     image.width,
     image.height,
     THREE.RGBAFormat,
     THREE.FloatType
   );
+  const target = isStored
+    ? new THREE.WebGLRenderTarget(image.width, image.height, {
+        type: THREE.FloatType,
+        depthBuffer: false,
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+      })
+    : undefined;
+  if (target) renderer.initRenderTarget(target);
+  return { texture, target };
+}
+
+/** Uploads `image`'s texels and sampler to the resources' texture, which a dispatch reads. */
+function uploadInput(image: ComputeImage, { texture }: ImageResources): void {
+  writeFloatTexels(image, texture.image.data as Float32Array);
   const { filter, repeat } = image.sampler ?? DEFAULT_SAMPLER;
   texture.magFilter = texture.minFilter = filter === 'linear' ? THREE.LinearFilter : THREE.NearestFilter;
   texture.wrapS = texture.wrapT = WRAPS[repeat];
   texture.needsUpdate = true;
-  return texture;
-}
-
-function storedTarget(image: ComputeImage): THREE.WebGLRenderTarget {
-  return new THREE.WebGLRenderTarget(image.width, image.height, {
-    type: THREE.FloatType,
-    depthBuffer: false,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
-  });
 }
 
 /** The target's texels in the image's own format, each channel rounded as a store to it rounds. */
@@ -81,10 +103,12 @@ function readBack(
     image.height,
     1
   );
+  const texel: number[] = new Array(CHANNELS).fill(0);
   for (let y = 0; y < image.height; y++)
     for (let x = 0; x < image.width; x++) {
       const at = (y * image.width + x) * CHANNELS;
-      bound.store(x, y, 0, texels.subarray(at, at + CHANNELS) as unknown as number[]);
+      for (let channel = 0; channel < CHANNELS; channel++) texel[channel] = texels[at + channel]!;
+      bound.store(x, y, 0, texel);
     }
   return bound.bytes;
 }
@@ -107,6 +131,9 @@ function withShaderErrors(renderer: THREE.WebGLRenderer, draw: () => void): void
   if (log !== undefined) throw new Error(`a WebGL2 program fails to link: ${log}`);
 }
 
+/** Programs whose images stay on the GPU between dispatches: a program past it loses its oldest's. */
+const PROGRAMS_KEPT = 8;
+
 /** Runs programs the existing WebGL2 passes represent whole, on `renderer`, reading each image back. */
 export class Webgl2Compute implements ComputeGpu {
   /** Each program's plan, made once: its dispatch, or why it has none. */
@@ -118,6 +145,9 @@ export class Webgl2Compute implements ComputeGpu {
   /** Why each program whose run failed cannot run here, so a later dispatch does not try again. */
   private readonly failures = new WeakMap<ComputeProgram, string>();
 
+  /** Image resources per program, oldest first: written by `resourcesOf`, cleared by `release`. */
+  private readonly kept = new Map<ComputeProgram, Map<string, ImageResources>>();
+
   /** Gives `renderer` a nodes handler where it has none; a renderer that draws a scene already has one. */
   constructor(private readonly renderer: THREE.WebGLRenderer) {
     installNodesHandler(renderer, 'linear');
@@ -126,6 +156,52 @@ export class Webgl2Compute implements ComputeGpu {
   reasonAgainst(program: ComputeProgram): string | undefined {
     const plan = this.plans(program);
     return 'reason' in plan ? plan.reason : this.failures.get(program);
+  }
+
+  /** Disposes every texture, target and draw this keeps; a later dispatch builds them again. */
+  release(): void {
+    for (const program of [...this.kept.keys()]) this.forget(program);
+  }
+
+  private forget(program: ComputeProgram): void {
+    for (const { texture, target } of this.kept.get(program)?.values() ?? []) {
+      texture.dispose();
+      target?.dispose();
+    }
+    this.kept.delete(program);
+    const plan = this.plans(program);
+    if ('dispatch' in plan) plan.dispatch.dispose();
+  }
+
+  private resourcesOf(program: ComputeProgram): Map<string, ImageResources> {
+    const found = this.kept.get(program);
+    if (found) {
+      this.kept.delete(program);
+      this.kept.set(program, found);
+      return found;
+    }
+    if (this.kept.size >= PROGRAMS_KEPT) this.forget(this.kept.keys().next().value!);
+    const made = new Map<string, ImageResources>();
+    this.kept.set(program, made);
+    return made;
+  }
+
+  /** The resources of `resource`'s image: those kept for its size, or new ones that replace the rest. */
+  private imageResources(
+    kept: Map<string, ImageResources>,
+    name: string,
+    image: ComputeImage,
+    isStored: boolean
+  ): ImageResources {
+    const found = kept.get(name);
+    const { width, height } = found?.texture.image ?? {};
+    if (found && width === image.width && height === image.height && !!found.target === isStored)
+      return found;
+    found?.texture.dispose();
+    found?.target?.dispose();
+    const made = createResources(image, isStored, this.renderer);
+    kept.set(name, made);
+    return made;
   }
 
   async run(program: ComputeProgram, dispatch: ComputeDispatch): Promise<ComputeResult> {
@@ -137,49 +213,53 @@ export class Webgl2Compute implements ComputeGpu {
     const stored = new Set(
       tiled.draws.flatMap((draw) => (draw.target.kind === 'image' ? [draw.target.name] : []))
     );
-    const textures: THREE.Texture[] = [];
     const targets = new Map<string, StoredImage>();
-    const values: Record<string, unknown> = {};
+    const values = this.uploadImages(program, imageOf, stored, targets);
     try {
-      for (const resource of program.resources) {
-        const image = imageOf(resource);
-        const input = inputTexture(image);
-        textures.push(input);
-        values[resource.name] = input;
-        if (!stored.has(resource.name)) continue;
-        // A stored image's loads read its texels from before the dispatch, as WebGL reads no drawn texture.
-        values[computeLoadedName(resource.name)] = input;
-        const target = storedTarget(image);
-        this.renderer.initRenderTarget(target);
-        this.renderer.copyTextureToTexture(input, target.texture);
-        targets.set(resource.name, { target, size: [image.width, image.height] });
-      }
-      try {
-        withShaderErrors(this.renderer, () => tiled.run(this.renderer, dispatch.groups, values, targets));
-      } catch (error) {
-        this.failures.set(program, `its run failed: ${messageOf(error)}`);
-        throw error;
-      }
-      const bindings = program.resources.map((resource): ComputeBinding => {
-        const given = byKey.get(keyOf(resource))!;
-        const target = targets.get(resource.name);
-        if (!target) return given;
-        return {
-          ...given,
-          image: { ...given.image!, bytes: readBack(this.renderer, target.target, given.image!) },
-        };
-      });
-      const groups = groupCountOf(dispatch);
-      const invocations = invocationsOf(program.workgroupSize, groups);
-      return {
-        bindings,
-        path: 'webgl2',
-        reason: 'the existing WebGL2 passes run every part of the program',
-        statistics: { groups, invocations },
-      };
-    } finally {
-      for (const texture of textures) texture.dispose();
-      for (const { target } of targets.values()) target.dispose();
+      withShaderErrors(this.renderer, () => tiled.run(this.renderer, dispatch.groups, values, targets));
+    } catch (error) {
+      this.failures.set(program, `its run failed: ${messageOf(error)}`);
+      throw error;
     }
+    const bindings = program.resources.map((resource): ComputeBinding => {
+      const given = byKey.get(keyOf(resource))!;
+      const target = targets.get(resource.name);
+      if (!target) return given;
+      return {
+        ...given,
+        image: { ...given.image!, bytes: readBack(this.renderer, target.target, given.image!) },
+      };
+    });
+    const groups = groupCountOf(dispatch);
+    const invocations = invocationsOf(program.workgroupSize, groups);
+    return {
+      bindings,
+      path: 'webgl2',
+      reason: 'the existing WebGL2 passes run every part of the program',
+      statistics: { groups, invocations },
+    };
+  }
+
+  /** Fills each kept texture with the dispatch's texels; a stored image's target joins `targets`. */
+  private uploadImages(
+    program: ComputeProgram,
+    imageOf: (resource: ComputeResource) => ComputeImage,
+    stored: ReadonlySet<string>,
+    targets: Map<string, StoredImage>
+  ): Record<string, unknown> {
+    const kept = this.resourcesOf(program);
+    const values: Record<string, unknown> = {};
+    for (const resource of program.resources) {
+      const image = imageOf(resource);
+      const resources = this.imageResources(kept, resource.name, image, stored.has(resource.name));
+      uploadInput(image, resources);
+      values[resource.name] = resources.texture;
+      if (!resources.target) continue;
+      // A stored image's loads read its texels from before the dispatch, as WebGL reads no drawn texture.
+      values[computeLoadedName(resource.name)] = resources.texture;
+      this.renderer.copyTextureToTexture(resources.texture, resources.target.texture);
+      targets.set(resource.name, { target: resources.target, size: [image.width, image.height] });
+    }
+    return values;
   }
 }

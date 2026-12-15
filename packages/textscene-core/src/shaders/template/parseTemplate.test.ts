@@ -189,6 +189,30 @@ describe('parseTemplateStage', () => {
     );
   });
 
+  it('refuses an array of arrays constructor whose elements differ in size', () => {
+    expect(() =>
+      inFunction('float a[2][3] = float[2][3](float[3](1.0, 2.0, 3.0), float[4](1.0, 2.0, 3.0, 4.0));')
+    ).toThrow("cannot convert from 'float[4]' to 'float[3]'");
+  });
+
+  it('refuses an array of arrays constructor whose element is a scalar', () => {
+    expect(() => inFunction('float a[2][3] = float[2][3](1.0, 2.0);')).toThrow(
+      "cannot convert from 'float' to 'float[3]'"
+    );
+  });
+
+  it('refuses a function that returns an array of no size, as glslang does', () => {
+    expect(() => printed('float[] f() { return float[](1.0); }\nvoid main() {}')).toThrow(
+      'array size required'
+    );
+  });
+
+  it('reads a function that returns an array of arrays', () => {
+    expect(
+      printed('float[2][3] f() { return float[2][3](float[3](1.0, 2.0, 3.0), float[3](4.0, 5.0, 6.0)); }')
+    ).toContain('float[3][2] f()');
+  });
+
   it('refuses a struct constructor of too few arguments by its name', () => {
     expect(() => printed('struct S { float a; float b; };\nvoid main() { S s = S(1.0); }')).toThrow(
       'wrong number of arguments for S'

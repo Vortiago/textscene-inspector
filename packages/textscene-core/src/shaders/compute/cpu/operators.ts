@@ -1,23 +1,52 @@
 import { glslShapeOf, type GlslShape } from '../../template/glslTypes.js';
-import { arithmeticLane, storedLane, type Lane, type Value } from './lanes.js';
+import { arithmeticLane, laneStorer, type Lane, type Value } from './lanes.js';
 import { equalValues } from './values.js';
 
 /** A binary operation on two evaluated operands. */
 export type Binary = (a: Value, b: Value) => Value;
 
-/** `fn` on each lane, or on the lane itself. */
-export function eachLane(value: Value, fn: (lane: Lane) => Lane): Value {
-  return Array.isArray(value) ? (value as Lane[]).map(fn) : fn(value);
+/** `fn` on each lane of a vector operand, or on a scalar operand itself. */
+export function mapLanes<In extends Lane, Out extends Lane>(
+  isScalar: boolean,
+  fn: (lane: In) => Out
+): (value: Value) => Value {
+  if (isScalar) return fn as unknown as (value: Value) => Value;
+  return (value) => {
+    const lanes = value as In[];
+    const out = new Array<Out>(lanes.length);
+    for (let index = 0; index < lanes.length; index++) out[index] = fn(lanes[index]!);
+    return out;
+  };
 }
 
 /** `fn` on matching lanes; a scalar operand stands for each lane of the other. */
-export function eachLanePair(a: Value, b: Value, fn: (a: Lane, b: Lane) => Lane): Value {
-  if (Array.isArray(a)) {
-    if (Array.isArray(b)) return (a as Lane[]).map((lane, index) => fn(lane, b[index] as Lane));
-    return (a as Lane[]).map((lane) => fn(lane, b));
-  }
-  if (Array.isArray(b)) return (b as Lane[]).map((lane) => fn(a, lane));
-  return fn(a, b);
+export function mapLanePairs<In extends Lane, Out extends Lane>(
+  isLeftScalar: boolean,
+  isRightScalar: boolean,
+  fn: (a: In, b: In) => Out
+): Binary {
+  if (isLeftScalar && isRightScalar) return fn as unknown as Binary;
+  if (isLeftScalar)
+    return (a, b) => {
+      const lanes = b as In[];
+      const out = new Array<Out>(lanes.length);
+      for (let index = 0; index < lanes.length; index++) out[index] = fn(a as In, lanes[index]!);
+      return out;
+    };
+  if (isRightScalar)
+    return (a, b) => {
+      const lanes = a as In[];
+      const out = new Array<Out>(lanes.length);
+      for (let index = 0; index < lanes.length; index++) out[index] = fn(lanes[index]!, b as In);
+      return out;
+    };
+  return (a, b) => {
+    const lanes = a as In[];
+    const others = b as In[];
+    const out = new Array<Out>(lanes.length);
+    for (let index = 0; index < lanes.length; index++) out[index] = fn(lanes[index]!, others[index]!);
+    return out;
+  };
 }
 
 export const shapeOf = (type: string): GlslShape => {
@@ -28,13 +57,16 @@ export const shapeOf = (type: string): GlslShape => {
 
 const isMatrix = (shape: GlslShape) => shape.columns > 1;
 
+/** Whether a value of `shape` is one lane, held bare and not in an array. */
+export const isScalarShape = (shape: GlslShape) => shape.columns * shape.rows === 1;
+
 /** Column-major lane `row` of `column` in a matrix of `rows` rows. */
 const at = (matrix: readonly number[], rows: number, column: number, row: number) =>
   matrix[column * rows + row]!;
 
 /** The linear-algebra product of GLSL's `*` when either side is a matrix (GLSL 4.60, 5.10). */
 function matrixProduct(left: GlslShape, right: GlslShape): Binary {
-  const round = (value: number) => storedLane(left.scalar, value);
+  const round = laneStorer(left.scalar);
   if (isMatrix(left) && isMatrix(right))
     return (a, b) =>
       Array.from({ length: right.columns * left.rows }, (_, lane) => {
@@ -73,13 +105,12 @@ const COMPARISONS: Readonly<Record<string, (a: number, b: number) => boolean>> =
 
 /** The operation of `op` on `leftType` and `rightType`, or nothing for one it does not hold. */
 export function binaryOperation(op: string, leftType: string, rightType: string): Binary | undefined {
-  if (op === 'OP_EQUAL') return (a, b) => equalValues(a, b);
-  if (op === 'OP_NOT_EQUAL') return (a, b) => !equalValues(a, b);
-  if (op === 'OP_XOR') return (a, b) => a !== b;
-  const comparison = COMPARISONS[op];
-  if (comparison) return (a, b) => comparison(a as number, b as number);
   const left = glslShapeOf(leftType);
   const right = glslShapeOf(rightType);
+  if (op === 'OP_EQUAL' || op === 'OP_NOT_EQUAL') return equality(op === 'OP_EQUAL', left, right);
+  if (op === 'OP_XOR') return (a, b) => a !== b;
+  const comparison = COMPARISONS[op];
+  if (comparison) return comparison as Binary;
   if (!left || !right) return undefined;
   if (
     op === 'OP_MUL' &&
@@ -90,21 +121,30 @@ export function binaryOperation(op: string, leftType: string, rightType: string)
     return matrixProduct(left, right);
   const lane = arithmeticLane(op, left.scalar);
   if (!lane) return undefined;
-  return (a, b) => eachLanePair(a, b, lane as (a: Lane, b: Lane) => Lane);
+  return mapLanePairs(isScalarShape(left), isScalarShape(right), lane);
+}
+
+/** `==` or `!=`: two scalars compare directly, any other value lane by lane, member by member. */
+function equality(isEqual: boolean, left: GlslShape | undefined, right: GlslShape | undefined): Binary {
+  if (left && right && isScalarShape(left) && isScalarShape(right))
+    return isEqual ? (a, b) => a === b : (a, b) => a !== b;
+  return isEqual ? equalValues : (a, b) => !equalValues(a, b);
 }
 
 /** The operation of a unary operator on an operand of `type`. */
 export function unaryOperation(op: string, type: string): ((value: Value) => Value) | undefined {
   if (op === 'OP_NOT') return (value) => !value;
-  const { scalar } = shapeOf(type);
-  if (op === 'OP_NEGATE') return (value) => eachLane(value, (lane) => storedLane(scalar, -(lane as number)));
-  if (op === 'OP_BIT_INVERT')
-    return (value) => eachLane(value, (lane) => storedLane(scalar, ~(lane as number)));
+  const shape = shapeOf(type);
+  const round = laneStorer(shape.scalar);
+  const isScalar = isScalarShape(shape);
+  if (op === 'OP_NEGATE') return mapLanes(isScalar, (lane: number) => round(-lane));
+  if (op === 'OP_BIT_INVERT') return mapLanes(isScalar, (lane: number) => round(~lane));
   return undefined;
 }
 
 /** `value + 1` or `value - 1` in each lane, for `++` and `--`. */
 export function stepped(type: string, delta: number): (value: Value) => Value {
-  const { scalar } = shapeOf(type);
-  return (value) => eachLane(value, (lane) => storedLane(scalar, (lane as number) + delta));
+  const shape = shapeOf(type);
+  const round = laneStorer(shape.scalar);
+  return mapLanes(isScalarShape(shape), (lane: number) => round(lane + delta));
 }

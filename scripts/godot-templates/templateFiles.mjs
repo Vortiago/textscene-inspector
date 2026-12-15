@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, posix, relative } from 'node:path';
 import { godotVersion } from '../godot-shader-language/readSource.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
@@ -18,7 +18,10 @@ export const TEMPLATE_FILES_PATH = join(
   'packages/textscene-core/src/shaders/template/templateFiles.generated.ts'
 );
 
-/** The FSR templates include AMD's FidelityFX from `thirdparty/`, which the CI image leaves out. */
+/** Godot's third-party code, which a template includes by its path from the Godot tree. */
+export const THIRDPARTY_DIR = 'thirdparty';
+
+/** The FSR templates, left out of the module: with their AMD includes they add about 110 KB of gzip. */
 export const WAITS_FOR_FSR = /(^|\/)fsr/;
 
 export const GODOT_LICENCE = ` * Godot Engine (MIT).
@@ -40,9 +43,31 @@ export function glslFiles(dir) {
   return files.sort();
 }
 
+/** The paths a text includes, as `glsl_builders.py` resolves them: `thirdparty/` from the tree root. */
+function includedPaths(text, path) {
+  const code = stripTemplateComments(text, path);
+  return Array.from(code.matchAll(/^\s*#include\s+"([^"]+)"/gm), ([, included]) =>
+    included.startsWith(`${THIRDPARTY_DIR}/`) ? included : posix.join(dirname(path), included)
+  );
+}
+
 /** The template files the module holds, by their path from `dir`: every `.glsl` file but FSR's. */
 export function templateFileNames(dir) {
   return glslFiles(dir).filter((file) => !WAITS_FOR_FSR.test(file));
+}
+
+/** The `thirdparty/` files that `templates` include, directly or through each other, sorted. */
+function thirdpartyPaths(godotDir, templates) {
+  const found = new Set();
+  const read = (path, text) => {
+    for (const included of includedPaths(text, path)) {
+      if (!included.startsWith(`${THIRDPARTY_DIR}/`) || found.has(included)) continue;
+      found.add(included);
+      read(included, readFileSync(join(godotDir, included), 'utf8'));
+    }
+  };
+  for (const { path } of templates) read(path, readFileSync(join(godotDir, path), 'utf8'));
+  return [...found].sort();
 }
 
 /** Each template file of Godot's tree at `godotDir`: its path from the tree and its key in the module. */
@@ -52,6 +77,22 @@ export function templatePaths(godotDir) {
       path: `${dir}/${file}`,
       key: `${prefix}${file}`,
     }))
+  );
+}
+
+/** The FSR templates and the `thirdparty/` files they include, by module key, as the module strips them. */
+export function fsrTemplateFiles(godotDir) {
+  const templates = TEMPLATE_DIRS.flatMap(({ dir, prefix }) =>
+    glslFiles(join(godotDir, dir))
+      .filter((file) => WAITS_FOR_FSR.test(file))
+      .map((file) => ({ path: `${dir}/${file}`, key: `${prefix}${file}` }))
+  );
+  const included = thirdpartyPaths(godotDir, templates).map((path) => ({ path, key: path }));
+  return Object.fromEntries(
+    [...templates, ...included].map(({ path, key }) => [
+      key,
+      stripTemplateComments(readFileSync(join(godotDir, path), 'utf8'), key),
+    ])
   );
 }
 

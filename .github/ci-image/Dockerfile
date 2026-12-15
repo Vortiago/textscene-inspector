@@ -42,7 +42,8 @@ RUN binary="Godot_v${ENGINE_VERSION}_linux.x86_64" \
   && godot --headless --version
 
 # Godot's source at the binary's tag, at /opt/godot-source, where scripts/godotSource.mjs reads it.
-# Not thirdparty/: 126 MB of libraries that no generator reads. The rest is 212 MB.
+# Not thirdparty/, but for the two AMD FSR folders: 126 MB of libraries that no generator reads, and
+# the FSR templates include these two. The rest is 212 MB.
 ARG SOURCE_SHA512=b3e4c63eae7b7e0c47da07ae64d49dca5bf033912ea0a0da5440fcee48b4eb16c75e446374e7916c4ca2c6ff39ed7f3833e4cc2761df73765a660f715770f803
 RUN curl -fsSL -o /tmp/godot-source.tar.xz \
     "https://github.com/godotengine/godot/releases/download/${ENGINE_VERSION}/godot-${ENGINE_VERSION}.tar.xz" \
@@ -50,8 +51,11 @@ RUN curl -fsSL -o /tmp/godot-source.tar.xz \
   && mkdir /opt/godot-source \
   && tar -xJf /tmp/godot-source.tar.xz -C /opt/godot-source --strip-components=1 \
     --exclude="godot-${ENGINE_VERSION}/thirdparty" \
+  && tar -xJf /tmp/godot-source.tar.xz -C /opt/godot-source --strip-components=1 \
+    "godot-${ENGINE_VERSION}/thirdparty/amd-fsr" "godot-${ENGINE_VERSION}/thirdparty/amd-fsr2" \
   && rm /tmp/godot-source.tar.xz \
-  && test -f /opt/godot-source/servers/rendering/shader_language.cpp
+  && test -f /opt/godot-source/servers/rendering/shader_language.cpp \
+  && test -f /opt/godot-source/thirdparty/amd-fsr2/shaders/ffx_core.h
 
 # Where Playwright looks for its browsers, at build time and in a job.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright

@@ -12,17 +12,12 @@ import { cloned, zeroValue, type StructOf } from './values.js';
 /** An expression compiled to a function of the frame. */
 export type Evaluate = (frame: Frame) => Value;
 
-/** One place, found once: a read-modify-write reads and writes it without evaluating its indices twice. */
-export interface Ref {
-  get(): Value;
-  set(value: Value): void;
-}
-
 /** A variable, an element, a member or lanes of one: what an assignment, `++` or an atomic writes. */
 export interface Place {
   read: Evaluate;
   write(frame: Frame, value: Value): void;
-  locate(frame: Frame): Ref;
+  /** Stores what `update` makes of the value, indices evaluated once; `update` returns a new value. */
+  modify(frame: Frame, update: (old: Value, frame: Frame) => Value): Value;
 }
 
 /** What a place compiler needs from the code around it. */
@@ -277,20 +272,24 @@ function placeFrom(located: Located, node: Expression, structOf: StructOf): Plac
   if (located.kind === 'memory') return memoryPlace(located, zero, node.position);
   if (located.kind === 'lanes') {
     const read = valueOf(located);
-    const write = (frame: Frame, value: Value) => {
-      const container = located.container(frame);
-      const lanes = located.lanes(frame);
-      if (!lanes) return;
-      lanes.forEach((lane, index) => (container[lane] = (value as Value[])[index]!));
-    };
     return {
       read,
-      write,
-      locate: (frame) =>
-        refOf(
-          () => read(frame),
-          (value) => write(frame, value)
-        ),
+      write(frame, value) {
+        const container = located.container(frame);
+        const lanes = located.lanes(frame);
+        if (lanes) writeLanes(container, lanes, value as Value[]);
+      },
+      modify(frame, update) {
+        const container = located.container(frame);
+        const lanes = located.lanes(frame);
+        if (!lanes) return update([], frame);
+        const result = update(
+          lanes.map((lane) => container[lane]!),
+          frame
+        );
+        writeLanes(container, lanes, result as Value[]);
+        return result;
+      },
     };
   }
   const read: Evaluate = (frame) => {
@@ -305,20 +304,20 @@ function placeFrom(located: Located, node: Expression, structOf: StructOf): Plac
       const key = located.key(frame, container);
       if (key !== undefined) container[key] = cloned(value);
     },
-    locate(frame) {
+    modify(frame, update) {
       const container = located.container(frame);
       const key = located.key(frame, container);
-      return refOf(
-        () => (key === undefined ? zero() : container[key]!),
-        (value) => {
-          if (key !== undefined) container[key] = cloned(value);
-        }
-      );
+      if (key === undefined) return update(zero(), frame);
+      const result = update(container[key]!, frame);
+      container[key] = result;
+      return result;
     },
   };
 }
 
-const refOf = (get: () => Value, set: (value: Value) => void): Ref => ({ get, set });
+function writeLanes(container: Value[], lanes: readonly number[], values: readonly Value[]): void {
+  for (let index = 0; index < lanes.length; index++) container[lanes[index]!] = values[index]!;
+}
 
 function memoryPlace(located: MemoryPlace, zero: () => Value, position: SourcePosition): Place {
   const { resource, type, swizzle } = located;
@@ -351,12 +350,11 @@ function memoryPlace(located: MemoryPlace, zero: () => Value, position: SourcePo
   return {
     read: (frame) => load(frame, located.address(frame)),
     write: (frame, value) => store(frame, located.address(frame), value),
-    locate(frame) {
+    modify(frame, update) {
       const address = located.address(frame);
-      return refOf(
-        () => load(frame, address),
-        (value) => store(frame, address, value)
-      );
+      const result = update(load(frame, address), frame);
+      store(frame, address, result);
+      return result;
     },
   };
 }

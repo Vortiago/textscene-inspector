@@ -21,15 +21,27 @@ describe('groupBatches', () => {
 });
 
 describe('mergedBytes', () => {
-  it('takes each byte a batch changed, the later batch last', () => {
+  it('takes each byte a batch stored, the later batch last', () => {
     const original = bytes(1, 1, 1, 1);
-    const merged = mergedBytes(original, [bytes(2, 1, 5, 1), bytes(1, 3, 6, 1)]);
+    const merged = mergedBytes(original, [
+      { bytes: bytes(2, 1, 5, 1), written: bytes(1, 0, 1, 0) },
+      { bytes: bytes(1, 3, 6, 1), written: bytes(0, 1, 1, 0) },
+    ]);
     expect([...new Uint8Array(merged)]).toEqual([2, 3, 6, 1]);
+  });
+
+  it('takes a later store of the original value over an earlier change', () => {
+    const original = bytes(0);
+    const merged = mergedBytes(original, [
+      { bytes: bytes(5), written: bytes(1) },
+      { bytes: bytes(0), written: bytes(1) },
+    ]);
+    expect([...new Uint8Array(merged)]).toEqual([0]);
   });
 
   it('leaves the original as it was', () => {
     const original = bytes(1, 1);
-    mergedBytes(original, [bytes(2, 2)]);
+    mergedBytes(original, [{ bytes: bytes(2, 2), written: bytes(1, 1) }]);
     expect([...new Uint8Array(original)]).toEqual([1, 1]);
   });
 });

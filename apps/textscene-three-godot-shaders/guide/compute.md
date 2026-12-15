@@ -96,7 +96,7 @@ The package's browser test edits a source, an include, a buffer and a dispatch s
 - `tests/compute/godotCompute.test.mjs` runs each case on the CPU in Node against that answer.
 - `pnpm test:shaders:compute` packs the package and runs each case in Chromium, on the workers and with WebGL2 offered, then the live scenarios.
 - `tests/compute/templates/` runs each compute template of Godot's renderers and writes [compute-templates.md](compute-templates.md).
-- `tests/compute/random/` runs the transpiler's 1,529 random programs (see [testing.md](testing.md)) as compute dispatches, one invocation per input row. 1,455 match Godot. Each of the other 74 has its cause in `knownComputeDifferences.mjs`, found by reducing the program against Godot. Record the answers again with `pnpm godot:compute <cases> <answers>`, where both paths are under `apps/textscene-three-godot-shaders/tests/compute/random/`: `randomComputeCases.mjs` and `godot-random-answers.json`.
+- `tests/compute/random/` runs the transpiler's 1,529 random programs (see [testing.md](testing.md)) as compute dispatches, one invocation per input row. 1,492 match Godot. A call class tolerance in `callClassTolerance.mjs` covers 37 of them: it takes each bound from the Vulkan precision table for the built-ins the program calls. Each of the other 37 has its cause in `knownComputeDifferences.mjs`. Record the answers again with `pnpm godot:compute <cases> <answers>`, where both paths are under `apps/textscene-three-godot-shaders/tests/compute/random/`: `randomComputeCases.mjs` and `godot-random-answers.json`.
 
 ## Cost
 

@@ -182,6 +182,9 @@ const DECLARATIONS = [
   'void groupMemoryBarrier()',
   ...subgroupDeclarations(),
   ...nonSquareMatrixDeclarations(),
+  // GL_EXT_shader_explicit_arithmetic_types_float16: two halves in the bits of a uint.
+  'f16vec2 unpackFloat2x16(uint)',
+  'uint packFloat2x16(f16vec2)',
   // GL_KHR_vulkan_glsl: subpass inputs.
   'vec4 subpassLoad(subpassInput)',
   // Section 8.9.2: the forms over shadow samplers and the offset forms the shading language has not.
