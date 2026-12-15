@@ -963,6 +963,53 @@ describe('versioned job report comparison', () => {
     expect(compareReports([report, changed]).pairs).toBe(1);
   });
 
+  describe.each(['web', 'vscode'])('compact %s uploads either side of a draw', (host) => {
+    function compareTotal(uploadCpuMs, frameMs = 40) {
+      const report = edits('jobs');
+      if (host === 'vscode') desktop(report);
+      report.profile.sample = sample('jobs', false, true);
+      const { trace } = report.profile.sample;
+      const [opening, save] = report.profile.samples;
+      const [job] = trace.jobs;
+      const [use] = job.deliveries;
+      const { uploads, uploadBytes, lastUploadMs } = use;
+      Object.assign(use, { frameMs, uploadCpuMs });
+      trace.summary = summarizeJobs(trace.jobs);
+      opening.submissions = [];
+      save.jobIds = [job.id];
+      save.submissions = [{ job: job.id, delivery: 0, uploads, uploadBytes, lastUploadMs, uploadCpuMs }];
+      return compareReports([report, report]);
+    }
+
+    function compareSave(frameMs) {
+      const report = refilter('jobs', false);
+      if (host === 'vscode') desktop(report);
+      // The previous sample ended uploads at 36.125. This save needs 1.125 ms before 66.125.
+      Object.assign(report.profile.sample.trace.jobs[0].deliveries[0], { frameMs, frameRevision: 3 });
+      return compareReports([report, report]);
+    }
+
+    it('allows the full span when the draw immediately follows the first upload', () => {
+      expect(compareTotal(16, 36).pairs).toBe(1);
+    });
+
+    it('allows two calls occupying exactly 35–36 and 40–51', () => {
+      expect(compareTotal(12).pairs).toBe(1);
+    });
+
+    it.each([12.001, 16])('rejects %f ms that includes time waiting for the draw', (cpu) => {
+      expect(() => compareTotal(cpu)).toThrow(/deliveries\[0\].uploadCpuMs/);
+    });
+
+    it.each([65, 65 + 5e-7])('allows a later save at its rounded limit with a draw at %f', (frame) => {
+      expect(compareSave(frame).pairs).toBe(1);
+    });
+
+    it.each([65.0001, 66])('rejects a later save with too little time after a draw at %f', (frame) => {
+      expect(() => compareSave(frame)).toThrow(/samples\[1\].submissions\[0\].uploadCpuMs/);
+    });
+  });
+
   it.each(['web', 'vscode'])('checks single calls across compact %s submissions in any order', (host) => {
     const report = host === 'web' ? sameFrame('jobs') : desktop(sameFrame('jobs'));
     const changed = structuredClone(report);
@@ -993,6 +1040,42 @@ describe('versioned job report comparison', () => {
     expect(() => compareReports([report, changed])).toThrow(/recording 2.*submissions overlap/);
     rows.forEach((row) => delete row.submissions);
     expect(() => compareReports([report, changed])).toThrow(/recording 2.*submissions overlap/);
+  });
+
+  describe.each([
+    ['web', 'compact'],
+    ['vscode', 'compact'],
+    ['web', 'legacy'],
+    ['vscode', 'legacy'],
+  ])('%s %s interleaved uploads', (host, format) => {
+    // The batch has 35–37 and 40–42. The other delivery makes a single 1 ms call.
+    function compare(start, uploadCpuMs) {
+      const report = sameFrame('jobs');
+      if (host === 'vscode') desktop(report);
+      const { sample, samples } = report.profile;
+      const [multi, single] = sample.trace.jobs.map((job) => job.deliveries[0]);
+      const [batch, call] = samples[1].submissions;
+      const calls = { uploads: 3, uploadBytes: 12, lastUploadMs: 42, uploadCpuMs };
+      Object.assign(multi, calls, { lastUploadAtFrameMs: 37 });
+      Object.assign(batch, calls);
+      single.firstUploadMs = start;
+      single.lastUploadMs = call.lastUploadMs = start + 1;
+      sample.trace.summary = summarizeJobs(sample.trace.jobs);
+      if (format === 'legacy') samples.forEach((row) => delete row.submissions);
+      return compareReports([report, report]);
+    }
+
+    it('allows a single call during the wait for the draw', () => {
+      expect(compare(38, 4).pairs).toBe(1);
+    });
+
+    it('allows the full remaining time around a single call', () => {
+      expect(compare(35.5, 3).pairs).toBe(1);
+    });
+
+    it('rejects charging the batch for time occupied by the single call', () => {
+      expect(() => compare(35.5, 4)).toThrow(/submissions overlap/);
+    });
   });
 
   it.each(['web', 'vscode'])('bounds two compact %s multi-call ranges even in reverse order', (host) => {

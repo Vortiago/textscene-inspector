@@ -123,8 +123,16 @@ function validateAttempt(a, job, i, check) {
   );
 }
 
-function validUploadCpu({ uploads, uploadCpuMs, lastUploadMs }, start, knownStart) {
-  const span = lastUploadMs - start;
+function uploadSpan(start, end, use) {
+  let span = end - start;
+  // A compact window may include part of the wait from the last pre-draw upload to the draw.
+  if (use?.lastUploadAtFrameMs != null)
+    span -= Math.max(0, Math.min(end, use.frameMs) - Math.max(start, use.lastUploadAtFrameMs));
+  return span;
+}
+
+function validUploadCpu({ uploads, uploadCpuMs, lastUploadMs }, start, knownStart, use) {
+  const span = uploadSpan(start, lastUploadMs, use);
   return ms(uploadCpuMs) && (knownStart && uploads === 1 ? uploadCpuMs === span : uploadCpuMs <= span + 1e-6);
 }
 
@@ -185,7 +193,6 @@ function validateJob(job, { trace, atMs }, assertField, index) {
     if (use.uploads) {
       valid(use.deliveredMs !== null && at(use.firstUploadMs, use.deliveredMs), 'firstUploadMs');
       valid(at(use.lastUploadMs, use.firstUploadMs), 'lastUploadMs');
-      valid(validUploadCpu(use, use.firstUploadMs, true), 'uploadCpuMs');
       valid(use.uploadBytes > 0, 'uploadBytes');
     } else {
       valid(use.uploadBytes === 0, 'uploadBytes');
@@ -256,6 +263,8 @@ function validateJob(job, { trace, atMs }, assertField, index) {
         'frameMs'
       );
     }
+    if (use.uploads)
+      valid(validUploadCpu(use, use.firstUploadMs, true, trace.uploads ? undefined : use), 'uploadCpuMs');
   }
 }
 
@@ -800,7 +809,6 @@ function assignDeltas(windows, uses, assertField) {
       checkCapture(window, delta.lastUploadMs, assertField);
       if (!total.window) valid(total.first === window, 'firstUploadMs');
       const start = Math.max(window.begin, total.end);
-      valid(validUploadCpu(delta, start, !total.window), 'uploadCpuMs');
       const boundary = total.use.lastUploadAtFrameMs;
       if (boundary != null)
         valid(
@@ -815,12 +823,18 @@ function assignDeltas(windows, uses, assertField) {
         );
         total.frameEnd = null;
       }
+      valid(validUploadCpu(delta, start, !total.window, total.use), 'uploadCpuMs');
       total.window = window;
       total.uploads += delta.uploads;
       total.bytes += delta.uploadBytes;
       total.cpu += delta.uploadCpuMs;
       total.end = delta.lastUploadMs;
-      window.submissions.push({ ...delta, firstUploadMs: start });
+      window.submissions.push({
+        ...delta,
+        firstUploadMs: start,
+        lastUploadAtFrameMs: boundary,
+        frameMs: total.use.frameMs,
+      });
     }
   }
   for (const [key, { use, uploads, bytes, cpu, end, frameEnd }] of uses) {
@@ -838,16 +852,17 @@ function assignDeltas(windows, uses, assertField) {
 function validateCompactUploads(submissions, assertField, field) {
   const ranges = submissions
     .filter((call) => call.uploads)
-    .map(({ uploads, uploadCpuMs: cpu, firstUploadMs, lastUploadMs: end }) => ({
-      start: uploads === 1 ? end - cpu : firstUploadMs,
-      single: uploads === 1,
-      end,
-      cpu,
+    .map((use) => ({
+      use,
+      start: use.uploads === 1 ? use.lastUploadMs - use.uploadCpuMs : use.firstUploadMs,
+      single: use.uploads === 1,
+      end: use.lastUploadMs,
+      cpu: use.uploadCpuMs,
     }))
     .sort((a, b) => a.end - b.end || b.cpu - a.cpu);
   const interleaved = ranges.some((range) => !range.single);
   let lastEnd = 0;
-  for (const { start, end, single } of ranges) {
+  for (const { start, end, single, cpu, use } of ranges) {
     // At a shared end time the positive-duration call precedes any rounded zeroes.
     if (single) {
       assertField(start >= lastEnd - 1e-6, field);
@@ -856,11 +871,16 @@ function validateCompactUploads(submissions, assertField, field) {
     if (!interleaved) continue;
     // Calls may interleave, but the work wholly inside each interval must fit before its deadline.
     let used = 0;
+    let available = uploadSpan(start, end, use);
     for (const range of ranges) {
+      // A known call takes time from a batch only where the batch itself could submit.
+      if (!single && range.single && range.start < end && range.end > start)
+        available -= uploadSpan(Math.max(start, range.start), Math.min(end, range.end), use);
       if (range.start < start) continue;
       used += range.cpu;
       assertField(used <= range.end - start + 1e-6, field);
     }
+    if (!single) assertField(cpu <= available + 1e-6, field);
   }
 }
 
