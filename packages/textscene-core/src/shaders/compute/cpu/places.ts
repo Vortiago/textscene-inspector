@@ -8,6 +8,7 @@ import { invalidAccess, type Frame } from './frame.js';
 import type { Value } from './lanes.js';
 import { byteSize, LANE_BYTES, laneStrideOf, readerOf, writerOf, type MemoryType } from './memory.js';
 import type { Binding } from './scope.js';
+import { memberIndexOf } from '../../language/memberIndex.js';
 import { cloned, zeroValue, type StructOf } from './values.js';
 
 /** An expression compiled to a function of the frame. */
@@ -98,7 +99,7 @@ export function temporaryRead(node: Expression, context: PlaceContext): Evaluate
   }
   if (node.kind === 'field') {
     const owner = context.expression(node.owner);
-    const index = context.structOf(node.owner.type)!.members.findIndex((member) => member.name === node.name);
+    const index = memberIndexOf(context.structOf(node.owner.type)!.members, node.name);
     return (frame) => (owner(frame) as Value[])[index]!;
   }
   const located = new LocatedCompiler(context, true).located(node);
@@ -236,10 +237,10 @@ class LocatedCompiler {
     if (located.kind === 'memory') {
       if (located.type.kind !== 'struct')
         throw new ComputeRefusal('unsupported', `expected a struct in memory for .${name}`, position);
-      const member = located.type.members.find((entry) => entry.name === name)!;
+      const member = located.type.members[memberIndexOf(located.type.members, name)]!;
       return atOffset(located, member.offset, member.type, undefined);
     }
-    const index = this.context.structOf(owner.type)!.members.findIndex((member) => member.name === name);
+    const index = memberIndexOf(this.context.structOf(owner.type)!.members, name);
     return { kind: 'storage', ...ownedBy(located), key: () => index };
   }
 

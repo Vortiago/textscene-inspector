@@ -1,3 +1,4 @@
+import { memberIndexOf } from './memberIndex.js';
 import { reduced } from './constants.js';
 import { matchedConstructor } from './constructors.js';
 import { godotIntegerConstant, godotLiteralScalar, godotUintScalar } from './godotNumber.js';
@@ -400,7 +401,7 @@ export class ExpressionParser {
   /** The member `name` of a struct value, and what follows it when it is an array. */
   private field(owner: Expression, struct: StructNode, token: Token): Expression {
     const name = token.text!;
-    const member = struct.members.find((candidate) => candidate.name === name);
+    const member = struct.members[memberIndexOf(struct.members, name)];
     if (!member) this.tokens.fail(`Invalid member for '${struct.name}' expression: '.${name}'.`);
     const field = {
       kind: 'field',

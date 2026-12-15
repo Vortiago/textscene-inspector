@@ -40,6 +40,7 @@ import { builtInOverloads, constructorRow, namedRow, operatorRow, resolvedOverlo
 import type { PpToken } from './ppScanner.js';
 import { unportedRefusal } from './unportedGlsl.js';
 import type { TemplateCursor } from './templateCursor.js';
+import { memberIndexOf } from '../language/memberIndex.js';
 
 export { RUNTIME_SIZED };
 
@@ -449,7 +450,7 @@ export class GlslExpressionParser {
     }
     const members = this.scope.members(owner.type);
     if (members) {
-      const member = members.find((candidate) => candidate.name === name.text);
+      const member = members[memberIndexOf(members, name.text)];
       if (!member) this.tokens.fail(`no such field in structure: ${name.text}`, name.position);
       return {
         kind: 'field',
