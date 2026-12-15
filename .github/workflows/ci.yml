@@ -568,6 +568,13 @@ jobs:
     env:
       TEXTSCENE_VSCODE_VERSION: ${{ matrix.vscode }}
     steps:
+      - &require-vscode-stable
+        name: Require the stable VS Code release
+        shell: bash
+        if: matrix.vscode == 'stable' && (needs.vscode-stable.result != 'success' || !needs.vscode-stable.outputs.version)
+        run: |
+          echo "::error::The stable VS Code lookup failed or returned no version"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
@@ -575,7 +582,7 @@ jobs:
 
       - uses: ./.github/actions/cache-vscode-test
         with:
-          stable-version: ${{ needs.vscode-stable.result == 'success' && needs.vscode-stable.outputs.version || '' }}
+          stable-version: ${{ needs.vscode-stable.outputs.version }}
 
       # textscene-inspector is the VS Code extension package (apps/textscene-vscode).
       - if: runner.os == 'Linux'
@@ -654,6 +661,7 @@ jobs:
     env:
       TEXTSCENE_VSCODE_VERSION: ${{ matrix.vscode }}
     steps:
+      - *require-vscode-stable
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
@@ -661,7 +669,7 @@ jobs:
 
       - uses: ./.github/actions/cache-vscode-test
         with:
-          stable-version: ${{ needs.vscode-stable.result == 'success' && needs.vscode-stable.outputs.version || '' }}
+          stable-version: ${{ needs.vscode-stable.outputs.version }}
 
       # The runner reads the package beside the extension manifest, where `vsce package` writes it.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

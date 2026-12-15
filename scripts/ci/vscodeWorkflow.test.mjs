@@ -13,6 +13,10 @@ const [select, cache] = parse(read(action + '/action.yml')).runs.steps;
 const lookup = jobs['vscode-stable'];
 const floor = JSON.parse(read('apps/textscene-vscode/package.json')).engines.vscode.slice(1);
 
+function dependencies(job) {
+  return [job.needs ?? []].flat();
+}
+
 function runStep(step, env) {
   const dir = mkdtempSync(join(tmpdir(), 'vscode-ci-'));
   const files = {
@@ -51,7 +55,7 @@ function runStep(step, env) {
 
 describe('VS Code CI versions', () => {
   it('runs one standalone lookup unless the change is shader-only', () => {
-    expect(lookup.needs).toBe('changes');
+    expect(dependencies(lookup)).toEqual(['changes']);
     expect(lookup.if).toBe("needs.changes.outputs.shader-only != 'true'");
     expect(lookup.strategy).toBeUndefined();
     expect(lookup.steps).toMatchObject([
@@ -60,11 +64,14 @@ describe('VS Code CI versions', () => {
       { id: 'version', env: { TEXTSCENE_VSCODE_VERSION: 'stable' } },
     ]);
     expect(lookup.outputs.version).toBe('${{ steps.version.outputs.version }}');
-    expect(Object.keys(jobs).filter((key) => jobs[key].needs?.includes('vscode-stable'))).toEqual([
-      'integration',
-      'installed',
-      'ci-ok',
-    ]);
+  });
+
+  it('limits lookup dependencies to the two editor jobs and the CI gate', () => {
+    const consumers = Object.keys(jobs).filter((key) => dependencies(jobs[key]).includes('vscode-stable'));
+    expect(new Set(consumers)).toEqual(new Set(['integration', 'installed', 'ci-ok']));
+  });
+
+  it('allows the CI gate to skip the lookup only for shader changes', () => {
     expect(jobs['ci-ok'].steps[0].run).toContain('"vscode-stable": $shaderOnly');
   });
 
@@ -79,27 +86,47 @@ describe('VS Code CI versions', () => {
     expect(include).toEqual([{ os: 'ubuntu-latest', vscode: 'min' }]);
     expect(jobs.installed.strategy.matrix).toEqual({ vscode: ['stable', 'min'] });
     expect(jobs.installed['runs-on']).toBe('ubuntu-latest');
+  });
+
+  it('keys the cache by runner platform and exact version', () => {
     expect(cache.with.key).toBe(
       'vscode-test-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}'
     );
+  });
+
+  it('passes the shared release to the cache selection shell', () => {
     expect(select.env.STABLE_VERSION).toBe('${{ inputs.stable-version }}');
   });
 
-  it.each(['integration', 'installed'])(
-    'passes the shared output to %s and allows min on lookup failure',
-    (name) => {
-      const job = jobs[name];
+  describe.each(['integration', 'installed'])('%s', (name) => {
+    const job = jobs[name];
+
+    it('allows min on lookup failure while requiring the other dependencies', () => {
       expect(job.if).toContain('!cancelled()');
       expect(job.if).toContain("needs.changes.outputs.shader-only != 'true'");
-      for (const need of job.needs.filter((key) => key !== 'vscode-stable')) {
+      expect(job.if).not.toContain('needs.vscode-stable');
+      expect(job.strategy['fail-fast']).toBe(false);
+      for (const need of dependencies(job).filter((key) => key !== 'vscode-stable')) {
         expect(job.if).toContain(`needs.${need}.result == 'success'`);
       }
+    });
+
+    it('fails stable before checkout when the lookup fails or returns no version', () => {
+      const first = job.steps[0];
+      expect(first.if).toBe(
+        "matrix.vscode == 'stable' && (needs.vscode-stable.result != 'success' || !needs.vscode-stable.outputs.version)"
+      );
+      expect(first.run).toContain('::error::');
+      expect(runStep(first, {}).status).toBe(1);
+    });
+
+    it('passes the matrix selection and shared release to the cache action', () => {
       expect(job.env.TEXTSCENE_VSCODE_VERSION).toBe('${{ matrix.vscode }}');
       expect(job.steps.find((step) => step.uses === action).with['stable-version']).toBe(
-        "${{ needs.vscode-stable.result == 'success' && needs.vscode-stable.outputs.version || '' }}"
+        '${{ needs.vscode-stable.outputs.version }}'
       );
-    }
-  );
+    });
+  });
 
   it('looks up stable once and exports that exact cache version on each consumer', () => {
     const step = lookup.steps.at(-1);

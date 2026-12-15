@@ -3,7 +3,7 @@ description: Resolve the editor version and cache the downloaded build for this 
 
 inputs:
   stable-version:
-    description: Exact stable release from the shared lookup. Ignored for the minimum build.
+    description: Exact stable release from the shared lookup. Ignored for minimum and pinned versions.
     required: false
 
 runs:
